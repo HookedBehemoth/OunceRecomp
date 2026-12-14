@@ -72,8 +72,8 @@ void ResourceMgr::ReleaseUnit(ResourceUnit& unit) {
 }
 
 void Handle::Unload() {
-    if ((flags & Flag_Requested) == 0) return;
-    flags = static_cast<u8>((flags & ~StateMask) | State_Released);
+    if (!NN_UTIL_HAS_ANY(flags, HandleFlag::Requested)) return;
+    flags = (flags & ~HandleFlag::StateMask) | HandleFlag::Released;
     if (ticket.pJob != nullptr) {
         ticket.Wait();
         if (pUnit == nullptr) {
@@ -245,17 +245,17 @@ bool HeapPool::Free(UnitHeap* pObject) {
 }
 
 void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
-    if ((flags & Flag_Requested) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, HandleFlag::Requested)) {
         // (the game formats the previous and this file's paths here, for a message it does not show)
         if (pUnit != nullptr) pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
         status = Status_Busy;
         if (pStatus != nullptr) *pStatus = Status_Busy;
     } else {
-        flags = static_cast<u8>((flags & 0xf0) | Flag_Requested);
+        flags = (flags & HandleFlag::KeptMask) | HandleFlag::Requested;
         status = Status_None;
-        kind = pArg != nullptr ? pArg->kind : LoadArg::Kind_File;
+        kind = pArg != nullptr ? pArg->kind : LoadArgKind::File;
         const SharedLoadArg* pSharedArg =
-            pArg != nullptr && pArg->kind == LoadArg::Kind_Shared ? static_cast<const SharedLoadArg*>(pArg) : nullptr;
+            pArg != nullptr && pArg->kind == LoadArgKind::Shared ? static_cast<const SharedLoadArg*>(pArg) : nullptr;
         ResourceUnit* pShared = pSharedArg != nullptr ? pSharedArg->pShared->pUnit : nullptr;
         if (pShared != nullptr) {
             pUnit = pShared;
@@ -290,40 +290,39 @@ bool Handle::IsUnitSettled() const {
         state = pLoadUnit->loadJob.LoadState();
     }
     if (isLoader || state == engine::JobState::Done) return true;
-    if ((pLoadUnit->flags04 & ResourceUnit::Flag04_SecondState) != 0) return IsStateSettled(pLoadUnit->secondJob);
-    return LoadWord(pLoadUnit->status) != ResourceUnit::Status_Reading;
+    if (NN_UTIL_HAS_ANY(pLoadUnit->flags04, UnitFlag04::SecondState)) return IsStateSettled(pLoadUnit->secondJob);
+    return pLoadUnit->LoadStatus() != UnitStatus::Reading;
 }
 
 bool Handle::IsLoadDone() const {
-    if ((flags & (Flag_Requested | Flag_Done)) != Flag_Requested) return false;
+    if ((flags & (HandleFlag::Requested | HandleFlag::Done)) != HandleFlag::Requested) return false;
     if (IsTicketPending()) return false;
     return IsUnitSettled();
 }
 
 bool Handle::IsFailed() const {
     if (IsTicketPending()) return false;
-    if ((flags & Flag_Requested) != 0 && !IsUnitSettled()) return false;
+    if (NN_UTIL_HAS_ANY(flags, HandleFlag::Requested) && !IsUnitSettled()) return false;
     bool isUnitFailed = false;
-    if ((flags & Flag_Requested) != 0 && pUnit != nullptr) {
-        const u32 unitStatus = static_cast<u32>(LoadWord(pUnit->status));
-        isUnitFailed = unitStatus < 0x10 && ((ResourceUnit::FailedStatuses >> unitStatus) & 1) != 0;
+    if (NN_UTIL_HAS_ANY(flags, HandleFlag::Requested) && pUnit != nullptr) {
+        isUnitFailed = IsFailedStatus(pUnit->LoadStatus());
     }
     return isUnitFailed || static_cast<u32>(status - 5) < 0xb;
 }
 
 bool Handle::IsReady() const {
-    if ((flags & Flag_Requested) == 0) return false;
+    if (!NN_UTIL_HAS_ANY(flags, HandleFlag::Requested)) return false;
     if (IsTicketPending()) return false;
     if (!IsUnitSettled()) return false;
-    if ((flags & Flag_Done) == 0 || pUnit == nullptr) return false;
+    if (!NN_UTIL_HAS_ANY(flags, HandleFlag::Done) || pUnit == nullptr) return false;
     return pUnit->IsResourceReady();
 }
 
 bool ResourceUnit::IsResourceReady() const {
-    const s32 unitStatus = LoadWord(status);
-    if (unitStatus == Status_Ready) return true;
-    if (unitStatus != Status_Read || pResource == nullptr) return false;
-    if ((flags0c & Flag0c_NeedsSetUp) != 0) return (flags04 & Flag04_SetUp) == 0;
+    const UnitStatus unitStatus = LoadStatus();
+    if (unitStatus == UnitStatus::Ready) return true;
+    if (unitStatus != UnitStatus::Read || pResource == nullptr) return false;
+    if (NN_UTIL_HAS_ANY(flags0c, UnitFlag::NeedsSetUp)) return !NN_UTIL_HAS_ANY(flags04, UnitFlag04::SetUp);
     return true;
 }
 
@@ -343,14 +342,14 @@ void Handle::ReportStatus() {
     default: s_pResourceListener->OnStatus(status, &pPath, 0); return;
     }
     ResourceSource* pSource = pUnit != nullptr ? pUnit->pSource : nullptr;
-    if (pSource == nullptr || (pSource->flags & ResourceSource::Flag_Quiet) == 0) {
+    if (pSource == nullptr || !NN_UTIL_HAS_ANY(pSource->flags, ResourceSourceFlag::Quiet)) {
         s_pResourceListener->OnStatus(7, &pPath, 0);
         if (pUnit == nullptr || (pSource = pUnit->pSource) == nullptr) return;
     }
-    if ((pSource->flags & ResourceSource::Flag_CountsKind) != 0) {
+    if (NN_UTIL_HAS_ANY(pSource->flags, ResourceSourceFlag::CountsKind)) {
         const char* pName = pSource->GetHeapInfo()->pName;
         const bool isAudio = std::strncmp(pName, "Audio", 5) == 0 || std::strncmp(pName, "Sound", 5) == 0;
-        s_pResourceMgr->failedKinds |= isAudio ? ResourceMgr::Failed_Audio : ResourceMgr::Failed_Other;
+        s_pResourceMgr->failedKinds |= isAudio ? FailedKind::Audio : FailedKind::Other;
     }
     s32 expected = 0;
     nn::os::AtomicRef<s32>(pSource->hasFailed).compare_exchange_strong(expected, 1, nn::os::MemoryOrder_Relaxed);
@@ -358,28 +357,27 @@ void Handle::ReportStatus() {
 
 void Handle::TakeFailure() {
     if (pUnit != nullptr) {
-        const u32 unitStatus = static_cast<u32>(pUnit->status);
-        if (unitStatus < 0x10 && ((1u << unitStatus) & ResourceUnit::FailedStatuses) != 0) {
-            const u32 why = pUnit->flags0c;
-            if ((why & (1u << 8)) != 0) status = 5;
-            else if ((why & (1u << 9)) != 0) status = 6;
-            else if ((why & (1u << 10)) != 0) status = 9;
-            else if ((why & (1u << 11)) != 0) status = 10;
-            else if ((why & (1u << 12)) != 0) status = 11;
-            else if ((why & (1u << 13)) != 0) status = 12;
-            else if ((why & (1u << 14)) != 0) status = 13;
-            else if ((why & (1u << 7)) != 0) status = 7;
-            else if ((why & (1u << 15)) != 0) status = 14;
+        if (IsFailedStatus(pUnit->status)) {
+            const UnitFlag why = pUnit->flags0c;
+            if (NN_UTIL_HAS_ANY(why, UnitFlag::NotFound)) status = 5;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason9)) status = 6;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason10)) status = 9;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason11)) status = 10;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason12)) status = 11;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoOwnHeap)) status = 12;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason14)) status = 13;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoAllocator)) status = 7;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason15)) status = 14;
             else status = -1;
         }
     }
-    if (kind != LoadArg::Kind_Shared) ReportStatus();
+    if (kind != LoadArgKind::Shared) ReportStatus();
     Unload();
 }
 
 bool Handle::Update(UnitHeap* pHeap) {
-    if ((flags & Flag_Done) != 0) return true;
-    if ((flags & (Flag_Requested | State_Released)) != Flag_Requested) return false;
+    if (NN_UTIL_HAS_ANY(flags, HandleFlag::Done)) return true;
+    if ((flags & (HandleFlag::Requested | HandleFlag::Released)) != HandleFlag::Requested) return false;
     if (IsTicketPending()) return false;
     if (!IsUnitSettled()) return false;
     nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
@@ -392,31 +390,31 @@ bool Handle::Update(UnitHeap* pHeap) {
         isEnded = true;
     } else {
         if (status == Status_None || pUnit == nullptr) return false;
-        switch (LoadWord(pUnit->status)) {
-        case 0:
-        case ResourceUnit::Status_Reading: return false;
-        case ResourceUnit::Status_Read:
-        case 10:
-        case 11:
-        case 13: FinishUnit(pHeap); break;
-        case 9: TakeFailure(); break;
-        case 12:
-        case 15:
+        switch (pUnit->LoadStatus()) {
+        case UnitStatus::None:
+        case UnitStatus::Reading: return false;
+        case UnitStatus::Read:
+        case UnitStatus::Making:
+        case UnitStatus::Made:
+        case UnitStatus::SettingUp: FinishUnit(pHeap); break;
+        case UnitStatus::Failed: TakeFailure(); break;
+        case UnitStatus::MakeFailed:
+        case UnitStatus::SetUpFailed:
             status = Status_UnitFailed;
             isEnded = true;
             break;
-        case ResourceUnit::Status_Ready:
+        case UnitStatus::Ready:
             if (status == 4) status = 1;
-            if (kind != LoadArg::Kind_Shared) ReportStatus();
+            if (kind != LoadArgKind::Shared) ReportStatus();
             break;
         default: break;
         }
     }
     if (isEnded) {
-        if (kind != LoadArg::Kind_Shared) ReportStatus();
+        if (kind != LoadArgKind::Shared) ReportStatus();
         Unload();
     }
-    flags |= Flag_Done;
+    flags = flags | HandleFlag::Done;
     return true;
 }
 
@@ -445,14 +443,14 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
                               const LoadArg* pArg, bool checksLoaderThread) {
     bool isFile = true;
     if (pArg != nullptr) {
-        if (pArg->kind == LoadArg::Kind_Owned) {
+        if (pArg->kind == LoadArgKind::Owned) {
             const auto& owned = static_cast<const OwnedLoadArg&>(*pArg);
             isFile = false;
             request.settings.pHeap = owned.pHeap;
             request.pOwnerName = owned.pOwnerName;
             request.pLabel = owned.pLabel;
             request.priority = owned.priority;
-        } else if (pArg->kind == LoadArg::Kind_File) {
+        } else if (pArg->kind == LoadArgKind::File) {
             const auto& file = static_cast<const FileLoadArg&>(*pArg);
             request.kind = file.kind;
             request.priority = file.priority;
@@ -507,7 +505,7 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
 }
 
 s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
-    if (pArg != nullptr && pArg->kind == LoadArg::Kind_Shared) {
+    if (pArg != nullptr && pArg->kind == LoadArgKind::Shared) {
         handle.status = Handle::Status_Busy;
         handle.Update(static_cast<const SharedLoadArg*>(pArg)->pHeap);
         return Handle::Status_Busy;
@@ -545,7 +543,7 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         job.pHandle = &handle;
         job.pLabel = request.pLabel;
         job.pRequest = &request;
-        job.isOwned = pArg != nullptr && pArg->kind == LoadArg::Kind_Owned;
+        job.isOwned = pArg != nullptr && pArg->kind == LoadArgKind::Owned;
         engine::JobSubmit submit;
         submit.pJob = reinterpret_cast<uintptr_t>(pMainThread) == GetCurrentThread() ? pMainThreadJob : nullptr;
         submit.pArg = &job;
@@ -568,8 +566,8 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
 }
 
 void HandleJob::ReleaseHandle() {
-    if ((handle.flags & Handle::Flag_Requested) == 0) return;
-    handle.flags = static_cast<u8>((handle.flags & ~Handle::StateMask) | Handle::State_Released);
+    if (!NN_UTIL_HAS_ANY(handle.flags, HandleFlag::Requested)) return;
+    handle.flags = (handle.flags & ~HandleFlag::StateMask) | HandleFlag::Released;
     if (handle.ticket.pJob != nullptr) {
         handle.ticket.Wait();
         if (handle.pUnit == nullptr) {
@@ -599,14 +597,14 @@ void HandleJob::ReleaseHandle() {
         return;
     }
     ChangeUnitHolders(*pUnit, -1);
-    if (pUnit->holders + ((pUnit->flags05 & ResourceUnit::Flag05_SelfHeld) != 0 ? 1 : 0) > 0) return;
+    if (pUnit->holders + (NN_UTIL_HAS_ANY(pUnit->flags05, UnitFlag05::SelfHeld) ? 1 : 0) > 0) return;
     pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
     QueueUnitRelease(*s_pResourceMgr, *pUnit);
 }
 
 u64 PagedHeap::GetBlockSize(uintptr_t address) {
     constexpr uintptr_t PageMask = 0xffff;
-    nn::os::MutexType* pLock = (flags & Flag_Locked) != 0 ? &mutex : nullptr;
+    nn::os::MutexType* pLock = NN_UTIL_HAS_ANY(flags, HeapFlag::Locked) ? &mutex : nullptr;
     if (pLock != nullptr) nn::os::LockMutex(pLock);
     u64 size;
     const uintptr_t offset = address & PageMask;
@@ -636,24 +634,24 @@ u64 PagedHeap::GetBlockSize(uintptr_t address) {
 u64 ResourceUnit::GetMemorySize() const {
     if (pAllocator == nullptr) return 0;
     const ResourceSource* pMemoryOwner = pOwner;
-    if (pMemoryOwner == nullptr || (pMemoryOwner->flags & ResourceSource::Flag_PagedHeap) == 0) return pAllocator->GetSize();
+    if (pMemoryOwner == nullptr || !NN_UTIL_HAS_ANY(pMemoryOwner->flags, ResourceSourceFlag::PagedHeap)) return pAllocator->GetSize();
     PagedHeap* pHeap = CastPagedHeap(pMemoryOwner->pHeap);
     return pHeap->GetBlockSize(reinterpret_cast<uintptr_t>(pAllocator));
 }
 
 void ResourceUnit::CountMemory() {
     ResourceSource* pCounts = pSource;
-    u32 flags = flags0c;
-    if ((flags & Flag0c_CountedFirst) == 0) {
+    UnitFlag flags = flags0c;
+    if (!NN_UTIL_HAS_ANY(flags, UnitFlag::CountedFirst)) {
         const u64 size = GetMemorySize();
         nn::os::AtomicRef<u64>(pCounts->countedSizes[0]).fetch_add(size, nn::os::MemoryOrder_Relaxed);
-        flags = flags0c | Flag0c_CountedFirst;
+        flags = flags0c | UnitFlag::CountedFirst;
         flags0c = flags;
     }
-    if ((flags & Flag0c_CountedSecond) != 0 || (unk02 & 1) != 0) return;
+    if (NN_UTIL_HAS_ANY(flags, UnitFlag::CountedSecond) || (unk02 & 1) != 0) return;
     const u64 size = GetMemorySize();
     nn::os::AtomicRef<u64>(pCounts->countedSizes[1]).fetch_add(size, nn::os::MemoryOrder_Relaxed);
-    flags0c |= Flag0c_CountedSecond;
+    flags0c = flags0c | UnitFlag::CountedSecond;
 }
 
 void ResourceMgr::QueueCount(ResourceUnit& unit) {
@@ -683,7 +681,7 @@ bool IsSourceNamed(const ResourceSource& source, const char* pName) {
 /// go; whether one did
 bool ClearSourceCaches(ResourceMgr& mgr, const ClearCachesTag& tag, bool isQuiet) {
     for (ResourceSource* pSource : mgr.sources) {
-        if (((pSource->flags & ResourceSource::Flag_Quiet) != 0) != isQuiet) continue;
+        if ((NN_UTIL_HAS_ANY(pSource->flags, ResourceSourceFlag::Quiet)) != isQuiet) continue;
         if (!IsSourceNamed(*pSource, tag.pName)) continue;
         if (pSource->ClearCache(tag.count) > 0) return true;
     }
@@ -726,7 +724,7 @@ void ResourceMgr::DrainFreeUnits() {
         if (index < 0) break;
         ResourceUnit& unit = units.pUnits[static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0];
         ChangeUnitHolders(unit, nn::os::AtomicRef<s32>(unit.users).exchange(0, nn::os::MemoryOrder_Relaxed));
-        if (unit.holders + ((unit.flags05 >> 1) & 1) > 0) continue;
+        if (unit.holders + ((nn::util::ToUnderlying(unit.flags05) >> 1) & 1) > 0) continue;
         unit.pPath[unit.pathCapacity - 1] = '\0';
         QueueUnitRelease(*s_pResourceMgr, unit);
     }
@@ -737,15 +735,15 @@ bool ResourceUnit::CountQueued() {
     if (pAllocator == nullptr) return true;
     pPath[pathCapacity - 1] = '\0';
     pAllocator->Adjust();
-    flags0c |= Flag0c_Counted;
+    flags0c = flags0c | UnitFlag::Counted;
     CountMemory();
     return true;
 }
 
-void ResourceUnit::CountOrQueue(u32 flagsSeen) {
-    if ((flagsSeen & Flag0c_Uncounted) != 0) {
-        flags0c = flagsSeen | Flag0c_Counted;
-    } else if ((flagsSeen & Flag0c_Counted) == 0 && (flagsSeen & Flag0c_CountLater) != 0) {
+void ResourceUnit::CountOrQueue(UnitFlag flagsSeen) {
+    if (NN_UTIL_HAS_ANY(flagsSeen, UnitFlag::Uncounted)) {
+        flags0c = flagsSeen | UnitFlag::Counted;
+    } else if (!NN_UTIL_HAS_ANY(flagsSeen, UnitFlag::Counted) && NN_UTIL_HAS_ANY(flagsSeen, UnitFlag::CountLater)) {
         s_pResourceMgr->QueueCount(*this);
     } else {
         CountMemory();
@@ -753,27 +751,27 @@ void ResourceUnit::CountOrQueue(u32 flagsSeen) {
 }
 
 void ResourceUnit::DropHolder() {
-    const u32 flags = flags0c;
-    if ((flags & Flag0c_Holds) == 0) return;
+    const UnitFlag flags = flags0c;
+    if (!NN_UTIL_HAS_ANY(flags, UnitFlag::Holds)) return;
     nn::os::AtomicRef<s32>(holders).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
-    flags0c = flags & ~Flag0c_Holds;
+    flags0c = flags & ~UnitFlag::Holds;
 }
 
 bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
     if (pResource == nullptr) {
-        status = Status_MakeFailed;
+        status = UnitStatus::MakeFailed;
         nn::os::SignalLightEvent(&madeEvent);
         return false;
     }
     BinaryResource* pBinary = CastUnitResource(pResource);
-    u32 flags = flags0c;
-    if (pBinary == nullptr || (flags & Flag0c_NeedsSetUp) == 0) {
+    UnitFlag flags = flags0c;
+    if (pBinary == nullptr || !NN_UTIL_HAS_ANY(flags, UnitFlag::NeedsSetUp)) {
         nn::os::SignalLightEvent(&madeEvent);
         return true;
     }
-    UnitHeap* pMakeHeap = kind == Kind_OwnHeapB || kind == Kind_OwnHeapA ? pOwnHeap : pHeap;
-    if (status == Status_Read) {
-        status = Status_Making;
+    UnitHeap* pMakeHeap = kind == UnitKind::OwnHeapB || kind == UnitKind::OwnHeapA ? pOwnHeap : pHeap;
+    if (status == UnitStatus::Read) {
+        status = UnitStatus::Making;
         pBinary->pHeap = pMakeHeap;
         const bool isMade = pBinary->Create(pBinary->pData, pBinary->size, pAllocator);
         pBinary->pHeap = nullptr;
@@ -781,23 +779,23 @@ bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
         if (!isMade) {
             CountOrQueue(flags);
             DropHolder();
-            status = Status_MakeFailed;
+            status = UnitStatus::MakeFailed;
             nn::os::SignalLightEvent(&madeEvent);
             return false;
         }
     }
-    status = Status_SettingUp;
+    status = UnitStatus::SettingUp;
     auto* pMade = static_cast<BinaryResource*>(pResource);
     bool isReady = pMade != nullptr;
     if (isReady) {
-        if ((flags & Flag0c_NeedsSetUp) != 0 && (flags04 & Flag04_SetUp) != 0) {
+        if (NN_UTIL_HAS_ANY(flags, UnitFlag::NeedsSetUp) && NN_UTIL_HAS_ANY(flags04, UnitFlag04::SetUp)) {
             pMade->pHeap = pMakeHeap;
             isReady = pMade->SetUp();
             pMade->pHeap = nullptr;
-            status = isReady ? Status_Ready : Status_SetUpFailed;
+            status = isReady ? UnitStatus::Ready : UnitStatus::SetUpFailed;
             flags = flags0c;
         } else {
-            status = Status_Ready;
+            status = UnitStatus::Ready;
         }
     }
     CountOrQueue(flags);
@@ -810,8 +808,8 @@ bool ResourceUnit::Make(UnitHeap* pHeap) {
     pPath[pathCapacity - 1] = '\0';
     if (nn::os::AtomicRef<s32>(finishers).fetch_add(1, nn::os::MemoryOrder_Relaxed) > 0) {
         nn::os::WaitLightEvent(&madeEvent);
-        const s32 madeStatus = status;
-        return madeStatus != Status_MakeFailed && madeStatus != Status_SetUpFailed;
+        const UnitStatus madeStatus = status;
+        return madeStatus != UnitStatus::MakeFailed && madeStatus != UnitStatus::SetUpFailed;
     }
     return MakeResource(pHeap);
 }
@@ -819,19 +817,19 @@ bool ResourceUnit::Make(UnitHeap* pHeap) {
 void Handle::FinishUnit(UnitHeap* pHeap) {
     ResourceUnit* pMadeUnit = pUnit;
     if (pMadeUnit == nullptr) {
-        if (kind != LoadArg::Kind_Shared) ReportStatus();
+        if (kind != LoadArgKind::Shared) ReportStatus();
         return;
     }
     if (!pMadeUnit->IsResourceReady()) {
         if (!pMadeUnit->Make(pHeap)) {
             status = Status_UnitFailed;
-            if (kind != LoadArg::Kind_Shared) ReportStatus();
+            if (kind != LoadArgKind::Shared) ReportStatus();
             Unload();
             return;
         }
     }
     if (status == 4) status = 1;
-    if (kind != LoadArg::Kind_Shared) ReportStatus();
+    if (kind != LoadArgKind::Shared) ReportStatus();
 }
 
 // ---- the thread's pack ----
@@ -875,7 +873,7 @@ namespace {
 void LoadThreadPack(Handle& pack, const Handle* pShared) {
     SharedLoadArg arg;
     arg.pVirtuals = s_SharedLoadArgVirtuals;
-    arg.kind = LoadArg::Kind_Shared;
+    arg.kind = LoadArgKind::Shared;
     arg.priority = 1;
     arg.unk0a = 1;
     arg.pOwnerName = engine::pEmptyString;
@@ -894,7 +892,7 @@ void ThreadPackScope::Enter(const Handle* pPack) {
     if (pCurrent != nullptr && pCurrent->IsReady()) {
         SharedLoadArg arg;
         arg.pVirtuals = s_SharedLoadArgVirtuals;
-        arg.kind = LoadArg::Kind_Shared;
+        arg.kind = LoadArgKind::Shared;
         arg.priority = 2;
         arg.unk0a = 1;
         arg.pOwnerName = "ThreadLocalArchiveSetter";
@@ -913,9 +911,9 @@ void ThreadPackScope::Leave() {
     ResourceMgr* pResourceMgr = pMgr;
     if (pResourceMgr == nullptr) return;
     pMgr = nullptr;
-    const u8 savedFlags = saved.flags;
+    const HandleFlag savedFlags = saved.flags;
     ReleaseThreadPack(pResourceMgr->ppPackContexts);
-    if ((savedFlags & Handle::Flag_Requested) == 0) return;
+    if (!NN_UTIL_HAS_ANY(savedFlags, HandleFlag::Requested)) return;
     auto* pPackNow = static_cast<Handle*>(GetThreadContext(*pResourceMgr->ppPackContexts));
     if (!pPackNow->IsReady()) LoadThreadPack(*pPackNow, &saved);
     saved.Unload();

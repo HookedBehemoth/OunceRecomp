@@ -357,13 +357,13 @@ void ResolveListFiles(FoliageParamList<T>& list, const void*& type, sead::Heap* 
 
 // The file asked for, not waited for, unless the handle asked for one already (status 8)
 void RequestFile(Handle& handle, const char* pPath, const engine::res::FileLoadArg& arg) {
-    if ((handle.flags & Handle::Flag_Requested) != 0) {
+    if (NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Requested)) {
         // (the game formats the previous and this file's paths here, for a message it does not show)
         if (handle.pUnit != nullptr) handle.pUnit->pPath[handle.pUnit->pathCapacity - 1] = '\0';
         handle.status = Handle::Status_Busy;
         return;
     }
-    handle.flags = static_cast<u8>((handle.flags & 0xf0) | Handle::Flag_Requested);
+    handle.flags = (handle.flags & engine::res::HandleFlag::KeptMask) | engine::res::HandleFlag::Requested;
     handle.kind = arg.kind;
     handle.status = Handle::Status_None;
     engine::res::s_pResourceMgr->RequestLoadAsync(handle, sead::SafeString(pPath), &arg);

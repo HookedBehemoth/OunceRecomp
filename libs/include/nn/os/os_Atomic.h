@@ -86,6 +86,19 @@ public:
     {
         return __atomic_fetch_or(Get(), value, order);
     }
+    // (of an enum of flags: on its underlying integer)
+    T fetch_and(T value, MemoryOrder order = MemoryOrder_SeqCst) const
+        requires(__is_enum(T))
+    {
+        using U = __underlying_type(T);
+        return static_cast<T>(__atomic_fetch_and(reinterpret_cast<U*>(Get()), static_cast<U>(value), order));
+    }
+    T fetch_or(T value, MemoryOrder order = MemoryOrder_SeqCst) const
+        requires(__is_enum(T))
+    {
+        using U = __underlying_type(T);
+        return static_cast<T>(__atomic_fetch_or(reinterpret_cast<U*>(Get()), static_cast<U>(value), order));
+    }
 
     // (the operators of an integer: the new value, as the standard's)
     T operator++() const

@@ -33,10 +33,10 @@ constexpr s32 kCompressionSzs = 1;          // an extension's entry's compressio
 constexpr s32 kCompressionZs = 2;
 
 /// A failed unit's read: the reason marked, its holder let go, status 9 and its made event signalled
-bool FailUnit(ResourceUnit& unit, u32 reason) {
-    unit.flags0c |= reason;
+bool FailUnit(ResourceUnit& unit, UnitFlag reason) {
+    unit.flags0c = unit.flags0c | reason;
     unit.DropHolder();
-    unit.status = ResourceUnit::Status_Failed;
+    unit.status = UnitStatus::Failed;
     nn::os::SignalLightEvent(&unit.madeEvent);
     return false;
 }
@@ -73,7 +73,7 @@ void CopyPath(ResourceUnit& unit, PathString& path) {
 void DropPack(ResourceUnit& unit) {
     unit.pPackResource = nullptr;
     unit.packHandle.Unload();
-    unit.flags0c &= ~ResourceUnit::Flag0c_Probed;
+    unit.flags0c = unit.flags0c & ~UnitFlag::Probed;
 }
 
 }  // namespace
@@ -238,7 +238,7 @@ u64 ResourceUnit::ReadFileSize() {
         if (size != 0) return size;
         pPackResource = nullptr;
         packHandle.Unload();
-        flags0c &= ~Flag0c_Probed;
+        flags0c = flags0c & ~UnitFlag::Probed;
     }
     size = 0;
     UnitPathCall call = {s_UnitFileSizeCallVirtuals, this, &size};
@@ -247,7 +247,7 @@ u64 ResourceUnit::ReadFileSize() {
 }
 
 bool ResourceUnit::FindFile() {
-    if ((flags0c & Flag0c_Probed) == 0) return false;
+    if (!NN_UTIL_HAS_ANY(flags0c, UnitFlag::Probed)) return false;
     FixedPathString<kPathCapacity> path;
     if (pDevice != nullptr && IsMarkedDevice(pDevice)) {
         if (path.length == 0) {
@@ -286,7 +286,7 @@ sead::Heap* ResourceSource::MakeAllocator(u8 heapKind, u64 size, const sead::Saf
     sead::Heap* pAllocator = make();
     if (pAllocator == nullptr) {
         const bool isReclaimed = Reclaim(size);
-        if (isReclaimed || (flags & Flag_CastsHeap) != 0) {
+        if (isReclaimed || NN_UTIL_HAS_ANY(flags, ResourceSourceFlag::CastsHeap)) {
             pAllocator = make();
             for (s32 tries = 0; pAllocator == nullptr && isReclaimed && tries < kReclaimTries; ++tries) {
                 if (!Reclaim(size)) break;
@@ -294,9 +294,9 @@ sead::Heap* ResourceSource::MakeAllocator(u8 heapKind, u64 size, const sead::Saf
             }
         }
     }
-    if (pAllocator != nullptr && pUnit != nullptr && (pUnit->flags04 & ResourceUnit::Flag04_Unlisted) == 0) {
+    if (pAllocator != nullptr && pUnit != nullptr && !NN_UTIL_HAS_ANY(pUnit->flags04, UnitFlag04::Unlisted)) {
         units.pushBack(pUnit);
-        flags |= 2;
+        flags = flags | static_cast<ResourceSourceFlag>(1u << 1);   // (the game's: not read here)
     }
     nn::os::UnlockMutex(&mutex);
     return pAllocator;
@@ -349,7 +349,7 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         s_pResourceMgr->ReleaseUnit(unit);
     }
     u64 size = unit.fileSize;
-    unit.status = ResourceUnit::Status_Reading;
+    unit.status = UnitStatus::Reading;
     if (size == 0) {
         unit.pPath[unit.pathCapacity - 1] = '\0';
         FileSizeHit hit;
@@ -365,13 +365,13 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         }
         if (size == 0) {
             size = unit.ReadFileSize();
-            if (size == 0) return FailUnit(unit, ResourceUnit::Flag0c_NotFound);
+            if (size == 0) return FailUnit(unit, UnitFlag::NotFound);
         }
     }
 
-    if ((unit.flags0c & ResourceUnit::Flag0c_Uncounted) == 0) {
+    if (!NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::Uncounted)) {
         UnitMemoryDesc desc;
-        desc.prefersAlt = static_cast<u8>((unit.flags0c & ResourceUnit::Flag0c_PrefersAlt) != 0);
+        desc.prefersAlt = static_cast<u8>(NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::PrefersAlt));
         desc.heapKind = unit.GetHeapKind();
         desc.size = static_cast<u32>(size);
         desc.pUnit = &unit;
@@ -381,13 +381,13 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         desc.ppSource = &unit.pSource;
         desc.ppOwner = &unit.pOwner;
         sead::Heap* pAllocator = s_pResourceMgr->AllocateUnitMemory(desc);
-        if (pAllocator == nullptr) return FailUnit(unit, ResourceUnit::Flag0c_NoAllocator);
+        if (pAllocator == nullptr) return FailUnit(unit, UnitFlag::NoAllocator);
         unit.pAllocator = pAllocator;
         if (unit.alignment != 0) {
             // its own heap: a block of the allocator, made a heap by the request's heap when it has one
             nn::os::LockMutex(&s_UnitHeapMutex);
             UnitHeap* pMadeHeap = nullptr;
-            u8 madeKind = ResourceUnit::Kind_MakesHeap;
+            UnitKind madeKind = UnitKind::MakesHeap;
             const s32 heapSize = unit.alignment;
             if (unit.pOwnHeap == nullptr) {
                 pMadeHeap = static_cast<UnitHeap*>(unit.pAllocator->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment));
@@ -397,11 +397,11 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
                     pMadeHeap = unit.pOwnHeap->MakeCopy(pBlock, static_cast<u64>(heapSize));
                     if (pMadeHeap != nullptr) s_pResourceMgr->pHeapPool->Free(unit.pOwnHeap);   // (the request's heap)
                 }
-                madeKind = ResourceUnit::Kind_OwnHeapB;
+                madeKind = UnitKind::OwnHeapB;
             }
             if (pMadeHeap == nullptr) {
                 nn::os::UnlockMutex(&s_UnitHeapMutex);
-                return FailUnit(unit, ResourceUnit::Flag0c_NoOwnHeap);
+                return FailUnit(unit, UnitFlag::NoOwnHeap);
             }
             unit.pOwnHeap = pMadeHeap;
             unit.kind = madeKind;
@@ -420,12 +420,12 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         pOwner->unheld.pushBack(&unit);
         nn::os::UnlockMutex(&pOwner->mutex);
     }
-    if ((unit.flags0c & ResourceUnit::Flag0c_Probed) != 0 && unit.FindFile()) unit.Load(nullptr);
+    if (NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::Probed) && unit.FindFile()) unit.Load(nullptr);
     return true;
 }
 
 bool ResourceUnit::Load(const LoadArg* pArg) {
-    if ((flags04 & Flag04_Unlisted) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags04, UnitFlag04::Unlisted)) {
         const bool isUrgent = pArg != nullptr && pArg->priority != 0;
         nn::fs::SetPriorityOnCurrentThread(isUrgent ? nn::fs::Priority_Normal : nn::fs::Priority_Low);
     }
@@ -449,7 +449,7 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
                 if (!isRead) {
                     pPackResource = nullptr;
                     packHandle.Unload();
-                    flags0c &= ~Flag0c_Probed;
+                    flags0c = flags0c & ~UnitFlag::Probed;
                     triesDevice = path.length != 0;
                     pReadDevice = pDevice;
                 }
@@ -457,7 +457,7 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
             if (triesDevice && pReadDevice == nullptr) {
                 pReadDevice = s_pResourceMgr->pDevice;
                 if (pReadDevice == nullptr) {
-                    flags0c |= Flag0c_NotFound;
+                    flags0c = flags0c | UnitFlag::NotFound;
                     triesDevice = false;
                 }
             }
@@ -465,26 +465,26 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
         if (triesDevice) {
             isRead = false;
             TryPaths(path, false, call);
-            if (!isRead) flags0c |= Flag0c_NotFound;
+            if (!isRead) flags0c = flags0c | UnitFlag::NotFound;
         }
     }
 
     const bool isMadeLater = pResource != nullptr && CastUnitResource(pResource) != nullptr;
-    flags04 = isMadeLater ? static_cast<u8>(flags04 | Flag04_SetUp) : static_cast<u8>(flags04 & ~Flag04_SetUp);
-    if (pResource == nullptr || ((flags04 & Flag04_SetUp) != 0 && (flags0c & Flag0c_NeedsSetUp) != 0)) {
+    flags04 = isMadeLater ? flags04 | UnitFlag04::SetUp : flags04 & ~UnitFlag04::SetUp;
+    if (pResource == nullptr || (NN_UTIL_HAS_ANY(flags04, UnitFlag04::SetUp) && NN_UTIL_HAS_ANY(flags0c, UnitFlag::NeedsSetUp))) {
         if (isMadeLater) {
-            status = Status_Read;
+            status = UnitStatus::Read;
             nn::os::ClearLightEvent(&madeEvent);
-            return status == Status_Read;
+            return status == UnitStatus::Read;
         }
         DropHolder();
-        status = Status_Failed;
+        status = UnitStatus::Failed;
     } else {
         CountOrQueue(flags0c);
-        status = Status_Read;
+        status = UnitStatus::Read;
     }
     nn::os::SignalLightEvent(&madeEvent);
-    return status == Status_Read;
+    return status == UnitStatus::Read;
 }
 
 }  // namespace engine::res

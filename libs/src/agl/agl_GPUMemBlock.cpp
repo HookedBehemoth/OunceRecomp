@@ -127,7 +127,7 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
                                              createFlags);
         engine::EndPoolRole();
         using engine::res::HeapHeader;
-        if ((static_cast<const HeapHeader*>(pGroup->GetHeap())->flags & HeapHeader::Flag_Locked) != 0) {
+        if NN_UTIL_HAS_ANY(static_cast<const HeapHeader*>(pGroup->GetHeap())->flags, engine::res::HeapFlag::Locked) {
             nn::os::UnlockMutex(pGroup->GetMutex());
         }
         return (made & 1) != 0;
@@ -181,7 +181,7 @@ void MemoryPoolHeap::Finalize() {
 
 nn::os::MutexType* MemoryPoolHeapGroup::LockIfEnabled() {
     using engine::res::HeapHeader;
-    if ((static_cast<const HeapHeader*>(m_pHeap)->flags & HeapHeader::Flag_Locked) == 0) return nullptr;
+    if (!NN_UTIL_HAS_ANY(static_cast<const HeapHeader*>(m_pHeap)->flags, engine::res::HeapFlag::Locked)) return nullptr;
     nn::os::LockMutex(&m_Mutex);
     return &m_Mutex;
 }

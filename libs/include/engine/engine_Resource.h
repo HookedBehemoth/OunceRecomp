@@ -10,6 +10,7 @@
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_OffsetList.h"
@@ -28,6 +29,148 @@ struct ThreadRegistry;
 // The engine's resource system: handles, the units that hold loaded resources, and the manager's free units
 
 namespace engine::res {
+
+/// What the engine sets of a heap of its own (HeapHeader::flags, PagedHeap::flags)
+enum class HeapFlag : u32 {
+    None = 0,
+    Locked = 1u << 0,      // its mutex is taken
+    Disposing = 1u << 1,   // set before what was made in it is destroyed or finalized
+};
+NN_UTIL_ENUM_FLAGS(HeapFlag)
+
+/// ResourceSource::flags
+enum class ResourceSourceFlag : u16 {
+    None = 0,
+    Quiet = 1u << 0,        // a load that does not end is not reported; its cache cleared first
+    CountsKind = 1u << 2,   // such a load marks the manager's failed kinds
+    CastsHeap = 1u << 4,    // a clear casts its heap (CastSourceHeap) and drops the answer
+    PagedHeap = 1u << 5,    // its heap is a PagedHeap
+    HasWanted = 1u << 6,    // a clear (of no count) found the wanted free size
+    BelowHigh = 1u << 7,    // and every free part it saw was below highFree
+};
+NN_UTIL_ENUM_FLAGS(ResourceSourceFlag)
+
+/// A load argument's class (LoadArg::kind; the handle's kind)
+enum class LoadArgKind : u8 {
+    None = 0,
+    File = 1,     // FileLoadArg
+    Owned = 2,    // OwnedLoadArg
+    Shared = 3,   // another handle's unit (SharedLoadArg); its statuses are not reported
+};
+
+/// Handle::flags: its state (one of Idle, Requested, Released) and whether that is final
+enum class HandleFlag : u8 {
+    None = 0,
+    Idle = 1u << 0,        // the constructor's
+    Requested = 1u << 1,   // a load was asked and not let go
+    Released = 1u << 2,    // let go
+    Done = 1u << 3,        // the state is final
+    StateMask = Idle | Requested | Released,
+    KeptMask = 0xf0,       // what a new request keeps
+};
+NN_UTIL_ENUM_FLAGS(HandleFlag)
+
+/// Why a unit failed (ResourceUnit::flags bits 7..15; Handle::TakeFailure reports them as statuses)
+/// and the unit's other flags (ResourceUnit::flags, its +0x0c)
+enum class UnitFlag : u32 {
+    None = 0,
+    Uncounted = 1u << 0,      // its memory is not counted: marked Counted instead
+    CountedFirst = 1u << 1,
+    CountedSecond = 1u << 2,
+    Counted = 1u << 3,
+    SizeGiven = 1u << 4,      // the request gave the file's size
+    Probed = 1u << 5,         // its device is of the marked class: its file looked for (FindFile) and read at once when
+                              // found
+    Setting1c = 1u << 6,      // the request's settings' unk1c
+    NoAllocator = 1u << 7,    // (why it failed) no source gave its file's memory: HandleStatus::NoMemory
+    NotFound = 1u << 8,       // (why it failed) its file's size or its file not found: HandleStatus::NotFound
+    Reason9 = 1u << 9,        // (why it failed: the game's; HandleStatus::Reason9)
+    Reason10 = 1u << 10,
+    Reason11 = 1u << 11,
+    Reason12 = 1u << 12,
+    NoOwnHeap = 1u << 13,     // (why it failed) its own heap not made of the allocator: HandleStatus::NoOwnHeap
+    Reason14 = 1u << 14,
+    Reason15 = 1u << 15,
+    Dropped = 1u << 16,       // no longer found: a request allocates another
+    KeptUnheld = 1u << 17,    // stays in its tree with no holder (with UnitFlag05::Kept and unk06 bit 0, not failed)
+    CountLater = 1u << 18,    // counted by the manager's count ring (+0x448)
+    Holds = 1u << 19,         // a failed resource lets one holder go
+    PrefersAlt = 1u << 21,    // the listener's alternative source first (UnitMemoryDesc)
+    SecondPaired = 1u << 22,  // the second job's description's pairsThread
+    NeedsSetUp = 1u << 23,    // a binary resource: made of the file, then set up
+    ReadFailed = NoAllocator | NotFound,   // waited for, then let go
+};
+NN_UTIL_ENUM_FLAGS(UnitFlag)
+
+/// ResourceUnit::flags03
+enum class UnitFlag03 : u8 {
+    None = 0,
+    InTree = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(UnitFlag03)
+
+/// ResourceUnit::flags04
+enum class UnitFlag04 : u8 {
+    None = 0,
+    Unlisted = 1u << 0,      // not in its source's units; its read keeps the thread's file priority
+    ExtensionMask = 7u << 1,   // its extension's entry's value (ExtensionEntry::unk20, UnitDesc::unk0c)
+    SetUp = 1u << 4,
+    HeapKindA = 1u << 5,     // (UnitDesc::heapKind 1) the allocator's heap kind
+    HeapKindB = 1u << 6,     // (heapKind 2)
+    SecondState = 1u << 7,   // the load settles with the second job instead of the status
+};
+NN_UTIL_ENUM_FLAGS(UnitFlag04)
+
+/// ResourceUnit::flags05
+enum class UnitFlag05 : u8 {
+    None = 0,
+    Kept = 1u << 0,       // the description's unk06: kept with no holder (UnitFlag::KeptUnheld)
+    SelfHeld = 1u << 1,   // held by itself (no handle): a holder more
+};
+NN_UTIL_ENUM_FLAGS(UnitFlag05)
+
+/// A unit's status (ResourceUnit::status)
+enum class UnitStatus : s32 {
+    None = 0,
+    Unloaded = 1,         // its resource let go (UnloadResource)
+    Finalizing = 4,
+    CleanUpPending = 5,   // its resource's clean-up said not yet
+    CleaningUp = 6,
+    Reading = 7,
+    Read = 8,             // the file is in; the resource is not made yet
+    Failed = 9,
+    Making = 10,
+    Made = 11,            // made, not set up (or its set-up cleaned up)
+    MakeFailed = 12,
+    SettingUp = 13,
+    Ready = 14,
+    SetUpFailed = 15,
+};
+
+/// A failed unit's status: Failed, MakeFailed or SetUpFailed
+constexpr bool IsFailedStatus(UnitStatus status) {
+    const u32 value = static_cast<u32>(status);
+    return value < 0x10 && ((0x9200u >> value) & 1) != 0;
+}
+
+/// How a unit's resource gets its heap (ResourceUnit::kind)
+enum class UnitKind : u8 {
+    None = 0,
+    NoHeap = 1,      // allocated without a heap: the next taker's becomes its own
+    OwnHeapA = 2,    // kinds whose resource is made with the unit's own heap (+0x70)
+    MakesHeap = 3,   // its own heap is made of the next taker's
+    NoOwnHeap = 4,
+    OwnHeapB = 5,
+};
+
+/// The kinds of failed loads the manager saw (ResourceMgr::failedKinds)
+enum class FailedKind : u32 {
+    None = 0,
+    DropsHolder = 0x4,   // (not a failure) a failed resource's unit lets its holder go
+    Audio = 0x800,
+    Other = 0x1400,
+};
+NN_UTIL_ENUM_FLAGS(FailedKind)
 
 struct Factory;
 struct Handle;
@@ -107,20 +250,15 @@ static_assert(NN_OFFSETOF(PackResource, fileCount) == 0x38);
 /// What the engine reads and sets of a heap of its own (a sead heap: a unit's allocator, a paged heap): its lock and
 /// flags
 struct HeapHeader {
-    static constexpr u32 Flag_Locked = 1u << 0;
-    static constexpr u32 Flag_Disposing = 1u << 1;   // set before what was made in it is destroyed or finalized
-
     u8 unk00[0x88];
-    nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
-    u32 flags;                   // +0xa8
+    nn::os::MutexType mutex;     // +0x88: taken when HeapFlag::Locked
+    HeapFlag flags;              // +0xa8
 };
 static_assert(NN_OFFSETOF(HeapHeader, mutex) == 0x88);
 static_assert(NN_OFFSETOF(HeapHeader, flags) == 0xa8);
 
 /// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class, a sead heap)
 struct PagedHeap : sead::Heap {
-    static constexpr u32 Flag_Locked = 1u << 0;
-
     /// A large block (the tree is ordered by address: smaller ones on the left)
     struct Block {
         const Block* pLeft;
@@ -140,8 +278,8 @@ struct PagedHeap : sead::Heap {
     u64 GetBlockSize(uintptr_t address);
 
     u8 unk00[0x88];
-    nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
-    u32 flags;                   // +0xa8
+    nn::os::MutexType mutex;     // +0x88: taken when HeapFlag::Locked
+    HeapFlag flags;              // +0xa8
     u8 unkac[0xb0 - 0xac];
     sead::OffsetList<Page> pages;   // +0xb0: its pages (the engine reads them from the last)
     u8 unkc8[0xf8 - 0xc8];
@@ -160,13 +298,6 @@ struct ResourceUnit;
 /// and pOwner, whose heap holds its allocator; the manager's sources, +0x6f0): those no handle holds are its cache,
 /// let go when it is cleared
 struct ResourceSource {
-    static constexpr u16 Flag_Quiet = 1u << 0;        // a load that does not end is not reported; its cache cleared first
-    static constexpr u16 Flag_CountsKind = 1u << 2;   // such a load marks the manager's failed kinds
-    static constexpr u16 Flag_CastsHeap = 1u << 4;    // a clear casts its heap (CastSourceHeap) and drops the answer
-    static constexpr u16 Flag_PagedHeap = 1u << 5;    // its heap is a PagedHeap
-    static constexpr u16 Flag_HasWanted = 1u << 6;    // a clear (of no count) found the wanted free size
-    static constexpr u16 Flag_BelowHigh = 1u << 7;    // and every free part it saw was below highFree
-
     /// Its units no handle holds let go (ResourceMgr::DiscardUnit), the oldest first: count of them, or all for a
     /// negative count, or (0) until its heap has wantedFree; how many (count, all the let go ones for a negative
     /// count; 0 for 0) (f_80fcabe0)
@@ -176,7 +307,7 @@ struct ResourceSource {
     GUEST_REPLACE(resource_source_release_allocator) void ReleaseAllocator(sead::Heap** ppAllocator, ResourceUnit* pUnit);
     /// An allocator of size made on its heap (a frame heap for heap kind 2, else an exp heap; aligned 8 a direction,
     /// named), its cache reclaimed (Reclaim) and the make tried again when that let a unit go or the source casts its
-    /// heap, then while units go (100 times); a made one puts the unit (without Flag04_Unlisted) in its units. Null
+    /// heap, then while units go (100 times); a made one puts the unit (without UnitFlag04::Unlisted) in its units. Null
     /// without a heap (f_836d5cd0)
     GUEST_REPLACE(resource_source_make_allocator) sead::Heap* MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit);
     /// Its cached units let go (the oldest first, as ClearCache's) until the heap answered at least size; false when
@@ -186,7 +317,7 @@ struct ResourceSource {
     const ResourceSourceInfo* GetHeapInfo() const { return reinterpret_cast<const ResourceSourceInfo*>(pHeap); }
 
     u8 unk00[0x10];
-    u16 flags;                          // +0x10
+    ResourceSourceFlag flags;           // +0x10
     u8 unk12[6];
     sead::Heap* pHeap;                  // +0x18
     u64 wantedFree;                     // +0x20: a clear of no count lets units go until the heap has this (0: none)
@@ -216,12 +347,8 @@ using ResourceTicket = engine::JobTicket;
 
 /// A load's argument: the engine's classes, the kind telling which (and the handle's kind)
 struct LoadArg {
-    static constexpr u8 Kind_File = 1;     // FileLoadArg
-    static constexpr u8 Kind_Owned = 2;    // OwnedLoadArg
-    static constexpr u8 Kind_Shared = 3;   // another handle's unit (SharedLoadArg); its statuses are not reported
-
     const void* pVirtuals = nullptr;   // +0x00: the engine's class
-    u8 kind = Kind_File;               // +0x08
+    LoadArgKind kind = LoadArgKind::File;   // +0x08
     u8 priority = 1;                   // +0x09: the load job's
     u8 unk0a = 1;
     u8 unk0b[5] = {};
@@ -230,11 +357,6 @@ static_assert(sizeof(LoadArg) == 0x10);
 
 /// What a game object keeps of a resource it asked for (0x28 bytes; the game's constructor leaves flags 1, the rest 0)
 struct Handle {
-    static constexpr u8 StateMask = 7;
-    static constexpr u8 State_Loading = 2;
-    static constexpr u8 State_Released = 4;
-    static constexpr u8 Flag_Requested = 1u << 1;   // (State_Loading's bit) a load was asked and not let go
-    static constexpr u8 Flag_Done = 1u << 3;        // the state is final
     static constexpr s32 Status_None = 0;
     static constexpr s32 Status_Busy = 8;
     static constexpr s32 Status_UnitFailed = 9;
@@ -275,8 +397,8 @@ struct Handle {
     /// thread (f_801b5430)
     GUEST_CALL(res_handle_unload_queued) void UnloadQueued();
 
-    u8 flags = 1;               // +0x00: the state (bits 0..2), Flag_Requested, bit 3 the state final
-    u8 kind = 0;                // +0x01: the load argument's kind
+    HandleFlag flags = HandleFlag::Idle;     // +0x00
+    LoadArgKind kind = LoadArgKind::None;    // +0x01: the load argument's
     s32 status = 0;             // +0x04
     ResourceUnit* pUnit = nullptr;   // +0x08
     ResourceTicket ticket = {};      // +0x10
@@ -286,7 +408,7 @@ static_assert(NN_OFFSETOF(Handle, pUnit) == 0x08);
 static_assert(NN_OFFSETOF(Handle, ticket) == 0x10);
 static_assert(sizeof(Handle) == 0x28);
 
-/// LoadArg::Kind_Shared's
+/// LoadArgKind::Shared's
 struct SharedLoadArg : LoadArg {
     const char* pOwnerName = nullptr;   // +0x10
     const Handle* pShared = nullptr;   // +0x18: whose unit is taken
@@ -332,53 +454,7 @@ static_assert(NN_OFFSETOF(UnitTable, tree) == 0x08);
 
 /// A unit: one loaded (or loading) resource; the manager's array holds them
 struct ResourceUnit {
-    static constexpr s32 Status_None = 0;
-    static constexpr s32 Status_Unloaded = 1;     // its resource let go (UnloadResource)
-    static constexpr s32 Status_Finalizing = 4;
-    static constexpr s32 Status_CleanUpPending = 5;   // its resource's clean-up said not yet
-    static constexpr s32 Status_CleaningUp = 6;
-    static constexpr s32 Status_Reading = 7;
-    static constexpr s32 Status_Read = 8;          // the file is in; the resource is not made yet
-    static constexpr s32 Status_Failed = 9;
-    static constexpr s32 Status_Making = 10;
-    static constexpr s32 Status_Made = 11;          // made, not set up (or its set-up cleaned up)
-    static constexpr s32 Status_MakeFailed = 12;
-    static constexpr s32 Status_SettingUp = 13;
-    static constexpr s32 Status_Ready = 14;
-    static constexpr s32 Status_SetUpFailed = 15;
-    static constexpr u32 FailedStatuses = 0x9200;  // 9, 12 and 15
-    static constexpr u8 Flag04_SetUp = 1u << 4;
-    static constexpr u8 Flag04_SecondState = 1u << 7;   // the load settles with the second job instead of the status
-    static constexpr u32 Flag0c_Uncounted = 1u << 0;    // its memory is not counted: marked counted (bit 3) instead
-    static constexpr u32 Flag0c_CountedFirst = 1u << 1;
-    static constexpr u32 Flag0c_CountedSecond = 1u << 2;
-    static constexpr u32 Flag0c_Counted = 1u << 3;
-    static constexpr u32 Flag0c_CountLater = 1u << 18;   // counted by the manager's count ring (+0x448)
-    static constexpr u32 Flag0c_Holds = 1u << 19;        // a failed resource lets one holder go
-    static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;   // a binary resource: made of the file, then set up
-    static constexpr u32 Flag0c_Dropped = 1u << 16;     // no longer found: a request allocates another
-    static constexpr u32 Flag0c_KeptUnheld = 1u << 17;  // stays in its tree with no holder (+5 bit 0, +6 bit 0, not failed)
-    static constexpr u32 Flag0c_SecondQueued = 1u << 22;   // the second job's description's unk0a
-    static constexpr u32 Flag0c_Released = 0x180;         // (bits 7, 8: why it failed) waited for, then let go
-    static constexpr u32 Flag0c_Probed = 1u << 5;        // its device is of the marked class: its file looked for
-                                                          // (FindFile) and read at once when found
-    static constexpr u32 Flag0c_NoAllocator = 1u << 7;   // (why it failed) no source gave its file's memory
-    static constexpr u32 Flag0c_NotFound = 1u << 8;      // (why it failed) its file's size or its file not found
-    static constexpr u32 Flag0c_NoOwnHeap = 1u << 13;    // (why it failed) its own heap not made of the allocator
-    static constexpr u32 Flag0c_PrefersAlt = 1u << 21;   // the listener's alternative source first (UnitMemoryDesc)
-    static constexpr u8 Flag04_Unlisted = 1u << 0;       // not in its source's units; its read keeps the thread's file priority
-    static constexpr u8 Flag04_HeapKindA = 1u << 5;      // (with bit 6: UnitDesc::heapKind) the allocator's heap kind
-    static constexpr u8 Flag04_HeapKindB = 1u << 6;
-    static constexpr u8 Flag03_InTree = 1u << 0;
-    static constexpr u8 Flag05_Unk0 = 1u << 0;
-    static constexpr u8 Flag05_SelfHeld = 1u << 1;      // held by itself (no handle): a holder more
-    static constexpr u8 Kind_NoHeap = 1;                 // allocated without a heap: the next taker's becomes its own
-    static constexpr u8 Kind_OwnHeapA = 2;               // kinds whose resource is made with the unit's own heap (+0x70)
-    static constexpr u8 Kind_MakesHeap = 3;              // its own heap is made of the next taker's
-    static constexpr u8 Kind_NoOwnHeap = 4;
-    static constexpr u8 Kind_OwnHeapB = 5;
-
-    /// The second job queued, once, when the unit settles with it (Flag04_SecondState): the pack's resource taken
+    /// The second job queued, once, when the unit settles with it (UnitFlag04::SecondState): the pack's resource taken
     /// first (f_836e4f20)
     GUEST_REPLACE(resource_unit_submit_second) void SubmitSecondJob(u8 priority, bool isLoaded, const Handle* pPack);
     /// One more handle took the unit: the request's heap given to it (or freed to the manager's pool), then the second
@@ -397,6 +473,10 @@ struct ResourceUnit {
     /// Off its table's tree, under the tree's lock (inlined by its callers)
     void LeaveTree();
 
+    /// Its status, read as other threads may write it (relaxed)
+    UnitStatus LoadStatus() const {
+        return nn::os::AtomicRef<UnitStatus>(const_cast<UnitStatus&>(status)).load(nn::os::MemoryOrder_Relaxed);
+    }
     /// Ready (14), or read (8) with its resource and set up
     bool IsResourceReady() const;
     /// Its resource made of the file and set up, by the first of its handles to finish; the others wait (from
@@ -409,8 +489,8 @@ struct ResourceUnit {
     /// with the unit's pack as the thread's, then the pack let go (f_836e6ca0); true
     GUEST_REPLACE(resource_unit_run_second_job) bool RunSecondJob();
     /// Its memory counted (or queued for counting, or marked counted) after the resource is made or failed
-    void CountOrQueue(u32 flagsSeen);
-    /// A failed resource lets go of the holder it had (Flag0c_Holds)
+    void CountOrQueue(UnitFlag flagsSeen);
+    /// A failed resource lets go of the holder it had (UnitFlag::Holds)
     void DropHolder();
     /// Its allocator's memory added to its source's counts, each once (f_801b6540)
     GUEST_REPLACE(resource_unit_count_memory) void CountMemory();
@@ -426,17 +506,19 @@ struct ResourceUnit {
     /// (f_801bdae0)
     GUEST_REPLACE(resource_unit_unload) bool UnloadResource();
     /// Once its release job ran (the count ring's drain): its second count dropped; a unit kept with no holder
-    /// (Flag0c_KeptUnheld) has its resource cleaned up but stays loaded, others are let go as UnloadResource's first
-    /// part; a unit out of its tree is then unloaded (Flag0c_Dropped), one in it goes on its owner's cache; false when
+    /// (UnitFlag::KeptUnheld) has its resource cleaned up but stays loaded, others are let go as UnloadResource's first
+    /// part; a unit out of its tree is then unloaded (UnitFlag::Dropped), one in it goes on its owner's cache; false when
     /// its clean-up or second job is not done (f_801b71b0)
     GUEST_REPLACE(resource_unit_teardown) bool Teardown();
     /// Off its table's tree when no one holds it; whether no one does. (A held unit's return leaves the trees' lock
     /// taken, as the engine's.) (f_801b90b0)
     GUEST_REPLACE(resource_unit_leave_tree_if_unheld) bool LeaveTreeIfUnheld();
 
-    /// The heap kind its allocator is made as (UnitMemoryDesc::heapKind): 1 for Flag04_HeapKindA, else 2 for
-    /// Flag04_HeapKindB, else 0
-    u8 GetHeapKind() const { return (flags04 & Flag04_HeapKindA) != 0 ? 1 : (flags04 >> 5) & 2; }
+    /// The heap kind its allocator is made as (UnitMemoryDesc::heapKind): 1 for UnitFlag04::HeapKindA, else 2 for
+    /// UnitFlag04::HeapKindB, else 0
+    u8 GetHeapKind() const {
+        return NN_UTIL_HAS_ANY(flags04, UnitFlag04::HeapKindA) ? 1 : (nn::util::ToUnderlying(flags04) >> 5) & 2;
+    }
     /// The call tried with the compressed name its extension's entry says (".szs" for 1, ".zs" for 2; the entry of the
     /// pack's group when inPack, else of the files in none), then with the path as it is, until the call answers true
     /// (the path then keeps that name); nothing for an empty path (f_836e5fe0)
@@ -444,10 +526,10 @@ struct ResourceUnit {
     /// Its file's size: from its pack (when it has one and no device: the pack let go when the file is not there), else
     /// from the manager's device; 0 when neither has it (f_801b61a0)
     GUEST_REPLACE(resource_unit_read_file_size) u64 ReadFileSize();
-    /// Whether its file is found (Flag0c_Probed): on its device (of the marked class), else in its pack; not found:
+    /// Whether its file is found (UnitFlag::Probed): on its device (of the marked class), else in its pack; not found:
     /// the pack let go and the flag cleared (f_801b23b0)
     GUEST_REPLACE(resource_unit_find_file) bool FindFile();
-    /// Its file read (fs priority 2, or 1 for the argument's priority; not with Flag04_Unlisted): from its device, else
+    /// Its file read (fs priority 2, or 1 for the argument's priority; not with UnitFlag04::Unlisted): from its device, else
     /// from its pack (not there: the pack let go and the manager's device tried), else from the manager's device;
     /// then a made unit resource (CastUnitResource) to be made later is status 8, a failed read 9, else its memory
     /// counted and status 8, the made event signalled. True for status 8 (f_801b7d30)
@@ -456,15 +538,15 @@ struct ResourceUnit {
     u8 priority;                // +0x00: the highest a load asked (0..4)
     u8 isUnheld;                // +0x01: allocated without a handle
     u8 unk02;                   // +0x02: cleared when another handle takes the unit; bit 0: no second count
-    u8 flags03;                 // +0x03: Flag03_*
-    u8 flags04;                 // +0x04
-    u8 flags05;                 // +0x05: Flag05_*
+    UnitFlag03 flags03;         // +0x03
+    UnitFlag04 flags04;         // +0x04
+    UnitFlag05 flags05;         // +0x05
     u8 unk06;
-    u8 kind;                    // +0x07: Kind_*
+    UnitKind kind;              // +0x07
     u8 unk08;
     u8 unk09[3];
-    u32 flags0c;                // +0x0c: bits 7..15 why it failed (Handle::TakeFailure); Flag0c_*
-    s32 status;                 // +0x10
+    UnitFlag flags0c;           // +0x0c: bits 7..15 why it failed (Handle::TakeFailure)
+    UnitStatus status;          // +0x10
     s32 alignment;              // +0x14: the request's, else the factory's, else its heap's
     ResourceSource* pSource;    // +0x18
     ResourceSource* pOwner;     // +0x20: its allocator is of this source's heap; in its lists
@@ -473,7 +555,7 @@ struct ResourceUnit {
     Handle packHandle;          // +0x38: the pack's unit, taken (a shared load)
     PackResource* pPackResource;   // +0x60
     UnitTable* pTable;          // +0x68
-    UnitHeap* pOwnHeap;         // +0x70: Kind_OwnHeapA / B's (the request's heap when allocated)
+    UnitHeap* pOwnHeap;         // +0x70: UnitKind::OwnHeapA / B's (the request's heap when allocated)
     const Factory* pFactory;    // +0x78
     sead::FileDevice* pDevice;  // +0x80: the request's: the device its file is read from (null: its pack's or the
                                 //        manager's)
@@ -531,7 +613,7 @@ static_assert(NN_OFFSETOF(ResourceUnit, secondJobUsers) == 0x2ac);
 static_assert(NN_OFFSETOF(ResourceUnit, pathCapacity) == 0x2e8);
 static_assert(sizeof(ResourceUnit) == 0x398);
 
-/// LoadArg::Kind_Owned's
+/// LoadArgKind::Owned's
 struct OwnedLoadArg : LoadArg {
     const char* pOwnerName = nullptr;   // +0x10
     const char* pLabel = nullptr;       // +0x18
@@ -562,7 +644,7 @@ struct FileLoadSettings {
 };
 static_assert(sizeof(FileLoadSettings) == 0x48);
 
-/// LoadArg::Kind_File's, and the manager's request (0x68 bytes; the engine's constructor's values)
+/// LoadArgKind::File's, and the manager's request (0x68 bytes; the engine's constructor's values)
 struct FileLoadArg : LoadArg {
     FileLoadArg();
 
@@ -656,17 +738,17 @@ static_assert(NN_OFFSETOF(UnitRequest, isOwned) == 0x151);
 
 /// What a unit is allocated with (ResourceMgr::AllocateUnit)
 struct UnitDesc {
-    u8 needsSetUp;         // +0x00: ResourceUnit::Flag0c_NeedsSetUp
-    u8 settlesSecond;      // +0x01: ResourceUnit::Flag04_SecondState
+    u8 needsSetUp;         // +0x00: UnitFlag::NeedsSetUp
+    u8 settlesSecond;      // +0x01: UnitFlag04::SecondState
     u8 unk02;              // +0x02: flags0c bit 22
     u8 unk03;              // +0x03: flags04 bit 0
     u8 unk04[2];
     u8 unk06;              // +0x06: with unk07 clear: flags05 / unk06 bit 0, flags0c bit 17
-    u8 holds;              // +0x07: ResourceUnit::Flag0c_Holds
+    u8 holds;              // +0x07: UnitFlag::Holds
     u8 isUnheld;           // +0x08
     u8 unk09;              // +0x09: flags0c bit 21
     u8 priority;           // +0x0a
-    u8 heapKind;           // +0x0b: 1, 2: ResourceUnit::Flag04_HeapKindA, B
+    u8 heapKind;           // +0x0b: 1, 2: UnitFlag04::HeapKindA, B
     s32 unk0c;             // +0x0c: 0..3: flags04 bits 1..3
     s32 alignment;         // +0x10: 0: the request heap's
     u8 unk14[4];
@@ -1075,10 +1157,6 @@ struct MgrJobObject : Base {
 /// The resource system's manager (one, s_pResourceMgr)
 class ResourceMgr {
 public:
-    static constexpr u32 Failed_DropsHolder = 0x4;   // (not a failure) a failed resource's unit lets its holder go
-    static constexpr u32 Failed_Audio = 0x800;
-    static constexpr u32 Failed_Other = 0x1400;
-
     /// The load of a file for the handle: a shared argument's handle updated, else the request filled from the
     /// argument, its job run on the queue and waited for, the handle updated and the listener told; the status
     /// (f_80383e80)
@@ -1152,7 +1230,7 @@ public:
     ThreadContextTable* const* ppHoldContexts;       // +0x018: HoldContext
     HeapPool* pHeapPool;                             // +0x020
     u8 unk028[0x30 - 0x28];
-    u32 failedKinds;          // +0x030: Failed_*
+    FailedKind failedKinds;   // +0x030
     u8 unk034[0x40 - 0x34];
     ResourceListener* pListener;   // +0x040
     ExtensionTable* pExtensions;   // +0x048
@@ -1333,8 +1411,8 @@ GUEST_REPLACE(unit_tree_erase) void EraseUnitNode(sead::TreeNode** ppRoot, UnitT
 GUEST_REPLACE(thread_context_get) void* GetThreadContext(ThreadContextTable* pTable);
 /// The unit's holders changed by the count under the units' trees' lock (-1 from 0: not held by itself either); the
 /// last of a unit settled by its second job: that job one user less, cancelled by the last; a failed resource's
-/// holder let go (Flag0c_Holds, with the manager's Failed_DropsHolder); a unit no one holds leaves its tree unless it
-/// is kept (Flag0c_KeptUnheld, +5 bit 0 and +6 bit 0, not failed) (f_801b50c0)
+/// holder let go (UnitFlag::Holds, with the manager's FailedKind::DropsHolder); a unit no one holds leaves its tree unless it
+/// is kept (UnitFlag::KeptUnheld, +5 bit 0 and +6 bit 0, not failed) (f_801b50c0)
 GUEST_REPLACE(resource_unit_change_holders) bool ChangeUnitHolders(ResourceUnit& unit, s32 count);   // true
 /// The game's manager's DrainCountRing (resource_count_ring_drain)
 GUEST_REPLACE(resource_count_ring_drain) bool DrainResourceCountRing(engine::JobRunMessage::Info& info);
@@ -1410,7 +1488,7 @@ GUEST_CALL(res_handle_pack_archive) PackResource* GetPackArchive(const Handle& h
 /// Whether the request's device (pDevice) is of the class that marks a unit's flags0c bit 5 (its class check against
 /// the class's description)
 bool IsMarkedDevice(sead::FileDevice* pDevice);
-/// A source's heap cast to the class a cache clear casts it to (Flag_CastsHeap; the class's description made first, as
+/// A source's heap cast to the class a cache clear casts it to (ResourceSourceFlag::CastsHeap; the class's description made first, as
 /// the engine's guarded static): null for none
 sead::Heap* CastSourceHeap(sead::Heap* pHeap);
 
