@@ -148,6 +148,7 @@
 84c1ff40 vt_render_buffer_b      # a render buffer class (+0 its run-time cast f_83539c80, as vt_render_buffer's): sead::FrameBuffer
 84c16ca0 vt_sead_task_base       # sead::TaskBase, the tasks' root (+0 its run-time cast f_8348e000): sead::TaskBase
 84c16c00 vt_sead_root_task       # the frame's draw tree (its +0x40; +0 its run-time cast f_8348ddb0, the draw tree tag's type): sead::TaskBase
+84c36a18 vt_gsys_system_task     # gsys's system task (+0x50 its prepare dta_pool_config_read): gsys::SystemTask
 84c17508 vt_sead_heap            # sead::Heap, the heaps' root (+0x10 its run-time cast f_83493000): sead::HeapRoot
 84c18188 vt_res_factory          # the resource factories' root (+0x10 its run-time cast f_8349e940): engine::res::Factory
 84c16470 vt_sead_file_device     # sead::FileDevice, the file devices' root (+0 its run-time cast f_8348b520): sead::FileDevice

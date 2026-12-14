@@ -7,11 +7,8 @@
 #include "gsys/gsys_DisplaySettings.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "sead/sead_Framework.h"
 
-namespace sead {
-class Heap;
-struct Framework;
-}  // namespace sead
 
 namespace agl::lyr {
 struct LayerProfiler;
@@ -61,13 +58,6 @@ struct DisplayConfig {
 };
 static_assert(NN_OFFSETOF(DisplayConfig, virtualSizes) == 0x88);
 
-/// The system task's sead::TaskMgr, as far as the prepare reads it
-struct SystemTaskMgr {
-    u8 reserved00[0x20];
-    sead::Framework* pFramework;        // +0x20: the game's framework
-};
-static_assert(NN_OFFSETOF(SystemTaskMgr, pFramework) == 0x20);
-
 /// The system task's flags (+0x61c)
 enum class SystemTaskFlag : u8 {
     SceneSystems = 1u << 0,     // the scene's singletons (the arenas, the layouts, the pipelines)
@@ -82,12 +72,7 @@ enum class SystemTaskHostPc : u8 {
 NN_UTIL_ENUM_FLAGS(SystemTaskHostPc)
 
 /// gsys's system task: the set-up arguments of the systems it makes at boot
-struct SystemTask {
-    u8 reserved000[0x80];
-    sead::Heap* pHeaps[4];              // +0x080: its heaps (sead::HeapArray)
-    u8 heapAdjusted[4];                 // +0x0a0
-    s32 primaryHeap;                    // +0x0a4: the index of the one it is made in
-    SystemTaskMgr* pTaskMgr;            // +0x0a8
+struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
     u8 reserved0b0[0xd0 - 0xb0];
     SystemSettings* pSettings;          // +0x0d0
     DisplaySettings* pDisplaySettings;  // +0x0d8
@@ -130,8 +115,6 @@ struct SystemTask {
     /// The graphics systems made (sead's TaskBase::prepare, the task's +0x50): agl's, the layers', the settings', the
     /// scene's
     GUEST_REPLACE(dta_pool_config_read) void Prepare();
-    /// Each of its heaps not adjusted yet adjusted, under its manager's lock (sead's TaskBase::adjustHeapAll)
-    GUEST_CALL(sead_task_adjust_heap_all) void AdjustHeaps();
 };
 static_assert(NN_OFFSETOF(SystemTask, primaryHeap) == 0xa4);
 static_assert(NN_OFFSETOF(SystemTask, pSettings) == 0xd0);
