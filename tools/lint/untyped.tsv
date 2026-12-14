@@ -43,7 +43,7 @@ libs/include/agl/agl_TextureTexels.h	4	6	0
 libs/include/agl/agl_UniformRing.h	2	2	0
 libs/include/agl/agl_ViewCamera.h	5	0	8
 libs/include/agl/agl_ViewFrustumCluster.h	6	0	0
-libs/include/agl/agl_WindowBlit.h	0	2	10
+libs/include/agl/agl_WindowBlit.h	0	2	7
 libs/include/engine/engine_CallList.h	0	2	0
 libs/include/engine/engine_Calls.h	3	15	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
@@ -298,7 +298,7 @@ libs/src/agl/agl_TextureTexels.cpp	0	5	0
 libs/src/agl/agl_UniformBlock.cpp	2	0	0
 libs/src/agl/agl_UniformBlockAlloc.cpp	0	3	0
 libs/src/agl/agl_UniformRing.cpp	0	2	0
-libs/src/agl/agl_WindowBlit.cpp	4	2	1
+libs/src/agl/agl_WindowBlit.cpp	4	2	0
 libs/src/engine/engine_Factory.cpp	3	0	0
 libs/src/engine/engine_JobQueue.cpp	6	0	0
 libs/src/engine/engine_JobThread.cpp	10	0	0
