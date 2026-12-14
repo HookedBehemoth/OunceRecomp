@@ -13,6 +13,7 @@
 // submits to them
 
 namespace sead {
+struct Framework;
 class Heap;
 }
 
@@ -121,7 +122,7 @@ struct DriverQueues {
     SubmitFlag submitFlags = SubmitFlag::None;     // +0x24a
     u8 reserved24c[4] = {};
     lyr::ListRecorder* pRecorder = nullptr;        // +0x250: the DL buffer (agl::lyr::RenderDLBuffer), when a queue is made
-    u8 reserved258[8] = {};
+    sead::Framework* pFramework = nullptr;         // +0x258: the game's (gsys::SystemTask::Prepare)
     gsys::GpuTimestampSet* pTimestamps = nullptr;  // +0x260: six reports each, when there is a time stamp heap
     u64 lastTimestamp = 0;                         // +0x268: the head list's last, in nanoseconds
     gsys::GpuTimestampReport* pCurrentReport = nullptr;   // +0x270

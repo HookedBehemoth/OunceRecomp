@@ -28,7 +28,6 @@ constexpr s32 kAlignment = 8;
 constexpr s32 kArenaAlignment = 0x40;
 constexpr s32 kFrameBufferMethod = 3;   // the window's (getMethodFrameBuffer's 2 to 4)
 constexpr s32 kRendererCount4b4 = 10;
-constexpr usize kQueuesFramework = 0x258;   // the render manager's driver queues' framework (the manager's +0x280)
 
 /// sead::ControllerMgr's controllers, as its instance holds them
 struct ControllerArray {
@@ -81,7 +80,7 @@ void SystemTask::Prepare() {
 
     s_UnitScale = unitScale;
     auto* const pRenderManager = static_cast<agl::RenderManager*>(hr_pRenderManager);
-    *reinterpret_cast<void**>(&pRenderManager->jobs[kQueuesFramework]) = pTaskMgr->pFramework;
+    pRenderManager->driverQueues.pFramework = pTaskMgr->pFramework;
 
     // The layer renderer, its arguments in the same place on the stack
     sead::Heap* const pTaskHeap = pHeap != nullptr ? pHeap : sead::GetCurrentHeap();
