@@ -139,29 +139,29 @@ bool TimedPeekLightMessageQueue(u64* pOutData, const LightMessageQueueType* pQue
 
 extern "C" {
 
-void nn_os_queue_init(void* queue, int capacity) {
-    nn::os::InitializeMessageQueue(static_cast<nn::os::MessageQueueType*>(queue), nullptr, capacity);
+void nn_os_queue_init(nn::os::MessageQueueType* queue, int capacity) {
+    nn::os::InitializeMessageQueue(queue, nullptr, capacity);
 }
 
-void nn_os_queue_fini(void* queue) { nn::os::FinalizeMessageQueue(static_cast<nn::os::MessageQueueType*>(queue)); }
+void nn_os_queue_fini(nn::os::MessageQueueType* queue) { nn::os::FinalizeMessageQueue(queue); }
 
-bool nn_os_queue_put(void* queue, uint64_t data, bool jam, bool try_only) {
-    return nn::os::PutImpl(nn::os::AsFutex(static_cast<nn::os::MessageQueueType*>(queue)), data, jam, try_only);
+bool nn_os_queue_put(nn::os::MessageQueueType* queue, uint64_t data, bool jam, bool try_only) {
+    return nn::os::PutImpl(nn::os::AsFutex(queue), data, jam, try_only);
 }
 
-bool nn_os_queue_get(void* queue, uint64_t* out_data, bool take, int64_t timeout_ns) {
-    return nn::os::GetImpl(nn::os::AsFutex(static_cast<nn::os::MessageQueueType*>(queue)), out_data, take, timeout_ns);
+bool nn_os_queue_get(nn::os::MessageQueueType* queue, uint64_t* out_data, bool take, int64_t timeout_ns) {
+    return nn::os::GetImpl(nn::os::AsFutex(queue), out_data, take, timeout_ns);
 }
 
-bool nn_os_queue_is_empty(const void* queue) {
+bool nn_os_queue_is_empty(const nn::os::MessageQueueType* queue) {
     const auto* q = reinterpret_cast<const nn::os::FutexMessageQueue*>(
-        static_cast<const nn::os::MessageQueueType*>(queue)->storage);
+        queue->storage);
     return q->count.load(std::memory_order_acquire) == 0;
 }
 
-bool nn_os_queue_is_full(const void* queue) {
+bool nn_os_queue_is_full(const nn::os::MessageQueueType* queue) {
     const auto* q = reinterpret_cast<const nn::os::FutexMessageQueue*>(
-        static_cast<const nn::os::MessageQueueType*>(queue)->storage);
+        queue->storage);
     return q->count.load(std::memory_order_acquire) >= q->capacity;
 }
 

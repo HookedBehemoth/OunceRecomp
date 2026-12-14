@@ -139,28 +139,28 @@ void os_rwlock_lock(void* l) { nn::os::AcquireWriteLock(static_cast<nn::os::Read
 
 void os_rwlock_unlock(void* l) { nn::os::ReleaseWriteLock(static_cast<nn::os::ReaderWriterLockType*>(l)); }
 
-void nn_os_rwlock_init(void* lock) { nn::os::InitializeReaderWriterLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+void nn_os_rwlock_init(nn::os::ReaderWriterLockType* lock) { nn::os::InitializeReaderWriterLock(lock); }
 
-void nn_os_rwlock_fini(void* lock) { nn::os::FinalizeReaderWriterLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+void nn_os_rwlock_fini(nn::os::ReaderWriterLockType* lock) { nn::os::FinalizeReaderWriterLock(lock); }
 
-void nn_os_rwlock_acquire_read(void* lock) { nn::os::AcquireReadLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+void nn_os_rwlock_acquire_read(nn::os::ReaderWriterLockType* lock) { nn::os::AcquireReadLock(lock); }
 
-bool nn_os_rwlock_try_acquire_read(void* lock) {
-    return nn::os::TryAcquireReadImpl(nn::os::AsFutex(static_cast<nn::os::ReaderWriterLockType*>(lock)));
+bool nn_os_rwlock_try_acquire_read(nn::os::ReaderWriterLockType* lock) {
+    return nn::os::TryAcquireReadImpl(nn::os::AsFutex(lock));
 }
 
-void nn_os_rwlock_release_read(void* lock) { nn::os::ReleaseReadLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+void nn_os_rwlock_release_read(nn::os::ReaderWriterLockType* lock) { nn::os::ReleaseReadLock(lock); }
 
-void nn_os_rwlock_acquire_write(void* lock) { nn::os::AcquireWriteLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+void nn_os_rwlock_acquire_write(nn::os::ReaderWriterLockType* lock) { nn::os::AcquireWriteLock(lock); }
 
-bool nn_os_rwlock_try_acquire_write(void* lock) {
-    return nn::os::WriteLockImpl(nn::os::AsFutex(static_cast<nn::os::ReaderWriterLockType*>(lock)), true);
+bool nn_os_rwlock_try_acquire_write(nn::os::ReaderWriterLockType* lock) {
+    return nn::os::WriteLockImpl(nn::os::AsFutex(lock), true);
 }
 
-void nn_os_rwlock_release_write(void* lock) { nn::os::ReleaseWriteLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+void nn_os_rwlock_release_write(nn::os::ReaderWriterLockType* lock) { nn::os::ReleaseWriteLock(lock); }
 
-bool nn_os_rwlock_is_write_lock_held_by_current_thread(const void* lock) {
-    return nn::os::IsWriteLockHeldByCurrentThread(static_cast<const nn::os::ReaderWriterLockType*>(lock));
+bool nn_os_rwlock_is_write_lock_held_by_current_thread(const nn::os::ReaderWriterLockType* lock) {
+    return nn::os::IsWriteLockHeldByCurrentThread(lock);
 }
 
 }  // extern "C"

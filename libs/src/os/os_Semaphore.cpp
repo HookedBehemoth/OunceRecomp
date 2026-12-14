@@ -75,16 +75,16 @@ void ReleaseLightSemaphore(LightSemaphoreType* pSema, s32 count) { ReleaseImpl(A
 
 extern "C" {
 
-void nn_os_sema_init(void* sema, int initial, int max_count) {
-    nn::os::InitializeSemaphore(static_cast<nn::os::SemaphoreType*>(sema), initial, max_count);
+void nn_os_sema_init(nn::os::SemaphoreType* sema, int initial, int max_count) {
+    nn::os::InitializeSemaphore(sema, initial, max_count);
 }
 
-void nn_os_sema_fini(void* sema) { nn::os::FinalizeSemaphore(static_cast<nn::os::SemaphoreType*>(sema)); }
+void nn_os_sema_fini(nn::os::SemaphoreType* sema) { nn::os::FinalizeSemaphore(sema); }
 
-void nn_os_sema_acquire(void* sema) { nn::os::AcquireSemaphore(static_cast<nn::os::SemaphoreType*>(sema)); }
+void nn_os_sema_acquire(nn::os::SemaphoreType* sema) { nn::os::AcquireSemaphore(sema); }
 
-bool nn_os_sema_try_acquire(void* sema) {
-    auto* s = nn::os::AsFutex(static_cast<nn::os::SemaphoreType*>(sema));
+bool nn_os_sema_try_acquire(nn::os::SemaphoreType* sema) {
+    auto* s = nn::os::AsFutex(sema);
     s32 c = s->count.load(std::memory_order_relaxed);
     while (c > 0) {
         if (s->count.compare_exchange_weak(c, c - 1, std::memory_order_acquire, std::memory_order_relaxed)) return true;
@@ -92,12 +92,12 @@ bool nn_os_sema_try_acquire(void* sema) {
     return false;
 }
 
-void nn_os_sema_release(void* sema, int count) {
-    nn::os::ReleaseSemaphore(static_cast<nn::os::SemaphoreType*>(sema), count);
+void nn_os_sema_release(nn::os::SemaphoreType* sema, int count) {
+    nn::os::ReleaseSemaphore(sema, count);
 }
 
-bool nn_os_sema_is_available(const void* sema) {
-    const auto* s = reinterpret_cast<const nn::os::FutexSemaphore*>(static_cast<const nn::os::SemaphoreType*>(sema)->storage);
+bool nn_os_sema_is_available(const nn::os::SemaphoreType* sema) {
+    const auto* s = reinterpret_cast<const nn::os::FutexSemaphore*>(sema->storage);
     return s->count.load(std::memory_order_acquire) > 0;
 }
 

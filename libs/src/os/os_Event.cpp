@@ -118,19 +118,19 @@ int os_event_wait(void* e, int64_t timeout_ns) {
     return nn::os::WaitImpl(nn::os::AsFutex(static_cast<nn::os::EventType*>(e)), timeout_ns, timeout_ns == 0) ? 0 : -6;
 }
 
-void nn_os_event_init(void* event, bool signaled, int clear_mode) {
-    nn::os::InitializeEvent(static_cast<nn::os::EventType*>(event), signaled,
+void nn_os_event_init(nn::os::EventType* event, bool signaled, int clear_mode) {
+    nn::os::InitializeEvent(event, signaled,
                             static_cast<nn::os::EventClearMode>(clear_mode));
 }
 
-void nn_os_event_fini(void* event) { nn::os::FinalizeEvent(static_cast<nn::os::EventType*>(event)); }
+void nn_os_event_fini(nn::os::EventType* event) { nn::os::FinalizeEvent(event); }
 
-void nn_os_event_signal(void* event) { nn::os::SignalEvent(static_cast<nn::os::EventType*>(event)); }
+void nn_os_event_signal(nn::os::EventType* event) { nn::os::SignalEvent(event); }
 
-void nn_os_event_clear(void* event) { nn::os::ClearEvent(static_cast<nn::os::EventType*>(event)); }
+void nn_os_event_clear(nn::os::EventType* event) { nn::os::ClearEvent(event); }
 
-bool nn_os_event_wait(void* event, int64_t timeout_ns, bool try_only) {
-    return nn::os::WaitImpl(nn::os::AsFutex(static_cast<nn::os::EventType*>(event)), timeout_ns, try_only);
+bool nn_os_event_wait(nn::os::EventType* event, int64_t timeout_ns, bool try_only) {
+    return nn::os::WaitImpl(nn::os::AsFutex(event), timeout_ns, try_only);
 }
 
 }  // extern "C"

@@ -77,19 +77,19 @@ void WaitTimerEvent(TimerEventType* pEvent) {
 
 extern "C" {
 
-void nn_os_timer_init(void* timer, int clear_mode) {
-    nn::os::InitializeTimerEvent(static_cast<nn::os::TimerEventType*>(timer),
+void nn_os_timer_init(nn::os::TimerEventType* timer, int clear_mode) {
+    nn::os::InitializeTimerEvent(timer,
                                  static_cast<nn::os::EventClearMode>(clear_mode));
 }
 
-void nn_os_timer_fini(void* timer) { nn::os::FinalizeTimerEvent(static_cast<nn::os::TimerEventType*>(timer)); }
+void nn_os_timer_fini(nn::os::TimerEventType* timer) { nn::os::FinalizeTimerEvent(timer); }
 
-void nn_os_timer_start_periodic(void* timer, int64_t first_ns, int64_t interval_ns) {
-    nn::os::StartPeriodicTimerEvent(static_cast<nn::os::TimerEventType*>(timer), first_ns, interval_ns);
+void nn_os_timer_start_periodic(nn::os::TimerEventType* timer, int64_t first_ns, int64_t interval_ns) {
+    nn::os::StartPeriodicTimerEvent(timer, first_ns, interval_ns);
 }
 
-void nn_os_timer_signal(void* timer) {
-    nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<nn::os::TimerEventType*>(timer));
+void nn_os_timer_signal(nn::os::TimerEventType* timer) {
+    nn::os::FutexTimerEvent* t = nn::os::AsFutex(timer);
     nn::os::LockMutex(&t->mutex);
     t->dueNs.store(1, std::memory_order_release);
     t->periodNs = 0;
@@ -98,17 +98,17 @@ void nn_os_timer_signal(void* timer) {
     nn::os::detail::FutexWakeAll(&t->seq);
 }
 
-void nn_os_timer_clear(void* timer) {
-    nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<nn::os::TimerEventType*>(timer));
+void nn_os_timer_clear(nn::os::TimerEventType* timer) {
+    nn::os::FutexTimerEvent* t = nn::os::AsFutex(timer);
     nn::os::LockMutex(&t->mutex);
     t->dueNs.store(0, std::memory_order_release);
     nn::os::UnlockMutex(&t->mutex);
 }
 
-void nn_os_timer_wait(void* timer) { nn::os::WaitTimerEvent(static_cast<nn::os::TimerEventType*>(timer)); }
+void nn_os_timer_wait(nn::os::TimerEventType* timer) { nn::os::WaitTimerEvent(timer); }
 
-bool nn_os_timer_try_wait(void* timer) {
-    nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<nn::os::TimerEventType*>(timer));
+bool nn_os_timer_try_wait(nn::os::TimerEventType* timer) {
+    nn::os::FutexTimerEvent* t = nn::os::AsFutex(timer);
     const s64 now = nn::os::detail::NowNs();
     nn::os::LockMutex(&t->mutex);
     const s64 due = t->dueNs.load(std::memory_order_relaxed);
@@ -124,14 +124,14 @@ bool nn_os_timer_try_wait(void* timer) {
     return ready;
 }
 
-bool nn_os_timer_is_ready(const void* timer) {
-    const nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<const nn::os::TimerEventType*>(timer));
+bool nn_os_timer_is_ready(const nn::os::TimerEventType* timer) {
+    const nn::os::FutexTimerEvent* t = nn::os::AsFutex(timer);
     const s64 due = t->dueNs.load(std::memory_order_acquire);
     return due != 0 && nn::os::detail::NowNs() >= due;
 }
 
-int64_t nn_os_timer_due_ns(const void* timer) {
-    const nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<const nn::os::TimerEventType*>(timer));
+int64_t nn_os_timer_due_ns(const nn::os::TimerEventType* timer) {
+    const nn::os::FutexTimerEvent* t = nn::os::AsFutex(timer);
     return t->dueNs.load(std::memory_order_acquire);
 }
 

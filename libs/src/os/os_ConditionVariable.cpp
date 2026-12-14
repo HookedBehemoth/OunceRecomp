@@ -88,24 +88,24 @@ void os_cond_signal(void* c) { nn::os::SignalConditionVariable(static_cast<nn::o
 
 void os_cond_broadcast(void* c) { nn::os::BroadcastConditionVariable(static_cast<nn::os::ConditionVariableType*>(c)); }
 
-void nn_os_cond_init(void* cond) { nn::os::InitializeConditionVariable(static_cast<nn::os::ConditionVariableType*>(cond)); }
+void nn_os_cond_init(nn::os::ConditionVariableType* cond) { nn::os::InitializeConditionVariable(cond); }
 
-void nn_os_cond_fini(void* cond) { nn::os::FinalizeConditionVariable(static_cast<nn::os::ConditionVariableType*>(cond)); }
+void nn_os_cond_fini(nn::os::ConditionVariableType* cond) { nn::os::FinalizeConditionVariable(cond); }
 
-void nn_os_cond_signal(void* cond) { nn::os::SignalConditionVariable(static_cast<nn::os::ConditionVariableType*>(cond)); }
+void nn_os_cond_signal(nn::os::ConditionVariableType* cond) { nn::os::SignalConditionVariable(cond); }
 
-void nn_os_cond_broadcast(void* cond) {
-    nn::os::BroadcastConditionVariable(static_cast<nn::os::ConditionVariableType*>(cond));
+void nn_os_cond_broadcast(nn::os::ConditionVariableType* cond) {
+    nn::os::BroadcastConditionVariable(cond);
 }
 
-void nn_os_cond_wait(void* cond, void* mutex) {
-    nn::os::WaitConditionVariable(static_cast<nn::os::ConditionVariableType*>(cond),
-                                  static_cast<nn::os::MutexType*>(mutex));
+void nn_os_cond_wait(nn::os::ConditionVariableType* cond, nn::os::MutexType* mutex) {
+    nn::os::WaitConditionVariable(cond,
+                                  mutex);
 }
 
-bool nn_os_cond_timed_wait(void* cond, void* mutex, int64_t timeout_ns) {
-    return nn::os::TimedWaitConditionVariableImpl(static_cast<nn::os::ConditionVariableType*>(cond),
-                                                  static_cast<nn::os::MutexType*>(mutex), timeout_ns);
+bool nn_os_cond_timed_wait(nn::os::ConditionVariableType* cond, nn::os::MutexType* mutex, int64_t timeout_ns) {
+    return nn::os::TimedWaitConditionVariableImpl(cond,
+                                                  mutex, timeout_ns);
 }
 
 }  // extern "C"
