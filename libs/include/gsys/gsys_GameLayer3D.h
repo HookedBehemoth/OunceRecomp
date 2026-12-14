@@ -10,8 +10,6 @@ namespace agl { struct DrawHolder; }
 
 namespace gsys {
 
-GUEST_CALL(object3100_view_end) void EndViewObject3100(void* pObject, u32 viewSlot);
-GUEST_CALL(reflection_view_end) void EndReflectionView(void* pReflection, u32 viewSlot);
 GUEST_CALL(view_item_object90_end) void EndViewObject90(void* pObject, s32 view);
 GUEST_CALL(view_targets_free) void FreeViewTargets(void* pConfig, u32 viewSlot, u32 targets);
 GUEST_CALL(view_targets_free_at_effects) void FreeViewTargetsAtEffects(void* pDeferred, void* pView);
@@ -29,7 +27,6 @@ GUEST_CALL(pass_deferred_shading_begin) bool BeginDeferredShading(void* pDeferre
 GUEST_CALL(pass_deferred_shading_end) void EndDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(vfx_compute_after) void DispatchVfxAfter(void* pVfx, agl::DrawHolder& holder, void* pView, void* pConfig, u32 point);
 GUEST_CALL(pass_pre_deferred_begin) bool BeginPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
-GUEST_CALL(pass_pre_deferred_bind) void BindPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
 GUEST_CALL(shading_set_bind) void BindShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);
 GUEST_CALL(shading_set_bind_cleared) void BindClearedShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);
 GUEST_CALL(pass_before_xlu) void DrawBeforeXlu(void* pDeferred, agl::DrawHolder& holder, void* pView);

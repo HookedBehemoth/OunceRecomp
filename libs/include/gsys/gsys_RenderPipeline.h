@@ -41,6 +41,47 @@ constexpr s32 RenderQueueCount = 6;
 
 struct OutlineDepth;
 struct Reflection;
+/// The lights drawn before the shading (made with DepthShadowParam::createLightPrePass, which the game's model scene
+/// configurations turn off)
+enum class LightPrePassFlag : u32 {
+    None = 0,
+    On = 1u << 0,
+    Freed = 1u << 1,   // a view's texture was given back while on
+};
+NN_UTIL_ENUM_FLAGS(LightPrePassFlag)
+/// A light pre-pass view's state
+enum class LightPrePassViewState : u32 {
+    None = 0,
+    Ended = 1u << 1,
+    Reset = 1u << 2,   // the next end clears the low three bits instead
+    LowBits = 7u,
+};
+NN_UTIL_ENUM_FLAGS(LightPrePassViewState)
+struct LightPrePass {
+    /// A view's
+    struct View {
+        u8 reserved000[0x5e8] = {};
+        void* pTexture = nullptr;                 // +0x5e8: a dynamic texture
+        u8 reserved5f0[0x9e8 - 0x5f0] = {};
+        LightPrePassViewState state = LightPrePassViewState::None;   // +0x9e8
+        u8 reserved9ec[0xa80 - 0x9ec] = {};
+    };
+    static_assert(NN_OFFSETOF(View, pTexture) == 0x5e8);
+    static_assert(NN_OFFSETOF(View, state) == 0x9e8);
+    static_assert(sizeof(View) == 0xa80);
+
+    u8 reserved00[0xc] = {};
+    LightPrePassFlag flags = LightPrePassFlag::None;   // +0x0c
+    u8 reserved10[8] = {};
+    u32 viewCount = 0;                            // +0x18: a view slot at or past it uses view 0
+    u8 reserved1c[4] = {};
+    View* pViews = nullptr;                       // +0x20
+
+    /// The view's texture is given back and its state ended
+    GUEST_REPLACE(object3100_view_end) void EndView(u32 viewSlot);
+};
+static_assert(NN_OFFSETOF(LightPrePass, flags) == 0x0c);
+static_assert(NN_OFFSETOF(LightPrePass, pViews) == 0x20);
 class ModelMaterialListener;   // gsys_ModelItems.h
 class ModelInstanceListener;
 
@@ -664,12 +705,15 @@ struct ShadingRecord {
     u8 flags0 = 0;                                // +0x000: Flag0_*
     u8 flags = 0;                                 // +0x001: Flag_*
     u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
-    u8 reserved00c[0x294 - 0xc] = {};
+    u8 reserved00c[0x180 - 0xc] = {};
+    agl::RenderTargetDepth materialIdTarget;      // +0x180: shows the material ID depth (BindPreDeferred)
+    u8 reserved288[0x294 - 0x288] = {};
     u32 queueWord = 0;                            // +0x294: the pre-deferred keys' queueIndex (with bit 32)
     u8 reserved298[0x6b0 - 0x298] = {};
     u8 xluTexture[0xec8 - 0x6b0] = {};            // +0x6b0: the target's texture
 };
 static_assert(NN_OFFSETOF(ShadingRecord, channels) == 0x2);
+static_assert(NN_OFFSETOF(ShadingRecord, materialIdTarget) == 0x180);
 static_assert(NN_OFFSETOF(ShadingRecord, queueWord) == 0x294);
 static_assert(NN_OFFSETOF(ShadingRecord, xluTexture) == 0x6b0);
 static_assert(sizeof(ShadingRecord) == 0xec8);
@@ -683,7 +727,9 @@ struct ShadingSet {
     u8 reserved09[7] = {};
     u32 recordCount = 0;                          // +0x10: a view slot at or past it uses record 0
     u8 reserved14[4] = {};
-    const ShadingRecord* pRecords = nullptr;      // +0x18
+    ShadingRecord* pRecords = nullptr;            // +0x18
+
+    ShadingRecord& GetRecord(u32 viewSlot) const { return pRecords[viewSlot < recordCount ? viewSlot : 0]; }
 };
 static_assert(NN_OFFSETOF(ShadingSet, flags) == 0x08);
 static_assert(NN_OFFSETOF(ShadingSet, recordCount) == 0x10);
@@ -706,6 +752,9 @@ struct ReflectionTarget {
     u8 reserved1c4[4] = {};
     ReflectionRecord* pRecords = nullptr;         // +0x1c8
     u32 sizeFlags = 0;                            // +0x1d0: Flag_*
+
+    /// The view's reflection texture is given back
+    GUEST_REPLACE(reflection_view_end) void EndView(u32 viewSlot);
     u8 reserved1d4[0x248 - 0x1d4] = {};
     f32 fadeEnd = 0.0f;                           // +0x248: where the reflection is gone, and where it is whole (guesses)
     u8 reserved24c[0x268 - 0x24c] = {};
@@ -1590,7 +1639,7 @@ public:
     u8 reserved2f10[0x30f0 - 0x2f10] = {};
     agl::env::CubeManager* pProbes = nullptr;     // +0x30f0
     Reflection* pReflection = nullptr;            // +0x30f8
-    void* pObject3100 = nullptr;                  // +0x3100: the view phase 3's object (null: none)
+    LightPrePass* pObject3100 = nullptr;          // +0x3100: the view phase 3's object, the light pre-pass (null: none)
     void* pObject3108 = nullptr;                  // +0x3108: the view phase 8's
     u8 reserved3110[0x3200 - 0x3110] = {};
     u32 flags3200 = 0;                            // +0x3200: Flag3200_*

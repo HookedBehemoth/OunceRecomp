@@ -12,5 +12,9 @@ bool BeginGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder, agl::Rend
 void BindGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder);
 /// The view's jobs read the channels' textures: the drawn set's, the merged set's where nothing is drawn (gbuffer_textures_set)
 void SetGBufferTextures(const RenderTargetFormat& format, RmViewRecord& view);
+/// The view's material IDs are drawn into the depth before the opaque models (kMergedSet's), and the shading's material
+/// ID target shows that texture (the probe capture is not read)
+GUEST_REPLACE(pass_pre_deferred_bind) void BindPreDeferred(RenderPipelineDeferred& deferred, agl::DrawHolder& holder,
+                                                           RmViewRecord& view, const u8* pProbeCapture);
 
 }  // namespace gsys

@@ -14,6 +14,7 @@
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ReducedTarget.h"
+#include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_FrameOutput.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_LensFlare.h"
@@ -381,11 +382,11 @@ void EffectStep::EndShadows(RmViewRecord& shown) {
     if ((shown.flags54dc & RmViewRecord::Flag54dc_Unk3) == 0) return;
     pipeline.shadowModule.EndView(&holder.GetJobHolder(), shown, true);
     if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
-        EndViewObject3100(pipeline.pObject3100, shown.viewSlot);
+        pipeline.pObject3100->EndView(shown.viewSlot);
     }
     if (pipeline.pReflection != nullptr && pipeline.pProbeOptions->reflectionPasses == 1 &&
         (shown.flags54d8 & RmViewRecord::Flag54d8_Reflection) != 0) {
-        EndReflectionView(pipeline.pReflection, shown.viewSlot);
+        pipeline.pReflection->EndView(shown.viewSlot);
     }
     ViewItemRenderer& items = pipeline.itemRenderer;
     if (items.pObject90 != nullptr && items.pOptions->object90Free == 1 && items.pObject90->isOn == 1) {
@@ -580,6 +581,21 @@ void DrawLayer3DEffects(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32
 void DrawLayer3DLast(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
     RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::Last);
     if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_Last).DrawLast();
+}
+
+void LightPrePass::EndView(u32 viewSlot) {
+    View& view = pViews[viewSlot < viewCount ? viewSlot : 0];
+    if (view.pTexture != nullptr) {
+        agl::record::FreeTexture(view.pTexture);
+        if (NN_UTIL_HAS_ANY(flags, LightPrePassFlag::On)) flags |= LightPrePassFlag::Freed;
+    }
+    const LightPrePassViewState state = view.state;
+    view.state = NN_UTIL_HAS_ANY(state, LightPrePassViewState::Reset) ? state & ~LightPrePassViewState::LowBits
+                                                                      : state | LightPrePassViewState::Ended;
+}
+
+void ReflectionTarget::EndView(u32 viewSlot) {
+    agl::record::FreeTexture(pRecords[viewSlot < recordCount ? viewSlot : 0].pTexture);
 }
 
 }  // namespace gsys

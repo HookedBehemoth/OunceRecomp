@@ -3066,6 +3066,7 @@
 836b82e0 cull_instance_lod_choose         # hr/port/instance_lod.cpp: f(rec, P) the instance LOD for a view into rec+0x14 (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"); 190 callers, the per-view cull's template instances
 836c2cc0 byte8_bit1_set                   # hr/port/env/rendering_mode.cpp: b[+8] bit 1 = w1 bit 0
 836c2ce0 pass_shading_set_flag            # hr/port/render/pass_setup.cpp: (X) b[X+8] bit 1 (passes 0xa..0xc)
+836c3640 shading_material_id_target_show    # libs/src/gsys/gsys_GBufferDraw.cpp BindPreDeferred (inlined there): (shading set, view slot, texture) the record's +0x180 depth target shows the texture at its level and layer
 836c3670 shading_set_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor and the shading set's targets
 836c36f0 shading_set_bind_cleared  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: names Diffuse, Misc, Shading, Shadow; then shading_set_bind # ? the name
 836c4ab0 reduced_target_end  # named by its place in libs (gsys_Layer3DEffects.cpp)

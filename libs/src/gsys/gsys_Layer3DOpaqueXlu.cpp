@@ -470,7 +470,7 @@ void OpaqueXluStep::DrawPreDeferred() {
     gsys::DrawVolumeMask(pipeline.itemRenderer, holder, view, config, shadow);
     DrawSsOcclusion(holder, view, config, shadow);
     TellListener(kPoint_PreDeferredAo);
-    BindPreDeferred(GetDeferred(), holder, &view, pipeline.probeCapture);
+    BindPreDeferred(*GetDeferred(), holder, view, pipeline.probeCapture);
     BindShadingSet(pipeline.pShading, holder, viewIndex);
     WriteTextures(kTextures_PreDeferredB);
     CallJobs(kPass_PreDeferredB);

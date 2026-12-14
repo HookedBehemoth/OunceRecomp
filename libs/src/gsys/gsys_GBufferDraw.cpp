@@ -243,4 +243,13 @@ void SetGBufferTextures(const RenderTargetFormat& format, RmViewRecord& view) {
     }
 }
 
+void BindPreDeferred(RenderPipelineDeferred& deferred, agl::DrawHolder& holder, RmViewRecord& view, const u8*) {
+    constexpr s32 kMergedSet = 1;
+    const u8 viewSlot = view.viewSlot;
+    RenderTargetFormat& format = *deferred.pPassConfig->GetEntry(viewSlot).pFormat;
+    format.DrawMaterialIdDepth(holder, kMergedSet, MaterialIdDepth::PreOpa);
+    agl::RenderTargetDepth& target = GetPipelineOfDeferred(deferred).pShading->GetRecord(viewSlot).materialIdTarget;
+    target.Show(*format.pMaterialIdTexture, target.level, target.layer);
+}
+
 }  // namespace gsys
