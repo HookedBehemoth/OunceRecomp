@@ -133,7 +133,7 @@ void Heap::Free(void* pMemory) {
 }
 void Heap::Destroy() {}
 u64 Heap::Adjust() { return 0; }
-bool Thread::SendMessage(s64, s32) {
+bool Thread::SendMessage(s64, MessageQueue::BlockType) {
     ++g_Messages;
     return true;
 }
