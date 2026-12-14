@@ -241,6 +241,15 @@ __attribute__((weak)) extern const char pPipelineShapeName1[];
 __attribute__((weak)) extern const char pPipelineShapeName2[];
 __attribute__((weak)) extern const char pModelUnitName[];   // "モデル"
 __attribute__((weak)) extern const char pVfxQueueSetName[];   // "vfxDrawProcedural"
+// The vfx queue set's shape slots' names, "ParticlePass_" and the pass
+__attribute__((weak)) extern const char pParticlePassPreColorCopy[];
+__attribute__((weak)) extern const char pParticlePassPostColorCopy[];
+__attribute__((weak)) extern const char pParticlePassColorCopyAfter[];
+__attribute__((weak)) extern const char pParticlePassReduceBuffer[];
+__attribute__((weak)) extern const char pParticlePassReduceBufferQuat[];
+__attribute__((weak)) extern const char pParticlePassOpa[];
+__attribute__((weak)) extern const char pParticlePassDepthShadow[];
+__attribute__((weak)) extern const char pParticlePassAfterToneMapping[];
 __attribute__((weak)) extern unsigned char pEnvDirectionalLightVtable[];
 __attribute__((weak)) extern unsigned char pEnvAmbientLightVtable[];
 __attribute__((weak)) extern unsigned char pEnvHemisphereLightVtable[];

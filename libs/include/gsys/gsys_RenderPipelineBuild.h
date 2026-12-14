@@ -172,7 +172,6 @@ GUEST_CALL(model_resource_find) const void* FindModelResource(PictureSettings* p
 GUEST_CALL(model_unit_init) void InitModelUnitOfGame(void* pUnit, const ModelInitRecordOfGame* pRecord,
                                                      SetupAllocContext* pEnv, SetupAllocContext* pContext);
 GUEST_CALL(item_renderer_scene_unit_set) void SetItemRendererSceneUnit(ViewItemRenderer* pRenderer, const void* pUnit);
-GUEST_CALL(vfx_queue_set_create) void CreateVfxQueueSet(VfxQueueSet* pSet, sead::Heap* pHeap, const VfxQueueSetName* pName);
 GUEST_CALL(job_list_capacity) void SetJobListCapacity(u32* pEntryLimit, s32 count, sead::Heap* pHeap);
 
 }  // namespace gsys

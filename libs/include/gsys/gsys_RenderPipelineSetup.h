@@ -1,13 +1,20 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/types.h"
+
+namespace sead {
+class Heap;
+}
 
 // The render pipeline's frame start, before its queues are built: the objects it resets. Offsets are the engine's; spans
 // nobody reads are reserved.
 
 namespace gsys {
+
+struct VfxQueueSetName;
 
 /// A record of a view's vfx queues and what it belongs to
 struct VfxQueueOwner {
@@ -54,6 +61,9 @@ struct VfxQueueSet {
 
     /// Empties the view's queues of the draw methods that have no emitter in its groups (or that are off).
     void ClearUnused(const VfxDrawView& view);
+    /// Its set-up as the pipeline's procedural unit of the particle passes: the draw's name, the unit of the pipeline's
+    /// views, then each pass's shape slot (its name, state class, keys and material state)
+    GUEST_REPLACE(vfx_queue_set_create) void Create(sead::Heap* pHeap, const VfxQueueSetName& name);
 };
 static_assert(NN_OFFSETOF(VfxQueueSet, ppViews) == 0x38);
 

@@ -144,16 +144,21 @@ struct VfxQueueSetOfGame : UnitHeadOfGame {
     const char* pPath;            // +0xb8
     u8 unkC0;                     // +0xc0
     u8 reservedC1[7];
-    u32 unkC8;                    // +0xc8
+    u32 shapeSlotCount;           // +0xc8: its shapes' slots (as a model unit)
     u8 reservedCc[4];
-    u64 unkD0;                    // +0xd0
+    PipelineShapeSlot* pShapeSlots;   // +0xd0: a slot past the count: the first
     char* pName;                  // +0xd8: a fixed string
     s32 nameSize;                 // +0xe0
     char name[0x40];              // +0xe4
     u8 reserved124[4];
-    u64 unk128;                   // +0x128
+    RenderPipeline* pPipeline;    // +0x128
     s32 viewCount;                // +0x130
-    u8 zeroed134[0x28];           // +0x134
+    struct {
+        u32 flags;                // SetUpBit
+        u8 zeroed[0x24];
+    } setUp;                      // +0x134
+
+    static constexpr u32 SetUpBit = 1u << 0;   // setUp.flags: the create's
     u32 unk15c;                   // +0x15c
 };
 static_assert(NN_OFFSETOF(VfxQueueSetOfGame, name) == 0xe4);
@@ -204,7 +209,72 @@ void SetStateClass(PassMaterialSet& set, s32 index, u8 stateClass) {
     material.flags |= 2;
 }
 
+/// The context of the heap (the thread's current one for none): its GPU memory too (f_80c56550)
+SetupAllocContext ContextOfHeap(sead::Heap* pHeap) {
+    SetupAllocContext context;
+    context.pVtable = engine::pSetupAllocContextVtable;
+    sead::Heap* const pAllocator = pHeap != nullptr ? pHeap : sead::GetCurrentHeap();
+    context.pAllocator = pAllocator;
+    context.pGpuHeap = pAllocator;
+    context.pDebugHeap = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pDebugHeap : nullptr;
+    return context;
+}
+
+/// A bit of a material's state (the set and the material marked changed when it changes)
+void SetMaterialState(PassMaterialSet& set, s32 index, u32 bit) {
+    MaterialSetEntry& material = set.pMaterials[index];
+    if ((material.state & bit) != 0) return;
+    material.state |= bit;
+    set.flags |= 1;
+    material.flags |= 2;
+}
+
 }  // namespace
+
+void VfxQueueSet::Create(sead::Heap* pHeap, const VfxQueueSetName& name) {
+    auto& self = *reinterpret_cast<VfxQueueSetOfGame*>(this);
+    static constexpr char kDrawName[] = "gsys::VfxDrawProcedural";
+    constexpr s32 kDrawNameSize = sizeof(kDrawName);
+    const s32 nameSize = self.nameSize < kDrawNameSize ? self.nameSize : kDrawNameSize;
+    std::memcpy(self.pName, kDrawName, static_cast<usize>(nameSize - 1));
+    self.pName[nameSize - 1] = '\0';
+    self.setUp.flags |= VfxQueueSetOfGame::SetUpBit;
+    self.pPipeline = name.pPipeline;
+    const s32 viewCount = name.pPipeline->viewCount;
+    SetupAllocContext context = ContextOfHeap(pHeap);
+    constexpr s32 kProceduralUnit = 8;
+    InitPipelineUnit(reinterpret_cast<RenderPipeline*>(this), kProceduralUnit, viewCount, &context);
+    for (u32 i = 0; i < self.shapeSlotCount; ++i) self.pShapeSlots[i].flags1e |= 0x100;
+
+    ModelUnit& unit = *reinterpret_cast<ModelUnit*>(this);
+    // A pass's slot: its name, its material's state class and its shape's keys (bits 10-13 and 0-5)
+    const auto setPass = [&](u32 slot, const char* pName, u8 stateClass, u16 layer, u16 order) {
+        self.pShapeSlots[slot < self.shapeSlotCount ? slot : 0].pName = pName;
+        SetStateClass(*unit.pMaterialSet, static_cast<s32>(slot), stateClass);
+        SetShapeKey(*unit.GetShapeItem(static_cast<s32>(slot)), 0xc3ff, static_cast<u16>(layer * 0x400 + 0x2000));
+        SetShapeKey(*unit.GetShapeItem(static_cast<s32>(slot)), 0xffc0, static_cast<u16>(order + 0x20));
+    };
+    const auto markShape = [&](s32 slot) { SetShapeKey(*unit.GetShapeItem(slot), 0x3fff, 0x8000); };
+
+    setPass(0, engine::pParticlePassPreColorCopy, 2, 6, 0x1f);
+    markShape(0);
+    setPass(1, engine::pParticlePassPostColorCopy, 2, 7, 0x1e);
+    SetMaterialState(*unit.pMaterialSet, 1, 1u << 9);
+    markShape(1);
+    setPass(2, engine::pParticlePassColorCopyAfter, 2, 7, 0x1f);
+    SetMaterialState(*unit.pMaterialSet, 2, 1u << 9);
+    markShape(2);
+    setPass(3, engine::pParticlePassReduceBuffer, 2, 7, 0x1f);
+    SetMaterialState(*unit.pMaterialSet, 3, 1u << 10);
+    setPass(4, engine::pParticlePassReduceBufferQuat, 2, 7, 0x1f);
+    SetMaterialState(*unit.pMaterialSet, 4, 1u << 11);
+    setPass(5, engine::pParticlePassOpa, 1, 7, 0x1f);
+    SetMaterialState(*unit.pMaterialSet, 5, 1u << 13);
+    setPass(6, engine::pParticlePassDepthShadow, 1, 7, 0x1f);
+    for (s32 v = 0; v < self.viewCount; ++v) SetModelVariantFlag(*unit.pMaterialSet, 6, ViewEntryFlag::DrawClearBit, 1, v);
+    setPass(7, engine::pParticlePassAfterToneMapping, 2, 7, 0x1f);
+    SetMaterialState(*unit.pMaterialSet, 7, 1u << 23);
+}
 
 SetupAllocContext SetupAllocContext::OfCurrentHeap() {
     SetupAllocContext context;
@@ -502,22 +572,22 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     pVfx->pVtable = engine::pVfxQueueSetBaseVtable;
     pVfx->unkC0 = 1;
     pVfx->nameSize = sizeof(pVfx->name);
-    pVfx->unkC8 = 0;
+    pVfx->shapeSlotCount = 0;
     pVfx->name[sizeof(pVfx->name) - 1] = '\0';
     pVfx->name[0] = '\0';
-    pVfx->unkD0 = 0;
+    pVfx->pShapeSlots = nullptr;
     pVfx->pName = pVfx->name;
     static constexpr char kProceduralName[] = "gsys::IModelProcedural";
     std::memcpy(pVfx->name, kProceduralName, sizeof(kProceduralName) - 1);
     pVfx->name[sizeof(kProceduralName) - 1] = '\0';
-    pVfx->unk128 = 0;
+    pVfx->pPipeline = nullptr;
     pVfx->viewCount = args.viewCount;
     pVfx->unk15c = 0;
     pVfx->pVtable = engine::pVfxQueueSetVtable;
-    std::memset(pVfx->zeroed134, 0, sizeof(pVfx->zeroed134));
+    std::memset(&pVfx->setUp, 0, sizeof(pVfx->setUp));
     pVfx->pPath = engine::res::s_EmptyPath;
     pVfxQueues = reinterpret_cast<VfxQueueSet*>(pVfx);
-    CreateVfxQueueSet(pVfxQueues, HeapOf(context), &vfxName);
+    pVfxQueues->Create(HeapOf(context), vfxName);
     const SetupAllocContext vfxContext = SetupAllocContext::OfCurrentHeap();
     reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(*reinterpret_cast<ModelUnit*>(pVfx), false, &vfxContext);
     ModelGroup& group = *reinterpret_cast<ModelGroup*>(pObject3300);

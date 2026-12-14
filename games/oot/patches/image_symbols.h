@@ -416,6 +416,14 @@ IMAGE_ALIAS(0x83d7b9d6, engine::pPipelineShapeName1);
 IMAGE_ALIAS(0x83ce3afb, engine::pPipelineShapeName2);
 IMAGE_ALIAS(0x83dae6a2, engine::pModelUnitName);
 IMAGE_ALIAS(0x83da1aad, engine::pVfxQueueSetName);
+IMAGE_ALIAS(0x83e3efdc, engine::pParticlePassPreColorCopy);
+IMAGE_ALIAS(0x83d3ac6d, engine::pParticlePassPostColorCopy);
+IMAGE_ALIAS(0x83d7bc25, engine::pParticlePassColorCopyAfter);
+IMAGE_ALIAS(0x83d7bc41, engine::pParticlePassReduceBuffer);
+IMAGE_ALIAS(0x83d14e1a, engine::pParticlePassReduceBufferQuat);
+IMAGE_ALIAS(0x83cf08f0, engine::pParticlePassOpa);
+IMAGE_ALIAS(0x83caf27b, engine::pParticlePassDepthShadow);
+IMAGE_ALIAS(0x83defa2e, engine::pParticlePassAfterToneMapping);
 IMAGE_FN(0x8360a0b0, f_reflection_draw_models_cb);   /* the reflection's models-drawing callback's member function */
 IMAGE_ALIAS(0x84c20f90, engine::pEnvDirectionalLightVtable);
 IMAGE_ALIAS(0x84c20d20, engine::pEnvAmbientLightVtable);
