@@ -84,17 +84,19 @@ static_assert(sizeof(GBufferSet) == 0x598);
 /// are guesses)
 struct MergeViewParams {
     f32 unk00[2] = {};
-    s32 unk08[2] = {};
+    s32 tileCounts[2] = {};                       // +0x08: the material ID depth draws one instance for each tile
     f32 unk10[2] = {};
     f32 unk18 = 0.0f;
     f32 unk1c = 0.0f;
 };
 static_assert(sizeof(MergeViewParams) == 0x20);
 
-/// A colour of the merge and whether it is used
+/// A colour of the merge and whether it is used; and the material ID depth of its kind's channel
 struct MergeColor {
-    u8 enabled = 0;                               // +0x00
-    u8 reserved01[3] = {};
+    u8 enabled = 0;                               // +0x00: (0xff: not, to the material ID depth's program)
+    u8 component = 0;                             // +0x01: the material ID depth's: the swizzle of its texture's
+    u8 channel = 0;                               // +0x02: the material ID depth's: its G-buffer texture
+    u8 flags = 0;                                 // +0x03: bit 0: the material ID depth's program's option 2
     f32 color[4] = {};                            // +0x04
 };
 static_assert(sizeof(MergeColor) == 0x14);
@@ -110,6 +112,22 @@ struct MergeBlockData {
 };
 static_assert(sizeof(MergeBlockData) == 0x90);
 
+/// The kinds of material ID depth a render target format makes (their textures' names)
+enum class MaterialIdDepth : u32 {
+    Default = 0,   // MaterialId
+    PreOpa = 1,    // MaterialId(PreOpa)
+    PreXlu = 2,    // MaterialId(PreXlu)
+    User = 3,      // MaterialId(User)
+};
+
+/// A render target format's flags (+0x08)
+enum class RenderTargetFormatFlag : u8 {
+    None = 0,
+    TileBlock = 1u << 1,        // pTileBlock is used
+    HalfDepthClear = 1u << 2,   // the material ID depth is cleared to 0.5 and drawn once
+};
+NN_UTIL_ENUM_FLAGS(RenderTargetFormatFlag)
+
 /// A view's render target format (0x15e0 bytes): the channels the pass keys take
 struct RenderTargetFormat {
     static constexpr u32 Channel3 = 3;            // its byte is the pass config's, not the channel's
@@ -118,21 +136,32 @@ struct RenderTargetFormat {
 
     static constexpr s32 LinearDepthTarget = 7;   // the color target of a set's buffer that is the linear depth
 
-    u8 reserved000[0x10] = {};
+    u8 reserved000[8] = {};
+    RenderTargetFormatFlag flags = RenderTargetFormatFlag::None;   // +0x008
+    u8 reserved009[7] = {};
     GBufferSet drawn;                             // +0x010: what the models draw
     GBufferSet merged;                            // +0x5a8: drawn over it later (either set: the G-buffer passes)
     RenderTargetChannel channels[ChannelCount];   // +0xb40
     agl::UniformBlock mergeBlock;                 // +0x1108: of the merge's program
-    u8 reserved1190[0x1228 - 0x1190] = {};
+    const agl::ShaderStorageBlock* pTileBlock = nullptr;   // +0x1190: with TileBlock, the material ID depth's: its
+                                                          // draws one instance for each of mergeView's tiles
+    agl::ShaderStorageBlock ownBlock;             // +0x1198: the material ID depth's when there is no tile block
     agl::TargetData colorTarget;                  // +0x1228: the object of the scene color's texture
     agl::RenderTargetDepth depthTarget;           // +0x1330: the object of the depth target's texture
-    u8 reserved1438[0x1558 - 0x1438] = {};
+    agl::RenderTargetDepth materialIdTarget;      // +0x1438: of the material ID depth
+    agl::DynamicTexture* pMaterialIdTexture = nullptr;   // +0x1540
+    u8 reserved1548[0x10] = {};
     MergeColor mergeColors[4];                    // +0x1558
     u32 gbufferWord[2] = {};                      // +0x15a8: the G-buffer keys' queueIndex (passes 7, 8)
     u32 gbufferWord28 = 0;                        // +0x15b0: their unk28
     u32 gbufferBlendWord[2] = {};                 // +0x15b4: the blend and Xlu keys' queueIndex (passes 9, 0xd)
     u32 gbufferBlendWord28 = 0;                   // +0x15bc: their unk28
     MergeViewParams mergeView;                    // +0x15c0: the last written
+
+    /// The material ID of the set's G-buffer (the kind's channel's component) drawn as its buffer's depth, into the
+    /// kind's texture, made again when the buffer's size changed and then cleared
+    GUEST_REPLACE(gbuffer_material_id_depth_draw) void DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setIndex,
+                                                                           MaterialIdDepth kind);
 
     /// The next copy of the merge block: channel 2's clear colour, the merge colours, the depth range's minimum and
     /// the view's values, flushed; the values kept
@@ -147,6 +176,11 @@ static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferWord) == 0x15a8);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferBlendWord) == 0x15b4);
 static_assert(NN_OFFSETOF(RenderTargetFormat, mergeColors) == 0x1558);
+static_assert(NN_OFFSETOF(RenderTargetFormat, flags) == 0x8);
+static_assert(NN_OFFSETOF(RenderTargetFormat, pTileBlock) == 0x1190);
+static_assert(NN_OFFSETOF(RenderTargetFormat, ownBlock) == 0x1198);
+static_assert(NN_OFFSETOF(RenderTargetFormat, materialIdTarget) == 0x1438);
+static_assert(NN_OFFSETOF(RenderTargetFormat, pMaterialIdTexture) == 0x1540);
 static_assert(NN_OFFSETOF(RenderTargetFormat, mergeView) == 0x15c0);
 static_assert(sizeof(RenderTargetFormat) == 0x15e0);
 

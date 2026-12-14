@@ -2924,7 +2924,7 @@
 835b21f0 cull_instance_lod_flush          # libs/src/gsys/gsys_ModelViews.cpp FlushInstanceLod: (I) when I+0x86 bit 5, I+0x6c into the shape block's member 8 of the current copy of [I+0x10], flushed; I+0x78's copy bits (0x4000000, 0x100, 0x100000000000) by the copy, bit 5 cleared; the per-view instance cull's last-view entries
 835b2450 instance_ring_vector_write       # libs/src/gsys/gsys_ModelInstance.cpp WriteRingVector: instance_ring_matrix_write's 12-byte twin (rows 12 apart), flushed by agl_span_flush; model_world_matrix_set_full's zeros (members 5, 7)
 835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
-835b4280 gbuffer_depth_resolve            # libs/include/gsys/gsys_GameLayer3D.h: gsys::ResolveGBufferDepth, which libs calls (its GUEST_CALL); the game's own
+835b4280 gbuffer_material_id_depth_draw   # libs/include/gsys/gsys_RenderPipeline.h RenderTargetFormat::DrawMaterialIdDepth (GUEST_REPLACE): (format, holder, set, kind) the G-buffer's material ID drawn as the set's depth into "MaterialId(...)" (+0x1540, target +0x1438)
 835b4890 gbuffer_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor, then the targets of the set
 835b4c50 draw_run_list_bound             # hr/port/rjr_run_intersect.h: (a > 1 ? b : (b + 1) / 2) + 1, the run scratch bound
 835b4dc0 model_unit_calculator_set        # docs/graphics/injection.md "Where a pose crosses the seam": (mu, bone): [SK+0x50] = mu+0xc0 and h[SK+0x4a] = bone when bone != -1 and [mu+0x170] vfunc +0x10 is true (mu h+0x2fc |= 8, h[mu+0x12] |= 0x100); else clears

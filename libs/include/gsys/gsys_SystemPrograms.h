@@ -12,13 +12,17 @@ struct SystemPrograms {
     struct List {
         u8 reserved000[8] = {};
         const agl::ShaderProgramVariations* pGBufferMerge = nullptr;   // +0x008
-        u8 reserved010[0x8a8 - 0x10] = {};
+        u8 reserved010[0x458 - 0x10] = {};
+        const agl::ShaderProgramVariations* pMaterialIdDepth = nullptr;   // +0x458: the G-buffer's material ID drawn
+                                                                          // as a depth
+        u8 reserved460[0x8a8 - 0x460] = {};
         const agl::ShaderProgramVariations* pReduce = nullptr;         // +0x8a8: the frame output's copy and the scene
                                                                        // colour's reduction
         u8 reserved8b0[0xa10 - 0x8b0] = {};
         agl::ShaderProgram spread;                                     // +0xa10: the snapshot models' spread
     };
     static_assert(NN_OFFSETOF(List, pGBufferMerge) == 0x8);
+    static_assert(NN_OFFSETOF(List, pMaterialIdDepth) == 0x458);
     static_assert(NN_OFFSETOF(List, pReduce) == 0x8a8);
     static_assert(NN_OFFSETOF(List, spread) == 0xa10);
 

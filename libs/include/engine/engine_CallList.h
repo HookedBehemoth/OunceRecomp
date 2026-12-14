@@ -196,7 +196,11 @@
     ENGINE_PLACE(SkyBakeIrradiance) \
     ENGINE_PLACE(SkyBakeRayleigh) \
     ENGINE_PLACE(SkyBakeMie) \
-    ENGINE_PLACE(SkyBakeDeltaJ)
+    ENGINE_PLACE(SkyBakeDeltaJ) \
+    ENGINE_PLACE(MaterialIdDepth) \
+    ENGINE_PLACE(MaterialIdDepthPreOpa) \
+    ENGINE_PLACE(MaterialIdDepthPreXlu) \
+    ENGINE_PLACE(MaterialIdDepthUser)
 
 // The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
 // (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two

@@ -524,12 +524,11 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
 /// (pass_pre_deferred_depth)
 void OpaqueXluStep::DrawPreDeferredDepth() {
     constexpr s32 kMergedSet = 1;
-    constexpr u32 kSelectedChannel = 2;
     RenderTargetFormat& format = *GetEntry().pFormat;
     MergeGBuffer(format, holder);
     // (the game's function also makes text for a debug view here, which nothing reads)
     DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::RawHalf, view);
-    ResolveGBufferDepth(&format, holder, kMergedSet, kSelectedChannel);
+    format.DrawMaterialIdDepth(holder, kMergedSet, MaterialIdDepth::PreXlu);
 }
 
 void OpaqueXluStep::DrawShadowsAndAo() {

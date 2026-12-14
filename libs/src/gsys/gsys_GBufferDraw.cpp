@@ -5,8 +5,11 @@
 #include <iterator>
 
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_SystemPrograms.h"
 
 namespace gsys {
 
@@ -59,7 +62,131 @@ void MakeChannelTexture(GBufferTexture& texture, RenderTargetChannel& channel, s
     agl::record::SetTargetTexture(GetTarget(channel), made);
 }
 
+struct MaterialIdTexture {
+    const char* pName;
+    TexturePlace place;
+};
+constexpr MaterialIdTexture kMaterialIdTextures[] = {{"MaterialId", TexturePlace::MaterialIdDepth},
+                                                     {"MaterialId(PreOpa)", TexturePlace::MaterialIdDepthPreOpa},
+                                                     {"MaterialId(PreXlu)", TexturePlace::MaterialIdDepthPreXlu},
+                                                     {"MaterialId(User)", TexturePlace::MaterialIdDepthUser}};
+
+/// The material ID depth's program's options
+enum MaterialIdOption : u32 {
+    MaterialIdOption_Kind = 0,
+    MaterialIdOption_Enabled = 1,
+    MaterialIdOption_Flag = 2,
+    MaterialIdOption_TileBlock = 3,   // 1: the tile block, 2: its first draw
+    MaterialIdOption_Channel = 5,
+};
+
+/// The program bound with the merge block and the format's storage block
+void BindMaterialIdProgram(const RenderTargetFormat& format, agl::DrawHolder& holder, const agl::ShaderProgram& program) {
+    agl::record::BindProgram(program, holder);
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlockAt(format.mergeBlock, holder, program.pUniformLocations[0].location, 0);
+    const agl::ShaderStorageBlock* pTiles = format.pTileBlock;
+    const bool usesTiles = NN_UTIL_HAS_ANY(format.flags, RenderTargetFormatFlag::TileBlock);
+    agl::record::ResolveProgram(program.state.lock, program);
+    const agl::ShaderStorageBlock& block = pTiles != nullptr && usesTiles ? *pTiles : format.ownBlock;
+    agl::record::BindBlock(block, holder, program.pStorageLocations[0].location, 0);
+}
+
+void DrawShape(agl::DrawHolder& holder, u32 instances) {
+    const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
+    agl::record::BindVertexStates(shape, holder);
+    agl::record::BindVertexBuffers(shape, holder);
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().sphere;
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, instances);
+}
+
 }  // namespace
+
+void RenderTargetFormat::DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setIndex, MaterialIdDepth kind) {
+    constexpr u8 kComponentOne = 1;   // (the swizzle of the alpha)
+    const u32 kindIndex = nn::util::ToUnderlying(kind);
+    GBufferSet& set = setIndex == 0 ? drawn : merged;
+    agl::RenderBuffer& buffer = set.buffer;
+    const f32* pArea = buffer.GetPhysicalArea();
+    const u32 width = static_cast<u32>(pArea[2] - pArea[0]);
+    const u32 height = static_cast<u32>(pArea[3] - pArea[1]);
+
+    // the texture kept while the buffer's size stays
+    bool isKept = false;
+    if (pMaterialIdTexture != nullptr) {
+        const agl::DynamicTextureShape& shape = pMaterialIdTexture->shape;
+        isKept = shape.GetShownWidth() == width && shape.GetShownHeight() == height;
+        if (!isKept) agl::record::FreeTexture(pMaterialIdTexture);
+    }
+    if (pMaterialIdTexture == nullptr) {
+        agl::DynamicTextureDesc desc;
+        desc.pName = kMaterialIdTextures[kindIndex].pName;
+        desc.format = agl::TextureFormat::D16_Unorm;
+        desc.width = width;
+        desc.height = height;
+        pMaterialIdTexture = &agl::record::AllocateTexture(holder, desc, kMaterialIdTextures[kindIndex].place);
+        agl::record::SetTargetTexture(materialIdTarget, agl::record::GetShown(*pMaterialIdTexture));
+    }
+    buffer.SetRenderTargetDepth(&materialIdTarget);
+    agl::record::SetViewport(set.viewport, holder, buffer);
+    const bool hasTiles = pTileBlock != nullptr && NN_UTIL_HAS_ANY(flags, RenderTargetFormatFlag::TileBlock);
+    if (hasTiles) {
+        agl::ShaderStorageBlock::BarrierOption option;
+        option.flags = agl::ShaderStorageBlock::BarrierFlag_Shader;
+        agl::record::Barrier(*pTileBlock, holder, option);
+    }
+    const bool isHalf = NN_UTIL_HAS_ANY(flags, RenderTargetFormatFlag::HalfDepthClear);
+    const bool drawsFirst = hasTiles && !isHalf && !isKept;
+    agl::RenderBufferClearValues values;
+    for (f32(&clear)[4] : values.colors) clear[3] = 1.0f;
+    values.depth = isHalf ? 0.5f : 1.0f;
+    const u32 cleared = isKept ? 0u : agl::RenderBufferClearFlag::kDepth;
+    agl::record::SetUpTargets(buffer, holder, set.viewport, cleared, cleared, values);
+
+    // the variation of the kind and the kind's channel
+    const agl::ShaderProgramVariations& programs = *s_pSystemPrograms->pList->pMaterialIdDepth;
+    const MergeColor& config = mergeColors[kindIndex];
+    u32 variation = kindIndex * programs.GetOptionStride(MaterialIdOption_Kind);
+    if (config.enabled != 0xff) variation += programs.GetOptionStride(MaterialIdOption_Enabled);
+    if ((config.flags & 1) != 0) variation += programs.GetOptionStride(MaterialIdOption_Flag);
+    if (hasTiles) variation += programs.GetOptionStride(MaterialIdOption_TileBlock);
+    variation += programs.GetOptionStride(MaterialIdOption_Channel) * config.channel;
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.colorMask = 0;
+    state.flags = 0;
+    state.depthTest = 1;
+    state.depthWrite = 1;
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+    const u32 instances = hasTiles ? static_cast<u32>(mergeView.tileCounts[1] * mergeView.tileCounts[0]) : 1u;
+    agl::record::Apply(state, holder);
+
+    const u32 first = drawsFirst ? programs.GetOptionStride(MaterialIdOption_TileBlock) : 0u;
+    const agl::ShaderProgram* pProgram = programs.GetVariation(variation + first);
+    BindMaterialIdProgram(*this, holder, *pProgram);
+    if (drawsFirst) {
+        DrawShape(holder, instances);
+        agl::record::Apply(state, holder);
+        pProgram = pProgram->pVariations->GetVariation(variation);
+        BindMaterialIdProgram(*this, holder, *pProgram);
+    }
+
+    // the channel's texture, its component in each colour
+    agl::record::Sampler sampler(false);
+    agl::TextureSampler& texture = sampler.Get();
+    texture.Initialize(drawn.textures[config.channel].sampler);
+    texture.SetFilter(0, 0, 0);
+    texture.viewSwizzle[0] = config.component;
+    texture.viewSwizzle[1] = config.component;
+    texture.viewSwizzle[2] = config.component;
+    texture.viewSwizzle[3] = kComponentOne;
+    texture.flags |= agl::TextureSampler::Flag_Swizzle;
+    texture.dirty |= agl::TextureSampler::Dirty_Texture;
+    agl::record::BindTexture(*pProgram, holder, config.channel, texture);
+    DrawShape(holder, instances);
+    buffer.UnbindFrame(holder);
+}
 
 bool BeginGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder, agl::RenderBuffer& target) {
     const f32* pArea = target.GetPhysicalArea();
