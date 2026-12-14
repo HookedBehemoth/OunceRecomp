@@ -1720,7 +1720,8 @@
 80dbcd70 thread_module_workers_create     # work/assets/native/engine-jobs.md: ModuleSystemWorker pool ("ThreadPoolHeap")
 80dbd050 thread_context_make               # libs/include/engine/engine_Resource.h MakeThreadContext (an engine call) ? (table, thread, caches) an object from the table's ring (+0x50, count +0x58, at +0x5c, left +0x60) put in a node (free list +0x38, used +0x48 of +0x4c; f_836e7960 the insert) for the thread, else the thread's node given it; the TLS slot set when caches
 80dcd3d0 local_depth_shadow_param_ctor    # docs/graphics/shadows.md: game::component::LocalDepthShadowParam (0xb8 bytes, vtable 0x84b60498; PolygonOffset member pointer +0x38)
-80dd71a0 view_record_create               # libs/src/gsys/gsys_RenderPipelineCreate.cpp CreateViews (GUEST_CALL CreateViewRecordOfGame): (view, slot, &ViewSetup, heaps) the view's shadow holder, blocks, draw lists (libs RmViewRecord::Create, not connected)
+80dd71a0 view_record_create               # libs/src/gsys/gsys_ViewCreate.cpp (RmViewRecord::Create, GUEST_REPLACE): (view, slot, &ViewSetup, heaps) the view's shadow holder, blocks, draw lists, cameras' flags, occluder and cluster
+80dd77e0 vfx_default_textures_bind        # libs/src/gsys/gsys_ViewCreate.cpp BindVfxDefaultTextures: (white texture, depth texture) their ids into the vfx system's current-core slot and texture
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
 80dd8280 texdata_block_alloc              # docs/direct/pool-users.md: a texture-storage block by ubo_object_block_alloc (texdata_storage_block, the PNG and TGA serializers, tera_unit_textures_init)
 80dd9020 ubo_env_user_data_set            # docs/graphics/blocks-environment.md: (pipeline, index, ptr, size) into environment block [+0x598]+index*0xc8 at +0x90/+0x98; ubo_env_block_write copies it into the last member

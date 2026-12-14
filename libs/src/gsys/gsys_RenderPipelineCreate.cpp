@@ -77,7 +77,7 @@ void RenderPipeline::CreateViews(const ViewHeaps& heaps) {
         setup.cluster.objectMask = 1u << (slot & 31);
 
         RmViewRecord& view = pViews[i];
-        view.CreateOfGame(slot, setup, heaps);   // (libs' Create is not connected)
+        view.Create(slot, setup, heaps);
         view.pObject518 = object38e0;
         if (setup.cluster.gate == 1) envObjects.clusters.pushBack(&view.smallBlock);
     }

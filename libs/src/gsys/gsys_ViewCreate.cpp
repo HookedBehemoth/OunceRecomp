@@ -1,5 +1,9 @@
 // A view's creation, when a scene loads.
 #include "gsys/gsys_ViewCreate.h"
+#include "agl/agl_TextureSampling.h"
+#include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_VfxDraw.h"
+#include "nn/vfx/vfx_System.h"
 #include "sead/sead_Delegate1.h"
 
 namespace gsys {
@@ -25,7 +29,20 @@ RmViewShadowHolder* CreateShadowHolder(sead::Heap* pHeap) {
     return pHolder;
 }
 
+nn::gfx::DescriptorSlot SlotOf(const agl::TextureSamplerData& texture) {
+    return nn::gfx::DescriptorSlot(static_cast<u64>(static_cast<s64>(texture.textureId)));
+}
+
 }  // namespace
+
+void BindVfxDefaultTextures() {
+    const agl::TextureSamplerData& slotTexture = *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
+    const agl::TextureSamplerData& coreTexture = *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Depth32_1);
+    if (s_pVfxManager == nullptr) return;
+    nn::vfx::System& system = *s_pVfxManager->pSystem;
+    system.SetCoreSlot(static_cast<s32>(GetCoreIndex(s_CoreIndexSlot)), SlotOf(slotTexture));
+    system.SetCoreTexture(static_cast<s32>(GetCoreIndex(s_CoreIndexSlot)), SlotOf(coreTexture));
+}
 
 void RmViewRecord::Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps) {
     pShadowHolder = CreateShadowHolder(heaps.pHeap);
@@ -44,7 +61,7 @@ void RmViewRecord::Create(u32 slot, const ViewSetup& setup, const ViewHeaps& hea
         flags54dc |= Flag54dc_DrawLists;
     }
 
-    BeginFrame(false, 0);
+    BeginFrameOfGame(false, 0, 0);
     unk0b = 0;
     for (u32 i = 5; i <= 22; ++i) GetCamera(i).viewFlags = GetCamera(i).viewFlags | agl::ViewCameraViewFlag::Unk0;
     for (u32 i = 0; i <= 9; ++i) GetCamera(i).viewFlags = GetCamera(i).viewFlags | agl::ViewCameraViewFlag::Unk4;

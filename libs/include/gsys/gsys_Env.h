@@ -1736,11 +1736,11 @@ struct RmViewRecord {
     }
 
     /// Makes the view of the slot (gsys_ViewCreate.cpp)
-    void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
-    /// The game's (view_record_create), which the pipeline's build calls
-    GUEST_CALL(view_record_create) void CreateOfGame(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
+    GUEST_REPLACE(view_record_create) void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
     /// The view's frame start (gsys_ViewFrame.cpp; nothing but its flags without a caster record)
     void BeginFrame(bool draw, s32 copy);
+    /// The game's (view_frame_blocks_write), which Create calls while BeginFrame is not connected (x2 not read)
+    GUEST_CALL(view_frame_blocks_write) void BeginFrameOfGame(bool draw, u32 unused, s32 copy);
 
     /// The view's textures, environment blocks, cameras and texture tables reset for the frame; the cameras' and
     /// environment blocks move to the copy, with default values in the cameras' (NoCopy: no block is touched)

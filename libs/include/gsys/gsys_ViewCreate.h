@@ -51,7 +51,7 @@ const u32* GetViewSetupColors();
 
 /// The view's environment blocks, cameras and texture tables (gsys_ViewBlocksCreate.cpp)
 GUEST_REPLACE(ubo_view_env_blocks_create) void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::Heap* pHeap);
-/// The effects' default textures put into the core's slots (engine function, not ported)
+/// The effects' default textures put into the current core's slots: the white texture's and a depth one's (f_80dd77e0)
 void BindVfxDefaultTextures();
 /// The frame's number (the frame object's +0xc; not ported)
 u32 GetFrameNumber();
