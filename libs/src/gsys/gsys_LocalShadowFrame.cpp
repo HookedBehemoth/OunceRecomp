@@ -100,8 +100,8 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightStat
     nn::os::UnlockMutex(&mutex);
 
     mode = static_cast<s32>(unkC04);
-    if (mode == LocalManagerMode::kOutside && pSun != nullptr && (flags & LocalManagerFlag::kBanc19) != 0 &&
-        pSun->intensity < kMinSunIntensity) {
+    if (mode == LocalManagerMode::kOutside && pSun != nullptr &&
+        (flags & LocalManagerFlag::kDgnLocalDepthAoWithIntensity) != 0 && pSun->intensity < kMinSunIntensity) {
         mode = LocalManagerMode::kDungeon;
     }
     pSunState = pSun;

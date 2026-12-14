@@ -287,34 +287,37 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
     if (pStage) {
         const SceneShadowSetting& setting = *pStage->GetSceneShadowSetting();
 
-        pScene->pScreenSpaceShadow->flags = static_cast<u8>((pScene->pScreenSpaceShadow->flags & ~1u) | setting.GetSsEnable());
-        pScene->pQuality->unk8a = setting.GetQuality8a();
+        pScene->pScreenSpaceShadow->flags =
+            static_cast<u8>((pScene->pScreenSpaceShadow->flags & ~1u) | setting.GetIsEnableScreenSpaceShadow());
+        pScene->pQuality->unk8a = setting.GetIsIncludeFarActorToShadow();
         pScene->cloudShadowFadeInStart = setting.GetCloudShadowFadeInStart();
         pScene->cloudShadowFadeInRange = setting.GetCloudShadowFadeInRange();
-        if (setting.GetLodBit0() == 1) {
+        if (setting.GetIsEnableStaticDepthShadow() == 1) {
             pScene->lodFlags |= 1u;
         } else {
             pScene->lodFlags &= ~1u;
         }
-        if (setting.GetLodBit2() == 1) {
+        if (setting.GetIsEnableStaticLocalDepthShadow() == 1) {
             pScene->lodFlags |= 4u;
         } else {
             pScene->lodFlags &= ~4u;
         }
-        pScene->unk11d4 = setting.GetUnk11d4();
-        pScene->unk11bc = setting.GetUnk11bc();
-        pScene->unk11c8 = setting.GetUnk11c8();
-        pScene->staticDepthShadowOn = setting.GetIsEnableStaticDepthShadow();
+        pScene->isEnableAutoCalcSdShadowAabb = setting.GetIsEnableAutoCalcSdShadowAabb();
+        pScene->manualStaticDepthShadowAabbMin = setting.GetManualStaticDepthShadowAabbMin();
+        pScene->manualStaticDepthShadowAabbMax = setting.GetManualStaticDepthShadowAabbMax();
+        pScene->staticDepthShadowOn = setting.GetIsEnableFadeStaticDepthShadow();
         LocalShadowManager* pLocal = pScene->pLocalShadow;
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kBanc20, setting.GetLocalBit20());
-        pLocal->unkBac.w = setting.GetLocalBb8();
-        pLocal->unkBac.z = setting.GetLocalBb4();
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kBanc21, setting.GetLocalBit21());
-        pLocal->unkBac.y = setting.GetLocalBb0();
-        pLocal->unkBac.x = setting.GetLocalBac();
-        pLocal->unkC2c = setting.GetLocalC2c();
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kBanc19, setting.GetLocalBit19());
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.GetLocalBit14());
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwriteTerrainPolygonOffset,
+                           setting.GetIsOverwriteTerrainPolygonOffset());
+        pLocal->overwritePolygonOffset.w = setting.GetTerrainPolygonOffsetOffset();
+        pLocal->overwritePolygonOffset.z = setting.GetTerrainPolygonOffsetScale();
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwritePolygonOffset, setting.GetIsOverwritePolygonOffset());
+        pLocal->overwritePolygonOffset.y = setting.GetPolygonOffsetOffset();
+        pLocal->overwritePolygonOffset.x = setting.GetPolygonOffsetScale();
+        pLocal->shadowSoftnessRatio = setting.GetShadowSoftnessRatio();
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kDgnLocalDepthAoWithIntensity,
+                           setting.GetIsDgnLocalDepthAoWithIntensity());
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.GetUseJitteringAndBlurAtLds());
 
         // The shadow boxes: the groups last to first, each group's items in order.
         const ShadowBoxParamGroup* pGroups = pStage->GetShadowBoxGroups();
@@ -688,25 +691,33 @@ const nn::util::Float3& GameBancParam::GetCausticsDir() const {
                                            SceneShadowParamTypeId);                                             \
     }
 
-GSYS_SHADOW_SETTING_GETTER(u8, GetSsEnable, ssEnable, ownSsEnable)
-GSYS_SHADOW_SETTING_GETTER(u8, GetQuality8a, quality8a, ownQuality8a)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableScreenSpaceShadow, isEnableScreenSpaceShadow, ownIsEnableScreenSpaceShadow)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsIncludeFarActorToShadow, isIncludeFarActorToShadow, ownIsIncludeFarActorToShadow)
 GSYS_SHADOW_SETTING_GETTER(f32, GetCloudShadowFadeInStart, cloudShadowFadeInStart, ownCloudShadowFadeInStart)
 GSYS_SHADOW_SETTING_GETTER(f32, GetCloudShadowFadeInRange, cloudShadowFadeInRange, ownCloudShadowFadeInRange)
-GSYS_SHADOW_SETTING_GETTER(u8, GetLodBit0, lodBit0, ownLodBit0)
-GSYS_SHADOW_SETTING_GETTER(u8, GetLodBit2, lodBit2, ownLodBit2)
-GSYS_SHADOW_SETTING_GETTER(u8, GetUnk11d4, unk11d4, ownUnk11d4)
-GSYS_SHADOW_SETTING_GETTER(RmUint3, GetUnk11bc, unk11bc, ownUnk11bc)
-GSYS_SHADOW_SETTING_GETTER(RmUint3, GetUnk11c8, unk11c8, ownUnk11c8)
 GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableStaticDepthShadow, isEnableStaticDepthShadow, ownIsEnableStaticDepthShadow)
-GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit20, localBit20, ownLocalBit20)
-GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBb8, localBb8, ownLocalBb8)
-GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBb4, localBb4, ownLocalBb4)
-GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit21, localBit21, ownLocalBit21)
-GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBb0, localBb0, ownLocalBb0)
-GSYS_SHADOW_SETTING_GETTER(f32, GetLocalBac, localBac, ownLocalBac)
-GSYS_SHADOW_SETTING_GETTER(u32, GetLocalC2c, localC2c, ownLocalC2c)
-GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit19, localBit19, ownLocalBit19)
-GSYS_SHADOW_SETTING_GETTER(u8, GetLocalBit14, localBit14, ownLocalBit14)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableStaticLocalDepthShadow, isEnableStaticLocalDepthShadow,
+                           ownIsEnableStaticLocalDepthShadow)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableAutoCalcSdShadowAabb, isEnableAutoCalcSdShadowAabb,
+                           ownIsEnableAutoCalcSdShadowAabb)
+GSYS_SHADOW_SETTING_GETTER(RmUint3, GetManualStaticDepthShadowAabbMin, manualStaticDepthShadowAabbMin,
+                           ownManualStaticDepthShadowAabbMin)
+GSYS_SHADOW_SETTING_GETTER(RmUint3, GetManualStaticDepthShadowAabbMax, manualStaticDepthShadowAabbMax,
+                           ownManualStaticDepthShadowAabbMax)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableFadeStaticDepthShadow, isEnableFadeStaticDepthShadow,
+                           ownIsEnableFadeStaticDepthShadow)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsOverwriteTerrainPolygonOffset, isOverwriteTerrainPolygonOffset,
+                           ownIsOverwriteTerrainPolygonOffset)
+GSYS_SHADOW_SETTING_GETTER(f32, GetTerrainPolygonOffsetOffset, terrainPolygonOffsetOffset,
+                           ownTerrainPolygonOffsetOffset)
+GSYS_SHADOW_SETTING_GETTER(f32, GetTerrainPolygonOffsetScale, terrainPolygonOffsetScale, ownTerrainPolygonOffsetScale)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsOverwritePolygonOffset, isOverwritePolygonOffset, ownIsOverwritePolygonOffset)
+GSYS_SHADOW_SETTING_GETTER(f32, GetPolygonOffsetOffset, polygonOffsetOffset, ownPolygonOffsetOffset)
+GSYS_SHADOW_SETTING_GETTER(f32, GetPolygonOffsetScale, polygonOffsetScale, ownPolygonOffsetScale)
+GSYS_SHADOW_SETTING_GETTER(u32, GetShadowSoftnessRatio, shadowSoftnessRatio, ownShadowSoftnessRatio)
+GSYS_SHADOW_SETTING_GETTER(u8, GetIsDgnLocalDepthAoWithIntensity, isDgnLocalDepthAoWithIntensity,
+                           ownIsDgnLocalDepthAoWithIntensity)
+GSYS_SHADOW_SETTING_GETTER(u8, GetUseJitteringAndBlurAtLds, useJitteringAndBlurAtLds, ownUseJitteringAndBlurAtLds)
 
 #undef GSYS_SHADOW_SETTING_GETTER
 

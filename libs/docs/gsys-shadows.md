@@ -63,7 +63,9 @@ change the time, never whether it is drawn. Whether a file overrides them is U.
 
 **Static depth shadow.** A picture baked for far objects. The near ones use the cascades. GameBancParam
 `SceneShadowSetting.IsEnableStaticDepthShadow` turns it on: true in Kokiri and Kakariko, false in the Sage Room, not set
-in Hyrule Field and the Deku Tree. The agl field `IsUseStaticDepthShadow` does not decide it (the files say the opposite).
+in Hyrule Field and the Deku Tree. (The scene's word for it is filled from +0x6e, which the field visitor calls
+`IsEnableFadeStaticDepthShadow`. `IsEnableStaticDepthShadow` is +0x70 and goes to the scene's LOD flags bit 0. Which
+key the per-scene values above were read from is U.) The agl field `IsUseStaticDepthShadow` does not decide it (the files say the opposite).
 The Model shader changes over between the near and the far shadow from `BakeShadowStartDist` (10) to
 `StaticDepthShadowEndDist` (20). Every view gets the same words.
 

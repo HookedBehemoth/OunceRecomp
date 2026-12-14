@@ -390,7 +390,7 @@ private:
                 m_StoredMapValues.viewToMap.m[i][j] = sum;
             }
         }
-        const f32 size = nn::util::math::fma(m_Shadows.filterSizes[1] - m_Shadows.filterSizes[0], __builtin_bit_cast(f32, m_Shadows.unkC2c), m_Shadows.filterSizes[0]);
+        const f32 size = nn::util::math::fma(m_Shadows.filterSizes[1] - m_Shadows.filterSizes[0], __builtin_bit_cast(f32, m_Shadows.shadowSoftnessRatio), m_Shadows.filterSizes[0]);
         m_Shadows.unkB88 = size;
         m_StoredMapValues.filterSize[0] = m_StoredMapValues.filterSize[1] = size * (1.0f / 12288.0f);
         m_StoredMapValues.unk48[0] = m_Shadows.unkBa4;

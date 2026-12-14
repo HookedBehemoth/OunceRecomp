@@ -2596,9 +2596,9 @@ struct RmScene {
     u8 followsDisplaySize = 0;               // +0x11aa: bit 0: the base size is at most the display's, too
     u8 usesAnySize = 0;                      // +0x11ab: 1: the 3D's height needs no step
     u8 reserved11ac[0x10] = {};
-    RmUint3 unk11bc;                         // +0x11bc
-    RmUint3 unk11c8;                         // +0x11c8
-    u8 unk11d4 = 0;                          // +0x11d4
+    RmUint3 manualStaticDepthShadowAabbMin;  // +0x11bc: the shadow setting's
+    RmUint3 manualStaticDepthShadowAabbMax;  // +0x11c8
+    u8 isEnableAutoCalcSdShadowAabb = 0;     // +0x11d4
     u8 staticDepthShadowOn = 0;              // +0x11d5
     u8 reserved11d6[0x14e8 - 0x11d6] = {};
     s32 antiAliasing = 0;                    // +0x14e8 (the name is a guess)
@@ -2705,7 +2705,7 @@ static_assert(NN_OFFSETOF(RmScene, cameraWorldBounds) == 0x10f0);
 static_assert(NN_OFFSETOF(RmScene, flags1178) == 0x1178);
 static_assert(NN_OFFSETOF(RmScene, unk11a0) == 0x11a0);
 static_assert(NN_OFFSETOF(RmScene, volumeFogAreaStorages) == 0x11a5);
-static_assert(NN_OFFSETOF(RmScene, unk11bc) == 0x11bc);
+static_assert(NN_OFFSETOF(RmScene, manualStaticDepthShadowAabbMin) == 0x11bc);
 static_assert(NN_OFFSETOF(RmScene, staticDepthShadowOn) == 0x11d5);
 static_assert(NN_OFFSETOF(RmScene, unk14f0) == 0x14f0);
 static_assert(NN_OFFSETOF(RmScene, staticDepthShadowClampMin) == 0x1508);
@@ -2761,76 +2761,78 @@ static_assert(NN_OFFSETOF(ShadowBoxParamGroup, ppItems) == 0x10);
 static_assert(NN_OFFSETOF(ShadowBoxParamGroup, pNext) == 0x18);
 static_assert(sizeof(ShadowBoxParamGroup) == 0x20);
 
-// The stage's SceneShadowSetting ([GameBancParam+0x240]; its $parent cast takes SceneShadowParamTypeId).
+// The stage's SceneShadowSetting ([GameBancParam+0x240]; its $parent cast takes SceneShadowParamTypeId). The names are
+// its field visitor's (scene_shadow_setting_parse). The scene's staticDepthShadowOn takes IsEnableFadeStaticDepthShadow
+// (+0x6e), IsEnableStaticDepthShadow (+0x70) the scene's lodFlags bit 0.
 struct SceneShadowSetting : agl::utl::ParameterObjHeader {
     u8 reserved28[0x10] = {};
-    f32 cloudShadowFadeInRange = 0.0f;   // +0x38
-    f32 cloudShadowFadeInStart = 0.0f;   // +0x3c
-    RmUint3 unk11c8{};                   // +0x40
-    RmUint3 unk11bc{};                   // +0x4c
-    f32 localBb0 = 0.0f;                 // +0x58
-    f32 localBac = 0.0f;                 // +0x5c
-    u32 localC2c = 0;                    // +0x60
-    f32 localBb8 = 0.0f;                 // +0x64
-    f32 localBb4 = 0.0f;                 // +0x68
-    u8 localBit19 = 0;                   // +0x6c
-    u8 unk11d4 = 0;                      // +0x6d
-    u8 isEnableStaticDepthShadow = 0;    // +0x6e
-    u8 ssEnable = 0;                     // +0x6f
-    u8 lodBit0 = 0;                      // +0x70
-    u8 lodBit2 = 0;                      // +0x71
-    u8 quality8a = 0;                    // +0x72
-    u8 localBit21 = 0;                   // +0x73
-    u8 localBit20 = 0;                   // +0x74
-    u8 localBit14 = 0;                   // +0x75
-    u8 ownLocalC2c = 0;                  // +0x76
-    u8 ownSsEnable = 0;                  // +0x77
-    u8 ownQuality8a = 0;                 // +0x78
-    u8 ownLodBit0 = 0;                   // +0x79
-    u8 ownIsEnableStaticDepthShadow = 0; // +0x7a
-    u8 ownUnk11d4 = 0;                   // +0x7b
-    u8 ownUnk11bc = 0;                   // +0x7c
-    u8 ownUnk11c8 = 0;                   // +0x7d
-    u8 ownLodBit2 = 0;                   // +0x7e
-    u8 ownLocalBit19 = 0;                // +0x7f
-    u8 ownLocalBit14 = 0;                // +0x80
-    u8 ownCloudShadowFadeInStart = 0;    // +0x81
-    u8 ownCloudShadowFadeInRange = 0;    // +0x82
-    u8 ownLocalBit20 = 0;                // +0x83
-    u8 ownLocalBb4 = 0;                  // +0x84
-    u8 ownLocalBb8 = 0;                  // +0x85
-    u8 ownLocalBit21 = 0;                // +0x86
-    u8 ownLocalBac = 0;                  // +0x87
-    u8 ownLocalBb0 = 0;                  // +0x88
+    f32 cloudShadowFadeInRange = 0.0f;             // +0x38
+    f32 cloudShadowFadeInStart = 0.0f;             // +0x3c
+    RmUint3 manualStaticDepthShadowAabbMax{};      // +0x40
+    RmUint3 manualStaticDepthShadowAabbMin{};      // +0x4c
+    f32 polygonOffsetOffset = 0.0f;                // +0x58
+    f32 polygonOffsetScale = 0.0f;                 // +0x5c
+    u32 shadowSoftnessRatio = 0;                   // +0x60
+    f32 terrainPolygonOffsetOffset = 0.0f;         // +0x64
+    f32 terrainPolygonOffsetScale = 0.0f;          // +0x68
+    u8 isDgnLocalDepthAoWithIntensity = 0;         // +0x6c
+    u8 isEnableAutoCalcSdShadowAabb = 0;           // +0x6d
+    u8 isEnableFadeStaticDepthShadow = 0;          // +0x6e
+    u8 isEnableScreenSpaceShadow = 0;              // +0x6f
+    u8 isEnableStaticDepthShadow = 0;              // +0x70
+    u8 isEnableStaticLocalDepthShadow = 0;         // +0x71
+    u8 isIncludeFarActorToShadow = 0;              // +0x72
+    u8 isOverwritePolygonOffset = 0;               // +0x73
+    u8 isOverwriteTerrainPolygonOffset = 0;        // +0x74
+    u8 useJitteringAndBlurAtLds = 0;               // +0x75
+    u8 ownShadowSoftnessRatio = 0;                 // +0x76
+    u8 ownIsEnableScreenSpaceShadow = 0;           // +0x77
+    u8 ownIsIncludeFarActorToShadow = 0;           // +0x78
+    u8 ownIsEnableStaticDepthShadow = 0;           // +0x79
+    u8 ownIsEnableFadeStaticDepthShadow = 0;       // +0x7a
+    u8 ownIsEnableAutoCalcSdShadowAabb = 0;        // +0x7b
+    u8 ownManualStaticDepthShadowAabbMin = 0;      // +0x7c
+    u8 ownManualStaticDepthShadowAabbMax = 0;      // +0x7d
+    u8 ownIsEnableStaticLocalDepthShadow = 0;      // +0x7e
+    u8 ownIsDgnLocalDepthAoWithIntensity = 0;      // +0x7f
+    u8 ownUseJitteringAndBlurAtLds = 0;            // +0x80
+    u8 ownCloudShadowFadeInStart = 0;              // +0x81
+    u8 ownCloudShadowFadeInRange = 0;              // +0x82
+    u8 ownIsOverwriteTerrainPolygonOffset = 0;     // +0x83
+    u8 ownTerrainPolygonOffsetScale = 0;           // +0x84
+    u8 ownTerrainPolygonOffsetOffset = 0;          // +0x85
+    u8 ownIsOverwritePolygonOffset = 0;            // +0x86
+    u8 ownPolygonOffsetScale = 0;                  // +0x87
+    u8 ownPolygonOffsetOffset = 0;                 // +0x88
 
-    const u8& GetSsEnable() const;                    // scene_shadow_setting_ss_enable
-    const u8& GetQuality8a() const;
+    const u8& GetIsEnableScreenSpaceShadow() const; // scene_shadow_setting_ss_enable
+    const u8& GetIsIncludeFarActorToShadow() const;
     const f32& GetCloudShadowFadeInStart() const;
     const f32& GetCloudShadowFadeInRange() const;
-    const u8& GetLodBit0() const;
-    const u8& GetLodBit2() const;
-    const u8& GetUnk11d4() const;
-    const RmUint3& GetUnk11bc() const;
-    const RmUint3& GetUnk11c8() const;
     const u8& GetIsEnableStaticDepthShadow() const;
-    const u8& GetLocalBit20() const;
-    const f32& GetLocalBb8() const;
-    const f32& GetLocalBb4() const;
-    const u8& GetLocalBit21() const;
-    const f32& GetLocalBb0() const;
-    const f32& GetLocalBac() const;
-    const u32& GetLocalC2c() const;
-    const u8& GetLocalBit19() const;
-    const u8& GetLocalBit14() const;
+    const u8& GetIsEnableStaticLocalDepthShadow() const;
+    const u8& GetIsEnableAutoCalcSdShadowAabb() const;
+    const RmUint3& GetManualStaticDepthShadowAabbMin() const;
+    const RmUint3& GetManualStaticDepthShadowAabbMax() const;
+    const u8& GetIsEnableFadeStaticDepthShadow() const;
+    const u8& GetIsOverwriteTerrainPolygonOffset() const;
+    const f32& GetTerrainPolygonOffsetOffset() const;
+    const f32& GetTerrainPolygonOffsetScale() const;
+    const u8& GetIsOverwritePolygonOffset() const;
+    const f32& GetPolygonOffsetOffset() const;
+    const f32& GetPolygonOffsetScale() const;
+    const u32& GetShadowSoftnessRatio() const;
+    const u8& GetIsDgnLocalDepthAoWithIntensity() const;
+    const u8& GetUseJitteringAndBlurAtLds() const;
 };
 static_assert(NN_OFFSETOF(SceneShadowSetting, cloudShadowFadeInRange) == 0x38);
-static_assert(NN_OFFSETOF(SceneShadowSetting, unk11c8) == 0x40);
-static_assert(NN_OFFSETOF(SceneShadowSetting, unk11bc) == 0x4c);
-static_assert(NN_OFFSETOF(SceneShadowSetting, localC2c) == 0x60);
-static_assert(NN_OFFSETOF(SceneShadowSetting, localBit19) == 0x6c);
-static_assert(NN_OFFSETOF(SceneShadowSetting, localBit14) == 0x75);
-static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalC2c) == 0x76);
-static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalBb0) == 0x88);
+static_assert(NN_OFFSETOF(SceneShadowSetting, manualStaticDepthShadowAabbMax) == 0x40);
+static_assert(NN_OFFSETOF(SceneShadowSetting, manualStaticDepthShadowAabbMin) == 0x4c);
+static_assert(NN_OFFSETOF(SceneShadowSetting, shadowSoftnessRatio) == 0x60);
+static_assert(NN_OFFSETOF(SceneShadowSetting, isDgnLocalDepthAoWithIntensity) == 0x6c);
+static_assert(NN_OFFSETOF(SceneShadowSetting, useJitteringAndBlurAtLds) == 0x75);
+static_assert(NN_OFFSETOF(SceneShadowSetting, ownShadowSoftnessRatio) == 0x76);
+static_assert(NN_OFFSETOF(SceneShadowSetting, ownPolygonOffsetOffset) == 0x88);
 
 /// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
 struct GUEST_CLASS(vt_game_banc_param) GameBancParam : agl::utl::ParameterObjHeader {

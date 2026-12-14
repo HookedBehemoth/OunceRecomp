@@ -125,9 +125,11 @@ constexpr u32 kPostPass = 1u << 15;   // with the call's bit 0: the post pass af
 constexpr u32 kOwnCasterBox = 1u << 13;   // the casters' camera is set on their own box
 constexpr u32 kCasterCameraSet = 1u << 16;   // the casters' camera was set
 constexpr u32 kOff = 1u << 17;        // the pass returns
-constexpr u32 kBanc19 = 1u << 19;     // written with 14, 20 and 21 by the rendering-mode setup (meanings U)
-constexpr u32 kBanc20 = 1u << 20;
-constexpr u32 kBanc21 = 1u << 21;
+// Written with 14 from the stage's SceneShadowSetting (IsDgnLocalDepthAoWithIntensity, IsOverwriteTerrainPolygonOffset,
+// IsOverwritePolygonOffset)
+constexpr u32 kDgnLocalDepthAoWithIntensity = 1u << 19;
+constexpr u32 kOverwriteTerrainPolygonOffset = 1u << 20;
+constexpr u32 kOverwritePolygonOffset = 1u << 21;
 }  // namespace LocalManagerFlag
 
 /// LocalShadowManager::mode (+0xc08)
@@ -557,11 +559,13 @@ struct LocalShadowManager {
     u8 reserved0b80[4] = {};
     s32 storedMapKind = 0;                            // +0xb84: an option of the stored map's program
     f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
-    f32 filterSizes[2] = {};                          // +0xb8c: the stored map's, blended by unkC2c
+    f32 filterSizes[2] = {};                          // +0xb8c: the stored map's, blended by shadowSoftnessRatio
     nn::util::Float4 staticBias = {};                 // +0xb94: the stored maps' bias pair, and kOtherStaticBias' pair
     f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
     f32 unkBa8 = 0.0f;                                // +0xba8: ctor: 0.5
-    nn::util::Float4 unkBac = {};                     // +0xbac: in staticBias' place (kBanc21: the first pair, kBanc20: the second)
+    nn::util::Float4 overwritePolygonOffset = {};     // +0xbac: in staticBias' place: PolygonOffsetScale / Offset with
+                                                      // kOverwritePolygonOffset, TerrainPolygonOffsetScale / Offset with
+                                                      // kOverwriteTerrainPolygonOffset
     u8 reserved0bbc[0xbc4 - 0xbbc] = {};
     s32 blockCopy = 0;                                // +0xbc4: the copy of the casters' views' blocks, 0 or 1
     u8 windMode = 0;                                  // +0xbc8: LocalWindMode
@@ -582,7 +586,7 @@ struct LocalShadowManager {
     f32 staticShadowEnd = 0.0f;                       // +0xc20: written by the update
     f32 unkC24 = 0.0f;                                // +0xc24: ctor: 5
     f32 unkC28 = 0.0f;                                // +0xc28
-    u32 unkC2c = 0;                                   // +0xc2c
+    u32 shadowSoftnessRatio = 0;                      // +0xc2c: ShadowSoftnessRatio (an f32's bits)
     u8 reserved0c30[4] = {};
     f32 intensityBlend = 0.0f;                        // +0xc34: a 0..1 blend (> 0: the intensity path; meaning U)
     f32 unkC38 = 0.0f;                                // +0xc38: the world's palette value
@@ -600,7 +604,8 @@ struct LocalShadowManager {
     static constexpr s32 kMaxRecords = 0x2000;
 
     /// The frame's start: the other copy of the casters' views' blocks, empty queues (listed in the pipeline), the
-    /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with kBanc19).
+    /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with
+    /// kDgnLocalDepthAoWithIntensity).
     GUEST_REPLACE(ubo_view_copy_flip) void BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun);
     /// The view of every light from `first` on, `step` apart: its camera and its block (none while modeA or modeB is on)
     void UpdateLightViews(s32 first, s32 step);
@@ -1055,7 +1060,7 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, unkB88) == 0xb88);
     static_assert(NN_OFFSETOF(LocalShadowManager, unkBa4) == 0xba4);
     static_assert(NN_OFFSETOF(LocalShadowManager, unkBa8) == 0xba8);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkBac) == 0xbac);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overwritePolygonOffset) == 0xbac);
     static_assert(NN_OFFSETOF(LocalShadowManager, windMode) == 0xbc8);
     static_assert(NN_OFFSETOF(LocalShadowManager, modeA) == 0xbfc);
     static_assert(NN_OFFSETOF(LocalShadowManager, modeD) == 0xbff);
@@ -1066,7 +1071,7 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, pSceneEnv) == 0xc18);
     static_assert(NN_OFFSETOF(LocalShadowManager, staticShadowEnd) == 0xc20);
     static_assert(NN_OFFSETOF(LocalShadowManager, unkC24) == 0xc24);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkC2c) == 0xc2c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, shadowSoftnessRatio) == 0xc2c);
     static_assert(NN_OFFSETOF(LocalShadowManager, intensityBlend) == 0xc34);
     static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCount) == 0xc40);
     static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCapacity) == 0xc44);

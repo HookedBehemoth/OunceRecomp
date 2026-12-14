@@ -294,8 +294,10 @@ void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw& draw) {
 void LocalShadowManager::DrawStaticBiasPerShape(const PassShapeDraw& draw) {
     if (draw.phase != PassShapeDraw::Phase::BeforeItem) return;
     const bool isThin = (GetParams(draw).flags & ModelShadowFlag::kOtherStaticBias) != 0;
-    const bool isSet = (flags & (isThin ? LocalManagerFlag::kBanc20 : LocalManagerFlag::kBanc21)) != 0;
-    const nn::util::Float4& bias = isSet ? unkBac : staticBias;
+    const u32 overwriteFlag =
+        isThin ? LocalManagerFlag::kOverwriteTerrainPolygonOffset : LocalManagerFlag::kOverwritePolygonOffset;
+    const bool isSet = (flags & overwriteFlag) != 0;
+    const nn::util::Float4& bias = isSet ? overwritePolygonOffset : staticBias;
     if (isThin) ApplyPolygonOffset(*draw.pContext, bias.z, bias.w);
     else ApplyPolygonOffset(*draw.pContext, bias.x, bias.y);
 }
