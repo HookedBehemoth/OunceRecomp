@@ -26,14 +26,14 @@ engine_p_use	sead	1
 engine_p_use	tera	3
 engine_p_use	ui2d	3
 engine_p_use	vfx	3
-engine_place	engine_CallList	186
+engine_place	engine_CallList	189
 engine_slot	engine_CallList	11
 extra_name	image_symbols	18
 guest_call	agl	100
 guest_call	engine	27
 guest_call	game	74
 guest_call	gfx	5
-guest_call	gsys	175
+guest_call	gsys	173
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	mem	1
@@ -66,7 +66,7 @@ replace	engine	105
 replace	g3d	5
 replace	game	35
 replace	gfx	48
-replace	gsys	262
+replace	gsys	264
 replace	hrhost	4
 replace	mem	1
 replace	sead	19
