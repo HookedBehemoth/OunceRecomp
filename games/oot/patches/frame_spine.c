@@ -462,7 +462,6 @@ void frame_spine_init(void) {
     a.pSunShadowBoxLightFit = (void *)CODE_PTR(f_sun_shadow_box_light_fit), a.pSunShadowSphereLightFit = (void *)CODE_PTR(f_sun_shadow_sphere_light_fit);
     a.pSunShadowBoxRecordBounds = (void *)CODE_PTR(f_sun_shadow_box_record_bounds), a.pSunShadowSphereRecordBounds = (void *)CODE_PTR(f_sun_shadow_sphere_record_bounds);
     a.pSunShadowBoxAll = (void *)CODE_PTR(f_sun_shadow_box_all), a.pSunShadowSphereAll = (void *)CODE_PTR(f_sun_shadow_sphere_all);
-    a.pGpuTimesItemDraw = (void *)CODE_PTR(f_perf_item_draw), a.pFrameSubmit = (void *)CODE_PTR(f_submit_waiting_and_handle);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

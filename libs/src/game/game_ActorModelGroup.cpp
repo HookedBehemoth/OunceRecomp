@@ -202,7 +202,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     context.pVtable = engine::pSetupAllocContextVtable;
     context.pAllocator = pHeap;
     context.pGpuHeap = pGpuHeap != nullptr ? pGpuHeap : pHeap;
-    context.pDebugHeap = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pDebugHeap : nullptr;
+    context.pUnk18 = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pUnk80 : nullptr;
     gsys::ModelGroup* pGroup = gsys::CreateModelGroup(&pFileName, &arg, &context);
     const gsys::ResourceNameArg name = {pGroupName, pGroupName != nullptr ? static_cast<u32>(std::strlen(pGroupName)) : 0u, 0};
     SetUpModelGroup(pGroup, pModel, &name, &context);

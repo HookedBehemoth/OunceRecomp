@@ -164,7 +164,7 @@ void LayerItemCall::InvokeGpuTimesItem(LayerStep& step) {
     u8* pTarget = pObject + (adjustment >> 1);
     u64 code = method;
     if (isVirtual) code = *reinterpret_cast<const u64*>(*reinterpret_cast<u8* const*>(pTarget) + method);
-    if (reinterpret_cast<void*>(code) == engine::addresses.pGpuTimesItemDraw) {
+    if (reinterpret_cast<void*>(code) == engine::pGpuTimesItemDraw) {
         gsys::DrawGpuTimesItem(*reinterpret_cast<gsys::GpuTimesItemOwner*>(pTarget), step);
     } else if (reinterpret_cast<void*>(code) != engine::pEmptyItemMethod) {
         CallMethod(static_cast<engine::GuestCode>(code), pTarget, step);

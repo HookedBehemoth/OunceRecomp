@@ -1222,7 +1222,7 @@ struct SetupAllocContext {
     const void* pVtable = nullptr;   // +0x00: the game's table (engine::pSetupAllocContextVtable)
     sead::Heap* pAllocator = nullptr;   // +0x08
     sead::Heap* pGpuHeap = nullptr;     // +0x10: the GPU memory's
-    void* pDebugHeap = nullptr;      // +0x18: the system task's debug heap, else the scratch heap's (agl::ScratchHeap's +0x80)
+    void* pUnk18 = nullptr;          // +0x18
 
     /// The engine's context on the stack: the thread's current heap, the texture work's scratch
     static SetupAllocContext OfCurrentHeap();

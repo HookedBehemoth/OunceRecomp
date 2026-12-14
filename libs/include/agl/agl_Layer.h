@@ -5,7 +5,6 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
-#include "nn/util/util_EnumFlags.h"
 
 // The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them
 // (gsys_ViewCameraHolder.h is the same object as the views use it)
@@ -16,10 +15,6 @@ class RenderPipeline;
 
 namespace gsys {
 struct DisplaySettings;
-}
-
-namespace sead {
-class Heap;
 }
 
 namespace agl {
@@ -88,26 +83,20 @@ struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
 };
 static_assert(sizeof(LayerItemCall) == 0x20);
 
-/// Something that draws in a layer's step: an object's method (a sead::IDisposer first, 0x58 bytes)
+/// Something that draws in a layer's step: an object's method
 struct LayerItem {
     static constexpr u8 Flag_On = 1u << 0;
 
-    const void* pVirtuals = nullptr;     // +0x00: the item's class's (engine::pLayerItemVtable)
-    sead::Heap* pDisposerHeap = nullptr; // +0x08: the heap that holds it (sead::IDisposer's)
-    void* pDisposerLinks[2] = {};        // +0x10: its links in that heap's disposers
-    const char* pName = nullptr;         // +0x20
-    s64 count = 0;                       // +0x28: 1 (meaning of the number unknown)
-    u8 flags = 0;                        // +0x30: Flag_*
+    u8 reserved00[0x30] = {};
+    u8 flags = 0;                    // +0x30: Flag_*
     u8 reserved31[7] = {};
-    LayerItemCall call;                  // +0x38
+    LayerItemCall call;              // +0x38
 
     /// The method called with the step
     void Draw(LayerStep& step) { call.Invoke(step); }
 };
-static_assert(NN_OFFSETOF(LayerItem, pName) == 0x20);
 static_assert(NN_OFFSETOF(LayerItem, flags) == 0x30);
 static_assert(NN_OFFSETOF(LayerItem, call) == 0x38);
-static_assert(sizeof(LayerItem) == 0x58);
 
 /// A step of a layer
 struct LayerStepItems {
@@ -250,45 +239,11 @@ struct TargetBegin {
 };
 static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
 
-/// The layer renderer's flags (+0x1d4)
-enum class LayerRendererFlag : u32 {
-    Bit4 = 1u << 4,
-    Bit5 = 1u << 5,       // set: Bit4 in its place, at the system task's prepare (meanings of both unknown)
-    Restart = 1u << 6,
-    Unk7 = 1u << 7,
-    SortLists = 1u << 8,
-};
-NN_UTIL_ENUM_FLAGS(LayerRendererFlag)
-
 /// Calls the displays' lists in the draw phase (its first part)
 struct LayerRenderer {
-    /// Its set-up arguments (the system task's prepare makes them on its stack, 0xf8 bytes)
-    struct InitArg {
-        static constexpr s32 MaxDisplays = 8;
-        struct Size {
-            s32 width = 1280;
-            s32 height = 720;
-        };
-
-        const void* pVirtuals = nullptr;          // +0x00: the arguments' class's (engine::pLayerRendererArgVtable)
-        Size displaySizes[MaxDisplays];           // +0x08
-        Size virtualSizes[MaxDisplays];           // +0x48
-        s32 displayCount = 1;                     // +0x88
-        s32 layerCount = 0x20;                    // +0x8c: the layers' slots
-        s32 jobCount = 0x20;                      // +0x90: kept in a byte (+0x1da)
-        u8 reserved94[4] = {};
-        u64 commandSize = 0;                      // +0x98: the lists' buffer's command memory (0: none)
-        s64 controlSize = 0;                      // +0xa0: and its control memory
-        s32 listCount = 0x100;                    // +0xa8
-        u32 copyCount = 2;                        // +0xac: 0: no lists' buffer
-        u32 options = 0;                          // +0xb0: bit 1 sets the renderer's flag bit 15
-        s32 renderer08 = 0;                       // +0xb4: to the renderer's +0x8
-        void* pDisplayBuffers[MaxDisplays] = {};  // +0xb8: each display's frame buffer
-
-        /// A display's sizes (sead's SafeArray: past the end, the first)
-        Size& DisplaySize(s32 index) { return displaySizes[static_cast<u32>(index) < MaxDisplays ? index : 0]; }
-        Size& VirtualSize(s32 index) { return virtualSizes[static_cast<u32>(index) < MaxDisplays ? index : 0]; }
-    };
+    static constexpr u32 Flag_Restart = 1u << 6;
+    static constexpr u32 Flag_Unk7 = 1u << 7;
+    static constexpr u32 Flag_SortLists = 1u << 8;
 
     u8 reserved000[0x10] = {};
     u32 displayCount = 0;                // +0x010
@@ -297,21 +252,14 @@ struct LayerRenderer {
     u8 reserved020[0xd8 - 0x20] = {};
     const gsys::DisplaySettings* pDisplaySettings = nullptr;   // +0x0d8
     u8 reserved0E0[0x1d4 - 0xe0] = {};
-    LayerRendererFlag flags{};           // +0x1d4
+    u32 flags = 0;                       // +0x1d4: Flag_*
     u8 recordsLists = 0;                 // +0x1d8: 1
-    u8 reserved1d9[0x4b4 - 0x1d9] = {};
-    s32 count4b4 = 0;                    // +0x4b4: 10 (meaning of the number unknown)
-    u8 reserved4b8[0x4e8 - 0x4b8] = {};
-    void* pController = nullptr;         // +0x4e8: the system task's controller (sead's ControllerMgr's), else null
-    u8 reserved4f0[0x501 - 0x4f0] = {};
+    u8 reserved1d9[0x501 - 0x1d9] = {};
     u8 frame = 0;                        // +0x501
     u8 frameInterval = 0;                // +0x502: the lists are called each time the frame is a multiple of it
 
     /// A display's lists of the frame (layer_lists_caller)
     void CallLists(DrawHolder& holder, u32 display);
-    /// Its displays, layers and lists' buffer made from the arguments on the heap (the lists' buffer's GPU memory on the
-    /// debug heap)
-    GUEST_CALL(agl_layer_renderer_init) void Initialize(const InitArg& arg, sead::Heap* pHeap, sead::Heap* pDebugHeap);
 
     LayerDisplay& GetDisplay(u32 index) const { return *ppDisplays[index < displayCount ? index : 0u]; }
 };
@@ -319,12 +267,6 @@ static_assert(NN_OFFSETOF(LayerRenderer, displayCount) == 0x10);
 static_assert(NN_OFFSETOF(LayerRenderer, pDisplaySettings) == 0xd8);
 static_assert(NN_OFFSETOF(LayerRenderer, flags) == 0x1d4);
 static_assert(NN_OFFSETOF(LayerRenderer, recordsLists) == 0x1d8);
-static_assert(NN_OFFSETOF(LayerRenderer, count4b4) == 0x4b4);
-static_assert(NN_OFFSETOF(LayerRenderer, pController) == 0x4e8);
-static_assert(NN_OFFSETOF(LayerRenderer::InitArg, displayCount) == 0x88);
-static_assert(NN_OFFSETOF(LayerRenderer::InitArg, commandSize) == 0x98);
-static_assert(NN_OFFSETOF(LayerRenderer::InitArg, pDisplayBuffers) == 0xb8);
-static_assert(sizeof(LayerRenderer::InitArg) == 0xf8);
 static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);

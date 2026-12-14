@@ -130,7 +130,6 @@
 8007b3c0 ubo_view_m19_write               # work/re-scratch/p2: c3 m19 (0x160 B, c3 +0x7c0) of view [a0+0x18]: a1..a4 as floats, 16 colours /255 from 0x84ea2788, +0x150 (c3 +0x910) = w[a0+0x5d0] (pipeline flags; bit 2 the task's force-visible); from job_scheduler via f_8007b2d0 when [S+0x32f0] is set
 8007b520 layer_list_begin_unused          # docs/direct/jobs.md, begins a list for every layer job; never submitted
 8007c120 dynres_update                    # work/assets/native/engine-layers.md: dynamic resolution (reads GPU timestamps)
-8007d0d0 gsys_arenas_reset                # libs/include/gsys/gsys_Arena.h gsys::Arenas::Reset: (arenas, split) each arena over the memory again, the most used kept
 8007d2e0 layer_gpu_cull_graphics          # work/assets/native/engine-frame.md: layer #240: GPU culling's graphics side, sky/env
 8007da20 layer_list_end_b                 # work/assets/native/engine-frame.md, work/assets/native/engine-jobs.md: layer list end (0x8007dabc)
 8007de00 job_gpu_sync                     # work/assets/native/command-lists.md: a synchronous GPU job: record, submit, fence, wait
@@ -1576,7 +1575,6 @@
 80c4ee30 bake_records_textures_request    # libs/include/gsys/gsys_BakeRecords.h (gsys::BakeRecordRange::RequestTextures): a slot range's DataElement textures (vfunc +0x10 count <= 2, +0x18 names) by texres_request, each handle (nvnDeviceGetTextureHandle with the manager's sampler, +0x18) at +0x18; a failure releases those before it
 80c4f140 texdata_holder_name_add          # libs/include/agl/agl_TextureData.h (agl::TextureDataMgr::AddHolderName, the game's): (mgr, key, &name) under the mutex the found unit's ring of holder names (+0x1a0 ring, +0x1a8 capacity, +0x1ac start, +0x1b0 count) gets the name unless f_80c4f340 finds it; whether the unit was found # ?
 80c4f3f0 local_shadow_memory_remake       # libs/include/gsys/gsys_GameScene.h: gsys::RemakeLocalShadowMemory, which libs calls (its GUEST_CALL); the game's own
-80c4fa80 gsys_gpu_times_init              # libs/include/gsys/gsys_SystemTask.h: (GPU times, heap) its timestamps' memory and sets
 80c4fc00 agl_gpu_timestamp_set_construct  # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Construct (GUEST_CALL): its class (0x84c229a8), the arrays empty
 80c4fd10 agl_gpu_timestamp_array          # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Create (GUEST_REPLACE): work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
 80c51190 gfx_device_queues_events_init    # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Initialize (GUEST_REPLACE): (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
@@ -1586,7 +1584,6 @@
 80c51b20 pipeline_object3b70_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, options +0x2258, heap)
 80c51cf0 pipeline_queue_build_create      # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x31f8, pipeline, 0x3f, ...) the queue build's lists; +0x78 the pipeline (its +0x3270)
 80c51f20 sead_ptr_array_alloc             # libs/include/sead/sead_PtrArray.h sead::AllocPtrArrayBuffer (GUEST_CALL): (array, count, heap, alignment) count pointers' room, empty
-80c530b0 agl_layer_renderer_init          # libs/include/agl/agl_Layer.h agl::lyr::LayerRenderer::Initialize: (renderer, arg 0xf8, heap, debug heap) its displays (0x868 each), layers' slots, the lists' buffer (agl_render_dl_buffer), "Icon = DRAW"
 80c53800 agl_render_dl_buffer             # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Initialize (GUEST_CALL): work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80c54290 exposure_light_buffers_create    # exposure_light_readback's object: four buffers by ubo_object_pool_alloc (+0xc0 0x90 bytes, +0x30, +0x1d8, +0x268 0x1010 bytes each, filled from a 0x1010 template, +0x150 0x40 x2), the averages' histories (+0x320, +0x340, +0x360)
 80c54a20 dynres_timing_block_create        # games/oot/patches/pools.c: dynamic resolution's GPU timing object (texdata_model_procedural, kept at +0xaf8): a 0x2000 x2 block at +0x90 the GPU writes (f_80291fc0's dispatch binds it) and dynres_gpu_timing_read invalidates and reads; per-item 0x90 blocks at [+0x38]+0x10; Readback
@@ -1680,8 +1677,6 @@
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
 80d30ce0 agl_render_manager_create        # libs/include/agl/agl_SystemInit.h: the render manager's (agl::driver::GraphicsDriverMgr) createInstance (0xe18 bytes, [GOT 0x84ca2d60])
-80d31be0 gsys_picture_settings_create     # libs/include/gsys/gsys_SystemTask.h: the picture settings' createInstance (hr_pPictureSettings)
-80d31e10 gsys_pipeline_manager_create     # libs/include/gsys/gsys_SystemTask.h: the render pipelines' manager's createInstance (gsys::s_pPipelineManager)
 80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Construct (GUEST_CALL): (0x158 bytes)
 80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]
 80d345f0 gfx_device_base_construct        # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDeviceBase (GUEST_CALL): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
@@ -1787,7 +1782,6 @@
 80ec6bc0 fluid_ctor                       # docs/graphics/fluid.md 1: the 0x28a8-byte fluid object (vtable g_84baa238), made by texdata_model_procedural and kept at scene+0xb68; +0x2888 = 0x200 (N), +0x288c = 1 (projection loops)
 80ec7530 fluid_views_create               # docs/graphics/fluid.md 5b: from fluid_init 0x809e739c: allocates count x 0x1600 view records and runs fluid_view_ctor on each
 80ec75e0 fluid_view_ctor                  # docs/graphics/fluid.md 5b: one fluid view record; zeroes +0x15c0..+0x15fc (0x80ec78d4..0x80ec78f8), so T (+0x15e8), the grid ints and the previous centre start at 0
-80ecbe30 gsys_scene_view_layout_create    # libs/include/gsys/gsys_SystemTask.h: the scene views' shared layout's createInstance (gsys::s_pSceneViewLayout)
 80ecc030 euler_rotation_rows              # hr/port/env/rendering_mode.cpp: 3x4 rotation rows from three angles (math_sincosf), w lanes 0
 80ecc2f0 vegetation_manager_ctor             # hr/foliage.cpp: the vegetation manager (mgr = [[g_84c9f2c8]]+0x120): ubo objects at +0xa8 .. +0x4f8, +0x18 / +0x580 / +0x610, the Res sets (0x60 bytes) and list objects (+0xac0 ..)
 80ecc740 water_surface_sim_ctor           # docs/graphics/water.md "The object": "water_surface_simulation" object [scene+0xc58]; per-view records 0x8b8, sim texture +0x718
@@ -1850,14 +1844,6 @@
 80f96870 vfx_blur_animation_name          # libs/src/gsys/gsys_VfxBlurModule.cpp: the name (+0x40) of an animation resource, or of the parent its +0x10 finds unless +0x69 bit 0
 80f99810 ui_part_controller_init          # agent/gameui game-ui.md, not re-read: a row object's base: its screen layout at +0x18, its part layout at +0x20
 80fab460 agl_vertex_array_destruct        # libs/include/agl/agl_Draw.h (agl::VertexArray::Destruct): vtable 0x84c20228 slot 0: its table stored, the 16 attributes' buffers cleared, the +0x108 entries of the buffer list +0x110 zeroed, flag bit 0 cleared; with bit 1 (a list of its own) the list freed (heap_free_found) and the flags cleared
-80fb2440 gsys_switch_set_create           # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x868-byte set of on / off switches ("0:off", "1:on"; 0x84ea2d60)
-80fb2500 gsys_gpu_times_create            # libs/include/gsys/gsys_SystemTask.h: the GPU's timer's createInstance (engine::pGpuTimes)
-80fb25c0 agl_layer_profiler_create        # libs/include/gsys/gsys_SystemTask.h: the layer profiler's createInstance (hr_pProfiler)
-80fb2920 gsys_arenas_create               # libs/include/gsys/gsys_SystemTask.h: the arenas' createInstance (gsys::s_pArenaSlots, 0xd0 bytes)
-80fb2ae0 gsys_system_programs_create      # libs/include/gsys/gsys_SystemTask.h: gsys's system programs' createInstance (hr_pSystemPrograms)
-80fb2c00 gsys_singleton_38_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x38-byte singleton (class unknown; 0x84ea2660)
-80fb31f0 gsys_singleton_28_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x28-byte singleton of only its table and disposer (class unknown; 0x84ea2830)
-80fb3270 agl_layer_system_create          # libs/include/gsys/gsys_SystemTask.h: the layer system's createInstance (hr_pLayerSystem)
 80fcabe0 resource_source_clear_cache       # libs/src/engine/engine_UnitUnload.cpp ResourceSource::ClearCache (GUEST_REPLACE): (source, count) bit 4: its heap cast (discarded); under +0x70: count < 0 all its unheld units (+0x50) off their trees / the list then discarded; else the oldest first, count of them, or (0) until its heap (allocatable size +0x90, or the pages of its cast at 0x84e9f3a8) has the wanted free size (+0x20), bits 6/7 marking it and the high mark (+0x28); how many (0 for count 0)
 80fcfaf0 texres_release_by_name           # libs/include/agl/agl_TexResMgr.h (agl::ReleaseTextureByName, the game's): (texture manager, &name, listener) the name's crc32 key to f_805c54a0; its bit 0
 80fd3640 res_handle_pack_archive           # libs/include/engine/engine_Resource.h GetPackArchive (GUEST_CALL): (handle) resource_handle_resource cast (virtual 0) to the pack's most derived resource class (0x84e42568, its table 0x84b44eb0 + 0x10), or null
@@ -1868,8 +1854,6 @@
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
-81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (hr_pDisplayRenderer)
-81028640 gsys_system_settings_construct   # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Construct: the 0x518 settings constructed in place (the system task's +0xd0)
 8102d910 model_unit_list_append           # appends a unit list to another
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
@@ -1881,7 +1865,6 @@
 810c7530 dta_resize_b                     # work/assets/native/rt-alloc.md: the bit-10 path, "resize" (not traced)
 810cc770 job_list_capacity                # work/assets/native/engine-jobs.md: capacity 6 + 402*n
 81127000 actor_info_find                # libs/src/gsys/gsys_ActorInfoTable.cpp ActorInfoTable::Find: (table, name ref) the record, or null
-81136430 gsys_pipeline_manager_init       # libs/include/gsys/gsys_SystemTask.h: (manager, allocation context)
 8113f120 blit_copy  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 811417c0 fluid_area_calc                  # docs/graphics/fluid.md 3: the area actor's calc: registers once (fluid_area_register, fluid +0x88 += 1, actor +0x3e9 = 1); with EnableInterpolation lerps the fluid's record k SigmaE / ScaleTexture0 / IntensityTexture2 by the camera's projection on the interpolation axis
 81141960 fluid_area_register              # docs/graphics/fluid.md 3: resolves the 3 Texture%d names into fluid+0xb40 + k*0x600, copies 0x219 bytes of the actor's record into fluid+0xa0 + k*0x220 (k = Priority, record +0x1f8), sets fluid +8 bit 25
@@ -1902,7 +1885,6 @@
 811c9fe0 model_unit_construct            # docs/graphics/injection.md "What makes a model draw": a ModelUnit constructor (vtable 0x84c28cc8): w[mu+8] = ~0, h[mu+0x10] = 0xbe, w[mu+0xb0] = -1
 811cc790 occl_query_decide                # games/oot/patches/oot_probes.c (occlusion off): loads the byte that decides the occlusion queries, at six places
 811ef5b0 config_create_ndsr_get           # games/oot/patches/ndsr.c: gsys::ModelSceneConfigParam's CreateNdsr (+0x588, set flag +0x618, inherited through +0x10)
-812064b0 agl_layer_profiler_init          # libs/include/gsys/gsys_SystemTask.h: (profiler, heap, debug heap, option) "GSys(%d)"
 81207a50 frame_wait_present_acquire       # waits for the previous present, nvnWindowAcquireTexture
 81207c80 window_active_textures            # replaced by libs' agl::BlitWindow::SetNumActiveTextures (GUEST_REPLACE)
 8121d820 phys_query_cast                 # docs/graphics/vfx-sim.md "The collision filter": the ray query object's vfunc +0x70: casts through the hknp world ([[[g_84c9df00]+0xc0]+200]+0xe0, vfunc +0x448) with the query as the filter user data
@@ -2613,7 +2595,6 @@
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 8348d430 frame_proc_reset                 # reset requests
-8348e190 sead_task_adjust_heap_all        # libs/include/gsys/gsys_SystemTask.h gsys::SystemTask::AdjustHeaps: sead's TaskBase::adjustHeapAll (each heap not adjusted yet, under the task manager's lock)
 8348f430 debug_font_begin                 # libs/include/agl/agl_DrawRecord.h agl::record::DebugFont::BeginOwn (GUEST_REPLACE): (font, holder) the debug text writer's font's virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; text_writer_begin and f_802a4600 inline it when the slot is this # ?: the class
 8348f480 debug_font_print                 # libs/include/agl/agl_DrawRecord.h agl::record::DebugFont::Print (GUEST_REPLACE): (font, holder, projection, camera, model 3x4, color, u16 text, length) the debug font's virtual +0x48 (sead DebugFontMgr print): <= 128 glyphs (ASCII - 0x20, else a binary search of +0x460 from 0x773, 0x1f when none) | pen x << 16 after the device * view * model matrix in its ring buffer (+0x468 / +0x498, taken at +0x4a4 by size + 0x100, full past +0x4ac: +0x4a0 = 1), vertex block 0, fragment block 0 (colour, +0x128), quads
 8348fb00 window_frame_buffer_bind         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Bind (GUEST_REPLACE): vt_window_frame_buffer +0x20: pushed ("sead"), nvnCommandBufferSetRenderTargets of its color (+0x20) and depth (+0x28) textures
@@ -2909,7 +2890,6 @@
 83607f60 draw_stored_list_indirect       # hr/port/render/instance_drawers.h stored_list_draw_indirect: (q, job, view, k) DrawElementsIndirect from the query's per-view argument record (hooked)
 83607fc0 occl_gating_a                    # work/assets/native/engine-jobs.md: occlusion gating (ResetCounter, ReportCounter)
 83608040 agl_block_range_bind             # libs/src/agl/agl_DrawRecord.cpp agl::record::BindBlockRange: (block, holder, &base address (u64), location, offset (w4), size) -> false for no location; else base + offset and the size bound at each stage of the location by the block's bind (vtable +0x50: ssb_bind_stage inlined, else the virtual); callers occl_gating_a, f_80602830
-83608ad0 gsys_picture_settings_init       # libs/include/gsys/gsys_SystemTask.h: (picture settings, &{allocation context, 0})
 83608e60 model_resource_find              # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (list [0x84ea2a68], &{name, length, 0}) a model resource by name (waits for its load)
 83609bd0 env_set_typed_object_a           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (set, index) the object of type [0x84ea2d38] index, cast; null past the type's count
 83609cd0 env_set_typed_object_b           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea2dc0]
@@ -3007,12 +2987,10 @@
 836ccdf0 pass_snapshot_models             # "Model(SnapShot/...)", "SnapshotColor/Depth" (photo mode)
 836cd3e0 snapshot_request_repeat  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 836ce750 gsys_system_task_post_draw       # "PostDraw(TV)"
-836ce9d0 dta_pool_config_read             # libs/include/gsys/gsys_SystemTask.h gsys::SystemTask::Prepare (GUEST_REPLACE): sead's TaskBase::prepare (+0x50) of gsys's system task: agl's set-up (dta_create), the layer renderer and the "Perf" item, the settings, the scene's singletons
+836ce9d0 dta_pool_config_read             # games/oot/patches/oot_probes.c: reads the render-target pool size, makes the pools
 836cf230 perf_item_draw                   # libs/src/gsys/gsys_DynamicResolution.cpp DrawGpuTimesItem: the "Perf" layer item's method (dta_pool_config_read binds it): step 0 the tiled cache, a barrier, the default slots (f_8074b560, f_8074b820) and the start timestamps, step 1 the end timestamp; inlined in dynres_gpu_timestamps
 836cf4b0 gfx_graphics_init                # games/oot/patches/oot_probes.c: the graphics init
 836cfdd0 sead_delegate_is_no_dummy         # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::IsNoDummyOwn (GUEST_REPLACE): true (vt_frame_submit_delegate +0x10, and 0x84c36b70's +0x10)
-836d0880 gsys_system_settings_init        # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Initialize: (settings, heap) read from its parameters
-836d2bc0 gsys_display_settings_construct  # libs/include/gsys/gsys_SystemTask.h: gsys::DisplaySettings (0x5a8) constructed in place (the system task's +0xd8)
 836d35c0 vfx_shader_program_callback_nothing # libs/include/nn/vfx/vfx_System.h (CallShaderProgramCallback): the vfx system's shader program callback (+0x948) that gsys_vfx_mgr_init sets (f_8087ae40); returns at once
 836d35d0 vfx_manager_bind_default         # libs/include/gsys/gsys_VfxDraw.h (CallVfxBind): the vfx manager's first bind function (+0x1380, vfx_manager_init): BindNoVfxSystem
 836d39c0 vfx_compute_after                # libs/include/gsys/gsys_GameLayer3D.h: gsys::DispatchVfxAfter, which libs calls (its GUEST_CALL); the game's own

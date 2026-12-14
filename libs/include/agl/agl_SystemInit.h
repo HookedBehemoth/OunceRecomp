@@ -55,8 +55,7 @@ struct InitArg {
     SetupStringBuffer drawFilter;      // +0x090: the draw filter's text ("Filter = designer")
     u8 reserved0a0[0x1a1 - 0xa0];      // (+0x09c: the text's 0x100 bytes)
     u8 hostPcEnabled;                  // +0x1a1: the host PC link's argument
-    u8 fromSystemTask;                 // +0x1a2: 1 when the system task fills them (0 by default; the set-up reads it not)
-    u8 reserved1a3[5];
+    u8 reserved1a2[6];
     RenderManagerArg renderManager;    // +0x1a8
 
     /// The defaults (agl_init_arg_construct)
@@ -68,7 +67,6 @@ static_assert(NN_OFFSETOF(InitArg, queryPoolCounts) == 0x06c);
 static_assert(NN_OFFSETOF(InitArg, minPoolSize) == 0x080);
 static_assert(NN_OFFSETOF(InitArg, drawFilter) == 0x090);
 static_assert(NN_OFFSETOF(InitArg, hostPcEnabled) == 0x1a1);
-static_assert(NN_OFFSETOF(InitArg, fromSystemTask) == 0x1a2);
 static_assert(NN_OFFSETOF(InitArg, renderManager) == 0x1a8);
 static_assert(sizeof(InitArg) == 0x278);
 
