@@ -211,7 +211,6 @@ libs/include/nn/vfx/vfx_StandardHeap.h	0	2	0
 libs/include/nn/vfx/vfx_System.h	29	18	0
 libs/include/nn/vfx/vfx_TemporaryBuffer.h	0	3	0
 libs/include/nvn/nvn_ProcList.h	4	16	0
-libs/include/nvn/nvn_State.h	0	0	1
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0
@@ -291,7 +290,7 @@ libs/src/agl/agl_TextureDataInitializer.cpp	1	1	1
 libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
-libs/src/agl/agl_TextureRegistry.cpp	19	1	11
+libs/src/agl/agl_TextureRegistry.cpp	19	1	10
 libs/src/agl/agl_TextureRequest.cpp	2	0	0
 libs/src/agl/agl_TextureSampling.cpp	2	1	5
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0

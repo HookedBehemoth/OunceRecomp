@@ -62,7 +62,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
     nn::gfx::TextureView::SetDefaults(view.GetStorage());
     nn::gfx::TextureView::SetLevels(view.GetStorage(), 0, 1);
     nn::gfx::TextureView::SetLayers(view.GetStorage(), 0, 1);
-    nn::gfx::TextureView::SetFormat(view.GetStorage(), kFormat_R8);
+    nn::gfx::TextureView::SetFormat(view.GetStorage(), nn::gfx::NvnFormat::R8);
     nn::gfx::TextureView::SetSwizzle(view.GetStorage(), kSwizzle_One, kSwizzle_One, kSwizzle_One, kSwizzle_Red);
     nn::gfx::TextureView::SetDepthStencilMode(view.GetStorage(), 0);
     nn::gfx::TextureView::SetTarget(view.GetStorage(), kTarget_2D);

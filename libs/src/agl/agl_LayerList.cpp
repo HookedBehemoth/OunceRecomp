@@ -24,7 +24,6 @@ void MarkCallsLists(NvnCommandBufferObject* pCmd) { pCmd->reserved[0x10] = 1; }
 constexpr u32 kMinCommandSize = 0x200;
 constexpr u32 kCounterTimestamp = 0x10;
 constexpr u32 kCounterTimestampEnd = 0;
-constexpr u32 kPoolCpuCached = 1u << 2;
 constexpr u64 kCacheLine = 0x40;
 constexpr u32 kReportSize = 0x28;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
@@ -116,7 +115,9 @@ void EndCommands(CommandList& list) {
     SetFlag(list.flags, CommandList::Flag_HasCommands, commandUsed != 0 || list.controlUsed != 0);
     cmd.FinalizeNative();
     __atomic_fetch_sub(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    if (list.pCommandPool == nullptr || (nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()) & kPoolCpuCached) == 0) return;
+    if (list.pCommandPool == nullptr ||
+        !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()),
+                        nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
     const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
     nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
@@ -256,7 +257,9 @@ bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool inva
 
 void CommandList::SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
     detail::MemoryPool* pPool = memory.pPool;
-    if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()) & kPoolCpuCached) != 0) {
+    if (invalidate && pPool != nullptr &&
+        NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()),
+                       nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
         const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
         const u64 end = nn::util::AlignUp(size + memory.offset, kCacheLine);
         nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);

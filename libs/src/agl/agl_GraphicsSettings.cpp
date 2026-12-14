@@ -13,7 +13,8 @@ namespace {
 
 bool RegisterColor(TextureFormat format, const f32* pColor) {
     return nn::gfx::GetResourceBackend().NvnDeviceRegisterFastClearColor(
-        GetGraphicsDevice().pNvnDevice, pColor, engine::pNvnFormats[static_cast<u32>(format)]);
+        GetGraphicsDevice().pNvnDevice, pColor,
+        static_cast<nn::gfx::NvnFormat>(engine::pNvnFormats[static_cast<u32>(format)]));
 }
 
 }  // namespace

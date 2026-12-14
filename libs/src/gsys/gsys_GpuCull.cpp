@@ -63,7 +63,7 @@ void FlushList(const agl::UniformBlock& block) {
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
     const u64 first = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(offset + block.GetSize(), kCacheLine);
-    const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
+    const auto isCached = [&] { return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached); };
     if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
     if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
 }

@@ -40,7 +40,7 @@ public:
     /// No longer initialized (only the flag: as agl clears a pool before it attaches it again)
     void ClearInitialized() { m_IsInitialized = 0; }
     NvnMemoryPoolObject* GetHandle() const { return m_pHandle; }
-    u32 GetFlags() const { return GetResourceBackend().MemoryPoolGetFlags(m_pHandle); }
+    nvn::MemoryPoolFlags GetFlags() const { return GetResourceBackend().MemoryPoolGetFlags(m_pHandle); }
     void FlushMappedRange(s64 offset, u64 size) const {
         GetResourceBackend().MemoryPoolFlushMappedRange(m_pHandle, offset, size);
     }
@@ -52,7 +52,7 @@ public:
     /// f_80f6a910 / f_80f6a920: what a pool's size is a multiple of, and its memory's alignment (on NVN both a page)
     static u64 GetPoolMemorySizeGranularity(const Device*, u32 /*flags*/) { return NVN_MEMORY_POOL_PAGE_SIZE; }
     static u64 GetPoolMemoryAlignment(const Device*, u32 /*flags*/) { return NVN_MEMORY_POOL_PAGE_SIZE; }
-    static u32 GetFlags(NvnMemoryPoolObject* pPool) { return GetResourceBackend().MemoryPoolGetFlags(pPool); }
+    static nvn::MemoryPoolFlags GetFlags(NvnMemoryPoolObject* pPool) { return GetResourceBackend().MemoryPoolGetFlags(pPool); }
     static void FlushMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) {
         GetResourceBackend().MemoryPoolFlushMappedRange(pPool, offset, size);
     }

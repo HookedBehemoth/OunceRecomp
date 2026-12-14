@@ -12,8 +12,6 @@ namespace agl {
 
 namespace {
 
-/// NVN's pool flag of a pool the CPU writes through its cache
-constexpr u32 PoolFlag_CpuCached = 1u << 2;
 constexpr u64 CacheLine = 0x40;
 
 /// The bytes of an index of each type (the engine's table)
@@ -22,7 +20,7 @@ constexpr u32 IndexSizes[] = {1, 2, 4};
 /// The cache lines of a pool's bytes [offset, offset + size) flushed when the pool is CPU-cached
 void FlushPoolRange(detail::MemoryPool* pPool, u64 offset, u64 size) {
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-    if ((backend.MemoryPoolGetFlags(pPool->GetNvnMemoryPool()) & PoolFlag_CpuCached) == 0) return;
+    if (!NN_UTIL_HAS_ANY(backend.MemoryPoolGetFlags(pPool->GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 begin = nn::util::AlignDown(offset, CacheLine);
     const u64 end = nn::util::AlignUp(size + offset, CacheLine);
     backend.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);

@@ -6,7 +6,7 @@
 // shader code pools' NVN procs, which no test reaches (inside a mock backend's class, public)
 #define TEST_RESOURCE_BACKEND_NVN_PROCS \
     void NvnDeviceGetInteger(const NvnDeviceObject*, u32, s32*) override {} \
-    bool NvnDeviceRegisterFastClearColor(NvnDeviceObject*, const f32*, u32) override { return false; } \
+    bool NvnDeviceRegisterFastClearColor(NvnDeviceObject*, const f32*, nn::gfx::NvnFormat) override { return false; } \
     void NvnDeviceSetWindowOriginMode(NvnDeviceObject*, nn::gfx::WindowOriginMode) override {} \
     void NvnDeviceSetDepthMode(NvnDeviceObject*, nn::gfx::DepthMode) override {} \
     bool NvnSyncInitialize(NvnSyncObject*, NvnDeviceObject*) override { return true; } \
@@ -38,8 +38,8 @@
     void TextureBuilderSetDefaults(NvnTextureBuilderObject*) override {} \
     void TextureBuilderSetSize2D(NvnTextureBuilderObject*, s32, s32) override {} \
     void TextureBuilderSetTarget(NvnTextureBuilderObject*, u32) override {} \
-    void TextureBuilderSetFormat(NvnTextureBuilderObject*, u32) override {} \
-    void TextureBuilderSetFlags(NvnTextureBuilderObject*, u32) override {} \
+    void TextureBuilderSetFormat(NvnTextureBuilderObject*, nn::gfx::NvnFormat) override {} \
+    void TextureBuilderSetFlags(NvnTextureBuilderObject*, nn::gfx::NvnTextureFlags) override {} \
     void TextureBuilderSetStorage(NvnTextureBuilderObject*, NvnMemoryPoolObject*, s64) override {} \
     u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
     u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject*) override { return 0; } \

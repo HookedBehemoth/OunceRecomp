@@ -31,7 +31,6 @@ constexpr u32 kFormatCount = 95;
 constexpr u32 kDeviceInfo_LinearAlignment = 0x39;
 constexpr u32 kNvnFormat_FirstDepth = 0x32;
 constexpr u32 kNvnFormat_DepthCount = 5;
-constexpr u32 kNvnTextureFlag_Compressible = 1u << 3;
 constexpr u32 kClearAllChannels = 0xf;
 
 namespace BuilderFlag {
@@ -119,7 +118,7 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
     constexpr u64 kUsedSize = 0x10;
     const u64 begin = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(offset + kUsedSize, kCacheLine);
-    const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(pool.GetNvnMemoryPool()) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
+    const auto isCached = [&] { return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pool.GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached); };
     if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
     record.value = 1;
@@ -409,7 +408,7 @@ s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture,
         nn::gfx::RegisterTexture(&device.texturePool, id, pNvnTexture, pView);
     }
     texture.pNvnTexture = pNvnTexture;
-    texture.flags = (nn::gfx::Texture::GetFlags(pNvnTexture) & kNvnTextureFlag_Compressible) != 0 ? RegisteredTexture::Flag_ClearAtUse : 0u;
+    texture.flags = NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pNvnTexture), nn::gfx::NvnTextureFlags::Compressible) ? RegisteredTexture::Flag_ClearAtUse : 0u;
     nn::os::AtomicRef<s32>(manager.registeredCount).fetch_add(1);
     return id;
 }
@@ -435,7 +434,8 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     constexpr u32 kDeviceInfo_SamplerDescriptorSize = 0x10;
     constexpr u32 kDeviceInfo_ReservedTextureDescriptors = 0x11;
     constexpr u32 kDeviceInfo_ReservedSamplerDescriptors = 0x12;
-    constexpr u32 kDescriptorPoolFlags = 0x22;   // CPU uncached, GPU cached
+    constexpr nn::gfx::NvnMemoryPoolFlags kDescriptorPoolFlags =
+        nn::gfx::NvnMemoryPoolFlags::CpuUncached | nn::gfx::NvnMemoryPoolFlags::GpuCached;
     constexpr u32 kPage = 0x1000;
     constexpr u32 kMinFilter_LinearMipmapNearest = 3;
     constexpr u32 kMagFilter_Linear = 1;

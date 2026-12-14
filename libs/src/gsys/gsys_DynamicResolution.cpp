@@ -147,10 +147,10 @@ u64 GpuTimestampReport::GetCpuBase() const {
 }
 
 void GpuTimestampReport::Invalidate() const {
-    constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
     agl::detail::MemoryPool* pPool = memory.pPool;
-    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()) & kPoolCpuCached) == 0) return;
+    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()),
+                                            nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
     const u64 end = nn::util::AlignUp(memory.offset + 0x10, kCacheLine);
     nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);

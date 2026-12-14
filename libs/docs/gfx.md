@@ -13,8 +13,7 @@ Vulkan; so far only the tests use it.
 | [gfx_Buffer.h](../include/nn/gfx/gfx_Buffer.h), [gfx_Texture.h](../include/nn/gfx/gfx_Texture.h), [gfx_Shader.h](../include/nn/gfx/gfx_Shader.h) | resources; NVN objects are inside them |
 | [gfx_GpuAddress.h](../include/nn/gfx/gfx_GpuAddress.h) | an address, a descriptor slot |
 | [gfx_Enum.h](../include/nn/gfx/gfx_Enum.h) | formats and enums, and the conversion to NVN |
-| [nvn_State.h](../include/nvn/nvn_State.h), [nvn_Enum.h](../include/nvn/nvn_Enum.h), [nvn_Buffer.h](../include/nvn/nvn_Buffer.h) | NVN's own structs |
-| [nvn_StateInert.h](../include/nvn/nvn_StateInert.h) | functions that do nothing, for tests |
+| [nvn_Enum.h](../include/nvn/nvn_Enum.h) | NVN's own enums: formats, texture and pool flags, states |
 
 ## Facts
 

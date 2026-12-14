@@ -26,7 +26,8 @@ constexpr u64 kPageSize = 0x1000;
 // The jobs' kind of the copies: one submitted and waited for at once, which may have a queue of its own
 constexpr u8 kCopyJobKind = DrawHolder::Job_WaitedB;
 // The staging pool: the CPU caches it, the GPU copies into or from it
-constexpr u32 kStagingPoolFlags = nn::gfx::MemoryPoolProperty_CpuCached | nn::gfx::MemoryPoolProperty_GpuCached;
+constexpr nn::gfx::NvnMemoryPoolFlags kStagingPoolFlags =
+    nn::gfx::NvnMemoryPoolFlags::CpuCached | nn::gfx::NvnMemoryPoolFlags::GpuCached;
 
 /// The room the copies give a view on their stack
 union alignas(8) NvnTextureView {
@@ -264,7 +265,10 @@ nn::gfx::CopyRegion ToCopyRegion(const TexelLevelRegion& region) {
 bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region, const TextureData* pSource,
                      const TexelLevelRegion& sourceRegion, void* pBuffer, u64 bufferSize) {
     // The NVN texture flags of textures the CPU cannot read or write
-    constexpr u32 kNotByCpuFlags = 0x1488;
+    constexpr nn::gfx::NvnTextureFlags kNotByCpuFlags =
+        nn::gfx::NvnTextureFlags::Compressible | nn::gfx::NvnTextureFlags::AdaptiveZcull |
+        nn::gfx::NvnTextureFlags::ZcullSupportStencil |
+        static_cast<nn::gfx::NvnTextureFlags>(0x1000); // (a bit NVN's header has no name for)
     if (pSource == nullptr || pBuffer == nullptr || bufferSize == 0) return false;
     if (sourceRegion.width != region.width || sourceRegion.height != region.height) return false;
     if (sourceRegion.depth < 1 || region.depth < 1) return false;
@@ -281,8 +285,8 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
 
     const NvnTextureObject* pSourceNvn = GetNvnTexture(source);
     const NvnTextureObject* pNvn = GetNvnTexture(texture);
-    if ((nn::gfx::Texture::GetFlags(pSourceNvn) & kNotByCpuFlags) != 0) return false;
-    if ((nn::gfx::Texture::GetFlags(pNvn) & kNotByCpuFlags) != 0) return false;
+    if (NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pSourceNvn), kNotByCpuFlags)) return false;
+    if (NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pNvn), kNotByCpuFlags)) return false;
 
     NvnTextureView sourceView;
     nn::gfx::TextureView::SetDefaults(&sourceView.object);

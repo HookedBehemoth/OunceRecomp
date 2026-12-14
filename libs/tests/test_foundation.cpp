@@ -79,7 +79,7 @@ void TestNvnEnums() {
     NN_TEST_CHECK(nvn::BarrierBits_InvalidateTexture == 0x10u);
     NN_TEST_CHECK(nvn::BarrierBits_InvalidateL2Cache == 0x100u);
     NN_TEST_CHECK(static_cast<u32>(nvn::TextureTarget::Target1dArray) == 3u);
-    NN_TEST_CHECK(nvn::MemoryPoolFlags_CpuCached == 4u);
+    NN_TEST_CHECK(nn::util::ToUnderlying(nn::gfx::NvnMemoryPoolFlags::CpuCached) == 4u);
     // nn::gfx to NVN stage numbering
     NN_TEST_CHECK(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel) == static_cast<u32>(nvn::ShaderStage::Fragment));
     NN_TEST_CHECK(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Hull) ==

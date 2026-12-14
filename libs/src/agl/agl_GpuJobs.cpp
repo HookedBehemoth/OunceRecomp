@@ -44,9 +44,10 @@ void Sort(lyr::LayerList** ppLists, s32 count) {
 }
 
 void InvalidateReport(const GpuJobs::TimestampReport& report) {
-    constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
-    if (report.pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(report.pPool) & kPoolCpuCached) == 0) return;
+    if (report.pPool == nullptr ||
+        !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(report.pPool), nn::gfx::NvnMemoryPoolFlags::CpuCached))
+        return;
     const u64 first = nn::util::AlignDown(report.offset, kCacheLine);
     const u64 end = nn::util::AlignUp(report.offset + 0x10, kCacheLine);
     nn::gfx::MemoryPool::InvalidateMappedRange(report.pPool, static_cast<s64>(first), end - first);

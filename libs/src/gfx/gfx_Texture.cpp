@@ -24,20 +24,13 @@ constexpr u32 GpuAccess_DepthStencil = 1u << 8;
 constexpr u32 GpuAccess_ScanBuffer = 1u << 10;
 
 /// NVN's texture flags (NVNtextureFlags)
-constexpr u32 NvnTextureFlag_Display = 1u << 0;
-constexpr u32 NvnTextureFlag_Image = 1u << 2;
-constexpr u32 NvnTextureFlag_Compressible = 1u << 3;
-constexpr u32 NvnTextureFlag_Linear = 1u << 4;
-constexpr u32 NvnTextureFlag_Sparse = 1u << 5;
-constexpr u32 NvnTextureFlag_LinearRenderTarget = 1u << 6;
-constexpr u32 NvnTextureFlag_800 = 1u << 11;
 
 /// What a linear texture's stride is a multiple of: a render target's, another's
 constexpr u64 LinearRenderTargetStrideAlignment = 0x80;
 constexpr u64 LinearStrideAlignment = 0x20;
 
 // f_812c3320: an image format (nn::gfx's, sorted) as NVN's; 0: none (the engine's table)
-u32 ToNvnFormat(s32 format) {
+nvn::Format ToNvnFormat(s32 format) {
     static constexpr s32 Table[][2] = {
         {513, 1}, {514, 2}, {515, 3}, {516, 4}, {769, 57}, {1281, 59}, {1537, 152}, {1793, 60},
         {2049, 149}, {2305, 13}, {2306, 14}, {2307, 15}, {2308, 16}, {2561, 6}, {2562, 7}, {2563, 8},
@@ -56,8 +49,8 @@ u32 ToNvnFormat(s32 format) {
     const auto* pEnd = std::end(Table);
     const auto* pFound = std::lower_bound(std::begin(Table), pEnd, format,
                                           [](const s32 (&entry)[2], s32 key) { return entry[0] < key; });
-    if (pFound == pEnd || format < (*pFound)[0]) return 0;
-    return static_cast<u32>((*pFound)[1]);
+    if (pFound == pEnd || format < (*pFound)[0]) return nvn::Format::None;
+    return static_cast<nvn::Format>((*pFound)[1]);
 }
 
 // f_812c33e0: an image dimension as NVN's texture target (the engine's table)
@@ -138,15 +131,16 @@ void SetUpTextureBuilder(NvnTextureBuilderObject* pBuilder, const TextureInfoDat
 
     const u32 renderTarget = info.gpuAccessFlags & (GpuAccess_ColorBuffer | GpuAccess_DepthStencil);
     const bool isLinear = info.tileMode == TextureInfoData::TileMode_Linear;
-    u32 flags = (!isLinear && renderTarget != 0) ? NvnTextureFlag_Image | NvnTextureFlag_Compressible
-                                                  : NvnTextureFlag_Image;
-    if ((info.gpuAccessFlags & GpuAccess_ScanBuffer) != 0) flags |= NvnTextureFlag_Display;
-    if ((info.flags & TextureInfoData::Flag_Sparse) != 0) flags |= NvnTextureFlag_Sparse;
-    if ((info.flags & TextureInfoData::Flag_4) != 0) flags |= NvnTextureFlag_800;
+    constexpr nvn::TextureFlags kCompressibleImage = nvn::TextureFlags::Image | nvn::TextureFlags::Compressible;
+    nvn::TextureFlags flags = (!isLinear && renderTarget != 0) ? kCompressibleImage : nvn::TextureFlags::Image;
+    if ((info.gpuAccessFlags & GpuAccess_ScanBuffer) != 0) flags = flags | nvn::TextureFlags::Display;
+    if ((info.flags & TextureInfoData::Flag_Sparse) != 0) flags = flags | nvn::TextureFlags::Sparse;
+    // (a bit NVN's header has no name for)
+    if ((info.flags & TextureInfoData::Flag_4) != 0) flags = flags | static_cast<nvn::TextureFlags>(1u << 11);
     if (isLinear) {
         const u64 rowBytes = GetRowBytes(static_cast<u32>(info.width), static_cast<s32>(info.format) >> 8);
         const u64 alignment = renderTarget != 0 ? LinearRenderTargetStrideAlignment : LinearStrideAlignment;
-        flags |= renderTarget != 0 ? NvnTextureFlag_LinearRenderTarget : NvnTextureFlag_Linear;
+        flags = flags | (renderTarget != 0 ? nvn::TextureFlags::LinearRenderTarget : nvn::TextureFlags::Linear);
         backend.TextureBuilderSetStride(pBuilder, static_cast<s64>(nn::util::AlignUp(rowBytes, alignment)));
     }
     backend.TextureBuilderSetFlags(pBuilder, flags);

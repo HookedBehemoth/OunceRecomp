@@ -83,7 +83,9 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
 }
 
 bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
-    constexpr u32 CodePoolFlags = 0x62;   // CPU uncached, GPU cached, shader code
+    constexpr nn::gfx::NvnMemoryPoolFlags CodePoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuUncached |
+                                                          nn::gfx::NvnMemoryPoolFlags::GpuCached |
+                                                          nn::gfx::NvnMemoryPoolFlags::ShaderCode;
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
     const u32 firstFlags = pData->flags;
     if ((firstFlags & ResBinaryShaderArchiveData::Flag_Swapped) == 0) {

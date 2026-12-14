@@ -14,7 +14,9 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kPoolFlags = 0x64;   // CPU uncached, GPU cached, shader code
+constexpr nn::gfx::NvnMemoryPoolFlags kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuCached |
+                                                   nn::gfx::NvnMemoryPoolFlags::GpuCached |
+                                                   nn::gfx::NvnMemoryPoolFlags::ShaderCode;
 constexpr usize kBuilderSize = 0x80;
 
 /// The pack's header: its sections, each where it is (from the pack's start) and its size (from bit 4 on)
@@ -45,7 +47,7 @@ void ReadTextureDesc(SmaaTextureDesc* pDesc, const u8* pBytes) {
     std::memcpy(&format, pBytes + 8, sizeof format);
     pDesc->width = width;
     pDesc->height = height;
-    pDesc->format = format;
+    pDesc->format = static_cast<nn::gfx::NvnFormat>(format);
     for (u32 i = 0; i < 4; i++) pDesc->swizzle[i] = pBytes[4 + i];
 }
 
@@ -91,9 +93,12 @@ void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
     gfx.TextureBuilderSetTarget(&builder, kTarget2D);
     gfx.TextureBuilderSetSwizzle(&builder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
     gfx.TextureBuilderSetLevels(&builder, 1);
-    // the depth formats (NVN's 0x31, 0x35, 0x36) are read as depth
-    constexpr u64 kDepthFormats = (1ull << 0x31) | (1ull << 0x35) | (1ull << 0x36);
-    if (desc.format < 0x37 && ((1ull << desc.format) & kDepthFormats) != 0) gfx.TextureBuilderSetDepthStencilMode(&builder, 1);
+    // the formats with stencil are read as stencil (NVN's depth-stencil mode 1)
+    constexpr u64 kStencilFormats = (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Stencil8)) |
+                                    (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth24Stencil8)) |
+                                    (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth32fStencil8));
+    const u32 format = nn::util::ToUnderlying(desc.format);
+    if (format < 0x37 && ((1ull << format) & kStencilFormats) != 0) gfx.TextureBuilderSetDepthStencilMode(&builder, 1);
     gfx.TextureBuilderGetStorageSize(&builder);
     gfx.TextureBuilderGetStorageAlignment(&builder);
     gfx.TextureBuilderSetStorage(&builder, desc.pPool, static_cast<s64>(desc.offset));
@@ -116,7 +121,7 @@ void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCall
     SmaaTextureSource texture;
     texture.pDesc = &source.lookupTexture;
     texture.samplerId = source.samplerId;
-    texture.flags = 0;
+    texture.flags = nn::gfx::NvnTextureFlags::None;
     texture.pDevice = pNvnDevice;
     textures.Initialize(0, texture);
     textures.count = 1;

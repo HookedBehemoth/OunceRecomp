@@ -31,8 +31,10 @@ constexpr u64 kQueueRoom = 0x3000;
 constexpr u64 kCommandBufferRoom = 0xc0;
 
 // The primary queue's pools: the events' words and the command memory the host reads; the scratch memory the GPU's
-constexpr u32 kHostPoolFlags = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuUncached;
-constexpr u32 kScratchPoolFlags = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached;
+constexpr nn::gfx::NvnMemoryPoolFlags kHostPoolFlags =
+    nn::gfx::NvnMemoryPoolFlags::CpuUncached | nn::gfx::NvnMemoryPoolFlags::GpuUncached;
+constexpr nn::gfx::NvnMemoryPoolFlags kScratchPoolFlags =
+    nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached;
 constexpr u64 kPage = 0x1000;
 constexpr u32 kEventWordsSize = 0x1000;
 constexpr u32 kEventWordSize = 4;
@@ -46,7 +48,8 @@ T* AllocStorage(sead::Heap* pHeap, u64 room = sizeof(T)) {
 }
 
 // A pool of the flags over storage of the heap, its role the maker's
-NvnMemoryPoolObject* MakePool(nn::gfx::ResourceBackend& gfx, NvnDeviceObject* pNvnDevice, u32 flags, u64 size,
+NvnMemoryPoolObject* MakePool(nn::gfx::ResourceBackend& gfx, NvnDeviceObject* pNvnDevice,
+                              nn::gfx::NvnMemoryPoolFlags flags, u64 size,
                                  sead::Heap* pHeap, engine::PoolRole role, const char* pMaker) {
     auto* pPool = AllocStorage<NvnMemoryPoolObject>(pHeap);
     NvnMemoryPoolBuilderObject builder = {};
@@ -279,7 +282,6 @@ void DrawHolder::SetRecordingMode(u8 mode) {
 }
 
 void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) {
-    constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
 
     lyr::CommandList& list = *pList;
@@ -303,7 +305,9 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     cmd.FinalizeNative();
     RenderManager& rm = GetRenderManager();
     __atomic_fetch_sub(&rm.openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    if (list.pCommandPool != nullptr && (nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()) & kPoolCpuCached) != 0) {
+    if (list.pCommandPool != nullptr &&
+        NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()),
+                       nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
         const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
         const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
         nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);

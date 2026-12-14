@@ -31,10 +31,10 @@ static_assert(sizeof(CameraAlphaResult) == 0x20);
 
 /// Drops the CPU cache's lines of the results' current copy when its pool is cached on the CPU
 void InvalidateCurrentResults(const agl::ShaderStorageBlock& results) {
-    constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
     agl::detail::MemoryPool* pPool = results.GetMemoryPool();
-    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()) & kPoolCpuCached) == 0) return;
+    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()),
+                                            nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 offset = results.GetElementOffset(results.GetCurrentCopy(), 0);
     const u64 first = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(results.GetSize() + offset, kCacheLine);

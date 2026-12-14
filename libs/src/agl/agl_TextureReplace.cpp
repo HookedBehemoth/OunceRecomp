@@ -55,7 +55,7 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
     std::memcpy(pTo, description.ppMips[0], size);
     if (NvnMemoryPoolObject* pNvnPool = request.pool.GetNvnPool()) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-        if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
+        if (NN_UTIL_HAS_ANY(backend.MemoryPoolGetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
     }
     request.description.slot = slot;
 }

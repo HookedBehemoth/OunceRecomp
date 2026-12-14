@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nvn/nvn_Object.h"
 #include "nn/types.h"
 
@@ -18,7 +19,7 @@ public:
     /// nvnDeviceGetInteger of an NVN device: the value stays as it was where NVN writes none
     virtual void NvnDeviceGetInteger(const NvnDeviceObject* pNvnDevice, u32 info, s32* pValue) = 0;
     /// nvnDeviceRegisterFastClearColor: whether the colour is one of the device's fast clears of the NVN format
-    virtual bool NvnDeviceRegisterFastClearColor(NvnDeviceObject* pNvnDevice, const f32* pColor, u32 nvnFormat) = 0;
+    virtual bool NvnDeviceRegisterFastClearColor(NvnDeviceObject* pNvnDevice, const f32* pColor, nvn::Format format) = 0;
     virtual void NvnDeviceSetWindowOriginMode(NvnDeviceObject* pNvnDevice, WindowOriginMode mode) = 0;
     virtual void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) = 0;
     virtual u64 GetTextureHandle(const Device* pDevice, s32 textureId, s32 samplerId) = 0;
@@ -26,15 +27,15 @@ public:
 
     // Memory pool
     virtual void MemoryPoolFinalize(NvnMemoryPoolObject* pPool) = 0;
-    virtual u32 MemoryPoolGetFlags(NvnMemoryPoolObject* pPool) = 0;
+    virtual nvn::MemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject* pPool) = 0;
     virtual void MemoryPoolFlushMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) = 0;
     virtual void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) = 0;
     /// A pool's builder as the engine's texel copies fill it: the NVN device, the defaults, the storage, the flags
-    virtual void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, u32 flags) = 0;
+    virtual void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, nvn::MemoryPoolFlags flags) = 0;
     virtual bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) = 0;
     /// A pool's builder as agl fills it (agl_memory_pool_init, agl_memory_pool_create): the defaults, the NVN device, the
     /// flags, the storage
-    virtual void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, u32 flags, void* pMemory, u64 size) = 0;
+    virtual void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, nvn::MemoryPoolFlags flags, void* pMemory, u64 size) = 0;
     /// The pool's CPU address (the start of its storage as the CPU maps it)
     virtual void* MemoryPoolMap(NvnMemoryPoolObject* pPool) = 0;
     /// The GPU address of the pool's start, as its buffers see it (nvnMemoryPoolGetBufferAddress)
@@ -72,8 +73,8 @@ public:
     virtual s32 TextureGetWidth(const NvnTextureObject* pTexture) = 0;
     virtual s32 TextureGetHeight(const NvnTextureObject* pTexture) = 0;
     virtual s32 TextureGetDepth(const NvnTextureObject* pTexture) = 0;
-    virtual u32 TextureGetFormat(const NvnTextureObject* pTexture) = 0;
-    virtual u32 TextureGetFlags(const NvnTextureObject* pTexture) = 0;
+    virtual nvn::Format TextureGetFormat(const NvnTextureObject* pTexture) = 0;
+    virtual nvn::TextureFlags TextureGetFlags(const NvnTextureObject* pTexture) = 0;
     virtual u64 TextureGetAddress(const NvnTextureObject* pTexture) = 0;
     virtual void TextureWriteTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion,
                                   const void* pTexels) = 0;
@@ -83,7 +84,7 @@ public:
 
     virtual void TextureViewSetDefaults(NvnTextureViewObject* pView) = 0;
     virtual void TextureViewSetTarget(NvnTextureViewObject* pView, u32 target) = 0;
-    virtual void TextureViewSetFormat(NvnTextureViewObject* pView, u32 format) = 0;
+    virtual void TextureViewSetFormat(NvnTextureViewObject* pView, nvn::Format format) = 0;
     virtual void TextureViewSetLevels(NvnTextureViewObject* pView, s32 base, s32 count) = 0;
     virtual void TextureViewSetLayers(NvnTextureViewObject* pView, s32 first, s32 count) = 0;
     virtual void TextureViewSetSwizzle(NvnTextureViewObject* pView, u32 r, u32 g, u32 b, u32 a) = 0;
@@ -138,7 +139,7 @@ public:
     /// An NVN memory pool builder's procs, one each, for a caller whose order no fill above has
     virtual void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
     virtual void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject* pBuilder) = 0;
-    virtual void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject* pBuilder, u32 flags) = 0;
+    virtual void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject* pBuilder, nvn::MemoryPoolFlags flags) = 0;
     virtual void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject* pBuilder, void* pMemory, u64 size) = 0;
     /// An NVN texture builder's procs, one each, and the texture made of it, for a caller whose order TextureBuilderFill
     /// does not have (the display's buffers)
@@ -146,8 +147,8 @@ public:
     virtual void TextureBuilderSetDefaults(NvnTextureBuilderObject* pBuilder) = 0;
     virtual void TextureBuilderSetSize2D(NvnTextureBuilderObject* pBuilder, s32 width, s32 height) = 0;
     virtual void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) = 0;
-    virtual void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, u32 format) = 0;
-    virtual void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, u32 flags) = 0;
+    virtual void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) = 0;
+    virtual void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) = 0;
     virtual void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, NvnMemoryPoolObject* pNvnPool, s64 offset) = 0;
     virtual u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject* pBuilder) = 0;
     virtual u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject* pBuilder) = 0;

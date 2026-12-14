@@ -135,12 +135,12 @@ constexpr u32 kRecordUnk14Culled = 1u << 29;
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
 /// A pool's creation flags, and its flush and invalidate (gsys_MappedRange.cpp)
-u32 GetMemoryPoolFlags(const agl::detail::MemoryPool& pool);
+nn::gfx::NvnMemoryPoolFlags GetMemoryPoolFlags(const agl::detail::MemoryPool& pool);
 void FlushMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
 void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
 
 inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
-    return (GetMemoryPoolFlags(pool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0;
+    return NN_UTIL_HAS_ANY(GetMemoryPoolFlags(pool), nn::gfx::NvnMemoryPoolFlags::CpuCached);
 }
 
 /// Flushes an element of the block's current copy when its memory pool is CPU-cached

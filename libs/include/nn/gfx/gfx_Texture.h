@@ -84,8 +84,8 @@ public:
     s32 GetWidth() const { return GetResourceBackend().TextureGetWidth(m_pNvnTexture); }
     s32 GetHeight() const { return GetResourceBackend().TextureGetHeight(m_pNvnTexture); }
     s32 GetDepth() const { return GetResourceBackend().TextureGetDepth(m_pNvnTexture); }
-    u32 GetFormat() const { return GetResourceBackend().TextureGetFormat(m_pNvnTexture); }
-    u32 GetFlags() const { return GetResourceBackend().TextureGetFlags(m_pNvnTexture); }
+    nvn::Format GetFormat() const { return GetResourceBackend().TextureGetFormat(m_pNvnTexture); }
+    nvn::TextureFlags GetFlags() const { return GetResourceBackend().TextureGetFlags(m_pNvnTexture); }
     u64 GetAddress() const { return GetResourceBackend().TextureGetAddress(m_pNvnTexture); }
 
     static void CalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign,
@@ -100,8 +100,8 @@ public:
     static s32 GetWidth(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetWidth(pNativeTexture); }
     static s32 GetHeight(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetHeight(pNativeTexture); }
     static s32 GetDepth(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetDepth(pNativeTexture); }
-    static u32 GetFormat(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetFormat(pNativeTexture); }
-    static u32 GetFlags(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetFlags(pNativeTexture); }
+    static nvn::Format GetFormat(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetFormat(pNativeTexture); }
+    static nvn::TextureFlags GetFlags(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetFlags(pNativeTexture); }
     static u64 GetAddress(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetAddress(pNativeTexture); }
     static void WriteTexels(const NvnTextureObject* pNativeTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion,
                             const void* pTexels) {
@@ -139,7 +139,7 @@ public:
 
     static void SetDefaults(NvnTextureViewObject* pView) { GetResourceBackend().TextureViewSetDefaults(pView); }
     static void SetTarget(NvnTextureViewObject* pView, u32 target) { GetResourceBackend().TextureViewSetTarget(pView, target); }
-    static void SetFormat(NvnTextureViewObject* pView, u32 format) { GetResourceBackend().TextureViewSetFormat(pView, format); }
+    static void SetFormat(NvnTextureViewObject* pView, nvn::Format format) { GetResourceBackend().TextureViewSetFormat(pView, format); }
     static void SetLevels(NvnTextureViewObject* pView, s32 base, s32 count) {
         GetResourceBackend().TextureViewSetLevels(pView, base, count);
     }

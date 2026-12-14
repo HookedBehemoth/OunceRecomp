@@ -55,7 +55,9 @@ u32 MemoryPoolFlagsOf(u32 attributes) {
 void MemoryPool::Make(void* pStorage, u64 size, u32 builderFlags, u32 flags) {
     NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> builder = {};
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.MemoryPoolBuilderSet(&builder.object, GetGraphicsDevice().pNvnDevice, builderFlags, pStorage, size);
+    // (the low bits of agl's flag word are NVN's)
+    gfx.MemoryPoolBuilderSet(&builder.object, GetGraphicsDevice().pNvnDevice,
+                             static_cast<nn::gfx::NvnMemoryPoolFlags>(builderFlags), pStorage, size);
     // (the result not looked at, as the game does not)
     gfx.MemoryPoolInitialize(&m_NvnMemoryPool, &builder.object);
     m_pCpuAddress = gfx.MemoryPoolMap(&m_NvnMemoryPool);
@@ -70,11 +72,12 @@ void MemoryPool::Initialize(void* pStorage, u64 size, const MemoryPoolRequest& r
 }
 
 void MemoryPool::MakeVirtual(u64 size, u32 flags, MemoryPool* pPhysical, u32 storageClass) {
-    constexpr u32 kVirtualCpuNoAccess = 0x201;   // NVN's Virtual and CPU no access
     constexpr u32 kKeptFlags = 0x1f8;            // the GPU's, compressible, physical
     NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> builder = {};
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.MemoryPoolBuilderSet(&builder.object, GetGraphicsDevice().pNvnDevice, (flags & kKeptFlags) | kVirtualCpuNoAccess, nullptr,
+    gfx.MemoryPoolBuilderSet(&builder.object, GetGraphicsDevice().pNvnDevice,
+                             static_cast<nn::gfx::NvnMemoryPoolFlags>(flags & kKeptFlags) |
+                                 nn::gfx::NvnMemoryPoolFlags::Virtual | nn::gfx::NvnMemoryPoolFlags::CpuNoAccess, nullptr,
                              size);
     gfx.MemoryPoolInitialize(&m_NvnMemoryPool, &builder.object);
     m_Flags = flags | Flag_Initialized;

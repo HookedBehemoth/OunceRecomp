@@ -37,7 +37,7 @@ u64 g_LastFlushSize = 0;
 }  // namespace
 
 // (the NVN stand-in's: every pool CPU-cached, its flushes counted)
-extern "C" uint32_t hr_nvn_MemoryPoolGetFlags(void*) { return nvn::MemoryPoolFlags_CpuCached; }
+extern "C" uint32_t hr_nvn_MemoryPoolGetFlags(void*) { return nn::util::ToUnderlying(nn::gfx::NvnMemoryPoolFlags::CpuCached); }
 extern "C" void hr_nvn_MemoryPoolFlushMappedRange(void*, int64_t offset, uint64_t size) {
     ++g_FlushCalls;
     g_LastFlushOffset = static_cast<u64>(offset);

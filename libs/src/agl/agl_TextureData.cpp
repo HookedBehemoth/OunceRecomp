@@ -255,7 +255,7 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
         std::memcpy(pTo, pTexels, size);
         if (NvnMemoryPoolObject* pNvnPool = pool.GetNvnPool()) {
             nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-            if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
+            if (NN_UTIL_HAS_ANY(backend.MemoryPoolGetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
                 const u64 first = nn::util::AlignDown(offset, 0x40);
                 backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
             }
@@ -1097,7 +1097,7 @@ void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
             const u64 offset = texels - pool.base;
             const u32 size = data.texture.imageSize;
             nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-            if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
+            if (NN_UTIL_HAS_ANY(backend.MemoryPoolGetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
                 const u64 first = nn::util::AlignDown(offset, 0x40);
                 backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
             }

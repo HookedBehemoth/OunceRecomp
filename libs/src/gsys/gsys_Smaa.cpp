@@ -22,18 +22,12 @@ constexpr u32 kStageCompute = 5;
 constexpr u32 kStageBitCompute = 0x20;
 constexpr u32 kBarrierToIndirect = 9;
 constexpr u32 kBarrierShader = 1;
-constexpr u32 kNvnFormatR32ui = 0xb;
 constexpr u32 kDescBuffer = 0x10;           // DynamicTextureDesc::unk30: memory for a buffer
 constexpr u32 kDescStencil = 8;
 constexpr u32 kListWidth = 0x800;
 constexpr s32 kListPixelsPerWord = 8;
 constexpr u64 kListRowSize = 0x2000;
 constexpr s32 kEdgeBlock = 4;               // the edge texture has a texel for 4x4 pixels
-
-// The output's NVN formats the blending quantizes for, or has a program for
-constexpr u32 kNvnFormatR11g11b10f = 0x3f;
-constexpr u32 kNvnFormatRgba16f = 0x29;
-constexpr u32 kNvnFormatRgb9e5f = 0x40;
 
 /// A texture with the id it is registered under
 struct Texture {
@@ -90,7 +84,8 @@ void SetSize(f32 (&texel)[2], f32 (&size)[2], const NvnTextureObject* pNvnTextur
     texel[1] = 1.0f / size[1];
 }
 
-Constants MakeConstants(const ComputeArguments& arguments, u32 outputFormat) {
+/// (the output formats the blending quantizes for, or has a program for)
+Constants MakeConstants(const ComputeArguments& arguments, nn::gfx::NvnFormat outputFormat) {
     Constants constants{};
     SetSize(constants.colorTexel, constants.colorSize, arguments.color.pNvn);
     SetSize(constants.edgeTexel, constants.edgeSize, arguments.edge.pNvn);
@@ -101,10 +96,10 @@ Constants MakeConstants(const ComputeArguments& arguments, u32 outputFormat) {
         constants.last[i] = (static_cast<f32>(size[i]) - 0.5f) / constants.colorSize[i];
         constants.lastPixel[i] = size[i] - 1;
     }
-    if (outputFormat == kNvnFormatR11g11b10f) {
+    if (outputFormat == nn::gfx::NvnFormat::R11g11b10f) {
         constants.quantization[0] = constants.quantization[1] = 0xffff;
         constants.quantization[2] = 0x1ffff;
-    } else if (outputFormat == kNvnFormatRgba16f) {
+    } else if (outputFormat == nn::gfx::NvnFormat::Rgba16f) {
         constants.quantization[0] = constants.quantization[1] = constants.quantization[2] = 0xfff;
     }
     constants.outputOffset[0] = arguments.offset.width;
@@ -132,11 +127,12 @@ void Dispatch(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, c
                                              (arguments.size.height - 1) / group.y + 1, 1);
 }
 
-void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaPrograms& programs, u32 outputFormat) {
+void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaPrograms& programs,
+           nn::gfx::NvnFormat outputFormat) {
     const NvnProgramObject* pProgram = &programs.blend;
     const SmaaPrograms::GroupSize* pGroup = &programs.blendGroup;
     if (arguments.isFlagged) {
-        const bool isFloat = outputFormat == kNvnFormatRgb9e5f || outputFormat == kNvnFormatR32ui;
+        const bool isFloat = outputFormat == nn::gfx::NvnFormat::Rgb9e5f || outputFormat == nn::gfx::NvnFormat::R32ui;
         pProgram = isFloat ? &programs.blendFlaggedRgb9e5f : &programs.blendFlagged;
         pGroup = isFloat ? &programs.blendFlaggedRgb9e5fGroup : &programs.blendFlaggedGroup;
     }
@@ -155,7 +151,7 @@ void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments,
     const u64 outputImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.outputImage);
 
     ClearTextures(pCmd, arguments);
-    const u32 outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
+    const nn::gfx::NvnFormat outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
     const Constants constants = MakeConstants(arguments, outputFormat);
     cmd.PushComputeConstants(0, 0, sizeof(constants), &constants);
     const u64 images[] = {edgeImage, weightsImage, outputImage};
@@ -203,7 +199,7 @@ s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaTextureIds& ids) {
     const s32 id = ids.Take();
     TextureViewStorage view = {};
     nn::gfx::TextureView::SetDefaults(&view.object);
-    nn::gfx::TextureView::SetFormat(&view.object, kNvnFormatR32ui);
+    nn::gfx::TextureView::SetFormat(&view.object, nn::gfx::NvnFormat::R32ui);
     nn::gfx::RegisterTexture(&agl::GetGraphicsDevice().texturePool, id, pNvnTexture, &view.object);
     return id;
 }

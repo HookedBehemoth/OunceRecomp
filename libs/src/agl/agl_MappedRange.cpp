@@ -9,7 +9,7 @@ namespace {
 constexpr u64 kCacheLineMask = 0x3f;
 
 bool IsCpuCached(NvnMemoryPoolObject* pNvnPool) {
-    return (nn::gfx::MemoryPool::GetFlags(pNvnPool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0;
+    return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached);
 }
 
 }  // namespace

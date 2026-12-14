@@ -400,8 +400,8 @@ public:
     void NvnDeviceGetInteger(const NvnDeviceObject* pNvnDevice, u32 info, s32* pValue) override {
         nvn::DeviceGetInteger(pNvnDevice, info, pValue);
     }
-    bool NvnDeviceRegisterFastClearColor(NvnDeviceObject* pNvnDevice, const f32* pColor, u32 nvnFormat) override {
-        return (nvn::DeviceRegisterFastClearColor(pNvnDevice, pColor, nvnFormat) & 0xffu) == 1u;
+    bool NvnDeviceRegisterFastClearColor(NvnDeviceObject* pNvnDevice, const f32* pColor, nvn::Format format) override {
+        return (nvn::DeviceRegisterFastClearColor(pNvnDevice, pColor, nn::util::ToUnderlying(format)) & 0xffu) == 1u;
     }
     void NvnDeviceSetWindowOriginMode(NvnDeviceObject* pNvnDevice, WindowOriginMode mode) override {
         nvn::DeviceSetWindowOriginMode(pNvnDevice, static_cast<u32>(mode));
@@ -416,19 +416,20 @@ public:
         return nvn::DeviceGetImageHandle(GetNvnDevice(pDevice), textureId);
     }
 
-    void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, u32 flags) override {
+    void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, nvn::MemoryPoolFlags flags) override {
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
         nvn::MemoryPoolBuilderSetDefaults(pBuilder);
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
-        nvn::MemoryPoolBuilderSetFlags(pBuilder, flags);
+        nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
     }
     bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) override {
         return nvn::MemoryPoolInitialize(pPool, pBuilder) != 0;
     }
-    void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, u32 flags, void* pMemory, u64 size) override {
+    void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice,
+                              nvn::MemoryPoolFlags flags, void* pMemory, u64 size) override {
         nvn::MemoryPoolBuilderSetDefaults(pBuilder);
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
-        nvn::MemoryPoolBuilderSetFlags(pBuilder, flags);
+        nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
     }
     void* MemoryPoolMap(NvnMemoryPoolObject* pPool) override { return nvn::MemoryPoolMap(pPool); }
@@ -440,7 +441,7 @@ public:
         // (the result not looked at, as the game does not)
         nvn::MemoryPoolMapVirtual(pPool, count, pRequests);
     }
-    u32 MemoryPoolGetFlags(NvnMemoryPoolObject* pPool) override { return nvn::MemoryPoolGetFlags(pPool); }
+    nvn::MemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject* pPool) override { return static_cast<nvn::MemoryPoolFlags>(nvn::MemoryPoolGetFlags(pPool)); }
     void MemoryPoolFlushMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) override {
         nvn::MemoryPoolFlushMappedRange(pPool, offset, size);
     }
@@ -500,8 +501,8 @@ public:
     s32 TextureGetWidth(const NvnTextureObject* pTexture) override { return nvn::TextureGetWidth(pTexture); }
     s32 TextureGetHeight(const NvnTextureObject* pTexture) override { return nvn::TextureGetHeight(pTexture); }
     s32 TextureGetDepth(const NvnTextureObject* pTexture) override { return nvn::TextureGetDepth(pTexture); }
-    u32 TextureGetFormat(const NvnTextureObject* pTexture) override { return nvn::TextureGetFormat(pTexture); }
-    u32 TextureGetFlags(const NvnTextureObject* pTexture) override { return nvn::TextureGetFlags(pTexture); }
+    nvn::Format TextureGetFormat(const NvnTextureObject* pTexture) override { return static_cast<nvn::Format>(nvn::TextureGetFormat(pTexture)); }
+    nvn::TextureFlags TextureGetFlags(const NvnTextureObject* pTexture) override { return static_cast<nvn::TextureFlags>(nvn::TextureGetFlags(pTexture)); }
     u64 TextureGetAddress(const NvnTextureObject* pTexture) override { return nvn::TextureGetTextureAddress(pTexture); }
     void TextureWriteTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, const void* pTexels) override {
         nvn::TextureWriteTexels(pTexture, pView, pRegion, pTexels);
@@ -518,7 +519,7 @@ public:
 
     void TextureViewSetDefaults(NvnTextureViewObject* pView) override { nvn::TextureViewSetDefaults(pView); }
     void TextureViewSetTarget(NvnTextureViewObject* pView, u32 target) override { nvn::TextureViewSetTarget(pView, target); }
-    void TextureViewSetFormat(NvnTextureViewObject* pView, u32 format) override { nvn::TextureViewSetFormat(pView, format); }
+    void TextureViewSetFormat(NvnTextureViewObject* pView, nvn::Format format) override { nvn::TextureViewSetFormat(pView, nn::util::ToUnderlying(format)); }
     void TextureViewSetLevels(NvnTextureViewObject* pView, s32 base, s32 count) override {
         nvn::TextureViewSetLevels(pView, base, count);
     }
@@ -633,8 +634,8 @@ public:
         nvn::TextureBuilderSetSize2D(pBuilder, width, height);
     }
     void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) override { nvn::TextureBuilderSetTarget(pBuilder, target); }
-    void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, u32 format) override { nvn::TextureBuilderSetFormat(pBuilder, format); }
-    void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, u32 flags) override { nvn::TextureBuilderSetFlags(pBuilder, flags); }
+    void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) override { nvn::TextureBuilderSetFormat(pBuilder, nn::util::ToUnderlying(format)); }
+    void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) override { nvn::TextureBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags)); }
     void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, NvnMemoryPoolObject* pNvnPool, s64 offset) override {
         nvn::TextureBuilderSetStorage(pBuilder, pNvnPool, offset);
     }
@@ -660,7 +661,7 @@ public:
         nvn::TextureBuilderSetSwizzle(pBuilder, r, g, b, a);
     }
     void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject* pBuilder, u32 mode) override { nvn::TextureBuilderSetDepthStencilMode(pBuilder, mode); }
-    void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject* pBuilder, u32 flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, flags); }
+    void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject* pBuilder, nvn::MemoryPoolFlags flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags)); }
     void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject* pBuilder, void* pMemory, u64 size) override {
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
     }

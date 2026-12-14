@@ -44,7 +44,8 @@ void Buffer::Init(const Device* pDevice, const BufferInfoData& info, const Memor
     NvnMemoryPoolObject* pPool = pMemoryPool->GetHandle();
     m_pHandle = &m_Buffer;
     GetResourceBackend().BufferInit(m_pHandle, pDevice, pPool, poolOffset, info.size);
-    const bool isCpuCached = (GetResourceBackend().MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) != 0;
+    const bool isCpuCached =
+        NN_UTIL_HAS_ANY(GetResourceBackend().MemoryPoolGetFlags(pPool), nvn::MemoryPoolFlags::CpuCached);
     m_Flags = static_cast<u8>((m_Flags & ~3u) | (isCpuCached ? Flag_CpuCached : 0));
     m_IsInitialized = 1;
 }
@@ -78,7 +79,8 @@ void SetUpMemoryPoolBuilder(NvnMemoryPoolBuilderObject* pBuilder, const MemoryPo
     constexpr u32 NotNvnFlag = 0x10000;
     ResourceBackend& gfx = GetResourceBackend();
     gfx.MemoryPoolBuilderSetDefaults(pBuilder);
-    gfx.MemoryPoolBuilderSetFlags(pBuilder, info.flags & ~NotNvnFlag);
+    // (nn::gfx's pool properties are NVN's flags, less the one NVN has not)
+    gfx.MemoryPoolBuilderSetFlags(pBuilder, static_cast<nvn::MemoryPoolFlags>(info.flags & ~NotNvnFlag));
     gfx.MemoryPoolBuilderSetStorage(pBuilder, info.pMemory, info.largeSize != 0 ? info.largeSize : info.size);
 }
 

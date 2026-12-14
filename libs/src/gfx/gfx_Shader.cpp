@@ -503,7 +503,7 @@ struct ShaderBuilder {
         NvnMemoryPoolBuilderObject builder = {};
         backend.MemoryPoolBuilderSetDevice(&builder, pNvnDevice);
         backend.MemoryPoolBuilderSetDefaults(&builder);
-        backend.MemoryPoolBuilderSetFlags(&builder, ShaderCodePoolFlags);
+        backend.MemoryPoolBuilderSetFlags(&builder, static_cast<nvn::MemoryPoolFlags>(ShaderCodePoolFlags));
         backend.MemoryPoolBuilderSetStorage(&builder, pCompiled->pAlignedMemory, size);
         // (the host reads the code: its pool is the host's)
         engine::BeginPoolRole(engine::PoolRole::Host, "gfx_shader_initialize");

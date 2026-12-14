@@ -716,7 +716,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         NvnTextureViewObject* pView = m_CurlNoiseTextureView.GetStorage();
         nn::gfx::TextureView::SetDefaults(pView);
         nn::gfx::TextureView::SetTarget(pView, curlNoiseDesc.target);
-        nn::gfx::TextureView::SetFormat(pView, curlNoiseDesc.format);
+        nn::gfx::TextureView::SetFormat(pView, static_cast<nn::gfx::NvnFormat>(curlNoiseDesc.format));
         nn::gfx::TextureView::SetLevels(pView, 0, 1);
         nn::gfx::TextureView::SetLayers(pView, 0, 1);
         nn::gfx::TextureView::SetSwizzle(pView, 2, 3, 4, 5);

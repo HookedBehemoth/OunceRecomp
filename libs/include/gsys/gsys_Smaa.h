@@ -26,7 +26,7 @@ struct SmaaTextureDesc {
     u64 size = 0;            // +0x10
     u32 width = 0;           // +0x18
     u32 height = 0;          // +0x1c
-    u32 format = 0;          // +0x20: NVN's
+    nn::gfx::NvnFormat format = nn::gfx::NvnFormat::None; // +0x20
     u32 swizzle[4] = {};     // +0x24
     u32 reserved34 = 0;
 };
@@ -36,7 +36,7 @@ static_assert(sizeof(SmaaTextureDesc) == 0x38);
 struct SmaaTextureSource {
     const SmaaTextureDesc* pDesc = nullptr;
     s32 samplerId = 0;            // +0x08: the handle's sampler
-    u32 flags = 0;                // +0x0c: NVN's texture flags
+    nn::gfx::NvnTextureFlags flags = nn::gfx::NvnTextureFlags::None; // +0x0c
     const NvnDeviceObject* pDevice = nullptr;   // +0x10
 };
 
