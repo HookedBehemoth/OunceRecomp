@@ -17,7 +17,8 @@ bool HasMoreChannels(const ReceiverWithMode& receiver) {
 }
 
 u32 GetOptions(const ReceiverWithMode& receiver, const PrepassRecord& record) {
-    u32 options = receiver.depthKind == 1 ? 2u : receiver.depthKind == 0 ? 1u : 0u;
+    const scene::ShadowPrepassResolution resolution = receiver.resolutionMode;
+    u32 options = resolution == scene::ShadowPrepassResolution::Half ? 2u : resolution == scene::ShadowPrepassResolution::Full ? 1u : 0u;
     if (record.pSsOcclusion != nullptr && (receiver.prepassFlags & 1) != 0) options |= 8;
     if (receiver.screenSpaceBlurType != 0) options |= 0x10;
     return options | static_cast<u32>(receiver.useMipLevelBlur) << 5;

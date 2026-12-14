@@ -21,7 +21,7 @@ void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKe
     if (!pass.observer.IsEnabled()) return;
     PassDrawEvent event;
     event.pHolder = &holder;
-    event.kind = nn::util::ToUnderlying(kind);
+    event.kind = kind;
     event.passKind = key.key.passKind;
     event.pOwner = &pass;
     event.pOwner2 = &pass;

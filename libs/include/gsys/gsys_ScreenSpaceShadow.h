@@ -45,9 +45,14 @@ struct ScreenSpaceShadowSize {
 };
 static_assert(sizeof(ScreenSpaceShadowSize) == 0x24);
 
-struct ScreenSpaceShadow {
-    static constexpr u8 Flag_Enabled = 1u << 0;
+/// ScreenSpaceShadow::flags
+enum class ScreenSpaceShadowFlag : u8 {
+    None = 0,
+    Enabled = 1u << 0,   // the scene's shadow setting isEnableScreenSpaceShadow
+};
+NN_UTIL_ENUM_FLAGS(ScreenSpaceShadowFlag)
 
+struct ScreenSpaceShadow {
     u8 reserved000[8] = {};
     const agl::ShaderProgram* pProgram = nullptr;   // +0x008
     void* pTexture = nullptr;               // +0x010: a dynamic texture
@@ -58,7 +63,7 @@ struct ScreenSpaceShadow {
     nn::util::Float2 lightScreen = {};      // +0x308: the light's place, 0 .. 1 on the screen
     f32 lightDepth = 0.0f;                  // +0x310: its depth, 0 .. 1
     f32 lightSign = 0.0f;                   // +0x314: 1: in front, -1: behind
-    u8 flags = 0;                           // +0x318: Flag_*
+    ScreenSpaceShadowFlag flags = ScreenSpaceShadowFlag::None;   // +0x318
     u8 reserved319[3] = {};
     f32 rayLength = 0.0f;                   // +0x31c: in screen heights
     u32 stepCount = 0;                      // +0x320

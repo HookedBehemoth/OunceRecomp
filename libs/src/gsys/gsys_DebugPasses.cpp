@@ -15,12 +15,12 @@ namespace gsys {
 namespace {
 
 constexpr u32 kPassByte = 10;
-constexpr s32 kPass_Opa = 0x12;
-constexpr s32 kPass_Xlu = 0x18;
-constexpr u64 kKeyFlag_Pick = 1u << 3;
+constexpr s32 kOpaTable = 0x12;   // the pass table's entries
+constexpr s32 kXluTable = 0x18;
+constexpr PassWord kPickWord = PassWord::NoDepthWrite;
 
-constexpr u32 kItem_Bit31 = 1u << 31;
-constexpr u32 kItems_Opa = kItem_Bit31 | 0x30;
+constexpr u32 kMainItems = 1u << 31;   // the items the main Opa and Xlu passes draw
+constexpr u32 kOpaItems = kMainItems | 0x30;
 
 /// A queue of the view's with translucent models, and which of its items are drawn
 struct XluQueue {
@@ -29,9 +29,9 @@ struct XluQueue {
 };
 constexpr XluQueue kXluQueues[] = {
     {"Model(Visualize/Opa)", 0x108},
-    {"Model(Visualize/Xlu)", kItem_Bit31 | 0x730},
-    {"Model(Visualize/XluZPrePass/Opa+AlphaMask)", kItem_Bit31 | 0x8000},
-    {"Model(Visualize/XluZPrePass/Xlu)", kItem_Bit31 | 0x8000},
+    {"Model(Visualize/Xlu)", kMainItems | 0x730},
+    {"Model(Visualize/XluZPrePass/Opa+AlphaMask)", kMainItems | 0x8000},
+    {"Model(Visualize/XluZPrePass/Xlu)", kMainItems | 0x8000},
 };
 
 /// The holder's current target when it is a render buffer, else null
@@ -44,7 +44,7 @@ agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
 }
 
 /// The key of a debug pass. Each shape's draw calls the game's function, which binds the shape's debug values
-PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue& queue, u32 itemMask, s32 pass, u64 keyFlags) {
+PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue& queue, u32 itemMask, s32 pass, PassWord keyFlags) {
     PassCallKey call = scene::MakeKey(pName, queue, itemMask, kPassByte, pass, keyFlags);
     struct MemberCall {
         const void* pVirtuals;
@@ -67,21 +67,21 @@ bool ViewWorkEnd::IsPicked(const RmViewRecord& view) const {
 
 void ViewWorkEnd::DrawVisualized(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, RenderQueue& queue, u32 itemMask,
                                  s32 pass) const {
-    const u64 keyFlags = (flags & Flag_VisualizeWithPick) != 0 ? kKeyFlag_Pick : 0;
+    const PassWord keyFlags = (flags & Flag_VisualizeWithPick) != 0 ? kPickWord : PassWord::None;
     PassCallKey call = MakeDebugKey(*this, pName, queue, itemMask, pass, keyFlags);
     DrawPassKey(view, holder, call);
 }
 
 void ViewWorkEnd::DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const {
     RenderQueue& queue = view.pQueues[0];
-    if ((flags & Flag_NoFrameOverride) != 0) DrawVisualized(holder, view, "Model(Visualize/Opa)", queue, kItems_Opa, kPass_Opa);
-    if (IsPicked(view)) DrawPicked(holder, view, queue, kItems_Opa, false);
+    if ((flags & Flag_NoFrameOverride) != 0) DrawVisualized(holder, view, "Model(Visualize/Opa)", queue, kOpaItems, kOpaTable);
+    if (IsPicked(view)) DrawPicked(holder, view, queue, kOpaItems, false);
 }
 
 void ViewWorkEnd::DrawTranslucent(agl::DrawHolder& holder, RmViewRecord& view) const {
     if ((flags & Flag_NoFrameOverride) != 0) {
         RenderQueue* pQueue = view.pQueues;
-        for (const XluQueue& queue : kXluQueues) DrawVisualized(holder, view, queue.pVisualizeName, *pQueue++, queue.itemMask, kPass_Xlu);
+        for (const XluQueue& queue : kXluQueues) DrawVisualized(holder, view, queue.pVisualizeName, *pQueue++, queue.itemMask, kXluTable);
     }
     if (!IsPicked(view)) return;
     RenderQueue* pQueue = view.pQueues;
@@ -91,8 +91,8 @@ void ViewWorkEnd::DrawTranslucent(agl::DrawHolder& holder, RmViewRecord& view) c
 void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, RenderQueue& queue, u32 itemMask, bool isXlu) const {
     agl::RenderBuffer* pBuffer = GetCurrentBuffer(holder);
     if (pBuffer == nullptr || pBuffer->GetRenderTargetColor(0) == nullptr || pBuffer->GetRenderTargetDepth() == nullptr) return;
-    PassCallKey call = MakeDebugKey(*this, isXlu ? "Model(Pick/Xlu)" : "Model(Pick/Opa)", queue, itemMask, isXlu ? kPass_Xlu : kPass_Opa,
-                                    kKeyFlag_Pick);
+    PassCallKey call = MakeDebugKey(*this, isXlu ? "Model(Pick/Xlu)" : "Model(Pick/Opa)", queue, itemMask, isXlu ? kXluTable : kOpaTable,
+                                    kPickWord);
     if ((flags & Flag_PickIntoOwnTarget) == 0) {
         DrawPassKey(view, holder, call);
         return;

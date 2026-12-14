@@ -42,12 +42,6 @@ constexpr u32 SharedStorages = 1u << 13;
 constexpr u32 NoPassTextures = 1u << 15;
 }  // namespace ContextBits
 
-namespace Word {
-constexpr u64 ReverseDepth = 1u << 6;
-constexpr u64 OwnBlend = 1u << 16;
-constexpr u64 NoStateWrites = 1u << 17;
-}  // namespace Word
-
 constexpr u32 kCullBoth = 3;
 constexpr u8 kOverriddenTextures = 1u << 2;   // JobPass::queueFlags
 constexpr u32 kShapeBlockSize = 0x100;
@@ -103,7 +97,7 @@ bool SetMaterialBlend(JobContext& ctx, const MaterialResource& material) {
             if (bound[i] != wanted[i]) changed = true;
         }
         if (changed) std::memcpy(ctx.blendColor, material.blendColor, sizeof(ctx.blendColor));
-        if ((ctx.passWord & Word::OwnBlend) == 0) {
+        if (!NN_UTIL_HAS_ANY(ctx.passWord, PassWord::BlendAlphaSourceZero)) {
             if (std::memcmp(ctx.blend, material.blend, sizeof(ctx.blend)) != 0) {
                 std::memcpy(ctx.blend, material.blend, sizeof(ctx.blend));
                 changed = true;
@@ -114,7 +108,7 @@ bool SetMaterialBlend(JobContext& ctx, const MaterialResource& material) {
 }
 
 bool SetMaterialDepth(JobContext& ctx, const MaterialResource& material) {
-    const bool reverse = (ctx.passWord & Word::ReverseDepth) != 0;
+    const bool reverse = NN_UTIL_HAS_ANY(ctx.passWord, PassWord::ReverseDepth);
     bool changed = false;
     if ((material.stateMode & MaterialStateMode::Mask) == MaterialStateMode::Translucent) {
         if (ctx.depthTest != 1 || (ctx.depthWrite & 1u) != 0) {
@@ -149,7 +143,7 @@ void BindMaterialState(JobContext& ctx, const SetupShapeItem& item) {
             }
         }
     }
-    if (changed && (ctx.passWord & Word::NoStateWrites) == 0) WriteDrawState(ctx);
+    if (changed && !NN_UTIL_HAS_ANY(ctx.passWord, PassWord::NoStateWrites)) WriteDrawState(ctx);
 }
 
 // ---- The program, and the pass's blocks and textures --------------------------------

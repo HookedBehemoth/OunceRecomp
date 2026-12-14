@@ -116,25 +116,6 @@ constexpr s32 End = 3;
 
 // ---- State ----------------------------------------------------------------------
 
-namespace Word {
-constexpr u64 DepthWrite = 1u << 2;
-constexpr u64 NoDepthWrite = 1u << 3;
-constexpr u64 DepthClamp = 1u << 4;
-constexpr u64 NoDepthTest = 1u << 5;
-constexpr u64 ReverseDepth = 1u << 6;
-constexpr u64 BlendSources = 0x1f000;
-constexpr u64 NoStateWrites = 1u << 17;
-constexpr u64 NoBlendClass = 1u << 18;
-constexpr u64 QueueMask = 1u << 23;
-constexpr u64 Sel40 = 1u << 24;
-constexpr u64 Sel20 = 1u << 25;
-constexpr u64 Sel80 = 1u << 26;
-constexpr u64 OccluderOnly = 1u << 29;
-constexpr u64 GateA = 1u << 30;
-constexpr u64 FirstView = 1u << 31;
-constexpr u64 Bit33 = 1ull << 33;
-}  // namespace Word
-
 namespace ClassBits {
 constexpr u8 Blend = 0x06;
 constexpr u8 PolygonOffset3 = 0x08;
@@ -413,11 +394,11 @@ struct JobDraw {
 
 /// The record loop of a key's draws and the items' draw flags
 JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, const RenderQueue& queue) {
-    const u64 word = ctx.passWord;
+    const PassWord word = ctx.passWord;
     JobDraw draw;
     if ((pass.flags & RmViewRecord::Flag_NoQueueBuildA) == 0) {
         draw.drawFlags = SubmeshPathFlag::kOccluder;
-        if ((word & Word::OccluderOnly) == 0) draw.drawFlags |= SubmeshPathFlag::kPerSubmesh;
+        if (!NN_UTIL_HAS_ANY(word, PassWord::OccluderOnly)) draw.drawFlags |= SubmeshPathFlag::kPerSubmesh;
         if (static_cast<s32>(ctx.viewIndex) == pass.mainViewIndex) draw.drawFlags |= SubmeshPathFlag::kViewList;
     }
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
@@ -425,33 +406,33 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
     cmd.SetLineWidth(pass.lineWidth);
     cmd.SetPointSize(pass.pointSize);
 
-    if ((word & Word::GateA) != 0) {
+    if (NN_UTIL_HAS_ANY(word, PassWord::ClaimsFirstView)) {
         draw.drawFlags |= SubmeshPathFlag::kGateA;
         if (pass.firstView == -1) pass.firstView = static_cast<s8>(key.viewIndex);
     }
-    if (static_cast<s32>(key.viewIndex) == pass.firstView && (word & Word::FirstView) != 0) {
+    if (static_cast<s32>(key.viewIndex) == pass.firstView && NN_UTIL_HAS_ANY(word, PassWord::MarksFirstView)) {
         draw.mask |= JobMask::kFirstView;
     }
-    if ((word & Word::Bit33) != 0) draw.mask |= JobMask::kPassBit33;
+    if (NN_UTIL_HAS_ANY(word, PassWord::Unk33)) draw.mask |= JobMask::kPassBit33;
 
     u32 selected = 0;
     if ((pass.flags & RmViewRecord::Flag_Option6a0) != 0) {
-        if ((word & Word::Sel40) != 0) {
+        if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel40)) {
             draw.mask |= JobMask::kSel40;
             selected |= ContextFlag::kMaskSel40;
         }
-        if ((word & Word::Sel20) != 0) {
+        if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel20)) {
             draw.mask |= JobMask::kSel20;
             selected |= ContextFlag::kMaskSel20;
         }
     }
-    if ((pass.flags & RmViewRecord::Flag_Option6c0) != 0 && (word & Word::Sel80) != 0) {
+    if ((pass.flags & RmViewRecord::Flag_Option6c0) != 0 && NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel80)) {
         draw.mask |= JobMask::kSel80;
         selected |= ContextFlag::kMaskSel80;
     }
     ctx.flags = (ctx.flags & ~ContextFlag::kMaskSels) | selected;
 
-    if ((word & Word::QueueMask) != 0) {
+    if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskQueue)) {
         if ((pass.queueFlags & PassQueueFlag::kForceMaskQueue) != 0 || (queue.flags & QueueFlag::kMaskQueue) != 0) {
             draw.mask |= JobMask::kQueue;
         }
@@ -719,16 +700,16 @@ void BindStateGroup(JobContext& ctx) {
 }
 
 void BindStateClass(JobContext& ctx, u8 stateClass) {
-    const u64 word = ctx.passWord;
+    const PassWord word = ctx.passWord;
     ctx.stateClass = stateClass;
     const bool blendClass = (stateClass & ClassBits::Blend) != 0;
     const bool equalDepth = (stateClass & ClassBits::EqualDepth) != 0;
 
     ctx.flags &= ~(ContextBits::BlendClass | ContextBits::DefaultDepthWrite);
-    if ((word & Word::NoBlendClass) == 0 && blendClass) ctx.flags |= ContextBits::BlendClass;
-    if ((word & (Word::DepthWrite | Word::NoDepthWrite)) == 0) ctx.flags |= ContextBits::DefaultDepthWrite;
+    if (!NN_UTIL_HAS_ANY(word, PassWord::NoBlendClass) && blendClass) ctx.flags |= ContextBits::BlendClass;
+    if (!NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite)) ctx.flags |= ContextBits::DefaultDepthWrite;
 
-    const bool reverse = (word & Word::ReverseDepth) != 0;
+    const bool reverse = NN_UTIL_HAS_ANY(word, PassWord::ReverseDepth);
     const nn::gfx::DepthFunc orEqual = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
     const nn::gfx::DepthFunc strict = reverse ? nn::gfx::DepthFunc::Greater : nn::gfx::DepthFunc::Less;
     nn::gfx::DepthFunc func = equalDepth ? nn::gfx::DepthFunc::Equal : orEqual;
@@ -743,10 +724,10 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
         }
         if (ctx.channelMask == 0) func = strict;
     }
-    const bool test = (word & Word::NoDepthTest) == 0;
+    const bool test = !NN_UTIL_HAS_ANY(word, PassWord::NoDepthTest);
     if (!test) func = nn::gfx::DepthFunc::Always;
-    write = (test && write) || (word & Word::DepthWrite) != 0;
-    if ((word & Word::NoDepthWrite) != 0) write = false;
+    write = (test && write) || NN_UTIL_HAS_ANY(word, PassWord::DepthWrite);
+    if (NN_UTIL_HAS_ANY(word, PassWord::NoDepthWrite)) write = false;
 
     ctx.blendColor[0] = ctx.blendColorSource[0];
     ctx.blendColor[1] = ctx.blendColorSource[1];
@@ -754,8 +735,8 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
     ctx.depthTest = test;
     ctx.depthWrite = write;
     ctx.depthFunc = static_cast<u8>(func);
-    ctx.depthClamp = (word & Word::DepthClamp) != 0;
-    const bool blends = (word & Word::BlendSources) != 0 || (stateClass & ClassBits::BlendSource) != 0;
+    ctx.depthClamp = NN_UTIL_HAS_ANY(word, PassWord::DepthClamp);
+    const bool blends = NN_UTIL_HAS_ANY(word, PassWord::BlendMask) || (stateClass & ClassBits::BlendSource) != 0;
     ctx.blendTargets = blends ? ctx.keyBlendTargets : 0;
     ctx.blendColor[2] = ctx.blendColorSource[2];
     ctx.blendColor[3] = ctx.blendColorSource[3];
@@ -775,7 +756,7 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
         ctx.offsetFactor = std::bit_cast<u32>(factor);
         ctx.offsetUnits = std::bit_cast<u32>(units);
     }
-    if ((word & Word::NoStateWrites) == 0) WriteDrawState(ctx);
+    if (!NN_UTIL_HAS_ANY(word, PassWord::NoStateWrites)) WriteDrawState(ctx);
     ctx.materialState = -1;
 }
 

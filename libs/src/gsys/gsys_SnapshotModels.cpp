@@ -132,7 +132,7 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     constexpr u32 kItem = 1u << 30;
     constexpr u32 kCamera = 4;
     constexpr s32 kTable = 1;
-    constexpr u64 kFlags_AlphaOnly = 0x80;
+    constexpr PassWord kAlphaOnlyWord = PassWord::NoColorWrite;
     auto& target = AsTarget<agl::RenderTargetColor>(colorTarget);
     auto& targetDepth = AsTarget<agl::RenderTargetDepth>(depthTarget);
     agl::record::SetTargetTexture(target, color);
@@ -148,11 +148,11 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     agl::record::SetViewport(viewport, holder, buffer);
     view.WriteTextureTable(kTable);
 
-    PassCallKey key = MakeKey("Model(SnapShot/Opa+AlphaMask)", *pOpaque, kItem, 0, kTable, 0, kCamera);
+    PassCallKey key = MakeKey("Model(SnapShot/Opa+AlphaMask)", *pOpaque, kItem, 0, kTable, PassWord::None, kCamera);
     DrawPassKey(view, holder, key);
-    key = MakeKey("Model(SnapShot/Xlu)", *pTranslucent, kItem, 0, kTable, 0, kCamera);
+    key = MakeKey("Model(SnapShot/Xlu)", *pTranslucent, kItem, 0, kTable, PassWord::None, kCamera);
     DrawPassKey(view, holder, key);
-    key = MakeKey("Model(SnapShot/Opa+AlphaMask/AlphaOnly)", *pOpaque, kItem, 0, kTable, kFlags_AlphaOnly, kCamera);
+    key = MakeKey("Model(SnapShot/Opa+AlphaMask/AlphaOnly)", *pOpaque, kItem, 0, kTable, kAlphaOnlyWord, kCamera);
     DrawPassKey(view, holder, key);
     agl::record::PopTarget(holder);
 }

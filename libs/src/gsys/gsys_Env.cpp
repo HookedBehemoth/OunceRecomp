@@ -288,7 +288,8 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
         const SceneShadowSetting& setting = *pStage->Inherited<&GameBancParam::pSceneShadowSetting>();
 
         pScene->pScreenSpaceShadow->flags =
-            static_cast<u8>((pScene->pScreenSpaceShadow->flags & ~1u) | setting.Inherited<&SceneShadowSetting::isEnableScreenSpaceShadow>());
+            (pScene->pScreenSpaceShadow->flags & ~ScreenSpaceShadowFlag::Enabled) |
+            static_cast<ScreenSpaceShadowFlag>(setting.Inherited<&SceneShadowSetting::isEnableScreenSpaceShadow>());
         pScene->pQuality->unk8a = setting.Inherited<&SceneShadowSetting::isIncludeFarActorToShadow>();
         pScene->cloudShadowFadeInStart = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInStart>();
         pScene->cloudShadowFadeInRange = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInRange>();

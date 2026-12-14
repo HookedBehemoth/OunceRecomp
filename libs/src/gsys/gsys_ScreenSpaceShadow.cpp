@@ -85,7 +85,7 @@ void ScreenSpaceShadow::UpdateLightScreen(const nn::util::Float3& lightDirection
 }
 
 void ScreenSpaceShadow::UpdateView(const nn::util::Float3& lightDirection, const sead::Frustum& camera) {
-    if ((flags & Flag_Enabled) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ScreenSpaceShadowFlag::Enabled)) return;
     WriteContext(lightDirection, camera);
     UpdateLightScreen(lightDirection, camera);
 }
@@ -105,7 +105,7 @@ ScreenSpaceShadowSize ScreenSpaceShadow::GetSizeBlock(u32 width, u32 height) con
 }
 
 void ScreenSpaceShadow::AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height) {
-    if ((flags & Flag_Enabled) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ScreenSpaceShadowFlag::Enabled)) return;
     agl::DynamicTextureDesc desc;
     desc.pName = "ScreenSpaceShadow";
     desc.format = agl::TextureFormat::R8_Unorm;
@@ -133,7 +133,7 @@ void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
         u32 unused[3] = {};
     };
     static_assert(sizeof(SizePiece) == 0x30);
-    if ((flags & Flag_Enabled) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ScreenSpaceShadowFlag::Enabled)) return;
     const agl::DynamicTexture& texture = *static_cast<const agl::DynamicTexture*>(pTexture);
     const u32 width = texture.GetWidth();
     const u32 height = texture.GetHeight();

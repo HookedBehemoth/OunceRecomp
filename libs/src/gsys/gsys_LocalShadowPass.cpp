@@ -12,7 +12,7 @@ namespace gsys {
 namespace {
 
 constexpr u32 kDepthShadowPassByte = 8;          // the key's passByte: the depth shadow pass
-constexpr u64 kKeyPassFlags = 0x400000;
+constexpr PassWord kKeyPassFlags = PassWord::PassGroupUnk4;
 constexpr s32 kMapTargetMode = 1;                // BeginLocalShadowMap: set and cleared
 constexpr f32 kSphereRadius = 0.3f;              // the block's sphere radius
 constexpr f32 kRangeExtendDampEnd = 0.001f;      // the height damp end with kRangeExtend (the start 0)

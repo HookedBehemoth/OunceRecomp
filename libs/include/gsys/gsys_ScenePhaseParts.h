@@ -39,8 +39,8 @@ constexpr s32 kTexture_FogD = 28;
 constexpr s32 kTexture_FogDepth = 29;
 
 
-inline s32 GetDepthKind(const RenderPipeline& pipeline) {
-    return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
+inline ShadowPrepassResolution GetPrepassResolution(const RenderPipeline& pipeline) {
+    return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->resolutionMode;
 }
 
 inline const agl::record::ShownTexture& AsShown(const agl::TextureData* pData) { return *pData; }
@@ -74,7 +74,7 @@ inline void ShowMeanwhile(RmViewRecord& view, s32 slot, const void* pTexture) {
 }
 
 /// The key of a pass over one of the view's queues, as the game makes it
-inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, u64 passFlags,
+inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, PassWord passFlags,
                            u32 viewIndex = 0) {
     PassCallKey call;
     RenderPassKey& key = call.key;

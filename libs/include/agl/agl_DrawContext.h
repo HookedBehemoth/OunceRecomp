@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_PassWord.h"
 #include "engine/engine_Boundary.h"
 
 #include "engine/engine_Calls.h"
@@ -97,7 +98,7 @@ static_assert(NN_OFFSETOF(ShapeResource, meshTaskCount) == 0x6a4);
 static_assert(sizeof(ShapeResource) == 0x6a8);
 
 struct DrawContext {
-    u64 passWord = 0;
+    PassWord passWord = PassWord::None;
     u8 reserved08[0x10] = {};
     const void* pRenderPass = nullptr;
     u8 reserved20[0x08] = {};

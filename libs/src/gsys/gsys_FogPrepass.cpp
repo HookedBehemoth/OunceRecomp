@@ -23,7 +23,7 @@ constexpr u32 kItem_OpaqueWater = 1u << 8;
 constexpr u32 kItem_TranslucentWater = 1u << 10;
 constexpr u32 kItem_Indirect = 1u << 20;
 constexpr u32 kPassByte = 1;
-constexpr u64 kPassFlags = 0x800001;
+constexpr PassWord kPassFlags = PassWord::JobMaskQueue | PassWord::RegisterQueue;
 constexpr u32 kQueue_Opaque = 0;
 constexpr u32 kQueue_Translucent = 1;
 

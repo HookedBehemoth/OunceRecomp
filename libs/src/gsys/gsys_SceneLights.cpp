@@ -197,7 +197,6 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
 
 /// The light direction's texture is cleared to white, for a debug view
 void ColorCopyPass::DrawLightPrepass(const ColorCopyEvent& event) {
-    constexpr s32 kReducedDepth = 1;
     constexpr usize kTargetTexture = 8;   // after the target's table of virtual functions
     constexpr u32 kColor0 = 1;
     agl::DrawHolder& holder = *event.pHolder;
@@ -206,7 +205,7 @@ void ColorCopyPass::DrawLightPrepass(const ColorCopyEvent& event) {
     auto& receiver = *static_cast<ReceiverWithMode*>(pFogPipeline->shadowModule.pLightReceiver);
     receiver.flags = 1;
     agl::DepthBufferEx& depth = GetDepth(event);
-    agl::RenderTargetDepth& depthTarget = receiver.depthKind == kReducedDepth ? depth.reducedTextureC : depth.textureC;
+    agl::RenderTargetDepth& depthTarget = receiver.resolutionMode == ShadowPrepassResolution::Half ? depth.reducedTextureC : depth.textureC;
     const agl::record::ShownTexture& shown = AsShown(&depthTarget.texture);
     receiver.AllocateTextures(holder, viewSlot, shown.GetWidth(), shown.GetHeight());
 
@@ -305,7 +304,7 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     const bool isDebug = (debugFlags & kDebugFog) != 0;
 
     DeferredLighting::Input input;
-    if ((pScreenSpaceShadow->flags & 1) != 0) {
+    if (NN_UTIL_HAS_ANY(pScreenSpaceShadow->flags, ScreenSpaceShadowFlag::Enabled)) {
         input.pTexture5 = &pScreenSpaceShadow->sampler;
         input.valueA = pScreenSpaceShadow->nearDistance;
         input.valueB = GetShadowValue();

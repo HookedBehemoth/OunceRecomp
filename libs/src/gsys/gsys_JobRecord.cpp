@@ -108,37 +108,6 @@ void QueryReportWrite(const JobDrawContext& ctx, JobViewBlockList* pBlocks, cons
 
 // ---- Plain clone state binds ------------------------------------------------
 
-namespace StateWord {
-constexpr u64 kDepthWriteOn = 1u << 2;
-constexpr u64 kNoDepthWrite = 1u << 3;
-constexpr u64 kDepthWriteBits = kDepthWriteOn | kNoDepthWrite;
-constexpr s32 kDepthWriteOnBit = 2;
-constexpr s32 kDepthClampBit = 4;
-constexpr s32 kNoDepthTestBit = 5;
-constexpr u64 kNoDepthTest = 1u << kNoDepthTestBit;
-constexpr s32 kReverseDepthBit = 6;
-constexpr s32 kBlendMultiplyBit = 13;     // the blend targets: (DstColor, Zero)
-constexpr s32 kBlendAddBit = 14;          // the blend targets: (One, One)
-constexpr s32 kBlendConstantBit = 15;     // the blend targets: (ConstantColor, OneMinusConstantAlpha), the key's colour
-constexpr s32 kAlphaSourceZeroBit = 16;    // target 0's source alpha factor is Zero
-constexpr u64 kBlendSources = 0x1f000;
-constexpr u64 kNoStateWrites = 1u << 17;   // the class bind writes nothing to the command buffer
-constexpr s32 kNoColorWriteBit = 7;       // the channel mask: no colour channels (unless kColorWriteBit)
-constexpr s32 kColorWriteBit = 8;
-constexpr s32 kAlphaWriteBit = 9;         // the channel mask keeps alpha
-constexpr s32 kNoChannelWriteBit = 11;    // the channel mask is 0
-constexpr s32 kNoClassBit0Bit = 18;
-constexpr u64 kNoClassBit0 = 1u << kNoClassBit0Bit;
-constexpr s32 kModeBit2Bit = 22;          // JobContext::passGroupBits bit 2 (meaning unknown)
-constexpr s32 kModeBit3Bit = 19;          // JobContext::passGroupBits bit 3 (meaning unknown)
-constexpr s32 kModeSelect1Bit = 21;       // the mode selector is 1 whatever the pass says
-constexpr s32 kContextFlag200Bit = 20;    // JobContext::flags gets 0x200 (meaning unknown)
-constexpr s32 kNoViewFlag100Bit = 28;     // the view's flag 0x100 is not taken
-constexpr s32 kKeepClassMaskBit = 1;      // JobContext::stateClassMask is not taken from the key
-constexpr s32 kMarkedRecordMaskBit = 31;  // JobContext::markedRecordMask takes the key's state class mask
-constexpr s32 kNoFlags7cBit = 32;         // JobContext::flags stays without 0x7c
-}  // namespace StateWord
-
 /// Bits of JobPass::flags SetupJobContext reads (named by their use)
 namespace SetupPassFlag {
 constexpr s32 kViewFlag100Bit = 1;        // the view's ViewCameraViewFlag::Unk4 gives JobContext::flags 0x100
@@ -309,15 +278,15 @@ void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb)
 
 void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
                          u32 stateClass) {
-    const u64 word = ctx.passWord;
+    const PassWord word = ctx.passWord;
     const u32 bit0Source = stateClass & ClassBit::kClassBit0Source;
     ctx.stateClass = static_cast<u8>(stateClass);
     u32 bit0 = bit0Source != 0 ? 1u : 0u;
-    if ((word & StateWord::kNoClassBit0) != 0) bit0 = 0;
-    const u32 bit1 = (word & StateWord::kDepthWriteBits) != 0 ? 0u : BindFlag::kClassBit1;
+    if (NN_UTIL_HAS_ANY(word, PassWord::NoBlendClass)) bit0 = 0;
+    const u32 bit1 = NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite) ? 0u : BindFlag::kClassBit1;
     ctx.flags = (bit1 | (ctx.flags & ~BindFlag::kClassBits)) | bit0;
 
-    const bool reverseDepth = ((word >> StateWord::kReverseDepthBit) & 1u) != 0;
+    const bool reverseDepth = NN_UTIL_HAS_ANY(word, PassWord::ReverseDepth);
     nn::gfx::DepthFunc func = reverseDepth ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
     u32 write = (stateClass & ClassBit::kNotDefaultDepthWrite) == 0 ? 1u : 0u;
     if (((stateClass >> ClassBit::kEqualDepthBit) & 1u) != 0) func = nn::gfx::DepthFunc::Equal;
@@ -339,16 +308,16 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
         func = channels != 0 ? func : nn::gfx::DepthFunc::Less;
         if (reverseDepth && channels == 0) func = nn::gfx::DepthFunc::Greater;
     }
-    if ((word & StateWord::kNoDepthTest) != 0) write = 0u;
-    const u32 test = (word & StateWord::kNoDepthTest) == 0 ? 1u : 0u;
-    write |= static_cast<u32>((word & StateWord::kDepthWriteOn) >> StateWord::kDepthWriteOnBit);
+    if (NN_UTIL_HAS_ANY(word, PassWord::NoDepthTest)) write = 0u;
+    const u32 test = !NN_UTIL_HAS_ANY(word, PassWord::NoDepthTest) ? 1u : 0u;
+    write |= NN_UTIL_HAS_ANY(word, PassWord::DepthWrite) ? 1u : 0u;
     sb.depthTest = static_cast<u8>(test);
-    if ((word & StateWord::kNoDepthWrite) != 0) write = 0u;
+    if (NN_UTIL_HAS_ANY(word, PassWord::NoDepthWrite)) write = 0u;
     sb.depthWrite = static_cast<u8>(write);
-    if (((word >> StateWord::kNoDepthTestBit) & 1u) != 0) func = nn::gfx::DepthFunc::Always;
+    if (NN_UTIL_HAS_ANY(word, PassWord::NoDepthTest)) func = nn::gfx::DepthFunc::Always;
 
-    const u32 clamp = static_cast<u32>((word >> StateWord::kDepthClampBit) & 1u);
-    const bool blendWord = (word & StateWord::kBlendSources) != 0;
+    const u32 clamp = (NN_UTIL_HAS_ANY(word, PassWord::DepthClamp) ? 1u : 0u);
+    const bool blendWord = NN_UTIL_HAS_ANY(word, PassWord::BlendMask);
     const u8 targets = ctx.keyBlendTargets;
     sb.boundChannelMask = channels;
     sb.depthFunc = Byte(func);
@@ -375,7 +344,7 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
             sb.offsetUnits = o.units;
         }
     }
-    if ((word & StateWord::kNoStateWrites) == 0) {
+    if (!NN_UTIL_HAS_ANY(word, PassWord::NoStateWrites)) {
         if (NvnCommandBufferObject* pCmd = ctx.pJob->commandBuffer.GetNativeCommandBuffer()) {
             nn::gfx::CommandBuffer cmd(pCmd);
             WriteStateClass(cmd, sb);
@@ -386,26 +355,26 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
 
 }  // namespace
 
-u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, const JobContextInputs& in) {
-    u64 flags = k.passFlags;
+PassWord SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, const JobContextInputs& in) {
+    PassWord flags = k.passFlags;
     u32 mode = 0;
-    if (((flags >> StateWord::kModeBit2Bit) & 1u) != 0) mode |= 4u;
-    if (((flags >> StateWord::kModeBit3Bit) & 1u) != 0) mode |= 8u;
-    const u32 select = ((flags >> StateWord::kModeSelect1Bit) & 1u) != 0 ? 1u : p.modeSelect;
+    if (NN_UTIL_HAS_ANY(flags, PassWord::PassGroupUnk4)) mode |= 4u;
+    if (NN_UTIL_HAS_ANY(flags, PassWord::PassGroupUnk8)) mode |= 8u;
+    const u32 select = NN_UTIL_HAS_ANY(flags, PassWord::PassGroupSelect1) ? 1u : p.modeSelect;
     if (select == 1u) mode |= 0x10u;
     else if (select == 2u) mode |= 0x20u;
     f32 blendColor[4];
-    const bool keyColor = ((flags >> StateWord::kBlendConstantBit) & 1u) != 0;
+    const bool keyColor = NN_UTIL_HAS_ANY(flags, PassWord::BlendConstant);
     const f32 pColors[4] = {p.debugColor.x, p.debugColor.y, p.debugColor.z, p.debugColor.w};
     for (s32 i = 0; i < 4; ++i) blendColor[i] = keyColor ? k.blendColor[i] : pColors[i];
-    if ((mode & 0x30u) == 0x20u || (mode & 0x30u) == 0x10u) flags |= 1ull << StateWord::kBlendConstantBit;
+    if ((mode & 0x30u) == 0x20u || (mode & 0x30u) == 0x10u) flags = flags | PassWord::BlendConstant;
     if (((p.flags >> SetupPassFlag::kBlendDefaultsBit) & 1u) != 0)
-        flags |= (1ull << StateWord::kAlphaSourceZeroBit) | (1ull << StateWord::kNoClassBit0Bit);
+        flags = flags | PassWord::BlendAlphaSourceZero | PassWord::NoBlendClass;
 
     const u32 vi = k.viewIndex < p.cameraCount ? k.viewIndex : 0u;
     const agl::ViewCamera& view = p.pCameras[vi];
-    u64 word = flags;
-    if (NN_UTIL_HAS_ANY(view.flags, agl::ViewCameraFlag::ProjectionSign)) word |= 1ull << StateWord::kReverseDepthBit;
+    PassWord word = flags;
+    if (NN_UTIL_HAS_ANY(view.flags, agl::ViewCameraFlag::ProjectionSign)) word = word | PassWord::ReverseDepth;
     const u64 maskWord = ((k.channelMask >> 32) & 1u) != 0 ? k.channelMask : p.channelMask;
 
     c.passGroupBits = static_cast<u8>(mode);
@@ -477,20 +446,20 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.stencil[0] = c.stencil[1] = c.stencil[2] = c.stencil[3] = 1;
     c.polygonMode = c.polygonModeLast = Byte(nn::gfx::PolygonMode::Fill);
 
-    const bool reverseDepth = ((word >> StateWord::kReverseDepthBit) & 1u) != 0;
+    const bool reverseDepth = NN_UTIL_HAS_ANY(word, PassWord::ReverseDepth);
     c.depthFunc = Byte(reverseDepth ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
     c.blendTargets = 0;
     c.unkF2 = 0;
 
     nn::gfx::BlendFunc src = nn::gfx::BlendFunc::SrcAlpha;
     nn::gfx::BlendFunc dst = nn::gfx::BlendFunc::OneMinusSrcAlpha;
-    if (((flags >> StateWord::kBlendConstantBit) & 1u) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, PassWord::BlendConstant)) {
         src = nn::gfx::BlendFunc::ConstantColor;
         dst = nn::gfx::BlendFunc::OneMinusConstantAlpha;
-    } else if (((flags >> StateWord::kBlendAddBit) & 1u) != 0) {
+    } else if (NN_UTIL_HAS_ANY(flags, PassWord::BlendAdd)) {
         src = nn::gfx::BlendFunc::One;
         dst = nn::gfx::BlendFunc::One;
-    } else if (((flags >> StateWord::kBlendMultiplyBit) & 1u) != 0) {
+    } else if (NN_UTIL_HAS_ANY(flags, PassWord::BlendMultiply)) {
         src = nn::gfx::BlendFunc::DstColor;
         dst = nn::gfx::BlendFunc::Zero;
     }
@@ -499,13 +468,13 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
         c.blend[t][2] = c.blend[t][3] = Byte(dst);
         c.blend[t][4] = c.blend[t][5] = Byte(nn::gfx::BlendEquation::Add);
     }
-    const bool alphaBlend = ((flags >> StateWord::kBlendConstantBit) & 1u) == 0 &&
-                            ((flags >> StateWord::kBlendAddBit) & 1u) == 0 &&
-                            ((flags >> StateWord::kBlendMultiplyBit) & 1u) == 0;
-    if (alphaBlend && ((flags >> StateWord::kAlphaSourceZeroBit) & 1u) != 0)
+    const bool alphaBlend = !NN_UTIL_HAS_ANY(flags, PassWord::BlendConstant) &&
+                            !NN_UTIL_HAS_ANY(flags, PassWord::BlendAdd) &&
+                            !NN_UTIL_HAS_ANY(flags, PassWord::BlendMultiply);
+    if (alphaBlend && NN_UTIL_HAS_ANY(flags, PassWord::BlendAlphaSourceZero))
         c.blend[0][1] = Byte(nn::gfx::BlendFunc::Zero);
 
-    bool color = (flags & (1ull << StateWord::kNoColorWriteBit)) == 0;
+    bool color = !NN_UTIL_HAS_ANY(flags, PassWord::NoColorWrite);
     bool alpha = true;
     const u32 pb = c.passByte;
     if (pb - 1u < 2u || pb == 8u) {
@@ -514,11 +483,11 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     } else if (pb == 4u) {
         alpha = false;
     }
-    if (((flags >> StateWord::kColorWriteBit) & 1u) != 0) color = true;
-    if (((flags >> StateWord::kNoChannelWriteBit) & 1u) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, PassWord::ColorWrite)) color = true;
+    if (NN_UTIL_HAS_ANY(flags, PassWord::NoChannelWrite)) {
         color = false;
         alpha = false;
-    } else if (((flags >> StateWord::kAlphaWriteBit) & 1u) != 0) {
+    } else if (NN_UTIL_HAS_ANY(flags, PassWord::AlphaWrite)) {
         alpha = true;
     }
     const u64 colorChannels = EachTarget(alpha ? nn::gfx::ChannelMask_Rgba : nn::gfx::ChannelMask_R | nn::gfx::ChannelMask_G | nn::gfx::ChannelMask_B);
@@ -528,11 +497,11 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.unk74 = 1;
 
     u32 f = c.flags;
-    if (((word >> StateWord::kNoFlags7cBit) & 1u) == 0 && ((p.queueFlags >> kQueueNoFlags7cBit) & 1u) == 0)
+    if (!NN_UTIL_HAS_ANY(word, PassWord::NoContextUnk7c) && ((p.queueFlags >> kQueueNoFlags7cBit) & 1u) == 0)
         f |= SetupContextFlag::kFlags7c;
     u32 g = in.flag80 ? f | SetupContextFlag::kFlag80 : f;
     c.flags = g;
-    if (((word >> StateWord::kContextFlag200Bit) & 1u) != 0 || ((p.flags >> SetupPassFlag::kContextFlag200Bit) & 1u) != 0)
+    if (NN_UTIL_HAS_ANY(word, PassWord::ContextUnk200) || ((p.flags >> SetupPassFlag::kContextFlag200Bit) & 1u) != 0)
         c.flags = g = g | SetupContextFlag::kFlag200;
     if (((p.flags >> SetupPassFlag::kContextFlag80000Bit) & 1u) != 0) c.flags = g | SetupContextFlag::kFlag80000;
 
@@ -547,7 +516,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
         if (((p.flags >> SetupPassFlag::kViewFlag100Bit) & 1u) != 0) {
             const agl::ViewCamera& keyView = p.pCameras[k.viewIndex < p.cameraCount ? k.viewIndex : 0u];
             bit = NN_UTIL_HAS_ANY(keyView.viewFlags, agl::ViewCameraViewFlag::Unk4) &&
-                  ((word >> StateWord::kNoViewFlag100Bit) & 1u) == 0;
+                  !NN_UTIL_HAS_ANY(word, PassWord::Unk28);
         }
         c.flags = bit ? (c.flags | SetupContextFlag::kFlag100) : (c.flags & ~SetupContextFlag::kFlag100);
         c.pOccluder = ((p.flags >> SetupPassFlag::kOccluderBit) & 1u) != 0 ? view.pOccluder : nullptr;
@@ -586,8 +555,8 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
         c.tableItem = reinterpret_cast<u64>(te.copies[ii]);
     }
 
-    if (((flags >> StateWord::kKeepClassMaskBit) & 1u) == 0) c.stateClassMask = k.registeredMask;
-    if (((flags >> StateWord::kMarkedRecordMaskBit) & 1u) != 0) c.markedRecordMask = k.registeredMask;
+    if (!NN_UTIL_HAS_ANY(flags, PassWord::KeepClassMask)) c.stateClassMask = k.registeredMask;
+    if (NN_UTIL_HAS_ANY(flags, PassWord::MarksFirstView)) c.markedRecordMask = k.registeredMask;
     return flags;
 }
 
@@ -609,14 +578,14 @@ void CopyDrawContextValues(JobDrawContext& out, const JobContext& c) {
 }
 
 JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const RenderPassKey& key, const JobDrawQueue& queue) {
-    const u64 word = ctx.passWord;
+    const PassWord word = ctx.passWord;
     u32 drawFlags = 0;
     if (((pass.flags >> PassFlag::kNoDrawFlagsBit) & 1u) != 0) {
         drawFlags = 0;
     } else {
         const u32 occluderOnly = SubmeshPathFlag::kOccluder;
         const u32 fullJob = SubmeshPathFlag::kOccluder | SubmeshPathFlag::kSubmeshesB | SubmeshPathFlag::kSubmeshesA;
-        const u32 job = ((word >> PassWord::kOccluderOnlyBit) & 1u) != 0 ? occluderOnly : fullJob;
+        const u32 job = NN_UTIL_HAS_ANY(word, PassWord::OccluderOnly) ? occluderOnly : fullJob;
         drawFlags = static_cast<u32>(ctx.viewIndex) == static_cast<u32>(static_cast<s32>(pass.mainViewIndex))
                         ? (job | SubmeshPathFlag::kViewList)
                         : job;
@@ -626,28 +595,28 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Ren
         pCmd->SetPointSize(pass.pointSize);
     }
 
-    const u64 gate = word & PassWord::kGateA;
-    const u32 gateFlags = ((word >> PassWord::kGateABit) & 1u) != 0 ? SubmeshPathFlag::kGateA : 0u;
+    const bool gate = NN_UTIL_HAS_ANY(word, PassWord::ClaimsFirstView);
+    const u32 gateFlags = NN_UTIL_HAS_ANY(word, PassWord::ClaimsFirstView) ? SubmeshPathFlag::kGateA : 0u;
     u32 firstView = static_cast<u8>(pass.firstView);
-    if (gate != 0 && firstView == JobRenderPass::kNoFirstView) {
+    if (gate && firstView == JobRenderPass::kNoFirstView) {
         firstView = key.viewIndex;
         pass.firstView = static_cast<s8>(static_cast<u8>(firstView));
     }
     u64 firstViewBit = 0;
     if (static_cast<s32>(key.viewIndex) == static_cast<s32>(static_cast<s8>(static_cast<u8>(firstView)))) {
-        firstViewBit = (word & PassWord::kFirstView) >> 30;
+        firstViewBit = nn::util::ToUnderlying(word & PassWord::MarksFirstView) >> 30;   // (JobMask::kFirstView)
     }
 
     const u32 select = (pass.flags >> PassFlag::kMaskSelectBit) & 1u;
-    const u32 sel40 = select & static_cast<u32>((word >> PassWord::kMaskSel40Bit) & 1u);
-    const u32 sel20 = select & static_cast<u32>((word >> PassWord::kMaskSel20Bit) & 1u);
-    const u32 sel80 = static_cast<u32>((word >> PassWord::kMaskSel80Bit) & 1u) &
+    const u32 sel40 = select & (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel40) ? 1u : 0u);
+    const u32 sel20 = select & (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel20) ? 1u : 0u);
+    const u32 sel80 = (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel80) ? 1u : 0u) &
                       (static_cast<u32>(pass.flags) >> PassFlag::kMaskSelect80Bit);
     ctx.flags = (ctx.flags & ~ContextFlag::kMaskSels) | (sel40 ? ContextFlag::kMaskSel40 : 0u) |
                 (sel20 ? ContextFlag::kMaskSel20 : 0u) | (sel80 ? ContextFlag::kMaskSel80 : 0u);
 
     u64 queueBit = 0;
-    if (((word >> PassWord::kMaskQueueBit) & 1u) != 0) {
+    if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskQueue)) {
         if ((pass.queueFlags & PassQueueFlag::kForceMaskQueue) != 0) {
             queueBit = JobMask::kQueue;
         } else {
@@ -661,7 +630,7 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Ren
 
     JobMaskResult m{};
     m.drawFlags = drawFlags | gateFlags;
-    u64 mask = firstViewBit | ((word >> PassWord::kMask8Shift) & JobMask::kPassBit33);
+    u64 mask = firstViewBit | ((nn::util::ToUnderlying(word) >> 30) & JobMask::kPassBit33);   // (Unk33)
     mask |= (sel20 & 1u) ? JobMask::kSel20 : 0u;
     mask |= (sel40 & 1u) ? JobMask::kSel40 : 0u;
     mask |= ((sel80 & 1u) ? JobMask::kSel80 : 0u) | queueBit;

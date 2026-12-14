@@ -185,7 +185,7 @@ private:
     void DrawKey(const char* pName, u32 itemMask) {
         constexpr u32 kPassByte = 0xb;
         constexpr s32 kTableIndex = 0xf;
-        constexpr u64 kPassFlags = 0x2800008;
+        constexpr PassWord kPassFlags = PassWord::NoDepthWrite | PassWord::JobMaskQueue | PassWord::JobMaskSel20;
         constexpr u64 kWholeQueue = 0xffffffff00000000ull;   // start 0, count -1
         PassKeyWords words;
         words.itemMask = itemMask;

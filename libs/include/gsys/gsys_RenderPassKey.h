@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_PassWord.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Delegate1.h"
@@ -9,13 +10,7 @@ namespace gsys {
 
 struct PassShapeDraw;
 
-/// RenderPassKey::passFlags bits
-namespace RenderPassKeyFlag {
-constexpr u64 RegisterQueue = 1u << 0;   // the key's queue gets its item mask in the registered mask
-constexpr u64 DepthClamp = 1u << 4;
-constexpr s32 Bit19 = 19;
-constexpr u64 Bit22 = 1u << 22;
-}  // namespace RenderPassKeyFlag
+using agl::PassWord;
 
 /// RenderPassKey::jobHintMode: the job entries' cost hint from their record count
 namespace RenderJobHintMode {
@@ -38,7 +33,7 @@ struct RenderPassKey {
     u32 subIndex = 0;                              // +0x0c: the records' sub index drawn (NoSubIndex: every one)
     u32 instanceMask = 0;                          // +0x10: the job's (the instance loops' mask)
     s32 tableIndex = 0;                            // +0x14: the pass table's entry (-1: none)
-    u64 passFlags = 0;                             // +0x18: RenderPassKeyFlag
+    PassWord passFlags = PassWord::None;           // +0x18
     u64 channelMask = 0;                           // +0x20: the job's channel mask word (bit 32: the key's own, else the pass's)
     u64 unk28 = 0;                                 // +0x28: low byte the blend target bits (the job's keyBlendTargets), high word the job's +0x10
     s32 slotOverride = 0;                          // +0x30: the job's slot override (its low byte; -1: none)
@@ -93,7 +88,7 @@ struct PassKeyWords {
     u32 passByte = 0;
     u32 viewIndex = 0;
     s32 tableIndex = 0;
-    u64 passFlags = 0;
+    PassWord passFlags = PassWord::None;
     const char* pName = nullptr;
     u32 jobHintMode = 0;
 };

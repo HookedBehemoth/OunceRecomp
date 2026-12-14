@@ -148,7 +148,6 @@ void ColorCopyPass::DrawShadows(const ColorCopyEvent& event) {
 }
 
 void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
-    constexpr s32 kReducedDepth = 1;
     constexpr u64 kQuarterDepth = 1u << 27;
     constexpr usize kReducedB = 0xf8;     // the second of the textures at reducedTextureB
     constexpr usize kQuarter = 0xf8;
@@ -162,7 +161,7 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
     agl::BeginComputeList(compute, &holder, shadowInCompute || ssaoInCompute ? 1u : 0u, 0, kAnySortKey);
     shadowEvent.Wait(compute);
 
-    agl::TextureSamplerData* pTexture = GetDepthKind(*event.pPipeline) == kReducedDepth ? &depth.reducedLinearDepth : &depth.linearDepth;
+    agl::TextureSamplerData* pTexture = GetPrepassResolution(*event.pPipeline) == ShadowPrepassResolution::Half ? &depth.reducedLinearDepth : &depth.linearDepth;
     const agl::record::ShownTexture& shown = AsShown(pTexture);
     pScreenSpaceShadow->AllocateTexture(holder, shown.GetWidth(), shown.GetHeight());
     pScreenSpaceShadow->Dispatch(shadowInCompute ? compute : holder, pTexture);
@@ -250,8 +249,8 @@ void ColorCopyPass::DrawAfterOpaque(const ColorCopyEvent& event) {
 void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
     constexpr u32 kItem = 1u << 20;
     constexpr s32 kPass = 0x1d;
-    constexpr u64 kFlags = 0x800000;
-    constexpr u64 kFlags_Visualize = 8;
+    constexpr PassWord kFlags = PassWord::JobMaskQueue;
+    constexpr PassWord kVisualizeWord = PassWord::NoDepthWrite;
     constexpr u32 kByte_Visualize = 10;
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
@@ -271,9 +270,9 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
     if (ViewWorkEnd* pDebug = event.pPipeline->pObject32f0) {
         const bool isPicked = pDebug->IsPicked(view);
         if ((pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0 || isPicked) {
-            PassCallKey key = MakeKey("Model(Visualize/IndirectOpaAfterOpa)", opaque, kItem, kByte_Visualize, kPass, kFlags_Visualize);
+            PassCallKey key = MakeKey("Model(Visualize/IndirectOpaAfterOpa)", opaque, kItem, kByte_Visualize, kPass, kVisualizeWord);
             DrawPassKey(view, holder, key);
-            key = MakeKey("Model(Visualize/IndirectXluAfterOpa)", translucent, kItem, kByte_Visualize, kPass, kFlags_Visualize);
+            key = MakeKey("Model(Visualize/IndirectXluAfterOpa)", translucent, kItem, kByte_Visualize, kPass, kVisualizeWord);
             DrawPassKey(view, holder, key);
             if (isPicked) {
                 pDebug->DrawPicked(holder, view, opaque, kItem, false);

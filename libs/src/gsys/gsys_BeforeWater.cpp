@@ -159,7 +159,7 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
 /// The view's items of one kind, into the bound targets
 void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u32 item) {
     constexpr s32 kTable = 0xf;
-    constexpr u64 kPassFlags = 1u << 23;
+    constexpr PassWord kPassFlags = PassWord::JobMaskQueue;
     PassCallKey key = scene::MakeKey(pName, *view.pQueues, item, 0, kTable, kPassFlags);
     DrawPassKey(view, holder, key);
 }

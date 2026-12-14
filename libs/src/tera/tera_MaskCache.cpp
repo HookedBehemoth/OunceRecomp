@@ -6,7 +6,6 @@ namespace tera {
 
 namespace {
 
-constexpr u64 kContextNoSearch = 1ull << 28;
 constexpr f32 kNoFarOverride = -1.0f;
 
 bool EntryMatches(const MaskCacheEntry& e, u32 key, u32 stamp) {
@@ -30,7 +29,7 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
     const u32 count = static_cast<u32>(a.cache->entries.size());
     MaskCacheEntry* const entries = a.cache->entries.data();
     MaskCacheEntry* entry = nullptr;
-    if ((ctx.passWord & kContextNoSearch) == 0 && workers != 0) {
+    if (!NN_UTIL_HAS_ANY(ctx.passWord, agl::PassWord::Unk28) && workers != 0) {
         const u32 limit = workers << 3;
         u32 i = 0;
         do {

@@ -151,7 +151,7 @@ void PrepassDraw::Draw(const DepthShadowParam& param) {
     agl::DepthLevel(&levels)[agl::DepthLevel::Count] = agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels;
     const bool readsLinear = (param.prepassReadsRawDepth & 1) == 0 && (m_Entry.flags8 & RenderPassConfigEntry::Flag8_Full) != 0;
     const auto& rawDepth = levels[0].depthTarget;
-    const auto& source = levels[m_Receiver.depthKind != 0 ? 1 : 0].depthTarget;
+    const auto& source = levels[m_Receiver.resolutionMode != scene::ShadowPrepassResolution::Full ? 1 : 0].depthTarget;
 
     agl::record::LocalDepthTarget depthTarget;
     auto& depth = depthTarget.Get();

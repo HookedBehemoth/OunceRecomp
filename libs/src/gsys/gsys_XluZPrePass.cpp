@@ -22,11 +22,8 @@ enum class XluZTable : s32 { Xlu = 0x14, Other = 0x1b };
 /// The key's pass byte
 enum class XluZPassByte : u32 { ZOnly = 1, Draw = 9 };
 
-constexpr u64 kPassFlag_Register = RenderPassKeyFlag::RegisterQueue;
-constexpr u64 kPassFlag_DrawOpa = 0x4001000;
-constexpr u64 kPassFlag_DrawXlu = 0x4041000;
-constexpr u64 kPassFlag_Always = 0x800000;
-constexpr u64 kPassFlag_Bit33 = 1ull << 33;
+constexpr PassWord kDrawOpaWord = PassWord::BlendAlpha | PassWord::JobMaskSel80;
+constexpr PassWord kDrawXluWord = PassWord::BlendAlpha | PassWord::NoBlendClass | PassWord::JobMaskSel80;
 
 /// The observer events' pass kinds of the steps
 enum class XluZPassKind : s32 { OpaZOnly = 0xd, XluZOnly = 0xe, OpaDraw = 0xf, XluDraw = 0x10 };
@@ -37,7 +34,7 @@ constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bou
 struct Step {
     u32 itemMask = 0;
     XluZPassByte passByte = XluZPassByte::ZOnly;
-    u64 passFlags = 0;
+    PassWord passFlags = PassWord::None;
     XluZPassKind passKind = XluZPassKind::OpaZOnly;
     u32 registeredMask = 0;
     const char* pName = nullptr;
@@ -49,25 +46,25 @@ struct GroupsDraw {
         : groups(groups), holder(holder), view(view), itemMask(itemMask), isQuiet(isQuiet), pInlineArg(pInlineArg), camera(camera) {}
 
     void DrawGroup(s32 group) {
-        const u64 always = kPassFlag_Always | (NN_UTIL_HAS_ANY(groups.flags, ModelViewQueueFlag::PassConfig13) ? kPassFlag_Bit33 : 0);
+        const PassWord always = PassWord::JobMaskQueue | (NN_UTIL_HAS_ANY(groups.flags, ModelViewQueueFlag::PassConfig13) ? PassWord::Unk33 : PassWord::None);
         const bool isXluFirst = NN_UTIL_HAS_ANY(groups.flags, ModelViewQueueFlag::XluFirst);
         const Step xluZOnly{.itemMask = itemMask == kXluItemMask ? kExtraOfXlu : kExtraOfOther,
                             .passByte = XluZPassByte::ZOnly,
-                            .passFlags = always | kPassFlag_Register,
+                            .passFlags = always | PassWord::RegisterQueue,
                             .passKind = XluZPassKind::XluZOnly,
                             .pName = "Model(XluZPrePass/Xlu/ZOnly)"};
 
         Draw(*groups.list.pFirst, group,
              {.itemMask = itemMask,
               .passByte = XluZPassByte::ZOnly,
-              .passFlags = always | kPassFlag_Register,
+              .passFlags = always | PassWord::RegisterQueue,
               .passKind = XluZPassKind::OpaZOnly,
               .pName = "Model(XluZPrePass/Opa/ZOnly)"});
         if (isXluFirst) Draw(*groups.list.pSecond, group, xluZOnly);
         Draw(*groups.list.pFirst, group,
              {.itemMask = itemMask,
               .passByte = XluZPassByte::Draw,
-              .passFlags = always | kPassFlag_DrawOpa,
+              .passFlags = always | kDrawOpaWord,
               .passKind = XluZPassKind::OpaDraw,
               .registeredMask = itemMask,
               .pName = "Model(XluZPrePass/Opa+AlphaMask)"});
@@ -75,7 +72,7 @@ struct GroupsDraw {
         Draw(*groups.list.pSecond, group,
              {.itemMask = itemMask,
               .passByte = XluZPassByte::Draw,
-              .passFlags = always | kPassFlag_DrawXlu,
+              .passFlags = always | kDrawXluWord,
               .passKind = XluZPassKind::XluDraw,
               .pName = "Model(XluZPrePass/Xlu)"});
     }
@@ -118,7 +115,7 @@ private:
         if (engine::HasVirtuals(pObserver, engine::pEmptyViewObserver)) return;
         PassDrawEvent event;
         event.pHolder = &holder.GetJobHolder();
-        event.kind = nn::util::ToUnderlying(kind);
+        event.kind = kind;
         event.passKind = key.passKind;
         event.pOwner = &view;
         event.pOwner2 = &view;

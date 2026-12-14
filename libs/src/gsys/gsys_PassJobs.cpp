@@ -27,7 +27,7 @@ void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, P
     if (engine::HasVirtuals(&view.observer, engine::pEmptyViewObserver)) return;
     PassDrawEvent event;
     event.pHolder = &holder.GetJobHolder();
-    event.kind = nn::util::ToUnderlying(kind);
+    event.kind = kind;
     event.passKind = passKind;
     event.pOwner = &view;
     event.pOwner2 = &view;

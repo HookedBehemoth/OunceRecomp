@@ -26,7 +26,7 @@ using JobEnvBlock = EnvUniformBlock;
 using JobPass = RmViewRecord;
 
 struct JobContext {
-    u64 passWord = 0;                 // +0x000
+    PassWord passWord = PassWord::None;   // +0x000
     u32 itemMask = 0;                 // +0x008
     u32 instanceMask = 0;             // +0x00c: the key's, the instance loops' mask (0: 1)
     u32 unk10 = 0;                    // +0x010
@@ -168,18 +168,6 @@ constexpr s32 kMaskSelect80Bit = 7;
 namespace PassQueueFlag {
 constexpr u8 kForceMaskQueue = 1u << 0;
 }  // namespace PassQueueFlag
-
-namespace PassWord {
-constexpr s32 kMaskQueueBit = 23;
-constexpr s32 kMaskSel40Bit = 24;
-constexpr s32 kMaskSel20Bit = 25;
-constexpr s32 kMaskSel80Bit = 26;
-constexpr s32 kOccluderOnlyBit = 29;
-constexpr s32 kGateABit = 30;
-constexpr u64 kGateA = 1ull << kGateABit;
-constexpr u64 kFirstView = 1ull << 31;
-constexpr s32 kMask8Shift = 30;
-}  // namespace PassWord
 
 namespace ContextFlag {
 constexpr s32 kPrecompiledListsBit = 5;
@@ -378,7 +366,7 @@ struct JobShapeItem {
 };
 
 struct JobDrawContext {
-    u64 passWord = 0;
+    PassWord passWord = PassWord::None;
     const JobRenderPass* pPass = nullptr;
     agl::JobHolder* pJob = nullptr;
     u8 viewSlot = 0;
@@ -505,7 +493,7 @@ struct JobStateBindContext {
 
 // ---- Functions --------------------------------------------------------------
 
-u64 SetupJobContext(JobContext& ctx, const JobPass& pass, const RenderPassKey& key, const JobContextInputs& in);
+PassWord SetupJobContext(JobContext& ctx, const JobPass& pass, const RenderPassKey& key, const JobContextInputs& in);
 void CopyDrawContextValues(JobDrawContext& out, const JobContext& ctx);
 
 /// The job mask (the record loop clone) and the draw flags; sets the pass's line width and point size and its first

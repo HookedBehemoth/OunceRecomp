@@ -222,7 +222,7 @@ namespace {
 /// The key of the casters' pass
 PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, RenderQueue& queue, u32 viewSlot, u32 instanceMask, const void* pBias) {
     constexpr u32 kPassByte = 8;
-    PassCallKey call = scene::MakeKey(pName, queue, 0xffffffffu, kPassByte, 0, RenderPassKeyFlag::Bit22, viewSlot);
+    PassCallKey call = scene::MakeKey(pName, queue, 0xffffffffu, kPassByte, 0, PassWord::PassGroupUnk4, viewSlot);
     call.key.subIndex = viewSlot;
     call.key.instanceMask = instanceMask;
     call.key.unk28 = 0;

@@ -1457,9 +1457,15 @@ struct EnvUniformBlock;   // gsys_EnvUniformBlock.h
 struct RenderQueue;
 
 /// An event of a view's pass draw (its observer's begin and end of an inline pass draw)
+/// What a view's observer is told of a pass (PassDrawEvent::kind)
+enum class PassDrawEventKind : s32 {
+    Begin = 0,
+    End = 4,
+};
+
 struct PassDrawEvent {
     agl::JobHolder* pHolder = nullptr;
-    s32 kind = 0;                 // 0 begin, 4 end
+    PassDrawEventKind kind = PassDrawEventKind::Begin;
     s32 passKind = 0;
     u64 reserved10 = 0;
     u64 reserved18 = 0;

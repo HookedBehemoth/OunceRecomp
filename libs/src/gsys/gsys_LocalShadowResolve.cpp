@@ -148,8 +148,7 @@ public:
     Renderer(LocalShadowManager& shadows, agl::DrawHolder& holder, RmViewRecord& view, RenderPipeline& pipeline,
              const LocalShadowViewCamera& camera)
         : m_Shadows(shadows), m_Holder(holder), m_View(view), m_Pipeline(pipeline), m_Camera(camera), m_Linear(true) {
-        constexpr s32 kDepthKind_Half = 1;
-        m_IsHalf = scene::GetDepthKind(pipeline) == kDepthKind_Half;
+        m_IsHalf = scene::GetPrepassResolution(pipeline) == scene::ShadowPrepassResolution::Half;
         agl::record::SetTargetTexture(m_Color.Get(), *static_cast<const agl::record::ShownTexture*>(view.pTextures[kTexture_Mask]));
         agl::record::SetTargetTexture(m_Depth.Get(), GetDepth());
         m_Buffer.buffer.SetRenderTargetColor(0, &m_Color.Get());

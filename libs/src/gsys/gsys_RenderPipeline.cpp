@@ -17,6 +17,7 @@ namespace gsys {
 
 namespace {
 
+constexpr PassWord kOpaWord = PassWord::JobMaskQueue | PassWord::JobMaskSel20 | PassWord::JobMaskSel80 | PassWord::MarksFirstView;
 constexpr u64 SortKey_BuildBits = 0xfull << 44;   // bits 44..47: cleared by the build, then bit 45
 constexpr u64 SortKey_Bit45 = 1ull << 45;
 constexpr s32 SortKey_ClassShift = 62;            // bits 62..63: the key's class
@@ -195,10 +196,10 @@ void RenderPipeline::MakeCascadeKey(RenderPassKey& key, const RmViewRecord& view
     words.passByte = SunShadowPassByte;
     words.viewIndex = cascade + CascadeViewIndexBase;
     words.tableIndex = 2;
-    words.passFlags = RenderPassKeyFlag::Bit22;
-    if (!NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::NoDepthClamp)) words.passFlags |= RenderPassKeyFlag::DepthClamp;
-    words.passFlags |= static_cast<u64>((nn::util::ToUnderlying(module.flags) >> SunShadowModuleKeyBit19Shift) & 1)
-                       << RenderPassKeyFlag::Bit19;
+    words.passFlags = PassWord::PassGroupUnk4;
+    if (!NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::NoDepthClamp)) words.passFlags = words.passFlags | PassWord::DepthClamp;
+    words.passFlags = words.passFlags | static_cast<PassWord>(((nn::util::ToUnderlying(module.flags) >> SunShadowModuleKeyBit19Shift) & 1) *
+                                                            nn::util::ToUnderlying(PassWord::PassGroupUnk8));
     words.pName = "Model(DepthShadow/ZOnly)";
     words.jobHintMode = RenderJobHintMode::Half;
     InitPassKey(key, words, viewportVtable);
@@ -229,7 +230,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     RenderPassKey key;
     switch (index) {
     case PassIndex::StaticDepthShadow: {
-        InitPassKey(key, {0x10, SunShadowPassByte, 9, 0, RenderPassKeyFlag::Bit22, "Model(StaticDepthShadow/ZOnly)", 0},
+        InitPassKey(key, {0x10, SunShadowPassByte, 9, 0, PassWord::PassGroupUnk4, "Model(StaticDepthShadow/ZOnly)", 0},
                     viewportVtable);
         key.instanceMask = 0x10;
         SetPassKeySquare(key, shadowModule.staticShadowSize, shadowModule.staticShadowSize);
@@ -244,10 +245,10 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     case PassIndex::ZPrePass: {
         const DeferredOptions& deferred = *pDeferredOptions;
-        u64 flags = (flags2ef9 & Flag2ef9_ZPrePassBit8) ? 0x101 : 1;
-        if (deferred.zPrePassHighlight & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0)) flags |= 1u << 30;
+        PassWord flags = (flags2ef9 & Flag2ef9_ZPrePassBit8) ? PassWord::RegisterQueue | PassWord::ColorWrite : PassWord::RegisterQueue;
+        if (deferred.zPrePassHighlight & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0)) flags = flags | PassWord::ClaimsFirstView;
         const bool selectable = (deferred.selectableZPrePass & 1) != 0;
-        if (!selectable) flags |= 0x1800000;
+        if (!selectable) flags = flags | PassWord::JobMaskQueue | PassWord::JobMaskSel40;
         InitPassKey(key, {selectable ? 0x40u : 0x10u, 2, 0, 4, flags,
                           selectable ? "Model(ZPrePass/Selectable)" : "Model(ZPrePass)", 0},
                     viewportVtable);
@@ -258,7 +259,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     }
     case PassIndex::ZPrePassBlend:
-        InitPassKey(key, {0x20, 2, 0, 4, 0x1800001, "Model(ZPrePass/Blend)", 2}, viewportVtable);
+        InitPassKey(key, {0x20, 2, 0, 4, PassWord::RegisterQueue | PassWord::JobMaskQueue | PassWord::JobMaskSel40, "Model(ZPrePass/Blend)", 2}, viewportVtable);
         key.passKind = 6;
         SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         if (HasTargetChannels(format)) SetPassKeyTargetChannels(key, format, config);
@@ -266,7 +267,8 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     case PassIndex::GBufferOpa: {
         const bool highlight = pDeferredOptions->gbufferHighlight & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0);
-        InitPassKey(key, {0x10, 3, 0, 7, highlight ? 0x46800001u : 0x06800001u, "Model(GBuffer/Opa+AlphaMask)", 0},
+        InitPassKey(key, {0x10, 3, 0, 7, highlight ? PassWord::RegisterQueue | PassWord::JobMaskQueue | PassWord::JobMaskSel20 | PassWord::JobMaskSel80 | PassWord::ClaimsFirstView
+                                              : PassWord::RegisterQueue | PassWord::JobMaskQueue | PassWord::JobMaskSel20 | PassWord::JobMaskSel80, "Model(GBuffer/Opa+AlphaMask)", 0},
                     viewportVtable);
         key.passKind = 4;
         SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
@@ -276,7 +278,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     }
     case PassIndex::GBufferOpa + 1:
-        InitPassKey(key, {0x200, 3, 0, 8, 0x4c00000, "Model(GBuffer/XluSeal)", 2}, viewportVtable);
+        InitPassKey(key, {0x200, 3, 0, 8, PassWord::PassGroupUnk4 | PassWord::JobMaskQueue | PassWord::JobMaskSel80, "Model(GBuffer/XluSeal)", 2}, viewportVtable);
         key.passKind = 5;
         SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
@@ -284,7 +286,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         key.unk28 = format.gbufferWord28;
         break;
     case PassIndex::GBufferOpa + 2:
-        InitPassKey(key, {0x20, 3, 0, 9, 0x4800001, "Model(GBuffer/Opa+AlphaMask/Blend)", 2}, viewportVtable);
+        InitPassKey(key, {0x20, 3, 0, 9, PassWord::RegisterQueue | PassWord::JobMaskQueue | PassWord::JobMaskSel80, "Model(GBuffer/Opa+AlphaMask/Blend)", 2}, viewportVtable);
         key.passKind = 6;
         SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
@@ -292,7 +294,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         key.unk28 = format.gbufferBlendWord28;
         break;
     case PassIndex::GBufferXluToOpa:
-        InitPassKey(key, {0x40, 0, 0, 0xa, 0x4841000, "Model(GBuffer/XluToOpa)", 2}, viewportVtable);
+        InitPassKey(key, {0x40, 0, 0, 0xa, PassWord::BlendAlpha | PassWord::NoBlendClass | PassWord::JobMaskQueue | PassWord::JobMaskSel80, "Model(GBuffer/XluToOpa)", 2}, viewportVtable);
         key.passKind = 7;
         SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
         SetPassKeyTargetChannels(key, format, config);
@@ -300,7 +302,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::PreDeferred:
     case PassIndex::PreDeferredXlu: {
         const bool xlu = index == PassIndex::PreDeferredXlu;
-        InitPassKey(key, {xlu ? 0x2000u : 0x1000u, 0, 1, xlu ? 0xc : 0xb, 0,
+        InitPassKey(key, {xlu ? 0x2000u : 0x1000u, 0, 1, xlu ? 0xc : 0xb, PassWord::None,
                           xlu ? "Model(PreDeferredShading(Xlu))" : "Model(PreDeferredShading)", 2},
                     viewportVtable);
         if (pShading != nullptr) {
@@ -313,7 +315,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     }
     case PassIndex::GBufferXlu:
-        InitPassKey(key, {0x20, 3, 0, 0xd, 0x4000000, "Model(GBuffer/Xlu)", 2}, viewportVtable);
+        InitPassKey(key, {0x20, 3, 0, 0xd, PassWord::JobMaskSel80, "Model(GBuffer/Xlu)", 2}, viewportVtable);
         key.passKind = 8;
         SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
@@ -327,7 +329,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         static constexpr const char* Names[] = {"Model(Reflection/Opa+AlphaMask)",
                                                 "Model(Reflection/XluZPrePass/Opa+AlphaMask)", "Model(Reflection/Xlu)",
                                                 "Model(Reflection/XluZPrePass/Xlu)"};
-        InitPassKey(key, {0x20000000, 6, 3, 3, 0, Names[index - PassIndex::ReflectionOpa], 1}, viewportVtable);
+        InitPassKey(key, {0x20000000, 6, 3, 3, PassWord::None, Names[index - PassIndex::ReflectionOpa], 1}, viewportVtable);
         const ReflectionTarget* pTarget = pReflection;
         if (pTarget == nullptr) break;
         const f32* scissor = entry.targetBuffer.GetPhysicalArea();
@@ -344,7 +346,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::OpaWater:
     case PassIndex::XluWater: {
         const bool xlu = index == PassIndex::XluWater;
-        InitPassKey(key, {xlu ? 0x400u : 0x100u, 0, 0, 0x13, 0x4800000, xlu ? "Model(XluWater)" : "Model(OpaWater)", 2},
+        InitPassKey(key, {xlu ? 0x400u : 0x100u, 0, 0, 0x13, PassWord::JobMaskQueue | PassWord::JobMaskSel80, xlu ? "Model(XluWater)" : "Model(OpaWater)", 2},
                     viewportVtable);
         if (pOptions->waterReducedTarget != 0) SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
         else SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
@@ -352,17 +354,17 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     }
     case PassIndex::ReducedBuffer:
-        InitPassKey(key, {4, 0, 1, 0x16, 0x4800000, "Model(ReducedBuffer/Xlu)", 3}, viewportVtable);
+        InitPassKey(key, {4, 0, 1, 0x16, PassWord::JobMaskQueue | PassWord::JobMaskSel80, "Model(ReducedBuffer/Xlu)", 3}, viewportVtable);
         SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
         SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedChannelByte8);
         break;
     case PassIndex::ReducedBufferQuat:
-        InitPassKey(key, {8, 0, 1, 0x17, 0x4800000, "Model(ReducedBufferQuat/Xlu)", 3}, viewportVtable);
+        InitPassKey(key, {8, 0, 1, 0x17, PassWord::JobMaskQueue | PassWord::JobMaskSel80, "Model(ReducedBufferQuat/Xlu)", 3}, viewportVtable);
         SetPassKeyRects(key, entry.scissorC, entry.viewportC);
         SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedQuatChannelByte8);
         break;
     case PassIndex::AfterToneMapping: {
-        InitPassKey(key, {0x4000, 0, 0, 0x1a, 0, "Model(AfterToneMapping)", 3}, viewportVtable);
+        InitPassKey(key, {0x4000, 0, 0, 0x1a, PassWord::None, "Model(AfterToneMapping)", 3}, viewportVtable);
         const DeferredOptions& deferred = *pDeferredOptions;
         bool toneMapped = deferred.toneGateA == 1 && toneGateC == 1 && toneGateValue > 0.0f;
         if (!toneMapped && deferred.toneGateB == 1 && pToneGate->enable == 1 &&
@@ -384,7 +386,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::OutlineZOnly:
     case PassIndex::OutlineOpa: {
         const bool zOnly = index == PassIndex::OutlineZOnly;
-        InitPassKey(key, {4, zOnly ? 1u : 5u, 0, zOnly ? 0xf : 0x10, zOnly ? 0x800002u : 0x801000u,
+        InitPassKey(key, {4, zOnly ? 1u : 5u, 0, zOnly ? 0xf : 0x10, zOnly ? PassWord::KeepClassMask | PassWord::JobMaskQueue : PassWord::BlendAlpha | PassWord::JobMaskQueue,
                           zOnly ? "Model(Outline/ZOnly)" : "Model(Outline/Opa+AlphaMask)", 2},
                     viewportVtable);
         SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
@@ -395,23 +397,23 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         // the passes on the main scissor and viewport with the config's channel bytes
         PassKeyWords words;
         words.jobHintMode = 2;
-        words.passFlags = 0x4800000;
+        words.passFlags = PassWord::JobMaskQueue | PassWord::JobMaskSel80;
         switch (index) {
         case PassIndex::Deferred:
-            words.itemMask = 0x800, words.tableIndex = 0xe, words.passFlags = 0, words.pName = "Model(DeferredShading)";
+            words.itemMask = 0x800, words.tableIndex = 0xe, words.passFlags = PassWord::None, words.pName = "Model(DeferredShading)";
             break;
         case PassIndex::DepthSilhouette:
-            words.itemMask = 1, words.passByte = 4, words.tableIndex = 0xf, words.passFlags = 0x1002;
+            words.itemMask = 1, words.passByte = 4, words.tableIndex = 0xf, words.passFlags = PassWord::KeepClassMask | PassWord::BlendAlpha;
             words.pName = "Model(DepthSilhouette/ZOnly)";
             break;
         case PassIndex::AfterDepthSilhouette:
-            words.itemMask = 3, words.tableIndex = 0xf, words.passFlags = 0x800000;
+            words.itemMask = 3, words.tableIndex = 0xf, words.passFlags = PassWord::JobMaskQueue;
             words.pName = "Model(AfterDepthSilhouette/Opa+AlphaMask)";
             break;
         case PassIndex::Opa:
             words.itemMask = (flags3b24 & Flag3b24_OpaItemBit9) ? 0x80000200u : 0x80000000u;
             words.tableIndex = 0xf;
-            words.passFlags = (config.flags & RenderPassConfig::Flag_QueueSet13) ? 0x286800000ull : 0x86800000ull;
+                        words.passFlags = (config.flags & RenderPassConfig::Flag_QueueSet13) ? kOpaWord | PassWord::Unk33 : kOpaWord;
             words.pName = "Model(Opa+AlphaMask)";
             words.jobHintMode = 0;
             break;
@@ -419,7 +421,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
             words.itemMask = 0x10, words.tableIndex = 0xf, words.pName = "Model(XluDepthFill)";
             break;
         case PassIndex::XluSeal:
-            words.itemMask = 0x100, words.tableIndex = 0x12, words.passFlags = 0x4c00000, words.pName = "Model(XluSeal)";
+            words.itemMask = 0x100, words.tableIndex = 0x12, words.passFlags = PassWord::PassGroupUnk4 | PassWord::JobMaskQueue | PassWord::JobMaskSel80, words.pName = "Model(XluSeal)";
             break;
         case PassIndex::Xlu:
             words.itemMask = 0x80000000u, words.tableIndex = 0x14, words.pName = "Model(Xlu)", words.jobHintMode = 0;
@@ -447,7 +449,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     key.registeredMask = registered;
     if (queue.recordCount <= 0 || (queue.presentMask & key.itemMask) == 0) return;
     if ((passEnable[index] & PassEnable_Register) == 0) return;
-    if (key.passFlags & RenderPassKeyFlag::RegisterQueue) queue.registeredMask = registered | key.itemMask;
+    if (NN_UTIL_HAS_ANY(key.passFlags, PassWord::RegisterQueue)) queue.registeredMask = registered | key.itemMask;
     RenderPassEntry& passEntry = view.passes[index];
     passEntry.key = key;
     passEntry.flags = passEntry.flags | RenderPassEntryFlag::On;

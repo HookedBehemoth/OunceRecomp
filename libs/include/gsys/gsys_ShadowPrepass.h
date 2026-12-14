@@ -101,11 +101,17 @@ static_assert(sizeof(ShadowPrepassRecord) == sizeof(LightDirectionRecord));
 
 namespace scene {
 
+/// The pre-pass' resolutionMode: the depth it reads
+enum class ShadowPrepassResolution : s32 {
+    Full = 0,
+    Half = 1,   // the reduced depth
+};
+
 /// The receiver of the sun shadow's light direction, with the fields after it: the pre-pass' parameters (the "aglshpp"
 /// parameter object's values, named as its parameters are, each 0x20 bytes from +0x230)
 struct ReceiverWithMode : LightDirectionReceiver {
     u8 reserved250[0x18] = {};                      // (is_enable's value is the base's +0x248)
-    s32 depthKind = 0;                              // +0x268: resolutionMode: not 0: the reduced depth is read
+    ShadowPrepassResolution resolutionMode = ShadowPrepassResolution::Full;   // +0x268: not Full: the reduced depth is read
     u8 reserved26c[0x1c] = {};
     s32 screenSpaceBlurType = 0;                    // +0x288: not 0; 1: the picture is blurred
     u8 reserved28c[0x1c] = {};
