@@ -267,8 +267,7 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
     // The NVN texture flags of textures the CPU cannot read or write
     constexpr nn::gfx::NvnTextureFlags kNotByCpuFlags =
         nn::gfx::NvnTextureFlags::Compressible | nn::gfx::NvnTextureFlags::AdaptiveZcull |
-        nn::gfx::NvnTextureFlags::ZcullSupportStencil |
-        static_cast<nn::gfx::NvnTextureFlags>(0x1000); // (a bit NVN's header has no name for)
+        nn::gfx::NvnTextureFlags::ZcullSupportStencil | nn::gfx::NvnTextureFlags::DisableBothCompression;
     if (pSource == nullptr || pBuffer == nullptr || bufferSize == 0) return false;
     if (sourceRegion.width != region.width || sourceRegion.height != region.height) return false;
     if (sourceRegion.depth < 1 || region.depth < 1) return false;

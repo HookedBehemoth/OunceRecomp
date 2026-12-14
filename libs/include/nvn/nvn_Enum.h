@@ -430,6 +430,7 @@ enum class TextureFlags : u32 {
     Depth16PreferFastClear = 0x100,
     MinimalLayout = 0x200,
     ZcullSupportStencil = 0x400,
+    DisableBothCompression = 0x1000,
 };
 NN_UTIL_ENUM_FLAGS(TextureFlags)
 

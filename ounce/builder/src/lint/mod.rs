@@ -3,7 +3,8 @@
 //! the exit code is 1 when there is one, else "lint: ok".
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
 //!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include, the
-//!   round-ups to an alignment through nn::util's (util_BitUtil.h) alone;
+//!   round-ups to an alignment through nn::util's (util_BitUtil.h) alone, no raw number made an NVN format, flag,
+//!   target or other NVN enum's value (a cast of a literal, a literal in an integer named for one);
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
 //! - the C++ virtual calls (virtuals.rs): each on a class whose objects libs alone makes, tools/lint/host-virtuals.tsv;
 //! - the untyped names (untyped.rs): per libs file, the unk-named identifiers, void * parameters and loose prefixed
@@ -169,6 +170,78 @@ const HEAVY_STD_ALLOWED: [(&str, &[&str]); 12] = [
     ("include/nn/vfx/vfx_ValueSource.h", &["string_view"]),
 ];
 
+/// The NVN enums' names libs writes: nvn_Enum.h's enum classes (as nvn::X) and gfx_NvnObject.h's aliases of them (as
+/// nn::gfx::NvnX), from the checkout's headers
+fn nvn_enum_names(root: &Path) -> (Vec<String>, Vec<String>) {
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
+    let enums = re!(r"(?m)^\s*enum\s+class\s+(\w+)").captures_iter(&read("include/nvn/nvn_Enum.h")).map(|c| c[1].to_string()).collect();
+    let aliases = re!(r"(?m)^\s*using\s+(\w+)\s*=\s*(?:::)?nvn::\w+\s*;")
+        .captures_iter(&read("include/nn/gfx/gfx_NvnObject.h"))
+        .map(|c| c[1].to_string())
+        .collect();
+    (enums, aliases)
+}
+
+/// The raw numbers made NVN values (nvn-raw-number): an integer literal cast to an NVN enum (static_cast, a functional
+/// or C cast; through nvn::X, nn::gfx::NvnX or a file's own alias of one), and a number other than 0 stored in, or
+/// compared with, an integer that holds an NVN format, flags, target or swizzle (its name says so: nvnFormat,
+/// pNvnFormats[i], nvnFlags). Each is the enum's named value (nn::util::ToUnderlying of it for integer storage); a
+/// bit NVN's header has no name for gets one there. One line's text, comments taken out
+struct NvnRawNumbers {
+    cast: regex::Regex,
+    storage: &'static regex::Regex,
+}
+
+impl NvnRawNumbers {
+    const LIT: &'static str = r"(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*";
+
+    /// the rule for a file, which may name the enums through aliases of its own (using T = nn::gfx::NvnX;)
+    fn with(enums: &[String], aliases: &[String], local: &[String]) -> NvnRawNumbers {
+        let mut types = Vec::new();
+        if !enums.is_empty() {
+            types.push(format!(r"(?:::)?nvn::(?:{})", enums.join("|")));
+        }
+        if !aliases.is_empty() {
+            types.push(format!(r"(?:(?:::)?nn::gfx::)?(?:{})", aliases.join("|")));
+        }
+        types.extend(local.iter().cloned());
+        let t = if types.is_empty() { r"\b\B".to_string() } else { format!(r"(?:{})", types.join("|")) };
+        let lit = Self::LIT;
+        let cast = regex::Regex::new(&format!(
+            r"static_cast\s*<\s*{t}\s*>\s*\(\s*({lit})\s*\)|(?:^|[^\w:]){t}\s*[({{]\s*({lit})\s*[)}}]|\(\s*{t}\s*\)\s*({lit})\b"
+        ))
+        .unwrap();
+        let storage = re!(r"(?i)\b\w*nvn\w*(?:format|flags|target|swizzle)\w*\s*(?:\[[^\]]*\]\s*)?(?:==|!=|\|=|&=|=)\s*((?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*)");
+        NvnRawNumbers { cast, storage }
+    }
+
+    /// the file's own aliases of an NVN enum
+    fn local_aliases(text: &str, enums: &[String], aliases: &[String]) -> Vec<String> {
+        re!(r"(?m)^\s*using\s+(\w+)\s*=\s*(?:(?:::)?nn::gfx::|(?:::)?nvn::)(\w+)\s*;")
+            .captures_iter(text)
+            .filter(|c| enums.iter().chain(aliases).any(|n| *n == c[2]))
+            .map(|c| c[1].to_string())
+            .collect()
+    }
+
+    /// the line's raw numbers
+    fn find(&self, code: &str) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .cast
+            .captures_iter(code)
+            .filter_map(|c| c.iter().skip(1).flatten().next().map(|m| format!("{} cast to an NVN enum", m.as_str())))
+            .collect();
+        for c in self.storage.captures_iter(code) {
+            let n = &c[1];
+            if n.trim_start_matches(['0', 'x', 'X']).trim_end_matches(['u', 'U', 'l', 'L']).is_empty() {
+                continue;   // (0: none, the default)
+            }
+            out.push(format!("{n} stored as an NVN value"));
+        }
+        out
+    }
+}
+
 /// libs' own rules on libs/include and libs/src (paths relative to libs/)
 fn lint_sources(root: &Path) -> Vec<String> {
     let rules = [
@@ -194,6 +267,7 @@ fn lint_sources(root: &Path) -> Vec<String> {
     // (x + a - 1) & ~(a - 1), & (0 - a), & -a, & (~a + 1), and (x + 7) & ~7 of a constant
     let align_open = re!(r"\+\s*[\w.>:*]+(?:<[^>]*>)?\s*-\s*1u?(?:ll|ull|l)?\s*\)\s*&\s*(?:~|\(\s*0u?\s*-|-\s*\w|\(\s*~\w+\s*\+\s*1)|\+\s*(?:0x[0-9a-fA-F]*[fF]|[137])u?(?:ll|ull|l)?\s*\)\s*&\s*~");
     let heavy_std = re!(r"#\s*include\s*<(algorithm|atomic|bitset|cmath|math\.h|deque|functional|iterator|list|map|memory|mutex|set|string|string_view|unordered_map|vector)>");
+    let (nvn_enums, nvn_aliases) = nvn_enum_names(root);
     let mut errors = Vec::new();
     for base in ["include", "src"] {
         for path in walk(&root.join(base), &["h", "hpp", "cpp"]) {
@@ -202,8 +276,12 @@ fn lint_sources(root: &Path) -> Vec<String> {
             let in_gfx_or_nvn = matches!(parts.get(1), Some(&("gfx" | "nvn" | "ounce"))) || parts.starts_with(&["include", "nn", "gfx"]);
             let allowed_std = HEAVY_STD_ALLOWED.iter().find(|(p, _)| *p == rel).map_or(&[][..], |(_, s)| *s);
             let text = read_utf8(&path);
+            let nvn_raw = NvnRawNumbers::with(&nvn_enums, &nvn_aliases, &NvnRawNumbers::local_aliases(&text, &nvn_enums, &nvn_aliases));
             for (n, line) in splitlines(&text).into_iter().enumerate() {
                 let lineno = n + 1;
+                for what in nvn_raw.find(line.split("//").next().unwrap_or("")) {
+                    errors.push(format!("{rel}:{lineno}: [nvn-raw-number] {what}: name it with the NVN enum's value (nvn_Enum.h; nn::util::ToUnderlying for integer storage)"));
+                }
                 for r in &rules {
                     if r.re.is_match(line) {
                         errors.push(format!("{rel}:{lineno}: [{}] {}", r.name, r.msg));
@@ -419,6 +497,40 @@ mod tests {
                 "src/a/a.cpp:2: [no-a64-shims] AArch64 shim not allowed",
                 "src/a/a.cpp:3: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h",
                 "src/a/a.cpp:3: [no-nvn-outside-gfx] use nn::gfx instead of nvn",
+            ]
+        );
+    }
+
+    #[test]
+    fn nvn_raw_numbers() {
+        let t = TempDir::new("nvnraw");
+        t.put("libs/include/nvn/nvn_Enum.h", "namespace nvn {\nenum class Format : u32 {\n    None = 0,\n};\nenum class TextureFlags : u32 {};\n}\n");
+        t.put("libs/include/nn/gfx/gfx_NvnObject.h", "namespace nn::gfx {\nusing NvnFormat = ::nvn::Format;\nusing NvnTextureFlags = ::nvn::TextureFlags;\n}\n");
+        t.put(
+            "libs/src/gfx/a.cpp",
+            "using Flags = nn::gfx::NvnTextureFlags;
+desc.format = static_cast<nn::gfx::NvnFormat>(0x29);
+const auto f = Flags(8u) | Flags::None;   // static_cast<NvnFormat>(1) in a comment
+SetFormat(&view, (::nvn::Format)3);
+texture.shape.nvnFormat = 0x29;
+if (pNvnFormats[i] != 0x25) return;
+u16 nvnFormat = 0;
+desc.format = static_cast<nn::gfx::NvnFormat>(shape.nvnFormat);
+const u32 n = static_cast<u32>(nn::gfx::NvnFormat::None) + 4;
+nn::gfx::NvnTextureFlags flags = nn::gfx::NvnTextureFlags{0};
+",
+        );
+        let e = lint_sources(&t.0.join("libs"));
+        let msg = "name it with the NVN enum's value (nvn_Enum.h; nn::util::ToUnderlying for integer storage)";
+        assert_eq!(
+            e,
+            [
+                format!("src/gfx/a.cpp:2: [nvn-raw-number] 0x29 cast to an NVN enum: {msg}"),
+                format!("src/gfx/a.cpp:3: [nvn-raw-number] 8u cast to an NVN enum: {msg}"),
+                format!("src/gfx/a.cpp:4: [nvn-raw-number] 3 cast to an NVN enum: {msg}"),
+                format!("src/gfx/a.cpp:5: [nvn-raw-number] 0x29 stored as an NVN value: {msg}"),
+                format!("src/gfx/a.cpp:6: [nvn-raw-number] 0x25 stored as an NVN value: {msg}"),
+                format!("src/gfx/a.cpp:10: [nvn-raw-number] 0 cast to an NVN enum: {msg}"),
             ]
         );
     }
