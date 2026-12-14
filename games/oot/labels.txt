@@ -841,7 +841,7 @@
 8051dd50 model_unit_shape_item_set       # docs/graphics/injection.md "What makes a model draw": (mu, item, index, record) stores the item, copies its pass slots, rebuilds the visible list h[mu+0x24] / [mu+0x30]
 8051df30 shape_item_create_b             # (model unit, shape index, x2) a shape item of vtable 0x84c324d0 (drawer +0x58 draw_occlusion_gated_b), h[+0x5c] instance count 1, via model_unit_shape_item_set # ? the class's role (instanced models, I)
 8051e680 model_unit_bind_block            # (unit, kind, block, 0): actor_model_group_init binds its bones' block as kind 3
-8051f560 model_shape_pass_bits_build      # hr/model.cpp: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries ; hr/model.cpp: entry +4 bits 6-10 become pass bits 0x20000 / 0x40000 / 0x80000 / 0x100000 / 0x200000
+8051f560 model_shape_pass_bits_build      # libs/include/gsys/gsys_ShapeCull.h BuildShapePassBits (GUEST_REPLACE): the materials' pass bits and view entries where a material asks for its rebuild (bits 6-17 of its flags pass bits 0x20000-0x10000000), the shape items' kinds, the set's summary (+0x24), pass flags (+0x2a) and cull bits (+0x2c)
 805203a0 material_param_type_size         # libs/src/gsys/gsys_ModelUnit.cpp GetParamTypeSize
 805203f0 model_material_fade_set          # libs/src/gsys/gsys_ModelUnit.cpp: (alpha, _, unit, material, on) the view parameter in every view, state bit 22
 80520520 model_view_alpha_set             # libs/src/gsys/gsys_ModelUnit.cpp: (alpha, set, unit, material or -1, view or -1) through the unit's +0x198
@@ -1687,6 +1687,7 @@
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
+80d12740 model_unit_view_param_get        # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetViewParamOwn (GUEST_REPLACE): the model unit's +0x190, a material's view parameter in a view (its shading's viewParam, the view's component; 1 without one)
 80d30ce0 agl_render_manager_create        # libs/include/agl/agl_SystemInit.h: the render manager's (agl::driver::GraphicsDriverMgr) createInstance (0xe18 bytes, [GOT 0x84ca2d60])
 80d31be0 gsys_picture_settings_create     # libs/include/gsys/gsys_SystemTask.h: the picture settings' createInstance (gsys::s_pPictureSettings)
 80d31e10 gsys_pipeline_manager_create     # libs/include/gsys/gsys_SystemTask.h: the render pipelines' manager's createInstance (gsys::s_pPipelineManager)

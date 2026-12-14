@@ -421,7 +421,11 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL(0x30) s32 GetBoneCount() const;
     GUEST_VIRTUAL(0x40) s32 FindBone(const char* const* ppName) const;   // -1: none
     GUEST_VIRTUAL(0x78) void CalcBoneWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, s32 bone) const;   // model_bone_world_matrix_get
-    GUEST_VIRTUAL(0x190) f32 GetModelScale(u32 a, u32 b) const;
+    /// A material's view parameter in a view (its shading's view parameter, the view's component; 1 without one),
+    /// devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x190, model_unit_view_param_get, GetViewParamOwn) f32 GetViewParam(s32 material, s32 view) const;
+    /// The class's own: model_unit_view_param_get
+    GUEST_REPLACE(model_unit_view_param_get) f32 GetViewParamOwn(s32 material, s32 view) const;
     /// Its count of shape items (a model without shapes: of its own items), as the record loop reads it
     GUEST_VIRTUAL_DEFAULT(0x1e8, model_shape_item_count, GetShapeItemCountOwn) u32 GetShapeItemCount() const;
     /// The class's own: model_shape_item_count

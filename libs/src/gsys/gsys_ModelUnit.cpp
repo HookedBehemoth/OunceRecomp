@@ -1,5 +1,7 @@
 #include "gsys/gsys_ModelBlocks.h"
 #include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_ShapeCull.h"
 
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_Memory.h"
@@ -193,8 +195,8 @@ MaterialPass CalcMaterialPass(const MaterialSetEntry& m) {
     return out;
 }
 
-void BuildViewEntry(PassMaterialSet& set, PassUnit& unit, u64 k, u32 v, const MaterialPass& mp,
-                    u8 cascadeAny) {
+template <typename Unit>
+void BuildViewEntry(PassMaterialSet& set, const Unit& unit, u64 k, u32 v, const MaterialPass& mp, u8 cascadeAny) {
     MaterialSetEntry& m = set.pMaterials[k];
     MaterialViewEntry& e = set.pViews[k * set.viewCount + v];
     const u32 ef = e.flags;
@@ -275,6 +277,19 @@ void BuildViewEntry(PassMaterialSet& set, PassUnit& unit, u64 k, u32 v, const Ma
         if ((ef >> b) & 1u) pass |= 1u << (b - ViewEntryFlag::PassFirstBit + kPassFirstFlagBit);
     }
     if ((ef & kViewPassFlagsMask) != 0) e.passBits = pass;
+}
+
+// The model's shape items of the material: their kind, and their models' view caches rebuilt
+void MarkMaterialShapes(ModelUnit& unit, u64 k, u16 kind) {
+    const s32 n = static_cast<s32>(unit.GetShapeItemCount());
+    if (n < 1) return;
+    for (s32 i = 0; i != n; ++i) {
+        ShapeListItem* pItem = unit.GetShapeItem(i);
+        if (pItem == nullptr || k != pItem->materialIndex) continue;
+        pItem->keyHigh = static_cast<u16>((pItem->keyHigh & ShapeKindKeep) | kind);
+        if (pItem->pModel == nullptr) continue;
+        if (PassMaterialSet* pOther = pItem->pModel->pMaterialSet) pOther->RebuildViewCaches();
+    }
 }
 
 void MarkMaterialShapes(PassUnit& unit, u64 k, u16 kind) {
@@ -431,9 +446,11 @@ u64 GetParamTypeSize(u32 type) {
     return idx < 3u ? kSrtSizes[idx] : 0ull;
 }
 
-f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view) {
-    const s64 k = material;
-    const Material& mat = unit.ppMaterials ? *unit.ppMaterials[k] : unit.pMaterials[k];
+namespace {
+
+// A material's view parameter in a view: its component of the shading's view parameter (the first past its
+// components), 1 without one
+f32 ReadMaterialViewParam(const Material& mat, s32 view) {
     const s16 index = mat.pShading->pParams->viewParam;
     if (index == -1) return 1.0f;
     const MaterialParamRecord& rec = (*mat.pShading->ppTable)->pRecords[index];
@@ -445,6 +462,15 @@ f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view) {
     nn::util::CopyMemory(&value, at, 4);
     return value;
 }
+
+}  // namespace
+
+f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view) {
+    const s64 k = material;
+    return ReadMaterialViewParam(unit.ppMaterials ? *unit.ppMaterials[k] : unit.pMaterials[k], view);
+}
+
+f32 ModelUnit::GetViewParamOwn(s32 material, s32 view) const { return ReadMaterialViewParam(*GetMaterial(material), view); }
 
 bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value) {
     const Material& mat = *unit.GetMaterial(material);
@@ -464,7 +490,12 @@ bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value)
     return true;
 }
 
-void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit) {
+namespace {
+
+// The materials' pass bits and view entries where a material asks for its rebuild, the shapes' kinds, then the set's
+// summary, cull bits and pass flags
+template <typename Unit>
+void BuildPassBits(PassMaterialSet& set, Unit& unit) {
     const u32 n = set.materialCount;
     set.summary = 0;
     set.passFlagsAny = 0;
@@ -504,6 +535,12 @@ void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit) {
         set.passFlagsAny |= m.passFlags;
     }
 }
+
+}  // namespace
+
+void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel) { BuildPassBits(*pSet, *pModel); }
+
+void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit) { BuildPassBits(set, unit); }
 
 void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box[6]) {
     const ModelInfo& info = *unit.pInfo;

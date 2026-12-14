@@ -146,7 +146,7 @@ GUEST_CALL(shape_world_write_units) void WriteWorldUnits(void* pPart, u32 copy);
 /// A material's block copy (ring copy copy)
 GUEST_CALL(ubo_material_copy_write) void WriteMaterialCopy(Material* pMaterial, u32 copy);
 /// The material set's pass bits from the model's materials
-GUEST_CALL(model_shape_pass_bits_build) void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel);
+GUEST_REPLACE(model_shape_pass_bits_build) void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel);
 /// A shape's slice of the geometry cull's block for a view (GeometryCullingMgr; the pipeline's +0x3b78)
 GUEST_CALL(cull_geometry_slot_alloc)
 void AllocGeometrySlot(const void* pManager, const void* pObject, u32 view, s32 lod, u32 one, u32 used);

@@ -165,7 +165,7 @@ void BoneEmissionModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo& info) {
             for (u32 i = 0; i < count; ++i) {
                 const ModelUnit* pSkeleton = GetSkeleton(m_pModels->At(i).pModel);
                 if (pSkeleton == nullptr) continue;
-                const f32 scale = pSkeleton->GetModelScale(0, 0);
+                const f32 scale = pSkeleton->GetViewParam(0, 0);
                 m_Scales[i] = m_pModels->At(i).scale * scale;
             }
         }
@@ -236,7 +236,7 @@ bool BoneEmissionModule::PlaceOnBone(s32 index, const BoneModelList& models, Bon
         if (modelIndex < kMaxModels && kept >= 0.0f) {
             pOut->scale = kept;
         } else {
-            const f32 scale = pSkeleton->GetModelScale(0, 0);
+            const f32 scale = pSkeleton->GetViewParam(0, 0);
             pOut->scale = models.At(modelIndex).scale * scale;
         }
     }
