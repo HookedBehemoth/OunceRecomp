@@ -32,7 +32,7 @@ void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
     agl::record::SetConstantVec4(program, holder, DrawTextureConstant::PosMtx, ones);
     agl::record::SetConstantVec4(program, holder, DrawTextureConstant::TexMtx, ones);
     agl::record::BindTexture(program, holder, 0,
-                             *static_cast<agl::TextureSamplerData*>(const_cast<void*>(gsys::scene::GetSystemTextures().pFluid)));
+                             *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(quad, holder);
     agl::record::BindVertexBuffers(quad, holder);

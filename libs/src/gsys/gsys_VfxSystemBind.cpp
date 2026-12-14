@@ -251,7 +251,7 @@ private:
         if (m_pScene->pFluid == nullptr) return;
         const ColorCopyPass::Fluid& fluid = *m_pScene->pFluid;
         const auto& view = reinterpret_cast<const FluidView&>(At(fluid.pViews, fluid.viewCount, m_Camera.viewIndex));
-        const void* pNone = scene::GetSystemTextures().pFluid;
+        const void* pNone = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
         const bool hasDensity = fluid.isOn == 1 && (fluid.flags & ColorCopyPass::Fluid::Flag_NoDensity) == 0;
         BindComputeTexture(hasDensity ? &view.densitySampler : pNone, TextureSlot::FluidDensity);
         BindComputeTexture((fluid.isOn & 1) != 0 ? &view.velocitySampler : pNone, TextureSlot::FluidVelocity);
@@ -260,7 +260,7 @@ private:
     void BindFogPrepass() {
         if (m_pScene == nullptr || m_pScene->pDispatchSource == nullptr) return;
         const SceneDispatchSource& source = *m_pScene->pDispatchSource;
-        const void* pSampler = scene::GetSystemTextures().pLight;
+        const void* pSampler = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
         if (source.IsOn()) {
             const SceneDispatchSource::View& view = source.GetView(m_Camera.viewIndex);
             if (view.pTextureB != nullptr) pSampler = &view.samplerC;

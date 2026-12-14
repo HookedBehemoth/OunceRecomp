@@ -21,7 +21,7 @@ constexpr u32 kWaterSurfaceBits = 0x1f;
 
 void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                        u32 methodA, u32 methodB, VfxViewKind kind, VfxManager* pMgr,
-                       const VfxPrimitiveTextures& prims) {
+                       const agl::PrimitiveTextures& prims) {
     if (pMgr && nn::util::HasAny(pMgr->flags, VfxManagerFlag::NoViewMethods)) return;
     if (!drawView) {
         VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodA, 0, nullptr, VfxViewKind::None, pMgr, pMgr);
@@ -62,20 +62,20 @@ void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx) {
 void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind, const f32 viewRows[3][4],
                            const f32 projection[4][4], const VfxCullCamera* pCamera, s32 cullPlaneSetIndex) {
     DrawVfxViewKindMethod(view, pGfx, method, kind, viewRows, projection, pCamera, cullPlaneSetIndex,
-                          static_cast<VfxManager*>(scene::GetVfxManager()), *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures));
+                          s_pVfxManager, *agl::s_pPrimitiveTextures);
 }
 
 void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
                            const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
-                           s32 cullPlaneSetIndex, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+                           s32 cullPlaneSetIndex, VfxManager* pMgr, const agl::PrimitiveTextures& prims) {
     if (!view.IsVfxEnabled() || !pMgr) return;
     const u32 mask = 1u << (method & 31u);
     if ((pMgr->methodEnable & mask) == 0) return;
     if (!ViewHasEmitters(*pMgr, *view.pShadowHolder, mask)) return;
 
     const s32 core = static_cast<s32>(engine::WorkerIndex());
-    pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pWhite2D->descriptorSlot)));
-    pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pDepth32->descriptorSlot)));
+    pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.Get(agl::PrimitiveTexture::White2D)->textureId)));
+    pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.Get(agl::PrimitiveTexture::Depth32_1)->textureId)));
 
     if ((pMgr->methodEnable & mask) == 0) return;
     const VfxGroupSet* pGroups = view.pShadowHolder;
@@ -123,9 +123,9 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
         cb.eye[i] = nn::util::math::fma(-cb.view[2][i], cb.view[2][3], nn::util::math::fma(-cb.view[0][i], cb.view[0][3], -cb.view[1][3] * cb.view[1][i]));
     }
 
-    const VfxPrimitiveTexture* pDepth = prims.pDepth32;
-    cb.width = static_cast<f32>(nn::util::Max<u32>(pDepth->width, 1u));
-    cb.height = static_cast<f32>(pDepth->type == 3 ? pDepth->height : nn::util::Max<u32>(pDepth->height, 1u));
+    const agl::DynamicTextureShape& depth = prims.Get(agl::PrimitiveTexture::Depth32_1)->shape;
+    cb.width = static_cast<f32>(nn::util::Max<u32>(depth.width, 1u));
+    cb.height = static_cast<f32>(depth.type == 3 ? depth.height : nn::util::Max<u32>(depth.height, 1u));
     if (pCamera) {
         cb.nearPlane = pCamera->nearZ;
         cb.farPlane = pCamera->farZ;
@@ -141,12 +141,12 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
 }
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
-                           VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+                           VfxManager* pMgr, const agl::PrimitiveTextures& prims) {
     DrawVfxMethodPair(holder, pGfx, view, drawView, VfxDrawMethod_20, VfxDrawMethod_FogPrePassHalf, VfxViewKind::Methods14And15, pMgr, prims);
 }
 
 void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
-                           VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+                           VfxManager* pMgr, const agl::PrimitiveTextures& prims) {
     DrawVfxMethodPair(holder, pGfx, view, drawView, VfxDrawMethod_17, VfxDrawMethod_18, VfxViewKind::Methods11And12, pMgr, prims);
 }
 
@@ -157,7 +157,7 @@ void WaitForEffectLists(agl::DrawHolder& holder) {
 }
 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
-                      u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+                      u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const agl::PrimitiveTextures& prims) {
     drawer.CheckCallbacks();
     if (drawer.preDraw != engine::GuestCode{}) WaitForEffectLists(*reinterpret_cast<agl::DrawHolder*>(pGfx));
 
@@ -182,7 +182,7 @@ void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const V
 
 void DrawVfxWaterPassEntry(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views,
                            VfxDrawView& view, u32 index, VfxPassContext& passCtx, const VfxManager& gateMgr,
-                           VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+                           VfxManager* pMgr, const agl::PrimitiveTextures& prims) {
     if (passCtx.passKey == 1) {
         VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_SceneOpaque, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
         VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_SceneMask, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);

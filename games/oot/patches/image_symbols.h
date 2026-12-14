@@ -276,7 +276,7 @@ IMAGE_ALIAS(0x84eb0f80, gsys::s_pProbeManager);       /* the probes' module (GOT
 IMAGE_ALIAS(0x84eb0f20, gsys::s_pLightProbeStorage);  /* the scene's probe storage, f_80c5c450's (GOT slot 0x84cd92d8) */
 IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);
 IMAGE_ALIAS(0x84ea2840, gsys::s_pSystemPrograms);
-IMAGE_DATA(0x84ea1ba8, void *, hr_pSystemTextures);
+IMAGE_ALIAS(0x84ea1ba8, agl::s_pPrimitiveTextures);
 IMAGE_DATA(0x84e9f2b0, void *, hr_pDrawTreeTag);
 IMAGE_ALIAS(0x84e9f320, agl::s_FrameMeter);           /* a sead singleton the frame body reads (GOT slot 0x84cb4840) */
 IMAGE_ALIAS(0x84e415f0, agl::s_TickFrequency);        /* the tick frequency's static, and its guard */

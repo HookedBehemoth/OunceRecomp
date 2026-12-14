@@ -152,6 +152,27 @@ enum class PrimitiveTexture : s32 {
     Depth32_0, Depth32_1, DepthShadow, DepthShadow_0, DepthShadowArray, DepthShadowArray_0, DepthShadowCube, DepthShadowCube_0,
     Count
 };
+/// The engine's primitive textures' table (agl_system_textures_create makes it), and after them the materials' system
+/// textures
+struct PrimitiveTextures {
+    /// A material's system texture (only its view's id is read)
+    struct MaterialTexture {
+        u8 reserved00[0x98] = {};
+        s32 viewId = -1;   // +0x98
+    };
+    static constexpr s32 MaterialTextureCount = 0x17;
+
+    u8 reserved00[8] = {};
+    TextureSamplerData* pTextures[static_cast<s32>(PrimitiveTexture::Count)] = {};   // +0x008
+    const MaterialTexture* pMaterialTextures[MaterialTextureCount] = {};            // +0x108
+
+    TextureSamplerData* Get(PrimitiveTexture texture) const { return pTextures[static_cast<s32>(texture)]; }
+};
+static_assert(NN_OFFSETOF(PrimitiveTextures, pTextures) == 0x8);
+static_assert(NN_OFFSETOF(PrimitiveTextures, pMaterialTextures) == 0x108);
+static_assert(NN_OFFSETOF(PrimitiveTextures::MaterialTexture, viewId) == 0x98);
+__attribute__((weak)) extern const PrimitiveTextures* const s_pPrimitiveTextures;
+
 /// One of them; null before the engine has made them
 TextureSamplerData* GetPrimitiveTexture(PrimitiveTexture texture);
 

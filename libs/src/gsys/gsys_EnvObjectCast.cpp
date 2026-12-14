@@ -29,6 +29,6 @@ s16 EnvObject::GetAmbientLightType() { return GetTypeIndex(engine::pEnvIndexAmbi
 s16 EnvObject::GetHemisphereLightType() { return GetTypeIndex(engine::pEnvIndexHemisphereLight); }
 s16 EnvObject::GetFogType() { return GetTypeIndex(engine::pEnvIndexFog); }
 
-VfxManager* GetPipelineVfxManager() { return static_cast<VfxManager*>(hr_pVfxManager); }
+VfxManager* GetPipelineVfxManager() { return s_pVfxManager; }
 
 }  // namespace gsys

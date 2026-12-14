@@ -587,7 +587,7 @@ struct CubeManager {
 
     void SetupFrame(const CubeFrameConstants& constants);
     /// The texture the faces' views have in a slot
-    void SetSystemTexture(u32 slot, const gsys::SlotTextureView* pTexture) {
+    void SetSystemTexture(u32 slot, const TextureSamplerData* pTexture) {
         systemTextureSources[slot] = reinterpret_cast<u64>(pTexture);
     }
 };

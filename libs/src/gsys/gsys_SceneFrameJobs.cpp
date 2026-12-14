@@ -163,7 +163,7 @@ void UpdateProbes(RmScene& scene, RenderPipeline& pipeline) {
     }
     TellLightChanges(scene);
     scene.pViewBlocks->BeginFrame(pipeline);
-    pipeline.pProbes->SetSystemTexture(SystemTextureSlot::kUnk16, GetSystemTextures().pSlot16);
+    pipeline.pProbes->SetSystemTexture(SystemTextureSlot::kUnk16, agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D));
 }
 
 void UpdateStars(RmScene& scene, const RenderPipeline& pipeline, f32 frameStep) {

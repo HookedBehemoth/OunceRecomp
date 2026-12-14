@@ -125,12 +125,6 @@ struct DemoPlayer {
 static_assert(NN_OFFSETOF(DemoPlayer, ppDemos) == 0xeb8);
 static_assert(NN_OFFSETOF(DemoPlayer, current) == 0xf18);
 
-struct SystemTextures {
-    u8 reserved00[0x20] = {};
-    const SlotTextureView* pProbeTexture = nullptr;   // +0x20
-};
-static_assert(NN_OFFSETOF(SystemTextures, pProbeTexture) == 0x20);
-
 struct PictureSettings {
     u8 reserved00[8] = {};
     u16 changes = 0;                       // +0x08
@@ -451,10 +445,9 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     pipeline.jobFlags3b15 |= RenderPipeline::Flag3b14_CopyClocks >> 8;
     if (agl::env::CubeManager* pProbes = pipeline.pProbes) {
         const SlotSource& source = *scene.pSlotSource;
-        const auto& system = *static_cast<const SystemTextures*>(hr_pSystemTextures);
         const StaticShadowDraw& staticShadow = pipeline.shadowModule.staticShadowDraw;
-        pProbes->SetSystemTexture(4, reinterpret_cast<const SlotTextureView*>(&staticShadow.sampler));
-        pProbes->SetSystemTexture(26, (source.flags & SlotSource::Flag_OwnTexture) != 0 ? &source.texture : system.pProbeTexture);
+        pProbes->SetSystemTexture(4, &staticShadow.sampler);
+        pProbes->SetSystemTexture(26, (source.flags & SlotSource::Flag_OwnTexture) != 0 ? &source.texture : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2DArray));
     }
     SortGridObjects(*scene.pAf8);
     DoRestarts(scene);

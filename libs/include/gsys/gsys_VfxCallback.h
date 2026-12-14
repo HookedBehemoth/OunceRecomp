@@ -27,7 +27,6 @@ struct RmViewShadowWords;
 struct VfxManager;
 struct VfxViewBlock;
 
-__attribute__((weak)) extern const VfxManager* const s_pVfxManager;
 
 inline constexpr u64 VfxBlendStateOffsets[5] = {0xef18u, 0xef40u, 0u, 0u, 0xef68u};
 inline constexpr u64 VfxBlendPassMask = 0x80c00108ull;

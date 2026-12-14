@@ -165,17 +165,19 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
 namespace {
 
 /// Slot 22's texture: the scene object's own, else the system default the context's owner picks (null: none)
-const SlotTextureView* GetSlot22Texture(const RmScene& scene, const agl::env::CubeManager* pProbes,
-                                        const SystemTextureSet& systemTextures) {
+const agl::TextureSamplerData* GetSlot22Texture(const RmScene& scene, const agl::env::CubeManager* pProbes,
+                                        const agl::PrimitiveTextures& systemTextures) {
     if ((scene.pCubeProbe->flags & agl::env::CubeCopyFlag::kEnabled) != 0) return scene.pCubeProbe->pTexture;
     if (pProbes == nullptr) return nullptr;
-    return systemTextures.pSlot22[(pProbes->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0 ? 1 : 0];
+    // (BlackCubeArray follows BlackCube)
+    const s32 second = (pProbes->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0 ? 1 : 0;
+    return systemTextures.pTextures[static_cast<s32>(agl::PrimitiveTexture::BlackCube) + second];
 }
 
 }  // namespace
 
 void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
-                             RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures) {
+                             RmViewRecord& view, const EnvWaterSurface& surface, const agl::PrimitiveTextures& systemTextures) {
     const RmSkyGround& sky = *scene.pSkySource;
     if ((sky.flags & RmSkyGround::Flag_Copy) != 0 && (sky.flags & (RmSkyGround::Flag_Unk5 | RmSkyGround::Flag_Fog)) != 0) {
         view.SetTexture(SystemTextureSlot::kUser0, &sky.pFogSettings->texture);
@@ -187,13 +189,13 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
 
     const u32 viewIndex = view.viewSlot;
     const bool simStopped = surface.timer <= 0.0f;
-    const SlotTextureView* pSimTexture = systemTextures.pWaterSim;
+    const agl::TextureSamplerData* pSimTexture = systemTextures.Get(agl::PrimitiveTexture::Black2D);
     if (!simStopped) pSimTexture = &surface.pRecords[viewIndex < surface.viewCount ? viewIndex : 0].output;
     if (!simStopped || pSimTexture != nullptr) view.SetTexture(SystemTextureSlot::kGbufferShadow, pSimTexture);
-    if (systemTextures.pSlot16 != nullptr) view.SetTexture(SystemTextureSlot::kUnk16, systemTextures.pSlot16);
+    if (const agl::TextureSamplerData* pWhite = systemTextures.Get(agl::PrimitiveTexture::White2D)) view.SetTexture(SystemTextureSlot::kUnk16, pWhite);
 
     if ((source.flags & SlotSource::Flag_NoSlot22) == 0) {
-        const SlotTextureView* pTexture = GetSlot22Texture(scene, pProbes, systemTextures);
+        const agl::TextureSamplerData* pTexture = GetSlot22Texture(scene, pProbes, systemTextures);
         if (pTexture != nullptr) view.SetTexture(SystemTextureSlot::kUnk22, pTexture);
     }
 
@@ -201,7 +203,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
     view.SetTexture(SystemTextureSlot::kUnk14, &bd8.pEntries[viewIndex < bd8.count ? viewIndex : 0].pTexture->view);
 
     const bool ownTexture = (source.flags & SlotSource::Flag_OwnTexture) != 0;
-    const SlotTextureView* pSlot26 = ownTexture ? &source.texture : systemTextures.pSlot26;
+    const agl::TextureSamplerData* pSlot26 = ownTexture ? &source.texture : systemTextures.Get(agl::PrimitiveTexture::Black2DArray);
     if (pSlot26 != nullptr) view.SetTexture(SystemTextureSlot::kUnk26, pSlot26);
 }
 

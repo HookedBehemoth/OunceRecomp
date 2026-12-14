@@ -183,10 +183,8 @@ public:
     }
 
 private:
-    static VfxManager& GetVfx() { return *static_cast<VfxManager*>(hr_pVfxManager); }
-
     static bool HasEffects() {
-        const VfxManager& vfx = GetVfx();
+        const VfxManager& vfx = *s_pVfxManager;
         if ((vfx.methodEnable & kVfxMethodMask) == 0) return false;
         if (vfx.pSystem->HasGroupEmitters(0, kVfxMethodMask)) return true;
         const s32 lastGroup = vfx.pSystem->GetLastGroup();
@@ -273,7 +271,7 @@ private:
 
     /// The effects' emitters that draw into the mask
     void DrawEffects(const agl::record::Size& size) {
-        VfxManager& vfx = GetVfx();
+        VfxManager& vfx = *s_pVfxManager;
         auto& depths = reinterpret_cast<agl::DepthBufferDraw&>(m_Entry.depthBuffer);
         const auto& sampler = depths.levels[kQuarterSize].kinds[agl::DepthLevel::Raw].samplers[agl::DepthLevel::Sampler_A];
         const s64 depthId = agl::record::GetShown(&sampler).textureId;

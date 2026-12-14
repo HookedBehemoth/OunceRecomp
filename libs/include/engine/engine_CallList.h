@@ -253,7 +253,6 @@
     ENGINE_SLOT(pFoliageObjectDispatch) \
     ENGINE_SLOT(pLayerRenderer) \
     ENGINE_SLOT(pPipelineManager) \
-    ENGINE_SLOT(pVfxManager) \
     ENGINE_SLOT(pRenderManager) \
     ENGINE_SLOT(pDynamicTextures) \
     ENGINE_SLOT(pDisplayRenderer) \
@@ -269,5 +268,4 @@
     ENGINE_SLOT(pEventManager) \
     ENGINE_SLOT(pPictureSettings) \
     ENGINE_SLOT(pSceneStorage) \
-    ENGINE_SLOT(pSystemTextures) \
     ENGINE_SLOT(pDrawTreeTag)

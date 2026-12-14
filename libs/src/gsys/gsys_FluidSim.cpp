@@ -145,7 +145,7 @@ void Simulation::BindAreaTextures(const agl::ShaderProgram& program) {
     const auto& textures = m_Fluid.areaTextures[area < EnvFluid::AreaCount ? area : 0];
     for (u32 i = 0; i < EnvFluid::DrawnTextureCount; ++i) {
         const bool isThere = textures[i].isThere > 0;
-        BindTexture(program, Texture_Area + i, isThere ? static_cast<const void*>(&textures[i].sampler) : scene::GetSystemTextures().pFluid);
+        BindTexture(program, Texture_Area + i, isThere ? static_cast<const void*>(&textures[i].sampler) : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));
     }
 }
 
@@ -154,7 +154,7 @@ void Simulation::BindSources(const agl::ShaderProgram& program) {
     BindTexture(program, Texture_FogState, &m_View.fogStateSampler);
     BindTexture(program, Texture_Height, m_pHeightMap);
     constexpr usize kNoiseSampler = 0xf8;
-    BindTexture(program, Texture_Noise, IsCleared() ? scene::GetSystemTextures().pFluid : m_Fluid.pNoise + kNoiseSampler);
+    BindTexture(program, Texture_Noise, IsCleared() ? static_cast<const void*>(agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D)) : m_Fluid.pNoise + kNoiseSampler);
     BindAreaTextures(program);
 }
 

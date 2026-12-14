@@ -429,17 +429,6 @@ void BindShapeInputs(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s
     }
 }
 
-/// The system's textures (from their table)
-struct SystemTextures {
-    struct Texture {
-        u8 reserved00[8] = {};
-        u8 reserved08[0x90] = {};
-        s32 viewId = -1;             // +0x98
-    };
-    u8 reserved000[0x108] = {};
-    const Texture* pTextures[0x17] = {};   // +0x108
-};
-static_assert(NN_OFFSETOF(SystemTextures::Texture, viewId) == 0x98);
 
 void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, const ProgramTextures& textures,
                           bool overridden) {
@@ -448,8 +437,7 @@ void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, c
         if (overridden) {
             const ProgramTextures::Entry& entry = textures.entries[i];
             const u16 samplerId = static_cast<u16>(textures.pSamplers->pIds[entry.index]);
-            const auto* pSystem = static_cast<const SystemTextures*>(hr_pSystemTextures);
-            agl::BindTextureIds(holder.pCommands, entry.location, pSystem->pTextures[kSystemTexture]->viewId, samplerId);
+            agl::BindTextureIds(holder.pCommands, entry.location, agl::s_pPrimitiveTextures->pMaterialTextures[kSystemTexture]->viewId, samplerId);
             continue;
         }
         textures.BindMaterialTexture(holder, material, i);

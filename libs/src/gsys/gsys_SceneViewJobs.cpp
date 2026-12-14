@@ -145,7 +145,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         scene.pDofSettings->UpdateView(viewIndex, UpdateDofFovy(scene, pipeline, camera.frustum.fovy));
         break;
     case ViewJob_SystemTextures:
-        WriteViewSystemSlotsEnv(*scene.pSlotSource, scene, pipeline.pProbes, view, *scene.pWaterSurface, GetSystemTextures());
+        WriteViewSystemSlotsEnv(*scene.pSlotSource, scene, pipeline.pProbes, view, *scene.pWaterSurface, *agl::s_pPrimitiveTextures);
         break;
     case ViewJob_Cascades: {
         RmCascadeOwner& cascades = *scene.pCascades;

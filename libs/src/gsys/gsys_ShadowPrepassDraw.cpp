@@ -122,7 +122,7 @@ void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
     ShadowPrepassValues& values = m_Record.values;
     values.staticUnk140 = isOn ? shadow.esmExponent : 0.0f;
     values.staticUnk14c = isOn ? shadow.unkE28 : 0.0f;
-    const void* pMap = isOn ? &draw.sampler : scene::GetSystemTextures().pShadow;
+    const void* pMap = isOn ? &draw.sampler : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Depth32_1);
     m_Record.pStaticMap = static_cast<agl::TextureSamplerData*>(const_cast<void*>(pMap));
     m_Record.staticMode = isOn ? static_cast<u32>(draw.mode) : 0;
     values.staticShadow = FromView(isOn ? draw.texMatrix : nowhere, m_Record.viewToWorld);

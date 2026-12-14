@@ -110,16 +110,8 @@ constexpr u32 kPoint_DeferredShadingEnd = 14;
 constexpr u32 kPoint_BeforeColor = 15;
 constexpr u32 kPoint_End = 16;
 
-struct PrimitiveTextures {
-    u8 reserved00[8] = {};
-    const void* pTextures[kDefaultTexture_SsOcclusion + 1] = {};   // +0x08
-};
-
-VfxManager* GetVfxManager() { return static_cast<VfxManager*>(hr_pVfxManager); }
-
 const void* GetDefaultSsOcclusion() {
-    const auto* pTextures = static_cast<const PrimitiveTextures*>(hr_pSystemTextures);
-    return pTextures->pTextures[kDefaultTexture_SsOcclusion];
+    return agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
 }
 
 /// The record of a view in an array that takes the first for a view past its end
@@ -290,7 +282,7 @@ void OpaqueXluStep::BeginVfxCompute() {
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) return;
     if ((pipeline.flags3b16 & RenderPipeline::Flag3b16_VfxCompute) == 0) return;
     vfxCompute = true;
-    VfxManager* pVfx = GetVfxManager();
+    VfxManager* pVfx = s_pVfxManager;
     if ((pVfx->flags & kVfxComputeMask) == VfxManagerFlag::ComputeEarly) pVfx->DispatchCompute(holder, view, config, 1);
 }
 
@@ -412,7 +404,7 @@ bool OpaqueXluStep::DrawGBuffer() {
     agl::record::PopTarget(holder);
     TellListener(kPoint_AfterOpaque);
     DrawSunShadowAfterOpaque();
-    if (vfxCompute) GetVfxManager()->DispatchCompute(holder, view, *pipeline.pPassConfig, kVfxComputeAtGBuffer);
+    if (vfxCompute) s_pVfxManager->DispatchCompute(holder, view, *pipeline.pPassConfig, kVfxComputeAtGBuffer);
     if (BeginPreDeferred(GetDeferred(), holder, &view, pipeline.probeCapture)) {
         DrawPreDeferred();
         WaitForEvent();
@@ -427,7 +419,7 @@ bool OpaqueXluStep::DrawGBuffer() {
 
 /// Whether the effects' compute runs among the G-buffer's effects
 bool OpaqueXluStep::HasGBufferVfxCompute() const {
-    const VfxManager* pVfx = GetVfxManager();
+    const VfxManager* pVfx = s_pVfxManager;
     if (pVfx == nullptr || (view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return false;
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0 || !nn::util::HasAny(pVfx->flags, VfxManagerFlag::ComputeInGBuffer)) return false;
     const auto* pLayer = reinterpret_cast<const agl::lyr::Layer*>(view.pCameraHolder);
@@ -445,14 +437,14 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const bool hasCompute = HasGBufferVfxCompute();
     if (hasCompute) {
         agl::record::PopTarget(holder);
-        GetVfxManager()->DispatchCompute(holder, view, config, kPointVfxFirst);
-        DispatchVfxAfter(GetVfxManager(), holder, &view, &config, kPointVfxFirst);
+        s_pVfxManager->DispatchCompute(holder, view, config, kPointVfxFirst);
+        DispatchVfxAfter(s_pVfxManager, holder, &view, &config, kPointVfxFirst);
         BindGBuffer(GetFormat(), holder);
     }
-    VfxManager* pManager = GetVfxManager();
+    VfxManager* pManager = s_pVfxManager;
     const auto& views = *static_cast<const VfxViewSetHolder*>(GetDeferred());
     auto* pGfx = &holder.GetJobHolder();
-    const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
+    const auto& textures = *agl::s_pPrimitiveTextures;
     DrawVfxMethods14And15(views, pGfx, view, false, pManager, textures);
     DrawVfxMethods11And12(views, pGfx, view, false, pManager, textures);
     const bool hasBlend = NN_UTIL_HAS_ANY(view.passes[kPass_GBufferXlu].flags, RenderPassEntryFlag::On);
@@ -468,7 +460,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     }
     if (hasCompute) {
         agl::record::PopTarget(holder);
-        GetVfxManager()->DispatchCompute(holder, view, config, kPointVfxLast);
+        s_pVfxManager->DispatchCompute(holder, view, config, kPointVfxLast);
         BindGBuffer(GetFormat(), holder);
     }
     DrawVfxSceneMethod(view, holder, config, kMethod_GBuffer, nullptr);
@@ -703,7 +695,7 @@ void OpaqueXluStep::End() {
     FreeSsOcclusion();
     TellListener(kPoint_End);
     if (!vfxCompute) return;
-    VfxManager* pVfx = GetVfxManager();
+    VfxManager* pVfx = s_pVfxManager;
     if (nn::util::IsNone(pVfx->flags & kVfxComputeMask)) pVfx->DispatchCompute(holder, view, config, 1);
 }
 

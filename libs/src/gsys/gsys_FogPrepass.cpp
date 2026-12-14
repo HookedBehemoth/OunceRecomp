@@ -137,7 +137,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     const f32* pArea = reduced.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]);
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]);
-    VfxManager& effects = *static_cast<VfxManager*>(scene::GetVfxManager());
+    VfxManager& effects = *s_pVfxManager;
     const auto drawEffects = [&](u32 method) {
         effects.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), &holder.GetJobHolder(), viewSlot, method,
                              view, reinterpret_cast<const VfxViewSet&>(config), width, height);

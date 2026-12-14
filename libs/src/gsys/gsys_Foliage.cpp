@@ -206,10 +206,6 @@ const FoliageSystem& GetSystem() {
 
 const EnvFluid& GetFluid() { return *s_pEnvPlayer->pScene->pFluid; }
 
-const FoliageDefaultTextures& GetDefaultTextures() {
-    return *static_cast<FoliageDefaultTextures*>(hr_pSystemTextures);
-}
-
 const SceneDepthResources& GetDepthResources() {
     struct PipelineList {
         u8 reserved00[0x58] = {};
@@ -276,7 +272,7 @@ StorageBlockList MakeQueryList(const FoliageGatherQuery& query) {
 
 const agl::TextureSampler& GetFluidTexture(bool valid) {
     if (valid) return GetFluid().pViews->velocitySampler;
-    return *GetDefaultTextures().pTexture;
+    return *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
 }
 
 }  // namespace

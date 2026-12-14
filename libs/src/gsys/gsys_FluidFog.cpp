@@ -174,20 +174,20 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
     BindUniforms(holder, program, env.block, kBlock_Environment);
 
-    const scene::SystemTextures& system = scene::GetSystemTextures();
+    const agl::PrimitiveTextures& system = *agl::s_pPrimitiveTextures;
     BindTexture(holder, program, kSlot_Density, &fluidView.drawDensitySampler);
     const ColorCopyPass::VolumeFog& volumeFog = *pass.pVolumeFog;
-    BindTexture(holder, program, kSlot_FogD, volumeFog.isOn == 1 ? volumeFog.textureD : system.pFog);
-    BindTexture(holder, program, kSlot_FogC, volumeFog.isOn == 1 ? volumeFog.textureC : system.pFog);
+    BindTexture(holder, program, kSlot_FogD, volumeFog.isOn == 1 ? volumeFog.textureD : static_cast<const void*>(system.Get(agl::PrimitiveTexture::Black3D)));
+    BindTexture(holder, program, kSlot_FogC, volumeFog.isOn == 1 ? volumeFog.textureC : static_cast<const void*>(system.Get(agl::PrimitiveTexture::Black3D)));
     BindTexture(holder, program, kSlot_DepthZ, view.pTextures[kTexture_DepthZ]);
     const auto& parts = *pass.pTexturePart;
     BindTexture(holder, program, kSlot_Part, &parts.pViews[viewSlot < parts.viewCount ? viewSlot : 0u].inputB);
     const bool hasDepth = (fluid.flags & EnvFluid::Flag_DrawsDepth) != 0;
-    BindTexture(holder, program, kSlot_FluidDepth, hasDepth ? static_cast<const void*>(&fluidView.depthSampler) : system.pLight);
+    BindTexture(holder, program, kSlot_FluidDepth, hasDepth ? static_cast<const void*>(&fluidView.depthSampler) : system.Get(agl::PrimitiveTexture::White2D));
     BindTexture(holder, program, kSlot_LightDirection, view.pTextures[scene::kTexture_LightDirection]);
     BindTexture(holder, program, kSlot_FogA, view.pTextures[scene::kTexture_FogA]);
     BindTexture(holder, program, kSlot_FogB, view.pTextures[scene::kTexture_FogB]);
-    const void* pHalfDepth = system.pLight;
+    const void* pHalfDepth = system.Get(agl::PrimitiveTexture::White2D);
     if (pass.pDispatchSource != nullptr && pass.pDispatchSource->IsOn()) {
         const SceneDispatchSource::View& fogView = pass.pDispatchSource->GetView(viewSlot);
         if (fogView.pTextureE != nullptr) pHalfDepth = &fogView.samplerE;

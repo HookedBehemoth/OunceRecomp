@@ -33,10 +33,8 @@ struct VfxPass {
 static_assert(NN_OFFSETOF(VfxPass, unset) == 0x78);
 static_assert(NN_OFFSETOF(VfxPass, pUnk100) == 0x100);
 
-VfxManager& GetManager() { return *static_cast<VfxManager*>(scene::GetVfxManager()); }
-
 bool HasEmitters() {
-    const VfxManager& manager = GetManager();
+    const VfxManager& manager = *s_pVfxManager;
     const u32 mask = 1u << kMethod;
     if ((manager.methodEnable & mask) == 0) return false;
     if (manager.pSystem->HasGroupEmitters(0, mask)) return true;
@@ -74,7 +72,7 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     block.pGroups = &pass;
     block.pUserData = &views;
     const s32 group = 0;
-    GetManager().DrawMethodDispatch(&holder.GetJobHolder(), &group, 1, 1u << kMethod, block, true);
+    s_pVfxManager->DrawMethodDispatch(&holder.GetJobHolder(), &group, 1, 1u << kMethod, block, true);
 }
 
 void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capture, const agl::ViewCamera& camera) {

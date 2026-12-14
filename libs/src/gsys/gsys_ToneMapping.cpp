@@ -225,11 +225,7 @@ private:
 
     /// The system's texture that stands for no bloom
     static agl::TextureSampler& GetNoBloom() {
-        struct Textures {
-            u8 reserved00[0x18] = {};
-            agl::TextureSampler* pBlack = nullptr;   // +0x18
-        };
-        return *static_cast<Textures*>(hr_pSystemTextures)->pBlack;
+        return *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     }
 
     void BindValues(const agl::ShaderProgram& program) {

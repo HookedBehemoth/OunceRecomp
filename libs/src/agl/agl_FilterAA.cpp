@@ -772,7 +772,7 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
         }
         view.lumaSampler.Show(*pLuma);
     } else {
-        view.lumaSampler.Show(*static_cast<const TextureData*>(gsys::scene::GetSystemTextures().pFluid));   // (the primitive texture 2)
+        view.lumaSampler.Show(*agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));   // (the primitive texture 2)
     }
 
     bool hasColor = false;

@@ -50,7 +50,7 @@ void SetViewport(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
 
 /// f_80277e30: without a look at whether there are emitters
 void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& view, RenderPassConfig& config, s32 coreTextureId, u32 method, Size size) {
-    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    auto* pManager = s_pVfxManager;
     if (!view.IsVfxEnabled() || pManager == nullptr) return;
     const VfxViewRecord& entry = reinterpret_cast<const VfxViewSet&>(config).GetRecord(view.viewSlot);
     const u32 set = size.isHalf ? 1u : 0u;
@@ -234,7 +234,7 @@ void DrawHalfColorEffectsAfterWater(const BeforeWaterEvent& event, RenderPassCon
     buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedTextureC);
     SetViewport(holder, buffer);
     agl::record::BeginTargets(buffer, holder, 0);
-    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    auto* pManager = s_pVfxManager;
     for (const u32 method : kMethods) {
         VfxManager::DrawSceneMethod(*event.pView, &holder.GetJobHolder(),
                                     reinterpret_cast<const VfxViewSet&>(*event.pPipeline->pPassConfig), method, kVariation, nullptr,
@@ -252,7 +252,7 @@ void DrawLastEffects(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     RmViewRecord& view = *event.pView;
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
     scene::BeginView(holder, view);
-    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    auto* pManager = s_pVfxManager;
     VfxManager::DrawSceneMethod(view, &holder.GetJobHolder(),
                                 reinterpret_cast<const VfxViewSet&>(config), kMethod, 0, nullptr, VfxViewKind::None, pManager, pManager);
     pass.pFogSource->DrawReduced(holder, view.viewSlot, view);
@@ -294,7 +294,7 @@ void DrawBeforeWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     const WaterSim& water = *pass.pWater;
     if (!(water.secondsLeft <= 0.0f)) {
         scene::SetTexture(view, kTexture_WaterSim, pass.pWater->GetView(viewSlot).sampler);
-    } else if (const void* pDefault = scene::GetSystemTextures().pFluid) {
+    } else if (const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D)) {
         scene::SetTexture(view, kTexture_WaterSim, pDefault);
     }
 }

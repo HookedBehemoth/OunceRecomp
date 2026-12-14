@@ -12,18 +12,7 @@ namespace gsys {
 
 namespace {
 
-/// The system's textures that stand for missing ones (their first part)
-struct SystemTextures {
-    u8 reserved00[0x18] = {};
-    agl::TextureSampler* pBlack = nullptr;          // +0x18
-    u8 reserved20[0x20] = {};
-    agl::TextureSampler* pNoSourceTexture = nullptr;   // +0x40
-};
-static_assert(NN_OFFSETOF(SystemTextures, pBlack) == 0x18);
-static_assert(NN_OFFSETOF(SystemTextures, pNoSourceTexture) == 0x40);
-
-SystemTextures& GetSystemTextures() { return *static_cast<SystemTextures*>(hr_pSystemTextures); }
-agl::TextureSampler& GetNoTexture() { return *GetSystemTextures().pBlack; }
+agl::TextureSampler& GetNoTexture() { return *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D); }
 
 /// The cameras of a view, each with its uniform block (the view's first part)
 struct ViewCameras {
@@ -153,7 +142,7 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     };
     agl::record::Sampler color(copy(GetViewTexture(view, kTexture_Color)));
     agl::TextureSampler& sourceC = source.samplerC;
-    agl::record::Sampler third(copy(source.pTextureB != nullptr ? sourceC : *GetSystemTextures().pNoSourceTexture));
+    agl::record::Sampler third(copy(source.pTextureB != nullptr ? sourceC : *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D)));
     agl::record::Sampler depth(copy(GetViewTexture(view, kTexture_Depth)));
     color.SetNearest();
     third.SetNearest();

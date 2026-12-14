@@ -43,10 +43,8 @@ struct VfxPass {
 static_assert(NN_OFFSETOF(VfxPass, unset) == 0x78);
 static_assert(NN_OFFSETOF(VfxPass, pUnk100) == 0x100);
 
-VfxManager& GetManager() { return *static_cast<VfxManager*>(scene::GetVfxManager()); }
-
 bool HasEmitters(u32 method) {
-    const VfxManager& manager = GetManager();
+    const VfxManager& manager = *s_pVfxManager;
     const u32 mask = 1u << method;
     if ((manager.methodEnable & mask) == 0) return false;
     if (manager.pSystem->HasGroupEmitters(0, mask)) return true;
@@ -92,7 +90,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     block.targetD4 = -1;
     block.pGroups = &pass;
     const s32 group = 0;
-    GetManager().DrawMethodDispatch(&holder.GetJobHolder(), &group, 1, 1u << area.method, block, true);
+    s_pVfxManager->DrawMethodDispatch(&holder.GetJobHolder(), &group, 1, 1u << area.method, block, true);
 }
 
 /// The target and the viewport over all of it; what is drawn there has to be done before it is read

@@ -139,7 +139,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
     }
     if (pPost != nullptr) agl::record::BindTexture(maker, holder, 1, *pPost);
     {
-        agl::record::Sampler sampler(pMask != nullptr ? *pMask : *static_cast<const agl::TextureSamplerData*>(GetSystemTextures().pLight));
+        agl::record::Sampler sampler(pMask != nullptr ? *pMask : *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D));
         sampler.Bind(holder, maker, 2);
     }
     {

@@ -92,11 +92,7 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
     buffer.SetSize(agl::record::GetSize(target.Get()));
     agl::TextureSamplerData* pSource = &texture;
     if ((flags19 & Flag19_Plain) != 0) {
-        struct Textures {
-            u8 reserved00[0x18] = {};
-            agl::TextureSamplerData* pPlain = nullptr;   // +0x18
-        };
-        pSource = static_cast<const Textures*>(hr_pSystemTextures)->pPlain;
+        pSource = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     }
 
     agl::DrawState state;

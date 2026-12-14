@@ -1334,12 +1334,6 @@ struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
 };
 static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
-// The texture the impostors bind when the fluid texture is not valid
-struct FoliageDefaultTextures {
-    u8 unk00[0x18] = {};
-    const agl::TextureSampler* pTexture = nullptr;   // +0x18
-};
-static_assert(NN_OFFSETOF(FoliageDefaultTextures, pTexture) == 0x18);
 
 // A projection shadow's texture (0x5d8 bytes)
 struct ProjectionShadowTexture {

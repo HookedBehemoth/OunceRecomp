@@ -301,10 +301,9 @@ private:
         Invert(block.boxInverse, rows);
     }
 
-    static VfxManager& GetVfx() { return *static_cast<VfxManager*>(hr_pVfxManager); }
 
     static bool HasEffects() {
-        const VfxManager& vfx = GetVfx();
+        const VfxManager& vfx = *s_pVfxManager;
         if ((vfx.methodEnable & kVfxMethodMask) == 0) return false;
         if (vfx.pSystem->HasGroupEmitters(0, kVfxMethodMask)) return true;
         const s32 lastGroup = vfx.pSystem->GetLastGroup();
@@ -314,7 +313,7 @@ private:
     /// The effects' emitters that draw into the mask
     void DrawEffects() {
         constexpr u32 kTextureTable = 30;
-        VfxManager& vfx = GetVfx();
+        VfxManager& vfx = *s_pVfxManager;
         const s64 depthId = GetDepth().textureId;
         vfx.pSystem->SetCoreTexture(static_cast<s32>(engine::WorkerIndex()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
         nn::vfx::CameraBlock block{};

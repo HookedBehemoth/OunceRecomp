@@ -87,7 +87,7 @@ libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	10	0	0
 libs/include/gsys/gsys_FogRecord.h	21	0	0
-libs/include/gsys/gsys_Foliage.h	235	3	17
+libs/include/gsys/gsys_Foliage.h	234	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
 libs/include/gsys/gsys_FoliageParam.h	37	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
@@ -283,7 +283,7 @@ libs/src/agl/agl_TextureDraw.cpp	0	2	3
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
 libs/src/agl/agl_TextureRegistry.cpp	7	1	8
 libs/src/agl/agl_TextureRequest.cpp	2	0	0
-libs/src/agl/agl_TextureSampling.cpp	2	1	0
+libs/src/agl/agl_TextureSampling.cpp	1	1	0
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0
 libs/src/agl/agl_TextureTexels.cpp	0	5	0
 libs/src/agl/agl_UniformBlock.cpp	2	0	0
@@ -352,7 +352,7 @@ libs/src/gsys/gsys_Env.cpp	273	0	0
 libs/src/gsys/gsys_EnvBaseSource.cpp	2	0	0
 libs/src/gsys/gsys_EnvBlockWrite.cpp	8	0	0
 libs/src/gsys/gsys_EnvCameras.cpp	2	1	0
-libs/src/gsys/gsys_EnvCubeDraw.cpp	15	1	1
+libs/src/gsys/gsys_EnvCubeDraw.cpp	14	1	1
 libs/src/gsys/gsys_EnvObjectCast.cpp	0	2	0
 libs/src/gsys/gsys_EnvObjectUpdate.cpp	1	0	0
 libs/src/gsys/gsys_EnvObjects.cpp	29	0	0
@@ -452,7 +452,7 @@ libs/src/gsys/gsys_ShadowPrepassDraw.cpp	15	1	0
 libs/src/gsys/gsys_ShadowTextureSampler.cpp	0	1	0
 libs/src/gsys/gsys_ShapeCull.cpp	10	3	0
 libs/src/gsys/gsys_ShapeLists.cpp	1	0	0
-libs/src/gsys/gsys_SkinShading.cpp	4	1	4
+libs/src/gsys/gsys_SkinShading.cpp	3	1	4
 libs/src/gsys/gsys_SkyAtmosphere.cpp	1	0	0
 libs/src/gsys/gsys_SkyDraw.cpp	19	0	0
 libs/src/gsys/gsys_SkyTables.cpp	13	4	9

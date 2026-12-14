@@ -311,7 +311,7 @@ void SnapshotPass::DrawVfx(agl::DrawHolder& holder, RmViewRecord& view, s32 came
     block.targetD4 = -1;
     block.pGroups = &pass;
     const VfxGroupSet& groups = *view.pShadowHolder;
-    static_cast<VfxManager*>(GetVfxManager())->DrawMethodDispatch(&holder.GetJobHolder(), groups.vfxGroups, groups.vfxGroupCount, 1u << kMethod, block,
+    s_pVfxManager->DrawMethodDispatch(&holder.GetJobHolder(), groups.vfxGroups, groups.vfxGroupCount, 1u << kMethod, block,
                                                               (view.vfxFlags & RmViewRecord::Flag_IncludeLastGroup) != 0);
 }
 

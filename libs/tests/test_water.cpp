@@ -227,9 +227,9 @@ void TestViewSystemSlotsEnv() {
     scene.pSkySource = &sky;
     gsys::SlotSource source;
     source.flags = gsys::SlotSource::Flag_OwnTexture;
-    gsys::SystemTextureSet system;
-    system.pWaterSim = &simDefault;
-    system.pSlot16 = &default16;
+    agl::PrimitiveTextures system;
+    system.pTextures[static_cast<s32>(agl::PrimitiveTexture::Black2D)] = &simDefault;
+    system.pTextures[static_cast<s32>(agl::PrimitiveTexture::White2D)] = &default16;
     static gsys::WaterSurfaceRecord records[2];
     static gsys::EnvWaterSurface sim;
     sim.viewCount = 2;

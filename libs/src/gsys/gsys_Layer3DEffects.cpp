@@ -62,16 +62,6 @@ constexpr u32 kXluKey = 0x80000000;
 constexpr s32 kXluQueue = 3;
 
 
-/// The effects' manager (its first part)
-struct VfxDrawManager {
-    u8 reserved0000[0x1030] = {};
-    void* pSystem = nullptr;   // +0x1030
-    u8 reserved1038[0x13ec - 0x1038] = {};
-    u32 methods = 0;           // +0x13ec: a bit per draw method that is on
-};
-static_assert(NN_OFFSETOF(VfxDrawManager, pSystem) == 0x1030);
-static_assert(NN_OFFSETOF(VfxDrawManager, methods) == 0x13ec);
-
 /// The values the debug object's draw is given (filled by the game)
 struct DebugDrawValues {
     agl::RenderBuffer* pBuffer = nullptr;
@@ -105,7 +95,7 @@ private:
     void DrawRadialBlurs();
     void DrawMotionBlur();
     void DrawVfxMethod(u32 method);
-    bool HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const;
+    bool HasVfxEmitters(const VfxManager& vfx, u32 methodMask) const;
     void* GetBloomDepth();
     bool DrawXluZPrePass();
     void DrawDebug();
@@ -333,9 +323,9 @@ void EffectStep::DrawMotionBlur() {
     helper.pMotionBlur->Draw(holder, textures);
 }
 
-bool EffectStep::HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const {
+bool EffectStep::HasVfxEmitters(const VfxManager& vfx, u32 methodMask) const {
     const RmViewShadowHolder& groups = *view.pShadowHolder;
-    const auto& system = *static_cast<const nn::vfx::System*>(vfx.pSystem);
+    const nn::vfx::System& system = *vfx.pSystem;
     for (s32 i = 0, count = groups.vfxGroupCount; i < count; ++i) {
         if (system.HasGroupEmitters(groups.vfxGroups[i], methodMask)) return true;
     }
@@ -345,9 +335,9 @@ bool EffectStep::HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const
 
 void EffectStep::DrawVfxMethod(u32 method) {
     if ((view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return;
-    const auto* pVfx = static_cast<const VfxDrawManager*>(hr_pVfxManager);
+    const VfxManager* pVfx = s_pVfxManager;
     const u32 mask = 1u << method;
-    if (pVfx == nullptr || (pVfx->methods & mask) == 0 || !HasVfxEmitters(*pVfx, mask)) return;
+    if (pVfx == nullptr || (pVfx->methodEnable & mask) == 0 || !HasVfxEmitters(*pVfx, mask)) return;
     SetViewport();
     DrawVfxSceneMethod(view, holder, config, method);
     EndViewTarget();

@@ -443,6 +443,8 @@ static_assert(NN_OFFSETOF(VfxManager, esetMask) == 0x1370);
 static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);
 static_assert(NN_OFFSETOF(VfxManager, pBindFunction) == 0x1380);
 static_assert(NN_OFFSETOF(VfxManager, methodEnable) == 0x13ec);
+/// gsys's vfx manager
+__attribute__((weak)) extern VfxManager* const s_pVfxManager;
 static_assert(NN_OFFSETOF(VfxManager, waterVariation) == 0x1404);
 static_assert(NN_OFFSETOF(VfxManager, kind4Variation) == 0x1408);
 static_assert(NN_OFFSETOF(VfxManager, tailParam) == 0x1410);
@@ -493,29 +495,6 @@ s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
 // ---- the water pass's effect draws (gsys_VfxWaterPass.cpp) ----
 
-// An agl texture of the primitive texture set: only what the effect draws read
-struct VfxPrimitiveTexture {
-    u8 reserved00[0x40] = {};
-    u16 width = 0;                                // +0x40
-    u16 height = 0;                               // +0x42
-    u8 reserved44[0x4a - 0x44] = {};
-    u16 type = 0;                                 // +0x4a (3: the height is the layer count, not clamped)
-    u8 reserved4c[0x68 - 0x4c] = {};
-    s32 descriptorSlot = 0;                       // +0x68
-};
-static_assert(NN_OFFSETOF(VfxPrimitiveTexture, width) == 0x40);
-static_assert(NN_OFFSETOF(VfxPrimitiveTexture, type) == 0x4a);
-static_assert(NN_OFFSETOF(VfxPrimitiveTexture, descriptorSlot) == 0x68);
-
-// agl's primitive texture set (White2D, Depth32_1, ...)
-struct VfxPrimitiveTextures {
-    u8 reserved00[0x40] = {};
-    const VfxPrimitiveTexture* pWhite2D = nullptr;   // +0x40
-    u8 reserved48[0xd0 - 0x48] = {};
-    const VfxPrimitiveTexture* pDepth32 = nullptr;   // +0xd0 (Depth32_1)
-};
-static_assert(NN_OFFSETOF(VfxPrimitiveTextures, pWhite2D) == 0x40);
-static_assert(NN_OFFSETOF(VfxPrimitiveTextures, pDepth32) == 0xd0);
 
 
 struct VfxViewSetHolder {
@@ -556,7 +535,7 @@ void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx);
 
 void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
                            const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
-                           s32 cullPlaneSetIndex, VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+                           s32 cullPlaneSetIndex, VfxManager* pMgr, const agl::PrimitiveTextures& prims);
 /// The same of the game's manager and system textures (vfx_draw_view_kind_method)
 GUEST_REPLACE(vfx_draw_view_kind_method) void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method,
                                                                     VfxViewKind kind, const f32 viewRows[3][4],
@@ -567,19 +546,19 @@ GUEST_REPLACE(vfx_draw_by_method) void DrawVfxByMethod(const VfxFogSet& fog, Vfx
                                                        const VfxDrawView& view, const VfxViewSet& views, u32 width, u32 height);
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
-                           VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+                           VfxManager* pMgr, const agl::PrimitiveTextures& prims);
 void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
-                           VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+                           VfxManager* pMgr, const agl::PrimitiveTextures& prims);
 
 /// The wait before the water (job_sync_water_wait, the function the game sets in VfxWaterDrawer::preDraw): for what the
 /// effects' compute lists made, the scene's effects event waited on in the holder
 GUEST_REPLACE(job_sync_water_wait) void WaitForEffectLists(agl::DrawHolder& holder);
 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
-                      u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+                      u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const agl::PrimitiveTextures& prims);
 
 void DrawVfxWaterPassEntry(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views,
                            VfxDrawView& view, u32 index, VfxPassContext& passCtx, const VfxManager& gateMgr,
-                           VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+                           VfxManager* pMgr, const agl::PrimitiveTextures& prims);
 
 }  // namespace gsys

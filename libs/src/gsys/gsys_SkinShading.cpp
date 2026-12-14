@@ -333,12 +333,7 @@ private:
 void SkinShading::Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config) {
     View& result = GetView(view.viewSlot);
     if ((flags & Flag_On) == 0) {
-        struct SystemTextures {
-            u8 unk00[0x18] = {};
-            const ShownTexture* pBlack = nullptr;   // +0x18
-        };
-        static_assert(NN_OFFSETOF(SystemTextures, pBlack) == 0x18);
-        result.sampler.Show(*static_cast<SystemTextures*>(hr_pSystemTextures)->pBlack);
+        result.sampler.Show(*agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));
         return;
     }
     Renderer(*this, result, holder, view, config).Draw();

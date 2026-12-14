@@ -408,7 +408,7 @@ namespace {
 constexpr u64 kSurfaceRendererTag = 0xd6588e7ca18f9c7e;   // the renderers the game's surface settings are for
 
 nn::vfx::Heap& GetSetHeap() {
-    return *static_cast<VfxManager*>(hr_pVfxManager)->pSystem->GetHostSetHeap();
+    return *s_pVfxManager->pSystem->GetHostSetHeap();
 }
 
 }  // namespace

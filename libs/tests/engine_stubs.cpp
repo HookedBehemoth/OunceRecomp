@@ -88,6 +88,7 @@ GraphicsSettings* const s_pGraphicsSettings = nullptr;
 UniformRing* const s_pUniformRing = nullptr;
 GraphicsDevice* s_pGraphicsDevice = nullptr;
 const SystemPrograms* const s_pSystemPrograms = nullptr;
+const PrimitiveTextures* const s_pPrimitiveTextures = nullptr;
 record::SystemConstants* const record::s_pSystemConstants = nullptr;
 
 }  // namespace agl
@@ -118,7 +119,7 @@ const sead::Camera* const s_pDefaultCamera = nullptr;
 const CameraManager* const s_pCameraManager = nullptr;
 const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;
-const VfxManager* const s_pVfxManager = nullptr;
+VfxManager* const s_pVfxManager = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
 const ThreadRegistry* const s_pThreadRegistry = &s_StubThreadRegistry;

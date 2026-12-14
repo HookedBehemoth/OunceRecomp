@@ -402,25 +402,9 @@ struct SlotObjectBd8 {
 };
 static_assert(NN_OFFSETOF(SlotObjectBd8, pEntries) == 0x10);
 
-/// The system's default textures
-struct SystemTextureSet {
-    u8 reserved00[0x18] = {};
-    const SlotTextureView* pWaterSim = nullptr;    // +0x18: slot 13 when the simulation is not running
-    const SlotTextureView* pSlot26 = nullptr;      // +0x20
-    u8 reserved28[8] = {};
-    const SlotTextureView* pSlot22[2] = {};        // +0x30
-    const SlotTextureView* pSlot16 = nullptr;      // +0x40
-};
-static_assert(NN_OFFSETOF(SystemTextureSet, pWaterSim) == 0x18);
-static_assert(NN_OFFSETOF(SystemTextureSet, pSlot22) == 0x30);
-static_assert(NN_OFFSETOF(SystemTextureSet, pSlot16) == 0x40);
-
-/// The engine's (a global)
-const SystemTextureSet& GetSystemTextures();
-
 /// Sets the environment's textures in a view's system texture table (nothing is set in a view that keeps its textures).
 void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
-                             RmViewRecord& view, const EnvWaterSurface& surface, const SystemTextureSet& systemTextures);
+                             RmViewRecord& view, const EnvWaterSurface& surface, const agl::PrimitiveTextures& systemTextures);
 
 // ---- The water surface simulation (water_surface_sim_update) ---------------------------------------------------------
 

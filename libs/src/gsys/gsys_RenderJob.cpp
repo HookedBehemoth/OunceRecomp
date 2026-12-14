@@ -930,8 +930,8 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
     const SunShadowModule& shadows = reinterpret_cast<const RenderPipeline*>(model.pScene)->shadowModule;
     if (NN_UTIL_HAS_ANY(shadows.flags, SunShadowModuleFlag::NoEffects)) return;
     const SunShadow& shadow = shadows.pShadows[ctx.viewSlot < shadows.shadowCount ? ctx.viewSlot : 0u];
-    auto* pManager = static_cast<VfxManager*>(hr_pVfxManager);
-    const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
+    auto* pManager = s_pVfxManager;
+    const auto& textures = *agl::s_pPrimitiveTextures;
     const auto draw = [&](u32 method) {
         const ShadowCascadeRecord& record = shadow.pRecords[cascade < shadow.recordCount ? cascade : 0u];
         DrawVfxViewKindMethod(*ctx.pPass, &ctx.job->GetJobHolder(), method,
@@ -957,8 +957,8 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     case EffectItem::Kind3: drawPass(EffectItem::Pass3); break;
     case EffectItem::Kind4: drawPass(EffectItem::Pass4); break;
     case EffectItem::Water: {
-        auto* pManager = static_cast<VfxManager*>(hr_pVfxManager);
-        const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
+        auto* pManager = s_pVfxManager;
+        const auto& textures = *agl::s_pPrimitiveTextures;
         DrawVfxWaterPassEntry(reinterpret_cast<const VfxWaterDrawer&>(model), &pHolder->GetJobHolder(),
                               *static_cast<const VfxViewSet*>(pViews), *const_cast<RmViewRecord*>(pPass),
                               ctx.viewSlot, reinterpret_cast<VfxPassContext&>(ctx), *pManager, pManager, textures);

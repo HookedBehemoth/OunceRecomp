@@ -54,7 +54,7 @@ void StopForColorReduction() {
 void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
     if ((manager.useFlags & agl::RenderManager::UseFlag_SlotTextures) == 0) return;
     // (the system textures' +0x18, a sampler of the default texture)
-    auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(scene::GetSystemTextures().pFluid));
+    auto& sampler = *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     for (s32 slot = 0; slot < kSlotTextureCount; slot++) {
         sampler.Refresh();
         if (!sampler.HasIds()) continue;

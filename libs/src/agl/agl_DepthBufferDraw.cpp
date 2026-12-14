@@ -127,12 +127,7 @@ void DepthPyramid::Release() {
     record::FreeTexture(pTexture);
     width = 0;
     height = 0;
-    struct SystemTextures {
-        u8 reserved00[0x40] = {};
-        const record::ShownTexture* pDefault = nullptr;   // +0x40
-    };
-    static_assert(NN_OFFSETOF(SystemTextures, pDefault) == 0x40);
-    record::SetSamplerTexture(&sampler, *static_cast<SystemTextures*>(hr_pSystemTextures)->pDefault);
+    record::SetSamplerTexture(&sampler, *s_pPrimitiveTextures->Get(PrimitiveTexture::White2D));
 }
 
 void DepthBufferDraw::SetTexture(u32 level, u32 kind, const DynamicTexture& texture) {

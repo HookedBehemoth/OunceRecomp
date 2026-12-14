@@ -95,13 +95,7 @@ void ApplyState(agl::DrawHolder& holder) {
 
 /// White, as nothing hides the stars
 void BindOccluder(agl::DrawHolder& holder, const agl::ShaderProgram& program) {
-    struct SystemTextures {
-        u8 reserved00[0x40] = {};
-        agl::TextureSampler* pWhite = nullptr;   // +0x40
-    };
-    static_assert(NN_OFFSETOF(SystemTextures, pWhite) == 0x40);
-    const auto& textures = *static_cast<const SystemTextures*>(hr_pSystemTextures);
-    agl::record::BindTextureAt(holder, program.FindTextureLocation("uOccluderTex"), *textures.pWhite);
+    agl::record::BindTextureAt(holder, program.FindTextureLocation("uOccluderTex"), *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D));
 }
 
 /// How large a star has to be for its area, in a picture of this size

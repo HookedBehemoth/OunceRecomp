@@ -25,7 +25,7 @@ void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlo
     constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTargetColor0 = 1u << 0;
     if (!IsOn()) return;
-    VfxManager& manager = *static_cast<VfxManager*>(scene::GetVfxManager());
+    VfxManager& manager = *s_pVfxManager;
     if (!HasFogEmitters(manager)) return;
 
     const agl::RenderBuffer& reduced = config.GetEntry(viewSlot).reducedBuffer;

@@ -207,12 +207,12 @@ void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& vi
 
 void DrawVfxByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,
                      const VfxViewSet& views, u32 width, u32 height) {
-    static_cast<VfxManager*>(scene::GetVfxManager())->DrawByMethod(fog, pGfx, index, method, view, views, width, height);
+    s_pVfxManager->DrawByMethod(fog, pGfx, index, method, view, views, width, height);
 }
 
 void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
                                  u32 variation, const void*, VfxPassContext* pPassCtx, VfxViewKind kind) {
-    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    auto* pManager = s_pVfxManager;
     DrawSceneMethod(view, pGfx, views, method, variation, pPassCtx, kind, pManager, pManager);
 }
 

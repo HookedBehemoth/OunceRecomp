@@ -33,20 +33,6 @@ constexpr u32 kDirty_Settings = 0xf;   // (a sampler's: the texture, the wraps, 
 constexpr u32 kVfxMethod_Target = 0x1d;
 constexpr s32 kTexture_Cells = 20;
 
-/// The system's own textures that take the place of a view's freed ones
-struct FallbackTextures {
-    u8 reserved00[0x18] = {};
-    const void* pSurfaces = nullptr;   // +0x18
-    u8 reserved20[0x38] = {};
-    const void* pOutput = nullptr;     // +0x58
-    u8 reserved60[0x60] = {};
-    const void* pInputB = nullptr;     // +0xc0
-};
-static_assert(NN_OFFSETOF(FallbackTextures, pOutput) == 0x58);
-static_assert(NN_OFFSETOF(FallbackTextures, pInputB) == 0xc0);
-
-const FallbackTextures& GetFallbacks() { return *static_cast<FallbackTextures*>(hr_pSystemTextures); }
-
 void ShowFallback(agl::TextureSamplerData& sampler, const void* pTexture) {
     sampler.Show(*static_cast<const agl::TextureData*>(pTexture));
 }
@@ -247,13 +233,13 @@ void ColorCopyPass::FreeEndTextures(RmViewRecord& view) {
     PutBack(view, kTexture_Surfaces);
     if ((pMiddle->flags & 1) != 0) {
         agl::record::FreeTexture(pMiddle->pTexture);
-        ShowFallback(pMiddle->texture, GetFallbacks().pSurfaces);
+        ShowFallback(pMiddle->texture, agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));
     }
     PutBack(view, kTexture_PartOutput);
     TexturePart::View& part = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0u];
     if (part.pOutput != nullptr) {
         agl::record::FreeTexture(part.pOutput);
-        ShowFallback(part.output, GetFallbacks().pOutput);
+        ShowFallback(part.output, agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Zero2D));
     }
     EndTargets::FreeTexture(*pEndTargets->ppViews[viewSlot]);
 
@@ -267,8 +253,8 @@ void ColorCopyPass::FreeEndTextures(RmViewRecord& view) {
     pDispatchSource->flags = 0;
     if (part.pMask != nullptr) {
         agl::record::FreeTexture(part.pMask);
-        ShowFallback(part.input, GetFallbacks().pSurfaces);
-        ShowFallback(part.inputB, GetFallbacks().pInputB);
+        ShowFallback(part.input, agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));
+        ShowFallback(part.inputB, agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::NormalMap));
     }
 }
 

@@ -108,11 +108,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
         set(agl::CubemapDrawIlluminantConstant::Color, light.unk30);
         set(agl::CubemapDrawIlluminantConstant::Intensity, light.unk28);
 
-        struct Textures {
-            u8 unk00[0x40] = {};
-            agl::TextureSamplerData* pBakeLight = nullptr;   // +0x40
-        };
-        agl::TextureSamplerData* pTexture = static_cast<Textures*>(hr_pSystemTextures)->pBakeLight;
+        agl::TextureSamplerData* pTexture = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
         if (light.pTexture != nullptr) {
             constexpr u8 kSwizzledBit = 1u << 0;
             pTexture = reinterpret_cast<agl::TextureSamplerData*>(light.pTexture->pTexture);
@@ -153,7 +149,7 @@ void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
     const bool isArray = (entry.pPool->mode & agl::env::CubeMode::kArray) != 0;
     const u32 cubeIndex = isArray ? unit.arrayIndex : 0u;
     if (IsBlockCompressed(*unit.pTexture)) {
-        const auto& black = *static_cast<const agl::TextureSamplerData*>(GetSystemTextures().pFluid);
+        const auto& black = *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
         agl::TextureCopyRange range;
         range.layerCount = kFaceCount;
         range.levelCount = unit.pTexture->mipLevels;

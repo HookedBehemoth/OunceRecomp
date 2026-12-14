@@ -131,7 +131,7 @@ void ColorCopyPass::DrawVolumeFog(const ColorCopyEvent& event) {
     DrawVolumeFogVolumes(reinterpret_cast<EnvVolumeFog&>(*pVolumeFog), fogHolder, {event.pPipeline, &view, &pTexturePart->pViews[index].inputB});
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
         const bool isOn = pVolumeFog->isOn == 1;
-        const void* pDefault = GetSystemTextures().pFog;
+        const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black3D);
         SetTexture(view, kTexture_FogA, isOn ? pVolumeFog->textureA : pDefault);
         SetTexture(view, kTexture_FogB, isOn ? pVolumeFog->textureB : pDefault);
         SetTexture(view, kTexture_FogC, isOn ? pVolumeFog->textureC : pDefault);
@@ -179,7 +179,7 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     {
         constexpr u32 kOwnLight = 1u << 0;
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
-        const void* pSunLight = (captureFlags & kOwnLight) != 0 ? pLight : GetSystemTextures().pLight;
+        const void* pSunLight = (captureFlags & kOwnLight) != 0 ? pLight : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
         const SceneShadingAnalyzer::InputA input = {&depth.textureB[1],
                                              AsSampler(GetShadowTexture(pipeline, viewSlot)),
                                              AsSampler(const_cast<void*>(pSunLight)),
@@ -232,7 +232,7 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     shadows.DrawStaticMaps(holder, viewSlot);
     shadows.DrawUpdatableMaps(holder, viewSlot);
     const bool hasOwn = (pLocalShadows->flags & LocalShadows::Flag_OwnTexture) != 0;
-    SetTexture(view, kTexture_LocalShadow, hasOwn ? pLocalShadows->texture : GetSystemTextures().pLight);
+    SetTexture(view, kTexture_LocalShadow, hasOwn ? pLocalShadows->texture : static_cast<const void*>(agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D)));
     const LocalShadowView& camera = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
     shadows.Draw(holder, view, *event.pPipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection},
                  (debugFlags & kDebugFog) == 0);
@@ -255,7 +255,7 @@ void ColorCopyPass::DrawSecondPhase(const ColorCopyEvent& event) {
     }
     if (event.phase != Phase_Shadows) return;
     // (the system's default of the water surface's simulation)
-    if (const void* pDefault = GetSystemTextures().pFluid) SetTexture(view, kTexture_Surfaces, pDefault);
+    if (const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D)) SetTexture(view, kTexture_Surfaces, pDefault);
 }
 
 void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
@@ -355,7 +355,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
     pDispatchSource->DrawWaterDepth(holder, viewSlot, view, config);
     if (pDispatchSource->IsOn()) {
         SetTexture(view, kTexture_FogDepth, &pDispatchSource->GetView(viewSlot).samplerB);
-    } else if (const void* pDefault = GetSystemTextures().pFluid) {
+    } else if (const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D)) {
         SetTexture(view, kTexture_FogDepth, pDefault);
     }
     if (pViewTextures != nullptr) {
@@ -368,7 +368,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
     pDispatchSource->DrawReducePrepass(holder, viewSlot, view, config);
     pDispatchSource->DrawWaterFog(holder, viewSlot, view, config);
     if (!pDispatchSource->IsOn()) return;
-    if (const void* pDefault = GetSystemTextures().pFog) {
+    if (const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black3D)) {
         SetTexture(view, kTexture_FogA, pDefault);
         SetTexture(view, kTexture_FogB, pDefault);
     }
@@ -381,7 +381,7 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
     const u32 viewSlot = view.viewSlot;
     const agl::record::ShownTexture& shown = AsShown(&GetDepth(event).linearDepth);
     AllocateShadingRateImage(*pOptional, holder, shown.GetWidth(), shown.GetHeight(), viewSlot);
-    const void* pDefault = GetSystemTextures().pFluid;
+    const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     const void* pTextureB = pDefault;
     const void* pTextureD = pDefault;
     if (pDispatchSource->IsOn()) {
@@ -411,9 +411,9 @@ void ColorCopyPass::DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolde
     if ((cube.flags & agl::env::CubeCopyFlag::kEnabled) != 0) {
         input.pDepth = AsSampler(const_cast<void*>(static_cast<const void*>(cube.pTexture)));
     } else if (const agl::env::CubeManager* pManager = event.pPipeline->pProbes) {
-        const SystemTextures& textures = GetSystemTextures();
+        const agl::PrimitiveTextures& textures = *agl::s_pPrimitiveTextures;
         const bool isSecond = (pManager->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0;
-        input.pDepth = AsSampler(const_cast<void*>(isSecond ? textures.pCubeB : textures.pCubeA));
+        input.pDepth = isSecond ? textures.Get(agl::PrimitiveTexture::BlackCubeArray) : textures.Get(agl::PrimitiveTexture::BlackCube);
     }
     input.pViewBlock = &GetViewBlock(*event.pView);
     input.pEnvBlock = &GetEnvBlock(*event.pView);

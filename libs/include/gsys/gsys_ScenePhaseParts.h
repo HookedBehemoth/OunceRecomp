@@ -38,25 +38,6 @@ constexpr s32 kTexture_FogC = 27;
 constexpr s32 kTexture_FogD = 28;
 constexpr s32 kTexture_FogDepth = 29;
 
-/// The system's own textures (the first part)
-struct SystemTextures {
-    u8 reserved00[0x18] = {};
-    const void* pFluid = nullptr;   // +0x18: texture samplers
-    u8 reserved20[8] = {};
-    const void* pFog = nullptr;     // +0x28
-    const void* pCubeA = nullptr;   // +0x30
-    const void* pCubeB = nullptr;   // +0x38
-    const void* pLight = nullptr;   // +0x40
-    u8 reserved48[0xd0 - 0x48] = {};
-    const void* pShadow = nullptr;  // +0xd0: in place of a shadow's map
-};
-static_assert(NN_OFFSETOF(SystemTextures, pFluid) == 0x18);
-static_assert(NN_OFFSETOF(SystemTextures, pFog) == 0x28);
-static_assert(NN_OFFSETOF(SystemTextures, pLight) == 0x40);
-static_assert(NN_OFFSETOF(SystemTextures, pShadow) == 0xd0);
-
-inline const SystemTextures& GetSystemTextures() { return *static_cast<SystemTextures*>(hr_pSystemTextures); }
-inline void* GetVfxManager() { return hr_pVfxManager; }
 
 inline s32 GetDepthKind(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
