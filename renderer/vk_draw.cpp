@@ -307,11 +307,11 @@ struct ListDraw {
     } dyn_key{};
     uint32_t vi_key_gen = 0, vi_key_loads = 0, vi_key_nattr = 0;
     bool vi_used[16]{};
-    uint8_t vi_codes[16]{};   // (the attributes' conversion codes the vertex stage reads at VERTEX_FORMATS_PUSH_OFFSET)
     // (the last pick, and what it was made from)
     const DrawProg* pick = nullptr;
     uint32_t pick_prog_gen = 0, pick_bank_gen[kBankStages]{};
     uint64_t pick_ct = 0;
+    uint8_t pick_at[16]{};
 };
 
 namespace {
@@ -372,50 +372,65 @@ bool topology(int prim, VkPrimitiveTopology& t) {
     default: return false;
     }
 }
-/// An NVN vertex format as the vertex stage reads it (RuntimeInfo::vertex_formats_pushed): fetched as the UINT format of
-/// the same layout, which keeps every bit, and converted in the shader by code (Eden's VERTEX_CONVERT_*, width, components);
-/// undefined: not a vertex format
-VkFormat vertex_fetch(int f, uint8_t& code) {
-    namespace sp = Shader::Backend::SPIRV;
-    static const VkFormat uints[3][4] = {
-        {VK_FORMAT_R8_UINT, VK_FORMAT_R8G8_UINT, VK_FORMAT_R8G8B8_UINT, VK_FORMAT_R8G8B8A8_UINT},
-        {VK_FORMAT_R16_UINT, VK_FORMAT_R16G16_UINT, VK_FORMAT_R16G16B16_UINT, VK_FORMAT_R16G16B16A16_UINT},
-        {VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32A32_UINT}};
-    const auto make = [&code](uint32_t kind, uint32_t width, uint32_t n, VkFormat fetch) {
-        code = (uint8_t)(kind | width << 4 | (n - 1) << 6);
-        return fetch;
-    };
-    // (the plain formats: per size R, RG, RGB, RGBA a run of 8-bit {unorm, snorm, uint, sint}, 16-bit {float, unorm,
-    // snorm, uint, sint} or 32-bit {float, uint, sint})
+/// An NVN vertex format as a native Vulkan vertex buffer format plus its SPIR-V numeric class (Shader::AttributeType:
+/// 0 Float, 1 SignedInt, 2 UnsignedInt, 3 SignedScaled, 4 UnsignedScaled). Undefined: not a vertex format.
+VkFormat vertex_format(int f, uint8_t& attr_type) {
+    attr_type = 0;   // Float
+    static const VkFormat f8[4][4] = {
+        {VK_FORMAT_R8_UNORM, VK_FORMAT_R8_SNORM, VK_FORMAT_R8_UINT, VK_FORMAT_R8_SINT},
+        {VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8_SNORM, VK_FORMAT_R8G8_UINT, VK_FORMAT_R8G8_SINT},
+        {VK_FORMAT_R8G8B8_UNORM, VK_FORMAT_R8G8B8_SNORM, VK_FORMAT_R8G8B8_UINT, VK_FORMAT_R8G8B8_SINT},
+        {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SNORM, VK_FORMAT_R8G8B8A8_UINT, VK_FORMAT_R8G8B8A8_SINT}};
+    static const VkFormat f16[4][5] = {
+        {VK_FORMAT_R16_SFLOAT, VK_FORMAT_R16_UNORM, VK_FORMAT_R16_SNORM, VK_FORMAT_R16_UINT, VK_FORMAT_R16_SINT},
+        {VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16_UINT, VK_FORMAT_R16G16_SINT},
+        {VK_FORMAT_R16G16B16_SFLOAT, VK_FORMAT_R16G16B16_UNORM, VK_FORMAT_R16G16B16_SNORM, VK_FORMAT_R16G16B16_UINT, VK_FORMAT_R16G16B16_SINT},
+        {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_R16G16B16A16_SNORM, VK_FORMAT_R16G16B16A16_UINT, VK_FORMAT_R16G16B16A16_SINT}};
+    static const VkFormat f32[4][3] = {
+        {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_UINT, VK_FORMAT_R32_SINT},
+        {VK_FORMAT_R32G32_SFLOAT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32_SINT},
+        {VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32_SINT},
+        {VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_R32G32B32A32_UINT, VK_FORMAT_R32G32B32A32_SINT}};
+    static const VkFormat scaled8[4][2] = {
+        {VK_FORMAT_R8_USCALED, VK_FORMAT_R8_SSCALED}, {VK_FORMAT_R8G8_USCALED, VK_FORMAT_R8G8_SSCALED},
+        {VK_FORMAT_R8G8B8_USCALED, VK_FORMAT_R8G8B8_SSCALED}, {VK_FORMAT_R8G8B8A8_USCALED, VK_FORMAT_R8G8B8A8_SSCALED}};
+    static const VkFormat scaled16[4][2] = {
+        {VK_FORMAT_R16_USCALED, VK_FORMAT_R16_SSCALED}, {VK_FORMAT_R16G16_USCALED, VK_FORMAT_R16G16_SSCALED},
+        {VK_FORMAT_R16G16B16_USCALED, VK_FORMAT_R16G16B16_SSCALED}, {VK_FORMAT_R16G16B16A16_USCALED, VK_FORMAT_R16G16B16A16_SSCALED}};
     static const struct { int lo, n, width; } runs[] = {
         {0x01, 1, 0}, {0x05, 1, 1}, {0x0A, 1, 2}, {0x0D, 2, 0}, {0x11, 2, 1}, {0x16, 2, 2},
         {0x19, 3, 0}, {0x1D, 3, 1}, {0x22, 3, 2}, {0x25, 4, 0}, {0x29, 4, 1}, {0x2E, 4, 2}};
-    static const uint32_t kinds[3][5] = {
-        {sp::VERTEX_CONVERT_UNORM, sp::VERTEX_CONVERT_SNORM, sp::VERTEX_CONVERT_UINT, sp::VERTEX_CONVERT_SINT},
-        {sp::VERTEX_CONVERT_HALF, sp::VERTEX_CONVERT_UNORM, sp::VERTEX_CONVERT_SNORM, sp::VERTEX_CONVERT_UINT, sp::VERTEX_CONVERT_SINT},
-        {sp::VERTEX_CONVERT_RAW, sp::VERTEX_CONVERT_RAW, sp::VERTEX_CONVERT_RAW}};
     static const int run_len[3] = {4, 5, 3};
-    for (const auto& r : runs)
-        if (f >= r.lo && f < r.lo + run_len[r.width]) return make(kinds[r.width][f - r.lo], (uint32_t)r.width, (uint32_t)r.n, uints[r.width][r.n - 1]);
-    if (f >= 0x51 && f <= 0x68) {   // (*_UI2F / *_I2F: integers converted to float, the sizes in the plain runs' order)
+    static const uint8_t types[3][5] = {{0, 0, 2, 1}, {0, 0, 0, 2, 1}, {0, 2, 1}};
+    for (const auto& r : runs) {
+        if (f >= r.lo && f < r.lo + run_len[r.width]) {
+            const int k = f - r.lo;
+            attr_type = types[r.width][k];
+            return r.width == 0 ? f8[r.n - 1][k] : r.width == 1 ? f16[r.n - 1][k] : f32[r.n - 1][k];
+        }
+    }
+    if (f >= 0x51 && f <= 0x68) {   // (*_UI2F / *_I2F: 8/16-bit use native USCALED/SSCALED; 32-bit use UINT/SINT + shader UToF/SToF)
         const auto& r = runs[(f - 0x51) / 2];
-        return make((f - 0x51) & 1 ? sp::VERTEX_CONVERT_SSCALED : sp::VERTEX_CONVERT_USCALED, (uint32_t)r.width, (uint32_t)r.n, uints[r.width][r.n - 1]);
+        const int is_signed = (f - 0x51) & 1;
+        if (r.width == 0) return scaled8[r.n - 1][is_signed];
+        if (r.width == 1) return scaled16[r.n - 1][is_signed];
+        attr_type = is_signed ? 3 : 4;   // SignedScaled / UnsignedScaled
+        return f32[r.n - 1][is_signed ? 2 : 1];
     }
     switch (f) {
-    case NVN_FORMAT_RGB10A2: return make(sp::VERTEX_CONVERT_UNORM, 3, 4, VK_FORMAT_A2B10G10R10_UINT_PACK32);
-    case NVN_FORMAT_RGB10A2SN: return make(sp::VERTEX_CONVERT_SNORM, 3, 4, VK_FORMAT_A2B10G10R10_UINT_PACK32);
-    case NVN_FORMAT_RGB10A2UI: return make(sp::VERTEX_CONVERT_UINT, 3, 4, VK_FORMAT_A2B10G10R10_UINT_PACK32);
-    case NVN_FORMAT_RGB10A2I: return make(sp::VERTEX_CONVERT_SINT, 3, 4, VK_FORMAT_A2B10G10R10_UINT_PACK32);
-    case NVN_FORMAT_RGB10A2_UI2F: return make(sp::VERTEX_CONVERT_USCALED, 3, 4, VK_FORMAT_A2B10G10R10_UINT_PACK32);
-    case NVN_FORMAT_RGB10A2_I2F: return make(sp::VERTEX_CONVERT_SSCALED, 3, 4, VK_FORMAT_A2B10G10R10_UINT_PACK32);
-    case NVN_FORMAT_R11G11B10F: return make(sp::VERTEX_CONVERT_R11G11B10F, 2, 3, VK_FORMAT_R32_UINT);
-    case NVN_FORMAT_BGRA8: case NVN_FORMAT_BGRX8: return make(sp::VERTEX_CONVERT_UNORM_BGRA, 0, 4, VK_FORMAT_R8G8B8A8_UINT);
-    case NVN_FORMAT_RGBX8: return make(sp::VERTEX_CONVERT_UNORM, 0, 4, VK_FORMAT_R8G8B8A8_UINT);
+    case NVN_FORMAT_RGB10A2: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+    case NVN_FORMAT_RGB10A2SN: return VK_FORMAT_A2B10G10R10_SNORM_PACK32;
+    case NVN_FORMAT_RGB10A2UI: attr_type = 2; return VK_FORMAT_A2B10G10R10_UINT_PACK32;
+    case NVN_FORMAT_RGB10A2I: attr_type = 1; return VK_FORMAT_A2B10G10R10_SINT_PACK32;
+    case NVN_FORMAT_RGB10A2_UI2F: return VK_FORMAT_A2B10G10R10_USCALED_PACK32;
+    case NVN_FORMAT_RGB10A2_I2F: return VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
+    case NVN_FORMAT_R11G11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    case NVN_FORMAT_BGRA8: case NVN_FORMAT_BGRX8: return VK_FORMAT_B8G8R8A8_UNORM;
+    case NVN_FORMAT_RGBX8: return VK_FORMAT_R8G8B8A8_UNORM;
     default: return VK_FORMAT_UNDEFINED;
     }
 }
-/// 3-component 8/16-bit vertex formats this GPU does not fetch: read 4 (the 4th past the attribute; the shader takes 3 by
-/// its code)
+/// 3-component 8/16-bit vertex formats a GPU does not fetch natively: widen to 4 components of the same numeric class
 VkFormat supported_vertex_format(VkFormat f) {
     static std::once_flag once;
     static VkFormat known[256];
@@ -426,8 +441,19 @@ VkFormat supported_vertex_format(VkFormat f) {
             vkGetPhysicalDeviceFormatProperties(dev.physical, g, &p);
             VkFormat out = g;
             if (!(p.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)) switch (g) {
+                case VK_FORMAT_R8G8B8_UNORM: out = VK_FORMAT_R8G8B8A8_UNORM; break;
+                case VK_FORMAT_R8G8B8_SNORM: out = VK_FORMAT_R8G8B8A8_SNORM; break;
+                case VK_FORMAT_R8G8B8_USCALED: out = VK_FORMAT_R8G8B8A8_USCALED; break;
+                case VK_FORMAT_R8G8B8_SSCALED: out = VK_FORMAT_R8G8B8A8_SSCALED; break;
                 case VK_FORMAT_R8G8B8_UINT: out = VK_FORMAT_R8G8B8A8_UINT; break;
+                case VK_FORMAT_R8G8B8_SINT: out = VK_FORMAT_R8G8B8A8_SINT; break;
+                case VK_FORMAT_R16G16B16_SFLOAT: out = VK_FORMAT_R16G16B16A16_SFLOAT; break;
+                case VK_FORMAT_R16G16B16_UNORM: out = VK_FORMAT_R16G16B16A16_UNORM; break;
+                case VK_FORMAT_R16G16B16_SNORM: out = VK_FORMAT_R16G16B16A16_SNORM; break;
+                case VK_FORMAT_R16G16B16_USCALED: out = VK_FORMAT_R16G16B16A16_USCALED; break;
+                case VK_FORMAT_R16G16B16_SSCALED: out = VK_FORMAT_R16G16B16A16_SSCALED; break;
                 case VK_FORMAT_R16G16B16_UINT: out = VK_FORMAT_R16G16B16A16_UINT; break;
+                case VK_FORMAT_R16G16B16_SINT: out = VK_FORMAT_R16G16B16A16_SINT; break;
                 default: break;
                 }
             known[i] = out;
@@ -563,17 +589,16 @@ void set_vertex_input(ListDraw& x, VkCommandBuffer cb, const DState& s, const Dr
     uint32_t nb = 0, na = 0;
     std::memset(vb, 0, sizeof vb), std::memset(va, 0, sizeof va);
     bool zero = false;
-    std::memset(x.vi_codes, 0, sizeof x.vi_codes);
     for (uint32_t i = 0; i < 16; i++) {
         if (!(prog.vs_loads >> i & 1)) continue;
         const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
-        const VkFormat f = (int)i < s.nvattr ? vertex_fetch(a.fmt, x.vi_codes[i]) : VK_FORMAT_UNDEFINED;
+        uint8_t attr_type = 0;
+        const VkFormat f = (int)i < s.nvattr ? vertex_format(a.fmt, attr_type) : VK_FORMAT_UNDEFINED;
         VkVertexInputAttributeDescription2EXT& d = va[na++];
         d.sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT;
         d.location = i;
-        if (f == VK_FORMAT_UNDEFINED || a.stream >= 15) {   // (an unset attribute reads (0, 0, 0, 1): one 32-bit zero)
-            d.binding = 15, d.format = VK_FORMAT_R32_UINT, d.offset = 0;
-            x.vi_codes[i] = (uint8_t)(Shader::Backend::SPIRV::VERTEX_CONVERT_RAW | 2 << 4);
+        if (f == VK_FORMAT_UNDEFINED || a.stream >= 15) {   // (an unset attribute reads (0, 0, 0, 1): one 32-bit zero float)
+            d.binding = 15, d.format = VK_FORMAT_R32_SFLOAT, d.offset = 0;
             zero = true;
             continue;
         }
@@ -1574,17 +1599,29 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     uint8_t ct[8]{};
     if (records)
         for (int i = 0; i < 8; i++) ct[i] = i < p.n && p.color[i].format != VK_FORMAT_UNDEFINED ? color_type(p.color[i].format) : 0;
+    uint8_t at[16]{};
+    if (!mesh) {
+        for (int i = 0; i < s.nvattr && i < 16; i++) {
+            const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
+            if (a.stream < 15) {
+                uint8_t t = 0;
+                if (vertex_format(a.fmt, t) != VK_FORMAT_UNDEFINED) at[i] = t;
+            }
+        }
+    }
     ShaderMiss why = SM_NONE;
     const DrawProg* prog;
     uint64_t ctw;
     std::memcpy(&ctw, ct, 8);
     if (x.pick && x.pick_prog_gen == s.prog_gen &&
-        !std::memcmp(x.pick_bank_gen, s.bank_gen, sizeof x.pick_bank_gen) && x.pick_ct == ctw) {   // (nothing the pick reads changed since the last draw)
+        !std::memcmp(x.pick_bank_gen, s.bank_gen, sizeof x.pick_bank_gen) && x.pick_ct == ctw &&
+        !std::memcmp(x.pick_at, at, sizeof at)) {   // (nothing the pick reads changed since the last draw)
         prog = x.pick;
     } else {
-        prog = shader_pick(s, ct, why);
+        prog = shader_pick(s, ct, at, why);
         x.pick = prog, x.pick_prog_gen = s.prog_gen, x.pick_ct = ctw;
         std::memcpy(x.pick_bank_gen, s.bank_gen, sizeof x.pick_bank_gen);
+        std::memcpy(x.pick_at, at, sizeof at);
     }
     // (M4c: a task+mesh program's draws counted by its stages' code, drawn or skipped (any reason): at the return)
     struct TaskCount {
@@ -1629,8 +1666,8 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         for (uint32_t i = 0; i < 16; i++) {
             if (!(prog->vs_loads >> i & 1) || (int)i >= s.nvattr) continue;
             const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
-            uint8_t code;
-            if (a.stream < 15 && vertex_fetch(a.fmt, code) != VK_FORMAT_UNDEFINED) used[a.stream] = true;
+            uint8_t t = 0;
+            if (a.stream < 15 && vertex_format(a.fmt, t) != VK_FORMAT_UNDEFINED) used[a.stream] = true;
         }
         for (int b = 0; b < 15; b++) {
             if (!used[b] || !s.vbuf[b].address) continue;
@@ -1742,7 +1779,6 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         } else {
             std::memcpy(vi_used, x.vi_used, sizeof vi_used);
         }
-        std::memcpy(push + Shader::Backend::SPIRV::VERTEX_FORMATS_PUSH_OFFSET, x.vi_codes, sizeof x.vi_codes);
         std::memcpy(push + Shader::Backend::SPIRV::FRAGMENT_INPUTS_PUSH_OFFSET, &prog->frag_inputs, 4);
         uint32_t first = 16, last = 0, want = 0;
         for (uint32_t b = 0; b < 16; b++)

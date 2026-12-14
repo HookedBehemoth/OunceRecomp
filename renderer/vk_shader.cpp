@@ -375,13 +375,20 @@ std::unique_ptr<Translation> translate(Env& env, bool one_exit = false) {
     return t;
 }
 
-/// A vertex and fragment program's key: its codes and the colour types the fragment stage writes (the vertex input formats
-/// are the draw's push data, read by the vertex stage)
-uint64_t graphics_key(uint64_t vs_key, uint64_t fs_key, const uint8_t* fs_sph, const uint8_t color_types[8]) {
+/// A vertex and fragment program's key: its codes, the colour types the fragment stage writes, and the attribute numeric
+/// classes (Float/SignedInt/UnsignedInt/SignedScaled/UnsignedScaled) the vertex stage reads
+uint64_t graphics_key(uint64_t vs_key, const uint8_t* vs_sph, uint64_t fs_key, const uint8_t* fs_sph,
+                      const uint8_t color_types[8], const uint8_t attr_types[16]) {
     uint64_t key = vs_key ^ (fs_sph ? fs_key * 31 : 0);
     uint8_t written[8];
     for (int i = 0; i < 8; i++) written[i] = fs_sph && header_of(fs_sph).ps.HasOutputComponents(i) ? color_types[i] : 0;
-    return hash_bytes(written, 8, key);
+    key = hash_bytes(written, 8, key);
+    uint8_t attrs[16];
+    for (int i = 0; i < 16; i++) {
+        const bool read = vs_sph && (((header_of(vs_sph).vtg.imap_generic_vector[i >> 1] >> ((i & 1) * 4)) & 0xF) != 0);
+        attrs[i] = read ? attr_types[i] : 0;
+    }
+    return hash_bytes(attrs, 16, key);
 }
 /// A mesh-only program's key (vk_shader.cpp mesh_key with no task stage): its code, the header-only stage's, the colour
 /// types the fragment stage writes
@@ -1109,13 +1116,14 @@ std::vector<uint32_t> emit_stage(VkShaderStageFlagBits stage, const Shader::Runt
 
 /// A vertex program: its vertex stage, its geometry stage when it has one (stored last: stages vertex, fragment, geometry;
 /// translated for triangle input, the only input the draw path gives it), its fragment stage
-bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code* fsc, const uint8_t color_types[8]) {
+bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code* fsc,
+                       const uint8_t color_types[8], const uint8_t attr_types[16]) {
     try {
         Env vs_env{vsc, Shader::Stage::VertexB};
         auto vs = translate(vs_env);
         Shader::RuntimeInfo vrt{};
         if (!gsc && !vs->program.info.stores[Shader::IR::Attribute::PointSize]) vrt.fixed_state_point_size = 1.0f;
-        vrt.vertex_formats_pushed = true;   // (the attributes' formats: the draw's push data, vk_draw.cpp vertex_fetch)
+        for (int i = 0; i < 16; i++) vrt.generic_input_types[i] = static_cast<Shader::AttributeType>(attr_types[i]);
         vrt.previous_stage_stores.mask.set();
         vrt.convert_depth_mode = !gsc && nvn_depth_minus_w() != 0;   // (in the last stage before the rasterizer)
         VStage& vst = v.stages.emplace_back();
@@ -1601,7 +1609,7 @@ void shader_task_mesh_log(double frames) {
          (long long)st_task_mesh_full.load());
 }
 
-const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], ShaderMiss& why) {
+const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why) {
     if (!s.has_prog) return why = SM_NO_PROGRAM, nullptr;
     Slot* slot = slot_find(s.prog.serial);
     if (!slot) slot = pool_on() ? slot_make(s.prog) : nullptr;
@@ -1618,11 +1626,11 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], Shade
     const uint64_t key = slot->task ? task_mesh_key(slot->task_key, slot->vs.key, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr,
                                                     slot->has_prim ? slot->prim.sph : nullptr, color_types)
                          : slot->mesh ? mesh_key(slot->vs.key, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr, slot->has_prim ? slot->prim.sph : nullptr, color_types)
-                                      : graphics_key(slot->vs.key, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr, color_types) ^
+                                      : graphics_key(slot->vs.key, slot->vs.sph, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr, color_types, attr_types) ^
                                             (slot->has_gs ? hash_bytes("geom", 4, slot->gs.key) : 0);
     for (const Variant* v = slot->fam->variants.load(std::memory_order_acquire); v; v = v->next)
         if (v->d.key == key) return check_textures(s, v->d), why = SM_NONE, &v->d;
-    // (none: translated on a worker, once for these colour types)
+    // (none: translated on a worker, once for these colour and vertex attribute types)
     st_misses.fetch_add(1, std::memory_order_relaxed);
     last_miss_s.store(seconds_since_device(), std::memory_order_relaxed);
     {
@@ -1634,10 +1642,12 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], Shade
         Slot* slot;
         uint64_t key;
         uint8_t ct[8];
+        uint8_t at[16];
     };
     auto job = std::make_shared<Job>();
     job->slot = slot, job->key = key;
     std::memcpy(job->ct, color_types, 8);
+    std::memcpy(job->at, attr_types, 16);
     st_queued.fetch_add(1, std::memory_order_relaxed);
     work::run(work::P0, [job] {
         const auto t0 = clk::now();
@@ -1662,7 +1672,7 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], Shade
                           (sl.task ? ms >= 0 && translate_task_mesh_variant(*v, codes[ts], codes[ms], prim >= 0 ? &codes[prim] : nullptr,
                                                                             fs >= 0 ? &codes[fs] : nullptr, job->ct)
                            : sl.mesh ? ms >= 0 && translate_mesh_variant(*v, codes[ms], prim >= 0 ? &codes[prim] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct)
-                                     : vs >= 0 && translate_variant(*v, codes[vs], gs >= 0 ? &codes[gs] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct));
+                                     : vs >= 0 && translate_variant(*v, codes[vs], gs >= 0 ? &codes[gs] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct, job->at));
         if (made) {
             v->d.codes[0] = sl.vs.key, v->d.codes[1] = sl.has_fs ? sl.fs.key : 0, v->d.codes[2] = sl.has_prim ? sl.prim.key : sl.has_gs ? sl.gs.key : 0;
             v->d.task_code = sl.task ? sl.task_key : 0;
@@ -1713,13 +1723,14 @@ PreResult shader_precompile(const PreStage* st, int n) {
     const bool is_mesh = mesh >= 0 && vs < 0 && !other;
     if (!is_mesh && (vs < 0 || other || mesh >= 0)) return PRE_OTHER;
     const uint8_t ct[8]{};   // (float targets: every pass the logs saw; another target type is its own variant, made at its draw)
+    const uint8_t at[16]{};  // (float vertex attributes by default; integer attributes get their own variant at first draw)
     const Code* fsc = fs >= 0 ? &codes[fs] : nullptr;
     const Code* pc = prim >= 0 ? &codes[prim] : nullptr;
     const Code* gsc = gs >= 0 ? &codes[gs] : nullptr;
     const Code& first = is_mesh ? codes[mesh] : codes[vs];
     const uint64_t key = task >= 0 ? task_mesh_key(codes[task].key, first.key, fsc ? fsc->key : 0, fsc ? fsc->sph : nullptr, pc ? pc->sph : nullptr, ct)
                          : is_mesh ? mesh_key(first.key, fsc ? fsc->key : 0, fsc ? fsc->sph : nullptr, pc ? pc->sph : nullptr, ct)
-                                   : graphics_key(first.key, fsc ? fsc->key : 0, fsc ? fsc->sph : nullptr, ct) ^ (gsc ? hash_bytes("geom", 4, gsc->key) : 0);
+                                   : graphics_key(first.key, first.sph, fsc ? fsc->key : 0, fsc ? fsc->sph : nullptr, ct, at) ^ (gsc ? hash_bytes("geom", 4, gsc->key) : 0);
     const uint64_t pair = task >= 0 ? pair_key(hash_bytes("task", 4, codes[task].key) ^ hash_bytes("mesh", 4, first.key), fsc ? fsc->key : 0)
                                     : pair_key_of(is_mesh, first.key ^ (gsc ? hash_bytes("geom", 4, gsc->key) : 0), fsc ? fsc->key : 0);
     const size_t want = 1u + (fsc != nullptr) + (task >= 0) + (gsc != nullptr);
@@ -1737,7 +1748,7 @@ PreResult shader_precompile(const PreStage* st, int n) {
     v->d.key = key;
     const bool made = task >= 0 ? translate_task_mesh_variant(*v, codes[task], codes[mesh], pc, fsc, ct)
                       : is_mesh ? translate_mesh_variant(*v, codes[mesh], pc, fsc, ct)
-                                : translate_variant(*v, codes[vs], gsc, fsc, ct);
+                                : translate_variant(*v, codes[vs], gsc, fsc, ct, at);
     if (!made) return PRE_FAILED;
     v->d.codes[0] = first.key, v->d.codes[1] = fsc ? fsc->key : 0, v->d.codes[2] = pc ? pc->key : gsc ? gsc->key : 0;
     v->d.task_code = task >= 0 ? codes[task].key : 0;

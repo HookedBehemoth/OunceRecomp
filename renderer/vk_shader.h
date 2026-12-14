@@ -100,7 +100,7 @@ constexpr uint32_t kMeshFirstPush = 56;   // (M4b: a mesh draw's first workgroup
 /// (the game's thread, nvnProgramSetShaders) the program's stages read and its kept variants made, on a worker
 void shader_program_set(const nvn_prog* p);
 /// The variant for the bound program and state; null: none ready (why says, the translation queued where it is one)
-const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], ShaderMiss& why);
+const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why);
 /// A draw of the bound program, which has a task stage, counted by its stages (M4c: drawn or skipped)
 void shader_task_mesh_draw(const DState& s, bool indirect, bool drawn);
 /// Whether the bound program has a task stage (a lookup: for a draw that has no variant to say so)
