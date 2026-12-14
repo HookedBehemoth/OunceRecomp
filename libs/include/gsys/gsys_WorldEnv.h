@@ -214,9 +214,6 @@ struct EnvPost1a48 {
     View* pViews = nullptr;                     // +0x608
     u8 reserved610[0x1f8] = {};
     u8 isOn = 0;                                // +0x808: 1
-
-    /// The view's textures are given back (the second slot is not read)
-    GUEST_REPLACE(post60_view_end) void EndView(u32 viewSlot, u32 unused);
 };
 static_assert(NN_OFFSETOF(EnvPost1a48, isOn) == 0x808);
 static_assert(NN_OFFSETOF(EnvPost1a48, viewCount) == 0x600);

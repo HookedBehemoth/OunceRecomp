@@ -1096,6 +1096,9 @@ static_assert(NN_OFFSETOF(ViewHelperOptions, object78) == 0x920);
 static_assert(NN_OFFSETOF(ViewHelperOptions, smaa) == 0x940);
 static_assert(NN_OFFSETOF(ViewHelperOptions, output) == 0x960);
 
+/// The post object's view textures are given back, the ten of the view (the second slot is not read)
+GUEST_REPLACE(post60_view_end) void EndPost60View(EnvPost1a48& post, u32 viewSlot, u32 unused);
+
 struct RenderViewHelper {
     u8 reserved00[8] = {};
     const ViewHelperOptions* pOptions = nullptr;  // +0x08
