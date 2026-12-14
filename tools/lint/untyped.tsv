@@ -1,5 +1,5 @@
 # file	unk-named identifiers	void * parameters	loose prefixed constants (ounce lint --write-counts; docs in ounce/builder/src/lint/untyped.rs)
-libs/include/agl/agl_CompactibleHeap.h	21	0	11
+libs/include/agl/agl_CompactibleHeap.h	20	0	11
 libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
@@ -38,7 +38,7 @@ libs/include/agl/agl_TextureDraw.h	2	1	1
 libs/include/agl/agl_TextureRetry.h	2	0	1
 libs/include/agl/agl_TextureSampling.h	12	0	12
 libs/include/agl/agl_TextureSerializer.h	0	1	0
-libs/include/agl/agl_TextureTexels.h	4	6	0
+libs/include/agl/agl_TextureTexels.h	3	6	0
 libs/include/agl/agl_UniformRing.h	2	2	0
 libs/include/agl/agl_ViewCamera.h	5	0	8
 libs/include/agl/agl_ViewFrustumCluster.h	6	0	0
@@ -47,7 +47,7 @@ libs/include/engine/engine_CallList.h	0	2	0
 libs/include/engine/engine_Calls.h	3	15	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	37	4	28
-libs/include/engine/engine_Resource.h	105	6	66
+libs/include/engine/engine_Resource.h	103	6	66
 libs/include/engine/engine_System.h	0	14	0
 libs/include/game/game_ActorJudge.h	26	0	61
 libs/include/game/game_ActorModelGroup.h	17	2	0
@@ -112,7 +112,7 @@ libs/include/gsys/gsys_ModelGroup.h	15	0	4
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
-libs/include/gsys/gsys_ModelUnit.h	71	3	11
+libs/include/gsys/gsys_ModelUnit.h	70	3	11
 libs/include/gsys/gsys_ModelViews.h	7	1	0
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PassKeyDraw.h	0	0	1
@@ -310,7 +310,7 @@ libs/src/g3d/g3d_ShapeObj.cpp	6	4	0
 libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	2	0
 libs/src/game/game_ActorJudge.cpp	19	0	0
-libs/src/game/game_ActorModelGroup.cpp	25	0	0
+libs/src/game/game_ActorModelGroup.cpp	23	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
@@ -431,7 +431,7 @@ libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	11	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	79	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	76	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
