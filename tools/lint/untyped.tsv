@@ -46,7 +46,7 @@ libs/include/engine/engine_CallList.h	0	2	0
 libs/include/engine/engine_Calls.h	3	14	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	1	4	0
-libs/include/engine/engine_Resource.h	102	6	0
+libs/include/engine/engine_Resource.h	96	6	0
 libs/include/engine/engine_System.h	0	14	0
 libs/include/game/game_ActorJudge.h	26	0	0
 libs/include/game/game_ActorModelGroup.h	17	2	0
@@ -281,7 +281,7 @@ libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
 libs/src/agl/agl_TextureRegistry.cpp	7	1	8
-libs/src/agl/agl_TextureRequest.cpp	2	0	0
+libs/src/agl/agl_TextureRequest.cpp	1	0	0
 libs/src/agl/agl_TextureSampling.cpp	1	1	0
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0
 libs/src/agl/agl_TextureTexels.cpp	0	5	0
@@ -289,12 +289,9 @@ libs/src/agl/agl_UniformBlock.cpp	2	0	0
 libs/src/agl/agl_UniformBlockAlloc.cpp	0	3	0
 libs/src/agl/agl_UniformRing.cpp	0	2	0
 libs/src/agl/agl_WindowBlit.cpp	4	0	0
-libs/src/engine/engine_Factory.cpp	3	0	0
 libs/src/engine/engine_JobThread.cpp	1	0	0
-libs/src/engine/engine_Resource.cpp	9	0	0
-libs/src/engine/engine_ResourceUnit.cpp	40	0	0
-libs/src/engine/engine_UnitLoad.cpp	2	0	0
-libs/src/engine/engine_UnitUnload.cpp	15	0	0
+libs/src/engine/engine_Resource.cpp	15	0	0
+libs/src/engine/engine_ResourceUnit.cpp	4	0	0
 libs/src/g3d/g3d_AnimObj.cpp	3	6	0
 libs/src/g3d/g3d_MaterialObj.cpp	0	3	0
 libs/src/g3d/g3d_ModelObj.cpp	0	3	0
@@ -458,7 +455,7 @@ libs/src/gsys/gsys_Snapshot.cpp	6	2	7
 libs/src/gsys/gsys_SnapshotModels.cpp	5	0	1
 libs/src/gsys/gsys_Ssao.cpp	2	0	0
 libs/src/gsys/gsys_SsaoDraw.cpp	4	2	6
-libs/src/gsys/gsys_StarField.cpp	4	0	0
+libs/src/gsys/gsys_StarField.cpp	3	0	0
 libs/src/gsys/gsys_Stars.cpp	1	0	1
 libs/src/gsys/gsys_StaticShadowDraw.cpp	3	0	0
 libs/src/gsys/gsys_SunShadowDraw.cpp	0	1	0
