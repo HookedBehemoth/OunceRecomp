@@ -312,7 +312,7 @@ void FillEntries(SetupShapeItem& item) {
         ShapeBindingEntry& entry = item.GetEntry(static_cast<u8>(item.slotEntries[i]));
         entry.pProgram = slot.pProgram;
         entry.pProgramObject = slot.pProgramObject;
-        if (slot.pVertexList && (slot.pVertexList->flags & agl::lyr::LayerList::Flag_Ended)) {
+        if (slot.pVertexList && NN_UTIL_HAS_ANY(slot.pVertexList->flags, agl::lyr::CommandListFlag::Ended)) {
             item.bindingFlags |= ItemBindingFlag::VertexListEnded;
         }
         if (item.pOcclusionQuery && item.pOcclusionQuery->ResolveIndexStream(entry)) item.pathFlags |= ItemPathFlag::IndexStream;

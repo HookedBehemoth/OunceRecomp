@@ -33,7 +33,8 @@ u32 NextOf(u32& counter) { return __atomic_fetch_add(&counter, 1u, __ATOMIC_ACQ_
 template <typename T>
 T& At(T* pElements, u32 count, u32 index) { return pElements[index < count ? index : 0u]; }
 
-void SetFlag(u8& flags, u8 flag, bool isSet) { flags = static_cast<u8>(isSet ? flags | flag : flags & ~flag); }
+template <typename T>
+void SetFlag(T& flags, T flag, bool isSet) { flags = static_cast<T>(isSet ? flags | flag : flags & ~flag); }
 
 /// The list's part of this frame's bank, from where the last list in it ended
 void TakeMemory(LayerList& list, const ListMemory& memory, const ListMemory::CommandBank& commands, s32 commandUsed,
@@ -46,10 +47,10 @@ void TakeMemory(LayerList& list, const ListMemory& memory, const ListMemory::Com
     const u32 left = memory.commandSize - static_cast<u32>(commandUsed);
     list.commandSize = list.pCommandPool != nullptr ? nn::util::Min(left, ListMemory::MaxCommandSize) : 0u;
     list.commandUsed = 0;
-    SetFlag(list.flags, LayerList::Flag_Ended, false);
-    SetFlag(list.flags, LayerList::Flag_HasCommands, list.controlUsed != 0);
+    SetFlag(list.flags, CommandListFlag::Ended, false);
+    SetFlag(list.flags, CommandListFlag::HasCommands, list.controlUsed != 0);
     if (control.pMemory != nullptr && memory.controlSize != static_cast<u32>(controlUsed)) {
-        list.flags |= LayerList::Flag_HasControlMemory;
+        list.flags = list.flags | CommandListFlag::HasControlMemory;
         list.pControlMemory = control.pMemory + controlUsed;
         list.controlSize = memory.controlSize - static_cast<u32>(controlUsed);
         list.controlUsed = 0;
@@ -87,7 +88,7 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
         cmd.SetMemoryCallback(hr_pMemoryCallback);
         cmd.SetMemoryCallbackData(&list);
-        if ((list.flags & LayerList::Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
+        if (NN_UTIL_HAS_ANY(list.flags, CommandListFlag::NoCommandCallback)) cmd.SetCommandMemoryCallbackEnabled(false);
     }
 }
 
@@ -112,7 +113,7 @@ void EndCommands(CommandList& list) {
     list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
     const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);
-    SetFlag(list.flags, CommandList::Flag_HasCommands, commandUsed != 0 || list.controlUsed != 0);
+    SetFlag(list.flags, CommandListFlag::HasCommands, commandUsed != 0 || list.controlUsed != 0);
     cmd.FinalizeNative();
     __atomic_fetch_sub(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     if (list.pCommandPool == nullptr ||
@@ -142,7 +143,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     LayerList& list = GetList(index);
 
     nn::os::LockMutex(&mutex);
-    list.memoryIndex = static_cast<u8>((flags & Flag_MostFreeMemory) != 0 ? FindMostFreeMemory() : holder.worker);
+    list.memoryIndex = static_cast<u8>(NN_UTIL_HAS_ANY(flags, Flag::MostFreeMemory) ? FindMostFreeMemory() : holder.worker);
     list.commandBank = commandBank;
     list.controlBank = controlBank;
     ListMemory& memory = At(pMemories, static_cast<u32>(memoryCount), list.memoryIndex);
@@ -158,7 +159,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     list.pName = info.pName;
     list.sortKey = info.sortKey;
     list.pLayer = nullptr;
-    SetFlag(list.flags, LayerList::Flag_Kind, info.isCompute || info.kind != 0);
+    SetFlag(list.flags, CommandListFlag::Kind, info.isCompute || info.kind != 0);
     TakeReports(list, pReports);
 
     if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
@@ -166,15 +167,15 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     holder.pList = holder.pLastList = &list;
     holder.listIndex = -1;
     list.commandUsed = 0;
-    SetFlag(list.flags, LayerList::Flag_Ended, false);
-    SetFlag(list.flags, LayerList::Flag_HasCommands, list.controlUsed != 0);
+    SetFlag(list.flags, CommandListFlag::Ended, false);
+    SetFlag(list.flags, CommandListFlag::HasCommands, list.controlUsed != 0);
     list.controlUsed = 0;
     BeginCommands(list, info);
     if (info.setsLabel) SetLabel(list);
-    list.flags |= LayerList::Flag_Recording;
+    list.flags = list.flags | CommandListFlag::Recording;
 
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    if ((options & Option_KeepRecordingMode) == 0) {
+    if (!NN_UTIL_HAS_ANY(options, Option::KeepRecordingMode)) {
         u32 mode = info.kind == 2 ? 1u : info.kind == 3 ? 2u : 0u;
         if (info.isCompute) mode = info.kind >= 1 && info.kind <= 3 ? 1u : 2u;
         if (mode != 0) {
@@ -186,7 +187,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
         }
         holder.recordingMode = static_cast<u8>(mode);
     }
-    if ((options & Option_NoReports) == 0) {
+    if (!NN_UTIL_HAS_ANY(options, Option::NoReports)) {
         if (list.pReports[0] != nullptr) cmd.ReportCounter(kCounterTimestamp, *list.pReports[0]);
         if (list.pReports[1] != nullptr) cmd.ReportCounter(kCounterTimestampEnd, *list.pReports[1]);
     }
@@ -195,7 +196,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
 
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     LayerList& list = GetList(index);
-    if ((options & Option_NoReports) == 0 && list.pReports[2] != nullptr) {
+    if (!NN_UTIL_HAS_ANY(options, Option::NoReports) && list.pReports[2] != nullptr) {
         nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampEnd, *list.pReports[2]);
     }
     list.EndRecordedCommands();
@@ -218,8 +219,8 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
 u32 CommandList::EndRecordedCommands() {
     RestoreState(*pHolder);
     EndCommands(*this);
-    SetFlag(flags, Flag_Recording, false);
-    flags |= Flag_Ended;
+    SetFlag(flags, Flag::Recording, false);
+    flags = flags | Flag::Ended;
     return commandUsed;
 }
 
@@ -227,8 +228,8 @@ bool CommandList::BeginImmediate(const void* pLabel) {
     const bool hasControl = controlUsed != 0;
     commandUsed = 0;
     controlUsed = 0;
-    SetFlag(flags, Flag_Ended, false);
-    SetFlag(flags, Flag_HasCommands, hasControl);
+    SetFlag(flags, Flag::Ended, false);
+    SetFlag(flags, Flag::HasCommands, hasControl);
     NvnCommandBufferObject* pCmd = pHolder->GetCommands();
     pHolder->pCommands = pCmd;
     nn::gfx::CommandBuffer cmd(pCmd);
@@ -241,10 +242,10 @@ bool CommandList::BeginImmediate(const void* pLabel) {
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
         cmd.SetMemoryCallback(hr_pMemoryCallback);
         cmd.SetMemoryCallbackData(this);
-        if ((flags & Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
+        if (NN_UTIL_HAS_ANY(flags, Flag::NoCommandCallback)) cmd.SetCommandMemoryCallbackEnabled(false);
     }
     if (pLabel != nullptr) SetLabel(*this);
-    flags |= Flag_Recording;
+    flags = flags | Flag::Recording;
     return true;
 }
 
@@ -292,19 +293,19 @@ void CommandList::TakeMemory(const GPUMemAddress& memory, u32 size) {
     pCommandPool = memory.pPool;
     memoryBlock = reinterpret_cast<u64>(memory.pBlock);
     commandUsed = 0;
-    const u8 kept = static_cast<u8>(flags & ~(Flag_HasCommands | Flag_Ended));
-    flags = static_cast<u8>(kept | (controlSize != 0 ? Flag_HasCommands : 0u));
+    const Flag kept = flags & ~(Flag::HasCommands | Flag::Ended);
+    flags = kept | (controlSize != 0 ? Flag::HasCommands : Flag::None);
 }
 
 void LayerList::CopyRecorded(const LayerList& list) {
-    constexpr u8 kCopied = Flag_HasCommands | Flag_Ended | Flag_Kind;
+    constexpr Flag kCopied = Flag::HasCommands | Flag::Ended | Flag::Kind;
     commandOffset = list.commandOffset;
     poolSerial = list.poolSerial;
     pCommandPool = list.pCommandPool;
     memoryBlock = list.memoryBlock;
     commandSize = list.commandSize;
     commandUsed = list.commandUsed;
-    flags = static_cast<u8>((flags & ~kCopied) | (list.flags & kCopied));
+    flags = (flags & ~kCopied) | (list.flags & kCopied);
     commandHandle = list.commandHandle;
     unk70[0] = list.unk70[0];
     unk70[1] = list.unk70[1];
@@ -318,7 +319,7 @@ void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 coun
     u64 handles[kMaxLists];
     s32 handleCount = 0;
     for (s32 i = 0; i < count; ++i) {
-        if ((ppLists[i]->flags & LayerList::Flag_HasCommands) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(ppLists[i]->flags, CommandListFlag::HasCommands)) continue;
         if (handleCount == kMaxLists) {
             engine::Fatal("agl::lyr::CallLayerLists: more lists than the engine's array holds");
         }

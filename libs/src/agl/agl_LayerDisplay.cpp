@@ -53,7 +53,7 @@ void LayerDisplay::CopySorted() {
     ListHeap(ppSorted, sortedCount).Sort();
     for (s32 i = 0; i < sortedCount; ++i) {
         const LayerList& list = *ppSorted[i];
-        if ((list.flags & LayerList::Flag_HasCommands) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) continue;
         const u32 slot = static_cast<u32>(calledCount);
         LayerList& called = pCalled[slot < calledLimit ? slot : 0u];
         called.CopyRecorded(list);
@@ -66,7 +66,7 @@ void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
     const bool isSplit = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists);
     for (s32 i = 0, count = calledCount; i < count; ++i) {
         LayerList* pList = ppCalled[i];
-        if ((pList->flags & LayerList::Flag_Kind) != 0) {
+        if (NN_UTIL_HAS_ANY(pList->flags, agl::lyr::CommandListFlag::Kind)) {
             const bool isLast = isSplit && (split == calledCount || split == i);
             SubmitLayerList(pList, holder.jobKind, isLast, false);
         } else {
@@ -82,7 +82,7 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
     LayerList* pLists[kMaxListsTogether];
     if (count > kMaxListsTogether) engine::Fatal("agl::lyr::LayerDisplay::CallTogether: more lists than the engine's array holds");
     for (s32 i = 0; i < count; ++i) pLists[i] = ppCalled[i];
-    if ((ppCalled[0]->flags & LayerList::Flag_Kind) == 0) {
+    if (!NN_UTIL_HAS_ANY(ppCalled[0]->flags, agl::lyr::CommandListFlag::Kind)) {
         CallLayerLists(holder.GetJobHolder(), pLists, count);
         return;
     }

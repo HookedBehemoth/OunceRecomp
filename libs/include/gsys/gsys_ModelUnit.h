@@ -1333,7 +1333,7 @@ u32 GetShapeRunCount(const nn::g3d::ResShape& shape);
 namespace ItemBindingFlag {
 constexpr u8 HasEntries = 1u << 0;     // the entries are allocated
 constexpr u8 FixedEntries = 1u << 1;   // the entries are not touched
-constexpr u8 VertexListEnded = 1u << 2;   // a program slot's vertex list was recorded (agl::lyr::LayerList::Flag_Ended)
+constexpr u8 VertexListEnded = 1u << 2;   // a program slot's vertex list was recorded (agl::lyr::CommandListFlag::Ended)
 }  // namespace ItemBindingFlag
 
 /// The shape item as the setup sees it

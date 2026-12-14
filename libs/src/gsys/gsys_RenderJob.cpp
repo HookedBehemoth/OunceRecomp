@@ -510,7 +510,7 @@ s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     const ShapeLodCommands& commands = shape.pLodDrawLists[lod];
     const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
-    if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_HasCommands) != 0 &&
+    if (item.instanceCount < 2 && NN_UTIL_HAS_ANY(commands.flags, agl::lyr::CommandListFlag::HasCommands) &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
         nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.commandHandle);
     } else {
@@ -1002,7 +1002,7 @@ struct InstanceDrawing {
         secondBind = (path & kPathBit9) != 0;
         visibleList = (ctx.flags & ContextBits::VisibleList) != 0;
         lodList = (ctx.flags & ContextBits::PrecompiledLists) != 0 &&
-                  (shape.pLodDrawLists->flags & ShapeLodCommands::Flag_HasCommands) != 0;
+                  NN_UTIL_HAS_ANY(shape.pLodDrawLists->flags, agl::lyr::CommandListFlag::HasCommands);
         queryCondition = (ctx.flags & ContextBits::QueryCondition) != 0;
         modelCondition = !queryCondition && (ctx.pPass->queueFlags & 1u) != 0;
         counted = (ctx.flags & ContextBits::Counted) != 0;
@@ -1191,7 +1191,7 @@ void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::List
     __atomic_fetch_add(&keyRecord.outValue, static_cast<u32>(ctx.triangleCount), __ATOMIC_RELAXED);
 
     agl::lyr::LayerList& list = recorder.End(holder, taken);
-    if ((list.flags & agl::lyr::LayerList::Flag_HasCommands) == 0) return;
+    if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) return;
     const s32 index = __atomic_fetch_add(&keyRecord.jobCount, 1, __ATOMIC_RELAXED);
     if (index < static_cast<s32>(keyRecord.jobCapacity)) keyRecord.ppJobs[index] = reinterpret_cast<PassKeyJob*>(&list);
 }

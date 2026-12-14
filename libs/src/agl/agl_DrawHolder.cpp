@@ -298,9 +298,9 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);
     if (commandUsed != 0 || list.controlUsed != 0) {
-        list.flags |= lyr::CommandList::Flag_HasCommands;
+        list.flags = list.flags | lyr::CommandListFlag::HasCommands;
     } else {
-        list.flags &= ~lyr::CommandList::Flag_HasCommands;
+        list.flags = list.flags & ~lyr::CommandListFlag::HasCommands;
     }
     cmd.FinalizeNative();
     RenderManager& rm = GetRenderManager();
@@ -313,7 +313,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
         nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
     }
 
-    list.flags = static_cast<u8>((list.flags & ~lyr::CommandList::Flag_Recording) | lyr::CommandList::Flag_Ended);
+    list.flags = (list.flags & ~lyr::CommandListFlag::Recording) | lyr::CommandListFlag::Ended;
     if (pCommandUsed != nullptr) *pCommandUsed = list.commandUsed;
     if (pControlUsed != nullptr) *pControlUsed = list.controlUsed;
     if (waits) engine::gfx_immediate_wait(&list);

@@ -167,7 +167,7 @@ void LayerItemCall::InvokeGpuTimesItem(LayerStep& step) {
 }
 
 void LayerDisplay::AddList(LayerList& list, Layer& layer) {
-    if ((list.flags & LayerList::Flag_HasCommands) == 0) return;
+    if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) return;
     if (list.commandUsed > layer.largestList) layer.largestList = list.commandUsed;
     list.pLayer = &layer;
     if (NN_UTIL_HAS_ANY(layer.state, LayerState::Sorted)) AddSorted(list);
@@ -217,7 +217,7 @@ void LayerDisplay::DrawBegin(DrawHolder& holder) {
 
 void LayerDisplay::EndList(DrawHolder& holder, s32 listIndex) {
     LayerList& list = pRecorder->End(holder, listIndex);
-    if ((list.flags & LayerList::Flag_HasCommands) == 0) return;
+    if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) return;
     list.pLayer = nullptr;
     AddSorted(list);
 }

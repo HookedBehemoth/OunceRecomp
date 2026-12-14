@@ -4,6 +4,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace sead {
 class Heap;
@@ -24,15 +25,22 @@ namespace lyr {
 
 struct Layer;
 
+/// A command list's flags
+enum class CommandListFlag : u8 {
+    None = 0,
+    HasCommands = 1u << 0,
+    Ended = 1u << 1,
+    Recording = 1u << 2,
+    HasControlMemory = 1u << 3,
+    Kind = 1u << 4,              // a compute list, or one of a kind other than 0
+    NoCommandCallback = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(CommandListFlag)
+
 /// A command list: its command memory in a pool, its control memory, its holder while it records, the handle of what it
 /// recorded (0x60 bytes)
 struct CommandList {
-    static constexpr u8 Flag_HasCommands = 1u << 0;
-    static constexpr u8 Flag_Ended = 1u << 1;
-    static constexpr u8 Flag_Recording = 1u << 2;
-    static constexpr u8 Flag_HasControlMemory = 1u << 3;
-    static constexpr u8 Flag_Kind = 1u << 4;
-    static constexpr u8 Flag_NoCommandCallback = 1u << 5;
+    using Flag = CommandListFlag;
 
     /// Ends recording on its holder's command buffer, flushes if cached, and returns bytes used (f_80c4df80)
     GUEST_REPLACE(list_end_commands) u32 EndRecordedCommands();
@@ -62,7 +70,7 @@ struct CommandList {
     u32 controlSize = 0;           // +0x48
     u32 controlUsed = 0;           // +0x4c
     u64 commandHandle = 0;         // +0x50: of the list's command buffer
-    u8 flags = 0;                  // +0x58: Flag_*
+    Flag flags = Flag::None;       // +0x58
     u8 reserved59[7] = {};
 };
 static_assert(NN_OFFSETOF(CommandList, commandOffset) == 0x08);
@@ -171,11 +179,25 @@ struct ListReports {
 };
 static_assert(NN_OFFSETOF(ListReports, rings) == 0x8);
 
+/// A list recorder's flags
+enum class ListRecorderFlag : u8 {
+    None = 0,
+    MostFreeMemory = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(ListRecorderFlag)
+
+/// A list recorder's options
+enum class ListRecorderOption : u8 {
+    None = 0,
+    KeepRecordingMode = 1u << 0,
+    NoReports = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(ListRecorderOption)
+
 /// Makes the lists of a frame's layers and compute work: agl::lyr::RenderDLBuffer, their command memory (0x158 bytes)
 struct ListRecorder {
-    static constexpr u8 Flag_MostFreeMemory = 1u << 0;
-    static constexpr u8 Option_KeepRecordingMode = 1u << 0;
-    static constexpr u8 Option_NoReports = 1u << 2;
+    using Flag = ListRecorderFlag;
+    using Option = ListRecorderOption;
 
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;             // +0x008
@@ -193,8 +215,8 @@ struct ListRecorder {
     u8 reserved0e2[2] = {};
     u8 controlBank = 0;                  // +0x0e4
     u8 reserved0e5[3] = {};
-    u8 flags = 0;                        // +0x0e8: Flag_*
-    u8 options = 0;                      // +0x0e9: Option_*
+    Flag flags = Flag::None;             // +0x0e8
+    Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea
     u8 reserved0ec[0x140 - 0xec] = {};
     ListReports* pReports = nullptr;     // +0x140
@@ -212,7 +234,7 @@ struct ListRecorder {
         s32 sortKey = 0;
         bool setsLabel = false;   // the list's name becomes the holder's label
         const void* pJobKey = nullptr;   // a render job's list: its key record, for the profiler's name
-        u32 kind = 0;             // not 0: LayerList::Flag_Kind; 2, 3: the recording mode 1, 2
+        u32 kind = 0;             // not 0: CommandListFlag::Kind; 2, 3: the recording mode 1, 2
         bool isCompute = false;   // a compute list (DriverQueues::BeginList): no profiler name, other recording modes
         bool isHead = false;      // a head list of the queues (GPU_LIST_HEAD)
     };

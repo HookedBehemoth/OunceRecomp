@@ -564,7 +564,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
         const ShapeProgramSlot& programSlot = item.pShape->slots[slot];
         if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pVertexList != nullptr &&
             (item.bindingFlags & ItemBindingFlag::VertexListEnded) != 0) {
-            if ((programSlot.pVertexList->flags & agl::lyr::LayerList::Flag_HasCommands) != 0) {
+            if (NN_UTIL_HAS_ANY(programSlot.pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
                 nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &programSlot.pVertexList->commandHandle);
             }
         } else {

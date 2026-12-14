@@ -29,7 +29,7 @@ struct Handles {
     u64 values[kMaxHandles];
 
     void Add(const lyr::LayerList& list) {
-        if ((list.flags & lyr::LayerList::Flag_HasCommands) == 0) return;
+        if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) return;
         if (count == kMaxHandles) engine::Fatal("agl::driver::DriverQueues: more lists than the engine's array holds");
         values[count++] = list.commandHandle;
     }
@@ -91,7 +91,7 @@ void QueueSlot::Submit(s32 handleCount, const u64* pHandles, bool flushes, bool 
 void DriverQueues::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 queue) {
     constexpr u32 kFenceAllCommands = 0;
     constexpr u64 kForever = ~0ull;
-    if ((list.flags & lyr::LayerList::Flag_HasCommands) != 0 && queues[queue].CanSubmit()) {
+    if (NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands) && queues[queue].CanSubmit()) {
         Count(g_SubmitCounts.submittedNow);
         queues[queue].Submit(1, &list.commandHandle, true, false);
     }
@@ -114,7 +114,7 @@ void DriverQueues::EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool su
         SubmitNow(holder, list, queue);
         return;
     }
-    if ((list.flags & lyr::LayerList::Flag_HasCommands) == 0) return;
+    if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) return;
     Count(g_SubmitCounts.putOnWaiting);
     sead::PtrArray<lyr::LayerList>& waiting = queues[queue].waiting[recordBank];
     const s32 place = __atomic_fetch_add(&waiting.mPtrNum, 1, __ATOMIC_ACQ_REL);

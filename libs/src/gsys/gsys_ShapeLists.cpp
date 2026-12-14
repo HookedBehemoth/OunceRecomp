@@ -202,10 +202,10 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
         BuildVertexLists();
     } else {
         // (they do not fit the memory they were measured for the first time: none is called)
-        constexpr u8 kRecorded = agl::lyr::CommandList::Flag_HasCommands | agl::lyr::CommandList::Flag_Ended;
+        constexpr agl::lyr::CommandListFlag kRecorded = agl::lyr::CommandListFlag::HasCommands | agl::lyr::CommandListFlag::Ended;
         for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
             agl::lyr::OwnControlList* pList = slots[slot].pVertexList;
-            if (slots[slot].vertexListOwner == slot && pList != nullptr) pList->flags &= ~kRecorded;
+            if (slots[slot].vertexListOwner == slot && pList != nullptr) pList->flags = pList->flags & ~kRecorded;
         }
     }
     vertexListCount = static_cast<u8>(ownerCount);
@@ -279,7 +279,7 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
 
     agl::lyr::OwnControlList list;
     list.pName = *reinterpret_cast<const ShapeItemOfGame*>(this)->GetName();
-    list.flags |= agl::lyr::CommandList::Flag_NoCommandCallback;
+    list.flags = list.flags | agl::lyr::CommandListFlag::NoCommandCallback;
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         const s8 entryIndex = slotEntries[slot];
         if (entryIndex == NoEntry || pShape->slots[slot].owner != slot) continue;
@@ -293,13 +293,13 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
         u8* pListControl = pControl;
         u32 controlSize = dataSize;
         if (pControl == nullptr) {
-            list.flags &= static_cast<u8>(~agl::lyr::CommandList::Flag_HasControlMemory);
+            list.flags = list.flags & ~agl::lyr::CommandListFlag::HasControlMemory;
             pListControl = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<std::uintptr_t>(list.controlMemory), 8));
             controlSize = agl::lyr::OwnControlList::ControlSize;
         } else {
-            list.flags |= agl::lyr::CommandList::Flag_HasControlMemory;
+            list.flags = list.flags | agl::lyr::CommandListFlag::HasControlMemory;
         }
-        list.flags &= static_cast<u8>(~(agl::lyr::CommandList::Flag_HasCommands | agl::lyr::CommandList::Flag_Ended));
+        list.flags = list.flags & ~(agl::lyr::CommandListFlag::HasCommands | agl::lyr::CommandListFlag::Ended);
         list.controlSize = controlSize;
         list.controlUsed = 0;
         // (the copy's place in 32 bits, then the block's offset in its pool)
@@ -316,7 +316,7 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
         engine::NameLoadList(engine::LoadListKind::InstanceList);
         list.BeginImmediate(nullptr);
         const agl::lyr::OwnControlList* pVertexList = pShape->slots[slot].pVertexList;
-        if (pVertexList != nullptr && (pVertexList->flags & agl::lyr::CommandList::Flag_HasCommands) != 0) {
+        if (pVertexList != nullptr && NN_UTIL_HAS_ANY(pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
             MarkCallsLists(holder.pCommands);
             nn::gfx::CommandBuffer(holder.pCommands).CallCommands(1, &pVertexList->commandHandle);
         }
@@ -325,10 +325,10 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
         list.EndRecordedCommands();
 
         ShapeBindingCache& cache = entry.GetCaches()[copy];
-        if ((list.flags & agl::lyr::CommandList::Flag_HasCommands) != 0) {
+        if (NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) {
             cache.flags |= ShapeBindingCache::Flag_HasCommands;
             // (valid when the list ended)
-            if ((list.flags & agl::lyr::CommandList::Flag_Ended) != 0) {
+            if (NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::Ended)) {
                 cache.flags |= ShapeBindingCache::Flag_Valid;
             } else {
                 cache.flags &= static_cast<u8>(~ShapeBindingCache::Flag_Valid);
