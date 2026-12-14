@@ -102,7 +102,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
         pWindow->SetTextureCount(arg.tripleBuffer);
         pWindow->SetPresentInterval(static_cast<u8>(arg.presentInterval));
         if (arg.pDisplay != nullptr && arg.pLayer != nullptr) {
-            pWindow->AddFormat(arg.prefersRgba16f != 0 ? BlitWindow::Format_Rgba16f : BlitWindow::Format_Rgb10a2);
+            pWindow->AddFormat(arg.prefersRgba16f != 0 ? nn::gfx::NvnFormat::Rgba16f : nn::gfx::NvnFormat::Rgb10a2);
         }
         pWindow->width = arg.windowWidth;
         pWindow->height = arg.windowHeight;

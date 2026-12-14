@@ -33,13 +33,13 @@ constexpr s32 kBlockType_Block = 0;
 
 void UpdateWindowFormatForHdr(BlitWindow& window, bool enableHdr, bool useScrgb) {
     if (enableHdr) {
-        if (window.format == BlitWindow::Format_Rgba16f || window.format == BlitWindow::Format_Rgb10a2) return;
-        window.format = useScrgb ? BlitWindow::Format_Rgba16f : BlitWindow::Format_Rgb10a2;
+        if (window.format == nn::gfx::NvnFormat::Rgba16f || window.format == nn::gfx::NvnFormat::Rgb10a2) return;
+        window.format = useScrgb ? nn::gfx::NvnFormat::Rgba16f : nn::gfx::NvnFormat::Rgb10a2;
         window.formatDirty = 1;
         return;
     }
-    if (window.format != BlitWindow::Format_Rgb10a2 && window.format != BlitWindow::Format_Rgba16f) return;
-    window.format = BlitWindow::Format_Rgba8;
+    if (window.format != nn::gfx::NvnFormat::Rgb10a2 && window.format != nn::gfx::NvnFormat::Rgba16f) return;
+    window.format = nn::gfx::NvnFormat::Rgba8;
     window.formatDirty = 1;
 }
 

@@ -13,6 +13,8 @@ using NvnDeviceBuilderObject = ::NvnDeviceBuilderObject;
 using NvnFormat = ::nvn::Format;
 using NvnTextureFlags = ::nvn::TextureFlags;
 using NvnMemoryPoolFlags = ::nvn::MemoryPoolFlags;
+using NvnTextureTarget = ::nvn::TextureTarget;
+using NvnCopyFlags = ::nvn::CopyFlags;
 }  // namespace nn::gfx
 
 /// An NVN object in the room the game's code gives it, which is more than its size (a builder in 0x100 bytes of a

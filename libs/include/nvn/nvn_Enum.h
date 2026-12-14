@@ -395,6 +395,17 @@ enum class TextureFlags : u32 {
 };
 NN_UTIL_ENUM_FLAGS(TextureFlags)
 
+/// NVNcopyFlags: the texture copies' filter, engine and mirroring
+enum class CopyFlags : u32 {
+    None = 0,
+    LinearFilter = 1u << 0,
+    Engine2d = 1u << 1,
+    MirrorX = 1u << 2,
+    MirrorY = 1u << 3,
+    MirrorZ = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(CopyFlags)
+
 enum class CounterType : u32 {
     Timestamp = 0,
     SamplesPassed = 1,

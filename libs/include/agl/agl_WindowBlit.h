@@ -2,15 +2,13 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
 
 namespace agl {
 
 /// The window's texture and where on it the picture goes
 struct BlitWindow {
-    static constexpr u32 Format_Rgba8 = 0x25;     // NVN's
-    static constexpr u32 Format_Rgba16f = 0x29;
-    static constexpr u32 Format_Rgb10a2 = 0x3d;   // (a guess)
     static constexpr u32 TextureCount = 3;
 
     u8 reserved00[0x08] = {};
@@ -20,9 +18,9 @@ struct BlitWindow {
     u8 reserved11[0x18 - 0x11] = {};
     s32 formatCount = 0;                          // +0x18
     u8 reserved1c[4] = {};
-    const u32* const* ppFormats = nullptr;        // +0x20
+    const nn::gfx::NvnFormat* const* ppFormats = nullptr;   // +0x20: the formats the window may take
     u8 reserved28[0x68 - 0x28] = {};
-    u32 format = 0;                               // +0x68
+    nn::gfx::NvnFormat format = nn::gfx::NvnFormat::None;   // +0x68: RGBA8, or HDR10's RGB10A2 / scRGB's RGBA16F
     u8 reserved6c[4] = {};
     NvnWindowObject* pNvnWindow = nullptr;        // +0x70
     NvnSyncObject* pAcquireSync = nullptr;        // +0x78
@@ -46,7 +44,7 @@ struct BlitWindow {
     /// Made in its memory: its class, the format list with RGBA8, no textures, interval 1 (blit_window_construct)
     GUEST_CALL(blit_window_construct) void Construct();
     /// The format added to the list unless it is there (blit_window_add_format)
-    GUEST_CALL(blit_window_add_format) void AddFormat(u32 nvnFormat);
+    GUEST_CALL(blit_window_add_format) void AddFormat(nn::gfx::NvnFormat nvnFormat);
     /// The textures: 3 when the bit 0 is set, else 2, all active (f_80f69950)
     void SetTextureCount(u8 tripleBuffer) { numActiveTextures = numTextures = (tripleBuffer & 1) != 0 ? 3 : 2; }
     GUEST_REPLACE(window_interval) void SetPresentInterval(u8 interval);
