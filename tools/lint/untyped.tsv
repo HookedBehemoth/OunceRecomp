@@ -112,7 +112,6 @@ libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
 libs/include/gsys/gsys_ModelUnit.h	70	3	11
-libs/include/gsys/gsys_ModelViews.h	7	1	0
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PipelineListener.h	0	1	1
 libs/include/gsys/gsys_PointerRing.h	2	0	1
@@ -336,7 +335,7 @@ libs/src/gsys/gsys_CameraAlphaRenderer.cpp	2	0	0
 libs/src/gsys/gsys_CharaLight.cpp	3	0	0
 libs/src/gsys/gsys_ColorCopy.cpp	2	0	0
 libs/src/gsys/gsys_CubeFaceDraw.cpp	6	1	0
-libs/src/gsys/gsys_Cull.cpp	3	0	0
+libs/src/gsys/gsys_Cull.cpp	2	0	0
 libs/src/gsys/gsys_DebugColorDraw.cpp	0	0	2
 libs/src/gsys/gsys_DebugPasses.cpp	0	0	5
 libs/src/gsys/gsys_DecalAo.cpp	2	3	1
@@ -399,7 +398,7 @@ libs/src/gsys/gsys_ModelComponent.cpp	1	0	0
 libs/src/gsys/gsys_ModelGroup.cpp	3	0	0
 libs/src/gsys/gsys_ModelGroupNodes.cpp	2	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
-libs/src/gsys/gsys_ModelInstanceInit.cpp	2	1	0
+libs/src/gsys/gsys_ModelInstanceInit.cpp	2	0	0
 libs/src/gsys/gsys_ModelItems.cpp	8	0	0
 libs/src/gsys/gsys_ModelList.cpp	1	0	0
 libs/src/gsys/gsys_ModelMaterialSet.cpp	3	0	0
@@ -409,7 +408,7 @@ libs/src/gsys/gsys_ModelSetup.cpp	7	0	0
 libs/src/gsys/gsys_ModelShaderSet.cpp	7	1	0
 libs/src/gsys/gsys_ModelTextures.cpp	3	0	0
 libs/src/gsys/gsys_ModelUnit.cpp	1	0	0
-libs/src/gsys/gsys_ModelViews.cpp	13	0	0
+libs/src/gsys/gsys_ModelViews.cpp	5	0	0
 libs/src/gsys/gsys_PipelineItems.cpp	1	0	8
 libs/src/gsys/gsys_PipelineListener.cpp	2	0	0
 libs/src/gsys/gsys_ProjectionShadow.cpp	13	0	0
@@ -450,7 +449,7 @@ libs/src/gsys/gsys_ScreenSpaceShadow.cpp	1	1	0
 libs/src/gsys/gsys_ShadingRateImage.cpp	6	5	13
 libs/src/gsys/gsys_ShadowPrepassDraw.cpp	15	1	0
 libs/src/gsys/gsys_ShadowTextureSampler.cpp	0	1	0
-libs/src/gsys/gsys_ShapeCull.cpp	10	3	0
+libs/src/gsys/gsys_ShapeCull.cpp	7	3	0
 libs/src/gsys/gsys_ShapeLists.cpp	1	0	0
 libs/src/gsys/gsys_SkinShading.cpp	3	1	4
 libs/src/gsys/gsys_SkyAtmosphere.cpp	1	0	0
