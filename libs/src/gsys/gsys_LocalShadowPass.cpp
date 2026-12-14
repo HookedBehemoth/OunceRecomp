@@ -1,4 +1,6 @@
 #include <cfloat>
+#include "agl/agl_Draw.h"
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_Math.h"
 #include <cstring>
@@ -88,7 +90,7 @@ void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHol
 
     if ((flags & LocalManagerFlag::kResolve) != 0) {
         const ResolveTargetSize size = BeginLocalShadowResolve(pTargets, pHolder);
-        ResolveBlendState state;
+        agl::DrawState state;
         if (MakeLocalShadowBlendState(&state, light)) {
             SetLocalShadowBlendState(state, pHolder, light.aoScale);
             const LocalShadowResolveProgram* pProgram = SelectLocalShadowResolveProgram(*this, light);
@@ -103,25 +105,19 @@ void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHol
     light.flags |= LocalLightFlag::kDrawn;
 }
 
-bool MakeLocalShadowBlendState(ResolveBlendState* pState, const LocalShadowLight& light) {
+bool MakeLocalShadowBlendState(agl::DrawState* pState, const LocalShadowLight& light) {
     if (light.aoType == 0 && light.shadowAlpha <= 0.0f) return false;
-    ResolveBlendState& s = *pState;
-    s.unk00 = 1;
-    s.unk02 = 0;
-    s.unk04 = 0xff;
-    for (f32& c : s.blendConstant) c = 1.0f;
-    s.unk18 = 0;
-    s.writeMask = kWriteMaskBase | (light.shadowAlpha > 0.0f ? kWriteMaskG : 0u) | (light.aoType != 0 ? kWriteMaskB : 0u);
-    s.unk20 = 0;
-    s.unk24 = 0xffffffffu;
-    // Target 0 blends MIN with factors 2 / 2; the others take the defaults
-    s.targets[0] = {{2, 2}, {2, 2}, {4, 4}};
-    for (s32 t = 1; t < 8; t++) s.targets[t] = {{5, 5}, {6, 6}, {1, 1}};
-    s.unk58[0] = s.unk58[1] = 0;
-    s.unk60 = 0;
-    const u8 unk64[0xb] = {7, 1, 5, 1, 1, 1, 1, 2, 2, 0, 0};
-    std::memcpy(s.unk64, unk64, sizeof unk64);
-    s.unk70 = 0xffffffffu;
+    // The defaults (a constructed state) but no depth write, the depth tested greater or equal, the front culled, and
+    // target 0 blending MIN with factors One / One
+    agl::DrawState& s = *pState;
+    agl::record::Initialize(s);
+    s.depthWrite = 0;
+    s.colorMask = kWriteMaskBase | (light.shadowAlpha > 0.0f ? kWriteMaskG : 0u) | (light.aoType != 0 ? kWriteMaskB : 0u);
+    constexpr u8 kOne = static_cast<u8>(nn::gfx::BlendFunc::One);
+    constexpr u8 kMin = static_cast<u8>(nn::gfx::BlendEquation::Min);
+    s.blend[0] = {kOne, kOne, kOne, kOne, kMin, kMin};
+    s.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Gequal);
+    s.cullMode = static_cast<u8>(nn::gfx::Face::Front);
     return true;
 }
 

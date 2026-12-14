@@ -66,7 +66,7 @@ void gsys::BeginLocalShadowMap(LocalShadowLight*, agl::JobHolder*, s32) {}
 void gsys::PopLocalShadowMapTarget(LocalShadowDepthTarget*, agl::JobHolder*) {}
 void gsys::PublishLocalShadowMapHandle(LocalShadowLight*) {}
 gsys::ResolveTargetSize gsys::BeginLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { return {}; }
-void gsys::SetLocalShadowBlendState(const ResolveBlendState&, agl::JobHolder*, f32) {}
+void gsys::SetLocalShadowBlendState(const agl::DrawState&, agl::JobHolder*, f32) {}
 void gsys::BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, agl::JobHolder*) {}
 void gsys::BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, agl::JobHolder*) {}
 gsys::LocalShadowBlock* gsys::AllocLocalShadowBlock() { return nullptr; }

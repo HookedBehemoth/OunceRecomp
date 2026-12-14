@@ -26,7 +26,7 @@
 //   shadow/local_shadow_entry.h        LocalLightSourceFlag, LocalShadowEntryInputs
 //   shadow/local_shadow_sources.h      (no types: the words are in LocalShadowLight / LocalShadowManager)
 //   shadow/local_shadow_pass.h         LocalShadowPassConstants (LocalShadowPassKeyWords), LocalShadowMainCamera, ResolveTargetSize,
-//                                      ResolveBlendState, LocalShadowBlock
+//                                      LocalShadowBlock (the blend state is agl::DrawState)
 //   shadow/light_camera.h              LightCameraConstants (the guest comparisons become virtual calls)
 //   model/unit_draw.h                  model::LocalDepthShadow, LdsLightSlot, LdsLightList
 //   model/scene_b08_shapes.h           model::LocalLight, LocalLightFlag, LdsCamera, kDepthShadowEnabled
@@ -34,6 +34,7 @@
 
 namespace agl {
 struct DrawHolder;
+struct DrawState;
 struct DynamicTexture;
 struct TextureSamplerData;
 }  // namespace agl
@@ -782,40 +783,6 @@ struct ResolveTargetSize {
     u16 kind = 0;                     // 3: the height is taken unclamped (a 0 height divides by 0)
 };
 
-/// One render target's blend in ResolveBlendState (colour and alpha each)
-struct ResolveTargetBlend {
-    u8 srcFactor[2] = {};
-    u8 dstFactor[2] = {};
-    u8 equation[2] = {};
-};
-static_assert(sizeof(ResolveTargetBlend) == 6);
-
-/// The resolve's blend / depth state (0x74 bytes) handed to the blend state setup. The capture shows cull front, depth
-/// test function 6, no depth write, blend MIN (target 0: factors 2 / 2, equation 4; the others 5 / 6, equation 1).
-/// The meanings of the unkXX words are U; byte +0x6f is the one byte the code does not write.
-struct ResolveBlendState {
-    u16 unk00 = 0;                    // +0x00
-    u16 unk02 = 0;                    // +0x02
-    u32 unk04 = 0;                    // +0x04
-    f32 blendConstant[4] = {};        // +0x08
-    u32 unk18 = 0;                    // +0x18
-    u32 writeMask = 0;                // +0x1c: 0xfffffff0 | 2 (G, with shadowAlpha > 0) | 4 (B, with aoType)
-    u32 unk20 = 0;                    // +0x20
-    u32 unk24 = 0;                    // +0x24
-    ResolveTargetBlend targets[8] = {};   // +0x28
-    u32 unk58[2] = {};                // +0x58
-    u32 unk60 = 0;                    // +0x60
-    u8 unk64[0xb] = {};               // +0x64
-    u8 unk6f = 0;                     // +0x6f: not written
-    u32 unk70 = 0;                    // +0x70
-};
-static_assert(sizeof(ResolveBlendState) == 0x74);
-static_assert(NN_OFFSETOF(ResolveBlendState, writeMask) == 0x1c);
-static_assert(NN_OFFSETOF(ResolveBlendState, targets) == 0x28);
-static_assert(NN_OFFSETOF(ResolveBlendState, unk58) == 0x58);
-static_assert(NN_OFFSETOF(ResolveBlendState, unk64) == 0x64);
-static_assert(NN_OFFSETOF(ResolveBlendState, unk70) == 0x70);
-
 /// The resolve's constant block (0x200 bytes, a ring copy); the words the fill does not write are left as they were
 struct LocalShadowBlock {
     nn::util::MatrixRowMajor4x3f cameraWorld = {};       // +0x00: the main camera's world matrix
@@ -919,7 +886,7 @@ void PublishLocalShadowMapHandle(LocalShadowLight* pLight);
 /// target's size words
 ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
 /// The blend / depth state (draw_state_blend, with the light's AO scale)
-void SetLocalShadowBlendState(const ResolveBlendState& state, agl::JobHolder* pHolder, f32 aoScale);
+void SetLocalShadowBlendState(const agl::DrawState& state, agl::JobHolder* pHolder, f32 aoScale);
 /// The resolve program's bind, and its textures (the light's depth map with its compare sampler, the linear depth)
 void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* pProgram, agl::JobHolder* pHolder);
 void BindLocalShadowResolveTextures(const LocalShadowResolveProgram* pProgram, LocalShadowLight* pLight,
@@ -933,7 +900,7 @@ void DrawLocalShadowResolve(const LocalShadowResolveProgram* pProgram, LocalShad
 void EndLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
 
 /// The resolve's blend state: false when the light writes neither output (aoType 0 and shadowAlpha <= 0)
-bool MakeLocalShadowBlendState(ResolveBlendState* pState, const LocalShadowLight& light);
+bool MakeLocalShadowBlendState(agl::DrawState* pState, const LocalShadowLight& light);
 /// The resolve program's variation by the light's options (PCF_TYPE, GLASS_TRUTH_DISCARD, ENABLE_ROTATE_JITTERING,
 /// ENABLE_OUTPUT_SHADOW, OUTPUT_AO_TYPE, ENABLE_PIXEL_DIST_FADEOUT): the sum of each option's value times its stride
 /// (an option past the count takes option 0's); variation 0 for a sum <= 0, else variation sum (past the count: 1)
