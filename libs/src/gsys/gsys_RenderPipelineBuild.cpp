@@ -406,10 +406,10 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     groupArg.nodeCapacity = 0x40;
     groupArg.viewCount = args.viewCount;
     groupArg.sharesRecord = 1;
-    groupArg.flagBit1 = 0;
-    groupArg.flagBit2 = 1;
+    groupArg.unk09 = 0;
+    groupArg.unk0a = 1;
     groupArg.hasModelBit = 1;
-    groupArg.value78 = 0;
+    groupArg.unk10 = 0;
     groupArg.copyCount = 0xff;
     groupArg.queueSet13 = 0;
     const char* pGroupName = engine::pEmptyString;
@@ -521,7 +521,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     const SetupAllocContext vfxContext = SetupAllocContext::OfCurrentHeap();
     reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(*reinterpret_cast<ModelUnit*>(pVfx), false, &vfxContext);
     ModelGroup& group = *reinterpret_cast<ModelGroup*>(pObject3300);
-    group.flags240 |= ModelGroupFlag240::PipelineGroup;
+    group.flags |= ModelGroupFlag::PipelineGroup;
     group.headKind = ModelGroupHeadKind::Pipeline;
 
     // The clocks, the job list, the listener's and the items' turn

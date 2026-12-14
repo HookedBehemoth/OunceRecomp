@@ -32,7 +32,7 @@ struct PrecomputedCullingSet {
 
     u8 reserved00[0x28] = {};
     u32 version = 0;                 // +0x28
-    u32 fileWord = 0;                // +0x2c: the file's word after the box id (read nowhere)
+    u32 unk2c = 0;                   // +0x2c: the file's word after the box id (read nowhere)
     u64 boxId = 0;                   // +0x30
     u64 lowHashes = 0;               // +0x38: a bit for each hash below 0x40
     u64* pHashes = nullptr;          // +0x40
@@ -190,17 +190,17 @@ static_assert(sizeof(PrecomputedCullingCandidate) == 0x10);
 
 /// The placements' grid, its word the culling writes
 struct PlacementGrid {
-    /// flagsFc's bits (set atomically)
-    enum FlagFc : u32 {
-        FlagFc_UpdateDisplay = 1u << 11,
+    /// What is asked of the grid (set atomically)
+    enum Request : u32 {
+        Request_UpdateDisplay = 1u << 11,
     };
 
     u8 reserved00[0xfc] = {};
-    u32 flagsFc = 0;   // +0xfc
+    u32 requests = 0;   // +0xfc: Request
 
-    void RequestDisplayUpdate() { nn::os::AtomicRef<u32>(flagsFc).fetch_or(FlagFc_UpdateDisplay); }
+    void RequestDisplayUpdate() { nn::os::AtomicRef<u32>(requests).fetch_or(Request_UpdateDisplay); }
 };
-static_assert(NN_OFFSETOF(PlacementGrid, flagsFc) == 0xfc);
+static_assert(NN_OFFSETOF(PlacementGrid, requests) == 0xfc);
 
 /// The stage's box file
 struct PrecomputedCullingBoxFile {
@@ -261,10 +261,10 @@ static_assert(NN_OFFSETOF(PrecomputedCullingEvents, pRunning) == 0x68);
 /// The player's component 0x1f, its part the culling reads
 struct PlayerComponent1f {
     u8 reserved000[0x9bc] = {};
-    u8 flags9bc = 0;   // +0x9bc: with bit 0 set and flags9bd's clear, no second eye (meaning unknown)
-    u8 flags9bd = 0;   // +0x9bd
+    u8 unk9bc = 0;   // +0x9bc: with bit 0 set and unk9bd's clear, no second eye
+    u8 unk9bd = 0;   // +0x9bd
 };
-static_assert(NN_OFFSETOF(PlayerComponent1f, flags9bd) == 0x9bd);
+static_assert(NN_OFFSETOF(PlayerComponent1f, unk9bd) == 0x9bd);
 
 __attribute__((weak)) extern PlacementGrid* const s_pPlacementGrid;
 __attribute__((weak)) extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
@@ -290,8 +290,8 @@ struct PrecomputedCullingPositions {
 /// (not ported) Gives a table back to the heap it is of.
 void FreePrecomputedCullingTable(u64* pTable, sead::Heap* pHeap);
 
-/// The culling's flags at +0x48
-enum class PrecomputedCullingFlag48 : u32 {
+/// The culling's flags
+enum class PrecomputedCullingFlag : u32 {
     Enabled = 1u << 1,
     Loaded = 1u << 12,          // cleared when a list is lost
     On = 0x1003,                // all of them (with bit 0)
@@ -299,7 +299,7 @@ enum class PrecomputedCullingFlag48 : u32 {
     WasEvent = 1u << 15,        // an event ran at the previous update
     WritesNames = 1u << 17,     // the boxes' names are written (the engine shows them nowhere)
 };
-NN_UTIL_ENUM_FLAGS(PrecomputedCullingFlag48)
+NN_UTIL_ENUM_FLAGS(PrecomputedCullingFlag)
 
 enum class PrecomputedCullingState : u32 {
     None = 0,
@@ -310,16 +310,16 @@ enum class PrecomputedCullingState : u32 {
 };
 
 struct PrecomputedCulling {
-    /// flags4c's bits (set atomically)
-    enum Flag4c : u32 {
-        Flag4c_On = 1u << 6,
-        Flag4c_Pending = 1u << 7,   // an active box's list is not loaded yet
-        Flag4c_Off = 1u << 8,
+    /// The active lists' state (set atomically)
+    enum ListFlag : u32 {
+        ListFlag_On = 1u << 6,
+        ListFlag_Pending = 1u << 7,   // an active box's list is not loaded yet
+        ListFlag_Off = 1u << 8,
     };
 
     u8 reserved00[0x48] = {};
-    PrecomputedCullingFlag48 flags48{};                     // +0x48
-    u32 flags4c = 0;                                        // +0x4c: Flag4c
+    PrecomputedCullingFlag flags{};                         // +0x48
+    u32 listFlags = 0;                                      // +0x4c: ListFlag
     PrecomputedCullingState state{};                        // +0x50
     u8 reserved54[4] = {};
     u64 activeLowHashes = 0;                                // +0x58: the active lists' lowHashes

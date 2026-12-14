@@ -56,16 +56,16 @@ public:
     virtual void OnVisible(ModelGroup& group, ModelUnit& unit, u32 headIndex, u32 order) = 0;   // +0x20
 };
 
-/// The group's flags at +0x241
-enum class ModelGroupFlag241 : u8 {
+/// The group's state in the frame (its frame update's)
+enum class ModelGroupFrameFlag : u8 {
     Off = 1u << 0,
-    Bit1 = 1u << 1,         // cleared by every update (meaning unknown)
+    Unk1 = 1u << 1,         // cleared by every update
     Calc = 1u << 2,         // the group's calc job is due
-    UpdateBit3 = 1u << 3,   // set by every update (meaning unknown)
-    UpdateBit5 = 1u << 5,   // set by every update (meaning unknown)
+    Unk3 = 1u << 3,         // set by every update
+    Unk5 = 1u << 5,         // set by every update
     Updated = 1u << 6,      // in this frame
 };
-NN_UTIL_ENUM_FLAGS(ModelGroupFlag241)
+NN_UTIL_ENUM_FLAGS(ModelGroupFrameFlag)
 /// The parts of the group's calc job (+0x243)
 enum class ModelGroupCalc : u8 {
     Animation = 1u << 0,
@@ -74,24 +74,24 @@ enum class ModelGroupCalc : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
 
-/// The group's flags at +0x240, made of its creation's settings (model_group_create)
-enum class ModelGroupFlag240 : u8 {
+/// The group's flags, most of them its creation's settings (model_group_create)
+enum class ModelGroupFlag : u8 {
     Made = 1u << 0,                 // set by every creation
-    ArgBit1 = 1u << 1,              // ModelGroupCreateArg::flagBit1 (meaning unknown)
-    ArgBit2 = 1u << 2,              // ModelGroupCreateArg::flagBit2 (meaning unknown)
+    Unk1 = 1u << 1,                 // ModelGroupCreateArg::unk09
+    Unk2 = 1u << 2,                 // ModelGroupCreateArg::unk0a
     Off = 1u << 3,
     SharesGroupId = 1u << 4,        // its models' materials have one group id (ModelGroupCreateArg::hasModelBit)
     FollowsSceneChanges = 1u << 5,
     PipelineGroup = 1u << 6,        // the render pipeline's own group (headKind Pipeline)
     QueueSet13 = 1u << 7,           // ModelGroupCreateArg::queueSet13
 };
-NN_UTIL_ENUM_FLAGS(ModelGroupFlag240)
+NN_UTIL_ENUM_FLAGS(ModelGroupFlag)
 
 /// What the group's heads are (+0x24a)
 enum class ModelGroupHeadKind : u8 {
     One = 0,        // at most one head
     Several = 1,
-    Pipeline = 2,   // the render pipeline's group (ModelGroupFlag240::PipelineGroup)
+    Pipeline = 2,   // the render pipeline's group (ModelGroupFlag::PipelineGroup)
 };
 
 /// The models that move and are shown together (an actor's)
@@ -113,8 +113,8 @@ struct ModelGroup {
     u8 reserved050[0x60 - 0x50] = {};
     const RenderPipeline* pPipeline = nullptr;  // +0x060
     u8 reserved068[0x240 - 0x68] = {};
-    ModelGroupFlag240 flags240{};               // +0x240
-    ModelGroupFlag241 flags241{};               // +0x241
+    ModelGroupFlag flags{};                     // +0x240
+    ModelGroupFrameFlag frameFlags{};           // +0x241
     u8 reserved242 = 0;
     ModelGroupCalc calcFlags{};                 // +0x243
     u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
@@ -146,7 +146,7 @@ private:
 };
 static_assert(NN_OFFSETOF(ModelGroup, pListener) == 0x48);
 static_assert(NN_OFFSETOF(ModelGroup, pPipeline) == 0x60);
-static_assert(NN_OFFSETOF(ModelGroup, flags240) == 0x240);
+static_assert(NN_OFFSETOF(ModelGroup, flags) == 0x240);
 static_assert(NN_OFFSETOF(ModelGroup, pivotBone) == 0x24e);
 
 /// A bone's world matrix as most models give it: the skeleton's, moved by the model's offset
@@ -158,11 +158,11 @@ struct ModelGroupCreateArg {
     u32 nodeCapacity = 0;    // +0x00: its nodes' and heads' room
     s32 viewCount = 0;       // +0x04: the pipeline's
     u8 sharesRecord = 0;     // +0x08: 1: the group takes the pipeline manager's shared record (f_809dd1a0)
-    u8 flagBit1 = 0;         // +0x09: ModelGroupFlag240::ArgBit1
-    u8 flagBit2 = 0;         // +0x0a: ModelGroupFlag240::ArgBit2
+    u8 unk09 = 0;            // +0x09: ModelGroupFlag::Unk1
+    u8 unk0a = 0;            // +0x0a: ModelGroupFlag::Unk2
     u8 hasModelBit = 0;      // +0x0b
     u8 reserved0c[4] = {};
-    u64 value78 = 0;         // +0x10: the group's word at +0x78 (meaning unknown)
+    u64 unk10 = 0;           // +0x10: the group's word at +0x78
     u8 copyCount = 0;        // +0x18: ModelGroup::copyCount (0xff: none)
     u8 queueSet13 = 0;       // +0x19: the pipeline's pass config flag 13
     u8 reserved1a[6] = {};

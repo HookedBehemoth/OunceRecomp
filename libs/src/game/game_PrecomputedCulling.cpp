@@ -107,9 +107,9 @@ PrecomputedCullingEntry* PrecomputedCullingEntryList::Find(u64 boxId) const {
 }
 
 bool PrecomputedCulling::IsHidden(u64 hash) {
-    if (!NN_UTIL_HAS_ALL(flags48, PrecomputedCullingFlag48::On) || (flags4c & Flag4c_On) == 0) return false;
+    if (!NN_UTIL_HAS_ALL(flags, PrecomputedCullingFlag::On) || (listFlags & ListFlag_On) == 0) return false;
     if (state != PrecomputedCullingState::Loaded || activeBoxes.count == 0) return false;
-    if ((flags4c & (Flag4c_Off | Flag4c_Pending)) != 0) return false;
+    if ((listFlags & (ListFlag_Off | ListFlag_Pending)) != 0) return false;
 
     nn::os::LockMutex(&mutex);
     bool isHidden = true;
@@ -133,7 +133,7 @@ bool PrecomputedCullingSet::Parse(const u8* pData, u32 dataSize, sead::Heap* pHe
     version = reader.Read<u32>();
     if (version != FileVersion) return false;
     boxId = reader.Read<u64>();
-    fileWord = reader.Read<u32>();
+    unk2c = reader.Read<u32>();
     const s32 tableSize = static_cast<s32>(nn::util::Max(reader.Read<u32>(), 1u) * 2);
     if (tableSize < 1) return false;
     auto* pHashTable = new (pHeap, alignof(u64), std::nothrow) u64[static_cast<u32>(tableSize)];
@@ -227,7 +227,7 @@ bool PrecomputedCullingBox::Contains(const nn::util::Float3& position, f32 margi
 }
 
 void PrecomputedCulling::AddBasePosition(const nn::util::Float3& position) {
-    if (!NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::Loaded) || (flags4c & Flag4c_Off) != 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::Loaded) || (listFlags & ListFlag_Off) != 0) return;
 
     nn::os::LockMutex(&basePositionMutex);
     bool isNear = false;
@@ -303,10 +303,10 @@ bool PrecomputedCulling::AreBoxesUnchanged() const {
 }
 
 void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
-    if (AreBoxesUnchanged() && (flags4c & Flag4c_Pending) == 0) return;
+    if (AreBoxesUnchanged() && (listFlags & ListFlag_Pending) == 0) return;
 
     nn::os::LockMutex(&mutex);
-    nn::os::AtomicRef<u32>(flags4c).fetch_or(Flag4c_Pending);
+    nn::os::AtomicRef<u32>(listFlags).fetch_or(ListFlag_Pending);
     for (s32 i = 0; i < entries.count; ++i) entries.ppEntries[i]->isActive = 0;
     activeLowHashes = 0;
 
@@ -318,7 +318,7 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
             break;
         }
         if (!pEntry->Acquire() || pEntry->pSet == nullptr) {
-            flags48 = flags48 & ~PrecomputedCullingFlag48::Loaded;
+            flags = flags & ~PrecomputedCullingFlag::Loaded;
             areAllLoaded = false;
             break;
         }
@@ -328,7 +328,7 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
     }
     if (areAllLoaded) {
         if (pGrid != nullptr) pGrid->RequestDisplayUpdate();
-        nn::os::AtomicRef<u32>(flags4c).fetch_and(~Flag4c_Pending);
+        nn::os::AtomicRef<u32>(listFlags).fetch_and(~ListFlag_Pending);
     }
     nn::os::UnlockMutex(&mutex);
 }

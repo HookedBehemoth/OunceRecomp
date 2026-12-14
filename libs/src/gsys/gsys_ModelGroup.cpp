@@ -45,25 +45,25 @@ void ModelGroup::RunCalcJob() {
 }
 
 bool ModelGroup::UpdateFrame() {
-    // (flags241 as an integer: with the enum's operators the step compiles to other code)
-    using F = ModelGroupFlag241;
-    constexpr u8 kOff = static_cast<u8>(F::Off), kBit1 = static_cast<u8>(F::Bit1);
+    // (frameFlags as an integer: with the enum's operators the step compiles to other code)
+    using F = ModelGroupFrameFlag;
+    constexpr u8 kOff = static_cast<u8>(F::Off), kBit1 = static_cast<u8>(F::Unk1);
     constexpr u8 kCalc = static_cast<u8>(F::Calc), kUpdated = static_cast<u8>(F::Updated);
-    constexpr u8 kEachUpdate = static_cast<u8>(F::UpdateBit3 | F::UpdateBit5);   // set by every update
-    if (nn::util::HasAny(flags240, ModelGroupFlag240::Off) || (static_cast<u8>(flags241) & kOff) != 0) {
-        flags241 = static_cast<F>(static_cast<u8>(flags241) & static_cast<u8>(~(kBit1 | kCalc | kUpdated)));
+    constexpr u8 kEachUpdate = static_cast<u8>(F::Unk3 | F::Unk5);   // set by every update
+    if (nn::util::HasAny(flags, ModelGroupFlag::Off) || (static_cast<u8>(frameFlags) & kOff) != 0) {
+        frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~(kBit1 | kCalc | kUpdated)));
         return false;
     }
-    const bool hasCalc = (static_cast<u8>(flags241) & kCalc) != 0;
-    flags241 = static_cast<F>(static_cast<u8>(flags241) & static_cast<u8>(~(kOff | kBit1 | kUpdated)));
+    const bool hasCalc = (static_cast<u8>(frameFlags) & kCalc) != 0;
+    frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~(kOff | kBit1 | kUpdated)));
     if (hasCalc) {
         RunCalcJob();
-        flags241 = static_cast<F>(static_cast<u8>(flags241) & static_cast<u8>(~kCalc));
+        frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~kCalc));
     }
     if (pivotHead != NoIndex && pivotBone != NoIndex) UpdatePlace();
-    flags241 = static_cast<F>(static_cast<u8>(flags241) | kEachUpdate);
-    if (nn::util::HasAny(flags240, ModelGroupFlag240::FollowsSceneChanges) && pPipeline->sceneChangeCount != sceneChange) TellSceneChange();
-    flags241 = static_cast<F>(static_cast<u8>(flags241) | (kUpdated));
+    frameFlags = static_cast<F>(static_cast<u8>(frameFlags) | kEachUpdate);
+    if (nn::util::HasAny(flags, ModelGroupFlag::FollowsSceneChanges) && pPipeline->sceneChangeCount != sceneChange) TellSceneChange();
+    frameFlags = static_cast<F>(static_cast<u8>(frameFlags) | (kUpdated));
     return true;
 }
 

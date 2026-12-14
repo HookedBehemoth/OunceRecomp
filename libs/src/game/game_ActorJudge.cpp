@@ -424,7 +424,7 @@ bool ActorJudge::JudgeDisplay(ActorSlot& slot) {
         UpdateReferringCondition(slot);
     }
     if (pHideBoxes != nullptr && !IsEventRunning() &&
-        (culling.flags4c & PrecomputedCulling::Flag4c_On) != 0 && pHideBoxes->Contains(slot.position)) {
+        (culling.listFlags & PrecomputedCulling::ListFlag_On) != 0 && pHideBoxes->Contains(slot.position)) {
         return false;
     }
     if (!IgnoresStackLinks(slot) && !AreStackTargetsPresent(slot)) return false;

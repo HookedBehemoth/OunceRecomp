@@ -73,40 +73,40 @@ const char* PrecomputedCullingEvent::GetCutName() const {
 }
 
 void PrecomputedCulling::LoseLists() {
-    flags48 = flags48 & ~PrecomputedCullingFlag48::Loaded;
+    flags = flags & ~PrecomputedCullingFlag::Loaded;
 }
 
 bool PrecomputedCulling::UpdateEvent() {
     const PrecomputedCullingEvent* pEvent = s_pPrecomputedCullingEvents->pRunning;
-    const bool wasEvent = NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::WasEvent);
+    const bool wasEvent = NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WasEvent);
     if (wasEvent != (pEvent != nullptr)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
-    nn::os::AtomicRef<u32> flags(flags4c);
+    nn::os::AtomicRef<u32> lists(listFlags);
     if (pEvent == nullptr) {
         if (wasEvent) {
             nn::os::LockMutex(&basePositionMutex);
             basePositions.Clear();
             nn::os::UnlockMutex(&basePositionMutex);
         }
-        flags48 = flags48 & ~PrecomputedCullingFlag48::WasEvent;
-        flags.fetch_and(~Flag4c_Off);
+        flags = flags & ~PrecomputedCullingFlag::WasEvent;
+        lists.fetch_and(~ListFlag_Off);
         return true;
     }
-    flags48 = flags48 | PrecomputedCullingFlag48::WasEvent;
-    if ((flags4c & Flag4c_Off) == 0) {
+    flags = flags | PrecomputedCullingFlag::WasEvent;
+    if ((listFlags & ListFlag_Off) == 0) {
         const char* pName = pEvent->GetCutName();
         for (const char* pCut : kUnculledCuts) {
-            if (std::strcmp(pName, pCut) == 0) flags.fetch_or(Flag4c_Off);
+            if (std::strcmp(pName, pCut) == 0) lists.fetch_or(ListFlag_Off);
         }
     }
-    return (flags4c & Flag4c_Off) == 0;
+    return (listFlags & ListFlag_Off) == 0;
 }
 
 void PrecomputedCulling::Update() {
-    const bool isEnabled = NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::Enabled);
-    if (isEnabled != NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::WasEnabled)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
-    flags48 = isEnabled ? flags48 | PrecomputedCullingFlag48::WasEnabled : flags48 & ~PrecomputedCullingFlag48::WasEnabled;
+    const bool isEnabled = NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::Enabled);
+    if (isEnabled != NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WasEnabled)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
+    flags = isEnabled ? flags | PrecomputedCullingFlag::WasEnabled : flags & ~PrecomputedCullingFlag::WasEnabled;
     if (!UpdateEvent()) return;
-    if (!NN_UTIL_HAS_ALL(flags48, PrecomputedCullingFlag48::Enabled | PrecomputedCullingFlag48::Loaded)) return;
+    if (!NN_UTIL_HAS_ALL(flags, PrecomputedCullingFlag::Enabled | PrecomputedCullingFlag::Loaded)) return;
 
     gsys::GameBancParamResource* pResource = gsys::AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
@@ -120,7 +120,7 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource) {
     if (!UpdateState()) return;
 
     UpdateEye(s_pCullingCamera);
-    if (NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::WritesNames)) {
+    if (NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WritesNames)) {
         if (!pBoxFile->Acquire()) {
             pBoxFile->Release();
             return LoseLists();
@@ -161,7 +161,7 @@ bool PrecomputedCulling::ChangeStage(gsys::GameBancParamResource* pResource,
     previousBoxes.Clear();
     basePositions.Clear();
     keptBoxes.Clear();
-    nn::os::AtomicRef<u32>(flags4c).fetch_and(~Flag4c_On);
+    nn::os::AtomicRef<u32>(listFlags).fetch_and(~ListFlag_On);
     if (pStage != nullptr) gsys::ReleaseStageResource(pStage, pReleaseQueue);
     pStage = pResource;
     ++pStage->refCount;
@@ -241,7 +241,7 @@ void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPosition
         const PlayerComponent1f* pComponent = GetPlayerComponent1f();
         if (pComponent != nullptr && GetStageName(&stageName) &&
             !std::string_view(stageName.cstr()).starts_with(kNoSecondHeightStage) && !isEventRunning &&
-            !((pComponent->flags9bc & 1) != 0 && (pComponent->flags9bd & 1) == 0) && !nn::util::math::isnan(secondEye.x) &&
+            !((pComponent->unk9bc & 1) != 0 && (pComponent->unk9bd & 1) == 0) && !nn::util::math::isnan(secondEye.x) &&
             !nn::util::math::isnan(eye.x)) {
             pPositions->Add({eye.x, secondEye.y, eye.z});
         }
