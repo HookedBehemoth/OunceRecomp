@@ -13,11 +13,13 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_CallList.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_HeightMap.h"
+#include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -116,7 +118,7 @@ const StageParamOwner* const s_pStageOwner = &s_StubStageOwner;
 const RmRoot* const s_pRmRoot = nullptr;
 RmGsys* const s_pRmGsys = nullptr;
 const EnvE898* const s_pEnvE898 = nullptr;
-const EnvEvent* const s_pEnvEvent = nullptr;
+const EventManager* const s_pEventManager = nullptr;
 VfxGsysState s_StubVfxGsys;
 VfxGsysState* const s_pVfxGsys = &s_StubVfxGsys;
 ResourceReleaseQueue* const s_pReleaseQueue = nullptr;
@@ -128,6 +130,8 @@ const CameraManager* const s_pCameraManager = nullptr;
 const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;
 VfxManager* const s_pVfxManager = nullptr;
+ProbeManager* const s_pProbeManager = nullptr;
+PictureSettings* const s_pPictureSettings = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
 const ThreadRegistry* const s_pThreadRegistry = &s_StubThreadRegistry;

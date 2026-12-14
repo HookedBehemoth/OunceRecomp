@@ -1283,9 +1283,9 @@ void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene) {
     EnvC10* pC10 = pScene->pC10;
     u32 eventFlag = 0;
     bool keep = (pC10->flags & EnvC10::Flag_KeepOcarinaEvent) != 0;
-    if (s_pEnvEvent) {
+    if (s_pEventManager) {
         bool match = false;
-        if (const EnvNameString* pName = s_pEnvEvent->pName) {
+        if (const EnvNameString* pName = s_pEventManager->pPlaying) {
             pName->pBuffer[pName->bufferSize - 1] = '\0';
             match = pName->pBuffer == s_pOcarinaEventName ||
                     std::memcmp(pName->pBuffer, "Dm_SY_Ocarina", sizeof("Dm_SY_Ocarina")) == 0;

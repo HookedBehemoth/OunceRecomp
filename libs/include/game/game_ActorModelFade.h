@@ -332,16 +332,7 @@ struct ActorFadeGameState {
 };
 static_assert(NN_OFFSETOF(ActorFadeGameState, flags) == 0x250);
 
-/// The event manager (hr_pEventManager), as far as the fade reads it
-struct EventManager {
-    u8 reserved00[0x68];
-    const void* pPlayingEvent;                // +0x68: the event that plays (null: none; vfx_step_write's
-                                              // VfxGsysState::Flag_EventPlays)
-};
-static_assert(NN_OFFSETOF(EventManager, pPlayingEvent) == 0x68);
-
 __attribute__((weak)) extern const ActorFadeGameState* const s_pActorFadeGameState;
-__attribute__((weak)) extern const EventManager* const s_pEventManager;
 
 /// The fade's step of the frame: the target mode moves the fade toward the parameter's target, the visibility mode
 /// toward the blocks' coverage (and writes the blocks' transforms every eighth frame while it fades), the delegated

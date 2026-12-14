@@ -17,6 +17,7 @@
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_LodParam.h"
+#include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ResolutionControl.h"
 #include "gsys/gsys_SceneResolution.h"
@@ -106,32 +107,6 @@ struct GameFlags {
 };
 static_assert(NN_OFFSETOF(GameFlags, pTable) == 0x40);
 
-/// The stage's demos, the one that plays
-struct DemoPlayer {
-    struct Demo {
-        u8 reserved000[0x220] = {};
-        DemoSequence* pSequence = nullptr; // +0x220
-        u8 reserved228[0x254 - 0x228] = {};
-        s32 kind = 0;                      // +0x254
-    };
-
-    u8 reserved000[0xeb0] = {};
-    s32 demoCount = 0;                     // +0xeb0
-    u8 reservedEB4[4] = {};
-    const Demo* const* ppDemos = nullptr;  // +0xeb8
-    u8 reservedEC0[0xf18 - 0xec0] = {};
-    u32 current = 0;                       // +0xf18
-};
-static_assert(NN_OFFSETOF(DemoPlayer, ppDemos) == 0xeb8);
-static_assert(NN_OFFSETOF(DemoPlayer, current) == 0xf18);
-
-struct PictureSettings {
-    u8 reserved00[8] = {};
-    u16 changes = 0;                       // +0x08
-    u8 reserved0A[0xb0 - 0xa] = {};
-    u8 antiAliasing = 0;                   // +0xb0 (the name is a guess)
-};
-static_assert(NN_OFFSETOF(PictureSettings, antiAliasing) == 0xb0);
 
 /// The layer of the view as a 3D layer, null: it is not one
 agl::lyr::Layer* GetLayer3D(const PipelineSlot& slot, u32 view) {
@@ -239,14 +214,10 @@ void DoRestarts(RmScene& scene) {
 
 bool IsDemoEnding() {
     constexpr s32 kKind_WithSequence = 1;
-    struct StageHolder {
-        u8 reserved00[0x68] = {};
-        const DemoPlayer* pDemos = nullptr;   // +0x68
-    };
-    const DemoPlayer* pDemos = static_cast<const StageHolder*>(hr_pEventManager)->pDemos;
+    const PlayingEvent* pDemos = s_pEventManager->pPlaying;
     if (pDemos == nullptr || pDemos->ppDemos == nullptr || pDemos->demoCount < 1) return false;
     if (pDemos->current >= static_cast<u32>(pDemos->demoCount)) return false;
-    const DemoPlayer::Demo* pDemo = pDemos->ppDemos[pDemos->current];
+    const EventDemo* pDemo = pDemos->ppDemos[pDemos->current];
     if (pDemo == nullptr || pDemo->kind != kKind_WithSequence) return false;
     return pDemo->pSequence->IsEnding();
 }
@@ -474,7 +445,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     if ((scene.renderFlags & kPictureChanged) != 0) {
         constexpr u16 kAntiAliasingChanged = 1u << 6;
         scene.renderFlags &= ~kPictureChanged;
-        auto& picture = *static_cast<PictureSettings*>(hr_pPictureSettings);
+        PictureSettings& picture = *s_pPictureSettings;
         if (scene.antiAliasing != picture.antiAliasing) {
             picture.antiAliasing = static_cast<u8>(scene.antiAliasing);
             picture.changes |= kAntiAliasingChanged;

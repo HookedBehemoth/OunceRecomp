@@ -259,7 +259,7 @@ f32 CalcScale() {
         scale = CalcStageScale(*pResource->pParam);
         ReleaseStageResource(pResource, s_pReleaseQueue);
     }
-    const bool inNamedEvent = s_pEnvEvent != nullptr && s_pEnvEvent->pName != nullptr;
+    const bool inNamedEvent = s_pEventManager != nullptr && s_pEventManager->pPlaying != nullptr;
     return inNamedEvent ? 10.0f : scale;
 }
 

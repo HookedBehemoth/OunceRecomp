@@ -5,6 +5,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -190,7 +191,7 @@ void VolumeDraw::MakeMedium() {
     const agl::ShaderProgram& program = Bind(Step_Medium, 0, HasOcclusionData());
     BindInputs(program);
     BindTexture(program, Texture_Part, m_pPart);
-    BindStorage(program, Storage_Scene, *static_cast<const agl::UniformBlock*>(hr_pSceneStorage));
+    BindStorage(program, Storage_Scene, s_pProbeManager->block);
     BindStorage(program, Storage_Shading, m_Scene.pShadingAnalyzer->tint);
     BindImage(program, Image_MediumA, mediumA);
     BindImage(program, Image_MediumB, mediumB);

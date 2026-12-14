@@ -172,17 +172,6 @@ static_assert(NN_OFFSETOF(FluidBlock, debugMaxValue) == 0x2a4);
 static_assert(NN_OFFSETOF(FluidBlock, debugHeightMapBitFlagType) == 0x2bc);
 static_assert(sizeof(FluidBlock) == 0x2c0);
 
-/// The running event's names (EnvEvent::pName): which of them runs
-struct EnvEventNames : EnvNameString {
-    u8 reserved14[4] = {};
-    u8 reserved18[0xe98] = {};
-    s32 nameCount = 0;                                // +0xeb0
-    u8 pad0eb4[4] = {};
-    const EnvNameString* const* ppNames = nullptr;    // +0xeb8
-    u8 reserved0ec0[0x58] = {};
-    s32 currentName = 0;                              // +0xf18
-};
-
 /// fluid_update: moves the grid of a view with the main camera and writes the view's uniform block
 void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom);
 

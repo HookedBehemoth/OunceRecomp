@@ -174,7 +174,7 @@ void SystemTask::Prepare() {
         detail::InitializeSceneViewLayout(const_cast<SceneViewLayout*>(s_pSceneViewLayout), &context);
         const detail::PictureSettingsArg pictureArg = {&context, 0};
         detail::CreatePictureSettings(pSceneHeap);
-        detail::InitializePictureSettings(static_cast<ModelResourceList*>(hr_pPictureSettings), &pictureArg);
+        detail::InitializePictureSettings(s_pPictureSettings, &pictureArg);
         detail::CreatePipelineManager(pSceneHeap);
         detail::InitializePipelineManager(s_pPipelineManager, &context);
         detail::CreateSystemPrograms(pSceneHeap);

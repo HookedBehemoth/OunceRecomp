@@ -447,7 +447,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     record.unk20 = 0;
     record.unk18 = 1;
     record.unk1a = 1;
-    auto* pResources = static_cast<ModelResourceList*>(hr_pPictureSettings);
+    PictureSettings* pResources = s_pPictureSettings;
     EnvFileName& sceneName = const_cast<RenderOptions*>(pOptions)->sceneModelName;
     sceneName.pBuffer[sceneName.size - 1] = '\0';
     ResourceNameArg nameArg;

@@ -1,4 +1,5 @@
 #include "gsys/gsys_VfxDraw.h"
+#include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_RenderJob.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MinMax.h"
@@ -598,7 +599,7 @@ void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
     const agl::UniformBlock* const pBlocks[4] = {
         pass.pBlocks538[0],
         pass.pBlocks538[1],
-        static_cast<const agl::UniformBlock*>(hr_pSceneStorage),
+        &s_pProbeManager->block,
         pScene != nullptr && pScene->pShadingAnalyzer != nullptr ? &pScene->pShadingAnalyzer->tint : nullptr,
     };
     for (u32 i = 0; i < 4; ++i) {

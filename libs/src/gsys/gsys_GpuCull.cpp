@@ -8,6 +8,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
+#include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
@@ -109,7 +110,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) input.pView->WriteEnvBlock(0);
     BindUniforms(holder, program, env.block, 2);
     BindStorage(holder, program, GetStorage(list), 0);
-    BindStorage(holder, program, *static_cast<agl::ShaderStorageBlock*>(hr_pSceneStorage), 1);
+    BindStorage(holder, program, s_pProbeManager->block, 1);
     BindStorage(holder, program, GetStorage(results), 2);
     BindStorage(holder, program, GetStorage(pScene->pShadingAnalyzer->tint), 3);
     BindStorage(holder, program, GetStorage(counts), 4);

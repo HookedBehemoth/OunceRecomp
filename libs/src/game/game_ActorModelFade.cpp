@@ -193,7 +193,7 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
     constexpr u16 kForcesC = nn::util::ToUnderlying(ActorFadeGameFlag::ForceC);
     const u16 stateFlags = static_cast<u16>(s_pActorFadeGameState->flags);
     const bool forced = (stateFlags & kForcesAB) != 0 || (stateFlags & kForcesC) != 0;
-    if (nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades) && (s_pEventManager->pPlayingEvent == nullptr || forced)) {
+    if (nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades) && (gsys::s_pEventManager->pPlaying == nullptr || forced)) {
         const u8 counter = fade.frameCounter;
         bool due = counter == ActorModelFade::kFrameCounterOff;
         if (!due) {

@@ -6,6 +6,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Fluid.h"
@@ -181,7 +182,7 @@ private:
     }
 
     void BindScene() {
-        BindBlock(*static_cast<agl::ShaderStorageBlock*>(hr_pSceneStorage), BlockSlot::Scene);
+        BindBlock(s_pProbeManager->block, BlockSlot::Scene);
     }
 
     /// The clouds in a face of the environment's cube map: there is no view

@@ -74,10 +74,9 @@ GridMove MoveGrid(FluidView& fluidView, const Float3& centre, s32 gridSize) {
 // The event
 
 /// The running event's name; empty without one
-const char* GetEventName(const EnvNameString& event) {
-    const auto& names = static_cast<const EnvEventNames&>(event);
-    if (names.ppNames == nullptr || names.nameCount < 1 || names.currentName >= names.nameCount) return "";
-    const EnvNameString* pName = names.ppNames[names.currentName];
+const char* GetEventName(const PlayingEvent& event) {
+    if (event.ppDemos == nullptr || event.demoCount < 1 || static_cast<s32>(event.current) >= event.demoCount) return "";
+    const EnvNameString* pName = event.ppDemos[static_cast<s32>(event.current)];
     if (pName == nullptr) return "";
     pName->pBuffer[pName->bufferSize - 1] = '\0';
     return pName->pBuffer;
@@ -85,9 +84,9 @@ const char* GetEventName(const EnvNameString& event) {
 
 /// In the hiding hole's entry the area and the height map's layer stay as they are, for a while
 void UpdateEvent(EnvFluid& fluid) {
-    const auto* pEvent = static_cast<const EnvEvent*>(hr_pEventManager);
-    const bool inEvent = pEvent != nullptr && pEvent->pName != nullptr;
-    if (inEvent && std::strcmp(GetEventName(*pEvent->pName), "HidingHole_Entry_01") == 0 &&
+    const EventManager* pEvents = s_pEventManager;
+    const bool inEvent = pEvents != nullptr && pEvents->pPlaying != nullptr;
+    if (inEvent && std::strcmp(GetEventName(*pEvents->pPlaying), "HidingHole_Entry_01") == 0 &&
         fluid.eventTime < EventTimeMax) {
         if ((fluid.heightMapLayer[1] & 1) == 0) fluid.heightMapLayer[1] = 1;
         fluid.heightMapLayer[0] = 0;

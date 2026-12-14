@@ -1,4 +1,5 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "gsys/gsys_BakeStream.h"
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
@@ -84,7 +85,7 @@ void SceneShadingAnalyzer::SumB(agl::DrawHolder& holder, const InputB& input) {
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
-    BindStorage(holder, program, 0, *static_cast<const agl::UniformBlock*>(hr_pSceneStorage));
+    BindStorage(holder, program, 0, s_pProbeManager->block);
     BindStorage(holder, program, 1, tint);
     BindSum(holder, program, 2, sumsB);
     BindTexture(holder, program, 0, *input.pDepth);

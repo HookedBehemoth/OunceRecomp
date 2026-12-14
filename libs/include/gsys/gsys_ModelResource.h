@@ -12,15 +12,23 @@ namespace gsys {
 
 struct ModelResource;
 
-/// The object the resources are listed in (hr_pPictureSettings: libs' PictureSettings is another view of it)
-struct ModelResourceList {
-    u8 unk00[0x18];
+/// The picture settings: the model resources are listed in it
+struct PictureSettings {
+    u8 unk00[8];
+    u16 changes;                                 // +0x08: a bit per setting changed
+    u8 reserved0a[0x18 - 0xa];
     sead::OffsetList<ModelResource> resources;   // +0x18
     u8 unk30[0x50 - 0x30];
     nn::os::MutexType mutex;                     // +0x50
+    u8 reserved70[0xb0 - 0x70];
+    u8 antiAliasing;                             // +0xb0 (the name is a guess)
 };
-static_assert(NN_OFFSETOF(ModelResourceList, resources) == 0x18);
-static_assert(NN_OFFSETOF(ModelResourceList, mutex) == 0x50);
+static_assert(NN_OFFSETOF(PictureSettings, changes) == 0x08);
+static_assert(NN_OFFSETOF(PictureSettings, resources) == 0x18);
+static_assert(NN_OFFSETOF(PictureSettings, mutex) == 0x50);
+static_assert(NN_OFFSETOF(PictureSettings, antiAliasing) == 0xb0);
+/// The engine's
+__attribute__((weak)) extern PictureSettings* const s_pPictureSettings;
 
 /// What the resource's end tells the observer at +0x98
 struct ModelResourceEndArg {

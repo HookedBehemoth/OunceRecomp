@@ -261,7 +261,4 @@
     ENGINE_SLOT(pArenaSlots) \
     ENGINE_SLOT(pConsoleMode) \
     ENGINE_SLOT(pGameFlags) \
-    ENGINE_SLOT(pEventManager) \
-    ENGINE_SLOT(pPictureSettings) \
-    ENGINE_SLOT(pSceneStorage) \
     ENGINE_SLOT(pDrawTreeTag)

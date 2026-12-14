@@ -375,8 +375,7 @@ struct ProbeManager {
     /// The storage's blocks, its own or else the scene's
     const LightProbeStorage& GetStorage() const { return pStorage != nullptr ? *pStorage : *s_pLightProbeStorage; }
 
-    agl::UniformBlock block;                 // +0x00: two copies
-    u8 reserved88[8] = {};
+    agl::ShaderStorageBlock block;           // +0x00: two copies (the scene storage the draws bind)
     const void* pStorageHolderVirtuals = nullptr;   // +0x90: the holder of pStorage (a reference counted)
     LightProbeStorage* pStorage = nullptr;   // +0x98
     ProbeScene* pScene = nullptr;    // +0xa0

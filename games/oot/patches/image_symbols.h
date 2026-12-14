@@ -232,8 +232,8 @@ IMAGE_ALIAS(0x849df440, engine::pPerspectiveTypeVtable);
 IMAGE_DATA(0x84eb7dd8, void *, hr_pConsoleMode);
 IMAGE_DATA(0x84eb7e38, void *, hr_pGameFlags);
 IMAGE_DATA(0x84eb4840, void *, hr_pEventManager);    /* the event manager: +0x68 the demos (oot_probes.c; its GOT slot 0x84c9e090) */
-IMAGE_ALIAS(0x84eb4840, gsys::s_pEnvEvent);
-IMAGE_DATA(0x84ea2a68, void *, hr_pPictureSettings);
+IMAGE_ALIAS(0x84eb4840, gsys::s_pEventManager);
+IMAGE_ALIAS(0x84ea2a68, gsys::s_pPictureSettings);
 IMAGE_ALIAS(0x84df44c0, engine::pStageParamType);
 IMAGE_ALIAS(0x849a5ba0, engine::pStageParamTypeVtable);
 IMAGE_ALIAS(0x84e49d50, engine::pActorModelParamType);
@@ -245,7 +245,6 @@ IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: 
 IMAGE_ALIAS(0x84b301a0, game::pActorModelLinkTypeVtable);
 IMAGE_ALIAS(0x84e293b8, game::pActorQueryBoundsType);   /* the model units' step: the cast of the query block */
 IMAGE_ALIAS(0x84aaae20, game::pActorQueryBoundsTypeVtable);
-IMAGE_ALIAS(0x84eb4840, game::s_pEventManager);
 IMAGE_ALIAS(0x84eb2d00, engine::pActorModelGroupParamType);
 IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);
 IMAGE_ALIAS(0x84b38c28, engine::pActorModelResourceTypeVtable);
@@ -270,7 +269,6 @@ IMAGE_ALIAS(0x84e9f400, sead::s_TaskHeapCount);       /* how many heaps a task h
 IMAGE_ALIAS(0x84e9f248, sead::s_pFileDeviceMgr);      /* sead::FileDeviceMgr's instance (GOT slot 0x84ca3188) */
 IMAGE_ALIAS(0x84b3fda8, sead::pFileHandleVtable);     /* sead::FileHandle's table (GOT slot 0x84ca2d18) */
 IMAGE_ALIAS(0x83f39014, sead::cSinCosTable);          /* sead::Mathf's sine table (GOT slot 0x84c9efd8) */
-IMAGE_DATA(0x84eb0f80, void *, hr_pSceneStorage);
 IMAGE_ALIAS(0x84eb0f80, gsys::s_pProbeManager);       /* the probes' module (GOT slot 0x84ca0fa8) */
 IMAGE_ALIAS(0x84eb0f20, gsys::s_pLightProbeStorage);  /* the scene's probe storage, f_80c5c450's (GOT slot 0x84cd92d8) */
 IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);

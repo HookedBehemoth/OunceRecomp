@@ -27,7 +27,7 @@ void ModelResource::Destruct() {
     pVirtuals = engine::pModelResourceVirtuals;
     pSecondVirtuals = engine::pModelResourceSecondVirtuals;
 
-    ModelResourceList& list = *static_cast<ModelResourceList*>(hr_pPictureSettings);
+    PictureSettings& list = *s_pPictureSettings;
     nn::os::LockMutex(&list.mutex);
     for (ModelResource* pOther : list.resources) {
         if (pOther == this) {

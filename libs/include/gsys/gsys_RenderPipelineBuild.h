@@ -22,7 +22,7 @@ struct ViewItemRenderer;
 struct VfxQueueSet;
 struct PipelineEffects;
 struct EnvFileName;
-struct ModelResourceList;
+struct PictureSettings;
 struct ResourceNameArg;
 
 /// The build's arguments (job_list_build_b's x1)
@@ -168,7 +168,7 @@ GUEST_CALL(view_records_create) void CreateViewRecords(s32* pViewCount, s32 coun
 GUEST_CALL(pipeline_effects_create) void CreatePipelineEffects(PipelineEffects* pEffects, sead::Heap* pHeap, void* pFile);
 GUEST_CALL(pipeline_unit_init) void InitPipelineUnit(RenderPipeline* pPipeline, s32 kind, s32 viewCount,
                                                      SetupAllocContext* pContext);
-GUEST_CALL(model_resource_find) const void* FindModelResource(ModelResourceList* pList, const ResourceNameArg* pName);
+GUEST_CALL(model_resource_find) const void* FindModelResource(PictureSettings* pList, const ResourceNameArg* pName);
 GUEST_CALL(model_unit_init) void InitModelUnitOfGame(void* pUnit, const ModelInitRecordOfGame* pRecord,
                                                      SetupAllocContext* pEnv, SetupAllocContext* pContext);
 GUEST_CALL(item_renderer_scene_unit_set) void SetItemRendererSceneUnit(ViewItemRenderer* pRenderer, const void* pUnit);

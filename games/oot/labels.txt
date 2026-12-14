@@ -1687,7 +1687,7 @@
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
 80d30ce0 agl_render_manager_create        # libs/include/agl/agl_SystemInit.h: the render manager's (agl::driver::GraphicsDriverMgr) createInstance (0xe18 bytes, [GOT 0x84ca2d60])
-80d31be0 gsys_picture_settings_create     # libs/include/gsys/gsys_SystemTask.h: the picture settings' createInstance (hr_pPictureSettings)
+80d31be0 gsys_picture_settings_create     # libs/include/gsys/gsys_SystemTask.h: the picture settings' createInstance (gsys::s_pPictureSettings)
 80d31e10 gsys_pipeline_manager_create     # libs/include/gsys/gsys_SystemTask.h: the render pipelines' manager's createInstance (gsys::s_pPipelineManager)
 80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Construct (GUEST_CALL): (0x158 bytes)
 80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]

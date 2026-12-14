@@ -5,6 +5,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_JobRecord.h"
@@ -147,7 +148,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     const FluidArea& area = fluid.GetActiveArea();
     if ((fluid.flags & EnvFluid::Flag_DrawsFog) == 0 || area.enableVolumeRender != 1) return;
     const u32 viewSlot = view.viewSlot;
-    const auto* pSceneStorage = static_cast<const agl::UniformBlock*>(hr_pSceneStorage);
+    const agl::UniformBlock* pSceneStorage = &s_pProbeManager->block;
 
     agl::DrawState state;
     agl::record::Initialize(state);

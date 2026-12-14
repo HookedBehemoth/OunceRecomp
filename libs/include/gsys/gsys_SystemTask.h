@@ -18,7 +18,7 @@ struct LayerRenderer;
 namespace gsys {
 
 struct GpuTimes;
-struct ModelResourceList;
+struct PictureSettings;
 struct RenderPipelineManager;
 struct SceneViewLayout;
 struct SetupAllocContext;
@@ -160,9 +160,9 @@ GUEST_CALL(gsys_arenas_create) void CreateArenas(sead::Heap* pHeap);
 GUEST_CALL(gsys_scene_view_layout_create) void CreateSceneViewLayout(sead::Heap* pHeap);
 GUEST_CALL(ubo_view_block_templates_init) void InitializeSceneViewLayout(SceneViewLayout* pLayout,
                                                                         const SetupAllocContext* pContext);
-/// The picture settings (hr_pPictureSettings: the model resources' list)
+/// The picture settings (s_pPictureSettings)
 GUEST_CALL(gsys_picture_settings_create) void CreatePictureSettings(sead::Heap* pHeap);
-GUEST_CALL(gsys_picture_settings_init) void InitializePictureSettings(ModelResourceList* pSettings,
+GUEST_CALL(gsys_picture_settings_init) void InitializePictureSettings(PictureSettings* pSettings,
                                                                     const PictureSettingsArg* pArg);
 /// The render pipelines' manager (s_pPipelineManager)
 GUEST_CALL(gsys_pipeline_manager_create) void CreatePipelineManager(sead::Heap* pHeap);

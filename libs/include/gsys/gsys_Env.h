@@ -1194,12 +1194,37 @@ struct EnvNameString {
 };
 static_assert(NN_OFFSETOF(EnvNameString, bufferSize) == 0x10);
 
-/// The running event *[g_84c9e090] (a cutscene).
-struct EnvEvent {
-    u8 reserved00[0x68] = {};
-    const EnvNameString* pName = nullptr;   // +0x68
+struct DemoSequence;
+
+/// A demo of an event: its name, its sequence
+struct EventDemo : EnvNameString {
+    u8 reserved14[0x220 - 0x14] = {};
+    DemoSequence* pSequence = nullptr;   // +0x220
+    u8 reserved228[0x254 - 0x228] = {};
+    s32 kind = 0;                        // +0x254
 };
-static_assert(NN_OFFSETOF(EnvEvent, pName) == 0x68);
+static_assert(NN_OFFSETOF(EventDemo, pSequence) == 0x220);
+static_assert(NN_OFFSETOF(EventDemo, kind) == 0x254);
+
+/// The event that plays (a cutscene): its name, its demos and the one that plays
+struct PlayingEvent : EnvNameString {
+    u8 reserved14[0xeb0 - 0x14] = {};
+    s32 demoCount = 0;                           // +0xeb0
+    u8 reservedEB4[4] = {};
+    const EventDemo* const* ppDemos = nullptr;   // +0xeb8
+    u8 reservedEC0[0xf18 - 0xec0] = {};
+    u32 current = 0;                             // +0xf18
+};
+static_assert(NN_OFFSETOF(PlayingEvent, demoCount) == 0xeb0);
+static_assert(NN_OFFSETOF(PlayingEvent, ppDemos) == 0xeb8);
+static_assert(NN_OFFSETOF(PlayingEvent, current) == 0xf18);
+
+/// The event manager *[g_84c9e090]
+struct EventManager {
+    u8 reserved00[0x68] = {};
+    const PlayingEvent* pPlaying = nullptr;   // +0x68: null: none
+};
+static_assert(NN_OFFSETOF(EventManager, pPlaying) == 0x68);
 
 /// A value of the named-flag table's first table (0x18 bytes).
 struct NamedFlagValue {
@@ -3144,7 +3169,7 @@ u32 LookUpNamedFlag(const NamedFlagTable& table, u32 flagKey);
 __attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
 __attribute__((weak)) extern EnvPlayer* const s_pEnvPlayer;
 __attribute__((weak)) extern const EnvE898* const s_pEnvE898;
-__attribute__((weak)) extern const EnvEvent* const s_pEnvEvent;
+__attribute__((weak)) extern const EventManager* const s_pEventManager;
 __attribute__((weak)) extern VfxGsysState* const s_pVfxGsys;
 __attribute__((weak)) extern ResourceReleaseQueue* const s_pReleaseQueue;
 __attribute__((weak)) extern const void* const s_pCasterFallback;
