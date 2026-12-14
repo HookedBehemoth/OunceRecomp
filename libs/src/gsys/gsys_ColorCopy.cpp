@@ -12,6 +12,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_BakeLightDraw.h"
+#include "gsys/gsys_EnvLightGather.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ShadingRateImage.h"
@@ -257,7 +258,7 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
     DrawColorCopyFirst(pFirst, holder, &view);
     BeginView(event);
     if ((pState->flags & 1) != 0) SetTestState(holder);
-    if (AreLayersDrawn()) DrawColorCopyLayers(pLayerDraw, holder, &view);
+    if (AreLayersDrawn()) pLights->DrawDebug(holder, view);
     if ((pCameraAlpha->flags & 1) != 0) {
         const auto& cameraAlpha = reinterpret_cast<const CameraAlphaRenderer&>(*pCameraAlpha);
         cameraAlpha.DrawDepthItems(holder, viewSlot, true);
@@ -400,7 +401,7 @@ void ColorCopyPass::DrawSecond(const ColorCopyEvent& event) {
     if (event.phase != ColorCopyEvent::Phase_Draw) return;
     if (pSecondCopy->IsAsked(kCopyKind)) pSecondCopy->DrawInvertedAlpha(*event.pHolder, kCopyKind, secondPrograms, *view.pViewport, view.pViewport528);
     BeginView(event);
-    if (AreLayersDrawn()) DrawColorCopyLayers(pSecondLayerDraw, *event.pHolder, &view);
+    if (AreLayersDrawn()) pSecondLights->DrawDebug(*event.pHolder, view);
     gsys::EndView(event);
     constexpr u32 kSwitch = 24;
     constexpr u32 kDebugBit = 7;

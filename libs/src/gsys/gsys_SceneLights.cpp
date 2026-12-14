@@ -5,6 +5,7 @@
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_LocalTargets.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_EnvLightGather.h"
 #include "gsys/gsys_NoiseTexture.h"
 #include "gsys/gsys_Reprojection.h"
 #include "gsys/gsys_ShadingRateImage.h"
@@ -235,7 +236,7 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     const LocalShadowView& camera = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
     shadows.Draw(holder, view, *event.pPipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection},
                  (debugFlags & kDebugFog) == 0);
-    FlushBlock(reinterpret_cast<const agl::UniformBlock&>(static_cast<LightBlocks*>(pLayerDraw)->block));
+    FlushBlock(reinterpret_cast<const agl::UniformBlock&>(pLights->elementBlock));
 }
 
 void ColorCopyPass::DrawSecondPhase(const ColorCopyEvent& event) {
@@ -247,7 +248,7 @@ void ColorCopyPass::DrawSecondPhase(const ColorCopyEvent& event) {
         RenderPassConfig& config = *pipeline.pPassConfig;
         const SecondLocalShadowView& camera = pSecondLocalShadowViews[viewSlot < secondLocalShadowViewCount ? viewSlot : 0u];
         pSecondLocalShadows->Draw(holder, view, pipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection}, false);
-        FlushBlock(reinterpret_cast<const agl::UniformBlock&>(static_cast<LightBlocks*>(pSecondLayerDraw)->block));
+        FlushBlock(reinterpret_cast<const agl::UniformBlock&>(pSecondLights->elementBlock));
         pFogSource->DrawHalfDepth(holder, viewSlot, view, config);
         pFogSource->DrawReducePrepass(holder, viewSlot, view, config);
         return;

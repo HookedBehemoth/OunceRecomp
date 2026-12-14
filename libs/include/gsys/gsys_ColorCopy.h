@@ -19,6 +19,8 @@ struct OcclusionQueryContext;
 
 namespace gsys {
 
+struct EnvLightScene;
+
 struct LocalShadowManager;   // gsys_LocalShadow.h
 struct NoiseTextureSet;   // gsys_NoiseTexture.h
 struct WaterSim;   // gsys_SurfaceVfx.h
@@ -429,11 +431,6 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(LocalShadows, reflection) == 0x3f0);
     static_assert(NN_OFFSETOF(LocalShadows, texture) == 0x8e8);
     static_assert(NN_OFFSETOF(LocalShadows, flags) == 0xc0c);
-    /// The object at pLayerDraw, with the lights' block
-    struct LightBlocks {
-        u8 reserved00000[0x1c830] = {};
-        u8 block[0x88] = {};                 // +0x1c830: a uniform block
-    };
     struct ClosestSurfaces {
         u8 reserved000[0xd0] = {};
         void* pTexture = nullptr;            // +0x0d0: a dynamic texture
@@ -540,7 +537,7 @@ struct ColorCopyPass {
     Values* pValues = nullptr;                         // +0x0b88
     u8 reserved0b90[8] = {};
     Result* pResult = nullptr;                         // +0x0b98
-    void* pLayerDraw = nullptr;                        // +0x0ba0
+    EnvLightScene* pLights = nullptr;                  // +0x0ba0: the scene's lights
     LocalShadows* pLocalShadows = nullptr;             // +0x0ba8
     u8 reserved0bb0[8] = {};
     TexturePairs* pPairs = nullptr;                    // +0x0bb8
@@ -575,7 +572,7 @@ struct ColorCopyPass {
     Copy* pSecondCopy = nullptr;                       // +0x0cb0
     u8 reserved0cb8[8] = {};
     LocalShadowManager* pSecondLocalShadows = nullptr; // +0x0cc0
-    void* pSecondLayerDraw = nullptr;                  // +0x0cc8
+    EnvLightScene* pSecondLights = nullptr;            // +0x0cc8: the second scene's
     u8 reserved0cd0[0x10] = {};
     SceneDispatchSource* pFogSource = nullptr;         // +0x0ce0: the same of the fog of type 3
     Result* pSecondResult = nullptr;                   // +0x0ce8
@@ -744,14 +741,14 @@ static_assert(NN_OFFSETOF(ColorCopyPass, pTexturePart) == 0xb60);
 static_assert(NN_OFFSETOF(ColorCopyPass, pState) == 0xb78);
 static_assert(NN_OFFSETOF(ColorCopyPass, pValues) == 0xb88);
 static_assert(NN_OFFSETOF(ColorCopyPass, pResult) == 0xb98);
-static_assert(NN_OFFSETOF(ColorCopyPass, pLayerDraw) == 0xba0);
+static_assert(NN_OFFSETOF(ColorCopyPass, pLights) == 0xba0);
 static_assert(NN_OFFSETOF(ColorCopyPass, pPairs) == 0xbb8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pOptional) == 0xc10);
 static_assert(NN_OFFSETOF(ColorCopyPass, pEnd) == 0xc40);
 static_assert(NN_OFFSETOF(ColorCopyPass, pTextures) == 0xc68);
 static_assert(NN_OFFSETOF(ColorCopyPass, pCopy) == 0xc88);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondCopy) == 0xcb0);
-static_assert(NN_OFFSETOF(ColorCopyPass, pSecondLayerDraw) == 0xcc8);
+static_assert(NN_OFFSETOF(ColorCopyPass, pSecondLights) == 0xcc8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondResult) == 0xce8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pFogSource) == 0xce0);
 static_assert(NN_OFFSETOF(ColorCopyPass, switches) == 0xe20);

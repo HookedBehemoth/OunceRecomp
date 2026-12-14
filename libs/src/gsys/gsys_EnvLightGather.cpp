@@ -1,6 +1,7 @@
 #include "gsys/gsys_EnvLightGather.h"
 
 #include "engine/engine_Calls.h"
+#include "agl/agl_DrawRecord.h"
 
 namespace gsys {
 
@@ -51,6 +52,57 @@ void EnvLightScene::Gather(u32 viewIndex) {
         pLists[i]->ForEach({engine::pLightUpdateView, &view, this});
         if (((gatheredLists >> i) & 1) == 0 || (flags & Flag_NoGather) != 0) continue;
         pLists[i]->ForEach({engine::pLightGather, this, nullptr});   // (GatherLight for each)
+    }
+}
+
+void SceneLight::DrawDebugShapeIfSeen(agl::DrawHolder& holder, const agl::ViewCamera& camera,
+                                      const nn::util::MatrixRowMajor4x4f& projection, u32 viewSlot) {
+    if (!IsOn() || !IsGathered() || !IsSeen(viewSlot)) return;
+    DrawDebugShape(holder, camera, projection, viewSlot);
+}
+
+void SceneLight::DrawDebugSecondIfSeen(agl::DrawHolder& holder, const agl::ViewCamera& camera,
+                                       const nn::util::MatrixRowMajor4x4f& projection, u32 viewSlot) {
+    if (!IsOn() || !IsGathered() || !IsSeen(viewSlot)) return;
+    DrawDebugSecond(holder, camera, projection, viewSlot);
+}
+
+void EnvLightScene::DrawDebug(agl::DrawHolder& holder, const RmViewRecord& view) {
+    constexpr u32 kGroupSixDebug = 1u << 20;   // (flags) group 6's lights' debug draws
+    constexpr u32 kDebugGroup = 6;
+    if (pDebugLights != nullptr) DrawEnvDebugLights(pDebugLights, holder, view);
+    if (debugLists == 0 && (flags & kGroupSixDebug) == 0) return;
+    const RmModelScene& scene = *pModelScene;
+    const u8 viewSlot = view.viewSlot;
+    const RmViewRecord& sceneView = scene.pViewRecords[viewSlot < scene.viewRecordCount ? viewSlot : 0u];
+    if (sceneView.pCameraHolder == nullptr) return;
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = !NN_UTIL_HAS_ANY(debugFlags, EnvLightDebugFlag::NoDepthTest);
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    state.cullMode = 0;
+    agl::record::Apply(state, holder);
+
+    const agl::ViewCamera& camera = *view.pCameras;
+    const nn::util::MatrixRowMajor4x4f& projection = camera.frustum.projection;
+    const auto forLists = [&](u32 lists, auto&& draw) {
+        for (s32 i = 0; i < ListCount; i++) {
+            if (((updatedLists & lists) >> i & 1) != 0) pLists[i]->ForEachInUse(draw);
+        }
+    };
+    if (NN_UTIL_HAS_ANY(debugFlags, EnvLightDebugFlag::Shapes)) {
+        forLists(debugLists, [&](SceneLight& light) { light.DrawDebugShapeIfSeen(holder, camera, projection, viewSlot); });
+        if (NN_UTIL_HAS_ANY(debugFlags, EnvLightDebugFlag::Seconds)) {
+            forLists(debugLists, [&](SceneLight& light) { light.DrawDebugSecondIfSeen(holder, camera, projection, viewSlot); });
+        }
+    }
+    // (EnvLightDebugFlag::Kinds: the game walks the lights of the groups in use, asks each its kind and draws nothing)
+    if ((flags & kGroupSixDebug) != 0) {
+        forLists(~0u, [&](SceneLight& light) {
+            if (light.group == kDebugGroup) DrawSceneLightDebug(light, holder, camera, projection, viewSlot);
+        });
     }
 }
 

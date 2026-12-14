@@ -11,7 +11,6 @@ namespace agl { struct DrawHolder; }
 namespace gsys {
 
 GUEST_CALL(color_copy_first_draw) void DrawColorCopyFirst(void* pObject, agl::DrawHolder& holder, void* pView);
-GUEST_CALL(color_copy_layers_draw) void DrawColorCopyLayers(void* pObject, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(color_copy_last_draw) void DrawColorCopyLast(void* pObject, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(color_copy_textures_draw) void DrawColorCopyTextures(void* pObject, agl::DrawHolder& holder, u32 viewSlot, const void* pConfig);
 GUEST_CALL(color_copy_result_draw) void DrawColorCopyResult(void* pObject, agl::DrawHolder& holder, u32 viewSlot, const void* pInput);

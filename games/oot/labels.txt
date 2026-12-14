@@ -1048,7 +1048,7 @@
 80697ce0 color_copy_last_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697e10 color_copy_first_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)
-80698290 color_copy_layers_draw  # named by its place in libs (gsys_ColorCopy.cpp)
+80698290 env_lights_debug_draw  # libs/include/gsys/gsys_EnvLightGather.h EnvLightScene::DrawDebug (GUEST_REPLACE): the lights' debug draws (+0x34 flags, +0x40 lists), from the colour copy
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50, TextureTexcoord ([[agl::s_pSystemPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
@@ -2497,6 +2497,7 @@
 82f82e20 actor_draw_cull_flag_apply       # docs/graphics/pre-actor.md "Recipe: precomputed culling": draw component +0x6c: bit 11 sets bit 12 (unless bits 8, 9 clear and +0xbc bit 5), else clears it; returns true when bit 3 is set or state [[+0x10]+0x2c] == 4 # ? bit 12's reader
 8306f530 frame_time_object_getter         # nx2/step_readers.py: returns the frame-time object in x0
 831a81c0 wm_global_param_visit            # docs/graphics/sky.md: game__wm__WmGlobalParam's field visitor (key names, each after its getter)
+831aff70 env_debug_lights_draw  # libs/include/gsys/gsys_EnvLightGather.h DrawEnvDebugLights: (object at the lights' +0xd008, holder, view) the debug shapes of the lights of its entries (+0x180 its lights' lists, +0x188 their mask)
 831b0840 bake_light_strength  # libs: BakeLightDraw: a setting, inherited
 831b08a0 bake_light_least_radius  # libs: BakeLightDraw: a setting, inherited
 831b0900 bake_light_most_radius  # libs: BakeLightDraw: a setting, inherited
@@ -2538,6 +2539,9 @@
 831e6570 model_list_env_record_apply      # libs/src/gsys/gsys_ModelList.cpp ApplyEnvRecord: (record, list)
 831e65d0 light_caster_list_bounds         # hr/port/shadow/local_shadow_sources.cpp: (L, caster list): per model of [list+0x28] (count +0x20) the world-bounds update, then its AABB or sphere into L+0x650..+0x664
 831e7580 scene_light_volume_cast          # libs/include/gsys/gsys_VfxLightRenderer.h (VfxLight): the volume light's runtime cast (vtable +0x20): this when the type is its own, else its base's (f_831e7710: this or null)
+831e7970 scene_light_debug_shape_draw  # libs/include/gsys/gsys_EnvLightGather.h SceneLight::DrawDebugShapeIfSeen (GUEST_REPLACE): on, gathered (+0xa8), on and seen in the view: +0xb0
+831e7a40 scene_light_debug_second_draw  # libs/include/gsys/gsys_EnvLightGather.h SceneLight::DrawDebugSecondIfSeen (GUEST_REPLACE): the same with +0xb8
+831e7b10 scene_light_debug_draw  # libs/include/gsys/gsys_EnvLightGather.h DrawSceneLightDebug: group 6's lights: +0xb0, +0xb8 and axes lines (agl_imm_line_draw) at its +0x38 position
 831e85f0 scene_light_line_cast            # libs/include/gsys/gsys_VfxLightRenderer.h (VfxLight): the line light's runtime cast (vtable +0x20): this when the type is its own, else its base's (f_831e7710: this or null)
 831e9600 vfx_light_pools_report           # libs/include/gsys/gsys_GameScene.h: gsys::ReportVfxLightPools, which libs calls (its GUEST_CALL); the game's own
 831eb120 light_shadow_params_write # docs/graphics/shadows.md "Local depth shadows": L+0x844..+0x860 (inlined copy at 0x8034bb40)
