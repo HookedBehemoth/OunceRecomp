@@ -48,7 +48,7 @@ struct PipelineListener {
     void SendCameraWritten(RmViewRecord& view, RenderPipeline& pipeline);
 
 private:
-    bool IsOn() const { return (queries.status & agl::OcclusionQueryContext::Status_On) != 0; }
+    bool IsOn() const { return NN_UTIL_HAS_ANY(queries.status, agl::OcclusionQueryStatus::On); }
 };
 
 /// The pipeline's; null: none

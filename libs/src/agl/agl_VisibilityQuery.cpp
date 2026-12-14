@@ -22,23 +22,23 @@ u64 VisibilityQuery::ReadReport(u32 slot) const {
 
 void VisibilityQuery::ReadResult() {
     sampleCount = NoResult;
-    flags = static_cast<u8>((flags & ~(Flag_Arrived | Flag_Visible)) | Flag_Visible);
+    flags = (flags & ~(Flag::Arrived | Flag::Visible)) | Flag::Visible;
     for (u32 i = 0; i < 3; i++) {
         SlotState& slot = slots[i];
         switch (slot) {
         case SlotState::Free:
             break;
         case SlotState::Posted:
-            slot = (flags & Flag_Short) != 0 ? SlotState::Ready : SlotState::Waiting;
+            slot = NN_UTIL_HAS_ANY(flags, Flag::Short) ? SlotState::Ready : SlotState::Waiting;
             break;
         case SlotState::Waiting:
             slot = SlotState::Ready;
             break;
         case SlotState::Ready:
-            if ((flags & Flag_Arrived) != 0) break;   // (the next frame's)
+            if (NN_UTIL_HAS_ANY(flags, Flag::Arrived)) break;   // (the next frame's)
             sampleCount = ReadReport(i);
-            if (sampleCount == 0) flags &= static_cast<u8>(~Flag_Visible);
-            flags |= Flag_Arrived;
+            if (sampleCount == 0) flags = flags & ~Flag::Visible;
+            flags = flags | Flag::Arrived;
             slot = SlotState::Free;
             break;
         }

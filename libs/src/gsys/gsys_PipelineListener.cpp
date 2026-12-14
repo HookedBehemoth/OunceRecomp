@@ -108,7 +108,7 @@ void PipelineListener::SendViewEvent(u32 viewEvent, RenderPipeline& pipeline, Rm
     if (!IsOn()) return;
     agl::OcclusionQuerySet* pSet = queries.pQuerySet;
     if (viewEvent == RenderPipelineListener::Event_BiasesSet && pSet != nullptr &&
-        (pSet->flags & agl::OcclusionQuerySet::Flag_Camera) != 0) {
+        NN_UTIL_HAS_ANY(pSet->flags, agl::OcclusionQuerySetFlag::Camera)) {
         static_assert(sizeof(EnvItemCamera) == sizeof(agl::OcclusionQueryView));
         auto& camera = reinterpret_cast<EnvItemCamera&>(pSet->views.get(view.viewSlot));
         const RenderViewCamera& viewCamera = *view.pCameras;

@@ -6,6 +6,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_OcclusionQueryReports.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "sead/sead_Buffer.h"
@@ -98,11 +99,18 @@ public:
 };
 static_assert(sizeof(SphereQuery) == 0x90);
 
+/// A visibility query's flags
+enum class VisibilityQueryFlag : u8 {
+    None = 0,
+    Arrived = 1u << 0,   // the result is a report's
+    Visible = 1u << 1,   // samples passed (without a result: set)
+    Short = 1u << 2,     // a report is there a frame earlier
+};
+NN_UTIL_ENUM_FLAGS(VisibilityQueryFlag)
+
 /// A visibility query of game logic: a query and its last three reports, each on its way for some frames
 struct VisibilityQuery {
-    static constexpr u8 Flag_Arrived = 1u << 0;   // the result is a report's
-    static constexpr u8 Flag_Visible = 1u << 1;   // samples passed (without a result: set)
-    static constexpr u8 Flag_Short = 1u << 2;     // a report is there a frame earlier
+    using Flag = VisibilityQueryFlag;
     static constexpr u64 NoResult = ~0ull;
     enum class SlotState : u8 { Free, Posted, Waiting, Ready };
 
@@ -110,7 +118,7 @@ struct VisibilityQuery {
     const OcclusionQuery* pQuery = nullptr;       // +0x08
     u64 unk10 = 0;
     u64 sampleCount = NoResult;                   // +0x18
-    u8 flags = 0;                                 // +0x20
+    Flag flags = Flag::None;                      // +0x20
     u8 viewIndex = 0;                             // +0x21
     SlotState slots[3] = {};                      // +0x22
 
@@ -123,14 +131,21 @@ private:
 static_assert(NN_OFFSETOF(VisibilityQuery, sampleCount) == 0x18);
 static_assert(NN_OFFSETOF(VisibilityQuery, slots) == 0x22);
 
+/// A query set's flags
+enum class OcclusionQuerySetFlag : u32 {
+    None = 0,
+    Camera = 1u << 0,        // the views' cameras are kept up to date
+    Enabled = 3u,            // both bits: the queries are drawn
+    Shown = 1u << 0 | 1u << 2,   // both bits: the queries' shapes are drawn over the picture
+    ColorTarget = 1u << 5,   // the depth pass has a color target (written per pass)
+};
+NN_UTIL_ENUM_FLAGS(OcclusionQuerySetFlag)
+
 // A query set (0xb8 bytes)
 struct OcclusionQuerySet {
-    static constexpr u32 Flag_Camera = 1u << 0;   // the views' cameras are kept up to date
-    static constexpr u32 Flag_Enabled = 3u;          // both bits: the queries are drawn
-    static constexpr u32 Flag_Shown = 1u << 0 | 1u << 2;   // both bits: the queries' shapes are drawn over the picture
-    static constexpr u32 Flag_ColorTarget = 1u << 5;   // the depth pass has a color target (written per pass)
+    using Flag = OcclusionQuerySetFlag;
 
-    u32 flags = 0;                               // +0x00
+    Flag flags = Flag::None;                     // +0x00
     u32 unk04 = 0;
     sead::PtrArray<OcclusionQuery> queries{};    // +0x08
     UniformBlock objectsBlock;                   // +0x18: uniform, an element a query
@@ -159,18 +174,25 @@ struct OcclusionDepthView {
     u8 index = 0;                     // +0x08: the view's index in the query set
 };
 
+/// What the queries' owner did this frame
+enum class OcclusionQueryStatus : u8 {
+    None = 0,
+    On = 1u << 0,
+    Ran = 1u << 1,
+    Drawn = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(OcclusionQueryStatus)
+
 // The queries' owner (gsys::PipelineListener begins with it)
 struct OcclusionQueryContext {
-    static constexpr u8 Status_On = 1u << 0;
-    static constexpr u8 Status_Ran = 1u << 1;
-    static constexpr u8 Status_Drawn = 1u << 2;
+    using Status = OcclusionQueryStatus;
 
     u8 unk00[0x48] = {};
     OcclusionQuerySet* pQuerySet = nullptr;   // +0x48
     u8 unk50[0x68 - 0x50] = {};
     s32 eventKind = 0;                        // +0x68: the kind of the events its calls send
     u8 unk6c[4] = {};
-    u8 status = 0;                            // +0x70
+    Status status = Status::None;             // +0x70
 
     // f_80684a40: the queries' draw state and the queries of the view, reported
     void DrawQueries(DrawHolder& holder, const OcclusionDepthView& view, bool hasColorTarget);

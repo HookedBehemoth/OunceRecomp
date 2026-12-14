@@ -90,7 +90,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
     agl::OcclusionQueryContext& queries = GetOcclusionQueries();
     event.pPipeline->pPassConfig->GetEntry(viewSlot).depthBuffer.DrawOcclusionDepth(
         holder, queries, reinterpret_cast<const agl::OcclusionDepthView&>(view));
-    if (queries.pQuerySet != nullptr && (queries.status & agl::OcclusionQueryContext::Status_Ran) != 0) {
+    if (queries.pQuerySet != nullptr && NN_UTIL_HAS_ANY(queries.status, agl::OcclusionQueryStatus::Ran)) {
         nn::gfx::CommandBuffer(holder.pCommands).Barrier(nn::gfx::BarrierBit_OrderIndirectData);
     }
     pCameraAlphaRenderer->Draw(holder, viewSlot);

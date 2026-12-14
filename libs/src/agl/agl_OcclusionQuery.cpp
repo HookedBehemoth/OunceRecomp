@@ -198,7 +198,7 @@ void OcclusionQuery::DrawBox(DrawHolder& holder) {
 }
 
 void OcclusionQuerySet::UpdateObjects() {
-    if ((flags & Flag_Camera) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, Flag::Camera)) return;
     blockCopy = static_cast<u8>(1 - blockCopy);
     objectsBlock.SetCurrentCopy(blockCopy);
     for (s32 i = 0; i < queries.size(); ++i) {
@@ -210,8 +210,8 @@ void OcclusionQuerySet::UpdateObjects() {
 }
 
 bool OcclusionQuerySet::DrawTests(DrawHolder& holder, u32 viewIndex) {
-    if ((flags & Flag_Enabled) != Flag_Enabled) return false;
-    ApplyQueryState(holder, 0, (flags & Flag_ColorTarget) != 0 ? 0xfu : 0u);
+    if (!NN_UTIL_HAS_ALL(flags, Flag::Enabled)) return false;
+    ApplyQueryState(holder, 0, NN_UTIL_HAS_ANY(flags, Flag::ColorTarget) ? 0xfu : 0u);
     return Draw(holder, viewIndex, true);
 }
 
@@ -255,18 +255,18 @@ bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
 void OcclusionQueryContext::DrawQueries(DrawHolder& holder, const OcclusionDepthView& view, bool hasColorTarget) {
     OcclusionQuerySet* pSet = pQuerySet;
     if (pSet == nullptr) return;
-    pSet->flags &= ~OcclusionQuerySet::Flag_ColorTarget;
-    if (hasColorTarget) pSet->flags |= OcclusionQuerySet::Flag_ColorTarget;
-    if (pSet->DrawTests(holder, view.index)) status |= Status_Drawn;
-    status |= Status_Ran;
+    pSet->flags = pSet->flags & ~OcclusionQuerySetFlag::ColorTarget;
+    if (hasColorTarget) pSet->flags = pSet->flags | OcclusionQuerySetFlag::ColorTarget;
+    if (pSet->DrawTests(holder, view.index)) status = status | Status::Drawn;
+    status = status | Status::Ran;
 }
 
 void OcclusionQueryContext::DrawLateQueries(DrawHolder& holder, const OcclusionDepthView& view) {
-    if ((status & Status_Ran) == 0) DrawQueries(holder, view, false);
+    if (!NN_UTIL_HAS_ANY(status, Status::Ran)) DrawQueries(holder, view, false);
 }
 
 void OcclusionQueryContext::ShowQueries(DrawHolder& holder, const OcclusionDepthView& view) {
-    if (pQuerySet == nullptr || (pQuerySet->flags & OcclusionQuerySet::Flag_Shown) != OcclusionQuerySet::Flag_Shown) return;
+    if (pQuerySet == nullptr || !NN_UTIL_HAS_ALL(pQuerySet->flags, OcclusionQuerySetFlag::Shown)) return;
     constexpr u32 kFirstTarget = 1;
     // (ORed into the constructor's mask, which has every channel already)
     DrawState defaults;
