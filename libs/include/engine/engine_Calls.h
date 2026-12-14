@@ -21,8 +21,14 @@ namespace gsys {
 struct CameraLayers;
 struct GpuTimes;
 }  // namespace gsys
+namespace sead {
+class Random;
+}  // namespace sead
 
 namespace engine {
+
+/// The game's random number generator (sead_random_global_create makes it)
+__attribute__((weak)) extern sead::Random* const s_pRandom;
 
 __attribute__((weak)) extern const void* pBakeLightParamType;
 __attribute__((weak)) extern const void* pCubeQueryType;

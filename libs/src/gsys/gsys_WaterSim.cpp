@@ -104,7 +104,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         flags &= ~Flag_Clear;
     }
 
-    const auto& timer = *static_cast<FrameTimer*>(hr_pFrameTimer);
+    const auto& timer = *gsys::s_pFrameTimer;
     const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
     const s32 subStep = GetSubStep(*pSettings->pParam);
     // PATCH: stretch steps out over multiple 1-6 frames
@@ -161,7 +161,7 @@ void WaterSim::Update(agl::DrawHolder& holder, RmViewRecord& view) {
         flags |= Flag_Clear;
         return;
     } else {
-        const auto& timer = *static_cast<FrameTimer*>(hr_pFrameTimer);
+        const auto& timer = *gsys::s_pFrameTimer;
         const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
         secondsLeft -= pTime != nullptr ? pTime->unk08 : timer.unk08;
     }

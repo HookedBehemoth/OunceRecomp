@@ -111,10 +111,10 @@ void DrawImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, const nn::ut
 namespace {
 
 void DrawSphereMesh(DrawHolder& holder) {
-    const auto& arrays = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->sphere;
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->sphere;
     BindVertexStates(arrays, holder);
     BindVertexBuffers(arrays, holder);
-    const IndexStream& sphere = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->sphere;
+    const IndexStream& sphere = agl::s_pPrimitiveMeshes->sphere;
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
@@ -152,11 +152,11 @@ void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& ce
         {zero, zero, diameter, center.z},
     }};
     BindProgram(GetSystemProgram(SystemShaderProgram::DevUtil), holder);
-    const auto& arrays = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->shadedSphere;
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->shadedSphere;
     BindVertexStates(arrays, holder);
     BindVertexBuffers(arrays, holder);
     SetShadedShapeConstants(holder, model, view, projection, color, color, kUp);
-    const IndexStream& sphere = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->shadedSphere;
+    const IndexStream& sphere = agl::s_pPrimitiveMeshes->shadedSphere;
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
@@ -173,8 +173,8 @@ void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, c
                  const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool isSolid) {
     constexpr f32 kEpsilon = 0.0001f;
     constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DrawCapsule);
 
     nn::util::Float3 d = {to.x - from.x, to.y - from.y, to.z - from.z};
@@ -243,8 +243,8 @@ void DrawCameraModel(f32 scale, DrawHolder& holder, const nn::util::MatrixRowMaj
     const auto scaling = [](f32 x, f32 y, f32 z, f32 zOffset) {
         return Matrix{{{x, 0.0f, 0.0f, 0.0f}, {0.0f, y, 0.0f, 0.0f}, {0.0f, 0.0f, z, zOffset}}};
     };
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
 
     const Matrix model = MatrixMultiplyFusedWLast(camera, scaling(scale, scale, scale, 0.0f));
     nn::util::Float4 shapeColor;
@@ -300,8 +300,8 @@ void DrawCameraModel(f32 scale, DrawHolder& holder, const nn::util::MatrixRowMaj
 void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float3& direction,
                    const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
     constexpr nn::util::Float3 kDown = {-0.0f, -1.0f, -0.0f};
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const auto diagonal = [](f32 x, f32 y, f32 z) {
         return nn::util::MatrixRowMajor4x3f{{{x, 0.0f, 0.0f, 0.0f}, {0.0f, y, 0.0f, 0.0f}, {0.0f, 0.0f, z, 0.0f}}};
     };
@@ -358,8 +358,8 @@ void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& di
     constexpr nn::util::Float4 kBlack = {0.0f, 0.0f, 0.0f, 1.0f};
     constexpr nn::util::Float3 kLight = {-1.0f, -1.0f, -1.0f};
     static_cast<void>(backColor);
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DevUtil);
 
     nn::util::Float3 d = direction;
@@ -431,8 +431,8 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
     constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};
     constexpr nn::util::Float3 kLight = {-1.0f, -1.0f, -1.0f};
     constexpr f32 kHalfTurn = 3.1415927f;
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DevUtil);
 
     const nn::util::Float3 delta = {to.x - from.x, to.y - from.y, to.z - from.z};
@@ -477,12 +477,12 @@ void DrawTexturedShape(const tera::DrawGlobals* pGlobals, DrawHolder& holder, co
     SetConstantVec4(program, holder, tera::DrawTextureConstant::PosMtx, constant0);
     SetConstantVec4(program, holder, tera::DrawTextureConstant::TexMtx, constant1);
     BindTexture(program, holder, 0, sampler);
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     if (bindsVertices) {
         BindVertexStates(arrays.sphere, holder);
         BindVertexBuffers(arrays.sphere, holder);
     }
-    const IndexStream& indices = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->sphere;
+    const IndexStream& indices = agl::s_pPrimitiveMeshes->sphere;
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 

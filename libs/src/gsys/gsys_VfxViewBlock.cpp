@@ -69,7 +69,7 @@ nn::util::Float4 Scale(const nn::util::Float3& color, f32 scale) {
 }
 
 void SetStageWords(VfxViewBlock& block, f32 y) {
-    GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
+    GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
     const GameBancParam& stage = *pResource->pParam;
     const auto& heightMap = *static_cast<const HeightMapParam*>(stage.Inherited<&GameBancParam::pHeightMapParam>());
@@ -77,7 +77,7 @@ void SetStageWords(VfxViewBlock& block, f32 y) {
     if (heightMap.Inherited<&HeightMapParam::pName>()[0] != '\0') {
         block.stageScale = CalcStageScale(stage, static_cast<f32>(heightMap.Inherited<&HeightMapParam::layers>().GetTotalCount()));
     }
-    ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
+    ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
 }
 
 }  // namespace

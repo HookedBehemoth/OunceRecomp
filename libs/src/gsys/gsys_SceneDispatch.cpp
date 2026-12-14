@@ -185,10 +185,10 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     agl::record::BindTexture(program, holder, 2, GetViewTexture(view, 27));
     agl::record::BindTexture(program, holder, kSlot_Depth, depth.Get());
 
-    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(arrays, holder);
     agl::record::BindVertexBuffers(arrays, holder);
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::FreeTexture(source.pTextureA);
@@ -230,10 +230,10 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     agl::record::BindTexture(program, holder, kSlot_21, GetViewTexture(view, kTexture_21));
     agl::record::BindTexture(program, holder, kSlot_Reduced, source.samplerD);
 
-    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(arrays, holder);
     agl::record::BindVertexBuffers(arrays, holder);
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }

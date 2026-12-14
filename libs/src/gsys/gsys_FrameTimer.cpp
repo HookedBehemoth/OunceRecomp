@@ -24,7 +24,7 @@ bool IsFrameThread(const ThreadSystem& system, const ThreadRegistry& registry) {
 
 /// The calling thread's own record, null: it reads the timer's
 const FrameTimer::CoreRecord* GetCoreRecord() {
-    const FrameTimer& timer = *static_cast<const FrameTimer*>(hr_pFrameTimer);
+    const FrameTimer& timer = *gsys::s_pFrameTimer;
     if (timer.usesCoreRecords == 0 || !IsFrameThread(*s_pThreadSystem, *s_pThreadRegistry)) {
         return nullptr;
     }
@@ -36,12 +36,12 @@ const FrameTimer::CoreRecord* GetCoreRecord() {
 
 f32 GetFrameStep() {
     const FrameTimer::CoreRecord* pRecord = GetCoreRecord();
-    return pRecord != nullptr ? pRecord->step : static_cast<const FrameTimer*>(hr_pFrameTimer)->step;
+    return pRecord != nullptr ? pRecord->step : gsys::s_pFrameTimer->step;
 }
 
 f32 GetFrameUnk08() {
     const FrameTimer::CoreRecord* pRecord = GetCoreRecord();
-    return pRecord != nullptr ? pRecord->unk08 : static_cast<const FrameTimer*>(hr_pFrameTimer)->unk08;
+    return pRecord != nullptr ? pRecord->unk08 : gsys::s_pFrameTimer->unk08;
 }
 
 }  // namespace gsys

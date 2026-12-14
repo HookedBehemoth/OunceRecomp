@@ -4,7 +4,13 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "agl/agl_Draw.h"
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_UniformRing.h"
+#include "engine/engine_Calls.h"
 #include "engine/engine_CallList.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
@@ -16,12 +22,14 @@
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_SystemPrograms.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nvn/nvn_ProcList.h"
+#include "tera/tera_GroundDraw.h"
 
 /// the program's ticks (runtime/hos_process.c in the game): 31.25 MHz from the first call
 extern "C" uint64_t hos_ticks(void) {
@@ -57,6 +65,7 @@ void Fatal(const char* pMessage) {
 
 void CountVfx(VfxCount, s64, const char*) {}
 void DeviationRan(const char*) {}
+sead::Random* const s_pRandom = nullptr;
 void BeginPoolRole(PoolRole, const char*) {}
 void EndPoolRole() {}
 
@@ -73,6 +82,13 @@ namespace agl {
 
 const sead::DeviceRotation s_ViewportMode = sead::DeviceRotation::kNone;
 u32 s_GraphicsDepthMode = 0;
+PrimitiveShapeMeshes* const s_pPrimitiveMeshes = nullptr;
+PrimitiveShapeVertexArrays* const s_pPrimitiveVertexArrays = nullptr;
+GraphicsSettings* const s_pGraphicsSettings = nullptr;
+UniformRing* const s_pUniformRing = nullptr;
+GraphicsDevice* s_pGraphicsDevice = nullptr;
+const SystemPrograms* const s_pSystemPrograms = nullptr;
+record::SystemConstants* const record::s_pSystemConstants = nullptr;
 
 }  // namespace agl
 
@@ -127,9 +143,15 @@ const u8 s_OwnerlessDistanceRule = 0;
 const agl::utl::ParameterTypeId s_LodParamType{};
 const agl::utl::ParameterCastFn s_LodParamCast = nullptr;
 QueryPool* const s_pQueryPool = nullptr;
+const FrameTimer* const s_pFrameTimer = nullptr;
+const SystemPrograms* const s_pSystemPrograms = nullptr;
 ArenaSlot* s_pArenaSlots = nullptr;
 
 }  // namespace gsys
+
+namespace tera {
+const TerrainManager* const s_pTerrainManager = nullptr;
+}  // namespace tera
 
 extern "C" {
 

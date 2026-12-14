@@ -51,7 +51,7 @@ public:
     }
     ~ResourceRef() {
         if (m_pHandle != nullptr) {
-            ReleaseStageResource(AsParamResource(m_pHandle), static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
+            ReleaseStageResource(AsParamResource(m_pHandle), gsys::s_pReleaseQueue);
         }
     }
     ResourceRef(const ResourceRef&) = delete;

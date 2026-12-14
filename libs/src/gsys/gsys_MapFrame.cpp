@@ -121,7 +121,7 @@ void MapFrame::Update(agl::DrawHolder& holder) {
     constexpr s32 kStage7Layers = 3;
     const bool isFresh = isNew != 0;
     isNew = 0;
-    GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
+    GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
     if (const GameBancParam* pStage = pResource->pParam) {
         const char* pName = pStage->Inherited<&GameBancParam::pStageName>();
@@ -136,7 +136,7 @@ void MapFrame::Update(agl::DrawHolder& holder) {
         }
         if (!isDone && std::strcmp(pName, "KakarikoVillage") == 0) UpdateVillage(holder, *pStage, isFresh);
     }
-    ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
+    ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
 }
 
 }  // namespace gsys

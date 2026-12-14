@@ -128,7 +128,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     deviceArg.pNvnDevice = pNvnDevice;
     auto* pDevice = static_cast<GraphicsDevice*>(detail::AllocHeapMemory(pHeap, sizeof(GraphicsDevice), kAlignment));
     ConstructGraphicsDevice(pDevice, deviceArg);
-    hr_pGraphicsDevice = pDevice;
+    s_pGraphicsDevice = pDevice;
     SetupGraphicsDevice(pDevice, pHeap);
 
     // its primary queue, the window's
@@ -155,7 +155,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     queueArg.pDisplay = pDisplay;
     queueArg.pLayer = pLayer;
     queueArg.pName = kFrameworkName;
-    GraphicsDevice& device = *static_cast<GraphicsDevice*>(hr_pGraphicsDevice);
+    GraphicsDevice& device = *agl::s_pGraphicsDevice;
     static_cast<PrimaryQueue&>(device).Create(device.pNvnDevice, &device.texturePool, &device.samplerPool, queueArg, pHeap);
     hdrMaxNitsLimit = hdrMaxNitsDefault;
     hdrEnabled = hdrRequested;

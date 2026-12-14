@@ -92,7 +92,7 @@ void UpdateAreas(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
 void UpdateClockAndWind(EnvVolumeFog& fog) {
     const f32 step = GetFrameUnk08();
     fog.clock += step;
-    const VfxGsysState& vfx = *static_cast<const VfxGsysState*>(hr_pVfxGsys);
+    const VfxGsysState& vfx = *gsys::s_pVfxGsys;
     const f32 distance = vfx.windSpeed * step;
     fog.wind.x = nn::util::math::fma(distance, vfx.windDirection.x, fog.wind.x);
     fog.wind.y = nn::util::math::fma(distance, vfx.windDirection.y, fog.wind.y);

@@ -162,7 +162,7 @@ private:
     }
 
     void BindGlobals() {
-            const auto& gsys = *static_cast<VfxGsysState*>(hr_pVfxGsys);
+            const auto& gsys = *gsys::s_pVfxGsys;
         BindBlock(At(gsys.pViewBlocks, gsys.viewBlockCount, m_Camera.viewIndex), BlockSlot::View);
         if (IsOpaque()) {
             const VegetationManager& vegetation = *s_pFoliageSystem->pManager;

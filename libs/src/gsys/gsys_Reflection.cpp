@@ -151,8 +151,8 @@ private:
         const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&m_Values, sizeof(m_Values));
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(block, m_Holder, program.GetUniformBlockLocation(0), 0);
-        const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
-        const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+        const auto& arrays = *agl::s_pPrimitiveVertexArrays;
+        const auto& meshes = *agl::s_pPrimitiveMeshes;
         const auto& indices = meshes.screenQuad;
         agl::record::BindVertexStates(arrays.screenQuad, m_Holder);
         agl::record::BindVertexBuffers(arrays.screenQuad, m_Holder);

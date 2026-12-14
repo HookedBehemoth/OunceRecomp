@@ -84,7 +84,7 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     const u8* pCullState = pEmitterSet->GetCullState();
     if (pCullState && (pCullState[0xb] & 4u)) return true;
     if (!pEmitterSet->IsViewCullEnabled()) return true;
-    if (static_cast<const VfxGsysState*>(hr_pVfxGsys)->cullFlags & 4u) return true;
+    if (gsys::s_pVfxGsys->cullFlags & 4u) return true;
 
     const f32* pCullRadius = pEmitterSet->GetCullRadius();
     f32 rad = 0.0f;
@@ -183,7 +183,7 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            f32 afterDofAutoSwitchDist) {
     if (pRenderer->GetDrawPass() != 7) return;
     if (HasFlag(*pRenderer, SurfaceRendererFlag::NoAfterDofSwitch)) return;
-    const auto* pGs = static_cast<const VfxGsysState*>(hr_pVfxGsys);
+    const auto* pGs = gsys::s_pVfxGsys;
     const u32 idx = 1u - pGs->dofRecordIndex;
     const VfxDofSwitchRecord& rec = pGs->dofRecords[idx < 2u ? idx : 0u];
     if (rec.enabled != 1u) return;
@@ -267,7 +267,7 @@ static_assert(NN_OFFSETOF(VfxSetValues, scale) == 0x44);
 static_assert(NN_OFFSETOF(VfxSetValues, vector) == 0x70);
 static_assert(NN_OFFSETOF(VfxSetValues, color) == 0x88);
 
-const VfxGsysState& GetState() { return *static_cast<VfxGsysState*>(hr_pVfxGsys); }
+const VfxGsysState& GetState() { return *gsys::s_pVfxGsys; }
 
 VfxGfxContext& GetContext(const nn::vfx::CameraBlock& camera) { return *static_cast<VfxGfxContext*>(camera.pGfxContext); }
 

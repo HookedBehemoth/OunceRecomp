@@ -1,4 +1,5 @@
 #include "gsys/gsys_GBufferMerge.h"
+#include "gsys/gsys_SystemPrograms.h"
 
 #include "gsys/gsys_GameLayer3D.h"
 #include "agl/agl_DepthBufferDraw.h"
@@ -26,21 +27,8 @@ constexpr ChannelTexture kChannelTextures[RenderTargetFormat::ChannelCount] = {{
                                                                                {"GBuffer(Shadow)", TexturePlace::GBufferShadow}};
 constexpr s32 kChannel_Shadow = 4;   // the program has no option for it
 
-/// The graphics programs of the whole system (their first part)
-struct SystemPrograms {
-    struct List {
-        u8 reserved000[8] = {};
-        const agl::ShaderProgramVariations* pGBufferMerge = nullptr;   // +0x008
-    };
-    static_assert(NN_OFFSETOF(List, pGBufferMerge) == 0x8);
-
-    u8 reserved00[0x40] = {};
-    const List* pList = nullptr;   // +0x40
-};
-static_assert(NN_OFFSETOF(SystemPrograms, pList) == 0x40);
-
 const agl::ShaderProgramVariations& GetPrograms() {
-    return *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pGBufferMerge;
+    return *s_pSystemPrograms->pList->pGBufferMerge;
 }
 
 agl::RenderTarget& GetTarget(RenderTargetChannel& channel) {
@@ -121,10 +109,10 @@ void DrawMerge(RenderTargetFormat& format, agl::DrawHolder& holder) {
     agl::record::BeginTargets(merged.buffer, holder, 0);
     agl::record::Apply(state, holder);
 
-    const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& quadArrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(quadArrays, holder);
     agl::record::BindVertexBuffers(quadArrays, holder);
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::PopTarget(holder);

@@ -162,6 +162,8 @@ struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
 };
 static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
 static_assert(sizeof(GraphicsDevice) == 0x2b0);
+/// The engine's graphics device (agl_DisplayFrameInit.cpp sets it)
+__attribute__((weak)) extern GraphicsDevice* s_pGraphicsDevice;
 
 /// The primary queue's making's argument (sead_framework_graphics_init's: sead_device_queue_pools)
 struct PrimaryQueueArg {

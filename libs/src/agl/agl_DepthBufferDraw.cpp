@@ -76,13 +76,13 @@ void DispatchCells(DrawHolder& holder, s32 cells) {
 
 void DrawQuad(DrawHolder& holder, bool isDrawn) {
     if (!isDrawn) return;
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& quad = meshes.screenQuad;
     record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 void BindQuad(DrawHolder& holder) {
-    const auto& quad = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& quad = agl::s_pPrimitiveVertexArrays->screenQuad;
     record::BindVertexStates(quad, holder);
     record::BindVertexBuffers(quad, holder);
 }
@@ -223,10 +223,10 @@ void DepthBufferDraw::DrawByCells(DrawHolder& holder, TextureSampler& texture) {
     record::BindProgram(program, holder);
     BindGrid(holder, program, previousSlot);
     record::BindTexture(program, holder, kSlot_Texture, texture);
-    const auto& box = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->box;
+    const auto& box = agl::s_pPrimitiveVertexArrays->box;
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
-    const IndexStream& triangles = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->boxTriangles;
+    const IndexStream& triangles = agl::s_pPrimitiveMeshes->boxTriangles;
     record::DrawIndices(triangles, holder, triangles.primitive, gridX * gridY);
 }
 

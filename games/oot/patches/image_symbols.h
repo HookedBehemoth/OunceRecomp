@@ -64,7 +64,6 @@ IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
 IMAGE_ALIAS(0x84eb7dd8, gsys::s_pFoliageLodSwitch);
 IMAGE_ALIAS(0x84e9eab0, gsys::s_pFoliageWindManager);
 IMAGE_ALIAS(0x84e8c7a8, gsys::s_pFoliageEnvValues);
-IMAGE_DATA(0x84eb19e0, void *, hr_pCameraManager);
 IMAGE_ALIAS(0x84eb19e0, gsys::s_pCameraManager);
 IMAGE_ALIAS(0x84e9f778, agl::record::s_pDebugFont);   /* the font set in place of the default (GOT slot 0x84cb4d30) */
 IMAGE_ALIAS(0x84e9f338, agl::record::s_pDefaultDebugFont);   /* the default debug font (GOT slot 0x84cb4848) */
@@ -76,14 +75,13 @@ IMAGE_ALIAS(0x84eb1950, game::s_pBakeSystem);   /* the bake system: +0x120 the i
 IMAGE_ALIAS(0x84e41658, engine::pHeightMapParamType);
 IMAGE_ALIAS(0x84e5e1b0, engine::pWaterSurfaceParamType);
 IMAGE_ALIAS(0x84994a68, engine::pParamTypeVtable);
-IMAGE_DATA(0x84e9f788, void *, hr_pRandom);
-IMAGE_DATA(0x84e41668, void *, hr_pVfxGsys);
+IMAGE_ALIAS(0x84e9f788, engine::s_pRandom);
 IMAGE_ALIAS(0x84e41668, gsys::s_pVfxGsys);
 IMAGE_ALIAS(0x84e41668, gsys::s_pWaterHeightSource);
-IMAGE_DATA(0x84e9f6c8, void *, hr_pGraphicsDevice);
+IMAGE_ALIAS(0x84e9f6c8, agl::s_pGraphicsDevice);
 IMAGE_DATA(0x84e9fca8, void *, hr_pRenderManager);
 IMAGE_ALIAS(0x84e9fca8, gsys::s_pTextureViewManager);
-IMAGE_DATA(0x84e9fcb8, void *, hr_pRecordOptions);
+IMAGE_ALIAS(0x84e9fcb8, agl::s_pGraphicsSettings);
 IMAGE_DATA(0x84cb5688, void *, hr_pMemoryCallback);
 IMAGE_DATA(0x85ff20a8, uint8_t[], hr_pInlineCommands);
 IMAGE_ALIAS(0x84c1aa38, engine::pHolderVtable);
@@ -112,7 +110,7 @@ IMAGE_ALIAS(0x83de2628, engine::pUntitledName);           /* "untitled": that li
 IMAGE_ALIAS(0x84baa208, engine::pViewportVtable);
 IMAGE_ALIAS(0x84c1ff88, engine::pRenderBufferVtable);
 IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVtable);
-IMAGE_DATA(0x84ea1dc0, void *, hr_pAglPrograms);
+IMAGE_ALIAS(0x84ea1dc0, agl::s_pSystemPrograms);
 IMAGE_ALIAS(0x83f28798, engine::pClearColor);
 IMAGE_DATA(0x84ea1b80, void *, hr_pDynamicTextures);
 IMAGE_ALIAS(0x84e9fc40, engine::pRenderBufferType);
@@ -130,7 +128,7 @@ IMAGE_ALIAS(0x84e9f6b8, agl::s_ViewportMode);
 IMAGE_DATA(0x84ea2d50, void *, hr_pProfiler);
 IMAGE_DATA(0x84eb0cf8, void *, hr_pDrawGlobals);
 IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
-IMAGE_DATA(0x84e97e68, void *, hr_pTerrainManager);
+IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
 IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
 IMAGE_ALIAS(0x84e5e258, gsys::s_pFoliageGameScene);
 IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
@@ -138,8 +136,8 @@ IMAGE_ALIAS(0x84e5e258, gsys::s_pRmGraphicsState);
 IMAGE_DATA(0x84ea1b70, void *, hr_pLayerSystem);
 IMAGE_DATA(0x84eb50a8, void *, hr_pPipelineList);
 IMAGE_ALIAS(0x84eb50a8, gsys::s_pRmRoot);
-IMAGE_DATA(0x84ea1bc8, void *, hr_pPrimitiveVertexArrays);
-IMAGE_DATA(0x84ea1b98, void *, hr_pPrimitiveMeshes);
+IMAGE_ALIAS(0x84ea1bc8, agl::s_pPrimitiveVertexArrays);
+IMAGE_ALIAS(0x84ea1b98, agl::s_pPrimitiveMeshes);
 IMAGE_ALIAS(0x83f28f8c, engine::pBlitUnkA);
 IMAGE_ALIAS(0x83f0e464, engine::pBlitUnkB);
 IMAGE_ALIAS(0x83f47408, engine::pSkyTableFill);
@@ -157,10 +155,10 @@ IMAGE_ALIAS(0x84ea1c80, engine::pDefaultCamera);
 IMAGE_ALIAS(0x84ea1bd0, engine::pDefaultProjection);
 IMAGE_DATA(0x84cb5c28, void *, hr_pItemDrawLayer3d);
 IMAGE_ALIAS(0x83cfc411, engine::pConstantsBlockName);
-IMAGE_DATA(0x84ea1888, void *, hr_pSystemConstants);
+IMAGE_ALIAS(0x84ea1888, agl::record::s_pSystemConstants);
 IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVirtuals);
 IMAGE_ALIAS(0x84c20010, engine::pDepthTargetVirtuals);
-IMAGE_DATA(0x84ea1470, void *, hr_pUniformRing);
+IMAGE_ALIAS(0x84ea1470, agl::s_pUniformRing);
 IMAGE_DATA(0x84e9fc78, void *, hr_pFrameCounter);
 IMAGE_DATA(0x84ea17f0, uint8_t[], hr_pDefaultClearValues);
 IMAGE_DATA(0x84caa498, void *, hr_pEffectsNoCallback);
@@ -257,11 +255,9 @@ IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);
 IMAGE_ALIAS(0x84b38c28, engine::pActorModelResourceTypeVtable);
 IMAGE_ALIAS(0x84eb1888, game::s_pActorModelGpuHeapHolder);
 IMAGE_ALIAS(0x84c823c8, game::pActorModelBoneRecordVtable);
-IMAGE_DATA(0x84eb19d0, void *, hr_pStageOwner);
 IMAGE_ALIAS(0x84eb19d0, gsys::s_pStageOwner);
 IMAGE_ALIAS(0x84ea42a8, gsys::s_pNamedFlags);
 IMAGE_ALIAS(0x84e9ee58, gsys::s_pWaterObject878);
-IMAGE_DATA(0x84e9f7c8, void *, hr_pReleaseQueue);
 IMAGE_ALIAS(0x84e9f7c8, gsys::s_pReleaseQueue);
 IMAGE_ALIAS(0x84e4d2c0, engine::pRenderSizeType);
 IMAGE_ALIAS(0x84e5db08, engine::pBaseResolutionType);
@@ -282,7 +278,7 @@ IMAGE_DATA(0x84eb0f80, void *, hr_pSceneStorage);
 IMAGE_ALIAS(0x84eb0f80, gsys::s_pProbeManager);       /* the probes' module (GOT slot 0x84ca0fa8) */
 IMAGE_ALIAS(0x84eb0f20, gsys::s_pLightProbeStorage);  /* the scene's probe storage, f_80c5c450's (GOT slot 0x84cd92d8) */
 IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);
-IMAGE_DATA(0x84ea2840, void *, hr_pSystemPrograms);
+IMAGE_ALIAS(0x84ea2840, gsys::s_pSystemPrograms);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pSystemTextures);
 IMAGE_DATA(0x84e9f2b0, void *, hr_pDrawTreeTag);
 IMAGE_ALIAS(0x84e9f320, agl::s_FrameMeter);           /* a sead singleton the frame body reads (GOT slot 0x84cb4840) */

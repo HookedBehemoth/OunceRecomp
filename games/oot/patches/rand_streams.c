@@ -2,7 +2,7 @@
    DEVIATION(rand-actor-streams)).
 
    The game has one xorshift128 generator for whatever has no generator of its own: the variable 0x84e9f788
-   (hr_pRandom) holds its sead::Random* (sead_random_global_create 0x809ddfc0). Its draws are inlined, with no lock: 322
+   (engine::s_pRandom) holds its sead::Random* (sead_random_global_create 0x809ddfc0). Its draws are inlined, with no lock: 322
    sites load the variable's address from the GOT slot 0x84c9df08 (ldr xD, [xN, #0xf08] after an adrp of 0x84c9d000),
    104 reach it by adrp + add, and each then shifts the four words in place. The BaseProc executors (BaseProcExecutor0-5)
    update the actors at once, so which draw an actor gets depends on the order the executors take them, and two runs of
@@ -22,7 +22,7 @@
    depends on nothing but these, not on how often it was updated before, nor on the executors' order, nor on the load's
    length. The ids are the same in every run of one build, where the actors' addresses are not (the log line at the
    dlist window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update and
-   making (the main thread, the module workers, the pre-actor display set, libs' own uses of hr_pRandom) stay the game's. */
+   making (the main thread, the module workers, the pre-actor display set, libs' own uses of engine::s_pRandom) stay the game's. */
 #include <stdlib.h>
 #include <string.h>
 #include "hos.h"

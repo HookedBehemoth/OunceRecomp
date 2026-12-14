@@ -1,4 +1,5 @@
 #include "gsys/gsys_FrameOutput.h"
+#include "gsys/gsys_SystemPrograms.h"
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DepthBufferDraw.h"
@@ -123,21 +124,13 @@ void FrameOutput::DrawLayer() {
 
 /// The picture as it is, into the output of another size or with a gamma (f_836c4530)
 void FrameOutput::Copy() {
-    struct SystemPrograms {
-        struct List {
-            u8 reserved000[0x8a8] = {};
-            const agl::ShaderProgramVariations* pOutput = nullptr;   // +0x8a8
-        };
-        u8 reserved00[0x40] = {};
-        const List* pList = nullptr;   // +0x40
-    };
     constexpr u32 kAsked = RenderPassConfigEntry::Flag_ToneMappedTarget | RenderPassConfigEntry::Flag_LinearDepth;
     constexpr u32 kVariation_Gamma = 2;
     if ((m_Entry.flags & kAsked) != kAsked) return;
     agl::record::SetViewport(m_Entry.preToneViewport, m_Holder, m_Target);
     agl::record::BeginTargets(m_Target, m_Holder, 0);
 
-    const agl::ShaderProgramVariations& programs = *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pOutput;
+    const agl::ShaderProgramVariations& programs = *s_pSystemPrograms->pList->pReduce;
     const bool hasGamma = (m_Entry.flags & RenderPassConfigEntry::Flag_GammaCopy) != 0;
     const agl::ShaderProgram& program = *programs.GetVariation(hasGamma ? programs.pOptions[0].stride * kVariation_Gamma : 0u);
     agl::DrawState state = MakePlainState();

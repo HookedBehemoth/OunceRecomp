@@ -114,7 +114,7 @@ void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindProgram(holder.pCommands, &program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
-    const SystemConstants& constants = *static_cast<SystemConstants*>(hr_pSystemConstants);
+    const SystemConstants& constants = *agl::record::s_pSystemConstants;
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
         cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(constants.address), constants.size);
     });
@@ -770,11 +770,11 @@ void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages
 }
 
 const PrimitiveShapeMeshes& GetShapeMeshes() {
-    return *static_cast<const PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    return *agl::s_pPrimitiveMeshes;
 }
 
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
-    return *static_cast<const PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    return *agl::s_pPrimitiveVertexArrays;
 }
 
 void Barrier(const ShaderStorageBlock& block, DrawHolder& holder, const ShaderStorageBlock::BarrierOption& option) {

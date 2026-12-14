@@ -1,5 +1,6 @@
 // The choice of the 3D's scale
 #include "gsys/gsys_ResolutionControl.h"
+#include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_DynamicResolution.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
@@ -35,14 +36,8 @@ constexpr CostModel kCostModels[] = {
 };
 const CostModel& GetModel(const ResolutionFrame& frame) { return kCostModels[frame.model == 1 ? 1 : 0]; }
 
-struct FrameTimer {
-    u8 reserved00[0x18] = {};
-    f32 frameTime = 0.0f;   // +0x18
-};
-static_assert(NN_OFFSETOF(FrameTimer, frameTime) == 0x18);
-
 f32 GetGpuTime() { return engine::pGpuTimes->times[0].time; }
-f32 GetFrameTime() { return (static_cast<FrameTimer*>(hr_pFrameTimer))->frameTime; }
+f32 GetFrameTime() { return s_pFrameTimer->frameTime; }
 
 void SetFlag(u32& flags, u32 flag) { nn::os::AtomicRef<u32>(flags).fetch_or(flag, nn::os::MemoryOrder_Relaxed); }
 void ClearFlag(u32& flags, u32 flag) { nn::os::AtomicRef<u32>(flags).fetch_and(~flag, nn::os::MemoryOrder_Relaxed); }

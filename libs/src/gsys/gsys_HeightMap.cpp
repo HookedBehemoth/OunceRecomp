@@ -103,7 +103,7 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
         }
     }
 
-    GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
+    GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource != nullptr && pResource->pParam != nullptr) {
         const u32 stage = pResource->pParam->Inherited<&GameBancParam::envEffectType>();
         if (stage == kStageUnk7 && index < 2) {
@@ -113,7 +113,7 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
         }
     }
     SetHeightMapWords(param0, param1, param, bottom, top, index);
-    if (pResource != nullptr) ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
+    if (pResource != nullptr) ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
     return index;
 }
 

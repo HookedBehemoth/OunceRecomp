@@ -1,4 +1,5 @@
 #include "gsys/gsys_SceneColor.h"
+#include "gsys/gsys_SystemPrograms.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
@@ -22,22 +23,9 @@ void WaitForTargets(agl::DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
-/// The graphics programs of the whole system (their first part)
-struct SystemPrograms {
-    struct List {
-        u8 reserved000[0x8a8] = {};
-        const agl::ShaderProgramVariations* pReduce = nullptr;   // +0x8a8
-    };
-    static_assert(NN_OFFSETOF(List, pReduce) == 0x8a8);
-
-    u8 reserved00[0x40] = {};
-    const List* pList = nullptr;   // +0x40
-};
-static_assert(NN_OFFSETOF(SystemPrograms, pList) == 0x40);
-
 const agl::ShaderProgram& GetReduceProgram() {
     constexpr u32 kVariation = 3;
-    const auto& variations = *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pReduce;
+    const auto& variations = *s_pSystemPrograms->pList->pReduce;
     return *variations.GetVariation(variations.GetOptionStride(0) * kVariation);
 }
 
@@ -93,11 +81,11 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(entry.halfColorBlock, holder, program.pUniformLocations[0].location, 0);
     agl::record::BindTexture(program, holder, 0, entry.blurTextureA);
-    const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& quadArrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(quadArrays, holder);
     agl::record::BindVertexBuffers(quadArrays, holder);
     if ((config.flags & kFlag_NoDraw) == 0) {
-        const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+        const auto& meshes = *agl::s_pPrimitiveMeshes;
         const auto& quad = meshes.screenQuad;
         agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     }

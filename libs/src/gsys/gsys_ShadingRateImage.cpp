@@ -130,10 +130,10 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
     bindTexture(0, view.pTextures[kTexture_A]);
     bindTexture(2, pTextureB);
     bindTexture(3, pTextureD);
-    const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& quadArrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(quadArrays, holder);
     agl::record::BindVertexBuffers(quadArrays, holder);
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }

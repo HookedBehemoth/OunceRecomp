@@ -147,8 +147,8 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     const f32 sizeConstant[2] = {size, size * static_cast<f32>(width) / static_cast<f32>(height)};
     agl::record::SetConstant(holder, program, agl::RadialBlurConstant::Radius, sizeConstant);
 
-    const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     agl::record::BindVertexStates(arrays.unk14a8, holder);
     agl::record::BindVertexBuffers(arrays.unk14a8, holder);
     agl::record::BindTexture(program, holder, 0, sampler);

@@ -424,6 +424,8 @@ struct TerrainManager {
 };
 static_assert(NN_OFFSETOF(TerrainManager, cube_far) == 0x1e0);
 static_assert(NN_OFFSETOF(TerrainManager, cascades_disabled) == 0x1e8);
+/// The engine's terrain manager
+__attribute__((weak)) extern const TerrainManager* const s_pTerrainManager;
 
 /// The ids of the descriptors whose textures go to the extra slots 2, 3 and 4
 extern u8 g_ExtraDescriptorIds[3];

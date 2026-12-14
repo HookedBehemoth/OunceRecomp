@@ -166,6 +166,8 @@ struct SystemConstants {
 };
 static_assert(NN_OFFSETOF(SystemConstants, size) == 0x38);
 static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
+/// The engine's system constants
+__attribute__((weak)) extern SystemConstants* const s_pSystemConstants;
 
 /// What a barrier waits for
 struct BarrierStages {
@@ -296,7 +298,7 @@ GUEST_REPLACE(agl_buffer_barrier) void Barrier(const RenderBuffer& buffer, DrawH
 /// The shapes the system keeps, and its own programs
 const PrimitiveShapeMeshes& GetShapeMeshes();
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays();
-inline const SystemPrograms& GetSystemPrograms() { return *static_cast<const SystemPrograms*>(hr_pAglPrograms); }
+inline const SystemPrograms& GetSystemPrograms() { return *s_pSystemPrograms; }
 inline const ShaderProgram& GetSystemProgram(SystemShaderProgram index) {
     return *GetSystemPrograms().ppPrograms[static_cast<s32>(index)];
 }

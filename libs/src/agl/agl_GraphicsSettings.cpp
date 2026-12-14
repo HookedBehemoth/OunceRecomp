@@ -19,7 +19,7 @@ bool RegisterColor(TextureFormat format, const f32* pColor) {
 
 }  // namespace
 
-GraphicsSettings& GetGraphicsSettings() { return *static_cast<GraphicsSettings*>(hr_pRecordOptions); }
+GraphicsSettings& GetGraphicsSettings() { return *agl::s_pGraphicsSettings; }
 
 bool GraphicsSettings::RegisterFastClearColor(TextureFormat format, const f32* pColor) const {
     return RegisterColor(format, pColor);

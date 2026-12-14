@@ -267,8 +267,8 @@ private:
         values.strength = volume.scale * volume.strength;
         values.unk68 = volume.unk68;
         BindUniform(m_Holder, program, 1, agl::GetUniformRing().Allocate(&values, sizeof(values)));
-        DrawShape(m_Holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->box,
-                  static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->boxTriangles);
+        DrawShape(m_Holder, agl::s_pPrimitiveVertexArrays->box,
+                  agl::s_pPrimitiveMeshes->boxTriangles);
     }
 
     /// The effects' emitters that draw into the mask
@@ -341,8 +341,8 @@ private:
             EnvUniformBlock& env = m_Input.pView->envBlocks[0];
             if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_Input.pView->WriteEnvBlock(0);
             BindUniform(m_Holder, program, 1, env.block);
-            const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-            DrawShape(m_Holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad,
+            const auto& meshes = *agl::s_pPrimitiveMeshes;
+            DrawShape(m_Holder, agl::s_pPrimitiveVertexArrays->screenQuad,
                       meshes.screenQuad);
         }
         agl::record::PopTarget(m_Holder);

@@ -20,7 +20,7 @@ constexpr u64 kPieceAlignment = 0x100;
 
 }  // namespace
 
-UniformRing& GetUniformRing() { return *static_cast<UniformRing*>(hr_pUniformRing); }
+UniformRing& GetUniformRing() { return *agl::s_pUniformRing; }
 
 UniformRing::Piece UniformRing::TakePiece(u64 size) {
     const u64 ringSize = memory.GetSize();

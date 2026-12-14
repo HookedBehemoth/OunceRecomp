@@ -47,6 +47,8 @@ static_assert(NN_OFFSETOF(UniformRing, offset) == 0x6c);
 
 /// The game's
 UniformRing& GetUniformRing();
+/// The engine's uniform ring
+__attribute__((weak)) extern UniformRing* const s_pUniformRing;
 
 /// agl::detail::DynamicUniformBlock: 64 KB of GPU memory for the passes' uniforms, and the NVN buffer over it
 struct DynamicUniformBlock {

@@ -297,7 +297,7 @@ void TestDisplayFrameAndWindow() {
     nn::gfx::SetResourceBackend(&resBackend);
 
     agl::GraphicsDevice device{};
-    hr_pGraphicsDevice = &device;
+    agl::s_pGraphicsDevice = &device;
 
     u8 ctrlMem = 0, nvnDev = 0;
     NvnCommandBufferObject cmdMem{};

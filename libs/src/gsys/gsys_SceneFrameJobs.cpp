@@ -218,7 +218,7 @@ void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job) {
         scene.pDofSettings->Update(*s_pVfxGsys);
         break;
     case BeginJob_Stars:
-        UpdateStars(scene, pipeline, s_pFrameTimer->starStep);
+        UpdateStars(scene, pipeline, s_pFrameTimer->frameTime);
         break;
     case BeginJob_ResolutionRatio:
         UpdateResolutionRatio(scene, pipeline);

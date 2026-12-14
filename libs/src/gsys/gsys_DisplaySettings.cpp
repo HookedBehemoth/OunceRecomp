@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <iterator>
 
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_Layer.h"
+#include "agl/agl_WindowBlit.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
@@ -17,22 +19,6 @@ namespace gsys {
 namespace {
 
 /// The window of the graphics device, and the part of its picture that is shown
-struct Window {
-    u8 reserved00[0xab] = {};
-    u8 isCropChanged = 0;      // +0xab
-    s32 cropX = 0;             // +0xac
-    s32 cropY = 0;             // +0xb0
-    DisplaySize cropSize;      // +0xb4
-};
-static_assert(NN_OFFSETOF(Window, cropX) == 0xac);
-static_assert(NN_OFFSETOF(Window, cropSize) == 0xb4);
-
-struct GraphicsDevice {
-    u8 reserved00[0x80] = {};
-    Window* pWindow = nullptr;   // +0x80
-};
-static_assert(NN_OFFSETOF(GraphicsDevice, pWindow) == 0x80);
-
 /// What a display's output is told (fields of agl::lyr::LayerDisplay)
 struct DisplayOutput {
     static constexpr u8 Flag_Unk0 = 1u << 0;
@@ -211,11 +197,12 @@ void DisplaySettings::Update(void* pTarget) {
     }
     if (isRequested || isFrameSized) {
         cropSize = crop;
-        Window& window = *static_cast<const GraphicsDevice*>(hr_pGraphicsDevice)->pWindow;
-        window.cropX = 0;
-        window.cropY = 0;
-        window.cropSize = crop;
-        window.isCropChanged = 1;
+        agl::BlitWindow& window = *agl::s_pGraphicsDevice->pWindow;
+        window.x0 = 0;
+        window.y0 = 0;
+        window.x1 = crop.width;
+        window.y1 = crop.height;
+        window.cropDirty = 1;
     }
     UpdateTarget(pTarget);
 }

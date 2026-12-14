@@ -11,6 +11,7 @@
 #include "nn/os/os_Mutex.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_GameScene.h"
+#include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_Env.h"
@@ -136,12 +137,6 @@ struct PictureSettings {
     u8 antiAliasing = 0;                   // +0xb0 (the name is a guess)
 };
 static_assert(NN_OFFSETOF(PictureSettings, antiAliasing) == 0xb0);
-
-struct FrameTimer {
-    u8 reserved00[0x10] = {};
-    f32 step = 0.0f;                       // +0x10
-};
-static_assert(NN_OFFSETOF(FrameTimer, step) == 0x10);
 
 /// The layer of the view as a 3D layer, null: it is not one
 agl::lyr::Layer* GetLayer3D(const PipelineSlot& slot, u32 view) {
@@ -317,7 +312,7 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
         const f32 wanted = cascades.pRecords[view < cascades.count ? view : 0].focus;
         FocusSet& focus = *scene.pB78;
         focus.pViews[view < focus.viewCount ? view : 0].target = wanted != wanted ? kDefaultFocus : wanted;
-        SmoothViewFocus(focus, view, pHolder, static_cast<const FrameTimer*>(hr_pFrameTimer)->step);
+        SmoothViewFocus(focus, view, pHolder, s_pFrameTimer->stepRatio);
         scene.pDofSettings->pViews[view < static_cast<u32>(scene.pDofSettings->viewCount) ? view : 0].nearestDistance = focus.pViews[0].focus;
     }
 }

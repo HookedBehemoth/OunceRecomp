@@ -383,7 +383,7 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
     if (!nn::util::HasAny(flags, ActorCalcFlag::TimerStep)) {
         rates = {args.rate, args.altStep};
     } else {
-        rates = {gsys::s_pFrameTimer->stepRatio, gsys::s_pFrameTimer->starStep};
+        rates = {gsys::s_pFrameTimer->stepRatio, gsys::s_pFrameTimer->frameTime};
     }
     if (nn::util::HasAny(flags, ActorCalcFlag::ModelOnly) || (actor.flags464 & 3) != 0) {
         CalcModelOnly(actor, rates);

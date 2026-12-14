@@ -65,13 +65,13 @@ void ApplyPlain(agl::DrawHolder& holder) {
 }
 
 void BindQuad(agl::DrawHolder& holder) {
-    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(arrays, holder);
     agl::record::BindVertexBuffers(arrays, holder);
 }
 
 void DrawQuad(agl::DrawHolder& holder) {
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }

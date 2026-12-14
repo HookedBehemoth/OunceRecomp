@@ -507,7 +507,7 @@ agl::TextureDataMgr& MakeManager() {
     nn::os::InitializeMutex(&s_RenderManager.textureMutex, true, 0);
     nn::os::InitializeMutex(&s_Device.texturePoolMutex, true, 0);
     hr_pRenderManager = &s_RenderManager;
-    hr_pGraphicsDevice = &s_Device;
+    agl::s_pGraphicsDevice = &s_Device;
     hr_pFrameCounter = &g_Frame;
 
     auto* pMgr = new agl::TextureDataMgr;

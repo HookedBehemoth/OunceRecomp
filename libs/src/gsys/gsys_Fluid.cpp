@@ -256,11 +256,11 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     const s32 gridSize = isLarge ? 64 : 32;
     fluid.resolution = isLarge ? 1024 : 512;
 
-    const NamedCamera* pNamedCamera = FindNamedCamera(*static_cast<const CameraManager*>(hr_pCameraManager), "Main");
+    const NamedCamera* pNamedCamera = FindNamedCamera(*gsys::s_pCameraManager, "Main");
     if (pNamedCamera == nullptr) return;
 
     // The grid lies around a point in front of the camera
-    const VfxGsysState& vfx = *static_cast<const VfxGsysState*>(hr_pVfxGsys);
+    const VfxGsysState& vfx = *gsys::s_pVfxGsys;
     const f32 height = vfx.focusBits != VfxGsysState::NoFocus ? vfx.focusY : vfx.centre.y;
     const Float3 eye = pNamedCamera->pCamera->getPos();
     const Float3 at = pNamedCamera->pCamera->getAt();
@@ -295,9 +295,9 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.unk10 = nn::util::math::pow(fluid.unk50, stepRate);
     block.velocityDamping = nn::util::math::pow(fluid.velocityDamping, stepRate);
     block.rawVelocityDamping = fluid.velocityDamping;
-    if (GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner))) {
+    if (GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner)) {
         SetHeightMap(fluid, block, *pResource->pParam, height);
-        ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
+        ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
     }
 
     const bool isReset = (fluid.flags & EnvFluid::Flag_Reset) != 0 && area.enableResetOnSwitch == 1;

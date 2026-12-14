@@ -220,9 +220,9 @@ public:
         agl::record::BindProgram(program, holder);
         BindTextures(program);
         BindValues(program);
-        agl::record::BindVertexStates(static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad, holder);
-        agl::record::BindVertexBuffers(static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad, holder);
-        const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+        agl::record::BindVertexStates(agl::s_pPrimitiveVertexArrays->screenQuad, holder);
+        agl::record::BindVertexBuffers(agl::s_pPrimitiveVertexArrays->screenQuad, holder);
+        const auto& meshes = *agl::s_pPrimitiveMeshes;
         const auto& quad = meshes.screenQuad;
         agl::record::DrawIndices(quad, holder, quad.primitive, 1);
         EndTargets();

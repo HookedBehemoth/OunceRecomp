@@ -1042,7 +1042,7 @@
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698290 color_copy_layers_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
-80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50, TextureTexcoord ([[hr_pAglPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
+80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50, TextureTexcoord ([[agl::s_pSystemPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
 8069db80 sead_delegate_thread_construct   # libs/src/agl/agl_TexResInit.cpp CreateRetryThread: thread_sead_construct, then its table g_84c188d0 and its member call at +0xd8
 8069dbe0 thread_sead_construct            # a sead thread object
@@ -1546,11 +1546,11 @@
 80c49ab0 agl_private_resource_init        # libs/include/agl/agl_SystemInit.h agl::detail::PrivateResource::Initialize: (res, heap, debug heap, work size, x4 unread, frame size, withCursor) "agl::WorkHeap" (+0x8, +0x80 the debug heap), two "agl::FrameHeap"s (+0x18, +0x20) when the frame size is not 0, the mouse cursor's texture
 80c49c80 agl_dynamic_uniform_block_init   # docs/direct/uniform-rings.md, work/assets/native/engine-layers.md: agl::utl::DynamicUniformBlockAllocator's init (from dta_create): its ring block (ubo_object_block_alloc_b, 0x100-aligned) and its slot objects (+0x48)
 80c49de0 agl_private_resource_create      # libs/include/agl/agl_SystemInit.h: agl::detail::PrivateResource's createInstance (0x120 bytes, agl::s_pScratchHeap)
-80c49eb0 agl_uniform_ring_create          # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicUniformBlockAllocator's createInstance (hr_pUniformRing)
-80c49f70 agl_system_constants_create      # libs/include/agl/agl_SystemInit.h: the system constants' (agl::detail::DynamicUniformBlock) createInstance (hr_pSystemConstants)
-80c4a010 agl_graphics_settings_create     # libs/include/agl/agl_SystemInit.h: agl::GraphicsSettings's createInstance (0x48 bytes, hr_pRecordOptions)
-80c4a0b0 agl_primitive_vertex_arrays_create # libs/include/agl/agl_SystemInit.h: the primitive shapes' vertex arrays' createInstance (hr_pPrimitiveVertexArrays)
-80c4a140 agl_programs_create              # libs/include/agl/agl_SystemInit.h: the agl shader manager's createInstance (hr_pAglPrograms)
+80c49eb0 agl_uniform_ring_create          # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicUniformBlockAllocator's createInstance (agl::s_pUniformRing)
+80c49f70 agl_system_constants_create      # libs/include/agl/agl_SystemInit.h: the system constants' (agl::detail::DynamicUniformBlock) createInstance (agl::record::s_pSystemConstants)
+80c4a010 agl_graphics_settings_create     # libs/include/agl/agl_SystemInit.h: agl::GraphicsSettings's createInstance (0x48 bytes, agl::s_pGraphicsSettings)
+80c4a0b0 agl_primitive_vertex_arrays_create # libs/include/agl/agl_SystemInit.h: the primitive shapes' vertex arrays' createInstance (agl::s_pPrimitiveVertexArrays)
+80c4a140 agl_programs_create              # libs/include/agl/agl_SystemInit.h: the agl shader manager's createInstance (agl::s_pSystemPrograms)
 80c4a1c0 dta_create                       # work/assets/native/rt-alloc.md, games/oot/patches/oot_probes.c: -> DTA::initialize
 80c4a780 agl_setup_nop                    # an empty function dta_create calls after the render manager's set-up
 80c4a7a0 agl_memory_pool_heap_mgr_init    # libs/include/agl/agl_SystemInit.h: (mgr, heap, debug heap) f_8005e700 on +0x28 (0x2000 from the heap), then +0x28 cleared
@@ -1564,7 +1564,7 @@
 80c4acc0 agl_dynamic_ubo_buffer_init      # libs/src/agl/agl_UniformRing.cpp (agl::DynamicUniformBlock::Init): (block, heap) from dta_create: 64 KB of GPU memory "agl::detail::DynamicUniformBlock" into +0x8 (ubo_object_block_alloc, 0x100-aligned, kind 2) and the NVN buffer +0x48 over it (counted at the render manager's +0xd2c), its address +0x78
 80c4ae10 agl_draw_filter_init             # libs/include/agl/agl_SystemInit.h: (filter, heap, buffer {top, size}) its string emptied, the buffer's text appended; "Icon = DRAW, Order = -1" to f_80cf7f90
 80c4b0e0 gsys_query_pool_create           # libs/include/agl/agl_SystemInit.h: the occlusion queries' pool's createInstance (gsys::s_pQueryPool)
-80c4b2e0 agl_primitive_meshes_create      # libs/include/agl/agl_SystemInit.h: the primitive shapes' meshes' createInstance (hr_pPrimitiveMeshes)
+80c4b2e0 agl_primitive_meshes_create      # libs/include/agl/agl_SystemInit.h: the primitive shapes' meshes' createInstance (agl::s_pPrimitiveMeshes)
 80c4ca20 agl_rm_samplers_alloc            # libs/include/agl/agl_DrawHolder.h agl::RegisteredSamplerArray::Allocate (GUEST_CALL): (array, count, heap) count x 0x80 from the heap (sead_heap_try_alloc), each a new sampler's description (linear, clamped, levels to 15), none made
 80c4cac0 agl_render_manager_init          # libs/include/agl/agl_SystemInit.h agl::InitializeRenderManager (GUEST_REPLACE): (manager, arg = agl init arg +0x1a8, heap, debug heap) dta_create's: a jump to agl_driver_mgr_dl
 80c4cad0 agl_driver_mgr_dl                # libs/include/agl/agl_DrawHolder.h agl::RenderManager::Initialize (GUEST_REPLACE): (manager, arg, heap, time stamp heap) agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition: blocks, storage classes, texture and sampler objects, the lists' memory, the uses' records, then gfx_device_queues_events_init on +0x28

@@ -7,7 +7,7 @@
 
 namespace agl {
 
-/// The graphics settings (hr_pRecordOptions): the tiled cache, the colour reduction, the lists' memory callback and which
+/// The graphics settings (s_pGraphicsSettings): the tiled cache, the colour reduction, the lists' memory callback and which
 /// GPU memory block attributes take an uncached pool
 struct GraphicsSettings {
     /// Bits 0..1: the passes do not turn the tiled cache on themselves (bit 0: the frame's 3D is drawn with it on)
@@ -34,6 +34,8 @@ static_assert(NN_OFFSETOF(GraphicsSettings, cpuUncachedAttributes) == 0x0c);
 static_assert(NN_OFFSETOF(GraphicsSettings, tileWidth) == 0x14);
 
 GraphicsSettings& GetGraphicsSettings();
+/// The engine's graphics settings (the record options)
+__attribute__((weak)) extern GraphicsSettings* const s_pGraphicsSettings;
 
 /// A queue's memory sizes (compute, command, control)
 struct QueueMemorySizes {

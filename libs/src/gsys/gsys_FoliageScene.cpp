@@ -210,7 +210,7 @@ void FoliageScene::BeginFrame(const FoliageSystem& system, sead::Random& random)
 }
 
 void FoliageCullContext::BeginFrame(const ModelView* pCullViews, s32 cullViewCount) {
-    BeginFrame(*s_pFoliageSystem, *static_cast<const FrameTimer*>(hr_pFrameTimer), *static_cast<sead::Random*>(hr_pRandom),
+    BeginFrame(*s_pFoliageSystem, *gsys::s_pFrameTimer, *engine::s_pRandom,
                pCullViews, cullViewCount);
 }
 

@@ -27,7 +27,8 @@ struct FrameTimer {
     u8 reserved00c[4] = {};
     f32 stepRatio = 0.0f;             // +0x010: the step over 1/60 s (frame_seconds_from_ratio): the foliage's and the actors' step rate
     u8 reserved014[4] = {};
-    f32 starStep = 0.0f;              // +0x018: the stars' step (and an actor calc's second step)
+    f32 frameTime = 0.0f;             // +0x018: the frame's time: the stars' step, an actor calc's second step, the
+                                      // resolution control's frame time
     u8 reserved01c[4] = {};
     CoreRecord cores[CoreCount];      // +0x020
     struct GroupRate {
@@ -39,7 +40,7 @@ struct FrameTimer {
     u32 usesCoreRecords = 0;          // +0x1c4
 };
 static_assert(NN_OFFSETOF(FrameTimer, stepRatio) == 0x10);
-static_assert(NN_OFFSETOF(FrameTimer, starStep) == 0x18);
+static_assert(NN_OFFSETOF(FrameTimer, frameTime) == 0x18);
 static_assert(NN_OFFSETOF(FrameTimer, cores) == 0x20);
 static_assert(sizeof(FrameTimer::CoreRecord) == 0x30);
 static_assert(NN_OFFSETOF(FrameTimer, groupRates) == 0x140);

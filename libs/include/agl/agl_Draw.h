@@ -577,12 +577,13 @@ enum class SystemShaderProgram : s32 {
     Count = 266,
 };
 
-/// The agl shader manager's table of system programs (hr_pAglPrograms)
+/// The agl shader manager's table of system programs
 struct SystemPrograms {
     u8 reserved00[0x10] = {};
     const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
 };
 static_assert(NN_OFFSETOF(SystemPrograms, ppPrograms) == 0x10);
+__attribute__((weak)) extern const SystemPrograms* const s_pSystemPrograms;
 
 // Binds a registered texture and sampler at a program location; nothing with an id of -1 (agl_TextureBind.cpp)
 void BindTexture(JobHolder& holder, s32 location, const s32* pTextureId, const s16* pSamplerId);
@@ -838,8 +839,8 @@ static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, screenQuad) == 0x12c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk14a8) == 0x14a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, shadedSphere) == 0x1c28);
 
-// The engine's (not ported): the primitive shapes' singletons
-const PrimitiveShapeMeshes& GetPrimitiveShapeMeshes();
-const PrimitiveShapeVertexArrays& GetPrimitiveShapeVertexArrays();
+/// The engine's primitive shapes (agl_primitive_vertex_arrays_create makes them)
+__attribute__((weak)) extern PrimitiveShapeMeshes* const s_pPrimitiveMeshes;
+__attribute__((weak)) extern PrimitiveShapeVertexArrays* const s_pPrimitiveVertexArrays;
 
 }  // namespace agl

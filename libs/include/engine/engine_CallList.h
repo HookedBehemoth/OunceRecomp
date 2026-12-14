@@ -254,36 +254,21 @@
     ENGINE_SLOT(pLayerRenderer) \
     ENGINE_SLOT(pPipelineManager) \
     ENGINE_SLOT(pVfxManager) \
-    ENGINE_SLOT(pCameraManager) \
-    ENGINE_SLOT(pRandom) \
-    ENGINE_SLOT(pVfxGsys) \
-    ENGINE_SLOT(pGraphicsDevice) \
     ENGINE_SLOT(pRenderManager) \
-    ENGINE_SLOT(pRecordOptions) \
-    ENGINE_SLOT(pAglPrograms) \
     ENGINE_SLOT(pDynamicTextures) \
     ENGINE_SLOT(pDisplayRenderer) \
     ENGINE_SLOT(pProfiler) \
     ENGINE_SLOT(pDrawGlobals) \
-    ENGINE_SLOT(pTerrainManager) \
     ENGINE_SLOT(pWorld) \
     ENGINE_SLOT(pLayerSystem) \
     ENGINE_SLOT(pPipelineList) \
-    ENGINE_SLOT(pPrimitiveVertexArrays) \
-    ENGINE_SLOT(pPrimitiveMeshes) \
     ENGINE_SLOT(pBlitOverlay) \
-    ENGINE_SLOT(pSystemConstants) \
-    ENGINE_SLOT(pUniformRing) \
     ENGINE_SLOT(pFrameCounter) \
     ENGINE_SLOT(pArenaSlots) \
     ENGINE_SLOT(pConsoleMode) \
     ENGINE_SLOT(pGameFlags) \
     ENGINE_SLOT(pEventManager) \
     ENGINE_SLOT(pPictureSettings) \
-    ENGINE_SLOT(pStageOwner) \
-    ENGINE_SLOT(pReleaseQueue) \
-    ENGINE_SLOT(pFrameTimer) \
     ENGINE_SLOT(pSceneStorage) \
-    ENGINE_SLOT(pSystemPrograms) \
     ENGINE_SLOT(pSystemTextures) \
     ENGINE_SLOT(pDrawTreeTag)

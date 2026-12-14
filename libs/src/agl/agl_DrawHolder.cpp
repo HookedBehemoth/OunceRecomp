@@ -201,7 +201,7 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     gfx.NvnDeviceSetDepthMode(device.pNvnDevice, arg.depthMode != 0 ? nn::gfx::DepthMode::NearIsZero : nn::gfx::DepthMode::NearIsMinusW);
 }
 
-GraphicsDevice& GetGraphicsDevice() { return *static_cast<GraphicsDevice*>(hr_pGraphicsDevice); }
+GraphicsDevice& GetGraphicsDevice() { return *agl::s_pGraphicsDevice; }
 RenderManager& GetRenderManager() { return *static_cast<RenderManager*>(hr_pRenderManager); }
 
 DrawHolder::DrawHolder() {

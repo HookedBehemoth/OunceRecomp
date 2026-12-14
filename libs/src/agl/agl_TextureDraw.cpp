@@ -37,7 +37,7 @@ void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
 
 /// The system's constants at an offset
 void UpdateConstants(DrawHolder& holder, u32 offset, u64 size, const void* pData) {
-    const auto& constants = *static_cast<SystemConstants*>(hr_pSystemConstants);
+    const auto& constants = *agl::record::s_pSystemConstants;
     nn::gfx::CommandBuffer(holder.pCommands).UpdateUniformBuffer(constants.address, constants.size,
                                                                     static_cast<s32>(offset), size, pData);
 }
@@ -136,8 +136,8 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     SetConstant(holder, program, TextureConstant::ProjViewWorld, matrix);
 
     // (the members' names are guesses: this mesh is the unit rectangle)
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& indices = meshes.sphere;
     BindVertexStates(arrays.sphere, holder);
     BindVertexBuffers(arrays.sphere, holder);
@@ -201,8 +201,8 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     SetConstant(holder, program, TextureConstant::TexSize, size);
 
-    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
-    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& indices = meshes.sphere;
     BindVertexStates(arrays.sphere, holder);
     BindVertexBuffers(arrays.sphere, holder);

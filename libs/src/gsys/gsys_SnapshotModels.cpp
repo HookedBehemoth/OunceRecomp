@@ -1,4 +1,5 @@
 #include "gsys/gsys_SnapshotModels.h"
+#include "gsys/gsys_SystemPrograms.h"
 
 #include "agl/agl_CompressedCopy.h"
 #include "agl/agl_LocalTargets.h"
@@ -69,12 +70,7 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
 
 /// agl's program for the spread, among the system's
 const agl::ShaderProgram& GetSpreadProgram() {
-    struct Programs {
-        u8 reserved00[0x40] = {};
-        const u8* pList = nullptr;   // +0x40
-    };
-    constexpr usize kProgram = 0xa10;
-    return *reinterpret_cast<const agl::ShaderProgram*>(static_cast<Programs*>(hr_pSystemPrograms)->pList + kProgram);
+    return s_pSystemPrograms->pList->spread;
 }
 
 }  // namespace
@@ -106,8 +102,8 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     agl::record::SetConstant(holder, program, agl::ExpansionColorConstant::InvViewport, texel);
     agl::record::BindTexture(program, holder, 0, source.Get());
     for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, agl::ProgramConstant::At(agl::ExpansionColorConstant::TexcoordOffset, i), places[i]);
-    const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
-    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *agl::s_pPrimitiveVertexArrays;
+    const auto& meshes = *agl::s_pPrimitiveMeshes;
     const auto& rectangle = meshes.sphere;   // (as in DrawTexture)
     agl::record::BindVertexStates(arrays.sphere, holder);
     agl::record::BindVertexBuffers(arrays.sphere, holder);
