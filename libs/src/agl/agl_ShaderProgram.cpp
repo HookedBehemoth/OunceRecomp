@@ -64,12 +64,12 @@ void ShaderProgram::Destroy() {
         }
         pVariations = nullptr;
     }
-    u8 programFlags = flags;
-    if ((programFlags & Flag_Ready) != 0) {
+    Flag programFlags = flags;
+    if (NN_UTIL_HAS_ANY(programFlags, Flag::Ready)) {
         nn::gfx::GetResourceBackend().ProgramFinalize(&nvnProgram);
         programFlags = flags;
     }
-    flags = static_cast<u8>(programFlags & ~Flag_Ready);
+    flags = programFlags & ~Flag::Ready;
 }
 
 }  // namespace agl

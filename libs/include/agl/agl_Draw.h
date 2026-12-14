@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
 
 // agl's draw objects as the engine's code uses them: a draw state, a shader program and its uniforms, a vertex array
@@ -27,9 +28,15 @@ static_assert(sizeof(DrawStateBlend) == 6);
 // A draw state (blend, depth, cull), built by its constructor and applied whole
 struct DrawState {
     static constexpr s32 TargetCount = 8;
-    static constexpr u32 Flag_BlendTarget0 = 1u << 0;
-    static constexpr u32 Flag_AllBlendTargets = (1u << TargetCount) - 1u;
-    static constexpr u8 PolygonOffsetFlag_Enable = 1u << 0;
+    /// The bits of flags: bit t, target t blends (flags stays a u32: its users set and clear it as one)
+    enum class BlendTarget : u32 {
+        Target0 = 1u << 0,
+        All = (1u << TargetCount) - 1u,
+    };
+    /// The bits of polygonOffset
+    enum class PolygonOffsetFlag : u8 {
+        Enable = 1u << 0,
+    };
 
     u8 depthTest = 0;                     // +0x00
     u8 depthWrite = 0;                    // +0x01
@@ -196,17 +203,30 @@ static_assert(NN_OFFSETOF(ShaderProgramVariations, pOptions) == 0x30);
 /// options' value lists and the options freed (the game's)
 GUEST_CALL(shader_variations_release) void ReleaseVariationPrograms(void* pVariationsBody);
 
-struct ShaderProgram {
-    static constexpr u8 Flag_Ready = 1u << 0;
-    static constexpr u8 Flag_Tried = 1u << 1;   // it was made, or could not be
+/// A shader program's flags
+enum class ShaderProgramFlag : u8 {
+    None = 0,
+    Ready = 1u << 0,
+    Tried = 1u << 1,   // it was made, or could not be
+};
+NN_UTIL_ENUM_FLAGS(ShaderProgramFlag)
 
-    static constexpr u32 Dirty_Create = 1u << 0;
-    static constexpr u32 Dirty_Slots38 = 1u << 1;
-    static constexpr u32 Dirty_UniformBlocks = 1u << 2;
-    static constexpr u32 Dirty_Textures = 1u << 3;
-    static constexpr u32 Dirty_Slots50 = 1u << 4;
-    static constexpr u32 Dirty_StorageBlocks = 1u << 5;
-    static constexpr u32 Dirty_Slots2c = 1u << 6;
+/// What a program's state words ask resolved (its createState: Create; its state: the locations)
+enum class ShaderProgramDirty : u32 {
+    None = 0,
+    Create = 1u << 0,
+    Slots38 = 1u << 1,
+    UniformBlocks = 1u << 2,
+    Textures = 1u << 3,
+    Slots50 = 1u << 4,
+    StorageBlocks = 1u << 5,
+    Slots2c = 1u << 6,
+};
+NN_UTIL_ENUM_FLAGS(ShaderProgramDirty)
+
+struct ShaderProgram {
+    using Flag = ShaderProgramFlag;
+    using Dirty = ShaderProgramDirty;
 
     u8 unk00[8] = {};
     const ShaderProgramVariations* pVariations = nullptr;   // +0x08
@@ -214,7 +234,7 @@ struct ShaderProgram {
     mutable ShaderProgramState state{};           // +0x14
     u32 usesConstants = 0;                        // +0x18: not 0: the system's constants are bound with it
     u32 constantsLocation = 0xffffffffu;          // +0x1c: where
-    u8 flags = 0;                                 // +0x20: Flag_*
+    Flag flags = Flag::None;                      // +0x20
     ShaderProgramKind kind = ShaderProgramKind::kGraphics;   // +0x21
     u16 variation = 0;                                     // +0x22: its index in the variations
     u32 unk24 = 0;
@@ -632,12 +652,18 @@ static_assert(NN_OFFSETOF(VertexBuffer, elements) == 0x38);
 static_assert(NN_OFFSETOF(VertexBuffer, memory) == 0xf8);
 static_assert(NN_OFFSETOF(VertexBuffer, size) == 0x120);
 
+/// What a vertex array's flags hold
+enum class VertexArrayFlag : u8 {
+    None = 0,
+    StatesMade = 1u << 0,
+    OwnsBuffers = 1u << 1,   // ppBuffers is its own, freed with it
+};
+NN_UTIL_ENUM_FLAGS(VertexArrayFlag)
+
 // A vertex array (0x1e0 bytes): its attributes' sources, the buffer count, the buffers, the attribute and stream states
 struct VertexArray {
     static constexpr s32 AttributeCount = 0x10;
-    /// What flags holds
-    static constexpr u8 Flag_StatesMade = 1u << 0;
-    static constexpr u8 Flag_OwnsBuffers = 1u << 1;   // ppBuffers is its own, freed with it
+    using Flag = VertexArrayFlag;
 
     /// An attribute's source: an element of a buffer, and the stream it is read from
     struct Attribute {
@@ -652,7 +678,7 @@ struct VertexArray {
     s32 bufferCount = 0;                      // +0x108
     u8 unk10c[4] = {};
     const VertexBuffer* const* ppBuffers = nullptr;   // +0x110: null: the binding keeps its buffer
-    u8 flags = 0;                             // +0x118: Flag_*
+    Flag flags = Flag::None;                  // +0x118
     u8 unk119[3] = {};
     NvnVertexAttribStateObject attributeStates[AttributeCount] = {};   // +0x11c
     u8 padding15c[4] = {};   // (the stream states are 8-aligned)
@@ -660,10 +686,10 @@ struct VertexArray {
 
     /// The attribute and stream states of the sources (agl_vertex_array_setup_states): each state's defaults, an
     /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,
-    /// each buffer's stride as its stream's, then Flag_StatesMade
+    /// each buffer's stride as its stream's, then Flag::StatesMade
     GUEST_REPLACE(agl_vertex_array_setup_states) void SetUpStates();
     /// The destructor's body (agl_vertex_array_destruct): its table, no attribute's buffer, the buffer list's entries
-    /// cleared, Flag_StatesMade cleared, and a list of its own (Flag_OwnsBuffers) freed with the flags cleared
+    /// cleared, Flag::StatesMade cleared, and a list of its own (Flag::OwnsBuffers) freed with the flags cleared
     GUEST_REPLACE(agl_vertex_array_destruct) void Destruct();
 
     // The engine's (not ported)

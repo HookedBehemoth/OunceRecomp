@@ -94,7 +94,7 @@ void SetState(DrawHolder& holder) {
     record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
-    state.flags &= ~DrawState::Flag_BlendTarget0;
+    state.flags &= ~nn::util::ToUnderlying(DrawState::BlendTarget::Target0);
     record::Apply(state, holder);
 }
 

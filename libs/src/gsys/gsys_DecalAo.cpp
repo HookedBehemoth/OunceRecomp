@@ -50,7 +50,7 @@ public:
         agl::record::Initialize(state);
         state.depthTest = 0;
         state.depthWrite = 0;
-        state.flags &= ~agl::DrawState::Flag_BlendTarget0;
+        state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
         state.colorMask |= nn::gfx::ChannelMask_Rgba;
         agl::record::Apply(state, m_Holder);
         agl::record::BindProgram(program, m_Holder);

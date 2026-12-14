@@ -96,7 +96,7 @@ void VertexArray::SetUpStates() {
         const VertexBuffer* pBuffer = ppBuffers[i];
         if (pBuffer != nullptr) backend.VertexStreamStateSetStride(streamState(i), static_cast<s64>(pBuffer->stride));
     }
-    flags |= Flag_StatesMade;
+    flags = flags | Flag::StatesMade;
 }
 
 // agl_vertex_array_destruct
@@ -105,15 +105,15 @@ void VertexArray::Destruct() {
     for (Attribute& attribute : attributes) attribute.pBuffer = nullptr;
     auto* const pList = const_cast<VertexBuffer**>(ppBuffers);
     if (bufferCount != 0) std::memset(pList, 0, static_cast<u64>(static_cast<s64>(bufferCount)) * sizeof(*pList));
-    const u8 oldFlags = flags;
-    flags = static_cast<u8>(oldFlags & ~Flag_StatesMade);
-    if ((oldFlags & Flag_OwnsBuffers) == 0) return;
+    const Flag oldFlags = flags;
+    flags = oldFlags & ~Flag::StatesMade;
+    if (!NN_UTIL_HAS_ANY(oldFlags, Flag::OwnsBuffers)) return;
     if (pList != nullptr) {
         sead::FreeOnHeap(pList, nullptr);
         ppBuffers = nullptr;
         bufferCount = 0;
     }
-    flags = 0;
+    flags = Flag::None;
 }
 
 void IndexStream::ReleaseBuffer() {

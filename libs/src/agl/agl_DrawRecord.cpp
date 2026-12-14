@@ -100,7 +100,7 @@ void Apply(const DrawState& state, DrawHolder& holder) {
     polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Cw);
     polygon.polygonMode = state.polygonMode;
     polygon.offsetEnables =
-        (state.polygonOffset & DrawState::PolygonOffsetFlag_Enable) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;
+        (state.polygonOffset & nn::util::ToUnderlying(DrawState::PolygonOffsetFlag::Enable)) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;
     cmd.BindPolygonDesc(polygon);
     cmd.GetBackend()->SetPolygonOffsetClamp(holder.pCommands, state.polygonOffsetFactor, state.polygonOffsetUnits,
                                             state.polygonOffsetClamp);
@@ -109,7 +109,7 @@ void Apply(const DrawState& state, DrawHolder& holder) {
 
 void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     ResolveWhenDirty(program.createState.lock, program);
-    if ((program.flags & ShaderProgram::Flag_Ready) == 0) return;
+    if (!NN_UTIL_HAS_ANY(program.flags, ShaderProgram::Flag::Ready)) return;
     const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindProgram(holder.pCommands, &program.nvnProgram, stages);

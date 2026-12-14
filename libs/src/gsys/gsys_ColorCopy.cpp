@@ -156,7 +156,7 @@ void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
             agl::record::Initialize(state);
             state.depthTest = 0;
             state.depthWrite = 0;
-            state.flags &= ~agl::DrawState::Flag_BlendTarget0;
+            state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
             agl::record::Apply(state, holder);
             agl::record::Sampler sampler(true);
             sampler.Set(pCaptureTexture);

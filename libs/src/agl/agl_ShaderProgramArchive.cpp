@@ -171,7 +171,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
                     program.state.lock = 0;
                     program.usesConstants = 0;
                     program.constantsLocation = 0xffffffffu;
-                    program.flags = ShaderProgram::Flag_Tried;
+                    program.flags = ShaderProgram::Flag::Tried;
                     program.kind = ShaderProgramKind::kGraphics;
                     program.variation = 0;
                     program.slots2cCount = 0;
@@ -255,11 +255,12 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
         SetUpSourceArchive(this, pSourceArchive, pHeap);
     }
     // (every program and variation to be made, and all its locations resolved, at its first use)
-    constexpr u32 AllLocations = ShaderProgram::Dirty_Slots38 | ShaderProgram::Dirty_UniformBlocks |
-                                 ShaderProgram::Dirty_Textures | ShaderProgram::Dirty_Slots50 |
-                                 ShaderProgram::Dirty_StorageBlocks | ShaderProgram::Dirty_Slots2c;
+    using Dirty = ShaderProgramDirty;
+    constexpr u32 kCreate = nn::util::ToUnderlying(Dirty::Create);
+    constexpr u32 AllLocations = nn::util::ToUnderlying(Dirty::Slots38 | Dirty::UniformBlocks | Dirty::Textures | Dirty::Slots50 |
+                                                     Dirty::StorageBlocks | Dirty::Slots2c);
     const auto markDirty = [&](const ShaderProgram& program) {
-        nn::os::AtomicRef<u32>(program.createState.lock).fetch_or(ShaderProgram::Dirty_Create, nn::os::MemoryOrder_Relaxed);
+        nn::os::AtomicRef<u32>(program.createState.lock).fetch_or(kCreate, nn::os::MemoryOrder_Relaxed);
         nn::os::AtomicRef<u32>(program.state.lock).fetch_or(AllLocations, nn::os::MemoryOrder_Relaxed);
     };
     const s32 count = static_cast<s32>(programCount);

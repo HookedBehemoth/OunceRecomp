@@ -299,7 +299,7 @@ void DepthBufferDraw::DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, boo
     record::Initialize(state);
     state.depthTest = drawsRaw;
     state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Less);
-    state.flags &= ~DrawState::Flag_BlendTarget0;
+    state.flags &= ~nn::util::ToUnderlying(DrawState::BlendTarget::Target0);
     state.depthWrite = state.depthTest;
     record::Apply(state, holder);
 

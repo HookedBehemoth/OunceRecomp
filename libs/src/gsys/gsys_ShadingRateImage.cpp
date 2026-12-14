@@ -220,7 +220,7 @@ void DrawShadingRateOverlay(Part& part, agl::DrawHolder& holder, u32 viewSlot, R
     agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
-    state.flags |= agl::DrawState::Flag_BlendTarget0;
+    state.flags |= nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
     agl::record::Apply(state, holder);
     const agl::ShaderProgramVariations& variations = *part.pProgram->pVariations;
     const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(kOption_Overlay));

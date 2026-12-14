@@ -439,7 +439,7 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
         }
 
         // added to the sky's scattering
-        state.flags = agl::DrawState::Flag_BlendTarget0;
+        state.flags = nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
         agl::record::Apply(state, holder);
         {
             const agl::ShaderProgram& program = GetFirst(sky, RmSkyGround::Program_BakeAddScattering);

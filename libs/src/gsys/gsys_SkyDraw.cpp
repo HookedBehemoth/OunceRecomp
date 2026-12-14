@@ -254,7 +254,7 @@ void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead:
     state.depthWrite = 0;
     state.depthTest = static_cast<u8>(depthTestOff ^ 1);
     state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Lequal);
-    state.flags &= ~agl::DrawState::Flag_BlendTarget0;
+    state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
     agl::record::Apply(state, holder);
     agl::record::BindProgram(*draw.pProgram, holder);
 

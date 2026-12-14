@@ -11,7 +11,7 @@ void record::Initialize(DrawState& state) {
     state.depthWrite = 1;
     state.unk02 = 0;
     state.stencilTest = 0;
-    state.flags = DrawState::Flag_AllBlendTargets;
+    state.flags = nn::util::ToUnderlying(DrawState::BlendTarget::All);
     for (f32& channel : state.blendColor) channel = 1.0f;
     state.unk18 = 0;
     state.colorMask = 0xffffffffu;
