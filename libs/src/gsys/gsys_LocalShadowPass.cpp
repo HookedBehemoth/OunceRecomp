@@ -26,7 +26,7 @@ PassCallKey MakeCastersKey(LocalShadowManager& manager, RenderQueue* pQueue, u32
     key.itemMask = 0xffffffffu;
     key.passByte = kDepthShadowPassByte;
     key.viewIndex = slot;
-    key.unk0c = slot;
+    key.subIndex = slot;
     key.passFlags = kKeyPassFlags;
     key.channelMask = 0xffffffffull;
     key.slotOverride = -1;

@@ -85,8 +85,8 @@ private:
             key.itemMask = step.itemMask;
         key.passByte = nn::util::ToUnderlying(step.passByte);
         key.viewIndex = static_cast<u32>(camera);
-        key.unk0c = static_cast<u32>(group);
-        key.unk10 = 4;
+        key.subIndex = static_cast<u32>(group);
+        key.instanceMask = 4;
         key.tableIndex = nn::util::ToUnderlying(itemMask == kXluItemMask ? XluZTable::Xlu : XluZTable::Other);
         key.passFlags = step.passFlags;
         key.channelMask = 0xffffffffull;

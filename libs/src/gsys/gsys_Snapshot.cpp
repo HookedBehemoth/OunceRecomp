@@ -270,7 +270,7 @@ void SnapshotPass::DrawScene(agl::DrawHolder& holder, RenderPipeline& pipeline, 
     buffer.Begin(holder, kColorAndDepth, kColorAndDepth, values);
 
     PassCallKey key = MakeKey("Model(SnapShot)", *pQueue, kAllItems, 0, table, 0, static_cast<u32>(camera));
-    key.key.unk0c = static_cast<u32>(entry.index);
+    key.key.subIndex = static_cast<u32>(entry.index);
     const ViewWorkEnd* pDebug = pipeline.pObject32f0;
     const bool isDebug = pDebug != nullptr && (pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0;
     key.key.slotOverride = isDebug ? kSlot_Debug : kSlot;

@@ -56,7 +56,7 @@ void DrawXluDepth(RenderPipeline& pipeline, RmViewRecord& view, const JobContext
     const auto hasItems = [](const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kPresent) != 0; };
     if (!hasItems(*groups.list.pFirst) && !hasItems(*groups.list.pSecond)) return;
     DrawXluZPrePass(groups, HolderOf(ctx), view, kItems, (ctx.flags & kJobFlag_TextureHandles) != 0,
-                    reinterpret_cast<PassInlineArg*>(ctx.unk178), XluZPrePassCamera::First);
+                    ctx.pInlineArg, XluZPrePassCamera::First);
 }
 
 }  // namespace

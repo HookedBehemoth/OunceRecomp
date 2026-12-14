@@ -220,11 +220,11 @@ void LocalShadowMap::End(agl::DrawHolder& holder) {
 namespace {
 
 /// The key of the casters' pass
-PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, RenderQueue& queue, u32 viewSlot, u32 unk10, const void* pBias) {
+PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, RenderQueue& queue, u32 viewSlot, u32 instanceMask, const void* pBias) {
     constexpr u32 kPassByte = 8;
     PassCallKey call = scene::MakeKey(pName, queue, 0xffffffffu, kPassByte, 0, RenderPassKeyFlag::Bit22, viewSlot);
-    call.key.unk0c = viewSlot;
-    call.key.unk10 = unk10;
+    call.key.subIndex = viewSlot;
+    call.key.instanceMask = instanceMask;
     call.key.unk28 = 0;
     const GameMemberCall delegate = {engine::pMemberShapeDraw, &shadows, pBias, 0};
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &delegate, sizeof(delegate));

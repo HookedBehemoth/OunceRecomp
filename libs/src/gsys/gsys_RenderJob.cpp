@@ -40,26 +40,18 @@ constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
 
 
-/// What an address of the game's image holds: a pointer to the object
-template <typename T>
-T* GetObject(void* pAddress) {
-    return *static_cast<T* const*>(pAddress);
-}
-
-void Invoke(const void* pCallback, const void* pArgument) {
-    engine::Invoke(pCallback, pArgument);
-}
+using PerShapeDraw = sead::AnyDelegate1<const PassShapeDraw&>;
 
 /// A pass key's function, called around its items
-void CallShapeDraw(const void* pShapeDraw, const PassShapeDraw& event) {
-    const auto& function = engine::FunctionObject::Get(pShapeDraw);
+void CallShapeDraw(const PerShapeDraw& shapeDraw, const PassShapeDraw& event) {
+    const auto& function = engine::FunctionObject::Get(&shapeDraw);
     auto* pShadows = static_cast<LocalShadowManager*>(const_cast<void*>(function.pObject));
     if (function.Calls(engine::addresses.pShadowBias)) {
         pShadows->DrawBiasPerShape(event);
     } else if (function.Calls(engine::addresses.pStaticShadowBias)) {
         pShadows->DrawStaticBiasPerShape(event);
     } else {
-        Invoke(pShapeDraw, &event);
+        engine::Invoke(&shapeDraw, &event);
     }
 }
 
@@ -87,7 +79,7 @@ nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) { return Mak
 
 /// A vertex or index buffer: its NVN buffer
 struct GfxBuffer {
-    u64 unk00 = 0;
+    u64 reserved00 = 0;
     const NvnBufferObject* pNvnBuffer = nullptr;   // +0x08
 };
 
@@ -102,7 +94,7 @@ u64 GetReportAddress(const QueryBlock& block, u32 slot) {
 
 // ---- The pass's draw observer ---------------------------------------------------
 
-void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const void* pState) {
+void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const u8* pState) {
     if (engine::HasVirtuals(&pass.observer, engine::pEmptyViewObserver)) return;
     JobObserverEvent event;
     event.pHolder = ctx.job;
@@ -112,7 +104,7 @@ void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const void* 
     event.pState = pState;
     event.pPass = &pass;
     event.pPass2 = nullptr;
-    Invoke(&pass.observer, &event);
+    engine::Invoke(&pass.observer, &event);
 }
 
 namespace ObserverEvent {
@@ -179,10 +171,10 @@ constexpr u32 Value(E value) {
 
 /// The end of a conditional draw, if one is open
 void EndConditionalRender(JobContext& ctx) {
-    if (ctx.renderDisabled == 0 && ctx.unkC8 == 0) return;
-    if (ctx.renderDisabled != 0) SetRenderEnable(ctx);
-    ctx.renderDisabled = 0;
-    ctx.unkC8 = -1;
+    if (ctx.pConditionalBlock == nullptr && ctx.conditionalIndex == 0) return;
+    if (ctx.pConditionalBlock != nullptr) SetRenderEnable(ctx);
+    ctx.pConditionalBlock = nullptr;
+    ctx.conditionalIndex = -1;
 }
 
 }  // namespace
@@ -251,22 +243,22 @@ u8 GetStateClass(const JobContext& ctx, const QueueRecord& record) {
 
 /// The draws that follow are drawn when the block's slot has passed samples
 void BeginConditionalRender(JobContext& ctx, const QueryBlock* pBlock, s32 slot) {
-    if (pBlock == reinterpret_cast<const QueryBlock*>(ctx.renderDisabled) && slot == ctx.unkC8) return;
-    if (ctx.renderDisabled != 0) SetRenderEnable(ctx);
+    if (pBlock == ctx.pConditionalBlock && slot == ctx.conditionalIndex) return;
+    if (ctx.pConditionalBlock != nullptr) SetRenderEnable(ctx);
     s32 index = -1;
     if (pBlock != nullptr) {
         const u64 address = GetReportAddress(*pBlock, static_cast<u32>(slot));
         nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnableConditional(kRenderEnableNotEqual, address);
         index = slot;
     }
-    ctx.renderDisabled = reinterpret_cast<u64>(pBlock);
-    ctx.unkC8 = index;
+    ctx.pConditionalBlock = pBlock;
+    ctx.conditionalIndex = index;
 }
 
 /// The same by the model's own block, of the previous frames (the near views' bits choose)
 void BeginUnitConditionalRender(JobContext& ctx, const QueryBlock* pBlock) {
-    if (pBlock == reinterpret_cast<const QueryBlock*>(ctx.renderDisabled) && ctx.unkC8 == 0) return;
-    if (ctx.renderDisabled != 0) SetRenderEnable(ctx);
+    if (pBlock == ctx.pConditionalBlock && ctx.conditionalIndex == 0) return;
+    if (ctx.pConditionalBlock != nullptr) SetRenderEnable(ctx);
     s32 index = -1;
     if (pBlock != nullptr) {
         if (((pBlock->nearViews >> ctx.viewSlot) & 1u) == 0) return;
@@ -274,8 +266,8 @@ void BeginUnitConditionalRender(JobContext& ctx, const QueryBlock* pBlock) {
             kRenderEnableNotEqual, GetReportAddress(*pBlock, 0));
         index = 0;
     }
-    ctx.renderDisabled = reinterpret_cast<u64>(pBlock);
-    ctx.unkC8 = index;
+    ctx.pConditionalBlock = pBlock;
+    ctx.conditionalIndex = index;
 }
 
 void ReportSamples(const JobContext& ctx, QueryBlock& block, u32 slot) {
@@ -306,26 +298,26 @@ void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlag
 }
 
 using RecordLoop = void (*)(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 itemMask, u32 subIndex,
-                            u32 drawFlags, const void* pShapeDraw);
+                            u32 drawFlags, const PerShapeDraw& shapeDraw);
 
-constexpr u32 kDrawFlagClass6c = 0x10;
+constexpr u32 kDrawFlagMarked = 0x10;   // the record is in JobContext::markedRecordMask
 constexpr u32 kDrawFlagBit33 = 0x200;
 
 /// The records' draws, for one value of the job mask
 template <u32 Mask>
 void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 itemMask, u32 subIndex, u32 drawFlags,
-                const void* pShapeDraw) {
+                const PerShapeDraw& shapeDraw) {
     PassShapeDraw event;
     if constexpr ((Mask & JobMask::kFunction) != 0) {
         event.pContext = &ctx;
         event.count = count;
         event.index = -1;
-        CallShapeDraw(pShapeDraw, event);
+        CallShapeDraw(shapeDraw, event);
     }
     for (s32 i = 0; i < count; ++i) {
         const QueueRecord& record = *ppRecords[i];
         if ((record.mask & itemMask) == 0) continue;
-        if constexpr ((Mask & JobMask::kUnk0c) != 0) {
+        if constexpr ((Mask & JobMask::kSubIndex) != 0) {
             if (record.subIndex != subIndex) continue;
         }
         const u8 group = (record.state >> RecordState::kGroupBit) & 1u;
@@ -369,7 +361,7 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
 
         u32 itemDrawFlags = drawFlags;
         if constexpr ((Mask & JobMask::kFirstView) != 0) {
-            if ((ctx.unk6c & record.mask) != 0) itemDrawFlags |= kDrawFlagClass6c;
+            if ((ctx.markedRecordMask & record.mask) != 0) itemDrawFlags |= kDrawFlagMarked;
         }
         if constexpr ((Mask & JobMask::kPassBit33) != 0) itemDrawFlags |= kDrawFlagBit33;
         const u32 lod = (record.state >> RecordState::kLodShift) & RecordState::kLodMask;
@@ -378,7 +370,7 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
             event.lod = lod;
             event.phase = PassShapeDraw::Phase::BeforeItem;
             event.index = i;
-            CallShapeDraw(pShapeDraw, event);
+            CallShapeDraw(shapeDraw, event);
         }
         DrawItem(item, ctx, lod, itemDrawFlags);
         if constexpr ((Mask & JobMask::kSel40) != 0) {
@@ -389,14 +381,14 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
         }
         if constexpr ((Mask & JobMask::kFunction) != 0) {
             event.phase = PassShapeDraw::Phase::AfterItem;
-            CallShapeDraw(pShapeDraw, event);
+            CallShapeDraw(shapeDraw, event);
         }
     }
     if constexpr ((Mask & JobMask::kFunction) != 0) {
         event.pItem = nullptr;
         event.phase = PassShapeDraw::Phase::End;
         event.index = count;
-        CallShapeDraw(pShapeDraw, event);
+        CallShapeDraw(shapeDraw, event);
     }
 }
 
@@ -463,7 +455,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
             draw.mask |= JobMask::kQueue;
         }
     }
-    if (key.unk0c != RenderPassKey::NoUnk0c) draw.mask |= JobMask::kUnk0c;
+    if (key.subIndex != RenderPassKey::NoSubIndex) draw.mask |= JobMask::kSubIndex;
     if (!engine::HasVirtuals(&key.perShapeDraw, engine::pEmptyShapeDraw)) draw.mask |= JobMask::kFunction;
     return draw;
 }
@@ -473,7 +465,7 @@ void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, c
                  const RenderJobRange& range, bool flag80, PassInlineArg* pInlineArg) {
     JobContextInputs inputs;
     inputs.job = &holder;
-    inputs.unkC0 = reinterpret_cast<u64>(pInlineArg);
+    inputs.pInlineArg = pInlineArg;
     inputs.pSlots = s_pArenaSlots;
     inputs.coreIndex = engine::worker_index();
     inputs.sizeCoreIndex = engine::worker_index();
@@ -483,8 +475,8 @@ void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, c
 
     const JobDraw draw = CalcJobDraw(ctx, pass, key, queue);
     const s32 count = range.count == RenderJobRange::ToEnd ? queue.recordCount - range.start : range.count;
-    kRecordLoops.loops[draw.mask](queue.ppRecords + range.start, count, ctx, key.itemMask, key.unk0c, draw.drawFlags,
-                                  &key.perShapeDraw);
+    kRecordLoops.loops[draw.mask](queue.ppRecords + range.start, count, ctx, key.itemMask, key.subIndex, draw.drawFlags,
+                                  key.perShapeDraw);
     NotifyObserver(ctx, pass, ObserverEvent::End, nullptr);
 }
 
@@ -708,7 +700,7 @@ void BindStateGroup(JobContext& ctx) {
 
     u32 bits = ctx.groupBits;
     if ((ctx.flags & ContextBits::NoCull) != 0) bits |= GroupBits::Cull;
-    bits |= ctx.unk3a;
+    bits |= ctx.passGroupBits;
 
     SetGroupBits(ctx, bits);
 
@@ -763,7 +755,7 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
     ctx.depthFunc = static_cast<u8>(func);
     ctx.depthClamp = (word & Word::DepthClamp) != 0;
     const bool blends = (word & Word::BlendSources) != 0 || (stateClass & ClassBits::BlendSource) != 0;
-    ctx.blendTargets = blends ? ctx.unk61 : 0;
+    ctx.blendTargets = blends ? ctx.keyBlendTargets : 0;
     ctx.blendColor[2] = ctx.blendColorSource[2];
     ctx.blendColor[3] = ctx.blendColorSource[3];
 
@@ -874,7 +866,7 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
         static_cast<const FoliageDrawer*>(call.pObject)->DrawShape(reinterpret_cast<const FoliageShapeDraw&>(draw));
         return;
     }
-    Invoke(&call, &draw);
+    engine::Invoke(&call, &draw);
 }
 
 // ---- An item its model draws (effects, water, the occlusion grid) ------------------------------
@@ -1170,7 +1162,7 @@ private:
 
 void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
     const auto& unit = *reinterpret_cast<const ModelUnit*>(item.pModel);
-    InstanceLoop(item, ctx, drawFlags).Run(*unit.pInstanceSet, static_cast<s32>(lod), ctx.unk0c != 0 ? ctx.unk0c : 1u);
+    InstanceLoop(item, ctx, drawFlags).Run(*unit.pInstanceSet, static_cast<s32>(lod), ctx.instanceMask != 0 ? ctx.instanceMask : 1u);
 }
 
 void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,

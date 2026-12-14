@@ -119,8 +119,8 @@ void InitPassKey(RenderPassKey& key, const PassKeyWords& words, u64 viewportVtab
     key.itemMask = words.itemMask;
     key.passByte = words.passByte;
     key.viewIndex = words.viewIndex;
-    key.unk0c = RenderPassKey::NoUnk0c;
-    key.unk10 = 0;
+    key.subIndex = RenderPassKey::NoSubIndex;
+    key.instanceMask = 0;
     key.tableIndex = words.tableIndex;
     key.passFlags = words.passFlags;
     key.channelMask = 0xffffffffull;
@@ -202,7 +202,7 @@ void RenderPipeline::MakeCascadeKey(RenderPassKey& key, const RmViewRecord& view
     words.pName = "Model(DepthShadow/ZOnly)";
     words.jobHintMode = RenderJobHintMode::Half;
     InitPassKey(key, words, viewportVtable);
-    key.unk10 = 8;
+    key.instanceMask = 8;
     key.cascade = static_cast<s32>(cascade);
     key.passKind = static_cast<s32>(cascade + CascadePassKindBase);
     SetPassKeySquare(key, shadow.target.mapWidth, shadow.target.mapHeight);
@@ -231,7 +231,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::StaticDepthShadow: {
         InitPassKey(key, {0x10, SunShadowPassByte, 9, 0, RenderPassKeyFlag::Bit22, "Model(StaticDepthShadow/ZOnly)", 0},
                     viewportVtable);
-        key.unk10 = 0x10;
+        key.instanceMask = 0x10;
         SetPassKeySquare(key, shadowModule.staticShadowSize, shadowModule.staticShadowSize);
         key.channels[8] = static_cast<u8>(shadowModule.staticShadowChannel);
         break;

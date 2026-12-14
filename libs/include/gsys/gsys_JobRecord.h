@@ -16,6 +16,9 @@ namespace gsys {
 
 // ---- Layout-exact job context setup types -----------------------------------
 
+struct QueryBlock;      // gsys_ModelViews.h
+struct PassInlineArg;   // gsys_RenderJob.h
+
 using JobPassView = agl::ViewCamera;
 using JobPassTableEntry = ViewTextureTable;
 using JobPassTextureHandle = RmViewTextureState;
@@ -25,7 +28,7 @@ using JobPass = RmViewRecord;
 struct JobContext {
     u64 passWord = 0;                 // +0x000
     u32 itemMask = 0;                 // +0x008
-    u32 unk0c = 0;                    // +0x00c
+    u32 instanceMask = 0;             // +0x00c: the key's, the instance loops' mask (0: 1)
     u32 unk10 = 0;                    // +0x010
     u32 unk14 = 0;                    // +0x014
     const JobPass* pPass = nullptr;   // +0x018
@@ -34,7 +37,7 @@ struct JobContext {
     const agl::UniformBlock* pViewBlock = nullptr;   // +0x030: JobPassView::viewBlock of the current view
     u8 viewSlot = 0;                  // +0x038
     u8 passByte = 0;                  // +0x039
-    u8 unk3a = 0;                     // +0x03a
+    u8 passGroupBits = 0;             // +0x03a: or'd into every state group's bits (the setup's mode)
     u8 geometryMode = 0;              // +0x03b
     u32 rect[4] = {};                 // +0x03c
     u32 rectArea = 0;                 // +0x04c
@@ -46,13 +49,13 @@ struct JobContext {
     u8 stateGroup = 0xff;             // +0x05b
     u32 flags = 0;                    // +0x05c
     u8 boundEnv = 0xff;               // +0x060
-    u8 unk61 = 0;                     // +0x061
+    u8 keyBlendTargets = 0;           // +0x061: the key's blend targets (RenderPassKey::unk28's low byte)
     u8 slotOverride = 0xff;           // +0x062
     u8 viewIndex = 0xff;              // +0x063
     u8 cascade = 0;                   // +0x064
     u8 unk65[3] = {};                 // +0x065
     u32 stateClassMask = 0;           // +0x068
-    u32 unk6c = 0;                    // +0x06c
+    u32 markedRecordMask = 0;         // +0x06c: a record whose mask meets it draws with the marked draw flag
     u32 channelMask = 0;              // +0x070
     u32 unk74 = 0;                    // +0x074
     u32 viewLocation = 0;             // +0x078: what the last program bound, and its tables' ids
@@ -69,8 +72,8 @@ struct JobContext {
     u16 boundPassBlocks = 0;          // +0x0b2
     u32 unkB4 = 0;                    // +0x0b4
     u64 tableItem = 0;                // +0x0b8
-    u64 renderDisabled = 0;           // +0x0c0
-    s32 unkC8 = -1;                   // +0x0c8
+    const QueryBlock* pConditionalBlock = nullptr;   // +0x0c0: the open conditional draw's query block
+    s32 conditionalIndex = -1;        // +0x0c8: its slot (-1: none open)
     u32 unkCc = 0;                    // +0x0cc
     u64 vertexState = 0;              // +0x0d0
     const void* pBoundProgram = nullptr;   // +0x0d8
@@ -104,7 +107,7 @@ struct JobContext {
     u64 scratch = 0;                  // +0x168
     u32 scratchSize = 0;              // +0x170
     u32 unk174 = 0xffffffffu;         // +0x174
-    u64 unk178 = 0;                   // +0x178
+    PassInlineArg* pInlineArg = nullptr;   // +0x178: the inline draw's argument (null: a job's)
 };
 static_assert(NN_OFFSETOF(JobContext, rect) == 0x3c);
 static_assert(NN_OFFSETOF(JobContext, flags) == 0x5c);
@@ -117,7 +120,7 @@ static_assert(sizeof(JobContext) == 0x180);
 
 struct JobContextInputs {
     agl::DrawHolder* job = nullptr;
-    u64 unkC0 = 0;
+    PassInlineArg* pInlineArg = nullptr;
     const ArenaSlot* pSlots = nullptr;
     u32 coreIndex = 0;       // the core index the scratch's slot is picked with
     bool flag80 = true;      // JobContext::flags gets 0x80 (always for a job; a pass drawn inline by its argument)
@@ -129,7 +132,7 @@ struct JobContextInputs {
 namespace JobMask {
 constexpr u32 kFunction = 0x01;
 constexpr u32 kFirstView = 0x02;
-constexpr u32 kUnk0c = 0x04;
+constexpr u32 kSubIndex = 0x04;   // the key draws one sub index of the records
 constexpr u32 kPassBit33 = 0x08;
 constexpr u32 kQueue = 0x10;
 constexpr u32 kSel20 = 0x20;
@@ -386,7 +389,7 @@ struct JobDrawContext {
     u8 stateClass = 0xff;
     s8 stateGroup = -1;
     u32 flags = 0;
-    u8 unk61 = 0;
+    u8 keyBlendTargets = 0;
     u8 slotOverride = 0xff;
     u8 viewIndex = 0xff;
     u32 stateClassMask = 0;

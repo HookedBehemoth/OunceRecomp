@@ -129,13 +129,13 @@ constexpr s32 kAlphaWriteBit = 9;         // the channel mask keeps alpha
 constexpr s32 kNoChannelWriteBit = 11;    // the channel mask is 0
 constexpr s32 kNoClassBit0Bit = 18;
 constexpr u64 kNoClassBit0 = 1u << kNoClassBit0Bit;
-constexpr s32 kModeBit2Bit = 22;          // JobContext::unk3a bit 2 (meaning unknown)
-constexpr s32 kModeBit3Bit = 19;          // JobContext::unk3a bit 3 (meaning unknown)
+constexpr s32 kModeBit2Bit = 22;          // JobContext::passGroupBits bit 2 (meaning unknown)
+constexpr s32 kModeBit3Bit = 19;          // JobContext::passGroupBits bit 3 (meaning unknown)
 constexpr s32 kModeSelect1Bit = 21;       // the mode selector is 1 whatever the pass says
 constexpr s32 kContextFlag200Bit = 20;    // JobContext::flags gets 0x200 (meaning unknown)
 constexpr s32 kNoViewFlag100Bit = 28;     // the view's flag 0x100 is not taken
 constexpr s32 kKeepClassMaskBit = 1;      // JobContext::stateClassMask is not taken from the key
-constexpr s32 kUnk6cClassMaskBit = 31;    // JobContext::unk6c takes the key's state class mask
+constexpr s32 kMarkedRecordMaskBit = 31;  // JobContext::markedRecordMask takes the key's state class mask
 constexpr s32 kNoFlags7cBit = 32;         // JobContext::flags stays without 0x7c
 }  // namespace StateWord
 
@@ -354,7 +354,7 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
 
     const u32 clamp = static_cast<u32>((word >> StateWord::kDepthClampBit) & 1u);
     const bool blendWord = (word & StateWord::kBlendSources) != 0;
-    const u8 targets = ctx.unk61;
+    const u8 targets = ctx.keyBlendTargets;
     sb.boundChannelMask = channels;
     sb.depthFunc = Byte(func);
     sb.depthClamp = static_cast<u8>(clamp);
@@ -413,10 +413,10 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     if (((view.flags46a >> kViewWordBit6Bit) & 1u) != 0) word |= 1ull << StateWord::kReverseDepthBit;
     const u64 maskWord = ((k.channelMask >> 32) & 1u) != 0 ? k.channelMask : p.channelMask;
 
-    c.unk3a = static_cast<u8>(mode);
+    c.passGroupBits = static_cast<u8>(mode);
     c.passByte = static_cast<u8>(k.passByte);
     c.itemMask = k.itemMask;
-    c.unk0c = k.unk10;
+    c.instanceMask = k.instanceMask;
     c.pPass = &p;
     c.ppPassTextures = p.pTextures;
     c.passWord = word;
@@ -430,7 +430,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.viewSlot = p.viewSlot;
     c.flags = 0;
     c.boundEnv = 0xff;
-    c.unk61 = 0;
+    c.keyBlendTargets = 0;
     c.slotOverride = 0xff;
     c.viewIndex = 0xff;
     c.viewLocation = c.materialLocation = c.envLocation = ~0u;
@@ -442,10 +442,10 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.stateGroup = 0xff;
     c.cascade = 0xff;
     c.stateClassMask = 0;
-    c.unk6c = 0;
+    c.markedRecordMask = 0;
     c.channelMask = 0xffffffffu;
     c.unk74 = 0;
-    c.unkC8 = -1;
+    c.conditionalIndex = -1;
     c.unk160 = -1;
     c.boundChannelMask = -1;
     c.job = in.job;
@@ -454,7 +454,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.blendColorSource[2] = c.blendColorSource[3] = 0;
     c.boundPassBlocks = 0;
     c.tableItem = 0;
-    c.renderDisabled = 0;
+    c.pConditionalBlock = nullptr;
     c.vertexState = 0;
     c.pBoundProgram = nullptr;
     c.unke0 = 0;
@@ -467,7 +467,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.depthClamp = 0;
     c.scratch = 0;
     c.passBlockMask = p.blocks.mask;
-    c.unk178 = in.unkC0;
+    c.pInlineArg = in.pInlineArg;
     c.depthTest = 1;
     c.depthWrite = 1;
     c.blendTargets = 0xff;
@@ -573,7 +573,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
         c.scratchSize = nextWord + (e.unk08 - static_cast<u32>(e.cursor));
     }
 
-    c.unk61 = static_cast<u8>(k.unk28);
+    c.keyBlendTargets = static_cast<u8>(k.unk28);
     c.slotOverride = static_cast<u8>(k.slotOverride);
     c.passKind = k.passKind;
     for (s32 i = 0; i < 4; ++i) c.rect[i] = BitsFromF32(k.scissor[i]);
@@ -592,7 +592,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     }
 
     if (((flags >> StateWord::kKeepClassMaskBit) & 1u) == 0) c.stateClassMask = k.registeredMask;
-    if (((flags >> StateWord::kUnk6cClassMaskBit) & 1u) != 0) c.unk6c = k.registeredMask;
+    if (((flags >> StateWord::kMarkedRecordMaskBit) & 1u) != 0) c.markedRecordMask = k.registeredMask;
     return flags;
 }
 
@@ -606,7 +606,7 @@ void CopyDrawContextValues(JobDrawContext& out, const JobContext& c) {
     out.stateClass = c.stateClass;
     out.stateGroup = static_cast<s8>(c.stateGroup);
     out.flags = c.flags;
-    out.unk61 = c.unk61;
+    out.keyBlendTargets = c.keyBlendTargets;
     out.slotOverride = c.slotOverride;
     out.viewIndex = c.viewIndex;
     out.stateClassMask = c.stateClassMask;
@@ -662,7 +662,7 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Ren
 
     const u64 functionBit = key.perShapeDraw.isNoDummy() ? 1u : 0u;
 
-    const u64 unk0cBit = key.unk0c != RenderPassKey::NoUnk0c ? JobMask::kUnk0c : 0u;
+    const u64 subIndexBit = key.subIndex != RenderPassKey::NoSubIndex ? JobMask::kSubIndex : 0u;
 
     JobMaskResult m{};
     m.drawFlags = drawFlags | gateFlags;
@@ -670,7 +670,7 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Ren
     mask |= (sel20 & 1u) ? JobMask::kSel20 : 0u;
     mask |= (sel40 & 1u) ? JobMask::kSel40 : 0u;
     mask |= ((sel80 & 1u) ? JobMask::kSel80 : 0u) | queueBit;
-    m.mask = static_cast<u32>(mask | unk0cBit | functionBit);
+    m.mask = static_cast<u32>(mask | subIndexBit | functionBit);
     return m;
 }
 
@@ -689,7 +689,7 @@ void DispatchJobRecords(JobDrawContext& ctx, const RenderPassKey& key, const Job
         return;
     }
     if (ctx.pPass) {
-        ctx.pPass->RunSpecialisedLoop(mask.mask, ppRecords, count, &ctx, itemMask, key.unk0c, mask.drawFlags);
+        ctx.pPass->RunSpecialisedLoop(mask.mask, ppRecords, count, &ctx, itemMask, key.subIndex, mask.drawFlags);
     }
 }
 

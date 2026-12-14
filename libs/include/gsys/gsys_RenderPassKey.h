@@ -30,17 +30,17 @@ constexpr s32 RenderPassCount = 0x23;
 /// shape when bound), its name, scissor and viewport, its target channels and job cost hint. The pass setup builds one
 /// per pass into the view element's pass entry; the job records and the key draw match on +0x00..+0x6f.
 struct RenderPassKey {
-    static constexpr u32 NoUnk0c = 0xffff;   // unk0c's none (a set one gives the job mask's kUnk0c)
+    static constexpr u32 NoSubIndex = 0xffff;   // subIndex's none (a set one gives the job mask's kSubIndex)
 
     u32 itemMask = 0;                              // +0x00: & the records' pass masks
     u32 passByte = 0;                              // +0x04
     u32 viewIndex = 0;                             // +0x08
-    u32 unk0c = 0;                                 // +0x0c
-    u32 unk10 = 0;                                 // +0x10
+    u32 subIndex = 0;                              // +0x0c: the records' sub index drawn (NoSubIndex: every one)
+    u32 instanceMask = 0;                          // +0x10: the job's (the instance loops' mask)
     s32 tableIndex = 0;                            // +0x14: the pass table's entry (-1: none)
     u64 passFlags = 0;                             // +0x18: RenderPassKeyFlag
     u64 channelMask = 0;                           // +0x20: the job's channel mask word (bit 32: the key's own, else the pass's)
-    u64 unk28 = 0;                                 // +0x28: low byte the blend target bits (the job's +0x61), high word the job's +0x10
+    u64 unk28 = 0;                                 // +0x28: low byte the blend target bits (the job's keyBlendTargets), high word the job's +0x10
     s32 slotOverride = 0;                          // +0x30: the job's slot override (its low byte; -1: none)
     s32 passKind = 0;                              // +0x34: the observer events' pass kind
     s32 cascade = 0;                               // +0x38

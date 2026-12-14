@@ -104,7 +104,7 @@ bool SetMaterialBlend(JobContext& ctx, const MaterialResource& material) {
     bool changed = false;
     u32 targets = 0;
     if (material.blends != 0) {
-        targets = ctx.unk61;
+        targets = ctx.keyBlendTargets;
         f32 bound[4];
         f32 wanted[4];
         std::memcpy(bound, ctx.blendColor, sizeof(bound));
@@ -147,7 +147,7 @@ void BindMaterialState(JobContext& ctx, const SetupShapeItem& item) {
     if (Change(ctx.groupBits, item.stateFlags)) {
         u32 bits = item.stateFlags;
         if ((ctx.flags & ContextBits::NoCull) != 0) bits |= kCullBoth;
-        changed = SetGroupBits(ctx, bits | ctx.unk3a);
+        changed = SetGroupBits(ctx, bits | ctx.passGroupBits);
     }
     if ((ctx.flags & ContextBits::BlendClass) != 0) {
         const MaterialResource& material = *item.pMaterialResource;

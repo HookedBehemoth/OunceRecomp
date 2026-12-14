@@ -81,7 +81,7 @@ inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, 
     key.itemMask = itemMask;
     key.passByte = passByte;
     key.viewIndex = viewIndex;
-    key.unk0c = RenderPassKey::NoUnk0c;
+    key.subIndex = RenderPassKey::NoSubIndex;
     key.tableIndex = tableIndex;
     key.passFlags = passFlags;
     key.channelMask = 0xffffffffu;
