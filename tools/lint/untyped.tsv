@@ -11,7 +11,7 @@ libs/include/agl/agl_DrawRecord.h	8	6	3
 libs/include/agl/agl_DynamicTextureAllocator.h	43	0	41
 libs/include/agl/agl_FilterAA.h	0	0	2
 libs/include/agl/agl_GPUMemBlock.h	10	16	0
-libs/include/agl/agl_GameLayer.h	3	29	0
+libs/include/agl/agl_GameLayer.h	3	28	0
 libs/include/agl/agl_GpuEvent.h	0	0	4
 libs/include/agl/agl_GraphicsSettings.h	0	0	4
 libs/include/agl/agl_JobWork.h	0	6	0
@@ -87,7 +87,7 @@ libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	10	0	0
 libs/include/gsys/gsys_FogRecord.h	21	0	0
-libs/include/gsys/gsys_Foliage.h	234	3	17
+libs/include/gsys/gsys_Foliage.h	233	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
 libs/include/gsys/gsys_FoliageParam.h	37	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
@@ -222,14 +222,14 @@ libs/include/sead/sead_Heap.h	3	5	0
 libs/include/sead/sead_Projection.h	0	1	0
 libs/include/tera/tera_DrawTargets.h	3	0	0
 libs/include/tera/tera_GridMesh.h	8	0	0
-libs/include/tera/tera_GroundDraw.h	47	0	6
+libs/include/tera/tera_GroundDraw.h	42	0	5
 libs/include/tera/tera_Height.h	38	0	11
 libs/include/tera/tera_Node.h	83	10	21
 libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
-libs/include/tera/tera_SceneList.h	7	1	0
+libs/include/tera/tera_SceneList.h	7	0	0
 libs/include/tera/tera_SceneSetup.h	8	0	1
-libs/include/tera/tera_System.h	96	10	40
+libs/include/tera/tera_System.h	91	9	40
 libs/include/tera/tera_TileUpload.h	15	0	3
 libs/include/ui2d/ui2d_Capture.h	0	0	4
 libs/include/ui2d/ui2d_Constants.h	4	2	4
@@ -438,7 +438,7 @@ libs/src/gsys/gsys_SceneFrameJobs.cpp	18	0	0
 libs/src/gsys/gsys_SceneLights.cpp	1	3	3
 libs/src/gsys/gsys_ScenePhases.cpp	1	0	2
 libs/src/gsys/gsys_ScenePrepare.cpp	1	0	2
-libs/src/gsys/gsys_SceneResolution.cpp	9	0	5
+libs/src/gsys/gsys_SceneResolution.cpp	9	0	3
 libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	17	0	0
 libs/src/gsys/gsys_SceneViewJobs.cpp	45	0	0
 libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	31	6	6
@@ -541,7 +541,7 @@ libs/src/tera/tera_StreamJobs.cpp	13	0	0
 libs/src/tera/tera_StreamLoad.cpp	9	0	0
 libs/src/tera/tera_StreamQueue.cpp	8	0	0
 libs/src/tera/tera_TileUpload.cpp	3	0	0
-libs/src/tera/tera_View.cpp	31	0	0
+libs/src/tera/tera_View.cpp	30	0	0
 libs/src/ui2d/ui2d_Constants.cpp	1	4	0
 libs/src/ui2d/ui2d_Effects.cpp	0	0	1
 libs/src/ui2d/ui2d_LayerDraw.cpp	1	0	0
