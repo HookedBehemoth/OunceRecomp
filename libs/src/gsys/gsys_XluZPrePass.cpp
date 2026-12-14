@@ -6,6 +6,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_FunctionObject.h"
+#include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_RenderJob.h"
 
 namespace gsys {
@@ -32,8 +33,6 @@ enum class XluZPassKind : s32 { OpaZOnly = 0xd, XluZOnly = 0xe, OpaDraw = 0xf, X
 
 constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bound from the table's handles
 
-constexpr u32 kEvent_Begin = 0;
-constexpr u32 kEvent_End = 4;
 
 struct Step {
     u32 itemMask = 0;
@@ -114,12 +113,12 @@ private:
                                .depthFar = 1.0f};
     }
 
-    void TellObserver(const RenderPassKey& key, u32 kind) {
+    void TellObserver(const RenderPassKey& key, PassDrawEventKind kind) {
         const void* pObserver = &view.observer;
         if (engine::HasVirtuals(pObserver, engine::pEmptyViewObserver)) return;
         PassDrawEvent event;
         event.pHolder = &holder.GetJobHolder();
-        event.kind = static_cast<s32>(kind);
+        event.kind = nn::util::ToUnderlying(kind);
         event.passKind = key.passKind;
         event.pOwner = &view;
         event.pOwner2 = &view;
@@ -130,10 +129,10 @@ private:
     void Draw(RenderQueue& queue, s32 group, const Step& step) {
         RenderPassKey key;
         FillKey(key, step, group);
-        if (!isQuiet) TellObserver(key, kEvent_Begin);
+        if (!isQuiet) TellObserver(key, PassDrawEventKind::Begin);
         RecordPassInline(queue, holder, key, view, RenderJobRange{.start = 0, .count = -1},
                          isQuiet ? kInline_TextureHandles : 0, nullptr, pInlineArg);
-        if (!isQuiet) TellObserver(key, kEvent_End);
+        if (!isQuiet) TellObserver(key, PassDrawEventKind::End);
     }
 
     const XluZPrePassGroups& groups;

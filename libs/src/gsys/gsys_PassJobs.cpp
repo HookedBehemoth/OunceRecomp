@@ -22,14 +22,12 @@ void RenderPassConfig::WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) co
 namespace {
 
 constexpr s32 kMaxJobs = 0xff;
-constexpr s32 kEvent_Begin = 0;
-constexpr s32 kEvent_End = 4;
 
-void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, s32 kind) {
+void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, PassDrawEventKind kind) {
     if (engine::HasVirtuals(&view.observer, engine::pEmptyViewObserver)) return;
     PassDrawEvent event;
     event.pHolder = &holder.GetJobHolder();
-    event.kind = kind;
+    event.kind = nn::util::ToUnderlying(kind);
     event.passKind = passKind;
     event.pOwner = &view;
     event.pOwner2 = &view;
@@ -68,11 +66,11 @@ void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& 
         return;
     }
 
-    NotifyObserver(view, holder, key.passKind, kEvent_Begin);
+    NotifyObserver(view, holder, key.passKind, PassDrawEventKind::Begin);
     engine::InlinePassNote(&key, &holder, isViewPass ? 1 : 0);
     RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), {.start = 0, .count = RenderJobRange::ToEnd}, 0, pOut,
                      view.pInlineArg);
-    NotifyObserver(view, holder, key.passKind, kEvent_End);
+    NotifyObserver(view, holder, key.passKind, PassDrawEventKind::End);
 }
 
 }  // namespace

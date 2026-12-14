@@ -8,6 +8,12 @@
 
 namespace gsys {
 
+/// What a view's observer is told of a pass (PassDrawEvent::kind)
+enum class PassDrawEventKind : s32 {
+    Begin = 0,
+    End = 4,
+};
+
 /// PassKeyJob::flags
 enum class PassKeyJobFlag : u8 {
     None = 0,

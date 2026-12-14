@@ -12,7 +12,6 @@ namespace {
 
 using Shape = agl::DynamicTextureShape;
 
-constexpr u8 kFormat_Variance = 0x27;   // two floats
 constexpr u8 kNearest = 0;
 constexpr u8 kLinear = 1;
 

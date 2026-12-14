@@ -329,7 +329,6 @@ void PrepassDraw::DrawHalf() {
     constexpr f32 kHalf = 0.5f;
     constexpr f32 kQuarter = 0.25f;
     constexpr f32 kTwice = 2.0f;
-    constexpr u32 kDirty_Lod = 8;
     const bool isReduced = m_Receiver.useMipLevelBlurReduce != 0;
     agl::RenderBuffer& half = m_Record.halfBuffers[1];
     WaitForFragments(m_Holder);
@@ -340,7 +339,7 @@ void PrepassDraw::DrawHalf() {
         sampler.Set(m_Record.pTexture);
         auto& data = sampler.Get();
         data.desc.maxLod = 0.0f;
-        data.dirty |= kDirty_Lod;
+        data.dirty |= agl::TextureSamplerData::Dirty_Lod;
         Copy(half, data, isReduced ? kQuarter : kHalf);
     }
     WaitForFragments(m_Holder);

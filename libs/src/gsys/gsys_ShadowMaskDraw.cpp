@@ -14,9 +14,14 @@ constexpr u32 kTargetColorMask = 0xf;
 constexpr u32 kColorMaskRgb = 0x7;
 constexpr u32 kBlend = 1u << 0;
 
-void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
+/// The mask program's variations (the next one: the whole texture B)
+enum class MaskVariation : u32 { Onto = 0, Sphere = 2, Capsule = 4 };
+/// Its uniform blocks
+enum class MaskBlockSlot : u32 { View = 0, Sphere = 1, Capsule = 2 };
+
+void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, MaskBlockSlot slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(nn::util::ToUnderlying(slot)), 0);
 }
 
 }  // namespace
@@ -55,11 +60,6 @@ void ShadowMaskView::SetUpTargets(agl::DrawHolder& holder, const agl::RenderTarg
 }
 
 void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
-    constexpr u32 kVariation_Sphere = 2;
-    constexpr u32 kVariation_Capsule = 4;
-    constexpr u32 kSlot_View = 0;
-    constexpr u32 kSlot_Sphere = 1;
-    constexpr u32 kSlot_Capsule = 2;
     constexpr u8 kBlendSourceColor = 3;
     constexpr u8 kBlendOne = 2;
     constexpr u8 kDepthFunc = 5;
@@ -87,19 +87,18 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
         const agl::VertexArray& vertices = isSphere ? sphereVertices : capsuleVertices;
         agl::record::BindVertexStates(vertices, holder);
         agl::record::BindVertexBuffers(vertices, holder);
-        const agl::ShaderProgram& program = *variations.GetVariation((isSphere ? kVariation_Sphere : kVariation_Capsule) + whole);
+        const agl::ShaderProgram& program = *variations.GetVariation(nn::util::ToUnderlying(isSphere ? MaskVariation::Sphere : MaskVariation::Capsule) + whole);
         agl::record::BindProgram(program, holder);
         agl::record::BindTexture(program, holder, 0, view.depthSampler);
-        BindBlock(holder, program, view.block, kSlot_View);
+        BindBlock(holder, program, view.block, MaskBlockSlot::View);
         BindBlock(holder, program, isSphere ? view.pSpheres[i < view.sphereCapacity ? i : 0u] : view.pCapsules[i < view.capsuleCapacity ? i : 0u],
-                  isSphere ? kSlot_Sphere : kSlot_Capsule);
+                  isSphere ? MaskBlockSlot::Sphere : MaskBlockSlot::Capsule);
         const agl::IndexStream& indices = isSphere ? meshes.spheres[1].triangles : meshes.cylinders[1];
         agl::record::DrawIndices(indices, holder, indices.primitive, 1);
     }
 }
 
 void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
-    constexpr u32 kSlot_View = 0;
     constexpr u8 kBlendZero = 1;
     constexpr u8 kBlendDestinationColor = 9;
     agl::DrawState state;
@@ -111,14 +110,14 @@ void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
     state.blend[0].dstColor = state.blend[0].dstAlpha = kBlendZero;
     agl::record::Apply(state, holder);
 
-    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ShadowMask).GetVariation(0);
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ShadowMask).GetVariation(nn::util::ToUnderlying(MaskVariation::Onto));
     agl::record::BindVertexStates(quadVertices, holder);
     agl::record::BindVertexBuffers(quadVertices, holder);
     agl::record::BindProgram(program, holder);
     view.maskSampler.Show(*view.pTexture);
     agl::record::BindTexture(program, holder, 0, view.depthSampler);
     agl::record::BindTexture(program, holder, 1, view.maskSampler);
-    BindBlock(holder, program, view.block, kSlot_View);
+    BindBlock(holder, program, view.block, MaskBlockSlot::View);
     const auto& indices = agl::record::GetShapeMeshes().sphere;
     agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }

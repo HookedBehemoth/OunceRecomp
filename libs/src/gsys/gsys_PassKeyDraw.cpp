@@ -17,11 +17,11 @@ u32 Crc32(u32 crc, const u8* pData, usize size) {
     return crc;
 }
 
-void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key, s32 kind) {
+void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key, PassDrawEventKind kind) {
     if (!pass.observer.IsEnabled()) return;
     PassDrawEvent event;
     event.pHolder = &holder;
-    event.kind = kind;
+    event.kind = nn::util::ToUnderlying(kind);
     event.passKind = key.key.passKind;
     event.pOwner = &pass;
     event.pOwner2 = &pass;
@@ -69,10 +69,10 @@ void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey
         return;
     }
 
-    NotifyObserver(pass, holder, key, 0);
+    NotifyObserver(pass, holder, key, PassDrawEventKind::Begin);
     const u64 range = 0xffffffff00000000ull;   // start 0, count -1: the whole queue
     DrawPassInline(pQueue, &holder, &key, &pass, &range, 0, key.pOut, pass.pInlineArg);
-    NotifyObserver(pass, holder, key, 4);
+    NotifyObserver(pass, holder, key, PassDrawEventKind::End);
 }
 
 }  // namespace gsys

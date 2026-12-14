@@ -11,8 +11,6 @@ using scene::ReceiverWithMode;
 
 using PrepassRecord = ShadowPrepassRecord;
 
-constexpr u8 kSwizzle_One = 1;
-constexpr u8 kSwizzle_Red = 2;
 
 bool HasMoreChannels(const ReceiverWithMode& receiver) {
     return ((receiver.useStaticDepthShadow | receiver.useDecalAo | receiver.useDepth2Normal | receiver.usePreCombSsao) & 1) != 0;
@@ -61,7 +59,8 @@ void Replace(agl::DrawHolder& holder, const agl::DynamicTextureDesc& desc, engin
 /// (pass_shadow_prepass)
 void AllocateMain(const ReceiverWithMode& receiver, PrepassRecord& record, agl::DrawHolder& holder, u32 width, u32 height) {
     constexpr u32 kTextureOption = 6;
-    constexpr u8 kSwizzle_Green = 3, kSwizzle_Blue = 4, kSwizzle_Alpha = 5;
+    using agl::TextureSwizzle;
+    const auto toByte = [](TextureSwizzle s) { return nn::util::ToUnderlying(s); };
     if (record.pTexture != nullptr) {
         agl::record::FreeTexture(record.pTexture);
         record.isFreed = 1;
@@ -78,10 +77,10 @@ void AllocateMain(const ReceiverWithMode& receiver, PrepassRecord& record, agl::
     SetTarget(record.buffer, record.target, texture, record.target.level, record.target.layer);
     const bool hasMore = HasMoreChannels(receiver);
     u8 (&swizzle)[4] = record.shownSampler.viewSwizzle;
-    swizzle[0] = kSwizzle_Green;
-    swizzle[1] = hasMore ? kSwizzle_Alpha : kSwizzle_One;
-    swizzle[2] = hasMore ? kSwizzle_Blue : kSwizzle_One;
-    swizzle[3] = kSwizzle_Red;
+    swizzle[0] = toByte(TextureSwizzle::Green);
+    swizzle[1] = toByte(hasMore ? TextureSwizzle::Alpha : TextureSwizzle::One);
+    swizzle[2] = toByte(hasMore ? TextureSwizzle::Blue : TextureSwizzle::One);
+    swizzle[3] = toByte(TextureSwizzle::Red);
     record.shownSampler.flags |= agl::TextureSamplerData::Flag_Swizzle;
     record.shownSampler.dirty |= agl::TextureSamplerData::Dirty_Texture;
 }
