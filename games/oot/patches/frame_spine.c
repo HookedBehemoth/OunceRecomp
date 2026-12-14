@@ -351,7 +351,10 @@ uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t
     X(MaterialIdDepth, 0x835b43a8, 0x83f4b2d0) \
     X(MaterialIdDepthPreOpa, 0x835b43a8, 0x83f4b2db) \
     X(MaterialIdDepthPreXlu, 0x835b43a8, 0x83f4b2ee) \
-    X(MaterialIdDepthUser, 0x835b43a8, 0x83f4b301)
+    X(MaterialIdDepthUser, 0x835b43a8, 0x83f4b301) \
+    X(VolumeMaskLayer, 0x834c2200, 0x83e16e2e) \
+    X(VolumeMaskDepth, 0x834c22c0, 0x83d1449b) \
+    X(VolumeMaskShadow, 0x834c23a4, 0x83d53f12)
 static const struct { uint64_t lr, name; } s_texture_places[] = {
 #define TEXTURE_PLACE(id, lr, name) {lr, name},
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)

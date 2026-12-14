@@ -200,7 +200,10 @@
     ENGINE_PLACE(MaterialIdDepth) \
     ENGINE_PLACE(MaterialIdDepthPreOpa) \
     ENGINE_PLACE(MaterialIdDepthPreXlu) \
-    ENGINE_PLACE(MaterialIdDepthUser)
+    ENGINE_PLACE(MaterialIdDepthUser) \
+    ENGINE_PLACE(VolumeMaskLayer) \
+    ENGINE_PLACE(VolumeMaskDepth) \
+    ENGINE_PLACE(VolumeMaskShadow)
 
 // The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
 // (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two

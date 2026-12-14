@@ -224,6 +224,13 @@ struct DynamicTextureShape {
     static constexpr u16 Type_Cube = 8;
     static constexpr u16 Type_CubeArray = 9;
     bool IsSame(const DynamicTextureShape& other) const;
+    /// A level's width, at least 1
+    u32 GetLevelWidth(u32 level) const { return width >> level > 1u ? width >> level : 1u; }
+    /// A level's height, at least 1 (of a one-dimensional array, its layers)
+    u32 GetLevelHeight(u32 level) const {
+        const u32 least = type == Type_1dArray ? height : 1u;
+        return least > static_cast<u32>(height >> level) ? least : static_cast<u32>(height >> level);
+    }
     /// The size a view of its first level shows: at least 1, a 1D array's height its layers as they are
     u32 GetShownWidth() const { return width > 1 ? width : 1u; }
     u32 GetShownHeight() const { return type == Type_1dArray ? height : (height > 1 ? height : 1u); }

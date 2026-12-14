@@ -69,6 +69,13 @@ struct TextureSamplerData : TextureData {
         desc.lodBias = bias;
         dirty |= Dirty_Lod;
     }
+    /// Samples with a comparison by the function (told to the other threads: the comparison's dirty bit, 4)
+    void SetCompare(u8 function) {
+        flags |= 1u << 2;   // (set with the comparison)
+        desc.flags |= SamplerDesc::Flag_Compare;
+        desc.compareFunc = function;
+        __atomic_fetch_or(&dirty, 1u << 4, __ATOMIC_RELAXED);
+    }
     void SetFilter(u8 min, u8 mag, u8 mip) {
         desc.minFilter = min;
         desc.magFilter = mag;

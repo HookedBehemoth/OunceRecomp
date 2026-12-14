@@ -29,7 +29,7 @@ void SetShadow(VolumeMaskView& mask, SunShadow& shadow) {
     const s32 used = shadow.cascadeCount;
     SunShadowTarget& target = shadow.target;
     mask.cascadeCount = used;
-    mask.pShadowTexture = target.pSampledView;
+    mask.pShadowTexture = static_cast<const agl::TextureSamplerData*>(target.pSampledView);
     if ((target.thirdTextureBound & 1) != 0) {
         mask.cascadeCount = nn::util::Max(target.cascadeCountThird, used);
         mask.pShadowTexture = &target.quarterDepthView;
@@ -75,10 +75,10 @@ void VolumeMask::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureS
     ReduceDepth(holder, viewSlot);
     for (s32 i = 0; i < layerCount; ++i) {
         if (pLayers[i].isOn != 1) continue;
-        if (drawsCascades == 1) {
-            DrawLayerCascades(holder, viewSlot, static_cast<u32>(i));
+        if (raymarches == 1) {
+            RaymarchLayer(holder, viewSlot, static_cast<u32>(i));
         } else {
-            DrawLayerMarch(holder, viewSlot, static_cast<u32>(i));
+            DrawLayer(holder, viewSlot, static_cast<u32>(i));
         }
         ResolveLayer(holder, viewSlot, static_cast<u32>(i));
     }
@@ -86,6 +86,66 @@ void VolumeMask::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureS
     // buffer it drops)
     if ((isOn & 1) != 0 && GetView(viewSlot).isOn == 1 && (keepsTextures & 1) != 0) return;
     FreeTextures(viewSlot);
+}
+
+void VolumeMask::AllocateTextures(agl::DrawHolder& holder, u32 viewSlot) {
+    VolumeMaskView& view = GetView(viewSlot);
+    for (agl::GPUMemAddress& zcull : view.levelZcull) zcull = agl::GPUMemAddress();
+    for (s32 i = 0; i < layerCount; ++i) {
+        const VolumeMaskLayer& layer = pLayers[i];
+        if (layer.isOn != 1) continue;
+        const u32 index = static_cast<u32>(i);
+        agl::DynamicTextureDesc desc;
+        desc.pName = "volume mask - layer";
+        desc.format = static_cast<agl::TextureFormat>(layerFormat);
+        desc.width = nn::util::Max<u32>(view.width >> layer.level, 1);
+        desc.height = nn::util::Max<u32>(view.height >> layer.level, 1);
+        agl::DynamicTexture*& pTexture = view.GetLayerTexture(index);
+        agl::record::FreeTexture(pTexture);
+        pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::VolumeMaskLayer);
+        view.GetLayerSampler(index).Show(*view.GetLayerTexture(index));
+
+        agl::DynamicTexture*& pDepth = view.pLevelDepths[layer.level];
+        if (pDepth != nullptr) continue;
+        agl::GPUMemAddress& zcull = view.levelZcull[layer.level];
+        desc.pName = "volume mask - depth";
+        desc.format = agl::TextureFormat::D32_Float;
+        desc.pExtra = raymarches != 0 ? nullptr : &zcull;
+        pDepth = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::VolumeMaskDepth);
+        if (raymarches == 1) {
+            zcull.offset = 0;
+            zcull.pPool = nullptr;
+            zcull.pBlock = nullptr;
+        }
+    }
+    if (shadowLevel == 0) return;
+
+    const agl::TextureSamplerData& shadow = *view.pShadowTexture;
+    agl::DynamicTextureDesc desc;
+    desc.pName = "volume mask - shadow";
+    desc.format = agl::TextureFormat::D32_Float;
+    desc.type = view.cascadeCount != 0 ? agl::DynamicTextureShape::Type_2dArray : agl::DynamicTextureShape::Type_2d;
+    desc.width = shadow.shape.GetLevelWidth(shadowLevel);
+    desc.height = shadow.shape.GetLevelHeight(shadowLevel);
+    desc.depth = static_cast<u32>(view.cascadeCount);
+    agl::record::FreeTexture(view.pShadowCopy);
+    view.pShadowCopy = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::VolumeMaskShadow);
+    view.shadowSampler.Show(*view.pShadowCopy);
+    view.shadowSampler.SetCompare(shadow.desc.compareFunc);
+}
+
+void VolumeMask::FreeTextures(u32 viewSlot) {
+    VolumeMaskView& view = GetView(viewSlot);
+    for (s32 i = 0; i < layerCount; ++i) {
+        agl::record::FreeTexture(view.GetLayerTexture(static_cast<u32>(i)));
+        const u8 level = pLayers[i].level;
+        agl::record::FreeTexture(view.pLevelDepths[level]);
+        agl::GPUMemAddress& zcull = view.levelZcull[pLayers[i].level];
+        zcull.offset = 0;
+        zcull.pPool = nullptr;
+        zcull.pBlock = nullptr;
+    }
+    agl::record::FreeTexture(view.pShadowCopy);
 }
 
 }  // namespace gsys
