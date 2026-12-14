@@ -1155,6 +1155,12 @@ PATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, orig) 
         ));
         assert!(errs(&b)[0].contains("f_80001000 is replaced by PATCH_FUNC at runtime/t.c:2 without orig"), "{:?}", errs(&b));
         assert!(b.patches(&b.ps).is_err());
+        // (a site there likewise: a GUEST_REPLACE is such a PATCH_FUNC, through the boundary's inventory)
+        let b = base(&format!(
+            "PATCH_AT(0x80001004, word(0x8b020020), after, x0, t_a, x1) {{ return x1; }}\nPATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, x0) {{ return x0; }}\n"
+        ));
+        assert!(errs(&b).iter().any(|e| e.contains("0x80001004: f_80001000 is replaced by PATCH_FUNC at runtime/t.c:2 without orig")), "{:?}", errs(&b));
+        assert!(b.patches(&b.ps).err().is_some_and(|e| e.contains("its body never runs, nor this patch")));
         // (a set the base was not built with)
         let other = patch::scan_texts(&[("runtime/u.c".into(), "PATCH_NOP(0x80002000, word(0x8b010000), \"t\");".into())]).unwrap();
         assert!(b.errors(&other).unwrap()[0].1.contains("not in the image this lift was built with"));

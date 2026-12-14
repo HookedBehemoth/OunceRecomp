@@ -291,6 +291,7 @@ impl Base {
         let mut out = Vec::new();
         let rows = patch::rows(&ps.sites)?;
         let entry_set: HashSet<u64> = self.plan.entries.iter().copied().collect();
+        let mut resolved: Vec<Row> = Vec::new();
         for mut r in rows {
             let hits = self.containing(r.pc);
             if hits.len() != 1 {
@@ -304,9 +305,11 @@ impl Base {
             }
             r.func = hits[0];
             out.extend(self.row_errors(&r, &entry_set)?.into_iter().map(|m| (r.at.clone(), m)));
+            resolved.push(r);
         }
         let (found, ferrs) = patch::func_errors(ps, &self.facts.exports, &|a| self.body(a).map(|b| (b.pcs.clone(), self.game_words(b))));
         out.extend(ferrs);
+        out.extend(site_errors(&resolved, &found));
         out.extend(self.word_errors(ps, &found));
         out.extend(self.errors_effects(ps));
         out.extend(self.image_names(ps).1);
@@ -399,6 +402,9 @@ impl Base {
             }
         }
         let found = patch::check_funcs(ps, &self.facts.exports, &|a| self.body(a).map(|b| (b.pcs.clone(), self.game_words(b))))?;
+        if let Some((w, m)) = site_errors(&rows, &found).first() {
+            return patch::fail(w, m);
+        }
         if let Some((w, m)) = self.word_errors(ps, &found).first() {
             return patch::fail(w, m);
         }
@@ -743,6 +749,18 @@ struct Inputs {
     entries: Vec<u64>,
     hot: HashSet<u64>,
     labels: BTreeMap<u64, String>,
+}
+
+/// the sites (PATCH_AT, the probes) in a function replaced without orig (a PATCH_FUNC, or libs' GUEST_REPLACE through
+/// the boundary's inventory): its body never runs, nor the site's patch with it. The replacement asks for what the patch
+/// did at the same place instead (a host call, as gsys::SystemTask::Prepare asks for the render target pool's size)
+fn site_errors(rows: &[Row], funcs: &BTreeMap<u64, &patch::Func>) -> Vec<(Where, String)> {
+    rows.iter()
+        .filter_map(|r| {
+            let p = funcs.get(&r.func).filter(|p| !p.orig)?;
+            Some((r.at.clone(), format!("{:#x}: f_{:08x} is replaced by {} at {}:{} without orig: its body never runs, nor this patch (the replacement asks for it at the same place)", r.pc, r.func, p.kind, p.at.0, p.at.1)))
+        })
+        .collect()
 }
 
 #[cfg(test)]
