@@ -140,7 +140,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     constexpr u32 kSlot_Part = 16;
     if (!IsDrawn(fluid)) return;
     // (the world's scene is the pass that calls this)
-    const RmScene* pScene = static_cast<EnvPlayer*>(hr_pWorld)->pScene;
+    const RmScene* pScene = s_pEnvPlayer->pScene;
     if (pScene == nullptr || pScene->pShadingAnalyzer == nullptr) return;
     const auto& pass = reinterpret_cast<const ColorCopyPass&>(*pScene);
     if (pass.pTexturePart == nullptr) return;

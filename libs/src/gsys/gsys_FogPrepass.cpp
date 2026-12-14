@@ -142,7 +142,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
         effects.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), &holder.GetJobHolder(), viewSlot, method,
                              view, reinterpret_cast<const VfxViewSet&>(config), width, height);
     };
-    EnvFluid* pFluid = hasFluid == 1 ? static_cast<EnvPlayer*>(hr_pWorld)->pScene->pFluid : nullptr;
+    EnvFluid* pFluid = hasFluid == 1 ? s_pEnvPlayer->pScene->pFluid : nullptr;
     if (pFluid != nullptr) DrawFluidDepth(*pFluid, holder, view, width, height);
 
     agl::DynamicTextureDesc desc;

@@ -220,7 +220,7 @@ u32 AddSceneMaterialShapes(EnvB08& list, ModelUnit& model) {
 }
 
 u32 ModelManagerLink::SubmitShadowListsOwn(ModelUnit& model) {
-    const RmScene& scene = *s_pRmGraphicsState->pScene;
+    const RmScene& scene = *s_pEnvPlayer->pScene;
     const u16 passFlags = model.pMaterialSet->passFlagsAny;
     if (scene.pB90 != nullptr && (passFlags & ShadowListPassFlag::kSignUpdate) != 0) UpdateModelShadowSign(scene.pB90, model);
     const ModelInfo* pInfo = GetModelInfo(model);

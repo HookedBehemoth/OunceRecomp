@@ -27,8 +27,8 @@ engine_p_use	tera	3
 engine_p_use	ui2d	3
 engine_p_use	vfx	3
 engine_place	engine_CallList	180
-engine_slot	engine_CallList	34
-extra_name	image_symbols	27
+engine_slot	engine_CallList	33
+extra_name	image_symbols	24
 guest_call	agl	100
 guest_call	engine	27
 guest_call	game	75
@@ -51,11 +51,10 @@ hook	tera	1
 hr_host_entry	hr_host	14
 hr_host_import	hr_host	25
 hr_p_use	agl	41
-hr_p_use	gsys	88
-hr_p_use	hrhost	1
+hr_p_use	gsys	71
 hr_p_use	tera	8
 hrhost_cast	hrhost	14
-image_alias	image_symbols	345
+image_alias	image_symbols	342
 image_data	image_symbols	83
 image_fn	image_symbols	46
 is_engine_object	agl	2
@@ -94,9 +93,9 @@ virtual_unchecked	sead	2
 virtual_unchecked	tera	16
 weak	agl	29
 weak	engine	234
-weak	game	22
+weak	game	21
 weak	gfx	2
-weak	gsys	83
+weak	gsys	81
 weak	sead	5
 weak	tera	7
 wrap	hrhost	5

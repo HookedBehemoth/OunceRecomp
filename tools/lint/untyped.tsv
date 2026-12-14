@@ -87,7 +87,7 @@ libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	10	0	0
 libs/include/gsys/gsys_FogRecord.h	21	0	0
-libs/include/gsys/gsys_Foliage.h	248	3	17
+libs/include/gsys/gsys_Foliage.h	235	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
 libs/include/gsys/gsys_FoliageParam.h	37	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
@@ -375,7 +375,6 @@ libs/src/gsys/gsys_FrameRecording.cpp	0	1	0
 libs/src/gsys/gsys_FrameTimer.cpp	4	0	0
 libs/src/gsys/gsys_GBufferDraw.cpp	0	0	1
 libs/src/gsys/gsys_GBufferMerge.cpp	1	2	1
-libs/src/gsys/gsys_GpuCull.cpp	0	0	1
 libs/src/gsys/gsys_GpuDebug.cpp	28	0	0
 libs/src/gsys/gsys_HeightMap.cpp	5	0	0
 libs/src/gsys/gsys_JobRecord.cpp	58	0	0

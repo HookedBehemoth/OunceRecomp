@@ -212,7 +212,7 @@ void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job) {
         UpdateProbes(scene, pipeline);
         break;
     case BeginJob_Bf8:
-        if (pipeline.clockStep > 0.0f) scene.pBf8->Update(*s_pRmGraphicsState->pScene->pCubeProbe, s_pIsLastOfEight);
+        if (pipeline.clockStep > 0.0f) scene.pBf8->Update(*s_pEnvPlayer->pScene->pCubeProbe, s_pIsLastOfEight);
         break;
     case BeginJob_DepthOfField:
         scene.pDofSettings->Update(*s_pVfxGsys);

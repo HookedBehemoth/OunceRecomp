@@ -4,6 +4,7 @@
 #include "engine/engine_Calls.h"
 #include "game/game_ActorTransformBlock.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_ViewSteps.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
@@ -71,14 +72,14 @@ const ActorModelShape* FindShape(const ActorModelParam* pParam, s32 index) {
 }
 
 /// The block takes the frame's copy when the list has room and it is not in it yet
-void TakeFrameCopy(BlockCopyList& list, ActorTransformBlock& block) {
+void TakeFrameCopy(gsys::EnvAf8& list, ActorTransformBlock& block) {
     nn::os::LockMutex(&list.mutex);
-    const s32 slot = static_cast<s32>(list.blocks.count);
-    if (list.blocks.nodeOf(&block)->isLinked() || slot == BlockCopyList::Capacity) {
+    const s32 slot = static_cast<s32>(list.added.count);
+    if (list.added.nodeOf(&block)->isLinked() || slot == gsys::EnvAf8::AddedCapacity) {
         nn::os::UnlockMutex(&list.mutex);
         return;
     }
-    list.blocks.pushBack(&block);
+    list.added.pushBack(&block);
     nn::os::UnlockMutex(&list.mutex);
     if (slot == -1) return;
     const u8 copy = list.copy;
@@ -87,7 +88,7 @@ void TakeFrameCopy(BlockCopyList& list, ActorTransformBlock& block) {
 }
 
 /// Each block: the frame's copy, then its shape's transform under the actor's matrix
-void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const ActorFadeScene& scene) {
+void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const gsys::RmScene& scene) {
     const ActorFadeOwner& owner = *fade.pOwner;
     const MatrixRowMajor4x3f matrix = {{
         {owner.rotation[0].x, owner.rotation[0].y, owner.rotation[0].z, owner.position.x},
@@ -96,7 +97,7 @@ void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const Acto
     }};
     for (s32 i = 0; i < fade.blockCount; ++i) {
         ActorTransformBlock& block = *fade.ppBlocks[i];
-        TakeFrameCopy(*scene.pBlockCopies, block);
+        TakeFrameCopy(*scene.pAf8, block);
         const ActorModelShape* pShape = FindShape(pParam, i);
         if (*GetActorModelShapeKind(pShape) == ShapeKind_Scaled) {
             const Float3& position = *GetActorModelShapePosition(pShape);
@@ -199,7 +200,7 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
             fade.frameCounter = static_cast<u8>(counter + 1);
             due = counter > 7;
         }
-        const ActorFadeScene* pScene = s_pActorFadeWorld->pScene;
+        const gsys::RmScene* pScene = gsys::s_pEnvPlayer->pScene;
         if (due && pScene != nullptr) WriteBlocks(fade, pParam, *pScene);
         return;
     }

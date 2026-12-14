@@ -2,7 +2,7 @@
 
 The world manager's update (palette choice, the clock, the sun and the moon, the exposure EV and EV', the tint) is code:
 `gsys::WorldEnv` (`gsys_WorldEnv.h`, `gsys_WorldEnvUpdate.cpp`, `gsys_WorldEnvSun.cpp`). The averaging is
-`SceneShadingAnalyzer`, the GPU sums `gsys_LightExposure.h`; see [gsys: environment](../../libs/docs/gsys-environment.md).
+`SceneShadingAnalyzer`, the GPU sums its passes (`gsys_LightExposure.cpp`); see [gsys: environment](../../libs/docs/gsys-environment.md).
 The palette's indices are in [seam/environment-and-lights](seam/environment-and-lights.md#the-palette-getters). This page
 keeps facts the code does not show and open questions.
 

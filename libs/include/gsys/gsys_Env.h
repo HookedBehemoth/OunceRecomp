@@ -333,7 +333,7 @@ struct GameBancParamResource;
 // words' meaning is unknown (unkXX, named by offset).
 
 namespace EnvRenderFlag {   // RmScene::renderFlags
-constexpr u64 Lights = 1ull << 1;              // the effects can make lights (f_82bea580)
+constexpr u64 Lights = 1ull << 1;              // the effects can make lights (f_82bea580), and the GPU culling runs
 constexpr u64 SkipD60Update = 1ull << 13;      // the D60 records' sampled view is not synced
 constexpr s32 C10Unk2cBit = 23;                // EnvC10::unk2c unless EnvFlag::C10FromEnv
 constexpr u64 FrameFlagUnk0 = 1ull << 26;      // with the view state: EnvFrameFlag::Unk0
@@ -1014,13 +1014,34 @@ static_assert(NN_OFFSETOF(EnvSkyFogSettings, cameraRadius) == 0xb70);
 static_assert(sizeof(EnvSkyFogSettings) == 0xb78);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, horizonCosine) == 0xb74);
 
-/// A record of [scene+0xca8] (0x388 bytes).
+/// A record of [scene+0xca8] (0x388 bytes): the first is the tone mapping's grading
 struct EnvCa8Record {
-    u8 reserved00[0x380] = {};
+    u8 reserved000[0x88] = {};
+    agl::UniformBlock block;                 // +0x088: the grading's block
+    u8 reserved110[8] = {};
+    agl::TextureSamplerData sampler;         // +0x118: the grading's texture
+    u8 reserved210[0x380 - 0x210] = {};
     f32 unk380 = 0.0f;               // +0x380
     u8 reserved384[4] = {};
 };
+static_assert(NN_OFFSETOF(EnvCa8Record, block) == 0x88);
+static_assert(NN_OFFSETOF(EnvCa8Record, sampler) == 0x118);
 static_assert(sizeof(EnvCa8Record) == 0x388);
+
+/// The exposure of the views (the scene's +0xbb8; its first part)
+struct EnvExposure {
+    struct View {
+        void* pTextureA = nullptr;
+        void* pTextureB = nullptr;
+    };
+
+    s32 viewCount = 0;             // +0x00
+    u8 reserved04[4] = {};
+    const View* pViews = nullptr;  // +0x08: null: none
+    f32 scale = 1.0f;              // +0x10
+};
+static_assert(NN_OFFSETOF(EnvExposure, pViews) == 0x08);
+static_assert(NN_OFFSETOF(EnvExposure, scale) == 0x10);
 
 struct EnvCa8 {
     u8 reserved00[0x1c0] = {};
@@ -1134,7 +1155,10 @@ struct ScreenSpaceShadow;   // gsys_ScreenSpaceShadow.h
 struct WaterVolumeObject;   // gsys_Water.h
 struct SkyObjectRegistry;   // gsys_WorldEnv.h
 
-/// The player / focus object *[g_84c9e740] (game logic).
+enum class RenderingMode : u8;
+
+/// The player / focus object *[g_84c9e740] (game logic): the scene, the player's place, the time of day and the
+/// stage's rendering mode
 struct EnvPlayer {
     u8 reserved00[0x1e8] = {};
     RmScene* pScene = nullptr;       // +0x1e8
@@ -1146,10 +1170,13 @@ struct EnvPlayer {
     u8 reserved2b4[0x2c] = {};
     s32 time = 0;                    // +0x2e0: of the day, in seconds (any number of days)
     u8 reserved2e4 = 0;
-    u8 renderingMode = 0;            // +0x2e5: RenderingMode (RmGraphicsState's)
+    RenderingMode renderingMode{};   // +0x2e5
+    u8 reserved2e6[3] = {};
+    u8 takesOtherLodOffset = 0;      // +0x2e9: the base resolution's other LOD offset applies
 };
 static_assert(NN_OFFSETOF(EnvPlayer, position) == 0x29c);
 static_assert(NN_OFFSETOF(EnvPlayer, renderingMode) == 0x2e5);
+static_assert(NN_OFFSETOF(EnvPlayer, takesOtherLodOffset) == 0x2e9);
 
 /// *[g_84c9e898] (game logic).
 struct EnvE898 {
@@ -2484,7 +2511,9 @@ struct RmScene {
     EnvB98* pB98 = nullptr;                  // +0xb98
     EnvBa0* pBa0 = nullptr;                  // +0xba0: phase 4's object
     LocalShadowManager* pLocalShadow = nullptr;   // +0xba8
-    u8 reservedBb0[0x20] = {};
+    u8 reservedBb0[8] = {};
+    const EnvExposure* pExposure = nullptr;   // +0xbb8: the tone mapping's
+    u8 reservedBc0[0x10] = {};
     const SlotObjectBd0* pBd0 = nullptr;      // +0xbd0
     const SlotObjectBd8* pBd8 = nullptr;      // +0xbd8
     const SlotSource* pSlotSource = nullptr;  // +0xbe0
@@ -2688,6 +2717,7 @@ static_assert(NN_OFFSETOF(RmScene, pB88) == 0xb88);
 static_assert(NN_OFFSETOF(RmScene, pB90) == 0xb90);
 static_assert(NN_OFFSETOF(RmScene, pBa0) == 0xba0);
 static_assert(NN_OFFSETOF(RmScene, pLocalShadow) == 0xba8);
+static_assert(NN_OFFSETOF(RmScene, pExposure) == 0xbb8);
 static_assert(NN_OFFSETOF(RmScene, pCubeProbe) == 0xbf0);
 static_assert(NN_OFFSETOF(RmScene, pShadingAnalyzer) == 0xc00);
 static_assert(NN_OFFSETOF(RmScene, pScreenSpaceShadow) == 0xc08);
@@ -3100,15 +3130,6 @@ inline void SetParamLocked(RmScene* pScene, RmParamSet* pSet, const char* pName,
     pScene->paramMutex.Unlock();
 }
 
-struct RmGraphicsState {
-    u8 reserved000[0x1e8] = {};
-    const RmScene* pScene = nullptr;   // +0x1e8
-    u8 reserved1f0[0xf5] = {};
-    RenderingMode renderingMode = RenderingMode::MainField;  // +0x2e5
-};
-static_assert(NN_OFFSETOF(RmGraphicsState, renderingMode) == 0x2e5);
-
-__attribute__((weak)) extern const RmGraphicsState* const s_pRmGraphicsState;
 __attribute__((weak)) extern const RmRoot* const s_pRmRoot;
 __attribute__((weak)) extern RmGsys* const s_pRmGsys;
 __attribute__((weak)) extern const StageParamOwner* const s_pStageOwner;
@@ -3148,7 +3169,7 @@ void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg);
 
 /// scene_env_procedural_lights: the item's lights from the scene's light slots
 void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmItem& item, u32 viewIndex,
-                            const RmGraphicsState* pGraphics);
+                            const EnvPlayer* pGraphics);
 /// f_831b0320 ([scene+0xef8], 0, the model scene, the view)
 void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 /// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3

@@ -213,7 +213,7 @@ u32 GetUsesHistory(const EnvVolumeFog& fog, u32 wasEnabled, bool jumped, bool mo
 }  // namespace
 
 void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view) {
-    const RmScene& scene = *static_cast<const EnvPlayer*>(hr_pWorld)->pScene;
+    const RmScene& scene = *s_pEnvPlayer->pScene;
     auto& context = static_cast<VolumeFogSceneContext&>(*fog.pContext);
     fog.imageIndex = (fog.imageIndex + 1) % 2;
     ++fog.frame;

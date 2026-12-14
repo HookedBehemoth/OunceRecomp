@@ -10,6 +10,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "engine/engine_SettingsParam.h"
+#include "game/game_ActorTransformBlock.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_BakeStream.h"
@@ -199,9 +200,9 @@ constexpr u32 kFullScreenDemo = 0xbda67d57;   // a flag of the game's (the name 
 void SortGridObjects(EnvAf8& grid) {
     grid.others.mPtrNum = 0;
     grid.main.mPtrNum = 0;
-    for (EnvAf8::Object* pObject : grid.added) {
-        auto& list = pObject->kind == 0 ? grid.main : grid.others;
-        if (!list.isFull()) list.mPtrs[list.mPtrNum++] = pObject;
+    for (game::ActorTransformBlock* pBlock : grid.added) {
+        auto& list = pBlock->mode == 0 ? grid.main : grid.others;
+        if (!list.isFull()) list.mPtrs[list.mPtrNum++] = pBlock;
     }
     grid.unk120 = static_cast<u16>(grid.added.count);
     grid.added.clear();

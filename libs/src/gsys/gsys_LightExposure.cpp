@@ -1,4 +1,4 @@
-#include "gsys/gsys_LightExposure.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
@@ -20,24 +20,6 @@ struct Values {
     u32 unk18[2] = {};
 };
 static_assert(sizeof(Values) == 0x20);
-
-const LightExposureParam* GetParent(const LightExposureParam& param) {
-    const agl::utl::ParameterNodeLink* pLink = param.hasParent != 0 ? param.pParentLink : nullptr;
-    if (pLink == nullptr || pLink->generation != param.linkGeneration || pLink->pObject == nullptr) return nullptr;
-    return static_cast<const LightExposureParam*>(
-        agl::utl::ParameterObjHeader::Of(pLink->pObject).Cast(engine::MakeTypeObject(engine::pLightExposureType, engine::pSettingsTypeVtable)));
-}
-
-/// The first of the object and its parents that has the value itself, else the last
-const LightExposureParam& FindOwner(const LightExposureParam& param, u8 LightExposureParam::*pOwn) {
-    const LightExposureParam* pOwner = &param;
-    while ((pOwner->*pOwn & agl::utl::kOwnParameterValue) == 0) {
-        const LightExposureParam* pParent = GetParent(*pOwner);
-        if (pParent == nullptr) break;
-        pOwner = pParent;
-    }
-    return *pOwner;
-}
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
@@ -66,22 +48,22 @@ void DispatchOnce(agl::DrawHolder& holder) { nn::gfx::CommandBuffer(holder.pComm
 
 }  // namespace
 
-void LightExposure::SumA(agl::DrawHolder& holder, const InputA& input) {
-    if (mode == 1) return;
+void SceneShadingAnalyzer::SumA(agl::DrawHolder& holder, const InputA& input) {
+    if (mode == Mode::One) return;
     const agl::ShaderProgramVariations& variations = *pProgramA->pVariations;
     const agl::ShaderProgram& program = input.pProjection != nullptr ? *variations.pPrograms : *variations.pDefault;
     agl::record::BindProgram(program, holder);
-    const LightExposureParam& param = *pParams->pParam;
+    const SceneShadingAnalyzerParam& param = *pParamResource->pParam;
     Values values;
-    const LightExposureParam& first = FindOwner(param, &LightExposureParam::ownFirstA);
-    const LightExposureParam& second = FindOwner(param, &LightExposureParam::ownSecondA);
-    for (s32 i = 0; i < 2; ++i) values.first[i] = first.firstA[i], values.second[i] = second.secondA[i];
-    values.last = FindOwner(param, &LightExposureParam::ownLastA).lastA;
-    values.value = FindOwner(param, &LightExposureParam::ownValueA).valueA;
+    const f32 (&first)[2] = param.Inherited<&SceneShadingAnalyzerParam::firstA>();
+    const f32 (&second)[2] = param.Inherited<&SceneShadingAnalyzerParam::secondA>();
+    for (s32 i = 0; i < 2; ++i) values.first[i] = first[i], values.second[i] = second[i];
+    values.last = param.Inherited<&SceneShadingAnalyzerParam::lastA>();
+    values.value = param.Inherited<&SceneShadingAnalyzerParam::valueA>();
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
-    BindSum(holder, program, 0, sumA);
+    BindSum(holder, program, 0, sumsA);
     BindTexture(holder, program, 0, *input.pDepth);
     BindTexture(holder, program, 1, *input.pShadow);
     BindTexture(holder, program, 2, *input.pLight);
@@ -89,39 +71,39 @@ void LightExposure::SumA(agl::DrawHolder& holder, const InputA& input) {
     DispatchOnce(holder);
 }
 
-void LightExposure::SumB(agl::DrawHolder& holder, const InputB& input) {
+void SceneShadingAnalyzer::SumB(agl::DrawHolder& holder, const InputB& input) {
     const agl::ShaderProgram& program = *pProgramB->pVariations->GetVariation(static_cast<u32>(nn::util::Max(variationB, 0)));
     agl::record::BindProgram(program, holder);
-    const LightExposureParam& param = *pParams->pParam;
+    const SceneShadingAnalyzerParam& param = *pParamResource->pParam;
     Values values;
-    const LightExposureParam& first = FindOwner(param, &LightExposureParam::ownFirstB);
-    const LightExposureParam& second = FindOwner(param, &LightExposureParam::ownSecondB);
-    for (s32 i = 0; i < 2; ++i) values.first[i] = first.firstB[i], values.second[i] = second.secondB[i];
-    values.last = FindOwner(param, &LightExposureParam::ownLastB).lastB;
-    values.value = FindOwner(param, &LightExposureParam::ownValueB).valueB;
+    const f32 (&first)[2] = param.Inherited<&SceneShadingAnalyzerParam::firstB>();
+    const f32 (&second)[2] = param.Inherited<&SceneShadingAnalyzerParam::secondB>();
+    for (s32 i = 0; i < 2; ++i) values.first[i] = first[i], values.second[i] = second[i];
+    values.last = param.Inherited<&SceneShadingAnalyzerParam::lastB>();
+    values.value = param.Inherited<&SceneShadingAnalyzerParam::valueB>();
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
     BindStorage(holder, program, 0, *static_cast<const agl::UniformBlock*>(hr_pSceneStorage));
-    BindStorage(holder, program, 1, record);
-    BindSum(holder, program, 2, sumB);
+    BindStorage(holder, program, 1, tint);
+    BindSum(holder, program, 2, sumsB);
     BindTexture(holder, program, 0, *input.pDepth);
     DispatchOnce(holder);
 }
 
-void LightExposure::SumC(agl::DrawHolder& holder, const InputC& input) {
+void SceneShadingAnalyzer::SumC(agl::DrawHolder& holder, const InputC& input) {
     const agl::ShaderProgram& program = *pProgramC->pVariations->pDefault;
     agl::record::BindProgram(program, holder);
-    const LightExposureParam& param = *pParams->pParam;
+    const SceneShadingAnalyzerParam& param = *pParamResource->pParam;
     Values values;
-    const LightExposureParam& first = FindOwner(param, &LightExposureParam::ownFirstC);
-    const LightExposureParam& second = FindOwner(param, &LightExposureParam::ownSecondC);
-    for (s32 i = 0; i < 2; ++i) values.first[i] = first.firstC[i], values.second[i] = second.secondC[i];
-    values.last = FindOwner(param, &LightExposureParam::ownLastC).lastC;
-    values.value = FindOwner(param, &LightExposureParam::ownValueC).valueC;
+    const f32 (&first)[2] = param.Inherited<&SceneShadingAnalyzerParam::firstC>();
+    const f32 (&second)[2] = param.Inherited<&SceneShadingAnalyzerParam::secondC>();
+    for (s32 i = 0; i < 2; ++i) values.first[i] = first[i], values.second[i] = second[i];
+    values.last = param.Inherited<&SceneShadingAnalyzerParam::lastC>();
+    values.value = param.Inherited<&SceneShadingAnalyzerParam::valueC>();
     BindValues(holder, program, 1, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
-    BindSum(holder, program, 0, sumC);
+    BindSum(holder, program, 0, sumsC);
     agl::record::Sampler samplers[3] = {agl::record::Sampler(true), agl::record::Sampler(true), agl::record::Sampler(true)};
     constexpr u8 kNearest = 0;
     constexpr u8 kNearestMip = 1;
@@ -131,17 +113,17 @@ void LightExposure::SumC(agl::DrawHolder& holder, const InputC& input) {
     DispatchOnce(holder);
 }
 
-void LightExposure::MakeRecord(agl::DrawHolder& holder, agl::TextureSamplerData& texture) {
+void SceneShadingAnalyzer::MakeRecord(agl::DrawHolder& holder, agl::TextureSamplerData& texture) {
     const agl::ShaderProgram& program = *pRecordProgram;
     agl::record::BindProgram(program, holder);
     BindTexture(holder, program, 0, texture);
     BindUniform(holder, program, 0, light);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(record, holder, program.GetStorageBlockLocation(0), 0);
+    agl::record::BindBlock(tint, holder, program.GetStorageBlockLocation(0), 0);
     DispatchOnce(holder);
 }
 
-void LightExposure::AddCube(agl::DrawHolder& holder, const InputB& input) {
+void SceneShadingAnalyzer::AddCube(agl::DrawHolder& holder, const InputB& input) {
     constexpr u16 k2dArray = 3;
     constexpr u32 kGroupShift = 4;
     constexpr u32 kFaceCount = 6;
@@ -157,7 +139,7 @@ void LightExposure::AddCube(agl::DrawHolder& holder, const InputB& input) {
     BindUniform(holder, program, 1, *input.pEnvBlock);
     const f32 values[3] = {static_cast<f32>(width), static_cast<f32>(height), static_cast<f32>(level)};
     BindValues(holder, program, 2, values, sizeof(values));
-    BindStorage(holder, program, 0, record);
+    BindStorage(holder, program, 0, tint);
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(width >> kGroupShift, height >> kGroupShift, kFaceCount);
 }
 

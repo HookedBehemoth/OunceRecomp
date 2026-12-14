@@ -8,7 +8,9 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -28,30 +30,6 @@ struct ListEntry {
     s32 instanceCount;
 };
 static_assert(sizeof(ListEntry) == 0x10);
-
-struct Environment {
-    static constexpr u8 Flag_GpuCull = 1u << 1;
-
-    u8 reserved000[0xc00] = {};
-    void* pSceneBlocks = nullptr;   // +0xc00
-    u8 reservedc08[0xe20 - 0xc08] = {};
-    u8 flags = 0;                   // +0xe20
-};
-static_assert(NN_OFFSETOF(Environment, pSceneBlocks) == 0xc00);
-static_assert(NN_OFFSETOF(Environment, flags) == 0xe20);
-
-struct World {
-    u8 reserved000[0x1e8] = {};
-    const Environment* pEnvironment = nullptr;   // +0x1e8
-};
-static_assert(NN_OFFSETOF(World, pEnvironment) == 0x1e8);
-
-/// Blocks of the scene (their first part)
-struct SceneBlocks {
-    u8 reserved00[0xc0] = {};
-    agl::ShaderStorageBlock storage;   // +0xc0: a storage block
-};
-static_assert(NN_OFFSETOF(SceneBlocks, storage) == 0xc0);
 
 agl::ShaderStorageBlock& GetStorage(agl::ShaderStorageBlock& block) { return block; }
 
@@ -116,8 +94,8 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     const u32 count = WriteList();
     if (count == 0) return;
     FlushList(GetStorage(list));
-    const Environment* pEnvironment = static_cast<World*>(hr_pWorld)->pEnvironment;
-    if (pEnvironment == nullptr || (pEnvironment->flags & Environment::Flag_GpuCull) == 0) return;
+    const RmScene* pScene = s_pEnvPlayer->pScene;
+    if (pScene == nullptr || (pScene->renderFlags & EnvRenderFlag::Lights) == 0) return;
 
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
     u32 index = 0;
@@ -133,7 +111,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     BindStorage(holder, program, GetStorage(list), 0);
     BindStorage(holder, program, *static_cast<agl::ShaderStorageBlock*>(hr_pSceneStorage), 1);
     BindStorage(holder, program, GetStorage(results), 2);
-    BindStorage(holder, program, GetStorage(static_cast<SceneBlocks*>(pEnvironment->pSceneBlocks)->storage), 3);
+    BindStorage(holder, program, GetStorage(pScene->pShadingAnalyzer->tint), 3);
     BindStorage(holder, program, GetStorage(counts), 4);
     agl::record::BindTexture(program, holder, 0, *input.pTextureA);
     agl::record::BindTexture(program, holder, 1, *input.pTextureB);

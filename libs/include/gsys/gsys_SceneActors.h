@@ -19,7 +19,6 @@ struct ModelInstance;     // gsys_ModelViews.h
 struct ModelUnit;
 struct ResourceSlot;
 struct SceneActor;
-struct RmGraphicsState;   // gsys_Env.h
 
 /// What an actor is drawn with
 struct SceneActorModel {

@@ -96,7 +96,7 @@ const agl::TextureSamplerData& GetNoise(const RmScene& scene) {
 class VolumeDraw {
 public:
     VolumeDraw(EnvVolumeFog& fog, agl::DrawHolder& holder, const VolumeFogDrawInput& input)
-        : m_Fog(fog), m_Holder(holder), m_View(*input.pView), m_pPart(input.pPart), m_Scene(*static_cast<EnvPlayer*>(hr_pWorld)->pScene),
+        : m_Fog(fog), m_Holder(holder), m_View(*input.pView), m_pPart(input.pPart), m_Scene(*s_pEnvPlayer->pScene),
           m_Depth(input.pPipeline->pPassConfig->pEntries[0].depthBuffer) {}
 
     void MakeMedium();

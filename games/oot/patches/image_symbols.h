@@ -130,9 +130,7 @@ IMAGE_DATA(0x84eb0cf8, void *, hr_pDrawGlobals);
 IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
 IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
 IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
-IMAGE_ALIAS(0x84e5e258, gsys::s_pFoliageGameScene);
 IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
-IMAGE_ALIAS(0x84e5e258, gsys::s_pRmGraphicsState);
 IMAGE_DATA(0x84ea1b70, void *, hr_pLayerSystem);
 IMAGE_DATA(0x84eb50a8, void *, hr_pPipelineList);
 IMAGE_ALIAS(0x84eb50a8, gsys::s_pRmRoot);
@@ -223,7 +221,7 @@ IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object
 IMAGE_ALIAS(0x84c234f0, engine::pViewBlockOwnerTypeVtable);   /* its table (the static holds 0x84c23500) */
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
 IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);
-IMAGE_ALIAS(0x84e5dcf0, engine::pLightExposureType);
+IMAGE_ALIAS(0x84e5dcf0, engine::pSceneShadingAnalyzerParamType);
 IMAGE_ALIAS(0x84e5da08, engine::pSettingsType);
 IMAGE_ALIAS(0x84994a68, engine::pSettingsTypeVtable);
 IMAGE_ALIAS(0x84e5d030, engine::pBakeLightParamType);
@@ -249,7 +247,6 @@ IMAGE_ALIAS(0x84b301a0, game::pActorModelLinkTypeVtable);
 IMAGE_ALIAS(0x84e293b8, game::pActorQueryBoundsType);   /* the model units' step: the cast of the query block */
 IMAGE_ALIAS(0x84aaae20, game::pActorQueryBoundsTypeVtable);
 IMAGE_ALIAS(0x84eb4840, game::s_pEventManager);
-IMAGE_ALIAS(0x84e5e258, game::s_pActorFadeWorld);
 IMAGE_ALIAS(0x84eb2d00, engine::pActorModelGroupParamType);
 IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);
 IMAGE_ALIAS(0x84b38c28, engine::pActorModelResourceTypeVtable);

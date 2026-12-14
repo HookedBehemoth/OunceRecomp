@@ -71,8 +71,8 @@ nn::util::Float3 ActorVelocity(const nn::vfx::EmitterSet& set) {
 
 // The game scene's render scene ([[the game scene]+0x1e8])
 RmScene* CurrentScene() {
-    if (s_pFoliageGameScene == nullptr) return nullptr;
-    return reinterpret_cast<RmScene*>(s_pFoliageGameScene->pRenderScene);
+    if (s_pEnvPlayer == nullptr) return nullptr;
+    return s_pEnvPlayer->pScene;
 }
 
 constexpr f32 kWindHeightRange = 4.0f;         // of the focus's (else the centre's) height

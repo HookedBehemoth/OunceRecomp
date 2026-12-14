@@ -24,55 +24,6 @@ constexpr u32 kBlock_View = 0;
 constexpr u32 kBlock_Values = 1;
 constexpr u32 kBlock_Grading = 2;
 
-/// The exposure of the views (its first part)
-struct Exposure {
-    struct View {
-        void* pTextureA = nullptr;
-        void* pTextureB = nullptr;
-    };
-
-    s32 viewCount = 0;             // +0x00
-    u8 reserved04[4] = {};
-    const View* pViews = nullptr;  // +0x08: null: none
-    f32 scale = 1.0f;              // +0x10
-};
-static_assert(NN_OFFSETOF(Exposure, pViews) == 0x08);
-static_assert(NN_OFFSETOF(Exposure, scale) == 0x10);
-
-struct Grading {
-    struct Textures {
-        u8 reserved000[0x88] = {};
-        agl::UniformBlock block;       // +0x088: a uniform block
-        u8 reserved110[8] = {};
-        agl::TextureSamplerData sampler;   // +0x118: a texture sampler
-    };
-    static_assert(NN_OFFSETOF(Textures, block) == 0x88);
-    static_assert(NN_OFFSETOF(Textures, sampler) == 0x118);
-
-    u8 reserved000[0x1c8] = {};
-    Textures* pTextures = nullptr;     // +0x1c8
-};
-static_assert(NN_OFFSETOF(Grading, pTextures) == 0x1c8);
-
-/// What the environment gives the tone mapping (its first part)
-struct Environment {
-    u8 reserved000[0xbb8] = {};
-    const Exposure* pExposure = nullptr;   // +0xbb8
-    u8 reservedbc0[0xca8 - 0xbc0] = {};
-    const Grading* pGrading = nullptr;     // +0xca8
-};
-static_assert(NN_OFFSETOF(Environment, pExposure) == 0xbb8);
-static_assert(NN_OFFSETOF(Environment, pGrading) == 0xca8);
-
-struct World {
-    u8 reserved000[0x1e8] = {};
-    const Environment* pEnvironment = nullptr;   // +0x1e8
-    u8 reserved1f0[0x29c - 0x1f0] = {};
-    f32 sunDirection[3] = {};                    // +0x29c (the name is a guess)
-};
-static_assert(NN_OFFSETOF(World, pEnvironment) == 0x1e8);
-static_assert(NN_OFFSETOF(World, sunDirection) == 0x29c);
-
 /// The pipelines by their index (its first part)
 struct PipelineList {
     struct Entry {
@@ -201,12 +152,12 @@ class ToneMappingDraw {
 public:
     ToneMappingDraw(const ToneMapping& pass_, agl::DrawHolder& holder_, const ToneMapping::Input& input_)
         : pass(pass_), holder(holder_), input(input_),
-          world(*static_cast<World*>(hr_pWorld)), environment(*world.pEnvironment),
+          world(*s_pEnvPlayer), scene(*world.pScene),
           pipeline(static_cast<PipelineList*>(hr_pPipelineList)->Get(pass_.pipeline)),
           settings(*static_cast<const PostSettings*>(pipeline.viewHelper.pSmaa)),
           bloom(*reinterpret_cast<const BloomSettings*>(pipeline.viewHelper.pPost60)) {
         hasBloom = input.pBloom != nullptr && (settings.flags & PostSettings::Flag_Bloom) != 0;
-        if (pass.pipeline == 0) pExposure = environment.pExposure;
+        if (pass.pipeline == 0) pExposure = scene.pExposure;
         if (pExposure != nullptr && pExposure->pViews != nullptr && pExposure->viewCount > input.pView->viewSlot) {
             exposureView = pExposure->pViews[input.pView->viewSlot];
         }
@@ -285,7 +236,7 @@ private:
         const Values values = MakeValues();
         BindBlock(holder, program, agl::GetUniformRing().Allocate(&values, sizeof(values)), kBlock_Values);
         if ((settings.flags & PostSettings::Flag_Grading) != 0) {
-            Grading::Textures& textures = *environment.pGrading->pTextures;
+            EnvCa8Record& textures = *scene.pCa8->pRecords;
             agl::record::BindTexture(program, holder, kSlot_Grading, textures.sampler);
             BindBlock(holder, program, textures.block, kBlock_Grading);
         }
@@ -310,9 +261,9 @@ private:
         const ViewCameras::Entry& camera = *GetCameras().pEntries;
         for (s32 i = 0; i < 3; ++i) {
             const f32* pRow = camera.rows[i];
-            f32 sum = nn::util::math::fma(pRow[0], world.sunDirection[0], pRow[3]);
-            sum = nn::util::math::fma(pRow[1], world.sunDirection[1], sum);
-            values.sunDirection[i] = nn::util::math::fma(pRow[2], world.sunDirection[2], sum);
+            f32 sum = nn::util::math::fma(pRow[0], world.position.x, pRow[3]);
+            sum = nn::util::math::fma(pRow[1], world.position.y, sum);
+            values.sunDirection[i] = nn::util::math::fma(pRow[2], world.position.z, sum);
             values.colorA[i] = pass.colorA[i];
         }
         std::memcpy(values.colorB, pass.colorB, sizeof(values.colorB));
@@ -336,13 +287,13 @@ private:
     const ToneMapping& pass;
     agl::DrawHolder& holder;
     const ToneMapping::Input& input;
-    const World& world;
-    const Environment& environment;
+    const EnvPlayer& world;
+    const RmScene& scene;
     RenderPipeline& pipeline;
     const PostSettings& settings;
     const BloomSettings& bloom;
-    const Exposure* pExposure = nullptr;
-    Exposure::View exposureView;
+    const EnvExposure* pExposure = nullptr;
+    EnvExposure::View exposureView;
     bool hasBloom = false;
 };
 

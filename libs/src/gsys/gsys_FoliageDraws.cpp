@@ -235,7 +235,7 @@ public:
     }
 
     static ColorCopyPass& GetScene() {
-        return *reinterpret_cast<ColorCopyPass*>(static_cast<const EnvPlayer*>(hr_pWorld)->pScene);
+        return *reinterpret_cast<ColorCopyPass*>(s_pEnvPlayer->pScene);
     }
 
     const FoliageMeshObjects& GetMeshes() const { return m_Meshes; }

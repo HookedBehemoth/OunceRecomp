@@ -1,7 +1,9 @@
 // The scene's light sums that the GPU writes, read back for the exposure.
 #pragma once
 
+#include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_Env.h"
@@ -9,23 +11,42 @@
 
 namespace gsys {
 
-extern const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId;   // (g_84ca9a48)
+extern const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId;
 
-/// game__gfx__SceneShadingAnalyzerParam: how many frames the averages take
+/// game__gfx__SceneShadingAnalyzerParam: how many frames the averages take, and the light sums' settings (meanings U)
 struct SceneShadingAnalyzerParam : agl::utl::InheritedParameterObj<SceneShadingAnalyzerParam> {
     u8 reserved28[0x10] = {};
     agl::utl::ParameterCurve charaLightAutoExposureCurve;   // +0x38
-    u8 reserved58[4] = {};
+    f32 lastC = 0.0f;           // +0x58
     s32 frameCountC = 0;        // +0x5c
-    u8 reserved60[0x1c] = {};
+    f32 secondC[2] = {};        // +0x60
+    f32 firstC[2] = {};         // +0x68
+    f32 valueC = 0.0f;          // +0x70
+    u8 reserved74[4] = {};
+    f32 lastB = 0.0f;           // +0x78
     s32 frameCountB = 0;        // +0x7c
-    u8 reserved80[0x18] = {};
+    f32 secondB[2] = {};        // +0x80
+    f32 firstB[2] = {};         // +0x88
+    f32 valueB = 0.0f;          // +0x90
+    f32 lastA = 0.0f;           // +0x94
     s32 frameCountA = 0;        // +0x98
-    u8 reserved9c[0x18] = {};
+    f32 secondA[2] = {};        // +0x9c
+    f32 firstA[2] = {};         // +0xa4
+    f32 valueA = 0.0f;          // +0xac
+    u8 ownFirstA = 0;           // +0xb0
+    u8 ownSecondA = 0;          // +0xb1
+    u8 ownValueA = 0;           // +0xb2
+    u8 ownLastA = 0;            // +0xb3
     u8 ownFrameCountA = 0;      // +0xb4
-    u8 reservedb5[4] = {};
+    u8 ownFirstB = 0;           // +0xb5
+    u8 ownSecondB = 0;          // +0xb6
+    u8 ownValueB = 0;           // +0xb7
+    u8 ownLastB = 0;            // +0xb8
     u8 ownFrameCountB = 0;      // +0xb9
-    u8 reservedba[4] = {};
+    u8 ownFirstC = 0;           // +0xba
+    u8 ownSecondC = 0;          // +0xbb
+    u8 ownValueC = 0;           // +0xbc
+    u8 ownLastC = 0;            // +0xbd
     u8 ownFrameCountC = 0;      // +0xbe
     u8 reservedbf = 0;
     u8 ownCharaLightAutoExposureCurve = 0;   // +0xc0
@@ -37,6 +58,10 @@ static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountB) == 0x7c);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountA) == 0x98);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownFrameCountA) == 0xb4);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownFrameCountC) == 0xbe);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, lastC) == 0x58);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, lastA) == 0x94);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, valueA) == 0xac);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownLastC) == 0xbd);
 /// SceneShadingAnalyzerParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
 /// comment: the engine's getter of the value)
 constexpr agl::utl::InheritTable<&SceneShadingAnalyzerParamTypeId,
@@ -47,7 +72,19 @@ constexpr agl::utl::InheritTable<&SceneShadingAnalyzerParamTypeId,
                                  agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountC,
                                                    &SceneShadingAnalyzerParam::ownFrameCountC>,
                                  agl::utl::Inherit<&SceneShadingAnalyzerParam::charaLightAutoExposureCurve,
-                                                   &SceneShadingAnalyzerParam::ownCharaLightAutoExposureCurve>>
+                                                   &SceneShadingAnalyzerParam::ownCharaLightAutoExposureCurve>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::firstA, &SceneShadingAnalyzerParam::ownFirstA>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::secondA, &SceneShadingAnalyzerParam::ownSecondA>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::valueA, &SceneShadingAnalyzerParam::ownValueA>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::lastA, &SceneShadingAnalyzerParam::ownLastA>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::firstB, &SceneShadingAnalyzerParam::ownFirstB>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::secondB, &SceneShadingAnalyzerParam::ownSecondB>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::valueB, &SceneShadingAnalyzerParam::ownValueB>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::lastB, &SceneShadingAnalyzerParam::ownLastB>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::firstC, &SceneShadingAnalyzerParam::ownFirstC>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::secondC, &SceneShadingAnalyzerParam::ownSecondC>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::valueC, &SceneShadingAnalyzerParam::ownValueC>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::lastC, &SceneShadingAnalyzerParam::ownLastC>>
 InheritedValues(const SceneShadingAnalyzerParam*) { return {}; }
 
 /// The mean of a value over the last frames
@@ -116,7 +153,12 @@ struct SceneShadingAnalyzer {
 
     enum class Mode : u32 { Read = 0, One = 1 };       // A: from the GPU, 1; the others: 0
 
-    u8 reserved000[0x30] = {};
+    u8 reserved000[8] = {};
+    const agl::ShaderProgram* pProgramA = nullptr;        // +0x008: SumA's
+    const agl::ShaderProgram* pRecordProgram = nullptr;   // +0x010: MakeRecord's
+    const agl::ShaderProgram* pProgramB = nullptr;        // +0x018: SumB's
+    const agl::ShaderProgram* pCubeProgram = nullptr;     // +0x020: AddCube's
+    const agl::ShaderProgram* pProgramC = nullptr;        // +0x028: SumC's
     agl::ShaderStorageBlock sumsA;     // +0x030: LightSumBlock
     agl::ShaderStorageBlock tint;      // +0x0c0: SceneTintBlock
     agl::UniformBlock light;           // +0x150: SceneLightBlock
@@ -129,7 +171,7 @@ struct SceneShadingAnalyzer {
     f32 lowB = 0.0f;                   // +0x308: B is 0 from here
     f32 highB = 0.0f;                  // +0x30c: to 1
     f32 scaleA = 0.0f;                 // +0x310
-    u8 reserved314[4] = {};
+    s32 cubeLevel = 0;                 // +0x314: the level AddCube reads
     MovingAverage averageA;            // +0x318
     MovingAverage averageB;            // +0x338
     MovingAverage averageC;            // +0x358
@@ -140,8 +182,8 @@ struct SceneShadingAnalyzer {
     f32 fixedB = 0.0f;                 // +0x388
     u8 reserved38c[4] = {};
     const ParamResource<SceneShadingAnalyzerParam>* pParamResource = nullptr;   // +0x390
-    Mode mode = Mode::Read;            // +0x398
-    u8 reserved39c[4] = {};
+    Mode mode = Mode::Read;            // +0x398: One: sum A is not made
+    s32 variationB = 0;                // +0x39c: SumB's program's variation
     u8 fixedFlags = 0;                 // +0x3a0: Fixed_*
     u8 reserved3a1[3] = {};
     u32 stateFlags = 0;                // +0x3a4: State_*, other threads set them
@@ -154,6 +196,31 @@ struct SceneShadingAnalyzer {
     /// as the game's reads it)
     GUEST_REPLACE(exposure_light_readback) void Update(u32 flags);
 
+    struct InputA {
+        agl::TextureSamplerData* pDepth = nullptr;
+        agl::TextureSamplerData* pShadow = nullptr;
+        agl::TextureSamplerData* pLight = nullptr;
+        agl::TextureSamplerData* pProjection = nullptr;   // null: none
+        const agl::UniformBlock* pViewBlock = nullptr;
+        const agl::UniformBlock* pEnvBlock = nullptr;
+    };
+    struct InputB {
+        agl::TextureSamplerData* pDepth = nullptr;
+        const agl::UniformBlock* pViewBlock = nullptr;
+        const agl::UniformBlock* pEnvBlock = nullptr;
+    };
+    struct InputC {
+        const agl::TextureData* pTextures[3] = {};
+        const agl::UniformBlock* pViewBlock = nullptr;
+    };
+
+    void SumA(agl::DrawHolder& holder, const InputA& input);   // exposure_pass_sum_a
+    void SumB(agl::DrawHolder& holder, const InputB& input);   // exposure_pass_sum_b
+    void SumC(agl::DrawHolder& holder, const InputC& input);   // exposure_pass_sum_c
+    void MakeRecord(agl::DrawHolder& holder, agl::TextureSamplerData& texture);   // exposure_record_pass
+    /// The cube texture's light into the record (env_cube_exposure_pass)
+    void AddCube(agl::DrawHolder& holder, const InputB& input);
+
 private:
     void UpdateA(bool restarts);
     void UpdateB(bool skips);
@@ -161,7 +228,14 @@ private:
     void UpdateC();
     void UpdateLight(const RmScene& scene);
 };
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, pProgramA) == 0x8);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, pProgramC) == 0x28);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzer, sumsA) == 0x30);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, tint) == 0xc0);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, sumsB) == 0x1d8);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, sumsC) == 0x268);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, cubeLevel) == 0x314);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzer, variationB) == 0x39c);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzer, light) == 0x150);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzer, lowB) == 0x308);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzer, averageA) == 0x318);

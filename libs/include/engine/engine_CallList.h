@@ -259,7 +259,6 @@
     ENGINE_SLOT(pDisplayRenderer) \
     ENGINE_SLOT(pProfiler) \
     ENGINE_SLOT(pDrawGlobals) \
-    ENGINE_SLOT(pWorld) \
     ENGINE_SLOT(pLayerSystem) \
     ENGINE_SLOT(pPipelineList) \
     ENGINE_SLOT(pBlitOverlay) \

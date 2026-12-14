@@ -54,7 +54,7 @@ f32 Lerp(f32 a, f32 b, f32 t) {
 // ---- Phase 1 ----------------------------------------------------------------------------------------------------------
 
 void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmItem& item, u32 viewIndex,
-                            const RmGraphicsState* pGraphics) {
+                            const EnvPlayer* pGraphics) {
     item.lights[1] = GetItemLight(lights.pUnk10, viewIndex);
     item.lights[0] = GetItemLight(lights.pUnk18, viewIndex);
     item.lights[2] = GetItemLight(lights.pUnk20, viewIndex);

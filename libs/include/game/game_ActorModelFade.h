@@ -317,33 +317,6 @@ struct ActorModelShapeList {
 };
 static_assert(NN_OFFSETOF(ActorModelShapeList, pParent) == 0x18);
 
-/// The scene's list of the blocks given a copy this frame (the scene's +0xaf8)
-struct BlockCopyList {
-    static constexpr s32 Capacity = 0x100;
-
-    u8 reserved00[8];
-    nn::os::MutexType mutex;                  // +0x08
-    u8 reserved28[0x18];
-    sead::OffsetList<ActorTransformBlock> blocks;   // +0x40
-    u8 reserved58[0x122 - 0x58];
-    u8 copy;                                  // +0x122: the frame's copy
-};
-static_assert(NN_OFFSETOF(BlockCopyList, mutex) == 0x08);
-static_assert(NN_OFFSETOF(BlockCopyList, blocks) == 0x40);
-static_assert(NN_OFFSETOF(BlockCopyList, copy) == 0x122);
-
-struct ActorFadeScene {
-    u8 reserved000[0xaf8];
-    BlockCopyList* pBlockCopies;              // +0xaf8
-};
-static_assert(NN_OFFSETOF(ActorFadeScene, pBlockCopies) == 0xaf8);
-
-struct ActorFadeWorld {
-    u8 reserved000[0x1e8];
-    ActorFadeScene* pScene;                   // +0x1e8
-};
-static_assert(NN_OFFSETOF(ActorFadeWorld, pScene) == 0x1e8);
-
 /// The game state's flags (+0x250): any of the three keeps the blocks written
 enum class ActorFadeGameFlag : u16 {
     ForceA = 1u << 4,
@@ -369,7 +342,6 @@ static_assert(NN_OFFSETOF(EventManager, pPlayingEvent) == 0x68);
 
 __attribute__((weak)) extern const ActorFadeGameState* const s_pActorFadeGameState;
 __attribute__((weak)) extern const EventManager* const s_pEventManager;
-__attribute__((weak)) extern const ActorFadeWorld* const s_pActorFadeWorld;
 
 /// The fade's step of the frame: the target mode moves the fade toward the parameter's target, the visibility mode
 /// toward the blocks' coverage (and writes the blocks' transforms every eighth frame while it fades), the delegated

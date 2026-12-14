@@ -11,7 +11,7 @@
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_JobRecord.h"
-#include "gsys/gsys_LightExposure.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -79,7 +79,7 @@ public:
         : m_Camera(camera), m_pContext(static_cast<const VfxPassContext*>(camera.pPassContext)),
           m_pGroups(static_cast<const VfxGroupSet*>(camera.pGroups)),
           m_Holder(*static_cast<agl::JobHolder*>(camera.pGfxContext)),
-          m_pScene(reinterpret_cast<const ColorCopyPass*>(static_cast<EnvPlayer*>(hr_pWorld)->pScene)) {}
+          m_pScene(reinterpret_cast<const ColorCopyPass*>(s_pEnvPlayer->pScene)) {}
 
     void Bind() {
         BindGlobals();
@@ -177,7 +177,7 @@ private:
 
     void BindExposure(LocationMode mode) {
         if (m_pScene == nullptr || m_pScene->pExposure == nullptr) return;
-        agl::BindBlock(Commands(), m_pScene->pExposure->record, AtSlot(mode, static_cast<u32>(BlockSlot::Exposure)), 0);
+        agl::BindBlock(Commands(), m_pScene->pExposure->tint, AtSlot(mode, static_cast<u32>(BlockSlot::Exposure)), 0);
     }
 
     void BindScene() {

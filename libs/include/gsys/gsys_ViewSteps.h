@@ -4,6 +4,7 @@
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 #include "agl/agl_DrawContext.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
@@ -18,6 +19,10 @@ namespace agl {
 struct DrawHolder;
 struct ShaderProgramVariations;
 }  // namespace agl
+
+namespace game {
+struct ActorTransformBlock;
+}  // namespace game
 
 namespace gsys {
 
@@ -71,27 +76,31 @@ struct EnvAf8 {
     };
     static_assert(sizeof(View) == 0xa0);
 
-    struct Object {
-        u8 reserved00[8] = {};
-        u32 kind = 0;                                // +0x08
-    };
+    static constexpr s32 AddedCapacity = 0x100;
 
-    u8 reserved000[0x30] = {};
+    u8 reserved000[8] = {};
+    nn::os::MutexType mutex;                         // +0x008: guards added
+    u8 reserved028[8] = {};
     u32 viewCount = 0;                               // +0x030
     u8 pad034[4] = {};
     View* pViews = nullptr;                          // +0x038
-    sead::OffsetList<Object> added;                  // +0x040: the frame's
-    sead::PtrArray<Object> others;                   // +0x058
-    sead::PtrArray<Object> main;                     // +0x068: of kind 0
+    sead::OffsetList<game::ActorTransformBlock> added;   // +0x040: the blocks given the frame's copy
+    sead::PtrArray<game::ActorTransformBlock> others;    // +0x058
+    sead::PtrArray<game::ActorTransformBlock> main;      // +0x068: of mode 0
     u8 reserved078[0xa8] = {};
     u16 unk120 = 0;                                  // +0x120
-    u16 pad122 = 0;
+    u8 copy = 0;                                     // +0x122: the frame's copy of the added blocks
+    u8 reserved123 = 0;
     u32 width = 0;                                   // +0x124
 
     /// A view's size and block (in its current copy)
     GUEST_REPLACE(blocks_grid_view) void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
 };
+static_assert(NN_OFFSETOF(EnvAf8, mutex) == 0x08);
+static_assert(NN_OFFSETOF(EnvAf8, viewCount) == 0x30);
+static_assert(NN_OFFSETOF(EnvAf8, added) == 0x40);
 static_assert(NN_OFFSETOF(EnvAf8, others) == 0x58);
+static_assert(NN_OFFSETOF(EnvAf8, copy) == 0x122);
 static_assert(NN_OFFSETOF(EnvAf8, main) == 0x68);
 static_assert(NN_OFFSETOF(EnvAf8, unk120) == 0x120);
 static_assert(NN_OFFSETOF(EnvAf8, width) == 0x124);

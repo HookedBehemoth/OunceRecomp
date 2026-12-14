@@ -113,12 +113,6 @@ static_assert(NN_OFFSETOF(RenderSizeParam, ownModes) == 0x1a9);
 
 namespace {
 
-struct World {
-    u8 reserved000[0x2e9] = {};
-    u8 takesOtherLodOffset = 0;   // +0x2e9
-};
-static_assert(NN_OFFSETOF(World, takesOtherLodOffset) == 0x2e9);
-
 struct Size {
     s32 width = 0;
     s32 height = 0;
@@ -193,8 +187,7 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
 void RestartResolution(RmScene& scene) {
     constexpr u32 kApplyScale = 1u << 3;
     const LodParam& param = *scene.pLodParamResource->pParam;
-    const World* pWorld = static_cast<const World*>(hr_pWorld);
-    scene.lodDistanceOffset = pWorld->takesOtherLodOffset != 0
+    scene.lodDistanceOffset = s_pEnvPlayer->takesOtherLodOffset != 0
                                   ? engine::FindOwner(param, &LodParam::ownOtherOffset, engine::pLodParamType).otherOffset
                                   : engine::FindOwner(param, &LodParam::ownOffset, engine::pLodParamType).offset;
     scene.pResolution->ForgetLevel();

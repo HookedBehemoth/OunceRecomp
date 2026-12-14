@@ -601,7 +601,7 @@ s32 ToU32(f32 value) {
 void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
     constexpr u32 kSlot0 = 0xfb000000;   // agl::LocationWord: one slot, in all stages
     constexpr u32 kNextSlot = 0x00010101;
-    const auto* pWorld = static_cast<const EnvPlayer*>(hr_pWorld);
+    const auto* pWorld = s_pEnvPlayer;
     const RmScene* pScene = pWorld != nullptr ? pWorld->pScene : nullptr;
     const agl::UniformBlock* const pBlocks[4] = {
         pass.pBlocks538[0],

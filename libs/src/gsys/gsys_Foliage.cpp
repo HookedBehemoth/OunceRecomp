@@ -7,6 +7,8 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_Fluid.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/util/util_Math.h"
 
@@ -202,15 +204,7 @@ const FoliageSystem& GetSystem() {
     return *s_pFoliageSystem;
 }
 
-struct World {
-    u8 reserved000[0x1e8] = {};
-    const RmScene* pScene = nullptr;   // +0x1e8
-};
-static_assert(NN_OFFSETOF(World, pScene) == 0x1e8);
-
-const FoliageFluidTexture& GetFluid() {
-    return reinterpret_cast<const FoliageFluidTexture&>(*static_cast<World*>(hr_pWorld)->pScene->pFluid);
-}
+const EnvFluid& GetFluid() { return *s_pEnvPlayer->pScene->pFluid; }
 
 const FoliageDefaultTextures& GetDefaultTextures() {
     return *static_cast<FoliageDefaultTextures*>(hr_pSystemTextures);
@@ -281,7 +275,7 @@ StorageBlockList MakeQueryList(const FoliageGatherQuery& query) {
 }
 
 const agl::TextureSampler& GetFluidTexture(bool valid) {
-    if (valid) return GetFluid().pOwner->velocity;
+    if (valid) return GetFluid().pViews->velocitySampler;
     return *GetDefaultTextures().pTexture;
 }
 
@@ -460,7 +454,7 @@ void FoliageCullContext::DispatchGridDrawLists(agl::DrawHolder& holder) const {
 
 void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewRecord& view,
                                                 u32 isDepthShadow) const {
-    const agl::TextureSampler& fluid = GetFluidTexture((GetFluid().flags & 1u) != 0);
+    const agl::TextureSampler& fluid = GetFluidTexture((GetFluid().enabled & 1u) != 0);
     const u32 shadow = isDepthShadow & 1u;
     const agl::TextureSampler& heightMap = *static_cast<const agl::TextureSampler*>(view.pTextures[HeightMapTexture]);
     const FoliageSystem& system = GetSystem();
@@ -555,7 +549,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
 
     const bool special = IsSpecialMode(ctxArg.specialMode);
     FoliageMeshObjects& objects = *pMeshObjects;
-    const agl::TextureSampler& fluid = GetFluidTexture(GetFluid().flags == 1);
+    const agl::TextureSampler& fluid = GetFluidTexture(GetFluid().enabled == 1);
     VegetationManager& manager = *system.pManager;
     const SceneDepthResources& depth = GetDepthResources();
     const agl::TextureSampler& heightMap = *static_cast<const agl::TextureSampler*>(view.pTextures[HeightMapTexture]);
@@ -921,7 +915,7 @@ nn::util::Float2 FoliageNearBand::CalcFade(const FoliageCullView& view) const {
 }
 
 nn::util::Float4 FoliageTurfState::CalcUnk160() const {
-    const f32 value = unk3c * s_pFoliageGameScene->pRenderScene->unkEf4;
+    const f32 value = unk3c * s_pEnvPlayer->pScene->unkEf4;
     const f32 fraction = value - nn::util::math::trunc(value);
     s32 rounded = TruncateToS32(value);
     if (fraction >= 0.5f) {
@@ -989,12 +983,12 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         const f32 turfShadowAlpha = pParam->Inherited<&FoliageStageParam::turfShadowAlpha>();
         if (turfState.turfShadowAlpha != turfShadowAlpha) {
             turfState.turfShadowAlpha = turfShadowAlpha;
-            const FoliageRenderScene* pScene = s_pFoliageGameScene->pRenderScene;
+            const RmScene* pScene = s_pEnvPlayer->pScene;
             if (pScene != nullptr && pScene->pLocalShadow != nullptr && turfState.localShadowIndex != -1) {
-                const FoliageLocalShadow& localShadow = *pScene->pLocalShadow;
+                const LocalShadowManager& localShadow = *pScene->pLocalShadow;
                 const u32 index = static_cast<u32>(turfState.localShadowIndex);
-                FoliageShadowCaster* pCaster = localShadow.pEntries[static_cast<s32>(index < localShadow.entryCount ? index : 0u)].pCaster;
-                if (pCaster != nullptr) pCaster->turfShadowAlpha = turfShadowAlpha;
+                LocalShadowLight* pCaster = localShadow.pSlots[static_cast<s32>(index < localShadow.slotCount ? index : 0u)].pLight;
+                if (pCaster != nullptr) pCaster->intensity = turfShadowAlpha;
             }
         }
     }

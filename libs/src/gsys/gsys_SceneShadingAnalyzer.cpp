@@ -6,7 +6,8 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId{};
+const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId{&engine::pSceneShadingAnalyzerParamType,
+                                                                engine::pParamTypeVtable};
 
 namespace {
 

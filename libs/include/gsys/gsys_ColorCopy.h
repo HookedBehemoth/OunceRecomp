@@ -49,7 +49,7 @@ struct MapFrame;              // gsys_MapFrame.h
 struct CubeFaceDrawEvent;     // gsys_CubeFaceDraw.h
 struct BakeLightDraw;         // gsys_BakeLightDraw.h
 struct CameraAlphaRenderer;   // gsys_CameraAlpha.h
-struct LightExposure;         // gsys_LightExposure.h
+struct SceneShadingAnalyzer;  // gsys_SceneShadingAnalyzer.h
 struct SnapshotPass;   // gsys_Snapshot.h
 
 /// The queries of what the scene's occluders hide
@@ -555,7 +555,7 @@ struct ColorCopyPass {
     u8 reserved0be8[8] = {};
     void* pCubeMaps = nullptr;                         // +0x0bf0
     u8 reserved0bf8[8] = {};
-    LightExposure* pExposure = nullptr;                // +0x0c00
+    SceneShadingAnalyzer* pExposure = nullptr;         // +0x0c00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;                // +0x0c08
     OptionalPart* pOptional = nullptr;                 // +0x0c10: null: none
     SnapshotPass* pLast = nullptr;                           // +0x0c18: drawn last; the snapshots

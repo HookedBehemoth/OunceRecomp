@@ -315,7 +315,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     const sead::Frustum& frustum = view.pCameras->camera;
     block.viewProjection = nn::util::MatrixMultiply(frustum.projection, frustum.view);
 
-    const RmScene& scene = *static_cast<const EnvPlayer*>(hr_pWorld)->pScene;
+    const RmScene& scene = *s_pEnvPlayer->pScene;
     if (scene.pVolumeFog != nullptr) {
         fluid.flags &= ~EnvFluid::Flag_FogEnabled;
         if ((scene.pVolumeFog->enabled & 1) != 0) fluid.flags |= EnvFluid::Flag_FogEnabled;

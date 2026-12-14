@@ -58,7 +58,7 @@ void SetCubeProbeLevel(agl::env::CubeProbeCopy* pObj, u32 level) {
 void SetCubeCullFar(RmScene* pScene) {
     RmCubeCull* pCull = GetMainScene()->pCubeCull;
     if (!pCull) return;
-    const f32 farDistance = s_pRmGraphicsState->renderingMode == RenderingMode::MainField ? 45.0f : 100.0f;
+    const f32 farDistance = s_pEnvPlayer->renderingMode == RenderingMode::MainField ? 45.0f : 100.0f;
     pCull->farDistance = farDistance;
     RmCubeFar* pCubeFar = pScene->pCubeFar;
     const f32 nearFade = nn::util::Max(farDistance - GetCubeFarFadeRange(pCubeFar->pParamOwner->pNode), 0.0f);
@@ -375,7 +375,7 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
 
 void ApplySceneRenderingMode(RmScene* pScene) {
     if (!(pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode)) return;
-    const RenderingMode mode = s_pRmGraphicsState->renderingMode;
+    const RenderingMode mode = s_pEnvPlayer->renderingMode;
     RmModelScene* pMain = GetMainScene();
 
     if (RmGate968* pGate = pScene->pGate968) {
@@ -1118,7 +1118,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->cloudShadowFadeInRangeInverse = 1.0f / pScene->cloudShadowFadeInRange;
     pItem->isDungeon = pScene->isDungeon != 0 ? 1.0f : 0.0f;
     pItem->unk260 = pScene->unk1534;
-    pItem->unk264 = s_pEnvPlayer->renderingMode == 0 ? 0.2f : 0.5f;
+    pItem->unk264 = s_pEnvPlayer->renderingMode == RenderingMode::MainField ? 0.2f : 0.5f;
     pItem->lightColor = pScene->lightColor;
     pItem->unk38 = pScene->unkEd0;
     const nn::util::Float3& sunDirection = pScene->pSkySource->sunDirection;
@@ -1313,7 +1313,7 @@ void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene) {
 /// the scene's LOD distance limit, the view's setup, the Ocarina event
 void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex) {
     RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
-    UpdateProceduralLights(pScene, pScene->lights, item, viewIndex, s_pRmGraphicsState);
+    UpdateProceduralLights(pScene, pScene->lights, item, viewIndex, s_pEnvPlayer);
     RmViewRecord& record = ViewRecord(pModelScene->pViewRecords, pModelScene->viewRecordCount, viewIndex);
     RmViewShadowWords* pLightSet = record.pShadowHolder->pWords;
     if (pLightSet) {

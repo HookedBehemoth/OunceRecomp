@@ -1334,22 +1334,6 @@ struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
 };
 static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
-// The fluid simulation's velocity texture (the impostors' texture 0)
-struct FoliageFluidTextureOwner {
-    u8 unk000[0xe70] = {};
-    agl::TextureSampler velocity;                // +0xe70
-};
-static_assert(NN_OFFSETOF(FoliageFluidTextureOwner, velocity) == 0xe70);
-
-struct FoliageFluidTexture {
-    u8 unk00[0x30] = {};
-    u8 flags = 0;                                // +0x30: bit 0 (or 1 itself, as the mesh placement tests it) valid
-    u8 unk31[0x80 - 0x31] = {};
-    const FoliageFluidTextureOwner* pOwner = nullptr;   // +0x80
-};
-static_assert(NN_OFFSETOF(FoliageFluidTexture, flags) == 0x30);
-static_assert(NN_OFFSETOF(FoliageFluidTexture, pOwner) == 0x80);
-
 // The texture the impostors bind when the fluid texture is not valid
 struct FoliageDefaultTextures {
     u8 unk00[0x18] = {};
@@ -1404,9 +1388,6 @@ static_assert(NN_OFFSETOF(SceneDepthResources, pOcclusionDepth) == 0x1b70);
 
 // The engine's singletons the foliage passes read (the engine's globals; declared, defined by the integration)
 __attribute__((weak)) extern FoliageSystem* const s_pFoliageSystem;
-const FoliageFluidTexture& GetFoliageFluidTexture();
-const FoliageDefaultTextures& GetFoliageDefaultTextures();
-const SceneDepthResources& GetSceneDepthResources();
 
 // The binds by the program's block name (cull_ubo_bind_named: the program's slot `slotHint` first; cull_header_bind_named
 // with its debug label; cull_list_bind_named: the list's current block): gsys_FoliageBind.cpp
@@ -1660,46 +1641,6 @@ struct FoliageWindManager {
 };
 static_assert(NN_OFFSETOF(FoliageWindManager, pSource) == 0x578);
 
-// A local shadow caster's turf alpha, and the scene's local shadow entries (the parts the update reads)
-struct FoliageShadowCaster {
-    u8 unk000[0x7c0] = {};
-    f32 turfShadowAlpha = 0.0f;                  // +0x7c0
-};
-static_assert(NN_OFFSETOF(FoliageShadowCaster, turfShadowAlpha) == 0x7c0);
-
-struct FoliageLocalShadowEntry {
-    u8 unk00[0x10] = {};
-    FoliageShadowCaster* pCaster = nullptr;      // +0x10
-    u8 unk18[8] = {};
-};
-static_assert(sizeof(FoliageLocalShadowEntry) == 0x20);
-
-struct FoliageLocalShadow {
-    u8 unk000[0xa88] = {};
-    u32 entryCount = 0;                          // +0xa88
-    u32 unka8c = 0;
-    FoliageLocalShadowEntry* pEntries = nullptr; // +0xa90
-};
-static_assert(NN_OFFSETOF(FoliageLocalShadow, entryCount) == 0xa88);
-static_assert(NN_OFFSETOF(FoliageLocalShadow, pEntries) == 0xa90);
-
-// The render scene (gsys_Env.h's RmScene: the parts the update reads)
-struct FoliageRenderScene {
-    u8 unk000[0xba8] = {};
-    FoliageLocalShadow* pLocalShadow = nullptr;  // +0xba8
-    u8 unkbb0[0xef4 - 0xbb0] = {};
-    f32 unkEf4 = 0.0f;                           // +0xef4
-};
-static_assert(NN_OFFSETOF(FoliageRenderScene, pLocalShadow) == 0xba8);
-static_assert(NN_OFFSETOF(FoliageRenderScene, unkEf4) == 0xef4);
-
-// The game scene (the engine's singleton; gsys_Env.h's EnvPlayer)
-struct FoliageGameScene {
-    u8 unk000[0x1e8] = {};
-    FoliageRenderScene* pRenderScene = nullptr;  // +0x1e8
-};
-static_assert(NN_OFFSETOF(FoliageGameScene, pRenderScene) == 0x1e8);
-
 // The environment values (the engine's singleton): entries sorted by key; an entry's object holds the value
 struct FoliageEnvValueObject {
     u8 unk000[0x150] = {};
@@ -1789,7 +1730,6 @@ struct NamedFlagTable;
 __attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
 __attribute__((weak)) extern const FoliageLodSwitch* const s_pFoliageLodSwitch;
 __attribute__((weak)) extern const FoliageLodBands s_FoliageLodBands;
-__attribute__((weak)) extern const FoliageGameScene* const s_pFoliageGameScene;
 __attribute__((weak)) extern const FoliageWindManager* const s_pFoliageWindManager;
 __attribute__((weak)) extern const FoliageEnvValues* const s_pFoliageEnvValues;
 

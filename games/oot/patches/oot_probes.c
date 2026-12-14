@@ -135,7 +135,7 @@ int oot_freeze_early_frame(void);
    main scene's +0xc38: gsys' stars begin job adds the frame timer's +0x18 to it each frame, a step the task's hold does
    not reach) is held at 0, so that it counts the same frames before the freeze in every run (DEVIATION(world-freeze)) */
 static void hold_stars(void) {
-    const uint64_t state = (uint64_t)(uintptr_t)hr_pWorld;   /* (gsys::s_pRmGraphicsState) */
+    const uint64_t state = (uint64_t)(uintptr_t)hr_pWorld;   /* (gsys::s_pEnvPlayer) */
     const uint64_t scene = state ? *(const uint64_t *)GP(state + 0x1e8) : 0;
     const uint64_t stars = scene ? *(const uint64_t *)GP(scene + 0xc38) : 0;
     if (stars) *(float *)GP(stars + 0x540) = 0.0f;

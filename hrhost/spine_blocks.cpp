@@ -41,7 +41,6 @@ f32 GetAtkFluidVelocityScale(const AtkRippleParam& param) {
     return pScale != nullptr ? *pScale : 0.0f;
 }
 gsys::RmScene* GetCurrentScene() {
-    const auto* pOwner = static_cast<const u8*>(hr_pWorld);
-    return pOwner != nullptr ? *reinterpret_cast<gsys::RmScene* const*>(pOwner + 0x1e8) : nullptr;
+    return gsys::s_pEnvPlayer != nullptr ? gsys::s_pEnvPlayer->pScene : nullptr;
 }
 }  // namespace game

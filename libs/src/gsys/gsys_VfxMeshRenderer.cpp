@@ -24,7 +24,7 @@ namespace {
 
 /// The scene's radial blur record the effect's values go to, and that its draw asks for (the first view's)
 ColorCopyPass::EndTargets::View& GetRadialBlurView() {
-    const auto& scene = *reinterpret_cast<const ColorCopyPass*>(static_cast<EnvPlayer*>(hr_pWorld)->pScene);
+    const auto& scene = *reinterpret_cast<const ColorCopyPass*>(s_pEnvPlayer->pScene);
     return *scene.pEndTargets->ppViews[0];
 }
 

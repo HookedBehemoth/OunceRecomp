@@ -233,7 +233,7 @@ f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags)
 }
 
 void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIndex, f32 scale, bool isSameBrightness) const {
-    const RmScene* pScene = (static_cast<const EnvPlayer*>(hr_pWorld))->pScene;
+    const RmScene* pScene = (s_pEnvPlayer)->pScene;
     if (pScene == nullptr) return;
     const auto* pLists = reinterpret_cast<const BakeLightLists*>(GetBakeLightLists(pScene->pBakeLights));
     if (pLists == nullptr) return;

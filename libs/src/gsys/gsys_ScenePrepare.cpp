@@ -7,7 +7,7 @@
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Foliage.h"
-#include "gsys/gsys_LightExposure.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_NoiseTexture.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SkyTables.h"

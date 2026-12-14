@@ -633,7 +633,7 @@ void WorldEnv::ApplyViews(const WorldEnvOverride& override) {
         }
     }
     const f32 value = nn::util::math::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
-    if (UpdateApplied(appliedDb4, value) && s_pEnvPlayer->renderingMode == 0) pScene->unkDb4 = value;
+    if (UpdateApplied(appliedDb4, value) && s_pEnvPlayer->renderingMode == RenderingMode::MainField) pScene->unkDb4 = value;
 }
 
 f32 WorldEnv::CalcStarBrightness() const {
