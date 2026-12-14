@@ -171,7 +171,7 @@ void ClearScene(RenderPassConfig& config, agl::DrawHolder& holder, RmViewRecord&
     if (!isDebug && NN_UTIL_HAS_ANY(camera.targetFlags, agl::lyr::LayerTargetFlag::KeepsColor)) flags |= SceneClearFlag::KeepsColor;
     constexpr u8 kClearsColor = 3;   // (the layer's clear flags: either bit)
     if (isDebug || (camera.clearFlags & kClearsColor) != 0) flags |= SceneClearFlag::ClearsColor;
-    if ((view.pCameras->flags46a & RenderViewCamera::Flag46a_ProjectionSign) != 0) flags |= SceneClearFlag::DepthToZero;
+    if (NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign)) flags |= SceneClearFlag::DepthToZero;
     ClearSceneTargets(config, holder, view.viewSlot, flags, color);
 
     RenderPassConfigEntry& entry = config.GetEntry(view.viewSlot);

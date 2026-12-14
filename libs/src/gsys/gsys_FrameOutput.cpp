@@ -159,7 +159,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     state.colorMask |= kNoColor;
     agl::record::Apply(state, m_Holder);
     agl::record::BeginView(m_View.pViewport, m_Holder, m_View.pViewport528,
-                           (m_View.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
+                           NN_UTIL_HAS_ANY(m_View.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign));
     const agl::ShaderProgram& copy = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::DepthMask).pPrograms;
     agl::record::BindProgram(copy, m_Holder);
     agl::record::DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);

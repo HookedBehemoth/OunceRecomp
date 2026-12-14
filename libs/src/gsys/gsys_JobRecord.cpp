@@ -141,7 +141,7 @@ constexpr s32 kNoFlags7cBit = 32;         // JobContext::flags stays without 0x7
 
 /// Bits of JobPass::flags SetupJobContext reads (named by their use)
 namespace SetupPassFlag {
-constexpr s32 kViewFlag100Bit = 1;        // the view's flags468 bit 4 gives JobContext::flags 0x100
+constexpr s32 kViewFlag100Bit = 1;        // the view's ViewCameraViewFlag::Unk4 gives JobContext::flags 0x100
 constexpr s32 kContextFlag200Bit = 2;     // JobContext::flags gets 0x200
 constexpr s32 kBlendDefaultsBit = 3;      // the pass word gets 0x50000 (kAlphaSourceZeroBit and bit 18)
 constexpr s32 kOccluderBit = 4;           // the context takes the view's occluder
@@ -156,11 +156,6 @@ constexpr u32 kFlag100 = 0x100;
 constexpr u32 kFlag200 = 0x200;
 constexpr u32 kFlag80000 = 0x80000;
 }  // namespace SetupContextFlag
-
-/// JobPassView::flags bits
-constexpr u8 kViewRecorded = 1u << 0;     // set when a job selects the view
-constexpr s32 kViewWordBit6Bit = 2;       // into the pass word's kReverseDepthBit
-constexpr s32 kViewFlag100SourceBit = 4;  // JobPassView::flags468: with SetupPassFlag::kViewFlag100Bit
 
 /// JobPass::queueFlags bit 2: JobContext::flags stays without 0x7c
 constexpr s32 kQueueNoFlags7cBit = 2;
@@ -410,7 +405,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     const u32 vi = k.viewIndex < p.cameraCount ? k.viewIndex : 0u;
     const agl::ViewCamera& view = p.pCameras[vi];
     u64 word = flags;
-    if (((view.flags46a >> kViewWordBit6Bit) & 1u) != 0) word |= 1ull << StateWord::kReverseDepthBit;
+    if (NN_UTIL_HAS_ANY(view.flags46a, agl::ViewCameraFlag::ProjectionSign)) word |= 1ull << StateWord::kReverseDepthBit;
     const u64 maskWord = ((k.channelMask >> 32) & 1u) != 0 ? k.channelMask : p.channelMask;
 
     c.passGroupBits = static_cast<u8>(mode);
@@ -545,13 +540,13 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     if (k.viewIndex != c.viewIndex) {
         c.viewIndex = static_cast<u8>(k.viewIndex);
         agl::ViewCamera& view = p.pCameras[c.viewIndex < p.cameraCount ? c.viewIndex : 0u];
-        view.flags46a |= kViewRecorded;
+        view.flags46a = view.flags46a | agl::ViewCameraFlag::Used;   // (the job selects the view)
         c.pViewBlock = &view.viewBlock;
         c.uniformTable = ~0u;
         bool bit = false;
         if (((p.flags >> SetupPassFlag::kViewFlag100Bit) & 1u) != 0) {
             const agl::ViewCamera& keyView = p.pCameras[k.viewIndex < p.cameraCount ? k.viewIndex : 0u];
-            bit = ((keyView.flags468 >> kViewFlag100SourceBit) & 1u) != 0 &&
+            bit = NN_UTIL_HAS_ANY(keyView.flags468, agl::ViewCameraViewFlag::Unk4) &&
                   ((word >> StateWord::kNoViewFlag100Bit) & 1u) == 0;
         }
         c.flags = bit ? (c.flags | SetupContextFlag::kFlag100) : (c.flags & ~SetupContextFlag::kFlag100);

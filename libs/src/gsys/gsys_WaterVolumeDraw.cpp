@@ -63,7 +63,7 @@ struct MergeInputs {
 
 const agl::UniformBlock& GetViewBlock(RmViewRecord& view) {
     RenderViewCamera& camera = *view.pCameras;
-    camera.flags46a |= RenderViewCamera::Flag46a_Started;
+    camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
     return camera.viewBlock;
 }
 

@@ -249,7 +249,7 @@ void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIn
         const agl::ShaderProgram& program = *pProgram->pVariations->GetVariation(variation);
         agl::record::BindProgram(program, holder);
         agl::ViewCamera& camera = views.pViews[viewIndex < views.count ? viewIndex : 0];
-        camera.flags46a |= agl::ViewCamera::Flag46a_Started;
+        camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(camera.viewBlock, holder, program.GetUniformBlockLocation(0), 0);
         for (s32 i = 0; i < list.count; i++) drawing.Draw(list.pItems[i], program);

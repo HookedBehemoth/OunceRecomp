@@ -53,7 +53,7 @@ void BindEnv(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slo
 
 void BindCamera(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, RmViewRecord& view) {
     RenderViewCamera& camera = *view.pCameras;
-    camera.flags46a |= RenderViewCamera::Flag46a_Started;
+    camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
     BindUniform(holder, program, slot, camera.viewBlock);
 }
 

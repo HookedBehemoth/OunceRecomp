@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
@@ -12,16 +13,30 @@ struct GridOccluder;
 namespace agl {
 struct ViewFrustumCluster;
 
+/// A view camera's view flags (its view block's flags word, ANDed with the pipeline's view mask; the volume leaves out
+/// planes by bits 0 and 1)
+enum class ViewCameraViewFlag : u16 {
+    None = 0,
+    Unk0 = 1u << 0,   // set for a new view's cameras 5..22
+    Unk4 = 1u << 4,   // set for its cameras 0..9 (a job's context flag 0x100)
+    Unk6 = 1u << 6,   // a new camera's
+    Unk8 = 1u << 8,   // set with a depth grid
+};
+NN_UTIL_ENUM_FLAGS(ViewCameraViewFlag)
+
+/// A view camera's flags
+enum class ViewCameraFlag : u8 {
+    None = 0,
+    Used = 1u << 0,                 // a draw reads the block (set at the frame's start by the draws; the block written then)
+    InverseFromFrustum = 1u << 1,
+    ProjectionSign = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(ViewCameraFlag)
+
 /// A view's camera with the camera's uniform block
 struct ViewCamera {
-    static constexpr u16 Flag468_Unk0 = 1u << 0;        // set for a new view's cameras 5..22
-    static constexpr u16 Flag468_Unk4 = 1u << 4;        // set for its cameras 0..9
-    static constexpr u16 Flag468_Unk6 = 1u << 6;        // a new camera's
-    static constexpr u16 Flag468_Unk8 = 1u << 8;        // set with a depth grid
-    static constexpr u8 Flag46a_Started = 1u << 0;      // set at the frame's start (meaning U)
-    static constexpr u8 Flag_Used = Flag46a_Started;    // a draw reads the block
-    static constexpr u8 Flag46a_InverseFromFrustum = 1u << 1;
-    static constexpr u8 Flag46a_ProjectionSign = 1u << 2;
+    using ViewFlag = ViewCameraViewFlag;
+    using Flag = ViewCameraFlag;
 
     ViewCamera() {}
 
@@ -40,8 +55,8 @@ struct ViewCamera {
     };
     u8 reserved3d8[8];
     UniformBlock viewBlock;                             // +0x3e0: the view's uniform block (c3)
-    u16 flags468 = 0;                                   // +0x468: Flag468_*; the volume leaves out planes by bits 0, 1
-    u8 flags46a = 0;                                    // +0x46a: Flag46a_*
+    ViewFlag flags468 = ViewFlag::None;                 // +0x468
+    Flag flags46a = Flag::None;                         // +0x46a
     u8 reserved46b;
     u32 id = 0xffffffffu;                               // +0x46c: a hash of the view's and the camera's addresses
     u64 userData;                                       // +0x470

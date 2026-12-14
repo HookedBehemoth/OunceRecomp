@@ -170,7 +170,7 @@ void VolumeDraw::BindInputs(const agl::ShaderProgram& program) {
     BindTexture(program, Texture_Water, &m_Scene.pWaterVolumes->texture);
     BindUniforms(program, Uniform_Context, m_Fog.contextBlock);
     agl::ViewCamera& camera = *m_View.pCameras;
-    camera.flags46a |= agl::ViewCamera::Flag_Used;
+    camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
     BindUniforms(program, Uniform_Camera, camera.viewBlock);
     EnvUniformBlock& env = m_View.envBlocks[0];
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_View.WriteEnvBlock(0);

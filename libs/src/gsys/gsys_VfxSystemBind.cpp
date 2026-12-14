@@ -195,7 +195,7 @@ private:
     /// The view's camera block, marked as used
     void BindCameraOf(const RmViewRecord& pass, u32 index) {
         agl::ViewCamera& view = At(pass.pCameras, pass.cameraCount, index);
-        view.flags46a |= agl::ViewCamera::Flag_Used;
+        view.flags46a = view.flags46a | agl::ViewCameraFlag::Used;
         BindBlock(view.viewBlock, BlockSlot::Camera);
     }
 

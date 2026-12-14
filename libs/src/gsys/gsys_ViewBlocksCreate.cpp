@@ -22,7 +22,7 @@ constexpr s32 kEnvMemberLights = 3;
 constexpr s32 kEnvLightCount = 4;
 constexpr s32 kViewMemberOnes = 12;
 constexpr s32 kMaxTableWords = 30;   // a texture table copy
-constexpr u16 kNewCameraFlags = agl::ViewCamera::Flag468_Unk6;
+constexpr agl::ViewCameraViewFlag kNewCameraFlags = agl::ViewCameraViewFlag::Unk6;
 constexpr f32 kCameraViewParam = 2.0f;
 
 // The members' types (agl's numbers)
@@ -118,8 +118,8 @@ void ConstructCamera(agl::ViewCamera& camera) {
     camera.occluderIndexThreshold = 0;
     camera.viewParam = kCameraViewParam;
     camera.viewBlock.ConstructOfGame();
-    camera.flags468 = 0;
-    camera.flags46a = 0;
+    camera.flags468 = agl::ViewCameraViewFlag::None;
+    camera.flags46a = agl::ViewCameraFlag::None;
     camera.id = 0xffffffffu;
 }
 

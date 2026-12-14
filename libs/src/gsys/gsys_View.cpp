@@ -303,7 +303,7 @@ void WriteViewCameraMembers(const RenderViewCamera& camera, const nn::util::Matr
                             const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum,
                             u32 pipelineViewMask, bool rangeFlagSet) {
     WriteMatrices(camera.viewBlock, view, projection);
-    WriteViewFlags(camera.viewBlock, pipelineViewMask & camera.flags468, camera.viewParam);
+    WriteViewFlags(camera.viewBlock, pipelineViewMask & nn::util::ToUnderlying(camera.flags468), camera.viewParam);
     WriteDepth(camera.viewBlock, depthFrustum, rangeFlagSet);
     WriteFrustum(camera.viewBlock, camera.frustum);
     WriteUserData(camera.viewBlock, camera.userData);

@@ -118,7 +118,7 @@ private:
     }
     void EndViewTarget() { EndTarget(GetViewTarget()); }
     void SetViewport() {
-        const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
+        const bool clearsToZero = NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign);
         agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
     }
     void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }

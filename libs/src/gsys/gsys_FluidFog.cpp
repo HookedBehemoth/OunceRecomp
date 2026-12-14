@@ -168,7 +168,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     FluidView& fluidView = GetView(fluid, viewSlot);
     BindUniforms(holder, program, fluidView.block, kBlock_Fluid);
     agl::ViewCamera& camera = view.pCameras[view.cameraCount > kCamera ? kCamera : 0u];
-    camera.flags46a |= agl::ViewCamera::Flag_Used;
+    camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
     BindUniforms(holder, program, camera.viewBlock, kBlock_Camera);
     EnvUniformBlock& env = view.envBlocks[0];
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);

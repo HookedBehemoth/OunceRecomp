@@ -46,8 +46,8 @@ void RmViewRecord::Create(u32 slot, const ViewSetup& setup, const ViewHeaps& hea
 
     BeginFrame(false, 0);
     unk0b = 0;
-    for (u32 i = 5; i <= 22; ++i) GetCamera(i).flags468 |= RenderViewCamera::Flag468_Unk0;
-    for (u32 i = 0; i <= 9; ++i) GetCamera(i).flags468 |= RenderViewCamera::Flag468_Unk4;
+    for (u32 i = 5; i <= 22; ++i) GetCamera(i).flags468 = GetCamera(i).flags468 | agl::ViewCameraViewFlag::Unk0;
+    for (u32 i = 0; i <= 9; ++i) GetCamera(i).flags468 = GetCamera(i).flags468 | agl::ViewCameraViewFlag::Unk4;
 
     occluder.Create(setup.occluderWidth, setup.occluderHeight, heaps.pHeap, heaps.pDebugHeap);
     occluder.producerProj.SetSize(setup.occluderWidth, setup.occluderHeight);

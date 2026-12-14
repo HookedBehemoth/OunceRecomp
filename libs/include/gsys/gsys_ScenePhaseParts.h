@@ -56,7 +56,7 @@ inline void Barrier(agl::DrawHolder& holder, u32 bits) {
 inline void SetTexture(RmViewRecord& view, s32 slot, const void* pTexture) { view.SetTexture(slot, pTexture); }
 
 inline void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
-    const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
+    const bool clearsToZero = NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign);
     agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
 }
 

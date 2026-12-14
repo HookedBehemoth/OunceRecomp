@@ -86,7 +86,6 @@ constexpr u32 kBarrierOption6a0 = 0x8;
 constexpr usize kStaticShadowTexture = 0x480;   // in SunShadowModule::staticShadowDraw
 constexpr usize kLightReceiverItems = 0xe50;    // in LightDirectionRecord
 constexpr u8 kVfxDrawsView = 3;
-constexpr u8 kCameraKind = 1u << 2;             // of ViewCamera::flags46a (meaning U)
 constexpr VfxManagerFlag kVfxComputeMask = VfxManagerFlag::ComputeEarly | VfxManagerFlag::ComputeInGBuffer;   // when the effects' compute runs
 constexpr u32 kVfxComputeAtGBuffer = 2;
 
@@ -174,7 +173,7 @@ private:
     }
     void Barrier(u32 bits) { nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits); }
     void SetViewport() {
-        const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
+        const bool clearsToZero = NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign);
         agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
     }
     void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
@@ -242,7 +241,7 @@ void OpaqueXluStep::EndViewTarget() {
 void OpaqueXluStep::Prepare() {
     const RenderPassConfigEntry& entry = GetEntry();
     if ((entry.flags & RenderPassConfigEntry::Flag_HasSceneDepth) == 0) {
-        const u32 cameraKind = (view.pCameras->flags46a & kCameraKind) != 0 ? 2u : 0u;
+        const u32 cameraKind = NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign) ? 2u : 0u;
         const u32 targetKind = view.pViewport != nullptr ? 1u : 0u;
         PrepareSceneDepth(config, holder, view.viewSlot, cameraKind + targetKind, view.pCameras->frustum);
         TellListener(kPoint_Start);
