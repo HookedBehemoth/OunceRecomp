@@ -109,9 +109,9 @@ libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	2	0	0
 libs/include/gsys/gsys_ModelGroup.h	8	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
-libs/include/gsys/gsys_ModelResource.h	21	0	1
+libs/include/gsys/gsys_ModelResource.h	20	0	0
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
-libs/include/gsys/gsys_ModelUnit.h	69	3	11
+libs/include/gsys/gsys_ModelUnit.h	68	3	11
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PipelineListener.h	2	1	1
 libs/include/gsys/gsys_PointerRing.h	2	0	1
@@ -122,7 +122,7 @@ libs/include/gsys/gsys_Reflection.h	3	0	0
 libs/include/gsys/gsys_RenderJobEvent.h	2	0	0
 libs/include/gsys/gsys_RenderPassKey.h	1	0	0
 libs/include/gsys/gsys_RenderPipeline.h	88	7	175
-libs/include/gsys/gsys_RenderPipelineBuild.h	23	16	0
+libs/include/gsys/gsys_RenderPipelineBuild.h	17	15	0
 libs/include/gsys/gsys_RenderPipelineSetup.h	0	0	1
 libs/include/gsys/gsys_RenderQueue.h	0	0	4
 libs/include/gsys/gsys_ResolutionControl.h	0	0	9
@@ -399,7 +399,7 @@ libs/src/gsys/gsys_ModelList.cpp	1	0	0
 libs/src/gsys/gsys_ModelMaterialSet.cpp	3	0	0
 libs/src/gsys/gsys_ModelOptions.cpp	4	0	0
 libs/src/gsys/gsys_ModelResource.cpp	12	0	0
-libs/src/gsys/gsys_ModelSetup.cpp	7	0	0
+libs/src/gsys/gsys_ModelSetup.cpp	5	0	0
 libs/src/gsys/gsys_ModelShaderSet.cpp	7	1	0
 libs/src/gsys/gsys_ModelTextures.cpp	3	0	0
 libs/src/gsys/gsys_ModelUnit.cpp	1	0	0
@@ -416,7 +416,7 @@ libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	64	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	59	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0

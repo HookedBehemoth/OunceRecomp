@@ -3,11 +3,13 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_LayerList.h"
+#include "agl/agl_TexData.h"
 #include "engine/engine_Boundary.h"
 #include "engine/engine_Resource.h"
 #include "agl/agl_Parameter.h"
 #include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/g3d/g3d_ShapeObj.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_ResDic.h"
@@ -20,6 +22,7 @@ class SkeletonObj;
 
 namespace nn::g3d {
 struct ResModel;
+class ModelObj;
 }
 
 namespace gsys {
@@ -284,6 +287,9 @@ struct MaterialTextureView {
 struct MaterialTextureEntry {
     u8 reserved00[0x40] = {};
     const MaterialTextureView* pView = nullptr; // +0x40
+
+    /// The texture's description (pView read as the texture's file data)
+    const agl::TexFileData* GetTexture() const { return reinterpret_cast<const agl::TexFileData*>(pView); }
 };
 
 struct Material {
@@ -313,6 +319,9 @@ struct ModelInstanceSet;    // gsys_ModelViews.h
 struct QueryBlock;          // gsys_ModelViews.h
 struct SceneLodSettings;    // gsys_ModelViews.h
 struct ShapeListItem;       // gsys_DrawList.h
+struct ModelInstancing;     // gsys_ModelItems.h
+struct SetupAllocContext;
+struct SubmeshRun;          // gsys_DrawList.h
 struct ModelManagerLink;    // gsys_ShapeCull.h
 struct ShapeViewLocals;     // gsys_ShapeCull.h
 struct ModelView;           // gsys_ModelViews.h
@@ -390,7 +399,10 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     ShapeListItem* const* ppShapes = nullptr;  // +0x158
     ShapeCopyRecord* pShapeRecords = nullptr;  // +0x160
     AnimController* pAnim = nullptr;          // +0x168
-    u8 reserved170[0x160] = {};               // +0x170
+    const void* pPartVtable = nullptr;        // +0x170: a part's table (engine::pModelUnitVtable170, two slots; meaning unknown)
+    u8 reserved178[0x18] = {};                // +0x178
+    agl::GPUMemAddress blockMemory{};         // +0x190: its model object's blocks' GPU memory (its block: pBlock)
+    nn::gfx::MemoryPool blockPool{};          // +0x1b0: a view of that memory's pool
     f32 offset[3] = {};                       // +0x2d0
     u8 reserved2dc[0x10] = {};                // +0x2dc
     f32 translation[3] = {};                  // +0x2ec
@@ -401,6 +413,23 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     u8 pad301[7] = {};                        // +0x301
 
     static constexpr u8 Billboard_Model = 1;
+
+    /// Its model object (nn::g3d's, from +0x0d8 to +0x158: viewCount, shapeCount and the others among it)
+    nn::g3d::ModelObj& GetModelObj() { return *reinterpret_cast<nn::g3d::ModelObj*>(animTarget); }
+
+    // (the game's virtual functions model_unit_init calls on the unit it makes)
+    /// The instance set of the request and its shapes' items (model_unit_instanced_items_create)
+    GUEST_VIRTUAL(0x20) void CreateInstancedItems(const ModelInstancing* pInstancing, SetupAllocContext* pContext);
+    /// A run buffer for one view's items (model_unit_run_buffer_alloc)
+    GUEST_VIRTUAL(0x208) SubmeshRun* AllocViewRunBuffer(sead::Heap* pAllocator);
+    /// Its LOD count (lodCount)
+    GUEST_VIRTUAL(0x250) void SetLodCount(s32 count);
+    /// Its model object is made: the object's callbacks set
+    GUEST_VIRTUAL(0x288) void OnModelObjMade();
+    /// Its place in the world: the root's rows and its scale (model_world_matrix_set)
+    GUEST_VIRTUAL(0x298) void SetWorldMatrix(const f32* pRows, const f32* pScale);
+    /// The item of shape k, made (shape_item_create_default)
+    GUEST_VIRTUAL(0x318) ShapeListItem* CreateShapeItem(s32 k, sead::Heap* pAllocator);
 
     /// Its count of materials, devirtualized as the game does it
     GUEST_VIRTUAL_DEFAULT(0xc8, model_material_count, GetMaterialCountOwn) s32 GetMaterialCount() const;
@@ -517,6 +546,9 @@ static_assert(NN_OFFSETOF(ModelUnit, modelFlags) == 0x150);
 static_assert(NN_OFFSETOF(ModelUnit, ppShapes) == 0x158);
 static_assert(NN_OFFSETOF(ModelUnit, pShapeRecords) == 0x160);
 static_assert(NN_OFFSETOF(ModelUnit, offset) == 0x2d0);
+static_assert(NN_OFFSETOF(ModelUnit, pPartVtable) == 0x170);
+static_assert(NN_OFFSETOF(ModelUnit, blockMemory) == 0x190);
+static_assert(NN_OFFSETOF(ModelUnit, blockPool) == 0x1b0);
 static_assert(NN_OFFSETOF(ModelUnit, translation) == 0x2ec);
 static_assert(NN_OFFSETOF(ModelUnit, lodMask) == 0x2f8);
 static_assert(NN_OFFSETOF(ModelUnit, placementFlags) == 0x2fc);
@@ -1212,25 +1244,21 @@ struct ModelFile {
 struct ModelInstancing;
 struct ModelInstanceSet;
 
-/// The model file's settings
-struct ModelFileSettings {
-    u8 flags2ac = 0;                          // +0x2ac: see ModelFlag2ac
-    static constexpr u8 ModelFlag2ac = 1u << 1;   // the unit's SetupUnitFlag::ModelFlag2ac (meaning unknown)
-};
-
-/// model_unit_init's record (the fields the items need)
+/// model_unit_init's record
 struct ModelInitRecord {
-    const ModelFileSettings* pSettings = nullptr;   // [[[+0x00]+0x60]+0x08]
-    s32 copyCount = -1;                       // +0x0c: the unit's block copies; -1 keeps them
-    u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
-    u8 unk1b = 0;                             // +0x1b: 1: the unit's Record1b and the items' Record1b
-    const ModelInstancing* pInstancing = nullptr;   // +0x20: non-null: the unit's instance set
-
-    const nn::g3d::ResModel* pRes = nullptr;  // +0x00
+    const nn::g3d::ResModel* pRes = nullptr;  // +0x00: its pUserPtr the gsys::ModelResourceModel
     s32 viewCount = 1;                        // +0x08
+    s32 copyCount = -1;                       // +0x0c: the unit's block copies; -1 keeps them
     AnimController* pAnim = nullptr;          // +0x10: another unit's animations; null: its own
     u8 autoAnims = 0;                         // +0x18: 1: the model file's animations, when there are any
+    u8 reserved19 = 0;                        // +0x19
+    u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
+    u8 previousBlocks = 0;                    // +0x1b: 1: its items bind the shape block of the copy before too
+    u32 reserved1c = 0;                       // +0x1c
+    const ModelInstancing* pInstancing = nullptr;   // +0x20: non-null: the unit's instance set
 };
+static_assert(sizeof(ModelInitRecord) == 0x28);
+static_assert(NN_OFFSETOF(ModelInitRecord, viewLists) == 0x1a);
 
 /// The allocation context (+8 the allocator, null the thread's default heap)
 struct SetupAllocContext {
@@ -1249,10 +1277,10 @@ static_assert(sizeof(SetupAllocContext) == 0x20);
 /// The unit's flags (+0x2fc) the setup writes
 namespace SetupUnitFlag {
 constexpr u16 Unk3 = 1u << 3;             // cleared by the unit's making (meaning unknown)
-constexpr u16 ModelFlag2ac = 1u << 6;     // from the model file's settings (meaning unknown)
+constexpr u16 ModelSetting = 1u << 6;     // its model resource's setting (ModelResource::Flag_UnitSetting; meaning unknown)
 constexpr u16 CellOffsetOff = 1u << 7;    // no material took the info records' bit 9
 constexpr u16 SubmeshPaths = 1u << 10;    // an item took SubmeshesA, or a record bit 9
-constexpr u16 Record1b = 1u << 13;
+constexpr u16 PreviousBlocks = 1u << 13;  // its items bind the shape block of the copy before too (ModelInitRecord)
 }  // namespace SetupUnitFlag
 
 /// The unit's state (+0x12) bits the setup writes
@@ -1277,7 +1305,7 @@ constexpr u32 PerViewShapeBlocks = 1u << 2;   // the shape's blocks are per view
 constexpr u32 IndexStream = 3u << 3;      // drawn from the indices its occlusion query's culling leaves
 constexpr u32 SubmeshesB = 1u << 6;
 constexpr u32 Occluder = 1u << 7;
-constexpr u32 Record1b = 1u << 9;
+constexpr u32 PreviousShapeBlock = 1u << 9;   // the shape block of the copy before bound too (as shapeBefore)
 constexpr u32 OccluderSubmeshes = SubmeshesA | SubmeshesB | Occluder;
 }  // namespace ItemPathFlag
 
@@ -1581,14 +1609,7 @@ struct SetupUnit {
     u16 unitFlags = 0;                        // +0x2fc: see SetupUnitFlag
 };
 
-/// model_unit_init's start: the unit's flags and block copies from the record
-void InitModelUnitFlags(SetupUnit& unit, const ModelInitRecord& record);
 
-/// model_unit_init's tail (model_unit_items_finish): the instance set, each shape's item (created when missing), its
-/// LOD limit, its owner's material records marked, SubmeshesA / ViewList when LOD 0 has two submeshes or more,
-/// Record1b; the unit's occlusion-query flag, its LOD limit, then with SubmeshPaths and the record's view lists the
-/// items' per-view lists and run buffers
-void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupAllocContext* pCtx);
 
 /// The model manager ([scene+0x1e0]) as far as the LOD tables read it; the defaults are its constructor's
 struct ModelManager {

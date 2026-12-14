@@ -28,8 +28,6 @@ libs/include/gsys/gsys_ModelGroup.h	v0
 libs/include/gsys/gsys_ModelGroup.h	v1
 libs/include/gsys/gsys_ModelGroup.h	v2
 libs/include/gsys/gsys_ModelGroup.h	v3
-libs/include/gsys/gsys_ModelItems.h	OnMaterialSetUp
-libs/include/gsys/gsys_ModelItems.h	OnUnitMade
 libs/include/gsys/gsys_ModelUnit.h	GetBounds
 libs/include/gsys/gsys_ModelUnit.h	GetHeapName
 libs/include/gsys/gsys_ModelUnit.h	OnModelObjMade

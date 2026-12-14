@@ -128,64 +128,6 @@ constexpr f32 SetupUnk2dc = 0.1f;
 
 }  // namespace
 
-void InitModelUnitFlags(SetupUnit& unit, const ModelInitRecord& record) {
-    if (record.pSettings->flags2ac & ModelFileSettings::ModelFlag2ac) unit.unitFlags |= SetupUnitFlag::ModelFlag2ac;
-    if (record.unk1b == 1) unit.unitFlags |= SetupUnitFlag::Record1b;
-    if (record.copyCount != -1) {
-        unit.ring = static_cast<u16>((unit.ring & ~0xcu) | (static_cast<u32>(record.copyCount) << 2));
-    }
-}
-
-void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupAllocContext* pCtx) {
-    if (record.pInstancing) unit.CreateInstancing(*record.pInstancing, pCtx);
-
-    const u32 count = unit.shapeCount;   // (read once)
-    const bool viewLists = record.viewLists != 0;
-    s32 lodLimit = 1;
-    if (count != 0) {
-        bool queries = false;
-        for (u32 k = 0; k < count; ++k) {
-            SetupShapeItem* pItem = unit.ppItems[k];
-            if (pItem == nullptr) pItem = unit.CreateShapeItem(static_cast<s32>(k), pCtx->pAllocator);
-            const nn::g3d::ResShape& shape = *unit.pShapeEntries[k].GetResource();
-            const u8 limit = shape.pUserPtr->lodLimit;
-            if (limit > lodLimit) lodLimit = limit;
-            if (pItem == nullptr) continue;
-            pItem->lodLimitBits = static_cast<u16>((pItem->lodLimitBits & ~SetupShapeItem::LodLimitField) |
-                                                   (static_cast<u32>(limit) << SetupShapeItem::LodLimitShift));
-            SetupUnit* pOwner = pItem->pModel;
-            if (pOwner && pOwner->pMaterialSet) MarkViewCaches(*pOwner->pMaterialSet);
-            if (shape.meshCount != 0 && pItem->GetSubmeshCount(0) >= 2) {
-                unit.unitFlags |= SetupUnitFlag::SubmeshPaths;
-                pItem->pathFlags |= ItemPathFlag::SubmeshesA;
-                if (viewLists) pItem->pathFlags |= ItemPathFlag::ViewList;
-            }
-            if (pItem->pOcclusionQuery) queries = true;
-            if (record.unk1b == 1) pItem->pathFlags |= ItemPathFlag::Record1b;
-        }
-        if (queries) unit.queryFlags |= SetupQueryFlag::OcclusionQuery;
-    }
-    unit.SetLodLimit(static_cast<u32>(lodLimit));
-    if (!(unit.unitFlags & SetupUnitFlag::SubmeshPaths) || !viewLists) return;
-
-    // the per-view lists and run buffers
-    unit.queryFlags |= SetupQueryFlag::ViewLists;
-    for (u32 k = 0; k < count; ++k) {
-        if (SetupShapeItem* pItem = unit.ppItems[k]) AllocShapeItemViewLists(*pItem, pCtx->pAllocator);
-    }
-    for (s32 v = 0; v < unit.GetViewCount(); ++v) {
-        SubmeshRun* pRuns = unit.AllocViewRunBuffer(pCtx->pAllocator);
-        const s32 items = unit.GetShapeItemCount();   // (once per view)
-        for (s32 k = 0; k < items; ++k) {
-            SetupShapeItem* pItem = unit.ppItems[k];
-            if (pItem == nullptr) continue;
-            if (pItem->pViewLists) pItem->pViewLists[v].pRuns = pRuns;
-            const u32 runs = GetShapeRunCount(*unit.pShapeEntries[k].GetResource());
-            pRuns += static_cast<u64>(runs) + 1;
-        }
-    }
-}
-
 void SetupModelOccluderFlags(u32 indexBound, SetupUnit& model, SetupUnit& unit, ModelInfo& info, bool recordBit9Set) {
     const s32 count = unit.GetShapeItemCount();   // (read once)
     const u32 minIndices = indexBound * 3;        // (wraps as the engine's)

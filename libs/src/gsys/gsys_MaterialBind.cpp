@@ -455,7 +455,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     agl::BindUniformRange(pCmd, locations.shape, GetBufferAddress(*shape.GetShapeBlockSlot(static_cast<s32>(copy))),
                           kShapeBlockSize);
-    if ((item.pathFlags & ItemPathFlag::Record1b) != 0) {
+    if ((item.pathFlags & ItemPathFlag::PreviousShapeBlock) != 0) {
         agl::BindUniformRange(pCmd, locations.shapeBefore, GetBufferAddress(*shape.GetShapeBlockSlot(before)), kShapeBlockSize);
     }
     for (const ShapeLink* pLink = item.pShape->pLinks; pLink != nullptr; pLink = pLink->pNext) {
@@ -474,7 +474,7 @@ void BindViewShapeBlocks(const SetupShapeItem& item, NvnCommandBufferObject* pCm
     const ModelUnit& unit = GetModel(item);
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     BindShapeBlock(pCmd, shape, program.pUniforms->shape, view, static_cast<s32>(copy));
-    if ((item.pathFlags & ItemPathFlag::Record1b) != 0) {
+    if ((item.pathFlags & ItemPathFlag::PreviousShapeBlock) != 0) {
         BindShapeBlock(pCmd, shape, program.pUniforms->shapeBefore, view, GetCopyBefore(unit, copy));
     }
 }

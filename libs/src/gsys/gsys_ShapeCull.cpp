@@ -86,9 +86,26 @@ void AnimListStep(ModelUnit& model, AnimController& a, AnimItem* const* ppList, 
 
 }  // namespace
 
+void AnimController::Construct() {
+    pVtable = engine::pAnimControllerVtable;
+    pOwner = nullptr;
+    list0Count = list0Capacity = 0;
+    ppList0 = nullptr;
+    list1Count = list1Capacity = 0;
+    ppList1 = nullptr;
+    list2Count = list2Capacity = 0;
+    ppList2 = nullptr;
+    rate = 1.0f;
+    flags = 1u << AnimFlag::kEnabledBit;
+}
+
 void StepModelAnim(ModelUnit& model, f32 timeStep) {
-    AnimController* pA = model.pAnim;
-    if (!pA) return;
+    if (model.pAnim != nullptr) StepAnimController(model.pAnim, &model, timeStep);
+}
+
+void StepAnimController(AnimController* pController, ModelUnit* pModel, f32 timeStep) {
+    AnimController* pA = pController;
+    ModelUnit& model = *pModel;
     if (!((pA->flags >> AnimFlag::kEnabledBit) & 1u)) return;
     const f32 step = timeStep * pA->rate;
     if (!((pA->flags >> AnimFlag::kSkipList0Bit) & 1u) && pA->list0Count >= 1) {

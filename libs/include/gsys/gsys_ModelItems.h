@@ -43,13 +43,18 @@ void FinishModelInstanceHeap(ModelInstanceHeap& heap);
 /// The shape block: its size, its layout (gsys_shape, the scene layout's)
 const agl::UniformBlock& GetShapeBlock();
 
-/// Who is told of a new instance set
-class ModelInstanceListener {
+struct ModelResource;
+
+/// Who is told of new instance sets, units and materials, and of a model resource's end (the pipeline manager's
+/// listener: one of the game's objects)
+class GUEST_CLASS() ModelInstanceListener {
 public:
-    virtual ~ModelInstanceListener() = default;
-    virtual void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx) = 0;   // +0x78
-    virtual void OnUnitMade(SetupUnit& unit, SetupAllocContext* pCtx) {}                                      // +0x90
-    virtual void OnMaterialSetUp(SetupUnit& unit, s32 material, sead::Heap* pAllocator) {}                          // +0x38
+    GUEST_VIRTUAL(0x8) void OnResourceEnd(ModelResource* pResource);
+    GUEST_VIRTUAL(0x38) void OnMaterialSetUp(SetupUnit& unit, s32 material, sead::Heap* pAllocator);
+    GUEST_VIRTUAL(0x78) void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);
+    GUEST_VIRTUAL(0x90) void OnUnitMade(ModelUnit* pUnit, SetupAllocContext* pContext);
+
+    const void* pVtable;
 };
 
 /// Who is told of a material's new flags

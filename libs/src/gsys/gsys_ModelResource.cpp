@@ -3,6 +3,7 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_ModelItems.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "sead/sead_Heap.h"
 
@@ -58,7 +59,7 @@ void ModelResource::Destruct() {
 
     // (the game's object there is told through its second virtual)
     if (ModelInstanceListener* pListener = GetPipelineManager().pInstanceListener) {
-        reinterpret_cast<ModelResourceEndListener*>(pListener)->OnResourceEnd(this);
+        pListener->OnResourceEnd(this);
     }
 
     if (pParts != nullptr) {

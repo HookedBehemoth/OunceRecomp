@@ -163,6 +163,7 @@
 800a8770 model_event_delegate_listens     # libs/include/gsys/gsys_ModelUnit.h ModelEventHandler::DelegateListens: returns 1; a model event handler's +0x10 (vt_model_event_delegate's, the abstract delegate 0x84c7d020's) the cull templates compare [[model+0x90]+0x10] with (GOT 0x84cb5d20)
 800a8780 shape_item_pass_word             # hr/port/ccs_shapes.h: shape item vfunc +0x60 default (item, k) = w[[item+0x68] + 0x40k + 0x38]; cull_cpu_shapes' record sort-key pass word (k 0/3 main, 2 second, 8 shadow, 9 third)
 800a87a0 shape_unit_seed_write            # hr/port/shape_block.h: (s0, unit) c4 +0x34 (member 2) = s0 in every shape's next copy; s0 the RNG (f_80516bf0) or the placement hash * 2^-32
+800a89a0 shape_blocks_init                # libs/include/gsys/gsys_ModelInit.h InitShapeBlocks (GUEST_REPLACE): ({shape, copy record, &ring}, skin count, index, serial) the record's dirty cleared; each copy (ring bits 2-3) in each view (+0xc, per view +0xd at the stride +0xf) of the shape blocks (+0x20, 0x48 each) at the origin (f_800acfa0, shape_block_defaults_write's code), flushed
 800a8ae0 shape_user_param_write           # libs/src/gsys/gsys_ModelList.cpp WriteShapeUserParam: STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
 800a8df0 gfx_buffer_map                   # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::Map): nvnBufferMap of the buffer record's +8
 800a8e20 model_list_bounds_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListBounds: (_, list, box, vec3) shape block rows 2, 3, 4
@@ -171,7 +172,7 @@
 800ac0c0 event_listener_default          # hr/port/render/cull_cpu_shapes.h: the model event listener's default function (event kind 1 path first) # ?
 800ac330 model_instance_opacity_set       # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::SetOpacity: (I, s0 opacity) the opacity into shape block member 9 (+0x70 of the layout) of the ring's next copy, flushed; I+0x78's member-9 bits by the copy; I+0x80 bits 0/2 = 1 under 1 (fcmp mi) else 4; I+0x86 = (& ~0x18) | 0x10, | 8 under 1
 800ac6e0 g3d_material_obj_block_buffer_setup # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::SetupBlockBuffer
-800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
+800ac970 model_unit_spheres_prepare     # libs/include/gsys/gsys_ModelGroup.h PrepareUnitPoints (GUEST_REPLACE; PrepareModelPoint's per unit): model_shape_spheres_update inlined behind its checks (own sphere, state bit 9)
 800acd20 submesh_boxes_world_update       # libs/docs/gsys-culling.md: (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only; libs/src/gsys/gsys_DrawList.cpp UpdateSubmeshWorldBoxes: the center fma(c2, z, fma(c1, y, c0 * x)) + c3, the extent |c0| hx + |c1| hy + |c2| hz not fused
 800ad2b0 job_calc_once_a                  # docs/direct/frame-loop.md: once a frame in the calc runner (one thread, ~0.3 ms): f_836c06d0 over 14 object lists of [0x84ca2bc8]
 800ad840 vfx_write_group_gpu_data          # libs nn::vfx::System::WriteGroupGpuData (replaced)
@@ -839,7 +840,7 @@
 8051c180 g3d_model_obj_block_buffer_setup # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::SetupBlockBuffer (GUEST_REPLACE): (model, device, pool, offset, size) those blocks made in the pool; +0x1a set when every part was
 8051c4e0 g3d_model_obj_block_buffer_size  # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::CalculateBlockBufferSize (GUEST_REPLACE): (model, device) the bytes of the skeleton's, shapes' and materials' blocks not yet made
 8051c620 g3d_model_obj_block_buffer_alignment # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::GetBlockBufferAlignment (GUEST_REPLACE): the largest of those parts' alignments, at least 1
-8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
+8051c740 model_unit_init                  # libs/include/gsys/gsys_ModelInit.h InitModelUnit (GUEST_REPLACE): (unit, record, context) docs/graphics/injection.md "Model lifetime": the unit's flags from the record, its model object (g3d_model_obj_init) in one piece of the context's heap (vt_model_init_heap) with the items, copy records, texture refs and textures behind it, its blocks' GPU memory (+0x190 block, +0x1b0 pool), the shapes' blocks (shape_blocks_init), the items (+0x20 instances, +0x318), material_set_build, the textures (texres_acquire), the animations, +0x298 identity, listed in [[+0xd8]+0x60]'s units
 8051d560 texres_acquire                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Acquire (replaced): (mgr, BRTI, key, listener, &result): lookup and reference, else texdata_alloc + texdata_create
 8051d820 texdata_alloc                    # docs/direct/texture-streaming.md: a td from "aglTextureDataMgr::Unit", evicts the LRU when full
 8051d980 shape_item_view_lists_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocShapeItemViewLists: (item, allocator) +0x78: a submesh run list per view
@@ -1338,6 +1339,7 @@
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
 8098dc60 agl_scissor_set                  # libs/include/agl/agl_DrawRecord.h agl::record::SetScissor (GUEST_REPLACE): (viewport, holder, buffer) draw_viewport_scissor's pixel rectangle as the scissor alone
 809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
+809bde10 model_anim_controller_step       # libs/include/gsys/gsys_ShapeCull.h StepAnimController (GUEST_REPLACE): (controller, model, step s0) model_anim_step's body on a given controller: the three lists stepped (only applied on another model than its owner +8)
 809ca880 env_set_typed_object_e           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea2ac8]
 809ca980 probe_capture_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x2f00, &arg, context)
 809cb140 env_set_shadow_entry             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for the shadow entries' type [0x84ea2678]
@@ -2919,6 +2921,7 @@
 835ae660 model_init_heap_alloc            # libs/include/gsys/gsys_ModelInit.h ModelInitHeap::AllocOwn (GUEST_REPLACE): vt_model_init_heap +0: (heap, size, alignment) bumps +0x10 past the next multiple of the alignment
 835afb50 model_list_point_prepare       # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint
 835afcb0 group_calc_job                  # docs/graphics/injection.md "Where a pose crosses the seam": per group with g+0x241 bit 2: anim apply (g+0x243 bit 0), f_802d0ca0 (bit 1), per node (bit 2)
+835b16b0 anim_controller_construct        # libs/include/gsys/gsys_ShapeCull.h AnimController::Construct (GUEST_REPLACE): the 0x48-byte controller's vtable 0x84c289e8, its three lists empty, +0x40 rate 1.0, +0x44 flags 0x10 (enabled)
 835b1fb0 model_instance_construct         # libs/src/gsys/gsys_ModelInstance.cpp ConstructModelInstance (0x98 bytes)
 835b2190 cull_instance_lod_nibble_store   # hr/port/cull_visible.cpp: (I, lod, view) the view's LOD into the nibble of [I+0x6c] at (parity<<4)+4·view, sets I+0x86 bit 5 on a change
 835b21f0 cull_instance_lod_flush          # libs/src/gsys/gsys_ModelViews.cpp FlushInstanceLod: (I) when I+0x86 bit 5, I+0x6c into the shape block's member 8 of the current copy of [I+0x10], flushed; I+0x78's copy bits (0x4000000, 0x100, 0x100000000000) by the copy, bit 5 cleared; the per-view instance cull's last-view entries

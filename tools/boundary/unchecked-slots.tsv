@@ -33,7 +33,10 @@ gsys::DepthPickItem::SetRecord	0x48	gpu_result_block_b_read+0x180
 gsys::DepthPickItem::SetWord	0x18	gpu_result_block_b_read+0x1d0
 gsys::EnvObject::Cast	0x58	job_list_build_b+0x15c
 gsys::FoliageParamArray::GetOwnElement	0x78	vegetation_shootbranch_params+0x1a84,vegetation_flower_params+0xe70
-gsys::ModelResourceEndListener::OnResourceEnd	0x8	model_resource_destruct+0xf0
+gsys::ModelInstanceListener::OnInstanceSetCreated	0x78	instance_set_init+0x10c
+gsys::ModelInstanceListener::OnMaterialSetUp	0x38	model_shape_flags_from_material+0x7c8
+gsys::ModelInstanceListener::OnResourceEnd	0x8	model_resource_destruct+0xf0
+gsys::ModelInstanceListener::OnUnitMade	0x90	model_unit_init+0x9e4
 gsys::ModelResourceObject::Destruct	0x0	model_resource_destruct+0x120
 gsys::ModelResourceObserver::OnResourceEnd	0x8	model_resource_destruct+0x1b0
 gsys::NamedFlagObject::GetReadyCount	0x20	blocks_effects_view+0xb8c

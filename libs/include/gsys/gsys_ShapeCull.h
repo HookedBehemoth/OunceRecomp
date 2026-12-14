@@ -76,7 +76,10 @@ constexpr s32 kEnabledBit = 4;
 }  // namespace AnimFlag
 
 struct AnimController {
-    u8 reserved00[8] = {};
+    /// Empty, at rate 1 and enabled (anim_controller_construct)
+    GUEST_REPLACE(anim_controller_construct) void Construct();
+
+    const void* pVtable = nullptr;           // +0x00: engine::pAnimControllerVtable
     const ModelUnit* pOwner = nullptr;       // +0x08: the model that steps the frames
     s32 list0Count = 0;                      // +0x10: skeletal animations
     s32 list0Capacity = 0;
@@ -131,6 +134,9 @@ constexpr s32 kAddOffsetBit = 8;
 /// The models' default animation step (the controller's three lists, by the time step) and shape sphere update (each
 /// listed shape's world sphere and box, their union the model's sphere)
 void StepModelAnim(ModelUnit& model, f32 timeStep);
+/// The controller's three lists stepped on the model by timeStep times its rate (the lists of another model only
+/// applied), when it is enabled
+GUEST_REPLACE(model_anim_controller_step) void StepAnimController(AnimController* pController, ModelUnit* pModel, f32 timeStep);
 void UpdateModelShapeSpheres(ModelUnit& model);
 
 /// The units' default block update (the billboard and LOD words, the unit placements, the shapes' instance lists and

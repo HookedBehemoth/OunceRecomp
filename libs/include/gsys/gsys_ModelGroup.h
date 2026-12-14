@@ -187,6 +187,7 @@ nn::util::MatrixRowMajor4x3f GetUnitBoneMatrix(const ModelUnit& unit, s32 bone);
 ModelUnit* CastModelUnit(ModelUnit* pUnit);                // null: another kind of model
 void ApplyGroupAnimation(ModelGroup& group);               // group_anim_apply_job
 void UpdateGroupListener(ModelGroup& group, ModelGroupListener* pListener);
-void PrepareUnitPoints(ModelUnit& unit);                   // model_unit_spheres_prepare
+/// The unit's shapes' world spheres and their union, when its own sphere is out of date (UpdateShapeSpheres)
+GUEST_REPLACE(model_unit_spheres_prepare) void PrepareUnitPoints(ModelUnit& unit);
 
 }  // namespace gsys

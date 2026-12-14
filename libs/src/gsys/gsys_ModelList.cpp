@@ -2,6 +2,7 @@
 
 #include "gsys/gsys_ModelActorInfo.h"
 #include "gsys/gsys_ModelComponent.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
@@ -149,11 +150,12 @@ void WriteModelListBounds(ModelList& list, const f32 (&box)[6], const f32 (&row4
     });
 }
 
+void PrepareUnitPoints(ModelUnit& unit) {
+    if (unit.NeedsShapeSpheres()) unit.UpdateShapeSpheres();
+}
+
 void PrepareModelPoint(ModelList& list) {
-    for (s32 i = 0; i < list.pointUnitCount; ++i) {
-        ModelUnit& model = *list.pPointUnits[i].pPrepare;
-        if (model.NeedsShapeSpheres()) model.UpdateShapeSpheres();
-    }
+    for (s32 i = 0; i < list.pointUnitCount; ++i) PrepareUnitPoints(*list.pPointUnits[i].pPrepare);
 }
 
 void SetModelActorInfo(PassUnit& unit) {

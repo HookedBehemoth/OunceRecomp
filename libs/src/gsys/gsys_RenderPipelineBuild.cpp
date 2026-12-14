@@ -11,6 +11,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_ModelGroup.h"
+#include "gsys/gsys_ModelInit.h"
 #include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Reflection.h"
@@ -511,12 +512,13 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(unit, false, &context);
 
     // The scene's material unit, of the options' model resource
-    ModelInitRecordOfGame record;
+    ModelInitRecord record;
     record.copyCount = -1;
-    record.unk10 = 0;
-    record.unk20 = 0;
-    record.unk18 = 1;
-    record.unk1a = 1;
+    record.pAnim = nullptr;
+    record.pInstancing = nullptr;
+    record.autoAnims = 1;
+    record.viewLists = 1;
+    record.previousBlocks = 0;
     PictureSettings* pResources = s_pPictureSettings;
     EnvFileName& sceneName = const_cast<RenderOptions*>(pOptions)->sceneModelName;
     sceneName.pBuffer[sceneName.size - 1] = '\0';
@@ -525,10 +527,10 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     sceneName.pBuffer[sceneName.size - 1] = '\0';
     nameArg.length = sceneName.pBuffer != nullptr ? static_cast<u32>(std::strlen(sceneName.pBuffer)) : 0;
     nameArg.reserved0c = 0;
-    record.pRes = FindModelResource(pResources, &nameArg);
+    record.pRes = static_cast<const nn::g3d::ResModel*>(FindModelResource(pResources, &nameArg));
     if (record.pRes != nullptr) {
         record.viewCount = args.viewCount;
-        record.unk19 = 0;
+        record.reserved19 = 0;
         auto* pUnit = static_cast<ModelUnitOfGame*>(Alloc(context, sizeof(ModelUnitOfGame)));
         ConstructUnitHead(*pUnit);
         std::memset(pUnit->zeroedC8, 0, sizeof(pUnit->zeroedC8));
@@ -551,7 +553,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
         pUnit->unk2dc = 0.1f;
         pUnit->cullFlags |= kUnitCullFlagsModel;
         pObject3308 = reinterpret_cast<const PipelineObject3308*>(pUnit);
-        InitModelUnitOfGame(pUnit, &record, &context, &context);
+        InitModelUnit(reinterpret_cast<ModelUnit*>(pUnit), &record, &context);
         pUnit->cullFlags &= ~kUnitCullFlagUnk3;
         ModelUnit& sceneUnit = *reinterpret_cast<ModelUnit*>(pUnit);
         const s32 materialCount = sceneUnit.GetMaterialCount();

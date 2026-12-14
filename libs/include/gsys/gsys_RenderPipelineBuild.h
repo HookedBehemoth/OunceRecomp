@@ -97,20 +97,6 @@ struct ProbeCaptureArg {
 static_assert(NN_OFFSETOF(ProbeCaptureArg, pObject38e0) == 0x38);
 static_assert(NN_OFFSETOF(ProbeCaptureArg, probeClusters) == 0x58);
 
-/// model_unit_init's record as the game lays it out
-struct ModelInitRecordOfGame {
-    const void* pRes = nullptr;           // +0x00: the model resource
-    s32 viewCount = 0;                    // +0x08
-    s32 copyCount = -1;                   // +0x0c
-    u64 unk10 = 0;                        // +0x10
-    u8 unk18 = 0;                         // +0x18
-    u8 unk19 = 0;
-    u16 unk1a = 0;                        // +0x1a
-    u32 unk1c = 0;                        // +0x1c: (left over from the views' setup in the game's stack)
-    u64 unk20 = 0;                        // +0x20
-};
-static_assert(sizeof(ModelInitRecordOfGame) == 0x28);
-
 /// The vfx queue set's name and pipeline (vfx_queue_set_create's x2)
 struct VfxQueueSetName {
     const char* pName = nullptr;
@@ -169,8 +155,6 @@ GUEST_CALL(pipeline_effects_create) void CreatePipelineEffects(PipelineEffects* 
 GUEST_CALL(pipeline_unit_init) void InitPipelineUnit(RenderPipeline* pPipeline, s32 kind, s32 viewCount,
                                                      SetupAllocContext* pContext);
 GUEST_CALL(model_resource_find) const void* FindModelResource(PictureSettings* pList, const ResourceNameArg* pName);
-GUEST_CALL(model_unit_init) void InitModelUnitOfGame(void* pUnit, const ModelInitRecordOfGame* pRecord,
-                                                     SetupAllocContext* pEnv, SetupAllocContext* pContext);
 GUEST_CALL(item_renderer_scene_unit_set) void SetItemRendererSceneUnit(ViewItemRenderer* pRenderer, const void* pUnit);
 GUEST_CALL(job_list_capacity) void SetJobListCapacity(u32* pEntryLimit, s32 count, sead::Heap* pHeap);
 

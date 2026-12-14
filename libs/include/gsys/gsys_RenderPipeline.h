@@ -6,6 +6,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GpuEvent.h"
+#include "agl/agl_TextureData.h"
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_DynamicResolution.h"
@@ -1973,7 +1974,9 @@ struct RenderPipelineManager {
     u8 reserved088[0x98 - 0x88] = {};
     u32 nextGroupId = 0;                          // +0x98: the material groups' id counter (ModelGroup::AddNode)
     u32 instanceSerial = 0;                       // +0x9c: the next model instance's serial (shape block member 6)
-    u8 reserved0a0[0x1d0 - 0xa0] = {};
+    u8 reserved0a0[0x1a8 - 0xa0] = {};
+    agl::TextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
+    u8 reserved1a9[0x1d0 - 0x1a9] = {};
     u32 singleSteps = 0;                          // +0x1d0: SingleStep_* claimed
     u32 unk1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
@@ -2017,6 +2020,7 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, pMaterialListener) == 0x40);
 static_assert(NN_OFFSETOF(RenderPipelineManager, pInstanceListener) == 0x50);
 static_assert(NN_OFFSETOF(RenderPipelineManager, dynamicResolution) == 0x58);
 static_assert(NN_OFFSETOF(RenderPipelineManager, nextGroupId) == 0x98);
+static_assert(NN_OFFSETOF(RenderPipelineManager, textureUser) == 0x1a8);
 static_assert(NN_OFFSETOF(RenderPipelineManager, instanceSerial) == 0x9c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, singleSteps) == 0x1d0);
 static_assert(NN_OFFSETOF(RenderPipelineManager, visibleHeadsDone) == 0x208);

@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TexResMgr.h"
+#include "gsys/gsys_ModelAnims.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_OffsetList.h"
 
@@ -45,13 +46,6 @@ struct GUEST_CLASS() ModelResourceObserver {
     const void* pVtable;
 };
 
-/// The pipeline manager's instance listener as the resource's end calls it (its second virtual, with the resource)
-struct GUEST_CLASS() ModelResourceEndListener {
-    GUEST_VIRTUAL(0x8) void OnResourceEnd(ModelResource* pResource);
-
-    const void* pVtable;
-};
-
 /// An object the resource made, ended through its first virtual
 struct GUEST_CLASS() ModelResourceObject {
     GUEST_VIRTUAL(0x0) void Destruct();
@@ -59,10 +53,23 @@ struct GUEST_CLASS() ModelResourceObject {
     const void* pVtable;
 };
 
-/// One of the resource's model objects (0x430 bytes, one for each model of the file)
+struct ModelUnit;
+
+/// One of the resource's model objects (0x430 bytes, one for each model of the file; its model's pUserPtr)
 struct ModelResourceModel : ModelResourceObject {
-    u8 unk008[0x430 - 0x8];
+    ModelResource* pResource;              // +0x008: the resource it is of
+    u8 reserved010[0x38 - 0x10];
+    ModelAutoAnims autoAnims;              // +0x038: the animations its units play by themselves
+    u8 reserved3d0[0x3f0 - 0x3d0];             // +0x3d0: its file's name first
+    u32 blockPoolExtra;                    // +0x3f0: added to a unit's blocks' least pool size (meaning unknown)
+    u8 reserved3f4[4];
+    nn::os::MutexType mutex;               // +0x3f8: its units' list's
+    sead::OffsetList<ModelUnit> units;     // +0x418: the units made of it
 };
+static_assert(NN_OFFSETOF(ModelResourceModel, autoAnims) == 0x38);
+static_assert(NN_OFFSETOF(ModelResourceModel, blockPoolExtra) == 0x3f0);
+static_assert(NN_OFFSETOF(ModelResourceModel, mutex) == 0x3f8);
+static_assert(NN_OFFSETOF(ModelResourceModel, units) == 0x418);
 static_assert(sizeof(ModelResourceModel) == 0x430);
 
 /// One of its parts (0x38 bytes)
@@ -72,7 +79,10 @@ struct ModelResourcePart : ModelResourceObject {
 static_assert(sizeof(ModelResourcePart) == 0x38);
 
 struct ModelResource {
-    static constexpr u8 Flag_TexturesHeld = 1u << 6;   // flags2ac: its textures are held in the texture manager
+    enum Flag : u8 {
+        Flag_UnitSetting = 1u << 1,    // a setting its units take (SetupUnitFlag::ModelSetting; meaning unknown)
+        Flag_TexturesHeld = 1u << 6,   // its textures are held in the texture manager
+    };
 
     const void* pVirtuals;                 // +0x000: engine::pModelResourceVirtuals
     const void* pSecondVirtuals;           // +0x008: engine::pModelResourceSecondVirtuals
