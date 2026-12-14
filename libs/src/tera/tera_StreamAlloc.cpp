@@ -212,9 +212,9 @@ bool StreamManager::RemoveHeaps(StreamHeaps* group) {
     if (group != nullptr) {
         if (group->whole != nullptr) {
             agl::ResourceHeapMemory& memory = group->memory;
-            if ((memory.flags & agl::ResourceHeapMemory::Flag_PoolMade) != 0) {
+            if (NN_UTIL_HAS_ANY(memory.flags, agl::ResourceHeapMemory::Flag::PoolMade)) {
                 memory.block.Release();
-                memory.flags &= static_cast<u8>(~(agl::ResourceHeapMemory::Flag_PoolMade | agl::ResourceHeapMemory::Flag_NoPool));
+                memory.flags = memory.flags & ~(agl::ResourceHeapMemory::Flag::PoolMade | agl::ResourceHeapMemory::Flag::NoPool);
             }
             group->frame->unk_20();
             group->whole->FreeStorage(group->frame);

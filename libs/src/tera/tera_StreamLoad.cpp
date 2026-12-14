@@ -61,7 +61,7 @@ void StreamMemory::SetOwner(u32 offset) {
 
 void StreamTexture::ClearMemory() {
     if (cpu.memory != nullptr) std::memset(cpu.memory, 0, static_cast<usize>(cpu.size));
-    if (gpu.memory != nullptr && (gpu_heaps->memory.flags & StreamHeaps::Flag_GpuOnly) == 0) {
+    if (gpu.memory != nullptr && !NN_UTIL_HAS_ANY(gpu_heaps->memory.flags, agl::ResourceHeapMemoryFlag::NoPool)) {   // (no pool: the CPU cannot write the GPU memory)
         std::memset(gpu.memory, 0, static_cast<usize>(gpu.size));
     }
 }

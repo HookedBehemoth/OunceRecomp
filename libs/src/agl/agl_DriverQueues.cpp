@@ -139,7 +139,7 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
     desc.size = static_cast<u64>(static_cast<s64>(madeCount));
     desc.pHeap = pHeap;
     desc.alignment = kSyncEventWordSize;
-    desc.kind = detail::MemoryAttribute_SyncEvents;
+    desc.kind = nn::util::ToUnderlying(detail::MemoryAttribute::SyncEvents);
     desc.pName = "agl::driver::QueueArray(SyncEvent)";
     AllocGPUMemBlockOfKind(syncEventMemory, desc, kSyncEventWordSize);
     for (s32 i = 0; i < syncEventCount; ++i) {

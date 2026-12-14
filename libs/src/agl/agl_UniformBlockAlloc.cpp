@@ -27,7 +27,7 @@ void GPUMemBlockBase::Construct(const void* pVirtuals, void* pHeap) {
     m_pListPrev = nullptr;
     m_Size = 0;
     m_Kind = 0;
-    m_Flags = 0;
+    m_Flags = Flag::None;
 }
 
 void UniformBlock::SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements) {

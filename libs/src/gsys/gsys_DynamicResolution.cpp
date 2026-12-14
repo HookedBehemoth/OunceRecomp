@@ -101,10 +101,10 @@ void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
     desc.size = static_cast<u64>(static_cast<s64>(count * 3));
     desc.pHeap = pHeap;
     desc.alignment = kReportSize;
-    desc.kind = agl::detail::MemoryAttribute_GpuTimestamps;
+    desc.kind = nn::util::ToUnderlying(agl::detail::MemoryAttribute::GpuTimestamps);
     desc.pName = "agl::perf::GPUTimeStampArray";
     memory.Allocate(desc, kCopies);
-    memory.SetKind(agl::detail::MemoryAttribute_GpuTimestamps);
+    memory.SetKind(nn::util::ToUnderlying(agl::detail::MemoryAttribute::GpuTimestamps));
     agl::detail::MemoryPool* pPool = memory.GetMemoryPool();
     NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();

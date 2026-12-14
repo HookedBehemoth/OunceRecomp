@@ -42,13 +42,13 @@ u32 MemoryPoolFlagsOf(u32 attributes) {
                                                                   : MemoryPoolProperty_CpuCached | MemoryPoolProperty_GpuCached;
     if ((attributes & ~settings.gpuUncachedAttributes) != 0) flags = MemoryPoolProperty_CpuCached | MemoryPoolProperty_GpuCached;
     if ((settings.cpuUncachedAttributes & attributes) != 0) flags = (flags & kGpuCaching) | MemoryPoolProperty_CpuUncached;
-    if ((attributes & MemoryAttribute_Compressible) != 0) {
+    if ((attributes & nn::util::ToUnderlying(MemoryAttribute::Compressible)) != 0) {
         const u32 cpu = (GetRenderManager().barrierExtent & kCompressibleCpuCached) != 0 ? MemoryPoolProperty_CpuCached
                                                                                        : MemoryPoolProperty_CpuInvisible;
         flags = (flags & kGpuCaching) | cpu | MemoryPoolProperty_Compressible;
     }
-    if ((attributes & MemoryAttribute_CpuCached) != 0) flags = (flags & 0xf8u) | MemoryPoolProperty_CpuCached;
-    if ((attributes & MemoryAttribute_Physical) != 0) flags = kPhysicalPoolFlags;
+    if ((attributes & nn::util::ToUnderlying(MemoryAttribute::CpuCached)) != 0) flags = (flags & 0xf8u) | MemoryPoolProperty_CpuCached;
+    if ((attributes & nn::util::ToUnderlying(MemoryAttribute::Physical)) != 0) flags = kPhysicalPoolFlags;
     return flags;
 }
 
@@ -61,7 +61,7 @@ void MemoryPool::Make(void* pStorage, u64 size, u32 builderFlags, u32 flags) {
     // (the result not looked at, as the game does not)
     gfx.MemoryPoolInitialize(&m_NvnMemoryPool, &builder.object);
     m_pCpuAddress = gfx.MemoryPoolMap(&m_NvnMemoryPool);
-    m_Flags = flags | Flag_Initialized;
+    m_Flags = flags | nn::util::ToUnderlying(Flag::Initialized);
     m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
 }
 
@@ -80,7 +80,7 @@ void MemoryPool::MakeVirtual(u64 size, u32 flags, MemoryPool* pPhysical, u32 sto
                                  nn::gfx::NvnMemoryPoolFlags::Virtual | nn::gfx::NvnMemoryPoolFlags::CpuNoAccess, nullptr,
                              size);
     gfx.MemoryPoolInitialize(&m_NvnMemoryPool, &builder.object);
-    m_Flags = flags | Flag_Initialized;
+    m_Flags = flags | nn::util::ToUnderlying(Flag::Initialized);
     m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
     // (an NVNmappingRequest: the physical pool and offset, the virtual offset, the size, the storage class; its last
     // four bytes not written)
@@ -102,26 +102,27 @@ void MemoryPool::MakeVirtual(u64 size, u32 flags, MemoryPool* pPhysical, u32 sto
 void MemoryPool::Finalize() {
     nn::gfx::GetResourceBackend().MemoryPoolFinalize(&m_NvnMemoryPool);
     m_Serial = 0;
-    m_Flags &= ~Flag_Initialized;
+    m_Flags &= ~nn::util::ToUnderlying(Flag::Initialized);
 }
 
 // ubo_heap_block_alloc
 bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment, u32 attributes,
-                                   u64 minPoolSize, const char* pName, u32 poolFlags) {
+                                   u64 minPoolSize, const char* pName, MemoryPoolCreateFlag poolFlags) {
     const u64 poolSize = nn::util::AlignUp(size, kPoolPage);
     // (the alignment's magnitude rounded up to pages in 32 bits, its sign kept)
     const u32 magnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
     const u32 pageMagnitude = (magnitude + static_cast<u32>(kPoolPage) - 1) & 0x7ffff000u;
     const s32 poolAlignment = static_cast<s32>(alignment < 0 ? 0u - pageMagnitude : pageMagnitude);
-    const u8 ownerFlags = flags;
+    const Flag ownerFlags = flags;
     MemoryPoolRequest request;
     request.nvnFlags = MemoryPoolFlagsOf(attributes);
     request.unit = (attributes & kLargeUnitAttributes) != 0 ? kLargeUnit : kSmallUnit;
-    request.shares = (ownerFlags & Flag_Shares) != 0;
-    if ((ownerFlags & Flag_OwnPools) == 0) {
+    request.shares = NN_UTIL_HAS_ANY(ownerFlags, Flag::Shares);
+    if (!NN_UTIL_HAS_ANY(ownerFlags, Flag::OwnPools)) {
         MemoryPoolHeapGroup* pGroup = LockGroup(pHeap);
         const u64 poolMinimum = minPoolSize != 0 ? minPoolSize : this->minPoolSize;
-        const u32 createFlags = (poolFlags & ~PoolFlagsOfMgr) | ((static_cast<u32>(flags) >> PoolFlagsShift) & PoolFlagsOfMgr);
+        const MemoryPoolCreateFlag createFlags =
+            (poolFlags & ~PoolFlagsOfMgr) | (static_cast<MemoryPoolCreateFlag>(static_cast<u32>(flags) >> PoolFlagsShift) & PoolFlagsOfMgr);
         engine::BeginPoolRole(engine::PoolRole::Heap, "gpu_pool_create");
         const u32 made = pGroup->CreateBlock(block, poolSize, poolAlignment, size, alignment, poolMinimum, request, pName,
                                              createFlags);
@@ -148,7 +149,7 @@ void MemoryPoolHeap::LinkBlock(GPUMemBlockBase& block) { m_Blocks.pushBack(&bloc
 
 void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size, u64 blockSize,
                           const MemoryPoolRequest& request) {
-    constexpr u32 kSizedFlags = Flag_SkipStorageCalls | Flag_HasRoom;
+    constexpr Flag kSizedFlags = Flag::SkipStorageCalls | Flag::HasRoom;
     m_pGroup = pGroup;
     m_pStorage = pStorage;
     m_MemoryPool.Reset();
@@ -159,10 +160,10 @@ void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size,
     // (the node offset -1 until the class's own is set)
     m_Blocks.init(-1);
     m_Size = size;
-    m_Flags = blockSize == 0 ? kSizedFlags | Flag_NoBlockSize : kSizedFlags;
+    m_Flags = blockSize == 0 ? kSizedFlags | Flag::NoBlockSize : kSizedFlags;
     // (the game's empty name, which the caller's replaces before anything reads it, is not stored)
     m_MemoryPool.Initialize(pStorage, size, request);
-    // (Flag_SkipStorageCalls is set: gpu_pool_storage_attach, an empty function, is not called)
+    // (Flag::SkipStorageCalls is set: gpu_pool_storage_attach, an empty function, is not called)
 }
 
 // gpu_pool_heap_finalize
@@ -174,7 +175,7 @@ void MemoryPoolHeap::Finalize() {
     }
     if (m_MemoryPool.IsInitialized()) m_MemoryPool.Finalize();
     if (m_pStorage == nullptr) return;
-    // (gpu_pool_storage_detach, an empty function, only without Flag_SkipStorageCalls)
+    // (gpu_pool_storage_detach, an empty function, only without Flag::SkipStorageCalls)
     pHeap->Free(m_pStorage);
     m_pStorage = nullptr;
 }
@@ -197,7 +198,7 @@ void MemoryPoolHeapGroup::TrackPeak() {
 
 // gpu_pool_create
 u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size, s32 alignment,
-                                     u64 minPoolSize, const MemoryPoolRequest& request, const char* pName, u32 flags) {
+                                     u64 minPoolSize, const MemoryPoolRequest& request, const char* pName, MemoryPoolCreateFlag flags) {
     // (the blocks' node in a GPUMemBlockBase)
     constexpr s32 kBlockNodeOffset = 0x20;
     constexpr u32 kFlagsCompared = 0x7fffffffu;
@@ -205,7 +206,7 @@ u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 p
     constexpr u32 kMinimumBlockShift = 6;
     const u32 alignmentMagnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
     nn::os::MutexType* pLocked = LockIfEnabled();
-    const bool shares = (m_SharesPools & 1) != 0 && request.shares && (flags & CreateFlag_Private) == 0;
+    const bool shares = (m_SharesPools & 1) != 0 && request.shares && !NN_UTIL_HAS_ANY(flags, MemoryPoolCreateFlag::Private);
     if (shares && !m_PoolsWithRoom.empty()) {
         // the fullest pool of the request's flags the block fits in (the ranged class's functions inlined by the game)
         u64 fewestUnits = ~u64{0};
@@ -219,8 +220,8 @@ u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 p
         }
         if (pBest != nullptr) {
             block.SetUp(pBest->Alloc(size, alignmentMagnitude), size, &pBest->m_MemoryPool);
-            if ((pBest->m_Flags & MemoryPoolHeap::Flag_HasRoom) == 0) m_PoolsWithRoom.erase(pBest);
-            if ((flags & CreateFlag_TrackPeak) != 0) TrackPeak();
+            if (!NN_UTIL_HAS_ANY(pBest->m_Flags, MemoryPoolHeapFlag::HasRoom)) m_PoolsWithRoom.erase(pBest);
+            if (NN_UTIL_HAS_ANY(flags, MemoryPoolCreateFlag::TrackPeak)) TrackPeak();
             if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
             return 1;
         }
@@ -294,15 +295,15 @@ u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 p
         pRanged->m_FreeUnits = records != 0 ? maxAllocatable / records : 0;
         pPool = pRanged;
     }
-    if (!shares) pPool->m_Flags |= MemoryPoolHeap::Flag_NotShared;
+    if (!shares) pPool->m_Flags = pPool->m_Flags | MemoryPoolHeapFlag::NotShared;
     pPool->m_pName = pName;
     block.SetUp(pPool->Alloc(size, alignmentMagnitude), size, &pPool->m_MemoryPool);
     // (the group's lock taken again for its lists)
     nn::os::MutexType* pListLock = LockIfEnabled();
     m_Pools.pushBack(pPool);
-    if ((pPool->m_Flags & MemoryPoolHeap::Flag_HasRoom) != 0) m_PoolsWithRoom.pushBack(pPool);
+    if (NN_UTIL_HAS_ANY(pPool->m_Flags, MemoryPoolHeapFlag::HasRoom)) m_PoolsWithRoom.pushBack(pPool);
     if (pListLock != nullptr) nn::os::UnlockMutex(pListLock);
-    if ((flags & CreateFlag_TrackPeak) != 0) TrackPeak();
+    if (NN_UTIL_HAS_ANY(flags, MemoryPoolCreateFlag::TrackPeak)) TrackPeak();
     if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
     return 1;
 }
@@ -315,7 +316,7 @@ void GPUMemBlockBase::SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemory
     m_pMemory = pMemory;
     m_pMemoryPool = pMemoryPool;
     if (pMemoryPool == nullptr) return;
-    m_Flags |= Flag_HasPool;
+    m_Flags = m_Flags | Flag::HasPool;
     const detail::MemoryPoolHeap* pOwner = pMemoryPool->GetHeap();
     const s64 offset = pOwner != nullptr ? static_cast<u8*>(pMemory) - static_cast<const u8*>(pOwner->GetStorage()) : 0;
     nn::gfx::GetResourceBackend().MemoryPoolFlushMappedRange(pMemoryPool->GetNvnMemoryPool(), offset, size);
@@ -343,13 +344,13 @@ void GPUMemBlockBase::CreateVirtualPool(u64 size, void* pHeap, u32 attributes, c
     engine::BeginPoolRole(engine::PoolRole::Images, "dta_virtual_pool_create");
     pPool->MakeVirtual(size, flags, physical.pBlock->GetMemoryPool(), storageClass);
     engine::EndPoolRole();
-    m_Flags |= Flag_OwnsPool;
+    m_Flags = m_Flags | Flag::OwnsPool;
 }
 
 // agl_res_memory_pool_create
 void ResourceHeapMemory::CreatePool() {
-    constexpr u32 kPoolAttributes = detail::MemoryAttribute_CpuCached;
-    if ((flags & Flag_PoolMade) != 0) return;
+    constexpr u32 kPoolAttributes = nn::util::ToUnderlying(detail::MemoryAttribute::CpuCached);
+    if (NN_UTIL_HAS_ANY(flags, Flag::PoolMade)) return;
     std::memset(poolPlace, 0, sizeof(poolPlace));
     // (never bound: the host reads it alone)
     engine::BeginPoolRole(engine::PoolRole::Host, "agl_res_memory_pool_create");
@@ -360,11 +361,11 @@ void ResourceHeapMemory::CreatePool() {
     detail::MemoryPool* pPool = block.GetMemoryPool();
     void* pBase = pPool != nullptr && pPool->GetHeap() != nullptr ? pPool->GetHeap()->GetStorage() : block.GetMemory();
     gfxPool.Attach(pPool->GetNvnMemoryPool(), pBase);
-    // (bit 1 of the flags: the block's Flag_HasPool, inverted)
-    flags = static_cast<u8>((((block.GetFlags() >> 2) & Flag_NoPool) | (flags & ~Flag_NoPool)) ^ Flag_NoPool);
+    // (bit 1 of the flags: the block's Flag::HasPool, inverted)
+    flags = static_cast<Flag>((((nn::util::ToUnderlying(block.GetFlags()) >> 2) & nn::util::ToUnderlying(Flag::NoPool)) | (nn::util::ToUnderlying(flags) & ~nn::util::ToUnderlying(Flag::NoPool))) ^ nn::util::ToUnderlying(Flag::NoPool));
     // (its answer dropped)
     nn::gfx::GetResourceBackend().MemoryPoolGetBufferAddress(block.GetMemoryPool()->GetNvnMemoryPool());
-    flags |= Flag_PoolMade;
+    flags = flags | Flag::PoolMade;
 }
 
 void GPUMemBlockBase::DeleteOwnPool() {
@@ -380,10 +381,10 @@ void GPUMemBlockBase::DeleteOwnPool() {
 
 // f_80f6cbb0
 void GPUMemBlockBase::FreeOwnPool() {
-    if ((m_Flags & Flag_OwnsPool) == 0) return;
+    if (!NN_UTIL_HAS_ANY(m_Flags, Flag::OwnsPool)) return;
     DeleteOwnPool();
     m_pMemoryPool = nullptr;
-    m_Flags &= static_cast<u8>(~Flag_OwnsPool);
+    m_Flags = m_Flags & ~Flag::OwnsPool;
 }
 
 // ubo_object_block_alloc
@@ -392,7 +393,8 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     Clear();
     if (desc.size == 0) return true;
     auto* pHeap = desc.pHeap != nullptr ? static_cast<sead::Heap*>(desc.pHeap) : sead::GetCurrentHeap();
-    const u32 poolFlags = static_cast<u32>(desc.unk28) & 1u;
+    const detail::MemoryPoolCreateFlag poolFlags =
+        static_cast<detail::MemoryPoolCreateFlag>(static_cast<u32>(desc.unk28) & nn::util::ToUnderlying(detail::MemoryPoolCreateFlag::Private));
     if (!detail::s_pMemoryPoolHeapMgr->AllocBlock(*this, pHeap, desc.size * static_cast<u64>(copies),
                                                   static_cast<s32>(desc.alignment), desc.kind,
                                                   desc.minPoolSize, desc.pName, poolFlags)) {
@@ -404,7 +406,7 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
 
 // gpu_mem_block_free
 void GPUMemBlockBase::Free() {
-    if ((m_Flags & Flag_4) != 0) {
+    if (NN_UTIL_HAS_ANY(m_Flags, Flag::MemoryNotOwned)) {
         Reset();
         return;
     }
@@ -417,7 +419,7 @@ void GPUMemBlockBase::Free() {
     } else {
         // (a block with memory and no pool is not expected: the game reads the null pool's flags here)
         if (pPool->IsInitialized()) pPool->Finalize();
-        if ((m_Flags & (Flag_PoolInPlace | Flag_OwnsPool)) == 0 && m_pMemory != nullptr) DeleteObject(m_pMemory, 1);
+        if (!NN_UTIL_HAS_ANY(m_Flags, Flag::PoolInPlace | Flag::OwnsPool) && m_pMemory != nullptr) DeleteObject(m_pMemory, 1);
     }
     FreeOwnPool();
     Clear();
@@ -439,7 +441,7 @@ void GPUMemBlockBase::Destruct() {
 void GameGPUMemBlock::Delete() {
     *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
     Release();
-    if ((GetFlags() & Flag_OwnsPool) != 0) DeleteOwnPool();
+    if (NN_UTIL_HAS_ANY(GetFlags(), Flag::OwnsPool)) DeleteOwnPool();
     DeleteObject(this, sizeof(GPUMemBlockBase));
 }
 
@@ -452,7 +454,7 @@ void GPUMemBlockBase::CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u
     m_pMemory = nullptr;
     m_pMemoryPool = nullptr;
     m_Kind = 0;
-    m_Flags &= static_cast<u8>(~(Flag_PoolInPlace | Flag_4 | Flag_HasPool));
+    m_Flags = m_Flags & ~(Flag::PoolInPlace | Flag::MemoryNotOwned | Flag::HasPool);
     if (size != 0) {
         m_pMemory = pMemory;
         m_Size = size;
@@ -462,7 +464,7 @@ void GPUMemBlockBase::CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u
         m_pMemoryPool = pPool;
         const u32 flags = detail::MemoryPoolFlagsOf(attributes);
         pPool->Make(m_pMemory, size, flags, flags);
-        m_Flags |= Flag_PoolInPlace | Flag_HasPool;
+        m_Flags = m_Flags | Flag::PoolInPlace | Flag::HasPool;
     }
     engine::EndPoolRole();
 }
