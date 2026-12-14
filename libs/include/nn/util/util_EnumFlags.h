@@ -52,6 +52,16 @@ constexpr bool IsNone(E value) {
     return ToUnderlying(value) == 0;
 }
 
+/// The value with the mask's bits set, or cleared
+template <typename E>
+    requires __is_enum(E)
+constexpr E WithFlags(E value, E mask, bool on) {
+    using U = __underlying_type(E);
+    const U bits = ToUnderlying(value);
+    const U bit = ToUnderlying(mask);
+    return static_cast<E>(static_cast<U>((bits & ~bit) | (on ? bit : 0)));
+}
+
 }  // namespace nn::util
 
 /// HasAny without a call, for a test in a branch's condition that must compile as the integer test would

@@ -139,28 +139,31 @@ void SortMoves(HeapMoveJob** ppJobs, s32 count, const HeapMoveComparator& compar
     a[1] = pPlaced;
 }
 
-u8 Bit(u8 bits, u8 bit, bool on) { return static_cast<u8>((bits & ~bit) | (on ? bit : 0)); }
-
 /// The job's flags given its block's (locked, evictable, the two others)
-u8 JobFlagsOf(u8 jobFlags, u8 blockFlags) {
-    u8 flags = static_cast<u8>((jobFlags & ~(HeapMoveJob::Flag_Active | HeapMoveJob::Flag_Locked)) | HeapMoveJob::Flag_Active);
-    flags = Bit(flags, HeapMoveJob::Flag_Evictable, (blockFlags & HeapBlock::Flag_Evictable) != 0);
-    flags = Bit(flags, HeapMoveJob::Flag_Unk3, (blockFlags & HeapBlock::Flag_Unk2) != 0);
-    flags = Bit(flags, HeapMoveJob::Flag_Freed, (blockFlags & HeapBlock::Flag_Unk3) != 0);
+HeapMoveJobFlag JobFlagsOf(HeapMoveJobFlag jobFlags, HeapBlockFlag blockFlags) {
+    using JobFlag = HeapMoveJobFlag;
+    using nn::util::WithFlags;
+    JobFlag flags = (jobFlags & ~(JobFlag::Active | JobFlag::Locked)) | JobFlag::Active;
+    flags = WithFlags(flags, JobFlag::Evictable, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Evictable));
+    flags = WithFlags(flags, JobFlag::Unk3, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Unk2));
+    flags = WithFlags(flags, JobFlag::Freed, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Unk3));
     return flags;
 }
 
 /// A target block given its job's flags (the job's back)
 void GiveTarget(HeapBlock& target, const HeapMoveJob& job) {
     target.info.use.owner = job.owner;
-    target.flags = Bit(target.flags, HeapBlock::Flag_Unk3, (job.flags & HeapMoveJob::Flag_Freed) != 0);
-    target.flags = Bit(target.flags, HeapBlock::Flag_Evictable, (job.flags & HeapMoveJob::Flag_Evictable) != 0);
-    target.flags = Bit(target.flags, HeapBlock::Flag_Unk2, (job.flags & HeapMoveJob::Flag_Unk3) != 0);
+    using nn::util::WithFlags;
+    target.flags = WithFlags(target.flags, HeapBlockFlag::Unk3, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Freed));
+    target.flags = WithFlags(target.flags, HeapBlockFlag::Evictable, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Evictable));
+    target.flags = WithFlags(target.flags, HeapBlockFlag::Unk2, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Unk3));
     target.job = job.index;
 }
 
 void SetRecordActive(HeapMoveRecord& record, const HeapMoveJob& job) {
-    record.flags = static_cast<u8>((record.flags & 0xfc) | (job.flags & HeapMoveJob::Flag_Active));
+    // (the job's Active is the record's, the same bit)
+    record.flags = (record.flags & ~(HeapMoveRecordFlag::Active | HeapMoveRecordFlag::Applied)) |
+                   static_cast<HeapMoveRecordFlag>(nn::util::ToUnderlying(job.flags & HeapMoveJobFlag::Active));
 }
 
 void ReleaseHeap(HeapMover& mover, CompactibleHeap* pHeap) {
@@ -251,10 +254,10 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                 pFrom = pSecond;
                 toward = pSecond->address < pFirst->address ? 1 : 2;
                 decided = true;
-            } else if ((pLowFree->At(pLowFree->next)->flags & HeapBlock::Flag_Evictable) == 0) {
+            } else if (!NN_UTIL_HAS_ANY(pLowFree->At(pLowFree->next)->flags, HeapBlockFlag::Evictable)) {
                 toward = 1;
                 decided = true;
-            } else if ((pHighFree->At(pHighFree->prev)->flags & HeapBlock::Flag_Evictable) != 0) {
+            } else if (NN_UTIL_HAS_ANY(pHighFree->At(pHighFree->prev)->flags, HeapBlockFlag::Evictable)) {
                 toward = 2;
                 decided = true;
             }
@@ -335,7 +338,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                     job.lockedState = HeapMoveJob::State::Reserved;
                     job.pSource = p;
                     job.pTarget = nullptr;
-                    pJob->flags = static_cast<u8>((pJob->flags & 0xe0) | HeapMoveJob::Flag_Freed);
+                    pJob->flags = (pJob->flags & ~HeapMoveJob::AllFlags) | HeapMoveJobFlag::Freed;
                     pJob->index = static_cast<u8>(index + 1);
                     job.size = 0;
                     job.owner = 0;
@@ -354,7 +357,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                 bool candidate = true;
                 if (!(selection == 3 && !restarted)) {
                     const bool wanted = selection == 1 && !restarted;
-                    const bool evictable = (p->flags & HeapBlock::Flag_Evictable) != 0;
+                    const bool evictable = NN_UTIL_HAS_ANY(p->flags, HeapBlockFlag::Evictable);
                     if (toward == 2) {
                         candidate = fromEnd ? wanted : wanted == evictable;
                     } else if (toward == 1) {
@@ -362,10 +365,10 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                     }
                 }
                 if (candidate) {
-                    const u64 alignment = u64{1} << ((p->flags >> HeapBlock::AlignmentShift) + 1);
+                    const u64 alignment = u64{1} << ((static_cast<u8>(p->flags) >> HeapBlock::AlignmentShift) + 1);
                     const u64 payload = p->size - (static_cast<u64>(p->headPad) + p->info.use.tailPad);
                     const u64 need = payload + alignment;
-                    if ((p->flags & HeapBlock::Flag_Locked) == 0 && static_cast<s64>(work - need) >= 0) {
+                    if (!NN_UTIL_HAS_ANY(p->flags, HeapBlockFlag::Locked) && static_cast<s64>(work - need) >= 0) {
                         const u32 index = static_cast<u32>(mover.jobCount);
                         HeapMoveJob& job = mover.pJobs[index];
                         mover.jobCount = static_cast<s32>(index + 1);
@@ -386,7 +389,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                         job.pRecord = nullptr;
                         job.owner = p->info.use.owner;
                         // (placed from the end: a large one moving toward the end, a small evictable one)
-                        if (big ? down : (pJob->flags & HeapMoveJob::Flag_Evictable) != 0) pJob->alignment = -pJob->alignment;
+                        if (big ? down : NN_UTIL_HAS_ANY(pJob->flags, HeapMoveJobFlag::Evictable)) pJob->alignment = -pJob->alignment;
                         p->job = pJob->index;
                         work -= need;
                         if (mover.jobCapacity == mover.jobCount) break;
@@ -437,9 +440,9 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
     mover.records.mPtrNum = 0;
     for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
         HeapMoveJob& job = *mover.GetJob(i);
-        if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
         nn::os::LockMutex(&job.mutex);
-        if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
+        if (NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) {
             HeapMoveRecord* pRecord = mover.pFreeRecords;
             if (pRecord != nullptr) mover.pFreeRecords = *reinterpret_cast<HeapMoveRecord**>(pRecord);
             std::memset(static_cast<void*>(pRecord), 0, sizeof(HeapMoveRecord));
@@ -456,9 +459,9 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
     if ((mover.unkA4 & 1) != 0) {
         for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
             HeapMoveJob& job = *mover.GetJob(i);
-            if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+            if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
             nn::os::LockMutex(&job.mutex);
-            if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
+            if (NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) {
                 HeapMoveRecord& record = *job.pRecord;
                 record.state = 0;
                 record.oldAddress = job.pSource->address + job.pSource->headPad;
@@ -484,9 +487,9 @@ bool CompactibleHeap::MoveToWork() {
     u64 cursor = mover.workAddress;
     for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
         HeapMoveJob& job = *mover.GetJob(i);
-        if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
         nn::os::LockMutex(&job.mutex);
-        if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
+        if (NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) {
             const u64 mask = static_cast<u32>((job.alignment < 0 ? -job.alignment : job.alignment) - 1);
             job.workAddress = ((job.headerSize + cursor + mask) & ~mask) - job.headerSize;
             job.state = HeapMoveJob::State::ToWork;
@@ -501,9 +504,9 @@ bool CompactibleHeap::MoveToWork() {
     nn::os::LockMutex(&mover.recordMutex);
     for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
         HeapMoveJob& job = *mover.GetJob(i);
-        if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
         nn::os::LockMutex(&job.mutex);
-        if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
+        if (NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) {
             HeapMoveRecord& record = *job.pRecord;
             record.oldAddress = job.pSource->address + job.pSource->headPad;
             record.state = 1;
@@ -529,7 +532,7 @@ bool CompactibleHeap::MoveToTargets() {
     bool repeating = false;
     for (u32 i = 0; i != static_cast<u32>(mover.jobCount); ++i) {
         const HeapMoveJob& job = mover.pJobs[i];
-        if ((job.flags & HeapMoveJob::Flag_Active) == 0 || job.pSource == nullptr) continue;
+        if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active) || job.pSource == nullptr) continue;
         const s32 at = state.historyIndex;
         const u64 value = job.pSource->address - reinterpret_cast<u64>(this);
         state.history[at] = value;
@@ -578,7 +581,7 @@ bool CompactibleHeap::MoveToTargets() {
         mover.sortBuffer.mPtrNum = 0;
     } else {
         for (s32 i = 0; i != mover.jobCount; ++i) {
-            if ((~mover.pJobs[i].flags & (HeapMoveJob::Flag_Active | HeapMoveJob::Flag_Locked)) == 0) {
+            if (NN_UTIL_HAS_ALL(mover.pJobs[i].flags, HeapMoveJobFlag::Active | HeapMoveJobFlag::Locked)) {
                 // (one is being written: later)
                 state.failures = static_cast<u8>((state.failures < 6 ? state.failures : 6) + 1);
                 nn::os::ReleaseWriteLock(&m_Lock);
@@ -610,7 +613,7 @@ bool CompactibleHeap::MoveToTargets() {
             for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
                 HeapMoveJob* pJob = mover.GetJob(i);
                 const HeapMoveJob& job = mover.pJobs[i];
-                if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+                if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
                 if (job.newAddress == 0 && mover.sortBuffer.mPtrNum < mover.sortBuffer.mPtrNumMax)
                     mover.sortBuffer.mPtrs[mover.sortBuffer.mPtrNum++] = pJob;
             }
@@ -652,9 +655,9 @@ bool CompactibleHeap::MoveToTargets() {
     // each copied from the work area to its new block
     for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
         HeapMoveJob& job = *mover.GetJob(i);
-        if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
         nn::os::LockMutex(&job.mutex);
-        if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
+        if (NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) {
             job.state = HeapMoveJob::State::FromWork;
             job.lockedState = HeapMoveJob::State::FromWork;
             CopyMoved(job.newAddress, job.workAddress, job.size);
@@ -666,9 +669,9 @@ bool CompactibleHeap::MoveToTargets() {
     nn::os::LockMutex(&mover.recordMutex);
     for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
         HeapMoveJob& job = *mover.GetJob(i);
-        if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;
         nn::os::LockMutex(&job.mutex);
-        if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
+        if (NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) {
             HeapMoveRecord& record = *job.pRecord;
             record.oldAddress = job.workAddress;
             record.state = 2;
@@ -692,7 +695,7 @@ bool CompactibleHeap::FinishMoves() {
     AcquireWriteLockWaiting();
     if (mover.jobCount != 0) {
         for (s32 i = 0; i != mover.jobCount; ++i) {
-            if ((~mover.pJobs[i].flags & (HeapMoveJob::Flag_Active | HeapMoveJob::Flag_Locked)) == 0) {
+            if (NN_UTIL_HAS_ALL(mover.pJobs[i].flags, HeapMoveJobFlag::Active | HeapMoveJobFlag::Locked)) {
                 nn::os::ReleaseWriteLock(&m_Lock);
                 return false;
             }
@@ -706,9 +709,9 @@ bool CompactibleHeap::FinishMoves() {
             if (pJob->newAddress != 0) {
                 nn::os::LockMutex(&pJob->mutex);
                 if (pJob->newAddress != 0) {
-                    const u8 flags = pJob->flags;
+                    const HeapMoveJobFlag flags = pJob->flags;
                     pJob->pRecord = nullptr;
-                    if ((flags & HeapMoveJob::Flag_Active) != 0) {
+                    if (NN_UTIL_HAS_ANY(flags, HeapMoveJobFlag::Active)) {
                         if (pJob->lockedState == HeapMoveJob::State::MovedFromWork) {
                             pJob->lockedState = HeapMoveJob::State::FromWorkAgain;
                             pJob->state = HeapMoveJob::State::FromWorkAgain;

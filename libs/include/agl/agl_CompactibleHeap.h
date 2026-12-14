@@ -13,6 +13,16 @@ namespace agl {
 class CompactibleHeap;
 struct TextureMemory;
 
+/// A block record's flags, its low four bits (the high four: its alignment's log2 less 1, HeapBlock::AlignmentShift)
+enum class HeapBlockFlag : u8 {
+    None = 0,
+    Locked = 1 << 0,      // its texture is being written: it may not move
+    Evictable = 1 << 1,   // its texture is in the cache
+    Unk2 = 1 << 2,        // (the same bit as a texture memory's Unk2 and a move job's Unk3, carried along)
+    Unk3 = 1 << 3,        // (carried into its move job's Freed and back)
+};
+NN_UTIL_ENUM_FLAGS(HeapBlockFlag)
+
 /// A block's record ("aglTextureDataMgr::CompactibleHeap" keeps its blocks' records apart from the memory they describe:
 /// a pool of them after its tables). The links are relative: in 8 bytes from the record, 0 for none (or itself, in a ring).
 struct HeapBlock {
@@ -22,10 +32,7 @@ struct HeapBlock {
         Used = 0xad000d1e,       // a block in use, and the heap's two bounds
         Released = 0xdeadc0de,   // back in the record pool
     };
-    static constexpr u8 Flag_Locked = 1 << 0;           // its texture is being written: it may not move
-    static constexpr u8 Flag_Evictable = 1 << 1;        // its texture is in the cache
-    static constexpr u8 Flag_Unk2 = 1 << 2;
-    static constexpr u8 Flag_Unk3 = 1 << 3;
+    using Flag = HeapBlockFlag;
     static constexpr u32 AlignmentShift = 4;            // the flags' high bits: the alignment's log2, less 1
 
     /// A free block's ring of its size class
@@ -52,7 +59,7 @@ struct HeapBlock {
         ClassLinks links;
         UseInfo use;
     } info;                 // +0x28
-    u8 flags;               // +0x30
+    Flag flags;             // +0x30
     u8 job;                 // +0x31: the mover's job that moves it, + 1 (0: none)
     u16 headPad;            // +0x32: the allocation is at address + headPad
     u32 unk34;
@@ -84,10 +91,17 @@ static_assert(sizeof(HeapBlockTable) == 0x2088);
 
 struct HeapMoveJob;
 
+/// A move record's flags
+enum class HeapMoveRecordFlag : u8 {
+    None = 0,
+    Active = 1 << 0,    // (its job's Active)
+    Applied = 1 << 1,   // the frame update rebound its texture
+};
+NN_UTIL_ENUM_FLAGS(HeapMoveRecordFlag)
+
 /// A move the frame update applies to its texture (the mover's list of them)
 struct HeapMoveRecord {
-    static constexpr u8 Flag_Active = 1 << 0;
-    static constexpr u8 Flag_Applied = 1 << 1;   // the frame update rebound its texture
+    using Flag = HeapMoveRecordFlag;
 
     u64 oldAddress;        // +0x00: the allocation's address before
     u64 newAddress;        // +0x08
@@ -95,20 +109,28 @@ struct HeapMoveRecord {
     u32 alignment;         // +0x18
     u16 headerSize;        // +0x1c
     u8 state;              // +0x1e
-    u8 flags;              // +0x1f
+    Flag flags;            // +0x1f
     u32 owner;             // +0x20
     u32 unk24;
     HeapMoveJob* pJob;     // +0x28
 };
 static_assert(sizeof(HeapMoveRecord) == 0x30);
 
+/// A move job's flags (its block's Locked, Evictable, Unk2 and Unk3 carried as Locked, Evictable, Unk3 and Freed)
+enum class HeapMoveJobFlag : u8 {
+    None = 0,
+    Active = 1 << 0,
+    Locked = 1 << 1,
+    Evictable = 1 << 2,
+    Unk3 = 1 << 3,
+    Freed = 1 << 4,   // its block was freed while it moved
+};
+NN_UTIL_ENUM_FLAGS(HeapMoveJobFlag)
+
 /// One block's move (the compaction's): its block, the block it goes to, and its copy through the work area
 struct HeapMoveJob {
-    static constexpr u8 Flag_Active = 1 << 0;
-    static constexpr u8 Flag_Locked = 1 << 1;
-    static constexpr u8 Flag_Evictable = 1 << 2;
-    static constexpr u8 Flag_Unk3 = 1 << 3;
-    static constexpr u8 Flag_Freed = 1 << 4;     // its block was freed while it moved
+    using Flag = HeapMoveJobFlag;
+    static constexpr Flag AllFlags = Flag::Active | Flag::Locked | Flag::Evictable | Flag::Unk3 | Flag::Freed;   // (bits 5..7 kept)
     /// Where its copy is (the frame update's: once the texture is over its new block, Moved becomes MovedRebound and
     /// MovedFromWork MovedFromWorkRebound)
     enum class State : u8 {
@@ -131,7 +153,7 @@ struct HeapMoveJob {
     u8 unk02[6];
     HeapBlock* pSource;         // +0x08
     HeapBlock* pTarget;         // +0x10
-    u8 flags;                   // +0x18
+    Flag flags;                 // +0x18
     u8 index;                   // +0x19: its place, + 1
     u16 unk1a;
     s32 alignment;              // +0x1c: negative: placed from the end

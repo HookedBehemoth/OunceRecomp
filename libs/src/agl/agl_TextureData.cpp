@@ -742,8 +742,9 @@ bool AllocateIn(CompactibleHeap& heap, TextureMemory& memory, u64 size, s32 alig
         memory.size = static_cast<u32>(headerSize + size);
         HeapBlock* pBlock = heap.FindBlock(address);
         pBlock->info.use.owner = memory.owner;
-        const u8 locked = IsLocked(memory) ? HeapBlock::Flag_Locked : 0;
-        pBlock->flags = static_cast<u8>((pBlock->flags & ~7) | locked | (memory.heapAndFlags & nn::util::ToUnderlying(TextureMemory::Flag::Evictable)) |
+        using nn::util::ToUnderlying;
+        const u8 locked = IsLocked(memory) ? ToUnderlying(HeapBlockFlag::Locked) : 0;
+        pBlock->flags = static_cast<HeapBlockFlag>(ToUnderlying(pBlock->flags & ~(HeapBlockFlag::Locked | HeapBlockFlag::Evictable | HeapBlockFlag::Unk2)) | locked | (memory.heapAndFlags & nn::util::ToUnderlying(TextureMemory::Flag::Evictable)) |
                                         (memory.heapAndFlags & nn::util::ToUnderlying(TextureMemory::Flag::Unk2)));
     }
     nn::os::ReleaseWriteLock(&heap.GetLock());
@@ -1039,7 +1040,7 @@ bool TextureDataMgr::ApplyMoves() {
     if (ready == 1) {
         bool all = true;
         for (HeapMoveRecord* pRecord : mover.records) {
-            if ((pRecord->flags & (HeapMoveRecord::Flag_Active | HeapMoveRecord::Flag_Applied)) != HeapMoveRecord::Flag_Active) continue;
+            if ((pRecord->flags & (HeapMoveRecordFlag::Active | HeapMoveRecordFlag::Applied)) != HeapMoveRecordFlag::Active) continue;
             if (pRecord->owner != 0) {
                 auto& data = *reinterpret_cast<TextureDataUnit*>(reinterpret_cast<u8*>(this) + u64{pRecord->owner} * 8);
                 CompactibleHeap* pDataHeap = data.memory.GetHeap();
@@ -1076,7 +1077,7 @@ bool TextureDataMgr::ApplyMoves() {
                     }
                 }
             }
-            pRecord->flags |= HeapMoveRecord::Flag_Applied;
+            pRecord->flags = pRecord->flags | HeapMoveRecordFlag::Applied;
         }
         if (all) mover.movesReady = 0;
     }
