@@ -211,9 +211,9 @@ void ColorCopyPass::SetShadingRatePalettes(agl::DrawHolder& holder) {
 void ColorCopyPass::SetFogTextures(RmViewRecord& view) {
     if (!pDispatchSource->IsOn()) return;
     const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black3D);
-    const bool isOn = pVolumeFog->isOn == 1;
-    if (const void* pTexture = isOn ? pVolumeFog->textureA : pDefault) SetTexture(view, kTexture_FogA, pTexture);
-    if (const void* pTexture = (pVolumeFog->isOn & 1) != 0 ? pVolumeFog->textureB : pDefault) SetTexture(view, kTexture_FogB, pTexture);
+    const bool isOn = pVolumeFog->enabled == 1;
+    if (const void* pTexture = isOn ? &pVolumeFog->textureA : pDefault) SetTexture(view, kTexture_FogA, pTexture);
+    if (const void* pTexture = (pVolumeFog->enabled & 1) != 0 ? &pVolumeFog->textureB : pDefault) SetTexture(view, kTexture_FogB, pTexture);
 }
 
 void ColorCopyPass::DrawAfterOpaque(const ColorCopyEvent& event) {

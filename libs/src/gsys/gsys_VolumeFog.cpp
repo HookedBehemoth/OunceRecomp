@@ -175,7 +175,7 @@ Float3 Normalize(Float3 v) {
 void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightState& light) {
     const Float3& color = fog.usesOwnLightColor != 0 ? fog.ownLightColor : light.color;
     context.lightColor = {color.x * light.intensity, color.y * light.intensity, color.z * light.intensity};
-    context.unk19c = fog.unk1288;
+    context.mainLightScale = fog.mainLightScale;
     context.lightDirection = Normalize(light.direction);
     context.previousZPower = fog.previousZPower;
     fog.previousZPower = fog.zPower;

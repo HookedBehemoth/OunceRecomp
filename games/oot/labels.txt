@@ -2537,7 +2537,7 @@
 831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3
 831fa490 vfx_callback_nothing             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses.pVfxNoCallback): ret; the effects' callback before kind 4 that does nothing, which the water pass accepts (gsys_VfxWaterPass.cpp)
 831fa4a0 job_sync_water_wait              # libs/include/gsys/gsys_VfxDraw.h gsys::WaitForEffectLists: (holder) the water drawer's +0x150 before the water: [[g_84c9e740]+0x1e8]'s list event +0x14b0 (vfxEvent) waited on, ListEvent::Wait inlined
-831fa8f0 volume_fog_draw  # named by its place in libs (gsys_SceneLights.cpp)
+831fa8f0 volume_fog_draw                  # libs/src/gsys/gsys_VolumeFogDraw.cpp (EnvVolumeFog::Draw, GUEST_REPLACE): (fog, holder, view, composite) the shown volumes over the view's colour: composite 0 the view's colour and depth, 1 its colour, 2 the main pipeline's quarter target after a barrier; the block 0x1a0 (camera, distances, resolution scale, main light, the scene record's first two sets)
 831fb020 scene_water_push_splash          # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::PushSplash: takes a WaterPush from queue 1 (+0x1b0/+0x1b8) if within 17 units of sim centre, scales velocity by 16, pushes to ring 1 (+0x188)
 831fb660 color_copy_textures_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 83213890 display_settings_build           # games/oot/patches/oot_probes.c (widescreen): builds {2560, 1440} (0x832139f8) and {1920, 1080} (0x83213a04) in x8

@@ -177,9 +177,9 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
 
     const agl::PrimitiveTextures& system = *agl::s_pPrimitiveTextures;
     BindTexture(holder, program, kSlot_Density, &fluidView.drawDensitySampler);
-    const ColorCopyPass::VolumeFog& volumeFog = *pass.pVolumeFog;
-    BindTexture(holder, program, kSlot_FogD, volumeFog.isOn == 1 ? volumeFog.textureD : static_cast<const void*>(system.Get(agl::PrimitiveTexture::Black3D)));
-    BindTexture(holder, program, kSlot_FogC, volumeFog.isOn == 1 ? volumeFog.textureC : static_cast<const void*>(system.Get(agl::PrimitiveTexture::Black3D)));
+    const EnvVolumeFog& volumeFog = *pass.pVolumeFog;
+    BindTexture(holder, program, kSlot_FogD, volumeFog.enabled == 1 ? &volumeFog.textureD : static_cast<const void*>(system.Get(agl::PrimitiveTexture::Black3D)));
+    BindTexture(holder, program, kSlot_FogC, volumeFog.enabled == 1 ? &volumeFog.textureC : static_cast<const void*>(system.Get(agl::PrimitiveTexture::Black3D)));
     BindTexture(holder, program, kSlot_DepthZ, view.pTextures[kTexture_DepthZ]);
     const auto& parts = *pass.pTexturePart;
     BindTexture(holder, program, kSlot_Part, &parts.pViews[viewSlot < parts.viewCount ? viewSlot : 0u].inputB);

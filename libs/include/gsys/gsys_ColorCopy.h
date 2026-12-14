@@ -314,22 +314,6 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(OptionalPart, block58) == 0x58);
     static_assert(NN_OFFSETOF(OptionalPart, sampler) == 0xe0);
     static_assert(NN_OFFSETOF(OptionalPart, pTextureId) == 0x1d8);
-    /// The textures of the fog through the air, as the views read them
-    struct VolumeFog {
-        GUEST_CALL(volume_fog_draw) void Draw(agl::DrawHolder& holder, RmViewRecord& view, bool flag);
-
-        u8 reserved000[0x18] = {};
-        u8 isOn = 0;                         // +0x018: 1
-        u8 reserved019[0x7b0 - 0x19] = {};
-        u8 textureA[0xf8] = {};              // +0x7b0: texture samplers
-        u8 textureB[0xf8] = {};              // +0x8a8
-        u8 textureC[0x1f0] = {};             // +0x9a0
-        u8 textureD[0xf8] = {};              // +0xb90
-    };
-    static_assert(NN_OFFSETOF(VolumeFog, textureA) == 0x7b0);
-    static_assert(NN_OFFSETOF(VolumeFog, textureB) == 0x8a8);
-    static_assert(NN_OFFSETOF(VolumeFog, textureC) == 0x9a0);
-    static_assert(NN_OFFSETOF(VolumeFog, textureD) == 0xb90);
     struct ViewTextures {
         struct View {
             u8 reserved00[0x88] = {};
@@ -556,7 +540,7 @@ struct ColorCopyPass {
     Stars* pStars = nullptr;                           // +0x0c38
     EndObject* pEnd = nullptr;                         // +0x0c40
     u8 reserved0c48[8] = {};
-    VolumeFog* pVolumeFog = nullptr;                   // +0x0c50
+    EnvVolumeFog* pVolumeFog = nullptr;                // +0x0c50
     WaterSim* pWater = nullptr;                        // +0x0c58
     ClosestSurfaces* pMiddle = nullptr;                           // +0x0c60: the closest surfaces too
     void* pTextures = nullptr;                         // +0x0c68

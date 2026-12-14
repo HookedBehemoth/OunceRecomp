@@ -74,7 +74,7 @@ libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	15
 libs/include/gsys/gsys_EndViewPoints.h	11	0	3
-libs/include/gsys/gsys_Env.h	268	9	97
+libs/include/gsys/gsys_Env.h	266	9	97
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	2	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -484,7 +484,7 @@ libs/src/gsys/gsys_ViewBlocksWrite.cpp	5	0	0
 libs/src/gsys/gsys_ViewCreate.cpp	3	0	0
 libs/src/gsys/gsys_ViewFrame.cpp	5	0	1
 libs/src/gsys/gsys_ViewSteps.cpp	2	0	0
-libs/src/gsys/gsys_VolumeFog.cpp	11	0	0
+libs/src/gsys/gsys_VolumeFog.cpp	9	0	0
 libs/src/gsys/gsys_VolumeFogDraw.cpp	3	1	0
 libs/src/gsys/gsys_VolumeFogPack.cpp	16	0	0
 libs/src/gsys/gsys_Water.cpp	14	0	0
@@ -495,7 +495,7 @@ libs/src/gsys/gsys_WaterVolumeItem.cpp	1	0	0
 libs/src/gsys/gsys_WaterVolumeRegister.cpp	7	0	0
 libs/src/gsys/gsys_WaterVolumeUpdate.cpp	13	1	0
 libs/src/gsys/gsys_WetMask.cpp	25	0	3
-libs/src/gsys/gsys_WorldEnv.cpp	101	0	0
+libs/src/gsys/gsys_WorldEnv.cpp	99	0	0
 libs/src/gsys/gsys_WorldEnvPalette.cpp	3	0	0
 libs/src/gsys/gsys_WorldEnvUpdate.cpp	15	0	0
 libs/src/gsys/gsys_XluZPrePass.cpp	2	0	1

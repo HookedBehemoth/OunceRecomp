@@ -4,11 +4,14 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureSampling.h"
+#include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Math.h"
@@ -283,7 +286,105 @@ void VolumeDraw::ShowVolumes() {
     m_Fog.textureC.Show(GetOther(m_Fog.volumesC));
 }
 
+/// The composite's block (0x1a0 bytes)
+struct VolumeFogCompositeBlock {
+    nn::util::MatrixRowMajor4x4f view{};         // +0x000: the camera's, its last row (0, 0, 0, 1)
+    nn::util::MatrixRowMajor4x4f projection{};   // +0x040
+    f32 startDistance = 0.0f;                    // +0x080
+    f32 endDistance = 0.0f;                      // +0x084
+    f32 zPower = 0.0f;                           // +0x088
+    f32 depthScale = 0.0f;                       // +0x08c: resScale.z
+    nn::util::Float3 resScale{};                 // +0x090
+    u32 reserved09c = 0;
+    nn::util::Float3 lightColor{};               // +0x0a0: the fog's own, else the main light's times its intensity
+    f32 mainLightScale = 0.0f;                   // +0x0ac: the fog's
+    nn::util::Float3 lightDirection{};           // +0x0b0: the main light's
+    u32 reserved0bc = 0;
+    VolumeFogSetBlock sets[2];                   // +0x0c0: the scene record's first two
+};
+static_assert(NN_OFFSETOF(VolumeFogCompositeBlock, startDistance) == 0x80);
+static_assert(NN_OFFSETOF(VolumeFogCompositeBlock, resScale) == 0x90);
+static_assert(NN_OFFSETOF(VolumeFogCompositeBlock, lightDirection) == 0xb0);
+static_assert(NN_OFFSETOF(VolumeFogCompositeBlock, sets) == 0xc0);
+static_assert(sizeof(VolumeFogCompositeBlock) == 0x1a0);
+
+// The composite program's texture slots
+enum CompositeTexture : u32 {
+    Composite_VolumesA = 0,
+    Composite_VolumesB = 1,
+    Composite_Color = 2,   // the quarter target's in VolumeFogComposite::Quarter
+    Composite_Depth = 3,
+};
+
 }  // namespace
+
+void EnvVolumeFog::Draw(agl::DrawHolder& holder, RmViewRecord& view, VolumeFogComposite composite) {
+    if (enabled != 1) return;
+    // (the game's sampler constructor shows the default texture)
+    agl::record::Sampler color(true);
+    agl::record::Sampler quarter(true);
+    agl::record::Sampler depth(true);
+    if (composite < VolumeFogComposite::Quarter) {
+        const RmViewViewport& viewport = *view.pViewport;
+        color.Get().Show(viewport.GetRenderTargetColor(0)->texture);
+        if (composite == VolumeFogComposite::ColorAndDepth) depth.Get().Show(viewport.GetRenderTargetDepth()->texture);
+    } else if (composite == VolumeFogComposite::Quarter) {
+        // (the main pipeline: the root's first record holds it)
+        const auto& pipeline = *reinterpret_cast<const RenderPipeline*>(*s_pRmRoot->ppMainScene);
+        agl::record::CopySampler(quarter.Get(), pipeline.pPassConfig->pEntries[0].quarterSampler);
+        const auto& bound = *static_cast<const agl::RenderBuffer*>(holder.boundState);
+        bound.UnbindFrame(holder);
+        agl::record::Barrier(quarter.Get(), holder, {agl::record::BarrierStages::Fragments, 0});
+        bound.BindFrame(holder);
+    }
+
+    const RenderViewCamera& camera = *view.pCameras;
+    VolumeFogCompositeBlock block;
+    const nn::util::MatrixRowMajor4x3f& viewMatrix = camera.viewMatrix;
+    for (s32 row = 0; row < 3; ++row) {
+        for (s32 column = 0; column < 4; ++column) block.view.m[row][column] = viewMatrix.m[row][column];
+    }
+    block.view.m[3][3] = 1.0f;
+    block.projection = camera.frustum.projection;
+    block.startDistance = startDistance;
+    block.endDistance = endDistance;
+    block.zPower = zPower;
+    block.depthScale = resScale.z;
+    block.resScale = resScale;
+    PackVolumeFogSet(sceneRecord.sets[0], &block.sets[0]);
+    PackVolumeFogSet(sceneRecord.sets[1], &block.sets[1]);
+    const EnvLightState& light = *s_pEnvPlayer->pScene->lights.pMain;
+    if (usesOwnLightColor == 1) {
+        block.lightColor = ownLightColor;
+    } else {
+        block.lightColor = {light.color.x * light.intensity, light.color.y * light.intensity, light.color.z * light.intensity};
+    }
+    block.mainLightScale = mainLightScale;
+    block.lightDirection = light.direction;
+
+    const agl::ShaderProgramVariations& variations = *pDrawProgram->pVariations;
+    const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(0) * static_cast<u32>(composite));
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    agl::record::Apply(state, holder);
+    agl::record::BindProgram(program, holder);
+    agl::record::BindTexture(program, holder, Composite_VolumesA, textureA);
+    agl::record::BindTexture(program, holder, Composite_VolumesB, textureB);
+    if (composite < VolumeFogComposite::Quarter) {
+        color.Bind(holder, program, Composite_Color);
+        if (composite == VolumeFogComposite::ColorAndDepth) depth.Bind(holder, program, Composite_Depth);
+    } else if (composite == VolumeFogComposite::Quarter) {
+        quarter.Bind(holder, program, Composite_Color);
+    }
+    agl::UniformBlock* pBlock = nullptr;
+    agl::UniformRing::Allocate(pBlock, &block, sizeof(block));
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlockAt(*pBlock, holder, program.pUniformLocations[0].location, 0);
+    DrawScreenQuad(holder);
+}
 
 void DrawVolumeFogVolumes(EnvVolumeFog& fog, agl::DrawHolder& holder, const VolumeFogDrawInput& input) {
     fog.drewVolumes = 1;

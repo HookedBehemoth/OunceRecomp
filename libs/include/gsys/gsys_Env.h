@@ -806,7 +806,7 @@ struct EnvVolumeFogContext {
     f32 clock = 0.0f;                    // +0x188
     f32 zPower = 0.0f;                   // +0x18c
     nn::util::Float3 lightColor{};       // +0x190: times the main light's intensity
-    f32 unk19c = 0.0f;                   // +0x19c: EnvVolumeFog::unk1288
+    f32 mainLightScale = 0.0f;           // +0x19c: EnvVolumeFog::mainLightScale
     nn::util::Float3 lightDirection{};   // +0x1a0
     f32 previousZPower = 0.0f;           // +0x1ac
     nn::util::Float4 unk1b0{};           // +0x1b0: EnvVolumeFog::unk128c
@@ -824,6 +824,15 @@ static_assert(NN_OFFSETOF(EnvVolumeFogContext, areaCount) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvVolumeFogContext, heightMapParam0) == 0x1d0);
 static_assert(sizeof(EnvVolumeFogContext) == 0x200);
 
+struct RmViewRecord;
+
+/// What the volume fog's composite reads besides the volumes (its program's option 0)
+enum class VolumeFogComposite : u32 {
+    ColorAndDepth = 0,   // the view's colour and depth targets
+    Color = 1,           // its colour target
+    Quarter = 2,         // the main pipeline's quarter target (after a barrier)
+};
+
 /// The volume fog ([scene+0xc50], volume_fog_update).
 struct EnvVolumeFog {
     static constexpr s32 AreaCountMax = 32;
@@ -835,7 +844,7 @@ struct EnvVolumeFog {
 
     u8 reserved0000[8] = {};
     const agl::ShaderProgram* pProgram = nullptr;   // +0x08
-    u8 reserved0010[8] = {};
+    const agl::ShaderProgram* pDrawProgram = nullptr;   // +0x10: the composite's; its variations hold the programs
     u8 enabled = 0;                            // +0x18
     u8 wasEnabled = 0;                         // +0x19: in the last frame
     u8 reserved001a[2] = {};
@@ -858,7 +867,7 @@ struct EnvVolumeFog {
     agl::TextureSamplerData textureB;          // +0x8a8
     agl::TextureSamplerData textureC;          // +0x9a0
     agl::TextureSamplerData unkA98;            // +0xa98: the volumes are made with it
-    u8 reserved0b90[0xf8] = {};
+    agl::TextureSamplerData textureD;          // +0xb90: the views read it with the shown volumes
     f32 clock = 0.0f;                          // +0xc88
     u32 frame = 0;                             // +0xc8c
     VolumeFogRecord sceneRecord;               // +0xc90
@@ -903,11 +912,13 @@ struct EnvVolumeFog {
     u8 usesOwnLightColor = 0;                  // +0x1277
     nn::util::Float3 ownLightColor{};          // +0x1278
     f32 unk1284 = 0.0f;                        // +0x1284
-    f32 unk1288 = 0.0f;                        // +0x1288
+    f32 mainLightScale = 0.0f;                 // +0x1288: the main light's scale in the fog (the world's)
     nn::util::Float4 unk128c{};                // +0x128c
     u8 reserved129c[0x64] = {};
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // volume_fog_update
+    /// The fog laid over the view's colour with the shown volumes, its inputs by the composite (volume_fog_draw)
+    GUEST_REPLACE(volume_fog_draw) void Draw(agl::DrawHolder& holder, RmViewRecord& view, VolumeFogComposite composite);
 };
 static_assert(NN_OFFSETOF(EnvVolumeFog, fogSets) == 0xe30);
 static_assert(NN_OFFSETOF(EnvVolumeFog, enabled) == 0x18);

@@ -292,7 +292,7 @@ void WorldEnv::ApplyVolumeFog() {
         const auto getScale = [&](s32 index, s32 overrideIndex) {
             return isOverridden ? values448.Get(overrideIndex, 0) : values.Get(index, 0);
         };
-        fog.unk1288 = getScale(0x12, 0xe);
+        fog.mainLightScale = getScale(0x12, 0xe);
         fog.unk128c = {getScale(0x13, 0xf), getScale(0x14, 0x10), getScale(0x15, 0x11), getScale(0x16, 0x12)};
         fog.unk1270 = values.Get(0x17, 0);
 
@@ -306,7 +306,7 @@ void WorldEnv::ApplyVolumeFog() {
         fog.endDistance = 200.0f;
         fog.usesFixedZPower = 0;
         fog.fixedZPower = 1.0f;
-        fog.unk1288 = 1.0f;
+        fog.mainLightScale = 1.0f;
         fog.unk128c = {1.0f, 1.0f, 1.0f, 1.0f};
         fog.unk1270 = 1.0f;
     }

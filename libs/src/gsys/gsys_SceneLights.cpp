@@ -105,7 +105,7 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     void* pSource = pDepthSources->pViews[viewSlot < pDepthSources->viewCount ? viewSlot : 0].pSource;
     DrawReprojection(*pSampledViews, holder, viewSlot, *static_cast<agl::DepthBufferDraw*>(pSource));
     DrawSky(event);
-    if (!pDispatchSource->IsOn()) pVolumeFog->Draw(holder, view, true);
+    if (!pDispatchSource->IsOn()) pVolumeFog->Draw(holder, view, VolumeFogComposite::Color);
 
     WetMask::Input wet;
     wet.pPipeline = &pipeline;
@@ -128,14 +128,14 @@ void ColorCopyPass::DrawVolumeFog(const ColorCopyEvent& event) {
     lightEvent.Wait(compute);
     agl::DrawHolder& fogHolder = (listOptions & ListOption_Fog) != 0 ? compute : holder;
     const u32 index = view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u;
-    DrawVolumeFogVolumes(reinterpret_cast<EnvVolumeFog&>(*pVolumeFog), fogHolder, {event.pPipeline, &view, &pTexturePart->pViews[index].inputB});
+    DrawVolumeFogVolumes(*pVolumeFog, fogHolder, {event.pPipeline, &view, &pTexturePart->pViews[index].inputB});
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
-        const bool isOn = pVolumeFog->isOn == 1;
+        const bool isOn = pVolumeFog->enabled == 1;
         const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black3D);
-        SetTexture(view, kTexture_FogA, isOn ? pVolumeFog->textureA : pDefault);
-        SetTexture(view, kTexture_FogB, isOn ? pVolumeFog->textureB : pDefault);
-        SetTexture(view, kTexture_FogC, isOn ? pVolumeFog->textureC : pDefault);
-        SetTexture(view, kTexture_FogD, isOn ? pVolumeFog->textureD : pDefault);
+        SetTexture(view, kTexture_FogA, isOn ? &pVolumeFog->textureA : pDefault);
+        SetTexture(view, kTexture_FogB, isOn ? &pVolumeFog->textureB : pDefault);
+        SetTexture(view, kTexture_FogC, isOn ? &pVolumeFog->textureC : pDefault);
+        SetTexture(view, kTexture_FogD, isOn ? &pVolumeFog->textureD : pDefault);
     }
     fogEvent.Signal(fogHolder);
 }
