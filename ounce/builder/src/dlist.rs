@@ -1646,7 +1646,7 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             let site = WordSite { key: k, size, issuer: aa.issuer.map(|i| fa.issuer_text(i)).unwrap_or_default() };
             let left: Vec<Word> = word_pairs(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2)
                 .into_iter()
-                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w)).or_else(|| address_rule(fa, &x.0, fb, &y.0, w.off)) {
+                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w)).or_else(|| address_rule(fa, &x.0, fb, &y.0, w.off)).or_else(|| turf_stack_rule(site.size, &fa.mem, &x.0, &y.0, w.off)) {
                     Some(r) => {
                         EXPLAINED.with(|e| *e.borrow_mut().entry(r).or_default() += 1);
                         false
@@ -1704,7 +1704,17 @@ pub const RULES: &[(&str, &str)] = &[
         "an 8-byte word that holds, in both frames, an address in one range of the guest memory's host mapping at one \
          offset in it (the frame file's mem line): the system maps the ranges elsewhere each run",
     ),
+    (
+        "turf-stack",
+        "the foliage turf block's (5120 bytes) 8-byte words at +0x40 and +0x48 when, in A, the first is an address in a \
+         range of the guest memory's host mapping and, in B, both are 0: vegetation_turf_params uploads its first record's colours past its \
+         texture count from its stack without writing them (a heap address, then what the stack held); libs' \
+         UpdateTurfParams writes 0 there, and no program reads a colour past the count",
+    ),
 ];
+
+/// Rule `turf-stack`'s words: the turf block's size, the 8-byte words' offsets
+const TURF_STACK: (usize, [usize; 2]) = (5120, [0x40, 0x48]);
 
 /// Rule `frames`'s words, the game's frame counters: (the uniform block's size, the word's offset, what it counts)
 pub const FRAMES: &[(usize, usize, &str)] = &[
@@ -1811,6 +1821,23 @@ fn address_rule(fa: &Frame, a: &[u8], fb: &Frame, b: &[u8], off: usize) -> Optio
     let (va, vb) = (word(a)?, word(b)?);
     let place = |mem: &[(u64, u64)], v: u64| mem.iter().position(|&(base, size)| size != 0 && v >= base && v - base < size).map(|i| (i, v - mem[i].0));
     (place(&fa.mem, va)? == place(&fb.mem, vb)?).then_some("address")
+}
+
+/// Rule `turf-stack` for the word at off of a block of the size: the word is in TURF_STACK's 16 bytes, which are 0 in B,
+/// and A's first 8-byte word there is an address in a range of A's guest memory's host mapping (the game's stack bytes,
+/// whatever its second word holds, against libs' port)
+fn turf_stack_rule(size: usize, mem_a: &[(u64, u64)], a: &[u8], b: &[u8], off: usize) -> Option<&'static str> {
+    if !RULES_ON.with(|r| r.get()) {
+        return None;
+    }
+    let (block, [first, second]) = TURF_STACK;
+    if size != block || !(first..second + 8).contains(&off) {
+        return None;
+    }
+    let word = |s: &[u8], at: usize| s.get(at..at + 8).map(|w| u64::from_le_bytes(w.try_into().unwrap()));
+    let va = word(a, first)?;
+    let mapped = mem_a.iter().any(|&(base, size)| size != 0 && va >= base && va - base < size);
+    (mapped && word(b, first)? == 0 && word(b, second)? == 0).then_some("turf-stack")
 }
 
 /// The words as runs of floats: " @0x40: 1,0.5>1,0.75; @0x80: ..." (at most `max` runs, each up to 4 words shown)
@@ -2285,6 +2312,31 @@ mod tests {
         assert_eq!(rename_sites("ubo:0:1", 256), vec![("serial", 0x4c), ("rowid", 0xe0)]);
         RULES_ON.with(|r| r.set(false));
         assert!(rename_sites("ubo:5:1", 384).is_empty());
+    }
+
+    #[test]
+    fn turf_stack_takes_the_games_stack_address_against_libs_zero() {
+        RULES_ON.with(|r| r.set(true));
+        let mem = [(0x7f00_0000_0000u64, 0x1_0000_0000u64)];
+        let mut a = vec![0u8; 5120];
+        let b = vec![0u8; 5120];
+        a[0x40..0x48].copy_from_slice(&0x7f00_1234_5678u64.to_le_bytes());
+        a[0x48..0x50].copy_from_slice(&0x5555_0000_0065u64.to_le_bytes());
+        for off in [0x40, 0x44, 0x48, 0x4c] {
+            assert_eq!(turf_stack_rule(5120, &mem, &a, &b, off), Some("turf-stack"), "{off:#x}");
+        }
+        assert_eq!(turf_stack_rule(4096, &mem, &a, &b, 0x40), None, "another block");
+        let mut other = a.clone();
+        other[0x50..0x58].copy_from_slice(&0x7f00_1234_5678u64.to_le_bytes());
+        assert_eq!(turf_stack_rule(5120, &mem, &other, &b, 0x50), None, "another word");
+        let mut unmapped = a.clone();
+        unmapped[0x40..0x48].copy_from_slice(&0x1234u64.to_le_bytes());
+        assert_eq!(turf_stack_rule(5120, &mem, &unmapped, &b, 0x48), None, "the first word no address in A");
+        let mut nonzero = b.clone();
+        nonzero[0x4c] = 1;
+        assert_eq!(turf_stack_rule(5120, &mem, &a, &nonzero, 0x40), None, "not 0 in B");
+        RULES_ON.with(|r| r.set(false));
+        assert_eq!(turf_stack_rule(5120, &mem, &a, &b, 0x40), None, "rules off");
     }
 
     #[test]
