@@ -59,6 +59,12 @@ constexpr bool IsNone(E value) {
     ((static_cast<__underlying_type(__remove_cvref(decltype(value)))>(value) &                                          \
       static_cast<__underlying_type(__remove_cvref(decltype(value)))>(mask)) != 0)
 
+/// HasAll without a call, the same way
+#define NN_UTIL_HAS_ALL(value, mask)                                                                                   \
+    ((static_cast<__underlying_type(__remove_cvref(decltype(value)))>(value) &                                          \
+      static_cast<__underlying_type(__remove_cvref(decltype(value)))>(mask)) ==                                         \
+     static_cast<__underlying_type(__remove_cvref(decltype(value)))>(mask))
+
 #define NN_UTIL_ENUM_FLAGS(E)                                                                                          \
     [[maybe_unused]] constexpr E operator|(E a, E b) {                                                                 \
         return static_cast<E>(::nn::util::ToUnderlying(a) | ::nn::util::ToUnderlying(b));                              \

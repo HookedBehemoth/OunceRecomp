@@ -203,16 +203,17 @@ void LayerDisplay::DrawItem(LayerItem* pItem, LayerStep& step) {
 void LayerDisplay::DrawBegin(DrawHolder& holder) {
     LayerStep step = MakeItemStep(holder, 0);
     DrawItem(pBeginItem, step);
-    u32 clear = clearFlags;
-    if (renderBuffer.GetRenderTargetDepth() == nullptr) clear &= ~Clear_Depth;
-    if (clear == 0) return;
+    LayerDisplayClear clear = clearFlags;
+    if (renderBuffer.GetRenderTargetDepth() == nullptr) clear = clear & ~LayerDisplayClear::Depth;
+    if (clear == LayerDisplayClear::None) return;
     RenderBufferClearValues values;
     for (auto& color : values.colors) {
         for (s32 i = 0; i < 4; ++i) color[i] = clearColor[i];
     }
     values.depth = clearDepth;
     values.stencil = clearStencil;
-    const u32 targets = (clear & Clear_Color) | ((clear & Clear_Depth) != 0 ? 1u << kClearFlagDepthShift : 0u);
+    const u32 targets = nn::util::ToUnderlying(clear & LayerDisplayClear::Color) |
+                        (NN_UTIL_HAS_ANY(clear, LayerDisplayClear::Depth) ? 1u << kClearFlagDepthShift : 0u);
     RenderBuffer* pDrawTarget = step.GetTarget();
     record::SetUpTargets(*pDrawTarget, holder, *step.pViewport, 0, targets,
                          values);
@@ -227,7 +228,7 @@ void LayerDisplay::EndList(DrawHolder& holder, s32 listIndex) {
 }
 
 void LayerDisplay::RecordBeginEnd() {
-    const u32 kind = (flags & Flag_ListKind) != 0 ? 1u : 0u;
+    const u32 kind = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::ListKind) ? 1u : 0u;
     {
         DrawHolder holder;
         const s32 list = pRecorder->Begin(holder, {.pName = kRendererName, .sortKey = SortKey_Begin, .kind = kind});
@@ -326,16 +327,16 @@ void Layer::ClearTarget(LayerStep& step) {
     record::PopTarget(*step.pHolder);
 }
 
-void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, u32 flagsAtStart) {
-    const u32 kind = (display.flags & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
-    const bool listPerStep = (flagsAtStart & LayerDisplay::Flag_ListPerStepOr5) != 0;
+void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, LayerDisplayFlag flagsAtStart) {
+    const u32 kind = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListKind) ? 1u : 0u;
+    const bool listPerStep = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ListPerStepOrProfiled);
     const s32 count = GetStepCount();
     for (s32 i = 0; i < count; ++i) {
         const bool isSkipped = IsStepSkipped(i);
         const bool isProfiled = IsStepProfiled(i);
         bool endsList = true;
-        if (!isSkipped && (!isProfiled || (flagsAtStart & LayerDisplay::Flag_ProfiledSteps) == 0)) {
-            endsList = (display.flags & LayerDisplay::Flag_ListPerStep) != 0;
+        if (!isSkipped && (!isProfiled || !NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ProfiledSteps))) {
+            endsList = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListPerStep);
             if (listPerStep && list == kNoList) {
                 // (the engine asks for the step's name here and does not use it)
                 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString,
@@ -477,30 +478,30 @@ void Layer::PostDraw(LayerStep& step) {
 
 void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
     DrawHolder holder;
-    const u32 flagsAtStart = display.flags;
-    const u32 kind = (flagsAtStart & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
+    const LayerDisplayFlag flagsAtStart = display.flags;
+    const u32 kind = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ListKind) ? 1u : 0u;
     s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .kind = kind});
 
     LayerStep before = layer.MakeStep(display, holder, LayerStep::Step_None);
     layer.PreDraw(before);
     if (!layer.KeepsTarget()) layer.ClearTarget(before);
-    if (list != kNoList && (display.flags & LayerDisplay::Flag_ListPerStep) != 0) {
+    if (list != kNoList && NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListPerStep)) {
         display.AddList(display.pRecorder->End(holder, list), layer);
         list = kNoList;
     }
     layer.RecordSteps(display, holder, list, sortKey + 1, flagsAtStart);
 
-    if (list == kNoList && (display.flags & LayerDisplay::Flag_ListPerStep) != 0) {
+    if (list == kNoList && NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListPerStep)) {
         list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey + 1 + layer.GetStepCount(), .kind = kind});
     }
     LayerStep after = layer.MakeStep(display, holder, LayerStep::Step_None);
-    if ((display.flags & LayerDisplay::Flag_DebugDraw) == LayerDisplay::Flag_DebugDraw) DrawLayerDebug(&layer, &after);
+    if (NN_UTIL_HAS_ALL(display.flags, LayerDisplayFlag::DebugDraw)) DrawLayerDebug(&layer, &after);
     layer.PostDraw(after);
     if (list != kNoList) display.AddList(display.pRecorder->End(holder, list), layer);
 }
 
 void Layer::RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
-    const u32 kind = (display.flags & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
+    const u32 kind = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListKind) ? 1u : 0u;
     DrawHolder holder;
     const s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .kind = kind});
     LayerStep step = layer.MakeStep(display, holder, 0);   // (one for all the steps)
@@ -511,9 +512,9 @@ void Layer::RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey)
 }
 
 void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
-    const u32 flagsAtStart = display.flags;
-    if ((flagsAtStart & LayerDisplay::Flag_ProfiledSteps) == 0) return;
-    const u32 kind = (flagsAtStart & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
+    const LayerDisplayFlag flagsAtStart = display.flags;
+    if (!NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ProfiledSteps)) return;
+    const u32 kind = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ListKind) ? 1u : 0u;
     DrawHolder holder;
     s32 list = kNoList;
     for (s32 i = 0, count = layer.GetStepCount(); i < count; ++i) {
@@ -521,7 +522,7 @@ void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey
         const bool isDrawn = layer.IsStepProfiled(i) && !isSkipped;
         bool endsList = true;
         if (isDrawn) {
-            endsList = (display.flags & LayerDisplay::Flag_ListPerStep) != 0;
+            endsList = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListPerStep);
             if (list == kNoList) {
                 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString,
                                                          .sortKey = sortKey + 1 + i, .kind = kind});

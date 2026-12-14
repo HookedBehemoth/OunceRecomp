@@ -63,7 +63,7 @@ void LayerDisplay::CopySorted() {
 }
 
 void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
-    const bool isSplit = (flags & Flag_SplitLists) != 0;
+    const bool isSplit = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists);
     for (s32 i = 0, count = calledCount; i < count; ++i) {
         LayerList* pList = ppCalled[i];
         if ((pList->flags & LayerList::Flag_Kind) != 0) {
@@ -72,7 +72,7 @@ void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
         } else {
             CallLayerLists(holder.GetJobHolder(), &pList, 1);
         }
-        if ((flags & Flag_FinishEachList) != 0) WaitForHolder(&holder);
+        if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::FinishEachList)) WaitForHolder(&holder);
     }
 }
 
@@ -86,7 +86,7 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
         CallLayerLists(holder.GetJobHolder(), pLists, count);
         return;
     }
-    const bool isSplit = (flags & Flag_SplitLists) != 0;
+    const bool isSplit = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists);
     GetGpuJobs().SubmitLists(holder.jobKind, pLists, split == count ? count : split + 1, isSplit, false);
     if (split >= count) return;
     GetGpuJobs().SubmitLists(holder.jobKind, pLists + split + 1, count - (split + 1), isSplit, false);
@@ -94,24 +94,24 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
 
 void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     if (sorts) CopySorted();
-    constexpr u32 kSubmit = Flag_ListKind | Flag_SubmitBefore;
-    if ((flags & kSubmit) == kSubmit || (flags & Flag_SubmitAlways) != 0) {
+    constexpr LayerDisplayFlag kSubmit = LayerDisplayFlag::ListKind | LayerDisplayFlag::SubmitBefore;
+    if (NN_UTIL_HAS_ALL(flags, kSubmit) || NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SubmitAlways)) {
         GetGpuJobs().Submit(holder, false, false);
     }
     s32 split = calledCount;
-    if ((flags & Flag_SplitLists) != 0 && (flags & Flag_SplitAtLateList) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists) && NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitAtLateList)) {
         for (s32 i = 0; i < calledCount; ++i) {
             if (ppCalled[i]->sortKey < kLateSortKey) continue;
             split = i;
             break;
         }
     }
-    if ((flags & Flag_CallTogether) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::CallTogether)) {
         CallTogether(holder, split);
     } else {
         CallEachList(holder, split);
     }
-    if ((flags & Flag_FinishLists) != 0) WaitForHolder(&holder);
+    if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::FinishLists)) WaitForHolder(&holder);
     commandBytes = 0;
     for (s32 i = 0; i < calledCount; ++i) commandBytes += ppCalled[i]->commandUsed;
     if (commandBytes > maxCommandBytes) maxCommandBytes = commandBytes;

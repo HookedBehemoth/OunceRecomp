@@ -16,7 +16,7 @@ libs/include/agl/agl_GameLayer.h	3	29	0
 libs/include/agl/agl_GpuEvent.h	0	0	4
 libs/include/agl/agl_GraphicsSettings.h	0	0	4
 libs/include/agl/agl_JobWork.h	0	6	0
-libs/include/agl/agl_Layer.h	7	3	38
+libs/include/agl/agl_Layer.h	7	3	23
 libs/include/agl/agl_LayerList.h	6	1	9
 libs/include/agl/agl_LocalTargets.h	0	2	0
 libs/include/agl/agl_MainScreen.h	2	0	6

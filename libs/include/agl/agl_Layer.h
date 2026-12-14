@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them
 // (gsys_ViewCameraHolder.h is the same object as the views use it)
@@ -147,23 +148,35 @@ static_assert(NN_OFFSETOF(LayerProfiler, shades) == 0x78);
 static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
 
+/// A display's flags (LayerDisplay::flags)
+enum class LayerDisplayFlag : u32 {
+    None = 0,
+    DebugDraw = 1u << 2 | 1u << 4,       // (both bits)
+    ProfiledSteps = 1u << 5,             // the steps the profiler shows are not left out
+    OwnWindowBlit = 1u << 10,            // the picture goes to the window through windowBlit
+    ListPerStep = 1u << 11,
+    ListPerStepOrProfiled = ListPerStep | ProfiledSteps,
+    FinishEachList = 1u << 12,
+    FinishLists = 1u << 13,
+    ListKind = 1u << 15,
+    CallTogether = 1u << 16,
+    SplitLists = 1u << 17,
+    SubmitBefore = 1u << 18,             // with ListKind
+    SubmitAlways = 1u << 19,
+    SplitAtLateList = 1u << 21,
+};
+NN_UTIL_ENUM_FLAGS(LayerDisplayFlag)
+
+/// What a display clears of its target before the layers (LayerDisplay::clearFlags)
+enum class LayerDisplayClear : u32 {
+    None = 0,
+    Color = 1u << 0,
+    Depth = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(LayerDisplayClear)
+
 /// A display's layer drawing, as the recording uses it
 struct LayerDisplay {
-    static constexpr u32 Flag_DebugDraw = 1u << 2 | 1u << 4;
-    static constexpr u32 Flag_ProfiledSteps = 1u << 5;        // the steps the profiler shows are not left out
-    static constexpr u32 Flag_OwnWindowBlit = 1u << 10;       // the picture goes to the window through windowBlit
-    static constexpr u32 Flag_ListPerStep = 1u << 11;
-    static constexpr u32 Flag_ListPerStepOr5 = Flag_ListPerStep | Flag_ProfiledSteps;
-    static constexpr u32 Flag_FinishEachList = 1u << 12;
-    static constexpr u32 Flag_FinishLists = 1u << 13;
-    static constexpr u32 Flag_ListKind = 1u << 15;
-    static constexpr u32 Flag_CallTogether = 1u << 16;
-    static constexpr u32 Flag_SplitLists = 1u << 17;
-    static constexpr u32 Flag_SubmitBefore = 1u << 18;        // with Flag_ListKind
-    static constexpr u32 Flag_SubmitAlways = 1u << 19;
-    static constexpr u32 Flag_SplitAtLateList = 1u << 21;
-    static constexpr u32 Clear_Color = 1u << 0;
-    static constexpr u32 Clear_Depth = 1u << 1;
     static constexpr s32 SortKey_Begin = 0;         // before every layer's lists
     static constexpr s32 SortKey_End = 0x201ff;     // after them
 
@@ -177,9 +190,9 @@ struct LayerDisplay {
     ListRecorder* pRecorder = nullptr;   // +0x798
     u8 reserved7a0[8] = {};
     Viewport viewport;                   // +0x7a8: an agl::Viewport
-    u32 flags = 0;                       // +0x7d0: Flag_*
+    LayerDisplayFlag flags = LayerDisplayFlag::None;   // +0x7d0
     u8 reserved7d4[0x7f8 - 0x7d4] = {};
-    u32 clearFlags = 0;                  // +0x7f8: Clear_*
+    LayerDisplayClear clearFlags = LayerDisplayClear::None;   // +0x7f8
     f32 clearColor[4] = {};              // +0x7fc
     f32 clearDepth = 0.0f;               // +0x80c
     u32 clearStencil = 0;                // +0x810
@@ -375,7 +388,7 @@ private:
     u32 CountDynamicTextures() const;
     void CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Viewport& area);
     void MakePauseTexture(LayerStep& step, const void* pTexture, const Viewport& area);
-    void RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, u32 flags);
+    void RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, LayerDisplayFlag flags);
     void PostDraw(LayerStep& step);
     void CheckDynamicTextures();
 };

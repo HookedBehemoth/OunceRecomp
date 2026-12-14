@@ -211,7 +211,7 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     if (pColorVision != nullptr) pColorVision->Draw(holder, buffer);
 
     lyr::LayerDisplay& shown = *renderer.ppDisplays[0];
-    if ((shown.flags & lyr::LayerDisplay::Flag_OwnWindowBlit) != 0) {
+    if (NN_UTIL_HAS_ANY(shown.flags, lyr::LayerDisplayFlag::OwnWindowBlit)) {
         const bool isBlit = (pPause->flags & Pause::Flag_NoBlit) == 0;
         CastToWindowOwner(*pFramework->pOwner)->pWindowBlit = isBlit ? reinterpret_cast<RenderBuffer*>(shown.windowBlit) : nullptr;
     }
