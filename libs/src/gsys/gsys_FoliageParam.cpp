@@ -25,6 +25,7 @@ const agl::utl::ParameterTypeId FoliageResFlower::TypeId{&s_pFoliageFlowerType, 
 const agl::utl::ParameterTypeId FoliageResTexture::TypeId{&s_pFoliageTextureType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{&s_pFoliageTexSetType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{&s_pFoliageTexArrayType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResTexList::TypeId{&s_pFoliageTexListType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResStone::TypeId{&s_pFoliageStoneType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResMoss::TypeId{&s_pFoliageMossType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResTurf::TypeId{&s_pFoliageTurfType, engine::pParamTypeVtable};
@@ -706,6 +707,43 @@ void VegetationManager::UpdateTurfParams(u32 flags) {
         GetMemberArray<FoliageTexSetRecord>(turfParam, 0)[i] = record;
     }
     FlushCurrentCopy(turfParam);
+}
+
+void VegetationManager::FillLeafSlots() {
+    using Branch = FoliageResShootBranch;
+    using Leaf = FoliageResShootLeaf;
+    for (s32 i = 0; i < leafSlots.count; i++) {
+        FoliageLeafSlot& slot = leafSlots.pSlots[i];
+        slot.soundType = 0;
+        slot.noDrop = 0;
+        slot.hasLeaf = 0;
+        const ResourceRef<Leaf> leaf(GetHandle(shootLeaves, i));
+        if (leaf.Get() == nullptr) continue;
+        slot.soundType = leaf.Get()->Inherited<&Leaf::soundType>();
+        slot.hasLeaf = 1;
+        slot.noDrop = leaf.Get()->Inherited<&Leaf::noDrop>();
+    }
+    for (s32 i = 0; i < branchSlots.count; i++) {
+        FoliageLeafSlot& slot = branchSlots.pSlots[i];
+        slot.soundType = 0;
+        slot.noDrop = 0;
+        slot.hasLeaf = 0;
+        // The slot of the branch's first leaf by its name (an empty list: the slot stays clear); a branch without its
+        // parameters takes the leaf slot of its own index, as the game does
+        const ResourceRef<Branch> branch(GetHandle(shootBranches, i));
+        s32 leaf = i;
+        if (branch.Get() != nullptr) {
+            const FoliageNameArray& leafNames = branch.Get()->Inherited<&Branch::shootLeafList>();
+            if (leafNames.GetCount() == 0) continue;
+            leaf = shootLeaves.ids.LookupByPath(leafNames.At(0));
+        }
+        if (leaf >= 0 && leaf < leafSlots.count) {
+            const FoliageLeafSlot& leafSlot = leafSlots.pSlots[leaf];
+            slot.soundType = leafSlot.soundType;
+            slot.noDrop = leafSlot.noDrop;
+            slot.hasLeaf = leafSlot.hasLeaf;
+        }
+    }
 }
 
 void VegetationManager::PackShootParams(u32 flags) {

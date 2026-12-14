@@ -72,14 +72,14 @@ void FoliageParamIdMap::Clear() {
     used = 0;
 }
 
-void FoliageParamIdMap::Insert(u32 key) {
+void FoliageParamIdMap::Insert(u32 key, u32 value) {
     if (key == 0 || !pSlots || capacity == 0) return;
     const u32 start = key % capacity;
     u32 i = start;
     do {
         const u32 k = pSlots[i].key;
         if (k == 0) {
-            pSlots[i] = {key, 0u};
+            pSlots[i] = {key, value};
             ++used;
             return;
         }

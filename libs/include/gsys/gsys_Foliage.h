@@ -47,7 +47,8 @@ struct FoliageParamIdMap {
     u32 capacity = 0;                       // +0x0c
 
     void Clear();
-    void Insert(u32 key);
+    // The key with the value, unless the map holds it
+    void Insert(u32 key, u32 value = 0u);
     void Set(u32 key, u32 value);
     const FoliageParamIdSlot* FindSlot(u32 key) const;
     s32 Find(u32 key) const;
@@ -163,7 +164,7 @@ struct FoliageTexTable {
     // Its textures' list file asked for through the batch (f_82c04000); the list read, its textures asked for and
     // their ids made (f_82c04200); the textures' resources taken (f_82c04a00)
     GUEST_CALL(vegetation_tex_table_request) void Request(FoliageResBatch* pBatch);
-    GUEST_CALL(vegetation_tex_table_load) void Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap);
+    GUEST_REPLACE(vegetation_tex_table_load) void Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap);
     GUEST_CALL(vegetation_tex_table_bind) void Bind();
 
     u32 kind = 0;                                                       // +0x00: 0..5, the table's list file
@@ -171,7 +172,10 @@ struct FoliageTexTable {
     FoliageParamIdMap ids;                                              // +0x08
     u32 handleCount = 0;                                                // +0x18
     FoliageResHandle<FoliageResTexArray>* const* ppHandles = nullptr;   // +0x20
-    u8 unk28[0x40 - 0x28] = {};
+    FoliageResRef listRef;                                              // +0x28: its list file's
+    s32 refCount = 0;                                                   // +0x30
+    u32 pad34 = 0;
+    FoliageResRef* pRefs = nullptr;                                     // +0x38: its textures', during the load
 
     // The id of the texture a name (a path) refers to, 0 for none
     s32 FindId(const char* pName) const;
@@ -179,6 +183,7 @@ struct FoliageTexTable {
     const FoliageParamIdSlot* Find(const char* pName) const;
 };
 static_assert(NN_OFFSETOF(FoliageTexTable, handleCount) == 0x18);
+static_assert(NN_OFFSETOF(FoliageTexTable, pRefs) == 0x38);
 static_assert(sizeof(FoliageTexTable) == 0x40);
 
 // What a cut plant is to the game: a shoot leaf's (one a shoot leaf parameter, vegetation_shoot_param_pack)
@@ -204,11 +209,21 @@ constexpr u32 LowTreeShootLeaf = 1u << 1;
 constexpr u32 LowTree = 1u << 2;
 }  // namespace VegetationDrawnMesh
 
-// Eight bytes a parameter, cleared (f_810aaab0)
+// A parameter's slot: its shoot leaf's SoundType and NoDrop, whether it has the leaf's (a shoot branch's: its first
+// leaf's slot)
+struct FoliageLeafSlot {
+    s32 soundType = 0;      // +0x0
+    u8 noDrop = 0;          // +0x4
+    u8 hasLeaf = 0;         // +0x5
+    u8 pad06[2] = {};
+};
+static_assert(sizeof(FoliageLeafSlot) == 8);
+
+// A slot a parameter, cleared (f_810aaab0)
 struct FoliageLeafSlots {
-    s32 count = 0;          // +0x0
+    s32 count = 0;                   // +0x0
     u32 pad04 = 0;
-    u64* pSlots = nullptr;  // +0x8
+    FoliageLeafSlot* pSlots = nullptr;   // +0x8
 
     GUEST_CALL(vegetation_leaf_slots_create) void Create(s32 slotCount, sead::Heap* pHeap);
 };
@@ -222,7 +237,7 @@ struct VegetationManager {
     // a part read)
     GUEST_REPLACE(vegetation_shoot_param_pack) void PackShootParams(u32 flags);
     // leafSlots and branchSlots filled from the shoot leaves and branches (f_80cb3150)
-    GUEST_CALL(vegetation_leaf_slots_fill) void FillLeafSlots();
+    GUEST_REPLACE(vegetation_leaf_slots_fill) void FillLeafSlots();
     // Pack the parameters of each kind into the GPU blocks (flags: bit 0 reads the names of what misses a part)
     GUEST_REPLACE(vegetation_shootbranch_params) void UpdateShootBranchParams(u32 flags);
     GUEST_REPLACE(vegetation_undergrowth_leaf_params) void UpdateShootLeafParams(u32 flags);

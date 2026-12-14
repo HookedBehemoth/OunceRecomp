@@ -423,6 +423,45 @@ constexpr u8 ArrayType = 2;
 
 }  // namespace
 
+// ---- The texture tables ----
+
+void FoliageTexTable::Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap) {
+    using List = FoliageResTexList;
+    FoliageResHandle<void>* pHandle = WaitResource(listRef);
+    if (pHandle == nullptr || !IsOfClass(pHandle->pResource, s_pFoliageTexListType)) return;
+    AddRef(pHandle);
+    const FoliageNameArray& names = static_cast<const List*>(pHandle->pResource)->Inherited<&List::texList>();
+    const s32 count = names.GetCount();
+    if (count > 0) {
+        if (auto* ppNewHandles = AllocateCleared<FoliageResHandle<FoliageResTexArray>*>(count, pHeap)) {
+            handleCount = static_cast<u32>(count);
+            ppHandles = ppNewHandles;
+        }
+        if (auto* pNewRefs = AllocateCleared<FoliageResRef>(count, pWorkHeap)) {
+            refCount = count;
+            pRefs = pNewRefs;
+        }
+    }
+    // (the id map twice the textures' count)
+    const s32 capacity = count * 2;
+    if (capacity > 0) {
+        if (auto* pSlots = AllocateCleared<FoliageParamIdSlot>(capacity, pHeap)) {
+            ids.pSlots = pSlots;
+            ids.used = 0;
+            ids.capacity = static_cast<u32>(capacity);
+        }
+    }
+    for (s32 i = 0; i < count; i++) {
+        // Each texture's id is its index, by the hash of its path's stem (the first of a hash kept)
+        const char* pPath = names.At(i);
+        char stem[PathBufferSize];
+        ExtractFoliageParamPathStem(pPath, stem, sizeof(stem));
+        ids.Insert(nn::util::CalculateMurmur3Hash32(stem, 0u), static_cast<u32>(i));
+        pBatch->Bind(&pRefs[Clamp(static_cast<u32>(i), refCount)], FoliageResPath{FoliageResPath::Kind_Path, 0, {}, names.At(i)});
+    }
+    Release(pHandle);
+}
+
 void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u32 flags) {
     FoliageFileList leafFiles{"Foliage/NodeTreeShootLeaf", "flnt", "Foliage/ResNodeTreeShootLeaf",
                               "game__foliage__ResNodeTreeShootLeaf.gyml"};

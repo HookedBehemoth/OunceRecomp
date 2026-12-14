@@ -254,7 +254,8 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     f32 maxWither = 0.0f;                         // +0xe8: MaxWither
     f32 minGrowth = 0.0f;                         // +0xec: MinGrowth
     f32 rootSizeScale = 0.0f;                     // +0xf0: RootSizeScale
-    u8 unkf4[0x104 - 0xf4] = {};
+    s32 soundType = 0;                            // +0xf4: SoundType
+    u8 unkf8[0x104 - 0xf8] = {};
     s32 windType = 0;                             // +0x104: WindType
     u8 boneModColorEnable = 0;                    // +0x108: BoneModColorEnable
     u8 boneWitherColorEnable = 0;                 // +0x109: BoneWitherColorEnable
@@ -284,12 +285,12 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     u8 leafWaterPlane = 0;                        // +0x121: LeafWaterPlane
     u8 leafWitherColorEnable = 0;                 // +0x122: LeafWitherColorEnable
     u8 maybeUnderwater = 0;                       // +0x123: MaybeUnderwater
-    u8 unk124[0x125 - 0x124] = {};
+    u8 noDrop = 0;                                // +0x124: NoDrop
     u8 onWall = 0;                                // +0x125: OnWall
     u8 ownEnableGrassCut = 0;                     // +0x126
     u8 ownGrassCutEffectEmitRate = 0;             // +0x127
     u8 ownGrassCutBoost = 0;                      // +0x128
-    u8 unk129[0x12a - 0x129] = {};
+    u8 ownNoDrop = 0;                             // +0x129
     u8 ownOnWall = 0;                             // +0x12a
     u8 ownIsNotGrounded = 0;                      // +0x12b
     u8 ownIsDekuTree = 0;                         // +0x12c
@@ -344,7 +345,8 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     u8 ownImpostorShadowOfs = 0;                  // +0x160
     u8 ownImpostorBend = 0;                       // +0x161
     u8 ownImpostorWindDetail = 0;                 // +0x162
-    u8 unk163[0x166 - 0x163] = {};
+    u8 ownSoundType = 0;                          // +0x163
+    u8 unk164[0x166 - 0x164] = {};
     u8 ownExtendDrawDist = 0;                     // +0x166
     u8 ownExtendShadow = 0;                       // +0x167
     u8 ownIgnoreVfocForShadow = 0;                // +0x168
@@ -368,6 +370,7 @@ constexpr agl::utl::InheritTable<&FoliageResShootLeaf::TypeId,
                                                    &FoliageResShootLeaf::ownGrassCutEffectEmitRate>,
                                  agl::utl::Inherit<&FoliageResShootLeaf::grassCutBoost,
                                                    &FoliageResShootLeaf::ownGrassCutBoost>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::noDrop, &FoliageResShootLeaf::ownNoDrop>,
                                  agl::utl::Inherit<&FoliageResShootLeaf::onWall, &FoliageResShootLeaf::ownOnWall>,
                                  agl::utl::Inherit<&FoliageResShootLeaf::isNotGrounded,
                                                    &FoliageResShootLeaf::ownIsNotGrounded>,
@@ -468,6 +471,7 @@ constexpr agl::utl::InheritTable<&FoliageResShootLeaf::TypeId,
                                                    &FoliageResShootLeaf::ownImpostorBend>,
                                  agl::utl::Inherit<&FoliageResShootLeaf::impostorWindDetail,
                                                    &FoliageResShootLeaf::ownImpostorWindDetail>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::soundType, &FoliageResShootLeaf::ownSoundType>,
                                  agl::utl::Inherit<&FoliageResShootLeaf::extendDrawDist,
                                                    &FoliageResShootLeaf::ownExtendDrawDist>,
                                  agl::utl::Inherit<&FoliageResShootLeaf::extendShadow,
@@ -691,6 +695,19 @@ static_assert(NN_OFFSETOF(FoliageResTurf, ownTexList) == 0x60);
 constexpr agl::utl::InheritTable<&FoliageResTurf::TypeId,
                                  agl::utl::Inherit<&FoliageResTurf::texList, &FoliageResTurf::ownTexList>>
 InheritedValues(const FoliageResTurf*) { return {}; }
+
+// A texture table's list file: its textures' paths
+struct FoliageResTexList : agl::utl::InheritedParameterObj<FoliageResTexList, FoliageParamObj> {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    FoliageNameArray texList;                     // +0x38: TexList
+    u8 ownTexList = 0;                            // +0x60
+};
+static_assert(NN_OFFSETOF(FoliageResTexList, texList) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResTexList, ownTexList) == 0x60);
+constexpr agl::utl::InheritTable<&FoliageResTexList::TypeId,
+                                 agl::utl::Inherit<&FoliageResTexList::texList, &FoliageResTexList::ownTexList>>
+InheritedValues(const FoliageResTexList*) { return {}; }
 
 // A foliage texture (game::foliage::ResTexArray)
 struct FoliageResTexArray : agl::utl::InheritedParameterObj<FoliageResTexArray, FoliageParamObj> {

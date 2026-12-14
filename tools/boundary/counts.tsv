@@ -20,7 +20,7 @@ engine_p_use	agl	78
 engine_p_use	engine	23
 engine_p_use	game	15
 engine_p_use	gfx	9
-engine_p_use	gsys	204
+engine_p_use	gsys	205
 engine_p_use	hrhost	1
 engine_p_use	sead	1
 engine_p_use	tera	3
@@ -33,7 +33,7 @@ guest_call	agl	101
 guest_call	engine	27
 guest_call	game	75
 guest_call	gfx	5
-guest_call	gsys	186
+guest_call	gsys	184
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	mem	1
@@ -52,7 +52,7 @@ hr_host_entry	hr_host	14
 hr_host_import	hr_host	25
 hr_p_use	gsys	4
 hrhost_cast	hrhost	14
-image_alias	image_symbols	372
+image_alias	image_symbols	373
 image_data	image_symbols	53
 image_fn	image_symbols	51
 is_engine_object	agl	2
@@ -66,7 +66,7 @@ replace	engine	105
 replace	g3d	5
 replace	game	35
 replace	gfx	48
-replace	gsys	235
+replace	gsys	237
 replace	hrhost	4
 replace	mem	1
 replace	sead	19
@@ -94,7 +94,7 @@ weak	agl	40
 weak	engine	243
 weak	game	20
 weak	gfx	2
-weak	gsys	87
+weak	gsys	88
 weak	sead	6
 weak	tera	11
 wrap	hrhost	5

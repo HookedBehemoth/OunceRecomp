@@ -88,9 +88,9 @@ libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	10	0	0
 libs/include/gsys/gsys_FogRecord.h	21	0	0
-libs/include/gsys/gsys_Foliage.h	205	3	17
+libs/include/gsys/gsys_Foliage.h	204	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
-libs/include/gsys/gsys_FoliageParam.h	32	0	0
+libs/include/gsys/gsys_FoliageParam.h	30	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
