@@ -512,6 +512,24 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     const bool takesRange = hasRangeLevel && pRange != nullptr;
     Barrier(holder, kFragmentsBefore | kTexturesAfter);
 
+    // On the compute queue the grid's steps go into the list of their own (endList), which waits for what the holder drew
+    // so far; FinishGrid ends it
+    DrawHolder* pList = &holder;
+    if (gridOnCompute == 1) {
+        constexpr u32 kComputeKind = 1;
+        constexpr s32 kOwnNumber = -1;
+        pList = reinterpret_cast<DrawHolder*>(endList);
+        BeginComputeList(*pList, &holder, kComputeKind, 0, kOwnNumber);
+        ListEvent event;
+        nn::os::InitializeMutex(&event.mutex, true, 0);
+        event.Begin();
+        event.Signal(holder);
+        event.Wait(*pList);
+        gridFlags |= GridFlag_OnCompute;
+        nn::os::FinalizeMutex(&event.mutex);
+    }
+    DrawHolder& list = *pList;
+
     const DepthBufferEx& buffer = GetBuffer();
     const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::DepthBufferExComputeOcclusion);
     const u32 step = variations.GetOptionStride(kGridOption_Step);
@@ -519,11 +537,11 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     TextureSamplerData& raw = levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
     if ((flags & Flag_GridTwoSteps) != 0 && hasNearest) {
         const ShaderProgram& program = *variations.GetVariation(step * kGridStep_Nearest + kind + GetGridOption(variations));
-        record::BindProgram(program, holder);
-        BindGrid(holder, program, currentSlot);
-        BindTexture(holder, program, 0, raw);
-        DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
-        if (buffer.workBlock.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kStorageBarrier);
+        record::BindProgram(program, list);
+        BindGrid(list, program, currentSlot);
+        BindTexture(list, program, 0, raw);
+        DispatchCells(list, static_cast<s32>((gridX + 1) * (gridY + 1)));
+        if (buffer.workBlock.IsGpuWritten()) nn::gfx::CommandBuffer(list.pCommands).Barrier(kStorageBarrier);
     }
 
     u32 cellStep = takesRange ? kGridStep_FromRange : kGridStep_FromReduced;
@@ -533,24 +551,24 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     if (gridLevel != 0) variation += variations.GetOptionStride(kGridOption_Level);
     {
         const ShaderProgram& program = *variations.GetVariation(variation);
-        record::BindProgram(program, holder);
-        BindGrid(holder, program, currentSlot);
+        record::BindProgram(program, list);
+        BindGrid(list, program, currentSlot);
         if (takesRange) {
             record::Sampler sampler(false);
             sampler.Set(const_cast<void*>(pRange));
             sampler.SetNearest();
-            sampler.Bind(holder, program, 0);
+            sampler.Bind(list, program, 0);
         } else {
-            BindTexture(holder, program, 0, raw);
+            BindTexture(list, program, 0, raw);
         }
-        DispatchCells(holder, static_cast<s32>(gridX * gridY));
+        DispatchCells(list, static_cast<s32>(gridX * gridY));
     }
-    if (buffer.occlusionData[currentSlot].IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kStorageBarrier);
+    if (buffer.occlusionData[currentSlot].IsGpuWritten()) nn::gfx::CommandBuffer(list.pCommands).Barrier(kStorageBarrier);
 
     const ShaderProgram& program = *variations.GetVariation(step * kGridStep_End + GetGridOption(variations));
-    record::BindProgram(program, holder);
-    BindGrid(holder, program, currentSlot);
-    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
+    record::BindProgram(program, list);
+    BindGrid(list, program, currentSlot);
+    nn::gfx::CommandBuffer(list.pCommands).Dispatch(1, 1, 1);
     gridFlags |= GridFlag_Done;
 }
 

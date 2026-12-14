@@ -146,12 +146,7 @@ void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPa
     if (options.depthGridAfterOpaque != 1) return;
     DrawLinearDepthSteps(pDeferred, holder, kPointDepthGrid, &view);
     agl::DepthBufferEx& depthBuffer = config.GetEntry(view.viewSlot).depthBuffer;
-    auto& draw = agl::DepthBufferDraw::Get(depthBuffer);
-    if (draw.IsGatherTranslated()) {
-        draw.GatherGrid(holder);
-    } else {
-        GatherOcclusionGrid(&depthBuffer, holder);
-    }
+    agl::DepthBufferDraw::Get(depthBuffer).GatherGrid(holder);
 }
 
 void RenderTargetFormat::WriteMergeBlock(const MergeViewParams& view) {

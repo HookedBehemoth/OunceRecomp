@@ -172,10 +172,11 @@ struct DepthBufferDraw {
     GUEST_REPLACE(reduced_depth_draw) void DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, bool drawsRaw);
 
     void BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;   // depth_grid_pass_bind
-    bool IsGatherTranslated() const { return gridOnCompute != 1; }
     void WriteConstants();                                                 // depth_grid_constants_write
     void ClearGrid(DrawHolder& holder);                                    // (the first program of the grid, for every cell)
-    void GatherGrid(DrawHolder& holder);                                   // pass_occlusion_grid_gather
+    /// The grid's cells (with their nearest depths first when they are made by a step of their own) and its end; on the
+    /// compute queue (gridOnCompute) in endList, which FinishGrid ends
+    GUEST_REPLACE(pass_occlusion_grid_gather) void GatherGrid(DrawHolder& holder);
     void DrawByCells(DrawHolder& holder, TextureSampler& texture);         // f_8351d020: the last frame's grid places the cells
     /// readsTable: the depth's texture is the one of the handle table, not the raw depth's sampler
     void DispatchNearest(DrawHolder& holder, bool isZPrePass, bool readsTable = false);
