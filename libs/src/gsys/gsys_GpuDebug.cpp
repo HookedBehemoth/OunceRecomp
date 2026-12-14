@@ -1,6 +1,7 @@
 
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCreate.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 // The debug readback's part of a view's start: the lines that the GPU wrote in an earlier frame are told on
@@ -34,7 +35,7 @@ void SetBit(T& flags, u32 bit, bool isOn) {
 
 /// The depth (negative) of a part of the target's range
 f32 GetDepth(const GpuDebugTarget& target, u32 part) {
-    return static_cast<f32>(part) / -kUnit * (target.farZ - target.nearZ) - target.nearZ;
+    return static_cast<f32>(part) / -kUnit * (target.frustum.farZ - target.frustum.nearZ) - target.frustum.nearZ;
 }
 
 void SetPlace(f32 (&out)[2], const GpuDebugTarget& target, u32 packed) {
@@ -77,7 +78,7 @@ void ViewWorkEndD8::Update() {
 }
 
 void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
-    const f32 range = target.farZ - target.nearZ;
+    const f32 range = target.frustum.farZ - target.frustum.nearZ;
     const s32 count = static_cast<s32>(nn::util::Min(static_cast<u32>(target.blockCount), target.requestCount));
     for (s32 i = 0; i < count; ++i) {
         const GpuDebugRequest& request = target.pRequests[i];
@@ -99,10 +100,10 @@ void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
             event.depthA = GetDepth(target, block.depthEnd);
             event.depthB = GetDepth(target, block.unk08);
             event.value = samples >= 1 ? static_cast<f32>(line.value) / 255.0f * kPlaces / static_cast<f32>(samples) : 0.0f;
-            event.meanDepth = -target.nearZ - range * mean;
+            event.meanDepth = -target.frustum.nearZ - range * mean;
             event.sampleCount = samples;
             event.pTarget = &target;
-            for (s32 k = 0; k < 3; ++k) event.unk50[k] = target.unk270[k];
+            for (s32 k = 0; k < 3; ++k) event.unk50[k] = target.viewInfo[k];
             lineCallback.invoke(event);
         }
     }
@@ -150,6 +151,43 @@ void ViewWorkEnd::BeginView(RmViewRecord& view) {
     SetBit(view.setupFlags, kSetupBit2, (flags & Flag_SetupBit2) != 0);
     SetBit(view.setupFlags, kSetupBit3, (flags & Flag_SetupBit3) != 0);
     view.pBlocks538[2] = (flags & Flag_Unk9) != 0 ? GetDefaultBlock() : &debugView.block;
+}
+
+void ViewWorkEnd::WriteView(const RmViewRecord& view, const RenderPipelineDeferred& deferred) {
+    GpuDebugView& debugView = pDebugViews[view.viewSlot < debugViewCount ? view.viewSlot : 0];
+    GpuDebugTarget& target = debugView.pTargets[debugView.targetIndex < debugView.targetCount ? debugView.targetIndex : 0];
+    // the camera's frustum, but for its engine word and its padding
+    const sead::Frustum& source = view.pCameras->frustum;
+    nn::util::CopyMemory(&target.frustum.sidePlanes, &source.sidePlanes,
+                         NN_OFFSETOF(sead::Frustum, pad26a) - NN_OFFSETOF(sead::Frustum, sidePlanes));
+    target.viewInfo[0] = view.viewSlot;
+    const RenderPassConfig& config = *deferred.pPassConfig;
+    const RenderPassConfigEntry& entry = config.pEntries[view.viewSlot < config.entryCount ? view.viewSlot : 0u];
+    const f32(&area)[4] = entry.targetBuffer.GetPhysicalArea();
+    target.viewInfo[1] = static_cast<u32>(static_cast<s32>(area[2] - area[0]));
+    target.viewInfo[2] = static_cast<u32>(static_cast<s32>(area[3] - area[1]));
+    target.blockCount = 0;
+    if (static_cast<s32>(target.requestCount) > 0) {
+        const sead::Frustum& frustum = target.frustum;
+        const f32 distance = debugDistance;
+        const bool isFlipped = (frustum.flags & sead::Frustum::Flag_ProjectionSign) != 0;
+        f32 numerator = 0.0f;
+        f32 denominator = 0.0f;
+        if ((frustum.flags & sead::Frustum::Flag_Perspective) == 0) {
+            const f32 from = isFlipped ? frustum.farZ : frustum.nearZ;
+            const f32 to = isFlipped ? frustum.nearZ : frustum.farZ;
+            numerator = from - distance;
+            denominator = from - to;
+        } else {
+            const f32 ratio = frustum.nearZ / frustum.farZ;
+            numerator = isFlipped ? -nn::util::math::fma(-distance, ratio, frustum.nearZ) : frustum.nearZ - distance;
+            denominator = (1.0f - ratio) * -distance;
+        }
+        const f32 depth = numerator / denominator;
+        nn::util::CopyMemory(target.depthBlock.GetMemberData(0), &depth, sizeof(depth));
+        target.depthBlock.FlushElement(0);
+    }
+    // (the engine then calls an empty function of pUnkD8, when there is one)
 }
 
 }  // namespace gsys

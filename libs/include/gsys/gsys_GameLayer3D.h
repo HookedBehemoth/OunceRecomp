@@ -20,7 +20,6 @@ GUEST_CALL(debug_values_make) void MakeDebugValues(void* pValues, void* pView, v
 GUEST_CALL(debug_object_draw_a) void DrawDebugObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pValues);
 GUEST_CALL(post60_view_end) void EndPost60View(void* pObject, u32 viewSlot, u32 unk);
 GUEST_CALL(view_turn_copy) void CopyTurnedView(void* pTurns, agl::DrawHolder& holder, u32 view, void* pBuffer, void* pViewport);
-GUEST_CALL(debug_view_write) void WriteDebugView(void* pObject, void* pView, void* pConfig);
 GUEST_CALL(debug_view_flip) void FlipDebugView(void* pObject, void* pView);
 GUEST_CALL(render_job_record) void RecordRenderJobInGame(void* pQueue, agl::DrawHolder& holder, u64 pool, const void* pKey, const void* pPass, const void* pRange, void* pArg);
 GUEST_CALL(render_job_report) void ReportRenderJob(void* pObject, void* pArg);

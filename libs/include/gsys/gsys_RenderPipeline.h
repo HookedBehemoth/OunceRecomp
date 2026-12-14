@@ -1321,20 +1321,22 @@ struct GpuDebugRequest {
 };
 static_assert(sizeof(GpuDebugRequest) == 0x98);
 
+struct RenderPipelineDeferred;
+
 /// One of a view's copies of the debug blocks
 struct GpuDebugTarget {
-    u8 reserved000[0x1c8] = {};
-    f32 nearZ = 0.0f;               // +0x1c8
-    f32 farZ = 0.0f;                // +0x1cc
-    u8 reserved1d0[0xa0] = {};
-    u32 unk270[3] = {};             // +0x270
+    sead::Frustum frustum;          // +0x000: the view's camera's (ViewWorkEnd::WriteView; its engine word not copied)
+    u32 viewInfo[3] = {};           // +0x270: the view's slot, its target's width and height
     s32 blockCount = 0;             // +0x27c: the block's elements
     u32 requestCount = 0;           // +0x280
     u8 pad284[4] = {};
     const GpuDebugRequest* pRequests = nullptr;   // +0x288
-    u8 reserved290[0x88] = {};
+    agl::UniformBlock depthBlock;   // +0x290: the debug distance's depth in the frustum's range (one float)
     agl::ShaderStorageBlock blocks;   // +0x318
 };
+static_assert(NN_OFFSETOF(GpuDebugTarget, viewInfo) == 0x270);
+static_assert(NN_OFFSETOF(GpuDebugTarget, depthBlock) == 0x290);
+static_assert(NN_OFFSETOF(GpuDebugTarget, blocks) == 0x318);
 static_assert(sizeof(GpuDebugTarget) == 0x3a8);
 
 struct GpuDebugView {
@@ -1388,7 +1390,8 @@ struct ViewWorkEnd {
     u8 debugMode = 0;                                // +0x21: 2, 3: into the views' 1, 2
     u8 reserved22[6] = {};
     u8 colorBytes[4] = {};                           // +0x28: alpha first
-    u8 reserved2c[0x58] = {};
+    u8 reserved2c[0x54] = {};
+    f32 debugDistance = 0.0f;                        // +0x80: the distance whose depth the targets' depth blocks hold
     s32 lineCount = 0;                               // +0x84: the debug lines read
     u32 debugViewCount = 0;                          // +0x88: a view slot at or past it takes view 0
     u8 pad8c[4] = {};
@@ -1401,6 +1404,9 @@ struct ViewWorkEnd {
     void UpdateMask();
     /// The view's part of the update (from view_bias_table_update)
     GUEST_REPLACE(render_view_debug_settings) void BeginView(RmViewRecord& view);
+    /// The view's current debug target from its setup: its camera's frustum, the view's slot and target size, no
+    /// blocks yet, and (with requests) the debug distance's depth in the frustum's range
+    GUEST_REPLACE(debug_view_write) void WriteView(const RmViewRecord& view, const RenderPipelineDeferred& deferred);
     /// The debug draws after the opaque models (pass_visualize_opa_debug)
     void DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const;
     /// The debug draws after the translucent models (pass_visualize_debug)

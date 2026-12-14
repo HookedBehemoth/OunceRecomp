@@ -38,9 +38,6 @@ ViewTurn& GetTurn(RenderPipeline& pipeline, u32 slot) {
     return pipeline.pViewTurns[slot < static_cast<u32>(pipeline.viewTurnCount) ? slot : 0u];
 }
 
-/// The object pPassConfig is in (its +0x18)
-void* GetPassConfigHolder(RenderPipeline& pipeline) { return GetDeferredHolder(pipeline); }
-
 /// A skipped view shows what its last turn left, any other gives that back
 void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewRecord& view) {
     ViewTurn& turn = GetTurn(pipeline, view.viewSlot);
@@ -111,7 +108,7 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
         view.pViewport = entry.GetTargetViewport();
         view.pViewport528 = &entry.viewport;
     }
-    if (pipeline.pObject32f0 != nullptr) WriteDebugView(pipeline.pObject32f0, &view, GetPassConfigHolder(pipeline));
+    if (pipeline.pObject32f0 != nullptr) pipeline.pObject32f0->WriteView(view, *GetDeferredHolder(pipeline));
     if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendViewEvent(kEventTargetSet, pipeline, view);
 }
 

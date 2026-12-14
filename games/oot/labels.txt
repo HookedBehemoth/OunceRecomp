@@ -95,7 +95,7 @@
 8006fc90 cull_geometry_draw_view          # docs/direct/pool-users.md: GeometryCullingMgr: one view's units as a DrawArrays of points (count +0x90), the view's address array bound as storage (ubo_object_bind), program at [[g_84cb5a18]+0x40]+0xb80
 8006fe10 layer_step_kind0                 # docs/direct/frame-loop.md: layer_item_step's handler for step kind 0
 8006ff50 view_turn_copy                   # libs/include/gsys/gsys_GameLayer3D.h: gsys::CopyTurnedView, which libs calls (its GUEST_CALL); the game's own
-800700a0 debug_view_write                 # libs/include/gsys/gsys_GameLayer3D.h: gsys::WriteDebugView, which libs calls (its GUEST_CALL); the game's own
+800700a0 debug_view_write                 # libs/src/gsys/gsys_GpuDebug.cpp (gsys::ViewWorkEnd::WriteView, GUEST_REPLACE): (work end, view, deferred) the view's current debug target: the camera's frustum (+8..+0x26a), view slot / target size (+0x270), no blocks; with requests the debug distance (+0x80)'s depth into the target's block +0x290; then an empty function of +0xd8
 80070350 layer_scene_layers               # work/assets/native/engine-layers.md 6.1: raises hook +0x60 (scene layers)
 80070b20 job_graph_run_and_join           # work/assets/native/engine-jobs.md: main thread runs its share, then waits for every worker
 80070d30 job_graph_kick                   # work/assets/native/engine-jobs.md: virtual, vtable 0x84c85738
