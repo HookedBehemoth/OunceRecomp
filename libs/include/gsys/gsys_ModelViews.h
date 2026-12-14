@@ -503,7 +503,9 @@ static_assert(NN_OFFSETOF(ModelViewRecord, occluderBits) == 0x30);
 struct ModelLodBlock {
     LodTable lodTable{};          // +0x00
     InstanceViewRecord record{};  // +0x50
-    u8 reserved90[0x28] = {};     // +0x90
+    const void* pBlockSetVtable = nullptr;   // +0x90: its blocks' set's (a DrawBlockSet from here: its uniforms at
+                                             // +0x98, viewParams its storages, viewParamMask its mask)
+    u8 reserved98[0x20] = {};     // +0x98
     u64 viewParams[8] = {};       // +0xb8: the unit's parameter words (SetModelViewParam)
     u16 viewParamMask = 0;        // +0xf8: bit s + 4: viewParams[s] is not 0
     u8 reservedfa[6] = {};        // +0xfa

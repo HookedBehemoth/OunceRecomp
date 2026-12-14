@@ -168,7 +168,8 @@ void InitModelUnit(ModelInitUnit& unit, const ModelInitRecord& record, ModelInit
     InitShapes(unit);
 
     FinishModelUnitItems(setup, record, pCtx);
-    BuildModelMaterialSet(unit.setup, heap, pCtx);
+    const ModelInitAlloc alloc{&heap, pCtx};
+    BuildMaterialSet(&unit.cull, &alloc);
     // (the last LOD has no end)
     for (s32 v = 0; v < setup.GetViewCount(); ++v) setup.pLodBlocks[v].lodTable.sizeThresholds[setup.lodCount - 1] = 0.0f;
 

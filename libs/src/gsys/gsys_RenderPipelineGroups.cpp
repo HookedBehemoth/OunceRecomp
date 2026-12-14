@@ -17,7 +17,7 @@ void RenderPipeline::SortGroups() {
 void RenderPipeline::SortVisibleHeads() {
     if ((flags3200 & Flag3200_SortVisibleHeads) == 0) return;
     sead::HeapSort(ppVisibleHeads, visibleHeadCount, [](const ModelGroupNode* pA, const ModelGroupNode* pB) {
-        return static_cast<s32>(pB->pUnit->unk20 - pA->pUnit->unk20);
+        return static_cast<s32>(pB->pUnit->drawItemCount - pA->pUnit->drawItemCount);
     });
 }
 

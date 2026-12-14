@@ -14,10 +14,14 @@ namespace gsys {
 
 // ---- Making a model unit (model_unit_init) ----------------------------------
 
-/// The one piece of memory a unit's parts are cut from, in order
-struct ModelInitHeap {
-    virtual void* Alloc(u64 size, s32 alignment);
+/// The one piece of memory a unit's parts are cut from, in order (the game's class: model_unit_init makes it)
+struct GUEST_CLASS(vt_model_init_heap) ModelInitHeap {
+    /// size bytes at the next multiple of the alignment, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x0, model_init_heap_alloc, AllocOwn) void* Alloc(u64 size, s32 alignment);
+    /// The class's own: model_init_heap_alloc
+    GUEST_REPLACE(model_init_heap_alloc) void* AllocOwn(u64 size, s32 alignment);
 
+    const void* pVtable = engine::pModelInitHeapVtable;   // +0x00
     u8* pBase = nullptr;    // +0x08
     u64 used = 0;           // +0x10
     u64 size = 0;           // +0x18
@@ -33,8 +37,18 @@ void SetupMaterialFlags(ModelSetupUnit& unit, s32 material, SetupAllocContext* p
 /// The unit's +0x2d0: the material's flags and state class from its shading. (Two classes of units do more first.)
 void SetupMaterialStateClass(PassUnit& unit, s32 material);
 
-/// The unit's views' LOD blocks, its list of visible shapes and its material set (material_set_build)
-void BuildModelMaterialSet(ModelSetupUnit& unit, ModelInitHeap& heap, SetupAllocContext* pCtx);
+/// What the unit's making cuts its parts from, as model_unit_init passes it
+struct ModelInitAlloc {
+    ModelInitHeap* pHeap = nullptr;            // +0x00
+    SetupAllocContext* pContext = nullptr;     // +0x08
+};
+
+/// The unit's views' LOD blocks, its list of visible shapes and its material set (each material at full alpha, its
+/// flags from its shading, translucent in every view), its count of drawn items
+GUEST_REPLACE(material_set_build) void BuildMaterialSet(ModelUnit* pUnit, const ModelInitAlloc* pAlloc);
+/// The material's state bits and view flags from its shading's options, its shapes' items bound again (the game's)
+GUEST_CALL(model_shape_flags_from_material) void SetupMaterialFlagsOfGame(ModelUnit* pUnit, s32 material,
+                                                                           SetupAllocContext* pContext);
 
 /// A sampler's texture, told of when its texels change
 struct MaterialTextureRef {

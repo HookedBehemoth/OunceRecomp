@@ -350,8 +350,8 @@ struct ModelUnitBase {
     u8 flags16 = 0;                           // +0x016: Flag16_*
     u8 lodCount = 0;                          // +0x017
     u32 frame = 0;                            // +0x018: the frame its blocks were last updated in
-    u8 reserved1c[4] = {};                    // +0x01c
-    u32 unk20 = 0;                            // +0x020: the visible heads' sort key (meaning unknown)
+    s32 baseItemCount = 0;                    // +0x01c: the items it draws of its own
+    s32 drawItemCount = 0;                    // +0x020: with its shape items and its instances (the groups sort by it)
     u16 shapeIndexCount = 0;                  // +0x024
     u8 reserved26[0x02] = {};                 // +0x026
     u32 serial = 0;                           // +0x028: into its shape blocks
@@ -373,7 +373,8 @@ static_assert(sizeof(ModelUnitBase) == 0x90);
 /// A model's unit: the engine's model object, its event handler at +0x90
 struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     u8 reserveda0[0x38] = {};                 // +0x0a0: the rest of the listener's delegate among it
-    u8 animTarget[0x19] = {};                 // +0x0d8: what its animations are applied to (AnimItem::Apply)
+    u8 animTarget[0x18] = {};                 // +0x0d8: what its animations are applied to (AnimItem::Apply)
+    u8 viewCount = 0;                         // +0x0f0
     u8 billboard = 0;                         // +0x0f1
     u8 reservedf2[0x02] = {};                 // +0x0f2
     u16 shapeCount = 0;                       // +0x0f4
@@ -426,6 +427,14 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL_DEFAULT(0x190, model_unit_view_param_get, GetViewParamOwn) f32 GetViewParam(s32 material, s32 view) const;
     /// The class's own: model_unit_view_param_get
     GUEST_REPLACE(model_unit_view_param_get) f32 GetViewParamOwn(s32 material, s32 view) const;
+    /// A material's view parameter in a view set: true when that changed it, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x198, model_unit_view_param_set, SetViewParamOwn) bool SetViewParam(s32 material, s32 view, f32 value);
+    /// The class's own: model_unit_view_param_set (SetUnitViewParamDefault)
+    GUEST_REPLACE(model_unit_view_param_set) bool SetViewParamOwn(s32 material, s32 view, f32 value);
+    /// Its count of views, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x228, model_unit_view_count, GetViewCountOwn) s32 GetViewCount() const;
+    /// The class's own: model_unit_view_count
+    s32 GetViewCountOwn() const { return viewCount; }
     /// Its count of shape items (a model without shapes: of its own items), as the record loop reads it
     GUEST_VIRTUAL_DEFAULT(0x1e8, model_shape_item_count, GetShapeItemCountOwn) u32 GetShapeItemCount() const;
     /// The class's own: model_shape_item_count
@@ -1018,7 +1027,7 @@ struct PassUnit {
     virtual bool SkipsInstanceSetup() const { return false; }
 };
 
-void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
+GUEST_REPLACE(model_variant_flag_set) void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
 /// The material is rebuilt with its set's next update
 void MarkMaterialChanged(PassMaterialSet& set, s32 material);
 u64 GetParamTypeSize(u32 type);
@@ -1027,6 +1036,8 @@ f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view);
 bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value);
 /// The view parameter of one material or AllMaterials, in one view or AllViews; what changed is rebuilt
 void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view);
+/// The same on a model unit (its SetViewParam)
+GUEST_REPLACE(model_view_alpha_set) void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s32 view, f32 value);
 constexpr s32 AllMaterials = -1;
 void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit);
 void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box[6]);
@@ -1415,6 +1426,8 @@ static_assert(NN_OFFSETOF(SetupShapeItem, pOcclusionQuery) == 0x80);
 struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_item, vt_owner_shape_item) ShapeItemOfGame {
     /// The name of what it draws, terminated (a model's item: its shape resource's; shape_item_name_get)
     GUEST_VIRTUAL(0x18) const char* const* GetName() const;
+    /// Whether it is drawn: its material and its bone visible (an owner's item: its flag)
+    GUEST_VIRTUAL(0x20) bool IsVisible() const;
     /// The parts (submeshes) at lod: the shape's LOD mesh's submesh count, 1 without LOD meshes (shape_item_submesh_count)
     GUEST_VIRTUAL_DEFAULT(0x30, shape_item_submesh_count, GetPartCountOwn) s32 GetPartCount(s32 lod) const;
     s32 GetPartCountOwn(s32 lod) const;

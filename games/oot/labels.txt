@@ -802,7 +802,7 @@
 8050f200 instance_set_create              # libs/src/gsys/gsys_ModelItems.cpp: (unit, block, ctx) X = 0xa0 bytes vtable 0x84c324b0, empty box, identity rows, [unit+0x48] = X, instance_set_init; nine model vtables' +0x20
 8050f320 instance_set_init                # libs/src/gsys/gsys_ModelItems.cpp: (X, model, block, ctx) X+8 = model; block count >= 1 with b+4 bit 0: count instances in a frame heap; per-view 0x10 records; [[g_84ca9cc0]+0x50] vfunc +0x78 registers X
 8050fb60 model_unit_env_record_apply      # libs/src/gsys/gsys_ModelList.cpp ApplyEnvRecord: (record, unit)
-8050fdb0 material_set_ctor                # docs/graphics/state-audit.md RE-1: the 0x38-byte [mu+0x38] material set; +8 = 0x14-byte records per material (h+0x10 = 0xff00, b+0x12 = 0xff)
+8050fdb0 material_set_ctor                # libs/src/gsys/gsys_ModelMaterialSet.cpp InitMaterialSet (from BuildMaterialSet): the 0x38-byte material set; +8 = 0x14-byte records per material (h+0x10 = 0xff00, b+0x12 = 0xff), the view caches (0x78) with their records and six queues, the 0xc view entries
 805100d0 model_cascade_mask_build         # libs/docs/gsys-shadows.md: per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
 80511b90 model_unit_actor_info_flags      # libs/src/gsys/gsys_ModelList.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 80511d50 model_list_scale_write           # libs/src/gsys/gsys_ModelList.cpp WriteModelListScale: (_, list, scale) shape block row 1
@@ -813,7 +813,8 @@
 805134c0 model_instance_setup             # hr/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
 80516980 material_option_string           # libs/src/gsys/gsys_ModelOptions.cpp: a material option's text by name, or null
 80516d50 model_lod_table_write            # docs/graphics/foliage.md "The writer of T+0 / T+4 / T+8": (mgr, unit) per view T+0 = D, +4 = 1, +8 = 1/(D-1); D from the ActorInfo AABB half-diagonal and DisplayRadius
-80516f10 material_set_build               # docs/graphics/state-audit.md RE-1: allocates [mu+0x38] (material_set_ctor), then the per-material flag words (model_shape_flags_from_material)
+80516f00 model_unit_view_count            # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetViewCountOwn: the model unit's +0x228, its byte +0xf0
+80516f10 material_set_build               # libs/include/gsys/gsys_ModelInit.h BuildMaterialSet (GUEST_REPLACE): (model unit, {heap, context}) the views' LOD blocks, the visible shapes' list (+0x30/+0x24), the material set (material_set_ctor inline), each material at alpha 1, its flags (model_shape_flags_from_material), translucent in every view; +0x20 = +0x1c + its items + its instances
 80517330 model_shape_item_count           # docs/graphics/injection.md "What hr must answer": ModelUnit +0x1e8, h[mu+0xf4]
 80517340 model_shape_item_get             # docs/graphics/injection.md "What hr must answer": ModelUnit +0x1f0, [[mu+0x158] + 8 x k]
 80517350 model_visible_shapes_rebuild_a  # docs/graphics/injection.md "What makes a model draw": rebuilds [mu+0x30] / h[mu+0x24] from item vfunc +0x20, sets h[mu+0x12] bit 9
@@ -821,7 +822,7 @@
 80517620 model_visible_shapes_rebuild_b  # docs/graphics/injection.md "What makes a model draw": the same as model_visible_shapes_rebuild_a
 80517d80 texres_release                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Release (replaced): count down; at 0 to the LRU cache (an alias evicted); -1 for unknown or cached
 80518380 model_shape_flags_from_material  # hr/model.cpp: per material, render-state bits (+0x160 etc.) into the instance's 0x14 entries; the dynamic-depth-shadow bits into the 0xc variant entries
-80518e00 model_variant_flag_set           # hr/model.cpp (f_80518380's helper; not cited there): set or clear bit `which` of a material's 0xc variant entries (variant -1: all), marks the instance dirty
+80518e00 model_variant_flag_set           # libs/include/gsys/gsys_ModelUnit.h SetModelVariantFlag (GUEST_REPLACE): set or clear bit `which` of a material's 0xc view entries (view -1: all), marks the material for its rebuild
 80519830 model_material_count             # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetMaterialCountOwn: the model unit vtable +0xc8 default, h[+0xf6]; cull_cpu_shapes devirtualizes it (0x800a26e8)
 80519dc0 model_unit_material_textures_update # libs/src/gsys/gsys_ModelTextures.cpp UpdateMaterialTextures: (model, ctx) per material: [ME+0x68]+0x18 / +0x20 (flags +0x12 bits 0 / 1) from the scene's pools [ctx+0x3108] (0x940 records, +0x1a8) by f_8051a180's two bytes and f_8359f710 over the shapes; marks the shapes' instance lists for rebuild ([model+0x160] records, h[+0x14] bits 4..6), b[shape list+0x5a]; b[+0x300] bit 0 = any texture # ? what the pools are
 8051a180 material_texture_indices     # libs/src/gsys/gsys_ModelTextures.cpp FindTextures: the pool and list indices of the textures a material names
@@ -851,8 +852,8 @@
 8051f560 model_shape_pass_bits_build      # libs/include/gsys/gsys_ShapeCull.h BuildShapePassBits (GUEST_REPLACE): the materials' pass bits and view entries where a material asks for its rebuild (bits 6-17 of its flags pass bits 0x20000-0x10000000), the shape items' kinds, the set's summary (+0x24), pass flags (+0x2a) and cull bits (+0x2c)
 805203a0 material_param_type_size         # libs/src/gsys/gsys_ModelUnit.cpp GetParamTypeSize
 805203f0 model_material_fade_set          # libs/src/gsys/gsys_ModelUnit.cpp: (alpha, _, unit, material, on) the view parameter in every view, state bit 22
-80520520 model_view_alpha_set             # libs/src/gsys/gsys_ModelUnit.cpp: (alpha, set, unit, material or -1, view or -1) through the unit's +0x198
-80520880 model_unit_view_param_set        # libs/src/gsys/gsys_ModelUnit.cpp SetUnitViewParamDefault: the ModelUnit's +0x198
+80520520 model_view_alpha_set             # libs/include/gsys/gsys_ModelUnit.h SetModelViewAlpha (GUEST_REPLACE): (set, unit, material or -1, view or -1, alpha s0) through the unit's +0x198
+80520880 model_unit_view_param_set        # libs/include/gsys/gsys_ModelUnit.h ModelUnit::SetViewParamOwn (GUEST_REPLACE, SetUnitViewParamDefault): the ModelUnit's +0x198
 80521420 model_lds_casters_add_a          # libs/src/gsys/gsys_LocalShadowCasters.cpp LocalShadowManager::AddCastersByModeA: the material bit a2 shapes into the LocalDepthShadow's casters' list +0xb28 (pool +0xb40, < 0x2000) and the model into +0xb38; gate b+0xbfc / +0xbfd bit 0
 805215b0 ubo_object_pool_alloc            # docs/direct/uniform-rings.md, work/assets/native/uniform-buffers.md, work/assets/native/second-map.md: a ubo object's block (object, heap, copies, elements), copies x elements aligned members through ubo_object_block_alloc; +0x4a holds the copy count (low nibble) and the current copy (high nibble), which writers flip before they write (copy = 1 - copy at f_80366e00, f_80493950; f_8034cea0); per-object uniform pool (28 KB per render view)
 80521830 ubo_object_name                  # docs/direct/engine-classes.md: agl::UniformBlock's getName virtual ("agl::UniformBlock")
@@ -2913,6 +2914,7 @@
 835a1ae0 agl_multi_filter_hdr_compose_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterHDRCompose", the same swizzle
 835a2090 layer_dither_draw                # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDither, which libs calls (its GUEST_CALL); the game's own
 835a5a20 object3100_view_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+835ae660 model_init_heap_alloc            # libs/include/gsys/gsys_ModelInit.h ModelInitHeap::AllocOwn (GUEST_REPLACE): vt_model_init_heap +0: (heap, size, alignment) bumps +0x10 past the next multiple of the alignment
 835afb50 model_list_point_prepare       # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint
 835afcb0 group_calc_job                  # docs/graphics/injection.md "Where a pose crosses the seam": per group with g+0x241 bit 2: anim apply (g+0x243 bit 0), f_802d0ca0 (bit 1), per node (bit 2)
 835b1fb0 model_instance_construct         # libs/src/gsys/gsys_ModelInstance.cpp ConstructModelInstance (0x98 bytes)

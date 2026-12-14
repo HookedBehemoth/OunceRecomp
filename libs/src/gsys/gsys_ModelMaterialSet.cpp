@@ -54,6 +54,7 @@ void InitLodBlock(ModelLodBlock& block) {
     block.record.screenSize = 1.0f;
     block.record.querySlotCount = ~0u;
     block.record.previousSlotCount = ~0u;
+    block.pBlockSetVtable = engine::pDrawBlockSetVtable;
 }
 
 void MarkChanged(PassMaterialSet& set, s32 material) {
@@ -69,18 +70,18 @@ void SetMaterialFlag(PassMaterialSet& set, s32 material, u32 flag, bool on) {
 }
 
 /// The unit's list of visible shapes
-void ListVisibleShapes(SetupUnit& unit) {
-    unit.visibleCount = 0;
-    for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
-        const SetupShapeItem* pItem = unit.GetShapeItem(k);
-        if (pItem != nullptr && pItem->IsVisible()) unit.pVisibleShapes[unit.visibleCount++] = static_cast<u16>(k);
+void ListVisibleShapes(ModelUnit& unit, u16* pIndices) {
+    unit.shapeIndexCount = 0;
+    for (s32 k = 0; k < static_cast<s32>(unit.GetShapeItemCount()); ++k) {
+        const ShapeListItem* pItem = unit.GetShapeItem(k);
+        if (pItem != nullptr && pItem->IsVisible()) pIndices[unit.shapeIndexCount++] = static_cast<u16>(k);
     }
 }
 
 }  // namespace
 
-void* ModelInitHeap::Alloc(u64 allocSize, s32 alignment) {
-    const u64 step = static_cast<u64>(static_cast<s64>(alignment));
+void* ModelInitHeap::AllocOwn(u64 allocSize, s32 alignment) {
+    const u64 step = static_cast<u32>(alignment);
     const u64 free = reinterpret_cast<u64>(pBase) + used;
     const u64 place = nn::util::AlignUpToMultiple(free, step);
     used += place + allocSize - free;
@@ -143,31 +144,34 @@ void SetupMaterialFlags(ModelSetupUnit& unit, s32 material, SetupAllocContext* p
     }
 }
 
-void BuildModelMaterialSet(ModelSetupUnit& unit, ModelInitHeap& heap, SetupAllocContext* pCtx) {
-    SetupUnit& setup = unit.setup;
-    setup.pLodBlocks = NewArray<ModelLodBlock>(heap, setup.GetViewCount());
-    unit.model.pLodBlocks = setup.pLodBlocks;
-    for (s32 v = 0; v < setup.GetViewCount(); ++v) InitLodBlock(setup.pLodBlocks[v]);
+void BuildMaterialSet(ModelUnit* pUnit, const ModelInitAlloc* pAlloc) {
+    ModelUnit& unit = *pUnit;
+    ModelInitHeap& heap = *pAlloc->pHeap;
+    unit.pLodBlocks = NewArray<ModelLodBlock>(heap, unit.GetViewCount());
+    for (s32 v = 0; v < unit.GetViewCount(); ++v) InitLodBlock(unit.pLodBlocks[v]);
 
-    setup.pVisibleShapes = NewArray<u16>(heap, setup.GetShapeItemCount());
-    std::fill_n(setup.pVisibleShapes, setup.pVisibleShapes ? setup.GetShapeItemCount() : 0, u16(0));
+    u16* pIndices = NewArray<u16>(heap, static_cast<s32>(unit.GetShapeItemCount()));
+    unit.pShapeIndices = pIndices;
 
+    const s32 materials = unit.GetMaterialCount();
+    const s32 shapes = static_cast<s32>(unit.GetShapeItemCount());
+    const s32 views = unit.GetViewCount();
     auto* pSet = new (heap.Alloc(sizeof(PassMaterialSet), ListAlignment)) PassMaterialSet;
-    InitMaterialSet(*pSet, setup.GetMaterialCount(), setup.GetShapeItemCount(), setup.GetViewCount(), heap);
-    unit.pass.pMaterialSet = setup.pMaterialSet = unit.model.pMaterialSet = pSet;
+    InitMaterialSet(*pSet, materials, shapes, views, heap);
+    unit.pMaterialSet = pSet;
 
-    for (s32 m = 0; m < setup.GetMaterialCount(); ++m) {
-        const s32 views = setup.GetViewCount();
-        for (s32 v = 0; v < views; ++v) SetModelViewAlpha(*pSet, unit.pass, 1.0f, m, v);
-        SetupMaterialFlags(unit, m, pCtx);
-        SetModelVariantFlag(*pSet, m, ViewEntryFlag::TranslucentBit, 1, AllViews);
+    for (s32 m = 0; m < unit.GetMaterialCount(); ++m) {
+        const s32 viewCount = unit.GetViewCount();
+        for (s32 v = 0; v < viewCount; ++v) SetModelViewAlpha(unit.pMaterialSet, &unit, m, v, 1.0f);
+        SetupMaterialFlagsOfGame(&unit, m, pAlloc->pContext);
+        SetModelVariantFlag(*unit.pMaterialSet, m, ViewEntryFlag::TranslucentBit, 1, AllViews);
     }
-    ListVisibleShapes(setup);
-    pSet->RebuildViewCaches();
+    ListVisibleShapes(unit, pIndices);
+    unit.pMaterialSet->RebuildViewCaches();
 
-    setup.drawItemCount = setup.baseItemCount + setup.GetShapeItemCount();
-    if (setup.pInstanceSet != nullptr) setup.drawItemCount += setup.pInstanceSet->count;
-    unit.model.pSphere[3] = 1.0f;
+    unit.drawItemCount = unit.baseItemCount + static_cast<s32>(unit.GetShapeItemCount());
+    if (unit.pInstanceSet != nullptr) unit.drawItemCount += unit.pInstanceSet->count;
+    unit.pSphere[3] = 1.0f;
 }
 
 }  // namespace gsys

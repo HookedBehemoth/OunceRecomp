@@ -645,7 +645,10 @@ void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box
     }
 }
 
-void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view) {
+namespace {
+
+template <typename Unit>
+void ApplyViewAlpha(PassMaterialSet& set, Unit& unit, f32 value, s32 material, s32 view) {
     const s32 firstMaterial = material == AllMaterials ? 0 : material;
     const s32 endMaterial = material == AllMaterials ? set.materialCount : material + 1;
     const s32 firstView = view == AllViews ? 0 : view;
@@ -656,6 +659,18 @@ void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 mate
         }
     }
 }
+
+}  // namespace
+
+void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view) {
+    ApplyViewAlpha(set, unit, value, material, view);
+}
+
+void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s32 view, f32 value) {
+    ApplyViewAlpha(*pSet, *pUnit, value, material, view);
+}
+
+bool ModelUnit::SetViewParamOwn(s32 material, s32 view, f32 value) { return SetUnitViewParamDefault(*this, material, view, value); }
 
 void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) {
     constexpr u32 FadeVariantFlag = ViewEntryFlag::TranslucentBit;

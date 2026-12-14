@@ -2,6 +2,7 @@
 vtable	address	slots	size	allocated
 vt_vfx_standard_heap	8489a2d8	15	-	-
 vt_present_thread_call	84c16950	3	0x20	f_8348d250
+vt_model_init_heap	84c28850	3	-	-
 vt_model_unit	84c28cc8	102	0x308	scene_stages_init
 vt_stream_index_range	84c77c80	16	0x38	terrain_streams_create
 vt_model_owner	84c81020	46	-	-

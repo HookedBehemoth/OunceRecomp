@@ -4,6 +4,7 @@
 # GUEST_CLASS by it; the lift checks each GUEST_VIRTUAL's slot in that vtable and in those derived from it.
 8489a2d8 vt_vfx_standard_heap   # nn::vfx::StandardHeap's HeapBase vtable (+0x10 Free f_814e6880, +0x30 Allocate f_814e6800): gsys' VfxSystem heaps
 84c16950 vt_present_thread_call       # the Presentation Thread's call (sead::Delegate2<agl::DisplayFrame, sead::Thread*, s64>; +0 invoke frame_present_call_invoke): sead::ThreadCall
+84c28850 vt_model_init_heap     # the model unit's making's heap (+0 model_init_heap_alloc): gsys::ModelInitHeap
 84c28cc8 vt_model_unit          # the engine's model unit (+0 model_unit_type_cast, +0x78 model_bone_world_matrix_get): gsys::ModelUnit
 84c77c80 vt_stream_index_range # a range of an index stream the terrain's stream tables draw (+0x28 stream_index_range_draw, +0x30 stream_index_range_draw_part)
 84c81020 vt_model_owner         # an actor's model owner (its unit's +0x8; +0x100 its model, f_80713fc0): gsys::VfxModelOwner

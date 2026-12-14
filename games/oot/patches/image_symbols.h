@@ -382,6 +382,8 @@ IMAGE_ALIAS(0x84c30448, engine::pModelEventHandlerVtable);
 IMAGE_ALIAS(0x84c28cc8, engine::pModelUnitVtable);
 IMAGE_ALIAS(0x84c29008, engine::pModelUnitVtableC0);
 IMAGE_ALIAS(0x84c29030, engine::pModelUnitVtable170);
+IMAGE_ALIAS(0x84c28850, engine::pModelInitHeapVtable);
+IMAGE_ALIAS(0x84c29848, engine::pDrawBlockSetVtable);
 IMAGE_ALIAS(0x84c29358, engine::pVfxQueueSetBaseVtable);
 IMAGE_ALIAS(0x84c36d70, engine::pVfxQueueSetVtable);
 IMAGE_ALIAS(0x84c20850, engine::pEnvBufferCountsVtable);

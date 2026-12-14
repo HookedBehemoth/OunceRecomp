@@ -111,7 +111,7 @@ libs/include/gsys/gsys_ModelGroup.h	8	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
-libs/include/gsys/gsys_ModelUnit.h	70	3	11
+libs/include/gsys/gsys_ModelUnit.h	69	3	11
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PipelineListener.h	2	1	1
 libs/include/gsys/gsys_PointerRing.h	2	0	1
@@ -420,7 +420,7 @@ libs/src/gsys/gsys_RenderPipelineBuild.cpp	64	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
-libs/src/gsys/gsys_RenderPipelineGroups.cpp	3	0	0
+libs/src/gsys/gsys_RenderPipelineGroups.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineView.cpp	5	0	0
 libs/src/gsys/gsys_RenderPipelineViewWork.cpp	1	0	0
 libs/src/gsys/gsys_Reprojection.cpp	2	0	0

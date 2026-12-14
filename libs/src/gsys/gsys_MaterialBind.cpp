@@ -273,7 +273,7 @@ u32 BindBlockSet(const DrawBlockSet& set, NvnCommandBufferObject* pCmd, const Dr
 }
 
 const DrawBlockSet& GetViewBlocks(const ModelUnit& unit, u32 view) {
-    return *reinterpret_cast<const DrawBlockSet*>(unit.pLodBlocks[view].reserved90);
+    return *reinterpret_cast<const DrawBlockSet*>(&unit.pLodBlocks[view].pBlockSetVtable);
 }
 
 /// The pass's own blocks, where the item has none in their place
