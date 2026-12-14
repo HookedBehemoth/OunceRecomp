@@ -25,6 +25,7 @@ libs/include/agl/agl_OcclusionQueryReports.h	0	0	2
 libs/include/agl/agl_OutputObject.h	20	0	3
 libs/include/agl/agl_Parameter.h	0	4	0
 libs/include/agl/agl_ParameterIO.h	8	0	0
+libs/include/agl/agl_PassWord.h	6	0	0
 libs/include/agl/agl_RecordSampler.h	0	1	0
 libs/include/agl/agl_RecordTexture.h	0	3	0
 libs/include/agl/agl_RenderTarget.h	1	2	5
@@ -132,7 +133,7 @@ libs/include/gsys/gsys_ScenePhaseParts.h	1	2	13
 libs/include/gsys/gsys_SceneResolution.h	0	0	1
 libs/include/gsys/gsys_SceneShadingAnalyzer.h	13	0	7
 libs/include/gsys/gsys_ScreenSpaceOcclusion.h	18	0	1
-libs/include/gsys/gsys_ScreenSpaceShadow.h	0	1	1
+libs/include/gsys/gsys_ScreenSpaceShadow.h	0	1	0
 libs/include/gsys/gsys_ShadingRateImage.h	0	2	0
 libs/include/gsys/gsys_ShadowPrepass.h	6	0	0
 libs/include/gsys/gsys_ShapeCull.h	3	6	0
@@ -334,7 +335,6 @@ libs/src/gsys/gsys_ColorCopy.cpp	2	0	0
 libs/src/gsys/gsys_CubeFaceDraw.cpp	6	1	0
 libs/src/gsys/gsys_Cull.cpp	2	0	0
 libs/src/gsys/gsys_DebugColorDraw.cpp	0	0	2
-libs/src/gsys/gsys_DebugPasses.cpp	0	0	5
 libs/src/gsys/gsys_DecalAo.cpp	2	3	1
 libs/src/gsys/gsys_DeferredLighting.cpp	3	1	4
 libs/src/gsys/gsys_DepthPick.cpp	2	0	0
@@ -373,7 +373,7 @@ libs/src/gsys/gsys_GBufferDraw.cpp	0	0	1
 libs/src/gsys/gsys_GBufferMerge.cpp	1	2	1
 libs/src/gsys/gsys_GpuDebug.cpp	28	0	0
 libs/src/gsys/gsys_HeightMap.cpp	5	0	0
-libs/src/gsys/gsys_JobRecord.cpp	38	0	0
+libs/src/gsys/gsys_JobRecord.cpp	43	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	5	0	56
 libs/src/gsys/gsys_LensFlare.cpp	29	0	5
@@ -386,8 +386,9 @@ libs/src/gsys/gsys_LocalShadowComponent.cpp	3	0	0
 libs/src/gsys/gsys_LocalShadowDraw.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowFrame.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowLightCreate.cpp	0	2	0
-libs/src/gsys/gsys_LocalShadowMap.cpp	5	1	0
-libs/src/gsys/gsys_LocalShadowResolve.cpp	10	3	14
+libs/src/gsys/gsys_LocalShadowMap.cpp	6	1	0
+libs/src/gsys/gsys_LocalShadowPass.cpp	1	0	0
+libs/src/gsys/gsys_LocalShadowResolve.cpp	10	3	13
 libs/src/gsys/gsys_MapFrame.cpp	1	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	4	2	0
 libs/src/gsys/gsys_ModelComponent.cpp	1	0	0
@@ -411,8 +412,9 @@ libs/src/gsys/gsys_RadialBlur.cpp	4	0	0
 libs/src/gsys/gsys_ReducePrepass.cpp	1	0	0
 libs/src/gsys/gsys_ReducedTarget.cpp	0	1	2
 libs/src/gsys/gsys_Reflection.cpp	6	3	0
+libs/src/gsys/gsys_RenderJob.cpp	1	0	0
 libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
-libs/src/gsys/gsys_RenderPipeline.cpp	6	0	0
+libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
 libs/src/gsys/gsys_RenderPipelineBuild.cpp	70	2	0
@@ -432,7 +434,7 @@ libs/src/gsys/gsys_SceneDispatch.cpp	0	0	18
 libs/src/gsys/gsys_SceneEnd.cpp	2	1	5
 libs/src/gsys/gsys_SceneFrameJobs.cpp	18	0	0
 libs/src/gsys/gsys_SceneLights.cpp	1	3	3
-libs/src/gsys/gsys_ScenePhases.cpp	1	0	2
+libs/src/gsys/gsys_ScenePhases.cpp	1	0	1
 libs/src/gsys/gsys_ScenePrepare.cpp	1	0	2
 libs/src/gsys/gsys_SceneResolution.cpp	9	0	3
 libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	17	0	0
@@ -451,7 +453,7 @@ libs/src/gsys/gsys_SkyTables.cpp	13	4	9
 libs/src/gsys/gsys_Smaa.cpp	10	0	0
 libs/src/gsys/gsys_SmaaSetup.cpp	0	2	0
 libs/src/gsys/gsys_Snapshot.cpp	6	2	7
-libs/src/gsys/gsys_SnapshotModels.cpp	5	0	1
+libs/src/gsys/gsys_SnapshotModels.cpp	5	0	0
 libs/src/gsys/gsys_Ssao.cpp	2	0	0
 libs/src/gsys/gsys_SsaoDraw.cpp	4	2	6
 libs/src/gsys/gsys_StarField.cpp	3	0	0
@@ -496,7 +498,7 @@ libs/src/gsys/gsys_WetMask.cpp	25	0	3
 libs/src/gsys/gsys_WorldEnv.cpp	101	0	0
 libs/src/gsys/gsys_WorldEnvPalette.cpp	3	0	0
 libs/src/gsys/gsys_WorldEnvUpdate.cpp	15	0	0
-libs/src/gsys/gsys_XluZPrePass.cpp	1	0	6
+libs/src/gsys/gsys_XluZPrePass.cpp	2	0	1
 libs/src/mem/mem_StandardAllocator.cpp	0	2	0
 libs/src/os/os_ConditionVariable.cpp	0	4	0
 libs/src/os/os_Event.cpp	0	3	0
@@ -521,6 +523,7 @@ libs/src/tera/tera_GridMesh.cpp	1	0	0
 libs/src/tera/tera_GroundDraw.cpp	2	0	0
 libs/src/tera/tera_GroundSelect.cpp	4	0	0
 libs/src/tera/tera_Height.cpp	2	2	0
+libs/src/tera/tera_MaskCache.cpp	1	0	0
 libs/src/tera/tera_Node.cpp	4	0	0
 libs/src/tera/tera_NodeTree.cpp	2	0	0
 libs/src/tera/tera_NormalMap.cpp	2	0	1
