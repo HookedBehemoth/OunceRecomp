@@ -671,12 +671,13 @@ inline s32 MaxZero(s32 a) {
     return a < 0 ? 0 : a;
 }
 
-/// The occluder grid's cell rectangle of a projected rectangle: x from the left, y from the top, clamped to the grid.
+/// The occluder grid's cell rectangle of a projected rectangle: x from the left, y from the top, clamped to the grid
+/// (each cell coordinate scaled and offset in one rounding, as the engine's)
 void SetGridRect(const GridProjSetup& proj, OccluderRect& rect, f32 minX, f32 minY, f32 maxX, f32 maxY) {
-    const s32 ixMin = TruncateToS32(minX * proj.scaleX + proj.offsetX);
-    const s32 iyMin = TruncateToS32(minY * proj.scaleY + proj.offsetY);
-    const s32 ixMax = TruncateToS32(maxX * proj.scaleX + proj.offsetX);
-    const s32 iyMax = TruncateToS32(maxY * proj.scaleY + proj.offsetY);
+    const s32 ixMin = TruncateToS32(nn::util::math::fma(minX, proj.scaleX, proj.offsetX));
+    const s32 iyMin = TruncateToS32(nn::util::math::fma(minY, proj.scaleY, proj.offsetY));
+    const s32 ixMax = TruncateToS32(nn::util::math::fma(maxX, proj.scaleX, proj.offsetX));
+    const s32 iyMax = TruncateToS32(nn::util::math::fma(maxY, proj.scaleY, proj.offsetY));
     const s32 h = static_cast<s32>(proj.nyMinus1);
     const s32 w = static_cast<s32>(proj.nxMinus1);
     rect.x0 = MaxZero(ixMin);
@@ -814,57 +815,68 @@ u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere
     return TestOccluderRect(occ, rect, nearestDepth);
 }
 
-bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
-    const f32 cx = 0.5f * (box.min.x + box.max.x);
-    const f32 cy = (box.min.y + box.max.y) * 0.5f;
-    const f32 cz = (box.min.z + box.max.z) * 0.5f;
-    const f32 hx0 = 0.5f * (box.max.x - box.min.x);
-    const f32 hy0 = (box.max.y - box.min.y) * 0.5f;
-    const f32 hz0 = (box.max.z - box.min.z) * 0.5f;
-
-    const auto& r = occ.current.view.m;
-    const f32 zc = r[2][0] * cx + r[2][1] * cy + r[2][2] * cz + r[2][3];
-    const f32 ext = nn::util::math::fabs(r[2][0] * hx0) + nn::util::math::fabs(r[2][1] * hy0) + nn::util::math::fabs(r[2][2] * hz0);
-    const f32 nearest = -zc - ext;
-    if (nearest < occ.minDepth) return false;
-
-    const f32 vx = r[0][0] * cx + r[0][1] * cy + r[0][2] * cz + r[0][3];
-    const f32 vy = r[1][0] * cx + r[1][1] * cy + r[1][2] * cz + r[1][3];
-
-    OccluderRect rect{};
-    if (occ.cornerPoints == 1u) {
-        const f32 centre[3] = {vx, vy, zc};
-        nn::util::Float3 pts[8] = {};
-        for (s32 k = 0; k < 8; ++k) {
-            const bool px = (k & 4) != 0;
-            const bool py = (k & 2) != 0;
-            const bool pz = (k & 1) != 0;
-            const f32 hx = px ? hx0 : -hx0;
-            const f32 hy = py ? hy0 : -hy0;
-            const f32 hz = pz ? hz0 : -hz0;
-            f32 p[3] = {};
-            for (s32 row = 0; row < 3; ++row) {
-                p[row] = centre[row] + r[row][0] * hx + r[row][1] * hy + r[row][2] * hz;
-            }
-            pts[k] = {p[0], p[1], p[2]};
+u32 GridOccluder::TestViewBox(f32 nearest, const nn::util::Float3& centre, const nn::util::Float3& half) const {
+    const auto& r = current.view.m;
+    const f32 c[3] = {centre.x, centre.y, centre.z};
+    nn::util::Float3 corners[8];
+    for (s32 k = 0; k < 8; ++k) {
+        const f32 sx = (k & 4) != 0 ? 1.0f : -1.0f;
+        const f32 sy = (k & 2) != 0 ? 1.0f : -1.0f;
+        const f32 sz = (k & 1) != 0 ? 1.0f : -1.0f;
+        f32 p[3];
+        for (s32 row = 0; row < 3; ++row) {
+            // (the y product, then the x and the z ones added in one rounding each, then the centre)
+            const f32 y = sy * (half.y * r[row][1]);
+            const f32 xy = nn::util::math::fma(sx * r[row][0], half.x, y);
+            p[row] = nn::util::math::fma(sz * r[row][2], half.z, xy) + c[row];
         }
-        CalcOccluderRectPoints(occ.currentProj, rect, pts, 8);
-    } else {
-        const f32 hx = nn::util::math::fabs(hx0 * r[0][0]) + nn::util::math::fabs(hy0 * r[0][1]) + nn::util::math::fabs(hz0 * r[0][2]);
-        const f32 hy = nn::util::math::fabs(hx0 * r[1][0]) + nn::util::math::fabs(hy0 * r[1][1]) + nn::util::math::fabs(hz0 * r[1][2]);
-        const f32 floor = occ.currentProj.nearZ > nearest ? occ.currentProj.nearZ : nearest;
-        const f32 farDepth = ext - zc;
-        const f32 xm = vx - hx;
-        const f32 ym = vy - hy;
-        const f32 xp = vx + hx;
-        const f32 yp = vy + hy;
-        const f32 invFar = 1.0f / farDepth;
-        const f32 invFloor = 1.0f / floor;
-        SetGridRect(occ.currentProj, rect, nn::util::Min(invFar * xm, invFloor * xm), nn::util::Min(invFar * ym, invFloor * ym),
-                    nn::util::Max(invFar * xp, invFloor * xp), nn::util::Max(invFar * yp, invFloor * yp));
+        corners[k] = {p[0], p[1], p[2]};
     }
+    OccluderRect rect{};
+    CalcOccluderRectPoints(currentProj, rect, corners, 8);
+    return TestOccluderRect(*this, rect, nearest);
+}
 
-    return TestOccluderRect(occ, rect, nearest) == 1u;
+u32 GridOccluder::TestBox(f32 minX, f32 minY, f32 minZ, f32 maxX, f32 maxY, f32 maxZ) const {
+    using nn::util::math::fabs;
+    using nn::util::math::fma;
+    const f32 cx = (maxX + minX) * 0.5f;
+    const f32 cy = (maxY + minY) * 0.5f;
+    const f32 cz = (maxZ + minZ) * 0.5f;
+    const f32 hx = (maxX - minX) * 0.5f;
+    const f32 hy = (maxY - minY) * 0.5f;
+    const f32 hz = (maxZ - minZ) * 0.5f;
+
+    const auto& r = current.view.m;
+    const f32 zc = fma(r[2][2], cz, fma(r[2][1], cy, fma(r[2][0], cx, r[2][3])));
+    const f32 ext = fabs(r[2][0] * hx) + fabs(r[2][1] * hy) + fabs(r[2][2] * hz);
+    const f32 nearest = -(zc + ext);
+    if (minDepth > nearest) return 1;
+
+    const f32 vx = fma(r[0][2], cz, fma(r[0][1], cy, fma(r[0][0], cx, r[0][3])));
+    const f32 vy = fma(r[1][2], cz, fma(r[1][1], cy, fma(r[1][0], cx, r[1][3])));
+    if (cornerPoints == 1) return TestViewBox(nearest, {vx, vy, zc}, {hx, hy, hz}) != 1 ? 1u : 0u;
+
+    // The box's view rectangle at its far depth and at its near one (no nearer than the grid's near), by the
+    // hardware's reciprocal estimates
+    const f32 ex = fabs(r[0][0] * hx) + fabs(r[0][1] * hy) + fabs(r[0][2] * hz);
+    const f32 ey = fabs(r[1][0] * hx) + fabs(r[1][1] * hy) + fabs(r[1][2] * hz);
+    const f32 nearDepth = -zc - ext;
+    const f32 floor = currentProj.nearZ > nearDepth ? currentProj.nearZ : nearDepth;
+    const f32 invFar = nn::util::ReciprocalEst(ext - zc);
+    const f32 invNear = nn::util::ReciprocalEst(floor);
+    const f32 xm = vx - ex;
+    const f32 ym = vy - ey;
+    const f32 xp = vx + ex;
+    const f32 yp = vy + ey;
+    OccluderRect rect{};
+    SetGridRect(currentProj, rect, nn::util::Min(invFar * xm, invNear * xm), nn::util::Min(invFar * ym, invNear * ym),
+                nn::util::Max(invFar * xp, invNear * xp), nn::util::Max(invFar * yp, invNear * yp));
+    return TestOccluderRect(*this, rect, nearest) != 1 ? 1u : 0u;
+}
+
+bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
+    return occ.TestBox(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z) == 0;
 }
 
 }  // namespace gsys

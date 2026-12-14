@@ -45,7 +45,6 @@ namespace gsys {
 struct PassQueue;
 // The casters' lists' record pool and the culling occluder (the cull's occluder).
 struct RecordPool;
-struct Occluder;
 // The model the casters' lists take (gsys_ModelUnit.h), its info (ModelInfo: the light, the sign, the flags), and the
 // scene's objects they fill (gsys_Env.h, gsys_SceneJobs.h).
 struct ModelUnit;
@@ -554,7 +553,7 @@ struct LocalShadowManager {
     f32 overrideFadeEnd = 0.0f;                       // +0xaf0
     u8 reserved0af4[0xb00 - 0xaf4] = {};
     const LocalShadowCullCamera* pCullCamera = nullptr;  // +0xb00
-    const Occluder* pOccluder = nullptr;              // +0xb08: the occluder a light's box is tested against
+    const GridOccluder* pOccluder = nullptr;          // +0xb08: the occluder a light's box is tested against
     u32 passListCount = 0;                            // +0xb10 (an index at or past it reads entry 0; compared unsigned)
     u8 reserved0b14[4] = {};
     LightPassListEntry* pPassList = nullptr;          // +0xb18
@@ -954,9 +953,6 @@ static_assert(NN_OFFSETOF(RecordPool, pRecords) == 0x10);
 
 /// The model's sign value (ModelInfo::shadowSign) from the scene's +0xb90 object
 GUEST_CALL(model_scene_b90_update) void UpdateModelShadowSign(const EnvB90* pSource, ModelUnit& model);
-/// The light's world box against the local shadow's occluder: bit 0 set when the box is visible
-GUEST_CALL(cull_occluder_aabb_test)
-u32 TestOccluderBox(const Occluder* pOccluder, f32 minX, f32 minY, f32 minZ, f32 maxX, f32 maxY, f32 maxZ);
 /// Each kSceneMaterialList shape of the model takes a record (state with the model's LOD nibble) into the scene's
 /// material list. Returns 1 when one went in.
 GUEST_REPLACE(model_scene_b08_shapes_add) u32 AddSceneMaterialShapes(EnvB08& list, ModelUnit& model);

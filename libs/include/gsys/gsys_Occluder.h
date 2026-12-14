@@ -184,6 +184,13 @@ struct GridOccluder {
     /// open cells between the shown near and far
     GUEST_REPLACE(grid_occluder_draw) void Draw(agl::DrawHolder& holder, const agl::RenderBuffer& buffer,
                                                const agl::Viewport& viewport) const;
+    /// A view-space box (its centre, its half extents in the world turned by the current view) against the occluder:
+    /// its eight corners' cell rectangle through TestOccluderRect at the nearest depth
+    GUEST_REPLACE(cull_occluder_box_test) u32 TestViewBox(f32 nearest, const nn::util::Float3& centre,
+                                                          const nn::util::Float3& half) const;
+    /// A world box (min, max) against the occluder: 1 unless it is proven hidden (TestOccluderRect's 1); the box's
+    /// rectangle by its corners (cornerPoints 1) or at its far and near depths
+    GUEST_REPLACE(cull_occluder_aabb_test) u32 TestBox(f32 minX, f32 minY, f32 minZ, f32 maxX, f32 maxY, f32 maxZ) const;
 };
 static_assert(NN_OFFSETOF(GridOccluder, producer) == 0x010);
 static_assert(NN_OFFSETOF(GridOccluder, current) == 0x280);
@@ -240,6 +247,7 @@ void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const 
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth);
 u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere, f32 nearestDepth,
                        const OccluderRect& fallbackRect = {});
+/// The box proven hidden (TestBox 0)
 bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box);
 
 }  // namespace gsys

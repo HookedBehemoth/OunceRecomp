@@ -1,6 +1,7 @@
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_RenderQueue.h"
 #include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_ShapeCull.h"
@@ -137,7 +138,7 @@ u32 LocalShadowManager::AddLightCasters(ModelUnit& model, const ModelInfo& info)
     if ((light.flags & LocalLightFlag::kNoBox9) != 0) return 0;
     if (IsOutOfCullCamera(*pCullCamera, light.boxWorld)) return 0;
     const sead::BoundBox3f& box = light.boxWorld;
-    if ((TestOccluderBox(pOccluder, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z) & 1u) == 0) return 0;
+    if ((pOccluder->TestBox(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z) & 1u) == 0) return 0;
     if (light.intensity == 0.0f) return 0;
     if (light.distanceFade == 0.0f) return 0;
 
