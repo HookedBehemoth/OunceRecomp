@@ -6,12 +6,6 @@
 
 namespace agl::record {
 
-namespace {
-
-DynamicTextureAllocator& GetAllocator() { return *static_cast<DynamicTextureAllocator*>(hr_pDynamicTextures); }
-
-}  // namespace
-
 ShownTexture& GetShown(RenderTarget& target) { return target.texture; }
 
 void SetShown(ShownTexture& shown, const ShownTexture& texture) { shown.Show(texture); }
@@ -24,19 +18,19 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture) {
 
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient) {
     return *static_cast<DynamicTexture*>(
-        engine::DtaAllocAt(static_cast<u32>(place), &GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
+        engine::DtaAllocAt(static_cast<u32>(place), s_pDynamicTextureAllocator, &holder, &desc, isTransient ? 1u : 0u));
 }
 
 DynamicTexture* AllocateKeptTexture(const DynamicTextureDesc& desc, engine::TexturePlace place) {
-    return static_cast<DynamicTexture*>(engine::DtaAllocAt(static_cast<u32>(place), &GetAllocator(), nullptr, &desc, 0));
+    return static_cast<DynamicTexture*>(engine::DtaAllocAt(static_cast<u32>(place), s_pDynamicTextureAllocator, nullptr, &desc, 0));
 }
 
 bool IsPlanningTextures(const DrawHolder& holder) {
-    return (GetAllocator().lanes[holder.worker].flags & DynamicTextureLane::Flag_Plan) != 0;
+    return (s_pDynamicTextureAllocator->lanes[holder.worker].flags & DynamicTextureLane::Flag_Plan) != 0;
 }
 
 void FreeTexture(void*& pTexture) {
-    if (pTexture != nullptr) GetAllocator().Free(*static_cast<DynamicTexture*>(pTexture));
+    if (pTexture != nullptr) s_pDynamicTextureAllocator->Free(*static_cast<DynamicTexture*>(pTexture));
     pTexture = nullptr;
 }
 

@@ -29,7 +29,7 @@ struct Lock {
     nn::os::MutexType& mutex;
 };
 
-u32 GetFrame() { return (static_cast<FrameCounter*>(hr_pFrameCounter))->frame; }
+u32 GetFrame() { return s_pFrameCounter->frame; }
 
 /// An equal sampler, its id given out once more
 s32 ShareSampler(RenderManager& manager, const SamplerDesc& desc, u16 hash) {

@@ -1,5 +1,6 @@
 #include "agl/agl_GpuEvent.h"
 
+#include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
@@ -11,25 +12,12 @@ namespace agl {
 
 namespace {
 
-struct EventCounter {
-    u8 reserved00[0x10] = {};
-    s32 values = 0;   // +0x10
-};
-static_assert(NN_OFFSETOF(EventCounter, values) == 0x10);
-
-struct FrameCounter {
-    u8 reserved00[0xc] = {};
-    u32 frame = 0;   // +0xc
-};
-static_assert(NN_OFFSETOF(FrameCounter, frame) == 0xc);
-
-u32 GetFrame() { return (static_cast<FrameCounter*>(hr_pFrameCounter))->frame; }
+u32 GetFrame() { return s_pFrameCounter->frame; }
 
 }  // namespace
 
 s32 GpuEventManager::TakeValue() {
-    EventCounter& counter = *static_cast<EventCounter*>(hr_pFrameCounter);
-    return nn::os::AtomicRef<s32>(counter.values).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+    return nn::os::AtomicRef<s32>(s_pFrameCounter->eventValues).fetch_add(1, nn::os::MemoryOrder_Relaxed);
 }
 
 s32 GpuEventManager::TakeEvent() { return nn::os::AtomicRef<s32>(eventsTaken).fetch_add(1, nn::os::MemoryOrder_Relaxed); }

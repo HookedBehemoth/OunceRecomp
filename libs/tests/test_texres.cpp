@@ -490,7 +490,7 @@ constexpr u64 PoolSize = 0x20000;
 alignas(0x1000) u8 g_Pool[PoolSize];
 alignas(8) u8 g_ManagerNodes[sizeof(Node) * 16];
 agl::RegisteredTexture g_Registered[16];
-agl::FrameCounter g_Frame;
+agl::FrameCounter& g_Frame = *agl::s_pFrameCounter;
 MockResBackend g_Backend;
 
 /// A manager over the pool, its textures put in a render manager's pool
@@ -507,7 +507,6 @@ agl::TextureDataMgr& MakeManager() {
     nn::os::InitializeMutex(&s_RenderManager.textureMutex, true, 0);
     nn::os::InitializeMutex(&s_Device.texturePoolMutex, true, 0);
     agl::s_pGraphicsDevice = &s_Device;
-    hr_pFrameCounter = &g_Frame;
 
     auto* pMgr = new agl::TextureDataMgr;
     auto* pArea = new TestHeapArea;

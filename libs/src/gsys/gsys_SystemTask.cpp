@@ -183,7 +183,7 @@ void SystemTask::Prepare() {
     if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) detail::CreateSwitchSet(pHeap);
     sead::Heap* const pProfilerDebugHeap = pDebugHeap;
     detail::CreateLayerProfiler(pHeap);
-    detail::InitializeLayerProfiler(static_cast<agl::lyr::LayerProfiler*>(hr_pProfiler), pHeap, pProfilerDebugHeap,
+    detail::InitializeLayerProfiler(agl::lyr::s_pLayerProfiler, pHeap, pProfilerDebugHeap,
                                     nn::util::HasAny(flags, SystemTaskFlag::ProfilerOption));
     AdjustHeaps();
 }

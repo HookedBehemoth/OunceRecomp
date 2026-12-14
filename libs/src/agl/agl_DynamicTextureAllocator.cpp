@@ -577,7 +577,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
         pBlock = AllocateBlock(lane, isTransient, storage, desc.pName, desc.pExtra, &recordIndex);
         if (pBlock == nullptr) engine::Fatal("agl::DynamicTextureAllocator: no memory");
         GetDynamicTexturePlaces().Place(*pBlock, request, pTexture->shape);
-        GetRecord(recordIndex)->lastUse = (static_cast<FrameCounter*>(hr_pFrameCounter))->frame;
+        GetRecord(recordIndex)->lastUse = s_pFrameCounter->frame;
         if ((flags & Flag_ReuseAlways) != 0) {
             pBlock->isReusedOtherwise = 1;
         } else if ((flags & Flag_ReuseNever) != 0) {

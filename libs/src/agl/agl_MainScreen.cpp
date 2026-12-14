@@ -125,7 +125,7 @@ public:
     ProfilerSection() {
         // (the profiler's colours of the main screen's sections, its two rows: orange and a darker one)
         static constexpr f32 kColors[2][4] = {{1.0f, 0.8f, 0.0f, 1.0f}, {0.92f, 0.57f, 0.06f, 1.0f}};
-        Profiler* pProfiler = GetProfiler();
+        Profiler* pProfiler = lyr::s_pLayerProfiler;
         if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return;
         const u8 row = pProfiler->shades[0];
         pProfiler->shades[0] = static_cast<u8>(1 - row);
@@ -145,9 +145,8 @@ private:
     using Listener = lyr::LayerProfilerListener;
     static constexpr u32 kStateOff = 0;
 
-    static Profiler* GetProfiler() { return static_cast<Profiler*>(hr_pProfiler); }
     static Listener* GetListener() {
-        Profiler* pProfiler = GetProfiler();
+        Profiler* pProfiler = lyr::s_pLayerProfiler;
         if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return nullptr;
         return pProfiler->GetListener();
     }

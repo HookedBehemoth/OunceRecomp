@@ -382,7 +382,7 @@ s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture,
     texture.pHandle = nullptr;
     texture.pNvnTexture = nullptr;
     // (a slot registered again in the frame it was registered: the log)
-    const u32 frame = (static_cast<FrameCounter*>(hr_pFrameCounter))->frame;
+    const u32 frame = s_pFrameCounter->frame;
     if (frame == texture.lastFrame) LogTextureObjects(manager, false);
     texture.lastFrame = frame;
     const s32 id = static_cast<s32>(index) + manager.firstTextureId;

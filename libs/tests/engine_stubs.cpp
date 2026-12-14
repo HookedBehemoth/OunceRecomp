@@ -87,6 +87,12 @@ PrimitiveShapeVertexArrays* const s_pPrimitiveVertexArrays = nullptr;
 GraphicsSettings* const s_pGraphicsSettings = nullptr;
 UniformRing* const s_pUniformRing = nullptr;
 GraphicsDevice* s_pGraphicsDevice = nullptr;
+static FrameCounter s_StubFrameCounter{};
+FrameCounter* const s_pFrameCounter = &s_StubFrameCounter;
+DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
+namespace lyr {
+LayerProfiler* const s_pLayerProfiler = nullptr;
+}
 static RenderManager s_StubRenderManager{};
 RenderManager* const s_pRenderManager = &s_StubRenderManager;
 const SystemPrograms* const s_pSystemPrograms = nullptr;

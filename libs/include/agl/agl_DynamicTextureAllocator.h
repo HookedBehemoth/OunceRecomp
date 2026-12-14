@@ -35,8 +35,13 @@ namespace agl {
 /// The engine's count of frames
 struct FrameCounter {
     u8 unk00[0xc] = {};
-    u32 frame = 0;
+    u32 frame = 0;           // +0x0c
+    s32 eventValues = 0;     // +0x10: the GPU events' values given out (GpuEventManager::TakeValue)
 };
+static_assert(NN_OFFSETOF(FrameCounter, frame) == 0xc);
+static_assert(NN_OFFSETOF(FrameCounter, eventValues) == 0x10);
+/// The engine's (agl's)
+__attribute__((weak)) extern FrameCounter* const s_pFrameCounter;
 
 /// What the engine knows of an agl texture format
 struct TextureFormatInfo {
@@ -423,5 +428,7 @@ static_assert(NN_OFFSETOF(DynamicTextureAllocator, freeTextures) == 0x29d0);
 static_assert(NN_OFFSETOF(DynamicTextureAllocator, flags) == 0x2a28);
 static_assert(NN_OFFSETOF(DynamicTextureAllocator, recordCount) == 0x2a48);
 static_assert(NN_OFFSETOF(DynamicTextureAllocator, peakTextures) == 0x2a58);
+/// agl's (the frame's temporary textures)
+__attribute__((weak)) extern DynamicTextureAllocator* const s_pDynamicTextureAllocator;
 
 }  // namespace agl

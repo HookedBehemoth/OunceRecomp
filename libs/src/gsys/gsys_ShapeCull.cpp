@@ -919,7 +919,7 @@ void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count,
             const u32 idx = pViews[i].viewIndex;
             lod |= static_cast<u32>(m.pLodBlocks[idx].record.lod) << ((idx << 2) & 31);
         }
-        const u32 s = (static_cast<const agl::FrameCounter*>(hr_pFrameCounter)->frame & 1u) << 4;
+        const u32 s = (agl::s_pFrameCounter->frame & 1u) << 4;
         const u32 mask = 0xffffu << s;
         lod <<= s;
         if ((mask & m.lodMask) != lod) {

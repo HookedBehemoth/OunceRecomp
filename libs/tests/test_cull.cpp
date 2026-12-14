@@ -490,8 +490,7 @@ void TestCullInstancesView() {
     gsys::ArenaSlot slots[8]{};
     slots[0].cursor = reinterpret_cast<u64>(entries);
     gsys::s_pArenaSlots = slots;
-    static agl::FrameCounter s_Frame{};
-    hr_pFrameCounter = &s_Frame;
+    *agl::s_pFrameCounter = {};
     // entry 64: the view tests only
     const u32 any = gsys::CallModelInstancesView(64u, model, ctx, 0, s_Pipeline, 0u, 0);
     NN_TEST_CHECK(any == 1u);

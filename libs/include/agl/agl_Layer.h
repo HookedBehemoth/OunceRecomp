@@ -167,6 +167,8 @@ static_assert(NN_OFFSETOF(LayerProfiler, pFocus) == 0x70);
 static_assert(NN_OFFSETOF(LayerProfiler, shades) == 0x78);
 static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
+/// The engine's (gsys's system task sets it up)
+__attribute__((weak)) extern LayerProfiler* const s_pLayerProfiler;
 
 /// A display's flags (LayerDisplay::flags)
 enum class LayerDisplayFlag : u32 {

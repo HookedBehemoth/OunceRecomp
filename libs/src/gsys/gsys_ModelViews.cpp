@@ -18,7 +18,7 @@ namespace gsys {
 namespace {
 
 /// The engine's frame
-u32 GetFrame() { return static_cast<const agl::FrameCounter*>(hr_pFrameCounter)->frame; }
+u32 GetFrame() { return agl::s_pFrameCounter->frame; }
 
 /// The plane's distance to the box corner furthest along its normal (> 0: the box is outside).
 inline f32 PlaneCorner(const nn::util::Float4& p, const f32 mn[3], const f32 mx[3]) {

@@ -253,14 +253,11 @@
     ENGINE_SLOT(pFoliageObjectDispatch) \
     ENGINE_SLOT(pLayerRenderer) \
     ENGINE_SLOT(pPipelineManager) \
-    ENGINE_SLOT(pDynamicTextures) \
     ENGINE_SLOT(pDisplayRenderer) \
-    ENGINE_SLOT(pProfiler) \
     ENGINE_SLOT(pDrawGlobals) \
     ENGINE_SLOT(pLayerSystem) \
     ENGINE_SLOT(pPipelineList) \
     ENGINE_SLOT(pBlitOverlay) \
-    ENGINE_SLOT(pFrameCounter) \
     ENGINE_SLOT(pArenaSlots) \
     ENGINE_SLOT(pConsoleMode) \
     ENGINE_SLOT(pGameFlags) \

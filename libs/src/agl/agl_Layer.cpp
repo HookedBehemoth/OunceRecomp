@@ -33,39 +33,14 @@ constexpr s32 kLayer3DSkippedStep = 1;
 constexpr s32 kLayer3DProfiledStep = 2;
 constexpr u32 kClearFlagDepthShift = 8;
 
-/// The dynamic texture allocator's parts, each with a record per worker
-struct DynamicTextures {
-    struct WorkerRecord {
-        u8 reserved00[0x30] = {};
-        s64 count = 0;                   // +0x30
-        u8 reserved38[0xe8 - 0x38] = {};
-    };
-    static_assert(sizeof(WorkerRecord) == 0xe8);
-    struct Part {
-        u8 reserved00[0x48] = {};
-        u32 workerCount = 0;             // +0x48
-        u8 reserved4c[4] = {};
-        WorkerRecord* pWorkers = nullptr; // +0x50
-    };
-
-    u8 reserved0000[0x2a48] = {};
-    s32 partCount = 0;                   // +0x2a48
-    u8 reserved2a4c[4] = {};
-    Part** ppParts = nullptr;            // +0x2a50
-};
-static_assert(NN_OFFSETOF(DynamicTextures::Part, pWorkers) == 0x50);
-static_assert(NN_OFFSETOF(DynamicTextures, ppParts) == 0x2a50);
-
 struct Capture {
     u8 reserved000[0x878] = {};
     u8 isOn = 0;      // +0x878
     u8 isReady = 0;   // +0x879
 };
 
-LayerProfiler* GetProfiler() { return static_cast<LayerProfiler*>(hr_pProfiler); }
-
 void EndProfiler() {
-    LayerProfiler* pProfiler = GetProfiler();
+    LayerProfiler* pProfiler = s_pLayerProfiler;
     if (pProfiler == nullptr || (pProfiler->flags & LayerProfiler::Flag_On) == 0) return;
     if (pProfiler->state == LayerProfiler::State_Stopped) return;
     LayerProfilerListener* pListener = pProfiler->GetListener();
@@ -280,9 +255,9 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
 }
 
 void Layer::BeginStep(LayerStep& step) {
-    if (IsStepProfiled(step.step) && GetProfiler() != nullptr) {
+    if (IsStepProfiled(step.step) && s_pLayerProfiler != nullptr) {
         const char* pStepName = GetStepName(step.step);
-        BeginProfiler(GetProfiler(), &pStepName, kProfilerColor);
+        BeginProfiler(s_pLayerProfiler, &pStepName, kProfilerColor);
     }
     // (the engine then asks whether the step is skipped and for its name, and uses neither)
 }
@@ -348,19 +323,19 @@ void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s3
 }
 
 u32 Layer::CountDynamicTextures() const {
-    auto* pTextures = static_cast<DynamicTextures*>(hr_pDynamicTextures);
+    const DynamicTextureAllocator* pTextures = s_pDynamicTextureAllocator;
     const u32 worker = engine::WorkerIndex();
-    s64 held = 0;
-    for (s32 i = 0; i < pTextures->partCount; ++i) {
-        const DynamicTextures::Part* pPart = pTextures->ppParts[i];
-        if (pPart != nullptr) held += pPart->pWorkers[worker < pPart->workerCount ? worker : 0u].count;
+    u64 held = 0;
+    for (s32 i = 0; i < static_cast<s32>(pTextures->recordCount); ++i) {
+        const DynamicTextureRecord* pRecord = pTextures->ppRecords[i];
+        if (pRecord != nullptr) held += pRecord->pArenas[worker < pRecord->arenaCount ? worker : 0u].usedSize;
     }
     return static_cast<u32>(held);
 }
 
 void Layer::CheckDynamicTextures() {
     if (CountDynamicTextures() == dynamicTextureCount) return;
-    CheckTextureLeaks(static_cast<DynamicTextures*>(hr_pDynamicTextures));
+    CheckTextureLeaks(s_pDynamicTextureAllocator);
 }
 
 void Layer::CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Viewport& area) {
@@ -400,7 +375,7 @@ void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewpo
 void Layer::PreDraw(LayerStep& step) {
     DrawHolder& holder = *step.pHolder;
     const auto& stepViewport = *step.pViewport;
-    if (LayerProfiler* pProfiler = GetProfiler()) {
+    if (LayerProfiler* pProfiler = s_pLayerProfiler) {
         pName[nameSize - 1] = 0;
         BeginProfiler(pProfiler, &pName, kProfilerColor);
     }

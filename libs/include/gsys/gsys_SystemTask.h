@@ -174,7 +174,7 @@ GUEST_CALL(gsys_system_programs_create) void CreateSystemPrograms(sead::Heap* pH
 GUEST_CALL(agl_layer_system_create) void CreateLayerSystem(sead::Heap* pHeap);
 /// A set of on / off switches ("0:off", "1:on"; 0x868 bytes)
 GUEST_CALL(gsys_switch_set_create) void CreateSwitchSet(sead::Heap* pHeap);
-/// The layer profiler (hr_pProfiler) and its set-up ("GSys(%d)")
+/// The layer profiler (agl::lyr::s_pLayerProfiler) and its set-up ("GSys(%d)")
 GUEST_CALL(agl_layer_profiler_create) void CreateLayerProfiler(sead::Heap* pHeap);
 GUEST_CALL(agl_layer_profiler_init) void InitializeLayerProfiler(agl::lyr::LayerProfiler* pProfiler, sead::Heap* pHeap,
                                                                  sead::Heap* pDebugHeap, bool option);
