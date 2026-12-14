@@ -5,12 +5,19 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_GraphicsSettings.h"
+#include "agl/agl_SystemInit.h"
+#include "agl/agl_TextureTexels.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/os/os_Tick.h"
+#include "gsys/gsys_DynamicResolution.h"
+#include "sead/sead_Heap.h"
+
+#include <new>
 
 namespace agl::lyr {
 
@@ -25,7 +32,6 @@ constexpr u32 kMinCommandSize = 0x200;
 constexpr u32 kCounterTimestamp = 0x10;
 constexpr u32 kCounterTimestampEnd = 0;
 constexpr u64 kCacheLine = 0x40;
-constexpr u32 kReportSize = 0x28;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
 
 u32 NextOf(u32& counter) { return __atomic_fetch_add(&counter, 1u, __ATOMIC_ACQ_REL); }
@@ -41,9 +47,9 @@ void TakeMemory(LayerList& list, const ListMemory& memory, const ListMemory::Com
                 const ListMemory::ControlBank& control, s32 controlUsed) {
     const bool hasMemory = memory.commandSize != 0;
     list.commandOffset = hasMemory ? commands.offset + static_cast<u64>(static_cast<s64>(commandUsed)) : 0;
-    list.poolSerial = hasMemory ? commands.unk08 : 0;
+    list.poolSerial = hasMemory ? commands.poolSerial : 0;
     list.pCommandPool = hasMemory ? commands.pPool : nullptr;
-    list.memoryBlock = hasMemory ? commands.unk18 : 0;
+    list.memoryBlock = hasMemory ? reinterpret_cast<u64>(commands.pBlock) : 0;
     const u32 left = memory.commandSize - static_cast<u32>(commandUsed);
     list.commandSize = list.pCommandPool != nullptr ? nn::util::Min(left, ListMemory::MaxCommandSize) : 0u;
     list.commandUsed = 0;
@@ -57,13 +63,11 @@ void TakeMemory(LayerList& list, const ListMemory& memory, const ListMemory::Com
     }
 }
 
-void TakeReports(LayerList& list, ListReports* pReports) {
-    for (s32 i = 0; i < 3; ++i) {
-        list.pReports[i] = nullptr;
-        if (pReports == nullptr) continue;
-        ListReports::Ring& ring = pReports->rings[i];
-        list.pReports[i] = reinterpret_cast<const u64*>(ring.pReports + (NextOf(ring.next) % ring.count) * kReportSize);
-    }
+void TakeReports(LayerList& list, gsys::GpuTimestampSet* pReports) {
+    for (const u64*& pReport : list.pReports) pReport = nullptr;
+    if (pReports == nullptr) return;
+    gsys::GpuTimestampArray* const arrays[3] = {&pReports->top, &pReports->start, &pReports->end};
+    for (s32 i = 0; i < 3; ++i) list.pReports[i] = &arrays[i]->TakeNext().gpuAddress;
 }
 
 void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
@@ -122,6 +126,21 @@ void EndCommands(CommandList& list) {
     const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
     const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
     nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
+}
+
+/// The command memory's copies (of a quarter of it each), alignment and kind ("agl::lyr::RenderDLBuffer")
+constexpr s64 kCommandCopies = 4;
+constexpr u32 kCommandAlignment = 4;
+constexpr u32 kCommandKind = 1;
+constexpr s32 kHeapAlignment = 8;
+
+/// count elements, each made as T(), from the heap (null: the thread's); null when it had no room
+template <typename T>
+T* NewArray(sead::Heap* pHeap, u64 count) {
+    auto* pElements = static_cast<T*>(detail::AllocHeapMemory(pHeap, sizeof(T) * count, kHeapAlignment));
+    if (pElements == nullptr) return nullptr;
+    for (u64 i = 0; i < count; ++i) new (&pElements[i]) T();
+    return pElements;
 }
 
 }  // namespace
@@ -279,6 +298,135 @@ OwnControlList::OwnControlList() {
     controlSize = ControlSize;
 }
 
+LayerList::LayerList() {
+    pVtable = engine::pLayerListVtable + kVtableHeader;
+    pName = engine::pUntitledName;
+    ticks[0] = static_cast<u64>(nn::os::GetSystemTick());
+    ticks[1] = static_cast<u64>(nn::os::GetSystemTick());
+}
+
+void ListRecorder::Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap) {
+    // the memories (sead's Buffer: zeroed, from the heap or the thread's)
+    const s32 entryCount = static_cast<s32>(arg.entryCount);
+    if (entryCount >= 1) {
+        sead::Heap* pFrom = pHeap != nullptr ? pHeap : sead::GetCurrentHeap();
+        if (void* pPlace = pFrom->TryAlloc(sizeof(ListMemory) * static_cast<u32>(entryCount), kHeapAlignment)) {
+            auto* pNew = static_cast<ListMemory*>(pPlace);
+            for (s32 i = 0; i < entryCount; ++i) new (&pNew[i]) ListMemory();
+            memoryCount = entryCount;
+            pMemories = pNew;
+        }
+    }
+    commandBankCount = static_cast<u8>(arg.copyCount);
+    controlBankCount = static_cast<u8>(arg.copyCount);
+    commandSize = nn::util::AlignUp(static_cast<u64>(arg.commandSize), 4);
+    controlSize = nn::util::AlignUp(static_cast<u64>(arg.controlSize), 8);
+    const u64 memories = static_cast<u64>(static_cast<s64>(memoryCount));
+    commandMemorySize = commandSize * commandBankCount * memories;
+    controlMemorySize = controlSize * controlBankCount * memories;
+
+    // each memory's banks
+    for (s32 i = 0; i < memoryCount; ++i) {
+        ListMemory& memory = pMemories[i];
+        if (commandBankCount != 0) {
+            if (auto* pBanks = NewArray<ListMemory::CommandBank>(pHeap, commandBankCount)) {
+                memory.commandBankCount = commandBankCount;
+                memory.pCommandBanks = pBanks;
+            }
+        }
+        if (controlBankCount != 0) {
+            if (auto* pBanks = NewArray<ListMemory::ControlBank>(pHeap, controlBankCount)) {
+                memory.controlBankCount = controlBankCount;
+                memory.pControlBanks = pBanks;
+            }
+        }
+    }
+
+    if (commandMemorySize != 0) {
+        GPUMemBlockDesc desc;
+        desc.size = commandMemorySize / kCommandCopies;
+        desc.pHeap = pHeap;
+        desc.alignment = kCommandAlignment;
+        desc.kind = kCommandKind;
+        desc.pName = "agl::lyr::RenderDLBuffer";
+        commandBlocks[0].Allocate(desc, kCommandCopies);
+        commandBlocks[0].SetKind(kCommandKind);
+        if (controlMemorySize != 0) pControlMemory[0] = static_cast<u8*>(detail::AllocHeapMemory(pHeap, controlMemorySize, kHeapAlignment));
+
+        // the banks placed: the command banks in the blocks in turn, the control banks after each other (in the second
+        // memory once the first's would be past its end)
+        u64 commandOffsets[2] = {};
+        u32 block = 0;
+        u8* pControl = pControlMemory[0];
+        u64 controlOffset = 0;
+        for (s32 i = 0; i < memoryCount; ++i) {
+            ListMemory& memory = pMemories[i];
+            memory.commandSize = static_cast<u32>(commandSize);
+            for (u32 k = 0; k < memory.commandBankCount; ++k) {
+                ListMemory::CommandBank& bank = memory.pCommandBanks[k];
+                const GPUMemBlockBase& commands = commandBlocks[block];
+                // (the offset's quarter taken as an s32, as the game takes it)
+                const u64 offset = static_cast<u64>(static_cast<s64>(static_cast<s32>(static_cast<u32>(commandOffsets[block] >> 2)))) * 4;
+                detail::MemoryPool* pPool = commands.GetMemoryPool();
+                bank.offset = pPool != nullptr ? commands.GetMemoryPoolOffset() + offset : offset;
+                bank.poolSerial = pPool != nullptr ? pPool->GetSerial() : 0;
+                bank.pPool = pPool;
+                bank.pBlock = &commands;
+                commandOffsets[block] += memory.commandSize;
+                bank.free = memory.commandSize;
+                block = block == 0 && commandBlocks[1].GetSize() > 3 ? 1u : 0u;
+            }
+            memory.controlSize = static_cast<u32>(controlSize);
+            const u32 span = memory.controlSize * controlBankCount;
+            if (pControl == pControlMemory[0] && controlMemorySize < span + controlOffset) {
+                controlOffset = 0;
+                pControl = pControlMemory[1];
+            }
+            for (u32 k = 0; k < memory.controlBankCount; ++k) {
+                ListMemory::ControlBank& bank = memory.pControlBanks[k];
+                bank.pMemory = pControl + controlOffset + k * memory.controlSize;
+                bank.free = memory.controlSize;
+            }
+            controlOffset += span;
+        }
+    }
+
+    // the lists
+    listsPerFrame = static_cast<u16>(arg.listCount);
+    if (arg.listCount >= 1) {
+        const u32 lists = static_cast<u32>(arg.listCount) * commandBankCount;
+        if (commandBankCount != 0) {
+            if (LayerList* pNew = NewArray<LayerList>(pHeap, lists)) {
+                listCount = lists;
+                pLists = pNew;
+            }
+        }
+        if (pTimestampHeap != nullptr) {
+            const s32 count = arg.listCount;
+            if (count >= 1) {
+                if (LayerList* pNew = NewArray<LayerList>(pTimestampHeap, static_cast<u32>(count))) {
+                    timestampListCount = count;
+                    pTimestampLists = pNew;
+                }
+            }
+            auto* pSet = static_cast<gsys::GpuTimestampSet*>(
+                detail::AllocHeapMemory(pTimestampHeap, sizeof(gsys::GpuTimestampSet), kHeapAlignment));
+            pSet->Construct();
+            pReports = pSet;
+            pSet->Create(static_cast<s32>(lists), pTimestampHeap);
+        }
+    }
+
+    // (with a debug heap, the game formats "Icon = DRAW" and the draw filter's text into a string on its stack that it
+    // does not use; the filter's text is ended at its buffer's end first)
+    if (detail::DrawFilter* pFilter = detail::s_pDrawFilter; pFilter != nullptr && s_pScratchHeap->pDebugHeap != nullptr) {
+        pFilter->text.terminate();
+        sead::FixedSafeString<0x400> icon;
+        icon.format("%s%s", "Icon = DRAW", pFilter->text.cstr());
+        icon.terminate();
+    }
+}
+
 CopyList::CopyList() {
     pVtable = engine::pCopyListVtable + kVtableHeader;
     pName = engine::pUntitledName;
@@ -307,8 +455,8 @@ void LayerList::CopyRecorded(const LayerList& list) {
     commandUsed = list.commandUsed;
     flags = (flags & ~kCopied) | (list.flags & kCopied);
     commandHandle = list.commandHandle;
-    unk70[0] = list.unk70[0];
-    unk70[1] = list.unk70[1];
+    ticks[0] = list.ticks[0];
+    ticks[1] = list.ticks[1];
     sortKey = list.sortKey;
     memoryIndex = list.memoryIndex;
     pLayer = list.pLayer;

@@ -104,6 +104,7 @@ IMAGE_FN(0x83490600, f_nvn_debug_callback);   /* engine::addresses.pNvnDebugCall
 IMAGE_ALIAS(0x84c1afe0, engine::pDriverQueuesVtable);   /* slot 0 driver_queues_destruct */
 IMAGE_ALIAS(0x84c1ae88, engine::pCopyListVtable);   /* the render manager's copy list */
 IMAGE_ALIAS(0x84c1ae50, engine::pOwnControlListVtable);   /* a command list with its own control memory (GOT slot 0x84cb4fe8) */
+IMAGE_ALIAS(0x84c22808, engine::pLayerListVtable);        /* the list recorder's lists (GOT slot 0x84cb5850) */
 IMAGE_ALIAS(0x83de2628, engine::pUntitledName);           /* "untitled": that list's name */
 IMAGE_ALIAS(0x84baa208, engine::pViewportVtable);
 IMAGE_ALIAS(0x84c1ff88, engine::pRenderBufferVtable);
@@ -464,6 +465,7 @@ IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (
 IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x84eb0eb0, agl::s_pTexResMgrHolder);             /* the TextureResourceMgr's holder* (GOT slot 0x84ca9c10) */
 IMAGE_ALIAS(0x83d55462, gsys::pBakeTextureHolderName);        /* "NBake" (bake_records_textures_request) */
+IMAGE_ALIAS(0x84ea1db0, agl::detail::s_pDrawFilter);               /* the draw filter's instance (GOT slot 0x84cb59c8) */
 IMAGE_ALIAS(0x84ea1d90, agl::s_pScratchHeap);                 /* the texture work's scratch heap* (GOT slot 0x84ca9cb0); its +0x10 has sharcb_programs_build set up the source archive, its +0x80 the actor models' allocation context */
 IMAGE_ALIAS(0x84b38d20, engine::res::s_FileLoadArgVirtuals);  /* a file load argument's table (GOT slot 0x84ca2af8, + 0x10) */
 IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/os/os_Mutex.h"
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
@@ -8,6 +9,10 @@
 
 namespace sead {
 class Heap;
+}
+
+namespace gsys {
+struct GpuTimestampSet;
 }
 
 namespace agl {
@@ -112,6 +117,8 @@ static_assert(sizeof(CopyList) == 0x168);
 
 /// A list a worker thread recorded for a layer, or a step of one
 struct LayerList : CommandList {
+    /// Zeroed, named "untitled" (the image's vtable), its ticks the system's (the recorder makes them so)
+    LayerList();
     /// What another list recorded (the display's copy of it)
     void CopyRecorded(const LayerList& list);
 
@@ -121,13 +128,13 @@ struct LayerList : CommandList {
     u8 commandBank = 0;            // +0x6d
     u8 controlBank = 0;            // +0x6e
     u8 reserved6f = 0;
-    u64 unk70[2] = {};             // +0x70
+    u64 ticks[2] = {};             // +0x70: the system's tick, both set when the list is made
     const u64* pReports[3] = {};   // +0x80: the GPU addresses of the counters' reports (begin, begin, end)
 };
 static_assert(NN_OFFSETOF(LayerList, pLayer) == 0x60);
 static_assert(NN_OFFSETOF(LayerList, sortKey) == 0x68);
 static_assert(NN_OFFSETOF(LayerList, memoryIndex) == 0x6c);
-static_assert(NN_OFFSETOF(LayerList, unk70) == 0x70);
+static_assert(NN_OFFSETOF(LayerList, ticks) == 0x70);
 static_assert(NN_OFFSETOF(LayerList, pReports) == 0x80);
 static_assert(sizeof(LayerList) == 0x98);
 
@@ -136,11 +143,11 @@ struct ListMemory {
     static constexpr u32 MaxCommandSize = 0x2000000;
 
     struct CommandBank {
-        u64 offset = 0;         // +0x00
-        u32 unk08 = 0;          // +0x08
+        u64 offset = 0;         // +0x00: in the pool
+        u32 poolSerial = 0;     // +0x08: of the pool
         u8 reserved0c[4] = {};
         detail::MemoryPool* pPool = nullptr;  // +0x10
-        u64 unk18 = 0;          // +0x18
+        const GPUMemBlockBase* pBlock = nullptr;   // +0x18: the recorder's block the bank is of
         s32 used = 0;           // +0x20
         u32 free = 0;           // +0x24: 0 while a list records into it
     };
@@ -162,22 +169,6 @@ struct ListMemory {
     u32 controlSize = 0;                  // +0x24
 };
 static_assert(sizeof(ListMemory) == 0x28);
-
-/// The counters' report buffers, handed out in turn
-struct ListReports {
-    struct Ring {
-        u32 count = 0;          // +0x00
-        u8 reserved04[4] = {};
-        u8* pReports = nullptr; // +0x08: 0x28 bytes each
-        u32 next = 0;           // +0x10
-        u8 reserved14[4] = {};
-    };
-    static_assert(sizeof(Ring) == 0x18);
-
-    u64 unk00 = 0;
-    Ring rings[3];              // +0x08
-};
-static_assert(NN_OFFSETOF(ListReports, rings) == 0x8);
 
 /// A list recorder's flags
 enum class ListRecorderFlag : u8 {
@@ -201,7 +192,10 @@ struct ListRecorder {
 
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;             // +0x008
-    u8 reserved028[0xb8 - 0x28] = {};
+    /// The lists' command memory ("agl::lyr::RenderDLBuffer", in the first), the banks taken from the two in turn when
+    /// the second has some
+    GPUMemBlockBase commandBlocks[2];    // +0x028
+    u8* pControlMemory[2] = {};          // +0x0a8: the lists' control memory, the second's past the first's end
     u32 nextList = 0;                    // +0x0b8
     u8 reserved0bc[4] = {};
     s32 memoryCount = 0;                 // +0x0c0
@@ -210,22 +204,33 @@ struct ListRecorder {
     u32 listCount = 0;                   // +0x0d0: an index at or past it takes list 0
     u8 reserved0d4[4] = {};
     LayerList* pLists = nullptr;         // +0x0d8
-    u8 reserved0e0 = 0;
+    u8 commandBankCount = 0;             // +0x0e0: of each memory (the lists' copies)
     u8 commandBank = 0;                  // +0x0e1: this frame's
-    u8 reserved0e2[2] = {};
+    u8 reserved0e2 = 0;
+    u8 controlBankCount = 0;             // +0x0e3: of each memory
     u8 controlBank = 0;                  // +0x0e4
     u8 reserved0e5[3] = {};
     Flag flags = Flag::None;             // +0x0e8
     Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea
-    u8 reserved0ec[0x140 - 0xec] = {};
-    ListReports* pReports = nullptr;     // +0x140
-    u8 reserved148[0x158 - 0x148] = {};
+    u8 reserved0ec[4] = {};
+    u64 commandSize = 0;                 // +0x0f0: a bank's (a multiple of 4)
+    u64 controlSize = 0;                 // +0x0f8: a bank's (a multiple of 8)
+    u64 commandMemorySize = 0;           // +0x100: all the memories' banks'
+    u64 controlMemorySize = 0;           // +0x108
+    u8 reserved110[0x140 - 0x110] = {};
+    gsys::GpuTimestampSet* pReports = nullptr;   // +0x140: the lists' time stamps, with a time stamp heap
+    s32 timestampListCount = 0;          // +0x148: listsPerFrame, with a time stamp heap
+    u8 reserved14c[4] = {};
+    LayerList* pTimestampLists = nullptr;   // +0x150: lists made on the time stamp heap
 
     /// Made in its memory (render_dl_buffer_construct)
     GUEST_CALL(render_dl_buffer_construct) void Construct();
-    /// Its lists' command and control memory, from the heap (agl_render_dl_buffer)
-    GUEST_CALL(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
+    /// Its memories (the argument's entries) and their banks (its copies of each), their command memory (4 copies of a
+    /// quarter, "agl::lyr::RenderDLBuffer") and control memory from the heap (null: the thread's), each bank placed in
+    /// turn; listsPerFrame times the copies lists; with a time stamp heap, listsPerFrame lists more and the time stamps
+    /// of all on it (agl_render_dl_buffer)
+    GUEST_REPLACE(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
     /// Ended and given back (render_dl_buffer_delete, its table's slot 1)
     GUEST_CALL(render_dl_buffer_delete) void Delete();
 
@@ -250,6 +255,12 @@ struct ListRecorder {
     u32 FindMostFreeMemory() const;
 };
 static_assert(NN_OFFSETOF(ListRecorder, mutex) == 0x8);
+static_assert(NN_OFFSETOF(ListRecorder, commandBlocks) == 0x28);
+static_assert(NN_OFFSETOF(ListRecorder, pControlMemory) == 0xa8);
+static_assert(NN_OFFSETOF(ListRecorder, controlBankCount) == 0xe3);
+static_assert(NN_OFFSETOF(ListRecorder, commandSize) == 0xf0);
+static_assert(NN_OFFSETOF(ListRecorder, controlMemorySize) == 0x108);
+static_assert(NN_OFFSETOF(ListRecorder, pTimestampLists) == 0x150);
 static_assert(NN_OFFSETOF(ListRecorder, nextList) == 0xb8);
 static_assert(NN_OFFSETOF(ListRecorder, pMemories) == 0xc8);
 static_assert(NN_OFFSETOF(ListRecorder, pLists) == 0xd8);

@@ -5,6 +5,7 @@
 #include "agl/agl_GraphicsSettings.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "sead/sead_SafeString.h"
 
 namespace sead {
 class Heap;
@@ -94,7 +95,13 @@ struct PrivateResource {
 struct DrawFilter {
     /// Its text from the buffer (agl_draw_filter_init)
     GUEST_CALL(agl_draw_filter_init) void Initialize(sead::Heap* pHeap, const SetupStringBuffer* pText);
+
+    const void* pVtable = nullptr;          // +0x00: the image's
+    sead::FixedSafeString<0x100> text;      // +0x08
 };
+static_assert(NN_OFFSETOF(DrawFilter, text) == 0x8);
+/// The instance (agl_draw_filter_create makes it)
+__attribute__((weak)) extern DrawFilter* s_pDrawFilter;
 
 /// The arguments of a block allocator of agl's (a uniform ring's, agl_dynamic_block_alloc_b's)
 struct BlockAllocatorArg {

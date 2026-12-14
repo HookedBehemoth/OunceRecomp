@@ -60,6 +60,7 @@ __attribute__((weak)) extern unsigned char pPresentDelegateVtable[];
 __attribute__((weak)) extern unsigned char pDriverQueuesVtable[];     // agl::driver's queues'
 __attribute__((weak)) extern unsigned char pCopyListVtable[];         // agl::lyr::CopyList's (the render manager's copy list)
 __attribute__((weak)) extern unsigned char pOwnControlListVtable[];   // agl::lyr::OwnControlList's
+__attribute__((weak)) extern unsigned char pLayerListVtable[];        // agl::lyr::LayerList's (the list recorder's lists)
 __attribute__((weak)) extern const char pUntitledName[];              // "untitled": its name
 __attribute__((weak)) extern unsigned char pViewportVtable[];
 __attribute__((weak)) extern const void* const pRenderBufferVtable[];
