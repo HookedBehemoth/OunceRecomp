@@ -2534,6 +2534,7 @@
 831f8620 texdata_snapshot_textures        # docs/direct/pool-users.md: "SnapShotTexture" and "CopySnapShotTexture": texture storage by ubo_object_block_alloc and dta_alloc_b
 831fa050 math_color_temperature_to_rgb         # docs/graphics/palette-chain.md: a colour temperature (Krystek Planckian locus, a x0.05 tint term) to RGB; the sun's BgDifTemperature colour is this at Y = 1 # ? the sun's call site not read
 831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3
+831fa490 vfx_callback_nothing             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses.pVfxNoCallback): ret; the effects' callback before kind 4 that does nothing, which the water pass accepts (gsys_VfxWaterPass.cpp)
 831fa4a0 job_sync_water_wait              # libs/include/gsys/gsys_VfxDraw.h gsys::WaitForEffectLists: (holder) the water drawer's +0x150 before the water: [[g_84c9e740]+0x1e8]'s list event +0x14b0 (vfxEvent) waited on, ListEvent::Wait inlined
 831fa8f0 volume_fog_draw  # named by its place in libs (gsys_SceneLights.cpp)
 831fb020 scene_water_push_splash          # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::PushSplash: takes a WaterPush from queue 1 (+0x1b0/+0x1b8) if within 17 units of sim centre, scales velocity by 16, pushes to ring 1 (+0x188)
@@ -2736,6 +2737,7 @@
 83538b70 texheap_owner_tag                # docs/direct/texture-streaming.md: a block's owner tag
 83538d10 texheap_describe # fills a memory's {address, heap | flags, owner, size}; not ported
 83539270 vfx_colour_writes_set            # hr/port/vfx/pass_water.cpp: when x2 (gfx) is set, f_80105fa0(gfx + 8, w1 bit 0 ? 0xf : 0); x0 unused
+83539790 layer_list_memory_callback       # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses.pLayerListMemoryCallback): ret; the layer lists' command buffers' memory callback (agl_LayerList.cpp)
 835397a0 layer_list_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83539880 layer_lists_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83539990 gfx_immediate_wait               # libs agl_DrawHolder.cpp (engine::gfx_immediate_wait): waits for an immediate command list

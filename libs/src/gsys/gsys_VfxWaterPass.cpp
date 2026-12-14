@@ -49,8 +49,8 @@ void VfxWaterDrawer::CheckCallbacks() const {
     };
     check("before kind 3", beforeKind3, nullptr);
     check("after kind 3", afterKind3, nullptr);
-    check("before kind 4", beforeKind4, hr_pEffectsNoCallback);
-    check("before the water", preDraw, hr_pEffectsWait);
+    check("before kind 4", beforeKind4, engine::addresses.pVfxNoCallback);
+    check("before the water", preDraw, engine::addresses.pWaterEffectsWait);
     check("before a shadow", beforeShadow, nullptr);
 }
 

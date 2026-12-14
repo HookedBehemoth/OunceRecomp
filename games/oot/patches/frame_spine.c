@@ -463,6 +463,9 @@ void frame_spine_init(void) {
     a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);
     a.pGraphicsDeviceNoOp = (void *)CODE_PTR(f_gfx_device_delegate_nothing), a.pPrimaryMemoryCallback = (void *)CODE_PTR(f_primary_memory_callback);
     a.pFrameSubmit = (void *)CODE_PTR(f_submit_waiting_and_handle);
+    a.pLayer3dDrawMethod = (void *)CODE_PTR(f_layer_3d_draw_method), a.pVfxNoCallback = (void *)CODE_PTR(f_vfx_callback_nothing);
+    a.pWaterEffectsWait = (void *)CODE_PTR(f_job_sync_water_wait), a.pFoliageShapeDraw = (void *)CODE_PTR(f_draw_delegate_gate_slot58);
+    a.pLayerListMemoryCallback = (void *)CODE_PTR(f_layer_list_memory_callback);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

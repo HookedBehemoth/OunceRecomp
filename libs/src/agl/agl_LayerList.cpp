@@ -86,7 +86,7 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     }
     cmd.BeginRecording();
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
-        cmd.SetMemoryCallback(hr_pMemoryCallback);
+        cmd.SetMemoryCallback(engine::addresses.pLayerListMemoryCallback);
         cmd.SetMemoryCallbackData(&list);
         if (NN_UTIL_HAS_ANY(list.flags, CommandListFlag::NoCommandCallback)) cmd.SetCommandMemoryCallbackEnabled(false);
     }
@@ -240,7 +240,7 @@ bool CommandList::BeginImmediate(const void* pLabel) {
     MarkCallsLists(pCmd);
     cmd.BeginRecording();
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
-        cmd.SetMemoryCallback(hr_pMemoryCallback);
+        cmd.SetMemoryCallback(engine::addresses.pLayerListMemoryCallback);
         cmd.SetMemoryCallbackData(this);
         if (NN_UTIL_HAS_ANY(flags, Flag::NoCommandCallback)) cmd.SetCommandMemoryCallbackEnabled(false);
     }

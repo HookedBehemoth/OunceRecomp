@@ -223,6 +223,10 @@
     ENGINE_ADDRESS(pShaderCompileMutexFinalize) /* the shader compile lock's destructor (the exit's) */ \
     ENGINE_ADDRESS(pGpuTimesItemDraw) /* perf_item_draw: the "Perf" layer item's method */ \
     ENGINE_ADDRESS(pEmptyItemMethod) /* a layer item's method that does nothing */ \
+    ENGINE_ADDRESS(pLayer3dDrawMethod) /* layer_3d_draw_method: the 3D layer's item method, translated here (gsys::DrawLayer3D) */ \
+    ENGINE_ADDRESS(pVfxNoCallback) /* the effects' callback before kind 4 that does nothing */ \
+    ENGINE_ADDRESS(pWaterEffectsWait) /* job_sync_water_wait: the effects' callback before the water (gsys::WaitForEffectLists) */ \
+    ENGINE_ADDRESS(pFoliageShapeDraw) /* draw_delegate_gate_slot58: the foliage drawer's shape draw (FoliageDrawer::DrawShape) */ \
     /* Code of the game that libs stores where the game's code calls it */ \
     ENGINE_ADDRESS(pGraphicsAllocate) /* the graphics library's allocator functions (nv::SetGraphicsAllocator's) */ \
     ENGINE_ADDRESS(pGraphicsFree) \
@@ -234,22 +238,18 @@
     ENGINE_ADDRESS(pNvnDebugCallback) /* NVN's debug layer's callback */ \
     ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
     ENGINE_ADDRESS(pPrimaryMemoryCallback) /* the primary command buffer's memory callback (code that returns) */ \
+    ENGINE_ADDRESS(pLayerListMemoryCallback) /* the layer lists' command buffers' memory callback (code that returns) */ \
     ENGINE_ADDRESS(pFrameSubmit) /* submit_waiting_and_handle: the frame's submit delegate's function (the same) */
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \
-    ENGINE_SLOT(pMemoryCallback) \
-    ENGINE_SLOT(pItemDrawLayer3d) \
     ENGINE_SLOT(pDrawShapeItem) \
     ENGINE_SLOT(pDrawInstancedItem) \
     ENGINE_SLOT(pDrawDelegateItem) \
     ENGINE_SLOT(pDrawOwnerItem) \
     ENGINE_SLOT(pDrawEffectItem) \
     ENGINE_SLOT(pDrawPipelineItem) \
-    ENGINE_SLOT(pEffectsNoCallback) \
-    ENGINE_SLOT(pEffectsWait) \
     ENGINE_SLOT(pUnitShapeCount) \
-    ENGINE_SLOT(pDrawFoliageShape) \
     ENGINE_SLOT(pFoliageObjectDispatch) \
     ENGINE_SLOT(pPipelineManager) \
     ENGINE_SLOT(pPipelineList) \

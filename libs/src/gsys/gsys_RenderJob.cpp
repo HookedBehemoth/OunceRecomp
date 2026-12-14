@@ -863,7 +863,7 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
     const auto& shape = *reinterpret_cast<const JobShapeResource*>(item.pShape);
     const ItemDraw draw{&ctx, &item, &shape.slots[GetProgramSlot(ctx, item)], lod, drawFlags};
     const auto& call = *reinterpret_cast<const ItemCall*>(static_cast<const DelegateItem&>(item).pDraw + kDelegateOffset);
-    if (call.pObject != nullptr && call.pFunction == hr_pDrawFoliageShape) {
+    if (call.pObject != nullptr && call.pFunction == engine::addresses.pFoliageShapeDraw) {
         static_cast<const FoliageDrawer*>(call.pObject)->DrawShape(reinterpret_cast<const FoliageShapeDraw&>(draw));
         return;
     }

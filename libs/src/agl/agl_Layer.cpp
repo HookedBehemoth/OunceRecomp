@@ -123,7 +123,7 @@ void LayerItemCall::InvokeMethod(LayerStep& step) {
     if (pObject == nullptr || method.IsNull()) return;
     u8* const pTarget = method.GetThis(pObject);
     const engine::GuestCode code = method.GetCode(pTarget);
-    if (reinterpret_cast<void*>(code) == hr_pItemDrawLayer3d) {
+    if (reinterpret_cast<void*>(code) == engine::addresses.pLayer3dDrawMethod) {
         gsys::DrawLayer3D(*reinterpret_cast<Layer*>(pTarget), step);
     } else {
         CallMethod(code, pTarget, step);

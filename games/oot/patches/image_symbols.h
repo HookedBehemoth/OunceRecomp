@@ -80,7 +80,7 @@ IMAGE_ALIAS(0x84e41668, gsys::s_pWaterHeightSource);
 IMAGE_ALIAS(0x84e9f6c8, agl::s_pGraphicsDevice);
 IMAGE_ALIAS(0x84e9fca8, agl::s_pRenderManager);
 IMAGE_ALIAS(0x84e9fcb8, agl::s_pGraphicsSettings);
-IMAGE_DATA(0x84cb5688, void *, hr_pMemoryCallback);
+IMAGE_FN(0x83539790, f_layer_list_memory_callback);   /* engine::addresses.pLayerListMemoryCallback */
 IMAGE_DATA(0x85ff20a8, uint8_t[], hr_pInlineCommands);
 IMAGE_ALIAS(0x84c1aa38, engine::pHolderVtable);
 IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU heap's pools' owner* (GOT slot 0x84cb4f90): the pools' serial at +0x48 */
@@ -149,7 +149,7 @@ IMAGE_ALIAS(0x83defa53, engine::pClearCacheJobName);      /* "ClearCache" (resou
 IMAGE_ALIAS(0x83e09a72, engine::pClearCachesJobName);     /* "ClearCaches" (resource_mgr_allocate_unit) */
 IMAGE_ALIAS(0x84ea1c80, engine::pDefaultCamera);
 IMAGE_ALIAS(0x84ea1bd0, engine::pDefaultProjection);
-IMAGE_DATA(0x84cb5c28, void *, hr_pItemDrawLayer3d);
+IMAGE_FN(0x83613900, f_layer_3d_draw_method);   /* engine::addresses.pLayer3dDrawMethod */
 IMAGE_ALIAS(0x83cfc411, engine::pConstantsBlockName);
 IMAGE_ALIAS(0x84ea1888, agl::record::s_pSystemConstants);
 IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVirtuals);
@@ -157,9 +157,9 @@ IMAGE_ALIAS(0x84c20010, engine::pDepthTargetVirtuals);
 IMAGE_ALIAS(0x84ea1470, agl::s_pUniformRing);
 IMAGE_ALIAS(0x84e9fc78, agl::s_pFrameCounter);
 IMAGE_ALIAS(0x84ea17f0, agl::s_DefaultClearValues);
-IMAGE_DATA(0x84caa498, void *, hr_pEffectsNoCallback);
-IMAGE_DATA(0x84caa4a0, void *, hr_pEffectsWait);
-IMAGE_DATA(0x84ca3008, void *, hr_pDrawFoliageShape);
+IMAGE_FN(0x831fa490, f_vfx_callback_nothing);   /* engine::addresses.pVfxNoCallback */
+IMAGE_FN(0x831fa4a0, f_job_sync_water_wait);   /* engine::addresses.pWaterEffectsWait */
+IMAGE_FN(0x82c01120, f_draw_delegate_gate_slot58);   /* engine::addresses.pFoliageShapeDraw */
 IMAGE_ALIAS(0x84c22bd8, engine::pCylinderQueryVtable);
 IMAGE_ALIAS(0x84c22c58, engine::pBoxQueryVtable);
 IMAGE_ALIAS(0x84c22cb8, engine::pSphereQueryVtable);
