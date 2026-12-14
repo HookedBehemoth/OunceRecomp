@@ -40,10 +40,11 @@ enum CmdKind : uint8_t {
 
 enum class FrameOpKind : uint8_t { Call, SignalEvent, WaitEvent };
 
-/// One op the frame level needs: SignalEvent / WaitEvent (addr, mode, value), Call (callee)
+/// One op the frame level needs: SignalEvent (addr, mode, location, flags, value) / WaitEvent (addr, mode, value), Call (callee)
 struct FrameOp {
     FrameOpKind kind = FrameOpKind::Call;
     uint32_t mode = 0, value = 0;
+    uint32_t location = 0, flags = 0;
     uint32_t seg = 0;   // (M4a: its list's segments before it: where it is among the list's commands)
     uint64_t addr = 0;
     List* callee = nullptr;

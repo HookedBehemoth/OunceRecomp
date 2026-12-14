@@ -1782,7 +1782,7 @@ NV(nvnCommandBufferSignalEvent) {
             hos_log("nvn: CommandBufferSignalEvent #%ld: event %#llx mode %u value %u (lr %#llx)", (long)k,
                     (unsigned long long)e->gpu, U32(2), U32(5), (unsigned long long)c->x[30]);
     }
-    gpu_signal_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(5));
+    gpu_signal_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(3), U32(4), U32(5));
 }
 NV(nvnCommandBufferWaitEvent) {
     static volatile int32_t n;

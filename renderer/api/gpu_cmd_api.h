@@ -15,7 +15,7 @@ extern "C" {
 /* One function a command, the list (gpu_list_begin's) first: renderer/vk_cmd_api.cpp */
 
 /* Events and barriers */
-void gpu_signal_event(void *list, uint64_t gpu, uint32_t mode, uint32_t value);
+void gpu_signal_event(void *list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value);
 void gpu_wait_event(void *list, uint64_t gpu, uint32_t mode, uint32_t value);
 void gpu_barrier(void *list, uint32_t bits);
 

@@ -826,11 +826,13 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     std::vector<CopySpan> copies;
     std::vector<Region*> fills;          // (first copies: the whole buffer zeroed, then the pages that are not zero)
     std::vector<Region*> held;
+    bool has_uploads = false;            // (overwrites of existing UPLOADED regions that prior GPU work may still read)
     {
         std::lock_guard lk(mu);
         st_lock_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
         copies_due.store(false, std::memory_order_relaxed);
         // 1. The ranges named since the last prepare (a page a first copy below also reads is copied twice, harmlessly)
+        has_uploads = !uploads.empty();
         for (const Upload& u : uploads) copies.push_back({u.r, u.off, u.len});
         st_uploads.fetch_add((int64_t)uploads.size(), std::memory_order_relaxed);
         uploads.clear();
@@ -879,12 +881,21 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
-    record_dep(cb, Dep{VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT,
-                       VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 0});
+    // Brand-new regions (fills) have never been read by the GPU; only existing-region overwrites (has_uploads) need a
+    // pre-copy WAR execution dependency (UPLOADED pools are never GPU-written, so no cache flush is needed).
     for (Region* r : fills) pFillBuffer(cb, r->buffer, 0, VK_WHOLE_SIZE, 0);
-    if (!fills.empty())
-        record_dep(cb, Dep{VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                           VK_ACCESS_2_TRANSFER_WRITE_BIT, 0});
+    if (has_uploads || !fills.empty()) {
+        Dep pre{};
+        if (has_uploads) {
+            pre |= Dep{VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_2_COPY_BIT, 0, 0, 0};
+        }
+        if (!fills.empty()) {
+            pre |= Dep{VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                       VK_ACCESS_2_TRANSFER_WRITE_BIT, 0};
+        }
+        record_dep(cb, pre);
+    }
 
     int64_t cur_chunk = -1;
     uint64_t cur_used = 0, total = 0;
@@ -918,8 +929,13 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
         total += c.len;
     }
     flush_batch();
-    record_dep(cb, Dep{VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                       VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 0});
+    record_dep(cb, Dep{VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                       VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                       VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                       VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_UNIFORM_READ_BIT |
+                           VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT |
+                           VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                       0});
     vkEndCommandBuffer(cb);
 
     st_submits_copied.fetch_add(1, std::memory_order_relaxed);

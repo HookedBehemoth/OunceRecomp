@@ -17,12 +17,16 @@ constexpr VkAccessFlags2 kAttachmentWrites = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_
 constexpr VkAccessFlags2 kAttachments = kAttachmentWrites | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
 constexpr VkAccessFlags2 kStorageWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 constexpr VkAccessFlags2 kTransfers = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+// Explicit GPU data accesses (instead of MEMORY_READ|WRITE, which forces RADV to invalidate SQI/SQK instruction caches).
+constexpr VkAccessFlags2 kDataAccess = kAttachments | kTransfers |
+                                       VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
+                                       VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT |
+                                       VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
 
 }  // namespace
 
-const Dep kAfterDispatch{kCompute, kGraphics | kCopies, kStorageWrite, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 0};
-const Dep kAfterTransfer{kCopies, kGraphics | kCompute | kCopies, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                         VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 0};
+const Dep kAfterDispatch{kCompute, kGraphics | kCopies, kStorageWrite, kDataAccess, 0};
+const Dep kAfterTransfer{kCopies, kGraphics | kCompute | kCopies, VK_ACCESS_2_TRANSFER_WRITE_BIT, kDataAccess, 0};
 
 Dep nvn_barrier_dep(int32_t bits) {
     Dep d;

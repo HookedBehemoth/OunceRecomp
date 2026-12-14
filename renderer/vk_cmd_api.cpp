@@ -23,10 +23,10 @@ namespace {
 
 // ---- Direct execution helpers (called directly on per-frame lists, and on packet replay) ----
 
-void exec_signal_event(List* l, uint64_t gpu, uint32_t mode, uint32_t value) {
+void exec_signal_event(List* l, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
     pass_cut(l);
     FrameOp o;
-    o.kind = FrameOpKind::SignalEvent, o.addr = gpu, o.mode = mode, o.value = value, o.seg = (uint32_t)l->segs.size();
+    o.kind = FrameOpKind::SignalEvent, o.addr = gpu, o.mode = mode, o.location = location, o.flags = flags, o.value = value, o.seg = (uint32_t)l->segs.size();
     l->ops.push_back(o);
 }
 
@@ -246,15 +246,15 @@ using namespace hsd;
 
 // ---- the commands (renderer/api/gpu_cmd_api.h), one function each ----
 
-void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
+void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
-    if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{gpu, mode, value}); if (l->packet) return; }
-    exec_signal_event(l, gpu, mode, value);
+    if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{gpu, mode, value, location, flags}); if (l->packet) return; }
+    exec_signal_event(l, gpu, mode, location, flags, value);
 }
 
 void gpu_wait_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
-    if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{gpu, mode, value}); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{gpu, mode, value, 0, 0}); if (l->packet) return; }
     exec_wait_event(l, gpu, mode, value);
 }
 
@@ -686,7 +686,7 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         at += step;
         if (l->dl) dlist_replay_at(l, k);   // (debug.dlist: the record a skip is noted at)
         switch ((CmdKind)h.kind) {
-        case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, r.gpu, r.mode, r.value); break; }
+        case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, r.gpu, r.mode, r.location, r.flags, r.value); break; }
         case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, r.gpu, r.mode, r.value); break; }
         case CMD_BARRIER: exec_barrier(l, pkt_get<uint32_t>(p)); break;
         case CMD_REPORT_COUNTER: { const auto r = pkt_get<PCounter>(p); exec_report_counter(l, r.type, r.addr); break; }
