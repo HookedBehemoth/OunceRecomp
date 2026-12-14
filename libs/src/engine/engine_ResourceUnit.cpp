@@ -25,7 +25,7 @@ namespace {
 constexpr u8 kTakesUrgentPriority = 7;   // the main thread's jobs run first when a unit is short
 constexpr u8 kUnloadPriority = 0xd;
 /// A found unit's status (2..6) when it is taken back
-constexpr HandleStatus kAllocates = HandleStatus::Unknown;   // TakeFoundUnit's: a unit is to be allocated
+constexpr HandleStatus kAllocates = HandleStatus::NoReason;   // TakeFoundUnit's: a unit is to be allocated
 constexpr UnitStatus kTakenStatuses[5] = {UnitStatus::Read, UnitStatus::Made, UnitStatus::Made, UnitStatus::Ready, UnitStatus::Ready};
 
 const engine::JobThread* GetCurrentThread() {

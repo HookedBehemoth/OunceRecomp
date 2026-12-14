@@ -773,9 +773,9 @@ void TestReport() {
     NN_TEST_CHECK(f.pMgr->failedKinds == (engine::res::FailedKind::Audio | engine::res::FailedKind::Other));
     // no unit: the path is "***"; another status is passed on as it is
     handle.pUnit = nullptr;
-    handle.status = engine::res::HandleStatus::Unknown;
+    handle.status = engine::res::HandleStatus::NoReason;
     handle.ReportStatus();
-    NN_TEST_CHECK(g_Reports == 2 && g_LastReport == engine::res::HandleStatus::Unknown && std::strcmp(g_pLastPath, "***") == 0);
+    NN_TEST_CHECK(g_Reports == 2 && g_LastReport == engine::res::HandleStatus::NoReason && std::strcmp(g_pLastPath, "***") == 0);
     handle.status = engine::res::HandleStatus::NoMemory;
     handle.ReportStatus();
     NN_TEST_CHECK(g_Reports == 3 && g_LastReport == engine::res::HandleStatus::NoMemory);
@@ -791,7 +791,7 @@ void TestLoad() {
     ResourceUnit& unit = f.units[0];
     unit.status = engine::res::UnitStatus::Ready;
     unit.pResource = reinterpret_cast<engine::res::Resource*>(&resource);
-    engine::res::HandleStatus status = engine::res::HandleStatus::Unknown;
+    engine::res::HandleStatus status = engine::res::HandleStatus::NoReason;
     {
         Handle handle;
         handle.flags = engine::res::HandleFlag::Idle | engine::res::HandleFlag::Done;

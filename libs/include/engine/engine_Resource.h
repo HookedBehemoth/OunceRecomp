@@ -61,7 +61,7 @@ enum class LoadArgKind : u8 {
 /// A handle's status (Handle::status): what its request answered, then how its load ended. The failures (5..15) are
 /// reported to the listener (ResourceListener::OnStatus); a failed unit's reason (UnitFlag bits 7..15) picks one
 enum class HandleStatus : s32 {
-    Unknown = -1,          // a failed unit of no reason
+    NoReason = -1,         // a failed unit of no reason (also: a caller's status before its load)
     None = 0,
     Loaded = 1,            // Queued, once its unit is ready
     Shared = 2,            // the unit was there and another handle holds it too (a shared load's)

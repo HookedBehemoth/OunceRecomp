@@ -194,7 +194,7 @@ TextureRequestResult TexResMgr::Request(const TexRequest& req, u32 flags) {
     path.terminate();
 
     TextureFile file(req.second);
-    engine::res::HandleStatus status = engine::res::HandleStatus::Unknown;
+    engine::res::HandleStatus status = engine::res::HandleStatus::NoReason;
     const TexFileData* pDescription = file.Load(path, status);
     const TextureFileRequest fileRequest{this, &fileKey, &nameKey, &req};
     return RegisterTextureFile(fileRequest, pDescription, status);

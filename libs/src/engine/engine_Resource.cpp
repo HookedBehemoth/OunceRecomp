@@ -368,7 +368,7 @@ void Handle::TakeFailure() {
             else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason14)) status = HandleStatus::Reason14;
             else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoAllocator)) status = HandleStatus::NoMemory;
             else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason15)) status = HandleStatus::Reason15;
-            else status = HandleStatus::Unknown;
+            else status = HandleStatus::NoReason;
         }
     }
     if (kind != LoadArgKind::Shared) ReportStatus();
