@@ -33,7 +33,7 @@ guest_call	agl	101
 guest_call	engine	27
 guest_call	game	75
 guest_call	gfx	5
-guest_call	gsys	182
+guest_call	gsys	181
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	mem	1
@@ -61,7 +61,7 @@ is_engine_object	gsys	4
 patch_at	patches	142
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	339
+replace	agl	340
 replace	engine	105
 replace	g3d	5
 replace	game	35

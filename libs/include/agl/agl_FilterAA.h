@@ -22,19 +22,22 @@ struct FilterAA;
 /// What the filter draws from and into (frame_filter_draw's)
 struct FilterAADrawArg {
     RenderBuffer* pTarget = nullptr;           // +0x00
-    Viewport* pViewport = nullptr;             // +0x08
+    const Viewport* pViewport = nullptr;       // +0x08
     TextureSamplerData* pColor = nullptr;      // +0x10: the picture
     TextureSamplerData* pTextureA = nullptr;   // +0x18: the reprojection's (its slot 3)
     u8 historyIndex = 0;                       // +0x20: the reprojection's program set
     u8 pad21[7] = {};
     TextureSamplerData* pTextureB = nullptr;   // +0x28: the reprojection's (its slot 4); its size is the constant 0's
-    u8 reserved30[8] = {};
+    u8 keepsHistory = 0;                       // +0x30: 1: DrawFrame reprojects from the view's history frame and
+                                               // keeps the target's picture in it for the next frame
+    u8 pad31[7] = {};
     DynamicTexture* pLuma = nullptr;           // +0x38: the luma texture when it is made outside (null: the filter makes it)
     const TextureData* pVelocity = nullptr;    // +0x40: the line map's history pass (its slot 2), when given
     f32 historyScale = 0.0f;                   // +0x48: the line map's constant 4 (it and its inverse)
 };
 static_assert(NN_OFFSETOF(FilterAADrawArg, historyIndex) == 0x20);
 static_assert(NN_OFFSETOF(FilterAADrawArg, pTextureB) == 0x28);
+static_assert(NN_OFFSETOF(FilterAADrawArg, keepsHistory) == 0x30);
 static_assert(NN_OFFSETOF(FilterAADrawArg, pLuma) == 0x38);
 static_assert(NN_OFFSETOF(FilterAADrawArg, historyScale) == 0x48);
 
@@ -45,7 +48,7 @@ struct FilterAACustomArg {
     u32 viewSlot = 0;                          // +0x10
     u8 reserved14[0xc] = {};
     RenderBuffer* pTarget = nullptr;           // +0x20
-    Viewport* pViewport = nullptr;             // +0x28
+    const Viewport* pViewport = nullptr;       // +0x28
     TextureSamplerData* pColor = nullptr;      // +0x30
     TextureSamplerData* pTextureA = nullptr;   // +0x38
     TextureSamplerData* pTextureB = nullptr;   // +0x40
@@ -207,6 +210,9 @@ struct FilterAA {
 
     /// The filter over the picture into the target (agl_filter_aa_draw)
     GUEST_REPLACE(agl_filter_aa_draw) void Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
+    /// The frame filter's draw (frame_filter_draw): Draw, and with keepsHistory, the reprojection's second texture the
+    /// view's history frame (none for the line map), the target's picture copied into that frame after it
+    GUEST_REPLACE(frame_filter_draw) void DrawFrame(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
     /// The picture through a texture of half its size, then both into the target (agl_filter_aa_draw_reduce)
     GUEST_REPLACE(agl_filter_aa_draw_reduce) void DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
     /// The game's line map: edges, weights and the blend (agl_filter_aa_draw_line_map)

@@ -73,6 +73,47 @@ void CalcPixelSize(f32 (&size)[2], const Viewport& viewport, const RenderBuffer&
 
 }  // namespace
 
+void FilterAA::DrawFrame(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
+    if (arg.keepsHistory != 1) {
+        Draw(holder, viewSlot, arg);
+        return;
+    }
+    RenderBuffer& target = *arg.pTarget;
+    f32 size[2];
+    CalcPixelSize(size, *arg.pViewport, target);
+    const RenderTargetColor& picture = *target.GetRenderTargetColor(0);
+    FilterAAHistory* pHistory =
+        type == Type::LineMap ? nullptr : GetHistory(viewSlot, 0, static_cast<u32>(picture.GetFormat()), size);
+    FilterAADrawArg historyArg = arg;
+    historyArg.pTextureB = pHistory != nullptr ? &pHistory->sampler : nullptr;
+    Draw(holder, viewSlot, historyArg);
+    if (pHistory == nullptr) return;
+
+    // the target's picture into the history frame, at the viewport's place
+    FilterAAView& view = GetView(viewSlot);
+    view.target.Show(pHistory->texture, view.target.level, view.target.layer);
+    for (s32 i = 1; i < RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
+    view.buffer.SetRenderTargetDepth(nullptr);
+    view.buffer.SetRenderTargetColor(0, &view.target);
+    view.buffer.SetVirtualSize(size[0], size[1]);
+    view.buffer.SetPhysicalArea(size[0] <= 0.0f ? size[0] : 0.0f, size[1] <= 0.0f ? size[1] : 0.0f, size[0] <= 0.0f ? 0.0f : size[0],
+                                size[1] <= 0.0f ? 0.0f : size[1]);
+    const Viewport viewport = record::MakeViewport(view.buffer);
+    record::BeginTargets(view.buffer, holder, &viewport, 0);
+    record::SetViewport(viewport, holder, view.buffer);
+    view.colorSampler.Show(*picture.GetTexture());
+    static constexpr f32 kWholeScale[2] = {1.0f, 1.0f};
+    const f32 position[2] = {-arg.pViewport->bounds.x0, -arg.pViewport->bounds.y0};
+    record::TextureDraw draw;
+    draw.pSampler = &view.colorSampler;
+    draw.pViewport = &viewport;
+    draw.pScale = kWholeScale;
+    draw.pPosition = position;
+    record::CopyTexture(holder, draw);
+    record::PopTarget(view.buffer, holder);
+    record::Barrier(*view.target.GetTexture(), holder, {nn::gfx::BarrierBit_OrderFragments});
+}
+
 void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
     constexpr auto kReduceFormat = static_cast<TextureFormat>(0x1e);
     constexpr s32 kSlot_Reduced = 1;

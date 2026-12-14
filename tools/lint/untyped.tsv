@@ -4,7 +4,7 @@ libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
 libs/include/agl/agl_DisplayFrame.h	0	1	0
-libs/include/agl/agl_Draw.h	52	1	0
+libs/include/agl/agl_Draw.h	53	1	0
 libs/include/agl/agl_DrawContext.h	9	2	6
 libs/include/agl/agl_DrawHolder.h	6	1	32
 libs/include/agl/agl_DrawRecord.h	8	6	3
@@ -94,8 +94,8 @@ libs/include/gsys/gsys_FoliageParam.h	30	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
-libs/include/gsys/gsys_GameLayer3D.h	2	61	0
-libs/include/gsys/gsys_GameScene.h	1	39	0
+libs/include/gsys/gsys_GameLayer3D.h	2	59	0
+libs/include/gsys/gsys_GameScene.h	1	41	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	32	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
@@ -109,9 +109,9 @@ libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	2	0	0
 libs/include/gsys/gsys_ModelGroup.h	8	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
-libs/include/gsys/gsys_ModelResource.h	20	0	0
+libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
-libs/include/gsys/gsys_ModelUnit.h	68	3	11
+libs/include/gsys/gsys_ModelUnit.h	69	3	11
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PipelineListener.h	2	1	1
 libs/include/gsys/gsys_PointerRing.h	2	0	1
@@ -122,7 +122,7 @@ libs/include/gsys/gsys_Reflection.h	3	0	0
 libs/include/gsys/gsys_RenderJobEvent.h	2	0	0
 libs/include/gsys/gsys_RenderPassKey.h	1	0	0
 libs/include/gsys/gsys_RenderPipeline.h	88	7	175
-libs/include/gsys/gsys_RenderPipelineBuild.h	17	15	0
+libs/include/gsys/gsys_RenderPipelineBuild.h	23	16	0
 libs/include/gsys/gsys_RenderPipelineSetup.h	0	0	1
 libs/include/gsys/gsys_RenderQueue.h	0	0	4
 libs/include/gsys/gsys_ResolutionControl.h	0	0	9
@@ -256,7 +256,7 @@ libs/src/agl/agl_DepthBufferExCamera.cpp	11	0	0
 libs/src/agl/agl_DepthGridConstants.cpp	5	0	0
 libs/src/agl/agl_DrawHolder.cpp	0	1	0
 libs/src/agl/agl_DrawRecord.cpp	0	7	3
-libs/src/agl/agl_DrawState.cpp	4	0	0
+libs/src/agl/agl_DrawState.cpp	5	0	0
 libs/src/agl/agl_DynamicTextureAllocator.cpp	29	0	5
 libs/src/agl/agl_DynamicTexturePlaces.cpp	4	0	0
 libs/src/agl/agl_FilterAA.cpp	6	0	7
@@ -365,7 +365,7 @@ libs/src/gsys/gsys_FoliageParam.cpp	5	0	0
 libs/src/gsys/gsys_FoliageResLists.cpp	1	2	0
 libs/src/gsys/gsys_FoliageScene.cpp	5	0	2
 libs/src/gsys/gsys_FoliageTaskBlock.cpp	17	0	0
-libs/src/gsys/gsys_FrameOutput.cpp	8	0	1
+libs/src/gsys/gsys_FrameOutput.cpp	4	0	1
 libs/src/gsys/gsys_FrameRecording.cpp	0	1	0
 libs/src/gsys/gsys_FrameTimer.cpp	4	0	0
 libs/src/gsys/gsys_GBufferDraw.cpp	0	0	1
@@ -399,7 +399,7 @@ libs/src/gsys/gsys_ModelList.cpp	1	0	0
 libs/src/gsys/gsys_ModelMaterialSet.cpp	3	0	0
 libs/src/gsys/gsys_ModelOptions.cpp	4	0	0
 libs/src/gsys/gsys_ModelResource.cpp	12	0	0
-libs/src/gsys/gsys_ModelSetup.cpp	5	0	0
+libs/src/gsys/gsys_ModelSetup.cpp	7	0	0
 libs/src/gsys/gsys_ModelShaderSet.cpp	7	1	0
 libs/src/gsys/gsys_ModelTextures.cpp	3	0	0
 libs/src/gsys/gsys_ModelUnit.cpp	1	0	0
@@ -416,7 +416,7 @@ libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	59	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	64	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0

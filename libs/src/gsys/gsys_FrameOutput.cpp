@@ -4,6 +4,7 @@
 
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_FilterAA.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
@@ -100,21 +101,15 @@ void FrameOutput::Draw(const FrameOutputState& state) {
     DrawDepthAsAlpha();
 }
 
-/// The game's: a filter of the picture that no scene has used yet (what it makes is not known)
+/// The pipeline's frame filter (agl's anti-aliasing filter) over the picture; no scene has used it yet
 void FrameOutput::DrawFilter(agl::RenderBuffer& buffer, const agl::Viewport& viewport) {
-    struct Arguments {
-        agl::RenderBuffer* pBuffer = nullptr;
-        const agl::Viewport* pViewport = nullptr;       // +0x08
-        agl::TextureSamplerData* pColor = nullptr;      // +0x10
-        u64 unk18[6] = {};
-        f32 unk48 = 1.0f;                               // +0x48
-        u32 unk4c = 0;
-    } arguments;
-    static_assert(NN_OFFSETOF(Arguments, unk48) == 0x48);
-    arguments.pBuffer = &buffer;
+    agl::FilterAADrawArg arguments;
+    arguments.pTarget = &buffer;
     arguments.pViewport = &viewport;
     arguments.pColor = &GetColor();
-    DrawFrameFilter(m_Pipeline.frameFilter, m_Holder, m_View.viewSlot, &arguments);
+    arguments.historyScale = 1.0f;
+    // (the pipeline's frame filter is an agl::FilterAA; RenderPipeline does not type it yet)
+    reinterpret_cast<agl::FilterAA&>(m_Pipeline.frameFilter).DrawFrame(m_Holder, m_View.viewSlot, arguments);
 }
 
 void FrameOutput::DrawLayer() {
