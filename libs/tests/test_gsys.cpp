@@ -1,3 +1,4 @@
+#include "agl/agl_Layer.h"
 #include <cstring>
 
 #include "agl/agl_OcclusionDepth.h"
@@ -135,7 +136,7 @@ void TestSmoothViewFocus() {
     sead::DirectCamera camera;
     camera.setByMatrix(camView);
     camera.updateViewMatrix();
-    gsys::ViewCameraHolder owner;
+    agl::lyr::Layer owner;
     owner.pCamera = &camera;
     gsys::SmoothViewFocus(set, 0, &owner, 1.0f);
     // w = 1 - (1 - 0.5)^1 = 0.5 -> smoothed = 4 + (20 - 4) * 0.5 = 12

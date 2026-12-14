@@ -83,9 +83,9 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    const ViewCameraHolder& cameras = *event.pPipeline->pViews[GetViewIndex(event)].pCameraHolder;
-    const bool keepsTarget = (cameras.flags8e9 & ViewCameraHolder::Flag8e9_KeepTarget) != 0;
-    if (!keepsTarget) DispatchFoliage(holder, view);
+    const agl::lyr::Layer& cameras = *event.pPipeline->pViews[GetViewIndex(event)].pCameraHolder;
+    const bool isSuspended = NN_UTIL_HAS_ANY(cameras.layer3DFlags, agl::lyr::Layer3DFlag::Suspended);
+    if (!isSuspended) DispatchFoliage(holder, view);
 
     agl::OcclusionQueryContext& queries = GetOcclusionQueries();
     event.pPipeline->pPassConfig->GetEntry(viewSlot).depthBuffer.DrawOcclusionDepth(
@@ -100,7 +100,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
         BakeSkyOnDemand(sky, holder, viewSlot);
         DrawSkyTables(sky, holder, viewSlot);
     };
-    if (!keepsTarget && (pSky->flags & Sky::Flag_Copy) != 0) {
+    if (!isSuspended && (pSky->flags & Sky::Flag_Copy) != 0) {
         drawSky(*pSky);
         drawSky(*pFrameSky);
     }

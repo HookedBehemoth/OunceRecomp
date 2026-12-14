@@ -12,13 +12,13 @@ namespace {
 constexpr u32 kDepthCameraCount = 3;   // the cameras that have the view's occluder and depth grid
 
 /// The camera matrix a view is drawn with
-const nn::util::MatrixRowMajor4x3f& GetViewMatrix(const ViewCameraHolder& holder) {
-    if (const ViewCameraAttachment* pAttachment = holder.GetUsedAttachment()) return pAttachment->view;
+const nn::util::MatrixRowMajor4x3f& GetViewMatrix(const agl::lyr::Layer& holder) {
+    if (const agl::lyr::LayerAttachment* pAttachment = holder.GetUsedAttachment()) return pAttachment->view;
     return (holder.pCamera != nullptr ? *holder.pCamera : GetDefaultCamera()).getViewMatrix();
 }
 
-const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(const ViewCameraHolder& holder) {
-    const ViewCameraAttachment* pAttachment = holder.GetUsedAttachment();
+const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(const agl::lyr::Layer& holder) {
+    const agl::lyr::LayerAttachment* pAttachment = holder.GetUsedAttachment();
     sead::Projection& projection = pAttachment != nullptr          ? *pAttachment->pProjection
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();

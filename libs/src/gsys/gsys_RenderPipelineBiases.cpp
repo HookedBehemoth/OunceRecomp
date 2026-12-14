@@ -46,7 +46,7 @@ void RenderPipeline::UpdateViewBias(RmViewRecord& view) {
     SetFlag(view.vfxFlags, VfxDrawView::Flag_IncludeLastGroup, (jobFlags3b15 & Flag3b15_LastVfxGroup) != 0);
     SetFlag(view.flags, RmViewRecord::Flag_NoJobs, (flags3b14 & Flag3b14_ViewJobs) == 0);
     SetFlag(view.flags, RmViewRecord::Flag_NoQueueBuildA, (queueBuildFlags & QueueBuildFlag_A) == 0);
-    SetFlag(view.flags, RmViewRecord::Flag_Unk3, (view.pCameraHolder->flags8e9 & ViewCameraHolder::Flag8e9_Unk4) != 0);
+    SetFlag(view.flags, RmViewRecord::Flag_Unk3, NN_UTIL_HAS_ANY(view.pCameraHolder->layer3DFlags, agl::lyr::Layer3DFlag::Unk4));
     SetFlag(view.flags, RmViewRecord::Flag_Unk4, (flags3b16 & Flag3b16_Unk2) != 0);
     SetFlag(view.flags, RmViewRecord::Flag_Option6a0, (pOptions->queueBuildBit1 & 1) != 0);
     SetFlag(view.flags, RmViewRecord::Flag_Option6c0, (pOptions->queueBuildBit2 & 1) != 0);

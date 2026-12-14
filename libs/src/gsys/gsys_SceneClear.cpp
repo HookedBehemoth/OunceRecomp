@@ -10,7 +10,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
-#include "gsys/gsys_ViewCameraHolder.h"
+#include "agl/agl_Layer.h"
 
 namespace gsys {
 
@@ -156,7 +156,7 @@ void ClearSceneTargets(RenderPassConfig& config, agl::DrawHolder& holder, u32 vi
 
 void ClearScene(RenderPassConfig& config, agl::DrawHolder& holder, RmViewRecord& view, const ViewWorkEnd* pDebug) {
     if (view.pViewport == nullptr) return;
-    const ViewCameraHolder& camera = *view.pCameraHolder;
+    const agl::lyr::Layer& camera = *view.pCameraHolder;
     const bool isDebug = pDebug != nullptr && ((pDebug->flags & (ViewWorkEnd::Flag_NoFrameOverride | ViewWorkEnd::Flag_ClearsColor)) != 0 ||
                                                pDebug->debugMode == 1 || pDebug->debugMode == 2);
     f32 color[4];
@@ -168,8 +168,9 @@ void ClearScene(RenderPassConfig& config, agl::DrawHolder& holder, RmViewRecord&
     }
 
     u32 flags = 0;
-    if (!isDebug && (camera.flags884 & ViewCameraHolder::Flag884_KeepsColor) != 0) flags |= SceneClearFlag::KeepsColor;
-    if (isDebug || (camera.flags92 & ViewCameraHolder::Flag92_ClearsColor) != 0) flags |= SceneClearFlag::ClearsColor;
+    if (!isDebug && NN_UTIL_HAS_ANY(camera.targetFlags, agl::lyr::LayerTargetFlag::KeepsColor)) flags |= SceneClearFlag::KeepsColor;
+    constexpr u8 kClearsColor = 3;   // (the layer's clear flags: either bit)
+    if (isDebug || (camera.clearFlags & kClearsColor) != 0) flags |= SceneClearFlag::ClearsColor;
     if ((view.pCameras->flags46a & RenderViewCamera::Flag46a_ProjectionSign) != 0) flags |= SceneClearFlag::DepthToZero;
     ClearSceneTargets(config, holder, view.viewSlot, flags, color);
 

@@ -3,7 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
-#include "gsys/gsys_ViewCameraHolder.h"
+#include "agl/agl_Layer.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Shadow.h"

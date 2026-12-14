@@ -53,16 +53,16 @@ void RmViewRecord::BeginFrame(bool draw, s32 copy) {
 
     pQueues = nullptr;
     queueSet = kNoQueueSet;
-    viewport.bounds = pCameraHolder->viewport;
+    viewport.bounds = pCameraHolder->viewport.bounds;
     if (hasDrawLists) SortDrawEntries();
     drawListIndex = static_cast<u8>(1 - drawListIndex);
     drawLists[drawListIndex].count = 0;
 
-    const ViewCameraHolder& caster = *pCameraHolder;
-    const bool hidden = (caster.flags884 & ViewCameraHolder::Flag884_Unk4) != 0 && caster.pUnk228 != nullptr;
+    const agl::lyr::Layer& caster = *pCameraHolder;
+    const bool hidden = NN_UTIL_HAS_ANY(caster.targetFlags, agl::lyr::LayerTargetFlag::StartTexture) && caster.pStartTexture != nullptr;
     const bool drawn = draw && caster.isDrawn != 0 && !hidden;
     WriteSceneView(drawn ? copy : kCurrentCopy);
-    if (pCameraHolder->pConfig->unk1d8 != 1) {
+    if (pCameraHolder->pRenderer->recordsLists != 1) {
         for (u32 i = 0; i < cameraCount; ++i) GetCamera(i).flags46a |= 1;
     }
 
@@ -70,8 +70,9 @@ void RmViewRecord::BeginFrame(bool draw, s32 copy) {
     flags |= Flag_Started;
     if (drawn) {
         flags54dc |= Flag54dc_Phases | Flag54dc_Unk3;
-        const u16 casterFlags = pCameraHolder->flags88;
-        if ((casterFlags & ViewCameraHolder::Flag88_Unk15) != 0 && (casterFlags & ViewCameraHolder::Flag88_Unk2) == 0) {
+        const u16 casterFlags = nn::util::ToUnderlying(pCameraHolder->state);
+        if ((casterFlags & nn::util::ToUnderlying(agl::lyr::LayerState::Unk15)) != 0 &&
+            (casterFlags & nn::util::ToUnderlying(agl::lyr::LayerState::Unk2)) == 0) {
             flags54dc |= Flag54dc_Unk7;
         } else {
             flags54dc &= static_cast<u16>(~Flag54dc_Unk7);

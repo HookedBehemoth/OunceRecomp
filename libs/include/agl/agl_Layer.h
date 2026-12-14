@@ -6,9 +6,12 @@
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_Camera.h"
+#include "sead/sead_Projection.h"
 
-// The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them
-// (gsys_ViewCameraHolder.h is the same object as the views use it)
+// The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them, and what the
+// views are drawn from (their camera, projection, viewport and order)
 
 namespace gsys {
 class RenderPipeline;
@@ -29,11 +32,18 @@ namespace lyr {
 struct Layer;
 
 /// A camera and projection used instead of the layer's own
+/// A camera and projection that take the place of a layer's own (LayerFlag::AttachmentOn)
 struct LayerAttachment {
-    u8 reserved000[8] = {};
-    u8 camera[0x158] = {};        // +0x008
-    void* pProjection = nullptr;  // +0x160
+    u8 reserved000[0x8] = {};
+    u8 camera[0x8] = {};                      // +0x008: its sead::Camera starts here (GetCamera; view is its matrix)
+    nn::util::MatrixRowMajor4x3f view = {};   // +0x010
+    u8 reserved040[0x120] = {};
+    sead::Projection* pProjection = nullptr;  // +0x160
+
+    const sead::Camera& GetCamera() const { return reinterpret_cast<const sead::Camera&>(camera); }
 };
+static_assert(sizeof(LayerAttachment) == 0x168);
+static_assert(NN_OFFSETOF(LayerAttachment, view) == 0x10);
 static_assert(NN_OFFSETOF(LayerAttachment, pProjection) == 0x160);
 
 /// What a layer's functions are given while it is drawn
@@ -53,7 +63,7 @@ struct LayerStep {
     const void* pCamera = nullptr;           // +0x38
     const void* pProjection = nullptr;       // +0x40
     Viewport* pViewport = nullptr;           // +0x48
-    bool flag50 = false;                     // +0x50: the layer's LayerFlag88::Unk15 without Unk2
+    bool flag50 = false;                     // +0x50: the layer's LayerState::Unk15 without Unk2
     u8 reserved51[7] = {};
     DrawHolder* pHolder = nullptr;           // +0x58
 
@@ -201,7 +211,7 @@ struct LayerDisplay {
     u64 maxCommandBytes = 0;             // +0x820
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
-    LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with LayerFlag88::Sorted
+    LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with LayerState::Sorted
 
     u32 calledLimit = 0;                 // +0x838: an index at or past it takes list 0
     u8 reserved83c[4] = {};
@@ -272,7 +282,7 @@ struct LayerRenderer {
     const gsys::DisplaySettings* pDisplaySettings = nullptr;   // +0x0d8
     u8 reserved0E0[0x1d4 - 0xe0] = {};
     LayerRendererFlag flags = LayerRendererFlag::None;   // +0x1d4
-    u8 recordsLists = 0;                 // +0x1d8: 1
+    u8 recordsLists = 0;                 // +0x1d8: 1 (else the 3D views keep their cameras' flags46a)
     u8 reserved1d9[0x501 - 0x1d9] = {};
     u8 frame = 0;                        // +0x501
     u8 frameInterval = 0;                // +0x502: the lists are called each time the frame is a multiple of it
@@ -295,14 +305,16 @@ static_assert(NN_OFFSETOF(LayerDisplay, flags) == 0x7d0);
 static_assert(NN_OFFSETOF(LayerDisplay, sortedCount) == 0x828);
 static_assert(NN_OFFSETOF(LayerDisplay, ppSorted) == 0x830);
 
-/// A layer's flags at +0x88 (Layer::flags88)
-enum class LayerFlag88 : u16 {
+/// A layer's state (Layer::state)
+enum class LayerState : u16 {
     None = 0,
+    Enabled = 1u << 0,      // (layer_enable_set, under the renderer's mutex)
+    Unk1 = 1u << 1,         // (a made 2D layer sets it with bit 5; with Enabled: the scene's probes and focus follow the view)
     Unk2 = 1u << 2,
     Sorted = 1u << 10,
-    Unk15 = 1u << 15,
+    Unk15 = 1u << 15,       // (copied from the display)
 };
-NN_UTIL_ENUM_FLAGS(LayerFlag88)
+NN_UTIL_ENUM_FLAGS(LayerState)
 
 /// A layer's flags at +0x8a (Layer::flags)
 enum class LayerFlag : u16 {
@@ -313,23 +325,27 @@ enum class LayerFlag : u16 {
 };
 NN_UTIL_ENUM_FLAGS(LayerFlag)
 
-/// A layer's flags at +0x884 (Layer::flags884)
-enum class LayerFlag884 : u16 {
+/// What a layer does with its target before its steps (Layer::targetFlags)
+enum class LayerTargetFlag : u16 {
     None = 0,
+    KeepsColor = 1u << 1,                   // the view starts with the colour drawn before
     MakePauseTexture = 1u << 2 | 1u << 9,   // both bits
     FreePauseTexture = 1u << 3,
     PauseOnce = 1u << 2 | 1u << 3,          // asked for anew each time
-    StartTexture = 1u << 4,
+    StartTexture = 1u << 4,                 // the start texture is copied in (a 3D layer with one does not draw)
 };
-NN_UTIL_ENUM_FLAGS(LayerFlag884)
+NN_UTIL_ENUM_FLAGS(LayerTargetFlag)
 
-/// A layer's flags at +0x8e9 (Layer::flags8e9)
-enum class LayerFlag8e9 : u8 {
+/// A 3D layer's flags (Layer::layer3DFlags)
+enum class Layer3DFlag : u8 {
     None = 0,
-    OptionalStep2 = 1u << 1,
-    OnlyStep2 = 1u << 3,
+    LowestPriority = 1u << 0,   // the view sorts below every priority (a model scene's layer; the env's walks stop at it)
+    OptionalStep2 = 1u << 1,    // step 2 is left out of the recording while the pipeline has not asked for it
+    Suspended = 1u << 3,        // (layer_suspend_apply) only step 2 is drawn; the view's frame work (clusters, foliage
+                                // compute, the sun shadow's resizing) is not done
+    Unk4 = 1u << 4,             // into the view record's Flag_Unk3
 };
-NN_UTIL_ENUM_FLAGS(LayerFlag8e9)
+NN_UTIL_ENUM_FLAGS(Layer3DFlag)
 
 /// A layer (agl::lyr::Layer, the layers' root: vt_layer; the 3D layer's vt_layer_3d)
 struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
@@ -339,13 +355,16 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     GUEST_VIRTUAL(0x10) void* Cast(const void* pType) const;
 
     void* const* pVirtuals = nullptr;                // +0x000
-    u8 reserved008[0x50 - 8] = {};
+    u8 reserved008[0x20 - 8] = {};
+    LayerRenderer* pRenderer = nullptr;              // +0x020: its mutex (+0x4c0) guards the state
+    u8 reserved028[0x50 - 0x28] = {};
     Viewport viewport;                               // +0x050: an agl::Viewport
-    const void* pCamera = nullptr;                   // +0x078: null: the default one
-    const void* pProjection = nullptr;               // +0x080: null: the default one
-    LayerFlag88 flags88 = LayerFlag88::None;         // +0x088
+    const sead::Camera* pCamera = nullptr;           // +0x078: null: the default one
+    sead::Projection* pProjection = nullptr;         // +0x080: null: the default one
+    LayerState state = LayerState::None;             // +0x088
     LayerFlag flags = LayerFlag::None;               // +0x08a
-    u8 reserved08c[6] = {};
+    u8 reserved08c[5] = {};
+    u8 isDrawn = 0;                                  // +0x091: 0: the view does not draw
     u8 clearFlags = 0;                               // +0x092: bit 0: the color, 2: the depth (0: not cleared)
     u8 reserved093 = 0;
     s32 priority = 0;                                // +0x094
@@ -368,7 +387,7 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     void* pUnk210 = nullptr;                         // +0x210
     Layer* pTargetLayer = nullptr;                   // +0x218: whose own target it draws into
     u8 reserved220[8] = {};
-    void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (LayerFlag884::StartTexture)
+    void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (LayerTargetFlag::StartTexture)
     TextureSamplerData startSampler;                 // +0x230
     u8 reserved328[8] = {};
     char* pTargetName = nullptr;                     // +0x330
@@ -380,12 +399,12 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     u8 reserved3d8[0x878 - 0x370 - sizeof(RenderBuffer)] = {};
     void* pPauseTexture = nullptr;                   // +0x878: the target's picture, kept while the layer is paused
     u32 dynamicTextureCount = 0;                     // +0x880: what the thread holds before the layer
-    LayerFlag884 flags884 = LayerFlag884::None;      // +0x884
+    LayerTargetFlag targetFlags = LayerTargetFlag::None;   // +0x884
     u8 reserved886[2] = {};
     gsys::RenderPipeline* pPipeline = nullptr;       // +0x888: a 3D layer's
     u8 reserved890[0x8e8 - 0x890] = {};
     s8 view = 0;                                     // +0x8e8: a 3D layer's, in the pipeline
-    LayerFlag8e9 flags8e9 = LayerFlag8e9::None;      // +0x8e9
+    Layer3DFlag layer3DFlags = Layer3DFlag::None;    // +0x8e9
 
     /// One of the layer's steps: its items drawn (layer_item_step)
     GUEST_REPLACE(layer_item_step) void DrawStep(LayerStep& step);
@@ -401,6 +420,15 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
 
     /// Before the steps (pass_pause_texture)
     void PreDraw(LayerStep& step);
+
+    /// The attachment when it is in use, else null
+    const LayerAttachment* GetUsedAttachment() const {
+        // (the test in int, as the views make it)
+        const u16 bits = static_cast<u16>(flags);
+        const bool isUsed = (bits & (static_cast<u16>(LayerFlag::Unk0) | static_cast<u16>(LayerFlag::Unk5))) != 0 &&
+                            (bits & static_cast<u16>(LayerFlag::AttachmentOn)) != 0;
+        return isUsed ? pAttachment : nullptr;
+    }
 
     LayerStep MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step);
     s32 GetStepCount() const;
@@ -424,7 +452,9 @@ private:
 };
 static_assert(NN_OFFSETOF(Layer, viewport) == 0x50);
 static_assert(NN_OFFSETOF(Layer, pCamera) == 0x78);
-static_assert(NN_OFFSETOF(Layer, flags88) == 0x88);
+static_assert(NN_OFFSETOF(Layer, pRenderer) == 0x20);
+static_assert(NN_OFFSETOF(Layer, state) == 0x88);
+static_assert(NN_OFFSETOF(Layer, isDrawn) == 0x91);
 static_assert(NN_OFFSETOF(Layer, clearFlags) == 0x92);
 static_assert(NN_OFFSETOF(Layer, priority) == 0x94);
 static_assert(NN_OFFSETOF(Layer, clearColor) == 0x9c);
@@ -443,9 +473,11 @@ static_assert(NN_OFFSETOF(Layer, pDither) == 0x360);
 static_assert(NN_OFFSETOF(Layer, ownTarget) == 0x370);
 static_assert(NN_OFFSETOF(Layer, ownTarget) == 0x370);
 static_assert(NN_OFFSETOF(Layer, dynamicTextureCount) == 0x880);
-static_assert(NN_OFFSETOF(Layer, flags884) == 0x884);
+static_assert(NN_OFFSETOF(Layer, targetFlags) == 0x884);
 static_assert(NN_OFFSETOF(Layer, pPipeline) == 0x888);
 static_assert(NN_OFFSETOF(Layer, view) == 0x8e8);
+static_assert(NN_OFFSETOF(Layer, layer3DFlags) == 0x8e9);
+static_assert(sizeof(Layer) == 0x8f0);
 
 }  // namespace lyr
 }  // namespace agl

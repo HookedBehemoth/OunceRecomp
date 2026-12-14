@@ -22,7 +22,7 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
-#include "gsys/gsys_ViewCameraHolder.h"
+#include "agl/agl_Layer.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_MinMax.h"
@@ -144,28 +144,28 @@ struct FrameTimer {
 static_assert(NN_OFFSETOF(FrameTimer, step) == 0x10);
 
 /// The layer of the view as a 3D layer, null: it is not one
-ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
+agl::lyr::Layer* GetLayer3D(const PipelineSlot& slot, u32 view) {
     if (slot.pPipeline == nullptr) return nullptr;
     const s32 layer = slot.pLayers[view < slot.layerCount ? view : 0];
     if (layer == PipelineSlot::NoLayer) return nullptr;
     const auto& layers = *static_cast<const DisplayLayers*>(hr_pDisplayRenderer);
     const auto* pLayer = static_cast<const agl::lyr::Layer*>(layers.ppLayers[static_cast<u32>(layer) < layers.count ? layer : 0]);
     if (pLayer == nullptr) return nullptr;
-    return static_cast<ViewCameraHolder*>(pLayer->Cast(engine::MakeTypeObject(engine::pLayer3DType, engine::pLayer3DTypeVtable)));
+    return static_cast<agl::lyr::Layer*>(pLayer->Cast(engine::MakeTypeObject(engine::pLayer3DType, engine::pLayer3DTypeVtable)));
 }
 
 /// What a view's item holds of its layer
 struct ItemCameras {
-    ViewCameraHolder* pHolder = nullptr;
+    agl::lyr::Layer* pHolder = nullptr;
     void* pCamera = nullptr;       // its look-at camera
     void* pProjection = nullptr;   // its perspective projection
 };
 
 /// The layer's camera and projection (the attachment's when it has one in use) as the classes the scene needs
-ItemCameras FindCameras(ViewCameraHolder* pHolder) {
+ItemCameras FindCameras(agl::lyr::Layer* pHolder) {
     ItemCameras cameras;
     cameras.pHolder = pHolder;
-    const ViewCameraAttachment* pAttachment = pHolder->GetUsedAttachment();
+    const agl::lyr::LayerAttachment* pAttachment = pHolder->GetUsedAttachment();
     const void* pCamera = pAttachment != nullptr ? static_cast<const void*>(&pAttachment->GetCamera())
                           : pHolder->pCamera != nullptr ? static_cast<const void*>(pHolder->pCamera)
                                                         : engine::pDefaultCamera;
@@ -300,7 +300,7 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
     for (s32 i = 0; i < viewCount; ++i) {
         const u32 view = static_cast<u32>(i);
         RmItem& item = scene.pItems[view < scene.itemCount ? view : 0];
-        ViewCameraHolder* pHolder = GetLayer3D(slot, view);
+        agl::lyr::Layer* pHolder = GetLayer3D(slot, view);
         if (pHolder == nullptr) {
             SetCameras(item, GetEmptyCameras());
             continue;
@@ -308,8 +308,8 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
         constexpr u32 kClearsViews = 1u << 1;
         if ((scene.flagsE2c & kClearsViews) != 0) {
             std::fill(std::begin(pHolder->clearColor), std::end(pHolder->clearColor), 0.0f);
-            pHolder->flags92 = 1;
-            pHolder->flags8e9 |= 3;
+            pHolder->clearFlags = 1;
+            pHolder->layer3DFlags = pHolder->layer3DFlags | agl::lyr::Layer3DFlag::LowestPriority | agl::lyr::Layer3DFlag::OptionalStep2;
             scene.flagsE2c &= ~kClearsViews;
         }
         const ItemCameras cameras = FindCameras(pHolder);
@@ -321,8 +321,7 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
         }
         if (cameras.pCamera == nullptr || cameras.pProjection == nullptr) SetCameras(item, GetEmptyCameras());
 
-        constexpr u16 kHasFocus = 3;
-        if ((pHolder->flags88 & kHasFocus) != kHasFocus) continue;
+        if (!NN_UTIL_HAS_ALL(pHolder->state, agl::lyr::LayerState::Enabled | agl::lyr::LayerState::Unk1)) continue;
         const RmCascadeOwner& cascades = *scene.pCascades;
         const f32 wanted = cascades.pRecords[view < cascades.count ? view : 0].focus;
         FocusSet& focus = *scene.pB78;
@@ -337,7 +336,7 @@ void UpdateSecondSceneCameras(RmScene& scene, const PipelineList& pipelines) {
     for (s32 i = 0; i < static_cast<s32>(scene.secondItemCount); ++i) {
         const u32 view = static_cast<u32>(i);
         RmSecondItem& item = scene.pSecondItems[view < scene.secondItemCount ? view : 0];
-        ViewCameraHolder* pHolder = GetLayer3D(slot, view);
+        agl::lyr::Layer* pHolder = GetLayer3D(slot, view);
         const ItemCameras cameras = pHolder != nullptr ? FindCameras(pHolder) : ItemCameras{};
         const bool isWhole = cameras.pCamera != nullptr && cameras.pProjection != nullptr;
         SetCameras(item, isWhole ? cameras : GetEmptyCameras());

@@ -14,7 +14,7 @@
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ShadingRateImage.h"
-#include "gsys/gsys_ViewCameraHolder.h"
+#include "agl/agl_Layer.h"
 
 namespace gsys {
 
@@ -203,7 +203,7 @@ void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
 void ColorCopyPass::EndView(const ColorCopyEvent& event) {
     const u32 viewSlot = event.pView->viewSlot;
     CopyTarget(*pCopy, event, viewSlot);
-    const agl::ViewportBounds& bounds = event.pView->pCameraHolder->viewport;
+    const agl::ViewportBounds& bounds = event.pView->pCameraHolder->viewport.bounds;
     const f32 size[2] = {bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
     if (pEnd->pDraw->IsDrawn(viewSlot)) DrawColorCopyEnd(pEnd->pDraw, *event.pHolder, viewSlot, size);
     endEvent.Wait(*event.pHolder);

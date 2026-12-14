@@ -9,7 +9,7 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_FluidArea.h"
 #include "gsys/gsys_FogRecord.h"
-#include "gsys/gsys_ViewCameraHolder.h"
+#include "agl/agl_Layer.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PointerRing.h"
@@ -1495,7 +1495,7 @@ struct RmViewRecord {
     static constexpr u16 Flag54dc_FrameMask = 7u;              // cleared at the frame's start
     static constexpr u16 Flag54dc_Started = 1u << 1;           // set there
     static constexpr u16 Flag54dc_Unk3 = 1u << 3;              // set when the view draws
-    static constexpr u16 Flag54dc_Unk7 = 1u << 7;              // the same, by the caster record's flags88
+    static constexpr u16 Flag54dc_Unk7 = 1u << 7;              // the same, by the caster record's state
     static constexpr u16 Flag_Started = 1u << 1;
     static constexpr u16 Flag54dc_Phases = 1u << 0;            // the view phases run for the view
     static constexpr u16 Flag54dc_StaticDepthShadow = 1u << 2;  // the primary view: the static depth shadow pass, the probe jobs
@@ -1575,7 +1575,7 @@ struct RmViewRecord {
     u32 viewMask = 0;                                   // +0x5e0: the plane flags its cameras may have
     u8 reserved5e4[4] = {};
     PassInlineArg* pInlineArg = nullptr;                // +0x5e8: passed on to the inline pass draw
-    const ViewCameraHolder* pCameraHolder = nullptr;    // +0x5f0
+    const agl::lyr::Layer* pCameraHolder = nullptr;    // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
     RenderQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
     GridOccluder occluder;                              // +0x608: the shadow updates are given it
@@ -2239,7 +2239,7 @@ struct RmItemC20Values {
 static_assert(sizeof(RmItemC20Values) == 0x40);
 
 struct RmItem {
-    const ViewCameraHolder* pCameraHolder = nullptr;   // +0x0
+    const agl::lyr::Layer* pCameraHolder = nullptr;   // +0x0
     const sead::LookAtCamera* pLightAnchor = nullptr;  // +0x8: phase 4's third argument
     const void* pUnk10 = nullptr;                // +0x10: phase 4's fourth argument
     EnvItemCamera* pCamera = nullptr;            // +0x18
@@ -2385,7 +2385,7 @@ static_assert(sizeof(RmItem) == 0x8d0);
 
 /// A view of the second scene
 struct RmSecondItem {
-    const ViewCameraHolder* pCameraHolder = nullptr;   // +0x00
+    const agl::lyr::Layer* pCameraHolder = nullptr;   // +0x00
     sead::LookAtCamera* pLightAnchor = nullptr;        // +0x08: its look-at camera
     const void* pUnk10 = nullptr;                      // +0x10: its projection
     u8 reserved18[0x648 - 0x18] = {};

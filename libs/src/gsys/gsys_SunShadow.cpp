@@ -723,7 +723,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     if ((viewEnable & viewBit) == 0) return;
 
     // The camera: the holder's, or its attachment's
-    const ViewCameraHolder& holder = *element.pCameraHolder;
+    const agl::lyr::Layer& holder = *element.pCameraHolder;
     const bool hasAttachment = holder.GetUsedAttachment() != nullptr;
     const nn::util::MatrixRowMajor4x3f* pView = nullptr;
     if ((flags & SunShadowModuleFlag::MainCamera) == 0 && hasAttachment) {
@@ -746,7 +746,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
         bool overridden = false;
         if (index == overrideShadowView) {
             shadow.target.viewOverride = 1;
-            if ((holder.flags8e9 & ViewCameraHolder::Flag8e9_KeepTarget) == 0) {
+            if (!NN_UTIL_HAS_ANY(holder.layer3DFlags, agl::lyr::Layer3DFlag::Suspended)) {
                 AllocateSunShadowTarget(&shadow.target, nullptr, shadow.GetClampedCascadeCount(), shadow.mipLevels);
             }
             overridden = true;

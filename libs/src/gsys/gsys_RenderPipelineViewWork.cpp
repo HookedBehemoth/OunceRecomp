@@ -12,8 +12,8 @@ void RenderPipeline::BeginViews() {
         RmViewRecord& view = pViews[k];
         if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) continue;
         viewMask |= 1u << (view.viewSlot & 31u);
-        const ViewCameraHolder& record = *view.pCameraHolder;
-        const s32 priority = (record.flags8e9 & ViewCameraHolder::Flag8e9_LowestPriority) != 0
+        const agl::lyr::Layer& record = *view.pCameraHolder;
+        const s32 priority = NN_UTIL_HAS_ANY(record.layer3DFlags, agl::lyr::Layer3DFlag::LowestPriority)
                                  ? std::numeric_limits<s32>::min()
                                  : record.priority;
         if (priority < lowest) {

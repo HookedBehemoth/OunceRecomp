@@ -153,10 +153,10 @@ void TellLightChanges(RmScene& scene) {
 }
 
 void UpdateProbes(RmScene& scene, RenderPipeline& pipeline) {
-    constexpr u16 kHolderFlags = ViewCameraHolder::Flag_Unk0 | ViewCameraHolder::Flag_Unk1;
+    constexpr agl::lyr::LayerState kHolderFlags = agl::lyr::LayerState::Enabled | agl::lyr::LayerState::Unk1;
     constexpr nn::util::Float3 kDefaultPosition = {0.0f, 1.7f, 0.0f};
-    const ViewCameraHolder* pHolder = scene.pItems->pCameraHolder;
-    if (pHolder != nullptr && (pHolder->flags88 & kHolderFlags) == kHolderFlags) {
+    const agl::lyr::Layer* pHolder = scene.pItems->pCameraHolder;
+    if (pHolder != nullptr && NN_UTIL_HAS_ALL(pHolder->state, kHolderFlags)) {
         const bool isAtScene = (scene.renderFlags & kRenderFlagProbeAtScene) != 0;
         const nn::util::Float3 position = isAtScene ? scene.pB78->pViews->directPoint : kDefaultPosition;
         scene.pCubeProbe->Update({position.x, position.y, position.z});
@@ -245,8 +245,8 @@ void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job) {
 }
 
 void UpdateShading(RmScene& scene, const RenderPipeline& pipeline) {
-    const ViewCameraHolder* pHolder = pipeline.pViews->pCameraHolder;
-    const u32 flags = pHolder != nullptr ? pHolder->flags88 & 1u : 0;
+    const agl::lyr::Layer* pHolder = pipeline.pViews->pCameraHolder;
+    const u32 flags = pHolder != nullptr ? nn::util::ToUnderlying(pHolder->state & agl::lyr::LayerState::Enabled) : 0u;
     SceneShadingAnalyzer& analyzer = *scene.pShadingAnalyzer;
     analyzer.unk37c = scene.unkDe4;
     analyzer.Update(flags);

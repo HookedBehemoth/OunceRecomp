@@ -7,6 +7,9 @@ namespace agl {
 class UniformBlock;
 struct ViewCamera;
 struct ViewFrustumCluster;
+namespace lyr {
+struct Layer;   // agl_Layer.h
+}
 }  // namespace agl
 
 namespace sead {
@@ -18,7 +21,6 @@ struct Frustum;
 namespace gsys {
 
 using RenderViewCamera = agl::ViewCamera;
-struct ViewCameraHolder;    // gsys_ViewCameraHolder.h
 struct RmViewRecord;        // gsys_Env.h
 
 // ---- Scene clocks (view/scene_clocks) ---------------------------------------
@@ -300,6 +302,6 @@ static_assert(NN_OFFSETOF(FocusSet, flags) == 0x21);
 /// The shadow focus of a view (per frame): the smoothed focus eased toward its target by 1 - (1 - smoothing)^step,
 /// the focus by the mode, and the points at the focus and the direct distance along the owner's view axis. Nothing
 /// without the owner or its camera.
-void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwner, f32 step);
+void SmoothViewFocus(FocusSet& set, u32 viewIndex, const agl::lyr::Layer* pOwner, f32 step);
 
 }  // namespace gsys

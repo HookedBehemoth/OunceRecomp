@@ -16,15 +16,15 @@ void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMa
 
 void UpdateMainCameraViews(RmViewRecord& element, bool cullWithMainCamera, agl::ViewFrustumCluster& cluster,
                            const u64* pUserData) {
-    const ViewCameraHolder& holder = *element.pCameraHolder;
+    const agl::lyr::Layer& holder = *element.pCameraHolder;
     const sead::Camera& camera = holder.pCamera != nullptr ? *holder.pCamera : GetDefaultCamera();
 
-    const ViewCameraAttachment* pCullAttachment = cullWithMainCamera ? nullptr : holder.GetUsedAttachment();
+    const agl::lyr::LayerAttachment* pCullAttachment = cullWithMainCamera ? nullptr : holder.GetUsedAttachment();
     const nn::util::MatrixRowMajor4x3f& cullView =
         pCullAttachment != nullptr ? pCullAttachment->view : camera.getViewMatrix();
 
     for (u32 i = 0; i < kMainCameraViewCount; ++i) {
-        if (const ViewCameraAttachment* pAttachment = holder.GetUsedAttachment()) {
+        if (const agl::lyr::LayerAttachment* pAttachment = holder.GetUsedAttachment()) {
             SetCameraView(element, i, pAttachment->view, *pAttachment->pProjection, cullView, pUserData);
         } else {
             sead::Projection& projection = holder.pProjection != nullptr ? *holder.pProjection : GetDefaultProjection();

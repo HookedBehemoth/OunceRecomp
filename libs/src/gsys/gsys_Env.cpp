@@ -1536,9 +1536,9 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     const RmCascadeRecord& cascade = ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex);
     f32 divisor = cascade.unk7358;
     f32 scale = cascade.splitRatio;
-    if (const ViewCameraHolder* pCameraHolder = record.pCameraHolder) {
+    if (const agl::lyr::Layer* pCameraHolder = record.pCameraHolder) {
         const void* pCasterObj;
-        if (const ViewCameraAttachment* pAttachment = pCameraHolder->GetUsedAttachment()) {
+        if (const agl::lyr::LayerAttachment* pAttachment = pCameraHolder->GetUsedAttachment()) {
             pCasterObj = pAttachment->pProjection;
         } else {
             pCasterObj = pCameraHolder->pProjection ? pCameraHolder->pProjection : s_pCasterFallback;
