@@ -27,6 +27,7 @@
 #include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VolumeMask.h"
+#include "gsys/gsys_WorldEnv.h"
 #include "gsys/gsys_XluZPrePass.h"
 
 // The 3D layer's steps 5, 7 and 9: the water and indirect passes, the post effects, the picture's end
@@ -518,7 +519,7 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
         result = 0;
     }
     if (helper.pPost60 != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoPost60) == 0) {
-        EndPost60View(helper.pPost60, view.viewSlot, view.viewSlot);
+        helper.pPost60->EndView(view.viewSlot, view.viewSlot);
         hasOutput = result == 1;
     }
     if (hasOutput) agl::DrawOutputObject(helper.pOutput, holder, view.viewSlot, GetViewTarget());
@@ -596,6 +597,12 @@ void LightPrePass::EndView(u32 viewSlot) {
 
 void ReflectionTarget::EndView(u32 viewSlot) {
     agl::record::FreeTexture(pRecords[viewSlot < recordCount ? viewSlot : 0].pTexture);
+}
+
+void EnvPost1a48::EndView(u32 viewSlot, u32) {
+    View& view = pViews[viewSlot < viewCount ? viewSlot : 0];
+    for (void*& pTexture : view.pTexturesA) agl::record::FreeTexture(pTexture);
+    for (void*& pTexture : view.pTexturesB) agl::record::FreeTexture(pTexture);
 }
 
 }  // namespace gsys

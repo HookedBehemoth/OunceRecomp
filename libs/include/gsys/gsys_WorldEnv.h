@@ -196,17 +196,27 @@ struct EnvPost1a48 {
     f32 unk5a0 = 0.0f;                          // +0x5a0
     u8 reserved5a4[0x5c] = {};
     struct View {
-        u8 reserved000[0x5bc] = {};
+        static constexpr s32 TextureCount = 5;
+        u8 reserved000[0x160] = {};
+        void* pTexturesA[TextureCount] = {};    // +0x160: dynamic textures, given back at the view's end
+        u8 reserved188[0x388 - 0x188] = {};
+        void* pTexturesB[TextureCount] = {};    // +0x388: the same
+        u8 reserved3b0[0x5bc - 0x3b0] = {};
         f32 scaleX = 0.0f;                      // +0x5bc: of the view's target to 1920 x 1080
         f32 scaleY = 0.0f;                      // +0x5c0: the same
         u8 reserved5c4[0x14] = {};
     };
+    static_assert(NN_OFFSETOF(View, pTexturesA) == 0x160);
+    static_assert(NN_OFFSETOF(View, pTexturesB) == 0x388);
     static_assert(sizeof(View) == 0x5d8);
     u32 viewCount = 0;                          // +0x600
     u8 pad604[4] = {};
     View* pViews = nullptr;                     // +0x608
     u8 reserved610[0x1f8] = {};
     u8 isOn = 0;                                // +0x808: 1
+
+    /// The view's textures are given back (the second slot is not read)
+    GUEST_REPLACE(post60_view_end) void EndView(u32 viewSlot, u32 unused);
 };
 static_assert(NN_OFFSETOF(EnvPost1a48, isOn) == 0x808);
 static_assert(NN_OFFSETOF(EnvPost1a48, viewCount) == 0x600);
