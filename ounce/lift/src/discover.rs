@@ -94,12 +94,18 @@ fn auth_end(w: u32) -> bool {
     w == 0xD65F0BFF || w == 0xD65F0FFF || w & 0xFFFFF81F == 0xD61F081F || w & 0xFFFFF800 == 0xD71F0800
 }
 
+/// a load/store pair (LDP, STP, LDNP, STNP, LDPSW; any index mode): bits 29-27 0b101 with bit 25 clear. Bit 25 set there
+/// is data processing (register): ORR, ANDS, ADDS, SUBS and their negated forms, with bit 29 set
+fn is_pair(w: u32) -> bool {
+    (w >> 27) & 7 == 5 && (w >> 25) & 1 == 0
+}
+
 /// discover.reads_rt_only: bits 0-4 are not a destination (stores, compares, branches)
 pub fn reads_rt_only(w: u32) -> bool {
     (w & 0x3A000000 == 0x38000000 && (w >> 22) & 1 == 0)
         || w & 0x1C000000 == 0x14000000
         || matches!(w & 0x7E000000, 0x34000000 | 0x36000000)
-        || ((w >> 27) & 7 == 5 && (w >> 22) & 1 == 0)
+        || (is_pair(w) && (w >> 22) & 1 == 0)
 }
 
 /// discover.writes: the instruction may write X`reg`
@@ -114,7 +120,7 @@ pub fn writes(w: u32, reg: u32) -> bool {
     if w & 31 == reg && !reads_rt_only(w) {
         return true;
     }
-    (w >> 27) & 7 == 5 && (w >> 22) & 1 != 0 && (w >> 26) & 1 == 0 && (w >> 10) & 31 == reg
+    is_pair(w) && (w >> 22) & 1 != 0 && (w >> 26) & 1 == 0 && (w >> 10) & 31 == reg
 }
 
 fn adrp_page(w: u32, pc: u64) -> u64 {
@@ -696,6 +702,16 @@ impl<'r> Resolver<'r> {
                     _ => None,
                 };
                 r.insert(d, val);
+            } else if w & 0xFFE0FFE0 == 0xAA0003E0 && m != 31 {
+                // (mov xd, xm: xm's entry; a register's own value stays what the resolvers find reaching the use)
+                match r.get(&m).cloned() {
+                    Some(v) => {
+                        r.insert(d, v);
+                    }
+                    None => {
+                        r.remove(&d);
+                    }
+                }
             } else if w & 0xFF200000 == 0x8B000000 && (w >> 22) & 3 == 0 {
                 let a = Add { a: get(&r, n), b: get(&r, m), k: (w >> 10) & 63, ext: None, pc: p, n };
                 r.insert(d, Some(V::Add(Box::new(a))));
@@ -713,7 +729,7 @@ impl<'r> Resolver<'r> {
                 r.insert(d, None);
             }
             let rt2 = (w >> 10) & 31;
-            if (w >> 27) & 7 == 5 && (w >> 22) & 1 != 0 && (w >> 26) & 1 == 0 {
+            if is_pair(w) && (w >> 22) & 1 != 0 && (w >> 26) & 1 == 0 {
                 r.insert(rt2, None);
                 bounds.remove(&rt2);
             }
@@ -785,6 +801,7 @@ impl<'r> Resolver<'r> {
             .and_then(|b| b.1)
             .or_else(|| self.branch_bound(ld.pc, idx))
             .or_else(|| self.counter_bound(ld.pc, idx))
+            .or_else(|| self.value_bound(br_pc, ld.pc, idx, 0, &mut HashSet::new()))
             .filter(|&c| c > 0 && c <= 4096);
         let read = |table: u64, limit: u64, strict: bool| -> Option<Vec<u64>> {
             let mut out = Vec::new();
@@ -863,11 +880,20 @@ impl<'r> Resolver<'r> {
         self.preds(lo, hi);
         let preds = &self.preds[&lo];
         let only_from = |q: u64, p: u64| preds.get(&q).is_some_and(|v| v.iter().all(|&x| x == p));
+        // (a copy `mov idx, src` on the way hands the walk to src)
+        let copy_of = |w: u32| (w & 0x7FE0FFE0 == 0x2A0003E0 && (w >> 16) & 31 != 31).then_some((w & 31, (w >> 16) & 31));
+        let mut idx = idx;
         let mut start = ld_pc;
         while start > lo && start + 64 > ld_pc && only_from(start, start - 4) && img.in_code(start - 4) {
             let w = img.word(start - 4);
-            if classify(w, start - 4) != Ck::Op || writes(w, idx) {
+            if classify(w, start - 4) != Ck::Op {
                 break;
+            }
+            if writes(w, idx) {
+                match copy_of(w) {
+                    Some((d, s)) if d == idx => idx = s,
+                    _ => break,
+                }
             }
             start -= 4;
         }
@@ -877,7 +903,27 @@ impl<'r> Resolver<'r> {
         }
         let Some(&[p]) = preds.get(&start).map(|v| &v[..]) else { return None };
         let (w, c) = (img.word(p), img.word(p.wrapping_sub(4)));
-        let is_cmp = c & 0x7F80001F == 0x7100001F && (c >> 5) & 31 == idx && (c >> 22) & 1 == 0;
+        // (the compared register: idx, or one holding the same value there, the last write to either being a copy of the
+        // other on the straight line before the compare)
+        let same = |r: u32| {
+            if r == idx {
+                return true;
+            }
+            let mut q = p.wrapping_sub(4);
+            for _ in 0..64 {
+                let Some(&[pq]) = preds.get(&q).map(|v| &v[..]) else { return false };
+                let w = img.word(pq);
+                if classify(w, pq) != Ck::Op && !matches!(classify(w, pq), Ck::Bcond(_) | Ck::Cbz(_) | Ck::Tbz(_)) {
+                    return false;
+                }
+                if writes(w, r) || writes(w, idx) {
+                    return matches!(copy_of(w), Some((d, s)) if (d, s) == (r, idx) || (d, s) == (idx, r));
+                }
+                q = pq;
+            }
+            false
+        };
+        let is_cmp = c & 0x7F80001F == 0x7100001F && same((c >> 5) & 31) && (c >> 22) & 1 == 0;
         if w & 0xFF000010 != 0x54000000 || !is_cmp {
             return None;
         }
@@ -905,9 +951,7 @@ impl<'r> Resolver<'r> {
         self.preds(lo, hi);
         let preds = &self.preds[&lo];
         let clobbers = |w: u32, p: u64| matches!(classify(w, p), Ck::Bl(_) | Ck::Blr(_)) && (idx <= 18 || idx == 30);
-        // (writes, and the data processing (register) words with bit 22 clear that writes takes for pairs: ORR, ANDS,
-        // ADDS, SUBS; `mov idx, xzr` is one)
-        let writes_idx = |w: u32| writes(w, idx) || ((w >> 27) & 7 == 5 && (w >> 25) & 1 != 0 && w & 31 == idx);
+        let writes_idx = |w: u32| writes(w, idx);
         // (the value of idx at pc, walked back: with edges, the edges `cmp; b.cond` it comes in by, which end the walk;
         // the constants and the increments (`add idx, idx, #1`, when incs) written on the way; whether it reaches stop
         // unwritten. None: another write, a call that clobbers it, or the function's entry: an argument)
@@ -975,6 +1019,78 @@ impl<'r> Resolver<'r> {
             }
         }
         Some(n)
+    }
+
+    /// the entry count the index's own definitions give: every definition reaching `at` in reg is below a power of two
+    /// (`and` with low ones, a bitfield extract or insert, a constant, an `orr` of such values, a copy of one). None:
+    /// anything else, a call that clobbers it, or the function's entry. A copy round a loop adds nothing (exact_values).
+    /// Code nothing branches to yet is the table's own (a switch in a loop, the round before its table is known): br
+    /// comes before it. Once the table is known, only a padding nop is reached by nothing
+    fn value_bound(&mut self, br: u64, at: u64, reg: u32, depth: u32, asked: &mut HashSet<(u64, u32)>) -> Option<u64> {
+        let img = self.img;
+        if reg == 31 {
+            return Some(1);
+        }
+        let (lo, hi) = self.function_extent(at);
+        if Self::too_big(lo, hi) || depth > 6 {
+            return None;
+        }
+        if !asked.insert((at, reg)) {
+            return Some(0);
+        }
+        self.preds(lo, hi);
+        let mut bound = 0u64;
+        let mut seen: HashSet<u64> = HashSet::from([at]);
+        let mut todo = vec![at];
+        while let Some(q) = todo.pop() {
+            let mut ps: Vec<u64> = self.preds[&lo].get(&q).cloned().unwrap_or_default();
+            if ps.is_empty() && q != lo && img.word(q) == 0xD503201F {
+                continue;   // (a padding nop after a branch, falling into the next block)
+            }
+            if ps.is_empty() && q != lo && !self.jt.contains_key(&br) {
+                ps.push(br);
+            }
+            if self.entries.contains(&q) || ps.is_empty() || seen.len() > 50000 {
+                return None;
+            }
+            for p in ps {
+                if !seen.insert(p) {
+                    continue;
+                }
+                let w = img.word(p);
+                if matches!(classify(w, p), Ck::Bl(_) | Ck::Blr(_) | Ck::Svc) && (reg <= 18 || reg == 30) {
+                    return None;
+                }
+                if !writes(w, reg) {
+                    todo.push(p);
+                    continue;
+                }
+                let (immr, imms, wide) = ((w >> 16) & 63, (w >> 10) & 63, w >> 31 != 0);
+                let b = if w & 0x7F20FC00 == 0x2A000000 {
+                    // orr (shifted register, no shift; mov is one)
+                    let bn = self.value_bound(br, p, (w >> 5) & 31, depth + 1, asked)?;
+                    let bm = self.value_bound(br, p, (w >> 16) & 31, depth + 1, asked)?;
+                    bn.max(bm).next_power_of_two()
+                } else if w & 0x7F800000 == 0x12000000 && immr == 0 && ((w >> 22) & 1 != 0 || !wide) && imms < 31 {
+                    1 << (imms + 1)   // and with low ones
+                } else if w & 0x7F800000 == 0x53000000 && (w >> 22) & 1 == wide as u32 {
+                    // ubfm: ubfx, lsr (bits immr..imms down to 0) or ubfiz, lsl (imms + 1 bits up to size - immr)
+                    let size = if wide { 64 } else { 32 };
+                    let top = if imms >= immr { imms - immr + 1 } else { size - immr + imms + 1 };
+                    if top >= 32 {
+                        return None;
+                    }
+                    1 << top
+                } else if w & 0x7F800000 == 0x52800000 && (w >> 21) & 3 == 0 {
+                    ((w >> 5) & 0xFFFF) as u64 + 1   // movz
+                } else {
+                    return None;
+                };
+                bound = bound.max(b);
+            }
+        }
+        asked.remove(&(at, reg));
+        Some(bound)
     }
 
     fn preds(&mut self, lo: u64, hi: u64) -> &Map<u64, Vec<u64>> {
@@ -1263,10 +1379,25 @@ impl<'r> Resolver<'r> {
     }
 
     fn exact_constant(&mut self, at: u64, reg: u32, depth: u32) -> Option<u64> {
+        let found = self.exact_values(at, reg, depth, &mut HashSet::new())?;
+        if found.len() == 1 {
+            found.into_iter().next()
+        } else {
+            None
+        }
+    }
+
+    /// the constants reaching `at` in reg (at most one; none: anything else reaches it, a call that clobbers it or the
+    /// function's entry). A question already being answered further up the copies it follows adds nothing: a copy round
+    /// a loop (`mov x27, x23 ... mov x23, x27`) holds what enters the loop, which the other paths bring
+    fn exact_values(&mut self, at: u64, reg: u32, depth: u32, asked: &mut HashSet<(u64, u32)>) -> Option<HashSet<u64>> {
         let img = self.img;
         let (lo, hi) = self.function_extent(at);
         if Self::too_big(lo, hi) || depth > 6 || reg == 31 {
             return None;
+        }
+        if !asked.insert((at, reg)) {
+            return Some(HashSet::new());
         }
         self.preds(lo, hi);
         let mut found: HashSet<u64> = HashSet::new();
@@ -1294,11 +1425,10 @@ impl<'r> Resolver<'r> {
                 } else if w & 0x9F000000 == 0x10000000 {
                     found.insert(adr_target(w, p));
                 } else if w & 0xFF800000 == 0x91000000 {
-                    let v = self.exact_constant(p, (w >> 5) & 31, depth + 1)?;
-                    found.insert(v.wrapping_add(add_imm(w)));
+                    let vs = self.exact_values(p, (w >> 5) & 31, depth + 1, asked)?;
+                    found.extend(vs.into_iter().map(|v| v.wrapping_add(add_imm(w))));
                 } else if w & 0xFFE0FFE0 == 0xAA0003E0 {
-                    let v = self.exact_constant(p, (w >> 16) & 31, depth + 1)?;
-                    found.insert(v);
+                    found.extend(self.exact_values(p, (w >> 16) & 31, depth + 1, asked)?);
                 } else {
                     return None;
                 }
@@ -1307,11 +1437,8 @@ impl<'r> Resolver<'r> {
                 }
             }
         }
-        if found.len() == 1 {
-            found.into_iter().next()
-        } else {
-            None
-        }
+        asked.remove(&(at, reg));
+        Some(found)
     }
 }
 
@@ -1333,12 +1460,37 @@ mod tests {
         assert_eq!(classify(0xD61F0200, 0), Ck::Br(16));
     }
 
+    /// an image of code words and data bytes at 0x1000..0x2000
+    fn image_of(code: &[(u64, u32)], data: &[(u64, &[u8])]) -> Image {
+        use crate::image::{Module, Segment};
+        let (lo, hi) = (0x1000u64, 0x2000u64);
+        let mut mem = vec![0u8; (hi - lo) as usize];
+        for (a, w) in code {
+            mem[(a - lo) as usize..(a - lo) as usize + 4].copy_from_slice(&w.to_le_bytes());
+        }
+        for (a, bytes) in data {
+            mem[(a - lo) as usize..(a - lo) as usize + bytes.len()].copy_from_slice(bytes);
+        }
+        let module = Module {
+            name: "main".into(),
+            base: lo,
+            size: hi - lo,
+            build_id: String::new(),
+            init: 0,
+            fini: 0,
+            segments: vec![Segment { name: ".text".into(), addr: lo, size: hi - lo }],
+            bss: [0, 0],
+        };
+        Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code: vec![(lo, hi)] }
+    }
+
+    fn b_to(from: u64, to: u64) -> u32 {
+        0x14000000 | (((to as i64 - from as i64) / 4) as u32 & 0x3FFFFFF)
+    }
+
     /// a switch on a loop counter whose bound is tested after the switch reads the counter's entries only
     #[test]
     fn counter_bound_table() {
-        use crate::image::{Module, Segment};
-        let (lo, hi) = (0x1000u64, 0x2000u64);
-        let b = |from: u64, to: u64| 0x14000000 | (((to as i64 - from as i64) / 4) as u32 & 0x3FFFFFF);
         let mut code: Vec<(u64, u32)> = vec![
             (0x1000, 0xAA1F03F9),               // mov x25, xzr
             (0x1004, 0x100007EA),               // adr x10, 0x1100 (the table)
@@ -1353,28 +1505,55 @@ mod tests {
             (0x1200, 0xD65F03C0),               // the next function
         ];
         for k in 0..4 {
-            code.push((0x1018 + 4 * k, b(0x1018 + 4 * k, 0x1028)));
-        }
-        let mut mem = vec![0u8; (hi - lo) as usize];
-        for (a, w) in &code {
-            mem[(a - lo) as usize..(a - lo) as usize + 4].copy_from_slice(&w.to_le_bytes());
+            code.push((0x1018 + 4 * k, b_to(0x1018 + 4 * k, 0x1028)));
         }
         // (the 4 entries, then bytes whose targets are mid-block: 0x102c, 0x1030)
-        mem[0x100..0x108].copy_from_slice(&[0, 1, 2, 3, 5, 6, 5, 6]);
-        let module = Module {
-            name: "main".into(),
-            base: lo,
-            size: hi - lo,
-            build_id: String::new(),
-            init: 0,
-            fini: 0,
-            segments: vec![Segment { name: ".text".into(), addr: lo, size: hi - lo }],
-            bss: [0, 0],
-        };
-        let img = Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code: vec![(lo, hi)] };
+        let img = image_of(&code, &[(0x1100, &[0, 1, 2, 3, 5, 6, 5, 6])]);
         let mut d = Discovery::new(&img, &[0x1000, 0x1200], &[], &[], Vec::new());
         d.discover(0);
         assert_eq!(d.jt.get(&0x1014), Some(&vec![0x1018, 0x101C, 0x1020, 0x1024]));
+    }
+
+    /// an index built of bits (`and #1` orred with a bit inserted at 1) reads 4 entries; a compare on a register the
+    /// index is a copy of bounds the table (`mov x9, x1; cmp w9, #2; b.ls`, then `mov w9, w1` in the table's block)
+    #[test]
+    fn bit_and_copy_bound_tables() {
+        let mut code: Vec<(u64, u32)> = vec![
+            (0x1000, 0x1200000C),               // and w12, w0, #1
+            (0x1004, 0x531F0031),               // ubfiz w17, w1, #1, #1
+            (0x1008, 0x2A11018C),               // orr w12, w12, w17
+            (0x100C, 0x100007AA),               // adr x10, 0x1100 (the table)
+            (0x1010, 0x386C6949),               // ldrb w9, [x10, x12]
+            (0x1014, 0x10000068),               // adr x8, 0x1020
+            (0x1018, 0x8B090908),               // add x8, x8, x9, lsl #2
+            (0x101C, 0xD61F0100),               // br x8
+            (0x1030, 0xD65F03C0),               // ret
+            (0x1200, 0xAA0103E9),               // mov x9, x1
+            (0x1204, 0x7100093F),               // cmp w9, #2
+            (0x1208, 0x54000069),               // b.ls 0x1214
+            (0x120C, 0xD65F03C0),               // ret
+            (0x1210, 0xD65F03C0),               // ret
+            (0x1214, 0x2A0103E9),               // mov w9, w1
+            (0x1218, 0x1000074A),               // adr x10, 0x1300 (the table)
+            (0x121C, 0x3869694B),               // ldrb w11, [x10, x9]
+            (0x1220, 0x10000068),               // adr x8, 0x122c
+            (0x1224, 0x8B0B0908),               // add x8, x8, x11, lsl #2
+            (0x1228, 0xD61F0100),               // br x8
+            (0x1238, 0xD65F03C0),               // ret
+            (0x1400, 0xD65F03C0),               // the next function
+        ];
+        for k in 0..4 {
+            code.push((0x1020 + 4 * k, b_to(0x1020 + 4 * k, 0x1030)));
+        }
+        for k in 0..3 {
+            code.push((0x122C + 4 * k, b_to(0x122C + 4 * k, 0x1238)));
+        }
+        // (past the entries, bytes whose targets are code in the function: read only without a bound)
+        let img = image_of(&code, &[(0x1100, &[0, 1, 2, 3, 4, 4, 4, 4]), (0x1300, &[0, 1, 2, 3, 3, 3, 3, 3])]);
+        let mut d = Discovery::new(&img, &[0x1000, 0x1200, 0x1400], &[], &[], Vec::new());
+        d.discover(0);
+        assert_eq!(d.jt.get(&0x101C), Some(&vec![0x1020, 0x1024, 0x1028, 0x102C]));
+        assert_eq!(d.jt.get(&0x1228), Some(&vec![0x122C, 0x1230, 0x1234]));
     }
 
     #[test]
@@ -1389,5 +1568,14 @@ mod tests {
         assert!(writes(0x4E022C23, 3));
         assert!(writes(0x4E083C23, 3));
         assert!(!writes(0x4E0C1C23, 3));
+        // data processing (register) words with bits 29-27 0b101 are no pairs: mov w3, w1 (orr w3, wzr, w1), subs x3, x1,
+        // x2 and ands w3, w1, w2 write x3; orr x8, x9, x3, lsr #3 does not write x3 (no Rt2); stp x2, x3, [sp] does not
+        assert!(writes(0x2A0103E3, 3));
+        assert!(writes(0xEB020023, 3));
+        assert!(writes(0x6A020023, 3));
+        assert!(!writes(0xAA430D28, 3));
+        assert!(!reads_rt_only(0x2A0103E3));
+        assert!(reads_rt_only(0xA9000FE2));
+        assert!(!writes(0xA9000FE2, 3));
     }
 }
