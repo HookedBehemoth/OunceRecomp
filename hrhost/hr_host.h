@@ -51,6 +51,7 @@ void hr_host_dynamic_resolution_ran(void);
 uint64_t hr_host_picture_size(void);
 uint32_t hr_host_display_refresh_wanted(void *settings);
 uint64_t hr_host_window_frame_size(void);
+void hr_host_scale_rt_pool(void *task);
 float hr_host_sun_shadow_scale(void);
 float hr_host_global_step(float base, float quotient);   /* (libs' agl::DisplayFrame::RunFrame) */
 uint64_t hr_host_frame_end_tick(void *module);           /* (libs' agl::DisplayFrame::RunFrameBody) */

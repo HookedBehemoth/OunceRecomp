@@ -25,8 +25,8 @@
      display-size object from a config whose docked size list (+8, first 2560 x 1440) is the frame's base; f_80ea2f30
      takes the 3D's largest size, ResolutionParam's BaseResolution (or 1920 x 1080 as constants), 3/4 of 2560 x 1440, above
      which the game takes a smaller upscale network. Each follows the output.
-   - The render targets' GPU pool: 0x13100000 bytes (the graphics config's +1464, read in f_836ce9d0, which takes its
-     storage from the "Graphics" heap). Sized for 2560 x 1440: a 3840x2160 3D ran out of it and the next target came back
+   - The render targets' GPU pool: 0x13100000 bytes (the graphics config's +1464, read in f_836ce9d0, which libs'
+     gsys::SystemTask::Prepare replaces; it takes its storage from the "Graphics" heap). Sized for 2560 x 1440: a 3840x2160 3D ran out of it and the next target came back
      null (crash in f_8005ed00, the pool's allocator). Scaled with the output (hos_rt_pool_size); the Graphics heap, made
      by f_83b7b340 (0x34900000 bytes, then 0x348ffe20 kept), grows by as much, its use counts as the shipped one against
      the module's budget (f_83b7b340 aborts below zero), and f_80b72340's heap of what the Graphics heap can still give
@@ -379,8 +379,10 @@ static uint64_t pool_growth(void) { return pool_size() - 0x13100000ULL; }
    of the heap's room: a 3D scale of 2.0 at a 2560 x 1440 frame did not fit) */
 uint64_t game_memory_extra(void) { return pool_growth(); }
 
-/* f_836ce9d0 (config: x19): the pool's size as shipped, scaled */
-PATCH_AT(0x836cea54, word(0x39587668), after, none, hos_oot_rt_pool_config, as(x19, config)) {   /* ldrb w8, [x19, #1565] */
+/* the system task (config), before its prepare reads it (libs' gsys::SystemTask::Prepare, which replaces f_836ce9d0, asks
+   through frame_spine.c: where the game's code had a patch after its draw filter's copy): the pool's size as shipped,
+   scaled */
+void oot_rt_pool_config(uint64_t config) {
     OotGraphicsConfig *c = GUEST(OotGraphicsConfig, config);
     if (c->rt_pool_size == 0x13100000ULL) {
         c->rt_pool_size = pool_size();

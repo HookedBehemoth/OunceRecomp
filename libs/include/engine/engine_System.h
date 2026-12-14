@@ -3,6 +3,10 @@
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
+namespace gsys {
+struct SystemTask;
+}
+
 // What the operating system, the player's settings and the renderer give: the program that runs the translated code
 // defines these
 
@@ -13,6 +17,7 @@ void DynamicResolutionRan();
 u64 PictureSize();   // the settings' picture: the width, and the height above it
 u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
+void ScaleRenderTargetPool(gsys::SystemTask* pTask);   // the system task's render targets' pool (+0x5b8) scaled with the output, before its prepare reads it
 f32 SunShadowScale();   // the player's setting
 f32 GlobalStep(f32 base, f32 quotient);   // the frame's global step: base / the rate (the quotient), base x the frame's seconds, or 0 frozen
 s64 FrameEndTick(void* pGraphicsModule);   // the frame body's tick before its end wait (the host's clock read)

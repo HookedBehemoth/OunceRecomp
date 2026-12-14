@@ -212,7 +212,7 @@ SetupAllocContext SetupAllocContext::OfCurrentHeap() {
     sead::Heap* const pHeap = sead::GetCurrentHeap();
     context.pAllocator = pHeap;
     context.pGpuHeap = pHeap;
-    context.pUnk18 = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pUnk80 : nullptr;
+    context.pDebugHeap = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pDebugHeap : nullptr;
     return context;
 }
 
@@ -399,7 +399,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     pNewEffects->pPipeline = nullptr;
     pNewEffects->viewCount = static_cast<u32>(args.viewCount);
     pEffects = pNewEffects;
-    CreatePipelineEffects(pNewEffects, HeapOf(context), context.pUnk18);
+    CreatePipelineEffects(pNewEffects, HeapOf(context), context.pDebugHeap);
 
     // The pipeline's own group and unit (its three shapes: their names, state classes and keys)
     ModelGroupCreateArg groupArg;

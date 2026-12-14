@@ -137,6 +137,8 @@ uint64_t hr_host_picture_size(void) { return oot_picture_size(); }
 uint32_t oot_display_refresh(uint64_t config);
 uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
+void oot_rt_pool_config(uint64_t config);   /* oot_probes.c */
+void hr_host_scale_rt_pool(void *task) { oot_rt_pool_config(ARG(task)); }
 float hos_oot_frame_step(float base, float quotient);   /* (oot_probes.c: the patch at frame_global_step's divide) */
 float hr_host_global_step(float base, float quotient) { return hos_oot_frame_step(base, quotient); }
 uint64_t hos_oot_frame_end_tick(uint64_t module);       /* (frame_sleep.c: the patch at frame_body's frame-end tick) */
@@ -460,6 +462,7 @@ void frame_spine_init(void) {
     a.pDevtoolsAllocate = (void *)CODE_PTR(f_nv_devtools_allocate), a.pDevtoolsFree = (void *)CODE_PTR(f_nv_devtools_free), a.pDevtoolsReallocate = (void *)CODE_PTR(f_nv_devtools_reallocate);
     a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);
     a.pGraphicsDeviceNoOp = (void *)CODE_PTR(f_gfx_device_delegate_nothing), a.pPrimaryMemoryCallback = (void *)CODE_PTR(f_primary_memory_callback);
+    a.pFrameSubmit = (void *)CODE_PTR(f_submit_waiting_and_handle);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

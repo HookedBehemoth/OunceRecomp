@@ -8,6 +8,8 @@
 namespace sead {
 
 class Heap;
+/// sead::IDisposer, the first 0x20 bytes of what a heap destroys with itself
+struct IDisposer;
 
 /// sead::HeapMgr, as its instance's pointer holds it
 struct HeapMgr {
@@ -87,6 +89,9 @@ public:
 private:
     static constexpr usize kParentOffset = 0x38;
 };
+/// sead::IDisposer's constructor (the disposer's first 0x20 bytes: its table, its heap, its links in the heap's
+/// disposers): the heap given; null, with mode 0 or 1: the heap that holds it, with 3: the thread's current heap
+GUEST_CALL(sead_disposer_construct) void ConstructDisposer(IDisposer* pDisposer, Heap* pHeap, s32 mode);
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
 GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
 /// The game's operator delete[]: the block back to the heap that holds it
