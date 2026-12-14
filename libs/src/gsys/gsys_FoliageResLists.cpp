@@ -425,6 +425,20 @@ constexpr u8 ArrayType = 2;
 
 // ---- The texture tables ----
 
+namespace {
+
+// A texture's path as the tables' load takes it from its list: the index less the elements of the ancestors before
+// the one it falls in, as all the list's elements are counted, but taken from the list's own elements, not that
+// ancestor's (a list with a $parent gives its own paths again for its parents' places)
+const char* TexListPathAt(const FoliageNameArray& names, s32 index) {
+    const FoliageParamArray* pLevel = &names;
+    while (pLevel->pParent != nullptr && pLevel->pParent->GetCount() > index) pLevel = pLevel->pParent;
+    const s32 before = pLevel->pParent != nullptr ? pLevel->pParent->GetCount() : 0;
+    return *static_cast<const char* const*>(names.GetOwnElement(index - before));
+}
+
+}  // namespace
+
 void FoliageTexTable::Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap) {
     using List = FoliageResTexList;
     FoliageResHandle<void>* pHandle = WaitResource(listRef);
@@ -453,11 +467,11 @@ void FoliageTexTable::Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Hea
     }
     for (s32 i = 0; i < count; i++) {
         // Each texture's id is its index, by the hash of its path's stem (the first of a hash kept)
-        const char* pPath = names.At(i);
+        const char* pPath = TexListPathAt(names, i);
         char stem[PathBufferSize];
         ExtractFoliageParamPathStem(pPath, stem, sizeof(stem));
         ids.Insert(nn::util::CalculateMurmur3Hash32(stem, 0u), static_cast<u32>(i));
-        pBatch->Bind(&pRefs[Clamp(static_cast<u32>(i), refCount)], FoliageResPath{FoliageResPath::Kind_Path, 0, {}, names.At(i)});
+        pBatch->Bind(&pRefs[Clamp(static_cast<u32>(i), refCount)], FoliageResPath{FoliageResPath::Kind_Path, 0, {}, pPath});
     }
     Release(pHandle);
 }
