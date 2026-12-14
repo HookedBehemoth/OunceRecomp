@@ -10,8 +10,10 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
+#include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_BakeLightDraw.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvLightGather.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PostStage.h"
@@ -31,13 +33,6 @@ constexpr s32 kCopyKind = 0;
 constexpr u32 kDebugOverride = 1u << 5;   // the switches are the debug word's bits
 
 /// What the result's textures are drawn with
-struct ResultInput {
-    const void* pLinearDepth = nullptr;   // a texture sampler
-    const agl::UniformBlock* pViewBlock = nullptr;
-    nn::util::MatrixRowMajor4x3f viewMatrix{};
-};
-static_assert(sizeof(ResultInput) == 0x40);
-
 bool AreLayersDrawn() {
     return nn::util::HasAny(agl::lyr::s_pLayerRenderer->flags, agl::lyr::LayerRendererFlag::Draw);
 }
@@ -259,7 +254,7 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    DrawColorCopyFirst(pFirst, holder, &view);
+    pFirst->Draw(holder, view);
     BeginView(event);
     if ((pState->flags & 1) != 0) SetTestState(holder);
     if (AreLayersDrawn()) pLights->DrawDebug(holder, view);
@@ -280,7 +275,7 @@ void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
     RmViewRecord& view = *event.pView;
     const RenderPassConfig& config = *event.pPipeline->pPassConfig;
     if ((pResult->flags & Result::Flag_Textures) != 0) {
-        DrawColorCopyTextures(pTextures, *event.pHolder, view.viewSlot, &config);
+        pTextures->Draw(*event.pHolder, view.viewSlot, config);
     }
     if ((pResult->flags & Result::Flag_Textures) != 0) {
         RenderViewCamera& camera = *view.pCameras;
@@ -289,7 +284,7 @@ void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
         input.pLinearDepth = &config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
         input.pViewBlock = &camera.viewBlock;
         input.viewMatrix = camera.viewMatrix;
-        DrawColorCopyResult(pValues, *event.pHolder, view.viewSlot, &input);
+        pValues->Draw(*event.pHolder, view.viewSlot, input);
     } else {
         pResult->isOn = pValues->flags & 1;
         std::memcpy(pResult->range, pValues->range, sizeof(pResult->range));
@@ -585,6 +580,81 @@ void ColorCopyPass::TexturePart::DrawModels(agl::DrawHolder& holder, u32, RmView
     call = scene::MakeKey("Model(Wire/Opa)", view.pQueues[0], itemMask, kPassByte, kTable, kKeyFlags);
     DrawPassKey(view, holder, call);
     scene::EndView(holder, view);
+}
+
+void ColorCopyPass::AfterEffectDepth::Draw(agl::DrawHolder& holder, RmViewRecord& view) const {
+    constexpr u32 kTable = 0xe;
+    constexpr u32 kAllItems = 0xffffffffu;
+    constexpr u32 kPassByte = 1;
+    constexpr s32 kPassTable = 0xe;
+    if (pQueue->recordCount < 1) return;
+    scene::BeginView(holder, view);
+    view.WriteTextureTable(kTable);
+    const PassCallKey call = scene::MakeKey("Model(AfterEffectZOnly)", *pQueue, kAllItems, kPassByte, kPassTable, PassWord::RegisterQueue);
+    DrawPassKey(view, holder, call);
+    scene::EndView(holder, view);
+}
+
+void ColorCopyPass::BlurTextureDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const RenderPassConfig& config) const {
+    if ((flags & 1) == 0) return;
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags = 0;
+    agl::record::Apply(state, holder);
+    const agl::ShaderProgram& program = *pProgram;
+    agl::record::BindProgram(program, holder);
+    agl::record::Sampler sampler(true);
+    sampler.Set(&config.GetEntry(viewSlot).blurTextureA);
+    agl::record::BindTexture(program, holder, 0, sampler.Get());
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlockAt(block, holder, program.pUniformLocations[0].location, 0);
+    const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
+}
+
+void ColorCopyPass::Values::Draw(agl::DrawHolder& holder, u32, const ResultInput& input) const {
+    struct Uniforms {
+        nn::util::Float3 viewPosition;   // the player's, in the view
+        f32 range[2];
+        f32 scale;
+    };
+    static_assert(sizeof(Uniforms) == 0x18);
+    if ((flags & 1) == 0) return;
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags = 1;
+    agl::record::Apply(state, holder);
+    const agl::ShaderProgram& program = *pProgram;
+    agl::record::BindProgram(program, holder);
+    agl::record::BindTexture(program, holder, 0, const_cast<agl::TextureSamplerData&>(*input.pLinearDepth));
+    const nn::util::Float3& player = s_pEnvPlayer->position;
+    const nn::util::MatrixRowMajor4x3f& m = input.viewMatrix;
+    const auto transform = [&](s32 row) {
+        return m.m[row][3] + player.x * m.m[row][0] + player.y * m.m[row][1] + player.z * m.m[row][2];
+    };
+    Uniforms uniforms;
+    uniforms.viewPosition = {transform(0), transform(1), transform(2)};
+    uniforms.range[0] = range[0];
+    uniforms.range[1] = range[1];
+    uniforms.scale = scale;
+    agl::UniformBlock* pBlock = nullptr;
+    agl::UniformRing::Allocate(pBlock, &uniforms, sizeof(uniforms));
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlockAt(*pBlock, holder, program.GetUniformBlockLocation(1), 0);
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlockAt(*input.pViewBlock, holder, program.pUniformLocations[0].location, 0);
+    const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 }  // namespace gsys

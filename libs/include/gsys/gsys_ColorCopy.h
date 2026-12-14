@@ -206,13 +206,29 @@ struct ColorCopyPass {
         u8 reserved00[0x21] = {};
         u8 flags = 0;                        // +0x21: bit 0: on
     };
+    /// What the result's draw reads of the view
+    struct ResultInput {
+        const agl::TextureSamplerData* pLinearDepth = nullptr;
+        const agl::UniformBlock* pViewBlock = nullptr;
+        nn::util::MatrixRowMajor4x3f viewMatrix{};
+    };
+    static_assert(sizeof(ResultInput) == 0x40);
     struct Values {
-        u8 reserved00[0x11] = {};
+        u8 reserved00[8] = {};
+        const agl::ShaderProgram* pProgram = nullptr;   // +0x08
+        u8 reserved10 = 0;
         u8 flags = 0;                        // +0x11: bit 0
         u8 reserved12[2] = {};
         f32 range[2] = {};                   // +0x14
         f32 scale = 0.0f;                    // +0x1c
+
+        /// Over the screen through the program from the linear depth, with the player's place in the view, the range
+        /// and the scale (by flags bit 0)
+        GUEST_REPLACE(color_copy_result_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot,
+                                                        const ResultInput& input) const;
     };
+    static_assert(NN_OFFSETOF(Values, pProgram) == 0x08);
+    static_assert(NN_OFFSETOF(Values, range) == 0x14);
     /// What a later pass takes of all this
     struct Result {
         static constexpr u8 Flag_Textures = 1u << 0;
@@ -454,6 +470,28 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(LocalShadows, reflection) == 0x3f0);
     static_assert(NN_OFFSETOF(LocalShadows, texture) == 0x8e8);
     static_assert(NN_OFFSETOF(LocalShadows, flags) == 0xc0c);
+    /// The models of the after effects drawn into the depth alone ("Model(AfterEffectZOnly)")
+    struct AfterEffectDepth {
+        u8 reserved00[0x18] = {};
+        RenderQueue* pQueue = nullptr;       // +0x18: of the models
+
+        /// Into the view's targets, with the view's texture table 0xe, when the queue has records
+        GUEST_REPLACE(color_copy_first_draw) void Draw(agl::DrawHolder& holder, RmViewRecord& view) const;
+    };
+    static_assert(NN_OFFSETOF(AfterEffectDepth, pQueue) == 0x18);
+    /// The view's blur texture (what the motion and radial blurs read) drawn over the screen through its program
+    struct BlurTextureDraw {
+        u8 reserved00[8] = {};
+        const agl::ShaderProgram* pProgram = nullptr;   // +0x08
+        agl::UniformBlock block;             // +0x10: the program's first block
+        u8 reserved98[0xbc - 0x98] = {};
+        u8 flags = 0;                        // +0xbc: bit 0: drawn
+
+        GUEST_REPLACE(color_copy_textures_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot,
+                                                          const RenderPassConfig& config) const;
+    };
+    static_assert(NN_OFFSETOF(BlurTextureDraw, block) == 0x10);
+    static_assert(NN_OFFSETOF(BlurTextureDraw, flags) == 0xbc);
     struct ClosestSurfaces {
         u8 reserved000[0xd0] = {};
         void* pTexture = nullptr;            // +0x0d0: a dynamic texture
@@ -543,7 +581,7 @@ struct ColorCopyPass {
         CameraAlphaRenderer* pCameraAlphaRenderer;     // (the same object)
     };
     CellDraw* pCellDraw = nullptr;                     // +0x0b00
-    void* pFirst = nullptr;                            // +0x0b08: drawn first
+    AfterEffectDepth* pFirst = nullptr;                // +0x0b08: drawn first
     BakeLightDraw* pBakeLights = nullptr;                 // +0x0b10
     u8 reserved0b18[0x10] = {};
     DepthSources* pDepthSources = nullptr;             // +0x0b28
@@ -588,7 +626,7 @@ struct ColorCopyPass {
     EnvVolumeFog* pVolumeFog = nullptr;                // +0x0c50
     WaterSim* pWater = nullptr;                        // +0x0c58
     ClosestSurfaces* pMiddle = nullptr;                           // +0x0c60: the closest surfaces too
-    void* pTextures = nullptr;                         // +0x0c68
+    BlurTextureDraw* pTextures = nullptr;              // +0x0c68
     u8 reserved0c70[0x10] = {};
     GpuCull* pCull = nullptr;                          // +0x0c80
     Copy* pCopy = nullptr;                             // +0x0c88
