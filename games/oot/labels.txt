@@ -1047,7 +1047,7 @@
 80696dd0 color_copy_end_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697170 color_copy_texture_part_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697370 pass_copy_color_buffer           # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: copy_color_buffer; libs' gsys::ColorCopyPass::Handle, the debug capture (the warps) in DrawCapture (docs/graphics/seam/nvn-cuts.tsv)
-80697ce0 color_copy_last_draw  # named by its place in libs (gsys_ColorCopy.cpp)
+80697ce0 color_copy_last_draw  # libs/src/gsys/gsys_Snapshot.cpp SnapshotPass::DrawFrustums (GUEST_REPLACE): the snapshots' camera frustums as red lines
 80697e10 color_copy_first_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698290 env_lights_debug_draw  # libs/include/gsys/gsys_EnvLightGather.h EnvLightScene::DrawDebug (GUEST_REPLACE): the lights' debug draws (+0x34 flags, +0x40 lists), from the colour copy
@@ -2570,6 +2570,7 @@
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot
 831f7f00 shading_rate_overlay_draw # libs/include/gsys/gsys_ShadingRateImage.h gsys::DrawShadingRateOverlay (GUEST_REPLACE): the view's shading rate image (texture 4) over the picture with option 4, blended; the camera's view block (1) and the part's +0x58 block (2); the texture freed
 831f8620 texdata_snapshot_textures        # docs/direct/pool-users.md: "SnapShotTexture" and "CopySnapShotTexture": texture storage by ubo_object_block_alloc and dta_alloc_b
+831f9050 snapshot_camera_update           # libs/src/gsys/gsys_Snapshot.cpp SnapshotPass::DrawFrustums (inlined there): the snapshot's camera +0x1c0 from its eye +0x188 and target +0x194 (as floats and doubles), then its update (+0x20)
 831fa050 math_color_temperature_to_rgb         # docs/graphics/palette-chain.md: a colour temperature (Krystek Planckian locus, a x0.05 tint term) to RGB; the sun's BgDifTemperature colour is this at Y = 1 # ? the sun's call site not read
 831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3
 831fa490 vfx_callback_nothing             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses.pVfxNoCallback): ret; the effects' callback before kind 4 that does nothing, which the water pass accepts (gsys_VfxWaterPass.cpp)
@@ -2826,6 +2827,8 @@
 835518e0 agl_index_stream_destruct        # libs/src/agl/agl_VertexBuffer.cpp (agl::IndexStream::Destruct): vtable 0x84c21b98 (made by f_80c4bd90); with memory (+0x20, the pool of the place +0x10) the NVN buffer +0x38 finalized (counted at the render manager's +0xd38), the place and the count +0x30 cleared
 83551960 agl_index_stream_delete          # libs/src/agl/agl_VertexBuffer.cpp (agl::IndexStream::DestructAndDelete): agl_index_stream_destruct's buffer end without the clearing, then the object's 0x68 bytes given back
 835521f0 agl_camera_model_draw            # libs/include/agl/agl_PrimitiveDraw.h agl::record::DrawCameraModel (GUEST_REPLACE): (s0 scale; holder, camera 3x4, position, view, projection, w5 lines, color) DevUtil lit box (boxMeshVertices, z +2.25, 1 x 1.5 x 2), lens cone (90 deg about x, z -1.5), two reels (cylinders, 90 deg about z, y 1.35, z -+0.6), triangles in half the colour or lines; then agl_axes_draw at the position and at the camera
+83552920 agl_frustum_lines_draw_inverse   # libs/src/gsys/gsys_Snapshot.cpp DrawFrustumLines (its second part, inlined there): (holder, inverse view 3x4, projection 4x4, view 3x4, view projection 4x4, color, depth mode) the depth range's box unprojected, 12 agl_imm_line_draw
+83552d20 agl_frustum_lines_draw           # libs/src/gsys/gsys_Snapshot.cpp DrawFrustumLines: (holder, view 3x4, projection, view 3x4, view projection 4x4, w5 unused, color, depth mode) the default state, the view inverted, the projection's matrix, then agl_frustum_lines_draw_inverse
 83552f20 agl_imm_matrices_set             # libs/include/agl/agl_PrimitiveDraw.h agl::record::SetImmMatrices (GUEST_REPLACE): DrawImm bound, constants 0 identity 3x4, 1 view 3x4, 2 projection 4x4, then the empty f_8353e700
 83552fc0 agl_imm_line_draw                # libs/include/agl/agl_PrimitiveDraw.h DrawImmLine (GUEST_REPLACE): (width, holder, from, to, color) program DrawImm (67), constant 3 color, 4 positions, line width, DrawArrays lines 0, 2
 835530a0 agl_shaded_shape_constants_set   # libs/include/agl/agl_PrimitiveDraw.h SetShadedShapeConstants (GUEST_CALL): (holder, model 3x4, view 3x4, projection 4x4, color, ambient, up) system program 0: constants 1 view*model, 0 projection*view*model, 2/3 the colours, 4 (0,0,0,1), 5 the up through the view, normalized

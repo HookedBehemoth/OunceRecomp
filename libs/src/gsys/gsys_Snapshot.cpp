@@ -4,6 +4,8 @@
 #include "gsys/gsys_Snapshot.h"
 #include "nn/util/util_MinMax.h"
 
+#include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_PrimitiveDraw.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
@@ -14,6 +16,9 @@
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
+#include "sead/sead_Frustum.h"
+#include "sead/sead_Projection.h"
 #include "sead/sead_OffsetList.h"
 
 namespace gsys {
@@ -194,6 +199,55 @@ void RestoreTexture(RmViewRecord& view, s32 slot) { view.RestoreTexture(slot); }
 
 /// The frames' count: the strokes move every fourth snapshot
 u64 g_SnapshotCount = 0;
+
+/// The frustum of the view matrix and projection matrix in lines of the colour, drawn into the view's camera (the
+/// corners: the depth range's box by the depth mode, unprojected, near first when the projection's depth term is not
+/// positive)
+void DrawFrustumLines(agl::DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& viewMatrix,
+                      const nn::util::MatrixRowMajor4x4f& projection, const RenderViewCamera& camera,
+                      const nn::util::Float4& color, u32 depthMode) {
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    agl::record::Apply(state, holder);
+    nn::util::MatrixRowMajor4x3f inverseView = sead::Frustum::kIdentity43;
+    nn::util::MatrixInverse(&inverseView, viewMatrix);
+    nn::util::MatrixRowMajor4x4f inverse = sead::Frustum::kIdentity44;
+    nn::util::MatrixInverse(&inverse, projection);
+    const f32 nearZ = depthMode != 0 ? 0.0f : -1.0f;
+    const f32 farZ = depthMode > 1 ? 0.0f : 1.0f;
+    const f32 depthTerm = projection.m[3][2] < -0.5f ? projection.m[2][3] : projection.m[2][2];
+    const bool isPositive = depthTerm > 0.0f;
+    const f32 firstZ = isPositive ? farZ : nearZ;
+    const f32 secondZ = isPositive ? nearZ : farZ;
+    constexpr f32 kCorners[4][2] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
+    const auto unproject = [&](f32 x, f32 y, f32 z) {
+        const nn::util::MatrixRowMajor4x4f& p = inverse;
+        const f32 w = p.m[3][3] + p.m[3][1] * y + x * p.m[3][0] + z * p.m[3][2];
+        if (__builtin_fabsf(w) > 1.1920929e-07f) {
+            const f32 r = 1.0f / w;
+            const f32 vx = (p.m[0][3] + p.m[0][1] * y + x * p.m[0][0] + z * p.m[0][2]) * r;
+            const f32 vy = (p.m[1][3] + p.m[1][1] * y + x * p.m[1][0] + z * p.m[1][2]) * r;
+            const f32 vz = (p.m[2][3] + p.m[2][1] * y + x * p.m[2][0] + z * p.m[2][2]) * r;
+            x = vx;
+            y = vy;
+            z = vz;
+        }
+        const nn::util::MatrixRowMajor4x3f& v = inverseView;
+        return nn::util::Float3{v.m[0][3] + v.m[0][1] * y + x * v.m[0][0] + z * v.m[0][2],
+                                v.m[1][3] + v.m[1][1] * y + x * v.m[1][0] + z * v.m[1][2],
+                                v.m[2][3] + v.m[2][1] * y + x * v.m[2][0] + z * v.m[2][2]};
+    };
+    nn::util::Float3 first[4];
+    nn::util::Float3 second[4];
+    for (s32 i = 0; i < 4; i++) {
+        first[i] = unproject(kCorners[i][0], kCorners[i][1], firstZ);
+        second[i] = unproject(kCorners[i][0], kCorners[i][1], secondZ);
+    }
+    agl::record::SetImmMatrices(holder, camera.viewMatrix, camera.frustum.projection);
+    for (s32 i = 0; i < 4; i++) agl::record::DrawImmLine(1.0f, holder, first[i], first[(i + 1) % 4], color);
+    for (s32 i = 0; i < 4; i++) agl::record::DrawImmLine(1.0f, holder, second[i], second[(i + 1) % 4], color);
+    for (s32 i = 0; i < 4; i++) agl::record::DrawImmLine(1.0f, holder, first[i], second[i], color);
+}
 
 }  // namespace
 
@@ -466,6 +520,34 @@ void SnapshotPass::DrawComposite(agl::DrawHolder& holder, const Snapshot& snapsh
     agl::record::BeginTargets(target.buffer.buffer, holder, 0);
     DrawScreenQuad(holder);
     agl::record::PopTarget(holder);
+}
+
+void SnapshotPass::DrawFrustums(agl::DrawHolder& holder, RmViewRecord& view) {
+    constexpr nn::util::Float4 kRed = {1.0f, 0.0f, 0.0f, 1.0f};
+    nn::os::LockMutex(&mutex);
+    for (s32 i = 0; i < count; i++) {
+        Entry& entry = *ppEntries[i];
+        Snapshot& snapshot = *entry.pSnapshot;
+        if (snapshot.showsFrustum != 1) continue;
+        SnapshotCamera& camera = snapshot.camera;
+        camera.eye = snapshot.eye;
+        camera.at = snapshot.at;
+        camera.eyeDouble[0] = snapshot.eye.x;
+        camera.eyeDouble[1] = snapshot.eye.y;
+        camera.eyeDouble[2] = snapshot.eye.z;
+        camera.atDouble[0] = snapshot.at.x;
+        camera.atDouble[1] = snapshot.at.y;
+        camera.atDouble[2] = snapshot.at.z;
+        camera.DoUpdateMatrix(&camera.viewMatrix);
+        const agl::DynamicTextureShape& shape = snapshot.texture.shape;
+        const f32 width = static_cast<f32>(shape.width > 1 ? shape.width : 1u);
+        const f32 aspect = width / static_cast<f32>(shape.GetShownHeight());
+        sead::PerspectiveProjection projection;
+        projection.Set(snapshot.nearZ, snapshot.farZ, snapshot.fovy, aspect);
+        const nn::util::MatrixRowMajor4x4f& matrix = projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
+        DrawFrustumLines(holder, entry.viewMatrix, matrix, *view.pCameras, kRed, agl::s_GraphicsDepthMode);
+    }
+    nn::os::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

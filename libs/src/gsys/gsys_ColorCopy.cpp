@@ -263,7 +263,7 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
         cameraAlpha.DrawDepthItems(holder, viewSlot, true);
         cameraAlpha.DrawColorItems(holder, viewSlot, nullptr, true);
     }
-    if (pLast->count != 0) DrawColorCopyLast(pLast, holder, &view);
+    if (pLast->count != 0) pLast->DrawFrustums(holder, view);
     if ((pBakeLights->flags & BakeLightDraw::Flag_InScene) != 0) {
         pBakeLights->Draw(holder, reinterpret_cast<const BakeLightDraw::Views&>(view), viewSlot, 1.0f, true);
     }

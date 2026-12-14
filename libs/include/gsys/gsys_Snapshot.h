@@ -11,6 +11,24 @@ namespace gsys {
 
 class RenderPipeline;
 
+/// A snapshot's camera: a sead look-at camera of the game's (its double eye and target as the update reads them)
+struct GUEST_CLASS(vt_sead_look_at_camera, vt_sead_look_at_camera_b) SnapshotCamera {
+    /// The view matrix from the eye, the target and the up vector (sead::Camera::doUpdateMatrix)
+    GUEST_VIRTUAL(0x20) void DoUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const;
+
+    const void* pVtable = nullptr;                 // +0x00
+    nn::util::MatrixRowMajor4x3f viewMatrix{};     // +0x08
+    nn::util::Float3 eye{};                        // +0x38
+    nn::util::Float3 at{};                         // +0x44
+    nn::util::Float3 up{};                         // +0x50
+    u8 reserved5c[4] = {};
+    f64 eyeDouble[3] = {};                         // +0x60
+    f64 atDouble[3] = {};                          // +0x78
+};
+static_assert(NN_OFFSETOF(SnapshotCamera, eye) == 0x38);
+static_assert(NN_OFFSETOF(SnapshotCamera, eyeDouble) == 0x60);
+static_assert(sizeof(SnapshotCamera) == 0x90);
+
 /// A snapshot of an actor: the texture it is drawn into, and how (made with the actor's Snapshot component)
 struct Snapshot {
     static constexpr u16 Flag_Drawn = 1u << 0;
@@ -31,15 +49,21 @@ struct Snapshot {
     u8 reserved000[8] = {};
     agl::TextureData texture;   // +0x008
     agl::TextureData copy;      // +0x0c8
-    u8 reserved188[0x1ac - 0x188] = {};
+    nn::util::Float3 eye{};               // +0x188: of the camera
+    nn::util::Float3 at{};                // +0x194
+    f32 nearZ = 0.0f;                     // +0x1a0: of the projection
+    f32 farZ = 0.0f;                      // +0x1a4
+    f32 fovy = 0.0f;                      // +0x1a8
     f32 clearColor[4] = {};               // +0x1ac
-    u8 reserved1bc[0x250 - 0x1bc] = {};
+    u8 reserved1bc[4] = {};
+    SnapshotCamera camera;                // +0x1c0
     u16 flags = 0;                        // +0x250: Flag_*
     u8 reserved252[0x2f0 - 0x252] = {};
     s32 kind = 0;                         // +0x2f0
     u8 reserved2f4[0x309 - 0x2f4] = {};
     u8 compositeMode = 0;                 // +0x309
-    u8 reserved30a[6] = {};
+    u8 showsFrustum = 0;                  // +0x30a: 1: its camera's frustum is drawn into the view (DrawFrustums)
+    u8 reserved30b[5] = {};
     f32 compositeValue = 0.0f;            // +0x310
     Range strokeWidth;                    // +0x314
     f32 strokeValues[5] = {};             // +0x31c
@@ -54,7 +78,11 @@ struct Snapshot {
 };
 static_assert(NN_OFFSETOF(Snapshot, texture) == 0x008);
 static_assert(NN_OFFSETOF(Snapshot, copy) == 0x0c8);
+static_assert(NN_OFFSETOF(Snapshot, eye) == 0x188);
+static_assert(NN_OFFSETOF(Snapshot, fovy) == 0x1a8);
 static_assert(NN_OFFSETOF(Snapshot, clearColor) == 0x1ac);
+static_assert(NN_OFFSETOF(Snapshot, camera) == 0x1c0);
+static_assert(NN_OFFSETOF(Snapshot, showsFrustum) == 0x30a);
 static_assert(NN_OFFSETOF(Snapshot, flags) == 0x250);
 static_assert(NN_OFFSETOF(Snapshot, kind) == 0x2f0);
 static_assert(NN_OFFSETOF(Snapshot, compositeMode) == 0x309);
@@ -72,12 +100,15 @@ struct SnapshotPass {
 
     struct Entry {
         s32 index = 0;                       // of the snapshot's camera, and its pass
-        u8 reserved004[0x164] = {};
+        u8 reserved004[0xc] = {};
+        nn::util::MatrixRowMajor4x3f viewMatrix{};   // +0x10: the snapshot's view (world to camera)
+        u8 reserved040[0x168 - 0x40] = {};
         Snapshot* pSnapshot = nullptr;       // +0x168
         u8 cluster[0x600] = {};              // +0x170: the camera's light cluster
         u8 clusterIsNew = 0;                 // +0x770: 1
         u8 reserved771[7] = {};
     };
+    static_assert(NN_OFFSETOF(Entry, viewMatrix) == 0x10);
     static_assert(NN_OFFSETOF(Entry, pSnapshot) == 0x168);
     static_assert(NN_OFFSETOF(Entry, clusterIsNew) == 0x770);
     static_assert(sizeof(Entry) == 0x778);
@@ -89,6 +120,9 @@ struct SnapshotPass {
 
     /// Draws the snapshots that are on
     void Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmViewRecord& view);
+    /// The frustums of the snapshots' cameras that show theirs, as red lines into the view (their cameras brought up
+    /// to date first)
+    GUEST_REPLACE(color_copy_last_draw) void DrawFrustums(agl::DrawHolder& holder, RmViewRecord& view);
 
     u8 reserved00[0x18] = {};
     s32 count = 0;                           // +0x18
