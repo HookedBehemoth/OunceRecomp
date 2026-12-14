@@ -2746,9 +2746,16 @@
 834c1070 texture_sampler_refresh       # libs/src/gsys/gsys_MaterialBind.cpp BindSampler: the sampler and the view of a texture whose state word is set are registered anew
 834c1e80 volume_mask_models_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
 834c2000 view_item_object90_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+834c20a0 volume_mask_textures_alloc  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::AllocateTextures, GUEST_CALL from VolumeMask::Draw): (mask, holder, view) the view's layer and level textures (dta_alloc)
+834c2430 volume_mask_textures_free  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::FreeTextures, GUEST_CALL from VolumeMask::Draw): (mask, view) dta_free of the view's layer and level textures
 834c2630 volume_mask_camera_set  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+834c28e0 volume_mask_depth_copy  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::CopyDepth, GUEST_CALL from VolumeMask::Draw): (mask, holder, view, depth sampler) the depth drawn into the view's target
+834c2ee0 volume_mask_depth_reduce  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::ReduceDepth, GUEST_CALL from VolumeMask::Draw): (mask, holder, view) the depth reduced level by level (system program, float constant 0 = level)
+834c3570 volume_mask_layer_march_draw  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::DrawLayerMarch, GUEST_CALL from VolumeMask::Draw): (mask, holder, view, layer) system program 0xca: the layer marched in the camera's range (mask +0x20e != 1)
 834c3b40 shader_constant_mtx34_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantMatrix34 (GUEST_REPLACE): the same with 0x30 bytes
-834c47d0 volume_mask_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+834c3ee0 volume_mask_layer_cascades_draw  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::DrawLayerCascades, GUEST_CALL from VolumeMask::Draw): (mask, holder, view, layer) system program 0xcb: the layer by the shadow cascades' matrices (mask +0x20e == 1)
+834c44a0 volume_mask_layer_resolve  # libs/include/gsys/gsys_VolumeMask.h (gsys::VolumeMask::ResolveLayer, GUEST_CALL from VolumeMask::Draw): (mask, holder, view, layer) two passes through a temporary texture
+834c47d0 volume_mask_draw  # libs/src/gsys/gsys_VolumeMask.cpp (gsys::VolumeMask::Draw, GUEST_REPLACE): (mask, holder, view, depth) with the mask (+0x2b0) and view (+0) on: textures, depth copy and reduction, each layer on drawn and resolved; debug names formatted and dropped; textures freed unless +0x238 bit 0
 834c8a60 agl_bloom_param_visit            # agl::BloomParam's fields visited by name (EditType +0x122 ... Intensity +0xc8, Enable +0x11a) # ?
 835187a0 ndsr_layer_update                # games/oot/patches/ndsr.c: the layer's per-frame update (vtable): ndsr_stage_update when +0x2f8 is set
 835187c0 ndsr_stage_update                # games/oot/patches/ndsr.c: the stage from the layer's config (+0x1c0: +0x70 enable, +0x90): picks its network and ratio

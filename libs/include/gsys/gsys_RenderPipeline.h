@@ -943,12 +943,7 @@ static_assert(NN_OFFSETOF(ViewItemSet, mode) == 0x246c);
 struct RadialBlur;   // gsys_RadialBlur.h
 struct MotionBlur;   // gsys_MotionBlur.h
 
-/// The item renderer's object +0x90 (meaning U)
-struct ViewItemObject90 {
-    u8 reserved000[0x2b0] = {};
-    u8 isOn = 0;                                  // +0x2b0: 1
-};
-static_assert(NN_OFFSETOF(ViewItemObject90, isOn) == 0x2b0);
+struct VolumeMask;   // gsys_VolumeMask.h
 
 struct DecalAo;   // gsys_DecalAo.h
 
@@ -1012,7 +1007,7 @@ struct ViewItemRenderer {
     const XluDecals* pXluDecals = nullptr;        // +0x78 (null: none)
     DecalAo* pDecals = nullptr;                   // +0x80 (null: none)
     u8 reserved88[8] = {};
-    ViewItemObject90* pObject90 = nullptr;        // +0x90 (null: none)
+    VolumeMask* pObject90 = nullptr;              // +0x90: the volume mask (null: none)
     f32 frameStep = 0.0f;                         // +0x98: the pipeline's clockStep
     u8 reserved9c[0xc8 - 0x9c] = {};
 

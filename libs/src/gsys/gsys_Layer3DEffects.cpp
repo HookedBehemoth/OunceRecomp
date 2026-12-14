@@ -25,6 +25,7 @@
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_XluZPrePass.h"
 
 // The 3D layer's steps 5, 7 and 9: the water and indirect passes, the post effects, the picture's end

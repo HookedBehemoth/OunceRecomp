@@ -16,7 +16,6 @@ GUEST_CALL(probe_objects_draw) void DrawProbeObjects(void* pObject, agl::DrawHol
 GUEST_CALL(bake_light_lists) void* GetBakeLightLists(void* pManager);
 GUEST_CALL(volume_mask_camera_set) void SetVolumeMaskCamera(f32 nearDistance, f32 farDistance, void* pMask, u32 viewSlot, const void* pProjection, const void* pViewMatrix);
 GUEST_CALL(volume_mask_models_draw) void DrawVolumeMaskModels(void* pMask, agl::DrawHolder& holder, u32 viewSlot);
-GUEST_CALL(volume_mask_draw) void DrawVolumeMaskTarget(void* pMask, agl::DrawHolder& holder, u32 viewSlot, void* pDepth);
 GUEST_CALL(actor_model_list) void* GetActorModels(void* pActor);
 GUEST_CALL(model_list_point_calc) void CalcModelListSphere(void* pList, void* pSphere);
 GUEST_CALL(snapshot_request_repeat) void RepeatSnapshotRequest(void* pRequest);

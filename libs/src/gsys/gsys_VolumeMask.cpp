@@ -11,8 +11,6 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kMaxCascades = 4;
-
 /// The camera of a view (its first part)
 struct Camera {
     u8 reserved000[0x108] = {};
@@ -27,37 +25,7 @@ static_assert(NN_OFFSETOF(Camera, viewMatrix) == 0x108);
 static_assert(NN_OFFSETOF(Camera, projection) == 0x1a8);
 static_assert(NN_OFFSETOF(Camera, nearDistance) == 0x228);
 
-/// A view's record of the mask (its first part)
-struct MaskView {
-    u8 reserved000[0x2c] = {};
-    u32 width = 0;                                  // +0x02c
-    u32 height = 0;                                 // +0x030
-    u8 reserved034[0xb0 - 0x34] = {};
-    void* pShadowTexture = nullptr;                 // +0x0b0
-    nn::util::MatrixRowMajor4x4f matrices[kMaxCascades]{};   // +0x0b8
-    f32 distances[kMaxCascades] = {};               // +0x1b8
-    s32 cascadeCount = 0;                           // +0x1c8
-    u8 reserved1cc[0x790 - 0x1cc] = {};
-};
-static_assert(NN_OFFSETOF(MaskView, width) == 0x2c);
-static_assert(NN_OFFSETOF(MaskView, pShadowTexture) == 0xb0);
-static_assert(NN_OFFSETOF(MaskView, matrices) == 0xb8);
-static_assert(NN_OFFSETOF(MaskView, distances) == 0x1b8);
-static_assert(NN_OFFSETOF(MaskView, cascadeCount) == 0x1c8);
-static_assert(sizeof(MaskView) == 0x790);
-
-/// The mask's object (its first part)
-struct Mask {
-    u8 reserved000[0x220] = {};
-    u32 viewCount = 0;            // +0x220
-    u8 reserved224[4] = {};
-    MaskView* pViews = nullptr;   // +0x228
-
-    MaskView& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
-};
-static_assert(NN_OFFSETOF(Mask, pViews) == 0x228);
-
-void SetShadow(MaskView& mask, SunShadow& shadow) {
+void SetShadow(VolumeMaskView& mask, SunShadow& shadow) {
     const s32 used = shadow.cascadeCount;
     SunShadowTarget& target = shadow.target;
     mask.cascadeCount = used;
@@ -69,27 +37,27 @@ void SetShadow(MaskView& mask, SunShadow& shadow) {
         mask.cascadeCount = nn::util::Max(target.cascadeCountCopy, used);
         mask.pShadowTexture = &target.halfDepthView;
     }
-    for (s32 i = 0; i < kMaxCascades; ++i) {
+    for (s32 i = 0; i < VolumeMaskView::MaxCascades; ++i) {
         mask.distances[i] = i < used && i < mask.cascadeCount ? shadow.pCascadeNear[i] : 0.0f;
         if (i < used) mask.matrices[i] = shadow.GetRecord(i).texMatrix;
     }
 }
 
-void* GetDepth(RenderPassConfigEntry& entry) {
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_QuarterDepth) != 0) return &entry.depthBuffer.quarterLinearDepth;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return &entry.depthBuffer.reducedLinearDepth;
-    return &entry.depthBuffer.linearDepth;
+const agl::TextureSamplerData& GetDepth(const RenderPassConfigEntry& entry) {
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_QuarterDepth) != 0) return entry.depthBuffer.quarterLinearDepth;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return entry.depthBuffer.reducedLinearDepth;
+    return entry.depthBuffer.linearDepth;
 }
 
 }  // namespace
 
 void DrawVolumeMask(const ViewItemRenderer& items, agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config,
                     SunShadowModule& shadows) {
-    ViewItemObject90* pObject = items.pObject90;
+    VolumeMask* pObject = items.pObject90;
     if (pObject == nullptr || items.pOptions->object90Free != 1 || pObject->isOn != 1) return;
     const u32 slot = view.viewSlot;
     RenderPassConfigEntry& entry = config.GetEntry(slot);
-    MaskView& mask = reinterpret_cast<Mask&>(*pObject).GetView(slot);
+    VolumeMaskView& mask = pObject->GetView(slot);
     const agl::RenderTarget& target = *entry.targetBuffer.GetRenderTargetColor(0);
     mask.width = target.GetWidth();
     mask.height = target.GetHeight();
@@ -97,7 +65,27 @@ void DrawVolumeMask(const ViewItemRenderer& items, agl::DrawHolder& holder, RmVi
     SetVolumeMaskCamera(camera.nearDistance, camera.farDistance, pObject, slot, &camera.projection, &camera.viewMatrix);
     SetShadow(mask, shadows.pShadows[slot < shadows.shadowCount ? slot : 0u]);
     DrawVolumeMaskModels(pObject, holder, slot);
-    DrawVolumeMaskTarget(pObject, holder, slot, GetDepth(entry));
+    pObject->Draw(holder, slot, GetDepth(entry));
+}
+
+void VolumeMask::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth) {
+    if (isOn != 1 || GetView(viewSlot).isOn != 1) return;
+    AllocateTextures(holder, viewSlot);
+    CopyDepth(holder, viewSlot, depth);
+    ReduceDepth(holder, viewSlot);
+    for (s32 i = 0; i < layerCount; ++i) {
+        if (pLayers[i].isOn != 1) continue;
+        if (drawsCascades == 1) {
+            DrawLayerCascades(holder, viewSlot, static_cast<u32>(i));
+        } else {
+            DrawLayerMarch(holder, viewSlot, static_cast<u32>(i));
+        }
+        ResolveLayer(holder, viewSlot, static_cast<u32>(i));
+    }
+    // (the engine then formats each drawn layer's debug names, "%d : mask", "%d : raw" and "%d : depth", into a
+    // buffer it drops)
+    if ((isOn & 1) != 0 && GetView(viewSlot).isOn == 1 && (keepsTextures & 1) != 0) return;
+    FreeTextures(viewSlot);
 }
 
 }  // namespace gsys
