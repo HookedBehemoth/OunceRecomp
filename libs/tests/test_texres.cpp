@@ -50,7 +50,7 @@ namespace engine::res {
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
 bool ChangeUnitHolders(ResourceUnit&, s32) { return true; }
 void QueueUnitRelease(ResourceMgr&, ResourceUnit&) {}
-void ResourceListener::OnStatus(s32, const char* const*, s32) {}
+void ResourceListener::OnStatus(HandleStatus, const char* const*, s32) {}
 void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
 BinaryResource* CastBinaryResource(Resource*) { return nullptr; }
 PagedHeap* CastPagedHeap(sead::Heap*) { return nullptr; }
@@ -75,7 +75,7 @@ u64 Heap::DestroyToParent(s32) { return 0; }
 }  // namespace sead
 namespace engine {
 // the manager's load job: nothing loaded
-void SubmitJob(JobPool*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = 0xf; }
+void SubmitJob(JobPool*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = engine::res::HandleStatus::NoUnit; }
 void Job::RunQueued() {}
 void JobRunListener::Tell(JobRunMessage&) {}
 void JobQueue::Signal() {}
@@ -244,30 +244,30 @@ void TestFailedLoads() {
     const agl::TextureFileRequest request{&mgr, &key, &key, &req};
 
     // nothing to load: nothing, whatever the manager has
-    agl::TextureRequestResult result = agl::RegisterTextureFile(request, nullptr, 0xf);
+    agl::TextureRequestResult result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::NoUnit);
     NN_TEST_CHECK(result.pTexture == nullptr && result.status == 0);
     // another failure: the error texture, when it has one
-    result = agl::RegisterTextureFile(request, nullptr, 5);
+    result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::NotFound);
     NN_TEST_CHECK(result.pTexture == nullptr && result.status == 0);
     SetSystem(mgr.errorTexture, "Error");
-    result = agl::RegisterTextureFile(request, nullptr, 5);
+    result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::NotFound);
     NN_TEST_CHECK(result.pTexture == &g_Data[1].texture && result.status == 0 && g_Data[1].references == 1);
     // a file without a description: the error texture too
-    result = agl::RegisterTextureFile(request, nullptr, 1);
+    result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::Loaded);
     NN_TEST_CHECK(result.pTexture == &g_Data[1].texture && result.status == 0 && g_Data[1].references == 2);
 
     // a missing file without a fallback name: nothing
-    result = agl::RegisterTextureFile(request, nullptr, 7);
+    result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::NoMemory);
     NN_TEST_CHECK(result.pTexture == nullptr && result.status == 0);
     // with one: its alias, which takes memory there is none of here, so the default texture
     SetSystem(mgr.fallbackTexture, "Fallback");
     SetSystem(mgr.defaultTexture, "Default");
-    result = agl::RegisterTextureFile(request, nullptr, 0xc);
+    result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::NoOwnHeap);
     NN_TEST_CHECK(result.pTexture == &g_Data[2].texture && result.status == agl::TextureRequestResult::Status_Failed);
     NN_TEST_CHECK(g_Data[2].references == 1 && g_Messages == 0);
     // without a default texture: none
     SetSystem(mgr.defaultTexture, "");
-    result = agl::RegisterTextureFile(request, nullptr, 7);
+    result = agl::RegisterTextureFile(request, nullptr, engine::res::HandleStatus::NoMemory);
     NN_TEST_CHECK(result.pTexture == nullptr && result.status == agl::TextureRequestResult::Status_Failed);
 }
 

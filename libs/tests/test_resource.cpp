@@ -28,7 +28,8 @@ s32 g_Wakes = 0;
 engine::res::ResourceUnit* g_pClearOnWait = nullptr;   // (a handle whose unit the wait takes)
 engine::res::Handle* g_pWaitHandle = nullptr;
 s32 g_Reports = 0;
-s32 g_LastReport = -100;
+constexpr engine::res::HandleStatus kNoReport = static_cast<engine::res::HandleStatus>(-100);
+engine::res::HandleStatus g_LastReport = kNoReport;
 const char* g_pLastPath = nullptr;
 s32 g_Creates = 0;
 engine::res::UnitHeap* g_pCreateHeap = nullptr;        // the resource's heap while it is made
@@ -42,7 +43,7 @@ u64 g_AllocatorSize = 0;
 s32 g_Requests = 0;
 const char* g_pRequestPath = nullptr;
 engine::res::ResourceUnit* g_pRequestUnit = nullptr;
-s32 g_RequestStatus = 4;                    // what the stub's job leaves in the handle with a unit
+engine::res::HandleStatus g_RequestStatus = engine::res::HandleStatus::Queued;                    // what the stub's job leaves in the handle with a unit
 s32 g_PackUsersAfterJob = -1;               // (the manager's pack users the job leaves; -1: untouched)
 engine::res::FileLoadArg g_Request;         // the request the job was given (copied)
 engine::res::LoadJobArg g_Job;              // its description
@@ -192,7 +193,7 @@ void ResetCounts() {
     g_pClearOnWait = nullptr;
     g_pWaitHandle = nullptr;
     g_Reports = 0;
-    g_LastReport = -100;
+    g_LastReport = kNoReport;
     g_pLastPath = nullptr;
     g_Creates = 0;
     g_pCreateHeap = nullptr;
@@ -206,7 +207,7 @@ void ResetCounts() {
     g_Requests = 0;
     g_pRequestPath = nullptr;
     g_pRequestUnit = nullptr;
-    g_RequestStatus = 4;
+    g_RequestStatus = engine::res::HandleStatus::Queued;
     g_PackUsersAfterJob = -1;
     g_Request = engine::res::FileLoadArg();
     g_Job = engine::res::LoadJobArg();
@@ -455,7 +456,7 @@ void TestTicket() {
     runner.Push(job);
     g_pWaitHandle = &cleared;   // the job's run takes the unit away
     cleared.Unload();
-    NN_TEST_CHECK(cleared.status == Handle::Status_NoUnit);
+    NN_TEST_CHECK(cleared.status == engine::res::HandleStatus::NoUnit);
     NN_TEST_CHECK(f.pMgr->freeUnits.tail == 1);
 
     // no queue: neither waited nor let go
@@ -615,10 +616,10 @@ void TestFailedAndReady() {
     }
     unit.status = engine::res::UnitStatus::Ready;
     for (s32 s = 0; s < 0x12; ++s) {
-        handle.status = s;
+        handle.status = static_cast<engine::res::HandleStatus>(s);
         NN_TEST_CHECK(handle.IsFailed() == (s >= 5 && s <= 15));
     }
-    handle.status = 0;
+    handle.status = engine::res::HandleStatus::None;
     NN_TEST_CHECK(!handle.IsReady());   // not final
     handle.flags = handle.flags | engine::res::HandleFlag::Done;
     NN_TEST_CHECK(handle.IsReady());
@@ -648,16 +649,16 @@ void TestUpdate() {
         Fixture f;
         Handle handle;
         Fixture::Hold(handle, f.units[0], 1);
-        handle.status = 4;
+        handle.status = engine::res::HandleStatus::Queued;
         f.units[0].status = engine::res::UnitStatus::Ready;
         NN_TEST_CHECK(handle.Update());
-        NN_TEST_CHECK(handle.status == 1);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Loaded);
         NN_TEST_CHECK(NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Done));
         NN_TEST_CHECK(g_Reports == 0);   // (1 is not reported)
         NN_TEST_CHECK(handle.pUnit == &f.units[0]);
         f.units[0].status = engine::res::UnitStatus::MakeFailed;
         NN_TEST_CHECK(handle.Update());   // final: nothing more
-        NN_TEST_CHECK(handle.status == 1 && g_Reports == 0);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Loaded && g_Reports == 0);
         handle.pUnit = nullptr;
     }
     {
@@ -665,7 +666,7 @@ void TestUpdate() {
         Fixture f;
         Handle handle;
         Fixture::Hold(handle, f.units[0], 1);
-        handle.status = 2;
+        handle.status = engine::res::HandleStatus::Shared;
         // a read binary resource that needs setting up: made with the heap, set up, its count marked
         engine::res::BinaryResource binary = {};
         f.units[0].pResource = &binary;
@@ -677,11 +678,11 @@ void TestUpdate() {
         NN_TEST_CHECK(g_Creates == 1 && g_pCreateHeap == pHeap && g_SetUps == 1 && g_pSetUpHeap == pHeap);
         NN_TEST_CHECK(binary.pHeap == nullptr && f.units[0].status == engine::res::UnitStatus::Ready);
         NN_TEST_CHECK(NN_UTIL_HAS_ANY(f.units[0].flags0c, engine::res::UnitFlag::Counted) && f.units[0].finishers == 1);
-        NN_TEST_CHECK(handle.status == 2 && handle.pUnit == &f.units[0] && g_Reports == 0);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Shared && handle.pUnit == &f.units[0] && g_Reports == 0);
         f.units[0].status = engine::res::UnitStatus::Reading;   // still reading: not settled
         handle.flags = engine::res::HandleFlag::Requested;
         NN_TEST_CHECK(!handle.Update());
-        handle.status = Handle::Status_None;               // nothing asked yet
+        handle.status = engine::res::HandleStatus::None;               // nothing asked yet
         f.units[0].status = engine::res::UnitStatus::Ready;
         NN_TEST_CHECK(!handle.Update());
         handle.pUnit = nullptr;
@@ -692,11 +693,11 @@ void TestUpdate() {
         Fixture f;
         Handle handle;
         Fixture::Hold(handle, f.units[2], 0);
-        handle.status = 2;
+        handle.status = engine::res::HandleStatus::Shared;
         f.units[2].status = engine::res::UnitStatus::MakeFailed;
         NN_TEST_CHECK(handle.Update());
-        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed);
-        NN_TEST_CHECK(g_Reports == 1 && g_LastReport == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed);
+        NN_TEST_CHECK(g_Reports == 1 && g_LastReport == engine::res::HandleStatus::UnitFailed);
         NN_TEST_CHECK(g_pLastPath == f.paths[2] && f.paths[2][7] == '\0');
         NN_TEST_CHECK(handle.pUnit == nullptr);
         NN_TEST_CHECK(f.cells[0].value == 3);
@@ -710,11 +711,11 @@ void TestUpdate() {
         Handle handle;
         Fixture::Hold(handle, f.units[1], 1);
         handle.kind = engine::res::LoadArgKind::Shared;
-        handle.status = 2;
+        handle.status = engine::res::HandleStatus::Shared;
         f.units[1].status = engine::res::UnitStatus::Failed;
         f.units[1].flags0c = engine::res::UnitFlag::Reason10 | engine::res::UnitFlag::Reason15;
         NN_TEST_CHECK(handle.Update());
-        NN_TEST_CHECK(handle.status == 9);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed);
         NN_TEST_CHECK(g_Reports == 0);
         NN_TEST_CHECK(handle.pUnit == nullptr && f.units[1].users == 0);
         NN_TEST_CHECK(f.pMgr->freeUnits.tail == 0);
@@ -725,12 +726,12 @@ void TestUpdate() {
         Fixture f;
         Handle handle;
         Fixture::Hold(handle, f.units[3], 0);
-        handle.status = 2;
+        handle.status = engine::res::HandleStatus::Shared;
         f.units[3].loadJob.state = engine::JobState::Done;
         f.units[3].status = engine::res::UnitStatus::Ready;
         NN_TEST_CHECK(handle.Update());
-        NN_TEST_CHECK(handle.status == Handle::Status_NoUnit);
-        NN_TEST_CHECK(g_LastReport == Handle::Status_NoUnit);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::NoUnit);
+        NN_TEST_CHECK(g_LastReport == engine::res::HandleStatus::NoUnit);
         NN_TEST_CHECK(f.cells[0].value == 4);
     }
 }
@@ -752,13 +753,13 @@ void TestReport() {
     Fixture::Hold(handle, f.units[0], 1);
     f.units[0].pSource = &source;
     for (s32 s : {1, 2, 3, 4, 8}) {
-        handle.status = s;
+        handle.status = static_cast<engine::res::HandleStatus>(s);
         handle.ReportStatus();
     }
     NN_TEST_CHECK(g_Reports == 0);
-    handle.status = 7;
+    handle.status = engine::res::HandleStatus::NoMemory;
     handle.ReportStatus();
-    NN_TEST_CHECK(g_Reports == 1 && g_LastReport == 7);
+    NN_TEST_CHECK(g_Reports == 1 && g_LastReport == engine::res::HandleStatus::NoMemory);
     NN_TEST_CHECK(f.pMgr->failedKinds == engine::res::FailedKind::Audio);
     NN_TEST_CHECK(source.hasFailed == 1);
     source.flags = source.flags | engine::res::ResourceSourceFlag::Quiet;
@@ -772,12 +773,12 @@ void TestReport() {
     NN_TEST_CHECK(f.pMgr->failedKinds == (engine::res::FailedKind::Audio | engine::res::FailedKind::Other));
     // no unit: the path is "***"; another status is passed on as it is
     handle.pUnit = nullptr;
-    handle.status = -1;
+    handle.status = engine::res::HandleStatus::Unknown;
     handle.ReportStatus();
-    NN_TEST_CHECK(g_Reports == 2 && g_LastReport == -1 && std::strcmp(g_pLastPath, "***") == 0);
-    handle.status = 7;
+    NN_TEST_CHECK(g_Reports == 2 && g_LastReport == engine::res::HandleStatus::Unknown && std::strcmp(g_pLastPath, "***") == 0);
+    handle.status = engine::res::HandleStatus::NoMemory;
     handle.ReportStatus();
-    NN_TEST_CHECK(g_Reports == 3 && g_LastReport == 7);
+    NN_TEST_CHECK(g_Reports == 3 && g_LastReport == engine::res::HandleStatus::NoMemory);
 }
 
 // Load: the manager's request (no argument: kind 1), the resource once ready; a second load is busy (8) and ends the
@@ -790,7 +791,7 @@ void TestLoad() {
     ResourceUnit& unit = f.units[0];
     unit.status = engine::res::UnitStatus::Ready;
     unit.pResource = reinterpret_cast<engine::res::Resource*>(&resource);
-    s32 status = -1;
+    engine::res::HandleStatus status = engine::res::HandleStatus::Unknown;
     {
         Handle handle;
         handle.flags = engine::res::HandleFlag::Idle | engine::res::HandleFlag::Done;
@@ -798,13 +799,13 @@ void TestLoad() {
         NN_TEST_CHECK(g_Requests == 1 && std::strcmp(g_pRequestPath, "Model/A.bfres") == 0 && !g_Job.isOwned);
         NN_TEST_CHECK(handle.flags == (engine::res::HandleFlag::Released | engine::res::HandleFlag::Done));
         NN_TEST_CHECK(handle.kind == engine::res::LoadArgKind::File);
-        NN_TEST_CHECK(status == Handle::Status_NoUnit && g_LastReport == Handle::Status_NoUnit);
+        NN_TEST_CHECK(status == engine::res::HandleStatus::NoUnit && g_LastReport == engine::res::HandleStatus::NoUnit);
         NN_TEST_CHECK(g_ListenerRequests == 1 && g_pListenerPath == path.cstr());
         // asked again: busy, nothing asked of the manager
         handle.flags = engine::res::HandleFlag::Requested;
         handle.pUnit = &unit;
         NN_TEST_CHECK(handle.Load(path, nullptr, &status) == nullptr);
-        NN_TEST_CHECK(status == Handle::Status_Busy && handle.status == Handle::Status_Busy);
+        NN_TEST_CHECK(status == engine::res::HandleStatus::Busy && handle.status == engine::res::HandleStatus::Busy);
         NN_TEST_CHECK(g_Requests == 1);
         NN_TEST_CHECK(f.paths[0][7] == '\0');
         handle.flags = handle.flags | engine::res::HandleFlag::Done;
@@ -821,7 +822,7 @@ void TestLoad() {
         arg.pHeap = reinterpret_cast<engine::res::UnitHeap*>(uintptr_t{0x40});
         Handle handle;
         NN_TEST_CHECK(handle.Load(path, &arg, &status) == &resource);
-        NN_TEST_CHECK(g_Job.isOwned && handle.kind == engine::res::LoadArgKind::Owned && status == 1);
+        NN_TEST_CHECK(g_Job.isOwned && handle.kind == engine::res::LoadArgKind::Owned && status == engine::res::HandleStatus::Loaded);
         NN_TEST_CHECK(std::strcmp(g_pRequestPath, "Owned") == 0 && g_Request.settings.pHeap == arg.pHeap);
         handle.pUnit = nullptr;
     }
@@ -840,14 +841,14 @@ void TestLoad() {
         NN_TEST_CHECK(g_Requests == 0);
         NN_TEST_CHECK(handle.pUnit == &unit && unit.holders == 2 && unit.unk02 == 0);
         NN_TEST_CHECK(handle.kind == engine::res::LoadArgKind::Shared);
-        NN_TEST_CHECK(status == 2 && NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Done));
+        NN_TEST_CHECK(status == engine::res::HandleStatus::Shared && NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Done));
         // a shared argument whose handle has no unit: the manager's request, busy without a job
         Handle empty;
         arg.pShared = &empty;
         Handle other;
         other.Load(path, &arg, nullptr);
         NN_TEST_CHECK(g_Requests == 0 && other.kind == engine::res::LoadArgKind::Shared);
-        NN_TEST_CHECK(other.status == Handle::Status_Busy);
+        NN_TEST_CHECK(other.status == engine::res::HandleStatus::Busy);
         handle.pUnit = nullptr;
         owner.pUnit = nullptr;
     }
@@ -960,8 +961,8 @@ void TestRequestLoad() {
         engine::res::SharedLoadArg arg;
         arg.kind = engine::res::LoadArgKind::Shared;
         Handle handle;
-        NN_TEST_CHECK(f.pMgr->RequestLoad(handle, path, &arg) == Handle::Status_Busy);
-        NN_TEST_CHECK(handle.status == Handle::Status_Busy && g_Requests == 0 && g_ListenerRequests == 0);
+        NN_TEST_CHECK(f.pMgr->RequestLoad(handle, path, &arg) == engine::res::HandleStatus::Busy);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Busy && g_Requests == 0 && g_ListenerRequests == 0);
     }
     {
         ResetCounts();
@@ -973,7 +974,7 @@ void TestRequestLoad() {
         arg.priority = 3;
         Handle handle;
         handle.flags = engine::res::HandleFlag::Requested;
-        NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == 1);
+        NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == engine::res::HandleStatus::Loaded);
         NN_TEST_CHECK(g_Requests == 1 && g_pSubmitPool == mgr.pJobPool && g_Submit.pTicket == &handle.ticket);
         NN_TEST_CHECK(g_Submit.pJob == nullptr && g_Job.priority == 3 && g_Job.pThread == mgr.pMainThread);
         NN_TEST_CHECK(g_Job.pGroup == &mgr.loadJobGroup && std::strcmp(g_Job.pName, "Load(ForSync)") == 0);
@@ -1003,9 +1004,9 @@ void TestRequestLoad() {
         NN_TEST_CHECK(g_Requests == 3 && g_Job.priority == 4);
         mgr.threadCount = 2;
         handle.flags = engine::res::HandleFlag::Requested;
-        handle.status = 0;
-        NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == Handle::Status_Busy);
-        NN_TEST_CHECK(g_Requests == 3 && g_ListenerRequests == 3 && handle.status == Handle::Status_Busy);
+        handle.status = engine::res::HandleStatus::None;
+        NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == engine::res::HandleStatus::Busy);
+        NN_TEST_CHECK(g_Requests == 3 && g_ListenerRequests == 3 && handle.status == engine::res::HandleStatus::Busy);
         NN_TEST_CHECK(NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Done) && handle.pUnit == nullptr);   // busy ends it: let go
         g_pContexts[1] = nullptr;
         handle.pUnit = nullptr;
@@ -1018,11 +1019,11 @@ void TestRequestLoad() {
         unit.loadJob.state = engine::JobState::Taken;
         unit.users = 1;
         g_pRequestUnit = &unit;
-        g_RequestStatus = 2;
+        g_RequestStatus = engine::res::HandleStatus::Shared;
         Handle handle;
         handle.flags = engine::res::HandleFlag::Requested;
-        NN_TEST_CHECK(f.pMgr->RequestLoad(handle, path, nullptr) == Handle::Status_Busy);
-        NN_TEST_CHECK(handle.status == Handle::Status_Busy && handle.pUnit == nullptr && unit.users == 0);
+        NN_TEST_CHECK(f.pMgr->RequestLoad(handle, path, nullptr) == engine::res::HandleStatus::Busy);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Busy && handle.pUnit == nullptr && unit.users == 0);
         NN_TEST_CHECK((handle.flags & engine::res::HandleFlag::StateMask) == engine::res::HandleFlag::Released);
     }
     {
@@ -1617,9 +1618,9 @@ void TestFinishUnit() {
         ResetCounts();
         Fixture f;
         Handle handle;
-        handle.status = 0x10;
+        handle.status = static_cast<engine::res::HandleStatus>(0x10);   // (past NoUnit: reported as it is)
         handle.FinishUnit(pHeap);
-        NN_TEST_CHECK(g_Reports == 1 && g_LastReport == 0x10);
+        NN_TEST_CHECK(g_Reports == 1 && g_LastReport == static_cast<engine::res::HandleStatus>(0x10));
         handle.kind = engine::res::LoadArgKind::Shared;
         handle.FinishUnit(pHeap);
         NN_TEST_CHECK(g_Reports == 1);
@@ -1633,13 +1634,13 @@ void TestFinishUnit() {
         unit.status = engine::res::UnitStatus::SettingUp;
         Handle handle;
         Fixture::Hold(handle, unit, 1);
-        handle.status = 4;
+        handle.status = engine::res::HandleStatus::Queued;
         handle.FinishUnit(pHeap);
-        NN_TEST_CHECK(handle.status == 1 && handle.pUnit == &unit && unit.finishers == 2 && f.paths[0][7] == '\0');
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Loaded && handle.pUnit == &unit && unit.finishers == 2 && f.paths[0][7] == '\0');
         unit.status = engine::res::UnitStatus::SetUpFailed;
-        handle.status = 4;
+        handle.status = engine::res::HandleStatus::Queued;
         handle.FinishUnit(pHeap);
-        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed && g_LastReport == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed && g_LastReport == engine::res::HandleStatus::UnitFailed);
         NN_TEST_CHECK(handle.pUnit == nullptr && (handle.flags & engine::res::HandleFlag::StateMask) == engine::res::HandleFlag::Released);
     }
     {
@@ -1651,7 +1652,7 @@ void TestFinishUnit() {
         Handle handle;
         Fixture::Hold(handle, unit, 1);
         handle.FinishUnit(pHeap);   // no resource
-        NN_TEST_CHECK(unit.status == engine::res::UnitStatus::MakeFailed && handle.status == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(unit.status == engine::res::UnitStatus::MakeFailed && handle.status == engine::res::HandleStatus::UnitFailed);
         s32 plain = 0;
         unit.pResource = reinterpret_cast<engine::res::Resource*>(&plain);
         unit.status = engine::res::UnitStatus::Read;
@@ -1660,9 +1661,9 @@ void TestFinishUnit() {
         unit.finishers = 0;
         Handle other;
         Fixture::Hold(other, unit, 1);
-        other.status = 4;
+        other.status = engine::res::HandleStatus::Queued;
         other.FinishUnit(pHeap);
-        NN_TEST_CHECK(unit.status == engine::res::UnitStatus::Read && other.status == 1 && g_Creates == 0);
+        NN_TEST_CHECK(unit.status == engine::res::UnitStatus::Read && other.status == engine::res::HandleStatus::Loaded && g_Creates == 0);
         other.pUnit = nullptr;
     }
     {
@@ -1685,7 +1686,7 @@ void TestFinishUnit() {
         handle.FinishUnit(pHeap);
         NN_TEST_CHECK(g_Creates == 1 && g_pCreateHeap == pOwnHeap && unit.status == engine::res::UnitStatus::MakeFailed);
         NN_TEST_CHECK(f.countCells[0].value == 3 && unit.holders == 1 && !NN_UTIL_HAS_ANY(unit.flags0c, engine::res::UnitFlag::Holds));
-        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed && handle.pUnit == nullptr);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed && handle.pUnit == nullptr);
     }
     {
         // a failed set-up: 15; its memory counted (the allocator's size, twice)
@@ -1711,7 +1712,7 @@ void TestFinishUnit() {
         NN_TEST_CHECK(source.countedSizes[0] == 0x3000 && source.countedSizes[1] == 0x3000);
         NN_TEST_CHECK((unit.flags0c & (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond)) ==
                       (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond));
-        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed);
     }
 }
 
@@ -2162,7 +2163,7 @@ bool BinaryResource::Create(void* pFileData, u32 fileSize, sead::Heap*) {
     NN_TEST_CHECK(pFileData == pData && fileSize == size);
     return g_CreateResult;
 }
-void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32) {
+void ResourceListener::OnStatus(HandleStatus status, const char* const* ppPath, s32) {
     ++g_Reports;
     g_LastReport = status;
     g_pLastPath = *ppPath;
@@ -2184,7 +2185,7 @@ void SubmitJob(JobPool* pPool, JobSubmit& submit) {
         handle.pUnit = g_pRequestUnit;
         handle.status = g_RequestStatus;
     } else {
-        handle.status = Handle::Status_NoUnit;
+        handle.status = engine::res::HandleStatus::NoUnit;
     }
     if (g_PackUsersAfterJob >= 0) engine::res::s_pResourceMgr->packUsers = g_PackUsersAfterJob;
 }

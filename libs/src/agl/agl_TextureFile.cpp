@@ -7,8 +7,8 @@
 
 namespace agl {
 
-const TexFileData* TextureFile::Load(const sead::SafeString& path, s32& error) {
-    void* pResource = m_Handle.Load(path, &m_Arg, &error);
+const TexFileData* TextureFile::Load(const sead::SafeString& path, engine::res::HandleStatus& status) {
+    void* pResource = m_Handle.Load(path, &m_Arg, &status);
     if (pResource == nullptr) return nullptr;
     const engine::res::BinaryResource* pBinary = engine::res::CastBinaryResource(static_cast<engine::res::Resource*>(pResource));
     if (pBinary == nullptr) return nullptr;

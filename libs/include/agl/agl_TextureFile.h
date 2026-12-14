@@ -16,7 +16,7 @@ public:
 
     /// The file at the path loaded: its first texture's description, or null when the resource system has no texture
     /// file there (error: its result)
-    const TexFileData* Load(const sead::SafeString& path, s32& error);
+    const TexFileData* Load(const sead::SafeString& path, engine::res::HandleStatus& status);
 
 private:
     TextureFileHandle m_Handle;

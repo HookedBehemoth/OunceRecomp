@@ -104,9 +104,9 @@ SystemTexture MakeSystemTexture(const SystemTextureArg& arg) {
         }
         // (the engine checks nothing here: a system texture's file is there)
         TextureFile file(0);
-        s32 error = -1;
+        engine::res::HandleStatus status = engine::res::HandleStatus::Unknown;
         const sead::SafeString path(arg.pName);
-        const TexFileData& description = *file.Load(path, error);
+        const TexFileData& description = *file.Load(path, status);
         TexNameKey key;
         key.pName = NameOf(description);
         key.hash = CalcHash(key.pName);

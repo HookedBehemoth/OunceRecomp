@@ -571,7 +571,7 @@ GUEST_CALL(texres_release_by_name) bool ReleaseTextureByName(TexResMgr* pMgr, co
 
 /// The loaded file's texture into the texture data manager, for the request's name (agl_TextureRequest.cpp). error is
 /// the resource system's: 1 to 4 a file; 7 and 0xc the fallback texture; 0xf nothing; any other the error texture.
-TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, const TexFileData* pDescription, s32 error);
+TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, const TexFileData* pDescription, engine::res::HandleStatus loadStatus);
 /// texres_make_system_texture: the texture made of the info, else of its file; for an empty name none, its hash -1
 SystemTexture MakeSystemTexture(const SystemTextureArg& arg);
 

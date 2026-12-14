@@ -360,12 +360,12 @@ void RequestFile(Handle& handle, const char* pPath, const engine::res::FileLoadA
     if (NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Requested)) {
         // (the game formats the previous and this file's paths here, for a message it does not show)
         if (handle.pUnit != nullptr) handle.pUnit->pPath[handle.pUnit->pathCapacity - 1] = '\0';
-        handle.status = Handle::Status_Busy;
+        handle.status = engine::res::HandleStatus::Busy;
         return;
     }
     handle.flags = (handle.flags & engine::res::HandleFlag::KeptMask) | engine::res::HandleFlag::Requested;
     handle.kind = arg.kind;
-    handle.status = Handle::Status_None;
+    handle.status = engine::res::HandleStatus::None;
     engine::res::s_pResourceMgr->RequestLoadAsync(handle, sead::SafeString(pPath), &arg);
 }
 

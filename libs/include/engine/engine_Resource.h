@@ -58,6 +58,28 @@ enum class LoadArgKind : u8 {
     Shared = 3,   // another handle's unit (SharedLoadArg); its statuses are not reported
 };
 
+/// A handle's status (Handle::status): what its request answered, then how its load ended. The failures (5..15) are
+/// reported to the listener (ResourceListener::OnStatus); a failed unit's reason (UnitFlag bits 7..15) picks one
+enum class HandleStatus : s32 {
+    Unknown = -1,          // a failed unit of no reason
+    None = 0,
+    Loaded = 1,            // Queued, once its unit is ready
+    Shared = 2,            // the unit was there and another handle holds it too (a shared load's)
+    FirstHolder = 3,       // the unit was there: the handle is its first holder
+    Queued = 4,            // a unit allocated and its load job queued
+    NotFound = 5,          // the file is not there (not in the pack; UnitFlag::NotFound)
+    Reason9 = 6,           // UnitFlag::Reason9
+    NoMemory = 7,          // no unit, or no source gave the file's memory (UnitFlag::NoAllocator): the source marked failed
+    Busy = 8,              // a load is asked already, or the unit is busy (also: made its own holder)
+    UnitFailed = 9,        // its resource not made or not set up (UnitFlag::Reason10)
+    Reason11 = 10,
+    Reason12 = 11,
+    NoOwnHeap = 12,        // UnitFlag::NoOwnHeap
+    Reason14 = 13,
+    Reason15 = 14,
+    NoUnit = 15,           // the load ended without its unit (its ticket failed, or its load job is done)
+};
+
 /// Handle::flags: its state (one of Idle, Requested, Released) and whether that is final
 enum class HandleFlag : u8 {
     None = 0,
@@ -357,14 +379,9 @@ static_assert(sizeof(LoadArg) == 0x10);
 
 /// What a game object keeps of a resource it asked for (0x28 bytes; the game's constructor leaves flags 1, the rest 0)
 struct Handle {
-    static constexpr s32 Status_None = 0;
-    static constexpr s32 Status_Busy = 8;
-    static constexpr s32 Status_UnitFailed = 9;
-    static constexpr s32 Status_NoUnit = 0xf;      // also: the load failed; 5..15 are failures
-
     /// Asks for the file (or takes a shared load argument's unit) unless a load is asked already (status 8), then the
     /// resource when it is ready, else null; pStatus gets the status (texres_load_file)
-    GUEST_REPLACE(texres_load_file) void* Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
+    GUEST_REPLACE(texres_load_file) void* Load(const sead::SafeString& path, const LoadArg* pArg, HandleStatus* pStatus);
     /// The load's state made final once it settled: true when it is (f_80383bc0). The resource is made with pHeap.
     GUEST_REPLACE(resource_handle_update) bool Update(UnitHeap* pHeap = nullptr);
     /// A requested load that settled and is not final yet (f_836d7aa0)
@@ -399,7 +416,7 @@ struct Handle {
 
     HandleFlag flags = HandleFlag::Idle;     // +0x00
     LoadArgKind kind = LoadArgKind::None;    // +0x01: the load argument's
-    s32 status = 0;             // +0x04
+    HandleStatus status = HandleStatus::None;   // +0x04
     ResourceUnit* pUnit = nullptr;   // +0x08
     ResourceTicket ticket = {};      // +0x10
 };
@@ -445,7 +462,7 @@ struct UnitTable {
     /// The unit of the request's path: one in the tree taken for the handle (2: another holds it too, 3: the
     /// handle is its first holder) or made its own holder (8, also: busy, or an owned load without one); else one
     /// allocated (7: none), put in the tree and its load job queued (4); 5: the file is not in the pack (f_801bb8e0)
-    GUEST_REPLACE(resource_unit_find_or_allocate) s32 FindOrAllocate(UnitRequest& request);
+    GUEST_REPLACE(resource_unit_find_or_allocate) HandleStatus FindOrAllocate(UnitRequest& request);
 
     u8 unk00[8];
     UnitTree tree;   // +0x08
@@ -1160,9 +1177,9 @@ public:
     /// The load of a file for the handle: a shared argument's handle updated, else the request filled from the
     /// argument, its job run on the queue and waited for, the handle updated and the listener told; the status
     /// (f_80383e80)
-    GUEST_REPLACE(resource_mgr_request) s32 RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
+    GUEST_REPLACE(resource_mgr_request) HandleStatus RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
     /// RequestLoad's request and job, not waited for (f_8002f220)
-    GUEST_CALL(res_mgr_request_async) s32 RequestLoadAsync(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
+    GUEST_CALL(res_mgr_request_async) HandleStatus RequestLoadAsync(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
     /// The request from the argument; a file's request gets a ready pack (the thread's or the manager's, which then
     /// counts a user in *ppPackOwner) (f_836dc5b0)
     GUEST_REPLACE(resource_mgr_fill_request) void FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path, const LoadArg* pArg,
@@ -1361,7 +1378,7 @@ public:
     /// 512 KB the small one) when both are set, else the default one (f_83badcb0)
     GUEST_REPLACE(resource_listener_find_source) ResourceSource* FindOwnSource(const SourceQuery& query) const;
     /// A load's status (the game's listener's records the path's hash for the status's kind when unk bit 0 is set)
-    GUEST_VIRTUAL(0xa8) void OnStatus(s32 status, const char* const* ppPath, s32 unk);
+    GUEST_VIRTUAL(0xa8) void OnStatus(HandleStatus status, const char* const* ppPath, s32 unk);
     /// After the manager's request (the game's listener's records the path's hash for the thread)
     GUEST_VIRTUAL(0xb0) void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
 
@@ -1468,7 +1485,7 @@ PagedHeap* CastPagedHeap(sead::Heap* pHeap);
 /// heap's description does not stand in for it); its pages are read as PagedHeap's
 PagedHeap* CastSourcePagedHeap(sead::Heap* pHeap);
 /// The pack's unit taken by the handle (a shared load) and its resource as a pack's, or null (f_80c7b180)
-GUEST_REPLACE(resource_pack_load) PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
+GUEST_REPLACE(resource_pack_load) PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, HandleStatus* pStatus);
 /// The queued job moved to the priority's place in its queue (f_8071de80)
 GUEST_CALL(job_queue_move_job) void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
 /// Whether the path is left out of the pack (f_836decd0)

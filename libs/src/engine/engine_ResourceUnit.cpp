@@ -25,6 +25,7 @@ namespace {
 constexpr u8 kTakesUrgentPriority = 7;   // the main thread's jobs run first when a unit is short
 constexpr u8 kUnloadPriority = 0xd;
 /// A found unit's status (2..6) when it is taken back
+constexpr HandleStatus kAllocates = HandleStatus::Unknown;   // TakeFoundUnit's: a unit is to be allocated
 constexpr UnitStatus kTakenStatuses[5] = {UnitStatus::Read, UnitStatus::Made, UnitStatus::Made, UnitStatus::Ready, UnitStatus::Ready};
 
 const engine::JobThread* GetCurrentThread() {
@@ -373,7 +374,7 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
     pQueue->Unlock();
 }
 
-PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
+PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, HandleStatus* pStatus) {
     Resource* pResource = static_cast<Resource*>(handle.Load(path, pArg, pStatus));
     return pResource != nullptr ? CastPackResource(pResource) : nullptr;
 }
@@ -383,8 +384,8 @@ PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, con
 namespace {
 
 /// A unit found for the request (one lock of the trees' held; let go on return): its status, or -1 when a unit is to
-/// be allocated
-s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
+/// be allocated (Unknown)
+HandleStatus TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
     const bool isReleased = NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::ReadFailed);
     if (isReleased || (!NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::Dropped) && unit.status == UnitStatus::None)) {
         // a released (or never loaded) unit: let go once its release ran
@@ -392,7 +393,7 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
         nn::os::WaitLightEvent(&unit.releaseJob.doneEvent);
         unit.LeaveTree();
         unit.Release();
-        return -1;
+        return kAllocates;
     }
     if (!NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::Dropped)) {
         if (request.isOwned == 1) {
@@ -401,7 +402,7 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
             if (state > engine::JobState::Done) {
                 if (state != engine::JobState::Settling) {
                     nn::os::UnlockMutex(&s_UnitTreeMutex);
-                    return Handle::Status_Busy;
+                    return HandleStatus::Busy;
                 }
                 nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
                 state = unit.loadJob.LoadState();
@@ -412,13 +413,13 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                     if (secondState > engine::JobState::Done) {
                         if (secondState != engine::JobState::Settling) {
                             nn::os::UnlockMutex(&s_UnitTreeMutex);
-                            return Handle::Status_Busy;
+                            return HandleStatus::Busy;
                         }
                         nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
                     }
                 } else if (unit.status == UnitStatus::Reading) {
                     nn::os::UnlockMutex(&s_UnitTreeMutex);
-                    return Handle::Status_Busy;
+                    return HandleStatus::Busy;
                 }
             }
         }
@@ -426,7 +427,7 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
         if (!unit.cacheNode.isLinked()) {
             if (!isTaken) {
                 nn::os::UnlockMutex(&s_UnitTreeMutex);
-                return -1;
+                return kAllocates;
             }
             const u32 busy = static_cast<u32>(unit.status) - 2;
             if (busy < 5) unit.status = kTakenStatuses[busy];
@@ -439,9 +440,9 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                 unit.RaisePriority(pMgr->pLoadThread->pQueue, pMgr->ppThreads[0]->pQueue, request.priority);
                 const s32 holderCount = unit.holders + ((nn::util::ToUnderlying(unit.flags05) >> 1) & 1);
                 nn::os::UnlockMutex(&s_UnitTreeMutex);
-                if (holderCount < 1) return 2;
+                if (holderCount < 1) return HandleStatus::Shared;
                 unit.TakeHeap(request.priority, request.request.settings.pHeap, request.request.settings.pPack);
-                return holderCount == 1 ? 3 : 2;
+                return holderCount == 1 ? HandleStatus::FirstHolder : HandleStatus::Shared;
             }
             if (!NN_UTIL_HAS_ANY(unit.flags05, UnitFlag05::SelfHeld)) {
                 unit.unk02 = 0;
@@ -449,18 +450,18 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                 s_pResourceMgr->ReleaseUnit(unit);
             }
             nn::os::UnlockMutex(&s_UnitTreeMutex);
-            return Handle::Status_Busy;
+            return HandleStatus::Busy;
         }
     }
     // dropped, or cached: off the tree, another is allocated
     unit.LeaveTree();
     nn::os::UnlockMutex(&s_UnitTreeMutex);
-    return -1;
+    return kAllocates;
 }
 
 }  // namespace
 
-s32 UnitTable::FindOrAllocate(UnitRequest& request) {
+HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
     FileLoadArg& arg = request.request;
     FileLoadSettings& settings = arg.settings;
     Handle* pHandle = request.pHandle;
@@ -480,12 +481,12 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
         if (pFound == nullptr) {
             nn::os::UnlockMutex(&s_UnitTreeMutex);
         } else {
-            const s32 status = TakeFoundUnit(*pFound, request);
-            if (status >= 0) return status;
+            const HandleStatus status = TakeFoundUnit(*pFound, request);
+            if (nn::util::ToUnderlying(status) >= 0) return status;
         }
     }
 
-    if ((request.isOwned & 1) != 0) return Handle::Status_Busy;
+    if ((request.isOwned & 1) != 0) return HandleStatus::Busy;
     ResourceMgr* pMgr = s_pResourceMgr;
     if (settings.pPack != nullptr && settings.unk50 != nullptr && static_cast<const u8*>(settings.unk50)[0x10] != 0) {
         PackSkip skip = {};
@@ -521,7 +522,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
             pName = packPath.pString;
         }
         const sead::SafeString name(pName);
-        if (pPackResource->FindFile(name, nullptr) == nullptr && pPackResource->FindFile(label, nullptr) == nullptr) return 5;
+        if (pPackResource->FindFile(name, nullptr) == nullptr && pPackResource->FindFile(label, nullptr) == nullptr) return HandleStatus::NotFound;
     }
 
     // the extension's entry
@@ -547,7 +548,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
             break;
         }
         sead::SafeString packName(engine::pEmptyString);
-        if (settings.pPack != nullptr && !GetPackName(&packName, settings.pPack)) return 5;
+        if (settings.pPack != nullptr && !GetPackName(&packName, settings.pPack)) return HandleStatus::NotFound;
         const sead::SafeString extension(pExtension);
         const ExtensionEntry* pEntry = FindExtension(pMgr->pExtensions, &packName, &extension);
         if (pEntry != nullptr) extensionValue = pEntry->unk20;
@@ -614,7 +615,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     desc.pName = engine::pEmptyString;
     const UnitAllocArg allocArg = {&desc, settings.pSource};
     ResourceUnit* pUnit = s_pResourceMgr->AllocateUnit(allocArg);
-    if (pUnit == nullptr) return 7;
+    if (pUnit == nullptr) return HandleStatus::NoMemory;
 
     nn::os::LockMutex(&s_UnitTreeMutex);
     UnitTree* pTree = &tree;
@@ -648,7 +649,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     jobArg.pName = pUnit->pPath;
     engine::QueueJob(pUnit->loadJob, jobArg);
     pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
-    return 4;
+    return HandleStatus::Queued;
 }
 
 // ---- the load job and the unloads (the manager's member functions) ----
@@ -660,10 +661,10 @@ bool ResourceMgr::RunLoadJob(engine::JobRunMessage::Info& info) {
     Handle* pHandle = request.pHandle;
     const s32 table = FindUnitTableIndex(&request.request.pLabel);
     UnitTable* pTable = ppUnitTables[static_cast<u32>(table) < static_cast<u32>(unitTableCount) ? table : 0];
-    const s32 answer = pTable->FindOrAllocate(request);
+    const HandleStatus answer = pTable->FindOrAllocate(request);
     if (pHandle != nullptr) pHandle->status = answer;
     // (2..4: the unit took the request's heap)
-    if (static_cast<u32>(answer) < 5) return true;
+    if (static_cast<u32>(answer) < static_cast<u32>(HandleStatus::NotFound)) return true;
     UnitHeap* pHeap = request.request.settings.pHeap;
     if (pHeap == nullptr) return true;
     if (pHeapPool->Free(pHeap)) request.request.settings.pHeap = nullptr;

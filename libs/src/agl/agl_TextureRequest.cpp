@@ -18,14 +18,14 @@ TexData* TakeTexture(const TexNameKey& key, TextureListener* pListener) {
 /// The thread message of a name that took the fallback texture
 constexpr s32 Message_Missing = 0x65;
 
-/// The resource system's results of a load: a file (1 to 4), none to alias (7, 0xc), nothing at all (0xf)
-bool IsLoaded(s32 error) {
-    return error >= 1 && error <= 4;
+/// The resource system's results of a load: a file (Loaded..Queued), none to alias (NoMemory, NoOwnHeap), nothing at all
+/// (NoUnit)
+bool IsLoaded(engine::res::HandleStatus status) {
+    return status >= engine::res::HandleStatus::Loaded && status <= engine::res::HandleStatus::Queued;
 }
-bool IsMissing(s32 error) {
-    return error == 7 || error == 0xc;
+bool IsMissing(engine::res::HandleStatus status) {
+    return status == engine::res::HandleStatus::NoMemory || status == engine::res::HandleStatus::NoOwnHeap;
 }
-constexpr s32 Error_Nothing = 0xf;
 
 /// The default texture in place of one that could not be had
 TextureRequestResult TakeDefault(const TexResMgr& mgr, TextureListener* pListener) {
@@ -108,13 +108,13 @@ TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {
     return pAlias;
 }
 
-TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, const TexFileData* pDescription, s32 error) {
+TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, const TexFileData* pDescription, engine::res::HandleStatus loadStatus) {
     TexResMgr& mgr = *request.pMgr;
     const TexRequest& req = *request.pRequest;
     TextureDataMgr& textures = GetTextureDataMgr();
-    if (!IsLoaded(error)) {
-        if (IsMissing(error)) return RegisterMissing(mgr, request);
-        if (error == Error_Nothing || !mgr.errorTexture.HasName()) return {};
+    if (!IsLoaded(loadStatus)) {
+        if (IsMissing(loadStatus)) return RegisterMissing(mgr, request);
+        if (loadStatus == engine::res::HandleStatus::NoUnit || !mgr.errorTexture.HasName()) return {};
         return {TakeTexture(mgr.errorTexture.key, req.pListener), 0};
     }
 
@@ -194,10 +194,10 @@ TextureRequestResult TexResMgr::Request(const TexRequest& req, u32 flags) {
     path.terminate();
 
     TextureFile file(req.second);
-    s32 error = -1;
-    const TexFileData* pDescription = file.Load(path, error);
+    engine::res::HandleStatus status = engine::res::HandleStatus::Unknown;
+    const TexFileData* pDescription = file.Load(path, status);
     const TextureFileRequest fileRequest{this, &fileKey, &nameKey, &req};
-    return RegisterTextureFile(fileRequest, pDescription, error);
+    return RegisterTextureFile(fileRequest, pDescription, status);
 }
 
 }  // namespace agl

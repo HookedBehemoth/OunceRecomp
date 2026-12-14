@@ -612,7 +612,7 @@ const ModelUnit* ResourceSlot::GetLoadedUnit() const {
     bool ready = pHandle->handle.IsReady();
     for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
         const engine::res::Handle& dependency = pHandle->pDependencies[i];
-        if ((dependency.flags & engine::res::Handle::Flag_Requested) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(dependency.flags, engine::res::HandleFlag::Requested)) continue;
         const bool ok = dependency.IsReady();
         ready = ready && ok;
     }

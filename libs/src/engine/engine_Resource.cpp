@@ -77,7 +77,7 @@ void Handle::Unload() {
     if (ticket.pJob != nullptr) {
         ticket.Wait();
         if (pUnit == nullptr) {
-            status = Status_NoUnit;
+            status = HandleStatus::NoUnit;
             return;
         }
     } else if (pUnit == nullptr) {
@@ -244,15 +244,15 @@ bool HeapPool::Free(UnitHeap* pObject) {
     return true;
 }
 
-void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
+void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, HandleStatus* pStatus) {
     if (NN_UTIL_HAS_ANY(flags, HandleFlag::Requested)) {
         // (the game formats the previous and this file's paths here, for a message it does not show)
         if (pUnit != nullptr) pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
-        status = Status_Busy;
-        if (pStatus != nullptr) *pStatus = Status_Busy;
+        status = HandleStatus::Busy;
+        if (pStatus != nullptr) *pStatus = HandleStatus::Busy;
     } else {
         flags = (flags & HandleFlag::KeptMask) | HandleFlag::Requested;
-        status = Status_None;
+        status = HandleStatus::None;
         kind = pArg != nullptr ? pArg->kind : LoadArgKind::File;
         const SharedLoadArg* pSharedArg =
             pArg != nullptr && pArg->kind == LoadArgKind::Shared ? static_cast<const SharedLoadArg*>(pArg) : nullptr;
@@ -261,7 +261,7 @@ void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStat
             pUnit = pShared;
             nn::os::AtomicRef<s32>(pShared->holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
             pShared->unk02 = 0;
-            status = 2;
+            status = HandleStatus::Shared;
             Update(pSharedArg->pHeap);
         } else {
             s_pResourceMgr->RequestLoad(*this, path, pArg);
@@ -307,7 +307,7 @@ bool Handle::IsFailed() const {
     if (NN_UTIL_HAS_ANY(flags, HandleFlag::Requested) && pUnit != nullptr) {
         isUnitFailed = IsFailedStatus(pUnit->LoadStatus());
     }
-    return isUnitFailed || static_cast<u32>(status - 5) < 0xb;
+    return isUnitFailed || static_cast<u32>(nn::util::ToUnderlying(status) - 5) < 0xb;   // (NotFound..NoUnit)
 }
 
 bool Handle::IsReady() const {
@@ -333,17 +333,17 @@ void Handle::ReportStatus() {
         pPath = pUnit->pPath;
     }
     switch (status) {
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case Status_Busy: return;
-    case 7: break;
+    case HandleStatus::Loaded:
+    case HandleStatus::Shared:
+    case HandleStatus::FirstHolder:
+    case HandleStatus::Queued:
+    case HandleStatus::Busy: return;
+    case HandleStatus::NoMemory: break;
     default: s_pResourceListener->OnStatus(status, &pPath, 0); return;
     }
     ResourceSource* pSource = pUnit != nullptr ? pUnit->pSource : nullptr;
     if (pSource == nullptr || !NN_UTIL_HAS_ANY(pSource->flags, ResourceSourceFlag::Quiet)) {
-        s_pResourceListener->OnStatus(7, &pPath, 0);
+        s_pResourceListener->OnStatus(HandleStatus::NoMemory, &pPath, 0);
         if (pUnit == nullptr || (pSource = pUnit->pSource) == nullptr) return;
     }
     if (NN_UTIL_HAS_ANY(pSource->flags, ResourceSourceFlag::CountsKind)) {
@@ -359,16 +359,16 @@ void Handle::TakeFailure() {
     if (pUnit != nullptr) {
         if (IsFailedStatus(pUnit->status)) {
             const UnitFlag why = pUnit->flags0c;
-            if (NN_UTIL_HAS_ANY(why, UnitFlag::NotFound)) status = 5;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason9)) status = 6;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason10)) status = 9;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason11)) status = 10;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason12)) status = 11;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoOwnHeap)) status = 12;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason14)) status = 13;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoAllocator)) status = 7;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason15)) status = 14;
-            else status = -1;
+            if (NN_UTIL_HAS_ANY(why, UnitFlag::NotFound)) status = HandleStatus::NotFound;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason9)) status = HandleStatus::Reason9;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason10)) status = HandleStatus::UnitFailed;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason11)) status = HandleStatus::Reason11;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason12)) status = HandleStatus::Reason12;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoOwnHeap)) status = HandleStatus::NoOwnHeap;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason14)) status = HandleStatus::Reason14;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoAllocator)) status = HandleStatus::NoMemory;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason15)) status = HandleStatus::Reason15;
+            else status = HandleStatus::Unknown;
         }
     }
     if (kind != LoadArgKind::Shared) ReportStatus();
@@ -384,12 +384,12 @@ bool Handle::Update(UnitHeap* pHeap) {
     bool isEnded = false;
     if (ticket.LoadState() == engine::JobTicketState::Failed ||
         (pUnit != nullptr && pUnit->loadJob.LoadState() == engine::JobState::Done)) {
-        status = Status_NoUnit;
+        status = HandleStatus::NoUnit;
         isEnded = true;
-    } else if (static_cast<u32>(status - 5) < 9 || status == Status_NoUnit) {
+    } else if (static_cast<u32>(nn::util::ToUnderlying(status) - 5) < 9 || status == HandleStatus::NoUnit) {   // (NotFound..Reason14)
         isEnded = true;
     } else {
-        if (status == Status_None || pUnit == nullptr) return false;
+        if (status == HandleStatus::None || pUnit == nullptr) return false;
         switch (pUnit->LoadStatus()) {
         case UnitStatus::None:
         case UnitStatus::Reading: return false;
@@ -400,11 +400,11 @@ bool Handle::Update(UnitHeap* pHeap) {
         case UnitStatus::Failed: TakeFailure(); break;
         case UnitStatus::MakeFailed:
         case UnitStatus::SetUpFailed:
-            status = Status_UnitFailed;
+            status = HandleStatus::UnitFailed;
             isEnded = true;
             break;
         case UnitStatus::Ready:
-            if (status == 4) status = 1;
+            if (status == HandleStatus::Queued) status = HandleStatus::Loaded;
             if (kind != LoadArgKind::Shared) ReportStatus();
             break;
         default: break;
@@ -504,11 +504,11 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
     request.settings.unk21 = static_cast<u8>(request.settings.unk21 & (isListed ? 1 : 0));
 }
 
-s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
+HandleStatus ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
     if (pArg != nullptr && pArg->kind == LoadArgKind::Shared) {
-        handle.status = Handle::Status_Busy;
+        handle.status = HandleStatus::Busy;
         handle.Update(static_cast<const SharedLoadArg*>(pArg)->pHeap);
-        return Handle::Status_Busy;
+        return HandleStatus::Busy;
     }
 
     ResourceMgr* pPackOwner = nullptr;
@@ -529,9 +529,9 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         isHeld = true;
     }
 
-    s32 status = Handle::Status_Busy;
+    HandleStatus status = HandleStatus::Busy;
     if (isBlocked) {
-        handle.status = Handle::Status_Busy;
+        handle.status = HandleStatus::Busy;
         handle.Update(request.settings.pHeap);
     } else {
         LoadJobArg job;
@@ -551,9 +551,9 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         engine::SubmitJob(pJobPool, submit);
         // (the game builds two empty 32-byte strings in their places here, for a message it does not make)
         handle.WaitLoad();
-        if (!handle.Update(request.settings.pHeap) && (handle.status & ~1) == 2) {
+        if (!handle.Update(request.settings.pHeap) && (nn::util::ToUnderlying(handle.status) & ~1) == 2) {   // (Shared, FirstHolder)
             handle.Unload();
-            handle.status = Handle::Status_Busy;
+            handle.status = HandleStatus::Busy;
         }
         pListener->OnRequest(path, request);
         status = handle.status;
@@ -571,7 +571,7 @@ void HandleJob::ReleaseHandle() {
     if (handle.ticket.pJob != nullptr) {
         handle.ticket.Wait();
         if (handle.pUnit == nullptr) {
-            handle.status = Handle::Status_NoUnit;
+            handle.status = HandleStatus::NoUnit;
             return;
         }
     } else if (handle.pUnit == nullptr) {
@@ -822,13 +822,13 @@ void Handle::FinishUnit(UnitHeap* pHeap) {
     }
     if (!pMadeUnit->IsResourceReady()) {
         if (!pMadeUnit->Make(pHeap)) {
-            status = Status_UnitFailed;
+            status = HandleStatus::UnitFailed;
             if (kind != LoadArgKind::Shared) ReportStatus();
             Unload();
             return;
         }
     }
-    if (status == 4) status = 1;
+    if (status == HandleStatus::Queued) status = HandleStatus::Loaded;
     if (kind != LoadArgKind::Shared) ReportStatus();
 }
 
