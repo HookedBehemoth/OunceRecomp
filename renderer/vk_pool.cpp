@@ -79,6 +79,8 @@ bool make_mapped(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer, 
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = size;
     bi.usage = usage | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    uint32_t fam[2];
+    share_concurrent(bi, fam);
     if (vkCreateBuffer(dev.device, &bi, nullptr, &buffer) != VK_SUCCESS) return false;
     VkMemoryRequirements mr;
     vkGetBufferMemoryRequirements(dev.device, buffer, &mr);

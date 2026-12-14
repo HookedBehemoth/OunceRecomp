@@ -57,6 +57,8 @@ void marks_init() {
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = 8ull * kEntries;
     bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    uint32_t fam[2];
+    share_concurrent(bi, fam);
     ok = ok && vkCreateBuffer(dev.device, &bi, nullptr, &buffer) == VK_SUCCESS;
     uint32_t type = UINT32_MAX;
     if (ok) {

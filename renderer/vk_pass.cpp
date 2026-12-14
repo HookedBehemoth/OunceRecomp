@@ -181,13 +181,49 @@ double ticks_per_us() {
 bool records(const List* l) { return l->rec; }
 
 VkCommandBuffer cmd_raw(List* l);
+void sanitize_compute_access(VkPipelineStageFlags2 stages, VkAccessFlags2& access) {
+    if (stages & VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT) return;
+    VkAccessFlags2 allowed = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    if (stages & VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT)
+        allowed |= VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
+                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT |
+                   VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_UNIFORM_READ_BIT;
+    if (stages & (VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT))
+        allowed |= VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    if (stages & VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT)
+        allowed |= VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
+    access &= allowed;
+}
+/// Clamp a dependency to stages and accesses legal on a compute-only queue family
+void clamp_compute_dep(Dep& d) {
+    constexpr VkPipelineStageFlags2 kComputeStages =
+        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT |
+        VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT |
+        VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_HOST_BIT |
+        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    d.src &= kComputeStages;
+    d.dst &= kComputeStages;
+    sanitize_compute_access(d.src, d.src_access);
+    sanitize_compute_access(d.dst, d.dst_access);
+    d.flags &= ~VK_DEPENDENCY_BY_REGION_BIT;
+}
 /// The list's waiting dependencies recorded into cb as one barrier; a dispatch leaves the one a dispatch made waiting
 void flush_deps(List* l, VkCommandBuffer cb, bool dispatch) {
     Dep d = l->wait;
-    if (l->after_dispatch && !dispatch) d |= kAfterDispatch, l->after_dispatch = false, count(S_DEPS_DISPATCH);
+    if (l->after_dispatch && !dispatch) {
+        d |= kAfterDispatch, count(S_DEPS_DISPATCH);
+        l->after_dispatch = false;
+    }
     l->wait = {};
-    if (d.empty()) return;
+    if (l->on_compute) clamp_compute_dep(d);
+    if (d.empty() || !d.dst) return;
     record_dep(cb, d);
+    if ((d.src & VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT) && (d.src_access & VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT))
+        l->dirty &= ~List::DIRTY_GFX;
+    if ((d.src & VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT) && (d.src_access & VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT))
+        l->dirty &= ~List::DIRTY_COMPUTE;
+    if ((d.src & (VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT)) && (d.src_access & VK_ACCESS_2_TRANSFER_WRITE_BIT))
+        l->dirty &= ~List::DIRTY_XFER;
     count(S_DEPS);
 }
 /// The list's command buffer, its waiting dependencies recorded first
@@ -207,7 +243,7 @@ VkCommandBuffer cmd_raw(List* l) {
         if (l->thread != thread_id()) count(S_OTHER_THREAD);
         return l->cur;
     }
-    if (!l->slot) l->slot = cmd_slot_take(), l->thread = thread_id();
+    if (!l->slot) l->slot = cmd_slot_take(l->on_compute), l->thread = thread_id();
     else if (l->thread != thread_id()) count(S_OTHER_THREAD);
     l->cur = cmd_buffer(l->slot);
     if (passtime_on() && !l->secondary) passtime_top(l->cur);
@@ -266,6 +302,7 @@ void begin(List* l) {
         p.depth.im->written.fetch_or(W_ATTACHMENT, std::memory_order_relaxed);
     }
     vkCmdBeginRendering(cb, &ri);
+    l->dirty |= List::DIRTY_GFX;
     p.begun = p.rendered = true;
     p.drawn_at = l->n_drawn;
     p.load = 0;
@@ -403,9 +440,11 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
             if (bit_mask >> b & 1) p.clear[b < 9 ? b : 8] = v;
         if (bit_mask & 0x300) p.clear[8] = v;
         p.load |= bit_mask;
+        l->dirty |= List::DIRTY_GFX;
         return count(S_LOAD_CLEARS);
     }
     if (!p.begun) begin(l);
+    l->dirty |= List::DIRTY_GFX;
     VkClearAttachment ca{};
     ca.aspectMask = aspect;
     ca.colorAttachment = colour_index;
@@ -422,9 +461,28 @@ void barrier_impl(List* l, int32_t bits) {
     count(S_BARRIERS);
     Dep d = nvn_barrier_dep(bits);
     if (d.empty()) return count(S_BARRIERS_NONE);
+    // Narrow source stages/accesses to engines that actually have unflushed writes on this list
+    if (!(l->dirty & List::DIRTY_GFX)) {
+        d.src &= ~(VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+                   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT |
+                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT);
+        d.src_access &= ~(VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    }
+    if (!(l->dirty & List::DIRTY_COMPUTE)) d.src &= ~VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    if (!(l->dirty & (List::DIRTY_GFX | List::DIRTY_COMPUTE)))
+        d.src_access &= ~(VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    if (!(l->dirty & List::DIRTY_XFER)) {
+        d.src &= ~(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT);
+        d.src_access &= ~VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    }
+    if (l->on_compute) clamp_compute_dep(d);
+    if (d.empty() || !d.dst) return count(S_BARRIERS_NONE);
     suspend(l);
     // (one that waits for compute work takes the dispatch's wait along; one that does not leaves it for the next non-dispatch)
-    if (l->after_dispatch && (d.src & kAfterDispatch.src)) d |= kAfterDispatch, l->after_dispatch = false, count(S_DEPS_DISPATCH);
+    if (l->after_dispatch && (d.src & kAfterDispatch.src)) {
+        d |= kAfterDispatch, count(S_DEPS_DISPATCH);
+        l->after_dispatch = false;
+    }
     l->wait |= d;
 }
 
@@ -470,6 +528,7 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const nvn_view* vie
         vkCmdCopyImageToBuffer(cmd(l), s.im->image, VK_IMAGE_LAYOUT_GENERAL, buf, 1, &c);
     }
     l->wait |= kAfterTransfer;
+    l->dirty |= List::DIRTY_XFER;
     if (passtime_on()) work_done(l, PT_COPY, s.w, s.h);
     count(S_COPIES);
 }
@@ -532,6 +591,7 @@ void copy_tt(List* l, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegio
     }
     d.im->written.fetch_or(W_COPY, std::memory_order_relaxed);
     l->wait |= kAfterTransfer;
+    l->dirty |= List::DIRTY_XFER;
     if (passtime_on()) work_done(l, PT_COPY, d.w, d.h);
     count(S_COPIES);
     static std::atomic<int> told{0};   // (named: late copies are rare)
@@ -554,6 +614,7 @@ void clear_tex(List* l, const nvn_tex* tex, const nvn_view* view, const NVNcopyR
     const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, s.level, 1, s.layer, s.layers};
     vkCmdClearColorImage(cmd(l), s.im->image, VK_IMAGE_LAYOUT_GENERAL, &c, 1, &range);
     l->wait |= kAfterTransfer;
+    l->dirty |= List::DIRTY_XFER;
     if (passtime_on()) work_done(l, PT_CLEAR, s.w, s.h);
     s.im->written.fetch_or(W_CLEAR, std::memory_order_relaxed);
     count(S_CLEAR_TEX);
@@ -616,6 +677,7 @@ void pass_draw(List* l, const DrawCmd& dc) {
         logf("direct: drawlog gate op %u (noted %d begun %d cur %p segs %zu)", op, (int)p.noted, (int)p.begun, (void*)l->cur, l->segs.size());
     count(S_DRAWS);
     l->draws = true;
+    l->dirty |= List::DIRTY_GFX;
     if (records(l) && !p.noted && !l->secondary) {
         count(S_EMPTY_RT);
         p.n = 0, p.bare = p.noted = true;
@@ -792,6 +854,7 @@ void pass_call(List* l, const List* callee) {
         if (!l->pass.begun) begin(l);
         query_execute(l, cmd(l), callee);   // (M5: no condition across it; the caller's query inherited, or ended)
         vkCmdExecuteCommands(cmd(l), 1, &callee->sec);
+        l->dirty |= List::DIRTY_GFX;
         query_executed(l, callee);
         if (callee->last_prog) l->pass.last_prog = callee->last_prog;
         if (!l->pass.jobs++) l->pass.job_key = callee->info.pass_key;
@@ -821,6 +884,7 @@ void pass_call(List* l, const List* callee) {
     if (l->cur) vkEndCommandBuffer(l->cur), l->cur = VK_NULL_HANDLE;
     l->segs.push_back({VK_NULL_HANDLE, callee});
     l->has_cmds = true;
+    l->dirty = l->on_compute ? (List::DIRTY_COMPUTE | List::DIRTY_XFER) : List::DIRTY_ALL;
 }
 
 void pass_cut(List* l) {

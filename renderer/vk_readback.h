@@ -17,10 +17,11 @@ struct ReadbackItem {
     Mem* mem;             // (its allocation: invalidated before the copy)
     uint64_t guest;
     uint32_t size;
+    bool on_compute = false;
 };
 void readback_init();
 /// The items of the submission whose last timeline value is `value` (in value order: the sender's)
-void readback_add(uint64_t value, std::vector<ReadbackItem>&& items);
+void readback_add(uint64_t value, std::vector<ReadbackItem>&& items, bool on_compute = false);
 /// fn run once the submission whose last timeline value is `value` has completed, in the same order as the copies
 void readback_then(uint64_t value, std::function<void()>&& fn);
 /// Every item whose submission has completed copied into guest memory

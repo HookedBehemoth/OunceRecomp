@@ -24,6 +24,7 @@ void task_pool_reset(TaskPool* p);
 struct CmdSlot;
 struct CmdSlot {
     VkCommandPool pool = VK_NULL_HANDLE;
+    bool on_compute = false;          // (allocated from dev.compute_family for async compute)
     std::vector<VkCommandBuffer> bufs, secs;   // (the recording thread's alone)
     size_t used = 0, secs_used = 0;
     uint64_t frame = UINT64_MAX;
@@ -36,7 +37,7 @@ struct CmdSlot {
 
 /// This thread's slot for the frame now (reset first when this is its first use in a new frame), with one list more
 /// holding it
-CmdSlot* cmd_slot_take();
+CmdSlot* cmd_slot_take(bool on_compute = false);
 /// A primary command buffer of the slot, begun (SIMULTANEOUS_USE: a list may be called twice in a submission)
 VkCommandBuffer cmd_buffer(CmdSlot* s);
 /// A secondary command buffer of the slot, begun to continue a dynamic rendering of those formats

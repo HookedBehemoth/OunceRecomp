@@ -173,22 +173,30 @@ bool create_device() {
     }
     want.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
-    // the queue: one family for graphics and compute
+    // the queues: one family for graphics+compute, and a dedicated compute-only family for async compute when present
     vkGetPhysicalDeviceQueueFamilyProperties(dev.physical, &n, nullptr);
     std::vector<VkQueueFamilyProperties> families(n);
     vkGetPhysicalDeviceQueueFamilyProperties(dev.physical, &n, families.data());
     dev.queue_family = UINT32_MAX;
-    for (uint32_t i = 0; i < n && dev.queue_family == UINT32_MAX; i++)
-        if ((families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT))
+    dev.compute_family = UINT32_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        if (dev.queue_family == UINT32_MAX &&
+            (families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT))
             dev.queue_family = i;
+        else if (dev.compute_family == UINT32_MAX &&
+                 (families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && !(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT))
+            dev.compute_family = i;
+    }
     if (dev.queue_family == UINT32_MAX) {
         logf("direct: the device has no queue family with both graphics and compute");
         return false;
     }
+    dev.has_async_compute = dev.compute_family != UINT32_MAX;
     const float priority[1] = {1.0f};
-    VkDeviceQueueCreateInfo qs[1] = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}};
-    const uint32_t nq = 1;
+    VkDeviceQueueCreateInfo qs[2] = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}, {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}};
+    const uint32_t nq = dev.has_async_compute ? 2u : 1u;
     qs[0].queueFamilyIndex = dev.queue_family, qs[0].queueCount = 1, qs[0].pQueuePriorities = priority;
+    if (dev.has_async_compute) qs[1].queueFamilyIndex = dev.compute_family, qs[1].queueCount = 1, qs[1].pQueuePriorities = priority;
 
     // features: every core one the device has (the later milestones use them), but robust buffer access (it costs)
     VkPhysicalDeviceVulkan14Features f14{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
@@ -239,6 +247,10 @@ bool create_device() {
     GPU_VK_DEVICE(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
     vkGetDeviceQueue(dev.device, dev.queue_family, 0, &dev.queue);
+    if (dev.has_async_compute) {
+        vkGetDeviceQueue(dev.device, dev.compute_family, 0, &dev.compute_queue);
+        logf("direct: async compute queue enabled (family %u; graphics family %u)", dev.compute_family, dev.queue_family);
+    }
     fault_device_made();
     return true;
 }

@@ -523,8 +523,10 @@ void query_list_free(List* l) {
 }
 
 void query_readbacks(const List* l, std::vector<ReadbackItem>& out) {
-    if (l->qctx)
-        for (const auto& [q, ri] : l->qctx->written) out.push_back({q->map + QSlot::kOutAt + 16 * ri, q->mem, q->rec()[ri].addr, 16});
+    if (l->qctx) {
+        const bool cmp = l->slot ? l->slot->on_compute : l->on_compute;
+        for (const auto& [q, ri] : l->qctx->written) out.push_back({q->map + QSlot::kOutAt + 16 * ri, q->mem, q->rec()[ri].addr, 16, cmp});
+    }
     for (const Seg& s : l->segs)
         if (s.callee) query_readbacks(s.callee, out);
 }

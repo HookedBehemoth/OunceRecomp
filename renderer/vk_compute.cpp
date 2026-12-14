@@ -1182,6 +1182,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     if (indirect) pDispatchIndirect(cb, abuf, aoff);
     else pDispatch(cb, grid[0], grid[1], grid[2]);
     l->after_dispatch = true;
+    l->dirty |= List::DIRTY_COMPUTE;
     if (pstats_on()) pstat_after(cb, ps);
     if (passtime_on()) {
         PassLabel pl;
@@ -1252,6 +1253,7 @@ void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, Cmd
     const VkBufferCopy r{so, dof, size};
     pCopyBuffer(cb, sb, db, 1, &r);
     l->wait |= kAfterTransfer;
+    l->dirty |= List::DIRTY_XFER;
     bump(me().buf_ops[0]);
 }
 
@@ -1270,6 +1272,7 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     VkCommandBuffer cb = cmd(l);
     pFillBuffer(cb, db, dof, size, value);
     l->wait |= kAfterTransfer;
+    l->dirty |= List::DIRTY_XFER;
     bump(me().buf_ops[2]);
 }
 

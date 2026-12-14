@@ -71,8 +71,12 @@ struct Device {
     VkPhysicalDeviceFeatures features{};
     VkDevice device = VK_NULL_HANDLE;
     uint32_t queue_family = 0;
-    VkQueue queue = VK_NULL_HANDLE;   // (the one queue: every submit and present, under queue_mu)
+    VkQueue queue = VK_NULL_HANDLE;   // (graphics+compute queue: graphics submits, uploads, presents, under queue_mu)
     std::mutex queue_mu;
+    uint32_t compute_family = UINT32_MAX;
+    VkQueue compute_queue = VK_NULL_HANDLE;   // (dedicated async-compute queue, under compute_queue_mu)
+    std::mutex compute_queue_mu;
+    bool has_async_compute = false;
     bool nested_rendering = false;   // (M3a: VK_KHR_maintenance7: secondaries and inline commands in one dynamic rendering)
     bool memory_budget = false;      // (VK_EXT_memory_budget: the driver's heap budgets and usage; without it, estimated)
     // the window (none: presents clear an image of their own)
@@ -81,6 +85,20 @@ struct Device {
 };
 extern Device dev;
 extern PFN_vkGetInstanceProcAddr get_instance_proc;   // (vk_main.cpp: VMA's functions come from it)
+
+/// Share a buffer or image concurrently across the graphics and async-compute queue families when async compute is enabled
+inline void share_concurrent(VkBufferCreateInfo& bi, uint32_t fam[2]) {
+    if (dev.has_async_compute) {
+        fam[0] = dev.queue_family, fam[1] = dev.compute_family;
+        bi.sharingMode = VK_SHARING_MODE_CONCURRENT, bi.queueFamilyIndexCount = 2, bi.pQueueFamilyIndices = fam;
+    }
+}
+inline void share_concurrent(VkImageCreateInfo& ii, uint32_t fam[2]) {
+    if (dev.has_async_compute) {
+        fam[0] = dev.queue_family, fam[1] = dev.compute_family;
+        ii.sharingMode = VK_SHARING_MODE_CONCURRENT, ii.queueFamilyIndexCount = 2, ii.pQueueFamilyIndices = fam;
+    }
+}
 
 // ---- vk_vma.cpp: images and buffers in VMA's blocks ----
 struct Mem;   // (a VmaAllocation)
@@ -154,11 +172,11 @@ bool mapped_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer
 /// One of them destroyed and its memory freed (the GPU is past it)
 void mapped_buffer_free(VkBuffer buffer, VkDeviceMemory memory, MemOwner owner);
 
-// ---- vk_sync.cpp: the queue's timeline, NVN fences, the guest's submits ----
+// ---- vk_sync.cpp: the queues' timelines, NVN fences, the guest's submits ----
 bool sync_init();
-uint64_t sync_pushed();      // (timeline values sent)
-uint64_t sync_completed();   // (reached on the GPU)
-bool sync_wait_value(uint64_t value, uint64_t timeout_ns);
+uint64_t sync_pushed(bool on_compute = false);      // (timeline values sent)
+uint64_t sync_completed(bool on_compute = false);   // (reached on the GPU)
+bool sync_wait_value(uint64_t value, uint64_t timeout_ns, bool on_compute = false);
 /// A submission that signals the next timeline value, handed to the sender thread (submitted in value order); the value
 uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs = nullptr, uint32_t n = 0);
 /// The work handed to the sender and not submitted yet, submitted now (queue_mu held): before any other use of the queue
@@ -216,6 +234,7 @@ bool memory_one_copy(uint64_t gpu, uint64_t size);
 /// The uploaded pools' first copies and the ranges named by memory_upload since the last one, recorded just before a vkQueueSubmit2
 /// (sender thread): VK_NULL_HANDLE when nothing is due; its staging is released once timeline_value completes
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);
+bool memory_uploads_due();
 void memory_upload(uint64_t gpu, uint64_t size);   // (an UPLOADED pool's range, from its storage, before the next submission)
 void memory_stats(char* out, size_t cap);
 /// The storage (in the guest's memory) of the live uploaded and host-only pools: [0] uploaded, [1] host-only; their bytes,

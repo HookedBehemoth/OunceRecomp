@@ -24,18 +24,18 @@ struct UploadSlot {
 };
 struct Thread {
     // (its slots, at fixed addresses: kSlots of them in rotation, one more made whenever none can be reset because lists of
-    // more than kSlots frames ago are still alive on all the others)
-    std::vector<std::unique_ptr<CmdSlot>> slots;
-    CmdSlot* cur = nullptr;   // (the slot of the frame it recorded in last)
+    // more than kSlots frames ago are still alive on all the others; index 0 = graphics, 1 = async compute)
+    std::vector<std::unique_ptr<CmdSlot>> slots[2];
+    CmdSlot* cur[2] = {nullptr, nullptr};   // (the slot of the frame it recorded in last)
     VkCommandPool upload_pool = VK_NULL_HANDLE;
     UploadSlot uploads[kUploads];
     int next = 0;
     UploadSlot* open = nullptr;
-    int64_t aside = 0;   // (its part of st_aside_now)
+    int64_t aside[2] = {0, 0};   // (its part of st_aside_now)
     // (the most buffers one of its frames took, in this window of kWindow resets and in the one before: what its slots are
     // grown to at their reset, and what they are trimmed back to after a load's burst)
-    size_t win_bufs = 0, win_secs = 0, prev_bufs = 0, prev_secs = 0;
-    uint32_t resets = 0;
+    size_t win_bufs[2] = {0, 0}, win_secs[2] = {0, 0}, prev_bufs[2] = {0, 0}, prev_secs[2] = {0, 0};
+    uint32_t resets[2] = {0, 0};
 };
 thread_local Thread* self = nullptr;
 
@@ -44,10 +44,10 @@ std::atomic<int64_t> st_resets{0}, st_kept{0}, st_reset_waits{0}, st_reset_wait_
 // (a command pool has no byte size to ask the driver for: counts stand in for it. st_aside_now sums each thread's last take)
 std::atomic<int64_t> st_aside_now{0}, st_primaries{0}, st_secondaries{0}, st_upload_bufs{0}, st_trims{0}, st_trimmed{0};
 
-VkCommandPool make_pool(VkCommandPoolCreateFlags flags) {
+VkCommandPool make_pool(VkCommandPoolCreateFlags flags, uint32_t family) {
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pi.flags = flags;
-    pi.queueFamilyIndex = dev.queue_family;
+    pi.queueFamilyIndex = family;
     VkCommandPool p = VK_NULL_HANDLE;
     if (vkCreateCommandPool(dev.device, &pi, nullptr, &p) != VK_SUCCESS) {
         logf("direct: vkCreateCommandPool failed");
@@ -60,7 +60,7 @@ VkCommandPool make_pool(VkCommandPoolCreateFlags flags) {
 Thread& me() {
     if (!self) {
         self = new Thread;   // (kept for the process: a thread that records again finds its pools)
-        self->upload_pool = make_pool(VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
+        self->upload_pool = make_pool(VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, dev.queue_family);
         st_threads.fetch_add(1, std::memory_order_relaxed);
     }
     return *self;
@@ -112,22 +112,18 @@ size_t batch(size_t have, size_t need) { return std::max<size_t>({16, have / 2, 
 
 }  // namespace
 
-CmdSlot* cmd_slot_take() {
+CmdSlot* cmd_slot_take(bool on_compute) {
+    const int qi = (on_compute && dev.has_async_compute) ? 1 : 0;
     Thread& t = me();
     const uint64_t frame = present_count();
-    if (!t.cur || t.cur->frame != frame) {
-        if (t.cur) {   // (its last frame's use, into the window)
-            t.win_bufs = std::max(t.win_bufs, t.cur->used), t.win_secs = std::max(t.win_secs, t.cur->secs_used);
-            if (++t.resets % kWindow == 0) t.prev_bufs = t.win_bufs, t.prev_secs = t.win_secs, t.win_bufs = t.win_secs = 0;
+    if (!t.cur[qi] || t.cur[qi]->frame != frame) {
+        if (t.cur[qi]) {   // (its last frame's use, into the window)
+            t.win_bufs[qi] = std::max(t.win_bufs[qi], t.cur[qi]->used), t.win_secs[qi] = std::max(t.win_secs[qi], t.cur[qi]->secs_used);
+            if (++t.resets[qi] % kWindow == 0) t.prev_bufs[qi] = t.win_bufs[qi], t.prev_secs[qi] = t.win_secs[qi], t.win_bufs[qi] = t.win_secs[qi] = 0;
         }
-        // A slot can be reset once it was last recorded in kSlots frames ago or more (a list can reach the device two
-        // presents after it was begun) and no list holding its buffers is alive. The one used last among those is taken, so
-        // kSlots of them rotate. A slot with a list still alive is left as it is, with its buffers, until the list is gone:
-        // recording on in it without a reset grew its pool by a frame's buffers every frame, for as long as the game kept
-        // one list (a pause: 188,000 command buffers and 20 GB of the driver's memory in 30,000 presents).
         CmdSlot* s = nullptr;
         size_t aside = 0;
-        for (auto& c : t.slots) {
+        for (auto& c : t.slots[qi]) {
             if (c->frame != UINT64_MAX && c->frame + kSlots > frame) continue;
             if (c->live.load(std::memory_order_acquire) > 0) {
                 aside++;
@@ -136,31 +132,32 @@ CmdSlot* cmd_slot_take() {
             if (!s || (c->frame != UINT64_MAX && (s->frame == UINT64_MAX || c->frame > s->frame))) s = c.get();
         }
         if (aside) st_kept.fetch_add((int64_t)aside, std::memory_order_relaxed);
-        if ((int64_t)aside != t.aside) st_aside_now.fetch_add((int64_t)aside - t.aside, std::memory_order_relaxed), t.aside = (int64_t)aside;
+        if ((int64_t)aside != t.aside[qi]) st_aside_now.fetch_add((int64_t)aside - t.aside[qi], std::memory_order_relaxed), t.aside[qi] = (int64_t)aside;
         if (!s) {
-            t.slots.push_back(std::make_unique<CmdSlot>());
-            s = t.slots.back().get();
-            s->pool = make_pool(0);
+            t.slots[qi].push_back(std::make_unique<CmdSlot>());
+            s = t.slots[qi].back().get();
+            s->on_compute = (qi == 1);
+            s->pool = make_pool(0, qi == 1 ? dev.compute_family : dev.queue_family);
             st_slots.fetch_add(1, std::memory_order_relaxed);
-            if (t.slots.size() > kSlots) {
+            if (t.slots[qi].size() > kSlots) {
                 st_aside.fetch_add(1, std::memory_order_relaxed);
                 static std::atomic<int> told{0};
                 if (told++ < 30)
                     logf("direct: a command slot made at present %llu: this thread now has %zu, %zu of them set aside with a list "
-                         "of %d frames ago or more still alive", (unsigned long long)frame, t.slots.size(), aside, kSlots);
+                         "of %d frames ago or more still alive", (unsigned long long)frame, t.slots[qi].size(), aside, kSlots);
             }
         } else if (s->frame != UINT64_MAX) {
             const uint64_t v = s->value.load(std::memory_order_acquire);
-            if (v && sync_completed() < v) {
+            if (v && sync_completed(s->on_compute) < v) {
                 const auto t0 = clk::now();
-                sync_wait_value(v, UINT64_MAX);
+                sync_wait_value(v, UINT64_MAX, s->on_compute);
                 st_reset_waits.fetch_add(1, std::memory_order_relaxed);
                 st_reset_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(),
                                            std::memory_order_relaxed);
             }
-            const size_t need_bufs = std::max(t.win_bufs, t.prev_bufs), need_secs = std::max(t.win_secs, t.prev_secs);
+            const size_t need_bufs = std::max(t.win_bufs[qi], t.prev_bufs[qi]), need_secs = std::max(t.win_secs[qi], t.prev_secs[qi]);
             // (trimmed only once a whole window has been seen, so the need is a window's, not a burst's start)
-            const bool trimmed = t.resets >= kWindow &&
+            const bool trimmed = t.resets[qi] >= kWindow &&
                                  (trim(*s, s->bufs, need_bufs, st_primaries) | trim(*s, s->secs, need_secs, st_secondaries));
             vkResetCommandPool(dev.device, s->pool, trimmed ? VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT : 0);
             if (trimmed) st_trims.fetch_add(1, std::memory_order_relaxed);
@@ -173,10 +170,10 @@ CmdSlot* cmd_slot_take() {
             if (!s->secs.empty()) grow(*s, s->secs, need_secs, VK_COMMAND_BUFFER_LEVEL_SECONDARY);
         }
         s->frame = frame;
-        t.cur = s;
+        t.cur[qi] = s;
     }
-    t.cur->live.fetch_add(1, std::memory_order_acq_rel);
-    return t.cur;
+    t.cur[qi]->live.fetch_add(1, std::memory_order_acq_rel);
+    return t.cur[qi];
 }
 
 VkCommandBuffer cmd_buffer(CmdSlot* s) {

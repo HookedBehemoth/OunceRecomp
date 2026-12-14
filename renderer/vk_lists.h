@@ -180,6 +180,9 @@ struct List {
     uint32_t n_drawn = 0, n_mesh = 0, n_step_a = 0;   // (its draws drawn, skipped as mesh draws, skipped by step A: per pass in the log)
     Dep wait;                       // (barriers and transfers' dependencies waiting for the list's next command)
     bool after_dispatch = false;    // (kAfterDispatch waiting for the list's next command that is not a dispatch)
+    enum : uint8_t { DIRTY_GFX = 1, DIRTY_COMPUTE = 2, DIRTY_XFER = 4, DIRTY_ALL = 7 };
+    uint8_t dirty = DIRTY_ALL;      // (engines with unflushed writes since the last barrier; starts full for prior lists)
+    bool on_compute = false;        // (GPU_LIST_COMPUTE recorded on dev.compute_family for async compute)
     ListComp* cctx = nullptr;   // (M4a: made at its first compute state op)
     ListQuery* qctx = nullptr;  // (M5: made at its first counter or condition op)
     // (M4c: a job's task step, two plain secondaries of its slot holding the compute work of its task+mesh draws: the
@@ -202,6 +205,7 @@ void list_buffers(const List* l, std::vector<VkCommandBuffer>& out, std::vector<
 struct SubItem {
     const FrameOp* op = nullptr;
     VkCommandBuffer cb = VK_NULL_HANDLE;
+    bool on_compute = false;   // (cb was allocated from dev.compute_family)
 };
 /// The command buffers and frame-level ops a submission of l runs, in their order, its callees' in place (l ended)
 void list_items(const List* l, std::vector<SubItem>& out, std::vector<CmdSlot*>& slots, std::vector<DumpItem*>* dumps);

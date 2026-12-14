@@ -287,7 +287,10 @@ int shape(const nvn_texdesc& d, const FormatInfo& fi, Image& im, VkImageCreateIn
 /// An image of the transient pool: created and bound at its texture's storage offset (images_mu held exclusively).
 /// false: it does not fit there (its slot's bytes as the host told them, the pool, the alignment): a strict event
 bool pool_image(const VkImageCreateInfo& ci, Image& im, const nvn_tex* t) {
-    if (vkCreateImage(dev.device, &ci, nullptr, &im.image) != VK_SUCCESS) return false;
+    VkImageCreateInfo ii = ci;
+    uint32_t fam[2];
+    share_concurrent(ii, fam);
+    if (vkCreateImage(dev.device, &ii, nullptr, &im.image) != VK_SUCCESS) return false;
     VkMemoryRequirements req{};
     vkGetImageMemoryRequirements(dev.device, im.image, &req);
     const uint64_t off = t->gpu - pool.lo;

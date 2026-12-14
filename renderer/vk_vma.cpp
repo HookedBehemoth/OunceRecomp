@@ -73,8 +73,11 @@ bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner 
     ai.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     ai.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     ai.pUserData = (void*)(uintptr_t)(owner + 1);
+    VkImageCreateInfo ii = ci;
+    uint32_t fam[2];
+    share_concurrent(ii, fam);
     VmaAllocation a = nullptr;
-    if (vmaCreateImage(vma, &ci, &ai, &image, &a, nullptr) != VK_SUCCESS) return false;
+    if (vmaCreateImage(vma, &ii, &ai, &image, &a, nullptr) != VK_SUCCESS) return false;
     mem = (Mem*)a;
     account_vma(a, 1);
     object_made(1, "an image");
@@ -156,6 +159,8 @@ bool mem_pool_buffer_make(uint64_t lo) {
     bi.size = pool_bytes;
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    uint32_t fam[2];
+    share_concurrent(bi, fam);
     VkBuffer b = VK_NULL_HANDLE;
     if (vkCreateBuffer(dev.device, &bi, nullptr, &b) != VK_SUCCESS) return logf("direct: transient pool: no sparse buffer"), false;
     VkMemoryRequirements req{};
@@ -235,6 +240,8 @@ bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBu
     ai.usage = host_visible ? VMA_MEMORY_USAGE_AUTO_PREFER_HOST : VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     if (host_visible) ai.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     ai.pUserData = (void*)(uintptr_t)(owner + 1);
+    uint32_t fam[2];
+    share_concurrent(bi, fam);
     VmaAllocation a = nullptr;
     VmaAllocationInfo info{};
     if (vmaCreateBuffer(vma, &bi, &ai, &buffer, &a, &info) != VK_SUCCESS) return false;

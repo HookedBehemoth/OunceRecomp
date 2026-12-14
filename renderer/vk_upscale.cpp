@@ -83,6 +83,7 @@ extern "C" void gpu_upscale(void* list, const gpu_upscale_args* a) {
     const uint32_t gx = (a->dst_w + 7) / 8, gy = (a->dst_h + 7) / 8;
     pDispatch(cb, gx, gy, 1);
     l->after_dispatch = true;
+    l->dirty |= List::DIRTY_COMPUTE;
     compute_invalidate(l);   // (the bound compute program and the push data are this dispatch's now)
     draw_push_invalidate(l);
     if (passtime_on()) {

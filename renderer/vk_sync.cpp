@@ -49,8 +49,10 @@ namespace {
 using clk = std::chrono::steady_clock;
 constexpr int kFenceQueueShift = 40;   // (a fence: (queue index + 1) << 40 | its sequence number on that queue)
 
-VkSemaphore timeline = VK_NULL_HANDLE;
-std::atomic<uint64_t> sent{0};   // (the newest value given; its work is handed to the sender, perhaps not submitted yet)
+VkSemaphore timeline = VK_NULL_HANDLE;       // (graphics queue timeline)
+VkSemaphore cmp_timeline = VK_NULL_HANDLE;   // (async compute queue timeline)
+std::atomic<uint64_t> sent{0};               // (newest graphics timeline value given)
+std::atomic<uint64_t> cmp_sent{0};           // (newest async-compute timeline value given)
 
 enum class WaitBarrier : uint8_t { None = 0, VertexPipe = 1, Bottom = 2 };
 
@@ -60,8 +62,10 @@ struct Sub {
     size_t at = 0;
     std::vector<VkCommandBuffer> pending;   // (M4a: the command buffers run past and not sent yet: the next chunk)
     uint32_t chunks = 0;   // (sent so far)
-    WaitBarrier wait_next = WaitBarrier::None;   // (barrier scope needed before the next chunk after an event wait)
-    uint64_t last_value = 0;
+    bool cur_compute = false;                    // (queue family of s.pending: true -> dev.compute_queue)
+    WaitBarrier wait_next = WaitBarrier::None;   // (same-queue barrier scope needed before the next chunk)
+    uint64_t wait_gfx = 0, wait_cmp = 0;         // (cross-queue timeline semaphore waits for the next chunk)
+    uint64_t last_gfx = 0, last_cmp = 0;         // (newest timeline values on graphics and compute queues in this sub)
     uint64_t seq = 0;
     std::vector<uint64_t> wait_fences;   // (nvnQueueWaitSync before it: fences of other queues)
     clk::time_point held_since{};
@@ -77,14 +81,19 @@ struct Sub {
     nvn_tex tex{};
     int crop[4]{};
 };
+struct QueueVal {
+    uint64_t seq = 0, gfx = 0, cmp = 0;
+};
 struct Queue {
     uint64_t id = 0;
     uint32_t index = 0;
     uint64_t seq = 0;        // (submissions handed in)
     uint64_t seq_sent = 0;   // (submissions run and sent)
+    uint64_t last_gfx = 0, last_cmp = 0;   // (cumulative newest timeline values submitted on this NVN queue)
+    bool last_on_compute = false;          // (queue of the last chunk sent on this NVN queue)
     std::deque<Sub> subs;    // (not run yet: the first may be held at a wait)
     std::vector<uint64_t> wait_fences;   // (for the next submission)
-    std::deque<std::pair<uint64_t, uint64_t>> values;   // (seq -> timeline value of the recent ones, oldest first)
+    std::deque<QueueVal> values;   // (seq -> timeline values of the recent ones, oldest first)
 };
 thread_local uint64_t present_queue = 0;   // (gpu_present_queue's, for the present that follows on this thread)
 std::mutex mu;   // (the queues, their submissions, the event and report writes; queue_mu is taken inside it)
@@ -92,7 +101,12 @@ std::atomic<int64_t> st_finish_held{0};   // (finishes that waited for a held su
 std::condition_variable sent_cv;   // (a submission sent: CPU waits for a fence not sent yet)
 std::vector<Queue*> queues;   // (by index; never freed)
 std::unordered_map<uint64_t, Queue*> by_id;
-std::unordered_map<uint64_t, uint32_t> event_signal_loc;   // (mu: last NVNeventSignalLocation per event GPU address; CPU signal = TOP)
+struct EventSig {
+    bool on_compute = false;
+    uint64_t value = 0;
+    uint32_t location = NVN_EVENT_SIGNAL_LOCATION_BOTTOM;
+};
+std::unordered_map<uint64_t, EventSig> event_sigs;   // (mu: last signal per event GPU address; CPU signal = TOP)
 
 // counts since the last line (mu held, or atomic)
 int64_t st_chunks = 0, st_chunk_waits = 0, st_upload_waits_gpu = 0, st_cbs = 0, st_submits = 0, st_held = 0, st_waits_met = 0, st_signals = 0, st_reports = 0, st_resets = 0, st_fence_held = 0;
@@ -120,14 +134,14 @@ uint64_t fence_of(const Queue* q, uint64_t seq) { return (uint64_t)(q->index + 1
 
 /// The timeline value of a fence's submission once it is sent (mu held): true and the value, false while it is not sent.
 /// A sequence number older than the ones kept: its queue's oldest kept value bounds it
-bool fence_value(uint64_t fence, uint64_t& value) {
+bool fence_value(uint64_t fence, uint64_t& gfx_val, uint64_t& cmp_val) {
     const uint64_t qi = (fence >> kFenceQueueShift) - 1, seq = fence & ((1ull << kFenceQueueShift) - 1);
-    if (!fence || qi >= queues.size() || !seq) return value = 0, true;
+    if (!fence || qi >= queues.size() || !seq) return gfx_val = 0, cmp_val = 0, true;
     const Queue* q = queues[qi];
     if (seq > q->seq_sent) return false;
-    value = 0;
-    for (const auto& [s, v] : q->values)
-        if (s >= seq) return value = v, true;
+    gfx_val = 0, cmp_val = 0;
+    for (const QueueVal& qv : q->values)
+        if (qv.seq >= seq) return gfx_val = qv.gfx, cmp_val = qv.cmp, true;
     return true;   // (none kept: long done)
 }
 
@@ -139,11 +153,12 @@ bool event_wait_met(uint32_t have, uint32_t mode, uint32_t want) {
 // frame sent one by one took 4.2 ms). Each chunk's value is given when it is added, order_mu held from the first until
 // the hand-over, so no other submission (uploads) comes between their values (mu held)
 struct Chunk {
-    uint64_t wait = 0, value = 0;
+    uint64_t wait_gfx = 0, wait_cmp = 0, value = 0;
     size_t first = 0, n = 0;
 };
 struct Batch {
     std::unique_lock<std::mutex> lk;
+    bool on_compute = false;
     std::vector<Chunk> chunks;
     std::vector<VkCommandBuffer> cbs;
     WaitBarrier last_barrier = WaitBarrier::None;   // (non-None when cbs.back() is a wait barrier with no work after it)
@@ -157,14 +172,15 @@ std::mutex& order_mu = *new std::mutex;   // (the values given and the batch ope
 std::mutex& fifo_mu = *new std::mutex;    // (handed; held only to push or take)
 std::condition_variable& fifo_cv = *new std::condition_variable;
 struct Handed {
+    bool on_compute = false;
     std::vector<Chunk> chunks;
     std::vector<VkCommandBuffer> cbs;
 };
 std::deque<Handed>& handed = *new std::deque<Handed>;
 
-/// One handed-over batch as one vkQueueSubmit2 (queue_mu held)
+/// One handed-over batch as one vkQueueSubmit2 (graphics: queue_mu held; compute: compute_queue_mu taken here)
 void submit_handed(Handed& h) {
-    if (!h.chunks.empty()) {
+    if (!h.on_compute && !h.chunks.empty()) {
         const VkCommandBuffer sync_cb = memory_prepare_submit(h.chunks.back().value);
         if (sync_cb) {
             h.cbs.insert(h.cbs.begin() + (long)h.chunks[0].first, sync_cb);
@@ -173,30 +189,43 @@ void submit_handed(Handed& h) {
         }
     }
     const size_t k = h.chunks.size();
+    const VkSemaphore sig_sem = h.on_compute ? cmp_timeline : timeline;
+    constexpr VkPipelineStageFlags2 sig_stage = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     std::vector<VkSubmitInfo2> si(k, VkSubmitInfo2{VK_STRUCTURE_TYPE_SUBMIT_INFO_2});
-    std::vector<VkSemaphoreSubmitInfo> sem(2 * k, VkSemaphoreSubmitInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO});
+    std::vector<VkSemaphoreSubmitInfo> sigs(k, VkSemaphoreSubmitInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO});
+    std::vector<VkSemaphoreSubmitInfo> waits(2 * k, VkSemaphoreSubmitInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO});
     std::vector<VkCommandBufferSubmitInfo> cb(h.cbs.size(), VkCommandBufferSubmitInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO});
     for (size_t i = 0; i < cb.size(); i++) cb[i].commandBuffer = h.cbs[i];
     for (size_t i = 0; i < k; i++) {
         const Chunk& c = h.chunks[i];
-        VkSemaphoreSubmitInfo& sig = sem[2 * i];
-        sig.semaphore = timeline, sig.value = c.value, sig.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        sigs[i].semaphore = sig_sem, sigs[i].value = c.value, sigs[i].stageMask = sig_stage;
         si[i].commandBufferInfoCount = (uint32_t)c.n, si[i].pCommandBufferInfos = c.n ? cb.data() + c.first : nullptr;
-        si[i].signalSemaphoreInfoCount = 1, si[i].pSignalSemaphoreInfos = &sig;
-        if (c.wait) {   // (a value given before this one: never a wait before its signal in submission order)
-            VkSemaphoreSubmitInfo& w = sem[2 * i + 1];
-            w = sig, w.value = c.wait;
-            si[i].waitSemaphoreInfoCount = 1, si[i].pWaitSemaphoreInfos = &w;
+        si[i].signalSemaphoreInfoCount = 1, si[i].pSignalSemaphoreInfos = &sigs[i];
+        uint32_t nw = 0;
+        if (c.wait_gfx) {
+            VkSemaphoreSubmitInfo& w = waits[2 * i + nw++];
+            w.semaphore = timeline, w.value = c.wait_gfx, w.stageMask = sig_stage;
         }
+        if (c.wait_cmp && cmp_timeline) {
+            VkSemaphoreSubmitInfo& w = waits[2 * i + nw++];
+            w.semaphore = cmp_timeline, w.value = c.wait_cmp, w.stageMask = sig_stage;
+        }
+        if (nw) si[i].waitSemaphoreInfoCount = nw, si[i].pWaitSemaphoreInfos = &waits[2 * i];
     }
-    if (k) fault_submit_note("a batch", h.chunks.front().value, h.chunks.back().value, (uint32_t)k, (uint32_t)h.cbs.size(),
-                             h.cbs.empty() ? 0 : (uint64_t)h.cbs[0]);   // (HOOKSHOT_GPU_FAULT)
+    if (k && !h.on_compute) fault_submit_note("a batch", h.chunks.front().value, h.chunks.back().value, (uint32_t)k, (uint32_t)h.cbs.size(),
+                                              h.cbs.empty() ? 0 : (uint64_t)h.cbs[0]);   // (HOOKSHOT_GPU_FAULT)
     const auto t0 = clk::now();
-    const VkResult r = vkQueueSubmit2(dev.queue, (uint32_t)k, si.data(), VK_NULL_HANDLE);
+    VkResult r;
+    if (h.on_compute) {
+        std::lock_guard ck(dev.compute_queue_mu);
+        r = vkQueueSubmit2(dev.compute_queue, (uint32_t)k, si.data(), VK_NULL_HANDLE);
+    } else {
+        r = vkQueueSubmit2(dev.queue, (uint32_t)k, si.data(), VK_NULL_HANDLE);
+    }
     st_send_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
     st_send_n.fetch_add(1, std::memory_order_relaxed), st_batch_calls.fetch_add((int64_t)k, std::memory_order_relaxed);
     if (r != VK_SUCCESS) {
-        logf("direct: vkQueueSubmit2 of %zu chunks failed (VkResult %d)", k, (int)r);
+        logf("direct: vkQueueSubmit2 (%s) of %zu chunks failed (VkResult %d)", h.on_compute ? "compute" : "graphics", k, (int)r);
         if (r == VK_ERROR_DEVICE_LOST) device_lost("a batch submit");
     }
 }
@@ -214,10 +243,10 @@ void send_handed() {
     }
 }
 /// The work of values just given handed over (order_mu held: pushed in value order)
-void hand_over(std::vector<Chunk>&& chunks, std::vector<VkCommandBuffer>&& cbs) {
+void hand_over(bool on_compute, std::vector<Chunk>&& chunks, std::vector<VkCommandBuffer>&& cbs) {
     {
         std::lock_guard fl(fifo_mu);
-        handed.push_back({std::move(chunks), std::move(cbs)});
+        handed.push_back({on_compute, std::move(chunks), std::move(cbs)});
     }
     fifo_cv.notify_one();
 }
@@ -339,21 +368,32 @@ void gputime_poll() {
         }
     }
 }
-/// Pre-recorded command buffers holding scoped event-wait barriers (VertexPipe / Bottom), avoiding ALL_COMMANDS + MEMORY_READ|WRITE
-VkCommandBuffer wait_barrier_buffer(WaitBarrier kind) {
+/// Pre-recorded command buffers holding scoped event-wait barriers (graphics VertexPipe / Bottom, and async-compute)
+VkCommandBuffer wait_barrier_buffer(WaitBarrier kind, bool on_compute) {
     struct WaitCBs {
         VkCommandBuffer vertex = VK_NULL_HANDLE;
         VkCommandBuffer bottom = VK_NULL_HANDLE;
+        VkCommandBuffer compute = VK_NULL_HANDLE;
     };
     static const WaitCBs cbs = [] {
-        VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-        pi.queueFamilyIndex = dev.queue_family;
-        VkCommandPool pool;
-        vkCreateCommandPool(dev.device, &pi, nullptr, &pool);
-        VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-        ai.commandPool = pool, ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, ai.commandBufferCount = 2;
-        VkCommandBuffer raw[2]{};
-        vkAllocateCommandBuffers(dev.device, &ai, raw);
+        auto make_pool_cbs = [](uint32_t fam, uint32_t n, VkCommandBuffer* out) {
+            VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+            pi.queueFamilyIndex = fam;
+            VkCommandPool pool;
+            vkCreateCommandPool(dev.device, &pi, nullptr, &pool);
+            VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+            ai.commandPool = pool, ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, ai.commandBufferCount = n;
+            vkAllocateCommandBuffers(dev.device, &ai, out);
+        };
+        auto record = [](VkCommandBuffer c, const Dep& d) {
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            bi.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
+            vkBeginCommandBuffer(c, &bi);
+            record_dep(c, d);
+            vkEndCommandBuffer(c);
+        };
+        VkCommandBuffer gfx[2]{};
+        make_pool_cbs(dev.queue_family, 2, gfx);
         constexpr VkPipelineStageFlags2 kAllWork =
             VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         constexpr VkAccessFlags2 kDataReadWrite =
@@ -363,41 +403,48 @@ VkCommandBuffer wait_barrier_buffer(WaitBarrier kind) {
             VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
             VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT |
             VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
-        auto record = [](VkCommandBuffer c, const Dep& d) {
-            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-            bi.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
-            vkBeginCommandBuffer(c, &bi);
-            record_dep(c, d);
-            vkEndCommandBuffer(c);
-        };
-        record(raw[0], Dep{VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_2_PRE_RASTERIZATION_SHADERS_BIT,
+        record(gfx[0], Dep{VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_2_PRE_RASTERIZATION_SHADERS_BIT,
                            kAllWork, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, kDataReadWrite, 0});
-        record(raw[1], Dep{kAllWork, kAllWork,
+        record(gfx[1], Dep{kAllWork, kAllWork,
                            VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
                                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
                            kDataReadWrite, 0});
-        object_made(2, "the event wait's barrier command buffers");
-        return WaitCBs{raw[0], raw[1]};
+        VkCommandBuffer cmp = VK_NULL_HANDLE;
+        if (dev.has_async_compute) {
+            make_pool_cbs(dev.compute_family, 1, &cmp);
+            constexpr VkPipelineStageFlags2 kCmpStages =
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+            constexpr VkAccessFlags2 kCmpAccess =
+                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_UNIFORM_READ_BIT |
+                VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            record(cmp, Dep{kCmpStages, kCmpStages, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCmpAccess, 0});
+        }
+        object_made(dev.has_async_compute ? 3 : 2, "the event wait's barrier command buffers");
+        return WaitCBs{gfx[0], gfx[1], cmp};
     }();
+    if (on_compute) return cbs.compute;
     return kind == WaitBarrier::VertexPipe ? cbs.vertex : cbs.bottom;
 }
-/// A chunk into the batch: with the chunk before it in one submit info (its value theirs), unless it waits for a value (a
-/// fence, an upload); after an event wait a scoped barrier first, deduplicated if the batch already ends in one
-uint64_t batch_add(uint64_t wait_value, WaitBarrier barrier, const VkCommandBuffer* cbs, uint32_t n) {
-    if (!batch.lk.owns_lock()) batch.lk = std::unique_lock<std::mutex>(order_mu);
-    if (batch.chunks.empty() || wait_value) {
-        const uint64_t v = sent.load(std::memory_order_relaxed) + 1;
-        batch.chunks.push_back({wait_value, v, batch.cbs.size(), 0});
-        sent.store(v, std::memory_order_release);
-        if (wait_value) batch.last_barrier = WaitBarrier::None;
+void batch_flush();
+/// A chunk into the batch: with the chunk before it in one submit info (its value theirs), unless it waits for a value
+/// or switches between graphics and async-compute queues
+uint64_t batch_add(bool on_compute, uint64_t wait_gfx, uint64_t wait_cmp, WaitBarrier barrier, const VkCommandBuffer* cbs, uint32_t n) {
+    if (batch.lk.owns_lock() && !batch.chunks.empty() && batch.on_compute != on_compute) batch_flush();
+    if (!batch.lk.owns_lock()) batch.lk = std::unique_lock<std::mutex>(order_mu), batch.on_compute = on_compute;
+    if (batch.chunks.empty() || wait_gfx || wait_cmp) {
+        auto& ctr = on_compute ? cmp_sent : sent;
+        const uint64_t v = ctr.load(std::memory_order_relaxed) + 1;
+        batch.chunks.push_back({wait_gfx, wait_cmp, v, batch.cbs.size(), 0});
+        ctr.store(v, std::memory_order_release);
+        if (wait_gfx || wait_cmp) batch.last_barrier = WaitBarrier::None;
     }
     Chunk& c = batch.chunks.back();
     if (barrier != WaitBarrier::None) {
         if (batch.last_barrier == WaitBarrier::None) {
-            batch.cbs.push_back(wait_barrier_buffer(barrier)), c.n++;
+            batch.cbs.push_back(wait_barrier_buffer(barrier, on_compute)), c.n++;
             batch.last_barrier = barrier;
         } else if (barrier > batch.last_barrier) {
-            batch.cbs.back() = wait_barrier_buffer(barrier);
+            batch.cbs.back() = wait_barrier_buffer(barrier, on_compute);
             batch.last_barrier = barrier;
         }
     }
@@ -412,7 +459,7 @@ void batch_flush() {
     if (!batch.lk.owns_lock()) return;
     const auto t0 = clk::now();
     const size_t k = batch.chunks.size();
-    if (gt.on && k) {   // (M6a: the batch's two timestamps, first and last; slots taken in hand-over order, the queue's)
+    if (gt.on && k && !batch.on_compute) {   // (M6a: the batch's two timestamps, first and last; graphics queue only)
         const uint32_t slot = gputime_slot(0);
         batch.cbs.insert(batch.cbs.begin() + (long)batch.chunks[0].first, gt.start[slot]);
         batch.chunks[0].n++;
@@ -420,7 +467,15 @@ void batch_flush() {
         batch.cbs.insert(batch.cbs.begin() + (long)(batch.chunks[k - 1].first + batch.chunks[k - 1].n), gt.end[slot]);
         batch.chunks[k - 1].n++;
     }
-    if (k) hand_over(std::move(batch.chunks), std::move(batch.cbs));
+    if (k && batch.on_compute && memory_uploads_due()) {
+        // Pending CPU uploads run on the graphics queue; queue an upload-only graphics batch first (in strict sent order)
+        // and make the async-compute batch wait on it via timeline semaphore.
+        const uint64_t uv = sent.load(std::memory_order_relaxed) + 1;
+        sent.store(uv, std::memory_order_release);
+        hand_over(false, {Chunk{0, 0, uv, 0, 0}}, {});
+        batch.chunks[0].wait_gfx = std::max(batch.chunks[0].wait_gfx, uv);
+    }
+    if (k) hand_over(batch.on_compute, std::move(batch.chunks), std::move(batch.cbs));
     batch.chunks.clear(), batch.cbs.clear(), batch.last_barrier = WaitBarrier::None;
     batch.lk.unlock();
     if (in_cpu_signal) st_sig_flush_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), st_sig_flush_n++;
@@ -430,18 +485,25 @@ void batch_flush() {
 /// for its fences (nvnQueueWaitSync) and the texture uploads; a chunk after an event wait for everything sent before it
 void send_chunk(Queue& q, Sub& s, bool last) {
     if (s.pending.empty() && !last) return;
-    uint64_t wait_value = 0;   // (one timeline: the newest of the values orders them all)
-    if (!s.chunks)
+    uint64_t wait_gfx = s.wait_gfx, wait_cmp = s.wait_cmp;
+    if (!s.chunks) {
         for (uint64_t f : s.wait_fences) {
-            uint64_t v = 0;
-            fence_value(f, v);
-            wait_value = std::max(wait_value, v);
+            uint64_t gv = 0, cv = 0;
+            fence_value(f, gv, cv);
+            wait_gfx = std::max(wait_gfx, gv), wait_cmp = std::max(wait_cmp, cv);
         }
-    if (s.wait_next != WaitBarrier::None) st_chunk_waits++;
+        if (s.cur_compute && q.last_gfx) wait_gfx = std::max(wait_gfx, q.last_gfx);
+        if (!s.cur_compute && q.last_cmp) wait_cmp = std::max(wait_cmp, q.last_cmp);
+    }
+    if (last && s.pending.empty() && !wait_gfx && !wait_cmp && (s.last_gfx || s.last_cmp)) {
+        s.wait_next = WaitBarrier::None;
+        return;
+    }
+    if (s.wait_next != WaitBarrier::None || wait_gfx || wait_cmp) st_chunk_waits++;
     {   // (A-rt: the uploads of textures registered before it; one wait per new upload, mu held)
         static uint64_t waited = 0;
         const uint64_t up = upload_value();
-        if (up > waited) wait_value = std::max(wait_value, up), waited = up, st_upload_waits_gpu++;
+        if (up > waited) wait_gfx = std::max(wait_gfx, up), waited = up, st_upload_waits_gpu++;
     }
     {   // (debug.sublog=<present>: the chunks sent while that present is the newest, in their order)
         static const int64_t at = [] {
@@ -450,8 +512,9 @@ void send_chunk(Queue& q, Sub& s, bool last) {
         }();
         if (at >= 0 && (int64_t)present_count() == at) {
             char b[600];
-            int k = std::snprintf(b, sizeof b, "direct: sublog present %lld: queue %u seq %llu chunk %u%s%s: %zu command buffers (%zu of %zu items), lists:",
-                                  (long long)at, q.index, (unsigned long long)s.seq, s.chunks, s.wait_next != WaitBarrier::None ? " after a wait" : "", last ? " last" : "",
+            int k = std::snprintf(b, sizeof b, "direct: sublog present %lld: queue %u seq %llu chunk %u%s%s%s: %zu command buffers (%zu of %zu items), lists:",
+                                  (long long)at, q.index, (unsigned long long)s.seq, s.chunks, s.cur_compute ? " [compute]" : "",
+                                  s.wait_next != WaitBarrier::None ? " after a wait" : "", last ? " last" : "",
                                   s.pending.size(), s.at, s.items.size());
             for (const List* l : s.lists)
                 if (k < 540) k += std::snprintf(b + k, sizeof b - k, " %u/%#llx", l->info.kind, (unsigned long long)l->info.lr);
@@ -460,19 +523,25 @@ void send_chunk(Queue& q, Sub& s, bool last) {
     }
     st_age_sent[std::min<uint64_t>(present_count() - std::min(present_count(), s.frame), 3)].fetch_add(1, std::memory_order_relaxed);
     const WaitBarrier bar = !s.pending.empty() ? s.wait_next : WaitBarrier::None;
-    s.last_value = batch_add(wait_value, bar, s.pending.data(), (uint32_t)s.pending.size());
-    if (s.wait_next != WaitBarrier::None && s.pending.empty()) return;   // (nothing after the wait yet: the barrier goes with the next chunk)
+    const uint64_t val = batch_add(s.cur_compute, wait_gfx, wait_cmp, bar, s.pending.data(), (uint32_t)s.pending.size());
+    if (s.cur_compute) s.last_cmp = val;
+    else s.last_gfx = val;
+    if (s.wait_next != WaitBarrier::None && s.pending.empty()) {
+        s.wait_gfx = 0, s.wait_cmp = 0;
+        return;   // (nothing after the wait yet: the barrier goes with the next chunk)
+    }
     st_cbs += (int64_t)s.pending.size(), st_chunks++;
     s.pending.clear();
     s.chunks++;
     s.wait_next = WaitBarrier::None;
+    s.wait_gfx = 0, s.wait_cmp = 0;
 }
 
 /// A submission's command buffers and ops from where it stopped; false: held at a wait not met (mu held). moved: it got on
 bool run(Queue& q, Sub& s, bool& moved) {
     for (uint64_t f : s.wait_fences) {
-        uint64_t v;
-        if (!s.chunks && !fence_value(f, v)) {
+        uint64_t gv, cv;
+        if (!s.chunks && !fence_value(f, gv, cv)) {
             if (!s.held) st_fence_held++;
             return false;
         }
@@ -480,6 +549,13 @@ bool run(Queue& q, Sub& s, bool& moved) {
     for (; s.at < s.items.size(); s.at++, moved = true) {
         const SubItem& it = s.items[s.at];
         if (it.cb) {
+            if (it.on_compute != s.cur_compute) {
+                if (!s.pending.empty()) send_chunk(q, s, false);
+                if (it.on_compute && s.last_gfx) s.wait_gfx = std::max(s.wait_gfx, s.last_gfx);
+                if (!it.on_compute && s.last_cmp) s.wait_cmp = std::max(s.wait_cmp, s.last_cmp);
+                s.wait_next = WaitBarrier::None;
+                s.cur_compute = it.on_compute;
+            }
             s.pending.push_back(it.cb);
             continue;
         }
@@ -494,7 +570,10 @@ bool run(Queue& q, Sub& s, bool& moved) {
                 v += old;
             }
             nvn_gpu_write(o.addr, &v, 4);
-            event_signal_loc[o.addr] = o.location;
+            const bool sig_cmp = s.cur_compute;
+            const uint64_t sv = sig_cmp ? (s.last_cmp ? s.last_cmp : (q.last_cmp ? q.last_cmp : cmp_sent.load(std::memory_order_relaxed)))
+                                        : (s.last_gfx ? s.last_gfx : (q.last_gfx ? q.last_gfx : sent.load(std::memory_order_relaxed)));
+            event_sigs[o.addr] = {sig_cmp, sv, o.location};
             st_signals++;
             break;
         }
@@ -508,13 +587,27 @@ bool run(Queue& q, Sub& s, bool& moved) {
             }
             st_waits_met++;
             s.wait_held = false;
-            const auto it_loc = event_signal_loc.find(o.addr);
-            const uint32_t loc = it_loc != event_signal_loc.end() ? it_loc->second : (uint32_t)NVN_EVENT_SIGNAL_LOCATION_BOTTOM;
-            const WaitBarrier need = loc == NVN_EVENT_SIGNAL_LOCATION_TOP ? WaitBarrier::None
-                                   : loc == NVN_EVENT_SIGNAL_LOCATION_VERTEX_PIPE ? WaitBarrier::VertexPipe
-                                   : WaitBarrier::Bottom;
-            if (need != WaitBarrier::None) {
-                send_chunk(q, s, false);
+            const auto it_sig = event_sigs.find(o.addr);
+            bool next_cmp = s.cur_compute;
+            for (size_t j = s.at + 1; j < s.items.size(); j++)
+                if (s.items[j].cb) { next_cmp = s.items[j].on_compute; break; }
+            const EventSig sig = it_sig != event_sigs.end() ? it_sig->second : EventSig{next_cmp, 0, NVN_EVENT_SIGNAL_LOCATION_BOTTOM};
+            if (sig.location == NVN_EVENT_SIGNAL_LOCATION_TOP) break;
+            send_chunk(q, s, false);
+            if (next_cmp != s.cur_compute) {
+                if (next_cmp && s.last_gfx) s.wait_gfx = std::max(s.wait_gfx, s.last_gfx);
+                if (!next_cmp && s.last_cmp) s.wait_cmp = std::max(s.wait_cmp, s.last_cmp);
+                s.wait_next = WaitBarrier::None;
+                s.cur_compute = next_cmp;
+            }
+            if (sig.on_compute != s.cur_compute) {
+                // Cross-queue wait: synchronize via the other queue's timeline semaphore (no full barrier on this queue).
+                if (sig.on_compute) s.wait_cmp = std::max(s.wait_cmp, sig.value);
+                else s.wait_gfx = std::max(s.wait_gfx, sig.value);
+            } else {
+                const WaitBarrier need = (!s.cur_compute && sig.location == NVN_EVENT_SIGNAL_LOCATION_VERTEX_PIPE)
+                                             ? WaitBarrier::VertexPipe
+                                             : WaitBarrier::Bottom;
                 if (need > s.wait_next) s.wait_next = need;
             }
             break;
@@ -552,12 +645,19 @@ void progress() {
                 }
                 const bool dumped = dump_claim(s.dumps, s.frame);
                 send_chunk(*q, s, true);   // (the last, even with no command buffer: its value is the submission's fence)
-                const uint64_t v = s.last_value;
-                for (CmdSlot* c : s.slots) cmd_slot_sent(c, v);
-                if (!s.readbacks.empty()) readback_add(v, std::move(s.readbacks));
-                if (dumped) dump_sent(v);
+                for (CmdSlot* c : s.slots) cmd_slot_sent(c, c->on_compute ? s.last_cmp : s.last_gfx);
+                if (!s.readbacks.empty()) {
+                    std::vector<ReadbackItem> gfx_rb, cmp_rb;
+                    for (const ReadbackItem& r : s.readbacks) (r.on_compute ? cmp_rb : gfx_rb).push_back(r);
+                    if (!gfx_rb.empty()) readback_add(s.last_gfx, std::move(gfx_rb), false);
+                    if (!cmp_rb.empty()) readback_add(s.last_cmp, std::move(cmp_rb), true);
+                }
+                if (dumped) dump_sent(s.last_gfx);
                 q->seq_sent = s.seq;
-                q->values.push_back({s.seq, v});
+                if (s.last_gfx > q->last_gfx) q->last_gfx = s.last_gfx;
+                if (s.last_cmp > q->last_cmp) q->last_cmp = s.last_cmp;
+                q->last_on_compute = s.cur_compute;
+                q->values.push_back({s.seq, q->last_gfx, q->last_cmp});
                 while (q->values.size() > 64) q->values.pop_front();
                 for (List* l : s.lists) list_unref(l);
                 q->subs.pop_front();
@@ -581,19 +681,28 @@ uint64_t nvn_pushed() { return sync_pushed(); }
 uint64_t nvn_replayed() { return sync_completed(); }
 int nvn_wait(uint64_t fence, uint64_t timeout_ns) {
     const auto t0 = clk::now();
-    uint64_t value = 0;
+    uint64_t gfx_v = 0, cmp_v = 0;
     {
         std::unique_lock lk(mu);
-        if (!fence_value(fence, value)) {
+        if (!fence_value(fence, gfx_v, cmp_v)) {
             if (!timeout_ns) return 0;
             const auto until = t0 + std::chrono::nanoseconds(std::min<uint64_t>(timeout_ns, 3600ull * 1000000000ull));
-            if (!sent_cv.wait_until(lk, until, [&] { return fence_value(fence, value); })) return 0;
+            if (!sent_cv.wait_until(lk, until, [&] { return fence_value(fence, gfx_v, cmp_v); })) return 0;
         }
     }
-    if (!value || sync_completed() >= value) return readback_drain(), 1;
+    const bool gfx_done = !gfx_v || sync_completed(false) >= gfx_v;
+    const bool cmp_done = !cmp_v || sync_completed(true) >= cmp_v;
+    if (gfx_done && cmp_done) return readback_drain(), 1;
     if (!timeout_ns) return 0;
-    const uint64_t spent = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
-    const bool ok = sync_wait_value(value, timeout_ns > spent ? timeout_ns - spent : 0);
+    bool ok = true;
+    if (!gfx_done) {
+        const uint64_t spent = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
+        ok = sync_wait_value(gfx_v, timeout_ns > spent ? timeout_ns - spent : 0, false);
+    }
+    if (ok && !cmp_done) {
+        const uint64_t spent = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
+        ok = sync_wait_value(cmp_v, timeout_ns > spent ? timeout_ns - spent : 0, true);
+    }
     if (ok) readback_drain();
     st_cpu_waits.fetch_add(1, std::memory_order_relaxed);
     st_cpu_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
@@ -618,14 +727,16 @@ void nvn_finish() {
             }
         }
     }
-    const uint64_t v = sent.load(std::memory_order_acquire);
-    if (v) sync_wait_value(v, UINT64_MAX);
+    const uint64_t gv = sent.load(std::memory_order_acquire);
+    const uint64_t cv = cmp_sent.load(std::memory_order_acquire);
+    if (gv) sync_wait_value(gv, UINT64_MAX, false);
+    if (cv) sync_wait_value(cv, UINT64_MAX, true);
     readback_drain();
 }
 void nvn_event_signal(uint64_t gpu, uint32_t) {   // (the host wrote the value: the queues held at waits may go on)
     st_cpu_signals.fetch_add(1, std::memory_order_relaxed);
     auto lk = lock_mu();
-    event_signal_loc[gpu] = NVN_EVENT_SIGNAL_LOCATION_TOP;
+    event_sigs[gpu] = {false, 0, NVN_EVENT_SIGNAL_LOCATION_TOP};
     in_cpu_signal = true;
     progress();
     in_cpu_signal = false;
@@ -679,23 +790,31 @@ bool sync_init() {
         logf("direct: no timeline semaphore");
         return false;
     }
+    if (dev.has_async_compute && vkCreateSemaphore(dev.device, &si, nullptr, &cmp_timeline) != VK_SUCCESS) {
+        logf("direct: no async compute timeline semaphore");
+        return false;
+    }
     os_thread_release(os_thread_start([](void*) { sender_main(); }, nullptr, 0, "direct sender"));
     readback_init();
     atexit(sender_drain_at_exit);
     return true;
 }
 void sync_send_handed() { send_handed(); }
-uint64_t sync_pushed() { return sent.load(std::memory_order_acquire); }
+uint64_t sync_pushed(bool on_compute) { return (on_compute ? cmp_sent : sent).load(std::memory_order_acquire); }
 VkSemaphore timeline_semaphore() { return timeline; }
-uint64_t sync_completed() {
+uint64_t sync_completed(bool on_compute) {
+    VkSemaphore sem = on_compute ? cmp_timeline : timeline;
+    if (!sem) return UINT64_MAX;
     uint64_t v = 0;
-    vkGetSemaphoreCounterValue(dev.device, timeline, &v);
+    vkGetSemaphoreCounterValue(dev.device, sem, &v);
     return v;
 }
-bool sync_wait_value(uint64_t value, uint64_t timeout_ns) {
+bool sync_wait_value(uint64_t value, uint64_t timeout_ns, bool on_compute) {
+    VkSemaphore sem = on_compute ? cmp_timeline : timeline;
+    if (!sem || !value) return true;
     VkSemaphoreWaitInfo wi{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
     wi.semaphoreCount = 1;
-    wi.pSemaphores = &timeline;
+    wi.pSemaphores = &sem;
     wi.pValues = &value;
     const VkResult r = vkWaitSemaphores(dev.device, &wi, timeout_ns);
     if (r == VK_ERROR_DEVICE_LOST) device_lost("a timeline wait");   // (at once: no further submits)
@@ -705,7 +824,7 @@ uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs, uint32_t n) 
     std::lock_guard ok(order_mu);
     const uint64_t v = sent.load(std::memory_order_relaxed) + 1;
     sent.store(v, std::memory_order_release);
-    hand_over({Chunk{wait_value, v, 0, n}}, std::vector<VkCommandBuffer>(cbs, cbs + n));
+    hand_over(false, {Chunk{wait_value, 0, v, 0, n}}, std::vector<VkCommandBuffer>(cbs, cbs + n));
     return v;
 }
 
@@ -770,6 +889,8 @@ extern "C" void gpu_submit(uint64_t queue, void* const* lists, uint32_t n) {
         list_items(l, s.items, s.slots, dump_recording() ? &s.dumps : nullptr);
     }
     s.frame = present_count();
+    for (const SubItem& it : s.items)
+        if (it.cb) { s.cur_compute = it.on_compute; break; }
     if (dlist_enabled()) dlist_submit(queue, s.lists);   // (debug.dlist)
     {
         auto lk = lock_mu();

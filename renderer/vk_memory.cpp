@@ -275,6 +275,8 @@ VkBuffer make_region_buffer(uint64_t size) {
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = size;
     bi.usage = kRegionUsage | query_window_usage();
+    uint32_t fam[2];
+    share_concurrent(bi, fam);
     VkBuffer b = VK_NULL_HANDLE;
     return vkCreateBuffer(dev.device, &bi, nullptr, &b) == VK_SUCCESS ? b : VK_NULL_HANDLE;
 }
@@ -815,6 +817,10 @@ bool memory_one_copy(uint64_t gpu, uint64_t size) {
     std::lock_guard lk(mu);
     const PoolRec* p = pool_holding(gpu);
     return p && nvn_pool_class_one_copy(p->cls) && gpu - p->gpu + size <= p->size;
+}
+
+bool memory_uploads_due() {
+    return state.load(std::memory_order_acquire) == 1 && copies_due.load(std::memory_order_acquire);
 }
 
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {

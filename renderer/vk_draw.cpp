@@ -2035,6 +2035,8 @@ void draw_window_table_init() {
         bi.flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
         bi.size = (4ull << 30) - (64ull << 10);
         bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+        uint32_t fam[2];
+        share_concurrent(bi, fam);
         VkBuffer nb;
         if (vkCreateBuffer(dev.device, &bi, nullptr, &nb) == VK_SUCCESS) {
             VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
