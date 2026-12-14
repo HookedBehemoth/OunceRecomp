@@ -17,6 +17,8 @@
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ShadingRateImage.h"
 #include "agl/agl_Layer.h"
+#include "agl/agl_PrimitiveDraw.h"
+#include "sead/sead_Frustum.h"
 
 namespace gsys {
 
@@ -382,7 +384,7 @@ void ColorCopyPass::EndView(const ColorCopyEvent& event) {
     CopyTarget(*pCopy, event, viewSlot);
     const agl::ViewportBounds& bounds = event.pView->pCameraHolder->viewport.bounds;
     const f32 size[2] = {bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
-    if (pEnd->pDraw->IsDrawn(viewSlot)) DrawColorCopyEnd(pEnd->pDraw, *event.pHolder, viewSlot, size);
+    if (pEnd->pDraw->IsDrawn(viewSlot)) pEnd->pDraw->Draw(*event.pHolder, viewSlot, size);
     endEvent.Wait(*event.pHolder);
 
     TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
@@ -418,6 +420,58 @@ void ColorCopyPass::Handle(const ColorCopyEvent& event) {
         case ColorCopyEvent::Phase_End: return EndView(event);
         default: return;
     }
+}
+
+void ColorCopyPass::Markers::Draw(agl::DrawHolder& holder, u32 viewSlot, const f32 (&size)[2]) {
+    constexpr nn::util::Float4 kColors[] = {{1.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 1.0f},
+                                            {1.0f, 0.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 1.0f, 1.0f}};
+    constexpr s32 kColorCount = sizeof(kColors) / sizeof(kColors[0]);
+    constexpr f32 kHalfLength = 0.04f;
+    constexpr f32 kLineWidth = 3.0f;
+    constexpr f32 kFirstBar = 0.975f;
+    constexpr f32 kBarStep = -0.05f;
+    constexpr f32 kBarWidth = 2.0f;
+    constexpr f32 kBarHeight = 0.05f;
+    const View& view = GetView(viewSlot);
+    if (view.count < 1 || (isDrawn & 1) == 0) return;
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    agl::record::Apply(state, holder);
+    nn::util::Float4 colors[kColorCount];
+    for (s32 i = 0; i < kColorCount; i++) colors[i] = kColors[i];
+
+    nn::os::LockMutex(&mutex);
+    const nn::util::MatrixRowMajor4x3f& identity = sead::Frustum::kIdentity43;
+    const nn::util::MatrixRowMajor4x4f& identityProjection = sead::Frustum::kIdentity44;
+    const f32 halfWidth = kHalfLength / (size[0] / size[1]);   // (as long as the vertical half, on the screen)
+    f32 barY = kFirstBar;
+    s32 colorIndex = 0;
+    for (s32 i = 0; i < view.count; i++) {
+        const Marker& marker = *view.ppMarkers[i];
+        const f32 x = nn::util::math::fma(marker.position.x, 2.0f, -1.0f);
+        const f32 y = nn::util::math::fma(-marker.position.y, 2.0f, 1.0f);
+        agl::record::SetImmMatrices(holder, identity, identityProjection);
+        const nn::util::Float4& color = colors[colorIndex];
+        agl::record::DrawImmLine(kLineWidth, holder, {x - halfWidth, y, 0.0f}, {halfWidth + x, y + 0.0f, 0.0f}, color);
+        agl::record::DrawImmLine(kLineWidth, holder, {x, y + -kHalfLength, 0.0f}, {x + 0.0f, y + kHalfLength, 0.0f}, color);
+        nn::util::MatrixRowMajor4x3f bar = identity;
+        bar.m[0][0] = kBarWidth;
+        bar.m[0][1] = 0.0f;
+        bar.m[0][3] = 0.0f;
+        bar.m[1][0] = 0.0f;
+        bar.m[1][1] = kBarHeight;
+        bar.m[1][3] = barY;
+        bar.m[2][0] = 0.0f;
+        bar.m[2][1] = 0.0f;
+        bar.m[2][3] = 0.0f;
+        agl::record::DrawColorSphere(holder, color, bar, identityProjection);
+        // (the game makes the marker's text here, which nothing shows)
+        barY += kBarStep;
+        colorIndex = (colorIndex + 1) % kColorCount;
+    }
+    nn::os::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

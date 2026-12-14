@@ -222,22 +222,36 @@ struct ColorCopyPass {
     };
     /// Points of the picture that are marked with lines and text, by the view
     struct Markers {
+        /// A marked point (the picked one: its text, "[PickPos]...", is made and not shown)
+        struct Marker {
+            u8 reserved00[0xc] = {};
+            nn::util::Float2 position{};     // +0x0c: in the picture, 0..1 from its top left
+        };
         struct View {
             u8 reserved000[0x138] = {};
             s32 count = 0;                   // +0x138
-            u8 reserved13c[0x158 - 0x13c] = {};
+            u8 reserved13c[4] = {};
+            Marker** ppMarkers = nullptr;    // +0x140
+            u8 reserved148[0x158 - 0x148] = {};
         };
+        static_assert(NN_OFFSETOF(View, ppMarkers) == 0x140);
         static_assert(sizeof(View) == 0x158);
 
         u8 reserved00[8] = {};
         u32 viewCount = 0;                   // +0x08
         u8 reserved0c[4] = {};
         View* pViews = nullptr;              // +0x10
-        u8 reserved18[0x49 - 0x18] = {};
+        u8 reserved18[0x10] = {};
+        nn::os::MutexType mutex;             // +0x28
+        u8 reserved48 = 0;
         u8 isDrawn = 0;                      // +0x49: bit 0
 
-        bool IsDrawn(u32 viewSlot) const { return (isDrawn & 1) != 0 && pViews[viewSlot < viewCount ? viewSlot : 0].count > 0; }
+        bool IsDrawn(u32 viewSlot) const { return (isDrawn & 1) != 0 && GetView(viewSlot).count > 0; }
+        const View& GetView(u32 viewSlot) const { return pViews[viewSlot < viewCount ? viewSlot : 0]; }
+        /// The view's markers as crosses in the picture of the size, each with a bar of its colour down the left side
+        GUEST_REPLACE(color_copy_end_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, const f32 (&size)[2]);
     };
+    static_assert(NN_OFFSETOF(Markers, mutex) == 0x28);
     static_assert(NN_OFFSETOF(Markers, isDrawn) == 0x49);
     struct EndObject {
         u8 reserved00[8] = {};
