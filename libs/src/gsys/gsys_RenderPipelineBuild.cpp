@@ -403,14 +403,14 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
 
     // The pipeline's own group and unit (its three shapes: their names, state classes and keys)
     ModelGroupCreateArg groupArg;
-    groupArg.unk00 = 0x40;
+    groupArg.nodeCapacity = 0x40;
     groupArg.viewCount = args.viewCount;
-    groupArg.unk08 = 1;
-    groupArg.unk09 = 0;
-    groupArg.unk0a = 1;
+    groupArg.sharesRecord = 1;
+    groupArg.flagBit1 = 0;
+    groupArg.flagBit2 = 1;
     groupArg.hasModelBit = 1;
-    groupArg.unk10 = 0;
-    groupArg.unk18 = 0xff;
+    groupArg.value78 = 0;
+    groupArg.copyCount = 0xff;
     groupArg.queueSet13 = 0;
     const char* pGroupName = engine::pEmptyString;
     pObject3300 = reinterpret_cast<PipelineObject3300*>(CreateModelGroup(&pGroupName, &groupArg, &context));
@@ -454,7 +454,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     nameArg.pName = sceneName.pBuffer;
     sceneName.pBuffer[sceneName.size - 1] = '\0';
     nameArg.length = sceneName.pBuffer != nullptr ? static_cast<u32>(std::strlen(sceneName.pBuffer)) : 0;
-    nameArg.unk0c = 0;
+    nameArg.reserved0c = 0;
     record.pRes = FindModelResource(pResources, &nameArg);
     if (record.pRes != nullptr) {
         record.viewCount = args.viewCount;
@@ -521,8 +521,8 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     const SetupAllocContext vfxContext = SetupAllocContext::OfCurrentHeap();
     reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(*reinterpret_cast<ModelUnit*>(pVfx), false, &vfxContext);
     ModelGroup& group = *reinterpret_cast<ModelGroup*>(pObject3300);
-    group.flags240 |= ModelGroup::Flag240_Unk6;
-    group.unk24a = 2;
+    group.flags240 |= ModelGroupFlag240::PipelineGroup;
+    group.headKind = ModelGroupHeadKind::Pipeline;
 
     // The clocks, the job list, the listener's and the items' turn
     for (SceneClock& clock : clocks) {

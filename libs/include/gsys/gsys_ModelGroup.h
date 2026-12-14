@@ -20,10 +20,10 @@ public:
 
 /// A group node's flags (+0x1e)
 enum class ModelGroupNodeFlag : u8 {
-    Unk1 = 1u << 1,         // cull_group_node_add's setsUnk1
+    Setup = 1u << 1,        // a model of the group's resource (model_group_setup; AddNode's fromSetup)
     Listed = 1u << 2,
     Skip = 1u << 3,         // the whole chain of this head
-    Unk4 = 1u << 4,
+    Added = 1u << 4,        // set by every add, with Enabled
     Enabled = 1u << 5,
     Visible = 1u << 6,      // in this frame
 };
@@ -59,10 +59,10 @@ public:
 /// The group's flags at +0x241
 enum class ModelGroupFlag241 : u8 {
     Off = 1u << 0,
-    Unk1 = 1u << 1,
+    Bit1 = 1u << 1,         // cleared by every update (meaning unknown)
     Calc = 1u << 2,         // the group's calc job is due
-    Unk3 = 1u << 3,         // set by every update
-    Unk5 = 1u << 5,         // set by every update
+    UpdateBit3 = 1u << 3,   // set by every update (meaning unknown)
+    UpdateBit5 = 1u << 5,   // set by every update (meaning unknown)
     Updated = 1u << 6,      // in this frame
 };
 NN_UTIL_ENUM_FLAGS(ModelGroupFlag241)
@@ -74,12 +74,28 @@ enum class ModelGroupCalc : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
 
+/// The group's flags at +0x240, made of its creation's settings (model_group_create)
+enum class ModelGroupFlag240 : u8 {
+    Made = 1u << 0,                 // set by every creation
+    ArgBit1 = 1u << 1,              // ModelGroupCreateArg::flagBit1 (meaning unknown)
+    ArgBit2 = 1u << 2,              // ModelGroupCreateArg::flagBit2 (meaning unknown)
+    Off = 1u << 3,
+    SharesGroupId = 1u << 4,        // its models' materials have one group id (ModelGroupCreateArg::hasModelBit)
+    FollowsSceneChanges = 1u << 5,
+    PipelineGroup = 1u << 6,        // the render pipeline's own group (headKind Pipeline)
+    QueueSet13 = 1u << 7,           // ModelGroupCreateArg::queueSet13
+};
+NN_UTIL_ENUM_FLAGS(ModelGroupFlag240)
+
+/// What the group's heads are (+0x24a)
+enum class ModelGroupHeadKind : u8 {
+    One = 0,        // at most one head
+    Several = 1,
+    Pipeline = 2,   // the render pipeline's group (ModelGroupFlag240::PipelineGroup)
+};
+
 /// The models that move and are shown together (an actor's)
 struct ModelGroup {
-    static constexpr u8 Flag240_Off = 1u << 3;
-    static constexpr u8 Flag240_SharesGroupId = 1u << 4;   // its models' materials have one group id
-    static constexpr u8 Flag240_FollowsSceneChanges = 1u << 5;
-    static constexpr u8 Flag240_Unk6 = 1u << 6;
     static constexpr s16 NoIndex = -1;
 
     u8 reserved000[0x10] = {};
@@ -97,14 +113,14 @@ struct ModelGroup {
     u8 reserved050[0x60 - 0x50] = {};
     const RenderPipeline* pPipeline = nullptr;  // +0x060
     u8 reserved068[0x240 - 0x68] = {};
-    u8 flags240 = 0;                            // +0x240: Flag240_*
+    ModelGroupFlag240 flags240{};               // +0x240
     ModelGroupFlag241 flags241{};               // +0x241
     u8 reserved242 = 0;
     ModelGroupCalc calcFlags{};                 // +0x243
     u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
     u16 nodeLimit = 0;                          // +0x248: the nodes past it are left out of the updates
-    u8 unk24a = 0;                              // +0x24a: 2: Flag240_Unk6, else 1 with more than one head
-    u8 reserved24b = 0;
+    ModelGroupHeadKind headKind{};              // +0x24a
+    u8 copyCount = 0;                           // +0x24b: its models' copies (ModelInitRecord::copyCount; 0xff: none)
     s16 pivotHead = NoIndex;                    // +0x24c: the bone that places the models: its model's head
     s16 pivotBone = NoIndex;                    // +0x24e
 
@@ -117,7 +133,7 @@ struct ModelGroup {
     ModelGroupNode* LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order);
 
     /// A new head of the unit (the game's); returns the unit
-    GUEST_CALL(cull_group_node_add) ModelUnit* AddNode(ModelUnit& unit, bool setsUnk1, const SetupAllocContext* pContext);
+    GUEST_CALL(cull_group_node_add) ModelUnit* AddNode(ModelUnit& unit, bool fromSetup, const SetupAllocContext* pContext);
     /// Takes every model out (each told, ModelUnit::OnRemoved)
     void Clear();
     /// model_group_scene_set: the old scene left, the models told of the new one
@@ -139,15 +155,15 @@ nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone)
 // The engine's (not ported)
 /// The group's settings at its making (model_group_create's x1)
 struct ModelGroupCreateArg {
-    u32 unk00 = 0;
+    u32 nodeCapacity = 0;    // +0x00: its nodes' and heads' room
     s32 viewCount = 0;       // +0x04: the pipeline's
-    u8 unk08 = 0;
-    u8 unk09 = 0;
-    u8 unk0a = 0;
+    u8 sharesRecord = 0;     // +0x08: 1: the group takes the pipeline manager's shared record (f_809dd1a0)
+    u8 flagBit1 = 0;         // +0x09: ModelGroupFlag240::ArgBit1
+    u8 flagBit2 = 0;         // +0x0a: ModelGroupFlag240::ArgBit2
     u8 hasModelBit = 0;      // +0x0b
     u8 reserved0c[4] = {};
-    u64 unk10 = 0;
-    u8 unk18 = 0;
+    u64 value78 = 0;         // +0x10: the group's word at +0x78 (meaning unknown)
+    u8 copyCount = 0;        // +0x18: ModelGroup::copyCount (0xff: none)
     u8 queueSet13 = 0;       // +0x19: the pipeline's pass config flag 13
     u8 reserved1a[6] = {};
 };
@@ -157,7 +173,7 @@ static_assert(NN_OFFSETOF(ModelGroupCreateArg, queueSet13) == 0x19);
 struct ResourceNameArg {
     const char* pName = nullptr;
     u32 length = 0;
-    u32 unk0c = 0;
+    u32 reserved0c = 0;
 };
 
 /// A group made (0x258 bytes) of its name and settings

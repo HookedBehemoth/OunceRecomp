@@ -13,7 +13,7 @@ void ModelGroup::Clear() {
     nodeLimit = 0;
     headCount = 0;
     preparedCount = 0;
-    unk24a = (flags240 & Flag240_Unk6) != 0 ? 2 : 0;
+    headKind = nn::util::HasAny(flags240, ModelGroupFlag240::PipelineGroup) ? ModelGroupHeadKind::Pipeline : ModelGroupHeadKind::One;
 }
 
 void ModelGroup::SetScene(const RenderPipeline* pScene) {
