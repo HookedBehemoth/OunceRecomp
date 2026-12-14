@@ -129,8 +129,15 @@ constexpr u16 kKeepSphere = 1u << 10;    // its computed sphere is a copy of pWo
 }  // namespace ModelInstanceFlag
 
 constexpr u32 kModelCascadeBits = 0xfu;
-constexpr u32 kRecordUnk14Initial = 0xffffffffu;
-constexpr u32 kRecordUnk14Culled = 1u << 29;
+
+/// ModelViewRecord::cameraBits: every bit but SecondCamera is set when the model's own camera's view bits are in the
+/// record's mask, SecondCamera when the second camera's is (with the mask, the key of the view's shape cache)
+enum class RecordCameraBits : u32 {
+    None = 0,
+    SecondCamera = 1u << 29,
+    All = 0xffffffffu,
+};
+NN_UTIL_ENUM_FLAGS(RecordCameraBits)
 
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
@@ -156,7 +163,7 @@ struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
 
     /// Its own report memory, `rows` rows of `slots` reports, none issued, in a GPU memory block of the heap (null:
     /// the thread's current heap) (gsys_ModelInstanceInit.cpp)
-    GUEST_REPLACE(occlusion_query_alloc) void Allocate(void* pHeap, s32 rows, s32 slots);
+    GUEST_REPLACE(occlusion_query_alloc) void Allocate(sead::Heap* pHeap, s32 rows, s32 slots);
     /// The report buffer (+0x50) made anew over the reports' range: the one it had finalized, each counted as the render
     /// manager's query buffers (inlined where the engine makes it)
     void MakeBuffer();
@@ -429,7 +436,7 @@ NN_UTIL_ENUM_FLAGS(ModelViewQueueFlag)
 struct ModelView {
     u16 viewIndex = 0;                                       // +0x000
     u8 flags = 0;                                            // +0x002: ModelViewFlag
-    u8 unk03 = 0;                                            // +0x003: & PassMaterialSet::layerMask into ModelViewRecord::unk18
+    u8 layerMask = 0;                                        // +0x003: the pipeline's shown layers (RenderPipeline::layerMask)
     f32 nearFlagDepth = 0.0f;                                // +0x004
     f32 viewDepthLimit = 0.0f;                               // +0x008
     u32 cullMaskBits = 0;                                    // +0x00c
@@ -450,7 +457,7 @@ struct ModelView {
 static_assert(sizeof(ModelView) == 0x830);
 static_assert(NN_OFFSETOF(ModelView, viewIndex) == 0x000);
 static_assert(NN_OFFSETOF(ModelView, flags) == 0x002);
-static_assert(NN_OFFSETOF(ModelView, unk03) == 0x003);
+static_assert(NN_OFFSETOF(ModelView, layerMask) == 0x003);
 static_assert(NN_OFFSETOF(ModelView, nearFlagDepth) == 0x004);
 static_assert(NN_OFFSETOF(ModelView, viewDepthLimit) == 0x008);
 static_assert(NN_OFFSETOF(ModelView, cullMaskBits) == 0x00c);
@@ -471,8 +478,8 @@ struct ModelViewRecord {
     ModelView* pView = nullptr;                          // +0x00
     const PassMaterialSet* pMaterialSet = nullptr;   // +0x08
     u32 mask = 0;                                        // +0x10: ModelViewMask
-    u32 unk14 = 0;                                       // +0x14
-    u8 unk18 = 0;                                        // +0x18
+    RecordCameraBits cameraBits{};                       // +0x14
+    u8 layerMask = 0;                                    // +0x18: the view's layers the model is in
     u8 biasedLod = 0;                                    // +0x19
     u8 lod = 0;                                          // +0x1a
     u8 flags = 0;                                        // +0x1b: ModelRecordFlag
@@ -484,7 +491,7 @@ struct ModelViewRecord {
     u32 occluderBits = 0;                                // +0x30
 
     /// The word at +0x18
-    u32 GetWord18() const { return unk18 | biasedLod << 8 | lod << 16 | static_cast<u32>(flags) << 24; }
+    u32 GetWord18() const { return layerMask | biasedLod << 8 | lod << 16 | static_cast<u32>(flags) << 24; }
 };
 static_assert(NN_OFFSETOF(ModelViewRecord, mask) == 0x10);
 static_assert(NN_OFFSETOF(ModelViewRecord, flags) == 0x1b);

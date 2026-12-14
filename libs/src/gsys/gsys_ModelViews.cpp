@@ -419,11 +419,11 @@ u32 CullModelViewsEntry(ModelUnit& model, ModelView* pViews, s32 count, ModelVie
             R.fullMask = full;
         }
         R.lod = 0;
-        R.unk18 = V.unk03 & pSet->layerMask;
+        R.layerMask = V.layerMask & pSet->layerMask;
         R.maxDepth = -3.40282347e+38f;
         R.fade = 1.0f;
         R.mask = full;
-        R.unk14 = kRecordUnk14Initial;
+        R.cameraBits = RecordCameraBits::All;
         R.flags = static_cast<u8>(baseFlags |
                                   (((cullBits >> ModelViewCullBit::kCascadesBit) & 1u) << ModelRecordFlag::kCascadeTestBit) |
                                   (((V.flags >> ModelViewFlag::kRecordFlag5Bit) & 1u) << ModelRecordFlag::kView5Bit));
@@ -554,8 +554,8 @@ u32 CullModelViewsEntry(ModelUnit& model, ModelView* pViews, s32 count, ModelVie
         const s32 last = static_cast<s32>(model.lodCount) - 1;
         R.biasedLod = static_cast<u8>(want < last ? want : last);
         R.fade = f;
-        if ((R.mask & RecordViewBits(R.pMaterialSet->cameraIndex)) == 0) R.unk14 = kRecordUnk14Culled;
-        if (!((R.mask >> ModelViewMask::kSecondCameraBit) & 1u)) R.unk14 &= ~kRecordUnk14Culled;
+        if ((R.mask & RecordViewBits(R.pMaterialSet->cameraIndex)) == 0) R.cameraBits = RecordCameraBits::SecondCamera;
+        if (!((R.mask >> ModelViewMask::kSecondCameraBit) & 1u)) R.cameraBits &= ~RecordCameraBits::SecondCamera;
         cnt = cnt + 1;
     }
     pRecs[static_cast<s32>(cnt)].pView = nullptr;

@@ -145,7 +145,7 @@ void QueryBlock::MakeBuffer() {
     state |= kQueryBlockBufferLive;
 }
 
-void QueryBlock::Allocate(void* pHeap, s32 rows, s32 slots) {
+void QueryBlock::Allocate(sead::Heap* pHeap, s32 rows, s32 slots) {
     const s32 count = slots * rows;
     const u64 size = static_cast<u64>(static_cast<s64>(count));
     agl::GPUMemBlockDesc desc;

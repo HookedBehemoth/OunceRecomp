@@ -19,7 +19,7 @@ u32 RenderPipeline::SetupCullView(const RmViewRecord& view) {
     const u32 viewBit = 1u << (view.viewSlot & 31u);
 
     modelView.viewIndex = view.viewSlot;
-    modelView.unk03 = layerMask;
+    modelView.layerMask = layerMask;
     for (s32 k = 0; k < ViewCameraCount; ++k) {
         modelView.ppCameras[k] = &GetCullCamera(view.pCameras[k]);
         modelView.ppCullVolumes[k] = &view.pCameras[k].volume;

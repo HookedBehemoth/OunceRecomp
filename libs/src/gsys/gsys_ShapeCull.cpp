@@ -699,7 +699,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
         ModelView& V = *pVr->pView;
         PassMaterialSet& D = *model.pMaterialSet;
         ShapeViewCache& R = D.pViewCaches[V.viewIndex];
-        const u64 key = (static_cast<u64>(pVr->unk14) << 32) | pVr->mask;
+        const u64 key = (static_cast<u64>(nn::util::ToUnderlying(pVr->cameraBits)) << 32) | pVr->mask;
         const bool rebuild = (R.flags & ShapeViewCacheFlag::kRebuild) || (pVr->flags & ShapeViewRecordByte::kRebuild) ||
                              key != R.key || pVr->GetWord18() != R.word;
         if (rebuild) {
@@ -716,7 +716,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
             loc.pCullVolume = V.ppCullVolumes[cam];
             loc.pGeometryCull = pipeline.pObject3b78;
             loc.pLodDistanceOut = &lodDistance;
-            const u32 u57 = pVr->mask, u55 = pVr->unk14;
+            const u32 u57 = pVr->mask, u55 = nn::util::ToUnderlying(pVr->cameraBits);
             const u8 b10 = pVr->flags, b11 = pVr->biasedLod;
             const s32 lod = loc.lod;
             const u32 camBit = (1u << (cam & 31)) & u57;
@@ -734,7 +734,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
                 // (the next item asked for ahead, its result unused: with the class's own getter only a prefetch)
                 if (k < count && !model.HasOwnShapeItemGetter()) model.GetShapeItem(model.pShapeIndices[k]);
                 const u32 mat = si.materialIndex;
-                if (!(V.unk03 & D.pMaterials[mat].viewMask)) continue;
+                if (!(V.layerMask & D.pMaterials[mat].viewMask)) continue;
                 const MaterialViewEntry& e = D.pViews[static_cast<u32>(D.viewCount * mat + view)];
                 const u32 e4 = e.drawFlags;
                 const u32 u50 = (e4 & ShapeVariantFlag::kOpaque) == 0 ? 1u : 0u;
