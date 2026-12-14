@@ -99,7 +99,7 @@ struct ResShape {
     u8 meshCount = 0;                            // +0x5b: the LODs
     u8 keyShapeCount = 0;                        // +0x5c
     u8 targetAttribCount = 0;                    // +0x5d
-    u8 pad5e[2] = {};                            // +0x5e
+    u16 reserved5e = 0;                          // +0x5e: (the shape blocks' first seed)
 };
 static_assert(sizeof(ResShape) == 0x60);
 static_assert(NN_OFFSETOF(ResShape, flags) == 0x04);
@@ -122,7 +122,8 @@ struct ShapeBlock {
 
     nn::util::Float4 worldMtx[3] = {};   // +0x00: the rows of the 4x3 world matrix
     s32 vertexSkinCount = 0;             // +0x30
-    u8 reserved34[0x0c] = {};            // +0x34
+    u32 seed = 0;                        // +0x34: the LOD seed (shape_block_lod_seed_write); at first the resource's +0x5e
+    u8 reserved38[0x08] = {};            // +0x38
     u8 userArea[Size - 0x40] = {};       // +0x40
 };
 static_assert(sizeof(ShapeBlock) == ShapeBlock::Size);
@@ -133,9 +134,12 @@ static_assert(NN_OFFSETOF(ShapeBlock, userArea) == 0x40);
 
 class ShapeObj {
 public:
-    static constexpr u32 Flag_HasSlots = 1u << 0;          // the shape blocks exist
-    static constexpr u32 Flag_KeyShapeEnabled = 1u << 1;   // the blend shape buffers exist
-    static constexpr u32 Flag_WeightsMask = 3u << 2;       // both: the blend shapes are calculated
+    enum Flag : u32 {
+        Flag_HasSlots = 1u << 0,              // the shape blocks exist
+        Flag_KeyShapeEnabled = 1u << 1,       // the blend shape buffers exist
+        Flag_KeyShapeBuffersMade = 1u << 2,   // SetupBlockBuffer made the blend buffers
+        Flag_WeightsMask = 3u << 2,           // both: the blend shapes are calculated
+    };
 
     static constexpr f32 BlendWeightThreshold = 0.001f;
     static constexpr usize WorldBlockFlushSize = ShapeBlock::Size;
@@ -165,6 +169,13 @@ public:
     /// Makes the shape in the memory, no key shape in use; false when the memory is too small
     bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
     void ClearBlendWeights();
+    /// The alignment of its shape blocks (per view and copy) and key shapes' blend buffers in GPU memory
+    usize GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const;
+    /// The bytes of its shape blocks (per view and copy) and key shapes' blend buffers in GPU memory
+    usize CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const;
+    /// Its shape blocks (per view and copy) and key shapes' blend buffers made in the pool at the offset, when they fit in memorySize bytes (and there are any): whether they fit
+    bool SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize);
+
 
     /// The components of a vertex attribute format that key shapes blend; 0 for any other format.
     static s32 GetVertexFormatComponentCount(nn::gfx::AttributeFormat format);
@@ -188,6 +199,7 @@ public:
     u8 GetCopyCount() const { return m_ViewCount; }
     bool IsPerView() const { return m_ViewDependent != 0; }
     bool IsEnabled() const { return m_BlockViewCount != 0; }
+    bool HasBlocks() const { return (m_Flags & Flag_HasSlots) != 0; }
     u8 GetViewStride() const { return m_CopyCount; }
     void SetShapeBlockArray(nn::gfx::Buffer* pArray) { m_pShapeBlockArray = pArray; }
     /// The copy of a vertex buffer that the key shapes blend, or null (they do not blend it)
@@ -201,6 +213,10 @@ public:
 
 private:
     void InitializeBlendBuffers(const InitializeArgument& arg, void* pMemory);
+    /// The shape blocks, at the origin
+    void SetupShapeBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset);
+    /// The blend buffers, with the vertex buffers' contents
+    void SetupBlendBuffers(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset);
 
     const ResShape* m_pRes = nullptr;                                    // +0x00
     u32 m_Flags = 0;                                                     // +0x08

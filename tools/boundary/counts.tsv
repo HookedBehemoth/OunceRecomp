@@ -63,7 +63,7 @@ patch_at_site	patches	68
 patch_func	patches	26
 replace	agl	338
 replace	engine	105
-replace	g3d	2
+replace	g3d	5
 replace	game	35
 replace	gfx	48
 replace	gsys	220

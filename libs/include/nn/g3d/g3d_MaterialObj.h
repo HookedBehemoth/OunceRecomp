@@ -68,6 +68,7 @@ public:
     const s32* GetUniformOffsets() const { return m_pUniformOffsets; }
     const u32* GetSharedDirtyMask() const { return m_pSharedDirtyMask; }
     bool IsAlwaysWrite() const { return m_AlwaysWrite != 0; }
+    u16 GetBlockSize() const { return m_BlockSize; }
 
 private:
     [[maybe_unused]] u8 m_Reserved00[0x04] = {};                // +0x00
@@ -88,7 +89,9 @@ private:
     u8 m_SamplerCount = 0;                                      // +0xa2
     u8 m_TextureCount = 0;                                      // +0xa3
     u16 m_AlwaysWrite = 0;                                      // +0xa4
-    [[maybe_unused]] u8 m_ReservedA6[0x0a] = {};                // +0xa6
+    [[maybe_unused]] u8 m_ReservedA6[0x04] = {};                // +0xa6
+    u16 m_BlockSize = 0;                                        // +0xaa: the bytes of a copy of the material block
+    [[maybe_unused]] u8 m_ReservedAc[0x04] = {};                // +0xac
 
     friend struct MaterialLayoutAssert;
 };
@@ -128,6 +131,9 @@ static_assert(sizeof(MaterialDirtyState) == 0x20);
 class MaterialObj {
 public:
     using TextureCallback = void (*)(MaterialObj* pMaterial, s32 sampler);
+    enum Flag : u8 {
+        Flag_BlocksMade = 1u << 0,   // SetupBlockBuffer made the blocks
+    };
 
     /// What Initialize makes, and where in the memory
     struct InitializeArgument {
@@ -146,6 +152,12 @@ public:
 
     /// Makes the material in the memory with the file's values and textures; false when the memory is too small
     bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
+    /// The alignment of its blocks (one per copy) in GPU memory
+    usize GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const;
+    /// The bytes of its blocks (one per copy) in GPU memory
+    usize CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const;
+    /// Its blocks (one per copy) made in the pool at the offset, when they fit in memorySize bytes (and there are any): whether they fit
+    bool SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize);
 
     void Initialize(const ResMaterial* pRes, u8* pParamValues, u32* pCopyMasks = nullptr, s32 copyCount = 1,
                     s32 wordCount = 0, const void* pUserPtr = nullptr) {
@@ -182,12 +194,16 @@ public:
     void SetTexture(u32 sampler, const nn::gfx::TextureView* pTexture, u64 descriptor);
     const nn::gfx::TextureView* GetTexture(u32 index) const { return m_ppTextures[index]; }
     u64 GetMaterialBlockSize() const { return m_BlockSize; }
+    bool HasBlocks() const { return (m_Flags & Flag_BlocksMade) != 0; }
     u8 GetDirtyBufferMask() const { return m_Dirty.copyDirtyMask; }
     void ClearDirtyBufferMask(s32 bufferIndex) {
         m_Dirty.copyDirtyMask &= static_cast<u8>(~(1u << bufferIndex));
     }
 
 private:
+    /// The dirty masks: every parameter with a place in the block, every copy clean; then the blocks
+    void SetupBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset);
+
     const ResMaterial* m_pRes = nullptr;          // +0x00
     u8 m_Flags = 0;                               // +0x08: bit 0: the blocks exist
     u8 m_CopyCount = 0;                           // +0x09
@@ -216,6 +232,7 @@ struct MaterialLayoutAssert {
     static_assert(NN_OFFSETOF(ResMaterial, m_pUniformOffsets) == 0x60);
     static_assert(NN_OFFSETOF(ResMaterial, m_pSharedDirtyMask) == 0x80);
     static_assert(NN_OFFSETOF(ResMaterial, m_AlwaysWrite) == 0xa4);
+    static_assert(NN_OFFSETOF(ResMaterial, m_BlockSize) == 0xaa);
 
     static_assert(NN_OFFSETOF(MaterialDirtyState, copyCount) == 0x10);
     static_assert(NN_OFFSETOF(MaterialDirtyState, wordCount) == 0x14);

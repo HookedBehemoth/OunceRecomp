@@ -100,7 +100,10 @@ static_assert(NN_OFFSETOF(BoneBillboardState, translation) == 0x50);
 class SkeletonObj {
 public:
     static constexpr usize MtxBlockEntrySize = 0x30;
-    static constexpr u16 Flag_RotationMask = 0x3000;   // the bones' rotations: 0 quaternions, else Euler angles
+    enum Flag : u16 {
+        Flag_BlocksMade = 1u << 0,      // SetupBlockBuffer made the matrix blocks
+        Flag_RotationMask = 0x3000,     // the bones' rotations: 0 quaternions, else Euler angles
+    };
 
     using CustomBillboardCallback = void (*)(
         BillboardMode mode,
@@ -126,6 +129,13 @@ public:
     bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
     /// The bones' local states as the file has them
     void ClearLocalMtx();
+    /// The alignment of its matrix blocks (one per copy) in GPU memory
+    usize GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const;
+    /// The bytes of its matrix blocks (one per copy) in GPU memory
+    usize CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const;
+    /// Its matrix blocks (one per copy) made in the pool at the offset, when they fit in memorySize bytes (and there are any): whether they fit
+    bool SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize);
+
     /// The columns of a rotation given as a quaternion or as Euler angles
     static void CalculateRotation(nn::util::Float4 (&out)[3], const nn::util::Float4& rotation, bool isEuler);
     /// A bone's local state (transformFlags: its bits of BoneBillboardState::flags)
@@ -170,8 +180,10 @@ public:
         return m_pMtxBlockBuffers ? &m_pMtxBlockBuffers[bufferIndex] : nullptr;
     }
     u64 GetMtxBlockSize() const { return m_MtxBlockSize; }
+    bool HasBlocks() const { return (m_Flags & Flag_BlocksMade) != 0; }
 
 private:
+    void SetupMtxBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset);
     static void ApplyBillboardMode(BillboardMode mode,
                                    nn::util::MatrixColumnMajor4x3f* pMtx,
                                    const nn::util::MatrixColumnMajor4x3f& cameraMtx,

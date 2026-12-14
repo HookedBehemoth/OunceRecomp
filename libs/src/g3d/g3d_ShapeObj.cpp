@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bitset>
+#include <cstring>
 #include <iterator>
 #include <new>
 
@@ -336,6 +337,101 @@ bool ShapeObj::Initialize(const InitializeArgument& arg, void* pMemory, usize me
     }
     ClearBlendWeights();
     return true;
+}
+
+namespace {
+
+nn::gfx::BufferInfoData MakeShapeBlockInfo() {
+    nn::gfx::BufferInfoData info;
+    info.gpuAccessFlags = nn::gfx::BufferUsage_Constant;
+    info.size = ShapeBlock::Size;
+    return info;
+}
+
+/// A blend buffer's description: its vertex buffer's, written by the GPU too
+nn::gfx::BufferInfoData MakeBlendBufferInfo(const ResVertex& vertex, u32 index) {
+    nn::gfx::BufferInfoData info = vertex.pVertexBufferInfoArray[index];
+    info.gpuAccessFlags |= nn::gfx::BufferUsage_UnorderedAccess;
+    return info;
+}
+
+/// The identity's rows
+constexpr nn::util::Float4 IdentityRows[3] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}};
+
+}  // namespace
+
+usize ShapeObj::GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const {
+    return nn::gfx::Buffer::GetBufferAlignment(pDevice, MakeShapeBlockInfo());
+}
+
+usize ShapeObj::CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const {
+    const usize blockAlignment = GetBlockBufferAlignment(pDevice);
+    usize blendSize = 0;
+    if (m_ppBlendShapeBufferArray != nullptr) {
+        const ResVertex& vertex = *m_pRes->pVertex;
+        for (u32 i = 0; i < vertex.vertexBufferCount; ++i) {
+            if (m_ppBlendShapeBufferArray[i] == nullptr) continue;
+            const nn::gfx::BufferInfoData info = MakeBlendBufferInfo(vertex, i);
+            blendSize += nn::util::AlignUp(usize(info.size), nn::gfx::Buffer::GetBufferAlignment(pDevice, info)) * m_CopyCount;
+        }
+    }
+    return blendSize + nn::util::AlignUp(ShapeBlock::Size, blockAlignment) * m_BlockViewCount * m_CopyCount;
+}
+
+bool ShapeObj::SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize) {
+    const usize size = CalculateBlockBufferSize(pDevice);
+    if (size != 0 && size <= memorySize) {
+        m_pMemoryPool = pPool;
+        m_MemoryPoolOffset = static_cast<u64>(offset);
+        SetupShapeBlocks(pDevice, pPool, offset);
+        const usize blocks = nn::util::AlignUp(ShapeBlock::Size, GetBlockBufferAlignment(pDevice)) * m_BlockViewCount * m_CopyCount;
+        SetupBlendBuffers(pDevice, pPool, offset + static_cast<s64>(blocks));
+    }
+    return size <= memorySize;
+}
+
+void ShapeObj::SetupShapeBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset) {
+    const u32 viewCount = m_BlockViewCount;
+    for (u32 view = 0; view != viewCount; ++view) {
+        for (u32 copy = 0; copy < m_CopyCount; ++copy) {
+            const nn::gfx::BufferInfoData info = MakeShapeBlockInfo();
+            nn::gfx::Buffer* pBuffer = new (&m_pShapeBlockArray[copy + view * m_CopyCount]) nn::gfx::Buffer;
+            pBuffer->Init(pDevice, info, pPool, offset);
+            offset += static_cast<s64>(nn::util::AlignUp(ShapeBlock::Size, nn::gfx::Buffer::GetBufferAlignment(pDevice, info)));
+            auto* pBlock = static_cast<ShapeBlock*>(pBuffer->Map());
+            pBlock->vertexSkinCount = m_pRes->vertexSkinCount;
+            std::copy(std::begin(IdentityRows), std::end(IdentityRows), pBlock->worldMtx);
+            pBlock->seed = m_pRes->reserved5e;
+            pBuffer->FlushMappedRange(0, ShapeBlock::Size);
+        }
+    }
+    m_Flags |= Flag_HasSlots;
+}
+
+void ShapeObj::SetupBlendBuffers(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset) {
+    if (m_ppBlendShapeBufferArray == nullptr) return;
+    const ResVertex& vertex = *m_pRes->pVertex;
+    for (u32 i = 0; i != vertex.vertexBufferCount; ++i) {
+        if (m_ppBlendShapeBufferArray[i] == nullptr) continue;
+        const nn::gfx::BufferInfoData info = MakeBlendBufferInfo(vertex, i);
+        const usize alignment = nn::gfx::Buffer::GetBufferAlignment(pDevice, info);
+        for (u32 copy = 0; copy < m_CopyCount; ++copy) {
+            const s64 place = static_cast<s64>(nn::util::AlignUp(static_cast<usize>(offset), alignment));
+            m_ppBlendShapeBufferArray[i][copy].Init(pDevice, info, pPool, place);
+            offset = place + info.size;
+        }
+    }
+    m_Flags |= Flag_KeyShapeBuffersMade;
+    for (u32 copy = 0; copy < m_CopyCount; ++copy) {
+        for (u32 i = 0; i != vertex.vertexBufferCount; ++i) {
+            nn::gfx::Buffer* pBlend = m_ppBlendShapeBufferArray[i];
+            if (pBlend == nullptr) continue;
+            const u32 size = vertex.pVertexBufferInfoArray[i].size;
+            const nn::gfx::Buffer& source = *vertex.ppVertexBufferArray[i];
+            std::memcpy(pBlend[copy].Map(), source.Map(), size);
+            pBlend[copy].FlushMappedRange(0, size);
+        }
+    }
 }
 
 /// The copies of every vertex buffer that key shapes blend; the other buffers have none

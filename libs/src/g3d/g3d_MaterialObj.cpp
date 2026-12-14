@@ -1,6 +1,7 @@
 #include "nn/g3d/g3d_MaterialObj.h"
 
 #include <cstring>
+#include <new>
 
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Memory.h"
@@ -46,6 +47,62 @@ bool MaterialObj::Initialize(const InitializeArgument& arg, void* pMemory, usize
         m_pTextureDescriptors[i] = res.GetTextureDescriptor(i);
     }
     return true;
+}
+
+namespace {
+
+nn::gfx::BufferInfoData MakeBlockInfo(const ResMaterial& res) {
+    nn::gfx::BufferInfoData info;
+    info.gpuAccessFlags = nn::gfx::BufferUsage_Constant;
+    info.size = res.GetBlockSize();
+    return info;
+}
+
+}  // namespace
+
+usize MaterialObj::GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const {
+    return nn::gfx::Buffer::GetBufferAlignment(pDevice, MakeBlockInfo(*m_pRes));
+}
+
+usize MaterialObj::CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const {
+    return nn::util::AlignUp(usize(m_pRes->GetBlockSize()), GetBlockBufferAlignment(pDevice)) * m_CopyCount;
+}
+
+bool MaterialObj::SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize) {
+    const usize size = CalculateBlockBufferSize(pDevice);
+    if (size != 0 && size <= memorySize) {
+        m_pMemoryPool = pPool;
+        m_MemoryPoolOffset = static_cast<u64>(offset);
+        SetupBlocks(pDevice, pPool, offset);
+    }
+    return size <= memorySize;
+}
+
+void MaterialObj::SetupBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset) {
+    const usize maskSize = static_cast<usize>(m_Dirty.wordCount) * sizeof(u32);
+    if (m_Dirty.wordCount > 0) std::memset(m_Dirty.pSharedMask, 0, maskSize);
+    m_Dirty.flags &= static_cast<u8>(~MaterialDirtyState::Flag_SharedPending);
+    const s32* pOffsets = m_pRes->GetUniformOffsets();
+    for (s32 i = 0; i < m_Dirty.activeCount; ++i) {
+        if (pOffsets[i] < 0) continue;
+        m_Dirty.pSharedMask[i / 32] |= 1u << (i % 32);
+        m_Dirty.flags |= MaterialDirtyState::Flag_SharedPending;
+    }
+    if (m_Dirty.copyCount > 1 && m_Dirty.wordCount > 0) {
+        for (s32 copy = 0; copy < m_Dirty.copyCount; ++copy) {
+            std::memset(m_Dirty.pCopyMasks + copy * m_Dirty.wordCount, 0, maskSize);
+        }
+    }
+    m_BlockSize = m_pRes->GetBlockSize();
+    for (u32 copy = 0; copy < m_CopyCount; ++copy) {
+        nn::gfx::BufferInfoData info;
+        info.gpuAccessFlags = nn::gfx::BufferUsage_Constant;
+        info.size = static_cast<u32>(m_BlockSize);
+        auto* pBuffer = new (const_cast<nn::gfx::Buffer*>(&m_pBuffers[copy])) nn::gfx::Buffer;
+        pBuffer->Init(pDevice, info, pPool, offset);
+        offset += static_cast<s64>(nn::util::AlignUp(m_BlockSize, GetBlockBufferAlignment(pDevice)));
+    }
+    m_Flags = Flag_BlocksMade;
 }
 
 void MaterialObj::SetDirtyFlag(usize paramIndex) {

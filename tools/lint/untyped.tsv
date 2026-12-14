@@ -168,9 +168,9 @@ libs/include/nn/g3d/g3d_MaterialObj.h	0	4	1
 libs/include/nn/g3d/g3d_MemoryBlock.h	0	1	0
 libs/include/nn/g3d/g3d_ModelObj.h	0	3	0
 libs/include/nn/g3d/g3d_ResShaderParam.h	0	24	0
-libs/include/nn/g3d/g3d_ShapeObj.h	13	2	15
+libs/include/nn/g3d/g3d_ShapeObj.h	13	2	12
 libs/include/nn/g3d/g3d_SkeletalAnimBlender.h	0	1	4
-libs/include/nn/g3d/g3d_SkeletonObj.h	2	2	1
+libs/include/nn/g3d/g3d_SkeletonObj.h	2	2	0
 libs/include/nn/gfx/gfx_Buffer.h	0	0	1
 libs/include/nn/gfx/gfx_CommandBuffer.h	2	12	0
 libs/include/nn/gfx/gfx_Device.h	0	0	2

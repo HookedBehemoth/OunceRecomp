@@ -1,5 +1,6 @@
 #include "nn/g3d/g3d_ModelObj.h"
 
+#include <algorithm>
 #include <cstring>
 #include <new>
 
@@ -142,6 +143,69 @@ bool ModelObj::Initialize(const InitializeArgument& arg, void* pMemory, usize me
     ClearBoneVisibility();
     ClearMaterialVisibility();
     if (m_pBounding != nullptr) new (m_pBounding) gsys::ShapeSphere;
+    return true;
+}
+
+usize ModelObj::CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const {
+    usize size = 0;
+    if (m_pSkeleton != nullptr && !m_pSkeleton->HasBlocks()) size = m_pSkeleton->CalculateBlockBufferSize(pDevice);
+    for (u32 i = 0; i < m_ShapeCount; ++i) {
+        const ShapeObj& shape = m_pShapeArray[i];
+        if (shape.HasBlocks()) continue;
+        size = nn::util::AlignUp(size, shape.GetBlockBufferAlignment(pDevice)) + shape.CalculateBlockBufferSize(pDevice);
+    }
+    for (u32 i = 0; i < m_MaterialCount; ++i) {
+        const MaterialObj& material = m_pMaterialArray[i];
+        if (material.HasBlocks()) continue;
+        size = nn::util::AlignUp(size, material.GetBlockBufferAlignment(pDevice)) + material.CalculateBlockBufferSize(pDevice);
+    }
+    return size;
+}
+
+usize ModelObj::GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const {
+    usize alignment = 1;
+    if (m_pSkeleton != nullptr && !m_pSkeleton->HasBlocks()) {
+        alignment = std::max(m_pSkeleton->GetBlockBufferAlignment(pDevice), usize(1));
+    }
+    for (u32 i = 0; i < m_ShapeCount; ++i) {
+        const ShapeObj& shape = m_pShapeArray[i];
+        if (!shape.HasBlocks()) alignment = std::max(alignment, shape.GetBlockBufferAlignment(pDevice));
+    }
+    for (u32 i = 0; i < m_MaterialCount; ++i) {
+        const MaterialObj& material = m_pMaterialArray[i];
+        if (!material.HasBlocks()) alignment = std::max(alignment, material.GetBlockBufferAlignment(pDevice));
+    }
+    return alignment;
+}
+
+bool ModelObj::SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize) {
+    if (CalculateBlockBufferSize(pDevice) > memorySize) return false;
+    m_pMemoryPool = pPool;
+    m_MemoryPoolOffset = static_cast<u64>(offset);
+    bool made = true;
+    usize end = 0;   // (from the offset)
+    if (m_pSkeleton != nullptr && !m_pSkeleton->HasBlocks()) {
+        end = m_pSkeleton->CalculateBlockBufferSize(pDevice);
+        made = m_pSkeleton->SetupBlockBuffer(pDevice, pPool, offset, end);
+    }
+    for (u32 i = 0; i < m_ShapeCount; ++i) {
+        ShapeObj& shape = m_pShapeArray[i];
+        if (shape.HasBlocks()) continue;
+        const usize place = nn::util::AlignUp(end, shape.GetBlockBufferAlignment(pDevice));
+        const usize size = shape.CalculateBlockBufferSize(pDevice);
+        made = shape.SetupBlockBuffer(pDevice, pPool, static_cast<s64>(place) + offset, size) && made;
+        end = place + size;
+    }
+    for (u32 i = 0; i < m_MaterialCount; ++i) {
+        MaterialObj& material = m_pMaterialArray[i];
+        if (material.HasBlocks()) continue;
+        const usize place = nn::util::AlignUp(end, material.GetBlockBufferAlignment(pDevice));
+        const usize size = material.CalculateBlockBufferSize(pDevice);
+        made = material.SetupBlockBuffer(pDevice, pPool, static_cast<s64>(place) + offset, size) && made;
+        end = place + size;
+    }
+    if (!made) return false;
+    m_BlockBufferValid = 1;
     return true;
 }
 

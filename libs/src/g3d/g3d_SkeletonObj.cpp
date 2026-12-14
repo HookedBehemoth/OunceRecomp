@@ -1,5 +1,9 @@
 #include "nn/g3d/g3d_SkeletonObj.h"
 
+#include <new>
+
+#include "nn/util/util_BitUtil.h"
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -208,6 +212,50 @@ void SkeletonObj::InitializeArgument::CalculateMemorySize() {
     layout.Append(worldMatrices);
     layout.Append(localStates);
     layout.Append(mtxBlocks);
+}
+
+namespace {
+
+/// A matrix block's description: a row of three columns per smooth and rigid matrix
+nn::gfx::BufferInfoData MakeMtxBlockInfo(const ResSkeleton& res) {
+    nn::gfx::BufferInfoData info;
+    info.gpuAccessFlags = nn::gfx::BufferUsage_Constant | nn::gfx::BufferUsage_UnorderedAccess;
+    info.size = static_cast<u32>((res.smoothCount + res.rigidCount) * SkeletonObj::MtxBlockEntrySize);
+    return info;
+}
+
+}  // namespace
+
+usize SkeletonObj::GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const {
+    return nn::gfx::Buffer::GetBufferAlignment(pDevice, MakeMtxBlockInfo(*m_pRes));
+}
+
+usize SkeletonObj::CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const {
+    const usize size = (m_pRes->smoothCount + m_pRes->rigidCount) * MtxBlockEntrySize;
+    return nn::util::AlignUp(size, GetBlockBufferAlignment(pDevice)) * m_CopyCount;
+}
+
+bool SkeletonObj::SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize) {
+    const usize size = CalculateBlockBufferSize(pDevice);
+    if (size != 0 && size <= memorySize) {
+        m_pMemoryPool = pPool;
+        m_MemoryPoolOffset = static_cast<u64>(offset);
+        SetupMtxBlocks(pDevice, pPool, offset);
+    }
+    return size <= memorySize;
+}
+
+void SkeletonObj::SetupMtxBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset) {
+    m_MtxBlockSize = (m_pRes->smoothCount + m_pRes->rigidCount) * MtxBlockEntrySize;
+    for (u32 copy = 0; copy < m_CopyCount; ++copy) {
+        nn::gfx::BufferInfoData info;
+        info.gpuAccessFlags = nn::gfx::BufferUsage_Constant | nn::gfx::BufferUsage_UnorderedAccess;
+        info.size = static_cast<u32>(m_MtxBlockSize);
+        auto* pBuffer = new (const_cast<nn::gfx::Buffer*>(&m_pMtxBlockBuffers[copy])) nn::gfx::Buffer;
+        pBuffer->Init(pDevice, info, pPool, offset);
+        offset += static_cast<s64>(nn::util::AlignUp(m_MtxBlockSize, GetBlockBufferAlignment(pDevice)));
+    }
+    m_Flags |= Flag_BlocksMade;
 }
 
 bool SkeletonObj::Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize) {

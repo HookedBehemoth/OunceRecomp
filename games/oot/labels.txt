@@ -170,6 +170,7 @@
 800a9540 shape_block_lod_seed_write       # libs/src/gsys/gsys_ModelInstanceRows.cpp WriteShapeBlockLodSeed (GUEST_REPLACE): (list) each placement's seed and LOD rows (GameModelController_* byml values) into its instance or its ready model's shape blocks
 800ac0c0 event_listener_default          # hr/port/render/cull_cpu_shapes.h: the model event listener's default function (event kind 1 path first) # ?
 800ac330 model_instance_opacity_set       # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::SetOpacity: (I, s0 opacity) the opacity into shape block member 9 (+0x70 of the layout) of the ring's next copy, flushed; I+0x78's member-9 bits by the copy; I+0x80 bits 0/2 = 1 under 1 (fcmp mi) else 4; I+0x86 = (& ~0x18) | 0x10, | 8 under 1
+800ac6e0 g3d_material_obj_block_buffer_setup # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::SetupBlockBuffer
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
 800acd20 submesh_boxes_world_update       # libs/docs/gsys-culling.md: (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only; libs/src/gsys/gsys_DrawList.cpp UpdateSubmeshWorldBoxes: the center fma(c2, z, fma(c1, y, c0 * x)) + c3, the extent |c0| hx + |c1| hy + |c2| hz not fused
 800ad2b0 job_calc_once_a                  # docs/direct/frame-loop.md: once a frame in the calc runner (one thread, ~0.3 ms): f_836c06d0 over 14 object lists of [0x84ca2bc8]
@@ -834,6 +835,9 @@
 8051b6d0 model_unit_run_buffer_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocModelViewRunBuffer: the model unit's +0x208
 8051b820 model_group_setup                # (group, model resource, &{name, length, 0}, &SetupAllocContext) after model_group_create
 8051bd80 g3d_model_obj_memory_calc        # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::InitializeArgument::CalculateMemorySize (GUEST_REPLACE): its skeleton (unless another's), shapes, materials, visibility bits, sphere and material addresses laid out
+8051c180 g3d_model_obj_block_buffer_setup # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::SetupBlockBuffer (GUEST_REPLACE): (model, device, pool, offset, size) those blocks made in the pool; +0x1a set when every part was
+8051c4e0 g3d_model_obj_block_buffer_size  # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::CalculateBlockBufferSize (GUEST_REPLACE): (model, device) the bytes of the skeleton's, shapes' and materials' blocks not yet made
+8051c620 g3d_model_obj_block_buffer_alignment # libs/include/nn/g3d/g3d_ModelObj.h ModelObj::GetBlockBufferAlignment (GUEST_REPLACE): the largest of those parts' alignments, at least 1
 8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
 8051d560 texres_acquire                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Acquire (replaced): (mgr, BRTI, key, listener, &result): lookup and reference, else texdata_alloc + texdata_create
 8051d820 texdata_alloc                    # docs/direct/texture-streaming.md: a td from "aglTextureDataMgr::Unit", evicts the LRU when full
@@ -1884,6 +1888,7 @@
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
 81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
 81028640 gsys_system_settings_construct   # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Construct: the 0x518 settings constructed in place (the system task's +0xd0)
+8102d690 g3d_material_obj_block_buffer_size # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::CalculateBlockBufferSize
 8102d910 model_unit_list_append           # appends a unit list to another
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
@@ -2104,9 +2109,14 @@
 814e6ec0 vertex_format_components         # hr/port/block/shape_weights.h: attribute format (0x201..0x1905) -> component count 1..4; UnexpectedDefaultImpl otherwise
 814e6fe0 g3d_shape_obj_memory_calc        # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::InitializeArgument::CalculateMemorySize: boxes, blocks, key shape weights and bits, sphere, blend buffers, user area
 814e74a0 g3d_shape_obj_init               # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::Initialize
+814e7870 g3d_shape_obj_block_buffer_alignment # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::GetBlockBufferAlignment: of a 0x100-byte constant buffer
+814e78c0 g3d_shape_obj_block_buffer_size  # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::CalculateBlockBufferSize: the blend buffers' copies and a shape block per view and copy
+814e7a20 g3d_shape_obj_blocks_setup       # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::SetupShapeBlocks: each block made at the identity (skin count +0x30, the resource's +0x5e at +0x34); flags +8 bit 0
+814e7ba0 g3d_shape_obj_blend_buffers_setup # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::SetupBlendBuffers: the blend buffers' copies made, flags +8 bit 2, the vertex buffers copied in
 814e7dc0 shape_weights_write              # hr/port/block/shape_weights.h: (item, copy) the key shape blend: per slot of the key table [res+0x28] (row 0 = base), the output buffer [item+0x48][bi] copy mapped; keys with |w[item+0x28]| >= 0.001 set then add weight x value (the base attribute's format)
 814e8060 shape_weights_set                # hr/port/block/shape_weights.h: (dst, off, stride, src, off, stride, format, count, s0 w) the set kernel for the format
 814e8270 shape_weights_add                # hr/port/block/shape_weights.h: (dst, off, stride, src, off, stride, format, count, s0 w) the add kernel for the format
+814e8480 g3d_shape_obj_block_buffer_setup # libs/src/g3d/g3d_ShapeObj.cpp ShapeObj::SetupBlockBuffer
 814e86b0 shape_world_block_write          # hr/port/shape_block.h: (item, view, 4x4 col-major m, copy) one unit shape's c4 block: +0..+0x2c rows 0..2 of m, +0x30 = b[res+0x5a], +0x40.. = memcpy of the item's +0x50 staging
 814e87e0 shape_weights_set_u8             # hr/port/block/shape_weights.cpp: unorm8 / uint8 kernel (via g_84cb4dd0)
 814e8940 shape_weights_set_s8             # hr/port/block/shape_weights.cpp: snorm8 kernel
@@ -2150,6 +2160,8 @@
 814f25c0 g3d_shading_model_write_invalid_dynamic_key # docs/graphics/program-selection.md "The call chain": fills a dynamic key with 0xff (forces the next update)
 814f25e0 g3d_shading_model_find_program_in_range # hr/select.cpp: binary search of a dynamic key inside a static range; returns the program index or -1
 814f26c0 g3d_shader_program_setup_cb      # work/assets/formats.md (FSHA), docs/graphics/program-selection.md "The call chain": the program set-up callback g3d_shader_archive_setup stores (its only reference): gfx_shader_initialize for three variation slots, then f_814f15c0; called through [archive+0x28] by g3d_shader_program_update
+814f2860 g3d_material_obj_block_buffer_alignment # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::GetBlockBufferAlignment: of the resource's block size (+0xaa)
+814f28c0 g3d_material_obj_blocks_setup    # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::SetupBlocks: the dirty masks (every parameter with a uniform offset), the blocks per copy; flags +8 = 1
 814f2c80 ubo_param_dirty_write            # docs/direct/pool-claims.md: writes a block's changed parameters (a dirty bit mask over its parameter table; each through its own writer or a memcpy) into its uniform memory; memwatch saw it write +0x1b0 of a 0x100 block in a gpu_pool_create 1 MB pool during the next frame's calc jobs (job_calc_runner -> f_8009b7b0) # ? which objects
 814f9460 anim_blend_apply_records        # docs/graphics/injection.md "Where a pose crosses the seam": (blend buffer, records) the blended pose into the records
 814fb980 g3d_play_policy_onetime          # libs/include/nn/g3d/g3d_AnimObj.h PlayOnce: an animation frame's curve (frame, start, end, arg): the frame clamped to start..end; model_autoplay_anim_bind stores it, cull_cpu_shapes calls it through AnimParam::pFunction
@@ -2157,6 +2169,10 @@
 814fd300 g3d_material_anim_bind           # work/vfx-queue/todo/086: MaterialAnimObj::Bind(ResModel); ResModel+0x40 is the material ResDic
 814ff8f0 g3d_skeleton_obj_memory_calc     # libs/src/g3d/g3d_SkeletonObj.cpp SkeletonObj::InitializeArgument::CalculateMemorySize: world matrices (0x40 a bone), local states (0x60), a matrix block per copy
 814ff970 g3d_skeleton_obj_init            # libs/src/g3d/g3d_SkeletonObj.cpp SkeletonObj::Initialize: then g3d_skeleton_obj_clear_local
+814ffa60 g3d_skeleton_obj_block_buffer_alignment # libs/src/g3d/g3d_SkeletonObj.cpp SkeletonObj::GetBlockBufferAlignment
+814ffad0 g3d_skeleton_obj_block_buffer_size # libs/src/g3d/g3d_SkeletonObj.cpp SkeletonObj::CalculateBlockBufferSize: (smooth + rigid matrices) * 0x30 aligned, per copy
+814ffb80 g3d_skeleton_obj_mtx_blocks_setup # libs/src/g3d/g3d_SkeletonObj.cpp SkeletonObj::SetupMtxBlocks: a matrix block per copy in the pool; flags +8 bit 0
+814ffca0 g3d_skeleton_obj_block_buffer_setup # libs/src/g3d/g3d_SkeletonObj.cpp SkeletonObj::SetupBlockBuffer
 814ffe20 shape_billboard_matrix           # hr/port/shape_billboard_matrix.h: (skel, out, V, bone, a4) V^-1 mode(V W) (W^-1 unless a4 bit 0), mode = h[bone+0x2e] & 7
 81500200 ubo_shape_block_write            # work/assets/native/uniform-buffers.md, work/assets/native/cpu-to-gpu.md: shape / material / skeleton pool writer
 81501860 shape_billboard_mode_apply       # hr/port/shape_billboard_matrix.h: g_8489ab30[mode - 2](M, V, W, R) then M's columns times |W.c_k|
