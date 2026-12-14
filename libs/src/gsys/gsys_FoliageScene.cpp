@@ -38,7 +38,7 @@ GrassCutSweep CalcSweep(const FoliageGrassCutQuery& query) {
 
     GrassCutSweep sweep{position, position, query.radius, false};
     if ((query.flags & (FoliageGrassCutQuery::Flag_Swept | FoliageGrassCutQuery::Flag_SweptByRadius)) == 0) return sweep;
-    const nn::util::Float3& vector = byRadius ? query.unk30 : query.unk24;
+    const nn::util::Float3& vector = byRadius ? query.radiusSweep : query.sweep;
     if (std::bit_cast<u32>(vector.x) == std::bit_cast<u32>(std::numeric_limits<f32>::quiet_NaN())) return sweep;
 
     f32 scale = isShort ? kShortSweep : kLongSweep;

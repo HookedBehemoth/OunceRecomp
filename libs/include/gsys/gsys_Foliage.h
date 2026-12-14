@@ -461,8 +461,8 @@ static_assert(sizeof(FoliageCutRecord) == 0x20);
 
 // A cut to test the grass with: a sphere, or one swept both ways along a vector
 struct FoliageGrassCutQuery {
-    static constexpr u8 Flag_Swept = 1u << 0;        // along unk24 with a scale,
-    static constexpr u8 Flag_SweptByRadius = 1u << 1;    // with both: along unk30, by the radius
+    static constexpr u8 Flag_Swept = 1u << 0;        // along sweep with a scale,
+    static constexpr u8 Flag_SweptByRadius = 1u << 1;    // with both: along radiusSweep, by the radius
     static constexpr u8 Flag_Unk2 = 1u << 2;         // the GPU's flag 2
 
     nn::util::Float3 position{};                 // +0x00
@@ -470,11 +470,12 @@ struct FoliageGrassCutQuery {
     f32 unk10 = 0.0f;
     u8 flags = 0;                                // +0x14
     u8 unk15[0x24 - 0x15] = {};
-    nn::util::Float3 unk24{};                    // +0x24: vectors (no such when the x is the default not-a-number)
-    nn::util::Float3 unk30{};                    // +0x30
+    // The swept cut's directions, from the middle both ways (none when the x is the default not-a-number)
+    nn::util::Float3 sweep{};                    // +0x24: Flag_Swept's, scaled by 0.35 (Flag_SweptByRadius too) or 0.75
+    nn::util::Float3 radiusSweep{};              // +0x30: Flag_Swept with Flag_SweptByRadius: scaled by the radius
 };
 static_assert(NN_OFFSETOF(FoliageGrassCutQuery, flags) == 0x14);
-static_assert(NN_OFFSETOF(FoliageGrassCutQuery, unk24) == 0x24);
+static_assert(NN_OFFSETOF(FoliageGrassCutQuery, sweep) == 0x24);
 static_assert(sizeof(FoliageGrassCutQuery) == 0x3c);
 
 // The grass cut block's members
@@ -569,9 +570,8 @@ static_assert(sizeof(FoliageTaskList) == 0x98);
 // 1 the placement files)
 struct FoliageUnitRecord {
     u8 unk00[8] = {};
-    u8 flags = 0;                                // +0x08: bit 0 filled
-    u8 unk09[3] = {};
-    u32 kind = 0;                                // +0x0c
+    u32 flags = 0;                               // +0x08: bit 0 filled (the file loader clears it in the word)
+    u32 kind = 0;                                // +0x0c: 0 LowTree, 1 Ornament (its placement file's name)
     u32 enabled = 0;                             // +0x10
     s32 unk14 = 0;                               // +0x14: above 0: the blocks are made already
     u32 blockSetCount = 0;                       // +0x18: 2 for the dynamic units (double buffered), else 1
@@ -646,13 +646,11 @@ struct FoliageGridRecord {
     u8 tooLarge = 0;                             // +0x11: the file's words did not fit in the heap
     u8 unk12[2] = {};
     u32 cellCount = 0;                           // +0x14
-    f32 unk18 = 0.0f;                            // +0x18: placement type 7's (and 8's) band values the UboCtx reads
-    f32 unk1c = 0.0f;                            // +0x1c
-    f32 unk20 = 0.0f;                            // +0x20: (type 9's: words)
-    f32 unk24 = 0.0f;                            // +0x24
-    f32 unk28 = 0.0f;                            // +0x28
-    f32 unk2c = 0.0f;                            // +0x2c
-    u8 unk30[0x38 - 0x30] = {};
+    // +0x18: the placement file's words 2..7 (version 3 on): placement type 7's (and 8's) band values the UboCtx reads
+    // (type 9's: words)
+    f32 fileValues[6] = {};
+    u32 type = 0;                                // +0x30: which of the six (0 Undergrowth4 ..; its placement file's name)
+    u8 unk34[0x38 - 0x34] = {};
     agl::ShaderStorageBlock unitPlacement;       // +0x38: SsboUnitPlacement (the GPU address of the cells' block)
     StorageBlockList cells;                      // +0x0c8: the file's words
     FoliageCounterList drawList;                 // +0x0f0: SsboUnitPlacement_DrawList (the indirect arguments)
@@ -671,8 +669,8 @@ struct FoliageGridRecord {
 };
 static_assert(NN_OFFSETOF(FoliageGridRecord, loaded) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cellCount) == 0x14);
-static_assert(NN_OFFSETOF(FoliageGridRecord, unk18) == 0x18);
-static_assert(NN_OFFSETOF(FoliageGridRecord, unk2c) == 0x2c);
+static_assert(NN_OFFSETOF(FoliageGridRecord, fileValues) == 0x18);
+static_assert(NN_OFFSETOF(FoliageGridRecord, type) == 0x30);
 static_assert(NN_OFFSETOF(FoliageGridRecord, tooLarge) == 0x11);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unitPlacement) == 0x38);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cells) == 0xc8);

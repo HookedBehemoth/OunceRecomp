@@ -88,7 +88,7 @@ libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	10	0	0
 libs/include/gsys/gsys_FogRecord.h	21	0	0
-libs/include/gsys/gsys_Foliage.h	260	3	17
+libs/include/gsys/gsys_Foliage.h	248	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
 libs/include/gsys/gsys_FoliageParam.h	37	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
@@ -367,15 +367,15 @@ libs/src/gsys/gsys_Fluid.cpp	12	0	0
 libs/src/gsys/gsys_FluidFog.cpp	1	1	23
 libs/src/gsys/gsys_FluidSim.cpp	5	3	1
 libs/src/gsys/gsys_FogPrepass.cpp	3	0	6
-libs/src/gsys/gsys_Foliage.cpp	144	1	0
+libs/src/gsys/gsys_Foliage.cpp	130	1	0
 libs/src/gsys/gsys_FoliageDispatch.cpp	0	0	2
 libs/src/gsys/gsys_FoliageDraws.cpp	1	0	0
 libs/src/gsys/gsys_FoliageGatherList.cpp	32	0	0
 libs/src/gsys/gsys_FoliageMeshLists.cpp	5	0	0
 libs/src/gsys/gsys_FoliageParam.cpp	5	0	0
 libs/src/gsys/gsys_FoliageResLists.cpp	4	2	0
-libs/src/gsys/gsys_FoliageScene.cpp	7	0	2
-libs/src/gsys/gsys_FoliageTaskBlock.cpp	18	0	0
+libs/src/gsys/gsys_FoliageScene.cpp	5	0	2
+libs/src/gsys/gsys_FoliageTaskBlock.cpp	17	0	0
 libs/src/gsys/gsys_FrameOutput.cpp	8	0	1
 libs/src/gsys/gsys_FrameRecording.cpp	0	1	0
 libs/src/gsys/gsys_FrameTimer.cpp	4	0	0

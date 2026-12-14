@@ -311,7 +311,7 @@ void FoliageGridRecord::Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap
                 cellCount = static_cast<u32>(count);
                 // Version 3 on: the band values, then after the cells' two words each the extra count
                 if (version > 2) {
-                    nn::util::CopyMemory(&unk18, pFile + 2 * sizeof(u32), 6 * sizeof(u32));
+                    nn::util::CopyMemory(fileValues, pFile + 2 * sizeof(u32), sizeof(fileValues));
                     s32 extraCount;
                     nn::util::CopyMemory(&extraCount, pFile + (static_cast<usize>(count) * 2 + 8) * sizeof(u32),
                                          sizeof(extraCount));

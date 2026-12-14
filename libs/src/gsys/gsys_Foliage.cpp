@@ -1156,17 +1156,17 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
 
         // the placement types' band values (defaults for zeros)
         const FoliageGridRecord& grid3 = pScene->grids[3];
-        f32 unk0a8 = grid3.unk18;
-        f32 unk0ac = grid3.unk1c;
-        if (unk0a8 == 0.0f && grid3.unk1c == 0.0f) {
+        f32 unk0a8 = grid3.fileValues[0];
+        f32 unk0ac = grid3.fileValues[1];
+        if (unk0a8 == 0.0f && grid3.fileValues[1] == 0.0f) {
             unk0a8 = 0.28f;
             unk0ac = 0.28f;
         }
-        f32 unk0b0 = grid3.unk20;
-        f32 unk0b4 = grid3.unk24;
-        f32 unk0b8 = grid3.unk28;
-        f32 unk0bc = grid3.unk2c;
-        const bool unk0b8Unset = grid3.unk2c == 0.0f && unk0b8 == 0.0f;
+        f32 unk0b0 = grid3.fileValues[2];
+        f32 unk0b4 = grid3.fileValues[3];
+        f32 unk0b8 = grid3.fileValues[4];
+        f32 unk0bc = grid3.fileValues[5];
+        const bool unk0b8Unset = grid3.fileValues[5] == 0.0f && unk0b8 == 0.0f;
         if (unk0b0 == 0.0f && unk0b4 == 0.0f) {
             unk0b0 = 0.5f;
             unk0b4 = 0.2f;
@@ -1221,8 +1221,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         param.undergrowth8DistCoef = undergrowth8DistCoef;
         param.leafShadowMarginEx = leafShadowMarginEx;
         const FoliageGridRecord& grid4 = pScene->grids[4];
-        f32 unk140 = grid4.unk18;
-        f32 unk144 = grid4.unk1c;
+        f32 unk140 = grid4.fileValues[0];
+        f32 unk144 = grid4.fileValues[1];
         if (unk144 == 0.0f && unk140 == 0.0f) {
             unk140 = 0.02f;
             unk144 = 0.1f;
@@ -1288,10 +1288,10 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         WriteMemberFloat(block, FoliageCtxMember::CurrFrameStepRate, stepRate);
 
         const FoliageGridRecord& grid5 = pScene->grids[5];
-        param.unk190[0] = grid5.unk20;
-        param.unk190[1] = grid5.unk24;
-        param.unk190[2] = grid5.unk28;
-        param.unk190[3] = grid5.unk2c;
+        param.unk190[0] = grid5.fileValues[2];
+        param.unk190[1] = grid5.fileValues[3];
+        param.unk190[2] = grid5.fileValues[4];
+        param.unk190[3] = grid5.fileValues[5];
         param.unk1a0[0] = view.unk3ec[0];
         param.unk1a0[1] = view.unk3ec[1];
         param.unk1a0[2] = view.unk3ec[2];
