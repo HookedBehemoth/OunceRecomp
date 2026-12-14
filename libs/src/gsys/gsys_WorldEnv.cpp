@@ -320,8 +320,8 @@ void WorldEnv::ApplyVolumeFog() {
     fog.nearDistance = 15.0f;
     fog.ownLightColor = {1.0f, 1.0f, 1.0f};
     fog.unk1284 = 1.0f;
-    fog.resScaleMode1 = GetParam(&WorldParam::volumeFogResScale1, &WorldParam::ownVolumeFogResScale1);
-    fog.resScaleDefault = GetParam(&WorldParam::volumeFogResScale, &WorldParam::ownVolumeFogResScale);
+    fog.resScaleMode1 = GetParam(&WorldParam::volumeFogResScaleConsole, &WorldParam::ownVolumeFogResScaleConsole);
+    fog.resScaleDefault = GetParam(&WorldParam::volumeFogResScaleHandheld, &WorldParam::ownVolumeFogResScaleHandheld);
 }
 
 void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
@@ -331,9 +331,9 @@ void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
     sky.sunColorScale = sun.w * exposureScale;
     for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
 
-    sky.worldAltitude = GetParam(&WorldParam::unkD0, &WorldParam::ownUnkD0);
-    sky.viewDirYOffset = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
-    sky.zenithAngleScale = GetParam(&WorldParam::unk100, &WorldParam::ownUnk100);
+    sky.worldAltitude = GetParam(&WorldParam::altitudeOffset, &WorldParam::ownAltitudeOffset);
+    sky.viewDirYOffset = GetParam(&WorldParam::postfxViewDirYOffset, &WorldParam::ownPostfxViewDirYOffset);
+    sky.zenithAngleScale = GetParam(&WorldParam::postfxZenithAngleScale, &WorldParam::ownPostfxZenithAngleScale);
     sky.colorKeys[6].unk10 = skyB5c;
 }
 
@@ -373,7 +373,10 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
     const f32 value = values.Get(0xf, 0);
     if (*s_pRmRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
     pScene->unkDe8 = values.Get(0x81, 0);
-    if (pScene->pSunOcclusion != nullptr) pScene->pSunOcclusion->altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
+    if (pScene->pSunOcclusion != nullptr) {
+        pScene->pSunOcclusion->altitude =
+            GetParam(&WorldParam::postfxViewDirYOffset, &WorldParam::ownPostfxViewDirYOffset);
+    }
 }
 
 void WorldEnv::ApplyPost() {
@@ -440,7 +443,7 @@ f32 DayWindow::GetProgress(s32 seconds) const {
 }
 
 void WorldEnv::PlaceSkyObject(SkyObject& object, const NamedCamera& camera) const {
-    const f32 altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
+    const f32 altitude = GetParam(&WorldParam::postfxViewDirYOffset, &WorldParam::ownPostfxViewDirYOffset);
     const nn::util::Float3 direction =
         CalcDirection({skyObjectTarget.x, skyObjectTarget.y - altitude, skyObjectTarget.z});
     const f32 distance = camera.pProjection->GetFar() * 0.9f;
@@ -622,7 +625,8 @@ void WorldEnv::ApplyShadows(const WorldEnvOverride& override) {
     if ((pScene->envFlags & EnvFlag::KeepsUnkEd0) == 0) pScene->unkEd0 = value;
     ApplyA18(*pScene);
 
-    pScene->unk1504 = GetParam(&WorldParam::unk110, &WorldParam::ownUnk110);
+    pScene->staticDepthShadowGaussianNum =
+        GetParam(&WorldParam::staticDepthShadowGaussianNum, &WorldParam::ownStaticDepthShadowGaussianNum);
     pScene->staticDepthShadowClampMin =
         GetParam(&WorldParam::staticDepthShadowClampMin, &WorldParam::ownStaticDepthShadowClampMin);
     pScene->staticDepthShadowClampMax =

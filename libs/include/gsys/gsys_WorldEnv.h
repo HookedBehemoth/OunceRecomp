@@ -56,19 +56,20 @@ struct VolumeFogNoiseParam : agl::utl::ParameterObjHeader {
 static_assert(NN_OFFSETOF(VolumeFogNoiseParam, noise2Velocity) == 0x6c);
 static_assert(NN_OFFSETOF(VolumeFogNoiseParam, ownWindScale) == 0x7c);
 
-/// The parameter object of a world (game__world__WorldParam)
+/// The parameter object of a world (game__world__WorldParam); the names are its field visitor's
+/// (volume_fog_world_param_visit)
 struct WorldParam : agl::utl::ParameterObjHeader {
     u8 reserved028[0x70] = {};
     const VolumeFogNoiseParam* pVolumeFogNoise = nullptr;   // +0x98
     u8 reserved0a0[0x30] = {};
-    f32 unkD0 = 0.0f;                              // +0xd0
+    f32 altitudeOffset = 0.0f;                     // +0xd0
     u8 reserved0d4[0x28] = {};
-    f32 unkFc = 0.0f;                              // +0xfc
-    f32 unk100 = 0.0f;                             // +0x100
+    f32 postfxViewDirYOffset = 0.0f;               // +0xfc
+    f32 postfxZenithAngleScale = 0.0f;             // +0x100
     u8 reserved104[4] = {};
     f32 staticDepthShadowClampMax = 0.0f;          // +0x108
     f32 staticDepthShadowClampMin = 0.0f;          // +0x10c
-    f32 unk110 = 0.0f;                             // +0x110
+    f32 staticDepthShadowGaussianNum = 0.0f;       // +0x110
     u8 reserved114[0x10] = {};
     s32 sunriseHour = 0;                           // +0x124
     s32 sunriseMinute = 0;                         // +0x128
@@ -77,8 +78,8 @@ struct WorldParam : agl::utl::ParameterObjHeader {
     u8 reserved134[4] = {};
     f32 volumeFogConstantZPow = 0.0f;              // +0x138
     f32 volumeFogEndDistance = 0.0f;               // +0x13c
-    nn::util::Float3 volumeFogResScale1{};         // +0x140: rendering mode 1's
-    nn::util::Float3 volumeFogResScale{};          // +0x14c
+    nn::util::Float3 volumeFogResScaleConsole{};   // +0x140: rendering mode 1's
+    nn::util::Float3 volumeFogResScaleHandheld{};  // +0x14c
     f32 volumeFogStartDistance = 0.0f;             // +0x158
     u8 reserved15c[0x10] = {};
     u8 hasCloudShadow = 0;                         // +0x16c
@@ -96,19 +97,19 @@ struct WorldParam : agl::utl::ParameterObjHeader {
     u8 ownVolumeFogEndDistance = 0;                // +0x199
     u8 ownVolumeFogEnableNoise = 0;                // +0x19a
     u8 ownVolumeFogNoise = 0;                      // +0x19b
-    u8 ownUnk110 = 0;                              // +0x19c
+    u8 ownStaticDepthShadowGaussianNum = 0;        // +0x19c
     u8 ownStaticDepthShadowClampMin = 0;           // +0x19d
     u8 ownStaticDepthShadowClampMax = 0;           // +0x19e
-    u8 ownUnkD0 = 0;                               // +0x19f
-    u8 ownUnkFc = 0;                               // +0x1a0
-    u8 ownUnk100 = 0;                              // +0x1a1
-    u8 ownVolumeFogResScale1 = 0;                  // +0x1a2
-    u8 ownVolumeFogResScale = 0;                   // +0x1a3
+    u8 ownAltitudeOffset = 0;                      // +0x19f
+    u8 ownPostfxViewDirYOffset = 0;                // +0x1a0
+    u8 ownPostfxZenithAngleScale = 0;              // +0x1a1
+    u8 ownVolumeFogResScaleConsole = 0;            // +0x1a2
+    u8 ownVolumeFogResScaleHandheld = 0;           // +0x1a3
     u8 ownVolumeFogEnableConstantZPow = 0;         // +0x1a4
     u8 ownVolumeFogConstantZPow = 0;               // +0x1a5
 };
 static_assert(NN_OFFSETOF(WorldParam, pVolumeFogNoise) == 0x98);
-static_assert(NN_OFFSETOF(WorldParam, unkFc) == 0xfc);
+static_assert(NN_OFFSETOF(WorldParam, postfxViewDirYOffset) == 0xfc);
 static_assert(NN_OFFSETOF(WorldParam, volumeFogConstantZPow) == 0x138);
 static_assert(NN_OFFSETOF(WorldParam, volumeFogStartDistance) == 0x158);
 static_assert(NN_OFFSETOF(WorldParam, volumeFogEnableConstantZPow) == 0x170);

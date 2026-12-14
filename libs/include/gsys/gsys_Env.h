@@ -2607,7 +2607,7 @@ struct RmScene {
     u8 reserved14f4[4] = {};
     f32 unk14f8 = 0.0f;                      // +0x14f8
     u8 reserved14fc[8] = {};
-    f32 unk1504 = 0.0f;                      // +0x1504
+    f32 staticDepthShadowGaussianNum = 0.0f; // +0x1504: the world's
     f32 staticDepthShadowClampMin = 0.0f;    // +0x1508
     f32 staticDepthShadowClampMax = 0.0f;    // +0x150c
     f32 lodReferenceHeight = 0.0f;           // +0x1510
