@@ -149,8 +149,8 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
 
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    agl::record::BindVertexStates(arrays.unk14a8, holder);
-    agl::record::BindVertexBuffers(arrays.unk14a8, holder);
+    agl::record::BindVertexStates(arrays.disc, holder);
+    agl::record::BindVertexBuffers(arrays.disc, holder);
     agl::record::BindTexture(program, holder, 0, sampler);
     agl::record::DrawIndices(meshes.unke90, holder, meshes.unke90.primitive, 1);
     agl::record::PopTarget(holder);

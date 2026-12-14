@@ -188,8 +188,8 @@ GUEST_CALL(agl_primitive_texture) void InitializePrimitiveTextures(gsys::SystemT
 /// The primitive shapes' meshes and their vertex buffer (agl_primitive_meshes_init)
 GUEST_CALL(agl_primitive_meshes_init) void InitializePrimitiveMeshes(PrimitiveShapeMeshes* pMeshes, sead::Heap* pHeap);
 /// The primitive shapes' vertex arrays (agl_primitive_shapes_init)
-GUEST_CALL(agl_primitive_shapes_init) void InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays,
-                                                                           sead::Heap* pHeap);
+GUEST_REPLACE(agl_primitive_shapes_init) void InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays,
+                                                                              sead::Heap* pHeap);
 
 }  // namespace detail
 

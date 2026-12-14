@@ -99,6 +99,56 @@ void VertexArray::SetUpStates() {
     flags = flags | Flag::StatesMade;
 }
 
+// agl_vertex_array_init
+void VertexArray::Initialize(s32 newBufferCount, sead::Heap* pHeap) {
+    if (newBufferCount >= 1) {
+        const u64 listSize = static_cast<u64>(static_cast<u32>(newBufferCount)) * sizeof(*ppBuffers);
+        void* const pList = detail::AllocHeapMemory(pHeap, listSize, 8);
+        if (pList != nullptr) {
+            bufferCount = newBufferCount;
+            ppBuffers = static_cast<const VertexBuffer* const*>(pList);
+        }
+    }
+    for (Attribute& attribute : attributes) attribute.pBuffer = nullptr;
+    if (bufferCount != 0) {
+        std::memset(const_cast<VertexBuffer**>(ppBuffers), 0,
+                    static_cast<u64>(static_cast<s64>(bufferCount)) * sizeof(*ppBuffers));
+    }
+    flags = (flags & ~(Flag::StatesMade | Flag::OwnsBuffers)) | Flag::OwnsBuffers;
+}
+
+// agl_vertex_array_set_attribute
+void VertexArray::SetAttribute(s32 index, const VertexBuffer* pBuffer, s8 element) {
+    if (index == -1) return;
+    Attribute& attribute = attributes[index];
+    auto* const pList = const_cast<const VertexBuffer**>(ppBuffers);
+    if (const VertexBuffer* const pOld = attribute.pBuffer; pOld != nullptr) {
+        attribute.pBuffer = nullptr;
+        attribute.element = 1;
+        bool stillRead = false;
+        for (const Attribute& other : attributes) stillRead = stillRead || other.pBuffer == pOld;
+        if (!stillRead) {
+            const u32 stream = static_cast<u32>(static_cast<s32>(attribute.stream));
+            pList[static_cast<u32>(bufferCount) > stream ? attribute.stream : 0] = nullptr;
+        }
+        attribute.stream = -1;
+    }
+    if (pBuffer == nullptr) return;
+    attribute.pBuffer = pBuffer;
+    attribute.element = element;
+    // The buffer's place in the list, else the lowest empty entry (searched from the end)
+    s32 place = -1;
+    for (s32 i = bufferCount - 1; i >= 0; --i) {
+        if (pList[i] == pBuffer) {
+            attribute.stream = static_cast<s8>(i);
+            return;
+        }
+        if (pList[i] == nullptr) place = i;
+    }
+    pList[static_cast<u32>(place) < static_cast<u32>(bufferCount) ? place : 0] = pBuffer;
+    attribute.stream = static_cast<s8>(place);
+}
+
 // agl_vertex_array_destruct
 void VertexArray::Destruct() {
     pVirtuals = engine::pVertexArrayVirtuals;

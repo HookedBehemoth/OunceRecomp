@@ -4,7 +4,7 @@ libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
 libs/include/agl/agl_DisplayFrame.h	0	1	0
-libs/include/agl/agl_Draw.h	52	1	0
+libs/include/agl/agl_Draw.h	48	1	0
 libs/include/agl/agl_DrawContext.h	9	2	6
 libs/include/agl/agl_DrawHolder.h	6	1	32
 libs/include/agl/agl_DrawRecord.h	8	6	3
@@ -267,7 +267,7 @@ libs/src/agl/agl_Layer.cpp	7	1	0
 libs/src/agl/agl_LayerDisplay.cpp	1	0	0
 libs/src/agl/agl_LayerList.cpp	0	1	0
 libs/src/agl/agl_MainScreen.cpp	4	0	0
-libs/src/agl/agl_OcclusionQuery.cpp	8	0	2
+libs/src/agl/agl_OcclusionQuery.cpp	6	0	2
 libs/src/agl/agl_OutputObject.cpp	9	0	0
 libs/src/agl/agl_PrimitiveDraw.cpp	0	0	2
 libs/src/agl/agl_RecordSampler.cpp	0	1	0
@@ -321,14 +321,13 @@ libs/src/gfx/gfx_Shader.cpp	12	2	15
 libs/src/gsys/gsys_ActorInfoParam.cpp	54	0	0
 libs/src/gsys/gsys_ActorInfoTable.cpp	9	0	0
 libs/src/gsys/gsys_BakeFileRequest.cpp	2	0	0
-libs/src/gsys/gsys_BakeLightDraw.cpp	2	0	0
 libs/src/gsys/gsys_BakeStage.cpp	2	0	0
 libs/src/gsys/gsys_BakeStream.cpp	4	0	0
 libs/src/gsys/gsys_BeforeWater.cpp	2	0	4
 libs/src/gsys/gsys_BilateralGrid.cpp	2	0	2
 libs/src/gsys/gsys_Bloom.cpp	4	1	5
 libs/src/gsys/gsys_CalcJobs.cpp	1	0	0
-libs/src/gsys/gsys_CameraAlphaRenderer.cpp	2	0	0
+libs/src/gsys/gsys_CameraAlphaRenderer.cpp	1	0	0
 libs/src/gsys/gsys_CharaLight.cpp	3	0	0
 libs/src/gsys/gsys_ColorCopy.cpp	2	0	0
 libs/src/gsys/gsys_CubeFaceDraw.cpp	6	1	0
@@ -408,7 +407,7 @@ libs/src/gsys/gsys_ModelViews.cpp	5	0	0
 libs/src/gsys/gsys_PipelineItems.cpp	0	0	8
 libs/src/gsys/gsys_ProjectionShadow.cpp	13	0	0
 libs/src/gsys/gsys_PushQueues.cpp	10	0	0
-libs/src/gsys/gsys_RadialBlur.cpp	4	0	0
+libs/src/gsys/gsys_RadialBlur.cpp	2	0	0
 libs/src/gsys/gsys_ReducePrepass.cpp	1	0	0
 libs/src/gsys/gsys_ReducedTarget.cpp	0	1	2
 libs/src/gsys/gsys_Reflection.cpp	6	3	0
@@ -448,7 +447,7 @@ libs/src/gsys/gsys_ShapeCull.cpp	7	3	0
 libs/src/gsys/gsys_ShapeLists.cpp	1	0	0
 libs/src/gsys/gsys_SkinShading.cpp	3	1	4
 libs/src/gsys/gsys_SkyAtmosphere.cpp	1	0	0
-libs/src/gsys/gsys_SkyDraw.cpp	19	0	0
+libs/src/gsys/gsys_SkyDraw.cpp	18	0	0
 libs/src/gsys/gsys_SkyTables.cpp	13	4	9
 libs/src/gsys/gsys_Smaa.cpp	10	0	0
 libs/src/gsys/gsys_SmaaSetup.cpp	0	2	0

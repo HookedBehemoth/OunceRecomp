@@ -29,7 +29,7 @@ engine_p_use	vfx	3
 engine_place	engine_CallList	190
 engine_slot	engine_CallList	11
 extra_name	image_symbols	18
-guest_call	agl	100
+guest_call	agl	99
 guest_call	engine	27
 guest_call	game	74
 guest_call	gfx	5
@@ -61,7 +61,7 @@ is_engine_object	gsys	4
 patch_at	patches	142
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	341
+replace	agl	345
 replace	engine	105
 replace	g3d	5
 replace	game	35

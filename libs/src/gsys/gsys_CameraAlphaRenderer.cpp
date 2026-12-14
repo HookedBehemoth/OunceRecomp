@@ -103,7 +103,7 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
         pLines = &meshes.cylinderLines[2];
         break;
     case CameraAlphaShape::kShape1:
-        pVertexArray = &vertexArrays.unk968;
+        pVertexArray = &vertexArrays.sphereLevelPositions;
         pTriangles = &meshes.spheres[2].triangles;
         pLines = &meshes.spheres[2].lines;
         break;

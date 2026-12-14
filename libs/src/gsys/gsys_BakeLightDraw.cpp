@@ -193,7 +193,7 @@ private:
         // (the members' names are guesses: a sphere, and a rectangle)
         const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
         const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
-        const agl::VertexArray& array = isSphere ? arrays.unk968 : arrays.unkf08;
+        const agl::VertexArray& array = isSphere ? arrays.sphereLevelPositions : arrays.sphereWithNormals;
         const auto& indices = isSphere ? meshes.spheres[2].triangles : meshes.sphere;
         agl::record::BindVertexStates(array, m_Holder);
         agl::record::BindVertexBuffers(array, m_Holder);

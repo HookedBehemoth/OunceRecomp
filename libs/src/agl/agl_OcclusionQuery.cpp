@@ -155,7 +155,7 @@ void BoxQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
 }
 
 void SphereQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
-    BindShape(*this, holder, viewBlock, record::GetShapeVertexArrays().unk968);
+    BindShape(*this, holder, viewBlock, record::GetShapeVertexArrays().sphereLevelPositions);
 }
 
 void CylinderQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
@@ -190,7 +190,7 @@ void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, 
 
 void OcclusionQuery::DrawBox(DrawHolder& holder) {
     constexpr u32 kBoxProgram = 2;
-    const VertexArray& box = record::GetShapeVertexArrays().unk968;
+    const VertexArray& box = record::GetShapeVertexArrays().sphereLevelPositions;
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
     record::BindProgram(GetQueryProgram(kBoxProgram), holder);

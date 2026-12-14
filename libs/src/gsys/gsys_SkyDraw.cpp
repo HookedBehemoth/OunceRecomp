@@ -284,7 +284,7 @@ void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead:
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlockAt(*pBlock, holder, program.pUniformLocations[0].location, 0);
 
-    const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().unkb48;
+    const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().sphereLevels;
     agl::record::BindVertexStates(vertices, holder);
     agl::record::BindVertexBuffers(vertices, holder);
     const agl::IndexStream& sphereMesh = agl::record::GetShapeMeshes().spheres[1].triangles;

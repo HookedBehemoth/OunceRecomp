@@ -553,6 +553,13 @@ inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     return static_cast<u64>(static_cast<const u8*>(m_pMemory) - static_cast<const u8*>(pHeap->GetStorage()));
 }
 
+/// The place of an offset in a block (ubo_block_span, inlined where the engine inlines it): the block's offset in its
+/// pool plus the offset, the pool's serial (none: 0), the pool and the block
+inline GPUMemAddress GetGPUMemAddress(const GPUMemBlockBase& block, u64 offset) {
+    detail::MemoryPool* const pPool = block.GetMemoryPool();
+    return GPUMemAddress(block.GetMemoryPoolOffset() + offset, pPool != nullptr ? pPool->GetSerial() : 0u, pPool, &block);
+}
+
 }  // namespace agl
 
 namespace agl::detail {
