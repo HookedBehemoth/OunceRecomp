@@ -34,8 +34,6 @@
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
 
-extern "C" gsys::LightCamera hr_pEmptyViewCamera;
-
 namespace gsys {
 
 namespace {
@@ -103,7 +101,7 @@ ItemCameras FindCameras(agl::lyr::Layer* pHolder) {
 
 /// The cameras of a view without a layer of its own (the camera is a look-at camera, like a light's)
 ItemCameras GetEmptyCameras() {
-    auto* pCamera = &hr_pEmptyViewCamera;
+    auto* pCamera = &s_EmptyViewCamera;
     pCamera->UpdateMatrix();
     return {nullptr, pCamera, engine::pEmptyViewProjection};
 }

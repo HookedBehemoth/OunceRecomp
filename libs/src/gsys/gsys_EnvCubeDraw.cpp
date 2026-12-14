@@ -19,7 +19,6 @@
 
 // The capture of the environment's cubes: the scene drawn into the faces of a cube (pass_env_cube_capture_gate)
 
-extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
 
 namespace gsys {
 
@@ -40,7 +39,7 @@ enum CapturePhase : u32 { Phase_BeforeKeys = 0, Phase_AfterKeys = 1, Phase_End =
 enum CaptureFlag : u32 { CaptureFlag_FirstKeys = 1u << 0, CaptureFlag_SecondKeys = 1u << 1 };
 
 bool IsBlockCompressed(const agl::env::CubeTextureHeader& texture) {
-    return hr_pFormatInfos[texture.format].isBlockCompressed == 1;
+    return agl::s_TextureFormatInfos[texture.format].isBlockCompressed == 1;
 }
 
 void SetVirtuals(agl::Viewport& viewport) {

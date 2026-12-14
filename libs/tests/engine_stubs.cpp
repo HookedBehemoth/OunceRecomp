@@ -9,6 +9,9 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GameLayer.h"
 #include "sead/sead_Framework.h"
+#include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_PipelineListener.h"
+#include "gsys/gsys_MaterialBind.h"
 #include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_UniformRing.h"
@@ -87,6 +90,23 @@ void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
 namespace sead {
 RuntimeTypeInfo s_MethodTreeMgrType;
 }  // namespace sead
+
+namespace agl {
+const TextureFormatInfo s_TextureFormatInfos[0x100] = {};
+const FormatSwizzle s_FormatSwizzles[0x100] = {};
+const RenderBufferClearValues s_DefaultClearValues = {};
+}  // namespace agl
+
+namespace gsys {
+const SharedLocations s_SharedLocations = {};
+const ShapeBindingEntry s_NoBindingEntry = {};
+CallListeners s_PipelineListeners[PipelineListener::Call_DrawEnd + 1] = {};
+LightCamera s_EmptyViewCamera = {};
+}  // namespace gsys
+
+namespace tera {
+Descriptor s_TerrainDescriptor = {};
+}  // namespace tera
 
 namespace agl {
 
@@ -202,14 +222,5 @@ NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_STUB)
 #define ENGINE_SLOT_STUB(name) void* hr_##name = nullptr;
 ENGINE_SLOT_LIST(ENGINE_SLOT_STUB)
 #undef ENGINE_SLOT_STUB
-
-alignas(16) unsigned char hr_pTerrainDescriptor[4096] = {};
-alignas(16) unsigned char hr_pDefaultClearValues[4096] = {};
-alignas(16) unsigned char hr_pNoBindingEntry[4096] = {};
-alignas(16) unsigned char hr_pEmptyViewCamera[4096] = {};
-alignas(16) unsigned char hr_pPipelineListeners[4096] = {};
-alignas(16) unsigned char hr_pFormatInfos[4096] = {};
-alignas(16) unsigned char hr_pFormatSwizzles[4096] = {};
-alignas(16) unsigned char hr_pSharedLocations[4096] = {};
 
 }  // extern "C"

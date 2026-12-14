@@ -3,6 +3,8 @@
 #include "agl/agl_OcclusionQuery.h"
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "nn/os/os_Mutex.h"
+#include "sead/sead_OffsetList.h"
 
 namespace gsys {
 
@@ -53,5 +55,30 @@ private:
 
 /// The pipeline's; null: none
 PipelineListener* GetPipelineListener(RenderPipeline& pipeline);
+
+/// Who listens to a call: called with the mutex held
+struct CallListenerSlot {
+    u8 unk00[8] = {};
+    PipelineCallback callback;   // +0x08
+};
+
+/// The listeners of one of the pipeline listener's calls
+struct CallListeners {
+    sead::OffsetList<CallListenerSlot> slots{};   // +0x00
+    nn::os::MutexType mutex;      // +0x18
+    u8 unk38[0x18] = {};
+
+    template <typename Function>
+    void ForEach(Function function) {
+        nn::os::LockMutex(&mutex);
+        for (const CallListenerSlot* pSlot : slots) function(pSlot->callback);
+        nn::os::UnlockMutex(&mutex);
+    }
+};
+static_assert(NN_OFFSETOF(CallListeners, mutex) == 0x18);
+static_assert(sizeof(CallListeners) == 0x50);
+
+/// The engine's listeners, by PipelineListener::Call
+__attribute__((weak)) extern CallListeners s_PipelineListeners[];
 
 }  // namespace gsys

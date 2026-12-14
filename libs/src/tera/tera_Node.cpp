@@ -16,8 +16,6 @@
 #include "sead/sead_SafeString.h"
 #include "nn/util/util_BitUtil.h"
 
-extern "C" tera::Descriptor hr_pTerrainDescriptor;
-
 namespace tera {
 namespace {
 
@@ -436,7 +434,7 @@ HeapManager g_defaultHeapManager{};
 Descriptor* Descriptor::Default() {
     // (the game's, unless one is set)
     if (t_defaultDescriptor != nullptr) return t_defaultDescriptor;
-    return &hr_pTerrainDescriptor;
+    return &s_TerrainDescriptor;
 }
 
 void Descriptor::SetDefault(Descriptor* desc) {

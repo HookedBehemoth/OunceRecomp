@@ -352,6 +352,8 @@ struct Descriptor {
     static Descriptor* Default();
     static void SetDefault(Descriptor* desc);
 };
+/// The engine's descriptor, the default one unless another is set
+__attribute__((weak)) extern Descriptor s_TerrainDescriptor;
 static_assert(NN_OFFSETOF(Descriptor, dependency_kinds) == 0x0a);
 static_assert(NN_OFFSETOF(Descriptor, dependency_slots) == 0x0d);
 static_assert(NN_OFFSETOF(Descriptor, name) == 0x40);

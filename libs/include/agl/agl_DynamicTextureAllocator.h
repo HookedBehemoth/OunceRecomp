@@ -60,6 +60,10 @@ struct FormatSwizzle {
     u32 components[4];
 };
 
+/// The engine's format tables, by agl format
+__attribute__((weak)) extern const TextureFormatInfo s_TextureFormatInfos[];
+__attribute__((weak)) extern const FormatSwizzle s_FormatSwizzles[];
+
 /// What a texture needs of memory
 struct TextureStorage {
     u32 unk00 = 0;

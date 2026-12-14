@@ -21,8 +21,6 @@
 namespace agl {
 
 /// The engine's tables of the agl texture formats (TextureFormat's index; image_symbols.h's, untyped there)
-extern "C" const TextureFormatInfo hr_pFormatInfos[];
-extern "C" const FormatSwizzle hr_pFormatSwizzles[];
 
 namespace {
 
@@ -86,7 +84,7 @@ s16 FindStorageClass(nn::gfx::ResourceBackend& gfx, u32 format, u8 samples, u16 
     shape.samples = samples;
     shape.levels = 1;
     shape.type = type;
-    for (s32 i = 0; i < 4; ++i) shape.swizzle[i] = static_cast<u8>(hr_pFormatSwizzles[format].components[i]);
+    for (s32 i = 0; i < 4; ++i) shape.swizzle[i] = static_cast<u8>(s_FormatSwizzles[format].components[i]);
     shape.flags = flags;
     NvnTextureBuilderObject builder;
     FillTextureBuilder(shape, &builder);
@@ -151,7 +149,7 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
             classes.compressible = kNoStorageClass;
             classes.plain = FindStorageClass(gfx, format, samples, type, 0);
             classes.compressible = FindStorageClass(gfx, format, samples, type, DynamicTextureShape::Flag_Compressible);
-            if (s == 0 && (hr_pFormatInfos[format].isBlockCompressed & 1) == 0) {
+            if (s == 0 && (s_TextureFormatInfos[format].isBlockCompressed & 1) == 0) {
                 classes.linear = FindStorageClass(gfx, format, samples, DynamicTextureShape::Type_2d,
                                                   DynamicTextureShape::Flag_Linear);
             }

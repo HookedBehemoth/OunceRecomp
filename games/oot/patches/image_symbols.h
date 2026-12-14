@@ -19,8 +19,8 @@ IMAGE_DATA(0x84e9cfa8, struct GameUiSingleton *, g_ui_singleton);   /* the UI si
 IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
 IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
 IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.c: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
-IMAGE_DATA(0x83f0ffb0, const float[4], hr_pTeraBakeZeros);     /* (0, 0, 0, 0): tera_programs_bake_c's first layer's constant (tera_DrawTargets.cpp) */
-IMAGE_DATA(0x83f28e30, const float[4], hr_pTeraBakeOnes);      /* (1, 1, 1, 1): its second layer's */
+IMAGE_ALIAS(0x83f0ffb0, tera::s_BakeZeros);     /* (0, 0, 0, 0): tera_programs_bake_c's first layer's constant (tera_DrawTargets.cpp) */
+IMAGE_ALIAS(0x83f28e30, tera::s_BakeOnes);      /* (1, 1, 1, 1): its second layer's */
 IMAGE_FN(0x81502390, f_ndsr_texture_register_cb);   /* an NDSR network's texture callbacks, held in its programs (gsys_SmaaSetup.cpp) */
 IMAGE_FN(0x815023b0, f_ndsr_texture_release_cb);
 IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network's kind by its byte +0x997 >> 4 (ndsr.c) */
@@ -125,7 +125,7 @@ IMAGE_ALIAS(0x84c16990, engine::pWindowOwnerTypeVtable);
 IMAGE_ALIAS(0x84e9f6b8, agl::s_ViewportMode);
 IMAGE_ALIAS(0x84ea2d50, agl::lyr::s_pLayerProfiler);
 IMAGE_ALIAS(0x84eb0cf8, tera::s_pSystem);
-IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
+IMAGE_ALIAS(0x84eb0920, tera::s_TerrainDescriptor);
 IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
 IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
 IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
@@ -156,7 +156,7 @@ IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVirtuals);
 IMAGE_ALIAS(0x84c20010, engine::pDepthTargetVirtuals);
 IMAGE_ALIAS(0x84ea1470, agl::s_pUniformRing);
 IMAGE_ALIAS(0x84e9fc78, agl::s_pFrameCounter);
-IMAGE_DATA(0x84ea17f0, uint8_t[], hr_pDefaultClearValues);
+IMAGE_ALIAS(0x84ea17f0, agl::s_DefaultClearValues);
 IMAGE_DATA(0x84caa498, void *, hr_pEffectsNoCallback);
 IMAGE_DATA(0x84caa4a0, void *, hr_pEffectsWait);
 IMAGE_DATA(0x84ca3008, void *, hr_pDrawFoliageShape);
@@ -201,7 +201,7 @@ IMAGE_ALIAS(0x84e41fd8, gsys::s_pFoliageModColorType);   /* the foliage's ResMod
 IMAGE_ALIAS(0x84e41ed8, gsys::s_pFoliageTextureType);   /* the foliage's texture set texture type object (its parent getter f_82c0d1a0; GOT slot 0x84ca32a8) */
 IMAGE_ALIAS(0x84e41ca0, gsys::s_pFoliageTexArrayType);   /* the foliage's ResTexArray type object (its parent getter f_82c04f10; GOT slot 0x84ca31a0) */
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
-IMAGE_DATA(0x84ea2758, uint8_t[], hr_pNoBindingEntry);
+IMAGE_ALIAS(0x84ea2758, gsys::s_NoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
 /* the terrain drawer unit's type object and its vtable (tera_scene_view_refresh's cast; GOT slots 0x84cac558, 0x84cac568) */
 IMAGE_ALIAS(0x84e97e90, engine::pTeraDrawerUnitType);
@@ -282,9 +282,9 @@ IMAGE_ALIAS(0x84eb50a8, engine::pCameraNameOwner);
 IMAGE_ALIAS(0x84baab18, engine::pLightSelectCopy);
 IMAGE_ALIAS(0x84baaa70, engine::pLightUpdateView);
 IMAGE_ALIAS(0x84baaaa8, engine::pLightGather);
-IMAGE_DATA(0x84e5eb70, uint8_t[], hr_pEmptyViewCamera);
+IMAGE_ALIAS(0x84e5eb70, gsys::s_EmptyViewCamera);
 IMAGE_ALIAS(0x84e5eab0, engine::pEmptyViewProjection);
-IMAGE_DATA(0x84eb52e8, uint8_t[], hr_pPipelineListeners);
+IMAGE_ALIAS(0x84eb52e8, gsys::s_PipelineListeners);
 IMAGE_ALIAS(0x84c2a0c8, engine::pEmptyShapeDraw);
 IMAGE_ALIAS(0x84c297f8, engine::pEmptyViewObserver);
 IMAGE_ALIAS(0x84c2a828, engine::pEmptyReflectionModels);
@@ -364,9 +364,9 @@ IMAGE_FN(0x812c5670, f_gfx_shader_compile_mutex_finalize);   /* engine::addresse
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
-IMAGE_DATA(0x83f47b44, uint8_t[], hr_pFormatInfos);
+IMAGE_ALIAS(0x83f47b44, agl::s_TextureFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
-IMAGE_DATA(0x83f47554, uint8_t[], hr_pFormatSwizzles);
+IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);
 IMAGE_ALIAS(0x84e9f6c0, agl::s_GraphicsDepthMode);
 IMAGE_ALIAS(0x84e9f7ac, gsys::s_CoreIndexSlot);
 IMAGE_ALIAS(0x84eb7648, gsys::s_pVolumeFogHistorySource);
@@ -425,7 +425,7 @@ IMAGE_ALIAS(0x84ea1ac0, engine::pEnvIndexAmbientLight);
 IMAGE_ALIAS(0x84ea1ac8, engine::pEnvIndexHemisphereLight);
 IMAGE_ALIAS(0x84ea1ab8, engine::pEnvIndexFog);
 IMAGE_ALIAS(0x84ea2678, engine::pShadowEntryKind);
-IMAGE_DATA(0x84ea2848, uint8_t[], hr_pSharedLocations);
+IMAGE_ALIAS(0x84ea2848, gsys::s_SharedLocations);
 IMAGE_ALIAS(0x84ea2de0, gsys::s_pSystemTask);
 IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);    /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);

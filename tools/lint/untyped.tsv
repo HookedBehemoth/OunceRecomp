@@ -113,7 +113,7 @@ libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
 libs/include/gsys/gsys_ModelUnit.h	70	3	11
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
-libs/include/gsys/gsys_PipelineListener.h	0	1	1
+libs/include/gsys/gsys_PipelineListener.h	2	1	1
 libs/include/gsys/gsys_PointerRing.h	2	0	1
 libs/include/gsys/gsys_PostPass.h	0	1	0
 libs/include/gsys/gsys_PostStage.h	19	0	25
@@ -405,7 +405,6 @@ libs/src/gsys/gsys_ModelTextures.cpp	3	0	0
 libs/src/gsys/gsys_ModelUnit.cpp	1	0	0
 libs/src/gsys/gsys_ModelViews.cpp	5	0	0
 libs/src/gsys/gsys_PipelineItems.cpp	0	0	8
-libs/src/gsys/gsys_PipelineListener.cpp	2	0	0
 libs/src/gsys/gsys_ProjectionShadow.cpp	13	0	0
 libs/src/gsys/gsys_PushQueues.cpp	10	0	0
 libs/src/gsys/gsys_RadialBlur.cpp	4	0	0

@@ -119,4 +119,17 @@ void DrawIndexStreamLod(const ShapeOcclusionQuery& query, NvnCommandBufferObject
 /// The vertex buffers that the shape's key shapes blend
 void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx);
 
+/// The locations all programs with a Flag_Shared flag have
+struct SharedLocations {
+    u32 view = 0;
+    u32 sceneMaterial = 0;
+    u32 env = 0;
+    u32 pass[2] = {};
+};
+
+/// The engine's shared locations
+__attribute__((weak)) extern const SharedLocations s_SharedLocations;
+/// The binding of a shape whose material binds no program (the engine's)
+__attribute__((weak)) extern const ShapeBindingEntry s_NoBindingEntry;
+
 }  // namespace gsys

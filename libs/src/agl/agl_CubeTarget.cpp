@@ -19,7 +19,6 @@
 
 // Drawing into the faces of a cube texture, and the copy of the newest captured cube into the one the scene samples
 
-extern "C" const agl::RenderBufferClearValues hr_pDefaultClearValues;
 
 namespace agl::env {
 
@@ -129,7 +128,7 @@ void CubeTarget::BeginTargetWith(DrawHolder& holder, const TextureData& texture,
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
     if (pClearColor == nullptr) {
-        const auto& values = hr_pDefaultClearValues;
+        const auto& values = s_DefaultClearValues;
         record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
         return;
     }
@@ -315,7 +314,7 @@ void CubeTarget::BeginColorTarget(DrawHolder& holder, const TextureData& texture
     buffer.SetVirtualSize(size, size);
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
-    const auto& values = hr_pDefaultClearValues;
+    const auto& values = s_DefaultClearValues;
     record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
 }
 

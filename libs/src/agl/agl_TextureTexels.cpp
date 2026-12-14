@@ -18,7 +18,6 @@
 
 namespace agl {
 
-extern "C" const TextureFormatInfo hr_pFormatInfos[];
 
 namespace {
 
@@ -141,7 +140,7 @@ void* ScratchHeap::Alloc(u64 size, s32 alignment) {
 }
 
 s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format) {
-    const TextureFormatInfo& info = hr_pFormatInfos[format];
+    const TextureFormatInfo& info = s_TextureFormatInfos[format];
     u32 count = static_cast<u32>(width) * static_cast<u32>(height);
     if (info.blockWidth != 0 || info.blockHeight != 0) {
         const s32 columns = Divide(width + info.blockWidth - 1, info.blockWidth);
@@ -274,7 +273,7 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
     const TextureData& source = *pSource;
     if (source.format != texture.format) return false;
 
-    const TextureFormatInfo& info = hr_pFormatInfos[static_cast<u8>(source.format)];
+    const TextureFormatInfo& info = s_TextureFormatInfos[static_cast<u8>(source.format)];
     const u32 blockHeight = info.blockHeight;
     if ((info.isBlockCompressed & 1) == 0) return false;
     if (static_cast<u32>(info.blockWidth) * blockHeight < info.texelBytes) return false;

@@ -40,8 +40,6 @@ struct Lock {
 
 
 /// The engine's tables of the agl texture formats (TextureFormat's index; image_symbols.h's, untyped there)
-extern "C" const TextureFormatInfo hr_pFormatInfos[];
-extern "C" const FormatSwizzle hr_pFormatSwizzles[];
 
 u64 DynamicTexturePool::GetOffset() const {
     const detail::MemoryPoolHeap* pHeap = pPool->GetHeap();
@@ -245,7 +243,7 @@ u32 DynamicTextureShape::GetLinearStride() const {
     u64 index = 0;
     while (index != FormatCount && engine::pNvnFormats[index] != nvnFormat) ++index;
     if (index == FormatCount) index = 0;
-    const u32 texelBytes = hr_pFormatInfos[index].texelBytes;
+    const u32 texelBytes = s_TextureFormatInfos[index].texelBytes;
     s32 alignment;
     nn::gfx::GetResourceBackend().NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice,
                                                       DeviceInfo_LinearTextureStrideAlignment, &alignment);
@@ -259,7 +257,7 @@ bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {
 }
 
 void TextureData::SetFormatSwizzle() {
-    const auto* pSwizzles = hr_pFormatSwizzles;
+    const auto* pSwizzles = s_FormatSwizzles;
     for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[static_cast<u8>(format)].components[i]);
 }
 
@@ -338,7 +336,7 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
     key = newKey;
 
     const u8 keyFormat = static_cast<u8>(key.format);
-    const auto* pInfos = hr_pFormatInfos;
+    const auto* pInfos = s_TextureFormatInfos;
     const bool isVirtual = (key.flags & DynamicTextureKey::Flag_Virtual) != 0 && key.format != TextureFormat::Invalid &&
                            !IsCompressed(key.format) && (unk13b & Flag13b_NotCompressible) == 0;
     u8 shapeFlags = 0;

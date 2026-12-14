@@ -10,7 +10,6 @@
 
 namespace agl {
 
-extern "C" const TextureFormatInfo hr_pFormatInfos[];
 
 namespace utl {
 
@@ -85,7 +84,7 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
     if (!isConverted) {
         u32 stride = rows.shape.stride;
         if (stride == 0) stride = rows.shape.GetLinearStride();
-        const u32 texelBytes = hr_pFormatInfos[static_cast<u8>(rows.format)].texelBytes;
+        const u32 texelBytes = s_TextureFormatInfos[static_cast<u8>(rows.format)].texelBytes;
         const u32 rowTexels = texelBytes != 0 ? stride / texelBytes : 0u;
         alignment = GetRowAlignment(rowTexels - width);
         pDecodeHeap = pHeap;

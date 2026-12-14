@@ -29,16 +29,6 @@ NvnCommandBufferObject* Marked(NvnCommandBufferObject* pCmd) {
 }
 
 
-/// The locations all programs with a Flag_Shared flag have
-struct SharedLocations {
-    u32 view = 0;
-    u32 sceneMaterial = 0;
-    u32 env = 0;
-    u32 pass[2] = {};
-};
-
-extern "C" const ShapeBindingEntry hr_pNoBindingEntry;
-extern "C" const SharedLocations hr_pSharedLocations;
 
 namespace ContextBits {
 constexpr u32 BlendClass = 1u << 0;
@@ -177,7 +167,7 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
     if (shared && (ctx.flags & ContextBits::SharedUniforms) != 0) return false;
 
     const bool changed = Change(ctx.uniformTable, program.pUniforms->table);
-    const auto& sharedLocations = hr_pSharedLocations;
+    const auto& sharedLocations = s_SharedLocations;
     u32 view = program.pUniforms->view;
     u32 sceneMaterial = program.pUniforms->sceneMaterial;
     u32 env = program.pUniforms->env;
@@ -210,7 +200,7 @@ void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniforms
     const bool shared = (program.flags & DrawProgram::Flag_SharedStorages) != 0;
     bool tableChanged = false;
     if (!shared || (ctx.flags & ContextBits::SharedStorages) == 0) {
-        const auto& sharedLocations = hr_pSharedLocations;
+        const auto& sharedLocations = s_SharedLocations;
         const u32* pLocations = program.pStorages->pass;
         if (shared) {
             ctx.flags |= ContextBits::SharedStorages;
@@ -538,7 +528,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const s32 slot = GetProgramSlot(ctx, item);
     const s8 entryIndex = item.slotEntries[slot];
     const ShapeBindingEntry& entry = entryIndex == SetupShapeItem::NoEntry
-                                         ? hr_pNoBindingEntry
+                                         ? s_NoBindingEntry
                                          : item.GetEntry(entryIndex);
     if (entry.pProgram == nullptr) return false;
 

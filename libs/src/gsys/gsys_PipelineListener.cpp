@@ -48,37 +48,6 @@ struct CameraEvent {
 
 using Callback = PipelineCallback;
 
-
-/// Who listens to a call: called with the mutex held
-struct CallListenerSlot {
-    u8 unk00[8] = {};
-    Callback callback;   // +0x08
-};
-
-struct CallListeners {
-    sead::OffsetList<CallListenerSlot> slots{};   // +0x00
-    nn::os::MutexType mutex;      // +0x18
-    u8 unk38[0x18] = {};
-
-    template <typename Function>
-    void ForEach(Function function);
-};
-static_assert(NN_OFFSETOF(CallListeners, mutex) == 0x18);
-static_assert(sizeof(CallListeners) == 0x50);
-
-template <typename Function>
-void CallListeners::ForEach(Function function) {
-    nn::os::LockMutex(&mutex);
-    for (const CallListenerSlot* pSlot : slots) function(pSlot->callback);
-    nn::os::UnlockMutex(&mutex);
-}
-
-extern "C" CallListeners hr_pPipelineListeners[];
-
-CallListeners& GetListeners(PipelineListener::Call call) {
-    return hr_pPipelineListeners[call];
-}
-
 }  // namespace
 
 
@@ -97,7 +66,7 @@ void PipelineListener::Send(Call call, agl::DrawHolder& holder, s32 point, Rende
     event.pView = &view;
     event.phase = point;
     event.kind = queries.eventKind;
-    GetListeners(call).ForEach([&](const Callback& callback) {
+    s_PipelineListeners[call].ForEach([&](const Callback& callback) {
         if (!callback.InvokeTranslated(event)) callback.Invoke(&event);
     });
 
@@ -116,13 +85,13 @@ void PipelineListener::SendViewEvent(u32 viewEvent, RenderPipeline& pipeline, Rm
     }
 
     const ViewEvent event{&pipeline, &view, viewEvent, queries.eventKind};
-    GetListeners(Call_ViewEvent).ForEach([&](const Callback& callback) { callback.Invoke(&event); });
+    s_PipelineListeners[Call_ViewEvent].ForEach([&](const Callback& callback) { callback.Invoke(&event); });
 }
 
 void PipelineListener::SendCameraWritten(RmViewRecord& view, RenderPipeline& pipeline) {
     if (!IsOn()) return;
     const CameraEvent event{&pipeline, &view, queries.eventKind};
-    GetListeners(Call_CameraWritten).ForEach([&](const Callback& callback) { callback.Invoke(&event); });
+    s_PipelineListeners[Call_CameraWritten].ForEach([&](const Callback& callback) { callback.Invoke(&event); });
 }
 
 }  // namespace gsys

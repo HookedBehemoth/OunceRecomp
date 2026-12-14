@@ -6,7 +6,6 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneDispatch.h"
 
-extern "C" const agl::RenderBufferClearValues hr_pDefaultClearValues;
 
 namespace gsys {
 
@@ -72,7 +71,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
 
     const u32 targets = (flags & Flag_TwoTargets) != 0 ? 3u : 1u;
     agl::record::SetUpTargets(view.buffer, holder, view.viewport, targets, targets,
-                              hr_pDefaultClearValues);
+                              agl::s_DefaultClearValues);
     agl::record::Apply(state, holder);
 
     // outside of the picture nothing is hidden: the border is the far end of the depth

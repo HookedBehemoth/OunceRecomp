@@ -19,7 +19,6 @@
 #include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/util/util_BitUtil.h"
 
-extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
 
 namespace agl {
 
@@ -47,7 +46,7 @@ T* TakeUnused(nn::os::MutexType& mutex, UnusedList<T>& list) {
 /// The stride a linear texture's rows need
 u32 GetLinearStride(const DynamicTextureShape& shape) {
     const auto* pNvnFormats = engine::pNvnFormats;
-    const auto* pInfos = hr_pFormatInfos;
+    const auto* pInfos = s_TextureFormatInfos;
     const u32* pEnd = pNvnFormats + kFormatCount;
     const u32* pFound = std::find(pNvnFormats, pEnd, shape.nvnFormat);
     const u32 format = pFound != pEnd ? static_cast<u32>(pFound - pNvnFormats) : 0u;

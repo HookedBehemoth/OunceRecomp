@@ -78,6 +78,8 @@ struct RenderBufferClearValues {
     u32 stencil = 0;
 };
 static_assert(sizeof(RenderBufferClearValues) == 0x88);
+/// The engine's default clear values
+__attribute__((weak)) extern const RenderBufferClearValues s_DefaultClearValues;
 
 namespace RenderBufferClearFlag {
 constexpr u32 kColor0 = 1u << 0;
