@@ -62,7 +62,7 @@ void TellListener(RenderPipeline& pipeline, agl::DrawHolder* pHolder, u32 phase,
 
 /// The sun shadow's static depth shadow of the view (f_8006fbc0 in the game)
 void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewRecord& view) {
-    if ((view.flags54dc & kProbeView) == 0 || (shadow.flags & 1) == 0) return;
+    if ((view.flags54dc & kProbeView) == 0 || !NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow)) return;
     if (shadow.pParam->enableStaticDepthShadow != 1 || (shadow.staticShadowFlags & 3) == 0) return;
     for (s32 i = 0; i < 3; ++i) {
         if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;

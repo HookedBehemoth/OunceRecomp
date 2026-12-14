@@ -19,7 +19,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u8 Flag_Reduced = 1u << 3;   // of SunShadowTarget::flags750
 constexpr usize kReducedOffset = 0x758;   // of the reduced copy, in the target
 
 
@@ -107,7 +106,7 @@ void SunShadowTarget::Release() {
 }
 
 void SunShadowTarget::ReleaseReduced() {
-    if ((flags750 & Flag_Reduced) != 0) agl::ReleaseReducedShadow(GetReduced(*this));
+    if (NN_UTIL_HAS_ANY(flags, ShadowTargetFlag::Reduced)) agl::ReleaseReducedShadow(GetReduced(*this));
 }
 
 void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, s32 cascadeCount, u32 levels) {
@@ -115,7 +114,7 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, 
     SunShadowQuality::FollowSizeSetting();
     target.layerCount = static_cast<u8>(cascadeCount);
     u32 layers = static_cast<u32>(cascadeCount);
-    if (target.layersPerSlice != 0 && (target.flags750 & ShadowTargetFlag::SliceByLayers) != 0) {
+    if (target.layersPerSlice != 0 && NN_UTIL_HAS_ANY(target.flags, ShadowTargetFlag::SliceByLayers)) {
         layers = target.layersPerSlice;
         levels = 2;
     }
@@ -135,11 +134,11 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, 
     agl::DrawHolder& holder = Draw(pHolder);
     agl::DynamicTexture* pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SunShadow, isTransient);
     target.pDepthArray = pTexture;
-    target.flags750 = static_cast<u8>((target.flags750 & ~ShadowTargetFlag::Dirty) | target.viewOverride);
+    target.flags = (target.flags & ~ShadowTargetFlag::Dirty) | static_cast<ShadowTargetFlag>(target.viewOverride);
 
     SetTexture(target.depthTarget, *pTexture);
     target.depthView.ApplyTextureData(*pTexture);
-    if ((target.flags750 & Flag_Reduced) != 0) {
+    if (NN_UTIL_HAS_ANY(target.flags, ShadowTargetFlag::Reduced)) {
         agl::AllocateReducedShadow(GetReduced(target), holder, pTexture, 1);
     }
 }

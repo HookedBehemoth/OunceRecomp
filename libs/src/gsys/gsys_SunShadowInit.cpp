@@ -10,9 +10,10 @@ namespace gsys {
 namespace {
 
 /// The matrix types the module knows; any other is type 0
-s32 ToMatrixCalcType(s32 type) {
-    const bool known = type == ShadowMatrixCalcType::Type1 || type == ShadowMatrixCalcType::Type2;
-    return known ? type : ShadowMatrixCalcType::Type0;
+ShadowMatrixCalcType ToMatrixCalcType(s32 type) {
+    const auto calcType = static_cast<ShadowMatrixCalcType>(type);
+    const bool known = calcType == ShadowMatrixCalcType::Type1 || calcType == ShadowMatrixCalcType::Type2;
+    return known ? calcType : ShadowMatrixCalcType::Type0;
 }
 
 }  // namespace
@@ -43,9 +44,9 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
         shadowArg.unk04 = pParam->unk1908;
         shadowArg.unk08 = pParam->unkFE8;
         shadowArg.unk0C = pParam->unkFEC;
-        shadowArg.unk10 = ToMatrixCalcType(pParam->unk18C8);
+        shadowArg.matrixCalcType = ToMatrixCalcType(pParam->unk18C8);
         InitStaticDepthShadow(shadowArg, arg.pHeap);
-        flags |= Flag_StaticDepthShadow;
+        flags = flags | SunShadowModuleFlag::StaticDepthShadow;
         esmExponent = pParam->esmExponent;
         unkE28 = pParam->unk19D8;
     }

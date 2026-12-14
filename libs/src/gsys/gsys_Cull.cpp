@@ -32,7 +32,7 @@ u32 RenderPipeline::SetupCullView(const RmViewRecord& view) {
     modelView.pMainProjection = &view.pCameras[0].frustum.projection.m[0][0];
     modelView.pOccluder = view.pCameras[0].pOccluder;
 
-    const bool hasStaticShadow = (shadowModule.flags & SunShadowModule::Flag_StaticDepthShadow) != 0 &&
+    const bool hasStaticShadow = NN_UTIL_HAS_ANY(shadowModule.flags, SunShadowModuleFlag::StaticDepthShadow) &&
                                  shadowParam.enableStaticDepthShadow == 1 && (shadowModule.staticShadowFlags & 3) != 0;
     const bool hasShadow = shadowParam.createDepthShadow == 1 && shadowParam.enableSunShadow == 1;
     const bool isOn = (shadowModule.viewEnable & viewBit) != 0;

@@ -191,14 +191,14 @@ void RenderPipeline::MakeCascadeKey(RenderPassKey& key, const RmViewRecord& view
     const SunShadow& shadow = module.pShadows[view.viewSlot < module.shadowCount ? view.viewSlot : 0];
     PassKeyWords words;
     words.itemMask = secondary ? SecondaryItemMask
-                     : (module.flags & SunShadowModuleFlag::AllCascades) != 0 ? CascadeItemMaskAll
+                     : NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::AllCascades) ? CascadeItemMaskAll
                                                                                : 1u << (cascade & 31);
     words.passByte = SunShadowPassByte;
     words.viewIndex = cascade + CascadeViewIndexBase;
     words.tableIndex = 2;
     words.passFlags = RenderPassKeyFlag::Bit22;
-    if ((module.flags & SunShadowModuleFlag::NoDepthClamp) == 0) words.passFlags |= RenderPassKeyFlag::DepthClamp;
-    words.passFlags |= static_cast<u64>((module.flags >> SunShadowModuleFlag::KeyBit19Source) & 1)
+    if (!NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::NoDepthClamp)) words.passFlags |= RenderPassKeyFlag::DepthClamp;
+    words.passFlags |= static_cast<u64>((nn::util::ToUnderlying(module.flags) >> SunShadowModuleKeyBit19Shift) & 1)
                        << RenderPassKeyFlag::Bit19;
     words.pName = "Model(DepthShadow/ZOnly)";
     words.jobHintMode = RenderJobHintMode::Half;
@@ -484,7 +484,7 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
         }
     }
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) &&
-        (module.flags & SunShadowModuleFlag::StaticDepthShadow) && shadowParam.enableStaticDepthShadow == 1 &&
+        NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::StaticDepthShadow) && shadowParam.enableStaticDepthShadow == 1 &&
         (module.staticShadowFlags & 3))
         InitPass(view, PassIndex::StaticDepthShadow, viewportVtable);
     if (pReflection != nullptr && pProbeOptions->reflectionPasses == 1 &&

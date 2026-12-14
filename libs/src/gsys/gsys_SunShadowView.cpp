@@ -26,7 +26,7 @@ void SunShadowModule::BeginView(const RmViewRecord& view, const f32 (&targetRect
     const u32 slot = view.viewSlot;
     if ((viewEnable >> (slot & 31) & 1) == 0) return;
 
-    if ((flags & SunShadowModuleFlag::FixedMapSize) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, SunShadowModuleFlag::FixedMapSize)) {
         const f32 scale = nn::util::Max(1.0f / static_cast<f32>(param.entryMapWidth) * (targetRect[2] - targetRect[0]),
                                    1.0f / static_cast<f32>(param.entryMapHeight) * (targetRect[3] - targetRect[1]));
         SunShadow& shadow = pShadows[slot < shadowCount ? slot : 0];

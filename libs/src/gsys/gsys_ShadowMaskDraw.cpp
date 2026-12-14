@@ -67,7 +67,7 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
 
     agl::DrawState state;
     agl::record::Initialize(state);
-    state.depthTest = (enabled & Flag_Reduced) == 0;
+    state.depthTest = !NN_UTIL_HAS_ANY(enabled, ShadowMaskFlag::Reduced);
     state.depthWrite = 0;
     state.depthFunc = kDepthFunc;
     state.cullMode = kCullFront;
@@ -79,11 +79,11 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
 
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ShadowMask);
     const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
-    const u32 whole = (enabled & Flag_WholeTextureB) != 0 ? 1 : 0;
+    const u32 whole = NN_UTIL_HAS_ANY(enabled, ShadowMaskFlag::WholeTextureB) ? 1 : 0;
     for (u32 i = 0; i < static_cast<u32>(nn::util::Max(shapeCount, 0)); ++i) {
-        const s32 type = pShapes[i < shapeCapacity ? i : 0u].type;
-        if (type != Shape::Type_Sphere && type != Shape::Type_Capsule) continue;
-        const bool isSphere = type == Shape::Type_Sphere;
+        const Shape::Type type = pShapes[i < shapeCapacity ? i : 0u].type;
+        if (type != Shape::Type::Sphere && type != Shape::Type::Capsule) continue;
+        const bool isSphere = type == Shape::Type::Sphere;
         const agl::VertexArray& vertices = isSphere ? sphereVertices : capsuleVertices;
         agl::record::BindVertexStates(vertices, holder);
         agl::record::BindVertexBuffers(vertices, holder);
@@ -126,7 +126,7 @@ void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
 void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& target, const agl::RenderTargetDepth& depth,
                       const agl::TextureData& depthTexture) {
     constexpr u32 kColor0 = 1u << 0;
-    if ((enabled & Flag_On) == 0) return;
+    if (!NN_UTIL_HAS_ANY(enabled, ShadowMaskFlag::On)) return;
     ShadowMaskView& view = pViews[viewSlot < static_cast<u32>(viewCount) ? viewSlot : 0u];
     view.depthSampler.Show(depthTexture);
     view.SetUpTargets(holder, depth);

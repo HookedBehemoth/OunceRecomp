@@ -238,11 +238,11 @@ void EffectStep::DrawIndirect() {
 void EffectStep::DrawShadowMaskTemp() {
     SunShadowModule& shadow = pipeline.shadowModule;
     if (shadow.pShadowMask == nullptr || shadow.pParam->enableShadowMaskPresets != 1) return;
-    const u8 flags = shadow.pShadowMask->enabled;
-    if ((flags & ShadowMask::Flag_On) == 0) return;
+    const ShadowMaskFlag flags = shadow.pShadowMask->enabled;
+    if (!NN_UTIL_HAS_ANY(flags, ShadowMaskFlag::On)) return;
     agl::DepthBufferEx& depth = GetEntry().depthBuffer;
-    const bool isReduced = (flags & ShadowMask::Flag_Reduced) != 0;
-    const bool hasReducedTextureB = isReduced && (flags & ShadowMask::Flag_WholeTextureB) == 0;
+    const bool isReduced = NN_UTIL_HAS_ANY(flags, ShadowMaskFlag::Reduced);
+    const bool hasReducedTextureB = isReduced && !NN_UTIL_HAS_ANY(flags, ShadowMaskFlag::WholeTextureB);
     auto& target = *static_cast<agl::RenderBuffer*>(GetViewTarget());
     shadow.pShadowMask->Draw(holder, view.viewSlot, target, isReduced ? depth.reducedTextureC : depth.textureC,
                              hasReducedTextureB ? depth.reducedTextureB[0] : depth.textureB[0]);

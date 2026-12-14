@@ -14,7 +14,6 @@ namespace {
 
 constexpr s32 kScaledSizes = 6;   // (the quality levels the cascades take; the last level keeps the game's)
 constexpr u16 kMapSizes[3][3] = {{1000, 1400, 1600}, {1600, 2000, 2200}, {3072, 3072, 3072}};
-constexpr u16 kModuleFlags = 0x2002;
 
 SunShadowQuality* s_pQuality = nullptr;
 f32 s_appliedScale = 0.0f;
@@ -56,7 +55,7 @@ void SunShadowQuality::Init(ShadowCalcContext& context, void* pHeap) {
     constexpr s32 kAlignment = 8;
     pContext = &context;
     SunShadowModule& module = context.shadowModule;
-    module.flags |= kModuleFlags;
+    module.flags = module.flags | SunShadowModuleFlag::KeepSplits | SunShadowModuleFlag::FixedMapSize;
     for (s32 view = 0; view < context.viewCount; ++view) {
         SunShadow& shadow = module.pShadows[static_cast<u32>(view) < module.shadowCount ? view : 0];
         shadow.target.scissorEnabled = 0;

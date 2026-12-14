@@ -13,16 +13,16 @@ namespace gsys {
 /// What a view's pre-pass is drawn with
 struct ShadowPrepassValues {
     nn::util::MatrixRowMajor4x4f cascades[3] = {};   // +0x000: from the view to the cascades' maps
-    u8 unk0c0[0x10] = {};
+    u8 reserved0c0[0x10] = {};
     f32 splits[3] = {};                              // +0x0d0: the cascades' far distances
-    u8 unk0dc[4] = {};
+    u8 reserved0dc[4] = {};
     f32 mapTexelSize[2] = {};                        // +0x0e0
-    u8 unk0e8[0x18] = {};
+    u8 reserved0e8[0x18] = {};
     nn::util::MatrixRowMajor4x4f staticShadow = {};  // +0x100: from the view to the static shadow's map
     f32 staticUnk140 = 0.0f;                         // +0x140
-    u8 unk144[8] = {};
+    u8 reserved144[8] = {};
     f32 staticUnk14c = 0.0f;                         // +0x14c
-    u8 unk150[0x160] = {};
+    u8 reserved150[0x160] = {};
 };
 static_assert(NN_OFFSETOF(ShadowPrepassValues, splits) == 0xd0);
 static_assert(NN_OFFSETOF(ShadowPrepassValues, mapTexelSize) == 0xe0);
@@ -32,9 +32,9 @@ static_assert(sizeof(ShadowPrepassValues) == 0x2b0);
 
 /// More of them (what they mean is not known)
 struct ShadowPrepassMoreValues {
-    u8 unk000[4] = {};
+    u8 reserved000[4] = {};
     f32 unk004 = 0.0f;   // +0x004: taken when the receiver has none
-    u8 unk008[0x238] = {};
+    u8 reserved008[0x238] = {};
 };
 static_assert(sizeof(ShadowPrepassMoreValues) == 0x240);
 

@@ -71,7 +71,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
                 if (pObject == nullptr) continue;
                 const u32 viewBit = 1u << (view.viewSlot & 31);
                 if (static_cast<s32>(viewBit & pObject->viewMask) <= 0) continue;
-                slot.kind = static_cast<s32>(j + ShadowPassSlot::Kind_EntryBase);
+                slot.kind = static_cast<ShadowPassSlot::Kind>(j + nn::util::ToUnderlying(ShadowPassSlot::Kind::EntryBase));
 
                 // The map size: the view's extent over the reference size (at most 1), the larger axis
                 const RmViewViewport& viewport = *view.pViewport;
@@ -107,7 +107,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
     }
     SunShadow& shadow = *pShadow;
     const u16 sampledType = SampledViewType(shadow);
-    const s32 depthSlot = sampledType == ShadowDepthTextureType::Texture2D ? kDepthTexture2DSlot : kDepthTextureSlot;
+    const s32 depthSlot = sampledType == agl::DynamicTextureShape::Type_2d ? kDepthTexture2DSlot : kDepthTextureSlot;
     if (pShadow != pShadows + (shadowCount > v ? v : 0u)) {
         // Another view's shadow: its depth map only
         const s32 o = overrideShadowView;
@@ -118,7 +118,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
 
     const u32 core = GetCoreIndex(s_CoreIndexSlot);
     ShadowPassSlot& slot = pPassSlots[core < passSlotCount ? core : 0u];
-    slot.kind = ShadowPassSlot::Kind_SunShadow;
+    slot.kind = ShadowPassSlot::Kind::SunShadow;
     slot.pView = &view;
     slot.isEntry = 0;
     slot.pQueues = pQueues;

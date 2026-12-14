@@ -278,7 +278,7 @@ void OpaqueXluStep::DrawSnapshotModels() {
 }
 
 void OpaqueXluStep::SetStaticShadowTexture() {
-    if ((shadow.flags & SunShadowModule::Flag_StaticDepthShadow) == 0 || shadow.pParam->enableStaticDepthShadow != 1) return;
+    if (!NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) || shadow.pParam->enableStaticDepthShadow != 1) return;
     for (s32 i = 0; i < 3; ++i) {
         if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
     }

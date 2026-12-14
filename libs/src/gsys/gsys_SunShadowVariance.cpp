@@ -95,7 +95,7 @@ void SunShadowTarget::DrawVarianceShadowMap(agl::JobHolder* pHolder) {
     desc.type = Shape::Type_2d;
     desc.depth = 1;
     agl::DynamicTexture& blurred = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SunShadowVarianceBlur, isTransient);
-    flags750 = static_cast<u8>((flags750 & ~ShadowTargetFlag::Dirty) | viewOverride);
+    flags = (flags & ~ShadowTargetFlag::Dirty) | static_cast<ShadowTargetFlag>(viewOverride);
 
     agl::record::LocalColorTarget target;
     agl::record::LocalBuffer targets;

@@ -59,7 +59,7 @@ void BindCamera(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 
 
 const Matrix34& GetInverseView(const RmViewRecord& view) {
     struct Camera {
-        u8 unk00[0x30] = {};
+        u8 reserved00[0x30] = {};
         Matrix34 inverseView{};
     };
     return reinterpret_cast<const Camera*>(view.pCameras)->inverseView;
@@ -273,9 +273,8 @@ private:
         f32* pDirection[3] = {&block.directionView.x, &block.directionView.y, &block.directionView.z};
         for (s32 i = 0; i < 3; i++) *pDirection[i] = nn::util::math::fma(view[i][2], d.z, nn::util::math::fma(view[i][1], d.y, view[i][0] * d.x));
         const agl::DynamicTextureShape& shape = GetData(m_Linear).shape;
-        constexpr u16 kType_1dArray = 3;
         const u32 width = nn::util::Max<u32>(shape.width, 1);
-        const u32 height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
+        const u32 height = shape.GetShownHeight();
         block.invTargetSize = {1.0f / static_cast<f32>(width), 1.0f / static_cast<f32>(height)};
         return agl::GetUniformRing().Allocate(&block, kBlockSize);
     }

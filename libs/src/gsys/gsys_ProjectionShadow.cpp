@@ -145,7 +145,7 @@ void WriteViewProjectionTextures(const agl::UniformBlock& block, const nn::util:
     nn::util::CopyMemory(GetMemberData(block, ViewBlockProjectionWeightMember), &weights, sizeof weights);
 }
 
-ShadowMask::Shape* ShadowMask::NewShape(s32 type, const nn::util::Float3& position, f32 radius) {
+ShadowMask::Shape* ShadowMask::NewShape(Shape::Type type, const nn::util::Float3& position, f32 radius) {
     const s32 index = shapeCount;
     if (index >= maxShapeCount) return nullptr;
     shapeCount = index + 1;
@@ -157,7 +157,7 @@ ShadowMask::Shape* ShadowMask::NewShape(s32 type, const nn::util::Float3& positi
 }
 
 void ShadowMask::AddSphere(const nn::util::Float3& position, const nn::util::Float4& color, f32 radius, f32 unk28) {
-    if (Shape* pShape = NewShape(Shape::Type_Sphere, position, radius)) {
+    if (Shape* pShape = NewShape(Shape::Type::Sphere, position, radius)) {
         pShape->color = color;
         pShape->unk28 = unk28;
     }
@@ -165,7 +165,7 @@ void ShadowMask::AddSphere(const nn::util::Float3& position, const nn::util::Flo
 
 void ShadowMask::AddCapsule(const nn::util::Float3& position, const nn::util::Float4& color, f32 radius, f32 length,
                             f32 unk28) {
-    if (Shape* pShape = NewShape(Shape::Type_Capsule, position, radius)) {
+    if (Shape* pShape = NewShape(Shape::Type::Capsule, position, radius)) {
         pShape->length = length;
         pShape->color = color;
         pShape->unk28 = unk28;
@@ -202,7 +202,7 @@ void SunShadowModule::UpdateFrame() {
         shadow.sampler.ApplyTextureData(pProjectionTextures->views[texture]);
     }
 
-    if (pShadowMask != nullptr && pParam->enableShadowMaskPresets == 1 && (pShadowMask->enabled & 1) != 0) {
+    if (pShadowMask != nullptr && pParam->enableShadowMaskPresets == 1 && NN_UTIL_HAS_ANY(pShadowMask->enabled, ShadowMaskFlag::On)) {
         pShadowMask->ApplyPresets();
     }
     pOverrideB = nullptr;

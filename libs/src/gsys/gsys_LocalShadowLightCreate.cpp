@@ -21,7 +21,7 @@ s32 LocalShadowManager::CreateLight(const void* arg, u32 arg2, s32 type, const v
     nn::os::LockMutex(&mutex);
     const LocalShadowLightSlot* pSlot = TakeSlot(lightArg);
     nn::os::UnlockMutex(&mutex);
-    if (pSlot == nullptr || (pSlot->flags & LocalShadowLightSlot::Flag_Failed) != 0) return NoLight;
+    if (pSlot == nullptr || NN_UTIL_HAS_ANY(pSlot->flags, LocalShadowLightSlotFlag::Failed)) return NoLight;
 
     EnvObject* pObject = pEnvObjects->GetObject(EnvObject::GetLocalShadowLightType(), static_cast<u32>(pSlot->lightIndex));
     pObject->AsLocalShadowLight()->Enable();

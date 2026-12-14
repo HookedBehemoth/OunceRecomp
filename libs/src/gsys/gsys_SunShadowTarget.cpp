@@ -35,7 +35,7 @@ ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, con
 void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const nn::util::Float2& scissorOffset,
                                    const nn::util::Float2& scissorScale, u32 clear) {
     // The depth array reallocated when flagged
-    if ((flags750 & ShadowTargetFlag::Reallocate) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, ShadowTargetFlag::Reallocate)) {
         const s32 needed = GetNeededLayerCount();
         const agl::DynamicTextureShape& shape = depthTarget.texture.shape;
         const s32 layers = needed > shape.depth ? needed : shape.depth;
@@ -46,12 +46,12 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
         if (pQuarterDepth != nullptr) FreeShadowBlock(pQuarterDepth);
         pQuarterDepth = nullptr;
         AllocateSunShadowTarget(this, pHolder, layers, levels);
-        flags750 &= ~ShadowTargetFlag::Reallocate;
+        flags = flags & ~ShadowTargetFlag::Reallocate;
     }
 
     // The layer and slice of the cascade
     s32 newLayer = cascade, newSlice = 0;
-    if ((flags750 & ShadowTargetFlag::SliceByLayers) != 0 && layersPerSlice != 0) {
+    if (NN_UTIL_HAS_ANY(flags, ShadowTargetFlag::SliceByLayers) && layersPerSlice != 0) {
         newSlice = cascade / static_cast<s32>(layersPerSlice);
         newLayer = cascade - newSlice * static_cast<s32>(layersPerSlice);
     }

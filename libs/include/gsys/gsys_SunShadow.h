@@ -15,6 +15,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_ParameterIO.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Delegate1.h"
@@ -40,24 +41,26 @@ enum class ShadowBoundingCalcType : s32 {
 };
 
 /// ShadowCascadeRecord::matrixCalcType: how the cascade's light basis and fit are built.
-namespace ShadowMatrixCalcType {
-constexpr s32 Type0 = 0;
-constexpr s32 Type1 = 1;
-constexpr s32 Type2 = 2;   // the light basis from the second basis function; the type-2 box snap
-constexpr u32 Count = 3;   // an index at or past it reads entry 0 of the type table (0, 1, 2)
-}  // namespace ShadowMatrixCalcType
+enum class ShadowMatrixCalcType : s32 {
+    Type0 = 0,
+    Type1 = 1,
+    Type2 = 2,   // the light basis from the second basis function; the type-2 box snap
+};
+constexpr u32 ShadowMatrixCalcTypeCount = 3;   // an index at or past it reads entry 0 of the type table (0, 1, 2)
 
 /// ShadowCascadeFitState::fitType and ShadowCascadeRecord::fitType (bit flags of one byte).
-namespace ShadowFitFlag {
-constexpr u8 Lit = 1u << 0;  // 1: the LiSPSM fit and the cull planes lit by the light; also read as bit 0 by the
-                             // record fit (clear: the body is clipped by the inverse light projection)
-}  // namespace ShadowFitFlag
+enum class ShadowFitFlag : u8 {
+    None = 0,
+    Lit = 1u << 0,   // the LiSPSM fit and the cull planes lit by the light; also read as bit 0 by the record fit
+                     // (clear: the body is clipped by the inverse light projection)
+};
+NN_UTIL_ENUM_FLAGS(ShadowFitFlag)
 
 /// The light's view and projection that every cascade record is fitted in (0x74 bytes, SunShadow::fitState).
 struct ShadowCascadeFitState {
     nn::util::MatrixRowMajor4x3f lightView = {};  // +0x00: the light's view
     nn::util::MatrixRowMajor4x4f lightProj = {};  // +0x30: the light's projection
-    u8 fitType = 0;                               // +0x70: ShadowFitFlag
+    ShadowFitFlag fitType = ShadowFitFlag::None;  // +0x70
     u8 reserved71[3] = {};                        // +0x71
 };
 static_assert(sizeof(ShadowCascadeFitState) == 0x74);
@@ -79,7 +82,7 @@ struct ShadowCascadeRecord {
     ShadowSphereFunction sphereFunction = nullptr;  // +0x38: (centre, r) to the box (centre - r, centre + r), then boxFunction
     ShadowBoxFunction boxFunction = nullptr;        // +0x48: (min, max) in light space; the lit fit's or the plain one
     u8 reserved58[0x18] = {};                       // +0x58
-    s32 matrixCalcType = 0;                         // +0x70: ShadowMatrixCalcType
+    ShadowMatrixCalcType matrixCalcType = ShadowMatrixCalcType::Type0;   // +0x70
     u8 reserved74[0xc] = {};                        // +0x74
     ShadowBody body = {};                           // +0x80: the frustum slice (0xb0 bytes)
     f32 samePointEpsilon = 0.0f;                    // +0x130: the body's point-equality and nearest-depth tolerance
@@ -101,7 +104,7 @@ struct ShadowCascadeRecord {
                                                     // (FLT_MAX, -FLT_MAX) on exit); [6..11] their light-space merges
     ShadowBox unionBox = {};                        // +0x478: union of boxes[6..11]
     ShadowCascadePlanes planes = {};                // +0x490: the cull planes (count, then up to 24 planes)
-    u8 fitType = 0;                                 // +0x614: ShadowFitFlag
+    ShadowFitFlag fitType = ShadowFitFlag::None;    // +0x614
     u8 reserved615[3] = {};                         // +0x615
     nn::util::Float2 fitOffset = {};                // +0x618: the fitted box's offset in box units (0 unless the type-2 snap)
     nn::util::Float2 fitScale = {};                 // +0x620: 1, or the type-2 snap's extent ratio
@@ -165,22 +168,20 @@ struct ShadowDepthArray {
     u8 reserved00[0x44] = {};  // +0x00
     u16 layerCount = 0;        // +0x44: layers
     u8 reserved46[4] = {};     // +0x46
-    u16 textureType = 0;       // +0x4a: ShadowDepthTextureType
+    u16 textureType = 0;       // +0x4a: agl::DynamicTextureShape::Type_* (the VSM pass uses the array's variations)
 };
 static_assert(NN_OFFSETOF(ShadowDepthArray, layerCount) == 0x44);
 static_assert(NN_OFFSETOF(ShadowDepthArray, textureType) == 0x4a);
 
-namespace ShadowDepthTextureType {
-constexpr u16 Texture2D = 1;
-constexpr u16 Texture2DArray = 4;  // the VSM pass uses its array variations
-}  // namespace ShadowDepthTextureType
-
-/// SunShadowTarget::flags750 (the engine's target flag byte).
-namespace ShadowTargetFlag {
-constexpr u8 Dirty = 1u << 0;            // or'ed from viewOverride by the VSM pass
-constexpr u8 Reallocate = 1u << 1;       // reallocate the depth array before the next cascade; cleared after
-constexpr u8 SliceByLayers = 1u << 2;    // layer = k % layersPerSlice, slice = k / layersPerSlice
-}  // namespace ShadowTargetFlag
+/// SunShadowTarget::flags (the engine's target flag byte).
+enum class ShadowTargetFlag : u8 {
+    None = 0,
+    Dirty = 1u << 0,           // or'ed from viewOverride by the VSM pass
+    Reallocate = 1u << 1,      // reallocate the depth array before the next cascade; cleared after
+    SliceByLayers = 1u << 2,   // layer = k % layersPerSlice, slice = k / layersPerSlice
+    Reduced = 1u << 3,         // a reduced shadow is held (released with the target)
+};
+NN_UTIL_ENUM_FLAGS(ShadowTargetFlag)
 
 /// SunShadowTarget::dirty (what changed since the target was last set).
 /// A render target on the pass holder's stack (opaque: its pop is the engine's virtual function).
@@ -420,7 +421,7 @@ struct SunShadowTarget {
     agl::RenderTargetDepth depthTarget;        // +0x5e0: the cascades draw into it (its texture's pool: the cascade end's
                                                // barrier; its depth and levels: the reallocation's least layers and levels)
     agl::RenderBuffer buffer;                  // +0x6e8: the cascade's (its size the map's over the slices)
-    u8 flags750 = 0;                           // +0x750: ShadowTargetFlag
+    ShadowTargetFlag flags = ShadowTargetFlag::None;   // +0x750
     u8 layerCount = 0;                         // +0x751: after cascade layerCount - 1 the sampled view is the last depth view
     u8 layersPerSlice = 0;                     // +0x752: with ShadowTargetFlag::SliceByLayers
     u8 reserved753[5] = {};                    // +0x753
@@ -480,7 +481,7 @@ static_assert(NN_OFFSETOF(SunShadowTarget, pQuarterDepth) == 0x4e0);
 static_assert(NN_OFFSETOF(SunShadowTarget, quarterDepthView) == 0x4e8);
 static_assert(NN_OFFSETOF(SunShadowTarget, depthTarget) == 0x5e0);
 static_assert(NN_OFFSETOF(SunShadowTarget, buffer) == 0x6e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, flags750) == 0x750);
+static_assert(NN_OFFSETOF(SunShadowTarget, flags) == 0x750);
 static_assert(NN_OFFSETOF(SunShadowTarget, layerCount) == 0x751);
 static_assert(NN_OFFSETOF(SunShadowTarget, layersPerSlice) == 0x752);
 
@@ -648,7 +649,7 @@ static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, dept
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, halfDepthView) == 0x780);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, quarterDepthView) == 0x880);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, depthTarget) == 0x978);
-static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, flags750) == 0xae8);
+static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, flags) == 0xae8);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, layerCount) == 0xae9);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, layersPerSlice) == 0xaea);
 
@@ -712,14 +713,14 @@ void CalcShadowBodyLightBox(ShadowBox* pBox,
                             const nn::util::MatrixRowMajor4x4f& proj,
                             const nn::util::MatrixRowMajor4x3f& view);
 
-/// Fits the cascade's light projection to its body into planesView / planesProj. Type 0 (typeIndex, an index at or
-/// past 3 is 0) first warps the light projection (LiSPSM: warpView / warpProj) toward the camera of cameraView, the
+/// Fits the cascade's light projection to its body into planesView / planesProj. Type 0 (a type at or past
+/// ShadowMatrixCalcTypeCount is 0) first warps the light projection (LiSPSM: warpView / warpProj) toward the camera of cameraView, the
 /// near and far distances moved in by the margins; types 1 and 2 (and a warp that cannot be built) fit the plain
 /// light projection. Type 2 with ShadowFitFlag::Lit centres the box on the body's diameter and snaps its offset to
 /// the texel grid (pTexelGrid[0], pTexelGrid[1]); fitOffset / fitScale give the box within the fitted one.
 void FitShadowCascade(ShadowCascadeRecord& record,
                       const nn::util::MatrixRowMajor4x3f& cameraView,
-                      u32 typeIndex,
+                      ShadowMatrixCalcType type,
                       const s32* pTexelGrid,
                       f32 nearMargin,
                       f32 farMargin);
@@ -968,30 +969,37 @@ constexpr u32 kCascadeCameraViewBase = 5;
 const u64* GetCameraViewUserData();
 
 /// SunShadowModule::flags read by the sun shadow.
-namespace SunShadowModuleFlag {
-constexpr u16 StaticDepthShadow = 1u << 0;  // the static depth shadow pass
-constexpr u16 KeepSplits = 1u << 1;        // the splits are the split update's (not the parameters')
-constexpr u16 MainCamera = 1u << 3;        // the view is the holder's camera, never the attachment's
-constexpr u16 RawLispsmOffsets = 1u << 6;  // the LiSPSM offsets are the scales, not weighted by the light's angle
-constexpr u16 AllCascades = 1u << 9;        // the cascade keys draw every cascade's records
-constexpr s32 KeyBit19Source = 12;          // into the cascade keys' pass flag bit 19
-constexpr u16 FixedMapSize = 1u << 13;      // the map size does not follow the target's
-constexpr u16 NoDepthClamp = 1u << 14;      // the cascade keys without the depth clamp
-}  // namespace SunShadowModuleFlag
+enum class SunShadowModuleFlag : u16 {
+    None = 0,
+    StaticDepthShadow = 1u << 0,   // the static depth shadow pass
+    KeepSplits = 1u << 1,          // the splits are the split update's (not the parameters')
+    MainCamera = 1u << 3,          // the view is the holder's camera, never the attachment's
+    RawLispsmOffsets = 1u << 6,    // the LiSPSM offsets are the scales, not weighted by the light's angle
+    NoEffects = 1u << 8,           // no effects are drawn into the cascades
+    AllCascades = 1u << 9,         // the cascade keys draw every cascade's records
+    KeyBit19 = 1u << 12,           // into the cascade keys' pass flag bit 19
+    FixedMapSize = 1u << 13,       // the map size does not follow the target's
+    NoDepthClamp = 1u << 14,       // the cascade keys without the depth clamp
+};
+NN_UTIL_ENUM_FLAGS(SunShadowModuleFlag)
+constexpr s32 SunShadowModuleKeyBit19Shift = 12;   // (SunShadowModuleFlag::KeyBit19's bit)
 
 /// A cascade's entry of the shadow module (SunShadowModule::cascadeLimits).
 struct ShadowCascadeLimit {
     f32 skipLimit = 0.0f;    // +0x00: the cull skips the cascade for a reference value at or under it
-    s32 matrixCalcType = 0;  // +0x04: ShadowMatrixCalcType (the init's)
+    ShadowMatrixCalcType matrixCalcType = ShadowMatrixCalcType::Type0;   // +0x04: the init's
 };
 static_assert(sizeof(ShadowCascadeLimit) == 8);
 
 /// A core's pass slot of the shadow module (0x28 bytes): the pass the cascade callbacks call into
 struct ShadowPassSlot {
-    static constexpr s32 Kind_SunShadow = 5;
-    static constexpr s32 Kind_EntryBase = 10;   // the other shadow entry j: 10 + j
+    /// The pass the slot is for (kind)
+    enum class Kind : s32 {
+        SunShadow = 5,
+        EntryBase = 10,   // the other shadow entry j: 10 + j
+    };
 
-    s32 kind = 0;                               // +0x00: Kind_*
+    Kind kind = Kind::SunShadow;                // +0x00
     u8 reserved04[4] = {};
     RenderQueue* pQueues = nullptr;            // +0x08: the view's pass queues
     u64 range = 0;                              // +0x10: start 0, count -1 (the whole queue)
@@ -1169,11 +1177,16 @@ struct ScreenSpaceOcclusion;   // gsys_ScreenSpaceOcclusion.h
 
 struct ShadowMaskView;
 
-struct ShadowMask {
-    static constexpr u8 Flag_On = 1u << 0;
-    static constexpr u8 Flag_Reduced = 1u << 1;          // the depth is the half size one
-    static constexpr u8 Flag_WholeTextureB = 1u << 2;
+/// What of the shadow mask is on (ShadowMask::enabled)
+enum class ShadowMaskFlag : u8 {
+    None = 0,
+    On = 1u << 0,
+    Reduced = 1u << 1,         // the depth is the half size one
+    WholeTextureB = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(ShadowMaskFlag)
 
+struct ShadowMask {
     static constexpr u32 InitSize = 0x80;
 
     ShadowMask();   // (engine function, not ported)
@@ -1187,10 +1200,12 @@ struct ShadowMask {
 
     /// A sphere, or a capsule of two ends (0x2c bytes)
     struct Shape {
-        static constexpr s32 Type_Sphere = 0;
-        static constexpr s32 Type_Capsule = 1;
+        enum class Type : s32 {
+            Sphere = 0,
+            Capsule = 1,
+        };
 
-        s32 type = Type_Sphere;                            // +0x00
+        Type type = Type::Sphere;                          // +0x00
         nn::util::Float3 position = {};                    // +0x04
         f32 radius = 0.0f;                                 // +0x10
         f32 length = 0.0f;                                 // +0x14: 0 in a preset: a sphere
@@ -1213,7 +1228,7 @@ struct ShadowMask {
     agl::VertexArray quadVertices;                         // +0x30
     agl::VertexArray sphereVertices;                       // +0x210
     agl::VertexArray capsuleVertices;                      // +0x3f0
-    u8 enabled = 0;                                        // +0x5d0: Flag_*
+    ShadowMaskFlag enabled = ShadowMaskFlag::None;         // +0x5d0
     u8 reserved5D1[3] = {};
     f32 unk5D4 = 0.0f;                                     // +0x5d4
     s32 shapeCount = 0;                                    // +0x5d8
@@ -1228,7 +1243,7 @@ struct ShadowMask {
     const Shape* pPresets = nullptr;                       // +0x5f8
 
 private:
-    Shape* NewShape(s32 type, const nn::util::Float3& position, f32 radius);
+    Shape* NewShape(Shape::Type type, const nn::util::Float3& position, f32 radius);
     void DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view);
     void DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view);
 };
@@ -1248,10 +1263,10 @@ static_assert(NN_OFFSETOF(ShadowMask, pPresets) == 0x5f8);
 struct ShadowMaskView {
     agl::UniformBlock block;                               // +0x000
     u32 sphereCapacity = 0;                                // +0x088: a shape at or past it is the first
-    u8 unk08c[4] = {};
+    u8 reserved08c[4] = {};
     const agl::UniformBlock* pSpheres = nullptr;           // +0x090
     u32 capsuleCapacity = 0;                               // +0x098
-    u8 unk09c[4] = {};
+    u8 reserved09c[4] = {};
     const agl::UniformBlock* pCapsules = nullptr;          // +0x0a0
     agl::TextureSamplerData depthSampler;                  // +0x0a8
     agl::TextureSamplerData maskSampler;                   // +0x1a0
@@ -1286,7 +1301,7 @@ struct StaticDepthShadowArg {
     u32 unk04 = 1;
     u32 unk08 = 0x5a;
     u32 unk0C = 0x15;
-    s32 unk10 = 0;
+    ShadowMatrixCalcType matrixCalcType = ShadowMatrixCalcType::Type0;   // +0x10: the cascades' type of the static shadow
 };
 
 /// What the shadow module is set up with
@@ -1362,9 +1377,6 @@ static_assert(NN_OFFSETOF(StaticShadowDraw, mode) == 0x7fc);
 static_assert(sizeof(StaticShadowDraw) == 0x800);
 
 struct SunShadowModule {
-    static constexpr u16 Flag_StaticDepthShadow = 1u << 0;
-    static constexpr u16 Flag_NoEffects = 1u << 8;   // no effects are drawn into the cascades
-
     u8 reserved000[0x8] = {};                              // +0x0
     const DepthShadowParam* pParam = nullptr;              // +0x8
     u8 reserved010[0x8] = {};                              // +0x10
@@ -1375,7 +1387,7 @@ struct SunShadowModule {
     ShadowMask* pShadowMask = nullptr;                     // +0x220
     LightDirectionReceiver* pLightReceiver = nullptr;      // +0x228
     f32 frameStep = 0.0f;                                  // +0x230: the frames passed (the projection shadows' step)
-    u16 flags = 0;                                         // +0x234: SunShadowModuleFlag
+    SunShadowModuleFlag flags = SunShadowModuleFlag::None;   // +0x234
     u8 reserved236[0x2] = {};                              // +0x236
     const ProjectionShadowTextures* pProjectionTextures = nullptr;   // +0x238
     agl::utl::IParameterObj depthShadowParams;             // +0x240: "depth_shadow_parameter_0"
@@ -1633,21 +1645,23 @@ static_assert(NN_OFFSETOF(ShadowLayoutTarget, recordCount) == 0x220);
 static_assert(NN_OFFSETOF(ShadowLayoutTarget, pRecords) == 0x228);
 
 /// SunShadowQuality::flags.
-namespace SunShadowQualityFlag {
-constexpr u32 ClipPlanes = 1u << 2;     // the camera's side clip planes (with the depth range valid)
-constexpr u32 DepthNear = 1u << 3;      // the near from the depth range
-constexpr u32 DropLast = 1u << 5;       // a far short of the unclamped one drops the last cascade
-constexpr u32 PlainRest = 1u << 6;      // cascades 1.. take matrix calc type 0 (else 1)
-constexpr u32 PlainFirst = 1u << 7;     // cascade 0 takes matrix calc type 0 (else 1)
-constexpr u32 HalfOffset = 1u << 13;    // the far start farStartHalf and the focus offset 0.5
-constexpr u32 Force2 = 1u << 14;
-constexpr u32 Force3 = 1u << 15;
-constexpr u32 Force2Level = 1u << 16;   // with LowRes: a layout of 2 below quality level 2
-constexpr u32 ForceLowRes = 1u << 17;   // sets LowRes
-constexpr u32 LowRes = 1u << 18;        // with HalfOffset: the low-res map size
-constexpr u32 Force2Soft = 1u << 21;    // a layout of 2 when soft
-constexpr u32 ResoScale = 1u << 23;     // the map size scaled by the view's shadow ratio
-}  // namespace SunShadowQualityFlag
+enum class SunShadowQualityFlag : u32 {
+    None = 0,
+    ClipPlanes = 1u << 2,     // the camera's side clip planes (with the depth range valid)
+    DepthNear = 1u << 3,      // the near from the depth range
+    DropLast = 1u << 5,       // a far short of the unclamped one drops the last cascade
+    PlainRest = 1u << 6,      // cascades 1.. take matrix calc type 0 (else 1)
+    PlainFirst = 1u << 7,     // cascade 0 takes matrix calc type 0 (else 1)
+    HalfOffset = 1u << 13,    // the far start farStartHalf and the focus offset 0.5
+    Force2 = 1u << 14,
+    Force3 = 1u << 15,
+    Force2Level = 1u << 16,   // with LowRes: a layout of 2 below quality level 2
+    ForceLowRes = 1u << 17,   // sets LowRes
+    LowRes = 1u << 18,        // with HalfOffset: the low-res map size
+    Force2Soft = 1u << 21,    // a layout of 2 when soft
+    ResoScale = 1u << 23,     // the map size scaled by the view's shadow ratio
+};
+NN_UTIL_ENUM_FLAGS(SunShadowQualityFlag)
 
 /// The sun shadow's quality settings (the scene's; engine layout): the split, map size and layout parameters.
 struct SunShadowQuality {
@@ -1659,7 +1673,7 @@ struct SunShadowQuality {
     u8 refreshTarget = 0;                   // +0x20: 1: the target description refreshed
     u8 qualityLevel = 0;                    // +0x21: the map size row
     u8 reserved022[0x2] = {};               // +0x22
-    u32 flags = 0;                          // +0x24: SunShadowQualityFlag
+    SunShadowQualityFlag flags = SunShadowQualityFlag::None;   // +0x24
     f32 unk28 = 0.0f;                       // +0x28
     f32 unk2C = 0.0f;                       // +0x2c
     u8 cascadeParams[0x48] = {};             // +0x30: 0x14 per cascade: its margin first

@@ -41,29 +41,39 @@ struct GameMemberCall {
 static_assert(sizeof(GameMemberCall) == sizeof(RenderPassKey::perShapeDraw));
 
 // ---- The models whose shapes went into the maps. The names are guesses
-struct CasterQuery {
-    static constexpr u32 Flag_Drawn = 1u << 19;
-    static constexpr u32 Flags_Updatable = 3u << 20;
+/// A query's flags (CasterQuery::flags, set atomically)
+enum class CasterQueryFlag : u32 {
+    None = 0,
+    Drawn = 1u << 19,
+    Updatable = 3u << 20,   // (both bits)
+};
+NN_UTIL_ENUM_FLAGS(CasterQueryFlag)
 
-    u8 unk00[0x14] = {};
-    u32 flags = 0;   // +0x14
+/// An item's flags (CasterItem::flags)
+enum class CasterItemFlag : u16 {
+    None = 0,
+    Query = 1u << 0,   // it has a query
+};
+NN_UTIL_ENUM_FLAGS(CasterItemFlag)
+
+struct CasterQuery {
+    u8 reserved00[0x14] = {};
+    CasterQueryFlag flags = CasterQueryFlag::None;   // +0x14
 };
 struct CasterItem {
-    static constexpr u16 Flag_Query = 1u << 0;
-
-    u8 unk00[0x18] = {};
+    u8 reserved00[0x18] = {};
     CasterQuery* pQuery = nullptr;   // +0x18
-    u8 unk20[0x50] = {};
+    u8 reserved20[0x50] = {};
     u32 viewMask = 0;                // +0x70
-    u8 unk74[0x12] = {};
-    u16 flags = 0;                   // +0x86
+    u8 reserved74[0x12] = {};
+    CasterItemFlag flags = CasterItemFlag::None;   // +0x86
 };
 static_assert(NN_OFFSETOF(CasterItem, viewMask) == 0x70);
 static_assert(NN_OFFSETOF(CasterItem, flags) == 0x86);
 struct CasterItems {
     u8 unk00[0x10] = {};
     CasterItem* const* ppItems = nullptr;   // +0x10
-    u8 unk18[0xa] = {};
+    u8 reserved18[0xa] = {};
     u16 count = 0;                          // +0x22
 };
 static_assert(NN_OFFSETOF(CasterItems, count) == 0x22);
@@ -74,7 +84,7 @@ struct CasterUnit {
     };
     u8 unk00[0x48] = {};
     const CasterItems* pItems = nullptr;             // +0x48
-    u8 unk50[0x28] = {};
+    u8 reserved50[0x28] = {};
     const ParamsHolder* pParamsHolder = nullptr;     // +0x78
 
     ModelInfo* GetParams() const { return pParamsHolder != nullptr ? pParamsHolder->pParams : nullptr; }
@@ -82,7 +92,7 @@ struct CasterUnit {
 static_assert(NN_OFFSETOF(CasterUnit, pItems) == 0x48);
 static_assert(NN_OFFSETOF(CasterUnit, pParamsHolder) == 0x78);
 
-/// The shapes' queries get Flag_Drawn. With onlyUpdatable: only of those that have both updatable flags
+/// The shapes' queries get CasterQueryFlag::Drawn. With onlyUpdatable: only of those that have both updatable flags
 void MarkDrawn(const CasterUnit& unit, u32 viewSlot, bool onlyUpdatable) {
     const CasterItems* pItems = unit.pItems;
     ModelInfo* pParams = unit.GetParams();
@@ -91,11 +101,11 @@ void MarkDrawn(const CasterUnit& unit, u32 viewSlot, bool onlyUpdatable) {
     } else {
         for (u32 i = 0; i < pItems->count; i++) {
             CasterItem& item = *pItems->ppItems[i];
-            if ((item.flags & CasterItem::Flag_Query) == 0) continue;
+            if (!NN_UTIL_HAS_ANY(item.flags, CasterItemFlag::Query)) continue;
             if ((item.viewMask & (1u << (viewSlot & 31u))) == 0 || item.pQuery == nullptr) continue;
-            const bool isUpdatable = (item.pQuery->flags & CasterQuery::Flags_Updatable) == CasterQuery::Flags_Updatable;
+            const bool isUpdatable = NN_UTIL_HAS_ALL(item.pQuery->flags, CasterQueryFlag::Updatable);
             if (onlyUpdatable && !isUpdatable) continue;
-            __atomic_fetch_or(&item.pQuery->flags, CasterQuery::Flag_Drawn, __ATOMIC_RELAXED);
+            __atomic_fetch_or(reinterpret_cast<u32*>(&item.pQuery->flags), nn::util::ToUnderlying(CasterQueryFlag::Drawn), __ATOMIC_RELAXED);
         }
     }
     __atomic_fetch_and(&pParams->flags8c, ~ModelInfo::Flag8c_CastersByModeC, __ATOMIC_RELAXED);
@@ -172,7 +182,7 @@ void LocalShadowMap::WriteTextureHandle() {
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
     const agl::record::ShownTexture* pShown = reinterpret_cast<const agl::record::ShownTexture*>(ownTexture);
-    if ((state & State_Dynamic) != 0) {
+    if (NN_UTIL_HAS_ANY(state, LocalShadowMapState::Dynamic)) {
         agl::DynamicTextureDesc desc;
         desc.pName = "local_shadow_depth";
         desc.format = static_cast<agl::TextureFormat>(format);
@@ -200,7 +210,7 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
 
 void LocalShadowMap::End(agl::DrawHolder& holder) {
     agl::record::PopTarget(holder);
-    state &= static_cast<u8>(~State_Pending);
+    state = state & ~LocalShadowMapState::Pending;
     if (pTextureHandle == nullptr) return;
     agl::TextureSamplerData& shown = sampler;
     shown.Refresh();

@@ -928,7 +928,7 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
     const u32 cascade = ctx.passKind - kFirstCascadePass;
     if (cascade >= kCascades) return;
     const SunShadowModule& shadows = reinterpret_cast<const RenderPipeline*>(model.pScene)->shadowModule;
-    if ((shadows.flags & SunShadowModule::Flag_NoEffects) != 0) return;
+    if (NN_UTIL_HAS_ANY(shadows.flags, SunShadowModuleFlag::NoEffects)) return;
     const SunShadow& shadow = shadows.pShadows[ctx.viewSlot < shadows.shadowCount ? ctx.viewSlot : 0u];
     auto* pManager = static_cast<VfxManager*>(hr_pVfxManager);
     const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);

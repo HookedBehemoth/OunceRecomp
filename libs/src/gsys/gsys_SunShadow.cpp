@@ -272,7 +272,7 @@ bool Normalize(nn::util::Float3* pOut, f32* pLength, const nn::util::Float3& v) 
 }
 
 /// The plain box fit of the body through the light view and proj into planesView / planesProj
-void FitShadowCascadeBox(ShadowCascadeRecord& record, const Matrix44& proj, s32 type, const s32* pTexelGrid) {
+void FitShadowCascadeBox(ShadowCascadeRecord& record, const Matrix44& proj, ShadowMatrixCalcType type, const s32* pTexelGrid) {
     const ShadowBody& body = record.body;
     if (body.lists[body.current < 2 ? body.current : 0].count < 1) return;
     ShadowBox box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
@@ -281,7 +281,7 @@ void FitShadowCascadeBox(ShadowCascadeRecord& record, const Matrix44& proj, s32 
     nn::util::Float3& max = box.max;
     if (min.x > max.x || min.y > max.y || min.z > max.z) return;
 
-    const bool snap = type == ShadowMatrixCalcType::Type2 && (record.fitType & ShadowFitFlag::Lit) != 0;
+    const bool snap = type == ShadowMatrixCalcType::Type2 && NN_UTIL_HAS_ANY(record.fitType, ShadowFitFlag::Lit);
     f32 width = max.x - min.x;
     f32 height = max.y - min.y;
     f32 depth = max.z - min.z;
@@ -481,11 +481,12 @@ void CalcShadowBodyLightBox(ShadowBox* pBox,
 
 void FitShadowCascade(ShadowCascadeRecord& record,
                       const nn::util::MatrixRowMajor4x3f& cameraView,
-                      u32 typeIndex,
+                      ShadowMatrixCalcType typeIndex,
                       const s32* pTexelGrid,
                       f32 nearMargin,
                       f32 farMargin) {
-    const s32 type = static_cast<s32>(typeIndex < ShadowMatrixCalcType::Count ? typeIndex : 0);
+    const ShadowMatrixCalcType type =
+        static_cast<u32>(typeIndex) < ShadowMatrixCalcTypeCount ? typeIndex : ShadowMatrixCalcType::Type0;
     Matrix44 proj = record.lightProj;
     if (type == ShadowMatrixCalcType::Type0) {
         Matrix44 warped = {};
@@ -660,16 +661,16 @@ void ShadowCascadeRecord::FitToCasters(s32 gridWidth, s32 gridHeight, f32 nearOf
         }
     }
     if (static_cast<s32>(body.CurrentList().capacity) <= 0) AddShadowBodyBoxFaces(body);
-    if ((fitType & ShadowFitFlag::Lit) == 0) {
+    if (!NN_UTIL_HAS_ANY(fitType, ShadowFitFlag::Lit)) {
         // Unlit: also to the light basis' box
         Matrix44 invViewProj = {};
         nn::util::MatrixInverse(&invViewProj, lightViewProj);
         ClipBodyByBox({{-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}}, invViewProj, 0xffu);
     }
 
-    const u32 type = matrixCalcType == ShadowMatrixCalcType::Type2   ? 2u
-                     : matrixCalcType == ShadowMatrixCalcType::Type1 ? 1u
-                                                                     : 0u;
+    const ShadowMatrixCalcType type = matrixCalcType == ShadowMatrixCalcType::Type2   ? ShadowMatrixCalcType::Type2
+                                      : matrixCalcType == ShadowMatrixCalcType::Type1 ? ShadowMatrixCalcType::Type1
+                                                                                      : ShadowMatrixCalcType::Type0;
     const s32 grid[2] = {gridWidth, gridHeight};
     FitShadowCascade(*this, cameraView, type, grid, nearOffset, farOffset);
 
@@ -726,7 +727,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     const agl::lyr::Layer& holder = *element.pCameraHolder;
     const bool hasAttachment = holder.GetUsedAttachment() != nullptr;
     const nn::util::MatrixRowMajor4x3f* pView = nullptr;
-    if ((flags & SunShadowModuleFlag::MainCamera) == 0 && hasAttachment) {
+    if (!NN_UTIL_HAS_ANY(flags, SunShadowModuleFlag::MainCamera) && hasAttachment) {
         pView = &holder.pAttachment->view;
     } else {
         pView = &(holder.pCamera != nullptr ? *holder.pCamera : GetDefaultCamera()).getViewMatrix();
@@ -776,7 +777,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     }
 
     // The splits from the parameters (past the fourth: the first's)
-    if ((flags & SunShadowModuleFlag::KeepSplits) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, SunShadowModuleFlag::KeepSplits)) {
         const s32 count = shadow.cascadeCount;
         for (s32 k = 0; k < count; ++k) shadow.pCascadeNear[k] = param.cascadeNear[k < 4 ? k : 0].value;
         shadow.pCascadeNear[count] = param.cascadeFar;
@@ -786,7 +787,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     nn::util::Float3 forward = {};
     nn::util::VectorNormalize(&forward, {-pView->m[2][0], -pView->m[2][1], -pView->m[2][2]});
     const f32 alignment = nn::util::math::fabs(nn::util::VectorDot(forward, lightDir));
-    const bool raw = (flags & SunShadowModuleFlag::RawLispsmOffsets) != 0;
+    const bool raw = NN_UTIL_HAS_ANY(flags, SunShadowModuleFlag::RawLispsmOffsets);
     shadow.lispsmNearOffset = raw ? param.lispsmNearScale : param.lispsmNearScale * (1.0f - alignment);
     shadow.lispsmFarOffset = raw ? param.lispsmFarScale : param.lispsmFarScale * alignment;
 
@@ -822,16 +823,16 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     focusView.flags &= ~1u;
 
     // ForceLowRes sets LowRes; without HalfOffset there is no LowRes
-    u32 f = flags;
-    if ((f & SunShadowQualityFlag::ForceLowRes) != 0) {
+    SunShadowQualityFlag f = flags;
+    if (NN_UTIL_HAS_ANY(f, SunShadowQualityFlag::ForceLowRes)) {
         f = (f & ~(SunShadowQualityFlag::ForceLowRes | SunShadowQualityFlag::LowRes)) | SunShadowQualityFlag::LowRes;
     }
-    if ((f & SunShadowQualityFlag::HalfOffset) == 0) f &= ~(SunShadowQualityFlag::HalfOffset | SunShadowQualityFlag::LowRes);
+    if (!NN_UTIL_HAS_ANY(f, SunShadowQualityFlag::HalfOffset)) f = f & ~(SunShadowQualityFlag::HalfOffset | SunShadowQualityFlag::LowRes);
     flags = f;
 
     focusView.fovyRatio = Clamp01(kFovyRatioBase + kFovyRatioScale * camera.tanHalfFovy);
     const f32 focus = focusView.focus < focusMax ? focusView.focus : focusMax;
-    const f32 farStart = (flags & SunShadowQualityFlag::HalfOffset) != 0 ? farStartHalf : farEnd;
+    const f32 farStart = NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::HalfOffset) ? farStartHalf : farEnd;
     const f32 focusExcess = focus - focusBase < 0.0f ? 0.0f : focus - focusBase;
     f32 nearDistance = camera.nearZ > nearMin ? camera.nearZ : nearMin;
 
@@ -839,8 +840,8 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     const bool depthValid = pDepthRange != nullptr && (pDepthRange->flags & 0x21) == 1;
     u8 clipEnable = 0;
     if (depthValid) {
-        clipEnable = (flags & SunShadowQualityFlag::ClipPlanes) != 0 ? 1 : 0;
-        if ((flags & SunShadowQualityFlag::ClipPlanes) != 0) {
+        clipEnable = NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::ClipPlanes) ? 1 : 0;
+        if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::ClipPlanes)) {
             // The planes facing out along the camera's x and y axes, FLT_MAX - clipOffset away
             const f32 distance = FLT_MAX - clipOffset;
             const nn::util::Float3 axes[4] = {{1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}};
@@ -853,7 +854,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
                 module.GetClipPlane(k).plane = {normal.x, normal.y, normal.z, nn::util::VectorDot(normal, point)};
             }
         }
-        if ((flags & SunShadowQualityFlag::DepthNear) != 0) {
+        if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::DepthNear)) {
             const f32 depth = depthSource.depth < pDepthRange->depthMax ? depthSource.depth : pDepthRange->depthMax;
             nearDistance = depth - depthNearOffset;
         }
@@ -864,7 +865,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     // The splits: the near, the focus, a middle one and the far
     f32 split[4];
     split[0] = nearMax < nearDistance ? nearMax : nearDistance;
-    const f32 offset = (flags & SunShadowQualityFlag::HalfOffset) != 0 ? 0.5f : focusOffset;
+    const f32 offset = NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::HalfOffset) ? 0.5f : focusOffset;
     split[1] = focus + offset * focusOffsetScale;
     farLerped = farStart + (farEnd - farStart) * focusView.fovyRatio;
     const f32 farUnclamped = farLerped - farMargin + focusExcess;
@@ -874,7 +875,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     farDistance += farMargin;
     split[2] = split[1] + (farDistance - split[1]) * midSplit;
     split[3] = farDistance;
-    const bool dropLast = farDistance < farUnclamped && (flags & SunShadowQualityFlag::DropLast) != 0;
+    const bool dropLast = farDistance < farUnclamped && NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::DropLast);
     const u32 count = static_cast<u32>(cascadeCount) - (dropLast ? 1u : 0u);
     farMax = farDistance > farEnd ? farDistance : farEnd;
 
@@ -883,19 +884,19 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     u32 lowSize = 0, highSize = 0, layout = count;
     f32 sizeRatio = 1.0f;
     bool forced = false;
-    const u32 lowResFlags = SunShadowQualityFlag::HalfOffset | SunShadowQualityFlag::LowRes;
-    if ((flags & lowResFlags) == lowResFlags) {
+    const SunShadowQualityFlag lowResFlags = SunShadowQualityFlag::HalfOffset | SunShadowQualityFlag::LowRes;
+    if (NN_UTIL_HAS_ALL(flags, lowResFlags)) {
         lowSize = highSize = sizes[2];
         sizeRatio = Clamp01(kLowResRatioBase + kLowResRatioScale * camera.tanHalfFovy);
-        if ((flags & SunShadowQualityFlag::Force2Level) != 0 && qualityLevel != 2) forced = true, layout = 2;
+        if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::Force2Level) && qualityLevel != 2) forced = true, layout = 2;
     } else {
         lowSize = sizes[1];
         highSize = sizes[0];
-        if ((flags & SunShadowQualityFlag::Force2) != 0) {
+        if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::Force2)) {
             forced = true, layout = 2;
-        } else if ((flags & SunShadowQualityFlag::Force2Soft) != 0 && ((focusView.flags & 2) != 0 || softness >= 0.5f)) {
+        } else if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::Force2Soft) && ((focusView.flags & 2) != 0 || softness >= 0.5f)) {
             forced = true, layout = 2;
-        } else if ((flags & SunShadowQualityFlag::Force3) != 0) {
+        } else if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::Force3)) {
             forced = true, layout = 3;
         }
     }
@@ -903,8 +904,8 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     focusView.layoutCopy = static_cast<u8>(layout);
     SunShadow& shadow = module.pShadows[view < module.shadowCount ? view : 0];
     shadow.target.layersPerSlice = static_cast<u8>(layout);
-    shadow.target.flags750 = static_cast<u8>((shadow.target.flags750 & ~ShadowTargetFlag::SliceByLayers) |
-                                             (forced ? ShadowTargetFlag::SliceByLayers : 0));
+    shadow.target.flags = (shadow.target.flags & ~ShadowTargetFlag::SliceByLayers) |
+                          (forced ? ShadowTargetFlag::SliceByLayers : ShadowTargetFlag::None);
     if (pLayoutTarget != nullptr) {
         ShadowLayoutRecord& record =
             pLayoutTarget->pRecords[view < pLayoutTarget->recordCount ? view : 0];
@@ -915,7 +916,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     // The map size: lerped between the row's sizes, scaled by the view's shadow ratio, rounded up to 8
     s32 size = static_cast<s32>(sizeRatio * static_cast<f32>(static_cast<s32>(highSize - lowSize)) +
                                 static_cast<f32>(lowSize));
-    if ((flags & SunShadowQualityFlag::ResoScale) != 0 && qualityLevel != 2) {
+    if (NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::ResoScale) && qualityLevel != 2) {
         const f32 ratio = Clamp01((focusView.shadowRatio - resoRatioStart) / (resoRatioEnd - resoRatioStart));
         const f32 scale = 1.0f + ratio * (resoScaleMin - 1.0f);
         size = static_cast<s32>(scale * static_cast<f32>(size));
@@ -936,7 +937,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
         shadow.pCascadeNear[0] = split[0];
         shadow.pMargins[0] = GetCascadeMargin(0);
         module.cascadeLimits[0].skipLimit = skipLimit;
-        shadow.pRecords[0].matrixCalcType = (flags & SunShadowQualityFlag::PlainFirst) != 0
+        shadow.pRecords[0].matrixCalcType = NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::PlainFirst)
                                                 ? ShadowMatrixCalcType::Type0
                                                 : ShadowMatrixCalcType::Type1;
         for (u32 k = 1; k < count; ++k) {
@@ -944,7 +945,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
             shadow.pCascadeNear[k] = k < 4 ? split[k] : 0.0f;
             shadow.pMargins[k] = GetCascadeMargin(static_cast<s32>(k));
             module.cascadeLimits[k].skipLimit = skipLimit;
-            shadow.GetRecord(static_cast<s32>(k)).matrixCalcType = (flags & SunShadowQualityFlag::PlainRest) != 0
+            shadow.GetRecord(static_cast<s32>(k)).matrixCalcType = NN_UTIL_HAS_ANY(flags, SunShadowQualityFlag::PlainRest)
                                                                        ? ShadowMatrixCalcType::Type0
                                                                        : ShadowMatrixCalcType::Type1;
         }
@@ -998,7 +999,7 @@ void CalcCascadeLightBasis(const ShadowCascadeFitState& state,
                            nn::util::MatrixRowMajor4x3f* pOutLightView,
                            nn::util::MatrixRowMajor4x4f* pOutLightProj,
                            const nn::util::MatrixRowMajor4x3f& cameraView) {
-    if (pOutLightView != nullptr && (state.fitType & ShadowFitFlag::Lit) != 0) {
+    if (pOutLightView != nullptr && NN_UTIL_HAS_ANY(state.fitType, ShadowFitFlag::Lit)) {
         const nn::util::Float3 cameraForward = ViewForward(cameraView);
         const nn::util::Float3 lightDir = ViewForward(state.lightView);
         const nn::util::Float3 eye = ViewEye(state.lightView);
@@ -1014,7 +1015,7 @@ void CalcCascadeLightBasisFixedUp(const ShadowCascadeFitState& state,
                                   nn::util::MatrixRowMajor4x3f* pOutLightView,
                                   nn::util::MatrixRowMajor4x4f* pOutLightProj,
                                   const nn::util::Float3& up) {
-    if (pOutLightView != nullptr && (state.fitType & ShadowFitFlag::Lit) != 0) {
+    if (pOutLightView != nullptr && NN_UTIL_HAS_ANY(state.fitType, ShadowFitFlag::Lit)) {
         const nn::util::Float3 lightDir = ViewForward(state.lightView);
         const nn::util::Float3 eye = ViewEye(state.lightView);
         CalcLightViewLookAt(pOutLightView, eye, lightDir, ChooseUp(lightDir, up));

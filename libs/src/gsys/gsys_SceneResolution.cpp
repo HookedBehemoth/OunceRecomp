@@ -262,17 +262,16 @@ bool IsDemoEnding() {
 }
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {
-    constexpr u32 kDemoEnding = 1u << 13;
     const void*& type = engine::pLodParamType;
     const LodParam& param = *scene.pLodParamResource->pParam;
     const bool isEnding = IsDemoEnding();
     scene.pB78->mode = FocusMode::kDirect;
     auto& quality = *reinterpret_cast<SunShadowQuality*>(scene.pQuality);
     if (isEnding) {
-        quality.flags |= kDemoEnding;
+        quality.flags = quality.flags | SunShadowQualityFlag::HalfOffset;   // (the demo ending's)
         scene.lodFovy = engine::FindOwner(param, &LodParam::ownDemoFovyScale, type).demoFovyScale;
     } else {
-        quality.flags &= ~kDemoEnding;
+        quality.flags = quality.flags & ~SunShadowQualityFlag::HalfOffset;
         scene.lodFovy = engine::FindOwner(param, &LodParam::ownFovyScale, type).fovyScale;
     }
     scene.lodReferenceHeight = 1080.0f;

@@ -8,6 +8,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Projection.h"
@@ -321,15 +322,20 @@ struct LocalShadowLightArg {
 };
 static_assert(sizeof(LocalShadowLightArg) == 0x20);
 
+/// A light slot's flags (LocalShadowLightSlot::flags)
+enum class LocalShadowLightSlotFlag : u8 {
+    None = 0,
+    Failed = 1u << 0,   // the set-up made no light
+};
+NN_UTIL_ENUM_FLAGS(LocalShadowLightSlotFlag)
+
 /// A light slot (0x20 bytes): the slot array's entries and the light lists' pointees
 struct LocalShadowLightSlot {
-    static constexpr u8 Flag_Failed = 1u << 0;   // the set-up made no light
-
     u8 reserved00[8] = {};
     s32 lightIndex = 0;                  // +0x08: the light's index
     u8 reserved0c[4] = {};
     LocalShadowLight* pLight = nullptr;  // +0x10
-    u8 flags = 0;                        // +0x18: Flag_*
+    LocalShadowLightSlotFlag flags = LocalShadowLightSlotFlag::None;   // +0x18
     u8 reserved19[7] = {};
 
     /// Makes the slot's light (the engine's virtual function, not ported)
@@ -443,6 +449,14 @@ struct LocalShadowMemory {
 };
 static_assert(sizeof(LocalShadowMemory) == 0x28);
 
+/// A depth map's state (LocalShadowMap::state)
+enum class LocalShadowMapState : u8 {
+    None = 0,
+    Dynamic = 1u << 0,   // the texture is made anew for each draw
+    Pending = 1u << 1,   // cleared by the draw
+};
+NN_UTIL_ENUM_FLAGS(LocalShadowMapState)
+
 /// A depth map and the camera it is drawn from (a light has the same from its +0x100 on)
 struct LocalShadowMap {
     u8 reserved000[8] = {};
@@ -454,16 +468,14 @@ struct LocalShadowMap {
     nn::util::Float3 direction = {};                 // +0x1a4: the light's travel direction
     u8 bufferData[0x68] = {};                        // +0x1b0: agl::RenderBuffer
     u8 targetData[0x108] = {};                       // +0x218: agl::RenderTargetDepth
-    agl::DynamicTexture* pDynamicTexture = nullptr;  // +0x320: with State_Dynamic
+    agl::DynamicTexture* pDynamicTexture = nullptr;  // +0x320: with LocalShadowMapState::Dynamic
     u8 ownTexture[0xc0] = {};                        // +0x328: agl::TextureData
     agl::TextureSamplerData sampler;                 // +0x3e8
     u64* pTextureHandle = nullptr;                   // +0x4e0: gets the sampler's handle
     s32 size = 0;                                    // +0x4e8
     u32 format = 0;                                  // +0x4ec
-    u8 state = 0;                                    // +0x4f0
-    u8 unk4f1[7] = {};
-    static constexpr u8 State_Dynamic = 1u << 0;     // the texture is made anew for each draw
-    static constexpr u8 State_Pending = 1u << 1;     // cleared by the draw
+    LocalShadowMapState state = LocalShadowMapState::None;   // +0x4f0
+    u8 reserved4f1[7] = {};
 
     /// The map is drawn to (pass_local_shadow_depth), and no longer (f_802b7db0)
     GUEST_REPLACE(pass_local_shadow_depth) void Begin(agl::DrawHolder& holder, bool isCleared);

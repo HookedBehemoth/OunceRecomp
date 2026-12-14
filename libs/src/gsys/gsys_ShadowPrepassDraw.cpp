@@ -115,7 +115,7 @@ void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
     const f32(&boxMin)[3] = shadow.staticShadowBoxMin;
     const f32(&boxMax)[3] = shadow.staticShadowBoxMax;
     const bool isEmpty = boxMin[0] > boxMax[0] || boxMin[1] > boxMax[1] || boxMin[2] > boxMax[2];
-    const bool isOn = (shadow.flags & SunShadowModule::Flag_StaticDepthShadow) != 0 && shadow.pParam->enableStaticDepthShadow == 1 && !isEmpty;
+    const bool isOn = NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) && shadow.pParam->enableStaticDepthShadow == 1 && !isEmpty;
     const StaticShadowDraw& draw = shadow.staticShadowDraw;
     nn::util::MatrixRowMajor4x4f nowhere = {};
     nowhere.m[3][3] = 1.0f;
