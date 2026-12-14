@@ -9,17 +9,6 @@ namespace gsys {
 
 namespace {
 
-void BuildBoxCorners(nn::util::Float3 corners[8], const ShadowBox& b) {
-    corners[0] = {b.min.x, b.min.y, b.min.z};
-    corners[1] = {b.max.x, b.min.y, b.min.z};
-    corners[2] = {b.max.x, b.min.y, b.max.z};
-    corners[3] = {b.min.x, b.min.y, b.max.z};
-    corners[4] = {b.min.x, b.max.y, b.min.z};
-    corners[5] = {b.max.x, b.max.y, b.min.z};
-    corners[6] = {b.max.x, b.max.y, b.max.z};
-    corners[7] = {b.min.x, b.max.y, b.max.z};
-}
-
 const nn::util::Float3& CornerAt(const nn::util::Float3 corners[8], s32 k) {
     return corners[k >= 0 && k < 8 ? k : 0];
 }
@@ -174,7 +163,7 @@ ShadowBox CalcShadowBoxLightExtent(const nn::util::MatrixRowMajor4x3f& lightView
                                    const s32 cornerMax[3],
                                    const ShadowBox& box) {
     nn::util::Float3 corners[8]{};
-    BuildBoxCorners(corners, box);
+    box.GetCorners(corners);
     const auto dotRow = [&](s32 row, const nn::util::Float3& pt) -> f32 {
         return lightView.m[row][0] * pt.x + lightView.m[row][1] * pt.y +
                lightView.m[row][2] * pt.z + lightView.m[row][3];
@@ -194,7 +183,7 @@ ShadowBox CalcShadowBoxProjectedExtent(const nn::util::MatrixRowMajor4x3f& light
                                        const ShadowBox& box) {
     const nn::util::MatrixRowMajor4x4f vp = MultiplyProjView(lightProj, lightView);
     nn::util::Float3 corners[8]{};
-    BuildBoxCorners(corners, box);
+    box.GetCorners(corners);
     ShadowBox out{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
     const auto clamp1 = [](f32 s) -> f32 {
         const f32 t = s > 1.0f ? 1.0f : s;

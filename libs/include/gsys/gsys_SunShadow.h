@@ -83,7 +83,9 @@ struct ShadowCascadeRecord {
     ShadowBoxFunction boxFunction = nullptr;        // +0x48: (min, max) in light space; the lit fit's or the plain one
     u8 reserved58[0x18] = {};                       // +0x58
     ShadowMatrixCalcType matrixCalcType = ShadowMatrixCalcType::Type0;   // +0x70
-    u8 reserved74[0xc] = {};                        // +0x74
+    u8 reserved74[4] = {};                          // +0x74
+    u8 debugShown = 0;                              // +0x78: 1: the debug display shows the cascade (DrawDebug)
+    u8 reserved79[7] = {};                          // +0x79
     ShadowBody body = {};                           // +0x80: the frustum slice (0xb0 bytes)
     f32 samePointEpsilon = 0.0f;                    // +0x130: the body's point-equality and nearest-depth tolerance
     u8 reserved134[4] = {};                         // +0x134
@@ -126,7 +128,7 @@ struct ShadowCascadeRecord {
     /// The box of a sphere: (centre - radius, centre + radius)
     GUEST_REPLACE(record_sphere_box) void CalcSphereBox(ShadowBox* pOut, const sead::Sphere3f& sphere) const;
     /// Clips the body by the faces of the box with these corners (mask bit k: face k; the faces' order is the box
-    /// corners' of BuildBoxCorners), each turned away from the box's centre.
+    /// corners' of ShadowBox::GetCorners), each turned away from the box's centre.
     void ClipBodyByBoxFaces(const nn::util::Float3 corners[8], u32 faceMask);
     /// Clips the body by the faces of a box given in a space whose inverse is toWorld (an affine view, or a
     /// projection with the divide by w).
@@ -136,8 +138,31 @@ struct ShadowCascadeRecord {
     /// to the light basis' box), the light projection fitted to it (FitShadowCascade with the texel grid
     /// (gridWidth, gridHeight) and the near / far offsets), and the shadow texture matrix of the fit.
     void FitToCasters(s32 gridWidth, s32 gridHeight, f32 nearOffset, f32 farOffset);
+    /// The cascade's debug lines through the camera's view and projection, when debugShown: (unlit) the light basis'
+    /// frustum red, the fitted frustum black, the casters' union box white (its corners through the light view's
+    /// inverse, lit, else the light basis' inverse view-projection), the body blue with its faces yellow. (The fit
+    /// state is not read.)
+    GUEST_REPLACE(shadow_cascade_debug_draw) void DrawDebug(agl::DrawHolder& holder, const ShadowCascadeFitState& fit,
+                                                            const nn::util::MatrixRowMajor4x3f& view,
+                                                            const nn::util::MatrixRowMajor4x4f& projection) const;
 };
 static_assert(sizeof(ShadowCascadeRecord) == 0x628);
+static_assert(NN_OFFSETOF(ShadowCascadeRecord, debugShown) == 0x78);
+
+/// A frustum's debug lines (its view and projection) through the camera's view and projection: its corners (the
+/// projection's z -1 and 0.99) unprojected, the near face's edges green, the far face's and the sides' in the colour
+GUEST_REPLACE(shadow_frustum_debug_draw) void DrawShadowFrustumDebug(agl::DrawHolder& holder,
+                                                                     const nn::util::MatrixRowMajor4x3f& frustumView,
+                                                                     const nn::util::MatrixRowMajor4x4f& frustumProjection,
+                                                                     const nn::util::MatrixRowMajor4x3f& view,
+                                                                     const nn::util::MatrixRowMajor4x4f& projection,
+                                                                     const nn::util::Float4& color);
+/// A body's debug lines through the camera's view and projection: its near and far corner rings in the colour, the
+/// polygons of its current list yellow
+GUEST_REPLACE(shadow_body_debug_draw) void DrawShadowBodyDebug(const ShadowBody& body, agl::DrawHolder& holder,
+                                                               const nn::util::MatrixRowMajor4x3f& view,
+                                                               const nn::util::MatrixRowMajor4x4f& projection,
+                                                               const nn::util::Float4& color);
 static_assert(NN_OFFSETOF(ShadowCascadeRecord, sphereFunction) == 0x38);
 static_assert(NN_OFFSETOF(ShadowCascadeRecord, boxFunction) == 0x48);
 static_assert(NN_OFFSETOF(ShadowCascadeRecord, matrixCalcType) == 0x70);

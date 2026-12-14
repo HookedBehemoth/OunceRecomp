@@ -36,7 +36,6 @@ GUEST_CALL(pass_pre_deferred_bind) void BindPreDeferred(void* pDeferred, agl::Dr
 GUEST_CALL(shading_set_bind) void BindShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);
 GUEST_CALL(shading_set_bind_cleared) void BindClearedShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);
 GUEST_CALL(pass_before_xlu) void DrawBeforeXlu(void* pDeferred, agl::DrawHolder& holder, void* pView);
-GUEST_CALL(shadow_cascade_debug_draw) void DrawCascadeDebug(void* pRecord, agl::DrawHolder& holder, void* pFit, const void* pCamera, const void* pProjection);
 GUEST_CALL(shadow_target_debug_draw) void DrawShadowTargetDebug(void* pTarget, agl::DrawHolder& holder, u32 cascade, const void* pMatrix, const void* pCamera, const void* pProjection);
 
 }  // namespace gsys

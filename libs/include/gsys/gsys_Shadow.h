@@ -47,6 +47,18 @@ void CalcShadowCascadeWords(const ShadowCascadeWordsInput& in, ShadowCascadeWord
 struct ShadowBox {
     nn::util::Float3 min = {};
     nn::util::Float3 max = {};
+
+    /// The eight corners: the min y face (min z: min x, max x; max z: max x, min x), then the max y face the same
+    void GetCorners(nn::util::Float3 (&corners)[8]) const {
+        corners[0] = {min.x, min.y, min.z};
+        corners[1] = {max.x, min.y, min.z};
+        corners[2] = {max.x, min.y, max.z};
+        corners[3] = {min.x, min.y, max.z};
+        corners[4] = {min.x, max.y, min.z};
+        corners[5] = {max.x, max.y, min.z};
+        corners[6] = {max.x, max.y, max.z};
+        corners[7] = {min.x, max.y, max.z};
+    }
 };
 static_assert(sizeof(ShadowBox) == 0x18);
 
@@ -97,6 +109,7 @@ struct ShadowBody {
 
     /// The current list (like sead::SafeArray, an index past the array is lists[0]) and the one a clip fills.
     ShadowBodyPolygonList& CurrentList() { return lists[current < 2 ? current : 0]; }
+    const ShadowBodyPolygonList& CurrentList() const { return lists[current < 2 ? current : 0]; }
     ShadowBodyPolygonList& OtherList() { return lists[(current + 1) % 2]; }
 };
 static_assert(sizeof(ShadowBody) == 0xb0);

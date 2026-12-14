@@ -41,17 +41,6 @@ constexpr nn::util::Float3 kShadowUp = {0.0f, 0.0f, 1.0f};
 /// The texel grid the fits of the setup and the refit pass (type 1 never reads it)
 constexpr s32 kTexelGridOne[2] = {1, 1};
 
-void BuildBoxCorners(nn::util::Float3 corners[8], const ShadowBox& b) {
-    corners[0] = {b.min.x, b.min.y, b.min.z};
-    corners[1] = {b.max.x, b.min.y, b.min.z};
-    corners[2] = {b.max.x, b.min.y, b.max.z};
-    corners[3] = {b.min.x, b.min.y, b.max.z};
-    corners[4] = {b.min.x, b.max.y, b.min.z};
-    corners[5] = {b.max.x, b.max.y, b.min.z};
-    corners[6] = {b.max.x, b.max.y, b.max.z};
-    corners[7] = {b.min.x, b.max.y, b.max.z};
-}
-
 constexpr nn::util::MatrixRowMajor4x3f kIdentity = {{
     {1.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 1.0f, 0.0f, 0.0f},
@@ -179,7 +168,7 @@ void Merge(ShadowBox* pBox, const ShadowBox& box) {
     if (pBox->max.z < box.max.z) pBox->max.z = box.max.z;
 }
 
-/// The faces of a box by its corners (BuildBoxCorners' order): the plane is (c - a) x (b - a)
+/// The faces of a box by its corners (ShadowBox::GetCorners' order): the plane is (c - a) x (b - a)
 struct BoxFace {
     s32 a, b, c;
 };
@@ -553,7 +542,7 @@ void SetupShadowCascade(ShadowCascadeRecord& record,
         // The corners of the light basis' box with the least and the greatest x, y, z (the last of equals)
         const ShadowBox ndc = {{-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}};
         nn::util::Float3 corners[8];
-        BuildBoxCorners(corners, ndc);
+        ndc.GetCorners(corners);
         nn::util::Float3 min = {FLT_MAX, FLT_MAX, FLT_MAX};
         nn::util::Float3 max = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
         for (s32 k = 0; k < 3; ++k) {
@@ -630,7 +619,7 @@ void ShadowCascadeRecord::ClipBodyByBoxFaces(const nn::util::Float3 corners[8], 
 void ShadowCascadeRecord::ClipBodyByBox(const ShadowBox& box, const nn::util::MatrixRowMajor4x3f& toWorld,
                                         u32 faceMask) {
     nn::util::Float3 corners[8];
-    BuildBoxCorners(corners, box);
+    box.GetCorners(corners);
     for (nn::util::Float3& corner : corners) corner = Transform(toWorld, corner);
     ClipBodyByBoxFaces(corners, faceMask);
 }
@@ -638,7 +627,7 @@ void ShadowCascadeRecord::ClipBodyByBox(const ShadowBox& box, const nn::util::Ma
 void ShadowCascadeRecord::ClipBodyByBox(const ShadowBox& box, const nn::util::MatrixRowMajor4x4f& toWorld,
                                         u32 faceMask) {
     nn::util::Float3 corners[8];
-    BuildBoxCorners(corners, box);
+    box.GetCorners(corners);
     for (nn::util::Float3& corner : corners) corner = ProjectShadowPoint(toWorld, corner);
     ClipBodyByBoxFaces(corners, faceMask);
 }

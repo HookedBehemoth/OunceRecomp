@@ -2873,17 +2873,19 @@
 83566020 sun_shadow_bodies_clip           # hr/port/shadow/sun_shadow_view_update.cpp: every cascade record's body clipped by the negated plane (f_83566660 inlined, then f_835671e0)
 83566090 record_box_merge                 # libs/src/gsys/gsys_SunShadowCull.cpp (gsys::ShadowCascadeRecord::MergeLightBox): a box merged into the record's boxes[6 + k] (k past 5: 0)
 83566580 record_sphere_box                # libs/src/gsys/gsys_SunShadowCull.cpp (gsys::ShadowCascadeRecord::CalcSphereBox): a sphere's box (centre - r, centre + r); the record unused
-835666b0 shadow_cascade_debug_draw        # libs/include/gsys/gsys_GameLayer3D.h: gsys::DrawCascadeDebug, which libs calls (its GUEST_CALL); the game's own
+835666b0 shadow_cascade_debug_draw        # libs/src/gsys/gsys_SunShadowDraw.cpp (gsys::ShadowCascadeRecord::DrawDebug, GUEST_REPLACE): (record, holder, fit unread, camera view, projection) when record +0x78: draw state (no depth test, depth write, back cull, no blend); unlit: the light basis' frustum red; the fitted frustum black; the union box white; the body blue
 83566c90 shadow_body_clip_frustum         # hr/port/shadow/cascade_record_fit.cpp: the unit cube through a 4x4's inverse, then shadow_body_clip_box_projected
 83566d00 shadow_body_clip_box_projected   # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 4x4 with the divide, then shadow_body_clip_faces
 83566e20 shadow_body_clip_box_affine      # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 3x4, then shadow_body_clip_faces
 83566fc0 shadow_body_clip_faces           # hr/port/shadow/cascade_record_fit.cpp: the body clipped by the masked faces of an 8-corner box (each face plane oriented away from the centre)
+83567a60 shadow_body_debug_draw           # libs/src/gsys/gsys_SunShadowDraw.cpp (gsys::DrawShadowBodyDebug, GUEST_REPLACE): (body, holder, view, projection, colour) the corner rings in the colour, the current list's polygons yellow
 83568010 pass_shadow_reduce_depth         # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "shadow_map_reduce_depth"
 835688b0 sun_shadow_vsm_pass              # hr/port/shadow/sun_shadow_vsm_pass.cpp (whole): sun_shadow_cascades_finish: the cascades' depth array into the RG32F "vsm" target per layer (agl_technique_shdw "vsm": moments, blur into "vsm_temp", blur back); T+0x1d8 = its view
 835698a0 shadow_target_debug_draw         # libs/include/gsys/gsys_GameLayer3D.h: gsys::DrawShadowTargetDebug, which libs calls (its GUEST_CALL); the game's own
 8356a8f0 sun_shadow_cascade_light_basis_type2 # hr/port/shadow/cascade_light_basis.cpp (whole): sun_shadow_cascade_light_basis for kType2 with up = [x3] ([g_84c9e680]: (0,0,1))
 8356aa20 math_view_forward_dir            # hr/port/shadow/cascade_light_basis.cpp neg_unit (whole): -unit(a 3x4 view's row 2)
 8356aad0 math_up_choose                   # hr/port/shadow/cascade_light_basis.cpp up_choose (whole): up, or (0,1,0) / (0,0,1) when |dir x up| < 2^-23
+8356ab60 shadow_frustum_debug_draw        # libs/src/gsys/gsys_SunShadowDraw.cpp (gsys::DrawShadowFrustumDebug, GUEST_REPLACE): (holder, frustum view, frustum projection, view, projection, colour) the NDC corners at z -1 / 0.99 through the inverse view-projection; near face green
 8356ae30 cull_query_result_read           # hr/port/ccs_query_records.h: (B, &res, a2, a3) the 64-bit result of a query slot; returns res != 0 (hooked)
 8356aff0 occl_query_box_bind              # libs/src/agl/agl_OcclusionQuery.cpp (agl::BoxQuery::Bind): the box query's virtual function +0x38 (vtable 0x84c22c58): its program (+0x30), the view block, the box's vertex array
 8356b0b0 occl_query_box_draw              # libs/src/agl/agl_OcclusionQuery.cpp (agl::BoxQuery::Draw): the box query's virtual function +0x40: its element of the objects block (the program's block 1), the box's triangles

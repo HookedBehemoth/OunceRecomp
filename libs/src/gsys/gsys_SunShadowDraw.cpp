@@ -1,6 +1,7 @@
 // What the sun shadow's pass does with the game's textures and command buffers: the cascades' depth array, the targets,
 // the scissor, the end of a view.
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_PrimitiveDraw.h"
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_RecordTexture.h"
@@ -14,6 +15,8 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Matrix.h"
 
 namespace gsys {
 
@@ -161,26 +164,121 @@ void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { pView->WriteTe
 
 namespace {
 
-constexpr usize kDebugProjectionOffset = 0x1a8;   // in the view's camera
-constexpr usize kDebugRecordFlagOffset = 0x78;    // in a cascade's record
-constexpr usize kDebugRecordMatrixOffset = 0x2a8;
+constexpr f32 kDebugLineWidth = 1.0f;
+constexpr nn::util::Float4 kDebugRed = {1.0f, 0.0f, 0.0f, 1.0f};
+constexpr nn::util::Float4 kDebugGreen = {0.0f, 1.0f, 0.0f, 1.0f};
+constexpr nn::util::Float4 kDebugBlue = {0.0f, 0.0f, 1.0f, 1.0f};
+constexpr nn::util::Float4 kDebugYellow = {1.0f, 1.0f, 0.0f, 1.0f};
+constexpr nn::util::Float4 kDebugWhite = {1.0f, 1.0f, 1.0f, 1.0f};
+constexpr nn::util::Float4 kDebugBlack = {0.0f, 0.0f, 0.0f, 1.0f};
+
+/// The corners DrawShadowFrustumDebug unprojects: (-1, 1) (-1, -1) (1, -1) (1, 1) at z -1, then the same at z 0.99
+constexpr nn::util::Float3 kFrustumDebugCorners[8] = {
+    {-1.0f, 1.0f, -1.0f}, {-1.0f, -1.0f, -1.0f}, {1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, -1.0f},
+    {-1.0f, 1.0f, 0.99f}, {-1.0f, -1.0f, 0.99f}, {1.0f, -1.0f, 0.99f}, {1.0f, 1.0f, 0.99f},
+};
+
+/// The edges of a box by ShadowBox::GetCorners' corners, in the order the debug display draws them
+constexpr u8 kBoxDebugEdges[12][2] = {{0, 1}, {4, 5}, {0, 4}, {1, 5}, {2, 3}, {6, 7},
+                                      {2, 6}, {3, 7}, {0, 3}, {1, 2}, {4, 7}, {5, 6}};
+
+/// The inverse of a view-projection; the product itself when it has none (the engine inverts it in place)
+nn::util::MatrixRowMajor4x4f InverseProjView(const nn::util::MatrixRowMajor4x4f& projection, const nn::util::MatrixRowMajor4x3f& view) {
+    const nn::util::MatrixRowMajor4x4f product = MultiplyProjView(projection, view);
+    nn::util::MatrixRowMajor4x4f inverse = product;
+    nn::util::MatrixInverse(&inverse, product);
+    return inverse;
+}
+
+}  // namespace
+
+void DrawShadowFrustumDebug(agl::DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& frustumView,
+                            const nn::util::MatrixRowMajor4x4f& frustumProjection, const nn::util::MatrixRowMajor4x3f& view,
+                            const nn::util::MatrixRowMajor4x4f& projection, const nn::util::Float4& color) {
+    agl::record::SetImmMatrices(holder, view, projection);
+    const nn::util::MatrixRowMajor4x4f toWorld = InverseProjView(frustumProjection, frustumView);
+    nn::util::Float3 corners[8];
+    for (s32 k = 0; k < 8; k++) corners[k] = ProjectShadowPoint(toWorld, kFrustumDebugCorners[k]);
+    for (s32 k = 0; k < 4; k++) {
+        const s32 next = (k + 1) % 4;
+        agl::record::DrawImmLine(kDebugLineWidth, holder, corners[k], corners[k + 4], color);
+        agl::record::DrawImmLine(kDebugLineWidth, holder, corners[k], corners[next], kDebugGreen);
+        agl::record::DrawImmLine(kDebugLineWidth, holder, corners[k + 4], corners[next + 4], color);
+    }
+}
+
+void DrawShadowBodyDebug(const ShadowBody& body, agl::DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& view,
+                         const nn::util::MatrixRowMajor4x4f& projection, const nn::util::Float4& color) {
+    agl::record::SetImmMatrices(holder, view, projection);
+    for (s32 ring = 0; ring < 2; ring++) {
+        const nn::util::Float3* pRing = &body.corners[ring * 4];
+        for (s32 k = 0; k < 4; k++) agl::record::DrawImmLine(kDebugLineWidth, holder, pRing[k], pRing[(k + 1) % 4], color);
+    }
+    const ShadowBodyPolygonList& list = body.CurrentList();
+    for (s32 i = 0; i < list.count; i++) {
+        const ShadowBodyPolygon& polygon = *list.At(i);
+        if (polygon.count == 0) continue;
+        nn::util::Float3 from = polygon.At(polygon.count - 1);
+        for (s32 v = 0; v < polygon.count; v++) {
+            const nn::util::Float3& to = polygon.At(v);
+            agl::record::DrawImmLine(kDebugLineWidth, holder, from, to, kDebugYellow);
+            from = to;
+        }
+    }
+}
+
+void ShadowCascadeRecord::DrawDebug(agl::DrawHolder& holder, const ShadowCascadeFitState& /*fit*/,
+                                    const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) const {
+    if (debugShown == 0) return;
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::Back);
+    state.flags &= ~1u;
+    state.depthTest = 0;
+    state.depthWrite = 1;
+    agl::record::Apply(state, holder);
+
+    if (!NN_UTIL_HAS_ANY(fitType, ShadowFitFlag::Lit)) DrawShadowFrustumDebug(holder, lightView, lightProj, view, projection, kDebugRed);
+    DrawShadowFrustumDebug(holder, planesView, planesProj, view, projection, kDebugBlack);
+
+    const ShadowBox& box = unionBox;
+    if (box.min.x <= box.max.x && box.min.y <= box.max.y && box.min.z <= box.max.z) {
+        nn::util::Float3 corners[8];
+        box.GetCorners(corners);
+        if (fitType == ShadowFitFlag::Lit) {
+            nn::util::MatrixRowMajor4x3f toWorld{};
+            nn::util::MatrixInverse(&toWorld, lightView);
+            for (nn::util::Float3& corner : corners) corner = nn::util::VectorTransform(corner, toWorld);
+        } else {
+            const nn::util::MatrixRowMajor4x4f toWorld = InverseProjView(lightProj, lightView);
+            for (nn::util::Float3& corner : corners) corner = ProjectShadowPoint(toWorld, corner);
+        }
+        for (const auto& edge : kBoxDebugEdges) {
+            agl::record::DrawImmLine(kDebugLineWidth, holder, corners[edge[0]], corners[edge[1]], kDebugWhite);
+        }
+    }
+
+    DrawShadowBodyDebug(body, holder, view, projection, kDebugBlue);
+}
+
+namespace {
 
 /// The cascades the debug display is asked to show
 void DrawDebug(SunShadow& shadow, agl::JobHolder* pHolder, const RmViewRecord& view) {
     const u32 shown = shadow.debugCascades;
     if (shown == 0 || shadow.cascadeCount <= 0) return;
-    const void* pCamera = view.pCameras;
-    const void* pProjection = &view.pCameras->frustum.projection;
+    const agl::ViewCamera& camera = *view.pCameras;
+    const void* pCamera = &camera;
+    const void* pProjection = &camera.frustum.projection;
     for (u32 k = 0; k != static_cast<u32>(shadow.cascadeCount); k++) {
         ShadowCascadeRecord& record = shadow.pRecords[k < shadow.recordCount ? k : 0u];
-        u8* pRecord = reinterpret_cast<u8*>(&record);
         const u32 bits = shadow.debugCascades;
-        pRecord[kDebugRecordFlagOffset] = static_cast<u8>((bits >> (k & 31)) & 1u);
+        record.debugShown = static_cast<u8>((bits >> (k & 31)) & 1u);
         if (((bits >> (k & 31)) & 1u) != 0) {
-            DrawCascadeDebug(pRecord, reinterpret_cast<agl::DrawHolder&>(*pHolder), &shadow.fitState, pCamera, pProjection);
+            record.DrawDebug(reinterpret_cast<agl::DrawHolder&>(*pHolder), shadow.fitState, camera.viewMatrix, camera.frustum.projection);
         }
         if (((shadow.debugCascades >> ((k + shadow.recordCount) & 31)) & 1u) != 0) {
-            DrawShadowTargetDebug(&shadow.target, reinterpret_cast<agl::DrawHolder&>(*pHolder), k, pRecord + kDebugRecordMatrixOffset, pCamera, pProjection);
+            DrawShadowTargetDebug(&shadow.target, reinterpret_cast<agl::DrawHolder&>(*pHolder), k, &record.texMatrix, pCamera, pProjection);
         }
     }
 }
