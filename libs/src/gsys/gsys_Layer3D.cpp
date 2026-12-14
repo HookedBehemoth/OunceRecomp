@@ -68,7 +68,7 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
         if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
     }
     constexpr s32 kStaticShadowPass = 0;
-    if ((view.passes[kStaticShadowPass].flags & RenderPassEntry::Flag_On) == 0) return;
+    if (!NN_UTIL_HAS_ANY(view.passes[kStaticShadowPass].flags, RenderPassEntryFlag::On)) return;
     shadow.staticShadowDraw.Begin(*pHolder, shadow.staticShadowChannel, static_cast<u32>(shadow.staticShadowSize));
     CallPassJobs(view, *pHolder, kStaticShadowPass);
     shadow.staticShadowDraw.End(*pHolder, shadow);

@@ -163,15 +163,14 @@ u32 GetCoreIndex(nn::os::TlsSlot slot) {
 
 u32 CallViewPass(RmViewRecord& view, agl::JobHolder& holder, s32 index) {
     RenderPassEntry& entry = view.passes[index];
-    const u8 on = entry.flags;
-    if ((on & RenderPassEntry::Flag_On) == 0) return on & 1u;
+    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassEntryFlag::On)) return 0;
     PassCallKey call;
     call.key = entry.key;   // (the viewport copy constructed: its vtable word the class's)
     call.pQueue = &view.pQueues[GetPassQueueIndex(index, view.flags54dc)];
     call.range = 0xffffffff00000000ull;   // start 0, count -1: the whole queue
     call.pOut = &entry.out;
     DrawPassByKey(view, holder, call);
-    return on & 1u;
+    return 1;
 }
 
 u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc) {
@@ -214,7 +213,7 @@ bool RenderPipeline::IsToneTargetOn(const RmViewRecord& view) const {
     if (flags2ef9 & Flag2ef9_ToneTarget) return true;
     if (flags2ee1 & Flag2ee1_ToneTarget) return true;
     if (!HasVfxEmitterGroup(view, ToneTargetVfxGroup) &&
-        (view.passes[PassIndex::AfterToneMapping].flags & RenderPassEntry::Flag_On) == 0)
+        !NN_UTIL_HAS_ANY(view.passes[PassIndex::AfterToneMapping].flags, RenderPassEntryFlag::On))
         return false;
     return (pPassConfig->flags & RenderPassConfig::Flag_ToneTarget) != 0;
 }
@@ -451,7 +450,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     if (key.passFlags & RenderPassKeyFlag::RegisterQueue) queue.registeredMask = registered | key.itemMask;
     RenderPassEntry& passEntry = view.passes[index];
     passEntry.key = key;
-    passEntry.flags |= RenderPassEntry::Flag_On;
+    passEntry.flags = passEntry.flags | RenderPassEntryFlag::On;
     if ((jobFlags3b15 & JobFlags3b15_Jobs) == 0 || (passEnable[index] & PassEnable_Jobs) == 0) return;
     CutQueueJobs(&view, &queue, &passEntry.key);
 }

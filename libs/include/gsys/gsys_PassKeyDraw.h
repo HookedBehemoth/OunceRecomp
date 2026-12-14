@@ -4,16 +4,22 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
+/// PassKeyJob::flags
+enum class PassKeyJobFlag : u8 {
+    None = 0,
+    Recorded = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(PassKeyJobFlag)
+
 // A job recorded into a pass queue (the job scheduler's)
 struct PassKeyJob {
-    static constexpr u8 Flag_Recorded = 1u << 0;
-
     u8 reserved00[0x50] = {};
     u64 commandList = 0;          // +0x50 (its command list handle)
-    u8 flags = 0;                 // +0x58
+    PassKeyJobFlag flags = PassKeyJobFlag::None;   // +0x58
     u8 reserved59[0x68 - 0x59] = {};
     s32 order = 0;                // +0x68 (the call order: the job's range start)
 };

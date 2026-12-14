@@ -455,7 +455,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
     DrawVfxMethods14And15(views, pGfx, view, false, pManager, textures);
     DrawVfxMethods11And12(views, pGfx, view, false, pManager, textures);
-    const bool hasBlend = (view.passes[kPass_GBufferXlu].flags & RenderPassEntry::Flag_On) != 0;
+    const bool hasBlend = NN_UTIL_HAS_ANY(view.passes[kPass_GBufferXlu].flags, RenderPassEntryFlag::On);
     if (hasBlend || (pipeline.flags2ef9 & RenderPipeline::Flag2ef9_GBufferXlu) != 0) {
         agl::record::PopTarget(holder);
         DrawLinearDepthSteps(GetDeferred(), holder, kPointGBuffer, &view);
@@ -501,7 +501,7 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
     const auto hasXlu = [&](const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kXlu) != 0; };
     ModelView& set = GetRecord(pipeline.pQueueSets, pipeline.queueSetCount, view.viewSlot);
     const bool drawsModels = pipeline.pOptions->xluZPrePass == 1 && (hasXlu(*set.materialGroups.pFirst) || hasXlu(*set.materialGroups.pSecond));
-    const bool drawsPass = (view.passes[kPass_PreDeferredXlu].flags & RenderPassEntry::Flag_On) != 0;
+    const bool drawsPass = NN_UTIL_HAS_ANY(view.passes[kPass_PreDeferredXlu].flags, RenderPassEntryFlag::On);
     const ShadingSet& shading = *pipeline.pShading;
     const ShadingRecord& record = GetRecord(shading.pRecords, shading.recordCount, view.viewSlot);
     if ((drawsModels || drawsPass) && (record.flags0 & ShadingRecord::Flag0_XluTarget) != 0) {
@@ -604,7 +604,7 @@ void OpaqueXluStep::DrawDeferredShading() {
 
 /// The outlined models' depth, then their outlines, which read it (pass_silhouette)
 void OpaqueXluStep::DrawOutlines() {
-    if ((view.passes[kPass_Outline].flags & RenderPassEntry::Flag_On) == 0 || pipeline.pOutlineDepth->isOn != 1) return;
+    if (!NN_UTIL_HAS_ANY(view.passes[kPass_Outline].flags, RenderPassEntryFlag::On) || pipeline.pOutlineDepth->isOn != 1) return;
     EndViewTarget();
     const f32* pArea = GetEntry().targetBuffer.GetPhysicalArea();
     OutlineDepth::View& outline = *pipeline.pOutlineDepth->ppViews[view.viewSlot];

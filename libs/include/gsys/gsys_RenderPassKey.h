@@ -2,6 +2,7 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Delegate1.h"
 
 namespace gsys {
@@ -67,11 +68,16 @@ static_assert(NN_OFFSETOF(RenderPassKey, channels) == 0xb0);
 static_assert(NN_OFFSETOF(RenderPassKey, jobHintMode) == 0xbc);
 static_assert(sizeof(RenderPassKey) == 0xc0);
 
+/// RenderPassEntry::flags
+enum class RenderPassEntryFlag : u8 {
+    None = 0,
+    On = 1u << 0,   // the key is registered
+};
+NN_UTIL_ENUM_FLAGS(RenderPassEntryFlag)
+
 /// A view element's pass entry (0xd0 bytes): its key once registered
 struct RenderPassEntry {
-    static constexpr u8 Flag_On = 1u << 0;
-
-    u8 flags = 0;                                  // +0x00
+    RenderPassEntryFlag flags = RenderPassEntryFlag::None;   // +0x00
     u8 reserved01[7] = {};
     RenderPassKey key;                             // +0x08
     u32 out = 0;                                   // +0xc8

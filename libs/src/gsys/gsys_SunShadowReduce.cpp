@@ -38,14 +38,9 @@ u32 GetLayers(const Shape& shape) {
 
 /// What a texture is drawn with, at half its size
 struct ReduceDraw {
-    static constexpr u32 Filter_A = 0;
-    static constexpr u32 Filter_B = 1;
-    static constexpr u32 Filter_Copy = 2;
-    static constexpr u32 Filter_CopyNearest = 3;
-
     agl::DrawHolder& holder;
     agl::record::Sampler& source;
-    u32 filter;
+    ShadowReduceFilter filter;
     bool isDepth;
 
     void Draw(const agl::ShaderProgram& program, const f32* pLayer) {
@@ -65,12 +60,12 @@ struct ReduceDraw {
             {agl::SystemShaderProgram::Color2dArrayMin, agl::SystemShaderProgram::Depth2dArrayMin},
         };   // by the filter, then whether the target is a depth one
         const f32 value = static_cast<f32>(layer);
-        if (filter == Filter_Copy || filter == Filter_CopyNearest) {
+        if (filter == ShadowReduceFilter::Copy || filter == ShadowReduceFilter::CopyNearest) {
             Draw(agl::record::GetSystemProgram(isDepth ? agl::SystemShaderProgram::Depth2dArrayQuad
                                                        : agl::SystemShaderProgram::Color2dArrayQuad),
                  &value);
-        } else if (filter <= Filter_B) {
-            Draw(agl::record::GetSystemProgram(kPrograms[filter][isDepth]), &value);
+        } else if (filter <= ShadowReduceFilter::B) {
+            Draw(agl::record::GetSystemProgram(kPrograms[nn::util::ToUnderlying(filter)][isDepth]), &value);
         }
     }
     void DrawPlain() {
@@ -78,14 +73,14 @@ struct ReduceDraw {
             {agl::SystemShaderProgram::Color2dMax, agl::SystemShaderProgram::Depth2dMax},
             {agl::SystemShaderProgram::Color2dMin, agl::SystemShaderProgram::Depth2dMin},
         };
-        if (filter == Filter_Copy || filter == Filter_CopyNearest) {
+        if (filter == ShadowReduceFilter::Copy || filter == ShadowReduceFilter::CopyNearest) {
             if (isDepth) {
                 Draw(agl::record::GetSystemProgram(agl::SystemShaderProgram::Depth2d), nullptr);
             } else {
                 DrawFullTexture(holder, source.Get(), TextureDrawArg{});
             }
-        } else if (filter <= Filter_B) {
-            Draw(agl::record::GetSystemProgram(kPrograms[filter][isDepth]), nullptr);
+        } else if (filter <= ShadowReduceFilter::B) {
+            Draw(agl::record::GetSystemProgram(kPrograms[nn::util::ToUnderlying(filter)][isDepth]), nullptr);
         }
     }
 };
@@ -133,7 +128,7 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
     }
     agl::record::Sampler source(false);
     source.Set(&depthView);
-    const u8 filter = reduceFilter != ReduceDraw::Filter_CopyNearest ? kLinear : kNearest;
+    const u8 filter = reduceFilter != ShadowReduceFilter::CopyNearest ? kLinear : kNearest;
     source.Get().SetFilter(filter, filter, kNearest);
 
     const u32 allLayers = GetLayers(depth.shape);

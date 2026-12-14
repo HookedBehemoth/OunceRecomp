@@ -62,7 +62,7 @@ void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey
         u64 commandLists[kMaxJobs];
         s32 count = 0;
         for (s32 i = 0; i < pRecord->jobCount && i < kMaxJobs; ++i) {
-            if ((ppJobs[i]->flags & PassKeyJob::Flag_Recorded) != 0) commandLists[count++] = ppJobs[i]->commandList;
+            if (NN_UTIL_HAS_ANY(ppJobs[i]->flags, PassKeyJobFlag::Recorded)) commandLists[count++] = ppJobs[i]->commandList;
         }
         if (count > 0) holder.commandBuffer.CallCommands(count, commandLists);
         if (key.pOut) *key.pOut = pRecord->outValue;

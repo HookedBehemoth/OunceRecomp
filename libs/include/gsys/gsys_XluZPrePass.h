@@ -3,17 +3,15 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderQueue.h"
 
 namespace gsys {
 
 /// The groups as a ModelView has them, with the flags behind them
 struct XluZPrePassGroups {
-    static constexpr u8 Flag_XluFirst = 1u << 0;   // the second queue's depth comes before the first one is drawn
-    static constexpr u8 Flag_Bit33 = 1u << 1;      // into the pass flags (meaning U)
-
     MaterialGroupList list;
-    u8 flags = 0;   // +0x38: ModelView::queueFlags
+    ModelViewQueueFlag flags{};   // +0x38: ModelView::queueFlags
 };
 static_assert(NN_OFFSETOF(XluZPrePassGroups, flags) == 0x38);
 

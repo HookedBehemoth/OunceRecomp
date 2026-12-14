@@ -80,7 +80,7 @@ void RmViewRecord::BeginFrame(bool draw, s32 copy) {
     }
     for (RenderPassEntry& pass : passes) {
         pass.out = 0;
-        pass.flags &= static_cast<u8>(~RenderPassEntry::Flag_On);
+        pass.flags = pass.flags & ~RenderPassEntryFlag::On;
     }
     smallBlock.flags = (smallBlock.flags & ~kClusterFlag_NoDraw) | (draw ? 0u : kClusterFlag_NoDraw);
     frame = GetFrameNumber();

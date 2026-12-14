@@ -15,11 +15,11 @@ namespace {
 constexpr u32 kXluItemMask = 0x8000;
 constexpr u32 kExtraOfXlu = 0x10000;     // the second queue's depth-only records
 constexpr u32 kExtraOfOther = 0x20000;
-constexpr s32 kTable_Xlu = 0x14;
-constexpr s32 kTable_Other = 0x1b;
+/// The key's table index: the translucent queue's, or another's
+enum class XluZTable : s32 { Xlu = 0x14, Other = 0x1b };
 
-constexpr u32 kPassByte_ZOnly = 1;
-constexpr u32 kPassByte_Draw = 9;
+/// The key's pass byte
+enum class XluZPassByte : u32 { ZOnly = 1, Draw = 9 };
 
 constexpr u64 kPassFlag_Register = RenderPassKeyFlag::RegisterQueue;
 constexpr u64 kPassFlag_DrawOpa = 0x4001000;
@@ -27,10 +27,8 @@ constexpr u64 kPassFlag_DrawXlu = 0x4041000;
 constexpr u64 kPassFlag_Always = 0x800000;
 constexpr u64 kPassFlag_Bit33 = 1ull << 33;
 
-constexpr s32 kKind_OpaZOnly = 0xd;
-constexpr s32 kKind_XluZOnly = 0xe;
-constexpr s32 kKind_OpaDraw = 0xf;
-constexpr s32 kKind_XluDraw = 0x10;
+/// The observer events' pass kinds of the steps
+enum class XluZPassKind : s32 { OpaZOnly = 0xd, XluZOnly = 0xe, OpaDraw = 0xf, XluDraw = 0x10 };
 
 constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bound from the table's handles
 
@@ -39,9 +37,9 @@ constexpr u32 kEvent_End = 4;
 
 struct Step {
     u32 itemMask = 0;
-    u32 passByte = 0;
+    XluZPassByte passByte = XluZPassByte::ZOnly;
     u64 passFlags = 0;
-    s32 passKind = 0;
+    XluZPassKind passKind = XluZPassKind::OpaZOnly;
     u32 registeredMask = 0;
     const char* pName = nullptr;
 };
@@ -52,50 +50,50 @@ struct GroupsDraw {
         : groups(groups), holder(holder), view(view), itemMask(itemMask), isQuiet(isQuiet), pInlineArg(pInlineArg), camera(camera) {}
 
     void DrawGroup(s32 group) {
-        const u64 always = kPassFlag_Always | ((groups.flags & XluZPrePassGroups::Flag_Bit33) != 0 ? kPassFlag_Bit33 : 0);
-        const bool isXluFirst = (groups.flags & XluZPrePassGroups::Flag_XluFirst) != 0;
+        const u64 always = kPassFlag_Always | (NN_UTIL_HAS_ANY(groups.flags, ModelViewQueueFlag::PassConfig13) ? kPassFlag_Bit33 : 0);
+        const bool isXluFirst = NN_UTIL_HAS_ANY(groups.flags, ModelViewQueueFlag::XluFirst);
         const Step xluZOnly{.itemMask = itemMask == kXluItemMask ? kExtraOfXlu : kExtraOfOther,
-                            .passByte = kPassByte_ZOnly,
+                            .passByte = XluZPassByte::ZOnly,
                             .passFlags = always | kPassFlag_Register,
-                            .passKind = kKind_XluZOnly,
+                            .passKind = XluZPassKind::XluZOnly,
                             .pName = "Model(XluZPrePass/Xlu/ZOnly)"};
 
         Draw(*groups.list.pFirst, group,
              {.itemMask = itemMask,
-              .passByte = kPassByte_ZOnly,
+              .passByte = XluZPassByte::ZOnly,
               .passFlags = always | kPassFlag_Register,
-              .passKind = kKind_OpaZOnly,
+              .passKind = XluZPassKind::OpaZOnly,
               .pName = "Model(XluZPrePass/Opa/ZOnly)"});
         if (isXluFirst) Draw(*groups.list.pSecond, group, xluZOnly);
         Draw(*groups.list.pFirst, group,
              {.itemMask = itemMask,
-              .passByte = kPassByte_Draw,
+              .passByte = XluZPassByte::Draw,
               .passFlags = always | kPassFlag_DrawOpa,
-              .passKind = kKind_OpaDraw,
+              .passKind = XluZPassKind::OpaDraw,
               .registeredMask = itemMask,
               .pName = "Model(XluZPrePass/Opa+AlphaMask)"});
         if (!isXluFirst) Draw(*groups.list.pSecond, group, xluZOnly);
         Draw(*groups.list.pSecond, group,
              {.itemMask = itemMask,
-              .passByte = kPassByte_Draw,
+              .passByte = XluZPassByte::Draw,
               .passFlags = always | kPassFlag_DrawXlu,
-              .passKind = kKind_XluDraw,
+              .passKind = XluZPassKind::XluDraw,
               .pName = "Model(XluZPrePass/Xlu)"});
     }
 
 private:
     void FillKey(RenderPassKey& key, const Step& step, s32 group) const {
             key.itemMask = step.itemMask;
-        key.passByte = step.passByte;
+        key.passByte = nn::util::ToUnderlying(step.passByte);
         key.viewIndex = static_cast<u32>(camera);
         key.unk0c = static_cast<u32>(group);
         key.unk10 = 4;
-        key.tableIndex = itemMask == kXluItemMask ? kTable_Xlu : kTable_Other;
+        key.tableIndex = nn::util::ToUnderlying(itemMask == kXluItemMask ? XluZTable::Xlu : XluZTable::Other);
         key.passFlags = step.passFlags;
         key.channelMask = 0xffffffffull;
         key.unk28 = 1;
         key.slotOverride = -1;
-        key.passKind = step.passKind;
+        key.passKind = nn::util::ToUnderlying(step.passKind);
         for (f32& channel : key.blendColor) channel = 1.0f;
         key.registeredMask = step.registeredMask;
         // (the engine's empty delegate: its code asks it whether it is one)

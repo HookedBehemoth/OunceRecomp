@@ -46,7 +46,7 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
     u64 commandLists[kMaxJobs];
     s32 count = 0;
     for (s32 i = 0; i < jobCount; ++i) {
-        if ((ppJobs[i]->flags & PassKeyJob::Flag_Recorded) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(ppJobs[i]->flags, PassKeyJobFlag::Recorded)) continue;
         if (count == kMaxJobs) engine::Fatal("gsys: a pass has more jobs than the engine's array holds");
         commandLists[count++] = ppJobs[i]->commandList;
     }
@@ -79,7 +79,7 @@ void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& 
 
 bool CallPassJobs(RmViewRecord& view, agl::DrawHolder& holder, u32 pass) {
     RenderPassEntry& entry = view.passes[pass];
-    if ((entry.flags & RenderPassEntry::Flag_On) == 0) return false;
+    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassEntryFlag::On)) return false;
     RenderQueue& queue = view.pQueues[GetPassQueueIndex(static_cast<s32>(pass), view.flags54dc)];
     DrawPass(view, holder, entry.key, queue, &entry.out, true);
     return true;

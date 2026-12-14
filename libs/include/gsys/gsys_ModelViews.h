@@ -420,7 +420,8 @@ constexpr s32 ViewPassCount = 6;
 
 /// The view slot's queue flags (+0x810)
 enum class ModelViewQueueFlag : u8 {
-    PassConfig13 = 1u << 1,     // the pass config's flags bit 13
+    XluFirst = 1u << 0,         // the xlu z pre-pass: the second queue's depth comes before the first one is drawn
+    PassConfig13 = 1u << 1,     // the pass config's flags bit 13 (into the pass word's bit 33)
 };
 NN_UTIL_ENUM_FLAGS(ModelViewQueueFlag)
 

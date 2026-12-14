@@ -133,7 +133,7 @@ private:
     }
     void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
-    bool IsPassOn(s32 pass) const { return (view.passes[pass].flags & RenderPassEntry::Flag_On) != 0; }
+    bool IsPassOn(s32 pass) const { return NN_UTIL_HAS_ANY(view.passes[pass].flags, RenderPassEntryFlag::On); }
     RmViewRecord& GetView(u32 index) {
         return pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
     }
@@ -458,7 +458,7 @@ bool EffectStep::HasToneTarget() {
     if ((pipeline.flags2ef9 & RenderPipeline::Flag2ef9_ToneTarget) != 0) return true;
     if ((pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneTarget) != 0) return true;
     const bool isAsked = HasVfxMethod(&view, kMethod) ||
-                         (view.passes[kPassAfterToneMapping].flags & RenderPassEntry::Flag_On) != 0;
+                         NN_UTIL_HAS_ANY(view.passes[kPassAfterToneMapping].flags, RenderPassEntryFlag::On);
     return isAsked && (pipeline.pPassConfig->flags & RenderPassConfig::Flag_ToneTarget) != 0;
 }
 

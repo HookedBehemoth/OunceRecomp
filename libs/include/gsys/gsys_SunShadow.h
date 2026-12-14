@@ -378,6 +378,14 @@ constexpr u8 Repeat = 1;       // "repeat" on
 constexpr u8 NoRepeat = 7;     // "repeat" off
 }  // namespace ShadowSamplerWrap
 
+/// What makes a target's half size textures (SunShadowTarget::reduceFilter)
+enum class ShadowReduceFilter : u32 {
+    A = 0,             // the first pair of reduce programs
+    B = 1,             // the second pair
+    Copy = 2,          // a copy, linear filtered
+    CopyNearest = 3,   // a copy, nearest filtered
+};
+
 /// SunShadow offset is +0x398 more). Only the part up to layersPerSlice is known.
 struct SunShadowTarget {
     u8 reserved00[0x50] = {};                  // +0x00
@@ -387,7 +395,7 @@ struct SunShadowTarget {
     u8 reserved74[0x1c] = {};                  // +0x74
     s32 mapHeight = 0;                         // +0x90
     u8 reserved94[0x1c] = {};                  // +0x94
-    u32 reduceFilter = 0;                      // +0xb0: what makes the half size textures (ReduceDraw::Filter_*)
+    ShadowReduceFilter reduceFilter = ShadowReduceFilter::A;   // +0xb0: what makes the half size textures
     u8 reservedB4[0x1c] = {};                  // +0xb4
     u8 viewDescriptorSync = 0;                 // +0xd0: bit 0 clear with one cascade: only the default view is refreshed;
                                                // also set from the config's byte per frame
