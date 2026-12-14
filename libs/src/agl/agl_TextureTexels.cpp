@@ -122,14 +122,14 @@ void EndCopyList(DrawHolder& holder, const lyr::CommandList* pCopyList) {
     holder.SetRecordingMode(0);
     GraphicsDevice& device = GetGraphicsDevice();
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();
-    GetGpuJobs().Submit(holder, true, true);
+    GetDriverQueues().Submit(holder, true, true);
     holder.EndImmediate(nullptr, nullptr, false);
     if (pCopyList != nullptr) nn::os::UnlockMutex(&GetRenderManager().copyListMutex);
 }
 
 // A copy may take the copy list where the jobs' copy kind has a queue, but for a depth format
 bool MayTakeCopyList(const TextureData& texture) {
-    return GetGpuJobs().kinds[kCopyJobKind].pQueue != nullptr && !IsDepth(texture.format);
+    return GetDriverQueues().queues[kCopyJobKind].pQueue != nullptr && !IsDepth(texture.format);
 }
 
 }  // namespace

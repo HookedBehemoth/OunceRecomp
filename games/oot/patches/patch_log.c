@@ -20,7 +20,7 @@ static void textures_log(double frames) {
     for (int i = 0; i < 3; i++) last[i] = now[i];
 }
 
-/* how often each way of submitting ran so far (libs' agl::g_SubmitCounts: agl_GpuJobs.cpp) */
+/* how often each way of submitting ran so far (libs' agl::g_SubmitCounts: agl_DriverQueuesSubmit.cpp) */
 static void submits_log(void) {
     uint32_t c[12];
     hr_host_spine_submit_counts(c);

@@ -858,7 +858,7 @@
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (GUEST_REPLACE): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
 80527e70 frame_submit_delegate_invoke      # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::InvokeFunction (GUEST_REPLACE): the frame's submit delegate's invoke (vt_frame_submit_delegate +0): its function (+8, submit_waiting_and_handle) with the queue and the handle, none without one
-80527e90 submit_waiting_and_handle         # replaced by libs' agl::GpuJobs::SubmitWaitingAndHandle (GUEST_REPLACE)
+80527e90 submit_waiting_and_handle         # replaced by libs' agl::driver::DriverQueues::SubmitWaitingAndHandle (GUEST_REPLACE)
 80527f00 frame_submit_queues              # work/assets/native/command-lists.md, work/assets/native/engine-frame.md: Presentation thread: submits compute + heads
 805283d0 proj_shadow_items_update         # libs/docs/gsys-shadows.md: per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
 80528860 proj_shadow_bias_animate         # libs/docs/gsys-shadows.md: scroll / rotation / swing += dt, then proj_shadow_bias_rows
@@ -1584,7 +1584,7 @@
 80c51b20 pipeline_object3b70_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, options +0x2258, heap)
 80c51cf0 pipeline_queue_build_create      # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x31f8, pipeline, 0x3f, ...) the queue build's lists; +0x78 the pipeline (its +0x3270)
 80c51f20 sead_ptr_array_alloc             # libs/include/sead/sead_PtrArray.h sead::AllocPtrArrayBuffer (GUEST_CALL): (array, count, heap, alignment) count pointers' room, empty
-80c53800 agl_render_dl_buffer             # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Initialize (GUEST_CALL): work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
+80c53800 agl_render_dl_buffer             # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Initialize (GUEST_CALL): work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80c54290 exposure_light_buffers_create    # exposure_light_readback's object: four buffers by ubo_object_pool_alloc (+0xc0 0x90 bytes, +0x30, +0x1d8, +0x268 0x1010 bytes each, filled from a 0x1010 template, +0x150 0x40 x2), the averages' histories (+0x320, +0x340, +0x360)
 80c54a20 dynres_timing_block_create        # games/oot/patches/pools.c: dynamic resolution's GPU timing object (texdata_model_procedural, kept at +0xaf8): a 0x2000 x2 block at +0x90 the GPU writes (f_80291fc0's dispatch binds it) and dynres_gpu_timing_read invalidates and reads; per-item 0x90 blocks at [+0x38]+0x10; Readback
 80c55070 ubo_object_set_copy               # docs/direct/pool-users.md: a ubo object's current copy (w1 into the high nibble of +0x4a) and its CPU address (+0x18)
@@ -1677,7 +1677,7 @@
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
 80d30ce0 agl_render_manager_create        # libs/include/agl/agl_SystemInit.h: the render manager's (agl::driver::GraphicsDriverMgr) createInstance (0xe18 bytes, [GOT 0x84ca2d60])
-80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Construct (GUEST_CALL): (0x158 bytes)
+80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Construct (GUEST_CALL): (0x158 bytes)
 80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]
 80d345f0 gfx_device_base_construct        # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDeviceBase (GUEST_CALL): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
 80d34630 gfx_primary_queue_reset          # libs/include/agl/agl_DrawHolder.h agl::ResetPrimaryQueue (GUEST_CALL): (device+0x30) its fields cleared, +0x130 1, +0x138 -1
@@ -2671,7 +2671,7 @@
 834c00a0 agl_rm_buffer_finalize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::FinalizeBuffer): nvnBufferFinalize, then the kind's count down
 834c0110 driver_queues_destruct           # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Destruct (GUEST_REPLACE): vtable 0x84c1afe0 slot 0: the queues made finalized and freed, their lists, the sync events and fences finalized, the DL buffer and time stamps deleted, the events' block and the submit lock ended
 834c0540 holder_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
-834c0660 jobs_begin_list                   # replaced by libs' agl::GpuJobs::BeginList (GUEST_REPLACE)
+834c0660 jobs_begin_list                   # replaced by libs' agl::driver::DriverQueues::BeginList (GUEST_REPLACE)
 834c0e00 star_field_draw  # libs/src/gsys/gsys_Stars.cpp
 834c1070 texture_sampler_refresh       # libs/src/gsys/gsys_MaterialBind.cpp BindSampler: the sampler and the view of a texture whose state word is set are registered anew
 834c1e80 volume_mask_models_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
@@ -2788,7 +2788,7 @@
 83562810 layer_debug_draw                 # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDebug, which libs calls (its GUEST_CALL); the game's own
 835632e0 layer_display_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83563500 layer_display_restart  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
-83563850 render_dl_buffer_delete          # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c22888 slot 1)
+83563850 render_dl_buffer_delete          # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c22888 slot 1)
 83564aa0 agl_uniform_buffer_bind          # libs/src/agl/agl_BlockBind.cpp BindUniformBuffer: (holder, location, nn::gfx::Buffer, size) agl_storage_buffer_bind's uniform twin: nothing for size 0; the buffer's address (nvnBufferGetAddress of +8) and the size's low word bound as a uniform buffer at each stage of the location (ForEachLocationStage's order, the stages after the fragment's from [GOT 0x84ca2da8] + 8), the command buffer marked (+0x10 = 1) before each bind
 83565190 agl_gpu_timestamp_set_destruct   # libs/src/gsys/gsys_DynamicResolution.cpp (gsys::GpuTimestampSet::Destruct): the 0xc0-byte timestamp set's destructor (vtable 0x84c229a8, made by f_80c4fc00): the three report arrays (+0x10, +0x28, +0x40) freed by heap_free_found, the NVN buffer +0x90 finalized (not counted), the memory block +0x50 ended (agl_memory_pool_destruct)
 83565230 agl_gpu_timestamp_set_delete     # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c229a8 slot 1)

@@ -39,7 +39,7 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     nn::gfx::CommandBuffer(holder.pCommands)
         .CopyTextureToBuffer(pTexture, nullptr, &region, nn::gfx::Buffer::GetAddress(&buffer), 0);
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();
-    GetGpuJobs().Submit(holder, false, true);
+    GetDriverQueues().Submit(holder, false, true);
     holder.EndImmediate(nullptr, nullptr, false);
 
     nn::gfx::Buffer::InvalidateMappedRange(&buffer, 0, shape.size);

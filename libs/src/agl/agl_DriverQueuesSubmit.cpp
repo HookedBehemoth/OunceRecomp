@@ -1,4 +1,5 @@
-// What the CPU submits to the NVN queues
+// What the CPU submits to the render manager's queues (agl::driver::DriverQueues): the compute lists' ends, the waiting
+// lists, the frame's head lists
 #include "agl/agl_ComputeList.h"
 
 #include <limits>
@@ -6,6 +7,7 @@
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_GpuEvent.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_DynamicResolution.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -28,149 +30,36 @@ struct Handles {
 
     void Add(const lyr::LayerList& list) {
         if ((list.flags & lyr::LayerList::Flag_HasCommands) == 0) return;
-        if (count == kMaxHandles) engine::Fatal("agl::GpuJobs: more lists than the engine's array holds");
+        if (count == kMaxHandles) engine::Fatal("agl::driver::DriverQueues: more lists than the engine's array holds");
         values[count++] = list.commandHandle;
     }
 };
 
 /// By the sort keys, equal ones stay in their order
-void Sort(lyr::LayerList** ppLists, s32 count) {
-    for (s32 i = 1; i < count; ++i) {
-        lyr::LayerList* pList = ppLists[i];
+void Sort(sead::PtrArray<lyr::LayerList>& lists) {
+    for (s32 i = 1; i < lists.size(); ++i) {
+        lyr::LayerList* pList = lists[i];
         s32 place = i;
-        for (; place > 0 && pList->sortKey < ppLists[place - 1]->sortKey; --place) ppLists[place] = ppLists[place - 1];
-        ppLists[place] = pList;
+        for (; place > 0 && pList->sortKey < lists[place - 1]->sortKey; --place) lists[place] = lists[place - 1];
+        lists[place] = pList;
     }
-}
-
-void InvalidateReport(const GpuJobs::TimestampReport& report) {
-    constexpr u64 kCacheLine = 0x40;
-    if (report.pPool == nullptr ||
-        !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(report.pPool), nn::gfx::NvnMemoryPoolFlags::CpuCached))
-        return;
-    const u64 first = nn::util::AlignDown(report.offset, kCacheLine);
-    const u64 end = nn::util::AlignUp(report.offset + 0x10, kCacheLine);
-    nn::gfx::MemoryPool::InvalidateMappedRange(report.pPool, static_cast<s64>(first), end - first);
-}
-
-const void* GetReportData(const GpuJobs::TimestampReport& report) {
-    const u8* pBase = nullptr;
-    if (report.ppMemory != nullptr) {
-        if (const u8* pMem = report.ppMemory[0x10 / 8]; pMem != nullptr) {
-            pBase = *reinterpret_cast<const u8* const*>(pMem + 0x100);
-        }
-    }
-    return pBase != nullptr ? pBase + report.offset : nullptr;
 }
 
 }  // namespace
 
 SubmitCounts g_SubmitCounts;
 
-GpuJobs& GetGpuJobs() { return reinterpret_cast<GpuJobs&>(GetRenderManager().jobs); }
-
-void GpuJobs::Kind::Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const {
-    nn::gfx::Queue queue(pQueue);
-    nn::os::LockMutex(static_cast<nn::os::MutexType*>(pMutex));
-    queue.SubmitCommands(handleCount, pHandles);
-    if (finishes) {
-        Count(g_SubmitCounts.finishes);
-        queue.Finish();
-    } else if (flushes) {
-        Count(g_SubmitCounts.flushes);
-        queue.Flush();
-    }
-    nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(pMutex));
-}
-
-void GpuJobs::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 kind) {
-    constexpr u32 kFenceAllCommands = 0;
-    constexpr u64 kForever = ~0ull;
-    if ((list.flags & lyr::LayerList::Flag_HasCommands) != 0 && kinds[kind].CanSubmit()) {
-        Count(g_SubmitCounts.submittedNow);
-        kinds[kind].Submit(1, &list.commandHandle, true, false);
-    }
-    if ((overlapFlags & SubmitFlag_NoFence) != 0) return;
-    const Kind& fenced = kinds[holder.jobKind];
-    if (fenced.pQueue == nullptr || (fenced.flags & Kind::Flag_Fences) == 0) return;
-    NvnSyncObject* pFence = &fences[holder.jobKind];
-    Count(g_SubmitCounts.fenced);
-    nn::gfx::Queue queue(fenced.pQueue);
-    queue.FenceSync(pFence, kFenceAllCommands, (fenced.flags & Kind::Flag_FenceOption) != 0 ? 1u : 0u);
-    queue.Flush();
-    if ((overlapFlags & SubmitFlag_WaitFence) == 0) return;
-    Count(g_SubmitCounts.fenceWaits);
-    nn::gfx::Sync::Wait(pFence, kForever);
-}
-
-void GpuJobs::EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow) {
-    lyr::LayerList& list = pRecorder->End(holder, listIndex);
-    if (submitsNow) {
-        SubmitNow(holder, list, kind);
-        return;
-    }
-    if ((list.flags & lyr::LayerList::Flag_HasCommands) == 0) return;
-    Count(g_SubmitCounts.putOnWaiting);
-    WaitingLists& waiting = kinds[kind].waiting[recordBank];
-    const s32 place = __atomic_fetch_add(&waiting.count, 1, __ATOMIC_ACQ_REL);
-    if (place < waiting.capacity) waiting.ppLists[place] = &list;
-}
-
-void GpuJobs::Submit(DrawHolder& holder, bool flushes, bool finishes) {
-    nn::gfx::CommandBuffer cmd(holder.pCommands);
-    Count(g_SubmitCounts.holderSubmits);
-    const u64 handle = cmd.EndRecording();
-    kinds[holder.jobKind].Submit(1, &handle, flushes, finishes);
-    holder.pCommands->reserved[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
-    cmd.BeginRecording();
-}
-
-void GpuJobs::SubmitWaiting() {
-    // (the engine goes on without the lock when another thread has it)
-    const bool isLocked = nn::os::TryLockMutex(&submitMutex);
-    if (!isLocked) Count(g_SubmitCounts.lockMisses);
-    for (Kind& kind : kinds) {
-        WaitingLists& waiting = kind.waiting[submitBank];
-        Sort(waiting.ppLists, waiting.count);
-        if (waiting.count > 0 && kind.CanSubmit()) {
-            Handles handles;
-            for (s32 i = 0; i < waiting.count; ++i) handles.Add(*waiting.ppLists[i]);
-            if (handles.count > 0) {
-                Count(g_SubmitCounts.sortedSubmits);
-                Count(g_SubmitCounts.sortedLists, static_cast<u32>(handles.count));
-                if (static_cast<u32>(handles.count) > g_SubmitCounts.mostSortedLists) g_SubmitCounts.mostSortedLists = static_cast<u32>(handles.count);
-                kind.Submit(handles.count, handles.values, true, false);
-            }
-        }
-        waiting.count = 0;
-    }
-    if (isLocked) nn::os::UnlockMutex(&submitMutex);
-}
-
-void GpuJobs::SubmitWaitingAndHandle(NvnQueueObject* pQueue, const u64* pHandle) {
-    GetGpuJobs().SubmitWaiting();
-    nn::gfx::Queue::SubmitCommands(pQueue, 1, pHandle);
-}
-
-void GpuJobs::SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes) {
-    Kind& queue = GetGpuJobs().kinds[kind];
-    if (count <= 0 || !queue.CanSubmit()) return;
-    Handles handles;
-    for (s32 i = 0; i < count; ++i) handles.Add(*ppLists[i]);
-    if (handles.count <= 0) return;
-    Count(g_SubmitCounts.layerSubmits);
-    queue.Submit(handles.count, handles.values, flushes, finishes);
-}
+driver::DriverQueues& GetDriverQueues() { return GetRenderManager().driverQueues; }
 
 void SubmitLayerList(const lyr::LayerList* pList, u32 kind, bool flushes, bool finishes) {
-    GpuJobs::SubmitLists(kind, &pList, 1, flushes, finishes);
+    driver::DriverQueues::SubmitLists(kind, &pList, 1, flushes, finishes);
 }
 
 void EndComputeList(DrawHolder& holder) {
     const u32 kind = holder.jobKind;
     const bool isWaited = kind == DrawHolder::Job_WaitedA || kind == DrawHolder::Job_WaitedB;
     if (holder.pLastList != nullptr) {
-        GetGpuJobs().EndList(holder, kind, holder.listIndex, isWaited);
+        GetDriverQueues().EndList(holder, kind, holder.listIndex, isWaited);
     } else {
         holder.pList = nullptr;
         holder.pCommands = GetGraphicsDevice().pImmediateCommands;
@@ -183,11 +72,105 @@ void EndComputeList(DrawHolder& holder) {
     }
 }
 
-void GpuJobs::BeginHead(DrawHolder* pHolder) {
+namespace driver {
+
+void QueueSlot::Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const {
+    nn::gfx::Queue queue(pQueue);
+    nn::os::LockMutex(pMutex);
+    queue.SubmitCommands(handleCount, pHandles);
+    if (finishes) {
+        Count(g_SubmitCounts.finishes);
+        queue.Finish();
+    } else if (flushes) {
+        Count(g_SubmitCounts.flushes);
+        queue.Flush();
+    }
+    nn::os::UnlockMutex(pMutex);
+}
+
+void DriverQueues::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 queue) {
+    constexpr u32 kFenceAllCommands = 0;
+    constexpr u64 kForever = ~0ull;
+    if ((list.flags & lyr::LayerList::Flag_HasCommands) != 0 && queues[queue].CanSubmit()) {
+        Count(g_SubmitCounts.submittedNow);
+        queues[queue].Submit(1, &list.commandHandle, true, false);
+    }
+    if (nn::util::HasAny(submitFlags, SubmitFlag::NoFence)) return;
+    const QueueSlot& fenced = queues[holder.jobKind];
+    if (fenced.pQueue == nullptr || !nn::util::HasAny(fenced.flags, QueueSlotFlag::Fences)) return;
+    NvnSyncObject* pFence = &fences[holder.jobKind];
+    Count(g_SubmitCounts.fenced);
+    nn::gfx::Queue nvnQueue(fenced.pQueue);
+    nvnQueue.FenceSync(pFence, kFenceAllCommands, nn::util::HasAny(fenced.flags, QueueSlotFlag::FlushFence) ? 1u : 0u);
+    nvnQueue.Flush();
+    if (!nn::util::HasAny(submitFlags, SubmitFlag::WaitFence)) return;
+    Count(g_SubmitCounts.fenceWaits);
+    nn::gfx::Sync::Wait(pFence, kForever);
+}
+
+void DriverQueues::EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool submitsNow) {
+    lyr::LayerList& list = pRecorder->End(holder, listIndex);
+    if (submitsNow) {
+        SubmitNow(holder, list, queue);
+        return;
+    }
+    if ((list.flags & lyr::LayerList::Flag_HasCommands) == 0) return;
+    Count(g_SubmitCounts.putOnWaiting);
+    sead::PtrArray<lyr::LayerList>& waiting = queues[queue].waiting[recordBank];
+    const s32 place = __atomic_fetch_add(&waiting.mPtrNum, 1, __ATOMIC_ACQ_REL);
+    if (place < waiting.capacity()) waiting[place] = &list;
+}
+
+void DriverQueues::Submit(DrawHolder& holder, bool flushes, bool finishes) {
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    Count(g_SubmitCounts.holderSubmits);
+    const u64 handle = cmd.EndRecording();
+    queues[holder.jobKind].Submit(1, &handle, flushes, finishes);
+    holder.pCommands->reserved[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
+    cmd.BeginRecording();
+}
+
+void DriverQueues::SubmitWaiting() {
+    // (the engine goes on without the lock when another thread has it)
+    const bool isLocked = nn::os::TryLockMutex(&submitMutex);
+    if (!isLocked) Count(g_SubmitCounts.lockMisses);
+    for (QueueSlot& queue : queues) {
+        sead::PtrArray<lyr::LayerList>& waiting = queue.waiting[submitBank];
+        Sort(waiting);
+        if (!waiting.empty() && queue.CanSubmit()) {
+            Handles handles;
+            for (const lyr::LayerList* pList : waiting) handles.Add(*pList);
+            if (handles.count > 0) {
+                Count(g_SubmitCounts.sortedSubmits);
+                Count(g_SubmitCounts.sortedLists, static_cast<u32>(handles.count));
+                if (static_cast<u32>(handles.count) > g_SubmitCounts.mostSortedLists) g_SubmitCounts.mostSortedLists = static_cast<u32>(handles.count);
+                queue.Submit(handles.count, handles.values, true, false);
+            }
+        }
+        waiting.clear();
+    }
+    if (isLocked) nn::os::UnlockMutex(&submitMutex);
+}
+
+void DriverQueues::SubmitWaitingAndHandle(NvnQueueObject* pQueue, const u64* pHandle) {
+    GetDriverQueues().SubmitWaiting();
+    nn::gfx::Queue::SubmitCommands(pQueue, 1, pHandle);
+}
+
+void DriverQueues::SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes) {
+    QueueSlot& slot = GetDriverQueues().queues[queue];
+    if (count <= 0 || !slot.CanSubmit()) return;
+    Handles handles;
+    for (s32 i = 0; i < count; ++i) handles.Add(*ppLists[i]);
+    if (handles.count <= 0) return;
+    Count(g_SubmitCounts.layerSubmits);
+    slot.Submit(handles.count, handles.values, flushes, finishes);
+}
+
+void DriverQueues::BeginHead(DrawHolder* pHolder) {
     constexpr u32 kCounterTimestamp = 0x10;
     constexpr u32 kPriorityHigh = 0x21;
     constexpr u32 kPriorityNormal = 0x20;
-    constexpr u16 kKindMaskNoWait = 0x12;
 
     nn::os::TryLockMutex(&submitMutex);
     ListEvent headEvent;
@@ -198,35 +181,27 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
     GpuEventManager& eventMgr = GpuEventManager::Get();
     const u16 eventMgrFlags = reinterpret_cast<const u16*>(&eventMgr)[0x270 / 2];
 
-    for (u32 i = 0; i < KindCount; ++i) {
-        Kind& kind = kinds[i];
-        if ((kind.flags & Kind::Flag_HeadTimestamps) != 0) {
-            if (pLastReport != nullptr) {
-                InvalidateReport(*pLastReport);
-                const void* pData = GetReportData(*pLastReport);
-                const u64 ts = nn::gfx::GetResourceBackend().DeviceGetTimestampInNanoseconds(device.pGfxDevice, pData);
-                InvalidateReport(*pLastReport);
-                lastTimestamp = ts;
-            }
+    for (u32 i = 0; i < QueueCount; ++i) {
+        QueueSlot& slot = queues[i];
+        if (nn::util::HasAny(slot.flags, QueueSlotFlag::NoFragmentInterlock)) {
+            if (pLastReport != nullptr) lastTimestamp = pLastReport->ReadNanoseconds();
             pLastReport = pCurrentReport;
-            if (pTimestampRing != nullptr) {
-                const u32 idx = __atomic_fetch_add(&pTimestampRing->next, 1, __ATOMIC_ACQ_REL);
-                const u32 slot = pTimestampRing->count != 0 ? (idx % pTimestampRing->count) : 0u;
-                pCurrentReport = &pTimestampRing->pReports[slot];
+            if (pTimestamps != nullptr) {
+                pCurrentReport = &pTimestamps->top.TakeNext();
                 nn::gfx::CommandBuffer(pHolder->pCommands).ReportCounter(kCounterTimestamp, pCurrentReport->gpuAddress);
             } else {
                 pCurrentReport = nullptr;
             }
-            if ((flags & Flag_RestoreOverlap) != 0) {
+            if (nn::util::HasAny(flags, DriverFlag::RestoreOverlap)) {
                 nn::gfx::CommandBuffer(pHolder->pCommands).SetComputeOverlapMode(overlapMode);
                 pHolder->flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
             }
-            if ((flags & Flag_HeadSignalEvent) != 0) {
+            if (nn::util::HasAny(flags, DriverFlag::HeadSignalEvent)) {
                 headEvent.Signal(*pHolder);
             }
         }
 
-        if (kind.pQueue != nullptr && (flags & Flag_HeadAny) != 0) {
+        if (slot.pQueue != nullptr && nn::util::HasAny(flags, DriverFlag::HeadAny)) {
             DrawHolder headHolder;
             if (i == 3 || ((eventMgrFlags & 1u) != 0 && ((1u << i) & 0x36u) != 0)) {
                 headHolder.jobKind = static_cast<u8>(i);
@@ -250,17 +225,17 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
             }
 
             headHolder.flags187 |= DrawHolder::Flag187_Submit;
-            if ((flags & Flag_HeadWaitEvent) != 0 && (kind.flags & kKindMaskNoWait) == 0) {
+            if (nn::util::HasAny(flags, DriverFlag::HeadWaitEvent) && !nn::util::HasAny(slot.flags, QueueSlotFlag::NoHeadWait)) {
                 headEvent.Wait(headHolder);
             }
-            if (((flags & Flag_HeadInitPools) != 0 && (kind.flags & Kind::Flag_HeadPools) != 0) ||
-                ((flags & Flag_HeadInitScratch) != 0 && (kind.flags & Kind::Flag_HeadScratch) != 0)) {
+            if ((nn::util::HasAny(flags, DriverFlag::HeadInitPools) && nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) ||
+                (nn::util::HasAny(flags, DriverFlag::HeadInitScratch) && nn::util::HasAny(slot.flags, QueueSlotFlag::QueueFlag4))) {
                 nn::gfx::CommandBuffer cmd(headHolder.pCommands);
                 cmd.SetSamplerPool(&device.samplerPool);
                 cmd.SetTexturePool(&device.texturePool);
-                if ((kind.flags & Kind::Flag_HeadPools) != 0) {
+                if (nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) {
                     if (device.scratchSize != 0) cmd.SetShaderScratchMemory(device.pScratchPool, 0, device.scratchSize);
-                    cmd.SetComputeWorkloadPriority((kind.flags & Kind::Flag_ComputeHighPriority) != 0 ? kPriorityHigh : kPriorityNormal);
+                    cmd.SetComputeWorkloadPriority(nn::util::HasAny(slot.flags, QueueSlotFlag::ComputeHighPriority) ? kPriorityHigh : kPriorityNormal);
                 }
             }
 
@@ -295,4 +270,5 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
     nn::os::FinalizeMutex(&headEvent.mutex);
 }
 
+}  // namespace driver
 }  // namespace agl

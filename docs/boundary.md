@@ -26,11 +26,13 @@ GUEST_CALL(frame_filter_draw) void DrawFrameFilter(void* pFilter, agl::DrawHolde
 #include "engine/engine_Boundary.h"
 
 namespace agl {
-struct GpuJobs {
+namespace driver {
+struct DriverQueues {
     // ...
-    GUEST_REPLACE(job_gpu_sync) void EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow);
-    GUEST_REPLACE(layer_lists_submit) static void SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
+    GUEST_REPLACE(job_gpu_sync) void EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool submitsNow);
+    GUEST_REPLACE(layer_lists_submit) static void SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
 };
+}  // namespace driver
 struct DisplayFrame {
     // ...
     GUEST_REPLACE(frame_queue_present) GUEST_REPLACE(frame_present_b) void Present();
@@ -67,13 +69,13 @@ struct Module {
   The original is a call as a `GUEST_CALL`'s body makes it (`hos_original_<label>`); its arguments and result go where
   AAPCS64 puts them, x8 for a result in memory.
 - The annotation goes on libs' own declaration, typed with libs' types: the entry calls that function, with no
-  function between. A member function is called by its qualified name (`pJobs->agl::GpuJobs::EndList(...)`): an
+  function between. A member function is called by its qualified name (`pQueues->agl::driver::DriverQueues::EndList(...)`): an
   overload by the declared types, a `const` one on a `const` object, a `virtual` one as declared (never through the
   game object's table, which holds the game's functions), a `static` one with no object. The rules are otherwise a
   call's (a header, a label, no templates or variadic functions).
 - Libs' function has the game function's shape: the object first for a member, the same parameters in the same
   registers. Where the game's function differs from libs' (it reads the object from a global, it has no parameter libs'
-  has), libs gets the game's (a `static` member, an overload: `GpuJobs::BeginList(holder, kind, sortKey)` beside the
+  has), libs gets the game's (a `static` member, an overload: `DriverQueues::BeginList(holder, queue, sortKey)` beside the
   one with `isHead`), not a wrapper that adapts. Read the game's function (`tools/re/re`) when in doubt.
 - A `bool` parameter is the register's lowest bit, a narrower whole number (`u8`, `u16`, `s8`) its low bits: AAPCS64
   leaves the bits above undefined, and the entry drops them. Declare them as what they are.

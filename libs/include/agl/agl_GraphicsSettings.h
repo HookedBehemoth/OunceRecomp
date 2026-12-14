@@ -3,6 +3,7 @@
 #include "agl/agl_TextureFormat.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl {
 
@@ -42,7 +43,7 @@ struct QueueMemorySizes {
 };
 static_assert(sizeof(QueueMemorySizes) == 0x18);
 
-/// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument): the jobs' command memory
+/// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument, lyr::ListRecorder's): the compute lists' command memory
 struct RenderDLBufferArg {
     s64 commandSize = 0;   // +0x00: a list's command memory (rounded up to 4)
     s64 controlSize = 0;   // +0x08: its control memory (rounded up to 8)
@@ -52,6 +53,14 @@ struct RenderDLBufferArg {
 };
 static_assert(sizeof(RenderDLBufferArg) == 0x20);
 
+/// The compute overlap mode the queues take as their usual one (QueueMemorySettings::overlapChoice, DriverQueues::overlapMode)
+enum class OverlapChoice : u32 {
+    None = 0,      // the queues' own (0)
+    Off = 1u << 0,   // 0 (wins over On)
+    On = 1u << 1,    // 1
+};
+NN_UTIL_ENUM_FLAGS(OverlapChoice)
+
 /// The queues' memory settings of agl's init parameters (at their +0xb0, and the texture allocator's at +0x1a8), which
 /// gfx_device_queues_events_init makes the device's queues of
 struct QueueMemorySettings {
@@ -60,7 +69,7 @@ struct QueueMemorySettings {
     QueueMemorySizes queues[QueueCount];   // +0x00
     u8 makesQueue[QueueCount] = {};        // +0x90: each queue made (an NVN queue of its own) when not 0; any: the DL buffer
     u8 reserved96[2] = {};
-    u32 selects480 = 0;                    // +0x98: bit 0: the device's byte +0x480 0; else bit 1: 1
+    OverlapChoice overlapChoice = OverlapChoice::None;   // +0x98
     u8 reserved9c[4] = {};
     RenderDLBufferArg dlBuffer;            // +0xa0
 
@@ -70,7 +79,7 @@ struct QueueMemorySettings {
     GUEST_REPLACE(gfx_queue_memory_defaults) void SetDefaults();
 };
 static_assert(NN_OFFSETOF(QueueMemorySettings, makesQueue) == 0x90);
-static_assert(NN_OFFSETOF(QueueMemorySettings, selects480) == 0x98);
+static_assert(NN_OFFSETOF(QueueMemorySettings, overlapChoice) == 0x98);
 static_assert(NN_OFFSETOF(QueueMemorySettings, dlBuffer) == 0xa0);
 static_assert(sizeof(QueueMemorySettings) == 0xc0);
 

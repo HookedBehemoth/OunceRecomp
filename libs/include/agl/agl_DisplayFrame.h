@@ -25,7 +25,7 @@ struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
     void InvokeFunction(NvnQueueObject* pQueue, u64* pCommandHandle);
     /// Its class's and another delegate's (sead's IsNoDummy of a delegate): true
     GUEST_REPLACE(sead_delegate_is_no_dummy) bool IsNoDummyOwn() const;
-    /// The engine's function (GpuJobs::SubmitWaitingAndHandle's)
+    /// The engine's function (driver::DriverQueues::SubmitWaitingAndHandle's)
     GUEST_CODE(submit_waiting_and_handle) static void CallFunction(engine::GuestCode code, NvnQueueObject* pQueue,
                                                                    u64* pCommandHandle);
 

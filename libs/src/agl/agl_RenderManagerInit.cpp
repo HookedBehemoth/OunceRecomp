@@ -267,7 +267,7 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
     gfx.BufferInitialize(&useBuffer, &builder);
     useAddress = gfx.BufferGetAddress(&useBuffer);
 
-    reinterpret_cast<driver::DriverQueues&>(jobs).Initialize(arg, pHeap, pTimestampHeap);
+    driverQueues.Initialize(arg, pHeap, pTimestampHeap);
 }
 
 }  // namespace agl

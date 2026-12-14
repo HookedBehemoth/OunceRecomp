@@ -166,7 +166,7 @@ nn_sources = files(
     'src/agl/agl_TextureDraw.cpp',
     'src/agl/agl_PrimitiveDraw.cpp',
     'src/agl/agl_ComputeList.cpp',
-    'src/agl/agl_GpuJobs.cpp',
+    'src/agl/agl_DriverQueuesSubmit.cpp',
     'src/agl/agl_DisplayFrame.cpp',
     'src/agl/agl_DisplayFrameLoop.cpp',
     'src/agl/agl_DisplayFrameInit.cpp',

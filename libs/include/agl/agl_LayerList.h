@@ -5,6 +5,10 @@
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
 
+namespace sead {
+class Heap;
+}
+
 namespace agl {
 
 namespace detail {
@@ -14,6 +18,7 @@ class MemoryPool;
 struct DrawHolder;
 struct GPUMemAddress;
 struct JobHolder;
+struct RenderDLBufferArg;
 
 namespace lyr {
 
@@ -166,7 +171,7 @@ struct ListReports {
 };
 static_assert(NN_OFFSETOF(ListReports, rings) == 0x8);
 
-/// Makes the lists of a frame's layers
+/// Makes the lists of a frame's layers and compute work: agl::lyr::RenderDLBuffer, their command memory (0x158 bytes)
 struct ListRecorder {
     static constexpr u8 Flag_MostFreeMemory = 1u << 0;
     static constexpr u8 Option_KeepRecordingMode = 1u << 0;
@@ -193,6 +198,14 @@ struct ListRecorder {
     u16 listsPerFrame = 0;               // +0x0ea
     u8 reserved0ec[0x140 - 0xec] = {};
     ListReports* pReports = nullptr;     // +0x140
+    u8 reserved148[0x158 - 0x148] = {};
+
+    /// Made in its memory (render_dl_buffer_construct)
+    GUEST_CALL(render_dl_buffer_construct) void Construct();
+    /// Its lists' command and control memory, from the heap (agl_render_dl_buffer)
+    GUEST_CALL(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
+    /// Ended and given back (render_dl_buffer_delete, its table's slot 1)
+    GUEST_CALL(render_dl_buffer_delete) void Delete();
 
     struct BeginInfo {
         const void* pName = nullptr;
@@ -200,8 +213,8 @@ struct ListRecorder {
         bool setsLabel = false;   // the list's name becomes the holder's label
         const void* pJobKey = nullptr;   // a render job's list: its key record, for the profiler's name
         u32 kind = 0;             // not 0: LayerList::Flag_Kind; 2, 3: the recording mode 1, 2
-        bool isCompute = false;   // a list of GpuJobs: no profiler name, other recording modes
-        bool isHead = false;      // a head list of GpuJobs (GPU_LIST_HEAD)
+        bool isCompute = false;   // a compute list (DriverQueues::BeginList): no profiler name, other recording modes
+        bool isHead = false;      // a head list of the queues (GPU_LIST_HEAD)
     };
     /// The frame's next list, recorded by the holder (layer_list_record_b); its index
     s32 Begin(DrawHolder& holder, const BeginInfo& info);
@@ -223,6 +236,7 @@ static_assert(NN_OFFSETOF(ListRecorder, controlBank) == 0xe4);
 static_assert(NN_OFFSETOF(ListRecorder, flags) == 0xe8);
 static_assert(NN_OFFSETOF(ListRecorder, listsPerFrame) == 0xea);
 static_assert(NN_OFFSETOF(ListRecorder, pReports) == 0x140);
+static_assert(sizeof(ListRecorder) == 0x158);
 
 /// The recorded ones of the lists called in one command, in their order (layer_lists_call)
 void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 count);

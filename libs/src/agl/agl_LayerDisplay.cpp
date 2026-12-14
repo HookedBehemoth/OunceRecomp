@@ -87,16 +87,16 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
         return;
     }
     const bool isSplit = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists);
-    GetGpuJobs().SubmitLists(holder.jobKind, pLists, split == count ? count : split + 1, isSplit, false);
+    driver::DriverQueues::SubmitLists(holder.jobKind, pLists, split == count ? count : split + 1, isSplit, false);
     if (split >= count) return;
-    GetGpuJobs().SubmitLists(holder.jobKind, pLists + split + 1, count - (split + 1), isSplit, false);
+    driver::DriverQueues::SubmitLists(holder.jobKind, pLists + split + 1, count - (split + 1), isSplit, false);
 }
 
 void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     if (sorts) CopySorted();
     constexpr LayerDisplayFlag kSubmit = LayerDisplayFlag::ListKind | LayerDisplayFlag::SubmitBefore;
     if (NN_UTIL_HAS_ALL(flags, kSubmit) || NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SubmitAlways)) {
-        GetGpuJobs().Submit(holder, false, false);
+        GetDriverQueues().Submit(holder, false, false);
     }
     s32 split = calledCount;
     if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists) && NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitAtLateList)) {

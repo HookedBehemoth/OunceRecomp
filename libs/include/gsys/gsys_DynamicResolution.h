@@ -87,22 +87,28 @@ static_assert(sizeof(GpuTimestampReport) == 0x28);
 
 /// agl::perf::GPUTimeStampArray's reports
 struct GpuTimestampArray {
-    u8 reserved00[8] = {};
-    u32 count = 0;                            // +0x08
-    u8 reserved0c[4] = {};
-    GpuTimestampReport* pReports = nullptr;   // +0x10
+    u32 count = 0;                            // +0x00
+    u8 reserved04[4] = {};
+    GpuTimestampReport* pReports = nullptr;   // +0x08
+    u32 next = 0;                             // +0x10: the ring's next report (DriverQueues::BeginHead's)
+    u8 reserved14[4] = {};
 
     GpuTimestampReport& Get(u32 index) const { return pReports[index < count ? index : 0]; }
+    /// The ring's next report: the counter taken on, by the count around (the first for none)
+    GpuTimestampReport& TakeNext() {
+        const u32 index = __atomic_fetch_add(&next, 1, __ATOMIC_ACQ_REL);
+        return pReports[count != 0 ? index % count : 0u];
+    }
 };
 static_assert(sizeof(GpuTimestampArray) == 0x18);
 
 /// The reports of one frame (agl::perf's set, 0xc0 bytes: its deleting destructor gives back 0xc0): where the 3D's
 /// work starts on the GPU's front end, where it starts, where it ends
 struct GpuTimestampSet {
-    GpuTimestampArray top;     // +0x00
-    GpuTimestampArray start;   // +0x18
-    GpuTimestampArray end;     // +0x30
-    u8 reserved48[8] = {};
+    const void* pVtable = nullptr;   // +0x00: the image's (pGpuTimestampSetVirtuals)
+    GpuTimestampArray top;     // +0x08
+    GpuTimestampArray start;   // +0x20
+    GpuTimestampArray end;     // +0x38
     agl::GPUMemBlockBase memory;        // +0x50: the reports' GPU memory
     NvnBufferObject buffer{};     // +0x90: over it
 
@@ -120,6 +126,8 @@ struct GpuTimestampSet {
     /// Destruct, then the object's 0xc0 bytes given back (agl_gpu_timestamp_set_delete, its table's slot 1)
     GUEST_CALL(agl_gpu_timestamp_set_delete) void Delete();
 };
+static_assert(NN_OFFSETOF(GpuTimestampSet, top) == 0x08);
+static_assert(NN_OFFSETOF(GpuTimestampSet, end) == 0x38);
 static_assert(NN_OFFSETOF(GpuTimestampSet, memory) == 0x50);
 static_assert(NN_OFFSETOF(GpuTimestampSet, buffer) == 0x90);
 static_assert(sizeof(GpuTimestampSet) == 0xc0);

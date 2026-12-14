@@ -37,7 +37,7 @@ void GraphicsSettings::SetUpForTextureAllocator() {
 
 void QueueMemorySettings::SetDefaults() {
     nn::util::FillMemory(this, 0, NN_OFFSETOF(QueueMemorySettings, makesQueue));
-    selects480 = 1;
+    overlapChoice = OverlapChoice::Off;
     dlBuffer.copyCount = 2;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     NvnDeviceObject* const pNvnDevice = GetGraphicsDevice().pNvnDevice;

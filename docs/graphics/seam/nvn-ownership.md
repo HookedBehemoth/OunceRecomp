@@ -23,7 +23,7 @@ A **section**: an object or class with its memory, update, upload, recording and
 
 | | Section | Covers | libs |
 |---|---|---|---|
-| A | submit | the frame's submits, fences, gate, list ends, command memory, the waits inside jobs | `agl_GpuJobs.cpp`, `patches/frame_submit.c`; [gsys-frame](../../../libs/docs/gsys-frame.md) |
+| A | submit | the frame's submits, fences, gate, list ends, command memory, the waits inside jobs | `agl_DriverQueuesSubmit.cpp`, `patches/frame_submit.c`; [gsys-frame](../../../libs/docs/gsys-frame.md) |
 | B | present | the present, the window and its display buffers | `patches/frame_submit.c`, `pools.c` |
 | C | resolution | dynamic resolution, the GPU time stamps and their read, the camera alpha read-back | [gsys-frame](../../../libs/docs/gsys-frame.md) |
 | D | views | the per-view, environment and light blocks, the depth grid, the depth picks | [gsys-environment](../../../libs/docs/gsys-environment.md), [agl](../../../libs/docs/agl.md) |

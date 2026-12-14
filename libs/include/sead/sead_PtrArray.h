@@ -5,6 +5,8 @@
 
 namespace sead {
 
+class Heap;
+
 /// Fixed-capacity array of pointers (mPtrNum, mPtrNumMax, mPtrs, 0x10 bytes).
 template <typename T>
 struct PtrArray {
@@ -27,6 +29,8 @@ struct PtrArray {
     }
 
     void clear() { mPtrNum = 0; }
+    /// Room for maxNum pointers from the heap (null: the thread's current heap), empty (AllocPtrArrayBuffer)
+    void allocBuffer(s32 maxNum, Heap* pHeap, s32 alignment);
 
     bool pushBack(T* ptr) {
         if (mPtrNum >= mPtrNumMax) return false;
@@ -75,9 +79,13 @@ void HeapSort(T** ppItems, s32 count, Order order) {
 }
 
 
-class Heap;
 /// The array's room for the count of pointers from the heap (null: the thread's current heap), empty; nothing when the
 /// count is not positive or the heap is full (sead_ptr_array_alloc)
 GUEST_CALL(sead_ptr_array_alloc) void AllocPtrArrayBuffer(PtrArray<void>* pArray, s32 count, Heap* pHeap, s32 alignment);
+
+template <typename T>
+void PtrArray<T>::allocBuffer(s32 maxNum, Heap* pHeap, s32 alignment) {
+    AllocPtrArrayBuffer(reinterpret_cast<PtrArray<void>*>(this), maxNum, pHeap, alignment);
+}
 
 }  // namespace sead

@@ -5,6 +5,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "agl/agl_GraphicsSettings.h"
+#include "agl/agl_LayerList.h"
 #include "gsys/gsys_DynamicResolution.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
@@ -25,7 +26,7 @@ constexpr s32 kTimestampReports = 6;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
 
 /// sead's PtrArray::freeBuffer (f_834891e0): the room given back to the heap that holds it, the array empty
-void FreeList(sead::PtrArray<void>& list) {
+void FreeList(sead::PtrArray<lyr::LayerList>& list) {
     if (list.mPtrs == nullptr) return;
     sead::FreeOnHeap(list.mPtrs, nullptr);
     list.mPtrs = nullptr;
@@ -38,9 +39,9 @@ constexpr QueueSlotFlag kQueueKinds[DriverQueues::QueueCount] = {
     QueueSlotFlag::NoFragmentInterlock,
     QueueSlotFlag::WithPrimaryQueue,
     QueueSlotFlag::WithPrimaryQueue,
-    QueueSlotFlag::Flag1 | QueueSlotFlag::WithPrimaryQueue,
+    QueueSlotFlag::FlushFence | QueueSlotFlag::WithPrimaryQueue,
     QueueSlotFlag::QueueFlag4,
-    QueueSlotFlag::Flag1 | QueueSlotFlag::QueueFlag4,
+    QueueSlotFlag::FlushFence | QueueSlotFlag::QueueFlag4,
 };
 
 }  // namespace
@@ -49,17 +50,17 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
     pHeap->GetFreeSize();   // (the game asks; the answer is not used)
     s32 madeQueues = 0;
     for (s32 i = 0; i < QueueCount; ++i) madeQueues += settings.makesQueue[i];
-    if ((settings.selects480 & 1) != 0) {
-        selected = 0;
-    } else if ((settings.selects480 & 2) != 0) {
-        selected = 1;
+    if (nn::util::HasAny(settings.overlapChoice, OverlapChoice::Off)) {
+        overlapMode = 0;
+    } else if (nn::util::HasAny(settings.overlapChoice, OverlapChoice::On)) {
+        overlapMode = 1;
     }
 
     s32 listCount = 0;
     if (madeQueues != 0) {
-        auto* pBuffer = static_cast<lyr::RenderDLBuffer*>(detail::AllocHeapMemory(pHeap, sizeof(lyr::RenderDLBuffer), 8));
+        auto* pBuffer = static_cast<lyr::ListRecorder*>(detail::AllocHeapMemory(pHeap, sizeof(lyr::ListRecorder), 8));
         pBuffer->Construct();
-        pDLBuffer = pBuffer;
+        pRecorder = pBuffer;
         pBuffer->Initialize(settings.dlBuffer, pHeap, pTimestampHeap);
         listCount = settings.dlBuffer.listCount;
     }
@@ -119,7 +120,7 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
         for (s32 i = 0; i < QueueCount; ++i) {
             QueueSlot& slot = queues[i];
             if (slot.pQueue == nullptr) continue;
-            for (sead::PtrArray<void>& lists : slot.lists) sead::AllocPtrArrayBuffer(&lists, listCount, pHeap, 8);
+            for (sead::PtrArray<lyr::LayerList>& lists : slot.waiting) lists.allocBuffer(listCount, pHeap, 8);
             syncEvents += 2 * listCount;
         }
     }
@@ -175,7 +176,7 @@ void DriverQueues::Destruct() {
                 engine::heap_delete(pMutex, kMutexRoom);
             }
         }
-        for (sead::PtrArray<void>& lists : slot.lists) FreeList(lists);
+        for (sead::PtrArray<lyr::LayerList>& lists : slot.waiting) FreeList(lists);
     }
     for (s32 i = 0; i < syncEventCount; ++i) gfx.EventFinalize(&pSyncEvents[i].event);
     for (NvnSyncObject& fence : fences) gfx.NvnSyncFinalize(&fence);
@@ -184,7 +185,7 @@ void DriverQueues::Destruct() {
         pSyncEvents = nullptr;
         syncEventCount = 0;
     }
-    if (pDLBuffer != nullptr) pDLBuffer->Delete();
+    if (pRecorder != nullptr) pRecorder->Delete();
     if (pTimestamps != nullptr) pTimestamps->Delete();
     // (the game stores the block's own class's table first; Destruct stores the base's)
     syncEventMemory.Destruct();

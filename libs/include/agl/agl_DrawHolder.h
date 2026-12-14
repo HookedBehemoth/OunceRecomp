@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DriverQueues.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/os/os_Mutex.h"
@@ -335,7 +336,7 @@ struct RenderManager {
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
-    u8 jobs[0x4b0 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for (driver::DriverQueues)
+    driver::DriverQueues driverQueues;   // +0x028: the queues the CPU submits to and may wait for
     lyr::OwnControlList* pOwnList = nullptr;   // +0x4b0: an untitled list with control memory of its own (its use not
                                                // found)
     void* pDevice = nullptr;      // +0x4b8: the nn::gfx::Device
