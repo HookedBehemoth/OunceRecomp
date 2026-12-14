@@ -54,6 +54,7 @@ libs/include/game/game_GameData.h	6	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
 libs/include/game/game_PreActorBakes.h	5	0	0
 libs/include/game/game_PreActorRenderer.h	3	0	0
+libs/include/game/game_PrecomputedCulling.h	4	0	0
 libs/include/game/game_ProcLink.h	5	2	0
 libs/include/gsys/gsys_Arena.h	4	0	0
 libs/include/gsys/gsys_BakeEntry.h	0	0	2
@@ -106,6 +107,7 @@ libs/include/gsys/gsys_MaterialBind.h	3	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	15	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	2	0	0
+libs/include/gsys/gsys_ModelGroup.h	8	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
@@ -301,14 +303,15 @@ libs/src/g3d/g3d_ShapeObj.cpp	6	4	0
 libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	2	0
 libs/src/game/game_ActorJudge.cpp	19	0	0
-libs/src/game/game_ActorModelGroup.cpp	17	0	0
+libs/src/game/game_ActorModelGroup.cpp	20	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
 libs/src/game/game_PreActorList.cpp	2	0	0
 libs/src/game/game_PreActorModels.cpp	3	0	0
 libs/src/game/game_PreActorRenderer.cpp	3	0	0
-libs/src/game/game_PrecomputedCulling.cpp	0	1	0
+libs/src/game/game_PrecomputedCulling.cpp	1	1	0
+libs/src/game/game_PrecomputedCullingUpdate.cpp	2	0	0
 libs/src/game/game_ProcLink.cpp	1	1	0
 libs/src/game/game_WaterRipple.cpp	1	1	0
 libs/src/gfx/gfx_CommandBuffer.cpp	2	6	0
@@ -391,6 +394,7 @@ libs/src/gsys/gsys_LocalShadowResolve.cpp	10	3	14
 libs/src/gsys/gsys_MapFrame.cpp	1	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	4	2	0
 libs/src/gsys/gsys_ModelComponent.cpp	1	0	0
+libs/src/gsys/gsys_ModelGroup.cpp	3	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	0	0
 libs/src/gsys/gsys_ModelItems.cpp	8	0	0
@@ -415,7 +419,7 @@ libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	6	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	67	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	70	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
