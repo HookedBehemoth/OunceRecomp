@@ -87,6 +87,19 @@ fn plumbing(f: &str) -> bool {
     P.iter().any(|p| f.starts_with(p))
 }
 
+/// Host functions renamed since stored captures were made: (the old name's prefix, the new one's). An issuer's alignment
+/// key takes the new name, so that a command the same code issues under its old name aligns with it; the issuer's text
+/// keeps the name its build gave it. A row stays while a stored capture (ounce check's references) has the old name
+const ISSUER_ALIASES: &[(&str, &str)] = &[
+    // (LightExposure was the scene's SceneShadingAnalyzer under another name: its passes AddCube, SumA, SumB and SumC)
+    ("gsys::LightExposure::", "gsys::SceneShadingAnalyzer::"),
+];
+
+/// A host function's name as an issuer's key has it: its current name when ISSUER_ALIASES renames it
+fn issuer_alias(f: &str) -> String {
+    ISSUER_ALIASES.iter().find_map(|(old, new)| f.strip_prefix(old).map(|rest| format!("{new}{rest}"))).unwrap_or_else(|| f.to_string())
+}
+
 /// One command that does work (a draw, a dispatch, a clear, a copy), with the state it ran with
 struct Action {
     n: usize,
@@ -527,7 +540,7 @@ impl Frame {
                 match (fns.is_empty(), i.labels.is_empty()) {
                     (true, true) => format!("{}:{:x?}", i.libs, i.frames.first()),
                     (true, false) => format!("{}:{}:", i.libs, i.labels.join("<")),
-                    (false, _) => format!("{}::{}", i.libs, fns.join("<")),
+                    (false, _) => format!("{}::{}", i.libs, fns.iter().map(|f| issuer_alias(f)).collect::<Vec<_>>().join("<")),
                 }
             }
             None => "-".into(),
@@ -2235,6 +2248,14 @@ mod tests {
             assert!(p.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 < w[1].1));
             assert!(p.iter().all(|&(x, y)| a[x] == b[y]));
         }
+    }
+
+    #[test]
+    fn renamed_issuers_align_by_their_current_names() {
+        assert_eq!(issuer_alias("gsys::LightExposure::SumA"), "gsys::SceneShadingAnalyzer::SumA");
+        assert_eq!(issuer_alias("gsys::LightExposure::AddCube"), issuer_alias("gsys::SceneShadingAnalyzer::AddCube"));
+        assert_eq!(issuer_alias("gsys::LightExposureParam::Get"), "gsys::LightExposureParam::Get", "a prefix of the class, not of a name");
+        assert_eq!(issuer_alias("gsys::ColorCopyPass::DrawExposureSums"), "gsys::ColorCopyPass::DrawExposureSums");
     }
 
     /// Two large, very different frames: given up, in bounded time (the trace is at most (MAX_EDITS + 1)^2 i32s)

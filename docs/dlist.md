@@ -107,7 +107,8 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
   `--skipped` keeps the commands the renderer did not run (those of a list not run among them).
 - **diff** aligns two frames' commands with Myers. The key is the command, its primitive, its program and render
   targets where it has them (a draw both, a dispatch the program, a clear the targets), and its issuer: its host
-  functions, else its labels, else its first guest frame. Not the guest frames past the first, which change with the
+  functions (a renamed one by its current name: dlist.rs' ISSUER_ALIASES, so that a stored capture's commands align
+  with the same code's under its new name), else its labels, else its first guest frame. Not the guest frames past the first, which change with the
   worker thread that ran a job, and not the labels beside host functions: a boundary entry the game crosses in one
   build is a call within libs in a build where its caller is libs' too (once the frame loop is libs', every command of
   the main thread is under its entry `frame_global_step`, and `frame_proc_draw`'s commands under none).
