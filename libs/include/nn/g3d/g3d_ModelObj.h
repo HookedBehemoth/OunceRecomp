@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_MemoryBlock.h"
 #include "nn/g3d/g3d_ShapeObj.h"
@@ -65,11 +66,13 @@ public:
 
         /// The most LODs a shape has, at least 1
         void SetLodCountMaxFromShapes();
-        void CalculateMemorySize();
+        /// The memory of the skeleton (unless another's), shapes, materials, visibility bits, sphere and material
+        /// addresses, and their places in it
+        GUEST_REPLACE(g3d_model_obj_memory_calc) void CalculateMemorySize();
     };
 
     /// Makes the model in the memory; false when the memory is too small or its size was not calculated
-    bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
+    GUEST_REPLACE(g3d_model_obj_init) bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
 
     /// Every bone and material as visible as the file says; what changes is told to the callbacks
     void ClearBoneVisibility();
