@@ -10,12 +10,12 @@ namespace gsys {
 void MergeGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder);
 
 /// The merge, then the linear depth and the depth grid when the options ask for them here (pass_linear_depth_grid).
-/// pDeferred: the object the pipeline's options and pass config are in
-void DrawLinearDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, RenderTargetFormat& format,
-                         agl::DrawHolder& holder, RmViewRecord& view);
+/// deferred: the object the pipeline's options and pass config are in
+void DrawLinearDepthGrid(RenderPipelineDeferred& deferred, const DeferredOptions& options, RenderPassConfig& config,
+                         RenderTargetFormat& format, agl::DrawHolder& holder, RmViewRecord& view);
 
 /// The linear depth and the depth grid, after the opaque models (pass_depth_grid_late)
-void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, agl::DrawHolder& holder,
-                       RmViewRecord& view);
+void DrawLateDepthGrid(RenderPipelineDeferred& deferred, const DeferredOptions& options, RenderPassConfig& config,
+                       agl::DrawHolder& holder, RmViewRecord& view);
 
 }  // namespace gsys

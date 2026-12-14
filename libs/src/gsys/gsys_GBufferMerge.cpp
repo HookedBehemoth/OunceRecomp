@@ -1,6 +1,7 @@
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_SystemPrograms.h"
 
+#include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
@@ -133,18 +134,17 @@ void MergeGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder) {
     }
 }
 
-void DrawLinearDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, RenderTargetFormat& format,
-                         agl::DrawHolder& holder, RmViewRecord& view) {
+void DrawLinearDepthGrid(RenderPipelineDeferred& deferred, const DeferredOptions& options, RenderPassConfig& config,
+                         RenderTargetFormat& format, agl::DrawHolder& holder, RmViewRecord& view) {
     MergeGBuffer(format, holder);
     // (the game's function also makes text for a debug view here, which nothing reads)
-    DrawLateDepthGrid(pDeferred, options, config, holder, view);
+    DrawLateDepthGrid(deferred, options, config, holder, view);
 }
 
-void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, agl::DrawHolder& holder,
-                       RmViewRecord& view) {
-    constexpr s32 kPointDepthGrid = 4;
+void DrawLateDepthGrid(RenderPipelineDeferred& deferred, const DeferredOptions& options, RenderPassConfig& config,
+                       agl::DrawHolder& holder, RmViewRecord& view) {
     if (options.depthGridAfterOpaque != 1) return;
-    DrawLinearDepthSteps(pDeferred, holder, kPointDepthGrid, &view);
+    DrawLinearDepthSteps(deferred, holder, LinearDepthPoint::Rest, view);
     agl::DepthBufferEx& depthBuffer = config.GetEntry(view.viewSlot).depthBuffer;
     agl::DepthBufferDraw::Get(depthBuffer).GatherGrid(holder);
 }

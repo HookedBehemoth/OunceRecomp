@@ -1392,6 +1392,15 @@ static_assert(NN_OFFSETOF(PipelineObject3b78, flags) == 0x10c);
 bool BeginObject3108Frame(void* pObject);   // true: the object's flag +0x2a70 bit 7 is on after it
 u32 GetFrameCounter();
 
+/// What the pipeline's depths are made from and read as
+enum class PipelineDepthFlag : u8 {
+    None = 0,
+    BloomDepth = 1u << 1,          // the bloom takes another depth than the linear one
+    ReducedFromLinear = 1u << 4,   // DrawLinearDepthSteps makes the half size from the linear depth
+    ClearLinearDepth = 1u << 7,    // the full linear depth is cleared before it is drawn
+};
+NN_UTIL_ENUM_FLAGS(PipelineDepthFlag)
+
 /// The pipeline L
 class RenderPipeline {
 public:
@@ -1401,7 +1410,6 @@ public:
     static constexpr u8 JobFlags3b19_ProfiledStep2 = 1u << 0;   // the 3D layer's step 2 is recorded with the profiled steps
     static constexpr u8 JobFlags3b19_Jobs = 1u << 1;
     static constexpr u32 Flag3200_GatherPending = 1u << 12;   // cleared once the queue sets are gathered
-    static constexpr u8 Flag2ee0_BloomDepth = 1u << 1;        // the bloom takes another depth than the linear one
     static constexpr u8 Flag2ee2_HalfColor = 1u << 0;         // passed on to the half color, inverted (the early one)
     static constexpr u8 Flag2ee2_LateHalfColor = 1u << 1;     // (the late one)
     static constexpr u8 Flag2ee2_XluHalfColor = 1u << 2;      // (the one before the blended models' depth)
@@ -1552,7 +1560,7 @@ public:
     ToneSettings savedTone;                       // +0x2ea8: the settings before the config forced its own
     OutlineDepth* pOutlineDepth = nullptr;        // +0x2ed0: not null: passes 0x21, 0x22
     ShadingSet* pShading = nullptr;               // +0x2ed8
-    u8 flags2ee0 = 0;                             // +0x2ee0: Flag2ee0_*
+    PipelineDepthFlag depthFlags = PipelineDepthFlag::None;   // +0x2ee0
     u8 flags2ee1 = 0;                             // +0x2ee1: Flag2ee1_*
     u8 flags2ee2 = 0;                             // +0x2ee2: Flag2ee2_*
     u8 reserved2ee3 = 0;
@@ -1865,6 +1873,9 @@ static_assert(NN_OFFSETOF(RenderPipelineDeferred, pPassConfig) - NN_OFFSETOF(Ren
               NN_OFFSETOF(RenderPipeline, pPassConfig) - NN_OFFSETOF(RenderPipeline, pDeferredOptions));
 inline RenderPipelineDeferred* GetDeferredHolder(RenderPipeline& pipeline) {
     return nn::util::ContainerOf(&pipeline.pDeferredOptions, &RenderPipelineDeferred::pDeferredOptions);
+}
+inline RenderPipeline& GetPipelineOfDeferred(RenderPipelineDeferred& deferred) {
+    return *nn::util::ContainerOf(&deferred.pDeferredOptions, &RenderPipeline::pDeferredOptions);
 }
 static_assert(NN_OFFSETOF(RenderPipeline, smaaLayer) == 0x1d58);
 static_assert(NN_OFFSETOF(RenderPipeline, pToneGate) == 0x2050);

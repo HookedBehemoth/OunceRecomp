@@ -32,7 +32,6 @@ GUEST_CALL(pass_deferred_shading_begin) bool BeginDeferredShading(void* pDeferre
 GUEST_CALL(pass_deferred_shading_end) void EndDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(vfx_compute_after) void DispatchVfxAfter(void* pVfx, agl::DrawHolder& holder, void* pView, void* pConfig, u32 point);
 GUEST_CALL(gbuffer_depth_resolve) void ResolveGBufferDepth(void* pFormat, agl::DrawHolder& holder, s32 set, u32 kind);
-GUEST_CALL(linear_depth_steps) void DrawLinearDepthSteps(void* pDeferred, agl::DrawHolder& holder, s32 point, void* pView);
 GUEST_CALL(pass_pre_deferred_begin) bool BeginPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
 GUEST_CALL(pass_pre_deferred_bind) void BindPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
 GUEST_CALL(shading_set_bind) void BindShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);

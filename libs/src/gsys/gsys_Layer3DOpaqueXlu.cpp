@@ -9,6 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
+#include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_VolumeMask.h"
@@ -184,7 +185,7 @@ private:
     }
     RenderPassConfigEntry& GetEntry() { return config.GetEntry(view.viewSlot); }
     /// The object pDeferredOptions and pPassConfig are in (its +0x8 and +0x18)
-    void* GetDeferred() { return GetDeferredHolder(pipeline); }
+    RenderPipelineDeferred* GetDeferred() { return GetDeferredHolder(pipeline); }
     RenderTargetFormat& GetFormat() { return *GetEntry().pFormat; }
     void* GetViewTarget() { return view.pViewport; }
 
@@ -307,7 +308,7 @@ void OpaqueXluStep::DrawDepth() {
 
 bool OpaqueXluStep::BeginGBuffer() {
     if ((config.flags & RenderPassConfig::Flag_EarlyLinearDepth) != 0) {
-        DrawLinearDepthSteps(GetDeferred(), holder, 0, &view);
+        DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::Early, view);
     }
     if ((pipeline.flags2ef8 & RenderPipeline::Flag2ef8_NoGBuffer) != 0) return false;
     return gsys::BeginGBuffer(GetFormat(), holder, GetEntry().targetBuffer);
@@ -359,7 +360,7 @@ bool OpaqueXluStep::DrawForward() {
 
 void OpaqueXluStep::DrawLinearDepthGrid() {
     TellListener(kPoint_DepthGrid);
-    gsys::DrawLinearDepthGrid(GetDeferred(), *pipeline.pDeferredOptions, config, GetFormat(), holder, view);
+    gsys::DrawLinearDepthGrid(*GetDeferred(), *pipeline.pDeferredOptions, config, GetFormat(), holder, view);
 }
 
 /// The jobs that blend into the G-buffer, after what was drawn into it (pass_gbuffer_blend)
@@ -428,7 +429,6 @@ bool OpaqueXluStep::HasGBufferVfxCompute() const {
 
 /// The effects drawn into the G-buffer, and the models blended over it (pass_gbuffer_vfx). The G-buffer is bound
 void OpaqueXluStep::DrawGBufferVfx() {
-    constexpr s32 kPointGBuffer = 1;
     constexpr u32 kPointVfxFirst = 1;
     constexpr u32 kPointVfxLast = 4;
     constexpr u32 kMethod_GBuffer = 0x16;
@@ -441,7 +441,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
         BindGBuffer(GetFormat(), holder);
     }
     VfxManager* pManager = s_pVfxManager;
-    const auto& views = *static_cast<const VfxViewSetHolder*>(GetDeferred());
+    const auto& views = *reinterpret_cast<const VfxViewSetHolder*>(GetDeferred());
     auto* pGfx = &holder.GetJobHolder();
     const auto& textures = *agl::s_pPrimitiveTextures;
     DrawVfxMethods14And15(views, pGfx, view, false, pManager, textures);
@@ -449,7 +449,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const bool hasBlend = NN_UTIL_HAS_ANY(view.passes[kPass_GBufferXlu].flags, RenderPassEntryFlag::On);
     if (hasBlend || (pipeline.flags2ef9 & RenderPipeline::Flag2ef9_GBufferXlu) != 0) {
         agl::record::PopTarget(holder);
-        DrawLinearDepthSteps(GetDeferred(), holder, kPointGBuffer, &view);
+        DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::Full, view);
         const bool hasSoftEdge = MakeSoftEdgeDepth();
         agl::record::Barrier(holder, kFragments);
         BindGBuffer(GetFormat(), holder);
@@ -523,13 +523,12 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
 
 /// (pass_pre_deferred_depth)
 void OpaqueXluStep::DrawPreDeferredDepth() {
-    constexpr s32 kPointPreDeferred = 3;
     constexpr s32 kMergedSet = 1;
     constexpr u32 kSelectedChannel = 2;
     RenderTargetFormat& format = *GetEntry().pFormat;
     MergeGBuffer(format, holder);
     // (the game's function also makes text for a debug view here, which nothing reads)
-    DrawLinearDepthSteps(GetDeferred(), holder, kPointPreDeferred, &view);
+    DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::RawHalf, view);
     ResolveGBufferDepth(&format, holder, kMergedSet, kSelectedChannel);
 }
 
@@ -634,7 +633,7 @@ void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
     CallJobs(kPass_XluDepth);
     if (!hasDepthGrid) {
         EndViewTarget();
-        DrawLateDepthGrid(GetDeferred(), *pipeline.pDeferredOptions, config, holder, view);
+        DrawLateDepthGrid(*GetDeferred(), *pipeline.pDeferredOptions, config, holder, view);
         SetViewport();
     }
     WriteTextures(kTextures_Xlu);

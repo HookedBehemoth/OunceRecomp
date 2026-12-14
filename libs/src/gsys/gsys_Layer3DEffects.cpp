@@ -136,7 +136,7 @@ private:
     static bool HasXlu(const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kXluMask) != 0; }
     static bool HasXlu(const ModelView& set) { return HasXlu(*set.materialGroups.pFirst) || HasXlu(*set.materialGroups.pSecond); }
     /// The object pDeferredOptions and pPassConfig are in (its +0x8 and +0x18)
-    void* GetDeferred() { return GetDeferredHolder(pipeline); }
+    RenderPipelineDeferred* GetDeferred() { return GetDeferredHolder(pipeline); }
     void* GetViewTarget() { return view.pViewport; }
 
     RenderPipeline& pipeline;
@@ -190,8 +190,7 @@ void EffectStep::DrawReducedLayers() {
         CallJobs(kPass_ReducedA);
         CallJobs(kPass_ReducedB);
         EndViewTarget();
-        constexpr s32 kPointAfterLayers = 5;
-        if ((options.depthAfterLayers & 1) != 0) DrawLinearDepthSteps(GetDeferred(), holder, kPointAfterLayers, &view);
+        if ((options.depthAfterLayers & 1) != 0) DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::All, view);
         return;
     }
     BeginReducedTarget(config, holder, view.viewSlot, false);
@@ -346,7 +345,7 @@ void EffectStep::DrawVfxMethod(u32 method) {
 void* EffectStep::GetBloomDepth() {
     RenderPassConfigEntry& entry = pipeline.pPassConfig->GetEntry(static_cast<u32>(viewIndex));
     agl::DepthBufferEx& depth = entry.depthBuffer;
-    if ((pipeline.flags2ee0 & RenderPipeline::Flag2ee0_BloomDepth) == 0) return &depth.linearDepth;
+    if (!NN_UTIL_HAS_ANY(pipeline.depthFlags, PipelineDepthFlag::BloomDepth)) return &depth.linearDepth;
     if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedTextureB) != 0) return &depth.reducedTextureB[0];
     if ((entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0) return &depth.textureB[0];
     if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return &depth.reducedLinearDepth;
