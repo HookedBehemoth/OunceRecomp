@@ -60,14 +60,15 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         CreateViewPasses(view, viewportVtable);
         RenderPassConfig& config = *pPassConfig;
         const u32 slot = view.viewSlot;
-        u32 bit = 0;
+        agl::DepthBufferExFlag bit = agl::DepthBufferExFlag::None;
         if ((flags3b16 & Flag3b16_ConfigQueueBit) != 0) {
             const s64 set = view.queueSet;
             const ModelView& queues = pQueueSets[queueSetCount > static_cast<u32>(set) ? set : 0];
-            bit = (static_cast<u32>(queues.queues[0].flags) << 3) & RenderPassConfigEntry::DepthFlag_Queue0Bit1;
+            bit = static_cast<agl::DepthBufferExFlag>((static_cast<u32>(queues.queues[0].flags) << 3) &
+                                                     nn::util::ToUnderlying(agl::DepthBufferExFlag::Queue0Bit1));
         }
         RenderPassConfigEntry& entry = config.pEntries[config.entryCount > slot ? slot : 0u];
-        entry.depthBuffer.flags08 = (entry.depthBuffer.flags08 & ~RenderPassConfigEntry::DepthFlag_Queue0Bit1) | bit;
+        entry.depthBuffer.flags08 = (entry.depthBuffer.flags08 & ~agl::DepthBufferExFlag::Queue0Bit1) | bit;
         break;
     }
     case 5:

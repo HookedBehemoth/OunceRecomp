@@ -15,15 +15,15 @@ constexpr u32 kNoSlot = 0xffffffffu;
 }  // namespace
 
 void DepthBufferEx::ReadDepthGrid() {
-    if ((flags08 & Flag08_ReadDepthGrid) == 0) return;
-    flags10 &= static_cast<u16>(~(Flag10_GridCurrent | Flag10_GridValid));
-    ReadDepthGridSlot(occlusionData[currentSlot], frame - 1u, Flag10_GridCurrent | Flag10_GridValid);
-    if ((flags10 & Flag10_GridValid) == 0) {
-        ReadDepthGridSlot(occlusionData[1 - currentSlot], frame - 2u, Flag10_GridValid);
+    if (!NN_UTIL_HAS_ANY(flags08, Flag::ReadDepthGrid)) return;
+    flags10 = flags10 & ~(ReadFlag::GridCurrent | ReadFlag::GridValid);
+    ReadDepthGridSlot(occlusionData[currentSlot], frame - 1u, ReadFlag::GridCurrent | ReadFlag::GridValid);
+    if (!NN_UTIL_HAS_ANY(flags10, ReadFlag::GridValid)) {
+        ReadDepthGridSlot(occlusionData[1 - currentSlot], frame - 2u, ReadFlag::GridValid);
     }
 }
 
-void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags) {
+void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, ReadFlag readFlags) {
     block.InvalidateCurrentCopy();
     block.AskCpuRead(sizeof(OcclusionDepthData));
     const auto* pData = reinterpret_cast<const OcclusionDepthData*>(block.GetCpuAddress() +
@@ -34,7 +34,7 @@ void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writt
         for (s32 i = 0; i < sampleCount; ++i) {
             pGridSamples[static_cast<u32>(i) < gridSampleCount ? i : 0] = pData->samples[i];
         }
-        flags10 |= readFlags;
+        flags10 = flags10 | readFlags;
     }
     block.InvalidateCurrentCopy();
 }
@@ -66,7 +66,7 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
 }
 
 void DepthBufferEx::DrawOccluderBoxes(DrawHolder& holder) const {
-    if ((flags10 & Flag10_GridValid) == 0 || (flags0c & Flag0c_Unk5) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags10, ReadFlag::GridValid) || !NN_UTIL_HAS_ANY(flags0c, Setting::Unk5)) return;
     DrawState state;
     record::Initialize(state);
     state.depthTest = 1;
@@ -107,7 +107,7 @@ void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext
         depthTarget.SetTexture(pDepthTexture);
         record::LocalBuffer buffer;
         buffer.buffer.SetRenderTargetDepth(&depthTarget.Get());
-        const bool hasColorTarget = (flags0d & Flag0d_ColorTarget) != 0;
+        const bool hasColorTarget = NN_UTIL_HAS_ANY(flags0d, TargetFlag::ColorTarget);
         if (hasColorTarget) {
             pColorTexture =
                 allocate("agl::utl::DepthBufferEx::OcclusionColorBuffer", TextureFormat::R11_G11_B10_Float, engine::TexturePlace::OcclusionColor);
@@ -124,7 +124,7 @@ void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext
         buffer.Begin(holder, 0, cleared, clearValues);
 
         // The occluders of the last frame, where there are any
-        if ((flags10 & Flag10_GridValid) != 0) DrawOccluders(holder);
+        if (NN_UTIL_HAS_ANY(flags10, ReadFlag::GridValid)) DrawOccluders(holder);
 
         queries.DrawQueries(holder, view, hasColorTarget);
         record::PopTarget(holder);

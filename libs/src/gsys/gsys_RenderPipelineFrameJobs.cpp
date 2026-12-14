@@ -54,7 +54,7 @@ void RenderPipeline::BeginDepthReadBack() {
         if (pDeferredOptions->zPrePass == 1 && (slotView.flags54dc & RmViewRecord::Flag54dc_ZPrePass) != 0) {
             object38State |= (pOptions->option1188 & 1) != 0;
         }
-        isReadBack |= (depthBuffer.flags08 & agl::DepthBufferEx::Flag08_ReadDepthGrid) != 0;
+        isReadBack |= NN_UTIL_HAS_ANY(depthBuffer.flags08, agl::DepthBufferExFlag::ReadDepthGrid);
         view.smallBlock.pOcclusion = (flags3b16 & Flag3b16_QueueBuildB) != 0 ? &depthBuffer : nullptr;
     }
     SetOption1c8(0, isReadBack);

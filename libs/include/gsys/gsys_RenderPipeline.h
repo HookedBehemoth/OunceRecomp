@@ -181,7 +181,6 @@ struct RenderPassConfigEntry {
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;
     static constexpr s32 ChannelObjectCount = 9;
-    static constexpr u32 DepthFlag_Queue0Bit1 = 1u << 4;   // the view's queue set's queue 0 flag bit 1 (the view phases)
 
     u32 flags = 0;                                // +0x0000
     u16 flags4 = 0;                               // +0x0004: Flag4_*
@@ -197,7 +196,7 @@ struct RenderPassConfigEntry {
     agl::TextureFormat colorFormat = agl::TextureFormat::Invalid;   // +0x01b8: agl's
     u8 reserved1b9[3] = {};
     u8 reserved01bc[4] = {};
-    agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
+    agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth
     agl::RenderBuffer targetBuffer;               // +0x3a00: an RmViewViewport, its rectangle the scissor
     agl::TargetData colorTarget;                  // +0x3a68: a color target
     agl::DynamicTexture* pColorTexture = nullptr;   // +0x3b70

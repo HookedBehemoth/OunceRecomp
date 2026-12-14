@@ -81,7 +81,7 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     if (isOn != 1) return;
     agl::DepthBufferEx& depth = pipeline.pPassConfig->GetEntry(viewSlot).depthBuffer;
     const EnvA58* pPost = pipeline.viewHelper.pPost70;
-    if ((depth.flags08 & agl::DepthBufferEx::Flag08_ReadDepthGrid) == 0 || pPost == nullptr || pPost->isOn != 1) return;
+    if (!NN_UTIL_HAS_ANY(depth.flags08, agl::DepthBufferExFlag::ReadDepthGrid) || pPost == nullptr || pPost->isOn != 1) return;
 
     agl::DrawState state;
     agl::record::Initialize(state);

@@ -19,7 +19,7 @@ libs/include/agl/agl_Layer.h	11	3	8
 libs/include/agl/agl_LayerList.h	6	1	9
 libs/include/agl/agl_LocalTargets.h	0	2	0
 libs/include/agl/agl_MainScreen.h	2	0	6
-libs/include/agl/agl_OcclusionDepth.h	40	0	20
+libs/include/agl/agl_OcclusionDepth.h	40	0	0
 libs/include/agl/agl_OcclusionQuery.h	14	0	0
 libs/include/agl/agl_OcclusionQueryReports.h	0	0	2
 libs/include/agl/agl_OutputObject.h	20	0	3
@@ -124,7 +124,7 @@ libs/include/gsys/gsys_PushQueues.h	5	0	1
 libs/include/gsys/gsys_Reflection.h	3	0	0
 libs/include/gsys/gsys_RenderJobEvent.h	2	0	0
 libs/include/gsys/gsys_RenderPassKey.h	4	0	1
-libs/include/gsys/gsys_RenderPipeline.h	89	7	177
+libs/include/gsys/gsys_RenderPipeline.h	89	7	176
 libs/include/gsys/gsys_RenderPipelineBuild.h	23	16	0
 libs/include/gsys/gsys_RenderPipelineSetup.h	0	0	1
 libs/include/gsys/gsys_RenderQueue.h	0	0	4

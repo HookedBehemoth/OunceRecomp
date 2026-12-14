@@ -7,6 +7,7 @@
 #include "agl/agl_TextureFormat.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
@@ -230,37 +231,73 @@ struct DepthGridRange {
 };
 static_assert(sizeof(DepthGridRange) == 0xc);
 
+/// The occlusion depth buffer's flags (its +0x08)
+enum class DepthBufferExFlag : u32 {
+    None = 0,
+    Orthographic = 1u << 0,
+    FarOverNear = 1u << 1,     // the levels' scales are told times far / near - 1
+    ReadDepthGrid = 1u << 3,
+    Queue0Bit1 = 1u << 4,      // the view's queue set's queue 0 flag bit 1 (gsys' view phases)
+    OwnNear = 1u << 5,
+    OwnRange = 1u << 6,
+    ReadWork = 1u << 7,
+    Cut = 1u << 8,             // the camera jumped
+};
+NN_UTIL_ENUM_FLAGS(DepthBufferExFlag)
+
+/// Its settings of the camera changes and the grid (its +0x0c)
+enum class DepthBufferExSetting : u8 {
+    None = 0,
+    AlwaysCut = 1u << 2,
+    NeverCut = 1u << 3,        // no camera change counts
+    Unk5 = 1u << 5,            // the depth grid is off
+};
+NN_UTIL_ENUM_FLAGS(DepthBufferExSetting)
+
+/// Its targets' flags (its +0x0d)
+enum class DepthBufferExTargetFlag : u8 {
+    None = 0,
+    WorkNotCurrent = 1u << 5,
+    ColorTarget = 1u << 6,
+};
+NN_UTIL_ENUM_FLAGS(DepthBufferExTargetFlag)
+
+/// What it read back (its +0x10)
+enum class DepthBufferExReadFlag : u16 {
+    None = 0,
+    GridCurrent = 1u << 0,     // the depth grid read is the last frame's
+    GridValid = 1u << 1,       // a depth grid was read: the occluders are built and drawn
+    WorkCurrent = 1u << 2,     // the depth analysis read is the frame's before the last
+    Unk345 = 7u << 3,          // cleared when the frame's camera is set
+};
+NN_UTIL_ENUM_FLAGS(DepthBufferExReadFlag)
+
+/// How its camera changed since the last
+enum class DepthBufferExCameraChange : u8 {
+    None = 0,
+    Fovy = 1u << 0,
+    Moved = 1u << 1,
+    Turned = 1u << 2,
+    Cut = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(DepthBufferExCameraChange)
+
 // The occlusion depth buffer (DepthBufferEx): the occluders' depth grid and the occlusion data the views read
 struct DepthBufferEx {
-    static constexpr u32 Flag08_Orthographic = 1u << 0;
-    static constexpr u32 Flag08_ReadDepthGrid = 1u << 3;
-    static constexpr u32 Flag08_FarOverNear = 1u << 1;   // the levels' scales are told times far / near - 1
-    static constexpr u32 Flag08_OwnNear = 1u << 5;
-    static constexpr u32 Flag08_OwnRange = 1u << 6;
+    using Flag = DepthBufferExFlag;
+    using Setting = DepthBufferExSetting;
+    using TargetFlag = DepthBufferExTargetFlag;
+    using ReadFlag = DepthBufferExReadFlag;
+    using CameraChange = DepthBufferExCameraChange;
     static constexpr s32 MaxRanges = 4;
-    static constexpr u32 Flag08_Cut = 1u << 8;           // the camera jumped
-    static constexpr u8 Flag0c_AlwaysCut = 1u << 2;
-    static constexpr u8 Flag0c_Unk5 = 1u << 5;           // the depth grid is off
-    static constexpr u8 Flag0c_NeverCut = 1u << 3;       // no camera change counts
-    static constexpr u8 CameraChange_Fovy = 1u << 0;
-    static constexpr u8 CameraChange_Moved = 1u << 1;
-    static constexpr u8 CameraChange_Turned = 1u << 2;
-    static constexpr u8 CameraChange_Cut = 1u << 3;
-    static constexpr u8 Flag0d_ColorTarget = 1u << 6;
-    static constexpr u16 Flag10_GridCurrent = 1u << 0;   // the depth grid read is the last frame's
-    static constexpr u16 Flag10_WorkCurrent = 1u << 2;   // the depth analysis read is the frame's before the last
-    static constexpr u32 Flag08_ReadWork = 1u << 7;
-    static constexpr u8 Flag0d_WorkNotCurrent = 1u << 5;
-    static constexpr u16 Flag10_Unk345 = 7u << 3;        // cleared when the frame's camera is set
-    static constexpr u16 Flag10_GridValid = 1u << 1;     // a depth grid was read: the occluders are built and drawn
 
     u8 unk0000[8] = {};
-    u32 flags08 = 0;                             // +0x0008 (Flag08_*)
-    u8 flags0c = 0;                              // +0x000c (Flag0c_*)
-    u8 flags0d = 0;                              // +0x000d (Flag0d_ColorTarget)
+    Flag flags08 = Flag::None;                   // +0x0008
+    Setting flags0c = Setting::None;             // +0x000c
+    TargetFlag flags0d = TargetFlag::None;       // +0x000d
     u8 unk000e[2] = {};
-    u16 flags10 = 0;                             // +0x0010 (Flag10_*)
-    u8 cameraChange = 0;                         // +0x0012: CameraChange_*
+    ReadFlag flags10 = ReadFlag::None;           // +0x0010
+    CameraChange cameraChange = CameraChange::None;   // +0x0012
     u8 currentSlot = 0;                          // +0x0013: the occlusion data written this frame
     u8 previousSlot = 0;                         // +0x0014: the one the occluders read
     u8 unk0015[3] = {};
@@ -348,8 +385,8 @@ struct DepthBufferEx {
 
 private:
     void DrawOccluders(DrawHolder& holder) const;
-    u8 CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum);
-    void ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags);
+    CameraChange CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum);
+    void ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, ReadFlag readFlags);
 };
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
 static_assert(NN_OFFSETOF(DepthBufferEx, pDepth) == 0x408);

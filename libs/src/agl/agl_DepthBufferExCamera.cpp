@@ -75,35 +75,35 @@ void DepthGridView::Set(const sead::Frustum& frustum) {
     nearTimesFar = nearZ * farZ;
 }
 
-u8 DepthBufferEx::CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum) {
+DepthBufferEx::CameraChange DepthBufferEx::CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum) {
     const nn::util::Float3 eye = CalcEye(frustum.view);
     const nn::util::Float3 lastEye = CalcEye(camera.view);
     moved = Length(eye.x - lastEye.x, eye.y - lastEye.y, eye.z - lastEye.z);
     turned = CalcTurn(frustum.view, camera.view);
     fovyChanged = nn::util::math::abs(frustum.fovy - camera.fovy);
-    u8 change = 0;
-    if (fovyChanged > newLimitScale * fovyLimit) change |= CameraChange_Fovy;
-    if (moved > newLimitScale * moveLimit) change |= CameraChange_Moved;
-    if (turned > newLimitScale * turnLimit) change |= CameraChange_Turned;
-    if ((flags08 & Flag08_Cut) != 0 || (flags0c & Flag0c_AlwaysCut) != 0) change |= CameraChange_Cut;
-    return (flags0c & Flag0c_NeverCut) != 0 ? static_cast<u8>(0) : change;
+    CameraChange change = CameraChange::None;
+    if (fovyChanged > newLimitScale * fovyLimit) change = change | CameraChange::Fovy;
+    if (moved > newLimitScale * moveLimit) change = change | CameraChange::Moved;
+    if (turned > newLimitScale * turnLimit) change = change | CameraChange::Turned;
+    if (NN_UTIL_HAS_ANY(flags08, Flag::Cut) || NN_UTIL_HAS_ANY(flags0c, Setting::AlwaysCut)) change = change | CameraChange::Cut;
+    return NN_UTIL_HAS_ANY(flags0c, Setting::NeverCut) ? CameraChange::None : change;
 }
 
 void DepthBufferEx::SetCamera(f32 newLimitScale, const sead::Frustum& frustum) {
     if ((frustum.flags & sead::Frustum::Flag_Perspective) != 0) {
-        flags08 &= ~Flag08_Orthographic;
+        flags08 = flags08 & ~Flag::Orthographic;
     } else {
-        flags08 |= Flag08_Orthographic;
+        flags08 = flags08 | Flag::Orthographic;
     }
     cameraChange = CalcCameraChange(newLimitScale, frustum);
-    if (cameraChange != 0 && (flags08 & Flag08_ReadDepthGrid) != 0) {
+    if (cameraChange != CameraChange::None && NN_UTIL_HAS_ANY(flags08, Flag::ReadDepthGrid)) {
         frame = 0;
-        flags08 &= ~Flag08_Cut;
-        flags10 &= static_cast<u16>(~Flag10_GridValid);
+        flags08 = flags08 & ~Flag::Cut;
+        flags10 = flags10 & ~ReadFlag::GridValid;
     }
     frameView = frustum.view;
     frameProjection = frustum.projection;
-    flags10 &= static_cast<u16>(~Flag10_Unk345);
+    flags10 = flags10 & ~ReadFlag::Unk345;
     const u64 vtable = camera.engineVtable;
     camera = frustum;
     camera.engineVtable = vtable;
@@ -115,7 +115,7 @@ void DepthBufferEx::BeginFrame(const nn::util::MatrixRowMajor4x3f& view,
                                const nn::util::MatrixRowMajor4x4f& projection) {
     frameView = view;
     frameProjection = projection;
-    flags10 &= static_cast<u16>(~Flag10_Unk345);
+    flags10 = flags10 & ~ReadFlag::Unk345;
     viewBlock.FlipCopy();
     lastInverseViews[previousSlot] = cameraView.inverseView;
     previousSlot = currentSlot;

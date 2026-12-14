@@ -601,7 +601,7 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
 }
 
 void BuildGridOccluder(const agl::DepthBufferEx& depthBuffer, GridOccluder& o, const OccluderTimer* pTimer) {
-    if ((depthBuffer.flags10 & agl::DepthBufferEx::Flag10_GridValid) == 0) {
+    if (!NN_UTIL_HAS_ANY(depthBuffer.flags10, agl::DepthBufferExReadFlag::GridValid)) {
         o.flags &= ~GridOccluderFlag::kGridValid;
     } else {
         o.flags |= GridOccluderFlag::kGridValid;

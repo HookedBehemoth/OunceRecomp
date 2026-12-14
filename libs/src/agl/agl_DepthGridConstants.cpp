@@ -97,12 +97,12 @@ void DepthBufferDraw::WriteConstants() {
     }
 
     const f32 invTan = 1.0f / camera.tanHalfFovy;
-    const f32 depthScale = (flags & DepthBufferEx::Flag08_FarOverNear) != 0 ? camera.unk024 : 1.0f;
+    const f32 depthScale = (flags & nn::util::ToUnderlying(DepthBufferExFlag::FarOverNear)) != 0 ? camera.unk024 : 1.0f;
     constants.scaleHalf = levels[1].scale * invTan * depthScale;
     constants.scaleQuarter = invTan * levels[2].scale * depthScale;
     constants.frame = buffer.frame;
-    constants.range = (flags & DepthBufferEx::Flag08_OwnRange) != 0 ? buffer.ownRange : camera.range;
-    constants.nearZ = (flags & DepthBufferEx::Flag08_OwnNear) != 0 ? buffer.ownNear : camera.nearZ;
+    constants.range = (flags & nn::util::ToUnderlying(DepthBufferExFlag::OwnRange)) != 0 ? buffer.ownRange : camera.range;
+    constants.nearZ = (flags & nn::util::ToUnderlying(DepthBufferExFlag::OwnNear)) != 0 ? buffer.ownNear : camera.nearZ;
     constants.rangeCount = buffer.rangeCount;
     for (u32 i = 0; i < buffer.rangeCount; ++i) {
         const DepthGridRange& range = buffer.ranges[i];

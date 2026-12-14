@@ -332,7 +332,7 @@ void TestDepthGridAndViewSetup() {
     fullOcc.thickness = 1.0f;
 
     static agl::DepthBufferEx dbx;
-    dbx.flags10 = agl::DepthBufferEx::Flag10_GridValid;
+    dbx.flags10 = agl::DepthBufferExReadFlag::GridValid;
     dbx.pGridSamples = samples;
     dbx.gridView.nearZ = 1.0f;
     dbx.gridView.farZ = 100.0f;

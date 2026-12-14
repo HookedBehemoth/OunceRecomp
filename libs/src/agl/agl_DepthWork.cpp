@@ -7,13 +7,13 @@
 namespace agl {
 
 void DepthBufferEx::ReadDepthWork(u32 view) {
-    flags10 &= static_cast<u16>(~Flag10_WorkCurrent);
-    if ((flags08 & Flag08_ReadWork) == 0) return;
+    flags10 = flags10 & ~ReadFlag::WorkCurrent;
+    if (!NN_UTIL_HAS_ANY(flags08, Flag::ReadWork)) return;
 
     workBlock.InvalidateCurrentCopy();
     workBlock.AskCpuRead(sizeof(DepthWorkData));
     const auto& data = *reinterpret_cast<const DepthWorkData*>(workBlock.GetCpuAddress() + workBlock.GetLayout()->pMembers[0].offset);
-    if (frame - 2 == data.frame && (flags0d & Flag0d_WorkNotCurrent) == 0) flags10 |= Flag10_WorkCurrent;
+    if (frame - 2 == data.frame && !NN_UTIL_HAS_ANY(flags0d, TargetFlag::WorkNotCurrent)) flags10 = flags10 | ReadFlag::WorkCurrent;
 
     const f32 nearDepth = data.nearDepth;
     const f32 range = data.farDepth - nearDepth;

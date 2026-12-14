@@ -108,7 +108,7 @@ public:
 private:
     bool HasFlag(u32 flag) const { return (m_Fog.flags & flag) != 0; }
     bool HasOcclusionData() const {
-        return HasFlag(EnvVolumeFog::Flag_OcclusionData) && (m_Depth.flags08 & agl::DepthBufferEx::Flag08_ReadDepthGrid) != 0;
+        return HasFlag(EnvVolumeFog::Flag_OcclusionData) && NN_UTIL_HAS_ANY(m_Depth.flags08, agl::DepthBufferExFlag::ReadDepthGrid);
     }
     const agl::TextureData& GetCurrent(const agl::TextureData* pVolumes) const {
         const u32 index = static_cast<u32>(m_Fog.imageIndex);
