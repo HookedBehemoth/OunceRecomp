@@ -54,7 +54,6 @@ libs/include/game/game_GameData.h	6	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
 libs/include/game/game_PreActorBakes.h	5	0	0
 libs/include/game/game_PreActorRenderer.h	3	0	0
-libs/include/game/game_PrecomputedCulling.h	6	2	22
 libs/include/game/game_ProcLink.h	5	2	0
 libs/include/gsys/gsys_Arena.h	4	0	0
 libs/include/gsys/gsys_BakeEntry.h	0	0	2
@@ -309,8 +308,7 @@ libs/src/game/game_PreActorBakes.cpp	3	0	0
 libs/src/game/game_PreActorList.cpp	2	0	0
 libs/src/game/game_PreActorModels.cpp	3	0	0
 libs/src/game/game_PreActorRenderer.cpp	3	0	0
-libs/src/game/game_PrecomputedCulling.cpp	1	3	0
-libs/src/game/game_PrecomputedCullingUpdate.cpp	6	0	0
+libs/src/game/game_PrecomputedCulling.cpp	0	1	0
 libs/src/game/game_ProcLink.cpp	1	1	0
 libs/src/game/game_WaterRipple.cpp	1	1	0
 libs/src/gfx/gfx_CommandBuffer.cpp	2	6	0
