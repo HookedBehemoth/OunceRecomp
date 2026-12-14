@@ -25,6 +25,10 @@ const agl::utl::ParameterTypeId FoliageResFlower::TypeId{&s_pFoliageFlowerType, 
 const agl::utl::ParameterTypeId FoliageResTexture::TypeId{&s_pFoliageTextureType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{&s_pFoliageTexSetType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{&s_pFoliageTexArrayType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResStone::TypeId{&s_pFoliageStoneType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResMoss::TypeId{&s_pFoliageMossType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResTurf::TypeId{&s_pFoliageTurfType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResTurf::TextureTypeId{&s_pFoliageTurfTextureType, engine::pParamTypeVtable};
 
 namespace {
 
@@ -32,6 +36,9 @@ constexpr u32 ParamCountMax = 0x80;
 constexpr u32 ShootLeafSlotCount = 0x120;
 constexpr u32 TexSetCount = 0x40;
 constexpr s32 TexSetTextureMax = 4;
+constexpr u32 MossCount = 0x40;
+constexpr s32 MossTextureMax = 4;
+constexpr u32 TurfCount = 0x40;
 
 // The handle is the engine's referenced parameter resource, as the stage's is (its name at +0x38, the resource at
 // +0x150, the count at +0x164): released the same way, its name read the same way
@@ -147,9 +154,11 @@ u32 PackWeight(f32 weight) {
     return clamped == clamped ? static_cast<u32>(clamped) : 0u;
 }
 
-// A texture set of at least one texture: its first four textures' ids, weights (the largest 255) and colours
-void PackTexSet(const FoliageTexTable& table, FoliageResHandle<FoliageResTexSet>* pHandle, const FoliageTexSetList& list,
-                bool readsNames, FoliageTexSetRecord* pOut) {
+// A texture set of at least one texture: its first four textures' ids, weights (the largest 255) and colours (the
+// textures' `$parent` casts with textureType: a turf's are of a class of their own)
+template <typename T>
+void PackTexSet(const FoliageTexTable& table, FoliageResHandle<T>* pHandle, const FoliageTexSetList& list, bool readsNames,
+                const agl::utl::ParameterTypeId& textureType, FoliageTexSetRecord* pOut) {
     using Texture = FoliageResTexture;
     const u32 total = static_cast<u32>(list.GetCount());
     const u32 count = total > static_cast<u32>(TexSetTextureMax) ? static_cast<u32>(TexSetTextureMax) : total;
@@ -157,7 +166,7 @@ void PackTexSet(const FoliageTexTable& table, FoliageResHandle<FoliageResTexSet>
 
     u32 textures = 0;
     for (u32 i = 0; i < count; i++) {
-        const char* pName = list.At(static_cast<s32>(i)).Inherited<&Texture::tex>();
+        const char* pName = list.At(static_cast<s32>(i)).Inherited<&Texture::tex>(textureType);
         const s32 id = static_cast<s32>(FindTextureId(table, pHandle, pName, readsNames));
         textures |= static_cast<u32>(nn::util::Clamp(id, 0, 0xff)) << ((i & 3) * 8);
     }
@@ -166,7 +175,7 @@ void PackTexSet(const FoliageTexTable& table, FoliageResHandle<FoliageResTexSet>
     f32 weightSum = 0.0f;
     f32 weightMax = 0.0f;
     for (u32 i = 0; i < count; i++) {
-        const f32 weight = list.At(static_cast<s32>(i)).Inherited<&Texture::weight>();
+        const f32 weight = list.At(static_cast<s32>(i)).Inherited<&Texture::weight>(textureType);
         weightSum = weight + weightSum;
         weightMax = weightMax > weight ? weightMax : weight;
     }
@@ -178,14 +187,14 @@ void PackTexSet(const FoliageTexTable& table, FoliageResHandle<FoliageResTexSet>
         const f32 weightInverse = 1.0f / weightMax;
         u32 weights = 0;
         for (u32 i = 0; i < count; i++) {
-            const f32 weight = list.At(static_cast<s32>(i)).Inherited<&Texture::weight>();
+            const f32 weight = list.At(static_cast<s32>(i)).Inherited<&Texture::weight>(textureType);
             weights |= PackWeight(weight * (255.0f * weightInverse)) << ((i & 3) * 8);
         }
         pOut->weights = weights;
     }
 
     for (u32 i = 0; i < count; i++) {
-        const nn::util::Float4& color = list.At(static_cast<s32>(i)).Inherited<&Texture::colorScale>();
+        const nn::util::Float4& color = list.At(static_cast<s32>(i)).Inherited<&Texture::colorScale>(textureType);
         pOut->colors[i] = {color.w * color.x, color.w * color.y, color.w * color.z, 0.0f};
     }
 }
@@ -590,7 +599,7 @@ void VegetationManager::UpdateTexSetParams(u32 flags) {
         const FoliageTexSetList* pList =
             ref.Get() != nullptr ? &ref.Get()->Inherited<&TexSet::texList>() : nullptr;
         if (pList != nullptr && pList->GetCount() != 0) {
-            PackTexSet(setTextures, pHandle, *pList, readsNames, &record);
+            PackTexSet(setTextures, pHandle, *pList, readsNames, FoliageResTexture::TypeId, &record);
         } else {
             record.count = 1;
             record.textures = 0;
@@ -601,6 +610,102 @@ void VegetationManager::UpdateTexSetParams(u32 flags) {
     }
     PackTexRecords(setTextures, GetMemberArray<FoliageTexRecord>(texSetParam, 1));
     FlushCurrentCopy(texSetParam);
+}
+
+void VegetationManager::UpdateStoneParams(u32 flags) {
+    using Stone = FoliageResStone;
+    const bool readsNames = (flags & 1) != 0;
+    // (the game's register for the metalness, not set up: a stone without its parameters keeps the stone before's; zero
+    // before the first)
+    f32 metalness = 0.0f;
+    for (u32 i = 0; i < static_cast<u32>(stones.itemCount); i++) {
+        FoliageResHandle<Stone>* const pHandle = stones.ppItems[i];
+        const ResourceRef<Stone> ref(pHandle);
+        // (the record's words +0x08 and +0x0c are left as they were)
+        FoliageStoneRecord& record = GetMemberArray<FoliageStoneRecord>(stoneParam, 0)[i];
+        if (ref.Get() != nullptr) {
+            const Stone& stone = *ref.Get();
+            record.texture = FindTextureId(stoneTextures, pHandle, stone.Inherited<&Stone::stoneTexName>(), readsNames);
+            record.vtxTransRange = stone.Inherited<&Stone::vtxTransRange>();
+            record.heightRate = stone.Inherited<&Stone::heightRate>();
+            record.heightRateRange = stone.Inherited<&Stone::heightRateRange>();
+            record.widthRate = stone.Inherited<&Stone::widthRate>();
+            record.widthRateRange = stone.Inherited<&Stone::widthRateRange>();
+            record.colorScale = stone.Inherited<&Stone::colorScale>();
+            record.colorDiffPlus = stone.Inherited<&Stone::colorDiffPlus>();
+            record.colorDiffMinus = stone.Inherited<&Stone::colorDiffMinus>();
+            record.rghScale = stone.Inherited<&Stone::rghScale>();
+            record.colorAdjust = stone.Inherited<&Stone::colorAdjust>();
+            metalness = stone.Inherited<&Stone::metalness>();
+        } else {
+            record.texture = 0;
+            record.vtxTransRange = 0.0f;
+            record.heightRate = 1.0f;
+            record.heightRateRange = 0.0f;
+            record.widthRate = 1.0f;
+            record.widthRateRange = 0.0f;
+            record.colorScale = 1.0f;
+            record.colorDiffPlus = 0.0f;
+            record.colorDiffMinus = 0.0f;
+            record.rghScale = 1.0f;
+            record.colorAdjust = {1.0f, 1.0f, 1.0f};
+        }
+        record.metalness = metalness;
+    }
+    FlushCurrentCopy(stoneParam);
+}
+
+void VegetationManager::UpdateMossParams(u32 flags) {
+    using Moss = FoliageResMoss;
+    const bool readsNames = (flags & 1) != 0;
+    for (u32 i = 0; i < MossCount; i++) {
+        FoliageResHandle<Moss>* const pHandle = i < static_cast<u32>(mosses.itemCount) ? mosses.ppItems[i] : nullptr;
+        const ResourceRef<Moss> ref(pHandle);
+        u32 mossFlags = 0;
+        u32 count = 0;
+        u32 textures = 0;
+        if (ref.Get() != nullptr) {
+            const Moss& moss = *ref.Get();
+            const FoliageNameArray& names = moss.Inherited<&Moss::mossTexNameList>();
+            // (the bytes shifted in unmasked, as the game does)
+            mossFlags = static_cast<u32>(moss.Inherited<&Moss::disableWind>()) |
+                        static_cast<u32>(moss.Inherited<&Moss::disableGatherContact>()) << 1 |
+                        static_cast<u32>(moss.Inherited<&Moss::disableDuplicate>()) << 2;
+            const u32 total = static_cast<u32>(names.GetCount());
+            count = nn::util::Min(total, static_cast<u32>(MossTextureMax));
+            for (u32 k = 0; k < count; k++) {
+                textures |= FindTextureId(mossTextures, pHandle, names.At(static_cast<s32>(k)), readsNames) << ((k & 3) * 8);
+            }
+        }
+        FoliageMossRecord& record = GetMemberArray<FoliageMossRecord>(mossParam, 0)[i];
+        record.flags = static_cast<FoliageMossFlag>(mossFlags);
+        record.count = count;
+        record.textures = textures;
+    }
+    PackTexRecords(mossTextures, GetMemberArray<FoliageTexRecord>(mossParam, 1));
+    FlushCurrentCopy(mossParam);
+}
+
+void VegetationManager::UpdateTurfParams(u32 flags) {
+    using Turf = FoliageResTurf;
+    const bool readsNames = (flags & 1) != 0;
+    // (the game's local, not set up, as the texture sets' packer's)
+    FoliageTexSetRecord record{};
+    for (u32 i = 0; i < TurfCount; i++) {
+        FoliageResHandle<Turf>* const pHandle = i < static_cast<u32>(turfs.itemCount) ? turfs.ppItems[i] : nullptr;
+        const ResourceRef<Turf> ref(pHandle);
+        const FoliageTexSetList* pList = ref.Get() != nullptr ? &ref.Get()->Inherited<&Turf::texList>() : nullptr;
+        if (pList != nullptr && pList->GetCount() != 0) {
+            PackTexSet(turfTextures, pHandle, *pList, readsNames, Turf::TextureTypeId, &record);
+        } else {
+            record.count = 1;
+            record.textures = 0;
+            record.weights = 0xff;
+            record.colors[0] = {1.0f, 1.0f, 1.0f, 0.0f};
+        }
+        GetMemberArray<FoliageTexSetRecord>(turfParam, 0)[i] = record;
+    }
+    FlushCurrentCopy(turfParam);
 }
 
 void VegetationManager::PackShootParams(u32 flags) {

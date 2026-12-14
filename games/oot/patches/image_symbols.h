@@ -188,6 +188,7 @@ IMAGE_ALIAS(0x84e422c8, gsys::s_pFoliageDefaultLeafType);   /* the foliage's a R
 IMAGE_ALIAS(0x84e42358, gsys::s_pFoliageStoneType);   /* the foliage's a ResStone type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e42020, gsys::s_pFoliageMossType);   /* the foliage's a ResMoss type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e42498, gsys::s_pFoliageTurfType);   /* the foliage's a ResTurf type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e424a8, gsys::s_pFoliageTurfTextureType);   /* the foliage's ResTurf texture type object (vegetation_turf_params; GOT slot 0x84ca33f0) */
 IMAGE_ALIAS(0x84e41ec8, gsys::s_pFoliageTexSetType);   /* the foliage's a ResForest type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e420b0, gsys::s_pFoliageBranchNodeTreeType);   /* the foliage's ResNodeTreeShootBranch type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e420f8, gsys::s_pFoliageLeafNodeTreeType);   /* the foliage's ResNodeTreeShootLeaf type object (vegetation_res_lists_load) */

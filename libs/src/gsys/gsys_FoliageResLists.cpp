@@ -437,7 +437,7 @@ void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u
     if (pack.IsReady()) scope.Enter(&pack);
 
     // The six texture tables
-    FoliageTexTable* const tables[] = {&shootTextures, &unk6e0, &flowerTextures, &unk760, &unk7a0, &setTextures};
+    FoliageTexTable* const tables[] = {&shootTextures, &mossTextures, &flowerTextures, &stoneTextures, &turfTextures, &setTextures};
     for (u32 kind = 0; kind < 6; kind++) tables[kind]->kind = kind;
     for (FoliageTexTable* pTable : tables) pTable->Request(&batch);
     for (FoliageTexTable* pTable : tables) pTable->Load(&batch, pHeap, pWorkHeap);

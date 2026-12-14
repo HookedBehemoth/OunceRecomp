@@ -3,6 +3,7 @@
 
 #include "agl/agl_Parameter.h"
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace gsys {
@@ -41,11 +42,16 @@ struct FoliagePointArray : FoliageParamArray {
     const FoliagePoint& At(s32 index) const { return *static_cast<const FoliagePoint*>(GetElement(index)); }
 };
 
+// The foliage parameter classes' common head: the parameter object's header, then bytes these functions do not read
+struct FoliageParamObj : agl::utl::ParameterObjHeader {
+    u8 unk28[0x38 - 0x28] = {};
+};
+static_assert(sizeof(FoliageParamObj) == 0x38);
+
 // A modulation colour (game::foliage::ResModColor)
-struct FoliageResModColor : agl::utl::InheritedParameterObj<FoliageResModColor> {
+struct FoliageResModColor : agl::utl::InheritedParameterObj<FoliageResModColor, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     f32 ageGrad = 0.0f;                           // +0x38: AgeGrad
     f32 ageRange = 0.0f;                          // +0x3c: AgeRange
     f32 albExtractBias = 0.0f;                    // +0x40: AlbExtractBias
@@ -74,10 +80,9 @@ constexpr agl::utl::InheritTable<&FoliageResModColor::TypeId,
 InheritedValues(const FoliageResModColor*) { return {}; }
 
 // The bounding sphere of a shape (a ShapeParamEx)
-struct FoliageResShapeParamEx : agl::utl::InheritedParameterObj<FoliageResShapeParamEx> {
+struct FoliageResShapeParamEx : agl::utl::InheritedParameterObj<FoliageResShapeParamEx, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     nn::util::Float3 boundingSphereCenter;        // +0x38: BoundingSphereCenter
     f32 boundingSphereRadius = 0.0f;              // +0x44: BoundingSphereRadius
     u8 ownBoundingSphereRadius = 0;               // +0x48
@@ -96,10 +101,9 @@ constexpr agl::utl::InheritTable<&FoliageResShapeParamEx::TypeId,
 InheritedValues(const FoliageResShapeParamEx*) { return {}; }
 
 // A low tree's branches (game::foliage::ResShootBranch)
-struct FoliageResShootBranch : agl::utl::InheritedParameterObj<FoliageResShootBranch> {
+struct FoliageResShootBranch : agl::utl::InheritedParameterObj<FoliageResShootBranch, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     const char* boneTexName = nullptr;            // +0x38: BoneTexName
     const char* resNodeTree = nullptr;            // +0x40: ResNodeTree
     u8 unk48[0x50 - 0x48] = {};
@@ -211,10 +215,9 @@ constexpr agl::utl::InheritTable<&FoliageResShootBranch::TypeId,
 InheritedValues(const FoliageResShootBranch*) { return {}; }
 
 // Leaves and grass blades (game::foliage::ResShootLeaf)
-struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf> {
+struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     const FoliageResModColor* boneModColor = nullptr; // +0x38: BoneModColor
     const char* boneTexName = nullptr;            // +0x40: BoneTexName
     const FoliageResModColor* boneWitherColor = nullptr; // +0x48: BoneWitherColor
@@ -477,10 +480,9 @@ constexpr agl::utl::InheritTable<&FoliageResShootLeaf::TypeId,
 InheritedValues(const FoliageResShootLeaf*) { return {}; }
 
 // A grown leaf of a default kind (game::foliage::ResDefault4Leaf and ResDefault8Leaf)
-struct FoliageResDefaultLeaf : agl::utl::InheritedParameterObj<FoliageResDefaultLeaf> {
+struct FoliageResDefaultLeaf : agl::utl::InheritedParameterObj<FoliageResDefaultLeaf, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     const char* shootLeafName = nullptr;   // +0x38
     s32 numBone = 0;                         // +0x40: to 4, as the next two
     s32 numFlower = 0;
@@ -509,10 +511,9 @@ constexpr agl::utl::InheritTable<&FoliageResDefaultLeaf::TypeId,
 InheritedValues(const FoliageResDefaultLeaf*) { return {}; }
 
 // A flower
-struct FoliageResFlower : agl::utl::InheritedParameterObj<FoliageResFlower> {
+struct FoliageResFlower : agl::utl::InheritedParameterObj<FoliageResFlower, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     const char* flowerTexName = nullptr;          // +0x38: FlowerTexName
     f32 flowerHeight = 0.0f;                      // +0x40: FlowerHeight
     f32 flowerWidth = 0.0f;                       // +0x44: FlowerWidth
@@ -548,10 +549,9 @@ constexpr agl::utl::InheritTable<&FoliageResFlower::TypeId,
 InheritedValues(const FoliageResFlower*) { return {}; }
 
 // A texture of a texture set
-struct FoliageResTexture : agl::utl::InheritedParameterObj<FoliageResTexture> {
+struct FoliageResTexture : agl::utl::InheritedParameterObj<FoliageResTexture, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     const char* tex = nullptr;                    // +0x38: Tex
     nn::util::Float4 colorScale;                  // +0x40: ColorScale
     f32 weight = 0.0f;                            // +0x50: Weight
@@ -586,10 +586,9 @@ static_assert(NN_OFFSETOF(FoliageTexSetList, ppTextures) == 0x10);
 static_assert(sizeof(FoliageTexSetList) == 0x28);
 
 // A texture set
-struct FoliageResTexSet : agl::utl::InheritedParameterObj<FoliageResTexSet> {
+struct FoliageResTexSet : agl::utl::InheritedParameterObj<FoliageResTexSet, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
     FoliageTexSetList texList;                    // +0x38: TexList
     u8 ownTexList = 0;                            // +0x60
 };
@@ -601,11 +600,102 @@ constexpr agl::utl::InheritTable<&FoliageResTexSet::TypeId,
                                  agl::utl::Inherit<&FoliageResTexSet::texList, &FoliageResTexSet::ownTexList>>
 InheritedValues(const FoliageResTexSet*) { return {}; }
 
-// A foliage texture (game::foliage::ResTexArray)
-struct FoliageResTexArray : agl::utl::InheritedParameterObj<FoliageResTexArray> {
+// A stone (game::foliage::ResStone)
+struct FoliageResStone : agl::utl::InheritedParameterObj<FoliageResStone, FoliageParamObj> {
     static const agl::utl::ParameterTypeId TypeId;
 
-    u8 unk28[0x38 - 0x28] = {};
+    const char* stoneTexName = nullptr;           // +0x38: StoneTexName
+    nn::util::Float3 colorAdjust;                 // +0x40: ColorAdjust
+    u8 unk4c[4] = {};
+    f32 colorDiffMinus = 0.0f;                    // +0x50: ColorDiffMinus
+    f32 colorDiffPlus = 0.0f;                     // +0x54: ColorDiffPlus
+    f32 colorScale = 0.0f;                        // +0x58: ColorScale
+    f32 heightRate = 0.0f;                        // +0x5c: HeightRate
+    f32 heightRateRange = 0.0f;                   // +0x60: HeightRateRange
+    f32 metalness = 0.0f;                         // +0x64: Metalness
+    f32 rghScale = 0.0f;                          // +0x68: RghScale
+    f32 vtxTransRange = 0.0f;                     // +0x6c: VtxTransRange
+    f32 widthRate = 0.0f;                         // +0x70: WidthRate
+    f32 widthRateRange = 0.0f;                    // +0x74: WidthRateRange
+    u8 ownStoneTexName = 0;                       // +0x78
+    u8 ownColorScale = 0;                         // +0x79
+    u8 ownColorAdjust = 0;                        // +0x7a
+    u8 ownColorDiffPlus = 0;                      // +0x7b
+    u8 ownColorDiffMinus = 0;                     // +0x7c
+    u8 ownRghScale = 0;                           // +0x7d
+    u8 ownMetalness = 0;                          // +0x7e
+    u8 ownWidthRate = 0;                          // +0x7f
+    u8 ownWidthRateRange = 0;                     // +0x80
+    u8 ownHeightRate = 0;                         // +0x81
+    u8 ownHeightRateRange = 0;                    // +0x82
+    u8 ownVtxTransRange = 0;                      // +0x83
+};
+static_assert(NN_OFFSETOF(FoliageResStone, colorAdjust) == 0x40);
+static_assert(NN_OFFSETOF(FoliageResStone, widthRateRange) == 0x74);
+static_assert(NN_OFFSETOF(FoliageResStone, ownVtxTransRange) == 0x83);
+/// FoliageResStone's inherited values with their own bytes (in the order of its field visitor, the own bytes' order)
+constexpr agl::utl::InheritTable<&FoliageResStone::TypeId,
+                                 agl::utl::Inherit<&FoliageResStone::stoneTexName, &FoliageResStone::ownStoneTexName>,
+                                 agl::utl::Inherit<&FoliageResStone::colorScale, &FoliageResStone::ownColorScale>,
+                                 agl::utl::Inherit<&FoliageResStone::colorAdjust, &FoliageResStone::ownColorAdjust>,
+                                 agl::utl::Inherit<&FoliageResStone::colorDiffPlus, &FoliageResStone::ownColorDiffPlus>,
+                                 agl::utl::Inherit<&FoliageResStone::colorDiffMinus, &FoliageResStone::ownColorDiffMinus>,
+                                 agl::utl::Inherit<&FoliageResStone::rghScale, &FoliageResStone::ownRghScale>,
+                                 agl::utl::Inherit<&FoliageResStone::metalness, &FoliageResStone::ownMetalness>,
+                                 agl::utl::Inherit<&FoliageResStone::widthRate, &FoliageResStone::ownWidthRate>,
+                                 agl::utl::Inherit<&FoliageResStone::widthRateRange, &FoliageResStone::ownWidthRateRange>,
+                                 agl::utl::Inherit<&FoliageResStone::heightRate, &FoliageResStone::ownHeightRate>,
+                                 agl::utl::Inherit<&FoliageResStone::heightRateRange,
+                                                   &FoliageResStone::ownHeightRateRange>,
+                                 agl::utl::Inherit<&FoliageResStone::vtxTransRange, &FoliageResStone::ownVtxTransRange>>
+InheritedValues(const FoliageResStone*) { return {}; }
+
+// A moss (game::foliage::ResMoss)
+struct FoliageResMoss : agl::utl::InheritedParameterObj<FoliageResMoss, FoliageParamObj> {
+    static const agl::utl::ParameterTypeId TypeId;
+
+    FoliageNameArray mossTexNameList;             // +0x38: MossTexNameList
+    u8 disableDuplicate = 0;                      // +0x60: DisableDuplicate
+    u8 disableGatherContact = 0;                  // +0x61: DisableGatherContact
+    u8 disableWind = 0;                           // +0x62: DisableWind
+    u8 ownDisableWind = 0;                        // +0x63
+    u8 ownDisableGatherContact = 0;               // +0x64
+    u8 ownDisableDuplicate = 0;                   // +0x65
+    u8 ownMossTexNameList = 0;                    // +0x66
+};
+static_assert(NN_OFFSETOF(FoliageResMoss, mossTexNameList) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResMoss, disableDuplicate) == 0x60);
+static_assert(NN_OFFSETOF(FoliageResMoss, ownMossTexNameList) == 0x66);
+/// FoliageResMoss's inherited values with their own bytes
+constexpr agl::utl::InheritTable<&FoliageResMoss::TypeId,
+                                 agl::utl::Inherit<&FoliageResMoss::disableWind, &FoliageResMoss::ownDisableWind>,
+                                 agl::utl::Inherit<&FoliageResMoss::disableGatherContact,
+                                                   &FoliageResMoss::ownDisableGatherContact>,
+                                 agl::utl::Inherit<&FoliageResMoss::disableDuplicate,
+                                                   &FoliageResMoss::ownDisableDuplicate>,
+                                 agl::utl::Inherit<&FoliageResMoss::mossTexNameList, &FoliageResMoss::ownMossTexNameList>>
+InheritedValues(const FoliageResMoss*) { return {}; }
+
+// A turf (game::foliage::ResTurf): a texture set's list, of textures of a class of the turf's own with a texture set
+// texture's values (Tex, ColorScale, Weight at the same offsets); their `$parent` casts take TextureTypeId
+struct FoliageResTurf : agl::utl::InheritedParameterObj<FoliageResTurf, FoliageParamObj> {
+    static const agl::utl::ParameterTypeId TypeId;
+    static const agl::utl::ParameterTypeId TextureTypeId;
+
+    FoliageTexSetList texList;                    // +0x38: TexList
+    u8 ownTexList = 0;                            // +0x60
+};
+static_assert(NN_OFFSETOF(FoliageResTurf, texList) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResTurf, ownTexList) == 0x60);
+/// FoliageResTurf's inherited values with their own bytes
+constexpr agl::utl::InheritTable<&FoliageResTurf::TypeId,
+                                 agl::utl::Inherit<&FoliageResTurf::texList, &FoliageResTurf::ownTexList>>
+InheritedValues(const FoliageResTurf*) { return {}; }
+
+// A foliage texture (game::foliage::ResTexArray)
+struct FoliageResTexArray : agl::utl::InheritedParameterObj<FoliageResTexArray, FoliageParamObj> {
+    static const agl::utl::ParameterTypeId TypeId;
+
     FoliagePointArray poly1;                      // +0x38: Poly1 (three points)
     FoliagePointArray poly2;                      // +0x60: Poly2 (four points)
     nn::util::Float3 averageColor;                // +0x88: AverageColor
@@ -772,6 +862,43 @@ struct FoliageTexSetRecord {
 };
 static_assert(NN_OFFSETOF(FoliageTexSetRecord, colors) == 0x10);
 static_assert(sizeof(FoliageTexSetRecord) == 0x50);
+
+// A stone's record (cStoneParam's member 0)
+struct FoliageStoneRecord {
+    u32 texture = 0;                  // +0x00: in the stone textures' table
+    f32 vtxTransRange = 0.0f;         // +0x04
+    u8 unk08[8] = {};
+    f32 heightRate = 0.0f;            // +0x10
+    f32 heightRateRange = 0.0f;       // +0x14
+    f32 widthRate = 0.0f;             // +0x18
+    f32 widthRateRange = 0.0f;        // +0x1c
+    f32 colorScale = 0.0f;            // +0x20
+    f32 colorDiffPlus = 0.0f;         // +0x24
+    f32 colorDiffMinus = 0.0f;        // +0x28
+    f32 rghScale = 0.0f;              // +0x2c
+    nn::util::Float3 colorAdjust;     // +0x30
+    f32 metalness = 0.0f;             // +0x3c
+};
+static_assert(NN_OFFSETOF(FoliageStoneRecord, colorAdjust) == 0x30);
+static_assert(sizeof(FoliageStoneRecord) == 0x40);
+
+// A moss's record flags: the moss's flags at bits 0..2
+enum class FoliageMossFlag : u32 {
+    None = 0,
+    DisableWind = 1u << 0,
+    DisableGatherContact = 1u << 1,
+    DisableDuplicate = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(FoliageMossFlag)
+
+// A moss's record (the moss block's member 0)
+struct FoliageMossRecord {
+    FoliageMossFlag flags = FoliageMossFlag::None;   // +0x00
+    u32 count = 0;                    // +0x04: of its textures, at most 4
+    u32 textures = 0;                 // +0x08: a byte each, in the moss textures' table
+    u8 unk0c[0x20 - 0xc] = {};
+};
+static_assert(sizeof(FoliageMossRecord) == 0x20);
 
 // Packs a texture's record (index past the table: its first; no texture: the default, white)
 GUEST_REPLACE(vegetation_tex_record_pack) void PackFoliageTexRecord(const FoliageTexTable& table, FoliageTexRecord* pOut, u32 index);

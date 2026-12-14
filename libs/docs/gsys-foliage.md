@@ -25,11 +25,11 @@ binds they share by a block's name.
 
 [gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records. [gsys_FoliageParam.cpp](../src/gsys/gsys_FoliageParam.cpp): the
 packing the load calls (`PackShootParams`, the game's `vegetation_shoot_param_pack`): the shoot branches', the shoot
-leaves', the default four- and eight-leaf lists', the flowers' and the texture sets' packers (`UpdateShootBranchParams`,
-`UpdateShootLeafParams`, `UpdateDefault4LeafParams`, `UpdateDefault8LeafParams`, `UpdateFlowerParams`,
-`UpdateTexSetParams`), then the cut plants' kinds (`FoliageUnitKind` a shoot leaf, `FoliageShootKind` a flower). A texture's
-record is `PackFoliageTexRecord`. A leaf's two records are the game's `vegetation_shoot_param_register`; the stones',
-moss's and turf's packers are the game's. The parameter classes' type
+leaves', the default four- and eight-leaf lists', the flowers', the texture sets', the stones', the moss's and the turf's packers
+(`UpdateShootBranchParams`, `UpdateShootLeafParams`, `UpdateDefault4LeafParams`, `UpdateDefault8LeafParams`,
+`UpdateFlowerParams`, `UpdateTexSetParams`, `UpdateStoneParams`, `UpdateMossParams`, `UpdateTurfParams`), then the cut plants' kinds (`FoliageUnitKind` a shoot leaf, `FoliageShootKind` a flower). A texture's
+record is `PackFoliageTexRecord`, a leaf's two records `RegisterShootLeaf`. A turf is a texture set whose textures are
+a class of their own (`FoliageResTurf::TextureTypeId`). The parameter classes' type
 objects are the game's statics (`TypeId`, image aliases).
 
 [gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the scene's load (`FoliageScene::Load`: the eight
@@ -85,7 +85,6 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
 
 | Function | Job |
 |---|---|
-| `vegetation_shoot_param_register` 0x80cb5d30, `vegetation_stone_params` 0x80cb0340, `vegetation_turf_params` 0x80cb0c40, `vegetation_moss_params` 0x80cadc10 | one shoot leaf's records, the packers of the other parameter lists |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
 

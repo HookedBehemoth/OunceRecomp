@@ -210,6 +210,7 @@ __attribute__((weak)) extern const void* s_pFoliageDefaultLeafType;       // a R
 __attribute__((weak)) extern const void* s_pFoliageStoneType;
 __attribute__((weak)) extern const void* s_pFoliageMossType;
 __attribute__((weak)) extern const void* s_pFoliageTurfType;
+__attribute__((weak)) extern const void* s_pFoliageTurfTextureType;     // a ResTurf's texture
 __attribute__((weak)) extern const void* s_pFoliageTexSetType;            // a ResForest
 __attribute__((weak)) extern const void* s_pFoliageBranchNodeTreeType;    // ResNodeTreeShootBranch
 __attribute__((weak)) extern const void* s_pFoliageLeafNodeTreeType;      // ResNodeTreeShootLeaf

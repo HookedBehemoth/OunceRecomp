@@ -132,6 +132,9 @@ struct FoliageResDefaultLeaf;
 struct FoliageResFlower;
 struct FoliageResShapeParamEx;
 struct FoliageResTexSet;
+struct FoliageResStone;
+struct FoliageResMoss;
+struct FoliageResTurf;
 struct FoliageResTexArray;
 
 // The parameters of one kind: their ids by name, and the resources by id
@@ -237,9 +240,9 @@ struct VegetationManager {
     GUEST_REPLACE(vegetation_flower_params) void UpdateFlowerParams(u32 flags);
     GUEST_REPLACE(vegetation_tex_param_block_pack) void UpdateTexSetParams(u32 flags);
     // The stones' (stoneParam), the moss's (mossParam) and the turf's (turfParam) parameters: the engine's
-    GUEST_CALL(vegetation_stone_params) void UpdateStoneParams(u32 flags);
-    GUEST_CALL(vegetation_moss_params) void UpdateMossParams(u32 flags);
-    GUEST_CALL(vegetation_turf_params) void UpdateTurfParams(u32 flags);
+    GUEST_REPLACE(vegetation_stone_params) void UpdateStoneParams(u32 flags);
+    GUEST_REPLACE(vegetation_moss_params) void UpdateMossParams(u32 flags);
+    GUEST_REPLACE(vegetation_turf_params) void UpdateTurfParams(u32 flags);
 
     u8 unk000[4] = {};
     u32 drawnMeshes = 0;                         // +0x004: which impostors are drawn (VegetationDrawnMesh: their info read)
@@ -261,10 +264,10 @@ struct VegetationManager {
     agl::ShaderStorageBlock behaviourOrnament;   // +0x580: SsboVegeBehaviour(_Ornament)
     agl::ShaderStorageBlock behaviourLowTree;    // +0x610: SsboVegeBehaviour(_LowTree)
     FoliageTexTable shootTextures;               // +0x6a0
-    FoliageTexTable unk6e0;                      // +0x6e0
+    FoliageTexTable mossTextures;                // +0x6e0
     FoliageTexTable flowerTextures;              // +0x720
-    FoliageTexTable unk760;                      // +0x760
-    FoliageTexTable unk7a0;                      // +0x7a0
+    FoliageTexTable stoneTextures;               // +0x760
+    FoliageTexTable turfTextures;                // +0x7a0
     FoliageTexTable setTextures;                 // +0x7e0
     FoliageParamList<FoliageResShootBranch> shootBranches;        // +0x820
     FoliageParamList<FoliageResShootLeaf> shootLeaves;            // +0x880
@@ -275,9 +278,9 @@ struct VegetationManager {
     FoliageParamList<FoliageResShapeParamEx> branchShapeParams;   // +0xa60
     FoliageResList<FoliageResDefaultLeaf> default4Leaves;        // +0xac0: ResShootLeafUndergrowthList/Default4Leaf
     FoliageResList<FoliageResDefaultLeaf> default8Leaves;        // +0xaf0: ResShootLeafUndergrowthList/Default8Leaf
-    FoliageResList<void> stones;                                 // +0xb20: ResStoneList/Default
-    FoliageResList<void> mosses;                                 // +0xb50: ResMossList/Default
-    FoliageResList<void> turfs;                                  // +0xb80: ResTurfList/Default
+    FoliageResList<FoliageResStone> stones;                      // +0xb20: ResStoneList/Default
+    FoliageResList<FoliageResMoss> mosses;                       // +0xb50: ResMossList/Default
+    FoliageResList<FoliageResTurf> turfs;                        // +0xb80: ResTurfList/Default
     FoliageResList<FoliageResTexSet> texSets;                    // +0xbb0: ResForestList/Default
     u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
     u32 unkbe4 = 0;
