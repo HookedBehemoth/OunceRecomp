@@ -501,10 +501,10 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     groupArg.nodeCapacity = 0x40;
     groupArg.viewCount = args.viewCount;
     groupArg.sharesRecord = 1;
-    groupArg.unk09 = 0;
+    groupArg.unitRecordFlag = 0;
     groupArg.viewLists = 1;
     groupArg.hasModelBit = 1;
-    groupArg.unk10 = 0;
+    groupArg.userData = 0;
     groupArg.copyCount = 0xff;
     groupArg.queueSet13 = 0;
     const char* pGroupName = engine::pEmptyString;

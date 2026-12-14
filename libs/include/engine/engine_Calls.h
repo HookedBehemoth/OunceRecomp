@@ -207,6 +207,8 @@ __attribute__((weak)) extern unsigned char pModelEventHandlerVtable[];   // a mo
 __attribute__((weak)) extern unsigned char pModelUnitVtable[];   // gsys::ModelUnit's
 __attribute__((weak)) extern unsigned char pModelUnitVtableC0[];   // gsys::ModelUnit's at +0xc0
 __attribute__((weak)) extern unsigned char pModelUnitVtable170[];   // gsys::ModelUnit's at +0x170
+__attribute__((weak)) extern unsigned char pModelGroupVtable[];   // gsys::ModelGroup's (model_group_create)
+__attribute__((weak)) extern unsigned char pModelGroupSecondaryVtable[];   // gsys::ModelGroup's second base's
 __attribute__((weak)) extern unsigned char pAnimControllerVtable[];   // gsys::AnimController's (anim_controller_construct)
 __attribute__((weak)) extern unsigned char pModelInitHeapVtable[];   // the model unit's making's heap's (gsys::ModelInitHeap)
 __attribute__((weak)) extern unsigned char pDrawBlockSetVtable[];   // a view's LOD block's blocks' set's (gsys::DrawBlockSet, the block's +0x90)

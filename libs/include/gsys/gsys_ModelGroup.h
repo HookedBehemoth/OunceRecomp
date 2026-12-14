@@ -2,10 +2,12 @@
 
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_ModelUnit.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_SafeString.h"
 
 namespace gsys {
 
@@ -77,7 +79,8 @@ NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
 /// The group's flags, most of them its creation's settings (model_group_create)
 enum class ModelGroupFlag : u8 {
     Made = 1u << 0,                 // set by every creation
-    Unk1 = 1u << 1,                 // ModelGroupCreateArg::unk09
+    UnitRecordFlag = 1u << 1,       // carried to its units' ModelInitRecord (+0x19, which model_unit_init does not read);
+                                    // actor model groups set it, the pipeline's own group does not
     ViewLists = 1u << 2,            // its models' items take per-view lists (ModelGroupCreateArg::viewLists)
     Off = 1u << 3,
     SharesGroupId = 1u << 4,        // its models' materials have one group id (ModelGroupCreateArg::hasModelBit)
@@ -97,8 +100,14 @@ enum class ModelGroupHeadKind : u8 {
 /// The models that move and are shown together (an actor's)
 struct ModelGroup {
     static constexpr s16 NoIndex = -1;
+    /// copyCount's: its models have no copies
+    static constexpr u8 NoCopies = 0xff;
+    static constexpr s32 NameSize = 0x100;
+    /// Where an attachment's node lies in it
+    static constexpr s32 AttachmentNodeOffset = 0x18;
 
-    u8 reserved000[0x10] = {};
+    const void* pVtable = nullptr;              // +0x000: engine::pModelGroupVtable (gsys::VfxBoneModel's view)
+    const void* pSecondaryVtable = nullptr;     // +0x008: its second base's
     u32 nodeCount = 0;                          // +0x010
     u8 reserved014[4] = {};
     ModelGroupNode* pNodes = nullptr;           // +0x018
@@ -112,17 +121,29 @@ struct ModelGroup {
     ModelGroupListener* pListener = nullptr;    // +0x048
     u8 reserved050[0x60 - 0x50] = {};
     const RenderPipeline* pPipeline = nullptr;  // +0x060
-    u8 reserved068[0x240 - 0x68] = {};
-    ModelGroupFlag flags{};                     // +0x240
+    u8 reserved068[0x10] = {};
+    u64 userData = 0;                           // +0x078: its maker's word (ModelGroupCreateArg::userData)
+    u8 reserved080[0x10] = {};                  // (+0x88: the shared record model_group_share_record gives it)
+    sead::FixedSafeString<NameSize> name;       // +0x090 (to +0x1a0 with its padding)
+    sead::OffsetList<void> attachments{};       // +0x1a0: objects of the group's (their node at +0x18, the group at +0x10),
+                                                // each destroyed with it
+    nn::os::MutexType attachmentsMutex;         // +0x1b8
+    sead::ListNode managerNode{};               // +0x1d8: in the pipeline manager's groups
+    sead::ListNode sublistNode{};               // +0x1e8: in one of the manager's lists at +0xf8 / +0x110
+    nn::util::MatrixRowMajor4x3f matrix = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}};   // +0x1f8: identity at its making
+    f32 scales[2][3] = {{1, 1, 1}, {1, 1, 1}};  // +0x228: ones at its making
+    ModelGroupFlag flags = ModelGroupFlag::Made;   // +0x240
     ModelGroupFrameFlag frameFlags{};           // +0x241
-    u8 viewCount = 0;                           // +0x242: its pipeline's (ModelGroupCreateArg::viewCount)
+    u8 viewCount = 1;                           // +0x242: its pipeline's (ModelGroupCreateArg::viewCount)
     ModelGroupCalc calcFlags{};                 // +0x243
     u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
     u16 nodeLimit = 0;                          // +0x248: the nodes past it are left out of the updates
     ModelGroupHeadKind headKind{};              // +0x24a
-    u8 copyCount = 0;                           // +0x24b: its models' copies (ModelInitRecord::copyCount; 0xff: none)
+    u8 copyCount = NoCopies;                    // +0x24b: its models' copies (ModelInitRecord::copyCount)
     s16 pivotHead = NoIndex;                    // +0x24c: the bone that places the models: its model's head
     s16 pivotBone = NoIndex;                    // +0x24e
+    f32 reserved250 = 1.0f;                     // (1 at its making)
+    u32 serial = 0;                             // +0x254: the pipeline manager's count of groups made before it
 
     /// The group's part of the frame: its calc job, its models' place. False when the group is off.
     bool UpdateFrame();
@@ -148,21 +169,25 @@ static_assert(NN_OFFSETOF(ModelGroup, pListener) == 0x48);
 static_assert(NN_OFFSETOF(ModelGroup, pPipeline) == 0x60);
 static_assert(NN_OFFSETOF(ModelGroup, flags) == 0x240);
 static_assert(NN_OFFSETOF(ModelGroup, pivotBone) == 0x24e);
+static_assert(NN_OFFSETOF(ModelGroup, name) == 0x90);
+static_assert(NN_OFFSETOF(ModelGroup, attachments) == 0x1a0);
+static_assert(NN_OFFSETOF(ModelGroup, managerNode) == 0x1d8);
+static_assert(NN_OFFSETOF(ModelGroup, matrix) == 0x1f8);
+static_assert(sizeof(ModelGroup) == 0x258);
 
 /// A bone's world matrix as most models give it: the skeleton's, moved by the model's offset
 nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone);
 
-// The engine's (not ported)
 /// The group's settings at its making (model_group_create's x1)
 struct ModelGroupCreateArg {
     u32 nodeCapacity = 0;    // +0x00: its nodes' and heads' room
     s32 viewCount = 0;       // +0x04: the pipeline's
     u8 sharesRecord = 0;     // +0x08: 1: the group takes the pipeline manager's shared record (f_809dd1a0)
-    u8 unk09 = 0;            // +0x09: ModelGroupFlag::Unk1
+    u8 unitRecordFlag = 0;   // +0x09: ModelGroupFlag::UnitRecordFlag
     u8 viewLists = 0;        // +0x0a: ModelGroupFlag::ViewLists
     u8 hasModelBit = 0;      // +0x0b
     u8 reserved0c[4] = {};
-    u64 unk10 = 0;           // +0x10: the group's word at +0x78
+    u64 userData = 0;        // +0x10: ModelGroup::userData
     u8 copyCount = 0;        // +0x18: ModelGroup::copyCount (0xff: none)
     u8 queueSet13 = 0;       // +0x19: the pipeline's pass config flag 13
     u8 reserved1a[6] = {};
@@ -183,8 +208,13 @@ struct ModelResource;
 GUEST_REPLACE(model_group_setup) ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource,
                                                             const ResourceNameArg* pName, SetupAllocContext* pContext);
 
-/// A group made (0x258 bytes) of its name and settings
-GUEST_CALL(model_group_create) ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg,
+struct RenderPipelineManager;
+/// The pipeline manager's shared record given the group (the first other group's made with it when there is none)
+GUEST_CALL(model_group_share_record) void ShareGroupRecordOfGame(RenderPipelineManager* pManager, ModelGroup* pGroup);
+
+/// A group made (0x258 bytes) of its name and settings: its nodes' and heads' room, its flags, its serial, put in the
+/// pipeline manager's groups (the manager's shared record given it when the settings ask), the manager's listener told
+GUEST_REPLACE(model_group_create) ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg,
                                                             const SetupAllocContext* pContext);
 /// The group out of the scene's list, the scene's listeners told
 GUEST_CALL(render_pipeline_group_remove) void RemoveSceneGroup(const RenderPipeline& scene, ModelGroup& group);

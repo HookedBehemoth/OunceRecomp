@@ -23,6 +23,7 @@
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 #include "nn/util/util_ContainerOf.h"
+#include "sead/sead_OffsetList.h"
 
 // The render pipeline (the engine's layer L: [manager+0x38][i], render_pass_desc_init's x0): its queue sets (one per
 // view, each with the six pass queues), its pass switches and its job list, the render jobs the schedulers run.
@@ -1952,7 +1953,11 @@ struct RenderPipelineManager {
     u8 reserved088[0x98 - 0x88] = {};
     u32 nextGroupId = 0;                          // +0x98: the material groups' id counter (ModelGroup::AddNode)
     u32 instanceSerial = 0;                       // +0x9c: the next model instance's serial (shape block member 6)
-    u8 reserved0a0[0x1a8 - 0xa0] = {};
+    u8 reserved0a0[0xc0 - 0xa0] = {};
+    nn::os::MutexType groupsMutex;                // +0xc0
+    sead::OffsetList<ModelGroup> groups{};        // +0xe0: every model group (ModelGroup::managerNode)
+    u8 reserved0f8[0x1a4 - 0xf8] = {};
+    u32 groupSerial = 0;                          // +0x1a4: the groups made (ModelGroup::serial)
     agl::TextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
     u8 reserved1a9[0x1d0 - 0x1a9] = {};
     u32 singleSteps = 0;                          // +0x1d0: SingleStep_* claimed
@@ -1998,6 +2003,8 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, pMaterialListener) == 0x40);
 static_assert(NN_OFFSETOF(RenderPipelineManager, pInstanceListener) == 0x50);
 static_assert(NN_OFFSETOF(RenderPipelineManager, dynamicResolution) == 0x58);
 static_assert(NN_OFFSETOF(RenderPipelineManager, nextGroupId) == 0x98);
+static_assert(NN_OFFSETOF(RenderPipelineManager, groups) == 0xe0);
+static_assert(NN_OFFSETOF(RenderPipelineManager, groupSerial) == 0x1a4);
 static_assert(NN_OFFSETOF(RenderPipelineManager, textureUser) == 0x1a8);
 static_assert(NN_OFFSETOF(RenderPipelineManager, instanceSerial) == 0x9c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, singleSteps) == 0x1d0);

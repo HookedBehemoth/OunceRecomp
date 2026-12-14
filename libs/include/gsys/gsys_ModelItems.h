@@ -51,6 +51,7 @@ struct ModelGroup;
 class GUEST_CLASS() ModelInstanceListener {
 public:
     GUEST_VIRTUAL(0x8) void OnResourceEnd(ModelResource* pResource);
+    GUEST_VIRTUAL(0x18) void OnGroupCreated(ModelGroup* pGroup, const SetupAllocContext* pContext);
     GUEST_VIRTUAL(0x28) void OnGroupUnitMade(ModelGroup* pGroup, ModelUnit* pUnit, SetupAllocContext* pContext);
     GUEST_VIRTUAL(0x38) void OnMaterialSetUp(SetupUnit& unit, s32 material, sead::Heap* pAllocator);
     GUEST_VIRTUAL(0x78) void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);

@@ -6,7 +6,10 @@
 #include "gsys/gsys_RenderPipeline.h"
 
 #include "agl/agl_GPUMemBlock.h"
+#include "engine/engine_Calls.h"
 #include "nn/os/os_Atomic.h"
+
+#include <new>
 
 namespace gsys {
 
@@ -17,6 +20,14 @@ constexpr ModelGroupNodeFlag SetupNodeFlags = ModelGroupNodeFlag::Setup | ModelG
 /// Where a cull callback's list node lies in it (behind its vtable)
 constexpr s32 CullCallbackNodeOffset = 8;
 constexpr s32 UnitAlignment = 8;
+
+constexpr s32 GroupAlignment = 8;
+
+/// An array of the group's from the context's heap (null: none made)
+template <typename T>
+T* AllocArray(const SetupAllocContext& context, u32 count) {
+    return static_cast<T*>(agl::detail::AllocHeapMemory(context.pAllocator, sizeof(T) * count, GroupAlignment));
+}
 
 /// The head's depth: the heads its parent chain goes through
 s32 GetHeadDepth(const ModelGroup& group, const ModelGroupNode& head) {
@@ -32,6 +43,57 @@ s32 GetHeadDepth(const ModelGroup& group, const ModelGroupNode& head) {
 }
 
 }  // namespace
+
+ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg, const SetupAllocContext* pContext) {
+    const ModelGroupCreateArg& arg = *pArg;
+    auto* pGroup = new (agl::detail::AllocHeapMemory(pContext->pAllocator, sizeof(ModelGroup), GroupAlignment)) ModelGroup;
+    ModelGroup& group = *pGroup;
+    group.pVtable = engine::pModelGroupVtable;
+    group.pSecondaryVtable = engine::pModelGroupSecondaryVtable;
+    group.attachments.init(ModelGroup::AttachmentNodeOffset);
+    nn::os::InitializeMutex(&group.attachmentsMutex, true, 0);
+    group.userData = arg.userData;
+    if (arg.unitRecordFlag != 0) group.flags |= ModelGroupFlag::UnitRecordFlag;
+    if (arg.viewLists != 0) group.flags |= ModelGroupFlag::ViewLists;
+    if (arg.hasModelBit != 0) group.flags |= ModelGroupFlag::SharesGroupId;
+    if (arg.queueSet13 != 0) group.flags |= ModelGroupFlag::QueueSet13;
+
+    const u32 capacity = arg.nodeCapacity;
+    if (static_cast<s32>(capacity) > 0) {
+        if (ModelGroupNode* pNodes = AllocArray<ModelGroupNode>(*pContext, capacity)) {
+            for (u32 i = 0; i < capacity; ++i) {
+                ModelGroupNode& node = *new (&pNodes[i]) ModelGroupNode;
+                node.callbacks.init(-1);
+            }
+            group.nodeCount = capacity;
+            group.pNodes = pNodes;
+        }
+        if (ModelGroupNode** ppHeads = AllocArray<ModelGroupNode*>(*pContext, capacity)) {
+            group.ppHeads = ppHeads;
+            group.headCount = 0;
+            group.headCapacity = static_cast<s32>(capacity);
+        }
+        if (ModelGroupNode** ppPrepared = AllocArray<ModelGroupNode*>(*pContext, capacity)) {
+            group.ppPrepared = ppPrepared;
+            group.preparedCount = 0;
+            group.preparedCapacity = static_cast<s32>(capacity);
+        }
+    }
+    group.viewCount = static_cast<u8>(arg.viewCount);
+    group.name.terminate();
+    const sead::SafeString name(*ppName);
+    group.name.copy(name.cstr(), name.calcLength());
+    group.copyCount = arg.copyCount;
+
+    RenderPipelineManager& manager = GetPipelineManager();
+    nn::os::LockMutex(&manager.groupsMutex);
+    group.serial = manager.groupSerial++;
+    if (arg.sharesRecord == 1) ShareGroupRecordOfGame(&manager, &group);
+    manager.groups.pushBack(&group);
+    if (ModelInstanceListener* pListener = manager.pInstanceListener) pListener->OnGroupCreated(&group, pContext);
+    nn::os::UnlockMutex(&manager.groupsMutex);
+    return &group;
+}
 
 ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource, const ResourceNameArg* pName,
                            SetupAllocContext* pContext) {
@@ -51,7 +113,7 @@ ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource, c
     record.copyCount = group.copyCount;
     record.pAnim = nullptr;
     record.autoAnims = 1;
-    // (the game also puts ModelGroupFlag::Unk1 at +0x19, which model_unit_init does not read)
+    // (the game also puts ModelGroupFlag::UnitRecordFlag at +0x19, which model_unit_init does not read)
     record.viewLists = nn::util::HasAny(group.flags, ModelGroupFlag::ViewLists) ? 1 : 0;
     record.previousBlocks = nn::util::HasAny(group.flags, ModelGroupFlag::QueueSet13) ? 1 : 0;
     record.pInstancing = nullptr;
