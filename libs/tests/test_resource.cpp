@@ -178,7 +178,7 @@ struct TestQueue {
         queue.queued.init(kQueueLink);
     }
     void Push(engine::Job& job) {
-        job.state = engine::Job::State_Queued;
+        job.state = engine::JobState::Queued;
         job.pQueue = &queue;
         if (slot.pHead == nullptr) slot.pHead = &job;
         queue.queued.pushBack(&job);
@@ -371,7 +371,7 @@ void TestUnitPool() {
     NN_TEST_CHECK(pool.Take() == nullptr);
 
     NN_TEST_CHECK(pool.recycled.Push(3));
-    f.units[2].releaseJob.state = engine::Job::State_Done;
+    f.units[2].releaseJob.state = engine::JobState::Done;
     NN_TEST_CHECK(pool.Take() == &f.units[2]);
     NN_TEST_CHECK(pool.freeList.head == ~u64{0} && entries[2] == 0 && pool.recycled.head == 1);
 
@@ -424,7 +424,7 @@ void TestTicket() {
         handle.ticket.pJob = &job;
         handle.ticket.pQueue = &queue;
         handle.Unload();
-        NN_TEST_CHECK(g_JobRuns == 1 && g_pRunJob == &job && job.state == engine::Job::State_Done);
+        NN_TEST_CHECK(g_JobRuns == 1 && g_pRunJob == &job && job.state == engine::JobState::Done);
         NN_TEST_CHECK(handle.ticket.pJob == nullptr && handle.ticket.waiters == 0);
         NN_TEST_CHECK(g_QueueLocks == 5 && g_QueueUnlocks == 5);
         NN_TEST_CHECK(f.pMgr->freeUnits.tail == 1);
@@ -476,10 +476,10 @@ void TestTicket() {
     engine::JobTicket ticket{};
     job.pPool = &pool;
     job.pTicket = &ticket;
-    ticket.state = engine::JobTicket::State_Pending;
+    ticket.state = engine::JobTicketState::Pending;
     job.Release();
     NN_TEST_CHECK(job.pTicket == nullptr && pool.lists[0].size() == 0 && !nn::os::TryWaitLightEvent(&pool.returnedEvent));
-    for (const s32 state : {engine::JobTicket::State_Done, engine::JobTicket::State_Failed}) {
+    for (const engine::JobTicketState state : {engine::JobTicketState::Done, engine::JobTicketState::Failed}) {
         job.pTicket = &ticket;
         ticket.state = state;
         pool.lists[0].init(kLinkOffset);
@@ -493,7 +493,7 @@ void TestTicket() {
     ResetCounts();
     nn::os::InitializeLightEvent(&job.doneEvent, true, nn::os::EventClearMode_ManualClear);
     job.pTicket = &ticket;
-    ticket.state = engine::JobTicket::State_Done;
+    ticket.state = engine::JobTicketState::Done;
     ticket.pJob = &job;
     ticket.pQueue = &queue;
     pool.lists[0].init(kLinkOffset);
@@ -511,28 +511,28 @@ void TestWaitJob() {
     engine::Job second{};
     runner.Push(first);
     runner.Push(second);
-    first.flags = engine::Job::Flag_Signals | engine::Job::Flag_Waited;
+    first.flags = engine::JobFlag::Signals | engine::JobFlag::Waited;
     nn::os::InitializeLightEvent(&first.doneEvent, false, nn::os::EventClearMode_ManualClear);
     engine::JobRunListener listener{};
     first.pRunListener = &listener;
     first.tag = 0x55;
     engine::WaitJob(second);
-    NN_TEST_CHECK(g_JobRuns == 1 && g_pRunJob == &second && second.state == engine::Job::State_Done);
-    NN_TEST_CHECK((second.flags & engine::Job::Flag_Ran) != 0 && g_pToldListener == nullptr);
+    NN_TEST_CHECK(g_JobRuns == 1 && g_pRunJob == &second && second.state == engine::JobState::Done);
+    NN_TEST_CHECK(NN_UTIL_HAS_ANY(second.flags, engine::JobFlag::Ran) && g_pToldListener == nullptr);
     NN_TEST_CHECK(runner.queue.queued.size() == 1 && runner.slot.pHead == &first);
     NN_TEST_CHECK(g_QueueSignals == 1 && g_LevelMoves == 0 && g_QueueLocks == 2 && g_QueueUnlocks == 2);
 
-    runner.queue.flags = engine::JobQueue::Flag_MovesLevel;
+    runner.queue.flags = engine::JobQueueFlag::MovesLevel;
     runner.queue.level = 3;
     g_LevelMoved = true;
     engine::WaitJob(first);
     NN_TEST_CHECK(g_JobRuns == 2 && g_pRunJob == &first && runner.queue.queued.size() == 0 && runner.slot.pHead == nullptr);
     NN_TEST_CHECK(g_pToldListener == &listener && g_pToldJob == &first && g_ToldTag == 0x55 && first.pRunListener == nullptr);
-    NN_TEST_CHECK(nn::os::TryWaitLightEvent(&first.doneEvent) && first.flags == (engine::Job::Flag_Signals | engine::Job::Flag_Ran));
+    NN_TEST_CHECK(nn::os::TryWaitLightEvent(&first.doneEvent) && first.flags == (engine::JobFlag::Signals | engine::JobFlag::Ran));
     NN_TEST_CHECK(g_LevelMoves == 1 && g_LevelDirection == 2 && g_ThreadWakes == 1 && g_WokenLevel == 3);
 
     engine::WaitJob(first);   // settled
-    first.state = engine::Job::State_Settling;
+    first.state = engine::JobState::Settling;
     engine::WaitJob(first);
     NN_TEST_CHECK(g_JobRuns == 2 && g_QueueLocks == 6 && g_QueueUnlocks == 6);
     engine::Job unqueued{};
@@ -564,29 +564,29 @@ void TestSettled() {
     Fixture::Hold(handle, unit, 1);
     unit.status = ResourceUnit::Status_Read;
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadJob.state = 2;
+    unit.loadJob.state = engine::JobState::Queued;
     NN_TEST_CHECK(!handle.IsLoadDone());
-    unit.loadJob.state = engine::Job::State_Settling;
+    unit.loadJob.state = engine::JobState::Settling;
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadJob.state = 0;
+    unit.loadJob.state = engine::JobState::None;
     unit.status = ResourceUnit::Status_Reading;
     NN_TEST_CHECK(!handle.IsLoadDone());
-    unit.loadJob.state = engine::Job::State_Done;
+    unit.loadJob.state = engine::JobState::Done;
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadJob.state = 0;
+    unit.loadJob.state = engine::JobState::None;
     // a loader thread does not wait for the reading
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadJob.state = 3;
+    unit.loadJob.state = engine::JobState::Taken;
     NN_TEST_CHECK(!handle.IsLoadDone());
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x2001);
-    unit.loadJob.state = 0;
+    unit.loadJob.state = engine::JobState::None;
     NN_TEST_CHECK(!handle.IsLoadDone());
     // the second state instead of the status
     unit.flags04 = ResourceUnit::Flag04_SecondState;
-    unit.secondJob.state = 2;
+    unit.secondJob.state = engine::JobState::Queued;
     NN_TEST_CHECK(!handle.IsLoadDone());
-    unit.secondJob.state = engine::Job::State_Settling;
+    unit.secondJob.state = engine::JobState::Settling;
     NN_TEST_CHECK(handle.IsLoadDone());
     // a final handle is not done again; the ticket's pending job comes first
     handle.flags |= Handle::Flag_Done;
@@ -594,7 +594,7 @@ void TestSettled() {
     handle.flags &= static_cast<u8>(~Handle::Flag_Done);
     engine::PoolJob job{};
     handle.ticket.pJob = &job;
-    handle.ticket.state = engine::res::ResourceTicket::State_Pending;
+    handle.ticket.state = engine::JobTicketState::Pending;
     NN_TEST_CHECK(!handle.IsLoadDone());
     NN_TEST_CHECK(!handle.IsFailed());
     handle.ticket = {};
@@ -726,7 +726,7 @@ void TestUpdate() {
         Handle handle;
         Fixture::Hold(handle, f.units[3], 0);
         handle.status = 2;
-        f.units[3].loadJob.state = engine::Job::State_Done;
+        f.units[3].loadJob.state = engine::JobState::Done;
         f.units[3].status = ResourceUnit::Status_Ready;
         NN_TEST_CHECK(handle.Update());
         NN_TEST_CHECK(handle.status == Handle::Status_NoUnit);
@@ -994,7 +994,7 @@ void TestRequestLoad() {
         held.state = 1;
         g_pContexts[1] = &held;
         engine::JobThread threads[2] = {};   // the manager's threads: the second paused
-        threads[1].flags = engine::JobThread::Flag_Paused;
+        threads[1].flags = engine::JobThreadFlag::Paused;
         engine::JobThread* const pThreads[] = {&threads[0], &threads[1]};
         mgr.ppThreads = pThreads;
         mgr.threadCount = 1;
@@ -1015,7 +1015,7 @@ void TestRequestLoad() {
         ResetCounts();
         Fixture f;
         ResourceUnit& unit = f.units[1];
-        unit.loadJob.state = 3;
+        unit.loadJob.state = engine::JobState::Taken;
         unit.users = 1;
         g_pRequestUnit = &unit;
         g_RequestStatus = 2;
@@ -1593,11 +1593,11 @@ void TestWaitLoad() {
     nn::os::InitializeLightEvent(&job.doneEvent, true, nn::os::EventClearMode_ManualClear);
     handle.ticket.pJob = &job;
     handle.ticket.pQueue = &queue;
-    handle.ticket.state = engine::res::ResourceTicket::State_Pending;
+    handle.ticket.state = engine::JobTicketState::Pending;
     handle.pUnit = &unit;
     NN_TEST_CHECK(handle.WaitLoad());
     NN_TEST_CHECK(handle.ticket.pJob == nullptr && g_QueueLocks == 3 && g_JobRuns == 0 && f.paths[0][7] == '\0');
-    handle.ticket.state = 0;
+    handle.ticket.state = engine::JobTicketState::None;
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
     runner.Push(unit.secondJob);   // a loader thread runs the second job
     NN_TEST_CHECK(handle.WaitLoad());

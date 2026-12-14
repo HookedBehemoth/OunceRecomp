@@ -102,14 +102,13 @@ bool IsLoaderThread(const ResourceMgr* pMgr, uintptr_t thread) {
            thread <= reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsEnd);
 }
 
-u8 LoadByte(const u8& value) { return nn::os::AtomicRef<u8>(const_cast<u8&>(value)).load(nn::os::MemoryOrder_Relaxed); }
 s32 LoadWord(const s32& value) { return nn::os::AtomicRef<s32>(const_cast<s32&>(value)).load(nn::os::MemoryOrder_Relaxed); }
 
 /// A unit's load state that may still be settling: false while it is busy
-bool IsStateSettled(const u8& state) {
-    const u8 value = LoadByte(state);
-    if (value <= engine::Job::State_Done) return true;
-    if (value != engine::Job::State_Settling) return false;
+bool IsStateSettled(const engine::Job& job) {
+    const engine::JobState value = job.LoadState();
+    if (value <= engine::JobState::Done) return true;
+    if (value != engine::JobState::Settling) return false;
     nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     return true;
 }
@@ -215,11 +214,11 @@ ResourceUnit* UnitPool::Take() {
         const s32 index = static_cast<s32>(recycled.Pop(nullptr, true)) - 1;
         if (index >= 0) {
             ResourceUnit& unit = pUnits[static_cast<u32>(index) < static_cast<u32>(count) ? static_cast<u32>(index) : 0];
-            const u8 state = LoadByte(unit.releaseJob.state);
-            if (state > engine::Job::State_Done) {
-                if (state == engine::Job::State_Settling) {
+            const engine::JobState state = unit.releaseJob.LoadState();
+            if (state > engine::JobState::Done) {
+                if (state == engine::JobState::Settling) {
                     nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
-                } else if (state != engine::Job::State_Running || unit.releaseJob.pThread == nullptr ||
+                } else if (state != engine::JobState::Running || unit.releaseJob.pThread == nullptr ||
                            reinterpret_cast<uintptr_t>(unit.releaseJob.pThread) != GetCurrentThread()) {
                     nn::os::WaitLightEvent(&unit.releaseJob.doneEvent);
                 }
@@ -273,7 +272,7 @@ void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStat
 }
 
 bool Handle::IsTicketPending() const {
-    return ticket.pJob != nullptr && LoadWord(ticket.state) == ResourceTicket::State_Pending;
+    return ticket.pJob != nullptr && ticket.LoadState() == engine::JobTicketState::Pending;
 }
 
 bool Handle::IsUnitSettled() const {
@@ -283,15 +282,15 @@ bool Handle::IsUnitSettled() const {
     const ResourceUnit* pLoadUnit = pUnit;
     const bool isLoader = IsLoaderThread(pMgr, thread);
     if (pLoadUnit == nullptr) return true;
-    u8 state = LoadByte(pLoadUnit->loadJob.state);
-    if (state > engine::Job::State_Done) {
-        if (state != engine::Job::State_Settling) return false;
+    engine::JobState state = pLoadUnit->loadJob.LoadState();
+    if (state > engine::JobState::Done) {
+        if (state != engine::JobState::Settling) return false;
         nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         if (isLoader) return true;
-        state = LoadByte(pLoadUnit->loadJob.state);
+        state = pLoadUnit->loadJob.LoadState();
     }
-    if (isLoader || state == engine::Job::State_Done) return true;
-    if ((pLoadUnit->flags04 & ResourceUnit::Flag04_SecondState) != 0) return IsStateSettled(pLoadUnit->secondJob.state);
+    if (isLoader || state == engine::JobState::Done) return true;
+    if ((pLoadUnit->flags04 & ResourceUnit::Flag04_SecondState) != 0) return IsStateSettled(pLoadUnit->secondJob);
     return LoadWord(pLoadUnit->status) != ResourceUnit::Status_Reading;
 }
 
@@ -385,8 +384,8 @@ bool Handle::Update(UnitHeap* pHeap) {
     if (!IsUnitSettled()) return false;
     nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     bool isEnded = false;
-    if (LoadWord(ticket.state) == ResourceTicket::State_Failed ||
-        (pUnit != nullptr && LoadByte(pUnit->loadJob.state) == engine::Job::State_Done)) {
+    if (ticket.LoadState() == engine::JobTicketState::Failed ||
+        (pUnit != nullptr && pUnit->loadJob.LoadState() == engine::JobState::Done)) {
         status = Status_NoUnit;
         isEnded = true;
     } else if (static_cast<u32>(status - 5) < 9 || status == Status_NoUnit) {
@@ -524,7 +523,7 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
     bool isBlocked = false;
     if (pHold != nullptr && pHold->state == 1) {
         for (s32 i = 0; i < threadCount; ++i) {
-            if ((ppThreads[i]->flags & engine::JobThread::Flag_Paused) != 0) {
+            if (NN_UTIL_HAS_ANY(ppThreads[i]->flags, engine::JobThreadFlag::Paused)) {
                 isBlocked = true;
                 break;
             }

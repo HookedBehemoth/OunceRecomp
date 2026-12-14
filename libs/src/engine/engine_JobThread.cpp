@@ -14,12 +14,12 @@ namespace engine {
 
 void Job::Execute() {
     Invoke();
-    state = State_Running;
+    state = JobState::Running;
 }
 
 void Job::TellGroup() {
     if (pGroup == nullptr) return;
-    JobRunMessage::Info info = {tag, priority, static_cast<u8>(unk0a & Flag0a_Unk0)};
+    JobRunMessage::Info info = {tag, priority, static_cast<u8>(nn::util::ToUnderlying(runFlags & JobRunFlag::OnMarkedThread))};
     TellJobGroup(*pGroup, info);
 }
 
@@ -72,7 +72,7 @@ bool ResourceLoadGroup::Tell(JobRunMessage::Info& info) { return JobMemberGroup:
 void Job::Complete(JobDoneResult& result) {
     JobRunMessage::Info info = {tag};
     pRunListener = nullptr;
-    JobDoneMessage message = {s_JobDoneMessageVirtuals, static_cast<u8>((flags & Flag_Waited) != 0), this, &info};
+    JobDoneMessage message = {s_JobDoneMessageVirtuals, static_cast<u8>(NN_UTIL_HAS_ANY(flags, JobFlag::Waited)), this, &info};
     if (JobDoneListener* pListener = pDoneListener; pListener != nullptr) {
         pDoneListener = nullptr;
         pListener->Tell(result, message);
@@ -81,22 +81,22 @@ void Job::Complete(JobDoneResult& result) {
 
 void Job::Settle() {
     pThread = nullptr;
-    state = State_Finishing;
+    state = JobState::Finishing;
     Finish();
-    state = State_Settling;
-    if ((flags & Flag_Signals) != 0) {
-        flags &= static_cast<u8>(~Flag_Waited);
+    state = JobState::Settling;
+    if (NN_UTIL_HAS_ANY(flags, JobFlag::Signals)) {
+        flags = flags & ~JobFlag::Waited;
         nn::os::SignalLightEvent(&doneEvent);
     }
     nn::os::AtomicThreadFence(nn::os::MemoryOrder_Release);
-    flags |= Flag_Ran;
+    flags = flags | JobFlag::Ran;
 }
 
 void RunJobOnThread(Job& job, JobThread& thread) {
     JobQueue* pQueue = thread.pQueue;
     pQueue->Lock();
     job.pThread = &thread;
-    job.state = Job::State_Queued;
+    job.state = JobState::Queued;
     pQueue->Unlock();
     job.Execute();
     pQueue->Lock();
@@ -112,38 +112,38 @@ void RunJobOnThread(Job& job, JobThread& thread) {
 }
 
 void JobThread::Calc(u64 message) {
-    u8 threadFlags = flags;
-    if ((threadFlags & Flag_Paused) == 0) {
-        if (message == Message_Pause) {
-            flags = threadFlags | Flag_Paused;
+    JobThreadFlag threadFlags = flags;
+    if (!NN_UTIL_HAS_ANY(threadFlags, JobThreadFlag::Paused)) {
+        if (message == nn::util::ToUnderlying(JobThreadMessage::Pause)) {
+            flags = threadFlags | JobThreadFlag::Paused;
             nn::os::SignalLightEvent(&pauseEvent);
             return;
         }
     } else {
-        if (message != Message_Resume) return;
-        flags = threadFlags & static_cast<u8>(~Flag_Paused);
+        if (message != nn::util::ToUnderlying(JobThreadMessage::Resume)) return;
+        flags = threadFlags & ~JobThreadFlag::Paused;
         nn::os::SignalLightEvent(&pauseEvent);
         threadFlags = flags;
     }
 
-    constexpr u8 Flags_Looking = Flag_Calculating | Flag_TakesNoWake;
+    constexpr JobThreadFlag looking = JobThreadFlag::Calculating | JobThreadFlag::TakesNoWake;
     bool wakes = false;
     const s32 interval = yieldInterval;
     s32 untilYield = interval;
     JobQueue* pRunner = pQueue;
     u8 wakeLevel = 0xff;
-    flags = threadFlags | Flags_Looking;
+    flags = threadFlags | looking;
     for (;;) {
         u64 pending;
         if (!nn::os::TryPeekLightMessageQueue(&pending, &messages)) pending = 0;
-        if (pending == quitMessage || pending == Message_Pause) {
-            flags &= static_cast<u8>(~Flags_Looking);
+        if (pending == quitMessage || pending == nn::util::ToUnderlying(JobThreadMessage::Pause)) {
+            flags = flags & ~looking;
             break;
         }
 
         s32 partner = -1;
         pRunner->Lock();
-        flags &= static_cast<u8>(~Flag_TakesNoWake);
+        flags = flags & ~JobThreadFlag::TakesNoWake;
         nn::os::AtomicThreadFence(nn::os::MemoryOrder_SeqCst);
         if (static_cast<s32>(pRunner->queued.count) > 0) {
             Job* pTaken = nullptr;
@@ -154,12 +154,12 @@ void JobThread::Calc(u64 message) {
         }
         Job* pRunning = pJob;
         if (pRunning == nullptr) {
-            flags &= static_cast<u8>(~Flags_Looking);
+            flags = flags & ~looking;
             pRunner->Signal();
         } else {
-            flags |= Flag_Busy | Flag_TakesNoWake;
+            flags = flags | JobThreadFlag::Busy | JobThreadFlag::TakesNoWake;
             pRunning->pThread = this;
-            pJob->unk0a = static_cast<u8>((pJob->unk0a & ~Job::Flag0a_Unk0) | (unkd6 > 0 ? Job::Flag0a_Unk0 : 0));
+            pJob->runFlags = (pJob->runFlags & ~JobRunFlag::OnMarkedThread) | (marksJobs > 0 ? JobRunFlag::OnMarkedThread : JobRunFlag::None);
         }
         pRunner->Unlock();
         if (pRunning == nullptr) break;
@@ -185,14 +185,14 @@ void JobThread::Calc(u64 message) {
         pRunner->Lock();
         pRunner->OnJobRan(&wakes, pRan->priority, this);
         wakeLevel = static_cast<u8>(pRunner->level);
-        pRan->unk0a &= static_cast<u8>(~Job::Flag0a_Unk0);
+        pRan->runFlags = pRan->runFlags & ~JobRunFlag::OnMarkedThread;
         if ((result.isResubmitted & 1) == 0) pRan->Settle();
-        flags &= static_cast<u8>(~Flag_Busy);
+        flags = flags & ~JobThreadFlag::Busy;
         pRunner->Signal();
-        flags &= static_cast<u8>(~Flag_TakesNoWake);
+        flags = flags & ~JobThreadFlag::TakesNoWake;
         nn::os::AtomicThreadFence(nn::os::MemoryOrder_SeqCst);
         const u32 left = pRunner->queued.count;
-        flags = left != 0 ? static_cast<u8>(flags | Flag_TakesNoWake) : static_cast<u8>(flags & ~Flags_Looking);
+        flags = left != 0 ? flags | JobThreadFlag::TakesNoWake : flags & ~looking;
         pRunner->Unlock();
         if (left == 0) break;
 
@@ -207,11 +207,11 @@ void JobThread::Calc(u64 message) {
         }
     }
     if (wakes) pRunner->WakeThreads(static_cast<s8>(wakeLevel), this);
-    flags &= static_cast<u8>(~Flags_Looking);
+    flags = flags & ~looking;
 }
 
 void ResourceThread::Calc(u64 message) {
-    if (message == Message_Physics) {
+    if (message == nn::util::ToUnderlying(JobThreadMessage::Physics)) {
         static_cast<const PhysicsSystem*>(pPhysicsSystem)->pUnk10->TellResourceThread();
         nn::os::SignalLightEvent(&physicsEvent);
         return;

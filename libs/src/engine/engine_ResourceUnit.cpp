@@ -31,8 +31,6 @@ const engine::JobThread* GetCurrentThread() {
     return reinterpret_cast<const engine::JobThread*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
 }
 
-u8 LoadByte(const u8& value) { return nn::os::AtomicRef<u8>(const_cast<u8&>(value)).load(nn::os::MemoryOrder_Relaxed); }
-
 /// The main thread's urgent queued jobs (priority 7 and above) waited for and run there, then a unit taken
 ResourceUnit* TakeAfterUrgentJobs(ResourceMgr& mgr) {
     engine::JobQueue* pQueue = mgr.pMainThread->pQueue;
@@ -77,7 +75,7 @@ ResourceUnit* ResourceMgr::AllocateUnit(const UnitAllocArg& arg) {
             clear.pVirtuals = engine::s_JobArgVirtuals;
             clear.signals = 1;
             clear.isWaited = 1;
-            clear.unk0a = 0;
+            clear.pairsThread = 0;
             clear.priority = 0xc;
             clear.pThread = pLoadThread;
             clear.pQueue = nullptr;
@@ -248,7 +246,7 @@ void ResourceUnit::QueueRelease(engine::JobDoneResult& result, const engine::Job
     arg.pVirtuals = s_LoadJobArgVirtuals;
     arg.signals = 1;
     arg.isWaited = 0;
-    arg.unk0a = 0;
+    arg.pairsThread = 0;
     arg.priority = 0xd;
     arg.pThread = pMgr->pLoadThread;
     arg.pQueue = nullptr;
@@ -269,9 +267,9 @@ void ResourceUnit::RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue*
     if (newPriority <= priority) return;
     priority = newPriority;
     if (newPriority > 4) return;
-    const u8 state = LoadByte(loadJob.state);
-    if (state <= engine::Job::State_Done) return;
-    if (state == engine::Job::State_Settling) {
+    const engine::JobState state = loadJob.LoadState();
+    if (state <= engine::JobState::Done) return;
+    if (state == engine::JobState::Settling) {
         nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         return;
     }
@@ -335,10 +333,10 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
     pQueue->Lock();
     if (nn::os::AtomicRef<s32>(secondJobUsers).fetch_add(1, nn::os::MemoryOrder_Relaxed) == 0) {
         if (!isLoaded) nn::os::WaitLightEvent(&loadJob.doneEvent);
-        const u8 state = LoadByte(secondJob.state);
+        const engine::JobState state = secondJob.LoadState();
         bool isFree = true;
-        if (state > engine::Job::State_Done) {
-            if (state == engine::Job::State_Settling) {
+        if (state > engine::JobState::Done) {
+            if (state == engine::JobState::Settling) {
                 nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
             } else {
                 isFree = secondJob.IsRunningHere();
@@ -354,7 +352,7 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
             arg.pVirtuals = engine::s_JobArgVirtuals;
             arg.signals = 1;
             arg.isWaited = 0;
-            arg.unk0a = static_cast<u8>((flags0c >> 22) & 1);
+            arg.pairsThread = static_cast<u8>((flags0c >> 22) & 1);
             arg.priority = newPriority;
             arg.pThread = nullptr;
             arg.pQueue = pQueue;
@@ -394,20 +392,20 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
     if ((unit.flags0c & ResourceUnit::Flag0c_Dropped) == 0) {
         if (request.isOwned == 1) {
             // an owned load takes only a settled unit
-            u8 state = LoadByte(unit.loadJob.state);
-            if (state > engine::Job::State_Done) {
-                if (state != engine::Job::State_Settling) {
+            engine::JobState state = unit.loadJob.LoadState();
+            if (state > engine::JobState::Done) {
+                if (state != engine::JobState::Settling) {
                     nn::os::UnlockMutex(&s_UnitTreeMutex);
                     return Handle::Status_Busy;
                 }
                 nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
-                state = LoadByte(unit.loadJob.state);
+                state = unit.loadJob.LoadState();
             }
-            if (state != engine::Job::State_Done) {
+            if (state != engine::JobState::Done) {
                 if ((unit.flags04 & ResourceUnit::Flag04_SecondState) != 0) {
-                    const u8 secondState = LoadByte(unit.secondJob.state);
-                    if (secondState > engine::Job::State_Done) {
-                        if (secondState != engine::Job::State_Settling) {
+                    const engine::JobState secondState = unit.secondJob.LoadState();
+                    if (secondState > engine::JobState::Done) {
+                        if (secondState != engine::JobState::Settling) {
                             nn::os::UnlockMutex(&s_UnitTreeMutex);
                             return Handle::Status_Busy;
                         }
@@ -633,7 +631,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     jobArg.pVirtuals = engine::s_JobArgVirtuals;
     jobArg.signals = 1;
     jobArg.isWaited = 0;
-    jobArg.unk0a = 0;
+    jobArg.pairsThread = 0;
     jobArg.priority = jobPriority;
     jobArg.pThread = pOwner->pLoadThread;
     jobArg.pQueue = nullptr;
@@ -675,7 +673,7 @@ void ResourceMgr::SubmitUnloads() {
     arg.pVirtuals = engine::s_JobArgVirtuals;
     arg.signals = 1;
     arg.isWaited = 0;
-    arg.unk0a = 0;
+    arg.pairsThread = 0;
     arg.priority = kUnloadPriority;
     arg.pThread = pLoadThread;
     arg.pQueue = nullptr;
@@ -701,9 +699,9 @@ void ResourceMgr::SubmitUnloads() {
         }
         nn::os::UnlockMutex(&takenMutex);
         ResourceUnit& unit = units.pUnits[static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0];
-        const u8 state = LoadByte(unit.secondJob.state);
-        if (state > engine::Job::State_Done) {
-            if (state == engine::Job::State_Settling) {
+        const engine::JobState state = unit.secondJob.LoadState();
+        if (state > engine::JobState::Done) {
+            if (state == engine::JobState::Settling) {
                 nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
             } else if (!unit.secondJob.IsRunningHere()) {
                 unloadUnits.Push(number, true);

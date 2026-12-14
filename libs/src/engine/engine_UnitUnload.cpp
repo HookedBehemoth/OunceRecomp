@@ -17,8 +17,6 @@ namespace {
 constexpr s32 kHeapAlignment = 8;
 constexpr u8 kCancelRunning = 2;   // CancelJob's answer for a job that runs (it was not taken off)
 
-u8 LoadByte(const u8& value) { return nn::os::AtomicRef<u8>(const_cast<u8&>(value)).load(nn::os::MemoryOrder_Relaxed); }
-
 /// A resource that is set up once made (the factory's kind with Flag04_SetUp)
 bool IsSetUpKind(const ResourceUnit& unit) {
     return (unit.flags0c & ResourceUnit::Flag0c_NeedsSetUp) != 0 && (unit.flags04 & ResourceUnit::Flag04_SetUp) != 0;
@@ -105,7 +103,7 @@ bool ResourceUnit::UnloadResource() {
     engine::WaitJob(loadJob);
     pPackResource = nullptr;
     packHandle.Unload();
-    if (LoadByte(loadJob.state) != engine::Job::State_Done) {
+    if (loadJob.LoadState() != engine::JobState::Done) {
         if (secondJob.pQueue != nullptr && static_cast<u8>(CancelJob(secondJob.pQueue, &secondJob, false)) == kCancelRunning) {
             s_pResourceMgr->CacheUnit(*this);
             return false;
@@ -182,7 +180,7 @@ bool ResourceUnit::Teardown() {
         }
         switch (status) {
         case Status_None:
-            if (LoadByte(loadJob.state) != engine::Job::State_Done) break;
+            if (loadJob.LoadState() != engine::JobState::Done) break;
             unk06 &= 0xfe;
             settle = Settle::Release;
             break;
@@ -228,7 +226,7 @@ bool ResourceUnit::Teardown() {
         engine::WaitJob(loadJob);
         pPackResource = nullptr;
         packHandle.Unload();
-        if (LoadByte(loadJob.state) == engine::Job::State_Done) {
+        if (loadJob.LoadState() == engine::JobState::Done) {
             settle = Settle::Clear;
         } else {
             if (secondJob.pQueue != nullptr && static_cast<u8>(CancelJob(secondJob.pQueue, &secondJob, false)) == kCancelRunning) {

@@ -37,34 +37,34 @@ u8 GetNextThreshold(const sead::Buffer<JobLevel>& levels, s8 level) {
 
 }  // namespace
 
-bool Job::IsRunningHere() const { return pThread != nullptr && state == State_Running && pThread == GetCurrentThread(); }
+bool Job::IsRunningHere() const { return pThread != nullptr && state == JobState::Running && pThread == GetCurrentThread(); }
 
 bool QueueJob(Job& job, JobArg& arg) {
     if (arg.pThread == nullptr && arg.pQueue == nullptr) return false;
-    const u8 state = nn::os::AtomicRef<u8>(job.state).load(nn::os::MemoryOrder_Relaxed);
-    if (state < Job::State_Queued || state == Job::State_Settling) {
-        if (state == Job::State_Settling) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
+    const JobState state = job.LoadState();
+    if (state < JobState::Queued || state == JobState::Settling) {
+        if (state == JobState::Settling) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         // (a settled job whose runner has not marked it ran: its queue's lock taken and let go)
         JobQueue* pRunner = job.pQueue;
-        if ((job.flags & Job::Flag_Ran) == 0 && pRunner != nullptr) {
+        if (!NN_UTIL_HAS_ANY(job.flags, JobFlag::Ran) && pRunner != nullptr) {
             pRunner->Lock();
             pRunner->Unlock();
         }
-    } else if (state != Job::State_Running || job.pThread == nullptr || job.pThread != GetCurrentThread()) {
+    } else if (state != JobState::Running || job.pThread == nullptr || job.pThread != GetCurrentThread()) {
         return false;
     }
 
-    u8 flags = job.flags;
+    JobFlag flags = job.flags;
     if (arg.isWaited == 1 || arg.signals == 1) {
-        flags |= Job::Flag_Signals;
+        flags = flags | JobFlag::Signals;
     } else {
-        flags &= static_cast<u8>(~Job::Flag_Signals);
+        flags = flags & ~JobFlag::Signals;
     }
     job.flags = flags;
-    job.flags = static_cast<u8>((flags & ~Job::Flag_Synchronous) | (arg.isWaited << 1));
-    job.flags = static_cast<u8>((job.flags & ~Job::Flag_Unk10) | (arg.unk0a << 4));
+    job.flags = (flags & ~JobFlag::Synchronous) | static_cast<JobFlag>(arg.isWaited << 1);
+    job.flags = (job.flags & ~JobFlag::Paired) | static_cast<JobFlag>(arg.pairsThread << 4);
     if (job.queueNode.isLinked()) return false;
-    if ((flags & Job::Flag_Signals) != 0) nn::os::ClearLightEvent(&job.doneEvent);
+    if (NN_UTIL_HAS_ANY(flags, JobFlag::Signals)) nn::os::ClearLightEvent(&job.doneEvent);
     job.pQueue = arg.pQueue;
     if (job.pQueue == nullptr) {
         job.pQueue = arg.pThread->pQueue;
@@ -75,14 +75,14 @@ bool QueueJob(Job& job, JobArg& arg) {
     job.pRunListener = arg.pRunListener;
     job.pDoneListener = arg.pDoneListener;
     job.pName = arg.pName;
-    job.flags &= static_cast<u8>(~Job::Flag_Ran);
+    job.flags = job.flags & ~JobFlag::Ran;
     job.Fill(arg);
 
     if (arg.isWaited == 1) {
         // submitted by one of its queue's threads: run here
         JobQueue& queue = *job.pQueue;
         const JobThread* pCurrent = GetCurrentThread();
-        if ((queue.flags & JobQueue::Flag_GuardsThreads) != 0) queue.Lock();
+        if (NN_UTIL_HAS_ANY(queue.flags, JobQueueFlag::GuardsThreads)) queue.Lock();
         JobThread* pRunner = nullptr;
         for (JobThread* pThread : queue.threads) {
             if (pThread == pCurrent) {
@@ -90,7 +90,7 @@ bool QueueJob(Job& job, JobArg& arg) {
                 break;
             }
         }
-        if ((queue.flags & JobQueue::Flag_GuardsThreads) != 0) queue.Unlock();
+        if (NN_UTIL_HAS_ANY(queue.flags, JobQueueFlag::GuardsThreads)) queue.Unlock();
         if (pRunner != nullptr) {
             RunJobOnThread(job, *pRunner);
             return true;
@@ -105,10 +105,10 @@ bool QueueJob(Job& job, JobArg& arg) {
 bool JobEvent::TimedWait(nn::os::Tick ticks) { return nn::os::TimedWaitLightEvent(&event, nn::os::ConvertToTimeSpan(ticks)); }
 
 bool JobThread::IsWakeable() const {
-    if ((flags & Flag_TakesNoWake) != 0) return false;
+    if (NN_UTIL_HAS_ANY(flags, JobThreadFlag::TakesNoWake)) return false;
     u64 message;
     if (!nn::os::TryPeekLightMessageQueue(&message, &messages)) message = 0;
-    const bool isWakePending = message >= Message_Wake && message <= 3;
+    const bool isWakePending = message >= nn::util::ToUnderlying(JobThreadMessage::Wake) && message <= 3;
     return !isWakePending && message != quitMessage;
 }
 
@@ -143,9 +143,9 @@ bool JobQueue::Push(const JobPush& push) {
     }
     JobSlot& slot = slots[slotIndex];
     if (slot.pHead == nullptr) slot.pHead = pJob;
-    pJob->state = Job::State_Queued;
+    pJob->state = JobState::Queued;
     if (count == 0) nn::os::ClearLightEvent(&idleEvent);
-    if (frontPriority != priority && (flags & Flag_MovesLevel) != 0) MoveLevel(nullptr, 1);
+    if (frontPriority != priority && NN_UTIL_HAS_ANY(flags, JobQueueFlag::MovesLevel)) MoveLevel(nullptr, 1);
     const s8 threadLevel = level;
     Unlock();
     WakeThreads(threadLevel, GetCurrentThread());
@@ -200,18 +200,18 @@ void JobQueue::WakeThread(JobThread* pThread, s32 index, const JobThread* pExcep
     // (a thread not in the list: its state read at index -1, as the game)
     if (pThread == pExcept || threadStates[index]->isActive != 1) return;
     while (pThread->IsWakeable()) {
-        if (pThread->SendMessage(JobThread::Message_Wake, 1)) return;
+        if (pThread->SendMessage(nn::util::ToUnderlying(JobThreadMessage::Wake), 1)) return;
         nn::os::YieldThread();
         if ((threadStates[index]->isActive & 1) == 0) return;
     }
 }
 
 void JobQueue::WakeThreadAt(u32 index, const JobThread* pExcept) {
-    if ((flags & Flag_GuardsThreads) != 0) Lock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Lock();
     if (index < static_cast<u32>(threads.mSize)) {
         if (JobThread* pThread = threads[index]; pThread != nullptr) WakeThread(pThread, index, pExcept);
     }
-    if ((flags & Flag_GuardsThreads) != 0) Unlock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Unlock();
 }
 
 void JobQueue::Unpair(JobThreadState& state) {
@@ -223,24 +223,24 @@ void JobQueue::Unpair(JobThreadState& state) {
 }
 
 void JobQueue::TakeJob(Job** ppJob, const JobThread* pThread) {
-    if ((flags & Flag_MovesLevel) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::MovesLevel)) {
         const JobThreadState& state = *threadStates[IndexOfThread(pThread)];
         if (state.level != static_cast<u8>(level) || (state.isActive & 1) == 0) return;
     }
-    if ((flags & Flag_GuardsThreads) != 0) Lock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Lock();
     bool isBusy = false;
     for (const JobThread* pListed : threads) {
-        if ((pListed->flags & JobThread::Flag_Busy) != 0) {
+        if (NN_UTIL_HAS_ANY(pListed->flags, JobThreadFlag::Busy)) {
             isBusy = true;
             break;
         }
     }
-    if ((flags & Flag_GuardsThreads) != 0) Unlock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Unlock();
 
     if (queued.count != 0 || isBusy) {
         for (s32 i = slots.mSize - 1; i >= 0; --i) {
             JobSlot& slot = slots[i];
-            if ((slot.flags & JobSlot::Flag_Held) != 0 || slot.pHead == nullptr) continue;
+            if (NN_UTIL_HAS_ANY(slot.flags, JobSlotFlag::Held) || slot.pHead == nullptr) continue;
             // (the slot's first: the game's queues have no picker, pPicker)
             Job* pJob = slot.pHead;
             if (queued.count == 0 && !isBusy) break;
@@ -257,7 +257,7 @@ void JobQueue::TakeJob(Job** ppJob, const JobThread* pThread) {
                 break;
             }
             queued.erase(pJob);
-            pJob->state = Job::State_Taken;
+            pJob->state = JobState::Taken;
             return;
         }
         if (queued.count != 0 || isBusy) return;
@@ -266,10 +266,10 @@ void JobQueue::TakeJob(Job** ppJob, const JobThread* pThread) {
 }
 
 void JobQueue::OnJobTaken(bool* pMoved, s32* pPartner, Job* pJob, const JobThread* pThread) {
-    if ((flags & Flag_MovesLevel) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, JobQueueFlag::MovesLevel)) return;
     if (pJob != nullptr) {
         JobThreadState& state = *threadStates[IndexOfThread(pThread)];
-        if ((pJob->flags & Job::Flag_Unk10) == 0) {
+        if (!NN_UTIL_HAS_ANY(pJob->flags, JobFlag::Paired)) {
             if (state.isPaired == 1) Unpair(state);
         } else if ((state.isPaired & 1) == 0 && state.partner >= 0) {
             state.isActive = 1;
@@ -286,19 +286,19 @@ void JobQueue::OnJobTaken(bool* pMoved, s32* pPartner, Job* pJob, const JobThrea
 }
 
 void JobQueue::OnJobRan(bool* pMoved, u8 priority, const JobThread* pThread) {
-    if ((flags & Flag_MovesLevel) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, JobQueueFlag::MovesLevel)) {
         if (pMoved != nullptr) *pMoved = false;
         return;
     }
     JobThreadState& state = *threadStates[IndexOfThread(pThread)];
     const Job* pFront = Front();
-    if ((pFront == nullptr || (pFront->flags & Job::Flag_Unk10) == 0) && state.isPaired == 1) Unpair(state);
+    if ((pFront == nullptr || !NN_UTIL_HAS_ANY(pFront->flags, JobFlag::Paired)) && state.isPaired == 1) Unpair(state);
     JobLevel& threadLevel = levels.get(state.level);
     if (threadLevel.threshold == priority) {
         // the highest priority its threads run (the game's thread visitor)
         bool isRunning = false;
         s32 highest = -1;
-        for (const sead::Buffer<JobThread*>* pThreads : {&threadLevel.threads, &threadLevel.unk10}) {
+        for (const sead::Buffer<JobThread*>* pThreads : {&threadLevel.threads, &threadLevel.alsoWoken}) {
             for (const JobThread* pListed : *pThreads) {
                 if (pListed->pJob == nullptr) continue;
                 isRunning = true;
@@ -312,29 +312,29 @@ void JobQueue::OnJobRan(bool* pMoved, u8 priority, const JobThread* pThread) {
 
 void JobQueue::WakeThreads(s8 threadLevel, const JobThread* pExcept) {
     JobLevel& threadsLevel = levels.get(threadLevel);
-    if ((flags & Flag_GuardsThreads) != 0) Lock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Lock();
     for (JobThread* pThread : threadsLevel.threads) WakeThread(pThread, pExcept);
-    for (JobThread* pThread : threadsLevel.unk10) WakeThread(pThread, pExcept);
-    if ((flags & Flag_GuardsThreads) != 0) Unlock();
+    for (JobThread* pThread : threadsLevel.alsoWoken) WakeThread(pThread, pExcept);
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Unlock();
 }
 
 void JobQueue::Signal() {
     Lock();
-    if ((flags & Flag_GuardsThreads) != 0) Lock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Lock();
     bool isBusy = false;
     for (const JobThread* pThread : threads) {
-        if ((pThread->flags & JobThread::Flag_Busy) != 0) {
+        if (NN_UTIL_HAS_ANY(pThread->flags, JobThreadFlag::Busy)) {
             isBusy = true;
             break;
         }
     }
-    if ((flags & Flag_GuardsThreads) != 0) Unlock();
+    if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Unlock();
     if (queued.count != 0) isBusy = true;
     if (!isBusy) nn::os::SignalLightEvent(&idleEvent);
 
     for (JobSlot& slot : slots) {
         const u8 slotPriority = static_cast<u8>(&slot - slots.begin());
-        if ((flags & Flag_GuardsThreads) != 0) Lock();
+        if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Lock();
         Lock();
         bool isRunning = false;
         for (const JobThread* pThread : threads) {
@@ -344,7 +344,7 @@ void JobQueue::Signal() {
             }
         }
         Unlock();
-        if ((flags & Flag_GuardsThreads) != 0) Unlock();
+        if (NN_UTIL_HAS_ANY(flags, JobQueueFlag::GuardsThreads)) Unlock();
         if (!isRunning && slot.pHead == nullptr) nn::os::SignalLightEvent(&slot.event);
     }
     Unlock();
@@ -369,7 +369,7 @@ PoolJob* JobPool::Take() {
     PoolJob* pJob = nullptr;
     for (;;) {
         for (PoolJob* pListed : List(side)) {
-            if ((pListed->flags & Job::Flag_Ran) != 0) {
+            if (NN_UTIL_HAS_ANY(pListed->flags, JobFlag::Ran)) {
                 pJob = pListed;
                 break;
             }
@@ -403,7 +403,7 @@ void SubmitJob(JobPool* pPool, JobSubmit& submit) {
             pQueue->Lock();
             ++pTicket->waiters;
             pQueue->Unlock();
-            pTicket->state = JobTicket::State_Pending;
+            pTicket->state = engine::JobTicketState::Pending;
             pJob->pTicket = pTicket;
         }
     }
@@ -425,7 +425,7 @@ void JobQueue::UnlockOwn() { nn::os::UnlockMutex(&mutex); }
 
 bool JobThread::SendThreadMessage(u64 message, s32 blockType) {
     if (message == 0) return false;
-    if (state == State_Quitting || state == State_Terminated || message == quitMessage) return false;
+    if (state == JobThreadRunState::Quitting || state == JobThreadRunState::Terminated || message == quitMessage) return false;
     if (blockType != 0) return nn::os::TrySendLightMessageQueue(&messages, message);
     nn::os::SendLightMessageQueue(&messages, message);
     return true;

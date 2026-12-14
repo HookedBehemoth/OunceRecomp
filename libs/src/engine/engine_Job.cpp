@@ -14,15 +14,15 @@ void WaitJob(Job& job) {
     JobQueue* pQueue = job.pQueue;
     if (pQueue == nullptr) return;
     pQueue->Lock();
-    const u8 state = nn::os::AtomicRef<u8>(job.state).load(nn::os::MemoryOrder_Relaxed);
-    if (state == Job::State_Settling) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
-    if (state <= Job::State_Done || state == Job::State_Settling) {
+    const JobState state = job.LoadState();
+    if (state == JobState::Settling) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
+    if (state <= JobState::Done || state == JobState::Settling) {
         pQueue->Unlock();
         return;
     }
-    if (state != Job::State_Queued) {
+    if (state != JobState::Queued) {
         nn::os::ClearLightEvent(&job.doneEvent);
-        job.flags |= Job::Flag_Signals | Job::Flag_Waited;
+        job.flags = job.flags | JobFlag::Signals | JobFlag::Waited;
         pQueue->Unlock();
         nn::os::WaitLightEvent(&job.doneEvent);
         return;
@@ -48,13 +48,13 @@ void WaitJob(Job& job) {
     JobQueue* pRunner = job.pQueue;
     pRunner->Lock();
     job.RunQueued();
-    job.state = Job::State_Done;
-    if ((job.flags & Job::Flag_Signals) != 0) {
-        job.flags &= static_cast<u8>(~Job::Flag_Waited);
+    job.state = JobState::Done;
+    if (NN_UTIL_HAS_ANY(job.flags, JobFlag::Signals)) {
+        job.flags = job.flags & ~JobFlag::Waited;
         nn::os::SignalLightEvent(&job.doneEvent);
     }
     nn::os::AtomicThreadFence(nn::os::MemoryOrder_Release);
-    job.flags |= Job::Flag_Ran;
+    job.flags = job.flags | JobFlag::Ran;
     pRunner->Unlock();
     pQueue->Signal();
     if (!wasFirst) {
@@ -62,7 +62,7 @@ void WaitJob(Job& job) {
         return;
     }
     bool moved = false;
-    if ((pQueue->flags & JobQueue::Flag_MovesLevel) != 0) pQueue->MoveLevel(&moved, 2);
+    if (NN_UTIL_HAS_ANY(pQueue->flags, JobQueueFlag::MovesLevel)) pQueue->MoveLevel(&moved, 2);
     const s8 threadLevel = pQueue->level;
     pQueue->Unlock();
     if (moved) {
@@ -81,9 +81,9 @@ void PoolJob::Release() {
     JobQueue* pRunner = pQueue;
     pRunner->Lock();
     if (pTicket != nullptr) {
-        const s32 ticketState = nn::os::AtomicRef<s32>(pTicket->state).load(nn::os::MemoryOrder_Relaxed);
-        if (ticketState == JobTicket::State_Done) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
-        if (ticketState == JobTicket::State_Done || ticketState == JobTicket::State_Failed) {
+        const JobTicketState ticketState = pTicket->LoadState();
+        if (ticketState == engine::JobTicketState::Done) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
+        if (ticketState == engine::JobTicketState::Done || ticketState == engine::JobTicketState::Failed) {
             JobPool* pOwner = pPool;
             pTicket = nullptr;
             if (pOwner != nullptr) pOwner->Return(*this);
@@ -96,7 +96,7 @@ void PoolJob::Release() {
 
 void PoolJob::SettleTicket() {
     if (pTicket != nullptr) {
-        pTicket->state = JobTicket::State_Done;
+        pTicket->state = engine::JobTicketState::Done;
     } else if (pPool != nullptr) {
         pPool->Return(*this);
     }
