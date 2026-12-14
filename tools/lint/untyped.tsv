@@ -4,7 +4,7 @@ libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
 libs/include/agl/agl_DisplayFrame.h	0	1	0
-libs/include/agl/agl_Draw.h	54	1	0
+libs/include/agl/agl_Draw.h	53	1	0
 libs/include/agl/agl_DrawContext.h	9	2	6
 libs/include/agl/agl_DrawHolder.h	6	1	32
 libs/include/agl/agl_DrawRecord.h	8	6	3
@@ -95,7 +95,7 @@ libs/include/gsys/gsys_FoliageRes.h	9	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
 libs/include/gsys/gsys_GameLayer3D.h	2	62	0
-libs/include/gsys/gsys_GameScene.h	1	49	0
+libs/include/gsys/gsys_GameScene.h	1	43	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	32	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
@@ -111,7 +111,7 @@ libs/include/gsys/gsys_ModelGroup.h	8	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
-libs/include/gsys/gsys_ModelUnit.h	70	3	11
+libs/include/gsys/gsys_ModelUnit.h	69	3	11
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PipelineListener.h	2	1	1
 libs/include/gsys/gsys_PointerRing.h	2	0	1
@@ -168,9 +168,9 @@ libs/include/nn/g3d/g3d_MaterialObj.h	0	4	1
 libs/include/nn/g3d/g3d_MemoryBlock.h	0	1	0
 libs/include/nn/g3d/g3d_ModelObj.h	0	3	0
 libs/include/nn/g3d/g3d_ResShaderParam.h	0	24	0
-libs/include/nn/g3d/g3d_ShapeObj.h	13	2	15
+libs/include/nn/g3d/g3d_ShapeObj.h	13	2	12
 libs/include/nn/g3d/g3d_SkeletalAnimBlender.h	0	1	4
-libs/include/nn/g3d/g3d_SkeletonObj.h	2	2	1
+libs/include/nn/g3d/g3d_SkeletonObj.h	2	2	0
 libs/include/nn/gfx/gfx_Buffer.h	0	0	1
 libs/include/nn/gfx/gfx_CommandBuffer.h	2	12	0
 libs/include/nn/gfx/gfx_Device.h	0	0	2
@@ -420,7 +420,7 @@ libs/src/gsys/gsys_RenderPipelineBuild.cpp	64	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
-libs/src/gsys/gsys_RenderPipelineGroups.cpp	3	0	0
+libs/src/gsys/gsys_RenderPipelineGroups.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineView.cpp	5	0	0
 libs/src/gsys/gsys_RenderPipelineViewWork.cpp	1	0	0
 libs/src/gsys/gsys_Reprojection.cpp	2	0	0
