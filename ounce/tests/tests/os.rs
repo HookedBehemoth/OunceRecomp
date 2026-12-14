@@ -464,7 +464,7 @@ fn multiwait_scan_libs_reads() {
     let blocking = Regex::new(r"\b(Futex\w*|SleepNs|LockWord\w*|LockMutex|Wait\w*Impl|nanosleep|clock_nanosleep|sched_yield|os_yield|syscall)\s*\(").unwrap();
     for (f, file) in LIBS_SCAN_READS {
         let src = read(file);
-        let body = block(&src, &format!("{f}(const void*"));
+        let body = block(&src, &format!("{f}(const "));
         assert!(!blocking.is_match(body), "{f} ({file}) can block: {body}");
         assert!(blocking.is_match(&body.replacen('{', "{ detail::FutexWait(nullptr, 0);", 1)), "the check missed a futex wait in {f}");
     }
