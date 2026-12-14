@@ -110,7 +110,7 @@ ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource, c
     ModelInitRecord record;
     record.pRes = pRes;
     record.viewCount = group.viewCount;
-    record.copyCount = group.copyCount;
+    record.copyCount = static_cast<s8>(group.copyCount);   // signed, as the game reads it: NoCopies is -1, keep them
     record.pAnim = nullptr;
     record.autoAnims = 1;
     // (the game also puts ModelGroupFlag::UnitRecordFlag at +0x19, which model_unit_init does not read)
