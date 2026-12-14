@@ -139,7 +139,7 @@ void SystemTask::Prepare() {
     pNewSettings->Construct();
     pSettings = pNewSettings;
     pNewSettings->Initialize(pHeaps[primaryHeap]);
-    pSettings->taskSetting619 = setting619;
+    pSettings->lateLayerWorker = lateLayerWorker;
     pSettings->flags &= ~SystemSettingsFlag::Bit6;
     auto* const pNewDisplay = static_cast<DisplaySettings*>(agl::detail::AllocHeapMemory(pHeap, sizeof(DisplaySettings), kAlignment));
     detail::ConstructDisplaySettings(pNewDisplay);

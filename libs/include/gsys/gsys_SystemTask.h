@@ -38,7 +38,7 @@ struct SystemSettings {
     u8 reserved000[8];
     SystemSettingsFlag flags;           // +0x008
     u8 reserved00c[0x4d8 - 0xc];
-    s32 taskSetting619;                 // +0x4d8: the system task's +0x619; the worker that takes the first layers last
+    s32 lateLayerWorker;                // +0x4d8: the worker that takes the first layers last (the system task's)
     s32 firstLayersTaken;               // +0x4dc
     s32 secondLayersTaken;              // +0x4e0
     u8 reserved4e4[4];
@@ -61,7 +61,7 @@ struct SystemSettings {
     GUEST_CALL(gsys_system_settings_init) void Initialize(sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(SystemSettings, flags) == 0x8);
-static_assert(NN_OFFSETOF(SystemSettings, taskSetting619) == 0x4d8);
+static_assert(NN_OFFSETOF(SystemSettings, lateLayerWorker) == 0x4d8);
 static_assert(NN_OFFSETOF(SystemSettings, firstLayerCount) == 0x4e8);
 static_assert(NN_OFFSETOF(SystemSettings, ppFirstLayers) == 0x4f0);
 static_assert(NN_OFFSETOF(SystemSettings, secondLayerCount) == 0x4f8);
@@ -115,7 +115,7 @@ struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
     f32 unitScale;                      // +0x610: s_UnitScale
     u8 reserved614[4];
     s8 controllerIndex;                 // +0x618: the layer renderer's controller (-1: none)
-    s8 setting619;                      // +0x619: SystemSettings::taskSetting619
+    s8 lateLayerWorker;                 // +0x619: the worker that takes the first layers last (SystemSettings')
     u8 reserved61a[2];
     SystemTaskFlag flags;               // +0x61c
     SystemTaskHostPc hostPc;            // +0x61d

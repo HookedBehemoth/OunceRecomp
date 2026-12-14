@@ -81,7 +81,7 @@ void SystemSettings::RunSecondLayerJobs() {
 }
 
 void SystemSettings::RunLayerJobs() {
-    if (taskSetting619 != static_cast<s32>(engine::WorkerIndex())) RunFirstLayerJobs();
+    if (lateLayerWorker != static_cast<s32>(engine::WorkerIndex())) RunFirstLayerJobs();
     RunSecondLayerJobs();
     RunFirstLayerJobs();
 }
