@@ -302,6 +302,83 @@ MatrixRowMajor4x3f MatrixMultiplyFusedWLast(const MatrixRowMajor4x3f& a, const M
     return out;
 }
 
+Float4 MatrixRowMajor4x3f::ToQuaternion() const {
+    const f32 sum01 = m[1][1] + m[0][0];
+    const f32 sum12 = m[2][2] + m[1][1];
+    const f32 sum02 = m[2][2] + m[0][0];
+    const f32 ww = Fma(sum01 + m[2][2], 0.25f, 0.25f);
+    const f32 xx = Fma(-sum12, 0.5f, ww);
+    const f32 yy = Fma(-sum02, 0.5f, ww);
+    const f32 zz = Fma(-sum01, 0.5f, ww);
+    const auto fromW = [&] {
+        const f32 w = nn::util::math::sqrt(ww);
+        const f32 f = 0.25f / w;
+        return Float4{(m[2][1] - m[1][2]) * f, (m[0][2] - m[2][0]) * f, (m[1][0] - m[0][1]) * f, w};
+    };
+    const auto fromX = [&] {
+        const f32 x = nn::util::math::sqrt(xx);
+        const f32 f = 0.25f / x;
+        return Float4{x, (m[1][0] + m[0][1]) * f, (m[2][0] + m[0][2]) * f, (m[2][1] - m[1][2]) * f};
+    };
+    const auto fromY = [&] {
+        const f32 y = nn::util::math::sqrt(yy);
+        const f32 f = 0.25f / y;
+        return Float4{(m[0][1] + m[1][0]) * f, y, (m[2][1] + m[1][2]) * f, (m[0][2] - m[2][0]) * f};
+    };
+    const auto fromZ = [&] {
+        const f32 z = nn::util::math::sqrt(zz);
+        const f32 f = 0.25f / z;
+        return Float4{(m[0][2] + m[2][0]) * f, (m[1][2] + m[2][1]) * f, z, (m[1][0] - m[0][1]) * f};
+    };
+    const auto yOrZ = [&] { return yy <= zz ? fromZ() : fromY(); };
+    if (ww <= xx) {
+        if (!(xx > yy)) return yOrZ();
+        return xx <= zz ? fromZ() : fromX();
+    }
+    if (ww <= yy) return yOrZ();
+    return ww <= zz ? fromZ() : fromW();
+}
+
+MatrixRowMajor4x3f MatrixRowMajor4x3f::FromQuaternion(const Float4& q) {
+    const f32 x2 = q.x + q.x;
+    const f32 y2 = q.y + q.y;
+    const f32 w2 = q.w + q.w;
+    const f32 xx = -(q.x * x2);
+    const f32 yy = Fma(-y2, q.y, 1.0f);   // 1 - 2y^2
+    const f32 zz = (q.z * q.z) * -2.0f;
+    const f32 xy = x2 * q.y, xz = x2 * q.z, yz = y2 * q.z;
+    const f32 wz = w2 * q.z, wy = w2 * q.y, wx = w2 * q.x;
+    return {{
+        {yy + zz, xy - wz, wy + xz, 0.0f},
+        {wz + xy, zz + (1.0f + xx), yz - wx, 0.0f},
+        {xz - wy, wx + yz, yy + xx, 0.0f},
+    }};
+}
+
+MatrixRowMajor4x3f MatrixRowMajor4x3f::SlerpRotation(const MatrixRowMajor4x3f& to, f32 t) const {
+    constexpr f32 kPi = 3.14159274f;
+    constexpr f32 kEpsilon = 1.1920929e-07f;
+    const Float4 a = ToQuaternion();
+    const Float4 b = to.ToQuaternion();
+    const f32 dot = Fma(b.x, a.x, Fma(b.y, a.y, Fma(b.z, a.z, b.w * a.w)));
+    const f32 cosine = dot > 1.0f ? 1.0f : (dot < -1.0f ? -1.0f : dot);
+    const f32 magnitude = cosine < 0.0f ? -cosine : cosine;
+    const f32 angle = magnitude < -1.0f ? kPi : (magnitude > 1.0f ? 0.0f : nn::util::math::acos(magnitude));
+    const f32 sine = nn::util::math::sin(angle);
+    f32 weightA = 1.0f - t;
+    f32 weightB = t;
+    if (!(nn::util::math::fabs(sine) < kEpsilon)) {
+        const f32 moved = angle * t;
+        const f32 inverse = 1.0f / sine;
+        weightA = nn::util::math::sin(angle - moved) * inverse;
+        weightB = nn::util::math::sin(moved) * inverse;
+    }
+    if (cosine < 0.0f) weightB = -weightB;
+    const Float4 q{Fma(weightB, b.x, weightA * a.x), Fma(weightB, b.y, weightA * a.y), Fma(weightB, b.z, weightA * a.z),
+                   Fma(weightB, b.w, weightA * a.w)};
+    return FromQuaternion(q);
+}
+
 MatrixRowMajor4x3f MatrixRowMajor4x3f::Identity() {
     return {{
         {1.0f, 0.0f, 0.0f, 0.0f},

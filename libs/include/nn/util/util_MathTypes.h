@@ -54,6 +54,13 @@ struct MatrixRowMajor4x3f {
     MatrixColumnMajor4x3f ToColumnMajor() const;
     /// The 4x4 matrix: the last row (0, 0, 0, 1)
     MatrixRowMajor4x4f ToRowMajor4x4() const;
+    /// Its rotation's quaternion (x, y, z, w; sead's: from the largest of the four squares' estimates)
+    Float4 ToQuaternion() const;
+    /// The rotation of a unit quaternion, the translation zero (sead's, products rounded as the game's)
+    static MatrixRowMajor4x3f FromQuaternion(const Float4& q);
+    /// The rotation between its and the other's at t, their quaternions slerped; the translation zero (sead's
+    /// Matrix34 slerp, math_matrix34_slerp)
+    MatrixRowMajor4x3f SlerpRotation(const MatrixRowMajor4x3f& to, f32 t) const;
 };
 static_assert(sizeof(MatrixRowMajor4x3f) == 0x30);
 

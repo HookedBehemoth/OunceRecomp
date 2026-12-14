@@ -224,6 +224,26 @@ u32 Bits(f32 x) {
     return b;
 }
 
+void TestSlerpRotation() {
+    using M = nn::util::MatrixRowMajor4x3f;
+    const M identity = M::Identity();
+    // 90 degrees about z (x to y), translated: half of it is 45 degrees, the translation 0
+    const M quarter = {{{0.0f, -1.0f, 0.0f, 5.0f}, {1.0f, 0.0f, 0.0f, 6.0f}, {0.0f, 0.0f, 1.0f, 7.0f}}};
+    const M half = identity.SlerpRotation(quarter, 0.5f);
+    const f32 c = std::sqrt(0.5f);
+    const auto near = [](f32 a, f32 b) { return std::fabs(a - b) < 1e-5f; };
+    NN_TEST_CHECK(near(half.m[0][0], c) && near(half.m[0][1], -c) && near(half.m[1][0], c) && near(half.m[1][1], c));
+    NN_TEST_CHECK(near(half.m[2][2], 1.0f) && half.m[0][3] == 0.0f && half.m[1][3] == 0.0f && half.m[2][3] == 0.0f);
+    // the ends are the two rotations
+    const M end = identity.SlerpRotation(quarter, 1.0f);
+    NN_TEST_CHECK(near(end.m[0][1], -1.0f) && near(end.m[1][0], 1.0f) && near(end.m[0][0], 0.0f));
+    const M start = identity.SlerpRotation(quarter, 0.0f);
+    NN_TEST_CHECK(near(start.m[0][0], 1.0f) && near(start.m[1][1], 1.0f) && near(start.m[0][1], 0.0f));
+    // a quaternion and back
+    const nn::util::Float4 q = quarter.ToQuaternion();
+    NN_TEST_CHECK(near(q.z, c) && near(q.w, c) && near(q.x, 0.0f) && near(q.y, 0.0f));
+}
+
 void TestReciprocal() {
     NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(1.0f)) == 0x3f7f8000u);
     NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(3.0f)) == 0x3eaa8000u);
@@ -276,6 +296,7 @@ int main() {
     TestArithmetic();
     TestVectorAndLookAt();
     TestMatrixInverse();
+    TestSlerpRotation();
     TestReciprocal();
     TestMemory();
     TestResDic();

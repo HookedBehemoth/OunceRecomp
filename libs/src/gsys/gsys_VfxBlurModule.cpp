@@ -61,6 +61,11 @@ static_assert(NN_OFFSETOF(GameModelState, pBones) == 0x98);
 
 }  // namespace
 
+void SlerpMatrixRotation(f32 t, nn::util::MatrixRowMajor4x3f* pOut, const nn::util::MatrixRowMajor4x3f* pA,
+                         const nn::util::MatrixRowMajor4x3f* pB) {
+    *pOut = pA->SlerpRotation(*pB, t);
+}
+
 struct VfxBlurGameModel {
     u8 reserved00[0x20];
     u32 skeletonCount;              // +0x20
@@ -435,7 +440,7 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
             for (u32 j = 0; j < SamplesPerGroup; ++j) {
                 f32 old[3];
                 for (s32 row = 0; row < 3; ++row) old[row] = pGroup[j].m[row][3];
-                SlerpMatrixRotation(GroupT[j], &pGroup[j], &a, &b);
+                pGroup[j] = a.SlerpRotation(b, GroupT[j]);
                 for (s32 row = 0; row < 3; ++row) {
                     pGroup[j].m[row][3] =
                         j == 0 ? nn::util::math::fma(b.m[row][3], 0.0f, old[row])
