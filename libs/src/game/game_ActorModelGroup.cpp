@@ -182,7 +182,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     arg.viewCount = pPipeline != nullptr ? pPipeline->viewCount : 0;
     arg.sharesRecord = 1;
     arg.unk09 = 1;
-    arg.unk0a = 1;
+    arg.viewLists = 1;
     arg.hasModelBit = hasModelBit;
     arg.unk10 = 0;
     arg.copyCount = 0xff;
@@ -199,7 +199,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     context.pDebugHeap = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pDebugHeap : nullptr;
     gsys::ModelGroup* pGroup = gsys::CreateModelGroup(&pFileName, &arg, &context);
     const gsys::ResourceNameArg name = {pGroupName, pGroupName != nullptr ? static_cast<u32>(std::strlen(pGroupName)) : 0u, 0};
-    SetUpModelGroup(pGroup, pModel, &name, &context);
+    gsys::SetUpModelGroup(pGroup, reinterpret_cast<const gsys::ModelResource*>(pModel), &name, &context);
     owner.pGroup = pGroup;
     if (pPipeline != nullptr) {
         const gsys::RenderPipeline* pOld = pGroup->pPipeline;

@@ -232,6 +232,30 @@ void SetMaterialState(PassMaterialSet& set, s32 index, u32 bit) {
 
 }  // namespace
 
+void ConstructModelUnit(ModelUnit* pModelUnit) {
+    auto* pUnit = reinterpret_cast<ModelUnitOfGame*>(pModelUnit);
+    ConstructUnitHead(*pUnit);
+    std::memset(pUnit->zeroedC8, 0, sizeof(pUnit->zeroedC8));
+    pUnit->pVtable = engine::pModelUnitVtable;
+    pUnit->pName = engine::pModelUnitName;
+    pUnit->pVtableC0 = engine::pModelUnitVtableC0;
+    std::memset(pUnit->zeroedF4, 0, sizeof(pUnit->zeroedF4));
+    std::memset(pUnit->zeroed154, 0, sizeof(pUnit->zeroed154));
+    pUnit->unk16c = 0;
+    pUnit->unk190 = 0;
+    pUnit->unk198 = 0;
+    pUnit->unk1a0 = 0;
+    pUnit->unk1a8 = 0;
+    pUnit->pVtable170 = engine::pModelUnitVtable170;
+    std::memset(pUnit->part1b0, 0, sizeof(pUnit->part1b0));
+    pUnit->unk2d0 = 0;
+    std::memset(pUnit->zeroed2e0, 0, sizeof(pUnit->zeroed2e0));
+    pUnit->unk300 = 0;
+    pUnit->unk2d8 = 0.0f;
+    pUnit->unk2dc = 0.1f;
+    pUnit->cullFlags |= kUnitCullFlagsModel;
+}
+
 void VfxQueueSet::Create(sead::Heap* pHeap, const VfxQueueSetName& name) {
     auto& self = *reinterpret_cast<VfxQueueSetOfGame*>(this);
     static constexpr char kDrawName[] = "gsys::VfxDrawProcedural";
@@ -478,7 +502,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     groupArg.viewCount = args.viewCount;
     groupArg.sharesRecord = 1;
     groupArg.unk09 = 0;
-    groupArg.unk0a = 1;
+    groupArg.viewLists = 1;
     groupArg.hasModelBit = 1;
     groupArg.unk10 = 0;
     groupArg.copyCount = 0xff;
@@ -532,26 +556,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
         record.viewCount = args.viewCount;
         record.reserved19 = 0;
         auto* pUnit = static_cast<ModelUnitOfGame*>(Alloc(context, sizeof(ModelUnitOfGame)));
-        ConstructUnitHead(*pUnit);
-        std::memset(pUnit->zeroedC8, 0, sizeof(pUnit->zeroedC8));
-        pUnit->pVtable = engine::pModelUnitVtable;
-        pUnit->pName = engine::pModelUnitName;
-        pUnit->pVtableC0 = engine::pModelUnitVtableC0;
-        std::memset(pUnit->zeroedF4, 0, sizeof(pUnit->zeroedF4));
-        std::memset(pUnit->zeroed154, 0, sizeof(pUnit->zeroed154));
-        pUnit->unk16c = 0;
-        pUnit->unk190 = 0;
-        pUnit->unk198 = 0;
-        pUnit->unk1a0 = 0;
-        pUnit->unk1a8 = 0;
-        pUnit->pVtable170 = engine::pModelUnitVtable170;
-        std::memset(pUnit->part1b0, 0, sizeof(pUnit->part1b0));
-        pUnit->unk2d0 = 0;
-        std::memset(pUnit->zeroed2e0, 0, sizeof(pUnit->zeroed2e0));
-        pUnit->unk300 = 0;
-        pUnit->unk2d8 = 0.0f;
-        pUnit->unk2dc = 0.1f;
-        pUnit->cullFlags |= kUnitCullFlagsModel;
+        ConstructModelUnit(reinterpret_cast<ModelUnit*>(pUnit));
         pObject3308 = reinterpret_cast<const PipelineObject3308*>(pUnit);
         InitModelUnit(reinterpret_cast<ModelUnit*>(pUnit), &record, &context);
         pUnit->cullFlags &= ~kUnitCullFlagUnk3;

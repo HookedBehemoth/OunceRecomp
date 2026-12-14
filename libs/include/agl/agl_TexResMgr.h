@@ -204,7 +204,8 @@ struct ResFileTex {
     u8 unk00[0x20] = {};
     const ResString* pName = nullptr;
     ResModelTex* pModels = nullptr;
-    u8 unk30[0x28] = {};
+    const nn::util::ResDic* pModelDic = nullptr;     // +0x30: the models' names
+    u8 unk38[0x20] = {};
     u8* pSkeletalAnims = nullptr;                    // +0x58: 0x50 bytes each (nn::g3d's ResSkeletalAnim)
     u8 unk60[8] = {};
     const ResMaterialAnim* pMaterialAnims = nullptr;

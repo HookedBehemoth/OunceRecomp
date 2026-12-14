@@ -78,7 +78,7 @@ NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
 enum class ModelGroupFlag : u8 {
     Made = 1u << 0,                 // set by every creation
     Unk1 = 1u << 1,                 // ModelGroupCreateArg::unk09
-    Unk2 = 1u << 2,                 // ModelGroupCreateArg::unk0a
+    ViewLists = 1u << 2,            // its models' items take per-view lists (ModelGroupCreateArg::viewLists)
     Off = 1u << 3,
     SharesGroupId = 1u << 4,        // its models' materials have one group id (ModelGroupCreateArg::hasModelBit)
     FollowsSceneChanges = 1u << 5,
@@ -115,7 +115,7 @@ struct ModelGroup {
     u8 reserved068[0x240 - 0x68] = {};
     ModelGroupFlag flags{};                     // +0x240
     ModelGroupFrameFlag frameFlags{};           // +0x241
-    u8 reserved242 = 0;
+    u8 viewCount = 0;                           // +0x242: its pipeline's (ModelGroupCreateArg::viewCount)
     ModelGroupCalc calcFlags{};                 // +0x243
     u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
     u16 nodeLimit = 0;                          // +0x248: the nodes past it are left out of the updates
@@ -159,7 +159,7 @@ struct ModelGroupCreateArg {
     s32 viewCount = 0;       // +0x04: the pipeline's
     u8 sharesRecord = 0;     // +0x08: 1: the group takes the pipeline manager's shared record (f_809dd1a0)
     u8 unk09 = 0;            // +0x09: ModelGroupFlag::Unk1
-    u8 unk0a = 0;            // +0x0a: ModelGroupFlag::Unk2
+    u8 viewLists = 0;        // +0x0a: ModelGroupFlag::ViewLists
     u8 hasModelBit = 0;      // +0x0b
     u8 reserved0c[4] = {};
     u64 unk10 = 0;           // +0x10: the group's word at +0x78
@@ -175,6 +175,13 @@ struct ResourceNameArg {
     u32 length = 0;
     u32 reserved0c = 0;
 };
+
+struct ModelResource;
+/// A unit of the resource's model of the name (none: of no model) made in the group and added as a head: its record
+/// from the group's settings, its materials' group id the group's when it shares one, the heads' order of their
+/// prepared points by their depth, the pipeline manager's listener told; the unit
+GUEST_REPLACE(model_group_setup) ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource,
+                                                            const ResourceNameArg* pName, SetupAllocContext* pContext);
 
 /// A group made (0x258 bytes) of its name and settings
 GUEST_CALL(model_group_create) ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg,

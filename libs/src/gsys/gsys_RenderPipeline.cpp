@@ -25,7 +25,6 @@ constexpr u64 SortKey_Class10 = 2;
 constexpr u64 SortKey_Class00 = 0;
 constexpr u16 RecordState_KeyBit45 = 1u << 11;
 constexpr u16 ItemFlag_KeepsRequired = 1u << 8;   // the record's mask stays in the queue's required mask
-constexpr u16 MaterialGroupIdMask = 0x1fff;
 constexpr u16 NoGroup = 0xffff;
 
 // ---- the pass keys ----
@@ -597,10 +596,10 @@ void RenderQueue::Finish() {
 }
 
 void MaterialGroupList::Build(u16 viewBlockIndex) {
-    std::array<u16, MaterialGroupIdMask + 1> groupOfId;   // only the ids of the records are read
+    std::array<u16, MaterialSetEntry::GroupIdMask + 1> groupOfId;   // only the ids of the records are read
     auto groupId = [](const ShapeListRecord& record) -> u16 {
         const ShapeListItem& item = *record.pItem;
-        return item.pModel->pMaterialSet->pMaterials[item.materialIndex].groupId & MaterialGroupIdMask;
+        return item.pModel->pMaterialSet->pMaterials[item.materialIndex].groupId & MaterialSetEntry::GroupIdMask;
     };
     count = 0;
     for (const RenderQueue* pQueue : {pFirst, pSecond}) {

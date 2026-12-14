@@ -86,6 +86,10 @@ GUEST_REPLACE(shape_blocks_init) void InitShapeBlocks(const ShapeBlocksRef& ref,
 /// textures, its shapes' blocks and items, its material set, its animations and its place, listed in its model's units
 GUEST_REPLACE(model_unit_init) void InitModelUnit(ModelUnit* pUnit, const ModelInitRecord* pRecord, SetupAllocContext* pContext);
 
+/// The engine's model unit constructor's work on the memory (inlined where a unit is made: model_group_setup, the
+/// pipeline's build): its tables, its sphere its own, its serial, everything else zero
+void ConstructModelUnit(ModelUnit* pUnit);
+
 /// The model's animations made, put on the unit and shown at their first frame (the game's)
 GUEST_CALL(model_autoplay_anim_bind) void BindModelAutoAnimsOfGame(AnimController* pController, const ModelAutoAnims* pAnims,
                                                                    ModelUnit* pUnit, sead::Heap* pAllocator);

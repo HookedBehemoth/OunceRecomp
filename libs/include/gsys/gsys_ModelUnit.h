@@ -424,6 +424,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL(0x208) SubmeshRun* AllocViewRunBuffer(sead::Heap* pAllocator);
     /// Its LOD count (lodCount)
     GUEST_VIRTUAL(0x250) void SetLodCount(s32 count);
+    /// Told it is made in its group (model_group_setup; the model unit's does nothing)
+    GUEST_VIRTUAL(0x280) void OnMadeInGroup();
     /// Its model object is made: the object's callbacks set
     GUEST_VIRTUAL(0x288) void OnModelObjMade();
     /// Its place in the world: the root's rows and its scale (model_world_matrix_set)
@@ -623,6 +625,9 @@ constexpr u16 Unk6 = 1u << 6;
 }  // namespace MaterialPassFlag
 
 struct MaterialSetEntry {
+    /// The bits of groupId the material groups are told apart by
+    static constexpr u16 GroupIdMask = 0x1fff;
+
     u32 state = 0;         // +0x00
     u32 flags = 0;         // +0x04
     u32 passBits = 0;      // +0x08
@@ -1251,7 +1256,7 @@ struct ModelInitRecord {
     s32 copyCount = -1;                       // +0x0c: the unit's block copies; -1 keeps them
     AnimController* pAnim = nullptr;          // +0x10: another unit's animations; null: its own
     u8 autoAnims = 0;                         // +0x18: 1: the model file's animations, when there are any
-    u8 reserved19 = 0;                        // +0x19
+    u8 reserved19 = 0;                        // +0x19: a group's ModelGroupFlag::Unk1 (model_unit_init does not read it)
     u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
     u8 previousBlocks = 0;                    // +0x1b: 1: its items bind the shape block of the copy before too
     u32 reserved1c = 0;                       // +0x1c
