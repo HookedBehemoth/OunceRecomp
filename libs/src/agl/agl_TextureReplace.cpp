@@ -153,7 +153,7 @@ bool TextureDataMgr::PutRequestsInPlace() {
         }
         if (detail::IsLocked(data.memory)) continue;
         detail::Unregister(data.texture, false);
-        data.flags &= static_cast<u8>(~TextureDataUnit::Flag_Registered);
+        data.Clear(TextureDataUnit::Flag::Registered);
         TakeDescription(data, *request.pDescription);
         // (the host's: the new content, before the texture's objects are made over it) DEVIATION(texture-host-events)
         OnTextureRebind(data, *request.pDescription);
@@ -242,7 +242,7 @@ bool TextureDataMgr::RunReplaceSteps() {
 }
 
 void TextureDataMgr::OnReplaceMessage(sead::Thread* /*pThread*/, s64 message) {
-    if (message == ThreadMessage_Replace && replacePending.load() != 0 && RunReplaceSteps()) replacePending.store(0);
+    if (message == nn::util::ToUnderlying(ThreadMessage::Replace) && replacePending.load() != 0 && RunReplaceSteps()) replacePending.store(0);
 }
 
 }  // namespace agl

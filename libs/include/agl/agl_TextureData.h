@@ -7,6 +7,7 @@
 #include "agl/agl_CompactibleHeap.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_OffsetList.h"
@@ -18,12 +19,19 @@ namespace agl {
 struct TextureDataUnit;
 struct TextureDataMgr;
 
+/// A texture memory's own bits, the low three of its heapAndFlags (the same bits as its heap block's)
+enum class TextureMemoryFlag : u64 {
+    None = 0,
+    Locked = 1 << 0,      // its texture is being written
+    Evictable = 1 << 1,   // its texture is in the cache
+    Unk2 = 1 << 2,
+};
+NN_UTIL_ENUM_FLAGS(TextureMemoryFlag)
+
 /// A texture's part of the heap
 struct TextureMemory {
-    static constexpr u64 Flag_Locked = 1 << 0;      // its texture is being written
-    static constexpr u64 Flag_Evictable = 1 << 1;   // its texture is in the cache
-    static constexpr u64 Flag_Unk2 = 1 << 2;
-    static constexpr u64 OwnFlags = 7;
+    using Flag = TextureMemoryFlag;
+    static constexpr Flag OwnFlags = Flag::Locked | Flag::Evictable | Flag::Unk2;   // the rest is the heap's address
     static constexpr u32 HeaderSize = 0x10;   // a texture's block: this header, then its texels
 
     void* pAddress = nullptr;   // +0x00: the block (its header, then the texels)
@@ -31,8 +39,11 @@ struct TextureMemory {
     u32 owner = 0;              // +0x10: the texture's place in the manager, in 8 bytes
     u32 size = 0;               // +0x14: the block's bytes
 
-    CompactibleHeap* GetHeap() const { return reinterpret_cast<CompactibleHeap*>(heapAndFlags & ~OwnFlags); }
+    CompactibleHeap* GetHeap() const { return reinterpret_cast<CompactibleHeap*>(heapAndFlags & ~nn::util::ToUnderlying(OwnFlags)); }
     u64 GetAddress() const { return reinterpret_cast<u64>(pAddress); }
+    bool Has(Flag flag) const { return (heapAndFlags & nn::util::ToUnderlying(flag)) != 0; }
+    void Set(Flag flag) { heapAndFlags |= nn::util::ToUnderlying(flag); }
+    void Clear(Flag flag) { heapAndFlags &= ~nn::util::ToUnderlying(flag); }
     /// The same memory for another texture, which keeps its own flags and its place as the owner
     void Share(const TextureMemory& other);
     /// Takes the other's memory, which is left empty; this (f_83537100)
@@ -107,15 +118,22 @@ struct ReplaceRequest;
 /// memory in the texture heap. Textures may share one memory (an alias has its target's). Not agl::TextureData
 /// (agl_DynamicTextureAllocator.h), the 0xc0 bytes a render target or a sampler holds.
 struct TextureDataUnit {
-    static constexpr u8 Flag_OwnMemory = 1 << 0;   // its memory is its own block (destroyed with it)
-    static constexpr u8 Flag_Registered = 1 << 1;  // its object has a descriptor
-    static constexpr u8 Flag_InMap = 1 << 2;
-    static constexpr u8 Flag_Ready = 1 << 3;
+    /// Its flags' bits (the flags are an atomic byte)
+    enum class Flag : u8 {
+        OwnMemory = 1 << 0,    // its memory is its own block (destroyed with it)
+        Registered = 1 << 1,   // its object has a descriptor
+        InMap = 1 << 2,
+        Ready = 1 << 3,
+    };
     static constexpr u64 ResourceSize = 0x1d0;     // the resource's bytes after the object, without user data
     static constexpr u32 NameCapacity = 0x7e;
 
+    bool Has(Flag flag) const { return (flags & nn::util::ToUnderlying(flag)) != 0; }
+    void Set(Flag flag) { flags |= nn::util::ToUnderlying(flag); }
+    void Clear(Flag flag) { flags &= static_cast<u8>(~nn::util::ToUnderlying(flag)); }
+
     u16 references = 0;                          // +0x00
-    nn::os::Atomic<u8> flags{0};                    // +0x02
+    nn::os::Atomic<u8> flags{0};                    // +0x02: Flag
     u8 unk03 = 0;
     nn::os::Atomic<s32> pins{0};                    // +0x04: while the texels are written: the memory is locked
     nn::os::Atomic<void*> pPinOwner{nullptr};       // +0x08: the thread changing the lock
@@ -280,18 +298,31 @@ struct ThreadCall {
 };
 static_assert(sizeof(ThreadCall) == 0x20);
 
+/// The texture manager's flags
+enum class TextureDataMgrFlag : u32 {
+    None = 0,
+    Initialized = 1 << 0,
+    Compaction = 1 << 1,
+    CheckTables = 1 << 2,   // the Compaction thread walks the heap's tables after a step
+};
+NN_UTIL_ENUM_FLAGS(TextureDataMgrFlag)
+
 /// agl::TextureDataMgr: the textures by name. Without references a texture stays, in the cache, until memory is needed.
 struct TextureDataMgr {
-    static constexpr s32 Result_NotFound = -2;
-    static constexpr s32 Result_NoUnit = -1;
-    static constexpr s32 Result_Made = 1;
-    static constexpr s32 Result_Found = 2;
-    static constexpr u32 Flag_Initialized = 1 << 0;
-    static constexpr u32 Flag_Compaction = 1 << 1;
-    static constexpr u32 Flag_CheckTables = 1 << 2;   // the Compaction thread walks the heap's tables after a step
+    /// What making or finding a texture gave (positive: there is one)
+    enum class Result : s32 {
+        NotFound = -2,   // (a Create: no memory, none to evict)
+        NoUnit = -1,     // no object for it
+        Made = 1,
+        Found = 2,       // (another thread made it meanwhile)
+    };
+    using Flag = TextureDataMgrFlag;
     static constexpr s32 ReplaceFrames = 3;
-    static constexpr s32 ThreadMessage_Compaction = 100;
-    static constexpr s32 ThreadMessage_Replace = 200;
+    /// The messages of its threads
+    enum class ThreadMessage : s32 {
+        Compaction = 100,
+        Replace = 200,
+    };
 
     sead::TreeMap<TexNameKey, TextureDataUnit*> textures;   // +0x00
     sead::OffsetList<TextureDataUnit> cache{};              // +0x20: the least recently used first
@@ -316,7 +347,7 @@ struct TextureDataMgr {
     s32 copiesPerFrame = 5;                             // +0x39c
     sead::OffsetList<DelayedFree> delayedFrees{};       // +0x3a0
     sead::Heap* pManagerHeap = nullptr;                 // +0x3b8
-    u32 mgrFlags = 0;                                   // +0x3c0
+    Flag mgrFlags = Flag::None;                         // +0x3c0
     u8 unk3c4[4] = {};
     void* pDebugView = nullptr;                         // +0x3c8: (the engine's heap view; none)
     nn::os::MutexType mutex;                            // +0x3d0
@@ -336,9 +367,9 @@ struct TextureDataMgr {
     TextureDataUnit* Take(const TexNameKey& key, TextureListener* pListener);
     /// f_809ef1e0: Take's texture description
     GUEST_REPLACE(texdata_take_texture) TexData* TakeTexture(const TexNameKey& key, TextureListener* pListener);
-    /// texres_acquire: the texture of the key with a reference (Result_Found), or one made of the file's description
-    /// (what making it gave: positive when it was made; Result_NoUnit without memory)
-    GUEST_REPLACE(texres_acquire) TexData* Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, s32* pResult);
+    /// texres_acquire: the texture of the key with a reference (Result::Found), or one made of the file's description
+    /// (what making it gave: positive when it was made; Result::NoUnit without memory)
+    GUEST_REPLACE(texres_acquire) TexData* Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, Result* pResult);
     /// texres_release: gives a reference back. Without references a texture goes to the cache, and one that shares
     /// another's memory is evicted. The references left; -1 for a texture that is unknown or in the cache.
     GUEST_REPLACE(texres_release) s32 Release(const TexNameKey& key, TextureListener* pListener);
@@ -349,12 +380,12 @@ struct TextureDataMgr {
     GUEST_CALL(texdata_holder_name_add) bool AddHolderName(const TexNameKey& key, const char* const* ppName);
     /// A texture made of a texture info (texdata_from_texture_info_caller): the one by the key if there is one (result 2)
     GUEST_REPLACE(texdata_from_texture_info_caller) TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener,
-                                                                            s32* pResult);
+                                                                            Result* pResult);
     /// The same by the key of the info's name (texdata_from_texture_info_by_name)
-    GUEST_REPLACE(texdata_from_texture_info_by_name) TexData* AcquireFromInfo(const TextureInfoArg& info, TextureListener* pListener, s32* pResult);
+    GUEST_REPLACE(texdata_from_texture_info_by_name) TexData* AcquireFromInfo(const TextureInfoArg& info, TextureListener* pListener, Result* pResult);
     /// A second name for a texture, which has the texture's memory. A texture that has the name already gets the
     /// memory instead of its own, and its listeners are told. The result is positive when the texture was made.
-    GUEST_REPLACE(texdata_make_alias) TexData* MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, s32* pResult);
+    GUEST_REPLACE(texdata_make_alias) TexData* MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, Result* pResult);
     /// f_83537f20 / f_83537fc0: keeps a texture's memory locked, or lets it go; false for an unknown name
     GUEST_REPLACE(texdata_pin_by_key) bool Pin(const TexNameKey& key);
     GUEST_REPLACE(texdata_unpin_by_key) bool Unpin(const TexNameKey& key);
@@ -362,10 +393,10 @@ struct TextureDataMgr {
     /// texdata_alloc: an object for a texture whose resource has the size, evicting cached textures for room
     TextureDataUnit* AllocateData(u64 resourceSize);
     /// texdata_create: the texture's object of a description, with texels or without, in the manager. Another
-    /// texture of the name may take its place (Result_Found).
-    s32 Create(TextureDataUnit*& pData, const TexFileData& description, const void* pTexels, const TexNameKey& key, TextureListener* pListener);
+    /// texture of the name may take its place (Result::Found).
+    Result Create(TextureDataUnit*& pData, const TexFileData& description, const void* pTexels, const TexNameKey& key, TextureListener* pListener);
     /// texdata_from_texture_info
-    s32 CreateFromInfo(TextureDataUnit*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key, TextureListener* pListener);
+    Result CreateFromInfo(TextureDataUnit*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key, TextureListener* pListener);
     /// texdata_evict: out of the manager, its object destroyed, its memory freed
     void Evict(TextureDataUnit& data);
     /// texdata_evict_all: the cache emptied

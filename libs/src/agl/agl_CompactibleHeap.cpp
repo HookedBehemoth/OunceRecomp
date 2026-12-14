@@ -980,18 +980,18 @@ bool CompactibleHeap::Describe(TextureMemory& memory, u64 address) {
             nn::os::LockMutex(&pJob->mutex);
             memory.owner = pJob->owner;
             memory.size = static_cast<u32>(pJob->size);
-            if ((pJob->flags & HeapMoveJob::Flag_Locked) != 0) memory.heapAndFlags |= TextureMemory::Flag_Locked;
-            if ((pJob->flags & HeapMoveJob::Flag_Evictable) != 0) memory.heapAndFlags |= TextureMemory::Flag_Evictable;
-            if ((pJob->flags & HeapMoveJob::Flag_Unk3) != 0) memory.heapAndFlags |= TextureMemory::Flag_Unk2;
+            if ((pJob->flags & HeapMoveJob::Flag_Locked) != 0) memory.Set(TextureMemory::Flag::Locked);
+            if ((pJob->flags & HeapMoveJob::Flag_Evictable) != 0) memory.Set(TextureMemory::Flag::Evictable);
+            if ((pJob->flags & HeapMoveJob::Flag_Unk3) != 0) memory.Set(TextureMemory::Flag::Unk2);
             nn::os::UnlockMutex(&pJob->mutex);
             found = true;
         }
     } else if (HeapBlock* pBlock = FindBlock(address)) {
         memory.owner = pBlock->info.use.owner;
         memory.size = static_cast<u32>(pBlock->size) - (static_cast<u32>(pBlock->headPad) + pBlock->info.use.tailPad);
-        if ((pBlock->flags & HeapBlock::Flag_Locked) != 0) memory.heapAndFlags |= TextureMemory::Flag_Locked;
-        if ((pBlock->flags & HeapBlock::Flag_Evictable) != 0) memory.heapAndFlags |= TextureMemory::Flag_Evictable;
-        if ((pBlock->flags & HeapBlock::Flag_Unk2) != 0) memory.heapAndFlags |= TextureMemory::Flag_Unk2;
+        if ((pBlock->flags & HeapBlock::Flag_Locked) != 0) memory.Set(TextureMemory::Flag::Locked);
+        if ((pBlock->flags & HeapBlock::Flag_Evictable) != 0) memory.Set(TextureMemory::Flag::Evictable);
+        if ((pBlock->flags & HeapBlock::Flag_Unk2) != 0) memory.Set(TextureMemory::Flag::Unk2);
         found = true;
     }
     Unlock(pRead);

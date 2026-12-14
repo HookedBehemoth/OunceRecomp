@@ -32,7 +32,7 @@ libs/include/agl/agl_ShaderProgramArchive.h	3	3	5
 libs/include/agl/agl_TexData.h	4	0	0
 libs/include/agl/agl_TexNameLock.h	1	0	0
 libs/include/agl/agl_TexResMgr.h	48	2	5
-libs/include/agl/agl_TextureData.h	27	12	16
+libs/include/agl/agl_TextureData.h	28	12	0
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
 libs/include/agl/agl_TextureDraw.h	2	1	1
 libs/include/agl/agl_TextureRetry.h	2	0	1

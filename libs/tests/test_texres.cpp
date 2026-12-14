@@ -151,8 +151,8 @@ agl::TextureDataUnit g_Data[4];
 /// A texture in the manager: ready, its references none and in the cache
 agl::TextureDataUnit& AddTexture(s32 index, const char* pName) {
     agl::TextureDataUnit& data = g_Data[index];
-    data.flags = agl::TextureDataUnit::Flag_Ready;
-    data.memory.heapAndFlags = agl::TextureMemory::Flag_Evictable;
+    data.flags = nn::util::ToUnderlying(agl::TextureDataUnit::Flag::Ready);
+    data.memory.heapAndFlags = nn::util::ToUnderlying(agl::TextureMemory::Flag::Evictable);
     Node* pNode = g_Textures.textures.Insert(agl::TexNameKey::Make(pName));
     pNode->value = &data;
     g_Textures.cache.pushBack(&data);
@@ -203,7 +203,7 @@ void TestReferences() {
     const agl::TexNameKey key = agl::TexNameKey::Make("Tree_Alb");
     NN_TEST_CHECK(data.cacheLink.isLinked());
     NN_TEST_CHECK(g_Textures.Take(key, nullptr) == &data);
-    const auto evictable = [&] { return (data.memory.heapAndFlags & agl::TextureMemory::Flag_Evictable) != 0; };
+    const auto evictable = [&] { return data.memory.Has(agl::TextureMemory::Flag::Evictable); };
     NN_TEST_CHECK(data.references == 1 && !data.cacheLink.isLinked() && !evictable());
     NN_TEST_CHECK(g_Textures.Take(key, nullptr) == &data && data.references == 2 && !evictable());
     NN_TEST_CHECK(g_Textures.Release(key, nullptr) == 1);
@@ -517,7 +517,7 @@ agl::TextureDataMgr& MakeManager() {
     pMgr->pMover = &pArea->mover;
     pMgr->textures.freeNodes.setWork(g_ManagerNodes, sizeof(Node), 16);
     pMgr->textures.capacity = 16;
-    pMgr->mgrFlags |= agl::TextureDataMgr::Flag_Initialized;
+    pMgr->mgrFlags = pMgr->mgrFlags | agl::TextureDataMgrFlag::Initialized;
     return *pMgr;
 }
 
@@ -539,8 +539,8 @@ agl::TextureDataUnit* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u
     info.pTexels = g_Texels[fill & 3];
     agl::TextureDataUnit* pData = mgr.AllocateData(agl::TextureDataUnit::ResourceSize);
     if (pData == nullptr) return nullptr;
-    const s32 result = mgr.CreateFromInfo(pData, info, info.pTexels, agl::TexNameKey::Make(pName), nullptr);
-    return result == agl::TextureDataMgr::Result_Made ? pData : nullptr;
+    const agl::TextureDataMgr::Result result = mgr.CreateFromInfo(pData, info, info.pTexels, agl::TexNameKey::Make(pName), nullptr);
+    return result == agl::TextureDataMgr::Result::Made ? pData : nullptr;
 }
 
 const u8* TexelsOf(const agl::TextureDataUnit& data) { return static_cast<const u8*>(data.memory.pAddress) + agl::TextureMemory::HeaderSize; }
@@ -556,7 +556,7 @@ void TestMakeAndEvict() {
     // in the heap's pool with their texels, registered, ready and taken once
     NN_TEST_CHECK(mgr.pHeap->Contains(pA->memory.GetAddress()) && TexelsOf(*pA)[0] == 0xa1 && TexelsOf(*pA)[0xfff] == 0xa1);
     NN_TEST_CHECK(TexelsOf(*pB)[0] == 0xb2 && g_Registrations == registrations + 2);
-    NN_TEST_CHECK(pA->references == 1 && (pA->flags & agl::TextureDataUnit::Flag_Ready) != 0 && (pA->flags & agl::TextureDataUnit::Flag_Registered) != 0);
+    NN_TEST_CHECK(pA->references == 1 && pA->Has(agl::TextureDataUnit::Flag::Ready) && pA->Has(agl::TextureDataUnit::Flag::Registered));
     NN_TEST_CHECK(pA->pins == 0 && !agl::detail::IsLocked(pA->memory));
     NN_TEST_CHECK(mgr.Find(agl::TexNameKey::Make("Tex_A")) == &pA->texture);
     NN_TEST_CHECK(mgr.pHeap->GetFreeSize() < free - 0x2000);
@@ -574,7 +574,7 @@ void TestMakeAndEvict() {
     NN_TEST_CHECK(mgr.Take(agl::TexNameKey::Make("Tex_B"), nullptr) == pB && mgr.cache.size() == 0);
 
     // an alias shares its target's memory, and its eviction leaves it
-    s32 result = 0;
+    agl::TextureDataMgr::Result result = agl::TextureDataMgr::Result::NotFound;
     NN_TEST_CHECK(mgr.MakeAlias(agl::TexNameKey::Make("Tex_C"), agl::TexNameKey::Make("Tex_B"), nullptr, &result) != nullptr);
     agl::TexData* pAlias = mgr.Find(agl::TexNameKey::Make("Tex_C"));
     NN_TEST_CHECK(pAlias != nullptr && pAlias->ppMips[0] == pB->texture.ppMips[0]);

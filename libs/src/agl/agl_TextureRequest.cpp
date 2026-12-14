@@ -46,7 +46,7 @@ TexData* FindInstead(TexResMgr& mgr, const TexNameKey& key, TextureListener* pLi
     nn::os::LockMutex(&textures.mutex);
     TexData* pTexture = TakeTexture(key, pListener);
     if (pTexture) {
-        status = TextureDataMgr::Result_Found;
+        status = static_cast<u32>(TextureDataMgr::Result::Found);
     } else if ((pTexture = mgr.FindFallbackAlias(key)) == nullptr) {
         if (mgr.defaultTexture.HasName()) {
             pTexture = TakeTexture(mgr.defaultTexture.key, pListener);
@@ -91,9 +91,9 @@ TextureFileLoadArg::TextureFileLoadArg(u8 secondRequest) {
 }
 
 TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {
-    s32 result = TextureDataMgr::Result_NotFound;
+    TextureDataMgr::Result result = TextureDataMgr::Result::NotFound;
     TexData* pAlias = GetTextureDataMgr().MakeAlias(key, fallbackTexture.key, nullptr, &result);
-    if (result == TextureDataMgr::Result_NoUnit) return nullptr;
+    if (result == TextureDataMgr::Result::NoUnit) return nullptr;
     if (missingNamesCap == 0) return pAlias;
 
     nn::os::LockMutex(&missingNamesMutex);
@@ -133,11 +133,11 @@ TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, cons
         if (pTexture == nullptr) return {};
         status = TextureRequestResult::Status_Registered;
     } else {
-        s32 result = TextureRequestResult::Status_Registered;
+        TextureDataMgr::Result result = TextureDataMgr::Result::Made;
         pTexture = textures.Acquire(*pDescription, *request.pFileKey, pListener, &result);
         status = static_cast<u32>(result);
         if (pTexture == nullptr) {
-            if (result == TextureDataMgr::Result_NoUnit) {
+            if (result == TextureDataMgr::Result::NoUnit) {
                 if (!mgr.defaultTexture.HasName()) return {nullptr, TextureRequestResult::Status_Failed};
                 pTexture = TakeTexture(mgr.defaultTexture.key, pListener);
             } else if (mgr.fallbackTexture.HasName()) {
@@ -154,9 +154,9 @@ TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, cons
         if (!mgr.defaultTexture.HasName()) return {nullptr, TextureRequestResult::Status_Failed};
         return {textures.Find(mgr.defaultTexture.key), TextureRequestResult::Status_Failed};
     }
-    s32 aliasResult = TextureDataMgr::Result_NotFound;
+    TextureDataMgr::Result aliasResult = TextureDataMgr::Result::NotFound;
     TexData* pAlias = textures.MakeAlias(*request.pNameKey, *request.pFileKey, req.pListener, &aliasResult);
-    if (aliasResult != TextureDataMgr::Result_NoUnit) return {pAlias, status};
+    if (aliasResult != TextureDataMgr::Result::NoUnit) return {pAlias, status};
     textures.Release(*request.pFileKey, nullptr);
     return TakeDefault(mgr, req.pListener);
 }

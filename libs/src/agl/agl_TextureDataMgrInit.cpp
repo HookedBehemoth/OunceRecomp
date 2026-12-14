@@ -48,7 +48,7 @@ TextureDataMgr::TextureDataMgr() {
 }
 
 TextureDataMgr::~TextureDataMgr() {
-    if ((mgrFlags & Flag_Initialized) != 0) Shutdown();
+    if (NN_UTIL_HAS_ANY(mgrFlags, Flag::Initialized)) Shutdown();
     nn::os::FinalizeMutex(&updateMutex);
     nn::os::FinalizeMutex(&delayedFreeMutex);
     nn::os::FinalizeMutex(&mutex);
@@ -59,7 +59,7 @@ void TextureDataMgr::Finalize() { this->~TextureDataMgr(); }
 
 void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     const ScopedLock scopedLock(mutex);
-    mgrFlags |= Flag_Initialized;
+    mgrFlags = mgrFlags | Flag::Initialized;
     const sead::SafeString heapName("agl::TextureDataMgr::InitializeHeap");
     pManagerHeap = sead::CreateExpHeap(0, heapName, arg.pHeap, HeapAlignment, 1, false);
 
@@ -121,7 +121,7 @@ sead::Thread* TextureDataMgr::MakeThread(const char* pName, ThreadCall& call, s3
 void TextureDataMgr::Shutdown() {
     const ScopedLock updateLock(updateMutex);
     const ScopedLock scopedLock(mutex);
-    mgrFlags &= ~Flag_Initialized;
+    mgrFlags = mgrFlags & ~Flag::Initialized;
     if (pCompactionThread != nullptr) {
         pCompactionThread->QuitAndWait();
         pCompactionThread->Delete();
@@ -212,10 +212,10 @@ void DeleteTextureDataMgr() {
 }
 
 void TextureDataMgr::OnCompactionMessage(sead::Thread* /*pThread*/, s64 message) {
-    if (message != ThreadMessage_Compaction || __atomic_load_n(&compactionRequested, __ATOMIC_RELAXED) == 0) return;
+    if (message != nn::util::ToUnderlying(ThreadMessage::Compaction) || __atomic_load_n(&compactionRequested, __ATOMIC_RELAXED) == 0) return;
     const bool ran = pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
     if (pHeap->GetCompaction()->state == HeapCompaction::State::Idle) __atomic_exchange_n(&compactionRequested, 0u, __ATOMIC_SEQ_CST);
-    if (ran && (mgrFlags & Flag_CheckTables) != 0) pHeap->WalkTables();
+    if (ran && NN_UTIL_HAS_ANY(mgrFlags, Flag::CheckTables)) pHeap->WalkTables();
 }
 
 }  // namespace agl

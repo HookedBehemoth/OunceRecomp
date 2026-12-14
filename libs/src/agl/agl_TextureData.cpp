@@ -35,7 +35,7 @@ constexpr u64 ViewOwnerOffset = 0x40;            // the view's texture descripti
 const u64 s_EmptyName = 0;
 
 void WaitUntilReady(const TextureDataUnit& data) {
-    while ((data.flags & TextureDataUnit::Flag_Ready) == 0) {
+    while (!data.Has(TextureDataUnit::Flag::Ready)) {
         static const s64 s_TickFrequency = nn::os::GetSystemTickFrequency();
         nn::os::SleepThread(nn::os::ConvertToTimeSpan(s_TickFrequency / WaitsPerSecond));
     }
@@ -238,9 +238,9 @@ void Unregister(TexData& texture, bool forget) {
 
 void SetRegistered(TextureDataUnit& data) {
     if (IsRegisteredSlot(data.texture)) {
-        data.flags |= TextureDataUnit::Flag_Registered;
+        data.Set(TextureDataUnit::Flag::Registered);
     } else {
-        data.flags &= static_cast<u8>(~TextureDataUnit::Flag_Registered);
+        data.Clear(TextureDataUnit::Flag::Registered);
     }
 }
 
@@ -270,7 +270,7 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
 void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool) {
     PlaceMips(data.texture, description.ppMips, description.mipCount, block);
     PlaceContainer(data.texture, block, pool);
-    if ((data.flags & TextureDataUnit::Flag_Registered) == 0) {
+    if (!data.Has(TextureDataUnit::Flag::Registered)) {
         InitializeObjects(data.texture);
         SetRegistered(data);
     } else {
@@ -383,7 +383,7 @@ using namespace detail;
 
 bool detail::IsLocked(const TextureMemory& memory) {
     if (CompactibleHeap* pHeap = memory.GetHeap()) return pHeap->IsLocked(memory.GetAddress());
-    return (memory.heapAndFlags & TextureMemory::Flag_Locked) != 0;
+    return memory.Has(TextureMemory::Flag::Locked);
 }
 
 u32 detail::HashOf(const TextureDataUnit& data) { return KeyOf(data).hash; }
@@ -441,7 +441,7 @@ u64 CalcUserDataSize(const void* pUserData, s32 count) {
 void TextureMemory::Share(const TextureMemory& other) {
     pAddress = other.pAddress;
     size = other.size;
-    heapAndFlags = (other.heapAndFlags & ~OwnFlags) | (heapAndFlags & OwnFlags);
+    heapAndFlags = (other.heapAndFlags & ~nn::util::ToUnderlying(OwnFlags)) | (heapAndFlags & nn::util::ToUnderlying(OwnFlags));
 }
 
 TextureMemory& TextureMemory::Take(TextureMemory& other) {
@@ -468,7 +468,7 @@ void TextureMemory::FreeFrom(CompactibleHeap& heap) {
     heap.Free(GetAddress());
     size = 0;
     pAddress = nullptr;
-    heapAndFlags &= OwnFlags;
+    heapAndFlags &= nn::util::ToUnderlying(OwnFlags);
     nn::os::ReleaseWriteLock(&heap.GetLock());
 }
 
@@ -479,10 +479,10 @@ void TextureMemory::SetOwner(u32 newOwner) {
 
 void TextureMemory::SetEvictable(bool evictable) {
     if (CompactibleHeap* pHeap = GetHeap()) pHeap->SetEvictable(GetAddress(), evictable);
-    heapAndFlags = (heapAndFlags & ~Flag_Evictable) | (evictable ? Flag_Evictable : 0);
+    heapAndFlags = (heapAndFlags & ~nn::util::ToUnderlying(Flag::Evictable)) | (evictable ? nn::util::ToUnderlying(Flag::Evictable) : 0);
 }
 
-void TextureMemory::SetUnk2(bool on) { heapAndFlags = (heapAndFlags & ~Flag_Unk2) | (on ? Flag_Unk2 : 0); }
+void TextureMemory::SetUnk2(bool on) { heapAndFlags = (heapAndFlags & ~nn::util::ToUnderlying(Flag::Unk2)) | (on ? nn::util::ToUnderlying(Flag::Unk2) : 0); }
 
 // ---- TextureDataUnit ----
 
@@ -535,11 +535,11 @@ void TextureDataUnit::UpdateLock() {
     if (pins.load() == 0) {
         if (locked) {
             if (CompactibleHeap* pHeap = memory.GetHeap()) pHeap->SetLocked(address, false);
-            memory.heapAndFlags &= ~TextureMemory::Flag_Locked;
+            memory.Clear(TextureMemory::Flag::Locked);
         }
     } else if (!locked) {
         if (CompactibleHeap* pHeap = memory.GetHeap()) pHeap->SetLocked(address, true);
-        memory.heapAndFlags |= TextureMemory::Flag_Locked;
+        memory.Set(TextureMemory::Flag::Locked);
     }
     UnlockState();
 }
@@ -617,9 +617,9 @@ TexData* TextureDataMgr::TakeTexture(const TexNameKey& key, TextureListener* pLi
     return pData ? &pData->texture : nullptr;
 }
 
-TexData* TextureDataMgr::Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, s32* pResult) {
+TexData* TextureDataMgr::Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, Result* pResult) {
     if (TextureDataUnit* pFound = Take(key, pListener)) {
-        if (pResult) *pResult = Result_Found;
+        if (pResult) *pResult = Result::Found;
         return &pFound->texture;
     }
     u64 size = TextureDataUnit::ResourceSize;
@@ -628,33 +628,33 @@ TexData* TextureDataMgr::Acquire(const TexFileData& description, const TexNameKe
     }
     TextureDataUnit* pData = AllocateData(size);
     if (pData == nullptr) {
-        if (pResult) *pResult = Result_NoUnit;
+        if (pResult) *pResult = Result::NoUnit;
         return nullptr;
     }
-    const s32 result = Create(pData, description, description.ppMips[0], key, pListener);
+    const Result result = Create(pData, description, description.ppMips[0], key, pListener);
     if (pResult) *pResult = result;
-    return result >= 1 ? &pData->texture : nullptr;
+    return result >= Result::Made ? &pData->texture : nullptr;
 }
 
-TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, TextureListener* pListener, s32* pResult) {
+TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, TextureListener* pListener, Result* pResult) {
     return AcquireFromInfo(info, TexNameKey::Make(info.pName), pListener, pResult);
 }
 
-TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener, s32* pResult) {
+TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener, Result* pResult) {
     if (TextureDataUnit* pFound = Take(key, pListener)) {
-        if (pResult) *pResult = Result_Found;
+        if (pResult) *pResult = Result::Found;
         return &pFound->texture;
     }
     u64 size = TextureDataUnit::ResourceSize;
     if (info.pUserData) size = CalcUserDataSize(info.pUserData, info.userDataCount) + TextureDataUnit::ResourceSize;
     TextureDataUnit* pData = AllocateData(size);
     if (pData == nullptr) {
-        if (pResult) *pResult = Result_NoUnit;
+        if (pResult) *pResult = Result::NoUnit;
         return nullptr;
     }
-    const s32 result = CreateFromInfo(pData, info, info.pTexels, key, pListener);
+    const Result result = CreateFromInfo(pData, info, info.pTexels, key, pListener);
     if (pResult) *pResult = result;
-    return result >= 1 ? &pData->texture : nullptr;
+    return result >= Result::Made ? &pData->texture : nullptr;
 }
 
 s32 TextureDataMgr::Release(const TexNameKey& key, TextureListener* pListener) {
@@ -738,13 +738,13 @@ bool AllocateIn(CompactibleHeap& heap, TextureMemory& memory, u64 size, s32 alig
     const u64 address = heap.Allocate(size, alignment, headerSize, CompactibleHeap::Search::BySize, true);
     if (address != 0) {
         memory.pAddress = reinterpret_cast<void*>(address);
-        memory.heapAndFlags = (memory.heapAndFlags & TextureMemory::OwnFlags) | reinterpret_cast<u64>(&heap);
+        memory.heapAndFlags = (memory.heapAndFlags & nn::util::ToUnderlying(TextureMemory::OwnFlags)) | reinterpret_cast<u64>(&heap);
         memory.size = static_cast<u32>(headerSize + size);
         HeapBlock* pBlock = heap.FindBlock(address);
         pBlock->info.use.owner = memory.owner;
         const u8 locked = IsLocked(memory) ? HeapBlock::Flag_Locked : 0;
-        pBlock->flags = static_cast<u8>((pBlock->flags & ~7) | locked | (memory.heapAndFlags & TextureMemory::Flag_Evictable) |
-                                        (memory.heapAndFlags & TextureMemory::Flag_Unk2));
+        pBlock->flags = static_cast<u8>((pBlock->flags & ~7) | locked | (memory.heapAndFlags & nn::util::ToUnderlying(TextureMemory::Flag::Evictable)) |
+                                        (memory.heapAndFlags & nn::util::ToUnderlying(TextureMemory::Flag::Unk2)));
     }
     nn::os::ReleaseWriteLock(&heap.GetLock());
     return address != 0;
@@ -761,10 +761,10 @@ bool TextureDataUnit::AllocateMemory(CompactibleHeap& heap, u64 size, s32 alignm
     }
     // (a Replace: a new block for the texture and its aliases, locked; the old one let go)
     TextureMemory fresh;
-    fresh.heapAndFlags = TextureMemory::Flag_Locked;
+    fresh.heapAndFlags = nn::util::ToUnderlying(TextureMemory::Flag::Locked);
     fresh.owner = memory.owner;
-    fresh.SetEvictable((memory.heapAndFlags & TextureMemory::Flag_Evictable) != 0);
-    fresh.SetUnk2((memory.heapAndFlags & TextureMemory::Flag_Unk2) != 0);
+    fresh.SetEvictable(memory.Has(TextureMemory::Flag::Evictable));
+    fresh.SetUnk2(memory.Has(TextureMemory::Flag::Unk2));
     if (!AllocateIn(heap, fresh, size, alignment, TextureMemory::HeaderSize)) return false;
     ReleaseMemory();
     LockState();
@@ -785,7 +785,7 @@ void TextureDataMgr::Insert(TextureDataUnit& data) {
     } else if (auto* pFound = textures.Find(key)) {
         pFound->value = &data;
     }
-    data.flags |= TextureDataUnit::Flag_InMap;
+    data.Set(TextureDataUnit::Flag::InMap);
 }
 
 TextureDataUnit* TextureDataMgr::TakeOtherOf(const TexNameKey& key, TextureDataUnit*& pData, TextureListener* pListener, bool held) {
@@ -799,7 +799,7 @@ TextureDataUnit* TextureDataMgr::TakeOtherOf(const TexNameKey& key, TextureDataU
     return pOther;
 }
 
-s32 TextureDataMgr::Create(TextureDataUnit*& pData, const TexFileData& description, const void* pTexels, const TexNameKey& key,
+TextureDataMgr::Result TextureDataMgr::Create(TextureDataUnit*& pData, const TexFileData& description, const void* pTexels, const TexNameKey& key,
                            TextureListener* pListener) {
     TextureDataUnit& data = *pData;
     const bool held = nn::os::IsMutexLockedByCurrentThread(&mutex);
@@ -807,22 +807,22 @@ s32 TextureDataMgr::Create(TextureDataUnit*& pData, const TexFileData& descripti
         for (;;) {
             const bool allocated = AllocateMemory(data, description.imageSize, description.alignment);
             if (allocated) {
-                data.flags |= TextureDataUnit::Flag_OwnMemory;
+                data.Set(TextureDataUnit::Flag::OwnMemory);
                 break;
             }
-            data.flags &= static_cast<u8>(~TextureDataUnit::Flag_OwnMemory);
+            data.Clear(TextureDataUnit::Flag::OwnMemory);
             nn::os::LockMutex(&mutex);
             // (another thread made it meanwhile)
-            if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+            if (TakeOtherOf(key, pData, pListener, held)) return Result::Found;
             if (!EvictOldest()) {
                 Evict(data);
                 nn::os::UnlockMutex(&mutex);
-                return Result_NotFound;
+                return Result::NotFound;
             }
             nn::os::UnlockMutex(&mutex);
         }
     } else {
-        data.flags |= TextureDataUnit::Flag_OwnMemory;
+        data.Set(TextureDataUnit::Flag::OwnMemory);
     }
 
     SetName(data, key.pName);
@@ -837,20 +837,20 @@ s32 TextureDataMgr::Create(TextureDataUnit*& pData, const TexFileData& descripti
     LoadTexels(data, pool, pTexels, false);
 
     nn::os::LockMutex(&mutex);
-    if ((data.flags & TextureDataUnit::Flag_InMap) == 0) {
-        if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+    if (!data.Has(TextureDataUnit::Flag::InMap)) {
+        if (TakeOtherOf(key, pData, pListener, held)) return Result::Found;
         Insert(data);
     }
     AddReference(data, pListener);
     if (pTexels != nullptr || data.SharesMemory()) {
         if (!data.SharesMemory()) data.Unpin();
-        data.flags |= TextureDataUnit::Flag_Ready;
+        data.Set(TextureDataUnit::Flag::Ready);
     }
     nn::os::UnlockMutex(&mutex);
-    return Result_Made;
+    return Result::Made;
 }
 
-s32 TextureDataMgr::CreateFromInfo(TextureDataUnit*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key,
+TextureDataMgr::Result TextureDataMgr::CreateFromInfo(TextureDataUnit*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key,
                                    TextureListener* pListener) {
     TextureDataUnit& data = *pData;
     const bool held = nn::os::IsMutexLockedByCurrentThread(&mutex);
@@ -858,17 +858,17 @@ s32 TextureDataMgr::CreateFromInfo(TextureDataUnit*& pData, const TextureInfoArg
         bool placed = true;
         if (data.memory.pAddress == nullptr) {
             placed = AllocateMemory(data, info.imageSize, info.alignment);
-            data.flags = static_cast<u8>((data.flags & ~TextureDataUnit::Flag_OwnMemory) | (placed ? TextureDataUnit::Flag_OwnMemory : 0));
+            data.flags = static_cast<u8>((data.flags & ~nn::util::ToUnderlying(TextureDataUnit::Flag::OwnMemory)) | (placed ? nn::util::ToUnderlying(TextureDataUnit::Flag::OwnMemory) : 0));
         } else {
-            data.flags |= TextureDataUnit::Flag_OwnMemory;
+            data.Set(TextureDataUnit::Flag::OwnMemory);
         }
         if (placed) break;
         nn::os::LockMutex(&mutex);
-        if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+        if (TakeOtherOf(key, pData, pListener, held)) return Result::Found;
         if (!EvictOldest()) {
             Evict(data);
             nn::os::UnlockMutex(&mutex);
-            return Result_NotFound;
+            return Result::NotFound;
         }
         nn::os::UnlockMutex(&mutex);
     }
@@ -881,24 +881,24 @@ s32 TextureDataMgr::CreateFromInfo(TextureDataUnit*& pData, const TextureInfoArg
     LoadTexels(data, pool, pTexels, true);
 
     nn::os::LockMutex(&mutex);
-    if ((data.flags & TextureDataUnit::Flag_InMap) == 0) {
-        if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+    if (!data.Has(TextureDataUnit::Flag::InMap)) {
+        if (TakeOtherOf(key, pData, pListener, held)) return Result::Found;
         Insert(data);
     }
     AddReference(data, pListener);
     if (pTexels != nullptr || data.SharesMemory()) {
         if (!data.SharesMemory()) data.Unpin();
-        data.flags |= TextureDataUnit::Flag_Ready;
+        data.Set(TextureDataUnit::Flag::Ready);
     }
     nn::os::UnlockMutex(&mutex);
-    return Result_Made;
+    return Result::Made;
 }
 
 void TextureDataMgr::DestroyData(TextureDataUnit& data, bool unregister) {
-    const u8 was = data.flags.fetch_and(static_cast<u8>(~TextureDataUnit::Flag_OwnMemory));
-    if ((was & TextureDataUnit::Flag_Registered) != 0) {
+    const u8 was = data.flags.fetch_and(static_cast<u8>(~nn::util::ToUnderlying(TextureDataUnit::Flag::OwnMemory)));
+    if ((was & nn::util::ToUnderlying(TextureDataUnit::Flag::Registered)) != 0) {
         Unregister(data.texture, unregister);
-        data.flags &= static_cast<u8>(~TextureDataUnit::Flag_Registered);
+        data.Clear(TextureDataUnit::Flag::Registered);
     }
     if (data.memory.pAddress == nullptr) return;
     if (!data.SharesMemory()) {
@@ -911,10 +911,10 @@ void TextureDataMgr::DestroyData(TextureDataUnit& data, bool unregister) {
 void TextureDataMgr::Evict(TextureDataUnit& data) {
     OnTextureDestroyed(data);   // DEVIATION(texture-host-events)
     DropReplace(data);
-    if ((data.flags & TextureDataUnit::Flag_InMap) != 0) {
+    if (data.Has(TextureDataUnit::Flag::InMap)) {
         if (auto* pNode = textures.Find(KeyOf(data))) textures.Erase(*pNode);
     }
-    if ((data.flags & TextureDataUnit::Flag_OwnMemory) != 0) DestroyData(data, true);
+    if (data.Has(TextureDataUnit::Flag::OwnMemory)) DestroyData(data, true);
     data.~TextureDataUnit();
     pUnitHeap->Free(&data);
 }
@@ -925,13 +925,13 @@ void TextureDataMgr::EvictAll() {
     }
 }
 
-TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, s32* pResult) {
+TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, Result* pResult) {
     const ScopedLock scopedLock(mutex);
-    s32 result = Result_NotFound;
+    Result result = Result::NotFound;
     if (pResult == nullptr) pResult = &result;
     TextureDataUnit* pTarget = FindData(target);
     if (pTarget == nullptr) {
-        *pResult = Result_NotFound;
+        *pResult = Result::NotFound;
         return nullptr;
     }
     TextureDataUnit* pData = FindData(alias);
@@ -943,7 +943,7 @@ TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& ta
     } else {
         pData = AllocateData(TextureDataUnit::ResourceSize);
         if (pData == nullptr) {
-            *pResult = Result_NoUnit;
+            *pResult = Result::NoUnit;
             return nullptr;
         }
     }
@@ -952,7 +952,7 @@ TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& ta
     if (known) {
         for (TextureListener* pItem : pData->listeners) pItem->pUser->Notify(pData->texture, pItem->pArg);
     }
-    return *pResult > 0 ? &pData->texture : nullptr;
+    return *pResult >= Result::Made ? &pData->texture : nullptr;
 }
 
 void TextureDataMgr::FreeMemoryLater(TextureDataUnit& data) {
@@ -970,16 +970,16 @@ void TextureDataMgr::FreeMemoryLater(TextureDataUnit& data) {
 // ---- the update ----
 
 bool TextureDataMgr::Update() {
-    if ((mgrFlags & Flag_Initialized) == 0) return false;
+    if (!NN_UTIL_HAS_ANY(mgrFlags, Flag::Initialized)) return false;
     const ScopedLock updateLock(updateMutex);
-    if (compactionRequested == 0 && (mgrFlags & Flag_Compaction) != 0) compactionRequested = 1;
+    if (compactionRequested == 0 && NN_UTIL_HAS_ANY(mgrFlags, Flag::Compaction)) compactionRequested = 1;
     if (compactionRequested != 0) {
         ++pHeap->GetCompaction()->frames;
-        pCompactionThread->SendMessage(ThreadMessage_Compaction, sead::MessageQueue::BlockType::NoBlock);
+        pCompactionThread->SendMessage(nn::util::ToUnderlying(ThreadMessage::Compaction), sead::MessageQueue::BlockType::NoBlock);
     }
     if (replacePending.load() != 0) {
         if (pReplaceThread != nullptr) {
-            pReplaceThread->SendMessage(ThreadMessage_Replace, sead::MessageQueue::BlockType::NoBlock);
+            pReplaceThread->SendMessage(nn::util::ToUnderlying(ThreadMessage::Replace), sead::MessageQueue::BlockType::NoBlock);
         } else if (RunReplaceSteps()) {
             replacePending.store(0);
         }
