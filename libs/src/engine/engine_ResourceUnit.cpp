@@ -97,13 +97,13 @@ ResourceUnit* ResourceMgr::AllocateUnit(const UnitAllocArg& arg) {
 void ResourceUnit::Fill(const UnitDesc& desc) {
     const FileLoadArg& request = *desc.pRequest;
     const FileLoadSettings& settings = request.settings;
-    flags0c = UnitFlag::None;
+    unitFlags = UnitFlag::None;
     status = UnitStatus::None;
-    unk02 = 0;
-    flags03 = UnitFlag03::None;
-    flags04 = UnitFlag04::None;
-    flags05 = UnitFlag05::None;
-    unk06 = 0;
+    isReleased = 0;
+    treeFlags = UnitTreeFlag::None;
+    loadFlags = UnitLoadFlag::None;
+    holdFlags = UnitHoldFlag::None;
+    cacheFlags = UnitCacheFlag::None;
     kind = UnitKind::None;
     pSource = nullptr;
     pOwner = nullptr;
@@ -140,41 +140,41 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
 
     const UnitFlag marked =
         (pDevice != nullptr && IsMarkedDevice(pDevice)) || settings.pPack != nullptr ? UnitFlag::Probed : UnitFlag::None;
-    const u8 splits = desc.unk06 == 1 ? desc.holds ^ 1 : 0;
+    const u8 splits = desc.isKept == 1 ? desc.holds ^ 1 : 0;
     const auto bit = [](u32 value, s32 shift) { return static_cast<UnitFlag>(value << shift); };
-    UnitFlag flags = flags0c;
+    UnitFlag flags = unitFlags;
     flags = (flags & ~(UnitFlag::SizeGiven | UnitFlag::Probed)) | marked |
             (desc.fileSize != 0 ? UnitFlag::SizeGiven : UnitFlag::None);
-    flags0c = flags;
-    flags = (flags & ~(UnitFlag::KeptUnheld | UnitFlag::Setting1c)) |
+    unitFlags = flags;
+    flags = (flags & ~(UnitFlag::KeptUnheld | UnitFlag::Unk6)) |
             ((splits & 1) != 0 ? UnitFlag::KeptUnheld : UnitFlag::None) | bit(settings.unk1c, 6);
-    flags0c = flags;
-    flags = (flags & ~UnitFlag::CountLater) | bit(settings.unk20 & 1, 18);
-    flags0c = flags;
+    unitFlags = flags;
+    flags = (flags & ~UnitFlag::CountLater) | bit(settings.countsLater & 1, 18);
+    unitFlags = flags;
     flags = (flags & ~UnitFlag::Uncounted) | (desc.pAllocator != nullptr ? UnitFlag::Uncounted : UnitFlag::None);
-    flags0c = flags;
+    unitFlags = flags;
     flags = (flags & ~UnitFlag::Holds) | bit(desc.holds & 1, 19);
-    flags = (flags & ~UnitFlag::PrefersAlt) | bit(desc.unk09 & 1, 21);
-    flags = (flags & ~UnitFlag::SecondPaired) | bit(desc.unk02 & 1, 22);
+    flags = (flags & ~UnitFlag::PrefersAlt) | bit(desc.prefersAlt & 1, 21);
+    flags = (flags & ~UnitFlag::SecondPairsThread) | bit(desc.secondPairsThread & 1, 22);
     flags = (flags & ~UnitFlag::NeedsSetUp) | bit(desc.needsSetUp & 1, 23);
-    flags0c = flags;
+    unitFlags = flags;
 
-    const auto bit4 = [](u32 value, s32 shift) { return static_cast<UnitFlag04>(value << shift); };
-    UnitFlag04 flags4 = (flags04 & ~UnitFlag04::Unlisted) | static_cast<UnitFlag04>(desc.unk03);
-    flags04 = flags4;
-    switch (desc.unk0c) {
-    case 0: flags4 = flags4 & ~UnitFlag04::ExtensionMask; break;
-    case 1: flags4 = (flags4 & ~UnitFlag04::ExtensionMask) | bit4(1, 1); break;
-    case 2: flags4 = (flags4 & ~UnitFlag04::ExtensionMask) | bit4(1, 2); break;
-    case 3: flags4 = (flags4 & ~UnitFlag04::ExtensionMask) | bit4(1, 3); break;
+    const auto bit4 = [](u32 value, s32 shift) { return static_cast<UnitLoadFlag>(value << shift); };
+    UnitLoadFlag flags4 = (loadFlags & ~UnitLoadFlag::Unlisted) | static_cast<UnitLoadFlag>(desc.isUnlisted);
+    loadFlags = flags4;
+    switch (desc.compression) {
+    case 0: flags4 = flags4 & ~UnitLoadFlag::CompressionMask; break;
+    case 1: flags4 = (flags4 & ~UnitLoadFlag::CompressionMask) | bit4(1, 1); break;
+    case 2: flags4 = (flags4 & ~UnitLoadFlag::CompressionMask) | bit4(1, 2); break;
+    case 3: flags4 = (flags4 & ~UnitLoadFlag::CompressionMask) | bit4(1, 3); break;
     default: break;
     }
-    flags4 = (flags4 & ~UnitFlag04::HeapKindA) | (desc.heapKind == 1 ? UnitFlag04::HeapKindA : UnitFlag04::None);
-    flags4 = (flags4 & ~UnitFlag04::HeapKindB) | (desc.heapKind == 2 ? UnitFlag04::HeapKindB : UnitFlag04::None);
-    flags04 = (flags4 & ~UnitFlag04::SecondState) | bit4(desc.settlesSecond, 7);
+    flags4 = (flags4 & ~UnitLoadFlag::HeapKindA) | (desc.heapKind == 1 ? UnitLoadFlag::HeapKindA : UnitLoadFlag::None);
+    flags4 = (flags4 & ~UnitLoadFlag::HeapKindB) | (desc.heapKind == 2 ? UnitLoadFlag::HeapKindB : UnitLoadFlag::None);
+    loadFlags = (flags4 & ~UnitLoadFlag::SecondState) | bit4(desc.settlesSecond, 7);
     isUnheld = desc.isUnheld;
-    flags05 = (flags05 & ~UnitFlag05::Kept) | static_cast<UnitFlag05>(splits & 1);
-    unk06 = static_cast<u8>((unk06 & 0xfe) | (splits & 1));
+    holdFlags = (holdFlags & ~UnitHoldFlag::Kept) | static_cast<UnitHoldFlag>(splits & 1);
+    cacheFlags = (cacheFlags & ~UnitCacheFlag::KeepsResource) | static_cast<UnitCacheFlag>(splits & 1);
     kind = pOwnHeap != nullptr ? UnitKind::OwnHeapA : UnitKind::NoHeap;
     s32 heapAlignment = desc.alignment;
     if (heapAlignment == 0 && pOwnHeap != nullptr) heapAlignment = pOwnHeap->GetCopySize();
@@ -183,16 +183,16 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     if (desc.pHandle != nullptr) {
         desc.pHandle->pUnit = this;
         nn::os::AtomicRef<s32>(holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-        unk02 = 0;
+        isReleased = 0;
     } else if (desc.isUnheld == 1) {
-        flags05 = flags05 | UnitFlag05::SelfHeld;
+        holdFlags = holdFlags | UnitHoldFlag::SelfHeld;
     }
     u8 scratch[0x48];   // (what the jobs are told with: a buffer of the caller's)
     loadJob.Prepare(scratch);
     secondJob.Prepare(scratch);
-    if (NN_UTIL_HAS_ANY(flags0c, UnitFlag::Holds)) {
+    if (NN_UTIL_HAS_ANY(unitFlags, UnitFlag::Holds)) {
         nn::os::AtomicRef<s32>(holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-        unk02 = 0;
+        isReleased = 0;
     }
 }
 
@@ -220,18 +220,18 @@ void ResourceUnit::LeaveTree() {
     UnitTable* pOwnTable = pTable;
     if (pOwnTable == nullptr) return;
     nn::os::LockMutex(&s_UnitTreeMutex);
-    if (NN_UTIL_HAS_ANY(flags03, UnitFlag03::InTree)) {
+    if (NN_UTIL_HAS_ANY(treeFlags, UnitTreeFlag::InTree)) {
         if (treeNode.pTree == &pOwnTable->tree) {
             UnitTree* pTree = &pOwnTable->tree;
             EraseUnitNode(&pOwnTable->tree.pRoot, &treeNode, &pTree);
         }
-        flags03 = flags03 & ~UnitFlag03::InTree;
+        treeFlags = treeFlags & ~UnitTreeFlag::InTree;
     }
     nn::os::UnlockMutex(&s_UnitTreeMutex);
 }
 
 void ResourceUnit::Release() {
-    if (holders + ((nn::util::ToUnderlying(flags05) >> 1) & 1) > 0) return;
+    if (holders + ((nn::util::ToUnderlying(holdFlags) >> 1) & 1) > 0) return;
     nn::os::WaitLightEvent(&releaseJob.doneEvent);
     ResourceMgr* pMgr = s_pResourceMgr;
     nn::os::LockMutex(&pMgr->cacheMutex);
@@ -240,7 +240,7 @@ void ResourceUnit::Release() {
     nn::os::LockMutex(&s_UnitTreeMutex);
     LeaveTree();
     nn::os::UnlockMutex(&s_UnitTreeMutex);
-    flags05 = flags05 & ~UnitFlag05::Kept;
+    holdFlags = holdFlags & ~UnitHoldFlag::Kept;
     const engine::JobDoneMessage message = {engine::s_JobDoneMessageVirtuals, 0, &releaseJob, nullptr};
     engine::JobDoneResult result{};
     QueueRelease(result, message);
@@ -283,8 +283,8 @@ void ResourceUnit::RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue*
     engine::JobQueue* pJobQueue = loadJob.pQueue;
     u8 jobPriority = newPriority;
     if (pJobQueue == pLoadQueue) {
-        // the load queue's levels: two a priority, the lower one for a unit without flags0c bit 5
-        const u8 lower = !NN_UTIL_HAS_ANY(flags0c, UnitFlag::Probed) ? 1 : 0;
+        // the load queue's levels: two a priority, the lower one for a unit without unitFlags bit 5
+        const u8 lower = !NN_UTIL_HAS_ANY(unitFlags, UnitFlag::Probed) ? 1 : 0;
         if (newPriority < 3) {
             jobPriority = static_cast<u8>((newPriority == 1 ? 3 : 5) + lower);
         } else {
@@ -329,11 +329,11 @@ void ResourceUnit::TakeHeap(u8 newPriority, UnitHeap* pHeap, const Handle* pPack
     } else {
         s_pResourceMgr->pHeapPool->Free(pHeap);
     }
-    if (NN_UTIL_HAS_ANY(flags04, UnitFlag04::SecondState)) SubmitSecondJob(newPriority, false, pPack);
+    if (NN_UTIL_HAS_ANY(loadFlags, UnitLoadFlag::SecondState)) SubmitSecondJob(newPriority, false, pPack);
 }
 
 void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* pPack) {
-    if (!NN_UTIL_HAS_ANY(flags04, UnitFlag04::SecondState)) return;
+    if (!NN_UTIL_HAS_ANY(loadFlags, UnitLoadFlag::SecondState)) return;
     ResourceMgr* pMgr = s_pResourceMgr;
     engine::JobQueue* pQueue = pMgr->pSecondQueue;
     pQueue->Lock();
@@ -358,7 +358,7 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
             arg.pVirtuals = engine::s_JobArgVirtuals;
             arg.signals = 1;
             arg.isWaited = 0;
-            arg.pairsThread = static_cast<u8>((nn::util::ToUnderlying(flags0c) >> 22) & 1);
+            arg.pairsThread = static_cast<u8>((nn::util::ToUnderlying(unitFlags) >> 22) & 1);
             arg.priority = newPriority;
             arg.pThread = nullptr;
             arg.pQueue = pQueue;
@@ -386,8 +386,8 @@ namespace {
 /// A unit found for the request (one lock of the trees' held; let go on return): its status, or -1 when a unit is to
 /// be allocated (Unknown)
 HandleStatus TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
-    const bool isReleased = NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::ReadFailed);
-    if (isReleased || (!NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::Dropped) && unit.status == UnitStatus::None)) {
+    const bool isReleased = NN_UTIL_HAS_ANY(unit.unitFlags, UnitFlag::ReadFailed);
+    if (isReleased || (!NN_UTIL_HAS_ANY(unit.unitFlags, UnitFlag::Dropped) && unit.status == UnitStatus::None)) {
         // a released (or never loaded) unit: let go once its release ran
         nn::os::UnlockMutex(&s_UnitTreeMutex);
         nn::os::WaitLightEvent(&unit.releaseJob.doneEvent);
@@ -395,7 +395,7 @@ HandleStatus TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
         unit.Release();
         return kAllocates;
     }
-    if (!NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::Dropped)) {
+    if (!NN_UTIL_HAS_ANY(unit.unitFlags, UnitFlag::Dropped)) {
         if (request.isOwned == 1) {
             // an owned load takes only a settled unit
             engine::JobState state = unit.loadJob.LoadState();
@@ -408,7 +408,7 @@ HandleStatus TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                 state = unit.loadJob.LoadState();
             }
             if (state != engine::JobState::Done) {
-                if (NN_UTIL_HAS_ANY(unit.flags04, UnitFlag04::SecondState)) {
+                if (NN_UTIL_HAS_ANY(unit.loadFlags, UnitLoadFlag::SecondState)) {
                     const engine::JobState secondState = unit.secondJob.LoadState();
                     if (secondState > engine::JobState::Done) {
                         if (secondState != engine::JobState::Settling) {
@@ -436,17 +436,17 @@ HandleStatus TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                 ResourceMgr* pMgr = s_pResourceMgr;
                 pHandle->pUnit = &unit;
                 nn::os::AtomicRef<s32>(unit.holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-                unit.unk02 = 0;
+                unit.isReleased = 0;
                 unit.RaisePriority(pMgr->pLoadThread->pQueue, pMgr->ppThreads[0]->pQueue, request.priority);
-                const s32 holderCount = unit.holders + ((nn::util::ToUnderlying(unit.flags05) >> 1) & 1);
+                const s32 holderCount = unit.holders + ((nn::util::ToUnderlying(unit.holdFlags) >> 1) & 1);
                 nn::os::UnlockMutex(&s_UnitTreeMutex);
                 if (holderCount < 1) return HandleStatus::Shared;
                 unit.TakeHeap(request.priority, request.request.settings.pHeap, request.request.settings.pPack);
                 return holderCount == 1 ? HandleStatus::FirstHolder : HandleStatus::Shared;
             }
-            if (!NN_UTIL_HAS_ANY(unit.flags05, UnitFlag05::SelfHeld)) {
-                unit.unk02 = 0;
-                unit.flags05 = unit.flags05 | UnitFlag05::SelfHeld;
+            if (!NN_UTIL_HAS_ANY(unit.holdFlags, UnitHoldFlag::SelfHeld)) {
+                unit.isReleased = 0;
+                unit.holdFlags = unit.holdFlags | UnitHoldFlag::SelfHeld;
                 s_pResourceMgr->ReleaseUnit(unit);
             }
             nn::os::UnlockMutex(&s_UnitTreeMutex);
@@ -488,14 +488,14 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
 
     if ((request.isOwned & 1) != 0) return HandleStatus::Busy;
     ResourceMgr* pMgr = s_pResourceMgr;
-    if (settings.pPack != nullptr && settings.unk50 != nullptr && static_cast<const u8*>(settings.unk50)[0x10] != 0) {
+    if (settings.pPack != nullptr && settings.pPackSkip != nullptr && static_cast<const u8*>(settings.pPackSkip)[0x10] != 0) {
         PackSkip skip = {};
-        CheckPackSkip(settings.unk50, &skip, &label);
+        CheckPackSkip(settings.pPackSkip, &skip, &label);
         if (skip.isSkipped == 1) settings.pPack = nullptr;
     }
 
     // the file in the pack: by its path in the pack, else by the label
-    if ((settings.unk19[2] & 1) == 0 && settings.pPack != nullptr) {
+    if ((settings.skipsPackCheck & 1) == 0 && settings.pPack != nullptr) {
         const Handle* pPack = settings.pPack;
         PackResource* pPackResource = static_cast<PackResource*>(pPack->pUnit->pResource);
         const char* pName = arg.pLabel;
@@ -504,7 +504,7 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
         packPath.length = 0;
         packPath.capacity = sizeof(packPath.buffer);
         packPath.buffer[0] = '\0';
-        if (settings.unk1d == 1) {
+        if (settings.isPackRelative == 1) {
             if (packPath.buffer != pName) {
                 s32 length = static_cast<s32>(std::strlen(pName));
                 if (length < 1) {
@@ -527,7 +527,7 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
 
     // the extension's entry
     s32 extensionValue = 0;
-    if (settings.unk1d == 1) {
+    if (settings.isPackRelative == 1) {
         const char* pLabel = arg.pLabel;
         s64 end = static_cast<s64>(GetBoundedLength(pLabel));
         const char* pExtension = s_EmptyPath;
@@ -551,12 +551,12 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
         if (settings.pPack != nullptr && !GetPackName(&packName, settings.pPack)) return HandleStatus::NotFound;
         const sead::SafeString extension(pExtension);
         const ExtensionEntry* pEntry = FindExtension(pMgr->pExtensions, &packName, &extension);
-        if (pEntry != nullptr) extensionValue = pEntry->unk20;
+        if (pEntry != nullptr) extensionValue = pEntry->compression;
     }
 
     // the factory's settings
     u8 noSetUp;
-    u8 unk85;
+    u8 secondPairsThread;
     u8 heapKind;
     s32 alignment;
     if (settings.pFactory == nullptr) {
@@ -569,19 +569,19 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
         const FactoryEntry* pEntry = FindFactory(s_pResourceMgr->pFactories, &label);
         settings.pFactory = pEntry->pFactory;
         if (settings.sizeExtra == 0) settings.sizeExtra = pEntry->sizeExtra;
-        unk85 = pEntry->unk11;
+        secondPairsThread = pEntry->secondPairsThread;
         noSetUp = pEntry->noSetUp;
         alignment = pEntry->alignment;
         heapKind = pEntry->heapKind;
     } else if (const ResourceFactory* pFactory = CastFactory(settings.pFactory); pFactory != nullptr) {
         if (settings.sizeExtra == 0) settings.sizeExtra = pFactory->sizeExtra;
-        unk85 = pFactory->unk85;
+        secondPairsThread = pFactory->secondPairsThread;
         noSetUp = pFactory->noSetUp;
         alignment = pFactory->alignment;
         heapKind = pFactory->heapKind;
     } else {
         noSetUp = 0;
-        unk85 = 0;
+        secondPairsThread = 0;
         if (settings.sizeExtra == 0) settings.sizeExtra = 8;
         heapKind = 2;
         alignment = 0;
@@ -589,7 +589,7 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
     if (alignment == 0) alignment = settings.pHeap != nullptr ? settings.pHeap->GetCopySize() : 0;
 
     u8 settlesSecond = 0;
-    if (settings.unk1f == 1 && (noSetUp & 1) == 0 && s_pResourceMgr->pSecondQueue != nullptr) {
+    if (settings.usesSecondQueue == 1 && (noSetUp & 1) == 0 && s_pResourceMgr->pSecondQueue != nullptr) {
         settlesSecond = 1;
         if (pHandle != nullptr && alignment != 0) settlesSecond = settings.pHeap != nullptr;
     }
@@ -597,14 +597,14 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
     UnitDesc desc = {};
     desc.needsSetUp = static_cast<u8>((noSetUp & 1) ^ 1);
     desc.settlesSecond = settlesSecond;
-    desc.unk02 = unk85 & 1;
-    desc.unk06 = settings.unk1e;
-    desc.holds = settings.unk21;
+    desc.secondPairsThread = secondPairsThread & 1;
+    desc.isKept = settings.isKept;
+    desc.holds = settings.holds;
     desc.isUnheld = pHandle == nullptr;
-    desc.unk09 = settings.unk22[0];
+    desc.prefersAlt = settings.prefersAlt;
     desc.priority = request.priority;
     desc.heapKind = heapKind;
-    desc.unk0c = extensionValue;
+    desc.compression = extensionValue;
     desc.alignment = alignment;
     desc.pHandle = pHandle;
     desc.pTable = this;
@@ -623,13 +623,13 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
     ++tree.count;
     InsertUnitNode(&tree.pRoot, &pUnit->treeNode, &pTree);
     tree.pRoot->parentAndBlack = 1;
-    pUnit->flags03 = pUnit->flags03 | UnitFlag03::InTree;
+    pUnit->treeFlags = pUnit->treeFlags | UnitTreeFlag::InTree;
     nn::os::UnlockMutex(&s_UnitTreeMutex);
 
-    // the load job: two levels a priority, the lower one for a unit without flags0c bit 5
+    // the load job: two levels a priority, the lower one for a unit without unitFlags bit 5
     u8 jobPriority = 0xff;
     if (request.priority <= 4) {
-        jobPriority = static_cast<u8>(request.priority * 2 + 1 + (!NN_UTIL_HAS_ANY(pUnit->flags0c, UnitFlag::Probed) ? 1 : 0));
+        jobPriority = static_cast<u8>(request.priority * 2 + 1 + (!NN_UTIL_HAS_ANY(pUnit->unitFlags, UnitFlag::Probed) ? 1 : 0));
     }
     ResourceMgr* pOwner = s_pResourceMgr;
     pUnit->status = UnitStatus::Reading;
@@ -727,10 +727,10 @@ bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
     nn::os::LockMutex(&s_UnitTreeMutex);
     const s32 before = nn::os::AtomicRef<s32>(unit.holders).fetch_add(count, nn::os::MemoryOrder_Relaxed);
     if (unit.holders == -1) {
-        unit.flags05 = unit.flags05 & ~UnitFlag05::SelfHeld;
+        unit.holdFlags = unit.holdFlags & ~UnitHoldFlag::SelfHeld;
         unit.holders = 0;
     }
-    if (before > 0 && NN_UTIL_HAS_ANY(unit.flags04, UnitFlag04::SecondState) && unit.holders == 0) {
+    if (before > 0 && NN_UTIL_HAS_ANY(unit.loadFlags, UnitLoadFlag::SecondState) && unit.holders == 0) {
         engine::JobQueue* pQueue = s_pResourceMgr->pSecondQueue;
         pQueue->Lock();
         const s32 users = nn::os::AtomicRef<s32>(unit.secondJobUsers).fetch_add(-1, nn::os::MemoryOrder_Relaxed);
@@ -741,25 +741,25 @@ bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
         }
         pQueue->Unlock();
     }
-    UnitFlag flags = unit.flags0c;
+    UnitFlag flags = unit.unitFlags;
     unit.isUnheld = 0;
-    const UnitFlag05 flags05 = unit.flags05;
-    const s32 selfHeld = (nn::util::ToUnderlying(flags05) >> 1) & 1;
+    const UnitHoldFlag holdFlags = unit.holdFlags;
+    const s32 selfHeld = (nn::util::ToUnderlying(holdFlags) >> 1) & 1;
     if (NN_UTIL_HAS_ANY(flags, UnitFlag::Holds) && unit.holders + selfHeld == 1 &&
         NN_UTIL_HAS_ANY(s_pResourceMgr->failedKinds, FailedKind::DropsHolder)) {
         flags = flags & ~UnitFlag::Holds;
         nn::os::AtomicRef<s32>(unit.holders).fetch_add(-1, nn::os::MemoryOrder_Relaxed);
-        unit.flags0c = flags;
+        unit.unitFlags = flags;
     }
     if (unit.holders + selfHeld == 0) {
         const UnitStatus status = unit.status;
         const bool isKept = NN_UTIL_HAS_ANY(flags, UnitFlag::KeptUnheld) &&
-                            NN_UTIL_HAS_ANY(flags05, UnitFlag05::Kept) && (unit.unk06 & 1) != 0 &&
+                            NN_UTIL_HAS_ANY(holdFlags, UnitHoldFlag::Kept) && NN_UTIL_HAS_ANY(unit.cacheFlags, UnitCacheFlag::KeepsResource) &&
                             status != UnitStatus::SetUpFailed && status != UnitStatus::MakeFailed &&
                             status != UnitStatus::Failed;
         if (!isKept) {
             unit.LeaveTree();
-            unit.flags05 = unit.flags05 & ~UnitFlag05::Kept;
+            unit.holdFlags = unit.holdFlags & ~UnitHoldFlag::Kept;
         }
     }
     nn::os::UnlockMutex(&s_UnitTreeMutex);

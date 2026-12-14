@@ -260,7 +260,7 @@ void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, HandleStat
         if (pShared != nullptr) {
             pUnit = pShared;
             nn::os::AtomicRef<s32>(pShared->holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-            pShared->unk02 = 0;
+            pShared->isReleased = 0;
             status = HandleStatus::Shared;
             Update(pSharedArg->pHeap);
         } else {
@@ -290,7 +290,7 @@ bool Handle::IsUnitSettled() const {
         state = pLoadUnit->loadJob.LoadState();
     }
     if (isLoader || state == engine::JobState::Done) return true;
-    if (NN_UTIL_HAS_ANY(pLoadUnit->flags04, UnitFlag04::SecondState)) return IsStateSettled(pLoadUnit->secondJob);
+    if (NN_UTIL_HAS_ANY(pLoadUnit->loadFlags, UnitLoadFlag::SecondState)) return IsStateSettled(pLoadUnit->secondJob);
     return pLoadUnit->LoadStatus() != UnitStatus::Reading;
 }
 
@@ -322,7 +322,7 @@ bool ResourceUnit::IsResourceReady() const {
     const UnitStatus unitStatus = LoadStatus();
     if (unitStatus == UnitStatus::Ready) return true;
     if (unitStatus != UnitStatus::Read || pResource == nullptr) return false;
-    if (NN_UTIL_HAS_ANY(flags0c, UnitFlag::NeedsSetUp)) return !NN_UTIL_HAS_ANY(flags04, UnitFlag04::SetUp);
+    if (NN_UTIL_HAS_ANY(unitFlags, UnitFlag::NeedsSetUp)) return !NN_UTIL_HAS_ANY(loadFlags, UnitLoadFlag::SetUp);
     return true;
 }
 
@@ -358,16 +358,16 @@ void Handle::ReportStatus() {
 void Handle::TakeFailure() {
     if (pUnit != nullptr) {
         if (IsFailedStatus(pUnit->status)) {
-            const UnitFlag why = pUnit->flags0c;
+            const UnitFlag why = pUnit->unitFlags;
             if (NN_UTIL_HAS_ANY(why, UnitFlag::NotFound)) status = HandleStatus::NotFound;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason9)) status = HandleStatus::Reason9;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason10)) status = HandleStatus::UnitFailed;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason11)) status = HandleStatus::Reason11;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason12)) status = HandleStatus::Reason12;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::UnkReason9)) status = HandleStatus::UnkReason9;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::UnkReason10)) status = HandleStatus::UnitFailed;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::UnkReason11)) status = HandleStatus::UnkReason11;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::UnkReason12)) status = HandleStatus::UnkReason12;
             else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoOwnHeap)) status = HandleStatus::NoOwnHeap;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason14)) status = HandleStatus::Reason14;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::UnkReason14)) status = HandleStatus::UnkReason14;
             else if (NN_UTIL_HAS_ANY(why, UnitFlag::NoAllocator)) status = HandleStatus::NoMemory;
-            else if (NN_UTIL_HAS_ANY(why, UnitFlag::Reason15)) status = HandleStatus::Reason15;
+            else if (NN_UTIL_HAS_ANY(why, UnitFlag::UnkReason15)) status = HandleStatus::UnkReason15;
             else status = HandleStatus::NoReason;
         }
     }
@@ -386,7 +386,7 @@ bool Handle::Update(UnitHeap* pHeap) {
         (pUnit != nullptr && pUnit->loadJob.LoadState() == engine::JobState::Done)) {
         status = HandleStatus::NoUnit;
         isEnded = true;
-    } else if (static_cast<u32>(nn::util::ToUnderlying(status) - 5) < 9 || status == HandleStatus::NoUnit) {   // (NotFound..Reason14)
+    } else if (static_cast<u32>(nn::util::ToUnderlying(status) - 5) < 9 || status == HandleStatus::NoUnit) {   // (NotFound..UnkReason14)
         isEnded = true;
     } else {
         if (status == HandleStatus::None || pUnit == nullptr) return false;
@@ -485,7 +485,7 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
         if (pPack != nullptr) request.settings.pPack = pPack;
     }
 
-    if (checksLoaderThread && IsLoaderThread(this, GetCurrentThread())) request.settings.unk1f = 0;
+    if (checksLoaderThread && IsLoaderThread(this, GetCurrentThread())) request.settings.usesSecondQueue = 0;
     bool isListed = false;
     if (checksListedThreads == 1) {
         nn::os::LockMutex(&listedThreadsMutex);
@@ -501,7 +501,7 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
         }
         nn::os::UnlockMutex(&listedThreadsMutex);
     }
-    request.settings.unk21 = static_cast<u8>(request.settings.unk21 & (isListed ? 1 : 0));
+    request.settings.holds = static_cast<u8>(request.settings.holds & (isListed ? 1 : 0));
 }
 
 HandleStatus ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
@@ -597,7 +597,7 @@ void HandleJob::ReleaseHandle() {
         return;
     }
     ChangeUnitHolders(*pUnit, -1);
-    if (pUnit->holders + (NN_UTIL_HAS_ANY(pUnit->flags05, UnitFlag05::SelfHeld) ? 1 : 0) > 0) return;
+    if (pUnit->holders + (NN_UTIL_HAS_ANY(pUnit->holdFlags, UnitHoldFlag::SelfHeld) ? 1 : 0) > 0) return;
     pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
     QueueUnitRelease(*s_pResourceMgr, *pUnit);
 }
@@ -641,17 +641,17 @@ u64 ResourceUnit::GetMemorySize() const {
 
 void ResourceUnit::CountMemory() {
     ResourceSource* pCounts = pSource;
-    UnitFlag flags = flags0c;
+    UnitFlag flags = unitFlags;
     if (!NN_UTIL_HAS_ANY(flags, UnitFlag::CountedFirst)) {
         const u64 size = GetMemorySize();
         nn::os::AtomicRef<u64>(pCounts->countedSizes[0]).fetch_add(size, nn::os::MemoryOrder_Relaxed);
-        flags = flags0c | UnitFlag::CountedFirst;
-        flags0c = flags;
+        flags = unitFlags | UnitFlag::CountedFirst;
+        unitFlags = flags;
     }
-    if (NN_UTIL_HAS_ANY(flags, UnitFlag::CountedSecond) || (unk02 & 1) != 0) return;
+    if (NN_UTIL_HAS_ANY(flags, UnitFlag::CountedSecond) || (isReleased & 1) != 0) return;
     const u64 size = GetMemorySize();
     nn::os::AtomicRef<u64>(pCounts->countedSizes[1]).fetch_add(size, nn::os::MemoryOrder_Relaxed);
-    flags0c = flags0c | UnitFlag::CountedSecond;
+    unitFlags = unitFlags | UnitFlag::CountedSecond;
 }
 
 void ResourceMgr::QueueCount(ResourceUnit& unit) {
@@ -724,7 +724,7 @@ void ResourceMgr::DrainFreeUnits() {
         if (index < 0) break;
         ResourceUnit& unit = units.pUnits[static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0];
         ChangeUnitHolders(unit, nn::os::AtomicRef<s32>(unit.users).exchange(0, nn::os::MemoryOrder_Relaxed));
-        if (unit.holders + ((nn::util::ToUnderlying(unit.flags05) >> 1) & 1) > 0) continue;
+        if (unit.holders + ((nn::util::ToUnderlying(unit.holdFlags) >> 1) & 1) > 0) continue;
         unit.pPath[unit.pathCapacity - 1] = '\0';
         QueueUnitRelease(*s_pResourceMgr, unit);
     }
@@ -735,14 +735,14 @@ bool ResourceUnit::CountQueued() {
     if (pAllocator == nullptr) return true;
     pPath[pathCapacity - 1] = '\0';
     pAllocator->Adjust();
-    flags0c = flags0c | UnitFlag::Counted;
+    unitFlags = unitFlags | UnitFlag::Counted;
     CountMemory();
     return true;
 }
 
 void ResourceUnit::CountOrQueue(UnitFlag flagsSeen) {
     if (NN_UTIL_HAS_ANY(flagsSeen, UnitFlag::Uncounted)) {
-        flags0c = flagsSeen | UnitFlag::Counted;
+        unitFlags = flagsSeen | UnitFlag::Counted;
     } else if (!NN_UTIL_HAS_ANY(flagsSeen, UnitFlag::Counted) && NN_UTIL_HAS_ANY(flagsSeen, UnitFlag::CountLater)) {
         s_pResourceMgr->QueueCount(*this);
     } else {
@@ -751,10 +751,10 @@ void ResourceUnit::CountOrQueue(UnitFlag flagsSeen) {
 }
 
 void ResourceUnit::DropHolder() {
-    const UnitFlag flags = flags0c;
+    const UnitFlag flags = unitFlags;
     if (!NN_UTIL_HAS_ANY(flags, UnitFlag::Holds)) return;
     nn::os::AtomicRef<s32>(holders).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
-    flags0c = flags & ~UnitFlag::Holds;
+    unitFlags = flags & ~UnitFlag::Holds;
 }
 
 bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
@@ -764,7 +764,7 @@ bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
         return false;
     }
     BinaryResource* pBinary = CastUnitResource(pResource);
-    UnitFlag flags = flags0c;
+    UnitFlag flags = unitFlags;
     if (pBinary == nullptr || !NN_UTIL_HAS_ANY(flags, UnitFlag::NeedsSetUp)) {
         nn::os::SignalLightEvent(&madeEvent);
         return true;
@@ -775,7 +775,7 @@ bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
         pBinary->pHeap = pMakeHeap;
         const bool isMade = pBinary->Create(pBinary->pData, pBinary->size, pAllocator);
         pBinary->pHeap = nullptr;
-        flags = flags0c;
+        flags = unitFlags;
         if (!isMade) {
             CountOrQueue(flags);
             DropHolder();
@@ -788,12 +788,12 @@ bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
     auto* pMade = static_cast<BinaryResource*>(pResource);
     bool isReady = pMade != nullptr;
     if (isReady) {
-        if (NN_UTIL_HAS_ANY(flags, UnitFlag::NeedsSetUp) && NN_UTIL_HAS_ANY(flags04, UnitFlag04::SetUp)) {
+        if (NN_UTIL_HAS_ANY(flags, UnitFlag::NeedsSetUp) && NN_UTIL_HAS_ANY(loadFlags, UnitLoadFlag::SetUp)) {
             pMade->pHeap = pMakeHeap;
             isReady = pMade->SetUp();
             pMade->pHeap = nullptr;
             status = isReady ? UnitStatus::Ready : UnitStatus::SetUpFailed;
-            flags = flags0c;
+            flags = unitFlags;
         } else {
             status = UnitStatus::Ready;
         }

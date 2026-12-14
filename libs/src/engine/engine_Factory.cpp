@@ -172,13 +172,13 @@ void RebuildFactories(FactoryTable* pTable) {
                     pEntry->sizeExtra = pCast->sizeExtra;
                     pEntry->alignment = pCast->alignment;
                     pEntry->heapKind = pCast->heapKind;
-                    pEntry->unk11 = pCast->unk85;
+                    pEntry->secondPairsThread = pCast->secondPairsThread;
                     pEntry->noSetUp = pCast->noSetUp;
                 } else {
                     pEntry->sizeExtra = kDefaultSizeExtra;
                     pEntry->alignment = 0;
                     pEntry->heapKind = kDefaultHeapKind;
-                    pEntry->unk11 = 0;
+                    pEntry->secondPairsThread = 0;
                     pEntry->noSetUp = 0;
                 }
             }

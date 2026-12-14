@@ -17,9 +17,9 @@ namespace {
 constexpr s32 kHeapAlignment = 8;
 constexpr u8 kCancelRunning = 2;   // CancelJob's answer for a job that runs (it was not taken off)
 
-/// A resource that is set up once made (the factory's kind with UnitFlag04::SetUp)
+/// A resource that is set up once made (the factory's kind with UnitLoadFlag::SetUp)
 bool IsSetUpKind(const ResourceUnit& unit) {
-    return NN_UTIL_HAS_ANY(unit.flags0c, UnitFlag::NeedsSetUp) && NN_UTIL_HAS_ANY(unit.flags04, UnitFlag04::SetUp);
+    return NN_UTIL_HAS_ANY(unit.unitFlags, UnitFlag::NeedsSetUp) && NN_UTIL_HAS_ANY(unit.loadFlags, UnitLoadFlag::SetUp);
 }
 
 /// The unit's number dropped from the manager's count ring
@@ -86,7 +86,7 @@ void UnitRing::Clear(u64 value) {
 bool ResourceUnit::LeaveTreeIfUnheld() {
     pPath[pathCapacity - 1] = '\0';
     nn::os::LockMutex(&s_UnitTreeMutex);
-    const s32 holding = holders + ((nn::util::ToUnderlying(flags05) >> 1) & 1);
+    const s32 holding = holders + ((nn::util::ToUnderlying(holdFlags) >> 1) & 1);
     if (holding > 0) return false;   // the engine's: the trees' lock stays taken (it is recursive)
     LeaveTree();
     nn::os::UnlockMutex(&s_UnitTreeMutex);
@@ -99,7 +99,7 @@ bool ResourceUnit::UnloadResource() {
         isUnheld = 0;
         s_pResourceMgr->ReleaseUnit(*this);
     }
-    if (holders + ((nn::util::ToUnderlying(flags05) >> 1) & 1) > 0 || status == UnitStatus::Unloaded) return false;
+    if (holders + ((nn::util::ToUnderlying(holdFlags) >> 1) & 1) > 0 || status == UnitStatus::Unloaded) return false;
     engine::WaitJob(loadJob);
     pPackResource = nullptr;
     packHandle.Unload();
@@ -130,10 +130,10 @@ bool ResourceUnit::UnloadResource() {
     status = UnitStatus::Unloaded;
     if (pAllocator == nullptr) return true;
     CancelCount(*this);
-    if (NN_UTIL_HAS_ANY(flags0c, UnitFlag::CountedFirst)) {
+    if (NN_UTIL_HAS_ANY(unitFlags, UnitFlag::CountedFirst)) {
         ResourceSource* pCounts = pSource;
         nn::os::AtomicRef<u64>(pCounts->countedSizes[0]).fetch_sub(GetMemorySize(), nn::os::MemoryOrder_Relaxed);
-        flags0c = flags0c & ~UnitFlag::CountedFirst;
+        unitFlags = unitFlags & ~UnitFlag::CountedFirst;
     }
     if (status == UnitStatus::Unloaded) {
         sead::ScopedCurrentHeapSetter setter(pAllocator);
@@ -160,28 +160,28 @@ bool ResourceUnit::Teardown() {
         isUnheld = 0;
         s_pResourceMgr->ReleaseUnit(*this);
     }
-    UnitFlag flags = flags0c;
+    UnitFlag flags = unitFlags;
     if (NN_UTIL_HAS_ANY(flags, UnitFlag::CountedSecond)) {
         ResourceSource* pCounts = pSource;
         nn::os::AtomicRef<u64>(pCounts->countedSizes[1]).fetch_sub(GetMemorySize(), nn::os::MemoryOrder_Relaxed);
-        flags = flags0c & ~UnitFlag::CountedSecond;
-        flags0c = flags;
+        flags = unitFlags & ~UnitFlag::CountedSecond;
+        unitFlags = flags;
     }
 
     // what is left: the status cleared (then marked released), only marked released, or neither
     enum class Settle { Clear, Release, Keep };
     Settle settle = Settle::Keep;
-    if (NN_UTIL_HAS_ANY(flags, UnitFlag::KeptUnheld) && NN_UTIL_HAS_ANY(flags05, UnitFlag05::Kept) && (unk06 & 1) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, UnitFlag::KeptUnheld) && NN_UTIL_HAS_ANY(holdFlags, UnitHoldFlag::Kept) && NN_UTIL_HAS_ANY(cacheFlags, UnitCacheFlag::KeepsResource)) {
         // kept with no holder: its resource cleaned up, the unit stays loaded
         if (secondJob.pQueue != nullptr && static_cast<u8>(CancelJob(secondJob.pQueue, &secondJob, false)) == kCancelRunning) {
-            unk06 &= 0xfe;
-            unk02 = 1;
+            cacheFlags = cacheFlags & ~UnitCacheFlag::KeepsResource;
+            isReleased = 1;
             return false;
         }
         switch (status) {
         case UnitStatus::None:
             if (loadJob.LoadState() != engine::JobState::Done) break;
-            unk06 &= 0xfe;
+            cacheFlags = cacheFlags & ~UnitCacheFlag::KeepsResource;
             settle = Settle::Release;
             break;
         case UnitStatus::CleanUpPending:
@@ -194,11 +194,11 @@ bool ResourceUnit::Teardown() {
             status = UnitStatus::None;
             break;
         case UnitStatus::Failed:
-            unk06 &= 0xfe;
+            cacheFlags = cacheFlags & ~UnitCacheFlag::KeepsResource;
             settle = Settle::Clear;
             break;
         case UnitStatus::MakeFailed:
-            unk06 &= 0xfe;
+            cacheFlags = cacheFlags & ~UnitCacheFlag::KeepsResource;
             FinalizeResource(*this);
             settle = Settle::Clear;
             break;
@@ -210,7 +210,7 @@ bool ResourceUnit::Teardown() {
             if (!CleanUpResource(*this)) return false;
             break;
         case UnitStatus::SetUpFailed:
-            unk06 &= 0xfe;
+            cacheFlags = cacheFlags & ~UnitCacheFlag::KeepsResource;
             if (pResource == nullptr) {
                 status = UnitStatus::Made;
                 return false;
@@ -230,7 +230,7 @@ bool ResourceUnit::Teardown() {
             settle = Settle::Clear;
         } else {
             if (secondJob.pQueue != nullptr && static_cast<u8>(CancelJob(secondJob.pQueue, &secondJob, false)) == kCancelRunning) {
-                unk02 = 1;
+                isReleased = 1;
                 return false;
             }
             settle = Settle::Release;
@@ -258,15 +258,15 @@ bool ResourceUnit::Teardown() {
         }
     }
     if (settle == Settle::Clear) status = UnitStatus::None;
-    if (settle != Settle::Keep) unk02 = 1;
+    if (settle != Settle::Keep) isReleased = 1;
 
-    if (!NN_UTIL_HAS_ANY(flags03, UnitFlag03::InTree)) {
-        flags0c = flags0c | UnitFlag::Dropped;
+    if (!NN_UTIL_HAS_ANY(treeFlags, UnitTreeFlag::InTree)) {
+        unitFlags = unitFlags | UnitFlag::Dropped;
         UnloadResource();
         return true;
     }
-    unk02 = 1;
-    if (!NN_UTIL_HAS_ANY(flags0c, UnitFlag::KeptUnheld) || !NN_UTIL_HAS_ANY(flags05, UnitFlag05::Kept) || (unk06 & 1) == 0) return true;
+    isReleased = 1;
+    if (!NN_UTIL_HAS_ANY(unitFlags, UnitFlag::KeptUnheld) || !NN_UTIL_HAS_ANY(holdFlags, UnitHoldFlag::Kept) || !NN_UTIL_HAS_ANY(cacheFlags, UnitCacheFlag::KeepsResource)) return true;
     ResourceSource* pHeapSource = pOwner;
     if (pHeapSource == nullptr || !pHeapSource->units.nodeOf(this)->isLinked()) return true;
     // the newest of its owner's cache
@@ -282,11 +282,11 @@ bool ResourceUnit::Teardown() {
 void ResourceMgr::DiscardUnit(ResourceUnit** ppUnit) {
     if (ppUnit == nullptr) return;
     ResourceUnit* pUnit = *ppUnit;
-    if (pUnit == nullptr || pUnit->unk02 != 1 || pUnit->status == UnitStatus::Unloaded || pUnit->pTable == nullptr) return;
-    if (pUnit->holders + ((nn::util::ToUnderlying(pUnit->flags05) >> 1) & 1) > 0) return;
-    const UnitFlag flags = pUnit->flags0c;
+    if (pUnit == nullptr || pUnit->isReleased != 1 || pUnit->status == UnitStatus::Unloaded || pUnit->pTable == nullptr) return;
+    if (pUnit->holders + ((nn::util::ToUnderlying(pUnit->holdFlags) >> 1) & 1) > 0) return;
+    const UnitFlag flags = pUnit->unitFlags;
     if (NN_UTIL_HAS_ANY(flags, UnitFlag::Dropped)) return;
-    pUnit->flags0c = flags | UnitFlag::Dropped;
+    pUnit->unitFlags = flags | UnitFlag::Dropped;
     (*ppUnit)->TakeBack();
     (*ppUnit)->LeaveTreeIfUnheld();
     (*ppUnit)->UnloadResource();
@@ -353,7 +353,7 @@ s32 ResourceSource::ClearCache(s32 count) {
         // all of them: the ones still cached off their trees (the others off the cache), then each let go
         nn::os::LockMutex(&s_UnitTreeMutex);
         for (ResourceUnit* pUnit : unheld.robust()) {
-            if (pUnit->unk02 == 1) {
+            if (pUnit->isReleased == 1) {
                 pUnit->LeaveTree();
             } else {
                 unheld.erase(pUnit);
@@ -401,7 +401,7 @@ s32 ResourceSource::ClearCache(s32 count) {
         // the oldest first: count of them, or (0) until the heap has the wanted size
         for (ResourceUnit* pUnit = unheld.popFront(); pUnit != nullptr; pUnit = unheld.popFront()) {
             nn::os::LockMutex(&s_UnitTreeMutex);
-            if ((pUnit->unk02 & 1) == 0) {
+            if ((pUnit->isReleased & 1) == 0) {
                 nn::os::UnlockMutex(&s_UnitTreeMutex);
                 continue;
             }
@@ -440,7 +440,7 @@ bool ResourceSource::Reclaim(u64 size) {
         ResourceUnit* pUnit = unheld.popFront();
         for (; pUnit != nullptr; pUnit = unheld.popFront()) {
             nn::os::LockMutex(&s_UnitTreeMutex);
-            if ((pUnit->unk02 & 1) != 0) break;
+            if ((pUnit->isReleased & 1) != 0) break;
             nn::os::UnlockMutex(&s_UnitTreeMutex);
         }
         if (pUnit == nullptr) {

@@ -40,7 +40,7 @@ agl::utl::BymlIter MakeRootIter(const u8* pFile) {
 void StarField::Load(const char* const* ppName) {
     engine::res::FileLoadArg arg;
     arg.pOwnerName = "game::gfx::Star";
-    arg.settings.unk1e = 0;
+    arg.settings.isKept = 0;
     const sead::SafeString path(SkipResourceRoot(*ppName));
     auto* pResource = static_cast<engine::res::Resource*>(handle.Load(path, &arg, nullptr));
     engine::res::BinaryResource* pFile = pResource != nullptr ? engine::res::CastBinaryResource(pResource) : nullptr;

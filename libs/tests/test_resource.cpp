@@ -584,7 +584,7 @@ void TestSettled() {
     unit.loadJob.state = engine::JobState::None;
     NN_TEST_CHECK(!handle.IsLoadDone());
     // the second state instead of the status
-    unit.flags04 = engine::res::UnitFlag04::SecondState;
+    unit.loadFlags = engine::res::UnitLoadFlag::SecondState;
     unit.secondJob.state = engine::JobState::Queued;
     NN_TEST_CHECK(!handle.IsLoadDone());
     unit.secondJob.state = engine::JobState::Settling;
@@ -628,10 +628,10 @@ void TestFailedAndReady() {
     s32 resource = 0;
     unit.pResource = reinterpret_cast<engine::res::Resource*>(&resource);
     NN_TEST_CHECK(handle.IsReady());
-    unit.flags0c = engine::res::UnitFlag::NeedsSetUp;
-    unit.flags04 = engine::res::UnitFlag04::SetUp;
+    unit.unitFlags = engine::res::UnitFlag::NeedsSetUp;
+    unit.loadFlags = engine::res::UnitLoadFlag::SetUp;
     NN_TEST_CHECK(!handle.IsReady());
-    unit.flags04 = engine::res::UnitFlag04::None;
+    unit.loadFlags = engine::res::UnitLoadFlag::None;
     NN_TEST_CHECK(handle.IsReady());
     unit.status = engine::res::UnitStatus::SettingUp;
     NN_TEST_CHECK(!handle.IsReady());
@@ -670,14 +670,14 @@ void TestUpdate() {
         // a read binary resource that needs setting up: made with the heap, set up, its count marked
         engine::res::BinaryResource binary = {};
         f.units[0].pResource = &binary;
-        f.units[0].flags0c = engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::Uncounted;
-        f.units[0].flags04 = engine::res::UnitFlag04::SetUp;
+        f.units[0].unitFlags = engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::Uncounted;
+        f.units[0].loadFlags = engine::res::UnitLoadFlag::SetUp;
         g_pBinary = &binary;
         f.units[0].status = engine::res::UnitStatus::Read;
         NN_TEST_CHECK(handle.Update(pHeap));
         NN_TEST_CHECK(g_Creates == 1 && g_pCreateHeap == pHeap && g_SetUps == 1 && g_pSetUpHeap == pHeap);
         NN_TEST_CHECK(binary.pHeap == nullptr && f.units[0].status == engine::res::UnitStatus::Ready);
-        NN_TEST_CHECK(NN_UTIL_HAS_ANY(f.units[0].flags0c, engine::res::UnitFlag::Counted) && f.units[0].finishers == 1);
+        NN_TEST_CHECK(NN_UTIL_HAS_ANY(f.units[0].unitFlags, engine::res::UnitFlag::Counted) && f.units[0].finishers == 1);
         NN_TEST_CHECK(handle.status == engine::res::HandleStatus::Shared && handle.pUnit == &f.units[0] && g_Reports == 0);
         f.units[0].status = engine::res::UnitStatus::Reading;   // still reading: not settled
         handle.flags = engine::res::HandleFlag::Requested;
@@ -713,7 +713,7 @@ void TestUpdate() {
         handle.kind = engine::res::LoadArgKind::Shared;
         handle.status = engine::res::HandleStatus::Shared;
         f.units[1].status = engine::res::UnitStatus::Failed;
-        f.units[1].flags0c = engine::res::UnitFlag::Reason10 | engine::res::UnitFlag::Reason15;
+        f.units[1].unitFlags = engine::res::UnitFlag::UnkReason10 | engine::res::UnitFlag::UnkReason15;
         NN_TEST_CHECK(handle.Update());
         NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed);
         NN_TEST_CHECK(g_Reports == 0);
@@ -835,11 +835,11 @@ void TestLoad() {
         arg.kind = engine::res::LoadArgKind::Shared;
         arg.pShared = &owner;
         arg.pHeap = reinterpret_cast<engine::res::UnitHeap*>(uintptr_t{0x80});
-        unit.unk02 = 5;
+        unit.isReleased = 5;
         Handle handle;
         NN_TEST_CHECK(handle.Load(path, &arg, &status) == &resource);
         NN_TEST_CHECK(g_Requests == 0);
-        NN_TEST_CHECK(handle.pUnit == &unit && unit.holders == 2 && unit.unk02 == 0);
+        NN_TEST_CHECK(handle.pUnit == &unit && unit.holders == 2 && unit.isReleased == 0);
         NN_TEST_CHECK(handle.kind == engine::res::LoadArgKind::Shared);
         NN_TEST_CHECK(status == engine::res::HandleStatus::Shared && NN_UTIL_HAS_ANY(handle.flags, engine::res::HandleFlag::Done));
         // a shared argument whose handle has no unit: the manager's request, busy without a job
@@ -884,7 +884,7 @@ void TestFillRequest() {
         NN_TEST_CHECK(request.priority == 3 && request.unk0a == 0 && std::strcmp(request.pOwnerName, "Owner") == 0);
         NN_TEST_CHECK(request.settings.sizeExtra == 7 && request.settings.pDevice == reinterpret_cast<sead::FileDevice*>(&other));
         NN_TEST_CHECK(std::strcmp(request.pLabel, "Label") == 0 && request.settings.pPack == nullptr && pOwner == nullptr);
-        NN_TEST_CHECK(request.settings.unk1f == 1 && request.settings.unk21 == 0);   // (no list: +0x21 cleared)
+        NN_TEST_CHECK(request.settings.usesSecondQueue == 1 && request.settings.holds == 0);   // (no list: holds cleared)
         arg.pLabel = "";
         mgr.FillRequest(request, &pOwner, path, &arg, false);
         NN_TEST_CHECK(request.pLabel == path.cstr());
@@ -939,13 +939,13 @@ void TestFillRequest() {
         engine::res::FileLoadArg request;
         ResourceMgr* pOwner = nullptr;
         mgr.FillRequest(request, &pOwner, path, nullptr, false);
-        NN_TEST_CHECK(request.settings.unk1f == 1 && request.settings.unk21 == 1);
+        NN_TEST_CHECK(request.settings.usesSecondQueue == 1 && request.settings.holds == 1);
         mgr.FillRequest(request, &pOwner, path, nullptr, true);
-        NN_TEST_CHECK(request.settings.unk1f == 0 && request.settings.unk21 == 1);
+        NN_TEST_CHECK(request.settings.usesSecondQueue == 0 && request.settings.holds == 1);
         nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
         engine::res::FileLoadArg unlisted;
         mgr.FillRequest(unlisted, &pOwner, path, nullptr, true);
-        NN_TEST_CHECK(unlisted.settings.unk1f == 1 && unlisted.settings.unk21 == 0);
+        NN_TEST_CHECK(unlisted.settings.usesSecondQueue == 1 && unlisted.settings.holds == 0);
         mgr.pListedThreads = nullptr;
     }
 }
@@ -1067,11 +1067,11 @@ void TestReleaseHandle() {
     job.ReleaseHandle();
     NN_TEST_CHECK(g_HolderChanges == 2 && g_UnitReleases == 1);
     g_HoldersAfter = 0;   // the unit's own hold
-    unit.flags05 = engine::res::UnitFlag05::SelfHeld;
+    unit.holdFlags = engine::res::UnitHoldFlag::SelfHeld;
     Fixture::Hold(job.handle, unit, 0);
     job.ReleaseHandle();
     NN_TEST_CHECK(g_HolderChanges == 3 && g_UnitReleases == 1);
-    unit.flags05 = engine::res::UnitFlag05::None;
+    unit.holdFlags = engine::res::UnitHoldFlag::None;
     job.handle.flags = engine::res::HandleFlag::Requested;   // no unit: only marked
     job.handle.pUnit = nullptr;
     job.ReleaseHandle();
@@ -1106,7 +1106,7 @@ void InitSource(engine::res::ResourceSource& source) {
 }
 // A cached unit no one holds, its file read
 void MakeCached(ResourceUnit& unit, engine::res::UnitTable& table) {
-    unit.unk02 = 1;
+    unit.isReleased = 1;
     unit.status = engine::res::UnitStatus::Read;
     unit.pTable = &table;
 }
@@ -1127,22 +1127,22 @@ void TestDrainCountRing() {
     NN_TEST_CHECK(mgr.countUnits.Push(2) && mgr.countUnits.Push(4));
     // the unit: kept with no holder, its second job running (not done)
     ResourceUnit& unit = f.units[0];
-    unit.flags0c = engine::res::UnitFlag::KeptUnheld;
-    unit.flags05 = engine::res::UnitFlag05::Kept;
-    unit.unk06 = 1;
+    unit.unitFlags = engine::res::UnitFlag::KeptUnheld;
+    unit.holdFlags = engine::res::UnitHoldFlag::Kept;
+    unit.cacheFlags = engine::res::UnitCacheFlag::KeepsResource;
     unit.secondJob.pQueue = reinterpret_cast<engine::JobQueue*>(uintptr_t{0x40});
     g_CancelAnswer = 2;
     engine::JobRunMessage::Info info = {reinterpret_cast<u64>(&unit), 3, 1};
-    NN_TEST_CHECK(!mgr.DrainCountRing(info) && g_Cancels == 1 && unit.unk06 == 0 && unit.unk02 == 1);
+    NN_TEST_CHECK(!mgr.DrainCountRing(info) && g_Cancels == 1 && unit.cacheFlags == engine::res::UnitCacheFlag::None && unit.isReleased == 1);
     NN_TEST_CHECK(g_AllocatorSettles == 1 && g_pSettledAllocator == &allocator && f.paths[1][7] == '\0');
-    NN_TEST_CHECK(NN_UTIL_HAS_ANY(f.units[1].flags0c, engine::res::UnitFlag::Counted) && source.countedSizes[0] == 0x40);
-    NN_TEST_CHECK(f.units[3].flags0c == engine::res::UnitFlag::None && f.paths[3][7] == 'p');
+    NN_TEST_CHECK(NN_UTIL_HAS_ANY(f.units[1].unitFlags, engine::res::UnitFlag::Counted) && source.countedSizes[0] == 0x40);
+    NN_TEST_CHECK(f.units[3].unitFlags == engine::res::UnitFlag::None && f.paths[3][7] == 'p');
     NN_TEST_CHECK(mgr.countUnits.Pop(nullptr, true) == 0);
     // not kept: its status cleared, then (out of its tree) dropped and unloaded
     unit.status = engine::res::UnitStatus::Failed;
     g_CancelAnswer = 0;
     NN_TEST_CHECK(mgr.DrainCountRing(info) && unit.status == engine::res::UnitStatus::Unloaded && g_AllocatorSettles == 1);
-    NN_TEST_CHECK(NN_UTIL_HAS_ANY(unit.flags0c, engine::res::UnitFlag::Dropped) && g_Cancels == 3 && unit.unk02 == 1);
+    NN_TEST_CHECK(NN_UTIL_HAS_ANY(unit.unitFlags, engine::res::UnitFlag::Dropped) && g_Cancels == 3 && unit.isReleased == 1);
 }
 
 // A source's cache cleared: count of its cached units let go (one no longer marked cached only taken off), all of
@@ -1159,10 +1159,10 @@ void TestClearSourceCache() {
         MakeCached(f.units[i], table);
         source.unheld.pushBack(&f.units[i]);
     }
-    f.units[0].unk02 = 0;
+    f.units[0].isReleased = 0;
     NN_TEST_CHECK(source.ClearCache(0) == 0 && source.unheld.size() == 3);   // no count, no wanted size: nothing
     NN_TEST_CHECK(source.ClearCache(1) == 1 && f.units[0].status == engine::res::UnitStatus::Read && source.unheld.size() == 1);
-    NN_TEST_CHECK(f.units[1].status == engine::res::UnitStatus::Unloaded && NN_UTIL_HAS_ANY(f.units[1].flags0c, engine::res::UnitFlag::Dropped));
+    NN_TEST_CHECK(f.units[1].status == engine::res::UnitStatus::Unloaded && NN_UTIL_HAS_ANY(f.units[1].unitFlags, engine::res::UnitFlag::Dropped));
     NN_TEST_CHECK(mgr.units.recycled.Pop(nullptr, true) == 2 && f.paths[1][7] == '\0' && g_TakeBacks == 1 && g_TreeLeaves == 2);
     NN_TEST_CHECK(source.ClearCache(-1) == 1 && f.units[2].status == engine::res::UnitStatus::Unloaded && source.unheld.size() == 0);
     NN_TEST_CHECK(mgr.units.recycled.Pop(nullptr, true) == 3 && !nn::os::IsMutexLockedByCurrentThread(&source.mutex));
@@ -1235,8 +1235,8 @@ void TestUnloadResource() {
     u8 ownHeap = 0;
     unit.status = engine::res::UnitStatus::Ready;
     unit.pResource = &resource;
-    unit.flags0c = engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::CountedFirst;
-    unit.flags04 = engine::res::UnitFlag04::SetUp;
+    unit.unitFlags = engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::CountedFirst;
+    unit.loadFlags = engine::res::UnitLoadFlag::SetUp;
     unit.pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
     unit.pSource = &counted;
     unit.pOwner = &owner;
@@ -1258,7 +1258,7 @@ void TestUnloadResource() {
     NN_TEST_CHECK(g_ResourceDestroys == 1 && g_pDestroyHeap == pAllocatorHeap && g_HeapDestroys == 1);
     NN_TEST_CHECK(unit.pResource == nullptr && unit.pOwnHeap == nullptr && unit.kind == engine::res::UnitKind::NoHeap);
     NN_TEST_CHECK(NN_UTIL_HAS_ANY(allocator.flags, engine::res::HeapFlag::Disposing) && counted.countedSizes[0] == 0xc0);
-    NN_TEST_CHECK(!NN_UTIL_HAS_ANY(unit.flags0c, engine::res::UnitFlag::CountedFirst) && unit.pAllocator == nullptr);
+    NN_TEST_CHECK(!NN_UTIL_HAS_ANY(unit.unitFlags, engine::res::UnitFlag::CountedFirst) && unit.pAllocator == nullptr);
     NN_TEST_CHECK(g_HeapReleases == 1 && g_pReleasedAllocator == &allocator && owner.freeSize == 0x500 && owner.units.size() == 0);
 
     // the second job runs: back in the manager's cache
@@ -1283,11 +1283,11 @@ void TestTeardown() {
     InitSource(owner);
     Resource resource = {};
     ResourceUnit& unit = f.units[2];
-    unit.flags03 = engine::res::UnitFlag03::InTree;
-    unit.flags0c = engine::res::UnitFlag::KeptUnheld | engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::CountedSecond;
-    unit.flags04 = engine::res::UnitFlag04::SetUp;
-    unit.flags05 = engine::res::UnitFlag05::Kept;
-    unit.unk06 = 1;
+    unit.treeFlags = engine::res::UnitTreeFlag::InTree;
+    unit.unitFlags = engine::res::UnitFlag::KeptUnheld | engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::CountedSecond;
+    unit.loadFlags = engine::res::UnitLoadFlag::SetUp;
+    unit.holdFlags = engine::res::UnitHoldFlag::Kept;
+    unit.cacheFlags = engine::res::UnitCacheFlag::KeepsResource;
     unit.status = engine::res::UnitStatus::Ready;
     unit.pResource = &resource;
     unit.pSource = &counted;
@@ -1300,16 +1300,16 @@ void TestTeardown() {
     owner.unheld.pushBack(&f.units[0]);
     g_CleanUpResult = false;
     NN_TEST_CHECK(!unit.Teardown() && unit.status == engine::res::UnitStatus::CleanUpPending && counted.countedSizes[1] == 0xc0);
-    NN_TEST_CHECK(!NN_UTIL_HAS_ANY(unit.flags0c, engine::res::UnitFlag::CountedSecond) && owner.unheld.size() == 1);
+    NN_TEST_CHECK(!NN_UTIL_HAS_ANY(unit.unitFlags, engine::res::UnitFlag::CountedSecond) && owner.unheld.size() == 1);
     unit.status = engine::res::UnitStatus::Ready;
     g_CleanUpResult = true;
-    NN_TEST_CHECK(unit.Teardown() && unit.status == engine::res::UnitStatus::Made && unit.unk02 == 1 && unit.unk06 == 1);
+    NN_TEST_CHECK(unit.Teardown() && unit.status == engine::res::UnitStatus::Made && unit.isReleased == 1 && unit.cacheFlags == engine::res::UnitCacheFlag::KeepsResource);
     NN_TEST_CHECK(counted.countedSizes[1] == 0xc0 && g_Finalizes == 0 && owner.unheld.size() == 2);
     NN_TEST_CHECK(owner.unheld.head.prev == owner.unheld.nodeOf(&unit));
     NN_TEST_CHECK(unit.Teardown() && owner.unheld.size() == 2 && owner.unheld.head.prev == owner.unheld.nodeOf(&unit));
     // set up and failed: cleaned up, finalized and cleared; no longer kept
     unit.status = engine::res::UnitStatus::SetUpFailed;
-    NN_TEST_CHECK(unit.Teardown() && unit.status == engine::res::UnitStatus::None && unit.unk06 == 0 && g_Finalizes == 1);
+    NN_TEST_CHECK(unit.Teardown() && unit.status == engine::res::UnitStatus::None && unit.cacheFlags == engine::res::UnitCacheFlag::None && g_Finalizes == 1);
     NN_TEST_CHECK(g_pFinalizeHeap == reinterpret_cast<sead::Heap*>(&allocator) && unit.pAllocator == reinterpret_cast<sead::Heap*>(&allocator));
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
 }
@@ -1331,7 +1331,7 @@ void TestDrainFreeUnits() {
     NN_TEST_CHECK(g_UnitReleases == 0 && f.paths[1][7] == 'p');
     f.units[2].users = -1;
     f.units[3].users = 2;
-    f.units[3].flags05 = engine::res::UnitFlag05::SelfHeld;
+    f.units[3].holdFlags = engine::res::UnitHoldFlag::SelfHeld;
     NN_TEST_CHECK(mgr.freeUnits.Push(3) && mgr.freeUnits.Push(4));
     g_HoldersAfter = 0;
     mgr.DrainFreeUnits();
@@ -1656,8 +1656,8 @@ void TestFinishUnit() {
         s32 plain = 0;
         unit.pResource = reinterpret_cast<engine::res::Resource*>(&plain);
         unit.status = engine::res::UnitStatus::Read;
-        unit.flags04 = engine::res::UnitFlag04::SetUp;
-        unit.flags0c = engine::res::UnitFlag::NeedsSetUp;
+        unit.loadFlags = engine::res::UnitLoadFlag::SetUp;
+        unit.unitFlags = engine::res::UnitFlag::NeedsSetUp;
         unit.finishers = 0;
         Handle other;
         Fixture::Hold(other, unit, 1);
@@ -1676,8 +1676,8 @@ void TestFinishUnit() {
         g_CreateResult = false;
         unit.pResource = &binary;
         unit.status = engine::res::UnitStatus::Read;
-        unit.flags04 = engine::res::UnitFlag04::SetUp;
-        unit.flags0c = engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::CountLater | engine::res::UnitFlag::Holds;
+        unit.loadFlags = engine::res::UnitLoadFlag::SetUp;
+        unit.unitFlags = engine::res::UnitFlag::NeedsSetUp | engine::res::UnitFlag::CountLater | engine::res::UnitFlag::Holds;
         unit.holders = 2;
         unit.kind = engine::res::UnitKind::OwnHeapB;
         unit.pOwnHeap = pOwnHeap;
@@ -1685,7 +1685,7 @@ void TestFinishUnit() {
         Fixture::Hold(handle, unit, 1);
         handle.FinishUnit(pHeap);
         NN_TEST_CHECK(g_Creates == 1 && g_pCreateHeap == pOwnHeap && unit.status == engine::res::UnitStatus::MakeFailed);
-        NN_TEST_CHECK(f.countCells[0].value == 3 && unit.holders == 1 && !NN_UTIL_HAS_ANY(unit.flags0c, engine::res::UnitFlag::Holds));
+        NN_TEST_CHECK(f.countCells[0].value == 3 && unit.holders == 1 && !NN_UTIL_HAS_ANY(unit.unitFlags, engine::res::UnitFlag::Holds));
         NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed && handle.pUnit == nullptr);
     }
     {
@@ -1703,14 +1703,14 @@ void TestFinishUnit() {
         unit.pSource = &source;
         unit.pResource = &binary;
         unit.status = engine::res::UnitStatus::Making;   // (made already: set up only)
-        unit.flags04 = engine::res::UnitFlag04::SetUp;
-        unit.flags0c = engine::res::UnitFlag::NeedsSetUp;
+        unit.loadFlags = engine::res::UnitLoadFlag::SetUp;
+        unit.unitFlags = engine::res::UnitFlag::NeedsSetUp;
         Handle handle;
         Fixture::Hold(handle, unit, 1);
         handle.FinishUnit(pHeap);
         NN_TEST_CHECK(g_Creates == 0 && g_SetUps == 1 && unit.status == engine::res::UnitStatus::SetUpFailed);
         NN_TEST_CHECK(source.countedSizes[0] == 0x3000 && source.countedSizes[1] == 0x3000);
-        NN_TEST_CHECK((unit.flags0c & (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond)) ==
+        NN_TEST_CHECK((unit.unitFlags & (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond)) ==
                       (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond));
         NN_TEST_CHECK(handle.status == engine::res::HandleStatus::UnitFailed);
     }
@@ -1725,12 +1725,12 @@ void TestCountMemory() {
     engine::res::ResourceSource source = {};
     unit.pSource = &source;
     unit.CountMemory();   // no allocator: 0, marked
-    NN_TEST_CHECK(unit.flags0c == (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond));
+    NN_TEST_CHECK(unit.unitFlags == (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond));
     s32 allocator = 0;
     unit.pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
     g_AllocatorSize = 0x100;
-    unit.flags0c = engine::res::UnitFlag::None;
-    unit.unk02 = 1;
+    unit.unitFlags = engine::res::UnitFlag::None;
+    unit.isReleased = 1;
     unit.CountMemory();
     NN_TEST_CHECK(source.countedSizes[0] == 0x100 && source.countedSizes[1] == 0);
     unit.CountMemory();
@@ -1770,8 +1770,8 @@ void TestCountMemory() {
     pHeap->pBlocks = &larger;
     unit.pAllocator = reinterpret_cast<sead::Heap*>(pPages);
     NN_TEST_CHECK(unit.GetMemorySize() == 0x50000);
-    unit.flags0c = engine::res::UnitFlag::CountedFirst;
-    unit.unk02 = 0;
+    unit.unitFlags = engine::res::UnitFlag::CountedFirst;
+    unit.isReleased = 0;
     unit.CountMemory();
     NN_TEST_CHECK(source.countedSizes[0] == 0x100 && source.countedSizes[1] == 0x50000);
     std::free(pPages);
@@ -1884,13 +1884,13 @@ void TestFindExtension() {
     const char* const defaultNames[5] = {"bars", "bfres", "bntx", "sarc", "zs"};
     for (s32 i = 0; i < 5; ++i) {
         defaults[i].name.copy(defaultNames[i]);
-        defaults[i].unk20 = i + 1;
+        defaults[i].compression = i + 1;
     }
     engine::res::ExtensionEntry packEntries[2] = {};
     packEntries[0].name.copy("bfres");
-    packEntries[0].unk20 = 9;
+    packEntries[0].compression = 9;
     packEntries[1].name.copy("byml");
-    packEntries[1].unk20 = 8;
+    packEntries[1].compression = 8;
     engine::res::ExtensionGroup groups[3] = {};
     groups[0].name.copy("Alpha");
     groups[1].name.copy("Pack1");
@@ -1906,7 +1906,7 @@ void TestFindExtension() {
         const sead::SafeString pack(pPack);
         const sead::SafeString extension(pExtension);
         const engine::res::ExtensionEntry* pEntry = engine::res::FindExtension(&table, &pack, &extension);
-        return pEntry != nullptr ? pEntry->unk20 : -1;
+        return pEntry != nullptr ? pEntry->compression : -1;
     };
     NN_TEST_CHECK(find("Pack1", "bfres") == 9 && find("Pack1", "byml") == 8);
     NN_TEST_CHECK(find("Pack1", "sarc") == 4);   // not the pack's: the default group's
@@ -1932,7 +1932,7 @@ struct FakeFactory {
         Get().sizeExtra = sizeExtra;
         Get().alignment = alignment;
         Get().heapKind = 3;
-        Get().unk85 = 4;
+        Get().secondPairsThread = 4;
         Get().noSetUp = noSetUp;
     }
 };
@@ -1996,9 +1996,9 @@ void TestFactories() {
     for (s32 i = 0; i < 7; ++i) NN_TEST_CHECK(f.entries[i] == &f.pool[i]);
     const engine::res::FactoryEntry& bfres = *f.entries[0];
     NN_TEST_CHECK(bfres.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[0]) && bfres.sizeExtra == 0x10 && bfres.alignment == 0x100);
-    NN_TEST_CHECK(bfres.heapKind == 3 && bfres.unk11 == 4 && bfres.noSetUp == 0 && f.entries[1]->noSetUp == 1);
+    NN_TEST_CHECK(bfres.heapKind == 3 && bfres.secondPairsThread == 4 && bfres.noSetUp == 0 && f.entries[1]->noSetUp == 1);
     const engine::res::FactoryEntry& zs = *f.entries[2];   // not a resource factory: the defaults
-    NN_TEST_CHECK(zs.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[2]) && zs.sizeExtra == 8 && zs.alignment == 0 && zs.heapKind == 2 && zs.unk11 == 0);
+    NN_TEST_CHECK(zs.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[2]) && zs.sizeExtra == 8 && zs.alignment == 0 && zs.heapKind == 2 && zs.secondPairsThread == 0);
     NN_TEST_CHECK(f.entries[6]->pFactory == reinterpret_cast<const engine::res::Factory*>(&replacement) && f.entries[6]->alignment == 0x1000);
 
     NN_TEST_CHECK(f.Find("Model/Link.bfres") == f.entries[0]);
