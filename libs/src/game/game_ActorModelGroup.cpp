@@ -181,10 +181,10 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     arg.nodeCapacity = 1;
     arg.viewCount = pPipeline != nullptr ? pPipeline->viewCount : 0;
     arg.sharesRecord = 1;
-    arg.unitRecordFlag = 1;
+    arg.unk09 = 1;
     arg.viewLists = 1;
     arg.hasModelBit = hasModelBit;
-    arg.userData = 0;
+    arg.unk10 = 0;
     arg.copyCount = 0xff;
     arg.queueSet13 =
         pPipeline != nullptr && (pPipeline->pPassConfig->flags & gsys::RenderPassConfig::Flag_QueueSet13) != 0;

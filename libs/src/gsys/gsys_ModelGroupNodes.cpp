@@ -52,8 +52,8 @@ ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateAr
     group.pSecondaryVtable = engine::pModelGroupSecondaryVtable;
     group.attachments.init(ModelGroup::AttachmentNodeOffset);
     nn::os::InitializeMutex(&group.attachmentsMutex, true, 0);
-    group.userData = arg.userData;
-    if (arg.unitRecordFlag != 0) group.flags |= ModelGroupFlag::UnitRecordFlag;
+    group.unk78 = arg.unk10;
+    if (arg.unk09 != 0) group.flags |= ModelGroupFlag::Unk1;
     if (arg.viewLists != 0) group.flags |= ModelGroupFlag::ViewLists;
     if (arg.hasModelBit != 0) group.flags |= ModelGroupFlag::SharesGroupId;
     if (arg.queueSet13 != 0) group.flags |= ModelGroupFlag::QueueSet13;
@@ -113,7 +113,7 @@ ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource, c
     record.copyCount = static_cast<s8>(group.copyCount);   // signed, as the game reads it: NoCopies is -1, keep them
     record.pAnim = nullptr;
     record.autoAnims = 1;
-    // (the game also puts ModelGroupFlag::UnitRecordFlag at +0x19, which model_unit_init does not read)
+    // (the game also puts ModelGroupFlag::Unk1 at +0x19, which model_unit_init does not read)
     record.viewLists = nn::util::HasAny(group.flags, ModelGroupFlag::ViewLists) ? 1 : 0;
     record.previousBlocks = nn::util::HasAny(group.flags, ModelGroupFlag::QueueSet13) ? 1 : 0;
     record.pInstancing = nullptr;

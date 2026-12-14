@@ -79,8 +79,8 @@ NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
 /// The group's flags, most of them its creation's settings (model_group_create)
 enum class ModelGroupFlag : u8 {
     Made = 1u << 0,                 // set by every creation
-    UnitRecordFlag = 1u << 1,       // carried to its units' ModelInitRecord (+0x19, which model_unit_init does not read);
-                                    // actor model groups set it, the pipeline's own group does not
+    Unk1 = 1u << 1,                 // ModelGroupCreateArg::unk09: carried to its units' ModelInitRecord (+0x19, which
+                                    // model_unit_init does not read); actor model groups set it, the pipeline's does not
     ViewLists = 1u << 2,            // its models' items take per-view lists (ModelGroupCreateArg::viewLists)
     Off = 1u << 3,
     SharesGroupId = 1u << 4,        // its models' materials have one group id (ModelGroupCreateArg::hasModelBit)
@@ -122,7 +122,7 @@ struct ModelGroup {
     u8 reserved050[0x60 - 0x50] = {};
     const RenderPipeline* pPipeline = nullptr;  // +0x060
     u8 reserved068[0x10] = {};
-    u64 userData = 0;                           // +0x078: its maker's word (ModelGroupCreateArg::userData)
+    u64 unk78 = 0;                              // +0x078: ModelGroupCreateArg::unk10 (libs' makers pass 0)
     u8 reserved080[0x10] = {};                  // (+0x88: the shared record model_group_share_record gives it)
     sead::FixedSafeString<NameSize> name;       // +0x090 (to +0x1a0 with its padding)
     sead::OffsetList<void> attachments{};       // +0x1a0: objects of the group's (their node at +0x18, the group at +0x10),
@@ -183,11 +183,11 @@ struct ModelGroupCreateArg {
     u32 nodeCapacity = 0;    // +0x00: its nodes' and heads' room
     s32 viewCount = 0;       // +0x04: the pipeline's
     u8 sharesRecord = 0;     // +0x08: 1: the group takes the pipeline manager's shared record (f_809dd1a0)
-    u8 unitRecordFlag = 0;   // +0x09: ModelGroupFlag::UnitRecordFlag
+    u8 unk09 = 0;            // +0x09: ModelGroupFlag::Unk1
     u8 viewLists = 0;        // +0x0a: ModelGroupFlag::ViewLists
     u8 hasModelBit = 0;      // +0x0b
     u8 reserved0c[4] = {};
-    u64 userData = 0;        // +0x10: ModelGroup::userData
+    u64 unk10 = 0;           // +0x10: ModelGroup::unk78
     u8 copyCount = 0;        // +0x18: ModelGroup::copyCount (0xff: none)
     u8 queueSet13 = 0;       // +0x19: the pipeline's pass config flag 13
     u8 reserved1a[6] = {};

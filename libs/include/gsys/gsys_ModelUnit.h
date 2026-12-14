@@ -1256,7 +1256,7 @@ struct ModelInitRecord {
     s32 copyCount = -1;                       // +0x0c: the unit's block copies; -1 keeps them
     AnimController* pAnim = nullptr;          // +0x10: another unit's animations; null: its own
     u8 autoAnims = 0;                         // +0x18: 1: the model file's animations, when there are any
-    u8 reserved19 = 0;                        // +0x19: a group's ModelGroupFlag::UnitRecordFlag (model_unit_init does not read it)
+    u8 reserved19 = 0;                        // +0x19: a group's ModelGroupFlag::Unk1 (model_unit_init does not read it)
     u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
     u8 previousBlocks = 0;                    // +0x1b: 1: its items bind the shape block of the copy before too
     u32 reserved1c = 0;                       // +0x1c
