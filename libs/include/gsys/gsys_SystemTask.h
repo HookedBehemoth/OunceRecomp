@@ -18,6 +18,7 @@ struct LayerRenderer;
 namespace gsys {
 
 struct GpuTimes;
+struct LayerJob;
 struct PictureSettings;
 struct RenderPipelineManager;
 struct SceneViewLayout;
@@ -37,8 +38,22 @@ struct SystemSettings {
     u8 reserved000[8];
     SystemSettingsFlag flags;           // +0x008
     u8 reserved00c[0x4d8 - 0xc];
-    s32 taskSetting619;                 // +0x4d8: the system task's +0x619
-    u8 reserved4dc[0x518 - 0x4dc];
+    s32 taskSetting619;                 // +0x4d8: the system task's +0x619; the worker that takes the first layers last
+    s32 firstLayersTaken;               // +0x4dc
+    s32 secondLayersTaken;              // +0x4e0
+    u8 reserved4e4[4];
+    s32 firstLayerCount;                // +0x4e8
+    u8 reserved4ec[4];
+    LayerJob* const* ppFirstLayers;     // +0x4f0
+    s32 secondLayerCount;               // +0x4f8
+    u8 reserved4fc[4];
+    LayerJob* const* ppSecondLayers;    // +0x500
+    u8 reserved508[0x518 - 0x508];
+
+    /// The frame's layers (two lists), recorded until both are empty: each thread takes the next one until none is left
+    void RunLayerJobs();
+    void RunFirstLayerJobs();
+    void RunSecondLayerJobs();
 
     /// Constructed in place (gsys_system_settings_construct)
     GUEST_CALL(gsys_system_settings_construct) void Construct();
@@ -47,6 +62,10 @@ struct SystemSettings {
 };
 static_assert(NN_OFFSETOF(SystemSettings, flags) == 0x8);
 static_assert(NN_OFFSETOF(SystemSettings, taskSetting619) == 0x4d8);
+static_assert(NN_OFFSETOF(SystemSettings, firstLayerCount) == 0x4e8);
+static_assert(NN_OFFSETOF(SystemSettings, ppFirstLayers) == 0x4f0);
+static_assert(NN_OFFSETOF(SystemSettings, secondLayerCount) == 0x4f8);
+static_assert(NN_OFFSETOF(SystemSettings, ppSecondLayers) == 0x500);
 static_assert(sizeof(SystemSettings) == 0x518);
 
 /// The display's configuration as the system task holds it (its +0x708; DisplaySettings' set-up reads it)
@@ -130,6 +149,8 @@ static_assert(NN_OFFSETOF(SystemTask, renderManager) == 0x638);
 static_assert(NN_OFFSETOF(SystemTask, displayConfig) == 0x708);
 static_assert(NN_OFFSETOF(SystemTask, pArenaMemory) == 0xa70);
 static_assert(NN_OFFSETOF(SystemTask, secondDisplayBuffer) == 0xaa8);
+/// The engine's (the task's singleton)
+__attribute__((weak)) extern SystemTask* const s_pSystemTask;
 
 namespace detail {
 
@@ -140,7 +161,7 @@ struct PictureSettingsArg {
 };
 
 // What the prepare calls: the singletons' createInstance (each made once, on the heap) and their set-ups
-/// The layer renderer (hr_pDisplayRenderer)
+/// The layer renderer (agl::lyr::s_pLayerRenderer)
 GUEST_CALL(agl_layer_renderer_create) agl::lyr::LayerRenderer* CreateLayerRenderer(sead::Heap* pHeap);
 /// The display settings constructed in place
 GUEST_CALL(gsys_display_settings_construct) void ConstructDisplaySettings(DisplaySettings* pSettings);

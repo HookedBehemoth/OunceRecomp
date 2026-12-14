@@ -8,6 +8,7 @@
 #include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_SystemTask.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 
@@ -17,13 +18,6 @@ namespace {
 
 constexpr s32 kSortKeyPerPriority = 0x102;
 constexpr s32 kSortKeyBase = 0xffff;
-
-/// The object the layers belong to
-struct LayerRenderer {
-    u8 reserved00[0xd0] = {};
-    LayerJobs* pJobs = nullptr;   // +0xd0
-};
-static_assert(NN_OFFSETOF(LayerRenderer, pJobs) == 0xd0);
 
 template <typename T>
 T* GetObject(void* pVariable) {
@@ -78,18 +72,18 @@ void LayerJob::Run() {
     }
 }
 
-void LayerJobs::RunFirst() {
-    for (s32 i = Take(firstTaken); i < firstCount; i = Take(firstTaken)) RunLayerJob(*ppFirst[i]);
+void SystemSettings::RunFirstLayerJobs() {
+    for (s32 i = Take(firstLayersTaken); i < firstLayerCount; i = Take(firstLayersTaken)) RunLayerJob(*ppFirstLayers[i]);
 }
 
-void LayerJobs::RunSecond() {
-    for (s32 i = Take(secondTaken); i < secondCount; i = Take(secondTaken)) RunLayerJob(*ppSecond[i]);
+void SystemSettings::RunSecondLayerJobs() {
+    for (s32 i = Take(secondLayersTaken); i < secondLayerCount; i = Take(secondLayersTaken)) RunLayerJob(*ppSecondLayers[i]);
 }
 
-void LayerJobs::Run() {
-    if (worker != static_cast<s32>(engine::WorkerIndex())) RunFirst();
-    RunSecond();
-    RunFirst();
+void SystemSettings::RunLayerJobs() {
+    if (taskSetting619 != static_cast<s32>(engine::WorkerIndex())) RunFirstLayerJobs();
+    RunSecondLayerJobs();
+    RunFirstLayerJobs();
 }
 
 void RecordFrame(u32 parts) {
@@ -100,7 +94,7 @@ void RecordFrame(u32 parts) {
     if ((parts & FramePart::RenderJobs) != 0 && pManager != nullptr) {
         for (s32 i = 0; i < pManager->pipelineCount; ++i) RecordRenderJobs(*pManager->ppPipelines[i]);
     }
-    if ((parts & FramePart::Layers) != 0) static_cast<LayerRenderer*>(hr_pLayerRenderer)->pJobs->Run();
+    if ((parts & FramePart::Layers) != 0) s_pSystemTask->pSettings->RunLayerJobs();
 }
 
 }  // namespace gsys

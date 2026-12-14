@@ -41,7 +41,7 @@ static_assert(NN_OFFSETOF(DisplayOutput, size) == 0x780);
 static_assert(NN_OFFSETOF(DisplayOutput, changes) == 0x7d0);
 
 DisplayOutput& GetOutput() {
-    const auto& layers = *static_cast<const agl::lyr::LayerRenderer*>(hr_pDisplayRenderer);
+    const agl::lyr::LayerRenderer& layers = *agl::lyr::s_pLayerRenderer;
     return *reinterpret_cast<DisplayOutput*>(layers.ppDisplays[0]);
 }
 

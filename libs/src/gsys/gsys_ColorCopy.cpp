@@ -33,8 +33,7 @@ struct ResultInput {
 static_assert(sizeof(ResultInput) == 0x40);
 
 bool AreLayersDrawn() {
-    const CameraLayers& layers = *engine::pCameraLayers;
-    return (layers.flags & CameraLayers::Flag_Draw) != 0;
+    return nn::util::HasAny(agl::lyr::s_pLayerRenderer->flags, agl::lyr::LayerRendererFlag::Draw);
 }
 
 void BeginView(const ColorCopyEvent& event) {

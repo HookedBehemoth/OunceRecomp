@@ -10,6 +10,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_LodParam.h"
 #include "gsys/gsys_ResolutionControl.h"
+#include "gsys/gsys_SystemTask.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -123,8 +124,7 @@ Size UnpackSize(u64 size) { return {static_cast<s32>(static_cast<u32>(size)), st
 Size GetDisplaySize() {
     const u64 windowSize = engine::WindowFrameSize();
     if (windowSize != 0) return UnpackSize(windowSize);
-    const auto* pLayers = static_cast<const agl::lyr::LayerRenderer*>(hr_pLayerRenderer);
-    const DisplaySettings& settings = *pLayers->pDisplaySettings;
+    const DisplaySettings& settings = *s_pSystemTask->pDisplaySettings;
     const DisplaySettings::Profile& profile = settings.profiles[settings.profile];
     const DisplaySettings::Scale& scale = profile.scales[settings.mode];
     const DisplaySize& size = profile.outputs[0].size;

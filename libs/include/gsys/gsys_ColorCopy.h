@@ -22,15 +22,6 @@ struct LocalShadowManager;   // gsys_LocalShadow.h
 struct NoiseTextureSet;   // gsys_NoiseTexture.h
 struct WaterSim;   // gsys_SurfaceVfx.h
 
-/// The table of the cameras' layers (its first part)
-struct CameraLayers {
-    static constexpr u8 Flag_Draw = 1u << 1;
-
-    u8 reserved000[0x1d4] = {};
-    u8 flags = 0;   // +0x1d4
-};
-static_assert(NN_OFFSETOF(CameraLayers, flags) == 0x1d4);
-
 /// What the pipeline gives its listener as a view is drawn
 struct ColorCopyEvent {
     enum Phase : s32 { Phase_Draw = 0, Phase_Middle = 1, Phase_End = 2 };

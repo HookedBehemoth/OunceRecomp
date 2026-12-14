@@ -251,9 +251,7 @@
     ENGINE_SLOT(pUnitShapeCount) \
     ENGINE_SLOT(pDrawFoliageShape) \
     ENGINE_SLOT(pFoliageObjectDispatch) \
-    ENGINE_SLOT(pLayerRenderer) \
     ENGINE_SLOT(pPipelineManager) \
-    ENGINE_SLOT(pDisplayRenderer) \
     ENGINE_SLOT(pDrawGlobals) \
     ENGINE_SLOT(pLayerSystem) \
     ENGINE_SLOT(pPipelineList) \

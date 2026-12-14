@@ -18,10 +18,6 @@ namespace gsys {
 class RenderPipeline;
 }
 
-namespace gsys {
-struct DisplaySettings;
-}
-
 namespace sead {
 class Heap;
 }
@@ -277,6 +273,7 @@ static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
 /// A layer renderer's flags (LayerRenderer::flags)
 enum class LayerRendererFlag : u32 {
     None = 0,
+    Draw = 1u << 1,       // the cameras' layers are drawn (the color copy's views)
     Bit4 = 1u << 4,
     Bit5 = 1u << 5,       // set: Bit4 in its place, at the system task's prepare (meanings of both unknown)
     Restart = 1u << 6,
@@ -319,9 +316,10 @@ struct LayerRenderer {
     u32 displayCount = 0;                // +0x010
     u8 reserved014[4] = {};
     LayerDisplay** ppDisplays = nullptr; // +0x018
-    u8 reserved020[0xd8 - 0x20] = {};
-    const gsys::DisplaySettings* pDisplaySettings = nullptr;   // +0x0d8
-    u8 reserved0E0[0x1d4 - 0xe0] = {};
+    u32 layerCount = 0;                  // +0x020: the layers' slots
+    u8 reserved024[4] = {};
+    Layer* const* ppLayers = nullptr;    // +0x028: by id (layer_register; null: a free slot)
+    u8 reserved030[0x1d4 - 0x30] = {};
     LayerRendererFlag flags = LayerRendererFlag::None;   // +0x1d4
     u8 recordsLists = 0;                 // +0x1d8: 1 (else the 3D views keep their cameras' flags)
     u8 reserved1d9[0x4b4 - 0x1d9] = {};
@@ -341,7 +339,7 @@ struct LayerRenderer {
     LayerDisplay& GetDisplay(u32 index) const { return *ppDisplays[index < displayCount ? index : 0u]; }
 };
 static_assert(NN_OFFSETOF(LayerRenderer, displayCount) == 0x10);
-static_assert(NN_OFFSETOF(LayerRenderer, pDisplaySettings) == 0xd8);
+static_assert(NN_OFFSETOF(LayerRenderer, ppLayers) == 0x28);
 static_assert(NN_OFFSETOF(LayerRenderer, flags) == 0x1d4);
 static_assert(NN_OFFSETOF(LayerRenderer, recordsLists) == 0x1d8);
 static_assert(NN_OFFSETOF(LayerRenderer, count4b4) == 0x4b4);
@@ -351,6 +349,8 @@ static_assert(NN_OFFSETOF(LayerRenderer::InitArg, commandSize) == 0x98);
 static_assert(NN_OFFSETOF(LayerRenderer::InitArg, pDisplayBuffers) == 0xb8);
 static_assert(sizeof(LayerRenderer::InitArg) == 0xf8);
 static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
+/// The engine's (the system task makes it; the cameras' layers are bound into it)
+__attribute__((weak)) extern LayerRenderer* const s_pLayerRenderer;
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);
 static_assert(NN_OFFSETOF(LayerDisplay, windowBlit) == 0x528);

@@ -1877,7 +1877,7 @@
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
-81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (hr_pDisplayRenderer)
+81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
 81028640 gsys_system_settings_construct   # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Construct: the 0x518 settings constructed in place (the system task's +0xd0)
 8102d910 model_unit_list_append           # appends a unit list to another
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md

@@ -114,7 +114,7 @@ IMAGE_ALIAS(0x83f28798, engine::pClearColor);
 IMAGE_ALIAS(0x84ea1b80, agl::s_pDynamicTextureAllocator);
 IMAGE_ALIAS(0x84e9fc40, engine::pRenderBufferType);
 IMAGE_ALIAS(0x84c170c0, engine::pRenderBufferTypeVtable);
-IMAGE_DATA(0x84ea1cf0, void *, hr_pDisplayRenderer);
+IMAGE_ALIAS(0x84ea1cf0, agl::lyr::s_pLayerRenderer);
 IMAGE_ALIAS(0x84e415c0, engine::pVfxPointLightType);
 IMAGE_ALIAS(0x84e415e0, engine::pVfxNaviLightType);
 IMAGE_ALIAS(0x84e1ee38, engine::pVfxSpotLightType);     /* g_84ca1218 */
@@ -428,8 +428,7 @@ IMAGE_ALIAS(0x84ea1ac8, engine::pEnvIndexHemisphereLight);
 IMAGE_ALIAS(0x84ea1ab8, engine::pEnvIndexFog);
 IMAGE_ALIAS(0x84ea2678, engine::pShadowEntryKind);
 IMAGE_DATA(0x84ea2848, uint8_t[], hr_pSharedLocations);
-IMAGE_ALIAS(0x84ea1cf0, engine::pCameraLayers);
-IMAGE_DATA(0x84ea2de0, void *, hr_pLayerRenderer);
+IMAGE_ALIAS(0x84ea2de0, gsys::s_pSystemTask);
 IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);    /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
 IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);

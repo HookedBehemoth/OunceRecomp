@@ -24,6 +24,7 @@
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_SystemTask.h"
 #include "gsys/gsys_View.h"
 #include "agl/agl_Layer.h"
 #include "gsys/gsys_ViewSteps.h"
@@ -60,13 +61,6 @@ struct PipelineList {
 };
 static_assert(NN_OFFSETOF(PipelineList, pSlots) == 0x58);
 
-struct DisplayLayers {
-    u8 reserved00[0x20] = {};
-    u32 count = 0;                  // +0x20
-    u8 reserved24[4] = {};
-    void* const* ppLayers = nullptr;   // +0x28
-};
-static_assert(NN_OFFSETOF(DisplayLayers, ppLayers) == 0x28);
 
 /// The mode the console runs in
 struct ConsoleMode {
@@ -113,8 +107,8 @@ agl::lyr::Layer* GetLayer3D(const PipelineSlot& slot, u32 view) {
     if (slot.pPipeline == nullptr) return nullptr;
     const s32 layer = slot.pLayers[view < slot.layerCount ? view : 0];
     if (layer == PipelineSlot::NoLayer) return nullptr;
-    const auto& layers = *static_cast<const DisplayLayers*>(hr_pDisplayRenderer);
-    const auto* pLayer = static_cast<const agl::lyr::Layer*>(layers.ppLayers[static_cast<u32>(layer) < layers.count ? layer : 0]);
+    const agl::lyr::LayerRenderer& layers = *agl::lyr::s_pLayerRenderer;
+    const agl::lyr::Layer* pLayer = layers.ppLayers[static_cast<u32>(layer) < layers.layerCount ? layer : 0];
     if (pLayer == nullptr) return nullptr;
     return static_cast<agl::lyr::Layer*>(pLayer->Cast(engine::MakeTypeObject(engine::pLayer3DType, engine::pLayer3DTypeVtable)));
 }
@@ -429,7 +423,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     UpdateSecondSceneCameras(scene, pipelines);
     UpdateBaseResolution(scene, consoleMode);
 
-    const DisplaySettings& settings = *static_cast<const agl::lyr::LayerRenderer*>(hr_pLayerRenderer)->pDisplaySettings;
+    const DisplaySettings& settings = *s_pSystemTask->pDisplaySettings;
     bool isChosen = true;
     if (static_cast<const GameFlags*>(hr_pGameFlags)->IsSet(kFullScreenDemo)) {
         constexpr s8 kWaits = 3;

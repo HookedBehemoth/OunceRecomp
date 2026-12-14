@@ -32,33 +32,6 @@ static_assert(NN_OFFSETOF(LayerJob, pLayer) == 0x18);
 static_assert(NN_OFFSETOF(LayerJob, pDisplay) == 0x20);
 static_assert(NN_OFFSETOF(LayerJob, flags) == 0x2c);
 
-/// The frame's layers: two lists. Each thread takes the next one until none is left
-struct LayerJobs {
-    u8 reserved000[0x4d8] = {};
-    s32 worker = 0;                     // +0x4d8: this thread takes the first list last
-    s32 firstTaken = 0;                 // +0x4dc
-    s32 secondTaken = 0;                // +0x4e0
-    u8 reserved4e4[4] = {};
-    s32 firstCount = 0;                 // +0x4e8
-    u8 reserved4ec[4] = {};
-    LayerJob* const* ppFirst = nullptr;    // +0x4f0
-    s32 secondCount = 0;                // +0x4f8
-    u8 reserved4fc[4] = {};
-    LayerJob* const* ppSecond = nullptr;   // +0x500
-
-    /// Records layers until both lists are empty
-    void Run();
-
-private:
-    void RunFirst();
-    void RunSecond();
-};
-static_assert(NN_OFFSETOF(LayerJobs, worker) == 0x4d8);
-static_assert(NN_OFFSETOF(LayerJobs, firstCount) == 0x4e8);
-static_assert(NN_OFFSETOF(LayerJobs, ppFirst) == 0x4f0);
-static_assert(NN_OFFSETOF(LayerJobs, secondCount) == 0x4f8);
-static_assert(NN_OFFSETOF(LayerJobs, ppSecond) == 0x500);
-
 /// The parts of a node's work recorded here, as bits of the node's word
 namespace FramePart {
 constexpr u32 SortRenderJobs = 1u << 9;

@@ -197,7 +197,7 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
 
 RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     const ProfilerSection section;
-    lyr::LayerRenderer& renderer = *static_cast<lyr::LayerRenderer*>(hr_pDisplayRenderer);
+    lyr::LayerRenderer& renderer = *lyr::s_pLayerRenderer;
     renderer.CallLists(holder, 0);
     if (renderer.frameInterval != 0 ? renderer.frame % renderer.frameInterval != 0 : renderer.frame != 0) return nullptr;
 

@@ -64,7 +64,7 @@ libs/include/gsys/gsys_BakeRecords.h	1	0	0
 libs/include/gsys/gsys_BakeStream.h	21	2	14
 libs/include/gsys/gsys_BlockHolder.h	4	0	0
 libs/include/gsys/gsys_CameraAlpha.h	7	0	2
-libs/include/gsys/gsys_ColorCopy.h	5	0	42
+libs/include/gsys/gsys_ColorCopy.h	5	0	41
 libs/include/gsys/gsys_DecalAo.h	0	1	2
 libs/include/gsys/gsys_DeferredLighting.h	2	0	11
 libs/include/gsys/gsys_DepthPick.h	2	0	3

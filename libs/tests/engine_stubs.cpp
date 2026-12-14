@@ -25,6 +25,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_SystemPrograms.h"
+#include "gsys/gsys_SystemTask.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "gsys/gsys_VolumeFog.h"
@@ -94,6 +95,7 @@ FrameCounter* const s_pFrameCounter = &s_StubFrameCounter;
 DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 namespace lyr {
 LayerProfiler* const s_pLayerProfiler = nullptr;
+LayerRenderer* const s_pLayerRenderer = nullptr;
 }
 static RenderManager s_StubRenderManager{};
 RenderManager* const s_pRenderManager = &s_StubRenderManager;
@@ -132,6 +134,7 @@ const char* const s_pOcarinaEventName = nullptr;
 VfxManager* const s_pVfxManager = nullptr;
 ProbeManager* const s_pProbeManager = nullptr;
 PictureSettings* const s_pPictureSettings = nullptr;
+SystemTask* const s_pSystemTask = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
 const ThreadRegistry* const s_pThreadRegistry = &s_StubThreadRegistry;
