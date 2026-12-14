@@ -107,7 +107,7 @@ libs/include/gsys/gsys_MaterialBind.h	3	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	15	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	2	0	0
-libs/include/gsys/gsys_ModelGroup.h	3	0	0
+libs/include/gsys/gsys_ModelGroup.h	7	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	20	0	0
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
@@ -300,7 +300,7 @@ libs/src/g3d/g3d_ShapeObj.cpp	6	4	0
 libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	2	0
 libs/src/game/game_ActorJudge.cpp	19	0	0
-libs/src/game/game_ActorModelGroup.cpp	17	0	0
+libs/src/game/game_ActorModelGroup.cpp	19	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
@@ -392,6 +392,7 @@ libs/src/gsys/gsys_MapFrame.cpp	1	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	4	2	0
 libs/src/gsys/gsys_ModelComponent.cpp	1	0	0
 libs/src/gsys/gsys_ModelGroup.cpp	3	0	0
+libs/src/gsys/gsys_ModelGroupNodes.cpp	4	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	0	0
 libs/src/gsys/gsys_ModelItems.cpp	8	0	0
@@ -416,7 +417,7 @@ libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	7	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	56	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	58	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
