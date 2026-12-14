@@ -939,7 +939,7 @@ struct LightDirectionReceiver {
     LightDirectionRecord* pRecords = nullptr;  // +0x1c8: one per view
     u32 prepassFlags = 0;                      // +0x1d0: bit 0: the ambient occlusion is in the pre-pass
     u8 reserved1D4[0x74] = {};                 // +0x1d4
-    u8 flags = 0;                              // +0x248: bit 0: the direction is written
+    u8 flags = 0;                              // +0x248: bit 0: the direction is written (the pre-pass' is_enable)
     u8 reserved249[0x7] = {};                  // +0x249
 };
 static_assert(sizeof(LightDirectionReceiver) == 0x250);

@@ -111,7 +111,7 @@ void PrepassDraw::SetSun(const SunShadow& sun, f32 splitOffset) {
 
 /// (f_83569a60)
 void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
-    if (m_Receiver.hasStatic != 1 || (m_Receiver.staticIsApart & 1) != 0) return;
+    if (m_Receiver.useStaticDepthShadow != 1 || (m_Receiver.useUpdatableStaticDepthShadow & 1) != 0) return;
     const f32(&boxMin)[3] = shadow.staticShadowBoxMin;
     const f32(&boxMax)[3] = shadow.staticShadowBoxMax;
     const bool isEmpty = boxMin[0] > boxMax[0] || boxMin[1] > boxMax[1] || boxMin[2] > boxMax[2];
@@ -164,7 +164,7 @@ void PrepassDraw::Draw(const DepthShadowParam& param) {
     depth.zcullSize = source.zcullSize;
     depth.zcullAlignment = source.zcullAlignment;
     depth.zcullMemory = source.zcullMemory;
-    if (m_Receiver.testsDepth == 1) m_Record.buffer.SetRenderTargetDepth(&depthTarget.Get());
+    if (m_Receiver.useFarDepthTest == 1) m_Record.buffer.SetRenderTargetDepth(&depthTarget.Get());
 
     const ShownTexture& shown = GetShownTexture(&source.texture);
     m_Receiver.AllocateTextures(m_Holder, m_View.viewSlot, shown.GetWidth(), shown.GetHeight());
@@ -177,13 +177,13 @@ void PrepassDraw::Draw(const DepthShadowParam& param) {
     agl::record::PopTarget(m_Holder);
     WaitForTexture(m_Holder, GetShownTexture(m_Record.pTexture));
 
-    if (m_Receiver.hasTemporary == 1) Blur();
-    if (m_Receiver.hasHalf == 1) {
+    if (m_Receiver.screenSpaceBlurType == 1) Blur();
+    if (m_Receiver.useMipLevelBlur == 1) {
         DrawHalf();
         WaitForTexture(m_Holder, m_Record.target.texture);
     }
     agl::record::FreeTexture(m_Record.pTemporary);
-    if (m_Receiver.hasHalf == 1) {
+    if (m_Receiver.useMipLevelBlur == 1) {
         for (void*& pHalf : m_Record.pHalves) agl::record::FreeTexture(pHalf);
     }
 }
@@ -193,45 +193,45 @@ void PrepassDraw::ApplyState() {
     constexpr u8 kLess = 2;
     agl::DrawState state;
     agl::record::Initialize(state);
-    state.depthTest = m_Receiver.testsDepth == 1;
+    state.depthTest = m_Receiver.useFarDepthTest == 1;
     state.depthWrite = 0;
-    if (m_Receiver.testsDepth == 1) state.depthFunc = m_Record.isDepthReversed == 1 ? kLess : kGreater;
+    if (m_Receiver.useFarDepthTest == 1) state.depthFunc = m_Record.isDepthReversed == 1 ? kLess : kGreater;
     state.flags &= ~1u;
     agl::record::Apply(state, m_Holder);
 }
 
 u32 PrepassDraw::GetStaticOption() const {
     constexpr u32 kOptions[] = {1, 3, 0};   // by the static shadow's mode
-    if (m_Receiver.hasStatic == 0) return 0;
-    if ((m_Receiver.staticIsApart & 1) != 0) return 2;
+    if (m_Receiver.useStaticDepthShadow == 0) return 0;
+    if ((m_Receiver.useUpdatableStaticDepthShadow & 1) != 0) return 2;
     return kOptions[m_Record.staticMode < std::size(kOptions) ? m_Record.staticMode : 0];
 }
 
 const agl::ShaderProgram& PrepassDraw::ChooseProgram(bool readsLinear) const {
-    constexpr u32 kUnk5e8Count = 3;
-    enum Option : u32 { Option_Cascades, Option_Static, Option_Unk5e8, Option_Unk448, Option_SsOcclusion, Option_Linear };
+    constexpr u32 kPcfSampleNumCount = 3;
+    enum Option : u32 { Cascades, Static, PcfSampleNum, Depth2Normal, SsOcclusion, Linear };
     const agl::ShaderProgramVariations& programs = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ShadowPrePass);
     s32 cascades = m_Record.pMap != nullptr ? m_Record.cascadeCount : 0;
     if (m_Receiver.cascadeCount != 0) cascades = m_Receiver.cascadeCount;
-    const u32 unk5e8 = m_Receiver.hasUnk5c8 == 1 && m_Receiver.unk5e8 < kUnk5e8Count ? m_Receiver.unk5e8 + 1 : 0;
+    const u32 pcfSamples = m_Receiver.pcfShaderType == 1 && m_Receiver.pcfSampleNum < kPcfSampleNumCount ? m_Receiver.pcfSampleNum + 1 : 0;
     const u32 ssOcclusion = !ReadsSsOcclusion() ? 0 : m_Record.pEdgeAdjust != nullptr ? 2 : 1;
 
-    u32 variation = static_cast<u32>(cascades) * programs.GetOptionStride(Option_Cascades);
-    variation += GetStaticOption() * programs.GetOptionStride(Option_Static);
-    variation += unk5e8 * programs.GetOptionStride(Option_Unk5e8);
-    if (m_Receiver.hasUnk448 != 0) variation += programs.GetOptionStride(Option_Unk448);
-    variation += ssOcclusion * programs.GetOptionStride(Option_SsOcclusion);
-    if (readsLinear) variation += programs.GetOptionStride(Option_Linear);
+    u32 variation = static_cast<u32>(cascades) * programs.GetOptionStride(Option::Cascades);
+    variation += GetStaticOption() * programs.GetOptionStride(Option::Static);
+    variation += pcfSamples * programs.GetOptionStride(Option::PcfSampleNum);
+    if (m_Receiver.useDepth2Normal != 0) variation += programs.GetOptionStride(Option::Depth2Normal);
+    variation += ssOcclusion * programs.GetOptionStride(Option::SsOcclusion);
+    if (readsLinear) variation += programs.GetOptionStride(Option::Linear);
     return *programs.GetVariation(static_cast<u32>(nn::util::Max(static_cast<s32>(variation), 0)));
 }
 
 void PrepassDraw::DrawShadow(bool readsLinear) {
     enum Slot : u32 { Slot_Depth, Slot_SsOcclusion, Slot_EdgeAdjust, Slot_Map, Slot_StaticMap, Slot_Unke38, Slot_Unke40 };
     struct Values {
-        f32 unk00[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+        f32 channelScale[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // 0.5: the decal trail is signed in R / B
         f32 texelSize[2] = {};
         f32 unk18[2] = {};
-        f32 unk20 = 0.0f;
+        f32 farDepthTestDist = 0.0f;
         u32 unused[3] = {};
     };
     static_assert(sizeof(Values) == 0x30);
@@ -255,11 +255,11 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     }
 
     Values values;
-    if (m_Receiver.isXHalved == 1) values.unk00[0] = kHalf;
-    if (m_Receiver.isZHalved == 1) values.unk00[2] = kHalf;
+    if (m_Receiver.useDecalTrailSignedR == 1) values.channelScale[0] = kHalf;
+    if (m_Receiver.useDecalTrailSignedB == 1) values.channelScale[2] = kHalf;
     GetTexelSize(values.texelSize, GetShownTexture(m_Record.pTexture));
     std::copy_n(m_View.unk54c0, 2, values.unk18);
-    values.unk20 = m_Receiver.unk5a8 != 0.0f ? m_Receiver.unk5a8 : m_Record.moreValues.unk004;
+    values.farDepthTestDist = m_Receiver.farDepthTestDist != 0.0f ? m_Receiver.farDepthTestDist : m_Record.moreValues.unk004;
     const auto bindValues = [&](u32 slot, const auto& data) {
         const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&data, sizeof data);
         agl::record::ResolveProgram(program.state.lock, program);
@@ -313,13 +313,13 @@ void PrepassDraw::Copy(agl::RenderBuffer& buffer, agl::TextureSamplerData& sourc
 void PrepassDraw::Blur() {
     constexpr u32 kColor1 = 1u << 1;
     constexpr u32 kColor2 = 1u << 2;
-    const bool blursSecond = ((m_Receiver.blursUnk448 | ~m_Receiver.hasUnk448) & 1) != 0;
-    const u32 colorMask = m_Receiver.hasUnk568 | (blursSecond ? kColor1 : 0u) | kColor2;
+    const bool blursSecond = ((m_Receiver.useDepth2NormalBlur | ~m_Receiver.useDepth2Normal) & 1) != 0;
+    const u32 colorMask = m_Receiver.usePreCombSsao | (blursSecond ? kColor1 : 0u) | kColor2;
     ApplyPlainState(m_Holder, &colorMask);
-    for (s32 i = 0; i < m_Receiver.blurCount; i++) {
-        BlurInto(m_Record.temporaryBuffer, m_Record.sampler, m_Receiver.blurKind, true);
+    for (s32 i = 0; i < m_Receiver.screenSpaceBlurRepNum; i++) {
+        BlurInto(m_Record.temporaryBuffer, m_Record.sampler, m_Receiver.screenSpaceBlurWidth, true);
         agl::record::Barrier(m_Record.temporaryBuffer, m_Holder, {nn::gfx::BarrierBit_OrderFragments});
-        BlurInto(m_Record.buffer, m_Record.temporarySampler, m_Receiver.blurKind, false);
+        BlurInto(m_Record.buffer, m_Record.temporarySampler, m_Receiver.screenSpaceBlurWidth, false);
         agl::record::Barrier(m_Record.buffer, m_Holder, {nn::gfx::BarrierBit_OrderFragments});
     }
 }
@@ -330,7 +330,7 @@ void PrepassDraw::DrawHalf() {
     constexpr f32 kQuarter = 0.25f;
     constexpr f32 kTwice = 2.0f;
     constexpr u32 kDirty_Lod = 8;
-    const bool isReduced = m_Receiver.isHalfReduced != 0;
+    const bool isReduced = m_Receiver.useMipLevelBlurReduce != 0;
     agl::RenderBuffer& half = m_Record.halfBuffers[1];
     WaitForFragments(m_Holder);
     Begin(half);
@@ -345,14 +345,14 @@ void PrepassDraw::DrawHalf() {
     }
     WaitForFragments(m_Holder);
 
-    for (s32 i = 0; i < m_Receiver.halfBlurCount; i++) {
-        BlurInto(m_Record.halfBuffers[0], m_Record.halfSamplers[1], m_Receiver.halfBlurKind, true);
+    for (s32 i = 0; i < m_Receiver.mipBlurRepNum; i++) {
+        BlurInto(m_Record.halfBuffers[0], m_Record.halfSamplers[1], m_Receiver.mipBlurWidth, true);
         WaitForFragments(m_Holder);
-        const bool isLast = i == m_Receiver.halfBlurCount - 1;
-        BlurInto(isLast && !isReduced ? m_Record.levelBuffer : half, m_Record.halfSamplers[0], m_Receiver.halfBlurKind, false);
+        const bool isLast = i == m_Receiver.mipBlurRepNum - 1;
+        BlurInto(isLast && !isReduced ? m_Record.levelBuffer : half, m_Record.halfSamplers[0], m_Receiver.mipBlurWidth, false);
         WaitForFragments(m_Holder);
     }
-    if ((m_Receiver.isHalfReduced & 1) != 0) {
+    if ((m_Receiver.useMipLevelBlurReduce & 1) != 0) {
         WaitForTexture(m_Holder, m_Record.levelTarget.texture);
         Begin(m_Record.levelBuffer);
         Copy(m_Record.levelBuffer, m_Record.halfSamplers[1], kTwice);

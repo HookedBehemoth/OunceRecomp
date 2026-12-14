@@ -101,51 +101,68 @@ static_assert(sizeof(ShadowPrepassRecord) == sizeof(LightDirectionRecord));
 
 namespace scene {
 
-/// The receiver of the sun shadow's light direction, with the fields after it: the pre-pass' parameters
+/// The receiver of the sun shadow's light direction, with the fields after it: the pre-pass' parameters (the "aglshpp"
+/// parameter object's values, named as its parameters are, each 0x20 bytes from +0x230)
 struct ReceiverWithMode : LightDirectionReceiver {
-    static constexpr s32 DepthKind_Reduced = 1;
-
-    u8 reserved250[0x18] = {};
-    s32 depthKind = 0;      // +0x268: not 0: the reduced depth is read
+    u8 reserved250[0x18] = {};                      // (is_enable's value is the base's +0x248)
+    s32 depthKind = 0;                              // +0x268: resolutionMode: not 0: the reduced depth is read
     u8 reserved26c[0x1c] = {};
-    s32 hasTemporary = 0;   // +0x288: not 0; 1: the picture is blurred
+    s32 screenSpaceBlurType = 0;                    // +0x288: not 0; 1: the picture is blurred
     u8 reserved28c[0x1c] = {};
-    s32 blurKind = 0;       // +0x2a8
+    s32 screenSpaceBlurWidth = 0;                   // +0x2a8
     u8 reserved2ac[0x1c] = {};
-    s32 blurCount = 0;      // +0x2c8
-    u8 reserved2cc[0x3c] = {};
-    u8 hasStatic = 0;       // +0x308: 1: the static shadow too (bit 0 and bit 0 of three others: the textures have more channels)
+    s32 screenSpaceBlurRepNum = 0;                  // +0x2c8: mScreenSpaceBlurRepNum
+    u8 reserved2cc[0x1c] = {};
+    f32 pcfWidth = 0.0f;                            // +0x2e8
+    u8 reserved2ec[0x1c] = {};
+    u8 useStaticDepthShadow = 0;                    // +0x308: 1: the static shadow too (bit 0 and bit 0 of three others: the textures have more channels)
     u8 reserved309[0x1f] = {};
-    u8 staticIsApart = 0;   // +0x328: bit 0: the static shadow is not drawn here (meaning U)
+    u8 useUpdatableStaticDepthShadow = 0;           // +0x328: bit 0: the static shadow is not drawn here
     u8 reserved329[0x1f] = {};
-    u8 hasUnk348 = 0;       // +0x348
+    u8 useDecalAo = 0;                              // +0x348
     u8 reserved349[0x1f] = {};
-    u8 isXHalved = 0;       // +0x368: 1 (the names of this and the next: what is written into the values)
+    u8 useDecalTrailSignedR = 0;                    // +0x368: is_UseDecalTrailSignedR: 1: R is halved in the values
     u8 reserved369[0x1f] = {};
-    u8 isZHalved = 0;       // +0x388: 1
-    u8 reserved389[0xbf] = {};
-    u8 hasUnk448 = 0;       // +0x448
+    u8 useDecalTrailSignedB = 0;                    // +0x388: is_UseDecalTrailSignedB: 1: B is halved in the values
+    u8 reserved389[0x1f] = {};
+    u8 useFarFade = 0;                              // +0x3a8
+    u8 reserved3a9[0x1f] = {};
+    f32 dynamicShadowFarFadeStart = 0.0f;           // +0x3c8
+    u8 reserved3cc[0x1c] = {};
+    f32 dynamicShadowFarFadeEnd = 0.0f;             // +0x3e8
+    u8 reserved3ec[0x1c] = {};
+    f32 staticShadowFarFadeStart = 0.0f;            // +0x408
+    u8 reserved40c[0x1c] = {};
+    f32 staticShadowFarFadeEnd = 0.0f;              // +0x428
+    u8 reserved42c[0x1c] = {};
+    u8 useDepth2Normal = 0;                         // +0x448
     u8 reserved449[0x1f] = {};
-    u8 blursUnk448 = 0;     // +0x468: bit 0: the second channel is blurred also with hasUnk448
-    u8 reserved469[0x7f] = {};
-    u8 hasHalf = 0;         // +0x4e8: 1
+    u8 useDepth2NormalBlur = 0;                     // +0x468: bit 0: the second channel is blurred also with useDepth2Normal
+    u8 reserved469[0x1f] = {};
+    f32 normal2ShadowRatio = 0.0f;                  // +0x488
+    u8 reserved48c[0x1c] = {};
+    f32 normal2ShadowMul = 0.0f;                    // +0x4a8
+    u8 reserved4ac[0x1c] = {};
+    f32 faceNormalBias = 0.0f;                      // +0x4c8
+    u8 reserved4cc[0x1c] = {};
+    u8 useMipLevelBlur = 0;                         // +0x4e8: 1
     u8 reserved4e9[0x1f] = {};
-    u8 isHalfReduced = 0;   // +0x508: not 0: half is a quarter
+    u8 useMipLevelBlurReduce = 0;                   // +0x508: not 0: the half size is a quarter
     u8 reserved509[0x1f] = {};
-    s32 halfBlurKind = 0;   // +0x528
+    s32 mipBlurWidth = 0;                           // +0x528
     u8 reserved52c[0x1c] = {};
-    s32 halfBlurCount = 0;  // +0x548
+    s32 mipBlurRepNum = 0;                          // +0x548
     u8 reserved54c[0x1c] = {};
-    u8 hasUnk568 = 0;       // +0x568
+    u8 usePreCombSsao = 0;                          // +0x568
     u8 reserved569[0x1f] = {};
-    u8 testsDepth = 0;      // +0x588: 1: drawn only where there is a surface
+    u8 useFarDepthTest = 0;                         // +0x588: 1: drawn only where there is a surface
     u8 reserved589[0x1f] = {};
-    f32 unk5a8 = 0.0f;      // +0x5a8
+    f32 farDepthTestDist = 0.0f;                    // +0x5a8: is_farDepthTestDist
     u8 reserved5ac[0x1c] = {};
-    s32 hasUnk5c8 = 0;      // +0x5c8: 1
+    s32 pcfShaderType = 0;                          // +0x5c8: is_PcfShaderType: 1: pcfSampleNum chooses the program
     u8 reserved5cc[0x1c] = {};
-    u32 unk5e8 = 0;         // +0x5e8: which of three, with hasUnk5c8
-    u8 reserved5ec[4] = {};
+    u32 pcfSampleNum = 0;                           // +0x5e8: is_PcfSampleNum: which of three, with pcfShaderType
+    u8 reserved5ec[0x4] = {};
     s32 cascadeCount = 0;   // +0x5f0: not 0: in place of the sun shadow's
     u8 reserved5f4[4] = {};
 
@@ -156,12 +173,12 @@ struct ReceiverWithMode : LightDirectionReceiver {
         return reinterpret_cast<ShadowPrepassRecord&>(pRecords[viewSlot < recordCount ? viewSlot : 0]);
     }
 };
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasTemporary) == 0x288);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasStatic) == 0x308);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasUnk448) == 0x448);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasHalf) == 0x4e8);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasUnk568) == 0x568);
-static_assert(NN_OFFSETOF(ReceiverWithMode, unk5e8) == 0x5e8);
+static_assert(NN_OFFSETOF(ReceiverWithMode, screenSpaceBlurType) == 0x288);
+static_assert(NN_OFFSETOF(ReceiverWithMode, useStaticDepthShadow) == 0x308);
+static_assert(NN_OFFSETOF(ReceiverWithMode, useDepth2Normal) == 0x448);
+static_assert(NN_OFFSETOF(ReceiverWithMode, useMipLevelBlur) == 0x4e8);
+static_assert(NN_OFFSETOF(ReceiverWithMode, usePreCombSsao) == 0x568);
+static_assert(NN_OFFSETOF(ReceiverWithMode, pcfSampleNum) == 0x5e8);
 static_assert(sizeof(ReceiverWithMode) == sizeof(ShadowPrePassParams));
 
 }  // namespace scene

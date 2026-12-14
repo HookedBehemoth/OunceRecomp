@@ -15,14 +15,14 @@ constexpr u8 kSwizzle_One = 1;
 constexpr u8 kSwizzle_Red = 2;
 
 bool HasMoreChannels(const ReceiverWithMode& receiver) {
-    return ((receiver.hasStatic | receiver.hasUnk348 | receiver.hasUnk448 | receiver.hasUnk568) & 1) != 0;
+    return ((receiver.useStaticDepthShadow | receiver.useDecalAo | receiver.useDepth2Normal | receiver.usePreCombSsao) & 1) != 0;
 }
 
 u32 GetOptions(const ReceiverWithMode& receiver, const PrepassRecord& record) {
     u32 options = receiver.depthKind == 1 ? 2u : receiver.depthKind == 0 ? 1u : 0u;
     if (record.pSsOcclusion != nullptr && (receiver.prepassFlags & 1) != 0) options |= 8;
-    if (receiver.hasTemporary != 0) options |= 0x10;
-    return options | static_cast<u32>(receiver.hasHalf) << 5;
+    if (receiver.screenSpaceBlurType != 0) options |= 0x10;
+    return options | static_cast<u32>(receiver.useMipLevelBlur) << 5;
 }
 
 void SetSize(agl::RenderBuffer& buffer, u32 width, u32 height) {
@@ -69,7 +69,7 @@ void AllocateMain(const ReceiverWithMode& receiver, PrepassRecord& record, agl::
     record.isDrawn = 1;
     SetSize(record.buffer, width, height);
     agl::DynamicTextureDesc desc = MakeDesc(receiver, "shadow_prepass_light_buffer", width, height);
-    desc.mipLevels = receiver.hasHalf != 0 ? 2 : 1;
+    desc.mipLevels = receiver.useMipLevelBlur != 0 ? 2 : 1;
     desc.unk30 = kTextureOption;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LightPrepass);
     record.pTexture = &texture;
@@ -88,12 +88,12 @@ void AllocateMain(const ReceiverWithMode& receiver, PrepassRecord& record, agl::
 
 /// (pass_shadow_prepass_temp)
 void AllocateTemporary(const ReceiverWithMode& receiver, PrepassRecord& record, agl::DrawHolder& holder, u32 width, u32 height) {
-    if (receiver.hasTemporary != 0) {
+    if (receiver.screenSpaceBlurType != 0) {
         Replace(holder, MakeDesc(receiver, "shadow_prepass_light_buffer_temp", width, height), engine::TexturePlace::LightPrepassTemporary,
                 record.pTemporary, record.temporarySampler, record.temporaryBuffer, record.temporaryTarget);
     }
-    if (receiver.hasHalf != 1) return;
-    const u32 shift = receiver.isHalfReduced != 0 ? 2 : 1;
+    if (receiver.useMipLevelBlur != 1) return;
+    const u32 shift = receiver.useMipLevelBlurReduce != 0 ? 2 : 1;
     const agl::DynamicTextureDesc desc = MakeDesc(receiver, "shadow_prepass_light_buffer_temp_half", width >> shift, height >> shift);
     constexpr engine::TexturePlace kPlaces[2] = {engine::TexturePlace::LightPrepassHalfA, engine::TexturePlace::LightPrepassHalfB};
     for (s32 i = 0; i < 2; ++i) {
