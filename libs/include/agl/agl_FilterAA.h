@@ -253,5 +253,6 @@ static_assert(NN_OFFSETOF(FilterAA, lineValue948) == 0x948);
 static_assert(NN_OFFSETOF(FilterAA, lineStencilFromDepth) == 0xa41);
 static_assert(NN_OFFSETOF(FilterAA, areaSampler) == 0xbd8);
 static_assert(NN_OFFSETOF(FilterAA, searchSampler) == 0xcd0);
+static_assert(sizeof(FilterAA) == 0xdc8);
 
 }  // namespace agl

@@ -454,7 +454,7 @@ bool EffectStep::HasToneTarget() {
 bool EffectStep::IsToneMapped() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
     const ToneMappingGate& gate = *pipeline.pToneGate;
-    bool isOn = options.toneGateA == 1 && pipeline.toneGateC == 1 && pipeline.toneGateValue > 0.0f;
+    bool isOn = options.toneGateA == 1 && pipeline.frameFilter.isOn == 1 && pipeline.frameFilter.amount > 0.0f;
     if (!isOn) isOn = options.toneGateB == 1 && gate.enable == 1 && (gate.viewMask & 1u << (view.viewSlot & 31u)) != 0;
     if (!isOn) isOn = (pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneMapped) != 0;
     if (!isOn) isOn = HasToneTarget();

@@ -365,7 +365,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::AfterToneMapping: {
         InitPassKey(key, {0x4000, 0, 0, 0x1a, PassWord::None, "Model(AfterToneMapping)", 3}, viewportVtable);
         const DeferredOptions& deferred = *pDeferredOptions;
-        bool toneMapped = deferred.toneGateA == 1 && toneGateC == 1 && toneGateValue > 0.0f;
+        bool toneMapped = deferred.toneGateA == 1 && frameFilter.isOn == 1 && frameFilter.amount > 0.0f;
         if (!toneMapped && deferred.toneGateB == 1 && pToneGate->enable == 1 &&
             (pToneGate->viewMask & (1u << (view.viewSlot & 31))) != 0)
             toneMapped = true;

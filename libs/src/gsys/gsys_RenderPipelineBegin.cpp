@@ -38,58 +38,58 @@ void RenderPipeline::BeginPostFrame(const FrameOverride* pOverride) {
         }
     }
 
-    if (pDeferredOptions->toneGateA != 1 || toneGateC != 1 || !(toneGateValue > 0.0f)) return;
+    if (pDeferredOptions->toneGateA != 1 || frameFilter.isOn != 1 || !(frameFilter.amount > 0.0f)) return;
 
-    const bool wasForced = (flags2ee1 & Flag2ee1_ToneForced) != 0;
+    const bool wasForced = (flags2ee1 & Flag2ee1_FilterForced) != 0;
     if ((pPassConfig->flags & RenderPassConfig::Flag_ForceTone) != 0) {
         if (!wasForced) {
-            flags2ee1 |= Flag2ee1_ToneForced;
-            GetToneSettings(savedTone);
+            flags2ee1 |= Flag2ee1_FilterForced;
+            GetFrameFilterSettings(savedFrameFilter);
         }
-        ToneSettings forced = savedTone;
-        forced.mode = ForcedToneMode;
-        forced.unk04 = Forced2800;
-        SetToneSettings(forced);
+        FrameFilterSettings forced = savedFrameFilter;
+        forced.preset = ForcedFilterPreset;
+        forced.quality = ForcedFilterQuality;
+        SetFrameFilterSettings(forced);
     } else {
         const bool overrides = pOverride != nullptr && pOverride->HasToneGateValue();
         if (wasForced || overrides) {
-            flags2ee1 &= static_cast<u8>(~Flag2ee1_ToneForced);
+            flags2ee1 &= static_cast<u8>(~Flag2ee1_FilterForced);
             if (overrides) {
-                flags2ee1 |= Flag2ee1_ToneForced;
-                toneGateValue = pOverride->GetEntry().toneGateValue;
+                flags2ee1 |= Flag2ee1_FilterForced;
+                frameFilter.amount = pOverride->GetEntry().toneGateValue;
             } else {
-                toneGateValue = 1.0f;
+                frameFilter.amount = 1.0f;
             }
-            SetToneSettings(savedTone);
+            SetFrameFilterSettings(savedFrameFilter);
         }
     }
-    unk2a91 = (pDeferredOptions->unk940 & 1) != 0 ? 0 : pDeferredOptions->unk10c8 & 1;
+    frameFilter.isGamma = (pDeferredOptions->unk940 & 1) != 0 ? 0 : pDeferredOptions->unk10c8 & 1;
 }
 
-void RenderPipeline::GetToneSettings(ToneSettings& settings) const {
-    settings.mode = toneMode;
-    settings.unk04 = unk2800;
-    settings.unk08 = unk2820;
-    settings.unk0c = unk2840;
-    settings.unk10 = unk2860;
-    settings.unk14 = unk2880;
-    settings.unk18 = unk28a0;
-    settings.unk1c = unk28c0;
-    settings.unk20 = unk29c0;
-    settings.unk24 = unk29e0;
+void RenderPipeline::GetFrameFilterSettings(FrameFilterSettings& settings) const {
+    settings.preset = frameFilter.preset;
+    settings.quality = frameFilter.quality;
+    settings.subpixel = frameFilter.subpixel;
+    settings.value7e8 = frameFilter.value7e8;
+    settings.edgeSpan = frameFilter.edgeSpan;
+    settings.edgeScale = frameFilter.edgeScale;
+    settings.reprojects = frameFilter.reprojects;
+    settings.reprojectScale = frameFilter.reprojectScale;
+    settings.depthMode = frameFilter.depthMode;
+    settings.depthValue = frameFilter.depthValue;
 }
 
-void RenderPipeline::SetToneSettings(const ToneSettings& settings) {
-    toneMode = settings.mode;
-    unk2800 = settings.unk04;
-    unk2820 = settings.unk08;
-    unk2840 = settings.unk0c;
-    unk2860 = settings.unk10;
-    unk2880 = settings.unk14;
-    unk28a0 = settings.unk18;
-    unk28c0 = settings.unk1c;
-    unk29c0 = settings.unk20;
-    unk29e0 = settings.unk24;
+void RenderPipeline::SetFrameFilterSettings(const FrameFilterSettings& settings) {
+    frameFilter.preset = settings.preset;
+    frameFilter.quality = settings.quality;
+    frameFilter.subpixel = settings.subpixel;
+    frameFilter.value7e8 = settings.value7e8;
+    frameFilter.edgeSpan = settings.edgeSpan;
+    frameFilter.edgeScale = settings.edgeScale;
+    frameFilter.reprojects = settings.reprojects;
+    frameFilter.reprojectScale = settings.reprojectScale;
+    frameFilter.depthMode = settings.depthMode;
+    frameFilter.depthValue = settings.depthValue;
 }
 
 }  // namespace gsys

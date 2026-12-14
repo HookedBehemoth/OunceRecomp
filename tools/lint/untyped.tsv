@@ -121,7 +121,7 @@ libs/include/gsys/gsys_PushQueues.h	5	0	1
 libs/include/gsys/gsys_Reflection.h	3	0	0
 libs/include/gsys/gsys_RenderJobEvent.h	2	0	0
 libs/include/gsys/gsys_RenderPassKey.h	1	0	0
-libs/include/gsys/gsys_RenderPipeline.h	88	7	175
+libs/include/gsys/gsys_RenderPipeline.h	66	7	175
 libs/include/gsys/gsys_RenderPipelineBuild.h	17	15	0
 libs/include/gsys/gsys_RenderPipelineSetup.h	0	0	1
 libs/include/gsys/gsys_RenderQueue.h	0	0	4
@@ -414,7 +414,7 @@ libs/src/gsys/gsys_Reflection.cpp	6	3	0
 libs/src/gsys/gsys_RenderJob.cpp	1	0	0
 libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
-libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
+libs/src/gsys/gsys_RenderPipelineBegin.cpp	7	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
 libs/src/gsys/gsys_RenderPipelineBuild.cpp	58	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0

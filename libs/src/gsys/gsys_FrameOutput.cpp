@@ -69,7 +69,7 @@ private:
 };
 
 bool FrameOutput::HasFilter() const {
-    return m_Pipeline.pDeferredOptions->toneGateA == 1 && m_Pipeline.toneGateValue > 0.0f && m_Pipeline.toneGateC != 0;
+    return m_Pipeline.pDeferredOptions->toneGateA == 1 && m_Pipeline.frameFilter.amount > 0.0f && m_Pipeline.frameFilter.isOn != 0;
 }
 
 bool FrameOutput::HasLayer() const {
@@ -108,8 +108,7 @@ void FrameOutput::DrawFilter(agl::RenderBuffer& buffer, const agl::Viewport& vie
     arguments.pViewport = &viewport;
     arguments.pColor = &GetColor();
     arguments.historyScale = 1.0f;
-    // (the pipeline's frame filter is an agl::FilterAA; RenderPipeline does not type it yet)
-    reinterpret_cast<agl::FilterAA&>(m_Pipeline.frameFilter).DrawFrame(m_Holder, m_View.viewSlot, arguments);
+    m_Pipeline.frameFilter.DrawFrame(m_Holder, m_View.viewSlot, arguments);
 }
 
 void FrameOutput::DrawLayer() {

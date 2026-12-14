@@ -5,6 +5,7 @@
 #include "agl/agl_OutputObject.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_FilterAA.h"
 #include "agl/agl_GpuEvent.h"
 #include "agl/agl_TextureData.h"
 #include "agl/agl_TextureSampling.h"
@@ -586,7 +587,7 @@ struct DeferredOptions {
     u8 reserved741[0x780 - 0x741] = {};
     u8 gbufferBlend = 0;                          // +0x780: pass 8
     u8 reserved781[0x940 - 0x781] = {};
-    u8 unk940 = 0;                                // +0x940: on: unk2a91 is 0, else unk10c8's bit 0
+    u8 unk940 = 0;                                // +0x940: on: frameFilter.isGamma is 0, else unk10c8's bit 0
     u8 reserved941[0x9a0 - 0x941] = {};
     u8 toneGateA = 0;                             // +0x9a0: pass 0x20's gate
     u8 reserved9a1[0x9c0 - 0x9a1] = {};
@@ -1174,21 +1175,22 @@ static_assert(NN_OFFSETOF(ViewTurn, state) == 0x270);
 static_assert(NN_OFFSETOF(ViewTurn, phase) == 0x271);
 static_assert(sizeof(ViewTurn) == 0x278);
 
-/// The tone settings of the pipeline that are kept while the pass config forces its own
-struct ToneSettings {
-    u32 mode = 0;         // +0x00
-    u32 unk04 = 0;
-    f32 unk08 = 0.0f;
-    f32 unk0c = 0.0f;
-    f32 unk10 = 0.0f;
-    f32 unk14 = 0.0f;
-    u8 unk18 = 0;
+/// The frame filter's settings (agl::FilterAA's parameters of those names) that are kept while the pass config forces
+/// its own
+struct FrameFilterSettings {
+    u32 preset = 0;           // +0x00
+    s32 quality = 0;          // +0x04
+    f32 subpixel = 0.0f;      // +0x08
+    u32 value7e8 = 0;         // +0x0c
+    f32 edgeSpan = 0.0f;      // +0x10
+    f32 edgeScale = 0.0f;     // +0x14
+    u8 reprojects = 0;        // +0x18
     u8 reserved19[3] = {};
-    f32 unk1c = 0.0f;
-    u32 unk20 = 0;
-    f32 unk24 = 0.0f;
+    f32 reprojectScale = 0.0f;   // +0x1c
+    u32 depthMode = 0;        // +0x20
+    f32 depthValue = 0.0f;    // +0x24
 };
-static_assert(sizeof(ToneSettings) == 0x28);
+static_assert(sizeof(FrameFilterSettings) == 0x28);
 
 /// Reads a grid of values the GPU wrote back, and turns the blocks to their next copy
 struct ViewWorkEndD8 {
@@ -1455,15 +1457,15 @@ public:
     static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
     static constexpr u8 Flag2ef9_GBufferXlu = 1u << 2;        // pass 9 is drawn though nothing asks for it
-    static constexpr u8 Flag2ee1_ToneForced = 1u << 0;        // savedTone holds the settings
+    static constexpr u8 Flag2ee1_FilterForced = 1u << 0;      // savedFrameFilter holds the settings
     static constexpr u32 Flag3200_SortGroups = 1u << 3;
     static constexpr u32 Flag3200_SortVisibleHeads = 1u << 4;
     static constexpr u32 Flag3200_Bit0 = 1u << 0;             // cleared as the queue build begins
     static constexpr u32 Flag3204_TakesUnk7 = 1u << 0;        // QueueBuildFlag_Unk7 is taken
     static constexpr u32 Flag3204_QueueBuild6 = 1u << 1;      // QueueBuildFlag_Unk6
     static constexpr u32 Flag3204_QueueBuild5 = 1u << 2;      // QueueBuildFlag_Unk5
-    static constexpr u32 ForcedToneMode = 2;
-    static constexpr u32 Forced2800 = 6;
+    static constexpr u32 ForcedFilterPreset = 2;
+    static constexpr s32 ForcedFilterQuality = 6;
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
     static constexpr u8 Flag3b16_VfxCompute = 1u << 5;        // the effects' compute runs in the 3D layer's step 4
@@ -1565,34 +1567,9 @@ public:
     u8 reserved1b92[0x1d58 - 0x1b92] = {};
     u8 smaaLayer[0x2050 - 0x1d58] = {};           // +0x1d58: a SmaaLayer
     const ToneMappingGate* pToneGate = nullptr;   // +0x2050
-    u8 frameFilter[0x27c0 - 0x2058] = {};         // +0x2058: the object of a filter of the output (the game's)
-    u8 toneGateC = 0;                             // +0x27c0: pass 0x20's gate (1)
-    u8 reserved27c1[0x27e0 - 0x27c1] = {};
-    u32 toneMode = 0;                             // +0x27e0: the tone settings (ToneSettings)
-    u8 reserved27e4[0x2800 - 0x27e4] = {};
-    u32 unk2800 = 0;                              // +0x2800
-    u8 reserved2804[0x2820 - 0x2804] = {};
-    f32 unk2820 = 0.0f;                           // +0x2820
-    u8 reserved2824[0x2840 - 0x2824] = {};
-    f32 unk2840 = 0.0f;                           // +0x2840
-    u8 reserved2844[0x2860 - 0x2844] = {};
-    f32 unk2860 = 0.0f;                           // +0x2860
-    u8 reserved2864[0x2880 - 0x2864] = {};
-    f32 unk2880 = 0.0f;                           // +0x2880
-    u8 reserved2884[0x28a0 - 0x2884] = {};
-    u8 unk28a0 = 0;                               // +0x28a0
-    u8 reserved28a1[0x28c0 - 0x28a1] = {};
-    f32 unk28c0 = 0.0f;                           // +0x28c0
-    u8 reserved28c4[0x29c0 - 0x28c4] = {};
-    u32 unk29c0 = 0;                              // +0x29c0
-    u8 reserved29c4[0x29e0 - 0x29c4] = {};
-    f32 unk29e0 = 0.0f;                           // +0x29e0
-    u8 reserved29e4[0x29f8 - 0x29e4] = {};
-    f32 toneGateValue = 0.0f;                     // +0x29f8: > 0: pass 0x20's gate
-    u8 reserved29fc[0x2a91 - 0x29fc] = {};
-    u8 unk2a91 = 0;                               // +0x2a91
-    u8 reserved2a92[0x2ea8 - 0x2a92] = {};
-    ToneSettings savedTone;                       // +0x2ea8: the settings before the config forced its own
+    agl::FilterAA frameFilter;                    // +0x2058: the filter of the output (agl's anti-aliasing filter)
+    u8 reserved2e20[0x2ea8 - 0x2e20] = {};
+    FrameFilterSettings savedFrameFilter;         // +0x2ea8: the filter's settings before the config forced its own
     OutlineDepth* pOutlineDepth = nullptr;        // +0x2ed0: not null: passes 0x21, 0x22
     ShadingSet* pShading = nullptr;               // +0x2ed8
     PipelineDepthFlag depthFlags = PipelineDepthFlag::None;   // +0x2ee0
@@ -1738,8 +1715,8 @@ public:
     /// and the tone settings (the pass config's forced ones, or the override's)
     void BeginQueueBuild(u16 flags);
     void BeginPostFrame(const FrameOverride* pOverride);
-    void GetToneSettings(ToneSettings& settings) const;
-    void SetToneSettings(const ToneSettings& settings);
+    void GetFrameFilterSettings(FrameFilterSettings& settings) const;
+    void SetFrameFilterSettings(const FrameFilterSettings& settings);
     /// Two more: the environment files that changed, the probes' part after their object +0x3108
     void PollEnvFiles();
     void UpdateProbePart();
@@ -1864,10 +1841,7 @@ static_assert(NN_OFFSETOF(RenderPipeline, flags3b14) == 0x3b14);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b16) == 0x3b16);
 static_assert(NN_OFFSETOF(RenderPipeline, viewTurnCount) == 0x1b80);
 static_assert(NN_OFFSETOF(RenderPipeline, viewTurnPeriod) == 0x1b91);
-static_assert(NN_OFFSETOF(RenderPipeline, unk28a0) == 0x28a0);
-static_assert(NN_OFFSETOF(RenderPipeline, unk29e0) == 0x29e0);
-static_assert(NN_OFFSETOF(RenderPipeline, unk2a91) == 0x2a91);
-static_assert(NN_OFFSETOF(RenderPipeline, savedTone) == 0x2ea8);
+static_assert(NN_OFFSETOF(RenderPipeline, savedFrameFilter) == 0x2ea8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3204) == 0x3204);
 static_assert(NN_OFFSETOF(RenderPipeline, queueBuildFlags) == 0x32a0);
 static_assert(NN_OFFSETOF(RenderPipeline, ppSharedGroups) == 0x3268);
@@ -1915,8 +1889,6 @@ inline RenderPipeline& GetPipelineOfDeferred(RenderPipelineDeferred& deferred) {
 static_assert(NN_OFFSETOF(RenderPipeline, smaaLayer) == 0x1d58);
 static_assert(NN_OFFSETOF(RenderPipeline, pToneGate) == 0x2050);
 static_assert(NN_OFFSETOF(RenderPipeline, frameFilter) == 0x2058);
-static_assert(NN_OFFSETOF(RenderPipeline, toneGateC) == 0x27c0);
-static_assert(NN_OFFSETOF(RenderPipeline, toneGateValue) == 0x29f8);
 static_assert(NN_OFFSETOF(RenderPipeline, pOutlineDepth) == 0x2ed0);
 static_assert(NN_OFFSETOF(RenderPipeline, pShading) == 0x2ed8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags2ee1) == 0x2ee1);
