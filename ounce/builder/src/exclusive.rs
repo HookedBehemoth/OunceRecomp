@@ -8,6 +8,10 @@
 //! - one waiting for the whole machine holds `exclusive.turn` while it waits, and a run starts only while it can take
 //!   that turn, so runs that follow each other do not keep a build out for ever.
 //!
+//! The ones waiting go first come, first served: each holds a numbered ticket in `queue/` while it waits, and only the
+//! one with the lowest number tries for the locks above. A ticket is alive while its file is locked, so one whose ounce
+//! was killed is passed over (and removed). An ounce of before the queue holds no ticket and may still overtake.
+//!
 //! An ounce of before the slots takes `exclusive.lock` exclusively, as the whole machine: the two still agree.
 //!
 //! A run's memory: before it starts, a run waits until the memory free, less what the runs beside it may still grow
@@ -66,6 +70,71 @@ fn slot_path(k: u32) -> PathBuf {
 
 fn slot_holder_path(k: u32) -> PathBuf {
     dir().join(format!("run-slot-{k}.holder"))
+}
+
+/// A place in the queue of the ounces waiting: the file `<number>-<pid>` in the queue's folder, locked while its ounce
+/// waits. Dropped, the place is given up.
+struct Ticket {
+    dir: PathBuf,
+    number: u64,
+    path: PathBuf,
+    _file: File,
+}
+
+/// The queue's tickets, alive or not: number, pid and path, the lowest number first.
+fn tickets(dir: &Path) -> Vec<(u64, u32, PathBuf)> {
+    let mut v: Vec<(u64, u32, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name();
+            let (number, pid) = name.to_str()?.split_once('-')?;
+            Some((number.parse().ok()?, pid.parse().ok()?, e.path()))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+impl Ticket {
+    /// The place behind every ticket in the queue.
+    fn take(dir: &Path) -> Ticket {
+        std::fs::create_dir_all(dir).unwrap_or_else(|e| fail(format!("{}: {e}", dir.display())));
+        // (one at a time, so that no two get one number: held for these few lines only)
+        let numbers = dir.join("numbers.lock");
+        let lock = open(&numbers);
+        lock.lock().unwrap_or_else(|e| fail(format!("{}: {e}", numbers.display())));
+        let number = tickets(dir).last().map_or(1, |t| t.0 + 1);
+        let path = dir.join(format!("{number}-{}", std::process::id()));
+        let file = open(&path);
+        file.lock().unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
+        Ticket { dir: dir.to_path_buf(), number, path, _file: file }
+    }
+
+    /// The pids of the ounces that wait before this one, the next first. (Only lower numbers are looked at: a ticket
+    /// made but not locked yet has a higher one.)
+    fn ahead(&self) -> Vec<u32> {
+        tickets(&self.dir)
+            .into_iter()
+            .take_while(|t| t.0 < self.number)
+            .filter_map(|(_, pid, path)| {
+                let file = File::options().write(true).open(&path).ok()?;
+                if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+                    return Some(pid);
+                }
+                // (its ounce ended without giving it up)
+                let _ = std::fs::remove_file(&path);
+                None
+            })
+            .collect()
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 /// What a command takes of the machine.
@@ -188,12 +257,15 @@ pub fn acquire(need: Need) {
     let slot_files: Vec<File> = (0..n).map(|k| open(&slot_path(k))).collect();
     let (t0, mut said) = (Instant::now(), None::<Instant>);
     let mut have_turn = false;
+    let ticket = Ticket::take(&dir().join("queue"));
     let try_err = |e: std::fs::TryLockError, p: &Path| match e {
         std::fs::TryLockError::WouldBlock => false,
         std::fs::TryLockError::Error(e) => fail(format!("{}: {e}", p.display())),
     };
     let got: Option<u32> = loop {
+        let ahead = ticket.ahead();
         match need {
+            _ if !ahead.is_empty() => {}
             Need::Machine => {
                 // (the turn held while waiting: no new run starts meanwhile)
                 if !have_turn {
@@ -239,11 +311,15 @@ pub fn acquire(need: Need) {
                     line.push_str(&format!("; next, waiting for the whole machine: pid {p}: {}", command_of(p)));
                 }
             }
+            if let Some(&p) = ahead.first() {
+                line.push_str(&format!("; {} ahead in the queue, first pid {p}: {}", ahead.len(), command_of(p)));
+            }
             eprintln!("{line}");
             said = Some(Instant::now());
         }
         std::thread::sleep(Duration::from_millis(250));
     };
+    drop(ticket);
     if said.is_some() {
         eprintln!("ounce: got {} after {:.0} s", match got {
             Some(k) => format!("run slot {k}"),
@@ -410,4 +486,42 @@ pub fn in_scope(size: &str) {
     }
     #[cfg(not(windows))]
     eprintln!("ounce: warning: no systemd user scope here: running without the {size} memory cap");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_queue_is_first_come_first_served() {
+        let dir = std::env::temp_dir().join(format!("ounce-queue-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let me = std::process::id();
+        let (a, b, c) = (Ticket::take(&dir), Ticket::take(&dir), Ticket::take(&dir));
+        assert_eq!((a.ahead().len(), b.ahead().len(), c.ahead().len()), (0, 1, 2));
+        // (one that gives up in the middle, then the first gone: the next is at the front)
+        drop(b);
+        assert_eq!(c.ahead(), [me]);
+        drop(a);
+        assert!(c.ahead().is_empty());
+        // (a newcomer goes behind)
+        let d = Ticket::take(&dir);
+        assert_eq!((c.ahead().len(), d.ahead().len()), (0, 1));
+        drop((c, d));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_killed_waiters_ticket_is_passed_over() {
+        let dir = std::env::temp_dir().join(format!("ounce-queue-dead-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("7-1"), "").unwrap();
+        let t = Ticket::take(&dir);
+        assert_eq!(t.number, 8);
+        assert!(t.ahead().is_empty());
+        assert!(!dir.join("7-1").exists());
+        drop(t);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
