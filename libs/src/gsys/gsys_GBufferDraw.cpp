@@ -306,8 +306,7 @@ void ShadingSet::ShowTextures(RmViewRecord& view) const {
 
 bool BeginDeferredShading(RenderPipelineDeferred& deferred, agl::DrawHolder& holder, RmViewRecord& view) {
     constexpr u32 kMaterialIdChannel = 1u << 2;
-    const bool isOn = IsPassOn(view, kDeferredShadingPass);
-    if (!isOn) return false;
+    if (!IsPassOn(view, kDeferredShadingPass)) return false;
     RenderTargetFormat& format = *deferred.pPassConfig->GetEntry(view.viewSlot).pFormat;
     GBufferSet& drawn = format.drawn;
     agl::RenderBuffer& buffer = drawn.buffer;
