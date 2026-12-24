@@ -27,7 +27,7 @@
 void hos_statecmp_enter(Ctx *A64_NOESC c, uint64_t entry);
 void hos_statecmp_leave(Ctx *A64_NOESC c, uint64_t entry);
 
-enum { SPEC_OBJS = 16, SPEC_HOPS = 8, FRAMES = 32, OBJS = 1024, RANGES = 256, CODES = 4096 };
+enum { SPEC_OBJS = 16, SPEC_HOPS = 8, FRAMES = 32, OBJS = 1024, RANGES = 16384, CODES = 4096 };
 static const uint64_t BYTES = 8u << 20;   /* (a call's dump at most) */
 typedef struct { int root; int hops; uint64_t off[SPEC_HOPS]; uint64_t size; char text[96]; } SpecObj;
 static struct { int32_t state; uint64_t calls, depth, follow; int nobj; SpecObj obj[SPEC_OBJS]; FILE *out; } sc;
@@ -110,11 +110,12 @@ static uint64_t rg[RANGES][3];
 static int nrg;
 static const char *const KIND[] = {"image", "heap", "sys", "vamm", "region", "gpu"};
 static void ranges(void) {
+    static uint64_t g[RANGES][2];   /* (under sc_lock, as rg) */
     nrg = hos_mem_ranges(rg, RANGES);
-    if (nrg > RANGES) nrg = RANGES;
-    uint64_t g[RANGES][2];
-    int ng = hos_gpu_mapped_ranges(g, RANGES);
-    for (int i = 0; i < ng && i < RANGES && nrg < RANGES; i++) rg[nrg][0] = g[i][0], rg[nrg][1] = g[i][1], rg[nrg][2] = 5, nrg++;
+    const int ng = hos_gpu_mapped_ranges(g, RANGES);
+    /* (a range left out would leave its objects out of the comparison, unseen) */
+    if (nrg + ng > RANGES) hos_fatal(NULL, "statecmp: %d memory ranges and %d mapped pools, more than RANGES (%d)", nrg, ng, RANGES);
+    for (int i = 0; i < ng; i++) rg[nrg][0] = g[i][0], rg[nrg][1] = g[i][1], rg[nrg][2] = 5, nrg++;
 }
 /* the range that holds [a, a + n), -1 none (a gpu mapping first: it may lie in a region) */
 static int range_of(uint64_t a, uint64_t n) {

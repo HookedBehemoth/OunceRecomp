@@ -416,7 +416,7 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
 /// The report: a line a call of the reference's (same, or the words that differ, the first 8), and the summary
 fn compare(o: &Opts, r1: &BTreeMap<u64, Call>, r2: &BTreeMap<u64, Call>, this: &BTreeMap<u64, Call>) -> (String, bool) {
     let mut s = String::new();
-    let (mut same, mut diff, mut missing) = (0, 0, 0);
+    let (mut same, mut diff, mut missing, mut empty) = (0, 0, 0, 0);
     let _ = writeln!(s, "statecmp {} --ref {} --test {}: {} calls in the reference (and {} in its second run), {} in this build", o.label, o.reference, o.test, r1.len(), r2.len(), this.len());
     for (n, a) in r1 {
         let Some(b) = this.get(n) else {
@@ -439,6 +439,12 @@ fn compare(o: &Opts, r1: &BTreeMap<u64, Call>, r2: &BTreeMap<u64, Call>, this: &
             Some(&d) if shifts.len() == 1 => loud.into_iter().partition(|k| gpu(&wa, k).zip(gpu(&wb, k)).is_some_and(|(x, y)| y as i64 - x as i64 == d)),
             _ => (Vec::new(), loud),
         };
+        // (an object asked for whose address lies in no range the game's memory has is not dumped: nothing was compared)
+        if wa.is_empty() && wb.is_empty() {
+            empty += 1;
+            let _ = writeln!(s, "call {n}: nothing compared (no object of --dump could be read)");
+            continue;
+        }
         let lr = if a.lr != b.lr { format!(", this build's {:#x}", b.lr) } else { String::new() };
         let arg = |c: &Call, k: usize| c.args.get(k).map(|v| word(c, *v)).unwrap_or_default();
         let odd: Vec<String> = o.args.iter().filter(|&&k| arg(a, k) != arg(b, k)).map(|&k| format!("x{k} {} / {}", arg(a, k), arg(b, k))).collect();
@@ -473,8 +479,8 @@ fn compare(o: &Opts, r1: &BTreeMap<u64, Call>, r2: &BTreeMap<u64, Call>, this: &
     if this.is_empty() {
         let _ = writeln!(s, "this build made no call of f_{}: libs may call its port by its C++ name (wrap a caller the game keeps)", o.label);
     }
-    let _ = writeln!(s, "statecmp: {same} same, {diff} different, {missing} without a partner");
-    (s, diff > 0 || missing > 0 || this.is_empty() || r1.is_empty())
+    let _ = writeln!(s, "statecmp: {same} same, {diff} different, {missing} without a partner, {empty} with nothing compared");
+    (s, diff > 0 || missing > 0 || empty > 0 || this.is_empty() || r1.is_empty())
 }
 
 #[cfg(test)]
@@ -507,6 +513,16 @@ mod tests {
         let mut c = mk(0x7000_0000, 0x5000_0000);
         c.objs[0].2[16] = 8;
         assert_eq!(differ(&words(&a, true), &words(&c, true)), vec![("x0".to_string(), 16)]);
+    }
+
+    #[test]
+    fn nothing_compared_is_no_pass() {
+        let o = Opts { no_run: true, ret: false, args: Vec::new(), label: "f".into(), reference: "HEAD".into(), test: "t".into(), only: 0, dumps: Vec::new(), follow: (1, 0x100), set: Vec::new(), exclusive: false };
+        let run = |objs: &[(&str, u64, Vec<u8>)]| BTreeMap::from([(1, call(objs.to_vec(), Vec::new()))]);
+        let (none, some) = (run(&[]), run(&[("x0", 0x7000_0000, vec![1; 8])]));
+        let (report, failed) = compare(&o, &none, &none, &none);
+        assert!(failed && report.contains("nothing compared"), "{report}");
+        assert!(!compare(&o, &some, &some, &some).1);
     }
 
     #[test]
