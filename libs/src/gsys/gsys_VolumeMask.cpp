@@ -1,9 +1,14 @@
 #include "gsys/gsys_VolumeMask.h"
+
+#include <cstring>
+
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
+#include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_GameScene.h"
@@ -31,7 +36,7 @@ void SetShadow(VolumeMaskView& mask, SunShadow& shadow) {
     const s32 used = shadow.cascadeCount;
     SunShadowTarget& target = shadow.target;
     mask.cascadeCount = used;
-    mask.pShadowTexture = static_cast<const agl::TextureSamplerData*>(target.pSampledView);
+    mask.pShadowTexture = static_cast<agl::TextureSamplerData*>(target.pSampledView);
     if ((target.thirdTextureBound & 1) != 0) {
         mask.cascadeCount = nn::util::Max(target.cascadeCountThird, used);
         mask.pShadowTexture = &target.quarterDepthView;
@@ -71,6 +76,66 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
+
+/// The constants the layer program and the raymarch share: the view's, the layer's and the shadow's
+/// (pShadowProjections: a matrix for each cascade, or the one without cascades)
+void SetLayerConstants(const agl::ShaderProgram& program, agl::DrawHolder& holder, const VolumeMaskView& view, const VolumeMaskLayer& layer,
+                       const agl::TextureSamplerData& shadow, const nn::util::MatrixRowMajor4x4f& viewProjection, bool isZReversed,
+                       const nn::util::MatrixRowMajor4x4f* pShadowProjections) {
+    const f32 farRange = 1.0f - view.nearDistance / view.farDistance;
+    agl::record::SetConstantMatrix44(program, holder, agl::VolumeMaskConstant::ViewProjMtx, viewProjection);
+    agl::record::SetConstantMatrix34(program, holder, agl::VolumeMaskConstant::ViewInvMtx, view.viewInverse);
+    const f32 sliceStep = 1.0f / static_cast<f32>(static_cast<s32>(layer.sliceCount) - 1);
+    agl::record::SetConstantVec4(program, holder, agl::VolumeMaskConstant::LayerRenderInfo, {sliceStep, view.nearDistance, layer.sliceExponent, farRange});
+    const nn::util::Float2 zCoeff = isZReversed ? nn::util::Float2{view.nearDistance / view.farDistance, farRange} : nn::util::Float2{1.0f, -farRange};
+    agl::record::SetConstantVec2(program, holder, agl::VolumeMaskConstant::ViewZReconstructCoeff, zCoeff);
+    agl::record::SetConstantFloat(program, holder, agl::VolumeMaskConstant::LayerNum, static_cast<f32>(layer.sliceCount));
+    const nn::util::Float2 sizeRcp = {1.0f / static_cast<f32>(shadow.GetWidth()), 1.0f / static_cast<f32>(shadow.GetHeight())};
+    agl::record::SetConstantVec2(program, holder, agl::VolumeMaskConstant::SizeRcp, sizeRcp);
+    agl::record::SetConstantVec2(program, holder, agl::VolumeMaskConstant::DepthShadowAmplifier,
+                                 {layer.shadowAmplifierMax - layer.shadowAmplifierMin, layer.shadowAmplifierMin});
+    const s32 cascadeParam[2] = {view.cascadeParamX, view.cascadeParamY};
+    agl::record::SetConstant(holder, program, agl::VolumeMaskConstant::CascadeParam, cascadeParam);
+    const u32 cascades = static_cast<u32>(view.cascadeCount);
+    if (cascades == 0) {
+        agl::record::SetConstantMatrix44(program, holder, agl::VolumeMaskConstant::DepthShadowProj, pShadowProjections[0]);
+    } else {
+        agl::record::SetConstantArray(holder, program, agl::VolumeMaskConstant::DepthShadowProj,
+                                      nn::util::ArrayView<const nn::util::MatrixRowMajor4x4f>(pShadowProjections, cascades));
+        // each distance a vec4's x; one alone only its word
+        if (cascades == 1) {
+            agl::record::SetConstantFloat(program, holder, agl::VolumeMaskConstant::DepthShadowLength, view.distances[0]);
+        } else {
+            nn::util::Float4 lengths[VolumeMaskView::MaxCascades] = {};
+            for (u32 i = 0; i < cascades; ++i) lengths[i].x = view.distances[i];
+            agl::record::SetConstantArray(holder, program, agl::VolumeMaskConstant::DepthShadowLength,
+                                          nn::util::ArrayView<const nn::util::Float4>(lengths, cascades));
+        }
+    }
+}
+
+/// Where a layer's slices or march start (the view's near distance when the layer starts there and it is past 0)
+f32 GetLayerStart(const VolumeMaskView& view, const VolumeMaskLayer& layer) {
+    return layer.startsAtNear == 1 && view.nearDistance > 0.0f ? view.nearDistance : layer.startDistance;
+}
+
+/// The distance a layer's slices or march cover: from its start to its end, at least half its own range
+f32 GetLayerRange(const VolumeMaskLayer& layer, f32 start) {
+    const f32 fromStart = layer.endDistance - start;
+    const f32 half = (layer.endDistance - layer.startDistance) * 0.5f;
+    return fromStart > half ? fromStart : half;
+}
+
+/// What a slice or the march adds to its distance
+constexpr f32 kDistanceBias = 0x1p-17f;
+
+/// Clip space onto the texture: x, y and z from -1..1 to 0..1
+constexpr nn::util::MatrixRowMajor4x4f kClipToTexture = {{
+    {0.5f, 0.0f, 0.0f, 0.5f},
+    {0.0f, 0.5f, 0.0f, 0.5f},
+    {0.0f, 0.0f, 0.5f, 0.5f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
 
 const agl::TextureSamplerData& GetDepth(const RenderPassConfigEntry& entry) {
     if ((entry.flags8 & RenderPassConfigEntry::Flag8_QuarterDepth) != 0) return entry.depthBuffer.quarterLinearDepth;
@@ -320,9 +385,110 @@ void VolumeMask::ReduceShadow(agl::DrawHolder& holder, u32 viewSlot) {
     agl::record::FreeTexture(pPreviousTemp);
 }
 
+void VolumeMask::DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layerIndex) {
+    VolumeMaskView& view = GetView(viewSlot);
+    const VolumeMaskLayer& layer = GetLayer(layerIndex);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::VolumeMaskLayer);
+    const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(view.cascadeCount) * variations.GetOptionStride(0) +
+                                                                 layer.pcfType * variations.GetOptionStride(1));
+    SetTargets(viewSlot, view.GetLayerTexture(layerIndex), view.pLevelDepths[layer.level], view.levelZcull[layer.level], 0);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
+    agl::RenderBufferClearValues clear;
+    for (f32 (&color)[4] : clear.colors) color[3] = 1.0f;
+    clear.depth = view.reversesDepth != 0 ? 0.0f : 1.0f;
+    agl::record::SetUpTargets(view.buffer, holder, viewport, StepTargetFlag::Color0, StepTargetFlag::Color0, clear);
+    agl::record::SetViewport(viewport, holder, view.buffer);
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 1;
+    state.depthWrite = 0;
+    state.depthFunc = static_cast<u8>((view.reversesDepth & 1u) != 0 ? nn::gfx::DepthFunc::Greater : nn::gfx::DepthFunc::Less);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
+    constexpr u8 kSrcAlpha = static_cast<u8>(nn::gfx::BlendFunc::SrcAlpha);
+    constexpr u8 kOne = static_cast<u8>(nn::gfx::BlendFunc::One);
+    state.blend[0].srcColor = kSrcAlpha;
+    state.blend[0].srcAlpha = kSrcAlpha;
+    state.blend[0].dstColor = kOne;
+    state.blend[0].dstAlpha = kOne;
+    state.flags |= nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
+    agl::record::Apply(state, holder);
+    agl::TextureSamplerData& shadow = shadowLevel == 0 ? *view.pShadowTexture : view.shadowSampler;
+    agl::record::BindProgram(program, holder);
+    SetLayerConstants(program, holder, view, layer, shadow, view.projection, view.reversesDepth == 1, view.matrices);
+    agl::record::BindTexture(program, holder, 1, shadow);
+
+    const f32 start = GetLayerStart(view, layer);
+    const f32 range = GetLayerRange(layer, start);
+    const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
+    // the slices from the farthest in, until one is not past the near distance
+    const bool isEven = layer.sliceExponent == 1.0f;
+    for (u32 slice = layer.sliceCount; slice-- != 0;) {
+        const f32 fraction = static_cast<f32>(slice) / static_cast<f32>(static_cast<s32>(layer.sliceCount) - 1);
+        f32 distance = nn::util::math::fma(range, isEven ? fraction : nn::util::math::pow(fraction, layer.sliceExponent), start);
+        if (view.nearDistance >= distance) break;
+        distance += kDistanceBias;
+        agl::record::SetConstantVec4(program, holder, agl::VolumeMaskConstant::LayerTrans,
+                                     {distance * view.frustumScale.x, distance * view.frustumScale.y, distance, static_cast<f32>(slice)});
+        DrawScreenQuad(holder);
+    }
+    EndStep(view, holder, view.colorTarget);
+}
+
+void VolumeMask::RaymarchLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layerIndex) {
+    VolumeMaskView& view = GetView(viewSlot);
+    const VolumeMaskLayer& layer = GetLayer(layerIndex);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::VolumeMaskRaymarch);
+    const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(view.cascadeCount) * variations.GetOptionStride(0) +
+                                                                 layer.pcfType * variations.GetOptionStride(1));
+    const agl::GPUMemAddress noZcull;
+    SetTargets(viewSlot, view.GetLayerTexture(layerIndex), nullptr, noZcull, 0);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
+    agl::RenderBufferClearValues clear;
+    clear.depth = 1.0f;
+    agl::record::SetUpTargets(view.buffer, holder, viewport, StepTargetFlag::Color0, StepTargetFlag::Color0, clear);
+    agl::record::SetViewport(viewport, holder, view.buffer);
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
+    state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
+    agl::record::Apply(state, holder);
+    agl::TextureSamplerData& shadow = shadowLevel == 0 ? *view.pShadowTexture : view.shadowSampler;
+    // the cascades' matrices from view space
+    nn::util::MatrixRowMajor4x4f shadowProjections[VolumeMaskView::MaxCascades];
+    for (s32 i = 0; i < view.cascadeCount; ++i) {
+        shadowProjections[i] = nn::util::MatrixMultiplyFusedWLast(view.matrices[i], view.viewInverse);
+    }
+    // (without cascades the engine builds no matrix and gives the place of the first, which its draw state shares: the
+    // state's first bytes. The sun shadow has at least one cascade, so no view comes here without)
+    static_assert(sizeof(agl::DrawState) >= sizeof(nn::util::MatrixRowMajor4x4f));
+    if (view.cascadeCount == 0) std::memcpy(&shadowProjections[0], &state, sizeof(shadowProjections[0]));
+    agl::record::BindProgram(program, holder);
+    SetLayerConstants(program, holder, view, layer, shadow, nn::util::MatrixMultiply(kClipToTexture, view.projection),
+                      (view.reversesDepth & 1u) != 0, shadowProjections);
+
+    view.sourceSampler.SetFilterShared(1, 1, 2);
+    view.sourceSampler.Show(*view.pLevelDepths[layer.level]);
+    agl::record::BindTexture(program, holder, 1, shadow);
+    agl::record::BindTexture(program, holder, 0, view.sourceSampler);
+    const f32 start = GetLayerStart(view, layer);
+    agl::record::SetConstantVec4(program, holder, agl::VolumeMaskConstant::LayerTrans,
+                                 {view.frustumScale.x, view.frustumScale.y, GetLayerRange(layer, start), start + kDistanceBias});
+    const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
+    DrawScreenQuad(holder);
+    EndStep(view, holder, view.colorTarget);
+}
+
 void VolumeMask::ResolveLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layerIndex) {
     VolumeMaskView& view = GetView(viewSlot);
-    const VolumeMaskLayer& layer = pLayers[layerIndex < static_cast<u32>(layerCount) ? layerIndex : 0u];
+    const VolumeMaskLayer& layer = GetLayer(layerIndex);
     agl::DrawState state;
     agl::record::Initialize(state);
     state.depthTest = 0;

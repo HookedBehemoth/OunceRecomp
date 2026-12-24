@@ -23,12 +23,20 @@ struct VolumeMaskView {
     u32 heldOutputCount = 0;                        // +0x028: the outputs given back at the view's end
     u32 width = 0;                                  // +0x02c
     u32 height = 0;                                 // +0x030
-    u8 reserved034[0xb0 - 0x34] = {};
-    const agl::TextureSamplerData* pShadowTexture = nullptr;   // +0x0b0: the shadow sampled (its sampled view or a copy's)
+    nn::util::MatrixRowMajor4x4f projection{};      // +0x034: the camera's
+    nn::util::MatrixRowMajor4x3f viewMatrix{};      // +0x074: the camera's
+    f32 nearDistance = 0.0f;                        // +0x0a4
+    f32 farDistance = 0.0f;                         // +0x0a8
+    u8 reserved0ac[4] = {};
+    agl::TextureSamplerData* pShadowTexture = nullptr;         // +0x0b0: the shadow sampled (its sampled view or a copy's)
     nn::util::MatrixRowMajor4x4f matrices[MaxCascades]{};   // +0x0b8
     f32 distances[MaxCascades] = {};                // +0x1b8
     s32 cascadeCount = 0;                           // +0x1c8
-    u8 reserved1cc[0x210 - 0x1cc] = {};
+    s32 cascadeParamY = 0;                          // +0x1cc: CascadeParam's second word
+    s32 cascadeParamX = 0;                          // +0x1d0: its first
+    nn::util::Float2 frustumScale{};                // +0x1d4: a distance's half width and height at distance 1 (1 / the projection's scales)
+    nn::util::MatrixRowMajor4x3f viewInverse{};     // +0x1dc: the view matrix inverted
+    u8 reserved20c[4] = {};
     u32 layerSamplerCount = 0;                      // +0x210
     u8 reserved214[4] = {};
     agl::TextureSamplerData* pLayerSamplers = nullptr;   // +0x218: the layers' textures sampled
@@ -50,10 +58,14 @@ struct VolumeMaskView {
 };
 static_assert(NN_OFFSETOF(VolumeMaskView, outputCount) == 0x18);
 static_assert(NN_OFFSETOF(VolumeMaskView, width) == 0x2c);
+static_assert(NN_OFFSETOF(VolumeMaskView, projection) == 0x34);
+static_assert(NN_OFFSETOF(VolumeMaskView, nearDistance) == 0xa4);
 static_assert(NN_OFFSETOF(VolumeMaskView, pShadowTexture) == 0xb0);
 static_assert(NN_OFFSETOF(VolumeMaskView, matrices) == 0xb8);
 static_assert(NN_OFFSETOF(VolumeMaskView, distances) == 0x1b8);
 static_assert(NN_OFFSETOF(VolumeMaskView, cascadeCount) == 0x1c8);
+static_assert(NN_OFFSETOF(VolumeMaskView, frustumScale) == 0x1d4);
+static_assert(NN_OFFSETOF(VolumeMaskView, viewInverse) == 0x1dc);
 static_assert(NN_OFFSETOF(VolumeMaskView, layerSamplerCount) == 0x210);
 static_assert(NN_OFFSETOF(VolumeMaskView, ppLayerTextures) == 0x228);
 static_assert(NN_OFFSETOF(VolumeMaskView, pLevelDepths) == 0x230);
@@ -69,14 +81,23 @@ static_assert(sizeof(VolumeMaskView) == 0x790);
 /// One of the mask's layers (its first part)
 struct VolumeMaskLayer {
     u8 isOn = 0;                                    // +0x00: 1: drawn
-    u8 reserved01[3] = {};
+    u8 startsAtNear = 0;                            // +0x01: 1: its slices start at the view's near distance (when past 0)
+    u16 sliceCount = 0;                             // +0x02: the slices drawn (the raymarch's steps)
     u8 level = 0;                                   // +0x04: its textures' size is the view's halved this often
-    u8 reserved05 = 0;
+    u8 pcfType = 0;                                 // +0x05: how the shadow is filtered (the programs' second option)
     u8 blurKernel = 0;                              // +0x06: its resolve's (agl::record::DrawBlur)
-    u8 reserved07[0x2c - 0x7] = {};
+    u8 reserved07 = 0;
+    f32 sliceExponent = 0.0f;                       // +0x08: 1: the slices evenly apart, else their fractions to this power
+    f32 startDistance = 0.0f;                       // +0x0c
+    f32 endDistance = 0.0f;                         // +0x10
+    f32 shadowAmplifierMin = 0.0f;                  // +0x14: DepthShadowAmplifier's range
+    f32 shadowAmplifierMax = 0.0f;                  // +0x18
+    u8 reserved1c[0x2c - 0x1c] = {};
 };
 static_assert(NN_OFFSETOF(VolumeMaskLayer, level) == 0x4);
 static_assert(NN_OFFSETOF(VolumeMaskLayer, blurKernel) == 0x6);
+static_assert(NN_OFFSETOF(VolumeMaskLayer, sliceExponent) == 0x8);
+static_assert(NN_OFFSETOF(VolumeMaskLayer, shadowAmplifierMax) == 0x18);
 static_assert(sizeof(VolumeMaskLayer) == 0x2c);
 
 /// The volume mask (the item renderer's object +0x90; its first part)
@@ -100,6 +121,7 @@ struct VolumeMask {
     u8 isOn = 0;                                    // +0x2b0: 1
 
     VolumeMaskView& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
+    const VolumeMaskLayer& GetLayer(u32 layer) const { return pLayers[layer < static_cast<u32>(layerCount) ? layer : 0u]; }
 
     /// A view's mask from the depth: its textures, the depth's copy and reduction, each layer drawn (by cascades or
     /// marched) and resolved, then (unless kept) the textures freed
@@ -114,8 +136,11 @@ struct VolumeMask {
     /// With a shadow level: the shadow halved into temporary textures while it is more than twice the copy's size each
     /// way, then into the copy, each cascade a layer
     GUEST_REPLACE(volume_mask_shadow_reduce) void ReduceShadow(agl::DrawHolder& holder, u32 viewSlot);
-    GUEST_CALL(volume_mask_layer_raymarch) void RaymarchLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
-    GUEST_CALL(volume_mask_layer_draw) void DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
+    /// The layer's texture from the shadow, raymarched from its start to its end over its level's depth
+    GUEST_REPLACE(volume_mask_layer_raymarch) void RaymarchLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
+    /// The layer's texture from the shadow, its slices drawn from the farthest in, added by their alpha, against its
+    /// level's depth
+    GUEST_REPLACE(volume_mask_layer_draw) void DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     /// The layer's texture blurred into its output, across and then down through a temporary texture
     GUEST_REPLACE(volume_mask_layer_resolve) void ResolveLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     /// The view's buffer draws into the color and the depth texture (each may be null: none), the depth target with the
