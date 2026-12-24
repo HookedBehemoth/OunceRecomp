@@ -88,7 +88,8 @@ A layer is recorded only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h
 - A `PATCH_FUNC` in `games/oot/patches/frame_spine*.c` runs the translated function in place of the game's, on the
   game's own objects and threads. Addresses are the same on both sides, so nothing is copied. The entries it calls are
   in `hrhost/hr_host.h` (`hrhost/spine*.cpp`).
-- **NVN:** `libs/include/nvn/nvn_ProcList.h`, one line per entry (`NVN_FLOAT_PROC_LIST` for those with floats, `NVN_FLOAT_RESULT_PROC_LIST` for a float result). Each
+- **Commands:** libs calls the renderer (`renderer/api/gpu_cmd_api.h`, from `libs/src/gfx/gfx_CommandBuffer.cpp`).
+- **NVN, for all else** (objects, memory, submission): `libs/include/nvn/nvn_ProcList.h`, one line per entry (`NVN_FLOAT_PROC_LIST` for those with floats, `NVN_FLOAT_RESULT_PROC_LIST` for a float result). Each
   entry fills a register block and calls the renderer's function (`hr_nvn_*` in `frame_spine.c`). No game code is in
   between.
 - **The game:** what libs still needs from the game, `GUEST_CALL` declarations whose bodies the build writes

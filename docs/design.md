@@ -57,9 +57,10 @@ The back end, `libs/` and `hrhost/` are static libraries of the executable (`oun
 
 ## The renderer
 
-There is one renderer, the direct back end in `renderer`, developed on Mesa RADV. `runtime/nvn_native.c` implements the
-NVN2 procs over guest memory and records the game's command buffers; queue submits hand the lists to the back end
-through the interface in `renderer/api/`. The back end replays them on Vulkan 1.3, with the game's shaders translated to
+There is one renderer, the direct back end in `renderer`, developed on Mesa RADV. libs records each command
+with a call of the back end's (`renderer/api/gpu_cmd_api.h`). `runtime/nvn_native.c` implements the NVN2 procs for the rest
+(objects, memory, a list's begin and end) over guest memory, and queue submits hand the lists to the back end through the
+interface in `renderer/api/`. The back end runs them on Vulkan 1.3, with the game's shaders translated to
 SPIR-V by a fork of Eden's shader recompiler. Its design is in [the back end's architecture](direct/architecture.md),
 its rules and open work in the [direct back end plan](direct-backend-plan.md).
 

@@ -1,15 +1,17 @@
 # How the direct back end works
 
-This page explains how the game's NVN commands become Vulkan work: where the back end takes over, what each kind of
+This page explains how the engine's NVN commands become Vulkan work: where the back end takes over, what each kind of
 command list becomes, how a draw finds its data, and how a frame is submitted. Read it before you work in `renderer`.
 The rules the back end keeps and the open work are in [the direct back end plan](../direct-backend-plan.md).
 
 ## The seam
 
 The host's NVN layer, `runtime/nvn_native.c`, keeps the NVN objects: device, memory pools, buffers, textures, samplers,
-syncs and events. Its command functions append a record to the command buffer. That append is the seam: at a flush
-point, on the calling thread, the record goes to the back end in the format of `renderer/api/rx_nvn.h`. The back end's
-interface is `renderer/api/vk_list_api.h` on its side and `runtime/renderer.h` on the host's.
+syncs and events, and a command buffer's open list. Commands are not its: libs (`libs/src/gfx/gfx_CommandBuffer.cpp`)
+calls the back end's function for each, on the calling thread (`renderer/api/gpu_cmd_api.h`), with the open list that
+`nvn_cmd_record` gives. A command proc that the game's own code would call is not implemented and stops the game. The
+lists' interface is `renderer/api/vk_list_api.h`, the objects' formats are in `renderer/api/rx_nvn.h`, and the host's side
+is `runtime/renderer.h`. What is still NVN, and how it goes, is in [the plan](../libs-vulkan-plan.md).
 
 NVN alone does not say everything the back end needs. For example, a render job's command list is anonymous. Each
 missing fact comes from the engine code that has it: libs' code, or a hook on the game's function:
