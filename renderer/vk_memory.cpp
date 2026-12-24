@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -621,6 +622,22 @@ struct CopySpan {
     uint64_t off, len;
 };
 
+/// Each byte once: the game may flush a range again before the submission (model_bounds_get flushes a model's whole buffer
+/// at each call), and copies with no barrier between them must not write the same bytes twice. Every copy reads the
+/// storage as it is now, so the ranges' union holds the last write's bytes.
+void merge_copies(std::vector<CopySpan>& copies) {
+    std::sort(copies.begin(), copies.end(), [](const CopySpan& a, const CopySpan& b) {
+        return a.r != b.r ? std::less<Region*>{}(a.r, b.r) : a.off < b.off;
+    });
+    size_t n = 0;
+    for (const CopySpan& c : copies) {
+        if (n && copies[n - 1].r == c.r && c.off <= copies[n - 1].off + copies[n - 1].len)
+            copies[n - 1].len = std::max(copies[n - 1].len, c.off + c.len - copies[n - 1].off);
+        else copies[n++] = c;
+    }
+    copies.resize(n);
+}
+
 bool page_is_zero(const uint8_t* p, uint64_t n) {
     const uint64_t* w = (const uint64_t*)p;
     for (uint64_t i = 0; i < n / 8; i++)
@@ -837,7 +854,7 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
         std::lock_guard lk(mu);
         st_lock_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
         copies_due.store(false, std::memory_order_relaxed);
-        // 1. The ranges named since the last prepare (a page a first copy below also reads is copied twice, harmlessly)
+        // 1. The ranges named since the last prepare
         has_uploads = !uploads.empty();
         for (const Upload& u : uploads) copies.push_back({u.r, u.off, u.len});
         st_uploads.fetch_add((int64_t)uploads.size(), std::memory_order_relaxed);
@@ -861,6 +878,7 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
             }
             st_initial_bytes.fetch_add((int64_t)r->size, std::memory_order_relaxed);
         }
+        merge_copies(copies);
         for (const CopySpan& c : copies)
             if (std::find(held.begin(), held.end(), c.r) == held.end()) held.push_back(c.r);
         for (Region* r : fills)
