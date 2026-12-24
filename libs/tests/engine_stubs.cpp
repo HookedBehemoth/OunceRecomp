@@ -212,7 +212,6 @@ __attribute__((weak)) uint64_t hr_nvn_BootstrapLoader(const char*) { return 0; }
 #define NVN_FLOAT_STUB(name, parameters, ...) \
     void hr_nvn_##name parameters {}
 NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
-NVN_MIXED_PROC_LIST(NVN_FLOAT_STUB)
 #undef NVN_FLOAT_STUB
 #define NVN_FLOAT_RESULT_STUB(name, parameters, ...) \
     float hr_nvn_##name parameters { return 0.0f; }

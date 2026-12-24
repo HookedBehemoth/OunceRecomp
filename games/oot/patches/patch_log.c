@@ -1,10 +1,8 @@
-/* The direct back end's game patches (games/oot/patches/passes.c,
-   depth_copy.c, cull_lists.c): one log line each every 600 presents with debug.logpatch, called from the present in direct mode only. */
+/* The direct back end's game patches (games/oot/patches/passes.c, cull_lists.c): one log line each every 600 presents with debug.logpatch, called from the present in direct mode only. */
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
 
 void passes_log(double frames);
-void depth_copy_log(double frames);
 void cull_lists_log(double frames);
 
 void diag_trace_frame(void);
@@ -39,7 +37,6 @@ void patches_frame(void) {
     textures_log(600);
     submits_log();
     passes_log(600);
-    depth_copy_log(600);
     cull_lists_log(600);
     void hos_oot_hud_log(void);   /* (oot_probes.c) */
     hos_oot_hud_log();

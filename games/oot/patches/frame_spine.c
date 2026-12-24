@@ -1,6 +1,7 @@
 /* Game patch: the translated frame (docs/graphics/seam/frame-spine.md). Each function below runs libs' code
-   (hrhost) instead of the game's, on the game's objects and threads; the NVN calls it makes go to the renderer's functions,
-   as the game's do, and what is not translated yet runs in the game (engine_CallList.h) */
+   (hrhost) instead of the game's, on the game's objects and threads; the commands it records are the renderer's own calls,
+   its NVN calls about objects go to runtime/nvn_native.c, and what is not translated yet runs in the game
+   (engine_CallList.h) */
 #include <stdio.h>
 #include <string.h>
 #include "hos.h"
@@ -53,23 +54,13 @@ static uint64_t call_nvn(uint64_t *proc, const char *name, const uint64_t *args,
 NVN_PROC_LIST(NVN_STUB)
 /* nvnBootstrapLoader for libs: the proc of the name, as the runtime's import answers it (runtime/nvn_native.c) */
 uint64_t hr_nvn_BootstrapLoader(const char *name) { return nvn_native_proc(name); }
-static void call_nvn_floats(uint64_t *proc, const char *name, void *cmd, const float *values, size_t count) {
+static void call_nvn_floats(uint64_t *proc, const char *name, void *object, const float *values, size_t count) {
     uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
     if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
     Ctx c;
     memset(&c, 0, sizeof c);
-    c.x[0] = ARG(cmd);
+    c.x[0] = ARG(object);
     for (size_t i = 0; i < count; i++) memcpy(c.vreg[i], &values[i], sizeof values[i]);
-    ((A64Fn)(uintptr_t)p)(&c);
-}
-static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *args, size_t count, const float *values,
-                           size_t value_count) {
-    uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
-    if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    for (size_t i = 0; i < count; i++) c.x[i] = args[i];
-    for (size_t i = 0; i < value_count; i++) memcpy(c.vreg[i], &values[i], sizeof values[i]);
     ((A64Fn)(uintptr_t)p)(&c);
 }
 #define NVN_FLOAT_STUB(name, parameters, cmd, ...)                                                           \
@@ -79,15 +70,6 @@ static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *arg
         call_nvn_floats(&proc, "nvn" #name, cmd, values, sizeof values / sizeof *values);                    \
     }
 NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
-#define FLOATS(...) {__VA_ARGS__}
-#define NVN_MIXED_STUB(name, parameters, cmd, floats, ...)                                                   \
-    void hr_nvn_##name parameters {                                                                          \
-        static uint64_t proc;                                                                                \
-        const uint64_t args[] = {ARG(cmd), ARGS(__VA_ARGS__)};                                         \
-        const float values[] = FLOATS floats;                                                                \
-        call_nvn_mixed(&proc, "nvn" #name, args, sizeof args / sizeof *args, values, sizeof values / sizeof *values); \
-    }
-NVN_MIXED_PROC_LIST(NVN_MIXED_STUB)
 static float call_nvn_float_result(uint64_t *proc, const char *name, const uint64_t *args, size_t count) {
     uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
     if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
@@ -425,7 +407,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x831f3fec, "libs' ApplyScale"}, {0x831f3efc, "libs' ChooseScale"}, {0x831f3f08, "libs' ChooseScale"}, {0x831f3200, "diagnosis only"},
     {0x80ea2f94, "libs' GetDisplaySize"}, {0x80ea2fa4, "libs' GetDisplaySize"}, {0x80ea2ffc, "libs' SetBaseResolution"},
     {0x80ea303c, "libs' SetBaseResolution"}, {0x80ea3044, "libs' SetBaseResolution"},
-    {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
+    {0x80665578, "name_compute_list"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
     {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80271448, "libs' SmaaRenderer::DrawTo"}, {0x83518ad8, "libs' SmaaRenderer::DrawTo"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},

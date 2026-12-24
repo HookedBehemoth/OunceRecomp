@@ -10,7 +10,6 @@ NVN_PROC_LIST(NVN_PROC_DECL)
 #undef NVN_PROC_DECL
 #define NVN_FLOAT_DECL(name, parameters, ...) void hr_nvn_##name parameters;
 NVN_FLOAT_PROC_LIST(NVN_FLOAT_DECL)
-NVN_MIXED_PROC_LIST(NVN_FLOAT_DECL)
 #undef NVN_FLOAT_DECL
 #define NVN_FLOAT_RESULT_DECL(name, parameters, ...) float hr_nvn_##name parameters;
 NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_DECL)
@@ -34,11 +33,5 @@ NVN_FLOAT_PROC_LIST(NVN_FLOAT_CALL)
 NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_CALL)
 #undef NVN_FLOAT_RESULT_CALL
 inline uint64_t BootstrapLoader(const char* pName) { return hr_nvn_BootstrapLoader(pName); }
-inline void CommandBufferClearDepthStencil(NvnCommandBufferObject* pCmd, float depth, uint32_t depthMask, int32_t stencil, int32_t stencilMask) {
-    hr_nvn_CommandBufferClearDepthStencil(pCmd, depth, depthMask, stencil, stencilMask);
-}
-inline void CommandBufferSetDepthBounds(NvnCommandBufferObject* pCmd, uint32_t enable, float nearValue, float farValue) {
-    hr_nvn_CommandBufferSetDepthBounds(pCmd, enable, nearValue, farValue);
-}
 
 }  // namespace nvn

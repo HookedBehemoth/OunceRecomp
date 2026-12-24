@@ -152,11 +152,6 @@ extern "C" {
     B(NVN_WATCH_ALL, "nvn.watch_all", DEV, 0, "the Resource Memory thread's writes too")                                      \
     S(NVN_WATCH_TEXELS_SRC, "nvn.watch_texels", DEV, "", "<w>x<h>: uploads into textures of that size")                       \
     B(NVN_LOG_TEXELS, "nvn.log_texels", DEV, 0, "every texel upload")                                                         \
-    S(NVN_WATCH_RT, "nvn.watch_rt", DEV, "", "<hex>: draws into that render target")                                          \
-    S(NVN_WATCH_TEX, "nvn.watch_tex", DEV, "", "<hex>: draws that sample that texture")                                       \
-    S(NVN_WATCH_DRAW, "nvn.watch_draw", DEV, "", "<count>[,<after s>]: that many draws logged")                               \
-    S(NVN_WATCH_DRAW_THREAD, "nvn.watch_draw_thread", DEV, "", "only draws recorded on threads of that name")                 \
-    B(NVN_LOG_B2T, "nvn.log_b2t", DEV, 0, "who records the big buffer-to-texture copies")                                     \
     S(SHADER_DUMP, "nvn.shader_dump", DEV, "", "a folder: the game's shaders as they are set")                                \
     /* ---- debug aids (renderer and patches) */                                                                              \
     B(DBG_LOGALL, "debug.logall", DEV, 0, "every debug log below")                                                            \

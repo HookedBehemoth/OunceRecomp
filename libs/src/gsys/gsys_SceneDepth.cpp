@@ -142,7 +142,7 @@ void CopyBesideList(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     const u16 event = static_cast<u16>(manager.TakeEvent());
     manager.Signal(holder, event, value);
     manager.Wait(job, event, value);
-    // The console copies in order after it draws. Vulkan needs both barriers (as games/oot/patches/depth_copy.c put them)
+    // The console copies in order after it draws. Vulkan needs both barriers
     nn::gfx::CommandBuffer(job.pCommands).Barrier(kDrawnThenRead);
     CopyTexture(job, source, copy, 0, 0);
     nn::gfx::CommandBuffer(job.pCommands).Barrier(kDrawnThenRead);

@@ -21,7 +21,6 @@ with the rows below.
 
 | File, rows | What it does | Game function | libs does it by |
 |---|---|---|---|
-| `depth_copy.c`, both | Puts barriers around two depth copies | 0x80289cc0, 0x806675d8 | `CopyTexture(.., kDrawnThenRead)` in `gsys_FogPrepass.cpp`, the barriers in `gsys_SceneDepth.cpp`. The second row is lost; the first is lost on the path from `pass_scene_pipeline`, other callers **unproven** |
 | `list_kinds.c`, 0x8007b0c0 and 0x8007b9f8 | Names two layer lists | `layer_list_record_b`, `layer_list_begin_unused` | Lost when libs runs the layer job; other callers **unproven** |
 | `eng_jobs.c`, 0x80085334 | Keeps the job's view | `render_job_record` | Lost: libs records the jobs (`spine_render_job`) |
 

@@ -452,7 +452,7 @@
 80288be0 pass_env_cube_capture_gate       # hr/renderer.cpp: from layer_decals_static_shadow+0xe4; runs when view +0x54dc bit 2, [x0+0x1f0] (the cube capture manager, = [scene+0x30f0]) and [[x0+8]+0x540] == 1; tail-calls pass_env_cube_capture
 80288d10 pass_env_cube_capture            # hr/renderer.cpp: per cube entry (mgr +0xef0, count +0xee8, stride 0x1c0) with +0x160 set: pass_env_cube_capture_face for faces [+0x1b8] .. min([+0x1b9], 6); [+0x1b9] > 6 runs pass_cubemap_filter_caller instead; then +0x1b8 = +0x1b9
 80288e50 pass_env_cube_capture_face       # hr/renderer.cpp: one face: pass_env_cube_camera, the face's depth clear, listener phase 0, the cube key job (mgr+0x48, pass_key_draw), phase 1 (the cube sky via f_80279e10, vfx), the second key (mgr+0x148) when flag bit 1, phase 2 (bake lights), pass_env_cube_face_end
-80289590 pass_fog_half_depth              # games/oot/patches/depth_copy.c: FogPrePass::HalfDepth (its depth copy, blr at 0x80289cc0, replaced by an instead row)
+80289590 pass_fog_half_depth              # FogPrePass::HalfDepth: libs/src/gsys/gsys_FogPrepass.cpp
 8028a2a0 pass_key_draw                    # docs/direct/jobs.md, games/oot/patches/passes.c: (owner, drawctx, key): draws a pass by its key, inline through pass_draw_inline (0x8028a588); shared by the depth probes, fog half depth, fog pre-pass depth, skin shading and others (was pass_depth_probe_list, its first caller)
 8028a7f0 pass_fog_prepass_depth           # docs/graphics/frame-passes.md M27i: " Depth For FogPrePass " (fog view +0x20, cleared 1.0), key draws FogPrePass::OpaWaterDepth / XluWaterDepth ([x20+0x600], +0x100): the fog composite's cWaterDepth
 8028b110 pass_fog_water                   # docs/graphics/frame-passes.md M27j: "FogPrePass AfterWater" (fog view +8) and "FogPrePass BeforeWataer" (fog view +0), 960x540 RGBA16F, RT at fog view +0x510 cleared to fog +0x28 (0,0,0,1); then the vfx (f_8027bfe0 5), the fluid fog f_80295650, the vfx (3); pass_fluid_depth first when fog +0x19 == 1 and the fluid object is set
@@ -988,7 +988,7 @@
 806650d0 frame_compute_list_begin         # runtime/render_lists.c, work/assets/native/engine-frame.md: an async-compute list's begin
 80665980 frame_head_begin                 # runtime/render_lists.c, work/assets/native/command-lists.md: a queue's head (frame primary) begin
 806668b0 frame_list_end_submit            # work/assets/native/command-lists.md: End, submit, FenceSync, SyncWait
-80666d20 pass_soft_edge_depth             # games/oot/patches/depth_copy.c: gsys::RenderBuffer::SoftEdgeDepth (its depth copy, blr at 0x806675d8, replaced by an instead row)
+80666d20 pass_soft_edge_depth             # gsys::RenderBuffer::SoftEdgeDepth: libs/src/gsys/gsys_SceneDepth.cpp
 80667d20 system_texture_table_write       # docs/direct/texture-streaming.md, the 30-slot table per view
 80668370 pass_scene_layers_b              # work/assets/native/engine-frame.md: more scene layers
 806685b0 pass_opaque                      # work/assets/native/engine-frame.md: opaque G-buffer / forward opaque
