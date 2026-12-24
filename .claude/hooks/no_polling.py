@@ -38,8 +38,12 @@ def polls(command):
 
 def main():
     try:
-        command = json.load(sys.stdin)["tool_input"]["command"]
-    except (ValueError, KeyError, TypeError):
+        call = json.load(sys.stdin)
+        # (Monitor's commands come here too: watching is what they are for)
+        if call.get("tool_name", "Bash") != "Bash":
+            return
+        command = call["tool_input"]["command"]
+    except (ValueError, KeyError, TypeError, AttributeError):
         return
     if polls(command):
         json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
