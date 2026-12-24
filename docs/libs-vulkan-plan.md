@@ -1,7 +1,6 @@
 # Vulkan from libs without the NVN layer: the plan
 
-**A draft: nothing here is decided or started.** It says how libs gets from calling NVN to calling Vulkan, in what order,
-and what has to be decided first. The renderer it builds on is described in
+It says how libs gets from calling NVN to calling Vulkan, and in what order. The renderer it builds on is described in
 [architecture.md](direct/architecture.md); its rules are in [direct-backend-plan.md](direct-backend-plan.md).
 
 ## Where we are
@@ -23,18 +22,15 @@ They are there because the game's code used to make the same calls; it no longer
 What makes the layer more than a pass-through is its objects. Pools, buffers, textures, programs and syncs live in the
 game's memory in NVN's sizes, and the renderer reads some of those structs (`nvn_tex` above all) directly.
 
-## Decisions needed
+## Decided
 
-1. **Keep `renderer/`, or write a new recorder in `libs/`?** Proposed: keep it. libs calls it directly, and its interface
-   takes libs' types instead of NVN's. The recorder, pass handling, shader translation and streaming do not depend on
-   who calls them. Moving the files under `libs/` can come at the end, as a move.
-2. **Donkey Kong Bananza (`games/dkb`).** Its game code still calls NVN, so the NVN layer cannot be deleted while it
-   builds. Proposed: OoT stops linking the layer and DKB keeps it, on the same renderer. The price is an adapter from
-   NVN's structs to the renderer's new types. Dropping DKB makes stages 3 to 5 simpler.
-3. **The twin.** `ounce twin` compares a port with the game's body by comparing their NVN calls. Stages 1 and 2 can keep
-   that: a twin build keeps today's backend. From stage 3 on, the objects are no longer NVN's, and the game's body cannot
-   run on them. Proposed: finish the ports that need a twin on GPU objects before stage 3, then rely on `ounce check`,
-   `ounce statecmp` and the pictures.
+1. **`renderer/` stays, and the NVN layer goes completely.** libs calls the renderer directly, and the renderer's
+   interface takes libs' types instead of NVN's. If a stage shows that the layer cannot go this way, the renderer moves
+   into `libs/` and is overhauled there instead.
+2. **Donkey Kong Bananza is dropped.** It was the only game whose own code still called NVN.
+3. **`ounce twin` is given up for functions that make GPU calls.** It compares a port with the game's body by their NVN
+   calls, and libs makes none after stage 1. Their ports are checked with `ounce check`, `ounce statecmp` and the
+   pictures. The twin stays for functions that only compute.
 
 ## Stages
 
