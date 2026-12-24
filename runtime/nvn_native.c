@@ -1,22 +1,20 @@
-/* The native NVN layer's API (HOS_NVN_NATIVE=1): TOTK's NVN calls are answered here instead of by the lifted NVN
-   driver over an emulated Switch GPU (hos/gpu.c). See renderer/api/rx_nvn.h for the design; the replay of what is
-   recorded here is gpu/legacy/render/rx_nvn.cpp.
+/* The native NVN layer's API: the game's NVN calls are answered here, in place of the console's driver. See
+   renderer/api/rx_nvn.h for the design.
 
    - Objects with semantics (device, memory pools, buffers, textures, samplers, descriptor pools, queue, window, sync,
      events, command buffer memory) are implemented as NVN defines them, in place in the game's object memory.
    - Commands are not here: libs records them itself (libs/src/gfx/gfx_CommandBuffer.cpp, the renderer's gpu_*), into
      the open list this layer keeps behind the command buffer (nvn_cmd_record). A command proc the game calls by
      pointer is one not implemented.
-   - A function TOTK has not been seen calling stops the game with its name when called (no silent wrong result).
+   - A function no game has been seen calling stops the game with its name when called (no silent wrong result).
 
    Calls come from lifted code: arguments are in the guest registers (x0-x7, floats in v0-v7), pointers are guest
-   addresses. Adapted from the MIT-licensed NVN layer of d2r-mobile / MacNativeGames (jhaizhou), which runs TOTK on
-   Metal: its semantics, TOTK findings and command records; simplified here where noted.
+   addresses. Adapted from the MIT-licensed NVN layer of d2r-mobile / MacNativeGames (jhaizhou), on Metal: its
+   semantics and findings; simplified here where noted.
 
-   mkw-recomp: TOTKPort's hos/nvn_native.c (e88744a) for Mario Kart World's NVN2 (API 231.39): the Switch 2 driver's
-   device limits, GPU addresses over the 64-bit guest window (identity below 1 TB, virtual pools above), and NVN2's
+   NVN2 (the Switch 2's): its driver's device limits, GPU addresses over the 64-bit guest window (identity below 1 TB, virtual pools above), and NVN2's
    own procs (program builders, native images, sparse tile layouts, recording modes). The SDK's exports reach the
-   same functions as the proc table (nvn2_dispatch, from gen/nvn2_exports.c). */
+   same functions as the proc table (nvn2_dispatch). */
 #include "hos.h"
 #include "rx_nvn.h"
 #include "nvn_handles.h"
@@ -176,7 +174,7 @@ static uint64_t new_serial(void) { return (uint64_t)os_atomic_inc(&serials); }
    the textures' images are keyed by, with no page table and no guest memory behind it. Nothing reads or writes it. */
 static uint64_t next_vbase = VBASE;
 static os_mutex vbase_lock = OS_MUTEX_INIT;
-/* (rt_slots.c) GPU addresses left unused after each virtual pool: the transient targets' slots lie after the end of the
+/* GPU addresses left unused after each virtual pool: the transient targets' slots lie after the end of the
    pool of the game's DynamicTextureAllocator, as offsets past its size, so that the game's arenas keep the whole pool
    for their bookkeeping and the slots can be as large as the targets need */
 uint64_t nvn_virtual_pool_tail(void) { return 2ull << 30; }
@@ -533,9 +531,9 @@ NV(nvnDeviceInitialize) {
 NV(nvnDeviceFinalize) { ((nvn_dev *)P(0))->magic = 0; }
 NV(nvnDeviceGetProcAddress) { RET(U64(1) ? nvn_native_proc((const char *)GP(U64(1))) : 0); }
 /* (runtime) API version 231.40: OoT (SDK 22.2.8) skips its graphics setup unless the minor is >= 40 (main
-   0x8348c11c); MKW's driver said 39, which MKW accepts too. */
+   0x8348c11c). */
 /* The Switch 2 NVN2 driver's device limits: its nvnDeviceGetInteger (sdk+0x65b680) run for every id under
-   Unicorn with a zeroed device. The few it reads from device state (0 there) keep NVN1's value (TOTKPort). */
+   Unicorn with a zeroed device. The few it reads from device state (0 there) keep NVN1's value. */
 static const int devinfo[] = {
     [0x00] = 231, [0x01] = 40, [0x02] = 14, [0x03] = 65536, [0x04] = 256, [0x05] = 8, [0x06] = 32, [0x07] = 4,
     [0x08] = 16, [0x09] = 32, [0x0A] = 16, [0x0B] = 4, [0x0C] = 4, [0x0D] = 4, [0x0E] = 32, [0x0F] = 32,
@@ -600,8 +598,8 @@ NV(nvnDeviceSetDepthMode) {
         hos_log("nvn: the depth mode is not the one the prepared shaders were made for: their vertex stages draw wrong");
 }
 NV(nvnDeviceFinalizeCommandHandle) { nvn_handle_finalize(U64(1), release_list_cb); }
-/* (mkw-recomp) GPU time on the CPU's tick clock (31.25 MHz: 32 ns a tick), as on the console: MKW's frame pacer
-   (0x806bced0) takes a timestamp report, ConvertToTick's it and subtracts its own GetSystemTick of the frame's start.
+/* GPU time on the CPU's tick clock (31.25 MHz: 32 ns a tick), as on the console: a game's frame pacer
+   takes a timestamp report, ConvertToTick's it and subtracts its own GetSystemTick of the frame's start.
    From hos_now_ns (since boot, where the ticks count from the start) that came to the PC's uptime: always late, the
    game stayed at 30 fps */
 NV(nvnDeviceGetCurrentTimestampInNanoseconds) { RET(hos_ticks() * (1000000000ull / HOS_TICK_HZ)); }
@@ -1024,7 +1022,7 @@ int nvn_tex_live_containing(uint64_t addr, nvn_tex *out) {
 
 void hos_watch_guest_writes(const uint8_t *data, uint64_t size);   /* (below) */
 volatile int64_t nvn_texture_inits;   /* (texture initializations, for the patches' logs) */
-extern volatile int64_t hos_present_count;   /* display.c */
+extern volatile int64_t hos_present_count;
 /* nvn.log_tex=<w>x<h> (debugging): each initialization and finalize of a texture that size, with its caller */
 static int log_tex(const nvn_tex *o) {
     static int on = -1;
@@ -1032,7 +1030,7 @@ static int log_tex(const nvn_tex *o) {
     if (on < 0) on = sscanf(setting_str(SET_NVN_LOG_TEX), "%ux%u", &lw, &lh) == 2;
     return on && o->d.width == lw && o->d.height == lh;
 }
-static _Thread_local uint64_t tl_moved_serial;   /* (M6f: the serial a texture moved by compaction keeps) */
+static _Thread_local uint64_t tl_moved_serial;   /* (the serial a texture moved by compaction keeps) */
 /* (the back end, at the texture's creation on this thread) the guest's call of nvnTextureInitialize: its return address
    and its caller's */
 static _Thread_local uint64_t tl_init_site[2];
@@ -1074,13 +1072,13 @@ NV(nvnTextureInitialize, reads(x29, "the caller's frame: its return address name
     o->packaged = b->pkg_data != 0;   /* (never copied into the storage: the back end takes its texels from the store) */
     tl_init_site[0] = c->x[30];
     tl_init_site[1] = c->x[29] && !(c->x[29] & 7) && hos_mapped_range(GP(c->x[29] + 8), 8) ? G64(c->x[29] + 8) : 0;
-    const int moved = tl_moved_serial && o == game_texture_moving();   /* (M6f: the second half of a move) */
+    const int moved = tl_moved_serial && o == game_texture_moving();   /* (the second half of a move) */
     o->serial = moved ? tl_moved_serial : new_serial();
     tl_moved_serial = 0;
     live_put(o);
     if (!moved) rx_nvn_texture_created(o);
     game_texture_initialized(o);
-    texwatch_created(o, c->x[30]);   /* (M4d: debug.texwatch, diagnosis) */
+    texwatch_created(o, c->x[30]);   /* (debug.texwatch, diagnosis) */
     {   /* nvn.watch_tex_size=<w>x<h> (debugging): who writes the storage of textures that size (a page watch, with call
            stacks: hos_watch_guest_writes), for writes the dirty tracking misses */
         static int on = -1;
@@ -1221,7 +1219,7 @@ static void wts_rearm(void *p) {   /* (every 2 ms: the pages a write made writab
         for (int i = 0; i < wts_n; i++) os_mem_protect((void *)wts_lo[i], wts_hi[i] - wts_lo[i], OS_PROT_R);
     }
 }
-/* (also for other debugging hooks: nn_image_debug.c) the pages of [data, data + size) watched as above */
+/* (also for other debugging hooks) the pages of [data, data + size) watched as above */
 void hos_watch_guest_writes(const uint8_t *data, uint64_t size) {
     const uintptr_t lo = (uintptr_t)data & ~(uintptr_t)4095, hi = ((uintptr_t)data + size + 4095) & ~(uintptr_t)4095;
     for (int i = 0; i < wts_n; i++) if (wts_lo[i] == lo) return;
@@ -1405,7 +1403,7 @@ static int set_shaders(nvn_prog *o, int n, const uint8_t *sd, int stride) {
     return 1;
 }
 NV(nvnProgramSetShaders) { RET(set_shaders((nvn_prog *)P(0), I(1), (const uint8_t *)P(2), 16)); }
-/* NVNshaderDataExt: {data, control, reserved}, 0x18 bytes (seen in TOTK's calls; reserved 0) */
+/* NVNshaderDataExt: {data, control, reserved}, 0x18 bytes (reserved: 0 in the calls seen) */
 NV(nvnProgramSetShadersExt) { RET(set_shaders((nvn_prog *)P(0), I(1), (const uint8_t *)P(2), 0x18)); }
 NV(nvnProgramSetDebugLabel) {}
 
@@ -1420,14 +1418,14 @@ static int sync_log(void) {   /* (the first 30000 calls; nvn.sync_log=<n>: from 
     static int v = -1;
     static long long from;
     static volatile int32_t n;
-    extern volatile int64_t hos_present_count;   /* display.c */
+    extern volatile int64_t hos_present_count;
     if (v < 0) v = setting_given(SET_NVN_SYNC_LOG), from = atoll(setting_str(SET_NVN_SYNC_LOG));
     if (v && from > 1) return hos_present_count >= from && os_atomic_inc(&n) <= 400;
     return (v || hos_nvn_sync_log_on) && os_atomic_inc(&n) <= 30000;
 }
-/* (runtime) A submission is handed to the back end at the submit, not held until the queue is flushed: MKW writes some of a
-   frame's data in place right after its submit, as the console's GPU has read it by then, and holding made its terrain
-   flash far more often */
+/* (runtime) A submission is handed to the back end at the submit, not held until the queue is flushed: a game writes some of a
+   frame's data in place right after its submit, as the console's GPU has read it by then, and holding made
+   terrain flash */
 NV(nvnQueueFenceSync) {
     nvn_sync *s = (nvn_sync *)P(1); s->fenced = 1;
     /* (runtime) the queue's own work: its last submission (a wait for it no longer waits for another queue's work stopped at
@@ -1541,8 +1539,7 @@ NV(nvnQueueSetDebugLabel) {}
 /* ---- command buffers ---- */
 #define CB(p) ((nvn_cmd *)(p))
 
-/* Direct command-handle lifetime: each recording maps straight to the renderer's List* in runtime/nvn_handles.c.
-   No intermediate byte buffer, no COPY_MARK sentinel written into guest control memory. */
+/* Each recording's command handle maps to the renderer's List* (runtime/nvn_handles.h) */
 static void release_list_cb(void *list) { gpu_list_released(list); }
 static void list_log(const char *why) {
     nvn_handle_stats t;
@@ -1634,7 +1631,7 @@ static void cmd_release(nvn_cmd *o) {   /* the object's slot back */
     cmd_slot_give(o->slot);
     o->slot = 0;
 }
-/* (direct mode, game patches: passes.c, job_sync.c) the back end's open list of the guest command buffer at cmd */
+/* (for the game patches) the back end's open list of the guest command buffer at cmd */
 void *cmd_list(uint64_t cmd) {
     if (!cmd) return NULL;
     nvn_cmd *o = (nvn_cmd *)g2h(cmd);
@@ -1981,14 +1978,14 @@ NV(nvnQueuePresentTexture) {
     o->presents++;
     game_frame();
     texwatch_frame();   /* (debug.texwatch= its line) */
-    extern volatile int64_t hos_present_count;   /* display.c */
+    extern volatile int64_t hos_present_count;
     os_atomic_inc(&hos_present_count);
     hos_vi_native_presented();
     void hos_display_presented(void);   /* (display_sdl.c: a settled resize sizes the game's frame) */
     hos_display_presented();
 }
 
-/* ---- NVN2 (mkw-recomp): what the Switch 2's NVN adds, as MKW uses it ---- */
+/* ---- NVN2: what the Switch 2's NVN adds ---- */
 
 /* program builders: {device, stage count, NVNshaderData* (16-byte entries)}; the program takes the stages at
    InitializeFromBuilder */
@@ -2005,8 +2002,8 @@ NV(nvnProgramInitializeFromBuilder) {
 }
 
 /* Native images: the graphics system's display buffers (nn::gs), which the game's window textures are made from,
-   and the images a system service hands out by handle (nn::chat's camera videos, nn_applet.c). The graphics system is
-   not emulated (nn_gs.c: no handles), so a native image is a linear texture in memory of its own: of the size its
+   and the images a system service hands out by handle (nn::chat's camera videos, nn_applet.c). The graphics system
+   gives no handles (nn_gs.c), so a native image is a linear texture in memory of its own: of the size its
    service gave its handle (nvn_native_image_size), else of the display's, NVN_WINDOW_W x NVN_WINDOW_H; the replay
    presents a display one like any window texture. Builder: {device, format, permission, handle}. */
 #define NVN_WINDOW_W 1920
@@ -2520,15 +2517,11 @@ static A64Fn native_fn(const char *name) {
     return fn;
 }
 uint64_t nvn_native_proc(const char *name) { return (uint64_t)(uintptr_t)native_fn(name); }
-/* The native NVN layer is the default on PC since 2026-10-20 (faster than the emulated GPU: castle 70.6 vs 60.4 fps;
-   checked on the title, loading screens, prologue, sky island cave, rain open world, castle) and on the web since
-   2026-10-23 (castle, shown fps: 39.3/40.4 against the emulated GPU's ~33; threaded build 43.9/44.6; rain 52, sky island
-   cave 59; it drew the castle black there until NVN programs shared samplers past the browser's 16 a stage).
-   HOS_NVN_NATIVE=0: the lifted NVN driver over the emulated Maxwell GPU (hos/gpu.c). */
-int nvn_native_on(void) { return 1; }   /* (mkw-recomp: there is no emulated GPU to fall back to) */
+/* NVN is always this layer (nvdrv.c asks) */
+int nvn_native_on(void) { return 1; }
 
-/* An NVN function the SDK exports, called directly (gen/nvn2_exports.c: lift.py --standalone hooks every one, so
-   the console driver in the SDK never runs): the same function the proc table hands out */
+/* An NVN function the SDK exports, called directly (the lift hooks every one, so the console driver in the SDK
+   never runs): the same function the proc table hands out */
 void nvn2_dispatch(Ctx *c, const char *name, void **cache) {
     A64Fn fn = (A64Fn)__atomic_load_n(&cache[0], __ATOMIC_ACQUIRE);
     if (!fn) __atomic_store_n(&cache[0], (void *)(fn = native_fn(name)), __ATOMIC_RELEASE);

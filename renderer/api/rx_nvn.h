@@ -1,10 +1,9 @@
-/* The native NVN layer: TOTK's graphics API implemented directly (HOS_NVN_NATIVE=1), with no Switch GPU in between.
+/* The native NVN layer: the games' graphics API implemented directly, with no Switch GPU in between.
    runtime/nvn_native.c is the API: objects live in place in the memory the game gives NVN objects, state-only and GPU work
    is recorded as commands in host memory, and the recordings go to the back end (renderer). This header is shared by
    both (C and C++).
 
-   Design and TOTK specifics follow the MIT-licensed NVN layer of d2r-mobile / MacNativeGames (jhaizhou), which runs
-   TOTK v1.0.0 on Metal: object layouts, command records, deferred texture binds, recording copies, the driver constant
+   The design follows the MIT-licensed NVN layer of d2r-mobile / MacNativeGames (jhaizhou) on Metal: object layouts, command records, deferred texture binds, recording copies, the driver constant
    buffers' layout.
 
    Addresses: a GPU address is a guest address for ordinary memory pools (identity map). A virtual pool (NVN sparse
@@ -21,7 +20,7 @@ extern "C" {
 
 #define NVN_MAGIC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 
-/* ---- texture storage layout (Tegra X1 block linear; hos/nvn_layout.c, from deko3d) ---- */
+/* ---- texture storage layout (Tegra X1 block linear; from deko3d) ---- */
 typedef struct {
     int target, format, flags, samples;   /* NVNtextureTarget / NVNformat / NVNtextureFlags / samples (0 or 1: one) */
     uint32_t width, height, depth, levels, stride;
@@ -82,12 +81,12 @@ typedef struct {
     const nvn_pool *pool; int64_t off;
     uint64_t serial;                      /* one per initialization: the game copies texture objects by value */
 } nvn_tex;
-/* TOTK reserves 16 bytes for a view on its stack (main+0x823398): packed */
+/* games reserve 16 bytes for a view on their stack: packed */
 typedef struct {
     uint8_t set_levels : 1, set_layers : 1, set_format : 1, set_target : 1, set_swizzle : 1, pad0 : 3;
     uint8_t base_level, nlevels, target; uint16_t min_layer, nlayers; uint16_t format; uint8_t swz[4]; uint8_t pad1[2];
 } nvn_view;
-_Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes in TOTK's NVN");
+_Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 
 typedef struct {
     uint8_t minf, magf, ws, wt, wr, cmp_mode, cmp_func, reduction;
@@ -145,7 +144,7 @@ typedef struct {
 typedef struct { uint32_t fmt : 8, offset : 19, stream : 5; } nvn_va_st;
 typedef struct { uint32_t stride, divisor; } nvn_vs_st;
 
-/* ---- the API layer's services the replay uses (hos/nvn_native.c) ---- */
+/* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
 uint8_t *nvn_gpu_host(uint64_t gpu);
 /* how many bytes from gpu on are contiguous in host memory (at most n) */

@@ -40,7 +40,6 @@ constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
 
-
 using PerShapeDraw = sead::AnyDelegate1<const PassShapeDraw&>;
 
 /// A pass key's function, called around its items

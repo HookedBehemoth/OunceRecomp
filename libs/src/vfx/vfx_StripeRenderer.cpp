@@ -589,7 +589,6 @@ void StripeARenderer::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCa
     point.position.z = m.c[3].z + nn::util::math::fma(m.c[2].z, p.z, nn::util::math::fma(m.c[1].z, p.y, m.c[0].z * p.x));
 }
 
-
 namespace {
 
 template <typename T>
@@ -814,7 +813,6 @@ Float3 Cross(const Float3& a, const Float3& b) {
 
 Float3 Negate(const Float3& v) { return {-v.x, -v.y, -v.z}; }
 
-
 Float4 Mul(const Float4& a, f32 s) { return {a.x * s, a.y * s, a.z * s, a.w * s}; }
 Float4 MulAdd(const Float4& a, f32 s, const Float4& acc) {
     return {nn::util::math::fma(a.x, s, acc.x), nn::util::math::fma(a.y, s, acc.y), nn::util::math::fma(a.z, s, acc.z), nn::util::math::fma(a.w, s, acc.w)};
@@ -905,7 +903,6 @@ Float3 ReadParticleVector(const Emitter& emitter, const ParticleAttributeRef& re
 }
 
 // A second direction across d when the usual one fails: d turned a quarter about X (about Y when d lies along X)
-//
 Float3 CalcFallbackDirection(const Float3& d) {
     constexpr f32 s = kHalfSqrt2;
     const bool isAlongX = nn::util::math::fabs(d.y) < kStripeEpsilon && nn::util::math::fabs(d.z) < kStripeEpsilon;

@@ -479,7 +479,6 @@ PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vf
     return r;
 }
 
-
 /* ---- the node's parts 9, 0xa and 0xf of job_scheduler, in its order, with nothing between them: their bits are taken out of the node's
    word (w23) before the game tests it, and libs runs them where the last one is tested. The game keeps its own state and goes on after it */
 enum { NODE_PARTS = 1 << 9 | 1 << 10 | 1 << 15 };
@@ -516,16 +515,3 @@ void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t k
     count_call(&n, "render_job_record");
     hr_host_spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
 }
-
-
-
-
-
-
-
-
-/* ---- the view's depths (libs agl_DepthBufferDraw, gsys_DepthPasses) */
-/* ---- the view's targets cleared */
-/* ---- the view's depth prepared, and its copy for the soft edges */
-/* ---- the foliage's dispatches, the occlusion depth and the camera alpha (called by pass_vegetation_compute) */
-/* ---- the last frame's textures moved, and the shading rates' image */

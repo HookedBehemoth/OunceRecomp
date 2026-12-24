@@ -30,7 +30,6 @@ namespace {
 constexpr u32 kDepthTarget = 0x100;   // (SetUpTargets' targets)
 constexpr u32 kTextureOption = 4;     // (DynamicTextureDesc::unk30, meaning unknown)
 
-
 /// A member function of the game's as a pass key's delegate
 struct GameMemberCall {
     const void* pVirtuals = nullptr;

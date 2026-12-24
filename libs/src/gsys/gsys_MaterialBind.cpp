@@ -28,8 +28,6 @@ NvnCommandBufferObject* Marked(NvnCommandBufferObject* pCmd) {
     return pCmd;
 }
 
-
-
 namespace ContextBits {
 constexpr u32 BlendClass = 1u << 0;
 constexpr u32 DefaultDepthWrite = 1u << 1;
@@ -404,7 +402,6 @@ void BindShapeInputs(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s
         agl::BindStorageRange(pCmd, program.pStorages->meshIndices, GetBufferAddress(*mesh.pIndexBuffer), *mesh.pIndexBufferSize);
     }
 }
-
 
 void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, const ProgramTextures& textures,
                           bool overridden) {

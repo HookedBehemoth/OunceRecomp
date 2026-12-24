@@ -21,7 +21,6 @@
 #include <cstdlib>
 #include "gsys/gsys_Occluder.h"
 
-
 // Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
 const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
     static const nn::util::MatrixRowMajor4x4f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
@@ -82,7 +81,6 @@ sead::Projection& gsys::GetDefaultProjection() {
     static sead::DirectProjection projection;
     return projection;
 }
-
 
 // agl's engine functions the linked units declare (not called here)
 void agl::ShaderProgram::Activate(agl::JobHolder&) const {}

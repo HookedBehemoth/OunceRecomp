@@ -1,4 +1,4 @@
-/* The direct back end's game patches (games/oot/patches/passes.c, cull_lists.c): one log line each every 600 presents with debug.logpatch, called from the present in direct mode only. */
+/* The direct back end's game patches (cull_lists.c): one log line each every 600 presents with debug.logpatch, called from the present in direct mode only. */
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
 
