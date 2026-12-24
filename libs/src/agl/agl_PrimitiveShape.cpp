@@ -1,5 +1,9 @@
 #include "agl/agl_PrimitiveShape.h"
 
+#include "agl/agl_Draw.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_SystemInit.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
@@ -12,6 +16,7 @@ namespace agl {
 
 namespace {
 
+using nn::gfx::DrawPrimitive;
 using nn::util::Float2;
 using nn::util::Float3;
 using nn::util::math::fma;
@@ -757,7 +762,101 @@ void WriteIcosphereIndices(IndexWriter& writer, PrimitiveMeshKind kind, u32 leve
     }
 }
 
+// ---- The buffers
+
+/// A block for so many elements of the size, named as the game names all of a shape's
+void AllocateShapeMemory(GPUMemBlockBase& memory, sead::Heap* pHeap, u32 count, u32 elementSize) {
+    GPUMemBlockDesc desc;
+    desc.size = count;
+    desc.pHeap = pHeap;
+    desc.alignment = 4;
+    desc.pName = "agl::PrimitiveShape";
+    AllocGPUMemBlockOfKind(memory, desc, static_cast<s32>(elementSize));
+}
+
+template <typename T>
+T* GetCpuPointer(const GPUMemBlockBase& memory) {
+    return reinterpret_cast<T*>(static_cast<u8*>(memory.GetMemoryPool()->GetCpuAddress()) + memory.GetMemoryPoolOffset());
+}
+
+void InitializeVertices(GPUMemBlockBase& memory, VertexBuffer& buffer, PrimitiveShape shape, sead::Heap* pHeap) {
+    using nn::gfx::NvnFormat;
+    const u32 count = GetPrimitiveVertexCount(shape);
+    AllocateShapeMemory(memory, pHeap, count, sizeof(PrimitiveVertex));
+    WritePrimitiveVertices(GetCpuPointer<PrimitiveVertex>(memory), shape);
+    buffer.SetUp(GetGPUMemAddress(memory, 0), sizeof(PrimitiveVertex), count * sizeof(PrimitiveVertex));
+    // (the positions and normals as four halves: the fourth is the next element's)
+    buffer.SetElement(0, static_cast<u32>(NvnFormat::Rgba16f), NN_OFFSETOF(PrimitiveVertex, position), false);
+    buffer.SetElement(1, static_cast<u32>(NvnFormat::Rgba16f), NN_OFFSETOF(PrimitiveVertex, normal), false);
+    buffer.SetElement(2, static_cast<u32>(NvnFormat::Rg16f), NN_OFFSETOF(PrimitiveVertex, uv), false);
+}
+
+void InitializeIndices(GPUMemBlockBase& memory, IndexStream& stream, PrimitiveShape shape, PrimitiveMeshKind kind,
+                       u32 level, sead::Heap* pHeap) {
+    const u32 indexSize = GetPrimitiveIndexSize(shape);
+    const u32 count = WritePrimitiveIndices(nullptr, shape, kind, level);
+    AllocateShapeMemory(memory, pHeap, count, indexSize);
+    WritePrimitiveIndices(GetCpuPointer<u8>(memory), shape, kind, level);
+    stream.SetUp(GetGPUMemAddress(memory, 0), indexSize == sizeof(u8) ? 0 : 1, count);
+}
+
+/// A mesh of the shapes with levels
+void InitializeLevel(GPUMemBlockBase& memory, IndexStream& stream, PrimitiveShape shape, PrimitiveMeshKind kind,
+                     u32 level, sead::Heap* pHeap) {
+    InitializeIndices(memory, stream, shape, kind, level, pHeap);
+    const DrawPrimitive primitive = kind == PrimitiveMeshKind::Triangles ? DrawPrimitive::Triangles
+                                    : kind == PrimitiveMeshKind::Lines   ? DrawPrimitive::Lines
+                                                                         : DrawPrimitive::Points;
+    stream.primitive = static_cast<u32>(primitive);
+}
+
+void InitializeShape(PrimitiveFlatMeshes& meshes, PrimitiveShape shape, DrawPrimitive linePrimitive, sead::Heap* pHeap) {
+    InitializeVertices(meshes.vertexMemory, meshes.vertices, shape, pHeap);
+    InitializeIndices(meshes.triangleMemory, meshes.triangles, shape, PrimitiveMeshKind::Triangles, 0, pHeap);
+    // (the triangles' primitive stays the constructor's)
+    InitializeIndices(meshes.lineMemory, meshes.lines, shape, PrimitiveMeshKind::Lines, 0, pHeap);
+    meshes.lines.primitive = static_cast<u32>(linePrimitive);
+}
+
+void InitializeShape(PrimitiveRoundMeshes& meshes, PrimitiveShape shape, sead::Heap* pHeap) {
+    InitializeVertices(meshes.vertexMemory, meshes.vertices, shape, pHeap);
+    for (u32 level = 0; level < PrimitiveLevelCount; ++level) {
+        PrimitiveRoundMeshes::LevelMemory& memory = meshes.levelMemory[level];
+        PrimitiveRoundMeshes::Level& streams = meshes.levels[level];
+        InitializeLevel(memory.triangles, streams.triangles, shape, PrimitiveMeshKind::Triangles, level, pHeap);
+        InitializeLevel(memory.lines, streams.lines, shape, PrimitiveMeshKind::Lines, level, pHeap);
+        InitializeLevel(memory.points, streams.points, shape, PrimitiveMeshKind::Points, level, pHeap);
+    }
+}
+
+void InitializeShape(PrimitiveSolidMeshes& meshes, PrimitiveShape shape, sead::Heap* pHeap) {
+    InitializeVertices(meshes.vertexMemory, meshes.vertices, shape, pHeap);
+    for (u32 level = 0; level < PrimitiveLevelCount; ++level) {
+        InitializeLevel(meshes.triangleMemory[level], meshes.triangles[level], shape, PrimitiveMeshKind::Triangles, level,
+                        pHeap);
+    }
+    for (u32 level = 0; level < PrimitiveLevelCount; ++level) {
+        InitializeLevel(meshes.lineMemory[level], meshes.lines[level], shape, PrimitiveMeshKind::Lines, level, pHeap);
+    }
+}
+
 }  // namespace
+
+void detail::InitializePrimitiveMeshes(PrimitiveShapeMeshes* pMeshes, sead::Heap* pHeap) {
+    InitializeShape(pMeshes->quad, PrimitiveShape::Quad, DrawPrimitive::LineStrip, pHeap);
+    InitializeShape(pMeshes->screenQuad, PrimitiveShape::ScreenQuad, DrawPrimitive::LineStrip, pHeap);
+    InitializeShape(pMeshes->box, PrimitiveShape::Box, DrawPrimitive::Lines, pHeap);
+    InitializeShape(pMeshes->pyramid, PrimitiveShape::Pyramid, DrawPrimitive::Lines, pHeap);
+    InitializeShape(pMeshes->disc, PrimitiveShape::Disc, pHeap);
+    InitializeShape(pMeshes->sphere, PrimitiveShape::Sphere, pHeap);
+    InitializeShape(pMeshes->hemisphere, PrimitiveShape::Hemisphere, pHeap);
+    InitializeShape(pMeshes->cylinder, PrimitiveShape::Cylinder, pHeap);
+    InitializeShape(pMeshes->capsule, PrimitiveShape::Capsule, pHeap);
+    InitializeShape(pMeshes->cone, PrimitiveShape::Cone, pHeap);
+    InitializeShape(pMeshes->torus, PrimitiveShape::Torus, pHeap);
+    WriteIcosahedronFaces(pMeshes->icosahedronFaces);
+    InitializeShape(pMeshes->icosphere, PrimitiveShape::Icosphere, pHeap);
+}
 
 void PackPrimitiveVertex(PrimitiveVertex* pOut, const Float3& position, const Float3& normal, const Float2& uv) {
     pOut->position[0] = ToHalf(position.x);

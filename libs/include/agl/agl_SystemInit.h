@@ -185,8 +185,9 @@ GUEST_CALL(agl_dynamic_uniform_block_init) void InitializeUniformRing(UniformRin
 GUEST_CALL(agl_dynamic_block_alloc_c) void InitializeQueryPool(gsys::QueryPool* pPool, const QueryPoolArg& arg);
 /// The primitive textures, one fill value each (agl_primitive_texture)
 GUEST_CALL(agl_primitive_texture) void InitializePrimitiveTextures(gsys::SystemTextures* pTextures, sead::Heap* pHeap);
-/// The primitive shapes' meshes and their vertex buffer (agl_primitive_meshes_init)
-GUEST_CALL(agl_primitive_meshes_init) void InitializePrimitiveMeshes(PrimitiveShapeMeshes* pMeshes, sead::Heap* pHeap);
+/// The primitive shapes' vertices and indices written to memory of the heap, and the buffers over them
+/// (agl_primitive_meshes_init; agl_PrimitiveShape.cpp)
+void InitializePrimitiveMeshes(PrimitiveShapeMeshes* pMeshes, sead::Heap* pHeap);
 /// The primitive shapes' vertex arrays (agl_primitive_shapes_init)
 GUEST_REPLACE(agl_primitive_shapes_init) void InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays,
                                                                               sead::Heap* pHeap);

@@ -17,7 +17,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 | [agl_ViewFrustumCluster.h](../include/agl/agl_ViewFrustumCluster.h) | the light grid of a view |
 | [agl_CubeMap.h](../include/agl/agl_CubeMap.h) | environment cubes |
 | [agl_Parameter.h](../include/agl/agl_Parameter.h), [agl_ParameterIO.h](../include/agl/agl_ParameterIO.h) | values with a `$parent`, parameter files |
-| [agl_PrimitiveShape.h](../include/agl/agl_PrimitiveShape.h) | quad, box and cylinder meshes |
+| [agl_PrimitiveShape.h](../include/agl/agl_PrimitiveShape.h) | the primitive shapes' vertices and indices: quad, box, sphere, cylinder and more |
 | [agl_TextureRetry.h](../include/agl/agl_TextureRetry.h) | what happens when a texture is missing |
 | [agl_ViewCamera.h](../include/agl/agl_ViewCamera.h) | a camera with its block |
 
@@ -81,8 +81,10 @@ What the game still owns of them, and where libs stands.
   `ubo_object_pool_alloc`. Many functions call the block and pool helpers: the bottom function is easy to replace early,
   with the same arguments; the state (who holds which block) moves with each user. Test: scene changes over an hour,
   memory numbers in the log, unloads.
-- **Vertex and index data.** libs has `agl_PrimitiveShape` (box, cylinder, two arrays) and `tera_GridMesh`;
-  `agl_index_buffer_setup` and `f_80906bd0`, each with many callers, are the game's entries.
+- **Vertex and index data.** The primitive shapes are libs' whole: `PrimitiveShapeMeshes` (12 shapes, their 80 memory
+  blocks and buffers), written at boot by `detail::InitializePrimitiveMeshes`. Every vertex is 8 halves: position,
+  normal, uv. libs also has `tera_GridMesh`. The buffers' set-up (`agl_vertex_buffer_setup`, `agl_index_buffer_setup`)
+  is libs' too, and the game's other callers reach it.
 - **Descriptors.** The texture and sampler pools (`desc_pools_create`) are the game's; registration is hooked. The UI's
   shaders hold texture and sampler ids, so the ids must stay.
 - **Programs.** A binary shader archive's set-up (`agl::ResBinaryShaderArchive::SetUp`: the code's 0x62 pool and buffer,

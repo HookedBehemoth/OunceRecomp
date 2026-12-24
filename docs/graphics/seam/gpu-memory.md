@@ -125,8 +125,8 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
 | `terrain_streams_create` 0x80902560 | terrain's vertex and index streams | write | once | game | libs has the grid loop only ([tera](../../../libs/docs/tera.md) "Still engine code"); port the rest | 2553 |
-| `agl_primitive_shapes_init` 0x80905430 | agl's primitive shapes (with f_80906090..f_80910e90, 23 callers of f_80906bd0, 19 of agl_index_buffer_setup) | write | once | not proven | `agl_PrimitiveShape` makes the box, cylinder and two vertex arrays; the rest is not checked | 402 |
-| `f_808feea0` | two more streams (808feea0, 808ffb90) | write | once | game | port | 827 |
+| `agl_primitive_meshes_init` 0x8090b360, `agl_primitive_shapes_init` 0x80905430 | agl's primitive shapes: 80 blocks of vertices and indices, one zeroed vertex | write | once | libs | done (`agl_PrimitiveShape`) | 10874 |
+| `f_80906090`, `f_80906370`, `f_80907340`, `f_8090d130` | other callers of `agl_vertex_buffer_setup` and `agl_index_buffer_setup` | write | not read | game | read, port | |
 | `shape_list_build_material` 0x80445020 | per material precompiled lists: command memory and blocks | write | on load and change | game | port, 7564 instructions; the hottest list maker | 7564 |
 | `shape_list_build_instance` 0x806002e0 | per instance precompiled lists | write | in the calc job | game | not found in libs; port | 2181 |
 | `shape_list_build_scratch` 0x80293190 | scratch lists of shapes (with 80293890, 8044e020, 8044e8e0, 80457e60) | write | on load and change | game | port | 446 |
