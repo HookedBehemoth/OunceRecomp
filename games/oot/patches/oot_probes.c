@@ -234,12 +234,29 @@ PATCH_AT(0x804e506c, word(0xb4005868), before, none, hos_oot_freeze_view, as(x20
    values the analyzer adds when it has no reading (its mode One for A, 1 - 0 for B when its range is empty): the averages
    follow the GPU's light sums of every frame since the run's start (the load's frames among them), so the WorldMgr's
    last update before the freeze would set an exposure that follows the load's length. The analyzer itself runs as the
-   game's (libs' gsys::SceneShadingAnalyzer::Update), only EV' does not read it (DEVIATION(world-freeze)) */
+   game's (libs' gsys::SceneShadingAnalyzer::Update), only EV' does not read it (DEVIATION(world-freeze)).
+   debug.freeze_exposure=<A>,<B>: other values, for a scene that 1 leaves far too bright or dark */
+static float held_average(int b, float average) {
+    static volatile int32_t told[2];
+    static volatile int given = -1;   /* (0 no setting, 1 read) */
+    static float value[2] = {1.0f, 1.0f};
+    if (given < 0) {
+        float v[2];
+        const char *s = setting_str(SET_DBG_FREEZE_EXPOSURE);
+        const int is_given = s && *s;
+        if (is_given && sscanf(s, "%f,%f", &v[0], &v[1]) != 2) hos_fatal(NULL, "debug.freeze_exposure %s: <A>,<B> wanted", s);
+        if (is_given) value[0] = v[0], value[1] = v[1];
+        given = is_given;
+    }
+    if (frozen && !__atomic_exchange_n(&told[b], 1, __ATOMIC_ACQ_REL))
+        hos_log("freeze: the eye adaptation's average %c is held at %g (the game's now: %g)", 'A' + b, value[b], average);
+    return value[b];
+}
 PATCH_AT(0x803d9580, word(0xbd432d01), after, s1, hos_oot_freeze_exposure_a, as(s1, average)) {   /* ldr s1, [x8, #0x32c] */
-    return exposure_held ? 1.0f : average;
+    return exposure_held ? held_average(0, average) : average;
 }
 PATCH_AT(0x803d9590, word(0xbd434d03), after, s3, hos_oot_freeze_exposure_b, as(s3, average)) {   /* ldr s3, [x8, #0x34c] */
-    return exposure_held ? 1.0f : average;
+    return exposure_held ? held_average(1, average) : average;
 }
 
 /* The WorldMgr's one update in the first frame frozen early takes its environment to its targets at once:

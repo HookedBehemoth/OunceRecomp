@@ -1,0 +1,9 @@
+# Hyrule Field at noon with the world standing still from Link's first updates in play, as ounce check's scenes: the
+# field's mist drifts, and where it is at a shot follows how long the load took (hyrule_field's pictures differ by up to
+# 25 of 144 cells between runs of one build). Here every run draws the same picture
+# (120 updates and not the 10 of kokiri: frozen at 10 the game's physics read a null pointer 20 frames later, in every run)
+freeze early 120
+wait_until settled 60
+wait_until frozen 600
+anchor
+wait 280

@@ -226,7 +226,9 @@ The numbers line also gives the frame cost, which the frame-rate cap hides. Ever
 Each is the median of the run's last four values, as fps is. A cost worse than the golden run's by more than 25% plus
 1 ms of CPU or 0.5 ms of GPU prints a `cost (warning)` line. In a test with `gate_cost = true` it is a failure
 instead, and such a test needs `alone = true`: it runs with no other game run beside it, which would share the CPU and
-the GPU (a run beside another measures about a third more CPU a frame, a warning in the other tests). `max_glyph_up` bounds the glyph uploads a frame. OoT's `options_menu` test opens the Options screen, moves the
+the GPU (a run beside another measures about a third more CPU a frame, a warning in the other tests). `max_glyph_up` bounds the glyph uploads a frame. `cells_bad` is
+how many of a shot's 144 cells off are a failure (8 without it): 1 in `hyrule_field_still`, whose world stands still, 30
+in the two tests of the same field with its mist drifting. OoT's `options_menu` test opens the Options screen, moves the
 focus so the help line changes, and stands idle; it gates on its frame cost. It is not a default test: run it with
 `--name options_menu`.
 

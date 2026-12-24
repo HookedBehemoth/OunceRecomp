@@ -39,13 +39,13 @@ const HASH_BAD: u32 = 12;
 /// the mean luminance below which a shot counts as black
 const DARK: f64 = 8.0;
 /// The colour thumbnail's cells (16 x 9: 80-pixel squares at 1280 x 720). A cell is off when a channel of its mean
-/// differs from the golden shot's by more than CELL_BAD, and a shot is bad when CELLS_BAD cells are off against every
+/// differs from the golden shot's by more than CELL_BAD, and a shot is bad when CELLS_BAD cells (or the test's cells_bad) are off against every
 /// golden run. The hash misses a layer that changes colour but not shape: Kokiri's grass gone moves 14 to 17 cells,
 /// golden runs of the same scene at most 4.
 const THUMB_W: usize = 16;
 const THUMB_H: usize = 9;
 const CELL_BAD: u8 = 12;
-const CELLS_BAD: usize = 8;
+pub const CELLS_BAD: usize = 8;
 /// A single-present glitch (shots/flicker.txt, the flicker_from setting): a present whose brightness jumps against the
 /// present before it and comes back at the one after, by more than GLITCH_FRAME of the whole frame's mean, or by more
 /// than GLITCH_CELL grey levels in GLITCH_CELLS of the 16 x 9 cells. A layer drawn one present and missing the next
@@ -576,14 +576,21 @@ fn show(v: Option<&Value>) -> String {
 /// every run. Present N is not the same game
 /// time in two runs (the load's length varies), so a scene that moves while the player stands still (OoT's Navi) needs
 /// a window. `gate_cost`: a frame cost past the golden run's fails the test (else it is a warning); `max_glyph_up`: the
-/// most glyph uploads a frame the test allows.
-#[derive(Clone, Copy, Default)]
+/// most glyph uploads a frame the test allows; `cells_bad`: the cells off that make a shot bad.
+#[derive(Clone, Copy)]
 pub struct Span {
     pub skip: u64,
     pub last: Option<u64>,
     pub window: u64,
     pub gate_cost: bool,
     pub max_glyph_up: Option<f64>,
+    pub cells_bad: usize,
+}
+
+impl Default for Span {
+    fn default() -> Span {
+        Span { skip: 0, last: None, window: 0, gate_cost: false, max_glyph_up: None, cells_bad: CELLS_BAD }
+    }
 }
 
 /// `record`: the run joins the golden set (`reset`: the set starts anew with it). Returns the verdict's lines and
@@ -751,7 +758,7 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
                 if cworst.1.is_none() || off > cworst.0 {
                     cworst = (off, Some(pr));
                 }
-                if off >= CELLS_BAD {
+                if off >= span.cells_bad {
                     bad.push((pr, format!("colours: {off} of {} cells off", THUMB_W * THUMB_H)));
                 }
             }
@@ -808,7 +815,7 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
             bad.len(),
         ));
         out.push(match cworst.1 {
-            Some(p) => format!("colours: {ccount} compared, worst {} of {} cells off (present {p}); bad from {CELLS_BAD}", cworst.0, THUMB_W * THUMB_H),
+            Some(p) => format!("colours: {ccount} compared, worst {} of {} cells off (present {p}); bad from {}", cworst.0, THUMB_W * THUMB_H, span.cells_bad),
             None => "colours: no golden run has thumbnails (ounce test <game> --golden records one)".into(),
         });
         for (pr, why) in bad.iter().take(6) {
@@ -1008,6 +1015,33 @@ mod tests {
         // (without the window, the same present only: the moved scene is bad)
         let (l3, ok3) = verdict(&tmp.join("r1"), &gd, Span { window: 0, ..span }, false, false).unwrap();
         assert!(!ok3 && l3[1].contains("3 bad"), "{l3:?}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// two of a shot's cells off: bad for a test that allows one, not for the default's 8 or a looser one
+    #[test]
+    fn a_test_has_its_own_limit_of_cells() {
+        let tmp = std::env::temp_dir().join(format!("ounce-cells-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let gd = tmp.join("golden");
+        run_of(&tmp.join("g"), &[(120, [40, 90, 30])]);
+        verdict(&tmp.join("g"), &gd, Span::default(), true, false).unwrap();
+        run_of(&tmp.join("r"), &[(120, [40, 90, 30])]);
+        let mut px = [40u8, 90, 30].repeat(32 * 18);
+        for y in 0..2 {
+            for x in 0..4 {
+                px[(y * 32 + x) * 3 + 1] = 90 + 2 * CELL_BAD;
+            }
+        }
+        let mut e = png::Encoder::new(std::fs::File::create(tmp.join("r/shots/vk_000120.png")).unwrap(), 32, 18);
+        e.set_color(png::ColorType::Rgb);
+        e.write_header().unwrap().write_image_data(&px).unwrap();
+        let colours = |cells_bad: usize| {
+            let (l, _) = verdict(&tmp.join("r"), &gd, Span { cells_bad, ..Default::default() }, false, false).unwrap();
+            (l.iter().find(|l| l.starts_with("colours:")).unwrap().clone(), l.iter().any(|l| l.contains("colours: 2 of 144")))
+        };
+        assert!(colours(1).1 && colours(2).1, "{:?}", colours(1));
+        assert!(!colours(3).1 && !colours(CELLS_BAD).1 && colours(3).0.ends_with("worst 2 of 144 cells off (present 120); bad from 3"), "{:?}", colours(3));
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

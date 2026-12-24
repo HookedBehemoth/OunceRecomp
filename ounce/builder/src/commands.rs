@@ -468,6 +468,7 @@ pub fn test(args: &[String]) {
             window: t.smoke_window as u64,
             gate_cost: t.gate_cost,
             max_glyph_up: t.max_glyph_up,
+            cells_bad: t.cells_bad.unwrap_or(crate::smoke::CELLS_BAD),
         };
         let gd = layout.golden(&config).join(name);
         if kept {

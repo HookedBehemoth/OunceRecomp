@@ -79,6 +79,10 @@ pub struct Test {
     /// the most glyph uploads a frame the test allows (OoT's `assets: glyphs` line)
     #[serde(default)]
     pub max_glyph_up: Option<f64>,
+    /// the picture's cells (of 144) that make a shot bad when they are off (8): fewer for a scene that stands still, more
+    /// for one whose own motion moves many
+    #[serde(default)]
+    pub cells_bad: Option<usize>,
     /// the test runs alone on the machine, no other game run beside it (`--exclusive` takes the whole machine, and
     /// `ounce verify` runs it by itself): its verdict compares timing that a run beside it would distort (`gate_cost`
     /// needs it)

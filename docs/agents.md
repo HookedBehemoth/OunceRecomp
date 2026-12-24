@@ -200,8 +200,9 @@ PC allows while the scene is settled (Link in play, no load or streaming); its `
 `--set pacing=on` paces it throughout: a failure that goes away paced is the unpaced run's (report it).
 
 Known flakes, rerun once alone before you look further: `trail_warps` pictures (Navi's wander), `water_splash` and
-`sword_slash` load stalls, single `kokiri_menu` and `options_menu` picture misses, `market` load stalls,
-`hyrule_field` pictures exactly at the limit. A flake that repeats is a finding: report it.
+`sword_slash` load stalls, single `kokiri_menu` and `options_menu` picture misses, `market` load stalls. A flake that
+repeats is a finding: report it. Whether a failure is your change's: `ounce test --repeat 3 --against <base>`. Hyrule
+Field's mist drifts, so only `hyrule_field_still` compares that scene's pictures closely.
 
 `cargo test` is held to `ounce/tests/known_failures.txt`. Never add a line to make verify pass.
 
