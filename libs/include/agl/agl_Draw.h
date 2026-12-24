@@ -8,12 +8,12 @@
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
 
-// agl's draw objects as the engine's code uses them: a draw state, a shader program and its uniforms, a vertex array
-// and an index mesh. Their methods are the engine's (not ported); the callers record or replay them.
 namespace sead {
 class Heap;
 }
 
+// agl's draw objects as the engine's code uses them: a draw state, a shader program and its uniforms, a vertex array
+// and an index mesh. Their methods are the engine's (not ported); the callers record or replay them.
 namespace agl {
 
 struct JobHolder;
@@ -829,7 +829,7 @@ static_assert(sizeof(SphereMeshes) == 0x138);
 // The primitive shapes' meshes and vertex arrays (the engine's singletons)
 struct PrimitiveShapeMeshes {
     u8 unk000[0xc8] = {};
-    VertexBuffer sphereVertices{};            // +0xc8: sphere's
+    VertexBuffer quadVertices{};              // +0xc8: sphere's, a unit quad (four vertices, -0.5 to 0.5, facing +z)
     IndexStream sphere{};                     // +0x1f0
     u8 unk258[0x380 - 0x258] = {};
     VertexBuffer screenQuadVertices{};        // +0x380: screenQuad's
@@ -868,7 +868,7 @@ struct PrimitiveShapeMeshes {
     IndexStream shadedSphere{};               // +0x3e50: the lit sphere's (agl_shaded_sphere_draw)
 };
 static_assert(sizeof(VertexBuffer) == 0x128);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphereVertices) == 0xc8);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, quadVertices) == 0xc8);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, screenQuadVertices) == 0x380);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxVertices) == 0x638);
@@ -899,8 +899,8 @@ struct PrimitiveShapeVertexArrays {
     VertexArray capsule;                      // +0x788: system program DrawCapsule's (agl_capsule_draw)
     VertexArray sphereLevelPositions;         // +0x968: the sphere levels' positions only
     VertexArray sphereLevels;                 // +0xb48: their positions and normals
-    VertexArray sphere;                       // +0xd28
-    VertexArray sphereWithNormals;            // +0xf08: sphere's positions and normals
+    VertexArray sphere;                       // +0xd28: the unit quad's positions only (quadVertices)
+    VertexArray quadWithNormals;              // +0xf08: the unit quad's positions and normals
     VertexArray screenQuadPositions;          // +0x10e8: the screen quad's positions only
     VertexArray screenQuad;                   // +0x12c8
     VertexArray disc;                         // +0x14a8: the disc's positions and texture coordinates

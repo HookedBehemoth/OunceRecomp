@@ -190,10 +190,10 @@ private:
         const agl::UniformBlock& uniforms = agl::GetUniformRing().Allocate(&block, size);
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(uniforms, m_Holder, program.GetUniformBlockLocation(1), 0);
-        // (the members' names are guesses: a sphere, and a rectangle)
+        // (a sphere, or the unit quad)
         const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
         const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
-        const agl::VertexArray& array = isSphere ? arrays.sphereLevelPositions : arrays.sphereWithNormals;
+        const agl::VertexArray& array = isSphere ? arrays.sphereLevelPositions : arrays.quadWithNormals;
         const auto& indices = isSphere ? meshes.spheres[2].triangles : meshes.sphere;
         agl::record::BindVertexStates(array, m_Holder);
         agl::record::BindVertexBuffers(array, m_Holder);
