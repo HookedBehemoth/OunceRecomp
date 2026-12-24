@@ -8,6 +8,11 @@
             "type": "command",
             "command": "h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/no_polling.py\"; [ ! -f \"$h\" ] || python3 -I \"$h\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/unchecked_replace.py\"; [ ! -f \"$h\" ] || python3 -I \"$h\"",
+            "timeout": 10
           }
         ]
       }

@@ -8,7 +8,7 @@ you read early stays in your context for the whole task.
 
 - Build, run and test with `--exclusive`: `ounce build <game> --exclusive`, `ounce run <game> --headless --seconds N
   --exclusive`, `ounce test <game> --exclusive`. It waits for its turn, first come, first served, and says who holds the
-  PC and who is ahead every 30 seconds.
+  PC and who is ahead when it starts to wait, then every 5 minutes.
 - Never sleep or poll. Start a long command once with the Bash tool's `run_in_background`; the harness wakes you when it
   exits. Until then do other work, or end your turn. No `sleep`, no `pgrep` loop, no reading its output again and again;
   steps that follow each other go in one background command. A hook (`.claude/hooks/no_polling.py`) refuses the rest.
@@ -33,6 +33,16 @@ you read early stays in your context for the whole task.
 - Never re-record a test's goldens unless your change alters its pictures or counts on purpose; then say which and why,
   and record them from a clean build of one commit ([Re-record the goldens](testing.md#re-record-the-goldens)).
 - Stop at a committed point when your context gets heavy, and report what is left.
+- Change source with the Edit tool. A script is for the same mechanical change in many places: it checks that each old
+  text is there (`assert s.count(old) == 1`) before it replaces it (a hook, `.claude/hooks/unchecked_replace.py`, refuses
+  one that does not), takes no regex broader than the change, and you read its whole diff. A `git diff` of a change that
+  should leave the code alone (comments, spacing) is checked with the comments taken out.
+- Never change a value in the source for one run and change it back: a script that is stopped leaves it changed. Give it
+  a `debug.*` setting, or make the change in a worktree of its own.
+- Use the command there is before you write a script: several runs, or two builds, is `ounce test --repeat --against`;
+  CPU and GPU time is `ounce profile`; a debugger is `ounce debug`; the game's code run alone is `re emu`. Every script
+  you write twice belongs in `ounce` or `tools/`: say so in your report.
+- Ask for what you already know you need in one go: files to read, functions (`re callers a b c`), searches.
 - Keep nothing large in `/tmp`, the harness's scratch directories included: it is memory on this PC, and a copy of a game
   folder there (14 GB) once ended a session. Large temporary files go to `/mnt/multimedia/hookshot-scratch/<worktree>/`;
   delete them when you are done. A hook (`.claude/hooks/tmp_in_memory.py`) warns when `/tmp` holds more than 3 GB.
@@ -41,15 +51,17 @@ you read early stays in your context for the whole task.
 
 ## Worktrees and landing
 
-Work in your own worktree: `git worktree add work/wt/<name> -b wt/<name>`. The config, the object cache and the data
-folder are outside the checkout, and its first `ounce build` copies the main checkout's texture store by itself. Set it
-up once, from the worktree:
+Work in your own worktree, which one command makes and sets up (its `ounce`, libs' unit tests, the links to tools/re's
+export, Python and Ghidra):
 
 ```sh
-cargo build --release -p ounce --manifest-path ounce/Cargo.toml        # again after a rebase that changes ounce/
-meson setup build/zoo --native-file renderer/meson/clang.ini           # libs' unit tests (verify's "libs tests")
-mkdir -p work && for d in re venv ghidra; do ln -s ../../../$d work/$d; done   # tools/re's export, Python, Ghidra
+ounce worktree <name>                  # work/wt/<name> on the branch wt/<name>, from the main checkout's branch (--base <commit>)
+ounce worktree --remove <name>         # both deleted, once its commits have landed
 ```
+
+The config, the object cache and the data folder are outside the checkout, and its first `ounce build` copies the main
+checkout's texture store by itself. After a rebase that changes `ounce/`, build it again: `cargo build --release -p ounce
+--manifest-path ounce/Cargo.toml`.
 
 Once for the repository (every worktree shares it): the committed generated tables (`tools/boundary/counts.tsv`,
 `nvn-ownership.tsv`) merge as rows, by each worktree's own `ounce` (`.gitattributes`, `ounce tool merge-table`):
@@ -129,6 +141,8 @@ game's code is `tools/re/re`'s.
    cannot run the game's body (a system call) or samples nothing, compare what the calls leave with the commit before
    the port: `ounce statecmp oot --label <label> --ref <commit> --test <test> --dump x0:<class> --exclusive`
    ([twin.md](twin.md#when-the-twin-cant-run-the-body)).
+   A function that works on memory it is given can run alone, outside the game: `re emu <fn> buf:64 f32:1,2,3 ...`
+   prints what it returns and every byte it writes ([tools/re](../tools/re/README.md)).
 6. **Find the tests that run it:** the `tests` column of `work/oot-coverage/coverage.tsv` (after `ounce build oot
    --coverage --exclusive` and `ounce coverage oot --exclusive`; [ports.md](ports.md#coverage-the-ports-the-tests-run)). Run those with
    `ounce test oot --name <test> --exclusive`.
@@ -193,7 +207,8 @@ Known flakes, rerun once alone before you look further: `trail_warps` pictures (
 
 ### Read the verdict
 
-`ounce test` writes the verdict to the run folder's `verdict.txt`; its last line is `VERDICT: PASS` or
+`ounce test` prints a pass in short (the numbers, the worst picture, the validation layer's messages) and a failure
+whole. It writes the whole verdict to the run folder's `verdict.txt`; its last line is `VERDICT: PASS` or
 `VERDICT: FAIL (<reasons>)`, roughly in this order:
 
 | Reason | Means |
@@ -222,6 +237,8 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Read game code | `tools/re/re --game oot <dec, fn, asm, callers, tree, xref, field> ...` |
 | Run a scene | `ounce run oot --headless --seconds N --exclusive [--set k=v]...` (`input.scenario=<file>`, `fs.overlay=<dir>`) |
 | Test | `ounce test oot --name <test> --exclusive` |
+| Test several times, or against another build | `ounce test oot --name <test> --repeat <n> --against <commit, checkout or game folder> --exclusive`: a line a run, the medians a side |
+| Run a game function alone | `tools/re/re --game oot emu <fn> <argument>...` |
 | Stop at a function or a crash, look at the state | `ounce debug oot --name <test> --break <function> --ex <gdb command> --exclusive` |
 | Find a definition, a signature, the callers in our C++ | the `LSP` tool ([Read our code](#read-our-code)) |
 | Compare a port with the game | `ounce build oot --twin`; `ounce twin oot --name <test> --only <labels>` |
