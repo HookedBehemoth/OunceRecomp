@@ -357,6 +357,7 @@
 801c5ea0 sead_thread_send_message          # libs/src/engine/engine_JobQueue.cpp JobThread::SendThreadMessage (GUEST_REPLACE): sead::Thread::sendMessage (virtual +0x10, 24 tables): (thread, message, blockType) false for message 0, state (+0xac) 3 or 4, or the quit message (+0xa0); blockType nonzero: TrySendLightMessageQueue (+0x28), else SendLightMessageQueue and true
 801d99a0 model_anim_eval_large           # the largest function of the player's calc before actor_update_a (string UseRotatedTranslate) # ? animation, inferred
 801e9390 shape_item_submesh_count         # libs/src/gsys/gsys_ModelItems.cpp: (item, lod) shape items' vfunc +0x30: 1 without LODs, else h[[FSHP+0x18]+0x38*lod+0x34]
+8021d2e0 shape_resource_destruct          # libs/include/gsys/gsys_ModelUnit.h gsys::ShapeResource::Destruct (GUEST_REPLACE): the shape resource's destructor (table 0x84c276e0 slot 0): its LOD lists, its vertex inputs, its slots' programs and vertex lists
 8021d560 model_shader_set_destruct        # libs/include/gsys/gsys_ModelShaderSet.h (gsys::ModelShaderSet::Destruct): the 0x238-byte set's destructor (vtable 0x84c2f440, slot 0): its buffers (+0x08) finalized when +0x88 is there and they are made (+0x10 bit 0), +0x88 and +0xb8 deleted (size 1), the empty f_8021d670 of +0x108, its memory block +0xc8 ended (agl_memory_pool_destruct inlined)
 8021d680 model_shader_buffers_finalize    # libs/include/gsys/gsys_ModelShaderSet.h (gsys::ModelShaderBuffers::Finalize): (buffers, device) each nn::gfx::Buffer of +0x40 (+0x50 of them) finalized, then +0x08 and +0x30, +0x38 cleared
 8021dea0 heap_operator_delete_size        # tools/re/image.py exports (main): operator delete
@@ -1003,6 +1004,7 @@
 8066fb80 gsys_system_task_postcalc        # gsys::SystemTask::postCalc_
 8066fc80 frame_draw_tv                    # work/assets/native/engine-frame.md, work/assets/native/engine-layers.md: "Draw(TV)": frame begin .. end
 806702e0 display_scale_mode_select        # games/oot/patches/oot_probes.c: picks the graphics scale mode (scale table), notifies the resources (patched); sizes the frame (mode size x scale, clamped by display_frame_max_size, to f_810a7f40 at 0x80670600) and queues the window crop (display_window_crop_set); a mode that compares unequal makes it size the frame and its targets again; replaced by libs' gsys::DisplaySettings::Update (GUEST_REPLACE)
+80670840 list_recorder_reset              # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Reset (GUEST_REPLACE): (recorder, turns) the banks' statistics, the next bank when turns bit 0, the time stamp lists' copies, the counts cleared
 80670d00 gsys_system_task_precalc         # gsys::SystemTask::preCalc_
 80671890 job_list_reset                   # work/assets/native/engine-jobs.md: resets the render-job list each frame
 80671d00 job_list_command_pool            # work/assets/native/engine-jobs.md: the list's command pool
@@ -1056,6 +1058,7 @@
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
 8069db80 sead_delegate_thread_construct   # libs/src/agl/agl_TexResInit.cpp CreateRetryThread: thread_sead_construct, then its table g_84c188d0 and its member call at +0xd8
 8069dbe0 thread_sead_construct            # a sead thread object
+806a7890 shape_item_destruct              # libs/include/gsys/gsys_ModelUnit.h gsys::SetupShapeItem::Destruct (GUEST_REPLACE): the shape items' destructor (table 0x84c2a130 slot 0; the instanced and delegate items' end in it): its binding entries, view lists and occlusion query
 806aca40 bake_resource_added_rebind       # docs/graphics/light-probes.md "Which file an entry binds to": on a new bake file: binds unbound entries and entries bound to a higher LevelOfDetail, then notifies the listeners # ? f_80ab5400 not read
 806acbd0 probe_calc_block_init            # docs/direct/pool-users.md: the same module's job (f_806acde0) that makes gpu_calc_block_create's 150 MB block and two siblings # ?
 806ace20 probe_calc_fields_write          # libs/include/gsys/gsys_BakeStream.h (gsys::ProbeManager::Update): makes the scene's storage (probe_calc_block_init) and takes it once ready, runs probe_calc_stream_gate, then writes the five storage blocks' GPU addresses (its own storage's, else s_pLightProbeStorage's) into the other copy of the manager's block
@@ -1596,6 +1599,7 @@
 80c4cad0 agl_driver_mgr_dl                # libs/include/agl/agl_DrawHolder.h agl::RenderManager::Initialize (GUEST_REPLACE): (manager, arg, heap, time stamp heap) agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition: blocks, storage classes, texture and sampler objects, the lists' memory, the uses' records, then gfx_device_queues_events_init on +0x28
 80c4d6e0 agl_ssb_set_storage              # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::SetStorage): an agl buffer (NVN buffer at +0x50) over a block span of w2 bytes, one copy of one element
 80c4da80 agl_dynamic_block_alloc_c        # work/assets/native/engine-layers.md: (same group)
+80c4dda0 list_end_into_own_memory         # docs/graphics/list-lifetimes.md: (list, heap) a list recorded in scratch memory ended and its commands copied into a block of its own (ubo_view_block_templates_init's stand-in list)
 80c4df00 agl_span_invalidate              # libs/src/agl/agl_MappedRange.cpp (agl::GPUMemAddress::InvalidateCpuCache): (place, size) InvalidateMappedRange over the place's span when its pool is CPU-cached
 80c4df80 list_end_commands                 # replaced by libs' agl::lyr::LayerList::EndRecordedCommands (GUEST_REPLACE)
 80c4e1d0 agl_span_flush                   # libs/src/agl/agl_MappedRange.cpp (agl::GPUMemAddress::FlushCpuCache): (place, size) FlushMappedRange over the place's span, to whole cache lines, when its pool is CPU-cached
