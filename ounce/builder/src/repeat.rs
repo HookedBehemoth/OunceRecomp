@@ -35,6 +35,13 @@ struct Run {
 }
 
 pub fn command(layout: &Layout, game: &Game, o: &Opts) -> ! {
+    // (two at once would write the same run folders)
+    std::fs::create_dir_all(layout.work()).unwrap_or_else(|e| fail(e));
+    let lock_path = layout.work().join("repeat.lock");
+    let lock = std::fs::File::create(&lock_path).unwrap_or_else(|e| fail(format!("{}: {e}", lock_path.display())));
+    if lock.try_lock().is_err() {
+        fail("test: another --repeat runs in this checkout: wait for it, or run this one from another worktree");
+    }
     let mut sides = vec![Side { name: "this".into(), build: o.build.clone() }];
     if let Some(a) = &o.against {
         sides.push(Side { name: "against".into(), build: Some(against(layout, game, a, o.exclusive)) });
