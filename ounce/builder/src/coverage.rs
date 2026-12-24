@@ -486,7 +486,7 @@ mod tests {
         let run = Profile::from([("hos_replace_a_lbl".to_string(), true), ("gsys::A::F".to_string(), true), ("gsys::A::G".to_string(), true), ("nn::vfx::B::H".to_string(), false)]);
         let counts = BTreeMap::from([("a_lbl".to_string(), [2, 0, 1, 0]), ("c_lbl".to_string(), [0, 0, 0, 3])]);
         assert_eq!(twin_line("  a_lbl: DIFFERS (2 same, 0 rounding, 1 differ, 0 failed)"), Some(("a_lbl".into(), [2, 0, 1, 0])));
-        assert_eq!(twin_line("  GPU call 3: game x"), None);
+        assert_eq!(twin_line("  x0+0x8: 1 bytes: game 05"), None);
         let (txt, tsv) = report(&ports, &[("kokiri".into(), run)], &counts, &[]);
         assert!(tsv.contains("1\ta_lbl\treplace\tgsys::A::F\tlibs/include/gsys/gsys_A.h\tyes\tkokiri\tyes\tdiffers\n"), "{tsv}");
         assert!(tsv.contains("\tgsys::A::G\tlibs/include/gsys/gsys_A.h\tyes\tkokiri\tno\tnot sampled\n"), "{tsv}");

@@ -78,46 +78,14 @@ void HostField(GuestContext* p) {   // (d: a field libs keeps a host value in)
     Right(p);
     o.d = 0x1234;
 }
-// (the GPU: a call stood in for, with a command buffer, a count, a float and a pointer to a local)
-constexpr hrhost::twin::Arg kDraw[] = {hrhost::twin::Arg::Ptr, hrhost::twin::Arg::I32, hrhost::twin::Arg::F32, hrhost::twin::Arg::Ptr};
-void Draw(GuestContext* p, uint64_t count, float width, uint64_t local) {
-    Context& c = Of(p);
-    const Context saved = c;
-    c.x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x200;
-    c.x[1] = count | 0xdead00000000ull;   // (the upper half of a 32-bit argument: not compared)
-    std::memcpy(c.v[0], &width, 4);
-    c.x[2] = local;
-    const uint64_t r = hrhost::twin::StandIn("nvnDraw", kDraw, 4, p);
-    c = saved;
-    ObjectOf(p).d = unsigned(r >> 8);   // (the stand-in's result: the same on both sides)
+// (the GPU: a side that reaches it fails, before anything it would have done)
+void ReachesTheGpu(GuestContext* p) {
+    Right(p);
+    hrhost::twin::RefuseGpu("nvnDraw");
 }
-void GameGpu(GuestContext* p) {
-    const uint64_t local = Of(p).x[31] - 32;   // (the guest stack)
+void GameReachesTheGpu(GuestContext* p) {
     Game(p);
-    Of(p).x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x100;
-    Draw(p, 3, 1.5f, local);
-    Draw(p, 4, 2.0f, local);
-    Of(p).x[0] = 7;
-}
-void PortGpu(GuestContext* p, uint64_t secondCount, bool second) {
-    uint64_t local[4] = {};   // (the host stack)
-    Right(p);
-    Of(p).x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x100;
-    Draw(p, 3, 1.5f, reinterpret_cast<uint64_t>(local));
-    if (second) Draw(p, secondCount, 2.0f, reinterpret_cast<uint64_t>(local));
-    Of(p).x[0] = 7;
-}
-void GpuRight(GuestContext* p) { PortGpu(p, 4, true); }
-void GpuWrongCount(GuestContext* p) { PortGpu(p, 5, true); }
-void GpuMissing(GuestContext* p) { PortGpu(p, 4, false); }
-void GpuExtra(GuestContext* p) {   // (one call more, between the two: one difference, not a shift of the second)
-    uint64_t local[4] = {};
-    Right(p);
-    Of(p).x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x100;
-    Draw(p, 3, 1.5f, reinterpret_cast<uint64_t>(local));
-    Draw(p, 7, 1.5f, reinterpret_cast<uint64_t>(local));
-    Draw(p, 4, 2.0f, reinterpret_cast<uint64_t>(local));
-    Of(p).x[0] = 7;
+    hrhost::twin::RefuseGpu("nvnDraw");
 }
 void CallsTheOs(GuestContext* p) {
     Right(p);
@@ -199,8 +167,7 @@ int main() {
         void (*pGame)(GuestContext*) = Game;
     } cases[] = {{"right", Right}, {"wrong_field", WrongField}, {"wrong_result", WrongResult}, {"rounding", Rounding},
                  {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
-                 {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
-                 {"gpu_missing", GpuMissing, GameGpu}, {"gpu_extra", GpuExtra, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
+                 {"gpu_port", ReachesTheGpu}, {"gpu_game", Right, GameReachesTheGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
                  {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees},
                  {"stale_sp", PortReadsArg, GameReadsArg}, {"stack_args", PortReadsStack, GameReadsStack}, {"shared_right", PortReadsBack, GameReadsBack},
                  {"shared_wrong", PortReadsBackWrong, GameReadsBack}};

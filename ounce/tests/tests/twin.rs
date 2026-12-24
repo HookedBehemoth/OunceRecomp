@@ -21,7 +21,7 @@ fn reports() -> std::collections::BTreeMap<String, String> {
 }
 
 /// A right port is the same; a wrong field, a wrong result and a global the port leaves alone differ, named by where
-/// they are; one ulp is rounding; one GPU call more is one difference; a host-side field is left out but named; a system call or a fault fails; a range
+/// they are; one ulp is rounding; a side that reaches the GPU fails, and says so; a host-side field is left out but named; a system call or a fault fails; a range
 /// unmapped in part is protected where it is mapped; memory both free is the same, freed by one side only a difference;
 /// memory shared with the GPU is each side's own, from the same bytes; the parent's memory is never written
 #[test]
@@ -45,14 +45,10 @@ fn a_wrong_port_is_caught() {
     assert!(h.starts_with("same\nhost_field call 1: same") && h.contains("  host-side x0+0xc: 4 bytes (d: the host's): not compared"), "{h}");
     let hw = get("host_field_wrong");
     assert!(hw.starts_with("differs\n") && hw.contains("  x0+0x8: 1 bytes") && !hw.contains("host-side"), "{hw}");
-    let gr = get("gpu_right");
-    assert!(gr.starts_with("same\ngpu_right call 1: same (2 pages by the game, 2 by the port; 2 GPU calls by the game, 2 by the port)"), "{gr}");
-    let gw = get("gpu_wrong_count");
-    assert!(gw.starts_with("differs\n") && gw.contains("0 runs, 0 bytes, GPU calls") && gw.contains("  GPU call 2: game nvnDraw(0x") && gw.contains(", 4, 2, 0x") && gw.contains(", 5, 2, 0x") && gw.contains(" (a local))"), "{gw}");
-    let gm = get("gpu_missing");
-    assert!(gm.starts_with("differs\n") && gm.contains("  GPU call 2: game nvnDraw(") && gm.contains(", port none"), "{gm}");
-    let ge = get("gpu_extra");
-    assert!(ge.contains("GPU calls (") && ge.contains("  GPU call (the port's 2): game none, port nvnDraw(") && !ge.contains("  GPU call 2"), "{ge}");
+    let gp = get("gpu_port");
+    assert!(gp.starts_with("failed\n") && gp.contains("gpu_port call 1: failed: the port reaches the GPU (nvnDraw): ounce twin compares no function"), "{gp}");
+    let gg = get("gpu_game");
+    assert!(gg.starts_with("failed\n") && gg.contains("gpu_game call 1: failed: the game's body reaches the GPU (nvnDraw)"), "{gg}");
     // (the game's body on a stack of its own: an argument below the context's SP is the caller's, not the body's frame)
     let st = get("stale_sp");
     assert!(st.starts_with("same\nstale_sp call 1: same"), "{st}");

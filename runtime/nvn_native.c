@@ -1672,8 +1672,10 @@ NV(nvnCommandBufferSetDebugLabel) {}
 
 /* A command libs records (libs/src/gfx/gfx_CommandBuffer.cpp): the bytes it takes in the console's command memory
    counted (agl sizes and splits its command memory by GetCommandMemoryUsed); the command buffer's open renderer List*,
-   NULL: none. */
+   NULL: none. nvn_cmd_hook: called before each command (a twin's child refuses them: hrhost/twin.cpp); NULL: none */
+void (*nvn_cmd_hook)(void);
 void *nvn_cmd_record(nvn_cmd *o, uint64_t hw_bytes) {
+    if (__builtin_expect(nvn_cmd_hook != NULL, 0)) nvn_cmd_hook();
     o->hw_used += hw_bytes;
     return cmd_host(o)->dl;
 }
@@ -1750,6 +1752,7 @@ NV(nvnCommandBufferIsRecording) { RET(CB(P(0))->recording != 0); }
 /* the lists of n handles called by the open list; their console bytes counted */
 void nvn_cmd_call(nvn_cmd *o, int n, const uint64_t *h) {
     void *users[64];
+    if (__builtin_expect(nvn_cmd_hook != NULL, 0)) nvn_cmd_hook();
     cmd_rec *r = cmd_host(o);
     for (int i = 0; i < n; i += 64) {
         uint32_t k = 0;
@@ -3127,6 +3130,10 @@ static const nvn_impl impls[] = {
 enum { UNIMPL_MAX = 0x800 };
 static const char *unimpl_name[UNIMPL_MAX];
 __attribute__((noreturn)) static void unimplemented(Ctx *c, int i) {
+    /* (a twin's child says that a game's body reaches the GPU: hrhost/twin.cpp) */
+    static HosProc proc;
+    proc.name = unimpl_name[i];
+    if (hos_proc_hook) hos_proc_hook(&proc, c);
     die("the game called NVN %s, which is not implemented (x0 %#llx x1 %#llx x2 %#llx)", unimpl_name[i],
         (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2]);
     __builtin_unreachable();
@@ -3144,7 +3151,7 @@ UNIMPL_ALL(UNIMPL_FN)
 static const A64Fn unimpl_fn[UNIMPL_MAX] = {UNIMPL_ALL(UNIMPL_PTR)};
 
 /* (hostcall.stats, tracing, hostcall.slow or debug.twin: every proc through its counted entry, nc_<name>; a twin's
-   child stands in for the GPU through hos_proc_hook: docs/twin.md. A coverage build sets the hook before the game
+   child refuses the GPU's through hos_proc_hook: docs/twin.md. A coverage build sets the hook before the game
    starts, to count the procs' call sites: hrhost/coverage.cpp) */
 static int procs_counted(void) {
     static int on = -1;

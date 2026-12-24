@@ -60,8 +60,8 @@ On the calling thread, synchronously, at the call:
    the call put on the stack, the bytes the inventory's `stack` column gives, are copied to the top of the body's
    stack, where it reads them; the port reads them at the call's SP.) It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
    and exits. The two sides so start from one state, the host's memory too: the runtime's books of the guest's memory
-   (a region the body frees with `nn::os::FreeAddressRegion` is free for the port again), libs' statics, the stand-ins'
-   counts. Nothing is put back between them.
+   (a region the body frees with `nn::os::FreeAddressRegion` is free for the port again), libs' statics).
+   Nothing is put back between them.
 4. The child runs libs' port (`hos_port_<label>`, the normal entry) the same way.
 5. It compares, page by page over the pages either wrote, the game's bytes with the port's, and the result registers;
    writes what it found to memory it shares with the parent; and exits. A page that one side wrote and then unmapped
@@ -76,35 +76,29 @@ GPU or the files the game has open.
 
 ### The GPU
 
-The functions that draw reach the GPU through NVN's procs (`runtime/nvn_native.c`), the game's body and libs' port
-alike (libs' through `nvn_ProcList.h`). With `debug.twin` set, the proc table hands out each proc's counted entry, which
-asks `hos_proc_hook` first (`runtime/patch.h`). In the child, `hrhost/twin.cpp` sets that hook and stands in for the GPU
-the same way for both sides:
+A twin compares no function that makes GPU calls. libs records a command with a call of the renderer's
+([architecture](direct/architecture.md)), the game's body with an NVN proc that the host no longer has, so the two make
+nothing that could be compared, and a function that reaches the GPU fails its sample instead of passing on its memory
+alone:
 
-- A proc that only reads or writes the guest's own objects runs as it is: the getters (`Get`, `Is`), the builders'
-  procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like), `nvnMemoryPoolMap` and
-  `nvnBufferMap`. An `Initialize` or `Finalize` never does.
-- Any other proc (recording, submitting, uploading, creating) is not made. The child keeps its name and arguments, and
-  the call returns the stand-in's result: the same for the n-th call of either side, nonzero, so a returned bool is
-  true and a handle is stored the same way.
-- After both ran, the two sides' calls are aligned as a diff aligns lines (the shortest edit script; two calls alike
-  when they are the same or rounding), so a call one side makes and the other does not is one difference, not a shift
-  of every call after it. A run of one side's calls against a run of the other's pairs up in order (a changed call).
-  A proc of another name, a missing one, or an argument that differs is a difference (`GPU call 3: game
-  nvnCommandBufferBindTexture(...), port ...`, numbered by the game's calls, with `(the port's 4)` where the port's
-  number is another, and `GPU call (the port's 4): game none, port ...` for a call of the port's only), a float
-  argument 2 ulps or fewer from the other's is rounding. The arguments are the ones `nvn_ProcList.h` declares, a
-  32-bit integer its low 4 bytes; a proc libs never calls is compared by its name and `x0` alone. Past 2048
-  differences the calls are compared in order. The stand-in's result is that of the n-th call of its side, so after
-  a call one side makes alone, the two sides' results (handles, say) are another's.
-- A proc for a debugger only (`...DebugLabel`, `...DebugGroup...`, `...DebugMarker...`) is not made and not kept: the game
-  names objects that libs leaves unnamed.
-- A pointer argument is compared as an address: what it points to is not read. Two pointers into stacks (the game's
-  locals on its body's stack, the port's on the host's) count as the same.
+~~~
+blocks_bind call 1: failed: the game's body reaches the GPU (nvnCommandBufferBindUniformBuffer): ounce twin compares no function that records or submits GPU work (docs/twin.md)
+~~~
 
-What the renderer would have done (its own state, the commands it records) is not run and not compared: the twin checks
-what the function asked of the GPU, not how the renderer carried it out. A call that reaches the renderer some other way
-(its functions called by name: `gpu_*`, `rx_nvn_*`) still makes its system call and stops the child.
+In the child (`hrhost/twin.cpp`):
+
+- `nvn_cmd_hook` (`runtime/nvn_native.c`) refuses each command that libs records or list that it calls.
+- `hos_proc_hook` (`runtime/patch.h`: with `debug.twin` set, the proc table hands out each proc's counted entry, which
+  asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
+  submitting, uploading, creating.
+- A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
+  builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like),
+  `nvnMemoryPoolMap` and `nvnBufferMap`. An `Initialize` or `Finalize` never does.
+- A proc for a debugger only (`...DebugLabel`, `...DebugGroup...`, `...DebugMarker...`) is not made.
+
+Some other call into the renderer still makes its system call and stops the child. Check a port that draws with
+`ounce check` ([dlist.md](dlist.md)) against the commit before it: the frames' commands must be the same. The part of it
+that computes is comparable when it is a function of its own.
 
 ## What counts as a difference
 
@@ -134,48 +128,12 @@ and the comment beside it must say so.
 Differences a twin run reports that are not a port's mistake, each with what shows it. They stay reported: the twin
 has no way to leave them out.
 
-- `tera_normalmap_resource_draw`: the game makes 168 GPU calls, the port 152, and the binds of the levels below the
-  first name other samplers. `texture_mip_chain_draw`'s sampler on its stack leaves its description's byte +0x25
-  (`agl::SamplerDesc::unk25`, padding) unwritten (the stores at 0x809f1474..0x809f1478 skip it), and the sampler
-  pool's hash (`SamplerDesc::GetHash`, CRC32C of the first 0x26 bytes) takes it in. In the game's body the byte is
-  what its own frames left there, byte 5 of a host pointer (0x7e or 0x7f, as the run's addresses begin 0x7e.. or
-  0x7f..); a pointer of the console's (addresses below 2^39) has 0 there, as the port's zeroed description has. So
-  the body misses the samplers the port registered (the same description but that byte) and registers one per level:
-  `nvnSamplerInitialize` and `nvnSamplerPoolRegisterSampler` more each, 16 for 8 levels. The levels' LODs, filters
-  and draws are the same. Besides, the game draws the first level through the terrain system's per-core context
-  (`f_809f3900`, `f_809f2c40`'s sampler at +0xaa0, `f_809f2f10`) and keeps the heights' sampler and view registered
-  there until the next draw takes the context; libs draws it with a target and a sampler on the stack and gives them
-  back at its end (a sampler's or a view's references differ by one). The GPU calls of the first level are the same.
-- `texdata_copy_to_buffer`: 5 bytes at `x0+0x538` (the render manager's immediate list +0x38, the holder recording into
-  it). `terrain_read_texels` and `terrain_write_texels` on a copy path leave the same 5 bytes of the copy list (the
-  render manager's +0x990 list +0x38, reported as a host address). Both sides record the copy through a `DrawHolder` on their stack and leave the list naming it after the call
-  (`gfx_immediate_end` does not clear it, in the game as in libs): the game's body's stack address against the
-  port's host stack address. The GPU calls (17) and every other byte are the same.
-- `shape_list_vertex_driver`, `shape_list_build_draw`: 4 or 5 bytes at a list's +0x38
-  (`agl::lyr::CommandList::pHolder`): a slot's vertex list (reported as `x0+0x28->+0x38` or as the list's address)
-  and, for `shape_list_build_draw`, each LOD's record at `[x0+0x638]` (often reported as `x0+0x780`: the records lie
-  behind the resource). Each list records through a `DrawHolder` on the caller's stack and keeps naming it after the
-  call (the holder's destructor does not clear it, in the game as in libs): the game's body's stack address against the
-  port's host stack address. The GPU calls (9 to 20 a sample in kokiri) and every other byte are the same.
-- `movie_renderer_copy_frame`: the frame's draw (the renderer's virtual function +0x18, `movie_renderer_draw_plain`, the
-  game's in both) describes its sampler on its stack and leaves byte +0x25 (`agl::SamplerDesc::unk25`) unwritten, as
-  `texture_mip_chain_draw` does (above): it is what the caller's frames left there, the game's body's or the port's. On
-  the threads where the two differ (in trail_warps, sead::MainThread's calls) the port's description misses the
-  sampler pool's and registers one more (`nvnSamplerInitialize`, `nvnSamplerPoolRegisterSampler`), and later binds
-  that one's handle. The copies, the textures and the other GPU calls are the same; kokiri's 5 samples are the same.
-  `movie_renderer_init` cannot be sampled: the game's body makes the system call of a memory pool's creation.
 - `vfx_system_swap`: the game's body swaps the context's GPU heaps through their virtual function +0x20 (the heaps
   of `f_81277610` and `f_81277620`), but the heaps are libs' `DefaultMemoryPoolHeap`, a C++ class of the host's
   with the host's virtual table. The body leaves the heap's page unwritten; the port's
   `DefaultMemoryPoolHeap::Swap` locks the heap's mutex, whose word (`x0+0x600->+0x1b8`) so differs. Whether game
   code that libs leaves to the game reaches these virtual functions is not settled: the two getters have 11 more
   callers, most not replaced themselves.
-- `foliage_culling_wait_draw`, `foliage_placement_wait_draw`: in the depth pass inside a render job, the game's body makes
-  `nvnCommandBufferWaitEvent` and `nvnCommandBufferBarrier` (0x28) on the job's command buffer; the port asks
-  `agl::JobWork` first (`ListEvent::Wait`, `KeepBarrier`), which keeps them for the list that calls the job, as
-  `job_sync.c`'s rows kept the game's own before: the port makes neither. Outside of a job the two are the same (4 of 6
-  samples in hyrule_field).
-
 Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
 field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), `x<n>+0x<field>->+0x<offset>`
 (one pointer away: the object a pointer in the argument's first 16 KiB names, read as the port left it), else the host
