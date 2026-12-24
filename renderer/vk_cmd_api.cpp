@@ -193,7 +193,6 @@ void exec_dispatch_compute_indirect(List* l, uint64_t addr) {
 
 // ---- Compact typed packet storage (load-time pre-recorded lists: l->packet; and debug.dlist's captured lists: l->dl) ----
 
-
 template <class T>
 void pkt_put(List* l, CmdKind kind, const T& rec) {
     if (!l->packet) return dlist_put(l, kind, &rec, sizeof rec, nullptr, 0);   // (debug.dlist: a captured list's record)
@@ -219,7 +218,6 @@ void pkt_put_var(List* l, CmdKind kind, const T& rec, const void* extra, size_t 
     if (extra_bytes && extra) std::memcpy(l->pkt.data() + at + sizeof h + sizeof rec, extra, extra_bytes);
     l->pkt_ops++;
 }
-
 
 // Sampled timer RAII guard matching the previous 1-in-16 TSC sampling
 struct CmdScope {

@@ -2128,7 +2128,6 @@ NV(nvnTextureGetSparseTileLayout) {
 NV(nvnQueueBuilderSetPrimaryQueue) {}
 NV(nvnQueueBuilderSetQueuePriority) {}
 
-
 NV(nvnTextureGetMemoryPool) { RETP(CTX(P(0))->pool); }
 NV(nvnTextureBuilderGetMemoryPool) { RETP(CTB(P(0))->pool); }
 NV(nvnBufferBuilderGetMemoryPool) { RETP(((const nvn_buffer_builder *)P(0))->pool); }
@@ -2141,7 +2140,6 @@ NV(nvnSamplerPoolGetMemoryPool) { RETP(((const nvn_dpool *)P(0))->pool); }
 NV(nvnSamplerPoolGetMemoryOffset) { RET((uint64_t)((const nvn_dpool *)P(0))->off); }
 NV(nvnSamplerPoolGetSize) { RET((uint32_t)((const nvn_dpool *)P(0))->n); }
 NV(nvnWindowGetNumTextures) { RET((uint32_t)((const nvn_win *)P(0))->ntex); }
-
 
 /* images share the texture pool's ids: the replay finds an image's texture as it finds a texture's */
 NV(nvnTexturePoolRegisterImage) { os_atomic_inc(&nvn_texture_registrations); rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
