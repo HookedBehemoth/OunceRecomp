@@ -36,8 +36,6 @@ struct Lock {
 
 }  // namespace
 
-/// The engine's tables of the agl texture formats (TextureFormat's index; image_symbols.h's, untyped there)
-
 u64 DynamicTexturePool::GetOffset() const {
     const detail::MemoryPoolHeap* pHeap = pPool->GetHeap();
     if (pHeap == nullptr) return 0;

@@ -1,10 +1,10 @@
-//! The IR (nx2/lift2/ir.py): typed SSA values in blocks, and the builder that keeps guest registers as SSA values.
+//! The IR: typed SSA values in blocks, and the builder that keeps guest registers as SSA values.
 //!
-//! Values and blocks live in per-function arenas and are named by index. A value's index is its number in the
-//! emitted text (`%v<n>`), so values are created in exactly the order ir.py creates them (constants and block
-//! parameters included). A block reads a guest register with `get`; the first read of a register the block has not
-//! written becomes a block parameter, and `finish` gives every predecessor the value it passes (Braun et al. without
-//! the trivial-phi removal).
+//! Values and blocks live in per-function arenas and are named by index. A value's index is its number in the emitted
+//! text (`%v<n>`), so values are created in exactly the order ir.py creates them (constants and block parameters
+//! included). A block reads a guest register with `get`; the first read of a register the block has not written becomes
+//! a block parameter, and `finish` gives every predecessor the value it passes (Braun et al. without the trivial-phi
+//! removal).
 
 use crate::ty::{Ty, I1, I64};
 use std::collections::HashMap;

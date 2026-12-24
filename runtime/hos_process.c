@@ -1,7 +1,6 @@
-/* The process around the guest (was mkw_glue.c): the 64-bit guest window's commit (a range check: the window is mapped
+/* The process around the guest: the 64-bit guest window's commit (a range check: the window is mapped
    whole), crash reports with the guest's state, the guest backtrace, stats_after, the Switch 2's counter
-   (CNTPCT_EL0), and stand-ins for the hooks of TOTKPort files not taken into runtime/ (its profiler's memory checkpoints,
-   its emulated GPU's submissions, a frame-step input filter). */
+   (CNTPCT_EL0), and functions that do nothing here (memory checkpoints, GPU submissions, a frame-step input filter). */
 #include "hos.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -161,7 +160,7 @@ void hos_debug_crash(int64_t present) {
     *(volatile int *)(uintptr_t)16 = 1;
 }
 
-/* (hos_prof.c's, for hos_fatal) the current thread's guest frame chain from x29 */
+/* (for hos_fatal) the current thread's guest frame chain from x29 */
 void hos_backtrace(void) {
     Ctx *c = hos_ctx();
     if (!c) return;
@@ -197,12 +196,11 @@ void hos_commit_init(void) {
 }
 
 /* ---- stand-ins --------------------------------------------------------------------------------------------- */
-void hos_mem_checkpoint(const char *what) { (void)what; }        /* (hos_prof.c: HOS_MEM_TIMELINE) */
+void hos_mem_checkpoint(const char *what) { (void)what; }        /* (a profiler's memory timeline) */
 uint64_t hos_frame_step_buttons(uint64_t buttons) { return buttons; }   /* (nn_vi.c) */
 /* (runtime) hos_sdl_pads, hos_sdl_rumble: runtime/media/pad_sdl.c (from TOTKPort) */
 
-/* TOTK's emulated GPU (gpu.c, its Maxwell command processor), which nvdrv.c and the debug commands call into: MKW
-   has none (its NVN2 calls go to nvn_native.c), so a submission is only counted. */
+/* nvdrv.c's GPU: there is none (the NVN calls go to nvn_native.c), so a submission is only counted. */
 int hos_gpu_async(void) { return 0; }
 void hos_gpu_submit(int channel_fd, const uint64_t *entries, uint32_t n) {
     static volatile int32_t seen;
@@ -214,7 +212,7 @@ void hos_gpu_queue_submit(int channel_fd, const uint64_t *entries, uint32_t n, i
     hos_gpu_submit(channel_fd, entries, n);
 }
 
-/* CNTPCT_EL0 at the Switch 2's 31.25 MHz (rt/a64_rt.c's default counts the Switch 1's 19.2 MHz). The SDK checks
+/* CNTPCT_EL0 at the Switch 2's 31.25 MHz (a64_rt.c's default counts the Switch 1's 19.2 MHz). The SDK checks
    nn::os::GetSystemTickFrequency against 31250000 at init and aborts otherwise. */
 uint64_t a64_cntpct_host(void) {
     static int64_t base;
@@ -226,6 +224,6 @@ uint64_t a64_cntpct_host(void) {
     return (uint64_t)(((unsigned __int128)(uint64_t)(os_now_ns() - base) * mult) >> 32);
 }
 
-void hos_host_thread_register_self(const char *name) {   /* (hos_prof.c: names for its stats; here the thread's name) */
+void hos_host_thread_register_self(const char *name) {   /* (the thread's name) */
     os_thread_set_name(os_thread_current(), name);
 }

@@ -1,14 +1,14 @@
-//! Whole-program summaries of the guest functions (nx2/lift2/summary.py, summarise_parallel): for every function,
-//! over the call graph's strongly connected components callees first, the registers it reads (inputs), may write
-//! (clobbers), writes on every path to a return (mustdef), preserves, returns to callers (results), whether it
-//! returns, its frame, and the reasons it is demoted to the generic entry. The rules and their reasons are summary.py's
-//! docstring; this is the same computation on dense data.
+//! Whole-program summaries of the guest functions: for every function, over the call graph's strongly connected
+//! components callees first, the registers it reads (inputs), may write (clobbers), writes on every path to a return
+//! (mustdef), preserves, returns to callers (results), whether it returns, its frame, and the reasons it is demoted to
+//! the generic entry. The rules and their reasons are summary.py's docstring; this is the same computation on dense
+//! data.
 //!
-//! Data: a function is its index in the sorted lifted entries (`FnId`); registers are u128 masks over `ir::Var`
-//! (the Python's `ir.VARS`, bit for bit). A function's control flow (`Flow`, summary.Func) is built again in each
-//! phase into a worker's reused buffers rather than kept for 17 M instructions. Each instruction's register use and
-//! definition comes from the semantic templates themselves, run on a scratch builder (summary.def_use), cached per
-//! worker by word. The fixed point runs level by level over the components' DAG, a level's components in parallel.
+//! Data: a function is its index in the sorted lifted entries (`FnId`); registers are u128 masks over `ir::Var` (the
+//! Python's `ir.VARS`, bit for bit). A function's control flow (`Flow`, summary.Func) is built again in each phase into
+//! a worker's reused buffers rather than kept for 17 M instructions. Each instruction's register use and definition
+//! comes from the semantic templates themselves, run on a scratch builder (summary.def_use), cached per worker by word.
+//! The fixed point runs level by level over the components' DAG, a level's components in parallel.
 
 use crate::export::{Func, GuestCalls, Hle, Meta, Part};
 use crate::plan::Plan;

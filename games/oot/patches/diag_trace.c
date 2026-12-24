@@ -413,7 +413,7 @@ static void cw_instances(uint64_t m, const char *name, uint64_t X) {
     }
     fflush(f);
 }
-/* (a DepthBufferEx DBX (re-deep.md request 5): h DBX+0x10, b DBX+0x13 (the current slot), w DBX+0x18 (the frame counter),
+/* (a DepthBufferEx DBX: h DBX+0x10, b DBX+0x13 (the current slot), w DBX+0x18 (the frame counter),
    and per result slot k < 2 (the buffer object DBX+0x2bb0 + 0x90 k, its memory [obj+0x18] + w[[[obj+0x10]]+4], as
    report_reader_a 0x80365f00 reads it at 0x80365fb4, 0x80365fec..0x80366004) the stamp w mem+0x1540; raw DBX+0..+0x40 and DBX+0x2cd0..+0x31c0, w DBX+0x37bc
    and +0x37c0 (GW, GH), and [DBX+0x2cd8] for 8 GW GH bytes, into cullwalk/<tag>_dbx_*.bin) */

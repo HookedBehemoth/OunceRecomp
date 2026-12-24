@@ -303,7 +303,7 @@ static uint32_t signal_address(uint64_t addr, uint32_t type, int32_t value, int3
 }
 
 /* Every thread waiting in the kernel's locks and condition variables, with the words they wait on (printed with the
-   thread stacks at HOS_EXIT_AFTER: who holds what in a hang). */
+   thread stacks: who holds what in a hang). */
 void hos_kernel_dump(void) {
     os_mutex_lock(&klock);
     hos_log("kernel: %d threads waiting", nwaiters);

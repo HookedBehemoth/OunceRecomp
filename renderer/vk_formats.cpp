@@ -1,7 +1,6 @@
-// NVN texture formats (renderer/api/nvn_api.h) as Vulkan formats, after nvn_pixel_format of the old renderer
-// (gpu/legacy/render/rx_nvn.cpp): the same NVN -> suyu pixel format table, each suyu format as its Vulkan one. An ASTC
-// format is the texture store's BC7 for it (ounce/tex/src/plan.rs astc_target; sRGB for sRGB), for a texture the game
-// loads and one it makes alike, so copies between them fit texel for texel.
+// NVN texture formats (renderer/api/nvn_api.h) as Vulkan formats. An ASTC format is the texture store's BC7 for it
+// (ounce/tex/src/plan.rs astc_target; sRGB for sRGB), for a texture the game loads and one it makes alike, so copies
+// between them fit texel for texel.
 #include "vk_image.h"
 
 #include <cstdio>

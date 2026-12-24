@@ -428,14 +428,14 @@ static void pads_read(uint64_t *buttons, int32_t stick[4]) {
     next_read = now + 2000000;
     uint64_t raw = 0;   /* (by position: 1 << HOS_PAD_*) */
     int32_t s[4] = {0};
-    {   /* every controller SDL knows (DualSense, DualShock 4, Switch Pro, ...: hos/pad_sdl.c) */
+    {   /* every controller SDL knows (DualSense, DualShock 4, Switch Pro, ...: media/pad_sdl.c) */
         int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
         static int was;
         const int n = hos_sdl_pads(&raw, s);
         if (n != was) hos_log("hid: %d controller%s through SDL", n, n == 1 ? "" : "s");
         was = n;
     }
-    /* Back and Start together open the Insert menu (gpu/legacy/vk/vk_menu.cpp, for pads whose Home button the system
+    /* Back and Start together open the Insert menu (for pads whose Home button the system
        keeps): they reach the game only one at a time */
     const uint64_t chord = 1ULL << HOS_PAD_BACK | 1ULL << HOS_PAD_START;
     if ((raw & chord) == chord) raw &= ~chord;

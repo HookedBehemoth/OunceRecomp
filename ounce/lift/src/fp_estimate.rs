@@ -1,7 +1,7 @@
-//! FRECPE and FRSQRTE inline (nx2/lift2/fp_estimate.py): the Arm ARM's FPRecipEstimate and FPRSqrtEstimate
-//! (FEAT_RPRES off), bit-exact, as LLVM IR helpers the lifted code calls per lane (sem/neon.rs estimate). The tables
-//! are computed from the pseudocode's RecipEstimate and RecipSqrtEstimate. The text is the Python's, line for line
-//! (its nested calls are written out in their evaluation order).
+//! FRECPE and FRSQRTE inline: the Arm ARM's FPRecipEstimate and FPRSqrtEstimate (FEAT_RPRES off), bit-exact, as LLVM IR
+//! helpers the lifted code calls per lane (sem/neon.rs estimate). The tables are computed from the pseudocode's
+//! RecipEstimate and RecipSqrtEstimate. The text is the Python's, line for line (its nested calls are written out in
+//! their evaluation order).
 
 /// offsetof(GuestContext, fpcr), third_party/a64-kit/rt/a64.h
 const FPCR_OFF: u32 = 0x320;

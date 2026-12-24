@@ -1,10 +1,9 @@
-// Late scheduling of a translated stage's SPIR-V: the translator's register-pressure pass (docs/direct/spv-late.md;
-// the cause in docs/direct/hang-fix.md, "The translator").
+// Late scheduling of a translated stage's SPIR-V: the translator's register-pressure pass (docs/direct/spv-late.md).
 //
-// The translator emits a stage in the native code's order, and the game's compiler loads early: a mesh stage that reads 112
-// rows of a probe table has all of them in registers before the first is used. RADV has 256 vector registers a thread; past
-// them ACO spills to scratch memory, and a mesh stage that spills lost the device on RX 6000 (the Hyrule Field hang). ACO does
-// not reorder instructions, so the order the translator emits decides the demand.
+// The translator emits a stage in the native code's order, and the game's compiler loads early: a mesh stage that reads
+// 112 rows of a probe table has all of them in registers before the first is used. RADV has 256 vector registers a
+// thread; past them ACO spills to scratch memory, and a mesh stage that spills lost the device on RX 6000 (the Hyrule
+// Field hang). ACO does not reorder instructions, so the order the translator emits decides the demand.
 //
 // The pass, block by block:
 //   - instructions with effects keep their order: stores, atomics, barriers, image reads and writes, mesh outputs, loads of
@@ -22,20 +21,21 @@
 //     by address may hold other values: a store or copy by address, any atomic, a barrier, a call of a function with effects;
 //   - a subgroup operation does not move in a module that can demote or end an invocation (its lanes would differ).
 // A block's new order is kept only when it holds fewer values at once than the order it had, by the pass's own count
-// (values held into and out of the block from the function's control flow), and a function is changed only when its worst
-// block then holds fewer: the count never rises in any block.
+// (values held into and out of the block from the function's control flow), and a function is changed only when its
+// worst block then holds fewer: the count never rises in any block.
 //
 // Into another block (the second step, only in a function that still holds `sink_peak` values after the first): an
-// instruction that only computes, or loads from uniform, input, push-constant or by-address memory, moves down into the one
-// other block that holds every use of its value (a phi's use is in the block the value comes from) when that block is not in
-// a loop its own block is outside of (it runs at most as often as before: never into a loop), holding its operands that far
-// costs fewer values than not holding its result, and, for a load by address, no instruction that may write by address lies
-// on any way between the two. So an instruction does go into a branch when all its uses are there. Subgroup operations and
-// calls never leave their block. The step is kept only when the function then holds fewer values than without it.
+// instruction that only computes, or loads from uniform, input, push-constant or by-address memory, moves down into the
+// one other block that holds every use of its value (a phi's use is in the block the value comes from) when that block
+// is not in a loop its own block is outside of (it runs at most as often as before: never into a loop), holding its
+// operands that far costs fewer values than not holding its result, and, for a load by address, no instruction that may
+// write by address lies on any way between the two. So an instruction does go into a branch when all its uses are
+// there. Subgroup operations and calls never leave their block. The step is kept only when the function then holds
+// fewer values than without it.
 //
-// The count is the pass's, not ACO's (it knows nothing of variables the driver turns into registers, of values the driver
-// keeps in scalar registers, or of what the driver's own scheduler does): tools/shaders/late_gate.py holds RADV's compile of
-// every stage against it.
+// The count is the pass's, not ACO's (it knows nothing of variables the driver turns into registers, of values the
+// driver keeps in scalar registers, or of what the driver's own scheduler does): tools/shaders/late_gate.py holds
+// RADV's compile of every stage against it.
 //
 // Values are not changed: the same instructions, in another order. The same input gives the same output (no order taken
 // from a hash table). Stands alone: no header of the back end.

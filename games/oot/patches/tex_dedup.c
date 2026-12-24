@@ -1,18 +1,17 @@
-/* (M6f) Game patch, direct mode only: textures the game loads with no data, its UnifyTex aliases.
+/* Game patch: textures the game loads with no data, its UnifyTex aliases.
 
    agl::TextureDataUnit loadImage_ (f_80798690, hooked in assets.c) copies a texture's bytes into its slot in the texture
    heap ([td+0x18]+0x10). A texture loaded with no data (src 0; Kokiri: Link's `Player_Child_Hairs_Alb` and 140 more) is an
    alias of System/Gfx/UnifyTex.Product.100.byml (5,186 names, 333 targets): f_807974f0 gives it a TextureDataUnit of its own
    that shares its target's slot and copies its target's BRTI, appends it to the target's alias chain (td+0x188 prev,
    td+0x190 next; the head, the target, has prev 0) and initializes its NVN texture over the target's storage
-   (docs/direct/texture-streaming.md). On the console, as in the frozen back end, it reads its target's texels.
+   (docs/direct/texture-streaming.md). On the console it reads its target's texels.
 
    The direct back end never reads texture storage, so it is told: the alias's target is read from the alias itself, the
    head of its chain, and handed over as GPU_ASSET_SAME with that texture's NVN object (the target is live and registered
-   while it has aliases). M4g guessed the target as "the last load with data at the same slot"; walking in Hyrule Field
-   that guess named textures the game had finalized and initialized again for other loads (M6f: 19 aliases as plain
-   images, ASTC placeholders among them). A load with no data that is no alias (no chain) stays
-   as before: a plain image, named by the back end. A log line for the first few, and every 100th. With debug.noassets nothing here runs. */
+   while it has aliases). The last load with data at the same slot is no answer: walking in Hyrule Field, the game had
+   finalized and initialized 19 such textures again for other loads. A load with no data that is no alias (no chain) is
+   a plain image, named by the back end. A log line for the first few, and every 100th. With debug.noassets nothing here runs. */
 #include "hos.h"
 #include "patches.h"
 #include <stdio.h>

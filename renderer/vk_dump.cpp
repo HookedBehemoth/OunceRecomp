@@ -1,5 +1,5 @@
-// The frame dump (vk_dump.h). The copies as gpu/legacy/vk/vk_dump.cpp makes them (a nearest blit of colour into a small
-// RGBA32 image of its numeric kind, depth copied as it is), the statistics line and the PNG as it writes them.
+// The frame dump (vk_dump.h): a nearest blit of colour into a small RGBA32 image of its numeric kind, depth copied as
+// it is, the statistics line and the PNG.
 
 #include <algorithm>
 #include <cmath>
@@ -158,7 +158,7 @@ void free_item(DumpItem* it) {
 
 uint8_t unit(float v) { return (uint8_t)std::clamp((int)std::lround(v * 255.0f), 0, 255); }
 
-bool write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h) {   // (stored deflate, as vk_replay.cpp's)
+bool write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h) {   // (stored deflate)
     auto crc = [](const uint8_t* p, size_t n, uint32_t c) {
         static uint32_t table[256];
         if (!table[1])
@@ -292,7 +292,7 @@ void write_item(DumpItem& it, int n_seq) {
     static const bool raw = dbg(SET_DBG_DUMPRAW);
     const char* png = std::strrchr(path, '/') + 1;
     char rawname[1024] = "";
-    if (raw) {   // (depth too, as the frozen back end's RX_VK_DUMP_RAW writes it: its value in R, G and B; integer
+    if (raw) {   // (depth too: its value in R, G and B; integer
                  // formats as their RGBA32 rows, .u32 / .s32)
         std::snprintf(rawname, sizeof rawname, "%s", png);
         std::snprintf(rawname + std::strlen(rawname) - 4, 5, it.kind == 1 ? ".u32" : it.kind == 2 ? ".s32" : ".f32");

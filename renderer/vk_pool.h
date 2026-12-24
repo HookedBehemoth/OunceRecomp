@@ -45,7 +45,7 @@ GPU_VK_M4B(GPU_VK_DECLARE)
 }
 #undef GPU_VK_DECLARE
 
-/// What the device gives M2b's draws (set at device creation)
+/// What the device gives the draws (set at device creation)
 struct DrawCaps {
     bool ok = false;               // (shader objects, the pools' set, dynamic state 3: the draws can be made)
     const char* why = "not asked";
@@ -60,7 +60,7 @@ struct DrawCaps {
 };
 extern DrawCaps caps;
 
-/// (vk_main.cpp create_device) the extensions M2b needs, its feature structures chained at *tail
+/// (vk_main.cpp create_device) the extensions the draws need, its feature structures chained at *tail
 void draw_device_extensions(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, void**& tail);
 /// (after vkGetPhysicalDeviceFeatures2) what the device has; features not to enable turned off; caps.why names the first
 /// requirement it misses

@@ -1,6 +1,5 @@
-//! Call-boundary records (nx2/lift2/bounds.py call_bounds, verify off): one per callee, from the summaries and the
-//! host's declarations, read by the lift (what stays in SSA across a BL, the trap after a call that never returns,
-//! the call's symbol).
+//! Call-boundary records: one per callee, from the summaries and the host's declarations, read by the lift (what stays
+//! in SSA across a BL, the trap after a call that never returns, the call's symbol).
 
 use crate::export::{Bound, BoundKind};
 use crate::ir::{Sym, ALL};

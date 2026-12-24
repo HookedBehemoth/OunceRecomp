@@ -16,21 +16,6 @@
 // The local (point / spot) depth shadows: the manager object that owns the lights and the casters' lists (the
 // pass_local_shadow object, also the model unit's "local depth shadow"), and one light of it. Every offset in a
 // comment is the engine's; unknown spans are reservedXXXX arrays.
-//
-// Replaces (the deleted whole-function ports):
-//   shadow/local_shadow_types.h        Vec4, LocalLightFlag, LightCamera, LightProjection, LocalShadowLight,
-//                                      LightPassListEntry, LightListEntry, ProgramOption, ResolveProgramSet,
-//                                      LocalManagerFlag, LocalShadowManager
-//   shadow/local_shadow_frame_types.h  LocalShadowLightWords (merged into LocalShadowLight), LocalShadowSourceFrame,
-//                                      CasterModelBounds, LocalShadowTargetWords, LocalShadowFrameRect
-//   shadow/local_shadow_entry.h        LocalLightSourceFlag, LocalShadowEntryInputs
-//   shadow/local_shadow_sources.h      (no types: the words are in LocalShadowLight / LocalShadowManager)
-//   shadow/local_shadow_pass.h         LocalShadowPassConstants (LocalShadowPassKeyWords), LocalShadowMainCamera, ResolveTargetSize,
-//                                      LocalShadowBlock (the blend state is agl::DrawState)
-//   shadow/light_camera.h              LightCameraConstants (the guest comparisons become virtual calls)
-//   model/unit_draw.h                  model::LocalDepthShadow, LdsLightSlot, LdsLightList
-//   model/scene_b08_shapes.h           model::LocalLight, LocalLightFlag, LdsCamera, kDepthShadowEnabled
-//   env/types.h, env/rendering_mode.h  env::LocalDepthShadow (the scene's [+0xba8] / [+0xcc0] words)
 
 namespace agl {
 struct DrawHolder;

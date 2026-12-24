@@ -1,9 +1,8 @@
-//! The host's patch declarations, read from its C source (nx2/lift2/patch_scan.py; runtime/patch.h says how each is
-//! written): a token scanner of a fixed grammar (comments, literals, line continuations, nested parentheses; no C
-//! parser), the declarations' grammar and cross-checks, each error with file:line exactly as the Python side words
-//! it; the rows they make (probes.Value, probes.At) resolved to their functions over the plan with the lift's checks
-//! (probes.resolve, errors); the HLE'd functions' declared effects (host_effects); the PATCH_FUNCs against the plan
-//! (check_funcs).
+//! The host's patch declarations, read from its C source (runtime/patch.h says how each is written): a token scanner of
+//! a fixed grammar (comments, literals, line continuations, nested parentheses; no C parser), the declarations' grammar
+//! and cross-checks, each error with file:line exactly as the Python side words it; the rows they make (probes.Value,
+//! probes.At) resolved to their functions over the plan with the lift's checks (probes.resolve, errors); the HLE'd
+//! functions' declared effects (host_effects); the PATCH_FUNCs against the plan (check_funcs).
 
 use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

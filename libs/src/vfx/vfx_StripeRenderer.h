@@ -318,6 +318,4 @@ static_assert(NN_OFFSETOF(StripeCRenderer, maxPointCount) == 0x288);
 static_assert(NN_OFFSETOF(StripeCRenderer, endStripe) == 0x298);
 static_assert(NN_OFFSETOF(StripeCRenderer, lastMatrix) == 0x2a0);
 
-/// Binds what a stripe's draw needs but its vertices (f_81297ea0, f_812a0360, f_812a5f20)
-
 }  // namespace nn::vfx

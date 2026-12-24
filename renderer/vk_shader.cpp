@@ -1,12 +1,9 @@
-// Programs to shader objects (vk_shader.h). Lifted from gpu/legacy/vk/vk_shader.cpp (the code's reading and lowering, Env, the
-// profile, the graphics translation, the key, the cache's record format) with its switches as the constants
-// the frozen back end runs with (RX_VK_DESC_HEAP_BDA=2: storage buffers by address, wide), and from vk_shader_object.cpp
-// so_make (the shader objects). What differs (docs/direct/shader-contract.md, "What a draw provides"): uniform buffers are
-// read through device addresses (an address table in the frame arena, each stage's part's address pushed), not ring
-// descriptors; textures, images and samplers are the pools' set's entries (vk_pool.h), written at registration and indexed
-// by the handle the shader reads; a stage is translated from its code alone (no draw state reaches Env), so it can be
-// translated before its first draw.
-// The caches beside the executable (docs/direct/shader-contract.md, "The caches"):
+// Programs to shader objects (vk_shader.h). What a draw provides (docs/direct/shader-contract.md): uniform buffers are
+// read through device addresses (an address table in the frame arena, each stage's part's address pushed), storage
+// buffers by address; textures, images and samplers are the pools' set's entries (vk_pool.h), written at registration
+// and indexed by the handle the shader reads; a stage is translated from its code alone (no draw state reaches Env), so
+// it can be translated before its first draw. The caches beside the executable (docs/direct/shader-contract.md, "The
+// caches"):
 // - ounce_renderer_programs.bin: translated variants by code pair (vk_cache_file.h; their interface, constants and driver
 //   binaries' keys, no SPIR-V: a variant whose binaries the driver lacks is translated again). Stamped by the translation's code only
 //   (OUNCE_RENDERER_SHADER_STAMP, renderer/meson/shader_stamp.py: the translator, the compiler and flags that build it,
@@ -186,7 +183,7 @@ const Shader::ProgramHeader& header_of(const uint8_t* sph) { return *reinterpret
 // ---- the bound textures' answers (vk_shader.cpp texture_answer, canonical_answer) ----
 uint8_t live_answer(uint32_t handle) {
     const uint8_t a = pool_answer(handle & 0xFFFFF);
-    return a == 0xFF ? (uint8_t)Shader::TextureType::Color2D : a;   // (not registered: what the frozen back end answers)
+    return a == 0xFF ? (uint8_t)Shader::TextureType::Color2D : a;   // (not registered)
 }
 uint8_t canonical(uint8_t type, bool dim_fixed, uint8_t desc_type, bool depth_float) {
     const uint8_t dim = type & 0x7f;
@@ -291,7 +288,7 @@ Shader::Profile make_profile() {
         Settings::values.shader_loop_safety_count = (u32)std::atoi(v);
         logf("direct: loopcap: loops end after %u trips (a diagnosis)", Settings::values.shader_loop_safety_count);
     }
-    {   // (the translation's per-GPU settings, as gpu/legacy/vk/vk_coopmat.cpp coopmat_init sets them on this card: in the stamp)
+    {   // (the translation's per-GPU settings: in the stamp)
         using namespace Shader::Backend::SPIRV;
         frag_nan_guard = true;
         position_invariant = dev.props.vendorID != 0x10DE;
@@ -369,7 +366,7 @@ struct Translation {
 };
 std::unique_ptr<Translation> translate(Env& env, bool one_exit = false) {
     auto t = std::make_unique<Translation>();
-    // (a mesh program gets one exit: its counts are set there, as the frozen back end translates it)
+    // (a mesh program gets one exit: its counts are set there)
     Shader::Ampere::Flow::CFG cfg{env, t->flow_blocks, one_exit};
     t->program = Shader::Ampere::TranslateProgram(t->insts, t->blocks, env, cfg, host_info());
     return t;
@@ -1148,7 +1145,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
             frt.fragment_inputs_pushed = true;   // (its inputs are what it loads; what the stage before writes is the draw's data)
             frt.previous_stage_stores.mask.set();
             for (int i = 0; i < 8; i++) frt.color_output_types[i] = static_cast<Shader::AttributeType>(color_types[i]);
-            uint32_t float_targets = 0;   // (the frozen back end's NaN guard of float targets, on by default)
+            uint32_t float_targets = 0;   // (the NaN guard of float targets)
             for (int i = 0; i < 8; i++)
                 if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
             if (fs_probed(fsc->key)) fs_probe_apply(fs->program, fsc->key, vsc.key, color_types);

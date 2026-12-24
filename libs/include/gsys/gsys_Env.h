@@ -1322,7 +1322,7 @@ struct EnvSunViewRecord {
 static_assert(NN_OFFSETOF(EnvSunViewRecord, flags) == 0xe);
 static_assert(sizeof(EnvSunViewRecord) == 0x10);
 
-// ---- Rendering mode & banc shadow settings (env/rendering_mode.h) -----------
+// ---- Rendering mode & banc shadow settings -----------
 //
 // ApplySceneRenderingMode runs when bit 1 of the scene's render flags is set (libs/docs/gsys-shadows.md "Rendering
 // mode"): from the rendering mode it resets the sun shadow quality, gates the cascades, sets the skies' ground colour,
@@ -3228,7 +3228,7 @@ void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0);
 void ApplySceneBancShadowSetting(RmScene* pScene);
 void ApplySceneRenderingMode(RmScene* pScene);
 
-// ---- Shadow cascade light basis (shadow/cascade_light_basis.h) --------------
+// ---- Shadow cascade light basis --------------
 
 struct CascadeFitState {
     f32 view[12] = {};  // +0x00

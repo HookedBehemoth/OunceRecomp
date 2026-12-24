@@ -1,5 +1,5 @@
-//! One partition's IR text (nx2/lift2/game.py lift_part, verify off): its functions, the PATCH_FUNC stubs, the
-//! setjmp owners' sjcall_ stubs and the code-pointer-sites trailer.
+//! One partition's IR text: its functions, the PATCH_FUNC stubs, the setjmp owners' sjcall_ stubs and the
+//! code-pointer-sites trailer.
 
 use crate::bounds::Records;
 use crate::build::{build, scope, Prog, Scratch};

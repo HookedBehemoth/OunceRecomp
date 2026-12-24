@@ -1,7 +1,6 @@
-// The NVN state of a list:
-// what the emitted ops set, in the layout the translator's questions and the driver banks are read from. A list starts
-// from NVN's defaults (it inherits nothing from the list before it: jobs-state.md A); the recording thread's alone.
-// The generation counters say what changed since a draw last read it (vk_draw.cpp keeps its copies by them).
+// The NVN state of a list: what the emitted ops set, in the layout the translator's questions and the driver banks are
+// read from. A list starts from NVN's defaults (it inherits nothing from the list before it); the recording thread's
+// alone. The generation counters say what changed since a draw last read it (vk_draw.cpp keeps its copies by them).
 #pragma once
 
 #include <cstdint>
@@ -98,7 +97,7 @@ void state_set_rasterizer_discard(DState& s, bool enable);
 void state_set_render_enable(DState& s, bool enable);
 void state_set_render_enable_conditional(DState& s);
 /// A driver bank word (c0 / c2) as the NVN driver lays it out for the graphics stage (shader-contract.md section 2,
-/// "Banks"; vk_bank.cpp driver_bank_word)
+/// "Banks")
 uint32_t bank_word(const DState& s, int bank, int stage, uint32_t offset);
 /// The first n bytes of a graphics stage's driver bank (c0, c2) or root table (kRootBank). A stage the list pushed no
 /// constants for has the console's blit block there, for a render area of w x h (shader-contract.md, "Banks")

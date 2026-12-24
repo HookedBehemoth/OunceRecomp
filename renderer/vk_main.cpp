@@ -1,6 +1,5 @@
-// The direct back end's start: libvulkan, the instance, the device (one graphics and compute
-// queue), and the functions the host calls (renderer/api/vk_api.h, rx_nvn.h). Cut down from
-// gpu/legacy/vk/vk_main.cpp: no start-up screen, menu, upscalers, vendor hooks or switches.
+// The direct back end's start: libvulkan, the instance, the device (one graphics and compute queue), and the functions
+// the host calls (renderer/api/vk_api.h, rx_nvn.h).
 
 #include <cstdarg>
 #include <cstdio>
@@ -305,7 +304,7 @@ extern "C" void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
 extern "C" void gpu_texture_cached(const void* t, int cached) {   // 
     hsd::image_texture_cached((const nvn_tex*)t, cached != 0);
 }
-// (the transient pool, docs/direct/transient-pool.md: games/oot/patches/rt_slots.c's calls)
+// (the transient pool, docs/direct/transient-pool.md)
 extern "C" int gpu_transient_pool(uint64_t lo, uint64_t hi) {
     return hsd::image_pool_range(lo, hi) ? 1 : 0;
 }
@@ -379,7 +378,7 @@ extern "C" int renderer_init(void) {
     marks_init();            // (debug.marks; after the draws' functions are loaded)
     pstats_init(caps.mesh_queries);   // (debug.pstats=<present>)
     passtime_init();
-    logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end (M2b: targets, passes, present, vertex and fragment draws)", dev.props.deviceName,
+    logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end", dev.props.deviceName,
          VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);
     return 1;
 }

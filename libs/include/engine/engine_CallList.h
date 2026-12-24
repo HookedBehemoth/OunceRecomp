@@ -251,7 +251,7 @@
     ENGINE_ADDRESS(pLayerListMemoryCallback) /* the layer lists' command buffers' memory callback (code that returns) */ \
     ENGINE_ADDRESS(pFrameSubmit) /* submit_waiting_and_handle: the frame's submit delegate's function (the same) */
 
-// Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
+// Addresses in the game's image that its global offset table holds, one a line
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \
     ENGINE_SLOT(pDrawShapeItem) \
     ENGINE_SLOT(pDrawInstancedItem) \

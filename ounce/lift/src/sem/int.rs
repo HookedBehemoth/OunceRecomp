@@ -1,5 +1,5 @@
-//! Integer instruction semantics (nx2/lift2/sem_int.py): one template per family of encodings. Values are created in
-//! the Python's order (its argument evaluation order), so the value numbers match.
+//! Integer instruction semantics: one template per family of encodings. Values are created in the Python's order (its
+//! argument evaluation order), so the value numbers match.
 
 use crate::ir::{x, BinOp, Builder, Call, Callee, Cmp, Op, ValueId, FC, FLAGS, FN, FV, FZ, SP};
 use crate::ty::{Ty, I1, I128, I16, I32, I64, I8};

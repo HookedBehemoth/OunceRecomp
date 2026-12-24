@@ -1,6 +1,6 @@
-//! The plan (nx2/lift2/game.py write_plan, partitions; nx2/lift2/code_ptrs.py): which discovered body each function is
-//! lifted with (scope's refusals become a trap at the entry, after the reachable() retry), the hot set, the partitions,
-//! the code-pointer targets, sites and census, and each lifted function's records as the lift reads them.
+//! The plan: which discovered body each function is lifted with (scope's refusals become a trap at the entry, after the
+//! reachable() retry), the hot set, the partitions, the code-pointer targets, sites and census, and each lifted
+//! function's records as the lift reads them.
 
 use crate::build::target;
 use crate::discover::Discovery;

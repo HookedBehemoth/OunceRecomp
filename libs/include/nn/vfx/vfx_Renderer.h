@@ -696,8 +696,6 @@ void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const ResourceArray<Text
 /// All but the program, the mesh and what the modules and the callbacks bind. false: no room for the view's block
 bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
 
-/// vfx_particle_renderer_draw
-
 struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(ParticleRenderer, m_pParticleRotate) == 0x1a0);
     static_assert(NN_OFFSETOF(ParticleRenderer, m_ScaleAttribute) == 0x1d0);

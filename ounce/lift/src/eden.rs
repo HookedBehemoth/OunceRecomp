@@ -1,7 +1,6 @@
-//! The guest image built from the exefs (nx2/image.py EdenImage over a64-kit hos/nx_image.py, as nx2/lift.py
-//! --standalone builds it): rtld, main, subsdk*, sdk back to back from 0x80000000 (Eden's layout, ASLR 0), relocated,
-//! every import bound (a hook at an HLE'd symbol's definition, a trampoline for an unresolved one), and the entry
-//! candidates, symbol names and the image.json facts. And standalone.hle_set: which symbols are HLE'd or stubbed.
+//! The guest image built from the exefs: rtld, main, subsdk*, sdk back to back from 0x80000000 (Eden's layout, ASLR 0),
+//! relocated, every import bound (a hook at an HLE'd symbol's definition, a trampoline for an unresolved one), and the
+//! entry candidates, symbol names and the image.json facts. And standalone.hle_set: which symbols are HLE'd or stubbed.
 
 use crate::image::{Hook, Image, Module, Segment};
 use crate::nso::{Nso, RelType, DT_FINI, DT_INIT, DT_INIT_ARRAY, DT_INIT_ARRAYSZ, STB_WEAK, STT_FUNC};

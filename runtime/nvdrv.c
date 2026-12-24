@@ -6,7 +6,7 @@
 
      /dev/nvmap            memory handles; the backing memory is the game's own (guest addresses)
      /dev/nvhost-as-gpu    the GPU's virtual address space: GPU VA -> guest address mappings
-     /dev/nvhost-gpu       channels: GPFIFO submissions run on the GPU (hos/gpu.c) as they are made, so a
+     /dev/nvhost-gpu       channels: GPFIFO submissions are only counted (hos_process.c), so a
                            submission's fence has passed by the time the ioctl returns
      /dev/nvhost-ctrl      sync points and their events
      /dev/nvhost-ctrl-gpu  Tegra X1 (GM20B) characteristics, zcull/zbc, TPC masks, GPU time
@@ -41,14 +41,12 @@ static const struct { const char *path; int type; } devices[] = {
     {"/dev/nvhost-dbg-gpu", DEV_OTHER}, {"/dev/nvsched-ctrl", DEV_OTHER}};
 
 /* ---- sync points: 192 counters. syncpt is the value the GPU reached, syncpt_max the value the work submitted so far
-   will reach (the fences handed out). With the GPU thread (default; HOS_GPU_SYNC=1: synchronous, they move together)
-   submissions run on it (hos/gpu.c) and sync points advance when they finish; waits block, and events are signalled
-   then. ------------------------------------------------------------------------------------------------------- */
+   will reach (the fences handed out). There is no GPU thread (hos_gpu_async 0), so the two move together. ---- */
 #define SYNCPTS 192
 static volatile uint32_t syncpt[SYNCPTS], syncpt_max[SYNCPTS];
 static os_mutex sync_lock = OS_MUTEX_INIT;
 static os_cond sync_cv = OS_COND_INIT;
-int hos_gpu_async(void);                                         /* gpu.c */
+int hos_gpu_async(void);                                         /* hos_process.c */
 static uint64_t ctrl_events[64];   /* user event id -> the SystemEventType the game queried for it */
 static uint8_t ctrl_early[64];     /* a fence on that event passed before the game queried the event: signal it then */
 /* event waits that had not passed: signal the slot's event when the sync point reaches the value */
@@ -117,8 +115,8 @@ static uint64_t va_alloc(uint64_t size, uint64_t align) {
     return va;
 }
 
-/* (mkw-recomp) The memory pools one by one, as {guest start, size} pairs (at most max; the count is returned), and a
-   number that changes with them: the Vulkan back end imports each pool as host memory (gpu/legacy/vk/vk_memory.cpp) */
+/* The memory pools one by one, as {guest start, size} pairs (at most max; the count is returned), and a
+   number that changes with them */
 int hos_gpu_pools(uint64_t (*out)[2], int max) {
     LOCK();
     int n = 0;
@@ -184,10 +182,10 @@ uint8_t *hos_gpu_ptr(uint64_t va, uint64_t *avail) {
     return p;
 }
 
-/* The GPU (hos/gpu.c) executes every GPFIFO submission: entries are { u64: GPU VA of a command list (bits 0-39),
+/* Every GPFIFO submission (hos_process.c): entries are { u64: GPU VA of a command list (bits 0-39),
    words (42-62) }. */
 void hos_gpu_submit(int channel_fd, const uint64_t *entries, uint32_t n);
-/* the same on the GPU thread (HOS_GPU_ASYNC): then two increments of sync point incr_id (unless -1) */
+/* the same, then two increments of sync point incr_id (unless -1) */
 void hos_gpu_queue_submit(int channel_fd, const uint64_t *entries, uint32_t n, int incr_id);
 void hos_gpu_syncpt_incr(uint32_t id) {
     id %= SYNCPTS;

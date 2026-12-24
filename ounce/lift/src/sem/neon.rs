@@ -1,6 +1,6 @@
-//! Advanced SIMD (NEON) semantics (nx2/lift2/sem_neon.py): templates for enc_neon's table, lane-generic over the
-//! arrangements; scalar forms use the same operations on scalar types. Values are created in the Python's order
-//! (its argument evaluation order), so the value numbers match. Raw `b.op` where the Python calls b.op (no folding).
+//! Advanced SIMD (NEON) semantics: templates for enc_neon's table, lane-generic over the arrangements; scalar forms use
+//! the same operations on scalar types. Values are created in the Python's order (its argument evaluation order), so
+//! the value numbers match. Raw `b.op` where the Python calls b.op (no folding).
 
 use crate::ir::{BinOp, Builder, Call, Callee, CastOp, Op, ValueId};
 use crate::sem::fp::{fbin, fconst, fma, fsqrt, intr, llcall, to_int, vread, vwrite};

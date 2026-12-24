@@ -1,5 +1,5 @@
-//! The cryptographic extension's semantics (nx2/lift2/sem_crypto.py): AES through AES-NI, SHA1/SHA256 lane by lane on
-//! 32-bit values. Values are created in the Python's order.
+//! The cryptographic extension's semantics: AES through AES-NI, SHA1/SHA256 lane by lane on 32-bit values. Values are
+//! created in the Python's order.
 
 use crate::ir::{BinOp, Builder, Callee, ValueId};
 use crate::sem::fp::{llcall, vread, vwrite};

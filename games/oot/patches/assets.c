@@ -1,6 +1,4 @@
-/* The host's side of prepared assets for the direct back end (the hooks are
-   the ones traced in work/assets/native/asset-path.md 3.4 and 7.3, on branch agent/assets1). Direct mode only
-   (debug.noassets turns every patch here off, for a before/after).
+/* The host's side of prepared assets for the direct back end (debug.noassets turns every patch here off, for a before/after).
 
    The store: prepared=<folder> (default the game folder's prepared/, which every ounce build makes): <folder>/tex is
    the texture store the back end maps (gpu_assets_open).

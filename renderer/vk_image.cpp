@@ -1,7 +1,5 @@
-// Images of NVN textures (vk_image.h). Lifted from gpu/legacy/vk/vk_texture.cpp (texture_key, create's usage and flags,
-// format_class, linear_twin, widened) and gpu/legacy/vk/vk_xfer.cpp (resolve), without its cache's uploads, decoders, eviction,
-// sparse images and pools. An image made is initialized at once on the making thread's upload: moved to GENERAL and,
-// for an uncompressed one, cleared to zero (an asset's content is not set here).
+// Images of NVN textures (vk_image.h). An image made is initialized at once on the making thread's upload: moved to
+// GENERAL and, for an uncompressed one, cleared to zero (an asset's content is not set here).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -86,7 +84,7 @@ std::vector<Image*> dying;   // (refs 0: destroyed by image_sweep)
 constexpr int64_t kHeldBytes = 256ll << 20;
 int64_t held_bytes = 0;
 // The transient pool (vk_image.h, docs/direct/transient-pool.md): the range of storage addresses the host named
-// (games/oot/patches/rt_slots.c's slots), its images, and the slot sizes the host told (images_mu; on, lo and hi are set once before
+// (libs/src/agl/agl_DynamicTexturePlaces.cpp), its images, and the slot sizes the host told (images_mu; on, lo and hi are set once before
 // the first texture in the range is initialized).
 struct Pool {
     std::atomic<bool> on{false};
@@ -121,7 +119,7 @@ void asset_key(const AssetDesc& d, Key& k) {
     k.cls = kAssetClass;
 }
 
-/// The table's key of an NVN texture (as vk_texture.cpp texture_key): K_NONE a buffer texture or no storage; K_ASSET an
+/// The table's key of an NVN texture: K_NONE a buffer texture or no storage; K_ASSET an
 /// asset texture (d: its record's image); K_ASSET_MISS an asset texture with no record (the placeholder)
 int key_of(const nvn_tex* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& bpb, AssetRef* ar = nullptr, AssetDesc* ad = nullptr) {
     if (!t || !t->gpu || t->d.target == NVN_TEXTURE_TARGET_BUFFER) return K_NONE;
@@ -533,7 +531,7 @@ namespace {
 /// im takes its range of the pool (images_mu held exclusively): nothing if it is the owner; else every owner of memory it
 /// overlaps stops being one (its content is undefined from here), and im is discarded and cleared on this thread's
 /// upload, which is sent at once: after every list sent before, before every list sent later. The host's slots never
-/// give a range to another target while lists that use the last one may be unsent (games/oot/patches/rt_slots.c); an owner claimed
+/// give a range to another target while lists that use the last one may be unsent (libs/src/agl/agl_DynamicTexturePlaces.cpp); an owner claimed
 /// within kPoolInUse presents that loses its range is a strict event
 void claim(Image* im, const char* how) {
     const uint64_t now = present_count();

@@ -1,11 +1,11 @@
-// Programs: NVN programs through Eden's
-// translator (linked from the frozen back end's objects, unchanged) to shader objects on the pools' set (vk_pool.h).
+// Programs: NVN programs through Eden's translator to shader objects on the pools' set (vk_pool.h).
 //
-// A program is a slot found by its NVN serial in a table read without a lock. Its stages' code is read and lowered when the
-// game sets them (nvnProgramSetShaders), on a worker; the variants kept in the direct back end's own cache file for those
-// stages are made then too. A stage is translated from its code alone: what else it reads (vertex formats, what the stage
-// before writes) is the draw's push data. A draw finds its variant by the stages' code and the colour types it writes, and
-// checks its bound textures against the translation; a miss skips the draw (counted) and queues the translation on a worker. Variants are only ever added (a list per slot, prepended), so a draw reads them without a
+// A program is a slot found by its NVN serial in a table read without a lock. Its stages' code is read and lowered when
+// the game sets them (nvnProgramSetShaders), on a worker; the variants kept in the direct back end's own cache file for
+// those stages are made then too. A stage is translated from its code alone: what else it reads (vertex formats, what
+// the stage before writes) is the draw's push data. A draw finds its variant by the stages' code and the colour types
+// it writes, and checks its bound textures against the translation; a miss skips the draw (counted) and queues the
+// translation on a worker. Variants are only ever added (a list per slot, prepended), so a draw reads them without a
 // lock.
 #pragma once
 

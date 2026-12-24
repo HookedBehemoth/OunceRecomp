@@ -3,9 +3,9 @@
    1-6: the game's load-time lists (the list's load kind) are libs' (engine::LoadListKind): 1 the vertex lists, 2 the
    LOD draws, 3 the binding caches (SetupShapeItem::RecordBindingCaches), 4 a binding cache measured
    (ShapeResource::CalcBindingCacheSize), 5 and 6 the measuring copies of 1 and 2; 16 JOB (f_80084de0, the render-job recorder), 17 LAYER (f_8006cd60, an
-   agl::lyr layer's list; f_8007ad40; f_8007b520, a layer job's too: 5 a frame, never called, M1 run), 18 GATE
-   (the gate primary: libs' agl::PrimaryQueue::BeginPrimaryGate names it), 19 COMPUTE (f_806650d0, an async-compute list), 20 HEAD (f_80665980, a queue's head,
-   command-lists.md), 21 IMMEDIATE (a one-shot list the game submits itself and waits for: agl_cmdbuf_begin's other
+   agl::lyr layer's list; f_8007ad40; f_8007b520, a layer job's too: 5 a frame, never called), 18 GATE
+   (the gate primary: libs' agl::PrimaryQueue::BeginPrimaryGate names it), 19 COMPUTE (f_806650d0, an async-compute list), 20 HEAD (f_80665980, a queue's head),
+   21 IMMEDIATE (a one-shot list the game submits itself and waits for: agl_cmdbuf_begin's other
    callers, the save picture's copy f_80bd22b0 (libs' now: RenderManager::BeginImmediate names it), the immediate context's begin f_834bb830; f_812bd720, the begin of the effect noise upload: vfx_curl_noise_staging submits and finishes it).
    f_804581b0 is shared, so its callers name the kind at their call, not a row inside it. */
 #include "patches.h"

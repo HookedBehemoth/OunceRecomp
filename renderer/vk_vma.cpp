@@ -1,5 +1,5 @@
-// Images and buffers in Vulkan Memory Allocator's blocks (v3.3.0, OUNCE_VMA_HEADERS), cut down from gpu/legacy/vk/vk_vma.cpp:
-// device-local images, host-visible buffers (staging, dumps). Its Vulkan functions come from vkGetInstanceProcAddr.
+// Images and buffers in Vulkan Memory Allocator's blocks (v3.3.0, OUNCE_VMA_HEADERS): device-local images, host-visible
+// buffers (staging, dumps). Its Vulkan functions come from vkGetInstanceProcAddr.
 #define VMA_IMPLEMENTATION
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
@@ -88,7 +88,7 @@ void mem_image_free(VkImage image, Mem* mem) {
 }
 
 // ---- the transient pool (docs/direct/transient-pool.md) ----
-// Device memory for the game's transient render targets (games/oot/patches/rt_slots.c's slot range), in blocks of
+// Device memory for the game's transient render targets (libs/src/agl/agl_DynamicTexturePlaces.cpp's slot range), in blocks of
 // GPU_TRANSIENT_BLOCK of the range, each its own vkAllocateMemory outside VMA's blocks (nothing else may land in them), made
 // when the first image is bound in it and kept: the host places its slots inside one block each and fills the blocks it
 // has before it takes a new one, so the memory follows the targets' working set, not the whole range. A target's image is

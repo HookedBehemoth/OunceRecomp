@@ -1,5 +1,5 @@
-//! FP scalar semantics and vector/FP register loads and stores (nx2/lift2/sem_fp.py): templates for enc_fp's table,
-//! and the FP operations sem/neon.rs shares. Values are created in the Python's order (value numbers match).
+//! FP scalar semantics and vector/FP register loads and stores: templates for enc_fp's table, and the FP operations
+//! sem/neon.rs shares. Values are created in the Python's order (value numbers match).
 
 use crate::ir::{vreg, BinOp, Builder, Call, Callee, CastOp, Cmp, Op, ValueId};
 use crate::sem::int::{cond, extend, getx, set_nzcv, setx, store, sx};

@@ -1,6 +1,6 @@
 /* Horizon OS layer, native host: process start and boot.
 
-   What rtld and nn::init::Start do on hardware (see ports/zelda-totk/PORT.md, "How the game starts"), done here:
+   What rtld and nn::init::Start do on hardware, done here:
    map the guest window, load the relocated image (nx_image.py already linked it), make this host thread the
    guest main thread, run every module's DT_INIT in rtld's order (the SDK crt's _init: TLS registration with musl,
    then the module's constructors), then nninitStartup and nnMain.

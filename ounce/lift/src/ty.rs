@@ -1,5 +1,5 @@
 //! IR types: integers of any width up to 128 ("i1" .. "i128", "i33" for carries), FP scalars, the guest V register
-//! (v128, LLVM <2 x i64>) and lane-typed vectors reached from it by bitcast (nx2/lift2/ir.py).
+//! (v128, LLVM <2 x i64>) and lane-typed vectors reached from it by bitcast.
 
 use std::fmt;
 

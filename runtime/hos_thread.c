@@ -85,7 +85,7 @@ int hos_cores(void) { return nn_os_thread_cores(); }
    caller, counted for hos_thread_dump). OoT's sead thread entry (0x834a2e50) keeps a one-core thread's number + 1 in
    a TLS slot at its start, and 324 call sites read that slot, falling back to asking (166 of them index a six-entry
    per-core array: `cmp w0, #6`, core 6 and up sharing core 0's entry). So a one-core thread asks once, at its start,
-   and uses that number from then on: work/assets/native/cores.md */
+   and uses that number from then on */
 int hos_current_core(uint64_t lr) {
     HosThread *t = cur;
     if (!t) return 0;
@@ -195,7 +195,7 @@ void hos_thread_fp_log(long long present) {
             c ? (unsigned long long)c->fpcr : 0ULL, _mm_getcsr(), c ? hos_fp_mxcsr(c->fpcr) | (_mm_getcsr() & 0x3Fu) : 0u);
 }
 
-/* HOS_FP_REPORT=1 (debugging): the FPCR / FPSR of the busiest game threads, with the thread stats */
+/* The FPCR / FPSR of the busiest game threads, with the thread stats */
 int hos_thread_fp_report(char *out, int cap) {
     int len = 0;
     os_rwlock_lock_shared(&threads_lock);
@@ -268,7 +268,7 @@ static void thread_main(void *p) {
     if (!f) hos_fatal(c, "thread %s: entry %#llx is not a function", t->name, (unsigned long long)a64_guest_of(t->entry));
     a64_fpcr_sync(c);   /* (MXCSR from the guest FPCR: a new host thread may inherit its creator's) */
     if (hos_trace) hos_log("thread start: entry %#llx arg %#llx", (unsigned long long)a64_guest_of(t->entry), (unsigned long long)t->arg);
-    /* What the SDK's own thread entry does before the thread function (see build.py thread_hooks): nnmusl's start
+    /* What the SDK's own thread entry does before the thread function: nnmusl's start
        hook gives the thread its TLS (thread pointer with the DTV at TP+8, every module's TLS block) and leaves the
        thread pointer at TLR+0x1F0. Without it every thread would share one DTV, and so every thread_local. */
     uint64_t hook = hos_thread_start_hook ? IMG64(hos_thread_start_hook) : 0;

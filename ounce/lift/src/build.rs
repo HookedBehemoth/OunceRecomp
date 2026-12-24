@@ -1,5 +1,4 @@
-//! A guest function -> IR (nx2/lift2/build_ir.py: scope, build, omit_stores, cycle_edges), and the patch rows'
-//! lowering (nx2/lift2/probes.py Value.lower, At.post).
+//! A guest function -> IR, and the patch rows' lowering.
 
 use crate::bounds::Records;
 use crate::export::{AtArg, AtRow, Bound, Func, Mode, Reg, ValueArg, ValueRow};
@@ -688,7 +687,7 @@ pub fn cycle_edges(f: &Function, state: &mut Vec<u8>, stack: &mut Vec<(BlockId, 
     out.retain(|b| std::mem::replace(&mut state[b.0 as usize], 3) != 3);
 }
 
-// ---- patch rows (nx2/lift2/probes.py)
+// ---- patch rows
 
 /// sem_fp.vread: V register n as ty
 pub fn vread(b: &mut Builder, n: u32, ty: Ty) -> ValueId {

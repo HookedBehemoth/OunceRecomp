@@ -1,7 +1,5 @@
-// A draw (vk_draw.h). The state's conversion is gpu/legacy/vk/vk_draw.cpp's (dynamic_state, so_state, so_bind, push_bytes,
-// topology, target_write_mask; vertex_fetch is ours: every attribute fetched as UINT, the vertex stage converts it) and the calls gpu/legacy/vk/eng_job.cpp's (on_draw), without the replay's diff caches
-// (each command buffer sets everything once: RADV inherits no dynamic state) and without its special cases (the shadow and
-// cascade depth biases, the EQ bias, footprints: plan rule 8).
+// A draw (vk_draw.h). Every vertex attribute is fetched as UINT, and the vertex stage converts it. Each command buffer
+// sets all its state once: RADV inherits no dynamic state.
 #include <string>
 #include <algorithm>
 #include <bit>
@@ -96,7 +94,7 @@ VkDeviceAddress window_table_address = 0, null_window = 0, zero_address = 0;
 VkBuffer zero_buffer = VK_NULL_HANDLE;
 // (the table's shape is the translator's, bda_emit.h: an entry per 64 KB granule of the guest's 512 GB window, each the
 // distance from its guest addresses to their device addresses; the null window's entry; the split granules' page entries;
-// the check words. The claims' regions fill their granules and pages, vk_claims.cpp)
+// the check words)
 constexpr uint32_t kTableShift = 16, kEntries = 1u << (39 - kTableShift), kSplitFirst = kEntries + 8, kSplits = 1u << 16;
 constexpr uint32_t kTableBytes = 8 * (kSplitFirst + 16 * kSplits) + 128;
 
@@ -112,7 +110,7 @@ const char* const kReasons[R_COUNT] = {
     "rendering disabled", "a topology Vulkan lacks", "quads (indices made on the CPU)", "no program bound in the list",
     "program not read yet", "program not vertex + fragment", "variant being translated", "variant does not translate",
     "step A cannot draw the variant", "a vertex buffer not in a region", "the index buffer not in a region", "8-bit indices",
-    "a uniform buffer not in a region", "the frame arena full", "resolved in a job list (no command buffer: M3)",
+    "a uniform buffer not in a region", "the frame arena full", "resolved in a job list (no command buffer)",
     "resolved in a load-time list", "resolved in an unclassified list", "of the drawn: indirect", "of the drawn: mesh, direct",
     "of the drawn: mesh, indirect", "a draw kind its program has no stage for", "indirect arguments or count not in a region",
     "mesh argument records closer than 12 bytes",
@@ -704,7 +702,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
     if (!b.addr) return a = zero_address, R_DRAWN;
     const uint64_t size = std::max<uint64_t>(b.size, 16);
     // (a program that may read past the bound range reads the guest memory after it through the address, where Maxwell reads
-    // zeros; counted. M4a settled it by evidence: of 316 such bindings in Kokiri 314 are dynamically indexed
+    // zeros; counted. Of 316 such bindings in Kokiri 314 are dynamically indexed
     // arrays (Eden's 64 KB used size) and 2 a vertex stage's constant offsets to 688 B on 192 bound, and zeros there instead
     // (debug.uboclamp) change no pass beyond run noise: the translator's interface stays the address alone, no bound)
     static const bool clamp = dbg(SET_DBG_UBOCLAMP);   // (a diagnosis: reads past the bound range give zeros, through a copy)
@@ -1900,7 +1898,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
                                                                   ind ? nargs : (uint32_t)dc.count,
                                                                   ind ? 0 : (uint32_t)std::max(1, dc.instances), gated))
                                     : ~0u;   // (debug.pstats)
-    if (ind) {   // (the game's records are VkDrawIndirectCommand / VkDrawIndexedIndirectCommand: fallbacks.md 2a)
+    if (ind) {   // (the game's records are VkDrawIndirectCommand / VkDrawIndexedIndirectCommand)
         if (indexed) {
             if (cntb) vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride);
             else vkCmdDrawIndexedIndirect(cb, ab, ao, nargs, stride);

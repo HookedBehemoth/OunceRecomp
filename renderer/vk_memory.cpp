@@ -528,7 +528,7 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
                      kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, l ? (unsigned long long)l->info.lr : 0ull);
             return nullptr;
         }
-        // (any other use of a virtual pool's range: render-target storage, the host's images, Stage 4. Not served:
+        // (any other use of a virtual pool's range: render-target storage, the host's images. Not served:
         // counted, named in the log, a strict event)
         if (st_image_uses.fetch_add(1, std::memory_order_relaxed) < 8)
             logf("direct: memory: %s use of %#llx+%#llx: render-target storage, no buffer (list lr %#llx)", kUseNames[use],

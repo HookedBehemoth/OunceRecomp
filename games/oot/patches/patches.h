@@ -4,34 +4,33 @@
 #include "renderer.h"
 #include "game_hooks.h"
 
-/* determinism.c : MurmurHash3_x86_32 (also GameData's member hashes, seed 0) */
+/* determinism.c: MurmurHash3_x86_32 (also GameData's member hashes, seed 0) */
 uint32_t murmur3_32(const char *key, size_t len, uint32_t seed);
-/* assets.c : the host's asset patches are on (direct mode, and not debug.noassets) */
+/* assets.c: the host's asset patches are on (direct mode, and not debug.noassets) */
 int assets_on(void);
 #include "nvn_texels.h"
-/* tex_dedup.c (M6f, game patch): a load with no data, td its agl::TextureDataUnit: when it is a UnifyTex alias, its
+/* tex_dedup.c: a load with no data, td its agl::TextureDataUnit: when it is a UnifyTex alias, its
    target's NVN texture as an GPU_ASSET_SAME key (1); otherwise 0 */
 int tex_alias(uint64_t td, gpu_asset_key *k);
-/* texdata.c : agl::TextureDataMgr's texture events */
+/* texdata.c: agl::TextureDataMgr's texture events */
 void texdata_created(uint64_t td, int alias);
 const void *game_texture_moving(void);   /* (this thread's texture being moved by compaction, else NULL) */
 void texdata_line(char *out, size_t cap);
-/* nvnMemoryPoolInitialize (lr its return address): agl::TextureDataMgr's pool is named to the back end */
 /* nvn_native.c nvnTextureInitialize, after the back end made its image: terrain tiles given for its storage before it */
 extern volatile long assets_tiles_pending;
 extern volatile long assets_tilelog;   /* (debug.tilelog, a diagnosis) */
 void assets_texture_init(const void *nvn_texture);   /* (an nvn_tex) */
 void assets_pool_finalized(uint64_t gpu, uint64_t size);
-/* passes.c : the job recorder's entry in direct mode (eng_jobs.c): 1 = take the game's early return */
+/* The job recorder's entry (eng_jobs.c): 1 = take the game's early return */
 int passes_recorder(uint64_t key);
-/* patch_log.c : the game patches' counters, every 600 presents (nvn_native.c's present, direct mode) */
+/* patch_log.c: the game patches' counters, every 600 presents (nvn_native.c's present, direct mode) */
 void patches_frame(void);
 
-/* graphics.c : the local lights' shadow resolution scale (local_shadow_resolution: 0.5, 1, 2 or 4) */
+/* graphics.c: the local lights' shadow resolution scale (local_shadow_resolution: 0.5, 1, 2 or 4) */
 float oot_local_shadow_scale(void);
-/* determinism.c : debug.seed: at debug.blockdump's present, the fluids' update counts logged */
+/* determinism.c: debug.seed: at debug.blockdump's present, the fluids' update counts logged */
 void determinism_present(long long present);
 /* The slot of the sead::Random* the fluid draws from: `slot`, or with debug.seed its own */
 uint64_t determinism_fluid_slot(uint64_t slot, uint64_t fluid);
-/* rand_streams.c : debug.rand=actor: the actor streams' epoch at the anchor, their count logged at the dlist window's end */
+/* rand_streams.c: debug.rand=actor: the actor streams' epoch at the anchor, their count logged at the dlist window's end */
 void rand_present(long long present);

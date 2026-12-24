@@ -1,6 +1,4 @@
-// The pools' set and M2b's device part (vk_pool.h). The sampled view rules from gpu/legacy/vk/vk_texture.cpp texture_view
-// and the sampler from gpu/legacy/vk/vk_draw.cpp sampler_make, without their switches and without the shadow filter's PCF
-// (a picture change, not Vulkan's need: plan rule 8).
+// The pools' set and the draws' device part (vk_pool.h).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -217,7 +215,7 @@ bool sampled_view(const Image* im, const nvn_tex* t, const nvn_view* v, VkImageV
         vi.components = VkComponentMapping{};
     } else {
         const VkComponentMapping game{component(sw[0]), component(sw[1]), component(sw[2]), component(sw[3])};
-        static const bool unmapped = dbg(SET_DBG_NOCHANMAP);   // (a diagnosis: the game's swizzle alone, as before M4h)
+        static const bool unmapped = dbg(SET_DBG_NOCHANMAP);   // (a diagnosis: the game's swizzle alone)
         vi.components = unmapped ? game : image_swizzle(im, game);
         if (std::memcmp(&vi.components, &game, sizeof game)) st_remapped.fetch_add(1, std::memory_order_relaxed);
     }
@@ -557,7 +555,7 @@ void draw_device_created() {
     GPU_VK_M2B(GPU_VK_CHECK)
 #undef GPU_VK_CHECK
     if (!all) return fail("a device function is missing");
-    {   // (NVN's programs are written for 32 lanes: the stages the GPU can run at 32 are pinned there, gpu/legacy/vk/vk_main.cpp)
+    {   // (NVN's programs are written for 32 lanes: the stages the GPU can run at 32 are pinned there)
         VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
         VkPhysicalDeviceSubgroupSizeControlProperties sc{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
         sc.pNext = &drv;

@@ -1,15 +1,15 @@
-// A list's Vulkan commands at SetRenderTargets notes the targets; the
-// rendering is begun at the first draw, job call or call of a list that draws (the load-time draw lists) after it, so the clears between become its load ops; a clear after
-// that, or one with a scissor short of the whole area, is vkCmdClearAttachments. A barrier, a dispatch, a copy or a
-// texture clear ends the rendering (the targets stay set: the next draw begins it again, loading); the next
-// SetRenderTargets or the list's end ends the pass. A barrier, and the waits the console makes with none (vk_barrier.h),
-// wait for the list's next command and are recorded before it, merged into one pipeline barrier.
-// Everything is in VK_IMAGE_LAYOUT_GENERAL. Draws, dispatches, mesh draws and conditions are counted and skipped.
+// A list's passes. SetRenderTargets notes the targets; the rendering is begun at the first draw, job call or call of a
+// list that draws (the load-time draw lists) after it, so the clears between become its load ops; a clear after that,
+// or one with a scissor short of the whole area, is vkCmdClearAttachments. A barrier, a dispatch, a copy or a texture
+// clear ends the rendering (the targets stay set: the next draw begins it again, loading); the next SetRenderTargets or
+// the list's end ends the pass. A barrier, and the waits the console makes with none (vk_barrier.h), wait for the
+// list's next command and are recorded before it, merged into one pipeline barrier. Everything is in
+// VK_IMAGE_LAYOUT_GENERAL.
 //
-// Lists of the layer, gate, compute and queue-head kinds record into command buffers of their thread's slot
-// (vk_cmd.h). Job, load and unclassified lists record none at this stage (jobs as secondaries and packets are M3):
-// what they would have recorded is counted. A call of a list that has command buffers cuts the caller's: the rendering
-// is ended, the caller's buffer too, and the callee's buffers run between (vk_lists.cpp list_buffers).
+// Lists of the layer, gate, compute and queue-head kinds record into command buffers of their thread's slot (vk_cmd.h),
+// jobs into secondaries, load-time and unclassified lists into packets. A call of a list that has command buffers cuts
+// the caller's: the rendering is ended, the caller's buffer too, and the callee's buffers run between (vk_lists.cpp
+// list_buffers).
 
 #include <chrono>
 #include <mutex>
@@ -251,7 +251,7 @@ VkCommandBuffer cmd_raw(List* l) {
     return l->cur;
 }
 
-/// A pass with no target: its area, the viewport's (x + w, y + h), as the frozen back end's bare_targets
+/// A pass with no target: its area, the viewport's (x + w, y + h)
 /// (passtime) a copy, a texture clear or a task step recorded in the list's command buffer: its stamp
 void work_done(List* l, PassWhat what, uint32_t w, uint32_t h, uint64_t pass_key = 0) {
     PassLabel pl;
@@ -392,7 +392,7 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const nvn_view* con
         logf("%s", b);
     }
     if (!any) {   // (no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
-                  // NVN draws it and the frozen back end's bare_targets; a target set that has no image is counted apart, S_NO_IMAGE)
+                  // NVN draws it; a target set that has no image is counted apart, S_NO_IMAGE)
         count(S_EMPTY_RT);
         bool named = depth != nullptr;
         for (int i = 0; i < p.n; i++) named |= (colors && colors[i] != nullptr);
@@ -991,7 +991,7 @@ void pass_stats(char* out, size_t cap, double frames) {
 
 using namespace hsd;
 
-/// The job recorder's entry (games/oot/patches/passes.c): 1 the pass key's formats are known (the job records a secondary),
+/// The job recorder's entry (libs/src/ounce/ounce_Passes.cpp): 1 the pass key's formats are known (the job records a secondary),
 /// 0 not (the recorder takes the game's own early return; the layer list draws the pass inline)
 extern "C" int gpu_pass_known(uint64_t key) {
     const KeySlot* ks = key_slot(key, false);

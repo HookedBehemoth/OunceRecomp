@@ -60,9 +60,8 @@ void gpu_asset_pool(uint64_t lo, uint64_t hi);      /* the asset heap's pool (po
 /* texels from the CPU that no NVN call carries (game patches): an NVNcopyRegion of tex's level and first layer from
    src (row bytes, layer bytes; 0: packed); src NULL: none to give (the placeholder content, counted) */
 enum { GPU_TEXELS_TERRAIN = 1, GPU_TEXELS_GLYPH = 2, GPU_TEXELS_FILE = 3, GPU_TEXELS_TERRAIN_KEPT = 4, GPU_TEXELS_CPU = 5 };
-/* (FILE: a prepared file's linear texels, M4e. CPU: texels the game's code writes, handed over at the writer.
-   TERRAIN_KEPT : a tile's bytes the storage still holds, for a texture
-   initialized there again: taken only into an image nothing has written) */
+/* (FILE: a prepared file's linear texels. CPU: texels the game's code writes, handed over at the writer.
+   TERRAIN_KEPT: a tile's bytes the storage still holds, for a texture initialized there again: taken only into an image nothing has written) */
 void gpu_texels(uint32_t source, const void *tex, unsigned level, unsigned layer0, const void *region, const void *src,
                 uint64_t row, uint64_t img);
 
@@ -76,7 +75,7 @@ int  gpu_pass_known(uint64_t key);
 void gpu_measure(uint32_t presents);
 void gpu_pass_inline(void *list, uint64_t key);
 
-/* The transient pool (docs/direct/transient-pool.md; games/oot/patches/rt_slots.c). The game's transient render targets (agl's
+/* The transient pool (docs/direct/transient-pool.md). The game's transient render targets (agl's
    DynamicTextureAllocator) live in one range of storage addresses that the host names once, before the first texture is
    initialized in it: the back end allocates that many bytes of device memory then, and never again for these targets. A
    texture initialized in the range gets an image bound in that memory at its storage offset; images whose ranges overlap
@@ -121,7 +120,7 @@ typedef struct gpu_upscale_args {
 void gpu_upscale(void *list, const gpu_upscale_args *a);
 
 /* Shots of the presented frame: every `every` presents a 1280x720 PNG of what is shown, <dir>/vk_<present>.png (the
-   host's shots / shot_every, the frozen back end's names). Called once, before the renderer starts */
+   host's shots / shot_every). Called once, before the renderer starts */
 void gpu_shots(const char *dir, int every);
 /* The shots' anchor is reached (runtime/scenario.c: Link first in play with shots_from=in_play, the scenario's anchor
    command with shots_from=scenario): the shots count from the next present */

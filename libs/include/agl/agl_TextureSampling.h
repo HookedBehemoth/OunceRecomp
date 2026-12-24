@@ -96,8 +96,6 @@ static_assert(NN_OFFSETOF(TextureSamplerData, dirty) == 0xec);
 static_assert(NN_OFFSETOF(TextureSamplerData, samplerId) == 0xf2);
 static_assert(sizeof(TextureSamplerData) == 0xf8);
 
-// TargetData is unified with RenderTarget in agl_RenderTarget.h
-
 /// A level of a texture as an image a shader writes
 struct TextureImage : TextureData {
     u32 dirty = 0;      // +0xc0

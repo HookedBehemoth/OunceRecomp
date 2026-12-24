@@ -1,8 +1,7 @@
-// The window : each present blits the NVN window texture, with the host's crop, into the swapchain's next image
-// (letterboxed by renderer/api/vk_present_rect.h); with no window (headless) into an image of its own. The host's call is
-// noted and its GPU work runs in its queue's order (vk_sync.cpp): after every submission handed to that queue
-// before it. The swapchain as gpu/legacy/vk/vk_main.cpp makes it, without HDR, the
-// overlays' views or Reflex. Every 600 presents: the frame time and the counts of the other parts, one log line each.
+// The window: each present blits the NVN window texture, with the host's crop, into the swapchain's next image
+// (letterboxed by renderer/api/vk_present_rect.h); with no window (headless) into an image of its own. The host's call
+// is noted and its GPU work runs in its queue's order (vk_sync.cpp): after every submission handed to that queue before
+// it. Every 600 presents: the frame time and the counts of the other parts, one log line each.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -80,8 +79,7 @@ struct Frame {
     uint32_t shot_w = 0, shot_h = 0;   // (the waiting shot's size: the presented image's shape, its long side kShotMax)
 };
 
-// Shots of the presented frame (gpu_shots: the host's shots / shot_every, as the frozen back end reads
-// them): every Nth present the image presented (the swapchain's or the offscreen one, after the blit with the crop) is
+// Shots of the presented frame (gpu_shots: the host's shots / shot_every): every Nth present the image presented (the swapchain's or the offscreen one, after the blit with the crop) is
 // scaled into a 1280x720 RGBA8 image and copied into the frame slot's buffer; once that slot's fence has passed (three
 // presents later, where the present waits for it anyway) the pixels go to <dir>/vk_<present>.png on a thread of its own.
 // The image and the three buffers are made at the first shot; nothing is made or recorded when shots are off.

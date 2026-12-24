@@ -164,7 +164,7 @@ void hos_thread_wake(HosThread *t);
 /* ---- for host-side devices: guest events (nn_os_sync.c) */
 void hos_event_signal(uint64_t guest_event);
 
-/* ---- videos (movie_mf.c): a video file read as compressed samples or as decoded NV12 frames */
+/* ---- videos: a video file read as compressed samples or as decoded NV12 frames */
 typedef struct MovieReader MovieReader;
 MovieReader *movie_reader_open(const char *host_path, int decoded, int *width, int *height, int64_t *duration_us);
 /* compressed: the next sample into dst; its size, 0 at the end, -1 on an error or if it does not fit */

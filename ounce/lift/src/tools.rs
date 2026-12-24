@@ -1,7 +1,7 @@
-//! The patch tools and the per-function dump (nx2/patch.py and nx2/lift2/dump.py before them): what a patch site is,
-//! whether the host's declarations fit the plan and what each costs, and a function's guest code, IR and LLVM IR. Each
-//! runs the lift's analysis from the dump (session::Base, ~6 s) instead of reading a saved plan; nothing is written
-//! beside the lift. `scan` writes the host's declarations as the lift reads them, as JSON, for the host's tests.
+//! The patch tools and the per-function dump: what a patch site is, whether the host's declarations fit the plan and
+//! what each costs, and a function's guest code, IR and LLVM IR. Each runs the lift's analysis from the dump
+//! (session::Base, ~6 s) instead of reading a saved plan; nothing is written beside the lift. `scan` writes the host's
+//! declarations as the lift reads them, as JSON, for the host's tests.
 
 use ounce_lift::bounds::{Records, KEEP_ALL};
 use ounce_lift::build::target;

@@ -105,8 +105,6 @@ inline const ViewCamera& CameraOf(const ModelViewRecord& r) {
     return *r.pView->ppCameras[r.pMaterialSet->cameraIndex];
 }
 
-/// The buffer's element size aligned up to its alignment.
-
 inline u32 MergePassedBit(u32 o, u64 res, u32 bit) {
     const bool ne = res != 0 || (o & bit) != 0;
     return ne ? (o | bit) : (o & ~bit);

@@ -125,7 +125,7 @@ float hos_res_scale_at_boot(void) {
     if (!v) v = render_scales[setting_int(SET_RENDER_SCALE)];
     return v;
 }
-float hos_render_scale_chosen(void) { return render_scales[setting_int(SET_RENDER_SCALE)]; }   /* (hr_host.c: the Options rows) */
+float hos_render_scale_chosen(void) { return render_scales[setting_int(SET_RENDER_SCALE)]; }   /* (the Options rows) */
 /* the scale the 3D takes now (the chosen one, or the boot one while a larger choice waits for a restart) */
 static float render_scale_now(void) {
     const float want = hos_render_scale_chosen(), boot = hos_res_scale_at_boot();

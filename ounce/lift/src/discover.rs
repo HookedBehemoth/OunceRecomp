@@ -1,10 +1,10 @@
-//! Function discovery (nx2/lift2/discover.py): function bodies from the entries, jump tables (and those switched on
-//! their index), PLT stubs, setjmp owners and the split of very large functions.
+//! Function discovery: function bodies from the entries, jump tables (and those switched on their index), PLT stubs,
+//! setjmp owners and the split of very large functions.
 //!
-//! A function is an entry plus everything reachable from it without crossing another entry. What a jump table
-//! resolves to depends on the tables known (another switch's edges reach the table's constants), so the tables are
-//! found in rounds against the tables of the round before, to a fixed point (Discovery::discover): the walks and
-//! the resolutions of a round read only that round's fixed state and run in parallel, in any order.
+//! A function is an entry plus everything reachable from it without crossing another entry. What a jump table resolves
+//! to depends on the tables known (another switch's edges reach the table's constants), so the tables are found in
+//! rounds against the tables of the round before, to a fixed point (Discovery::discover): the walks and the resolutions
+//! of a round read only that round's fixed state and run in parallel, in any order.
 
 use crate::image::Image;
 use rayon::prelude::*;

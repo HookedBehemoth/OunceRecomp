@@ -1,10 +1,9 @@
-// Dispatches and the buffer ops (vk_compute.h). The compute half of gpu/legacy/vk/vk_shader.cpp translate_into, Env and
-// vk_bank.cpp's compute bank (cs_layout, driver_bank_fill's stage 5), on the step-B interface of the graphics programs
-// (vk_shader.cpp): handles read by the shader from c0, storage buffers and global memory by address, uniform buffers
-// through an address table; translated from the code alone (docs/direct/shader-contract.md, "Compute programs"). What
-// differs from the frozen back end: the grid is NumWorkgroups (no CPU read of an indirect dispatch's counts, no copy
-// into c0), the 0x880 pointer table is not made (global memory is translated by address), and the networks run as the
-// game has them (the matrix multiplies in software on this card): no stand-ins (plan rule 8).
+// Dispatches and the buffer ops (vk_compute.h). A compute program has the graphics programs' interface (vk_shader.cpp):
+// handles read by the shader from c0, storage buffers and global memory by address, uniform buffers through an address
+// table; translated from the code alone (docs/direct/shader-contract.md, "Compute programs"). The grid is NumWorkgroups
+// (no CPU read of an indirect dispatch's counts, no copy into c0), the 0x880 pointer table is not made (global memory
+// is translated by address), and the networks run as the game has them (the matrix multiplies in software on this
+// card).
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -98,7 +97,7 @@ void load_functions() {
         pCopyBuffer = (PFN_vkCmdCopyBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdCopyBuffer");
         pFillBuffer = (PFN_vkCmdFillBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdFillBuffer");
         // (no cooperative matrices on this card (RDNA2): the networks' matrix multiplies in a shader function on subgroup
-        // shuffles, as the frozen back end runs them here, gpu/legacy/vk/vk_coopmat.cpp software_multiplies)
+        // shuffles)
         Shader::Backend::SPIRV::mma_software = true;
     });
 }
@@ -110,7 +109,7 @@ uint64_t hash_bytes(const void* p, size_t n, uint64_t h = 0xcbf29ce484222325ull)
 }
 
 // <stamp compute>
-// ---- NVN2 compute's c0 (vk_bank.cpp CsLayout: control section +0xa9 push words, +0xb1 / b2 / b3 / b6 slot counts) ----
+// ---- NVN2 compute's c0 (control section +0xa9 push words, +0xb1 / b2 / b3 / b6 slot counts) ----
 constexpr uint32_t kControlSize = 0xd8, kBankMax = 0x1000;
 struct Layout {
     uint32_t ubo = 0, ssbo = 0, tex = 0, img = 0, push = 0;
@@ -828,7 +827,7 @@ Slot* slot_make(const nvn_prog& p) {
 }
 
 // ---- c0 ----
-/// The bank as NVN2 lays it out for this dispatch (vk_bank.cpp driver_bank_fill, stage 5); deferred words noted at their place
+/// The bank as NVN2 lays it out for this dispatch; deferred words noted at their place
 void bank_fill(ListComp& c, const Layout& l, const uint32_t grid[3], uint8_t* d, uint32_t n, bool note) {
     std::memset(d, 0, n);
     auto put32 = [&](uint32_t off, uint32_t v) {
@@ -882,7 +881,7 @@ void strict_dispatch(List* l, Reason r);
 void count(List* l, Reason r) {
     bump(me().by_kind[l->info.kind][r]);
     if (r == D_DRAWN || r == D_INDIRECT || r == D_EMPTY) return;   // (an empty grid is NVN's no-op too)
-    if (strict_on()) strict_dispatch(l, r);                         // (M6b)
+    if (strict_on()) strict_dispatch(l, r);
     if (l->dl) dlist_skip(l, kReasons[r]);
 }
 

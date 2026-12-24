@@ -1,6 +1,6 @@
-//! NSO (Switch executable) loading (third_party/a64-kit/tools/nso.py with nx2/nso2.py's DT_RELR): the three
-//! LZ4-block segments (lz4_flex), MOD0, the dynamic section, symbols, relocations (RELA, JMPREL, and RELR as RELATIVE), the
-//! init array and the .eh_frame_hdr function starts. Offsets are the module's own (from its .text).
+//! NSO (Switch executable) loading (third_party/a64-kit/tools/nso.py, with DT_RELR): the three LZ4-block segments
+//! (lz4_flex), MOD0, the dynamic section, symbols, relocations (RELA, JMPREL, and RELR as RELATIVE), the init array and
+//! the .eh_frame_hdr function starts. Offsets are the module's own (from its .text).
 
 use std::collections::HashMap;
 

@@ -20,8 +20,6 @@
 
 namespace agl {
 
-/// The engine's tables of the agl texture formats (TextureFormat's index; image_symbols.h's, untyped there)
-
 namespace {
 
 // The blocks' one member: 16 vectors

@@ -1,6 +1,5 @@
-//! The guest image as the lift built it (nx2/image.py EdenImage, written by nx2/lift.py as image.bin and image.json):
-//! its bytes, modules, code ranges and hooks; the function starts of each module's .eh_frame_hdr; and the extra entries
-//! at the code addresses ADR / ADRP+ADD form (nx2/adr_entries.py).
+//! The guest image as the lift built it (image.bin and image.json): its bytes, modules, code ranges and hooks; the
+//! function starts of each module's .eh_frame_hdr; and the extra entries at the code addresses ADR / ADRP+ADD form.
 
 use serde::Deserialize;
 use std::path::Path;

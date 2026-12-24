@@ -207,9 +207,6 @@ enum class ShadowTargetFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ShadowTargetFlag)
 
-/// SunShadowTarget::dirty (what changed since the target was last set).
-/// A render target on the pass holder's stack (opaque: its pop is the engine's virtual function).
-
 /// The engine functions the cascade end calls (not ported): a target's pop off the holder's stack (its virtual
 /// function) and the graphics system's flags word (bit 1: the cascade end's barrier also has bit 8).
 void PopShadowRenderTarget(agl::RenderTarget* pTarget, agl::JobHolder* pHolder);

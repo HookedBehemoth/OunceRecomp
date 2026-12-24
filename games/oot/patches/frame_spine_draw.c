@@ -15,7 +15,7 @@ PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, sp
            as(x0, dta), as(x1, holder), as(x2, desc), as(x3, flags), as(x30, lr)) {
     return dta_alloc_libs(lr, dta, holder, desc, flags);
 }
-/* (hooks.c, at each present) libs' places: a line every 600 presents, with the figures of rt_slots.c's */
+/* (hooks.c, at each present) libs' places: a line every 600 presents */
 void dta_frame(void) {
     static int64_t present, last_present, last_inits, last_dta_inits;
     static hr_texture_places last;

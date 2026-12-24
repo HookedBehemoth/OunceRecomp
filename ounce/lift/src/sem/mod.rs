@@ -1,5 +1,5 @@
-//! The semantic templates by name (nx2/lift2/sem.py): each class's module registers its templates with their class
-//! (int, fp, neon, crypto). A template lowers one decoded instruction at a pc into IR through the builder.
+//! The semantic templates by name: each class's module registers its templates with their class (int, fp, neon,
+//! crypto). A template lowers one decoded instruction at a pc into IR through the builder.
 
 pub mod crypto;
 pub mod fp;

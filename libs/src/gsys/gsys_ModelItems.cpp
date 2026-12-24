@@ -15,7 +15,6 @@ namespace {
 
 constexpr s32 ItemAlignment = 0x40;
 constexpr s32 SetAlignment = 8;
-/// SetupUnit::ring: the bits of the copies' mask
 
 /// What a replaced item hands its successor
 struct ReplacedShapeItem {

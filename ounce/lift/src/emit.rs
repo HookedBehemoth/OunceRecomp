@@ -1,9 +1,9 @@
-//! IR -> textual LLVM IR (nx2/lift2/emit_llvm.py), byte for byte.
+//! IR -> textual LLVM IR, byte for byte.
 //!
 //! The generic entry `void @f_<addr>(ptr %ctx)` loads the entry block's parameters from the guest context and stores
-//! each register write where it happens (writeback). Context layout (rt/a64.h GuestContext): x0-x30 and SP at 8 * n,
-//! N Z C V as bytes at 0x108-0x10B, V0-V31 at 0x110 + 16 * n. Guest memory: native host pointers (inttoptr), with
-//! static image addresses relocated relative to @hos_image_mem.
+//! each register write where it happens (writeback). Context layout (rt/a64.h GuestContext): x0-x30 and SP at 8 * n, N
+//! Z C V as bytes at 0x108-0x10B, V0-V31 at 0x110 + 16 * n. Guest memory: native host pointers (inttoptr), with static
+//! image addresses relocated relative to @hos_image_mem.
 //!
 //! A module's functions are written straight into one byte buffer. The declarations they need are collected as typed
 //! `Decl`s and written, in the Python's order (sorted by their text), when the module is finished; an in-process LLVM

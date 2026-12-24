@@ -126,7 +126,7 @@ struct PassRec {
     uint32_t jobs = 0, job_draws = 0;
     uint64_t job_key = 0;
     uint64_t last_prog = 0;   // (the program of its rendering's last draw, a job's executed in it included: the dump's
-                              // pass identity, as the frozen back end names its passes; 0 after each rendering's end)
+                              // pass identity; 0 after each rendering's end)
 };
 /// A list's commands in call order: its own command buffers and the callees (that have commands) between them
 struct Seg {
@@ -158,7 +158,6 @@ struct List {
     std::vector<FenceUse> fence_uses;     // (hr.compare: the consumer slots its rendering's draws sampled)
     std::vector<FenceInput> fence_inputs; // (hr.compare with input requests: every texture its rendering's draws sampled)
     ListDraw* dctx = nullptr;   // (made at its first state op)
-    // 
     bool rec = false;         // (it records Vulkan commands: layer, gate, compute, head lists, and jobs with their pass's formats)
     bool secondary = false;   // (a job: one rendering secondary, cur, executed by its caller inside the caller's rendering)
     PassFormats fmt;          // (a secondary's: what it was begun with)
