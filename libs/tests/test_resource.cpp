@@ -1119,7 +1119,7 @@ void TestDrainCountRing() {
     ResourceMgr& mgr = *f.pMgr;
     InitUnitLocks(mgr);
     engine::res::ResourceSource source = {};
-    s32 allocator = 0;
+    engine::res::HeapHeader allocator = {};
     f.units[1].pSource = &source;
     f.units[1].pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
     f.units[3].pSource = &source;   // no allocator: untouched
@@ -1292,7 +1292,7 @@ void TestTeardown() {
     unit.pResource = &resource;
     unit.pSource = &counted;
     unit.pOwner = &owner;
-    s32 allocator = 0;
+    engine::res::HeapHeader allocator = {};
     unit.pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
     counted.countedSizes[1] = 0x100;
     g_AllocatorSize = 0x40;
@@ -1372,7 +1372,7 @@ void TestClearCaches() {
     engine::res::ClearCachesTag tag = {nullptr, 7, audio};
     engine::JobRunMessage::Info info = {reinterpret_cast<u64>(&tag)};
     engine::res::ResourceSource counted = {};
-    s32 allocator = 0;
+    engine::res::HeapHeader allocator = {};
     f.units[0].pSource = &counted;
     f.units[0].pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
     NN_TEST_CHECK(mgr.countUnits.Push(1));
@@ -1698,7 +1698,7 @@ void TestFinishUnit() {
         g_pBinary = &binary;
         g_SetUpResult = false;
         g_AllocatorSize = 0x3000;
-        s32 allocator = 0;
+        engine::res::HeapHeader allocator = {};
         unit.pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
         unit.pSource = &source;
         unit.pResource = &binary;
@@ -1726,7 +1726,7 @@ void TestCountMemory() {
     unit.pSource = &source;
     unit.CountMemory();   // no allocator: 0, marked
     NN_TEST_CHECK(unit.unitFlags == (engine::res::UnitFlag::CountedFirst | engine::res::UnitFlag::CountedSecond));
-    s32 allocator = 0;
+    engine::res::HeapHeader allocator = {};
     unit.pAllocator = reinterpret_cast<sead::Heap*>(&allocator);
     g_AllocatorSize = 0x100;
     unit.unitFlags = engine::res::UnitFlag::None;
