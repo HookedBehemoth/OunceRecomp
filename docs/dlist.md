@@ -314,7 +314,7 @@ environment block's +0x264, the foliage block's +0x80) and the main camera block
 
 ## ounce check
 
-`ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] --exclusive` (ounce/builder/src/check.rs) brings
+`ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] [--no-issuers] --exclusive` (ounce/builder/src/check.rs) brings
 the game into a known state and compares its frames with a known, stored capture of a reference build:
 
 1. **Build** this checkout (`ounce build`).
@@ -334,6 +334,10 @@ the game into a known state and compares its frames with a known, stored capture
    matched narrowly (issuer, command, what differs), never by a whole issuer of ports. The report
    (`work/<game>/check/check.txt`) ends with the known exceptions' reasons, the wall time of each phase and
    `CHECK: PASS` (exit 0) or `CHECK: FAIL` (a new difference, or frames too different to align; exit 1).
+
+**Issuers.** A command aligns with one of the same first two functions of libs. A change of how a call is made moves them
+without changing a command: a caller whose last call became a tail call has no frame any more. Such a change shows as
+as many commands only in one frame as in the other, and none changed; `--no-issuers` aligns commands whoever issued them.
 
 The known exceptions (kokiri):
 

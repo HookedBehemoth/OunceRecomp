@@ -24,6 +24,7 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
                                          the commands that match all of them, one line each (S: a substring);
                                          --skipped: those the renderer did not run (`!not run: <why>`)
   diff <frame> [<frame>] [--max N] [--ignore ubo,pc,...] [--ordered] [--loose] [--leaked] [--rules] [--words]
+       [--no-issuers]
                                          two frames aligned: the commands only in one (-, +) and those changed (~),
                                          the first named with its issuer; one folder alone: its first two frames;
                                          each frame's commands in a canonical order first (those that commute sorted
@@ -33,6 +34,8 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
                                          (whatever a worker recorded before) is not compared; --leaked: it is;
                                          --loose: opaque draws tested against depth commute too (equal depths
                                          on one pixel assumed absent);
+                                         --no-issuers: commands align whoever issued them (a change that moves
+                                         calls, or how the compiler inlines them, and nothing else);
                                          --ignore: state kinds not compared (ubo: the uniform blocks' bytes);
                                          a command one frame ran and the other did not is changed (not-run);
                                          --rules: the ignore rules explain the words they name (docs/dlist.md
@@ -531,6 +534,9 @@ impl Frame {
     }
 
     fn issuer_key(&self, id: Option<u32>) -> String {
+        if NO_ISSUERS.with(|n| n.get()) {
+            return "-".into();
+        }
         match id.and_then(|i| self.issuers.get(&i)) {
             // (the guest's frames outside the labels and the host's functions differ with the worker thread that ran it; the
             // labels with the code that called the host's functions: a boundary entry the game crosses in one build is
@@ -828,6 +834,8 @@ impl Frame {
 
 thread_local! {
     static SHOW_STATE: std::cell::RefCell<bool> = const { std::cell::RefCell::new(false) };
+    /// --no-issuers: commands align whoever issued them
+    static NO_ISSUERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The command's switches, which each thread that reads or orders a frame takes as its own (thread-locals)
@@ -838,6 +846,7 @@ struct Flags {
     leaked: bool,
     rules: bool,
     words: bool,
+    no_issuers: bool,
 }
 
 impl Flags {
@@ -848,6 +857,7 @@ impl Flags {
             leaked: LEAKED.with(|l| l.get()),
             rules: RULES_ON.with(|r| r.get()),
             words: ALL_WORDS.with(|a| a.get()),
+            no_issuers: NO_ISSUERS.with(|n| n.get()),
         }
     }
 
@@ -857,6 +867,7 @@ impl Flags {
         LEAKED.with(|l| l.set(self.leaked));
         RULES_ON.with(|r| r.set(self.rules));
         ALL_WORDS.with(|a| a.set(self.words));
+        NO_ISSUERS.with(|n| n.set(self.no_issuers));
     }
 }
 
@@ -1138,7 +1149,7 @@ pub fn command(argv: &[String]) {
     let mut it = argv[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--state" | "--skipped" | "--ordered" | "--loose" | "--leaked" | "--frames" | "--rules" | "--words" => {
+            "--state" | "--skipped" | "--ordered" | "--loose" | "--leaked" | "--frames" | "--rules" | "--words" | "--no-issuers" => {
                 opts.insert(a[2..].to_string(), String::new());
             }
             s if s.starts_with("--") => {
@@ -1150,7 +1161,7 @@ pub fn command(argv: &[String]) {
     }
     let num = |k: &str, d: usize| opts.get(k).map(|v| v.parse().unwrap_or_else(|_| fail(format!("--{k} N")))).unwrap_or(d);
     let has = |k: &str| opts.contains_key(k);
-    Flags { state: has("state"), loose: has("loose"), leaked: has("leaked"), rules: has("rules"), words: has("words") }.set();
+    Flags { state: has("state"), loose: has("loose"), leaked: has("leaked"), rules: has("rules"), words: has("words"), no_issuers: has("no-issuers") }.set();
     let load = |p: &Path| Frame::read(p, namer(p).map(Arc::new));
     match cmd.as_str() {
         "show" => {

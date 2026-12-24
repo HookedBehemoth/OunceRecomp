@@ -106,7 +106,7 @@ fn secs(t: Instant) -> String {
 pub fn command(args: &[String]) {
     let (layout, game, rest) = crate::commands::game_args("check", args);
     let config = crate::config();
-    let (mut scenes, mut reference, mut frames, mut exclusive, mut stress) = (vec!["kokiri".to_string()], String::new(), 4u64, false, 0usize);
+    let (mut scenes, mut reference, mut frames, mut exclusive, mut stress, mut no_issuers) = (vec!["kokiri".to_string()], String::new(), 4u64, false, 0usize, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -115,6 +115,7 @@ pub fn command(args: &[String]) {
             "--ref" => reference = val(),
             "--frames" => frames = val().parse().ok().filter(|&n| n > 0).unwrap_or_else(|| fail("--frames N")),
             "--exclusive" => exclusive = true,
+            "--no-issuers" => no_issuers = true,
             "--stress" => stress = val().parse().unwrap_or_else(|_| fail("--stress N")),
             _ => fail(format!("check: what is {a}? (ounce help)")),
         }
@@ -240,6 +241,7 @@ pub fn command(args: &[String]) {
         let exe = std::env::current_exe().unwrap_or_else(|e| fail(e));
         let o = std::process::Command::new(exe)
             .args(["dlist", "diff", "--pairs", &frames.to_string(), "--rules", "--words", "--max", "100000"])
+            .args(no_issuers.then_some("--no-issuers"))
             .arg(&ref_run)
             .arg(&mine)
             .output()
