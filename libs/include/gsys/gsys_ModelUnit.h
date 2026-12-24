@@ -486,9 +486,9 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     /// The class's own: model_material_view_flag
     GUEST_REPLACE(model_material_view_flag) u32 GetMaterialViewFlagOwn(s32 material, u32 flag, s32 view) const;
     /// Its shape k's material, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x200, model_shape_material_index, GetShapeMaterialIndexOwn) u32 GetShapeMaterialIndex(s32 k) const;
+    GUEST_VIRTUAL_DEFAULT(0x200, model_shape_material_index, GetShapeMaterialIndexOwn) s32 GetShapeMaterialIndex(s32 k) const;
     /// The class's own: model_shape_material_index
-    GUEST_REPLACE(model_shape_material_index) u32 GetShapeMaterialIndexOwn(s32 k) const;
+    GUEST_REPLACE(model_shape_material_index) s32 GetShapeMaterialIndexOwn(s32 k) const;
     /// A material's flags and state class from its shading, the material listener told (true)
     GUEST_VIRTUAL(0x2d0) bool SetupMaterial(s32 material, sead::Heap* pAllocator);
     /// The model unit's: model_unit_material_setup
@@ -1073,8 +1073,6 @@ struct PassUnit {
     virtual void GetBounds(f32 box[6]) const {}
     /// A material parameter's index, or NoMaterialParam
     virtual s32 FindMaterialParam(s32 material, const char* pName) const { return NoMaterialParam; }
-    /// The material's flags and state class (+0x2d0; a ModelUnit's: SetupMaterialStateClass)
-    virtual void SetupMaterial(s32 material, sead::Heap* pAllocator) {}
     virtual void SetMaterialParamBool(s32 material, s32 param, bool value) {}
     virtual void SetMaterialParamFloat(s32 material, s32 param, f32 value) {}
     const MaterialResource& GetMaterialResource(s32 m) const {
@@ -1084,6 +1082,8 @@ struct PassUnit {
     virtual bool SkipsInstanceSetup() const { return false; }
 };
 
+/// A material's state bit `bit` as its options ask for it (0 or 1); a bit without an option as it is in state
+u32 GetStateOption(const MaterialResource& options, u32 state, u32 bit);
 GUEST_REPLACE(model_variant_flag_set) void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
 /// The material is rebuilt with its set's next update
 void MarkMaterialChanged(PassMaterialSet& set, s32 material);

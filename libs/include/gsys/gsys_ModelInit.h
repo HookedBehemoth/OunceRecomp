@@ -33,7 +33,6 @@ static_assert(sizeof(ModelInitHeap) == 0x20);
 /// The material set, empty (material_set_ctor): its records, its views' lists
 void InitMaterialSet(PassMaterialSet& set, s32 materials, s32 shapes, s32 views, ModelInitHeap& heap);
 
-
 /// What the unit's making cuts its parts from, as model_unit_init passes it
 struct ModelInitAlloc {
     ModelInitHeap* pHeap = nullptr;            // +0x00

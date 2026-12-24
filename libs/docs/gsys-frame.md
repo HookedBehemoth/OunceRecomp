@@ -47,7 +47,7 @@ All worker threads run the same two functions together. Each thread takes the ne
 - **The blend and depth state** of a model draw is not stored at load. A job makes it per draw from the shape's state
   class, the pass word and the pass byte. A material's own depth state is used only for render mode 5 (custom); its own
   blend functions only for modes 2 and 5. A material's state class (`MaterialSetEntry::stateClass`) is its
-  resource's `flags158`, copied when the unit is made (`SetupMaterialStateClass`).
+  resource's `flags158`, copied when the unit is made (`ModelUnit::SetupMaterialOwn`).
 - **Depth bias per pass** is in [gsys: shadows](gsys-shadows.md) and its other page.
 - **The scene's phases.** `ColorCopyPass::DrawScenePhase` answers the scene's phase event: a view's runs the
   passes of `pass_scene_pipeline` (`DrawPhase`), the second kind's (the menus' scene) only its local shadows, the

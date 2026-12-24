@@ -36,7 +36,6 @@ libs/include/gsys/gsys_ModelUnit.h	SetMaterialParamFloat
 libs/include/gsys/gsys_ModelUnit.h	SetMaterialParamFloat4
 libs/include/gsys/gsys_ModelUnit.h	SetViewParam
 libs/include/gsys/gsys_ModelUnit.h	SetWorldMatrix
-libs/include/gsys/gsys_ModelUnit.h	SetupMaterial
 libs/include/gsys/gsys_ModelUnit.h	SkipsInstanceSetup
 libs/include/gsys/gsys_SceneActors.h	OnFreed
 libs/include/gsys/gsys_SceneActors.h	OnTaken

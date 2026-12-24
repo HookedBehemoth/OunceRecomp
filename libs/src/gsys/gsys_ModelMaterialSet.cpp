@@ -109,39 +109,42 @@ void InitMaterialSet(PassMaterialSet& set, s32 materials, s32 shapes, s32 views,
     set.pViews = NewArray<MaterialViewEntry>(heap, views * materials);
 }
 
-u32 ModelUnit::GetMaterialStateOptionOwn(s32 material, u32 bit) const {
-    const MaterialResource& options = GetMaterialResource(material);
+u32 GetStateOption(const MaterialResource& options, u32 state, u32 bit) {
     switch (bit) {
-        case 0: return (options.flags160 >> 2 & 1u) != 0;
-        case 1: return (options.flags160 >> 3 & 1u) != 0;
-        case 2: return (options.flags160 >> 4 & 1u) != 0;
-        case 3: return (options.flags160 >> 5 & 1u) != 0;
-        case 4: return (options.flags161 & 1u) != 0;
-        case 7: return options.flags15d == 2;
-        case 8: return (options.flags208 >> 2 & 1u) != 0;
-        case 10: return (options.flags208 >> 5 & 1u) != 0;
-        case 12: return (options.flags208 >> 6 & 1u) != 0;
-        case 13: return (options.flags208 >> 3 & 1u) != 0;
-        case 15: return (options.flags209 >> 1 & 1u) != 0;
-        case 16: return (options.flags208 >> 7 & 1u) != 0;
-        case 17: return (options.flags209 & 1u) != 0;
-        case 18: return (options.flags209 >> 2 & 1u) != 0;
-        case 19: return (options.flags209 >> 3 & 1u) != 0;
-        case 20: return (options.flags209 >> 4 & 1u) != 0;
-        case 24: return false;
-        default: return (pMaterialSet->pMaterials[material].state >> (bit & 31u) & 1u) != 0;
+        case 0: return (options.flags160 >> 2) & 1u;
+        case 1: return (options.flags160 >> 3) & 1u;
+        case 2: return (options.flags160 >> 4) & 1u;
+        case 3: return (options.flags160 >> 5) & 1u;
+        case 4: return options.flags161 & 1u;
+        case 7: return options.flags15d == 2 ? 1u : 0u;
+        case 8: return (options.flags208 >> 2) & 1u;
+        case 10: return (options.flags208 >> 5) & 1u;
+        case 12: return (options.flags208 >> 6) & 1u;
+        case 13: return (options.flags208 >> 3) & 1u;
+        case 15: return (options.flags209 >> 1) & 1u;
+        case 16: return (options.flags208 >> 7) & 1u;
+        case 17: return options.flags209 & 1u;
+        case 18: return (options.flags209 >> 2) & 1u;
+        case 19: return (options.flags209 >> 3) & 1u;
+        case 20: return (options.flags209 >> 4) & 1u;
+        case 24: return 0;
+        default: return (state >> (bit & 31u)) & 1u;
     }
+}
+
+u32 ModelUnit::GetMaterialStateOptionOwn(s32 material, u32 bit) const {
+    return GetStateOption(GetMaterialResource(material), pMaterialSet->pMaterials[material].state, bit);
 }
 
 u32 ModelUnit::GetMaterialViewFlagOwn(s32 material, u32 flag, s32 view) const {
     const MaterialResource& options = GetMaterialResource(material);
-    if (flag == ViewEntryFlag::ParamCast) return (options.flags160 & 1u) != 0;
-    if (flag == ViewEntryFlag::FarCast) return (options.flags160 >> 1 & 1u) != 0;
+    if (flag == ViewEntryFlag::ParamCast) return options.flags160 & 1u;
+    if (flag == ViewEntryFlag::FarCast) return (options.flags160 >> 1) & 1u;
     const s32 index = material * pMaterialSet->viewCount + view;
-    return (pMaterialSet->pViews[index].flags >> (flag & 31u) & 1u) != 0;
+    return (pMaterialSet->pViews[index].flags >> (flag & 31u)) & 1u;
 }
 
-u32 ModelUnit::GetShapeMaterialIndexOwn(s32 k) const { return pShapeEntries[k].GetResource()->materialIndex; }
+s32 ModelUnit::GetShapeMaterialIndexOwn(s32 k) const { return pShapeEntries[k].GetResource()->materialIndex; }
 
 bool ModelUnit::SetupMaterialOwn(s32 material, sead::Heap*) {
     PassMaterialSet& set = *pMaterialSet;
@@ -168,13 +171,14 @@ void SetupMaterialFlags(ModelUnit* pUnit, s32 material, SetupAllocContext* pCont
     }
     for (s32 v = 0; v < unit.GetViewCount(); ++v) {
         for (u32 flag = 0; flag < MaterialViewFlags; ++flag) {
-            SetModelVariantFlag(*unit.pMaterialSet, material, flag, unit.GetMaterialViewFlag(material, flag, v) & 1u, v);
+            const u32 value = unit.GetMaterialViewFlag(material, flag, v) & 1u;
+            SetModelVariantFlag(*unit.pMaterialSet, material, flag, value, v);
         }
     }
     unit.SetupMaterial(material, pContext->pAllocator);
-    for (u32 k = 0; k < unit.GetShapeItemCount(); ++k) {
-        if (unit.GetShapeMaterialIndex(static_cast<s32>(k)) != static_cast<u32>(material)) continue;
-        if (ShapeListItem* pItem = unit.GetShapeItem(static_cast<s32>(k))) pItem->InitBindings(pContext);
+    for (s32 k = 0; k < unit.GetShapeCount(); ++k) {
+        if (unit.GetShapeMaterialIndex(k) != material) continue;
+        if (ShapeListItem* pItem = unit.GetShapeItem(k)) pItem->InitBindings(pContext);
     }
     if (ModelInstanceListener* pListener = GetPipelineManager().pInstanceListener) {
         pListener->OnMaterialSetUp(&unit, material, pContext->pAllocator);

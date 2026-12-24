@@ -343,28 +343,7 @@ f32 PassUnit::GetViewParam(s32 material, s32 view) const {
 }
 
 u32 PassUnit::GetMaterialStateOption(s32 material, u32 bit) const {
-    const Material& mat = ppMaterials ? *ppMaterials[material] : pMaterials[material];
-    const MaterialResource& options = *mat.pShading->pParams;
-    switch (bit) {
-        case 0: return (options.flags160 >> 2) & 1u;
-        case 1: return (options.flags160 >> 3) & 1u;
-        case 2: return (options.flags160 >> 4) & 1u;
-        case 3: return (options.flags160 >> 5) & 1u;
-        case 4: return options.flags161 & 1u;
-        case 7: return options.flags15d == 2 ? 1u : 0u;
-        case 8: return (options.flags208 >> 2) & 1u;
-        case 10: return (options.flags208 >> 5) & 1u;
-        case 12: return (options.flags208 >> 6) & 1u;
-        case 13: return (options.flags208 >> 3) & 1u;
-        case 15: return (options.flags209 >> 1) & 1u;
-        case 16: return (options.flags208 >> 7) & 1u;
-        case 17: return options.flags209 & 1u;
-        case 18: return (options.flags209 >> 2) & 1u;
-        case 19: return (options.flags209 >> 3) & 1u;
-        case 20: return (options.flags209 >> 4) & 1u;
-        case 24: return 0;
-        default: return (pMaterialSet->pMaterials[material].state >> (bit & 31u)) & 1u;
-    }
+    return GetStateOption(GetMaterialResource(material), pMaterialSet->pMaterials[material].state, bit);
 }
 
 u32 PassUnit::GetMaterialViewFlag(s32 material, u32 flag, s32 view) const {

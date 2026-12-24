@@ -54,7 +54,7 @@ The state is built per draw (`BindStateClassPlain`). The four draws sit in job l
 or pass of the queue). Blend on is the job's default table on a class with `c & 6`; ONE / ONE is a material table
 (mode 2 or 5). Depth write with blend needs the job's flag bit 2, or mode 5 with `gsys_depth_test_write`.
 
-The class byte `MaterialSetEntry::stateClass` is the material resource's +0x158 (`gsys::SetupMaterialStateClass`,
+The class byte `MaterialSetEntry::stateClass` is the material resource's +0x158 (`gsys::ModelUnit::SetupMaterialOwn`,
 `gsys_ModelMaterialSet.cpp`). Open (U): who sets the job flags. Run request A22 ([run-requests](run-requests.md)).
 
 ## RE-2: the mask target's local depth shadows
