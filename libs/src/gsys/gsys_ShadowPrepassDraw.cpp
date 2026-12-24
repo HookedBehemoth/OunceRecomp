@@ -270,9 +270,9 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     bindValues(2, m_Record.moreValues);
 
     // (the members' names are guesses: this mesh is the unit rectangle)
-    agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().sphere, m_Holder);
-    agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().sphere, m_Holder);
-    const auto& indices = agl::record::GetShapeMeshes().sphere;
+    agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().quadPositions, m_Holder);
+    agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().quadPositions, m_Holder);
+    const auto& indices = agl::record::GetShapeMeshes().quad.triangles;
     agl::record::DrawIndices(indices, m_Holder, indices.primitive, 1);
 }
 

@@ -65,7 +65,7 @@ inline void DrawScreenQuad(agl::JobHolder& holder) {
     auto& vertices = const_cast<agl::VertexArray&>(agl::s_pPrimitiveVertexArrays->screenQuad);
     vertices.BindAttributes(holder);
     vertices.BindBuffers(holder);
-    const agl::IndexStream& mesh = agl::s_pPrimitiveMeshes->screenQuad;
+    const agl::IndexStream& mesh = agl::s_pPrimitiveMeshes->screenQuad.triangles;
     mesh.Draw(holder);
 }
 

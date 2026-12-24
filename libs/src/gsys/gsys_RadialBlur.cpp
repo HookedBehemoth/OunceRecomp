@@ -152,7 +152,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     agl::record::BindVertexStates(arrays.disc, holder);
     agl::record::BindVertexBuffers(arrays.disc, holder);
     agl::record::BindTexture(program, holder, 0, sampler);
-    agl::record::DrawIndices(meshes.unke90, holder, meshes.unke90.primitive, 1);
+    agl::record::DrawIndices(meshes.disc.levels[0].triangles, holder, meshes.disc.levels[0].triangles.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, blurred);
 }

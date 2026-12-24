@@ -62,7 +62,7 @@ struct VarianceDraw {
         // (the layer stays set for the temporary too, which has only one: the game does the same)
         target.Get().Show(agl::record::GetShown(to), 0, layer);
         agl::record::BeginTargets(targets.buffer, holder, 1);
-        const auto& quad = agl::record::GetShapeMeshes().screenQuad;
+        const auto& quad = agl::record::GetShapeMeshes().screenQuad.triangles;
         agl::record::DrawIndices(quad, holder, quad.primitive, 1);
         agl::record::PopTarget(holder);
         agl::record::Barrier(to, holder, {2});

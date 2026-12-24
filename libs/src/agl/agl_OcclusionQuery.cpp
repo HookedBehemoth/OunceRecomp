@@ -160,16 +160,16 @@ void SphereQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const 
 
 void CylinderQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
     const u32 level = meshKind < 3u ? meshKind : 0u;
-    DrawShape(*this, holder, objectsBlock, index, kCylindersSlot, record::GetShapeMeshes().cylinders[level]);
+    DrawShape(*this, holder, objectsBlock, index, kCylindersSlot, record::GetShapeMeshes().cylinder.triangles[level]);
 }
 
 void BoxQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
-    DrawShape(*this, holder, objectsBlock, index, kBoxesSlot, record::GetShapeMeshes().boxTriangles);
+    DrawShape(*this, holder, objectsBlock, index, kBoxesSlot, record::GetShapeMeshes().box.triangles);
 }
 
 void SphereQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
     const u32 level = meshKind < 3u ? meshKind : 0u;
-    DrawShape(*this, holder, objectsBlock, index, kSpheresSlot, record::GetShapeMeshes().spheres[level].unkd0);
+    DrawShape(*this, holder, objectsBlock, index, kSpheresSlot, record::GetShapeMeshes().sphere.levels[level].points);
 }
 
 void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
@@ -194,7 +194,7 @@ void OcclusionQuery::DrawBox(DrawHolder& holder) {
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
     record::BindProgram(GetQueryProgram(kBoxProgram), holder);
-    record::DrawIndices(record::GetShapeMeshes().boxTriangles, holder, 0, 1);
+    record::DrawIndices(record::GetShapeMeshes().box.triangles, holder, 0, 1);
 }
 
 void OcclusionQuerySet::UpdateObjects() {

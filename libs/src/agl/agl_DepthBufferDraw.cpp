@@ -77,7 +77,7 @@ void DispatchCells(DrawHolder& holder, s32 cells) {
 void DrawQuad(DrawHolder& holder, bool isDrawn) {
     if (!isDrawn) return;
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
@@ -221,7 +221,7 @@ void DepthBufferDraw::DrawByCells(DrawHolder& holder, TextureSampler& texture) {
     const auto& box = agl::s_pPrimitiveVertexArrays->box;
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
-    const IndexStream& triangles = agl::s_pPrimitiveMeshes->boxTriangles;
+    const IndexStream& triangles = agl::s_pPrimitiveMeshes->box.triangles;
     record::DrawIndices(triangles, holder, triangles.primitive, gridX * gridY);
 }
 

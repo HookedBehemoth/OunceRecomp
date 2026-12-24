@@ -76,7 +76,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::TextureData& output, con
 
     record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
     record::BindVertexBuffers(record::GetShapeVertexArrays().screenQuad, holder);
-    const auto& indices = record::GetShapeMeshes().screenQuad;
+    const auto& indices = record::GetShapeMeshes().screenQuad.triangles;
     record::DrawIndices(indices, holder, indices.primitive, 1);
     record::PopTarget(holder);
     record::Barrier(buffer.buffer, holder, {nn::gfx::BarrierBit_OrderFragments});

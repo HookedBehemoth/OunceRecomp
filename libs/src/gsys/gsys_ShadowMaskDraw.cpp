@@ -93,7 +93,7 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
         BindBlock(holder, program, view.block, MaskBlockSlot::View);
         BindBlock(holder, program, isSphere ? view.pSpheres[i < view.sphereCapacity ? i : 0u] : view.pCapsules[i < view.capsuleCapacity ? i : 0u],
                   isSphere ? MaskBlockSlot::Sphere : MaskBlockSlot::Capsule);
-        const agl::IndexStream& indices = isSphere ? meshes.spheres[1].triangles : meshes.cylinders[1];
+        const agl::IndexStream& indices = isSphere ? meshes.sphere.levels[1].triangles : meshes.cylinder.triangles[1];
         agl::record::DrawIndices(indices, holder, indices.primitive, 1);
     }
 }
@@ -118,7 +118,7 @@ void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
     agl::record::BindTexture(program, holder, 0, view.depthSampler);
     agl::record::BindTexture(program, holder, 1, view.maskSampler);
     BindBlock(holder, program, view.block, MaskBlockSlot::View);
-    const auto& indices = agl::record::GetShapeMeshes().sphere;
+    const auto& indices = agl::record::GetShapeMeshes().quad.triangles;
     agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 

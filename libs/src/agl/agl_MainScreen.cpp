@@ -187,7 +187,7 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
     record::BeginTargets(buffer, holder, 0);
 
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
-    const auto& quad = agl::s_pPrimitiveMeshes->screenQuad;
+    const auto& quad = agl::s_pPrimitiveMeshes->screenQuad.triangles;
     record::BindVertexStates(arrays.screenQuad, holder);
     record::BindVertexBuffers(arrays.screenQuad, holder);
     record::DrawIndices(quad, holder, quad.primitive, 1);

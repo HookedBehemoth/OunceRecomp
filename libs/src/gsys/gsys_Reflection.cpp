@@ -153,7 +153,7 @@ private:
         agl::record::BindBlock(block, m_Holder, program.GetUniformBlockLocation(0), 0);
         const auto& arrays = *agl::s_pPrimitiveVertexArrays;
         const auto& meshes = *agl::s_pPrimitiveMeshes;
-        const auto& indices = meshes.screenQuad;
+        const auto& indices = meshes.screenQuad.triangles;
         agl::record::BindVertexStates(arrays.screenQuad, m_Holder);
         agl::record::BindVertexBuffers(arrays.screenQuad, m_Holder);
         agl::record::DrawIndices(indices, m_Holder, indices.primitive, 1);

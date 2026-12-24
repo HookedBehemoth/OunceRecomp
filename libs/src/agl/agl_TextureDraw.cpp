@@ -100,7 +100,7 @@ void DrawWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureS
     const VertexArray& quad = GetShapeVertexArrays().screenQuad;
     BindVertexStates(quad, holder);
     BindVertexBuffers(quad, holder);
-    const IndexStream& mesh = GetShapeMeshes().screenQuad;
+    const IndexStream& mesh = GetShapeMeshes().screenQuad.triangles;
     DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
@@ -138,9 +138,9 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     // (the members' names are guesses: this mesh is the unit rectangle)
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& indices = meshes.sphere;
-    BindVertexStates(arrays.sphere, holder);
-    BindVertexBuffers(arrays.sphere, holder);
+    const auto& indices = meshes.quad.triangles;
+    BindVertexStates(arrays.quadPositions, holder);
+    BindVertexBuffers(arrays.quadPositions, holder);
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 
@@ -203,9 +203,9 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
 
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& indices = meshes.sphere;
-    BindVertexStates(arrays.sphere, holder);
-    BindVertexBuffers(arrays.sphere, holder);
+    const auto& indices = meshes.quad.triangles;
+    BindVertexStates(arrays.quadPositions, holder);
+    BindVertexBuffers(arrays.quadPositions, holder);
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 

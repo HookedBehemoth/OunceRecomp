@@ -86,7 +86,7 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     agl::record::BindVertexBuffers(quadArrays, holder);
     if ((config.flags & kFlag_NoDraw) == 0) {
         const auto& meshes = *agl::s_pPrimitiveMeshes;
-        const auto& quad = meshes.screenQuad;
+        const auto& quad = meshes.screenQuad.triangles;
         agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     }
     agl::record::PopTarget(holder);

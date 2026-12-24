@@ -134,7 +134,7 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
     agl::record::BindVertexStates(quadArrays, holder);
     agl::record::BindVertexBuffers(quadArrays, holder);
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 

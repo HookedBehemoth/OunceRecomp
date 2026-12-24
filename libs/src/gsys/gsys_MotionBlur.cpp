@@ -67,7 +67,7 @@ void MotionBlur::Draw(agl::DrawHolder& holder, const Textures& textures) {
     agl::record::BindVertexStates(arrays, holder);
     agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, texture);

@@ -89,11 +89,11 @@ void DrawActorVolume(agl::DrawHolder& holder, const WaterVolumeItem& item, Shape
     const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
     if (shape == Shape_Surface) {
         // (the members' names are guesses: this mesh is the unit rectangle)
-        DrawPrimitive(holder, arrays.sphere, meshes.sphere);
+        DrawPrimitive(holder, arrays.quadPositions, meshes.quad.triangles);
     } else if (item.shapeKind == PhysicsShape::Kind_WaterA) {
-        DrawPrimitive(holder, arrays.box, meshes.boxTriangles);
+        DrawPrimitive(holder, arrays.box, meshes.box.triangles);
     } else if (item.shapeKind == PhysicsShape::Kind_WaterB) {
-        DrawPrimitive(holder, arrays.cylinder, meshes.cylinders[1]);
+        DrawPrimitive(holder, arrays.cylinder, meshes.cylinder.triangles[1]);
     }
 }
 

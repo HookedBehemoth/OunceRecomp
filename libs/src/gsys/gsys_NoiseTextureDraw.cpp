@@ -75,7 +75,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     record::LocalColorTarget target;
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
-    const auto& indices = record::GetShapeMeshes().screenQuad;
+    const auto& indices = record::GetShapeMeshes().screenQuad.triangles;
     const bool is3d = shown.shape.type == agl::DynamicTextureShape::Type_3d;
     const u32 layerCount = isCube ? kCubeFaceCount : is3d ? nn::util::Max<u32>(shown.shape.depth, 1) : 1;
     for (u32 layer = 0; layer < layerCount; layer++) {

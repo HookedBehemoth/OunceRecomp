@@ -32,7 +32,7 @@ void DrawResources::DrawBake(agl::DrawHolder& holder) const {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(quad, holder);
     agl::record::BindVertexBuffers(quad, holder);
-    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
 
     // the first target: zero for layer 0, one for layer 1
     const nn::util::Float4* const colors[2] = {&s_BakeZeros, &s_BakeOnes};

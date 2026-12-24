@@ -96,8 +96,8 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             set(agl::CubemapDrawIlluminantConstant::ProjMtx, projection.m);
             set(agl::CubemapDrawIlluminantConstant::ViewMtx, view.m);
             set(agl::CubemapDrawIlluminantConstant::Aspect, ratio);
-            agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().sphere, holder);
-            agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().sphere, holder);
+            agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().quadPositions, holder);
+            agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().quadPositions, holder);
             pBound = &program;
         }
         const f32* pPosition = light.pLight->pPosition;
@@ -115,7 +115,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             set(agl::CubemapDrawIlluminantConstant::TexFlipY, isSwizzled);
         }
         agl::record::BindTexture(program, holder, 0, *pTexture);
-        const auto& indices = agl::record::GetShapeMeshes().sphere;
+        const auto& indices = agl::record::GetShapeMeshes().quad.triangles;
         agl::record::DrawIndices(indices, holder, indices.primitive, 1);
     }
 }

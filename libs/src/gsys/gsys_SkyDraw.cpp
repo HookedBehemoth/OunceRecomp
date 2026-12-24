@@ -224,7 +224,7 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(quad, holder);
     agl::record::BindVertexBuffers(quad, holder);
-    const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const auto& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
@@ -287,7 +287,7 @@ void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead:
     const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().sphereLevels;
     agl::record::BindVertexStates(vertices, holder);
     agl::record::BindVertexBuffers(vertices, holder);
-    const agl::IndexStream& sphereMesh = agl::record::GetShapeMeshes().spheres[1].triangles;
+    const agl::IndexStream& sphereMesh = agl::record::GetShapeMeshes().sphere.levels[1].triangles;
     agl::record::DrawIndices(sphereMesh, holder, sphereMesh.primitive, 1);
 }
 

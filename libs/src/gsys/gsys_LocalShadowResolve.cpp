@@ -218,7 +218,7 @@ private:
             const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().boxMeshVertices;
             agl::record::BindVertexStates(vertices, m_Holder);
             agl::record::BindVertexBuffers(vertices, m_Holder);
-            const agl::IndexStream& box = agl::record::GetShapeMeshes().boxTriangles;
+            const agl::IndexStream& box = agl::record::GetShapeMeshes().box.triangles;
             agl::record::DrawIndices(box, m_Holder, box.primitive, 1);
         }
         agl::record::PopTarget(m_Holder);
@@ -403,7 +403,7 @@ private:
     }
 
     void DrawQuad() {
-        const auto& quad = agl::record::GetShapeMeshes().screenQuad;
+        const auto& quad = agl::record::GetShapeMeshes().screenQuad.triangles;
         agl::record::DrawIndices(quad, m_Holder, quad.primitive, 1);
     }
 

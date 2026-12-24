@@ -172,10 +172,10 @@ void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawAr
     record::BindTexture(program, holder, kSlot_Color, color);
     record::BindTexture(program, holder, kSlot_Reduced, view.colorSampler);
     // DOUBT: the game's shape is the one libs calls the sphere (+0xd28 / +0x1f0)
-    const VertexArray& shape = record::GetShapeVertexArrays().sphere;
+    const VertexArray& shape = record::GetShapeVertexArrays().quadPositions;
     record::BindVertexStates(shape, holder);
     record::BindVertexBuffers(shape, holder);
-    const auto& mesh = record::GetShapeMeshes().sphere;
+    const auto& mesh = record::GetShapeMeshes().quad.triangles;
     record::DrawIndices(mesh, holder, mesh.primitive, 1);
     target.UnbindFrame(holder);
     DynamicTexture* pReduced = &reduced;

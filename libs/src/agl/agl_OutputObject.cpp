@@ -121,7 +121,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
 
     const u32 size = nn::util::Max<u32>(tableTexture.shape.width, 1);
     const u32 sliceCount = nn::util::Max<u32>(tableTexture.shape.depth, 1);
-    const auto& indices = record::GetShapeMeshes().sphere;
+    const auto& indices = record::GetShapeMeshes().quad.triangles;
     for (u32 slice = 0; slice < sliceCount; slice += TargetCount) {
         for (u32 i = 0; i < TargetCount; i++) {
             TargetData& target = targets[i];
@@ -143,8 +143,8 @@ void OutputObject::DrawTable(DrawHolder& holder) {
         const UniformBlock& sliceUniforms = GetUniformRing().Allocate(&block, sizeof block);
         record::ResolveProgram(program.state.lock, program);
         record::BindBlock(sliceUniforms, holder, program.GetUniformBlockLocation(0), 0);
-        record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
-        record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+        record::BindVertexStates(record::GetShapeVertexArrays().quadPositions, holder);
+        record::BindVertexBuffers(record::GetShapeVertexArrays().quadPositions, holder);
         record::DrawIndices(indices, holder, indices.primitive, 1);
         record::PopTarget(holder);
     }
@@ -179,9 +179,9 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     record::BindBlock(uniforms, holder, program.GetUniformBlockLocation(0), 0);
     record::BindTexture(program, holder, 0, input);
     record::BindTexture(program, holder, 1, table);
-    const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
-    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    const auto& indices = record::GetShapeMeshes().quad.triangles;
+    record::BindVertexStates(record::GetShapeVertexArrays().quadPositions, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().quadPositions, holder);
     record::DrawIndices(indices, holder, indices.primitive, 1);
     record::PopTarget(holder);
 }

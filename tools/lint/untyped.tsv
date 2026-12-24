@@ -4,7 +4,7 @@ libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
 libs/include/agl/agl_DisplayFrame.h	0	1	0
-libs/include/agl/agl_Draw.h	48	1	0
+libs/include/agl/agl_Draw.h	34	1	0
 libs/include/agl/agl_DrawContext.h	9	2	6
 libs/include/agl/agl_DrawHolder.h	6	1	32
 libs/include/agl/agl_DrawRecord.h	8	6	3
@@ -267,7 +267,7 @@ libs/src/agl/agl_Layer.cpp	7	1	0
 libs/src/agl/agl_LayerDisplay.cpp	1	0	0
 libs/src/agl/agl_LayerList.cpp	0	1	0
 libs/src/agl/agl_MainScreen.cpp	4	0	0
-libs/src/agl/agl_OcclusionQuery.cpp	6	0	2
+libs/src/agl/agl_OcclusionQuery.cpp	5	0	2
 libs/src/agl/agl_OutputObject.cpp	9	0	0
 libs/src/agl/agl_PrimitiveDraw.cpp	0	0	2
 libs/src/agl/agl_RecordSampler.cpp	0	1	0
@@ -407,7 +407,6 @@ libs/src/gsys/gsys_ModelViews.cpp	5	0	0
 libs/src/gsys/gsys_PipelineItems.cpp	0	0	8
 libs/src/gsys/gsys_ProjectionShadow.cpp	13	0	0
 libs/src/gsys/gsys_PushQueues.cpp	10	0	0
-libs/src/gsys/gsys_RadialBlur.cpp	2	0	0
 libs/src/gsys/gsys_ReducePrepass.cpp	1	0	0
 libs/src/gsys/gsys_ReducedTarget.cpp	0	1	2
 libs/src/gsys/gsys_Reflection.cpp	6	3	0

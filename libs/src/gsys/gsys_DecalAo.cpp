@@ -57,10 +57,10 @@ public:
         m_Sampler.Bind(m_Holder, program, 0);
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(m_Block, m_Holder, program.GetUniformBlockLocation(0), 0);
-        const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
+        const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().quadPositions;
         agl::record::BindVertexStates(shape, m_Holder);
         agl::record::BindVertexBuffers(shape, m_Holder);
-        const auto& mesh = agl::record::GetShapeMeshes().sphere;
+        const auto& mesh = agl::record::GetShapeMeshes().quad.triangles;
         agl::record::DrawIndices(mesh, m_Holder, mesh.primitive, 1);
         End();
     }

@@ -61,7 +61,7 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
     const VertexArray& box = record::GetShapeVertexArrays().box;
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
-    const IndexStream& mesh = record::GetShapeMeshes().boxTriangles;
+    const IndexStream& mesh = record::GetShapeMeshes().box.triangles;
     record::DrawIndices(mesh, holder, mesh.primitive, gridY * gridX);
 }
 
@@ -80,7 +80,7 @@ void DepthBufferEx::DrawOccluderBoxes(DrawHolder& holder) const {
     const VertexArray& box = record::GetShapeVertexArrays().box;
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
-    const IndexStream& mesh = record::GetShapeMeshes().boxTriangles;
+    const IndexStream& mesh = record::GetShapeMeshes().box.triangles;
     record::DrawIndices(mesh, holder, mesh.primitive, gridY * gridX);
 }
 

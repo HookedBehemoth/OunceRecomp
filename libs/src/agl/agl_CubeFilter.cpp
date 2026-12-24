@@ -115,7 +115,7 @@ private:
 };
 
 void DrawRectangle(DrawHolder& holder) {
-    const auto& indices = record::GetShapeMeshes().sphere;
+    const auto& indices = record::GetShapeMeshes().quad.triangles;
     record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
     record::BindVertexBuffers(record::GetShapeVertexArrays().screenQuad, holder);
     record::DrawIndices(indices, holder, indices.primitive, 1);

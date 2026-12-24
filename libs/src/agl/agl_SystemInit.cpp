@@ -28,32 +28,12 @@ constexpr s8 kNormalElement = 1;
 constexpr s8 kTexCoordElement = 2;
 constexpr s8 kNoElement = -1;
 
-/// A primitive shape's vertex array: its meshes' vertex buffer, read at attribute 0 for the positions and at attribute 1
-/// for a second element (none: kNoElement)
+/// A primitive shape's vertex array: its vertex buffer, read at attribute 0 for the positions and at attribute 1 for a
+/// second element (none: kNoElement)
 struct PrimitiveArraySource {
-    VertexArray PrimitiveShapeVertexArrays::* pArray;
-    VertexBuffer PrimitiveShapeMeshes::* pVertices;
+    VertexArray* pArray;
+    const VertexBuffer* pVertices;
     s8 secondElement;
-};
-
-/// The vertex arrays in the game's order
-constexpr PrimitiveArraySource kPrimitiveArraySources[] = {
-    {&PrimitiveShapeVertexArrays::box, &PrimitiveShapeMeshes::boxVertices, kNoElement},
-    {&PrimitiveShapeVertexArrays::boxMeshVertices, &PrimitiveShapeMeshes::boxVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::cone, &PrimitiveShapeMeshes::coneVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::cylinder, &PrimitiveShapeMeshes::cylinderVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::capsule, &PrimitiveShapeMeshes::capsuleVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::sphereLevelPositions, &PrimitiveShapeMeshes::sphereLevelVertices, kNoElement},
-    {&PrimitiveShapeVertexArrays::sphereLevels, &PrimitiveShapeMeshes::sphereLevelVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::sphere, &PrimitiveShapeMeshes::quadVertices, kNoElement},
-    {&PrimitiveShapeVertexArrays::quadWithNormals, &PrimitiveShapeMeshes::quadVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::screenQuadPositions, &PrimitiveShapeMeshes::screenQuadVertices, kNoElement},
-    {&PrimitiveShapeVertexArrays::screenQuad, &PrimitiveShapeMeshes::screenQuadVertices, kTexCoordElement},
-    {&PrimitiveShapeVertexArrays::disc, &PrimitiveShapeMeshes::discVertices, kTexCoordElement},
-    {&PrimitiveShapeVertexArrays::pyramidPositions, &PrimitiveShapeMeshes::pyramidVertices, kNoElement},
-    {&PrimitiveShapeVertexArrays::pyramid, &PrimitiveShapeMeshes::pyramidVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::hemisphere, &PrimitiveShapeMeshes::hemisphereVertices, kNormalElement},
-    {&PrimitiveShapeVertexArrays::shadedSphere, &PrimitiveShapeMeshes::shadedSphereVertices, kNormalElement},
 };
 
 /// The attribute holder's name, and its one vertex's bytes (an Rgba32f element)
@@ -68,13 +48,30 @@ constexpr s32 kAttributeHolderCopies = 0x10;
 
 // agl_primitive_shapes_init
 void detail::InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays, sead::Heap* pHeap) {
-    PrimitiveShapeMeshes& meshes = *s_pPrimitiveMeshes;
-    for (const PrimitiveArraySource& source : kPrimitiveArraySources) {
-        VertexArray& array = pArrays->*source.pArray;
-        const VertexBuffer* const pVertices = &(meshes.*source.pVertices);
+    const PrimitiveShapeMeshes& meshes = *s_pPrimitiveMeshes;
+    const PrimitiveArraySource sources[] = {
+        {&pArrays->box, &meshes.box.vertices, kNoElement},
+        {&pArrays->boxMeshVertices, &meshes.box.vertices, kNormalElement},
+        {&pArrays->cone, &meshes.cone.vertices, kNormalElement},
+        {&pArrays->cylinder, &meshes.cylinder.vertices, kNormalElement},
+        {&pArrays->capsule, &meshes.capsule.vertices, kNormalElement},
+        {&pArrays->sphereLevelPositions, &meshes.sphere.vertices, kNoElement},
+        {&pArrays->sphereLevels, &meshes.sphere.vertices, kNormalElement},
+        {&pArrays->quadPositions, &meshes.quad.vertices, kNoElement},
+        {&pArrays->quadWithNormals, &meshes.quad.vertices, kNormalElement},
+        {&pArrays->screenQuadPositions, &meshes.screenQuad.vertices, kNoElement},
+        {&pArrays->screenQuad, &meshes.screenQuad.vertices, kTexCoordElement},
+        {&pArrays->disc, &meshes.disc.vertices, kTexCoordElement},
+        {&pArrays->pyramidPositions, &meshes.pyramid.vertices, kNoElement},
+        {&pArrays->pyramid, &meshes.pyramid.vertices, kNormalElement},
+        {&pArrays->hemisphere, &meshes.hemisphere.vertices, kNormalElement},
+        {&pArrays->icosphere, &meshes.icosphere.vertices, kNormalElement},
+    };
+    for (const PrimitiveArraySource& source : sources) {
+        VertexArray& array = *source.pArray;
         array.Initialize(1, pHeap);
-        array.SetAttribute(0, pVertices, kPositionElement);
-        if (source.secondElement != kNoElement) array.SetAttribute(1, pVertices, source.secondElement);
+        array.SetAttribute(0, source.pVertices, kPositionElement);
+        if (source.secondElement != kNoElement) array.SetAttribute(1, source.pVertices, source.secondElement);
         array.SetUpStates();
     }
 

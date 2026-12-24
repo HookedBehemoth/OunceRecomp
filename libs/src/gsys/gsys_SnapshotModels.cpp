@@ -104,9 +104,9 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, agl::ProgramConstant::At(agl::ExpansionColorConstant::TexcoordOffset, i), places[i]);
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& rectangle = meshes.sphere;   // (as in DrawTexture)
-    agl::record::BindVertexStates(arrays.sphere, holder);
-    agl::record::BindVertexBuffers(arrays.sphere, holder);
+    const auto& rectangle = meshes.quad.triangles;   // (as in DrawTexture)
+    agl::record::BindVertexStates(arrays.quadPositions, holder);
+    agl::record::BindVertexBuffers(arrays.quadPositions, holder);
     agl::record::DrawIndices(rectangle, holder, rectangle.primitive, 1);
 
     // the picture itself over it: its color, the alpha stays

@@ -72,7 +72,7 @@ void BindQuad(agl::DrawHolder& holder) {
 
 void DrawQuad(agl::DrawHolder& holder) {
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 

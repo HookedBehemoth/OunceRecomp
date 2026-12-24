@@ -110,12 +110,12 @@ void DrawImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, const nn::ut
 
 namespace {
 
-void DrawSphereMesh(DrawHolder& holder) {
-    const auto& arrays = agl::s_pPrimitiveVertexArrays->sphere;
+void DrawQuadMesh(DrawHolder& holder) {
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->quadPositions;
     BindVertexStates(arrays, holder);
     BindVertexBuffers(arrays, holder);
-    const IndexStream& sphere = agl::s_pPrimitiveMeshes->sphere;
-    DrawIndices(sphere, holder, sphere.primitive, 1);
+    const IndexStream& quad = agl::s_pPrimitiveMeshes->quad.triangles;
+    DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 }  // namespace
@@ -127,7 +127,7 @@ void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
     SetConstantMatrix44(program, holder, TextureConstant::ProjViewWorld, matrix);
     SetConstantVec4Copy(program, holder, TextureConstant::Color, color);
-    DrawSphereMesh(holder);
+    DrawQuadMesh(holder);
 }
 
 void DrawTwoColorSphere(DrawHolder& holder, const nn::util::Float4& top, const nn::util::Float4& bottom,
@@ -138,7 +138,7 @@ void DrawTwoColorSphere(DrawHolder& holder, const nn::util::Float4& top, const n
     SetConstantMatrix44(program, holder, TextureConstant::ProjViewWorld, matrix);
     SetConstantVec4Copy(program, holder, TextureConstant::ColorT, top);
     SetConstantVec4Copy(program, holder, TextureConstant::ColorB, bottom);
-    DrawSphereMesh(holder);
+    DrawQuadMesh(holder);
 }
 
 void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& center, const nn::util::Float4& color,
@@ -152,11 +152,11 @@ void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& ce
         {zero, zero, diameter, center.z},
     }};
     BindProgram(GetSystemProgram(SystemShaderProgram::DevUtil), holder);
-    const auto& arrays = agl::s_pPrimitiveVertexArrays->shadedSphere;
+    const auto& arrays = agl::s_pPrimitiveVertexArrays->icosphere;
     BindVertexStates(arrays, holder);
     BindVertexBuffers(arrays, holder);
     SetShadedShapeConstants(holder, model, view, projection, color, color, kUp);
-    const IndexStream& sphere = agl::s_pPrimitiveMeshes->shadedSphere;
+    const IndexStream& sphere = agl::s_pPrimitiveMeshes->icosphere.levels[1].lines;   // (lines, as the game draws it)
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
@@ -216,7 +216,7 @@ void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, c
     SetConstantVec4Copy(program, holder, DrawCapsuleConstant::Color, color);
     SetConstantFloat(program, holder, DrawCapsuleConstant::HemisphereOffsetLocal, nn::util::math::fma(length / diameter, 0.5f, -0.5f));
     SetLineWidth(nullptr, holder, 1.0f);
-    const IndexStream& mesh = isSolid ? meshes.capsules[0] : meshes.capsuleLines[0];
+    const IndexStream& mesh = isSolid ? meshes.capsule.triangles[1] : meshes.capsule.lines[1];
     DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
@@ -253,14 +253,14 @@ void DrawCameraModel(f32 scale, DrawHolder& holder, const nn::util::MatrixRowMaj
     const IndexStream* pReel;
     if (drawsLines) {
         shapeColor = color;
-        pBox = &meshes.boxLines;
-        pLens = &meshes.coneLines[1];
-        pReel = &meshes.cylinderLines[1];
+        pBox = &meshes.box.lines;
+        pLens = &meshes.cone.lines[1];
+        pReel = &meshes.cylinder.lines[1];
     } else {
         shapeColor = {color.x * 0.5f, color.y * 0.5f, color.z * 0.5f, color.w};
-        pBox = &meshes.boxTriangles;
-        pLens = &meshes.cones[1];
-        pReel = &meshes.cylinders[1];
+        pBox = &meshes.box.triangles;
+        pLens = &meshes.cone.triangles[1];
+        pReel = &meshes.cylinder.triangles[1];
     }
     BindProgram(GetSystemProgram(SystemShaderProgram::DevUtil), holder);
     const Matrix body = MatrixMultiplyFusedWLast(model, scaling(1.0f, 1.0f, 1.0f, 2.25f));
@@ -345,7 +345,7 @@ void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Fl
     SetConstantMatrix44(program, holder, LightPrePassDevConstant::WVP, matrix);
     SetConstantVec4Copy(program, holder, LightPrePassDevConstant::Color, color);
     SetConstantFloat(program, holder, LightPrePassDevConstant::SpotCone_CenterScale, spread);
-    DrawIndices(meshes.coneLines[2], holder, meshes.coneLines[2].primitive, 1);
+    DrawIndices(meshes.cone.lines[2], holder, meshes.cone.lines[2].primitive, 1);
 }
 
 void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction, const nn::util::Float4& color, const nn::util::Float4& backColor,
@@ -410,11 +410,11 @@ void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& di
     BindVertexStates(arrays.cone, holder);
     BindVertexBuffers(arrays.cone, holder);
     SetShadedShapeConstants(holder, cone, view, projection, kBlack, color, kLight);
-    DrawIndices(meshes.cones[1], holder, meshes.cones[1].primitive, 1);
+    DrawIndices(meshes.cone.triangles[1], holder, meshes.cone.triangles[1].primitive, 1);
     if (!drawsSphere) return;
 
-    BindVertexStates(arrays.shadedSphere, holder);
-    BindVertexBuffers(arrays.shadedSphere, holder);
+    BindVertexStates(arrays.icosphere, holder);
+    BindVertexBuffers(arrays.icosphere, holder);
     const f32 sphereRadius = radius * kSphereRadius;
     const f32 diameter = sphereRadius + sphereRadius;
     const nn::util::MatrixRowMajor4x3f sphere = {{
@@ -423,7 +423,7 @@ void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& di
         {0.0f, 0.0f, diameter, 0.0f},
     }};
     SetShadedShapeConstants(holder, sphere, view, projection, kBlack, color, d);
-    DrawIndices(meshes.shadedSphereB, holder, meshes.shadedSphereB.primitive, 1);
+    DrawIndices(meshes.icosphere.levels[1].triangles, holder, meshes.icosphere.levels[1].triangles.primitive, 1);
 }
 
 void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to, const nn::util::Float4& color,
@@ -458,7 +458,7 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
     SetShadedShapeConstants(holder, head, view, projection, color, ambient, kLight);
     BindVertexStates(arrays.cone, holder);
     BindVertexBuffers(arrays.cone, holder);
-    DrawIndices(meshes.cones[1], holder, meshes.cones[1].primitive, 1);
+    DrawIndices(meshes.cone.triangles[1], holder, meshes.cone.triangles[1].primitive, 1);
 
     const nn::util::MatrixRowMajor4x3f body = {{
         {radius * r.rows[0].x, shaft * r.rows[0].y, radius * r.rows[0].z, (base.x + from.x) * 0.5f},
@@ -468,7 +468,7 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
     SetShadedShapeConstants(holder, body, view, projection, color, ambient, kLight);
     BindVertexStates(arrays.cylinder, holder);
     BindVertexBuffers(arrays.cylinder, holder);
-    DrawIndices(meshes.cylinders[1], holder, meshes.cylinders[1].primitive, 1);
+    DrawIndices(meshes.cylinder.triangles[1], holder, meshes.cylinder.triangles[1].primitive, 1);
 }
 
 void DrawTexturedShape(const tera::System* pSystem, DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
@@ -479,10 +479,10 @@ void DrawTexturedShape(const tera::System* pSystem, DrawHolder& holder, const Sh
     BindTexture(program, holder, 0, sampler);
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     if (bindsVertices) {
-        BindVertexStates(arrays.sphere, holder);
-        BindVertexBuffers(arrays.sphere, holder);
+        BindVertexStates(arrays.quadPositions, holder);
+        BindVertexBuffers(arrays.quadPositions, holder);
     }
-    const IndexStream& indices = agl::s_pPrimitiveMeshes->sphere;
+    const IndexStream& indices = agl::s_pPrimitiveMeshes->quad.triangles;
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 
@@ -535,7 +535,7 @@ void DrawDepthVisualized(f32 near, f32 far, DrawHolder& holder, const DepthVisua
     BindTexture(program, holder, kSlot_Depth, sampler.Get());
     BindVertexStates(GetShapeVertexArrays().screenQuad, holder);
     BindVertexBuffers(GetShapeVertexArrays().screenQuad, holder);
-    const auto& indices = GetShapeMeshes().screenQuad;
+    const auto& indices = GetShapeMeshes().screenQuad.triangles;
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 

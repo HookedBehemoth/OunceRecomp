@@ -94,23 +94,23 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
     switch (shape) {
     case CameraAlphaShape::kBox:
         pVertexArray = &vertexArrays.boxMeshVertices;
-        pTriangles = &meshes.boxTriangles;
-        pLines = &meshes.boxLines;
+        pTriangles = &meshes.box.triangles;
+        pLines = &meshes.box.lines;
         break;
     case CameraAlphaShape::kCylinder:
         pVertexArray = &vertexArrays.cylinder;
-        pTriangles = &meshes.cylinders[2];
-        pLines = &meshes.cylinderLines[2];
+        pTriangles = &meshes.cylinder.triangles[2];
+        pLines = &meshes.cylinder.lines[2];
         break;
     case CameraAlphaShape::kShape1:
         pVertexArray = &vertexArrays.sphereLevelPositions;
-        pTriangles = &meshes.spheres[2].triangles;
-        pLines = &meshes.spheres[2].lines;
+        pTriangles = &meshes.sphere.levels[2].triangles;
+        pLines = &meshes.sphere.levels[2].lines;
         break;
     case CameraAlphaShape::kShape2:
         pVertexArray = &vertexArrays.cone;
-        pTriangles = &meshes.cones[2];
-        pLines = &meshes.coneLines[2];
+        pTriangles = &meshes.cone.triangles[2];
+        pLines = &meshes.cone.lines[2];
         break;
     default:
         return;

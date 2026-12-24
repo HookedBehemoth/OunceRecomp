@@ -73,7 +73,7 @@ void EndStep(VolumeMaskView& view, agl::DrawHolder& holder, const agl::RenderTar
 }
 
 void DrawScreenQuad(agl::DrawHolder& holder) {
-    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 

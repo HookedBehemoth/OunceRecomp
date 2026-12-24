@@ -178,7 +178,7 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     agl::record::BindVertexStates(arrays, holder);
     agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::FreeTexture(source.pTextureA);
     agl::record::FreeTexture(source.pTextureB);
@@ -223,7 +223,7 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     agl::record::BindVertexStates(arrays, holder);
     agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 

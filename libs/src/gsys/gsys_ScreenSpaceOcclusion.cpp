@@ -219,7 +219,7 @@ private:
     }
     /// (the vertices are bound already)
     void DrawQuad() {
-        const auto& quad = agl::record::GetShapeMeshes().screenQuad;
+        const auto& quad = agl::record::GetShapeMeshes().screenQuad.triangles;
         agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     }
     void BindQuad() {

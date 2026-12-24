@@ -23,7 +23,7 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(quad, holder);
     agl::record::BindVertexBuffers(quad, holder);
-    const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const auto& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 

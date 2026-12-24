@@ -94,10 +94,10 @@ void BindMaterialIdProgram(const RenderTargetFormat& format, agl::DrawHolder& ho
 }
 
 void DrawShape(agl::DrawHolder& holder, u32 instances) {
-    const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
+    const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().quadPositions;
     agl::record::BindVertexStates(shape, holder);
     agl::record::BindVertexBuffers(shape, holder);
-    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().sphere;
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().quad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, instances);
 }
 

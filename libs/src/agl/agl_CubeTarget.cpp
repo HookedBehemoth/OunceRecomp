@@ -52,9 +52,9 @@ void DrawTextureSphereWith(DrawHolder& holder, const ShaderProgram& program, Tex
     const s32 isSwizzled = (sampler.flags & kSwizzledBit) != 0 ? 1 : 0;
     record::SetConstant(holder, program, TextureConstant::TexFlipY, isSwizzled);
     // (the members' names are guesses: this mesh is the unit rectangle)
-    const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
-    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    const auto& indices = record::GetShapeMeshes().quad.triangles;
+    record::BindVertexStates(record::GetShapeVertexArrays().quadPositions, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().quadPositions, holder);
     record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
@@ -287,9 +287,9 @@ void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamp
     set(CubemapGaussianConstant::AngleScale, amount);
     set(CubemapGaussianConstant::TextureWidth, static_cast<f32>(GetSizeAt(source.shape, level)));
     set(CubemapGaussianConstant::OffsetScale, direction);
-    const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
-    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    const auto& indices = record::GetShapeMeshes().quad.triangles;
+    record::BindVertexStates(record::GetShapeVertexArrays().quadPositions, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().quadPositions, holder);
     record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
@@ -576,9 +576,9 @@ void BeginWhole(DrawHolder& holder, RenderBuffer& buffer, RenderTargetColor& tar
 }
 
 void DrawRectangle(DrawHolder& holder) {
-    const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
-    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    const auto& indices = record::GetShapeMeshes().quad.triangles;
+    record::BindVertexStates(record::GetShapeVertexArrays().quadPositions, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().quadPositions, holder);
     record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 

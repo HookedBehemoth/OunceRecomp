@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_PrimitiveShape.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_NvnObject.h"
@@ -818,88 +819,90 @@ GUEST_REPLACE(agl_vertex_buffer_sets_free) void FreeVertexBufferSets(sead::Buffe
 /// A list of index stream sets given back the same way (agl_index_stream_sets_free)
 GUEST_REPLACE(agl_index_stream_sets_free) void FreeIndexStreamSets(sead::Buffer<IndexStreamSet>* pSets);
 
-// A sphere's meshes at one level of detail
-struct SphereMeshes {
-    IndexStream triangles{};                  // +0x00
-    IndexStream lines{};                      // +0x68
-    IndexStream unkd0{};                      // +0xd0: what an occlusion query draws
+/// A primitive shape without levels of detail: 8-bit indices
+struct PrimitiveFlatMeshes {
+    GPUMemBlockBase vertexMemory;             // +0x000
+    GPUMemBlockBase triangleMemory;           // +0x040
+    GPUMemBlockBase lineMemory;               // +0x080
+    VertexBuffer vertices;                    // +0x0c0
+    IndexStream triangles;                    // +0x1e8
+    IndexStream lines;                        // +0x250
 };
-static_assert(sizeof(SphereMeshes) == 0x138);
+static_assert(NN_OFFSETOF(PrimitiveFlatMeshes, vertices) == 0xc0);
+static_assert(NN_OFFSETOF(PrimitiveFlatMeshes, triangles) == 0x1e8);
+static_assert(sizeof(PrimitiveFlatMeshes) == 0x2b8);
 
-// The primitive shapes' meshes and vertex arrays (the engine's singletons)
-struct PrimitiveShapeMeshes {
-    u8 unk000[0xc8] = {};
-    VertexBuffer quadVertices{};              // +0xc8: sphere's, a unit quad (four vertices, -0.5 to 0.5, facing +z)
-    IndexStream sphere{};                     // +0x1f0
-    u8 unk258[0x380 - 0x258] = {};
-    VertexBuffer screenQuadVertices{};        // +0x380: screenQuad's
-    IndexStream screenQuad{};                 // +0x4a8: covers the screen
-    u8 unk510[0x638 - 0x510] = {};
-    VertexBuffer boxVertices{};               // +0x638: boxTriangles' and boxLines'
-    IndexStream boxTriangles{};               // +0x760
-    IndexStream boxLines{};                   // +0x7c8
-    u8 unk830[0x8f0 - 0x830] = {};
-    VertexBuffer pyramidVertices{};           // +0x8f0: the square pyramid's (16 vertices: four sides' and the base's)
-    u8 unka18[0xd68 - 0xa18] = {};
-    VertexBuffer discVertices{};              // +0xd68: the disc's (its center and 32 around it), unke90's
-    IndexStream unke90{};                     // +0xe90
-    u8 unkef8[0x14b8 - 0xef8] = {};
-    VertexBuffer sphereLevelVertices{};       // +0x14b8: spheres'
-    SphereMeshes spheres[3]{};                // +0x15e0: levels 0..2
-    u8 unk1988[0x1c08 - 0x1988] = {};
-    VertexBuffer hemisphereVertices{};        // +0x1c08: the hemisphere's (its pole and 9 rings of 32)
-    u8 unk1d30[0x2298 - 0x1d30] = {};
-    VertexBuffer cylinderVertices{};          // +0x2298: cylinders' and cylinderLines'
-    IndexStream cylinders[3]{};               // +0x23c0: the unit cylinder's triangles, levels 0..2
-    IndexStream cylinderLines[3]{};           // +0x24f8: its lines
-    u8 unk2630[0x27f0 - 0x2630] = {};
-    VertexBuffer capsuleVertices{};           // +0x27f0: capsules' and capsuleLines'
-    u8 unk2918[0x2980 - 0x2918] = {};
-    IndexStream capsules[3]{};                // +0x2980: the capsule's triangles (agl_capsule_draw draws the first)
-    IndexStream capsuleLines[3]{};            // +0x2ab8: its lines
-    u8 unk2bf0[0x2d48 - 0x2bf0] = {};
-    VertexBuffer coneVertices{};              // +0x2d48: cones' and coneLines'
-    IndexStream cones[3]{};                   // +0x2e70: the unit cone's triangles, levels 0..2 (agl_shaded_arrow_draw's head)
-    IndexStream coneLines[3]{};               // +0x2fa8: its lines
-    u8 unk30e0[0x3b88 - 0x30e0] = {};
-    VertexBuffer shadedSphereVertices{};      // +0x3b88: the lit sphere's
-    u8 unk3cb0[0x3de8 - 0x3cb0] = {};
-    IndexStream shadedSphereB{};              // +0x3de8: another mesh of the lit sphere's vertex arrays (agl_light_direction_draw)
-    IndexStream shadedSphere{};               // +0x3e50: the lit sphere's (agl_shaded_sphere_draw)
+/// A primitive shape at the levels of detail 0..2, each with its triangles, its lines and its vertices as points
+struct PrimitiveRoundMeshes {
+    struct LevelMemory {
+        GPUMemBlockBase triangles;            // +0x00
+        GPUMemBlockBase lines;                // +0x40
+        GPUMemBlockBase points;               // +0x80
+    };
+    struct Level {
+        IndexStream triangles;                // +0x00
+        IndexStream lines;                    // +0x68
+        IndexStream points;                   // +0xd0
+    };
+
+    GPUMemBlockBase vertexMemory;             // +0x000
+    LevelMemory levelMemory[PrimitiveLevelCount];   // +0x040
+    VertexBuffer vertices;                    // +0x280
+    Level levels[PrimitiveLevelCount];        // +0x3a8
 };
-static_assert(sizeof(VertexBuffer) == 0x128);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, quadVertices) == 0xc8);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, screenQuadVertices) == 0x380);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxVertices) == 0x638);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, pyramidVertices) == 0x8f0);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, discVertices) == 0xd68);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphereLevelVertices) == 0x14b8);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, hemisphereVertices) == 0x1c08);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderVertices) == 0x2298);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, capsuleVertices) == 0x27f0);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, capsules) == 0x2980);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, coneVertices) == 0x2d48);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, shadedSphereVertices) == 0x3b88);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxTriangles) == 0x760);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unke90) == 0xe90);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, spheres) == 0x15e0);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderLines) == 0x24f8);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cones) == 0x2e70);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, coneLines) == 0x2fa8);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, shadedSphere) == 0x3e50);
+static_assert(NN_OFFSETOF(PrimitiveRoundMeshes, vertices) == 0x280);
+static_assert(NN_OFFSETOF(PrimitiveRoundMeshes, levels) == 0x3a8);
+static_assert(sizeof(PrimitiveRoundMeshes) == 0x750);
+
+/// A primitive shape at the levels of detail 0..2, its triangles before its lines
+struct PrimitiveSolidMeshes {
+    GPUMemBlockBase vertexMemory;             // +0x000
+    GPUMemBlockBase triangleMemory[PrimitiveLevelCount];   // +0x040
+    GPUMemBlockBase lineMemory[PrimitiveLevelCount];       // +0x100
+    VertexBuffer vertices;                    // +0x1c0
+    IndexStream triangles[PrimitiveLevelCount];   // +0x2e8
+    IndexStream lines[PrimitiveLevelCount];       // +0x420
+};
+static_assert(NN_OFFSETOF(PrimitiveSolidMeshes, vertices) == 0x1c0);
+static_assert(NN_OFFSETOF(PrimitiveSolidMeshes, triangles) == 0x2e8);
+static_assert(sizeof(PrimitiveSolidMeshes) == 0x558);
+
+/// The primitive shapes' meshes and their memory (agl::PrimitiveShape describes the shapes), an engine singleton
+/// (detail::InitializePrimitiveMeshes fills it)
+struct PrimitiveShapeMeshes {
+    u8 unk0000[8] = {};
+    PrimitiveFlatMeshes quad;                 // +0x0008
+    PrimitiveFlatMeshes screenQuad;           // +0x02c0
+    PrimitiveFlatMeshes box;                  // +0x0578
+    PrimitiveFlatMeshes pyramid;              // +0x0830
+    PrimitiveRoundMeshes disc;                // +0x0ae8
+    PrimitiveRoundMeshes sphere;              // +0x1238
+    PrimitiveRoundMeshes hemisphere;          // +0x1988
+    PrimitiveSolidMeshes cylinder;            // +0x20d8
+    PrimitiveSolidMeshes capsule;             // +0x2630
+    PrimitiveSolidMeshes cone;                // +0x2b88
+    PrimitiveSolidMeshes torus;               // +0x30e0
+    IcosahedronFace icosahedronFaces[IcosahedronFaceCount];   // +0x3638: what the icosphere is made from
+    PrimitiveRoundMeshes icosphere;           // +0x3908
+    u8 unk4058[0x20] = {};                    // (its disposer)
+};
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, quad) == 0x0008);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, disc) == 0x0ae8);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinder) == 0x20d8);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, icosahedronFaces) == 0x3638);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, icosphere) == 0x3908);
+static_assert(sizeof(PrimitiveShapeMeshes) == 0x4078);
 
 struct PrimitiveShapeVertexArrays {
     u8 unk000[8] = {};
     VertexArray box;                          // +0x008
-    VertexArray boxMeshVertices;              // +0x1e8: the vertices of boxTriangles and boxLines
+    VertexArray boxMeshVertices;              // +0x1e8: the vertices of the box's triangles and lines
     VertexArray cone;                         // +0x3c8
     VertexArray cylinder;                     // +0x5a8
     VertexArray capsule;                      // +0x788: system program DrawCapsule's (agl_capsule_draw)
     VertexArray sphereLevelPositions;         // +0x968: the sphere levels' positions only
     VertexArray sphereLevels;                 // +0xb48: their positions and normals
-    VertexArray sphere;                       // +0xd28: the unit quad's positions only (quadVertices)
+    VertexArray quadPositions;                // +0xd28: the unit quad's positions only
     VertexArray quadWithNormals;              // +0xf08: the unit quad's positions and normals
     VertexArray screenQuadPositions;          // +0x10e8: the screen quad's positions only
     VertexArray screenQuad;                   // +0x12c8
@@ -907,7 +910,7 @@ struct PrimitiveShapeVertexArrays {
     VertexArray pyramidPositions;             // +0x1688: the square pyramid's positions only
     VertexArray pyramid;                      // +0x1868: its positions and normals
     VertexArray hemisphere;                   // +0x1a48
-    VertexArray shadedSphere;                 // +0x1c28: the lit sphere's
+    VertexArray icosphere;                    // +0x1c28: its positions and normals
     /// "agl::VertexAttributeHolder": every attribute read from one zeroed vertex of an Rgba32f element
     VertexArray attributeHolder;              // +0x1e08
     VertexBuffer attributeHolderBuffer;       // +0x1fe8
@@ -918,10 +921,10 @@ static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, boxMeshVertices) == 0x1e8)
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cone) == 0x3c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphereLevelPositions) == 0x968);
-static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphere) == 0xd28);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, quadPositions) == 0xd28);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, screenQuad) == 0x12c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, disc) == 0x14a8);
-static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, shadedSphere) == 0x1c28);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, icosphere) == 0x1c28);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolder) == 0x1e08);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolderBuffer) == 0x1fe8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolderMemory) == 0x2110);

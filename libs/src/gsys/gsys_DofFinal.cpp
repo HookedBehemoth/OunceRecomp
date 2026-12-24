@@ -251,7 +251,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
 void DrawScreenQuad(agl::DrawHolder& holder) {
     const auto& arrays = *agl::s_pPrimitiveVertexArrays;
     const auto& meshes = *agl::s_pPrimitiveMeshes;
-    const auto& quad = meshes.screenQuad;
+    const auto& quad = meshes.screenQuad.triangles;
     agl::record::BindVertexStates(arrays.screenQuad, holder);
     agl::record::BindVertexBuffers(arrays.screenQuad, holder);
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);

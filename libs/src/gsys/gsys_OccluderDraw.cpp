@@ -47,7 +47,7 @@ void GridOccluder::Draw(agl::DrawHolder& holder, const agl::RenderBuffer& buffer
     const f32 height = cellHeight * kShownPart;
     const f32 marginX = (cellWidth - width) * 0.5f;
     const f32 marginY = (cellHeight - height) * 0.5f;
-    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
     for (u32 row = 0; static_cast<s32>(row) < currentProj.ny; ++row) {
         const GridCell* pRow = pCells + static_cast<u32>(currentProj.nx) * row;
         for (s64 column = 0; column < currentProj.nx; ++column) {

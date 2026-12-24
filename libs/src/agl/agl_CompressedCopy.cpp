@@ -108,7 +108,7 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     BindTexture(program, holder, 0, source);
     BindVertexStates(GetShapeVertexArrays().screenQuad, holder);
     BindVertexBuffers(GetShapeVertexArrays().screenQuad, holder);
-    const auto& indices = GetShapeMeshes().screenQuad;
+    const auto& indices = GetShapeMeshes().screenQuad.triangles;
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 

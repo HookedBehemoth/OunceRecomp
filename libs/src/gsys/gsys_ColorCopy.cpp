@@ -227,10 +227,10 @@ void ColorCopyPass::Copy::DrawInvertedAlpha(agl::DrawHolder& holder, u32 kind, c
     agl::record::SetConstantMatrix44(program, holder, agl::InvertAlphaConstant::ProjViewWorld, matrix);
 
     agl::record::BeginTargets(buffer, holder, &whole, 0);
-    const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
+    const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().quadPositions;
     agl::record::BindVertexStates(shape, holder);
     agl::record::BindVertexBuffers(shape, holder);
-    const auto& mesh = agl::record::GetShapeMeshes().sphere;
+    const auto& mesh = agl::record::GetShapeMeshes().quad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
     buffer.UnbindFrame(holder);
     agl::record::BarrierStages stages;
@@ -613,7 +613,7 @@ void ColorCopyPass::BlurTextureDraw::Draw(agl::DrawHolder& holder, u32 viewSlot,
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(quad, holder);
     agl::record::BindVertexBuffers(quad, holder);
-    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
@@ -653,7 +653,7 @@ void ColorCopyPass::Values::Draw(agl::DrawHolder& holder, u32, const ResultInput
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(quad, holder);
     agl::record::BindVertexBuffers(quad, holder);
-    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad.triangles;
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
