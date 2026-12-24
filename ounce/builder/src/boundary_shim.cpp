@@ -408,6 +408,8 @@ extern "C" char *hk_boundary_scan(const char *const *argv, int argc, char **err)
         *err = dup_str("the driver made no compiler invocation:\n" + text);
         return nullptr;
     }
+    // (the driver's -disable-free leaves a parse's memory to the end of the process; this process goes on)
+    inv->getFrontendOpts().DisableFree = false;
     CompilerInstance ci(inv);
     ci.createDiagnostics(new TextDiagnosticPrinter(os, ci.getDiagnosticOpts()), true);
     ci.createVirtualFileSystem(vfs);
@@ -437,6 +439,8 @@ extern "C" char *hk_virtual_calls_scan(const char *const *argv, int argc, const 
         *err = dup_str("the driver made no compiler invocation:\n" + text);
         return nullptr;
     }
+    // (the driver's -disable-free leaves a parse's memory to the end of the process; this process goes on)
+    inv->getFrontendOpts().DisableFree = false;
     CompilerInstance ci(inv);
     ci.createDiagnostics(new TextDiagnosticPrinter(os, ci.getDiagnosticOpts()), true);
     ci.createVirtualFileSystem(vfs);

@@ -1175,6 +1175,9 @@ fn entry_args(e: &serde_json::Value, want: &Path) -> Vec<String> {
     out
 }
 
+/// what one source's parse may take (the memory gate)
+const NEED_PARSE_MB: u64 = 400;
+
 /// The C++ virtual calls of the sources under `folders` (relative to `root`) that the compile database compiles, each
 /// parsed once in this process (src/boundary_shim.cpp, VirtualCalls), on every core: rows of file (relative to the
 /// root), line, the object's class and the function (lint/virtuals.rs)
@@ -1195,6 +1198,7 @@ pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir:
     let prefix = format!("{}/", root.display());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let gate = crate::gate::Gate::new();
     let results: Vec<Result<Vec<String>, String>> = std::thread::scope(|s| {
         let hs: Vec<_> = (0..threads)
             .map(|_| {
@@ -1210,6 +1214,7 @@ pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir:
                         let argv: Vec<*const c_char> = c.iter().map(|s| s.as_ptr()).collect();
                         let r = CString::new(prefix.as_str()).unwrap();
                         let mut err = std::ptr::null_mut();
+                        let _lease = gate.enter(NEED_PARSE_MB);
                         let p = unsafe { hk_virtual_calls_scan(argv.as_ptr(), argv.len() as c_int, r.as_ptr(), &mut err) };
                         if p.is_null() {
                             let e = unsafe { CStr::from_ptr(err) }.to_string_lossy().into_owned();
