@@ -21,8 +21,9 @@ you read early stays in your context for the whole task.
   stops with an error instead of waiting for ever. Run no CPU or GPU load of your own outside the lock.
 - The lock hands out the PC in two ways. A build, a benchmark (`run --bench`, `profile`), the recording of golden runs
   and a test that must run alone (`alone = true` in `tests.toml`) take the whole PC. Other game runs (`run`, `test`,
-  `twin`, `coverage`) take one of two run slots (`limits.run_slots`), as does `debug`. Before it starts, a run also waits until the
-  memory it needs is free: its test's golden peak RSS plus `limits.run_mem_margin_gb` (2), or `limits.run_mem_gb` (8).
+  `twin`, `coverage`, `debug`) take one of two run slots (`limits.run_slots`). Before it starts, a run also waits until
+  the memory it needs is free: its test's golden peak RSS plus `limits.run_mem_margin_gb` (2), or `limits.run_mem_gb`
+  (8).
 - Run games headless and muted (`--headless`), with a time limit (`--seconds`), and read the verdict of `ounce test`,
   not the log.
 - Commit only your own paths: `git add <paths> && git commit -m ... -- <paths>`, never `git add -A`. Never commit
@@ -67,6 +68,14 @@ Nothing needs regenerating after a rebase. The tables made from libs' declaratio
 merge as counts (both sides' changes add up). A conflict left in `counts.tsv` is a merge without the driver (set up
 above): take either side, finish the rebase, run `ounce regen oot` (it rewrites the counts as the tree gives them) and
 commit what it rewrote.
+
+The coordinator:
+
+- runs two or three agents at a time, each with a whole object or section: the PC does one build or two game runs at
+  once, and more agents only wait for each other;
+- does not move the branch agents work on while they finish; a rebase makes them build and test again;
+- lands a batch after one `full` on it, then refreshes main's coverage (below), which `--affected` and step 6 read from
+  every worktree: a report more than 100 commits old counts as none, and every test runs.
 
 Agents do not recount who calls NVN, and post no status in docs: what a commit did is in its message. The coordinator
 recounts `nvn-ownership.tsv` in main after it lands a batch, and commits what it rewrote:
@@ -138,10 +147,13 @@ runs once more. The levels add up:
 The run slots are shared by every agent, so test as little as still catches a mistake:
 
 - **Each commit:** `quick`, the twin (or state comparison) of what you ported, and `ounce test` of the one or two
-  tests that run the changed code most (step 6; for code every scene runs, `kokiri` alone). No `standard` per commit.
-- **A branch's last commit:** `standard --affected <the branch's base>` once (the base: `git merge-base HEAD
-  renderer-rewrite`), so it covers every commit of the branch. Not `full`: the coordinator runs `full` once on
-  main for each batch of branches it lands.
+  tests that run the changed code most (step 6; for code every scene runs, `kokiri` alone).
+- **A branch's last commit:** nothing more. Hand it over with what you ran and what no test runs. The coordinator merges
+  the finished branches into one batch and runs `full` once on that; a `standard` per branch would run the same tests
+  once for each.
+- **A twin that sampled nothing is no evidence** (`TWIN: FAIL (never sampled: ...)`). Look the function up in the
+  coverage report first. If no test runs it, turn its pass on in a patch you do not commit (a forced twin), keep the
+  patch in `work/handover/`, and say in the commit's message which cases only your reading covers.
 - **full** yourself only for a change to the tests themselves, to what a scene draws on purpose, or to threads, locks
   or memory that every scene shares.
 - **A port of a function that writes what the GPU is asked to draw** (a uniform block, a draw's arguments or state):
