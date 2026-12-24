@@ -33,6 +33,8 @@ enum Level {
 
 /// the present at which the full level's crash check crashes (the title screen is up well before it)
 const CRASH_AT: u32 = 300;
+/// how much of a failed step's output is shown
+const FAILED_LINES: usize = 40;
 /// the crash check's run folder (its own: the test's run folder keeps the test's own run)
 const CRASH_RUN: &str = "verify-crash-check";
 
@@ -261,7 +263,16 @@ pub fn command(args: &[String]) {
                 o.status
             })
         } else {
-            s.cmd.status()
+            // (its output to a log, the end of it shown when it fails)
+            let log = work.join(format!("verify-{}.log", s.name.replace(' ', "-")));
+            let run = std::fs::File::create(&log).and_then(|f| s.cmd.stdout(f.try_clone()?).stderr(f).status());
+            if !run.as_ref().is_ok_and(|st| st.success()) {
+                let text = std::fs::read(&log).unwrap_or_default();
+                let text = String::from_utf8_lossy(&text);
+                let all: Vec<&str> = text.lines().collect();
+                println!("{}\n(the whole output: {})", all[all.len().saturating_sub(FAILED_LINES)..].join("\n"), log.display());
+            }
+            run
         };
         let why = judge(s, &status, &note);
         if !why.is_empty() {
@@ -347,7 +358,9 @@ pub fn command(args: &[String]) {
                     }
                     continue;
                 }
-                println!("== verify: {}: {} in {} s{}\n{}", s.name, if why.is_empty() { "PASS" } else { "FAIL" }, r.t.elapsed().as_secs(), why, out.trim_end());
+                // (a pass in a line; the crash check's failure is wanted, so it is not shown either)
+                let shown = if why.is_empty() { String::new() } else { format!("\n{}", out.trim_end()) };
+                println!("== verify: {}: {} in {} s{why}{shown}", s.name, if why.is_empty() { "PASS" } else { "FAIL" }, r.t.elapsed().as_secs());
                 if !why.is_empty() {
                     failed += 1;
                 }

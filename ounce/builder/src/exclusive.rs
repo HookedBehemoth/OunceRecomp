@@ -24,7 +24,7 @@
 //! - a child ounce inherits `OUNCE_EXCLUSIVE=<holder pid>` and goes on without waiting while that holder is its
 //!   ancestor and holds the lock;
 //! - a holder that is an ancestor but not ounce (an outer `flock` on the lock file, seen in /proc/locks) is an error;
-//! - a waiter prints the holders (their pids and commands, written beside the lock) every 30 s.
+//! - a waiter prints the holders (their pids and commands, written beside the lock) when it starts to wait, then every 5 minutes.
 //!
 //! `--mem <size>` runs ounce again, once, in a systemd user scope with that memory cap and no swap (Linux); where no
 //! scope can be made it warns and goes on without a cap. On Windows ounce puts itself in a job object whose processes
@@ -35,6 +35,9 @@ use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+/// How often a waiter says that it still waits
+const SAY_EVERY: Duration = Duration::from_secs(300);
 
 /// the marker a child inherits: the pid of the ounce holding the lock
 const HOLDER_ENV: &str = "OUNCE_EXCLUSIVE";
@@ -300,7 +303,7 @@ pub fn acquire(need: Need) {
                 path.display()
             ));
         }
-        if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+        if said.is_none_or(|t| t.elapsed() >= SAY_EVERY) {
             let what = match need {
                 Need::Machine => "the whole machine".to_string(),
                 Need::Run => format!("a game-run slot (of {n})"),
@@ -409,7 +412,7 @@ pub fn wait_memory(need_mb: u64) {
             started();
             break;
         }
-        if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+        if said.is_none_or(|t| t.elapsed() >= SAY_EVERY) {
             eprintln!(
                 "ounce: waiting for {:.1} GB of memory ({:.0} s): {:.1} GB free, {:.1} GB of it kept for the runs beside this one",
                 need_mb as f64 / 1024.0,

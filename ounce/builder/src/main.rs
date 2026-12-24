@@ -41,6 +41,7 @@ mod shaders;
 mod profile;
 mod progress;
 mod regen;
+mod repeat;
 mod smoke;
 mod static_llvm;
 mod statecmp;
@@ -54,6 +55,7 @@ mod verify;
 mod version;
 #[cfg_attr(windows, allow(dead_code))]
 mod weakcheck;
+mod worktree;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
 
@@ -126,9 +128,15 @@ const HELP: &str = "ounce <command> ...
                                          counts again (the tools/re export and libs' side of the boundary, joined with
                                          the coverage runs' NVN call sites of ounce coverage) and rewrites the TSV;
                                          --why: why a function is taken as libs' or not
-  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--set key=value]...
+  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--full] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
-                                         a short headless run against the golden runs, then a verdict
+                                         a short headless run against the golden runs, then a verdict: a pass in
+                                         three lines (--full: whole), a failure whole; all of it is in the run
+                                         folder's verdict.txt
+  test <game> --repeat <n> [--against <game folder|checkout|commit>] [--name T] [--build <game folder>] [--set key=value]...
+                                         the test n times, on this build and on another one beside it: a line a run
+                                         (verdict, frame rate, times, memory, colours, validation messages), then
+                                         how many passed and the medians a side; exits 1 when a run of this build fails
                                          --run: the run folder's name (default test-<test>), for one test
                                          --build: another build's game folder runs (ounce statecmp's reference)
   debug <game> [--name T] [--break <where>]... [--ex <gdb command>]... [--script <file>] [--seconds N] [--set key=value]...
@@ -143,6 +151,10 @@ const HELP: &str = "ounce <command> ...
                                          work/<game>/verify.txt. --affected (standard): + the other smoke tests that
                                          run what changed since <base> (default HEAD~1), from the coverage report;
                                          every test when it cannot tell
+  worktree <name> [--base <commit>]      a worktree to work in: work/wt/<name> on the branch wt/<name> (from the main
+                                         checkout's branch), its ounce built and its libs tests set up
+  worktree --remove <name>               it and its branch deleted, if it has no change and its commits are on the main
+                                         checkout's branch
   profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]
                                          the scenes of games/<game>/profile.toml, a headless benchmark each: frame
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
@@ -284,6 +296,10 @@ fn exclusive_flags(argv: &mut Vec<String>) {
     if argv.first().is_some_and(|c| c == "verify" || c == "statecmp" || c == "check") {
         return;
     }
+    // (so do test's --repeat and --against, repeat.rs)
+    if argv.first().is_some_and(|c| c == "test") && argv.iter().any(|a| a == "--repeat" || a == "--against") {
+        return;
+    }
     let (mut exclusive, mut mem) = (false, None::<String>);
     let mut k = 1;
     while k < argv.len() {
@@ -361,6 +377,7 @@ fn main() {
         Some("coverage") => coverage::command(&argv[1..]),
         Some("nvn") => nvn::command(&argv[1..]),
         Some("verify") => verify::command(&argv[1..]),
+        Some("worktree") => worktree::command(&argv[1..]),
         Some("profile") => profile::command(&argv[1..]),
         Some("probe") => probe::command(),
         Some("lint") => lint::command(&argv[1..]),

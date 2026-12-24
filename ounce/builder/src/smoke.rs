@@ -892,9 +892,52 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     if newerr > 0 {
         fails.push("new errors");
     }
+    out.extend(validation(run));
     let pass = fails.is_empty();
     out.push(format!("VERDICT: {}", if pass { "PASS".to_string() } else { format!("FAIL ({})", fails.join(", ")) }));
     Ok((out, pass))
+}
+
+/// The numbers a run's one line gives, and their units
+pub const BRIEF: [(&str, &str); 4] = [("fps", ""), ("cpu_ms", " ms"), ("gpu_ms", " ms"), ("rss_mb", " MB")];
+
+/// A number of a verdict's `numbers:` line
+pub fn number(lines: &[String], key: &str) -> Option<f64> {
+    let l = lines.iter().find_map(|l| l.strip_prefix("numbers:"))?;
+    l.split("  ").find_map(|c| c.trim().strip_prefix(key)?.strip_prefix(' '))?.split(' ').next()?.parse().ok()
+}
+
+/// A verdict's last line
+pub fn last_line(lines: &[String]) -> &str {
+    lines.last().map_or("", String::as_str)
+}
+
+/// A verdict in one line: the numbers, the worst picture's colours, and the validation layer's messages when it was on
+pub fn brief(lines: &[String]) -> String {
+    let mut out: Vec<String> = BRIEF.iter().filter_map(|(k, u)| Some(format!("{k} {}{u}", number(lines, k)?))).collect();
+    if let Some(c) = lines.iter().find_map(|l| l.strip_prefix("colours: ")?.split_once("worst ")?.1.split_once(" cells off")) {
+        out.push(format!("{} cells off", c.0));
+    }
+    if let Some(v) = lines.iter().find(|l| l.starts_with("validation: ")) {
+        out.push(v.clone());
+    }
+    out.join(", ")
+}
+
+/// The validation layer's messages in a run's log, each kind once (None: the layer was not on)
+fn validation(run: &Path) -> Option<String> {
+    let log = lines(&run.join("log.txt"));
+    if !log.iter().any(|l| l.contains("validation: the layer is on")) {
+        return None;
+    }
+    let kinds: std::collections::BTreeSet<String> = log
+        .iter()
+        .filter_map(|l| {
+            let mut w = l.split_once("validation: first ")?.1.split_whitespace();
+            Some(format!("{} {}", w.next()?, w.next()?))
+        })
+        .collect();
+    Some(if kinds.is_empty() { "validation: no message".into() } else { format!("validation: {}", kinds.into_iter().collect::<Vec<_>>().join(", ")) })
 }
 
 #[cfg(test)]
@@ -1111,5 +1154,28 @@ mod tests {
     fn resampling_keeps_a_flat_picture_flat() {
         let px = vec![77u8; 640 * 360];
         assert!(resize(&px, 640, 360, 32, 32).iter().all(|&v| v == 77));
+    }
+
+    #[test]
+    fn a_verdict_in_one_line() {
+        let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let l = v(&["colours: 5 compared, worst 8 of 144 cells off (present 1800); bad from 8", "numbers:  presents 1800 (golden 1800)  fps 132.1 (golden 59.8)  rss_mb 4375 (golden 5811)  cpu_ms 39.17 (golden -)  gpu_ms - (golden -)", "validation: error VUID-a", "VERDICT: PASS"]);
+        assert_eq!(brief(&l), "fps 132.1, cpu_ms 39.17 ms, rss_mb 4375 MB, 8 of 144 cells off, validation: error VUID-a");
+        assert_eq!(last_line(&l), "VERDICT: PASS");
+        assert_eq!(brief(&v(&["VERDICT: FAIL (exit)"])), "");
+    }
+
+    #[test]
+    fn validation_messages_are_named_once() {
+        let d = std::env::temp_dir().join(format!("ounce-validation-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let log = |t: &str| std::fs::write(d.join("log.txt"), t).unwrap();
+        log("[1] nothing\n");
+        assert_eq!(validation(&d), None);
+        log("[1] validation: the layer is on: x\n");
+        assert_eq!(validation(&d).unwrap(), "validation: no message");
+        log("[1] validation: the layer is on: x\n[2] validation: first error VUID-a (types 1)\n[3] validation: first error VUID-a (types 1)\n[3] validation: first warning W-b (types 1)\n");
+        assert_eq!(validation(&d).unwrap(), "validation: error VUID-a, warning W-b");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

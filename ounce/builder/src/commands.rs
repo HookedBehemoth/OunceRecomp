@@ -408,6 +408,7 @@ pub fn test(args: &[String]) {
     let config = config();
     let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
     let (mut kept, mut core, mut run_name, mut build) = (false, false, None::<String>, None::<PathBuf>);
+    let (mut times, mut against, mut exclusive, mut full) = (1, None::<String>, false, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -421,6 +422,11 @@ pub fn test(args: &[String]) {
             "--run" => run_name = Some(val()),
             "--build" => build = Some(PathBuf::from(val())),
             "--set" => set.push(switch(&val())),
+            "--repeat" => times = val().parse().ok().filter(|n| *n > 0).unwrap_or_else(|| fail("--repeat N")),
+            "--against" => against = Some(val()),
+            "--full" => full = true,
+            // (left in only with --repeat and --against, whose runs take the lock each: main.rs exclusive_flags)
+            "--exclusive" => exclusive = true,
             _ => fail(format!("test: what is {a}? (ounce help)")),
         }
     }
@@ -436,6 +442,15 @@ pub fn test(args: &[String]) {
     }
     if names.len() > 1 && run_name.is_some() {
         fail(format!("test: --run names one test's run folder: pass --name, one of {}", names.join(", ")));
+    }
+    if times > 1 || against.is_some() {
+        if golden || kept || keep || core || run_name.is_some() {
+            fail("test: --repeat and --against go with --name, --build and --set only");
+        }
+        if let Some(n) = names.iter().find(|n| !game.tests.contains_key(*n)) {
+            fail(format!("test: no test {n} for {}: one of {}", game.name, tests.join(", ")));
+        }
+        crate::repeat::command(&layout, &game, &crate::repeat::Opts { names, times, against, build, set, exclusive });
     }
     let mut pass = true;
     for name in &names {
@@ -475,10 +490,21 @@ pub fn test(args: &[String]) {
         // (the saves and caches the run made)
         let _ = std::fs::remove_dir_all(r.dir.join("user"));
         let (lines, ok) = crate::smoke::verdict(&r.dir, &gd, span, golden, reset).unwrap_or_else(|e| fail(e));
-        for l in &lines {
-            println!("{l}");
+        let report = r.dir.join("verdict.txt");
+        let _ = std::fs::write(&report, lines.join("\n") + "\n");
+        // (a pass in short; a failure, a golden run's record and --full whole)
+        if ok && !golden && !full {
+            println!("{name}: {}", crate::smoke::brief(&lines));
+            for l in lines.iter().filter(|l| l.starts_with("cost (warning)")) {
+                println!("{l}");
+            }
+            println!("the whole verdict: {}", report.display());
+            println!("{}", crate::smoke::last_line(&lines));
+        } else {
+            for l in &lines {
+                println!("{l}");
+            }
         }
-        let _ = std::fs::write(r.dir.join("verdict.txt"), lines.join("\n") + "\n");
         if !keep && !golden {
             let _ = std::fs::remove_dir_all(r.dir.join("shots"));
         }
