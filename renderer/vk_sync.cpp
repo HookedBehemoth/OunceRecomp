@@ -287,7 +287,7 @@ struct GpuTime {
     std::deque<std::pair<uint32_t, int>> fifo;   // (slots sent, in queue order: kind 0 a batch, 1 a present)
     std::mutex mu;
     PFN_vkCmdWriteTimestamp2 write = nullptr;
-    PFN_vkCmdResetQueryPool reset = nullptr;
+    PFN_vkResetQueryPool reset = nullptr;
     PFN_vkGetQueryPoolResults results = nullptr;
     double period_ns = 10;
     uint64_t busy_end = 0;
@@ -302,7 +302,7 @@ void gputime_init() {
     gt.on = dbg(SET_DBG_GPUTIME);
     if (!gt.on) return;
     gt.write = (PFN_vkCmdWriteTimestamp2)vkGetDeviceProcAddr(dev.device, "vkCmdWriteTimestamp2");
-    gt.reset = (PFN_vkCmdResetQueryPool)vkGetDeviceProcAddr(dev.device, "vkCmdResetQueryPool");
+    gt.reset = (PFN_vkResetQueryPool)vkGetDeviceProcAddr(dev.device, "vkResetQueryPool");
     gt.results = (PFN_vkGetQueryPoolResults)vkGetDeviceProcAddr(dev.device, "vkGetQueryPoolResults");
     auto create = (PFN_vkCreateQueryPool)vkGetDeviceProcAddr(dev.device, "vkCreateQueryPool");
     VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
@@ -323,7 +323,6 @@ void gputime_init() {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     for (uint32_t i = 0; i < GpuTime::kSlots; i++) {
         vkBeginCommandBuffer(gt.start[i], &bi);
-        gt.reset(gt.start[i], gt.pool, 2 * i, 2);
         gt.write(gt.start[i], VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, gt.pool, 2 * i);
         vkEndCommandBuffer(gt.start[i]);
         vkBeginCommandBuffer(gt.end[i], &bi);
@@ -337,6 +336,9 @@ uint32_t gputime_slot(int kind) {
     std::lock_guard lk(gt.mu);
     const uint32_t s = gt.next;
     gt.next = (gt.next + 1) % GpuTime::kSlots;
+    // (reset here, not by the slot's commands: the poll may read the slot before the queue runs them, and would find
+    // queries never reset, or the times of the slot's last use, kSlots submits ago)
+    gt.reset(dev.device, gt.pool, 2 * s, 2);
     gt.fifo.push_back({s, kind});
     return s;
 }
@@ -748,7 +750,6 @@ void nvn_event_signal(uint64_t gpu, uint32_t) {   // (the host wrote the value: 
 bool gputime_on() { return gt.on; }
 void gputime_present_begin(VkCommandBuffer cb, uint32_t& slot) {
     slot = gputime_slot(1);
-    gt.reset(cb, gt.pool, 2 * slot, 2);
     gt.write(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, gt.pool, 2 * slot);
 }
 void gputime_present_end(VkCommandBuffer cb, uint32_t slot) { gt.write(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, gt.pool, 2 * slot + 1); }
