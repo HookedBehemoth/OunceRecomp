@@ -15,6 +15,7 @@ mod compile;
 mod affected;
 mod coverage;
 mod crash;
+mod debug;
 mod dlist;
 mod dlist_bin;
 mod dump;
@@ -130,6 +131,11 @@ const HELP: &str = "ounce <command> ...
                                          a short headless run against the golden runs, then a verdict
                                          --run: the run folder's name (default test-<test>), for one test
                                          --build: another build's game folder runs (ounce statecmp's reference)
+  debug <game> [--name T] [--break <where>]... [--ex <gdb command>]... [--script <file>] [--seconds N] [--set key=value]...
+                                         test T's scene under gdb, nobody at it (docs/debugging.md): at the first
+                                         --break or crash the --ex commands run (default: the backtrace and the locals)
+                                         and the game ends; --script: a gdb script with its own breakpoints and run;
+                                         what gdb printed is in the run folder's debugger.txt
   verify <game> [--level quick|standard|full] [--affected [<base>]] [--exclusive]
                                          the checks a change passes before it lands (docs/agents.md): quick = the
                                          build, libs' tests, ounce lint, ounce's tests; standard = + the default smoke
@@ -159,9 +165,9 @@ const HELP: &str = "ounce <command> ...
                                          limits.cache_days, limits.run_mem_gb, limits.run_mem_margin_gb,
                                          limits.run_slots, limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
-build, run, test, twin, statecmp, coverage, verify, profile and tool also take:
+build, run, test, debug, twin, statecmp, coverage, verify, profile and tool also take:
   --exclusive                            the PC's lock: a build, a benchmark, a profile or a test that must run alone
-                                         takes the whole PC; a game run (run, test, twin, coverage) one of
+                                         takes the whole PC; a game run (run, test, debug, twin, coverage) one of
                                          limits.run_slots (2) slots; each waits for it (a child ounce of the one
                                          holding it goes on); never wrap ounce in flock
   --mem <size>                           runs in a systemd user scope capped at <size> (MemoryMax, no swap); an
@@ -292,7 +298,7 @@ fn exclusive_flags(argv: &mut Vec<String>) {
                 argv.drain(k..k + 2);
             }
             // (a flag's value is never taken for one of these)
-            "--set" | "--name" | "--record" | "--replay" | "--saves" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--census" | "--only" => k += 2,
+            "--set" | "--name" | "--record" | "--replay" | "--saves" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--census" | "--only" | "--break" | "--ex" | "--script" => k += 2,
             _ => k += 1,
         }
     }
@@ -300,8 +306,8 @@ fn exclusive_flags(argv: &mut Vec<String>) {
     if !(exclusive || mem.is_some()) {
         return;
     }
-    if !matches!(cmd, "build" | "run" | "test" | "twin" | "coverage" | "profile" | "tool") {
-        fail(format!("{cmd}: --exclusive and --mem go with build, run, test, twin, coverage, profile and tool"));
+    if !matches!(cmd, "build" | "run" | "test" | "debug" | "twin" | "coverage" | "profile" | "tool") {
+        fail(format!("{cmd}: --exclusive and --mem go with build, run, test, debug, twin, coverage, profile and tool"));
     }
     if mem.is_none() && exclusive && matches!(cmd, "build" | "tool") {
         mem = config().build_mem();
@@ -321,7 +327,7 @@ fn need_of(argv: &[String]) -> exclusive::Need {
     let has = |f: &str| argv.iter().any(|a| a == f);
     match argv.first().map(String::as_str) {
         Some("run") if !has("--bench") && !has("--superluminal") => Need::Run,
-        Some("twin" | "coverage") => Need::Run,
+        Some("debug" | "twin" | "coverage") => Need::Run,
         // (golden runs are what every run is compared with: recorded with nothing beside them)
         Some("test") if has("--golden") || has("--golden-reset") => Need::Machine,
         Some("test") => {
@@ -344,6 +350,10 @@ fn main() {
         Some("build") => commands::build(&argv[1..]),
         Some("run") => commands::run(&argv[1..]),
         Some("test") => commands::test(&argv[1..]),
+        Some("debug") => {
+            let (layout, game, rest) = commands::game_args("debug", &argv[1..]);
+            debug::command(&layout, &game, rest);
+        }
         Some("twin") => commands::twin(&argv[1..]),
         Some("statecmp") => statecmp::command(&argv[1..]),
         Some("check") => check::command(&argv[1..]),

@@ -42,6 +42,8 @@ pub struct Options {
     pub superluminal: Option<PathBuf>,
     /// keep the system's core dump of a crash (off: a crash ends the game at once, sys::core_dumps)
     pub core: bool,
+    /// a program and its arguments that start the game: they go before its command line (`ounce debug`'s gdb)
+    pub wrapper: Vec<String>,
     /// a folder whose save/, temp/ and cache/ a headless run starts from (a test's saves), as a recording's user/
     pub saves: Option<PathBuf>,
 }
@@ -222,7 +224,14 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
 
     let file = |n: &str| std::fs::File::create(dir.join(n)).map_err(|e| format!("{}: {e}", dir.join(n).display()));
     let mut cmd = match &o.superluminal {
-        None => Command::new(&exe),
+        None => match o.wrapper.split_first() {
+            None => Command::new(&exe),
+            Some((program, args)) => {
+                let mut c = Command::new(program);
+                c.args(args).arg(&exe);
+                c
+            }
+        },
         Some(cap) => {
             let tool = config.superluminal().ok_or("--superluminal: set paths.superluminal (ounce config set paths.superluminal <SuperluminalCmd>)")?;
             let mut c = Command::new("sudo");

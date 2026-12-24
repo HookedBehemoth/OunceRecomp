@@ -338,7 +338,7 @@ fn weak_check(layout: &Layout, static_libs: &[String], report: &Path, exe: &Path
 }
 
 /// `key=value`
-fn switch(v: &str) -> (String, String) {
+pub(crate) fn switch(v: &str) -> (String, String) {
     let (k, v) = v.split_once('=').unwrap_or_else(|| fail(format!("--set {v}: key=value")));
     (k.to_string(), v.to_string())
 }
