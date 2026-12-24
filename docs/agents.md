@@ -33,6 +33,8 @@ you read early stays in your context for the whole task.
 - Never re-record a test's goldens unless your change alters its pictures or counts on purpose; then say which and why,
   and record them from a clean build of one commit ([Re-record the goldens](testing.md#re-record-the-goldens)).
 - Stop at a committed point when your context gets heavy, and report what is left.
+- Keep nothing large in `/tmp`, the scratch directories included: it is memory on this PC, and a copy of a game folder
+  there (14 GB) once ended a session. A build to keep goes under your worktree's `work/`; delete it when you are done.
 - Other agents share the scratch directories: give your temporary files names no one else would pick (your worktree's
   name in them).
 
