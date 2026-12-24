@@ -473,6 +473,26 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }
+    /// Its material's shading's options
+    const MaterialResource& GetMaterialResource(s32 material) const { return *GetMaterial(material)->pShading->pParams; }
+    /// State bit bit of a material as its shading asks for it (bit 0 of the answer: the game's overrides return a bool,
+    /// whose other bits mean nothing); bits without an option keep their state, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x230, model_material_state_option, GetMaterialStateOptionOwn) u32 GetMaterialStateOption(s32 material, u32 bit) const;
+    /// The class's own: model_material_state_option
+    GUEST_REPLACE(model_material_state_option) u32 GetMaterialStateOptionOwn(s32 material, u32 bit) const;
+    /// Variant flag flag of a material in a view (bit 0 of the answer, as GetMaterialStateOption): flags 0 and 1 as its
+    /// shading asks for them, the others the view entry's, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x238, model_material_view_flag, GetMaterialViewFlagOwn) u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
+    /// The class's own: model_material_view_flag
+    GUEST_REPLACE(model_material_view_flag) u32 GetMaterialViewFlagOwn(s32 material, u32 flag, s32 view) const;
+    /// Its shape k's material, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x200, model_shape_material_index, GetShapeMaterialIndexOwn) u32 GetShapeMaterialIndex(s32 k) const;
+    /// The class's own: model_shape_material_index
+    GUEST_REPLACE(model_shape_material_index) u32 GetShapeMaterialIndexOwn(s32 k) const;
+    /// A material's flags and state class from its shading, the material listener told (true)
+    GUEST_VIRTUAL(0x2d0) bool SetupMaterial(s32 material, sead::Heap* pAllocator);
+    /// The model unit's: model_unit_material_setup
+    GUEST_REPLACE(model_unit_material_setup) bool SetupMaterialOwn(s32 material, sead::Heap* pAllocator);
 
     // ---- the cull's (cull_cpu_shapes), devirtualized as it does it ----
     /// The model as the class of the type object (sead's run-time cast): itself, or null
@@ -1469,6 +1489,8 @@ struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_ite
     /// The world sphere when the model's is not inline: the cull entry's (shape_item_sphere_get)
     GUEST_VIRTUAL_DEFAULT(0x40, shape_item_sphere_get, GetSphereOwn) void GetSphere(f32 sph[4]) const;
     void GetSphereOwn(f32 sph[4]) const;
+    /// Its program bindings from its resource and material as they are now
+    GUEST_VIRTUAL(0x48) void InitBindings(SetupAllocContext* pContext);
     /// A view's LOD test, whether the item is drawn: the near and side planes, the parts' submesh runs against the
     /// view's occluder and cull volume, and the geometry slot's allocation (shape_item_lod_test)
     GUEST_VIRTUAL_DEFAULT(0x50, shape_item_lod_test, TestLodOwn) bool TestLod(ShapeViewLocals& locals) const;

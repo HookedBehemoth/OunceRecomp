@@ -822,7 +822,7 @@
 80517430 model_unit_view_param_changed   # libs/include/gsys/gsys_ModelUnit.h SetupUnit::OnViewParamChanged: ModelUnit vfunc +0x2e0 default: of view 0, every block copy out of date
 80517620 model_visible_shapes_rebuild_b  # docs/graphics/injection.md "What makes a model draw": the same as model_visible_shapes_rebuild_a
 80517d80 texres_release                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Release (replaced): count down; at 0 to the LRU cache (an alias evicted); -1 for unknown or cached
-80518380 model_shape_flags_from_material  # hr/model.cpp: per material, render-state bits (+0x160 etc.) into the instance's 0x14 entries; the dynamic-depth-shadow bits into the 0xc variant entries
+80518380 model_shape_flags_from_material  # libs/include/gsys/gsys_ModelInit.h SetupMaterialFlags (GUEST_REPLACE): (unit, material, &SetupAllocContext) the material's 26 state bits (+0x230) and each view's 17 variant flags (+0x238), the unit's +0x2d0, its shapes' items (+0x200 material) +0x48 bound again, the instance listener +0x38
 80518e00 model_variant_flag_set           # libs/include/gsys/gsys_ModelUnit.h SetModelVariantFlag (GUEST_REPLACE): set or clear bit `which` of a material's 0xc view entries (view -1: all), marks the material for its rebuild
 80519830 model_material_count             # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetMaterialCountOwn: the model unit vtable +0xc8 default, h[+0xf6]; cull_cpu_shapes devirtualizes it (0x800a26e8)
 80519dc0 model_unit_material_textures_update # libs/src/gsys/gsys_ModelTextures.cpp UpdateMaterialTextures: (model, ctx) per material: [ME+0x68]+0x18 / +0x20 (flags +0x12 bits 0 / 1) from the scene's pools [ctx+0x3108] (0x940 records, +0x1a8) by f_8051a180's two bytes and f_8359f710 over the shapes; marks the shapes' instance lists for rebuild ([model+0x160] records, h[+0x14] bits 4..6), b[shape list+0x5a]; b[+0x300] bit 0 = any texture # ? what the pools are
@@ -1711,6 +1711,7 @@
 80d371c0 dta_instance_create              # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicTextureAllocator's createInstance (hr_pDynamicTextures)
 80d37700 gfx_polygon_offset_ctor          # docs/graphics/shadows.md: game::gfx::PolygonOffset (0x48 bytes): Offset +0x38 = 3, Scale +0x3c = 0.2
 80d377b0 view_work_1c8_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x1c8, &arg, context) the work item +0x1c8 made
+80d447b0 model_unit_material_setup        # libs/include/gsys/gsys_ModelUnit.h ModelUnit::SetupMaterialOwn (GUEST_REPLACE): the model unit's +0x2d0 (unit, material, heap): the material's Summary8 / Summary10 flags from its shading's +0x208, its state class from +0x158, the material listener (manager +0x40) +0x18; returns 1
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md
 80d5ba70 resource_unit_load_of_tag         # (message) resource_unit_load(the message's tag, null): a function group's function
 80d666a0 ui_item_key_resolve              # (found for the menus' mouse, since removed): (key, 0): the key's string object
@@ -2948,11 +2949,14 @@
 835b5860 model_bone_visible_get           # docs/graphics/injection.md "What hr must answer": ModelUnit +0x98, bit k of [mu+0xe0]
 835b5a50 model_unit_material_bool_set    # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0xf8: as +0x128 with value & 1
 835b61f0 model_unit_shape_visible_set    # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x1c8: bit of [mu+0xe8], on change [mu+0x148](mu+0xd8)
+835b6260 model_shape_material_index       # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetShapeMaterialIndexOwn (GUEST_REPLACE): the model unit's +0x200 (unit, k): h[[[unit+0x100] + k*0x70] + 0x52]
 835b6d70 model_anim_step                  # libs/src/gsys/gsys_ShapeCull.cpp ModelUnit::StepAnimOwn: the model unit vtable +0x2a0 default (slot g_84ca3148): the animation controller [+0x168]'s three lists stepped (an item's +0x18 after the owner's curve, +0x38 applied to the model's +0xd8); cull_cpu_shapes inlines it at 0x8009bc4c on its pipeline's clock step (+0x3b40)
 835b8540 model_unit_pre_update            # libs/src/gsys/gsys_ModelTextures.cpp PreUpdateModelUnit; hr/port/render/cull_cpu_shapes.h: the ModelUnit classes' vfunc +0x2b0 (all three vtables 0x84c28cc8, 0x84b41960, 0x84c772e0): when b[+0x300] bit 0, tail call f_80519dc0 (model, ctx); cull_cpu_shapes region G calls it when h[+0x12] bit 6
 835b8550 model_unit_blocks_update         # libs/src/gsys/gsys_ShapeCull.cpp UpdateModelBlocks: the model unit vtable +0x2a8 default (slot g_84ca3150), (model, pipeline, views, count): billboard and LOD words, units, shapes' instance lists, materials' copies; cull_cpu_shapes inlines it at 0x800a1c88
 835b97a0 model_shape_spheres_update       # libs/docs/gsys-culling.md: the default model vfunc +0x2e8 (through g_84ca3158); cull_cpu_shapes inlines it at 0x8009c200
 835b9b00 model_unit_block_update_default  # libs/src/gsys/gsys_ShapeCull.cpp UpdateModelUnits: model unit vtable +0x320 default (slot g_84ca3160): when h[+0x2fc] & 0x1a00 == 0, the skeleton palette block and shape_world_write_units for copy h[+0x14] & 3; else a per-shape item path # ? the else path not read; inlined in cull_cpu_shapes 0x800a1d14 and f_835b8550 0x835b8604
+835b9f70 model_material_state_option      # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetMaterialStateOptionOwn (GUEST_REPLACE): the model unit's +0x230 (unit, material, bit): the bit as the shading's options (+0x15d/+0x160/+0x161/+0x208/+0x209) ask, else the material entry's state
+835ba090 model_material_view_flag         # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetMaterialViewFlagOwn (GUEST_REPLACE): the model unit's +0x238 (unit, material, flag, view): flags 0/1 the shading's +0x160 bits 0/1, the others the material view entry's
 835ba170 model_unit_items_instance_count_set # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x260: h[SI+0x5c] on every shape item
 835ba2e0 model_shape_item_get_b           # hr/port/model/shape_item_getters.h: ModelUnit +0x1f8, [[mu+0x158] + 8 x sxtw(k)], the same code as model_shape_item_get
 835bc620 probe_objects_draw               # libs/include/gsys/gsys_GameScene.h: gsys::DrawProbeObjects, which libs calls (its GUEST_CALL); the game's own

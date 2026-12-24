@@ -53,18 +53,19 @@ public:
     GUEST_VIRTUAL(0x8) void OnResourceEnd(ModelResource* pResource);
     GUEST_VIRTUAL(0x18) void OnGroupCreated(ModelGroup* pGroup, const SetupAllocContext* pContext);
     GUEST_VIRTUAL(0x28) void OnGroupUnitMade(ModelGroup* pGroup, ModelUnit* pUnit, SetupAllocContext* pContext);
-    GUEST_VIRTUAL(0x38) void OnMaterialSetUp(SetupUnit& unit, s32 material, sead::Heap* pAllocator);
+    GUEST_VIRTUAL(0x38) void OnMaterialSetUp(ModelUnit* pUnit, s32 material, sead::Heap* pAllocator);
     GUEST_VIRTUAL(0x78) void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);
     GUEST_VIRTUAL(0x90) void OnUnitMade(ModelUnit* pUnit, SetupAllocContext* pContext);
 
     const void* pVtable;
 };
 
-/// Who is told of a material's new flags
-class ModelMaterialListener {
+/// Who is told of a material's new flags (the pipeline manager's listener: one of the game's objects)
+class GUEST_CLASS() ModelMaterialListener {
 public:
-    virtual ~ModelMaterialListener() = default;
-    virtual void OnMaterialChanged(PassUnit& unit, s32 material) = 0;   // +0x18
+    GUEST_VIRTUAL(0x18) void OnMaterialChanged(ModelUnit* pUnit, s32 material);
+
+    const void* pVtable;
 };
 
 

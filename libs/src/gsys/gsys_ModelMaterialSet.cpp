@@ -3,6 +3,7 @@
 #include <new>
 
 #include "gsys/gsys_ModelInit.h"
+#include "gsys/gsys_ModelItems.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -108,39 +109,75 @@ void InitMaterialSet(PassMaterialSet& set, s32 materials, s32 shapes, s32 views,
     set.pViews = NewArray<MaterialViewEntry>(heap, views * materials);
 }
 
-void SetupMaterialStateClass(PassUnit& unit, s32 material) {
-    PassMaterialSet& set = *unit.pMaterialSet;
-    const MaterialResource& resource = unit.GetMaterialResource(material);
+u32 ModelUnit::GetMaterialStateOptionOwn(s32 material, u32 bit) const {
+    const MaterialResource& options = GetMaterialResource(material);
+    switch (bit) {
+        case 0: return (options.flags160 >> 2 & 1u) != 0;
+        case 1: return (options.flags160 >> 3 & 1u) != 0;
+        case 2: return (options.flags160 >> 4 & 1u) != 0;
+        case 3: return (options.flags160 >> 5 & 1u) != 0;
+        case 4: return (options.flags161 & 1u) != 0;
+        case 7: return options.flags15d == 2;
+        case 8: return (options.flags208 >> 2 & 1u) != 0;
+        case 10: return (options.flags208 >> 5 & 1u) != 0;
+        case 12: return (options.flags208 >> 6 & 1u) != 0;
+        case 13: return (options.flags208 >> 3 & 1u) != 0;
+        case 15: return (options.flags209 >> 1 & 1u) != 0;
+        case 16: return (options.flags208 >> 7 & 1u) != 0;
+        case 17: return (options.flags209 & 1u) != 0;
+        case 18: return (options.flags209 >> 2 & 1u) != 0;
+        case 19: return (options.flags209 >> 3 & 1u) != 0;
+        case 20: return (options.flags209 >> 4 & 1u) != 0;
+        case 24: return false;
+        default: return (pMaterialSet->pMaterials[material].state >> (bit & 31u) & 1u) != 0;
+    }
+}
+
+u32 ModelUnit::GetMaterialViewFlagOwn(s32 material, u32 flag, s32 view) const {
+    const MaterialResource& options = GetMaterialResource(material);
+    if (flag == ViewEntryFlag::ParamCast) return (options.flags160 & 1u) != 0;
+    if (flag == ViewEntryFlag::FarCast) return (options.flags160 >> 1 & 1u) != 0;
+    const s32 index = material * pMaterialSet->viewCount + view;
+    return (pMaterialSet->pViews[index].flags >> (flag & 31u) & 1u) != 0;
+}
+
+u32 ModelUnit::GetShapeMaterialIndexOwn(s32 k) const { return pShapeEntries[k].GetResource()->materialIndex; }
+
+bool ModelUnit::SetupMaterialOwn(s32 material, sead::Heap*) {
+    PassMaterialSet& set = *pMaterialSet;
+    const MaterialResource& resource = GetMaterialResource(material);
     SetMaterialFlag(set, material, MaterialFlag::Summary8, (resource.flags208 & 3u) == 1);
     SetMaterialFlag(set, material, MaterialFlag::Summary10, (resource.flags208 & 0x10u) != 0);
     if (set.pMaterials[material].stateClass != resource.flags158) {
         set.pMaterials[material].stateClass = resource.flags158;
         MarkChanged(set, material);
     }
-    if (ModelMaterialListener* pListener = GetPipelineManager().pMaterialListener) pListener->OnMaterialChanged(unit, material);
+    if (ModelMaterialListener* pListener = GetPipelineManager().pMaterialListener) pListener->OnMaterialChanged(this, material);
+    return true;
 }
 
-void SetupMaterialFlags(ModelSetupUnit& unit, s32 material, SetupAllocContext* pCtx) {
-    PassMaterialSet& set = *unit.pass.pMaterialSet;
+void SetupMaterialFlags(ModelUnit* pUnit, s32 material, SetupAllocContext* pContext) {
+    ModelUnit& unit = *pUnit;
     for (u32 bit = 0; bit < MaterialStateBits; ++bit) {
+        const bool on = (unit.GetMaterialStateOption(material, bit) & 1u) != 0;
+        PassMaterialSet& set = *unit.pMaterialSet;
         u32& state = set.pMaterials[material].state;
-        const bool on = (unit.pass.GetMaterialStateOption(material, bit) & 1u) != 0;
         if (on == ((state >> bit & 1u) != 0)) continue;
         state ^= 1u << bit;
         MarkChanged(set, material);
     }
-    for (s32 v = 0; v < unit.setup.GetViewCount(); ++v) {
+    for (s32 v = 0; v < unit.GetViewCount(); ++v) {
         for (u32 flag = 0; flag < MaterialViewFlags; ++flag) {
-            SetModelVariantFlag(set, material, flag, unit.pass.GetMaterialViewFlag(material, flag, v), v);
+            SetModelVariantFlag(*unit.pMaterialSet, material, flag, unit.GetMaterialViewFlag(material, flag, v) & 1u, v);
         }
     }
-    unit.pass.SetupMaterial(material, pCtx->pAllocator);
-    for (s32 k = 0; k < unit.setup.GetShapeItemCount(); ++k) {
-        if (unit.setup.GetShapeMaterialIndex(k) != material) continue;
-        if (SetupShapeItem* pItem = unit.setup.GetShapeItem(k)) pItem->InitBindings(pCtx);
+    unit.SetupMaterial(material, pContext->pAllocator);
+    for (u32 k = 0; k < unit.GetShapeItemCount(); ++k) {
+        if (unit.GetShapeMaterialIndex(static_cast<s32>(k)) != static_cast<u32>(material)) continue;
+        if (ShapeListItem* pItem = unit.GetShapeItem(static_cast<s32>(k))) pItem->InitBindings(pContext);
     }
     if (ModelInstanceListener* pListener = GetPipelineManager().pInstanceListener) {
-        pListener->OnMaterialSetUp(unit.setup, material, pCtx->pAllocator);
+        pListener->OnMaterialSetUp(&unit, material, pContext->pAllocator);
     }
 }
 
@@ -163,7 +200,7 @@ void BuildMaterialSet(ModelUnit* pUnit, const ModelInitAlloc* pAlloc) {
     for (s32 m = 0; m < unit.GetMaterialCount(); ++m) {
         const s32 viewCount = unit.GetViewCount();
         for (s32 v = 0; v < viewCount; ++v) SetModelViewAlpha(unit.pMaterialSet, &unit, m, v, 1.0f);
-        SetupMaterialFlagsOfGame(&unit, m, pAlloc->pContext);
+        SetupMaterialFlags(&unit, m, pAlloc->pContext);
         SetModelVariantFlag(*unit.pMaterialSet, m, ViewEntryFlag::TranslucentBit, 1, AllViews);
     }
     ListVisibleShapes(unit, pIndices);

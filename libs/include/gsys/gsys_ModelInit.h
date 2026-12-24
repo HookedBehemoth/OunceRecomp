@@ -33,11 +33,6 @@ static_assert(sizeof(ModelInitHeap) == 0x20);
 /// The material set, empty (material_set_ctor): its records, its views' lists
 void InitMaterialSet(PassMaterialSet& set, s32 materials, s32 shapes, s32 views, ModelInitHeap& heap);
 
-/// The material's state bits and view flags, from its shading's options; its shapes' items are bound again
-/// (model_shape_flags_from_material)
-void SetupMaterialFlags(ModelSetupUnit& unit, s32 material, SetupAllocContext* pCtx);
-/// The unit's +0x2d0: the material's flags and state class from its shading. (Two classes of units do more first.)
-void SetupMaterialStateClass(PassUnit& unit, s32 material);
 
 /// What the unit's making cuts its parts from, as model_unit_init passes it
 struct ModelInitAlloc {
@@ -48,9 +43,10 @@ struct ModelInitAlloc {
 /// The unit's views' LOD blocks, its list of visible shapes and its material set (each material at full alpha, its
 /// flags from its shading, translucent in every view), its count of drawn items
 GUEST_REPLACE(material_set_build) void BuildMaterialSet(ModelUnit* pUnit, const ModelInitAlloc* pAlloc);
-/// The material's state bits and view flags from its shading's options, its shapes' items bound again (the game's)
-GUEST_CALL(model_shape_flags_from_material) void SetupMaterialFlagsOfGame(ModelUnit* pUnit, s32 material,
-                                                                           SetupAllocContext* pContext);
+/// The material's state bits and view flags from its shading's options, its own setup (SetupMaterial), its shapes'
+/// items bound again, the instance listener told
+GUEST_REPLACE(model_shape_flags_from_material) void SetupMaterialFlags(ModelUnit* pUnit, s32 material,
+                                                                       SetupAllocContext* pContext);
 
 /// A sampler's texture, told of when its texels change (a unit's MaterialTextures' refs: the listener's user the
 /// pipeline manager's, its argument the material's MaterialTextures)
