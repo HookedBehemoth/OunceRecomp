@@ -25,7 +25,6 @@ inline f32 F32FromBits(u32 u) {
     return f;
 }
 
-
 inline u64 Lsl64(u64 v, u32 s) { return v << (s & 63u); }
 inline u64 Lsr64(u64 v, u32 s) { return v >> (s & 63u); }
 

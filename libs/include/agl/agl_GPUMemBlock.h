@@ -111,7 +111,6 @@ public:
         m_pHeap = nullptr;
     }
 
-
 private:
     NvnMemoryPoolObject m_NvnMemoryPool = {};   // +0x000
     void* m_pCpuAddress = nullptr;     // +0x100: nvnMemoryPoolMap
@@ -264,7 +263,6 @@ public:
     MemoryPoolHeapGroup* GetGroup() const { return m_pGroup; }
     /// The block linked at the end of its list (f_834bbc80)
     void LinkBlock(GPUMemBlockBase& block);
-
 
 protected:
     friend class MemoryPoolHeapGroup;
@@ -424,7 +422,6 @@ public:
     /// A pool of the block's own in place (agl_memory_pool_create): the pool it owned given back, the block cleared, and
     /// with a size its memory and a pool over it at the place (the next multiple of 8), its flags from the attributes
     GUEST_REPLACE(agl_memory_pool_create) void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes);
-
 
 private:
     void* m_pMemory = nullptr;                    // +0x08

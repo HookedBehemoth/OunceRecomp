@@ -13,7 +13,7 @@ namespace hsd {
 
 /// NVN's stages: vertex 0, fragment 1, geometry 2, tessellation 3 / 4, compute 5; NVN2's task 6 and mesh 7
 constexpr int kStages = 8;
-/// The stages a bank is kept for, by NVN stage (M4b: every one; the mesh stage's draws read theirs)
+/// The stages a bank is kept for, by NVN stage (every one; the mesh stage's draws read theirs)
 constexpr int kBankStages = kStages;
 /// A stage's push constants (nvnCommandBufferPushGraphicsConstants), at most: the NVN2 driver sends no more. They are root
 /// table 0, which Ampere shaders read as bank 24
@@ -66,8 +66,8 @@ struct DState {
     uint32_t bank_gen[kBankStages]{};   // (a stage's textures, samplers, images, storage buffers or push constants: its banks)
     uint32_t ubo_gen = 0;               // (any uniform buffer)
     uint32_t prog_gen = 0;
-    uint32_t vi_gen = 0;    // (M3b: attributes or streams: the vertex input a draw sets)
-    uint32_t dyn_gen = 0;   // (M3b: any state the dynamic state is made from)
+    uint32_t vi_gen = 0;    // (attributes or streams: the vertex input a draw sets)
+    uint32_t dyn_gen = 0;   // (any state the dynamic state is made from)
 };
 
 /// Direct typed state updates (the recording thread)

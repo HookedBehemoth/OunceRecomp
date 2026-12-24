@@ -22,7 +22,7 @@
 namespace hsd {
 namespace {
 
-// (the dumped pictures' width, at most: 320; debug.dumpw=<w> another (M4g: patterns finer than a thumbnail holds))
+// (the dumped pictures' width, at most: 320; debug.dumpw=<w> another (patterns finer than a thumbnail holds))
 uint32_t dump_width() {
     static const uint32_t w = [] {
         const char* v = dbg_value(SET_DBG_DUMPW);
@@ -97,7 +97,7 @@ void to_general(VkCommandBuffer cb, VkImage image) {
 
 /// One target's copy recorded into cb (outside a rendering)
 DumpItem* copy(VkCommandBuffer cb, const Target& t, const char* what) {
-    const DebugObjects debug_aid;   // (M6b: its copies are not strict's events)
+    const DebugObjects debug_aid;   // (its copies are not strict's events)
     Image* im = t.im;
     if (!im || im->placeholder || im->samples != VK_SAMPLE_COUNT_1_BIT) return nullptr;
     auto* it = new DumpItem;
@@ -292,7 +292,7 @@ void write_item(DumpItem& it, int n_seq) {
     static const bool raw = dbg(SET_DBG_DUMPRAW);
     const char* png = std::strrchr(path, '/') + 1;
     char rawname[1024] = "";
-    if (raw) {   // (M6b: depth too, as the frozen back end's RX_VK_DUMP_RAW writes it: its value in R, G and B; integer
+    if (raw) {   // (depth too, as the frozen back end's RX_VK_DUMP_RAW writes it: its value in R, G and B; integer
                  // formats as their RGBA32 rows, .u32 / .s32)
         std::snprintf(rawname, sizeof rawname, "%s", png);
         std::snprintf(rawname + std::strlen(rawname) - 4, 5, it.kind == 1 ? ".u32" : it.kind == 2 ? ".s32" : ".f32");
@@ -316,7 +316,6 @@ void write_item(DumpItem& it, int n_seq) {
         fflush(index);
     }
 }
-
 
 // ---- debug.texdump ----
 // A file per image: an 80-byte header (le) "HSTEX1\0\0", u32 Vulkan format, u32 NVN format, u32 image type (0 1D, 1 2D,

@@ -255,15 +255,6 @@ const BakeSceneLayerConfig* GetConfig(const GameBancParamResource& resource) {
 
 // The parameters
 
-
-
-
-
-
-
-
-
-
 // The step
 
 void BakeStream::UpdateGrid(const nn::util::Float3& position) {

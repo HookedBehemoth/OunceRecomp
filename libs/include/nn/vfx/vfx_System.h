@@ -468,9 +468,6 @@ struct EmitterSetOwnerState {
 static_assert(sizeof(EmitterSetOwnerState) == 0x68);
 static_assert(NN_OFFSETOF(EmitterSetOwnerState, ready) == 0x60);
 
-
-
-
 struct EmitterOwnerState {
     const char* pName = nullptr;
     AttributeLayout ownerLayout{};
@@ -1660,7 +1657,6 @@ public:
     virtual u32 GetMemoryPoolType() { return 0; }                       // +0x58
 };
 
-
 /// The game's code that finds a texture an effect file lacks, by its number (the context's +0x70: gsys sets vfx_texture_fallback_callback,
 /// with f_812ac500), and that gives it back (+0x78: vfx_texture_release_callback, with f_812ac510)
 GUEST_CODE(vfx_texture_fallback_callback) void CallTextureFallback(engine::GuestCode code, const TextureResource** ppOut, u64 textureId,
@@ -1926,7 +1922,6 @@ public:
     bool InvokeParticleInit(ParticleAccessor& particle, ParticleInitInfo& info);
     void InvokeParticleKill(ParticleAccessor& particle, ParticleKillInfo& info);
 
-
     s32 GetGroupCount() const { return m_GroupCount; }
     s32 GetLastGroup() const { return m_GroupCount - 1; }
     s32 GetDrawPass() const { return m_DrawPass; }
@@ -1979,9 +1974,6 @@ public:
     void DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
     GUEST_REPLACE(vfx_compute_pass) void DispatchCompute(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask, const ComputeView& view,
                          s32 core);
-
-
-
 
     /// Initialize over the heaps the game built (gsys' VfxSystem, engine objects): the context keeps them, libs
     /// allocates through their wrappers (GetHostHeap)

@@ -29,7 +29,6 @@ constexpr u64 kIdleLong = 120;
 constexpr usize kMaxParked = 512;
 constexpr u32 kMinSpareBlocks = 16;
 
-
 DynamicTextureArena& GetArena(const DynamicTextureAllocator& allocator, const DynamicTexture& texture) {
     const u32 index = texture.recordIndex;
     return allocator.ppRecords[index < allocator.recordCount ? index : 0u]->GetArena(texture.pLane->arenaIndex);

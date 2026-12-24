@@ -314,7 +314,6 @@ engine::PatchResult DrawView::UpdateIfAllGround(f32 rangeScale, Scene& scene, co
     return engine::PatchResult::Replace;
 }
 
-
 namespace {
 
 constexpr f32 kFarEye = 1000000.0f;       // an eye no real one is near to: the next update always moves
@@ -569,6 +568,5 @@ void Scene::SelectViewDescriptors() {
         entry.view->last_eye[2] = kFarEye;
     }
 }
-
 
 }  // namespace tera

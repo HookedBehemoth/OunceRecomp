@@ -51,7 +51,6 @@ struct HeightMapParam : agl::utl::InheritedParameterObj<HeightMapParam> {
     u8 ownLayers = 0;                  // +0x86
     u8 ownSizePerTexel = 0;                   // +0x87
     u8 ownName = 0;                    // +0x88
-
 };
 static_assert(NN_OFFSETOF(HeightMapParam, pName) == 0x38);
 static_assert(NN_OFFSETOF(HeightMapParam, layers) == 0x40);

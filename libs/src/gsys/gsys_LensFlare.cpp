@@ -6,7 +6,6 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneDispatch.h"
 
-
 namespace gsys {
 
 namespace {

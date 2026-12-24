@@ -15,7 +15,6 @@ namespace {
 constexpr s32 kMaxShaders = 7;
 constexpr const char* kGlobalParams = "globalParams";
 
-
 /// An NVNshaderData
 void ResolveWhenDirty(ShaderProgram& program) {
     UpdateDirty(program.createState.lock, [&](u32 bits) { program.Resolve(bits); });

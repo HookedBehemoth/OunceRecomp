@@ -36,7 +36,6 @@ void TargetBarrier(DrawHolder& holder, const RenderBuffer& target) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetsThenTextures | nn::gfx::BarrierBit_InvalidateL2Cache : kTargetsThenTextures);
 }
 
-
 /// A 4x4 matrix times a 3x4 one (its fourth row 0, 0, 0, 1), as the game's rows
 void MultiplyAffine(f32 (&out)[4][4], const f32 (&a)[4][4], const f32 (&b)[3][4]) {
     for (s32 i = 0; i < 4; ++i) {

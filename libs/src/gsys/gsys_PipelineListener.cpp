@@ -50,7 +50,6 @@ using Callback = PipelineCallback;
 
 }  // namespace
 
-
 PipelineListener* GetPipelineListener(RenderPipeline& pipeline) {
     return reinterpret_cast<PipelineListener*>(pipeline.pListener);
 }

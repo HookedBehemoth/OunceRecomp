@@ -99,7 +99,6 @@ static int host_path(const char *guest_mem, char *out, size_t cap, int *writable
     return ok;
 }
 
-
 /* (runtime) a guest string: "" unless it is non-null and ends within FS_PATH_MAX bytes */
 static const char *gstr(uint64_t a) {
     if (a < 0x10000ULL) return "";
@@ -310,7 +309,7 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
         if (fs_trace()) hos_log("fs: read %s at %lld, %llu bytes", fh->path, (long long)off, (unsigned long long)size);
         hos_sleep_ns(delay_ns);
     }
-    {   /* (M4d: debug.texwatch in direct mode: a read into watched texture storage, made writable first) */
+    {   /* (debug.texwatch in direct mode: a read into watched texture storage, made writable first) */
         void texwatch_kernel_write(uint64_t guest, uint64_t n, const char *what);
         texwatch_kernel_write(buf, size, fh->path);
     }

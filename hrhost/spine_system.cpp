@@ -17,7 +17,6 @@
 
 namespace {
 
-
 constexpr usize kCameraNameTableOffset = 0x38;
 
 }  // namespace
@@ -48,7 +47,6 @@ CameraNameTable* GetCameraNameTable() {
 
 // (the second word is the name of the resource's type)
 u64 CalcMurmurHash64A(const char* str, u64 seed) { return CalcResourceNameHash(str, reinterpret_cast<const char*>(seed)); }
-
 
 // ---- The foliage ----
 

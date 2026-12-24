@@ -333,8 +333,6 @@ GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, T
     return result;
 }
 
-
-
 // The baked ambient occlusion, the baked light and the custom textures
 u8 g_ExtraDescriptorIds[3] = {0x8a, 0x92, 0x9a};
 
@@ -530,6 +528,5 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     if (blend) gsys::BindStateGroup(*reinterpret_cast<gsys::JobContext*>(ctx));
     ctx->triangleCount += triangles;
 }
-
 
 }  // namespace tera

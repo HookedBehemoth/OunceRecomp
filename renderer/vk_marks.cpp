@@ -107,7 +107,6 @@ void mark_after(VkCommandBuffer cb, uint32_t i) {
     pMarker(cb, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, buffer, 8ull * i + 4, (uint32_t)entries[i].seq.load(std::memory_order_relaxed));
 }
 
-
 void device_lost(const char* why) {
     // (one thread reports; a second submit that fails meanwhile waits here for the first one's abort: it must not end the
     // process under the report and the capture being written)

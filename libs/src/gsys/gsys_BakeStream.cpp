@@ -5,7 +5,6 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Memory.h"
 
-
 namespace gsys {
 
 namespace {

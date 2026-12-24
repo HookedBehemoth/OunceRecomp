@@ -1,4 +1,4 @@
-// A list's Vulkan commands at M2a: passes, clears, barriers, copies (vk_pass.cpp has the rules).
+// A list's Vulkan commands at passes, clears, barriers, copies (vk_pass.cpp has the rules).
 #pragma once
 
 #include "vk_lists.h"

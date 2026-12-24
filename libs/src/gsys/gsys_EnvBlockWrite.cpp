@@ -22,7 +22,6 @@ constexpr s32 kMemberDirectionalPosition = 5;   // two members
 constexpr s32 kMemberVfx = 8;
 constexpr s32 kMemberUserData = 9;
 
-
 constexpr u32 kDirectionalCount = 2;
 constexpr u32 kFogCount = 4;
 constexpr u32 kFogStride = 0x30;

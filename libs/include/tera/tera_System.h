@@ -327,7 +327,6 @@ static_assert(NN_OFFSETOF(StreamFrameHeap, first) == 0x1ed8);
 
 // The heaps of one group of textures
 struct StreamHeaps {
-
     agl::ResourceHeapMemory memory;     // +0x000: the GPU memory (its start the heaps' address) and its pool (0x298)
     StreamHeap* whole;        // +0x298: holds the three
     StreamFrameHeap* frame;   // +0x2a0

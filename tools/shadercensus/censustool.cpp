@@ -998,7 +998,6 @@ void one(int id, bool do_compile, const char* spv_dir) {
     }
 }
 
-
 }  // namespace
 
 int main(int argc, char** argv) {

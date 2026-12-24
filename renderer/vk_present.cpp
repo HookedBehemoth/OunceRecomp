@@ -63,7 +63,7 @@ VkDeviceMemory offscreen_mem = VK_NULL_HANDLE;
 int64_t offscreen_bytes = 0;
 uint32_t offscreen_type = 0;
 bool unseen = false;
-bool swap_src = false;   // (M4d: the swapchain's images can be read: shots)
+bool swap_src = false;   // (the swapchain's images can be read: shots)
 bool swap_panel = false, offscreen_panel = false;   // (the images can be drawn to: the viewer's panel, vk_overlay.h)   // (no image back in 100 ms: a Wayland window that cannot be seen)
 
 struct Frame {
@@ -71,7 +71,7 @@ struct Frame {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VkFence done = VK_NULL_HANDLE;
     VkSemaphore acquired = VK_NULL_HANDLE;
-    // (M4d: a shot of what this frame presented, read back into its own buffer; written once its fence has passed)
+    // (a shot of what this frame presented, read back into its own buffer; written once its fence has passed)
     VkBuffer shot_buf = VK_NULL_HANDLE;
     Mem* shot_mem = nullptr;
     void* shot_map = nullptr;
@@ -143,7 +143,7 @@ bool create_swapchain(uint32_t width, uint32_t height) {
     ci.imageExtent = {width, height};
     ci.imageArrayLayers = 1;
     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (shot_every && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (M4d: shots)
+    if (shot_every && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (shots)
     swap_src = (ci.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
     if (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) ci.imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;   // (F9's panel)
     swap_panel = (ci.imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
@@ -196,7 +196,7 @@ bool make_offscreen() {
     ii.mipLevels = ii.arrayLayers = 1;
     ii.samples = VK_SAMPLE_COUNT_1_BIT;
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (M4d: shots read it)
+    ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (shots read it)
     offscreen_panel = dlview_armed.load();   // (debug.dlist_view: the viewer's panel is drawn into it)
     if (offscreen_panel) ii.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -411,7 +411,7 @@ void log_line() {
     readback_stats(b, sizeof b, frames);
     logf("direct: %s", b);
     image_stats(b, sizeof b);
-    char* own = std::strstr(b, "; not from the store");   // (M6f: the images' memory on a line of its own)
+    char* own = std::strstr(b, "; not from the store");   // (the images' memory on a line of its own)
     if (own) *own = 0;
     logf("direct: %s; presents shown %lld, with no image %lld", b, (long long)st_shown.exchange(0), (long long)st_no_image.exchange(0));
     if (own) logf("direct: images' memory: %s", own + 2);
@@ -536,13 +536,13 @@ void present(const nvn_tex* t, const int* crop) {   // (the guest's Presentation
     if (presents % 600 == 0) log_line();
     if (presents % kMemoryPeriod == 0) memory_lines();
     const uint64_t n = asked.fetch_add(1, std::memory_order_acq_rel) + 1;
-    strict_present(n);   // (M6b: arming)
+    strict_present(n);   // (arming)
     image_sweep(n);
     mem_budget_sample(image_dying_bytes());   // 
     assets_present(n);
     dump_present(n);
     dlist_present(n);   // (debug.dlist)
-    pstats_present(n);   // (M6h: debug.pstats)
+    pstats_present(n);   // (debug.pstats)
     passtime_present(n);
     lists_present(n);
     pool_samplers_present();
@@ -551,7 +551,7 @@ void present(const nvn_tex* t, const int* crop) {   // (the guest's Presentation
 }
 
 void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu held: one at a time)
-    draw_meshlog_after();   // (M4a: debug.meshlog's GPU-side records)
+    draw_meshlog_after();   // (debug.meshlog's GPU-side records)
     if (const uint64_t want = dev.offscreen ? resize_to.exchange(0, std::memory_order_acquire) : 0; want)
         if (!resize_offscreen((uint32_t)(want >> 32), (uint32_t)want)) return;
     // (a new present mode, the frame_rate setting changed while the game runs: the swapchain made again at its size)
@@ -566,7 +566,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
         st_fence_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - w0).count(), std::memory_order_relaxed);
     }
     if (gputime_on()) gputime_read();   // 
-    shot_write(f);   // (M4d: the shot this slot took three presents ago)
+    shot_write(f);   // (the shot this slot took three presents ago)
     const int64_t number = ++run_count;
     if (shot_origin < 0 && anchor_seen.load(std::memory_order_relaxed)) {
         shot_origin = number;

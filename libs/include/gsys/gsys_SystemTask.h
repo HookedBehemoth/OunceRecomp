@@ -9,7 +9,6 @@
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Framework.h"
 
-
 namespace agl::lyr {
 struct LayerProfiler;
 struct LayerRenderer;

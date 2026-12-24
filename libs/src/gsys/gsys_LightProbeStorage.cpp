@@ -26,7 +26,6 @@ constexpr u32 kCellWords = sizeof(LightProbeCellData) / sizeof(u32);
 constexpr u32 kNodeWords = sizeof(LightProbeNodeData) / sizeof(u32);
 constexpr u32 kProbeWords = sizeof(LightProbeData) / sizeof(u32);
 
-
 template <typename T>
 T* NewArray(s32 count, sead::Heap* pHeap) {
     if (count <= 0) return nullptr;

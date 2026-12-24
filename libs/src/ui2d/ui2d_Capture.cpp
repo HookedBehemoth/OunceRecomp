@@ -19,7 +19,6 @@ struct AglCapture {
 };
 static_assert(NN_OFFSETOF(AglCapture, pResult) == 0x5e0);
 
-
 }  // namespace
 
 void CaptureTexture::Free() {

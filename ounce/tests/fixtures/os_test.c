@@ -81,7 +81,6 @@ static void ponger(void *arg) {
     }
 }
 
-
 static os_once once = OS_ONCE_INIT;
 static volatile uint32_t once_runs, once_seen;
 static void once_fn(void *arg) {
@@ -162,7 +161,6 @@ int main(void) {
     }
     CHECK(os_thread_join(p, OS_FOREVER) == 0);
     os_thread_release(p);
-
 
     /* timeouts end, near their time */
     os_event never;

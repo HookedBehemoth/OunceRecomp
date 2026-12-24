@@ -23,7 +23,6 @@ namespace gsys {
 
 // ---- Camera world bounds & records ------------------------------------------
 
-
 /// A view's camera record: the sead::Frustum of the view's camera and projection (invDepthRange is the LOD fade's
 /// scale), then the cull volume made from it.
 struct ViewCamera : sead::Frustum {
@@ -550,8 +549,6 @@ struct ModelCubeFaceSet {
 static_assert(NN_OFFSETOF(ModelCubeFaceSet, ppFaceCameras) == 0x008);
 static_assert(NN_OFFSETOF(ModelCubeFaceSet, pRecordCounter) == 0x208);
 static_assert(NN_OFFSETOF(ModelCubeFaceSet, pKeyLists) == 0x218);
-
-
 
 // ---- Functions --------------------------------------------------------------
 

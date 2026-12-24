@@ -43,7 +43,7 @@
 
 namespace hsd {
 std::atomic<int64_t> st_send_ns{0}, st_send_n{0};
-std::unique_lock<std::mutex> lock_mu();   // (M6a: below)
+std::unique_lock<std::mutex> lock_mu();   // (below)
 namespace {
 
 using clk = std::chrono::steady_clock;
@@ -58,9 +58,9 @@ enum class WaitBarrier : uint8_t { None = 0, VertexPipe = 1, Bottom = 2 };
 
 struct Sub {
     std::vector<List*> lists;   // (referenced until it has run)
-    std::vector<SubItem> items;   // (M4a: its command buffers and frame-level ops in their order)
+    std::vector<SubItem> items;   // (its command buffers and frame-level ops in their order)
     size_t at = 0;
-    std::vector<VkCommandBuffer> pending;   // (M4a: the command buffers run past and not sent yet: the next chunk)
+    std::vector<VkCommandBuffer> pending;   // (the command buffers run past and not sent yet: the next chunk)
     uint32_t chunks = 0;   // (sent so far)
     bool cur_compute = false;                    // (queue family of s.pending: true -> dev.compute_queue)
     WaitBarrier wait_next = WaitBarrier::None;   // (same-queue barrier scope needed before the next chunk)
@@ -70,7 +70,7 @@ struct Sub {
     std::vector<uint64_t> wait_fences;   // (nvnQueueWaitSync before it: fences of other queues)
     clk::time_point held_since{};
     bool held = false;
-    // (M2a: the slots its command buffers come from, the dump's copies in them)
+    // (the slots its command buffers come from, the dump's copies in them)
     std::vector<CmdSlot*> slots;
     std::vector<DumpItem*> dumps;
     uint64_t frame = 0;   // (presents before its hand-in)
@@ -111,7 +111,7 @@ std::unordered_map<uint64_t, EventSig> event_sigs;   // (mu: last signal per eve
 // counts since the last line (mu held, or atomic)
 int64_t st_chunks = 0, st_chunk_waits = 0, st_upload_waits_gpu = 0, st_cbs = 0, st_submits = 0, st_held = 0, st_waits_met = 0, st_signals = 0, st_reports = 0, st_resets = 0, st_fence_held = 0;
 double st_hold_max_ms = 0, st_hold_ms = 0;
-int64_t st_freed_cpu = 0, st_freed_queue = 0;   // (M5: holds ended by the CPU's nvnEventSignal / by another queue's signal)
+int64_t st_freed_cpu = 0, st_freed_queue = 0;   // (holds ended by the CPU's nvnEventSignal / by another queue's signal)
 bool in_cpu_signal = false;   // (progress() runs for nvnEventSignal; mu held)
 int64_t st_sig_flush_ns = 0, st_sig_flush_n = 0;   // (the batch sends made for nvnEventSignal, on the game's thread; mu held)
 std::atomic<int64_t> st_submit_ns{0}, st_submit_max_ns{0}, st_cpu_waits{0}, st_cpu_wait_ns{0}, st_cpu_signals{0};
@@ -461,7 +461,7 @@ void batch_flush() {
     if (!batch.lk.owns_lock()) return;
     const auto t0 = clk::now();
     const size_t k = batch.chunks.size();
-    if (gt.on && k && !batch.on_compute) {   // (M6a: the batch's two timestamps, first and last; graphics queue only)
+    if (gt.on && k && !batch.on_compute) {   // (the batch's two timestamps, first and last; graphics queue only)
         const uint32_t slot = gputime_slot(0);
         batch.cbs.insert(batch.cbs.begin() + (long)batch.chunks[0].first, gt.start[slot]);
         batch.chunks[0].n++;
@@ -856,7 +856,6 @@ void sync_stats(char* out, size_t cap, double frames) {
     st_hold_max_ms = st_hold_ms = 0, st_freed_cpu = st_freed_queue = 0;
 }
 
-
 }  // namespace hsd
 
 using namespace hsd;
@@ -883,8 +882,8 @@ extern "C" void gpu_submit(uint64_t queue, void* const* lists, uint32_t n) {
         list_ref(l);
         if (l->slot && l->slot->frame != UINT64_MAX)
             st_age_submit[std::min<uint64_t>(present_count() - std::min(present_count(), l->slot->frame), 3)].fetch_add(1, std::memory_order_relaxed);
-        draw_list_submitted(l);   // (M2b: the deferred binds' handles as the game's arrays hold them now)
-        compute_list_submitted(l);   // (M4a: and the dispatches')
+        draw_list_submitted(l);   // (the deferred binds' handles as the game's arrays hold them now)
+        compute_list_submitted(l);   // (and the dispatches')
         s.lists.push_back(l);
         query_readbacks(l, s.readbacks);
         list_items(l, s.items, s.slots, dump_recording() ? &s.dumps : nullptr);

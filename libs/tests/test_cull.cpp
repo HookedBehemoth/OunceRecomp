@@ -21,7 +21,6 @@ gsys::ShapeListItem* gsys::ModelUnit::GetShapeItem(s32 k) const { return GetShap
 bool gsys::ModelEventHandler::HasListeners() const { return DelegateListens(); }
 u32 gsys::ShapeItemOfGame::GetPassWord(s32 k) const { return GetPassWordOwn(k); }
 
-
 namespace {
 
 void TestSceneClocks() {

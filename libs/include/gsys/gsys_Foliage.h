@@ -29,7 +29,6 @@ namespace gsys {
 struct GameBancParamResource;
 struct FoliageStage;
 
-
 struct RmViewRecord;   // gsys_Env.h
 
 struct NamedFlagTable;   // (gsys_Env.h)
@@ -320,7 +319,6 @@ static_assert(NN_OFFSETOF(VegetationManager, default4Leaves) == 0xac0);
 static_assert(NN_OFFSETOF(VegetationManager, texSets) == 0xbb0);
 static_assert(NN_OFFSETOF(VegetationManager, pShootKinds) == 0xbf8);
 static_assert(NN_OFFSETOF(VegetationManager, branchSlots) == 0xc10);
-
 
 // The stride of a block member's elements in words, the member in the current copy, the flush of the current copy to
 // the GPU (when its pool is CPU cached)
@@ -882,7 +880,6 @@ static_assert(sizeof(FoliageSceneLoadArg) == 0x350);
 
 extern const agl::utl::ParameterTypeId FoliageStageParamTypeId;
 
-
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
     u8 unk000[8] = {};
@@ -1353,7 +1350,6 @@ struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
 };
 static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
-
 // A projection shadow's texture (0x5d8 bytes)
 struct ProjectionShadowTexture {
     u8 unk000[0x1c0] = {};
@@ -1753,7 +1749,6 @@ constexpr u32 LeafVfocMask = 0x1814u, LeafVfocOn = 0x14u;
 constexpr u32 TurfVfocMask = 0x1844u, TurfVfocOn = 0x44u;
 constexpr u32 ImpostorVfc = (1u << 2) | (1u << 5);
 }  // namespace FoliageCullFlag
-
 
 // The foliage culling context C
 // What a view slot draws of the foliage

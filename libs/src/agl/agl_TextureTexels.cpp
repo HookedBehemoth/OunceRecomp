@@ -19,7 +19,6 @@
 
 namespace agl {
 
-
 namespace {
 
 constexpr u64 kPageSize = 0x1000;
@@ -40,8 +39,6 @@ union NvnBuilder {
     NvnMemoryPoolBuilderObject pool;
     NvnBufferBuilderObject buffer;
 };
-
-
 
 nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
     nn::gfx::CopyRegion copy;

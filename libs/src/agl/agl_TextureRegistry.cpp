@@ -19,7 +19,6 @@
 #include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/util/util_BitUtil.h"
 
-
 namespace agl {
 
 namespace {

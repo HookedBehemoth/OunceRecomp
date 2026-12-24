@@ -719,7 +719,6 @@ void ResourceMgr::SubmitUnloads() {
     }
 }
 
-
 // ---- the holders, the release's queue and the threads' objects ----
 
 bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
@@ -769,7 +768,6 @@ bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
 bool DrainResourceCountRing(engine::JobRunMessage::Info& info) { return s_pResourceMgr->DrainCountRing(info); }
 
 bool PrepareResourceUnitLoad(engine::JobRunMessage::Info& info) { return s_pResourceMgr->PrepareUnitLoad(info); }
-
 
 void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
     mgr.SubmitUnloads();

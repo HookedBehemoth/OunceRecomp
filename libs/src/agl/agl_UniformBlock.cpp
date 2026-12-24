@@ -12,7 +12,6 @@ constexpr s32 kHeapAlignment = 8;
 constexpr u32 kSizeAlignment = 0x40;
 constexpr u32 kStorageBlockAlignment = 0x40;   // the engine's storage block's
 
-
 }  // namespace
 
 void UniformBlock::Declare(u32 memberCapacity, sead::Heap* pHeap) {

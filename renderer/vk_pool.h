@@ -8,7 +8,7 @@
 // Uniform and storage buffers are read by device address: the set holds images and samplers only. Beside each texture id
 // its answer byte (the translator's texture type and integer bit), for the draws' texture checks.
 //
-// Also the device part of M2b: the extensions and features the draws need (shader objects, descriptor indexing, null
+// Also the device part of the extensions and features the draws need (shader objects, descriptor indexing, null
 // descriptors, dynamic state 3), and the device functions they call.
 #pragma once
 
@@ -54,9 +54,9 @@ struct DrawCaps {
     uint32_t subgroup_size = 64, subgroup_max = 64;
     uint32_t max_push = 0;
     VkDriverId driver_id{};
-    bool mesh = false;   // (M4b: VK_EXT_mesh_shader's mesh stage (never the task stage))
+    bool mesh = false;   // (VK_EXT_mesh_shader's mesh stage (never the task stage))
     bool maximal_reconvergence = false;   // (VK_KHR_shader_maximal_reconvergence, enabled when the device has it)
-    bool mesh_queries = false;   // (M6h: mesh shader invocations counted, for debug.pstats only)
+    bool mesh_queries = false;   // (mesh shader invocations counted, for debug.pstats only)
 };
 extern DrawCaps caps;
 

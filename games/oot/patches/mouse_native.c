@@ -57,7 +57,6 @@ static volatile int64_t last_camera;
 static volatile int64_t state_camera;   /* (the player camera last updated, native or not) */
 static long long applied, cameras_seen;
 
-
 /* mouse_camera set to native */
 static int native_on(void) { return setting_int(SET_MOUSE_CAMERA) == 1; }
 

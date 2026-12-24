@@ -12,7 +12,6 @@
 #include "patches.h"
 #include "nvn_pool_role.h"
 
-
 #define ROLE(fn, role)                        \
     nvn_pool_role_begin(role, fn);            \
     const uint64_t r = guest_orig(orig);      \

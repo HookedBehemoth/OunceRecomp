@@ -22,7 +22,6 @@ namespace ui2d {
 
 namespace {
 
-
 /// The texture scaled and turned around its middle
 void CalcTextureMatrix(f32 (&matrix)[8], const TextureTransform& transform) {
     f32 sine;

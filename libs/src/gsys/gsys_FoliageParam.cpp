@@ -13,7 +13,6 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 
-
 namespace gsys {
 
 const agl::utl::ParameterTypeId FoliageResModColor::TypeId{&s_pFoliageModColorType, engine::pParamTypeVtable};

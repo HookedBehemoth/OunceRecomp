@@ -206,7 +206,6 @@ struct Action : ASTFrontendAction {
     }
 };
 
-
 // The C++ virtual calls of a translation unit (lint/virtuals.rs): each call that dispatches through the object's vtable
 // (not qualified, not of a final function or class), and each delete of a class with a virtual destructor, in a file
 // under the root: file, line, the object's class, the function

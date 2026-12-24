@@ -49,7 +49,6 @@ void CountSceneMessage() { hos_scene_message(); }
 // Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through
 void DeviationRan(const char* pId) { hos_log("deviation: %s (games/oot/deviations.tsv)", pId); }
 
-
 namespace {
 
 u32 Mix(u32 h, u32 v) {

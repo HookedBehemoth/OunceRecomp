@@ -113,7 +113,6 @@ struct WaterFogParam : agl::utl::InheritedParameterObj<WaterFogParam> {
     u8 ownFarFadeEnd = 0;                       // +0x9a
     u8 ownMainLightAttenuationStrength = 0;     // +0x9b
     u8 ownAmbientLightAttenuationStrength = 0;  // +0x9c
-
 };
 static_assert(NN_OFFSETOF(WaterFogParam, ambientLightAttenuationStrength) == 0x38);
 static_assert(NN_OFFSETOF(WaterFogParam, color) == 0x3c);
@@ -216,7 +215,6 @@ struct ModelSceneEnvParam : agl::utl::InheritedParameterObj<ModelSceneEnvParam> 
     u8 ownLocalShadowOffsetDepthNrmWeight = 0;    // +0x1ef
     u8 ownDynamicDepthShadowFadeOutDist = 0;      // +0x1f0
     u8 ownRainFallIntensity = 0;                  // +0x1f1
-
 };
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, pWaterFog) == 0x38);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, waterFogs) == 0x48);
@@ -791,7 +789,6 @@ struct EnvViewBlocks {
 };
 static_assert(NN_OFFSETOF(EnvViewBlocks, ppBlocks) == 0x20);
 static_assert(NN_OFFSETOF(EnvViewBlocks, mutex) == 0x28);
-
 
 /// The volume fog's scene context ([[scene+0xc50]+0x1250]).
 struct EnvVolumeFogContext {
@@ -2843,7 +2840,6 @@ struct ShadowBoxParam : agl::utl::InheritedParameterObj<ShadowBoxParam> {
     u8 ownHalfExtent = 0;                // +0x6e
     u8 ownValue14 = 0;                   // +0x6f
     u8 ownValue20 = 0;                   // +0x70
-
 };
 static_assert(NN_OFFSETOF(ShadowBoxParam, value14) == 0x38);
 static_assert(NN_OFFSETOF(ShadowBoxParam, translation) == 0x44);
@@ -2917,7 +2913,6 @@ struct SceneShadowSetting : agl::utl::InheritedParameterObj<SceneShadowSetting> 
     u8 ownIsOverwritePolygonOffset = 0;            // +0x86
     u8 ownPolygonOffsetScale = 0;                  // +0x87
     u8 ownPolygonOffsetOffset = 0;                 // +0x88
-
 };
 static_assert(NN_OFFSETOF(SceneShadowSetting, cloudShadowFadeInRange) == 0x38);
 static_assert(NN_OFFSETOF(SceneShadowSetting, manualStaticDepthShadowAabbMax) == 0x40);
@@ -3056,7 +3051,6 @@ struct GUEST_CLASS(vt_game_banc_param) GameBancParam : agl::utl::InheritedParame
 
     /// The seed of the resource name's hash (the name of its type, a string's address)
     GUEST_VIRTUAL(0x60) u64 GetNameHashSeed() const;
-
 };
 static_assert(NN_OFFSETOF(GameBancParam, pStageName) == 0x100);
 static_assert(NN_OFFSETOF(GameBancParam, pHeightMapParam) == 0x168);

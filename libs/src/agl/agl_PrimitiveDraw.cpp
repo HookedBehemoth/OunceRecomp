@@ -28,7 +28,6 @@ RotationMatrix MakeQuaternionRotation(const nn::util::Float4& q) {
 
 const ShaderProgram& GetImmProgram() { return GetSystemProgram(SystemShaderProgram::DrawImm); }
 
-
 }  // namespace
 
 bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float3* pPositions,

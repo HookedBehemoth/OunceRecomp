@@ -176,7 +176,6 @@ public:
     /// Its shape blocks (per view and copy) and key shapes' blend buffers made in the pool at the offset, when they fit in memorySize bytes (and there are any): whether they fit
     bool SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset, usize memorySize);
 
-
     /// The components of a vertex attribute format that key shapes blend; 0 for any other format.
     static s32 GetVertexFormatComponentCount(nn::gfx::AttributeFormat format);
 

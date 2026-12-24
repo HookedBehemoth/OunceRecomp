@@ -32,7 +32,6 @@ namespace gsys {
 struct RenderQueue;
 struct RmViewRecord;
 
-
 /// The selector of the sun shadow's cull class functions (SunShadow::boundingCalcType).
 enum class ShadowBoundingCalcType : s32 {
     Type0 = 0,       // the plane tests and a bounds accumulation
@@ -506,8 +505,6 @@ static_assert(sizeof(ShadowCascadeCallback) == 0x20);
 static_assert(NN_OFFSETOF(ShadowCascadeCallback, function) == 0x10);
 
 struct SunShadow;
-
-
 
 /// A sun shadow of one view (0x15d0 bytes; the shadow module's pShadows[view]).
 struct SunShadow {

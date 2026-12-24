@@ -10,7 +10,6 @@
 
 namespace agl {
 
-
 namespace utl {
 
 namespace {

@@ -97,7 +97,7 @@ struct QueryStats;
 ThreadCounters<QueryStats, Q_COUNT> st;
 void count(int k, int64_t n = 1) {
     st.add(k, n);
-    // (M6b: a report not written, summed in part, or not NVN's value, and a condition not evaluated: strict's events)
+    // (a report not written, summed in part, or not NVN's value, and a condition not evaluated: strict's events)
     if (strict_on() && (k == Q_TOO_MANY || k == Q_NO_ROOM || k == Q_NOT_MEMORY || k == Q_UNRECORDED || k == Q_COND_NOT_MEMORY ||
                         k == Q_JOB_PENDING_LEFT || k == Q_CLOBBERED || k == Q_COND_PENDING))
         strict_event(kNames[k], "%lld at present %llu", (long long)n, (unsigned long long)present_count());

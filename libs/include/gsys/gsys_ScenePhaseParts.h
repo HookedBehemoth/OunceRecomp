@@ -38,7 +38,6 @@ constexpr s32 kTexture_FogC = 27;
 constexpr s32 kTexture_FogD = 28;
 constexpr s32 kTexture_FogDepth = 29;
 
-
 inline ShadowPrepassResolution GetPrepassResolution(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->resolutionMode;
 }

@@ -64,7 +64,6 @@ constexpr u32 kXluNoExtraDepth = 0x40000;
 constexpr u32 kXluKey = 0x80000000;
 constexpr s32 kXluQueue = 3;
 
-
 /// The values the debug object's draw is given (filled by the game)
 struct DebugDrawValues {
     agl::RenderBuffer* pBuffer = nullptr;

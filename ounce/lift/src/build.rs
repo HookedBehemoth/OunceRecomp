@@ -11,7 +11,6 @@ use crate::ty::{Ty, I128, I32, I64, V2I64};
 use ounce_decode::{decode, Insn, Fld};
 use std::collections::{HashMap, HashSet};
 
-
 /// what lifting one function needs to know (build_ir.Program, for one function: the export's facts)
 pub struct Prog<'a> {
     pub entry: u64,

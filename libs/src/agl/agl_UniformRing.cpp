@@ -17,7 +17,6 @@ namespace {
 
 constexpr u64 kPieceAlignment = 0x100;
 
-
 }  // namespace
 
 UniformRing& GetUniformRing() { return *agl::s_pUniformRing; }

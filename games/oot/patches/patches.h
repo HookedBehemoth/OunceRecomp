@@ -19,7 +19,7 @@ void texdata_line(char *out, size_t cap);
 /* nvnMemoryPoolInitialize (lr its return address): agl::TextureDataMgr's pool is named to the back end */
 /* nvn_native.c nvnTextureInitialize, after the back end made its image: terrain tiles given for its storage before it */
 extern volatile long assets_tiles_pending;
-extern volatile long assets_tilelog;   /* (M6f: debug.tilelog, a diagnosis) */
+extern volatile long assets_tilelog;   /* (debug.tilelog, a diagnosis) */
 void assets_texture_init(const void *nvn_texture);   /* (an nvn_tex) */
 void assets_pool_finalized(uint64_t gpu, uint64_t size);
 /* passes.c : the job recorder's entry in direct mode (eng_jobs.c): 1 = take the game's early return */

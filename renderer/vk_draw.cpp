@@ -46,7 +46,7 @@ struct Arena {
         uint8_t* map = nullptr;
         VkDeviceAddress address = 0;
         uint64_t size = 0;
-        VkBuffer buffer = VK_NULL_HANDLE;   // (M4c: a task+mesh draw's indirect arguments are in the arena)
+        VkBuffer buffer = VK_NULL_HANDLE;   // (a task+mesh draw's indirect arguments are in the arena)
     };
     std::vector<Chunk> chunks;
     size_t cur = 0;
@@ -119,7 +119,7 @@ const char* const kReasons[R_COUNT] = {
     "task+mesh draws whose task step was not recorded", "task+mesh indirect draws of several records or with a count",
     "of the drawn: task+mesh (a task step)",
     "of the drawn: task+mesh, after a wait for the work before it"};
-// (M3b: the counters a draw bumps are the recording thread's own: a global atomic added to by every draw on every recording
+// (the counters a draw bumps are the recording thread's own: a global atomic added to by every draw on every recording
 // thread was a shared cache line. draw_log sums them, each block's last sum kept to report the change)
 struct TStats {
     std::atomic<int64_t> by_kind[GPU_LIST_KINDS][R_COUNT];
@@ -296,7 +296,7 @@ struct ListDraw {
         VkDeviceSize o = 0;
     };
     Span vb_span[16], ib_span;
-    // (M3b: what the dynamic state and the vertex input last set were made from: set again only when one changed)
+    // (what the dynamic state and the vertex input last set were made from: set again only when one changed)
     struct DynKey {
         uint32_t gen;
         VkPrimitiveTopology topo;
@@ -510,7 +510,7 @@ void set_dynamic(ListDraw& x, VkCommandBuffer cb, const DState& s, const PassRec
     d.restart = s.restart && topo != VK_PRIMITIVE_TOPOLOGY_POINT_LIST && topo != VK_PRIMITIVE_TOPOLOGY_LINE_LIST &&
                 topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST && topo != VK_PRIMITIVE_TOPOLOGY_PATCH_LIST &&
                 topo != VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY && topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY;
-    const VkImageAspectFlags da = p.depth.aspect;   // (M3a: a job's secondary has formats, no images)
+    const VkImageAspectFlags da = p.depth.aspect;   // (a job's secondary has formats, no images)
     d.dt = (da & VK_IMAGE_ASPECT_DEPTH_BIT) && s.ds.dt;
     d.dw = (da & VK_IMAGE_ASPECT_DEPTH_BIT) && s.ds.dw;
     d.dop = compare_op(s.ds.df);
@@ -710,7 +710,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
     static const bool clamp = dbg(SET_DBG_UBOCLAMP);   // (a diagnosis: reads past the bound range give zeros, through a copy)
     if (u.bytes > size) {
         bump(me().past_range);
-        // (M6b: a dynamically indexed array (Eden's used size, 64 KB) is not a read past the range: the bound is the translator's
+        // (a dynamically indexed array (Eden's used size, 64 KB) is not a read past the range: the bound is the translator's
         // not knowing the index, and the game binds the range its index stays in. A read at a constant offset past the bound
         // range is one: Maxwell reads zeros there, this reads the memory after it. Strict's event)
         if (strict_on() && u.bytes < 0x10000) {
@@ -878,7 +878,7 @@ void phlog(const List* l, const DrawProg* p) {
         if (t.computed || t.secondary) continue;
         const uint32_t h = t.bank < 3 ? bank_word(s, t.bank, t.stage, t.offset) : 0, id = h & 0xFFFFF;
         if (!h) continue;
-        if (strict_on()) {   // (M6b: every draw that samples one, by a handle in a driver bank; handles in game buffers are not seen here)
+        if (strict_on()) {   // (every draw that samples one, by a handle in a driver bank; handles in game buffers are not seen here)
             if (pool_stale(id)) {   // (the transient pool: a target sampled after another took its memory)
                 char e[320], w[512];
                 pool_describe(id, e, sizeof e);
@@ -1276,7 +1276,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     if (p && l->dctx && blockdump_on()) blockdump_draw(l, what, p);
     if (!drawlog_on()) return;
     static std::atomic<int> n{0};
-    if (n++ > 40000) return;   // (M3b: every draw of the frame, jobs too)
+    if (n++ > 40000) return;   // (every draw of the frame, jobs too)
     static thread_local char b[20000];
     int k = std::snprintf(b, sizeof b, "direct: drawlog lr %#llx kind %u rt %llu %ux%u c0 %d: %s", (unsigned long long)l->info.lr, l->info.kind,
                           (unsigned long long)l->pass.set_rt_at, l->pass.w, l->pass.h, l->pass.n ? (int)l->pass.color[0].format : -1, what);
@@ -1310,7 +1310,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                                    a.stream < 16 ? (unsigned long long)s.vbuf[a.stream].size : 0ull);
             }
         k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " [%s]", p->shape);
-        for (int st = 0; st < kStages && k < 7000; st++)   // (M4f: the storage buffers read, and the pointers a small one holds: bound or not)
+        for (int st = 0; st < kStages && k < 7000; st++)   // (the storage buffers read, and the pointers a small one holds: bound or not)
             for (uint32_t m = p->ssbo_slots[st]; m && k < 7000; m &= m - 1) {
                 const int i = std::countr_zero(m);
                 const BufBind& sb = s.ssbo[st][i];
@@ -1324,7 +1324,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                                            memory_in_region(w[j]) ? "" : " not in a region");
             }
         k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " discard %d poly %u front %u", (int)s.raster_discard, s.poly.mode, s.poly.front);
-        // (M4h: every texture descriptor: a driver bank's word, a game buffer's word (read now: a diagnosis), a second word and its
+        // (every texture descriptor: a driver bank's word, a game buffer's word (read now: a diagnosis), a second word and its
         // shifts, the sampler the handle names; a computed handle has no word to read)
         auto word = [&](uint8_t bank, uint8_t stage, uint16_t off) -> uint32_t {
             if (bank == 0 || bank == 2) return bank_word(s, bank, stage, off);
@@ -1378,7 +1378,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     log_long(b, "direct: drawlog");
 }
 
-std::atomic<bool> scene_seen{false};   // (M3b: the first job draw logged once)
+std::atomic<bool> scene_seen{false};   // (the first job draw logged once)
 uint64_t tsc_device = 0;
 int64_t t_device = 0;   // (hos_now_ns() when the draws' device part was made: the start of the start-time lines)
 void strict_draw(List* l, Reason r);
@@ -1390,12 +1390,12 @@ void count(List* l, Reason r) {
     if (r == R_DRAWN) l->n_drawn++;
     else if (r == R_MESH || r == R_TASK_MESH) l->n_mesh++;
     else if (r == R_STEP_A) l->n_step_a++;
-    if (l->info.kind == GPU_LIST_JOB) {   // (M3b: the first job draw, the scene's first frame: the start time's end)
+    if (l->info.kind == GPU_LIST_JOB) {   // (the first job draw, the scene's first frame: the start time's end)
         if (!scene_seen.load(std::memory_order_relaxed) && !scene_seen.exchange(true))
             logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
                  (hos_now_ns() - t_device) / 1e9);
     }
-    if (r != R_DRAWN && drawlog_on()) {   // (M4f: every list's skipped draws in the trace frame, with what was bound)
+    if (r != R_DRAWN && drawlog_on()) {   // (every list's skipped draws in the trace frame, with what was bound)
         char why[512];
         int k = std::snprintf(why, sizeof why, "skipped: %s; ", kReasons[r]);
         if (l->dctx) shader_describe(l->dctx->s, why + k, sizeof why - k);
@@ -1432,7 +1432,7 @@ bool meshlog_on() { return meshlog_at() >= 0 && (int64_t)present_count() == mesh
 // buffers searched for a pointer into them)
 std::mutex meshlog_mu;
 std::vector<uint64_t> meshlog_recs;
-std::vector<std::pair<uint64_t, uint64_t>> meshlog_gpu;   // (M4a: the frame's indirect mesh records and their program serials)
+std::vector<std::pair<uint64_t, uint64_t>> meshlog_gpu;   // (the frame's indirect mesh records and their program serials)
 constexpr uint32_t kSentinel = 0x5a5a0000;
 bool meshlog_later() { return meshlog_at() >= 0 && (int64_t)present_count() == meshlog_at() + 120; }
 bool meshlog_next() { return meshlog_at() >= 0 && (int64_t)present_count() == meshlog_at() + 1; }
@@ -1448,7 +1448,7 @@ void mesh_log(const List* l, const DrawCmd& dc) {
                                        (w[2] & 0xffff0000u) == kSentinel ? "the sentinel stayed: no CPU reset" : "reset since");
     }
     if ((!is_ind && !is_mesh) || !meshlog_on()) return;
-    if (is_mesh && dc.mesh_kind != 0) {   // (M4a: read again once the GPU has run the frame: draw_meshlog_after)
+    if (is_mesh && dc.mesh_kind != 0) {   // (read again once the GPU has run the frame: draw_meshlog_after)
         std::lock_guard lk(meshlog_mu);
         meshlog_gpu.push_back({dc.indirect, l->dctx ? l->dctx->s.prog.serial : 0});
     }
@@ -1568,7 +1568,7 @@ void draw_list_free(List* l) {
 }
 
 void draw_emit(List* l, const DrawCmd& dc, bool recording) {
-    // (M3b: the draw path's own timer on the time-stamp counter, converted at draw_log: two host clock calls a draw were 5% of it)
+    // (the draw path's own timer on the time-stamp counter, converted at draw_log: two host clock calls a draw were 5% of it)
     struct Timer {
         uint64_t t0 = __builtin_ia32_rdtsc();
         ~Timer() { bump(me().ns, (int64_t)(__builtin_ia32_rdtsc() - t0)); }
@@ -1585,9 +1585,9 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     const int prim = mesh ? NVN_DRAW_PRIMITIVE_TRIANGLES : dc.prim;
     const int itype = dc.itype;
     const PassRec& p = l->pass;
-    const bool records = l->rec;   // (M3a: jobs with their pass's formats too)
+    const bool records = l->rec;   // (jobs with their pass's formats too)
     if (records && !p.noted) return count(l, R_NO_TARGETS);
-    const bool gated = s.conditional;   // (M5: a render condition is evaluated on the GPU: vk_query.cpp begins it before the draw)
+    const bool gated = s.conditional;   // (a render condition is evaluated on the GPU: vk_query.cpp begins it before the draw)
     if (!s.render_enabled) return count(l, R_DISABLED);
     VkPrimitiveTopology topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;   // (a mesh draw: its program's own, none set)
     if (!mesh) {
@@ -1623,7 +1623,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         std::memcpy(x.pick_bank_gen, s.bank_gen, sizeof x.pick_bank_gen);
         std::memcpy(x.pick_at, at, sizeof at);
     }
-    // (M4c: a task+mesh program's draws counted by its stages' code, drawn or skipped (any reason): at the return)
+    // (a task+mesh program's draws counted by its stages' code, drawn or skipped (any reason): at the return)
     struct TaskCount {
         const DState* s = nullptr;
         bool indirect = false, drawn = false;
@@ -1633,7 +1633,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     } task_count;
     if (prog ? prog->task : why == SM_TASK_MESH || (why != SM_NONE && mesh && shader_has_task(s))) task_count.s = &s, task_count.indirect = mesh_ind;
     if (!prog) {
-        if (why == SM_TASK_MESH) return count(l, mesh ? R_TASK_MESH : R_KIND);   // (M4b: not drawable: counted by program)
+        if (why == SM_TASK_MESH) return count(l, mesh ? R_TASK_MESH : R_KIND);   // (not drawable: counted by program)
         static const Reason map[SM_COUNT] = {R_DRAWN, R_NO_PROGRAM, R_NOT_PARSED, R_NOT_GRAPHICS, R_TRANSLATING, R_FAILED, R_STEP_A, R_TASK_MESH};
         return count(l, map[why]);
     }
@@ -1684,12 +1684,12 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         if (!span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io)) return count(l, R_INDEX_MEM);
         it = itype == 0 ? VK_INDEX_TYPE_UINT8 : itype == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
     }
-    // (M4b: the arguments the GPU wrote, read by the GPU where they are: their region)
+    // (the arguments the GPU wrote, read by the GPU where they are: their region)
     VkBuffer ab = VK_NULL_HANDLE, cntb = VK_NULL_HANDLE;
     VkDeviceSize ao = 0, cnto = 0;
     uint32_t nargs = 1, stride = 16;
     const uint64_t count_addr = (ind || mesh_ind) ? dc.count_addr : 0;
-    if (mesh_ind && prog->task && (count_addr || std::max(dc.max_draws, 1) > 1)) return count(l, R_TASK_MULTI);   // (M4c: none seen)
+    if (mesh_ind && prog->task && (count_addr || std::max(dc.max_draws, 1) > 1)) return count(l, R_TASK_MULTI);   // (none seen)
     if (ind || mesh_ind) {
         const uint32_t rec = ind ? (dc.indexed ? 20u : 16u) : 12u;
         nargs = (uint32_t)std::clamp(dc.max_draws, 1, 1 << 16);
@@ -1699,7 +1699,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         if (!memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) return count(l, R_ARGS_MEM);
         if (count_addr && !memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto)) return count(l, R_ARGS_MEM);
     }
-    {   // (M4b: a storage buffer slot the program reads that nothing bound in this list: read as the null window, counted)
+    {   // (a storage buffer slot the program reads that nothing bound in this list: read as the null window, counted)
         bool unbound = false;
         int ust = 0, uslot = 0;
         for (int st = 0; st < kStages && !unbound; st++)
@@ -1733,10 +1733,10 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         if (mesh) {   // (NVN draws mesh workgroups [first, first + count); an indirect one's records have no first: 0)
             const uint32_t first = mesh_ind ? 0u : (uint32_t)dc.x;
             std::memcpy(push + kMeshFirstPush, &first, 4);
-            if (first && !prog->task) bump(me().mesh_first);   // (M4b: a direct mesh draw from a first past 0: counted, see the report)
+            if (first && !prog->task) bump(me().mesh_first);   // (a direct mesh draw from a first past 0: counted, see the report)
         }
     }
-    // (M4c: a task+mesh draw's task stage, a compute step outside the rendering (vk_task.h); its mesh draw reads the header)
+    // (a task+mesh draw's task stage, a compute step outside the rendering (vk_task.h); its mesh draw reads the header)
     VkBuffer task_hb = VK_NULL_HANDLE;
     VkDeviceSize task_ho = 0;
     if (prog->task) {
@@ -1815,7 +1815,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
                 mesh_ind ? nargs : (uint32_t)dc.y);
         fence_record(l, prog, mesh_ind ? nargs : (uint32_t)dc.y, 1);
         const uint32_t mk = marks_on() ? mark_before(cb, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw", prog->key,
-                                                     l->info.kind, l->info.lr, mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (M6c: debug.marks)
+                                                     l->info.kind, l->info.lr, mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (debug.marks)
         if (marks_on() && prog->task) mark_header(mk, task_last_header);
         // (debug.tmwait= a framebuffer-local barrier before every task+mesh draw, so that no two task+mesh draws' mesh stages
         // overlap; a lever for a mesh stage that hangs the device, which the translator's late scheduling is meant to prevent)
@@ -1835,13 +1835,13 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         if (prog->task && tm_wait) apart(), sub(l, R_TASK_APART);
         const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw",
                                                                       mesh_ind ? nargs : (uint32_t)std::max(dc.y, 0), 1, gated)) : ~0u;   // 
-        if (prog->task) vkCmdDrawMeshTasksIndirectEXT(cb, task_hb, task_ho, 1, 16);   // (M4c: the groups the task step placed)
+        if (prog->task) vkCmdDrawMeshTasksIndirectEXT(cb, task_hb, task_ho, 1, 16);   // (the groups the task step placed)
         else if (!mesh_ind) vkCmdDrawMeshTasksEXT(cb, (uint32_t)std::max(dc.y, 0), 1, 1);
         else if (cntb) vkCmdDrawMeshTasksIndirectCountEXT(cb, ab, ao, cntb, cnto, nargs, stride);
         else vkCmdDrawMeshTasksIndirectEXT(cb, ab, ao, nargs, stride);
         if (pstats_on()) pstat_after(cb, ps);
         if (marks_on()) mark_after(cb, mk);
-        l->pass.last_prog = l->last_prog = prog->key;   // (M6b: the dump's pass identity)
+        l->pass.last_prog = l->last_prog = prog->key;   // (the dump's pass identity)
         count(l, R_DRAWN);
         sub(l, mesh_ind ? R_DRAWN_MESH_INDIRECT : R_DRAWN_MESH);
         if (prog->task) sub(l, R_DRAWN_TASK), task_count.drawn = true;
@@ -1899,7 +1899,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, ind ? "draw indirect" : indexed ? "draw indexed" : "draw",
                                                                   ind ? nargs : (uint32_t)dc.count,
                                                                   ind ? 0 : (uint32_t)std::max(1, dc.instances), gated))
-                                    : ~0u;   // (M6h: debug.pstats)
+                                    : ~0u;   // (debug.pstats)
     if (ind) {   // (the game's records are VkDrawIndirectCommand / VkDrawIndexedIndirectCommand: fallbacks.md 2a)
         if (indexed) {
             if (cntb) vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride);
@@ -1915,7 +1915,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     }
     if (pstats_on()) pstat_after(cb, ps);
     if (marks_on()) mark_after(cb, mk);
-    l->pass.last_prog = l->last_prog = prog->key;   // (M6b: the dump's pass identity)
+    l->pass.last_prog = l->last_prog = prog->key;   // (the dump's pass identity)
     count(l, R_DRAWN);
     if (ind) sub(l, R_DRAWN_INDIRECT);
     if (gated) st_gated.add(l->info.kind);

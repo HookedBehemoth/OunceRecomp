@@ -27,8 +27,6 @@ constexpr s32 kBarrierOnReuse = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::B
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
 
-
-
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
     ~Lock() { nn::os::UnlockMutex(&mutex); }
@@ -37,7 +35,6 @@ struct Lock {
 };
 
 }  // namespace
-
 
 /// The engine's tables of the agl texture formats (TextureFormat's index; image_symbols.h's, untyped there)
 

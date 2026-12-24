@@ -20,7 +20,6 @@
 namespace gsys {
 namespace {
 
-
 namespace PassByte {
 constexpr u8 Main = 0;
 constexpr u8 DepthShadow = 1;

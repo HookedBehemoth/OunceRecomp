@@ -139,7 +139,6 @@ enum class SceneFlag : u32 {
     kFrameBegun = 1u << 15,   // cleared by the frame's begin
 };
 
-
 struct HeightBoundsLevel {
     const u8* texels;
     u32 size;
@@ -424,7 +423,6 @@ struct Residency {
     void Update(Scene& scene, const f32 eye[3], bool fill);
     void ReleaseAll(Scene& scene);
     void ChangeNodes(Scene& scene, u32 firstNode, u64 nodes, u32 set, bool request);
-
 };
 static_assert(NN_OFFSETOF(Residency, primary_ids) == 0x18);
 static_assert(NN_OFFSETOF(Residency, secondary_ids) == 0x38);
@@ -1131,7 +1129,6 @@ static_assert(NN_OFFSETOF(NodeResourceSlots, resources) == 0x10);
 // The resources of records 0 .. n-1, by descriptor slot: the slot mask and the packed array (count(mask) + 1 entries,
 // the last null).
 void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source);
-
 
 // ---- Work Heap ----
 

@@ -13,7 +13,6 @@
 
 #include <atomic>
 
-
 namespace {
 
 /// A class description the engine makes at its first use (a guarded static): made the same way here
@@ -106,8 +105,4 @@ void* operator new(std::size_t size, sead::Heap* pHeap, s32 alignment) { return 
 void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const std::nothrow_t&) noexcept {
     return hrhost::guest::NewArray(size, pHeap, alignment);
 }
-
-
-
-
 

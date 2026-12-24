@@ -68,7 +68,6 @@ public:
     const void* pVtable;
 };
 
-
 // ---- gsys_ModelInstanceInit.cpp ----
 
 /// An instance's copies of its element as the engine hands them to the functions that write them (on the stack)

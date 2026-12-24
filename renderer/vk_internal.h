@@ -77,7 +77,7 @@ struct Device {
     VkQueue compute_queue = VK_NULL_HANDLE;   // (dedicated async-compute queue, under compute_queue_mu)
     std::mutex compute_queue_mu;
     bool has_async_compute = false;
-    bool nested_rendering = false;   // (M3a: VK_KHR_maintenance7: secondaries and inline commands in one dynamic rendering)
+    bool nested_rendering = false;   // (VK_KHR_maintenance7: secondaries and inline commands in one dynamic rendering)
     bool memory_budget = false;      // (VK_EXT_memory_budget: the driver's heap budgets and usage; without it, estimated)
     // the window (none: presents clear an image of their own)
     bool offscreen = false;
@@ -160,9 +160,9 @@ void mem_flush(Mem* mem);
 void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
 void mem_stats(char* out, size_t cap);
-void mem_budget_sample(int64_t pending);   // (M6f: free VRAM once a present, with the bytes of images waiting to die)
+void mem_budget_sample(int64_t pending);   // (free VRAM once a present, with the bytes of images waiting to die)
 extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (gpu_vram_textures)
-extern std::atomic<int64_t> vram_free_now;   // (M6f: the heaps' usage and budget, VMA's blocks)
+extern std::atomic<int64_t> vram_free_now;   // (the heaps' usage and budget, VMA's blocks)
 extern std::atomic<int64_t> st_objects;   // (Vulkan objects made since the start: images, views, buffers, pools, command buffers)
 
 // ---- vk_pool.cpp: mapped buffers with an allocation of their own ----

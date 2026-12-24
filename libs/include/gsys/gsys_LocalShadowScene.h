@@ -18,7 +18,6 @@ struct LocalShadowSceneBiasParam : agl::utl::InheritedParameterObj<LocalShadowSc
     u8 reserved40[5] = {};
     u8 ownBiasX = 0;                             // +0x45
     u8 ownBiasY = 0;                             // +0x46
-
 };
 static_assert(NN_OFFSETOF(LocalShadowSceneBiasParam, biasX) == 0x3c);
 static_assert(NN_OFFSETOF(LocalShadowSceneBiasParam, ownBiasY) == 0x46);
@@ -49,7 +48,6 @@ struct LightShadowConfig : agl::utl::InheritedParameterObj<LightShadowConfig> {
     LocalShadowSceneBiasArray biases;            // +0x60
     u8 reserved80[0x1c] = {};
     u8 ownBiases = 0;                            // +0x9c
-
 };
 static_assert(NN_OFFSETOF(LightShadowConfig, biases) == 0x60);
 static_assert(NN_OFFSETOF(LightShadowConfig, ownBiases) == 0x9c);

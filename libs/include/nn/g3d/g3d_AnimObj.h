@@ -224,7 +224,6 @@ public:
     /// The results into the model (+0x38)
     virtual void ApplyTo(ModelObj& model) const = 0;
 
-
     AnimFrameCtrl& GetFrameCtrl() { return m_FrameCtrl; }
     AnimBindTable& GetBind() { return m_Bind; }
     const AnimBindTable& GetBind() const { return m_Bind; }

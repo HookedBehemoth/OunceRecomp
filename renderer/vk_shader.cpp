@@ -369,7 +369,7 @@ struct Translation {
 };
 std::unique_ptr<Translation> translate(Env& env, bool one_exit = false) {
     auto t = std::make_unique<Translation>();
-    // (M4b: a mesh program gets one exit: its counts are set there, as the frozen back end translates it)
+    // (a mesh program gets one exit: its counts are set there, as the frozen back end translates it)
     Shader::Ampere::Flow::CFG cfg{env, t->flow_blocks, one_exit};
     t->program = Shader::Ampere::TranslateProgram(t->insts, t->blocks, env, cfg, host_info());
     return t;
@@ -400,7 +400,7 @@ uint64_t mesh_key(uint64_t mesh_code, uint64_t fs_key, const uint8_t* fs_sph, co
     for (int i = 0; i < 8; i++) written[i] = fs_sph && header_of(fs_sph).ps.HasOutputComponents(i) ? color_types[i] : 0;
     return hash_bytes(written, 8, key);
 }
-/// SET_MESH_SHADER_A / B and SET_MESH_INIT_SHADER of a mesh program (vk_shader.cpp mesh_registers_of; M4c: with its task
+/// SET_MESH_SHADER_A / B and SET_MESH_INIT_SHADER of a mesh program (vk_shader.cpp mesh_registers_of; with its task
 /// stage's threads and payload lines when it has one)
 std::array<u32, 3> mesh_registers_of(const Code& mesh, const Code* task = nullptr) {
     const uint32_t topology = mesh.topology == 3 ? 4 : mesh.topology == 1 ? 0 : mesh.topology;
@@ -422,7 +422,7 @@ struct VStage {
     Shader::Info info;
     std::vector<uint8_t> c1;
     std::vector<uint32_t> spirv;
-    uint32_t threads = 0, payload_words = 0;   // (M4c: a task stage's threads and payload words, which the draw's task header needs)
+    uint32_t threads = 0, payload_words = 0;   // (a task stage's threads and payload words, which the draw's task header needs)
     uint64_t object = 0;   // (its shader object's key in the driver binaries; the SPIR-V is dropped once the object is made)
 };
 struct Variant {
@@ -459,11 +459,11 @@ std::mutex families_mu;
 std::unordered_map<uint64_t, Family*> families;   // (by pair_key of the stages' code keys)
 std::atomic<int64_t> st_families{0};
 
-/// A program with a task stage, its draws counted by its stages' code (M4c: drawn and skipped)
+/// A program with a task stage, its draws counted by its stages' code (drawn and skipped)
 struct TaskMesh {
     std::atomic<uint64_t> id{0};
     uint64_t task = 0, mesh = 0, fs = 0;
-    std::atomic<int64_t> direct{0}, indirect{0}, programs{0};   // (M4c: direct, indirect: skipped)
+    std::atomic<int64_t> direct{0}, indirect{0}, programs{0};   // (direct, indirect: skipped)
     std::atomic<int64_t> drawn_direct{0}, drawn_indirect{0};
     const char* why = nullptr;   // (a program of these codes that cannot be drawn: why)
     int64_t seen[4]{};
@@ -494,12 +494,12 @@ struct Slot {
     uint64_t serial = 0;
     nvn_prog prog{};
     // (0 being read, 1 a vertex (+ fragment) or mesh-only (+ fragment) program, 2 not one, 3 its code not readable, 4 a task
-    // stage (M4b: not drawn))
+    // stage (not drawn))
     std::atomic<int> state{0};
-    StageScan vs, fs, prim, gs;   // (M4b: vs is the mesh stage's of a mesh program; prim its header-only stage)
+    StageScan vs, fs, prim, gs;   // (vs is the mesh stage's of a mesh program; prim its header-only stage)
     bool has_fs = false, mesh = false, has_prim = false;
     bool has_gs = false;        // (a vertex program with a geometry stage between its vertex and fragment stages)
-    bool task = false;          // (M4c: a task+mesh program, its task stage run as a compute step; vs is its mesh stage)
+    bool task = false;          // (a task+mesh program, its task stage run as a compute step; vs is its mesh stage)
     uint64_t task_key = 0;      // (its task stage's code key)
     const char* why = "";
     Family* fam = nullptr;   // (set before state 1)
@@ -900,7 +900,7 @@ bool finish(Variant& v) {
         if (!info.storage_buffers_descriptors.empty() && !info.ssbo_bda) d.skip = d.skip ? d.skip : "storage buffers not by address";
         if (!info.texture_buffer_descriptors.empty()) d.skip = d.skip ? d.skip : "a texel buffer";
         if (!info.image_buffer_descriptors.empty()) d.skip = d.skip ? d.skip : "an image buffer";
-        for (const auto& t : info.texture_descriptors) {   // (the handle words its textures read, for the logs; M4h: every
+        for (const auto& t : info.texture_descriptors) {   // (the handle words its textures read, for the logs; every
                                                            // descriptor, two-word and computed ones too)
             DrawProg::TexWord w{stage, (uint8_t)t.cbuf_index, (uint16_t)t.cbuf_offset};
             w.secondary = t.has_secondary, w.sbank = (uint8_t)t.secondary_cbuf_index, w.soffset = (uint16_t)t.secondary_cbuf_offset;
@@ -939,7 +939,7 @@ bool finish(Variant& v) {
             d.c1[st.nvn_stage] = c1_put(st.c1, info.constant_buffer_used_sizes.size() > 1 ? info.constant_buffer_used_sizes[1] : 0);
         if (st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT) d.mesh = true;
         if (st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT) d.task = true, d.task_threads = st.threads, d.task_payload_words = st.payload_words;
-        {   // (M4b: the storage buffer slots it reads, for the count of slots read that nothing bound)
+        {   // (the storage buffer slots it reads, for the count of slots read that nothing bound)
             static constexpr uint32_t kSsboTable[8] = {0x110, 0x510, 0x410, 0x210, 0x310, 0, 0x670, 0x770};
             const uint32_t base = st.nvn_stage >= 0 && st.nvn_stage < 8 ? kSsboTable[st.nvn_stage] : 0;
             for (const auto& sb : info.storage_buffers_descriptors)
@@ -956,7 +956,7 @@ bool finish(Variant& v) {
     }
     d.table_slots = (uint8_t)slots;
     d.push_bytes = kTablePush + 8 * std::max<uint32_t>(1, 32 - __builtin_clz(slots | 1));
-    {   // (M3b: what the address table holds: uniform buffers a variant reads)
+    {   // (what the address table holds: uniform buffers a variant reads)
         const int64_t n = (int64_t)d.ubos.size();
         int64_t m = st_ubos_max.load(std::memory_order_relaxed);
         while (n > m && !st_ubos_max.compare_exchange_weak(m, n)) {}
@@ -986,14 +986,14 @@ bool finish(Variant& v) {
         VkPipelineShaderStageRequiredSubgroupSizeCreateInfo sz = size32;
         VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
         pool_shader_layout(ci);
-        // (M4b: a mesh stage never has a task stage before it: the device has none enabled)
+        // (a mesh stage never has a task stage before it: the device has none enabled)
         if (st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT) ci.flags |= VK_SHADER_CREATE_NO_TASK_SHADER_BIT_EXT;
         ci.stage = st.vk_stage;
         const bool geometry_next = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT && v.stages.back().vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT;
         ci.nextStage = geometry_next ? VK_SHADER_STAGE_GEOMETRY_BIT
                      : st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT || st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT || st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT
                      ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
-        // (M4c: a task stage is a compute shader; its program has no task shader object)
+        // (a task stage is a compute shader; its program has no task shader object)
         ci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT;
         ci.codeSize = st.spirv.size() * 4;
         ci.pCode = st.spirv.data();
@@ -1004,7 +1004,7 @@ bool finish(Variant& v) {
         if (!st.spirv.empty()) st.object = sobin::key_of(ci, (caps.sg32_stages & st.vk_stage) != 0);
         VkResult r = VK_ERROR_UNKNOWN;
         bool from_binary = false;
-        if (std::vector<uint8_t> bin = sobin::find(st.object); !bin.empty()) {   // (M4e: made before by this driver: no compile)
+        if (std::vector<uint8_t> bin = sobin::find(st.object); !bin.empty()) {   // (made before by this driver: no compile)
             VkShaderCreateInfoEXT bi = ci;
             bi.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT, bi.codeSize = bin.size(), bi.pCode = bin.data();
             r = vkCreateShadersEXT(dev.device, 1, &bi, nullptr, &obj);
@@ -1182,7 +1182,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
 
 // </stamp graphics>
 
-uint64_t slot_pair(const Slot& s) {   // (M4c: a task+mesh program's salted with its task code: never a mesh-only program's family)
+uint64_t slot_pair(const Slot& s) {   // (a task+mesh program's salted with its task code: never a mesh-only program's family)
     return s.task ? pair_key(hash_bytes("task", 4, s.task_key) ^ hash_bytes("mesh", 4, s.vs.key), s.has_fs ? s.fs.key : 0)
                   : pair_key_of(s.mesh, s.vs.key ^ (s.has_gs ? hash_bytes("geom", 4, s.gs.key) : 0), s.has_fs ? s.fs.key : 0);
 }
@@ -1339,7 +1339,7 @@ void scan_slot(Slot* s) {
         }
         const Code& c = codes[i];
         s->keys[i] = c.key, s->stages[i] = (int16_t)(c.header_only ? 100 + c.stage : c.stage);
-        if (c.stage == 6) task = (int)i;   // (M4b: a task stage in any form makes the program task+mesh: never drawn here)
+        if (c.stage == 6) task = (int)i;   // (a task stage in any form makes the program task+mesh: never drawn here)
         else if (c.header_only) prim = (int)i;
         else if (c.stage == 0) vs = (int)i;
         else if (c.stage == 1) fs = (int)i;
@@ -1348,7 +1348,7 @@ void scan_slot(Slot* s) {
         else other = true;
     }
     if (gs >= 0 && (task >= 0 || mesh >= 0 || !dev.features.geometryShader)) other = true;   // (a geometry stage only after a vertex stage)
-    if (task >= 0) {   // (M4c: a task+mesh program: its task stage a compute step, its mesh stage native; drawn by DRAW_MESH only)
+    if (task >= 0) {   // (a task+mesh program: its task stage a compute step, its mesh stage native; drawn by DRAW_MESH only)
         s->tm = task_mesh_of(codes[task].key, mesh >= 0 ? codes[mesh].key : 0, fs >= 0 ? codes[fs].key : 0);
         // (what cannot be drawn so: skipped and counted by program, named once with the reason (rule 2))
         s->why = mesh < 0 ? "a task stage with no mesh stage" : vs >= 0 ? "a task stage beside a vertex stage"
@@ -1365,7 +1365,7 @@ void scan_slot(Slot* s) {
         s->why = "";
         s->task = true, s->task_key = codes[task].key;
     }
-    if (mesh >= 0 && vs < 0 && !other) {   // (M4b: a mesh-only program; M4c: or the mesh stage of a task+mesh program)
+    if (mesh >= 0 && vs < 0 && !other) {   // (a mesh-only program; or the mesh stage of a task+mesh program)
         s->mesh = true;
         if (prim >= 0) s->has_prim = true, s->prim.key = codes[prim].key, std::memcpy(s->prim.sph, codes[prim].sph, sizeof s->prim.sph);
         vs = mesh;
@@ -1667,7 +1667,7 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
                 else if (codes[i].stage == 6) ts = (int)i;
                 else if (codes[i].stage == 2 && gs < 0) gs = (int)i;
             }
-        // (M4c: a task stage only where the slot found one, and then always)
+        // (a task stage only where the slot found one, and then always)
         const bool made = (ts >= 0) == sl.task && (fs >= 0) == sl.has_fs && (gs >= 0) == sl.has_gs &&
                           (sl.task ? ms >= 0 && translate_task_mesh_variant(*v, codes[ts], codes[ms], prim >= 0 ? &codes[prim] : nullptr,
                                                                             fs >= 0 ? &codes[fs] : nullptr, job->ct)

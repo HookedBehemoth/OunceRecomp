@@ -31,7 +31,6 @@ struct BakeGridEntry : agl::utl::InheritedParameterObj<BakeGridEntry> {
     u8 ownZ = 0;               // +0x45
     u8 ownLoadDistance = 0;    // +0x46
     u8 pad47 = 0;
-
 };
 static_assert(NN_OFFSETOF(BakeGridEntry, loadDistance) == 0x38);
 static_assert(NN_OFFSETOF(BakeGridEntry, ownX) == 0x44);
@@ -54,7 +53,6 @@ struct BakeNamedEntry : agl::utl::InheritedParameterObj<BakeNamedEntry> {
     u8 ownZ = 0;                   // +0x4d
     u8 ownName = 0;                // +0x4e
     u8 ownLoadDistance = 0;        // +0x4f
-
 };
 static_assert(NN_OFFSETOF(BakeNamedEntry, pName) == 0x38);
 static_assert(NN_OFFSETOF(BakeNamedEntry, ownX) == 0x4c);
@@ -76,7 +74,6 @@ struct BakeSceneLayerConfig : agl::utl::InheritedParameterObj<BakeSceneLayerConf
     u8 reserved80[8] = {};
     u8 ownGrid = 0;                        // +0x88
     u8 ownNamed = 0;                       // +0x89
-
 };
 static_assert(NN_OFFSETOF(BakeSceneLayerConfig, named) == 0x38);
 static_assert(NN_OFFSETOF(BakeSceneLayerConfig, grid) == 0x60);
@@ -390,7 +387,6 @@ static_assert(NN_OFFSETOF(ProbeManager, pStorage) == 0x98);
 static_assert(NN_OFFSETOF(ProbeManager, pScene) == 0xa0);
 static_assert(NN_OFFSETOF(ProbeManager, pHeap) == 0x100);
 static_assert(NN_OFFSETOF(ProbeManager, usedSceneStorage) == 0x111);
-
 
 /// The focus of the streaming (*[g_84c9f3e0]); the engine's virtual functions (not ported)
 struct BakeFocusOwner {

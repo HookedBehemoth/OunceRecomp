@@ -434,7 +434,6 @@ bool SkeletalAnimObj::IsEuler(u32 i) const {
     return kind == RotationKind_Euler;
 }
 
-
 void SkeletalAnimObj::ApplyTo(SkeletonObj& skeleton) const {
     for (u32 i = 0; i < m_Bind.animCount; ++i) {
         const u32 bone = m_Bind.GetTarget(i);

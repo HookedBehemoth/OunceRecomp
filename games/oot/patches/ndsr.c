@@ -36,7 +36,6 @@
 #include "image_symbols.h"
 #include <string.h>
 
-
 /* ndsr_networks_load's lookups of agl_ndsr.pck and agl_ndsr_vr.pck in the agl archive (its vtable +0x48, the name's
    string at x1): -1, not there, so neither network is built */
 PATCH_AT(0x80f713f8, word(0xd63f0100), instead, x0, ndsr_pack_left_out, as(x1, name_ref)) {   /* blr x8 */
@@ -46,7 +45,6 @@ PATCH_AT(0x80f713f8, word(0xd63f0100), instead, x0, ndsr_pack_left_out, as(x1, n
     return (uint64_t)-1;
 }
 PATCH_AT_SITE(0x80f71460, word(0xd63f0100), instead, x0, ndsr_pack_left_out, x1);   /* blr x8 */
-
 
 /* pass_smaa_output's argument block of its network call (x2): the sizes, the colour's and the output's NVNtexture and
    pool ids; the stage entry's parameter at +0x48 (ndsr_network_run_kind3; +0x4c is kind 2's) */

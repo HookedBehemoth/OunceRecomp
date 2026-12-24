@@ -228,7 +228,6 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
-
 namespace {
 
 /// What the sky model's program reads

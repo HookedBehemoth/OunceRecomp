@@ -18,7 +18,6 @@ struct CloudLayerParam : agl::utl::InheritedParameterObj<CloudLayerParam> {
     f32 phaseSpeed = 0.0f;                  // +0x44
     u8 reserved48[0x4b] = {};
     u8 ownPhaseSpeed = 0;                   // +0x93
-
 };
 static_assert(NN_OFFSETOF(CloudLayerParam, phaseSpeed) == 0x44);
 static_assert(NN_OFFSETOF(CloudLayerParam, ownPhaseSpeed) == 0x93);

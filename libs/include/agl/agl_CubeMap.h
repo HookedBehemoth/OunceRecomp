@@ -489,7 +489,6 @@ static_assert(NN_OFFSETOF(CubeEntry, pFilter) == 0x1b0);
 static_assert(NN_OFFSETOF(CubeEntry, faceBegin) == 0x1b8);
 static_assert(sizeof(CubeEntry) == 0x1c0);
 
-
 // The view block's screen member: the face's size and its reciprocal, twice
 struct CubeViewScreen {
     f32 size[2] = {};       // +0x00
@@ -625,7 +624,6 @@ constexpr s32 kDepthSwapBit = 17;
 constexpr u32 kDepthSwap = 1u << kDepthSwapBit;
 constexpr u32 kRenderToCube = 1u << 30;   // the faces render into the raw cube (else into a depth texture)
 }  // namespace CubeMode
-
 
 // The engine globals the frame setup reads
 struct CubeFrameConstants {

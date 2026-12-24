@@ -90,7 +90,6 @@ enum class VfxPassFlag : u32 {
 NN_UTIL_ENUM_FLAGS(VfxPassFlag)
 
 struct VfxPassContext {
-
     u8 reserved00[0x18] = {};
     const VfxPassTargets* pTargets = nullptr;     // +0x18
     u8 reserved20[0x08] = {};
@@ -229,7 +228,6 @@ struct VfxManagerConfig {
     s32 values[18] = {};                          // +0x00: the engine's own start at 8, 1, 8, 8
 };
 static_assert(sizeof(VfxManagerConfig) == 0x48);
-
 
 // f_8087c530: names of 0x100 and 0x80 characters, and numbers
 struct VfxManagerNames {
@@ -400,7 +398,6 @@ struct VfxManager {
     /// f_80880350: the three blend states (alpha, additive, max/min), on the global gfx device (from gsys_vfx_mgr_init)
     void InitBlendStates(const nn::gfx::Device* pDevice);
 
-
     /// The frame's single calc: every emitter group (gsys_VfxCalc.cpp)
     void Calc();
     void CalcGroups();
@@ -494,8 +491,6 @@ void CalcVfxGroup(nn::vfx::System& system, s32 group, s32 drawPass);
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
 // ---- the water pass's effect draws (gsys_VfxWaterPass.cpp) ----
-
-
 
 struct VfxViewSetHolder {
     u8 reserved00[0x18] = {};

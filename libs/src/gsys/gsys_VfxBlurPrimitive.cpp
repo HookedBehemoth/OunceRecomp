@@ -28,7 +28,6 @@ constexpr f32 MinNormalLength = 1e-4f;   // g_83e61234
 // The vertices' u across the trail (the engine's bit patterns)
 constexpr f32 VertexU[VerticesPerSample] = {0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f};
 
-
 // mtx34_inverse: by cofactors; without a determinant the result stays as it was
 void Invert(Matrix34& out, const Matrix34& in) {
     const auto& m = in.m;

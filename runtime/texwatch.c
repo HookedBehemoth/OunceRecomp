@@ -24,7 +24,6 @@
 extern volatile int64_t hos_present_count;
 uint64_t nvn_gpu_guest(uint64_t gpu);
 
-
 /* debug.memwatch=<hex>[+<hex>...] (diagnosis): the pages of those guest addresses watched the same way from the first
    texture on, every write to the 64-byte line of the address named with its writer (at most 40 lines a watch);
    debug.memfind=<hex>[+<hex>...]@<present>: at that present the resident pages of the heap are searched for those 64-bit

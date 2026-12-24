@@ -191,7 +191,6 @@ constexpr agl::utl::InheritTable<&ActorSystemSettingTypeId,
                                  agl::utl::Inherit<&ActorSystemSetting::coreUsedLevel, &ActorSystemSetting::ownCoreUsedLevel>>
 InheritedValues(const ActorSystemSetting*) { return {}; }
 
-
 /// A loaded parameter file (GameBancParamResource is the stage's)
 struct ActorParamResource {
     u8 reserved00[0x150] = {};
@@ -230,6 +229,5 @@ const ActorInfoRecord* FindActorInfo(const char* pName);
 ActorInfoTable& GetActorInfoTable();
 /// Of the actor info's heap; may be null
 void* AllocActorInfoMemory(u64 size, s32 alignment);
-
 
 }  // namespace gsys

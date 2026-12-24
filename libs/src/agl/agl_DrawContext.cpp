@@ -47,10 +47,6 @@ nn::gfx::ShaderStage ToGfxShaderStage(agl::ShaderStage stage) {
     return nn::gfx::ShaderStage_Vertex;
 }
 
-
-
-
-
 bool UniformBlock::Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element) const {
     const u8 copies = m_Copies;
     const u64 base = m_BaseAddress;

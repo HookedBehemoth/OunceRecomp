@@ -463,5 +463,4 @@ __attribute__((weak)) u32 HeapManager::GetTlsSlot() {   // DEVIATION(tera-weak-d
     return 0;
 }
 
-
 }  // namespace tera

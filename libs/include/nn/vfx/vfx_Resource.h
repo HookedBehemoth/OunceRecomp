@@ -147,7 +147,6 @@ NN_UTIL_ENUM_FLAGS(RendererDataFlag)
 
 // A renderer in an effect file
 struct RendererData {
-
     const u64* pTags = nullptr;   // name hashes the renderer is marked with (f_812551e0)
     u32 tagCount = 0;
     u32 tagSize = 0;              // 8

@@ -30,7 +30,6 @@ enum class XluZPassKind : s32 { OpaZOnly = 0xd, XluZOnly = 0xe, OpaDraw = 0xf, X
 
 constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bound from the table's handles
 
-
 struct Step {
     u32 itemMask = 0;
     XluZPassByte passByte = XluZPassByte::ZOnly;

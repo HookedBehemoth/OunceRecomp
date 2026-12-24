@@ -8,7 +8,6 @@
 #include "renderer.h"
 #include "../../../hrhost/hr_host.h"
 
-
 /* ---- agl's DynamicTextureAllocator (frame_spine.c says who owns the transient textures) */
 uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
 extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta;

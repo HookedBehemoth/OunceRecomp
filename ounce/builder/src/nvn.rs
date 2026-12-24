@@ -508,8 +508,6 @@ fn read_sites(layout: &ounce_core::layout::Layout) -> Vec<(String, u64, String, 
     out
 }
 
-
-
 pub fn command(args: &[String]) {
     let (mut layout, game, rest) = game_args("nvn", args);
     layout.kind = Kind::Coverage;

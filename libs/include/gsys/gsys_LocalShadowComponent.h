@@ -18,7 +18,6 @@ struct LocalShadowBiasParam : agl::utl::InheritedParameterObj<LocalShadowBiasPar
     f32 biasY = 0.0f;                            // +0x3c
     u8 ownBiasX = 0;                             // +0x40
     u8 ownBiasY = 0;                             // +0x41
-
 };
 static_assert(NN_OFFSETOF(LocalShadowBiasParam, biasX) == 0x38);
 static_assert(NN_OFFSETOF(LocalShadowBiasParam, ownBiasY) == 0x41);

@@ -30,9 +30,9 @@ struct CmdSlot {
     uint64_t frame = UINT64_MAX;
     std::atomic<uint64_t> value{0};   // (the newest submission that held one of its buffers)
     std::atomic<int32_t> live{0};     // (lists alive holding its buffers)
-    Arena* arena = nullptr;   // (M2b: its frame arena, reset with it)
-    QSlot* q = nullptr;       // (M5: its query pools and report records, reset with it)
-    TaskPool* task = nullptr; // (M4c: the indirect task+mesh draws' maps and payloads, reset with it)
+    Arena* arena = nullptr;   // (its frame arena, reset with it)
+    QSlot* q = nullptr;       // (its query pools and report records, reset with it)
+    TaskPool* task = nullptr; // (the indirect task+mesh draws' maps and payloads, reset with it)
 };
 
 /// This thread's slot for the frame now (reset first when this is its first use in a new frame), with one list more

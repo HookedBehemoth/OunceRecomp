@@ -90,7 +90,6 @@ constexpr u8 kVfxDrawsView = 3;
 constexpr VfxManagerFlag kVfxComputeMask = VfxManagerFlag::ComputeEarly | VfxManagerFlag::ComputeInGBuffer;   // when the effects' compute runs
 constexpr u32 kVfxComputeAtGBuffer = 2;
 
-
 // Where the listener is asked to draw
 constexpr u32 kPoint_Start = 0;
 constexpr u32 kPoint_Depth = 1;

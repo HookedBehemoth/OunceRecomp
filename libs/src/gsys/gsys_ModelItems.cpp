@@ -202,8 +202,6 @@ ModelInstanceSet* CreateModelInstancing(SetupUnit& unit, const ModelInstancing& 
     return pSet;
 }
 
-
-
 namespace {
 
 constexpr s32 ListAlignment = 8;
@@ -364,6 +362,5 @@ void NotifyModelInstancesChanged(SetupUnit& unit) {
     unit.drawItemCount = unit.baseItemCount + unit.GetShapeItemCount();
     if (unit.pInstanceSet) unit.drawItemCount += unit.pInstanceSet->count;
 }
-
 
 }  // namespace gsys

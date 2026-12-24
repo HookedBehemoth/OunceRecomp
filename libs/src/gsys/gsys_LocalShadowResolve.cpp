@@ -300,7 +300,6 @@ private:
         Invert(block.boxInverse, rows);
     }
 
-
     static bool HasEffects() {
         const VfxManager& vfx = *s_pVfxManager;
         if ((vfx.methodEnable & kVfxMethodMask) == 0) return false;

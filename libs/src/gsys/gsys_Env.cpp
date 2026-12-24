@@ -536,16 +536,6 @@ const agl::utl::ParameterTypeId GameBancParamTypeId{&engine::pStageParamType, en
 const agl::utl::ParameterTypeId SceneShadowParamTypeId{};
 const agl::utl::ParameterTypeId ShadowCasterTypeId{};
 
-
-
-
-
-
-
-
-
-
-
 // ---- The environment update -----------------------------------------------------------------------------------------
 
 namespace {

@@ -119,7 +119,7 @@ int bntx_block(uint32_t format, int& w, int& h) {
 bool block_of(const Rec& r, uint32_t& bpb, uint32_t& bw, uint32_t& bh) {
     int w = 1, h = 1, b = 0;
     switch (r.kind) {
-    // (M3b: was nvn_block_size(r.nvn_format), an NVN format lookup given the BNTX code: 0 for every copied record, so each
+    // (was nvn_block_size(r.nvn_format), an NVN format lookup given the BNTX code: 0 for every copied record, so each
     // keyed as "an asset with no record" and drew the placeholder; the title screen's RGTC textures were three of them)
     case KIND_COPY_BC: case KIND_COPY: b = bntx_block(r.nvn_format, w, h); break;
     case KIND_BC7: case KIND_BC5: b = 16, w = h = 4; break;
@@ -169,7 +169,7 @@ std::atomic<int64_t> st_loads{0}, st_inplace{0}, st_prepared{0}, st_miss_name{0}
     st_unseen{0}, st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
     st_read_fail{0}, st_no_tex[S_N]{}, st_skipped[S_N]{}, st_tiles_unconverted{0}, st_jobs{0};
 std::atomic<int64_t> st_staging_max{0};
-std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (M6f: GPU_TEXELS_TERRAIN_KEPT)
+std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (GPU_TEXELS_TERRAIN_KEPT)
 
 ThreadStat& thread_stat() {
     if (!me_stat) {
@@ -337,7 +337,7 @@ int rebind_load(const gpu_asset_key* k) {
 
 namespace {
 std::atomic<int64_t> st_same{0}, st_same_rec{0}, st_same_plain{0}, st_same_nolink{0}, st_same_desc{0};
-/// A load with no data whose texels are another texture's (M6f: a UnifyTex alias; the host names its target, the head
+/// A load with no data whose texels are another texture's (a UnifyTex alias; the host names its target, the head
 /// of its alias chain): that texture's link, when the descriptors agree; else a plain image, counted, named and a strict
 /// event (its content is undefined)
 int same_load(const gpu_asset_key* k) {
@@ -482,7 +482,7 @@ extern "C" void gpu_texels(uint32_t source, const void* tex, unsigned level, uns
     const bool kept = source == GPU_TEXELS_TERRAIN_KEPT;
     const int si = source == GPU_TEXELS_TERRAIN || kept ? S_TERRAIN : source == GPU_TEXELS_GLYPH ? S_GLYPH : S_TEXELS;
     if (!t || !r) return;
-    if (kept) {   // (M6f: the storage's bytes for a texture made there again: only into an image that holds nothing else)
+    if (kept) {   // (the storage's bytes for a texture made there again: only into an image that holds nothing else)
         Image* im = image_find(t);
         if (!im || im->placeholder || im->written.load(std::memory_order_relaxed)) return void(st_kept_had.fetch_add(1, std::memory_order_relaxed));
         st_kept_taken.fetch_add(1, std::memory_order_relaxed);

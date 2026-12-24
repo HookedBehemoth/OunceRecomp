@@ -5,7 +5,6 @@
 
 #include <new>
 
-
 namespace gsys {
 
 namespace {

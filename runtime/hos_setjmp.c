@@ -141,7 +141,6 @@ __attribute__((naked, noreturn)) static void recomp_sj_longjmp(void **buf, int v
 }
 #endif
 
-
 static void recomp_sj_pop(void **buf);
 static void **recomp_sj_push(Ctx *c, const uint64_t r[4], const A64Fn f[4]) {
     (void)c;
@@ -207,5 +206,4 @@ void hos_longjmp(Ctx *c, uint64_t target, uint64_t pc) {
               (unsigned long long)pc, (unsigned long long)target);
     __builtin_unreachable();
 }
-
 

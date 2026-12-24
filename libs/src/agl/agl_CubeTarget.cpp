@@ -19,7 +19,6 @@
 
 // Drawing into the faces of a cube texture, and the copy of the newest captured cube into the one the scene samples
 
-
 namespace agl::env {
 
 namespace {

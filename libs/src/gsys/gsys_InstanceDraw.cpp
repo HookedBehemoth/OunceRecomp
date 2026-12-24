@@ -22,8 +22,6 @@ inline nn::gfx::CommandBuffer* CmdOf(const JobDrawContext& ctx) {
     return CmdOf(ctx.pJob);
 }
 
-
-
 const ModelVisibleList& ViewVisibleList(const ModelInstanceSet& set, const JobDrawContext& ctx) {
     const u32 view = ctx.viewSlot;
     return set.pVisibleLists[set.viewCount > view ? view : 0u];
@@ -48,7 +46,6 @@ bool FirstInstanceSetup(JobDrawContext& ctx, const JobShapeItem& item, u32& loca
     location = pProg->pLocations->instanceLocation;
     return true;
 }
-
 
 void QueryReport(nn::gfx::CommandBuffer* pCmd, QueryReportBlock& block, u32 index) {
     u32 flag = static_cast<u32>(block.slotsPerRow) * block.row + index;
@@ -385,7 +382,6 @@ constexpr auto kLoopTable = MakeLoopTable(std::make_integer_sequence<u32, kDrawe
 }  // namespace
 
 // ---- Public functions -------------------------------------------------------
-
 
 void ModelInstanceSet::DrawVisibleListQueried(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
                                               u32 mask) const {

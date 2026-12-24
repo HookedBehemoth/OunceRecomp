@@ -270,7 +270,6 @@ void WriteLightColor(VfxLightColor& light, f32 red, f32 green, f32 blue, f32 alp
     light.radius = kMinRadius <= radius ? radius : kMinRadius;
 }
 
-
 constexpr f32 kDegreeToRadian = std::bit_cast<f32>(0x3c8efa36u);   // 0.017453294
 constexpr f32 kLightPi = std::bit_cast<f32>(0x40490fdbu);
 constexpr f32 kLightHalfPi = std::bit_cast<f32>(0x3fc90fdbu);
@@ -644,7 +643,6 @@ f32 LightRenderer::CalcAlphaFluctuation(f32 time, f32 random) const {
         default: return 1.0f;
     }
 }
-
 
 // The particle's turn for its light (f_805e96b0), per axis: its first angle (plus pi times its fluctuation), turned the
 // other way when IsRotationRandom and a random is at least a half, plus its speed (spread by the mean of two randoms)

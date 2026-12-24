@@ -28,7 +28,6 @@ static_assert(NN_OFFSETOF(FoliageParamArray, pParent) == 0x10);
 static_assert(NN_OFFSETOF(FoliageParamArray, ownCount) == 0x24);
 static_assert(sizeof(FoliageParamArray) == 0x28);
 
-
 struct FoliageNameArray : FoliageParamArray {
     const char* At(s32 index) const { return *static_cast<const char* const*>(GetElement(index)); }
 };

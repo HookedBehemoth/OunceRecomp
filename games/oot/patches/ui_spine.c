@@ -8,19 +8,11 @@
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 
-
 /* (a line at the first call and at each 100,000th) */
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100000 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
-
-
-
-
-
-
-
 
 /* ---- The constants' memory ---- */
 #define CONSTANTS_AT 0xe20   /* (in the drawing's resources) */
@@ -42,13 +34,8 @@ PATCH_AT(0x837a1aec, word(0x4b0902a9), instead, w9, ui_constants_swap, as(x20, r
     return *half;
 }
 
-
-
 /* ---- The text boxes' glyph textures ---- */
 volatile int64_t ui_glyph_cells, ui_glyph_uploads;   /* (assets.c's line) */
-
-
-
 
 PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, ui_glyphs_unmap, as(x0, texture)) {
     if (hr_host_spine_ui_glyphs_end_plots(GP(texture))) os_atomic_inc(&ui_glyph_uploads);

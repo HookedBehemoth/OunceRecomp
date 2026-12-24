@@ -19,7 +19,6 @@ namespace {
 /// The bytes after a request's header: its resource's, then its storage's alignment slack
 constexpr u64 RequestPadding = 0x10;
 
-
 /// texdata_replace_request_pool: a request with a pool of its own for the texels
 ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSize, u64 alignment) {
     const u64 storageSize = nn::util::AlignUpToMultiple<u64>(imageSize, alignment);

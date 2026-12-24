@@ -313,7 +313,6 @@ bool WindModule::OnStart(ModuleStartInfo& info) {
     return true;
 }
 
-
 // f_81288500 / f_81288590: the system's wind, brought into the particle's frame. With follow type 0 that is the set's
 // world, then the emitter's rotation (no scale); else the emitter matrix the particle kept.
 // (The engine's start also keeps System::GetWindCalcOverride, which calc would call instead; nothing sets it.)

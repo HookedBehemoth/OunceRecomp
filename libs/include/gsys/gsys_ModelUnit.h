@@ -1636,8 +1636,6 @@ struct SetupUnit {
     u16 unitFlags = 0;                        // +0x2fc: see SetupUnitFlag
 };
 
-
-
 /// The model manager ([scene+0x1e0]) as far as the LOD tables read it; the defaults are its constructor's
 struct ModelManager {
     u8 reserved000[0x168] = {};      // +0x000

@@ -19,7 +19,6 @@
 
 // The capture of the environment's cubes: the scene drawn into the faces of a cube (pass_env_cube_capture_gate)
 
-
 namespace gsys {
 
 using namespace scene;

@@ -1,4 +1,4 @@
-// A list's Vulkan commands at M2a: SetRenderTargets notes the targets; the
+// A list's Vulkan commands at SetRenderTargets notes the targets; the
 // rendering is begun at the first draw, job call or call of a list that draws (the load-time draw lists) after it, so the clears between become its load ops; a clear after
 // that, or one with a scissor short of the whole area, is vkCmdClearAttachments. A barrier, a dispatch, a copy or a
 // texture clear ends the rendering (the targets stay set: the next draw begins it again, loading); the next
@@ -57,9 +57,9 @@ struct PassStats;
 struct BarrierBits;
 ThreadCounters<PassStats, S_COUNT> st;
 ThreadCounters<BarrierBits, 16> st_bits;   // (barriers by NVN bit)
-thread_local const List* tl_list = nullptr;   // (M6b: the list pass_emit, pass_call or a job's begin is handling: strict's where)
+thread_local const List* tl_list = nullptr;   // (the list pass_emit, pass_call or a job's begin is handling: strict's where)
 thread_local uint32_t tl_op = 0;
-struct Handling {   // (M6b: tl_list and tl_op for the scope of one call)
+struct Handling {   // (tl_list and tl_op for the scope of one call)
     const List* prev;
     uint32_t prev_op;
     Handling(const List* l, uint32_t op) : prev(tl_list), prev_op(tl_op) { tl_list = l, tl_op = op; }
@@ -72,7 +72,7 @@ void strict_pass(int k) {
 }
 void count(int k) {
     st.add(k);
-    // (M6b: the counters of a skipped or dropped clear, copy or op are strict's events)
+    // (the counters of a skipped or dropped clear, copy or op are strict's events)
     if (strict_on() && (k == S_NO_IMAGE || k == S_MASKED || k == S_CLEAR_NO_TARGET || k == S_CLEAR_DISABLED ||
                         k == S_COPY_SKIPPED || k == S_CLEAR_TEX_SKIPPED || k == S_BUF_OPS || k == S_UNRECORDED || k == S_JOB_OUTSIDE))
         strict_pass(k);
@@ -104,7 +104,7 @@ void strict_job(int k) {
 
 void jcount(int k) {
     st_jobs.add(k);
-    // (M6b: a job not recorded, not executed or drawn inline is strict's event)
+    // (a job not recorded, not executed or drawn inline is strict's event)
     if (strict_on() && (k == J_NO_FORMATS || k == J_NO_NESTING || k == J_MISMATCH || k == J_UNENDED || k == J_NOT_SECONDARY || k == J_NO_PASS ||
                         k == J_SIZE || k == J_INLINE_NO_PASS))
         strict_job(k);
@@ -176,7 +176,6 @@ double ticks_per_us() {
     }();
     return r;
 }
-
 
 bool records(const List* l) { return l->rec; }
 
@@ -282,7 +281,7 @@ void begin(List* l) {
         if (p.color[i].im) p.color[i].im->written.fetch_or(W_ATTACHMENT, std::memory_order_relaxed);
     }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-    // (M3a: every rendering may execute job secondaries among its inline commands: VK_KHR_maintenance7)
+    // (every rendering may execute job secondaries among its inline commands: VK_KHR_maintenance7)
     if (dev.nested_rendering) ri.flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT | VK_RENDERING_CONTENTS_INLINE_BIT_KHR;
     ri.renderArea = {{0, 0}, {p.w, p.h}};
     ri.layerCount = 1;
@@ -315,7 +314,7 @@ void suspend(List* l) {
     if (!p.noted || p.inherited) return;
     if (!p.begun && p.load) begin(l);
     if (!p.begun) return;
-    query_suspend(l, l->cur);   // (M5: its occlusion query and condition end inside it)
+    query_suspend(l, l->cur);   // (its occlusion query and condition end inside it)
     vkCmdEndRendering(l->cur);
     p.begun = false;
     if (passtime_on()) {
@@ -330,7 +329,7 @@ void suspend(List* l) {
     texdump_pass(l, l->cur);
     ubopeek_pass(l, l->cur);
     p.last_prog = 0;
-    query_flush(l, &cmd);   // (M5: its reports written, after it and before what follows)
+    query_flush(l, &cmd);   // (its reports written, after it and before what follows)
 }
 static bool cap_target(const PassRec& p) {   // (debug.capture= a pass whose first colour target is 543x306)
     static const bool cap = dbg(SET_DBG_CAPTURE);
@@ -373,7 +372,7 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const nvn_view* con
         out.im = im, out.level = level, out.layer = layer, out.aspect = im->aspect;
         if (!any) p.samples = im->samples;
         out.w = std::max(1u, im->width >> level), out.h = std::max(1u, im->height >> level);
-        if (im->compressed)   // (M4g: a view of its blocks: the attachment is its block grid)
+        if (im->compressed)   // (a view of its blocks: the attachment is its block grid)
             out.w = (out.w + im->bw - 1) / im->bw, out.h = (out.h + im->bh - 1) / im->bh;
         p.w = std::min(p.w, out.w), p.h = std::min(p.h, out.h);
         any = true;
@@ -392,7 +391,7 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const nvn_view* con
         if (depth) std::snprintf(b + k, sizeof b - k, " depth %#llx %s", (unsigned long long)depth->gpu, p.depth.view ? "ok" : "none");
         logf("%s", b);
     }
-    if (!any) {   // (M6b: no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
+    if (!any) {   // (no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
                   // NVN draws it and the frozen back end's bare_targets; a target set that has no image is counted apart, S_NO_IMAGE)
         count(S_EMPTY_RT);
         bool named = depth != nullptr;
@@ -435,7 +434,7 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
         drawlog_bt(b, k, (int)sizeof b);
         logf("%s", b);
     }
-    if (!p.begun && whole && !query_cond_wanted(l)) {   // (M5: a gated clear is no load op)
+    if (!p.begun && whole && !query_cond_wanted(l)) {   // (a gated clear is no load op)
         for (int b = 0; b < 10; b++)
             if (bit_mask >> b & 1) p.clear[b < 9 ? b : 8] = v;
         if (bit_mask & 0x300) p.clear[8] = v;
@@ -831,7 +830,7 @@ void pass_call(List* l, const List* callee) {
         logf("capture: a call into the pass on image %u: callee kind %u lr %#llx, has_cmds %d draws %d secondary %d ended %d sec %d, n_drawn %u",
              l->pass.color[0].im->id, callee->info.kind, (unsigned long long)callee->info.lr, (int)callee->has_cmds, (int)callee->draws,
              (int)callee->secondary, (int)callee->ended, callee->sec != VK_NULL_HANDLE, (unsigned)callee->n_drawn);
-    if (callee->info.kind == GPU_LIST_JOB) {   // (M3a: executed inside the caller's rendering; the key's formats noted)
+    if (callee->info.kind == GPU_LIST_JOB) {   // (executed inside the caller's rendering; the key's formats noted)
         const auto not_executed = [l](int k) {   // (debug.dlist: noted at the call's record)
             jcount(k);
             if (l->dl) dlist_skip(l, kJobNames[k]);
@@ -852,7 +851,7 @@ void pass_call(List* l, const List* callee) {
             return;
         }
         if (!l->pass.begun) begin(l);
-        query_execute(l, cmd(l), callee);   // (M5: no condition across it; the caller's query inherited, or ended)
+        query_execute(l, cmd(l), callee);   // (no condition across it; the caller's query inherited, or ended)
         vkCmdExecuteCommands(cmd(l), 1, &callee->sec);
         l->dirty |= List::DIRTY_GFX;
         query_executed(l, callee);
@@ -911,13 +910,13 @@ void pass_resume(List* l) {
     PassRec& p = l->pass;
     if (!records(l) || !p.noted || p.begun || p.inherited) return;
     begin(l);
-    query_draw(l, l->cur);   // (M5: the draw's query and condition, as before the rendering ended)
+    query_draw(l, l->cur);   // (the draw's query and condition, as before the rendering ended)
 }
 
 void pass_list_end(List* l) {
-    task_list_end(l);   // (M4c: its task step, if it has one)
-    if (l->secondary) {   // (M3a: its caller executes it)
-        query_suspend(l, l->cur);   // (M5: a secondary's query and condition end in it)
+    task_list_end(l);   // (its task step, if it has one)
+    if (l->secondary) {   // (its caller executes it)
+        query_suspend(l, l->cur);   // (a secondary's query and condition end in it)
         if (l->cur) vkEndCommandBuffer(l->cur), l->sec = l->cur, l->cur = VK_NULL_HANDLE;
         return;
     }

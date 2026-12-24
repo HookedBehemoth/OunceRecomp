@@ -27,7 +27,6 @@ struct RmViewShadowWords;
 struct VfxManager;
 struct VfxViewBlock;
 
-
 inline constexpr u64 VfxBlendStateOffsets[5] = {0xef18u, 0xef40u, 0u, 0u, 0xef68u};
 inline constexpr u64 VfxBlendPassMask = 0x80c00108ull;
 inline constexpr u64 VfxBlendPassGrouped = 1ull << 5;
@@ -400,7 +399,6 @@ NN_UTIL_ENUM_FLAGS(VfxSetUserDataFlag)
 
 /// The game's data of a set (EmitterSet::GetUserData)
 struct VfxSetUserData {
-
     VfxSetUserDataOwner* pOwner = nullptr;   // +0x00
     VfxSetUserDataFlag flags{};              // +0x08
     f32 facingHeight = 0.0f;                 // +0x0c: the translation's y of the matrix that faces direction

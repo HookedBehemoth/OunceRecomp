@@ -1,6 +1,5 @@
 #pragma once
 
-
 #include "engine/engine_Boundary.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"

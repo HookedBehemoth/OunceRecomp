@@ -16,7 +16,6 @@ using nn::util::Float4;
 
 constexpr f32 SumScale = 1.0f / 256.0f;
 
-
 /// The block's current copy, ready for the CPU to read
 template <typename T>
 T& BeginRead(const agl::ShaderStorageBlock& block) {

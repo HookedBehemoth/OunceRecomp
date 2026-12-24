@@ -7,7 +7,6 @@
 
 namespace {
 
-
 void SpinLock(volatile int32_t* l) {
     for (int n = 0; __atomic_exchange_n(l, 1, __ATOMIC_ACQUIRE);) {
         while (__atomic_load_n(l, __ATOMIC_RELAXED)) {

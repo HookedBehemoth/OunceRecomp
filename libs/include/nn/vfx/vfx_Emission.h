@@ -229,9 +229,6 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
-
-
-
 /// How long the particle lives
 class LifetimeModule : public Module {
 public:

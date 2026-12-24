@@ -43,7 +43,7 @@ VkPhysicalDeviceRobustness2FeaturesKHR robust2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE
 VkPhysicalDeviceExtendedDynamicState3FeaturesEXT eds3{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT};
 VkPhysicalDeviceProvokingVertexFeaturesEXT pv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROVOKING_VERTEX_FEATURES_EXT};
 VkPhysicalDeviceShaderAtomicFloatFeaturesEXT af{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT};
-// (M4b: mesh shading with the mesh stage only. The task stage is never enabled: native task-stage draws lose the device on this
+// (mesh shading with the mesh stage only. The task stage is never enabled: native task-stage draws lose the device on this
 // GPU (docs/direct/task-mesh.md); with the feature off no task shader object can be made at all)
 VkPhysicalDeviceMeshShaderFeaturesEXT mesh_feat{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT};
 // (the translator's MaximallyReconvergesKHR, for the stages whose front asks for it)
@@ -65,7 +65,7 @@ uint32_t mapped_type(const VkMemoryRequirements& mr) {
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT};
     uint32_t type = UINT32_MAX;
     for (VkMemoryPropertyFlags w : want) {
-        if (marks_on() && (w & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;   // (M6c: debug.marks reads the arena after a reset, which loses VRAM)
+        if (marks_on() && (w & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;   // (debug.marks reads the arena after a reset, which loses VRAM)
         for (uint32_t i = 0; i < dev.memory.memoryTypeCount && type == UINT32_MAX; i++)
             if ((mr.memoryTypeBits >> i & 1) && (dev.memory.memoryTypes[i].propertyFlags & w) == w) type = i;
         if (type != UINT32_MAX) break;
@@ -104,7 +104,6 @@ bool make_mapped(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer, 
     object_made(2, "a mapped buffer");
     return address != 0;
 }
-
 
 // ---- entries ----
 std::mutex pool_mu;   // (registrations: the slots, the set's writes)
@@ -212,7 +211,7 @@ bool sampled_view(const Image* im, const nvn_tex* t, const nvn_view* v, VkImageV
     vi.image = im->image;
     vi.viewType = type;
     vi.format = f;
-    // (M4h: the game's swizzle names the source texture's channels; a prepared image keeps them where its record's channel map
+    // (the game's swizzle names the source texture's channels; a prepared image keeps them where its record's channel map
     // says (BC4 / BC5 / RG8 move them: an ASTC normal map read R,A is stored R,G), so the view reads through that map too)
     if (im->placeholder) {
         vi.components = VkComponentMapping{};
@@ -246,7 +245,7 @@ bool storage_view(const Image* im, VkImageViewCreateInfo& vi) {
     if (!ok(vi.format)) {
         if (ok(im->format)) {
             vi.format = im->format;
-        } else {   // (M4a: a format the device cannot store (B10G11R11, E5B9G9R9, BGRA8): the unsigned one of its size, which
+        } else {   // (a format the device cannot store (B10G11R11, E5B9G9R9, BGRA8): the unsigned one of its size, which
                    // the game's raw stores (SUST.B) write packed as Maxwell has them; the image is made MUTABLE)
             const VkFormat raw = im->compressed ? VK_FORMAT_UNDEFINED : im->bpb == 4 ? VK_FORMAT_R32_UINT : im->bpb == 8 ? VK_FORMAT_R32G32_UINT
                                : im->bpb == 16 ? VK_FORMAT_R32G32B32A32_UINT : im->bpb == 2 ? VK_FORMAT_R16_UINT : im->bpb == 1 ? VK_FORMAT_R8_UINT
@@ -310,7 +309,6 @@ VkSamplerAddressMode wrap(uint8_t w) {
     }
 }
 
-
 // ---- samplers: one object per distinct create info, never destroyed ----
 // (the user's texture filtering, anisotropic_filtering and texture_lod_bias, as the samplers were made with them: read at
 // each present, pool_samplers_present)
@@ -362,7 +360,6 @@ SamplerKey sampler_key(const nvn_samp_par& p, bool compare) {
                                           : VK_SAMPLER_REDUCTION_MODE_WEIGHTED_AVERAGE;
     return k;
 }
-
 
 /// The sampler of key (made the first time; the default one past the device's count of samplers)
 VkSampler sampler_of(const SamplerKey& k, bool compare) {
@@ -498,7 +495,7 @@ void draw_device_extensions(const std::vector<VkExtensionProperties>& exts, std:
 void draw_features_resolved(const VkPhysicalDeviceFeatures& f10, VkPhysicalDeviceVulkan12Features& f12,
                             const VkPhysicalDeviceVulkan14Features* f14) {
     mesh_feat.taskShader = VK_FALSE;   // (never: see mesh_feat)
-    // (M6h: debug.pstats counts mesh invocations too, when the device can)
+    // (debug.pstats counts mesh invocations too, when the device can)
     const VkBool32 mesh_queries = mesh_feat.meshShaderQueries && pstats_wants_mesh_queries();
     mesh_feat.multiviewMeshShader = mesh_feat.primitiveFragmentShadingRateMeshShader = mesh_feat.meshShaderQueries = VK_FALSE;
     mesh_feat.meshShaderQueries = mesh_queries;
@@ -739,7 +736,7 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
     const SlotTex& st = slot_tex[id];
     int k = std::snprintf(out, cap, "id %u: texture %#llx %ux%ux%u L%u NVN format %#x target %d", id, (unsigned long long)st.gpu, st.w, st.h,
                           st.depth, st.levels, st.format, st.target);
-    if (st.has_view)   // (M4h: the view's levels, layers, format and target where it sets them)
+    if (st.has_view)   // (the view's levels, layers, format and target where it sets them)
         k += std::snprintf(out + k, cap - k, " view%s%u+%u%s%u+%u%s%#x%s%d", st.view.set_levels ? " levels " : " -", st.view.base_level, st.view.nlevels,
                            st.view.set_layers ? " layers " : " -", st.view.min_layer, st.view.nlayers, st.view.set_format ? " format " : " -",
                            st.view.format, st.view.set_target ? " target " : " -", st.view.target);
@@ -747,12 +744,12 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
     if (st.has_view && st.view.set_swizzle)
         k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", st.view.swz[0], st.view.swz[1], st.view.swz[2], st.view.swz[3]);
     k += std::snprintf(out + k, cap - k, ", ");
-    const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (M3b: what has written it: W_* bits)
+    const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (what has written it: W_* bits)
     k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d%s, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
                        im ? im->height : 0, im ? std::max(im->layers, im->depth) : 0, im ? im->levels : 0, im ? (int)im->format : 0, im && im->placeholder ? " (placeholder)" : "", w ? "" : "never",
                        w & W_ATTACHMENT ? "A" : "", w & W_COPY ? "C" : "", w & W_TEXELS ? "T" : "", w & W_CLEAR ? "L" : "",
                        w & W_STORE ? "S" : "", w & W_TERRAIN ? "R" : "", w & W_GLYPH ? "G" : "");
-    if (im && im->asset) {   // (M4f: a prepared texture's name, for the per-draw trace)
+    if (im && im->asset) {   // (a prepared texture's name, for the per-draw trace)
         uint32_t n = 0;
         const char* name = assets_name(im->asset, &n);
         k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " '%.*s' map %u%u%u%u", (int)std::min<uint32_t>(n, 60), name,

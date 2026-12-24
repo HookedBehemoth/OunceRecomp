@@ -36,7 +36,6 @@ namespace {
 constexpr usize kTextureB = 0xf8;   // the second texture of the pairs in the depth buffer
 constexpr u32 kDebugFog = 1u << 27;
 
-
 agl::TextureSamplerData* AsSampler(void* pSampler) { return static_cast<agl::TextureSamplerData*>(pSampler); }
 
 agl::DepthBufferEx& GetDepth(const ColorCopyEvent& event) {

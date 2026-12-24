@@ -266,7 +266,6 @@ constexpr u16 kAny = 0x1a00u;
 constexpr u16 kClear = 0xe5ffu;
 }  // namespace BlocksPlacement
 
-
 // ---- Functions --------------------------------------------------------------
 
 void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere& b);

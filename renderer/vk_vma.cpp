@@ -11,7 +11,6 @@
 #include "vk_list_api.h"    // (GPU_TRANSIENT_BLOCK)
 #include <vk_mem_alloc.h>
 
-
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

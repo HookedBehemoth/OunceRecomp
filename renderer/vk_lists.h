@@ -1,4 +1,4 @@
-// A recorded NVN list as the direct back end keeps it (M1: counts, and the ops the frame level needs, in order).
+// A recorded NVN list as the direct back end keeps it (counts, and the ops the frame level needs, in order).
 #pragma once
 
 #include <atomic>
@@ -45,7 +45,7 @@ struct FrameOp {
     FrameOpKind kind = FrameOpKind::Call;
     uint32_t mode = 0, value = 0;
     uint32_t location = 0, flags = 0;
-    uint32_t seg = 0;   // (M4a: its list's segments before it: where it is among the list's commands)
+    uint32_t seg = 0;   // (its list's segments before it: where it is among the list's commands)
     uint64_t addr = 0;
     List* callee = nullptr;
 };
@@ -113,19 +113,19 @@ struct PassRec {
     Target color[8], depth;
     uint32_t w = 0, h = 0;
     VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
-    bool inherited = false;   // (M3a: a job's secondary: the rendering is its caller's)
+    bool inherited = false;   // (a job's secondary: the rendering is its caller's)
     uint32_t load = 0;   // (bits 0-7 colour, 8 depth, 9 stencil: cleared by the load op at the begin)
     VkClearValue clear[10]{};
     int32_t scissor[4]{};
-    float viewport[4]{};   // (M6b: viewport 0, kept as the scissor is: a pass with no target is drawn over its area)
-    bool bare = false;     // (M6b: SetRenderTargets set no target: a rendering with no attachments, the viewport's area, as NVN draws it)
+    float viewport[4]{};   // (viewport 0, kept as the scissor is: a pass with no target is drawn over its area)
+    bool bare = false;     // (SetRenderTargets set no target: a rendering with no attachments, the viewport's area, as NVN draws it)
     bool render_enabled = true;
     int64_t copy_stride = 0;
     uint64_t set_rt_at = 0;   // (its SET_RT's number in the list, for the dump's names)
     uint32_t drawn_at = 0;    // (passtime: the list's draws when its rendering began; the jobs executed in it, their draws, the first one's key)
     uint32_t jobs = 0, job_draws = 0;
     uint64_t job_key = 0;
-    uint64_t last_prog = 0;   // (M6b: the program of its rendering's last draw, a job's executed in it included: the dump's
+    uint64_t last_prog = 0;   // (the program of its rendering's last draw, a job's executed in it included: the dump's
                               // pass identity, as the frozen back end names its passes; 0 after each rendering's end)
 };
 /// A list's commands in call order: its own command buffers and the callees (that have commands) between them
@@ -142,7 +142,7 @@ struct List {
     bool ended = false;
     uint32_t counts[CMD_COUNT_]{};   // (records by command kind; the recording thread's alone until it is ended)
     std::vector<FrameOp> ops;
-    // (M2a: real command buffers; the recording thread's alone until it is ended)
+    // (real command buffers; the recording thread's alone until it is ended)
     std::vector<Seg> segs;
     bool has_cmds = false;   // (it or a callee has a command buffer)
     bool draws = false;      // (it or a callee draws: a call of it begins its caller's rendering, as a draw does)
@@ -157,7 +157,7 @@ struct List {
     std::vector<FenceDraw> fence_draws;   // (hr.compare: its rendering's draws so far, a job's executed in it included)
     std::vector<FenceUse> fence_uses;     // (hr.compare: the consumer slots its rendering's draws sampled)
     std::vector<FenceInput> fence_inputs; // (hr.compare with input requests: every texture its rendering's draws sampled)
-    ListDraw* dctx = nullptr;   // (M2b: made at its first state op)
+    ListDraw* dctx = nullptr;   // (made at its first state op)
     // 
     bool rec = false;         // (it records Vulkan commands: layer, gate, compute, head lists, and jobs with their pass's formats)
     bool secondary = false;   // (a job: one rendering secondary, cur, executed by its caller inside the caller's rendering)
@@ -176,16 +176,16 @@ struct List {
     std::unordered_set<void*> mem_refs;
     void* mem_last = nullptr;
     uint32_t sec_draws = 0;   // (a secondary's draw ops so far: its first is timed apart)
-    uint64_t last_prog = 0;   // (M6b: its last drawn program, a job's: its caller's pass takes it at the call)
+    uint64_t last_prog = 0;   // (its last drawn program, a job's: its caller's pass takes it at the call)
     uint32_t n_drawn = 0, n_mesh = 0, n_step_a = 0;   // (its draws drawn, skipped as mesh draws, skipped by step A: per pass in the log)
     Dep wait;                       // (barriers and transfers' dependencies waiting for the list's next command)
     bool after_dispatch = false;    // (kAfterDispatch waiting for the list's next command that is not a dispatch)
     enum : uint8_t { DIRTY_GFX = 1, DIRTY_COMPUTE = 2, DIRTY_XFER = 4, DIRTY_ALL = 7 };
     uint8_t dirty = DIRTY_ALL;      // (engines with unflushed writes since the last barrier; starts full for prior lists)
     bool on_compute = false;        // (GPU_LIST_COMPUTE recorded on dev.compute_family for async compute)
-    ListComp* cctx = nullptr;   // (M4a: made at its first compute state op)
-    ListQuery* qctx = nullptr;  // (M5: made at its first counter or condition op)
-    // (M4c: a job's task step, two plain secondaries of its slot holding the compute work of its task+mesh draws: the
+    ListComp* cctx = nullptr;   // (made at its first compute state op)
+    ListQuery* qctx = nullptr;  // (made at its first counter or condition op)
+    // (a job's task step, two plain secondaries of its slot holding the compute work of its task+mesh draws: the
     // headers' reset and the indirect draws' header making (task_pre), then the task dispatches (task_cb). Its caller executes
     // them before the job, outside its rendering, a barrier after each. Open until the list ends; the times it was executed)
     VkCommandBuffer task_pre = VK_NULL_HANDLE, task_cb = VK_NULL_HANDLE;

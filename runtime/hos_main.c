@@ -28,7 +28,6 @@ static int no_aslr;   /* (mem.fixed: the process runs without address randomizat
 
 #define IMAGE_BASE hos_image_base   /* (the lift's: original guest base) */
 
-
 /* gen/hos_image.ll */
 extern const uint64_t hos_main_stack_size;
 extern const int hos_main_priority, hos_main_core, hos_module_count;

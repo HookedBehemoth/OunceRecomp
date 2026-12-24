@@ -291,7 +291,6 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
     for (TextureListener* pListener : data.listeners) pListener->pUser->Notify(data.texture, pListener->pArg);
 }
 
-
 /// The texture's name, a ResString of its own, and its container's dictionary header (f_809eeec0)
 void SetName(TextureDataUnit& data, const char* pName) {
     u64 length = 0;
@@ -434,7 +433,6 @@ u64 CalcUserDataSize(const void* pUserData, s32 count) {
     }
     return size;
 }
-
 
 // ---- TextureMemory ----
 

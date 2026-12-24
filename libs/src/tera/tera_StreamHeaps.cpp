@@ -2,7 +2,6 @@
 
 namespace tera {
 
-
 bool StreamManager::FreeMemory(u64 address) {
     bool freed = false;
     nn::os::LockMutex(&heap_mutex);

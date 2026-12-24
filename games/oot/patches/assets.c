@@ -187,7 +187,7 @@ static int index_in(uint64_t bntx, uint64_t brti, const char *nm, uint32_t nl, u
    DummyTextureForEvent): its load is GPU_ASSET_CPU, and the texels go to the image after the load initialized the texture
    (hr_host_texture_initialized, nvn_texels_cpu_made) */
 static _Thread_local int tl_cpu_made;
-void diag_nodata_load(uint64_t td, uint64_t src, uint64_t lr);   /* (M4g: debug.nodata, either back end) */
+void diag_nodata_load(uint64_t td, uint64_t src, uint64_t lr);   /* (debug.nodata, either back end) */
 static int load_image(uint64_t td, uint64_t src);
 uint32_t hr_host_texture_load(void *data, const void *texels, uint32_t made_by_game) {   /* DEVIATION(texture-texels-host-store) */
     const uint64_t td = (uint64_t)(uintptr_t)data, src = (uint64_t)(uintptr_t)texels;
@@ -222,10 +222,10 @@ static int load_image(uint64_t td, uint64_t src) {
     const char *nm = bstr(G64(brti + 0x60), &nl);
     if (nm) k.name = nm, k.name_len = nl;
     k.data = src && hos_guest_range(src, 1) ? GP(src) : NULL;
-    /* (M6f: a load with no data is an alias of another texture: its target's texels, tex_dedup.c) */
+    /* (a load with no data is an alias of another texture: its target's texels, tex_dedup.c) */
     const int alias = !src && tex_alias(td, &k);
     gpu_asset_load(&k);
-    texdata_created(td, alias);   /* (M6f: the event table) */
+    texdata_created(td, alias);   /* (the event table) */
     os_atomic_inc(&n_loads);
     if (src) {   /* (no copy into the heap: the back end makes the image from the store, or the placeholder) */
         os_atomic_inc(&n_load_skipped);
@@ -462,7 +462,7 @@ PATCH_AT(0x80c17580, word(0x9a8803e1), after, x2, assets_tile, as(x0, dst), as(x
     }
     const uint64_t dst_gpu = nvn_cpu_to_gpu(dst);
     const uint64_t key_gpu = dst_gpu ? dst_gpu : dst;
-    const int kept = tile_keep(key_gpu, GP(src), n);   /* (M6f: what the storage holds now, for every texture made over it) */
+    const int kept = tile_keep(key_gpu, GP(src), n);   /* (what the storage holds now, for every texture made over it) */
     if (!nvn_tex_live_at(key_gpu, &t) && !nvn_tex_live_containing(key_gpu, &t)) {
         /* (its texture is initialized after the copy: the kept bytes go to it then, assets_texture_init) */
         if (!kept) {

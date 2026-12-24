@@ -306,7 +306,6 @@ void MarkMaterialShapes(PassUnit& unit, u64 k, u16 kind) {
     }
 }
 
-
 }  // namespace
 
 // ---- Material parameter setters ---------------------------------------------

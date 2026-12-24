@@ -24,9 +24,7 @@ namespace {
 
 constexpr usize kReducedOffset = 0x758;   // of the reduced copy, in the target
 
-
 agl::DrawHolder& Draw(agl::JobHolder* pHolder) { return *reinterpret_cast<agl::DrawHolder*>(pHolder); }
-
 
 agl::Viewport MakeViewport(const ShadowViewport& from) {
     agl::Viewport viewport;

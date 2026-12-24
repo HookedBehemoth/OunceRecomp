@@ -13,7 +13,6 @@ namespace {
 constexpr u64 Granule = 0x10;
 constexpr u64 MinBlockSize = 0x20;
 
-
 // Just before what Allocate gives: where its block starts and how large the block is
 struct UsedHeader {
     u8* pStart;

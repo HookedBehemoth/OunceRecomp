@@ -130,7 +130,6 @@ void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::u
     }
 }
 
-
 namespace {
 
 constexpr f32 kFlatExtent = 1e-5f;      // a caster box flatter than this in y ...
@@ -342,7 +341,6 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
         minDepth = length;
     }
 }
-
 
 // ---- the pass ----------------------------------------------------------------------------------------------------
 

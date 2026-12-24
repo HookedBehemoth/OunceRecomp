@@ -514,7 +514,6 @@ struct LocalShadowViewCamera {
 struct LocalShadowManager {
     static constexpr s32 NoLight = -1;
 
-
     u8 reserved000[8] = {};
     LocalShadowMap depthMap;                          // +0x008: the casters'
     LocalShadowMap smallDepthMap;                     // +0x500

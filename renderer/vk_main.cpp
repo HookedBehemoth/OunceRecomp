@@ -84,7 +84,6 @@ bool loader_layer_enabled(const char* part) {
 
 PFN_vkGetInstanceProcAddr get_instance_proc;
 
-
 namespace {
 
 bool load_global() {
@@ -124,7 +123,7 @@ bool create_instance() {
     app.apiVersion = VK_API_VERSION_1_4;
     VkInstanceCreateInfo ci{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ci.pApplicationInfo = &app;
-    validation_instance_info(ci, exts, all);   // (M6b: the messenger, when the validation layer is in the process)
+    validation_instance_info(ci, exts, all);   // (the messenger, when the validation layer is in the process)
     ci.enabledExtensionCount = (uint32_t)exts.size();
     ci.ppEnabledExtensionNames = exts.data();
     if (vkCreateInstance(&ci, nullptr, &dev.instance) != VK_SUCCESS) {
@@ -207,11 +206,11 @@ bool create_device() {
     f.pNext = &f11, f11.pNext = &f12, f12.pNext = &f13;
     if (dev.props.apiVersion >= VK_API_VERSION_1_4) f13.pNext = &f14;
     void** tail = dev.props.apiVersion >= VK_API_VERSION_1_4 ? &f14.pNext : &f13.pNext;
-    draw_device_extensions(exts, want, tail);   // (M2b: shader objects, null descriptors, dynamic state 3)
-    query_device_extensions(exts, want, tail);   // (M5: conditional rendering, calibrated timestamps)
-    marks_device_extensions(exts, want);   // (M6c: debug.marks, breadcrumbs for a lost device)
+    draw_device_extensions(exts, want, tail);   // (shader objects, null descriptors, dynamic state 3)
+    query_device_extensions(exts, want, tail);   // (conditional rendering, calibrated timestamps)
+    marks_device_extensions(exts, want);   // (debug.marks, breadcrumbs for a lost device)
     fault_device_extensions(exts, want, tail);   // (HOOKSHOT_GPU_FAULT: binding reports and the driver's fault info)
-    // (M3a: a job is a rendering secondary executed among its caller's inline commands in one rendering)
+    // (a job is a rendering secondary executed among its caller's inline commands in one rendering)
     VkPhysicalDeviceMaintenance7FeaturesKHR m7{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_7_FEATURES_KHR};
     const bool has_m7 = has_extension(exts, VK_KHR_MAINTENANCE_7_EXTENSION_NAME);
     if (has_m7) want.push_back(VK_KHR_MAINTENANCE_7_EXTENSION_NAME), *tail = &m7, tail = &m7.pNext;
@@ -255,7 +254,7 @@ bool create_device() {
     return true;
 }
 
-// ---- the object layer: registrations accepted and counted (M1: nothing reads them) ----
+// ---- the object layer: registrations accepted and counted (nothing reads them) ----
 enum { R_TEX, R_SAMP, R_TEX_POOL, R_TEX_MADE, R_TEX_GONE, R_PROG_SET, R_PROG_GONE, R_POOL, R_POOL_NATIVE, R_WRITE_TEXELS,
        R_READ_TEXELS, R_COUNT };
 std::atomic<int64_t> regs[R_COUNT];
@@ -295,7 +294,7 @@ void texture_created(const nvn_tex* t) {
 }
 }  // namespace
 }  // namespace hsd
-extern "C" int64_t gpu_vram_free(void) {   // (M6f: -1 not known yet)
+extern "C" int64_t gpu_vram_free(void) {   // (-1 not known yet)
     return hsd::vram_free_now.load(std::memory_order_relaxed);
 }
 extern "C" void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
@@ -345,7 +344,6 @@ void pool_destroy(uint64_t gpu, uint64_t size) {
     memory_pool_destroy(gpu, size);
 }
 
-
 }  // namespace
 
 /// The registrations since the start, for the 600-present line
@@ -375,11 +373,11 @@ extern "C" int renderer_init(void) {
         logf("direct: no memory allocator");
         return 0;
     }
-    draw_device_created();   // (M2b: the pools' set, the draws' functions)
-    query_device_created();  // (M5: queries, conditions, the resolve step)
+    draw_device_created();   // (the pools' set, the draws' functions)
+    query_device_created();  // (queries, conditions, the resolve step)
     upscale_device_created();
-    marks_init();            // (M6c: debug.marks; after the draws' functions are loaded)
-    pstats_init(caps.mesh_queries);   // (M6h: debug.pstats=<present>)
+    marks_init();            // (debug.marks; after the draws' functions are loaded)
+    pstats_init(caps.mesh_queries);   // (debug.pstats=<present>)
     passtime_init();
     logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end (M2b: targets, passes, present, vertex and fragment draws)", dev.props.deviceName,
          VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);

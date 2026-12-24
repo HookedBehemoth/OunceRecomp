@@ -1164,7 +1164,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     pool_push(cb, push, sizeof push);
     const uint32_t mk = marks_on() ? mark_before(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->info.kind, l->info.lr, grid[0], grid[1]) : 0;   // 
     uint32_t ps = ~0u;
-    if (pstats_on()) {   // (M6h: debug.pstats)
+    if (pstats_on()) {   // (debug.pstats)
         PstatWhat w;
         w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->info.kind, w.lr = l->info.lr;
         w.count = grid[0], w.instances = grid[1], w.extra = grid[2];
@@ -1208,7 +1208,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                     trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
                     hit = true;
                 }
-            // (M4g: and the storage images whose texture is at that address: a texture written through another one over its memory)
+            // (and the storage images whose texture is at that address: a texture written through another one over its memory)
             char want[40];
             std::snprintf(want, sizeof want, "texture %#llx ", (unsigned long long)watch);
             for (size_t j = 0; j < v->info.image_descriptors.size() && !hit; j++) {

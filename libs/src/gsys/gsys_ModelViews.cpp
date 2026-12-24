@@ -572,7 +572,6 @@ constexpr std::array<ModelViewsEntryFn, sizeof...(I)> MakeModelViewsTable(std::i
 
 constexpr auto kModelViewsTable = MakeModelViewsTable(std::make_integer_sequence<u32, 64>{});
 
-
 // ---- Instance LOD selection (helpers) ----------------------------------------
 
 constexpr f32 kDeviationEpsilon = 1e-7f;
@@ -712,7 +711,6 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
         default: return lod;
     }
 }
-
 
 // ---- Public functions -------------------------------------------------------
 

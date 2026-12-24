@@ -407,7 +407,6 @@ void hos_bind(int set, int button, int slot, int code) {
     }
 }
 
-
 /* A stick axis cut at the dead zone (pad_sdl.c): zone 0 is 7849 (~24%, XInput's own), 1 to 5 5%, 10%, 15%, 20%, 30%.
    Per axis: the game's own dead zone still follows */
 int32_t hos_stick_axis(int16_t v, int zone) {

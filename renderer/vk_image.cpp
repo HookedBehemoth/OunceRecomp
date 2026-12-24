@@ -245,7 +245,7 @@ int shape(const nvn_texdesc& d, const FormatInfo& fi, Image& im, VkImageCreateIn
         usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         if (im.samples == VK_SAMPLE_COUNT_1_BIT) usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     } else {
-        // (sRGB and UNORM views; M4g: a compressed image not from the store has only what the GPU writes into it, and NVN renders
+        // (sRGB and UNORM views; a compressed image not from the store has only what the GPU writes into it, and NVN renders
         // into it through a view of an uncompressed format of its block size (the game BC4-encodes its noise volumes so at the
         // load: f_809eb720's textures, program 53509044401d78d2): those views are attachments of its blocks)
         flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
@@ -347,7 +347,7 @@ Image* make(const nvn_tex* t, const Key& k, const FormatInfo& fi, int bw, int bh
     if (shape(d, fi, im, ci)) return name_placeholder(t, "the driver refuses the image", st_ph_refused), &placeholder;
     im.gpu = t->gpu, im.nvn_format = t->d.format, im.bpb = bpb, im.bw = bw, im.bh = bh;
     const VkImageUsageFlags usage = ci.usage;
-    // (M6b: strict names an image the game's texture needs as made for a texture of the game (in play, a texture the game made in
+    // (strict names an image the game's texture needs as made for a texture of the game (in play, a texture the game made in
     // play: a render target of a new size, a movie's frames))
     const ObjectsFor objects_for(usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
                                      ? "an image for a texture the game made (renderable)" : "an image for a texture the game made");
@@ -722,7 +722,7 @@ void image_texture_registered(const nvn_tex* t) {
     if (get(t)) st_registered_new.fetch_add(1, std::memory_order_relaxed);
 }
 
-void image_key_describe(const nvn_tex* t, char* out, size_t cap) {   // (M3b: why a texture's image is what it is, for logs)
+void image_key_describe(const nvn_tex* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -772,7 +772,7 @@ VkImageView image_attachment_view(Image* im, int nvn_format, uint32_t level, uin
         const FormatInfo vi = vk_format(nvn_format);
         const VkFormat vf = widened(vi.format, &wide);
         if (vf != VK_FORMAT_UNDEFINED && !is_depth_format(vf) && !is_bc(vf)) f = vf;
-        // (M4g: a compressed image's blocks, through a format of the block's size)
+        // (a compressed image's blocks, through a format of the block's size)
         if (im->compressed && (f == im->format || wide || nvn_block_size(nvn_format, nullptr, nullptr) != im->bpb)) return VK_NULL_HANDLE;
     }
     const uint32_t slices = im->type == VK_IMAGE_TYPE_3D ? std::max(1u, im->depth >> level) : im->layers;
@@ -912,7 +912,7 @@ int64_t image_dying_bytes() { return dying_bytes.load(std::memory_order_relaxed)
 void image_sweep(uint64_t present) {
     std::unique_lock lk(images_mu, std::try_to_lock);   // (a texture being made: the next present)
     if (!lk.owns_lock()) return;
-    {   // (M6f: what the images waiting to die hold: VRAM already given back, for the free VRAM the host reads)
+    {   // (what the images waiting to die hold: VRAM already given back, for the free VRAM the host reads)
         int64_t b = 0;
         for (const Image* im : dying)
             if (!im->refs && im->dead_present && !im->held) b += (int64_t)mem_size(im->mem);
@@ -999,7 +999,7 @@ void image_stats(char* out, size_t cap) {
     int64_t live = 0, color = 0, depth = 0, bc = 0, rendered = 0, copied = 0, texels = 0, store = 0, terrain = 0, glyph = 0,
             untouched = 0, assets = 0, unfilled = 0, no_content = 0, nd = 0, nd_bits[8] = {}, nd_never = 0;
     uint64_t own_live[3] = {}, own_dying[3] = {}, own_n[3] = {}, refs_hist[4] = {}, many_refs_bytes = 0;
-    uint64_t cache_n = 0, cache_bytes = 0, cache_part = 0;   // (M6f: images every texture of which is in agl's LRU cache)
+    uint64_t cache_n = 0, cache_bytes = 0, cache_part = 0;   // (images every texture of which is in agl's LRU cache)
     std::unordered_map<uint64_t, uint32_t> gpus;
     std::unordered_map<uint64_t, std::pair<uint64_t, uint32_t>> shapes;   // (w, h, layers, format -> bytes, images)
     {
@@ -1018,7 +1018,7 @@ void image_stats(char* out, size_t cap) {
                 if (im->cached_refs >= im->refs) cache_n++, cache_bytes += mem_size(im->mem);
                 else cache_part++;
             }
-            if (!im->asset && !im->pooled) {   // (M6f: the images not from the store, by kind, held or waiting to die, and the oldest ones)
+            if (!im->asset && !im->pooled) {   // (the images not from the store, by kind, held or waiting to die, and the oldest ones)
                 const int c = im->compressed ? 2 : (im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ? 0 : 1;
                 const uint64_t b = mem_size(im->mem);
                 (im->refs > 0 ? own_live : own_dying)[c] += b;

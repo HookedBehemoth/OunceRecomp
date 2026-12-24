@@ -78,7 +78,6 @@ void HeapSort(T** ppItems, s32 count, Order order) {
     }
 }
 
-
 /// The array's room for the count of pointers from the heap (null: the thread's current heap), empty; nothing when the
 /// count is not positive or the heap is full (sead_ptr_array_alloc)
 GUEST_CALL(sead_ptr_array_alloc) void AllocPtrArrayBuffer(PtrArray<void>* pArray, s32 count, Heap* pHeap, s32 alignment);

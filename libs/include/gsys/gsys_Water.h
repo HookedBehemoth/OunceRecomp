@@ -324,7 +324,6 @@ void SetWaterVolumeItemParams(WaterVolumeItem& item);
 /// The parameters of a model whose resource has none: empty
 const ModelControllerParams& GetDefaultControllerParams();
 
-
 /// An instance's matrix with its scale, times `pPost` when there is one
 nn::util::MatrixRowMajor4x3f CalcScaledInstanceMatrix(const ModelInstance& instance, const nn::util::MatrixRowMajor4x3f* pPost);
 /// Lists the volumes view `view` sees, and writes their blocks and table entries

@@ -30,18 +30,18 @@ struct DrawProg {
     uint64_t key = 0;
     VkShaderEXT vs = VK_NULL_HANDLE, fs = VK_NULL_HANDLE;
     VkShaderEXT gs = VK_NULL_HANDLE;   // (a geometry stage between them: drawn with triangle input only)
-    // (M4b: a mesh-only program: its mesh stage's object, no vertex stage; drawn by DRAW_MESH only. Its stages' code keys and
+    // (a mesh-only program: its mesh stage's object, no vertex stage; drawn by DRAW_MESH only. Its stages' code keys and
     // whether a draw has used it yet, for the first-use log)
     bool mesh = false;
     VkShaderEXT ms = VK_NULL_HANDLE;
-    // (M4c: a task+mesh program: its task stage as a compute shader (ts), run as a compute step before the pass that draws it,
+    // (a task+mesh program: its task stage as a compute shader (ts), run as a compute step before the pass that draws it,
     // its threads and payload words; the mesh stage native, reading the draw's task header)
     bool task = false;
     VkShaderEXT ts = VK_NULL_HANDLE;
     uint32_t task_threads = 0, task_payload_words = 0;
     uint64_t codes[3]{};   // (vertex or mesh, fragment, header-only or geometry)
     uint64_t task_code = 0;   // (a task+mesh program's task stage code key)
-    uint16_t ssbo_slots[8]{};   // (M4b: by NVN stage, the storage buffer slots its stages read through the driver bank's table)
+    uint16_t ssbo_slots[8]{};   // (by NVN stage, the storage buffer slots its stages read through the driver bank's table)
     uint16_t ssbo_written[8]{};   // (of them, the ones its stages write)
     /// storage buffers whose address and size are words outside the driver bank's binding table (stored by the game)
     struct PtrWord {
@@ -95,13 +95,13 @@ struct DrawProg {
 };
 
 constexpr uint32_t kTablePush = 120;   // (Eden's UNIFORM_TABLE_PUSH_OFFSET: after its block)
-constexpr uint32_t kMeshFirstPush = 56;   // (M4b: a mesh draw's first workgroup, a u32: Eden's MESH_FIRST_PUSH_OFFSET)
+constexpr uint32_t kMeshFirstPush = 56;   // (a mesh draw's first workgroup, a u32: Eden's MESH_FIRST_PUSH_OFFSET)
 
 /// (the game's thread, nvnProgramSetShaders) the program's stages read and its kept variants made, on a worker
 void shader_program_set(const nvn_prog* p);
 /// The variant for the bound program and state; null: none ready (why says, the translation queued where it is one)
 const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why);
-/// A draw of the bound program, which has a task stage, counted by its stages (M4c: drawn or skipped)
+/// A draw of the bound program, which has a task stage, counted by its stages (drawn or skipped)
 void shader_task_mesh_draw(const DState& s, bool indirect, bool drawn);
 /// Whether the bound program has a task stage (a lookup: for a draw that has no variant to say so)
 bool shader_has_task(const DState& s);

@@ -36,7 +36,6 @@ void* Allocate(u64 size, s32 alignment) {
     return p;
 }
 
-
 }  // namespace
 
 agl::TextureDataMgr* agl::s_pTextureDataMgr = &g_Textures;

@@ -63,5 +63,4 @@ void WaitForChange(nn::os::AtomicRef<u64> value, u64& place, u64 seen) {
 
 void WakeWaiters(nn::os::AtomicRef<u64>, u64& place) { AtomicNotifyAll(&place); }
 
-
 }  // namespace engine

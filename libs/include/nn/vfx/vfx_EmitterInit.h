@@ -168,7 +168,6 @@ protected:
     ~ModuleFactory() = default;
 };
 
-
 /// What an emitter owner is set up with (EmitterOwner::Init)
 struct EmitterOwnerInitInfo {
     InitContext* pContext = nullptr;
@@ -267,7 +266,6 @@ protected:
     u8 m_IsInitialized = 0;             // +0x18
 };
 static_assert(sizeof(ModuleResource) == 0x20);
-
 
 struct ModuleInitInfo {
     InitContext* pContext = nullptr;

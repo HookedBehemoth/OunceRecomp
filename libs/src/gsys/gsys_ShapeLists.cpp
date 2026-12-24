@@ -23,7 +23,6 @@ namespace {
 
 constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSize)
 
-
 /// Where the render manager's immediate list records
 agl::GPUMemAddress GetImmediateMemory(const agl::lyr::LayerList& immediate) {
     return agl::GPUMemAddress(immediate.commandOffset, immediate.poolSerial,

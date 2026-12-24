@@ -68,11 +68,6 @@ const void* ParamArray::FindItem(s32 index) const {
     return index < parentCount ? pParent->FindItem(index) : GetOwnItem(*this, index - parentCount);
 }
 
-
-
-
-
-
 s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param, u32 layer) {
     bool upper;
     if (layer & HeightMapLayer_Given) {

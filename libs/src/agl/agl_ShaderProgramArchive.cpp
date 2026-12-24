@@ -25,7 +25,6 @@ u32 ReadWord(const u8* p) {
 // The record after one (each starts with its size)
 u8* NextRecord(u8* pRecord) { return pRecord + ReadWord(pRecord); }
 
-
 // A program's place in the archive's program list
 struct ProgramRecord {
     static constexpr u64 SizeOffset = 0x0;

@@ -406,7 +406,6 @@ NN_UTIL_ENUM_FLAGS(Layer3DFlag)
 
 /// A layer (agl::lyr::Layer, the layers' root: vt_layer; the 3D layer's vt_layer_3d)
 struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
-
     /// The layer as the class of the type object (a guarded static of the game's: the cast compares its address), that
     /// class or one derived from it, else null (+0x10)
     GUEST_VIRTUAL(0x10) void* Cast(const void* pType) const;

@@ -479,7 +479,6 @@ static void ss_take(int t) {
     s_ss_regs.q[26] = q26, s_ss_regs.q[27] = q27, s_ss_regs.q[28] = q28, s_ss_regs.q[29] = q29, s_ss_regs.q[30] = q30, \
     s_ss_regs.q[31] = q31; ss_done_part(t, 8);
 
-
 PATCH_AT(0x805134c0, word(0xd503237f), before, none, ss_mis_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsModelInstanceSetup) }
 PATCH_AT(0x805134c0, word(0xd503237f), before, none, ss_mis_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsModelInstanceSetup) }
 PATCH_AT(0x805134c0, word(0xd503237f), before, none, ss_mis_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsModelInstanceSetup) }
@@ -490,13 +489,10 @@ PATCH_AT(0x8043d720, word(0xd503237f), before, none, ss_tvm_x16, x16, x17, x18, 
 PATCH_AT(0x8043d720, word(0xd503237f), before, none, ss_tvm_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsTeraViewMaskBuild) }
 PATCH_AT(0x8043d720, word(0xd503237f), before, none, ss_tvm_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsTeraViewMaskBuild) }
 
-
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullGridOccluder) }
-
-
 
 PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullModelViews3) }
 PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullModelViews3) }

@@ -802,7 +802,6 @@ PATCH_AT(0x80ddc350, word(0xd503237f), before, none, diag_cull_group_node_add, x
             (unsigned long long)x1, name, (unsigned long long)x2, (unsigned long long)x3, chain, (long long)hos_present_count);
 }
 
-
 /* (draw_bind_object_ubo's bit 3 test, at 0x80071710 (ldrh w8, [x8, #0x10]; x8 = [X+8] just loaded at 0x8007170c),
    reached for each live instance in the mask: x23 X, x25 I. At debug.dump's present, once per model named
    *ShadowBoard*, *RockGround_B_01* or *MatsuCliff_E_01*: X, [X+8], h[[X+8]+0x10], [X+8]'s vtable and the first I) */
@@ -962,7 +961,6 @@ PATCH_AT(0x806524d4, word(0xd61f0080), before, none, diag_seed_call, x0, x1, x2,
                 (unsigned)x3, (unsigned long long)c->x4);
 }
 
-
 /* ---- bake_entry_resolve 0x80431960's lookups (debug.modelwalk; the first 300 hits of each, any present) ---- */
 static int bake_cap(int *n) { return (*n)++ < 300; }
 /* (0x80431964, after the entry's pacibsp (stp x29, x30): x0 the entry, q[x0+8], w[x0+0x10], the lr chain) */
@@ -996,7 +994,6 @@ PATCH_AT(0x80431a60, word(0x360001a0), before, none, diag_bake_match, x0, x21) {
     hos_log("bakeresolve: match w0 %#x x21 %#llx w[x21+8] %#llx at present %lld", (unsigned)x0, (unsigned long long)x21,
             (unsigned long long)rd(x21 + 8, 4), (long long)hos_present_count);
 }
-
 
 /* (model_component_calc at 0x82dfc17c (ldr s9, [x20, #0x64]), after the node chain: x27 the component a0, x20 the last
    node n, x21 the model holder. At debug.dump's present, per component: the actor's strings, n's vtable and f[n+0x64],
@@ -1162,7 +1159,6 @@ PATCH_AT(0x832c53d4, word(0xb000cec8), before, none, diag_player_g2ac, x8) {
     hos_log("playerg2ac: P %#llx vt %#llx f[P+0x188c] %g (%#llx)", (unsigned long long)x8, (unsigned long long)guest_of(rd(x8, 8)), rf(x8 + 0x188c),
             (unsigned long long)rd(x8 + 0x188c, 4));
 }
-
 
 /* (the bake record base B a ModelElement's sub-entry gets: per distinct (base object, ME), at most 4000 lines, any present:
    the object, w at the base (W+0x28 or DE+0x14), [obj+8], ME, w ME+0x20, w ME+0x24, ME+0x28 (q and its string), ME+0x30's

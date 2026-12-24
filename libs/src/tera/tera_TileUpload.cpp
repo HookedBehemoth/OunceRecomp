@@ -22,7 +22,6 @@ constexpr u32 kPageSize = 0x1000;
 constexpr u32 kLevelCountMask = 0xf;
 constexpr u32 kLayerCountMask = 0x7;
 
-
 // The driver's number of each format
 constexpr u16 kNvnFormats[kTextureFormatCount] = {
     0x00, 0x01, 0x03, 0x02, 0x04, 0x06, 0x08, 0x07, 0x09, 0x05, 0x0d, 0x0f,

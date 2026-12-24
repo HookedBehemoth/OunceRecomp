@@ -44,7 +44,7 @@ typedef struct gpu_asset_key {
     uint32_t path;                 /* GPU_ASSET_LOAD / _INPLACE (logs) */
     const void *data;              /* data_offset 0: mip 0's bytes in the decompressed file (host pointer): the record whose
                                       data offset back from it is its BNTX's header is the one */
-    const void *same_as;           /* GPU_ASSET_SAME: the NVNtexture whose load's content this texture has (M6f: an
+    const void *same_as;           /* GPU_ASSET_SAME: the NVNtexture whose load's content this texture has (an
                                       alias's target, docs/direct/texture-streaming.md) */
 } gpu_asset_key;
 enum { GPU_ASSET_LOAD = 1, GPU_ASSET_INPLACE = 2, GPU_ASSET_REBIND = 3, GPU_ASSET_SAME = 4, GPU_ASSET_CPU = 5 };

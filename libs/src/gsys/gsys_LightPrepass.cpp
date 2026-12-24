@@ -11,7 +11,6 @@ using scene::ReceiverWithMode;
 
 using PrepassRecord = ShadowPrepassRecord;
 
-
 bool HasMoreChannels(const ReceiverWithMode& receiver) {
     return ((receiver.useStaticDepthShadow | receiver.useDecalAo | receiver.useDepth2Normal | receiver.usePreCombSsao) & 1) != 0;
 }
