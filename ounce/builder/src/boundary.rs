@@ -1167,6 +1167,7 @@ fn entry_args(e: &serde_json::Value, want: &Path) -> Vec<String> {
             }
             a if a.starts_with("-fdiagnostics-color") => {}
             a if a.starts_with("-I") => out.push(format!("-I{}", abs(&a[2..]))),
+            a if a.starts_with("-isystem") => out.push(format!("-isystem{}", abs(&a["-isystem".len()..]))),
             a if dir.join(a).canonicalize().ok().as_deref() == Some(want) => {}
             a => out.push(a.to_string()),
         }

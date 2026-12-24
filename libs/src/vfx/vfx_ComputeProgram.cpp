@@ -34,10 +34,8 @@ bool BindComputeViewBlock(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info, s8 sl
 
 }  // namespace
 
-const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pEngineCmd, Emitter* pEmitter,
+const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter,
                                                      ComputeInfo& info) const {
-    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pEngineCmd);
-    nn::gfx::CommandBuffer* pCmd = &command;
     const s32 variation = computeVariationIndices[info.program];
     if (variation < 0 || static_cast<u32>(variation) >= static_cast<u32>(computeShaders.count)) return nullptr;
     const nn::gfx::Shader* pShader = computeShaders.pItems[variation];
@@ -53,7 +51,7 @@ const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pE
     }
     // f_812adc60
     for (CallbackObject* pObj : info.pSystem->ComputeProgramCallbacksRef()) {
-        pObj->OnComputeProgram(pEngineCmd, pEmitter, pShader, info);
+        pObj->OnComputeProgram(pCmd, pEmitter, pShader, info);
     }
     return pShader;
 }

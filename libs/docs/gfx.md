@@ -1,8 +1,10 @@
 # nn::gfx and nvn
 
-`nn::gfx` is the Switch SDK's graphics layer. The engine records its draws through it. In libs, a `CommandBuffer` can
-also get another backend that does the recording. [gfx_VulkanShim.h](../include/nn/gfx/gfx_VulkanShim.h) is one for
-Vulkan; so far only the tests use it.
+`nn::gfx` is the Switch SDK's graphics layer. The engine records its draws through it. In libs, each command of a
+`CommandBuffer` is a call of the renderer's (`renderer/api/gpu_cmd_api.h`), which records it in Vulkan. Objects, memory,
+submission and a list's begin and end still go through NVN procs (`gfx_NvnBackend.cpp`; [the
+plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the renderer's place
+([gpu_recorder.h](../tests/gpu_recorder.h)).
 
 ## Types
 
@@ -17,6 +19,8 @@ Vulkan; so far only the tests use it.
 
 ## Facts
 
+- Each command counts the bytes the console's driver would write for it (`Record` in `gfx_CommandBuffer.cpp`), because agl
+  sizes and splits its command memory by `GetCommandMemoryUsed`. The plain draw and the instanced one count differently.
 - A format is the channel layout in the high byte and the number type in the low byte (`gfx_Enum.h`).
 - NVN values: depth function 2 LESS, 4 LEQUAL, 5 GREATER, 6 NOTEQUAL, 7 GEQUAL, 8 ALWAYS. Swizzle: 2 R, 3 G, 4 B, 5 A.
 - The engine's pass flags pick the functions (`BindStateClassPlain`, [frame](gsys-frame.md)).

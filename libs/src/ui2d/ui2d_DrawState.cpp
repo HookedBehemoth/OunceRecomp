@@ -70,7 +70,7 @@ void SetColorTarget(nn::gfx::CommandBuffer& gameCommands, const ColorView* pView
         info.colorAttachments[0].pTexture = pView->pNvnTexture;
         info.colorAttachments[0].pView = pView->pNvnTextureView;
     }
-    nn::gfx::CommandBuffer::Wrap(gameCommands).BeginRendering(info);
+    gameCommands.BeginRendering(info);
     gameCommands.SetTargetsFlag(true);
 }
 
@@ -241,7 +241,7 @@ void ViewTargetBinder::Begin() {
 
 void ViewTargetBinder::End() {
     if (!m_IsBegun) return;
-    nn::gfx::CommandBuffer::Wrap(*m_pGameCommands).EndRendering();
+    m_pGameCommands->EndRendering();
     m_pGameCommands->SetTargetsFlag(false);
     m_IsBegun = false;
 }
@@ -263,9 +263,7 @@ void TextureTargetBinder::End() {
 
 // ---- The bound state ------------------------------------------------------------
 
-DrawState::DrawState(nn::gfx::CommandBuffer& gameCommands) : m_GameCommands(gameCommands), m_Commands(gameCommands), m_ViewTarget(&gameCommands) {
-    m_Commands.SetBackend(&nn::gfx::GetDefaultCommandBackend());
-}
+DrawState::DrawState(nn::gfx::CommandBuffer& gameCommands) : m_GameCommands(gameCommands), m_Commands(gameCommands), m_ViewTarget(&gameCommands) {}
 
 void DrawState::SetRasterizer(const nn::gfx::RasterizerState& rasterizer) {
     if (m_pRasterizer == &rasterizer) return;

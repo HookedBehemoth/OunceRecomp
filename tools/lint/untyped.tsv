@@ -172,7 +172,7 @@ libs/include/nn/g3d/g3d_ShapeObj.h	13	2	12
 libs/include/nn/g3d/g3d_SkeletalAnimBlender.h	0	1	4
 libs/include/nn/g3d/g3d_SkeletonObj.h	2	2	0
 libs/include/nn/gfx/gfx_Buffer.h	0	0	1
-libs/include/nn/gfx/gfx_CommandBuffer.h	2	12	0
+libs/include/nn/gfx/gfx_CommandBuffer.h	0	6	0
 libs/include/nn/gfx/gfx_Device.h	0	0	2
 libs/include/nn/gfx/gfx_MemoryPool.h	0	1	1
 libs/include/nn/gfx/gfx_ResTextureFile.h	0	1	0
@@ -181,7 +181,6 @@ libs/include/nn/gfx/gfx_Shader.h	16	0	10
 libs/include/nn/gfx/gfx_State.h	0	2	5
 libs/include/nn/gfx/gfx_StateInfo.h	0	0	4
 libs/include/nn/gfx/gfx_Texture.h	0	3	6
-libs/include/nn/gfx/gfx_VulkanShim.h	0	12	0
 libs/include/nn/image/image_JpegDecoder.h	0	4	0
 libs/include/nn/mem/mem_NumberLineAllocator.h	4	0	0
 libs/include/nn/mem/mem_StandardAllocator.h	0	2	0
@@ -311,10 +310,10 @@ libs/src/game/game_PrecomputedCulling.cpp	1	1	0
 libs/src/game/game_PrecomputedCullingUpdate.cpp	2	0	0
 libs/src/game/game_ProcLink.cpp	1	1	0
 libs/src/game/game_WaterRipple.cpp	1	1	0
-libs/src/gfx/gfx_CommandBuffer.cpp	2	6	0
+libs/src/gfx/gfx_CommandBuffer.cpp	0	2	0
 libs/src/gfx/gfx_Device.cpp	0	0	2
 libs/src/gfx/gfx_Memory.cpp	0	1	0
-libs/src/gfx/gfx_NvnBackend.cpp	2	14	0
+libs/src/gfx/gfx_NvnBackend.cpp	0	11	0
 libs/src/gfx/gfx_ResTextureFile.cpp	0	1	0
 libs/src/gfx/gfx_Sampler.cpp	0	0	11
 libs/src/gfx/gfx_Shader.cpp	12	2	15

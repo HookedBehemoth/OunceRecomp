@@ -1,7 +1,7 @@
-/* Direct, typed Vulkan command recording (runtime/nvn_native.c -> renderer/vk_cmd_api.cpp).
-   One recording pass: each NVN command proc calls directly into its typed Vulkan recorder function on the calling
-   thread, with no intermediate NOP_* opcode serialization/decoding and no runtime version negotiation.
-   During Stage 1-2 migration, every unimplemented entry point is a fatal stub (never a silent no-op). */
+/* Typed Vulkan command recording (libs/src/gfx/gfx_CommandBuffer.cpp -> renderer/vk_cmd_api.cpp): one function a
+   command, on the calling thread, into the list it is given (nvn_cmd_record: a command buffer's open one; NULL is counted
+   as a bad call). What a command points at is read during the call: a texture object may change or go afterwards. A count
+   or a mode no list has stops the game */
 #ifndef OUNCE_GPU_CMD_API_H
 #define OUNCE_GPU_CMD_API_H
 
@@ -11,8 +11,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/* One function a command, the list (gpu_list_begin's) first: renderer/vk_cmd_api.cpp */
 
 /* Events and barriers */
 void gpu_signal_event(void *list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value);

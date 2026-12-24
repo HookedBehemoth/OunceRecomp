@@ -12,8 +12,8 @@
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Device.h"
-#include "nn/gfx/gfx_VulkanShim.h"
 #include "nn/os/os_Tick.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 
 void engine::NameGateList() {}
@@ -38,25 +38,10 @@ void agl::IndexStream::DrawInstanced(JobHolder&, s32, s32, u32) const {}
 
 namespace {
 
-s32 g_VkUboBinds = 0;
-
-void MockVkBindUniform(nn::gfx::vk::VkCommandBuffer, u32, s32, u64, usize) {
-    ++g_VkUboBinds;
-}
-
-void TestTextureHashAndUbo() {
+void TestTextureHash() {
     NN_TEST_CHECK(agl::CalcTextureNameHash("albedo") != 0u);
     NN_TEST_CHECK(agl::CalcTextureNameHash("albedo") == agl::CalcTextureNameHash("albedo"));
     NN_TEST_CHECK(agl::CalcTextureNameHash("albedo") != agl::CalcTextureNameHash("normal"));
-
-    nn::gfx::vk::VulkanDispatch dispatch;
-    dispatch.cmdBindUniformBuffer = &MockVkBindUniform;
-    nn::gfx::vk::VulkanCommandBufferBackend vkBackend(&dispatch);
-
-    nn::gfx::CommandBuffer cmd;
-    cmd.SetBackend(&vkBackend);
-    cmd.SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, nn::gfx::GpuAddress(0x1000u), 0x100);
-    NN_TEST_CHECK(g_VkUboBinds == 1);
 }
 
 /// FNV-1a over bytes, going on from a hash
@@ -177,7 +162,6 @@ void TestViewFrustumCluster() {
 void TestDisplayFrameAndWindow() {
     static struct {
         u32 eventSignals = 0;
-        u32 waitEvents = 0;
         u32 acquires = 0;
         u32 presents = 0;
         u32 crops = 0;
@@ -187,36 +171,6 @@ void TestDisplayFrameAndWindow() {
         u32 windowInits = 0;
     } s_Log;
 
-    struct MockCmdBackend final : nn::gfx::CommandBufferBackend {
-        void BindBlendState(NvnCommandBufferObject*, const nn::gfx::BlendTargetState*) override {}
-        void BindChannelMaskState(NvnCommandBufferObject*, const NvnChannelMaskStateObject*) override {}
-        void CopyTextureToBuffer(NvnCommandBufferObject*, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u64, u32) override {}
-    void CopyBufferToTexture(NvnCommandBufferObject*, u64, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u32) override {}
-        void BindColorState(NvnCommandBufferObject*, const NvnColorStateObject*) override {}
-        void SetBlendColor(NvnCommandBufferObject*, const f32*) override {}
-        void BindDepthStencilState(NvnCommandBufferObject*, const NvnDepthStencilStateObject*) override {}
-        void SetStencilValueMask(NvnCommandBufferObject*, u32, u32) override {}
-        void SetStencilMask(NvnCommandBufferObject*, u32, u32) override {}
-        void SetStencilRef(NvnCommandBufferObject*, u32, u32) override {}
-        void SetDepthBounds(NvnCommandBufferObject*, bool, f32, f32) override {}
-        void BindPolygonState(NvnCommandBufferObject*, const NvnPolygonStateObject*) override {}
-        void SetPolygonOffsetClamp(NvnCommandBufferObject*, f32, f32, f32) override {}
-        void BindMultisampleState(NvnCommandBufferObject*, const NvnMultisampleStateObject*) override {}
-        void SetSampleMask(NvnCommandBufferObject*, u32) override {}
-        void SetDepthClamp(NvnCommandBufferObject*, bool) override {}
-        void SetRasterizerDiscard(NvnCommandBufferObject*, bool) override {}
-        void SetConservativeRasterEnable(NvnCommandBufferObject*, bool) override {}
-        void BindProgram(NvnCommandBufferObject*, const NvnProgramObject*, u32) override {}
-        void BindVertexAttribState(NvnCommandBufferObject*, s32, const NvnVertexAttribStateObject*) override {}
-        void BindVertexStreamState(NvnCommandBufferObject*, s32, const NvnVertexStreamStateObject*) override {}
-        void BindVertexBuffer(NvnCommandBufferObject*, s32, u64, usize) override {}
-        void BindUniformBuffer(NvnCommandBufferObject*, u32, s32, u64, usize) override {}
-        void BindStorageBuffer(NvnCommandBufferObject*, u32, s32, u64, usize) override {}
-        u64 GetTextureHandle(const nn::gfx::Device*, u32, u32) override { return 0; }
-        void BindTexture(NvnCommandBufferObject*, u32, s32, u64) override {}
-        void DrawElementsInstanced(NvnCommandBufferObject*, u32, u32, u64, s32, s32, s32, s32) override {}
-        void WaitEvent(NvnCommandBufferObject*, NvnEventObject*, u32, u32) override { ++s_Log.waitEvents; }
-    };
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
@@ -308,9 +262,8 @@ void TestDisplayFrameAndWindow() {
         void WindowSetPresentInterval(NvnWindowObject*, s32) override { ++s_Log.intervals; }
     };
 
-    MockCmdBackend cmdBackend;
     MockResBackend resBackend;
-    nn::gfx::SetDefaultCommandBackend(&cmdBackend);
+    nn::test::gpu::Reset();
     nn::gfx::SetResourceBackend(&resBackend);
 
     agl::GraphicsDevice device{};
@@ -338,7 +291,7 @@ void TestDisplayFrameAndWindow() {
 
     device.BeginPrimaryGate();
     device.SignalPrimaryEvent();
-    NN_TEST_CHECK(s_Log.eventSignals == 2 && s_Log.waitEvents == 1);
+    NN_TEST_CHECK(s_Log.eventSignals == 2 && nn::test::gpu::Count("wait_event") == 1);
 
     NvnWindowObject winObj{};
     NvnSyncObject syncObj{};
@@ -374,14 +327,13 @@ void TestDisplayFrameAndWindow() {
     frame.ReadGpuTimestamps();
     NN_TEST_CHECK(s_Log.timestamps == 2);
 
-    nn::gfx::SetDefaultCommandBackend(nullptr);
     nn::gfx::SetResourceBackend(nullptr);
 }
 
 }  // namespace
 
 int main() {
-    TestTextureHashAndUbo();
+    TestTextureHash();
     TestPrimitiveShapes();
     TestViewFrustumCluster();
     TestDisplayFrameAndWindow();

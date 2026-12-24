@@ -246,7 +246,7 @@ void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb)
         blend.targets[i] = {target.srcColor, target.dstColor, target.srcAlpha, target.dstAlpha, target.colorEq, target.alphaEq};
     }
     cmd.BindBlendDesc(blend);
-    cmd.GetBackend()->SetBlendColor(pCmd, sb.blendColor);
+    cmd.SetBlendColor(sb.blendColor);
     cmd.BindChannelMasks(sb.boundChannelMask);
 
     nn::gfx::DepthStencilDesc depth;
@@ -261,9 +261,9 @@ void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb)
     cmd.BindDepthStencilDesc(depth);
     if (sb.stencilTest == 1) {
         const u32 bothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
-        cmd.GetBackend()->SetStencilValueMask(pCmd, bothFaces, sb.stencilValueMask);
-        cmd.GetBackend()->SetStencilMask(pCmd, bothFaces, 0xff);
-        cmd.GetBackend()->SetStencilRef(pCmd, bothFaces, sb.stencilRef);
+        cmd.SetStencilValueMask(bothFaces, sb.stencilValueMask);
+        cmd.SetStencilMask(bothFaces, 0xff);
+        cmd.SetStencilRef(bothFaces, sb.stencilRef);
     }
 
     nn::gfx::PolygonDesc polygon;
@@ -272,8 +272,8 @@ void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb)
     polygon.polygonMode = sb.polygonMode;
     polygon.offsetEnables = (sb.polygonOffsetEnables & 1u) != 0 ? 7u : 0u;
     cmd.BindPolygonDesc(polygon);
-    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, sb.offsetFactor, sb.offsetUnits, sb.offsetClamp);
-    cmd.GetBackend()->SetDepthClamp(pCmd, sb.depthClamp != 0);
+    cmd.SetPolygonOffsetClamp(sb.offsetFactor, sb.offsetUnits, sb.offsetClamp);
+    cmd.SetDepthClamp(sb.depthClamp != 0);
 }
 
 void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,

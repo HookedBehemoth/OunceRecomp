@@ -16,6 +16,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 #include <cstdlib>
 #include "gsys/gsys_Occluder.h"
@@ -409,51 +410,12 @@ void TestInstanceDrawHelpers() {
     ubo.SetElementCount(4);
     ubo.SetCopies(0x01u);
     ubo.SetBaseAddress(0x10000u);
-    struct TestCmdBackend final : nn::gfx::CommandBufferBackend {
-        u64 addr = 0;
-        usize size = 0;
-        s32 loc = -1;
-        int calls = 0;
-        void BindBlendState(NvnCommandBufferObject*, const nn::gfx::BlendTargetState*) override {}
-        void BindChannelMaskState(NvnCommandBufferObject*, const NvnChannelMaskStateObject*) override {}
-        void CopyTextureToBuffer(NvnCommandBufferObject*, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u64, u32) override {}
-    void CopyBufferToTexture(NvnCommandBufferObject*, u64, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u32) override {}
-        void BindColorState(NvnCommandBufferObject*, const NvnColorStateObject*) override {}
-        void SetBlendColor(NvnCommandBufferObject*, const f32*) override {}
-        void BindDepthStencilState(NvnCommandBufferObject*, const NvnDepthStencilStateObject*) override {}
-        void SetStencilValueMask(NvnCommandBufferObject*, u32, u32) override {}
-        void SetStencilMask(NvnCommandBufferObject*, u32, u32) override {}
-        void SetStencilRef(NvnCommandBufferObject*, u32, u32) override {}
-        void SetDepthBounds(NvnCommandBufferObject*, bool, f32, f32) override {}
-        void BindPolygonState(NvnCommandBufferObject*, const NvnPolygonStateObject*) override {}
-        void SetPolygonOffsetClamp(NvnCommandBufferObject*, f32, f32, f32) override {}
-        void BindMultisampleState(NvnCommandBufferObject*, const NvnMultisampleStateObject*) override {}
-        void SetSampleMask(NvnCommandBufferObject*, u32) override {}
-        void SetDepthClamp(NvnCommandBufferObject*, bool) override {}
-        void SetRasterizerDiscard(NvnCommandBufferObject*, bool) override {}
-        void SetConservativeRasterEnable(NvnCommandBufferObject*, bool) override {}
-        void BindProgram(NvnCommandBufferObject*, const NvnProgramObject*, u32) override {}
-        void BindVertexAttribState(NvnCommandBufferObject*, s32, const NvnVertexAttribStateObject*) override {}
-        void BindVertexStreamState(NvnCommandBufferObject*, s32, const NvnVertexStreamStateObject*) override {}
-        void BindVertexBuffer(NvnCommandBufferObject*, s32, u64, usize) override {}
-        void BindUniformBuffer(NvnCommandBufferObject*, u32, s32 slot, u64 a, usize s) override {
-            loc = slot;
-            addr = a;
-            size = s;
-            calls += 1;
-        }
-        void BindStorageBuffer(NvnCommandBufferObject*, u32, s32, u64, usize) override {}
-        u64 GetTextureHandle(const nn::gfx::Device*, u32, u32) override { return 0; }
-        void BindTexture(NvnCommandBufferObject*, u32, s32, u64) override {}
-        void DrawElementsInstanced(NvnCommandBufferObject*, u32, u32, u64, s32, s32, s32, s32) override {}
-    } backend{};
     nn::gfx::CommandBuffer cmd{};
-    cmd.SetBackend(&backend);
+    nn::test::gpu::Reset();
     ubo.Bind(&cmd, 0xffffff05u, 2);
-    NN_TEST_CHECK(backend.calls == 1);
-    NN_TEST_CHECK(backend.loc == 5);
-    NN_TEST_CHECK(backend.addr == 0x10200u);
-    NN_TEST_CHECK(backend.size == 0x80u);
+    NN_TEST_CHECK(nn::test::gpu::Count("bind_uniform_buffer") == 1);
+    const nn::test::gpu::Call& bind = nn::test::gpu::Last("bind_uniform_buffer");   // (stage, slot, address, size)
+    NN_TEST_CHECK(bind.args[1] == 5 && bind.args[2] == 0x10200u && bind.args[3] == 0x80u);
 }
 
 void TestModelViewsHelpers() {

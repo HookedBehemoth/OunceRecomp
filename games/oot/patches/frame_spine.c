@@ -21,21 +21,11 @@ uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 
 /* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
    between */
-/* (debug.dlist: the call is libs', for the capture's issuer: hos_guest.h) */
-static void call_proc(void (*f)(Ctx *), Ctx *c) {
-    if (__builtin_expect(hos_issuer_armed != 0, 0)) {
-        hos_issuer_libs(1);
-        f(c);
-        hos_issuer_libs(-1);
-        return;
-    }
-    f(c);
-}
 static uint64_t call_host(void (*f)(Ctx *), const uint64_t *args, size_t count) {
     Ctx c;
     memset(&c, 0, sizeof c);
     for (size_t i = 0; i < count; i++) c.x[i] = args[i];
-    call_proc(f, &c);
+    f(&c);
     return c.x[0];
 }
 static uint64_t call_nvn(uint64_t *proc, const char *name, const uint64_t *args, size_t count) {
@@ -70,7 +60,7 @@ static void call_nvn_floats(uint64_t *proc, const char *name, void *cmd, const f
     memset(&c, 0, sizeof c);
     c.x[0] = ARG(cmd);
     for (size_t i = 0; i < count; i++) memcpy(c.vreg[i], &values[i], sizeof values[i]);
-    call_proc((A64Fn)(uintptr_t)p, &c);
+    ((A64Fn)(uintptr_t)p)(&c);
 }
 static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *args, size_t count, const float *values,
                            size_t value_count) {
@@ -80,7 +70,7 @@ static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *arg
     memset(&c, 0, sizeof c);
     for (size_t i = 0; i < count; i++) c.x[i] = args[i];
     for (size_t i = 0; i < value_count; i++) memcpy(c.vreg[i], &values[i], sizeof values[i]);
-    call_proc((A64Fn)(uintptr_t)p, &c);
+    ((A64Fn)(uintptr_t)p)(&c);
 }
 #define NVN_FLOAT_STUB(name, parameters, cmd, ...)                                                           \
     void hr_nvn_##name parameters {                                                                          \
@@ -104,7 +94,7 @@ static float call_nvn_float_result(uint64_t *proc, const char *name, const uint6
     Ctx c;
     memset(&c, 0, sizeof c);
     for (size_t i = 0; i < count; i++) c.x[i] = args[i];
-    call_proc((A64Fn)(uintptr_t)p, &c);
+    ((A64Fn)(uintptr_t)p)(&c);
     float result;
     memcpy(&result, c.vreg[0], sizeof result);
     return result;

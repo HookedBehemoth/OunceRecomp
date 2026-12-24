@@ -173,7 +173,7 @@ void WriteDrawState(const JobContext& ctx) {
         blend.targets[i] = {pTarget[0], pTarget[2], pTarget[1], pTarget[3], pTarget[4], pTarget[5]};
     }
     cmd.BindBlendDesc(blend);
-    cmd.GetBackend()->SetBlendColor(pCmd, reinterpret_cast<const f32*>(ctx.blendColor));
+    cmd.SetBlendColor(reinterpret_cast<const f32*>(ctx.blendColor));
     cmd.BindChannelMasks(static_cast<u32>(ctx.boundChannelMask));
 
     nn::gfx::DepthStencilDesc depth;
@@ -188,9 +188,9 @@ void WriteDrawState(const JobContext& ctx) {
     cmd.BindDepthStencilDesc(depth);
     if (ctx.stencilTest == 1) {
         const u32 bothFaces = Value(nn::gfx::Face::FrontAndBack);
-        cmd.GetBackend()->SetStencilValueMask(pCmd, bothFaces, static_cast<u32>(ctx.stencilValueMask));
-        cmd.GetBackend()->SetStencilMask(pCmd, bothFaces, 0xff);
-        cmd.GetBackend()->SetStencilRef(pCmd, bothFaces, static_cast<u32>(ctx.stencilRef));
+        cmd.SetStencilValueMask(bothFaces, static_cast<u32>(ctx.stencilValueMask));
+        cmd.SetStencilMask(bothFaces, 0xff);
+        cmd.SetStencilRef(bothFaces, static_cast<u32>(ctx.stencilRef));
     }
 
     nn::gfx::PolygonDesc polygon;
@@ -202,8 +202,8 @@ void WriteDrawState(const JobContext& ctx) {
     f32 offset[3];
     const u32 offsetWords[3] = {ctx.offsetFactor, ctx.offsetUnits, ctx.offsetClamp};
     std::memcpy(offset, offsetWords, sizeof(offset));
-    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, offset[0], offset[1], offset[2]);
-    cmd.GetBackend()->SetDepthClamp(pCmd, ctx.depthClamp != 0);
+    cmd.SetPolygonOffsetClamp(offset[0], offset[1], offset[2]);
+    cmd.SetDepthClamp(ctx.depthClamp != 0);
 }
 
 namespace {

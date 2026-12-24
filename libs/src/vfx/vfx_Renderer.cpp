@@ -207,8 +207,7 @@ bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx
 // vfx_renderer_program_bind: the program, then the draw modules' and the callbacks' program binds
 void BindProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pProgram, RenderInfo& info) {
     constexpr u32 kAllStages = 0x1ff;
-    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-    command.SetShader(pProgram, kAllStages);
+    pCmd->SetShader(pProgram, kAllStages);
     pRenderer->ProgramBindModules(pCmd, pProgram, info);
     System& system = *info.pSystem;
     if (!system.HasProgramBindCallbacks()) return;
@@ -222,8 +221,7 @@ void BindProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gf
 
 // f_802fd740 / f_802fd370
 void MeshResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const {
-    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-    gsys::BindVfxMeshResource(*this, pRenderer->FindModulePrimitive(info), &command, info);
+    gsys::BindVfxMeshResource(*this, pRenderer->FindModulePrimitive(info), pCmd, info);
 }
 
 void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& variation, const Primitive* pPrimitive,
@@ -354,12 +352,11 @@ void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, R
     if (index < 0) return;
     const VariationRecord& variation = variations.pItems[index];
     BindProgram(pCmd, pRenderer, variation.pShader, info);
-    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-    if (!BindParticleState(this, index, &command, info)) return;
+    if (!BindParticleState(this, index, pCmd, info)) return;
 
     // A module's mesh, else the renderer's own
     const Primitive* pModulePrimitive = pRenderer->FindModulePrimitive(info);
-    BindVertexBuffers(&command, variation, pModulePrimitive != nullptr ? pModulePrimitive : pPrimitive, info);
+    BindVertexBuffers(pCmd, variation, pModulePrimitive != nullptr ? pModulePrimitive : pPrimitive, info);
 }
 
 bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
@@ -378,12 +375,11 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
     // A module's mesh, else the renderer's. Without one, or while the mesh is not ready: a quad
     const Primitive* pPrimitive = FindModulePrimitive(info);
     if (pPrimitive == nullptr) pPrimitive = m_pPrimitive;
-    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
     const auto draw = [&](s32 instanceCount, s32 baseInstance) {
         if (pPrimitive != nullptr && *m_pMeshReady != 0) {
-            DrawPrimitive(&command, pPrimitive, instanceCount, baseInstance, info);
+            DrawPrimitive(pCmd, pPrimitive, instanceCount, baseInstance, info);
         } else {
-            DrawPrimitive(&command, nullptr, instanceCount, baseInstance, info);
+            DrawPrimitive(pCmd, nullptr, instanceCount, baseInstance, info);
         }
     };
     if (IsSorted()) {

@@ -33,10 +33,10 @@ void nvn_texture_site(uint64_t out[2]);
    the x29 chain, at most n; the count written (0: no guest context) */
 int nvn_guest_frames(uint64_t *out, int n);
 /* debug.dlist's issuers (runtime/hos_hostcall.c): nonzero while the capture wants them (the generated patch entries
-   then push their labels); this thread's: libs (nonzero inside a libs call of the host), the labels innermost first
+   then push their labels); this thread's: the labels innermost first
    (at most cap), the guest's frames (at most *nframes, set to the count); the count of labels */
 extern volatile int32_t hos_issuer_armed;
-int hos_issuer_get(int *libs, const char **labels, int cap, uint64_t *frames, int *nframes);
+int hos_issuer_get(const char **labels, int cap, uint64_t *frames, int *nframes);
 /* (runtime/scenario.c) the first present the player was in play at, -1 not yet: debug.dlist's @k counts from it in a run
    whose shots do not count from a scenario's anchor */
 long long hos_first_in_play(void);

@@ -33,7 +33,7 @@ constexpr int kHostFrames = 16;
 struct DlCap {
     std::vector<uint8_t> buf;
     // (the issuer of its last record, as the host gave it, and its number)
-    int libs = -1, nframes = 0;
+    int nframes = -1;
     const char* labels[4]{};
     uint64_t frames[3]{};
     uint64_t host[kHostFrames]{};   // (the host's return addresses, from the executable's start: libs' functions)
@@ -85,7 +85,6 @@ void arm(bool on) {
 
 // ---- issuers: one table for the run, numbered as first seen
 struct Issuer {
-    int libs = 0;
     std::vector<std::string> labels;   // (innermost first)
     uint64_t frames[3]{};
     int nframes = 0;
@@ -96,15 +95,14 @@ std::unordered_map<std::string, uint32_t> issuer_ids;
 std::vector<Issuer> issuers;
 
 uint32_t issuer_id(const DlCap& c) {
-    std::string key(reinterpret_cast<const char*>(&c.libs), sizeof c.libs);
-    key.append(reinterpret_cast<const char*>(c.labels), sizeof c.labels);
+    std::string key(reinterpret_cast<const char*>(c.labels), sizeof c.labels);
     key.append(reinterpret_cast<const char*>(c.frames), sizeof c.frames);
     key.append(reinterpret_cast<const char*>(c.host), sizeof c.host);
     std::lock_guard lk(issuer_mu);
     auto [it, made] = issuer_ids.try_emplace(std::move(key), (uint32_t)issuers.size());
     if (made) {
         Issuer i;
-        i.libs = c.libs, i.nframes = c.nframes;
+        i.nframes = c.nframes;
         for (const char* l : c.labels)
             if (l) i.labels.emplace_back(l);
         std::memcpy(i.frames, c.frames, sizeof i.frames);
@@ -125,7 +123,7 @@ void append(DlCap& c, uint32_t kind, const void* rec, size_t n, const void* extr
 
 /// The issuer of the command being recorded on this thread: a record when it is another than the list's last one
 /// The host's return addresses on this thread now, from the executable's start (ounce dlist names them from its symbols:
-/// the libs function that recorded the command, past the NVN procs and the renderer)
+/// the libs function that recorded the command, past nn::gfx and the renderer)
 void host_frames(uint64_t (&out)[kHostFrames]) {
 #if defined(__linux__)
     static const uintptr_t base = [] {
@@ -142,18 +140,18 @@ void host_frames(uint64_t (&out)[kHostFrames]) {
 }
 
 void note_issuer(DlCap& c) {
-    int libs = 0, nframes = 3;
+    int nframes = 3;
     const char* labels[4]{};
     uint64_t frames[3]{};
-    hos_issuer_get(&libs, labels, 4, frames, &nframes);
+    hos_issuer_get(labels, 4, frames, &nframes);
     uint64_t host[kHostFrames]{};
     host_frames(host);
-    // (a libs call's frames are where the game last entered the host: kept, they name the game's caller)
-    if (libs == c.libs && nframes == c.nframes && !std::memcmp(labels, c.labels, sizeof labels) && !std::memcmp(frames, c.frames, sizeof frames) &&
+    // (the guest's frames are where the game last entered the host: kept, they name the game's caller)
+    if (nframes == c.nframes && !std::memcmp(labels, c.labels, sizeof labels) && !std::memcmp(frames, c.frames, sizeof frames) &&
         !std::memcmp(host, c.host, sizeof host))
         return;
     std::memcpy(c.host, host, sizeof host);
-    c.libs = libs, c.nframes = nframes;
+    c.nframes = nframes;
     std::memcpy(c.labels, labels, sizeof labels);
     std::memcpy(c.frames, frames, sizeof frames);
     const uint32_t id = issuer_id(c);
@@ -264,7 +262,7 @@ enum : uint32_t {
     DLF_HANDLES,      // u64[n]: after a deferred handle bind, the handles the game's array held at the submission
     DLF_TEXOBJ,       // {u32 slot, pad; u64 serial}: a texture object the next command names (the capture's DL_TEX)
     DLF_BLOB,         // {u32 index, pad}, bytes: a uniform block's bytes
-    DLF_ISSUER,       // {u32 id, libs, nlabels, nframes, nhost, pad}, u64 frames[], u64 host[], labels NUL-terminated
+    DLF_ISSUER,       // {u32 id, libs (1: every command is libs'; 0 in older captures), nlabels, nframes, nhost, pad}, u64 frames[], u64 host[], labels NUL-terminated
     DLF_OBJ,          // DlObj: a texture object named
     DLF_POOLTEX,      // {u32 id, pad}, text: a texture of the pool, as pool_brief gives it
     DLF_PROG,         // {u64 serial, key; u32 nstages, kind (0 unknown, 1 graphics, 2 compute)}, DlStageUse[n], text
@@ -445,7 +443,7 @@ struct Writer {
                 while (nhost < (uint32_t)kHostFrames && i.host[nhost]) nhost++;
                 const uint32_t nframes = (uint32_t)std::clamp(i.nframes, 0, 3);
                 std::vector<uint8_t> b(24 + 8 * (nframes + nhost));
-                const uint32_t hd[6] = {id, (uint32_t)i.libs, (uint32_t)i.labels.size(), nframes, nhost, 0};
+                const uint32_t hd[6] = {id, 1, (uint32_t)i.labels.size(), nframes, nhost, 0};
                 std::memcpy(b.data(), hd, sizeof hd);
                 std::memcpy(b.data() + 24, i.frames, 8 * nframes);
                 std::memcpy(b.data() + 24 + 8 * nframes, i.host, 8 * nhost);
@@ -694,7 +692,6 @@ bool dlist_issuer(uint32_t id, DlIssuer& out) {
     std::lock_guard lk(issuer_mu);
     if (id >= issuers.size()) return false;
     const Issuer& i = issuers[id];
-    out.libs = i.libs != 0;
     out.labels = i.labels;
     out.frames.assign(i.frames, i.frames + std::clamp(i.nframes, 0, 3));
     out.host.clear();

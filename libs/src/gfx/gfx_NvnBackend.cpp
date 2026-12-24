@@ -7,357 +7,6 @@
 namespace nn::gfx {
 namespace {
 
-
-class NvnBackend final : public CommandBufferBackend {
-public:
-    void BindBlendState(NvnCommandBufferObject* pCmd, const BlendTargetState* pState) override {
-        nvn::CommandBufferBindBlendState(pCmd, &pState->nvn);
-    }
-    void BindChannelMaskState(NvnCommandBufferObject* pCmd, const NvnChannelMaskStateObject* pState) override {
-        nvn::CommandBufferBindChannelMaskState(pCmd, pState);
-    }
-    void BindColorState(NvnCommandBufferObject* pCmd, const NvnColorStateObject* pState) override { nvn::CommandBufferBindColorState(pCmd, pState); }
-    void SetBlendColor(NvnCommandBufferObject* pCmd, const f32 rgba[4]) override { nvn::CommandBufferSetBlendColor(pCmd, rgba); }
-    void BindDepthStencilState(NvnCommandBufferObject* pCmd, const NvnDepthStencilStateObject* pState) override {
-        nvn::CommandBufferBindDepthStencilState(pCmd, pState);
-    }
-    void SetStencilValueMask(NvnCommandBufferObject* pCmd, u32 faces, u32 mask) override {
-        nvn::CommandBufferSetStencilValueMask(pCmd, faces, mask);
-    }
-    void SetStencilMask(NvnCommandBufferObject* pCmd, u32 faces, u32 mask) override { nvn::CommandBufferSetStencilMask(pCmd, faces, mask); }
-    void SetStencilRef(NvnCommandBufferObject* pCmd, u32 faces, u32 ref) override {
-        nvn::CommandBufferSetStencilRef(pCmd, faces, static_cast<s32>(ref));
-    }
-    void SetDepthBounds(NvnCommandBufferObject* pCmd, bool enable, f32 nearValue, f32 farValue) override {
-        nvn::CommandBufferSetDepthBounds(pCmd, enable, nearValue, farValue);
-    }
-    void BindPolygonState(NvnCommandBufferObject* pCmd, const NvnPolygonStateObject* pState) override { nvn::CommandBufferBindPolygonState(pCmd, pState); }
-    void SetPolygonOffsetClamp(NvnCommandBufferObject* pCmd, f32 factor, f32 units, f32 clamp) override {
-        nvn::CommandBufferSetPolygonOffsetClamp(pCmd, factor, units, clamp);
-    }
-    void BindMultisampleState(NvnCommandBufferObject* pCmd, const NvnMultisampleStateObject* pState) override {
-        nvn::CommandBufferBindMultisampleState(pCmd, pState);
-    }
-    void SetSampleMask(NvnCommandBufferObject* pCmd, u32 mask) override { nvn::CommandBufferSetSampleMask(pCmd, mask); }
-    void SetDepthClamp(NvnCommandBufferObject* pCmd, bool enable) override { nvn::CommandBufferSetDepthClamp(pCmd, enable); }
-    void SetRasterizerDiscard(NvnCommandBufferObject* pCmd, bool enable) override {
-        nvn::CommandBufferSetRasterizerDiscard(pCmd, enable);
-    }
-    void SetConservativeRasterEnable(NvnCommandBufferObject* pCmd, bool enable) override {
-        nvn::CommandBufferSetConservativeRasterEnable(pCmd, enable);
-    }
-
-    void BindProgram(NvnCommandBufferObject* pCmd, const NvnProgramObject* pProgram, u32 stages) override {
-        nvn::CommandBufferBindProgram(pCmd, pProgram, stages);
-    }
-    void BindVertexAttribState(NvnCommandBufferObject* pCmd, s32 count, const NvnVertexAttribStateObject* pAttribs) override {
-        nvn::CommandBufferBindVertexAttribState(pCmd, count, pAttribs);
-    }
-    void BindVertexStreamState(NvnCommandBufferObject* pCmd, s32 count, const NvnVertexStreamStateObject* pStreams) override {
-        nvn::CommandBufferBindVertexStreamState(pCmd, count, pStreams);
-    }
-    void BindVertexBuffer(NvnCommandBufferObject* pCmd, s32 index, u64 address, usize size) override {
-        nvn::CommandBufferBindVertexBuffer(pCmd, index, address, size);
-    }
-    void BindUniformBuffer(NvnCommandBufferObject* pCmd, u32 stage, s32 slot, u64 address, usize size) override {
-        nvn::CommandBufferBindUniformBuffer(pCmd, stage, slot, address, size);
-    }
-    void BindStorageBuffer(NvnCommandBufferObject* pCmd, u32 stage, s32 slot, u64 address, usize size) override {
-        nvn::CommandBufferBindStorageBuffer(pCmd, stage, slot, address, size);
-    }
-
-    /// The engine's device object begins with NVN's
-    u64 GetTextureHandle(const Device* pDevice, u32 texture, u32 sampler) override {
-        return nvn::DeviceGetTextureHandle(GetNvnDevice(pDevice), static_cast<s32>(texture),
-                                            static_cast<s32>(sampler));
-    }
-    void BindTexture(NvnCommandBufferObject* pCmd, u32 stage, s32 slot, u64 handle) override {
-        nvn::CommandBufferBindTexture(pCmd, stage, slot, handle);
-    }
-
-    void DrawArraysInstanced(NvnCommandBufferObject* pCmd, u32 primitive, s32 first, s32 count, s32 instances, s32 baseInstance) override {
-        nvn::CommandBufferDrawArraysInstanced(pCmd, primitive, first, count, baseInstance, instances);
-    }
-    void DrawElementsInstanced(NvnCommandBufferObject* pCmd, u32 primitive, u32 indexType, u64 address, s32 count, s32 baseVertex, s32 instances, s32 baseInstance) override {
-        nvn::CommandBufferDrawElementsInstanced(pCmd, primitive, indexType, count, address, baseVertex, baseInstance,
-                                                 instances);
-    }
-    void DrawElements(NvnCommandBufferObject* pCmd, u32 primitive, u32 indexType, u64 address, s32 count) override {
-        nvn::CommandBufferDrawElements(pCmd, primitive, indexType, count, address);
-    }
-
-    void CallCommands(NvnCommandBufferObject* pCmd, const u64* pList) override {
-        if (pList) nvn::CommandBufferCallCommands(pCmd, 1, pList);
-    }
-    void CallCommandLists(NvnCommandBufferObject* pCmd, s32 count, const u64* pHandles) override {
-        nvn::CommandBufferCallCommands(pCmd, count, pHandles);
-    }
-    void DrawMeshTasks(NvnCommandBufferObject* pCmd, u32 first, u32 count) override {
-        nvn::CommandBufferDrawMeshTasks(pCmd, first, count);
-    }
-    void ResetCounter(NvnCommandBufferObject* pCmd) override { nvn::CommandBufferResetCounter(pCmd, 1); }
-    void ResetCounter(NvnCommandBufferObject* pCmd, u32 type) override { nvn::CommandBufferResetCounter(pCmd, type); }
-    void SetPointSize(NvnCommandBufferObject* pCmd, f32 size) override { nvn::CommandBufferSetPointSize(pCmd, size); }
-    void SetLineWidth(NvnCommandBufferObject* pCmd, f32 width) override { nvn::CommandBufferSetLineWidth(pCmd, width); }
-    void ReportCounter(NvnCommandBufferObject* pCmd, u64 address) override { nvn::CommandBufferReportCounter(pCmd, 1, address); }
-    void ReportCounter(NvnCommandBufferObject* pCmd, u32 type, u64 address) override {
-        nvn::CommandBufferReportCounter(pCmd, type, address);
-    }
-    void SetRenderEnable(NvnCommandBufferObject* pCmd, bool enable) override {
-        nvn::CommandBufferSetRenderEnable(pCmd, enable ? 1u : 0u);
-    }
-    void SetRenderEnableConditional(NvnCommandBufferObject* pCmd, u32 mode, u64 address) override {
-        nvn::CommandBufferSetRenderEnableConditional(pCmd, mode, address);
-    }
-    void SetGeometryMode(NvnCommandBufferObject* pCmd, u8 mode) override {
-        nvn::CommandBufferSetGeometryProcessingMode(pCmd, mode);
-    }
-    void DispatchCompute(NvnCommandBufferObject* pCmd, s32 x, s32 y, s32 z) override {
-        nvn::CommandBufferDispatchCompute(pCmd, x, y, z);
-    }
-    void Barrier(NvnCommandBufferObject* pCmd, u32 bits) override { nvn::CommandBufferBarrier(pCmd, bits); }
-    void DispatchComputeIndirect(NvnCommandBufferObject* pCmd, u64 indirectAddress) override {
-        nvn::CommandBufferDispatchComputeIndirect(pCmd, indirectAddress);
-    }
-    void DrawMeshTasksIndirect(NvnCommandBufferObject* pCmd, u64 indirectAddress) override {
-        nvn::CommandBufferDrawMeshTasksIndirect(pCmd, indirectAddress);
-    }
-    void SetTiledCacheAction(NvnCommandBufferObject* pCmd, u32 action) override {
-        nvn::CommandBufferSetTiledCacheAction(pCmd, action);
-    }
-    void SetPrimitiveRestart(NvnCommandBufferObject* pCmd, bool enable, u32 index) override {
-        nvn::CommandBufferSetPrimitiveRestart(pCmd, enable ? 1u : 0u, index);
-    }
-    void SetTiledCacheTileSize(NvnCommandBufferObject* pCmd, u32 width, u32 height) override {
-        nvn::CommandBufferSetTiledCacheTileSize(pCmd, width, height);
-    }
-
-    // Pass & target scoping
-    void BeginRendering(NvnCommandBufferObject* pCmd, const RenderingInfo& info) override {
-        const NvnTextureObject* colorTextures[RenderingInfo::MaxColorAttachments] = {};
-        const NvnTextureViewObject* colorViews[RenderingInfo::MaxColorAttachments] = {};
-        for (s32 i = 0; i < info.colorAttachmentCount; ++i) {
-            colorTextures[i] = info.colorAttachments[i].pTexture;
-            colorViews[i] = info.colorAttachments[i].pView;
-        }
-        nvn::CommandBufferSetRenderTargets(pCmd, info.colorAttachmentCount, colorTextures, colorViews,
-                                            info.depthAttachment.pTexture, info.depthAttachment.pView);
-        if (info.renderAreaWidth > 0 && info.renderAreaHeight > 0) {
-            nvn::CommandBufferSetScissor(pCmd, info.renderAreaX, info.renderAreaY,
-                                          static_cast<u32>(info.renderAreaWidth),
-                                          static_cast<u32>(info.renderAreaHeight));
-            nvn::CommandBufferSetViewport(pCmd, info.renderAreaX, info.renderAreaY,
-                                           static_cast<u32>(info.renderAreaWidth),
-                                           static_cast<u32>(info.renderAreaHeight));
-        }
-        for (s32 i = 0; i < info.colorAttachmentCount; ++i) {
-            if (info.colorAttachments[i].pTexture && info.colorAttachments[i].loadOp == LoadOp_Clear) {
-                nvn::CommandBufferClearColor(pCmd, i, info.colorAttachments[i].clearColor, ClearColorMask_Rgba);
-            }
-        }
-        if (info.depthAttachment.pTexture) {
-            const bool clearDepth = info.depthAttachment.depthLoadOp == LoadOp_Clear;
-            const bool clearStencil = info.depthAttachment.stencilLoadOp == LoadOp_Clear;
-            if (clearDepth || clearStencil) {
-                nvn::CommandBufferClearDepthStencil(pCmd, info.depthAttachment.clearDepth, clearDepth ? 1u : 0u,
-                                                     static_cast<s32>(info.depthAttachment.clearStencil),
-                                                     clearStencil ? 0xff : 0);
-            }
-        }
-    }
-    void EndRendering(NvnCommandBufferObject*) override {}
-    void SetRenderTargets(NvnCommandBufferObject* pCmd, s32 count, const NvnTextureObject* const* ppTextures, const NvnTextureViewObject* const* ppViews, const NvnTextureObject* pDepthTexture, const NvnTextureViewObject* pDepthView) override {
-        nvn::CommandBufferSetRenderTargets(pCmd, count, ppTextures, ppViews, pDepthTexture, pDepthView);
-    }
-    void BeginSecondary(NvnCommandBufferObject* pCmd, const SecondaryInheritanceInfo& info) override {
-        nvn::CommandBufferSetRecordingMode(pCmd, info.recordingMode);
-    }
-    void EndSecondary(NvnCommandBufferObject*) override {}
-    void SetRecordingMode(NvnCommandBufferObject* pCmd, u32 mode) override { nvn::CommandBufferSetRecordingMode(pCmd, mode); }
-    void SetComputeOverlapMode(NvnCommandBufferObject* pCmd, u32 mode) override {
-        nvn::CommandBufferSetComputeOverlapMode(pCmd, mode);
-    }
-
-    // Viewports, scissors, depth range
-    void SetViewport(NvnCommandBufferObject* pCmd, s32 x, s32 y, s32 width, s32 height) override {
-        nvn::CommandBufferSetViewport(pCmd, x, y, static_cast<u32>(width), static_cast<u32>(height));
-    }
-    void SetViewports(NvnCommandBufferObject* pCmd, s32 first, s32 count, const f32* pRects) override {
-        nvn::CommandBufferSetViewports(pCmd, first, count, pRects);
-    }
-    void SetDepthRange(NvnCommandBufferObject* pCmd, f32 nearValue, f32 farValue) override {
-        nvn::CommandBufferSetDepthRange(pCmd, nearValue, farValue);
-    }
-    void SetDepthRanges(NvnCommandBufferObject* pCmd, s32 first, s32 count, const f32* pRanges) override {
-        nvn::CommandBufferSetDepthRanges(pCmd, first, count, pRanges);
-    }
-    void SetScissor(NvnCommandBufferObject* pCmd, s32 x, s32 y, s32 width, s32 height) override {
-        nvn::CommandBufferSetScissor(pCmd, x, y, static_cast<u32>(width), static_cast<u32>(height));
-    }
-    void SetScissors(NvnCommandBufferObject* pCmd, s32 first, s32 count, const s32* pRects) override {
-        nvn::CommandBufferSetScissors(pCmd, first, count, pRects);
-    }
-
-    // Additional draws
-    void DrawArrays(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, s32 first, s32 count) override {
-        nvn::CommandBufferDrawArrays(pCmd, nvnPrimitive, first, count);
-    }
-    void DrawElementsIndirect(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, u64 indirectAddress) override {
-        nvn::CommandBufferDrawElementsIndirect(pCmd, nvnPrimitive, nvnIndexType, indexAddress, indirectAddress);
-    }
-
-    // Copies and clears
-    void CopyTextureToTexture(NvnCommandBufferObject* pCmd, const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags) override {
-        nvn::CommandBufferCopyTextureToTexture(pCmd, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags);
-    }
-    void CopyTextureToBuffer(NvnCommandBufferObject* pCmd, const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, u64 toAddress, u32 flags) override {
-        nvn::CommandBufferCopyTextureToBuffer(pCmd, pFrom, pFromView, pFromRegion, toAddress, flags);
-    }
-    void CopyBufferToTexture(NvnCommandBufferObject* pCmd, u64 fromAddress, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags) override {
-        nvn::CommandBufferCopyBufferToTexture(pCmd, fromAddress, pTo, pToView, pToRegion, flags);
-    }
-    void ClearColor(NvnCommandBufferObject* pCmd, s32 index, const f32* pColor, u32 mask) override {
-        nvn::CommandBufferClearColor(pCmd, index, pColor, mask);
-    }
-    void ClearDepthStencil(NvnCommandBufferObject* pCmd, f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) override {
-        nvn::CommandBufferClearDepthStencil(pCmd, depth, depthMask, stencil, static_cast<s32>(stencilMask));
-    }
-    void ClearTexture(NvnCommandBufferObject* pCmd, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, const f32* pColor, u32 mask) override {
-        nvn::CommandBufferClearTexture(pCmd, pTexture, pView, pRegion, pColor, mask);
-    }
-    void ClearBuffer(NvnCommandBufferObject* pCmd, u64 address, u64 size, u32 value) override {
-        nvn::CommandBufferClearBuffer(pCmd, address, size, value);
-    }
-    void UpdateUniformBuffer(NvnCommandBufferObject* pCmd, u64 address, u64 size, s64 offset, u64 dataSize, const void* pData) override {
-        nvn::CommandBufferUpdateUniformBuffer(pCmd, address, size, offset, dataSize, pData);
-    }
-
-    // Push constants, deferred/batch/image binds, shading rate
-    void PushComputeConstants(NvnCommandBufferObject* pCmd, u32 unk, s32 offset, u32 size, const void* pData) override {
-        nvn::CommandBufferPushComputeConstants(pCmd, unk, offset, size, pData);
-    }
-    void BindTextures(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) override {
-        nvn::CommandBufferBindTextures(pCmd, nvnStage, first, count, pHandles);
-    }
-    void BindTexturesDeferred(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) override {
-        nvn::CommandBufferBindTexturesDeferred(pCmd, nvnStage, first, count, pHandles);
-    }
-    void BindStorageBuffers(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const BufferRange* pRanges) override {
-        nvn::CommandBufferBindStorageBuffers(pCmd, nvnStage, first, count, pRanges);
-    }
-    u64 GetImageHandle(const Device* pDevice, s32 textureId) override {
-        return nvn::DeviceGetImageHandle(GetNvnDevice(pDevice), textureId);
-    }
-    void BindImage(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 slot, u64 handle) override {
-        nvn::CommandBufferBindImage(pCmd, nvnStage, slot, handle);
-    }
-    void BindImages(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) override {
-        nvn::CommandBufferBindImages(pCmd, nvnStage, first, count, pHandles);
-    }
-    void BindShadingRateImage(NvnCommandBufferObject* pCmd, const NvnTextureObject* pTexture, u32 level) override {
-        nvn::CommandBufferBindShadingRateImage(pCmd, pTexture, level);
-    }
-    void SetShadingRatePaletteMode(NvnCommandBufferObject* pCmd, u32 mode) override {
-        nvn::CommandBufferSetShadingRatePaletteMode(pCmd, mode);
-    }
-    void ShadingRateImagePalette(NvnCommandBufferObject* pCmd, u32 viewport, u32 count, const void* pRates) override {
-        nvn::CommandBufferShadingRateImagePalette(pCmd, viewport, count, pRates);
-    }
-    void SetConservativeRasterMode(NvnCommandBufferObject* pCmd, u32 mode, u32 bits) override {
-        nvn::CommandBufferSetConservativeRasterMode(pCmd, mode, bits);
-    }
-
-    // Events & counters
-    void SignalEvent(NvnCommandBufferObject* pCmd, NvnEventObject* pEvent, u32 mode, u32 stages, u32 flags, u32 value) override {
-        nvn::CommandBufferSignalEvent(pCmd, pEvent, mode, stages, flags, value);
-    }
-    void WaitEvent(NvnCommandBufferObject* pCmd, NvnEventObject* pEvent, u32 mode, u32 value) override {
-        nvn::CommandBufferWaitEvent(pCmd, pEvent, mode, value);
-    }
-    void ReportValue(NvnCommandBufferObject* pCmd, u32 value, u64 address) override {
-        nvn::CommandBufferReportValue(pCmd, value, address);
-    }
-
-    // CommandBuffer lifecycle & memory
-    bool InitializeNative(NvnCommandBufferObject* pCmd, NvnDeviceObject* pNvnDevice) override {
-        return nvn::CommandBufferInitialize(pCmd, pNvnDevice) != 0;
-    }
-    void FinalizeNative(NvnCommandBufferObject* pCmd) override { nvn::CommandBufferFinalize(pCmd); }
-    void AddControlMemory(NvnCommandBufferObject* pCmd, void* pMemory, u64 size) override {
-        nvn::CommandBufferAddControlMemory(pCmd, pMemory, size);
-    }
-    void AddCommandMemory(NvnCommandBufferObject* pCmd, NvnMemoryPoolObject* pPool, u64 offset, u64 size) override {
-        nvn::CommandBufferAddCommandMemory(pCmd, pPool, offset, size);
-    }
-    void BeginRecording(NvnCommandBufferObject* pCmd) override { nvn::CommandBufferBeginRecording(pCmd); }
-    u64 EndRecording(NvnCommandBufferObject* pCmd) override { return nvn::CommandBufferEndRecording(pCmd); }
-    u64 GetControlMemoryUsed(NvnCommandBufferObject* pCmd) override { return nvn::CommandBufferGetControlMemoryUsed(pCmd); }
-    u64 GetCommandMemoryUsed(NvnCommandBufferObject* pCmd) override { return nvn::CommandBufferGetCommandMemoryUsed(pCmd); }
-    void SetMemoryCallback(NvnCommandBufferObject* pCmd, const void* pCallback) override {
-        nvn::CommandBufferSetMemoryCallback(pCmd, pCallback);
-    }
-    void SetMemoryCallbackData(NvnCommandBufferObject* pCmd, void* pData) override {
-        nvn::CommandBufferSetMemoryCallbackData(pCmd, pData);
-    }
-    void SetCommandMemoryCallbackEnabled(NvnCommandBufferObject* pCmd, bool enable) override {
-        nvn::CommandBufferSetCommandMemoryCallbackEnabled(pCmd, enable ? 1u : 0u);
-    }
-    void SetTexturePool(NvnCommandBufferObject* pCmd, const NvnTexturePoolObject* pPool) override { nvn::CommandBufferSetTexturePool(pCmd, pPool); }
-    void SetSamplerPool(NvnCommandBufferObject* pCmd, const NvnSamplerPoolObject* pPool) override { nvn::CommandBufferSetSamplerPool(pCmd, pPool); }
-    void SetShaderScratchMemory(NvnCommandBufferObject* pCmd, NvnMemoryPoolObject* pPool, s64 offset, u64 size) override {
-        nvn::CommandBufferSetShaderScratchMemory(pCmd, pPool, offset, size);
-    }
-    void SetComputeWorkloadPriority(NvnCommandBufferObject* pCmd, u32 priority) override {
-        nvn::CommandBufferSetComputeWorkloadPriority(pCmd, priority);
-    }
-
-    void BindBlendDesc(NvnCommandBufferObject* pCmd, const BlendDesc& desc) override {
-        NvnBlendStateObject blend = {};
-        NvnColorStateObject color = {};
-        nvn::BlendStateSetDefaults(&blend);
-        nvn::ColorStateSetDefaults(&color);
-        for (s32 t = 0; t < BlendDesc::MaxTargets; ++t) {
-            if (((desc.blendEnableMask >> t) & 1u) == 0) continue;
-            const BlendTargetDesc& target = desc.targets[t];
-            nvn::ColorStateSetBlendEnable(&color, t, 1);
-            nvn::BlendStateSetBlendTarget(&blend, t);
-            nvn::BlendStateSetBlendFunc(&blend, target.srcColor, target.dstColor, target.srcAlpha, target.dstAlpha);
-            nvn::BlendStateSetBlendEquation(&blend, target.colorEquation, target.alphaEquation);
-            nvn::CommandBufferBindBlendState(pCmd, &blend);
-        }
-        nvn::ColorStateSetLogicOp(&color, desc.logicOp);
-        nvn::CommandBufferBindColorState(pCmd, &color);
-    }
-    void BindChannelMasks(NvnCommandBufferObject* pCmd, u32 colorMask) override {
-        NvnChannelMaskStateObject channels = {};
-        for (s32 t = 0; t < BlendDesc::MaxTargets; ++t) {
-            const u32 mask = colorMask >> (4 * t);
-            nvn::ChannelMaskStateSetChannelMask(&channels, t, mask & 1u, (mask >> 1) & 1u, (mask >> 2) & 1u,
-                                                 (mask >> 3) & 1u);
-        }
-        nvn::CommandBufferBindChannelMaskState(pCmd, &channels);
-    }
-    void BindDepthStencilDesc(NvnCommandBufferObject* pCmd, const DepthStencilDesc& desc) override {
-        NvnDepthStencilStateObject depthStencil = {};
-        nvn::DepthStencilStateSetDepthTestEnable(&depthStencil, desc.depthTest);
-        nvn::DepthStencilStateSetDepthWriteEnable(&depthStencil, desc.depthWrite);
-        nvn::DepthStencilStateSetDepthFunc(&depthStencil, desc.depthFunc);
-        nvn::DepthStencilStateSetStencilTestEnable(&depthStencil, desc.stencilTest);
-        nvn::DepthStencilStateSetStencilFunc(&depthStencil, 3u, desc.stencilFunc);
-        nvn::DepthStencilStateSetStencilOp(&depthStencil, 3u, desc.stencilFail, desc.stencilDepthFail,
-                                            desc.stencilDepthPass);
-        nvn::CommandBufferBindDepthStencilState(pCmd, &depthStencil);
-    }
-    void BindPolygonDesc(NvnCommandBufferObject* pCmd, const PolygonDesc& desc) override {
-        NvnPolygonStateObject polygon = {};
-        nvn::PolygonStateSetCullFace(&polygon, desc.cullMode);
-        nvn::PolygonStateSetFrontFace(&polygon, desc.frontFace);
-        nvn::PolygonStateSetPolygonMode(&polygon, desc.polygonMode);
-        nvn::PolygonStateSetPolygonOffsetEnables(&polygon, desc.offsetEnables);
-        nvn::CommandBufferBindPolygonState(pCmd, &polygon);
-    }
-};
-
 class NvnResourceBackend final : public ResourceBackend {
 public:
     void BlendStateSetDefaults(NvnBlendStateObject* pState) override { nvn::BlendStateSetDefaults(pState); }
@@ -773,8 +422,6 @@ private:
     }
 };
 
-NvnBackend g_NvnBackend;
-CommandBufferBackend* g_pCommandBackend = &g_NvnBackend;
 NvnResourceBackend g_NvnResourceBackend;
 ResourceBackend* g_pResourceBackend = &g_NvnResourceBackend;
 
@@ -804,27 +451,34 @@ void FillNvnTextureBuilder(NvnTextureBuilderObject* pBuilder, const Device* pDev
     }
 }
 
-CommandBufferBackend& GetNvnBackend() { return g_NvnBackend; }
-CommandBufferBackend& GetDefaultCommandBackend() { return *g_pCommandBackend; }
-void SetDefaultCommandBackend(CommandBufferBackend* pBackend) {
-    g_pCommandBackend = pBackend ? pBackend : &g_NvnBackend;
-}
 ResourceBackend& GetNvnResourceBackend() { return g_NvnResourceBackend; }
 ResourceBackend& GetResourceBackend() { return *g_pResourceBackend; }
 void SetResourceBackend(ResourceBackend* pBackend) {
     g_pResourceBackend = pBackend ? pBackend : &g_NvnResourceBackend;
 }
 
-NvnCommandBuffer::NvnCommandBuffer(const CommandBuffer& engine) {
-    SetDevice(engine.GetDevice());
-    SetNativeCommandBuffer(engine.GetNativeCommandBuffer());
-    SetBackend(&g_NvnBackend);
+// The command buffer's life and memory, and its lists: the runtime keeps the open list behind the object
+// (runtime/nvn_native.c), and a list's handle lives as long as the control memory it was recorded in
+bool CommandBuffer::InitializeNative(NvnDeviceObject* pNvnDevice) const {
+    return nvn::CommandBufferInitialize(m_pNativeCommandBuffer, pNvnDevice) != 0;
 }
-
-NvnCommandBuffer::NvnCommandBuffer(NvnCommandBufferObject* pNativeCommandBuffer, Device* pDevice) {
-    SetDevice(pDevice);
-    SetNativeCommandBuffer(pNativeCommandBuffer);
-    SetBackend(&g_NvnBackend);
+void CommandBuffer::FinalizeNative() const { nvn::CommandBufferFinalize(m_pNativeCommandBuffer); }
+void CommandBuffer::AddControlMemory(void* pMemory, u64 size) const {
+    nvn::CommandBufferAddControlMemory(m_pNativeCommandBuffer, pMemory, size);
+}
+void CommandBuffer::AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size) const {
+    nvn::CommandBufferAddCommandMemory(m_pNativeCommandBuffer, pPool, offset, size);
+}
+void CommandBuffer::BeginRecording() const { nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer); }
+u64 CommandBuffer::EndRecording() const { return nvn::CommandBufferEndRecording(m_pNativeCommandBuffer); }
+u64 CommandBuffer::GetControlMemoryUsed() const { return nvn::CommandBufferGetControlMemoryUsed(m_pNativeCommandBuffer); }
+u64 CommandBuffer::GetCommandMemoryUsed() const { return nvn::CommandBufferGetCommandMemoryUsed(m_pNativeCommandBuffer); }
+void CommandBuffer::SetMemoryCallback(const void* pCallback) const {
+    nvn::CommandBufferSetMemoryCallback(m_pNativeCommandBuffer, pCallback);
+}
+void CommandBuffer::SetMemoryCallbackData(void* pData) const { nvn::CommandBufferSetMemoryCallbackData(m_pNativeCommandBuffer, pData); }
+void CommandBuffer::SetCommandMemoryCallbackEnabled(bool enable) const {
+    nvn::CommandBufferSetCommandMemoryCallbackEnabled(m_pNativeCommandBuffer, enable ? 1u : 0u);
 }
 
 }  // namespace nn::gfx

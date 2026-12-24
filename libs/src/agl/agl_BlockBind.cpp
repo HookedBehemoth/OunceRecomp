@@ -71,7 +71,7 @@ bool BindTextureIds(NvnCommandBufferObject* pNvnCommands, u32 location, s32 text
     const u64 handle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&GetGraphicsDevice().pNvnDevice), textureId, samplerId);
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-        cmd.GetBackend()->BindTexture(pNvnCommands, static_cast<u32>(stage), slot, handle);
+        cmd.BindTexture(static_cast<u32>(stage), slot, handle);
     });
     return true;
 }

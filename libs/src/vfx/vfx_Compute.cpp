@@ -42,14 +42,13 @@ void Emitter::DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info
 
     const EmitterOwner& owner = *m_pOwner;
     System& system = *info.pSystem;
-    nn::gfx::CommandBuffer nvnCommand = nn::gfx::CommandBuffer::Wrap(command);
     if (owner.BindComputeState(&command, this, info) != nullptr) {
-        BindComputeBuffer(nvnCommand, owner.computeRingSlots, owner.buffer.GetBaseAddress(), owner.buffer.GetSize());
-        BindComputeBuffer(nvnCommand, owner.computeEmitterSlots, m_EmitterBuffer.GetCopyAddress(info.copy),
+        BindComputeBuffer(command, owner.computeRingSlots, owner.buffer.GetBaseAddress(), owner.buffer.GetSize());
+        BindComputeBuffer(command, owner.computeEmitterSlots, m_EmitterBuffer.GetCopyAddress(info.copy),
                           m_EmitterBuffer.GetSize());
-        BindComputeBuffer(nvnCommand, owner.computeBlockSlots, m_EmitterBlock4f0.GetCopyAddress(info.copy),
+        BindComputeBuffer(command, owner.computeBlockSlots, m_EmitterBlock4f0.GetCopyAddress(info.copy),
                           EmitterBlock::BlockSize);
-        BindComputeBuffer(nvnCommand, owner.computeBuffer288Slots, m_Buffer288.GetCopyAddress(0),
+        BindComputeBuffer(command, owner.computeBuffer288Slots, m_Buffer288.GetCopyAddress(0),
                           m_Buffer288.GetSize());
         InvokeComputeBind(system, &command, this, info);
         // The modules of event 14 (+0x668)
@@ -61,7 +60,7 @@ void Emitter::DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info
         // (The engine asks the program list's count, then runs the bind callbacks again)
         if (system.HasComputeProgramCallbacks()) InvokeComputeBind(system, &command, this, info);
         const f32 groups = static_cast<f32>(m_ComputeParticleCount) / static_cast<f32>(owner.computeGroupSize);
-        nvnCommand.Dispatch(CeilToInt(groups), 1, 1);
+        command.Dispatch(CeilToInt(groups), 1, 1);
     }
     // vfx_callbacks_compute_post
     for (CallbackObject* pObj : system.ComputePostCallbacksRef()) pObj->OnComputePost(&command, this, info);

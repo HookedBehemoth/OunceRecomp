@@ -1670,12 +1670,15 @@ NV(nvnCommandBufferSetCommandMemoryCallbackEnabled) {}
 NV(nvnCommandBufferSetControlMemoryCallbackEnabled) {}
 NV(nvnCommandBufferSetDebugLabel) {}
 
-/* Account for hardware command-memory bytes (the game sums GetCommandMemoryUsed to size its resource heaps)
-   and return the command buffer's open renderer List*. */
-static inline void *cmd_dl(nvn_cmd *o, uint64_t hw_bytes) {
+/* A command libs records (libs/src/gfx/gfx_CommandBuffer.cpp): the bytes it takes in the console's command memory
+   counted (agl sizes and splits its command memory by GetCommandMemoryUsed); the command buffer's open renderer List*,
+   NULL: none. */
+void *nvn_cmd_record(nvn_cmd *o, uint64_t hw_bytes) {
     o->hw_used += hw_bytes;
     return cmd_host(o)->dl;
 }
+/* (an NVN proc's command) */
+static inline void *cmd_dl(nvn_cmd *o, uint64_t hw_bytes) { return nvn_cmd_record(o, hw_bytes); }
 
 NV(nvnCommandBufferAddCommandMemory) {
     nvn_cmd *o = CB(P(0));
@@ -1744,7 +1747,8 @@ NV(nvnCommandBufferEndRecording) {
     RET(end_recording_direct(o));
 }
 NV(nvnCommandBufferIsRecording) { RET(CB(P(0))->recording != 0); }
-static void call_direct(nvn_cmd *o, const uint64_t *h, int n) {
+/* the lists of n handles called by the open list; their console bytes counted */
+void nvn_cmd_call(nvn_cmd *o, int n, const uint64_t *h) {
     void *users[64];
     cmd_rec *r = cmd_host(o);
     for (int i = 0; i < n; i += 64) {
@@ -1762,6 +1766,7 @@ static void call_direct(nvn_cmd *o, const uint64_t *h, int n) {
         }
     }
 }
+static void call_direct(nvn_cmd *o, const uint64_t *h, int n) { nvn_cmd_call(o, n, h); }
 NV(nvnCommandBufferCallCommands,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
     const uint64_t *h = (const uint64_t *)PN(2, 8ull * (uint32_t)I(1));

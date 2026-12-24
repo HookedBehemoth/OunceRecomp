@@ -61,7 +61,7 @@ void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
         const u64 handle = sampler.GetHandle();
         NvnCommandBufferObject* pCmd = holder.pCommands;
         nn::gfx::CommandBuffer cmd(pCmd);
-        for (u32 stage : kSlotStages) cmd.GetBackend()->BindTexture(pCmd, stage, slot, handle);
+        for (u32 stage : kSlotStages) cmd.BindTexture(stage, slot, handle);
     }
 }
 
@@ -77,9 +77,9 @@ void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
         for (u32 stage : kSlotStages) {
             if (block.HasUniformBind()) {
                 pCmd->reserved[0x10] = 1;   // (the word the engine sets before it binds a uniform buffer)
-                cmd.GetBackend()->BindUniformBuffer(pCmd, stage, slot, address, size);
+                cmd.BindUniformBuffer(stage, slot, address, size);
             } else if (static_cast<const agl::ShaderStorageBlock&>(block).HasStorageBind()) {
-                cmd.GetBackend()->BindStorageBuffer(pCmd, stage, slot, address, size);
+                cmd.BindStorageBuffer(stage, slot, address, size);
             } else {
                 engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
             }
@@ -306,7 +306,7 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     if ((manager.flags & agl::RenderManager::Flag_StartBarrier) != 0) {
         const bool isAll = (manager.barrierExtent & agl::RenderManager::BarrierExtent_All) != 0;
         NvnCommandBufferObject* pCmd = holder.pCommands;
-        nn::gfx::CommandBuffer(pCmd).GetBackend()->Barrier(pCmd, isAll ? kBarrierBitsAll : kBarrierBits);   // f_834c00f0
+        nn::gfx::CommandBuffer(pCmd).Barrier(isAll ? kBarrierBitsAll : kBarrierBits);   // f_834c00f0
     }
     BindSlotTextures(manager, holder);
     BindSlotBlocks(manager, holder);

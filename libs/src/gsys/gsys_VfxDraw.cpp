@@ -122,12 +122,6 @@ void VfxManager::CallBindFunction(nn::vfx::CameraBlock& cb) {
 void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
                                   bool includeLastGroup) {
     if (nn::util::HasAny(flags, VfxManagerFlag::NoDraw)) return;
-    // A holder the engine made (the layer step's, which the end pass's methods 6, 29 and 31 draw with) has no host
-    // backend in its command buffer's spare word: every effect draw through it went nowhere
-    if (pGfx->commandBuffer.GetBackend() == nullptr) {
-        OUNCE_DEVIATION(vfx-engine-holder-backend);
-        pGfx->commandBuffer.SetBackend(&nn::gfx::GetDefaultCommandBackend());
-    }
 
     const s32 profileCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[profileCore] & 1u) == 0) {

@@ -2,7 +2,6 @@
 #include "nn/g3d/g3d_ResShaderParam.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
-#include "nn/gfx/gfx_VulkanShim.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"

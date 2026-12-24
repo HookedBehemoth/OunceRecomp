@@ -1,4 +1,4 @@
-// debug.dlist=<present>[+<frames>] (docs/dlist.md): every NVN command of those frames, as the game and libs recorded them,
+// debug.dlist=<present>[+<frames>] (docs/dlist.md): every command of those frames, as libs recorded them,
 // written as a tree to dlist/<present>.txt (read with ounce dlist show|find|diff). A list begun in the capture's window
 // (l->dl) keeps each command as a record (vk_packet.h's, the packets' format; vk_cmd_api.cpp) besides running it, with
 // who issued it (hos_issuer_get: the patches' labels of libs' functions, or the game's return addresses). Without the
@@ -94,7 +94,6 @@ const std::vector<uint8_t>* dlist_records(const List* l);
 void dlist_ubo_hashes(const std::vector<List*>& lists, std::vector<uint32_t>& out);
 /// An issuer as the run's table holds it (false: no such id)
 struct DlIssuer {
-    bool libs = false;
     std::vector<std::string> labels;   // (innermost first)
     std::vector<uint64_t> frames;      // (the guest's return addresses)
     std::vector<uint64_t> host;        // (the host's, from the executable's start)

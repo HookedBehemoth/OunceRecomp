@@ -166,6 +166,11 @@ int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
 /* the texture currently living at a storage address (the game re-initialises transient targets every frame at the
    same memory without registering them again): 1 and *out when there is one */
 int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
+/* a command recorded into the command buffer: the bytes the console's driver writes for it counted (the command memory
+   used), and its open list for the gpu_* call (gpu_cmd_api.h; NULL: none is open) */
+void *nvn_cmd_record(nvn_cmd *o, uint64_t hw_bytes);
+/* the lists of n command handles called from the command buffer's open list; their bytes counted */
+void nvn_cmd_call(nvn_cmd *o, int n, const uint64_t *handles);
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
 

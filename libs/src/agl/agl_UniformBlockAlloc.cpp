@@ -103,12 +103,12 @@ void UniformBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvn
     pNvnCommands->reserved[0x10] = 1;
     // (the game writes the command itself where g_84ca2dd8 is set, and the start check stops a game that sets it)
     nn::gfx::CommandBuffer cmd(pNvnCommands);
-    cmd.GetBackend()->BindUniformBuffer(pNvnCommands, nvnStage, slot, address, size);
+    cmd.BindUniformBuffer(nvnStage, slot, address, size);
 }
 
 void ShaderStorageBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
     nn::gfx::CommandBuffer cmd(pNvnCommands);
-    cmd.GetBackend()->BindStorageBuffer(pNvnCommands, nvnStage, slot, address, size);
+    cmd.BindStorageBuffer(nvnStage, slot, address, size);
 }
 
 void ShaderStorageBlock::RecordBarrier(DrawHolder& holder, const BarrierOption& option) const {

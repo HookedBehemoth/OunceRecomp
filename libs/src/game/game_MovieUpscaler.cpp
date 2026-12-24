@@ -37,15 +37,15 @@ struct Bindings {
 };
 
 void Record(const Bindings& bindings, const Call& call) {
-    nn::gfx::CommandBufferBackend& gpu = nn::gfx::GetDefaultCommandBackend();
+    const nn::gfx::CommandBuffer cmd(bindings.pCmd);
     switch (call.op) {
     case Op::Stage: break;
-    case Op::Program: gpu.BindProgram(bindings.pCmd, bindings.ppPrograms[call.a], kComputeStageBits); break;
-    case Op::Storage: gpu.BindStorageBuffer(bindings.pCmd, kComputeStage, call.slot, bindings.bufferAddress + call.a, call.b); break;
-    case Op::Texture: gpu.BindTexture(bindings.pCmd, kComputeStage, call.slot, bindings.pTextureHandles[call.a]); break;
-    case Op::Image: gpu.BindImage(bindings.pCmd, kComputeStage, call.slot, bindings.pImageHandles[call.a]); break;
-    case Op::Dispatch: gpu.DispatchCompute(bindings.pCmd, static_cast<s32>(call.a), static_cast<s32>(call.b), 1); break;
-    case Op::Barrier: gpu.Barrier(bindings.pCmd, nn::gfx::BarrierBit_OrderPrimitives); break;
+    case Op::Program: cmd.BindProgram(bindings.ppPrograms[call.a], kComputeStageBits); break;
+    case Op::Storage: cmd.BindStorageBuffer(kComputeStage, call.slot, bindings.bufferAddress + call.a, call.b); break;
+    case Op::Texture: cmd.BindTexture(kComputeStage, call.slot, bindings.pTextureHandles[call.a]); break;
+    case Op::Image: cmd.BindImage(kComputeStage, call.slot, bindings.pImageHandles[call.a]); break;
+    case Op::Dispatch: cmd.Dispatch(static_cast<s32>(call.a), static_cast<s32>(call.b), 1); break;
+    case Op::Barrier: cmd.Barrier(nn::gfx::BarrierBit_OrderPrimitives); break;
     }
 }
 

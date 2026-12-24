@@ -125,7 +125,7 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
     polygon.polygonMode = ctx.polygonMode;
     polygon.offsetEnables = (ctx.polygonOffsetEnables & 1u) != 0 ? kAllPolygons : 0u;
     cmd.BindPolygonDesc(polygon);
-    cmd.GetBackend()->SetPolygonOffsetClamp(pCommands, factor, units, 0.0f);
+    cmd.SetPolygonOffsetClamp(factor, units, 0.0f);
 }
 
 const ModelInfo& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }

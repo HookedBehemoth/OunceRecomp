@@ -378,7 +378,7 @@ std::string issuer_text(uint32_t id, std::unordered_map<uint32_t, std::string>& 
     DlIssuer i;
     std::string s = "?";
     if (dlist_issuer(id, i)) {
-        s = i.libs ? "libs " : "game ";
+        s = "libs ";
         for (size_t k = 0; k < i.labels.size(); k++) s += (k ? "<" : "") + i.labels[k];
         if (i.labels.empty()) s += "-";
         std::vector<std::string> fns;

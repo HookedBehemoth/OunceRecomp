@@ -82,16 +82,16 @@ void ApplyDepth(const DrawState& state, DrawHolder& holder) {
     cmd.BindDepthStencilDesc(desc);
     if (state.stencilTest == 1) {
         constexpr u32 kBothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
-        cmd.GetBackend()->SetStencilValueMask(holder.pCommands, kBothFaces, state.stencilValueMask);
-        cmd.GetBackend()->SetStencilMask(holder.pCommands, kBothFaces, 0xff);
-        cmd.GetBackend()->SetStencilRef(holder.pCommands, kBothFaces, static_cast<u32>(state.stencilRef));
+        cmd.SetStencilValueMask(kBothFaces, state.stencilValueMask);
+        cmd.SetStencilMask(kBothFaces, 0xff);
+        cmd.SetStencilRef(kBothFaces, static_cast<u32>(state.stencilRef));
     }
 }
 
 void Apply(const DrawState& state, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     ApplyBlend(state, holder);
-    cmd.GetBackend()->SetBlendColor(holder.pCommands, state.blendColor);
+    cmd.SetBlendColor(state.blendColor);
     ApplyColorMask(state, holder);
     ApplyDepth(state, holder);
 
@@ -102,9 +102,9 @@ void Apply(const DrawState& state, DrawHolder& holder) {
     polygon.offsetEnables =
         (state.polygonOffset & nn::util::ToUnderlying(DrawState::PolygonOffsetFlag::Enable)) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;
     cmd.BindPolygonDesc(polygon);
-    cmd.GetBackend()->SetPolygonOffsetClamp(holder.pCommands, state.polygonOffsetFactor, state.polygonOffsetUnits,
+    cmd.SetPolygonOffsetClamp(state.polygonOffsetFactor, state.polygonOffsetUnits,
                                             state.polygonOffsetClamp);
-    cmd.GetBackend()->SetDepthClamp(holder.pCommands, state.depthClamp != 0);
+    cmd.SetDepthClamp(state.depthClamp != 0);
 }
 
 void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
@@ -112,7 +112,7 @@ void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     if (!NN_UTIL_HAS_ANY(program.flags, ShaderProgram::Flag::Ready)) return;
     const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindProgram(holder.pCommands, &program.nvnProgram, stages);
+    cmd.BindProgram(&program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
     const SystemConstants& constants = *agl::record::s_pSystemConstants;
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
@@ -136,7 +136,7 @@ bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler) {
     const u64 handle = sampler.GetHandle();
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     ForEachStage(location, [&](agl::ShaderStage stage, s32 stageSlot) {
-        cmd.GetBackend()->BindTexture(holder.pCommands, static_cast<u32>(stage), stageSlot, handle);
+        cmd.BindTexture(static_cast<u32>(stage), stageSlot, handle);
     });
     return true;
 }
@@ -575,8 +575,8 @@ void BindVertexBuffers(const VertexArray& array, DrawHolder& holder) {
 
 void BindVertexStates(const VertexArray& array, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindVertexAttribState(holder.pCommands, VertexArray::AttributeCount, array.attributeStates);
-    cmd.GetBackend()->BindVertexStreamState(holder.pCommands, VertexArray::AttributeCount, array.streamStates);
+    cmd.BindVertexAttribState(VertexArray::AttributeCount, array.attributeStates);
+    cmd.BindVertexStreamState(VertexArray::AttributeCount, array.streamStates);
 }
 
 namespace {
@@ -662,7 +662,7 @@ void DebugFont::BeginOwn(DrawHolder& holder) const {
     static_assert(kGraphicsStages == 0xdf);
     if (Has(DebugFontFlag::BufferFull)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindProgram(holder.pCommands, &nvnProgram, kGraphicsStages);
+    cmd.BindProgram(&nvnProgram, kGraphicsStages);
 }
 
 namespace {
@@ -742,12 +742,12 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiply(nn::util::MatrixMultiply(device, camera.viewMatrix), model);
     std::memcpy(pBlock, &matrix, sizeof matrix);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Vertex), 0,
+    cmd.BindUniformBuffer(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Vertex), 0,
                                         nn::gfx::Buffer::GetAddress(&nvnBuffer) + offset, blockSize);
     const s32 fragmentOffset = static_cast<s32>(offset + blockSize);
     const FragmentBlock fragment = {color, textureHandle};
     std::memcpy(pBufferMemory + fragmentOffset, &fragment, sizeof fragment);
-    cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel), 0,
+    cmd.BindUniformBuffer(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel), 0,
                                         nn::gfx::Buffer::GetAddress(&nvnBuffer) + fragmentOffset, sizeof fragment);
     cmd.DrawArrays(nn::gfx::DrawPrimitive::Quads, 0, glyphCount * 4);
 }

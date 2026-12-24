@@ -370,13 +370,11 @@ void StripeCRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
 namespace {
 
 template <typename Resource>
-void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pEngineCmd, Renderer* pRenderer, RenderInfo& info) {
+void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
     const s8 variationIndex = resource.variationIndex[info.variation];
     if (variationIndex < 0) return;
     const VariationRecord& variation = resource.variations.pItems[variationIndex];
-    BindProgram(pEngineCmd, pRenderer, variation.pShader, info);
-    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pEngineCmd);
-    nn::gfx::CommandBuffer* pCmd = &command;
+    BindProgram(pCmd, pRenderer, variation.pShader, info);
     BindRenderState(pCmd, &resource.states.blendState, &resource.states.depthStencilState, &resource.states.rasterizerState);
     if (!BindViewBlock(pCmd, info, variation.viewSlots, resource.viewBlockAlignment)) return;
     BindSystemTextures(pCmd, info, variation.frameBufferSlots, variation.depthBufferSlots, variation.curlNoiseSlots);

@@ -16,7 +16,6 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/gfx/gfx_VulkanShim.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
@@ -30,6 +29,7 @@
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
 #include "nn/vfx/vfx_TemporaryBuffer.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 #include "engine/engine_Waits.h"
 
@@ -61,69 +61,6 @@ NN_TEST_BUFFER_MAP()
 static nn::gfx::Device g_TestDevice{};
 
 namespace {
-
-class MockVfxBackend final : public nn::gfx::CommandBufferBackend {
-public:
-    s32 uboCount = 0;
-    s32 ssboCount = 0;
-    s32 vbCount = 0;
-    s32 drawCount = 0;
-    s32 drawArraysCount = 0;
-    u32 lastTopology = 0;
-    s32 lastInstances = 0;
-    s32 lastBaseInstance = 0;
-    u64 lastAddr = 0;
-    usize lastSize = 0;
-
-    void BindBlendState(NvnCommandBufferObject*, const nn::gfx::BlendTargetState*) override {}
-    void BindChannelMaskState(NvnCommandBufferObject*, const NvnChannelMaskStateObject*) override {}
-    void BindColorState(NvnCommandBufferObject*, const NvnColorStateObject*) override {}
-    void CopyTextureToBuffer(NvnCommandBufferObject*, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u64, u32) override {}
-    void CopyBufferToTexture(NvnCommandBufferObject*, u64, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u32) override {}
-    void SetBlendColor(NvnCommandBufferObject*, const f32*) override {}
-    void BindDepthStencilState(NvnCommandBufferObject*, const NvnDepthStencilStateObject*) override {}
-    void SetStencilValueMask(NvnCommandBufferObject*, u32, u32) override {}
-    void SetStencilMask(NvnCommandBufferObject*, u32, u32) override {}
-    void SetStencilRef(NvnCommandBufferObject*, u32, u32) override {}
-    void SetDepthBounds(NvnCommandBufferObject*, bool, f32, f32) override {}
-    void BindPolygonState(NvnCommandBufferObject*, const NvnPolygonStateObject*) override {}
-    void SetPolygonOffsetClamp(NvnCommandBufferObject*, f32, f32, f32) override {}
-    void BindMultisampleState(NvnCommandBufferObject*, const NvnMultisampleStateObject*) override {}
-    void SetSampleMask(NvnCommandBufferObject*, u32) override {}
-    void SetDepthClamp(NvnCommandBufferObject*, bool) override {}
-    void SetRasterizerDiscard(NvnCommandBufferObject*, bool) override {}
-    void SetConservativeRasterEnable(NvnCommandBufferObject*, bool) override {}
-    void BindProgram(NvnCommandBufferObject*, const NvnProgramObject*, u32) override {}
-    void BindVertexAttribState(NvnCommandBufferObject*, s32, const NvnVertexAttribStateObject*) override {}
-    void BindVertexStreamState(NvnCommandBufferObject*, s32, const NvnVertexStreamStateObject*) override {}
-    void BindVertexBuffer(NvnCommandBufferObject*, s32, u64 addr, usize size) override {
-        ++vbCount;
-        lastAddr = addr;
-        lastSize = size;
-    }
-    void BindUniformBuffer(NvnCommandBufferObject*, u32, s32, u64 addr, usize size) override {
-        ++uboCount;
-        lastAddr = addr;
-        lastSize = size;
-    }
-    void BindStorageBuffer(NvnCommandBufferObject*, u32, s32, u64 addr, usize size) override {
-        ++ssboCount;
-        lastAddr = addr;
-        lastSize = size;
-    }
-    u64 GetTextureHandle(const nn::gfx::Device*, u32, u32) override { return 0; }
-    void BindTexture(NvnCommandBufferObject*, u32, s32, u64) override {}
-    void DrawArraysInstanced(NvnCommandBufferObject*, u32 topology, s32, s32, s32 instanceCount, s32 baseInstance) override {
-        ++drawArraysCount;
-        lastTopology = topology;
-        lastInstances = instanceCount;
-        lastBaseInstance = baseInstance;
-    }
-    void DrawElementsInstanced(NvnCommandBufferObject*, u32, u32, u64 addr, s32, s32, s32, s32) override {
-        ++drawCount;
-        lastAddr = addr;
-    }
-};
 
 void TestTemporaryBufferUpload() {
     u8 backing[0x1000] = {};
@@ -165,9 +102,10 @@ void TestTemporaryBufferUpload() {
 }
 
 void TestEmitterBuffersAndMesh() {
-    MockVfxBackend backend;
+    using nn::test::gpu::Count;
+    using nn::test::gpu::Last;
+    nn::test::gpu::Reset();
     nn::gfx::CommandBuffer cmd;
-    cmd.SetBackend(&backend);
 
     alignas(8) u8 emBufStorage[sizeof(nn::vfx::EmitterBuffer)] = {};
     u64 stride = 0x80;
@@ -180,14 +118,13 @@ void TestEmitterBuffersAndMesh() {
 
     nn::vfx::BufferSlots slots = {1, 2, {}, nn::vfx::BufferKind_Storage};
     pEmBuf->BindSlots(&cmd, slots, nn::vfx::BufferKind_Storage, 2);
-    NN_TEST_CHECK(backend.ssboCount == 2);
-    NN_TEST_CHECK(backend.lastAddr == 0x20100u);
-    NN_TEST_CHECK(backend.lastSize == 0x60u);
+    NN_TEST_CHECK(Count("bind_storage_buffer") == 2);
+    NN_TEST_CHECK(Last("bind_storage_buffer").args[2] == 0x20100u && Last("bind_storage_buffer").args[3] == 0x60u);
 
     // Negative copy clamps to copy 0.
     pEmBuf->BindSlots(&cmd, slots, nn::vfx::BufferKind_Uniform, -1);
-    NN_TEST_CHECK(backend.uboCount == 2);
-    NN_TEST_CHECK(backend.lastAddr == 0x20000u);
+    NN_TEST_CHECK(Count("bind_uniform_buffer") == 2);
+    NN_TEST_CHECK(Last("bind_uniform_buffer").args[2] == 0x20000u);
 
     // Test MeshPrimitive via a derived test class to populate protected fields.
     class TestMesh final : public nn::vfx::MeshPrimitive {
@@ -209,16 +146,15 @@ void TestEmitterBuffersAndMesh() {
     const nn::vfx::Primitive* pPrim = &mesh;
     nn::vfx::PrimitiveDrawInfo primInfo;
     pPrim->BindVertexBuffer(&cmd, 0, primInfo);
-    NN_TEST_CHECK(backend.vbCount == 1);
-    NN_TEST_CHECK(backend.lastAddr == 0x30000u);
-    NN_TEST_CHECK(backend.lastSize == 0x400u);
+    NN_TEST_CHECK(Count("bind_vertex_buffers") == 1);
+    NN_TEST_CHECK(Last("bind_vertex_buffers").args[2] == 0x30000u && Last("bind_vertex_buffers").args[3] == 0x400u);
 
     pPrim->BindVertexBuffer(&cmd, 1, primInfo);  // out of bounds
-    NN_TEST_CHECK(backend.vbCount == 1);
+    NN_TEST_CHECK(Count("bind_vertex_buffers") == 1);
 
     pPrim->DrawInstanced(&cmd, 10, 0, primInfo);
-    NN_TEST_CHECK(backend.drawCount == 1);
-    NN_TEST_CHECK(backend.lastAddr == 0x40000u);
+    NN_TEST_CHECK(Count("draw_elements") == 1);
+    NN_TEST_CHECK(Last("draw_elements").args[6] == 0x40000u);
 }
 
 void TestGpuHeapAndValueSources() {

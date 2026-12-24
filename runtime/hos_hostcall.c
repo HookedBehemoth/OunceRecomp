@@ -139,7 +139,7 @@ void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const v
 /* debug.dlist's issuers (hos_guest.h): the patches' labels on this thread, innermost last */
 volatile int32_t hos_issuer_armed;
 #define ISSUERS_MAX 32
-static _Thread_local struct { const char *label[ISSUERS_MAX]; int n, libs; } issuers;
+static _Thread_local struct { const char *label[ISSUERS_MAX]; int n; } issuers;
 int hos_issuer_push(const char *label) {
     const int d = issuers.n;
     if (d < ISSUERS_MAX) issuers.label[d] = label;
@@ -147,10 +147,8 @@ int hos_issuer_push(const char *label) {
     return d;
 }
 void hos_issuer_pop(int depth) { issuers.n = depth; }
-void hos_issuer_libs(int delta) { issuers.libs += delta; }
 int nvn_guest_frames(uint64_t *out, int n);   /* nvn_native.c */
-int hos_issuer_get(int *libs, const char **labels, int cap, uint64_t *frames, int *nframes) {
-    *libs = issuers.libs > 0;
+int hos_issuer_get(const char **labels, int cap, uint64_t *frames, int *nframes) {
     const int n = issuers.n < ISSUERS_MAX ? issuers.n : ISSUERS_MAX;
     for (int i = 0; i < cap; i++) labels[i] = i < n ? issuers.label[n - 1 - i] : NULL;
     *nframes = *nframes > 0 ? nvn_guest_frames(frames, *nframes) : 0;

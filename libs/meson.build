@@ -13,6 +13,8 @@ nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DND
 ])
 
 nn_inc = include_directories('include')
+# (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
+renderer_api_inc = include_directories('../renderer/api', is_system: true)
 
 if host_machine.system() == 'linux'
   nn_os_platform_sources = files('src/os/os_Futex.linux.cpp')
@@ -59,7 +61,6 @@ nn_sources = files(
     'src/engine/engine_UnitTree.cpp',
     'src/engine/engine_UnitUnload.cpp',
     'src/gfx/gfx_StateInfo.cpp',
-    'src/gfx/gfx_VulkanShim.cpp',
     'src/g3d/g3d_ResShaderParam.cpp',
     'src/g3d/g3d_MaterialObj.cpp',
     'src/g3d/g3d_SkeletonObj.cpp',
@@ -499,7 +500,7 @@ nn_sources = files(
 
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
-  include_directories: nn_inc,
+  include_directories: [nn_inc, renderer_api_inc],
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -512,7 +513,7 @@ coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-cove
                  '-mllvm', '-enable-value-profiling=false']
 nn_cov_lib = static_library('nn_cov', nn_sources,
   cpp_args: nn_cpp_args + coverage_args,
-  include_directories: nn_inc,
+  include_directories: [nn_inc, renderer_api_inc],
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -565,9 +566,10 @@ endif
 
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp']
   test('test_' + t,
-    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', libs_boundary_stubs],
+    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args + ['-Wl,--gc-sections'],
+      include_directories: renderer_api_inc,
       dependencies: nn_dep,
       implicit_include_directories: false,
       build_by_default: false),

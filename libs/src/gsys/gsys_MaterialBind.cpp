@@ -244,8 +244,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
 
 void BindProgram(JobContext& ctx, const DrawProgram& program) {
     if (ctx.pBoundProgram == &program) return;
-    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).GetBackend()->BindProgram(
-        &HolderOf(ctx).nvnCommands, program.pNvnProgram, program.stages);
+    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).BindProgram(program.pNvnProgram, program.stages);
     ctx.vertexState = 0;
     ctx.pBoundProgram = &program;
     const bool uniformsChanged = BindPassUniforms(ctx, program);
@@ -501,8 +500,8 @@ void BindVertexInput(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s
     const VertexInput& input = GetVertexInput(shape, slot);
     if (input.isSet == 0) return;
     nn::gfx::CommandBuffer cmd(pCmd);
-    cmd.GetBackend()->BindVertexAttribState(pCmd, input.state.attributeCount, input.state.pAttributes);
-    cmd.GetBackend()->BindVertexStreamState(pCmd, input.state.streamCount, input.state.pStreams);
+    cmd.BindVertexAttribState(input.state.attributeCount, input.state.pAttributes);
+    cmd.BindVertexStreamState(input.state.streamCount, input.state.pStreams);
     for (s32 i = 0; i < input.bufferCount; ++i) {
         BindVertexBuffer(pCmd, i, *input.buffers[i].pBuffer, input.buffers[i].size);
     }

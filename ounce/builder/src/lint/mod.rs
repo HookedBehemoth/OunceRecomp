@@ -266,7 +266,7 @@ fn lint_sources(root: &Path) -> Vec<String> {
     ];
     let raw_addr = re!(r"\b0x8[0-9a-fA-F]{7}\b");
     let nvn_procs = re!(r#"#include\s+"nvn/nvn_Procs\.h""#);
-    let nvn_backend = re!(r#"#include\s+"nn/gfx/gfx_NvnBackend\.h"|\bNvnCommandBuffer\b|\bGetNvnBackend\b"#);
+    let nvn_backend = re!(r#"#include\s+"nn/gfx/gfx_NvnBackend\.h""#);
     let nvn_any = re!(r#"#include\s+"nvn/|\bnvn::"#);
     // (a function of its own that rounds: a return type, then its name, at the line's start; a statement has an =, a
     // return or a qualifier before such a name)

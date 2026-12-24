@@ -12,133 +12,10 @@
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/gfx/gfx_Texture.h"
-#include "nn/gfx/gfx_VulkanShim.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 
 namespace {
-
-class MockBackend final : public nn::gfx::CommandBufferBackend {
-public:
-    s32 blendBinds = 0;
-    s32 depthBoundsCalls = 0;
-    s32 sampleMaskCalls = 0;
-    bool depthClamp = false;
-    bool rasterDiscard = false;
-    bool conservativeRaster = false;
-    const void* boundProgram = nullptr;
-    u32 boundStageBits = 0;
-    u32 lastUboStage = 0;
-    s32 lastUboSlot = -1;
-    u64 lastUboAddr = 0;
-    usize lastUboSize = 0;
-    s32 drawCalls = 0;
-    s32 beginRenderingCalls = 0;
-    s32 endRenderingCalls = 0;
-    s32 beginSecondaryCalls = 0;
-    s32 viewportCalls = 0;
-    s32 scissorCalls = 0;
-    s32 indirectDrawCalls = 0;
-    s32 meshDrawCalls = 0;
-    s32 pushConstantCalls = 0;
-    s32 deferredTexCalls = 0;
-    s32 shadingRateCalls = 0;
-    s32 barrierCalls = 0;
-    s32 eventCalls = 0;
-    s32 clearCalls = 0;
-    s32 copyCalls = 0;
-    u32 lastBarrierBits = 0;
-    u32 lastRecordingMode = 0;
-    const void* lastCmd = nullptr;
-    s32 counterResets = 0;
-    s32 instancedDraws = 0;
-    s32 counterReports = 0;
-    u32 lastCounterType = ~0u;
-    u64 lastCounterAddress = 0;
-
-    void BindBlendState(NvnCommandBufferObject*, const nn::gfx::BlendTargetState*) override { ++blendBinds; }
-    void BindChannelMaskState(NvnCommandBufferObject*, const NvnChannelMaskStateObject*) override {}
-    void CopyTextureToBuffer(NvnCommandBufferObject*, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u64, u32) override {}
-    void CopyBufferToTexture(NvnCommandBufferObject*, u64, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u32) override {}
-    void BindColorState(NvnCommandBufferObject*, const NvnColorStateObject*) override {}
-    void SetBlendColor(NvnCommandBufferObject*, const f32*) override {}
-
-    void BindDepthStencilState(NvnCommandBufferObject*, const NvnDepthStencilStateObject*) override {}
-    void SetStencilValueMask(NvnCommandBufferObject*, u32, u32) override {}
-    void SetStencilMask(NvnCommandBufferObject*, u32, u32) override {}
-    void SetStencilRef(NvnCommandBufferObject*, u32, u32) override {}
-    void SetDepthBounds(NvnCommandBufferObject*, bool, f32, f32) override { ++depthBoundsCalls; }
-
-    void BindPolygonState(NvnCommandBufferObject*, const NvnPolygonStateObject*) override {}
-    void SetPolygonOffsetClamp(NvnCommandBufferObject*, f32, f32, f32) override {}
-    void BindMultisampleState(NvnCommandBufferObject*, const NvnMultisampleStateObject*) override {}
-    void SetSampleMask(NvnCommandBufferObject*, u32) override { ++sampleMaskCalls; }
-    void SetDepthClamp(NvnCommandBufferObject*, bool enable) override { depthClamp = enable; }
-    void SetRasterizerDiscard(NvnCommandBufferObject*, bool enable) override { rasterDiscard = enable; }
-    void SetConservativeRasterEnable(NvnCommandBufferObject*, bool enable) override { conservativeRaster = enable; }
-
-    void BindProgram(NvnCommandBufferObject*, const NvnProgramObject* pProgram, u32 nvnStageBits) override {
-        boundProgram = pProgram;
-        boundStageBits = nvnStageBits;
-    }
-    void BindVertexAttribState(NvnCommandBufferObject*, s32, const NvnVertexAttribStateObject*) override {}
-    void BindVertexStreamState(NvnCommandBufferObject*, s32, const NvnVertexStreamStateObject*) override {}
-    void BindVertexBuffer(NvnCommandBufferObject*, s32, u64, usize) override {}
-    void BindUniformBuffer(NvnCommandBufferObject*, u32 nvnStage, s32 slot, u64 address, usize size) override {
-        lastUboStage = nvnStage;
-        lastUboSlot = slot;
-        lastUboAddr = address;
-        lastUboSize = size;
-    }
-    void BindStorageBuffer(NvnCommandBufferObject*, u32, s32, u64, usize) override {}
-    u64 GetTextureHandle(const nn::gfx::Device*, u32 texId, u32 sampId) override {
-        return (static_cast<u64>(sampId) << 32) | texId;
-    }
-    void BindTexture(NvnCommandBufferObject*, u32, s32, u64) override {}
-    void DrawElementsInstanced(NvnCommandBufferObject*, u32, u32, u64, s32, s32, s32, s32) override { ++drawCalls; }
-    void DrawArraysInstanced(NvnCommandBufferObject*, u32, s32, s32, s32, s32) override { ++instancedDraws; }
-
-    void BeginRendering(NvnCommandBufferObject*, const nn::gfx::RenderingInfo&) override { ++beginRenderingCalls; }
-    void EndRendering(NvnCommandBufferObject*) override { ++endRenderingCalls; }
-    void BeginSecondary(NvnCommandBufferObject*, const nn::gfx::SecondaryInheritanceInfo& info) override {
-        ++beginSecondaryCalls;
-        lastRecordingMode = info.recordingMode;
-    }
-    void EndSecondary(NvnCommandBufferObject*) override {}
-    void SetViewport(NvnCommandBufferObject*, s32, s32, s32, s32) override { ++viewportCalls; }
-    void SetScissor(NvnCommandBufferObject*, s32, s32, s32, s32) override { ++scissorCalls; }
-    void DrawElementsIndirect(NvnCommandBufferObject*, u32, u32, u64, u64) override { ++indirectDrawCalls; }
-    void DrawMeshTasks(NvnCommandBufferObject*, u32, u32) override { ++meshDrawCalls; }
-    void DrawMeshTasksIndirect(NvnCommandBufferObject*, u64) override { ++meshDrawCalls; }
-    void CopyTextureToTexture(NvnCommandBufferObject*, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*,
-                              const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u32) override {
-        ++copyCalls;
-    }
-    void ClearColor(NvnCommandBufferObject*, s32, const f32*, u32) override { ++clearCalls; }
-    void ClearBuffer(NvnCommandBufferObject*, u64, u64, u32) override { ++clearCalls; }
-    void PushComputeConstants(NvnCommandBufferObject*, u32, s32, u32, const void*) override { ++pushConstantCalls; }
-    void BindTexturesDeferred(NvnCommandBufferObject*, u32, s32, s32, const u64*) override { ++deferredTexCalls; }
-    void BindShadingRateImage(NvnCommandBufferObject*, const NvnTextureObject*, u32) override { ++shadingRateCalls; }
-    void ShadingRateImagePalette(NvnCommandBufferObject*, u32, u32, const void*) override { ++shadingRateCalls; }
-    void Barrier(NvnCommandBufferObject*, u32 bits) override {
-        ++barrierCalls;
-        lastBarrierBits = bits;
-    }
-    void SignalEvent(NvnCommandBufferObject*, NvnEventObject*, u32, u32, u32, u32) override { ++eventCalls; }
-    void WaitEvent(NvnCommandBufferObject*, NvnEventObject*, u32, u32) override { ++eventCalls; }
-    void ResetCounter(NvnCommandBufferObject* pCmd) override { ResetCounter(pCmd, 1); }
-    void ResetCounter(NvnCommandBufferObject* pCmd, u32 type) override {
-        lastCmd = pCmd;
-        ++counterResets;
-        lastCounterType = type;
-    }
-    void ReportCounter(NvnCommandBufferObject* pCmd, u64 address) override { ReportCounter(pCmd, 1, address); }
-    void ReportCounter(NvnCommandBufferObject* pCmd, u32 type, u64 address) override {
-        lastCmd = pCmd;
-        ++counterReports;
-        lastCounterType = type;
-        lastCounterAddress = address;
-    }
-};
 
 class MockResourceBackend final : public nn::gfx::ResourceBackend {
 public:
@@ -240,143 +117,127 @@ void TestEnumConversions() {
     NN_TEST_CHECK(nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_Vertex | nn::gfx::ShaderStageBit_Pixel) == 0x3u);
 }
 
+using nn::test::gpu::CommandBytes;
+using nn::test::gpu::Count;
+using nn::test::gpu::Last;
+
+// Each command is one call of the renderer's, on the open list of the command buffer, with its arguments converted
 void TestCommandBuffer() {
-    MockBackend backend;
-    nn::gfx::CommandBuffer cmd;
-    cmd.SetBackend(&backend);
+    nn::test::gpu::Reset();
+    NvnCommandBufferObject nvnCommandBuffer{};
+    const nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
 
     nn::gfx::BlendTargetState targets[2] = {{1}, {2}};
     nn::gfx::BlendState blend;
     blend.SetTargets(targets, 2);
     cmd.SetBlendState(&blend);
-    NN_TEST_CHECK(backend.blendBinds == 2);
+    NN_TEST_CHECK(Count("bind_blend_state") == 2 && Count("bind_channel_mask_state") == 1 && Count("bind_color_state") == 1);
+    NN_TEST_CHECK(Last("bind_blend_state").pCommands == &nvnCommandBuffer);
 
     nn::gfx::DepthStencilState depth;
     cmd.SetDepthStencilState(&depth);
-    NN_TEST_CHECK(backend.depthBoundsCalls == 1);
+    NN_TEST_CHECK(Count("bind_depth_stencil_state") == 1 && Count("set_stencil") == 4);
 
     nn::gfx::RasterizerState raster;
     cmd.SetRasterizerState(&raster);
-    NN_TEST_CHECK(backend.depthClamp);
-    NN_TEST_CHECK(backend.rasterDiscard);
-    NN_TEST_CHECK(!backend.conservativeRaster);
-
-    NvnProgramObject dummyProgram{};
-    nn::gfx::Shader shader;
-    shader.SetProgram(&dummyProgram, 0x13u, false);
-    cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Vertex);
-    NN_TEST_CHECK(backend.boundProgram == &dummyProgram);
-    NN_TEST_CHECK(backend.boundStageBits == 0x13u);
-
-    shader.SetProgram(&dummyProgram, 0x13u, true);
-    cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Pixel);
-    NN_TEST_CHECK(backend.boundStageBits == (1u << 1));
-
-    nn::gfx::GpuAddress addr(0x1000u);
-    addr.Offset(0x40);
-    cmd.SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, addr, 0x200);
-    NN_TEST_CHECK(backend.lastUboStage == 1u);
-    NN_TEST_CHECK(backend.lastUboSlot == 3);
-    NN_TEST_CHECK(backend.lastUboAddr == 0x1040u);
-    NN_TEST_CHECK(backend.lastUboSize == 0x200u);
-
-    cmd.DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, addr, 36, 4, 0, 0);
-    NN_TEST_CHECK(backend.drawCalls == 1);
-
-    // Pass scoping, secondary inheritance, and new command ops
-    nn::gfx::RenderingInfo rendering;
-    rendering.colorAttachmentCount = 1;
-    rendering.colorAttachments[0].loadOp = nn::gfx::LoadOp_Clear;
-    cmd.BeginRendering(rendering);
-    cmd.SetViewport(0, 0, 1280, 720);
-    cmd.SetScissor(0, 0, 1280, 720);
-    cmd.DrawElementsIndirect(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, addr, addr);
-    cmd.DrawMeshTasks(0, 4);
-    cmd.DrawMeshTasksIndirect(addr.GetValue());
-    cmd.EndRendering();
-    NN_TEST_CHECK(backend.beginRenderingCalls == 1);
-    NN_TEST_CHECK(backend.endRenderingCalls == 1);
-    NN_TEST_CHECK(backend.viewportCalls == 1);
-    NN_TEST_CHECK(backend.scissorCalls == 1);
-    NN_TEST_CHECK(backend.indirectDrawCalls == 1);
-    NN_TEST_CHECK(backend.meshDrawCalls == 2);
-
-    nn::gfx::SecondaryInheritanceInfo sec;
-    sec.recordingMode = 2;
-    cmd.BeginSecondary(sec);
-    cmd.EndSecondary();
-    NN_TEST_CHECK(backend.beginSecondaryCalls == 1);
-    NN_TEST_CHECK(backend.lastRecordingMode == 2u);
-
-    const u64 texHandle = 42;
-    const u32 pushData = 1;
-    const f32 clearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    const nn::gfx::CopyRegion region{0, 0, 0, 16, 16, 1};
-    cmd.PushComputeConstants(0, 0, sizeof(pushData), &pushData);
-    cmd.BindTexturesDeferred(4, 0, 1, &texHandle);
-    cmd.BindShadingRateImage(nullptr, 0);
-    cmd.ShadingRateImagePalette(0, 0, nullptr);
-    cmd.ClearColor(0, clearColor, nn::gfx::ClearColorMask_Rgba);
-    cmd.ClearBuffer(addr.GetValue(), 64, 0);
-    cmd.CopyTextureToTexture(nullptr, nullptr, &region, nullptr, nullptr, &region, 0);
-    cmd.Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
-    cmd.SignalEvent(nullptr, 0, 2, 0, 1);
-    cmd.WaitEvent(nullptr, 0, 1);
-    NN_TEST_CHECK(backend.pushConstantCalls == 1);
-    NN_TEST_CHECK(backend.deferredTexCalls == 1);
-    NN_TEST_CHECK(backend.shadingRateCalls == 2);
-    NN_TEST_CHECK(backend.clearCalls == 2);
-    NN_TEST_CHECK(backend.copyCalls == 1);
-    NN_TEST_CHECK(backend.barrierCalls == 1);
-    NN_TEST_CHECK(backend.lastBarrierBits == (nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture));
-    NN_TEST_CHECK(backend.eventCalls == 2);
-}
-
-// The game's own command buffer holds no backend of libs': its calls go through the default one, to its NVN object
-void TestGameCommandBuffer() {
-    MockBackend backend;
-    nn::gfx::SetDefaultCommandBackend(&backend);
-    NvnCommandBufferObject nvnCommandBuffer{};
-    nn::gfx::CommandBuffer cmd;
-    cmd.SetNativeCommandBuffer(&nvnCommandBuffer);
-
-    nn::gfx::RasterizerState raster;
-    cmd.SetRasterizerStateOfGame(&raster);
-    NN_TEST_CHECK(backend.depthClamp && backend.rasterDiscard && !backend.conservativeRaster);
-    NN_TEST_CHECK(backend.sampleMaskCalls == 0);
+    NN_TEST_CHECK(Last("set_depth_clamp").args[0] == 1 && Last("set_rasterizer_discard").args[0] == 1);
 
     NvnProgramObject program{};
     nn::gfx::Shader shader;
+    shader.SetProgram(&program, 0x13u, false);
+    cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Vertex);
+    NN_TEST_CHECK(Last("bind_program").args[0] == reinterpret_cast<u64>(&program) && Last("bind_program").args[1] == 0x13u);
     shader.SetProgram(&program, 0x13u, true);
-    cmd.SetShaderOfGame(&shader, 0x1ffu);   // nvn_stage_bits_from_g3d: every stage
-    NN_TEST_CHECK(backend.boundProgram == &program && backend.boundStageBits == 0x1ffu);
-    cmd.SetShaderOfGame(nullptr, nn::gfx::ShaderStageBit_Pixel | (1u << 1) | (1u << 7));
-    NN_TEST_CHECK(backend.boundProgram == nullptr && backend.boundStageBits == ((1u << 1) | (1u << 3) | (1u << 6)));
+    cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Pixel);
+    NN_TEST_CHECK(Last("bind_program").args[1] == (1u << 1));
+    cmd.SetShader(&shader, 0x1ffu);   // nvn_stage_bits_from_g3d: every stage
+    NN_TEST_CHECK(Last("bind_program").args[1] == 0x1ffu);
+    cmd.SetShader(nullptr, nn::gfx::ShaderStageBit_Pixel | (1u << 1) | (1u << 7));
+    NN_TEST_CHECK(Last("bind_program").args[0] == 0 && Last("bind_program").args[1] == ((1u << 1) | (1u << 3) | (1u << 6)));
 
-    const nn::gfx::GpuAddress address(0x2000u, 7u);
+    nn::gfx::GpuAddress address(0x1000u);
+    address.Offset(0x40);
+    cmd.SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, 0x200);
+    const nn::test::gpu::Call& bind = Last("bind_uniform_buffer");   // (stage, slot, address, size)
+    NN_TEST_CHECK(bind.args[0] == 1 && bind.args[1] == 3 && bind.args[2] == 0x1040u && bind.args[3] == 0x200u);
+    cmd.UpdateUniformBuffer(0x2000u, 0x100, 0x20, sizeof(address), &address);
+    NN_TEST_CHECK(Last("update_uniform_buffer").args[0] == 0x2020u && Last("update_uniform_buffer").args[1] == sizeof(address));
+
+    // The game's order (base vertex, instances) and libs' (instances, base vertex); no instances draw nothing
+    cmd.DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, address, 36, 4, 5, 6);
+    const nn::test::gpu::Call& draw = Last("draw_elements");   // (primitive, index type, count, base vertex, base instance, instances, indices)
+    NN_TEST_CHECK(draw.args[0] == 4 && draw.args[1] == 2 && draw.args[2] == 36 && draw.args[3] == 5 && draw.args[4] == 6 &&
+                  draw.args[5] == 4 && draw.args[6] == 0x1040u);
+    cmd.DrawIndexedOfGame(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, address, 36, 5, 0, 6);
+    NN_TEST_CHECK(Count("draw_elements") == 1);
+    cmd.Draw(nn::gfx::PrimitiveTopology_TriangleStrip, 4, 0, 3, 0);
+    cmd.Draw(nn::gfx::PrimitiveTopology_TriangleStrip, 4, 0, 0, 0);
+    NN_TEST_CHECK(Count("draw_arrays") == 1 && Last("draw_arrays").args[4] == 3);
+
+    nn::gfx::RenderingInfo rendering;
+    rendering.colorAttachmentCount = 1;
+    rendering.colorAttachments[0].loadOp = nn::gfx::LoadOp_Clear;   // (without a texture: nothing to clear)
+    cmd.BeginRendering(rendering);
+    cmd.EndRendering();
+    NN_TEST_CHECK(Count("set_render_targets") == 1 && Last("set_render_targets").args[0] == 1 && Count("clear_color") == 0);
+    cmd.SetScissor(0, 0, 1280, 720);
+    NN_TEST_CHECK(Last("set_scissor").args[2] == 1280);
+    const s32 scissors[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    cmd.SetScissors(0, 2, scissors);   // (one scissor: the first viewport's)
+    cmd.SetScissors(1, 1, scissors);
+    NN_TEST_CHECK(Count("set_scissor") == 2 && Last("set_scissor").args[3] == 4);
+
+    cmd.DrawElementsIndirect(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, address, address);
+    cmd.DrawMeshTasks(0, 4);
+    cmd.DrawMeshTasksIndirect(address.GetValue());
+    NN_TEST_CHECK(Count("draw_indirect") == 1 && Count("draw_mesh") == 2);
+
+    const u64 handles[2] = {42, 43};
+    cmd.BindTextures(4, 0, 2, handles);
+    NN_TEST_CHECK(Last("bind_textures").args[3] == 0);   // (read now)
+    cmd.BindTexturesDeferred(4, 0, 2, handles);
+    NN_TEST_CHECK(Last("bind_textures").args[3] == reinterpret_cast<u64>(handles));   // (read at the submission)
+    cmd.Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
+    NN_TEST_CHECK(Last("barrier").args[0] == (nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture));
+    cmd.CallCommands(2, handles);
+    NN_TEST_CHECK(Count("call_commands") == 1 && Last("call_commands").args[0] == 2);
+
     cmd.BeginQuery(nn::gfx::QueryTarget::SamplesPassed);
-    NN_TEST_CHECK(backend.counterResets == 1 && backend.lastCounterType == 1u && backend.lastCmd == &nvnCommandBuffer);
+    NN_TEST_CHECK(Last("reset_counter").args[0] == 1);
     cmd.BeginQuery(nn::gfx::QueryTarget::PixelShaderInvocations);
-    NN_TEST_CHECK(backend.counterResets == 2 && backend.lastCounterType == 8u);
+    NN_TEST_CHECK(Last("reset_counter").args[0] == 8);
     cmd.BeginQuery(nn::gfx::QueryTarget::ComputeShaderInvocations);   // NVN has no such counter: nothing
-    NN_TEST_CHECK(backend.counterResets == 2);
-    cmd.EndQuery(address, nn::gfx::QueryTarget::GeometryShaderPrimitives);
-    NN_TEST_CHECK(backend.counterReports == 1 && backend.lastCounterType == 10u && backend.lastCounterAddress == 0x2000u);
-    cmd.EndQuery(address, nn::gfx::QueryTarget::ComputeShaderInvocations);
-    NN_TEST_CHECK(backend.counterReports == 1);
+    NN_TEST_CHECK(Count("reset_counter") == 2);
+    cmd.EndQuery(nn::gfx::GpuAddress(0x2000u, 7u), nn::gfx::QueryTarget::GeometryShaderPrimitives);
+    NN_TEST_CHECK(Last("report_counter").args[0] == 10 && Last("report_counter").args[1] == 0x2000u);
+    cmd.EndQuery(nn::gfx::GpuAddress(0x2000u, 7u), nn::gfx::QueryTarget::ComputeShaderInvocations);
+    NN_TEST_CHECK(Count("report_counter") == 1);
     cmd.WriteTimestamp(nn::gfx::GpuAddress(0x3010u));
-    NN_TEST_CHECK(backend.counterReports == 2 && backend.lastCounterType == 0u && backend.lastCounterAddress == 0x3010u);
+    NN_TEST_CHECK(Last("report_counter").args[0] == 0 && Last("report_counter").args[1] == 0x3010u);
+}
 
-    cmd.SetConstantBufferOfGame(2, nn::gfx::ShaderStage_Pixel, nn::gfx::GpuAddress(0x4000u), 0x90);
-    NN_TEST_CHECK(backend.lastUboStage == 1u && backend.lastUboSlot == 2 && backend.lastUboAddr == 0x4000u &&
-                  backend.lastUboSize == 0x90u);
-    nn::gfx::DepthStencilState depth;
-    cmd.SetDepthStencilStateOfGame(&depth);   // depth bounds off: the state does not keep them
-    NN_TEST_CHECK(backend.depthBoundsCalls == 1);
-    cmd.DrawOfGame(nn::gfx::PrimitiveTopology_TriangleStrip, 4, 0, 3, 0);
-    NN_TEST_CHECK(backend.instancedDraws == 1);
-
-    nn::gfx::SetDefaultCommandBackend(nullptr);
+// The bytes the console's driver writes for a command, which agl sizes its command memory by
+void TestCommandBytes() {
+    NvnCommandBufferObject nvnCommandBuffer{};
+    const nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
+    const auto bytesOf = [&](auto&& record) {
+        nn::test::gpu::Reset();
+        record();
+        return CommandBytes();
+    };
+    const u8 data[0x40] = {};
+    const u64 handles[4] = {};
+    const f32 rects[8] = {};
+    NN_TEST_CHECK(bytesOf([&] { cmd.DrawElements(4, 2, 0, 3); }) == 48);
+    NN_TEST_CHECK(bytesOf([&] { cmd.DrawElements(4, 2, 0, 3, 1, 0, 0); }) == 44);
+    NN_TEST_CHECK(bytesOf([&] { cmd.DrawArrays(4u, 0, 3); }) == 32);
+    NN_TEST_CHECK(bytesOf([&] { cmd.BindUniformBuffer(0, 0, 0, 0x100); }) == 20);
+    NN_TEST_CHECK(bytesOf([&] { cmd.BindTextures(0, 0, 4, handles); }) == 32);
+    NN_TEST_CHECK(bytesOf([&] { cmd.BindImage(5u, 0, 0); }) == 24);
+    NN_TEST_CHECK(bytesOf([&] { cmd.SetViewports(0, 2, rects); }) == 48);
+    NN_TEST_CHECK(bytesOf([&] { cmd.UpdateUniformBuffer(0, 0x100, 0, 0x14, data); }) == 48);
+    NN_TEST_CHECK(bytesOf([&] { cmd.PushComputeConstants(0, 0x12, data); }) == 40);
+    NN_TEST_CHECK(bytesOf([&] { cmd.SetPointSize(1.0f); cmd.EndRendering(); }) == 0);
 }
 
 void TestResourceBackendAndQueue() {
@@ -461,7 +322,7 @@ void TestResTextureFileRelocation() {
 int main() {
     TestEnumConversions();
     TestCommandBuffer();
-    TestGameCommandBuffer();
+    TestCommandBytes();
     TestResourceBackendAndQueue();
     TestResTextureFileRelocation();
     return nn::test::g_Failures == 0 ? 0 : 1;

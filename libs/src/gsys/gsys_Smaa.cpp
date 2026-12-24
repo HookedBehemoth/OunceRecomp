@@ -135,7 +135,7 @@ void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, cons
         pProgram = isFloat ? &programs.blendFlaggedRgb9e5f : &programs.blendFlagged;
         pGroup = isFloat ? &programs.blendFlaggedRgb9e5fGroup : &programs.blendFlaggedGroup;
     }
-    nn::gfx::CommandBuffer(pCmd).GetBackend()->BindProgram(pCmd, pProgram, kStageBitCompute);
+    nn::gfx::CommandBuffer(pCmd).BindProgram(pProgram, kStageBitCompute);
     Dispatch(pCmd, arguments, *pGroup);
 }
 
@@ -152,7 +152,7 @@ void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments,
     ClearTextures(pCmd, arguments);
     const nn::gfx::NvnFormat outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
     const Constants constants = MakeConstants(arguments, outputFormat);
-    cmd.PushComputeConstants(0, 0, sizeof(constants), &constants);
+    cmd.PushComputeConstants(0, sizeof(constants), &constants);
     const u64 images[] = {edgeImage, weightsImage, outputImage};
     cmd.BindImages(kStageCompute, 0, 3, images);
     constexpr s32 kFirstTexture = 3;
@@ -165,10 +165,10 @@ void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments,
     cmd.SetConstantBuffer(kArgumentBlock, nn::gfx::ShaderStage_Compute, nn::gfx::GpuAddress(programs.argumentAddress),
                           programs.argumentSize);
 
-    cmd.GetBackend()->BindProgram(pCmd, &programs.edge, kStageBitCompute);
+    cmd.BindProgram(&programs.edge, kStageBitCompute);
     Dispatch(pCmd, arguments, programs.edgeGroup);
     cmd.Barrier(kBarrierToIndirect);
-    cmd.GetBackend()->BindProgram(pCmd, &programs.weights, kStageBitCompute);
+    cmd.BindProgram(&programs.weights, kStageBitCompute);
     constexpr u64 kDispatchOffset = 4;   // (after the count)
     cmd.DispatchIndirect(programs.argumentAddress + kDispatchOffset);
     cmd.Barrier(kBarrierShader);

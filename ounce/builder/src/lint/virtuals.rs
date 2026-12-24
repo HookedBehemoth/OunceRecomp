@@ -146,7 +146,7 @@ mod tests {
     fn listed_classes_pass() {
         let rows: Vec<String> = [
             "call\tlibs/src/a.cpp\t3\tgsys::Item\tCreate\tgsys::Build void (void)",
-            "call\tlibs/src/b.cpp\t9\tnn::gfx::CommandBufferBackend\tBarrier\tgsys::Build void (void)",
+            "call\tlibs/src/b.cpp\t9\tnn::gfx::ResourceBackend\tQueueFlush\tgsys::Build void (void)",
             "call\tlibs/src/c.cpp\t4\tsead::Heap\tAlloc\tgsys::Build void (void)",
             "call\tlibs/src/d.cpp\t5\tgsys::Item\tDestroy\tgsys::Unused void (void)",
             "made\tsead::Heap",
@@ -155,13 +155,13 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        let (errors, dormant) = check_rows(&rows, &["nn::gfx::CommandBufferBackend".to_string()], &[]);
+        let (errors, dormant) = check_rows(&rows, &["nn::gfx::ResourceBackend".to_string()], &[]);
         assert_eq!(errors.len(), 1);
         assert_eq!(dormant, 1);
         assert!(errors[0].contains("[game-virtual-call] gsys::Item: C++ virtual calls at libs/src/a.cpp:3 Create, reached from the boundary"));
-        let (errors, _) = check_rows(&rows, &["nn::gfx::CommandBufferBackend".to_string()], &[("gsys::Item".to_string(), 1)]);
+        let (errors, _) = check_rows(&rows, &["nn::gfx::ResourceBackend".to_string()], &[("gsys::Item".to_string(), 1)]);
         assert!(errors.is_empty());
-        let (errors, _) = check_rows(&rows, &["nn::gfx::CommandBufferBackend".to_string()], &[("gsys::Item".to_string(), 2)]);
+        let (errors, _) = check_rows(&rows, &["nn::gfx::ResourceBackend".to_string()], &[("gsys::Item".to_string(), 2)]);
         assert!(errors[0].contains("1 reached calls, the file says 2"));
     }
 }
