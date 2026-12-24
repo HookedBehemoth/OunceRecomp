@@ -27,16 +27,3 @@ The claims system was deleted. Each pool now gets its class when it is made: see
   up to the signal being seen.
 - **A race in the game.** About one write a frame comes after the signal: the next frame's calc jobs
   (`job_calc_runner`, through `ubo_param_dirty_write` 0x814f2c80) write material parameters while the GPU draws.
-
-## DKB (`ounce test dkb`, the tunnel test)
-
-- `f_807935d8`'s block: the scene drawers write about 100 pages a present; draws read it as vertex and storage data.
-- `f_804ab060`'s block and GraphicsDriverMgr's results block: GPU work writes them, the CPU reads them.
-- Vfx2's pools (`f_808ec234`, `f_808da640`): the CPU and GPU work both write particles, and the CPU reads them back.
-- `f_804a0944`'s named blocks: 0x22 written every frame and bound; 0x24 is 450 MB that only GPU work writes.
-- Never bound: GraphicsDriverMgr's display lists, and the blocks of `f_8074431c`, `f_80743ba8` and `f_80732960`.
-
-Open, seen with the claims and not checked since:
-
-- A GPU hang in the punch tutorial, about present 5500: 4 of 10 runs with the claims, 0 of 3 without them.
-- The voxel scene renders black: the geometry stage is not translated.

@@ -43,7 +43,7 @@ static int model(uint32_t f, int role) {
 }
 
 int main(void) {
-    /* the flags OoT's and DKB's pools are made with (nvn.log_pools), by role */
+    /* the flags OoT's pools are made with (nvn.log_pools), by role */
     expect(0x22, NVN_POOL_ROLE_HEAP, NVN_POOL_CLASS_MAPPED);         /* uniform blocks, vertex streams, reports */
     expect(0x24, NVN_POOL_ROLE_HEAP, NVN_POOL_CLASS_HOST_CACHED);    /* object blocks: culling lists, GPU results */
     expect(0x12, NVN_POOL_ROLE_HEAP, NVN_POOL_CLASS_HOST_CACHED);    /* display lists, CPU-uncached shared memory */

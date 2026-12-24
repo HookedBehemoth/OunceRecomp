@@ -42,8 +42,3 @@ Two copies are enough while the GPU is at most one frame behind. The game ensure
 - Work after the gate's wait is held on the host until the CPU signals.
 - The present has three slots and waits for the fence of three presents ago. Lists reach the queue up to two presents after
   they were begun (the transient pool's `REUSE_AFTER`).
-
-## DKB
-
-The same code at other addresses: `ubo_object_pool_alloc`, `ubo_object_block_alloc_b`, `gsys_gpu_heap_pool_create`,
-`agl_dynamic_uniform_block_init`, `ubo_ring_alloc` (`games/dkb/labels.txt`). Its writers are not traced.

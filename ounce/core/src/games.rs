@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn every_game_loads() {
         let names = list(&repo());
-        assert!(names.contains(&"oot".to_string()) && names.contains(&"dkb".to_string()), "{names:?}");
+        assert!(names.contains(&"oot".to_string()), "{names:?}");
         for n in &names {
             let g = Game::load(&repo(), n).unwrap();
             assert!(!g.exe.is_empty());

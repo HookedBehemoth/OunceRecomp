@@ -92,7 +92,6 @@ system FFmpeg. The recipe, its pins and its result are in `ffmpeg.rs`. The movie
 | Game | Movies | Codec |
 |---|---|---|
 | OoT | 26 | AV1 Main, 1920x1080, 8-bit 4:2:0 (dav1d) |
-| DKB | 101 | VP9 profile 0, 8-bit 4:2:0 |
 | MKW | 57 | VP9 profile 0, 8-bit 4:2:0 |
 
 FFmpeg is LGPL 2.1 or later, dav1d BSD. Static linking meets the LGPL here, because the player's PC links the game from its
@@ -117,7 +116,7 @@ Linux with glibc 2.35 or later and AVX2 (x86-64-v3). It needs meson, ninja, carg
 ## Button prompts
 
 Parked. No build makes the button prompts of other controllers. `tools/prompts/prompt_assets.py --romfs <romfs> --out
-<game>/prompts` makes them for OoT by hand (packages: `tools/prompts/prompt_requirements.txt`); DKB has none. Without that
+<game>/prompts` makes them for OoT by hand (packages: `tools/prompts/prompt_requirements.txt`). Without that
 folder the game shows the Switch's icons. A port into `ounce` was put off because it is not small:
 
 1. **The font** (`External.*.bfotf`: OpenType CFF behind an XOR key, zstd with the game's dictionary) gets one glyph per pad

@@ -94,7 +94,7 @@ fn null_pool() {
 }
 
 /// The memory pools' class decision table (renderer/api/nvn_pool_role.h nvn_pool_classify): the flags x role combinations
-/// OoT and DKB make, each to its class, the ones no rule covers to none (fatal), and every one of the 2048 flags words
+/// OoT makes, each to its class, the ones no rule covers to none (fatal), and every one of the 2048 flags words
 /// under every role against the rules written out apart (fixtures/nvn_pool_class_test.c).
 #[test]
 fn pool_classes() {

@@ -178,8 +178,7 @@ scenario did not reach its `done` line. It never records either as a golden run.
 The smoke test answers one question: did anything break? It stands in one scene and prints a verdict of about ten
 lines. The tests are in `games/<game>/tests.toml`; each names its length and its settings, and a test that starts in a
 scene keeps its overlay beside its golden data. `ounce test <game>` runs the file's default tests in turn: for OoT,
-Link's house (`kokiri`) and the bridge out of Kokiri Forest (`kokiri_outdoor`, where grass and ivy are drawn). DKB's test drives a new game with scripted input (`input.script`):
-A at the mode select, then Y through the punching tutorial into the mining tunnel.
+Link's house (`kokiri`) and the bridge out of Kokiri Forest (`kokiri_outdoor`, where grass and ivy are drawn).
 
 1. Once per build, with no switches, record a golden run of each test. Record two or three for a scene that moves
    while you stand still. To record a clean set, see [Re-record the goldens](#re-record-the-goldens).

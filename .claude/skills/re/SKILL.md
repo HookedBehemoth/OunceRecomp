@@ -1,11 +1,11 @@
 ---
 name: re
-description: Reverse engineering of game code (games/oot, games/dkb) with tools/re/re. Use before reading any game function, answering what game code does, finding callers, strings, or fields, or adding labels to games/<game>/labels.txt.
+description: Reverse engineering of game code (games/oot) with tools/re/re. Use before reading any game function, answering what game code does, finding callers, strings, or fields, or adding labels to games/<game>/labels.txt.
 ---
 
 # Reverse engineering game code
 
-Read the game's code yourself with `tools/re/re --game <oot|dkb> <command>`. Do not delegate it. `--game` is required:
+Read the game's code yourself with `tools/re/re --game oot <command>`. Do not delegate it. `--game` is required:
 there is no default game.
 
 ## Order of work

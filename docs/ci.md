@@ -86,14 +86,13 @@ reads with a read-only deploy key. To set it up:
 2. In a new folder, pack each game's exefs, from the dump folder that `ounce config get <game>.dump` names:
 
    ```sh
-   mkdir -p oot dkb
+   mkdir -p oot
    tar -C <OoT dump>/exefs -cf - . | zstd -19 -T0 > oot/exefs.tar.zst
-   tar -C <DKB dump>/exefs -cf - . | zstd -19 -T0 > dkb/exefs.tar.zst
    ```
 
-   The files are about 29 MB (OoT) and 20 MB (DKB), under GitHub's 100 MB limit for a file. Commit them with plain
-   Git, not Git LFS: LFS has a monthly bandwidth limit, and every run downloads a file.
-3. Commit both files with a message that names nothing of the game, such as `data`, and push them to the private
+   The file is about 29 MB, under GitHub's 100 MB limit for a file. Commit it with plain
+   Git, not Git LFS: LFS has a monthly bandwidth limit, and every run downloads it.
+3. Commit the file with a message that names nothing of the game, such as `data`, and push it to the private
    repository.
 4. Make a key pair with no passphrase: `ssh-keygen -t ed25519 -N '' -C ci-data -f ci-data`.
 5. In the private repository, open **Settings > Deploy keys > Add deploy key**, paste `ci-data.pub`, and leave

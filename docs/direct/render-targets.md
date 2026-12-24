@@ -81,7 +81,7 @@ boot for it. The static sun shadow keeps its size.
 
 ## Upscaling
 
-Both games keep agl's NDSR stage with its ratio tables (`games/oot/patches/ndsr.c`, `games/dkb/patches/ndsr.c`). agl
+The game keeps agl's NDSR stage with its ratio tables (`games/oot/patches/ndsr.c`). agl
 ships three networks: `agl_ndsr.pck` (fixed ratios), `agl_ndsr_vr.pck` and `agl_ndsr_vr_light.pck`. "vr" means a
 variable ratio, not a stereo view. OoT's stage always runs `agl_ndsr_vr_light.pck`, because the game's graphics set-up
 asks for that kind of network in every mode, so the patch builds only that network. It takes the render size from the

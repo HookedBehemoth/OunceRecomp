@@ -16,7 +16,7 @@ This page says how the game's GPU memory is backed on a PC, and why that is safe
 
 Who makes the pools (read in OoT's code):
 
-- There are 22 `nvnMemoryPoolInitialize` sites (14 in DKB). All 4,574 pools of the gsys heap come from `ubo_heap_block_alloc` 0x8005e7c0 →
+- There are 22 `nvnMemoryPoolInitialize` sites. All 4,574 pools of the gsys heap come from `ubo_heap_block_alloc` 0x8005e7c0 →
   `gpu_pool_create` 0x809de920.
 - The heap shares a pool only between blocks of equal flags (0x809dea30), so 0x24 and 0x22 blocks never share a page.
 - The game uses the pointer that `nvnMemoryPoolMap` returns. That is why a Vulkan mapping can be handed out.
@@ -63,11 +63,11 @@ dynamic-resolution path; who calls `f_800ac5d0`; what the `nvnBufferFlushMappedR
 ## Open
 
 - **Memory class of large GPU data:** flags put culling object a (about 93 MB), the probe block (150 MB), job scratch (16.5 MB),
-  Vfx3's pools (88 MB) and 450 MB in DKB in system memory, which the GPU reads over PCIe. Fine on an RX 6950 XT, not measured
+  Vfx3's pools (88 MB) in system memory, which the GPU reads over PCIe. Fine on an RX 6950 XT, not measured
   on NVIDIA. The follow-up: a small host-cached header and a device-local payload.
 - **The address heap maps more than the console allows** (Market: 4.1 GB against 2.8 GB), so its free size reads 0. Why is not known.
 - **`kokiri_outdoor`** failed 1 of 7 runs on pictures (8 of 144 cells, the limit). Guess: the scene still settles.
-- Not run: DKB, cutting grass and leaves by hand, saves, scene changes, NVIDIA, Windows.
+- Not run: cutting grass and leaves by hand, saves, scene changes, NVIDIA, Windows.
 - **Render-target storage as a buffer** is not served (logged, a strict event): textures and targets own no guest GPU memory.
 
 ## NVN call sites

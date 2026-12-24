@@ -3,7 +3,7 @@
 ## re
 
 `tools/re/re --game <game> <command>` reads one game's executable as compact text, each output but `fn` within a
-fixed budget. `--game` (`oot`, `dkb` or `games/<game>`) is required; without it `re` stops and names the
+fixed budget. `--game` (`oot` or `games/<game>`) is required; without it `re` stops and names the
 games. The project skill `.claude/skills/re` says how to use it.
 
 | command | what it prints |

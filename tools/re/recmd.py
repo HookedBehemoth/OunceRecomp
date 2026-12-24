@@ -1,7 +1,7 @@
 """re: the reverse engineering command. One game's executable as compact text, each output (but fn's) within a fixed
 budget (cut with a note). Run through tools/re/re (work/venv's python -I).
 
-  re --game <game> [--exefs <dir>] <command> ...      (the game: oot, dkb, or games/<game>)
+  re --game <game> [--exefs <dir>] <command> ...      (the game: oot, or games/<game>)
     fn <addr|label>                   the whole annotated listing: blocks, callees with their arguments, strings,
                                       globals, NVN procs called through their slots; above FN_LIMIT instructions an
                                       error instead of a cut listing

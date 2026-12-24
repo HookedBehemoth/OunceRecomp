@@ -62,5 +62,5 @@ and FFmpeg's DLLs.
   async-compute programs (OoT's light sums, `frame_compute_list_begin`) loop over CPU-visible pools with loads and
   atomics, and on this GPU a shader's access to system memory costs 4.5 times a VRAM load and 75 times a VRAM atomic on a
   shared word (measured: 4.6 us). The same scene with every pool in VRAM (CPU-visible data then wrong) runs at 100 fps
-  with 3.9 ms of GPU a frame. Menus and DKB's title run at 60 fps.
+  with 3.9 ms of GPU a frame. Menus run at 60 fps.
 - The first run translates every shader: run `ounce build <game> --shaders` for a game folder with its caches made.

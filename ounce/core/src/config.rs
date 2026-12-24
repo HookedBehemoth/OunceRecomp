@@ -213,7 +213,7 @@ mod tests {
         assert_eq!(c.dump("oot").unwrap(), d.join("dump"));
         assert_eq!(c.get("games.oot.dump"), c.get("oot.dump"));
         assert_eq!(c.jobs(), Some(8));
-        assert!(c.dump("dkb").is_err());
+        assert!(c.dump("other").is_err());
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -221,8 +221,8 @@ mod tests {
     fn a_dump_without_exefs_is_named() {
         let d = std::env::temp_dir().join(format!("ounce-config-noexefs-{}", std::process::id()));
         let mut c = Config::load_from(&d.join("config.toml")).unwrap();
-        c.set("dkb.dump", "/nowhere").unwrap();
-        assert!(c.dump("dkb").unwrap_err().contains("no exefs/"));
+        c.set("other.dump", "/nowhere").unwrap();
+        assert!(c.dump("other").unwrap_err().contains("no exefs/"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

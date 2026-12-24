@@ -35,8 +35,8 @@ Only the folder they are in differs.
 Eden's save path, under that data folder: `nand/user/save/0000000000000000/<profile id>/0400486024DEC000/`.
 
 - `0400486024DEC000` is the game's title id. OunceRecomp keeps each game's saves in a folder named by its title id,
-  as the console does, so games that share a data folder keep their saves apart. Donkey Kong Bananza's are in
-  `save/040074a01bf12000/<user id>/`. Its temporary and cache storage are kept the same way, in
+  as the console does, so games that share a data folder keep their saves apart. Temporary and cache storage are kept the
+  same way, in
   `temp/<title id>/` and `cache/<title id>/`. Eden's `<profile id>` is the Switch user profile you play with;
   OunceRecomp's `<user id>` and NX2navi's `<account>` are one folder with a 32-character hex name.
 - **Lichii, Frizti, Orchid and PokeDinner share one folder**, Eden's (`eden`): a save there is the same save in all of

@@ -419,7 +419,7 @@ fn host() -> &'static Host {
         let own = |err: &str| {
             missing.captures_iter(err).any(|c| {
                 let h = &c[1];
-                h.starts_with("../") || dirs.iter().chain(&["games/oot/patches", "games/dkb/patches"]).any(|d| path(d).join(h).exists())
+                h.starts_with("../") || dirs.iter().chain(&["games/oot/patches"]).any(|d| path(d).join(h).exists())
             })
         };
         let bad: Vec<_> = res.iter().filter(|(_, ok, err, _)| !ok && (!err.contains("file not found") || own(err))).collect();
