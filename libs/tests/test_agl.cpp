@@ -59,54 +59,71 @@ void TestTextureHashAndUbo() {
     NN_TEST_CHECK(g_VkUboBinds == 1);
 }
 
+/// FNV-1a over bytes, going on from a hash
+u32 HashBytes(const void* pData, usize size, u32 hash = 0x811c9dc5u) {
+    for (usize i = 0; i < size; ++i) hash = (hash ^ static_cast<const u8*>(pData)[i]) * 0x01000193u;
+    return hash;
+}
+
+/// Every primitive shape's vertices and indices are the bytes the game's own code writes (its functions run in an
+/// emulator gave the hashes; the indices' are over the kinds, each its levels)
 void TestPrimitiveShapes() {
+    using agl::PrimitiveShape;
+    struct Expected {
+        PrimitiveShape shape;
+        u32 vertexCount;
+        u32 vertexHash;
+        u32 kindCount;
+        u32 levelCount;
+        u32 indexCount;
+        u32 indexHash;
+    };
+    constexpr Expected kExpected[] = {
+        {PrimitiveShape::Quad, 4, 0x27545405u, 2, 1, 11, 0xd72ba82cu},
+        {PrimitiveShape::ScreenQuad, 3, 0x61863fc1u, 2, 1, 7, 0xaf0c5845u},
+        {PrimitiveShape::Box, 24, 0xde775ac5u, 2, 1, 84, 0x2469e71du},
+        {PrimitiveShape::Pyramid, 16, 0x977f2655u, 2, 1, 50, 0x7df678beu},
+        {PrimitiveShape::Disc, 33, 0x364eb8efu, 3, 3, 448, 0xd816d9c5u},
+        {PrimitiveShape::Sphere, 514, 0x4c7e7e29u, 3, 3, 7806, 0x0e036960u},
+        {PrimitiveShape::Hemisphere, 289, 0xe93a13c7u, 3, 3, 4147, 0x8ca48f12u},
+        {PrimitiveShape::Cylinder, 610, 0x0c313d0bu, 2, 3, 2464, 0xb912d785u},
+        {PrimitiveShape::Capsule, 738, 0x7e4d922fu, 2, 3, 9632, 0x31e4907du},
+        {PrimitiveShape::Cone, 577, 0xa026015fu, 2, 3, 5744, 0x21466ea5u},
+        {PrimitiveShape::Torus, 1056, 0x49a9d30fu, 2, 3, 13440, 0x26d732e5u},
+        {PrimitiveShape::Icosphere, 480, 0x17adce49u, 3, 3, 2736, 0x36d98ed8u},
+    };
+    static agl::PrimitiveVertex vertices[0x500];
+    static u8 indices[0x4000];
+    for (const Expected& expected : kExpected) {
+        NN_TEST_CHECK(agl::GetPrimitiveVertexCount(expected.shape) == expected.vertexCount);
+        // (the torus reads sead's sine table, which only the game has)
+        if (expected.shape != PrimitiveShape::Torus) {
+            agl::WritePrimitiveVertices(vertices, expected.shape);
+            NN_TEST_CHECK(HashBytes(vertices, expected.vertexCount * sizeof(agl::PrimitiveVertex)) == expected.vertexHash);
+        }
+        u32 indexCount = 0;
+        u32 hash = HashBytes(nullptr, 0);
+        for (u32 kind = 0; kind < expected.kindCount; ++kind) {
+            for (u32 level = 0; level < expected.levelCount; ++level) {
+                const auto meshKind = static_cast<agl::PrimitiveMeshKind>(kind);
+                const u32 count = agl::WritePrimitiveIndices(nullptr, expected.shape, meshKind, level);
+                NN_TEST_CHECK(agl::WritePrimitiveIndices(indices, expected.shape, meshKind, level) == count);
+                hash = HashBytes(indices, count * agl::GetPrimitiveIndexSize(expected.shape), hash);
+                indexCount += count;
+            }
+        }
+        NN_TEST_CHECK(indexCount == expected.indexCount);
+        NN_TEST_CHECK(hash == expected.indexHash);
+    }
 
-    agl::PrimitiveVertex boxVerts[agl::PrimitiveBoxVertexCount] = {};
-    agl::PrimitiveVertexBufferDesc boxDesc{};
-    agl::BuildPrimitiveBoxVertices(boxVerts, &boxDesc);
-    NN_TEST_CHECK(boxDesc.stride == agl::PrimitiveVertexStride);
-    NN_TEST_CHECK(boxDesc.count == agl::PrimitiveBoxVertexCount);
-    NN_TEST_CHECK(boxDesc.size == agl::PrimitiveBoxVertexBytes);
-    NN_TEST_CHECK(boxVerts[0].normal[0].GetBits() == 0xbc00u);  // -1.0f
-
-    u8 boxTris[agl::PrimitiveBoxTriangleIndexCount] = {};
-    agl::PrimitiveIndexMeshDesc triDesc{};
-    agl::BuildPrimitiveBoxTriangles(boxTris, &triDesc);
-    NN_TEST_CHECK(triDesc.count == 36u && triDesc.indexSize == 1u && triDesc.primitive == agl::PrimitiveTopology::kTriangles);
-
-    agl::PrimitiveVertex quadVerts[agl::PrimitiveQuadVertexCount] = {};
-    agl::PrimitiveVertexBufferDesc quadDesc{};
-    agl::BuildPrimitiveQuadVertices(quadVerts, &quadDesc);
-    NN_TEST_CHECK(quadDesc.count == agl::PrimitiveQuadVertexCount && quadDesc.size == agl::PrimitiveQuadVertexBytes);
-    NN_TEST_CHECK(quadVerts[3].position[0].GetBits() == 0x3800u && quadVerts[3].normal[2].GetBits() == 0x3c00u);
-    u8 quadTris[agl::PrimitiveQuadTriangleIndexCount] = {};
-    agl::PrimitiveIndexMeshDesc quadDescIdx{};
-    agl::BuildPrimitiveQuadTriangles(quadTris, &quadDescIdx);
-    NN_TEST_CHECK(quadDescIdx.count == 6u && quadTris[1] == 2u && quadTris[5] == 3u);
-
-    u8 boxLines[agl::PrimitiveBoxLineIndexCount] = {};
-    agl::PrimitiveIndexMeshDesc lineDesc{};
-    agl::BuildPrimitiveBoxLines(boxLines, &lineDesc);
-    NN_TEST_CHECK(lineDesc.count == 48u && lineDesc.primitive == agl::PrimitiveTopology::kLines);
-
-    agl::PrimitiveVertex cylVerts[agl::PrimitiveCylinderVertexCount] = {};
-    agl::PrimitiveVertexBufferDesc cylDesc{};
-    agl::BuildPrimitiveCylinderVertices(cylVerts, &cylDesc);
-    NN_TEST_CHECK(cylDesc.count == agl::PrimitiveCylinderVertexCount);
-    NN_TEST_CHECK(cylVerts[0].position[1].GetBits() == 0x3800u && cylVerts[0].normal[1].GetBits() == 0x3c00u);
-
-    u16 cylIdx[agl::PrimitiveCylinderMaxIndexCount] = {};
-    agl::PrimitiveIndexMeshDesc cylTriDesc{};
-    const u32 cylTriCount = agl::BuildPrimitiveCylinderIndices(false, 2u, cylIdx, agl::PrimitiveCylinderMaxIndexCount, &cylTriDesc);
-    NN_TEST_CHECK(cylTriCount == cylTriDesc.count && cylTriCount == 96u);  // step 4 -> 8 sectors * (3 + 6 + 3)
-
-    const agl::PrimitiveVertexArrayDesc vaBox = agl::BuildPrimitiveBoxVertexArray(boxDesc);
-    NN_TEST_CHECK(vaBox.attribs[0].format == agl::PrimitiveFormat::kRGBA16F);
-    NN_TEST_CHECK(vaBox.streams[0].stride == agl::PrimitiveVertexStride);
-
-    const agl::PrimitiveVertexArrayDesc vaCyl = agl::BuildPrimitiveCylinderVertexArray(cylDesc);
-    NN_TEST_CHECK(vaCyl.attribs[0].offset == 0u && vaCyl.attribs[1].offset == 6u);
-    NN_TEST_CHECK(vaCyl.streams[0].stride == agl::PrimitiveVertexStride);
+    // a half's edges: truncated, small ones a zero of the sign, large ones infinite
+    agl::PrimitiveVertex packed;
+    agl::PackPrimitiveVertex(&packed, {0.33333334f, 6.0e-5f, -6.0e-5f}, {65535.0f, 65536.0f, -1.0f}, {2.0f, -0.0f});
+    NN_TEST_CHECK(packed.position[0].GetBits() == 0x3555u);
+    NN_TEST_CHECK(packed.position[1].GetBits() == 0x0000u && packed.position[2].GetBits() == 0x8000u);
+    NN_TEST_CHECK(packed.normal[0].GetBits() == 0x7bffu && packed.normal[1].GetBits() == 0x7c00u);
+    NN_TEST_CHECK(packed.normal[2].GetBits() == 0xbc00u);
+    NN_TEST_CHECK(packed.uv[0].GetBits() == 0x4000u && packed.uv[1].GetBits() == 0x8000u);
 }
 
 void TestViewFrustumCluster() {
