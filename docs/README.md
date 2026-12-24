@@ -40,6 +40,7 @@ new to the code.
 
 - [Renderer docs](direct/README.md): the direct back end and what we know about the game's GPU work.
 - [Direct back end plan](direct-backend-plan.md): the rules every renderer change keeps, and its open work.
+- [Vulkan from libs, without the NVN layer](libs-vulkan-plan.md): a draft plan, its open decisions and stages.
 
 - [libs reference](../libs/docs/README.md): the engine code we have rebuilt, one page per part.
 - [Graphics docs](graphics/README.md): engine code not in libs yet, captures and open questions.
