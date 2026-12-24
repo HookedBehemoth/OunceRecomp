@@ -51,6 +51,7 @@ constexpr HostFieldOf kHostFields[] = {
 
 /// a proc the child makes as it is: it reads or writes the guest's own objects, and reaches no GPU
 bool RunsAsItIs(const char* pName) {
+    if (std::strcmp(pName, "nvnBufferInitialize") == 0 || std::strcmp(pName, "nvnBufferFinalize") == 0) return true;
     if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
     static const char* const kParts[] = {"Builder", "Get", "Is", "nvnBlendState", "nvnChannelMaskState", "nvnColorState",
                                          "nvnDepthStencilState", "nvnMultisampleState", "nvnPolygonState",
@@ -60,14 +61,15 @@ bool RunsAsItIs(const char* pName) {
     return std::strcmp(pName, "nvnMemoryPoolMap") == 0 || std::strcmp(pName, "nvnBufferMap") == 0;
 }
 
-/// a proc for a debugger only (a label, a group, a marker): not made, since it draws nothing
-bool DebugOnly(const char* pName) {
-    return std::strstr(pName, "DebugLabel") || std::strstr(pName, "DebugGroup") || std::strstr(pName, "DebugMarker");
+/// a proc that leaves nothing a twin compares, and gives no result: a debugger's (a label, a group, a marker), a mapped
+/// range's flush or invalidation. Not made
+bool LeavesNothing(const char* pName) {
+    return std::strstr(pName, "MappedRange") || std::strstr(pName, "DebugLabel") || std::strstr(pName, "DebugGroup") || std::strstr(pName, "DebugMarker");
 }
 
 int RefuseProc(HosProc* p, GuestContext*) {
     if (!twin::InChild() || RunsAsItIs(p->name)) return 0;
-    if (DebugOnly(p->name)) return 1;
+    if (LeavesNothing(p->name)) return 1;
     twin::RefuseGpu(p->name);
     return 0;
 }

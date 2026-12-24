@@ -681,7 +681,7 @@ pub fn twin_summary(log: &str, only: &str, crashed: bool) -> (Vec<String>, bool)
     let mut ok = true;
     for (label, [same, rounding, differs, failed]) in &per {
         ok &= *differs == 0 && *failed == 0;
-        let verdict = if *differs > 0 || *failed > 0 { "DIFFERS" } else if *rounding > 0 { "rounding" } else { "same" };
+        let verdict = if *differs > 0 { "DIFFERS" } else if *failed > 0 { "FAILED" } else if *rounding > 0 { "rounding" } else { "same" };
         out.push(format!("  {label}: {verdict} ({same} same, {rounding} rounding, {differs} differ, {failed} failed)"));
     }
     if !details.is_empty() {
@@ -749,7 +749,7 @@ mod tests {
         assert_eq!(lines[1..3], ["  a: same (2 same, 0 rounding, 0 differ, 0 failed)".to_string(), "  b: rounding (0 same, 1 rounding, 0 differ, 0 failed)".into()]);
         assert!(lines.contains(&"  x0+0x8: 4 bytes".to_string()) && lines.last().unwrap() == "TWIN: PASS");
         let (lines, ok) = super::twin_summary(&format!("{log}[2.0] twin: c call 5: failed: the port: made the system call 16\n"), "*", false);
-        assert!(!ok && lines.iter().any(|l| l == "  c: DIFFERS (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL (a difference or a failure)", "{lines:?}");
+        assert!(!ok && lines.iter().any(|l| l == "  c: FAILED (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL (a difference or a failure)", "{lines:?}");
         // (nothing compared is no pass)
         let last = |log: &str, only: &str, crashed: bool| {
             let (lines, ok) = super::twin_summary(log, only, crashed);

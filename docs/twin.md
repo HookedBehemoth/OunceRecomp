@@ -93,8 +93,9 @@ In the child (`hrhost/twin.cpp`):
   submitting, uploading, creating.
 - A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
   builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like),
-  `nvnMemoryPoolMap` and `nvnBufferMap`. An `Initialize` or `Finalize` never does.
-- A proc for a debugger only (`...DebugLabel`, `...DebugGroup...`, `...DebugMarker...`) is not made.
+  `nvnMemoryPoolMap` and `nvnBufferMap`, a buffer's `Initialize` and `Finalize`. No other `Initialize` or `Finalize` does.
+- A proc that leaves nothing to compare is not made, on either side: a debugger's (`...DebugLabel`, `...DebugGroup...`,
+  `...DebugMarker...`), and a mapped range's flush or invalidation, so **a flush the port forgets is not found**.
 
 Some other call into the renderer still makes its system call and stops the child. Check a port that draws with
 `ounce check` ([dlist.md](dlist.md)) against the commit before it: the frames' commands must be the same. The part of it
