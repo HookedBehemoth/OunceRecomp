@@ -4,5 +4,6 @@
 lz4==4.4.5
 numpy==2.5.4
 capstone==5.0.9
+unicorn==2.1.4
 zstandard==0.25.0
 -r tools/prompts/prompt_requirements.txt

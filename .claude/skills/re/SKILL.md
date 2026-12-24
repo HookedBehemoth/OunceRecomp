@@ -13,7 +13,8 @@ there is no default game.
 1. Read `games/<game>/labels.txt` first (grep it for the subsystem). A label with a note may already answer the
    question.
 2. Find the code with the one-line commands (each after `re --game <game>`): `re callers <fn>`, `re tree <fn> [--depth N]`, `re xref <string|addr>`,
-   `re field <offset>`.
+   `re field <offset>`. `fn`, `tree`, `callers`, `callees` and `field` take several at once. `re emu <fn> <argument>...` runs
+   a function on its own and prints what it writes.
 3. Understand the function with `re dec <fn>` (oot): Ghidra's decompiled C, compacted, with no size limit, typed
    from libs' headers (tools/re/README.md, "Typed dec"; `--raw` for none). Every line ends with its lowest
    instruction address (`@80583f54`). A libs field reads `x->name/*+0x18*/` (byte 0x18 from the pointer x, a struct

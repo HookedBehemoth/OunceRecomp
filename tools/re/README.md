@@ -16,7 +16,10 @@ games. The project skill `.claude/skills/re` says how to use it.
 | `fieldname <offset> <name>` | a name `fn` shows at that offset |
 | `asm <addr> [n]` | raw instructions with their words, for patch sites |
 | `dec <fn>... [--raw]` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; `ghidra/ReDec.java`), typed from libs ([below](#typed-dec)): the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong. `--raw`: no libs types, every access a byte offset |
+| `emu <fn> [argument]...` | the function run on its own, outside the game ([below](#a-function-on-its-own)): what it returns and every byte it writes |
 | `export` | refresh the lifter's view |
+
+`fn`, `tree`, `callers`, `callees` and `field` take several functions or offsets in one call.
 
 The lifter's view (function bodies, jump tables, PLT, symbols) comes from `ounce-lift re-export` and is cached in
 `work/re/<game>/export`, with the call and ADRP indexes beside it.
@@ -66,3 +69,21 @@ type shows up once libs has it: add the field to the struct in its libs header, 
 
 `lost_patches.py` finds the patches inside functions that libs replaced, which do not run any more. `list` names them;
 `count` and `compare <run on> <run off>` count each patch's runs with `hr.spine` on and off.
+
+## A function on its own
+
+`re emu <fn> [argument]... [--stub <fn>[=<value>]]... [--steps N]` runs a game function in Unicorn (`emu.py`), with no
+game and no GPU. Use it for a function that works on memory it is given: to learn what it does, and to compare a port's
+bytes with the game's.
+
+```sh
+tools/re/re --game oot emu agl_vertex_pack buf:16 f32:1,-2,0.5 f32:0,1,0 f32:0.25,0.75
+```
+
+- **Arguments:** an int, `f:<float>`, or memory made for the call: `buf:<size>` (zeroes), `hex:<bytes>`, `str:<text>`,
+  or `f32:`, `u32:`, `u64:`, `u16:`, `u8:`, `f64:` with values. Ints and memory go to `x0`.., floats to `s0`...
+- **`--stub`** replaces a callee that only has to return, such as an allocation.
+- **It stops,** saying where, at a system call, at an address nothing maps and when it does not return.
+- **The image's globals are as the lift left them:** no constructor has run. A function that reads one the game fills at
+  run time gives another result here.
+- **For many inputs, or a stand-in that writes memory,** use `emu.Emu` from a script (`emu.py`'s first lines show how).

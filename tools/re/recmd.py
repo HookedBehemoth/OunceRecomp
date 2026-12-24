@@ -16,7 +16,14 @@ budget (cut with a note). Run through tools/re/re (work/venv's python -I).
                                       FN_LIMIT, typed from libs' headers (retypes.py; --raw: untyped, byte offsets
                                       only). A reading aid: cite addresses from fn / asm, and check what a claim rests
                                       on there (the decompiler can merge or drop details)
+    emu <addr|label> [argument]... [--stub <fn>[=<value>]]... [--steps N]
+                                      the function run on its own, outside the game (emu.py): what it returns and
+                                      every byte it writes. An argument: an int, f:<float>, or memory made for it,
+                                      buf:<size> (zeroes), hex:<bytes>, str:<text>, f32:, u32:, u8:...:<a>,<b>,...
+                                      --stub: a callee that only returns (x0, or f:<float>), such as an allocation
     export                            refresh the lifter's view (work/re/<game>/export, ounce-lift re-export)
+
+fn, tree, callers, callees and field take several functions (or offsets) in one call.
 
 There is no default game. The lifter's view (function bodies, jump tables, PLT,
 symbols) is made once by ounce-lift re-export from the game's exefs: --exefs <dir>, else the dump the user's config
@@ -39,7 +46,7 @@ import args as cargs  # noqa: E402
 import disasm  # noqa: E402
 
 LIMIT_CHARS = 9000
-FN_LIMIT = 6000     # instructions re fn prints whole (~50 bytes a line). 36 of DKB's 188k functions are larger
+FN_LIMIT = 6000     # instructions re fn prints whole (~50 bytes a line)
 
 
 def main_root():
@@ -1248,6 +1255,44 @@ def cmd_export(g, args):
     print(export(g.dir, g.game, opt(args, "--exefs", None)))
 
 
+def cmd_emu(g, args):
+    import emu
+    o = Out(int(opt(args, "--lines", 200)), 30000)
+    emu.command(g, args, o)
+    o.done()
+
+
+SEVERAL = ("fn", "tree", "callers", "callees", "field")     # (the commands that take several functions or offsets)
+VALUED = ("--lines", "--depth")                             # (their options that have a value)
+
+
+def several(run, g, args):
+    """the command for each function or offset given, with the same options; one that fails does not end the others"""
+    what, options, k = [], [], 0
+    while k < len(args):
+        n = 2 if args[k] in VALUED else 1
+        if args[k].startswith("--"):
+            options += args[k:k + n]
+        else:
+            what.append(args[k])
+        k += n
+    if not what:
+        sys.exit(__doc__)
+    failed = 0
+    for i, w in enumerate(what):
+        if i:
+            print()
+        try:
+            run(g, [w] + options)
+        except SystemExit as e:
+            if len(what) == 1:
+                raise
+            print(e)
+            failed = 1
+    if failed:
+        sys.exit(1)
+
+
 def main(argv):
     gamedir, exefs = None, None
     while argv and argv[0].startswith("--"):
@@ -1274,10 +1319,13 @@ def main(argv):
     g = Game(gamedir, exefs)
     cmds = {"fn": cmd_fn, "tree": cmd_tree,
             "fieldname": cmd_fieldname, "callers": cmd_callers, "callees": cmd_callees, "xref": cmd_xref, "field": cmd_field,
-            "asm": cmd_asm, "dec": cmd_dec}
+            "asm": cmd_asm, "dec": cmd_dec, "emu": cmd_emu}
     if cmd not in cmds or not args:
         sys.exit(__doc__)
-    cmds[cmd](g, args)
+    if cmd in SEVERAL:
+        several(cmds[cmd], g, args)
+    else:
+        cmds[cmd](g, args)
 
 
 if __name__ == "__main__":

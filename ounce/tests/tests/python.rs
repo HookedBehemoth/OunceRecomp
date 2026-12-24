@@ -28,6 +28,16 @@ fn prompt_font_bind() {
     python("ounce/tests/py/prompt_font_bind.py", &["--cc", &cc()]);
 }
 
+/// tools/re/emu.py (re emu) on code of its own; with work/venv's Python, which has unicorn, where there is one.
+#[test]
+fn re_emu() {
+    let venv = path("work/venv/bin/python");
+    let py = if venv.is_file() { venv } else { python3() };
+    let out = run(Command::new(py).args(["-I", "-B"]).arg(path("ounce/tests/py/re_emu.py")).current_dir(root()));
+    let stdout = text(&out.stdout);
+    assert!(stdout.contains("re_emu: ok") || stdout.contains("re_emu: skipped"), "{stdout}");
+}
+
 /// tools/direct_picture_check.py's selftest on synthetic pictures: the same picture passes; a difference that cancels
 /// in the mean, one flat channel, one wrong 16 x 16 tile, a missing state and a NaN fail; a cleared state never lines
 /// up with a drawn one; a float target of tiny values negated fails while rounding noise passes.
