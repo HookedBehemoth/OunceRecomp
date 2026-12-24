@@ -14,13 +14,12 @@ extern "C" {
 
 enum { GPU_LIST_PACKET, GPU_LIST_LOAD, GPU_LIST_JOB, GPU_LIST_LAYER, GPU_LIST_GATE, GPU_LIST_COMPUTE, GPU_LIST_HEAD,
        GPU_LIST_IMMEDIATE, GPU_LIST_KINDS };   /* IMMEDIATE: a one-shot list the game submits itself and waits for */
+enum { GPU_LOAD_LIST_KINDS = 8 };              /* (load_kind is less) */
 typedef struct gpu_list_info {
-    uint32_t kind;        /* GPU_LIST_*; PACKET = not classified (counted, its lr logged once) */
-    uint32_t load_kind;   /* GPU_LIST_LOAD: 1 vertex, 2 draw, 3 binding cache, 4 its measure, 5 and 6 the measuring copies of 1 and 2 (engine::LoadListKind) */
-    uint64_t lr, fp;      /* the guest return address and frame pointer of BeginRecording */
-    uint64_t cmd;         /* the guest NVNcommandBuffer object */
-    uint64_t pass_key;    /* GPU_LIST_JOB: the recorder's pass key pointer (x3 of f_80084de0: docs/direct/jobs.md) */
-    uint64_t view;        /* GPU_LIST_JOB: the view record (x25 at BeginRecording), for logs only */
+    uint32_t kind;        /* GPU_LIST_* (nn::gfx::CommandListKind); PACKET = not classified (counted, logged once) */
+    uint32_t load_kind;   /* GPU_LIST_LOAD: what it holds (nn::gfx::LoadListKind) */
+    uint64_t lr;          /* a guest return address for the logs: 0, libs' lists have none */
+    uint64_t pass_key;    /* GPU_LIST_JOB: the recorder's pass key pointer (docs/direct/jobs.md) */
 } gpu_list_info;
 
 /* Command recording goes through renderer/api/gpu_cmd_api.h's typed entry points directly. */

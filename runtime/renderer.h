@@ -10,10 +10,6 @@
 extern "C" {
 #endif
 
-/* ounce_RenderLists.cpp: the kind of a recording BeginRecording begins */
-void gpu_classify(Ctx *c, gpu_list_info *info);
-void gpu_name_next_list(uint32_t kind, uint32_t load_kind);
-
 /* nvn_native.c: the back end's open list of a guest command buffer */
 void *cmd_list(uint64_t cmd);
 /* texwatch.c */

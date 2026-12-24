@@ -22,11 +22,6 @@ const void *game_texture_moving(void);
 /* a memory pool at gpu of size bytes finalized (its storage is free for other use) */
 void game_pool_finalized(uint64_t gpu, uint64_t size);
 
-/* ---- command lists and draws (nvn_native.c, render_lists.c) ---- */
-/* a recording that was named a job's list: 1 and its pass key and view record when the game's job recorder runs it
-   on this thread; 0 */
-int game_job_list(uint64_t cmd, uint64_t *key, uint64_t *view);
-
 /* ---- the frame and the window ---- */
 void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */
 void game_frame(void);                                        /* each present (nvn_native.c) */

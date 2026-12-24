@@ -3,6 +3,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
+#include "vk_list_api.h"
 
 namespace nn::gfx {
 namespace {
@@ -469,7 +470,16 @@ void CommandBuffer::AddControlMemory(void* pMemory, u64 size) const {
 void CommandBuffer::AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size) const {
     nvn::CommandBufferAddCommandMemory(m_pNativeCommandBuffer, pPool, offset, size);
 }
-void CommandBuffer::BeginRecording() const { nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer); }
+void CommandBuffer::BeginRecording(const CommandListInfo& info) const {
+    const gpu_list_info list = {
+        .kind = nn::util::ToUnderlying(info.kind),
+        .load_kind = nn::util::ToUnderlying(info.loadKind),
+        .lr = 0,
+        .pass_key = reinterpret_cast<u64>(info.pPassKey),
+    };
+    nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer, &list);
+}
+void CommandBuffer::ContinueRecording() const { nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer, nullptr); }
 u64 CommandBuffer::EndRecording() const { return nvn::CommandBufferEndRecording(m_pNativeCommandBuffer); }
 u64 CommandBuffer::GetControlMemoryUsed() const { return nvn::CommandBufferGetControlMemoryUsed(m_pNativeCommandBuffer); }
 u64 CommandBuffer::GetCommandMemoryUsed() const { return nvn::CommandBufferGetCommandMemoryUsed(m_pNativeCommandBuffer); }

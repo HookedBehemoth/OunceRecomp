@@ -35,6 +35,10 @@ namespace agl::env {
 struct CubeManager;
 }  // namespace agl::env
 
+namespace agl::lyr {
+struct ListRecorder;
+}
+
 namespace gsys {
 
 constexpr s32 RenderQueueCount = 6;
@@ -1770,7 +1774,7 @@ public:
     u32 sceneChangeCount = 0;                     // +0x3bfc: counted up when the view settings change
     u32 sceneChangeHash = 0;                      // +0x3c00: CRC-32 of the pipeline's address and sceneChangeCount
     u8 reserved3c04[4] = {};
-    u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
+    agl::lyr::ListRecorder* pJobRecorder = nullptr;   // +0x3c08: where the render jobs' lists are recorded (none: no jobs)
     u32 entryLimit = 0;                           // +0x3c10: an entry index at or past it uses entry 0
     u8 reserved3c14[4] = {};
     RenderJobEntry* pEntries = nullptr;           // +0x3c18
@@ -2008,7 +2012,7 @@ static_assert(NN_OFFSETOF(RenderPipeline, finishesDone) == 0x32ec);
 static_assert(NN_OFFSETOF(RenderPipeline, pQueueSets) == 0x3280);
 static_assert(NN_OFFSETOF(RenderPipeline, jobFlags3b15) == 0x3b15);
 static_assert(NN_OFFSETOF(RenderPipeline, jobFlags3b19) == 0x3b19);
-static_assert(NN_OFFSETOF(RenderPipeline, jobList) == 0x3c08);
+static_assert(NN_OFFSETOF(RenderPipeline, pJobRecorder) == 0x3c08);
 static_assert(NN_OFFSETOF(RenderPipeline, entryLimit) == 0x3c10);
 static_assert(NN_OFFSETOF(RenderPipeline, pEntries) == 0x3c18);
 static_assert(NN_OFFSETOF(RenderPipeline, entryCounter) == 0x3c20);

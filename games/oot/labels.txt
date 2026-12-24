@@ -86,7 +86,7 @@
 800662e0 texview_mip_chain_register       # work/assets/native/descriptor-heap.md, work/assets/native/nvn-callpaths.md: Hi-Z / mip chain per-level image views
 80067160 water_surface_sim_gate           # docs/graphics/water.md "The gate": +0xc==1 and +8 bit 3 (cleared); bits 0x1c0 -> timer +0x1e4 = 3.0; else timer < 0 -> set bit 0 and return; else timer -= dt; both running paths tail-call pass_mip_chain_compute (0x8006718c)
 800672e0 pass_mip_chain_compute           # work/assets/native/engine-frame.md, nx2/lift2/probes.py (WHOLE_SITES): the async-compute interaction wave sim (water ripples; called in the Deku Tree web room too), (int)step x substeps (+76) dispatches a frame, its mip chain by compute, 2 barriers per level; docs/graphics/water.md "The gate": the water surface sim's chain: reset (bit 0) once, then n = [res+0x4c] x per-core scale substeps (TYPE 2 first, then TYPE 1; bit 2: 4 / 3), each 32x32 with Velocity/Height = current and OutImage1/2 = other, the selects flipped; then TYPE 5 writes the RGBA16F +0x428 (id872)
-8006cd60 layer_list_record_post           # runtime/render_lists.c: agl::lyr layer list recording job ("Post"), begins at 0x8006d258
+8006cd60 layer_list_record_post           # agl::lyr layer list recording job ("Post"), begins at 0x8006d258
 8006e160 layer_item_step                  # docs/direct/jobs.md, docs/direct/frame-loop.md: one step of a layer by kind (0, 1, 2 decals, 4 opaque/xlu, 5 scene layers, 7 post, 9)
 8006e970 profiler_begin                   # libs/include/agl/agl_GameLayer.h: agl::BeginProfiler, which libs calls (its GUEST_CALL); the game's own
 8006ec60 pass_pause_texture               # games/oot/patches/oot_probes.c (widescreen): allocates render targets (dta_alloc/dta_free), sets viewports and renders with an inlined projection update (0x8006f1e8); names "pause texture": the pause background capture # ? was dta_arena_stats (work/assets/native/cores.md), which the decompile does not show
@@ -126,7 +126,7 @@
 80078b10 job_state_group_reset            # libs gsys::BindStateGroup: (job context) ends an open conditional draw (+0xc0 / +0xc8; nvnCommandBufferSetRenderEnable 1), the group's polygon offset, cull and polygon mode bytes from +0x59 | +0x3a (| 3 with flag 0x200), then the bound state forgotten (+0x58 = 8, +0x5a, +0x60 = 0xff, +0x78..+0x98 = ~0, +0xb2, +0xd0, +0xd8 = 0, flags &= ~0xb000)
 80078fc0 draw_occlusion_helper            # docs/direct/jobs.md: the recorder's occlusion helper
 8007a8f0 gpu_times_update                 # libs/src/gsys/gsys_DynamicResolution.cpp GpuTimes::Update: the GPU timer singleton [g_84ea1dd0]: reads the 3D's start and end timestamps of two frames back (microseconds, percent of a 60 fps frame), passes the report sets on, adds a sample (job_scheduler, node bit 0 with [[x27+0xd0]+8] bit 4); the share (times[0]) is read by libs' ResolutionControl and by the game's f_807f6960 (dynamic resolution's update)
-8007ad40 layer_list_record_b              # runtime/render_lists.c, agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)
+8007ad40 layer_list_record_b              # agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)
 8007b3c0 ubo_view_m19_write               # work/re-scratch/p2: c3 m19 (0x160 B, c3 +0x7c0) of view [a0+0x18]: a1..a4 as floats, 16 colours /255 from 0x84ea2788, +0x150 (c3 +0x910) = w[a0+0x5d0] (pipeline flags; bit 2 the task's force-visible); from job_scheduler via f_8007b2d0 when [S+0x32f0] is set
 8007b520 layer_list_begin_unused          # docs/direct/jobs.md, begins a list for every layer job; never submitted
 8007c120 dynres_update                    # work/assets/native/engine-layers.md: dynamic resolution (reads GPU timestamps)
@@ -138,9 +138,9 @@
 8007f690 vfx_system_last_group            # hr/port/vfx/draw_method.h: w[sys+0x28] - 1
 8007f6c0 job_queue_drain                  # runs queued jobs of the module job system; the executors run cloth jobs through it
 8007fe10 job_worker_calc                  # work/assets/native/engine-jobs.md: worker thread's calc_(msg): msg 1 runs the scheduler
-8007fe60 job_scheduler                    # work/assets/native/engine-jobs.md, games/oot/patches/eng_jobs.c: the job runner (agl::lyr::Renderer begin/end, render-job loop)
+8007fe60 job_scheduler                    # work/assets/native/engine-jobs.md: the job runner (agl::lyr::Renderer begin/end, render-job loop)
 80083580 job_scheduler_sibling            # work/assets/native/engine-layers.md, docs/direct/jobs.md: a sibling of the job body; [[item] + 0x10] of the layer phase's queue items (vtable 0x84c227d0), run by f_8007fe60
-80083960 job_scheduler_virtual            # work/assets/native/engine-jobs.md, games/oot/patches/eng_jobs.c: the scheduler's virtual twin
+80083960 job_scheduler_virtual            # work/assets/native/engine-jobs.md: the scheduler's virtual twin
 80084de0 render_job_record                # docs/direct-backend-plan.md, docs/direct/jobs.md: a render job's recorder (x3: the pass key)
 8008b3e0 draw_state_polygon               # work/assets/native/engine-layers.md: agl driver helper: polygon state
 8008d640 draw_occlusion_gated             # work/assets/native/nvn-callpaths.md, docs/direct/jobs.md: occlusion-gated draws (reports, conditional render, grid dispatch)
@@ -549,7 +549,7 @@
 802ead80 sead_task_mgr_create_next        # creates the queue's next task, or starts a prepared one
 802eaf10 frame_task_mgr_pre               # the TaskMgr's tree and destroy requests
 802eb020 frame_proc_draw                  # docs/direct/frame-loop.md: procDraw: gate primary, the draw tree, message to the Presentation Thread
-802eb390 frame_gate_primary               # runtime/render_lists.c, work/assets/native/command-lists.md: the CPU gate list: nvnEventSignal + WaitEvent a frame
+802eb390 frame_gate_primary               # work/assets/native/command-lists.md: the CPU gate list: nvnEventSignal + WaitEvent a frame
 802ebd20 ui_items_page_pane               # (found for the menus' mouse, since removed): takes the focused pane on the Items page (the info panel)
 802ed660 ui_pause_menu_pane_focus         # (found for the menus' mouse, since removed): pause menu's handler of a pane getting the focus
 802eec30 gamedata_get_bool_c              # agent/gameui game-ui.md, not re-read: (mgr, &out, hash of the full name)
@@ -733,7 +733,7 @@
 804563b0 res_inplace_pool                 # work/assets/native/asset-loading.md: makes a pool over a decompressed file's GPU section
 804566e0 shape_list_draw_driver           # work/assets/native/engine-materials.md: gsys::ModelResource(DisplayList), drives f_80293890
 80457e60 shape_list_vertex_driver         # libs/src/gsys/gsys_ShapeLists.cpp ShapeResource::BuildVertexLists: (SR) for each slot that is its own vertex list owner (slot+0x2e) with a program (+0x08) and a list (+0x18): a holder on the stack, the list's memory from SR+0x648 (a GPUMemAddress; the cursor 4-aligned, the size [SR+0x668] less what earlier lists used), agl_cmdbuf_begin, shape_vertex_list_record, list_end_commands inlined; nothing when [SR+0x668] is 0
-804581b0 agl_cmdbuf_begin                 # runtime/render_lists.c: begins an agl command buffer (command and control memory, BeginRecording at 0x804582a8); shared: the vertex lists (f_80457e60), the save picture (texdata_copy_to_buffer), the immediate context (f_834bb830, f_83a6d390)
+804581b0 agl_cmdbuf_begin                 # begins an agl command buffer (command and control memory, BeginRecording at 0x804582a8); shared: the vertex lists (f_80457e60), the save picture (texdata_copy_to_buffer), the immediate context (f_834bb830, f_83a6d390)
 80459520 ui_text_pane_set_message         # agent/gameui game-ui.md, not re-read: (text pane, ref)
 80459680 ui_text_box_set_string           # agent/gameui game-ui.md, games/oot/patches/assets.c (hooked): (box, UTF-8 text, bytes, page): page -1 keeps the pointer (+0xf0) and the length (+0x124), no copy (else f_8156b360 picks the page); raises pane flag 0x20000 (relayout) whatever the text, sets +0x180 bit 9
 80459950 ui_msg_find_layout_file          # agent/gameui game-ui.md, not re-read: "LayoutMsg/" + a layout's name + ".msbt"
@@ -986,8 +986,8 @@
 80664620 vfx_compute_pass                 # hr/port/vfx/compute.cpp; the deleted claims-era patches/vfx_particles.c: records the GPU emitters' dispatches (vfx_compute_2x1) on x1's command buffer (+0xd0); also called by f_836d39c0
 80664830 pass_screen_space_shadow         # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "ScreenSpaceShadow"
 80664d00 pass_compute_242                 # work/assets/native/engine-frame.md: async compute #242
-806650d0 frame_compute_list_begin         # runtime/render_lists.c, work/assets/native/engine-frame.md: an async-compute list's begin
-80665980 frame_head_begin                 # runtime/render_lists.c, work/assets/native/command-lists.md: a queue's head (frame primary) begin
+806650d0 frame_compute_list_begin         # work/assets/native/engine-frame.md: an async-compute list's begin
+80665980 frame_head_begin                 # work/assets/native/command-lists.md: a queue's head (frame primary) begin
 806668b0 frame_list_end_submit            # work/assets/native/command-lists.md: End, submit, FenceSync, SyncWait
 80666d20 pass_soft_edge_depth             # gsys::RenderBuffer::SoftEdgeDepth: libs/src/gsys/gsys_SceneDepth.cpp
 80667d20 system_texture_table_write       # docs/direct/texture-streaming.md, the 30-slot table per view
@@ -1563,7 +1563,7 @@
 80bd1820 ui_serialize_capture             # work/assets/native/block-linear.md: ui::SerializeCapture
 80bd1d00 texdata_serialize_jpg            # work/assets/native/block-linear.md: agl::utl::TextureDataSerializerJPG
 80bd22b0 texdata_copy_to_buffer           # libs/src/agl/agl_TextureSerializer.cpp utl::CopyTextureToBuffer: (serializer, GPUMemAddress, TextureData) the serializers' read: a buffer on the memory, the texture copied into it in the immediate list, submitted and finished
-80bd2690 gfx_immediate_end                # runtime/render_lists.c: ends the immediate command buffer (EndRecording, memory used, pool flush) and unlocks it
+80bd2690 gfx_immediate_end                # ends the immediate command buffer (EndRecording, memory used, pool flush) and unlocks it
 80bfedf0 pcc_bbox_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses Boxes.bbox (version 2, count, 44-byte records) into boxes id, min = centre - half-extent, max = centre + half-extent; adds 12 to the x half-extent of box 0x939c55348b5b2455
 80c17040 terrain_tile_load                # docs/direct/terrain-texels.md: its memcpy at +0x544 is an At row (games/oot/patches/assets.c direct_assets_tile)
 80c176ac terrain_tile_upload # inside the tile load: makes the GPU texture and writes its texels: tera::UploadTexels (tera_TileUpload.cpp)
@@ -2072,7 +2072,7 @@
 812bd1d0 gfx_sampler_info_default         # hr/renderer.cpp: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
 812bd260 gfx_buffer_alignment_get         # libs/src/gfx/gfx_Memory.cpp (nn::gfx::GetBufferAlignment): (device, GPU access flags) the largest alignment of the uses, nvnDeviceGetInteger for each use that the device sets
 812bd450 gfx_buffer_invalidate_cached     # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::InvalidateMappedRange): nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
-812bd720 vfx_noise_list_begin             # runtime/render_lists.c: begins the command buffer of vfx_curl_noise_staging's one-shot upload (its only caller), which submits and finishes it
+812bd720 vfx_noise_list_begin             # begins the command buffer of vfx_curl_noise_staging's one-shot upload (its only caller), which submits and finishes it
 812bd7f0 vfx_dispatch_compute             # hr/port/vfx/compute.cpp: nvnCommandBufferDispatchCompute on [cmd+0xd0]
 812bd810 gfx_draw_arrays                  # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx Draw(cmd, primitive, count, first): nvnCommandBufferDrawArrays
 812bd870 gfx_draw_arrays_instanced        # read for the vfx port scope: (cmd, g3d primitive, count, first, instances, base instance): nvnCommandBufferDrawArraysInstanced on [cmd+0xd0]
@@ -2724,7 +2724,7 @@
 834ac540 zstd_ddict_lookup                # work/assets/zstd.md: (decompressor, dictID) -> DDict, binary tree
 834bb6b0 draw_holder_finish               # libs/include/agl/agl_GameLayer.h: agl::FinishHolder, which libs calls (its GUEST_CALL); the game's own
 834bb770 cull_pass_mark                   # hr/port/foliage/cull_dispatch.h: (cmd, on) around cull_pass_calls_a when C+0x138 bit 7: sets cmd+0x183, calls [g_84cad8d8](cmd+0x188, n) unless [g_84ca2dd8] # ?
-834bb830 gfx_immediate_begin              # runtime/render_lists.c: locks the shared immediate command buffer (global+0x500, mutex +0x4e0) and begins it through agl_cmdbuf_begin
+834bb830 gfx_immediate_begin              # locks the shared immediate command buffer (global+0x500, mutex +0x4e0) and begins it through agl_cmdbuf_begin
 834bb8a0 draw_holder_wait  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 834bb9b0 agl_stage_barrier                # libs/include/agl/agl_DrawRecord.h agl::record::Barrier (holder, stages by value, GUEST_REPLACE): none for 0; else the low two bits, bit 2 as order indirect data, bit 3 as zcull invalidation, texture invalidation, L2 by the render manager's +0x9cc bit 1
 834bbc80 gpu_mem_block_set_up             # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::SetUp): (block, memory, size, pool) its memory +0x08, pool +0x10 and size +0x30; with a pool flag 8, the pool's range flushed (from its heap's storage, 0 without one) and the block linked at the head of the heap's list (+0x20, node at the list's +0x34, count +0x30); ubo_heap_block_alloc's allocator path

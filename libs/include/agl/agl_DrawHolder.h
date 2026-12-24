@@ -582,4 +582,7 @@ static_assert(NN_OFFSETOF(DrawHolder, rasterMode) == 0x184);
 static_assert(NN_OFFSETOF(DrawHolder, flags187) == 0x187);
 static_assert(NN_OFFSETOF(DrawHolder, nvnCommands) == 0x188);
 
+/// RenderManager::BeginImmediate as the game calls it
+GUEST_REPLACE(gfx_immediate_begin) void BeginImmediateList(DrawHolder& holder);
+
 }  // namespace agl

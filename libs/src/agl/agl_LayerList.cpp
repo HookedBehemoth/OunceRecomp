@@ -79,16 +79,11 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     cmd.AddControlMemory(list.pControlMemory, list.controlSize);
     cmd.AddCommandMemory(list.pCommandPool->GetNvnMemoryPool(), list.commandOffset, nn::util::Max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
-    if (info.pJobKey != nullptr) {
-        engine::NameJobList(info.pJobKey);
-    } else if (info.isHead) {
-        engine::NameHeadList();
-    } else if (info.isCompute) {
-        engine::NameComputeList();
-    } else {
-        engine::NameLayerList();
-    }
-    cmd.BeginRecording();
+    using Kind = nn::gfx::CommandListKind;
+    cmd.BeginRecording({
+        .kind = info.pPassKey != nullptr ? Kind::Job : info.isHead ? Kind::Head : info.isCompute ? Kind::Compute : Kind::Layer,
+        .pPassKey = info.pPassKey,
+    });
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
         cmd.SetMemoryCallback(engine::addresses.pLayerListMemoryCallback);
         cmd.SetMemoryCallbackData(&list);
@@ -243,7 +238,7 @@ u32 CommandList::EndRecordedCommands() {
     return commandUsed;
 }
 
-bool CommandList::BeginImmediate(const void* pLabel) {
+bool CommandList::BeginImmediate(const nn::gfx::CommandListInfo& info) {
     const bool hasControl = controlUsed != 0;
     commandUsed = 0;
     controlUsed = 0;
@@ -257,22 +252,19 @@ bool CommandList::BeginImmediate(const void* pLabel) {
     cmd.AddControlMemory(pControlMemory, controlSize);
     cmd.AddCommandMemory(pCommandPool->GetNvnMemoryPool(), commandOffset, nn::util::Max(commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
-    cmd.BeginRecording();
+    cmd.BeginRecording(info);
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
         cmd.SetMemoryCallback(engine::addresses.pLayerListMemoryCallback);
         cmd.SetMemoryCallbackData(this);
         if (NN_UTIL_HAS_ANY(flags, Flag::NoCommandCallback)) cmd.SetCommandMemoryCallbackEnabled(false);
     }
-    if (pLabel != nullptr) SetLabel(*this);
     flags = flags | Flag::Recording;
     return true;
 }
 
 bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
     SetMemory(memory, size, invalidate);
-    // (a load list's measuring copy, list_kinds.c's kind 5: a vertex list's, or ubo_view_block_templates_init's)
-    engine::NameLoadList(engine::LoadListKind::VertexListMeasure);
-    return BeginImmediate(nullptr);
+    return BeginImmediate({.loadKind = nn::gfx::LoadListKind::VertexListMeasure});
 }
 
 void CommandList::SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {

@@ -103,8 +103,7 @@ lyr::CommandList* BeginCopyList(DrawHolder& holder, bool mayTakeCopyList) {
         if (pCopyList != nullptr) {
             nn::os::LockMutex(&manager.copyListMutex);
             holder.SetList(pCopyList);
-            engine::NameImmediateList();
-            pCopyList->BeginImmediate(nullptr);
+            pCopyList->BeginImmediate({.kind = nn::gfx::CommandListKind::Immediate});
         }
     }
     if (pCopyList == nullptr) manager.BeginImmediate(holder);

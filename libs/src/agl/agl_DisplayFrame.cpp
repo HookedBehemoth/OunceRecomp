@@ -98,8 +98,7 @@ void PrimaryQueue::BeginPrimaryGate() {
     const u64 cmdOffset = static_cast<u64>(recordIndex) * primaryCommandSize;
     cmd.AddCommandMemory(pPrimaryCommandPool, cmdOffset, primaryCommandSize);
     cmd.AddControlMemory(pPrimaryControlMemory, primaryControlSize);
-    engine::NameGateList();
-    cmd.BeginRecording();
+    cmd.BeginRecording({.kind = nn::gfx::CommandListKind::Gate});
 
     NvnEventObject& event = GetRecordEvent();
     gfx.EventSignal(&event, kEventSignalCpu, 0u);
@@ -115,7 +114,7 @@ void PrimaryQueue::BeginPrimaryGate() {
         cmd.AddCommandMemory(pPrimaryCommandPool, cmdOffset + cmdUsed, primaryCommandSize - cmdUsed);
         cmd.AddControlMemory(static_cast<u8*>(pPrimaryControlMemory) + ctrlUsed, primaryControlSize - ctrlUsed);
         nn::gfx::Queue::SubmitCommands(pQueue, 1, &handle);
-        cmd.BeginRecording();
+        cmd.ContinueRecording();
     }
 
     cmd.SetSamplerPool(pPrimarySamplerPool);

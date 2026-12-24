@@ -72,8 +72,7 @@ void ShapeResource::BuildVertexLists() {
         pList->poolSerial = vertexListMemory.poolSerial;
         pList->pCommandPool = vertexListMemory.pPool;
         pList->memoryBlock = reinterpret_cast<u64>(vertexListMemory.pBlock);
-        engine::NameLoadList(engine::LoadListKind::VertexList);
-        if (pList->BeginImmediate(nullptr)) {
+        if (pList->BeginImmediate({.loadKind = nn::gfx::LoadListKind::VertexList})) {
             RecordVertexList(holder, slot);
             pList->EndRecordedCommands();
         }
@@ -97,8 +96,7 @@ u64 ShapeResource::BuildDrawLists(const agl::GPUMemAddress& memory, u64 size) {
             pList->poolSerial = memory.poolSerial;
             pList->pCommandPool = memory.pPool;
             pList->memoryBlock = reinterpret_cast<u64>(memory.pBlock);
-            engine::NameLoadList(engine::LoadListKind::DrawList);
-            if (pList->BeginImmediate(nullptr)) {
+            if (pList->BeginImmediate({.loadKind = nn::gfx::LoadListKind::DrawList})) {
                 DrawShapeLod(*this, holder, static_cast<s32>(lod), 1);
                 pList->EndRecordedCommands();
             }
@@ -129,8 +127,7 @@ u64 ShapeResource::CalcDrawListSize() const {
         const agl::lyr::LayerList& immediate = rm.GetImmediateList();
         // (shape_list_build_vertex_scratch inlined, named as a draw's measure)
         list.SetMemory(GetImmediateMemory(immediate), immediate.commandSize, true);
-        engine::NameLoadList(engine::LoadListKind::DrawListMeasure);
-        if (list.BeginImmediate(nullptr)) {
+        if (list.BeginImmediate({.loadKind = nn::gfx::LoadListKind::DrawListMeasure})) {
             DrawShapeLod(*this, holder, static_cast<s32>(lod), 1);
             list.EndRecordedCommands();
         }
@@ -228,8 +225,7 @@ ShapeResource::BindingCacheSize ShapeResource::CalcBindingCacheSize(s32 slot) co
     holder.SetList(&list);
     const agl::lyr::LayerList& immediate = rm.GetImmediateList();
     list.SetMemory(GetImmediateMemory(immediate), immediate.commandSize, true);
-    engine::NameLoadList(engine::LoadListKind::BindingCacheMeasure);
-    list.BeginImmediate(nullptr);
+    list.BeginImmediate({.loadKind = nn::gfx::LoadListKind::BindingCacheMeasure});
     MarkCallsLists(holder.pCommands);
     nn::gfx::CommandBuffer(holder.pCommands).CallCommands(1, &layout.unk168);
 
@@ -312,8 +308,7 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
 
         agl::DrawHolder holder;
         holder.SetList(&list);
-        engine::NameLoadList(engine::LoadListKind::InstanceList);
-        list.BeginImmediate(nullptr);
+        list.BeginImmediate({.loadKind = nn::gfx::LoadListKind::BindingCache});
         const agl::lyr::OwnControlList* pVertexList = pShape->slots[slot].pVertexList;
         if (pVertexList != nullptr && NN_UTIL_HAS_ANY(pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
             MarkCallsLists(holder.pCommands);

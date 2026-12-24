@@ -41,8 +41,6 @@ void hr_host_spine_texture_places(hr_texture_places *out);
 /* (the submits: spine_submit.cpp) */
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
-void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
-                              void *inline_arg);
 
 /* ---- what hrhost/ calls in the game's patches (C; hrhost/game_call.h CALL_HOST counts each call). The settings, the log
    and the runtime's own functions it calls directly (hos.h, settings.h, upscale.h; engine_Calls.h's hr_engine_*) */

@@ -14,7 +14,7 @@
     NVN_PROC(void, CommandBufferFinalize, (NvnCommandBufferObject* pCmd), pCmd) \
     NVN_PROC(void, CommandBufferAddControlMemory, (NvnCommandBufferObject* pCmd, void* pMemory, uint64_t size), pCmd, pMemory, size) \
     NVN_PROC(void, CommandBufferAddCommandMemory, (NvnCommandBufferObject* pCmd, NvnMemoryPoolObject* pPool, uint64_t offset, uint64_t size), pCmd, pPool, offset, size) \
-    NVN_PROC(void, CommandBufferBeginRecording, (NvnCommandBufferObject* pCmd), pCmd) \
+    NVN_PROC(void, CommandBufferBeginRecording, (NvnCommandBufferObject* pCmd, const struct gpu_list_info* pListInfo), pCmd, pListInfo) \
     NVN_PROC(uint64_t, CommandBufferEndRecording, (NvnCommandBufferObject* pCmd), pCmd) \
     NVN_PROC(uint64_t, CommandBufferGetControlMemoryUsed, (NvnCommandBufferObject* pCmd), pCmd) \
     NVN_PROC(uint64_t, CommandBufferGetCommandMemoryUsed, (NvnCommandBufferObject* pCmd), pCmd) \

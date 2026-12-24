@@ -253,10 +253,11 @@ void RenderManager::BeginImmediate(DrawHolder& holder) {
     nn::os::LockMutex(&immediateMutex);
     lyr::LayerList& list = GetImmediateList();
     holder.SetList(&list);
-    engine::NameImmediateList();
-    list.BeginImmediate(nullptr);
+    list.BeginImmediate({.kind = nn::gfx::CommandListKind::Immediate});
     holder.flags187 |= DrawHolder::Flag187_Finish;
 }
+
+void BeginImmediateList(DrawHolder& holder) { GetRenderManager().BeginImmediate(holder); }
 
 void RenderManager::InitializePool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) {
     nn::gfx::GetResourceBackend().MemoryPoolInitialize(pPool, pBuilder);

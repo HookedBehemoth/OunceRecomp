@@ -127,21 +127,6 @@ void InlinePass(int site, int nk, const uint64_t* ks, uint64_t drawctx) {
 
 extern "C" {
 
-int passes_recorder(uint64_t key) {
-    KeyNote(key);
-    g_stats.asked.fetch_add(1, std::memory_order_relaxed);
-    if (gpu_pass_known(key)) return 0;
-    g_stats.early.fetch_add(1, std::memory_order_relaxed);
-    static int on = -1;
-    if (on < 0) on = setting_bool(SET_DBG_CAPTURE);
-    if (on) {
-        hos_log("capture: recorder early return: key %#llx (bytes %#llx) at present %lld",
-                static_cast<unsigned long long>(key), static_cast<unsigned long long>(KeyHash(key)),
-                static_cast<long long>(hos_present_count));
-    }
-    return 1;
-}
-
 void ounce_passes_inline_job(uint64_t key, uint64_t drawctx) { InlinePass(0, KeyKnown(key), &key, drawctx); }
 
 void ounce_passes_inline_key(uint64_t key_copy, uint64_t drawctx) {
@@ -173,6 +158,22 @@ void passes_log(double frames) {
 }  // extern "C"
 
 namespace ounce {
+
+bool KnowsPass(const gsys::RenderPassKey& passKey) {
+    const uint64_t key = reinterpret_cast<uint64_t>(&passKey);
+    KeyNote(key);
+    g_stats.asked.fetch_add(1, std::memory_order_relaxed);
+    if (gpu_pass_known(key)) return true;
+    g_stats.early.fetch_add(1, std::memory_order_relaxed);
+    static int on = -1;
+    if (on < 0) on = setting_bool(SET_DBG_CAPTURE);
+    if (on) {
+        hos_log("capture: recorder early return: key %#llx (bytes %#llx) at present %lld",
+                static_cast<unsigned long long>(key), static_cast<unsigned long long>(KeyHash(key)),
+                static_cast<long long>(hos_present_count));
+    }
+    return false;
+}
 
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) {
     const uint64_t key = reinterpret_cast<uint64_t>(pKey);

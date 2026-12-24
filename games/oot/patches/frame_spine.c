@@ -17,7 +17,6 @@
 #include "../../../libs/include/nvn/nvn_ProcList.h"
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
-void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 
 /* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
@@ -359,7 +358,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x802f3ae0, 351, "the 2D layouts' draw"}, {0x81557ca0, 104, "ui_layer_draw"}, {0x81557e40, 339, "a layout's walk"}, {0x81558540, 178, "a layout's targets"},
     {0x81558810, 311, "a pane's draw"}, {0x81550720, 147, "ui_picture_draw"}, {0x8155cd80, 162, "ui_text_draw"}, {0x8154ee50, 86, "ui_capture_draw"},
     {0x807cd380, 150, "layer_lists_call"}, {0x8006cd60, 1275, "layer_list_record_post"}, {0x8006e160, 515, "layer_item_step"},
-    {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
+    {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},
     {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x806688c0, 445, "pass_job_caller"}, {0x8028a2a0, 338, "pass_key_draw"}, {0x8008fc00, 5733, "draw_material_bind"},
     {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
     {0x80293f10, 491, "exposure_pass_sum_a"}, {0x80294720, 567, "exposure_pass_sum_b"}, {0x802b69c0, 940, "exposure_pass_sum_c"},
@@ -402,12 +401,12 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80271420, 99, "ndsr_stage_pass"}, {0x83518ac0, 13, "ndsr_stage_pass_scaled"}, {0x802715b0, 300, "pass_smaa_output"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
-    {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
+    {0x800855a8, "libs' BindInheritedStorages"},
     {0x80670308, "libs' DisplaySettings"}, {0x806705f8, "libs' DisplaySettings"}, {0x8114c604, "libs' DisplaySettings"},
     {0x831f3fec, "libs' ApplyScale"}, {0x831f3efc, "libs' ChooseScale"}, {0x831f3f08, "libs' ChooseScale"}, {0x831f3200, "diagnosis only"},
     {0x80ea2f94, "libs' GetDisplaySize"}, {0x80ea2fa4, "libs' GetDisplaySize"}, {0x80ea2ffc, "libs' SetBaseResolution"},
     {0x80ea303c, "libs' SetBaseResolution"}, {0x80ea3044, "libs' SetBaseResolution"},
-    {0x80665578, "name_compute_list"}, {0x802a4824, "adjust_viewport"},
+    {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
     {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80271448, "libs' SmaaRenderer::DrawTo"}, {0x83518ad8, "libs' SmaaRenderer::DrawTo"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
@@ -508,10 +507,3 @@ static void note_other(const char *name) {
     if (n++ < 2) hos_log("frame spine: %s runs on this thread", name);
 }
 PATCH_AT(0x80083960, word(0xd503237f), before, none, spine_virtual_ran) { note_other("job_scheduler_virtual"); }
-
-/* render_job_record 0x80084de0, from eng_jobs.c's patch of it */
-void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range, uint64_t arg) {
-    static volatile int32_t n;
-    count_call(&n, "render_job_record");
-    hr_host_spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
-}

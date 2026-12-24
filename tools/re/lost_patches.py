@@ -26,7 +26,7 @@ PATCHES = "games/oot/patches/"
 IDS = "work/lost_patches_ids.json"
 PATCH = re.compile(r"^PATCH_(FUNC|AT_SITE|AT|NOP|WORD|SKIP)\((0x[0-9a-f]+),([^;{]*)", re.M)
 GAME_CALLS = ("frame_spine.c", "frame_spine_draw.c", "rt_slots.c", "mesh_system.c", "cull_lists.c")
-OWN_FILES = ("frame_spine.c", "frame_spine_draw.c", "eng_jobs.c")   # (their PATCH_FUNCs are the replacements)
+OWN_FILES = ("frame_spine.c", "frame_spine_draw.c")   # (their PATCH_FUNCs are the replacements)
 
 
 def read_patches():
@@ -57,7 +57,7 @@ def list_patches():
     game = recmd.Game("games/oot")
     patches = read_patches()
     spine = open(PATCHES + "frame_spine.c").read()
-    replaced = {p[3] for p in patches if p[2] == "FUNC" and re.search(r"spine\(\)|spine_render_job|spine_any\(\)", p[6])}
+    replaced = {p[3] for p in patches if p[2] == "FUNC" and re.search(r"spine\(\)|spine_any\(\)", p[6])}
     replaced |= {int(a, 16) for a in re.findall(r'\{(0x[0-9a-f]+), \d+, "', table(spine, "s_replaced[] = {"))}
     by_hand = {int(a, 16) for a in re.findall(r'\{(0x[0-9a-f]+), "', table(spine, "s_called_by_hand[] = {"))}
     kept = set()   # libs calls these as the game's

@@ -104,7 +104,7 @@ A layer is recorded only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h
 
 The drawing helpers are `agl::record` (`libs/src/agl/agl_DrawRecord.cpp`), patched in
 `games/oot/patches/frame_spine_draw.c`. Model draws: `gsys_RenderJob.h` is the render job and the pass drawn at once;
-`eng_jobs.c` (the job) and `frame_spine.c` (the pass) run it. The material bind is `gsys_MaterialBind.h`; the game's
+libs' declarations replace the game's functions. The material bind is `gsys_MaterialBind.h`; the game's
 own callers of `draw_material_bind` get it too.
 
 ## Patches inside replaced functions

@@ -16,9 +16,6 @@
 #include "gpu_recorder.h"
 #include "test_harness.h"
 
-void engine::NameGateList() {}
-void engine::NameHeadList() {}
-void engine::NameImmediateList() {}
 
 // The engine functions the tested units declare (not called here)
 void agl::ShaderProgram::Activate(JobHolder&) const {}

@@ -136,7 +136,7 @@ struct Seg {
 struct List {
     std::atomic<int32_t> refs{1};   // (its handle, each caller that calls it, each submission not run yet)
     gpu_list_info info{};
-    int32_t site = -1;   // (its return address's entry in the table of the 600-present line)
+    int32_t site = 0;   // (its kind's entry in the table of the 600-present line)
     uint32_t serial = 0;   // (its number among the run's lists: the verify capture's join of drawlog, blockdump and dump)
     mutable uint32_t logged = 0;   // (its draws and dispatches so far, drawn or skipped: the capture's draw number "dn")
     bool ended = false;

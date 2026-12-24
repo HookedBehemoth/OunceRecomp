@@ -531,7 +531,6 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
-    'src/ounce/ounce_RenderLists.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_TexturePlaces.cpp',
     'src/ounce/ounce_TransientPool.cpp',

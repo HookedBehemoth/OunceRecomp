@@ -6,7 +6,6 @@
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_FrameWhole.h"
 #include "ounce/ounce_Passes.h"
-#include "ounce/ounce_RenderLists.h"
 #include "ounce/ounce_TexturePlaces.h"
 #include "ounce/ounce_TransientPool.h"
 
@@ -24,12 +23,6 @@ s64 FrameEndTick(void* pGraphicsModule) { return static_cast<s64>(CALL_HOST(hr_h
 u32 WorkerIndex() { return CALL_HOST(hr_engine_worker_index); }
 void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
-void NameLayerList() { ounce::NameLayerList(); }
-void NameComputeList() { ounce::NameComputeList(); }
-void NameGateList() { ounce::NameGateList(); }
-void NameHeadList() { ounce::NameHeadList(); }
-void NameImmediateList() { ounce::NameImmediateList(); }
-void NameLoadList(u32 kind) { ounce::NameLoadList(kind); }
 void BeginPoolRole(PoolRole role, const char* pMaker) { ounce::BeginPoolRole(static_cast<u32>(role), pMaker); }
 void EndPoolRole() { ounce::EndPoolRole(); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(hr_host_adjust_viewport, pX, pY, pWidth, pHeight); }
@@ -52,7 +45,7 @@ f32 LocalShadowScale() { return CALL_HOST(hr_host_local_shadow_scale); }
 void CountStep(s32 step) { ounce::CountStep(step); }
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }
-void NameJobList(const void* pKeyRecord) { ounce::NameJobList(pKeyRecord); }
+bool KnowsPass(const gsys::RenderPassKey& key) { return ounce::KnowsPass(key); }
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
 void Fatal(const char* pMessage) { CALL_HOST(hr_engine_fatal, pMessage); }
 

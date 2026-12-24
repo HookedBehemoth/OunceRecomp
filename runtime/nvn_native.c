@@ -1694,8 +1694,8 @@ NV(nvnCommandBufferAddControlMemory) {
 NV(nvnCommandBufferGetControlMemoryUsed) { const nvn_cmd *o = CB(P(0)); RET(o->ctl_used < o->ctl_size ? o->ctl_used : o->ctl_size); }
 NV(nvnCommandBufferGetCommandMemoryUsed) { const nvn_cmd *o = CB(P(0)); RET(o->hw_used < o->game_size ? o->hw_used : o->game_size); }
 
-NV(nvnCommandBufferBeginRecording,
-   reads(x29, "the frame pointer kept with the list's info as a log label (runtime/render_lists.c gpu_classify)")) {
+/* (libs' second argument: what the list is, a gpu_list_info; NULL: as the last one of this command buffer) */
+NV(nvnCommandBufferBeginRecording) {
     nvn_cmd *o = CB(P(0));
     if (o->recording) hos_log("nvn: BeginRecording while recording");
     o->recording = 1;
@@ -1706,11 +1706,8 @@ NV(nvnCommandBufferBeginRecording,
         r->dl = NULL;
         gpu_list_released(dl);
     }
-    gpu_list_info info = {0};
-    gpu_classify(c, &info);
-    info.cmd = h2g(o);
-    if (info.kind == GPU_LIST_JOB && !game_job_list(c->x[0], &info.pass_key, &info.view)) info.pass_key = info.view = 0;
-    r->dl = gpu_list_begin(&info);
+    if (c->x[1]) memcpy(&o->list, P(1), sizeof o->list);
+    r->dl = gpu_list_begin(&o->list);
     o->hw_start = o->hw_used;
 }
 static uint64_t end_recording_direct(nvn_cmd *o) {

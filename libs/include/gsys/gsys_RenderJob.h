@@ -40,8 +40,9 @@ struct PassShapeDraw {
 static_assert(sizeof(PassShapeDraw) == 0x20);
 
 /// Records a job's part of a pass key's records into a command list of the recorder; the list joins the queue's lists of
-/// the key
-void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,
+/// the key. Nothing while the renderer does not know the formats of the pass's targets: the pass is then drawn where it is
+/// called (docs/direct/jobs.md)
+GUEST_REPLACE(render_job_record) void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,
                      JobPass& pass, const RenderJobRange& range, PassInlineArg* pInlineArg);
 
 /// Draws a pass key's records into the holder's command buffer

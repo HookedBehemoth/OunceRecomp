@@ -3,6 +3,7 @@
 #include "nn/os/os_Mutex.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
@@ -49,8 +50,8 @@ struct CommandList {
 
     /// Ends recording on its holder's command buffer, flushes if cached, and returns bytes used (f_80c4df80)
     GUEST_REPLACE(list_end_commands) u32 EndRecordedCommands();
-    /// Begins recording an immediate command buffer (agl_cmdbuf_begin)
-    GUEST_REPLACE(agl_cmdbuf_begin) bool BeginImmediate(const void* pLabel);
+    /// Begins recording a list of the kind on its holder's own command buffer, without a label
+    bool BeginImmediate(const nn::gfx::CommandListInfo& info);
     /// Begins recording into the bank's memory from its start, the size's low word (none without a pool), without a
     /// label; first, when asked, the CPU's cached copy of that memory is dropped if the pool is CPU-cached
     GUEST_REPLACE(shape_list_build_vertex_scratch) bool BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate);
@@ -238,7 +239,7 @@ struct ListRecorder {
         const void* pName = nullptr;
         s32 sortKey = 0;
         bool setsLabel = false;   // the list's name becomes the holder's label
-        const void* pJobKey = nullptr;   // a render job's list: its key record, for the profiler's name
+        const void* pPassKey = nullptr;   // a render job's list: its pass's key
         u32 kind = 0;             // not 0: CommandListFlag::Kind; 2, 3: the recording mode 1, 2
         bool isCompute = false;   // a compute list (DriverQueues::BeginList): no profiler name, other recording modes
         bool isHead = false;      // a head list of the queues (GPU_LIST_HEAD)

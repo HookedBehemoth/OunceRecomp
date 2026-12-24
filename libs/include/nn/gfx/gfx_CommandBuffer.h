@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Shader.h"
@@ -170,7 +171,10 @@ public:
     void FinalizeNative() const;
     void AddControlMemory(void* pMemory, u64 size) const;
     void AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size) const;
-    void BeginRecording() const;
+    /// Begins a list of the kind
+    void BeginRecording(const CommandListInfo& info) const;
+    /// Begins a list of the last one's kind: what follows a part submitted on its own
+    void ContinueRecording() const;
     u64 EndRecording() const;
     u64 GetControlMemoryUsed() const;
     u64 GetCommandMemoryUsed() const;

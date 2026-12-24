@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "nvn_api.h"
+#include "vk_list_api.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -125,8 +126,9 @@ typedef struct {
     uint64_t reserved_40;
     uint64_t ctl, ctl_size;               /* control memory the game gave (guest): a handle lives as long as it */
     uint64_t game_size;                   /* command memory the game gave (accounting only) */
-    uint64_t cmd_used, ctl_used, rec_start;
-    uint64_t hw_used, last_rec, hw_start; /* what the real driver would have used (the game sizes heaps from it) */
+    uint64_t cmd_used, ctl_used;
+    gpu_list_info list;                   /* what the open list is, or the last one was */
+    uint64_t hw_used, hw_start;           /* what the real driver would have used (the game sizes heaps from it) */
 } nvn_cmd;
 _Static_assert(offsetof(nvn_cmd, guest_flags) == 0x10, "NVN inline dirty flag");
 _Static_assert(offsetof(nvn_cmd, inline_cur) == 0x20 && offsetof(nvn_cmd, inline_end) == 0x28, "NVN inline fast path");

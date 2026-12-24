@@ -20,7 +20,7 @@ missing fact comes from the engine code that has it: libs' code, or a hook on th
 |---|---|
 | which pass a render job belongs to | the job recorder's pass key ([render jobs](jobs.md)) |
 | the job's target formats | a table keyed by the pass key, filled where the layer lists call their jobs (`renderer/vk_pass.cpp`) |
-| what kind of list a recording is | the caller of `BeginRecording` |
+| what kind of list a recording is | libs, where it begins the recording (`nn::gfx::CommandListInfo`) |
 | final deferred texture handles | a copy at the guest's submit |
 | whether a texture's image exists | the texture loader hooks and libs' render-target allocator, at registration |
 | report values | the GPU, written to guest memory |
@@ -29,7 +29,7 @@ When a command needs something NVN does not carry, take it from the engine code 
 
 ## What a command list becomes
 
-The kind of a list is decided at `BeginRecording` from its caller (`GPU_LIST_*` in `vk_list_api.h`).
+Who begins a list says its kind (`nn::gfx::CommandListKind`, the renderer's `GPU_LIST_*` in `vk_list_api.h`).
 
 | NVN list | About this many a frame | Becomes |
 |---|---|---|
@@ -42,9 +42,8 @@ The kind of a list is decided at `BeginRecording` from its caller (`GPU_LIST_*` 
 
 A packet runs where a list calls it. A packet the game submits by itself runs where it is submitted, as NVN runs a
 submitted list: at its first submission its ops are recorded into an immediate list, kept for its next submissions.
-A game needs no list kinds to show a picture; naming them in its patches is a speed improvement. The statistics line
-counts the packets submitted by themselves, and the log names each begin site once, so you can see what is left to
-classify. When a shared engine function begins lists for several callers, each caller names the kind at its own call.
+The statistics line counts the packets submitted by themselves, and the log names each kind once. What a list records
+after a part of it was submitted (`CommandBuffer::ContinueRecording`) has the kind of that part.
 
 The packet expander is the only interpreter, and it runs on the calling thread at record time.
 

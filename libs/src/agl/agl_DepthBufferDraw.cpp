@@ -14,7 +14,6 @@
 #include "engine/engine_Deviation.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "ounce/ounce_RenderLists.h"
 
 namespace agl {
 
@@ -486,14 +485,8 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
 }
 
 void DepthBufferDraw::DispatchNearestFromItem(DrawHolder& holder, bool readsTable, bool isZPrePass) {
-    // DEVIATION(job-work-kept): a render job cannot dispatch; libs' jobs keep it for the list that calls them, and in a
-    // job the game records it is dropped (nothing places it)
+    // DEVIATION(job-work-kept): a render job cannot dispatch: it is kept for the list that calls the job
     if (JobWork::KeepGridDispatch(holder.pCommands, *this, isZPrePass, readsTable)) return;
-    const u64 jobCommands = eng_jobs_current(nullptr);
-    if (jobCommands != 0 && jobCommands == reinterpret_cast<uintptr_t>(holder.pCommands)) {
-        OUNCE_DEVIATION(job-work-kept);
-        return;
-    }
     DispatchNearest(holder, isZPrePass, readsTable);
 }
 

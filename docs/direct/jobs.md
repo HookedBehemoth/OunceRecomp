@@ -21,13 +21,13 @@ its pass even allocates its targets. Everything on this page follows from that.
 - **Formats come from a table keyed by that pointer.** The table is written where the layer lists call their jobs,
   from the targets the list has set. A job reads it when it begins.
 - **A miss draws the pass inline.** When the table does not know the key (a key's first frame, or after a settings
-  change), the recorder hook returns at entry, as the game's own early return does. The layer list then finds no job
+  change), the recorder returns at entry, as the game's own early return does. The layer list then finds no job
   and records the pass itself through the game's inline path, on its own thread. The next frame records jobs. No job is
   ever recorded against a guessed format.
 
-Code: `games/oot/patches/eng_jobs.c` replaces the recorder and runs libs' (`libs/src/gsys/gsys_RenderJob.cpp`);
-`libs/src/ounce/ounce_Passes.cpp` has the miss and the inline path (`passes_recorder`), `libs/src/ounce/ounce_RenderLists.cpp`
-the job lists' tracking, and `renderer/vk_pass.cpp` the format table (`key_put`). Log lines: "direct patch passes" and
+Code: `gsys::RecordRenderJob` (`libs/src/gsys/gsys_RenderJob.cpp`) is the recorder and gives its list the key's address;
+`libs/src/ounce/ounce_Passes.cpp` has the miss (`KnowsPass`) and the inline path, and `renderer/vk_pass.cpp` the format
+table (`key_put`). Log lines: "direct patch passes" and
 the back end's "jobs a frame" line.
 
 ## What a job inherits
@@ -50,7 +50,7 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
 A few jobs record work that a rendering secondary cannot hold: event waits, barriers and the occlusion-grid dispatch.
 That work is kept out of the job and recorded on the layer list that calls the job: by `agl::JobWork`
 (`libs/include/agl/agl_JobWork.h`), the occlusion grid's dispatch too, from the game's item callback
-(`agl::DepthBufferDraw::DispatchNearestFromItem`, `job_occlusion_grid_dispatch`; dropped in a job the game records):
+(`agl::DepthBufferDraw::DispatchNearestFromItem`, `job_occlusion_grid_dispatch`):
 
 | Work | Where it goes |
 |---|---|

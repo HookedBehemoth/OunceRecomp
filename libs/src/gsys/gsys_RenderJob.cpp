@@ -1148,6 +1148,7 @@ void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32
 
 void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,
                      JobPass& pass, const RenderJobRange& range, PassInlineArg* pInlineArg) {
+    if (!engine::KnowsPass(key)) return;
     if (queue.recordCount < 1 || (queue.presentMask & key.itemMask) == 0) return;
     if ((pass.flags & RmViewRecord::Flag_NoJobs) != 0) return;
 
@@ -1158,7 +1159,7 @@ void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::List
     info.pName = recordKey.pName;
     info.sortKey = range.start;
     info.setsLabel = true;
-    info.pJobKey = &keyRecord;
+    info.pPassKey = &key;
     const s32 taken = recorder.Begin(holder, info);
     SetKeyViewport(recordKey, holder);
     BindInheritedStorages(pass, holder);

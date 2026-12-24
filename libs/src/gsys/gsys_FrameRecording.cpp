@@ -7,6 +7,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SystemTask.h"
 #include "nn/os/os_Atomic.h"
@@ -41,7 +42,8 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
         RenderJobEntry& entry = pipeline.pEntries[entryIndex < pipeline.entryLimit ? entryIndex : 0u];
         PassInlineArg arg = {};
         agl::DrawHolder holder;
-        RecordRenderJobInGame(entry.pQueue, holder, pipeline.jobList, entry.pKey, entry.pPass, &entry.range, &arg);
+        RecordRenderJob(*entry.pQueue, holder, *pipeline.pJobRecorder, *entry.pKey,
+                        *static_cast<JobPass*>(const_cast<void*>(entry.pPass)), {entry.range.start, entry.range.count}, &arg);
         if (pipeline.pObject32f8 != nullptr) ReportRenderJob(pipeline.pObject32f8, &arg);
         index = Take(pipeline.runCounter);
         nn::os::YieldThread();

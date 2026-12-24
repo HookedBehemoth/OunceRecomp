@@ -4,6 +4,7 @@
 #include "nn/types.h"
 
 namespace gsys {
+struct RenderPassKey;
 struct SystemTask;
 }
 
@@ -28,21 +29,6 @@ GUEST_CALL(std_cxx_atomic_notify_all) void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
-void NameLayerList();
-void NameComputeList();
-void NameGateList();
-void NameHeadList();
-void NameImmediateList();
-void NameLoadList(u32 kind);   // a list the game records once at load: LoadListKind
-// The load lists' kinds (the renderer's names of them, as list_kinds.c gives the game's)
-namespace LoadListKind {
-constexpr u32 VertexList = 1;          // a shape slot's vertex list (ShapeResource::BuildVertexLists)
-constexpr u32 DrawList = 2;            // a shape LOD's draw (ShapeResource::BuildDrawLists)
-constexpr u32 InstanceList = 3;        // a per-instance shape list (shape_list_build_instance)
-constexpr u32 BindingCacheMeasure = 4; // a slot's binding cache measured (ShapeResource::CalcBindingCacheSize)
-constexpr u32 VertexListMeasure = 5;   // a vertex list measured (agl::lyr::CommandList::BeginInMemory)
-constexpr u32 DrawListMeasure = 6;     // a LOD's draw measured (ShapeResource::CalcDrawListSize)
-}  // namespace LoadListKind
 // The role of the memory pools made until EndPoolRole (the renderer's nvn_pool_role.h: what it backs a pool with)
 enum class PoolRole : u32 {
     Shared,   // the CPU and the GPU both write or read it
@@ -71,7 +57,7 @@ void CountStep(s32 step);
 enum class VfxCount : s32 { EmitterSetCreated, EmitterSetDrawn, RendererDrawn, ParticlesDrawn, StripesDrawn, ComputeQueued };
 void CountVfx(VfxCount count, s64 amount = 1, const char* pEffect = nullptr);   // pEffect: the emitter set's name
 void DeviationRan(const char* pId);   // the first time a path tagged OUNCE_DEVIATION runs (engine_Deviation.h)
-void NameJobList(const void* pKeyRecord);
+bool KnowsPass(const gsys::RenderPassKey& key);   // the renderer knows the targets' formats of the pass of the key (docs/direct/jobs.md)
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass);
 void Fatal(const char* pMessage);
 

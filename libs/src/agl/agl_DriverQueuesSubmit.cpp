@@ -127,7 +127,7 @@ void DriverQueues::Submit(DrawHolder& holder, bool flushes, bool finishes) {
     const u64 handle = cmd.EndRecording();
     queues[holder.jobKind].Submit(1, &handle, flushes, finishes);
     holder.pCommands->reserved[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
-    cmd.BeginRecording();
+    cmd.ContinueRecording();
 }
 
 void DriverQueues::SubmitWaiting() {

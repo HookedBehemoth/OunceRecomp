@@ -73,13 +73,6 @@ void hr_host_spine_setup(const spine_addresses* addresses) {
 void hr_host_spine_record_frame(uint32_t parts) {
     gsys::RecordFrame(parts);
 }
-void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass, const void* range,
-                              void* inline_arg) {
-    gsys::RecordRenderJob(*static_cast<gsys::RenderQueue*>(queue), *static_cast<agl::DrawHolder*>(holder),
-                          *static_cast<agl::lyr::ListRecorder*>(pool), *static_cast<const gsys::RenderPassKey*>(key),
-                          *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
-                          static_cast<gsys::PassInlineArg*>(inline_arg));
-}
 void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
 }

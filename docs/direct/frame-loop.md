@@ -116,6 +116,6 @@ tasks on the BaseProc executors; see [Havok](havok.md).
 | a frame | entry of `frame_global_step` |
 | the frame's CPU work ends | the gate signal at the end of `DisplayFrame::EndWaitAndGate` |
 | a job stage | entry and return of `job_graph_run_and_join` on the main thread |
-| one render job | `render_job_record` (replaced by `games/oot/patches/eng_jobs.c`, which runs libs' recorder) |
+| one render job | `render_job_record` (libs' `gsys::RecordRenderJob`) |
 | present wait and acquire | `DisplayFrame::WaitPresentAcquire` |
 | present | `DisplayFrame::SubmitPresent` on the Presentation Thread |
