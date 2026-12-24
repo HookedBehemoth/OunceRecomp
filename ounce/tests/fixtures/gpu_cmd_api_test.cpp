@@ -115,7 +115,7 @@ int main() {
     gpu_set_scissor(&direct, 10, 20, 300, 400);
     gpu_bind_uniform_buffer(&direct, 0, 2, 0x50000000ull, 256);
     gpu_draw_elements(&direct, 4, 1, 36, 0, 0, 1, 0x60000000ull);
-    gpu_signal_event(&direct, 0x70000000ull, 0, 42);
+    gpu_signal_event(&direct, 0x70000000ull, 0, 0, 0, 42);
     gpu_dispatch_compute(&direct, 8, 4, 1);
     gpu_barrier(&direct, 0xff);
     assert(direct.pkt.empty());
