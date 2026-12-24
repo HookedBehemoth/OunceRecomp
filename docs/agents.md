@@ -7,13 +7,21 @@ you read early stays in your context for the whole task.
 ## Rules
 
 - Build, run and test with `--exclusive`: `ounce build <game> --exclusive`, `ounce run <game> --headless --seconds N
-  --exclusive`, `ounce test <game> --exclusive`. It waits for its turn, and says who holds the PC every 30 seconds.
+  --exclusive`, `ounce test <game> --exclusive`. It waits for its turn, first come, first served, and says who holds the
+  PC and who is ahead every 30 seconds.
+- Never sleep or poll. Start a long command once with the Bash tool's `run_in_background`; the harness wakes you when it
+  exits. Until then do other work, or end your turn. No `sleep`, no `pgrep` loop, no reading its output again and again;
+  steps that follow each other go in one background command. A hook (`.claude/hooks/no_polling.py`) refuses the rest.
+- Ask clangd, not grep, about C++: [Read our code](#read-our-code).
+- Find a crash or a wrong value with `ounce debug` ([debugging.md](debugging.md)) before you add a log line. Log for
+  what a stop would change (timing, threads) or what must be counted over many frames, and take the lines out before
+  you commit.
 - Never wrap `ounce` in `flock` or `systemd-run`. `--exclusive` takes the lock itself, and an `--exclusive` build runs in
   a memory-capped scope (`limits.build_mem`, or `--mem <size>`). An `ounce` started under an outer `flock` of the lock
   stops with an error instead of waiting for ever. Run no CPU or GPU load of your own outside the lock.
 - The lock hands out the PC in two ways. A build, a benchmark (`run --bench`, `profile`), the recording of golden runs
   and a test that must run alone (`alone = true` in `tests.toml`) take the whole PC. Other game runs (`run`, `test`,
-  `twin`, `coverage`) take one of two run slots (`limits.run_slots`). Before it starts, a run also waits until the
+  `twin`, `coverage`) take one of two run slots (`limits.run_slots`), as does `debug`. Before it starts, a run also waits until the
   memory it needs is free: its test's golden peak RSS plus `limits.run_mem_margin_gb` (2), or `limits.run_mem_gb` (8).
 - Run games headless and muted (`--headless`), with a time limit (`--seconds`), and read the verdict of `ounce test`,
   not the log.
@@ -68,6 +76,23 @@ ounce build oot --coverage --exclusive
 ounce coverage oot --exclusive     # every test's nvn_calls.tsv
 ounce nvn oot --write              # rewrites nvn-ownership.tsv only; then ounce nvn oot prints the sections' totals
 ```
+
+## Read our code
+
+The `LSP` tool asks clangd, which reads the build's own flags (`.clangd`, `work/renderer/compile_commands.json`: there
+after the worktree's first `ounce build`). Load it with ToolSearch (`select:LSP`) if it is not among your tools.
+
+| You want | Operation |
+|---|---|
+| where a class or function is, by name | `workspaceSymbol` |
+| a signature, a type, its comment | `hover` |
+| a header's classes, fields and methods | `documentSymbol` |
+| the definition | `goToDefinition` |
+| who uses it, who calls it | `findReferences`, `incomingCalls` |
+
+Then `Read` only the lines you need. The first question in a worktree starts clangd's index: until it is done,
+references can be missing. Use `rg` for what clangd does not know: labels, guest addresses, comments, TSVs, shaders. The
+game's code is `tools/re/re`'s.
 
 ## Port a game function
 
@@ -182,6 +207,8 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Read game code | `tools/re/re --game oot <dec, fn, asm, callers, tree, xref, field> ...` |
 | Run a scene | `ounce run oot --headless --seconds N --exclusive [--set k=v]...` (`input.scenario=<file>`, `fs.overlay=<dir>`) |
 | Test | `ounce test oot --name <test> --exclusive` |
+| Stop at a function or a crash, look at the state | `ounce debug oot --name <test> --break <function> --ex <gdb command> --exclusive` |
+| Find a definition, a signature, the callers in our C++ | the `LSP` tool ([Read our code](#read-our-code)) |
 | Compare a port with the game | `ounce build oot --twin`; `ounce twin oot --name <test> --only <labels>` |
 | Compare the frames with a stored reference build's | `ounce check oot [--ref <commit>] --exclusive` |
 | Compare what a port's calls leave, when the twin can't run the body | `ounce statecmp oot --label <label> --ref <commit> --test <test> --dump <root>:<size or class> [--follow D:S]` |
@@ -199,6 +226,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | use a boundary form beyond the examples in libs/README.md, or the lift refuses one | [boundary.md](boundary.md) |
 | run a twin, or it reports a difference | [twin.md](twin.md) |
 | compare frames or chase a draw | [dlist.md](dlist.md) |
+| chase a crash, a wrong value or who writes a field | [debugging.md](debugging.md) |
 | need coverage beyond the `tests` column | [ports.md](ports.md) |
 | port a function that calls NVN | `ounce nvn oot --section <X>` (your section's functions, their callers, tests and notes; the letters are in [nvn-ownership.md](graphics/seam/nvn-ownership.md#the-sections)) and your subsystem's [libs/docs](../libs/docs/README.md) page; [gpu-memory.md](graphics/seam/gpu-memory.md) or [frame-spine.md](graphics/seam/frame-spine.md) only for the memory or frame facts they point to |
 | work on the lifter or the builder | [lifter-build.md](lifter-build.md) |

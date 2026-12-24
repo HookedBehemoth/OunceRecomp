@@ -1,0 +1,3 @@
+# The compile database is in the renderer's Meson build (ounce build <game>), where clangd does not look by itself.
+CompileFlags:
+  CompilationDatabase: work/renderer

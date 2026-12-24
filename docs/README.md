@@ -14,6 +14,8 @@ new to the code.
 
 - [Test OunceRecomp](testing.md): the game-free checks, headless runs (`ounce run --headless`), the smoke test
   (`ounce test`), benchmarks, recordings and profiles.
+- [Debug the game](debugging.md): `ounce debug`, a scene under gdb without a person at it: breakpoints, watchpoints,
+  crashes; libs' tests under the sanitizers.
 - [Continuous integration](ci.md): the GitHub workflows, their caches, the lift profile (`ounce tool lift-stats`)
   and how to set it up.
 - [Settings](switches.md): how settings are given and kept, the common ones, debug aids, and the log format.
