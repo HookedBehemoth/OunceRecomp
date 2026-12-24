@@ -1,0 +1,7 @@
+// The display-list viewer's view of a texture whose format reads as signed integers (SINT formats) (dlist_view.glsl).
+// Regenerate the header: glslangValidator -V --target-env vulkan1.3 --vn dlist_view_i_spv -o dlist_view_i_spv.h dlist_view_i.comp
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#define SAMPLER isampler2D
+#define BITS(v) (v)
+#include "dlist_view.glsl"

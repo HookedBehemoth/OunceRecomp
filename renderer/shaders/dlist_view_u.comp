@@ -1,0 +1,7 @@
+// The display-list viewer's view of a texture whose format reads as unsigned integers (UINT formats, a stencil view) (dlist_view.glsl).
+// Regenerate the header: glslangValidator -V --target-env vulkan1.3 --vn dlist_view_u_spv -o dlist_view_u_spv.h dlist_view_u.comp
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#define SAMPLER usampler2D
+#define BITS(v) (v)
+#include "dlist_view.glsl"

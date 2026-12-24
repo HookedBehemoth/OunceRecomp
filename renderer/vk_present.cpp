@@ -635,7 +635,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
         b.dstOffsets[1] = {(int)(rect.x + rect.w), (int)(rect.y + rect.h), 1};
         vkCmdBlitImage(f.cmd, src->image, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
     }
-    if (dlview_frozen() && (dev.offscreen ? offscreen_panel : swap_panel)) overlay_draw(f.cmd, dst, format, extent);   // (the viewer's panel)
+    if (dlview_frozen() && (dev.offscreen ? offscreen_panel : swap_panel)) overlay_draw(f.cmd, dst, format, extent, (uint32_t)(&f - frames));   // (the viewer's panel)
     fault_present_note((uint64_t)number, src && from.w && from.h && rect.w && rect.h ? (uint64_t)src->image : 0, src ? src->width : 0,
                        src ? src->height : 0, (uint64_t)dst);   // (HOOKSHOT_GPU_FAULT: what this present reads)
     if (shot || map) shot_record(f, dst);

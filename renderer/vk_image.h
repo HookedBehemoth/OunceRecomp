@@ -31,6 +31,7 @@ FormatInfo vk_format(int nvn_format);
 bool nvn_astc(int nvn_format);   // (its image is BC7, the game's bytes ASTC: they never go into it)
 bool is_depth_format(VkFormat f);
 bool has_stencil(VkFormat f);
+const char* format_name(VkFormat f);   // (without VK_FORMAT_: R16G16B16A16_SFLOAT)
 int nvn_block_size(int format, int* bw, int* bh);
 
 struct Image {

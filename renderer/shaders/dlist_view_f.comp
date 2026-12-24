@@ -1,0 +1,7 @@
+// The display-list viewer's view of a texture whose format reads as floats (a depth view, float, unorm, snorm and sRGB formats) (dlist_view.glsl).
+// Regenerate the header: glslangValidator -V --target-env vulkan1.3 --vn dlist_view_f_spv -o dlist_view_f_spv.h dlist_view_f.comp
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#define SAMPLER sampler2D
+#define BITS(v) floatBitsToUint(v)
+#include "dlist_view.glsl"

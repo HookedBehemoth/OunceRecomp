@@ -476,10 +476,13 @@ each present while the game's other threads wait on it. The frame's file is writ
   `?<text>[+k|-k]` is the first draw whose row or state (program, textures by name, render targets, viewport,
   issuer) holds the text, lowercased, k commands on or back. Mutes add `?<text>` (every such draw), `<pick>..<pick>`
   (a range) and `^<pick>` (the list that command is in: a subtree), besides `#n`, `a-b`, `l<serial>` and `s<i>`.
-- **Scripted.** `+<k>` applies the step, mutes and highlight from the k-th present held on, so one run shows the frame
-  whole and then changed. `x<n>` closes the viewer at the n-th present held: the game goes on from where it stood. Each change logs `dlist view: present P: ... N commands not run: #a-#b ...`.
+- **Scripted.** `+<k>` applies the settings (the step, mutes, highlight, and the view's) from the k-th present held on, so
+  one run shows the frame whole and then changed. `x<n>` closes the viewer at the n-th present held: the game goes on
+  from where it stood. Each change logs `dlist view: present P: ... N commands not run: #a-#b ...`.
+- **Queues.** A replay's compute lists run on the async-compute queue, and the panel reads the frame's images on the
+  graphics queue, so the viewer waits for each replay before its present, and for the present before the next replay.
 - **Off** costs one relaxed load a present (`dlview_armed`) and one in `present_run` (`dlview_frozen`); the capture
-  costs what `debug.dlist` does, for one frame.
+  costs what `debug.dlist` does, for one frame. Closing the viewer frees the view's images and copies.
 
 ### The panel (renderer/vk_overlay.cpp)
 
@@ -501,10 +504,39 @@ it; the offscreen image only when `debug.dlist_view` is set), so headless shots 
   in pixels) while the viewer is open, and does not capture the mouse then. The game stands still meanwhile.
 - The backend's texture uploads (the font) submit on the queue at once: under `dev.queue_mu`.
 
+### The view: any texture at the step
+
+Right of the tree the panel shows one texture the frame writes or reads, as it is at the step. When the hold starts the log
+names every target, `t<k>` in the order of their first write, with its size, format, first writer and writers' numbers.
+
+- **Picker** (`debug.dlist_target`): the list or the thumbnails along the foot pin a target; the thumbnails in the
+  selection's state pin what a command writes or its stages read. The setting takes `t<k>` or `<k>`, `@<pick>[:<k>]`
+  (the k-th image that command writes, colour targets first), or a text the target's name holds. Each mip level and
+  layer written is its own target. A tree checkbox leaves only the commands that write the view's image, and the arrows
+  beside it step from one to the next.
+- **Follow** (`debug.dlist_follow=1`): with nothing pinned, the view shows the first image the selected (else the step's)
+  command writes. The setting selects the highlighted command, else the step's.
+- **Before, after, diff** (`debug.dlist_diff=1|before`): the image as it was before the step's command (whole frame:
+  before the image's last writer), or the pixels that command changed tinted magenta, with their count and box (logged
+  too). The before image is a copy made after a replay cut just before the command. The highlight is off meanwhile.
+- **Scaling** (`debug.dlist_show`, a comma list, for the first image the view shows): a value range `<lo>:<hi>` to
+  black..white, `auto` (the image's own range, logged; negative values count as 0), `ev<n>` (exposure), the
+  channels (`rgba` letters; one alone shows as grey), `stencil`, `srgb` or `linear`, `zoom<n>@<x>:<y>`. In the panel, the
+  wheel zooms, a drag pans, `fit` shows it whole.
+- **Pixel history** (a click, or `debug.dlist_pixel=<x>,<y>`): the last command up to the step that changed that pixel.
+  The image's writers (and the lists not captured, which may write it) are tried from the last back, each by a replay
+  cut just before it, for up to 50 ms a present, until the pixel's bytes differ. It finds a change of the value: a draw
+  that wrote the same bytes is passed over. A hit is tried again, with the command and without it, since what a replay
+  cannot put back (above) drifts; such a pixel can still get a wrong answer.
+- Not shown: multisampled and 3D images. A block-compressed texture has no pixel history.
+
 ```sh
 ounce run oot --headless --seconds 32 --shots 60 --exclusive --name dv_step --set fs.overlay=<kokiri_outdoor overlay> \
   --set debug.dlist_view=1200+120 --set debug.dlist_step=?teeth_child+40     # shots from 1320 on: the main pass to #n
   --set debug.dlist_hl=?teeth_child-1                                         # Link's tunic in magenta
   --set debug.dlist_mute=?teeth_child-7..?teeth_child+6                       # Link's main-pass draws: his depth only
   --set debug.dlist_mute=^?teeth_child                                        # the list holding his draws
+  --set debug.dlist_follow=1 --set debug.dlist_diff=1                         # what #n changed in its target
+  --set debug.dlist_target=depth --set debug.dlist_show=0.9:1                 # the first depth target, scaled
+  --set debug.dlist_follow=1 --set debug.dlist_pixel=960,540                  # who last changed that pixel
 ```

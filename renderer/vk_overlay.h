@@ -8,9 +8,12 @@
 namespace hsd {
 
 /// (present_run, after the blit) the panel drawn into the presented image, which is in TRANSFER_DST layout before and
-/// after (it needs COLOR_ATTACHMENT usage)
-void overlay_draw(VkCommandBuffer cb, VkImage image, VkFormat format, VkExtent2D extent);
+/// after (it needs COLOR_ATTACHMENT usage); slot: the present's frame (0..2), whose fence has passed: the view's readout
+/// and descriptors of the present three before it are free
+void overlay_draw(VkCommandBuffer cb, VkImage image, VkFormat format, VkExtent2D extent, uint32_t slot);
 /// (present_run's images made again: a swapchain, a resized offscreen image; the device idle) their views dropped
 void overlay_forget();
+/// (the viewer closing; the device idle) the view's images freed and the frame's tree let go
+void overlay_close();
 
 }  // namespace hsd
