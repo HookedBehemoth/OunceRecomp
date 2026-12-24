@@ -1,13 +1,16 @@
 /* Direct, typed Vulkan command recording: renderer/api/gpu_cmd_api.h's gpu_* functions.
-   Stage 2 single-pass recording: every per-frame NVN command calls straight into its typed Vulkan recorder on the
-   calling thread with zero NOP_* serialization/decoding. Compact typed replay packets are used strictly for
-   pre-recorded load-time lists (l->packet) expanded into callers at gpu_list_call. */
+   A command of a per-frame list records its Vulkan commands on the calling thread. A load-time list (l->packet) keeps
+   typed packets instead, expanded into its callers at gpu_list_call. */
 #include "gpu_cmd_api.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <unordered_set>
 
+#include "host.h"
 #include "os.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
@@ -239,6 +242,52 @@ struct CmdScope {
     if (!l) { list_bad_op(); return; }                \
     const CmdScope cmd_scope_(l, (KIND))
 
+// ---- What a caller may ask ----
+
+/// n of a thing from first on, of the `limit` a list has
+void check_range(const char* what, int first, int n, int limit) {
+    if (first < 0 || n < 0 || first + n > limit) hos_fatal(nullptr, "%s %d+%d, of %d", what, first, n, limit);
+}
+void check_handles(int n) {
+    if (n < 0 || n > 32) hos_fatal(nullptr, "bind of %d handles", n);
+}
+
+/// debug.lognvn: a command's first calls logged, then every so many
+bool log_now(std::atomic<int64_t>& calls, int64_t first, int64_t every, int64_t& n) {
+    static const bool on = dbg_log(SET_DBG_LOGNVN);
+    n = calls.fetch_add(1, std::memory_order_relaxed) + 1;
+    return on && (n <= first || n % every == 0);
+}
+
+// Lists keep textures by pointer to an immutable copy: the caller may finalize or reuse a texture object after recording,
+// before the submit. One copy a content (the object with its serial left out): the engine initializes its transient
+// targets again every frame, the same texture under a new serial. Copies live for the session (~100 bytes each)
+struct TexHash {
+    size_t operator()(const nvn_tex& t) const {   // (FNV-1a over the object, its serial as 0)
+        nvn_tex k = t;
+        k.serial = 0;
+        const auto* p = reinterpret_cast<const uint8_t*>(&k);
+        uint64_t h = 0xcbf29ce484222325ull;
+        for (size_t i = 0; i < sizeof k; i++) h = (h ^ p[i]) * 0x100000001b3ull;
+        return (size_t)(h ^ h >> 32);
+    }
+};
+struct TexSame {
+    bool operator()(const nvn_tex& a, const nvn_tex& b) const {
+        nvn_tex x = a, y = b;
+        x.serial = y.serial = 0;
+        return !std::memcmp(&x, &y, sizeof x);
+    }
+};
+const nvn_tex* kept(const nvn_tex* t) {
+    if (!t) return nullptr;
+    if (!t->serial) hos_fatal(nullptr, "a command names an uninitialized texture object %p", (const void*)t);
+    static std::mutex mu;
+    static auto& copies = *new std::unordered_set<nvn_tex, TexHash, TexSame>;   // (never destroyed: threads record until the end)
+    std::lock_guard lk(mu);
+    return &*copies.insert(*t).first;
+}
+
 }  // namespace
 }  // namespace hsd
 
@@ -248,12 +297,22 @@ using namespace hsd;
 
 void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
+    static std::atomic<int64_t> calls;
+    int64_t n;
+    if (log_now(calls, 40, 5000, n)) logf("nvn: SignalEvent #%lld: event %#llx mode %u value %u", (long long)n, (unsigned long long)gpu, mode, value);
     if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{gpu, mode, value, location, flags}); if (l->packet) return; }
     exec_signal_event(l, gpu, mode, location, flags, value);
 }
 
 void gpu_wait_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
+    static std::atomic<int64_t> calls;
+    int64_t n;
+    if (log_now(calls, 40, 5000, n)) {
+        uint32_t now = 0;
+        nvn_gpu_read(gpu, &now, 4);
+        logf("nvn: WaitEvent #%lld: event %#llx mode %u value %u (now %u)", (long long)n, (unsigned long long)gpu, mode, value, now);
+    }
     if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{gpu, mode, value, 0, 0}); if (l->packet) return; }
     exec_wait_event(l, gpu, mode, value);
 }
@@ -266,6 +325,9 @@ void gpu_barrier(void* list, uint32_t bits) {
 
 void gpu_report_counter(void* list, uint64_t type, uint64_t addr) {
     CMD_ENTER(list, CMD_REPORT_COUNTER);
+    static std::atomic<uint64_t> seen;
+    if (type < 64 && !(seen.load(std::memory_order_relaxed) >> type & 1) && !(seen.fetch_or(1ull << type) >> type & 1))
+        logf("nvn: the game reports counter type %u", (unsigned)type);
     if (l->packet || l->dl) { pkt_put(l, CMD_REPORT_COUNTER, PCounter{type, addr}); if (l->packet) return; }
     exec_report_counter(l, type, addr);
 }
@@ -284,6 +346,7 @@ void gpu_set_render_enable(void* list, int enable) {
 
 void gpu_set_render_enable_conditional(void* list, int mode, uint64_t addr) {
     CMD_ENTER(list, CMD_SET_RENDER_ENABLE_CONDITIONAL);
+    if (mode != 0 && mode != 1) hos_fatal(nullptr, "SetRenderEnableConditional mode %d", mode);
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_RENDER_ENABLE_CONDITIONAL, PCond{mode, addr}); if (l->packet) return; }
     exec_set_render_enable_conditional(l, mode, addr);
 }
@@ -315,6 +378,7 @@ void gpu_set_copy_row_stride(void* list, int64_t stride) {
 void gpu_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, const nvn_view* view,
                                 const NVNcopyRegion* region, int flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
+    tex = kept(tex);
     if (l->packet || l->dl) {
         PCopyBT r{};
         r.buf = buf, r.tex = tex, r.flags = flags, r.has_view = view != nullptr;
@@ -329,6 +393,7 @@ void gpu_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, co
 void gpu_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* view,
                                 const NVNcopyRegion* region, uint64_t buf, int flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
+    tex = kept(tex);
     if (l->packet || l->dl) {
         PCopyBT r{};
         r.buf = buf, r.tex = tex, r.flags = flags, r.has_view = view != nullptr;
@@ -343,6 +408,7 @@ void gpu_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* 
 void gpu_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
                                  const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, int flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
+    src = kept(src), dst = kept(dst);
     if (l->packet || l->dl) {
         PCopyTT r{};
         r.src = src, r.dst = dst, r.flags = flags, r.has_sv = sv != nullptr, r.has_dv = dv != nullptr;
@@ -376,6 +442,7 @@ void gpu_clear_depth_stencil(void* list, float depth, int depth_mask, int stenci
 void gpu_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region,
                        const void* color, int mask, int is_uint) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
+    tex = kept(tex);
     if (l->packet || l->dl) {
         PClearTex r{};
         r.tex = tex, r.mask = mask, r.is_uint = is_uint, r.has_view = view != nullptr;
@@ -391,11 +458,15 @@ void gpu_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, con
 void gpu_set_render_targets(void* list, int n, const nvn_tex* const* colors, const nvn_view* const* cviews,
                             const nvn_tex* depth, const nvn_view* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
+    if (n < 0 || n > 8) hos_fatal(nullptr, "SetRenderTargets with %d targets", n);
+    const nvn_tex* kept_colors[8]{};
+    for (int i = 0; i < n; i++) kept_colors[i] = colors ? kept(colors[i]) : nullptr;
+    colors = kept_colors, depth = kept(depth);
     if (l->packet || l->dl) {
         PSetRT r{};
-        r.n = std::clamp(n, 0, 8);
-        for (int i = 0; i < r.n; i++) {
-            r.color[i] = colors ? colors[i] : nullptr;
+        r.n = n;
+        for (int i = 0; i < n; i++) {
+            r.color[i] = colors[i];
             r.has_cview[i] = cviews && cviews[i] != nullptr;
             if (r.has_cview[i]) r.cview[i] = *cviews[i];
         }
@@ -409,9 +480,9 @@ void gpu_set_render_targets(void* list, int n, const nvn_tex* const* colors, con
 
 void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) {
     CMD_ENTER(list, CMD_SET_VIEWPORTS);
+    check_range("SetViewports", first, n, 16);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 16);
-        pkt_put_var(l, CMD_SET_VIEWPORTS, PViewports{first, cnt}, rects, (size_t)cnt * 16);
+        pkt_put_var(l, CMD_SET_VIEWPORTS, PViewports{first, n}, rects, (size_t)n * 16);
         if (l->packet) return;
     }
     exec_set_viewports(l, first, n, rects);
@@ -526,9 +597,9 @@ void gpu_set_primitive_restart(void* list, int enable, int index) {
 
 void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_ATTRIBS);
+    check_range("BindVertexAttribState", first, n, 16);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 16);
-        pkt_put_var(l, CMD_BIND_VERTEX_ATTRIBS, PSlice{first, cnt}, st, (size_t)cnt * sizeof(uint32_t));
+        pkt_put_var(l, CMD_BIND_VERTEX_ATTRIBS, PSlice{first, n}, st, (size_t)n * sizeof(uint32_t));
         if (l->packet) return;
     }
     exec_bind_vertex_attribs(l, first, n, st);
@@ -536,9 +607,9 @@ void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
 
 void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_STREAMS);
+    check_range("BindVertexStreamState", first, n, 16);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 16);
-        pkt_put_var(l, CMD_BIND_VERTEX_STREAMS, PSlice{first, cnt}, st, (size_t)cnt * sizeof(nvn_vs_st));
+        pkt_put_var(l, CMD_BIND_VERTEX_STREAMS, PSlice{first, n}, st, (size_t)n * sizeof(nvn_vs_st));
         if (l->packet) return;
     }
     exec_bind_vertex_streams(l, first, n, st);
@@ -546,9 +617,9 @@ void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) 
 
 void gpu_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange* ranges) {
     CMD_ENTER(list, CMD_BIND_VERTEX_BUFFERS);
+    check_range("BindVertexBuffers", first, n, 16);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 16);
-        pkt_put_var(l, CMD_BIND_VERTEX_BUFFERS, PSlice{first, cnt}, ranges, (size_t)cnt * sizeof(NVNbufferRange));
+        pkt_put_var(l, CMD_BIND_VERTEX_BUFFERS, PSlice{first, n}, ranges, (size_t)n * sizeof(NVNbufferRange));
         if (l->packet) return;
     }
     exec_bind_vertex_buffers(l, first, n, ranges);
@@ -568,10 +639,10 @@ void gpu_bind_storage_buffer(void* list, int stage, int slot, uint64_t addr, uin
 
 void gpu_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
     CMD_ENTER(list, CMD_BIND_BUFFERS_DEFERRED);
+    check_range("a deferred bind of buffers", 0, n, 16);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 16);
-        pkt_put_var(l, CMD_BIND_BUFFERS_DEFERRED, PBindBufsDef{ssbo, stage, first, cnt, src}, ranges,
-                           (size_t)cnt * sizeof(NVNbufferRange));
+        pkt_put_var(l, CMD_BIND_BUFFERS_DEFERRED, PBindBufsDef{ssbo, stage, first, n, src}, ranges,
+                           (size_t)n * sizeof(NVNbufferRange));
         if (l->packet) return;
     }
     exec_bind_buffers_deferred(l, ssbo, stage, first, n, src, ranges);
@@ -579,9 +650,9 @@ void gpu_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n
 
 void gpu_bind_textures(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     CMD_ENTER(list, CMD_BIND_TEXTURES);
+    check_handles(n);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 32);
-        pkt_put_var(l, CMD_BIND_TEXTURES, PBindHandles{stage, first, cnt, src}, handles, (size_t)cnt * sizeof(uint64_t));
+        pkt_put_var(l, CMD_BIND_TEXTURES, PBindHandles{stage, first, n, src}, handles, (size_t)n * sizeof(uint64_t));
         if (l->packet) return;
     }
     exec_bind_textures(l, stage, first, n, src, handles);
@@ -589,9 +660,9 @@ void gpu_bind_textures(void* list, int stage, int first, int n, uint64_t src, co
 
 void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     CMD_ENTER(list, CMD_BIND_SAMPLERS);
+    check_handles(n);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 32);
-        pkt_put_var(l, CMD_BIND_SAMPLERS, PBindHandles{stage, first, cnt, src}, handles, (size_t)cnt * sizeof(uint64_t));
+        pkt_put_var(l, CMD_BIND_SAMPLERS, PBindHandles{stage, first, n, src}, handles, (size_t)n * sizeof(uint64_t));
         if (l->packet) return;
     }
     exec_bind_samplers(l, stage, first, n, src, handles);
@@ -599,9 +670,9 @@ void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, co
 
 void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     CMD_ENTER(list, CMD_BIND_IMAGES);
+    check_handles(n);
     if (l->packet || l->dl) {
-        const int cnt = std::clamp(n, 0, 32);
-        pkt_put_var(l, CMD_BIND_IMAGES, PBindHandles{stage, first, cnt, src}, handles, (size_t)cnt * sizeof(uint64_t));
+        pkt_put_var(l, CMD_BIND_IMAGES, PBindHandles{stage, first, n, src}, handles, (size_t)n * sizeof(uint64_t));
         if (l->packet) return;
     }
     exec_bind_images(l, stage, first, n, src, handles);
@@ -652,6 +723,11 @@ void gpu_draw_indirect(void* list, int indexed, int prim, int itype, uint64_t ib
 void gpu_draw_mesh(void* list, int kind, int x, int y, int z, uint64_t indirect, uint64_t count_addr,
                    int max_draws, int stride) {
     CMD_ENTER(list, CMD_DRAW_MESH);
+    static std::atomic<int64_t> calls;
+    int64_t n;
+    if (log_now(calls, 3, 20000, n))
+        logf("nvn: DrawMeshTasks%s: %lld so far (%d %d %d, arguments at %#llx)", kind == 0 ? "" : kind == 1 ? "Indirect" : " (multi, indirect count)",
+             (long long)n, x, y, z, (unsigned long long)indirect);
     if (l->packet || l->dl) {
         pkt_put(l, CMD_DRAW_MESH, PDrawMesh{kind, x, y, z, max_draws, stride, indirect, count_addr});
         if (l->packet) return;
@@ -672,9 +748,6 @@ void gpu_dispatch_compute_indirect(void* list, uint64_t addr) {
 }
 
 namespace hsd {
-namespace {
-
-}  // namespace
 
 void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
     for (size_t at = 0, k = 0; at + sizeof(PktHdr) <= size; k++) {

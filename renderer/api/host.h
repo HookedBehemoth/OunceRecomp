@@ -14,6 +14,9 @@ extern "C" {
    the process itself (replay_fatal), so a device lost's report is not lost with it */
 void hos_log_line(const char *line);
 void hos_log_flush(void);
+/* the run ends with the message and a crash report (runtime/hos_process.c); c the guest's registers, or NULL */
+struct GuestContext;
+void hos_fatal(struct GuestContext *c, const char *fmt, ...);
 /* clocks (runtime/hos_thread.c): the guest tick (31.25 MHz from the start), host ns */
 uint64_t hos_ticks(void);
 int64_t hos_now_ns(void);

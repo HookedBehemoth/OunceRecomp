@@ -1,7 +1,8 @@
 /* Game-free check of the direct typed Vulkan commands (renderer/api/gpu_cmd_api.h's gpu_* + renderer/vk_cmd_api.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
-   - null list pointer is counted as a bad op without crashing. */
+   - null list pointer is counted as a bad op without crashing;
+   - a count no list has stops the game, and a texture is kept as one copy a content. */
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +11,7 @@
 #include <cstring>
 
 #include "gpu_cmd_api.h"
+#include "host.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
 #include "vk_lists.h"
@@ -25,6 +27,7 @@ static int g_last_prim, g_last_count;
 static uint64_t g_last_ibuf, g_last_ub_dst;
 static uint32_t g_last_ub_word;
 
+bool dbg_log(setting_id) { return false; }
 bool list_cmd_timed() { return false; }
 void list_cmd_ticks(uint32_t, uint64_t) {}
 void list_bad_op() { g_bad_ops++; }
@@ -86,7 +89,10 @@ void pass_clear_texture(List*, const nvn_tex*, const nvn_view*, const NVNcopyReg
 void pass_barrier(List*, uint32_t) { g_barriers++; }
 void pass_copy_buffer_to_texture(List*, uint64_t, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, int) {}
 void pass_copy_texture_to_buffer(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, uint64_t, int) {}
-void pass_copy_texture_to_texture(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, int) {}
+static const nvn_tex *g_copy_src, *g_copy_dst;
+void pass_copy_texture_to_texture(List*, const nvn_tex* src, const nvn_view*, const NVNcopyRegion*, const nvn_tex* dst, const nvn_view*, const NVNcopyRegion*, int) {
+    g_copy_src = src, g_copy_dst = dst;
+}
 void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }
 void pass_dispatch(List*, int, int, int) { g_dispatches++; }
 void pass_dispatch_indirect(List*, uint64_t) { g_dispatches++; }
@@ -101,6 +107,20 @@ void pass_set_viewports(List*, int, int, const float (*)[4]) {}
 void pass_set_copy_row_stride(List*, int64_t) {}
 
 }  // namespace hsd
+
+/* (the host's: a fatal error ends the call, as an exception here) */
+struct Fatal {};
+extern "C" void hos_fatal(struct GuestContext*, const char*, ...) { throw Fatal{}; }
+extern "C" int nvn_gpu_read(uint64_t, void*, uint64_t) { return 0; }
+template <class F>
+static bool stops(F&& call) {
+    try {
+        call();
+    } catch (const Fatal&) {
+        return true;
+    }
+    return false;
+}
 
 int main() {
     /* Null list safely counted as bad op */
@@ -140,6 +160,26 @@ int main() {
     assert(hsd::g_ub_updates == 1 && hsd::g_last_ub_dst == 0x80000000ull && hsd::g_last_ub_word == 0xdeadbeefu);
     assert(hsd::g_buf_clears == 1);
     assert(hsd::g_draws == 2 && hsd::g_last_prim == 5 && hsd::g_last_count == 12 && hsd::g_last_ibuf == 0xa0000000ull);
+
+    /* The arguments no list has a place for stop the game */
+    const float rects[17][4] = {};
+    const uint64_t handles[33] = {};
+    assert(!stops([&] { gpu_set_viewports(&direct, 0, 16, rects); }) && stops([&] { gpu_set_viewports(&direct, 1, 16, rects); }));
+    assert(!stops([&] { gpu_bind_textures(&direct, 0, 0, 32, 0, handles); }) && stops([&] { gpu_bind_textures(&direct, 0, 0, 33, 0, handles); }));
+    assert(stops([&] { gpu_set_render_targets(&direct, 9, nullptr, nullptr, nullptr, nullptr); }));
+    assert(stops([&] { gpu_set_render_enable_conditional(&direct, 2, 0); }));
+
+    /* A list names a texture by a copy of its own: one for the same content under another serial */
+    nvn_tex a{}, b{};
+    a.serial = 1, b.serial = 2;
+    a.d.width = b.d.width = 64;
+    gpu_copy_texture_to_texture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->d.width == 64);
+    b.d.width = 32;
+    gpu_copy_texture_to_texture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->d.width == 64 && hsd::g_copy_dst->d.width == 32);
+    b.serial = 0;   /* (an uninitialized object) */
+    assert(stops([&] { gpu_copy_texture_to_texture(&direct, &b, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
 
     puts("PASS: gpu_* direct recording and load-time packet replay");
     return 0;
