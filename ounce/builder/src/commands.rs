@@ -610,11 +610,11 @@ pub fn twin(args: &[String]) {
     crate::exclusive::wait_memory(test_need_mb(&config, &layout.golden(&config).join(&name)));
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}", r.summary);
-    crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));
+    let crashed = crate::crash::write(&layout, &game, &r.dir, Some(&r.summary)).is_some();
     let _ = std::fs::remove_dir_all(r.dir.join("user"));
     let _ = std::fs::remove_dir_all(r.dir.join("shots"));
     let log = std::fs::read_to_string(r.dir.join("log.txt")).unwrap_or_default();
-    let (lines, ok) = twin_summary(&log);
+    let (lines, ok) = twin_summary(&log, &only, crashed);
     for l in &lines {
         println!("{l}");
     }
@@ -625,7 +625,7 @@ pub fn twin(args: &[String]) {
 
 /// A twin run's log read: a line a function (its samples: same, rounding, differs, failed), then each sample that was
 /// not the same with its lines; false when one differs or failed
-pub fn twin_summary(log: &str) -> (Vec<String>, bool) {
+pub fn twin_summary(log: &str, only: &str, crashed: bool) -> (Vec<String>, bool) {
     let mut per: std::collections::BTreeMap<String, [u32; 4]> = std::collections::BTreeMap::new();
     let mut details: Vec<String> = Vec::new();
     let mut keep = false;
@@ -662,8 +662,22 @@ pub fn twin_summary(log: &str) -> (Vec<String>, bool) {
         out.push("the samples that were not the same:".into());
         out.extend(details);
     }
-    out.push(format!("TWIN: {}", if ok { "PASS" } else { "FAIL" }));
-    (out, ok)
+    // (nothing compared is no pass: the labels asked for by name that no sample was taken of, or none at all)
+    let missing: Vec<&str> = only.split(',').filter(|l| !l.is_empty() && !l.contains('*') && !per.contains_key(*l)).collect();
+    let mut why = Vec::new();
+    if !ok {
+        why.push("a difference or a failure".to_string());
+    }
+    if !missing.is_empty() {
+        why.push(format!("never sampled: {}", missing.join(", ")));
+    } else if per.is_empty() {
+        why.push("nothing sampled".to_string());
+    }
+    if crashed {
+        why.push("the game crashed".to_string());
+    }
+    out.push(if why.is_empty() { "TWIN: PASS".to_string() } else { format!("TWIN: FAIL ({})", why.join("; ")) });
+    (out, why.is_empty())
 }
 
 /// `ounce config [path | get <key> | set <key> <value>]`
@@ -705,12 +719,21 @@ mod tests {
                    [1.2] twin: b call 1: rounding: 1 runs, 4 bytes (1 pages by the game, 1 by the port)\n[1.2] twin:   x0+0x8: 4 bytes\n\
                    [1.2] twin:   GPU call 2 (rounding): game nvnX(1.5), port nvnX(1.5000001)\n\
                    [1.3] twin: a call 2: same (2 pages by the game, 2 by the port)\n";
-        let (lines, ok) = super::twin_summary(log);
+        let (lines, ok) = super::twin_summary(log, "a,b", false);
         assert!(ok, "{lines:?}");
         assert_eq!(lines[1..3], ["  a: same (2 same, 0 rounding, 0 differ, 0 failed)".to_string(), "  b: rounding (0 same, 1 rounding, 0 differ, 0 failed)".into()]);
         assert!(lines.contains(&"  x0+0x8: 4 bytes".to_string()) && lines.last().unwrap() == "TWIN: PASS");
         assert!(lines.contains(&"  GPU call 2 (rounding): game nvnX(1.5), port nvnX(1.5000001)".to_string()), "{lines:?}");
-        let (lines, ok) = super::twin_summary(&format!("{log}[2.0] twin: c call 5: failed: the port: made the system call 16\n"));
-        assert!(!ok && lines.iter().any(|l| l == "  c: DIFFERS (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL", "{lines:?}");
+        let (lines, ok) = super::twin_summary(&format!("{log}[2.0] twin: c call 5: failed: the port: made the system call 16\n"), "*", false);
+        assert!(!ok && lines.iter().any(|l| l == "  c: DIFFERS (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL (a difference or a failure)", "{lines:?}");
+        // (nothing compared is no pass)
+        let last = |log: &str, only: &str, crashed: bool| {
+            let (lines, ok) = super::twin_summary(log, only, crashed);
+            assert!(!ok);
+            lines.last().unwrap().clone()
+        };
+        assert_eq!(last(log, "a,d,e", false), "TWIN: FAIL (never sampled: d, e)");
+        assert_eq!(last("", "*", false), "TWIN: FAIL (nothing sampled)");
+        assert_eq!(last(log, "*", true), "TWIN: FAIL (the game crashed)");
     }
 }

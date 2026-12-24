@@ -254,11 +254,11 @@ fn backtrace_frames(text: &str) -> Vec<(String, u64)> {
 }
 
 /// Writes the run's crash.txt when its log has a crash report or a FATAL: line, or `how` (the run's end, run.rs) is
-/// neither a stop nor exit 0. Returns its path.
+/// neither a stop, its last present nor exit 0. Returns its path.
 pub fn write(layout: &Layout, game: &Game, run: &Path, how: Option<&str>) -> Option<PathBuf> {
     let log = String::from_utf8_lossy(&std::fs::read(run.join("log.txt")).unwrap_or_default()).into_owned();
     let (fatal, crash) = crash_lines(&log);
-    let ended = how.filter(|h| !h.contains("stopped after") && !h.contains("exited with 0"));
+    let ended = how.filter(|h| !h.contains("stopped after") && !h.contains("ran to present") && !h.contains("exited with 0"));
     let out = run.join("crash.txt");
     let _ = std::fs::remove_file(&out);
     if fatal.is_empty() && crash.is_empty() && ended.is_none() {
