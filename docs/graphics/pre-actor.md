@@ -38,11 +38,11 @@ Claims are marked C (read from the code), I (inferred) or U (unknown). C unless 
   |---|---|---|
   | +0xe6 | UsePreActorRenderer | 15 |
   | +0xe4 | IsSinglePreActorRender | 16 |
-  | +0xe1 | | 17 |
-  | +0xe2 | | 19 |
-  | +0xe3 | | 20 |
+  | +0xe1 | IsFarActor | 17 |
+  | +0xe2 | IsNotCreatePreActor | 19 |
+  | +0xe3 | IsNotTurnToActor | 20 |
   | +0xe5 | NoUseIActorPresenceJudgeIfBanc | 21 |
-  | +0xe0 | | 22 |
+  | +0xe0 | IsCalcNodePushBack | 22 |
 
   When bit 15 is set and ModelProjectName and FmdbName are both non-empty, info+0xa0 is ModelProjectName and info+0xa8
   is FmdbName. When info+0xbc bit 15 is set, `actor_info_lookup` also creates the type's PreActorRenderInfo: a 0x40-byte

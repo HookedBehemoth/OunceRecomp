@@ -55,19 +55,19 @@ void NotifyMaps(const ActorSlot& slot, bool isPresent) {
 }
 
 bool IsHidden(const ActorSlot& slot) {
-    return (slot.stateFlags & (ActorSlot::State_HiddenMask | ActorSlot::State_Unk31)) != 0;
+    return NN_UTIL_HAS_ANY(slot.stateFlags, ActorSlotState::HiddenMask | ActorSlotState::Unk31);
 }
 
-ActorStateResult TryResetActorState(ActorSlot& slot, u32 mode, u32* pOld, u32* pNew) {
-    const u32 kept = mode == 0 ? ~ActorSlot::State_ResetMask : ~ActorSlot::State_ResetMask | ActorSlot::State_Unk7;
-    nn::os::AtomicRef<u32> flags(slot.stateFlags);
-    u32 old = flags.load();
+ActorStateResult TryResetActorState(ActorSlot& slot, u32 mode, ActorSlotState* pOld, ActorSlotState* pNew) {
+    const ActorSlotState kept = mode == 0 ? ~ActorSlotState::ResetMask : ~ActorSlotState::ResetMask | ActorSlotState::Unk7;
+    nn::os::AtomicRef<ActorSlotState> flags(slot.stateFlags);
+    ActorSlotState old = flags.load();
     do {
-        if ((old & ActorSlot::State_KeepsStateMask) != 0) return ActorStateResult::kKept;
-        if (mode == 2 && (old & ActorSlot::State_Unk7) != 0) return ActorStateResult::kKept;
-        if ((old & ActorSlot::State_Unk18) != 0) return ActorStateResult::kBusy;
+        if (NN_UTIL_HAS_ANY(old, ActorSlotState::KeepsStateMask)) return ActorStateResult::kKept;
+        if (mode == 2 && NN_UTIL_HAS_ANY(old, ActorSlotState::Unk7)) return ActorStateResult::kKept;
+        if (NN_UTIL_HAS_ANY(old, ActorSlotState::Unk18)) return ActorStateResult::kBusy;
         if (slot.actor != 0) {
-            return (old & ActorSlot::State_Unk19) != 0 ? ActorStateResult::kBusy : ActorStateResult::kHasActor;
+            return NN_UTIL_HAS_ANY(old, ActorSlotState::Unk19) ? ActorStateResult::kBusy : ActorStateResult::kHasActor;
         }
     } while (!flags.compare_exchange_weak(old, old & kept));
     *pOld = old;
@@ -80,15 +80,15 @@ ActorStateResult TryResetActorState(ActorSlot& slot, u32 mode, u32* pOld, u32* p
 bool ActorArea::Excludes(const nn::util::Float3& position, u64 hash) const {
     const Shape& shape = shapes[current];
     const auto& matrix = shape.matrix;
-    if ((shape.flags & Flag_PlacementsA) != 0 && IsOneOf(kPlacementsA, hash)) return true;
-    if ((shape.flags & Flag_PlacementsB) != 0 && IsOneOf(kPlacementsB, hash)) return true;
-    if ((shape.flags & Flag_BelowHeight) != 0) return position.y < matrix.m[0][0];
-    if ((shape.flags & Flag_AboveHeight) != 0) return position.y > matrix.m[0][0];
-    if ((shape.flags & Flag_BelowHeightAndZ) != 0) return position.y < matrix.m[0][0] && position.z < matrix.m[0][1];
-    if ((shape.flags & Flag_OutsideCylinder) != 0) return !IsInCylinder(matrix, position);
-    if ((shape.flags & Flag_InsideCylinder) != 0) return IsInCylinder(matrix, position);
-    if ((shape.flags & Flag_OutsideBox) != 0) return !IsInBox(matrix, position);
-    if ((shape.flags & Flag_InsideBox) != 0) return IsInBox(matrix, position);
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::PlacementsA) && IsOneOf(kPlacementsA, hash)) return true;
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::PlacementsB) && IsOneOf(kPlacementsB, hash)) return true;
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::BelowHeight)) return position.y < matrix.m[0][0];
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::AboveHeight)) return position.y > matrix.m[0][0];
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::BelowHeightAndZ)) return position.y < matrix.m[0][0] && position.z < matrix.m[0][1];
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::OutsideCylinder)) return !IsInCylinder(matrix, position);
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::InsideCylinder)) return IsInCylinder(matrix, position);
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::OutsideBox)) return !IsInBox(matrix, position);
+    if (NN_UTIL_HAS_ANY(shape.flags, ActorAreaFlag::InsideBox)) return IsInBox(matrix, position);
     return false;
 }
 
@@ -119,7 +119,7 @@ void MapPlacements::SetPresent(u64 hash, bool isPresent) {
 
 void NotifyActorShown(ActorSlot& slot) {
     const bool hasActor = slot.actor != 0 && (slot.actor & 1) == 0;
-    if (!hasActor && (slot.stateFlags & ActorSlot::State_NotToldMask) != 0) return;
+    if (!hasActor && NN_UTIL_HAS_ANY(slot.stateFlags, ActorSlotState::NotToldMask)) return;
     NotifyMaps(slot, true);
     if (!IsHidden(slot)) SetGroupPresence(slot.hash, true);
     if (slot.pListener != nullptr) slot.pListener->OnPresenceChanged(true);
@@ -132,12 +132,12 @@ void NotifyActorHidden(ActorSlot& slot) {
 }
 
 ActorStateResult ResetActorState(ActorSlot& slot, u32 mode) {
-    u32 oldFlags = 0;
-    u32 newFlags = 0;
+    ActorSlotState oldFlags = ActorSlotState::None;
+    ActorSlotState newFlags = ActorSlotState::None;
     const ActorStateResult result = TryResetActorState(slot, mode, &oldFlags, &newFlags);
     if (result != ActorStateResult::kReset) return result;
-    nn::os::AtomicRef<u32>(slot.stateFlags).fetch_or(ActorSlot::State_Placed);
-    if ((oldFlags & ActorSlot::State_HiddenMask) != 0 && (newFlags & ActorSlot::State_HiddenMask) == 0) {
+    nn::os::AtomicRef<ActorSlotState>(slot.stateFlags).fetch_or(ActorSlotState::Placed);
+    if (NN_UTIL_HAS_ANY(oldFlags, ActorSlotState::HiddenMask) && !NN_UTIL_HAS_ANY(newFlags, ActorSlotState::HiddenMask)) {
         NotifyActorShown(slot);
     }
     return result;

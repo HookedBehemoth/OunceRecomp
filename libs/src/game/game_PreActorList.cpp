@@ -36,7 +36,7 @@ nn::util::MatrixRowMajor4x3f Multiply(const nn::util::MatrixRowMajor4x3f& a, con
 }
 
 bool IsDisplayed(const ActorSlot& slot) {
-    return (slot.stateFlags & ActorSlot::State_DisplayMask) == ActorSlot::State_DisplayValue;
+    return (slot.stateFlags & ActorSlotState::DisplayMask) == ActorSlotState::DisplayValue;
 }
 
 }  // namespace
@@ -87,11 +87,11 @@ void PlaceInstance(gsys::ModelInstance& instance, const ActorSlot& slot, PreActo
 void PreActorRenderer::SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const {
     const bool isDisplayed = IsDisplayed(slot);
     const bool isHidden = isDisplayed && IsHiddenByReference(slot);
-    nn::os::AtomicRef<u32> flags(slot.stateFlags);
+    nn::os::AtomicRef<ActorSlotState> flags(slot.stateFlags);
     if (isHidden) {
-        flags.fetch_or(ActorSlot::State_HiddenByReference, nn::os::MemoryOrder_Relaxed);
+        flags.fetch_or(ActorSlotState::HiddenByReference, nn::os::MemoryOrder_Relaxed);
     } else {
-        flags.fetch_and(~ActorSlot::State_HiddenByReference, nn::os::MemoryOrder_Relaxed);
+        flags.fetch_and(~ActorSlotState::HiddenByReference, nn::os::MemoryOrder_Relaxed);
     }
     instance.flags = static_cast<u16>((instance.flags & ~gsys::ModelInstanceFlag::kDraw) |
                                       (isDisplayed && !isHidden ? gsys::ModelInstanceFlag::kDraw : 0));

@@ -58,12 +58,12 @@ void HeapSort(T* pItems, s32 count, PicksRight picksRight, Stays stays) {
 
 /// The placement that decides a placement's load: the one it refers to, when it has one
 ActorSlot& GetLoadSlot(ActorSlot& slot) {
-    if (!IsEveryLoadByReference() && (slot.pInfo->flags & ActorInfo::Flag_LoadByReference) == 0) return slot;
+    if (!IsEveryLoadByReference() && !NN_UTIL_HAS_ANY(slot.pInfo->flags, ActorInfoFlag::LoadByReference)) return slot;
     const ActorLinkTable& table = GetActorLinkTable();
     u32 index = slot.firstLink;
     while (index != ActorLink::None) {
         const ActorLink& link = table.pLinks[static_cast<s32>(index)];
-        if (link.pTarget != nullptr && (link.pTarget->pInfo->flags & ActorInfo::Flag_FarActor) != 0 &&
+        if (link.pTarget != nullptr && NN_UTIL_HAS_ANY(link.pTarget->pInfo->flags, ActorInfoFlag::FarActor) &&
             std::strcmp(link.pName, "Reference") == 0) {
             return *link.pTarget;
         }
@@ -87,14 +87,14 @@ const ActorSlot* GetReferringSlot(const ActorSlot& slot) {
 }
 
 bool IsDisplayed(const ActorSlot& slot) {
-    return (slot.stateFlags & ActorSlot::State_DisplayMask) == ActorSlot::State_DisplayValue;
+    return (slot.stateFlags & ActorSlotState::DisplayMask) == ActorSlotState::DisplayValue;
 }
 
 /// The types sort by it, the lowest first (a NaN distance stays NaN).
 f32 MakeLoadRank(const ActorInfo& info, f32 distance) {
-    const u32 flags = info.flags;
-    if ((flags & ActorInfo::Flag_LoadFirst) != 0) return -kLargest;
-    if ((flags & ActorInfo::Flag_LoadEarly) != 0) return distance <= 0.0f ? -kLargest : -1.0f / distance;
+    const ActorInfoFlag flags = info.flags;
+    if (NN_UTIL_HAS_ANY(flags, ActorInfoFlag::LoadFirst)) return -kLargest;
+    if (NN_UTIL_HAS_ANY(flags, ActorInfoFlag::LoadEarly)) return distance <= 0.0f ? -kLargest : -1.0f / distance;
     const f32 clamped = distance > kLargest ? kLargest : distance;
     return distance < 0.0f ? 0.0f : clamped;
 }
@@ -112,9 +112,9 @@ bool MarkUsed(PreActorRenderInfo& info) {
 }
 
 /// Sets the flag and pushes; the flag is cleared again when the queue has no room.
-void PushOnce(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& info, u32 flag) {
-    if ((info.flags & flag) != 0) return;
-    nn::os::AtomicRef<u32> flags(info.flags);
+void PushOnce(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& info, PreActorRenderInfoFlag flag) {
+    if (NN_UTIL_HAS_ANY(info.flags, flag)) return;
+    nn::os::AtomicRef<PreActorRenderInfoFlag> flags(info.flags);
     flags.fetch_or(flag, nn::os::MemoryOrder_Relaxed);
     nn::os::AtomicThreadFence(nn::os::MemoryOrder_SeqCst);
     if (queue.IsFull() || !PushPreActorTask(queue, &info)) flags.fetch_and(~flag, nn::os::MemoryOrder_Relaxed);
@@ -152,11 +152,11 @@ void PreActorRenderer::CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, 
 
     for (s32 i = 0; i < frameSlots.size(); ++i) {
         ActorSlot& slot = *frameSlots[i];
-        if ((slot.stateFlags & ActorSlot::State_PreActor) == 0 || slot.pRenderInfo == nullptr) continue;
-        if ((slot.pRenderInfo->flags & PreActorRenderInfo::Flag_Drawable) == 0) continue;
-        if ((slot.pRenderInfo->flags & PreActorRenderInfo::Flag_Loaded) == 0) JudgeTypeLoad(slot, judge);
+        if (!NN_UTIL_HAS_ANY(slot.stateFlags, ActorSlotState::PreActor) || slot.pRenderInfo == nullptr) continue;
+        if (!NN_UTIL_HAS_ANY(slot.pRenderInfo->flags, PreActorRenderInfoFlag::Drawable)) continue;
+        if (!NN_UTIL_HAS_ANY(slot.pRenderInfo->flags, PreActorRenderInfoFlag::Loaded)) JudgeTypeLoad(slot, judge);
 
-        if ((slot.stateFlags & ActorSlot::State_CollectMask) != ActorSlot::State_CollectValue) continue;
+        if ((slot.stateFlags & ActorSlotState::CollectMask) != ActorSlotState::CollectValue) continue;
         if (slotCount >= slotCapacity || !MarkUsed(*slot.pRenderInfo)) continue;
         if (slotCount < slotCapacity) ppSlots[slotCount++] = &slot;
 
@@ -167,14 +167,14 @@ void PreActorRenderer::CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, 
 }
 
 bool PreActorRenderer::IsHiddenByReference(const ActorSlot& slot) const {
-    if ((slot.pInfo->flags & ActorInfo::Flag_FarActor) == 0) return false;
+    if (!NN_UTIL_HAS_ANY(slot.pInfo->flags, ActorInfoFlag::FarActor)) return false;
     const ActorSlot* pReferring = GetReferringSlot(slot);
     if (pReferring == nullptr) return false;
     if (!IsDisplayed(*pReferring)) return true;
     const PreActorRenderInfo* pInfo = pReferring->pRenderInfo;
     if (pInfo == nullptr) return false;
-    const u32 flags = nn::os::AtomicRef<u32>(const_cast<u32&>(pInfo->flags)).load(nn::os::MemoryOrder_Acquire);
-    return (flags & PreActorRenderInfo::Flag_HidesReference) != 0 && ContainsSlot(*pReferring);
+    const PreActorRenderInfoFlag flags = nn::os::AtomicRef<PreActorRenderInfoFlag>(const_cast<PreActorRenderInfoFlag&>(pInfo->flags)).load(nn::os::MemoryOrder_Acquire);
+    return NN_UTIL_HAS_ANY(flags, PreActorRenderInfoFlag::HidesReference) && ContainsSlot(*pReferring);
 }
 
 void PreActorRenderer::JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge) {
@@ -223,7 +223,7 @@ void PreActorRenderer::QueueLoads() {
         [this](const PreActorRenderInfo* pValue, const PreActorRenderInfo* pChild) {
             return GetLoadRank(*pValue) - GetLoadRank(*pChild) >= 0.0f;
         });
-    for (s32 i = 0; i < loadCount; ++i) PushOnce(pLoader->loads, *ppLoads[i], PreActorRenderInfo::Flag_LoadQueued);
+    for (s32 i = 0; i < loadCount; ++i) PushOnce(pLoader->loads, *ppLoads[i], PreActorRenderInfoFlag::LoadQueued);
 }
 
 void PreActorRenderer::SortSlots() {
@@ -282,8 +282,8 @@ void PreActorRenderer::QueueFinishes() {
     nn::os::AcquireReadLock(&infoLock);
     for (s32 i = 0; i < infoCount; ++i) {
         PreActorRenderInfo& info = *ppInfos[i];
-        if ((info.flags & PreActorRenderInfo::Flag_Unk14) != 0 || !info.IsLoadFinished()) continue;
-        PushOnce(pLoader->finishes, info, PreActorRenderInfo::Flag_FinishQueued);
+        if (NN_UTIL_HAS_ANY(info.flags, PreActorRenderInfoFlag::Unk14) || !info.IsLoadFinished()) continue;
+        PushOnce(pLoader->finishes, info, PreActorRenderInfoFlag::FinishQueued);
     }
     nn::os::ReleaseReadLock(&infoLock);
 }
