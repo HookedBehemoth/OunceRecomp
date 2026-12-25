@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "guest/guest_Call.h"
+#include "guest/guest_Crash.h"
 #include "guest/guest_CodePointers.h"
 #include "guest/guest_CorePlacement.h"
 #include "guest/guest_Fiber.h"
@@ -31,6 +32,16 @@
 #include "test_harness.h"
 
 using namespace guest;
+
+#if defined(__GLIBC__)
+// ---- the calling thread's allocations, counted ----
+constinit thread_local int t_AllocationCount = 0;
+extern "C" void* __libc_malloc(size_t size);
+extern "C" void* malloc(size_t size) {
+    ++t_AllocationCount;
+    return __libc_malloc(size);
+}
+#endif
 
 extern "C" {
 [[noreturn]] void hos_longjmp(GuestContext* pContext, uint64_t target, uint64_t pc);
@@ -563,6 +574,29 @@ void TestThreadQueries() {
     DestroyThread(pType);
 }
 
+#if defined(__GLIBC__)
+/// The guest's part of a crash report: the crashed thread may hold the allocator's lock
+void TestCrashReportAllocatesNothing() {
+    using namespace nn::os;
+    static int s_Count;
+    s_Count = -1;
+    const Code entry = [](Context* pContext) {
+        pContext->x[1] = pContext->x[31] - 0x400;   // (memory to show)
+        pContext->x[2] = reinterpret_cast<uint64_t>(&Echo);
+        const int before = t_AllocationCount;
+        ExplainCrashAddress(0x81000000);
+        LogCrashedThread();
+        s_Count = t_AllocationCount - before;
+    };
+    auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
+    void* pStack = reinterpret_cast<void*>(GetMemory().AllocateSystem(kStackSize, 0x1000));
+    CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 44);
+    StartThread(pType);
+    DestroyThread(pType);
+    NN_TEST_CHECK(s_Count == 0);
+}
+#endif
+
 /// A thousand threads that call the guest and have a TLS destructor, one after another: none leaves memory behind
 void TestThreadsLeaveNothing() {
     using namespace nn::os;
@@ -840,6 +874,9 @@ int main() {
     TestGameThreadEnd();
     TestThreadsLeaveNothing();
     TestThreadQueries();
+#if defined(__GLIBC__)
+    TestCrashReportAllocatesNothing();
+#endif
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
     TestCalls();
