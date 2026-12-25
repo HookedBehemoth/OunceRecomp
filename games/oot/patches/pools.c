@@ -12,12 +12,6 @@
 #include "patches.h"
 #include "nvn_pool_role.h"
 
-#define ROLE(fn, role)                        \
-    nvn_pool_role_begin(role, fn);            \
-    const uint64_t r = guest_orig(orig);      \
-    nvn_pool_role_end();                      \
-    return r
-
 /* ---- the gsys GPU heap (gpu_pool_create's three nvnMemoryPoolInitialize sites, and ubo_heap_block_alloc's pool of a
    block's own by agl_memory_pool_init: 0x12, 0x22, 0x24, 0xa1, and the 0x18c physical pool agl's DynamicTextureAllocator
    grows): libs' (agl::detail::MemoryPoolHeapMgr::AllocBlock) declares their role, Heap ---- */
@@ -34,10 +28,8 @@ PATCH_AT(0x80f6a894, word(0x97e0a167), after, none, pools_agl_alloc_heap_end) { 
    declared there; its callers but f_83bada70 declare their own */
 
 /* ---- render targets and texture storage: no GPU buffer ---- */
-/* agl::utl::DynamicTextureAllocator's pool record: one physical pool (0x18c, the heap's) and one virtual pool of its size */
-PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, pools_dta_record, orig) {
-    ROLE("dta_pool_record_create", NVN_POOL_ROLE_IMAGES);
-}
+/* agl::utl::DynamicTextureAllocator's pool record (dta_pool_record_create) makes one physical pool (0x18c, the heap's) and one
+   virtual pool of its size, both by libs' makers */
 /* dta_virtual_pool_create's virtual pool is libs' (agl::GPUMemBlockBase::CreateVirtualPool): it declares its role, Images */
 /* the display's buffers at boot (0x21, 95.6 MB: window textures) are libs' (agl::BlitWindow::InitBuffers): it declares
    their role, Images */
@@ -63,13 +55,5 @@ PATCH_AT(0x809e3684, word(0x94162633), after, none, pools_terrain_tiles_end) { n
 
 /* ---- memory the CPU and the GPU both write or read ---- */
 /* (NDSR's networks' pool: libs' gsys::SmaaNetwork::Setup, ndsr_network_setup, makes it shared) */
-/* gsys_vfx_mgr_init: NintendoWare Vfx3's pools (through gfx_memory_pool_init): six dynamic buffers (0x24), the resource pool
-   (0x22, 88 MB) whose GPU emitters' particle records the CPU's setters write and the compute programs update in place,
-   0xa4 and 0x0a pools */
-PATCH_FUNC(0x8087b9b0, word(0xd503237f), body(0xd9c91fdd5e60c7e2), aapcs, x0, pools_vfx, orig) {
-    ROLE("gsys_vfx_mgr_init", NVN_POOL_ROLE_SHARED);
-}
-/* f_812bc750, Vfx3's pool helper over gfx_memory_pool_init (vfx3_pool_heap_init, vfx_curl_noise_staging, f_8087b8b0,
-   f_81236160, and vfx_resource_load+0x1204's 0x24 pool, which f_812a9700 writes right after it is made): Vfx3's */
-PATCH_AT(0x812bc7ac, word(0x97d359a1), before, none, pools_vfx_helper) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_812bc750 Vfx3 pool"); }
-PATCH_AT(0x812bc7ac, word(0x97d359a1), after, none, pools_vfx_helper_end) { nvn_pool_role_end(); }
+/* NintendoWare Vfx3's pools (six dynamic buffers, 0x24; the resource pool, 0x22, 88 MB; 0xa4 ones) are libs'
+   (nn::vfx::CoreMemoryPool, DefaultMemoryPoolHeap): they declare their role, Shared */

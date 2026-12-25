@@ -2072,6 +2072,7 @@
 812bb500 util_hash64_block                # hr/renderer.cpp: a 64-bit hash over (x0 data, x1 length) in 64-byte blocks (FarmHash / CityHash-style constants 0x9ae16a3b2f90404f); hashes the vfx view param # ? which variant
 812bb860 vfx3_pool_heap_init              # the deleted claims-era patches/vfx_particles.c: a Vfx3 pool and its heap: memory from x2, the pool over it (+0x38 memory, +0x40 size, +0x204 flags), the heap's allocator over all of it
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging
+812bc750 vfx_memory_pool_init              # libs/src/vfx/vfx_TemporaryBuffer.cpp (nn::vfx::CoreMemoryPool::Init, GUEST_REPLACE): (pool, device, flags, memory, size, name) a pool with its info at +0x120, over gfx_memory_pool_init (the name is a guess)
 812bc820 g3d_shader_init_caller           # work/assets/native/shader-stream.md: calls nn::gfx Shader::Initialize (6 sites)
 812bcb50 vfx_buffer_init                  # libs/include/nn/vfx/vfx_TemporaryBuffer.h TemporaryBuffer::Init: copies in a part of a memory pool; a name on the stack, unused
 812bcca0 vfx_temporary_buffer_finalize     # libs nn::vfx::TemporaryBuffer::Finalize (replaced)
