@@ -2,7 +2,6 @@
 
 #include "host/host_Log.h"
 #include "host/host_Memory.h"
-#include "nvn_pool_role.h"
 #include "ounce/ounce_Settings.h"
 #include "rx_nvn.h"
 #include "vk_UploadGuard.h"
@@ -14,10 +13,6 @@ namespace {
 
 using nn::gfx::NvnMemoryPoolFlags;
 using nn::gfx::PoolRole;
-
-static_assert(static_cast<int>(PoolRole::Heap) == NVN_POOL_ROLE_HEAP && static_cast<int>(PoolRole::Host) == NVN_POOL_ROLE_HOST &&
-              static_cast<int>(PoolRole::Images) == NVN_POOL_ROLE_IMAGES && static_cast<int>(PoolRole::GpuInput) == NVN_POOL_ROLE_GPU_INPUT &&
-              static_cast<int>(PoolRole::Shared) == NVN_POOL_ROLE_SHARED && static_cast<int>(PoolRole::Dynamic) == NVN_POOL_ROLE_DYNAMIC);
 
 /// What the textures' images of a virtual pool are placed in
 constexpr u64 kVirtualPage = 0x10000;
@@ -36,8 +31,7 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     if (!IsAllowed(PoolWork::Make)) return;
     const char* pName = GetName(maker);
     const u32 flagBits = nn::util::ToUnderlying(flags);
-    const s32 role = static_cast<s32>(maker.role);
-    if (maker.role == PoolRole::None || role >= NVN_POOL_ROLES) {
+    if (maker.role == PoolRole::None) {
         host::Fatal("a memory pool of no role (flags %#x size %#llx), made by %s (nn/gfx/gfx_PoolRole.h)", flagBits, static_cast<Hex>(size), pName);
     }
     if (pStorage == nullptr) host::Fatal("a memory pool without storage (flags %#x size %#llx), made by %s", flagBits, static_cast<Hex>(size), pName);
@@ -46,11 +40,10 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     m_Flags = flagBits;
     m_pStorage = pStorage;
     m_Size = size;
-    m_Role = role;
     m_GpuAddress = ReserveAddresses(reinterpret_cast<u64>(pStorage), size);
-    m_pCpuAddress = hsd::memory_pool_create(m_GpuAddress, pStorage, size, flagBits, role, pName, &m_Class);
-    if (IsUploaded()) GuardStorage({pStorage, size, m_GpuAddress, flagBits, nvn_pool_role_names[role], pName});
-    if (nvn_pool_class_one_copy(m_Class)) {
+    m_pCpuAddress = hsd::memory_pool_create(m_GpuAddress, pStorage, size, flags, maker, m_Class);
+    if (m_Class == PoolClass::Uploaded) GuardStorage({pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName});
+    if (IsOneCopy(m_Class)) {
         // (the mapping has the storage's bytes: every reader by GPU address goes to it, then the storage goes)
         RetargetAddresses(m_GpuAddress, reinterpret_cast<u64>(m_pCpuAddress));
         host::DiscardPages(pStorage, size);
@@ -60,7 +53,7 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     }
     if (setting_bool(SET_NVN_LOG_POOLS)) {
         host::Log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s", static_cast<Hex>(m_GpuAddress), static_cast<Hex>(size), flagBits,
-                  nvn_pool_role_names[role], pName, nvn_pool_class_names[m_Class]);
+                  GetPoolRoleName(maker.role), pName, GetPoolClassName(m_Class));
     }
 }
 
@@ -72,7 +65,6 @@ void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn:
     m_Magic = kMagic;
     m_Flags = nn::util::ToUnderlying(flags | NvnMemoryPoolFlags::Virtual);
     m_Size = size;
-    m_Role = static_cast<s32>(maker.role);
     m_GpuAddress = ReserveVirtualAddresses(size);
     host::Log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (%s)", static_cast<Hex>(size), static_cast<Hex>(m_GpuAddress), GetName(maker));
 }
@@ -80,8 +72,8 @@ void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn:
 void MemoryPool::Finalize() {
     if (!IsAllowed(PoolWork::End)) return;
     if (IsInitialized() && !IsVirtual()) {   // (a virtual pool's addresses are not given again)
-        if (IsUploaded()) ReleaseStorage(m_GpuAddress);
-        if (nvn_pool_class_one_copy(m_Class) && host::ProtectPages(m_pStorage, m_Size, host::Protection::ReadWrite) != host::Error::None) {
+        if (m_Class == PoolClass::Uploaded) ReleaseStorage(m_GpuAddress);
+        if (IsOneCopy(m_Class) && host::ProtectPages(m_pStorage, m_Size, host::Protection::ReadWrite) != host::Error::None) {
             host::Fatal("pool %#llx: its storage %p could not be unsealed", static_cast<Hex>(m_GpuAddress), static_cast<void*>(m_pStorage));
         }
         hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
@@ -90,10 +82,8 @@ void MemoryPool::Finalize() {
     *this = {};
 }
 
-bool MemoryPool::IsUploaded() const { return m_Class == NVN_POOL_CLASS_UPLOADED; }
-
 void MemoryPool::Flush(s64 offset, u64 size) const {
-    if (!IsUploaded() || offset < 0 || !IsAllowed(PoolWork::Flush)) return;
+    if (m_Class != PoolClass::Uploaded || offset < 0 || !IsAllowed(PoolWork::Flush)) return;
     hsd::memory_upload(m_GpuAddress + static_cast<u64>(offset), size);
 }
 

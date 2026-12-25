@@ -58,17 +58,6 @@ fn deswizzle() {
     run(&mut clean(&exe));
 }
 
-/// The memory pools' class decision table (libs/include/vk/nvn_pool_role.h nvn_pool_classify): the flags x role combinations
-/// OoT makes, each to its class, the ones no rule covers to none (fatal), and every one of the 2048 flags words
-/// under every role against the rules written out apart (fixtures/nvn_pool_class_test.c).
-#[test]
-fn pool_classes() {
-    let t = Tmp::new("nvn-pool-class");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_pool_class_test.c"),
-                    &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-const-variable", &inc("libs/include/vk")], &[]);
-    run(&mut clean(&exe));
-}
-
 /// A file read into an uploaded pool's storage opens it and uploads what was read (libs/tests/test_memory_pool.cpp has the pools).
 #[test]
 fn pool_file_read() {

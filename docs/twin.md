@@ -45,7 +45,7 @@ On the calling thread, synchronously, at the call:
    page faults once: the handler keeps the page's bytes as they were (its pre-image), makes it writable, and the write
    goes on.
 
-   A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../libs/include/vk/nvn_pool_role.h)),
+   A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../libs/include/vk/vk_PoolClass.h)),
    which a fork shares with the parent and the GPU: what one side wrote there, the other would read, and the game would
    see. The child makes it its own (`vk::ListMappedRanges`): each mapping is moved aside
    (`mremap`) and its place is private memory that no one may touch, until a page is first touched (by either side, in

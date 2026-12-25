@@ -4,12 +4,13 @@
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/gfx/gfx_PoolRole.h"
 #include "nn/types.h"
+#include "vk/vk_PoolClass.h"
 
 namespace vk {
 
 /// A memory pool in the room the game's classes give NVN's (0x100 bytes, which the game copies nowhere and reads nothing of).
 /// All zero, as the game clears it, it is no pool. Its class, so what is behind it, is fixed when it is made
-/// (nvn_pool_role.h).
+/// (vk_PoolClass.h).
 ///
 /// Any thread may make one, end one or flush one; what a list may still use of it is the renderer's to keep.
 class MemoryPool {
@@ -43,17 +44,14 @@ public:
 private:
     static constexpr u32 kMagic = 0x4c4f4f50;   // "POOL"
 
-    bool IsUploaded() const;
-
     u32 m_Magic;
     u32 m_Flags;
     u8* m_pStorage;
     u64 m_Size;
     u64 m_GpuAddress;
     u8* m_pCpuAddress;
-    s32 m_Role;
-    s32 m_Class;
-    u8 m_Reserved[0xd0];
+    PoolClass m_Class;
+    u8 m_Reserved[0xd4];
 };
 static_assert(sizeof(MemoryPool) == 0x100 && alignof(MemoryPool) == 8);
 

@@ -11,7 +11,6 @@
 #include <cstring>
 #include <vector>
 
-#include "nvn_pool_role.h"
 #include "ounce/ounce_Settings.h"
 #include "rx_nvn.h"
 #include "test_harness.h"
@@ -21,6 +20,7 @@
 
 using nn::gfx::NvnMemoryPoolFlags;
 using nn::gfx::PoolRole;
+using vk::PoolClass;
 
 extern "C" void hos_fatal(struct GuestContext*, const char* fmt, ...) {
     std::va_list args;
@@ -68,11 +68,11 @@ bool EndsProcess(F access) {
 
 namespace hsd {
 
-uint8_t* memory_pool_create(uint64_t, uint8_t* storage, uint64_t size, uint32_t flags, int role, const char*, int* cls) {
+uint8_t* memory_pool_create(uint64_t, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker, PoolClass& cls) {
     ++s_Live;
-    *cls = nvn_pool_classify(flags, role, nullptr);
-    if (*cls == NVN_POOL_CLASS_VRAM) return nullptr;
-    if (!nvn_pool_class_one_copy(*cls)) return storage;
+    cls = vk::ClassifyPool(flags, maker.role).poolClass;
+    if (cls == PoolClass::Vram) return nullptr;
+    if (!vk::IsOneCopy(cls)) return storage;
     s_pMapping = AllocatePages(size);
     s_pMappedStorage = storage;
     std::memcpy(s_pMapping, storage, size);
@@ -93,6 +93,77 @@ void memory_invalidate(uint64_t gpu, uint64_t size) { s_Invalidations.push_back(
 namespace {
 
 constexpr NvnMemoryPoolFlags kCached = NvnMemoryPoolFlags::CpuCached | NvnMemoryPoolFlags::GpuCached;
+
+/// The flags and roles of the game's pools (nvn.log_pools), and combinations that no rule covers
+struct ClassRow {
+    u32 flags;
+    PoolRole role;
+    PoolClass poolClass;
+};
+constexpr ClassRow kClasses[] = {
+    {0x22, PoolRole::Heap, PoolClass::Mapped},   // uniform blocks, vertex streams, reports
+    {0x24, PoolRole::Heap, PoolClass::HostCached},   // object blocks: culling lists, GPU results
+    {0x12, PoolRole::Heap, PoolClass::HostCached},   // display lists, CPU-uncached shared memory
+    {0xa1, PoolRole::Heap, PoolClass::Vram},   // CPU_NO_ACCESS, compressible
+    {0x18c, PoolRole::Heap, PoolClass::HostOnly},   // the render-target allocator's physical pool
+    {0x64, PoolRole::Heap, PoolClass::Invalid},   // shader code is no heap memory
+    {0xa2, PoolRole::Dynamic, PoolClass::Mapped},   // agl's pool allocators (FontWork)
+    {0x22, PoolRole::Dynamic, PoolClass::Mapped},
+    {0x24, PoolRole::GpuInput, PoolClass::Uploaded},   // in-place BFRES vertex and index data
+    {0x22, PoolRole::GpuInput, PoolClass::Uploaded},
+    {0xa2, PoolRole::GpuInput, PoolClass::Uploaded},
+    {0x64, PoolRole::Shared, PoolClass::HostCached},   // NDSR's weights beside its programs
+    {0x21, PoolRole::GpuInput, PoolClass::Vram},
+    {0x22, PoolRole::Shared, PoolClass::HostCached},   // Vfx3's resource pool
+    {0x24, PoolRole::Shared, PoolClass::HostCached},
+    {0xa4, PoolRole::Shared, PoolClass::HostCached},
+    {0x0a, PoolRole::Shared, PoolClass::HostOnly},
+    {0x21, PoolRole::Shared, PoolClass::Vram},   // sead's shader scratch
+    {0x24, PoolRole::Images, PoolClass::HostOnly},   // the texture heap
+    {0x21, PoolRole::Images, PoolClass::HostOnly},   // display buffers, in-place textures
+    {0x18c, PoolRole::Images, PoolClass::HostOnly},
+    {0x12, PoolRole::Host, PoolClass::HostOnly},   // events, command memory
+    {0x62, PoolRole::Host, PoolClass::HostOnly},   // shader archives
+    {0x22, PoolRole::Host, PoolClass::HostOnly},   // descriptor pools
+    {0x24, PoolRole::None, PoolClass::Invalid},   // no role: the maker needs one
+    {0x218, PoolRole::Images, PoolClass::Invalid},   // virtual: no memory
+    {0x18c, PoolRole::Shared, PoolClass::Invalid},   // physical outside the heap and images
+    {0x26, PoolRole::Heap, PoolClass::Invalid},   // two CPU access flags
+    {0x20, PoolRole::Heap, PoolClass::Invalid},   // no CPU access flag
+    {0x4, PoolRole::Heap, PoolClass::Invalid},   // no GPU access flag
+    {0x424, PoolRole::Heap, PoolClass::Invalid},   // an unknown bit
+};
+
+/// The rules written out apart, for every word of flags under every role
+PoolClass ModelClass(u32 f, PoolRole role) {
+    const u32 cpu = f & 7, gpu = f & 0x38;
+    if ((f & ~0x3ffu) != 0 || (f & 0x200) != 0) return PoolClass::Invalid;
+    if ((cpu != 1 && cpu != 2 && cpu != 4) || (gpu != 8 && gpu != 0x10 && gpu != 0x20)) return PoolClass::Invalid;
+    const bool isHeap = role == PoolRole::Heap || role == PoolRole::Dynamic;
+    if (role == PoolRole::Host || role == PoolRole::Images) return PoolClass::HostOnly;
+    if (!isHeap && role != PoolRole::GpuInput && role != PoolRole::Shared) return PoolClass::Invalid;
+    if ((f & 0x100) != 0) return isHeap ? PoolClass::HostOnly : PoolClass::Invalid;
+    if (isHeap && (f & 0x40) != 0) return PoolClass::Invalid;
+    if (gpu == 8) return PoolClass::HostOnly;
+    if (cpu == 1) return PoolClass::Vram;
+    if (isHeap) return cpu == 4 || gpu == 0x10 ? PoolClass::HostCached : PoolClass::Mapped;
+    return role == PoolRole::Shared ? PoolClass::HostCached : PoolClass::Uploaded;
+}
+
+void TestClasses() {
+    const auto check = [](u32 flags, PoolRole role, PoolClass wanted) {
+        const vk::PoolClassification got = vk::ClassifyPool(static_cast<NvnMemoryPoolFlags>(flags), role);
+        if (got.poolClass != wanted) std::fprintf(stderr, "flags %#x role %s: %s, not %s\n", flags, vk::GetPoolRoleName(role), vk::GetPoolClassName(got.poolClass), vk::GetPoolClassName(wanted));
+        NN_TEST_CHECK(got.poolClass == wanted && (got.pWhyInvalid != nullptr) == (wanted == PoolClass::Invalid));
+    };
+    for (const ClassRow& row : kClasses) check(row.flags, row.role, row.poolClass);
+    for (u32 flags = 0; flags < 2048; ++flags) {
+        for (s32 role = 0; role <= static_cast<s32>(PoolRole::Dynamic) + 1; ++role) {
+            check(flags, static_cast<PoolRole>(role), ModelClass(flags, static_cast<PoolRole>(role)));
+        }
+    }
+    NN_TEST_CHECK(vk::IsOneCopy(PoolClass::Mapped) && vk::IsOneCopy(PoolClass::HostCached) && !vk::IsOneCopy(PoolClass::Uploaded) && !vk::IsOneCopy(PoolClass::Vram));
+}
 
 /// A one-copy pool: its bytes are the mapping's while it lives, for the CPU and by GPU address; the storage is out of reach,
 /// and has them again after the end
@@ -199,6 +270,7 @@ void TestRefused() {
 }  // namespace
 
 int main() {
+    TestClasses();
     TestOneCopy();
     TestUploaded();
     TestOthers();

@@ -86,7 +86,7 @@ What a translated program expects at a draw is in [the shader contract](shader-c
 ## Guest memory on the GPU
 
 Every memory pool (`vk::MemoryPool`, made by libs) gets its class when it is made, from its NVN flags and the role of the code that makes
-it ([memory](../graphics/memory.md), `libs/include/vk/nvn_pool_role.h`). A pool the GPU uses has a region: a buffer over the
+it ([memory](../graphics/memory.md), `libs/include/vk/vk_PoolClass.h`). A pool the GPU uses has a region: a buffer over the
 pool's NVN address range, in an arena of its memory type: device-local for VRAM, uploaded and mapped
 pools, host-cached for pools that the CPU reads back. For the last two the game's pointer is the Vulkan mapping. Shaders, vertex and index buffers, copies and reports find a region by its NVN address. A use outside every
 region stops the game.
@@ -121,7 +121,7 @@ the store has no record of, and a texture with packaged data that is not the sto
 naming the game's call, and a strict event. There is no texture cache keyed by guest bytes and no page tracking.
 
 Virtual and physical memory pools exist only where a game patch claims them as render-target storage
-(the images role, `libs/include/vk/nvn_pool_role.h`): their GPU range has no memory behind it, and nothing is mapped into it. Any
+(the images role, `libs/include/vk/vk_PoolClass.h`): their GPU range has no memory behind it, and nothing is mapped into it. Any
 other virtual or physical pool is an error. Sparse textures are not supported.
 
 ## Task and mesh shaders
