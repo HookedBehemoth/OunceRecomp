@@ -1,4 +1,4 @@
-/* Direct, typed Vulkan command recording: renderer/api/gpu_cmd_api.h's gpu_* functions.
+/* Direct, typed Vulkan command recording: renderer/api/gpu_cmd_api.h's functions.
    A command of a per-frame list records its Vulkan commands on the calling thread. A load-time list (l->packet) keeps
    typed packets instead, expanded into its callers at gpu_list_call. */
 #include "gpu_cmd_api.h"
@@ -98,16 +98,16 @@ void exec_set_scissor(List* l, int x, int y, int w, int h) {
 }
 void exec_set_depth_range(List* l, float near_z, float far_z) { state_set_depth_range(draw_state_mut(l), near_z, far_z); }
 
-void exec_bind_program(List* l, const nvn_prog* prog, int stages) {
+void exec_bind_program(List* l, vk::Program* prog, int stages) {
     state_bind_program(draw_state_mut(l), prog, stages);
     if (stages & NVN_SHADER_STAGE_COMPUTE_BIT) compute_bind_program(l, prog, stages);
 }
-void exec_bind_blend_state(List* l, const nvn_blend_st* st) { if (st) state_bind_blend(draw_state_mut(l), *st); }
-void exec_bind_color_state(List* l, const nvn_color_st* st) { if (st) state_bind_color(draw_state_mut(l), *st); }
-void exec_bind_channel_mask_state(List* l, const nvn_chmask_st* st) { if (st) state_bind_channel_mask(draw_state_mut(l), *st); }
-void exec_bind_multisample_state(List* l, const nvn_ms_st* st) { if (st) state_bind_multisample(draw_state_mut(l), *st); }
-void exec_bind_polygon_state(List* l, const nvn_poly_st* st) { if (st) state_bind_polygon(draw_state_mut(l), *st); }
-void exec_bind_depth_stencil_state(List* l, const nvn_ds_st* st) { if (st) state_bind_depth_stencil(draw_state_mut(l), *st); }
+void exec_bind_blend_state(List* l, const nn::gfx::BlendTargetState& st) { state_bind_blend(draw_state_mut(l), st); }
+void exec_bind_color_state(List* l, const nn::gfx::ColorState& st) { state_bind_color(draw_state_mut(l), st); }
+void exec_bind_channel_mask_state(List* l, const nn::gfx::ChannelMaskState& st) { state_bind_channel_mask(draw_state_mut(l), st); }
+void exec_bind_multisample_state(List* l, const nn::gfx::MultisampleState& st) { state_bind_multisample(draw_state_mut(l), st); }
+void exec_bind_polygon_state(List* l, const nn::gfx::PolygonState& st) { state_bind_polygon(draw_state_mut(l), st); }
+void exec_bind_depth_stencil_state(List* l, const nn::gfx::DepthStencilTestState& st) { state_bind_depth_stencil(draw_state_mut(l), st); }
 void exec_set_blend_color(List* l, const float rgba[4]) { state_set_blend_color(draw_state_mut(l), rgba); }
 void exec_set_stencil(List* l, int face, int which, int value) { state_set_stencil(draw_state_mut(l), face, which, value); }
 void exec_set_polygon_offset_clamp(List* l, float factor, float units, float clamp) {
@@ -120,10 +120,10 @@ void exec_set_primitive_restart(List* l, int enable, int index) {
     state_set_primitive_restart(draw_state_mut(l), enable != 0);
 }
 
-void exec_bind_vertex_attribs(List* l, int first, int n, const uint32_t* st) {
+void exec_bind_vertex_attribs(List* l, int first, int n, const nn::gfx::VertexAttribState* st) {
     state_bind_vertex_attribs(draw_state_mut(l), first, n, st);
 }
-void exec_bind_vertex_streams(List* l, int first, int n, const nvn_vs_st* st) {
+void exec_bind_vertex_streams(List* l, int first, int n, const nn::gfx::VertexStreamState* st) {
     state_bind_vertex_streams(draw_state_mut(l), first, n, st);
 }
 void exec_bind_vertex_buffers(List* l, int first, int n, const NVNbufferRange* ranges) {
@@ -236,9 +236,12 @@ struct CmdScope {
 };
 
 #define CMD_ENTER(list_ptr, KIND)                     \
-    List* l = static_cast<List*>(list_ptr);           \
+    List* l = open_list(list_ptr);                    \
     if (!l) { list_bad_op(); return; }                \
     const CmdScope cmd_scope_(l, (KIND))
+
+/// The handles as the packets and the shaders' banks keep them
+const uint64_t* handle_words(const nn::gfx::DescriptorHandle* handles) { return reinterpret_cast<const uint64_t*>(handles); }
 
 // ---- What a caller may ask ----
 
@@ -289,11 +292,12 @@ const nvn_tex* kept(const nvn_tex* t) {
 }  // namespace
 }  // namespace hsd
 
-using namespace hsd;
-
 // ---- the commands (renderer/api/gpu_cmd_api.h), one function each ----
 
-void gpu_signal_event(void* list, gpu_event* event, uint32_t value) {
+namespace vk {
+using namespace hsd;
+
+void SignalEvent(NativeCommandList* list, gpu_event* event, u32 value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
     static std::atomic<int64_t> calls;
     int64_t n;
@@ -302,7 +306,7 @@ void gpu_signal_event(void* list, gpu_event* event, uint32_t value) {
     exec_signal_event(l, event, value);
 }
 
-void gpu_wait_event(void* list, gpu_event* event, uint32_t value) {
+void WaitEvent(NativeCommandList* list, gpu_event* event, u32 value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
     static std::atomic<int64_t> calls;
     int64_t n;
@@ -312,14 +316,15 @@ void gpu_wait_event(void* list, gpu_event* event, uint32_t value) {
     exec_wait_event(l, event, value);
 }
 
-void gpu_barrier(void* list, uint32_t bits) {
+void Barrier(NativeCommandList* list, u32 bits) {
     CMD_ENTER(list, CMD_BARRIER);
     if (l->packet || l->dl) { pkt_put(l, CMD_BARRIER, bits); if (l->packet) return; }
     exec_barrier(l, bits);
 }
 
-void gpu_report_counter(void* list, uint64_t type, uint64_t addr) {
+void ReportCounter(NativeCommandList* list, nn::gfx::CounterType counter, u64 addr) {
     CMD_ENTER(list, CMD_REPORT_COUNTER);
+    const auto type = (uint64_t)counter;
     static std::atomic<uint64_t> seen;
     if (type < 64 && !(seen.load(std::memory_order_relaxed) >> type & 1) && !(seen.fetch_or(1ull << type) >> type & 1))
         logf("nvn: the game reports counter type %u", (unsigned)type);
@@ -327,51 +332,41 @@ void gpu_report_counter(void* list, uint64_t type, uint64_t addr) {
     exec_report_counter(l, type, addr);
 }
 
-void gpu_reset_counter(void* list, uint64_t type) {
+void ResetCounter(NativeCommandList* list, nn::gfx::CounterType counter) {
     CMD_ENTER(list, CMD_RESET_COUNTER);
+    const auto type = (uint64_t)counter;
     if (l->packet || l->dl) { pkt_put(l, CMD_RESET_COUNTER, type); if (l->packet) return; }
     exec_reset_counter(l, type);
 }
 
-void gpu_set_render_enable(void* list, int enable) {
+void SetRenderEnable(NativeCommandList* list, bool on) {
     CMD_ENTER(list, CMD_SET_RENDER_ENABLE);
+    const int enable = on;
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_RENDER_ENABLE, enable); if (l->packet) return; }
     exec_set_render_enable(l, enable);
 }
 
-void gpu_set_render_enable_conditional(void* list, int mode, uint64_t addr) {
+void SetRenderEnableConditional(NativeCommandList* list, nn::gfx::ConditionalRenderMode condition, u64 addr) {
     CMD_ENTER(list, CMD_SET_RENDER_ENABLE_CONDITIONAL);
+    const int mode = (int)condition;
     if (mode != 0 && mode != 1) hos_fatal(nullptr, "SetRenderEnableConditional mode %d", mode);
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_RENDER_ENABLE_CONDITIONAL, PCond{mode, addr}); if (l->packet) return; }
     exec_set_render_enable_conditional(l, mode, addr);
 }
 
-void gpu_copy_buffer_to_buffer(void* list, uint64_t src, uint64_t dst, uint64_t size) {
-    CMD_ENTER(list, CMD_COPY_BUFFER_TO_BUFFER);
-    if (l->packet || l->dl) { pkt_put(l, CMD_COPY_BUFFER_TO_BUFFER, PCopyBB{src, dst, size}); if (l->packet) return; }
-    exec_copy_buffer_to_buffer(l, src, dst, size);
-}
-
-void gpu_clear_buffer(void* list, uint64_t dst, uint64_t size, uint32_t value) {
+void ClearBuffer(NativeCommandList* list, u64 dst, u64 size, u32 value) {
     CMD_ENTER(list, CMD_CLEAR_BUFFER);
     if (l->packet || l->dl) { pkt_put(l, CMD_CLEAR_BUFFER, PClearBuf{dst, size, value}); if (l->packet) return; }
     exec_clear_buffer(l, dst, size, value);
 }
 
-void gpu_update_uniform_buffer(void* list, uint64_t dst, uint64_t size, const void* data) {
+void UpdateUniformBuffer(NativeCommandList* list, u64 dst, u64 size, const void* data) {
     CMD_ENTER(list, CMD_UPDATE_UNIFORM_BUFFER);
     if (l->packet || l->dl) { pkt_put_var(l, CMD_UPDATE_UNIFORM_BUFFER, PUpdateUb{dst, size}, data, (size_t)size); if (l->packet) return; }
     exec_update_uniform_buffer(l, dst, size, data);
 }
 
-void gpu_set_copy_row_stride(void* list, int64_t stride) {
-    CMD_ENTER(list, CMD_SET_COPY_ROW_STRIDE);
-    if (l->packet || l->dl) { pkt_put(l, CMD_SET_COPY_ROW_STRIDE, stride); if (l->packet) return; }
-    exec_set_copy_row_stride(l, stride);
-}
-
-void gpu_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, const nvn_view* view,
-                                const NVNcopyRegion* region, int flags) {
+void CopyBufferToTexture(NativeCommandList* list, u64 buf, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, s32 flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -385,8 +380,7 @@ void gpu_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, co
     exec_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
 
-void gpu_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* view,
-                                const NVNcopyRegion* region, uint64_t buf, int flags) {
+void CopyTextureToBuffer(NativeCommandList* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, u64 buf, s32 flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -400,8 +394,8 @@ void gpu_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* 
     exec_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
 
-void gpu_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
-                                 const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, int flags) {
+void CopyTextureToTexture(NativeCommandList* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
+                          const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, s32 flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
     src = kept(src), dst = kept(dst);
     if (l->packet || l->dl) {
@@ -417,7 +411,7 @@ void gpu_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view*
     exec_copy_texture_to_texture(l, src, sv, sr, dst, dv, dr, flags);
 }
 
-void gpu_clear_color(void* list, int index, const float rgba[4], int mask) {
+void ClearColor(NativeCommandList* list, s32 index, const f32 rgba[4], s32 mask) {
     CMD_ENTER(list, CMD_CLEAR_COLOR);
     if (l->packet || l->dl) {
         PClearColor r{index, mask, {}};
@@ -428,30 +422,30 @@ void gpu_clear_color(void* list, int index, const float rgba[4], int mask) {
     exec_clear_color(l, index, rgba, mask);
 }
 
-void gpu_clear_depth_stencil(void* list, float depth, int depth_mask, int stencil, int stencil_mask) {
+void ClearDepthStencil(NativeCommandList* list, f32 depth, bool clears_depth, s32 stencil, s32 stencil_mask) {
     CMD_ENTER(list, CMD_CLEAR_DEPTH_STENCIL);
+    const int depth_mask = clears_depth;
     if (l->packet || l->dl) { pkt_put(l, CMD_CLEAR_DEPTH_STENCIL, PClearDS{depth, depth_mask, stencil, stencil_mask}); if (l->packet) return; }
     exec_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
 
-void gpu_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region,
-                       const void* color, int mask, int is_uint) {
+void ClearTexture(NativeCommandList* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, const f32 rgba[4], s32 mask) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
         PClearTex r{};
-        r.tex = tex, r.mask = mask, r.is_uint = is_uint, r.has_view = view != nullptr;
+        r.tex = tex, r.mask = mask, r.has_view = view != nullptr;
         if (view) r.view = *view;
         if (region) r.region = *region;
-        if (color) std::memcpy(r.color, color, 16);
+        if (rgba) std::memcpy(r.color, rgba, 16);
         pkt_put(l, CMD_CLEAR_TEXTURE, r);
         if (l->packet) return;
     }
-    exec_clear_texture(l, tex, view, region, color, mask, is_uint);
+    exec_clear_texture(l, tex, view, region, rgba, mask, 0);
 }
 
-void gpu_set_render_targets(void* list, int n, const nvn_tex* const* colors, const nvn_view* const* cviews,
-                            const nvn_tex* depth, const nvn_view* dview) {
+void SetRenderTargets(NativeCommandList* list, s32 n, const nvn_tex* const* colors, const nvn_view* const* cviews,
+                      const nvn_tex* depth, const nvn_view* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
     if (n < 0 || n > 8) hos_fatal(nullptr, "SetRenderTargets with %d targets", n);
     const nvn_tex* kept_colors[8]{};
@@ -473,7 +467,7 @@ void gpu_set_render_targets(void* list, int n, const nvn_tex* const* colors, con
     exec_set_render_targets(l, n, colors, cviews, depth, dview);
 }
 
-void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) {
+void SetViewports(NativeCommandList* list, s32 first, s32 n, const f32 (*rects)[4]) {
     CMD_ENTER(list, CMD_SET_VIEWPORTS);
     check_range("SetViewports", first, n, 16);
     if (l->packet || l->dl) {
@@ -483,73 +477,66 @@ void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) {
     exec_set_viewports(l, first, n, rects);
 }
 
-void gpu_set_scissor(void* list, int x, int y, int w, int h) {
+void SetScissor(NativeCommandList* list, s32 x, s32 y, s32 w, s32 h) {
     CMD_ENTER(list, CMD_SET_SCISSOR);
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_SCISSOR, PScissor{x, y, w, h}); if (l->packet) return; }
     exec_set_scissor(l, x, y, w, h);
 }
 
-void gpu_set_depth_range(void* list, float near_z, float far_z) {
+void SetDepthRange(NativeCommandList* list, f32 near_z, f32 far_z) {
     CMD_ENTER(list, CMD_SET_DEPTH_RANGE);
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_DEPTH_RANGE, PDepthRange{near_z, far_z}); if (l->packet) return; }
     exec_set_depth_range(l, near_z, far_z);
 }
 
-void gpu_bind_program(void* list, const nvn_prog* prog, int stages) {
+void BindProgram(NativeCommandList* list, Program* prog, nn::gfx::ProgramStageBit stage_bits) {
     CMD_ENTER(list, CMD_BIND_PROGRAM);
+    const int stages = (int)stage_bits;
     if (l->packet || l->dl) {
-        PBindProg r{};
-        r.stages = stages, r.has_prog = prog != nullptr;
-        if (prog) r.prog = *prog;
-        pkt_put(l, CMD_BIND_PROGRAM, r);
+        l->hold(prog);
+        pkt_put(l, CMD_BIND_PROGRAM, PBindProg{prog, prog ? prog->serial : 0, stages});
         if (l->packet) return;
     }
     exec_bind_program(l, prog, stages);
 }
 
-void gpu_bind_blend_state(void* list, const nvn_blend_st* st) {
+void BindBlendState(NativeCommandList* list, const nn::gfx::BlendTargetState& st) {
     CMD_ENTER(list, CMD_BIND_BLEND_STATE);
-    if (!st) return;
-    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_BLEND_STATE, *st); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_BLEND_STATE, st); if (l->packet) return; }
     exec_bind_blend_state(l, st);
 }
 
-void gpu_bind_color_state(void* list, const nvn_color_st* st) {
+void BindColorState(NativeCommandList* list, const nn::gfx::ColorState& st) {
     CMD_ENTER(list, CMD_BIND_COLOR_STATE);
-    if (!st) return;
-    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_COLOR_STATE, *st); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_COLOR_STATE, st); if (l->packet) return; }
     exec_bind_color_state(l, st);
 }
 
-void gpu_bind_channel_mask_state(void* list, const nvn_chmask_st* st) {
+void BindChannelMaskState(NativeCommandList* list, const nn::gfx::ChannelMaskState& st) {
     CMD_ENTER(list, CMD_BIND_CHANNEL_MASK_STATE);
-    if (!st) return;
-    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_CHANNEL_MASK_STATE, *st); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_CHANNEL_MASK_STATE, st); if (l->packet) return; }
     exec_bind_channel_mask_state(l, st);
 }
 
-void gpu_bind_multisample_state(void* list, const nvn_ms_st* st) {
+void BindMultisampleState(NativeCommandList* list, const nn::gfx::MultisampleState& st) {
     CMD_ENTER(list, CMD_BIND_MULTISAMPLE_STATE);
-    if (!st) return;
-    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_MULTISAMPLE_STATE, *st); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_MULTISAMPLE_STATE, st); if (l->packet) return; }
     exec_bind_multisample_state(l, st);
 }
 
-void gpu_bind_polygon_state(void* list, const nvn_poly_st* st) {
+void BindPolygonState(NativeCommandList* list, const nn::gfx::PolygonState& st) {
     CMD_ENTER(list, CMD_BIND_POLYGON_STATE);
-    if (!st) return;
-    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_POLYGON_STATE, *st); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_POLYGON_STATE, st); if (l->packet) return; }
     exec_bind_polygon_state(l, st);
 }
 
-void gpu_bind_depth_stencil_state(void* list, const nvn_ds_st* st) {
+void BindDepthStencilState(NativeCommandList* list, const nn::gfx::DepthStencilTestState& st) {
     CMD_ENTER(list, CMD_BIND_DEPTH_STENCIL_STATE);
-    if (!st) return;
-    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_DEPTH_STENCIL_STATE, *st); if (l->packet) return; }
+    if (l->packet || l->dl) { pkt_put(l, CMD_BIND_DEPTH_STENCIL_STATE, st); if (l->packet) return; }
     exec_bind_depth_stencil_state(l, st);
 }
 
-void gpu_set_blend_color(void* list, const float rgba[4]) {
+void SetBlendColor(NativeCommandList* list, const f32 rgba[4]) {
     CMD_ENTER(list, CMD_SET_BLEND_COLOR);
     if (l->packet || l->dl) {
         PBlendColor r{};
@@ -560,57 +547,61 @@ void gpu_set_blend_color(void* list, const float rgba[4]) {
     exec_set_blend_color(l, rgba);
 }
 
-void gpu_set_stencil(void* list, int face, int which, int value) {
+void SetStencil(NativeCommandList* list, nn::gfx::Face faces, nn::gfx::StencilValue stencil_value, s32 value) {
     CMD_ENTER(list, CMD_SET_STENCIL);
+    const int face = (int)faces, which = (int)stencil_value;
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_STENCIL, PStencil{face, which, value}); if (l->packet) return; }
     exec_set_stencil(l, face, which, value);
 }
 
-void gpu_set_polygon_offset_clamp(void* list, float factor, float units, float clamp) {
+void SetPolygonOffsetClamp(NativeCommandList* list, f32 factor, f32 units, f32 clamp) {
     CMD_ENTER(list, CMD_SET_POLYGON_OFFSET_CLAMP);
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_POLYGON_OFFSET_CLAMP, PPolyOffset{factor, units, clamp}); if (l->packet) return; }
     exec_set_polygon_offset_clamp(l, factor, units, clamp);
 }
 
-void gpu_set_depth_clamp(void* list, int enable) {
+void SetDepthClamp(NativeCommandList* list, bool on) {
     CMD_ENTER(list, CMD_SET_DEPTH_CLAMP);
+    const int enable = on;
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_DEPTH_CLAMP, enable); if (l->packet) return; }
     exec_set_depth_clamp(l, enable);
 }
 
-void gpu_set_rasterizer_discard(void* list, int enable) {
+void SetRasterizerDiscard(NativeCommandList* list, bool on) {
     CMD_ENTER(list, CMD_SET_RASTERIZER_DISCARD);
+    const int enable = on;
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_RASTERIZER_DISCARD, enable); if (l->packet) return; }
     exec_set_rasterizer_discard(l, enable);
 }
 
-void gpu_set_primitive_restart(void* list, int enable, int index) {
+void SetPrimitiveRestart(NativeCommandList* list, bool on, s32 index) {
     CMD_ENTER(list, CMD_SET_PRIMITIVE_RESTART);
+    const int enable = on;
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_PRIMITIVE_RESTART, PRestart{enable, index}); if (l->packet) return; }
     exec_set_primitive_restart(l, enable, index);
 }
 
-void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
+void BindVertexAttribs(NativeCommandList* list, s32 first, s32 n, const nn::gfx::VertexAttribState* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_ATTRIBS);
     check_range("BindVertexAttribState", first, n, 16);
     if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_VERTEX_ATTRIBS, PSlice{first, n}, st, (size_t)n * sizeof(uint32_t));
+        pkt_put_var(l, CMD_BIND_VERTEX_ATTRIBS, PSlice{first, n}, st, (size_t)n * sizeof *st);
         if (l->packet) return;
     }
     exec_bind_vertex_attribs(l, first, n, st);
 }
 
-void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) {
+void BindVertexStreams(NativeCommandList* list, s32 first, s32 n, const nn::gfx::VertexStreamState* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_STREAMS);
     check_range("BindVertexStreamState", first, n, 16);
     if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_VERTEX_STREAMS, PSlice{first, n}, st, (size_t)n * sizeof(nvn_vs_st));
+        pkt_put_var(l, CMD_BIND_VERTEX_STREAMS, PSlice{first, n}, st, (size_t)n * sizeof(nn::gfx::VertexStreamState));
         if (l->packet) return;
     }
     exec_bind_vertex_streams(l, first, n, st);
 }
 
-void gpu_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange* ranges) {
+void BindVertexBuffers(NativeCommandList* list, s32 first, s32 n, const NVNbufferRange* ranges) {
     CMD_ENTER(list, CMD_BIND_VERTEX_BUFFERS);
     check_range("BindVertexBuffers", first, n, 16);
     if (l->packet || l->dl) {
@@ -620,31 +611,26 @@ void gpu_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange*
     exec_bind_vertex_buffers(l, first, n, ranges);
 }
 
-void gpu_bind_uniform_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
+void BindUniformBuffer(NativeCommandList* list, nn::gfx::ProgramStage program_stage, s32 slot, u64 addr, u64 size) {
     CMD_ENTER(list, CMD_BIND_UNIFORM_BUFFER);
+    const int stage = (int)program_stage;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_UNIFORM_BUFFER, PBindBuf{stage, slot, addr, size}); if (l->packet) return; }
     exec_bind_uniform_buffer(l, stage, slot, addr, size);
 }
 
-void gpu_bind_storage_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
+void BindStorageBuffer(NativeCommandList* list, nn::gfx::ProgramStage program_stage, s32 slot, u64 addr, u64 size) {
     CMD_ENTER(list, CMD_BIND_STORAGE_BUFFER);
+    const int stage = (int)program_stage;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_STORAGE_BUFFER, PBindBuf{stage, slot, addr, size}); if (l->packet) return; }
     exec_bind_storage_buffer(l, stage, slot, addr, size);
 }
 
-void gpu_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
-    CMD_ENTER(list, CMD_BIND_BUFFERS_DEFERRED);
-    check_range("a deferred bind of buffers", 0, n, 16);
-    if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_BUFFERS_DEFERRED, PBindBufsDef{ssbo, stage, first, n, src}, ranges,
-                           (size_t)n * sizeof(NVNbufferRange));
-        if (l->packet) return;
-    }
-    exec_bind_buffers_deferred(l, ssbo, stage, first, n, src, ranges);
-}
-
-void gpu_bind_textures(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+void BindTextures(NativeCommandList* list, nn::gfx::ProgramStage program_stage, s32 first, s32 n, const nn::gfx::DescriptorHandle* deferred,
+                  const nn::gfx::DescriptorHandle* descriptors) {
     CMD_ENTER(list, CMD_BIND_TEXTURES);
+    const int stage = (int)program_stage;
+    const auto src = (uint64_t)(uintptr_t)deferred;
+    const uint64_t* const handles = handle_words(descriptors);
     check_handles(n);
     if (l->packet || l->dl) {
         pkt_put_var(l, CMD_BIND_TEXTURES, PBindHandles{stage, first, n, src}, handles, (size_t)n * sizeof(uint64_t));
@@ -653,18 +639,12 @@ void gpu_bind_textures(void* list, int stage, int first, int n, uint64_t src, co
     exec_bind_textures(l, stage, first, n, src, handles);
 }
 
-void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    CMD_ENTER(list, CMD_BIND_SAMPLERS);
-    check_handles(n);
-    if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_SAMPLERS, PBindHandles{stage, first, n, src}, handles, (size_t)n * sizeof(uint64_t));
-        if (l->packet) return;
-    }
-    exec_bind_samplers(l, stage, first, n, src, handles);
-}
-
-void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+void BindImages(NativeCommandList* list, nn::gfx::ProgramStage program_stage, s32 first, s32 n, const nn::gfx::DescriptorHandle* deferred,
+                const nn::gfx::DescriptorHandle* descriptors) {
     CMD_ENTER(list, CMD_BIND_IMAGES);
+    const int stage = (int)program_stage;
+    const auto src = (uint64_t)(uintptr_t)deferred;
+    const uint64_t* const handles = handle_words(descriptors);
     check_handles(n);
     if (l->packet || l->dl) {
         pkt_put_var(l, CMD_BIND_IMAGES, PBindHandles{stage, first, n, src}, handles, (size_t)n * sizeof(uint64_t));
@@ -673,31 +653,24 @@ void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, cons
     exec_bind_images(l, stage, first, n, src, handles);
 }
 
-void gpu_set_texture_pool(void* list, const nvn_dpool* pool) {
-    (void)pool;
-    CMD_ENTER(list, CMD_SET_TEXTURE_POOL);
-}
-
-void gpu_set_sampler_pool(void* list, const nvn_dpool* pool) {
-    (void)pool;
-    CMD_ENTER(list, CMD_SET_SAMPLER_POOL);
-}
-
-void gpu_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
+void PushConstants(NativeCommandList* list, nn::gfx::ProgramStage program_stage, u32 offset, u32 size, const void* data) {
     CMD_ENTER(list, CMD_PUSH_CONSTANTS);
+    const auto stage = (uint32_t)program_stage;
     if (l->packet || l->dl) { pkt_put_var(l, CMD_PUSH_CONSTANTS, PPushConst{stage, offset, size}, data, size); if (l->packet) return; }
     exec_push_constants(l, stage, offset, size, data);
 }
 
-void gpu_draw_arrays(void* list, int prim, int first, int count, int base_instance, int instances) {
+void DrawArrays(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, s32 first, s32 count, s32 base_instance, s32 instances) {
     CMD_ENTER(list, CMD_DRAW_ARRAYS);
+    const int prim = (int)primitive;
     if (l->packet || l->dl) { pkt_put(l, CMD_DRAW_ARRAYS, PDrawArrays{prim, first, count, base_instance, instances}); if (l->packet) return; }
     exec_draw_arrays(l, prim, first, count, base_instance, instances);
 }
 
-void gpu_draw_elements(void* list, int prim, int itype, int count, int base_vertex, int base_instance,
-                       int instances, uint64_t ibuf) {
+void DrawElements(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType index_type, s32 count, s32 base_vertex,
+                  s32 base_instance, s32 instances, u64 ibuf) {
     CMD_ENTER(list, CMD_DRAW_ELEMENTS);
+    const int prim = (int)primitive, itype = (int)index_type;
     if (l->packet || l->dl) {
         pkt_put(l, CMD_DRAW_ELEMENTS, PDrawElements{prim, itype, count, base_vertex, base_instance, instances, ibuf});
         if (l->packet) return;
@@ -705,42 +678,50 @@ void gpu_draw_elements(void* list, int prim, int itype, int count, int base_vert
     exec_draw_elements(l, prim, itype, count, base_vertex, base_instance, instances, ibuf);
 }
 
-void gpu_draw_indirect(void* list, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect,
-                       uint64_t count_addr, int max_draws, int stride) {
+void DrawElementsIndirect(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType index_type, u64 ibuf, u64 indirect) {
     CMD_ENTER(list, CMD_DRAW_INDIRECT);
+    const int prim = (int)primitive, itype = (int)index_type;
+    constexpr int stride = sizeof(VkDrawIndexedIndirectCommand);
     if (l->packet || l->dl) {
-        pkt_put(l, CMD_DRAW_INDIRECT, PDrawIndirect{indexed, prim, itype, max_draws, stride, ibuf, indirect, count_addr});
+        pkt_put(l, CMD_DRAW_INDIRECT, PDrawIndirect{1, prim, itype, 1, stride, ibuf, indirect, 0});
         if (l->packet) return;
     }
-    exec_draw_indirect(l, indexed, prim, itype, ibuf, indirect, count_addr, max_draws, stride);
+    exec_draw_indirect(l, 1, prim, itype, ibuf, indirect, 0, 1, stride);
 }
 
-void gpu_draw_mesh(void* list, int kind, int x, int y, int z, uint64_t indirect, uint64_t count_addr,
-                   int max_draws, int stride) {
+namespace {
+void draw_mesh(NativeCommandList* list, bool from_buffer, int first, int count, uint64_t indirect) {
     CMD_ENTER(list, CMD_DRAW_MESH);
     static std::atomic<int64_t> calls;
     int64_t n;
     if (log_now(calls, 3, 20000, n))
-        logf("nvn: DrawMeshTasks%s: %lld so far (%d %d %d, arguments at %#llx)", kind == 0 ? "" : kind == 1 ? "Indirect" : " (multi, indirect count)",
-             (long long)n, x, y, z, (unsigned long long)indirect);
+        logf("nvn: DrawMeshTasks%s: %lld so far (%d %d, arguments at %#llx)", from_buffer ? "Indirect" : "", (long long)n, first, count,
+             (unsigned long long)indirect);
+    const int kind = from_buffer, max_draws = from_buffer;
     if (l->packet || l->dl) {
-        pkt_put(l, CMD_DRAW_MESH, PDrawMesh{kind, x, y, z, max_draws, stride, indirect, count_addr});
+        pkt_put(l, CMD_DRAW_MESH, PDrawMesh{kind, first, count, 0, max_draws, 0, indirect, 0});
         if (l->packet) return;
     }
-    exec_draw_mesh(l, kind, x, y, z, indirect, count_addr, max_draws, stride);
+    exec_draw_mesh(l, kind, first, count, 0, indirect, 0, max_draws, 0);
 }
+}  // namespace
 
-void gpu_dispatch_compute(void* list, int x, int y, int z) {
+void DrawMeshTasks(NativeCommandList* list, s32 first, s32 count) { draw_mesh(list, false, first, count, 0); }
+void DrawMeshTasksIndirect(NativeCommandList* list, u64 indirect) { draw_mesh(list, true, 0, 0, indirect); }
+
+void DispatchCompute(NativeCommandList* list, s32 x, s32 y, s32 z) {
     CMD_ENTER(list, CMD_DISPATCH_COMPUTE);
     if (l->packet || l->dl) { pkt_put(l, CMD_DISPATCH_COMPUTE, PDispatch{x, y, z}); if (l->packet) return; }
     exec_dispatch_compute(l, x, y, z);
 }
 
-void gpu_dispatch_compute_indirect(void* list, uint64_t addr) {
+void DispatchComputeIndirect(NativeCommandList* list, u64 addr) {
     CMD_ENTER(list, CMD_DISPATCH_COMPUTE_INDIRECT);
     if (l->packet || l->dl) { pkt_put(l, CMD_DISPATCH_COMPUTE_INDIRECT, addr); if (l->packet) return; }
     exec_dispatch_compute_indirect(l, addr);
 }
+
+}  // namespace vk
 
 namespace hsd {
 
@@ -815,15 +796,15 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         case CMD_SET_DEPTH_RANGE: { const auto r = pkt_get<PDepthRange>(p); exec_set_depth_range(l, r.near_z, r.far_z); break; }
         case CMD_BIND_PROGRAM: {
             const auto r = pkt_get<PBindProg>(p);
-            exec_bind_program(l, r.has_prog ? &r.prog : nullptr, r.stages);
+            exec_bind_program(l, r.prog, r.stages);
             break;
         }
-        case CMD_BIND_BLEND_STATE: { const auto r = pkt_get<nvn_blend_st>(p); exec_bind_blend_state(l, &r); break; }
-        case CMD_BIND_COLOR_STATE: { const auto r = pkt_get<nvn_color_st>(p); exec_bind_color_state(l, &r); break; }
-        case CMD_BIND_CHANNEL_MASK_STATE: { const auto r = pkt_get<nvn_chmask_st>(p); exec_bind_channel_mask_state(l, &r); break; }
-        case CMD_BIND_MULTISAMPLE_STATE: { const auto r = pkt_get<nvn_ms_st>(p); exec_bind_multisample_state(l, &r); break; }
-        case CMD_BIND_POLYGON_STATE: { const auto r = pkt_get<nvn_poly_st>(p); exec_bind_polygon_state(l, &r); break; }
-        case CMD_BIND_DEPTH_STENCIL_STATE: { const auto r = pkt_get<nvn_ds_st>(p); exec_bind_depth_stencil_state(l, &r); break; }
+        case CMD_BIND_BLEND_STATE: { const auto r = pkt_get<nn::gfx::BlendTargetState>(p); exec_bind_blend_state(l, r); break; }
+        case CMD_BIND_COLOR_STATE: { const auto r = pkt_get<nn::gfx::ColorState>(p); exec_bind_color_state(l, r); break; }
+        case CMD_BIND_CHANNEL_MASK_STATE: { const auto r = pkt_get<nn::gfx::ChannelMaskState>(p); exec_bind_channel_mask_state(l, r); break; }
+        case CMD_BIND_MULTISAMPLE_STATE: { const auto r = pkt_get<nn::gfx::MultisampleState>(p); exec_bind_multisample_state(l, r); break; }
+        case CMD_BIND_POLYGON_STATE: { const auto r = pkt_get<nn::gfx::PolygonState>(p); exec_bind_polygon_state(l, r); break; }
+        case CMD_BIND_DEPTH_STENCIL_STATE: { const auto r = pkt_get<nn::gfx::DepthStencilTestState>(p); exec_bind_depth_stencil_state(l, r); break; }
         case CMD_SET_BLEND_COLOR: { const auto r = pkt_get<PBlendColor>(p); exec_set_blend_color(l, r.rgba); break; }
         case CMD_SET_STENCIL: { const auto r = pkt_get<PStencil>(p); exec_set_stencil(l, r.face, r.which, r.value); break; }
         case CMD_SET_POLYGON_OFFSET_CLAMP: {
@@ -836,17 +817,17 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         case CMD_SET_PRIMITIVE_RESTART: { const auto r = pkt_get<PRestart>(p); exec_set_primitive_restart(l, r.enable, r.index); break; }
         case CMD_BIND_VERTEX_ATTRIBS: {
             const auto r = pkt_get<PSlice>(p);
-            uint32_t st[16];
+            nn::gfx::VertexAttribState st[16];
             const int cnt = std::clamp(r.n, 0, 16);
-            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof(uint32_t));
+            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof *st);
             exec_bind_vertex_attribs(l, r.first, cnt, cnt ? st : nullptr);
             break;
         }
         case CMD_BIND_VERTEX_STREAMS: {
             const auto r = pkt_get<PSlice>(p);
-            nvn_vs_st st[16];
+            nn::gfx::VertexStreamState st[16];
             const int cnt = std::clamp(r.n, 0, 16);
-            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof(nvn_vs_st));
+            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof(nn::gfx::VertexStreamState));
             exec_bind_vertex_streams(l, r.first, cnt, cnt ? st : nullptr);
             break;
         }
@@ -892,9 +873,6 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
             exec_bind_images(l, r.stage, r.first, cnt, r.src, cnt ? hs : nullptr);
             break;
         }
-        case CMD_SET_TEXTURE_POOL:
-        case CMD_SET_SAMPLER_POOL:
-            break;
         case CMD_PUSH_CONSTANTS: {
             const auto r = pkt_get<PPushConst>(p);
             exec_push_constants(l, r.stage, r.offset, r.size, p + sizeof r);

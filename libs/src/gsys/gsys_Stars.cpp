@@ -82,7 +82,7 @@ void ApplyState(agl::DrawHolder& holder) {
     state.depthTest = 1;
     state.depthWrite = 0;
     state.alphaTest = 0;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Equal);
     state.depthClamp = 0;
     state.flags |= 1u;
     state.colorMask |= 0xfu;
@@ -173,7 +173,7 @@ void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const
     std::copy(std::begin(context.rotation), std::end(context.rotation), block.rotation);
     agl::record::BindBlock(agl::GetUniformRing().Allocate(&block, sizeof(block)), holder,
                            program.FindUniformBlockLocation("StarFieldCtx"), 0);
-    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(static_cast<u32>(nn::gfx::DrawPrimitive::Triangles), 0, 3);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
 }
 
 void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) const {
@@ -209,7 +209,7 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
     if (hasData) agl::record::BindBlock(starData, holder, program.FindStorageBlockLocation("StarData"), 0);
     BindOccluder(holder, program);
     if (count >= 1) {
-        nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(static_cast<u32>(nn::gfx::DrawPrimitive::Points), 0, count);
+        nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Points, 0, count);
     }
 }
 

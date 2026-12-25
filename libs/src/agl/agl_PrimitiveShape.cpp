@@ -797,7 +797,8 @@ void InitializeIndices(GPUMemBlockBase& memory, IndexStream& stream, PrimitiveSh
     const u32 count = WritePrimitiveIndices(nullptr, shape, kind, level);
     AllocateShapeMemory(memory, pHeap, count, indexSize);
     WritePrimitiveIndices(GetCpuPointer<u8>(memory), shape, kind, level);
-    stream.SetUp(GetGPUMemAddress(memory, 0), indexSize == sizeof(u8) ? 0 : 1, count);
+    stream.SetUp(GetGPUMemAddress(memory, 0), indexSize == sizeof(u8) ? nn::gfx::IndexType::UnsignedByte : nn::gfx::IndexType::UnsignedShort,
+                 count);
 }
 
 /// A mesh of the shapes with levels
@@ -807,7 +808,7 @@ void InitializeLevel(GPUMemBlockBase& memory, IndexStream& stream, PrimitiveShap
     const DrawPrimitive primitive = kind == PrimitiveMeshKind::Triangles ? DrawPrimitive::Triangles
                                     : kind == PrimitiveMeshKind::Lines   ? DrawPrimitive::Lines
                                                                          : DrawPrimitive::Points;
-    stream.primitive = static_cast<u32>(primitive);
+    stream.primitive = primitive;
 }
 
 void InitializeShape(PrimitiveFlatMeshes& meshes, PrimitiveShape shape, DrawPrimitive linePrimitive, sead::Heap* pHeap) {
@@ -815,7 +816,7 @@ void InitializeShape(PrimitiveFlatMeshes& meshes, PrimitiveShape shape, DrawPrim
     InitializeIndices(meshes.triangleMemory, meshes.triangles, shape, PrimitiveMeshKind::Triangles, 0, pHeap);
     // (the triangles' primitive stays the constructor's)
     InitializeIndices(meshes.lineMemory, meshes.lines, shape, PrimitiveMeshKind::Lines, 0, pHeap);
-    meshes.lines.primitive = static_cast<u32>(linePrimitive);
+    meshes.lines.primitive = linePrimitive;
 }
 
 void InitializeShape(PrimitiveRoundMeshes& meshes, PrimitiveShape shape, sead::Heap* pHeap) {

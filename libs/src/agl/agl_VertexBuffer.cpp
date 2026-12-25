@@ -114,31 +114,18 @@ void VertexBuffer::FlushRange(u64 offset, u64 byteCount) const {
 
 // agl_vertex_array_setup_states
 void VertexArray::SetUpStates() {
-    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-    // (as byte offsets, the game's order of the address arithmetic)
-    auto attributeState = [this](s32 i) {
-        return reinterpret_cast<NvnVertexAttribStateObject*>(reinterpret_cast<u8*>(attributeStates) + i * static_cast<s32>(sizeof(NvnVertexAttribStateObject)));
-    };
-    auto streamState = [this](s32 i) {
-        return reinterpret_cast<NvnVertexStreamStateObject*>(reinterpret_cast<u8*>(streamStates) + i * static_cast<s32>(sizeof(NvnVertexStreamStateObject)));
-    };
-    for (s32 i = 0; i < AttributeCount; ++i) {
-        backend.VertexAttribStateSetDefaults(attributeState(i));
-        backend.VertexStreamStateSetDefaults(streamState(i));
-    }
+    for (nn::gfx::VertexAttribState& state : attributeStates) state = {};
+    for (nn::gfx::VertexStreamState& state : streamStates) state = {};
     for (s32 i = 0; i < AttributeCount; ++i) {
         const Attribute& attribute = attributes[i];
         if (attribute.pBuffer == nullptr) continue;
         const VertexBuffer::Element& element = attribute.pBuffer->GetElement(attribute.element);
-        backend.VertexAttribStateSetFormat(attributeState(i), element.format, static_cast<s64>(element.offset));
-        backend.VertexAttribStateSetStreamIndex(attributeState(i), attribute.stream);
-        if (attribute.pBuffer->GetElement(attribute.element).instanced == 1) {
-            backend.VertexStreamStateSetDivisor(streamState(attribute.stream), 1);
-        }
+        attributeStates[i] = {static_cast<u8>(element.format), static_cast<u8>(attribute.stream), static_cast<u16>(element.offset)};
+        if (element.instanced == 1 && attribute.stream >= 0) streamStates[attribute.stream].divisor = 1;
     }
     for (s32 i = 0; i < bufferCount; ++i) {
         const VertexBuffer* pBuffer = ppBuffers[i];
-        if (pBuffer != nullptr) backend.VertexStreamStateSetStride(streamState(i), static_cast<s64>(pBuffer->stride));
+        if (pBuffer != nullptr) streamStates[i].stride = pBuffer->stride;
     }
     flags = flags | Flag::StatesMade;
 }
@@ -232,12 +219,13 @@ void IndexStream::DestructAndDelete() {
 }
 
 // agl_index_buffer_setup
-void IndexStream::SetUp(const GPUMemAddress& address, u32 newIndexType, u32 count) {
+void IndexStream::SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count) {
     if (memory.pPool != nullptr) ReleaseBuffer();
     memory = address;
     indexCount = count;
     indexType = newIndexType;
-    if (newIndexType < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[newIndexType];
+    const u32 type = nn::util::ToUnderlying(newIndexType);
+    if (type < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[type];
     NvnBufferBuilderObject builder = {};
     nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNvnMemoryPool(),
                                                     static_cast<s64>(memory.offset), indexCount * indexSize);

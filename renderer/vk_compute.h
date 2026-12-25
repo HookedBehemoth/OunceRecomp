@@ -21,7 +21,7 @@
 namespace hsd {
 
 /// Direct typed compute state updates
-void compute_bind_program(List* l, const nvn_prog* prog, int stages);
+void compute_bind_program(List* l, vk::Program* prog, int stages);
 void compute_bind_uniform_buffer(List* l, int slot, uint64_t addr, uint64_t size);
 void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size);
 void compute_bind_buffers_deferred(List* l, bool ssbo, int first, int n, const NVNbufferRange* ranges);
@@ -41,14 +41,15 @@ void compute_list_free(List* l);
 void compute_invalidate(List* l);
 /// (gpu_queue_submit) the deferred handle words of l's and its callees' banks copied from the game's arrays now
 void compute_list_submitted(const List* l);
-/// (nvnProgramSetShaders) a compute program's variant made (from the cache, or translated), on a worker
-void compute_program_set(const nvn_prog* p);
+/// (vk::CreateProgram) a compute program's variant made (from the cache, or translated), on a worker
+void compute_program_made(vk::Program* p);
+void compute_slot_free(ComputeSlot* s);
 /// The 600-present lines
 void compute_log(double frames);
 int64_t compute_objects_made();   // (none is ever destroyed)
 /// (debug.dlist) what a compute program reads of the bound state (its first variant's interface, slots by its layout) and
 /// its code key; false while it is not read or translated, or not a compute program
 struct DlStageUse;
-bool compute_uses(uint64_t serial, DlStageUse& out, uint64_t& key);
+bool compute_uses(const vk::Program& p, DlStageUse& out, uint64_t& key);
 
 }  // namespace hsd

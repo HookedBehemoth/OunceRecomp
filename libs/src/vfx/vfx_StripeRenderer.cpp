@@ -286,7 +286,7 @@ void StripeARenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
         if (drawBlockSlot >= 0) {
             BindStorage(cmd, nn::gfx::ShaderStage_Vertex, drawBlockSlot, GetCopyAddress(drawBlocks, i), kDrawBlockSize);
         }
-        cmd.DrawArrays(nn::gfx::ToNvnPrimitive(nn::gfx::PrimitiveTopology_TriangleStrip), 0, vertexCount * 2);
+        cmd.DrawArrays(nn::gfx::ToDrawPrimitive(nn::gfx::PrimitiveTopology_TriangleStrip), 0, vertexCount * 2);
     }
     AfterDraw(pCmd, info);
 }

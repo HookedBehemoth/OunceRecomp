@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <cstring>
 
+#include "nn/gfx/gfx_FixedState.h"
 #include "rx_nvn.h"
+#include "vk_program.h"
 
 namespace hsd {
 
@@ -30,7 +32,7 @@ struct PSetRT { int n; const nvn_tex* color[8]; nvn_view cview[8]; uint8_t has_c
 struct PViewports { int first, n; };
 struct PScissor { int x, y, w, h; };
 struct PDepthRange { float near_z, far_z; };
-struct PBindProg { nvn_prog prog; int stages; uint8_t has_prog; };
+struct PBindProg { vk::Program* prog; uint64_t serial; int stages; };   // (prog: held by the list, List::programs; its serial, for the file)
 struct PBlendColor { float rgba[4]; };
 struct PStencil { int face, which, value; };
 struct PPolyOffset { float factor, units, clamp; };

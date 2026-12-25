@@ -31,50 +31,47 @@ void state_set_depth_range(DState& s, float near_z, float far_z) {
     s.dyn_gen++;
     s.depth_near = near_z, s.depth_far = far_z;
 }
-void state_bind_program(DState& s, const nvn_prog* prog, int stages) {
+void state_bind_program(DState& s, vk::Program* prog, int stages) {
     if ((stages & NVN_SHADER_STAGE_COMPUTE_BIT) && !(stages & ~NVN_SHADER_STAGE_COMPUTE_BIT)) return;
-    const bool had = s.has_prog;
-    const uint64_t was = s.prog.serial;
-    if (prog) s.prog = *prog;
-    s.has_prog = prog != nullptr && prog->nstage > 0;
-    if (had != s.has_prog || was != s.prog.serial) s.prog_gen++;
+    s.has_prog = prog && prog->nstage > 0;
+    if (s.prog.set(prog)) s.prog_gen++;
 }
-void state_bind_blend(DState& s, const nvn_blend_st& st) {
+void state_bind_blend(DState& s, const nn::gfx::BlendTargetState& st) {
     s.dyn_gen++;
     s.blend[st.target & 7] = st;
 }
-void state_bind_color(DState& s, const nvn_color_st& st) {
+void state_bind_color(DState& s, const nn::gfx::ColorState& st) {
     s.dyn_gen++;
     s.color = st;
 }
-void state_bind_channel_mask(DState& s, const nvn_chmask_st& st) {
+void state_bind_channel_mask(DState& s, const nn::gfx::ChannelMaskState& st) {
     s.dyn_gen++;
     s.chmask = st;
 }
-void state_bind_multisample(DState& s, const nvn_ms_st& st) {
+void state_bind_multisample(DState& s, const nn::gfx::MultisampleState& st) {
     s.dyn_gen++;
     s.ms = st;
 }
-void state_bind_polygon(DState& s, const nvn_poly_st& st) {
+void state_bind_polygon(DState& s, const nn::gfx::PolygonState& st) {
     s.dyn_gen++;
     s.poly = st;
 }
-void state_bind_depth_stencil(DState& s, const nvn_ds_st& st) {
+void state_bind_depth_stencil(DState& s, const nn::gfx::DepthStencilTestState& st) {
     s.dyn_gen++;
     s.ds = st;
 }
-void state_bind_vertex_attribs(DState& s, int first, int n, const uint32_t* st_in) {
+void state_bind_vertex_attribs(DState& s, int first, int n, const nn::gfx::VertexAttribState* st_in) {
     (void)first;
-    uint32_t was[16];
+    nn::gfx::VertexAttribState was[16];
     std::memcpy(was, s.vattr, sizeof was);
     const int nwas = s.nvattr;
-    std::memset(s.vattr, 0, sizeof s.vattr);
+    std::fill(std::begin(s.vattr), std::end(s.vattr), nn::gfx::VertexAttribState{});
     const int cnt = std::clamp(n, 0, 16);
-    if (st_in && cnt > 0) std::memcpy(s.vattr, st_in, (size_t)cnt * sizeof(uint32_t));
+    if (st_in && cnt > 0) std::copy_n(st_in, cnt, s.vattr);
     s.nvattr = cnt;
     if (nwas != s.nvattr || std::memcmp(was, s.vattr, sizeof was)) s.vi_gen++;
 }
-void state_bind_vertex_streams(DState& s, int first, int n, const nvn_vs_st* st_in) {
+void state_bind_vertex_streams(DState& s, int first, int n, const nn::gfx::VertexStreamState* st_in) {
     if (!st_in) return;
     for (int i = 0; i < n && first + i < 16; i++)
         if (first + i >= 0 && std::memcmp(&s.vstream[first + i], &st_in[i], sizeof st_in[i]))

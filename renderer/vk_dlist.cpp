@@ -267,7 +267,7 @@ enum : uint32_t {
     DLF_POOLTEX,      // {u32 id, pad}, text: a texture of the pool, as pool_brief gives it
     DLF_PROG,         // {u64 serial, key; u32 nstages, kind (0 unknown, 1 graphics, 2 compute)}, DlStageUse[n], text
 };
-constexpr uint32_t kFileVersion = 2;
+constexpr uint32_t kFileVersion = 4;
 struct DlList { uint32_t serial, kind, load_kind, captured; uint64_t pass_key; };
 struct DlUbo { uint64_t addr, size; uint32_t blob, pad; };
 struct DlObj { uint64_t serial, gpu; uint32_t width, height, depth, format; int32_t target; uint32_t levels; int32_t samples, pad; };
@@ -280,13 +280,14 @@ static_assert(offsetof(PCopyBT, region) == 32 && offsetof(PCopyTT, sr) == 48 && 
               offsetof(PClearTex, mask) == 64 && sizeof(PClearColor) == 24);
 static_assert(offsetof(PSetRT, color) == 8 && offsetof(PSetRT, cview) == 72 && offsetof(PSetRT, has_cview) == 200 && offsetof(PSetRT, depth) == 208 &&
               offsetof(PSetRT, dview) == 216 && offsetof(PSetRT, has_dview) == 232 && sizeof(nvn_view) == 16 && offsetof(nvn_view, min_layer) == 4);
-static_assert(offsetof(PBindProg, stages) == 112 && offsetof(PBindProg, has_prog) == 116 && offsetof(nvn_prog, serial) == 104);
+static_assert(offsetof(PBindProg, serial) == 8 && offsetof(PBindProg, stages) == 16);
 static_assert(sizeof(PBindBufsDef) == 24 && sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
 static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 16 &&
               offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
-static_assert(sizeof(nvn_blend_st) == 8 && sizeof(nvn_ds_st) == 8 && sizeof(nvn_color_st) == 4 && sizeof(nvn_poly_st) == 4 && sizeof(nvn_ms_st) == 10 &&
-              sizeof(nvn_va_st) == 4 && sizeof(nvn_vs_st) == 8);
+static_assert(sizeof(nn::gfx::BlendTargetState) == 8 && offsetof(nn::gfx::BlendTargetState, colorEquation) == 5 && sizeof(nn::gfx::ColorState) == 4 &&
+              sizeof(nn::gfx::DepthStencilTestState) == 8 && offsetof(nn::gfx::DepthStencilTestState, back) == 6 && sizeof(nn::gfx::PolygonState) == 4 &&
+              sizeof(nn::gfx::MultisampleState) == 4 && offsetof(nn::gfx::VertexAttribState, offset) == 2 && sizeof(nn::gfx::VertexStreamState) == 8);
 
 /// One frame's file
 struct Writer {
@@ -301,7 +302,7 @@ struct Writer {
     std::vector<uint32_t> issuers_used;
     std::unordered_map<uint64_t, nvn_tex> objects;   // (by serial)
     std::vector<uint32_t> ids;                        // (texture ids bound by handle)
-    std::vector<uint64_t> programs;                   // (serials)
+    std::vector<ProgramRef> programs;                 // (bound; by serial once sorted)
 
     void put(uint32_t kind, const void* rec, size_t n, const void* extra = nullptr, size_t extra_n = 0) {
         const size_t at = out.size(), total = n + extra_n, padded = (total + 7) & ~(size_t)7;
@@ -359,7 +360,7 @@ struct Writer {
         }
         case CMD_BIND_PROGRAM: {
             const auto r = pkt_get<PBindProg>(p);
-            if (r.has_prog) programs.push_back(r.prog.serial);
+            if (r.prog) programs.emplace_back(r.prog);
             break;
         }
         case CMD_DRAW_ARRAYS:
@@ -467,11 +468,12 @@ struct Writer {
             const uint64_t hd = id;
             put(DLF_POOLTEX, &hd, sizeof hd, b, std::strlen(b));
         }
-        std::sort(programs.begin(), programs.end());
-        programs.erase(std::unique(programs.begin(), programs.end()), programs.end());
-        for (uint64_t s : programs) {
+        std::sort(programs.begin(), programs.end(), [](const ProgramRef& x, const ProgramRef& y) { return x->serial < y->serial; });
+        programs.erase(std::unique(programs.begin(), programs.end(), [](const ProgramRef& x, const ProgramRef& y) { return x.get() == y.get(); }), programs.end());
+        for (const ProgramRef& prog : programs) {
+            const vk::Program& s = *prog.get();
             std::vector<DlStageUse> uses;
-            DlProg r{s, 0, 0, 0};
+            DlProg r{s.serial, 0, 0, 0};
             DlStageUse cu;
             if (shader_uses(s, uses)) {
                 r.kind = 1;
@@ -559,6 +561,7 @@ void dlist_packet(List* l, const List* packet) {
     append(*c, DL_PACKET, &r, sizeof r);
     const uint8_t* data = packet->pkt.data();
     const size_t size = packet->pkt.size();
+    l->programs.insert(l->programs.end(), packet->programs.begin(), packet->programs.end());
     for (size_t at = 0; at + sizeof(PktHdr) <= size;) {
         PktHdr h;
         std::memcpy(&h, data + at, sizeof h);

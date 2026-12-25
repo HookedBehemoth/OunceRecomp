@@ -118,7 +118,7 @@ bool MakeLocalShadowBlendState(agl::DrawState* pState, const LocalShadowLight& l
     constexpr u8 kOne = static_cast<u8>(nn::gfx::BlendFunc::One);
     constexpr u8 kMin = static_cast<u8>(nn::gfx::BlendEquation::Min);
     s.blend[0] = {kOne, kOne, kOne, kOne, kMin, kMin};
-    s.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Gequal);
+    s.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Gequal);
     s.cullMode = static_cast<u8>(nn::gfx::Face::Front);
     return true;
 }

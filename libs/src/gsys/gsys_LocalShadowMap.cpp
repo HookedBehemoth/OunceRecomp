@@ -117,14 +117,9 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
     ctx.offsetUnits = __builtin_bit_cast(u32, units);
     ctx.offsetClamp = 0;
     NvnCommandBufferObject* pCommands = ctx.job->pCommands;
-    constexpr u32 kAllPolygons = 7;
     nn::gfx::CommandBuffer cmd(pCommands);
-    nn::gfx::PolygonDesc polygon;
-    polygon.cullMode = ctx.cullFace;
-    polygon.frontFace = 1;
-    polygon.polygonMode = ctx.polygonMode;
-    polygon.offsetEnables = (ctx.polygonOffsetEnables & 1u) != 0 ? kAllPolygons : 0u;
-    cmd.BindPolygonDesc(polygon);
+    cmd.BindPolygon({static_cast<nn::gfx::Face>(ctx.cullFace), nn::gfx::FrontFace::Ccw, static_cast<nn::gfx::PolygonMode>(ctx.polygonMode),
+                     (ctx.polygonOffsetEnables & 1u) != 0 ? nn::gfx::PolygonOffset::All : nn::gfx::PolygonOffset::None});
     cmd.SetPolygonOffsetClamp(factor, units, 0.0f);
 }
 
@@ -177,7 +172,7 @@ u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
 void LocalShadowMap::WriteTextureHandle() {
     if (pTextureHandle == nullptr) return;
     sampler.Refresh();
-    *pTextureHandle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&agl::GetGraphicsDevice().pNvnDevice), sampler.textureId, sampler.samplerId);
+    *pTextureHandle = nn::gfx::GetTextureHandle(sampler.textureId, sampler.samplerId);
 }
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {

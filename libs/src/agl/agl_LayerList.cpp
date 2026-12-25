@@ -30,8 +30,6 @@ namespace {
 
 constexpr s32 kMaxLists = 0x40;
 
-constexpr u32 kCounterTimestamp = 0x10;
-constexpr u32 kCounterTimestampEnd = 0;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
 
 u32 NextOf(u32& counter) { return __atomic_fetch_add(&counter, 1u, __ATOMIC_ACQ_REL); }
@@ -152,8 +150,8 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
                                                 : DrawHolder::RecordingMode_2;
     }
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports)) {
-        if (list.pReports[0] != nullptr) cmd.ReportCounter(kCounterTimestamp, *list.pReports[0]);
-        if (list.pReports[1] != nullptr) cmd.ReportCounter(kCounterTimestampEnd, *list.pReports[1]);
+        if (list.pReports[0] != nullptr) cmd.ReportCounter(nn::gfx::CounterType::TimestampTop, *list.pReports[0]);
+        if (list.pReports[1] != nullptr) cmd.ReportCounter(nn::gfx::CounterType::Timestamp, *list.pReports[1]);
     }
     return index;
 }
@@ -174,7 +172,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const sead::SafeString& name, const 
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     LayerList& list = GetList(index);
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports) && list.pReports[2] != nullptr) {
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampEnd, *list.pReports[2]);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(nn::gfx::CounterType::Timestamp, *list.pReports[2]);
     }
     list.EndRecordedCommands();
 

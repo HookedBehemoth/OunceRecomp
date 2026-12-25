@@ -34,11 +34,10 @@ constexpr s32 kLastStep = 4;
 
 constexpr f32 kMicrosPerNanosecond = 0.001f;
 constexpr f32 kFrameMicros = 16666.666f;   // (a frame at 60 fps)
-constexpr u32 kCounterTimestamp = 0;
-constexpr u32 kCounterTimestampTop = 0x10;
 
-/// The stages the frame's default slots are bound in (NVN's: vertex, fragment, geometry, compute, task, mesh)
-constexpr u32 kSlotStages[] = {0, 1, 2, 5, 6, 7};
+/// The stages the frame's default slots are bound in
+constexpr nn::gfx::ProgramStage kSlotStages[] = {nn::gfx::ProgramStage::Vertex,  nn::gfx::ProgramStage::Fragment, nn::gfx::ProgramStage::Geometry,
+                                                 nn::gfx::ProgramStage::Compute, nn::gfx::ProgramStage::Task,     nn::gfx::ProgramStage::Mesh};
 constexpr s32 kSlotTextureCount = 32;
 constexpr s32 kSlotBlockCount = 14;
 constexpr u32 kBarrierBits = 0xff;
@@ -62,10 +61,10 @@ void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
     for (s32 slot = 0; slot < kSlotTextureCount; slot++) {
         sampler.Refresh();
         if (!sampler.HasIds()) continue;
-        const u64 handle = sampler.GetHandle();
+        const nn::gfx::DescriptorHandle handle = sampler.GetHandle();
         NvnCommandBufferObject* pCmd = holder.pCommands;
         nn::gfx::CommandBuffer cmd(pCmd);
-        for (u32 stage : kSlotStages) cmd.BindTexture(stage, slot, handle);
+        for (const nn::gfx::ProgramStage stage : kSlotStages) cmd.BindTexture(stage, slot, handle);
     }
 }
 
@@ -77,7 +76,7 @@ void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
         const u64 address = agl::GetBlockAddress(block, 0);
         const u32 size = block.GetSize();
         nn::gfx::CommandBuffer cmd(holder.pCommands);
-        for (u32 stage : kSlotStages) {
+        for (const nn::gfx::ProgramStage stage : kSlotStages) {
             if (block.HasUniformBind()) {
                 cmd.BindUniformBuffer(stage, slot, address, size);
             } else if (static_cast<const agl::ShaderStorageBlock&>(block).HasStorageBind()) {
@@ -306,7 +305,7 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
         GpuTimes& times = GetGpuTimes();
         if (NN_UTIL_HAS_ANY(times.flags, GpuTimesFlag::On)) {
             GpuTimestampFrame& frame = *times.pRecord;
-            nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, frame.set.end.pReports[0].gpuAddress);
+            nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(nn::gfx::CounterType::Timestamp, frame.set.end.pReports[0].gpuAddress);
             frame.reported |= TimestampsReported::End;
         }
         if ((tiled.flags & kTiledCacheInFrame) != 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
@@ -331,8 +330,8 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     GpuTimes& times = GetGpuTimes();
     if (NN_UTIL_HAS_ANY(times.flags, GpuTimesFlag::On)) {
         GpuTimestampFrame& frame = *times.pRecord;
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampTop, frame.set.top.pReports[0].gpuAddress);
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, frame.set.start.pReports[0].gpuAddress);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(nn::gfx::CounterType::TimestampTop, frame.set.top.pReports[0].gpuAddress);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(nn::gfx::CounterType::Timestamp, frame.set.start.pReports[0].gpuAddress);
         frame.reported |= TimestampsReported::Start;
     }
 }

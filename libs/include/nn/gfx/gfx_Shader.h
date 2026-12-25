@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_NvnObject.h"
+#include "nn/gfx/gfx_Program.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
@@ -18,13 +19,13 @@ class MemoryPool;
 struct ResShaderProgram;
 
 /// What gfx_shader_initialize keeps of a shader compiled from source (0x190 bytes, the game's heap): the code's own pool
-/// and memory, the compiler's output, and each stage's NVN shader data
+/// and memory, the compiler's output, and each stage's code
 struct OnlineCompiledShader {
     NvnMemoryPoolObject nvnMemoryPool;   // +0x000: the NVNmemoryPool of the code
     void* pMemory;                   // +0x100: the code's memory (heap_malloc)
     void* pAlignedMemory;            // +0x108: its first page
     void* pOutput;                   // +0x110: the compiler's output, copied (heap_malloc)
-    NvnShaderData stages[6];         // +0x118: each stage's code address and control section
+    ShaderStageCode stages[6];         // +0x118: each stage's code address and control section
     s32 stageCount;                  // +0x178
     u8 reserved17c[4];
     u64 scratchMemory;               // +0x180: the stages' largest scratch memory (their section's +0x40)
@@ -37,25 +38,26 @@ static_assert(NN_OFFSETOF(OnlineCompiledShader, stageCount) == 0x178);
 static_assert(NN_OFFSETOF(OnlineCompiledShader, pReflectionSection) == 0x188);
 static_assert(sizeof(OnlineCompiledShader) == 0x190);
 
-/// gfx_shader_initialize: the program's NVN program (or, with a stage-6 code, its shader data) of its binary code, or
+/// gfx_shader_initialize: the shader's program (or, with a stage-6 code, its shader data) of its binary code, or
 /// of its source through GLSLC. 0 made, 1 a code type it cannot make (intermediate), 3 NVN or the compiler refused it
 GUEST_REPLACE(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
-/// gfx_shader_finalize: the NVN program and what a compile kept, ended
+/// gfx_shader_finalize: the program and what a compile kept, ended
 GUEST_REPLACE(gfx_shader_finalize) void FinalizeShader(Shader* pShader, const Device* pDevice);
 
 /// nn::gfx's NVN shader (0xe0 bytes, in a shader file's program, ResShaderProgram::pShader)
 class Shader {
 public:
     static constexpr u8 Flag_Separation = 1u << 0;
-    /// m_StageBits of a shader that holds the stage-6 code's shader data in place of an NVN program
+    /// m_StageBits of a shader that holds the stage-6 code's shader data in place of a program
     static constexpr u32 StageBits_ShaderData = 0x100;
 
     bool IsInitialized() const { return m_State != 0; }
-    const NvnProgramObject* GetProgram() const { return m_pProgram; }
+    /// (its shader data is not one: CommandBuffer::BindProgram takes the stage bits with it)
+    const Program* GetProgram() const { return m_pProgram; }
     u32 GetStageBits() const { return m_StageBits; }
     bool IsSeparationEnabled() const { return (m_Flags & Flag_Separation) != 0; }
 
-    void SetProgram(const NvnProgramObject* pProgram, u32 stageBits, bool separationEnabled = false) {
+    void SetProgram(const Program* pProgram, u32 stageBits, bool separationEnabled = false) {
         m_pProgram = pProgram;
         m_StageBits = stageBits;
         m_Flags = separationEnabled ? static_cast<u8>(m_Flags | Flag_Separation)
@@ -67,8 +69,9 @@ private:
     u8 m_Flags = 0;                            // +0x01
     [[maybe_unused]] u8 m_Reserved02[2] = {};  // +0x02
     u32 m_StageBits = 0;                       // +0x04
-    const NvnProgramObject* m_pProgram = nullptr;   // +0x08: m_NvnProgram, or (StageBits_ShaderData) its three words
-    NvnObjectStorage<NvnProgramObject, 0xc0> m_NvnProgram = {};   // +0x10
+    const Program* m_pProgram = nullptr;       // +0x08: m_Program, or (StageBits_ShaderData) the words in its place
+    Program m_Program;                         // +0x10
+    [[maybe_unused]] u8 m_ReservedB0[0xd0 - 0xb0] = {};
     const void* m_pReflection = nullptr;       // +0xd0: the program's reflection (ResShaderProgram +0x78)
     OnlineCompiledShader* m_pOnlineCompiled = nullptr;   // +0xd8: a shader compiled from source
 
@@ -181,6 +184,8 @@ struct ShaderLayoutAssert {
     static_assert(NN_OFFSETOF(Shader, m_Flags) == 0x01);
     static_assert(NN_OFFSETOF(Shader, m_StageBits) == 0x04);
     static_assert(NN_OFFSETOF(Shader, m_pProgram) == 0x08);
+    static_assert(NN_OFFSETOF(Shader, m_Program) == 0x10);
+    static_assert(NN_OFFSETOF(Shader, m_pReflection) == 0xd0);
 };
 
 namespace detail {
@@ -338,16 +343,5 @@ __attribute__((weak)) extern u64 s_ShaderCompileMutexGuard;
 s32 FindInterfaceSlot(const Shader* pShader, ShaderStage stage, s32 kind, const char* pName);
 /// A compute shader's work group size (f_812c5600)
 void GetWorkGroupSize(const Shader* pShader, s32* pX, s32* pY, s32* pZ);
-
-class ShaderProgram {
-public:
-    static bool Init(NvnProgramObject* pNativeProgram, const Device* pDevice) {
-        return GetResourceBackend().ProgramInit(pNativeProgram, pDevice);
-    }
-    static void Finalize(NvnProgramObject* pNativeProgram) { GetResourceBackend().ProgramFinalize(pNativeProgram); }
-    static bool SetShaders(NvnProgramObject* pNativeProgram, s32 count, const NvnShaderData* pShaders) {
-        return GetResourceBackend().ProgramSetShaders(pNativeProgram, count, pShaders);
-    }
-};
 
 }  // namespace nn::gfx

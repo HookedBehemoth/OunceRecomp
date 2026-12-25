@@ -1381,7 +1381,7 @@ static_assert(sizeof(ViewDrawList) == 0x18);
 
 /// A table of texture handles with its copies
 struct ViewTextureTable {
-    sead::Buffer<u64*> copies{};         // +0x00: the words of each copy
+    sead::Buffer<nn::gfx::DescriptorHandle*> copies{};   // +0x00: the handles of each copy
     u8 copy;                             // +0x10: the copy of the frame, which the passes write and read
     u8 written = 0;                      // +0x11: 1 once a pass wrote the frame's copy (not an index)
 };
@@ -1636,7 +1636,7 @@ struct RmViewRecord {
         constexpr usize kHandleCount = 128;
         bool isWritten[kHandleCount] = {};
         ViewTextureTable& target = textureTables[table < static_cast<u32>(textureTables.size()) ? static_cast<s32>(table) : 0];
-        u64* pHandles = target.copies[target.copy < static_cast<u32>(target.copies.size()) ? static_cast<s32>(target.copy) : 0];
+        nn::gfx::DescriptorHandle* pHandles = target.copies[target.copy < static_cast<u32>(target.copies.size()) ? static_cast<s32>(target.copy) : 0];
         for (s32 i = 0; i < kSystemTextureCount; i++) {
             const RmViewTextureState& slot = textureStates[i];
             if (static_cast<s8>(slot.tableIndex) < 0) continue;

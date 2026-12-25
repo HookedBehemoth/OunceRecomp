@@ -56,8 +56,8 @@ struct DrawProgram {
     const StorageLocations* pStorages = nullptr;   // +0x08
     const TextureLocations* pTextures = nullptr;   // +0x10
     u64 reserved18 = 0;
-    const NvnProgramObject* pNvnProgram = nullptr; // +0x20
-    u32 stages = 0;                                // +0x28
+    const nn::gfx::Program* pProgram = nullptr;    // +0x20
+    nn::gfx::ProgramStageBit stages{};             // +0x28
     u32 reserved2c = 0;
     u16 flags = 0;                                 // +0x30
 };

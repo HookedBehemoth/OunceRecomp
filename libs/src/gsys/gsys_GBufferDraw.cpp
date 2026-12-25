@@ -159,7 +159,7 @@ void RenderTargetFormat::DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setInd
     state.flags = 0;
     state.depthTest = 1;
     state.depthWrite = 1;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Always);
     const u32 instances = hasTiles ? static_cast<u32>(mergeView.tileCounts[1] * mergeView.tileCounts[0]) : 1u;
     agl::record::Apply(state, holder);
 

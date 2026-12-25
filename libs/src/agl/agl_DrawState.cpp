@@ -25,7 +25,7 @@ void record::Initialize(DrawState& state) {
     state.polygonOffsetFactor = 0.0f;
     state.polygonOffsetUnits = 0.0f;
     state.polygonOffsetClamp = 0.0f;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Lequal);
     state.cullMode = static_cast<u8>(nn::gfx::Face::Back);
     state.alphaFunc = 5;
     state.stencilFail = 1;

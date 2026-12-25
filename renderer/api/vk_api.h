@@ -1,7 +1,7 @@
 /* The direct back end (renderer/, linked statically into the game executable) and the host: what each gives the other.
 
    The executable records the game's NVN command buffers (runtime/nvn_native.c) and calls the back end's functions by
-   name: the renderer_* below, rx_nvn.h's rx_*, vk_list_api.h's and gpu_cmd_api.h's gpu_*. The back end calls the host's
+   name: the renderer_* below, rx_nvn.h's rx_*, vk_list_api.h's gpu_* and gpu_cmd_api.h's vk::*. The back end calls the host's
    by name too (host.h). */
 #pragma once
 
@@ -46,7 +46,7 @@ int renderer_overlay_toggle(void);   /* 1: open now */
 int renderer_overlay_open(void);
 void renderer_overlay_event(const RendererOverlayEvent *e);
 
-/* The back end's functions the host calls (besides rx_nvn.h's rx_*, vk_list_api.h's and gpu_cmd_api.h's gpu_*); the
+/* The back end's functions the host calls (besides rx_nvn.h's rx_*, vk_list_api.h's gpu_* and gpu_cmd_api.h's vk::*); the
    host's the back end calls are in host.h */
 /* the device: 1; 0 when Vulkan is not usable (renderer/vk_main.cpp) */
 int renderer_init(void);

@@ -25,8 +25,6 @@ namespace agl::record {
 
 namespace {
 
-constexpr u32 kAllStages = 0xff;
-
 u32 ToUnsigned(f32 value) {
     if (!(value > 0.0f)) return 0;
     if (value >= 4294967296.0f) return std::numeric_limits<u32>::max();
@@ -52,14 +50,14 @@ void BindBlockStage(const UniformBlock& block, NvnCommandBufferObject* pCmd, agl
 }  // namespace
 
 void ApplyBlend(const DrawState& state, DrawHolder& holder) {
-    nn::gfx::BlendDesc desc;
-    desc.blendEnableMask = state.flags;
-    desc.logicOp = static_cast<u32>(nn::gfx::LogicOp::Copy);
+    nn::gfx::BlendTargetState targets[DrawState::TargetCount];
     for (s32 t = 0; t < DrawState::TargetCount; t++) {
-        desc.targets[t] = {state.blend[t].srcColor, state.blend[t].dstColor, state.blend[t].srcAlpha,
-                           state.blend[t].dstAlpha, state.blend[t].colorEquation, state.blend[t].alphaEquation};
+        const auto& blend = state.blend[t];
+        targets[t] = {static_cast<u8>(t), static_cast<nn::gfx::BlendFunc>(blend.srcColor), static_cast<nn::gfx::BlendFunc>(blend.dstColor),
+                      static_cast<nn::gfx::BlendFunc>(blend.srcAlpha), static_cast<nn::gfx::BlendFunc>(blend.dstAlpha),
+                      static_cast<nn::gfx::BlendEquation>(blend.colorEquation), static_cast<nn::gfx::BlendEquation>(blend.alphaEquation)};
     }
-    nn::gfx::CommandBuffer(holder.pCommands).BindBlendDesc(desc);
+    nn::gfx::CommandBuffer(holder.pCommands).BindBlend({static_cast<u8>(state.flags), nn::gfx::LogicOp::Copy}, targets);
 }
 
 void ApplyColorMask(const DrawState& state, DrawHolder& holder) {
@@ -68,18 +66,13 @@ void ApplyColorMask(const DrawState& state, DrawHolder& holder) {
 
 void ApplyDepth(const DrawState& state, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    nn::gfx::DepthStencilDesc desc;
-    desc.depthTest = state.depthTest;
-    desc.depthWrite = state.depthWrite;
-    desc.depthFunc = state.depthFunc;
-    desc.stencilTest = state.stencilTest;
-    desc.stencilFunc = state.stencilFunc;
-    desc.stencilFail = state.stencilFail;
-    desc.stencilDepthFail = state.stencilDepthFail;
-    desc.stencilDepthPass = state.stencilDepthPass;
-    cmd.BindDepthStencilDesc(desc);
+    const nn::gfx::StencilFaceState face = {
+        static_cast<nn::gfx::CompareFunc>(state.stencilFunc), static_cast<nn::gfx::StencilOp>(state.stencilFail),
+        static_cast<nn::gfx::StencilOp>(state.stencilDepthFail), static_cast<nn::gfx::StencilOp>(state.stencilDepthPass)};
+    cmd.BindDepthStencilTest({state.depthTest != 0, state.depthWrite != 0, static_cast<nn::gfx::CompareFunc>(state.depthFunc),
+                              state.stencilTest != 0, face, face});
     if (state.stencilTest == 1) {
-        constexpr u32 kBothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
+        constexpr nn::gfx::Face kBothFaces = nn::gfx::Face::FrontAndBack;
         cmd.SetStencilValueMask(kBothFaces, state.stencilValueMask);
         cmd.SetStencilMask(kBothFaces, 0xff);
         cmd.SetStencilRef(kBothFaces, static_cast<u32>(state.stencilRef));
@@ -93,13 +86,9 @@ void Apply(const DrawState& state, DrawHolder& holder) {
     ApplyColorMask(state, holder);
     ApplyDepth(state, holder);
 
-    nn::gfx::PolygonDesc polygon;
-    polygon.cullMode = state.cullMode;
-    polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Cw);
-    polygon.polygonMode = state.polygonMode;
-    polygon.offsetEnables =
-        (state.polygonOffset & nn::util::ToUnderlying(DrawState::PolygonOffsetFlag::Enable)) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;
-    cmd.BindPolygonDesc(polygon);
+    const bool hasOffset = (state.polygonOffset & nn::util::ToUnderlying(DrawState::PolygonOffsetFlag::Enable)) != 0;
+    cmd.BindPolygon({static_cast<nn::gfx::Face>(state.cullMode), nn::gfx::FrontFace::Ccw, static_cast<nn::gfx::PolygonMode>(state.polygonMode),
+                     hasOffset ? nn::gfx::PolygonOffset::All : nn::gfx::PolygonOffset::None});
     cmd.SetPolygonOffsetClamp(state.polygonOffsetFactor, state.polygonOffsetUnits, state.polygonOffsetClamp);
     cmd.SetDepthClamp(state.depthClamp != 0);
 }
@@ -107,9 +96,10 @@ void Apply(const DrawState& state, DrawHolder& holder) {
 void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     ResolveWhenDirty(program.createState.lock, program);
     if (!NN_UTIL_HAS_ANY(program.flags, ShaderProgram::Flag::Ready)) return;
-    const u32 stages = holder.recordingMode == DrawHolder::RecordingMode_Compute ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
+    const nn::gfx::ProgramStageBit stages = holder.recordingMode == DrawHolder::RecordingMode_Compute ? nn::gfx::ProgramStageBit::Compute
+                                                                                                      : nn::gfx::ProgramStageBit::All;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.BindProgram(&program.nvnProgram, stages);
+    cmd.BindProgram(&program.program, stages);
     if (program.usesConstants == 0) return;
     const SystemConstants& constants = *agl::record::s_pSystemConstants;
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
@@ -130,10 +120,10 @@ bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler) {
     if (location == LocationWord::kNone) return false;
     sampler.Refresh();
     if (!sampler.HasIds()) return false;
-    const u64 handle = sampler.GetHandle();
+    const nn::gfx::DescriptorHandle handle = sampler.GetHandle();
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     ForEachStage(location, [&](agl::ShaderStage stage, s32 stageSlot) {
-        cmd.BindTexture(static_cast<u32>(stage), stageSlot, handle);
+        cmd.BindTexture(stage, stageSlot, handle);
     });
     return true;
 }
@@ -392,7 +382,7 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
     const bool reportsFirst = NN_UTIL_HAS_ANY(manager.useFlags, ManagerUseFlag::ReportFirst);
     nn::gfx::CommandBuffer cmd(pCmd);
     if (isConditional) {
-        cmd.SetRenderEnableConditional(1, address);
+        cmd.SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual, address);
         if (reportsFirst) ReportUse(pCmd, manager.useReport, address);
     }
     clear(pCmd);
@@ -550,7 +540,7 @@ void BeginView(const ViewTargets& view, DrawHolder& holder) {
     BeginView(view.pBuffer, holder, view.pViewport, clearsToZero);
 }
 
-void DrawIndices(const IndexStream& indices, DrawHolder& holder, u32 primitive, u32 instances) {
+void DrawIndices(const IndexStream& indices, DrawHolder& holder, nn::gfx::DrawPrimitive primitive, u32 instances) {
     if (indices.indexCount == 0) return;
     const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer);
     const s32 count = static_cast<s32>(indices.indexCount);
@@ -654,12 +644,10 @@ void DisablePrimitiveRestart(const void*, DrawHolder& holder) {
 }
 
 void DebugFont::BeginOwn(DrawHolder& holder) const {
-    constexpr u32 kGraphicsStages = nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_AllGraphics | nn::gfx::ShaderStageBit_Task |
-                                                                 nn::gfx::ShaderStageBit_Mesh);
-    static_assert(kGraphicsStages == 0xdf);
+    constexpr nn::gfx::ProgramStageBit kGraphicsStages = nn::gfx::ProgramStageBit::All & ~nn::gfx::ProgramStageBit::Compute;
     if (Has(DebugFontFlag::BufferFull)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.BindProgram(&nvnProgram, kGraphicsStages);
+    cmd.BindProgram(&program, kGraphicsStages);
 }
 
 namespace {
@@ -695,7 +683,7 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     constexpr char16_t kAsciiEnd = 0x7f;
     struct FragmentBlock {
         nn::util::Float4 color;
-        u64 textureHandle;
+        nn::gfx::DescriptorHandle textureHandle;
     };
     static_assert(sizeof(FragmentBlock) == 0x18);
 
@@ -739,12 +727,12 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiply(nn::util::MatrixMultiply(device, camera.viewMatrix), model);
     std::memcpy(pBlock, &matrix, sizeof matrix);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.BindUniformBuffer(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Vertex), 0,
+    cmd.BindUniformBuffer(nn::gfx::ProgramStage::Vertex, 0,
                           nn::gfx::Buffer::GetAddress(&nvnBuffer) + offset, blockSize);
     const s32 fragmentOffset = static_cast<s32>(offset + blockSize);
     const FragmentBlock fragment = {color, textureHandle};
     std::memcpy(pBufferMemory + fragmentOffset, &fragment, sizeof fragment);
-    cmd.BindUniformBuffer(nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel), 0,
+    cmd.BindUniformBuffer(nn::gfx::ProgramStage::Fragment, 0,
                           nn::gfx::Buffer::GetAddress(&nvnBuffer) + fragmentOffset, sizeof fragment);
     cmd.DrawArrays(nn::gfx::DrawPrimitive::Quads, 0, glyphCount * 4);
 }

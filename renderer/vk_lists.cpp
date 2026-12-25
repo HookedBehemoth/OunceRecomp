@@ -1,4 +1,4 @@
-// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's typed gpu_*
+// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's
 // functions with zero NOP_* serialization/decoding for per-frame lists. Load-time pre-recorded lists (l->packet) keep a
 // compact typed command stream expanded into each caller at gpu_list_call.
 #include <algorithm>
@@ -46,7 +46,7 @@ const char* const kCmdNames[CMD_COUNT_] = {
     "BIND_VATTR", "BIND_VSTREAM", "BIND_VBUF",
     "BIND_UBO", "BIND_SSBO", "BIND_BUFS",
     "BIND_TEX", "BIND_SAMP", "BIND_IMG",
-    "SET_TEX_POOL", "SET_SAMP_POOL", "PUSH_CONST",
+    "", "", "PUSH_CONST",
     "DRAW_ARRAYS", "DRAW_ELEMENTS", "DRAW_INDIRECT", "DRAW_MESH",
     "DISPATCH", "DISPATCH_INDIRECT",
 };
@@ -296,6 +296,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
             }
             if (l->packet) {
                 l->pkt.insert(l->pkt.end(), c->pkt.begin(), c->pkt.end());
+                l->programs.insert(l->programs.end(), c->programs.begin(), c->programs.end());
                 l->pkt_ops += c->pkt_ops;
                 st_pkt.add(PK_NESTED);
                 continue;
@@ -324,6 +325,7 @@ extern "C" void gpu_list_end(void* list) {
     pass_list_end(l);
     if (!l->counted) {
         l->counted = sizeof(List) + l->pkt.capacity() + l->ops.capacity() * sizeof(FrameOp) + l->segs.capacity() * sizeof(Seg) +
+                     l->programs.capacity() * sizeof(ProgramRef) +
                      l->executed.capacity() * sizeof(const List*);
         mem_account_main(MO_M_LISTS, (int64_t)l->counted);
     }

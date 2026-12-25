@@ -143,7 +143,6 @@ extern "C" {
     B(NVN_LOG_DEVINFO, "nvn.log_devinfo", DEV, 0, "the device's queries")                                                    \
     B(NVN_LOG_POOLS, "nvn.log_pools", DEV, 0, "who makes each memory pool")                                                   \
     B(NVN_LOG_SIZES, "nvn.log_sizes", DEV, 0, "texture and buffer sizes asked for")                                           \
-    B(NVN_LOG_CHMASK, "nvn.log_chmask", DEV, 0, "channel mask changes")                                                       \
     S(NVN_LOG_TEX, "nvn.log_tex", DEV, "", "<w>x<h>: textures of that size")                                                  \
     S(NVN_WATCH_TEX_SIZE, "nvn.watch_tex_size", DEV, "", "<w>x<h>: CPU writes into textures of that size")                    \
     S(NVN_WATCH_TEX_AT, "nvn.watch_tex_at", DEV, "", "<hex>: only the texture at that address")                               \

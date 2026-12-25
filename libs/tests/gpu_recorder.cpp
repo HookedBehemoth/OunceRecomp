@@ -3,6 +3,7 @@
 #include <type_traits>
 
 #include "gpu_cmd_api.h"
+#include "gpu_object_api.h"
 #include "hos_window.h"
 #include "vk_list_api.h"
 
@@ -12,6 +13,8 @@ namespace {
 constexpr s32 kMaxCalls = 256;
 Call s_Calls[kMaxCalls];
 s32 s_CallCount = 0;
+s32 s_TextureRegistrations = 0;
+s32 s_Programs = 0;
 constexpr Call s_None = {};
 
 template <typename T>
@@ -34,6 +37,9 @@ void Keep(const char* pName, const void* pList, Args... args) {
 }
 
 }  // namespace
+
+s32 GetProgramCount() { return s_Programs; }
+s32 GetTextureRegistrations() { return s_TextureRegistrations; }
 
 void Reset() {
     s_CallCount = 0;
@@ -97,95 +103,122 @@ void hos_window_acquire(int active) { Keep("window_acquire", nullptr, active); }
 void hos_window_interval(int vsyncs) { Keep("window_interval", nullptr, vsyncs); }
 void hos_window_presented(void) { Keep("window_presented", nullptr); }
 
-void gpu_signal_event(void* list, gpu_event* event, uint32_t value) { Keep("signal_event", list, event, value); }
-void gpu_wait_event(void* list, gpu_event* event, uint32_t value) { Keep("wait_event", list, event, value); }
-void gpu_barrier(void* list, uint32_t bits) { Keep("barrier", list, bits); }
-void gpu_report_counter(void* list, uint64_t type, uint64_t addr) { Keep("report_counter", list, type, addr); }
-void gpu_reset_counter(void* list, uint64_t type) { Keep("reset_counter", list, type); }
-void gpu_set_render_enable(void* list, int enable) { Keep("set_render_enable", list, enable); }
-void gpu_set_render_enable_conditional(void* list, int mode, uint64_t addr) { Keep("set_render_enable_conditional", list, mode, addr); }
-void gpu_copy_buffer_to_buffer(void* list, uint64_t src, uint64_t dst, uint64_t size) { Keep("copy_buffer_to_buffer", list, src, dst, size); }
-void gpu_clear_buffer(void* list, uint64_t dst, uint64_t size, uint32_t value) { Keep("clear_buffer", list, dst, size, value); }
-void gpu_update_uniform_buffer(void* list, uint64_t dst, uint64_t size, const void* data) { Keep("update_uniform_buffer", list, dst, size, data); }
-void gpu_set_copy_row_stride(void* list, int64_t stride) { Keep("set_copy_row_stride", list, stride); }
-void gpu_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, int flags) {
-    Keep("copy_buffer_to_texture", list, buf, tex, view, region, flags);
-}
-void gpu_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, uint64_t buf, int flags) {
-    Keep("copy_texture_to_buffer", list, tex, view, region, buf, flags);
-}
-void gpu_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr, const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, int flags) {
-    Keep("copy_texture_to_texture", list, src, sv, sr, dst, dv, dr, flags);
-}
-void gpu_clear_color(void* list, int index, const float rgba[4], int mask) { Keep("clear_color", list, index, rgba, mask); }
-void gpu_clear_depth_stencil(void* list, float depth, int depth_mask, int stencil, int stencil_mask) {
-    Keep("clear_depth_stencil", list, depth, depth_mask, stencil, stencil_mask);
-}
-void gpu_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, const void* color, int mask, int is_uint) {
-    Keep("clear_texture", list, tex, view, region, color, mask, is_uint);
-}
-void gpu_set_render_targets(void* list, int n, const nvn_tex *const* colors, const nvn_view *const* cviews, const nvn_tex* depth, const nvn_view* dview) {
-    Keep("set_render_targets", list, n, colors, cviews, depth, dview);
-}
-void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) { Keep("set_viewports", list, first, n, rects); }
-void gpu_set_scissor(void* list, int x, int y, int w, int h) { Keep("set_scissor", list, x, y, w, h); }
-void gpu_set_depth_range(void* list, float near_z, float far_z) { Keep("set_depth_range", list, near_z, far_z); }
-void gpu_bind_program(void* list, const nvn_prog* prog, int stages) { Keep("bind_program", list, prog, stages); }
-void gpu_bind_blend_state(void* list, const nvn_blend_st* st) { Keep("bind_blend_state", list, st); }
-void gpu_bind_color_state(void* list, const nvn_color_st* st) { Keep("bind_color_state", list, st); }
-void gpu_bind_channel_mask_state(void* list, const nvn_chmask_st* st) { Keep("bind_channel_mask_state", list, st); }
-void gpu_bind_multisample_state(void* list, const nvn_ms_st* st) { Keep("bind_multisample_state", list, st); }
-void gpu_bind_polygon_state(void* list, const nvn_poly_st* st) { Keep("bind_polygon_state", list, st); }
-void gpu_bind_depth_stencil_state(void* list, const nvn_ds_st* st) { Keep("bind_depth_stencil_state", list, st); }
-void gpu_set_blend_color(void* list, const float rgba[4]) { Keep("set_blend_color", list, rgba); }
-void gpu_set_stencil(void* list, int face, int which, int value) { Keep("set_stencil", list, face, which, value); }
-void gpu_set_polygon_offset_clamp(void* list, float factor, float units, float clamp) {
-    Keep("set_polygon_offset_clamp", list, factor, units, clamp);
-}
-void gpu_set_depth_clamp(void* list, int enable) { Keep("set_depth_clamp", list, enable); }
-void gpu_set_rasterizer_discard(void* list, int enable) { Keep("set_rasterizer_discard", list, enable); }
-void gpu_set_primitive_restart(void* list, int enable, int index) { Keep("set_primitive_restart", list, enable, index); }
-void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) { Keep("bind_vertex_attribs", list, first, n, st); }
-void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) { Keep("bind_vertex_streams", list, first, n, st); }
-void gpu_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange* ranges) {
-    Keep("bind_vertex_buffers", list, first, n, ranges[0].address, ranges[0].size);   // (the first's: the array is the caller's local)
-}
-void gpu_bind_uniform_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
-    Keep("bind_uniform_buffer", list, stage, slot, addr, size);
-}
-void gpu_bind_storage_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
-    Keep("bind_storage_buffer", list, stage, slot, addr, size);
-}
-void gpu_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
-    Keep("bind_buffers_deferred", list, ssbo, stage, first, n, src, ranges);
-}
-void gpu_bind_textures(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    Keep("bind_textures", list, stage, first, n, src, handles);
-}
-void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    Keep("bind_samplers", list, stage, first, n, src, handles);
-}
-void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    Keep("bind_images", list, stage, first, n, src, handles);
-}
-void gpu_set_texture_pool(void* list, const nvn_dpool* pool) { Keep("set_texture_pool", list, pool); }
-void gpu_set_sampler_pool(void* list, const nvn_dpool* pool) { Keep("set_sampler_pool", list, pool); }
-void gpu_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
-    Keep("push_constants", list, stage, offset, size, data);
-}
-void gpu_draw_arrays(void* list, int prim, int first, int count, int base_instance, int instances) {
-    Keep("draw_arrays", list, prim, first, count, base_instance, instances);
-}
-void gpu_draw_elements(void* list, int prim, int itype, int count, int base_vertex, int base_instance, int instances, uint64_t ibuf) {
-    Keep("draw_elements", list, prim, itype, count, base_vertex, base_instance, instances, ibuf);
-}
-void gpu_draw_indirect(void* list, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect, uint64_t count_addr, int max_draws, int stride) {
-    Keep("draw_indirect", list, indexed, prim, itype, ibuf, indirect, count_addr, max_draws, stride);
-}
-void gpu_draw_mesh(void* list, int kind, int x, int y, int z, uint64_t indirect, uint64_t count_addr, int max_draws, int stride) {
-    Keep("draw_mesh", list, kind, x, y, z, indirect, count_addr, max_draws, stride);
-}
-void gpu_dispatch_compute(void* list, int x, int y, int z) { Keep("dispatch_compute", list, x, y, z); }
-void gpu_dispatch_compute_indirect(void* list, uint64_t addr) { Keep("dispatch_compute_indirect", list, addr); }
-
 }  // extern "C"
+
+namespace vk {
+
+void SignalEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("SignalEvent", pList, pEvent, value); }
+void WaitEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("WaitEvent", pList, pEvent, value); }
+void Barrier(NativeCommandList* pList, u32 bits) { Keep("Barrier", pList, bits); }
+void ReportCounter(NativeCommandList* pList, nn::gfx::CounterType type, u64 address) { Keep("ReportCounter", pList, type, address); }
+void ResetCounter(NativeCommandList* pList, nn::gfx::CounterType type) { Keep("ResetCounter", pList, type); }
+void SetRenderEnable(NativeCommandList* pList, bool enable) { Keep("SetRenderEnable", pList, enable); }
+void SetRenderEnableConditional(NativeCommandList* pList, nn::gfx::ConditionalRenderMode mode, u64 address) {
+    Keep("SetRenderEnableConditional", pList, mode, address);
+}
+void ClearBuffer(NativeCommandList* pList, u64 address, u64 size, u32 value) { Keep("ClearBuffer", pList, address, size, value); }
+void UpdateUniformBuffer(NativeCommandList* pList, u64 address, u64 size, const void* pData) {
+    Keep("UpdateUniformBuffer", pList, address, size, pData);
+}
+void CopyBufferToTexture(NativeCommandList* pList, u64 from, const nvn_tex* pTo, const nvn_view* pToView, const NVNcopyRegion* pToRegion,
+                         s32 flags) {
+    Keep("CopyBufferToTexture", pList, from, pTo, pToView, pToRegion, flags);
+}
+void CopyTextureToBuffer(NativeCommandList* pList, const nvn_tex* pFrom, const nvn_view* pFromView, const NVNcopyRegion* pFromRegion,
+                         u64 to, s32 flags) {
+    Keep("CopyTextureToBuffer", pList, pFrom, pFromView, pFromRegion, to, flags);
+}
+void CopyTextureToTexture(NativeCommandList* pList, const nvn_tex* pFrom, const nvn_view* pFromView, const NVNcopyRegion* pFromRegion,
+                          const nvn_tex* pTo, const nvn_view* pToView, const NVNcopyRegion* pToRegion, s32 flags) {
+    Keep("CopyTextureToTexture", pList, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags);
+}
+void ClearColor(NativeCommandList* pList, s32 index, const f32 rgba[4], s32 mask) { Keep("ClearColor", pList, index, rgba, mask); }
+void ClearDepthStencil(NativeCommandList* pList, f32 depth, bool clearsDepth, s32 stencil, s32 stencilMask) {
+    Keep("ClearDepthStencil", pList, depth, clearsDepth, stencil, stencilMask);
+}
+void ClearTexture(NativeCommandList* pList, const nvn_tex* pTexture, const nvn_view* pView, const NVNcopyRegion* pRegion,
+                  const f32 rgba[4], s32 mask) {
+    Keep("ClearTexture", pList, pTexture, pView, pRegion, rgba, mask);
+}
+void SetRenderTargets(NativeCommandList* pList, s32 count, const nvn_tex* const* ppColors, const nvn_view* const* ppColorViews,
+                      const nvn_tex* pDepth, const nvn_view* pDepthView) {
+    Keep("SetRenderTargets", pList, count, ppColors, ppColorViews, pDepth, pDepthView);
+}
+void SetViewports(NativeCommandList* pList, s32 first, s32 count, const f32 (*pRects)[4]) {
+    Keep("SetViewports", pList, first, count, pRects);
+}
+void SetScissor(NativeCommandList* pList, s32 x, s32 y, s32 width, s32 height) { Keep("SetScissor", pList, x, y, width, height); }
+void SetDepthRange(NativeCommandList* pList, f32 nearValue, f32 farValue) { Keep("SetDepthRange", pList, nearValue, farValue); }
+void BindProgram(NativeCommandList* pList, Program* pProgram, nn::gfx::ProgramStageBit stages) {
+    Keep("BindProgram", pList, pProgram, stages);
+}
+void BindBlendState(NativeCommandList* pList, const nn::gfx::BlendTargetState& state) { Keep("BindBlendState", pList, &state); }
+void BindColorState(NativeCommandList* pList, const nn::gfx::ColorState& state) { Keep("BindColorState", pList, &state); }
+void BindChannelMaskState(NativeCommandList* pList, const nn::gfx::ChannelMaskState& state) { Keep("BindChannelMaskState", pList, &state); }
+void BindMultisampleState(NativeCommandList* pList, const nn::gfx::MultisampleState& state) { Keep("BindMultisampleState", pList, &state); }
+void BindPolygonState(NativeCommandList* pList, const nn::gfx::PolygonState& state) { Keep("BindPolygonState", pList, &state); }
+void BindDepthStencilState(NativeCommandList* pList, const nn::gfx::DepthStencilTestState& state) {
+    Keep("BindDepthStencilState", pList, &state);
+}
+void SetBlendColor(NativeCommandList* pList, const f32 rgba[4]) { Keep("SetBlendColor", pList, rgba); }
+void SetStencil(NativeCommandList* pList, nn::gfx::Face faces, nn::gfx::StencilValue which, s32 value) {
+    Keep("SetStencil", pList, faces, which, value);
+}
+void SetPolygonOffsetClamp(NativeCommandList* pList, f32 factor, f32 units, f32 clamp) {
+    Keep("SetPolygonOffsetClamp", pList, factor, units, clamp);
+}
+void SetDepthClamp(NativeCommandList* pList, bool enable) { Keep("SetDepthClamp", pList, enable); }
+void SetRasterizerDiscard(NativeCommandList* pList, bool enable) { Keep("SetRasterizerDiscard", pList, enable); }
+void SetPrimitiveRestart(NativeCommandList* pList, bool enable, s32 index) { Keep("SetPrimitiveRestart", pList, enable, index); }
+void BindVertexAttribs(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexAttribState* pAttribs) {
+    Keep("BindVertexAttribs", pList, first, count, pAttribs);
+}
+void BindVertexStreams(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexStreamState* pStreams) {
+    Keep("BindVertexStreams", pList, first, count, pStreams);
+}
+void BindVertexBuffers(NativeCommandList* pList, s32 first, s32 count, const NVNbufferRange* pRanges) {
+    Keep("BindVertexBuffers", pList, first, count, pRanges[0].address, pRanges[0].size);  // (the first's: the array is the caller's local)
+}
+void BindUniformBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size) {
+    Keep("BindUniformBuffer", pList, stage, slot, address, size);
+}
+void BindStorageBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size) {
+    Keep("BindStorageBuffer", pList, stage, slot, address, size);
+}
+void BindTextures(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 first, s32 count,
+                  const nn::gfx::DescriptorHandle* pDeferred, const nn::gfx::DescriptorHandle* pHandles) {
+    Keep("BindTextures", pList, stage, first, count, pDeferred, pHandles);
+}
+void BindImages(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 first, s32 count, const nn::gfx::DescriptorHandle* pDeferred,
+                const nn::gfx::DescriptorHandle* pHandles) {
+    Keep("BindImages", pList, stage, first, count, pDeferred, pHandles);
+}
+void PushConstants(NativeCommandList* pList, nn::gfx::ProgramStage stage, u32 offset, u32 size, const void* pData) {
+    Keep("PushConstants", pList, stage, offset, size, pData);
+}
+void DrawArrays(NativeCommandList* pList, nn::gfx::DrawPrimitive primitive, s32 first, s32 count, s32 baseInstance, s32 instanceCount) {
+    Keep("DrawArrays", pList, primitive, first, count, baseInstance, instanceCount);
+}
+void DrawElements(NativeCommandList* pList, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType indexType, s32 count, s32 baseVertex,
+                  s32 baseInstance, s32 instanceCount, u64 indexAddress) {
+    Keep("DrawElements", pList, primitive, indexType, count, baseVertex, baseInstance, instanceCount, indexAddress);
+}
+void DrawElementsIndirect(NativeCommandList* pList, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType indexType, u64 indexAddress,
+                          u64 indirectAddress) {
+    Keep("DrawElementsIndirect", pList, primitive, indexType, indexAddress, indirectAddress);
+}
+void DrawMeshTasks(NativeCommandList* pList, s32 first, s32 count) { Keep("DrawMeshTasks", pList, first, count); }
+void DrawMeshTasksIndirect(NativeCommandList* pList, u64 indirectAddress) { Keep("DrawMeshTasksIndirect", pList, indirectAddress); }
+void DispatchCompute(NativeCommandList* pList, s32 x, s32 y, s32 z) { Keep("DispatchCompute", pList, x, y, z); }
+void DispatchComputeIndirect(NativeCommandList* pList, u64 indirectAddress) { Keep("DispatchComputeIndirect", pList, indirectAddress); }
+
+void RegisterTexture(s32, const nvn_tex*, const nvn_view*) { nn::test::gpu::s_TextureRegistrations++; }
+void RegisterSampler(s32, const nn::gfx::SamplerState&) {}
+Program* CreateProgram(s32 count, const nn::gfx::ShaderStageCode*) {
+    if (count < 0 || count > 6) return nullptr;
+    nn::test::gpu::s_Programs++;
+    return reinterpret_cast<Program*>(static_cast<uptr>(0x1000 + count));
+}
+void ReleaseProgram(Program* pProgram) { nn::test::gpu::s_Programs -= pProgram != nullptr; }
+
+}  // namespace vk

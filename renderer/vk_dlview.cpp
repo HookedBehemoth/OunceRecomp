@@ -366,7 +366,7 @@ HostNames host_names;
 
 /// The NVN procs', the renderer's and the capture's own frames: not who issued the command (as ounce dlist)
 bool plumbing(const std::string& f) {
-    static const char* const P[] = {"hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_",
+    static const char* const P[] = {"hsd::", "vk::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_",
                                     "(anonymous namespace)::call", "std::", "__"};
     for (const char* p : P)
         if (!f.compare(0, std::strlen(p), p)) return true;
@@ -434,7 +434,7 @@ struct Builder {
     std::map<std::tuple<const Image*, uint32_t, uint32_t>, int32_t> image_index;
     std::vector<std::string> first_by, briefs;   // (by image: who first writes it; a pool name with an asset's)
     // (the state the actions show)
-    uint64_t prog = 0;
+    const vk::Program* prog = nullptr;
     std::string rt = "rt -", vp = "vp -", sc = "sc -";
     uint32_t tex[6][32]{};
     uint64_t tex_src[6][32]{};
@@ -450,12 +450,12 @@ struct Builder {
         m.nodes.push_back(std::move(d));
         return (int32_t)m.nodes.size() - 1;
     }
-    const std::string& prog_brief(uint64_t s) {
-        auto it = progs.find(s);
+    const std::string& prog_brief(const vk::Program& p) {
+        auto it = progs.find(p.serial);
         if (it != progs.end()) return it->second;
         char b[256];
-        shader_brief(s, b, sizeof b);
-        return progs.emplace(s, b).first->second;
+        shader_brief(p, b, sizeof b);
+        return progs.emplace(p.serial, b).first->second;
     }
     const std::string& tex_name(uint32_t id) {
         auto it = tex_names.find(id);
@@ -466,17 +466,18 @@ struct Builder {
     }
     /// The bound program's stages' interfaces (none while not translated); a dispatch's is its compute stage
     const std::vector<DlStageUse>& prog_uses(bool compute) {
-        auto it = uses.find(prog);
+        const uint64_t serial = prog ? prog->serial : 0;
+        auto it = uses.find(serial);
         if (it != uses.end()) return it->second;
         std::vector<DlStageUse> u;
         if (compute) {
             DlStageUse one;
             uint64_t key = 0;
-            if (prog && compute_uses(prog, one, key)) u.push_back(one);
+            if (prog && compute_uses(*prog, one, key)) u.push_back(one);
         } else if (prog) {
-            shader_uses(prog, u);
+            shader_uses(*prog, u);
         }
-        return uses.emplace(prog, std::move(u)).first->second;
+        return uses.emplace(serial, std::move(u)).first->second;
     }
     // ---- the images: one entry per texture's level and layer, held while the frame is
     int32_t image_of(Image* im, uint32_t level, uint32_t layer) {
@@ -517,7 +518,7 @@ struct Builder {
     /// detail's lines, and the reads
     std::string textures(bool compute, std::vector<DlRead>& reads) {
         std::string out;
-        const std::string& pb = prog ? prog_brief(prog) : std::string();
+        const std::string& pb = prog ? prog_brief(*prog) : std::string();
         const std::vector<DlStageUse>& u = prog_uses(compute);
         for (int st = 0; st < 6; st++) {
             char key[4] = {(char)('0' + st), ':', 0};
@@ -641,13 +642,13 @@ struct Builder {
             }
             case CMD_BIND_PROGRAM: {
                 const auto r = pkt_get<PBindProg>(p);
-                prog = r.has_prog ? r.prog.serial : 0;
+                prog = r.prog;
                 break;
             }
-            case CMD_BIND_CHANNEL_MASK_STATE: chmask = pkt_get<nvn_chmask_st>(p).mask; break;
+            case CMD_BIND_CHANNEL_MASK_STATE: chmask = pkt_get<nn::gfx::ChannelMaskState>(p).channels; break;
             case CMD_BIND_DEPTH_STENCIL_STATE: {
-                const auto r = pkt_get<nvn_ds_st>(p);
-                ds_write = r.dw || r.st;
+                const auto r = pkt_get<nn::gfx::DepthStencilTestState>(p);
+                ds_write = r.depthWrite || r.stencilTest;
                 break;
             }
             case CMD_BIND_TEXTURES:
@@ -720,9 +721,9 @@ struct Builder {
             const std::string iss = issuer_text(issuer, issuers);
             if (work) {
                 char pb[64];
-                std::snprintf(pb, sizeof pb, "prog p%llu ", (unsigned long long)prog);
-                detail = pb + (prog ? prog_brief(prog) : std::string("-"));
-                row += "  " + (prog ? prog_brief(prog) : std::string("-")) + "  " + iss;
+                std::snprintf(pb, sizeof pb, "prog p%llu ", (unsigned long long)(prog ? prog->serial : 0));
+                detail = pb + (prog ? prog_brief(*prog) : std::string("-"));
+                row += "  " + (prog ? prog_brief(*prog) : std::string("-")) + "  " + iss;
                 detail += textures(!draw, reads);
                 if (draw) {
                     detail += "\n" + rt + "\n" + vp + "  " + sc;

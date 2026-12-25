@@ -66,7 +66,7 @@ void ShaderProgram::Destroy() {
     }
     Flag programFlags = flags;
     if (NN_UTIL_HAS_ANY(programFlags, Flag::Ready)) {
-        nn::gfx::GetResourceBackend().ProgramFinalize(&nvnProgram);
+        program.Destroy();
         programFlags = flags;
     }
     flags = programFlags & ~Flag::Ready;

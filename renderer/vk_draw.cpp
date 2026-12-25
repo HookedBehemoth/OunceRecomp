@@ -302,38 +302,45 @@ ListDraw& ctx(List* l) {
     return *l->dctx;
 }
 
-VkCompareOp compare_op(uint32_t f) { return f >= 1 && f <= 8 ? (VkCompareOp)(f - 1) : VK_COMPARE_OP_ALWAYS; }
-VkStencilOp stencil_op(uint32_t o) { return o >= 1 && o <= 8 ? (VkStencilOp)(o - 1) : VK_STENCIL_OP_KEEP; }
-VkBlendFactor blend_factor(uint32_t f) {
+// (libs' numbers are Vulkan's, from 1)
+VkCompareOp compare_op(nn::gfx::CompareFunc f) {
+    return f >= nn::gfx::CompareFunc::Never && f <= nn::gfx::CompareFunc::Always ? (VkCompareOp)((uint32_t)f - 1) : VK_COMPARE_OP_ALWAYS;
+}
+VkStencilOp stencil_op(nn::gfx::StencilOp o) {
+    return o >= nn::gfx::StencilOp::Keep && o <= nn::gfx::StencilOp::DecrWrap ? (VkStencilOp)((uint32_t)o - 1) : VK_STENCIL_OP_KEEP;
+}
+VkBlendFactor blend_factor(nn::gfx::BlendFunc f) {
+    using enum nn::gfx::BlendFunc;
     switch (f) {
-    case NVN_BLEND_FUNC_ZERO: return VK_BLEND_FACTOR_ZERO;
-    case NVN_BLEND_FUNC_ONE: return VK_BLEND_FACTOR_ONE;
-    case NVN_BLEND_FUNC_SRC_COLOR: return VK_BLEND_FACTOR_SRC_COLOR;
-    case NVN_BLEND_FUNC_ONE_MINUS_SRC_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
-    case NVN_BLEND_FUNC_SRC_ALPHA: return VK_BLEND_FACTOR_SRC_ALPHA;
-    case NVN_BLEND_FUNC_ONE_MINUS_SRC_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    case NVN_BLEND_FUNC_DST_ALPHA: return VK_BLEND_FACTOR_DST_ALPHA;
-    case NVN_BLEND_FUNC_ONE_MINUS_DST_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
-    case NVN_BLEND_FUNC_DST_COLOR: return VK_BLEND_FACTOR_DST_COLOR;
-    case NVN_BLEND_FUNC_ONE_MINUS_DST_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
-    case NVN_BLEND_FUNC_SRC_ALPHA_SATURATE: return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
-    case NVN_BLEND_FUNC_CONSTANT_COLOR: return VK_BLEND_FACTOR_CONSTANT_COLOR;
-    case NVN_BLEND_FUNC_CONSTANT_ALPHA: return VK_BLEND_FACTOR_CONSTANT_ALPHA;
-    case NVN_BLEND_FUNC_ONE_MINUS_CONSTANT_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
-    case NVN_BLEND_FUNC_ONE_MINUS_CONSTANT_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
-    case NVN_BLEND_FUNC_SRC1_COLOR: return VK_BLEND_FACTOR_SRC1_COLOR;
-    case NVN_BLEND_FUNC_SRC1_ALPHA: return VK_BLEND_FACTOR_SRC1_ALPHA;
-    case NVN_BLEND_FUNC_ONE_MINUS_SRC1_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR;
-    case NVN_BLEND_FUNC_ONE_MINUS_SRC1_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA;
+    case Zero: return VK_BLEND_FACTOR_ZERO;
+    case One: return VK_BLEND_FACTOR_ONE;
+    case SrcColor: return VK_BLEND_FACTOR_SRC_COLOR;
+    case OneMinusSrcColor: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case SrcAlpha: return VK_BLEND_FACTOR_SRC_ALPHA;
+    case OneMinusSrcAlpha: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case DstAlpha: return VK_BLEND_FACTOR_DST_ALPHA;
+    case OneMinusDstAlpha: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    case DstColor: return VK_BLEND_FACTOR_DST_COLOR;
+    case OneMinusDstColor: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+    case SrcAlphaSaturate: return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
+    case ConstantColor: return VK_BLEND_FACTOR_CONSTANT_COLOR;
+    case ConstantAlpha: return VK_BLEND_FACTOR_CONSTANT_ALPHA;
+    case OneMinusConstantColor: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
+    case OneMinusConstantAlpha: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
+    case Src1Color: return VK_BLEND_FACTOR_SRC1_COLOR;
+    case Src1Alpha: return VK_BLEND_FACTOR_SRC1_ALPHA;
+    case OneMinusSrc1Color: return VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR;
+    case OneMinusSrc1Alpha: return VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA;
     default: return VK_BLEND_FACTOR_ONE;
     }
 }
-VkBlendOp blend_op(uint32_t e) {
+VkBlendOp blend_op(nn::gfx::BlendEquation e) {
+    using enum nn::gfx::BlendEquation;
     switch (e) {
-    case NVN_BLEND_EQUATION_SUB: return VK_BLEND_OP_SUBTRACT;
-    case NVN_BLEND_EQUATION_REVERSE_SUB: return VK_BLEND_OP_REVERSE_SUBTRACT;
-    case NVN_BLEND_EQUATION_MIN: return VK_BLEND_OP_MIN;
-    case NVN_BLEND_EQUATION_MAX: return VK_BLEND_OP_MAX;
+    case Sub: return VK_BLEND_OP_SUBTRACT;
+    case ReverseSub: return VK_BLEND_OP_REVERSE_SUBTRACT;
+    case Min: return VK_BLEND_OP_MIN;
+    case Max: return VK_BLEND_OP_MAX;
     default: return VK_BLEND_OP_ADD;
     }
 }
@@ -483,35 +490,37 @@ void set_dynamic(ListDraw& x, VkCommandBuffer cb, const DState& s, const PassRec
     std::memcpy(d.blend, s.blend_color, sizeof d.blend);
     for (int f = 0; f < 2; f++) d.sref[f] = s.stencil_ref[f] & 0xFF, d.scmp[f] = s.stencil_value_mask[f] & 0xFF, d.swm[f] = s.stencil_mask[f] & 0xFF;
     d.bias[0] = s.poly_offset[1], d.bias[1] = s.poly_offset[2], d.bias[2] = s.poly_offset[0];
-    d.bias_en = s.poly.offset_en != 0;
-    d.cull = s.poly.cull == NVN_FACE_FRONT ? VK_CULL_MODE_FRONT_BIT : s.poly.cull == NVN_FACE_BACK ? VK_CULL_MODE_BACK_BIT
-           : s.poly.cull == NVN_FACE_FRONT_AND_BACK ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE;
-    d.front = s.poly.front == NVN_FRONT_FACE_CCW ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;   // (the flipped viewport keeps the winding)
+    d.bias_en = s.poly.offset != nn::gfx::PolygonOffset::None;
+    d.cull = s.poly.cullFace == nn::gfx::Face::Front ? VK_CULL_MODE_FRONT_BIT : s.poly.cullFace == nn::gfx::Face::Back ? VK_CULL_MODE_BACK_BIT
+           : s.poly.cullFace == nn::gfx::Face::FrontAndBack ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE;
+    d.front = s.poly.frontFace == nn::gfx::FrontFace::Ccw ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;   // (the flipped viewport keeps the winding)
     d.topo = topo;
     d.restart = s.restart && topo != VK_PRIMITIVE_TOPOLOGY_POINT_LIST && topo != VK_PRIMITIVE_TOPOLOGY_LINE_LIST &&
                 topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST && topo != VK_PRIMITIVE_TOPOLOGY_PATCH_LIST &&
                 topo != VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY && topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY;
     const VkImageAspectFlags da = p.depth.aspect;   // (a job's secondary has formats, no images)
-    d.dt = (da & VK_IMAGE_ASPECT_DEPTH_BIT) && s.ds.dt;
-    d.dw = (da & VK_IMAGE_ASPECT_DEPTH_BIT) && s.ds.dw;
-    d.dop = compare_op(s.ds.df);
-    d.st = (da & VK_IMAGE_ASPECT_STENCIL_BIT) && s.ds.st;
-    d.sops[0][0] = stencil_op(s.ds.fail_f), d.sops[0][1] = stencil_op(s.ds.zpass_f), d.sops[0][2] = stencil_op(s.ds.zfail_f);
-    d.sops[1][0] = stencil_op(s.ds.fail_b), d.sops[1][1] = stencil_op(s.ds.zpass_b), d.sops[1][2] = stencil_op(s.ds.zfail_b);
-    d.scmpop[0] = compare_op(s.ds.sf_f), d.scmpop[1] = compare_op(s.ds.sf_b);
+    d.dt = (da & VK_IMAGE_ASPECT_DEPTH_BIT) && s.ds.depthTest;
+    d.dw = (da & VK_IMAGE_ASPECT_DEPTH_BIT) && s.ds.depthWrite;
+    d.dop = compare_op(s.ds.depthFunc);
+    d.st = (da & VK_IMAGE_ASPECT_STENCIL_BIT) && s.ds.stencilTest;
+    for (int f = 0; f < 2; f++) {
+        const nn::gfx::StencilFaceState& face = f == 0 ? s.ds.front : s.ds.back;
+        d.sops[f][0] = stencil_op(face.fail), d.sops[f][1] = stencil_op(face.depthPass), d.sops[f][2] = stencil_op(face.depthFail);
+        d.scmpop[f] = compare_op(face.func);
+    }
     d.discard = s.raster_discard;
-    d.poly = s.poly.mode == 0 ? VK_POLYGON_MODE_POINT : s.poly.mode == 1 ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
-    d.clamp = s.depth_clamp, d.a2c = s.ms.a2c != 0;
+    d.poly = s.poly.mode == nn::gfx::PolygonMode::Point ? VK_POLYGON_MODE_POINT : s.poly.mode == nn::gfx::PolygonMode::Line ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
+    d.clamp = s.depth_clamp, d.a2c = s.ms.alphaToCoverage;
     d.samples = p.samples;
     d.n = (uint32_t)p.n;
     for (int i = 0; i < p.n; i++) {
-        const nvn_blend_st& b = s.blend[i];
+        const nn::gfx::BlendTargetState& b = s.blend[i];
         const bool has = p.color[i].format != VK_FORMAT_UNDEFINED;
-        d.en[i] = has && (s.color.blend_en >> i & 1) ? VK_TRUE : VK_FALSE;
-        d.eq[i] = {blend_factor(b.src_rgb), blend_factor(b.dst_rgb), blend_op(b.eq_rgb), blend_factor(b.src_a), blend_factor(b.dst_a), blend_op(b.eq_a)};
+        d.en[i] = has && (s.color.blendTargets >> i & 1) ? VK_TRUE : VK_FALSE;
+        d.eq[i] = {blend_factor(b.srcColor), blend_factor(b.dstColor), blend_op(b.colorEquation), blend_factor(b.srcAlpha), blend_factor(b.dstAlpha), blend_op(b.alphaEquation)};
         // (a target the fragment stage leaves unwritten: no write (Maxwell keeps its texels); and only the components it writes)
         const uint32_t written = prog.frag_components[i];
-        d.wm[i] = has && (prog.frag_stores >> i & 1) ? (s.chmask.mask >> (4 * i)) & 0xF & (written ? written : 0xFu) : 0;
+        d.wm[i] = has && (prog.frag_stores >> i & 1) ? (s.chmask.channels >> (4 * i)) & 0xF & (written ? written : 0xFu) : 0;
     }
     const bool all = !x.dyn_valid;
     const Dyn& o = x.dyn;
@@ -572,9 +581,9 @@ void set_vertex_input(ListDraw& x, VkCommandBuffer cb, const DState& s, const Dr
     bool zero = false;
     for (uint32_t i = 0; i < 16; i++) {
         if (!(prog.vs_loads >> i & 1)) continue;
-        const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
+        const nn::gfx::VertexAttribState& a = s.vattr[i];
         uint8_t attr_type = 0;
-        const VkFormat f = (int)i < s.nvattr ? vertex_format(a.fmt, attr_type) : VK_FORMAT_UNDEFINED;
+        const VkFormat f = (int)i < s.nvattr ? vertex_format(a.format, attr_type) : VK_FORMAT_UNDEFINED;
         VkVertexInputAttributeDescription2EXT& d = va[na++];
         d.sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT;
         d.location = i;
@@ -1284,8 +1293,8 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
         const DState& s = l->dctx->s;
         for (int i = 0; i < 16 && k < 7000; i++)
             if (p->vs_loads >> i & 1) {
-                const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
-                k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " a%d fmt %#x s%u off %u stride %u buf %#llx+%llu", i, a.fmt, a.stream, a.offset,
+                const nn::gfx::VertexAttribState& a = s.vattr[i];
+                k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " a%d fmt %#x s%u off %u stride %u buf %#llx+%llu", i, a.format, a.stream, a.offset,
                                    a.stream < 16 ? s.vstream[a.stream].stride : 0, a.stream < 16 ? (unsigned long long)s.vbuf[a.stream].address : 0ull,
                                    a.stream < 16 ? (unsigned long long)s.vbuf[a.stream].size : 0ull);
             }
@@ -1303,7 +1312,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                         k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
                                            memory_in_region(w[j]) ? "" : " not in a region");
             }
-        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " discard %d poly %u front %u", (int)s.raster_discard, s.poly.mode, s.poly.front);
+        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " discard %d poly %u front %u", (int)s.raster_discard, (unsigned)s.poly.mode, (unsigned)s.poly.frontFace);
         // (every texture descriptor: a driver bank's word, a game buffer's word (read now: a diagnosis), a second word and its
         // shifts, the sampler the handle names; a computed handle has no word to read)
         auto word = [&](uint8_t bank, uint8_t stage, uint16_t off) -> uint32_t {
@@ -1350,7 +1359,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     if (p && l->dctx)   // (the vertex streams' divisors of the attributes the program reads)
         for (int i = 0; i < 16; i++)
             if (p->vs_loads >> i & 1) {
-                const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&l->dctx->s.vattr[i]);
+                const nn::gfx::VertexAttribState& a = l->dctx->s.vattr[i];
                 if (a.stream < 16 && l->dctx->s.vstream[a.stream].divisor)
                     k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " div a%d %u", i,
                                        l->dctx->s.vstream[a.stream].divisor);
@@ -1429,7 +1438,7 @@ void mesh_log(const List* l, const DrawCmd& dc) {
     if ((!is_ind && !is_mesh) || !meshlog_on()) return;
     if (is_mesh && dc.mesh_kind != 0) {   // (read again once the GPU has run the frame: draw_meshlog_after)
         std::lock_guard lk(meshlog_mu);
-        meshlog_gpu.push_back({dc.indirect, l->dctx ? l->dctx->s.prog.serial : 0});
+        meshlog_gpu.push_back({dc.indirect, l->dctx ? program_serial(l->dctx->s.prog) : 0});
     }
     static std::atomic<int> n{0};
     if (n++ > 3000) return;
@@ -1580,10 +1589,10 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     uint8_t at[16]{};
     if (!mesh) {
         for (int i = 0; i < s.nvattr && i < 16; i++) {
-            const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
+            const nn::gfx::VertexAttribState& a = s.vattr[i];
             if (a.stream < 15) {
                 uint8_t t = 0;
-                if (vertex_format(a.fmt, t) != VK_FORMAT_UNDEFINED) at[i] = t;
+                if (vertex_format(a.format, t) != VK_FORMAT_UNDEFINED) at[i] = t;
             }
         }
     }
@@ -1643,9 +1652,9 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     if (!mesh) {
         for (uint32_t i = 0; i < 16; i++) {
             if (!(prog->vs_loads >> i & 1) || (int)i >= s.nvattr) continue;
-            const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&s.vattr[i]);
+            const nn::gfx::VertexAttribState& a = s.vattr[i];
             uint8_t t = 0;
-            if (a.stream < 15 && vertex_format(a.fmt, t) != VK_FORMAT_UNDEFINED) used[a.stream] = true;
+            if (a.stream < 15 && vertex_format(a.format, t) != VK_FORMAT_UNDEFINED) used[a.stream] = true;
         }
         for (int b = 0; b < 15; b++) {
             if (!used[b] || !s.vbuf[b].address) continue;

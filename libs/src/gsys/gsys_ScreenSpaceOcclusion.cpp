@@ -377,7 +377,7 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     const bool isReversed = view.isDepthReversed == 1;
     state.depthTest = 1;
     state.depthWrite = 0;
-    state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::CompareFunc::Gequal : nn::gfx::CompareFunc::Lequal);
     agl::record::Apply(state, holder);
     view.buffer.SetRenderTargetDepth(view.pDepthTarget);
     agl::record::BeginTargets(view.buffer, holder, kUsedTarget0);
@@ -387,7 +387,7 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     agl::record::SetConstant(holder, program, agl::TextureConstant::QuadTriangleZ, depth);
     Set(program, agl::TextureConstant::Color, {1.0f, 1.0f, 1.0f, 1.0f});
     DrawQuad();
-    state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::DepthFunc::Less : nn::gfx::DepthFunc::Greater);
+    state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::CompareFunc::Less : nn::gfx::CompareFunc::Greater);
 }
 
 /// What both searches are told first (AlchemyAoBuffer's list is ScalableAoBuffer's first six)

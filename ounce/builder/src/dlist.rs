@@ -84,7 +84,7 @@ fn plumbing(f: &str) -> bool {
     // (runtime/nvn_native.c's helpers (draw_idx, ...) and libs' nn::gfx, a thin layer over the procs, too: the function
     // past them names the issuer, where "draw_idx<nn::gfx::" named most of a frame's draws alike)
     const P: &[&str] = &[
-        "hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "{anon}::call", "std::", "__", "draw_idx",
+        "hsd::", "vk::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "{anon}::call", "std::", "__", "draw_idx",
         "draw_indirect", "draw_mesh", "push_const", "bind_bufs_deferred", "clear_tex", "watch_", "nn::gfx::",
     ];
     P.iter().any(|p| f.starts_with(p))

@@ -63,7 +63,7 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 ## The file
 
 Binary (`renderer/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
-version (1), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
+version (4; the reader takes 1 to 4), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
 Command records are the captured packet records as they are (kinds of `vk_lists.h`, pinned by `static_assert`s
 beside the Rust that reads them); the file's own kinds (`DLF_*`, 96 on) carry the frame, submissions, lists and their
 ends, the renderer's skips, a uniform block's bytes after each bind (`DLF_UBO`, an index into the blobs written once:

@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/gfx/gfx_SamplerState.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 
@@ -231,32 +232,23 @@ private:
 };
 static_assert(sizeof(TextureViewObject) == 0x48);
 
-/// nn::gfx::Sampler: known only by address or via static native-handle helpers.
-class Sampler {
-public:
-    static bool Init(NvnSamplerObject* pNativeSampler, const Device* pDevice, const SamplerDesc& desc) {
-        return GetResourceBackend().SamplerInit(pNativeSampler, pDevice, desc);
-    }
-    static void Finalize(NvnSamplerObject* pNativeSampler) { GetResourceBackend().SamplerFinalize(pNativeSampler); }
-};
-
 struct SamplerInfo;
 class Device;
 
 /// SamplerImpl::m_Flags
 enum class SamplerFlag : u8 {
     None = 0,
-    Attached = 1u << 0,   // its NVN sampler is not its own (cleared by the initialization, as MemoryPoolFlag's)
+    Attached = 1u << 0,   // its sampler is not its own (cleared by the initialization, as MemoryPoolFlag's)
 };
 NN_UTIL_ENUM_FLAGS(SamplerFlag)
 
-/// nn::gfx's sampler as the engine keeps it: a state byte, a flag byte, a pointer to its NVN sampler, which it holds in
-/// itself right after
+/// nn::gfx's sampler as the engine keeps it: a state byte, a flag byte, a pointer to the sampler, which it holds in itself
+/// right after. Game code hands the pointer on (to agl::SamplerDesc::SetFromSampler)
 class SamplerImpl {
 public:
-    /// The NVN sampler of the info on the device (gfx_sampler_initialize)
+    /// The sampler of the info (gfx_sampler_initialize)
     GUEST_REPLACE(gfx_sampler_initialize) void Initialize(Device* pDevice, const SamplerInfo& info);
-    /// The NVN sampler finalized (gfx_sampler_finalize)
+    /// No sampler any more (gfx_sampler_finalize)
     GUEST_REPLACE(gfx_sampler_finalize) void Finalize(Device* pDevice);
 
 private:
@@ -265,28 +257,20 @@ private:
     u8 m_State = 0;                   // +0x00
     SamplerFlag m_Flags = SamplerFlag::None;                   // +0x01: Flag_*
     u8 m_Reserved02[6] = {};
-    NvnSamplerObject* m_pNvnSampler = nullptr;   // +0x08: m_NvnSampler once initialized
-    NvnSamplerObject m_NvnSampler = {};   // +0x10
+    SamplerState* m_pSampler = nullptr;   // +0x08: m_Sampler's once initialized
+    SamplerStorage m_Sampler;             // +0x10
 };
 static_assert(sizeof(SamplerImpl) == 0x50);
 
-/// An NVN sampler builder of nn::gfx's sampler info: the defaults, then the info's filters, wraps, LODs, comparison,
-/// border colour, anisotropy and reduction (gfx_sampler_builder_fill)
-GUEST_REPLACE(gfx_sampler_builder_fill) void FillSamplerBuilder(NvnSamplerBuilderObject* pBuilder, const SamplerInfo& info);
-
-/// Bindless descriptor pool & handle helpers.
-inline void RegisterTexture(NvnTexturePoolObject* pTexturePool, s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) {
-    GetResourceBackend().RegisterTexture(pTexturePool, id, pTexture, pView);
+/// The descriptors: from now on a handle with the id is this texture (through the view, or whole), or this sampler, which is
+/// copied. The caller orders two registrations of one id (agl: the device's texturePoolMutex, samplerPoolMutex)
+void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView);
+void RegisterSampler(s32 id, const SamplerState& sampler);
+/// The number shaders take for a texture with a sampler, and for an image: the ids (none for texture 0)
+constexpr DescriptorHandle GetTextureHandle(s32 textureId, s32 samplerId) {
+    return static_cast<DescriptorHandle>(textureId != 0 ? static_cast<u64>(textureId) | static_cast<u64>(samplerId) << 20 : 0);
 }
-inline void RegisterSampler(NvnSamplerPoolObject* pSamplerPool, s32 id, const NvnSamplerObject* pSampler) {
-    GetResourceBackend().RegisterSampler(pSamplerPool, id, pSampler);
-}
-inline u64 GetTextureHandle(const Device* pDevice, s32 textureId, s32 samplerId) {
-    return GetResourceBackend().GetTextureHandle(pDevice, textureId, samplerId);
-}
-inline u64 GetImageHandle(const Device* pDevice, s32 textureId) {
-    return GetResourceBackend().GetImageHandle(pDevice, textureId);
-}
+constexpr DescriptorHandle GetImageHandle(s32 textureId) { return static_cast<DescriptorHandle>(textureId); }
 
 // ---- the game's nn::gfx (not ported) ----
 

@@ -56,7 +56,7 @@ struct TextureSamplerData : TextureData {
     /// The same with the word of what changed kept apart (texture_sampler_refresh)
     GUEST_REPLACE(texture_sampler_refresh) static bool Refresh(u32& dirtyWord, TextureSamplerData& sampler);
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
-    u64 GetHandle() const;
+    nn::gfx::DescriptorHandle GetHandle() const;
 
     void SetWrap(u8 wrap) {
         desc.wrap[0] = wrap;
@@ -145,7 +145,7 @@ struct SystemTextureTable {
     struct Table {
         u32 copyCount = 0;
         u32 reserved04 = 0;
-        u64** ppCopies = nullptr;   // +0x08
+        nn::gfx::DescriptorHandle** ppCopies = nullptr;   // +0x08
         u8 currentCopy = 0;         // +0x10
         SystemTextureTableFlag flags = SystemTextureTableFlag::None;               // +0x11: Flag_*
         u8 reserved12[6] = {};

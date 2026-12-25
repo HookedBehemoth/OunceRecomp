@@ -166,8 +166,6 @@ void TestDisplayFrameAndWindow() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        u64 GetTextureHandle(const nn::gfx::Device*, s32, s32) override { return 0; }
-        u64 GetImageHandle(const nn::gfx::Device*, s32) override { return 0; }
         void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
         nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
         void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
@@ -213,18 +211,6 @@ void TestDisplayFrameAndWindow() {
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-        bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
-        void SamplerFinalize(NvnSamplerObject*) override {}
-        void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override {}
-        void RegisterSampler(NvnSamplerPoolObject*, s32, const NvnSamplerObject*) override {}
-        bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
-        void ProgramFinalize(NvnProgramObject*) override {}
-        bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
-        bool ProgramSetShadersExt(NvnProgramObject*, s32, const void*) override { return true; }
-        void ProgramBuilderSetDefaults(NvnProgramBuilderObject*) override {}
-        void ProgramBuilderSetDevice(NvnProgramBuilderObject*, NvnDeviceObject*) override {}
-        void ProgramBuilderSetShaders(NvnProgramBuilderObject*, s32, const NvnShaderData*) override {}
-        u8 ProgramInitializeFromBuilder(NvnProgramObject*, const NvnProgramBuilderObject*) override { return 1; }
         void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
@@ -252,7 +238,7 @@ void TestDisplayFrameAndWindow() {
     device.pImmediateCommands = &cmdMem;
     device.pQueue = &queue;
     device.pNvnDevice = pNvnDev;
-    device.pGfxDevice = nn::gfx::AsDevice(&pGfxDev);
+    device.pGfxDevice = reinterpret_cast<nn::gfx::Device*>(&pGfxDev);
     device.pCounterBuffers[0] = &counterBuf;
     device.pCounterData[0] = counterData;
     device.ringCount = 2;
@@ -261,7 +247,7 @@ void TestDisplayFrameAndWindow() {
     device.SignalPrimaryEvent();
     using nn::test::gpu::Count;
     using nn::test::gpu::Last;
-    NN_TEST_CHECK(Count("event_signal") == 2 && Count("wait_event") == 1 && device.GetRecordEvent().GetValue() == 1);
+    NN_TEST_CHECK(Count("event_signal") == 2 && Count("WaitEvent") == 1 && device.GetRecordEvent().GetValue() == 1);
 
     NvnTextureObject tex0{}, tex1{};
     agl::BlitWindow window{};
@@ -301,9 +287,28 @@ void TestDisplayFrameAndWindow() {
     nn::gfx::SetResourceBackend(nullptr);
 }
 
+// A sampler's description and the sampler made of it say the same (sampler_desc_from_nvn)
+void TestSamplerDesc() {
+    using nn::gfx::MinFilter;
+    struct Case { MinFilter filter; u8 min, mip; };
+    constexpr Case Cases[] = {{MinFilter::Nearest, 0, 0}, {MinFilter::Linear, 1, 0}, {MinFilter::NearestMipmapNearest, 0, 1},
+                              {MinFilter::LinearMipmapNearest, 1, 1}, {MinFilter::NearestMipmapLinear, 0, 2}, {MinFilter::LinearMipmapLinear, 1, 2}};
+    for (const Case& test : Cases) {
+        nn::gfx::SamplerState sampler;
+        sampler.minFilter = test.filter;
+        sampler.isComparing = true;
+        sampler.maxAnisotropy = 8.0f;
+        agl::SamplerDesc desc;
+        desc.SetFromSampler(&sampler);
+        NN_TEST_CHECK(desc.minFilter == test.min && desc.mipFilter == test.mip && desc.minFilter + desc.mipFilter * 2 == static_cast<u8>(test.filter));
+        NN_TEST_CHECK(desc.flags == agl::SamplerDesc::Flag_Compare && desc.maxAnisotropy == 8 && desc.compareFunc == 2 && desc.wrap[2] == 1);
+    }
+}
+
 }  // namespace
 
 int main() {
+    TestSamplerDesc();
     TestTextureHash();
     TestPrimitiveShapes();
     TestViewFrustumCluster();

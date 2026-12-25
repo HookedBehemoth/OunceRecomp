@@ -10,8 +10,8 @@ translator's push-data layout in `third_party/eden/shader_recompiler/backend/spi
 
 ## Programs and variants
 
-- A program is a slot found by its NVN serial in a table read without a lock. Its stages are read when the game sets
-  them (`nvnProgramSetShaders`), on a worker, and translated from their native Ampere instructions by the direct front
+- A program is `vk::Program` (`renderer/vk_program.h`), counted by its owner, lists, packets and jobs; its slots hold what
+  the translators keep of it. Its stages are read when it is made (`vk::CreateProgram`), on a worker, and translated from their native Ampere instructions by the direct front
   (`third_party/eden/shader_recompiler/frontend/ampere`).
 - A program has a vertex stage, optionally a geometry stage after it, and a fragment stage; or a mesh stage, optionally
   after a task stage. A geometry stage is translated for triangle input, so a draw of such a program with another

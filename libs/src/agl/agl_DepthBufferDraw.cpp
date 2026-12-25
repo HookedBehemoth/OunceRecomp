@@ -160,7 +160,7 @@ void DepthBufferDraw::WriteTextureHandle(DrawHolder& holder, bool gridOption) {
     const u32 variation = variations.GetOptionStride(kGridOption_Step) + variations.GetOptionStride(kGridOption_Kind) * 2 +
                           (gridOption ? variations.GetOptionStride(kGridOption_Raw) : 0u);
     const ShaderProgram& program = *variations.GetVariation(variation);
-    u64* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
+    nn::gfx::DescriptorHandle* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
     record::ResolveProgram(program.state.lock, program);
     for (u32 i = 0; i < handleCount; ++i) {
         if (pHandleLocations[i] != program.pTextureLocations[0].location) continue;
@@ -234,7 +234,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     state.depthTest = drawFlags & Draw_Clear;
     state.depthWrite = 0;
     state.flags = 0;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Greater);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Greater);
     state.colorMask = (state.colorMask & ~0xffu) | (adjusts ? kColor0And1 : kColor0);
     record::Apply(state, holder);
 
@@ -296,7 +296,7 @@ void DepthBufferDraw::DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, boo
     DrawState state;
     record::Initialize(state);
     state.depthTest = drawsRaw;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Less);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Less);
     state.flags &= ~nn::util::ToUnderlying(DrawState::BlendTarget::Target0);
     state.depthWrite = state.depthTest;
     record::Apply(state, holder);
@@ -370,7 +370,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     if (drawsRaw) {
         targets.buffer.SetRenderTargetDepth(&size.GetDepthTarget());
         area = record::GetSize(size.GetDepthTarget());
-        state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+        state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Always);
         variation += variations.GetOptionStride(kReducedOption_Raw);
     }
     const u8 ownRange = isHalf ? RangeLevel_Half : RangeLevel_Quarter;
@@ -471,10 +471,10 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
     record::BindProgram(program, holder);
     BindGrid(holder, program, NoSlot);
     if (readsTable) {
-        const u64* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
+        const nn::gfx::DescriptorHandle* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
         record::ResolveProgram(program.state.lock, program);
         ForEachStage(program.pTextureLocations[0].location, [&](agl::ShaderStage stage, s32 slot) {
-            nn::gfx::CommandBuffer(holder.pCommands).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pTable);
+            nn::gfx::CommandBuffer(holder.pCommands).BindTexturesDeferred(stage, slot, 1, pTable);
         });
     } else {
         BindTexture(holder, program, 0, levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);

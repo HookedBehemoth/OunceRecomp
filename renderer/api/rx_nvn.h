@@ -61,7 +61,6 @@ typedef struct {
     uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
     int32_t role, cls;
 } nvn_pool;
-typedef struct { const nvn_pool *pool; int64_t off; int32_t n; } nvn_dpool;   /* texture / sampler descriptor pool */
 
 typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
@@ -86,29 +85,7 @@ typedef struct {
 } nvn_view;
 _Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 
-typedef struct {
-    uint8_t minf, magf, ws, wt, wr, cmp_mode, cmp_func, reduction;
-    float lod_min, lod_max, lod_bias, aniso, border[4], lod_snap;
-} nvn_samp_par;
-typedef struct { void *dev; nvn_samp_par p; } nvn_samp_builder;
-typedef struct { uint32_t magic; nvn_samp_par p; } nvn_samp;
 
-/* a program: up to 6 stages, each the shader's code address (GPU) and its control section (guest address) */
-typedef struct { uint64_t data, control; } nvn_stage_data;
-typedef struct { uint32_t magic, nstage; nvn_stage_data sd[6]; uint64_t serial; } nvn_prog;
-
-/* state objects (the game copies them by value): packed in place */
-typedef struct { uint32_t blend_en : 8, logic_op : 4, alpha_func : 4; } nvn_color_st;
-typedef struct { uint32_t mask; } nvn_chmask_st;   /* 4 bits a target: r 1 g 2 b 4 a 8 (set: written) */
-typedef struct { uint64_t target : 3, src_rgb : 7, dst_rgb : 7, src_a : 7, dst_a : 7, eq_rgb : 3, eq_a : 3; } nvn_blend_st;
-typedef struct { uint8_t enable, samples, a2c, a2c_dither, raster_samples, cov_mod, cov2color_en, cov2color_out, sl_en, sl_grid; } nvn_ms_st;
-typedef struct { uint32_t cull : 2, front : 1, mode : 2, offset_en : 3; } nvn_poly_st;
-typedef struct {
-    uint64_t dt : 1, dw : 1, df : 4, st : 1, sf_f : 4, sf_b : 4,
-             fail_f : 4, zfail_f : 4, zpass_f : 4, fail_b : 4, zfail_b : 4, zpass_b : 4;
-} nvn_ds_st;
-typedef struct { uint32_t fmt : 8, offset : 19, stream : 5; } nvn_va_st;
-typedef struct { uint32_t stride, divisor; } nvn_vs_st;
 
 /* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
@@ -139,15 +116,9 @@ int nvn_depth_minus_w(void);
    game's memcpy reads the targets it copies with the CPU through this, so fences need not wait for them */
 void rx_wait_writebacks_reading(const void *p, uint64_t n);
 /* texture / sampler descriptor registrations (copies are taken) */
-void rx_nvn_register_texture(int id, const nvn_tex *t, const nvn_view *v);
-void rx_nvn_register_sampler(int id, const nvn_samp_par *p);
-void rx_nvn_set_texture_pool_size(int n);
 /* objects that went away: what the replay made for them can go */
 void rx_nvn_texture_released(const nvn_tex *t);
 void rx_nvn_texture_created(const nvn_tex *t);
-void rx_nvn_program_released(const nvn_prog *p);
-/* a program's stages set (nvnProgramSetShaders[Ext], InitializeFromBuilder): the back end may prefetch them */
-void rx_nvn_program_set(const nvn_prog *p);
 /* CPU reads / writes of a texture (ReadTexels / WriteTexels) */
 void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
                         size_t row, size_t img);

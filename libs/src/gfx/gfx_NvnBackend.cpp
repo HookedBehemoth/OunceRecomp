@@ -9,37 +9,6 @@ namespace {
 
 class NvnResourceBackend final : public ResourceBackend {
 public:
-    void BlendStateSetDefaults(NvnBlendStateObject* pState) override { nvn::BlendStateSetDefaults(pState); }
-    void BlendStateSetBlendTarget(NvnBlendStateObject* pState, s32 target) override { nvn::BlendStateSetBlendTarget(pState, target); }
-    void BlendStateSetBlendFunc(NvnBlendStateObject* pState, u32 srcColor, u32 dstColor, u32 srcAlpha, u32 dstAlpha) override { nvn::BlendStateSetBlendFunc(pState, srcColor, dstColor, srcAlpha, dstAlpha); }
-    void BlendStateSetBlendEquation(NvnBlendStateObject* pState, u32 color, u32 alpha) override { nvn::BlendStateSetBlendEquation(pState, color, alpha); }
-    void ColorStateSetDefaults(NvnColorStateObject* pState) override { nvn::ColorStateSetDefaults(pState); }
-    void ColorStateSetBlendEnable(NvnColorStateObject* pState, s32 target, u32 enable) override { nvn::ColorStateSetBlendEnable(pState, target, enable); }
-    void ColorStateSetLogicOp(NvnColorStateObject* pState, u32 op) override { nvn::ColorStateSetLogicOp(pState, op); }
-    void ChannelMaskStateSetDefaults(NvnChannelMaskStateObject* pState) override { nvn::ChannelMaskStateSetDefaults(pState); }
-    void ChannelMaskStateSetChannelMask(NvnChannelMaskStateObject* pState, s32 target, u32 r, u32 g, u32 b, u32 a) override { nvn::ChannelMaskStateSetChannelMask(pState, target, r, g, b, a); }
-    void DepthStencilStateSetDefaults(NvnDepthStencilStateObject* pState) override { nvn::DepthStencilStateSetDefaults(pState); }
-    void DepthStencilStateSetDepthTestEnable(NvnDepthStencilStateObject* pState, u32 enable) override { nvn::DepthStencilStateSetDepthTestEnable(pState, enable); }
-    void DepthStencilStateSetDepthWriteEnable(NvnDepthStencilStateObject* pState, u32 enable) override { nvn::DepthStencilStateSetDepthWriteEnable(pState, enable); }
-    void DepthStencilStateSetDepthFunc(NvnDepthStencilStateObject* pState, u32 func) override { nvn::DepthStencilStateSetDepthFunc(pState, func); }
-    void DepthStencilStateSetStencilTestEnable(NvnDepthStencilStateObject* pState, u32 enable) override { nvn::DepthStencilStateSetStencilTestEnable(pState, enable); }
-    void DepthStencilStateSetStencilFunc(NvnDepthStencilStateObject* pState, u32 faces, u32 func) override { nvn::DepthStencilStateSetStencilFunc(pState, faces, func); }
-    void DepthStencilStateSetStencilOp(NvnDepthStencilStateObject* pState, u32 faces, u32 fail, u32 depthFail, u32 depthPass) override { nvn::DepthStencilStateSetStencilOp(pState, faces, fail, depthFail, depthPass); }
-    void PolygonStateSetDefaults(NvnPolygonStateObject* pState) override { nvn::PolygonStateSetDefaults(pState); }
-    void PolygonStateSetCullFace(NvnPolygonStateObject* pState, u32 face) override { nvn::PolygonStateSetCullFace(pState, face); }
-    void PolygonStateSetFrontFace(NvnPolygonStateObject* pState, u32 face) override { nvn::PolygonStateSetFrontFace(pState, face); }
-    void PolygonStateSetPolygonMode(NvnPolygonStateObject* pState, u32 mode) override { nvn::PolygonStateSetPolygonMode(pState, mode); }
-    void PolygonStateSetPolygonOffsetEnables(NvnPolygonStateObject* pState, u32 enables) override { nvn::PolygonStateSetPolygonOffsetEnables(pState, enables); }
-    void MultisampleStateSetDefaults(NvnMultisampleStateObject* pState) override { nvn::MultisampleStateSetDefaults(pState); }
-    void MultisampleStateSetMultisampleEnable(NvnMultisampleStateObject* pState, u32 enable) override { nvn::MultisampleStateSetMultisampleEnable(pState, enable); }
-    void MultisampleStateSetSamples(NvnMultisampleStateObject* pState, s32 samples) override { nvn::MultisampleStateSetSamples(pState, samples); }
-    void MultisampleStateSetAlphaToCoverageEnable(NvnMultisampleStateObject* pState, u32 enable) override { nvn::MultisampleStateSetAlphaToCoverageEnable(pState, enable); }
-    void VertexStreamStateSetDefaults(NvnVertexStreamStateObject* pState) override { nvn::VertexStreamStateSetDefaults(pState); }
-    void VertexStreamStateSetStride(NvnVertexStreamStateObject* pState, s64 stride) override { nvn::VertexStreamStateSetStride(pState, stride); }
-    void VertexStreamStateSetDivisor(NvnVertexStreamStateObject* pState, s32 divisor) override { nvn::VertexStreamStateSetDivisor(pState, divisor); }
-    void VertexAttribStateSetDefaults(NvnVertexAttribStateObject* pState) override { nvn::VertexAttribStateSetDefaults(pState); }
-    void VertexAttribStateSetFormat(NvnVertexAttribStateObject* pState, u32 format, s64 offset) override { nvn::VertexAttribStateSetFormat(pState, format, offset); }
-    void VertexAttribStateSetStreamIndex(NvnVertexAttribStateObject* pState, s32 index) override { nvn::VertexAttribStateSetStreamIndex(pState, index); }
 
     u32 GetDeviceInteger(const Device* pDevice, u32 info) override {
         s32 value = 0;
@@ -57,12 +26,6 @@ public:
     }
     void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) override {
         nvn::DeviceSetDepthMode(pNvnDevice, static_cast<u32>(mode));
-    }
-    u64 GetTextureHandle(const Device* pDevice, s32 textureId, s32 samplerId) override {
-        return nvn::DeviceGetTextureHandle(GetNvnDevice(pDevice), textureId, samplerId);
-    }
-    u64 GetImageHandle(const Device* pDevice, s32 textureId) override {
-        return nvn::DeviceGetImageHandle(GetNvnDevice(pDevice), textureId);
     }
 
     void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, nvn::MemoryPoolFlags flags) override {
@@ -194,88 +157,7 @@ public:
         return nvn::TextureViewGetTarget(pView, reinterpret_cast<uint32_t*>(pTarget)) != 0;
     }
 
-    bool SamplerInit(NvnSamplerObject* pSampler, const Device* pDevice, const SamplerDesc& desc) override {
-        NvnObjectStorage<NvnSamplerBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnSamplerBuilderObject& builder = room.object;
-        nvn::SamplerBuilderSetDevice(&builder, GetNvnDevice(pDevice));
-        nvn::SamplerBuilderSetDefaults(&builder);
-        nvn::SamplerBuilderSetMinMagFilter(&builder, desc.minFilter, desc.magFilter);
-        nvn::SamplerBuilderSetWrapMode(&builder, desc.wrapS, desc.wrapT, desc.wrapR);
-        nvn::SamplerBuilderSetLodClamp(&builder, desc.minLod, desc.maxLod);
-        nvn::SamplerBuilderSetLodBias(&builder, desc.lodBias);
-        nvn::SamplerBuilderSetCompare(&builder, desc.compareMode, desc.compareFunc);
-        nvn::SamplerBuilderSetBorderColor(&builder, desc.borderColor);
-        nvn::SamplerBuilderSetMaxAnisotropy(&builder, desc.maxAnisotropy);
-        nvn::SamplerBuilderSetReductionFilter(&builder, desc.reductionFilter);
-        return nvn::SamplerInitialize(pSampler, &builder) != 0;
-    }
-    void SamplerFinalize(NvnSamplerObject* pSampler) override { nvn::SamplerFinalize(pSampler); }
-    void RegisterTexture(NvnTexturePoolObject* pPool, s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) override {
-        nvn::TexturePoolRegisterTexture(pPool, id, pTexture, pView);
-    }
-    void RegisterSampler(NvnSamplerPoolObject* pPool, s32 id, const NvnSamplerObject* pSampler) override {
-        nvn::SamplerPoolRegisterSampler(pPool, id, pSampler);
-    }
-    void SamplerBuilderSetDevice(NvnSamplerBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override { nvn::SamplerBuilderSetDevice(pBuilder, pNvnDevice); }
-    void SamplerBuilderSetDefaults(NvnSamplerBuilderObject* pBuilder) override { nvn::SamplerBuilderSetDefaults(pBuilder); }
-    void SamplerBuilderSetMinMagFilter(NvnSamplerBuilderObject* pBuilder, u32 minFilter, u32 magFilter) override {
-        nvn::SamplerBuilderSetMinMagFilter(pBuilder, minFilter, magFilter);
-    }
-    void SamplerBuilderSetWrapMode(NvnSamplerBuilderObject* pBuilder, u32 s, u32 t, u32 r) override { nvn::SamplerBuilderSetWrapMode(pBuilder, s, t, r); }
-    void SamplerBuilderSetLodClamp(NvnSamplerBuilderObject* pBuilder, f32 minLod, f32 maxLod) override {
-        nvn::SamplerBuilderSetLodClamp(pBuilder, minLod, maxLod);
-    }
-    void SamplerBuilderSetLodBias(NvnSamplerBuilderObject* pBuilder, f32 bias) override { nvn::SamplerBuilderSetLodBias(pBuilder, bias); }
-    void SamplerBuilderSetCompare(NvnSamplerBuilderObject* pBuilder, u32 mode, u32 func) override { nvn::SamplerBuilderSetCompare(pBuilder, mode, func); }
-    void SamplerBuilderSetBorderColor(NvnSamplerBuilderObject* pBuilder, const f32* pColor) override { nvn::SamplerBuilderSetBorderColor(pBuilder, pColor); }
-    void SamplerBuilderSetMaxAnisotropy(NvnSamplerBuilderObject* pBuilder, f32 maxAnisotropy) override {
-        nvn::SamplerBuilderSetMaxAnisotropy(pBuilder, maxAnisotropy);
-    }
-    void SamplerBuilderSetReductionFilter(NvnSamplerBuilderObject* pBuilder, u32 filter) override { nvn::SamplerBuilderSetReductionFilter(pBuilder, filter); }
-    bool SamplerInitialize(NvnSamplerObject* pSampler, const NvnSamplerBuilderObject* pBuilder) override { return nvn::SamplerInitialize(pSampler, pBuilder) != 0; }
-    void SamplerGetMinMagFilter(const NvnSamplerObject* pSampler, u32* pMin, u32* pMag) override { nvn::SamplerGetMinMagFilter(pSampler, pMin, pMag); }
-    void SamplerGetWrapMode(const NvnSamplerObject* pSampler, u32* pS, u32* pT, u32* pR) override { nvn::SamplerGetWrapMode(pSampler, pS, pT, pR); }
-    void SamplerGetLodClamp(const NvnSamplerObject* pSampler, f32* pMin, f32* pMax) override { nvn::SamplerGetLodClamp(pSampler, pMin, pMax); }
-    f32 SamplerGetLodBias(const NvnSamplerObject* pSampler) override { return nvn::SamplerGetLodBias(pSampler); }
-    void SamplerGetCompare(const NvnSamplerObject* pSampler, u32* pMode, u32* pFunc) override { nvn::SamplerGetCompare(pSampler, pMode, pFunc); }
-    void SamplerGetBorderColor(const NvnSamplerObject* pSampler, f32* pColor) override { nvn::SamplerGetBorderColor(pSampler, pColor); }
-    f32 SamplerGetMaxAnisotropy(const NvnSamplerObject* pSampler) override { return nvn::SamplerGetMaxAnisotropy(pSampler); }
-    u32 SamplerGetReductionFilter(const NvnSamplerObject* pSampler) override { return nvn::SamplerGetReductionFilter(pSampler); }
-    bool SamplerPoolInitialize(NvnSamplerPoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) override {
-        return nvn::SamplerPoolInitialize(pPool, pMemoryPool, offset, count) != 0;
-    }
-    bool TexturePoolInitialize(NvnTexturePoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) override {
-        return nvn::TexturePoolInitialize(pPool, pMemoryPool, offset, count) != 0;
-    }
-    bool SamplerInitFiltered(NvnSamplerObject* pSampler, NvnDeviceObject* pNvnDevice, u32 minFilter, u32 magFilter) override {
-        NvnObjectStorage<NvnSamplerBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnSamplerBuilderObject& builder = room.object;
-        nvn::SamplerBuilderSetDefaults(&builder);
-        nvn::SamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
-        nvn::SamplerBuilderSetDevice(&builder, pNvnDevice);
-        return nvn::SamplerInitialize(pSampler, &builder) != 0;
-    }
 
-    bool ProgramInit(NvnProgramObject* pProgram, const Device* pDevice) override {
-        return nvn::ProgramInitialize(pProgram, GetNvnDevice(pDevice)) != 0;
-    }
-    void ProgramFinalize(NvnProgramObject* pProgram) override { nvn::ProgramFinalize(pProgram); }
-    bool ProgramSetShaders(NvnProgramObject* pProgram, s32 count, const NvnShaderData* pShaders) override {
-        return nvn::ProgramSetShaders(pProgram, count, pShaders) != 0;
-    }
-    bool ProgramSetShadersExt(NvnProgramObject* pProgram, s32 count, const void* pShaders) override {
-        return nvn::ProgramSetShadersExt(pProgram, count, pShaders) != 0;
-    }
-    void ProgramBuilderSetDefaults(NvnProgramBuilderObject* pBuilder) override { nvn::ProgramBuilderSetDefaults(pBuilder); }
-    void ProgramBuilderSetDevice(NvnProgramBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
-        nvn::ProgramBuilderSetDevice(pBuilder, pNvnDevice);
-    }
-    void ProgramBuilderSetShaders(NvnProgramBuilderObject* pBuilder, s32 count, const NvnShaderData* pShaders) override {
-        nvn::ProgramBuilderSetShaders(pBuilder, count, pShaders);
-    }
-    u8 ProgramInitializeFromBuilder(NvnProgramObject* pProgram, const NvnProgramBuilderObject* pBuilder) override {
-        return nvn::ProgramInitializeFromBuilder(pProgram, pBuilder);
-    }
     void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
     }

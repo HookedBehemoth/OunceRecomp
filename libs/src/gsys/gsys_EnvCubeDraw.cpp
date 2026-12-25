@@ -72,7 +72,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     const bool isPerspective = projection.m[3][2] < -0.5f;
     const f32 depthTerm = isPerspective ? projection.m[2][3] : projection.m[2][2];
-    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nn::gfx::CompareFunc::Gequal : nn::gfx::CompareFunc::Lequal);
 
     const agl::ShaderProgram* pBound = nullptr;
     s32 blend = kNoBlend;

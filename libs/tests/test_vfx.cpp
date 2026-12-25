@@ -119,13 +119,13 @@ void TestEmitterBuffersAndMesh() {
 
     nn::vfx::BufferSlots slots = {1, 2, {}, nn::vfx::BufferKind_Storage};
     pEmBuf->BindSlots(&cmd, slots, nn::vfx::BufferKind_Storage, 2);
-    NN_TEST_CHECK(Count("bind_storage_buffer") == 2);
-    NN_TEST_CHECK(Last("bind_storage_buffer").args[2] == 0x20100u && Last("bind_storage_buffer").args[3] == 0x60u);
+    NN_TEST_CHECK(Count("BindStorageBuffer") == 2);
+    NN_TEST_CHECK(Last("BindStorageBuffer").args[2] == 0x20100u && Last("BindStorageBuffer").args[3] == 0x60u);
 
     // Negative copy clamps to copy 0.
     pEmBuf->BindSlots(&cmd, slots, nn::vfx::BufferKind_Uniform, -1);
-    NN_TEST_CHECK(Count("bind_uniform_buffer") == 2);
-    NN_TEST_CHECK(Last("bind_uniform_buffer").args[2] == 0x20000u);
+    NN_TEST_CHECK(Count("BindUniformBuffer") == 2);
+    NN_TEST_CHECK(Last("BindUniformBuffer").args[2] == 0x20000u);
 
     // Test MeshPrimitive via a derived test class to populate protected fields.
     class TestMesh final : public nn::vfx::MeshPrimitive {
@@ -147,15 +147,15 @@ void TestEmitterBuffersAndMesh() {
     const nn::vfx::Primitive* pPrim = &mesh;
     nn::vfx::PrimitiveDrawInfo primInfo;
     pPrim->BindVertexBuffer(&cmd, 0, primInfo);
-    NN_TEST_CHECK(Count("bind_vertex_buffers") == 1);
-    NN_TEST_CHECK(Last("bind_vertex_buffers").args[2] == 0x30000u && Last("bind_vertex_buffers").args[3] == 0x400u);
+    NN_TEST_CHECK(Count("BindVertexBuffers") == 1);
+    NN_TEST_CHECK(Last("BindVertexBuffers").args[2] == 0x30000u && Last("BindVertexBuffers").args[3] == 0x400u);
 
     pPrim->BindVertexBuffer(&cmd, 1, primInfo);  // out of bounds
-    NN_TEST_CHECK(Count("bind_vertex_buffers") == 1);
+    NN_TEST_CHECK(Count("BindVertexBuffers") == 1);
 
     pPrim->DrawInstanced(&cmd, 10, 0, primInfo);
-    NN_TEST_CHECK(Count("draw_elements") == 1);
-    NN_TEST_CHECK(Last("draw_elements").args[6] == 0x40000u);
+    NN_TEST_CHECK(Count("DrawElements") == 1);
+    NN_TEST_CHECK(Last("DrawElements").args[6] == 0x40000u);
 }
 
 void TestGpuHeapAndValueSources() {
@@ -177,8 +177,6 @@ void TestGpuHeapAndValueSources() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        u64 GetTextureHandle(const nn::gfx::Device*, s32, s32) override { return 0; }
-        u64 GetImageHandle(const nn::gfx::Device*, s32) override { return 0; }
         void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
         nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
         void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
@@ -221,18 +219,6 @@ void TestGpuHeapAndValueSources() {
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-        bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
-        void SamplerFinalize(NvnSamplerObject*) override {}
-        void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override {}
-        void RegisterSampler(NvnSamplerPoolObject*, s32, const NvnSamplerObject*) override {}
-        bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
-        void ProgramFinalize(NvnProgramObject*) override {}
-        bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
-        bool ProgramSetShadersExt(NvnProgramObject*, s32, const void*) override { return true; }
-        void ProgramBuilderSetDefaults(NvnProgramBuilderObject*) override {}
-        void ProgramBuilderSetDevice(NvnProgramBuilderObject*, NvnDeviceObject*) override {}
-        void ProgramBuilderSetShaders(NvnProgramBuilderObject*, s32, const NvnShaderData*) override {}
-        u8 ProgramInitializeFromBuilder(NvnProgramObject*, const NvnProgramBuilderObject*) override { return 1; }
         void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
@@ -716,8 +702,6 @@ void TestResourceLoadAndRelease() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0x100; }
-        u64 GetTextureHandle(const nn::gfx::Device*, s32, s32) override { return 0; }
-        u64 GetImageHandle(const nn::gfx::Device*, s32) override { return 0; }
         void MemoryPoolFinalize(NvnMemoryPoolObject*) override { ++poolFinalizeCount; }
         nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::CpuCached | nn::gfx::NvnMemoryPoolFlags::GpuCached; }
         void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
@@ -763,18 +747,6 @@ void TestResourceLoadAndRelease() {
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-        bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
-        void SamplerFinalize(NvnSamplerObject*) override {}
-        void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override {}
-        void RegisterSampler(NvnSamplerPoolObject*, s32, const NvnSamplerObject*) override {}
-        bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
-        void ProgramFinalize(NvnProgramObject*) override {}
-        bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
-        bool ProgramSetShadersExt(NvnProgramObject*, s32, const void*) override { return true; }
-        void ProgramBuilderSetDefaults(NvnProgramBuilderObject*) override {}
-        void ProgramBuilderSetDevice(NvnProgramBuilderObject*, NvnDeviceObject*) override {}
-        void ProgramBuilderSetShaders(NvnProgramBuilderObject*, s32, const NvnShaderData*) override {}
-        u8 ProgramInitializeFromBuilder(NvnProgramObject*, const NvnProgramBuilderObject*) override { return 1; }
         void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}

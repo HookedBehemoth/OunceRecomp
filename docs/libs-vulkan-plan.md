@@ -1,8 +1,9 @@
 # Vulkan from libs without the NVN layer: the plan
 
-How libs gets from calling NVN to calling Vulkan, and in what order. **Stages 1 and 2 are done**, stage 3 is being worked on. The
-renderer it builds on is described in
-[architecture.md](direct/architecture.md); its rules are in [direct-backend-plan.md](direct-backend-plan.md).
+How libs gets from calling NVN to calling Vulkan, and in what order. **Stages 1 and 2 are done, and stage 3's core is**
+(programs, samplers, descriptors, fixed state, the typed `gpu_cmd_api.h`); the game's small functions around them are being
+ported. The renderer it builds on is described in [architecture.md](direct/architecture.md); its rules are in
+[direct-backend-plan.md](direct-backend-plan.md).
 
 ## Where we are
 
@@ -12,7 +13,7 @@ section). A command that libs records is two calls:
 | Step | Where |
 |---|---|
 | 1. `CommandBuffer::Draw` asks for the open list (`nvn_cmd_record`, which counts the console's command bytes) | `libs/src/gfx/gfx_CommandBuffer.cpp`, `runtime/nvn_native.c` |
-| 2. `gpu_draw_arrays` records the Vulkan commands | `renderer/vk_cmd_api.cpp`, `vk_draw.cpp` |
+| 2. `vk::DrawArrays` records the Vulkan commands | `renderer/vk_cmd_api.cpp`, `vk_draw.cpp` |
 
 Everything else that libs asks of the GPU still goes through the NVN layer: `nvn::X` in `gfx_NvnBackend.cpp`, a stub that
 packs the arguments into an emulated ARM register block (`games/oot/patches/frame_spine.c`), and `runtime/nvn_native.c`,
