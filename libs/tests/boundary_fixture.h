@@ -4,6 +4,7 @@
 // defines each f_<label> itself
 
 #include "engine/engine_Boundary.h"
+#include "guest/guest_Context.h"
 #include "nn/types.h"
 
 namespace boundary_test {
@@ -121,8 +122,11 @@ struct Handle {   // a class of 4 bytes, as nn::Result is
 struct Sdk {
     GUEST_REPLACE_SDK() Handle Open(const char* pName, u64 size, s64 offset, f32 scale) const;
     GUEST_REPLACE_SDK(test_c_function, clobbers("a reason, (with) marks")) static void Close(Handle handle);
+    /// (who calls it, and the frames above: no arguments of the function's)
+    GUEST_REPLACE_SDK(test_c_caller) static u64 Trace(u32 a, guest::CallFrames frames);
     u64 opened = 0;
 };
+GUEST_REPLACE(test_caller) u64 ReplacedForCaller(u32 a, guest::ReturnAddress caller);
 GUEST_REPLACE_SDK(sdk(19, 20)) u64 ManySdk(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6, u64 a7, u32 s0);
 GUEST_ANSWER_SDK(3, "a test's") Handle Answered(u32 a);
 GUEST_ANSWER_SDK(1, "a test's", sdk(22)) bool IsAnswered();

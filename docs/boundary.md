@@ -155,7 +155,12 @@ GUEST_SVC(0x0C) nn::Result GetThreadPriority(engine::SvcOut<s32>& priority, Hand
 - A class that `libs` declares and the SDK's symbol names must be a class of that name (`struct` and `class` are the same).
   `u64` and `s64` are the console's `unsigned long` and `long`; the generator puts that right on Windows.
 - A `PATCH_FUNC_SYM(symbol)` is a function in the image that has a body: give it a label and use `GUEST_REPLACE(label)`.
-- What an `HLE` reads beyond its arguments (`reads(...)`) has no typed form: the function needs the guest's context.
+- **Who calls** ([guest_Context.h](../libs/include/guest/guest_Context.h)): a patch whose last parameter is a
+  `guest::ReturnAddress` gets the guest address its call returns to (`x30`; also a `GUEST_REPLACE`'s, a `GUEST_HOOK`'s and a
+  `GUEST_WRAP`'s, before the result or the original). A `GUEST_REPLACE_SDK` may take `guest::CallFrames` instead: with it the
+  frame pointer (`x29`), from which the callers' return addresses can be read; the lift then keeps `x29` in the context for the
+  call. Neither is an argument of the game's function, so the function's symbol is given by name. The other registers have
+  no typed form.
 
 The generator writes the entries beside the patches'; the twin has nothing to compare them with. The inventory has an `sdk`,
 an `answer` and a `svc` row each, at address 0: the label is the symbol (`<symbol>=0x<value>` for an answer) with its `sdk(...)`

@@ -43,6 +43,9 @@ const KINDS: [&str; 10] = ["guest_call", "replace", "hook", "wrap", "guest_virtu
 const CODE: &str = "engine::GuestCode";
 /// a GUEST_SVC's last parameter, when it wants it: the svc's address
 const SVC_ADDRESS: &str = "engine::SvcAddress";
+/// a patch's last parameter, when it wants its caller (libs/include/guest/guest_Context.h)
+const RETURN_ADDRESS: &str = "guest::ReturnAddress";
+const CALL_FRAMES: &str = "guest::CallFrames";
 /// a GUEST_HOOK's result type, and its result parameter's template (engine_Boundary.h)
 const PATCH_RESULT: &str = "engine::PatchResult";
 /// a GUEST_WRAP's last parameter's template: the game's function it wraps (engine_Boundary.h)
@@ -246,6 +249,33 @@ pub struct Decl {
     pub sdk: Option<Sdk>,
     /// a supervisor call's (GUEST_SVC), whose label is its number (0x and two hex digits)
     pub svc: Option<Svc>,
+    /// a patch's last parameter that is its caller (guest::ReturnAddress, guest::CallFrames): not an argument of the
+    /// game's function
+    pub caller: Option<Caller>,
+}
+
+/// What a patch asks of its caller
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caller {
+    /// x30
+    Return,
+    /// x30, and x29's chain of frame records
+    Frames,
+}
+impl Caller {
+    fn of(ty: &str) -> Option<Caller> {
+        match ty {
+            RETURN_ADDRESS => Some(Caller::Return),
+            CALL_FRAMES => Some(Caller::Frames),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Caller::Return => RETURN_ADDRESS,
+            Caller::Frames => CALL_FRAMES,
+        }
+    }
 }
 
 /// What an SDK function's declaration says beyond its type
@@ -372,7 +402,7 @@ impl Decl {
         }
         // (a hook's own result is its engine::PatchResult: the game function's is none unless a HookResult<T>& sets it)
         let (result_regs, indirect) = result_registers(if kind == "hook" { None } else { result.as_ref().map(|r| &r.1) });
-        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None, original: None, sdk: None, svc: None }
+        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None, original: None, sdk: None, svc: None, caller: None }
     }
 
     /// a function of libs' that runs in the game's or the console's place (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP,
@@ -435,6 +465,9 @@ impl Decl {
         if s.clobbers {
             l.push_str(" clobbers");
         }
+        if self.caller == Some(Caller::Frames) {
+            l.push_str(" reads(x29)");
+        }
         l
     }
 
@@ -455,7 +488,7 @@ impl Decl {
         let outs: Vec<String> = self.svc.iter().flat_map(|s| s.outs.iter().map(|o| format!("engine::SvcOut<{}> &", o.1))).collect();
         let mut ps: Vec<&str> = match &self.svc {
             Some(_) => self.svc_places().into_iter().map(|p| p.map_or_else(|k| outs[k].as_str(), |k| self.params[k].0.as_str())).collect(),
-            None => self.params.iter().map(|p| p.0.as_str()).chain(hook.as_deref()).chain(self.original.as_deref()).collect(),
+            None => self.params.iter().map(|p| p.0.as_str()).chain(self.caller.map(Caller::name)).chain(hook.as_deref()).chain(self.original.as_deref()).collect(),
         };
         if self.svc.as_ref().is_some_and(|s| s.address) {
             ps.push(SVC_ADDRESS);
@@ -703,7 +736,12 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         if address {
             params.pop();
         }
+        let caller = params.last().and_then(|p| Caller::of(&p.0));
+        if caller.is_some() {
+            params.pop();
+        }
         let mut d = Decl::new(kind, &label, c[2], at, file, method, params, r.result);
+        d.caller = caller;
         d.sdk = sdk;
         if kind == "svc" {
             // (a result's own place is a register too, the wrapper's pointer: the parameters after it are past it)
@@ -748,6 +786,18 @@ pub fn patch_error(d: &Decl) -> Option<String> {
         "hook" => {}
         _ if d.hook_result.is_some() => return Some("an engine::HookResult<T>& parameter is a GUEST_HOOK's".into()),
         _ => {}
+    }
+    let caller = |p: &(String, Shape)| Caller::of(&p.0).is_some();
+    match (d.kind.as_str(), d.caller) {
+        _ if d.params.iter().any(caller) => return Some(format!("a {RETURN_ADDRESS} or {CALL_FRAMES} parameter comes after the arguments, once")),
+        ("replace" | "hook" | "wrap" | "sdk", Some(Caller::Return)) | ("sdk", Some(Caller::Frames)) | (_, None) => {}
+        (_, Some(c)) => {
+            return Some(format!(
+                "a {} parameter is {}",
+                c.name(),
+                if c == Caller::Frames { "a GUEST_REPLACE_SDK's" } else { "a GUEST_REPLACE's, a GUEST_HOOK's, a GUEST_WRAP's or a GUEST_REPLACE_SDK's" }
+            ))
+        }
     }
     match (d.kind.as_str(), &d.original) {
         ("wrap", None) => return Some(format!("a GUEST_WRAP's last parameter is the game's function, {ORIGINAL}<R(Args...)>")),
@@ -1172,6 +1222,11 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             Place::CopyStack(o) => format!("entry.StackWhole<const {}&>({o})", ti(&format!("std::remove_cvref_t<{t}>"))),
         });
     }
+    match d.caller {
+        Some(Caller::Return) => args.push(format!("entry.Whole<{RETURN_ADDRESS}>(30)")),
+        Some(Caller::Frames) => args.push(format!("{CALL_FRAMES}{{entry.Whole<uint64_t>(30), entry.Whole<uint64_t>(29)}}")),
+        None => {}
+    }
     let callee = match d.method {
         Method::None => d.symbol.clone(),
         m => {
@@ -1355,7 +1410,10 @@ pub fn inventory(decls: &[Decl]) -> String {
     rows.sort_by(|a, b| (&a.1, &a.3.symbol, &a.0).cmp(&(&b.1, &b.3.symbol, &b.0)));
     let mut s = format!("# The boundary between libs and the game, written by ounce tool boundary from the declarations (docs/boundary.md): do not edit\n{INVENTORY_HEADER}\n");
     for (kind, label, address, d) in rows {
-        let regs = d.registers();
+        let mut regs = d.registers();
+        if d.caller.is_some() && kind != "sdk" {
+            regs.push("x30".into());   // (an SDK function's entry reads it in any case)
+        }
         let _ = writeln!(
             s,
             "{}\t{}\t0x{:08x}\t{}{}\t{}\t{}\t{}\t{}\t{}",
@@ -1940,6 +1998,28 @@ mod tests {
         let mut called = parse_scan(&format!("{text}{}", text.replace("replace:", "guest_call:").replace("gsys::Layer::Draw", "gsys::DrawIt")), root).unwrap();
         resolve(&mut called, None, None).unwrap();
     }
+    #[test]
+    fn a_patch_asks_who_calls_it() {
+        let root = Path::new("/r");
+        let caller = "param\tguest::ReturnAddress\tint\t8\t8\t0\t0\n";
+        let frames = "param\tguest::CallFrames\tcomposite\t16\t8\t0\t0\n";
+        let text = format!("decl\thookshot.replace:t_sleep\tguest::Sleep\t/r/libs/include/guest/c.h\t3\t-\t0\t0\t0\nparam\tlong\tint\t8\t8\t0\t0\n{caller}result\tvoid\tvoid\t0\t0\t0\t0\n");
+        // (no argument of the game's: its register follows them in the inventory)
+        let d = parse_scan(&text, root).unwrap();
+        assert_eq!((d[0].registers(), d[0].params.len()), (vec!["x0".to_string()], 1));
+        assert!(inventory(&d).contains("replace\tt_sleep\t0x00000000\tnone\tx0,x30\t0\tguest::Sleep\tvoid(long, guest::ReturnAddress)\t"), "{}", inventory(&d));
+        let e = patch_entry(&d[0], false);
+        assert!(e.contains("guest::Sleep(entry.Whole<std::type_identity_t<long>>(0), entry.Whole<guest::ReturnAddress>(30));"), "{e}");
+        // (the SDK's, whose entry reads x30 in any case and x29 when it says so)
+        let sdk = parse_scan(&text.replace("replace:t_sleep", "sdk:_Z5Sleepl").replace(caller, frames), root).unwrap();
+        assert!(inventory(&sdk).contains("sdk\t_Z5Sleepl reads(x29)\t0x00000000\tnone\tx0\t"), "{}", inventory(&sdk));
+        assert!(patch_entry(&sdk[0], false).contains("guest::CallFrames{entry.Whole<uint64_t>(30), entry.Whole<uint64_t>(29)});"));
+        let err = |t: &str| parse_scan(t, root).unwrap_err();
+        assert!(err(&text.replace(caller, frames)).contains("a guest::CallFrames parameter is a GUEST_REPLACE_SDK's"));
+        assert!(err(&text.replace("replace:", "guest_call:")).contains("a guest::ReturnAddress parameter is a GUEST_REPLACE's"));
+        assert!(err(&text.replace("param\tlong", &format!("{caller}param\tlong"))).contains("comes after the arguments, once"));
+    }
+
     #[test]
     fn functions_of_the_sdk_by_their_symbols() {
         let root = Path::new("/r");
