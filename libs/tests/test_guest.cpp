@@ -21,6 +21,8 @@
 #include "guest_Lifted.h"
 #include "host/host_Clock.h"
 #include "host/host_Settings.h"
+#include "nn/os/os_MultiWait.h"
+#include "nn/os/os_Thread.h"
 #include "ounce/ounce_Settings.h"
 #include "test_harness.h"
 
@@ -478,6 +480,40 @@ void TestThreadEnd() {
     Thread::Destroy(pThread);
 }
 
+/// A thread of the game's through nn::os: at its end its TLS destructors run on it, then a WaitAny on it comes back
+void TestGameThreadEnd() {
+    using namespace nn::os;
+    static TlsSlot s_Slot;
+    static Thread* s_pDestroyedOn;
+    static uint64_t s_Destroyed;
+    static std::atomic<bool> s_MayEnd;
+    s_MayEnd = false;
+    const Code destructor = [](Context* pContext) { s_Destroyed = pContext->x[0], s_pDestroyedOn = Thread::Current(); };
+    NN_TEST_CHECK(AllocateTlsSlot(&s_Slot, reinterpret_cast<void (*)(u64)>(reinterpret_cast<uint64_t>(destructor))) == 0);
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    const Code entry = [](Context* pContext) {
+        SetTlsValue(s_Slot, pContext->x[0]);
+        while (!s_MayEnd) host::Yield();
+    };
+    NN_TEST_CHECK(CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), reinterpret_cast<void*>(0x77),
+                               reinterpret_cast<void*>(memory.AllocateSystem(kStackSize, 0x1000)), kStackSize, 44) == 0);
+    MultiWaitType multiWait;
+    MultiWaitHolderType holder;
+    InitializeMultiWait(&multiWait);
+    InitializeMultiWaitHolder(&holder, pType);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    StartThread(pType);
+    NN_TEST_CHECK(TryWaitAny(&multiWait) == nullptr);
+    s_MayEnd = true;
+    NN_TEST_CHECK(WaitAny(&multiWait) == &holder && s_Destroyed == 0x77 && s_pDestroyedOn == Thread::Find(pType));
+    NN_TEST_CHECK(TryWaitAny(&multiWait) == &holder);   // (from then on)
+    UnlinkMultiWaitHolder(&holder);
+    FinalizeMultiWait(&multiWait);
+    DestroyThread(pType);
+    FreeTlsSlot(s_Slot);
+}
+
 /// Two threads of one name, the second made when the first is gone and its memory free again: each has windows of its own
 void TestRegionsOfRemadeThreads() {
     static uint64_t s_Regions[2][2];
@@ -720,6 +756,7 @@ int main() {
     TestThreads();
     TestThreadsThatNameThemselves();
     TestThreadEnd();
+    TestGameThreadEnd();
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
     TestCalls();

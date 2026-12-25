@@ -619,6 +619,7 @@ foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
       c_args: target_args + ['-w'],
       link_args: cxx_link_args + ['-Wl,--gc-sections', '-latomic'],
       dependencies: guest_dep,
+      link_with: nn_lib,   # (nn::os: a game thread's end)
       include_directories: [include_directories('tests', '.', 'src/guest'), guest_inc],
       implicit_include_directories: false,
       build_by_default: false),

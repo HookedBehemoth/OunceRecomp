@@ -24,7 +24,8 @@ void EndThread(guest::Thread& thread) {
     detail::InvokeTlsDestructors([](void (*pDestructor)(u64), u64 value) {
         guest::CallArguments arguments{};
         arguments.x[0] = value, arguments.xs = 1;
-        guest::Call("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, nullptr, 0, nullptr);
+        guest::CallResults results;
+        guest::Call("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, nullptr, 0, &results);
     });
     thread.SetEnded();
     detail::NotifyHolders(reinterpret_cast<u64>(thread.GetType()), MultiWaitHolderType::Kind::Thread);
