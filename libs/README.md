@@ -36,9 +36,11 @@ the topic it belongs to. A new topic is a new file pair; a class too large for o
   known, `unk<offset>` (hex) where it is not. Check the layout with `static_assert(sizeof(T) == ...)`, and an offset
   that a port relies on with `static_assert(NN_OFFSETOF(T, member) == ...)`.
 - **Names say meaning.** Types, functions and member functions are `PascalCase`; a pointer parameter starts with `p`
-  (`pViews`), a count ends in `Count`. Members follow the class you are in. Constants for a block's members, a
-  flag's bits or a table's indices are named (`namespace FrameMember { constexpr s32 Polish = 0; }`), never bare numbers
-  in the code.
+  (`pViews`), a count ends in `Count`. Members follow the class you are in. Constants for a block's members or
+  a table's indices are named (`namespace FrameMember { constexpr s32 Polish = 0; }`), never bare numbers in the code.
+- **A set of flags is an enum.** An `enum class` of the field's width with `NN_UTIL_ENUM_FLAGS`
+  (`nn/util/util_EnumFlags.h`), and the field has that type; no `Flag_...` constants beside an integer field. Each flag's
+  meaning is in its name, or in a line of comment where the name is not enough.
 - **Comments say what the game does and why,** in a sentence, where the code cannot show it: `// (the engine's fixed
   screen: 1280 x 720)`. Name game functions by label, never by address. No history ("was", "now", "fixed").
 - **Types:** `u8`...`u64`, `s8`...`s64`, `f32`, `f64`, `usize`. `bool` where the game tests a bit for true.
