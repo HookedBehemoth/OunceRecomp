@@ -7,11 +7,14 @@
 #include <cstring>
 
 #include "agl/agl_CompactibleHeap.h"
+#include "engine/engine_Deviation.h"
 #include "hos.h"
 #include "nn/util/util_BitUtil.h"
 #include "os.h"
 #include "ounce/ounce_TextureStore.h"
+#include "rx_nvn.h"
 #include "settings.h"
+#include "vk_storage.h"
 
 namespace ounce {
 
@@ -101,6 +104,9 @@ using namespace ounce;
 void CopyMovedBytes(u64 to, u64 from, u64 size) {
     static const bool s_IsChecked = setting_bool(SET_TEX_VERIFY_MOVES) != 0;
     if (size == 0) return;
+    // DEVIATION(texture-storage-handed-over)
+    OUNCE_DEVIATION(texture-storage-handed-over);
+    hsd::storage_moved(nvn_cpu_to_gpu(to), nvn_cpu_to_gpu(from), size);
     ++s_Blocks;
     s_Bytes += static_cast<s64>(size);
     auto* pTo = reinterpret_cast<u8*>(to);

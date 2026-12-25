@@ -19,8 +19,9 @@ manager. Each file holds the tile's GPU texels in the console's block-linear lay
    gets a new texture over the memory it still has, with no load: its image takes the memory's bytes only when it holds
    nothing, because a normal map the GPU drew is in the image alone (its memory is zero, and zeros over it turn the ground
    black).
-3. When the stream's heap is compacted, the memory moves with its texels, and `tera::OnTextureMoved` makes a new texture
-   over the new place. Its image takes the texels again, unless the image already holds something else.
+3. When the stream's heap is compacted, `CopyMovedBytes` moves the memory and tells the back end (`hsd::storage_moved`),
+   which copies the images over the old place into images at the new one. `tera::OnTextureMoved` then makes a new texture
+   there, which finds its image filled, whether the texels came from the file or were drawn.
 
 **Who owns a tile's bytes.** From the file read to the image there is one copy: the tile's GPU memory, a block of the
 stream manager's heap (`StreamTexture::gpu`). It lives as long as the stream texture and goes back to the heap in
@@ -28,7 +29,13 @@ stream_texture_destroy. A new texture over the same tile needs no other source, 
 fails leaves no data object, so nothing is handed over.
 
 A tile without texels of this layout, or one the polish draws, is written through NVN instead (`tera::UploadTexels`,
-the polish), and its memory holds none of it: what the GPU drew is lost to a new texture when such a tile moves.
+the polish), and its memory holds none of it: only its image does.
+
+**When the game moves a tile.** A tile no node needs is released, not freed, and is taken back with no load when a node
+needs it again. When less than a tenth of the stream's memory is free (the manager's +0x7ebc), the update (`f_80524580`)
+frees released tiles; the worker compacts the heap as soon as that leaves more than one free block. One area seldom gets
+there: Hyrule Field from one end to the other leaves 40% free. The scenario command `terrain_free` raises the share, so
+a test can force it ([testing](../testing.md)).
 
 The work runs on the terrain loader's thread (`tera::FileResourceMgr`), not the frame's; a tile takes well under a
 millisecond. The `assets: terrain tiles` line (every 10 s) counts the tiles.

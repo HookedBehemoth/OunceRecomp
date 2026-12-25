@@ -15,6 +15,7 @@
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_list_api.h"   // (GPU_TRANSIENT_BLOCK)
+#include "vk_storage.h"
 
 namespace hsd {
 namespace {
@@ -364,7 +365,7 @@ Image* make(const nvn_tex* t, const Key& k, const FormatInfo& fi, int bw, int bh
     } else {
         if (!mem_image(ci, im.image, im.mem, MO_IMAGE)) return name_placeholder(t, "no memory for it", st_ph_refused), &placeholder;
         init_image(im);
-        im.span = t->L.size;
+        im.span = t->L.size, im.desc = t->d;
         drop_held_over(im.gpu, im.gpu + std::max<uint64_t>(im.span, 1));   // (that storage is this texture's now)
     }
     im.id = next_id++;
@@ -688,6 +689,64 @@ void image_unhold(Image* im) {
     if (!im || im->placeholder) return;
     std::unique_lock lk(images_mu);
     if (im->refs > 0 && --im->refs == 0) note_dead(im);
+}
+
+namespace {
+std::atomic<int64_t> st_storage_moves{0}, st_moved_images{0}, st_moves_failed{0};
+/// from's content into to, an image of the same shape (images_mu held exclusively), on this thread's upload
+void copy_content(const Image& from, Image& to) {
+    Upload u = upload_begin(0);
+    VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};   // (what was sent before draws into the one and reads both)
+    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    b.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.memoryBarrierCount = 1;
+    d.pMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(u.cb, &d);
+    std::vector<VkImageCopy> levels(from.levels);
+    for (uint32_t i = 0; i < from.levels; i++) {
+        VkImageCopy& c = levels[i];
+        c.srcSubresource = c.dstSubresource = {from.aspect, i, 0, from.layers};
+        c.extent = {std::max(1u, from.width >> i), std::max(1u, from.height >> i), std::max(1u, from.depth >> i)};
+    }
+    vkCmdCopyImage(u.cb, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, from.levels, levels.data());
+    upload_end(u);
+    to.written.store(from.written.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    to.no_content = from.no_content;
+}
+}  // namespace
+
+void storage_moved(uint64_t to, uint64_t from, uint64_t size) {
+    if (!to || !from || !size || assets_heap_holds(from) || assets_heap_holds(to)) return;
+    std::unique_lock lk(images_mu);
+    st_storage_moves.fetch_add(1, std::memory_order_relaxed);
+    drop_held_over(to, to + size);   // (that storage is another's now)
+    std::vector<std::pair<Key, Image*>> moved;
+    for (auto& [k, x] : images) {
+        Image* im = x.get();
+        if (im->asset || im->pooled || im->no_data || !im->span || k.gpu != im->gpu) continue;
+        if (!im->refs && im->gpu < to + size && to < im->gpu + im->span) im->written.store(0, std::memory_order_relaxed);
+        if (im->gpu >= from && im->gpu + im->span <= from + size && im->written.load(std::memory_order_relaxed)) moved.emplace_back(k, im);
+    }
+    for (auto [k, im] : moved) {
+        k.gpu = to + (im->gpu - from);
+        const auto it = images.find(k);
+        Image* there = it != images.end() ? it->second.get() : nullptr;
+        if (!there) {
+            nvn_tex t{};
+            t.d = im->desc, t.gpu = k.gpu, t.L.size = im->span;
+            there = make(&t, k, vk_format(t.d.format), im->bw, im->bh, im->bpb);
+            if (there->placeholder) {
+                st_moves_failed.fetch_add(1, std::memory_order_relaxed);
+                continue;
+            }
+            note_dead(there);   // (until the texture is made over it)
+        }
+        copy_content(*im, *there);
+        st_moved_images.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
@@ -1114,6 +1173,11 @@ void image_pool_stats(char* out, size_t cap) {
                       (long long)st_pool_claims.exchange(0), (long long)st_pool_claims_total.load(), (long long)st_pool_given.exchange(0),
                       (long long)st_pool_given_claimed.exchange(0), (long long)st_pool_took_live.load(), (long long)st_pool_nofit.load(),
                       (long long)st_pool_stale_bound.load());
+    const size_t n = std::strlen(out);
+    if (const int64_t moves = st_storage_moves.exchange(0); moves)
+        std::snprintf(out + n, cap - n, "\ndirect: storage moved by a heap's compaction outside the asset heap: %lld blocks, "
+                                   "%lld images copied with them, %lld could not be", (long long)moves,
+                                   (long long)st_moved_images.exchange(0), (long long)st_moves_failed.load());
 }
 
 }  // namespace hsd
