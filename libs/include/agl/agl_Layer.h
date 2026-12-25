@@ -3,20 +3,25 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_LayerList.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureFormat.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_Buffer.h"
 #include "sead/sead_Camera.h"
+#include "sead/sead_JobQueue.h"
 #include "sead/sead_Projection.h"
 #include "sead/sead_MemberFunction.h"
+#include "sead/sead_PtrArray.h"
 
 // The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them, and what the
 // views are drawn from (their camera, projection, viewport and order)
 
 namespace gsys {
 class RenderPipeline;
+struct LayerJob;
 }
 
 namespace sead {
@@ -206,6 +211,8 @@ enum class LayerDisplayFlag : u32 {
     None = 0,
     DebugDraw = 1u << 2 | 1u << 4,       // (both bits)
     ProfiledSteps = 1u << 5,             // the steps the profiler shows are not left out
+    Resized = 1u << 6,                   // screenSize changed
+    VirtualResized = 1u << 7,            // virtualSize changed
     OwnWindowBlit = 1u << 10,            // the picture goes to the window through windowBlit
     ListPerStep = 1u << 11,
     ListPerStepOrProfiled = ListPerStep | ProfiledSteps,
@@ -233,24 +240,39 @@ struct LayerDisplay {
     static constexpr s32 SortKey_Begin = 0;         // before every layer's lists
     static constexpr s32 SortKey_End = 0x201ff;     // after them
 
-    u8 reserved000[8] = {};
+    const void* pVirtuals = nullptr;     // +0x000: the image's
     u8 index = 0;                        // +0x008
     u8 reserved009[7] = {};
     void* pTarget = nullptr;             // +0x010
     RenderBuffer renderBuffer;           // +0x018
-    u8 reservedRenderBuffer[0x528 - 0x18 - sizeof(RenderBuffer)] = {};
-    u8 windowBlit[0x798 - 0x528] = {};   // +0x528: begins with an agl::WindowBlit
+    u8 reserved080[0x10] = {};
+    TextureData ownColorTexture;         // +0x090
+    TextureData ownDepthTexture;         // +0x150
+    RenderTargetDepth ownColorTarget;    // +0x210: (a color target of this size)
+    RenderTargetDepth ownDepthTarget;    // +0x318
+    RenderTargetDepth blitSource;        // +0x420: windowBlit's source (a color target)
+    u8 windowBlit[0x70] = {};            // +0x528: an agl::WindowBlit
+    void* pReserved598[2] = {};
+    TextureData blitTexture;             // +0x5a8
+    RenderTargetDepth blitTarget;        // +0x668: (a color target)
+    f32 screenSize[2] = {};              // +0x770: the size of pTargetBuffer's area (SetSize)
+    s32 size[2] = {};                    // +0x778
+    s32 virtualSize[2] = {};             // +0x780: (SetSize)
+    u64 reserved788 = 0;
+    f32 virtualScale[2] = {};            // +0x790: the last change of the virtual size, new / old
     ListRecorder* pRecorder = nullptr;   // +0x798
-    u8 reserved7a0[8] = {};
+    sead::FrameBuffer* pTargetBuffer = nullptr;   // +0x7a0: the frame buffer it draws to (the window's for display 0)
     Viewport viewport;                   // +0x7a8: an agl::Viewport
     LayerDisplayFlag flags = LayerDisplayFlag::None;   // +0x7d0
-    u8 reserved7d4[0x7f8 - 0x7d4] = {};
+    u8 reserved7d4[4] = {};
+    sead::PtrArray<Layer> layers{};      // +0x7d8: the frame's (layer_display_update)
+    sead::Buffer<gsys::LayerJob> endJobs{};   // +0x7e8: one: its lists before and after the layers
     LayerDisplayClear clearFlags = LayerDisplayClear::None;   // +0x7f8
     f32 clearColor[4] = {};              // +0x7fc
     f32 clearDepth = 0.0f;               // +0x80c
     u32 clearStencil = 0;                // +0x810
     u8 reserved814[4] = {};
-    u8 reserved818[0x10] = {};
+    void* pReserved818[2] = {};
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
     LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with LayerState::Sorted
@@ -263,6 +285,14 @@ struct LayerDisplay {
     LayerList** ppCalled = nullptr;      // +0x850
     LayerItem* pBeginItem = nullptr;     // +0x858: drawn before the layers
     LayerItem* pEndItem = nullptr;       // +0x860: drawn after them
+
+    /// Made in its memory: no buffer, no lists
+    void Construct();
+    /// Its lists for the layers (jobCount for each) on the heap; it draws to the buffer
+    void Initialize(s32 newIndex, const s32 (&newSize)[2], const s32 (&newVirtualSize)[2], sead::FrameBuffer* pBuffer, s32 layerCount,
+                    s32 jobCount, sead::Heap* pHeap);
+    /// The area and the virtual size of its buffer, the viewport and the render buffer after them
+    GUEST_REPLACE(layer_display_size_set) void SetSize(const f32 (&newSize)[2], const s32 (&newVirtualSize)[2]);
 
     /// The lists before and after the layers: the display's own items, and its target cleared (a layer job of the kind Display)
     void RecordBeginEnd();
@@ -285,7 +315,15 @@ private:
     void CallEachList(DrawHolder& holder, s32 split);
     void CallTogether(DrawHolder& holder, s32 split);
 };
+static_assert(NN_OFFSETOF(LayerDisplay, ownColorTexture) == 0x90);
+static_assert(NN_OFFSETOF(LayerDisplay, ownColorTarget) == 0x210);
+static_assert(NN_OFFSETOF(LayerDisplay, blitSource) == 0x420);
+static_assert(NN_OFFSETOF(LayerDisplay, blitTexture) == 0x5a8);
+static_assert(NN_OFFSETOF(LayerDisplay, screenSize) == 0x770);
 static_assert(NN_OFFSETOF(LayerDisplay, viewport) == 0x7a8);
+static_assert(NN_OFFSETOF(LayerDisplay, layers) == 0x7d8);
+static_assert(NN_OFFSETOF(LayerDisplay, endJobs) == 0x7e8);
+static_assert(sizeof(LayerDisplay) == 0x868);
 static_assert(NN_OFFSETOF(LayerDisplay, clearFlags) == 0x7f8);
 static_assert(NN_OFFSETOF(LayerDisplay, clearStencil) == 0x810);
 static_assert(NN_OFFSETOF(LayerDisplay, pCalled) == 0x840);
@@ -312,6 +350,7 @@ enum class LayerRendererFlag : u32 {
     Restart = 1u << 6,
     Unk7 = 1u << 7,   // cleared after the displays are drawn (no other use known)
     SortLists = 1u << 8,
+    Bit15 = 1u << 15,     // unless the set-up's options have bit 1 (no reader found)
 };
 NN_UTIL_ENUM_FLAGS(LayerRendererFlag)
 
@@ -336,44 +375,81 @@ struct LayerRenderer {
         s64 controlSize = 0;                      // +0xa0: and its control memory
         s32 listCount = 0x100;                    // +0xa8
         u32 copyCount = 2;                        // +0xac: 0: no lists' buffer
-        u32 options = 0;                          // +0xb0: bit 1 sets the renderer's flag bit 15
+        u32 options = 0;                          // +0xb0: bit 1 clears the renderer's flag bit 15
         s32 renderer08 = 0;                       // +0xb4: to the renderer's +0x8
-        void* pDisplayBuffers[MaxDisplays] = {};  // +0xb8: each display's frame buffer
+        sead::FrameBuffer* pDisplayBuffers[MaxDisplays] = {};  // +0xb8: each display's frame buffer
 
         /// A display's sizes (sead's SafeArray: past the end, the first)
         Size& DisplaySize(s32 index) { return displaySizes[static_cast<u32>(index) < MaxDisplays ? index : 0]; }
         Size& VirtualSize(s32 index) { return virtualSizes[static_cast<u32>(index) < MaxDisplays ? index : 0]; }
     };
 
-    u8 reserved000[0x10] = {};
+    const void* pVirtuals = nullptr;     // +0x000: the image's
+    s32 option8 = 0;                     // +0x008: the argument's renderer08
+    u8 reserved00c[4] = {};
     u32 displayCount = 0;                // +0x010
     u8 reserved014[4] = {};
     LayerDisplay** ppDisplays = nullptr; // +0x018
     u32 layerCount = 0;                  // +0x020: the layers' slots
     u8 reserved024[4] = {};
-    Layer* const* ppLayers = nullptr;    // +0x028: by id (layer_register; null: a free slot)
-    u8 reserved030[0x1b8 - 0x30] = {};
+    Layer** ppLayers = nullptr;          // +0x028: by id (layer_register; null: a free slot)
+    sead::Buffer<gsys::LayerJob> drawJobs{};      // +0x030: a layer slot's each: its draw,
+    sead::Buffer<gsys::LayerJob> subDrawJobs{};   // +0x040: its profiled steps
+    sead::Buffer<gsys::LayerJob> gpuCalcJobs{};   // +0x050: and its GPU calc (LayerJob::Kind::SkippedSteps)
+    ListRecorder recorder;               // +0x060: the displays' lists
     TextureFormat colorFormat = TextureFormat::Invalid;   // +0x1b8: the displays' pictures' (a word in the game)
-    u8 reserved1b9[0x1d4 - 0x1b9] = {};
+    u8 reserved1b9[3] = {};
+    TextureFormat depthFormat = TextureFormat::Invalid;   // +0x1bc: (the same)
+    u8 reserved1bd[3] = {};
+    u8 formats[10] = {};                 // +0x1c0: the formats of the target drawn to (layer_display_update; f_8114b220)
+    u8 lastFormats[10] = {};             // +0x1ca
     LayerRendererFlag flags = LayerRendererFlag::None;   // +0x1d4
     u8 recordsLists = 0;                 // +0x1d8: 1 (else the 3D views keep their cameras' flags)
-    u8 reserved1d9[0x4b4 - 0x1d9] = {};
+    u8 updateParts = 0;                  // +0x1d9: bits that layer_display_update reads (15 when made)
+    u8 jobCount = 0;                     // +0x1da: the lists a layer may have, for the displays
+    u8 reserved1db[5] = {};
+    u64 reserved1e0[2] = {};
+    sead::JobQueue queues[4];            // +0x1f0: the last for "RenderDisplay::calcGPU" (f_836d2380)
+    sead::PtrArray<gsys::LayerJob> frameJobs{};        // +0x490: the frame's layers' jobs (f_80072ac0)
+    sead::PtrArray<gsys::LayerJob> frameGpuCalcJobs{}; // +0x4a0
+    s32 reserved4b0 = 0;
     s32 count4b4 = 0;                    // +0x4b4: 10 (meaning of the number unknown)
-    u8 reserved4b8[0x4e8 - 0x4b8] = {};
+    s32 count4b8 = 0;                    // +0x4b8: (f_80072ac0 reads it beside count4b4; meaning unknown)
+    u8 reserved4bc[4] = {};
+    nn::os::MutexType mutex;             // +0x4c0: of the layers' slots
+    s32 stepRequest = 0;                 // +0x4e0: f_83563d00's (a frame at a time: gsys_system_task_precalc reads it)
+    s32 stepCount = 0;                   // +0x4e4
     void* pController = nullptr;         // +0x4e8: the system task's controller (sead's ControllerMgr's), else null
-    u8 reserved4f0[0x501 - 0x4f0] = {};
+    s32 lastStepRequest = 0;             // +0x4f0
+    f32 reserved4f4 = 0.0f;              // (1; no reader in the game)
+    u64 reserved4f8 = 0;
+    u8 stepFlags = 0;                    // +0x500: (f_83563d00, layer_display_update)
     u8 frame = 0;                        // +0x501
     u8 frameInterval = 0;                // +0x502: the lists are called each time the frame is a multiple of it
+    u8 turnsLists = 0;                   // +0x503: the recorder's reset turns its bank
+    u8 option504 = 0;                    // +0x504: layer_display_update's: the depth format as the target's,
+    u8 option505 = 0;                    // +0x505: and the colour format
+
+    /// Made in its memory: no displays, no layers
+    void Construct();
 
     /// A display's lists of the frame (layer_lists_caller)
     void CallLists(DrawHolder& holder, u32 display);
     /// Its displays, layers and lists' buffer made from the arguments on the heap (the lists' buffer's GPU memory on the
     /// debug heap)
-    GUEST_CALL(agl_layer_renderer_init) void Initialize(const InitArg& arg, sead::Heap* pHeap, sead::Heap* pDebugHeap);
+    void Initialize(const InitArg& arg, sead::Heap* pHeap, sead::Heap* pDebugHeap);
 
     LayerDisplay& GetDisplay(u32 index) const { return *ppDisplays[index < displayCount ? index : 0u]; }
 };
 static_assert(NN_OFFSETOF(LayerRenderer, displayCount) == 0x10);
+static_assert(NN_OFFSETOF(LayerRenderer, recorder) == 0x60);
+static_assert(NN_OFFSETOF(LayerRenderer, formats) == 0x1c0);
+static_assert(NN_OFFSETOF(LayerRenderer, jobCount) == 0x1da);
+static_assert(NN_OFFSETOF(LayerRenderer, queues) == 0x1f0);
+static_assert(NN_OFFSETOF(LayerRenderer, frameJobs) == 0x490);
+static_assert(NN_OFFSETOF(LayerRenderer, mutex) == 0x4c0);
+static_assert(NN_OFFSETOF(LayerRenderer, option505) == 0x505);
+static_assert(sizeof(LayerRenderer) == 0x508);
 static_assert(NN_OFFSETOF(LayerRenderer, ppLayers) == 0x28);
 static_assert(NN_OFFSETOF(LayerRenderer, colorFormat) == 0x1b8);
 static_assert(NN_OFFSETOF(LayerRenderer, flags) == 0x1d4);
@@ -392,7 +468,9 @@ struct LayerSystem {
 };
 __attribute__((weak)) extern LayerSystem* s_pLayerSystem;
 /// The engine's (the system task makes it; the cameras' layers are bound into it)
-__attribute__((weak)) extern LayerRenderer* const s_pLayerRenderer;
+__attribute__((weak)) extern LayerRenderer* s_pLayerRenderer;
+/// It made on the heap (null: the thread's) when there is none (agl_layer_renderer_create)
+LayerRenderer* CreateLayerRenderer(sead::Heap* pHeap);
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);
 static_assert(NN_OFFSETOF(LayerDisplay, windowBlit) == 0x528);

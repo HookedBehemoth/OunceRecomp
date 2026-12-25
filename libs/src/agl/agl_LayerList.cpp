@@ -276,14 +276,12 @@ void ListRecorder::Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, s
         }
     }
 
-    // (with a debug heap, the game formats "Icon = DRAW" and the draw filter's text into a string on its stack that it
-    // does not use; the filter's text is ended at its buffer's end first)
-    if (detail::DrawFilter* pFilter = detail::s_pDrawFilter; pFilter != nullptr && s_pScratchHeap->pDebugHeap != nullptr) {
-        pFilter->text.terminate();
-        sead::FixedSafeString<0x400> icon;
-        icon.format("%s%s", "Icon = DRAW", pFilter->text.cstr());
-        icon.terminate();
-    }
+    FormatFilterIcon();
+}
+
+void FormatFilterIcon() {
+    detail::DrawFilter* const pFilter = detail::s_pDrawFilter;
+    if (pFilter != nullptr && s_pScratchHeap->pDebugHeap != nullptr) pFilter->text.terminate();
 }
 
 CopyList::CopyList() {

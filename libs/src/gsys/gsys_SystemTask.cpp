@@ -101,10 +101,10 @@ void SystemTask::Prepare() {
         pFramework != nullptr
             ? pFramework->Cast(engine::MakeTypeObject(engine::pWindowOwnerType, engine::pWindowOwnerTypeVtable))
             : nullptr);
-    rendererArg.pDisplayBuffers[0] = pFrame->GetMethodFrameBuffer(kFrameBufferMethod);
-    rendererArg.pDisplayBuffers[1] = &secondDisplayBuffer;
+    rendererArg.pDisplayBuffers[0] = static_cast<sead::FrameBuffer*>(pFrame->GetMethodFrameBuffer(kFrameBufferMethod));
+    rendererArg.pDisplayBuffers[1] = reinterpret_cast<sead::FrameBuffer*>(&secondDisplayBuffer);
     pFrame->hasDriverQueues = true;
-    agl::lyr::LayerRenderer* const pRenderer = detail::CreateLayerRenderer(pTaskHeap);
+    agl::lyr::LayerRenderer* const pRenderer = agl::lyr::CreateLayerRenderer(pTaskHeap);
     pRenderer->Initialize(rendererArg, pTaskHeap, pDebugHeap);
     pRenderer->recordsLists = 1;
     using agl::lyr::LayerRendererFlag;

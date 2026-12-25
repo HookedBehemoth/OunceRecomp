@@ -270,8 +270,6 @@ struct PictureSettingsArg {
 };
 
 // What the prepare calls: the singletons' createInstance (each made once, on the heap) and their set-ups
-/// The layer renderer (agl::lyr::s_pLayerRenderer)
-GUEST_CALL(agl_layer_renderer_create) agl::lyr::LayerRenderer* CreateLayerRenderer(sead::Heap* pHeap);
 /// The GPU's timer (engine::pGpuTimes) and its timestamps on the heap
 void CreateGpuTimes(sead::Heap* pHeap);
 void InitializeGpuTimes(GpuTimes* pTimes, sead::Heap* pHeap);

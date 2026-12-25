@@ -1012,6 +1012,7 @@
 80671d00 job_list_command_pool            # work/assets/native/engine-jobs.md: the list's command pool
 80671eb0 scene_group_lists_prune         # docs/graphics/injection.md "What makes a model draw": (L+0x31f8, ...) removes groups with g+0x240 bit 3 / g+0x241 bit 0 from the lists +0x3240 / +0x3250 / +0x3260
 806731c0 layer_display_update             # docs/graphics/injection.md "Retiring the engine's frame": rebuilds each display's layer array (+0x7e0) from layers with (h+0x88 & 3) == 3; calls their vfunc +0x38
+806749d0 layer_display_size_set           # libs/include/agl/agl_Layer.h agl::lyr::LayerDisplay::SetSize: (display, size, virtual size) its buffer's area and virtual size, the viewport after them
 80674ca0 view_render_size_update          # games/oot/patches/ndsr.c: calls ndsr_view_render_size for a view # ?
 80674e70 ndsr_view_render_size            # games/oot/patches/ndsr.c: a view's render size from its 3D scale (+0x5328/+0x532c of its 0x53d8 entry); with the NDSR stage on, ndsr_stage_ratio_update gives it (patched: above 1.0 the full size times the scale)
 80675040 ndsr_stage_ratio_update          # games/oot/patches/ndsr.c: the current entry's ratio (+0x10), scale (+0x14) and network flag (+0x18: kinds 2, 3 always, kind 1 above ratio 1.0)
@@ -1913,7 +1914,7 @@
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
-81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
+81028410 agl_layer_renderer_create        # libs/include/agl/agl_Layer.h agl::lyr::CreateLayerRenderer: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
 81028640 gsys_system_settings_construct   # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Construct: the 0x518 settings constructed in place (the system task's +0xd0)
 8102d690 g3d_material_obj_block_buffer_size # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::CalculateBlockBufferSize
 8102d910 model_unit_list_append           # appends a unit list to another
