@@ -8,7 +8,6 @@
 
 void dta_frame(void);   /* frame_spine_draw.c */
 void frame_spine_init(void);   /* frame_spine.c */
-volatile int64_t nvn_texture_inits_dta;   /* (the textures agl's DynamicTextureAllocator made) */
 extern volatile int64_t hos_present_count;   /* (display.c) */
 
 void game_boot(void) {
@@ -21,14 +20,6 @@ void game_frame(void) {
     hr_host_spine_frame(hos_present_count);   /* (libs/src/guest/guest_CallCounts.cpp: the spine's calls back into the game counted) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
     rand_present(hos_vi_present_number());   /* (debug.rand=actor: the actor streams seeded again at the anchor) */
-}
-
-/* (agl's DynamicTextureAllocator::alloc, the game's (f_8005ed00 .. its end) or libs': the transient render targets' textures) */
-int dta_allocating(void);   /* frame_spine.c */
-static int dta_caller(uint64_t lr) { return dta_allocating() || (lr >= 0x8005ed00ull && lr < 0x80062b6cull); }
-
-void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uint64_t lr) {
-    if (dta_caller(lr)) os_atomic_inc(&nvn_texture_inits_dta);
 }
 
 /* ---- the scene's state (runtime/bench.c: a benchmark's ready test, pacing=settled) ---- */

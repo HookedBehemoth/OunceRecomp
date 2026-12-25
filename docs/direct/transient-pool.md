@@ -73,7 +73,7 @@ Every 600 presents:
   `REUSE_AFTER`. A count in the "3+" column means 3 presents is no longer safe.
 - `rt slots: libs, N slots ...`: the slots, and the peak use of the range.
 
-`nvn.log_tex=<w>x<h>` logs every initialization and finalize of textures of one size.
+`nvn.log_tex=<w>x<h>` logs each texture of one size as it is made (with its maker), moved and ended.
 
 ## Parking
 

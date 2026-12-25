@@ -115,6 +115,24 @@ Viewport MakeViewport(f32 width, f32 height) {
     return viewport;
 }
 
+nn::gfx::TextureDesc MakeWindowTextureDesc(u32 width, u32 height, nn::gfx::NvnFormat format, nn::gfx::NvnTextureFlags flags) {
+    nn::gfx::TextureDesc desc;
+    desc.width = width;
+    desc.height = height;
+    desc.format = format;
+    desc.flags = flags;
+    return desc;
+}
+
+/// (the engine keeps the alignment in a signed word, widened)
+u64 ToEngineAlignment(u64 alignment) { return static_cast<u64>(static_cast<s64>(static_cast<s32>(alignment))); }
+
+/// The room a texture of the description takes, with others like it after it
+u64 GetAlignedStorageSize(const nn::gfx::TextureDesc& desc) {
+    const vk::TextureStorageSize storage = vk::MeasureTexture(desc);
+    return nn::util::AlignUpToMultipleSaturated(storage.size, ToEngineAlignment(storage.alignment));
+}
+
 void SetTarget(NvnCommandBufferObject* pCmd, const BlitWindow& window, bool isSrgb) {
     nn::gfx::RenderingInfo rendering;
     rendering.colorAttachmentCount = 1;
@@ -224,33 +242,16 @@ void BlitWindow::ApplyCropIfDirty() {
 
 void BlitWindow::RecreateIfDirty() {
     if (formatDirty != 1) return;
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-
     GraphicsDevice& device = GetGraphicsDevice();
     nn::os::LockMutex(&device.queueMutex);
     device.pQueue->Finish();
 
     const u32 count = nn::util::Min<u32>(numTextures, TextureCount);
-    for (u32 i = 0; i < count; ++i) gfx.TextureFinalize(pTextures[i]);
+    for (u32 i = 0; i < count; ++i) pTextures[i]->Finalize();
 
-    nn::gfx::TextureDesc desc{};
-    desc.target = nn::gfx::NvnTextureTarget::Target2d;
-    desc.width = static_cast<u32>(width);
-    desc.height = static_cast<u32>(height);
-    desc.depth = 1;
-    desc.levels = 1;
-    desc.format = format;
-    desc.flags = nn::gfx::NvnTextureFlags::Display;
-
-    u64 offset = 0;
-    for (u32 i = 0; i < count; ++i) {
-        u64 size = 0;
-        u64 align = 0;
-        gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
-        const u64 aligned = nn::util::AlignUpToMultiple<u64>(size, align);
-        gfx.TextureInit(pTextures[i], device.pGfxDevice, desc, pMemoryPool, static_cast<s64>(offset));
-        offset += aligned;
-    }
+    const nn::gfx::TextureDesc desc = MakeWindowTextureDesc(static_cast<u32>(width), static_cast<u32>(height), format, nn::gfx::NvnTextureFlags::Display);
+    const u64 size = GetAlignedStorageSize(desc);
+    for (u32 i = 0; i < count; ++i) pTextures[i]->Initialize(desc, pMemoryPool, static_cast<s64>(i * size), "agl::BlitWindow::RecreateIfDirty");
 
     *pTurns = nn::gfx::Window(numTextures, pTextures);
     pTurns->SetActiveTextureCount(numActiveTextures);
@@ -263,39 +264,21 @@ void BlitWindow::RecreateIfDirty() {
 void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     constexpr auto kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached;
     constexpr u64 kPage = 0x1000;
-    constexpr usize kBuilderSize = 0x80;     // an NVNtextureBuilder
 
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    GraphicsDevice& device = GetGraphicsDevice();
     const u32 textureWidth = static_cast<u32>(width);
     const u32 textureHeight = static_cast<u32>(height);
-    NvnDeviceObject* const pNvnDevice = device.pNvnDevice;
-    NvnTextureBuilderObject builders[TextureCount];
-    auto setUpBuilder = [&](NvnTextureBuilderObject* pBuilder, nn::gfx::NvnFormat textureFormat) {
-        gfx.TextureBuilderSetDevice(pBuilder, pNvnDevice);
-        gfx.TextureBuilderSetDefaults(pBuilder);
-        gfx.TextureBuilderSetSize2D(pBuilder, static_cast<s32>(textureWidth), static_cast<s32>(textureHeight));
-        gfx.TextureBuilderSetTarget(pBuilder, nn::util::ToUnderlying(nn::gfx::NvnTextureTarget::Target2d));
-        gfx.TextureBuilderSetFormat(pBuilder, textureFormat);
-        gfx.TextureBuilderSetFlags(pBuilder, nn::gfx::NvnTextureFlags::Display);
+    const auto describe = [&](nn::gfx::NvnFormat textureFormat) {
+        return MakeWindowTextureDesc(textureWidth, textureHeight, textureFormat, nn::gfx::NvnTextureFlags::Display);
     };
-    // (the storage alignment as a signed word, widened)
-    auto storageSize = [&](const NvnTextureBuilderObject* pBuilder) {
-        const u64 size = gfx.TextureBuilderGetStorageSize(pBuilder);
-        const s32 alignment = static_cast<s32>(gfx.TextureBuilderGetStorageAlignment(pBuilder));
-        return nn::util::AlignUpToMultipleSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
-    };
-
-    // the largest texture of the formats the window may take, each described in the first builder
+    // the largest texture of the formats the window may take
     u64 largest = 0;
     const nn::gfx::NvnFormat* const* ppFormat = ppFormats;
     for (u64 left = static_cast<u64>(static_cast<s64>(formatCount)); left != 0; --left, ++ppFormat) {
-        setUpBuilder(&builders[0], **ppFormat);
-        const u64 size = storageSize(&builders[0]);
+        const u64 size = GetAlignedStorageSize(describe(**ppFormat));
         largest = largest > size ? largest : size;
     }
-    const u32 builderCount = numTextures < 4 ? numTextures : TextureCount;
-    for (u32 i = 0; i < builderCount; ++i) setUpBuilder(&builders[i], format);
+    const nn::gfx::TextureDesc desc = describe(format);
+    const u32 madeCount = numTextures < 4 ? numTextures : TextureCount;
 
     // one pool for every texture of the window (all of numTextures), in whole pages
     pMemoryPool = static_cast<vk::MemoryPool*>(engine::heap_alloc(sizeof(vk::MemoryPool), pHeap, 8));
@@ -304,13 +287,12 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     pMemoryPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "display_buffers_pool_init"});
 
     u64 offset = 0;
-    for (u32 i = 0; i < builderCount; ++i) {
-        auto* pTexture = static_cast<NvnTextureObject*>(engine::heap_alloc(sizeof(NvnTextureObject), pHeap, 8));
+    for (u32 i = 0; i < madeCount; ++i) {
+        auto* pTexture = static_cast<vk::Texture*>(engine::heap_alloc(sizeof(vk::Texture), pHeap, 8));
         const u32 slot = i < TextureCount ? i : 0u;
         pTextures[slot] = pTexture;
-        gfx.TextureBuilderSetStorage(&builders[i], pMemoryPool, static_cast<s64>(offset));
-        offset += storageSize(&builders[i]);
-        gfx.TextureInitialize(pTextures[slot], &builders[i]);
+        pTexture->Initialize(desc, pMemoryPool, static_cast<s64>(offset), "display_buffers_pool_init");
+        offset += GetAlignedStorageSize(desc);
     }
 
     pTurns = new (engine::heap_alloc(sizeof(nn::gfx::Window), pHeap, 8)) nn::gfx::Window(numTextures, pTextures);
@@ -368,48 +350,31 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
     constexpr auto kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached |
                                 nn::gfx::NvnMemoryPoolFlags::Compressible;
     constexpr u64 kPage = 0x1000;
-    constexpr usize kBuilderSize = 0x80;
 
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    NvnDeviceObject* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
-    NvnTextureBuilderObject colorBuilder;
-    gfx.TextureBuilderSetDevice(&colorBuilder, pNvnDevice);
-    gfx.TextureBuilderSetDefaults(&colorBuilder);
-    gfx.TextureBuilderSetSize2D(&colorBuilder, static_cast<s32>(width), static_cast<s32>(height));
-    gfx.TextureBuilderSetTarget(&colorBuilder, nn::util::ToUnderlying(nn::gfx::NvnTextureTarget::Target2d));
-    gfx.TextureBuilderSetFormat(&colorBuilder, nn::gfx::NvnFormat::Rgba8);
-    gfx.TextureBuilderSetFlags(&colorBuilder, nn::gfx::NvnTextureFlags::Compressible);
-    NvnTextureBuilderObject depthBuilder;
-    nn::util::CopyMemory(&depthBuilder, &colorBuilder, sizeof depthBuilder);
-    gfx.TextureBuilderSetFormat(&depthBuilder, nn::gfx::NvnFormat::Depth24Stencil8);
+    const nn::gfx::TextureDesc colorDesc = MakeWindowTextureDesc(width, height, nn::gfx::NvnFormat::Rgba8, nn::gfx::NvnTextureFlags::Compressible);
+    nn::gfx::TextureDesc depthDesc = colorDesc;
+    depthDesc.format = nn::gfx::NvnFormat::Depth24Stencil8;
 
     auto* pPool = static_cast<vk::MemoryPool*>(engine::heap_alloc(sizeof(vk::MemoryPool), pHeap, 8));
-    auto* pColorTexture = static_cast<NvnTextureObject*>(engine::heap_alloc(sizeof(NvnTextureObject), pHeap, 8));
-    auto* pDepthTexture = static_cast<NvnTextureObject*>(engine::heap_alloc(sizeof(NvnTextureObject), pHeap, 8));
+    auto* pColorTexture = static_cast<vk::Texture*>(engine::heap_alloc(sizeof(vk::Texture), pHeap, 8));
+    auto* pDepthTexture = static_cast<vk::Texture*>(engine::heap_alloc(sizeof(vk::Texture), pHeap, 8));
     // (the colour texture's size rounded to the depth texture's alignment, a signed word widened)
-    auto colorSize = [&]() {
-        const u64 size = gfx.TextureBuilderGetStorageSize(&colorBuilder);
-        const s32 alignment = static_cast<s32>(gfx.TextureBuilderGetStorageAlignment(&depthBuilder));
-        return nn::util::AlignUpToMultipleSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
-    };
-    const u64 colorBytes = colorSize();
-    const u64 total = gfx.TextureBuilderGetStorageSize(&depthBuilder) + colorBytes;
+    const vk::TextureStorageSize depthStorage = vk::MeasureTexture(depthDesc);
+    const u64 colorBytes = nn::util::AlignUpToMultipleSaturated(vk::MeasureTexture(colorDesc).size, ToEngineAlignment(depthStorage.alignment));
+    const u64 total = depthStorage.size + colorBytes;
     const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
     pPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "window_frame_buffer_create"});
 
-    auto registerTexture = [&](const NvnTextureObject* pTexture) {
+    auto registerTexture = [&](const vk::Texture* pTexture) {
         GraphicsDevice& device = GetGraphicsDevice();
         nn::os::LockMutex(&device.texturePoolMutex);
         const s32 id = __atomic_fetch_add(&device.nextTextureId, 1, __ATOMIC_SEQ_CST);
         nn::gfx::RegisterTexture(id, pTexture, nullptr);
         nn::os::UnlockMutex(&device.texturePoolMutex);
     };
-    gfx.TextureBuilderSetStorage(&colorBuilder, pPool, 0);
-    const u64 depthOffset = colorSize();
-    gfx.TextureInitialize(pColorTexture, &colorBuilder);
+    pColorTexture->Initialize(colorDesc, pPool, 0, "window_frame_buffer_create");
     registerTexture(pColorTexture);
-    gfx.TextureBuilderSetStorage(&depthBuilder, pPool, static_cast<s64>(depthOffset));
-    gfx.TextureInitialize(pDepthTexture, &depthBuilder);
+    pDepthTexture->Initialize(depthDesc, pPool, static_cast<s64>(colorBytes), "window_frame_buffer_create");
     registerTexture(pDepthTexture);
 
     auto* pBuffer = static_cast<WindowFrameBuffer*>(engine::heap_alloc(sizeof(WindowFrameBuffer), pHeap, 8));

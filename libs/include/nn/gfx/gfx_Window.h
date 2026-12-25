@@ -2,7 +2,9 @@
 
 #include "nn/types.h"
 
-struct NvnTextureObject;
+namespace vk {
+class Texture;
+}  // namespace vk
 
 namespace nn::gfx {
 
@@ -13,7 +15,7 @@ class Window {
 public:
     static constexpr s32 MaxTextureCount = 4;
 
-    Window(s32 textureCount, NvnTextureObject* const* ppTextures);
+    Window(s32 textureCount, vk::Texture* const* ppTextures);
 
     /// The next of the active textures; waits until the display has it free
     s32 AcquireTexture();
@@ -26,7 +28,7 @@ public:
     void SetPresentInterval(s32 vsyncs);
 
 private:
-    const NvnTextureObject* m_pTextures[MaxTextureCount] = {};
+    const vk::Texture* m_pTextures[MaxTextureCount] = {};
     s32 m_TextureCount;
     s32 m_ActiveCount;
     u32 m_AcquireCount = 0;

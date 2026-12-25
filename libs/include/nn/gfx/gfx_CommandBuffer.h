@@ -96,8 +96,8 @@ public:
     // Targets, viewports, scissors
     /// The targets, the scissor and the viewport of the area, and the clears that the attachments ask for
     void BeginRendering(const RenderingInfo& info) const;
-    void SetRenderTargets(s32 count, const NvnTextureObject* const* ppTextures, const vk::TextureView* const* ppViews,
-                          const NvnTextureObject* pDepthTexture, const vk::TextureView* pDepthView) const;
+    void SetRenderTargets(s32 count, const vk::Texture* const* ppTextures, const vk::TextureView* const* ppViews,
+                          const vk::Texture* pDepthTexture, const vk::TextureView* pDepthView) const;
     void SetViewport(s32 x, s32 y, s32 width, s32 height) const;
     void SetViewports(s32 first, s32 count, const f32* pRects) const;
     void SetDepthRange(f32 nearValue, f32 farValue) const;
@@ -123,15 +123,15 @@ public:
     void CallCommands(s32 count, NativeCommandList* const* ppLists) const;
 
     // Copies and clears
-    void CopyTextureToTexture(const NvnTextureObject* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
-                              const NvnTextureObject* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion, u32 flags) const;
-    void CopyTextureToBuffer(const NvnTextureObject* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
+    void CopyTextureToTexture(const vk::Texture* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
+                              const vk::Texture* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion, u32 flags) const;
+    void CopyTextureToBuffer(const vk::Texture* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
                              u64 toAddress, u32 flags) const;
-    void CopyBufferToTexture(u64 fromAddress, const NvnTextureObject* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion,
+    void CopyBufferToTexture(u64 fromAddress, const vk::Texture* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion,
                              u32 flags) const;
     void ClearColor(s32 index, const f32* pColor, u32 mask) const;
     void ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) const;
-    void ClearTexture(const NvnTextureObject* pTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const f32* pColor,
+    void ClearTexture(const vk::Texture* pTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const f32* pColor,
                       u32 mask) const;
     void ClearBuffer(u64 address, u64 size, u32 value) const;
     void UpdateUniformBuffer(u64 address, u64 size, s64 offset, u64 dataSize, const void* pData) const;
@@ -162,7 +162,7 @@ public:
     void SetPointSize(f32) const {}
     void SetLineWidth(f32 width) const;   // (a width other than 1 is logged once)
     void SetConservativeRasterEnable(bool) const {}
-    void BindShadingRateImage(const NvnTextureObject*, u32) const {}
+    void BindShadingRateImage(const vk::Texture*, u32) const {}
     void ShadingRateImagePalette(u32, u32, const void*) const {}
     // Not implemented: each stops the game
     void SetShadingRatePaletteMode(u32 mode) const;

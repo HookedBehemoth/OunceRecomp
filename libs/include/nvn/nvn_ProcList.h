@@ -9,44 +9,13 @@
 // of that name. Read as C and as C++
 
 #define NVN_PROC_LIST(NVN_PROC) \
-    NVN_PROC(uint64_t, TextureBuilderGetZCullStorageSize, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(int32_t, TextureBuilderGetStorageClass, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(void, TextureBuilderSetDevice, (NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
-    NVN_PROC(void, TextureBuilderSetDefaults, (NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(void, TextureBuilderSetTarget, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetWidth, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetHeight, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetDepth, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetLevels, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetFormat, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetSamples, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetDepthStencilMode, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetFlags, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
-    NVN_PROC(void, TextureBuilderSetStride, (NvnTextureBuilderObject* pBuilder, int64_t stride), pBuilder, stride) \
-    NVN_PROC(void, TextureBuilderSetSwizzle, (NvnTextureBuilderObject* pBuilder, uint32_t r, uint32_t g, uint32_t b, uint32_t a), pBuilder, r, g, b, a) \
-    NVN_PROC(uint64_t, TextureBuilderGetStorageAlignment, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(uint32_t, TextureBuilderGetFlags, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(uint32_t, TextureGetFlags, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(void, TextureFinalize, (NvnTextureObject* pTexture), pTexture) \
     NVN_PROC(void, DeviceGetInteger, (const NvnDeviceObject* pDevice, uint32_t info, int32_t* pValue), pDevice, info, pValue) \
     NVN_PROC(void, DeviceSetWindowOriginMode, (NvnDeviceObject* pDevice, uint32_t mode), pDevice, mode) \
     NVN_PROC(void, DeviceSetDepthMode, (NvnDeviceObject* pDevice, uint32_t mode), pDevice, mode) \
     NVN_PROC(uint32_t, DeviceRegisterFastClearColor, (NvnDeviceObject* pDevice, const float* pColor, uint32_t format), pDevice, pColor, format) \
-    NVN_PROC(void, TextureBuilderSetStorage, (NvnTextureBuilderObject* pBuilder, nvn_pool* pPool, int64_t offset), pBuilder, pPool, offset) \
-    NVN_PROC(uint64_t, TextureBuilderGetStorageSize, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(void, TextureBuilderSetPackagedTextureLayout, (NvnTextureBuilderObject* pBuilder, const NvnPackagedTextureLayoutObject* pLayout), pBuilder, pLayout) \
-    NVN_PROC(uint32_t, TextureInitialize, (NvnTextureObject* pTexture, const NvnTextureBuilderObject* pBuilder), pTexture, pBuilder) \
     NVN_PROC(void, DeviceBuilderSetDefaults, (NvnDeviceBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, DeviceBuilderSetFlags, (NvnDeviceBuilderObject* pBuilder, uint32_t flags), pBuilder, flags) \
     NVN_PROC(uint32_t, DeviceInitialize, (NvnDeviceObject* pDevice, const NvnDeviceBuilderObject* pBuilder), pDevice, pBuilder) \
     NVN_PROC(void, DeviceInstallDebugCallback, (NvnDeviceObject* pDevice, uint64_t callback, uint64_t userData, uint32_t enable), pDevice, callback, userData, enable) \
     NVN_PROC(void, InstallGlobalDebugCallback, (uint64_t callback, uint64_t userData), callback, userData) \
-    NVN_PROC(uint32_t, TextureGetTarget, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(int32_t, TextureGetDepth, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(int32_t, TextureGetWidth, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(int32_t, TextureGetHeight, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(uint32_t, TextureGetFormat, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(uint64_t, TextureGetTextureAddress, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(uint64_t, DeviceGetTimestampInNanoseconds, (const NvnDeviceObject* pDevice, const void* pCounterData), pDevice, pCounterData) \
-    NVN_PROC(void, TextureBuilderSetSize2D, (NvnTextureBuilderObject* pBuilder, int32_t width, int32_t height), pBuilder, width, height)
-
+    NVN_PROC(uint64_t, DeviceGetTimestampInNanoseconds, (const NvnDeviceObject* pDevice, const void* pCounterData), pDevice, pCounterData)

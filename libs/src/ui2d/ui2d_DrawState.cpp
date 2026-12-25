@@ -24,9 +24,9 @@ struct NvnRegion {
     s32 depth = 0;
 };
 
-nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const NvnTextureObject* pNvnTexture) {
+nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const vk::Texture* pNvnTexture) {
     nn::gfx::CopyRegion result{region.x, region.y, region.z, region.width, region.height, region.depth};
-    const TextureTarget target = nn::gfx::Texture::GetTarget(pNvnTexture);
+    const TextureTarget target = pNvnTexture->GetTarget();
     const s32 layerCount = nn::util::Max(region.layerCount, 1);
     if (target == TextureTarget::Target1dArray) {
         result.yoffset = region.layer;
@@ -98,8 +98,8 @@ CopyRegion CopyRegion::FromRect(const Rect& rect) {
     return region;
 }
 
-void CopyTexture(NvnCommandBufferObject* pNvnCommands, const NvnTextureObject* pToTexture, const CopyRegion& to,
-                 const NvnTextureObject* pFromTexture, const CopyRegion& from) {
+void CopyTexture(NvnCommandBufferObject* pNvnCommands, const vk::Texture* pToTexture, const CopyRegion& to,
+                 const vk::Texture* pFromTexture, const CopyRegion& from) {
     const nn::gfx::CopyRegion toRegion = ToNvnRegion(to, pToTexture);
     const nn::gfx::CopyRegion fromRegion = ToNvnRegion(from, pFromTexture);
     const vk::TextureView toView = MakeLevelView(to.level);
@@ -113,7 +113,7 @@ void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, cons
     bool hasLayers = false;
     TextureTarget target = TextureTarget::Target1d;
     if (view.pNativeView == nullptr) {
-        target = nn::gfx::Texture::GetTarget(view.pNvnTexture);
+        target = view.pNvnTexture->GetTarget();
     } else {
         const vk::TextureView& nativeView = *view.pNativeView;
         level = static_cast<s32>(nativeView.GetFirstLevel());
@@ -123,9 +123,9 @@ void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, cons
     }
     const auto ofLevel = [&](s32 size) { return nn::util::Max(size >> level, 1); };
     nn::gfx::CopyRegion region;
-    region.width = nn::gfx::Texture::GetWidth(view.pNvnTexture);
-    region.height = nn::gfx::Texture::GetHeight(view.pNvnTexture);
-    region.depth = nn::gfx::Texture::GetDepth(view.pNvnTexture);
+    region.width = view.pNvnTexture->GetWidth();
+    region.height = view.pNvnTexture->GetHeight();
+    region.depth = view.pNvnTexture->GetDepth();
     region.width = ofLevel(region.width);
     if (target != TextureTarget::Target1d && target != TextureTarget::Target1dArray) region.height = ofLevel(region.height);
     if (target == TextureTarget::Target3d) region.depth = ofLevel(region.depth);

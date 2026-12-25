@@ -176,17 +176,6 @@ void TestGpuHeapAndValueSources() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
-        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
-        void TextureFinalize(NvnTextureObject*) override {}
-        void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
-        nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
-        s32 TextureGetWidth(const NvnTextureObject*) override { return 0; }
-        s32 TextureGetHeight(const NvnTextureObject*) override { return 0; }
-        s32 TextureGetDepth(const NvnTextureObject*) override { return 0; }
-        nn::gfx::NvnFormat TextureGetFormat(const NvnTextureObject*) override { return nn::gfx::NvnFormat::None; }
-        nn::gfx::NvnTextureFlags TextureGetFlags(const NvnTextureObject*) override { return nn::gfx::NvnTextureFlags::None; }
-        u64 TextureGetAddress(const NvnTextureObject*) override { return 0; }
     };
 
     MockResBackend resBackend;
@@ -652,6 +641,7 @@ void TestResourceLoadAndRelease() {
     public:
         using nn::vfx::Allocator::Allocate;
         void* Allocate(u64 size, u64 alignment) override {
+            if (alignment == 0) alignment = 1;   // (a sort buffer of no size asks for none)
             const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
             if (aligned + size > sizeof(storage)) return nullptr;
             used = aligned + size;
@@ -659,24 +649,13 @@ void TestResourceLoadAndRelease() {
         }
         bool IsFreeNeeded() override { return false; }
 
-        alignas(0x1000) u8 storage[0x40000] = {};
+        alignas(0x1000) u8 storage[0x100000] = {};   // (the curl noise's texture takes 0x20000)
         u64 used = 0;
     };
 
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0x100; }
-        void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
-        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
-        void TextureFinalize(NvnTextureObject*) override {}
-        void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
-        nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
-        s32 TextureGetWidth(const NvnTextureObject*) override { return 0; }
-        s32 TextureGetHeight(const NvnTextureObject*) override { return 0; }
-        s32 TextureGetDepth(const NvnTextureObject*) override { return 0; }
-        nn::gfx::NvnFormat TextureGetFormat(const NvnTextureObject*) override { return nn::gfx::NvnFormat::None; }
-        nn::gfx::NvnTextureFlags TextureGetFlags(const NvnTextureObject*) override { return nn::gfx::NvnTextureFlags::None; }
-        u64 TextureGetAddress(const NvnTextureObject*) override { return 0; }
 
     };
 

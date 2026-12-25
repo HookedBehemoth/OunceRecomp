@@ -26,9 +26,8 @@ int hos_mapped_range(const void *p, size_t n);
    heap, the address space regions, the system region (debug.dlist's frame header: an address in a uniform block is
    compared by its offset there, which does not change from run to run) */
 void hos_memory_regions(uint64_t out[8]);
-/* (runtime/nvn_native.c) the guest's call of nvnTextureInitialize on this thread, for the texture the back end is told of
-   now: its return address and its caller's (0 for a texture told of later) */
-void nvn_texture_site(uint64_t out[2]);
+/* (runtime/nvn_native.c) the next CPU writes into [data, data + size) are logged with their call stacks */
+void hos_watch_guest_writes(const uint8_t *data, uint64_t size);
 /* (runtime/nvn_native.c, debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up
    the x29 chain, at most n; the count written (0: no guest context) */
 int nvn_guest_frames(uint64_t *out, int n);

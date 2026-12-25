@@ -14,25 +14,4 @@
     void DeviceBuilderSetFlags(NvnDeviceBuilderObject*, nn::gfx::DeviceFlag) override {} \
     bool DeviceInitialize(NvnDeviceObject*, const NvnDeviceBuilderObject*) override { return true; } \
     void DeviceInstallDebugCallback(NvnDeviceObject*, engine::GuestCode, u64, bool) override {} \
-    void InstallGlobalDebugCallback(engine::GuestCode, u64) override {} \
-    u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
-    s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject*) override { return 0; } \
-    void TextureBuilderSetDevice(NvnTextureBuilderObject*, NvnDeviceObject*) override {} \
-    void TextureBuilderSetDefaults(NvnTextureBuilderObject*) override {} \
-    void TextureBuilderSetSize2D(NvnTextureBuilderObject*, s32, s32) override {} \
-    void TextureBuilderSetTarget(NvnTextureBuilderObject*, u32) override {} \
-    void TextureBuilderSetFormat(NvnTextureBuilderObject*, nn::gfx::NvnFormat) override {} \
-    void TextureBuilderSetFlags(NvnTextureBuilderObject*, nn::gfx::NvnTextureFlags) override {} \
-    void TextureBuilderSetStorage(NvnTextureBuilderObject*, vk::MemoryPool*, s64) override {} \
-    u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
-    u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject*) override { return 0; } \
-    bool TextureInitialize(NvnTextureObject*, const NvnTextureBuilderObject*) override { return true; } \
-    void TextureBuilderSetWidth(NvnTextureBuilderObject*, s32) override {} \
-    void TextureBuilderSetHeight(NvnTextureBuilderObject*, s32) override {} \
-    void TextureBuilderSetDepth(NvnTextureBuilderObject*, s32) override {} \
-    void TextureBuilderSetLevels(NvnTextureBuilderObject*, s32) override {} \
-    void TextureBuilderSetSamples(NvnTextureBuilderObject*, s32) override {} \
-    void TextureBuilderSetStride(NvnTextureBuilderObject*, s64) override {} \
-    void TextureBuilderSetPackagedTextureLayout(NvnTextureBuilderObject*, const NvnPackagedTextureLayoutObject*) override {} \
-    void TextureBuilderSetSwizzle(NvnTextureBuilderObject*, u32, u32, u32, u32) override {} \
-    void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject*, u32) override {} \
+    void InstallGlobalDebugCallback(engine::GuestCode, u64) override {}

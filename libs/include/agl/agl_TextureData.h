@@ -505,8 +505,9 @@ bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame);
 void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame);
 /// A texture initialized again from a description with new content (a Replace's swap; not a move, whose image stays)
 void OnTextureRebind(TextureDataUnit& data, const TexData& description);
-/// A texture's object initialized again with its memory elsewhere, its image the same (null: done)
-void SetTextureMoving(const void* pNvnTexture);
+/// A texture's memory is elsewhere now: true when its image stays as it is, and only its object's place changes. (Without
+/// the texture store the image is the storage's: the object is ended and made again, as the game does)
+bool IsImageKeptByMove();
 /// Into the cache, or out of it
 void OnTextureCached(TextureDataUnit& data, bool cached);
 void OnTextureDestroyed(TextureDataUnit& data);

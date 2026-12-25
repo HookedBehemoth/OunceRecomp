@@ -30,14 +30,13 @@ enum class TextureState : u8 {
 std::mutex s_Mutex;
 std::unordered_map<const void*, TextureState> s_States;   // (under s_Mutex)
 std::atomic<s64> s_Created, s_Aliases, s_Moved, s_Cached, s_TakenBack, s_Destroyed, s_InCache, s_Unknown;
-thread_local const void* tl_pMoving;
 
-const NvnTextureObject* GetNvnObject(const agl::TextureDataUnit& data) {
+const vk::Texture* GetNvnObject(const agl::TextureDataUnit& data) {
     return data.texture.pTexture != nullptr ? static_cast<nn::gfx::TextureObject*>(data.texture.pTexture)->GetStorage() : nullptr;
 }
 
 void SetCached(const agl::TextureDataUnit& data, bool isCached) {
-    if (const NvnTextureObject* pObject = GetNvnObject(data)) gpu_texture_cached(pObject, isCached);
+    if (const vk::Texture* pObject = GetNvnObject(data)) gpu_texture_cached(pObject, isCached);
 }
 
 }  // namespace
@@ -86,8 +85,6 @@ VideoMemory VideoMemory::Get() {
 
 }  // namespace ounce
 
-extern "C" const void* game_texture_moving(void) { return ounce::tl_pMoving; }
-
 namespace agl {
 
 using namespace ounce;
@@ -128,14 +125,10 @@ void OnTextureDestroyed(TextureDataUnit& data) {
     if (wasCached) SetCached(data, false);
 }
 
-// (runtime/nvn_native.c asks game_texture_moving, keeps the object's serial through its end and its making, and tells the
-// back end nothing: the image and the registration follow the object)
-void SetTextureMoving(const void* pNvnTexture) {
-    const auto* pTexture = static_cast<const nvn_tex*>(pNvnTexture);
-    tl_pMoving = nullptr;
-    if (pTexture == nullptr || !IsTextureStoreOn()) return;
-    if (pTexture->magic == NVN_MAGIC('T', 'E', 'X', 0) && pTexture->serial != 0) tl_pMoving = pTexture;
+bool IsImageKeptByMove() {
+    if (!IsTextureStoreOn()) return false;
     ++s_Moved;
+    return true;
 }
 
 u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) {   // DEVIATION(texture-eviction-vram)

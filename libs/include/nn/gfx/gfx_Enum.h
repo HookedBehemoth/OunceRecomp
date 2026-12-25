@@ -274,7 +274,7 @@ struct BufferRange {
 static_assert(sizeof(BufferRange) == 0x10);
 
 struct RenderingAttachmentInfo {
-    const NvnTextureObject* pTexture = nullptr;
+    const vk::Texture* pTexture = nullptr;
     const vk::TextureView* pView = nullptr;
     u32 format = 0;
     LoadOp loadOp = LoadOp_Load;
@@ -283,7 +283,7 @@ struct RenderingAttachmentInfo {
 };
 
 struct RenderingDepthAttachmentInfo {
-    const NvnTextureObject* pTexture = nullptr;
+    const vk::Texture* pTexture = nullptr;
     const vk::TextureView* pView = nullptr;
     u32 format = 0;
     LoadOp depthLoadOp = LoadOp_Load;
@@ -325,9 +325,12 @@ struct TextureDesc {
     NvnTextureDepthStencilMode depthStencilMode = NvnTextureDepthStencilMode::Depth;
     NvnTextureFlags flags = NvnTextureFlags::None;
     s64 stride = 0;
-    NvnTextureSwizzle swizzle[4] = {NvnTextureSwizzle::Zero, NvnTextureSwizzle::Zero, NvnTextureSwizzle::Zero,
-                                    NvnTextureSwizzle::Zero};
-    bool hasSwizzle = false;
+    NvnTextureSwizzle swizzle[4] = {NvnTextureSwizzle::R, NvnTextureSwizzle::G, NvnTextureSwizzle::B, NvnTextureSwizzle::A};
+    /// A layout given with the texture's texels (NVN's packaged one), in place of the one its size gives
+    struct PackagedLayout {
+        bool isSet = false;
+        u8 blockHeight = 0;   // (log2, in GOBs)
+    } packagedLayout;
 };
 
 enum ChannelMask : u32 {

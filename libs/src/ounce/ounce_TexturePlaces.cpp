@@ -7,7 +7,6 @@ namespace {
 
 const OunceTexturePlace* g_places = nullptr;
 uint32_t g_placeCount = 0;
-thread_local int tl_allocating = 0;
 
 }  // namespace
 
@@ -19,14 +18,9 @@ void ounce_set_texture_places(const OunceTexturePlace* places, uint32_t count) {
 }
 
 void* ounce_dta_alloc(void* dta, void* holder, const void* desc, uint32_t flags, uint64_t caller) {
-    tl_allocating = 1;
-    void* entry = static_cast<agl::DynamicTextureAllocator*>(dta)->Allocate(
+    return static_cast<agl::DynamicTextureAllocator*>(dta)->Allocate(
         static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTextureDesc*>(desc), flags, caller);
-    tl_allocating = 0;
-    return entry;
 }
-
-int dta_allocating(void) { return tl_allocating; }
 
 }  // extern "C"
 
@@ -39,11 +33,8 @@ void* DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, 
         desc.pName = g_places[place].name;
         caller = g_places[place].lr;
     }
-    tl_allocating = 1;
-    void* entry = static_cast<agl::DynamicTextureAllocator*>(pAllocator)->Allocate(
+    return static_cast<agl::DynamicTextureAllocator*>(pAllocator)->Allocate(
         static_cast<agl::DrawHolder*>(pHolder), desc, flags, caller);
-    tl_allocating = 0;
-    return entry;
 }
 
 }  // namespace ounce

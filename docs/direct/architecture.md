@@ -6,8 +6,7 @@ The rules the back end keeps and the open work are in [the direct back end plan]
 
 ## The seam
 
-The host's NVN layer, `runtime/nvn_native.c`, keeps the NVN objects: device, buffers, textures, samplers,
-syncs and events, and a command buffer's open list. Commands are not its: libs (`libs/src/gfx/gfx_CommandBuffer.cpp`)
+The host's NVN layer, `runtime/nvn_native.c`, keeps the NVN device alone. Commands are not its: libs (`libs/src/gfx/gfx_CommandBuffer.cpp`)
 calls the back end's function for each, on the calling thread (`libs/include/vk/gpu_cmd_api.h`), with the open list that
 `nvn_cmd_record` gives. A command proc that the game's own code would call is not implemented and stops the game. The
 lists' interface is `libs/include/vk/vk_list_api.h`, the objects' formats are in `libs/include/vk/rx_nvn.h`, and the host's side

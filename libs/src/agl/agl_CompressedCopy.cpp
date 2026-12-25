@@ -130,7 +130,7 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     const BlockFormat format = GetBlockFormat(to.format);
     if (!format.isDrawn) return;
 
-    const NvnTextureObject* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
+    const vk::Texture* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
     vk::TextureView view = {};
     view.SetTarget(static_cast<nn::gfx::NvnTextureTarget>(to.shape.type));
     view.SetFormat(static_cast<nn::gfx::NvnFormat>(format.nvnFormat));

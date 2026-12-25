@@ -470,8 +470,8 @@ void BeginBuffer(DrawHolder& holder, void* pBuffer) {
     }
     struct WindowBuffer {
         u8 reserved00[0x20] = {};
-        const NvnTextureObject* pColorTexture = nullptr;   // +0x20
-        const NvnTextureObject* pDepthTexture = nullptr;   // +0x28
+        const vk::Texture* pColorTexture = nullptr;   // +0x20
+        const vk::Texture* pDepthTexture = nullptr;   // +0x28
     };
     const auto& window = *static_cast<const WindowBuffer*>(pBuffer);
     PushTarget(holder, *static_cast<RenderBuffer*>(pBuffer), "sead");

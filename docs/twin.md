@@ -92,15 +92,16 @@ In the child (`libs/src/ounce/ounce_Twin.cpp`):
   renderer and the host: a submit, a wait, a signal, a present. They take the renderer's locks, which another thread may
   have held at the fork. An event's value is only read.
 - `vk::g_pBeforePoolWork` (`libs/src/vk/vk_MemoryPool.cpp`) refuses to make or end a memory pool, and leaves out a flush or an
-  invalidation of one.
+  invalidation of one. `vk::g_pBeforeTextureWork` (`libs/src/vk/vk_Texture.cpp`) refuses to make or end a texture.
 - `hos_proc_hook` (`runtime/patch.h`: with `debug.twin` set, the proc table hands out each proc's counted entry, which
   asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
   submitting, uploading, creating.
 - A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
-  builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like).
+  builders' procs, the state objects' setters (`nvnBlendState...` and the like).
   No `Initialize` or `Finalize` does.
-- The procs of memory pools and buffers are gone. What the game's body asks a pool (its flags, size and addresses) the child
-  answers from libs' pool, and it makes, asks and ends a buffer as libs does.
+- The procs of memory pools, buffers, textures and their views are gone. What the game's body asks a pool (its flags, size
+  and addresses) or a texture the child answers from libs' object. It makes, asks and ends a buffer as libs does, and fills
+  a view and a texture's builder (which it keeps as an `nn::gfx::TextureDesc`).
 - A proc that leaves nothing to compare is not made, on either side: a debugger's (`...DebugLabel`, `...DebugGroup...`,
   `...DebugMarker...`), and a mapped range's flush or invalidation, so **a flush the port forgets is not found**.
 

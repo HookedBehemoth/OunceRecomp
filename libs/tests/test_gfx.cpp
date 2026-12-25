@@ -38,20 +38,6 @@ public:
 
 
 
-    void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
-        if (pSize) *pSize = 4096;
-        if (pAlign) *pAlign = 256;
-    }
-    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
-    void TextureFinalize(NvnTextureObject*) override {}
-    void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
-    nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target2d; }
-    s32 TextureGetWidth(const NvnTextureObject*) override { return 64; }
-    s32 TextureGetHeight(const NvnTextureObject*) override { return 64; }
-    s32 TextureGetDepth(const NvnTextureObject*) override { return 1; }
-    nn::gfx::NvnFormat TextureGetFormat(const NvnTextureObject*) override { return nn::gfx::NvnFormat::Rgba8; }
-    nn::gfx::NvnTextureFlags TextureGetFlags(const NvnTextureObject*) override { return nn::gfx::NvnTextureFlags::None; }
-    u64 TextureGetAddress(const NvnTextureObject*) override { return 0x30000; }
 
 
 
@@ -279,15 +265,72 @@ void TestCommandListRef() {
     NN_TEST_CHECK(holders[0] == 0);
 }
 
+void TestTextures() {
+    using namespace nn::gfx;
+    // rows of a linear texture; blocks of 64 x 8 bytes, 16 of them high at this size, without and with a layout given
+    TextureDesc desc;
+    desc.width = 256;
+    desc.height = 256;
+    desc.format = NvnFormat::Rgba8;
+    NN_TEST_CHECK(vk::MeasureTexture(desc).size == 256 * 256 * 4 && vk::MeasureTexture(desc).alignment == 512);
+    desc.height = 100;
+    NN_TEST_CHECK(vk::MeasureTexture(desc).size == 256 * 4 * 128);
+    desc.packagedLayout = {true, 0};
+    NN_TEST_CHECK(vk::MeasureTexture(desc).size == 256 * 4 * 104);
+    desc.packagedLayout = {};
+    desc.flags = NvnTextureFlags::LinearRenderTarget;
+    desc.stride = 1024 + 128;
+    NN_TEST_CHECK(vk::MeasureTexture(desc).size == static_cast<u64>(desc.stride) * 100 && vk::MeasureTexture(desc).alignment == 128);
+    NN_TEST_CHECK(vk::GetStorageClass(desc) == 1);
+    TextureDesc words;
+    words.target = NvnTextureTarget::TargetBuffer;
+    NN_TEST_CHECK(vk::GetStorageClass(words) == 0);
+
+    alignas(8) u8 memory[0x100];
+    vk::MemoryPool pool = {};
+    pool.Initialize(memory, sizeof(memory), NvnMemoryPoolFlags::GpuCached, {PoolRole::Images, "test"});
+    const nn::test::gpu::TextureCounts before = nn::test::gpu::GetTextureCounts();
+    vk::Texture texture = {};
+    texture.Finalize();   // (none: the renderer hears of nothing)
+    NN_TEST_CHECK(!texture.IsInitialized() && nn::test::gpu::GetTextureCounts().ended == before.ended);
+    texture.Initialize(desc, &pool, 0x40, "a test");
+    NN_TEST_CHECK(texture.IsInitialized() && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x40 && texture.GetWidth() == 256);
+    NN_TEST_CHECK(texture.GetHeight() == 100 && texture.GetDepth() == 1 && texture.GetFormat() == NvnFormat::Rgba8 && texture.GetFlags() == desc.flags);
+    NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().made == before.made + 1 && std::strcmp(nn::test::gpu::GetTextureMaker(), "a test") == 0);
+    // a move keeps the serial; a texture made over one that lives ends it, and has another; an end is told once
+    const u64 serial = texture.GetSerial();
+    texture.Move(&pool, 0x80);
+    NN_TEST_CHECK(texture.GetSerial() == serial && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x80 && texture.GetStorageSize() != 0);
+    NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().ended == before.ended && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
+    texture.Initialize(desc, &pool, 0, "a test");
+    NN_TEST_CHECK(texture.GetSerial() != serial && nn::test::gpu::GetTextureCounts().ended == before.ended + 1);
+    texture.Finalize();
+    texture.Finalize();
+    NN_TEST_CHECK(!texture.IsInitialized() && nn::test::gpu::GetTextureCounts().ended == before.ended + 2);
+    // (a depth of 0 is none, but for an array)
+    desc.depth = 0;
+    texture.Initialize(desc, &pool, 0, "a test");
+    NN_TEST_CHECK(texture.GetDepth() == 1);
+    // nn::gfx's info: an array's layers are its depth, a 1D array's its height
+    TextureInfoData info = {};
+    info.storageDimension = 2;
+    info.width = 8;
+    info.height = 4;
+    info.depth = 1;
+    info.arrayLength = 3;
+    info.mipCount = 2;
+    info.flags = TextureInfoFlag::PackagedLayout;
+    info.packagedLayout.reserved[0] = 2;
+    const TextureDesc layers = MakeTextureDesc(info);
+    NN_TEST_CHECK(layers.target == NvnTextureTarget::Target2dArray && layers.depth == 3 && layers.height == 4 && layers.levels == 2 && layers.samples == 0);
+    NN_TEST_CHECK(layers.packagedLayout.isSet && layers.packagedLayout.blockHeight == 2 && layers.flags == NvnTextureFlags::Image);
+    info.storageDimension = 1;
+    NN_TEST_CHECK(MakeTextureDesc(info).target == NvnTextureTarget::Target1dArray && MakeTextureDesc(info).height == 3);
+}
+
 void TestResourceBackendAndQueue() {
     MockResourceBackend res;
     nn::gfx::SetResourceBackend(&res);
-
-    u64 size = 0;
-    u64 align = 0;
-    nn::gfx::Texture::CalcSizes(nullptr, nn::gfx::TextureDesc{}, &size, &align);
-    NN_TEST_CHECK(size == 4096u);
-    NN_TEST_CHECK(align == 256u);
 
     // The ids in one number, as the SDK answers them: texture 0 is none whatever the sampler, and an id is signed (Castle
     // Town's guard house passes texture -1 with sampler 264)
@@ -454,6 +497,7 @@ int main() {
     TestStates();
     TestCommandBuffer();
     TestCommandListRef();
+    TestTextures();
     TestResourceBackendAndQueue();
     TestResourceData();
     TestShaderData();

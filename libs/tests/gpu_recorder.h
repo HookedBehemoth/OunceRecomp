@@ -8,6 +8,7 @@
 #include "nn/types.h"
 #include "vk/vk_Buffer.h"
 #include "vk/vk_MemoryPool.h"
+#include "vk/vk_TextureView.h"
 
 namespace nn::test::gpu {
 
@@ -37,6 +38,22 @@ struct BufferOver {
 
 /// Forgets every call
 void Reset();
+/// What vk::Texture told the renderer, since the start (Reset keeps it)
+struct TextureCounts {
+    s32 made = 0, moved = 0, ended = 0;
+};
+const TextureCounts& GetTextureCounts();
+/// The maker of the last texture made
+const char* GetTextureMaker();
+/// What an id was registered with last: the renderer reads the texture then, and copies the view
+struct Descriptor {
+    u64 serial = 0;
+    u64 address = 0;
+    bool hasView = false;
+    vk::TextureView view = {};
+};
+/// (an id below 64)
+const Descriptor& GetDescriptor(s32 id);
 /// How many textures were registered since the start (Reset keeps it)
 s32 GetTextureRegistrations();
 /// How many programs are there now

@@ -62,7 +62,8 @@ static int textures_on(void) { return texwatch_on() && setting_bool(SET_DBG_TEXW
 #define NTEX 65536
 typedef struct {
     volatile uint64_t lo, hi;   /* the storage, guest addresses; lo 0: a free slot */
-    uint64_t serial, init_lr, gpu;
+    uint64_t serial, gpu;
+    const char *maker;
     uint32_t w, h, d, levels, fmt, target, flags, stride;
     int64_t present;
     volatile int32_t dead;
@@ -156,11 +157,11 @@ static void log_pairs(void) {
         p->logged = 1;
         const Tex *t = &tex[k >> 40];
         hos_log("texwatch: texture %#llx (+%#llx) %ux%ux%u, %u levels, NVN format %#x, target %d, flags %#x, stride %u, %llu bytes "
-                "(serial %llu, initialized by lr %#llx at present %lld) written by exe+%#llx (guest lr %#llx < %#llx < %#llx) "
+                "(serial %llu, made by %s at present %lld) written by exe+%#llx (guest lr %#llx < %#llx < %#llx) "
                 "on %s at present %lld",
                 (unsigned long long)t->lo, (unsigned long long)(p->addr - t->lo), t->w, t->h, t->d, t->levels, t->fmt, t->target,
                 t->flags, t->stride, (unsigned long long)(t->hi - t->lo), (unsigned long long)t->serial,
-                (unsigned long long)t->init_lr, (long long)t->present, (unsigned long long)(k & ((1ull << 40) - 1)),
+                t->maker, (long long)t->present, (unsigned long long)(k & ((1ull << 40) - 1)),
                 (unsigned long long)p->lr, (unsigned long long)p->f1, (unsigned long long)p->f2, p->thread ? p->thread : "?",
                 (long long)p->present);
     }
@@ -191,11 +192,10 @@ static void start(void) {
             "tools/re/samap.py)");
 }
 
-void texwatch_created(const void *texture, uint64_t init_lr) {
+void texwatch_created(const nvn_tex *o, const char *maker) {
     if (!texwatch_on()) return;
     start();
     if (!textures_on()) return;
-    const nvn_tex *o = (const nvn_tex *)texture;
     if (!o->gpu || o->gpu >= 0x10000000000ull || o->d.target == NVN_TEXTURE_TARGET_BUFFER) return;   /* (virtual pools: not watched) */
     const uint64_t g = (uint64_t)(uintptr_t)nvn_gpu_host(o->gpu);
     if (!g || !o->L.size || !hos_guest_range(g, o->L.size)) return;
@@ -209,7 +209,7 @@ void texwatch_created(const void *texture, uint64_t init_lr) {
         Tex *t = &tex[at];
         t->lo = 0;
         t->hi = g + o->L.size;
-        t->gpu = o->gpu, t->serial = o->serial, t->init_lr = init_lr, t->present = hos_present_count;
+        t->gpu = o->gpu, t->serial = o->serial, t->maker = maker, t->present = hos_present_count;
         t->w = o->d.width, t->h = o->d.height, t->d = o->d.depth, t->levels = o->d.levels, t->fmt = (uint32_t)o->d.format;
         t->target = (uint32_t)o->d.target, t->flags = (uint32_t)o->d.flags;
         t->stride = nvn_tex_is_linear(&o->d) ? nvn_tex_linear_stride(&o->d) : 0;
@@ -223,9 +223,8 @@ void texwatch_created(const void *texture, uint64_t init_lr) {
 
 /* (a released slot is reused by a later texture, which overwrites its description: pairs are logged within 0.5 s of
    their fault, normally before that) */
-void texwatch_released(const void *texture) {
+void texwatch_released(const nvn_tex *o) {
     if (!texwatch_on()) return;
-    const nvn_tex *o = (const nvn_tex *)texture;
     os_rwlock_lock(&tex_lock);
     for (int32_t i = 0; i < ntex; i++)
         if (tex[i].lo && !tex[i].dead && tex[i].serial == o->serial && tex[i].gpu == o->gpu) {

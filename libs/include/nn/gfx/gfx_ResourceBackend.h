@@ -29,51 +29,6 @@ public:
     virtual void NvnDeviceSetWindowOriginMode(NvnDeviceObject* pNvnDevice, WindowOriginMode mode) = 0;
     virtual void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) = 0;
 
-    // Texture & TextureView
-    virtual void TextureCalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign,
-                                  u64* pZCullSize, u32* pFlags) = 0;
-    virtual bool TextureInit(NvnTextureObject* pTexture, const Device* pDevice, const TextureDesc& desc, vk::MemoryPool* pPool, s64 offset) = 0;
-    virtual void TextureFinalize(NvnTextureObject* pTexture) = 0;
-    /// The backend's texture builder of the description (NVN's: an NVNtextureBuilder)
-    virtual void TextureBuilderFill(NvnTextureBuilderObject* pBuilder, const Device* pDevice, const TextureDesc& desc) = 0;
-    virtual u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject* pBuilder) = 0;
-    /// The virtual pool class a texture of the builder needs
-    virtual s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject* pBuilder) = 0;
-    virtual nvn::TextureTarget TextureGetTarget(const NvnTextureObject* pTexture) = 0;
-    virtual s32 TextureGetWidth(const NvnTextureObject* pTexture) = 0;
-    virtual s32 TextureGetHeight(const NvnTextureObject* pTexture) = 0;
-    virtual s32 TextureGetDepth(const NvnTextureObject* pTexture) = 0;
-    virtual nvn::Format TextureGetFormat(const NvnTextureObject* pTexture) = 0;
-    virtual nvn::TextureFlags TextureGetFlags(const NvnTextureObject* pTexture) = 0;
-    virtual u64 TextureGetAddress(const NvnTextureObject* pTexture) = 0;
-
-
-
-    // Shader program
-    /// An NVN program builder's procs, one each, and the program made of it (its NVNboolean as NVN gives it)
-    /// An NVN texture builder's procs, one each, and the texture made of it, for a caller whose order TextureBuilderFill
-    /// does not have (the display's buffers)
-    virtual void TextureBuilderSetDevice(NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
-    virtual void TextureBuilderSetDefaults(NvnTextureBuilderObject* pBuilder) = 0;
-    virtual void TextureBuilderSetSize2D(NvnTextureBuilderObject* pBuilder, s32 width, s32 height) = 0;
-    virtual void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) = 0;
-    virtual void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) = 0;
-    virtual void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) = 0;
-    virtual void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNativePool, s64 offset) = 0;
-    virtual u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject* pBuilder) = 0;
-    virtual u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject* pBuilder) = 0;
-    virtual bool TextureInitialize(NvnTextureObject* pTexture, const NvnTextureBuilderObject* pBuilder) = 0;
-    /// The rest of an NVN texture builder's procs, for nn::gfx's builder of a texture's info (SetUpTextureBuilder)
-    virtual void TextureBuilderSetWidth(NvnTextureBuilderObject* pBuilder, s32 width) = 0;
-    virtual void TextureBuilderSetHeight(NvnTextureBuilderObject* pBuilder, s32 height) = 0;
-    virtual void TextureBuilderSetDepth(NvnTextureBuilderObject* pBuilder, s32 depth) = 0;
-    virtual void TextureBuilderSetLevels(NvnTextureBuilderObject* pBuilder, s32 levels) = 0;
-    virtual void TextureBuilderSetSamples(NvnTextureBuilderObject* pBuilder, s32 samples) = 0;
-    virtual void TextureBuilderSetStride(NvnTextureBuilderObject* pBuilder, s64 stride) = 0;
-    virtual void TextureBuilderSetPackagedTextureLayout(NvnTextureBuilderObject* pBuilder, const NvnPackagedTextureLayoutObject* pLayout) = 0;
-    virtual void TextureBuilderSetSwizzle(NvnTextureBuilderObject* pBuilder, u32 r, u32 g, u32 b, u32 a) = 0;
-    virtual void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject* pBuilder, u32 mode) = 0;
-
     // Device
     /// nvnBootstrapLoader: the NVN proc of the name (0: none)
     virtual u64 BootstrapLoader(const char* pName) = 0;

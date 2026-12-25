@@ -96,7 +96,7 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
         from.width = static_cast<s32>(areaScaleX * static_cast<f32>(from.width));
         from.height = static_cast<s32>(areaScaleY * static_cast<f32>(from.height));
     }
-    const NvnTextureObject* pTo = texture.texture.GetNvnTexture();
+    const vk::Texture* pTo = texture.texture.GetNvnTexture();
     if (!isYDown) {
         state.EndTarget();
         CopyTexture(state.GetNvn(), pTo, to, target.pNvnTexture, from);

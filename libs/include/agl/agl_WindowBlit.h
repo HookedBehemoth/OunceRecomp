@@ -35,7 +35,7 @@ struct BlitWindow {
     u8 reserved78[8] = {};
     u32 texture = 0;                              // +0x80: this frame's
     u32 lastPresentedTexture = 0;                 // +0x84
-    NvnTextureObject* pTextures[TextureCount] = {};   // +0x88
+    vk::Texture* pTextures[TextureCount] = {};   // +0x88
     void* pNativeWindow = nullptr;                // +0xa0
     u8 presentInterval = 0;                       // +0xa8
     u8 numActiveTextures = 0;                     // +0xa9
@@ -49,7 +49,7 @@ struct BlitWindow {
     vk::MemoryPool* pMemoryPool = nullptr;   // +0xc0
     u8 formatDirty = 0;                           // +0xc8
 
-    const NvnTextureObject* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
+    const vk::Texture* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
     /// Made in its memory: its class, the format list with RGBA8, no textures, interval 1 (blit_window_construct)
     GUEST_CALL(blit_window_construct) void Construct();
     /// The format added to the list unless it is there (blit_window_add_format)
@@ -131,8 +131,8 @@ struct WindowFrameBuffer {
     const void* pVirtuals = nullptr;
     f32 virtualSize[2] = {};               // +0x08
     f32 physicalArea[4] = {};              // +0x10: x0, y0, x1, y1
-    const NvnTextureObject* pColorTexture = nullptr;   // +0x20
-    const NvnTextureObject* pDepthTexture = nullptr;   // +0x28
+    const vk::Texture* pColorTexture = nullptr;   // +0x20
+    const vk::Texture* pDepthTexture = nullptr;   // +0x28
 
     /// Pushed on the holder ("sead"), its textures the targets (its slot +0x20)
     GUEST_REPLACE(window_frame_buffer_bind) void Bind(DrawHolder& holder);

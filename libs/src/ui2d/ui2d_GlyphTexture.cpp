@@ -45,13 +45,12 @@ void GlyphTexture::Make(const MakeInfo& info) {
         poolOffset = info.poolOffset;
         pPool = info.pPool;
     } else {
-        u64 align = 0;
-        nn::gfx::Texture::CalcSizes(info.pDevice, desc, nullptr, &align);
+        const u64 align = vk::MeasureTexture(desc).alignment;
         const u64 size = nn::util::AlignUp(static_cast<u64>(static_cast<s64>(width) * height), kMemoryAlignment);
         poolOffset = info.memory.pAllocator->Allocate(&pPool, kMemoryKind, size, align, info.memory.arguments[0], info.memory.arguments[1]);
         if (poolOffset < 0) return;
     }
-    nn::gfx::Texture::Init(texture.GetStorage(), info.pDevice, desc, *static_cast<vk::MemoryPool**>(pPool), poolOffset);
+    texture.GetStorage()->Initialize(desc, *static_cast<vk::MemoryPool**>(pPool), poolOffset, "ui2d::GlyphTexture::Make");
     texture.SetInitialized();
 
     *view.GetStorage() = {};
@@ -79,7 +78,7 @@ void GlyphTexture::End(const EndInfo& info) {
     info.memory.pRegistrar->Unregister(&slot, &view);
     view.Finalize(nullptr);   // (the device is not read)
     if (texture.IsInitialized()) {
-        nn::gfx::Texture::Finalize(texture.GetNvnTexture());
+        texture.GetNvnTexture()->Finalize();
         texture.SetFinalized();
     }
     if (pPool == nullptr) return;

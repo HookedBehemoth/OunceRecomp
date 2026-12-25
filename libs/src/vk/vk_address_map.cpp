@@ -308,8 +308,6 @@ static_assert(sizeof(nvn_address_range) == sizeof(vk::AddressRange) &&
               offsetof(nvn_address_range, is_mapped) == offsetof(vk::AddressRange, isMapped));
 
 extern "C" {
-uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size) { return vk::ReserveAddresses(cpu, size); }
-void nvn_address_release(uint64_t gpu) { vk::ReleaseAddresses(gpu); }
 uint8_t* nvn_gpu_host(uint64_t gpu) { return vk::GetCpuPointer(gpu); }
 uint64_t nvn_cpu_to_gpu(uint64_t cpu) { return vk::GetGpuAddress(cpu); }
 size_t nvn_gpu_maps_list(nvn_address_range* out, size_t cap) {

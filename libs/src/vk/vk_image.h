@@ -89,7 +89,7 @@ struct Image {
 };
 enum : uint8_t { W_ATTACHMENT = 1, W_COPY = 2, W_TEXELS = 4, W_CLEAR = 8, W_STORE = 16, W_TERRAIN = 32, W_GLYPH = 64 };
 
-void image_texture_created(const nvn_tex* t);
+void image_texture_created(const nvn_tex* t, const char* maker);
 void image_texture_released(const nvn_tex* t);
 /// (the transient pool) The host names the pool's range of storage addresses, once (gpu_transient_pool): the device memory
 /// is allocated here. false: not made (logged)

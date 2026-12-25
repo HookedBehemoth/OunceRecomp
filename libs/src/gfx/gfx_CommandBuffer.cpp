@@ -38,7 +38,7 @@ NativeCommandList* Record(NvnCommandBufferObject* pCmd) {
 }
 
 // The renderer's names of the objects (rx_nvn.h)
-const nvn_tex* ToRenderer(const NvnTextureObject* p) { return reinterpret_cast<const nvn_tex*>(p); }
+const nvn_tex* ToRenderer(const vk::Texture* p) { return reinterpret_cast<const nvn_tex*>(p); }
 const NVNcopyRegion* ToRenderer(const CopyRegion* p) { return reinterpret_cast<const NVNcopyRegion*>(p); }
 gpu_event* ToRenderer(Event& event) { return reinterpret_cast<gpu_event*>(&event); }
 
@@ -271,7 +271,7 @@ void CommandBuffer::PushComputeConstants(s32 offset, u32 size, const void* pData
 // ---- Targets, viewports, scissors
 
 void CommandBuffer::BeginRendering(const RenderingInfo& info) const {
-    const NvnTextureObject* colorTextures[RenderingInfo::MaxColorAttachments] = {};
+    const vk::Texture* colorTextures[RenderingInfo::MaxColorAttachments] = {};
     const vk::TextureView* colorViews[RenderingInfo::MaxColorAttachments] = {};
     for (s32 i = 0; i < info.colorAttachmentCount; ++i) {
         colorTextures[i] = info.colorAttachments[i].pTexture;
@@ -297,8 +297,8 @@ void CommandBuffer::BeginRendering(const RenderingInfo& info) const {
     }
 }
 
-void CommandBuffer::SetRenderTargets(s32 count, const NvnTextureObject* const* ppTextures, const vk::TextureView* const* ppViews,
-                                     const NvnTextureObject* pDepthTexture, const vk::TextureView* pDepthView) const {
+void CommandBuffer::SetRenderTargets(s32 count, const vk::Texture* const* ppTextures, const vk::TextureView* const* ppViews,
+                                     const vk::Texture* pDepthTexture, const vk::TextureView* pDepthView) const {
     vk::SetRenderTargets(Record(m_pNativeCommandBuffer), count, reinterpret_cast<const nvn_tex* const*>(ppTextures),
                            ppViews, ToRenderer(pDepthTexture), pDepthView);
 }
@@ -408,20 +408,20 @@ void CommandBuffer::CallCommands(s32 count, NativeCommandList* const* ppLists) c
 
 // ---- Copies and clears
 
-void CommandBuffer::CopyTextureToTexture(const NvnTextureObject* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
-                                         const NvnTextureObject* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion,
+void CommandBuffer::CopyTextureToTexture(const vk::Texture* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
+                                         const vk::Texture* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion,
                                          u32 flags) const {
     vk::CopyTextureToTexture(Record(m_pNativeCommandBuffer), ToRenderer(pFrom), pFromView, ToRenderer(pFromRegion),
                                 ToRenderer(pTo), pToView, ToRenderer(pToRegion), static_cast<s32>(flags));
 }
 
-void CommandBuffer::CopyTextureToBuffer(const NvnTextureObject* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
+void CommandBuffer::CopyTextureToBuffer(const vk::Texture* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
                                         u64 toAddress, u32 flags) const {
     vk::CopyTextureToBuffer(Record(m_pNativeCommandBuffer), ToRenderer(pFrom), pFromView, ToRenderer(pFromRegion),
                                toAddress, static_cast<s32>(flags));
 }
 
-void CommandBuffer::CopyBufferToTexture(u64 fromAddress, const NvnTextureObject* pTo, const vk::TextureView* pToView,
+void CommandBuffer::CopyBufferToTexture(u64 fromAddress, const vk::Texture* pTo, const vk::TextureView* pToView,
                                         const CopyRegion* pToRegion, u32 flags) const {
     vk::CopyBufferToTexture(Record(m_pNativeCommandBuffer), fromAddress, ToRenderer(pTo), pToView,
                                ToRenderer(pToRegion), static_cast<s32>(flags));
@@ -435,7 +435,7 @@ void CommandBuffer::ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32
     vk::ClearDepthStencil(Record(m_pNativeCommandBuffer), depth, static_cast<u8>(depthMask) != 0, stencil, static_cast<s32>(stencilMask));
 }
 
-void CommandBuffer::ClearTexture(const NvnTextureObject* pTexture, const vk::TextureView* pView, const CopyRegion* pRegion,
+void CommandBuffer::ClearTexture(const vk::Texture* pTexture, const vk::TextureView* pView, const CopyRegion* pRegion,
                                  const f32* pColor, u32 mask) const {
     vk::ClearTexture(Record(m_pNativeCommandBuffer), ToRenderer(pTexture), pView, ToRenderer(pRegion), pColor,
                       static_cast<s32>(mask));

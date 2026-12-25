@@ -57,9 +57,7 @@ void RenderTargetDepth::MeasureZcull() {
     s32 alignment;
     gfx.NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice, kDeviceInfo_ZcullStorageAlignment, &alignment);
     zcullAlignment = static_cast<u32>(alignment);
-    NvnTextureBuilderObject builder;   // (the game inlines desc_texture_slot_c here)
-    FillTextureBuilder(texture.shape, &builder);
-    zcullSize = static_cast<u32>(gfx.TextureBuilderGetZCullStorageSize(&builder));
+    zcullSize = 0;   // (the renderer keeps no such storage)
 }
 
 }  // namespace agl

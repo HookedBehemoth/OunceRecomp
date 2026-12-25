@@ -15,6 +15,10 @@ constexpr s32 kMaxCalls = 256;
 Call s_Calls[kMaxCalls];
 s32 s_CallCount = 0;
 s32 s_TextureRegistrations = 0;
+TextureCounts s_Textures;
+const char* s_pTextureMaker = nullptr;
+constexpr s32 kDescriptors = 64;
+Descriptor s_Descriptors[kDescriptors];
 s32 s_Programs = 0;
 constexpr Call s_None = {};
 
@@ -41,6 +45,9 @@ void Keep(const char* pName, const void* pList, Args... args) {
 
 s32 GetProgramCount() { return s_Programs; }
 s32 GetTextureRegistrations() { return s_TextureRegistrations; }
+const TextureCounts& GetTextureCounts() { return s_Textures; }
+const char* GetTextureMaker() { return s_pTextureMaker; }
+const Descriptor& GetDescriptor(s32 id) { return s_Descriptors[id]; }
 
 void Reset() {
     s_CallCount = 0;
@@ -231,7 +238,18 @@ void DrawMeshTasksIndirect(NativeCommandList* pList, u64 indirectAddress) { Keep
 void DispatchCompute(NativeCommandList* pList, s32 x, s32 y, s32 z) { Keep("DispatchCompute", pList, x, y, z); }
 void DispatchComputeIndirect(NativeCommandList* pList, u64 indirectAddress) { Keep("DispatchComputeIndirect", pList, indirectAddress); }
 
-void RegisterTexture(s32, const nvn_tex*, const TextureView*) { nn::test::gpu::s_TextureRegistrations++; }
+void RegisterTexture(s32 id, const nvn_tex* pTexture, const TextureView* pView) {
+    using namespace nn::test::gpu;
+    s_TextureRegistrations++;
+    if (id < 0 || id >= kDescriptors || pTexture == nullptr) return;
+    s_Descriptors[id] = {pTexture->serial, pTexture->gpu, pView != nullptr, pView != nullptr ? *pView : TextureView{}};
+}
+void TextureMade(const nvn_tex&, const char* pMaker) {
+    nn::test::gpu::s_Textures.made++;
+    nn::test::gpu::s_pTextureMaker = pMaker;
+}
+void TextureMoved(const nvn_tex&, const nvn_tex&) { nn::test::gpu::s_Textures.moved++; }
+void TextureEnded(const nvn_tex&) { nn::test::gpu::s_Textures.ended++; }
 void RegisterSampler(s32, const nn::gfx::SamplerState&) {}
 void WriteTexels(const nvn_tex*, const TextureView*, const NVNcopyRegion&, const u8*) {}
 void ReadTexels(const nvn_tex*, const TextureView*, const NVNcopyRegion&, u8*) {}

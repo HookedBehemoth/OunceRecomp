@@ -7,7 +7,9 @@
 #include "rx_nvn.h"
 #include "vk_TextureView.h"
 
-extern "C" int64_t gpu_texture_registrations(void);   // (games/oot/patches/patch_log.c) textures registered since the start
+// (games/oot/patches/patch_log.c, frame_spine_draw.c) textures registered, and made, since the start
+extern "C" int64_t gpu_texture_registrations(void);
+extern "C" int64_t gpu_textures_made(void);
 
 namespace vk {
 
@@ -18,6 +20,11 @@ void RegisterTexture(s32 id, const nvn_tex* pTexture, const TextureView* pView);
 /// first ones); its format is the texture's. A read is fatal: the game asks for none
 void WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels);
 void ReadTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, u8* pTexels);
+/// What vk::Texture tells of a texture: it is made (for its maker, a string that stays), its storage has moved with its image
+/// the same, or it ends. The record is read before the call returns
+void TextureMade(const nvn_tex& texture, const char* pMaker);
+void TextureMoved(const nvn_tex& from, const nvn_tex& to);
+void TextureEnded(const nvn_tex& texture);
 void RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler);
 
 /// A program: its stages' code. The renderer copies pStages and reads the code itself later, on its workers: the code and

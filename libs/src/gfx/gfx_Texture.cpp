@@ -68,7 +68,7 @@ u32 ToNvnSwizzle(u8 channel) {
 }
 
 [[noreturn]] void UnexpectedStorageDimension() {
-    engine::Fatal("gfx: SetUpTextureBuilder: a storage dimension out of nn::gfx's");   // nn::detail::UnexpectedDefaultImpl
+    engine::Fatal("gfx: a texture's info: a storage dimension out of nn::gfx's");   // nn::detail::UnexpectedDefaultImpl
     __builtin_unreachable();
 }
 
@@ -115,71 +115,59 @@ u32 GetRowBytes(u32 width, s32 channelFormat) {
 }  // namespace
 
 // gfx_texture_builder_set_info
-void SetUpTextureBuilder(NvnTextureBuilderObject* pBuilder, const TextureInfoData& info) {
-    ResourceBackend& backend = GetResourceBackend();
+TextureDesc MakeTextureDesc(const TextureInfoData& info) {
     const s32 arrayLength = info.arrayLength;
     const u8 dimension = GetImageDimension(info.storageDimension, arrayLength > 1, info.sampleCount > 1);
-    const u32 target = ToNvnTarget(dimension);
-    backend.TextureBuilderSetDefaults(pBuilder);
-    backend.TextureBuilderSetWidth(pBuilder, info.width);
+    TextureDesc desc;
+    desc.target = static_cast<NvnTextureTarget>(ToNvnTarget(dimension));
+    desc.width = static_cast<u32>(info.width);
     // (a 1D array's layers are its height, a 2D array's its depth)
-    backend.TextureBuilderSetHeight(pBuilder, dimension == ImageDimension_1dArray ? arrayLength : info.height);
+    desc.height = static_cast<u32>(dimension == ImageDimension_1dArray ? arrayLength : info.height);
     const bool isLayered2d = dimension == ImageDimension_2dArray || dimension == ImageDimension_2dMultisampleArray;
-    backend.TextureBuilderSetDepth(pBuilder, isLayered2d ? arrayLength : info.depth);
-    backend.TextureBuilderSetLevels(pBuilder, info.mipCount);
-    if (info.sampleCount > 1) backend.TextureBuilderSetSamples(pBuilder, info.sampleCount);
-    backend.TextureBuilderSetTarget(pBuilder, target);
-    backend.TextureBuilderSetFormat(pBuilder, ToNvnFormat(static_cast<s32>(info.format)));
+    desc.depth = static_cast<u32>(isLayered2d ? arrayLength : info.depth);
+    desc.levels = info.mipCount;
+    if (info.sampleCount > 1) desc.samples = info.sampleCount;
+    desc.format = ToNvnFormat(static_cast<s32>(info.format));
 
     const u32 renderTarget = info.gpuAccessFlags & (GpuAccess_ColorBuffer | GpuAccess_DepthStencil);
     const bool isLinear = info.tileMode == TextureInfoData::TileMode_Linear;
     constexpr nvn::TextureFlags kCompressibleImage = nvn::TextureFlags::Image | nvn::TextureFlags::Compressible;
-    nvn::TextureFlags flags = (!isLinear && renderTarget != 0) ? kCompressibleImage : nvn::TextureFlags::Image;
-    if ((info.gpuAccessFlags & GpuAccess_ScanBuffer) != 0) flags = flags | nvn::TextureFlags::Display;
-    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::Sparse)) flags = flags | nvn::TextureFlags::Sparse;
+    desc.flags = (!isLinear && renderTarget != 0) ? kCompressibleImage : nvn::TextureFlags::Image;
+    if ((info.gpuAccessFlags & GpuAccess_ScanBuffer) != 0) desc.flags = desc.flags | nvn::TextureFlags::Display;
+    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::Sparse)) desc.flags = desc.flags | nvn::TextureFlags::Sparse;
     // (a bit NVN's header has no name for)
-    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::NvnFlag11)) flags = flags | static_cast<nvn::TextureFlags>(1u << 11);
+    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::NvnFlag11)) desc.flags = desc.flags | static_cast<nvn::TextureFlags>(1u << 11);
     if (isLinear) {
         const u64 rowBytes = GetRowBytes(static_cast<u32>(info.width), static_cast<s32>(info.format) >> 8);
         const u64 alignment = renderTarget != 0 ? LinearRenderTargetStrideAlignment : LinearStrideAlignment;
-        flags = flags | (renderTarget != 0 ? nvn::TextureFlags::LinearRenderTarget : nvn::TextureFlags::Linear);
-        backend.TextureBuilderSetStride(pBuilder, static_cast<s64>(nn::util::AlignUp(rowBytes, alignment)));
+        desc.flags = desc.flags | (renderTarget != 0 ? nvn::TextureFlags::LinearRenderTarget : nvn::TextureFlags::Linear);
+        desc.stride = static_cast<s64>(nn::util::AlignUp(rowBytes, alignment));
     }
-    backend.TextureBuilderSetFlags(pBuilder, flags);
-    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::PackagedLayout)) {
-        backend.TextureBuilderSetPackagedTextureLayout(pBuilder, &info.packagedLayout);
-    }
+    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::PackagedLayout)) desc.packagedLayout = {true, info.packagedLayout.reserved[0]};
+    return desc;
 }
 
 // gfx_texture_storage_size_get
-void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice, const TextureInfoData& info) {
-    ResourceBackend& backend = GetResourceBackend();
-    NvnTextureBuilderObject builder = {};   // (zeroed, as the engine's are before their device is set)
-    backend.TextureBuilderSetDevice(&builder, pDevice->pNvnDevice);
-    SetUpTextureBuilder(&builder, info);
-    *pSize = backend.TextureBuilderGetStorageSize(&builder);
-    *pAlignment = backend.TextureBuilderGetStorageAlignment(&builder);
+void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* /*pDevice*/, const TextureInfoData& info) {
+    const vk::TextureStorageSize storage = vk::MeasureTexture(MakeTextureDesc(info));
+    *pSize = storage.size;
+    *pAlignment = storage.alignment;
 }
 
 // gfx_texture_initialize
-void Texture::Initialize(const Device* pDevice, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
+void Texture::Initialize(const Device* /*pDevice*/, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
                          u64 /*size*/) {
-    ResourceBackend& backend = GetResourceBackend();
-    NvnTextureBuilderObject builder = {};
-    backend.TextureBuilderSetDevice(&builder, pDevice->pNvnDevice);
-    SetUpTextureBuilder(&builder, info);
-    backend.TextureBuilderSetStorage(&builder, pPool->GetHandle(), offset);
     // (a texture the shaders read, GpuAccess bit 5, goes on to f_812c5950 with the pool, the offset and the size: it
     // does nothing)
-    m_pNvnTexture = reinterpret_cast<NvnTextureObject*>(this + 1);   // (TextureObject's storage)
-    backend.TextureInitialize(m_pNvnTexture, &builder);
+    m_pNvnTexture = reinterpret_cast<vk::Texture*>(this + 1);   // (TextureObject's storage)
+    m_pNvnTexture->Initialize(MakeTextureDesc(info), pPool->GetHandle(), offset, "nn::gfx::Texture::Initialize");
     m_Flags = static_cast<u8>(m_Flags & ~1u);
     m_State = 1;
 }
 
 // texdata_finalize_texture
 void Texture::Finalize(const Device* /*pDevice*/) {
-    GetResourceBackend().TextureFinalize(m_pNvnTexture);
+    m_pNvnTexture->Finalize();
     m_pNvnTexture = nullptr;
     m_State = 0;
 }
@@ -218,17 +206,17 @@ void TextureView::Finalize(const Device* /*pDevice*/) {
     m_pNativeView = nullptr;
 }
 
-void Texture::WriteTexels(const NvnTextureObject* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels) {
+void Texture::WriteTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels) {
     if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
     vk::WriteTexels(reinterpret_cast<const nvn_tex*>(pNativeTexture), pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
 }
 
-void Texture::ReadTexels(const NvnTextureObject* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels) {
+void Texture::ReadTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels) {
     if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
     vk::ReadTexels(reinterpret_cast<const nvn_tex*>(pNativeTexture), pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
 }
 
-void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const vk::TextureView* pView) {
+void RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) {
     vk::RegisterTexture(id, reinterpret_cast<const nvn_tex*>(pTexture), pView);
 }
 

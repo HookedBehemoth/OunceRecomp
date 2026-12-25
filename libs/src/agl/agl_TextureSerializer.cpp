@@ -33,7 +33,7 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
 
     DrawHolder holder;
     rm.BeginImmediate(holder);
-    const NvnTextureObject* pTexture = rm.GetTexture(texture.textureId).pNvnTexture;
+    const vk::Texture* pTexture = rm.GetTexture(texture.textureId).pNvnTexture;
     nn::gfx::CommandBuffer(holder.pCommands)
         .CopyTextureToBuffer(pTexture, nullptr, &region, buffer.GetGpuAddress(), 0);
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();

@@ -74,32 +74,23 @@ void InitializeLayers(SmaaNetwork& network, NvnDeviceObject* pNvnDevice, const S
 }  // namespace
 
 void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     const SmaaTextureDesc& desc = *source.pDesc;
-    NvnDeviceObject* const pNvnDevice = const_cast<NvnDeviceObject*>(source.pDevice);
-    NvnTextureBuilderObject builder;
-    gfx.TextureBuilderSetDefaults(&builder);
-    gfx.TextureBuilderSetDevice(&builder, pNvnDevice);
-    gfx.TextureBuilderSetFormat(&builder, desc.format);
-    gfx.TextureBuilderSetSize2D(&builder, static_cast<s32>(desc.width), static_cast<s32>(desc.height));
-    gfx.TextureBuilderSetFlags(&builder, source.flags);
-    gfx.TextureBuilderSetTarget(&builder, nn::util::ToUnderlying(nn::gfx::NvnTextureTarget::Target2d));
-    gfx.TextureBuilderSetSwizzle(&builder, nn::util::ToUnderlying(desc.swizzle[0]), nn::util::ToUnderlying(desc.swizzle[1]),
-                                 nn::util::ToUnderlying(desc.swizzle[2]), nn::util::ToUnderlying(desc.swizzle[3]));
-    gfx.TextureBuilderSetLevels(&builder, 1);
+    nn::gfx::TextureDesc description;
+    description.format = desc.format;
+    description.width = desc.width;
+    description.height = desc.height;
+    description.flags = source.flags;
+    for (s32 i = 0; i < 4; ++i) description.swizzle[i] = desc.swizzle[i];
     // the formats with stencil are read as stencil
     constexpr u64 kStencilFormats = (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Stencil8)) |
                                     (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth24Stencil8)) |
                                     (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth32fStencil8));
     const u32 format = nn::util::ToUnderlying(desc.format);
     if (format <= nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth32fStencil8) && ((1ull << format) & kStencilFormats) != 0) {
-        gfx.TextureBuilderSetDepthStencilMode(&builder, nn::util::ToUnderlying(nn::gfx::NvnTextureDepthStencilMode::Stencil));
+        description.depthStencilMode = nn::gfx::NvnTextureDepthStencilMode::Stencil;
     }
-    gfx.TextureBuilderGetStorageSize(&builder);
-    gfx.TextureBuilderGetStorageAlignment(&builder);
-    gfx.TextureBuilderSetStorage(&builder, desc.pPool, static_cast<s64>(desc.offset));
     Texture& texture = textures[index];
-    if (!gfx.TextureInitialize(&texture.object, &builder)) engine::Fatal("the game aborted: an NDSR network's texture was not made");
+    texture.object.Initialize(description, desc.pPool, static_cast<s64>(desc.offset), "gsys::SmaaTextureSet::Initialize");
     // (the register callback: the user's +0x10)
     texture.id = static_cast<SmaaDescriptors*>(callbacks.pUser)->RegisterTexture(&texture.object, nullptr);
     texture.handle = nn::gfx::GetTextureHandle(texture.id, source.samplerId);

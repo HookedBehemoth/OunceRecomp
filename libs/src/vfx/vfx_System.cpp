@@ -506,7 +506,9 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
     u64 curlNoiseAlignment = 0;
     m_CurlNoiseStorageSize = 0;
     if (pDevice != nullptr) {
-        nn::gfx::Texture::CalcSizes(pDevice, curlNoiseDesc, &m_CurlNoiseStorageSize, &curlNoiseAlignment);
+        const vk::TextureStorageSize storage = vk::MeasureTexture(curlNoiseDesc);
+        m_CurlNoiseStorageSize = storage.size;
+        curlNoiseAlignment = storage.alignment;
     }
     SystemInfo poolInfo = info;
     poolInfo.gpuHeap2Size = info.gpuHeap2Size + m_CurlNoiseStorageSize;
@@ -707,10 +709,8 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
     if (pDevice != nullptr && m_Context.pGpuHeap2 != nullptr) {
         m_CurlNoiseOffset = m_Context.pGpuHeap2->Allocate(m_CurlNoiseStorageSize, curlNoiseAlignment);
         if (m_CurlNoiseOffset < 0) return false;
-        if (!nn::gfx::Texture::Init(m_CurlNoiseTexture.GetStorage(), pDevice, curlNoiseDesc,
-                                    m_Context.pGpuHeap2->GetMemoryPool()->GetHandle(), m_CurlNoiseOffset)) {
-            return false;
-        }
+        m_CurlNoiseTexture.GetStorage()->Initialize(curlNoiseDesc, m_Context.pGpuHeap2->GetMemoryPool()->GetHandle(), m_CurlNoiseOffset,
+                                                    "vfx::System: the curl noise");
         m_CurlNoiseTexture.SetInitialized();
         vk::TextureView* pView = m_CurlNoiseTextureView.GetStorage();
         *pView = {};
@@ -1153,7 +1153,7 @@ void System::Finalize() {
 
     m_CurlNoiseTextureView.Finalize(m_Context.pDevice);
     if (m_CurlNoiseTexture.IsInitialized()) {
-        nn::gfx::Texture::Finalize(m_CurlNoiseTexture.GetNvnTexture());
+        m_CurlNoiseTexture.GetNvnTexture()->Finalize();
         m_CurlNoiseTexture.SetFinalized();
     }
 

@@ -53,27 +53,19 @@ typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 
 /* a memory pool (vk_MemoryPool.h, where C++ has it), for the runtime's C */
 typedef struct nvn_pool nvn_pool;
-uint64_t nvn_pool_gpu(const nvn_pool *p);
 /* a file is read into [address, address + size): before it (done 0), and after it (vk::BeginFileRead, EndFileRead) */
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done);
 
+/* a texture (vk_Texture.h, where C++ has it): what the renderer reads of it */
 typedef struct {
-    void *dev; nvn_texdesc d; nvn_pool *pool; int64_t off;
-    uint8_t has_layout, layout[8];
-    uint64_t pkg_data;                    /* SetPackagedTextureData (guest address): never copied (nvn_tex.packaged) */
-} nvn_tex_builder;
-typedef struct {
-    uint32_t magic; nvn_texdesc d; uint8_t has_layout, layout[8];
-    uint8_t packaged;                     /* initialized with packaged texture data: its texels are the store's or nothing */
+    uint32_t magic; nvn_texdesc d; uint8_t reserved[12];
     nvn_texlayout L;
     uint64_t gpu;                         /* GPU address of the storage (pool gpu + offset) */
     const nvn_pool *pool; int64_t off;
-    uint64_t serial;                      /* one per initialization: the game copies texture objects by value */
+    uint64_t serial;                      /* one per making; a texture whose storage moves keeps it */
 } nvn_tex;
 /* ---- the GPU addresses, for the runtime's C (vk_address_map.h, where C++ has them) ---- */
 typedef struct { uint64_t gpu, cpu, size; bool is_mapped; } nvn_address_range;   /* (vk::AddressRange) */
-uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size);
-void nvn_address_release(uint64_t gpu);
 uint8_t *nvn_gpu_host(uint64_t gpu);
 uint64_t nvn_cpu_to_gpu(uint64_t cpu);
 size_t nvn_gpu_maps_list(nvn_address_range *out, size_t cap);
@@ -84,15 +76,15 @@ size_t nvn_gpu_mapped_list(nvn_address_range *out, size_t cap);
 int nvn_depth_minus_w(void);
 /* (nvn.watch_texels) texels were written into the texture from [data, data + size): the next writes there are logged */
 void nvn_watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t size);
+/* (runtime/texwatch.c, debug.texwatch) a texture made or ended: CPU writes into its storage are watched between them. maker:
+   a string that stays */
+void texwatch_created(const nvn_tex *t, const char *maker);
+void texwatch_released(const nvn_tex *t);
 
 /* ---- the back end's (libs/src/vk/vk_main.cpp, vk_sync.cpp) ---- */
 /* (the threaded web build) waits while a render target writeback not in guest memory yet will write [p, p + n): the
    game's memcpy reads the targets it copies with the CPU through this, so fences need not wait for them */
 void rx_wait_writebacks_reading(const void *p, uint64_t n);
-/* texture / sampler descriptor registrations (copies are taken) */
-/* objects that went away: what the replay made for them can go */
-void rx_nvn_texture_released(const nvn_tex *t);
-void rx_nvn_texture_created(const nvn_tex *t);
 #ifdef __cplusplus
 }
 #endif

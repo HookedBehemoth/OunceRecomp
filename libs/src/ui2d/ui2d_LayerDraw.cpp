@@ -77,7 +77,7 @@ void LayoutLayerDrawer::Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& c
 
     agl::RenderTargetColor& target = *buffer.GetRenderTargetColor(0);
     agl::record::UpdateTargetView(target);
-    const NvnTextureObject* pNvnTexture = agl::GetRenderManager().GetTexture(target.GetTextureId()).pNvnTexture;
+    const vk::Texture* pNvnTexture = agl::GetRenderManager().GetTexture(target.GetTextureId()).pNvnTexture;
     ColorView colorView;
     colorView.pNvnTexture = pNvnTexture;
     colorView.pNativeView = target.GetNativeView();

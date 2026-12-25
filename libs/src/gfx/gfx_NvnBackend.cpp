@@ -31,74 +31,6 @@ public:
         nvn::DeviceSetDepthMode(pNvnDevice, static_cast<u32>(mode));
     }
 
-    void TextureCalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign, u64* pZCullSize, u32* pFlags) override {
-        NvnObjectStorage<NvnTextureBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnTextureBuilderObject& builder = room.object;
-        FillTextureBuilder(&builder, pDevice, desc);
-        if (pSize) *pSize = nvn::TextureBuilderGetStorageSize(&builder);
-        if (pAlign) *pAlign = nvn::TextureBuilderGetStorageAlignment(&builder);
-        if (pZCullSize) *pZCullSize = nvn::TextureBuilderGetZCullStorageSize(&builder);
-        if (pFlags) *pFlags = nvn::TextureBuilderGetFlags(&builder);
-    }
-    void TextureBuilderFill(NvnTextureBuilderObject* pBuilder, const Device* pDevice, const TextureDesc& desc) override {
-        FillNvnTextureBuilder(pBuilder, pDevice, desc);
-    }
-    u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetZCullStorageSize(pBuilder); }
-    s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetStorageClass(pBuilder); }
-    bool TextureInit(NvnTextureObject* pTexture, const Device* pDevice, const TextureDesc& desc, vk::MemoryPool* pPool, s64 offset) override {
-        NvnObjectStorage<NvnTextureBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnTextureBuilderObject& builder = room.object;
-        FillTextureBuilder(&builder, pDevice, desc);
-        nvn::TextureBuilderSetStorage(&builder, ToNvn(pPool), offset);
-        return nvn::TextureInitialize(pTexture, &builder) != 0;
-    }
-    void TextureFinalize(NvnTextureObject* pTexture) override { nvn::TextureFinalize(pTexture); }
-    nvn::TextureTarget TextureGetTarget(const NvnTextureObject* pTexture) override {
-        return static_cast<nvn::TextureTarget>(nvn::TextureGetTarget(pTexture));
-    }
-    s32 TextureGetWidth(const NvnTextureObject* pTexture) override { return nvn::TextureGetWidth(pTexture); }
-    s32 TextureGetHeight(const NvnTextureObject* pTexture) override { return nvn::TextureGetHeight(pTexture); }
-    s32 TextureGetDepth(const NvnTextureObject* pTexture) override { return nvn::TextureGetDepth(pTexture); }
-    nvn::Format TextureGetFormat(const NvnTextureObject* pTexture) override { return static_cast<nvn::Format>(nvn::TextureGetFormat(pTexture)); }
-    nvn::TextureFlags TextureGetFlags(const NvnTextureObject* pTexture) override { return static_cast<nvn::TextureFlags>(nvn::TextureGetFlags(pTexture)); }
-    u64 TextureGetAddress(const NvnTextureObject* pTexture) override { return nvn::TextureGetTextureAddress(pTexture); }
-
-
-
-    void TextureBuilderSetDevice(NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override { nvn::TextureBuilderSetDevice(pBuilder, pNvnDevice); }
-    void TextureBuilderSetDefaults(NvnTextureBuilderObject* pBuilder) override { nvn::TextureBuilderSetDefaults(pBuilder); }
-    void TextureBuilderSetSize2D(NvnTextureBuilderObject* pBuilder, s32 width, s32 height) override {
-        nvn::TextureBuilderSetSize2D(pBuilder, width, height);
-    }
-    void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) override { nvn::TextureBuilderSetTarget(pBuilder, target); }
-    void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) override { nvn::TextureBuilderSetFormat(pBuilder, nn::util::ToUnderlying(format)); }
-    void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) override { nvn::TextureBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags)); }
-    void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNativePool, s64 offset) override {
-        nvn::TextureBuilderSetStorage(pBuilder, ToNvn(pNativePool), offset);
-    }
-    u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetStorageSize(pBuilder); }
-    u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject* pBuilder) override {
-        return nvn::TextureBuilderGetStorageAlignment(pBuilder);
-    }
-    bool TextureInitialize(NvnTextureObject* pTexture, const NvnTextureBuilderObject* pBuilder) override {
-        return nvn::TextureInitialize(pTexture, pBuilder) != 0;
-    }
-    void TextureBuilderSetWidth(NvnTextureBuilderObject* pBuilder, s32 width) override { nvn::TextureBuilderSetWidth(pBuilder, width); }
-    void TextureBuilderSetHeight(NvnTextureBuilderObject* pBuilder, s32 height) override { nvn::TextureBuilderSetHeight(pBuilder, height); }
-    void TextureBuilderSetDepth(NvnTextureBuilderObject* pBuilder, s32 depth) override { nvn::TextureBuilderSetDepth(pBuilder, depth); }
-    void TextureBuilderSetLevels(NvnTextureBuilderObject* pBuilder, s32 levels) override { nvn::TextureBuilderSetLevels(pBuilder, levels); }
-    void TextureBuilderSetSamples(NvnTextureBuilderObject* pBuilder, s32 samples) override {
-        nvn::TextureBuilderSetSamples(pBuilder, samples);
-    }
-    void TextureBuilderSetStride(NvnTextureBuilderObject* pBuilder, s64 stride) override { nvn::TextureBuilderSetStride(pBuilder, stride); }
-    void TextureBuilderSetPackagedTextureLayout(NvnTextureBuilderObject* pBuilder, const NvnPackagedTextureLayoutObject* pLayout) override {
-        nvn::TextureBuilderSetPackagedTextureLayout(pBuilder, pLayout);
-    }
-    void TextureBuilderSetSwizzle(NvnTextureBuilderObject* pBuilder, u32 r, u32 g, u32 b, u32 a) override {
-        nvn::TextureBuilderSetSwizzle(pBuilder, r, g, b, a);
-    }
-    void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject* pBuilder, u32 mode) override { nvn::TextureBuilderSetDepthStencilMode(pBuilder, mode); }
-
     u64 BootstrapLoader(const char* pName) override { return nvn::BootstrapLoader(pName); }
     void DeviceBuilderSetDefaults(NvnDeviceBuilderObject* pBuilder) override { nvn::DeviceBuilderSetDefaults(pBuilder); }
     void DeviceBuilderSetFlags(NvnDeviceBuilderObject* pBuilder, DeviceFlag flags) override {
@@ -117,41 +49,12 @@ public:
     u64 DeviceGetTimestampInNanoseconds(const Device* pDevice, const void* pCounterData) override {
         return nvn::DeviceGetTimestampInNanoseconds(GetNvnDevice(pDevice), pCounterData);
     }
-
-private:
-    static void FillTextureBuilder(NvnTextureBuilderObject* pBuilder, const Device* pDevice, const TextureDesc& desc) {
-        FillNvnTextureBuilder(pBuilder, pDevice, desc);
-    }
 };
 
 NvnResourceBackend g_NvnResourceBackend;
 ResourceBackend* g_pResourceBackend = &g_NvnResourceBackend;
 
 }  // namespace
-
-void FillNvnTextureBuilder(NvnTextureBuilderObject* pBuilder, const Device* pDevice, const TextureDesc& desc) {
-    nvn::TextureBuilderSetDevice(pBuilder, GetNvnDevice(pDevice));
-    nvn::TextureBuilderSetDefaults(pBuilder);
-    nvn::TextureBuilderSetTarget(pBuilder, nn::util::ToUnderlying(desc.target));
-    nvn::TextureBuilderSetWidth(pBuilder, desc.width);
-    nvn::TextureBuilderSetHeight(pBuilder, desc.height);
-    if (desc.depth > 1 || desc.target == nvn::TextureTarget::Target3d || desc.target == nvn::TextureTarget::Target2dArray ||
-        desc.target == nvn::TextureTarget::Target2dMultisampleArray || desc.target == nvn::TextureTarget::TargetCubemapArray) {
-        nvn::TextureBuilderSetDepth(pBuilder, desc.depth);
-    }
-    nvn::TextureBuilderSetLevels(pBuilder, desc.levels);
-    nvn::TextureBuilderSetFormat(pBuilder, nn::util::ToUnderlying(desc.format));
-    if (desc.samples > 0) nvn::TextureBuilderSetSamples(pBuilder, desc.samples);
-    if (desc.depthStencilMode != nvn::TextureDepthStencilMode::Depth) {
-        nvn::TextureBuilderSetDepthStencilMode(pBuilder, nn::util::ToUnderlying(desc.depthStencilMode));
-    }
-    if (desc.flags != nvn::TextureFlags::None) nvn::TextureBuilderSetFlags(pBuilder, nn::util::ToUnderlying(desc.flags));
-    if (desc.stride != 0) nvn::TextureBuilderSetStride(pBuilder, desc.stride);
-    if (desc.hasSwizzle) {
-        nvn::TextureBuilderSetSwizzle(pBuilder, nn::util::ToUnderlying(desc.swizzle[0]), nn::util::ToUnderlying(desc.swizzle[1]),
-                                      nn::util::ToUnderlying(desc.swizzle[2]), nn::util::ToUnderlying(desc.swizzle[3]));
-    }
-}
 
 ResourceBackend& GetNvnResourceBackend() { return g_NvnResourceBackend; }
 ResourceBackend& GetResourceBackend() { return *g_pResourceBackend; }

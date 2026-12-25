@@ -19,6 +19,7 @@
 #include "os.h"
 #include "vk_list_api.h"
 #include "vk_image.h"
+#include "vk_texture_log.h"
 #include "vk_pool.h"
 #include "vk_shader.h"
 #include "vk_query.h"
@@ -282,14 +283,6 @@ void register_sampler(int id, const nn::gfx::SamplerState* p) {
     count(R_SAMP);
     pool_sampler_registered(id, p);
 }
-void texture_released(const nvn_tex* t) {
-    count(R_TEX_GONE);
-    image_texture_released(t);
-}
-void texture_created(const nvn_tex* t) {
-    count(R_TEX_MADE);
-    image_texture_created(t);
-}
 }  // namespace
 }  // namespace hsd
 extern "C" int64_t gpu_vram_free(void) {   // (-1 not known yet)
@@ -373,10 +366,20 @@ int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
 void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { hsd::present(queue, t, crop); }
 int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }
-void rx_nvn_texture_released(const nvn_tex* t) { hsd::texture_released(t); }
-void rx_nvn_texture_created(const nvn_tex* t) { hsd::texture_created(t); }
+int64_t gpu_textures_made(void) { return hsd::regs[hsd::R_TEX_MADE].load(std::memory_order_relaxed); }
 }
 
+void vk::TextureMade(const nvn_tex& texture, const char* pMaker) {
+    hsd::count(hsd::R_TEX_MADE);
+    hsd::image_texture_created(&texture, pMaker);
+    hsd::log_texture_made(texture, pMaker);
+}
+void vk::TextureMoved(const nvn_tex& from, const nvn_tex& to) { hsd::log_texture_moved(from, to); }
+void vk::TextureEnded(const nvn_tex& texture) {
+    hsd::log_texture_ended(texture);
+    hsd::count(hsd::R_TEX_GONE);
+    hsd::image_texture_released(&texture);
+}
 void vk::RegisterTexture(s32 id, const nvn_tex* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
 void vk::WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels) {
     if (pView != nullptr && pView->HasFormat() && (int)pView->GetFormat() != pTexture->d.format) {

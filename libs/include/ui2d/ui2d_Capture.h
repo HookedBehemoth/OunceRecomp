@@ -55,7 +55,7 @@ void CopyCapture(DrawState& state, const CaptureTexture& to, const CaptureTextur
 
 /// The target the layouts are drawn into, as the copies from it need it
 struct RenderTargetInfo {
-    const NvnTextureObject* pNvnTexture = nullptr;
+    const vk::Texture* pNvnTexture = nullptr;
     s32 width = 0;
     s32 height = 0;
     Rect area;   // the pixels of the target that are the layouts'; all 0: all

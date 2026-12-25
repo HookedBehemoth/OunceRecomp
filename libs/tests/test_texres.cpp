@@ -25,7 +25,8 @@ agl::TextureDataMgr g_Textures;
 s32 g_Evicted = 0;        // OnTextureDestroyed
 s32 g_Messages = 0;
 s32 g_Rebinds = 0;
-s32 g_Moving = 0;
+s32 g_Moves = 0;            // IsImageKeptByMove
+bool g_IsImageKept = true;  // (its answer)
 s32 g_Notified[2] = {};   // a Replace's owner told: dropped, finished
 std::set<void*> g_Allocated;
 bool g_NoUnits = true;    // (the first tests' manager has no memory for a new texture)
@@ -105,8 +106,10 @@ void* AllocateObject(u64 size, sead::Heap*, s32 alignment) { return Allocate(siz
 void TextureUser::Notify(TexData&, void*) {}
 void ReplaceOwner::OnReplaceDone(const u32&, TexData&, bool finished) { ++g_Notified[finished ? 1 : 0]; }
 void ConstructPoolContext(TexturePoolContext&) {}
-void InitializePoolContext(TexturePoolContext&, u64, void*, const nn::gfx::PoolMaker&) {}
-void FinalizePoolContext(TexturePoolContext&) {}
+void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, const nn::gfx::PoolMaker& maker) {
+    pool.GetGfxPool()->Init(nullptr, {0, static_cast<u32>(size), pMemory, size}, maker);
+}
+void FinalizePoolContext(TexturePoolContext& pool) { pool.GetGfxPool()->Finalize(); }
 void DestroyPoolContext(TexturePoolContext&) {}
 void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
 void DeleteObject(void*, u64) {}
@@ -117,7 +120,10 @@ u64 GetPoolPageSize() { return 0x1000; }
 bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
 void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
 void OnTextureRebind(TextureDataUnit&, const TexData&) { ++g_Rebinds; }
-void SetTextureMoving(const void*) { ++g_Moving; }
+bool IsImageKeptByMove() {
+    ++g_Moves;
+    return g_IsImageKept;
+}
 void OnTextureCached(TextureDataUnit&, bool) {}
 void OnTextureDestroyed(TextureDataUnit&) { ++g_Evicted; }
 u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
@@ -287,20 +293,6 @@ namespace {
 struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-    void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
-        if (pSize) *pSize = 0x1000;
-        if (pAlign) *pAlign = 0x100;
-    }
-    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
-    void TextureFinalize(NvnTextureObject*) override {}
-    void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
-    nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
-    s32 TextureGetWidth(const NvnTextureObject*) override { return 0; }
-    s32 TextureGetHeight(const NvnTextureObject*) override { return 0; }
-    s32 TextureGetDepth(const NvnTextureObject*) override { return 0; }
-    nn::gfx::NvnFormat TextureGetFormat(const NvnTextureObject*) override { return nn::gfx::NvnFormat::None; }
-    nn::gfx::NvnTextureFlags TextureGetFlags(const NvnTextureObject*) override { return nn::gfx::NvnTextureFlags::None; }
-    u64 TextureGetAddress(const NvnTextureObject*) override { return 0; }
     u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override { return 1000000; }
 };
 
@@ -460,6 +452,7 @@ agl::TextureDataMgr& MakeManager() {
 
     auto* pMgr = new agl::TextureDataMgr;
     auto* pArea = new TestHeapArea;
+    agl::InitializePoolContext(pMgr->pool, PoolSize, g_Pool, {nn::gfx::PoolRole::Images, "test"});
     pMgr->pool.base = reinterpret_cast<u64>(g_Pool);
     pMgr->pool.end = pMgr->pool.base + PoolSize;
     pMgr->pHeap = &pArea->Make(pMgr->pool.base, PoolSize, 16);
@@ -542,6 +535,63 @@ void TestMakeAndEvict() {
     NN_TEST_CHECK(mgr.textures.count == 0 && mgr.pHeap->GetFreeSize() == free);
 }
 
+/// A texture of the manager's, and what others hold of it: its object's address, its view and its descriptor's id
+struct HeldTexture {
+    explicit HeldTexture(const agl::TextureDataUnit& data)
+        : pTexture(data.texture.pTexture->GetNvnTexture()), pView(data.texture.pView->GetNativeView()), view(*pView), id(IdOf(data)),
+          serial(pTexture->GetSerial()), address(pTexture->GetGpuAddress()), counts(nn::test::gpu::GetTextureCounts()) {}
+
+    static s32 IdOf(const agl::TextureDataUnit& data) { return static_cast<s32>(data.texture.slot.GetIndex()); }
+
+    /// After its storage moved: the holders' texture is at the new address, with the image it had (its serial the same, the
+    /// renderer told of no end), or with a new one
+    void CheckMoved(const agl::TextureDataUnit& data, bool isImageKept) const {
+        NN_TEST_CHECK(data.texture.pTexture->GetNvnTexture() == pTexture && data.texture.pTexture->IsInitialized() && pTexture->IsInitialized());
+        NN_TEST_CHECK(data.texture.pView->GetNvnTexture() == pTexture && data.texture.pView->GetNativeView() == pView);
+        NN_TEST_CHECK(std::memcmp(pView, &view, sizeof(view)) == 0);
+        NN_TEST_CHECK(pTexture->GetGpuAddress() != address && pTexture->GetGpuAddress() == reinterpret_cast<u64>(data.texture.ppMips[0]));
+        NN_TEST_CHECK((pTexture->GetSerial() == serial) == isImageKept);
+        const nn::test::gpu::TextureCounts& now = nn::test::gpu::GetTextureCounts();
+        const s32 made = isImageKept ? 0 : 1;
+        NN_TEST_CHECK(now.made == counts.made + made && now.ended == counts.ended + made && now.moved == counts.moved + 1 - made);
+        // the descriptor: the same id, with the same view of the same texture
+        const nn::test::gpu::Descriptor& descriptor = nn::test::gpu::GetDescriptor(id);
+        NN_TEST_CHECK(IdOf(data) == id && descriptor.serial == pTexture->GetSerial() && descriptor.address == pTexture->GetGpuAddress());
+        NN_TEST_CHECK(descriptor.hasView && std::memcmp(&descriptor.view, &view, sizeof(view)) == 0);
+    }
+
+    const vk::Texture* pTexture;
+    const vk::TextureView* pView;
+    vk::TextureView view;
+    s32 id;
+    u64 serial;
+    u64 address;
+    nn::test::gpu::TextureCounts counts;
+};
+
+/// A compaction moves a block: its texture, and one that shares its memory, are put over the new one
+void TestMovedTextures() {
+    agl::TextureDataMgr& mgr = MakeManager();
+    agl::TextureDataUnit* pData = MakeTexture(mgr, "Tex_M", 0x1000, 0x61);
+    agl::TextureDataMgr::Result result = agl::TextureDataMgr::Result::NotFound;
+    NN_TEST_CHECK(pData != nullptr && mgr.MakeAlias(agl::TexNameKey::Make("Tex_N"), agl::TexNameKey::Make("Tex_M"), nullptr, &result) != nullptr);
+    if (pData == nullptr) return;
+    agl::TextureDataUnit* pAlias = mgr.Take(agl::TexNameKey::Make("Tex_N"), nullptr);
+    NN_TEST_CHECK(pAlias != nullptr && pAlias->SharesMemory());
+    if (pAlias == nullptr) return;
+    for (const bool isImageKept : {true, false}) {
+        g_IsImageKept = isImageKept;
+        for (agl::TextureDataUnit* pEach : {pData, pAlias}) {
+            const HeldTexture held(*pEach);
+            pEach->memory.pAddress = static_cast<u8*>(pEach->memory.pAddress) + 0x2000;
+            agl::detail::RebindMoved(*pEach, mgr.pool);
+            held.CheckMoved(*pEach, isImageKept);
+        }
+    }
+    g_IsImageKept = true;
+    NN_TEST_CHECK(pData->texture.pTexture->GetNvnTexture()->GetSerial() != pAlias->texture.pTexture->GetNvnTexture()->GetSerial());
+}
+
 void TestReplace() {
     agl::TextureDataMgr& mgr = MakeManager();
     const u64 free = mgr.pHeap->GetFreeSize();
@@ -572,10 +622,11 @@ void TestReplace() {
     // three frames later, the texels copied to a block of the heap's own; the old one freed
     for (s32 i = 0; i < agl::TextureDataMgr::ReplaceFrames; ++i) mgr.Update();
     NN_TEST_CHECK(mgr.replacing.size() == 1);
-    const s32 moving = g_Moving;
+    const HeldTexture held(*pData);
+    const s32 moves = g_Moves;
     mgr.Update();
-    // (the texture's NVN object marked moving while it is made again, then not)
-    NN_TEST_CHECK(mgr.replacing.size() == 0 && mgr.replaceRetired.size() == 1 && g_Moving == moving + 2);
+    NN_TEST_CHECK(mgr.replacing.size() == 0 && mgr.replaceRetired.size() == 1 && g_Moves == moves + 1);
+    held.CheckMoved(*pData, true);
     NN_TEST_CHECK(pData->memory.GetAddress() != oldBlock && mgr.pHeap->Contains(pData->memory.GetAddress()));
     NN_TEST_CHECK(TexelsOf(*pData)[0] == 0x77 && TexelsOf(*pData)[0xfff] == 0x77 && pData->texture.ppMips[0] == TexelsOf(*pData));
     NN_TEST_CHECK(pData->pins == 0 && !agl::detail::IsLocked(pData->memory));
@@ -607,6 +658,7 @@ int main() {
     TestCompaction();
     TestRequestNotes();
     TestMakeAndEvict();
+    TestMovedTextures();
     TestReplace();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

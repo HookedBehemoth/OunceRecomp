@@ -8,10 +8,12 @@
 #include "guest/hos_guest.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/util/util_BitUtil.h"
 #include "vk_MemoryPool.h"
+#include "vk_Texture.h"
 #include "vk_TextureView.h"
 #include "vk_address_map.h"
 
@@ -61,7 +63,7 @@ constexpr HostFieldOf kHostFields[] = {
 /// a proc the child makes as it is: it reads or writes the guest's own objects, and reaches no GPU
 bool RunsAsItIs(const char* pName) {
     if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
-    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0 || std::strncmp(pName, "nvnBuffer", 9) == 0 || std::strncmp(pName, "nvnTextureView", 14) == 0) return false;   // (gone: what is left of them the child answers itself)
+    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0 || std::strncmp(pName, "nvnBuffer", 9) == 0 || std::strncmp(pName, "nvnTexture", 10) == 0) return false;   // (gone: what is left of them the child answers itself)
     static const char* const kParts[] = {"Builder", "Get", "Is"};
     for (const char* pPart : kParts)
         if (std::strstr(pName, pPart)) return true;
@@ -168,9 +170,113 @@ bool AnswerForView(const char* pName, GuestContext* pContext) {
     return true;
 }
 
+/// NVN's texture builder, as the game's body fills one on its stack: only the child's procs read it
+struct TextureBuilder {
+    nn::gfx::TextureDesc desc;
+    const vk::MemoryPool* pPool;
+    int64_t offset;
+};
+static_assert(sizeof(TextureBuilder) <= 0x80);   // (the room NVN gives one)
+
+/// The same for a texture's description. The setters keep the arguments as they come
+bool AnswerForTextureBuilder(const char* pName, GuestContext* pContext) {
+    constexpr const char kPrefix[] = "nvnTextureBuilder";
+    if (std::strncmp(pName, kPrefix, sizeof kPrefix - 1) != 0) return false;
+    pName += sizeof kPrefix - 1;
+    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
+    auto& builder = *reinterpret_cast<TextureBuilder*>(x[0]);
+    nn::gfx::TextureDesc& desc = builder.desc;
+    const auto word = [&](int i) { return static_cast<uint32_t>(x[i]); };
+    if (is("SetDevice")) {
+    } else if (is("SetDefaults")) {
+        builder = {};
+    } else if (is("SetFlags")) {
+        desc.flags = static_cast<nvn::TextureFlags>(word(1));
+    } else if (is("SetTarget")) {
+        desc.target = static_cast<nvn::TextureTarget>(word(1));
+    } else if (is("SetWidth")) {
+        desc.width = word(1);
+    } else if (is("SetHeight")) {
+        desc.height = word(1);
+    } else if (is("SetDepth")) {
+        desc.depth = word(1);
+    } else if (is("SetSize2D")) {
+        desc.width = word(1), desc.height = word(2), desc.depth = 1;
+    } else if (is("SetLevels")) {
+        desc.levels = word(1);
+    } else if (is("SetFormat")) {
+        desc.format = static_cast<nvn::Format>(word(1));
+    } else if (is("SetSamples")) {
+        desc.samples = word(1);
+    } else if (is("SetSwizzle")) {
+        for (int i = 0; i < 4; i++) desc.swizzle[i] = static_cast<nvn::TextureSwizzle>(word(i + 1));
+    } else if (is("SetDepthStencilMode")) {
+        desc.depthStencilMode = static_cast<nvn::TextureDepthStencilMode>(word(1));
+    } else if (is("SetStride")) {
+        desc.stride = static_cast<int64_t>(x[1]);
+    } else if (is("SetStorage")) {
+        builder.pPool = reinterpret_cast<const vk::MemoryPool*>(x[1]), builder.offset = static_cast<int64_t>(x[2]);
+    } else if (is("SetPackagedTextureLayout")) {
+        const auto* pLayout = reinterpret_cast<const uint8_t*>(x[1]);
+        desc.packagedLayout = {pLayout != nullptr, pLayout != nullptr ? pLayout[0] : uint8_t{0}};
+    } else if (is("GetFlags")) {
+        x[0] = static_cast<uint32_t>(desc.flags);
+    } else if (is("GetStorageClass")) {
+        x[0] = static_cast<uint32_t>(vk::GetStorageClass(desc));
+    } else if (is("GetStorageSize")) {
+        x[0] = vk::MeasureTexture(desc).size;
+    } else if (is("GetStorageAlignment")) {
+        x[0] = vk::MeasureTexture(desc).alignment;
+    } else if (is("GetZCullStorageSize")) {
+        x[0] = 0;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/// The same for a texture's questions. Its making and its end are the renderer's too: refused, as the port's are
+/// (vk::g_pBeforeTextureWork)
+bool AnswerForTexture(const char* pName, GuestContext* pContext) {
+    constexpr const char kPrefix[] = "nvnTextureGet";
+    if (std::strncmp(pName, kPrefix, sizeof kPrefix - 1) != 0) return false;
+    pName += sizeof kPrefix - 1;
+    uint64_t& x0 = *reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
+    const auto& texture = *reinterpret_cast<const vk::Texture*>(x0);
+    if (is("Target")) {
+        x0 = static_cast<uint32_t>(texture.GetTarget());
+    } else if (is("Format")) {
+        x0 = static_cast<uint32_t>(texture.GetFormat());
+    } else if (is("Flags")) {
+        x0 = static_cast<uint32_t>(texture.GetFlags());
+    } else if (is("Width")) {
+        x0 = static_cast<uint32_t>(texture.GetWidth());
+    } else if (is("Height")) {
+        x0 = static_cast<uint32_t>(texture.GetHeight());
+    } else if (is("Depth")) {
+        x0 = static_cast<uint32_t>(texture.GetDepth());
+    } else if (is("Levels")) {
+        x0 = static_cast<uint32_t>(texture.GetLevels());
+    } else if (is("Samples")) {
+        x0 = static_cast<uint32_t>(texture.GetSamples());
+    } else if (is("Stride")) {
+        x0 = texture.GetStride();
+    } else if (is("TextureAddress")) {
+        x0 = texture.GetGpuAddress();
+    } else {
+        return false;
+    }
+    return true;
+}
+
 int RefuseProc(HosProc* p, GuestContext* c) {
     if (!twin::InChild()) return 0;
-    if (AnswerForPool(p->name, c) || AnswerForBuffer(p->name, c) || AnswerForView(p->name, c)) return 1;
+    if (AnswerForPool(p->name, c) || AnswerForBuffer(p->name, c) || AnswerForView(p->name, c) ||
+        AnswerForTextureBuilder(p->name, c) || AnswerForTexture(p->name, c)) {
+        return 1;
+    }
     if (RunsAsItIs(p->name)) return 0;
     if (LeavesNothing(p->name)) return 1;
     twin::RefuseGpu(p->name);
@@ -182,6 +288,10 @@ void ChildStart() {
     nn::gfx::g_pBeforeCommand = [] { twin::RefuseGpu("it records a command"); };
     vk::g_pBeforePoolWork = [] {
         twin::RefuseGpu("it makes or ends a memory pool");
+        return false;
+    };
+    vk::g_pBeforeTextureWork = [] {
+        twin::RefuseGpu("it makes or ends a texture");
         return false;
     };
     nn::gfx::g_pBeforeSubmission = [] { twin::RefuseGpu("it submits, waits, signals or presents"); };

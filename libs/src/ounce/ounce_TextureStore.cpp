@@ -115,12 +115,12 @@ void FindHeap(u64 block) {
 }
 
 /// NVN's object in a texture's, whether it is made yet or not
-const NvnTextureObject* GetNvnObject(const ResTexture& texture) {
+const vk::Texture* GetNvnObject(const ResTexture& texture) {
     return static_cast<nn::gfx::TextureObject*>(texture.pTexture)->GetStorage();
 }
 
 /// What the store is asked for: the texture's name and description, for that object
-gpu_asset_key MakeKey(const ResTexture& texture, const NvnTextureObject* pObject, u32 path) {
+gpu_asset_key MakeKey(const ResTexture& texture, const vk::Texture* pObject, u32 path) {
     gpu_asset_key key = {};
     key.tex = pObject;
     key.path = path;

@@ -167,20 +167,6 @@ void TestDisplayFrameAndWindow() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
-            if (pSize) *pSize = 0x1000;
-            if (pAlign) *pAlign = 0x100;
-        }
-        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
-        void TextureFinalize(NvnTextureObject*) override {}
-        void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
-        nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
-        s32 TextureGetWidth(const NvnTextureObject*) override { return 0; }
-        s32 TextureGetHeight(const NvnTextureObject*) override { return 0; }
-        s32 TextureGetDepth(const NvnTextureObject*) override { return 0; }
-        nn::gfx::NvnFormat TextureGetFormat(const NvnTextureObject*) override { return nn::gfx::NvnFormat::None; }
-        nn::gfx::NvnTextureFlags TextureGetFlags(const NvnTextureObject*) override { return nn::gfx::NvnTextureFlags::None; }
-        u64 TextureGetAddress(const NvnTextureObject*) override { return 0; }
         u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override {
             ++s_Log.timestamps;
             return 1000000;
@@ -215,7 +201,7 @@ void TestDisplayFrameAndWindow() {
     using nn::test::gpu::Last;
     NN_TEST_CHECK(Count("event_signal") == 2 && Count("WaitEvent") == 1 && device.GetRecordEvent().GetValue() == 1);
 
-    NvnTextureObject tex0{}, tex1{};
+    vk::Texture tex0{}, tex1{};
     agl::BlitWindow window{};
     window.width = 1920.0f;
     window.height = 1080.0f;

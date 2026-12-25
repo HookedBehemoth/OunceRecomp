@@ -212,7 +212,7 @@ void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap);
 /// The render manager's fields the recording uses
 /// A texture object of the manager's
 struct TextureObject {
-    NvnTextureObject nvnTexture = {};   // +0x00
+    vk::Texture nvnTexture = {};   // +0x00
     s32 references = 0;         // +0x80
     u16 useIndex = 0;           // +0x84: of its UseRecord
 };
@@ -235,7 +235,7 @@ struct RegisteredTexture {
     u32 unk0c = 0;
     const char* pName = nullptr;               // +0x10
     TextureHandle* pHandle = nullptr;          // +0x18
-    const NvnTextureObject* pNvnTexture = nullptr;   // +0x20
+    const vk::Texture* pNvnTexture = nullptr;   // +0x20
 };
 static_assert(NN_OFFSETOF(RegisteredTexture, pHandle) == 0x18);
 static_assert(sizeof(RegisteredTexture) == 0x28);

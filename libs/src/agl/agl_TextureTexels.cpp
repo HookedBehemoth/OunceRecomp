@@ -44,7 +44,7 @@ void SetUpView(vk::TextureView& view, const TexelRegion& region) {
     view.SetLevels(region.level, 1);
 }
 
-const NvnTextureObject* GetNvnTexture(const TextureData& texture) {
+const vk::Texture* GetNvnTexture(const TextureData& texture) {
     return GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
 }
 
@@ -237,10 +237,10 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
     const u32 bufferRows = static_cast<u32>(bufferSize / static_cast<u64>(static_cast<s64>(sourceRegion.width)));
     if (static_cast<s32>(bufferRows) < static_cast<s32>(blockHeight)) return false;
 
-    const NvnTextureObject* pSourceNvn = GetNvnTexture(source);
-    const NvnTextureObject* pNvn = GetNvnTexture(texture);
-    if (NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pSourceNvn), kNotByCpuFlags)) return false;
-    if (NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pNvn), kNotByCpuFlags)) return false;
+    const vk::Texture* pSourceNvn = GetNvnTexture(source);
+    const vk::Texture* pNvn = GetNvnTexture(texture);
+    if (NN_UTIL_HAS_ANY(pSourceNvn->GetFlags(), kNotByCpuFlags)) return false;
+    if (NN_UTIL_HAS_ANY(pNvn->GetFlags(), kNotByCpuFlags)) return false;
 
     vk::TextureView sourceView = {};
     sourceView.SetLevels(sourceRegion.level, 1);

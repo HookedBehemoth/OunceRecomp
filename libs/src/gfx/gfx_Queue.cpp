@@ -55,7 +55,7 @@ void Queue::Finish() {
     gpu_finish();
 }
 
-void Queue::Present(const NvnTextureObject* pTexture, const s32 (&crop)[4]) {
+void Queue::Present(const vk::Texture* pTexture, const s32 (&crop)[4]) {
     BeforeSubmission();
     gpu_queue_present(ToRenderer(m_pNative), reinterpret_cast<const nvn_tex*>(pTexture), crop);
 }

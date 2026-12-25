@@ -9,10 +9,8 @@
 extern "C" {
 #endif
 
-/* texwatch.c */
+/* texwatch.c (what the renderer tells it: rx_nvn.h) */
 int texwatch_on(void);
-void texwatch_created(const void *nvn_texture, uint64_t init_lr);
-void texwatch_released(const void *nvn_texture);
 void texwatch_kernel_write(uint64_t guest, uint64_t n, const char *what);
 void texwatch_frame(void);
 void texwatch_root_set(const char *name, uint64_t value);

@@ -472,44 +472,37 @@ namespace {
 // ---- errors: textures whose texels would come from guest storage (the store, a game patch's upload, the GPU's own writes
 // are the only sources) ----
 constexpr const char* kErrNoRecord = "a texture the game loaded that the store has no record of";
-constexpr const char* kErrPackaged = "a texture with packaged data that the store has no record of";
 std::mutex errors_mu;
 struct ErrorSite {
     const char* reason;
-    uint64_t site0, site1;
+    const char* maker;
     int nvn_format;
     uint32_t width, height;
     int64_t n;
 };
-std::vector<ErrorSite>& errors = *new std::vector<ErrorSite>;   // (by reason, call site and shape; a few)
-/// One texture with no source for its texels: counted by its reason, call site and shape; the first of each logged as an
+std::vector<ErrorSite>& errors = *new std::vector<ErrorSite>;   // (by reason, maker and shape; a few)
+/// One texture with no source for its texels: counted by its reason, maker and shape; the first of each logged as an
 /// error and a strict event
-void texture_error(const nvn_tex* t, const char* reason, const char* why, const uint64_t* site) {
-    const uint64_t s0 = site[0], s1 = site[1];
+void texture_error(const nvn_tex* t, const char* reason, const char* why, const char* maker) {
     {
         std::lock_guard lk(errors_mu);
         for (ErrorSite& e : errors)
-            if (e.reason == reason && e.site0 == s0 && e.site1 == s1 && e.nvn_format == t->d.format && e.width == t->d.width &&
+            if (e.reason == reason && e.maker == maker && e.nvn_format == t->d.format && e.width == t->d.width &&
                 e.height == t->d.height)
                 return void(e.n++);
-        errors.push_back({reason, s0, s1, t->d.format, t->d.width, t->d.height, 1});
+        errors.push_back({reason, maker, t->d.format, t->d.width, t->d.height, 1});
     }
-    logf("direct: ERROR: %s: texture %#llx %ux%ux%u, %u levels, NVN format %#x, target %d, initialized from %llx < %llx: %s", reason,
-         (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target,
-         (unsigned long long)s0, (unsigned long long)s1, why);
-    strict_event(reason, "texture %ux%u NVN format %#x from %llx < %llx: %s", t->d.width, t->d.height, t->d.format,
-                 (unsigned long long)s0, (unsigned long long)s1, why);
+    logf("direct: ERROR: %s: texture %#llx %ux%ux%u, %u levels, NVN format %#x, target %d, made by %s: %s", reason,
+         (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target, maker, why);
+    strict_event(reason, "texture %ux%u NVN format %#x made by %s: %s", t->d.width, t->d.height, t->d.format, maker, why);
 }
 }  // namespace
 
-void image_texture_created(const nvn_tex* t) {
+void image_texture_created(const nvn_tex* t, const char* maker) {
     if (t && t->d.target == NVN_TEXTURE_TARGET_BUFFER) return void(st_buffer_tex.fetch_add(1, std::memory_order_relaxed));
     AssetRef a;
     const bool asset = assets_created(t, a);   // (A-rt: the record its load named, kept for its serial)
-    uint64_t site[2] = {};
-    nvn_texture_site(site);
-    if (asset && !a.rec && !a.plain) texture_error(t, kErrNoRecord, a.why, site);
-    else if (t->packaged && !(asset && a.rec)) texture_error(t, kErrPackaged, "no load of it was tied to a store record", site);
+    if (asset && !a.rec && !a.plain) texture_error(t, kErrNoRecord, a.why, maker);
     std::unique_lock lk(images_mu);
     Image* im = get(t);
     if (!im || im->placeholder) return;
@@ -1131,15 +1124,13 @@ void image_stats(char* out, size_t cap) {
     std::snprintf(out + n, cap > n ? cap - n : 0, "; textures loaded with no data: %lld images, written by rendering %lld, copies %lld, "
                   "texel writes %lld, clears %lld, never %lld", (long long)nd, (long long)nd_bits[0], (long long)nd_bits[1],
                   (long long)nd_bits[2], (long long)nd_bits[3], (long long)nd_never);
-    {   // (textures with no source for their texels, by reason and call site)
+    {   // (textures with no source for their texels, by reason and maker)
         std::lock_guard lk(errors_mu);
         size_t n4 = std::strlen(out);
         n4 += std::snprintf(out + n4, cap > n4 ? cap - n4 : 0, "; textures with no texel source: %zu sites", errors.size());
         for (size_t i = 0; i < errors.size() && i < 24 && n4 < cap; i++) {
             const ErrorSite& e = errors[i];
-            n4 += std::snprintf(out + n4, cap - n4, "%s %s %llx<%llx %ux%u %#x x%lld", i ? "," : ":",
-                                e.reason == kErrNoRecord ? "no record" : "packaged",
-                                (unsigned long long)e.site0, (unsigned long long)e.site1, e.width, e.height, e.nvn_format, (long long)e.n);
+            n4 += std::snprintf(out + n4, cap - n4, "%s no record (%s) %ux%u %#x x%lld", i ? "," : ":", e.maker, e.width, e.height, e.nvn_format, (long long)e.n);
         }
     }
     uint64_t shared_addr = 0;

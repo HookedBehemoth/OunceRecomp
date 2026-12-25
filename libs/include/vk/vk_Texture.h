@@ -1,0 +1,86 @@
+// A texture: a part of a memory pool that the GPU reads, or draws into, as an image.
+#pragma once
+
+#include "nn/types.h"
+#include "nvn/nvn_Enum.h"
+
+namespace nn::gfx {
+struct TextureDesc;
+}  // namespace nn::gfx
+
+namespace vk {
+
+class MemoryPool;
+
+/// What a texture takes of its pool, in bytes
+struct TextureStorageSize {
+    u64 size;   // (0: a format that is not known, which is logged)
+    u64 alignment;
+};
+TextureStorageSize MeasureTexture(const nn::gfx::TextureDesc& desc);
+/// The kind of memory a texture takes of a virtual pool, a number of our own: 0 a buffer texture, 1 any other
+s32 GetStorageClass(const nn::gfx::TextureDesc& desc);
+
+/// A texture in the room the game's classes give NVN's (0x80 bytes: agl keeps its reference count right after). All zero, as
+/// the game clears it, it is none.
+///
+/// Its serial names it for the renderer: one per making, and kept when its storage moves. Any thread may make or end one;
+/// what a list may still use of it is the renderer's to keep
+class Texture {
+public:
+    /// A texture of the description in the pool at the offset (without a pool: at address 0), which the renderer is told of.
+    /// One that the object still holds ends first. The maker is named in the log and in errors: a string that stays. Fatal in a
+    /// pool that has ended, and for the stencil of a depth texture
+    void Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPool, s64 offset, const char* pMaker);
+    /// The same texture in other storage: its serial and its image stay, and so do the views and the descriptors of it. Fatal
+    /// for no texture
+    void Move(const MemoryPool* pPool, s64 offset);
+    /// The end of the texture, if the object holds one. (The serial stays readable: a list may name the object still)
+    void Finalize();
+
+    bool IsInitialized() const { return m_Magic == kMagic && m_Serial != 0; }
+    nvn::TextureTarget GetTarget() const { return static_cast<nvn::TextureTarget>(m_Target); }
+    nvn::Format GetFormat() const { return static_cast<nvn::Format>(m_Format); }
+    nvn::TextureFlags GetFlags() const { return static_cast<nvn::TextureFlags>(m_Flags); }
+    s32 GetWidth() const { return static_cast<s32>(m_Width); }
+    s32 GetHeight() const { return static_cast<s32>(m_Height); }
+    /// (a 3D texture's depth, or an array's layers)
+    s32 GetDepth() const { return static_cast<s32>(m_Depth); }
+    s32 GetLevels() const { return static_cast<s32>(m_Levels); }
+    s32 GetSamples() const { return m_Samples; }
+    u32 GetStride() const { return m_Stride; }
+    u64 GetStorageSize() const { return m_StorageSize; }
+    u64 GetGpuAddress() const { return m_GpuAddress; }
+    u64 GetSerial() const { return m_Serial; }
+
+private:
+    friend struct TextureLayoutAssert;
+    static constexpr u32 kMagic = 0x00584554;   // "TEX"
+
+    void Place(const MemoryPool* pPool, s64 offset);
+
+    u32 m_Magic;
+    s32 m_Target;
+    s32 m_Format;
+    s32 m_Flags;
+    s32 m_Samples;
+    u32 m_Width;
+    u32 m_Height;
+    u32 m_Depth;
+    u32 m_Levels;
+    u32 m_Stride;
+    u32 m_Packing;   // the packaged layout's block height and the swizzle (nvn_texdesc)
+    u8 m_Reserved2c[0xc];
+    u64 m_StorageSize;
+    u8 m_Layout[0x20];   // the rest of nvn_texlayout
+    u64 m_GpuAddress;
+    const MemoryPool* m_pPool;
+    s64 m_Offset;
+    u64 m_Serial;
+};
+static_assert(sizeof(Texture) == 0x80 && alignof(Texture) == 8);
+
+/// Asked before a texture is made or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
+extern bool (*g_pBeforeTextureWork)();
+
+}  // namespace vk

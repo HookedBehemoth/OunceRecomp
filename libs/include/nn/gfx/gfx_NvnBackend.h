@@ -11,6 +11,5 @@ inline NvnDeviceObject* GetNvnDevice(const Device* pDevice) { return pDevice->pN
 
 /// nn::gfx's calls about objects as NVN calls (nvn_Procs.h)
 ResourceBackend& GetNvnResourceBackend();
-void FillNvnTextureBuilder(NvnTextureBuilderObject* pBuilder, const Device* pDevice, const TextureDesc& desc);
 
 }  // namespace nn::gfx

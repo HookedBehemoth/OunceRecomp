@@ -9,17 +9,6 @@
 extern "C" {
 #endif
 
-/* ---- textures (nvn_native.c) ---- */
-/* a memory pool made at gpu (the patches may know which of the game's pools it is) */
-/* 1: a texture's packaged data of this size is not copied into its storage (the back end has its texels) */
-/* a texture initialized: obj its guest object, gpu its storage's address, desc its nvn_texdesc, lr the caller's
-   return address; before the runtime's own record of it */
-void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uint64_t lr);
-/* the same texture after the runtime made its record (an nvn_tex) */
-void game_texture_initialized(const void *nvn_texture);
-/* the texture (an nvn_tex) this thread is moving for the game, whose Finalize and Initialize are one move; NULL */
-const void *game_texture_moving(void);
-
 /* ---- the frame and the window ---- */
 void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */
 void game_frame(void);                                        /* each present (ounce_Presents.cpp) */

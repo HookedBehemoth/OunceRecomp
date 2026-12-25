@@ -9,14 +9,14 @@ void diag_trace_frame(void);
 void diag_walk_frame(void);
 
 /* the textures and descriptors the game makes, whatever makes them */
-extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta;
+int64_t gpu_textures_made(void);   /* (libs/include/vk/gpu_object_api.h) */
 int64_t gpu_texture_registrations(void);   /* (libs/include/vk/gpu_object_api.h) */
 static void textures_log(double frames) {
-    static int64_t last[3];
-    const int64_t now[3] = {nvn_texture_inits, nvn_texture_inits_dta, gpu_texture_registrations()};
-    hos_log("direct textures: a frame: %.2f initialized (%.2f by the dynamic texture allocator), %.2f ids registered",
-            (now[0] - last[0]) / frames, (now[1] - last[1]) / frames, (now[2] - last[2]) / frames);
-    for (int i = 0; i < 3; i++) last[i] = now[i];
+    static int64_t last[2];
+    const int64_t now[2] = {gpu_textures_made(), gpu_texture_registrations()};
+    hos_log("direct textures: a frame: %.2f made, %.2f ids registered",
+            (now[0] - last[0]) / frames, (now[1] - last[1]) / frames);
+    for (int i = 0; i < 2; i++) last[i] = now[i];
 }
 
 /* how often each way of submitting ran so far (libs' agl::g_SubmitCounts: agl_DriverQueuesSubmit.cpp) */

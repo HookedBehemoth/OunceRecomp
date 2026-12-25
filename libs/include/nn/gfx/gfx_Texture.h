@@ -68,62 +68,42 @@ struct TextureViewInfoData {
     static TextureViewInfoData MakeDefault();
 };
 
-/// An NVN texture builder given the info (gfx_texture_builder_set_info): the defaults, the size, the levels, the samples
-/// when more than one, the target, the format, a linear texture's stride, the flags, and the packaged layout when the info
-/// has one (its device is set before)
-GUEST_REPLACE(gfx_texture_builder_set_info) void SetUpTextureBuilder(NvnTextureBuilderObject* pBuilder, const TextureInfoData& info);
-/// The memory a texture of the info takes and its alignment (gfx_texture_storage_size_get): a builder (zeroed) given the
-/// device and the info, then asked
+/// The info as the texture's description (gfx_texture_builder_set_info): the samples when more than one, a linear texture's
+/// stride, and the packaged layout when the info has one
+TextureDesc MakeTextureDesc(const TextureInfoData& info);
+/// The memory a texture of the info takes and its alignment (gfx_texture_storage_size_get)
 GUEST_REPLACE(gfx_texture_storage_size_get) void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice,
                                                                         const TextureInfoData& info);
 
 /// nn::gfx::Texture (TextureImpl<NVN>): the NVNtexture is at +0x10 and m_pNvnTexture points at it.
 class Texture {
 public:
-    /// The NVN texture of the info in the pool's memory at the offset (gfx_texture_initialize): a builder (zeroed) given
-    /// the device, the info (SetUpTextureBuilder) and the storage, then the texture made in the object, initialized.
+    /// The texture of the info in the pool's memory at the offset (gfx_texture_initialize), made in the object, initialized.
     /// (The size goes only to a sparse texture's set-up, f_812c5950, which does nothing.)
     GUEST_REPLACE(gfx_texture_initialize) void Initialize(const Device* pDevice, const TextureInfoData& info,
                                                           const MemoryPool* pPool, s64 offset, u64 size);
-    /// The NVN texture finalized, the object no longer initialized (texdata_finalize_texture; the device is not read)
+    /// The texture ended, the object no longer initialized (texdata_finalize_texture; the device is not read)
     GUEST_REPLACE(texdata_finalize_texture) void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }
-    NvnTextureObject* GetNvnTexture() const { return m_pNvnTexture; }
+    vk::Texture* GetNvnTexture() const { return m_pNvnTexture; }
 
-    NvnTextureTarget GetTarget() const { return GetResourceBackend().TextureGetTarget(m_pNvnTexture); }
-    s32 GetWidth() const { return GetResourceBackend().TextureGetWidth(m_pNvnTexture); }
-    s32 GetHeight() const { return GetResourceBackend().TextureGetHeight(m_pNvnTexture); }
-    s32 GetDepth() const { return GetResourceBackend().TextureGetDepth(m_pNvnTexture); }
-    nvn::Format GetFormat() const { return GetResourceBackend().TextureGetFormat(m_pNvnTexture); }
-    nvn::TextureFlags GetFlags() const { return GetResourceBackend().TextureGetFlags(m_pNvnTexture); }
-    u64 GetAddress() const { return GetResourceBackend().TextureGetAddress(m_pNvnTexture); }
+    NvnTextureTarget GetTarget() const { return m_pNvnTexture->GetTarget(); }
+    s32 GetWidth() const { return m_pNvnTexture->GetWidth(); }
+    s32 GetHeight() const { return m_pNvnTexture->GetHeight(); }
+    s32 GetDepth() const { return m_pNvnTexture->GetDepth(); }
+    nvn::Format GetFormat() const { return m_pNvnTexture->GetFormat(); }
+    nvn::TextureFlags GetFlags() const { return m_pNvnTexture->GetFlags(); }
+    u64 GetAddress() const { return m_pNvnTexture->GetGpuAddress(); }
 
-    static void CalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign,
-                          u64* pZCullSize = nullptr, u32* pFlags = nullptr) {
-        GetResourceBackend().TextureCalcSizes(pDevice, desc, pSize, pAlign, pZCullSize, pFlags);
-    }
-    static bool Init(NvnTextureObject* pNativeTexture, const Device* pDevice, const TextureDesc& desc, vk::MemoryPool* pPool, s64 offset) {
-        return GetResourceBackend().TextureInit(pNativeTexture, pDevice, desc, pPool, offset);
-    }
-    static void Finalize(NvnTextureObject* pNativeTexture) { GetResourceBackend().TextureFinalize(pNativeTexture); }
-    static NvnTextureTarget GetTarget(const NvnTextureObject* pNativeTexture) {
-        return GetResourceBackend().TextureGetTarget(pNativeTexture);
-    }
-    static s32 GetWidth(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetWidth(pNativeTexture); }
-    static s32 GetHeight(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetHeight(pNativeTexture); }
-    static s32 GetDepth(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetDepth(pNativeTexture); }
-    static nvn::Format GetFormat(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetFormat(pNativeTexture); }
-    static nvn::TextureFlags GetFlags(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetFlags(pNativeTexture); }
-    static u64 GetAddress(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetAddress(pNativeTexture); }
     /// The region's texels, tightly packed; the view (null: none) gives the level and the first layer
-    static void WriteTexels(const NvnTextureObject* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels);
-    static void ReadTexels(const NvnTextureObject* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels);
+    static void WriteTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels);
+    static void ReadTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels);
 
 protected:
     u8 m_State = 0;                 // +0x00: 1 once initialized
     u8 m_Flags = 0;                 // +0x01: bit 0 cleared by Initialize
     u8 m_Reserved02[6] = {};        // +0x02
-    NvnTextureObject* m_pNvnTexture = nullptr;  // +0x08: this + 0x10
+    vk::Texture* m_pNvnTexture = nullptr;  // +0x08: this + 0x10
 
     friend struct TextureLayoutAssert;
 };
@@ -138,14 +118,14 @@ public:
     /// The view no longer initialized (NVN's needs no end; texdata_finalize_view; the device is not read)
     GUEST_REPLACE(texdata_finalize_view) void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }
-    const NvnTextureObject* GetNvnTexture() const { return m_pNvnTexture; }
+    const vk::Texture* GetNvnTexture() const { return m_pNvnTexture; }
     vk::TextureView* GetNativeView() const { return m_pNativeView; }
 
 protected:
     u8 m_State = 0;                       // +0x00
     u8 m_Flags = 0;                       // +0x01
     u8 m_Reserved02[6] = {};              // +0x02
-    const NvnTextureObject* m_pNvnTexture = nullptr;  // +0x08: the viewed Texture's NVNtexture
+    const vk::Texture* m_pNvnTexture = nullptr;  // +0x08: the viewed Texture's NVNtexture
     vk::TextureView* m_pNativeView = nullptr;    // +0x10: this + 0x18
 
     friend struct TextureLayoutAssert;
@@ -154,7 +134,7 @@ protected:
 /// A Texture with NVN's object in it
 class TextureObject : public Texture {
 public:
-    NvnTextureObject* GetStorage() { return &m_Storage.object; }
+    vk::Texture* GetStorage() { return &m_Storage.object; }
     void SetInitialized() {
         m_pNvnTexture = &m_Storage.object;
         m_Flags = static_cast<u8>(m_Flags & ~1u);
@@ -168,7 +148,7 @@ public:
 private:
     /// NVN's texture in the game's 0xc8 bytes
     union Storage {
-        NvnTextureObject object;
+        vk::Texture object;
         u8 bytes[0xc8] = {};
     } m_Storage;   // +0x10
 };
@@ -178,7 +158,7 @@ static_assert(sizeof(TextureObject) == 0xd8);
 class TextureViewObject : public TextureView {
 public:
     vk::TextureView* GetStorage() { return &m_Storage.object; }
-    void SetInitialized(const NvnTextureObject* pNvnTexture) {
+    void SetInitialized(const vk::Texture* pNvnTexture) {
         m_pNvnTexture = pNvnTexture;
         m_pNativeView = &m_Storage.object;
         m_Flags = static_cast<u8>(m_Flags & ~1u);
@@ -230,7 +210,7 @@ static_assert(sizeof(SamplerImpl) == 0x50);
 
 /// The descriptors: from now on a handle with the id is this texture (through the view, or whole), or this sampler, which is
 /// copied. The caller orders two registrations of one id (agl: the device's texturePoolMutex, samplerPoolMutex)
-void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const vk::TextureView* pView);
+void RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView);
 void RegisterSampler(s32 id, const SamplerState& sampler);
 /// The number shaders take for a texture with a sampler, and for an image: the ids (none for texture 0)
 constexpr DescriptorHandle GetTextureHandle(s32 textureId, s32 samplerId) {

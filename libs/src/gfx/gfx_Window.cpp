@@ -6,7 +6,7 @@
 
 namespace nn::gfx {
 
-Window::Window(s32 textureCount, NvnTextureObject* const* ppTextures) : m_TextureCount(textureCount), m_ActiveCount(textureCount) {
+Window::Window(s32 textureCount, vk::Texture* const* ppTextures) : m_TextureCount(textureCount), m_ActiveCount(textureCount) {
     if (textureCount < 2 || textureCount > MaxTextureCount) engine::Fatal("gfx: a window of fewer than 2 or more than 4 textures");
     for (s32 i = 0; i < textureCount; ++i) m_pTextures[i] = ppTextures[i];
 }

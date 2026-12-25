@@ -154,7 +154,7 @@ void PlaceContainer(TexData& texture, u64 block, TexturePoolContext& pool) {
 }
 
 void FinalizeTexture(nn::gfx::Texture& texture) {
-    nn::gfx::Texture::Finalize(texture.GetNvnTexture());
+    texture.GetNvnTexture()->Finalize();
     static_cast<nn::gfx::TextureObject&>(texture).SetFinalized();
 }
 
@@ -214,15 +214,18 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         // the same object and id over the new memory
         GraphicsDevice& device = GetGraphicsDevice();
         auto& view = *const_cast<nn::gfx::TextureView*>(data.texture.pView);
-        SetTextureMoving(view.GetNvnTexture());   // DEVIATION(texture-host-events)
         nn::os::LockMutex(&device.texturePoolMutex);
-        FinalizeTexture(*data.texture.pTexture);
-        data.texture.pTexture->Initialize(GetDevice(), data.texture.info, pool.GetGfxPool(),
-                                          data.texture.pContainer->memoryPoolOffsetBase, data.texture.imageSize);
+        nn::gfx::Texture& texture = *data.texture.pTexture;
+        const s64 offset = data.texture.pContainer->memoryPoolOffsetBase;
+        if (IsImageKeptByMove()) {   // DEVIATION(texture-host-events)
+            texture.GetNvnTexture()->Move(pool.GetGfxPool()->GetHandle(), offset);
+        } else {
+            FinalizeTexture(texture);
+            texture.Initialize(GetDevice(), data.texture.info, pool.GetGfxPool(), offset, data.texture.imageSize);
+        }
         nn::gfx::RegisterTexture(static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
                                  view.GetNativeView());
         nn::os::UnlockMutex(&device.texturePoolMutex);
-        SetTextureMoving(nullptr);
     }
     for (TextureListener* pListener : data.listeners) pListener->pUser->Notify(data.texture, pListener->pArg);
 }

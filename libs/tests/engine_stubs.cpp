@@ -72,7 +72,7 @@ namespace agl {
 __attribute__((weak)) bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
 __attribute__((weak)) void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
 __attribute__((weak)) void OnTextureRebind(TextureDataUnit&, const TexData&) {}
-__attribute__((weak)) void SetTextureMoving(const void*) {}
+__attribute__((weak)) bool IsImageKeptByMove() { return true; }
 __attribute__((weak)) void OnTextureCached(TextureDataUnit&, bool) {}
 __attribute__((weak)) void OnTextureDestroyed(TextureDataUnit&) {}
 __attribute__((weak)) u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }

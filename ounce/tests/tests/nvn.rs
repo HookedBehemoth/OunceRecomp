@@ -74,17 +74,3 @@ fn guest_ranges() {
                     &["-std=gnu11", "-O1", "-fno-strict-aliasing", &inc("libs/include/vk"), &inc("runtime")], &[]);
     run(&mut clean(&exe));
 }
-
-/// nvnTextureBuilderSetSwizzle with no builder (the ocarina note sheet's first build passed 0, and the setter wrote
-/// guest 0x5c) uses a zeroed scratch builder and logs once; a real builder keeps its swizzle and logs nothing.
-#[test]
-fn tex_builder_guard() {
-    let s = read("runtime/nvn_native.c");
-    let fx = fixture("nvn_tex_builder_guard_test.c")
-        .replace("@GUARD@", block(&s, "static nvn_tex_builder *tb_or_scratch(void *p, uint64_t lr)"))
-        .replace("@TB@", "#define TB(p) tb_or_scratch((p), c->x[30])")
-        .replace("@SWIZZLE@", block(&s, "NV(nvnTextureBuilderSetSwizzle)"));
-    let t = Tmp::new("nvn-tex-builder");
-    let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-fno-strict-aliasing"], &[]);
-    run(&mut clean(&exe));
-}

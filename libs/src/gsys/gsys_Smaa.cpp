@@ -27,7 +27,7 @@ constexpr s32 kEdgeBlock = 4;               // the edge texture has a texel for 
 
 /// A texture with the id it is registered under
 struct Texture {
-    const NvnTextureObject* pNvn = nullptr;
+    const vk::Texture* pNvn = nullptr;
     s32 id = 0;
 };
 
@@ -69,9 +69,9 @@ struct Constants {
 };
 static_assert(sizeof(Constants) == 0x74);
 
-void SetSize(f32 (&texel)[2], f32 (&size)[2], const NvnTextureObject* pNvnTexture) {
-    size[0] = static_cast<f32>(nn::gfx::Texture::GetWidth(pNvnTexture));
-    size[1] = static_cast<f32>(nn::gfx::Texture::GetHeight(pNvnTexture));
+void SetSize(f32 (&texel)[2], f32 (&size)[2], const vk::Texture* pNvnTexture) {
+    size[0] = static_cast<f32>(pNvnTexture->GetWidth());
+    size[1] = static_cast<f32>(pNvnTexture->GetHeight());
     texel[0] = 1.0f / size[0];
     texel[1] = 1.0f / size[1];
 }
@@ -142,7 +142,7 @@ void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments,
     const nn::gfx::DescriptorHandle outputImage = nn::gfx::GetImageHandle(arguments.outputImage);
 
     ClearTextures(pCmd, arguments);
-    const nn::gfx::NvnFormat outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
+    const nn::gfx::NvnFormat outputFormat = arguments.output.pNvn->GetFormat();
     const Constants constants = MakeConstants(arguments, outputFormat);
     cmd.PushComputeConstants(0, sizeof(constants), &constants);
     const nn::gfx::DescriptorHandle images[] = {edgeImage, weightsImage, outputImage};
@@ -186,7 +186,7 @@ void Free(agl::DynamicTexture& texture) {
 }
 
 /// The texture registered again, as 32-bit words
-s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaShared& ids) {
+s32 RegisterWords(const vk::Texture* pNvnTexture, SmaaShared& ids) {
     const s32 id = ids.Take();
     vk::TextureView view = {};
     view.SetFormat(nn::gfx::NvnFormat::R32ui);
@@ -285,7 +285,7 @@ void SmaaRenderer::Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Siz
     const Size listSize = {static_cast<s32>(kListWidth), static_cast<s32>((arguments.list.size + kListRowSize - 1) / kListRowSize)};
     agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, agl::TextureFormat::R8_G8_B8_A8_Unorm, listSize,
                                          agl::DynamicTextureDescFlag::NotVirtual);
-    arguments.list.address = nn::gfx::Texture::GetAddress(GetTexture(list).pNvn);
+    arguments.list.address = GetTexture(list).pNvn->GetGpuAddress();
 
     RunCompute(holder.pCommands, arguments, GetNetwork());
     Free(list);

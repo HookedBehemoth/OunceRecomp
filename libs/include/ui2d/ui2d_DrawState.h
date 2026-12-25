@@ -16,7 +16,7 @@ struct CaptureTexture;
 struct ColorView {
     u8 state = 0;
     u8 reserved01[7] = {};
-    const NvnTextureObject* pNvnTexture = nullptr;           // +0x08
+    const vk::Texture* pNvnTexture = nullptr;           // +0x08
     const vk::TextureView* pNativeView = nullptr;   // +0x10
 };
 static_assert(sizeof(ColorView) == 0x18);
@@ -179,8 +179,8 @@ private:
 };
 
 /// Copies pixels between textures
-void CopyTexture(NvnCommandBufferObject* pNvnCommands, const NvnTextureObject* pToTexture, const CopyRegion& to,
-                 const NvnTextureObject* pFromTexture, const CopyRegion& from);
+void CopyTexture(NvnCommandBufferObject* pNvnCommands, const vk::Texture* pToTexture, const CopyRegion& to,
+                 const vk::Texture* pFromTexture, const CopyRegion& from);
 /// The whole view is cleared
 void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, const f32 color[4]);
 /// The rectangle as it stands in the viewport; isYDown: of a target whose first row is the top

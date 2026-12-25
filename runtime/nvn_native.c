@@ -1,23 +1,19 @@
 /* The native NVN layer's API: the game's NVN calls are answered here, in place of the console's driver. See
    libs/include/vk/rx_nvn.h for the design.
 
-   - Objects with semantics (device, memory pools, buffers, textures, samplers, descriptor pools)
-     are implemented as NVN defines them, in place in the game's object memory.
-   - Command buffers, queues, syncs, events and the window are not here: libs has its own over the renderer (nn::gfx:
-     CommandBuffer, Queue, Sync, Event, Window). A proc of theirs the game calls by pointer is one not implemented.
+   - What is left is the device. Every other object is libs' own (nn::gfx, vk::MemoryPool, vk::Buffer, vk::Texture,
+     vk::TextureView). A proc of theirs the game calls by pointer is one not implemented.
    - A function no game has been seen calling stops the game with its name when called (no silent wrong result).
 
    Calls come from lifted code: arguments are in the guest registers (x0-x7, floats in v0-v7), pointers are guest
    addresses. Adapted from the MIT-licensed NVN layer of d2r-mobile / MacNativeGames (jhaizhou), on Metal: its
    semantics and findings; simplified here where noted.
 
-   NVN2 (the Switch 2's): its driver's device limits, GPU addresses over the 64-bit guest window (identity below 1 TB, virtual pools above), and NVN2's
-   own procs (program builders, native images, sparse tile layouts, recording modes). The SDK's exports reach the
+   NVN2 (the Switch 2's): its driver's device limits. The SDK's exports reach the
    same functions as the proc table (nvn2_dispatch). */
 #include "hos.h"
 #include "rx_nvn.h"
 #include "hos_ledger.h"
-#include "game_hooks.h"
 #include "renderer.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -36,20 +32,10 @@ static void *gw(uint64_t a, uint64_t n) {
     return p;
 }
 #define P(i) ((void *)(c->x[i] ? gw(c->x[i], NVN_OBJ_MIN) : NULL))   /* host pointer of a guest pointer argument */
-#define PN(i, n) ((void *)(c->x[i] ? gw(c->x[i], (n)) : NULL))     /* the same for an array of n bytes */
 #define I(i) ((int)c->x[i])
 #define U32(i) ((uint32_t)c->x[i])
 #define U64(i) (c->x[i])
-#define B(i) ((int)(c->x[i] & 0xff))                   /* NVNboolean: callers do not extend it */
-static float fl(const Ctx *c, int i) { float f; memcpy(&f, &c->vreg[i][0], 4); return f; }
-#define F(i) fl(c, i)                                  /* the i-th float argument (v0-v7) */
-static void retf(Ctx *c, float f) { memset(c->vreg[0], 0, 16); memcpy(&c->vreg[0][0], &f, 4); }
-static uint64_t h2g(const void *p) { return (uint64_t)(uintptr_t)p; }
-static void *g2h(uint64_t a) { return a ? gw(a, NVN_OBJ_MIN) : NULL; }
-#define RETP(p) RET(h2g(p))
 
-static int nvn_log_on(void) { static int v = -1; if (v < 0) v = setting_bool(SET_NVN_LOG_OBJECTS); return v; }
-#define OLOG(...) do { if (nvn_log_on()) hos_log("nvn: " __VA_ARGS__); } while (0)
 static void die(const char *fmt, ...) {
     char b[512];
     va_list a;
@@ -59,13 +45,6 @@ static void die(const char *fmt, ...) {
     hos_fatal(NULL, "native NVN: %s", b);
 }
 
-/* ---- serials, GPU addresses, virtual pools ---- */
-static volatile int64_t serials;
-static uint64_t new_serial(void) { return (uint64_t)os_atomic_inc(&serials); }
-
-#define VBASE 0x10000000000ull               /* virtual pools' GPU addresses start at 1 TB: past the 512 GB guest window */
-/* A virtual pool exists only as render-target storage (the images role): its GPU range is an address space
-   the textures' images are keyed by, with no page table and no guest memory behind it. Nothing reads or writes it. */
 /* ---- device ---- */
 static volatile int32_t depth_minus_w = 1;   /* (OoT's mode from the start: the shaders prepared before the game made its device were
                                             translated without the depth conversion, and the menu's text and logo fell outside the depth range
@@ -75,7 +54,6 @@ uint64_t nvn_native_proc(const char *name);
 
 NV(nvnDeviceBuilderSetDefaults) { memset(P(0), 0, sizeof(nvn_dev_builder)); }
 NV(nvnDeviceBuilderSetFlags) { ((nvn_dev_builder *)P(0))->flags = U32(1); }
-static void release_list_cb(void *list);
 NV(nvnDeviceInitialize) {
     nvn_dev *o = (nvn_dev *)P(0);
     memset(o, 0, sizeof *o);
@@ -160,126 +138,6 @@ NV(nvnDeviceSetDebugLabel) {}
 NV(nvnDeviceIsExternalDebuggerAttached) { RET(0); }
 NV(nvnDeviceSetIntermediateShaderCache) {}
 
-/* ---- textures ---- */
-/* (runtime) A texture builder of no address: a scratch one instead, said once. The game passed 0 after a long freeze (the
-   ocarina note sheet's first build, combat in Hyrule Field) and nvnTextureBuilderSetSwizzle read A64_MEM + 0x5c (issue 500);
-   a builder set up wrongly is a missing texture, not a crash. As PR 510 for memory pools. */
-static nvn_tex_builder *tb_or_scratch(void *p, uint64_t lr) {
-    static nvn_tex_builder scratch;
-    if (p) return (nvn_tex_builder *)p;
-    static volatile int32_t told;
-    if (os_atomic_inc(&told) <= 4) hos_log("nvn: a texture builder of no address (lr %#llx): a scratch one", (unsigned long long)lr);
-    memset(&scratch, 0, sizeof scratch);
-    return &scratch;
-}
-#define TB(p) tb_or_scratch((p), c->x[30])
-#define CTB(p) ((const nvn_tex_builder *)tb_or_scratch((p), c->x[30]))
-#define TX(p) ((nvn_tex *)(p))
-#define CTX(p) ((const nvn_tex *)(p))
-NV(nvnTextureBuilderSetDefaults) {
-    nvn_tex_builder *b = TB(P(0));
-    void *dev = b->dev;
-    memset(b, 0, sizeof *b);
-    b->dev = dev;
-    b->d.swizzle_r = 2, b->d.swizzle_g = 3, b->d.swizzle_b = 4, b->d.swizzle_a = 5;
-    b->d.target = NVN_TEXTURE_TARGET_2D;
-    b->d.width = b->d.height = b->d.depth = b->d.levels = 1;
-}
-NV(nvnTextureBuilderSetDevice) { TB(P(0))->dev = P(1); }
-NV(nvnTextureBuilderSetFlags) { TB(P(0))->d.flags = I(1); }
-NV(nvnTextureBuilderSetTarget) { TB(P(0))->d.target = I(1); }
-NV(nvnTextureBuilderSetWidth) { TB(P(0))->d.width = U32(1); }
-NV(nvnTextureBuilderSetHeight) { TB(P(0))->d.height = U32(1); }
-NV(nvnTextureBuilderSetDepth) { TB(P(0))->d.depth = U32(1); }
-NV(nvnTextureBuilderSetSize1D) { nvn_tex_builder *b = TB(P(0)); b->d.width = U32(1); b->d.height = b->d.depth = 1; }
-NV(nvnTextureBuilderSetSize2D) {
-    nvn_tex_builder *b = TB(P(0));
-    b->d.width = U32(1), b->d.height = U32(2), b->d.depth = 1;
-    {   /* (runtime) nvn.log_sizes: who asks for the picture's sizes (the output and the scene: for wider screens) */
-        static int on = -1;
-        static volatile int32_t left = 24;
-        if (on < 0) on = setting_bool(SET_NVN_LOG_SIZES);
-        const uint32_t w = U32(1);
-        if (on && (w == 2560 || w == 2048 || w == 1536 || w == 3840 || w == 1920) && os_atomic_dec(&left) >= 0) {
-            void hos_backtrace(void);
-            hos_log("nvn: texture size %ux%u (lr %#llx)", w, U32(2), (unsigned long long)c->x[30]);
-            hos_backtrace();
-        }
-    }
-}
-NV(nvnTextureBuilderSetSize3D) { nvn_tex_builder *b = TB(P(0)); b->d.width = U32(1); b->d.height = U32(2); b->d.depth = U32(3); }
-NV(nvnTextureBuilderSetLevels) { TB(P(0))->d.levels = U32(1); }
-NV(nvnTextureBuilderSetFormat) { TB(P(0))->d.format = I(1); }
-NV(nvnTextureBuilderSetDepthStencilMode) {
-    if (I(1) != NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH) die("stencil-plane texture sampling");
-}
-NV(nvnTextureBuilderSetSwizzle) {
-    nvn_tex_builder *b = TB(P(0));
-    for (int i = 1; i <= 4; i++) if (U32(i) > 5) die("texture swizzle %u", U32(i));
-    b->d.swizzle_r = U32(1), b->d.swizzle_g = U32(2), b->d.swizzle_b = U32(3), b->d.swizzle_a = U32(4);
-}
-NV(nvnTextureBuilderSetSamples) { TB(P(0))->d.samples = I(1); }
-NV(nvnTextureBuilderSetStride) { TB(P(0))->d.stride = (uint32_t)U64(1); }
-NV(nvnTextureBuilderSetStorage) { TB(P(0))->pool = (nvn_pool *)P(1); TB(P(0))->off = (int64_t)U64(2); }
-NV(nvnTextureBuilderSetPackagedTextureLayout) {
-    nvn_tex_builder *b = TB(P(0));
-    const NVNpackagedTextureLayout *l = (const NVNpackagedTextureLayout *)P(1);
-    b->has_layout = l != NULL;
-    if (l) memcpy(b->layout, l->layout, 8);
-    b->d.pkg_block_h = l ? l->layout[0] + 1 : 0;
-}
-NV(nvnTextureBuilderSetPackagedTextureData) { TB(P(0))->pkg_data = U64(1); }
-NV(nvnTextureBuilderGetPackagedTextureData) { RET(CTB(P(0))->pkg_data); }
-/* storage classes are opaque identifiers here: 0 buffer textures, 1 the rest (not a Tegra memory kind) */
-static int storage_class(const nvn_texdesc *d) { return d->target == NVN_TEXTURE_TARGET_BUFFER ? 0 : 1; }
-NV(nvnTextureBuilderGetStorageClass) { RET(storage_class(&CTB(P(0))->d)); }
-NV(nvnTextureBuilderGetFlags) { RET((uint32_t)CTB(P(0))->d.flags); }
-/* (runtime, issues 284 and 287) A size or alignment asked of no builder: the game passed 0 here while a scene loaded (thread
-   OptimizeChangeBanc, entering Castle Town), and the format read at +4 of it crashed the game. Size 0 then, and who asked, once */
-static int no_builder(Ctx *c, const char *what) {
-    if (c->x[0]) return 0;
-    static int told;
-    if (told++ < 4) hos_log("nvn: %s of no texture builder (lr %#llx): 0", what, (unsigned long long)c->x[30]);
-    return 1;
-}
-NV(nvnTextureBuilderGetStorageSize) {
-    if (no_builder(c, "storage size")) { RET(0); return; }
-    nvn_texlayout L;
-    nvn_tex_layout(&CTB(P(0))->d, &L);
-    if (!L.bpb) hos_log("nvn: texture format %#x unknown: storage size 0", CTB(P(0))->d.format);
-    RET(L.size);
-}
-NV(nvnTextureBuilderGetStorageAlignment) {
-    if (no_builder(c, "storage alignment")) { RET(512); return; }
-    nvn_texlayout L;
-    nvn_tex_layout(&CTB(P(0))->d, &L);
-    RET(L.align);
-}
-NV(nvnTextureBuilderGetZCullStorageSize) { RET(0); }   /* no ZCull: nothing to store */
-NV(nvnTextureBuilderGetTarget) { RET((uint32_t)CTB(P(0))->d.target); }
-NV(nvnTextureBuilderGetWidth) { RET(CTB(P(0))->d.width); }
-NV(nvnTextureBuilderGetHeight) { RET(CTB(P(0))->d.height); }
-NV(nvnTextureBuilderGetDepth) { RET(CTB(P(0))->d.depth); }
-NV(nvnTextureBuilderGetLevels) { RET(CTB(P(0))->d.levels); }
-NV(nvnTextureBuilderGetFormat) { RET((uint32_t)CTB(P(0))->d.format); }
-NV(nvnTextureBuilderGetSamples) { RET((uint32_t)CTB(P(0))->d.samples); }
-NV(nvnTextureBuilderGetStride) { RET(CTB(P(0))->d.stride); }
-NV(nvnTextureBuilderGetMemoryOffset) { RET((uint64_t)CTB(P(0))->off); }
-void hos_watch_guest_writes(const uint8_t *data, uint64_t size);   /* (below) */
-volatile int64_t nvn_texture_inits;   /* (texture initializations, for the patches' logs) */
-extern volatile int64_t hos_present_count;
-/* nvn.log_tex=<w>x<h> (debugging): each initialization and finalize of a texture that size, with its caller */
-static int log_tex(const nvn_tex *o) {
-    static int on = -1;
-    static unsigned lw, lh;
-    if (on < 0) on = sscanf(setting_str(SET_NVN_LOG_TEX), "%ux%u", &lw, &lh) == 2;
-    return on && o->d.width == lw && o->d.height == lh;
-}
-static _Thread_local uint64_t tl_moved_serial;   /* (the serial a texture moved by compaction keeps) */
-/* (the back end, at the texture's creation on this thread) the guest's call of nvnTextureInitialize: its return address
-   and its caller's */
-static _Thread_local uint64_t tl_init_site[2];
-void nvn_texture_site(uint64_t out[2]) { out[0] = tl_init_site[0], out[1] = tl_init_site[1]; }
 /* (debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up the x29 chain */
 int nvn_guest_frames(uint64_t *out, int n) {
     Ctx *c = hos_ctx();
@@ -295,101 +153,8 @@ int nvn_guest_frames(uint64_t *out, int n) {
     }
     return k;
 }
-NV(nvnTextureInitialize, reads(x29, "the caller's frame: its return address names the texture's creator")) {
-    os_atomic_inc(&nvn_texture_inits);
-    const nvn_tex_builder *b = CTB(P(1));
-    game_texture_initializing(c->x[0], b->pool ? nvn_pool_gpu(b->pool) + (uint64_t)b->off : 0, &b->d, c->x[30]);
-    nvn_tex *o = TX(P(0));
-    if (o->magic == NVN_MAGIC('T', 'E', 'X', 0) && o->serial) {   /* initialised again without Finalize */
-        texwatch_released(o);
-        rx_nvn_texture_released(o);
-    }
-    memset(o, 0, sizeof *o);
-    o->magic = NVN_MAGIC('T', 'E', 'X', 0);
-    o->d = b->d;
-    o->pool = b->pool;
-    o->off = b->off;
-    o->has_layout = b->has_layout;
-    memcpy(o->layout, b->layout, 8);
-    nvn_tex_layout(&o->d, &o->L);
-    o->gpu = b->pool ? nvn_pool_gpu(b->pool) + (uint64_t)b->off : 0;
-    o->packaged = b->pkg_data != 0;   /* (never copied into the storage: the back end takes its texels from the store) */
-    tl_init_site[0] = c->x[30];
-    tl_init_site[1] = c->x[29] && !(c->x[29] & 7) && hos_mapped_range(GP(c->x[29] + 8), 8) ? G64(c->x[29] + 8) : 0;
-    const int moved = tl_moved_serial && o == game_texture_moving();   /* (the second half of a move) */
-    o->serial = moved ? tl_moved_serial : new_serial();
-    tl_moved_serial = 0;
-    if (!moved) rx_nvn_texture_created(o);
-    game_texture_initialized(o);
-    texwatch_created(o, c->x[30]);   /* (debug.texwatch, diagnosis) */
-    {   /* nvn.watch_tex_size=<w>x<h> (debugging): who writes the storage of textures that size (a page watch, with call
-           stacks: hos_watch_guest_writes), for writes the dirty tracking misses */
-        static int on = -1;
-        static unsigned ww, wh;
-        if (on < 0) on = sscanf(setting_str(SET_NVN_WATCH_TEX_SIZE), "%ux%u", &ww, &wh) == 2;
-        if (on && o->d.width == ww && o->d.height == wh && o->gpu && o->gpu < VBASE) {
-            uint8_t *h = nvn_gpu_host(o->gpu);
-            if (h) hos_watch_guest_writes(h, o->L.size);
-        }
-        static uint64_t at = 1;   /* nvn.watch_tex_at=<hex>: the texture at that address only */
-        if (at == 1) at = strtoull(setting_str(SET_NVN_WATCH_TEX_AT), NULL, 16);
-        if (at && o->gpu == at && o->gpu < VBASE) {
-            uint8_t *h = nvn_gpu_host(o->gpu);
-            if (h) hos_watch_guest_writes(h, o->L.size);
-        }
-    }
-    if (log_tex(o))
-        hos_log("nvn: texture %#llx initialized: %ux%ux%u levels %u format %#x target %d at %#llx (pool %#llx + %#llx), serial %llu, "
-                "lr %#llx, present %lld", (unsigned long long)c->x[0], o->d.width, o->d.height, o->d.depth, o->d.levels, o->d.format,
-                o->d.target, (unsigned long long)o->gpu, (unsigned long long)(b->pool ? nvn_pool_gpu(b->pool) : 0),
-                (unsigned long long)o->off, (unsigned long long)o->serial, (unsigned long long)c->x[30], (long long)hos_present_count);
-    OLOG("texture %ux%ux%u levels %u format %#x target %d flags %#x at %#llx size %#llx", o->d.width, o->d.height,
-         o->d.depth, o->d.levels, o->d.format, o->d.target, o->d.flags, (unsigned long long)o->gpu,
-         (unsigned long long)o->L.size);
-    RET(1);
-}
-NV(nvnTextureFinalize) {
-    nvn_tex *o = TX(P(0));
-    if (o == game_texture_moving() && o->magic == NVN_MAGIC('T', 'E', 'X', 0)) {
-        /* a compaction move (texdata.c): the back end keeps the texture's image and registration; the
-           initialization that follows over the new storage keeps its serial */
-        tl_moved_serial = o->serial;
-        o->magic = 0;
-        return;
-    }
-    if (o->magic == NVN_MAGIC('T', 'E', 'X', 0) && log_tex(o))
-        hos_log("nvn: texture %#llx finalized: %ux%u at %#llx, serial %llu, lr %#llx, present %lld", (unsigned long long)c->x[0],
-                o->d.width, o->d.height, (unsigned long long)o->gpu, (unsigned long long)o->serial, (unsigned long long)c->x[30],
-                (long long)hos_present_count);
-    texwatch_released(o);
-    rx_nvn_texture_released(o);
-    o->magic = 0;
-}
-NV(nvnTextureGetStorageClass) { RET(storage_class(&CTX(P(0))->d)); }
-NV(nvnTextureGetFlags) { RET((uint32_t)CTX(P(0))->d.flags); }
-NV(nvnTextureGetWidth) { RET(CTX(P(0))->d.width); }
-NV(nvnTextureGetHeight) { RET(CTX(P(0))->d.height); }
-NV(nvnTextureGetDepth) { RET(CTX(P(0))->d.depth); }
-NV(nvnTextureGetLevels) { RET(CTX(P(0))->d.levels); }
-NV(nvnTextureGetFormat) { RET((uint32_t)CTX(P(0))->d.format); }
-NV(nvnTextureGetSamples) { RET((uint32_t)CTX(P(0))->d.samples); }
-NV(nvnTextureGetTarget) { RET((uint32_t)CTX(P(0))->d.target); }
-NV(nvnTextureGetStride) { RET(CTX(P(0))->d.stride); }
-NV(nvnTextureGetStorageSize) { RET(CTX(P(0))->L.size); }
-NV(nvnTextureGetZCullStorageSize) { RET(0); }
-NV(nvnTextureGetTextureAddress) { RET(CTX(P(0))->gpu); }
-NV(nvnTextureGetMemoryOffset) { RET((uint64_t)CTX(P(0))->off); }
-NV(nvnTextureGetDebugID) { RET(CTX(P(0))->serial); }
-NV(nvnTextureSetDebugLabel) {}
-NV(nvnTextureGetSwizzle) {
-    const nvn_texdesc *d = &CTX(P(0))->d;
-    *(int *)P(1) = d->swizzle_r, *(int *)P(2) = d->swizzle_g, *(int *)P(3) = d->swizzle_b, *(int *)P(4) = d->swizzle_a;
-}
-NV(nvnTextureCompare) {
-    const nvn_tex *x = CTX(P(0)), *y = CTX(P(1));
-    RET(!memcmp(&x->d, &y->d, sizeof x->d) && x->gpu == y->gpu);
-}
-NV(nvnTextureGetRawStorageClass) { RET(1); }   /* (no prototype; callers compare it with 1) */
+
+/* ---- texel sources watched ---- */
 /* nvn.watch_texels=<w>x<h> (debugging): after each WriteTexels into a texture that size its source buffer's pages are made read-only, and the
    next write to them is logged with the writer's call stack (f_XXXXXXXX frames are guest code), then allowed */
 static uintptr_t wts_lo[16], wts_hi[16];
@@ -455,121 +220,6 @@ void nvn_watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t siz
     os_mem_protect((void *)lo, hi - lo, OS_PROT_R);
     hos_log("nvn: watching WriteTexels source %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
 }
-/* ---- NVN2: what the Switch 2's NVN adds ---- */
-
-/* Native images: the graphics system's display buffers (nn::gs), which the game's window textures are made from,
-   and the images a system service hands out by handle (nn::chat's camera videos, nn_applet.c). The graphics system
-   gives no handles (nn::gs, libs/src/gs), so a native image is a linear texture in memory of its own: of the size its
-   service gave its handle (nvn_native_image_size), else of the display's, NVN_WINDOW_W x NVN_WINDOW_H; the replay
-   presents a display one like any window texture. Builder: {device, format, permission, handle}. */
-#define NVN_WINDOW_W 1920
-#define NVN_WINDOW_H 1080
-static struct { uint64_t handle; int32_t w, h; } image_sizes[256];
-static int nimage_sizes;
-static os_mutex image_sizes_lock = OS_MUTEX_INIT;
-void nvn_native_image_size(uint64_t handle, int w, int h) {
-    os_mutex_lock(&image_sizes_lock);
-    int k = 0;
-    while (k < nimage_sizes && image_sizes[k].handle != handle) k++;
-    if (k == nimage_sizes) {
-        if (k == (int)(sizeof image_sizes / sizeof image_sizes[0])) hos_fatal_lr(0, "nvn: more than %d sized native images", k);
-        nimage_sizes++;
-    }
-    image_sizes[k].handle = handle, image_sizes[k].w = w, image_sizes[k].h = h;
-    os_mutex_unlock(&image_sizes_lock);
-}
-typedef struct { void *dev; int32_t format, permission; uint64_t handle; } nvn_native_image_builder;
-typedef struct { uint32_t magic; int32_t format, width, height; uint64_t storage, size; } nvn_native_image;
-NV(nvnNativeImageBuilderSetDefaults) {
-    nvn_native_image_builder *b = (nvn_native_image_builder *)P(0);
-    void *dev = b->dev;
-    memset(b, 0, sizeof *b);
-    b->dev = dev;
-    b->format = NVN_FORMAT_RGBA8;
-}
-NV(nvnNativeImageBuilderSetDevice) { ((nvn_native_image_builder *)P(0))->dev = P(1); }
-NV(nvnNativeImageBuilderSetFormat) { ((nvn_native_image_builder *)P(0))->format = I(1); }
-NV(nvnNativeImageBuilderSetMemoryPermission) { ((nvn_native_image_builder *)P(0))->permission = I(1); }
-NV(nvnNativeImageBuilderSetNativeImageHandle) { ((nvn_native_image_builder *)P(0))->handle = U64(1); }
-NV(nvnNativeImageBuilderGetDevice) { RETP(((const nvn_native_image_builder *)P(0))->dev); }
-NV(nvnNativeImageBuilderGetFormat) { RET((uint32_t)((const nvn_native_image_builder *)P(0))->format); }
-NV(nvnNativeImageBuilderGetMemoryPermission) { RET((uint32_t)((const nvn_native_image_builder *)P(0))->permission); }
-NV(nvnNativeImageBuilderGetNativeImageHandle) { RET(((const nvn_native_image_builder *)P(0))->handle); }
-NV(nvnNativeImageInitialize) {
-    const nvn_native_image_builder *b = (const nvn_native_image_builder *)P(1);
-    nvn_native_image *o = (nvn_native_image *)P(0);
-    uint64_t hos_region_alloc(uint64_t size, uint64_t align);   /* guest/hos_guest.h */
-    memset(o, 0, sizeof *o);
-    o->magic = NVN_MAGIC('N', 'I', 'M', 'G');
-    o->format = b->format, o->width = NVN_WINDOW_W, o->height = NVN_WINDOW_H;
-    os_mutex_lock(&image_sizes_lock);
-    for (int k = 0; k < nimage_sizes; k++)
-        if (image_sizes[k].handle == b->handle) o->width = image_sizes[k].w, o->height = image_sizes[k].h;
-    os_mutex_unlock(&image_sizes_lock);
-    o->size = (uint64_t)o->width * o->height * 4;
-    const uint64_t cpu = hos_region_alloc(o->size, 0x10000);
-    o->storage = cpu ? nvn_address_reserve(cpu, o->size) : 0;
-    hos_log("nvn: native image %dx%d format %#x (handle %#llx) at GPU %#llx (CPU %#llx)", o->width, o->height, o->format,
-            (unsigned long long)b->handle, (unsigned long long)o->storage, (unsigned long long)cpu);
-    RET(o->storage != 0);
-}
-NV(nvnNativeImageFinalize) {
-    nvn_native_image *o = (nvn_native_image *)P(0);
-    if (o->magic == NVN_MAGIC('N', 'I', 'M', 'G') && o->storage) {
-        nvn_address_release(o->storage);
-    }
-    o->magic = 0;
-}
-/* nvnTextureInitializeFromNativeImage(NVNtexture*, NVNnativeImage*): a pitch-linear 2D render target over it */
-NV(nvnTextureInitializeFromNativeImage) {
-    const nvn_native_image *img = (const nvn_native_image *)P(1);
-    nvn_tex *o = TX(P(0));
-    if (o->magic == NVN_MAGIC('T', 'E', 'X', 0) && o->serial) {
-        rx_nvn_texture_released(o);
-    }
-    memset(o, 0, sizeof *o);
-    o->magic = NVN_MAGIC('T', 'E', 'X', 0);
-    o->d.target = NVN_TEXTURE_TARGET_2D;
-    o->d.format = img->format;
-    o->d.flags = NVN_TEXTURE_FLAGS_DISPLAY | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET;
-    o->d.width = (uint32_t)img->width, o->d.height = (uint32_t)img->height, o->d.depth = o->d.levels = 1;
-    o->d.stride = (uint32_t)img->width * 4;
-    o->d.swizzle_r = 2, o->d.swizzle_g = 3, o->d.swizzle_b = 4, o->d.swizzle_a = 5;
-    nvn_tex_layout(&o->d, &o->L);
-    o->gpu = img->storage;
-    o->serial = new_serial();
-    rx_nvn_texture_created(o);
-    RET(img->magic == NVN_MAGIC('N', 'I', 'M', 'G'));
-}
-/* nvnTextureGetSparseTileLayout(NVNtexture const*, NVNtextureSparseTileLayout* {int numTiledLevels, tileWidth,
-   tileHeight, tileDepth, reserved[4]}): 64 KiB tiles, shaped by the format's bytes per block (128 x 128 texels at
-   4 bytes); the levels at least one tile in size are tiled, the rest live in the mip tail. With nothing written the
-   game sized its tile table 0 and read through a null table. */
-NV(nvnTextureGetSparseTileLayout) {
-    const nvn_tex *t = CTX(P(0));
-    int bw = 1, bh = 1;
-    const int bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
-    int tw = 128, th = 128;   /* (in blocks: 64 KiB / bpb, as square as a power of two allows) */
-    switch (bpb) {
-    case 1: tw = 256, th = 256; break;
-    case 2: tw = 256, th = 128; break;
-    case 8: tw = 128, th = 64; break;
-    case 16: tw = 64, th = 64; break;
-    }
-    tw *= bw, th *= bh;
-    int levels = 0;
-    for (uint32_t l = 0, w = t->d.width, h = t->d.height; l < t->d.levels; l++, w = w > 1 ? w / 2 : 1, h = h > 1 ? h / 2 : 1)
-        if (w >= (uint32_t)tw && h >= (uint32_t)th) levels++;
-    int32_t *out = (int32_t *)P(1);
-    memset(out, 0, 32);
-    out[0] = levels, out[1] = tw, out[2] = th, out[3] = 1;
-}
-
-NV(nvnTextureGetMemoryPool) { RETP(CTX(P(0))->pool); }
-NV(nvnTextureBuilderGetMemoryPool) { RETP(CTB(P(0))->pool); }
-
-/* images share the texture pool's ids: the replay finds an image's texture as it finds a texture's */
-
 /* ---- the procs ---- */
 typedef struct { const char *name; A64Fn fn, counted; HosProc *proc; } nvn_impl;
 #define NVE(name) {#name, n_##name, nc_##name, &hp_##name}
@@ -597,76 +247,6 @@ static const nvn_impl impls[] = {
     NVE(nvnDeviceSetDebugLabel),
     NVE(nvnDeviceIsExternalDebuggerAttached),
     NVE(nvnDeviceSetIntermediateShaderCache),
-    NVE(nvnTextureBuilderSetDefaults),
-    NVE(nvnTextureBuilderSetDevice),
-    NVE(nvnTextureBuilderSetFlags),
-    NVE(nvnTextureBuilderSetTarget),
-    NVE(nvnTextureBuilderSetWidth),
-    NVE(nvnTextureBuilderSetHeight),
-    NVE(nvnTextureBuilderSetDepth),
-    NVE(nvnTextureBuilderSetSize1D),
-    NVE(nvnTextureBuilderSetSize2D),
-    NVE(nvnTextureBuilderSetSize3D),
-    NVE(nvnTextureBuilderSetLevels),
-    NVE(nvnTextureBuilderSetFormat),
-    NVE(nvnTextureBuilderSetDepthStencilMode),
-    NVE(nvnTextureBuilderSetSwizzle),
-    NVE(nvnTextureBuilderSetSamples),
-    NVE(nvnTextureBuilderSetStride),
-    NVE(nvnTextureBuilderSetStorage),
-    NVE(nvnTextureBuilderSetPackagedTextureLayout),
-    NVE(nvnTextureBuilderSetPackagedTextureData),
-    NVE(nvnTextureBuilderGetPackagedTextureData),
-    NVE(nvnTextureBuilderGetStorageClass),
-    NVE(nvnTextureBuilderGetFlags),
-    NVE(nvnTextureBuilderGetStorageSize),
-    NVE(nvnTextureBuilderGetStorageAlignment),
-    NVE(nvnTextureBuilderGetZCullStorageSize),
-    NVE(nvnTextureBuilderGetTarget),
-    NVE(nvnTextureBuilderGetWidth),
-    NVE(nvnTextureBuilderGetHeight),
-    NVE(nvnTextureBuilderGetDepth),
-    NVE(nvnTextureBuilderGetLevels),
-    NVE(nvnTextureBuilderGetFormat),
-    NVE(nvnTextureBuilderGetSamples),
-    NVE(nvnTextureBuilderGetStride),
-    NVE(nvnTextureBuilderGetMemoryOffset),
-    NVE(nvnTextureInitialize),
-    NVE(nvnTextureFinalize),
-    NVE(nvnTextureGetStorageClass),
-    NVE(nvnTextureGetFlags),
-    NVE(nvnTextureGetWidth),
-    NVE(nvnTextureGetHeight),
-    NVE(nvnTextureGetDepth),
-    NVE(nvnTextureGetLevels),
-    NVE(nvnTextureGetFormat),
-    NVE(nvnTextureGetSamples),
-    NVE(nvnTextureGetTarget),
-    NVE(nvnTextureGetStride),
-    NVE(nvnTextureGetStorageSize),
-    NVE(nvnTextureGetZCullStorageSize),
-    NVE(nvnTextureGetTextureAddress),
-    NVE(nvnTextureGetMemoryOffset),
-    NVE(nvnTextureGetDebugID),
-    NVE(nvnTextureSetDebugLabel),
-    NVE(nvnTextureGetSwizzle),
-    NVE(nvnTextureCompare),
-    NVE(nvnTextureGetRawStorageClass),
-    NVE(nvnNativeImageBuilderSetDefaults),
-    NVE(nvnNativeImageBuilderSetDevice),
-    NVE(nvnNativeImageBuilderSetFormat),
-    NVE(nvnNativeImageBuilderSetMemoryPermission),
-    NVE(nvnNativeImageBuilderSetNativeImageHandle),
-    NVE(nvnNativeImageBuilderGetDevice),
-    NVE(nvnNativeImageBuilderGetFormat),
-    NVE(nvnNativeImageBuilderGetMemoryPermission),
-    NVE(nvnNativeImageBuilderGetNativeImageHandle),
-    NVE(nvnNativeImageInitialize),
-    NVE(nvnNativeImageFinalize),
-    NVE(nvnTextureInitializeFromNativeImage),
-    NVE(nvnTextureGetSparseTileLayout),
-    NVE(nvnTextureGetMemoryPool),
-    NVE(nvnTextureBuilderGetMemoryPool),
 /* end of table */
 };
 

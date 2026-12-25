@@ -41,6 +41,8 @@ vk_sources = files(
   'vk_memory.cpp',
   'vk_address_map.cpp',
   'vk_Buffer.cpp',
+  'vk_Texture.cpp',
+  'vk_texture_log.cpp',
   'vk_TextureView.cpp',
   'vk_MemoryPool.cpp',
   'vk_UploadGuard.cpp',

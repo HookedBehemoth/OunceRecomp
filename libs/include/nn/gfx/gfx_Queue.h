@@ -6,7 +6,9 @@
 // The queues the engine submits its lists to, and what orders the work: fences the CPU waits for, events that lists and
 // the CPU set and lists wait for. The renderer's (libs/include/vk/vk_list_api.h)
 
-struct NvnTextureObject;
+namespace vk {
+class Texture;
+}  // namespace vk
 
 namespace nn::gfx {
 
@@ -60,7 +62,7 @@ public:
     /// Waits until everything submitted to every queue is done and its reports are in memory
     void Finish();
     /// The texture to the screen once what was submitted before is done; crop: x, y, width, height
-    void Present(const NvnTextureObject* pTexture, const s32 (&crop)[4]);
+    void Present(const vk::Texture* pTexture, const s32 (&crop)[4]);
 
 private:
     NativeQueue* m_pNative;

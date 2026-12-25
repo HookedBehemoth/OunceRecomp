@@ -69,7 +69,7 @@ void ClearSlotVector(const UniformBlock& block, u32 index) {
 }
 
 /// The storage class of a 128x128 texture of the format
-s16 FindStorageClass(nn::gfx::ResourceBackend& gfx, u32 format, u8 samples, u16 type, DynamicTextureShapeFlag flags) {
+s16 FindStorageClass(u32 format, u8 samples, u16 type, DynamicTextureShapeFlag flags) {
     DynamicTextureShape shape;
     shape.width = kProbeSize;
     shape.height = kProbeSize;
@@ -80,9 +80,7 @@ s16 FindStorageClass(nn::gfx::ResourceBackend& gfx, u32 format, u8 samples, u16 
     shape.type = type;
     for (s32 i = 0; i < 4; ++i) shape.swizzle[i] = static_cast<u8>(s_FormatSwizzles[format].components[i]);
     shape.flags = flags;
-    NvnTextureBuilderObject builder;
-    FillTextureBuilder(shape, &builder);
-    return static_cast<s16>(gfx.TextureBuilderGetStorageClass(&builder));
+    return static_cast<s16>(vk::GetStorageClass(MakeTextureDesc(shape)));
 }
 
 /// The class added to the list unless it is there or is none (the first one added whatever it is)
@@ -172,10 +170,10 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
             classes.linear = kNoStorageClass;
             classes.plain = kNoStorageClass;
             classes.compressible = kNoStorageClass;
-            classes.plain = FindStorageClass(gfx, format, samples, type, DynamicTextureShapeFlag::None);
-            classes.compressible = FindStorageClass(gfx, format, samples, type, DynamicTextureShapeFlag::Compressible);
+            classes.plain = FindStorageClass(format, samples, type, DynamicTextureShapeFlag::None);
+            classes.compressible = FindStorageClass(format, samples, type, DynamicTextureShapeFlag::Compressible);
             if (s == 0 && (s_TextureFormatInfos[format].isBlockCompressed & 1) == 0) {
-                classes.linear = FindStorageClass(gfx, format, samples, DynamicTextureShape::Type_2d,
+                classes.linear = FindStorageClass(format, samples, DynamicTextureShape::Type_2d,
                                                   DynamicTextureShapeFlag::Linear);
             }
         }

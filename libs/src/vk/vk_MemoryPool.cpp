@@ -95,11 +95,6 @@ void MemoryPool::Finalize() {
 
 }  // namespace vk
 
-// ---- for runtime/nvn_native.c's textures, and nn::fs ----
+// ---- for nn::fs ----
 
-uint64_t nvn_pool_gpu(const nvn_pool* p) {
-    const auto* pPool = reinterpret_cast<const vk::MemoryPool*>(p);
-    if (!pPool->IsInitialized()) host::Fatal("a texture is made in memory pool %p, which has ended", static_cast<const void*>(p));
-    return pPool->GetGpuAddress();
-}
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done) { done ? vk::EndFileRead(address, size) : vk::BeginFileRead(address, size); }
