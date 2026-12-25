@@ -54,6 +54,7 @@ public:
     GUEST_VIRTUAL(0x18) void OnGroupCreated(ModelGroup* pGroup, const SetupAllocContext* pContext);
     GUEST_VIRTUAL(0x28) void OnGroupUnitMade(ModelGroup* pGroup, ModelUnit* pUnit, SetupAllocContext* pContext);
     GUEST_VIRTUAL(0x38) void OnMaterialSetUp(ModelUnit* pUnit, s32 material, sead::Heap* pAllocator);
+    GUEST_VIRTUAL(0x50) void OnGroupEnd(ModelGroup* pGroup);
     GUEST_VIRTUAL(0x78) void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);
     GUEST_VIRTUAL(0x90) void OnUnitMade(ModelUnit* pUnit, SetupAllocContext* pContext);
 

@@ -277,71 +277,6 @@ NV(nvnTextureBuilderGetViewOffset) {
     RET(off);
 }
 
-/* the texture currently initialised at each storage address (nvn_tex_live_at) */
-#define LIVE_SLOTS 65536
-static struct { uint64_t gpu; nvn_tex t; } live[LIVE_SLOTS];
-static os_rwlock live_lock = OS_RWLOCK_INIT;
-static unsigned live_slot(uint64_t gpu) { return (unsigned)((gpu >> 9) * 0x9E3779B97F4A7C15ull >> 48) & (LIVE_SLOTS - 1); }
-static void live_put(const nvn_tex *t) {
-    if (!t->gpu) return;
-    os_rwlock_lock(&live_lock);
-    unsigned s = live_slot(t->gpu), k;
-    for (k = 0; k < 64; k++) {   /* (open addressing over a short run: a stale entry there is simply replaced) */
-        const unsigned j = (s + k) & (LIVE_SLOTS - 1);
-        if (live[j].gpu == t->gpu || !live[j].gpu) {
-            live[j].gpu = t->gpu;
-            live[j].t = *t;
-            break;
-        }
-    }
-    if (k == 64) {
-        live[s].gpu = t->gpu;
-        live[s].t = *t;
-    }
-    os_rwlock_unlock(&live_lock);
-}
-static void live_del(const nvn_tex *t) {
-    if (!t->gpu) return;
-    os_rwlock_lock(&live_lock);
-    const unsigned s = live_slot(t->gpu);
-    for (unsigned k = 0; k < 64; k++) {
-        const unsigned j = (s + k) & (LIVE_SLOTS - 1);
-        if (live[j].gpu == t->gpu) {
-            if (live[j].t.serial == t->serial) live[j].gpu = 0, live[j].t.serial = 0;
-            break;
-        }
-    }
-    os_rwlock_unlock(&live_lock);
-}
-int nvn_tex_live_at(uint64_t addr, nvn_tex *out) {
-    uint64_t gpu = nvn_cpu_to_gpu(addr);
-    if (!gpu) gpu = addr;
-    int found = 0;
-    os_rwlock_lock_shared(&live_lock);
-    const unsigned s = live_slot(gpu);
-    for (unsigned k = 0; k < 64; k++) {
-        const unsigned j = (s + k) & (LIVE_SLOTS - 1);
-        if (live[j].gpu == gpu) {
-            *out = live[j].t;
-            found = 1;
-            break;
-        }
-    }
-    os_rwlock_unlock_shared(&live_lock);
-    return found;
-}
-/* (games/oot/patches/assets.c) the live texture whose storage holds addr (a walk of the table: rare calls) */
-int nvn_tex_live_containing(uint64_t addr, nvn_tex *out) {
-    uint64_t gpu = nvn_cpu_to_gpu(addr);
-    if (!gpu) gpu = addr;
-    int found = 0;
-    os_rwlock_lock_shared(&live_lock);
-    for (unsigned j = 0; j < LIVE_SLOTS && !found; j++)
-        if (live[j].gpu && gpu >= live[j].gpu && gpu < live[j].gpu + live[j].t.L.size) *out = live[j].t, found = 1;
-    os_rwlock_unlock_shared(&live_lock);
-    return found;
-}
-
 void hos_watch_guest_writes(const uint8_t *data, uint64_t size);   /* (below) */
 volatile int64_t nvn_texture_inits;   /* (texture initializations, for the patches' logs) */
 extern volatile int64_t hos_present_count;
@@ -379,7 +314,6 @@ NV(nvnTextureInitialize, reads(x29, "the caller's frame: its return address name
     nvn_tex *o = TX(P(0));
     if (o->magic == NVN_MAGIC('T', 'E', 'X', 0) && o->serial) {   /* initialised again without Finalize */
         texwatch_released(o);
-        live_del(o);
         rx_nvn_texture_released(o);
     }
     memset(o, 0, sizeof *o);
@@ -397,7 +331,6 @@ NV(nvnTextureInitialize, reads(x29, "the caller's frame: its return address name
     const int moved = tl_moved_serial && o == game_texture_moving();   /* (the second half of a move) */
     o->serial = moved ? tl_moved_serial : new_serial();
     tl_moved_serial = 0;
-    live_put(o);
     if (!moved) rx_nvn_texture_created(o);
     game_texture_initialized(o);
     texwatch_created(o, c->x[30]);   /* (debug.texwatch, diagnosis) */
@@ -433,7 +366,6 @@ NV(nvnTextureFinalize) {
         /* a compaction move (texdata.c): the back end keeps the texture's image and registration; the
            initialization that follows over the new storage keeps its serial */
         tl_moved_serial = o->serial;
-        live_del(o);
         o->magic = 0;
         return;
     }
@@ -442,7 +374,6 @@ NV(nvnTextureFinalize) {
                 o->d.width, o->d.height, (unsigned long long)o->gpu, (unsigned long long)o->serial, (unsigned long long)c->x[30],
                 (long long)hos_present_count);
     texwatch_released(o);
-    live_del(o);
     rx_nvn_texture_released(o);
     o->magic = 0;
 }
@@ -698,7 +629,6 @@ NV(nvnTextureInitializeFromNativeImage) {
     const nvn_native_image *img = (const nvn_native_image *)P(1);
     nvn_tex *o = TX(P(0));
     if (o->magic == NVN_MAGIC('T', 'E', 'X', 0) && o->serial) {
-        live_del(o);
         rx_nvn_texture_released(o);
     }
     memset(o, 0, sizeof *o);
@@ -712,7 +642,6 @@ NV(nvnTextureInitializeFromNativeImage) {
     nvn_tex_layout(&o->d, &o->L);
     o->gpu = img->storage;
     o->serial = new_serial();
-    live_put(o);
     rx_nvn_texture_created(o);
     RET(img->magic == NVN_MAGIC('N', 'I', 'M', 'G'));
 }

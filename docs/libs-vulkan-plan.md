@@ -73,8 +73,34 @@ the guard on uploaded pools included. GPU addresses stay NVN-style until nothing
 
 ### 5. Textures and render targets
 
-The largest one: `nvn_tex` is used across the renderer. Texture loading is libs'.
-Lookups of "which texture lives at this address" (`nvn_tex_live_at`) become references to the texture.
+The largest one: `nvn_tex` is used across the renderer. Texture loading is libs', the files used in place and the terrain
+tiles included, and nothing asks any more which texture lives at an address. No game function calls a texture proc
+(`ounce nvn`: 0 left), so what remains is between libs and the renderer. The procs of `runtime/nvn_native.c` are reached
+only through `nn::gfx::ResourceBackend`.
+
+| # | Step | Procs that go | Who asks for them | Waits on |
+|---|---|---|---|---|
+| 1 | The table of live textures (`live[]`) goes: written at each making, read by nobody | none | nobody | nothing |
+| 2 | A view is a value, `vk::TextureView`, in NVN's 16 bytes (the game keeps it on its stack and in `nn::gfx::TextureView`) | the 11 `nvnTextureView*` | `nn::gfx::TextureView`, `agl_TextureTexels`, `agl_WindowBlit`, `gsys_Smaa*`, `vfx_System`; the renderer reads it | nothing |
+| 3 | A texture's description is libs' (`nn::gfx::TextureDesc`), its storage size, alignment and classes are functions of it | the 36 `nvnTextureBuilder*` | `gfx_Texture`, `agl_RenderManagerInit`, `agl_RenderTarget`, `agl_TextureRegistry`, `agl_WindowBlit`, `gsys_SmaaSetup`, `ui2d_GlyphTexture` | nothing; `agl_TextureData.cpp` calls stay as they are |
+| 4 | The object is `vk::Texture` in NVN's 0x80 bytes: made, ended and asked directly, with the serial and a compaction's move | `nvnTextureInitialize`, `Finalize`, the getters, `ReadTexels`, `WriteTexels`; their empty flushes | `nn::gfx::Texture`, `agl_TextureRegistry`, `agl_TextureData` (rebind, move) | 3; the texture data manager's commits (wt/textures), which touch `agl_TextureData` |
+| 5 | The renderer takes `vk::Texture` and `vk::TextureView`; `nvn_tex`, `nvn_view`, `nvn_texdesc` and `nvn_pool_gpu` go | none | `libs/src/vk`, `ounce_NvnTexels`, `ounce_TransientPool`, `texwatch.c` | 2, 4 |
+| 6 | A texture holds a counted reference to its image, first beside the image's key (storage address and shape), both compared in a debug run | none | `vk_image`, `vk_pool`, `vk_pass`, the lists' kept textures | 5 |
+| 7 | The key goes. Each case of "the same storage and shape has the same content" gets an owner: transient targets made again each frame, terrain normal maps, tiles made again over storage nobody writes | none | `vk_image`, `ounce_TransientPool`, `tera_TileUpload` | 6 |
+| 8 | A render target's slot owns its images; SMAA's edge data, a texture read as a buffer, gets a buffer | none | `agl::DynamicTextureAllocator`, `gsys_Smaa` | 7 |
+
+Rules that come from the game's code:
+
+- The room and the fields after it stay: `agl::TextureObject` has its reference count right after the texture (+0x80), and
+  the game changes such counts inline. A reference to an image must replace fields, there is no spare byte.
+- The game copies `agl::TextureData` (0xc0 bytes: the place, the shape, a registered id), not the texture object. That no
+  code copies the object itself is likely, not proven: copies of a fixed size were not searched. A copy must not count.
+- A compaction moves a texture's storage and never its image: end and making at the new place keep the serial.
+- An image lives 8 presents past its last texture, and until the GPU is done with it.
+- The storage stays an address range with no Vulkan buffer: the game's heaps, compaction and eviction work on it.
+
+The twin's child runs the game's bodies, which fill builders on their stacks. As pools and buffers do, it answers the procs
+of 2 and 3 itself where a function under the twin needs them.
 
 ### 6. Removal
 

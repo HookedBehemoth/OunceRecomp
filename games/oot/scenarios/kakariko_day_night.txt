@@ -1,0 +1,23 @@
+# Kakariko Village (child) changed from day to night and back: the clock is set and the village entered again from itself.
+# (Setting the clock, or letting it run past 6 or 18, changes no actor there: no texture is made, thread
+# OptimizeChangeBanc does nothing.) The actors of the time before end while the thread loads the other time's: their
+# models' units end beside the jobs that update the listed units (gsys UpdateModelUnits)
+wait_until in_play 60
+time 12
+warp KakarikoVillage_Child KakarikoVillage_Entrance
+wait_until in_play 60
+wait 120
+repeat 4
+time 22
+log kakariko_day_night: to night
+warp KakarikoVillage_Child KakarikoVillage_Entrance
+wait_until in_play 60
+wait 120
+time 12
+log kakariko_day_night: to day
+warp KakarikoVillage_Child KakarikoVillage_Entrance
+wait_until in_play 60
+wait 120
+end
+anchor
+wait 300

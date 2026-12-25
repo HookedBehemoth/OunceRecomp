@@ -72,7 +72,7 @@ replace	font	2
 replace	g3d	5
 replace	game	14
 replace	gfx	47
-replace	gsys	278
+replace	gsys	279
 replace	hrhost	4
 replace	mem	5
 replace	sead	19
@@ -102,7 +102,7 @@ virtual_is	gsys	16
 virtual_is	sead	2
 virtual_unchecked	agl	5
 virtual_unchecked	game	19
-virtual_unchecked	gsys	22
+virtual_unchecked	gsys	24
 virtual_unchecked	sead	2
 virtual_unchecked	tera	17
 weak	agl	62

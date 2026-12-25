@@ -1,10 +1,12 @@
 // The GPU addresses of the game's memory (libs/src/vk/vk_address_map.cpp) against a plain list of ranges.
+#include <atomic>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <random>
+#include <thread>
 #include <vector>
 
 #include "test_harness.h"
@@ -118,9 +120,46 @@ void TestNested() {
     for (const uint64_t gpu : parts) vk::ReleaseAddresses(gpu);
 }
 
+/// A pool's memory goes as soon as ForgetCpuMemory returns, while other threads copy from it
+void TestEndWhileRead() {
+    constexpr uint64_t kSize = 0x100000;
+    static uint8_t s_Kept[0x10000];
+    const uint64_t kept = vk::ReserveAddresses(reinterpret_cast<uint64_t>(s_Kept), sizeof(s_Kept));
+    std::atomic<uint64_t> current{0};
+    std::atomic<bool> isDone{false};
+    std::atomic<int> reads{0}, wrong{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 3; ++i) {
+        threads.emplace_back([&] {
+            std::vector<uint8_t> bytes(kSize);
+            while (!isDone.load()) {
+                const uint64_t gpu = current.load();
+                if (gpu != 0 && vk::ReadMemory(gpu, bytes.data(), kSize)) ++reads, wrong += bytes[0] != 0x5a || bytes[kSize - 1] != 0x5a;
+            }
+        });
+    }
+    for (int i = 0; i < 300; ++i) {
+        auto* pMemory = static_cast<uint8_t*>(std::malloc(kSize));
+        std::memset(pMemory, 0x5a, kSize);
+        const uint64_t gpu = vk::ReserveAddresses(reinterpret_cast<uint64_t>(pMemory), kSize);
+        const int before = reads.load();
+        current.store(gpu);
+        while (reads.load() == before) std::this_thread::yield();
+        vk::ForgetCpuMemory(gpu);
+        std::memset(pMemory, 0xa5, kSize);   // (another's now: a copy still going on would have these bytes)
+        std::free(pMemory);
+        vk::ReleaseAddresses(gpu);
+    }
+    isDone.store(true);
+    for (std::thread& thread : threads) thread.join();
+    NN_TEST_CHECK(reads.load() >= 300 && wrong.load() == 0);
+    vk::ReleaseAddresses(kept);
+}
+
 }  // namespace
 
 int main() {
+    TestEndWhileRead();
     TestMemory();
     TestVirtual();
     TestAgainstList();

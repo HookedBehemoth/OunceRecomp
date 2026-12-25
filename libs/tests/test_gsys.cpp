@@ -10,8 +10,10 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_Shadow.h"
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -557,9 +559,34 @@ void TestUniformBlockLayout() {
     }
 }
 
+/// A group that ends is out of the manager's lists, and an off group stands for it in its pipeline's lists of the frame
+void TestGroupEnd() {
+    static gsys::RenderPipelineManager s_Manager;
+    static gsys::RenderPipeline s_Pipeline;
+    static gsys::ModelGroup s_Groups[3];
+    nn::os::InitializeMutex(&s_Manager.groupsMutex, true, 0);
+    s_Manager.groups.init(NN_OFFSETOF(gsys::ModelGroup, managerNode));
+    s_Manager.endedGroups.init(NN_OFFSETOF(gsys::ModelGroup, sublistNode));
+    s_Manager.endingGroups.init(NN_OFFSETOF(gsys::ModelGroup, sublistNode));
+    for (gsys::ModelGroup& group : s_Groups) {
+        group.pPipeline = &s_Pipeline;
+        s_Manager.groups.pushBack(&group);
+    }
+    s_Manager.endingGroups.pushBack(&s_Groups[1]);
+    gsys::ModelGroup* pListed[] = {&s_Groups[0], &s_Groups[1], &s_Groups[2], &s_Groups[1]};
+    s_Pipeline.ppGroups = pListed;
+    s_Pipeline.groupCapacity = 3;
+    s_Pipeline.groupCount = 4;   // (one more than there is room for)
+    s_Manager.OnGroupEnd(&s_Groups[1]);
+    NN_TEST_CHECK(s_Manager.groups.size() == 2 && s_Manager.endingGroups.empty() && !s_Groups[1].managerNode.isLinked());
+    NN_TEST_CHECK(pListed[0] == &s_Groups[0] && pListed[1] != &s_Groups[1] && pListed[2] == &s_Groups[2] && pListed[3] == &s_Groups[1]);
+    NN_TEST_CHECK(nn::util::HasAny(pListed[1]->flags, gsys::ModelGroupFlag::Off));
+}
+
 }  // namespace
 
 int main() {
+    TestGroupEnd();
     TestLensFlarePoints();
     TestUniformBlockLayout();
     TestDegree();

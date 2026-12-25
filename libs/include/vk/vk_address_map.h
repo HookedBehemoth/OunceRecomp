@@ -45,6 +45,8 @@ bool FindAddressRange(uint64_t cpu, AddressRange* pOut);
 
 /// The CPU memory at a GPU address (null: in no pool)
 uint8_t* GetCpuPointer(uint64_t gpu);
+/// Whether the CPU memory at a GPU address is a Vulkan mapping: what the GPU writes there the CPU reads
+bool IsMapped(uint64_t gpu);
 /// How many of size bytes from the address on lie in its pool
 uint64_t GetContiguousSize(uint64_t gpu, uint64_t size);
 /// size bytes at a GPU address copied; false when some of them are in no pool (those before them are copied)
