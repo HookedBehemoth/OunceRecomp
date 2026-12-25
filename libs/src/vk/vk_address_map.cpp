@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 #include "host.h"
@@ -108,17 +109,60 @@ bool FindByGpu(uint64_t gpu, AddressRange& out) {
     return FindByGpuLocked(gpu, out);
 }
 
+/// The pool whose memory a thread copies from or to. A copy from a mapping takes up to milliseconds: only that pool's end
+/// waits for it, not every pool's making and end, as s_Lock held through it would have them
+struct Copier {
+    std::atomic<uint64_t> pool{0};   // its GPU address (0: none). Set with s_Lock held, so a pool that leaves the map sees it
+    std::atomic<bool> isTaken{true};
+    Copier* pNext = nullptr;
+};
+/// Every thread's, never freed: an ended thread's is another's later
+std::atomic<Copier*> s_pCopiers{nullptr};
+
+class ThreadCopier {
+public:
+    ThreadCopier() {
+        for (Copier* p = s_pCopiers.load(std::memory_order_acquire); p != nullptr; p = p->pNext) {
+            if (!p->isTaken.load(std::memory_order_relaxed) && !p->isTaken.exchange(true, std::memory_order_acquire)) {
+                m_pCopier = p;
+                return;
+            }
+        }
+        m_pCopier = new Copier;
+        m_pCopier->pNext = s_pCopiers.load(std::memory_order_relaxed);
+        while (!s_pCopiers.compare_exchange_weak(m_pCopier->pNext, m_pCopier, std::memory_order_release, std::memory_order_relaxed)) {}
+    }
+    ~ThreadCopier() { m_pCopier->isTaken.store(false, std::memory_order_release); }
+    Copier& Get() const { return *m_pCopier; }
+
+private:
+    Copier* m_pCopier;
+};
+
+/// No thread copies from or to the pool's CPU memory any more (once the range has left the map, or leads elsewhere)
+void WaitForCopies(uint64_t gpu) {
+    for (const Copier* p = s_pCopiers.load(std::memory_order_acquire); p != nullptr; p = p->pNext) {
+        while (p->pool.load(std::memory_order_acquire) == gpu) std::this_thread::yield();
+    }
+}
+
 /// One call of copy for each part of the bytes that lies in one pool. A pool that ends meanwhile waits for it, before its
 /// memory is another's (ForgetCpuMemory)
 template <typename Copy>
 bool ForParts(uint64_t gpu, uint64_t size, Copy copy) {
-    host::ScopedReadLock lock(s_Lock);
+    static thread_local ThreadCopier t_Copier;
+    std::atomic<uint64_t>& pool = t_Copier.Get().pool;
     for (uint64_t done = 0; done != size;) {
         AddressRange range;
-        if (!FindByGpuLocked(gpu + done, range)) return false;
+        {
+            host::ScopedReadLock lock(s_Lock);
+            if (!FindByGpuLocked(gpu + done, range)) return false;
+            pool.store(range.gpu, std::memory_order_relaxed);
+        }
         const uint64_t offset = gpu + done - range.gpu;
         const uint64_t part = std::min(size - done, range.size - offset);
         copy(reinterpret_cast<uint8_t*>(range.cpu + offset), done, part);
+        pool.store(0, std::memory_order_release);
         done += part;
     }
     return true;
@@ -149,25 +193,29 @@ uint64_t ReserveAddresses(uint64_t cpu, uint64_t size) {
 }
 
 void ForgetCpuMemory(uint64_t gpu) {
-    host::ScopedWriteLock lock(s_Lock);
-    const Iterator range = FirstByGpu(gpu);
-    if (range == s_ByGpu.end() || range->gpu != gpu || range->cpu == 0) return;
-    EraseByCpu(*range);
-    range->cpu = 0;
-    range->isMapped = false;
-    s_Generation.fetch_add(1, std::memory_order_release);
+    {
+        host::ScopedWriteLock lock(s_Lock);
+        const Iterator range = FirstByGpu(gpu);
+        if (range == s_ByGpu.end() || range->gpu != gpu || range->cpu == 0) return;
+        EraseByCpu(*range);
+        range->cpu = 0;
+        range->isMapped = false;
+        s_Generation.fetch_add(1, std::memory_order_release);
+    }
+    WaitForCopies(gpu);
 }
 
 void ReleaseAddresses(uint64_t gpu) {
+    ForgetCpuMemory(gpu);   // (the addresses are another pool's only once no copy names them)
     host::ScopedWriteLock lock(s_Lock);
     const Iterator range = FirstByGpu(gpu);
     if (range == s_ByGpu.end() || range->gpu != gpu) return;
-    if (range->cpu != 0) EraseByCpu(*range);
     s_ByGpu.erase(range);
     s_Generation.fetch_add(1, std::memory_order_release);
 }
 
 void RetargetAddresses(uint64_t gpu, uint64_t cpu) {
+    bool isFound = false;
     {
         host::ScopedWriteLock lock(s_Lock);
         const Iterator range = FirstByGpu(gpu);
@@ -177,9 +225,10 @@ void RetargetAddresses(uint64_t gpu, uint64_t cpu) {
             range->isMapped = true;
             InsertByCpu(*range);
             s_Generation.fetch_add(1, std::memory_order_release);
-            return;
+            isFound = true;
         }
     }
+    if (isFound) return WaitForCopies(gpu);   // (the storage may go now)
     hos_fatal(nullptr, "retarget of GPU address %#llx, which no reservation starts at", static_cast<unsigned long long>(gpu));
 }
 
