@@ -231,6 +231,44 @@ void TestShortSignals() {
     FinalizeMultiWait(&multiWait);
 }
 
+void TestThreadLocal() {
+    static std::atomic<u64> s_Sum, s_Calls;
+    static TlsSlot other;
+    TlsSlot last, sdk;
+    const auto call = [](void (*pDestructor)(u64), u64 value) { pDestructor(value); };
+    const auto add = [](u64 value) { s_Sum += value, ++s_Calls; };
+    NN_TEST_CHECK(AllocateTlsSlot(&other, add) == 0 && SdkAllocateTlsSlot(&sdk, nullptr) == 0 && other.innerValue < 16 && sdk.innerValue >= 16);
+    // (a value that a destructor sets in a slot already done has a round of its own)
+    NN_TEST_CHECK(AllocateTlsSlot(&last, [](u64 value) {
+                      if (value != 0) SetTlsValue(other, value + 10);
+                  }) == 0);
+    std::thread([&] {
+        SetTlsValue(last, 3), SetTlsValue(other, 5);
+        detail::InvokeTlsDestructors(call);
+        NN_TEST_CHECK(s_Sum == 5 + 13 && s_Calls == 2 && GetTlsValue(last) == 0 && GetTlsValue(other) == 0);
+        detail::InvokeTlsDestructors(call);   // (a value of 0 too)
+        NN_TEST_CHECK(s_Sum == 18 && s_Calls == 3);
+    }).join();
+
+    // A slot given out again is 0 in every thread that lives; those that ended are no matter
+    SetTlsValue(other, 7);
+    const u32 slot = other.innerValue;
+    std::thread([&] {
+        FreeTlsSlot(other);
+        NN_TEST_CHECK(AllocateTlsSlot(&other, nullptr) == 0 && other.innerValue == slot);
+    }).join();
+    NN_TEST_CHECK(GetTlsValue(other) == 0);
+
+    // The game's are 16, and the SDK keeps its own
+    TlsSlot slots[17];
+    int count = 0;
+    while (count < 17 && AllocateTlsSlot(&slots[count], nullptr) == 0) ++count;
+    TlsSlot another;
+    NN_TEST_CHECK(count == 14 && SdkAllocateTlsSlot(&another, nullptr) == 0 && another.innerValue != sdk.innerValue);
+    for (int i = 0; i < count; ++i) FreeTlsSlot(slots[i]);
+    for (const TlsSlot used : {another, sdk, other, last}) FreeTlsSlot(used);
+}
+
 /// Signals from many threads against one that waits: none is lost
 void TestManySignals() {
     constexpr int kThreads = 4, kEach = 5000;
@@ -433,6 +471,7 @@ int main() {
     TestLinks();
     TestIdleWakes();
     TestShortSignals();
+    TestThreadLocal();
     TestManySignals();
     TestMutex();
     TestTimers();

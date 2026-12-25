@@ -1,4 +1,5 @@
 // The threads the game makes and names through the SDK, over the guest's own (guest_Thread.h)
+#include "guest/guest_Call.h"
 #include "guest/guest_Clock.h"
 #include "guest/guest_Thread.h"
 #include "guest/guest_Trace.h"
@@ -20,6 +21,11 @@ guest::Thread& Of(const ThreadType* pType) {
 
 /// As the SDK's CleanupThread
 void EndThread(guest::Thread& thread) {
+    detail::InvokeTlsDestructors([](void (*pDestructor)(u64), u64 value) {
+        guest::CallArguments arguments{};
+        arguments.x[0] = value, arguments.xs = 1;
+        guest::Call("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, nullptr, 0, nullptr);
+    });
     thread.SetEnded();
     detail::NotifyHolders(reinterpret_cast<u64>(thread.GetType()), MultiWaitHolderType::Kind::Thread);
 }

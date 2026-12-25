@@ -19,6 +19,9 @@ MutexState GetState(const MutexType& mutex);
 u32 ReleaseAll(MutexType* pMutex);
 void Relock(MutexType* pMutex, u32 count);
 
+/// At a thread's end: call(pDestructor, value) for the values of its slots, which are 0 afterwards
+void InvokeTlsDestructors(void (*call)(void (*pDestructor)(u64), u64 value));
+
 /// Whether it is signalled, once it is if it is due
 bool IsReady(TimerEventType& timer);
 bool IsSignaled(const EventType& event);

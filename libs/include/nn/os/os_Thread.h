@@ -45,8 +45,11 @@ GUEST_REPLACE_SDK(_ZN2nn2os11SleepThreadENS_8TimeSpanE) void SleepThreadForGame(
 struct TlsSlot {
     u32 innerValue = 0;
 };
-/// 0, or os::ResultOutOfResource. The destructor is never called
+/// 0, or os::ResultOutOfResource. The slot is 0 in every thread. The destructor (null: none) takes a thread's value when the
+/// thread's function has returned, also a value of 0
 GUEST_REPLACE_SDK() u32 AllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64));
+/// The same for the SDK's own use: the slots that AllocateTlsSlot does not give out
+GUEST_REPLACE_SDK() u32 SdkAllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64));
 GUEST_REPLACE_SDK() void FreeTlsSlot(TlsSlot slot);
 GUEST_REPLACE_SDK() u64 GetTlsValue(TlsSlot slot);
 GUEST_REPLACE_SDK() void SetTlsValue(TlsSlot slot, u64 value);
