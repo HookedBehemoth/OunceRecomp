@@ -243,7 +243,7 @@ void WaitShaderJobs() {
 // The watch's thread: a frame's logic may wait for a load it asked for, asleep, or looking again after a sleep each time.
 // All its threads are then found asleep look after look, and nothing but the loaders can give it more to do: the gate is
 // opened for them
-void WatchLogic(void*) {
+[[noreturn]] void WatchLogic() {
     int looks = 0;
     for (;;) {
         hos_sleep_ns(kNapNs);
@@ -251,20 +251,20 @@ void WatchLogic(void*) {
         if (looks < kLogicAsleepLooks) continue;
         looks = 0;
         s_GateMutex.Lock();
-        detail::g_AreLoadersRunMidFrame = true;
+        __atomic_store_n(&detail::g_AreLoadersRunMidFrame, true, __ATOMIC_SEQ_CST);
         RunLoaders();
-        detail::g_AreLoadersRunMidFrame = false;
+        __atomic_store_n(&detail::g_AreLoadersRunMidFrame, false, __ATOMIC_SEQ_CST);
         s_GateMutex.Unlock();
     }
 }
 
 }  // namespace
 
-constinit std::atomic<bool> detail::g_AreLoadersRunMidFrame{false};
+constinit bool detail::g_AreLoadersRunMidFrame = false;
 
 void detail::WaitForMidFrameLoaders() {
     if (t_Owner.pSlot == nullptr || t_Owner.pSlot->role != Role::Logic) return;
-    while (g_AreLoadersRunMidFrame.load(std::memory_order_acquire)) hos_sleep_ns(kNapNs);
+    while (__atomic_load_n(&g_AreLoadersRunMidFrame, __ATOMIC_ACQUIRE)) hos_sleep_ns(kNapNs);
 }
 
 u64 ReceiveThreadMessage(nn::os::LightMessageQueueType& queue) {
@@ -299,7 +299,7 @@ void HoldForLoads() {
     if (s_Frames++ == 0) {
         DeviationRan("load-hold");
         ThisThreadsSlot();
-        os_thread_release(os_thread_start(WatchLogic, nullptr, 0, "load hold"));
+        os_thread_release(os_thread_start([](auto*) { WatchLogic(); }, nullptr, 0, "load hold"));
     }
     s_GateMutex.Lock();
     RunLoaders();

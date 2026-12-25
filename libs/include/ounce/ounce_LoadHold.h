@@ -1,7 +1,5 @@
 #pragma once
 
-#include <atomic>
-
 #include "nn/os/os_MessageQueue.h"
 
 namespace ounce {
@@ -19,7 +17,7 @@ u64 ReceiveThreadMessage(nn::os::LightMessageQueueType& queue);
 void HoldForLoads();
 
 namespace detail {
-extern constinit std::atomic<bool> g_AreLoadersRunMidFrame;
+extern bool g_AreLoadersRunMidFrame;   // (atomic: read and written with __atomic)
 void WaitForMidFrameLoaders();
 }  // namespace detail
 
@@ -27,7 +25,7 @@ void WaitForMidFrameLoaders();
 /// on only when they are done: it was woken by the first load that it waited for, and would see as much of the others'
 /// as they got done meanwhile
 inline void OnThreadWoken() {
-    if (detail::g_AreLoadersRunMidFrame.load(std::memory_order_acquire)) detail::WaitForMidFrameLoaders();
+    if (__atomic_load_n(&detail::g_AreLoadersRunMidFrame, __ATOMIC_ACQUIRE)) detail::WaitForMidFrameLoaders();
 }
 
 /// The main thread waits for the present, the GPU or the display, as long as it lives: that wait ends without a load, so
