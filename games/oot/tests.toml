@@ -143,6 +143,21 @@ scenario = "trail_warps.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
 
+# Kakariko Village (child) from day to night and back four times, entered from itself with the clock set: the actors of
+# one time end while the others load. Some 1,800 model units with blocks end in a run, on threads
+# BaseProcCreateAndDeleteThread and PreActorModelCompose; a block written after its unit's end stops the run. It has no
+# golden runs yet: it fails only on a crash, a stall or its scenario's end not reached
+[tests.kakariko_day_night]
+alone = true
+max_presents = 14400
+anchor = "scenario"
+smoke_skip = 120
+smoke_last = 240
+smoke_window = 240
+scenario = "kakariko_day_night.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
 # Link dropped into shallow water, then running through it: the splashes (RctFld_WaterSplash_*) drawn
 [tests.water_splash]
 max_presents = 9600
