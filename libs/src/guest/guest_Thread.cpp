@@ -57,7 +57,8 @@ class ThreadList {
 public:
     void Add(Thread* pThread) {
         const host::ScopedWriteLock lock(m_Lock);
-        if (m_Count < kCapacity) m_pThreads[m_Count++] = pThread;
+        if (m_Count == kCapacity) host::Fatal("threads: more than %d at once", kCapacity);
+        m_pThreads[m_Count++] = pThread;
     }
     void Remove(const Thread* pThread) {
         const host::ScopedWriteLock lock(m_Lock);
