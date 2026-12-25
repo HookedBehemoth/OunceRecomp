@@ -408,6 +408,7 @@ void frame_spine_init(void) {
     a.pGraphicsAllocate = (void *)CODE_PTR(f_nv_graphics_allocate), a.pGraphicsFree = (void *)CODE_PTR(f_nv_graphics_free), a.pGraphicsReallocate = (void *)CODE_PTR(f_nv_graphics_reallocate);
     a.pDevtoolsAllocate = (void *)CODE_PTR(f_nv_devtools_allocate), a.pDevtoolsFree = (void *)CODE_PTR(f_nv_devtools_free), a.pDevtoolsReallocate = (void *)CODE_PTR(f_nv_devtools_reallocate);
     a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);
+    a.pModelTextureChanged = (void *)CODE_PTR(f_model_texture_changed);
     a.pGraphicsDeviceNoOp = (void *)CODE_PTR(f_gfx_device_delegate_nothing);
     a.pLayer3dDrawMethod = (void *)CODE_PTR(f_layer_3d_draw_method), a.pVfxNoCallback = (void *)CODE_PTR(f_vfx_callback_nothing);
     a.pWaterEffectsWait = (void *)CODE_PTR(f_job_sync_water_wait), a.pFoliageShapeDraw = (void *)CODE_PTR(f_draw_delegate_gate_slot58);

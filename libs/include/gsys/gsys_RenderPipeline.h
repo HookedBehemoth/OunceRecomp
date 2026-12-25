@@ -2257,8 +2257,14 @@ enum class PipelineSingleStep : u32 {
 };
 NN_UTIL_ENUM_FLAGS(PipelineSingleStep)
 
+/// The texture user of every model's samplers: the manager's method told of the texture (OnModelTextureChanged)
+struct ModelTextureUser : agl::TextureUser {
+    agl::DelegateOfGame delegate;
+};
+static_assert(sizeof(ModelTextureUser) == 0x20);
+
 /// The render pipelines' manager: the draw queue build every scheduler thread runs first, claiming work with the
-/// pipelines' counters (0x220 bytes)
+/// pipelines' counters
 struct RenderPipelineManager {
     /// What a model group is recorded as for the debug menu (agl's, deleted with the group)
     struct GroupRecord;
@@ -2282,7 +2288,8 @@ struct RenderPipelineManager {
     u8 reserved048[8] = {};
     ModelInstanceListener* pInstanceListener = nullptr;   // +0x50: who hears of new instance sets and units, or null
     DynamicResolution dynamicResolution;          // +0x058
-    u8 reserved088[0x98 - 0x88] = {};
+    f32 reserved088[3] = {};                      // (2, 0.03, 0.05: the dynamic resolution's; no reader in the game)
+    u8 reserved094[4] = {};
     u32 nextGroupId = 0;                          // +0x98: the material groups' id counter (ModelGroup::AddNode)
     u32 instanceSerial = 0;                       // +0x9c: the next model instance's serial (shape block member 6)
     nn::os::MutexType pipelinesMutex;             // +0xa0: for newPipelines
@@ -2301,8 +2308,8 @@ struct RenderPipelineManager {
     u32 groupOrder = 0;                           // +0x19c: what the groups are sorted by (1: their resource, 2: their time)
     u32 groupFilter = 0;                          // +0x1a0: which groups the menu's list has, bits
     u32 groupSerial = 0;                          // +0x1a4: the groups made (ModelGroup::serial)
-    agl::TextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
-    u8 reserved1a9[0x1d0 - 0x1a9] = {};           // (the rest of its delegate)
+    ModelTextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
+    u64 reserved1c8 = 0;
     PipelineSingleStep singleSteps = PipelineSingleStep::None;  // +0x1d0: the claimed ones
     u32 reserved1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
@@ -2320,10 +2327,18 @@ struct RenderPipelineManager {
     u32 visibleHeadsDone = 0;                     // +0x208
     u32 setupStarted = 0;                         // +0x20c: bit i: pipeline i's setup claimed
     u32 setupDone = 0;                            // +0x210: bit i: pipeline i's setup done
-    u8 reserved214[4] = {};
+    u32 reserved214 = 0;
     u32 gatherDone = 0;                           // +0x218: bit i: pipeline i's queue sets gathered
-    u8 reserved21c[4] = {};
+    u32 reserved21c = 0;
+    u32 stepsDone = 0;                            // +0x220: bit i: pipeline i's steps (its counter +0x3c7c) all taken (f_8007e200)
+    u32 reserved224 = 0;
+    u32 reserved228 = 0;
+    u8 changeCountdown = 0;                       // +0x22c: 30 when the groups' order changed, then one less a frame (f_806729d0;
+                                                  // nothing else reads it)
+    u8 reserved22d[3] = {};
 
+    /// Made in its memory: no pipelines, no groups
+    void Construct();
 
     /// One thread's run of the calc: the pipelines' frame and view starts, then the model groups and the cull. coreSlot:
     /// the core index's TLS slot.
@@ -2353,7 +2368,8 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, visibleHeadsDone) == 0x208);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupStarted) == 0x20c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupDone) == 0x210);
 static_assert(NN_OFFSETOF(RenderPipelineManager, gatherDone) == 0x218);
-static_assert(sizeof(RenderPipelineManager) == 0x220);
+static_assert(NN_OFFSETOF(RenderPipelineManager, stepsDone) == 0x220);
+static_assert(sizeof(RenderPipelineManager) == 0x230);
 
 /// The engine's manager
 __attribute__((weak)) extern RenderPipelineManager* s_pPipelineManager;

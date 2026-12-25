@@ -60,7 +60,7 @@ libs/include/gsys/gsys_CameraAlpha.h	0	0	1
 libs/include/gsys/gsys_ColorCopy.h	5	0	9
 libs/include/gsys/gsys_DecalAo.h	0	1	0
 libs/include/gsys/gsys_DepthPick.h	2	0	0
-libs/include/gsys/gsys_DisplaySettings.h	5	2	2
+libs/include/gsys/gsys_DisplaySettings.h	2	2	2
 libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	10
@@ -307,7 +307,7 @@ libs/src/gsys/gsys_DecalAo.cpp	0	3	1
 libs/src/gsys/gsys_DeferredLighting.cpp	1	1	4
 libs/src/gsys/gsys_DepthPick.cpp	2	0	0
 libs/src/gsys/gsys_DepthProbes.cpp	1	0	2
-libs/src/gsys/gsys_DisplaySettings.cpp	16	2	4
+libs/src/gsys/gsys_DisplaySettings.cpp	10	2	4
 libs/src/gsys/gsys_DofFinal.cpp	10	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0

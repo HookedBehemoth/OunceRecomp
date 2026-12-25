@@ -152,7 +152,7 @@ DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
 LayerProfiler* s_pLayerProfiler = nullptr;
-LayerRenderer* const s_pLayerRenderer = nullptr;
+LayerRenderer* s_pLayerRenderer = nullptr;
 LayerSystem* s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};

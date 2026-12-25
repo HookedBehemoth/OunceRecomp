@@ -889,6 +889,7 @@
 80555e40 pass_key_static_depth_shadow     # hr/port/render/pass_setup.cpp: (A, key, E) index 0's key "Model(StaticDepthShadow/ZOnly)", the size A+0xe14
 80555f00 pass_key_base_static             # hr/port/render/pass_setup.cpp: (key, name, w2..w7, [sp]) a key's fields over the defaults (f_80555e40's base)
 80557420 desc_deferred_free_drain         # docs/direct/texture-streaming.md: returns freed descriptor ids after the flip
+8055a250 model_texture_changed            # libs/include/gsys/gsys_ModelInit.h gsys::OnModelTextureChanged: (manager, texture, material textures) a model's texture made anew: the copies of its shapes' blocks out of date
 80582be0 cull_grass_cut_dispatch          # hr/port/foliage/cull_dispatch.cpp: the foliage_draw_list_unified dispatch (the default path of cull_pass_calls_a): VFC_TYPE, ENABLE_GRASS_CUT (scn+0x10 == 0), UPDATE_PROJ_SHADOW_CULLING, IS_OUTPUT_GATHER_QUERY; the kinds' params and SsboVegeBehaviour_LowTree / _Ornament, arg3: the grid records' counts; binds SsboGather (+0x88) and SsboGrassCut (+0x58), one group per 4 subgroups of 32: the only GPU writer of the grass-cut count
 80583170 cull_ubo_bind_named              # libs gsys::BindUniformBlockByName: (cmd, prog, name, slot hint, ubo, 0): a uniform block by resource name, used by every foliage culling dispatch # ?
 80583d90 cull_pass_calls_c                # games/oot/patches/cull_lists.c: pass_vegetation_compute's third culling call: f_80583e70
@@ -1012,6 +1013,7 @@
 80671d00 job_list_command_pool            # work/assets/native/engine-jobs.md: the list's command pool
 80671eb0 scene_group_lists_prune         # docs/graphics/injection.md "What makes a model draw": (L+0x31f8, ...) removes groups with g+0x240 bit 3 / g+0x241 bit 0 from the lists +0x3240 / +0x3250 / +0x3260
 806731c0 layer_display_update             # docs/graphics/injection.md "Retiring the engine's frame": rebuilds each display's layer array (+0x7e0) from layers with (h+0x88 & 3) == 3; calls their vfunc +0x38
+806749d0 layer_display_size_set           # libs/include/agl/agl_Layer.h agl::lyr::LayerDisplay::SetSize: (display, size, virtual size) its buffer's area and virtual size, the viewport after them
 80674ca0 view_render_size_update          # games/oot/patches/ndsr.c: calls ndsr_view_render_size for a view # ?
 80674e70 ndsr_view_render_size            # games/oot/patches/ndsr.c: a view's render size from its 3D scale (+0x5328/+0x532c of its 0x53d8 entry); with the NDSR stage on, ndsr_stage_ratio_update gives it (patched: above 1.0 the full size times the scale)
 80675040 ndsr_stage_ratio_update          # games/oot/patches/ndsr.c: the current entry's ratio (+0x10), scale (+0x14) and network flag (+0x18: kinds 2, 3 always, kind 1 above ratio 1.0)
@@ -1920,14 +1922,14 @@
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
-81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
+81028410 agl_layer_renderer_create        # libs/include/agl/agl_Layer.h agl::lyr::CreateLayerRenderer: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
 81028640 gsys_system_settings_construct   # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Construct: the 0x518 settings constructed in place (the system task's +0xd0)
 8102d690 g3d_material_obj_block_buffer_size # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::CalculateBlockBufferSize
 8102d910 model_unit_list_append           # appends a unit list to another
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
 81038b90 resource_handle_take_failure     # libs/src/engine/engine_Resource.cpp Handle::TakeFailure (GUEST_REPLACE): the status from the failed unit's flags (+0xc bits 7..15), reported, then resource_handle_unload
-810a7b70 display_size_setup               # games/oot/patches/oot_probes.c: sets up the display-size object from a config
+810a7b70 display_size_setup               # gsys::DisplaySettings::Initialize: sets up the display-size object from a config
 810a7f40 display_frame_size_set           # games/oot/patches/oot_probes.c: the frame size display_scale_mode_select computed (its argument at sp + 16) # ? role from the call site only
 810aaab0 vegetation_leaf_slots_create      # libs/include/gsys/gsys_Foliage.h FoliageLeafSlots::Create (GUEST_CALL): (slots, count, heap) count x 8 bytes from the heap (sead_heap_try_alloc), each {u32 0, u16 0}
 810bff70 ui_arc_resource_open             # agent/gameui game-ui.md, not re-read: eui::ArcResourceMgr: UI/Layout2Archive/<category>.<version>...blarc and its bntx

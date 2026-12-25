@@ -110,6 +110,10 @@ enum class ListRecorderOption : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ListRecorderOption)
 
+/// With a debug heap, the draw filter's text ended at its buffer's end (the game then formats the icon's text and the
+/// filter's into a string that it does not use: f_80cf7f90)
+void FormatFilterIcon();
+
 /// Makes the lists of a frame's layers and compute work: agl::lyr::RenderDLBuffer (0x158 bytes; the console's command and
 /// control memory for the lists lie in the reserved ones)
 struct ListRecorder {

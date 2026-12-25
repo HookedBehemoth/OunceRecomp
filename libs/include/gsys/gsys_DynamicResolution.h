@@ -287,7 +287,7 @@ public:
     static constexpr u32 Action_Value = 1u << 1;
     static constexpr u32 Action_Feature = 1u << 2;
 
-    u8 reserved00[8] = {};
+    const void* pVirtuals = nullptr;   // +0x00: the image's
     s32 frameCount = 0;             // +0x08
     u8 reserved0c[4] = {};
     DynamicResolutionFrame* pFrames = nullptr;   // +0x10

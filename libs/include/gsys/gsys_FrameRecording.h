@@ -13,8 +13,8 @@ struct GUEST_CLASS(vt_layer_job) LayerJob {
     enum class Kind : s32 { Layer = 0, ProfiledSteps = 1, Display = 2, SkippedSteps = 3 };
     static constexpr u32 Flag_Run = 1u << 3;
 
-    void* pVtable = nullptr;
-    u8 reserved08[8] = {};
+    const void* pVtable = nullptr;               // +0x00: the image's
+    const char* pName = nullptr;                 // +0x08
     Kind kind = Kind::Layer;                     // +0x10
     u8 reserved14[4] = {};
     agl::lyr::Layer* pLayer = nullptr;           // +0x18
