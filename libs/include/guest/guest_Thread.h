@@ -124,6 +124,7 @@ private:
     CorePlacement m_Placement;
     char m_Name[48] = {};
     host::ThreadRef m_HostThread;
+    host::Event m_IsPlaced{host::EventReset::Auto};   ///< m_HostThread is set and pinned: the thread may run
     bool m_IsStarted = false;
     std::atomic<bool> m_HasEnded{false};
     void (*m_pOnEnd)(Thread& thread) = nullptr;

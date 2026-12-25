@@ -188,6 +188,7 @@ void Thread::CallHook(uint64_t hookAddress) {
 
 void Thread::Main(void* pThread) {
     Thread& self = *static_cast<Thread*>(pThread);
+    self.m_IsPlaced.Wait();   // (what it runs may name the thread, or have another join it)
     t_pCurrent = &self;
     t_CorePlacement = self.m_Placement;
     Context* pContext = self.m_pOwnContext;
@@ -219,6 +220,7 @@ void Thread::Run() {
     m_HostThread = host::ThreadRef::Start(Main, this, kHostStackSize, m_Name);
     if (!m_HostThread) host::Fatal("thread start failed for %s", m_Name);
     PinThread(*m_HostThread, m_Name);
+    m_IsPlaced.Set();
 }
 
 void Thread::Join() {

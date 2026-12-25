@@ -443,6 +443,22 @@ void TestFibers() {
     a64_fpcr_write(&context, 0);
 }
 
+/// A thread that names itself at once: its name is the system's thread's too
+void TestThreadsThatNameThemselves() {
+    int named = 0;
+    auto run = [&named] {
+        Thread::Current()->SetName("Renamed");
+        char name[16];
+        host::Thread::Current().CopyName(name, sizeof(name));
+        named += std::strcmp(name, "Renamed") == 0;
+    };
+    for (int i = 0; i < 200; ++i) {
+        GuestThread thread(&run, 30);
+        thread->Join();
+    }
+    NN_TEST_CHECK(named == 200);
+}
+
 /// A thread's end is told on the thread, after its function
 void TestThreadEnd() {
     static std::atomic<int> s_Step;
@@ -702,6 +718,7 @@ int main() {
     TestMemory();
     Thread::BecomeMain(kStackSize);
     TestThreads();
+    TestThreadsThatNameThemselves();
     TestThreadEnd();
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
