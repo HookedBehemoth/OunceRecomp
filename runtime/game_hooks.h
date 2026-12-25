@@ -19,6 +19,7 @@ double game_clock(void);
 void game_frame_size(uint32_t width, uint32_t height, int start);   /* the window's size: at boot (start 1) and after a resize */
 void game_bench_report(void);                                 /* the end of a benchmark run (ounce_Bench.cpp): the patches' lines */
 int game_textures_settled(void);                              /* 1: the game streams no textures now (a benchmark's ready test) */
+void game_streams_from_here(void);                            /* in the game's update that reaches the anchor of a run's shots: its random streams count from it */
 int game_frozen_frames(void);                                 /* the frames the world has stood still (a scenario's freeze), -1 while it moves */
 
 /* the bytes of memory the game gets beyond the console's, at boot (the render targets' pool its patches grew) */

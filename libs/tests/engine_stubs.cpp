@@ -45,6 +45,7 @@
 
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
+extern "C" void game_streams_from_here(void) {}
 
 namespace engine {
 

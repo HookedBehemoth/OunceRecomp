@@ -82,8 +82,8 @@ static void seed_block(uint64_t block, uint32_t v) {
    reads it as the frame an actor's update stamps into its +0x4b0). Read inside an actor's update it is the frame's. */
 static uint32_t frame_number(void) { return *(volatile uint32_t *)GP(G64(IMG64(0x84ca40d0)) + 0x1c4); }
 
-/* The frame the streams count from: two after the frame of the first update that saw the anchor (the scenario's or the
-   first update in play), so every executor's updates of one frame agree on it; -1 before. */
+/* The frame the streams count from: two after the frame of the update that reached the anchor (the scenario's or the first
+   update in play), so every executor's updates of one frame agree on it; -1 before. */
 static volatile int64_t anchor_frame = -1;
 
 /* (oot_scenario.c, in Link's update) an early freeze counts Link's updates in play from this one: the streams count
@@ -100,17 +100,21 @@ void rand_anchor_next_frame(void) {
     hos_log("rand: an early freeze's count of updates in play starts in game frame %u: the actor streams count from frame %u", f - 1, f);
 }
 
+/* (scenario.c, in the update that reaches the anchor: not the first that sees it, which on another executor is the same
+   frame's or the next one's) */
+void game_streams_from_here(void) {
+    if (!rand_mode() || scenario_anchored) return;
+    const uint32_t f = frame_number();
+    if (os_atomic_cas(&anchor_frame, -1, (int64_t)f + 2) == -1)
+        hos_log("rand: the anchor in game frame %u: the actor streams count from frame %u", f, f + 2);
+}
+
 /* The cell for one call of an actor's update: the actor's block, seeded again for this call from its id, the frame
    (counted from anchor_frame, or the game's counter before it) and which of the three calls it is, so what an actor
    draws depends on nothing but these: not on how often it was updated before, nor on the executors' order. 0 when the
    table is full. */
 static uint64_t stream_of(uint64_t actor, uint32_t call) {
     const uint32_t f = frame_number();
-    if (anchor_frame < 0 && !scenario_anchored) {
-        const long long a = setting_int(SET_SHOTS_FROM) == 2 ? hos_shots_anchor() : hos_first_in_play();
-        if (a >= 0 && os_atomic_cas(&anchor_frame, -1, (int64_t)f + 2) == -1)
-            hos_log("rand: the anchor (present %lld) seen in game frame %u: the actor streams count from frame %u", a, f, f + 2);
-    }
     const int64_t af = anchor_frame;
     os_mutex_lock(&lock);
     uint32_t i = murmur3_32((const char *)&actor, sizeof actor, 0) & (kStreams - 1);

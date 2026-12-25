@@ -269,7 +269,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     GUEST_REPLACE(frame_end_wait_and_gate) void EndWaitAndGate();
     GUEST_REPLACE(frame_wait_present_acquire) void WaitPresentAcquire();
     void WaitVsync();                                       // frame_wait_vsync
-    void WaitFrameDone();                                   // (test-only, frozen: the frame's present and GPU work)
+    void WaitFrameDone();                                   // (test-only, frozen or the loads held: the frame's present and GPU work)
     GUEST_REPLACE(frame_proc_draw) void ProcDraw();
 
     /// runImpl_ (+0x60, both frameworks'): the startup tasks waited for (+0xc0), the frame's start tick, then the main

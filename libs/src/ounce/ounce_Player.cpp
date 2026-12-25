@@ -1,5 +1,6 @@
 #include "ounce_Player.h"
 
+#include "game_hooks.h"
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
 #include "ounce/ounce_SettingKeys.h"
@@ -26,6 +27,7 @@ void Player::OnUpdate(bool isLoading, bool hasEvent) {
     int64_t none = -1;
     if (state == State_InPlay && m_FirstInPlay.load(std::memory_order_relaxed) < 0 && m_FirstInPlay.compare_exchange_strong(none, present)) {
         if (GetShotsFrom() == ShotsFrom::InPlay) SetShotsAnchor(present);
+        if (GetShotsFrom() != ShotsFrom::Scenario) game_streams_from_here();
     }
     if (m_State.exchange(state, std::memory_order_relaxed) != state && m_Logged.fetch_add(1, std::memory_order_relaxed) < kMostLogged) {
         host::Log("player: %s (present %lld)", kNames[state], static_cast<long long>(present));
@@ -35,7 +37,9 @@ void Player::OnUpdate(bool isLoading, bool hasEvent) {
 ShotsFrom GetShotsFrom() { return static_cast<ShotsFrom>(host::GetSettings().Get(setting::SHOTS_FROM)); }
 void SetShotsAnchor(int64_t present) {
     int64_t none = -1;
-    if (s_ShotsAnchor.compare_exchange_strong(none, present)) gpu_shots_anchor();
+    if (!s_ShotsAnchor.compare_exchange_strong(none, present)) return;
+    gpu_shots_anchor();
+    if (GetShotsFrom() == ShotsFrom::Scenario) game_streams_from_here();
 }
 int64_t GetShotsAnchor() { return s_ShotsAnchor.load(std::memory_order_relaxed); }
 

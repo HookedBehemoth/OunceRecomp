@@ -240,13 +240,14 @@ void DisplayFrame::EndWaitAndGate() {
     }
 
     device.SignalPrimaryEvent();
-    if (ounce::WorldFrozen()) WaitFrameDone();
+    if (ounce::WorldFrozen() || ounce::AreLoadsHeld()) WaitFrameDone();
 }
 
-// Test-only, while the world is frozen (DEVIATION(world-freeze)): the frame's present submitted (SubmitPresent sets
+// Test-only, while the world is frozen and in a run whose loads are held (DEVIATION(world-freeze), load-hold): the frame's present submitted (SubmitPresent sets
 // isPresented under the queue's lock and holds it to its present) and all its GPU work done, its reports in memory,
 // before the next frame starts, so that what the CPU reads of the GPU's answers (the depth grid, the occlusion queries'
-// reports) is the last frame's in every frame of every run, not the frame's before as the GPU's pace gives it
+// reports) is the last frame's in every frame of every run, not the frame's before as the GPU's pace gives it. A
+// scenario counts its waits in presents, which are then the game's frames
 void DisplayFrame::WaitFrameDone() {
     OUNCE_DEVIATION(world-freeze);
     const ounce::FrameWait wait;
