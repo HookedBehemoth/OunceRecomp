@@ -623,6 +623,17 @@ foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 
   endforeach
 endforeach
 
+# (a crash report whose locks are taken: the loader's by a library whose constructor does not return)
+crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
+  cpp_args: host_cpp_args,
+  link_args: cxx_link_args + ['-Wl,--gc-sections'],
+  dependencies: host_dep,
+  include_directories: include_directories('tests'),
+  implicit_include_directories: false,
+  build_by_default: false)
+blocking_library = shared_module('libs_test_blocking', 'tests/blocking_library.c', build_by_default: false)
+test('test_crash', crash_test, args: [blocking_library], timeout: 60, suite: 'libs')
+
 # (guest on a small image of the test's own, with functions of the test's in place of lifted ones; setjmp's owners without
 # optimisation too: what a jump lands in must hold for any code of the compiler's)
 foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
