@@ -126,7 +126,7 @@ void Dispatch(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, c
 
 void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaPrograms& programs,
            nn::gfx::NvnFormat outputFormat) {
-    const NvnProgramObject* pProgram = &programs.blend;
+    const nn::gfx::Program* pProgram = &programs.blend;
     const SmaaPrograms::GroupSize* pGroup = &programs.blendGroup;
     if (arguments.isFlagged) {
         const bool isFloat = outputFormat == nn::gfx::NvnFormat::Rgb9e5f || outputFormat == nn::gfx::NvnFormat::R32ui;

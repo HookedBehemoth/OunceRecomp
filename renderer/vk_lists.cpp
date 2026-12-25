@@ -296,6 +296,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
             }
             if (l->packet) {
                 l->pkt.insert(l->pkt.end(), c->pkt.begin(), c->pkt.end());
+                l->programs.insert(l->programs.end(), c->programs.begin(), c->programs.end());
                 l->pkt_ops += c->pkt_ops;
                 st_pkt.add(PK_NESTED);
                 continue;
@@ -324,6 +325,7 @@ extern "C" void gpu_list_end(void* list) {
     pass_list_end(l);
     if (!l->counted) {
         l->counted = sizeof(List) + l->pkt.capacity() + l->ops.capacity() * sizeof(FrameOp) + l->segs.capacity() * sizeof(Seg) +
+                     l->programs.capacity() * sizeof(ProgramRef) +
                      l->executed.capacity() * sizeof(const List*);
         mem_account_main(MO_M_LISTS, (int64_t)l->counted);
     }

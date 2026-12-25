@@ -18,7 +18,12 @@ that the engine's classes have for one (`SamplerStorage`). Nothing has to be fre
 bound them are gone. The mutexes stay: they order two registrations of one id. A texture is still NVN's object, handed to
 that one call.
 
-Programs are still NVN's objects, as in the table.
+**Programs** are the renderer's, made and released through `vk::CreateProgram` and `vk::ReleaseProgram`. `nn::gfx::Program`
+([gfx_Program.h](../../libs/include/nn/gfx/gfx_Program.h)) is the owner's end, in the room of the NVN object: the class
+whose room it is makes it and ends it, and nothing copies it. The renderer's end is counted (`renderer/vk_program.h`): a
+list state that has a program bound, a packet or capture that names it and a job that reads its code hold it too, so
+a release while a list still has it is harmless. The stages' code and control sections are not counted: they are the
+game's memory and stay until the release. A job that finds its program released does not read them.
 
 ## Before
 

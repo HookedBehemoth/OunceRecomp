@@ -94,16 +94,7 @@ public:
 
 
     // Shader program
-    virtual bool ProgramInit(NvnProgramObject* pProgram, const Device* pDevice) = 0;
-    virtual void ProgramFinalize(NvnProgramObject* pProgram) = 0;
-    virtual bool ProgramSetShaders(NvnProgramObject* pProgram, s32 count, const NvnShaderData* pShaders) = 0;
-    /// nvnProgramSetShadersExt: 0x18-byte stage records (code address, control, a third word)
-    virtual bool ProgramSetShadersExt(NvnProgramObject* pProgram, s32 count, const void* pShaders) = 0;
     /// An NVN program builder's procs, one each, and the program made of it (its NVNboolean as NVN gives it)
-    virtual void ProgramBuilderSetDefaults(NvnProgramBuilderObject* pBuilder) = 0;
-    virtual void ProgramBuilderSetDevice(NvnProgramBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
-    virtual void ProgramBuilderSetShaders(NvnProgramBuilderObject* pBuilder, s32 count, const NvnShaderData* pShaders) = 0;
-    virtual u8 ProgramInitializeFromBuilder(NvnProgramObject* pProgram, const NvnProgramBuilderObject* pBuilder) = 0;
     /// An NVN memory pool builder's procs, one each, for a caller whose order no fill above has
     virtual void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
     virtual void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject* pBuilder) = 0;

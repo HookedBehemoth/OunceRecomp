@@ -49,7 +49,8 @@ void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]) {
 }
 void state_set_scissor(DState& s, int x, int y, int w, int h) { s.scissor[0] = x, s.scissor[1] = y, s.scissor[2] = w, s.scissor[3] = h; }
 void state_set_depth_range(DState& s, float n, float f) { s.depth_near = n, s.depth_far = f; }
-void state_bind_program(DState& s, const nvn_prog* p, int) { if (p) s.prog = *p, s.has_prog = true; }
+void state_bind_program(DState& s, vk::Program* p, int) { s.prog.set(p), s.has_prog = p != nullptr; }
+void program_free(vk::Program* p) { delete p; }
 void state_bind_blend(DState&, const nn::gfx::BlendTargetState&) {}
 void state_bind_color(DState&, const nn::gfx::ColorState&) {}
 void state_bind_channel_mask(DState&, const nn::gfx::ChannelMaskState&) {}
@@ -73,7 +74,7 @@ void state_set_rasterizer_discard(DState&, bool) {}
 void state_set_render_enable(DState& s, bool en) { s.render_enabled = en; }
 void state_set_render_enable_conditional(DState& s) { s.conditional = true; }
 
-void compute_bind_program(List*, const nvn_prog*, int) {}
+void compute_bind_program(List*, vk::Program*, int) {}
 void compute_bind_uniform_buffer(List*, int, uint64_t, uint64_t) {}
 void compute_bind_storage_buffer(List*, int, uint64_t, uint64_t) {}
 void compute_bind_buffers_deferred(List*, bool, int, int, const NVNbufferRange*) {}

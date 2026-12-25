@@ -1,7 +1,7 @@
-// Programs: NVN programs through Eden's translator to shader objects on the pools' set (vk_pool.h).
+// Programs: the engine's programs through Eden's translator to shader objects on the pools' set (vk_pool.h).
 //
-// A program is a slot found by its NVN serial in a table read without a lock. Its stages' code is read and lowered when
-// the game sets them (nvnProgramSetShaders), on a worker; the variants kept in the direct back end's own cache file for
+// A program (vk_program.h) has a slot here. Its stages' code is read and lowered when the program is made, on a worker; the
+// variants kept in the direct back end's own cache file for
 // those stages are made then too. A stage is translated from its code alone: what else it reads (vertex formats, what
 // the stage before writes) is the draw's push data. A draw finds its variant by the stages' code and the colour types
 // it writes, and checks its bound textures against the translation; a miss skips the draw (counted) and queues the
@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "vk_internal.h"
+#include "vk_program.h"
 #include "rx_nvn.h"
 
 namespace hsd {
@@ -97,8 +98,9 @@ struct DrawProg {
 constexpr uint32_t kTablePush = 120;   // (Eden's UNIFORM_TABLE_PUSH_OFFSET: after its block)
 constexpr uint32_t kMeshFirstPush = 56;   // (a mesh draw's first workgroup, a u32: Eden's MESH_FIRST_PUSH_OFFSET)
 
-/// (the game's thread, nvnProgramSetShaders) the program's stages read and its kept variants made, on a worker
-void shader_program_set(const nvn_prog* p);
+/// (the thread that makes the program) its stages read and its kept variants made, on a worker
+void graphics_program_made(vk::Program* p);
+void graphics_slot_free(GraphicsSlot* s);
 /// The variant for the bound program and state; null: none ready (why says, the translation queued where it is one)
 const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why);
 /// A draw of the bound program, which has a task stage, counted by its stages (drawn or skipped)
@@ -108,12 +110,12 @@ bool shader_has_task(const DState& s);
 void shader_task_mesh_log(double frames);
 /// (logs) the bound program's stages: kind and code keys
 void shader_describe(const DState& s, char* out, size_t cap);
-/// (debug.dlist) a program by its serial: "<NVN stage>:<code key>" per stage (h: header-only), or "?" while unread
-void shader_brief(uint64_t serial, char* out, size_t cap);
+/// (debug.dlist) a program: "<NVN stage>:<code key>" per stage (h: header-only), or "?" while unread
+void shader_brief(const vk::Program& p, char* out, size_t cap);
 /// (debug.dlist) what a graphics program's stages read of the bound state (its first variant's interface); false while
 /// it is not read or translated, or not a graphics program
 struct DlStageUse;
-bool shader_uses(uint64_t serial, std::vector<DlStageUse>& out);
+bool shader_uses(const vk::Program& p, std::vector<DlStageUse>& out);
 void shader_stats(char* out, size_t cap, double frames);
 /// A stage of a program made ahead of its draws: its control section (0xd8 bytes) and code area
 struct PreStage {

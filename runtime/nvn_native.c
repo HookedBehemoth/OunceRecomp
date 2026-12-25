@@ -1273,72 +1273,7 @@ NV(nvnTextureFlushTexels) {}
 NV(nvnTextureInvalidateTexels) {}
 
 
-/* ---- programs: the stages' code addresses and control sections (translated by the replay) ---- */
-NV(nvnProgramInitialize) {
-    memset(P(0), 0, sizeof(nvn_prog));
-    ((nvn_prog *)P(0))->magic = NVN_MAGIC('P', 'R', 'O', 'G');
-    RET(1);
-}
-NV(nvnProgramFinalize) {
-    rx_nvn_program_released((const nvn_prog *)P(0));
-    ((nvn_prog *)P(0))->magic = 0;
-}
-/* nvn.shader_dump=<dir> (mkw-recomp, debugging): each stage's code (from its GPU address, up to 64 KiB while mapped)
-   and control section (0x800 bytes) as <code address>.code / .ctl, for gpu/shadertool */
-static void dump_stage(uint64_t code, uint64_t ctl) {
-    static const char *dir = (const char *)-1;
-    if (dir == (const char *)-1) dir = *setting_str(SET_SHADER_DUMP) ? setting_str(SET_SHADER_DUMP) : NULL;
-    if (!dir || !code || !ctl) return;
-    char path[OS_PATH_MAX];
-    snprintf(path, sizeof path, "%s/%010llx.code", dir, (unsigned long long)code);
-    if (os_path_kind(path) != OS_PATH_NONE) return;
-    os_mkdir(dir);
-    uint64_t n = nvn_gpu_contiguous(code, 0x10000);
-    const uint8_t *code_host = n ? nvn_gpu_host(code) : NULL;
-    FILE *f = fopen(path, "wb");
-    if (f) { if (code_host) fwrite(code_host, 1, (size_t)n, f); fclose(f); }
-    snprintf(path, sizeof path, "%s/%010llx.ctl", dir, (unsigned long long)code);
-    f = fopen(path, "wb");
-    if (f) { if (hos_mapped_range(GP(ctl), 0x800)) fwrite(GP(ctl), 1, 0x800, f); fclose(f); }
-}
-static int set_shaders(nvn_prog *o, int n, const uint8_t *sd, int stride) {
-    if (n < 0 || n > 6) return 0;
-    rx_nvn_program_released(o);
-    o->nstage = (uint32_t)n;
-    for (int i = 0; i < n; i++) {   /* {data (GPU address), control (guest pointer)[, reserved]} */
-        memcpy(&o->sd[i].data, sd + stride * i, 8);
-        memcpy(&o->sd[i].control, sd + stride * i + 8, 8);
-        dump_stage(o->sd[i].data, o->sd[i].control);
-        if (stride == 0x18) {
-            uint64_t reserved;
-            memcpy(&reserved, sd + stride * i + 16, 8);
-            if (reserved) hos_log("nvn: ProgramSetShadersExt: stage %d field %#llx", i, (unsigned long long)reserved);
-        }
-    }
-    o->serial = new_serial();
-    rx_nvn_program_set(o);   /* (the back end prefetches the program's stages) */
-    return 1;
-}
-NV(nvnProgramSetShaders) { RET(set_shaders((nvn_prog *)P(0), I(1), (const uint8_t *)P(2), 16)); }
-/* NVNshaderDataExt: {data, control, reserved}, 0x18 bytes (reserved: 0 in the calls seen) */
-NV(nvnProgramSetShadersExt) { RET(set_shaders((nvn_prog *)P(0), I(1), (const uint8_t *)P(2), 0x18)); }
-NV(nvnProgramSetDebugLabel) {}
-
 /* ---- NVN2: what the Switch 2's NVN adds ---- */
-
-/* program builders: {device, stage count, NVNshaderData* (16-byte entries)}; the program takes the stages at
-   InitializeFromBuilder */
-typedef struct { void *dev; int32_t n, pad; uint64_t data; } nvn_prog_builder;
-NV(nvnProgramBuilderSetDefaults) { memset(P(0), 0, sizeof(nvn_prog_builder)); }
-NV(nvnProgramBuilderSetDevice) { ((nvn_prog_builder *)P(0))->dev = P(1); }
-NV(nvnProgramBuilderSetShaders) { ((nvn_prog_builder *)P(0))->n = I(1); ((nvn_prog_builder *)P(0))->data = U64(2); }
-NV(nvnProgramInitializeFromBuilder) {
-    const nvn_prog_builder *b = (const nvn_prog_builder *)P(1);
-    nvn_prog *o = (nvn_prog *)P(0);
-    memset(o, 0, sizeof *o);
-    o->magic = NVN_MAGIC('P', 'R', 'O', 'G');
-    RET(b->data ? set_shaders(o, b->n, (const uint8_t *)gw(b->data, b->n > 0 && b->n <= 6 ? 16ull * (uint32_t)b->n : 0), 16) : 1);
-}
 
 /* Native images: the graphics system's display buffers (nn::gs), which the game's window textures are made from,
    and the images a system service hands out by handle (nn::chat's camera videos, nn_applet.c). The graphics system
@@ -1589,15 +1524,6 @@ static const nvn_impl impls[] = {
     NVE(nvnTextureWriteTexelsStrided),
     NVE(nvnTextureFlushTexels),
     NVE(nvnTextureInvalidateTexels),
-    NVE(nvnProgramInitialize),
-    NVE(nvnProgramFinalize),
-    NVE(nvnProgramSetShaders),
-    NVE(nvnProgramSetShadersExt),
-    NVE(nvnProgramSetDebugLabel),
-    NVE(nvnProgramBuilderSetDefaults),
-    NVE(nvnProgramBuilderSetDevice),
-    NVE(nvnProgramBuilderSetShaders),
-    NVE(nvnProgramInitializeFromBuilder),
     NVE(nvnNativeImageBuilderSetDefaults),
     NVE(nvnNativeImageBuilderSetDevice),
     NVE(nvnNativeImageBuilderSetFormat),

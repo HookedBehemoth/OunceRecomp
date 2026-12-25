@@ -158,26 +158,6 @@ public:
     }
 
 
-    bool ProgramInit(NvnProgramObject* pProgram, const Device* pDevice) override {
-        return nvn::ProgramInitialize(pProgram, GetNvnDevice(pDevice)) != 0;
-    }
-    void ProgramFinalize(NvnProgramObject* pProgram) override { nvn::ProgramFinalize(pProgram); }
-    bool ProgramSetShaders(NvnProgramObject* pProgram, s32 count, const NvnShaderData* pShaders) override {
-        return nvn::ProgramSetShaders(pProgram, count, pShaders) != 0;
-    }
-    bool ProgramSetShadersExt(NvnProgramObject* pProgram, s32 count, const void* pShaders) override {
-        return nvn::ProgramSetShadersExt(pProgram, count, pShaders) != 0;
-    }
-    void ProgramBuilderSetDefaults(NvnProgramBuilderObject* pBuilder) override { nvn::ProgramBuilderSetDefaults(pBuilder); }
-    void ProgramBuilderSetDevice(NvnProgramBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
-        nvn::ProgramBuilderSetDevice(pBuilder, pNvnDevice);
-    }
-    void ProgramBuilderSetShaders(NvnProgramBuilderObject* pBuilder, s32 count, const NvnShaderData* pShaders) override {
-        nvn::ProgramBuilderSetShaders(pBuilder, count, pShaders);
-    }
-    u8 ProgramInitializeFromBuilder(NvnProgramObject* pProgram, const NvnProgramBuilderObject* pBuilder) override {
-        return nvn::ProgramInitializeFromBuilder(pProgram, pBuilder);
-    }
     void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
     }

@@ -83,12 +83,11 @@ void ShaderProgram::Create() {
         return;
     }
     if (wasReady) {
-        nn::gfx::ShaderProgram::Finalize(&nvnProgram);
+        program.Destroy();
         flags = flags & ~Flag::Ready;
     }
-    nn::gfx::ShaderProgram::Init(&nvnProgram, GetGraphicsDevice().pGfxDevice);
 
-    NvnShaderData shaders[kMaxShaders] = {};
+    nn::gfx::ShaderStageCode shaders[kMaxShaders] = {};
     s32 count = 0;
     u16 madeStages = 0;
     u32 constantsSize = 0;
@@ -96,8 +95,8 @@ void ShaderProgram::Create() {
     for (s32 stage = 0; stage < StageCount; stage++) {
         const ShaderStageReflection* pReflection = GetReflection(*this, stage);
         if (pReflection == nullptr) continue;
-        NvnShaderData& shader = shaders[count < kMaxShaders ? count : 0];
-        shader.data = codeAddress + pReflection->codeOffset;
+        nn::gfx::ShaderStageCode& shader = shaders[count < kMaxShaders ? count : 0];
+        shader.codeAddress = codeAddress + pReflection->codeOffset;
         shader.pControl = pReflection->pControl;
         count++;
         madeStages |= StageBits[stage];
@@ -106,7 +105,7 @@ void ShaderProgram::Create() {
         constantsSize = pConstants->size;
         constants.Add(stage, pConstants->slot);
     }
-    if (nn::gfx::ShaderProgram::SetShaders(&nvnProgram, count, shaders)) {
+    if (program.Create(count, shaders)) {
         stageMask = madeStages;
         flags = flags | Flag::Ready;
     }

@@ -78,9 +78,9 @@ const DLF_ISSUER: u32 = 104;
 const DLF_OBJ: u32 = 105;
 const DLF_POOLTEX: u32 = 106;
 const DLF_PROG: u32 = 107;
-/// The versions read: 3, and those of the builds before it (ounce check's references): 2, whose fixed state is packed in NVN's
+/// The versions read: 4, and those of the builds before it (ounce check's references): 3, whose program bind holds NVN's object; 2, whose fixed state is packed in NVN's
 /// bits, and 1, whose lists and packets have 8 bytes more besides
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 
 const KINDS: [&str; 8] = ["packet", "load", "job", "layer", "gate", "compute", "head", "immediate"];
 const PRIMS: [&str; 15] =
@@ -645,7 +645,8 @@ fn command(o: &mut Out, version: u32, kind: u32, r: &Rd, slot: &[u64; 9], ubos: 
         }
         CMD_SET_SCISSOR => format!("sc {},{},{},{}", r.i32(0), r.i32(4), r.i32(8), r.i32(12)),
         CMD_SET_DEPTH_RANGE => format!("dr {},{}", g(r.f32(0) as f64), g(r.f32(4) as f64)),
-        CMD_BIND_PROGRAM => format!("prog {} {}", if r.u8(116) != 0 { r.u64(104) } else { 0 }, hx(r.i32(112) as u32 as u64)),
+        CMD_BIND_PROGRAM if version < 4 => format!("prog {} {}", if r.u8(116) != 0 { r.u64(104) } else { 0 }, hx(r.i32(112) as u32 as u64)),
+        CMD_BIND_PROGRAM => format!("prog {} {}", r.u64(8), hx(r.i32(16) as u32 as u64)),
         CMD_BIND_BLEND_STATE => {
             let f = field;
             format!("blend {} {},{},{},{} {},{}", f(0, 0, 3), f(1, 3, 7), f(2, 10, 7), f(3, 17, 7), f(4, 24, 7), f(5, 31, 3), f(6, 34, 3))
@@ -820,6 +821,15 @@ mod tests {
         } else {
             (u64::from_le_bytes([2, 5, 6, 2, 1, 1, 5, 0]), u64::from_le_bytes([1, 0, 7, 1, 0x18, 0x11, 0x15, 0x23]), 41u32 | 3 << 8 | 12 << 16)
         };
+        // (program 9 on every stage but compute)
+        let mut bind = vec![0u8; if version < 4 { 120 } else { 24 }];
+        let (serial, stages) = if version < 4 { (104, 112) } else { (8, 16) };
+        bind[serial..serial + 8].copy_from_slice(&9u64.to_le_bytes());
+        bind[stages..stages + 4].copy_from_slice(&0xdfu32.to_le_bytes());
+        if version < 4 {
+            bind[116] = 1;
+        }
+        rec(&mut b, CMD_BIND_PROGRAM, &bind);
         rec(&mut b, CMD_BIND_BLEND_STATE, &blend.to_le_bytes());
         rec(&mut b, CMD_BIND_DEPTH_STENCIL_STATE, &ds.to_le_bytes());
         rec(&mut b, CMD_BIND_VERTEX_ATTRIBS, &[0u32.to_le_bytes(), 1u32.to_le_bytes(), va.to_le_bytes()].concat());
@@ -843,7 +853,7 @@ mod tests {
         rec(&mut b, DLF_PROG, &prog);
         let c = read(&b).unwrap();
         let t = c.text();
-        let want = "dlist 1 present 7\ns 0 q10\nl 5 job key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\nblend 2 5,6,2,1 1,5\nds t1 w0 f7 s1 8,5 1,1,1 1,3,2\nva 0 41:12:3\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
+        let want = "dlist 1 present 7\ns 0 q10\nl 5 job key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\nprog 9 0xdf\nblend 2 5,6,2,1 1,5\nds t1 w0 f7 s1 8,5 1,1,1 1,3,2\nva 0 41:12:3\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
                     i 3 libs gsys::Draw - 1234\np 9 4:00ff\npu 9 4 tex=0,2 smp=- img=- imgw=- ubo=3:64 ssbo=- ssbow=- pc=0 va=- any=tex\n";
         assert_eq!(t, want);
         assert_eq!(Capture::parse(&t).text(), want);

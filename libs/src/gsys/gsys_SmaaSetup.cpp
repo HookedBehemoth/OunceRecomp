@@ -51,15 +51,10 @@ void ReadTextureDesc(SmaaTextureDesc* pDesc, const u8* pBytes) {
     for (u32 i = 0; i < 4; i++) pDesc->swizzle[i] = static_cast<nn::gfx::NvnTextureSwizzle>(pBytes[4 + i]);
 }
 
-/// A program of one shader, as the library makes each (its builder zeroed first)
-void InitializeProgram(NvnProgramObject* pProgram, NvnDeviceObject* pNvnDevice, const void* pControl, u64 code) {
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    NvnProgramBuilderObject builder = {};
-    const NvnShaderData shader = {code, pControl};
-    gfx.ProgramBuilderSetDefaults(&builder);
-    gfx.ProgramBuilderSetDevice(&builder, pNvnDevice);
-    gfx.ProgramBuilderSetShaders(&builder, 1, &shader);
-    gfx.ProgramInitializeFromBuilder(pProgram, &builder);
+/// A program of one shader
+void InitializeProgram(nn::gfx::Program* pProgram, const void* pControl, u64 code) {
+    const nn::gfx::ShaderStageCode shader = {code, pControl};
+    pProgram->Create(1, &shader);
 }
 
 /// The network's layers: the three parts of each (ndsr_layers_init, ndsr_networks_init)
@@ -69,7 +64,7 @@ void InitializeLayers(SmaaNetwork& network, NvnDeviceObject* pNvnDevice, const S
         for (u32 j = 0; j < SmaaNetworkLayer::PartCount; j++) {
             const SmaaNetworkLayer::PartSource& source = pSources[i * SmaaNetworkLayer::PartCount + j];
             SmaaNetworkLayer::Part& part = network.layers[i].parts[j];
-            InitializeProgram(&part.program, pNvnDevice, source.pControl, source.code);
+            InitializeProgram(&part.program, source.pControl, source.code);
             part.weights = source.weights;
             part.weightSize = static_cast<u32>(source.weightSize);
             part.parameter = *source.pParameter;
@@ -112,8 +107,8 @@ void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
 }
 
 void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& textureCallbacks, const Source& source) {
-    NvnProgramObject* const pPrograms[] = {&edge, &weights, &blend, &blendFlagged, &blendFlaggedRgb9e5f};
-    for (u32 i = 0; i < 5; i++) InitializeProgram(pPrograms[i], pNvnDevice, source.shaders[i].pControl, source.shaders[i].code);
+    nn::gfx::Program* const pPrograms[] = {&edge, &weights, &blend, &blendFlagged, &blendFlaggedRgb9e5f};
+    for (u32 i = 0; i < 5; i++) InitializeProgram(pPrograms[i], source.shaders[i].pControl, source.shaders[i].code);
     edgeGroup = source.groups[0];
     blendGroup = source.groups[1];
     blendFlaggedGroup = source.groups[2];

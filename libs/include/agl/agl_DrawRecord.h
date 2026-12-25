@@ -232,10 +232,10 @@ struct GUEST_CLASS() DebugFontBase {
     /// (DebugFont's does nothing: the game skips the call then)
     GUEST_VIRTUAL(0x40) void End(DrawHolder& holder) const;
 };
-/// The debug text writer's font, which holds its NVN program and a ring buffer of its prints' blocks (its class is not
+/// The debug text writer's font, which holds its program and a ring buffer of its prints' blocks (its class is not
 /// named)
 struct GUEST_CLASS() DebugFont : DebugFontBase {
-    NvnProgramObject nvnProgram = {};             // +0x08
+    nn::gfx::Program program;                     // +0x08
     u8 reserved_0xa8[0x128 - 0xa8] = {};
     u64 textureHandle = 0;                        // +0x128: the glyphs' texture, the fragment block's after the colour
     u8 reserved_0x130[0x460 - 0x130] = {};
@@ -249,7 +249,7 @@ struct GUEST_CLASS() DebugFont : DebugFontBase {
     u32 inUseFrom = 0;                            // +0x4ac: the written size the GPU may still read from
 
     bool Has(DebugFontFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
-    /// The begin of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
+    /// The begin of its own class: the program on every graphics stage but compute, unless it is not to be bound
     GUEST_REPLACE(debug_font_begin) void BeginOwn(DrawHolder& holder) const;
     /// At most 128 characters of the text as quads in the colour (sead's DebugFontMgr print): their glyphs and pen
     /// positions and the matrix (projection * view * model) as the vertex block, the colour and the texture as the
@@ -258,7 +258,7 @@ struct GUEST_CLASS() DebugFont : DebugFontBase {
                                                const nn::util::MatrixRowMajor4x3f& model, const nn::util::Float4& color,
                                                const char16_t* pText, s32 length);
 };
-static_assert(NN_OFFSETOF(DebugFont, nvnProgram) == 0x08);
+static_assert(NN_OFFSETOF(DebugFont, program) == 0x08);
 static_assert(NN_OFFSETOF(DebugFont, textureHandle) == 0x128);
 static_assert(NN_OFFSETOF(DebugFont, pGlyphCodes) == 0x460);
 static_assert(NN_OFFSETOF(DebugFont, pBufferMemory) == 0x498);

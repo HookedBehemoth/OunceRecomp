@@ -224,7 +224,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
 
 void BindProgram(JobContext& ctx, const DrawProgram& program) {
     if (ctx.pBoundProgram == &program) return;
-    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).BindProgram(program.pNvnProgram, program.stages);
+    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).BindProgram(program.pProgram, program.stages);
     ctx.vertexState = 0;
     ctx.pBoundProgram = &program;
     const bool uniformsChanged = BindPassUniforms(ctx, program);

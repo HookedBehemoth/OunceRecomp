@@ -14,6 +14,7 @@ constexpr s32 kMaxCalls = 256;
 Call s_Calls[kMaxCalls];
 s32 s_CallCount = 0;
 s32 s_TextureRegistrations = 0;
+s32 s_Programs = 0;
 constexpr Call s_None = {};
 
 template <typename T>
@@ -37,6 +38,7 @@ void Keep(const char* pName, const void* pList, Args... args) {
 
 }  // namespace
 
+s32 GetProgramCount() { return s_Programs; }
 s32 GetTextureRegistrations() { return s_TextureRegistrations; }
 
 void Reset() {
@@ -134,7 +136,7 @@ void gpu_set_render_targets(void* list, int n, const nvn_tex *const* colors, con
 void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) { Keep("set_viewports", list, first, n, rects); }
 void gpu_set_scissor(void* list, int x, int y, int w, int h) { Keep("set_scissor", list, x, y, w, h); }
 void gpu_set_depth_range(void* list, float near_z, float far_z) { Keep("set_depth_range", list, near_z, far_z); }
-void gpu_bind_program(void* list, const nvn_prog* prog, int stages) { Keep("bind_program", list, prog, stages); }
+void gpu_bind_program(void* list, vk::Program* prog, int stages) { Keep("bind_program", list, prog, stages); }
 void gpu_bind_blend_state(void* list, const nn::gfx::BlendTargetState* st) { Keep("bind_blend_state", list, st); }
 void gpu_bind_color_state(void* list, const nn::gfx::ColorState* st) { Keep("bind_color_state", list, st); }
 void gpu_bind_channel_mask_state(void* list, const nn::gfx::ChannelMaskState* st) { Keep("bind_channel_mask_state", list, st); }
@@ -172,8 +174,6 @@ void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, co
 void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     Keep("bind_images", list, stage, first, n, src, handles);
 }
-void gpu_register_texture(int, const nvn_tex*, const nvn_view*) { nn::test::gpu::s_TextureRegistrations++; }
-void gpu_register_sampler(int, const nn::gfx::SamplerState*) {}
 void gpu_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
     Keep("push_constants", list, stage, offset, size, data);
 }
@@ -193,3 +193,16 @@ void gpu_dispatch_compute(void* list, int x, int y, int z) { Keep("dispatch_comp
 void gpu_dispatch_compute_indirect(void* list, uint64_t addr) { Keep("dispatch_compute_indirect", list, addr); }
 
 }  // extern "C"
+
+namespace vk {
+
+void RegisterTexture(s32, const nvn_tex*, const nvn_view*) { nn::test::gpu::s_TextureRegistrations++; }
+void RegisterSampler(s32, const nn::gfx::SamplerState&) {}
+Program* CreateProgram(s32 count, const nn::gfx::ShaderStageCode*) {
+    if (count < 0 || count > 6) return nullptr;
+    nn::test::gpu::s_Programs++;
+    return reinterpret_cast<Program*>(static_cast<uptr>(0x1000 + count));
+}
+void ReleaseProgram(Program* pProgram) { nn::test::gpu::s_Programs -= pProgram != nullptr; }
+
+}  // namespace vk

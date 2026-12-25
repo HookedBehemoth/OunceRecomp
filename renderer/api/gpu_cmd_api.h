@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include "nn/gfx/gfx_FixedState.h"   /* (the fixed state's values, libs') */
+#include "gpu_object_api.h"
 #include "rx_nvn.h"
 
 extern "C" {
@@ -48,7 +49,8 @@ void gpu_set_scissor(void *list, int x, int y, int w, int h);
 void gpu_set_depth_range(void *list, float near_z, float far_z);
 
 /* Programs and fixed-function state */
-void gpu_bind_program(void *list, const nvn_prog *prog, int stages);
+/* (prog NULL: none. The list holds it) */
+void gpu_bind_program(void *list, vk::Program *prog, int stages);
 void gpu_bind_blend_state(void *list, const nn::gfx::BlendTargetState *st);
 void gpu_bind_color_state(void *list, const nn::gfx::ColorState *st);
 void gpu_bind_channel_mask_state(void *list, const nn::gfx::ChannelMaskState *st);

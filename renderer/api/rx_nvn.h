@@ -86,9 +86,6 @@ typedef struct {
 _Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 
 
-/* a program: up to 6 stages, each the shader's code address (GPU) and its control section (guest address) */
-typedef struct { uint64_t data, control; } nvn_stage_data;
-typedef struct { uint32_t magic, nstage; nvn_stage_data sd[6]; uint64_t serial; } nvn_prog;
 
 /* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
@@ -122,9 +119,6 @@ void rx_wait_writebacks_reading(const void *p, uint64_t n);
 /* objects that went away: what the replay made for them can go */
 void rx_nvn_texture_released(const nvn_tex *t);
 void rx_nvn_texture_created(const nvn_tex *t);
-void rx_nvn_program_released(const nvn_prog *p);
-/* a program's stages set (nvnProgramSetShaders[Ext], InitializeFromBuilder): the back end may prefetch them */
-void rx_nvn_program_set(const nvn_prog *p);
 /* CPU reads / writes of a texture (ReadTexels / WriteTexels) */
 void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
                         size_t row, size_t img);

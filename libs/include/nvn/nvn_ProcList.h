@@ -45,19 +45,11 @@
     NVN_PROC(void, TextureBuilderSetPackagedTextureLayout, (NvnTextureBuilderObject* pBuilder, const NvnPackagedTextureLayoutObject* pLayout), pBuilder, pLayout) \
     NVN_PROC(uint32_t, TextureInitialize, (NvnTextureObject* pTexture, const NvnTextureBuilderObject* pBuilder), pTexture, pBuilder) \
     NVN_PROC(void, MemoryPoolInvalidateMappedRange, (NvnMemoryPoolObject* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
-    NVN_PROC(uint32_t, ProgramInitialize, (NvnProgramObject* pProgram, NvnDeviceObject* pDevice), pProgram, pDevice) \
-    NVN_PROC(void, ProgramFinalize, (NvnProgramObject* pProgram), pProgram) \
-    NVN_PROC(uint8_t, ProgramSetShaders, (NvnProgramObject* pProgram, int32_t count, const NvnShaderData* pShaders), pProgram, count, pShaders) \
-    NVN_PROC(uint8_t, ProgramSetShadersExt, (NvnProgramObject* pProgram, int32_t count, const void* pShaders), pProgram, count, pShaders) \
     NVN_PROC(void, DeviceBuilderSetDefaults, (NvnDeviceBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, DeviceBuilderSetFlags, (NvnDeviceBuilderObject* pBuilder, uint32_t flags), pBuilder, flags) \
     NVN_PROC(uint32_t, DeviceInitialize, (NvnDeviceObject* pDevice, const NvnDeviceBuilderObject* pBuilder), pDevice, pBuilder) \
     NVN_PROC(void, DeviceInstallDebugCallback, (NvnDeviceObject* pDevice, uint64_t callback, uint64_t userData, uint32_t enable), pDevice, callback, userData, enable) \
     NVN_PROC(void, InstallGlobalDebugCallback, (uint64_t callback, uint64_t userData), callback, userData) \
-    NVN_PROC(void, ProgramBuilderSetDefaults, (NvnProgramBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(void, ProgramBuilderSetDevice, (NvnProgramBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
-    NVN_PROC(void, ProgramBuilderSetShaders, (NvnProgramBuilderObject* pBuilder, int32_t count, const NvnShaderData* pShaders), pBuilder, count, pShaders) \
-    NVN_PROC(uint8_t, ProgramInitializeFromBuilder, (NvnProgramObject* pProgram, const NvnProgramBuilderObject* pBuilder), pProgram, pBuilder) \
     NVN_PROC(void, TextureViewSetTarget, (NvnTextureViewObject* pView, uint32_t target), pView, target) \
     NVN_PROC(void, TextureViewSetSwizzle, (NvnTextureViewObject* pView, uint32_t r, uint32_t g, uint32_t b, uint32_t a), pView, r, g, b, a) \
     NVN_PROC(void, TextureViewSetDefaults, (NvnTextureViewObject* pView), pView) \

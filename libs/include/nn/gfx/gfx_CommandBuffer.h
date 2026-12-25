@@ -77,7 +77,8 @@ public:
     void SetRenderEnableConditional(u32 mode, u64 address) const;
 
     // Programs, vertices and resources, by NVN's stages
-    void BindProgram(const NvnProgramObject* pProgram, u32 nvnStageBits) const;
+    /// (Shader::StageBits_ShaderData: what stands in place of a program there is not one, and none is bound)
+    void BindProgram(const Program* pProgram, u32 nvnStageBits) const;
     void BindVertexAttribState(s32 count, const VertexAttribState* pAttribs) const;
     void BindVertexStreamState(s32 count, const VertexStreamState* pStreams) const;
     void BindUniformBuffer(u32 nvnStage, s32 slot, u64 address, usize size) const;

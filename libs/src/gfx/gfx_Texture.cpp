@@ -207,9 +207,9 @@ void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoDat
 }
 
 void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) {
-    gpu_register_texture(id, reinterpret_cast<const nvn_tex*>(pTexture), reinterpret_cast<const nvn_view*>(pView));
+    vk::RegisterTexture(id, reinterpret_cast<const nvn_tex*>(pTexture), reinterpret_cast<const nvn_view*>(pView));
 }
 
-void RegisterSampler(s32 id, const SamplerState& sampler) { gpu_register_sampler(id, &sampler); }
+void RegisterSampler(s32 id, const SamplerState& sampler) { vk::RegisterSampler(id, sampler); }
 
 }  // namespace nn::gfx

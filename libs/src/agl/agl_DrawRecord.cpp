@@ -100,7 +100,7 @@ void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     if (!NN_UTIL_HAS_ANY(program.flags, ShaderProgram::Flag::Ready)) return;
     const u32 stages = holder.recordingMode == DrawHolder::RecordingMode_Compute ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.BindProgram(&program.nvnProgram, stages);
+    cmd.BindProgram(&program.program, stages);
     if (program.usesConstants == 0) return;
     const SystemConstants& constants = *agl::record::s_pSystemConstants;
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
@@ -650,7 +650,7 @@ void DebugFont::BeginOwn(DrawHolder& holder) const {
     static_assert(kGraphicsStages == 0xdf);
     if (Has(DebugFontFlag::BufferFull)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.BindProgram(&nvnProgram, kGraphicsStages);
+    cmd.BindProgram(&program, kGraphicsStages);
 }
 
 namespace {

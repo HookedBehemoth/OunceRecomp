@@ -31,13 +31,10 @@ void state_set_depth_range(DState& s, float near_z, float far_z) {
     s.dyn_gen++;
     s.depth_near = near_z, s.depth_far = far_z;
 }
-void state_bind_program(DState& s, const nvn_prog* prog, int stages) {
+void state_bind_program(DState& s, vk::Program* prog, int stages) {
     if ((stages & NVN_SHADER_STAGE_COMPUTE_BIT) && !(stages & ~NVN_SHADER_STAGE_COMPUTE_BIT)) return;
-    const bool had = s.has_prog;
-    const uint64_t was = s.prog.serial;
-    if (prog) s.prog = *prog;
-    s.has_prog = prog != nullptr && prog->nstage > 0;
-    if (had != s.has_prog || was != s.prog.serial) s.prog_gen++;
+    s.has_prog = prog && prog->nstage > 0;
+    if (s.prog.set(prog)) s.prog_gen++;
 }
 void state_bind_blend(DState& s, const nn::gfx::BlendTargetState& st) {
     s.dyn_gen++;

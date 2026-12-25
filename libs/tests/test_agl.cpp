@@ -211,14 +211,6 @@ void TestDisplayFrameAndWindow() {
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-        bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
-        void ProgramFinalize(NvnProgramObject*) override {}
-        bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
-        bool ProgramSetShadersExt(NvnProgramObject*, s32, const void*) override { return true; }
-        void ProgramBuilderSetDefaults(NvnProgramBuilderObject*) override {}
-        void ProgramBuilderSetDevice(NvnProgramBuilderObject*, NvnDeviceObject*) override {}
-        void ProgramBuilderSetShaders(NvnProgramBuilderObject*, s32, const NvnShaderData*) override {}
-        u8 ProgramInitializeFromBuilder(NvnProgramObject*, const NvnProgramBuilderObject*) override { return 1; }
         void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}

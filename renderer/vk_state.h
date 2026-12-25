@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_FixedState.h"
 #include "vk_internal.h"
 #include "rx_nvn.h"
+#include "vk_program.h"
 
 namespace hsd {
 
@@ -26,8 +27,8 @@ struct BufBind {
 };
 
 struct DState {
-    nvn_prog prog{};
-    bool has_prog = false;
+    ProgramRef prog;         // (bound last: none, or one of no stage, draws nothing)
+    bool has_prog = false;   // (it has a stage)
     BufBind ubo[kStages][16]{}, ssbo[kStages][16]{};
     // (the handles' low words, which the banks hold: the graphics stages')
     uint32_t tex[kBankStages][128]{}, samp[kBankStages][128]{}, img[kBankStages][32]{};
@@ -69,7 +70,7 @@ struct DState {
 void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]);
 void state_set_scissor(DState& s, int x, int y, int w, int h);
 void state_set_depth_range(DState& s, float near_z, float far_z);
-void state_bind_program(DState& s, const nvn_prog* prog, int stages);
+void state_bind_program(DState& s, vk::Program* prog, int stages);
 void state_bind_blend(DState& s, const nn::gfx::BlendTargetState& st);
 void state_bind_color(DState& s, const nn::gfx::ColorState& st);
 void state_bind_channel_mask(DState& s, const nn::gfx::ChannelMaskState& st);

@@ -9,6 +9,7 @@
 #include "vk_barrier.h"
 #include "vk_list_api.h"
 #include "vk_internal.h"
+#include "vk_program.h"
 #include "rx_nvn.h"
 
 namespace hsd {
@@ -165,6 +166,10 @@ struct List {
     DlCap* dl = nullptr;      // (debug.dlist: its commands as records, vk_dlist.cpp; begun in the capture's window)
     std::vector<uint8_t> pkt; // (the packet: per op {op, size} then the payload, 8-byte aligned; callees in place)
     uint32_t pkt_ops = 0;
+    std::vector<ProgramRef> programs;   // (what its packet or its capture's records name)
+    void hold(vk::Program* p) {
+        if (p && (programs.empty() || programs.back().get() != p)) programs.emplace_back(p);
+    }
     std::atomic<List*> submitted{nullptr};   // (a packet the game submits itself: the immediate list of its ops, list_for_submit)
     bool cap_drawn = false;   // (debug.capture= it renders into a 543x306 target)
     uint64_t counted = 0;     // (its bytes as counted to MO_M_LISTS)

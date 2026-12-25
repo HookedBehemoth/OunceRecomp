@@ -255,7 +255,7 @@ bool create_device() {
 }
 
 // ---- the object layer: registrations accepted and counted (nothing reads them) ----
-enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_PROG_SET, R_PROG_GONE, R_POOL, R_POOL_NATIVE, R_WRITE_TEXELS,
+enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_POOL, R_POOL_NATIVE, R_WRITE_TEXELS,
        R_READ_TEXELS, R_COUNT };
 std::atomic<int64_t> regs[R_COUNT];
 void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
@@ -318,12 +318,6 @@ extern "C" void gpu_host_event(const char* reason, const char* what) {
 }
 namespace hsd {
 namespace {
-void program_set(const nvn_prog* p) {
-    count(R_PROG_SET);
-    shader_program_set(p);
-    compute_program_set(p);   // 
-}
-void program_released(const nvn_prog*) { count(R_PROG_GONE); }
 void read_texels(const nvn_tex*, unsigned, unsigned, const NVNcopyRegion*, uint8_t*, uint64_t, uint64_t) { count(R_READ_TEXELS); }
 void write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src, uint64_t row,
                   uint64_t img) {
@@ -347,10 +341,12 @@ void pool_destroy(uint64_t gpu, uint64_t size) {
 
 /// The registrations since the start, for the 600-present line
 void regs_stats(char* out, size_t cap) {
-    std::snprintf(out, cap, "registrations: %lld textures, %lld samplers, %lld textures made, %lld finalized, %lld programs set, "
-                  "%lld released, %lld pools (%lld native calls), %lld texel writes, %lld texel reads (answered with nothing)",
+    int64_t programs, released, freed;
+    program_counts(&programs, &released, &freed);
+    std::snprintf(out, cap, "registrations: %lld textures, %lld samplers, %lld textures made, %lld finalized, %lld programs made, "
+                  "%lld released (%lld freed), %lld pools (%lld native calls), %lld texel writes, %lld texel reads (answered with nothing)",
                   (long long)regs[R_TEX].load(), (long long)regs[R_SAMP].load(), (long long)regs[R_TEX_MADE].load(),
-                  (long long)regs[R_TEX_GONE].load(), (long long)regs[R_PROG_SET].load(), (long long)regs[R_PROG_GONE].load(),
+                  (long long)regs[R_TEX_GONE].load(), (long long)programs, (long long)released, (long long)freed,
                   (long long)regs[R_POOL].load(), (long long)regs[R_POOL_NATIVE].load(), (long long)regs[R_WRITE_TEXELS].load(),
                   (long long)regs[R_READ_TEXELS].load());
 }
@@ -393,13 +389,9 @@ void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
 }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
 void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { hsd::present(queue, t, crop); }
-void gpu_register_texture(int id, const nvn_tex* t, const nvn_view* v) { hsd::register_texture(id, t, v); }
-void gpu_register_sampler(int id, const nn::gfx::SamplerState* p) { hsd::register_sampler(id, p); }
 int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }
 void rx_nvn_texture_released(const nvn_tex* t) { hsd::texture_released(t); }
 void rx_nvn_texture_created(const nvn_tex* t) { hsd::texture_created(t); }
-void rx_nvn_program_released(const nvn_prog* p) { hsd::program_released(p); }
-void rx_nvn_program_set(const nvn_prog* p) { hsd::program_set(p); }
 void rx_nvn_read_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, uint8_t* dst, size_t row,
                         size_t img) {
     hsd::read_texels(t, level, layer0, r, dst, row, img);
@@ -416,3 +408,6 @@ void* rx_nvn_pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t fl
 void rx_nvn_pool_upload(uint64_t gpu, uint64_t size) { hsd::pool_upload(gpu, size); }
 void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size) { hsd::pool_destroy(gpu, size); }
 }
+
+void vk::RegisterTexture(s32 id, const nvn_tex* pTexture, const nvn_view* pView) { hsd::register_texture(id, pTexture, pView); }
+void vk::RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler) { hsd::register_sampler(id, &sampler); }

@@ -56,16 +56,6 @@ typedef struct NvnBufferBuilderObject {
 } NvnBufferBuilderObject;
 NVN_OBJECT_SIZE(NvnBufferBuilderObject, 0x40);
 /* (0xa0: agl's and the NDSR library's programs keep their own fields right after it; nn::gfx's shader gives it 0xc0) */
-typedef struct NvnProgramObject {
-    NVN_OBJECT_ALIGN(0xa0) uint8_t reserved[0xa0];
-} NvnProgramObject;
-NVN_OBJECT_SIZE(NvnProgramObject, 0xa0);
-/* NVN2's program builder: the device and the stages' shader data, taken at nvnProgramInitializeFromBuilder (the
-   game's builders are 0x80 bytes) */
-typedef struct NvnProgramBuilderObject {
-    NVN_OBJECT_ALIGN(0x80) uint8_t reserved[0x80];
-} NvnProgramBuilderObject;
-NVN_OBJECT_SIZE(NvnProgramBuilderObject, 0x80);
 typedef struct NvnPackagedTextureLayoutObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x8];   /* (4-aligned: nn::gfx's texture info keeps it at +0x24) */
 } NvnPackagedTextureLayoutObject;
@@ -83,11 +73,6 @@ typedef struct NvnCopyRegion {
 NVN_OBJECT_SIZE(NvnCopyRegion, 0x18);
 
 /* NVNshaderData: a stage's code (its GPU address) and its control section */
-typedef struct NvnShaderData {
-    uint64_t data;
-    const void* pControl;
-} NvnShaderData;
-NVN_OBJECT_SIZE(NvnShaderData, 0x10);
 
 /* The page of a memory pool's storage: its size's multiple and its alignment (NVN_DEVICE_INFO_MEMORY_POOL_PAGE_SIZE) */
 #define NVN_MEMORY_POOL_PAGE_SIZE 0x1000

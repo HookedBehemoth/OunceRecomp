@@ -3,7 +3,7 @@
 `nn::gfx` is the Switch SDK's graphics layer. The engine records its draws through it. In libs, each command of a
 `CommandBuffer` is a call of the renderer's (`renderer/api/gpu_cmd_api.h`), which records it in Vulkan. Queues, syncs,
 events and the window are libs' classes over the renderer too ([submission.md](../../docs/graphics/submission.md)). Memory,
-buffers, textures, samplers and programs still go through NVN procs (`gfx_NvnBackend.cpp`; [the
+buffers and textures still go through NVN procs (`gfx_NvnBackend.cpp`; [the
 plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the renderer's place
 ([gpu_recorder.h](../tests/gpu_recorder.h)).
 
@@ -38,12 +38,12 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 - A shader file's code (`ResShaderContainer::Initialize`): the file's own pool takes flags 0x64 (nn::gfx's shader code
   pool, a host pool) from the file's pool info, else the code lies in a given pool at an offset. Each variation's binary
   program (the first of `engine::pGfxVariationProgramOffsets`, the game's preference: binary, intermediate, source) gets
-  each stage code's GPU address (0 for an empty code). `FinalizeShader` leaves the NVN program alone when the stage bits
+  each stage code's GPU address (0 for an empty code). `FinalizeShader` leaves the program alone when the stage bits
   are 0x100 (a stage-6 shader's data stands in its place) and frees what a compile from source kept (`+0xd8`).
 - A shader's set-up (`InitializeShader`, `gfx_shader_initialize`): a binary program's stages go to
-  `nvnProgramSetShaders` as (code address, control), or, decomposed (program flag bit 1), to `nvnProgramSetShadersExt`
-  as (code address, control, code +0x30) after each code's control parts are copied together into its control
-  section, in place in the file. A stage-6 code makes no NVN program: its words stand in the program's place. A source
+  `Program::Create` ([gfx_Program.h](../include/nn/gfx/gfx_Program.h)) as (code address, control); decomposed (program
+  flag bit 1), after each code's control parts are copied together into its control section, in place in the file. The
+  game gives NVN a third word then, the code's +0x30: 0 in every file seen. A stage-6 code makes no program: its words stand in the program's place. A source
   program goes through GLSLC (`detail::GlslcProcs`, the executable's imports, null in the retail image) under a static
   mutex; its output's GPU code sections get a 0x64 pool of their own (Host role) in the record at `+0xd8`.
 - `nn::gfx::MemoryPool::Init` (`gfx_memory_pool_init`): a zeroed builder is given the device first, then the defaults,

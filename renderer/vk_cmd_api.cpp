@@ -98,7 +98,7 @@ void exec_set_scissor(List* l, int x, int y, int w, int h) {
 }
 void exec_set_depth_range(List* l, float near_z, float far_z) { state_set_depth_range(draw_state_mut(l), near_z, far_z); }
 
-void exec_bind_program(List* l, const nvn_prog* prog, int stages) {
+void exec_bind_program(List* l, vk::Program* prog, int stages) {
     state_bind_program(draw_state_mut(l), prog, stages);
     if (stages & NVN_SHADER_STAGE_COMPUTE_BIT) compute_bind_program(l, prog, stages);
 }
@@ -495,13 +495,11 @@ void gpu_set_depth_range(void* list, float near_z, float far_z) {
     exec_set_depth_range(l, near_z, far_z);
 }
 
-void gpu_bind_program(void* list, const nvn_prog* prog, int stages) {
+void gpu_bind_program(void* list, vk::Program* prog, int stages) {
     CMD_ENTER(list, CMD_BIND_PROGRAM);
     if (l->packet || l->dl) {
-        PBindProg r{};
-        r.stages = stages, r.has_prog = prog != nullptr;
-        if (prog) r.prog = *prog;
-        pkt_put(l, CMD_BIND_PROGRAM, r);
+        l->hold(prog);
+        pkt_put(l, CMD_BIND_PROGRAM, PBindProg{prog, prog ? prog->serial : 0, stages});
         if (l->packet) return;
     }
     exec_bind_program(l, prog, stages);
@@ -805,7 +803,7 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         case CMD_SET_DEPTH_RANGE: { const auto r = pkt_get<PDepthRange>(p); exec_set_depth_range(l, r.near_z, r.far_z); break; }
         case CMD_BIND_PROGRAM: {
             const auto r = pkt_get<PBindProg>(p);
-            exec_bind_program(l, r.has_prog ? &r.prog : nullptr, r.stages);
+            exec_bind_program(l, r.prog, r.stages);
             break;
         }
         case CMD_BIND_BLEND_STATE: { const auto r = pkt_get<nn::gfx::BlendTargetState>(p); exec_bind_blend_state(l, &r); break; }

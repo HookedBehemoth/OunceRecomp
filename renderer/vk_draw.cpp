@@ -1438,7 +1438,7 @@ void mesh_log(const List* l, const DrawCmd& dc) {
     if ((!is_ind && !is_mesh) || !meshlog_on()) return;
     if (is_mesh && dc.mesh_kind != 0) {   // (read again once the GPU has run the frame: draw_meshlog_after)
         std::lock_guard lk(meshlog_mu);
-        meshlog_gpu.push_back({dc.indirect, l->dctx ? l->dctx->s.prog.serial : 0});
+        meshlog_gpu.push_back({dc.indirect, l->dctx ? program_serial(l->dctx->s.prog) : 0});
     }
     static std::atomic<int> n{0};
     if (n++ > 3000) return;

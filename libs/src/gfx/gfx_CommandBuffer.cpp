@@ -192,8 +192,9 @@ void CommandBuffer::SetShader(const Shader* pShader, u32 stageBits) const {
     BindProgram(pShader->GetProgram(), pShader->IsSeparationEnabled() ? ToNvnShaderStageBits(stageBits) : pShader->GetStageBits());
 }
 
-void CommandBuffer::BindProgram(const NvnProgramObject* pProgram, u32 nvnStageBits) const {
-    gpu_bind_program(Record(m_pNativeCommandBuffer), reinterpret_cast<const nvn_prog*>(pProgram), static_cast<s32>(nvnStageBits));
+void CommandBuffer::BindProgram(const Program* pProgram, u32 nvnStageBits) const {
+    const bool hasProgram = pProgram != nullptr && nvnStageBits != Shader::StageBits_ShaderData;
+    gpu_bind_program(Record(m_pNativeCommandBuffer), hasProgram ? pProgram->Get() : nullptr, static_cast<s32>(nvnStageBits));
 }
 
 void CommandBuffer::SetVertexState(const VertexState* pVertexState) const {

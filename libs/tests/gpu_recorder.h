@@ -25,6 +25,8 @@ struct Call {
 void Reset();
 /// How many textures were registered since the start (Reset keeps it)
 s32 GetTextureRegistrations();
+/// How many programs are there now
+s32 GetProgramCount();
 s32 Count(const char* pName);
 /// The last call of the name; one with a null name if there is none
 const Call& Last(const char* pName);

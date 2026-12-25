@@ -76,14 +76,6 @@ public:
     bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return true; }
 
 
-    bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
-    void ProgramFinalize(NvnProgramObject*) override {}
-    bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
-    bool ProgramSetShadersExt(NvnProgramObject*, s32, const void*) override { return true; }
-    void ProgramBuilderSetDefaults(NvnProgramBuilderObject*) override {}
-    void ProgramBuilderSetDevice(NvnProgramBuilderObject*, NvnDeviceObject*) override {}
-    void ProgramBuilderSetShaders(NvnProgramBuilderObject*, s32, const NvnShaderData*) override {}
-    u8 ProgramInitializeFromBuilder(NvnProgramObject*, const NvnProgramBuilderObject*) override { return 1; }
     void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
     void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
     void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
@@ -198,16 +190,24 @@ void TestCommandBuffer() {
     cmd.SetRasterizerState(&raster);
     NN_TEST_CHECK(Last("set_depth_clamp").args[0] == 1 && Last("set_rasterizer_discard").args[0] == 1);
 
-    NvnProgramObject program{};
+    nn::gfx::Program program;
+    const nn::gfx::ShaderStageCode stages[7] = {};
+    NN_TEST_CHECK(!program.Create(7, stages) && program.Get() == nullptr && program.Create(2, stages) && nn::test::gpu::GetProgramCount() == 1);
     nn::gfx::Shader shader;
     shader.SetProgram(&program, 0x13u, false);
     cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Vertex);
-    NN_TEST_CHECK(Last("bind_program").args[0] == reinterpret_cast<u64>(&program) && Last("bind_program").args[1] == 0x13u);
+    NN_TEST_CHECK(Last("bind_program").args[0] == reinterpret_cast<u64>(program.Get()) && Last("bind_program").args[1] == 0x13u);
     shader.SetProgram(&program, 0x13u, true);
     cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Pixel);
     NN_TEST_CHECK(Last("bind_program").args[1] == (1u << 1));
     cmd.SetShader(&shader, 0x1ffu);   // nvn_stage_bits_from_g3d: every stage
     NN_TEST_CHECK(Last("bind_program").args[1] == 0x1ffu);
+    shader.SetProgram(&program, nn::gfx::Shader::StageBits_ShaderData, false);   // (three words, no program)
+    cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Vertex);
+    NN_TEST_CHECK(Last("bind_program").args[0] == 0 && Last("bind_program").args[1] == nn::gfx::Shader::StageBits_ShaderData);
+    program.Destroy();
+    program.Destroy();
+    NN_TEST_CHECK(nn::test::gpu::GetProgramCount() == 0 && program.Get() == nullptr);
     cmd.SetShader(nullptr, nn::gfx::ShaderStageBit_Pixel | (1u << 1) | (1u << 7));
     NN_TEST_CHECK(Last("bind_program").args[0] == 0 && Last("bind_program").args[1] == ((1u << 1) | (1u << 3) | (1u << 6)));
 

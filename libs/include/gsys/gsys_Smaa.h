@@ -85,11 +85,11 @@ struct SmaaPrograms {
         u16 y = 1;
     };
 
-    NvnProgramObject edge = {};               // +0x000
-    NvnProgramObject weights = {};            // +0x0a0
-    NvnProgramObject blend = {};              // +0x140
-    NvnProgramObject blendFlagged = {};       // +0x1e0
-    NvnProgramObject blendFlaggedRgb9e5f = {};   // +0x280: for RGB9E5F
+    nn::gfx::Program edge;   // +0x000
+    nn::gfx::Program weights;   // +0x0a0
+    nn::gfx::Program blend;   // +0x140
+    nn::gfx::Program blendFlagged;   // +0x1e0
+    nn::gfx::Program blendFlaggedRgb9e5f;   // +0x280: for RGB9E5F
     GroupSize edgeGroup;                     // +0x320
     GroupSize blendGroup;                    // +0x324
     GroupSize blendFlaggedGroup;             // +0x328
@@ -126,7 +126,7 @@ static_assert(NN_OFFSETOF(SmaaPrograms, argumentAddress) == 0x470);
 /// One layer configuration of a network: three programs, each with its weights
 struct SmaaNetworkLayer {
     struct Part {
-        NvnProgramObject program = {};
+        nn::gfx::Program program;
         u64 weights = 0;          // +0xa0: their GPU address
         u32 weightSize = 0;       // +0xa8
         u32 parameter = 0;        // +0xac: the pack's first word of the part

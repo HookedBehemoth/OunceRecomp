@@ -7,6 +7,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "gpu_object_api.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/util/util_ResDic.h"
@@ -227,12 +228,6 @@ struct ShaderBuilder {
     static constexpr u32 NvnStage_Stage6 = 8;
     static constexpr s32 MaxCompiledStages = 6;
 
-    // An NVNshaderDataExt
-    struct ShaderDataExt {
-        u64 codeAddress;
-        const void* pControl;
-        u64 unk10;
-    };
     // Where a decomposed code's parts go in its control section: the part (ResShaderDecomposedCode::pParts), the words of
     // the header part that hold its offset and its size, in the order the game copies them
     struct PartPlace {
@@ -245,26 +240,27 @@ struct ShaderBuilder {
     };
 
     static void StoreWord(Shader* pShader, u64 offset, u64 value) {
-        std::memcpy(pShader->m_NvnProgram.bytes + offset, &value, sizeof(value));
+        std::memcpy(reinterpret_cast<u8*>(&pShader->m_Program) + offset, &value, sizeof(value));
     }
     static s64 ReadHeaderWord(const u8* pHeader, u32 offset) { return Read<s32>(pHeader, offset); }
 
     static s32 Initialize(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
         ResourceBackend& backend = GetResourceBackend();
-        pShader->m_pProgram = &pShader->m_NvnProgram.object;
+        pShader->m_pProgram = &pShader->m_Program;
+        StoreWord(pShader, 0x00, 0);   // (no program until one is made: a set-up that fails is finalized all the same)
         pShader->m_Flags = pProgram->flags;
         if (pProgram->codeType != ResShaderProgram::CodeType_Binary) {
             if (pProgram->codeType != ResShaderProgram::CodeType_Source) return 1;
             return Compile(pShader, pDevice, pProgram);
         }
         if (pProgram->pCodes[ShaderStage_Stage8] != nullptr) {
-            // (a stage-6 code: its shader data stands in place of an NVN program)
+            // (a stage-6 code: its shader data stands in place of a program)
             pShader->m_pProgram = nullptr;
             const u8 flags = pProgram->flags;
             const ResShaderCode* pCode = pProgram->pCodes[ShaderStage_Stage8];
             if ((flags & ResShaderProgram::Flag_Decomposed) == 0) {
                 if (pCode != nullptr) {
-                    pShader->m_pProgram = &pShader->m_NvnProgram.object;
+                    pShader->m_pProgram = &pShader->m_Program;
                     StoreWord(pShader, 0x00, pCode->codeAddress);
                     StoreWord(pShader, 0x18, 0);
                     StoreWord(pShader, 0x20, 0);
@@ -273,7 +269,7 @@ struct ShaderBuilder {
                 }
             } else {
                 if (pCode != nullptr) {
-                    pShader->m_pProgram = &pShader->m_NvnProgram.object;
+                    pShader->m_pProgram = &pShader->m_Program;
                     StoreWord(pShader, 0x00, pCode->codeAddress);
                     StoreWord(pShader, 0x08, reinterpret_cast<u64>(pCode->pControl));
                     StoreWord(pShader, 0x10, pCode->unk30);
@@ -282,26 +278,24 @@ struct ShaderBuilder {
             }
             return Finish(pShader, pProgram);
         }
-        NvnProgramObject* pNvnProgram = const_cast<NvnProgramObject*>(pShader->m_pProgram);
-        backend.ProgramInit(pNvnProgram, pDevice);
         if ((pProgram->flags & ResShaderProgram::Flag_Decomposed) == 0) {
-            NvnShaderData shaders[StageCount] = {};
+            ShaderStageCode shaders[StageCount] = {};
             s32 count = 0;
             for (s32 stage = 0; stage < StageCount; ++stage) {
                 const ResShaderCode* pCode = pProgram->pCodes[stage];
                 if (pCode == nullptr) continue;
                 shaders[count++] = {pCode->codeAddress, pCode->pControl};
             }
-            if (!backend.ProgramSetShaders(const_cast<NvnProgramObject*>(pShader->m_pProgram), count, shaders)) return 3;
+            if (!pShader->m_Program.Create(count, shaders)) return 3;
             return Finish(pShader, pProgram);
         }
-        ShaderDataExt shaders[StageCount] = {};
+        ShaderStageCode shaders[StageCount] = {};
         s32 count = 0;
         for (s32 stage = 0; stage < StageCount; ++stage) {
             const ResShaderCode* pCode = pProgram->pCodes[stage];
             if (pCode == nullptr) continue;
             u8* pControl = static_cast<u8*>(const_cast<void*>(pCode->pControl));
-            shaders[count++] = {pCode->codeAddress, pControl, pCode->unk30};
+            shaders[count++] = {pCode->codeAddress, pControl};   // (its third word, +0x30, was 0 in every file seen: nothing takes it)
             const auto* pParts = static_cast<const ResShaderDecomposedCode*>(pCode->pDecomposed);
             if (pParts == nullptr) continue;
             // (the control section's parts copied together in place)
@@ -314,7 +308,7 @@ struct ShaderBuilder {
                             static_cast<usize>(ReadHeaderWord(pHeader, place.sizeWord)));
             }
         }
-        if (!backend.ProgramSetShadersExt(const_cast<NvnProgramObject*>(pShader->m_pProgram), count, shaders)) return 3;
+        if (!pShader->m_Program.Create(count, shaders)) return 3;
         if ((pProgram->flags & ResShaderProgram::Flag_Decomposed) != 0) pShader->m_pReflection = pProgram->pReflection;
         return Finish(pShader, pProgram);
     }
@@ -429,16 +423,12 @@ struct ShaderBuilder {
         OnlineCompiledShader* pCompiled = pShader->m_pOnlineCompiled;
         const s32 count = pCompiled->stageCount;
         if (pProgram->pCodes[ShaderStage_Stage8] != nullptr) {
-            pShader->m_pProgram = &pShader->m_NvnProgram.object;
-            StoreWord(pShader, 0x00, pCompiled->stages[0].data);
+            pShader->m_pProgram = &pShader->m_Program;
+            StoreWord(pShader, 0x00, pCompiled->stages[0].codeAddress);
             StoreWord(pShader, 0x08, reinterpret_cast<u64>(pCompiled->stages[0].pControl));
             StoreWord(pShader, 0x10, 0);
         } else {
-            NvnProgramBuilderObject builder = {};
-            backend.ProgramBuilderSetDefaults(&builder);
-            backend.ProgramBuilderSetDevice(&builder, pNvnDevice);
-            backend.ProgramBuilderSetShaders(&builder, count, pCompiled->stages);
-            if (backend.ProgramInitializeFromBuilder(const_cast<NvnProgramObject*>(pShader->m_pProgram), &builder) != 1) {
+            if (!pShader->m_Program.Create(count, pCompiled->stages)) {
                 os::UnlockMutex(&s_ShaderCompileMutex);
                 return 3;
             }
@@ -512,12 +502,22 @@ struct ShaderBuilder {
         const u64 address = backend.MemoryPoolGetBufferAddress(&pCompiled->nvnMemoryPool);
         u64 offset = 0;
         for (s64 i = 0; i < pCompiled->stageCount; ++i) {
-            pCompiled->stages[i].data = offset + address;
+            pCompiled->stages[i].codeAddress = offset + address;
             offset = nn::util::AlignUp(codeSizes[i] + offset, 0x100);
         }
         return 0;
     }
 };
+
+bool Program::Create(s32 count, const ShaderStageCode* pStages) {
+    m_pProgram = vk::CreateProgram(count, pStages);
+    return m_pProgram != nullptr;
+}
+
+void Program::Destroy() {
+    vk::ReleaseProgram(m_pProgram);
+    m_pProgram = nullptr;
+}
 
 // gfx_shader_initialize
 s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
@@ -528,7 +528,7 @@ s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProg
 void FinalizeShader(Shader* pShader, const Device*) {
     ResourceBackend& backend = GetResourceBackend();
     if (pShader->m_StageBits != Shader::StageBits_ShaderData) {
-        backend.ProgramFinalize(const_cast<NvnProgramObject*>(pShader->m_pProgram));
+        if (pShader->m_pProgram != nullptr) const_cast<Program*>(pShader->m_pProgram)->Destroy();
         pShader->m_pProgram = nullptr;
     }
     OnlineCompiledShader* pCompiled = pShader->m_pOnlineCompiled;
