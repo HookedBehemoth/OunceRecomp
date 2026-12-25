@@ -36,7 +36,3 @@ nvdrv.c
 nvn_native.c
 ../libs/src/host/media/pad_sdl.c
 ../libs/src/host/media/display_sdl.c
-../libs/src/host/os_linux.c
-../libs/src/host/os_guest_linux.c
-../libs/src/host/os_windows.c
-../libs/src/host/os_guest_windows.c

@@ -2,7 +2,6 @@
    Every address returned to guest code is a real native host pointer (no fixed guest window, no translation layer). */
 #include "hos.h"
 #include "hos_ledger.h"
-#include "os_guest.h"
 #include "host.h"
 #include <stdio.h>
 #include <stdlib.h>

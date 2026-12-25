@@ -9,7 +9,6 @@
    (the settings: libs/src/host/settings.c) */
 #include "hos.h"
 #include "game_hooks.h"
-#include "hos_paths.h"
 #include "vk_api.h"
 #include <math.h>
 #include <stdio.h>
@@ -20,7 +19,6 @@
 #endif
 const char *hos_version(void) { return OUNCE_VERSION; }
 #include "os.h"
-#include "os_guest.h"
 #include "hos_sdl.h"
 
 static int no_aslr;   /* (mem.fixed: the process runs without address randomization: main) */

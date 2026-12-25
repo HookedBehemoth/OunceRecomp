@@ -48,9 +48,9 @@ The back end, `libs/` and `hrhost/` are static libraries of the executable (`oun
   the console, nothing is mapped below the system region (16 MB), so a null guest pointer faults. The GPU reads the
   window in place ([guest memory on the GPU](direct/architecture.md#guest-memory-on-the-gpu)).
 - **Threads.** Every guest thread runs on its own host thread, with no scheduler between them.
-- **Platform.** The host is built for Linux and Windows. It reaches the operating system through `libs/include/host/os.h` alone
-  (threads, futex-based locks and events, time, memory, faults, files, modules), implemented in `libs/src/host/os_linux.c`
-  and `libs/src/host/os_windows.c` ([Windows](windows.md)). The window, sound and controllers are SDL's (`libs/include/host/media/hos_sdl.h`).
+- **Platform.** The host is built for Linux and Windows. It reaches the operating system through `libs/include/host/` alone
+  (threads, futex-based locks and events, time, memory, faults, files, modules), an archive of its own (`libhost.a`) with
+  one file per topic and system (`libs/src/host/*.linux.cpp`, `*.windows.cpp`, [Windows](windows.md)); C reaches it by `os.h`. The window, sound and controllers are SDL's (`libs/include/host/media/hos_sdl.h`).
   Paths are UTF-8.
 
 `runtime/PROVENANCE.md` records where the runtime came from.

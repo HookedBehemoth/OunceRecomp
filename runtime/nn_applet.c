@@ -2,7 +2,6 @@
    The answers describe a docked console in English (language / language.txt: another language) with one user,
    "Player". */
 #include "hos.h"
-#include "hos_paths.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

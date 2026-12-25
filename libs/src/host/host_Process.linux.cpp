@@ -1,0 +1,56 @@
+#include "host/host_Process.h"
+
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <sys/personality.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace host {
+
+void ExitProcess(int code) {
+    std::fflush(nullptr);
+    _exit(code);
+}
+
+char** GetArguments(int* /*pCount*/, char** ppArguments) { return ppArguments; }
+
+bool DisableAddressRandomization(char** ppArguments) {
+    const int before = personality(0xffffffff);
+    if (before < 0) return false;
+    if ((before & ADDR_NO_RANDOMIZE) != 0) return true;
+    if (personality(static_cast<unsigned long>(before) | ADDR_NO_RANDOMIZE) < 0) return false;
+    execv("/proc/self/exe", ppArguments);
+    personality(static_cast<unsigned long>(before));   // (not executed again: as it was)
+    return false;
+}
+
+int GetDataHome(char* pOut, size_t capacity) {
+    if (capacity == 0) return 0;
+    pOut[0] = 0;
+    const char *pData = std::getenv("XDG_DATA_HOME"), *pHome = std::getenv("HOME");
+    if (pData && pData[0] == '/') {
+        std::snprintf(pOut, capacity, "%s", pData);
+    } else if (pHome && pHome[0] == '/') {
+        char path[PATH_MAX];
+        std::snprintf(path, sizeof(path), "%s/.local", pHome);
+        mkdir(path, 0755);
+        std::snprintf(pOut, capacity, "%s/.local/share", pHome);
+    } else {
+        return 0;
+    }
+    mkdir(pOut, 0755);
+    return static_cast<int>(std::strlen(pOut));
+}
+
+bool IsStderrShown() {
+    struct stat status;
+    if (fstat(STDERR_FILENO, &status) != 0) return false;
+    if (S_ISREG(status.st_mode) || S_ISFIFO(status.st_mode)) return true;
+    // (a terminal is; /dev/null and the journal's socket, where a desktop launcher sends it, are not)
+    return S_ISCHR(status.st_mode) && isatty(STDERR_FILENO) != 0;
+}
+
+}  // namespace host

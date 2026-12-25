@@ -18,7 +18,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "hos_paths.h"
 #include "hos_keys.h"
 #include "vk_api.h"
 

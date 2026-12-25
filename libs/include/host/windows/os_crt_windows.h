@@ -23,7 +23,7 @@ static inline struct tm *gmtime_r(const time_t *t, struct tm *out) { return gmti
 #define fseeko _fseeki64
 #define malloc_usable_size _msize
 
-/* clock_gettime's monotonic clock: the performance counter (os_windows.c) */
+/* clock_gettime's monotonic clock: the performance counter (host_Clock.windows.cpp) */
 #ifndef CLOCK_MONOTONIC
 #define CLOCK_MONOTONIC 1
 int os_crt_clock_gettime(int clock, struct timespec *ts);

@@ -61,6 +61,8 @@ pub const PREBUILT_RENDERER: &str = "prebuilt/libounce_renderer.a";
 /// The renderer's static library in a Meson build folder, and its Ninja target: its sources with the translator's and
 /// zstd's objects (renderer/meson.build), which the game's executable links
 pub const RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
+/// The PC below the runtime, the renderer and libs (libs/src/host/meson.build): on every system
+pub const HOST_TARGET: &str = "libs/src/host/libhost.a";
 /// The translated frame's archive (hrhost/), which the executable of a game with `spine` in its game.toml links; not
 /// built on Windows yet
 pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
@@ -175,7 +177,8 @@ struct Archives {
 /// every reference it makes. Without libc++ (no git or CMake) it falls back to
 /// the system's compiler libraries and headers, and links only if they need nothing newer than the sysroot's glibc.
 /// renderer_setup sets its folder up (a change of its options reconfigures and rebuilds it). On Windows: the
-/// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs', and
+/// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs' with
+/// host, and
 /// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
 /// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Archives {
@@ -198,7 +201,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let dir = layout.renderer_build();
     let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
     let mut static_libs: Vec<String> = vec![dir.join(RENDERER_TARGET).to_string_lossy().into_owned()];
-    let mut ninja_targets: Vec<&str> = vec![RENDERER_TARGET, "libs/libounce.a"];
+    let mut ninja_targets: Vec<&str> = vec![RENDERER_TARGET, "libs/libounce.a", HOST_TARGET];
     ninja_targets.push(nn);
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
@@ -222,6 +225,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     }
     static_libs.push(dir.join("libs/libounce.a").to_string_lossy().into_owned());
     static_libs.push(dir.join(nn).to_string_lossy().into_owned());
+    static_libs.push(dir.join(HOST_TARGET).to_string_lossy().into_owned());
     if layout.kind == Kind::Coverage {
         static_libs.push(profile_runtime().to_string_lossy().into_owned());
         static_libs.push(format!("--undefined={COVERAGE_WRITER}"));

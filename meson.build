@@ -70,6 +70,8 @@ subdir('third_party/zstd')
 subdir('third_party/sirit')
 subdir('third_party/eden')
 subdir('third_party/imgui')
+# (what the renderer and libs call of the PC: threads, files, memory)
+subdir('libs/src/host')
 subdir('renderer')
 # (the translated frame: the engine libraries (libs/) and hrhost/, archives the game's executable links)
 if not windows

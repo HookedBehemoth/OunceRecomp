@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "os_guest.h"
 
 /* ---- the guest window ---------------------------------------------------------------------------------------
    The window is reserved whole (hos_main.c): what the runtime hands out (image, system region, heap, address regions:

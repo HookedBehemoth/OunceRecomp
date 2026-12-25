@@ -7,7 +7,6 @@
    (setting_write_*) is written back into the file, its other lines kept; a --set value is never written. */
 #include "ounce/ounce_Settings.h"
 #include "hos.h"
-#include "hos_paths.h"
 #include "os.h"
 #include <stdarg.h>
 #include <stdio.h>

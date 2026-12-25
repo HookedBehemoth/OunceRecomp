@@ -1,14 +1,11 @@
-/* The runtime's OS layer: everything it asks of the operating system, under names of its own. The host's
-   C files reach the system through this header (no <pthread.h>, <sys/mman.h> or <dlfcn.h> of their own; the few
-   Linux-only details, such as the guest memory's memfd, stay where they are used); its implementation is os_linux.c,
-   which depends on nothing of the runtime's.
+/* libs' host for the C that is left (runtime/, games/oot/patches, renderer/): the PC's threads, files, clocks and
+   memory, each a call of the C++ in host/host_*.h, which says what it does. A declaration goes when its last
+   caller is C++; new code takes the C++.
 
    Conventions:
    - timeouts are nanoseconds, OS_FOREVER (any negative value) waits without end;
-   - a call that can fail for a reason the caller tells apart returns 0 or a negative OS_E* code;
-   - the locks, condition variables, events and once words are plain structs, valid when zeroed (or set to their
-     _INIT), never allocated by this layer. They are futex words: a wake makes a system call only when a thread sleeps
-     on the word (each counts its sleepers), and an uncontended lock or unlock is one atomic instruction;
+   - a call that can fail for a reason the caller tells apart returns 0 or a negative OS_E* code (host::Error);
+   - the locks, condition variables, events and once words are plain structs, valid when zeroed (or set to their _INIT);
    - paths are UTF-8, with '/' as the separator. */
 #ifndef OUNCE_OS_H
 #define OUNCE_OS_H
@@ -53,44 +50,18 @@ void os_sleep_ns(int64_t ns);               /* at least ns (to within the kernel
 void os_yield(void);                        /* gives the core to another ready thread, if there is one */
 
 /* ---- locks ----------------------------------------------------------------------------------------------------------- */
-#ifdef _WIN32
-/* a mutex: not recursive, owner unchecked. state 0 free, 1 held, 2 held with (possible) sleepers */
-typedef struct os_mutex { volatile uint32_t state; } os_mutex;
-#define OS_MUTEX_INIT {0}
-
-/* a reader/writer lock: any number of readers or one writer. Writers go first: a new reader waits while a writer holds
-   the lock or waits for it */
-typedef struct os_rwlock { volatile uint32_t state; } os_rwlock;
-#define OS_RWLOCK_INIT {0}
-
-/* a condition variable, with an os_mutex held. Wake-ups may be spurious: wait in a loop
-   on the condition. A signal or broadcast with no thread waiting is a load and nothing else. */
-typedef struct os_cond { volatile uint32_t seq, waiters; } os_cond;
-#define OS_COND_INIT {0, 0}
-
-/* an event: set or not. An auto-reset event lets one waiter through per set (the wait takes it); a manual one stays set
-   until reset and lets every waiter through */
-typedef struct os_event { volatile uint32_t state, waiters; uint32_t manual; } os_event;
-#define OS_EVENT_INIT(manual) {0, 0, (manual)}   /* (not set) */
-#else
-#ifdef __cplusplus
-#define OS_ALIGN(n) alignas(n)
-#else
-#define OS_ALIGN(n) _Alignas(n)
-#endif
-typedef struct os_mutex { OS_ALIGN(8) uint8_t storage[0x20]; } os_mutex;
+/* recursive (host::Mutex) */
+typedef struct os_mutex { uint32_t words[3]; } os_mutex;
 #define OS_MUTEX_INIT {{0}}
-
-typedef struct os_rwlock { OS_ALIGN(8) uint8_t storage[0x30]; } os_rwlock;
+/* any number of readers or one writer; writers go first (host::ReaderWriterLock) */
+typedef struct os_rwlock { uint32_t words[4]; } os_rwlock;
 #define OS_RWLOCK_INIT {{0}}
-
-typedef struct os_cond { OS_ALIGN(4) uint8_t storage[0x08]; } os_cond;
+/* waits may end early: wait in a loop on the condition (host::ConditionVariable) */
+typedef struct os_cond { uint32_t words[2]; } os_cond;
 #define OS_COND_INIT {{0}}
-
-typedef struct os_event { OS_ALIGN(4) uint8_t storage[0x28]; } os_event;
-#define OS_EVENT_INIT(manual) {{0, 0, 0, 0, (manual) ? 0 : 1, 0, 0, 0}}
-#undef OS_ALIGN
-#endif
+/* a manual event stays set and lets every waiter through; else a wait takes it (host::Event) */
+typedef struct os_event { uint32_t state; uint8_t is_auto; } os_event;
+#define OS_EVENT_INIT(manual) {0, !(manual)}   /* (not set) */
 
 void os_mutex_lock(os_mutex *m);
 void os_mutex_unlock(os_mutex *m);
@@ -130,7 +101,7 @@ int64_t os_self_cpu_ns(void);          /* the CPU time the calling thread has us
 void os_thread_set_name(os_thread *t, const char *name);
 void os_thread_name(os_thread *t, char *out, size_t cap);
 enum { OS_PRIO_IDLE = -3, OS_PRIO_LOWEST = -2, OS_PRIO_BELOW = -1, OS_PRIO_NORMAL = 0, OS_PRIO_ABOVE = 1, OS_PRIO_HIGHEST = 2 };
-/* whether it took (Linux: nice values; raising one back needs the system's leave, and fails without it) */
+/* whether it took */
 bool os_thread_set_priority(os_thread *t, int prio);
 int os_thread_priority(os_thread *t);                  /* the one last set that took */
 uint64_t os_thread_set_affinity(os_thread *t, uint64_t mask);   /* the mask it had; 0 when refused */
@@ -178,12 +149,6 @@ void os_fault_set_last(os_fault_fn fn);          /* asked when no handler resume
    is called on that thread (in the signal / exception context: async-signal-safe work only). false: no single step
    here (only Linux on x86-64) */
 bool os_fault_step(void (*done)(void *arg), void *arg);
-#if defined(__linux__)
-/* (os_guest_linux.c's mprotect dirty-page watch only) fault: asked before every os_fault_add handler; kernel_write:
-   called with a caller's buffer before the kernel writes into it (os_file_read_at; again after an EFAULT), since a
-   kernel write into a write-protected page fails with EFAULT instead of faulting. Either may be NULL. */
-void os_fault_set_watch(os_fault_fn fault, void (*kernel_write)(void *p, size_t n));
-#endif
 
 /* ---- modules --------------------------------------------------------------------------------------------------------- */
 typedef struct os_lib os_lib;
@@ -241,6 +206,41 @@ int os_no_aslr(char **argv);
 /* the user's own data folder for programs (Linux: $XDG_DATA_HOME, else ~/.local/share; Windows: %LOCALAPPDATA%),
    made if missing: its length, 0 when there is none */
 int os_data_home(char *out, size_t cap);
+
+/* the executable's path as os_exe_path's, but in the game folder when the executable is in its "bin": a caller strips the
+   name and adds a file's (host::GetGamePath) */
+uint32_t hos_game_path_a(char *buf, uint32_t size);
+
+/* ---- mappings, and which of their pages were written (host_Memory.h, host_PageWatch.h) --------------------------------- */
+typedef struct os_cpu_mapping {
+    void *data;
+    size_t size;
+    void *allocation;
+    size_t allocation_size;
+} os_cpu_mapping;
+
+int os_cpu_mapping_reserve(os_cpu_mapping *mapping, size_t size, size_t alignment);
+/* the same at a fixed address (page-aligned): OS_EFAIL when anything is mapped in [addr, addr + size) */
+int os_cpu_mapping_reserve_at(os_cpu_mapping *mapping, uint64_t addr, size_t size);
+int os_cpu_mapping_commit(os_cpu_mapping *mapping, size_t offset, size_t size);
+void os_cpu_mapping_discard(void *p, size_t n);
+uint64_t os_cpu_mapping_resident(const os_cpu_mapping *mapping);
+void os_cpu_mapping_release(os_cpu_mapping *mapping);
+/* [p, p + n) (page-aligned, inside a mapping) given this access: none (a stray use faults), read only (a write faults),
+   or read and write again. OS_OK or OS_EFAIL. */
+enum { OS_CPU_NO_ACCESS = 0, OS_CPU_READ = 1, OS_CPU_READ_WRITE = 3 };
+int os_cpu_mapping_protect(void *p, size_t n, int access);
+
+/* Automatic OS dirty-page watch over a page-aligned host mapping [base, base + size).
+   os_mem_watch arms write tracking (all pages start clean); os_mem_written returns contiguous dirty byte runs
+   [off_lo, off_hi) relative to base and atomically re-arms those pages; os_mem_unwatch removes tracking. */
+int os_mem_watch(void *base, size_t size);
+int os_mem_unwatch(void *base, size_t size);
+long os_mem_written(void *base, size_t size, uint64_t (*runs)[2], size_t max);
+/* Tests only, before the first os_mem_watch: the fallback watch instead of the OS's own (Linux: mprotect + write
+   faults instead of userfaultfd), with budget (when not 0) writable pages before a fault opens a 64-page block.
+   OS_EINVAL once the watch is in use, or where the OS has no fallback (Windows). */
+int os_mem_watch_test_fallback(size_t budget);
 
 #ifdef __cplusplus
 }

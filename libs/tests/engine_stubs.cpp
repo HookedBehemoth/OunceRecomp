@@ -52,13 +52,6 @@ extern "C" uint64_t hos_ticks(void) {
     return (uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec) - s_Base) / 32;
 }
 
-/// the monotonic clock in ns (libs/src/host/os_*.c in the game; ounce_Log.cpp's times)
-extern "C" int64_t os_now_ns(void) {
-    timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return int64_t(ts.tv_sec) * 1000000000ll + int64_t(ts.tv_nsec);
-}
-
 /// the settings (libs/src/host/settings.c in the game): the tests run with none given, each its default of 0 (debug.rand off)
 extern "C" int64_t setting_int(int) { return 0; }
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither

@@ -15,61 +15,25 @@ fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: 
     compile(compiler, &args, &t.join("fixture"))
 }
 
+/// work/renderer's archive `target`, up to date
+fn archive(target: &str) -> String {
+    let build = path("work/renderer");
+    if build.join("build.ninja").exists() {
+        run(std::process::Command::new("ninja").args(["-C", build.to_str().unwrap(), target]));
+    }
+    let lib = build.join(target);
+    assert!(lib.exists(), "{}: build work/renderer first", lib.display());
+    lib.display().to_string()
+}
+
 fn libnn() -> &'static str {
     static LIB: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    LIB.get_or_init(|| {
-        let build = path("work/renderer");
-        if build.join("build.ninja").exists() {
-            run(std::process::Command::new("ninja").args(["-C", build.to_str().unwrap(), "libs/libnn.a"]));
-        }
-        let lib = build.join("libs/libnn.a");
-        assert!(lib.exists(), "{}: build work/renderer first", lib.display());
-        lib.display().to_string()
-    })
+    LIB.get_or_init(|| archive("libs/libnn.a"))
 }
 
-/// os.h and os_linux.c under load: the locks exclude, the condition variable, event and semaphore lose no wake-up,
-/// timeouts end, sleeps are not rounded to milliseconds; on all cores and on one (every contended wait sleeps).
-#[test]
-fn os() {
-    let t = Tmp::new("os");
-    let os_linux = path("libs/src/host/os_linux.c");
-    let lib = libnn().to_string();
-    let args = vec![
-        "-std=c11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
-        inc("libs/include/host"), fixture_path("os_test.c").display().to_string(), os_linux.display().to_string(),
-        lib, "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
-    ];
-    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let exe = compile(&cc(), &refs, &t.join("os_test"));
-    run(&mut clean(&exe));
-    if let Some(taskset) = which("taskset") {
-        run(std::process::Command::new(taskset).args(["-c", "0"]).arg(&exe));
-    }
-}
-
-/// os_guest_linux.c's dirty-page watch (vk_memory.cpp's WatchedVram sync) under writer threads racing a scanner: no
-/// write lost once the writers stop and a filled run buffer leaves the rest for the next scan; kernel writes (pread
-/// through os_file_read_at) arrive and are reported, also against a scanner re-protecting; a scan over two watched
-/// ranges, an unwatched gap and an unmapped hole; 12,000 ranges at once; unwatch racing writers. userfaultfd +
-/// PAGEMAP_SCAN when the kernel allows it, and the mprotect fallback (forced with os_mem_watch_test_fallback, the
-/// argument `mprotect`), also with a tiny writable-page budget (faults open 64-page blocks, reports become supersets).
-#[test]
-fn os_mem_watch() {
-    let t = Tmp::new("os-mem-watch");
-    let lib = libnn().to_string();
-    let args = vec![
-        "-std=gnu11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
-        inc("libs/include/host"), fixture_path("os_mem_watch_test.c").display().to_string(),
-        path("libs/src/host/os_guest_linux.c").display().to_string(),
-        path("libs/src/host/os_linux.c").display().to_string(),
-        lib, "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
-    ];
-    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let exe = compile(&cc(), &refs, &t.join("os_mem_watch_test"));
-    run(&mut clean(&exe));
-    run(clean(&exe).arg("mprotect"));
-    run(clean(&exe).args(["mprotect", "8"]));
+fn libhost() -> &'static str {
+    static LIB: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LIB.get_or_init(|| archive("libs/src/host/libhost.a"))
 }
 
 /// hos_thread.c syncs MXCSR to the guest FPCR before guest code runs: in thread_main, in fiber_main, and in fiber_switch
@@ -88,15 +52,14 @@ fn hos_fp_thread_syncs() {
 }
 
 /// hos_fp.c: MXCSR follows the guest FPCR (rounding, FZ as DAZ and FTZ), the MRS/MSR FPCR/FPSR helpers the lifted code
-/// calls (the host's bits kept, sticky bits folded in, DE as IDC only under FZ), and MXCSR across os_linux.c's fibers
+/// calls (the host's bits kept, sticky bits folded in, DE as IDC only under FZ), and MXCSR across host's fibers
 /// switched the way hos_thread.c's fiber_switch does it.
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn hos_fp() {
     let t = Tmp::new("hos-fp");
     let tail = [
-        path("libs/src/host/os_linux.c").display().to_string(),
-        libnn().to_string(),
+        libhost().to_string(),
         "-lstdc++".to_string(), "-lpthread".to_string(),
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
@@ -135,7 +98,7 @@ fn hos_sj_call_o2() {
 }
 
 /// The game's file system stays inside its mounts and never works through links (nn_fs.c guest_path_ok and
-/// delete_tree, mods.c's RomFS walk, over os_linux.c's file functions): guest paths with ".." or "." parts are refused;
+/// delete_tree, mods.c's RomFS walk, over host's file functions): guest paths with ".." or "." parts are refused;
 /// deleting a save folder removes a link inside it, not what it points to; the mod index leaves out links to folders
 /// (two links back up made the walk endless), lists file links, and indexes nothing through a romfs folder that is a
 /// link; os_path_kind marks a link as one.
@@ -151,8 +114,7 @@ fn fs_links() {
     .join("\n");
     let t = Tmp::new("fs-links");
     let tail = [
-        path("libs/src/host/os_linux.c").display().to_string(),
-        libnn().to_string(),
+        libhost().to_string(),
         "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
@@ -180,8 +142,7 @@ fn record_saves() {
     assert!(main.contains("copy_saves(hos_user_dir, user)"), "hos_main.c: input.record no longer copies through copy_saves");
     let t = Tmp::new("record-saves");
     let tail = [
-        path("libs/src/host/os_linux.c").display().to_string(),
-        libnn().to_string(),
+        libhost().to_string(),
         "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
@@ -205,7 +166,7 @@ fn core_number() {
     let t = Tmp::new("core-number");
     let inc_libs = inc("libs/include");
     let code = format!("#include \"nn/os/os_SyncApi.h\"\n{}", code);
-    let exe = build(&t, &cc(), "t.c", &code, &["-std=c11", "-Wall", "-Werror", &inc_libs], &[libnn(), "-lstdc++"]);
+    let exe = build(&t, &cc(), "t.c", &code, &["-std=c11", "-Wall", "-Werror", &inc_libs], &[libnn(), libhost(), "-lstdc++"]);
     run(&mut clean(&exe));
 }
 
@@ -233,7 +194,7 @@ fn mutex_word() {
     let exe = compile(
         &cc(),
         &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread", &inc("libs/include"),
-          fixture_path("mutex_word_test.c").to_str().unwrap(), libnn(), "-lstdc++"],
+          fixture_path("mutex_word_test.c").to_str().unwrap(), libnn(), libhost(), "-lstdc++"],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));

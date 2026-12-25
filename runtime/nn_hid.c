@@ -24,7 +24,6 @@
    pad } = 0x28 bytes. */
 #include "hos.h"
 #include "game_hooks.h"
-#include "hos_paths.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

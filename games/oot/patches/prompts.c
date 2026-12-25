@@ -13,7 +13,6 @@
    format 4 segment of its own, by idDelta: pointing a button at another icon is that segment's idDelta. The result goes out
    as a zstd frame of raw blocks (the file name says .zs; the game's decoder takes a frame made without its dictionary). */
 #include "hos.h"
-#include "hos_paths.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>

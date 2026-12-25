@@ -232,7 +232,7 @@ impl Guest {
 
 /// the report's own frames (the fault's handler, hos_fatal): left out of the frames shown
 fn machinery(f: &str) -> bool {
-    ["hos_crash_report", "report_crash", "on_signal_body", "on_signal", "hos_fatal", "hos_fatal_lr", "(anonymous namespace)::Fatal", "__restore_rt"]
+    ["hos_crash_report", "report_crash", "host::(anonymous namespace)::OnSignal", "hos_fatal", "hos_fatal_lr", "(anonymous namespace)::Fatal", "__restore_rt"]
         .iter()
         .any(|m| f == *m || f.starts_with(&format!("{m}(")))
 }
