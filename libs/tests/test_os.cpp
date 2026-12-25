@@ -655,6 +655,12 @@ void TestVideoFences() {
     nn::gs::VideoFences& fences = nn::gs::GetVideoFences();
     const nn::gs::NativeSyncHandle none{}, first = fences.Give(), second = fences.Give(), third = fences.Give();
     NN_TEST_CHECK(nn::gs::TryWaitNativeSync(none) && !nn::gs::TryWaitNativeSync(first) && !nn::gs::TimedWaitNativeSync(first, kMillisecond));
+    NN_TEST_CHECK(sdk::TryWaitSyncPoint(none) && !sdk::TryWaitSyncPoint(first) && !sdk::TimedWaitSyncPoint(first, kMillisecond));
+    const nn::gs::NativeSyncHandle awaited = fences.Give();
+    std::thread waiter([&] { NN_TEST_CHECK(nn::gs::TimedWaitNativeSync(awaited, std::numeric_limits<s64>::max())); });
+    SleepThread(5 * kMillisecond);
+    fences.Reach(awaited);
+    waiter.join();
     // (a handle is two words: nothing before or after it is written, and a conversion keeps both)
     const nn::gs::NativeSyncHandle converted = sdk::MakeNativeSyncHandleFromSyncPointHandle({first.value, 7});
     NN_TEST_CHECK(converted.value == first.value && converted.reserved == 7 && nn::gs::TryWaitNativeSync(sdk::MakeSyncPointHandleFromNvRmFence(1, 2)));

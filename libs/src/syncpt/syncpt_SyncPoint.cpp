@@ -4,6 +4,9 @@
 
 namespace nn::syncpt::sdk {
 
+bool TryWaitSyncPoint(const SyncPointHandle& sync) { return gs::TryWaitNativeSync(sync); }
+bool TimedWaitSyncPoint(const SyncPointHandle& sync, s64 timeout) { return gs::TimedWaitNativeSync(sync, timeout); }
+
 u32 CreateSyncPointEvent(SyncPointEventType* pEvent) { return os::CreateSystemEvent(&pEvent->event, os::EventClearMode_ManualClear, false); }
 void DestroySyncPointEvent(SyncPointEventType* pEvent) {
     gs::GetVideoFences().Cancel(&pEvent->event);
