@@ -19,7 +19,7 @@ default = ["kokiri", "kokiri_outdoor"]
 # after the scenario's anchor command (shots_from=scenario), for a scenario's last stand after loads of varying length
 # cells_bad: this many of a shot's 144 cells off are a failure (8 when not given). Over Hyrule Field fog effects drift, the
 # clouds' shadows and the wind move, and where they are at a shot follows how long the field took to stream in: runs of
-# one build are up to 31 cells apart (the volume fog's noise is not it: debug.still_env does not bring them closer), so
+# one build are up to 31 cells apart (holding the volume fog's noise still does not bring them closer), so
 # hyrule_field and hyrule_field_reenter only fail on a picture that is wrong as a whole, and hyrule_field_still compares
 # the field closely
 
@@ -173,7 +173,7 @@ smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1100"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor", "flicker_from=1100"]
 
 # Hyrule Field standing still (freeze early, from the profile scene field_noon, which starts there): the picture is the same
 # in every run, so it can be compared closely; hyrule_field's moving mist cannot
@@ -207,7 +207,7 @@ smoke_last = 2160
 smoke_window = 240
 scenario = "hyrule_field_grass_cut.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1050", "flicker_presents=230"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor", "flicker_from=1050", "flicker_presents=230"]
 
 # Hyrule Field left for Kakariko Village and entered again, warped from the save: the foliage's load runs on each way
 # in, and the field is drawn from what the second load made (the parameter and task blocks, the placement files'
@@ -225,7 +225,7 @@ smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field_reenter.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # Terrain tiles taken back after their release, and tiles moved by their heap's compaction, each with the normal maps the
 # GPU drew: the pictures are hyrule_field's spot after a way out and back
