@@ -126,7 +126,7 @@ void SystemTask::Prepare() {
     pItem->call.pVirtuals = engine::pPerfItemDelegateVtable;
     pItem->call.pObject = reinterpret_cast<u8*>(this);
     pItem->pVirtuals = engine::pLayerItemVtable;
-    *reinterpret_cast<u32*>(&pItem->flags) = agl::lyr::LayerItem::Flag_On;
+    *reinterpret_cast<u32*>(&pItem->flags) = nn::util::ToUnderlying(agl::lyr::LayerItemFlag::On);
     pItem->pName = "Perf";
     pItem->count = 1;
     for (u32 i = 0; i < pRenderer->displayCount; ++i) {

@@ -4,6 +4,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace gsys {
@@ -74,13 +75,19 @@ struct ResKeyShape {
 };
 static_assert(sizeof(ResKeyShape) == 0x14);
 
+/// ResShape::flags
+enum class ResShapeFlag : u32 {
+    None = 0,
+    SubMeshBoundaryConsistent = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(ResShapeFlag)
+
 /// The shape resource (bfres FSHP).
 struct ResShape {
     /// flags: every LOD has the same submesh boundaries (the nn::g3d name)
-    static constexpr u32 Flag_SubMeshBoundaryConsistent = 1u << 2;
 
     u8 signature[0x04] = {};                     // +0x00
-    u32 flags = 0;                               // +0x04: Flag_*
+    ResShapeFlag flags = ResShapeFlag::None;                               // +0x04: Flag_*
     const void* pName = nullptr;                 // +0x08
     const ResVertex* pVertex = nullptr;          // +0x10
     const gsys::LodMesh* pMeshArray = nullptr;   // +0x18: one per LOD

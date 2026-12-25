@@ -7,6 +7,7 @@
 #include "nn/util/util_BitArray.h"
 #include "nn/util/util_ResDic.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::gfx {
 class TextureView;
@@ -96,9 +97,15 @@ private:
     friend struct MaterialLayoutAssert;
 };
 
+/// MaterialDirtyState::flags
+enum class MaterialDirtyFlag : u8 {
+    None = 0,
+    SharedPending = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(MaterialDirtyFlag)
+
 /// Which parameters were changed and which copies of the block are behind
 struct MaterialDirtyState {
-    static constexpr u8 Flag_SharedPending = 1u << 0;
     static constexpr u8 AllCopiesDirty = 0xffu;
 
     /// The masks' bytes for this many parameters and copies
@@ -111,7 +118,7 @@ struct MaterialDirtyState {
         copyCount = copies;
         wordCount = static_cast<s32>(nn::util::DivideUp(usize(paramCount), nn::util::BitArray::BitsPerWord));
         activeCount = paramCount;
-        flags = 0;
+        flags = MaterialDirtyFlag::None;
         copyDirtyMask = 0;
         pSharedMask = paramCount < 1 ? nullptr : pMemory;
         pCopyMasks = paramCount < 1 || copies == 1 ? pSharedMask : pMemory + wordCount;
@@ -122,7 +129,7 @@ struct MaterialDirtyState {
     s32 copyCount = 0;           // +0x10
     s32 wordCount = 0;           // +0x14
     s32 activeCount = 0;         // +0x18
-    u8 flags = 0;                // +0x1c
+    MaterialDirtyFlag flags = MaterialDirtyFlag::None;                // +0x1c
     u8 copyDirtyMask = 0;        // +0x1d
     u8 pad1e[2] = {};            // +0x1e
 };

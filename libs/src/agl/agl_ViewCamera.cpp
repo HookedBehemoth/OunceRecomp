@@ -31,7 +31,7 @@ void UpdateViewCamera(ViewCamera& camera, const nn::util::MatrixRowMajor4x3f& vi
     } else {
         (void)nn::util::MatrixInverse(&camera.inverseView, camera.viewMatrix);
     }
-    if ((camera.frustum.flags & sead::Frustum::Flag_ProjectionSign) != 0) flags = flags | ViewCameraFlag::ProjectionSign;
+    if (NN_UTIL_HAS_ANY(camera.frustum.flags, sead::FrustumFlag::ProjectionSign)) flags = flags | ViewCameraFlag::ProjectionSign;
     camera.flags = flags;
     camera.volume.SetFromFrustum(camera.frustum, nn::util::ToUnderlying(camera.viewFlags));
 }

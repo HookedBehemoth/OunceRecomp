@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "ui2d/ui2d_Capture.h"
 #include "ui2d/ui2d_Constants.h"
 #include "ui2d/ui2d_Material.h"
@@ -57,19 +58,25 @@ struct EffectConstants {
 static_assert(sizeof(EffectConstants) == 0x110);
 static_assert(NN_OFFSETOF(EffectConstants, address) == 0xf8);
 
+/// Effects::flags
+enum class EffectsFlag : u32 {
+    None = 0,
+    EveryFrame = 1u << 0,   // drawn in every frame, not once
+    HidesPicture = 1u << 2,
+    PictureWanted = 1u << 7,   // the steps that are wanted
+    CopyWanted = 1u << 8,
+    IsReady = 1u << 13,
+};
+NN_UTIL_ENUM_FLAGS(EffectsFlag)
+
 /// A picture's effects. The picture is drawn into a texture; up to three layers (a shadow, a glow) are drawn from it in two
 /// steps, the second across; then the picture itself, or what a fourth effect made of it
 struct Effects {
     static constexpr s32 LayerCount = 3;
     static constexpr s32 Layer_Ring = 2;
 
-    static constexpr u32 Flag_EveryFrame = 1u << 0;     // drawn in every frame, not once
-    static constexpr u32 Flag_HidesPicture = 1u << 2;
-    static constexpr u32 Flag_PictureWanted = 1u << 7;  // the steps that are wanted
-    static constexpr u32 Flag_CopyWanted = 1u << 8;
     static constexpr s32 LayerWantedShift = 9;
     static constexpr s32 Step_Filter = 3;
-    static constexpr u32 Flag_IsReady = 1u << 13;
 
     static constexpr u32 LayerFlag_On = 1u << 0;
     static constexpr s32 LayerBlendShift = 1;
@@ -92,7 +99,7 @@ struct Effects {
     View layerView;                            // +0x0ca0
     EffectConstants constants[LayerCount];     // +0x0d50
     EffectConstants* pSharedConstants[LayerCount] = {};   // +0x1080: instead of them
-    u32 flags = 0;                             // +0x1098
+    EffectsFlag flags = EffectsFlag::None;                             // +0x1098
     u32 shadow[6] = {};                        // +0x109c: the parameters of layer 0; the first word: LayerFlag_*
     u32 glow[7] = {};                          // +0x10b4
     u32 ring[10] = {};                         // +0x10d0
@@ -102,7 +109,7 @@ struct Effects {
     bool HasFilter() const { return (filter[0] & LayerFlag_On) != 0; }
     bool HasLayer(s32 layer) const { return (GetLayerFlags(layer) & LayerFlag_On) != 0; }
     bool IsOn() const { return HasLayer(0) || HasLayer(1) || HasLayer(2) || HasFilter(); }
-    bool IsReady() const { return (flags & Flag_IsReady) != 0; }
+    bool IsReady() const { return NN_UTIL_HAS_ANY(flags, EffectsFlag::IsReady); }
 
     /// Draws the picture's textures, its layers and the picture. pictureView: of the target
     void Draw(DrawState& state, const GraphicsResource& resource, Framebuffer& framebuffer, const Pane& pane, const Material& material,
@@ -119,7 +126,7 @@ private:
     u32 GetLayerFlags(s32 layer) const { return layer == 0 ? shadow[0] : layer == 1 ? glow[0] : ring[0]; }
     const nn::gfx::BlendState* GetLayerBlend(s32 layer, const GraphicsResource& resource) const;
     /// Whether the step is drawn now; it stays wanted when it is drawn in every frame
-    bool TakeStep(u32 wantedFlag);
+    bool TakeStep(EffectsFlag wantedFlag);
     void DrawLayer(DrawState& state, const GraphicsResource& resource, Framebuffer& framebuffer, const View& view, u32 bufferIndex,
                    s32 layer, const TargetEntry& target);
     void BindLayer(DrawState& state, const GraphicsResource& resource, const EffectShape& shape, const nn::gfx::GpuAddress& viewAddress,

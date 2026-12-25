@@ -123,10 +123,10 @@ u8* StreamTexture::GetData() const {
     return reinterpret_cast<u8*>(data_align != 0 ? nn::util::AlignUpToMultiple<u64>(start, data_align) : 0);
 }
 
-StreamNotice StreamTexture::MakeNotice(u32 noticeFlags) const {
+StreamNotice StreamTexture::MakeNotice(StreamNoticeFlag noticeFlags) const {
     StreamNotice notice{};
     notice.name = name;
-    notice.flags = noticeFlags | ((flags & Flag_Blank) != 0 ? StreamNotice::Flag_Blank : 0);
+    notice.flags = noticeFlags | (NN_UTIL_HAS_ANY(flags, StreamTextureFlag::Blank) ? StreamNoticeFlag::Blank : StreamNoticeFlag::None);
     notice.texture = &key;
     notice.data_size = data_size;
     if (data_size != 0) {
@@ -140,7 +140,7 @@ StreamNotice StreamTexture::MakeNotice(u32 noticeFlags) const {
 }
 
 void StreamTexture::NotifyRelease() {
-    if (owner != nullptr) owner->Notify(MakeNotice(0), 1);
+    if (owner != nullptr) owner->Notify(MakeNotice(StreamNoticeFlag::None), 1);
 }
 
 void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer& file, Scene& scene, Node& node,
@@ -294,13 +294,13 @@ u32 StreamManager::Load(Scene& scene, Node& node, const u8& descriptorId, u32 pr
     nn::os::LockMutex(&drop_mutex);
     nn::os::LockMutex(&mutex);
     MakeInfo(&info, request);
-    TakeWaitingJob(&info, (info.flags & StreamJobInfo::Flag_ReplaceOther) != 0);
+    TakeWaitingJob(&info, NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::ReplaceOther));
     nn::os::UnlockMutex(&mutex);
     nn::os::UnlockMutex(&drop_mutex);
 
     const u32 result = LoadTexture(info);
     const u8 kind = static_cast<u8>(result);
-    const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
+    const bool isPolishing = NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing);
     if (kind == 1 || kind == 3 || (kind == 9 && isPolishing)) {
         TellLoaded(info, kind == 3);
         if (notify) {

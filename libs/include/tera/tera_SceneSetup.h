@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/util/util_EnumFlags.h"
 #include "tera/tera_Height.h"
 
 namespace gsys {
@@ -34,16 +35,21 @@ struct TerrainActorParts {
 };
 static_assert(NN_OFFSETOF(TerrainActorParts, link) == 0x50);
 
+/// TerrainActor::flags
+enum class TerrainActorFlag : u8 {
+    None = 0,
+    Carried = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(TerrainActorFlag)
+
 // The actor that places a terrain.
 struct TerrainActor {
-    static constexpr u8 Flag_Carried = 1u << 1;
-
     u8 unk_000[0x270];
     const TerrainActorParts* parts;    // +0x270
     u8 unk_278[0x2ec - 0x278];
     nn::util::Float3 position;         // +0x2ec
     u8 unk_2f8[0x519 - 0x2f8];
-    u8 flags;                          // +0x519
+    TerrainActorFlag flags;                          // +0x519
 
     const nn::util::Float3& GetTerrainPosition() const;
 };

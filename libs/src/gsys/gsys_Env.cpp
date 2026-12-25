@@ -1227,7 +1227,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     nn::util::CopyMemory(pScene->cameraReserved1e8, &viewCamera.offset, sizeof(pScene->cameraReserved1e8));
     for (s32 i = 0; i < 6; ++i) pScene->cameraWorldBounds.planes[i] = viewCamera.worldPlanes[i];
     pScene->cameraWorldBounds.box = viewCamera.worldBox;
-    pScene->cameraReserved268[0] = viewCamera.flags;
+    pScene->cameraReserved268[0] = nn::util::ToUnderlying(viewCamera.flags);
     pScene->cameraReserved268[1] = viewCamera.depthRangeZeroToOne;
 
     if (EnvCa8* pCa8 = pScene->pCa8) {

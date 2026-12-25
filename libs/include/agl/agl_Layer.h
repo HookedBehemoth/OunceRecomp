@@ -94,16 +94,21 @@ struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
 };
 static_assert(sizeof(LayerItemCall) == 0x20);
 
+/// LayerItem::flags
+enum class LayerItemFlag : u8 {
+    None = 0,
+    On = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(LayerItemFlag)
+
 /// Something that draws in a layer's step: an object's method (a sead::IDisposer first, 0x58 bytes)
 struct LayerItem {
-    static constexpr u8 Flag_On = 1u << 0;
-
     const void* pVirtuals = nullptr;     // +0x00: the item's class's (engine::pLayerItemVtable)
     sead::Heap* pDisposerHeap = nullptr; // +0x08: the heap that holds it (sead::IDisposer's)
     void* pDisposerLinks[2] = {};        // +0x10: its links in that heap's disposers
     const char* pName = nullptr;         // +0x20
     s64 count = 0;                       // +0x28: 1 (meaning of the number unknown)
-    u8 flags = 0;                        // +0x30: Flag_*
+    LayerItemFlag flags = LayerItemFlag::None;                        // +0x30: Flag_*
     u8 reserved31[7] = {};
     LayerItemCall call;                  // +0x38
 
@@ -115,22 +120,27 @@ static_assert(NN_OFFSETOF(LayerItem, flags) == 0x30);
 static_assert(NN_OFFSETOF(LayerItem, call) == 0x38);
 static_assert(sizeof(LayerItem) == 0x58);
 
+/// LayerStepItems::flags
+enum class LayerStepItemsFlag : u8 {
+    None = 0,
+    On = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(LayerStepItemsFlag)
+
 /// A step of a layer
 struct LayerStepItems {
-    static constexpr u8 Flag_On = 1u << 0;
-
     u8 reserved000[8] = {};
     s32 count = 0;                  // +0x008
     u8 reserved00c[4] = {};
     LayerItem** ppItems = nullptr;  // +0x010
     u8 reserved018[0x818 - 0x18] = {};
-    u8 flags = 0;                   // +0x818: Flag_*
+    LayerStepItemsFlag flags = LayerStepItemsFlag::None;                   // +0x818: Flag_*
     u8 reserved819[7] = {};
 };
 static_assert(NN_OFFSETOF(LayerStepItems, flags) == 0x818);
 static_assert(sizeof(LayerStepItems) == 0x820);
 
-/// Who the profiler tells of its sections: the profiler itself (LayerProfiler::Flag_Own), or the one it holds
+/// Who the profiler tells of its sections: the profiler itself (LayerProfilerFlag::Own), or the one it holds
 struct GUEST_CLASS(vt_layer_profiler_listener) LayerProfilerListener {
     /// A worker's section ended (+0x8: the layer's step, worker: the thread's worker index)
     GUEST_VIRTUAL(0x8) void EndWorkerSection(s32 worker);
@@ -140,11 +150,17 @@ struct GUEST_CLASS(vt_layer_profiler_listener) LayerProfilerListener {
     GUEST_VIRTUAL(0x18) void EndSection();
 };
 
+/// LayerProfiler::flags
+enum class LayerProfilerFlag : u8 {
+    None = 0,
+    On = 1u << 1,
+    Own = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(LayerProfilerFlag)
+
 /// What shows how long the layers take
 struct LayerProfiler {
     static constexpr u32 State_Stopped = 1;
-    static constexpr u8 Flag_On = 1u << 1;
-    static constexpr u8 Flag_Own = 1u << 3;
 
     u8 reserved00[0x70] = {};
     const char* pFocus = nullptr;        // +0x70: the section picked out, the others drawn faded (null: none)
@@ -152,11 +168,11 @@ struct LayerProfiler {
     u32 state = 0;                       // +0x80
     u8 reserved84[4] = {};
     LayerProfilerListener* pListener = nullptr;   // +0x88
-    u8 flags = 0;                        // +0x90: Flag_*
+    LayerProfilerFlag flags = LayerProfilerFlag::None;                        // +0x90: Flag_*
 
-    /// Who is told: the profiler itself (Flag_Own), else its listener
+    /// Who is told: the profiler itself (LayerProfilerFlag::Own), else its listener
     LayerProfilerListener* GetListener() {
-        return (flags & Flag_Own) != 0 ? reinterpret_cast<LayerProfilerListener*>(this) : pListener;
+        return NN_UTIL_HAS_ANY(flags, LayerProfilerFlag::Own) ? reinterpret_cast<LayerProfilerListener*>(this) : pListener;
     }
 };
 static_assert(NN_OFFSETOF(LayerProfiler, pFocus) == 0x70);

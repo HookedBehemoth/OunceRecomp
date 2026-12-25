@@ -1,15 +1,22 @@
 #pragma once
 
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_EnumFlags.h"
 #include "tera/tera_System.h"
 
 namespace tera {
+
+/// GpuTextureLayout::flags
+enum class GpuTextureLayoutFlag : u8 {
+    None = 0,
+    Unk2 = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(GpuTextureLayoutFlag)
 
 // What a GPU texture looks like, and the memory it needs
 struct GpuTextureLayout {
     static constexpr u16 Kind_2D = 1;
     static constexpr u16 Kind_2DArray = 4;
-    static constexpr u8 Flag_Unk2 = 1u << 2;
 
     u16 width;          // +0x00
     u16 height;         // +0x02
@@ -23,7 +30,7 @@ struct GpuTextureLayout {
     u32 align;          // +0x18
     u32 unk_1c;         // +0x1c: added to the size
     u8 swizzle[4];      // +0x20: which channel red, green, blue and alpha show
-    u8 flags;           // +0x24
+    GpuTextureLayoutFlag flags;           // +0x24
     u8 unk_25;
     u16 stride;         // +0x26
 

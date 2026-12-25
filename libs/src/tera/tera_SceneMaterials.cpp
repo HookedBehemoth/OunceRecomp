@@ -70,7 +70,7 @@ bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
 }
 
 void SetUpMaterialTextures(Scene& scene, const SceneFile& file) {
-    const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
+    const bool isPolishing = NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing);
     const u32 count = file.material_count;
     SceneView* view = scene.view_slots[0];
     if (isPolishing) view->SetMaterialCount(count);

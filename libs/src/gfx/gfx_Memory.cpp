@@ -96,7 +96,7 @@ void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
     SetUpMemoryPoolBuilder(&builder, info);
     // (the result not looked at, as the game does not)
     gfx.MemoryPoolInitialize(m_pHandle, &builder);
-    m_Flags &= static_cast<u8>(~Flag_Attached);
+    m_Flags = m_Flags & ~MemoryPoolFlag::Attached;
     m_IsInitialized = 1;
     engine::EndPoolRole();
 }
@@ -120,7 +120,7 @@ void MemoryPool::Attach(NvnMemoryPoolObject* pNvnPool, void* pMemory) {
     m_pHandle = pNvnPool;
     m_pMemory = pMemory;
     m_IsInitialized = 1;
-    m_Flags |= Flag_Attached;
+    m_Flags = m_Flags | MemoryPoolFlag::Attached;
 }
 
 }  // namespace nn::gfx

@@ -428,13 +428,13 @@ void SystemTextureTable::Write(u32 table) {
     for (s32 i = 0; i < TextureCount; i++) {
         const Slot& slot = slots[i];
         if (slot.index < 0) continue;
-        if (isWritten[slot.index] && (slot.flags & Slot::Flag_Fallback) != 0) continue;
+        if (isWritten[slot.index] && NN_UTIL_HAS_ANY(slot.flags, SystemTextureSlotFlag::Fallback)) continue;
         TextureSamplerData& sampler = *pSamplers[i];
         sampler.Refresh();
         if (sampler.HasIds()) pHandles[slot.index] = sampler.GetHandle();
         isWritten[slot.index] = true;
     }
-    target.flags |= Table::Flag_Written;
+    target.flags = target.flags | SystemTextureTableFlag::Written;
 }
 
 }  // namespace agl

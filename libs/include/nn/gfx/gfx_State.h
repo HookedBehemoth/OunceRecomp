@@ -4,6 +4,7 @@
 #include "nn/types.h"
 #include "nvn/nvn_Object.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::gfx {
 
@@ -72,16 +73,22 @@ private:
 };
 static_assert(sizeof(BlendState) == 0x28);
 
+/// DepthStencilState::m_Flags
+enum class DepthStencilStateFlag : u16 {
+    None = 0,
+    KeepDepthBounds = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(DepthStencilStateFlag)
+
 class DepthStencilState {
 public:
-    static constexpr u16 Flag_KeepDepthBounds = 1u << 3;
 
     const NvnDepthStencilStateObject* GetDepthStencilState() const { return &m_DepthStencilState; }
     u32 GetStencilValueMask() const { return m_StencilValueMask; }
     u32 GetStencilMask() const { return m_StencilMask; }
     u32 GetStencilRefBack() const { return m_StencilRefBack; }
     u32 GetStencilRefFront() const { return m_StencilRefFront; }
-    bool IsDepthBoundsTestEnabled() const { return (m_Flags & Flag_KeepDepthBounds) != 0; }
+    bool IsDepthBoundsTestEnabled() const { return NN_UTIL_HAS_ANY(m_Flags, DepthStencilStateFlag::KeepDepthBounds); }
 
 private:
     NvnDepthStencilStateObject m_DepthStencilState = {};   // +0x00
@@ -90,7 +97,7 @@ private:
     u32 m_StencilRefBack = 0;                  // +0x10
     u32 m_StencilRefFront = 0;                 // +0x14
     [[maybe_unused]] u8 m_Reserved18[2] = {};  // +0x18
-    u16 m_Flags = 0;                           // +0x1a
+    DepthStencilStateFlag m_Flags = DepthStencilStateFlag::None;                           // +0x1a
 
     friend void InitializeState(DepthStencilState*, const Device*, const DepthStencilStateInfo&);
     friend struct StateLayoutAssert;

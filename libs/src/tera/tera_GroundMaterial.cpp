@@ -71,7 +71,7 @@ void SampleMaterials(GroundMaterials* out, const CpuImage& image, f32 u, f32 v) 
 
 GroundResult QueryGroundMaterial(GroundMaterials* out, const nn::util::Float2& point, Scene* scene, u32 maxLevel) {
     if (scene == nullptr || scene->root == nullptr) return GroundResult::kNone;
-    if ((System::GetInstance().flags & System::Flag_Draw) != System::Flag_Draw) return GroundResult::kNone;
+    if (!NN_UTIL_HAS_ALL(System::GetInstance().flags, SystemFlag::Draw)) return GroundResult::kNone;
 
     const Descriptor& desc = *scene->FindDescriptor(kMaterialKind);
     Node* node;

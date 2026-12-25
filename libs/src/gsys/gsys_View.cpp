@@ -241,7 +241,7 @@ void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
     const f32 invRangeOr1 = InverseOr(range, 1.0f), invNear = InverseOr(n, 1.0f), invFar = InverseOr(fa, 1.0f);
     const f32 oneMinusNearOverFar = 1.0f - n * invFar;
     const f32 tanX = tan * aspect;
-    const bool swapped = (f.flags & sead::Frustum::Flag_ProjectionSign) != 0;
+    const bool swapped = NN_UTIL_HAS_ANY(f.flags, sead::FrustumFlag::ProjectionSign);
     const f32 clipOne = f.depthRangeZeroToOne > 1 ? 0.0f : 1.0f;
     const f32 clipMinusOne = f.depthRangeZeroToOne != 0 ? 0.0f : -1.0f;
     ViewBlockFrustum& fr = *MemberOf<ViewBlockFrustum>(block, ViewBlockFrustumMember);

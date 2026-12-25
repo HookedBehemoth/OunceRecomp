@@ -9,6 +9,7 @@
 #include "gsys/gsys_RenderPassKey.h"
 #include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
 #include "sead/sead_OffsetList.h"
@@ -293,14 +294,20 @@ static_assert(NN_OFFSETOF(CubeSurface, unkC0) == 0xc0);
 
 using CubeRenderBuffer = agl::RenderBuffer;
 
-struct CubeTarget {
-    static constexpr u8 Flag_CubeShown = 1u << 0;       // the cube is over its memory and the sampler shows it
-    static constexpr u8 Flag_FaceBuffers = 1u << 3;     // the face's buffers are freed at its end
-    static constexpr u8 FaceBufferFlags = 0x78;         // bits 3..6, cleared with them
+/// CubeTarget::flags
+enum class CubeTargetFlag : u8 {
+    None = 0,
+    CubeShown = 1u << 0,   // the cube is over its memory and the sampler shows it
+    FaceBuffers = 1u << 3,   // the face's buffers are freed at its end
+    FaceSizeSet = 1u << 4,   // faceColor and faceDepth are made for faceSize
+    Drawing = 1u << 5,   // faces can be drawn
+    DoubleSize = 1u << 6,   // the faces are drawn at double size
+};
+NN_UTIL_ENUM_FLAGS(CubeTargetFlag)
 
-    static constexpr u8 Flag_FaceSizeSet = 1u << 4;     // faceColor and faceDepth are made for faceSize
-    static constexpr u8 Flag_Drawing = 1u << 5;         // faces can be drawn
-    static constexpr u8 Flag_DoubleSize = 1u << 6;      // the faces are drawn at double size
+struct CubeTarget {
+    static constexpr CubeTargetFlag FaceBufferFlags = static_cast<CubeTargetFlag>(0x78);         // bits 3..6, cleared with them
+
     static constexpr s32 NoFace = -1;
 
     /// Makes ready to draw faces, with a colour texture of double size and a depth texture as asked
@@ -357,7 +364,7 @@ struct CubeTarget {
     s32 sumsKind = 0;                         // +0x714
     UniformBlock sums;                        // +0x718: the light sums a dispatch writes
     u8 unk7a0[8] = {};
-    u8 flags = 0;                             // +0x7a8
+    CubeTargetFlag flags = CubeTargetFlag::None;                             // +0x7a8
 
     RenderBuffer& GetBuffer() { return renderBuffer; }
 

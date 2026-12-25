@@ -76,7 +76,8 @@ agl::TextureFormat MapVsmTempFormat(agl::TextureFormat format) {
 
 }  // namespace
 
-void StaticShadowDraw::SetUpTexture(agl::TextureFormat format, u32 size, u32 mipLevels, u8 shapeFlags) {
+void StaticShadowDraw::SetUpTexture(agl::TextureFormat format, u32 size, u32 mipLevels,
+                                    agl::DynamicTextureShapeFlag shapeFlags) {
     texture.format = format;
     texture.SetUpShape(agl::DynamicTextureShape::Type_2d, size, size, 1, mipLevels, shapeFlags, 0);
     texture.memory = memory;
@@ -87,7 +88,7 @@ void StaticShadowDraw::SetUpTexture(agl::TextureFormat format, u32 size, u32 mip
 void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format, u32 size) {
     constexpr u32 kDepth = 1u << 8;
     if (mode == Mode::OwnMemory) {
-        SetUpTexture(format, size, 1, 0);
+        SetUpTexture(format, size, 1, agl::DynamicTextureShapeFlag::None);
         depthTarget.Show(texture, depthTarget.level, depthTarget.layer);
     } else {
         agl::DynamicTextureDesc desc;
@@ -120,7 +121,7 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format,
 void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex) {
     const u32 mipLevels = modeIndex == Mode::Exponential ? module.staticShadowMipCount : 1u;
     SetUpTexture(module.staticShadowBlurFormat, module.staticShadowBlurSize, mipLevels,
-                 agl::DynamicTextureShape::Flag_Image);
+                 agl::DynamicTextureShapeFlag::Image);
     blurTargetB.Show(texture, blurTargetB.level, blurTargetB.layer);
 
     const f32 side = static_cast<f32>(texture.GetWidth());

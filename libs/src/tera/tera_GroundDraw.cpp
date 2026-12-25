@@ -407,10 +407,10 @@ const TerrainManager* TerrainManager::GetInstance() {
 }
 
 bool System::IsTerrainDrawn() const {
-    if ((flags & Flag_Draw) != Flag_Draw || busy != 0) return false;
-    if ((graphics->flags & 1u) == 0) return false;
+    if (!NN_UTIL_HAS_ALL(flags, SystemFlag::Draw) || busy != 0) return false;
+    if ((nn::util::ToUnderlying(graphics->flags) & 1u) == 0) return false;
     if (draw_override == nullptr) return true;
-    return (draw_override->flags & 1u) == 0 && draw_override->mode == kTerrainOverrideMode;
+    return (nn::util::ToUnderlying(draw_override->flags) & 1u) == 0 && draw_override->mode == kTerrainOverrideMode;
 }
 
 void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
@@ -426,7 +426,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     GridMesh* const* meshes = pass == TerrainPass::kAltMeshes ? manager.cube_meshes : view.meshes;
 
     if (!system.IsTerrainDrawn()) return;
-    if ((view.flags & DrawView::Flag_NoDraw) != 0 || scene->root == nullptr) return;
+    if (NN_UTIL_HAS_ANY(view.flags, DrawViewFlag::NoDraw) || scene->root == nullptr) return;
 
     GroundStage* stage = nullptr;
     for (s32 i = 0; i < view.stages.size(); i++) {

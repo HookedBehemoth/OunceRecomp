@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 #include "tera/tera_Node.h"
 
@@ -195,10 +196,14 @@ static_assert(NN_OFFSETOF(CascadeSystem, view_mask) == 0xe40);
 
 using ListNode = sead::ListNode;
 
+/// Deformable::flags
 enum class DeformableFlag : u32 {
+    None = 0,
     kActive = 1u << 1,
     kAffectsGround = 1u << 3,
+    kSecondRecord = 1u << 30,   // which of its records is the current one
 };
+NN_UTIL_ENUM_FLAGS(DeformableFlag)
 
 struct Deformable {
     u8 unk_000[0x28];
@@ -215,9 +220,7 @@ struct Deformable {
     const u8* other_record;      // +0xa0
     CpuImage image;      // +0xa8
     u8 unk_290[0x4];
-    u32 flags;           // +0x294
-
-    static constexpr u32 Flag_SecondRecord = 1u << 30;
+    DeformableFlag flags;                // +0x294
 
     /// The frame's turn: the other record becomes the current one (tera_deformable_flip)
     void FlipRecords();
@@ -362,23 +365,28 @@ struct HeightQueries {
 };
 static_assert(NN_OFFSETOF(HeightQueries, count) == 0x10);
 
+/// DrawView::flags
+enum class DrawViewFlag : u16 {
+    None = 0,
+    FrameParity = 1u << 0,
+    Changed = 1u << 2,   // the update reports a change
+    HideArea = 1u << 3,
+    RangesDirty = 1u << 4,
+    RangesSet = 1u << 5,
+    OriginChanged = 1u << 6,   // the root node's place or size changed
+    Reset = 1u << 7,   // the next update starts from nothing
+    ForceUpdate = 1u << 8,
+    ForceOrigin = 1u << 9,   // the origin counts as changed
+    NoDraw = 1u << 10,
+};
+NN_UTIL_ENUM_FLAGS(DrawViewFlag)
+
 struct DrawView {
     bool IsAllGround() const;   // the only class of stage known
 
     static u32 s_Resolution;  // the last view's resolution index
 
     static constexpr u32 kTileCount = 0x40;
-
-    static constexpr u16 Flag_FrameParity = 1u << 0;
-    static constexpr u16 Flag_Changed = 1u << 2;        // the update reports a change
-    static constexpr u16 Flag_HideArea = 1u << 3;
-    static constexpr u16 Flag_RangesDirty = 1u << 4;
-    static constexpr u16 Flag_RangesSet = 1u << 5;
-    static constexpr u16 Flag_OriginChanged = 1u << 6;  // the root node's place or size changed
-    static constexpr u16 Flag_Reset = 1u << 7;          // the next update starts from nothing
-    static constexpr u16 Flag_ForceUpdate = 1u << 8;
-    static constexpr u16 Flag_ForceOrigin = 1u << 9;    // the origin counts as changed
-    static constexpr u16 Flag_NoDraw = 1u << 10;
 
     f32 root_x;                        // +0x000: the root node's centre
     f32 root_z;                        // +0x004
@@ -403,10 +411,10 @@ struct DrawView {
     u32 level_base;                    // +0x560: the levels drawn below the one the eye's height picks (0: not picked)
     f32 level_distance_scale;          // +0x564
     f32 probe_distance;                // +0x568: how far around the eye the ground height is probed
-    sead::BoundBox2f hidden_area;      // +0x56c: the patches touching it are not drawn (Flag_HideArea)
+    sead::BoundBox2f hidden_area;      // +0x56c: the patches touching it are not drawn (DrawViewFlag::HideArea)
     u8 unk_57c[0x580 - 0x57c];
     Mutex mutex;                       // +0x580
-    u16 flags;                         // +0x5a0
+    DrawViewFlag flags;                         // +0x5a0
 
     // What its residency is made with (tera_scene_init's)
     struct ResidencyArgs {

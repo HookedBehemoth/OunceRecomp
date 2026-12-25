@@ -3,10 +3,19 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The events a list waits on and a job signals on the GPU
 
 namespace agl {
+
+/// GpuEventManager::Job::flags
+enum class GpuEventJobFlag : u16 {
+    None = 0,
+    SignalsEvents = 1u << 7,
+    UsesEvents = 1u << 8,
+};
+NN_UTIL_ENUM_FLAGS(GpuEventJobFlag)
 
 /// The render manager's events
 struct GpuEventManager {
@@ -21,12 +30,9 @@ struct GpuEventManager {
 
     /// A kind of work the GPU runs beside the graphics lists
     struct Job {
-        static constexpr u16 Flag_SignalsEvents = 1u << 7;
-        static constexpr u16 Flag_UsesEvents = 1u << 8;
-
         void* pQueue = nullptr;   // null: the kind has none
         u8 reserved08[0x50] = {};
-        u16 flags = 0;            // +0x58
+        GpuEventJobFlag flags = GpuEventJobFlag::None;            // +0x58
         u8 reserved5a[6] = {};
     };
     static_assert(sizeof(Job) == 0x60);

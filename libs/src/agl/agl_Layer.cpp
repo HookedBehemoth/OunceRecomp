@@ -41,7 +41,7 @@ struct Capture {
 
 void EndProfiler() {
     LayerProfiler* pProfiler = s_pLayerProfiler;
-    if (pProfiler == nullptr || (pProfiler->flags & LayerProfiler::Flag_On) == 0) return;
+    if (pProfiler == nullptr || !NN_UTIL_HAS_ANY(pProfiler->flags, LayerProfilerFlag::On)) return;
     if (pProfiler->state == LayerProfiler::State_Stopped) return;
     LayerProfilerListener* pListener = pProfiler->GetListener();
     if (pListener == nullptr) return;
@@ -167,7 +167,7 @@ LayerStep LayerDisplay::MakeItemStep(DrawHolder& holder, s32 step) {
 }
 
 void LayerDisplay::DrawItem(LayerItem* pItem, LayerStep& step) {
-    if (pItem != nullptr && (pItem->flags & LayerItem::Flag_On) != 0) pItem->Draw(step);
+    if (pItem != nullptr && NN_UTIL_HAS_ANY(pItem->flags, LayerItemFlag::On)) pItem->Draw(step);
 }
 
 void LayerDisplay::DrawBegin(DrawHolder& holder) {
@@ -271,13 +271,13 @@ void Layer::EndStep(LayerStep& step) {
 void Layer::DrawStep(LayerStep& step) {
     const u32 index = static_cast<u32>(step.step);
     LayerStepItems& items = pSteps[index < stepCount ? index : 0u];
-    if ((items.flags & LayerStepItems::Flag_On) == 0) return;
+    if (!NN_UTIL_HAS_ANY(items.flags, LayerStepItemsFlag::On)) return;
 
     BeginStep(step);
     // (the count is read once; the engine's begin and end of an item do nothing but ask if the step is skipped)
     LayerItem** ppItems = items.ppItems;
     for (s32 i = 0, count = items.count; i < count; ++i) {
-        if ((ppItems[i]->flags & LayerItem::Flag_On) != 0) ppItems[i]->Draw(step);
+        if (NN_UTIL_HAS_ANY(ppItems[i]->flags, LayerItemFlag::On)) ppItems[i]->Draw(step);
     }
     EndStep(step);
 }

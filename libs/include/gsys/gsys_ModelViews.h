@@ -187,8 +187,6 @@ static_assert(NN_OFFSETOF(QueryBlock, pMemory) == 0x40);
 static_assert(NN_OFFSETOF(QueryBlock, pReportMemory) == 0x48);
 static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x50);
 
-constexpr u8 kQueryBlockBufferLive = 1u << 0;
-constexpr u8 kQueryBlockOwnsMemory = 1u << 1;
 constexpr u8 kQuerySlotIssued = 1u << 0;
 constexpr u32 kQueryReadbackLatency = 2;
 

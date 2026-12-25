@@ -86,8 +86,8 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
                                                           nn::gfx::NvnMemoryPoolFlags::GpuCached |
                                                           nn::gfx::NvnMemoryPoolFlags::ShaderCode;
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-    const u32 firstFlags = pData->flags;
-    if ((firstFlags & ResBinaryShaderArchiveData::Flag_Swapped) == 0) {
+    const ShaderArchiveFlag firstFlags = pData->flags;
+    if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
         SwapArchiveWords(0, pData, ResBinaryShaderArchiveData::BodyOffset);
     }
     if (backend.MemoryPoolGetBufferAddress(&pData->nvnMemoryPool) == 0) {
@@ -102,10 +102,10 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
         backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);
     }
-    const u32 flags = pData->flags;
+    const ShaderArchiveFlag flags = pData->flags;
     u8* pTable = pData->GetTable();
-    u32 newFlags;
-    if ((firstFlags & ResBinaryShaderArchiveData::Flag_Swapped) == 0) {
+    ShaderArchiveFlag newFlags;
+    if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
         SwapArchiveList(&pTable, 0);
         u8* const pFileTable = pData->GetTable();
         u8* pPrograms = pFileTable + ReadWord(pFileTable);
@@ -116,31 +116,31 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
             SwapArchiveSubList(&pSubList, 0);
             pProgram = NextRecord(pProgram);
         }
-        const bool relocate = resolvePointers && (flags & ResBinaryShaderArchiveData::Flag_Relocated) == 0;
+        const bool relocate = resolvePointers && !NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::Relocated);
         if (relocate) {
             u8* pRecord = pTable + 8;
             for (u32 count = ReadWord(pTable + 4); count != 0; --count) {
-                u8* const pNames = (flags & ResBinaryShaderArchiveData::Flag_NamesInBody) != 0 ? pData->GetBody() : nullptr;
+                u8* const pNames = NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::NamesInBody) ? pData->GetBody() : nullptr;
                 u8* pCurrent = pRecord;
                 RelocateStageRecord(&pCurrent, pNames);
                 if (count != 1) pRecord = NextRecord(pRecord);
             }
-            pData->flags |= ResBinaryShaderArchiveData::Flag_Relocated;
+            pData->flags = pData->flags | ShaderArchiveFlag::Relocated;
         }
-        newFlags = pData->flags | ResBinaryShaderArchiveData::Flag_Swapped;
+        newFlags = pData->flags | ShaderArchiveFlag::Swapped;
     } else {
-        if ((flags & ResBinaryShaderArchiveData::Flag_Relocated) != 0) return true;
+        if (NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::Relocated)) return true;
         u8* pRecord = pTable + 8;
         const u32 count = ReadWord(pTable + 4);
         if (count != 0) {
-            u8* const pNames = (flags & ResBinaryShaderArchiveData::Flag_NamesInBody) != 0 ? pData->GetBody() : nullptr;
+            u8* const pNames = NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::NamesInBody) ? pData->GetBody() : nullptr;
             for (u32 left = count; left != 0; --left) {
                 u8* pCurrent = pRecord;
                 RelocateStageRecord(&pCurrent, pNames);
                 pRecord = NextRecord(pRecord);
             }
         }
-        newFlags = pData->flags | ResBinaryShaderArchiveData::Flag_Relocated;
+        newFlags = pData->flags | ShaderArchiveFlag::Relocated;
     }
     pData->flags = newFlags;
     return true;

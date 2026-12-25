@@ -87,7 +87,7 @@ void SamplerImpl::Initialize(Device* pDevice, const SamplerInfo& info) {
     m_pNvnSampler = &m_NvnSampler;
     // (the result not looked at, as the game does not)
     gfx.SamplerInitialize(m_pNvnSampler, &builder);
-    m_Flags &= static_cast<u8>(~Flag_0);
+    m_Flags = m_Flags & ~SamplerFlag::Attached;
     m_State = State_Initialized;
 }
 

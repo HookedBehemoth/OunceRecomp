@@ -81,19 +81,19 @@ bool CubeTarget::BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDep
     desc.width = desc.height = GetSizeAt(cube.shape, 0);
     if (isDoubleSize) {
         desc.width = desc.height = desc.width * 2;
-        flags |= Flag_DoubleSize;
+        flags = flags | CubeTargetFlag::DoubleSize;
         desc.format = cube.format;
         record::FreeTexture(pFaceBuffer);
         pFaceBuffer = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFaceColor);
     }
-    flags |= Flag_FaceBuffers;
+    flags = flags | CubeTargetFlag::FaceBuffers;
     if (hasDepth) {
         desc.format = TextureFormat::D32_Float;
         desc.pExtra = &zcullMemory;
         record::FreeTexture(pFaceBuffer2);
         pFaceBuffer2 = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFaceDepth);
     }
-    flags |= Flag_Drawing;
+    flags = flags | CubeTargetFlag::Drawing;
     faceSize = NoFace;
     return true;
 }
@@ -101,7 +101,7 @@ bool CubeTarget::BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDep
 void CubeTarget::SetUpFaceTexture(TextureData& texture, const TextureData& allocated, TextureFormat format,
                                   u8 samples, u32 size) {
     texture.format = format;
-    texture.SetUpShape(DynamicTextureShape::Type_2d, size, size, 1, 1, 0, samples);
+    texture.SetUpShape(DynamicTextureShape::Type_2d, size, size, 1, 1, DynamicTextureShapeFlag::None, samples);
     texture.memory = allocated.memory;
     texture.Reregister(nullptr, false);
 }
@@ -141,9 +141,9 @@ void CubeTarget::BeginTargetWith(DrawHolder& holder, const TextureData& texture,
 }
 
 bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 newCubeIndex) {
-    if ((flags & Flag_Drawing) == 0) return false;
-    const u32 size = GetSizeAt(cube.shape, newLevel) << ((flags & Flag_DoubleSize) != 0 ? 1u : 0u);
-    if ((flags & Flag_FaceSizeSet) == 0 || faceSize != static_cast<s32>(size)) {
+    if (!NN_UTIL_HAS_ANY(flags, CubeTargetFlag::Drawing)) return false;
+    const u32 size = GetSizeAt(cube.shape, newLevel) << (NN_UTIL_HAS_ANY(flags, CubeTargetFlag::DoubleSize) ? 1u : 0u);
+    if (!NN_UTIL_HAS_ANY(flags, CubeTargetFlag::FaceSizeSet) || faceSize != static_cast<s32>(size)) {
         if (pFaceBuffer2 != nullptr) SetUpFaceTexture(faceDepth, *static_cast<const DynamicTexture*>(pFaceBuffer2), TextureFormat::D32_Float, 0, size);
         if (pFaceBuffer != nullptr) {
             const auto& allocated = *static_cast<const DynamicTexture*>(pFaceBuffer);
@@ -159,13 +159,13 @@ bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 ne
     } else {
         BeginTarget(holder, cube, newLevel, static_cast<u32>(newFace + newCubeIndex * static_cast<s32>(kFaceCount)), pFaceBuffer2 != nullptr);
     }
-    flags |= Flag_FaceSizeSet;
+    flags = flags | CubeTargetFlag::FaceSizeSet;
     return true;
 }
 
 void CubeTarget::EndFace(DrawHolder& holder, bool isFlipped) {
     static_cast<void>(isFlipped);
-    if ((flags & Flag_Drawing) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, CubeTargetFlag::Drawing)) return;
     record::PopTarget(holder);
     if (pFaceBuffer != nullptr) {
         record::Sampler shown(true);
@@ -469,18 +469,18 @@ void CubeTarget::ShowCube() {
     if (cubeSecondMemory.pPool != nullptr) cube.secondMemory = GPUMemAddress(cubeSecondMemory);
     cube.FlushCpuCache(0, cube.shape.size);
     sampler.Show(cube);
-    flags |= Flag_CubeShown;
+    flags = flags | CubeTargetFlag::CubeShown;
 }
 
 void CubeTarget::EndDrawing(DrawHolder& holder) {
-    if ((flags & Flag_FaceBuffers) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, CubeTargetFlag::FaceBuffers)) return;
     WaitForTexture(holder, cube);
     record::FreeTexture(pFaceBuffer);
     record::FreeTexture(pFaceBuffer2);
     zcullMemory.offset = 0;
     zcullMemory.pPool = nullptr;
     zcullMemory.pBlock = nullptr;
-    flags = static_cast<u8>(flags & ~FaceBufferFlags);
+    flags = flags & ~FaceBufferFlags;
 }
 
 void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source, const nn::util::MatrixRowMajor4x3f& model,

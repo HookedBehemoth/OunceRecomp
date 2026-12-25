@@ -29,9 +29,9 @@ void EffectShape::Bind(DrawState& state, const GraphicsResource& resource, s32 p
     cmd.SetVertexState(&resource.vertexState);
 }
 
-bool Effects::TakeStep(u32 wantedFlag) {
-    const bool isWanted = (flags & wantedFlag) != 0;
-    flags = (flags & Flag_EveryFrame) != 0 ? flags | wantedFlag : flags & ~wantedFlag;
+bool Effects::TakeStep(EffectsFlag wantedFlag) {
+    const bool isWanted = NN_UTIL_HAS_ANY(flags, wantedFlag);
+    flags = NN_UTIL_HAS_ANY(flags, EffectsFlag::EveryFrame) ? flags | wantedFlag : flags & ~wantedFlag;
     return isWanted;
 }
 
@@ -53,8 +53,8 @@ void Effects::BindLayer(DrawState& state, const GraphicsResource& resource, cons
 
 void Effects::DrawLayer(DrawState& state, const GraphicsResource& resource, Framebuffer& framebuffer, const View& view, u32 bufferIndex,
                         s32 layer, const TargetEntry& target) {
-    const bool isEveryFrame = (flags & Flag_EveryFrame) != 0;
-    if (TakeStep(1u << (LayerWantedShift + layer))) {
+    const bool isEveryFrame = NN_UTIL_HAS_ANY(flags, EffectsFlag::EveryFrame);
+    if (TakeStep(static_cast<EffectsFlag>(1u << (LayerWantedShift + layer)))) {
         between.ClearAndSetTarget(state, framebuffer, kClear);
         state.SetBlend(&resource.blends[GraphicsResource::Blend_EffectLayer]);
         BindLayer(state, resource, *pFirstShapes[layer], layerView.address, bufferIndex, constants[layer].address);
@@ -84,7 +84,7 @@ bool Effects::Reduce(DrawState& state) const {
 }
 
 void Effects::FreeBetween() {
-    if ((flags & (Flag_IsReady | Flag_EveryFrame)) != Flag_IsReady) return;
+    if ((flags & (EffectsFlag::IsReady | EffectsFlag::EveryFrame)) != EffectsFlag::IsReady) return;
     if (pPane == nullptr || (pPane->changed & kPaneFlag_KeepsBetween) != 0) return;
     if (between.isAllocated == 0 || (between.hasOwnTexture & 1) != 0) return;
     between.Free();
@@ -97,14 +97,14 @@ void Effects::Draw(DrawState& state, const GraphicsResource& resource, Framebuff
                    const View& view, u32 bufferIndex, const TargetEntry& target) {
     if (!IsReady()) return;
     BindMask(state, resource.emptyMask.address);
-    if (TakeStep(Flag_PictureWanted)) {
+    if (TakeStep(EffectsFlag::PictureWanted)) {
         drawn.ClearAndSetTarget(state, framebuffer, kClear);
         DrawPane(pane, {state, resource, pictureView, bufferIndex, &resource.blends[0]});
         state.MakeReadable();
-        if (pReduced != nullptr) flags |= Flag_CopyWanted;
+        if (pReduced != nullptr) flags = flags | EffectsFlag::CopyWanted;
     }
-    if (TakeStep(Flag_CopyWanted) && Reduce(state)) state.MakeReadable();
-    if (HasFilter() && TakeStep(1u << (LayerWantedShift + Step_Filter))) {
+    if (TakeStep(EffectsFlag::CopyWanted) && Reduce(state)) state.MakeReadable();
+    if (HasFilter() && TakeStep(static_cast<EffectsFlag>(1u << (LayerWantedShift + Step_Filter)))) {
         state.SetBlend(&resource.blends[GraphicsResource::Blend_EffectLayer]);
         filtered.ClearAndSetTarget(state, framebuffer, kClear);
         pFilterShape->Bind(state, resource, kProgram, pictureView.address, bufferIndex);
@@ -116,7 +116,7 @@ void Effects::Draw(DrawState& state, const GraphicsResource& resource, Framebuff
     }
     target.Restore(state, framebuffer, true);
     const bool hasLayers = HasLayer(0) || HasLayer(1) || HasLayer(2);
-    if ((flags & Flag_HidesPicture) == 0 || (HasFilter() && !hasLayers)) {
+    if (!NN_UTIL_HAS_ANY(flags, EffectsFlag::HidesPicture) || (HasFilter() && !hasLayers)) {
         pPictureShape->Bind(state, resource, kProgram, view.address, bufferIndex);
         BindMask(state, resource.emptyMask.address);
         state.SetBlend(resource.GetCaptureBlend(material.pBlend));
@@ -140,7 +140,7 @@ void Effects::FreeTextures() {
             pFirstShapes[layer]->RemoveTexture(0);
             pSecondShapes[layer]->RemoveTexture(Texture_Between);
         }
-        if ((flags & Flag_EveryFrame) == 0 && layers[layer].frame == CaptureTexture::Frame_Every) {
+        if (!NN_UTIL_HAS_ANY(flags, EffectsFlag::EveryFrame) && layers[layer].frame == CaptureTexture::Frame_Every) {
             layers[layer].Free();
             pLayerShapes[layer]->RemoveTexture(0);
         }

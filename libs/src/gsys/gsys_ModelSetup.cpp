@@ -32,7 +32,7 @@ void MarkFarShape(PassShape& shape) {
 /// the most of any LOD, halved rounding up when the shape has one LOD or none
 u32 GetShapeRunCount(const nn::g3d::ResShape& shape) {
     s32 most = 0;
-    if (shape.flags & nn::g3d::ResShape::Flag_SubMeshBoundaryConsistent) {
+    if (NN_UTIL_HAS_ANY(shape.flags, nn::g3d::ResShapeFlag::SubMeshBoundaryConsistent)) {
         most = shape.pMeshArray[0].submeshCount;
     } else {
         for (u32 l = 0; l < shape.meshCount; ++l) {

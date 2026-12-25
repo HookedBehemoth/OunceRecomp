@@ -170,10 +170,10 @@ void ViewWorkEnd::WriteView(const RmViewRecord& view, const RenderPipelineDeferr
     if (static_cast<s32>(target.requestCount) > 0) {
         const sead::Frustum& frustum = target.frustum;
         const f32 distance = debugDistance;
-        const bool isFlipped = (frustum.flags & sead::Frustum::Flag_ProjectionSign) != 0;
+        const bool isFlipped = NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::ProjectionSign);
         f32 numerator = 0.0f;
         f32 denominator = 0.0f;
-        if ((frustum.flags & sead::Frustum::Flag_Perspective) == 0) {
+        if (!NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::Perspective)) {
             const f32 from = isFlipped ? frustum.farZ : frustum.nearZ;
             const f32 to = isFlipped ? frustum.nearZ : frustum.farZ;
             numerator = from - distance;

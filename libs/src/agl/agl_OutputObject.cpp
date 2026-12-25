@@ -95,9 +95,9 @@ void LayerBlock::AddGroups(const OutputObject& output, const OutputObject::Layer
 
 void OutputObject::DrawTable(DrawHolder& holder) {
     constexpr u32 kAllTargets = 0xff;
-    if (isOn == 0 || (flags & (Flag_Changed | Flag_IsMade)) == 0) return;
+    if (isOn == 0 || !NN_UTIL_HAS_ANY(flags, OutputObjectFlag::Changed | OutputObjectFlag::IsMade)) return;
     if (record::IsPlanningTextures(holder)) return;
-    flags &= ~Flag_Changed;
+    flags = flags & ~OutputObjectFlag::Changed;
 
     LayerBlock layerBlock{};   // (zeroed: the game leaves the points past the last as its stack had them)
     for (const LayerSlot& slot : slots) {

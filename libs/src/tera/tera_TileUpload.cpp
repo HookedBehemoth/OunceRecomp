@@ -96,7 +96,7 @@ void Describe(GpuTexture* out, const Descriptor& desc) {
     layout.level_count = static_cast<u8>(nn::util::Clamp(wantedLevels, 1u, fullLevels));
     layout.kind = layers > 1 ? GpuTextureLayout::Kind_2DArray : GpuTextureLayout::Kind_2D;
     std::copy_n(GetSwizzle(format).channels, 4, layout.swizzle);
-    layout.flags = (desc.load_flags & Descriptor::Flag_Unk6) != 0 ? GpuTextureLayout::Flag_Unk2 : 0;
+    layout.flags = (desc.load_flags & Descriptor::Flag_Unk6) != 0 ? GpuTextureLayoutFlag::Unk2 : GpuTextureLayoutFlag::None;
 }
 
 }  // namespace
@@ -160,8 +160,8 @@ void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texe
     texture.WriteTexels({{size, size, GetLayerCount(desc)}, {}, 0}, texels);
 
     const bool hasOneLevel = ((desc.flags >> kLevelCountShift) & kLevelCountMask) == 1;
-    if (hasOneLevel) load.data->load_flags |= ResourceData::LoadFlag_GpuTexels;
-    load.data->load_flags |= ResourceData::LoadFlag_Uploaded;
+    if (hasOneLevel) load.data->load_flags = load.data->load_flags | ResourceLoadFlag::GpuTexels;
+    load.data->load_flags = load.data->load_flags | ResourceLoadFlag::Uploaded;
     if (texture.slot != GpuTexture::kNoSlot) TextureSlots::s_pInstance->Release(texture.slot);
 }
 

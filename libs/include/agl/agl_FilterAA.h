@@ -9,6 +9,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 
 // agl's anti-aliasing filter (the frame filter's AA, agl::fx::FilterAA as the game names its parameters): FXAA drawn
@@ -74,10 +75,16 @@ static_assert(NN_OFFSETOF(FilterAAHistory, texture) == 0xf8);
 static_assert(NN_OFFSETOF(FilterAAHistory, isValid) == 0x1f8);
 static_assert(sizeof(FilterAAHistory) == 0x200);
 
+/// FilterAAView::flags
+enum class FilterAAViewFlag : u32 {
+    None = 0,
+    DoubleHistory = 1u << 0,   // the line map's constant 3 is 2 (else 1)
+};
+NN_UTIL_ENUM_FLAGS(FilterAAViewFlag)
+
 /// A view's part of the filter (0xc00 bytes)
 struct FilterAAView {
     static constexpr s32 HistoryCount = 2;
-    static constexpr u32 Flag_DoubleHistory = 1u << 0;   // the line map's constant 3 is 2 (else 1)
 
     u8 isOn = 0;                               // +0x000
     u8 pad001[7] = {};
@@ -96,7 +103,7 @@ struct FilterAAView {
     f32 lastProjection[4][4] = {};             // +0x8f0
     f32 lastView[3][4] = {};                   // +0x930
     DrawState drawState;                       // +0x960
-    u32 flags = 0;                             // +0x9d4: Flag_*
+    FilterAAViewFlag flags = FilterAAViewFlag::None;                             // +0x9d4: Flag_*
     u8 reserved9d8[0x10] = {};
     TextureData lineCounts;                    // +0x9e8: the line map's (an image of its compute passes)
     u8 reservedaa8[0x40] = {};

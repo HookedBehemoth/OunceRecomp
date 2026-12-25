@@ -29,14 +29,14 @@ bool ReadFile(StreamManager& streams, StreamFile* out, const StreamJobInfo& info
     StreamFileDevice* device = StreamFileDevice::GetDefault();
     StreamFileRequest request{};
     // (a path with a ':' names its device itself)
-    if ((system.flags & System::Flag_Polishing) != 0 || std::strchr(path, ':') != nullptr) {
+    if (NN_UTIL_HAS_ANY(system.flags, SystemFlag::Polishing) || std::strchr(path, ':') != nullptr) {
         request.editor = system.editor;
     } else if (streams.file_device != nullptr) {
         device = streams.file_device;
     }
     request.path = path;
     request.name_hash = info.name_hash;
-    request.no_variant = (info.flags & StreamJobInfo::Flag_NoVariant) != 0;
+    request.no_variant = NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::NoVariant);
     *status = device->Read(out, request);
     return IsGood(*status);
 }
@@ -96,14 +96,14 @@ StreamTexture* StreamManager::MakeTexture(const StreamAllocation& allocation, co
     texture->data_size = info.data_size;
     texture->data_align = info.data_align;
     if (info.listeners[4] == nullptr) {
-        SetBits(texture->state, StreamTexture::State_Unk0);
+        SetBits(texture->state, StreamTextureState::Unk0);
     } else {
-        ClearBits(texture->state, StreamTexture::State_Unk0);
+        ClearBits(texture->state, StreamTextureState::Unk0);
     }
-    ClearBits(texture->state, StreamTexture::State_Moving);
+    ClearBits(texture->state, StreamTextureState::Moving);
     texture->unk_017 = 0;
-    ClearBits(texture->state, StreamTexture::State_Present);
-    ClearBits(texture->state, StreamTexture::State_Released);
+    ClearBits(texture->state, StreamTextureState::Present);
+    ClearBits(texture->state, StreamTextureState::Released);
     if (texture->data_size != 0) std::memset(texture->GetData(), 0, texture->data_size);
     return texture;
 }
@@ -113,7 +113,7 @@ StreamTexture* StreamManager::ReuseTexture(const StreamJobInfo& info) {
     if (texture == nullptr) return nullptr;
     all_textures.erase(texture);
     textures[texture->name_hash & 0xffu].erase(texture);
-    ClearBits(texture->state, StreamTexture::State_Released);
+    ClearBits(texture->state, StreamTextureState::Released);
     return texture;
 }
 
@@ -167,36 +167,36 @@ u32 StreamManager::FillTexture(StreamJobInfo& info, StreamAllocation* allocation
     load.data = texture->data_size != 0 ? reinterpret_cast<ResourceData*>(texture->GetData()) : nullptr;
     if (info.GetLoader()->Load(load, path, file.data, file.size)) {
         status = ToStatus(StreamLoadResult::Loaded);
-    } else if (load.failed == 1 && (System::GetInstance().flags & System::Flag_KeepBlank) != 0) {
+    } else if (load.failed == 1 && NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::KeepBlank)) {
         texture->ClearMemory();
-        SetBits(texture->flags, StreamTexture::Flag_Blank);
+        SetBits(texture->flags, StreamTextureFlag::Blank);
     } else {
         return ToStatus(StreamLoadResult::Refused);
     }
-    SetBits(texture->told, StreamTexture::Told_Unk0);
+    SetBits(texture->told, StreamTextureTold::Unk0);
     return status;
 }
 
 // Makes a texture one of the present ones
 void StreamManager::AddPresent(StreamJobInfo& info, StreamTexture* texture, bool isNew) {
-    const auto setFlag = [texture](u8 flag, bool isSet) {
-        texture->flags = static_cast<u8>(isSet ? texture->flags | flag : texture->flags & ~flag);
+    const auto setFlag = [texture](StreamTextureFlag flag, bool isSet) {
+        texture->flags = isSet ? texture->flags | flag : texture->flags & ~flag;
     };
     texture->key = info.key;
     texture->retire_order = info.priority;
     for (u32 i = 0; i < 5; i++) texture->listeners[i] = info.listeners[i];
     texture->owner = reinterpret_cast<StreamOwner*>(info.listeners[5]);
-    setFlag(StreamTexture::Flag_ReplaceSame, (info.flags & StreamJobInfo::Flag_ReplaceSame) != 0);
-    setFlag(StreamTexture::Flag_ReplaceOther, (info.flags & StreamJobInfo::Flag_ReplaceOther) != 0);
-    setFlag(StreamTexture::Flag_NoVariant, (info.flags & StreamJobInfo::Flag_NoVariant) != 0);
-    setFlag(StreamTexture::Flag_Unk4, (info.flags & StreamJobInfo::Flag_Unk3) != 0);
-    ClearBits(texture->state, StreamTexture::State_Kept);
+    setFlag(StreamTextureFlag::ReplaceSame, NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::ReplaceSame));
+    setFlag(StreamTextureFlag::ReplaceOther, NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::ReplaceOther));
+    setFlag(StreamTextureFlag::NoVariant, NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::NoVariant));
+    setFlag(StreamTextureFlag::Unk4, NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Unk3));
+    ClearBits(texture->state, StreamTextureState::Kept);
     info.texture = texture;
-    info.flags &= static_cast<u16>(~StreamJobInfo::Flag_LoadedNow);
-    if (!isNew) info.flags |= StreamJobInfo::Flag_LoadedNow;
-    ClearBits(texture->told, StreamTexture::Told_Loaded);
-    ClearBits(texture->told, StreamTexture::Told_Dropped);
-    ClearBits(texture->told, StreamTexture::Told_Retired);
+    info.flags = info.flags & ~StreamJobFlag::LoadedNow;
+    if (!isNew) info.flags = info.flags | StreamJobFlag::LoadedNow;
+    ClearBits(texture->told, StreamTextureTold::Loaded);
+    ClearBits(texture->told, StreamTextureTold::Dropped);
+    ClearBits(texture->told, StreamTextureTold::Retired);
 
     nn::os::LockMutex(&mutex);
     if (isNew) {
@@ -204,7 +204,7 @@ void StreamManager::AddPresent(StreamJobInfo& info, StreamTexture* texture, bool
         texture->gpu_memory = &texture->gpu_place;
     }
     present_textures[texture->name_hash & 0xffu].pushBack(texture);
-    SetBits(texture->state, StreamTexture::State_Present);
+    SetBits(texture->state, StreamTextureState::Present);
     present_queue.Push(texture);
     nn::os::UnlockMutex(&mutex);
 }
@@ -218,7 +218,7 @@ u32 StreamManager::LoadTexture(StreamJobInfo& info) {
     StreamTexture* texture = ReuseTexture(info);
     nn::os::UnlockMutex(&mutex);
     if (texture != nullptr) {
-        if ((texture->state & StreamTexture::State_Unk0) == 0) {
+        if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Unk0)) {
             texture->cpu.LockIfUnlocked();
             texture->gpu.LockIfUnlocked();
         }

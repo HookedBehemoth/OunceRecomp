@@ -35,7 +35,7 @@ nn::util::Float4 ExtendCorner(const nn::util::Float3& corner) { return {corner.x
 void DepthGridView::Set(const sead::Frustum& frustum) {
     const f32 invNear = InvertPositive(frustum.nearZ);
     const f32 invFar = InvertPositive(frustum.farZ);
-    const bool isReversed = (frustum.flags & sead::Frustum::Flag_ProjectionSign) != 0;
+    const bool isReversed = NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::ProjectionSign);
     nearZ = frustum.nearZ;
     farZ = frustum.farZ;
     aspect = frustum.aspect;
@@ -90,7 +90,7 @@ DepthBufferEx::CameraChange DepthBufferEx::CalcCameraChange(f32 newLimitScale, c
 }
 
 void DepthBufferEx::SetCamera(f32 newLimitScale, const sead::Frustum& frustum) {
-    if ((frustum.flags & sead::Frustum::Flag_Perspective) != 0) {
+    if (NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::Perspective)) {
         flags08 = flags08 & ~Flag::Orthographic;
     } else {
         flags08 = flags08 | Flag::Orthographic;

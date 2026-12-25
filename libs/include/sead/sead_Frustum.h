@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Projection.h"
@@ -32,6 +33,14 @@ static_assert(sizeof(CameraWorldBounds) == 0x78);
 static_assert(NN_OFFSETOF(CameraWorldBounds, planes) == 0x00);
 static_assert(NN_OFFSETOF(CameraWorldBounds, box) == 0x60);
 
+/// Frustum::flags
+enum class FrustumFlag : u8 {
+    None = 0,
+    Perspective = 1u << 0,   // the projection matrix's m[3][2] < -0.5
+    ProjectionSign = 1u << 1,   // the matrix's depth term (m[2][3] perspective, else m[2][2]) > 0
+};
+NN_UTIL_ENUM_FLAGS(FrustumFlag)
+
 /// A view frustum from a camera matrix and a projection: its corners and side planes in view space, its planes and
 /// bounding box in world space.
 struct Frustum {
@@ -44,9 +53,6 @@ struct Frustum {
                                                                    {0.0f, 0.0f, 0.0f, 1.0f}}};
     static constexpr f32 kBoxUndefMin = __builtin_bit_cast(f32, 0x7f7fffffu);
     static constexpr f32 kBoxUndefMax = __builtin_bit_cast(f32, 0xff7fffffu);
-
-    static constexpr u8 Flag_Perspective = 1u << 0;     // the projection matrix's m[3][2] < -0.5
-    static constexpr u8 Flag_ProjectionSign = 1u << 1;  // the matrix's depth term (m[2][3] perspective, else m[2][2]) > 0
 
     // The defaults are the engine constructor's (identity matrices, planes facing +x, near 1, far 1000, fovy pi / 4,
     // aspect 16 / 9, an undefined world box)
@@ -74,7 +80,7 @@ struct Frustum {
                                        {1.0f, 0.0f, 0.0f, 0.0f}};   // +0x1f0: (normal, d), the inside where n·p + d <= 0
     BoundBox3f worldBox = {{kBoxUndefMin, kBoxUndefMin, kBoxUndefMin},
                            {kBoxUndefMax, kBoxUndefMax, kBoxUndefMax}};   // +0x250
-    u8 flags = 0;                                          // +0x268
+    FrustumFlag flags = FrustumFlag::None;                                          // +0x268
     u8 depthRangeZeroToOne = 0;                            // +0x269: the matrix maps to a 0..1 depth range
     u8 pad26a[6] = {};                                     // +0x26a
 

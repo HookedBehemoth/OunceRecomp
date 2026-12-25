@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::gfx {
 
@@ -21,6 +22,13 @@ static_assert(sizeof(MemoryPoolInfoData) == 0x18);
 /// NVN's), the memory and its size (the large size when it has one)
 GUEST_REPLACE(gfx_memory_pool_builder_set_info) void SetUpMemoryPoolBuilder(NvnMemoryPoolBuilderObject* pBuilder, const MemoryPoolInfoData& info);
 
+/// MemoryPool::m_Flags
+enum class MemoryPoolFlag : u8 {
+    None = 0,
+    Attached = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(MemoryPoolFlag)
+
 class MemoryPool {
 public:
     /// The NVN pool over the info's memory (gfx_memory_pool_init): its builder (zeroed) given the device, then the info
@@ -34,7 +42,7 @@ public:
     /// The NVN pool's debug label (gfx_memory_pool_set_debug_label; the device is not read)
     GUEST_REPLACE(gfx_memory_pool_set_debug_label) void SetDebugLabel(const Device* pDevice, const char* pLabel);
     /// The pool as a view of an NVN pool made elsewhere (gfx_memory_pool_attach: agl's pools, a model unit's): the NVN pool
-    /// as its handle, the memory, initialized and Flag_Attached
+    /// as its handle, the memory, initialized and MemoryPoolFlag::Attached
     GUEST_REPLACE(gfx_memory_pool_attach) void Attach(NvnMemoryPoolObject* pNvnPool, void* pMemory);
     bool IsInitialized() const { return m_IsInitialized != 0; }
     /// No longer initialized (only the flag: as agl clears a pool before it attaches it again)
@@ -62,13 +70,12 @@ public:
 
 private:
     /// Its NVN pool is another's (Attach); Init clears it
-    static constexpr u8 Flag_Attached = 1u << 0;
 
     NvnMemoryPoolObject* m_pHandle = nullptr;
     void* m_pMemory = nullptr;
     NvnMemoryPoolObject m_Pool = {};
     u8 m_IsInitialized = 0;
-    u8 m_Flags = 0;
+    MemoryPoolFlag m_Flags = MemoryPoolFlag::None;
     u8 m_Reserved112[6] = {};
     void* m_pUserPtr = nullptr;   // +0x118
 

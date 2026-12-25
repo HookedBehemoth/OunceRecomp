@@ -73,7 +73,7 @@ void ClearSlotVector(const UniformBlock& block, u32 index) {
 }
 
 /// The storage class of a 128x128 texture of the format
-s16 FindStorageClass(nn::gfx::ResourceBackend& gfx, u32 format, u8 samples, u16 type, u8 flags) {
+s16 FindStorageClass(nn::gfx::ResourceBackend& gfx, u32 format, u8 samples, u16 type, DynamicTextureShapeFlag flags) {
     DynamicTextureShape shape;
     shape.width = kProbeSize;
     shape.height = kProbeSize;
@@ -145,11 +145,11 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
             classes.linear = kNoStorageClass;
             classes.plain = kNoStorageClass;
             classes.compressible = kNoStorageClass;
-            classes.plain = FindStorageClass(gfx, format, samples, type, 0);
-            classes.compressible = FindStorageClass(gfx, format, samples, type, DynamicTextureShape::Flag_Compressible);
+            classes.plain = FindStorageClass(gfx, format, samples, type, DynamicTextureShapeFlag::None);
+            classes.compressible = FindStorageClass(gfx, format, samples, type, DynamicTextureShapeFlag::Compressible);
             if (s == 0 && (s_TextureFormatInfos[format].isBlockCompressed & 1) == 0) {
                 classes.linear = FindStorageClass(gfx, format, samples, DynamicTextureShape::Type_2d,
-                                                  DynamicTextureShape::Flag_Linear);
+                                                  DynamicTextureShapeFlag::Linear);
             }
         }
     }

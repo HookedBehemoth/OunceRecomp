@@ -171,7 +171,7 @@ void SsOcclusionCamera::Set(const agl::ViewCamera& camera) {
     farDistance = isReversed ? ends[0] : ends[1];
     tangent = 1.0f / projection.m[1][1];
     aspect = projection.m[1][1] / projection.m[0][0];
-    isPerspective = (camera.frustum.flags & sead::Frustum::Flag_Perspective) != 0;
+    isPerspective = NN_UTIL_HAS_ANY(camera.frustum.flags, sead::FrustumFlag::Perspective);
 }
 
 f32 SsOcclusionCamera::CalcDepth(f32 distance, bool isReversed) const {

@@ -167,7 +167,7 @@ bool TextureData::IsRegistered(const GPUMemAddress& withMemory) const {
 }
 
 bool TextureData::IsCompressible() const {
-    return (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 && format != TextureFormat::Invalid &&
+    return NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Compressible) && format != TextureFormat::Invalid &&
            !IsCompressed(format);
 }
 
@@ -259,18 +259,18 @@ nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape) {
 
     using TextureFlags = nn::gfx::NvnTextureFlags;
     TextureFlags flags = TextureFlags::None;
-    if ((shape.flags & DynamicTextureShape::Flag_Linear) != 0) {
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Linear)) {
         const u32 stride = shape.stride != 0 ? shape.stride : GetLinearStride(shape);
         desc.stride = static_cast<s64>(stride);
         flags = flags | TextureFlags::LinearRenderTarget;
     }
-    if ((shape.flags & DynamicTextureShape::Flag_MinimalLayout) != 0) flags = flags | TextureFlags::MinimalLayout;
-    if ((shape.flags & DynamicTextureShape::Flag_VideoDecode) != 0) flags = flags | TextureFlags::VideoDecode;
-    if ((shape.flags & DynamicTextureShape::Flag_Sparse) != 0) flags = flags | TextureFlags::Sparse;
-    if ((shape.flags & DynamicTextureShape::Flag_Image) != 0) flags = flags | TextureFlags::Image;
-    if ((shape.flags & DynamicTextureShape::Flag_ZcullSupportStencil) != 0) flags = flags | TextureFlags::ZcullSupportStencil;
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::MinimalLayout)) flags = flags | TextureFlags::MinimalLayout;
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::VideoDecode)) flags = flags | TextureFlags::VideoDecode;
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Sparse)) flags = flags | TextureFlags::Sparse;
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Image)) flags = flags | TextureFlags::Image;
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::ZcullSupportStencil)) flags = flags | TextureFlags::ZcullSupportStencil;
     const bool isDepth = shape.nvnFormat - nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth16) < kDepthFormatCount;
-    if (isDepth || (shape.flags & DynamicTextureShape::Flag_Compressible) != 0) flags = flags | TextureFlags::Compressible;
+    if (isDepth || NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Compressible)) flags = flags | TextureFlags::Compressible;
     if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_DepthUnk10) != 0) flags = flags | TextureFlags::AdaptiveZcull;
     desc.flags = flags;
     return desc;
@@ -286,7 +286,7 @@ void MeasureTexture(DynamicTextureShape& shape) {
                                 readFlags ? &builderFlags : nullptr);
     shape.size = size;
     shape.alignment = static_cast<s32>(align);
-    if ((shape.flags & DynamicTextureShape::Flag_Linear) != 0) shape.stride = static_cast<u16>(GetLinearStride(shape));
+    if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Linear)) shape.stride = static_cast<u16>(GetLinearStride(shape));
 }
 
 void LogTextureObjects(RenderManager& manager, bool isFiltered) {

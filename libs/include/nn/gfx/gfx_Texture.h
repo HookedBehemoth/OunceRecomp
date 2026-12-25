@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::gfx {
 
@@ -14,16 +15,21 @@ class Device;
 class MemoryPool;
 class Texture;
 
+/// TextureInfoData::flags
+enum class TextureInfoFlag : u8 {
+    None = 0,
+    PackagedLayout = 1u << 0,   // the packaged texture layout below is the texture's
+    Sparse = 1u << 2,
+    NvnFlag11 = 1u << 4,        // NVN's texture flag 1 << 11 (its name is not known)
+};
+NN_UTIL_ENUM_FLAGS(TextureInfoFlag)
+
 /// nn::gfx::TextureInfo's data: what a texture is, as resource files and the engine describe it
 struct TextureInfoData {
-    /// What flags holds
-    static constexpr u8 Flag_PackagedLayout = 1u << 0;   // the packaged texture layout below is the texture's
-    static constexpr u8 Flag_Sparse = 1u << 2;
-    static constexpr u8 Flag_4 = 1u << 4;                 // NVN's texture flag 0x800
     /// The tile mode of a texture laid out in lines
     static constexpr u16 TileMode_Linear = 1;
 
-    u8 flags;                  // +0x00: Flag_*
+    TextureInfoFlag flags;                  // +0x00: Flag_*
     u8 storageDimension;       // +0x01: 1, 2 or 3 (nn::gfx ImageStorageDimension)
     u16 tileMode;              // +0x02
     u16 swizzle;               // +0x04
@@ -237,6 +243,13 @@ public:
 struct SamplerInfo;
 class Device;
 
+/// SamplerImpl::m_Flags
+enum class SamplerFlag : u8 {
+    None = 0,
+    Attached = 1u << 0,   // its NVN sampler is not its own (cleared by the initialization, as MemoryPoolFlag's)
+};
+NN_UTIL_ENUM_FLAGS(SamplerFlag)
+
 /// nn::gfx's sampler as the engine keeps it: a state byte, a flag byte, a pointer to its NVN sampler, which it holds in
 /// itself right after
 class SamplerImpl {
@@ -248,10 +261,9 @@ public:
 
 private:
     static constexpr u8 State_Initialized = 1;
-    static constexpr u8 Flag_0 = 1u << 0;   // cleared by the initialization
 
     u8 m_State = 0;                   // +0x00
-    u8 m_Flags = 0;                   // +0x01: Flag_*
+    SamplerFlag m_Flags = SamplerFlag::None;                   // +0x01: Flag_*
     u8 m_Reserved02[6] = {};
     NvnSamplerObject* m_pNvnSampler = nullptr;   // +0x08: m_NvnSampler once initialized
     NvnSamplerObject m_NvnSampler = {};   // +0x10

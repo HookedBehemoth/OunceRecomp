@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/util/util_EnumFlags.h"
 #include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
@@ -117,25 +118,37 @@ static_assert(NN_OFFSETOF(TextureImage, imageId) == 0xc8);
 /// Binds the image at the location's slots, counted from the first slot (texview_mip_chain_register)
 GUEST_REPLACE(texview_mip_chain_register) bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstSlot);
 
+/// SystemTextureTable::Slot::flags
+enum class SystemTextureSlotFlag : u8 {
+    None = 0,
+    Fallback = 1u << 0,   // only where no other texture is
+};
+NN_UTIL_ENUM_FLAGS(SystemTextureSlotFlag)
+
+/// SystemTextureTable::Table::flags
+enum class SystemTextureTableFlag : u8 {
+    None = 0,
+    Written = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(SystemTextureTableFlag)
+
 /// A view's system textures, and the tables of their handles the passes read
 struct SystemTextureTable {
     static constexpr s32 TextureCount = 30;
 
     struct Slot {
         u8 unk00[8] = {};
-        u8 flags = 0;        // +0x08: Flag_*
+        SystemTextureSlotFlag flags = SystemTextureSlotFlag::None;        // +0x08: Flag_*
         s8 index = -1;       // +0x09: of the handle
         u8 unk0a[6] = {};
-        static constexpr u8 Flag_Fallback = 1u << 0;   // only where no other texture is
     };
     struct Table {
         u32 copyCount = 0;
         u32 unk04 = 0;
         u64** ppCopies = nullptr;   // +0x08
         u8 currentCopy = 0;         // +0x10
-        u8 flags = 0;               // +0x11: Flag_*
+        SystemTextureTableFlag flags = SystemTextureTableFlag::None;               // +0x11: Flag_*
         u8 unk12[6] = {};
-        static constexpr u8 Flag_Written = 1u << 0;
     };
     static_assert(sizeof(Slot) == 0x10);
     static_assert(sizeof(Table) == 0x18);

@@ -277,12 +277,12 @@ void OcclusionQueryContext::ShowQueries(DrawHolder& holder, const OcclusionDepth
 
 void OcclusionQuery::Destruct() {
     *reinterpret_cast<const void**>(this) = engine::pOcclusionQueryVirtuals;
-    if ((state & State_OwnsMemory) != 0) {
+    if (NN_UTIL_HAS_ANY(state, cull::OcclusionQueryReportsState::OwnsMemory)) {
         if (pSlotFlags != nullptr) sead::DeleteArray(pSlotFlags);
         // (+0x30..+0x50 is a GPUMemAddress: its block ended and given back, its offset, pool and block cleared)
         ReleaseGpuMemory(&reportOffset);
     }
-    if ((state & State_BufferLive) != 0) {
+    if (NN_UTIL_HAS_ANY(state, cull::OcclusionQueryReportsState::BufferLive)) {
         GetRenderManager().FinalizeBuffer(&reportBuffer, RenderManager::ObjectKind_QueryBuffer);
     }
 }

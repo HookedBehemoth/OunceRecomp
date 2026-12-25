@@ -81,12 +81,12 @@ bool MaterialObj::SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::Memo
 void MaterialObj::SetupBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool, s64 offset) {
     const usize maskSize = static_cast<usize>(m_Dirty.wordCount) * sizeof(u32);
     if (m_Dirty.wordCount > 0) std::memset(m_Dirty.pSharedMask, 0, maskSize);
-    m_Dirty.flags &= static_cast<u8>(~MaterialDirtyState::Flag_SharedPending);
+    m_Dirty.flags = m_Dirty.flags & ~MaterialDirtyFlag::SharedPending;
     const s32* pOffsets = m_pRes->GetUniformOffsets();
     for (s32 i = 0; i < m_Dirty.activeCount; ++i) {
         if (pOffsets[i] < 0) continue;
         m_Dirty.pSharedMask[i / 32] |= 1u << (i % 32);
-        m_Dirty.flags |= MaterialDirtyState::Flag_SharedPending;
+        m_Dirty.flags = m_Dirty.flags | MaterialDirtyFlag::SharedPending;
     }
     if (m_Dirty.copyCount > 1 && m_Dirty.wordCount > 0) {
         for (s32 copy = 0; copy < m_Dirty.copyCount; ++copy) {
@@ -109,7 +109,7 @@ void MaterialObj::SetDirtyFlag(usize paramIndex) {
     if (!m_Dirty.pSharedMask) return;
     nn::util::BitArray shared(m_Dirty.pSharedMask, static_cast<usize>(m_Dirty.wordCount) * nn::util::BitArray::BitsPerWord);
     shared.Set(paramIndex);
-    m_Dirty.flags |= MaterialDirtyState::Flag_SharedPending;
+    m_Dirty.flags = m_Dirty.flags | MaterialDirtyFlag::SharedPending;
 }
 
 void MaterialObj::ClearDirtyFlags() {
@@ -129,7 +129,7 @@ void MaterialObj::SetTexture(u32 sampler, const nn::gfx::TextureView* pTexture, 
 }
 
 void MaterialObj::SpreadDirtyFlag() {
-    if ((m_Dirty.flags & MaterialDirtyState::Flag_SharedPending) == 0) return;
+    if (!NN_UTIL_HAS_ANY(m_Dirty.flags, MaterialDirtyFlag::SharedPending)) return;
 
     if (m_Dirty.copyCount >= 2 && m_Dirty.activeCount >= 1 && m_Dirty.wordCount >= 1) {
         for (s32 word = 0; word < m_Dirty.wordCount; ++word) {
@@ -142,7 +142,7 @@ void MaterialObj::SpreadDirtyFlag() {
     }
 
     m_Dirty.copyDirtyMask = MaterialDirtyState::AllCopiesDirty;
-    m_Dirty.flags &= static_cast<u8>(~MaterialDirtyState::Flag_SharedPending);
+    m_Dirty.flags = m_Dirty.flags & ~MaterialDirtyFlag::SharedPending;
 }
 
 void MaterialObj::WriteDirtyParams(void* pUniformBlock, const u32* pCopyMask) const {

@@ -80,7 +80,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
     const auto& file = *reinterpret_cast<const TileFile*>(fileData);
     ResourceData& data = *load.data;
     if (std::memcmp(file.magic, "TARB", sizeof(file.magic)) != 0) {
-        data.load_flags |= ResourceData::LoadFlag_BadFile;
+        data.load_flags = data.load_flags | ResourceLoadFlag::BadFile;
         load.failed = 1;
         return false;
     }
@@ -93,8 +93,8 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         content = Unpack(file);
     }
 
-    const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
-    const bool isEncoded = (content->flags & TileContent::Flag_Encoded) != 0;
+    const bool isPolishing = NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing);
+    const bool isEncoded = NN_UTIL_HAS_ANY(content->flags, TileContentFlag::Encoded);
     const u32 alignMask = desc.extra_align != 0 ? desc.extra_align - 1 : 0;
     u8* cpuTexels = load.cpu_memory;
     u8* extra = std::bit_cast<u8*>((std::bit_cast<u64>(cpuTexels) + desc.cpu_size + alignMask) & ~static_cast<u64>(alignMask));
@@ -122,7 +122,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         if (content->gpu_texels.size != 0 && (desc.load_flags & Descriptor::Flag_GpuTexels) != 0 && !isEditedAstc) {
             if (content->layout_version[0] == layout_version[0] && content->layout_version[1] == layout_version[1]) {
                 std::memcpy(load.gpu_memory->GetCpuAddress(), content->gpu_texels.Get(), content->gpu_texels.size);
-                data.load_flags |= ResourceData::LoadFlag_GpuTexels;
+                data.load_flags = data.load_flags | ResourceLoadFlag::GpuTexels;
                 needsUpload = false;
             } else {
                 layout_misses[sceneIndex].slots |= 1u << (desc.slot & 0x1f);
@@ -132,7 +132,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
             const u8 version = desc.resource_type != nullptr ? desc.resource_type->GetExtraVersion() : 0;
             if (content->extra_version == version) {
                 std::memcpy(extra, content->extra.Get(), content->extra.size);
-                data.load_flags |= ResourceData::LoadFlag_Extra;
+                data.load_flags = data.load_flags | ResourceLoadFlag::Extra;
                 hasExtra = true;
             }
         }
@@ -141,7 +141,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         if (desc.resource_type != nullptr) {
             desc.resource_type->MakeExtra(extra, desc.extra_size, texels, desc.cpu_size, &desc);
         }
-        data.load_flags |= ResourceData::LoadFlag_Extra | ResourceData::LoadFlag_ExtraMade;
+        data.load_flags = data.load_flags | ResourceLoadFlag::Extra | ResourceLoadFlag::ExtraMade;
     }
     if (needsUpload) UploadTexels(load, desc, texels);
     if (unpackLock != nullptr) nn::os::UnlockMutex(unpackLock);

@@ -8,6 +8,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
@@ -165,6 +166,20 @@ struct CpuImage {
 static_assert(NN_OFFSETOF(CpuImage, levels) == 0x08);
 static_assert(sizeof(CpuImage) == 0x1e8);
 
+/// ResourceData::load_flags
+enum class ResourceLoadFlag : u32 {
+    None = 0,
+    GpuTexels = 1u << 0,   // load_flags: from the file
+    Extra = 1u << 1,
+    Uploaded = 1u << 2,
+    ExtraMade = 1u << 3,
+    BadFile = 1u << 4,
+    FromParent = 1u << 5,   // the polish begins with the parent's texture
+    ParentCopied = 1u << 6,   // the polish copied it
+    ReadBack = 1u << 7,   // the polish read the texels back
+};
+NN_UTIL_ENUM_FLAGS(ResourceLoadFlag)
+
 struct ResourceData {
     u8 unk_000[0x8];
     agl::TexData texture;        // +0x008
@@ -181,19 +196,11 @@ struct ResourceData {
     u8 unk_328[0x4];
     u32 map1_size;
     u8 unk_330[0x4c0 - 0x330];
-    static constexpr u32 LoadFlag_GpuTexels = 1u << 0;   // load_flags: from the file
-    static constexpr u32 LoadFlag_Extra = 1u << 1;
-    static constexpr u32 LoadFlag_Uploaded = 1u << 2;
-    static constexpr u32 LoadFlag_ExtraMade = 1u << 3;
-    static constexpr u32 LoadFlag_BadFile = 1u << 4;
-    static constexpr u32 LoadFlag_FromParent = 1u << 5;    // the polish begins with the parent's texture
-    static constexpr u32 LoadFlag_ParentCopied = 1u << 6;  // the polish copied it
-    static constexpr u32 LoadFlag_ReadBack = 1u << 7;      // the polish read the texels back
 
     const u8* height_texels;     // +0x4c0: the height texture's CPU copy
     u8* height_bounds;           // +0x4c8: its bounds pyramid (HeightBoundsTexel levels)
     u32 unk_4d0;
-    u32 load_flags;              // +0x4d4
+    ResourceLoadFlag load_flags;              // +0x4d4
     CpuImage height_image;       // +0x4d8
 
     // +0x2d0: the GPU texture (the map fields lie in it)

@@ -82,7 +82,7 @@ T* AtWordOffset(U* pBase, u32 offset) {
 // f_808815d0
 void InitializeState(DepthStencilState* pState, const Device*, const DepthStencilStateInfo& info) {
     ResourceBackend& backend = GetResourceBackend();
-    pState->m_Flags = info.flags;
+    pState->m_Flags = static_cast<DepthStencilStateFlag>(info.flags);
     NvnDepthStencilStateObject* pNvn = &pState->m_DepthStencilState;
     backend.DepthStencilStateSetDefaults(pNvn);
     backend.DepthStencilStateSetDepthTestEnable(pNvn, info.flags & 1);

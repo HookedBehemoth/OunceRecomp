@@ -56,7 +56,7 @@ void AddExtraTextures(DrawView& view) {
 }  // namespace
 
 const nn::util::Float3& TerrainActor::GetTerrainPosition() const {
-    if ((flags & Flag_Carried) != 0 && parts != nullptr && parts->link != nullptr && parts->link->owner != nullptr &&
+    if (NN_UTIL_HAS_ANY(flags, TerrainActorFlag::Carried) && parts != nullptr && parts->link != nullptr && parts->link->owner != nullptr &&
         parts->link->owner->carrier != nullptr) {
         return parts->link->owner->carrier->position;
     }
@@ -96,7 +96,7 @@ void GameSceneSetup::Apply(Scene& scene) const {
     for (void* stage : view->stages) {
         if (static_cast<const StageHeader*>(stage)->type == kGroundStageType) {
             view->params.child_ascend_second = static_cast<s8>(*child_ascend_second);
-            view->flags |= DrawView::Flag_RangesDirty;
+            view->flags = view->flags | DrawViewFlag::RangesDirty;
             return;
         }
     }

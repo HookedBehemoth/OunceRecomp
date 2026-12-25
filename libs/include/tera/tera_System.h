@@ -7,6 +7,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 #include "tera/tera_Node.h"
 
@@ -107,8 +108,10 @@ static_assert(NN_OFFSETOF(StreamDrop, key) == 0x10);
 static_assert(NN_OFFSETOF(StreamDrop, listener) == 0x50);
 
 // Other threads change the same bytes.
-inline void SetBits(u8& value, u8 bits) { nn::os::AtomicRef<u8>(value).fetch_or(bits); }
-inline void ClearBits(u8& value, u8 bits) { nn::os::AtomicRef<u8>(value).fetch_and(static_cast<u8>(~bits)); }
+template <typename E>
+inline void SetBits(E& value, E bits) { nn::os::AtomicRef<E>(value).fetch_or(bits); }
+template <typename E>
+inline void ClearBits(E& value, E bits) { nn::os::AtomicRef<E>(value).fetch_and(~bits); }
 
 // A part of a memory block
 struct StreamMemoryPool {
@@ -166,17 +169,22 @@ struct StreamMemory {
 };
 static_assert(sizeof(StreamMemory) == 0x18);
 
+/// StreamNotice::flags
+enum class StreamNoticeFlag : u32 {
+    None = 0,
+    LoadedNow = 1u << 0,   // (the two flags of a running job)
+    Running = 1u << 1,
+    Changed = 1u << 2,
+    Moving = 1u << 3,
+    Unk4 = 1u << 4,
+    Blank = 1u << 5,   // (the texture's)
+};
+NN_UTIL_ENUM_FLAGS(StreamNoticeFlag)
+
 // What a texture's owner is told
 struct StreamNotice {
-    static constexpr u32 Flag_LoadedNow = 1u << 0;   // (the two flags of a running job)
-    static constexpr u32 Flag_Running = 1u << 1;
-    static constexpr u32 Flag_Changed = 1u << 2;
-    static constexpr u32 Flag_Moving = 1u << 3;
-    static constexpr u32 Flag_Unk4 = 1u << 4;
-    static constexpr u32 Flag_Blank = 1u << 5;     // (the texture's)
-
     const char* name;         // +0x00
-    u32 flags;                // +0x08
+    StreamNoticeFlag flags;                // +0x08
     const void* texture;      // +0x10
     const void* data;         // +0x18
     u64 data_size;            // +0x20
@@ -204,34 +212,52 @@ public:
 
 struct StreamHeaps;
 
+/// StreamTexture::flags
+enum class StreamTextureFlag : u8 {
+    None = 0,
+    ReplaceSame = 1u << 0,   // (0, 1, 2 and 4: the request's)
+    ReplaceOther = 1u << 1,
+    NoVariant = 1u << 2,
+    Blank = 1u << 3,   // its load failed: its memory is zero
+    Unk4 = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(StreamTextureFlag)
+
+/// StreamTexture::state
+enum class StreamTextureState : u8 {
+    None = 0,
+    Unk0 = 1u << 0,
+    Moving = 1u << 1,   // its memory is being moved
+    Present = 1u << 2,   // in the list of the present ones
+    Released = 1u << 3,   // in the list of the released ones
+    Kept = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(StreamTextureState)
+
+/// StreamTexture::told
+enum class StreamTextureTold : u8 {
+    None = 0,
+    Unk0 = 1u << 0,   // (into the notice of a running job)
+    Unk1 = 1u << 1,
+    Loaded = 1u << 2,   // the events its listeners were told of
+    Posted = 1u << 3,
+    Dropped = 1u << 4,
+    Retired = 1u << 5,
+    Unk6 = 1u << 6,
+};
+NN_UTIL_ENUM_FLAGS(StreamTextureTold)
+
 // A texture of the stream manager; its data lie behind it.
 struct StreamTexture {
-    static constexpr u8 Flag_ReplaceSame = 1u << 0;   // (0, 1, 2 and 4: the request's)
-    static constexpr u8 Flag_ReplaceOther = 1u << 1;
-    static constexpr u8 Flag_NoVariant = 1u << 2;
-    static constexpr u8 Flag_Blank = 1u << 3;        // its load failed: its memory is zero
-    static constexpr u8 Flag_Unk4 = 1u << 4;
-    static constexpr u8 State_Unk0 = 1u << 0;
-    static constexpr u8 State_Moving = 1u << 1;      // its memory is being moved
-    static constexpr u8 State_Present = 1u << 2;     // in the list of the present ones
-    static constexpr u8 State_Released = 1u << 3;    // in the list of the released ones
-    static constexpr u8 State_Kept = 1u << 4;
-    static constexpr u8 Told_Unk0 = 1u << 0;         // (into the notice of a running job)
-    static constexpr u8 Told_Unk1 = 1u << 1;
-    static constexpr u8 Told_Loaded = 1u << 2;       // the events its listeners were told of
-    static constexpr u8 Told_Posted = 1u << 3;
-    static constexpr u8 Told_Dropped = 1u << 4;
-    static constexpr u8 Told_Retired = 1u << 5;
-    static constexpr u8 Told_Unk6 = 1u << 6;
     static constexpr usize kDataOffset = 0x138;
 
     u32 owner_type;            // +0x000
     u32 name_hash;             // +0x004
     const char* name;          // +0x008
     u32 retire_order;          // +0x010: low first
-    u8 flags;                  // +0x014
-    u8 state;                  // +0x015
-    u8 told;                   // +0x016
+    StreamTextureFlag flags;                  // +0x014
+    StreamTextureState state;                  // +0x015
+    StreamTextureTold told;                   // +0x016
     u8 unk_017;
     StreamHeaps* heaps;        // +0x018: of the texture itself, of its memory
     StreamHeaps* cpu_heaps;    // +0x020
@@ -254,7 +280,7 @@ struct StreamTexture {
     bool IsLocked() const { return locked_node.isLinked(); }
     // Which of two textures goes first
     bool IsBefore(const StreamTexture& other) const;
-    StreamNotice MakeNotice(u32 flags) const;
+    StreamNotice MakeNotice(StreamNoticeFlag flags) const;
     StreamGpuMemory FindGpuMemory() const;
     // (null without an alignment)
     u8* GetData() const;
@@ -376,21 +402,27 @@ struct StreamName {
 };
 static_assert(sizeof(StreamName) == 0xb8);
 
+/// StreamJobInfo::flags
+enum class StreamJobFlag : u16 {
+    None = 0,
+    Drop = 1u << 0,   // it drops a texture (else it loads one)
+    ReplaceSame = 1u << 1,   // a waiting job of the same kind is taken away
+    ReplaceOther = 1u << 2,
+    Unk3 = 1u << 3,
+    Waiting = 1u << 5,
+    LoadedNow = 1u << 6,
+    Running = 1u << 7,
+    NoVariant = 1u << 8,
+};
+NN_UTIL_ENUM_FLAGS(StreamJobFlag)
+
 // What a job of the stream manager does
 struct StreamJobInfo {
     static constexpr u32 kOwnerTera = 0x54657261;   // "Tera"
 
-    static constexpr u16 Flag_Drop = 1u << 0;          // it drops a texture (else it loads one)
-    static constexpr u16 Flag_ReplaceSame = 1u << 1;   // a waiting job of the same kind is taken away
-    static constexpr u16 Flag_ReplaceOther = 1u << 2;
-    static constexpr u16 Flag_Unk3 = 1u << 3;
-    static constexpr u16 Flag_Waiting = 1u << 5;
-    static constexpr u16 Flag_LoadedNow = 1u << 6;
-    static constexpr u16 Flag_Running = 1u << 7;
-    static constexpr u16 Flag_NoVariant = 1u << 8;
-    static constexpr u16 kMadeFlagsClear = 0x1ff;      // the flags that making a job sets anew
+    static constexpr StreamJobFlag kMadeFlagsClear = static_cast<StreamJobFlag>(0x1ff);      // the flags that making a job sets anew
 
-    u16 flags = Flag_NoVariant;           // +0x00
+    StreamJobFlag flags = StreamJobFlag::NoVariant;           // +0x00
     u32 name_hash = 0xffffffff;           // +0x04
     const char* name = nullptr;           // +0x08
     const char* file = nullptr;           // +0x10
@@ -500,6 +532,13 @@ u64 DecompressFrames(void* workspace, void* out, u64 outSize, const void* in, u6
 // Decodes a texture's texels; false for a format without a decoder
 bool DecodeTexels(u8* out, const u8* file, const Descriptor& desc);
 
+/// TileContent::flags
+enum class TileContentFlag : u8 {
+    None = 0,
+    Encoded = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(TileContentFlag)
+
 struct TileContent {
     // Data of the file: an offset from itself, 0 for none
     struct Data {
@@ -508,10 +547,9 @@ struct TileContent {
 
         const u8* Get() const { return offset != 0 ? reinterpret_cast<const u8*>(this) + offset : nullptr; }
     };
-    static constexpr u8 Flag_Encoded = 1u << 7;
 
     u8 unk_00[0x8];
-    u8 flags;                // +0x08
+    TileContentFlag flags;                // +0x08
     u8 unk_09[0x3];
     u8 extra_version;        // +0x0c
     u8 unk_0d[0xd];
@@ -679,7 +717,7 @@ struct StreamManager {
     // Memory for a texture; the oldest released textures go when there is too little. heaps is null without.
     StreamAllocation Allocate(u64 textureSize, u32 cpuSize, s32 cpuAlign, u32 gpuSize, s32 gpuAlign);
     // Takes a texture out of use: it is in the released ones then
-    void RetireTexture(StreamTexture* texture, u32 noticeFlags);
+    void RetireTexture(StreamTexture* texture, StreamNoticeFlag noticeFlags);
 
     // Loads a terrain texture from its file; false when its node is gone or the file is bad
     bool LoadTile(StreamLoad& load, const u8* file);
@@ -749,15 +787,20 @@ static_assert(NN_OFFSETOF(StreamManager, compaction_cpu) == 0x7bc8);
 static_assert(NN_OFFSETOF(StreamManager, range_gpu) == 0x7ed8);
 static_assert(NN_OFFSETOF(StreamManager, timing) == 0x7fc8);
 
+/// System::flags
+enum class SystemFlag : u32 {
+    None = 0,
+    Polishing = 1u << 0,   // the terrain is being edited (a normal map that is not compressed keeps its first level only)
+    KeepBlank = 1u << 1,   // textures whose file is bad are kept, with zeros
+    Unk2 = 1u << 2,
+    Unk5 = 1u << 5,
+    Draw = 3u << 2,   // both bits: the patches are selected
+    UpdateViews = 3u << 5,   // both bits: the views are updated every frame
+};
+NN_UTIL_ENUM_FLAGS(SystemFlag)
+
 // The engine's graphics system (a singleton).
 struct System {
-    static constexpr u32 Flag_Polishing = 1u << 0;  // the terrain is being edited (a normal map that is not compressed keeps its first level only)
-    static constexpr u32 Flag_KeepBlank = 1u << 1;  // textures whose file is bad are kept, with zeros
-    static constexpr u32 Flag_Unk2 = 1u << 2;
-    static constexpr u32 Flag_Unk5 = 1u << 5;
-    static constexpr u32 Flag_Draw = 3u << 2;       // both bits: the patches are selected
-    static constexpr u32 Flag_UpdateViews = 3u << 5;  // both bits: the views are updated every frame
-
     u8 unk_000[0x20];
     sead::Heap* temp_heap;          // +0x020
     u8 unk_028[0x40];
@@ -801,7 +844,7 @@ struct System {
     nn::os::MutexType mutex_a48;    // +0xa48
     nn::os::MutexType mutex_a68;    // +0xa68
     u8 unk_a88[0xaa8 - 0xa88];
-    u32 flags;                      // +0xaa8
+    SystemFlag flags;                      // +0xaa8
 
     // True when a texture's file exists
     bool HasFile(const Scene& scene, const Node& node, const Descriptor& desc) const;

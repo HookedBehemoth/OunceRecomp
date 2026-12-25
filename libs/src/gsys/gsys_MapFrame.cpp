@@ -46,7 +46,7 @@ void CalcWords(MapFrame::Values::Layer& layer, const GameBancParam& stage) {
 }  // namespace
 
 void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
-    constexpr u8 kShapeFlags = agl::DynamicTextureShape::Flag_Image;
+    constexpr agl::DynamicTextureShapeFlag kShapeFlags = agl::DynamicTextureShapeFlag::Image;
     const auto& player = *s_pEnvPlayer;
     auto& slot = const_cast<SlotSource&>(*player.pScene->pSlotSource);
     auto& shown = slot.texture;

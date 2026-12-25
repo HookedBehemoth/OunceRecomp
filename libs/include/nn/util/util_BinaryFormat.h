@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::util {
 
@@ -41,23 +42,28 @@ struct RelocationTable {
 };
 static_assert(sizeof(RelocationTable) == 0x10);
 
-struct BinaryFileHeader {
-    static constexpr u16 Flag_Relocated = 1u << 0;
+/// BinaryFileHeader::flags
+enum class BinaryFileFlag : u16 {
+    None = 0,
+    Relocated = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(BinaryFileFlag)
 
+struct BinaryFileHeader {
     u64 signature = 0;
     u32 version = 0;
     u16 byteOrderMark = 0;
     u8 alignment = 0;
     u8 targetAddressSize = 0;
     u32 fileNameOffset = 0;
-    u16 flags = 0;
+    BinaryFileFlag flags = BinaryFileFlag::None;
     u16 firstBlockOffset = 0;
     u32 relocationTableOffset = 0;
     u32 fileSize = 0;
 
-    bool IsRelocated() const { return (flags & Flag_Relocated) != 0; }
+    bool IsRelocated() const { return NN_UTIL_HAS_ANY(flags, BinaryFileFlag::Relocated); }
     void SetRelocated(bool relocated) {
-        flags = relocated ? static_cast<u16>(flags | Flag_Relocated) : static_cast<u16>(flags & ~Flag_Relocated);
+        flags = relocated ? (flags | BinaryFileFlag::Relocated) : (flags & ~BinaryFileFlag::Relocated);
     }
 
     BinaryBlockHeader* GetFirstBlock() {

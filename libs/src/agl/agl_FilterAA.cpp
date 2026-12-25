@@ -291,7 +291,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
     constants[1] = {threshold, std::bit_cast<f32>(contrast), 0.0f, 0.0f};
     constants[2] = {0.75f, 0.0f, 0.0f, 0.0f};
     if (hasHistory) {
-        const f32 scale = (view.flags & FilterAAView::Flag_DoubleHistory) != 0 ? 2.0f : 1.0f;
+        const f32 scale = NN_UTIL_HAS_ANY(view.flags, FilterAAViewFlag::DoubleHistory) ? 2.0f : 1.0f;
         constants[3] = {scale, scale, scale, 0.0f};
     }
     constants[4] = {arg.historyScale, 1.0f / arg.historyScale, 0.0f, 0.0f};

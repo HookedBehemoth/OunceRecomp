@@ -30,7 +30,7 @@ u32 DirtyIndex(const Node& node, const Descriptor& desc) {
 
 bool DependenciesFollow(const Descriptor& desc) {
     if ((desc.load_flags & Descriptor::Flag_DependsWhenPolishing) == 0) return true;
-    return (System::GetInstance().flags & System::Flag_Polishing) != 0;
+    return NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing);
 }
 
 Node* NextSibling(const Node& node) {
@@ -195,7 +195,7 @@ void Scene::ReleaseResource(Node& node, const Descriptor& desc) {
 }
 
 bool Scene::RequestLevels(u32 levels, bool request) {
-    if ((System::GetInstance().flags & System::Flag_Polishing) != 0 || levels == 0) return false;
+    if (NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing) || levels == 0) return false;
     ChangeLevels(*this, root, 1, static_cast<s32>(levels), request);
     return true;
 }

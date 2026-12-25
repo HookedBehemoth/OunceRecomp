@@ -68,7 +68,7 @@ bool IsImageFloat(const CpuImage& image, u32 level) {
 
 /// The height the first deformed ground over the point adds.
 void AddDeformableHeight(f32* height, const nn::util::Float2& point, Scene* scene, u32 imageLevel) {
-    constexpr u32 kNeeded = static_cast<u32>(DeformableFlag::kActive) | static_cast<u32>(DeformableFlag::kAffectsGround);
+    constexpr DeformableFlag kNeeded = DeformableFlag::kActive | DeformableFlag::kAffectsGround;
     nn::os::LockMutex(&scene->deformables_mutex);
     for (const Deformable* deformable : scene->deformables) {
         if ((deformable->flags & kNeeded) != kNeeded || deformable->group != 0) continue;
@@ -147,7 +147,7 @@ GroundResult FindLoadedNode(Node** outNode, nn::util::Float2* centre, f32* size,
 GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene* scene, u32 maxLevel, u32 imageLevel,
                                bool withMaterial, bool withDeformables) {
     if (scene == nullptr || scene->root == nullptr) return GroundResult::kNone;
-    if ((System::GetInstance().flags & System::Flag_Draw) != System::Flag_Draw) return GroundResult::kNone;
+    if (!NN_UTIL_HAS_ALL(System::GetInstance().flags, SystemFlag::Draw)) return GroundResult::kNone;
 
     const Descriptor& desc = *scene->FindDescriptor(kHeightKind);
     const f32 heightLo = scene->height_lo;

@@ -105,10 +105,11 @@ void DrawView::Select(Scene* scene, const f32 eye[3]) {
     ctx.resolution = meshes[0]->GetCellsX();
     ctx.record_base = 0;
     for (s32 i = 0; i < stages.size(); i++) {
-        static_cast<StageHeader*>(stages[i])->Select(scene, &ctx, static_cast<u32>(i), flags & Flag_FrameParity);
+        static_cast<StageHeader*>(stages[i])->Select(scene, &ctx, static_cast<u32>(i),
+                                                    nn::util::ToUnderlying(flags & DrawViewFlag::FrameParity));
     }
 
-    if ((flags & Flag_HideArea) != 0) HidePatchesInArea(this);
+    if (NN_UTIL_HAS_ANY(flags, DrawViewFlag::HideArea)) HidePatchesInArea(this);
     mutex.Unlock();
 }
 
@@ -145,7 +146,7 @@ void SceneViewSetup(Scene* scene, u32 mode) {
         view->level_base = 2;
         view->level_distance_scale = 2.5f;
         view->probe_distance = 25.0f;
-        view->flags |= DrawView::Flag_RangesDirty;
+        view->flags = view->flags | DrawViewFlag::RangesDirty;
         ViewRangesUpdate(view, 1);
     }
 }
@@ -259,10 +260,10 @@ void Scene::BeginFrame() {
 }
 
 void Deformable::FlipRecords() {
-    const u32 was = flags;
-    flags = was ^ Flag_SecondRecord;
-    current_record = records[(was & Flag_SecondRecord) != 0 ? 1 : 0];
-    other_record = records[(flags & Flag_SecondRecord) != 0 ? 1 : 0];
+    const DeformableFlag was = flags;
+    flags = was ^ DeformableFlag::kSecondRecord;
+    current_record = records[NN_UTIL_HAS_ANY(was, DeformableFlag::kSecondRecord) ? 1 : 0];
+    other_record = records[NN_UTIL_HAS_ANY(flags, DeformableFlag::kSecondRecord) ? 1 : 0];
 }
 
 void Scene::WriteViewFrame(u32 viewIndex) {
@@ -270,7 +271,7 @@ void Scene::WriteViewFrame(u32 viewIndex) {
     if (!HasViewBlocks()) return;
     nn::os::AcquireReadLock(&views_lock);
     const System& system = System::GetInstance();
-    const bool isUpdating = (system.flags & System::Flag_UpdateViews) == System::Flag_UpdateViews;
+    const bool isUpdating = NN_UTIL_HAS_ALL(system.flags, SystemFlag::UpdateViews);
     DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));
     const auto isActive = [](const SceneView* slot) { return slot != nullptr && slot->active != nullptr; };
     if (view_slots != nullptr && std::any_of(view_slots, view_slots + kViewSlots, isActive) &&
@@ -290,8 +291,8 @@ void Scene::WriteViewFrame(u32 viewIndex) {
     f32 shift = 0.0f;
     f32 isUnk25 = 0.0f;
     if (system.draw_override != nullptr) {
-        if ((system.draw_override->flags & DrawOverride::Flag_Unk24) != 0) shift = -1.0f;
-        if ((system.draw_override->flags & DrawOverride::Flag_Unk25) != 0) isUnk25 = 1.0f;
+        if (NN_UTIL_HAS_ANY(system.draw_override->flags, DrawOverrideFlag::Unk24)) shift = -1.0f;
+        if (NN_UTIL_HAS_ANY(system.draw_override->flags, DrawOverrideFlag::Unk25)) isUnk25 = 1.0f;
     }
     const f32 unk0 = system.unk_0b0 + system.unk_0b0;
     const f32 unk1 = system.unk_0bc + system.unk_0bc;
@@ -396,18 +397,18 @@ void DrawView::UpdateOrigin(const Scene& scene, const f32 eye[3]) {
     const f32 x = scene.world_scale * scene.root_x + scene.offset_x;
     const f32 z = scene.world_scale * scene.root_z + scene.offset_z;
     const bool rootMoved = root_size != size || nn::util::math::fma(root_x - x, root_x - x, (root_z - z) * (root_z - z)) > kRefreshDistanceSq;
-    const bool changed = rootMoved || (flags & Flag_ForceOrigin) != 0;
+    const bool changed = rootMoved || NN_UTIL_HAS_ANY(flags, DrawViewFlag::ForceOrigin);
 
     root_size = size;
     root_x = x;
     root_z = z;
-    flags = static_cast<u16>(flags & ~Flag_OriginChanged);
-    if (changed) flags |= Flag_OriginChanged;
+    flags = flags & ~DrawViewFlag::OriginChanged;
+    if (changed) flags = flags | DrawViewFlag::OriginChanged;
     if (movedSq > kRefreshDistanceSq) {
         last_eye[0] = eye[0];
         last_eye[1] = eye[1];
         last_eye[2] = eye[2];
-        flags |= Flag_RangesSet;
+        flags = flags | DrawViewFlag::RangesSet;
     }
     params.height_lo = scene.height_lo;
     params.height_hi = scene.height_hi;
@@ -418,7 +419,7 @@ void DrawView::ResetStages() {
 }
 
 void DrawView::Reset(Scene& scene) {
-    flags = static_cast<u16>(flags & ~Flag_Reset);
+    flags = flags & ~DrawViewFlag::Reset;
     residency->ReleaseAll(scene);
     mutex.Lock();
     ResetStages();
@@ -430,46 +431,46 @@ void DrawView::Reset(Scene& scene) {
 }
 
 void DrawView::Refresh(Scene& scene, const f32 eye[3], bool reset) {
-    constexpr u16 kRangeFlags = Flag_RangesDirty | Flag_OriginChanged;
+    constexpr DrawViewFlag kRangeFlags = DrawViewFlag::RangesDirty | DrawViewFlag::OriginChanged;
     UpdateOrigin(scene, eye);
     if (reset) {
         Reset(scene);
-        flags |= Flag_RangesSet;
+        flags = flags | DrawViewFlag::RangesSet;
     }
 
-    if (reset || (flags & kRangeFlags) != 0) {
+    if (reset || NN_UTIL_HAS_ANY(flags, kRangeFlags)) {
         f32 ratios[32];
         LodRatios(ratios, lod_split, 0.5f);
         LodRangesScale(&ranges, ratios, 1.0f);
         for (void* stage : stages) LodRangesScale(GroundStage::GetStageRanges(stage), ratios, stage_range_scale);
     }
-    if (reset || (flags & (kRangeFlags | Flag_RangesSet)) != 0) residency->Update(scene, eye, true);
-    if (reset || (flags & kRangeFlags) != 0) SelectViewMeshes();
+    if (reset || NN_UTIL_HAS_ANY(flags, kRangeFlags | DrawViewFlag::RangesSet)) residency->Update(scene, eye, true);
+    if (reset || NN_UTIL_HAS_ANY(flags, kRangeFlags)) SelectViewMeshes();
 }
 
 bool DrawView::Update(f32 rangeScale, Scene& scene, const f32 eye[3]) {
-    u16 before = flags;
+    DrawViewFlag before = flags;
     if (stage_range_scale != rangeScale) {
-        before |= Flag_RangesDirty;
+        before = before | DrawViewFlag::RangesDirty;
         stage_range_scale = rangeScale;
         flags = before;
     }
 
     const bool isStreaming = (scene.flags & static_cast<u32>(SceneFlag::kResident)) != 0;
     if (isStreaming) {
-        Refresh(scene, eye, (before & Flag_Reset) != 0);
-    } else if ((before & Flag_Reset) != 0) {
+        Refresh(scene, eye, NN_UTIL_HAS_ANY(before, DrawViewFlag::Reset));
+    } else if (NN_UTIL_HAS_ANY(before, DrawViewFlag::Reset)) {
         Reset(scene);
     }
 
-    flags ^= Flag_FrameParity;
+    flags = flags ^ DrawViewFlag::FrameParity;
     mutex.Lock();
     ResetStages();
     mutex.Unlock();
 
     const System& system = System::GetInstance();
     constexpr u32 kSceneDraw = static_cast<u32>(SceneFlag::kResident) | static_cast<u32>(SceneFlag::kDraw);
-    if ((system.flags & System::Flag_Draw) == System::Flag_Draw && system.draw_off == 0 &&
+    if (NN_UTIL_HAS_ALL(system.flags, SystemFlag::Draw) && system.draw_off == 0 &&
         (scene.flags & kSceneDraw) == kSceneDraw) {
         Select(&scene, eye);
         tile_count = 0;
@@ -479,10 +480,10 @@ bool DrawView::Update(f32 rangeScale, Scene& scene, const f32 eye[3]) {
         }
     }
 
-    bool changed = (before & Flag_Changed) != 0;
+    bool changed = NN_UTIL_HAS_ANY(before, DrawViewFlag::Changed);
     if (isStreaming) {
-        changed = changed || (flags & Flag_RangesDirty) != 0;
-        flags = static_cast<u16>(flags & ~(Flag_RangesDirty | Flag_RangesSet));
+        changed = changed || NN_UTIL_HAS_ANY(flags, DrawViewFlag::RangesDirty);
+        flags = flags & ~(DrawViewFlag::RangesDirty | DrawViewFlag::RangesSet);
     }
     return changed;
 }
@@ -503,14 +504,14 @@ void Scene::UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask) {
             entry.range_scale = rangeScale;
         }
     }
-    if ((entry.view->flags & (DrawView::Flag_ForceUpdate | DrawView::Flag_ForceOrigin)) != 0) entry.update_request = 1;
+    if (NN_UTIL_HAS_ANY(entry.view->flags, DrawViewFlag::ForceUpdate | DrawViewFlag::ForceOrigin)) entry.update_request = 1;
 
     if (entry.enabled != 0) {
         // A request is taken (it stays when the scene asks for an update every frame).
         u32 expected = 1;
         const u32 next = (flags & static_cast<u32>(SceneFlag::kUpdateAlways)) != 0 ? 1 : 0;
         const bool requested = nn::os::AtomicRef<u32>(entry.update_request).compare_exchange_strong(expected, next);
-        if (requested || (System::GetInstance().flags & System::Flag_UpdateViews) == System::Flag_UpdateViews) {
+        if (requested || NN_UTIL_HAS_ALL(System::GetInstance().flags, SystemFlag::UpdateViews)) {
             entry.eye[0] = entry.next_eye[0];
             entry.eye[1] = entry.next_eye[1];
             entry.eye[2] = entry.next_eye[2];

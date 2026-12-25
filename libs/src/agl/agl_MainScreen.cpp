@@ -126,7 +126,7 @@ public:
         // (the profiler's colours of the main screen's sections, its two rows: orange and a darker one)
         static constexpr f32 kColors[2][4] = {{1.0f, 0.8f, 0.0f, 1.0f}, {0.92f, 0.57f, 0.06f, 1.0f}};
         Profiler* pProfiler = lyr::s_pLayerProfiler;
-        if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return;
+        if (pProfiler == nullptr || !NN_UTIL_HAS_ANY(pProfiler->flags, lyr::LayerProfilerFlag::On) || pProfiler->state == kStateOff) return;
         const u8 row = pProfiler->shades[0];
         pProfiler->shades[0] = static_cast<u8>(1 - row);
         f32 color[4] = {kColors[row & 1][0], kColors[row & 1][1], kColors[row & 1][2], kColors[row & 1][3]};
@@ -147,7 +147,7 @@ private:
 
     static Listener* GetListener() {
         Profiler* pProfiler = lyr::s_pLayerProfiler;
-        if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return nullptr;
+        if (pProfiler == nullptr || !NN_UTIL_HAS_ANY(pProfiler->flags, lyr::LayerProfilerFlag::On) || pProfiler->state == kStateOff) return nullptr;
         return pProfiler->GetListener();
     }
 };
@@ -211,7 +211,7 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
 
     lyr::LayerDisplay& shown = *renderer.ppDisplays[0];
     if (NN_UTIL_HAS_ANY(shown.flags, lyr::LayerDisplayFlag::OwnWindowBlit)) {
-        const bool isBlit = (pPause->flags & Pause::Flag_NoBlit) == 0;
+        const bool isBlit = !NN_UTIL_HAS_ANY(pPause->flags, MainScreenPauseFlag::NoBlit);
         CastToWindowOwner(*pFramework->pOwner)->pWindowBlit = isBlit ? reinterpret_cast<RenderBuffer*>(shown.windowBlit) : nullptr;
     }
     return &buffer;

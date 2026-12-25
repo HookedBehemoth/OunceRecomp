@@ -296,7 +296,7 @@ bool ReadSceneFile(Scene& scene, Heap* heap, SceneFile& file) {
     System& system = System::GetInstance();
     SceneListener& listener = system.GetSceneListener();
     if (listener.IsSet()) listener.OnSceneRead(scene);
-    if ((system.flags & (System::Flag_Polishing | System::Flag_Unk5)) != 0) {
+    if (NN_UTIL_HAS_ANY(system.flags, SystemFlag::Polishing | SystemFlag::Unk5)) {
         for (Descriptor* desc : scene.descriptors) desc->load_flags |= Descriptor::Flag_Edited;
     }
     scene.UpdateDescriptors();

@@ -81,7 +81,7 @@ void RadialBlur::Texture::Free() {
 }
 
 void RadialBlur::View::ShowMemory(const Texture& memory, const agl::TextureData& like, u32 width, u32 height) {
-    const u8 flags = memory.pTexture->shape.flags;
+    const agl::DynamicTextureShapeFlag flags = memory.pTexture->shape.flags;
     if (blurred.GetWidth() != width || blurred.GetHeight() != height || blurred.format != like.format || blurred.shape.flags != flags) {
         blurred.format = like.format;
         blurred.SetUpShape(agl::DynamicTextureShape::Type_2d, width, height, 1, 1, flags, 0);

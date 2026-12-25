@@ -147,7 +147,7 @@ void StreamManager::ReleaseNames(const StreamJobInfo& info) {
 // ---- The jobs ----
 
 void StreamManager::MakeInfo(StreamJobInfo* out, const StreamRequest& request) {
-    out->flags &= static_cast<u16>(~StreamJobInfo::Flag_Drop);
+    out->flags = out->flags & ~StreamJobFlag::Drop;
     out->owner_type = request.owner_type;
     out->name_hash = nn::util::CalculateCrc32(request.name);
     out->name = AcquireName(request.name, out->name_hash);
@@ -161,12 +161,12 @@ void StreamManager::MakeInfo(StreamJobInfo* out, const StreamRequest& request) {
     out->unk_20 = 0;
     out->data_align = static_cast<u16>(request.data_align);
     out->data_size = static_cast<u16>(request.data_size);
-    u16 flags = out->flags & static_cast<u16>(~StreamJobInfo::kMadeFlagsClear);
-    flags |= StreamJobInfo::Flag_Waiting;
-    if ((request.unk_18 & 1) != 0) flags |= StreamJobInfo::Flag_ReplaceSame;
-    if ((request.unk_19 & 1) != 0) flags |= StreamJobInfo::Flag_ReplaceOther;
-    if ((request.unk_1a & 1) != 0) flags |= StreamJobInfo::Flag_Unk3;
-    if (request.no_variant != 0) flags |= StreamJobInfo::Flag_NoVariant;
+    StreamJobFlag flags = out->flags & ~StreamJobInfo::kMadeFlagsClear;
+    flags = flags | StreamJobFlag::Waiting;
+    if ((request.unk_18 & 1) != 0) flags = flags | StreamJobFlag::ReplaceSame;
+    if ((request.unk_19 & 1) != 0) flags = flags | StreamJobFlag::ReplaceOther;
+    if ((request.unk_1a & 1) != 0) flags = flags | StreamJobFlag::Unk3;
+    if (request.no_variant != 0) flags = flags | StreamJobFlag::NoVariant;
     out->flags = flags;
     out->now = &job_clock;
     out->texture = nullptr;
@@ -185,10 +185,10 @@ void StreamManager::MakeInfo(StreamJobInfo* out, const StreamDrop& drop) {
     out->unk_20 = 0;
     out->data_align = 0;
     out->data_size = 0;
-    u16 flags = out->flags & static_cast<u16>(~StreamJobInfo::kMadeFlagsClear);
-    flags |= StreamJobInfo::Flag_Drop | StreamJobInfo::Flag_Waiting | StreamJobInfo::Flag_NoVariant;
-    if ((drop.unk_0c & 1) != 0) flags |= StreamJobInfo::Flag_ReplaceSame;
-    if ((drop.unk_0d & 1) != 0) flags |= StreamJobInfo::Flag_ReplaceOther;
+    StreamJobFlag flags = out->flags & ~StreamJobInfo::kMadeFlagsClear;
+    flags = flags | StreamJobFlag::Drop | StreamJobFlag::Waiting | StreamJobFlag::NoVariant;
+    if ((drop.unk_0c & 1) != 0) flags = flags | StreamJobFlag::ReplaceSame;
+    if ((drop.unk_0d & 1) != 0) flags = flags | StreamJobFlag::ReplaceOther;
     out->flags = flags;
     out->now = &job_clock;
     out->texture = nullptr;
@@ -229,14 +229,14 @@ StreamJob* StreamManager::FindJob(const StreamJobInfo& info) {
 StreamResult StreamManager::QueueJob(StreamJob* job) {
     StreamJobInfo& info = job->info;
     if (StreamJob* waiting = FindJob(info)) {
-        const u16 waitingFlags = waiting->info.flags;
-        const bool isOther = ((waitingFlags ^ info.flags) & StreamJobInfo::Flag_Drop) != 0;
-        const bool isRunning = (waitingFlags & StreamJobInfo::Flag_Running) != 0;
+        const StreamJobFlag waitingFlags = waiting->info.flags;
+        const bool isOther = NN_UTIL_HAS_ANY(waitingFlags ^ info.flags, StreamJobFlag::Drop);
+        const bool isRunning = NN_UTIL_HAS_ANY(waitingFlags, StreamJobFlag::Running);
         const StreamResult otherResult = isRunning ? StreamResult::Present : StreamResult::Unchanged3;
         const StreamResult sameResult = isRunning ? StreamResult::Unchanged2 : StreamResult::Queued;
         if (waiting->info.priority < info.priority) info.priority = waiting->info.priority;
-        const u16 replaceFlag = isOther ? StreamJobInfo::Flag_ReplaceOther : StreamJobInfo::Flag_ReplaceSame;
-        if ((info.flags & replaceFlag) != 0 && (waitingFlags & StreamJobInfo::Flag_Waiting) != 0) {
+        const StreamJobFlag replaceFlag = isOther ? StreamJobFlag::ReplaceOther : StreamJobFlag::ReplaceSame;
+        if (NN_UTIL_HAS_ANY(info.flags, replaceFlag) && NN_UTIL_HAS_ANY(waitingFlags, StreamJobFlag::Waiting)) {
             RemoveJob(waiting);
             if (isOther) return otherResult;
         } else if (!isOther) {
@@ -245,7 +245,7 @@ StreamResult StreamManager::QueueJob(StreamJob* job) {
     }
 
     jobs_by_name[info.name_hash & 0xffu].pushBack(job);
-    if ((info.flags & StreamJobInfo::Flag_Drop) == 0) {
+    if (!NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Drop)) {
         loads.pushBack(job);
     } else {
         loads.pushFront(job);
@@ -280,10 +280,10 @@ void StreamManager::RebuildQueue() {
 void StreamManager::TakeWaitingJob(StreamJobInfo* info, bool anyKind) {
     StreamJob* waiting = FindJob(*info);
     if (waiting == nullptr) return;
-    const u16 flags = waiting->info.flags;
+    const StreamJobFlag flags = waiting->info.flags;
     if (waiting->info.priority < info->priority) info->priority = waiting->info.priority;
-    if (!anyKind && ((flags ^ info->flags) & StreamJobInfo::Flag_Drop) != 0) return;
-    if ((waiting->info.flags & StreamJobInfo::Flag_Waiting) != 0) RemoveJob(waiting);
+    if (!anyKind && NN_UTIL_HAS_ANY(flags ^ info->flags, StreamJobFlag::Drop)) return;
+    if (NN_UTIL_HAS_ANY(waiting->info.flags, StreamJobFlag::Waiting)) RemoveJob(waiting);
 }
 
 }  // namespace tera

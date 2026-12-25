@@ -65,7 +65,7 @@ void Scene::SetSecondFolder(const char* path) {
     NormalizePath(folder.top, folder.size, path, '/', false);
     const bool isPlain = !HasVariable(folder.top);
     flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, isPlain);
-    if ((System::GetInstance().flags & System::Flag_Unk5) != 0 && isPlain) {
+    if (NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Unk5) && isPlain) {
         flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, PrepareFolder(folder.top));
     }
 }

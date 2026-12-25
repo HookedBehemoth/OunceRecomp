@@ -66,7 +66,7 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
     rows.shape.nvnFormat = static_cast<u16>(nn::gfx::NvnFormat::Rgba8);
     rows.format = TextureFormat::R8_G8_B8_A8_Unorm;
     for (s32 i = 0; i < 4; i++) rows.shape.swizzle[i] = kSwizzle_Rgba[i];
-    rows.shape.flags = DynamicTextureShape::Flag_Linear;
+    rows.shape.flags = DynamicTextureShapeFlag::Linear;
     rows.shape.unk25 = 0;
     rows.shape.stride = 0;
     const u32 levels = DynamicTextureShape::CountLevels(width & 0xffffu, height & 0xffffu);
@@ -114,12 +114,12 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
     texture.format = format;
     if (isConverted) {
         // (gfx_texture_info_init inlined)
-        texture.SetUpShape(DynamicTextureShape::Type_2d, width, height, 1, 1, 0, 0);
+        texture.SetUpShape(DynamicTextureShape::Type_2d, width, height, 1, 1, DynamicTextureShapeFlag::None, 0);
         texture.Place(NewBlock(texture.shape.size, pHeap), 0);
         WriteLevelTexels(&GetRenderManager(), texture, pDecoded, 0);
         ReleaseGpuMemory(&decoded);
     } else {
-        texture.SetUpShape(DynamicTextureShape::Type_2d, width, height, 1, 1, DynamicTextureShape::Flag_Linear, 0);
+        texture.SetUpShape(DynamicTextureShape::Type_2d, width, height, 1, 1, DynamicTextureShapeFlag::Linear, 0);
         texture.Place(decoded, 0);
     }
     texture.FlushCpuCache(0, texture.shape.size);

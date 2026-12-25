@@ -71,7 +71,7 @@ DynamicTextureBlock* DynamicTextureArena::AllocateFromEnd(const TextureStorage& 
 bool DynamicTextureArena::Take(DynamicTextureBlock& block, const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra,
                                bool isFromEnd) {
     u64 size = storage.totalSize;
-    if ((flags & Flag_LargePages) != 0) size = nn::util::AlignUp(size, kLargePage);
+    if (NN_UTIL_HAS_ANY(flags, DynamicTextureArenaFlag::LargePages)) size = nn::util::AlignUp(size, kLargePage);
     if (size > block.size) return false;
     if (size < block.size) {
         DynamicTextureBlock* pRest = spare.popBack();
@@ -256,7 +256,8 @@ void TextureData::SetFormatSwizzle() {
     for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[static_cast<u8>(format)].components[i]);
 }
 
-void TextureData::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples) {
+void TextureData::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, DynamicTextureShapeFlag shapeFlags,
+                             u8 samples) {
     using Shape = DynamicTextureShape;
     const auto clearMemory = [](GPUMemAddress& address) {
         address.offset = 0;
@@ -307,8 +308,8 @@ void DynamicTexture::SetUpStorage() {
 
     storage.format = static_cast<u32>(key.format);
     storage.kind = 0;
-    storage.storageClass = (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 ? classes.compressible
-                           : (shape.flags & DynamicTextureShape::Flag_Linear) != 0     ? classes.linear
+    storage.storageClass = NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Compressible) ? classes.compressible
+                           : NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Linear)     ? classes.linear
                                                                                        : classes.plain;
     storage.alignment = shape.alignment;
     storage.size = shape.size;
@@ -332,14 +333,14 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
 
     const u8 keyFormat = static_cast<u8>(key.format);
     const auto* pInfos = s_TextureFormatInfos;
-    const bool isVirtual = (key.flags & DynamicTextureKey::Flag_Virtual) != 0 && key.format != TextureFormat::Invalid &&
-                           !IsCompressed(key.format) && (unk13b & Flag13b_NotCompressible) == 0;
-    u8 shapeFlags = 0;
-    if ((key.flags & DynamicTextureKey::Flag_Linear) != 0) shapeFlags |= Shape::Flag_Linear;
-    if (isVirtual || pInfos[keyFormat].isBlockCompressed == 1) shapeFlags |= Shape::Flag_Compressible;
-    if ((key.flags & DynamicTextureKey::Flag_MinimalLayout) != 0) shapeFlags |= Shape::Flag_MinimalLayout;
-    if ((key.flags & DynamicTextureKey::Flag_Image) != 0) shapeFlags |= Shape::Flag_Image;
-    if ((key.flags & DynamicTextureKey::Flag_ZcullSupportStencil) != 0) shapeFlags |= Shape::Flag_ZcullSupportStencil;
+    const bool isVirtual = NN_UTIL_HAS_ANY(key.flags, DynamicTextureKeyFlag::Virtual) && key.format != TextureFormat::Invalid &&
+                           !IsCompressed(key.format) && !NN_UTIL_HAS_ANY(unk13b, DynamicTextureOption::NotCompressible);
+    DynamicTextureShapeFlag shapeFlags = DynamicTextureShapeFlag::None;
+    if (NN_UTIL_HAS_ANY(key.flags, DynamicTextureKeyFlag::Linear)) shapeFlags = shapeFlags | DynamicTextureShapeFlag::Linear;
+    if (isVirtual || pInfos[keyFormat].isBlockCompressed == 1) shapeFlags = shapeFlags | DynamicTextureShapeFlag::Compressible;
+    if (NN_UTIL_HAS_ANY(key.flags, DynamicTextureKeyFlag::MinimalLayout)) shapeFlags = shapeFlags | DynamicTextureShapeFlag::MinimalLayout;
+    if (NN_UTIL_HAS_ANY(key.flags, DynamicTextureKeyFlag::Image)) shapeFlags = shapeFlags | DynamicTextureShapeFlag::Image;
+    if (NN_UTIL_HAS_ANY(key.flags, DynamicTextureKeyFlag::ZcullSupportStencil)) shapeFlags = shapeFlags | DynamicTextureShapeFlag::ZcullSupportStencil;
 
     const auto setUp = [&](u16 type, u32 height, u32 depth, u32 mipLevels, u8 samples) {
         format = key.format;
@@ -394,18 +395,18 @@ DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& des
     key.samples = desc.samples;
     key.depth = static_cast<u16>(desc.depth);
     key.mipLevels = static_cast<u16>(desc.mipLevels);
-    if ((desc.unk30 & kDesc_Linear) != 0 || (flags & Flag_Linear) != 0) key.flags |= DynamicTextureKey::Flag_Linear;
-    if (desc.pExtra != nullptr) key.flags |= DynamicTextureKey::Flag_Extra;
-    if ((flags & Flag_VirtualPools) != 0 && (desc.unk30 & kDesc_NotVirtual) == 0) key.flags |= DynamicTextureKey::Flag_Virtual;
-    if ((flags & Flag_MinimalLayout) != 0) key.flags |= DynamicTextureKey::Flag_MinimalLayout;
-    if ((desc.unk30 & kDesc_Image) != 0) key.flags |= DynamicTextureKey::Flag_Image;
-    if ((desc.unk30 & kDesc_ZcullSupportStencil) != 0) key.flags |= DynamicTextureKey::Flag_ZcullSupportStencil;
+    if ((desc.unk30 & kDesc_Linear) != 0 || NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::Linear)) key.flags = key.flags | DynamicTextureKeyFlag::Linear;
+    if (desc.pExtra != nullptr) key.flags = key.flags | DynamicTextureKeyFlag::Extra;
+    if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::VirtualPools) && (desc.unk30 & kDesc_NotVirtual) == 0) key.flags = key.flags | DynamicTextureKeyFlag::Virtual;
+    if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::MinimalLayout)) key.flags = key.flags | DynamicTextureKeyFlag::MinimalLayout;
+    if ((desc.unk30 & kDesc_Image) != 0) key.flags = key.flags | DynamicTextureKeyFlag::Image;
+    if ((desc.unk30 & kDesc_ZcullSupportStencil) != 0) key.flags = key.flags | DynamicTextureKeyFlag::ZcullSupportStencil;
 
     const auto hashWords = [](u32 crc, u32 low, u32 high) { return nn::util::UpdateCrc32c(crc, static_cast<u64>(high) << 32 | low); };
     u32 crc = hashWords(nn::util::Crc32InitialValue, static_cast<u32>(key.format), key.type);
     crc = hashWords(crc, key.width, key.height);
     crc = hashWords(crc, key.samples, static_cast<u32>(key.mipLevels) << 16 | key.depth);
-    for (u32 shift = 0; shift < 32; shift += 8) crc = nn::util::UpdateCrc32c(crc, static_cast<u8>(key.flags >> shift));
+    for (u32 shift = 0; shift < 32; shift += 8) crc = nn::util::UpdateCrc32c(crc, static_cast<u8>(nn::util::ToUnderlying(key.flags) >> shift));
     key.hash = ~crc;
     return key;
 }
@@ -453,7 +454,7 @@ DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
     u64 recordSize = size > growSize ? size : growSize;
     recordSize = nn::util::AlignUpSaturated(recordSize, kLargePage);
     u32 recordFlags = kRecordFlags;
-    if ((flags & Flag_VirtualPools) != 0) recordFlags |= kRecordFlag_VirtualPools;
+    if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::VirtualPools)) recordFlags |= kRecordFlag_VirtualPools;
     auto* pRecord = static_cast<DynamicTextureRecord*>(static_cast<sead::Heap*>(pGrowHeap)->TryAlloc(sizeof(DynamicTextureRecord), alignof(DynamicTextureRecord)));
     CreateTexturePoolRecord(pRecord, 1, index, LaneCount, textureCount, recordSize, recordFlags, pGrowHeap);
     GetRecord(index) = pRecord;
@@ -515,12 +516,12 @@ bool DynamicTextureAllocator::ChooseTexture(DynamicTexture*& pTexture, const Dyn
     {
         const Lock lock(textureMutex);
         pTexture->references--;
-        DynamicTexture* pKept = (flags & Flag_NoSearch) == 0 ? FindKeptOver(*pTexture, key, block) : nullptr;
+        DynamicTexture* pKept = !NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::NoSearch) ? FindKeptOver(*pTexture, key, block) : nullptr;
         if (pKept != nullptr) {
             pTexture = pKept;
             freeTextures.erase(pKept);
             GetBucket(pKept->key.hash).erase(pKept);
-            if ((pKept->unk13b & DynamicTexture::Flag13b_Unregister) == 0 && (flags & Flag_UnregisterOnTake) == 0) return false;
+            if (!NN_UTIL_HAS_ANY(pKept->unk13b, DynamicTextureOption::Unregister) && !NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::UnregisterOnTake)) return false;
             pKept->SetMemory({}, true);
         } else {
             pTexture = &TakeFree();
@@ -571,9 +572,9 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
         if (pBlock == nullptr) engine::Fatal("agl::DynamicTextureAllocator: no memory");
         GetDynamicTexturePlaces().Place(*pBlock, request, pTexture->shape);
         GetRecord(recordIndex)->lastUse = s_pFrameCounter->frame;
-        if ((flags & Flag_ReuseAlways) != 0) {
+        if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::ReuseAlways)) {
             pBlock->isReusedOtherwise = 1;
-        } else if ((flags & Flag_ReuseNever) != 0) {
+        } else if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::ReuseNever)) {
             pBlock->isReusedOtherwise = 0;
         }
     }
@@ -585,10 +586,10 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
     pTexture->pBlock = pBlock;
 
     const bool isReused = pBlock->isReusedOtherwise != 0;
-    if (pHolder != nullptr && (flags & Flag_BarrierOnReuse) != 0 && pBlock->isReusedAsOtherKind != 0) {
+    if (pHolder != nullptr && NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::BarrierOnReuse) && pBlock->isReusedAsOtherKind != 0) {
         nn::gfx::CommandBuffer(pHolder->pCommands).Barrier(kBarrierOnReuse);
     }
-    const bool isRegisteredOnReuse = pHolder != nullptr && (flags & Flag_RegisterOnReuse) != 0 && isReused;
+    const bool isRegisteredOnReuse = pHolder != nullptr && NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::RegisterOnReuse) && isReused;
     const bool isForced = isRegisteredOnReuse ? IsDepth(pTexture->format) : isReused;
 
     pTexture->ResetSwizzle();
@@ -625,7 +626,7 @@ void DynamicTextureAllocator::Release(DynamicTexture& texture) {
     texture.state &= static_cast<u8>(~DynamicTexture::StateFlags_All);
 
     const Lock textureLock(textureMutex);
-    if ((flags & Flag_KeepFreed) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::KeepFreed)) {
         sead::OffsetList<DynamicTexture>& bucket = GetBucket(texture.key.hash);
         // The bucket is sorted by hash, equal ones in the order they came
         DynamicTexture* pPrevious = bucket.back();

@@ -4,6 +4,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "tera/tera_GridMesh.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_Node.h"
@@ -265,12 +266,17 @@ static_assert(NN_OFFSETOF(DrawerUnit, material_indices) == 0x1264);
 static_assert(NN_OFFSETOF(DrawerUnit, texture_slots) == 0x1284);
 static_assert(NN_OFFSETOF(DrawerUnit, view_block) == 0x13a4);
 
+/// ViewSlotEntry::flags
+enum class ViewSlotFlag : u8 {
+    None = 0,
+    WritesViewFrame = 1u << 1,   // the frame step writes the terrain view's block
+};
+NN_UTIL_ENUM_FLAGS(ViewSlotFlag)
+
 // The terrain view a view slot draws
 struct ViewSlotEntry {
-    static constexpr u8 Flag_WritesViewFrame = 1u << 1;   // the frame step writes the terrain view's block
-
     s8 view;   // -1: none
-    u8 flags;
+    ViewSlotFlag flags;
 };
 static_assert(sizeof(ViewSlotEntry) == 0x2);
 
@@ -296,10 +302,15 @@ struct CameraChoice {
     u8 camera;   // +0x22: the view's camera slot
 };
 
+/// GraphicsConfig::flags
+enum class GraphicsConfigFlag : u8 {
+    None = 0,
+    WriteFrameBlock = 1u << 2,   // the frame block is written at the next frame
+};
+NN_UTIL_ENUM_FLAGS(GraphicsConfigFlag)
+
 /// The terrain's graphics: a model of the scene (vt_stub_model_c, gsys::EmptyStubModelC) with the frame's blocks
 struct GraphicsConfig {
-    static constexpr u8 Flag_WriteFrameBlock = 1u << 2;   // the frame block is written at the next frame
-
     u8 unk_000[0x38];
     const CameraChoice* camera_choice;   // +0x038
     u8 unk_040[0x138 - 0x40];
@@ -318,7 +329,7 @@ struct GraphicsConfig {
     u8 unk_241;
     u8 block_copy;                   // +0x242: the frame's copy of the blocks
     u8 unk_243[0x25c - 0x243];
-    u8 flags;                        // +0x25c: bit 0: the terrain draws
+    GraphicsConfigFlag flags;                        // +0x25c: bit 0: the terrain draws
 
     /// The frame's blocks: each view's cascade block, the frame block, and the scenes' view blocks (vt_stub_model_c's
     /// +0x2a8). Nothing unless the cascades are the config's and the system draws
@@ -338,14 +349,20 @@ static_assert(NN_OFFSETOF(GraphicsConfig, view_slots) == 0x158);
 static_assert(NN_OFFSETOF(GraphicsConfig, workers) == 0x240);
 static_assert(NN_OFFSETOF(GraphicsConfig, flags) == 0x25c);
 
+/// DrawOverride::flags
+enum class DrawOverrideFlag : u32 {
+    None = 0,
+    Unk24 = 1u << 24,
+    Unk25 = 1u << 25,
+};
+NN_UTIL_ENUM_FLAGS(DrawOverrideFlag)
+
 struct DrawOverride {
-    static constexpr u32 Flag_Unk24 = 1u << 24;
-    static constexpr u32 Flag_Unk25 = 1u << 25;
     // mode: bit 0 the frame block is written each frame; bits 1..3 its second value's, 4..7 its four switches
     static constexpr u32 Mode_WriteFrameBlock = 1u << 0;
 
     u8 unk_00[0x10];
-    u32 flags;   // +0x10: bit 0: the terrain does not draw
+    DrawOverrideFlag flags;   // +0x10: bit 0: the terrain does not draw
     u8 unk_14;   // +0x14: bit 0: the frame block's first value follows the system's flags
     u8 unk_15[0x4c - 0x15];
     f32 cascade_values[3];   // +0x4c: the cascade blocks' fifth member

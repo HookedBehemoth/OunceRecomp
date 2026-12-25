@@ -611,8 +611,7 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
     f32 hi = 0.0f;
     const DeformableList* list = a.deformables;
     if (list->size() != 0) {
-        const u32 need = static_cast<u32>(DeformableFlag::kActive) |
-                         static_cast<u32>(DeformableFlag::kAffectsGround);
+        constexpr DeformableFlag need = DeformableFlag::kActive | DeformableFlag::kAffectsGround;
         for (const Deformable* d : *list) {
             if ((d->flags & need) != need) continue;
             if (d->group != a.deformable_group) continue;

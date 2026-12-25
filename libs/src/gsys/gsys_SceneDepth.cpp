@@ -94,7 +94,7 @@ void PrepareSceneDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vi
     constexpr s32 kPreToneDepth = 8;
     constexpr s32 kMotionChannel = 2;
     Entry& entry = config.GetEntry(viewSlot);
-    const bool isPerspective = (frustum.flags & sead::Frustum::Flag_Perspective) != 0;
+    const bool isPerspective = NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::Perspective);
     entry.flags = isPerspective ? entry.flags & ~Entry::Flag_Orthographic : entry.flags | Entry::Flag_Orthographic;
     WriteCamera(config, entry, frustum);
 

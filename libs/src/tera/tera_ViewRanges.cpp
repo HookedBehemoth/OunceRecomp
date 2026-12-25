@@ -13,7 +13,7 @@ void RangesTail(DrawView* view, const f32 ratios[32]) {
         LodRangesScale(ranges, ratios, view->stage_range_scale);
     }
     view->SelectViewMeshes();
-    view->flags |= DrawView::Flag_RangesSet;
+    view->flags = view->flags | DrawViewFlag::RangesSet;
 }
 
 }  // namespace
@@ -53,7 +53,7 @@ void LodRangesScale(LodRanges* ranges, const f32 ratios[32], f32 f) {
 
 void ViewRangesUpdate(DrawView* view, u32 arg) {
     if (!(arg & 1)) {
-        view->flags |= DrawView::Flag_RangesDirty;
+        view->flags = view->flags | DrawViewFlag::RangesDirty;
         return;
     }
     f32 ratios[32];

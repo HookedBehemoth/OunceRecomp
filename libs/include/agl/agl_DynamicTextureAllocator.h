@@ -5,6 +5,7 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TextureFormat.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 
 namespace agl {
@@ -123,6 +124,13 @@ struct DynamicTexturePool {
 };
 static_assert(NN_OFFSETOF(DynamicTexturePool, size) == 0x30);
 
+/// DynamicTextureArena::flags
+enum class DynamicTextureArenaFlag : u8 {
+    None = 0,
+    LargePages = 1u << 0,   // sizes are multiples of 64 KB
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureArenaFlag)
+
 struct DynamicTextureArena {
     struct ClassPool {
         DynamicTexturePool* pPool = nullptr;
@@ -132,7 +140,6 @@ struct DynamicTextureArena {
         s32 count = 0;
         ClassPool* pItems = nullptr;
     };
-    static constexpr u8 Flag_LargePages = 1u << 0;   // sizes are multiples of 64 KB
 
     u8 unk00[0x18] = {};
     detail::MemoryPool* pPool = nullptr;             // +0x18: null: not made
@@ -148,7 +155,7 @@ struct DynamicTextureArena {
     u8 unka0[0x10] = {};
     sead::OffsetList<DynamicTextureUse> uses;        // +0xb0: by address
     sead::OffsetList<DynamicTextureUse> spareUses;   // +0xc8
-    u8 flags = 0;                                    // +0xe0
+    DynamicTextureArenaFlag flags = DynamicTextureArenaFlag::None;                                    // +0xe0
 
     /// The texture's block at the beginning of the first free one that is large enough
     DynamicTextureBlock* Allocate(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra);
@@ -188,6 +195,19 @@ struct DynamicTextureRecord {
 static_assert(NN_OFFSETOF(DynamicTextureRecord, lastUse) == 0x40);
 static_assert(sizeof(DynamicTextureRecord) == 0x58);
 
+/// DynamicTextureShape::flags: how a texture is laid out
+enum class DynamicTextureShapeFlag : u8 {
+    None = 0,
+    Linear = 1u << 0,
+    Compressible = 1u << 1,
+    MinimalLayout = 1u << 2,
+    VideoDecode = 1u << 3,
+    Sparse = 1u << 4,
+    Image = 1u << 5,
+    ZcullSupportStencil = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureShapeFlag)
+
 /// A texture's size and format, as it is registered
 struct DynamicTextureShape {
     u16 width = 0;
@@ -202,17 +222,9 @@ struct DynamicTextureShape {
     s32 alignment = 0;    // +0x18
     u32 secondSize = 0;   // +0x1c
     u8 swizzle[4] = {};   // +0x20
-    u8 flags = 0;         // +0x24
+    DynamicTextureShapeFlag flags = DynamicTextureShapeFlag::None;         // +0x24
     u8 unk25 = 0;
     u16 stride = 0;       // +0x26
-
-    static constexpr u8 Flag_Linear = 1u << 0;
-    static constexpr u8 Flag_Compressible = 1u << 1;
-    static constexpr u8 Flag_MinimalLayout = 1u << 2;
-    static constexpr u8 Flag_VideoDecode = 1u << 3;
-    static constexpr u8 Flag_Sparse = 1u << 4;
-    static constexpr u8 Flag_Image = 1u << 5;
-    static constexpr u8 Flag_ZcullSupportStencil = 1u << 7;
 
     static constexpr u16 Type_1d = 0;
     static constexpr u16 Type_2d = 1;
@@ -252,6 +264,18 @@ struct DynamicTextureShape {
 static_assert(NN_OFFSETOF(DynamicTextureShape, swizzle) == 0x20);
 static_assert(sizeof(DynamicTextureShape) == 0x28);
 
+/// DynamicTextureKey::flags: what a texture is asked to be
+enum class DynamicTextureKeyFlag : u32 {
+    None = 0,
+    Linear = 1u << 0,
+    Extra = 1u << 1,
+    Virtual = 1u << 2,
+    MinimalLayout = 1u << 3,
+    Image = 1u << 4,
+    ZcullSupportStencil = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureKeyFlag)
+
 /// What textures are found again by
 struct DynamicTextureKey {
     TextureFormat format = TextureFormat::Invalid;
@@ -262,25 +286,23 @@ struct DynamicTextureKey {
     u32 samples = 0;
     u16 depth = 0;
     u16 mipLevels = 0;
-    u32 flags = 0;
+    DynamicTextureKeyFlag flags = DynamicTextureKeyFlag::None;
     u32 hash = 0;
-
-    static constexpr u32 Flag_Linear = 1u << 0;
-    static constexpr u32 Flag_Extra = 1u << 1;
-    static constexpr u32 Flag_Virtual = 1u << 2;
-    static constexpr u32 Flag_MinimalLayout = 1u << 3;
-    static constexpr u32 Flag_Image = 1u << 4;
-    static constexpr u32 Flag_ZcullSupportStencil = 1u << 5;
 
     bool IsSame(const DynamicTextureKey& other) const;
 };
 static_assert(sizeof(DynamicTextureKey) == 0x20);
 
-struct DynamicTextureLane {
-    static constexpr u8 Flag_Plan = 1u << 0;   // textures are only planned: nothing is drawn into them
+/// DynamicTextureLane::flags
+enum class DynamicTextureLaneFlag : u8 {
+    None = 0,
+    Plan = 1u << 0,   // textures are only planned: nothing is drawn into them
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureLaneFlag)
 
+struct DynamicTextureLane {
     u8 unk000[0x280] = {};
-    u8 flags = 0;          // +0x280: Flag_*
+    DynamicTextureLaneFlag flags = DynamicTextureLaneFlag::None;          // +0x280: Flag_*
     u8 arenaIndex = 0;
     u8 unk282[6] = {};
 };
@@ -324,7 +346,7 @@ struct TextureData {
     /// The texture over the memory, as Place_* say (dta_alloc_b)
     GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
     /// A texture of the format it has, without memory (gfx_texture_info_init)
-    void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
+    void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, DynamicTextureShapeFlag shapeFlags, u8 samples);
 
 protected:
     void SetFormatSwizzle();
@@ -335,6 +357,14 @@ protected:
 static_assert(NN_OFFSETOF(TextureData, registeredMemory) == 0x70);
 static_assert(NN_OFFSETOF(TextureData, format) == 0xb8);
 static_assert(sizeof(TextureData) == 0xc0);
+
+/// DynamicTexture::unk13b
+enum class DynamicTextureOption : u8 {
+    None = 0,
+    Unregister = 1u << 0,
+    NotCompressible = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureOption)
 
 /// A texture the allocator gives out: an agl::TextureData with the allocator's fields
 struct DynamicTexture : TextureData {
@@ -348,16 +378,13 @@ struct DynamicTexture : TextureData {
     u8 unk110[0x139 - 0x110] = {};
     u8 unk139 = 0;                       // +0x139 (cleared when it is given out; no reader known)
     u8 recordIndex = 0;                  // +0x13a
-    u8 unk13b = 0;
+    DynamicTextureOption unk13b = DynamicTextureOption::None;
     u8 unk13c = 0;                       // +0x13c (bit 0 set by Initialize; no reader known)
     u8 unk13d = 0;
     u8 references = 0;                   // +0x13e
     u8 unk13f = 0;
     DynamicTextureKey key{};             // +0x140
     u8 unk160[0x20] = {};
-
-    static constexpr u8 Flag13b_Unregister = 1u << 0;
-    static constexpr u8 Flag13b_NotCompressible = 1u << 5;
 
     /// A texture of the key without memory (texdata_init_from_desc)
     void Initialize(const DynamicTextureKey& newKey);
@@ -376,19 +403,25 @@ static_assert(sizeof(DynamicTexture) == 0x180);
 
 struct DynamicTextureRequest;
 
+/// DynamicTextureAllocator::flags
+enum class DynamicTextureAllocatorFlag : u32 {
+    None = 0,
+    Linear = 1u << 4,
+    KeepFreed = 1u << 6,
+    VirtualPools = 1u << 7,
+    MinimalLayout = 1u << 8,
+    BarrierOnReuse = 1u << 9,
+    RegisterOnReuse = 1u << 10,
+    ReuseAlways = 1u << 13,
+    ReuseNever = 1u << 14,
+    UnregisterOnTake = 1u << 15,
+    NoSearch = 1u << 17,
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureAllocatorFlag)
+
 struct DynamicTextureAllocator {
     static constexpr u32 LaneCount = 7;
     static constexpr u32 BucketCount = 256;
-    static constexpr u32 Flag_Linear = 1u << 4;
-    static constexpr u32 Flag_KeepFreed = 1u << 6;
-    static constexpr u32 Flag_VirtualPools = 1u << 7;
-    static constexpr u32 Flag_MinimalLayout = 1u << 8;
-    static constexpr u32 Flag_BarrierOnReuse = 1u << 9;
-    static constexpr u32 Flag_RegisterOnReuse = 1u << 10;
-    static constexpr u32 Flag_ReuseAlways = 1u << 13;
-    static constexpr u32 Flag_ReuseNever = 1u << 14;
-    static constexpr u32 Flag_UnregisterOnTake = 1u << 15;
-    static constexpr u32 Flag_NoSearch = 1u << 17;
     static constexpr u32 AllocFlag_Transient = 1u << 0;
 
     u64 unk0000 = 0;
@@ -400,7 +433,7 @@ struct DynamicTextureAllocator {
     sead::OffsetList<DynamicTexture> freeTextures;         // +0x29d0: the first is free the longest
     nn::os::MutexType textureMutex;                        // +0x29e8
     nn::os::MutexType memoryMutex;                         // +0x2a08
-    u32 flags = 0;                                         // +0x2a28
+    DynamicTextureAllocatorFlag flags = DynamicTextureAllocatorFlag::None;                                         // +0x2a28
     u8 unk2a2c[0xc] = {};
     void* pGrowHeap = nullptr;                             // +0x2a38
     u64 growSize = 0;                                      // +0x2a40: 0: no new records

@@ -1337,7 +1337,7 @@ struct StaticShadowDraw {
 
 private:
     /// Sets up `texture` in `memory` and binds `sampler` to it (f_809e81e0)
-    void SetUpTexture(agl::TextureFormat format, u32 size, u32 mipLevels, u8 shapeFlags);
+    void SetUpTexture(agl::TextureFormat format, u32 size, u32 mipLevels, agl::DynamicTextureShapeFlag shapeFlags);
     /// Converts the transient depth texture into `texture` (VSM or ESM) via a compute pass (f_83623880)
     void ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex);
     /// Ping-pong blurs `texture` through `pBlurTexture` `blurCount` times (f_83623b10)

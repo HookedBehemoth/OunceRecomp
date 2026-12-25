@@ -67,7 +67,7 @@ agl::TextureFormat GetTemporaryFormat(agl::TextureFormat format) {
 }
 
 s32 FinishPolish(Resource& resource) {
-    resource.data->load_flags |= ResourceData::LoadFlag_GpuTexels;
+    resource.data->load_flags = resource.data->load_flags | ResourceLoadFlag::GpuTexels;
     SetFlag(resource, ResourceFlag::kReady);
     ClearFlag(resource, ResourceFlag::kHeld);
     return kDone;
@@ -88,8 +88,8 @@ s32 PolishTexture(void* /*pOwner*/, agl::DrawHolder& holder, const StreamNotice&
     }
 
     ResourceData* data = resource.data;
-    const u32 loadFlags = data->load_flags;
-    if ((loadFlags & ResourceData::LoadFlag_Uploaded) == 0) {
+    const ResourceLoadFlag loadFlags = data->load_flags;
+    if (!NN_UTIL_HAS_ANY(loadFlags, ResourceLoadFlag::Uploaded)) {
         Scene& scene = *key.scene;
         if ((scene.flags & static_cast<u32>(SceneFlag::kCreated)) == 0 || scene.root == nullptr) return kNotYet;
         const Descriptor& found = *scene.FindDescriptor(desc->id);
@@ -102,21 +102,21 @@ s32 PolishTexture(void* /*pOwner*/, agl::DrawHolder& holder, const StreamNotice&
         return FinishPolish(resource);
     }
 
-    if ((loadFlags & ResourceData::LoadFlag_FromParent) != 0 && node->parent != nullptr) {
+    if (NN_UTIL_HAS_ANY(loadFlags, ResourceLoadFlag::FromParent) && node->parent != nullptr) {
         Node* parent = node->parent;
         const Resource* parentResource = parent->FindResource(desc->slot);
         if (parentResource == nullptr || !parentResource->IsReady()) return kNotYet;
-        if ((loadFlags & ResourceData::LoadFlag_ParentCopied) == 0) {
+        if (!NN_UTIL_HAS_ANY(loadFlags, ResourceLoadFlag::ParentCopied)) {
             agl::TexelRegion region;
             region.width = -1;   // (the game leaves the rest as the stack has it)
             PolishFromParent(parent, holder, desc, node, kFromParentMode, node->GetChildIndex(), &region, nullptr);
             PolishEdges(node, holder, desc, kEdgesNone, 1);
-            data->load_flags |= ResourceData::LoadFlag_ParentCopied;
+            data->load_flags = data->load_flags | ResourceLoadFlag::ParentCopied;
             return kNotYet;
         }
-        if ((loadFlags & ResourceData::LoadFlag_ReadBack) == 0) {
+        if (!NN_UTIL_HAS_ANY(loadFlags, ResourceLoadFlag::ReadBack)) {
             ReadBackPolished(node, desc);
-            data->load_flags |= ResourceData::LoadFlag_ReadBack;
+            data->load_flags = data->load_flags | ResourceLoadFlag::ReadBack;
             return kDone;
         }
     }

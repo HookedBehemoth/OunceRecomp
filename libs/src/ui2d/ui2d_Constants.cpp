@@ -182,7 +182,7 @@ void Effects::WriteConstants(ConstantRing& ring, s32 bufferIndex) {
         if (!HasLayer(layer)) continue;
         write(*pFirstShapes[layer]);
         write(*pSecondShapes[layer]);
-        if ((flags & Flag_EveryFrame) == 0) write(*pLayerShapes[layer]);
+        if (!NN_UTIL_HAS_ANY(flags, EffectsFlag::EveryFrame)) write(*pLayerShapes[layer]);
         constants[layer].Write(ring);
         if (pSharedConstants[layer] != nullptr) pSharedConstants[layer]->Write(ring);
     }

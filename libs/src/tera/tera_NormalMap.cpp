@@ -99,7 +99,7 @@ void DrawNormalMap(agl::DrawHolder& holder, const agl::TextureData& target, cons
     const agl::TextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;
 
     DrawFirstLevel(holder, output, heights, CalcNormalMapBlocks(scale, target.shape.width, heights.shape.width));
-    if (!isCompressed && (System::GetInstance().flags & System::Flag_Polishing) != 0) return;
+    if (!isCompressed && NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing)) return;
     if (target.shape.levels != 1) {
         WaitForFirstLevel(holder);
         agl::record::DrawTextureLevels(output, holder);

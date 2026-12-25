@@ -26,7 +26,7 @@ DynamicTexture* AllocateKeptTexture(const DynamicTextureDesc& desc, engine::Text
 }
 
 bool IsPlanningTextures(const DrawHolder& holder) {
-    return (s_pDynamicTextureAllocator->lanes[holder.worker].flags & DynamicTextureLane::Flag_Plan) != 0;
+    return NN_UTIL_HAS_ANY(s_pDynamicTextureAllocator->lanes[holder.worker].flags, DynamicTextureLaneFlag::Plan);
 }
 
 void FreeTexture(void*& pTexture) {

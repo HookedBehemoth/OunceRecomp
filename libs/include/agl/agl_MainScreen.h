@@ -5,6 +5,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl {
 
@@ -32,6 +33,13 @@ static_assert(NN_OFFSETOF(ColorVisionFilter, type) == 0x4);
 static_assert(NN_OFFSETOF(ColorVisionFilter, method) == 0xc);
 static_assert(NN_OFFSETOF(ColorVisionFilter, unk10) == 0x10);
 
+/// MainScreen::Pause::flags
+enum class MainScreenPauseFlag : u32 {
+    None = 0,
+    NoBlit = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(MainScreenPauseFlag)
+
 /// Draws the frame on the main thread: the layers' lists, and what comes over them (its first part)
 struct MainScreen {
     struct Framework {
@@ -39,10 +47,8 @@ struct MainScreen {
         DisplayFrame* pOwner = nullptr;   // +0x20: the frame, which keeps the finished picture's way to the window
     };
     struct Pause {
-        static constexpr u32 Flag_NoBlit = 1u << 0;
-
         u8 reserved00[0xc] = {};
-        u32 flags = 0;   // +0x0c: Flag_*
+        MainScreenPauseFlag flags = MainScreenPauseFlag::None;   // +0x0c: Flag_*
     };
 
     u8 reserved000[0xa8] = {};

@@ -4,6 +4,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Curve.h"
 
@@ -11,14 +12,20 @@ namespace agl {
 
 struct DrawHolder;
 
+/// OutputObject::flags
+enum class OutputObjectFlag : u32 {
+    None = 0,
+    Changed = 1u << 1,   // the table is drawn again
+    IsMade = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(OutputObjectFlag)
+
 /// Draws a picture with its colors changed by a table
 struct OutputObject {
     static constexpr s32 LayerCount = 12;
     static constexpr s32 ValueCount = 40;
     static constexpr s32 CurveSetCount = 4;
     static constexpr s32 TargetCount = 8;
-    static constexpr u32 Flag_Changed = 1u << 1;     // the table is drawn again
-    static constexpr u32 Flag_IsMade = 1u << 2;
     static constexpr s32 None = -1;
 
     enum LayerType : u32 {
@@ -74,7 +81,7 @@ struct OutputObject {
     u32 unk269c = 0;
     TextureSamplerData* pInputs = nullptr; // +0x26a0
     u64 unk26a8 = 0;
-    u32 flags = 0;                         // +0x26b0: Flag_*
+    OutputObjectFlag flags = OutputObjectFlag::None;                         // +0x26b0: Flag_*
     u8 unk26b4[0x26d0 - 0x26b4] = {};
 
     /// Draws the table when a layer changed (output_object_begin)

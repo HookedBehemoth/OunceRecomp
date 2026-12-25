@@ -54,7 +54,7 @@ f32 Bit(u32 word, u32 bit) { return (word & bit) != 0 ? 1.0f : 0.0f; }
 void GraphicsConfig::WriteFrameBlocks(const CascadeSystem* pCascades, const gsys::ModelView* pViews, u32 viewCount) {
     if (cascades != pCascades) return;
     const System& system = System::GetInstance();
-    if ((system.flags & System::Flag_Draw) != System::Flag_Draw) return;
+    if (!NN_UTIL_HAS_ALL(system.flags, SystemFlag::Draw)) return;
 
     // The frame's copy of every cascade block
     block_copy = static_cast<u8>(1 - block_copy);
@@ -99,7 +99,7 @@ void GraphicsConfig::WriteFrameBlocks(const CascadeSystem* pCascades, const gsys
     for (u32 i = 0; i != viewCount; i++) {
         const u16 viewIndex = pViews[i].viewIndex;
         const ViewSlotEntry& slot = view_slots[viewIndex < view_slot_count ? viewIndex : 0];
-        if ((slot.flags & ViewSlotEntry::Flag_WritesViewFrame) == 0 || slot.view == -1) continue;
+        if (!NN_UTIL_HAS_ANY(slot.flags, ViewSlotFlag::WritesViewFrame) || slot.view == -1) continue;
         nn::os::AcquireReadLock(&scenes_lock);
         for (Scene* scene : scenes) scene->WriteViewFrame(static_cast<u32>(static_cast<s32>(slot.view)));
         nn::os::ReleaseReadLock(&scenes_lock);
@@ -109,9 +109,9 @@ void GraphicsConfig::WriteFrameBlocks(const CascadeSystem* pCascades, const gsys
 void GraphicsConfig::WriteFrameBlock(const System& system) {
     // Written each frame while the system updates its views or the override asks, else once when the config asks
     const DrawOverride* pOverride = system.draw_override;
-    const bool isUpdating = (system.flags & System::Flag_UpdateViews) == System::Flag_UpdateViews;
+    const bool isUpdating = NN_UTIL_HAS_ALL(system.flags, SystemFlag::UpdateViews);
     const bool isAsked = pOverride != nullptr && (pOverride->mode & DrawOverride::Mode_WriteFrameBlock) != 0;
-    if (!isUpdating && !isAsked && (flags & Flag_WriteFrameBlock) == 0) return;
+    if (!isUpdating && !isAsked && !NN_UTIL_HAS_ANY(flags, GraphicsConfigFlag::WriteFrameBlock)) return;
 
     const agl::UniformBlock& block = frame_block;
     if (pOverride == nullptr) {
@@ -122,9 +122,9 @@ void GraphicsConfig::WriteFrameBlock(const System& system) {
         WriteWord(block, FrameMember::Switch7, 1);
         WriteWord(block, FrameMember::Switch4, 1);
     } else {
-        constexpr u32 kPolishFlags = 0x460;   // (the views updated and bit 10: all three)
+        constexpr SystemFlag kPolishFlags = SystemFlag::UpdateViews | static_cast<SystemFlag>(1u << 10);   // (the views updated and bit 10: all three)
         f32 polish = 0.0f;
-        if ((pOverride->unk_14 & 1) != 0) polish = (system.flags & kPolishFlags) == kPolishFlags ? 1.0f : 0.0f;
+        if ((pOverride->unk_14 & 1) != 0) polish = NN_UTIL_HAS_ALL(system.flags, kPolishFlags) ? 1.0f : 0.0f;
         const u32 mode = pOverride->mode;
         block.WriteMember(FrameMember::Polish, {polish, 0.0f, 0.0f, 0.0f});
         block.WriteMember(FrameMember::Channels, {Bit(mode, 1u << 1), Bit(mode, 1u << 2), Bit(mode, 1u << 3), 0.0f});
@@ -134,7 +134,7 @@ void GraphicsConfig::WriteFrameBlock(const System& system) {
         WriteWord(block, FrameMember::Switch4, (pOverride->mode >> 4) & 1);
     }
     block.FlushElement(0);
-    flags &= static_cast<u8>(~Flag_WriteFrameBlock);
+    flags = flags & ~GraphicsConfigFlag::WriteFrameBlock;
 }
 
 }  // namespace tera

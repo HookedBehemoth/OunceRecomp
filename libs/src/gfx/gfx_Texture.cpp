@@ -134,9 +134,9 @@ void SetUpTextureBuilder(NvnTextureBuilderObject* pBuilder, const TextureInfoDat
     constexpr nvn::TextureFlags kCompressibleImage = nvn::TextureFlags::Image | nvn::TextureFlags::Compressible;
     nvn::TextureFlags flags = (!isLinear && renderTarget != 0) ? kCompressibleImage : nvn::TextureFlags::Image;
     if ((info.gpuAccessFlags & GpuAccess_ScanBuffer) != 0) flags = flags | nvn::TextureFlags::Display;
-    if ((info.flags & TextureInfoData::Flag_Sparse) != 0) flags = flags | nvn::TextureFlags::Sparse;
+    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::Sparse)) flags = flags | nvn::TextureFlags::Sparse;
     // (a bit NVN's header has no name for)
-    if ((info.flags & TextureInfoData::Flag_4) != 0) flags = flags | static_cast<nvn::TextureFlags>(1u << 11);
+    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::NvnFlag11)) flags = flags | static_cast<nvn::TextureFlags>(1u << 11);
     if (isLinear) {
         const u64 rowBytes = GetRowBytes(static_cast<u32>(info.width), static_cast<s32>(info.format) >> 8);
         const u64 alignment = renderTarget != 0 ? LinearRenderTargetStrideAlignment : LinearStrideAlignment;
@@ -144,7 +144,7 @@ void SetUpTextureBuilder(NvnTextureBuilderObject* pBuilder, const TextureInfoDat
         backend.TextureBuilderSetStride(pBuilder, static_cast<s64>(nn::util::AlignUp(rowBytes, alignment)));
     }
     backend.TextureBuilderSetFlags(pBuilder, flags);
-    if ((info.flags & TextureInfoData::Flag_PackagedLayout) != 0) {
+    if (NN_UTIL_HAS_ANY(info.flags, TextureInfoFlag::PackagedLayout)) {
         backend.TextureBuilderSetPackagedTextureLayout(pBuilder, &info.packagedLayout);
     }
 }

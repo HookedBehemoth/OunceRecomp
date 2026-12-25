@@ -5,6 +5,7 @@
 
 #include "nn/os/os_LightEvent.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_SafeString.h"
 
 // The decompressors the resource manager loads files with (its loading threads, "ARes Loading"): the file read a chunk
@@ -34,10 +35,15 @@ struct GUEST_CLASS(vt_decomp_job_sender) DecompJobSender {
 };
 static_assert(sizeof(DecompJobSender) == 0x20);
 
+/// ResourceLoadArg::flags
+enum class ResourceLoadArgFlag : u8 {
+    None = 0,
+    Quiet = 1u << 0,   // the decoding's own failures (statuses 1 to 5) are not reported
+};
+NN_UTIL_ENUM_FLAGS(ResourceLoadArgFlag)
+
 /// sead::ResourceMgr::LoadArg: what the decompressors read of a load's request
 struct ResourceLoadArg {
-    static constexpr u8 Flag_Quiet = 1u << 0;   // the decoding's own failures (statuses 1 to 5) are not reported
-
     SafeString path;               // +0x00
     u8 unk08[8];
     Heap* pLoadDataHeap;           // +0x10: null: the thread's current heap
@@ -50,7 +56,7 @@ struct ResourceLoadArg {
     FileDevice* pDevice;           // +0x38: null: the file device manager's for the path
     u32 divSize;                   // +0x40: the largest read at once (0: no limit)
     u8 unk44;
-    u8 flags;                      // +0x45
+    ResourceLoadArgFlag flags;                      // +0x45
     u8 unk46[0x50 - 0x46];
     s32* pStatus;                  // +0x50: null: not reported
 
@@ -60,7 +66,7 @@ struct ResourceLoadArg {
     }
     /// The status of a failure the argument may keep quiet
     void SetDecodeStatus(s32 status) const {
-        if ((flags & Flag_Quiet) == 0) SetStatus(status);
+        if (!NN_UTIL_HAS_ANY(flags, ResourceLoadArgFlag::Quiet)) SetStatus(status);
     }
 };
 static_assert(NN_OFFSETOF(ResourceLoadArg, pLoadDataHeap) == 0x10);

@@ -119,7 +119,7 @@ void ConstructInstanceQuery(InstanceConditionalBlock& query) {
     query.rowCount = 0;
     query.row = 0;
     query.meshKind = 2;
-    query.state = 0;
+    query.state = agl::cull::OcclusionQueryReportsState::None;
     query.nearViews = 0;
     query.flagCount = 0;
     query.pSlotFlags = nullptr;
@@ -136,13 +136,13 @@ void ConstructInstanceQuery(InstanceConditionalBlock& query) {
 
 void QueryBlock::MakeBuffer() {
     agl::RenderManager& manager = agl::GetRenderManager();
-    if (state & kQueryBlockBufferLive) manager.FinalizeBuffer(&buffer, agl::RenderManager::ObjectKind_QueryBuffer);
+    if (NN_UTIL_HAS_ANY(state, agl::cull::OcclusionQueryReportsState::BufferLive)) manager.FinalizeBuffer(&buffer, agl::RenderManager::ObjectKind_QueryBuffer);
     NvnObjectStorage<NvnBufferBuilderObject, BufferBuilderSize> builder;
     nn::gfx::GetResourceBackend().BufferBuilderFill(&builder.object, agl::GetGraphicsDevice().pNvnDevice,
                                                     const_cast<agl::detail::MemoryPool*>(pMemory)->GetNvnMemoryPool(),
                                                     static_cast<s64>(reportOffset), reportBytes);
     manager.InitializeBuffer(&buffer, &builder.object, agl::RenderManager::ObjectKind_QueryBuffer);
-    state |= kQueryBlockBufferLive;
+    state = state | agl::cull::OcclusionQueryReportsState::BufferLive;
 }
 
 void QueryBlock::Allocate(sead::Heap* pHeap, s32 rows, s32 slots) {
@@ -169,7 +169,7 @@ void QueryBlock::Allocate(sead::Heap* pHeap, s32 rows, s32 slots) {
 
     auto* pFlags = static_cast<u8*>(agl::detail::AllocHeapMemory(pHeap, size, InstanceAlignment));
     if (count != 0) std::memset(pFlags, 0, size);
-    state |= kQueryBlockOwnsMemory;
+    state = state | agl::cull::OcclusionQueryReportsState::OwnsMemory;
     if (count > 0 && pFlags != nullptr) {
         flagCount = static_cast<u32>(count);
         pSlotFlags = pFlags;

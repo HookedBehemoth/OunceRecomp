@@ -360,7 +360,7 @@ void TestParallelFailures() {
     g.readFails = true;
     {
         Fixture f(true);
-        f.arg.flags = sead::ResourceLoadArg::Flag_Quiet;
+        f.arg.flags = sead::ResourceLoadArgFlag::Quiet;
         NN_TEST_CHECK(f.Load() == nullptr);
         NN_TEST_CHECK(f.status == sead::ZstdDecompressor::Status_ReadFailed && g.arrayDeletes == 1 && g.closes == 1);
     }
@@ -413,7 +413,7 @@ void TestFailures() {
     g.headerResult = 6;
     {
         Fixture f(true);
-        f.arg.flags = sead::ResourceLoadArg::Flag_Quiet;
+        f.arg.flags = sead::ResourceLoadArgFlag::Quiet;
         NN_TEST_CHECK(f.Load() == nullptr && f.status == -100);
     }
     // an unknown size, a buffer too small
@@ -437,7 +437,7 @@ void TestFailures() {
     g.allocFails = true;
     {
         Fixture f(true);
-        f.arg.flags = sead::ResourceLoadArg::Flag_Quiet;
+        f.arg.flags = sead::ResourceLoadArgFlag::Quiet;
         NN_TEST_CHECK(f.Load() == nullptr && f.status == D::Status_NoMemory);
     }
     // zstd's errors: the output too small (2), others (1), a result past 31 bits (11); the buffer freed
@@ -816,7 +816,7 @@ void TestSzsStreaming() {
     g.readFails = true;
     {
         SzsFixture f(true);
-        f.arg.flags = sead::ResourceLoadArg::Flag_Quiet;
+        f.arg.flags = sead::ResourceLoadArgFlag::Quiet;
         NN_TEST_CHECK(f.Load() == nullptr && f.status == S::Status_ReadFailed && g.arrayDeletes == 1 && g.closes == 1);
     }
 }
@@ -830,7 +830,7 @@ void TestSzsFailures() {
             g.file = file;
             SzsFixture f(false);
             setUp(f);
-            if (quiet) f.arg.flags = sead::ResourceLoadArg::Flag_Quiet;
+            if (quiet) f.arg.flags = sead::ResourceLoadArgFlag::Quiet;
             NN_TEST_CHECK(f.Load() == nullptr);
             NN_TEST_CHECK(f.status == (quiet && !quietToo ? -100 : status));
             // what it allocated freed (the workspace when it was made, the buffer)

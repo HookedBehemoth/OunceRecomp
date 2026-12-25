@@ -98,7 +98,7 @@ void Scene::Unload() {
     nn::os::AcquireWriteLock(&views_lock);
     System* system = &System::GetInstance();
     StreamManager* streams = nullptr;
-    if (system != nullptr && (system->flags & System::Flag_Unk2) != 0) streams = system->streams;
+    if (system != nullptr && NN_UTIL_HAS_ANY(system->flags, SystemFlag::Unk2)) streams = system->streams;
     const bool isStreaming = streams != nullptr && streams->HasScene(*this);
 
     if (slots_changed == 1) {

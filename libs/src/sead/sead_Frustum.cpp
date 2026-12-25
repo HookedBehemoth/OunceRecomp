@@ -98,7 +98,7 @@ void Frustum::ConstructOfGame(u8 depthRange) {
     offset = {0.0f, 0.0f};
     for (nn::util::Float4& plane : worldPlanes) plane = {1.0f, 0.0f, 0.0f, 0.0f};
     worldBox = {{kBoxUndefMin, kBoxUndefMin, kBoxUndefMin}, {kBoxUndefMax, kBoxUndefMax, kBoxUndefMax}};
-    flags = 0;
+    flags = FrustumFlag::None;
     depthRangeZeroToOne = depthRange;
 }
 
@@ -167,10 +167,10 @@ void Frustum::SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspect
     invDepthRange = (farVal == nearVal) ? 1.0f : (1.0f / depthRange);
 
     const bool isPerspective = mCopy.m[3][2] < -0.5f;
-    flags = static_cast<u8>((flags & ~Flag_Perspective) | (isPerspective ? Flag_Perspective : 0u));
+    flags = (flags & ~FrustumFlag::Perspective) | (isPerspective ? FrustumFlag::Perspective : FrustumFlag::None);
 
     const f32 depthTerm = isPerspective ? mCopy.m[2][3] : mCopy.m[2][2];
-    flags = static_cast<u8>((flags & ~Flag_ProjectionSign) | (depthTerm > 0.0f ? Flag_ProjectionSign : 0u));
+    flags = (flags & ~FrustumFlag::ProjectionSign) | (depthTerm > 0.0f ? FrustumFlag::ProjectionSign : FrustumFlag::None);
 
     const f32 depthScale = isPerspective ? (depthRange / (nearVal * farVal)) : depthRange;
     depthRangeZeroToOne = !(nn::util::Abs(depthScale * depthTerm) > 1.5f) ? 1 : 0;

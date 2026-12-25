@@ -3,6 +3,7 @@
 #include "agl/agl_Draw.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
 
 namespace sead {
@@ -11,19 +12,24 @@ class Heap;
 
 namespace agl {
 
+/// ResBinaryShaderArchiveData::flags
+enum class ShaderArchiveFlag : u32 {
+    None = 0,
+    Swapped = 1u << 0,   // its words are in the host's order
+    Relocated = 1u << 1,   // its stage records' reflection lists are pointers
+    NamesInBody = 1u << 2,   // the reflection's names are offsets from the body
+};
+NN_UTIL_ENUM_FLAGS(ShaderArchiveFlag)
+
 /// A binary shader archive (a .sharcb file) as the engine keeps it in memory. Past the head, at +0x150, its body: the
 /// stage records' table at programsOffset (a u32 offset of the program list from the table, the record count, the
 /// records from +8, each starting with its size), the program list (the count at +4, the programs from +8: size,
 /// variation data size, kind bits, first stage record, then the variation data), the code at codeOffset from the file
 struct ResBinaryShaderArchiveData {
-    static constexpr u32 Flag_Swapped = 1u << 0;      // its words are in the host's order
-    static constexpr u32 Flag_Relocated = 1u << 1;    // its stage records' reflection lists are pointers
-    static constexpr u32 Flag_NamesInBody = 1u << 2;  // the reflection's names are offsets from the body
-
     static constexpr u64 BodyOffset = 0x150;
 
     u8 reserved00[0x0c];
-    u32 flags;                 // +0x0c: Flag_*
+    ShaderArchiveFlag flags;                 // +0x0c: Flag_*
     u8 reserved10[4];
     u32 programsOffset;        // +0x14: the stage records' table, from the body
     u32 codeSize;              // +0x18

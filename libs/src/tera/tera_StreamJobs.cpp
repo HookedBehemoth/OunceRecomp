@@ -9,12 +9,12 @@ namespace {
 constexpr f32 kPostLimit = 0.95f;   // of the queue's capacity
 constexpr u32 kMinDropAge = 3;   // (of a running drop)
 
-u32 GetMovingFlags(const StreamTexture& texture) {
-    return texture.IsLocked() ? StreamNotice::Flag_Moving : 0;
+StreamNoticeFlag GetMovingFlags(const StreamTexture& texture) {
+    return texture.IsLocked() ? StreamNoticeFlag::Moving : StreamNoticeFlag::None;
 }
 
-u32 GetToldFlag(const StreamTexture& texture) {
-    return (texture.told & StreamTexture::Told_Unk6) != 0 ? StreamNotice::Flag_Unk4 : 0;
+StreamNoticeFlag GetToldFlag(const StreamTexture& texture) {
+    return NN_UTIL_HAS_ANY(texture.told, StreamTextureTold::Unk6) ? StreamNoticeFlag::Unk4 : StreamNoticeFlag::None;
 }
 
 }  // namespace
@@ -57,10 +57,10 @@ StreamPost StreamManager::Post(const StreamRequest& request, bool limited) {
         if (queued == StreamResult::Unchanged3 || queued == StreamResult::Present) {
             // The texture was to be dropped: it stays
             StreamTexture* texture = FindTexture(present_textures, job->info.name, job->info.name_hash);
-            if ((texture->state & StreamTexture::State_Unk0) == 0 && !texture->IsLocked()) {
+            if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Unk0) && !texture->IsLocked()) {
                 const s32 answer =
                     texture->owner != nullptr ? texture->owner->Notify(texture->MakeNotice(GetToldFlag(*texture)), 0) : 0;
-                if (answer == 0) SetBits(texture->state, StreamTexture::State_Unk0);
+                if (answer == 0) SetBits(texture->state, StreamTextureState::Unk0);
                 if (answer == 1) {
                     nn::os::LockMutex(&resource_mutex);
                     nn::os::LockMutex(&heap_mutex);
@@ -68,11 +68,11 @@ StreamPost StreamManager::Post(const StreamRequest& request, bool limited) {
                     texture->gpu.Lock();
                     locked_textures.pushBack(texture);
                     texture->unk_017 = 0;
-                    ClearBits(texture->state, StreamTexture::State_Unk0);
+                    ClearBits(texture->state, StreamTextureState::Unk0);
                     nn::os::UnlockMutex(&heap_mutex);
                     nn::os::UnlockMutex(&resource_mutex);
                 }
-                SetBits(texture->told, StreamTexture::Told_Posted);
+                SetBits(texture->told, StreamTextureTold::Posted);
             }
         }
         post = FinishPost(job, queued);
@@ -83,69 +83,69 @@ StreamPost StreamManager::Post(const StreamRequest& request, bool limited) {
 
 void StreamManager::TellLoaded(StreamJobInfo& info, bool isChanged) {
     StreamTexture* texture = info.texture;
-    if (texture == nullptr || (texture->told & StreamTexture::Told_Loaded) != 0) return;
+    if (texture == nullptr || NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Loaded)) return;
     if (StreamListener* listener = texture->listeners[1]) {
-        u32 flags = GetToldFlag(*texture);
-        if ((info.flags & StreamJobInfo::Flag_LoadedNow) != 0 && (texture->told & StreamTexture::Told_Unk1) != 0) {
-            flags |= StreamNotice::Flag_LoadedNow;
+        StreamNoticeFlag flags = GetToldFlag(*texture);
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::LoadedNow) && NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Unk1)) {
+            flags = flags | StreamNoticeFlag::LoadedNow;
         }
-        if ((info.flags & StreamJobInfo::Flag_Running) != 0) flags |= StreamNotice::Flag_Running;
-        if (isChanged) flags |= StreamNotice::Flag_Changed;
-        if (!listener->Notify(texture->MakeNotice(flags))) RetireTexture(texture, 0);
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Running)) flags = flags | StreamNoticeFlag::Running;
+        if (isChanged) flags = flags | StreamNoticeFlag::Changed;
+        if (!listener->Notify(texture->MakeNotice(flags))) RetireTexture(texture, StreamNoticeFlag::None);
     }
-    SetBits(texture->told, StreamTexture::Told_Unk1);
-    SetBits(texture->told, StreamTexture::Told_Loaded);
+    SetBits(texture->told, StreamTextureTold::Unk1);
+    SetBits(texture->told, StreamTextureTold::Loaded);
 }
 
 void StreamManager::TellPosted(StreamJobInfo& info) {
     StreamTexture* texture = info.texture;
-    if ((texture->state & StreamTexture::State_Kept) != 0) return;
+    if (NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Kept)) return;
     s32 answer = 0;
     if (texture->owner != nullptr) {
-        u32 flags = GetToldFlag(*texture);
-        if ((info.flags & StreamJobInfo::Flag_LoadedNow) != 0) flags |= StreamNotice::Flag_LoadedNow;
-        if ((info.flags & StreamJobInfo::Flag_Running) != 0) flags |= StreamNotice::Flag_Running;
+        StreamNoticeFlag flags = GetToldFlag(*texture);
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::LoadedNow)) flags = flags | StreamNoticeFlag::LoadedNow;
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Running)) flags = flags | StreamNoticeFlag::Running;
         answer = texture->owner->Notify(texture->MakeNotice(flags), 0);
     }
     const bool isRefused = answer == -1;
     if (isRefused) {
-        ClearBits(texture->told, StreamTexture::Told_Posted);
+        ClearBits(texture->told, StreamTextureTold::Posted);
     } else {
-        if (answer == 0) SetBits(texture->state, StreamTexture::State_Unk0);
+        if (answer == 0) SetBits(texture->state, StreamTextureState::Unk0);
         if (answer == 1) {
             nn::os::LockMutex(&resource_mutex);
             nn::os::LockMutex(&heap_mutex);
             locked_textures.pushBack(texture);
             texture->unk_017 = 0;
-            ClearBits(texture->state, StreamTexture::State_Unk0);
+            ClearBits(texture->state, StreamTextureState::Unk0);
             nn::os::UnlockMutex(&heap_mutex);
             nn::os::UnlockMutex(&resource_mutex);
         }
-        SetBits(texture->told, StreamTexture::Told_Posted);
+        SetBits(texture->told, StreamTextureTold::Posted);
     }
-    if ((texture->state & StreamTexture::State_Unk0) != 0 && texture->listeners[3] != nullptr) {
+    if (NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Unk0) && texture->listeners[3] != nullptr) {
         nn::os::LockMutex(&heap_mutex);
         texture->cpu.UnlockIfLocked();
         texture->gpu.UnlockIfLocked();
         nn::os::UnlockMutex(&heap_mutex);
     }
     if (isRefused) {
-        ClearBits(texture->state, StreamTexture::State_Kept);
+        ClearBits(texture->state, StreamTextureState::Kept);
     } else {
-        SetBits(texture->state, StreamTexture::State_Kept);
+        SetBits(texture->state, StreamTextureState::Kept);
     }
 }
 
 bool StreamManager::TellDropped(StreamJobInfo& info) {
-    if ((info.flags & StreamJobInfo::Flag_Drop) == 0) return true;
+    if (!NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Drop)) return true;
 
-    if ((info.flags & StreamJobInfo::Flag_Waiting) != 0) {
-        u32 flags = (info.flags & StreamJobInfo::Flag_Running) != 0 ? StreamNotice::Flag_Running : 0;
+    if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Waiting)) {
+        StreamNoticeFlag flags = NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Running) ? StreamNoticeFlag::Running : StreamNoticeFlag::None;
         StreamTexture* texture = FindTexture(present_textures, info.name, info.name_hash);
-        if (texture != nullptr && (texture->told & StreamTexture::Told_Loaded) != 0) {
-            flags |= GetMovingFlags(*texture);
+        if (texture != nullptr && NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Loaded)) {
+            flags = flags | GetMovingFlags(*texture);
             if (!texture->listeners[2]->Notify(texture->MakeNotice(flags))) return false;
-            SetBits(texture->told, StreamTexture::Told_Dropped);
+            SetBits(texture->told, StreamTextureTold::Dropped);
         } else if (StreamListener* listener = info.listeners[2]) {
             StreamNotice notice{};
             notice.name = info.name;
@@ -153,15 +153,15 @@ bool StreamManager::TellDropped(StreamJobInfo& info) {
             notice.texture = &info.key;
             if (!listener->Notify(notice)) return false;
         }
-        if ((info.flags & StreamJobInfo::Flag_Running) != 0) info.other_time = job_clock;
-        info.flags &= static_cast<u16>(~StreamJobInfo::Flag_Waiting);
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Running)) info.other_time = job_clock;
+        info.flags = info.flags & ~StreamJobFlag::Waiting;
     }
 
     if (StreamTexture* texture = FindTexture(present_textures, info.name, info.name_hash)) {
         if (texture->IsLocked()) {
             nn::os::LockMutex(&resource_mutex);
             if (texture->IsLocked()) {
-                if ((texture->state & StreamTexture::State_Moving) != 0) {
+                if (NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Moving)) {
                     nn::os::UnlockMutex(&resource_mutex);
                     return false;
                 }
@@ -170,27 +170,27 @@ bool StreamManager::TellDropped(StreamJobInfo& info) {
                 texture->cpu.Unlock();
                 texture->gpu.Unlock();
                 nn::os::UnlockMutex(&heap_mutex);
-                info.flags &= static_cast<u16>(~StreamJobInfo::Flag_Waiting);
+                info.flags = info.flags & ~StreamJobFlag::Waiting;
             }
             nn::os::UnlockMutex(&resource_mutex);
         }
     }
 
-    if ((System::GetInstance().flags & System::Flag_Polishing) == 0) {
+    if (!NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Polishing)) {
         u32 age = job_clock - info.other_time;
         if (info.other_time > job_clock) age += 0x80000001u;
         if (age < kMinDropAge) return false;
     }
-    info.flags &= static_cast<u16>(~StreamJobInfo::Flag_Waiting);
+    info.flags = info.flags & ~StreamJobFlag::Waiting;
     return true;
 }
 
 void StreamManager::RetireByName(const StreamJobInfo& info) {
     nn::os::LockMutex(&mutex);
     if (StreamTexture* texture = FindTexture(present_textures, info.name, info.name_hash)) {
-        u32 flags = GetMovingFlags(*texture);
-        if ((info.flags & StreamJobInfo::Flag_Running) != 0) flags |= StreamNotice::Flag_Running;
-        if ((texture->flags & StreamTexture::Flag_Blank) != 0) flags |= StreamNotice::Flag_Blank;
+        StreamNoticeFlag flags = GetMovingFlags(*texture);
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Running)) flags = flags | StreamNoticeFlag::Running;
+        if (NN_UTIL_HAS_ANY(texture->flags, StreamTextureFlag::Blank)) flags = flags | StreamNoticeFlag::Blank;
         RetireTexture(texture, flags);
     }
     nn::os::UnlockMutex(&mutex);
@@ -201,7 +201,7 @@ void StreamManager::Drop(const StreamDrop& drop) {
     nn::os::LockMutex(&drop_mutex);
     nn::os::LockMutex(&mutex);
     MakeInfo(&info, drop);
-    TakeWaitingJob(&info, (info.flags & StreamJobInfo::Flag_ReplaceOther) != 0);
+    TakeWaitingJob(&info, NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::ReplaceOther));
     nn::os::UnlockMutex(&mutex);
     nn::os::UnlockMutex(&drop_mutex);
 
@@ -213,21 +213,21 @@ void StreamManager::Drop(const StreamDrop& drop) {
     ReleaseName(info.name, info.name_hash);
 }
 
-void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
-    if ((texture->told & StreamTexture::Told_Loaded) != 0 && (texture->told & StreamTexture::Told_Retired) == 0) {
+void StreamManager::RetireTexture(StreamTexture* texture, StreamNoticeFlag noticeFlags) {
+    if (NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Loaded) && !NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Retired)) {
         if (texture->owner != nullptr) {
-            StreamNotice notice = texture->MakeNotice(0);
+            StreamNotice notice = texture->MakeNotice(StreamNoticeFlag::None);
             notice.flags = noticeFlags;
             texture->owner->Notify(notice, 2);
         }
-        SetBits(texture->told, StreamTexture::Told_Retired);
+        SetBits(texture->told, StreamTextureTold::Retired);
     }
 
     nn::os::LockMutex(&mutex);
-    if ((texture->state & StreamTexture::State_Kept) == 0) {
+    if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Kept)) {
         sead::OffsetList<StreamJob>& list = second_jobs_by_name[texture->name_hash & 0xffu];
         for (StreamJob* job : list.robust()) {
-            if ((job->info.flags & StreamJobInfo::Flag_Drop) != 0 || job->info.texture != texture) continue;
+            if (NN_UTIL_HAS_ANY(job->info.flags, StreamJobFlag::Drop) || job->info.texture != texture) continue;
             second_jobs.erase(job);
             second_jobs_by_name[job->info.name_hash & 0xffu].erase(job);
             FreeJob(job);
@@ -240,8 +240,8 @@ void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
     if (texture->IsLocked()) {
         nn::os::LockMutex(&resource_mutex);
         if (texture->IsLocked()) {
-            ClearBits(texture->state, StreamTexture::State_Moving);
-            ClearBits(texture->state, StreamTexture::State_Unk0);
+            ClearBits(texture->state, StreamTextureState::Moving);
+            ClearBits(texture->state, StreamTextureState::Unk0);
             locked_textures.erase(texture);
             nn::os::LockMutex(&heap_mutex);
             texture->cpu.Unlock();
@@ -252,9 +252,9 @@ void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
     }
 
     present_textures[texture->name_hash & 0xffu].erase(texture);
-    ClearBits(texture->state, StreamTexture::State_Present);
+    ClearBits(texture->state, StreamTextureState::Present);
     textures[texture->name_hash & 0xffu].pushBack(texture);
-    SetBits(texture->state, StreamTexture::State_Released);
+    SetBits(texture->state, StreamTextureState::Released);
     all_textures.pushFront(texture);
     if (StreamTexture** at = present_queue.Find(*texture)) present_queue.Erase(at);
     nn::os::AtomicRef<u32>(failed_allocations).exchange(0);
@@ -305,7 +305,7 @@ void StreamManager::DestroyTexture(StreamTexture* texture) {
     StreamHeaps* heaps = texture->heaps;
     all_textures.erase(texture);
     textures[texture->name_hash & 0xffu].erase(texture);
-    ClearBits(texture->state, StreamTexture::State_Released);
+    ClearBits(texture->state, StreamTextureState::Released);
     texture->gpu_memory = nullptr;
     freeMemory();
     heaps->frame->Free(reinterpret_cast<u64>(texture));
