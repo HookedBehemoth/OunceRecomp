@@ -115,6 +115,7 @@ struct TextureDataUnit {
     };
     static constexpr u64 ResourceSize = 0x1d0;     // the resource's bytes after the object, without user data
     static constexpr u32 NameCapacity = 0x7e;
+    static constexpr s32 HolderNameCapacity = 4;
 
     bool Has(Flag flag) const { return (flags & nn::util::ToUnderlying(flag)) != 0; }
     void Set(Flag flag) { flags |= nn::util::ToUnderlying(flag); }
@@ -137,16 +138,22 @@ struct TextureDataUnit {
     u64 resourceSize = 0;                        // +0x180
     sead::ListNode shareLink{};                  // +0x188: the textures of one memory; a chain, not a ring (prev: to its owner)
     ReplaceRequest* pReplace = nullptr;          // +0x198
-    void* pUnk1a0 = nullptr;                     // +0x1a0: &reserved1b8
-    u64 unk1a8 = 0;                              // +0x1a8: 4
-    u32 reserved1b0 = 0;
-    u8 reserved1b4[0x24] = {};
+    const char** ppHolderNames = nullptr;        // +0x1a0: holderNames: a ring of who asked for the texture last
+    s32 holderNameCapacity = 0;                  // +0x1a8
+    s32 holderNameStart = 0;                     // +0x1ac
+    s32 holderNameCount = 0;                     // +0x1b0
+    u32 reserved1b4 = 0;
+    const char* holderNames[HolderNameCapacity] = {};   // +0x1b8
     TexData* pTextureArray = nullptr;            // +0x1d8: the container's one texture
     nn::util::ResDic dic{};                      // +0x1e0: the container's dictionary: the root, then the name
     nn::util::ResDic::Entry nameEntry{};         // +0x1f8
     u8 reserved208[8] = {};
 
     bool SharesMemory() const { return shareLink.isLinked(); }
+    /// The name at the end of the ring of holders' names, the oldest dropped when it is full; false for one it has
+    bool AddHolderName(const char* pHolderName);
+    /// Where the ring has the name, counted from the oldest
+    s32 GetHolderNamePlace(s32 index) const;
     /// The first texture of its memory's chain (which owns the memory)
     TextureDataUnit& GetMemoryOwner();
     /// Puts this texture at the end of the other's chain, with its memory
@@ -179,6 +186,8 @@ static_assert(NN_OFFSETOF(TextureDataUnit, nameLength) == 0xf8);
 static_assert(NN_OFFSETOF(TextureDataUnit, pResource) == 0x178);
 static_assert(NN_OFFSETOF(TextureDataUnit, shareLink) == 0x188);
 static_assert(NN_OFFSETOF(TextureDataUnit, pReplace) == 0x198);
+static_assert(NN_OFFSETOF(TextureDataUnit, ppHolderNames) == 0x1a0);
+static_assert(NN_OFFSETOF(TextureDataUnit, holderNames) == 0x1b8);
 static_assert(NN_OFFSETOF(TextureDataUnit, pTextureArray) == 0x1d8);
 static_assert(NN_OFFSETOF(TextureDataUnit, dic) == 0x1e0);
 static_assert(NN_OFFSETOF(TextureDataUnit, nameEntry) == 0x1f8);
@@ -362,10 +371,10 @@ struct TextureDataMgr {
     /// another's memory is evicted. The references left; -1 for a texture that is unknown or in the cache.
     GUEST_REPLACE(texres_release) s32 Release(const TexNameKey& key, TextureListener* pListener);
     /// The references of a texture by name, 0 for none (under the mutex)
-    GUEST_CALL(texdata_references_find) u16 FindReferences(const TexNameKey& key);
-    /// A holder's name into the texture's list of holders, when the texture is known (under the mutex); whether
-    /// it was
-    GUEST_CALL(texdata_holder_name_add) bool AddHolderName(const TexNameKey& key, const char* const* ppName);
+    GUEST_REPLACE(texdata_references_find) u16 FindReferences(const TexNameKey& key);
+    /// A holder's name into the texture's ring of its last holders' names (the pointer kept), when the texture is known and
+    /// the ring has not the name (under the mutex); whether it went in
+    GUEST_REPLACE(texdata_holder_name_add) bool AddHolderName(const TexNameKey& key, const char* const& pHolderName);
     /// A texture made of a texture info (texdata_from_texture_info_caller): the one by the key if there is one (result 2)
     GUEST_REPLACE(texdata_from_texture_info_caller) TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener,
                                                                             Result* pResult);

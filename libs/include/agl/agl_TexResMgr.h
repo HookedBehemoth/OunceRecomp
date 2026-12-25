@@ -441,6 +441,8 @@ struct TexResMgr {
     TexData* FindFallbackAlias(const TexNameKey& key);
     /// texres_release on the texture data manager
     void ReleaseTexture(const TexNameKey& key, TextureListener* pListener);
+    /// A texture given back with the one the unify table gives its name, when that is another; whether both were known
+    GUEST_REPLACE(texres_release_with_unified) bool ReleaseWithUnified(const TexNameKey& key, TextureListener* pListener);
     GUEST_REPLACE(texres_bind_anim_texture) u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                 u8 secondRequest, u64 arg40, u64 dummyOwner);
     /// Releases what a bind bound, and the texture that failed (agl_TextureRollback.cpp; the engine passes a copy of the
@@ -567,8 +569,8 @@ static_assert(NN_OFFSETOF(TexResMgrHolder, pMgr) == 0x08);
 /// The holder of the graphics system's texture manager
 __attribute__((weak)) extern TexResMgrHolder* s_pTexResMgrHolder;
 
-/// A texture given back by its name (the name's key made, then f_805c54a0); whether it was
-GUEST_CALL(texres_release_by_name) bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener);
+/// A texture given back by its name (the name's key made, then TexResMgr::ReleaseWithUnified); whether it was
+GUEST_REPLACE(texres_release_by_name) bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener);
 
 /// The loaded file's texture into the texture data manager, for the request's name (agl_TextureRequest.cpp). error is
 /// the resource system's: 1 to 4 a file; 7 and 0xc the fallback texture; 0xf nothing; any other the error texture.

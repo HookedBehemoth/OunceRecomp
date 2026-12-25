@@ -37,6 +37,22 @@ void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener
     GetTextureDataMgr().Release(key, pListener);
 }
 
+// texres_release_with_unified
+bool TexResMgr::ReleaseWithUnified(const TexNameKey& key, TextureListener* pListener) {
+    const char* const pUnified = useUnifyTable == 1 && pUnifyTable != nullptr ? pUnifyTable->Find(key.pName) : nullptr;
+    const s32 left = GetTextureDataMgr().Release(key, pListener);
+    if (pUnified == nullptr || pUnified[0] == '\0') return left >= 0;
+    const TexNameKey unified = TexNameKey::Make(pUnified);
+    if (unified == key) return left >= 0;
+    const s32 unifiedLeft = GetTextureDataMgr().Release(unified, nullptr);
+    return left >= 0 && unifiedLeft >= 0;
+}
+
+// texres_release_by_name
+bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener) {
+    return pMgr->ReleaseWithUnified(TexNameKey::Make(pName), pListener);
+}
+
 u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                        u8 secondRequest, u64 arg40, u64 dummyOwner) {
     BindTexturesArg arg;
