@@ -99,7 +99,7 @@ bool HasAnythingToDraw(const FoliageDrawer& drawer) {
             if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return false;
             if (!IsGridLoaded(scene, kStoneGrid)) return false;
             if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pConsoleMode->mode != ConsoleKind::Handheld) return true;
-            return !IsStageSwitchSet<&FoliageStageParam::disableStone>(drawer);
+            return !IsStageSwitchSet<&FoliageStageParam::handheldAggressive>(drawer);
         default:
             return true;
     }

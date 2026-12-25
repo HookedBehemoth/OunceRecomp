@@ -184,13 +184,13 @@ const FoliageStageParam* FoliageStageParam::GetParentOf(const u64* pHasParent) {
     return static_cast<const FoliageStageParam*>(agl::utl::CastParameterObject(pLink->pObject, FoliageStageParamTypeId));
 }
 
-const u8* FoliageStageParam::GetGridFlag0() const { return &Inherited<&FoliageStageParam::gridFlag0>(); }
-const u8* FoliageStageParam::GetGridFlag1() const { return &Inherited<&FoliageStageParam::gridFlag1>(); }
-const u8* FoliageStageParam::GetGridFlag2() const { return &Inherited<&FoliageStageParam::gridFlag2>(); }
-const u8* FoliageStageParam::GetGridFlag3() const { return &Inherited<&FoliageStageParam::gridFlag3>(); }
-const u8* FoliageStageParam::GetGridFlag4() const { return &Inherited<&FoliageStageParam::gridFlag4>(); }
-const u8* FoliageStageParam::GetGridFlag5() const { return &Inherited<&FoliageStageParam::gridFlag5>(); }
-const u8* FoliageStageParam::GetFlag8b() const { return &Inherited<&FoliageStageParam::flag8b>(); }
+const u8* FoliageStageParam::GetIsEnableUndergrowth4() const { return &Inherited<&FoliageStageParam::isEnableUndergrowth4>(); }
+const u8* FoliageStageParam::GetIsEnableUndergrowth8() const { return &Inherited<&FoliageStageParam::isEnableUndergrowth8>(); }
+const u8* FoliageStageParam::GetIsEnableMoss() const { return &Inherited<&FoliageStageParam::isEnableMoss>(); }
+const u8* FoliageStageParam::GetIsEnableTurf() const { return &Inherited<&FoliageStageParam::isEnableTurf>(); }
+const u8* FoliageStageParam::GetIsEnableStone() const { return &Inherited<&FoliageStageParam::isEnableStone>(); }
+const u8* FoliageStageParam::GetIsEnableForest() const { return &Inherited<&FoliageStageParam::isEnableForest>(); }
+const u8* FoliageStageParam::GetIsEnableFrost() const { return &Inherited<&FoliageStageParam::isEnableFrost>(); }
 
 namespace {
 

@@ -1153,18 +1153,19 @@ InheritedValues(const FoliageLodSetting*) { return {}; }
 // static engine::pFoliageStageType). It is not the stage's GameBancParam (that one has pBakeName at +0x90).
 struct FoliageStageParam : agl::utl::InheritedParameterObj<FoliageStageParam> {
     /// The flags' getters: the flag's byte in the object of the `$parent` chain that holds it
-    GUEST_REPLACE(foliage_stage_grid0_flag) const u8* GetGridFlag0() const;
-    GUEST_REPLACE(foliage_stage_grid1_flag) const u8* GetGridFlag1() const;
-    GUEST_REPLACE(foliage_stage_grid2_flag) const u8* GetGridFlag2() const;
-    GUEST_REPLACE(foliage_stage_grid3_flag) const u8* GetGridFlag3() const;
-    GUEST_REPLACE(foliage_stage_grid4_flag) const u8* GetGridFlag4() const;
-    GUEST_REPLACE(foliage_stage_grid5_flag) const u8* GetGridFlag5() const;
+    GUEST_REPLACE(foliage_stage_grid0_flag) const u8* GetIsEnableUndergrowth4() const;
+    GUEST_REPLACE(foliage_stage_grid1_flag) const u8* GetIsEnableUndergrowth8() const;
+    GUEST_REPLACE(foliage_stage_grid2_flag) const u8* GetIsEnableMoss() const;
+    GUEST_REPLACE(foliage_stage_grid3_flag) const u8* GetIsEnableTurf() const;
+    GUEST_REPLACE(foliage_stage_grid4_flag) const u8* GetIsEnableStone() const;
+    GUEST_REPLACE(foliage_stage_grid5_flag) const u8* GetIsEnableForest() const;
     /// The flag foliage_scene_setup keeps as the foliage system's flag bit 8 (F+0x30), between grid types 2 and 3
-    GUEST_REPLACE(foliage_stage_flag8b) const u8* GetFlag8b() const;
+    GUEST_REPLACE(foliage_stage_flag8b) const u8* GetIsEnableFrost() const;
     /// The object's `$parent` as this class (null: none, or not one); the game passes the object's hasParent field
     GUEST_REPLACE(foliage_stage_param_parent) static const FoliageStageParam* GetParentOf(const u64* pHasParent);
 
-    u8 unk28[0x40 - 0x28] = {};
+    u8 reserved28[0x10] = {};
+    const void* pDropParam = nullptr;             // +0x38: DropParam
     const FoliageLodSetting* pLodSetting = nullptr;          // +0x40: LodSetting
     const FoliageLodSetting* pLodSettingHandheld = nullptr;  // +0x48: LodSetting_hh
     f32 frostEmissionRate = 0.0f;                // +0x50: FrostEmissionRate
@@ -1180,29 +1181,32 @@ struct FoliageStageParam : agl::utl::InheritedParameterObj<FoliageStageParam> {
     f32 turfShadowAlpha = 0.0f;                  // +0x78: TurfShadowAlpha
     f32 turfStart = 0.0f;                        // +0x7c: TurfStart
     f32 undergrowth8DistCoef = 0.0f;             // +0x80: Undergrowth8DistCoef
-    u8 disableBlade = 0;                         // +0x84: no blades are drawn (the name is a guess)
-    u8 unk85[0x87 - 0x85] = {};
+    u8 disableBlade = 0;                         // +0x84: DisableBlade: no blades are drawn
+    u8 disableLieError = 0;                      // +0x85: DisableLieError
+    u8 disableTurfShdw = 0;                      // +0x86: DisableTurfShdw
     u8 disableVfocImpostor = 0;                  // +0x87: DisableVfocImpostor
-    u8 unk88 = 0;
-    u8 disableStone = 0;                         // +0x89: no stones are drawn, at the handheld settings (a guess, as well)
-    u8 gridFlag5 = 0;                            // +0x8a: the grid types' enables (foliage_scene_setup, FoliageScene::Load)
-    u8 flag8b = 0;                               // +0x8b
-    u8 gridFlag2 = 0;                            // +0x8c
-    u8 gridFlag4 = 0;                            // +0x8d
-    u8 gridFlag3 = 0;                            // +0x8e
-    u8 gridFlag0 = 0;                            // +0x8f
-    u8 gridFlag1 = 0;                            // +0x90
-    u8 unk91 = 0;
+    u8 fixedProjShdwCull = 0;                    // +0x88: FixedProjShdwCull
+    // +0x89: HandheldAggressive: no stones are drawn, at the handheld settings
+    u8 handheldAggressive = 0;
+    // +0x8a: IsEnableForest (the grid types' enables: foliage_scene_setup, FoliageScene::Load)
+    u8 isEnableForest = 0;
+    u8 isEnableFrost = 0;                        // +0x8b: IsEnableFrost
+    u8 isEnableMoss = 0;                         // +0x8c: IsEnableMoss
+    u8 isEnableStone = 0;                        // +0x8d: IsEnableStone
+    u8 isEnableTurf = 0;                         // +0x8e: IsEnableTurf
+    u8 isEnableUndergrowth4 = 0;                 // +0x8f: IsEnableUndergrowth4
+    u8 isEnableUndergrowth8 = 0;                 // +0x90: IsEnableUndergrowth8
+    u8 isExistLakeHylia = 0;                     // +0x91: IsExistLakeHylia
     u8 mossBoost = 0;                            // +0x92: MossBoost
     u8 stoneBoost = 0;                           // +0x93: StoneBoost
-    u8 ownGridFlag0 = 0;                         // +0x94
-    u8 ownGridFlag1 = 0;                         // +0x95
-    u8 ownGridFlag2 = 0;                         // +0x96
-    u8 ownGridFlag3 = 0;                         // +0x97
-    u8 ownGridFlag4 = 0;                         // +0x98
-    u8 ownGridFlag5 = 0;                         // +0x99
-    u8 ownFlag8b = 0;                            // +0x9a
-    u8 unk9b = 0;
+    u8 ownIsEnableUndergrowth4 = 0;                         // +0x94
+    u8 ownIsEnableUndergrowth8 = 0;                         // +0x95
+    u8 ownIsEnableMoss = 0;                         // +0x96
+    u8 ownIsEnableTurf = 0;                         // +0x97
+    u8 ownIsEnableStone = 0;                         // +0x98
+    u8 ownIsEnableForest = 0;                         // +0x99
+    u8 ownIsEnableFrost = 0;                            // +0x9a
+    u8 ownDropParam = 0;                         // +0x9b
     u8 ownTurfDensity = 0;                       // +0x9c
     u8 ownTurfMinBlades = 0;                     // +0x9d
     u8 ownTurfRoughness = 0;                     // +0x9e
@@ -1211,9 +1215,12 @@ struct FoliageStageParam : agl::utl::InheritedParameterObj<FoliageStageParam> {
     u8 ownImpostorTransRate = 0;                 // +0xa1
     u8 ownImpostorTransRateNoShdw = 0;           // +0xa2
     u8 ownGridSize = 0;                          // +0xa3
-    u8 unka4[0xa8 - 0xa4] = {};
+    u8 ownFixedProjShdwCull = 0;                 // +0xa4
+    u8 ownDisableTurfShdw = 0;                   // +0xa5
+    u8 ownDisableLieError = 0;                   // +0xa6
+    u8 ownIsExistLakeHylia = 0;                  // +0xa7
     u8 ownDisableBlade = 0;                      // +0xa8
-    u8 ownDisableStone = 0;                      // +0xa9
+    u8 ownHandheldAggressive = 0;                      // +0xa9
     u8 ownDisableVfocImpostor = 0;               // +0xaa
     u8 ownMossBoost = 0;                         // +0xab
     u8 ownStoneBoost = 0;                        // +0xac
@@ -1230,24 +1237,31 @@ static_assert(NN_OFFSETOF(FoliageStageParam, frostEmissionRate) == 0x50);
 static_assert(NN_OFFSETOF(FoliageStageParam, turfMinBlades) == 0x70);
 static_assert(NN_OFFSETOF(FoliageStageParam, undergrowth8DistCoef) == 0x80);
 static_assert(NN_OFFSETOF(FoliageStageParam, disableVfocImpostor) == 0x87);
-static_assert(NN_OFFSETOF(FoliageStageParam, gridFlag5) == 0x8a);
-static_assert(NN_OFFSETOF(FoliageStageParam, gridFlag1) == 0x90);
+static_assert(NN_OFFSETOF(FoliageStageParam, isEnableForest) == 0x8a);
+static_assert(NN_OFFSETOF(FoliageStageParam, isEnableUndergrowth8) == 0x90);
 static_assert(NN_OFFSETOF(FoliageStageParam, mossBoost) == 0x92);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownGridFlag0) == 0x94);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownFlag8b) == 0x9a);
+static_assert(NN_OFFSETOF(FoliageStageParam, ownIsEnableUndergrowth4) == 0x94);
+static_assert(NN_OFFSETOF(FoliageStageParam, ownIsEnableFrost) == 0x9a);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownTurfDensity) == 0x9c);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownDisableVfocImpostor) == 0xaa);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownLodSettingHandheld) == 0xb3);
 /// FoliageStageParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
 /// comment: the engine's getter of the value)
 constexpr agl::utl::InheritTable<&FoliageStageParamTypeId,
-                                 agl::utl::Inherit<&FoliageStageParam::gridFlag0, &FoliageStageParam::ownGridFlag0>,
-                                 agl::utl::Inherit<&FoliageStageParam::gridFlag1, &FoliageStageParam::ownGridFlag1>,
-                                 agl::utl::Inherit<&FoliageStageParam::gridFlag2, &FoliageStageParam::ownGridFlag2>,
-                                 agl::utl::Inherit<&FoliageStageParam::gridFlag3, &FoliageStageParam::ownGridFlag3>,
-                                 agl::utl::Inherit<&FoliageStageParam::gridFlag4, &FoliageStageParam::ownGridFlag4>,
-                                 agl::utl::Inherit<&FoliageStageParam::gridFlag5, &FoliageStageParam::ownGridFlag5>,
-                                 agl::utl::Inherit<&FoliageStageParam::flag8b, &FoliageStageParam::ownFlag8b>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableUndergrowth4,
+                                                   &FoliageStageParam::ownIsEnableUndergrowth4>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableUndergrowth8,
+                                                   &FoliageStageParam::ownIsEnableUndergrowth8>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableMoss,
+                                                   &FoliageStageParam::ownIsEnableMoss>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableTurf,
+                                                   &FoliageStageParam::ownIsEnableTurf>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableStone,
+                                                   &FoliageStageParam::ownIsEnableStone>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableForest,
+                                                   &FoliageStageParam::ownIsEnableForest>,
+                                 agl::utl::Inherit<&FoliageStageParam::isEnableFrost,
+                                                   &FoliageStageParam::ownIsEnableFrost>,
                                  agl::utl::Inherit<&FoliageStageParam::turfDensity, &FoliageStageParam::ownTurfDensity>,
                                  agl::utl::Inherit<&FoliageStageParam::turfMinBlades,
                                                    &FoliageStageParam::ownTurfMinBlades>,
@@ -1264,8 +1278,8 @@ constexpr agl::utl::InheritTable<&FoliageStageParamTypeId,
                                  agl::utl::Inherit<&FoliageStageParam::gridSize, &FoliageStageParam::ownGridSize>,
                                  agl::utl::Inherit<&FoliageStageParam::disableBlade,
                                                    &FoliageStageParam::ownDisableBlade>,
-                                 agl::utl::Inherit<&FoliageStageParam::disableStone,
-                                                   &FoliageStageParam::ownDisableStone>,
+                                 agl::utl::Inherit<&FoliageStageParam::handheldAggressive,
+                                                   &FoliageStageParam::ownHandheldAggressive>,
                                  agl::utl::Inherit<&FoliageStageParam::disableVfocImpostor,
                                                    &FoliageStageParam::ownDisableVfocImpostor>,
                                  agl::utl::Inherit<&FoliageStageParam::mossBoost, &FoliageStageParam::ownMossBoost>,
