@@ -328,15 +328,6 @@ void hos_mouse_give_back(int32_t dx, int32_t dy);
 #define VK_OEM_7 0xDE
 #endif
 
-/* ---- sound (host/media/host_Sound.h): s16: 16-bit samples, else float ------------------------------------------------------- */
-int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user);
-int hos_sdl_audio_channels(void);
-typedef struct os_microphone os_microphone;
-os_microphone *hos_sdl_mic_open(int freq, int channels, uint16_t sdl_format);   /* NULL: hos_sdl_error */
-int hos_sdl_mic_available(os_microphone *mic);
-int hos_sdl_mic_read(os_microphone *mic, void *dst, int bytes);
-void hos_sdl_mic_close(os_microphone *mic);
-
 /* ---- the pads (host/media/host_Gamepads.h) ------------------------------------------------------------------------------ */
 int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
 void hos_sdl_pad_first_name(char *out, size_t cap);

@@ -110,7 +110,7 @@ extern "C" {
     B(LOG_MIC, "log.mic", DEV, 0, "the microphone's streams")                                                                 \
     B(LOG_MOTION, "log.motion", DEV, 0, "the gyroscope's readings")                                                           \
     B(LOG_VIDEO, "log.video", DEV, 0, "video submissions and acquisitions")                                                   \
-    B(LOG_AUDIO, "log.audio", DEV, 0, "the audio graph's setup calls")                                                        \
+    B(LOG_AUDIO, "log.audio", DEV, 0, "each voice that the game takes")                                                        \
     B(LOG_AUDIO_STATS, "log.audio_stats", DEV, 0, "once a second, what plays and where the signal is")                        \
     S(AUDIO_DUMP, "audio.dump", DEV, "", "a file: the mixed output as WAV")                                                   \
     S(AUDIO_WB_DUMP, "audio.wb_dump", DEV, "", "a folder: the wave buffers as they are submitted")                            \

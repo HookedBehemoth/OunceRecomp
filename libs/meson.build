@@ -48,6 +48,16 @@ nn_sources = files(
     'src/diag/diag_Log.cpp',
     'src/gs/gs_NativeSync.cpp',
     'src/gs/gs_VideoFences.cpp',
+    'src/audio/audio_Device.cpp',
+    'src/audio/audio_Effect.cpp',
+    'src/audio/audio_Graph.cpp',
+    'src/audio/audio_InputStream.cpp',
+    'src/audio/audio_Mixer.cpp',
+    'src/audio/audio_Output.cpp',
+    'src/audio/audio_Renderer.cpp',
+    'src/audio/audio_Reverb.cpp',
+    'src/audio/audio_Voice.cpp',
+    'src/audio/audio_VoiceSource.cpp',
     'src/hid/hid_Npad.cpp',
     'src/hid/hid_SixAxisSensor.cpp',
     'src/hid/hid_Vibration.cpp',
@@ -613,7 +623,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,

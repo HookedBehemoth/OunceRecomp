@@ -19,6 +19,11 @@ struct alignas(4) SystemEventType {
     u8 storage[0x30] = {};
 };
 static_assert(sizeof(SystemEventType) == 0x30);
+/// The C++ class of the SDK's, which begins with the C one
+class SystemEvent {
+public:
+    SystemEventType base;
+};
 
 GUEST_REPLACE_SDK() void InitializeEvent(EventType* pEvent, bool initiallySignaled, EventClearMode clearMode);
 GUEST_REPLACE_SDK() void FinalizeEvent(EventType* pEvent);
