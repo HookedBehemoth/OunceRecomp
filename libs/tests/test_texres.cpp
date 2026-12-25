@@ -10,6 +10,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureData.h"
+#include "agl/agl_TextureRetry.h"
 #include "agl/agl_CompactibleHeap.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Device.h"
@@ -341,6 +342,25 @@ bool StepCompaction(agl::CompactibleHeap& heap) {
     return heap.Compact(3, 3, false, false, 4);
 }
 
+/// A texture's ring of holders' names, and a thread's log of the paths it asked for
+void TestRequestNotes() {
+    static agl::TextureDataUnit s_Data;
+    s_Data.ppHolderNames = s_Data.holderNames;
+    s_Data.holderNameCapacity = agl::TextureDataUnit::HolderNameCapacity;
+    NN_TEST_CHECK(s_Data.AddHolderName("a") && s_Data.AddHolderName("b") && s_Data.AddHolderName("c") && s_Data.AddHolderName("d"));
+    NN_TEST_CHECK(!s_Data.AddHolderName("c") && s_Data.holderNameCount == 4);
+    // full: the oldest goes, and may come back
+    NN_TEST_CHECK(s_Data.AddHolderName("e") && s_Data.holderNameStart == 1 && std::strcmp(s_Data.holderNames[0], "e") == 0);
+    NN_TEST_CHECK(s_Data.AddHolderName("a") && s_Data.holderNameStart == 2 && s_Data.holderNameCount == 4);
+
+    static agl::ThreadRequestLog s_Log;
+    for (const u64 hash : {5, 1, 9, 5, 7}) s_Log.AddPath(hash);
+    NN_TEST_CHECK(s_Log.pathCount == 4 && s_Log.pathHashes[0] == 1 && s_Log.pathHashes[1] == 5 && s_Log.pathHashes[2] == 7 && s_Log.pathHashes[3] == 9);
+    for (u64 hash = 10; s_Log.pathCount < agl::ThreadRequestLog::PathCapacity; ++hash) s_Log.AddPath(hash);
+    s_Log.AddPath(0);
+    NN_TEST_CHECK(s_Log.pathCount == agl::ThreadRequestLog::PathCapacity && s_Log.pathHashes[0] == 1);
+}
+
 void TestCompaction() {
     constexpr u64 Size = 0x10000;
     constexpr u64 WorkSize = 0x4000;
@@ -599,6 +619,7 @@ int main() {
     TestFailedLoads();
     TestHeap();
     TestCompaction();
+    TestRequestNotes();
     TestMakeAndEvict();
     TestReplace();
     return nn::test::g_Failures == 0 ? 0 : 1;

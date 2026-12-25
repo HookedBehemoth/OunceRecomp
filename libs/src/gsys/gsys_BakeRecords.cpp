@@ -97,8 +97,7 @@ bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
                     agl::TexNameKey textureKey;
                     textureKey.pName = result.pTexture->pName->text;
                     textureKey.hash = agl::CalcTextureNameHash(textureKey.pName);
-                    const char* pHolderName = pBakeTextureHolderName;
-                    agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);
+                    agl::GetTextureDataMgr().AddHolderName(textureKey, pBakeTextureHolderName);
                     const s32 textureId = static_cast<s32>(result.pTexture->slot.GetIndex());
                     sampler.Refresh();
                     const nn::gfx::DescriptorHandle handle = nn::gfx::GetTextureHandle(textureId, sampler.samplerId);
