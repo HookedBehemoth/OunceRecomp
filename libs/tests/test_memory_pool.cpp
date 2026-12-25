@@ -228,6 +228,47 @@ void TestUploaded() {
     NN_TEST_CHECK(s_Live == 0);
 }
 
+/// A file read under way while pools end and are made over its range, and pools that lie in one another
+void TestFileReadsAndNestedPools() {
+    s_Uploads.clear();
+    u8* const pStorage = AllocatePages(2 * kSize);
+    const u64 address = reinterpret_cast<u64>(pStorage);
+    vk::MemoryPool pool;
+    // (made during the read: the pages read into stay writable until its end, the others do not, and the pool has the bytes)
+    vk::BeginFileRead(address, 0x800);
+    pool.Initialize(pStorage, kSize, kCached, {PoolRole::GpuInput, "test"});
+    pStorage[1] = 1;
+    NN_TEST_CHECK(EndsProcess([&] { pStorage[0x1000] = 1; }));
+    vk::EndFileRead(address, 0x800);
+    NN_TEST_CHECK(EndsProcess([&] { pStorage[1] = 1; }));
+    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() && s_Uploads[0].size == 0x800);
+
+    // (a read begun over the first pool ends over its successor, into which another read goes on)
+    vk::BeginFileRead(address, 0x800);
+    pool.Finalize();
+    pool.Initialize(pStorage, kSize, kCached, {PoolRole::GpuInput, "test"});
+    vk::BeginFileRead(address + 0x100, 0x100);
+    vk::EndFileRead(address, 0x800);
+    NN_TEST_CHECK(!EndsProcess([&] { pStorage[1] = 1; }));
+    vk::EndFileRead(address + 0x100, 0x100);
+    NN_TEST_CHECK(EndsProcess([&] { pStorage[1] = 1; }));
+    NN_TEST_CHECK(EndsProcess([&] { vk::EndFileRead(address, 0x800); }));   // (none is under way)
+
+    // (one inside another: its end leaves the outer one's pages read-only, and a read into both goes to both)
+    vk::MemoryPool inner;
+    inner.Initialize(pStorage + 0x1000, 0x1000, kCached, {PoolRole::GpuInput, "test"});
+    s_Uploads.clear();
+    vk::BeginFileRead(address + 0x1000, 0x10);
+    pStorage[0x1000] = 1;
+    vk::EndFileRead(address + 0x1000, 0x10);
+    NN_TEST_CHECK(s_Uploads.size() == 2);
+    inner.Finalize();
+    NN_TEST_CHECK(EndsProcess([&] { pStorage[0x1000] = 1; }));
+    pool.Finalize();
+    pStorage[0x1000] = 1;
+    NN_TEST_CHECK(s_Live == 0);
+}
+
 /// Pools with no memory for the GPU to reach by the CPU's address: the host's own, the GPU's own, a virtual one
 void TestOthers() {
     s_Uploads.clear();
@@ -273,6 +314,7 @@ int main() {
     TestClasses();
     TestOneCopy();
     TestUploaded();
+    TestFileReadsAndNestedPools();
     TestOthers();
     TestRefused();
     return nn::test::g_Failures == 0 ? 0 : 1;
