@@ -15,7 +15,7 @@
    +0x28; actor_baseproc_post_phys_job: the actor itself), each of its steps the executors call (below) and its making
    (f_83af21f0, f_83af2000) point the cell at the actor's own stream for their length and back after. A stream (0x20
    guest bytes: +0 the sead::Random*, +8 its four words) is made the first time its actor is made or updated, and seeded
-   again at each call, from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its name and rank), the
+   again at each call, from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its name and place), the
    call (which of the three, the step's vtable slot, or the making's) and the game frame (frame_number, counted from the
    anchor's: the scenario's anchor or the first update in play; before it, the frames since the stream's first call; 0
    for the making), with debug.seed (0 without), expanded as sead_random_init_tick expands a u32. So what an actor draws
@@ -32,7 +32,7 @@
 PATCH_REDIRECT(0x84e9f788, 8, rand_stream_cell, slots(0x84c9df08), "the global sead::Random*: an actor's own generator with debug.rand=actor");
 
 enum { kStreams = 8192, kMake = 0x1000 };   /* (the calls from kMake on: a proc's making, f_8080bb00) */
-typedef struct { uint64_t actor, block, id, vt, slot; uint32_t since, placed, proc, name, first; } Stream;
+typedef struct { uint64_t actor, block, id, vt, slot; uint32_t since, placed, proc, first; } Stream;
 static Stream streams[kStreams];
 static os_mutex lock = OS_MUTEX_INIT;
 static int mode = -1;   /* (0 the game's, 1 actor) */
@@ -55,25 +55,18 @@ static int rand_mode(void) {
 /* An actor's id, the same in every run of one build: its placement's Hash (the slot [actor+0x3d8], its u64 at +0x88:
    placement_slot_seed_init 0x805cf110 reads it there). An actor made at run time has the Hash ~0 (kokiri: 39, each
    with a slot of its own); its id is its name's hash (+0x160, murmur3_32 of the name at +0x20: the BaseProc constructor
-   f_80b17e20) and its rank among the actors of that name by proc id (+0x18: the order the manager made them in, a
-   counter at its +0x448). The proc ids themselves differ between runs (the procs of the load are made on several
-   threads: kokiri's unplaced actors 110 and 114, 173 and 131), the order of one name's actors did not. Called with
-   the lock held. */
+   f_80b17e20) and the hash of the matrix and scale it was asked for with (the slot's +0x18..+0x54). Not its rank among
+   the actors of its name: they are made on several threads, so neither the order nor the proc ids are a run's own. Two of
+   one name asked for at one place draw alike */
 static uint64_t actor_id(uint64_t actor, uint32_t *placed) {
     const uint64_t slot = G64(actor + 0x3d8);
-    const uint64_t hash = slot && hos_guest_range(slot + 0x88, 8) ? G64(slot + 0x88) : 0;
+    const int has_slot = slot && hos_guest_range(slot + 0x18, 0x78);
+    const uint64_t hash = has_slot ? G64(slot + 0x88) : 0;
     *placed = hash && hash != ~0ull;
     if (*placed) return hash;
-    const uint32_t name = *(const uint32_t *)GP(actor + 0x160), proc = *(const uint32_t *)GP(actor + 0x18);
-    uint64_t id = (uint64_t)name << 32 | 0x80000000u;
-    for (int i = 0; i < kStreams; i++)
-        if (streams[i].actor && streams[i].actor != actor && !streams[i].placed && streams[i].name == name && streams[i].proc < proc) id++;
-    for (int again = 1; again;) {
-        again = 0;
-        for (int i = 0; i < kStreams; i++)
-            if (streams[i].actor && streams[i].actor != actor && streams[i].id == id) { id++; again = 1; break; }
-    }
-    return id;
+    const uint32_t name = *(const uint32_t *)GP(actor + 0x160);
+    const uint32_t place = has_slot ? murmur3_32((const char *)GP(slot + 0x18), 0x3c, 0) : 0;
+    return (uint64_t)name << 32 | 0x80000000u | place;
 }
 
 /* the expansion sead_random_init_tick makes of a u32 (0x80fd7098..0x80fd70d4) */
@@ -130,9 +123,10 @@ static uint64_t stream_of(uint64_t actor, uint32_t call) {
             s->block = hos_sys_alloc(0x20, 16);
             made++;
         }
-        if (s->vt != G64(actor) || s->slot != G64(actor + 0x3d8)) {   /* (new, or another actor at the address) */
+        /* (new, or another actor at the address: the Player of the boot's scene and the next one's) */
+        if (s->vt != G64(actor) || s->slot != G64(actor + 0x3d8) || s->proc != *(uint32_t *)GP(actor + 0x18)) {
             s->vt = G64(actor), s->slot = G64(actor + 0x3d8);
-            s->proc = *(uint32_t *)GP(actor + 0x18), s->name = *(uint32_t *)GP(actor + 0x160);
+            s->proc = *(uint32_t *)GP(actor + 0x18);
             s->id = actor_id(actor, &s->placed);
             s->first = f;
         }

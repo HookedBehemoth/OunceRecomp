@@ -1,0 +1,22 @@
+# The Options screen (options_menu): the pause menu as kokiri_menu opens it, System, Options, then the focus down twice and
+# up once, so that the help line changes, each press 12 presents after a shot
+wait_until in_play 240
+anchor
+wait 12
+press PLUS
+wait 113
+press R
+wait 113
+press R
+wait 113
+press DOWN
+wait 53
+press DOWN
+wait 53
+press A
+wait 353
+press DOWN
+wait 113
+press DOWN
+wait 113
+press UP

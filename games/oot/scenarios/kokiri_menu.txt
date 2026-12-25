@@ -1,0 +1,11 @@
+# The pause menu (kokiri_menu): PLUS opens it on Equipment (the overlay's page), two R turn it to System. The world has
+# stood in play for four seconds first: the load's arrival event is over and what streams in has come. The presses fall
+# 12 presents after a shot (one each 120), so no shot catches a page turning
+wait_until in_play 240
+anchor
+wait 12
+press PLUS
+wait 113
+press R
+wait 113
+press R

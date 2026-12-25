@@ -588,6 +588,10 @@ pub fn test(args: &[String]) {
         let mut o = test_options(&game, name, t, &gd, &set, run_name, core);
         o.build = build.clone();
         o.hang = hang.or(o.hang);
+        // (a folder given is another's: a player's has its pack)
+        if o.build.is_none() {
+            crate::shaders::dev(&layout.root, &config, &game.name, &layout.game_dir()).unwrap_or_else(|e| fail(format!("test: the shaders: {e}")));
+        }
         crate::exclusive::wait_memory(test_need_mb(&config, &gd));
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));

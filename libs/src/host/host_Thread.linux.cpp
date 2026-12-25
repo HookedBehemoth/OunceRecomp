@@ -49,6 +49,36 @@ uint32_t detail::ReadThreadId() { return t_ThreadId = static_cast<uint32_t>(sysc
 
 int64_t CurrentThreadCpuNs() { return ClockNs(CLOCK_THREAD_CPUTIME_ID); }
 
+bool IsThreadAsleep(uint32_t id, uint64_t* pSleeps) {
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/task/%u/status", id);
+    FILE* pFile = std::fopen(path, "r");
+    if (pFile == nullptr) return true;   // (ended)
+    char line[256];
+    char state = 0;
+    unsigned long long sleeps = 0;
+    while (std::fgets(line, sizeof(line), pFile) != nullptr) {
+        std::sscanf(line, "State: %c", &state);
+        std::sscanf(line, "voluntary_ctxt_switches: %llu", &sleeps);
+    }
+    std::fclose(pFile);
+    *pSleeps = sleeps;
+    return state == 'S';
+}
+
+bool CanSeeThreadsSleep() { return true; }
+
+bool IsThreadNapping(uint32_t id) {
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/task/%u/syscall", id);
+    FILE* pFile = std::fopen(path, "r");
+    if (pFile == nullptr) return false;
+    long call = -1;
+    const bool isInCall = std::fscanf(pFile, "%ld", &call) == 1;   // ("running" otherwise)
+    std::fclose(pFile);
+    return isInCall && (call == SYS_clock_nanosleep || call == SYS_nanosleep);
+}
+
 struct ThreadStart {
     static void* Main(void* pArgument) {
         Thread& self = *static_cast<Thread*>(pArgument);
@@ -56,7 +86,7 @@ struct ThreadStart {
         self.m_Id.store(CurrentThreadId(), std::memory_order_seq_cst);
         if (self.m_Name[0] != 0) SetKernelName(pthread_self(), self.m_Name);
         void* pStack = InstallSignalStack();
-        self.m_Entry(self.m_pArgument);
+        self.Run();
         RemoveSignalStack(pStack);
         Thread::Finish();
         return nullptr;

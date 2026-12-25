@@ -251,6 +251,14 @@ later shots are reported as not compared. Present N is not the same moment of th
 different time, and things move while the player stands still (Navi flies about). `smoke_window` lets a shot match
 any golden shot up to that many presents away.
 
+In such a run a load takes the same presents on any PC, busy or not (`debug.hold_loads`, on by default, Linux only;
+`libs/include/ounce/ounce_LoadHold.h`): the game's loader threads take work only at the end of a frame, and the next
+frame's game logic starts once they are all idle. Logic that waits for a load in the middle of its frame gets it there.
+The game's clocks stand still meanwhile. A loader that is still at work after a minute ends the run with an error that
+names it (`load hold: still at work after a minute: ...`): most often a new thread that looks for its work again and
+again, a sleep between, which then needs a `WaitForLook` or `WaitForRound` in place of that sleep
+(`games/oot/patches/frame_sleep.c`). Sound, movies and the network keep the PC's time.
+
 A test with `anchor = "in_play"` counts its presents from the load's end instead: the run takes its shots from the
 first present after the game's patches report Link in play (`shots_from=in_play`, [Switches](switches.md)), each named
 by its present counted from there, and `smoke_skip`, `smoke_last` and `smoke_window` count the same way. Its verdict's

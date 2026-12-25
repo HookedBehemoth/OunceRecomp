@@ -1384,6 +1384,10 @@ void count(List* l, Reason r) {
             logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
                  (hos_now_ns() - t_device) / 1e9);
     }
+    if (r == R_TRANSLATING || r == R_NOT_PARSED) {   // (none should: a draw waits for its program. ounce test fails on the line)
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1, std::memory_order_relaxed) < 64) logf("direct: a draw left out: %s", kReasons[r]);
+    }
     if (r != R_DRAWN && drawlog_on()) {   // (every list's skipped draws in the trace frame, with what was bound)
         char why[512];
         int k = std::snprintf(why, sizeof why, "skipped: %s; ", kReasons[r]);

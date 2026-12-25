@@ -215,6 +215,9 @@ void game_frame_timing(int64_t now) {
         __atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);
         int *slot = (int *)GP(mod + 0x2c8);
         if (*slot >= 15 && *slot <= (cap > 60 ? cap : 60)) *slot = fixed > 60 ? 60 : fixed;
+        /* (and the engine's controller locked, its own switch (+0x270, isLocked +0x60): it makes the rate 30 after some slow
+           frames in a row, measured on the PC's clock, and a frame then steps twice as far until the next present) */
+        *(uint8_t *)GP(mod + 0x270 + 0x60) |= 1;
         return;
     }
     static int64_t last;

@@ -68,31 +68,32 @@ smoke_window = 1200
 set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"]
 
 # Link's house with the pause menu open (PLUS), then R through its pages: the UI beyond the HUD (text boxes, the full
-# pane set). Not a default test. The presses are timed in presents (input.frame_clock, 60 a second from present 0) and
-# game time steps 1/60 s a frame (input.fixed_step), so each lands 12 presents after a shot (one each 120 presents) and
-# the next shot shows its page settled (a switch takes about 50 presents): Equipment at 720, Items at 840, System, the
-# last page, from 960. On the wall clock a press fell near a shot, in the page switch at another phase each run. The
-# page switches are transitions, so no flicker check
+# pane set). Not a default test. The scenario's presses count from Link in play, as the shots do and the lines the draws' median
+# is taken from, so what the load took is no part of any of them. Each lands 12 presents after a shot (one each 120
+# presents) and the next shot shows its page settled (a switch takes about 50 presents): Equipment at 120, Items at 240,
+# System, the last page, from 360. The page switches are transitions, so no flicker check
 [tests.kokiri_menu]
 max_presents = 7200
-smoke_skip = 720
-smoke_last = 1200
+anchor = "scenario"
+scenario = "kokiri_menu.txt"
+smoke_skip = 120
+smoke_last = 600
 smoke_window = 0
-set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.frame_clock=presents", "input.fixed_step=60",
-       "debug.seed=1", "input.script=10.2:PLUS,12.2:R,14.2:R"]
+set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # The Options screen (System page, then Options), idle, with the focus moved down twice and up once so the help line
 # changes (changing text renders). Its button rows set their text every frame (docs/direct/terrain-texels.md), so the
 # glyph uploads a frame are bounded: a count, the same on a busy PC. The overlay's pause menu opens on Equipment: two R
-# to System. The presses are timed in presents as kokiri_menu's, 12 presents after a shot. Not a default test
+# to System. The presses are its scenario's, as kokiri_menu's. Not a default test
 [tests.options_menu]
 max_presents = 8400
-smoke_skip = 1200
-smoke_last = 2400
+anchor = "scenario"
+scenario = "options_menu.txt"
+smoke_skip = 600
+smoke_last = 1800
 smoke_window = 0
 max_glyph_up = 0.5
-set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1", "input.frame_clock=presents", "input.fixed_step=60",
-       "debug.seed=1", "input.script=10.2:PLUS,12.2:R,14.2:R,16.2:DOWN,17.2:DOWN,18.2:A,24.2:DOWN,26.2:DOWN,28.2:UP"]
+set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # Scenario tests (docs/testing.md "Drive a scene with a scenario"): a save with the Kokiri sword (sword_slash's
 # golden folder: user/, the save; overlay/, make_chisel_overlay.py --route load --slot 0 --banc KokiriForest_Child)

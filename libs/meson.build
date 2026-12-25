@@ -550,6 +550,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_CallStatistics.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
+    'src/ounce/ounce_LoadHold.cpp',
     'src/ounce/ounce_FramePacer.cpp',
     'src/ounce/ounce_FrameReport.cpp',
     'src/ounce/ounce_FrameWhole.cpp',

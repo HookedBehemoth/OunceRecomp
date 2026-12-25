@@ -198,6 +198,7 @@ pub fn command(args: &[String]) {
             let tb = secs(t0);
             let t1 = Instant::now();
             println!("check: {scene}: the reference's run");
+            crate::shaders::dev(&layout.root, &config, &game.name, &theirs.game_dir()).unwrap_or_else(|e| fail(format!("check: the reference's shaders: {e}")));
             let _ = std::fs::remove_dir_all(&ref_run);
             let r = child(&refdir, &run_args(&run_name), &[], &theirs.work().join("check-run.log")).unwrap_or_else(|e| fail(format!("check: the reference's run: {e}")));
             if (frame_files(&ref_run).len() as u64) < frames {
@@ -215,6 +216,7 @@ pub fn command(args: &[String]) {
         // (this checkout's run)
         let t2 = Instant::now();
         println!("check: {scene}: this checkout's run");
+        crate::shaders::dev(&layout.root, &config, &game.name, &layout.game_dir()).unwrap_or_else(|e| fail(format!("check: the shaders: {e}")));
         let mine = layout.run_dir(&run_name);
         let _ = std::fs::remove_dir_all(&mine);
         // (--stress N: the run's own N threads spin, as other programs load the PC: debug.stress)
