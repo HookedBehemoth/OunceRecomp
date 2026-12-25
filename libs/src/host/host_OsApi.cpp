@@ -207,7 +207,6 @@ int os_mem_watch_test_fallback(size_t budget) { return ToC(host::UseFallbackPage
 void os_fault_add(os_fault_fn fn, bool first) {
     host::AddFaultHandler(AskC, reinterpret_cast<uintptr_t>(fn), first ? host::FaultOrder::First : host::FaultOrder::Last);
 }
-void os_fault_set_last(os_fault_fn fn) { host::SetLastFaultHandler(AskC, reinterpret_cast<uintptr_t>(fn)); }
 bool os_fault_step(void (*done)(void* arg), void* arg) { return host::StepAfterFault(done, arg); }
 
 // ---- modules ----

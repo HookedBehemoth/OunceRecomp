@@ -18,58 +18,21 @@ void hos_commit(uint64_t addr, uint64_t size) {
                   "page file)", (unsigned long long)size, (unsigned long long)addr);
 }
 
-/* A crash nothing handles (a fault, abort(), hos_fatal): what, where (<exe>+offset: after the run ounce writes the run
-   folder's crash.txt, these lines symbolized), and the guest state of the thread, as of its last call out of lifted
-   code, with its frame chain from x29. */
+/* The guest's part of the crash report (libs/src/host/host_Crash.cpp, which asks for it: ounce_HostStart.cpp): the state of
+   the thread, as of its last call out of lifted code, with its frame chain from x29. */
 static uint64_t peek_guest(uint64_t a) {
     if (!hos_mapped_range((const void *)(uintptr_t)a, 8)) return 0;
     return G64(a);
 }
 
-/* One report at a time: the first thread to crash writes it; one that crashes meanwhile waits here until the process
-   ends (counted, and named at the report's end), so two reports never mix their lines. A crash inside the report
-   itself ends the process at once. */
-static volatile int32_t crash_reporting, crash_others;
-static _Thread_local int crash_mine;
-int hos_crash_begin(void) {
-    if (crash_mine) return 0;
-    if (__atomic_exchange_n(&crash_reporting, 1, __ATOMIC_ACQ_REL)) {
-        os_atomic_inc(&crash_others);
-        for (;;) os_sleep_ns(1000000000);
-    }
-    crash_mine = 1;
-    return 1;
+/* the crash is at an address in no module */
+void hos_crash_explain(uintptr_t pc) {
+    if ((uint64_t)pc >> 32 == 0)   /* (the lifted BLR / BR call a code pointer as it is: no host function) */
+        hos_log("CRASH: the host jumped to %#llx, a code pointer that is no host function (a guest address: a code "
+                "pointer the lift did not translate where it was made); the guest lr below is the call's return",
+                (unsigned long long)pc);
 }
-
-void hos_crash_report(const char *what, uintptr_t pc) {
-    char name[OS_PATH_MAX] = "?";
-    if (pc) {
-        const uintptr_t mod = os_module_of((const void *)pc, name, sizeof name);
-        if (!mod) snprintf(name, sizeof name, "?");   /* (the offset is then the address itself) */
-        const char *base = strrchr(name, '/');
-        hos_log("CRASH: %s at %s+%#llx", what, base ? base + 1 : name, (unsigned long long)(pc - mod));
-        if (!mod && (uint64_t)pc >> 32 == 0)   /* (the lifted BLR / BR call a code pointer as it is: no host function) */
-            hos_log("CRASH: the host jumped to %#llx, a code pointer that is no host function (a guest address: a code "
-                    "pointer the lift did not translate where it was made); the guest lr below is the call's return",
-                    (unsigned long long)pc);
-    } else {
-        hos_log("CRASH: %s", what);
-    }
-    {   /* (runtime) the host stack as module+offset (the report's own frames first; ounce's crash.txt names them) */
-        void *pcs[48];
-        const int got = os_backtrace(pcs, 48);
-        char hb[2048];
-        int n = snprintf(hb, sizeof hb, "CRASH: host backtrace:");
-        for (int i = 0; i < got && n < (int)sizeof hb - 48; i++) {
-            char mn[OS_PATH_MAX] = "?";
-            const uintptr_t m = os_module_of(pcs[i], mn, sizeof mn);
-            const uint64_t off = (uint64_t)(uintptr_t)pcs[i] - (uint64_t)m;
-            if (!m) snprintf(mn, sizeof mn, "?");
-            const char *mb = strrchr(mn, '/');
-            n += snprintf(hb + n, sizeof hb - n, " %s+%#llx", mb ? mb + 1 : mn, (unsigned long long)off);
-        }
-        hos_log("%s", hb);
-    }
+void hos_crash_thread(void) {
     HosThread *self = hos_self();
     Ctx *c = hos_ctx();
     if (!c) hos_log("CRASH: thread %s, no guest state (a host thread)", self ? hos_thread_name(self) : "host");
@@ -104,28 +67,6 @@ void hos_crash_report(const char *what, uintptr_t pc) {
                         (unsigned long long)peek_guest(base + row + 16), (unsigned long long)peek_guest(base + row + 24));
         }
     }
-    hos_log("CRASH: end of the report (%d other threads crashed while it was written)",
-            (int)__atomic_load_n(&crash_others, __ATOMIC_ACQUIRE));
-    hos_log_flush();
-    void hos_hostcall_stats(void);
-    hos_hostcall_stats();   /* (hostcall.stats: the host calls made, and the last 256 of them) */
-}
-
-static int report_crash(const os_fault *f) {
-    if (!hos_crash_begin()) return OS_FAULT_PASS;
-    static const char *const kinds[] = {"?", "access violation", "illegal instruction", "division by zero", "trap",
-                                        "abort"};
-    char what[160];
-    const char *kind = kinds[f->kind >= 1 && f->kind <= 5 ? f->kind : 0];
-    if (f->kind == OS_FAULT_ACCESS)
-        snprintf(what, sizeof what, "%s (%s %#llx)", kind, f->write ? "write" : "read", (unsigned long long)f->addr);
-    else if (f->kind == OS_FAULT_ABORT)
-        snprintf(what, sizeof what, "abort (std::abort or abort() with no message before it: the host backtrace and "
-                 "crash.txt name the caller)");
-    else
-        snprintf(what, sizeof what, "%s", kind);
-    hos_crash_report(what, f->pc);
-    return OS_FAULT_PASS;
 }
 
 /* debug.crash=<kind>@<present>: a crash on purpose at that present, on the presenting thread (a game thread), for
@@ -180,7 +121,6 @@ void hos_backtrace(void) {
    runs that are stopped rather than exit (what a quiet game is doing) */
 static void stats_after(void *p) {
     os_sleep_ns((int64_t)((uint32_t)(uintptr_t)p * 1000) * 1000000);
-    void hos_hostcall_stats(void);
     hos_log("stats: after %u s", (unsigned)(uintptr_t)p);
     void hos_thread_dump(void);
     hos_thread_dump();
@@ -189,7 +129,7 @@ static void stats_after(void *p) {
 }
 
 void hos_commit_init(void) {
-    os_fault_set_last(report_crash);
+    hos_crash_install();
     const int after = (int)setting_int(SET_STATS_AFTER);
     if (after > 0) os_thread_release(os_thread_start(stats_after, (void *)(uintptr_t)after, 0, "stats after"));
 }

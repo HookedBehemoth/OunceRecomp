@@ -232,7 +232,9 @@ impl Guest {
 
 /// the report's own frames (the fault's handler, hos_fatal): left out of the frames shown
 fn machinery(f: &str) -> bool {
-    ["hos_crash_report", "report_crash", "host::(anonymous namespace)::OnSignal", "hos_fatal", "hos_fatal_lr", "(anonymous namespace)::Fatal", "__restore_rt"]
+    ["host::CaptureBacktrace", "host::(anonymous namespace)::LogBacktrace", "host::WriteCrashReport", "host::ReportCrash", "host::ReportFatal",
+     "host::Fatal", "host::(anonymous namespace)::OnSignal", "host::(anonymous namespace)::FaultHandlers", "hos_fatal", "hos_fatal_lr",
+     "(anonymous namespace)::Fatal", "__restore_rt"]
         .iter()
         .any(|m| f == *m || f.starts_with(&format!("{m}(")))
 }
@@ -412,7 +414,7 @@ mod tests {
         assert_eq!(bt, vec![("Ocarina of Time".into(), 0x10), ("libc.so.6".into(), 0x44e70), ("Ocarina of Time".into(), 0xa54f4bf)]);
         assert_eq!(tidy("/r/work/renderer/../../libs/src/a.cpp", "/r/"), "libs/src/a.cpp");
         assert_eq!(tidy("/usr/src/glibc/signal/../sysdeps/raise.c", "/r/"), "/usr/src/glibc/sysdeps/raise.c");
-        assert!(machinery("report_crash") && machinery("hos_fatal") && !machinery("engine::Fatal(char const*)"));
+        assert!(machinery("host::ReportCrash(host::Fault const&, unsigned long)") && machinery("hos_fatal") && !machinery("engine::Fatal(char const*)"));
     }
 
     #[test]

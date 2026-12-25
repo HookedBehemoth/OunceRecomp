@@ -386,7 +386,6 @@ libs/src/gsys/gsys_VfxLightRenderer.cpp	HasStartEvent
 libs/src/gsys/gsys_WaterVolumeItem.cpp	FreeWaterVolumeItem
 libs/src/gsys/gsys_WaterVolumeItem.cpp	ResetWaterVolumeItem
 libs/src/mem/mem_StandardAllocator.cpp	StandardAllocator::Dump
-libs/src/ounce/ounce_Log.cpp	log_flush
 libs/src/tera/tera_Residency.cpp	Visit
 libs/src/vfx/vfx_Curve.cpp	FunctionOf42
 libs/src/vfx/vfx_StripeRenderer.h	HasCalcEvent

@@ -21,7 +21,7 @@ static char last_log[512];
 /* (single-threaded here: the lock is only checked to be taken and given back in pairs) */
 void os_mutex_lock(os_mutex *m) { (void)m; CHECK(!locked); locked = 1; lock_calls++; }
 void os_mutex_unlock(os_mutex *m) { (void)m; CHECK(locked); locked = 0; }
-static void hos_log(const char *format, ...) {
+void hos_log(const char *format, ...) {
     va_list args;
     va_start(args, format);
     vsnprintf(last_log, sizeof last_log, format, args);

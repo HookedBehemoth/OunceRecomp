@@ -1,0 +1,125 @@
+#include "host/host_Crash.h"
+
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+
+#include "host/host_Clock.h"
+#include "host/host_Fault.h"
+#include "host/host_File.h"
+#include "host/host_Log.h"
+#include "host/host_Module.h"
+#include "host/host_Process.h"
+
+namespace host {
+
+namespace {
+
+constinit CrashSource s_Source{};
+constinit std::atomic<bool> s_IsReporting{false};
+constinit std::atomic<int> s_OtherCrashes{0};
+constinit thread_local bool t_IsReporter = false;
+
+/// An address as its module's file name and the offset in it ("?" and the address itself in no module)
+struct Place {
+    explicit Place(uintptr_t address) {
+        base = FindModule(reinterpret_cast<const void*>(address), path, sizeof(path));
+        if (base == 0) std::snprintf(path, sizeof(path), "?");
+        const char* pSlash = std::strrchr(path, '/');
+        pName = pSlash ? pSlash + 1 : path;
+        offset = static_cast<unsigned long long>(address - base);
+    }
+
+    char path[kPathMax] = "?";
+    const char* pName;
+    uintptr_t base;
+    unsigned long long offset;
+};
+
+void LogBacktrace() {   // (the report's own frames first)
+    constexpr int kFrames = 48;
+    void* frames[kFrames];
+    const int count = CaptureBacktrace(frames, kFrames);
+    char line[2048];
+    int length = std::snprintf(line, sizeof(line), "CRASH: host backtrace:");
+    for (int i = 0; i < count && length < static_cast<int>(sizeof(line)) - 48; ++i) {
+        const Place place(reinterpret_cast<uintptr_t>(frames[i]));
+        length += std::snprintf(line + length, sizeof(line) - static_cast<size_t>(length), " %s+%#llx", place.pName, place.offset);
+    }
+    Log("%s", line);
+}
+
+const char* GetName(FaultKind kind) {
+    switch (kind) {
+        case FaultKind::Access: return "access violation";
+        case FaultKind::IllegalInstruction: return "illegal instruction";
+        case FaultKind::DivideByZero: return "division by zero";
+        case FaultKind::Trap: return "trap";
+        case FaultKind::Abort: return "abort";
+    }
+    return "?";
+}
+
+}  // namespace
+
+/// The last fault handler: ounce debug stops here (ounce/builder/src/debug.rs)
+FaultAnswer ReportCrash(const Fault& fault, uintptr_t /*data*/) {
+    if (!BeginCrashReport()) return FaultAnswer::Pass;
+    char what[160];
+    if (fault.kind == FaultKind::Access) {
+        std::snprintf(what, sizeof(what), "%s (%s %#llx)", GetName(fault.kind), fault.isWrite ? "write" : "read",
+                      static_cast<unsigned long long>(fault.address));
+    } else if (fault.kind == FaultKind::Abort) {
+        std::snprintf(what, sizeof(what),
+                      "abort (std::abort or abort() with no message before it: the host backtrace and crash.txt name the caller)");
+    } else {
+        std::snprintf(what, sizeof(what), "%s", GetName(fault.kind));
+    }
+    WriteCrashReport(what, fault.pc);
+    return FaultAnswer::Pass;
+}
+
+void SetCrashSource(const CrashSource& source) { s_Source = source; }
+
+void InstallCrashReport() { SetLastFaultHandler(ReportCrash, 0); }
+
+bool BeginCrashReport() {
+    if (t_IsReporter) return false;
+    if (s_IsReporting.exchange(true, std::memory_order_acq_rel)) {
+        s_OtherCrashes.fetch_add(1, std::memory_order_seq_cst);
+        for (;;) SleepNs(1000000000);
+    }
+    t_IsReporter = true;
+    return true;
+}
+
+void WriteCrashReport(const char* pWhat, uintptr_t pc) {
+    if (pc != 0) {
+        const Place place(pc);
+        Log("CRASH: %s at %s+%#llx", pWhat, place.pName, place.offset);
+        if (place.base == 0 && s_Source.explainAddress) s_Source.explainAddress(pc);
+    } else {
+        Log("CRASH: %s", pWhat);
+    }
+    LogBacktrace();
+    if (s_Source.reportThread) s_Source.reportThread();
+    Log("CRASH: end of the report (%d other threads crashed while it was written)", s_OtherCrashes.load(std::memory_order_acquire));
+    FlushLog();
+    if (s_Source.afterReport) s_Source.afterReport();
+}
+
+void ReportFatal(const char* pWhy, const char* pDetail) {
+    if (!BeginCrashReport()) ExitProcess(3);
+    char head[160];
+    char line[1400];
+    FlushLog();
+    FormatLogHead(head, sizeof(head));
+    head[std::strlen(head) - 2] = 0;   // (its "] ")
+    std::snprintf(line, sizeof(line), "%s] FATAL: %s%s\n", head, pWhy, pDetail);
+    std::fputs(line, stderr);
+    std::fflush(stderr);
+    WriteCrashReport("fatal error (the FATAL: line above)", 0);
+    ExitProcess(3);
+}
+
+}  // namespace host

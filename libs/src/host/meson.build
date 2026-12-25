@@ -9,10 +9,14 @@ else
 endif
 
 host_sources = files(
+  'host_Crash.cpp',
   'host_Futex.cpp',
   'host_GamePath.cpp',
+  'host_Log.cpp',
+  'host_LogApi.cpp',
   'host_Mutex.cpp',
   'host_OsApi.cpp',
+  'host_Settings.cpp',
   'host_Thread.cpp',
 )
 foreach part : ['Clock', 'Fault', 'Fiber', 'File', 'Futex', 'Memory', 'Module', 'PageWatch', 'Process', 'SystemError', 'Thread']

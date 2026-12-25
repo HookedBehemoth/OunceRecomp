@@ -52,8 +52,6 @@ extern "C" uint64_t hos_ticks(void) {
     return (uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec) - s_Base) / 32;
 }
 
-/// the settings (libs/src/host/settings.c in the game): the tests run with none given, each its default of 0 (debug.rand off)
-extern "C" int64_t setting_int(int) { return 0; }
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
 

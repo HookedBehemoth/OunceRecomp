@@ -142,7 +142,7 @@ fn strict_stops_and_logs() {
     assert!(s.sources["vk_present.cpp"].contains("strict_present(n)"));
 }
 
-/// The settings have one reader (libs/src/host/settings.c): no getenv in the runtime, the renderer or the game patches but the
+/// The settings have one reader (libs/src/host/host_Settings.cpp): no getenv in the runtime, the renderer or the game patches but the
 /// system's and the libraries' own variables (XDG_*, HOME, SDL_*, the Vulkan loader's), and strict is a setting.
 #[test]
 fn settings_one_reader() {
@@ -165,9 +165,6 @@ fn settings_one_reader() {
     }
     for f in &files {
         let rel = f.strip_prefix(root()).unwrap().display().to_string();
-        if rel == "libs/src/host/settings.c" {
-            continue;
-        }
         let text = std::fs::read_to_string(f).unwrap();
         for m in getenv.captures_iter(&text) {
             let name = &m[2];

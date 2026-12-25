@@ -392,7 +392,7 @@ fn record_settings(text: &str) -> Result<(Vec<(String, String)>, Vec<String>), S
     Ok((out, notes))
 }
 
-/// The effective settings of a run from its log (libs/src/host/settings.c settings_report: "settings: <key> = <value> (the
+/// The effective settings of a run from its log (libs/src/host/host_Settings.cpp Settings::Report: "settings: <key> = <value> (the
 /// options file)" or "(--set)"), but a run's own (own_setting); its frame's size at the start as window_size and each
 /// later size as debug.resize at its present (games/oot/patches/oot_probes.c: "[hos <s> p<present> ...] frame: <w>x<h>,")
 fn like_settings(log: &str) -> Vec<(String, String)> {

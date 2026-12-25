@@ -9,7 +9,7 @@
 #define VK_XBUTTON1 0x05
 #define VK_XBUTTON2 0x06
 void os_once_run(os_once *o, void (*fn)(void *), void *arg) { if (!o->state) { o->state = 3; fn(arg); } }
-static void hos_log(const char *f, ...) { (void)f; }
+void hos_log(const char *f, ...) { (void)f; }
 static int held[256];
 static int key(int vk) { return held[vk & 255]; }
 @CODE@

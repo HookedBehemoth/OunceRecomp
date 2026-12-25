@@ -1,5 +1,5 @@
-/* libs' host for the C that is left (runtime/, games/oot/patches, renderer/): the PC's threads, files, clocks and
-   memory, each a call of the C++ in host/host_*.h, which says what it does. A declaration goes when its last
+/* libs' host for the C that is left (runtime/, games/oot/patches, renderer/): the PC's threads, files, clocks,
+   memory and the log, each a call of the C++ in host/host_*.h, which says what it does. A declaration goes when its last
    caller is C++; new code takes the C++.
 
    Conventions:
@@ -144,7 +144,6 @@ typedef struct { int kind, write; uintptr_t addr, pc; } os_fault;   /* (addr, wr
 enum { OS_FAULT_PASS = 0, OS_FAULT_RESUME = 1 };   /* a handler's answer: not mine / handled, run on */
 typedef int (*os_fault_fn)(const os_fault *f);
 void os_fault_add(os_fault_fn fn, bool first);   /* asked in order, first ones first */
-void os_fault_set_last(os_fault_fn fn);          /* asked when no handler resumed (a crash report) */
 /* From a handler that resumes an access fault: the faulting instruction runs once more as a single step, then done(arg)
    is called on that thread (in the signal / exception context: async-signal-safe work only). false: no single step
    here (only Linux on x86-64) */
@@ -241,6 +240,18 @@ long os_mem_written(void *base, size_t size, uint64_t (*runs)[2], size_t max);
    faults instead of userfaultfd), with budget (when not 0) writable pages before a fault opens a 64-page block.
    OS_EINVAL once the watch is in use, or where the OS has no fallback (Windows). */
 int os_mem_watch_test_fallback(size_t budget);
+
+/* ---- the log (host_Log.h) -------------------------------------------------------------------------------------------- */
+void hos_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void hos_log_line(const char *line);
+void hos_log_flush(void);
+double hos_log_seconds(void);   /* since the process started */
+
+/* ---- the crash report (host_Crash.h) ----------------------------------------------------------------------------------- */
+/* A fault that no handler takes, and abort(), write a report */
+void hos_crash_install(void);
+int hos_crash_begin(void);
+void hos_crash_report(const char *what, uintptr_t pc);
 
 #ifdef __cplusplus
 }

@@ -6,7 +6,7 @@
    then the module's constructors), then nninitStartup and nnMain.
 
    Usage: <the game's exe> [image.bin] [--romfs <dir>] [--user <dir>] [--options <file>] [--set <key>=<value>]...
-   (the settings: libs/src/host/settings.c) */
+   (the settings: libs/include/ounce/ounce_Settings.h) */
 #include "hos.h"
 #include "game_hooks.h"
 #include "vk_api.h"
@@ -388,6 +388,7 @@ static void game_thread(void *p) {
 int main(int argc, char **argv) {
     int hos_display_init(void);
     void hos_display_loop(void);
+    hos_host_start();
     argv = os_args(&argc, argv);
     char **const args = (char **)calloc((size_t)argc + 1, sizeof *args);   /* (as given: settings_init takes some out) */
     if (args) memcpy(args, argv, (size_t)argc * sizeof *args);

@@ -7,7 +7,7 @@ it.
 ## How settings are given
 
 Every setting is a typed key in one table (`libs/include/ounce/ounce_Settings.h`): a bool, an int, a float, an enum (one of named
-choices) or a string, with its default and its range or choices. `libs/src/host/settings.c` is their one reader and writer;
+choices) or a string, with its default and its range or choices. `libs/src/host/host_Settings.cpp` is their one reader and writer, which knows none of them;
 the runtime, the renderer and the game patches ask it through `setting_bool`, `setting_int` and their siblings, and
 nothing reads the environment for a setting.
 

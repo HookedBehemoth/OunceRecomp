@@ -1,5 +1,5 @@
-/* The settings of the runtime, the renderer and the game patches: one table of typed keys (libs/src/host/settings.c is the store,
-   its one reader and writer; docs/switches.md says how they are given).
+/* The settings of the runtime, the renderer and the game patches: one table of typed keys (libs/include/host/host_Settings.h is the store,
+   its one reader and writer, ounce_SettingKeys.h the keys for C++; docs/switches.md says how they are given).
 
    A user setting is kept in the options file (ounce_options.ini beside the game, or the file --options names) and the game's
    Options screen may show it; a change from there is written back. A dev setting is given only on the command line
@@ -283,7 +283,7 @@ typedef enum {
     SET_COUNT
 } setting_id;
 
-/* (libs/src/host/settings.c; the renderer reaches them through its host table) */
+/* (libs/src/ounce/ounce_Settings.cpp; the renderer reaches them through its host table) */
 int setting_bool(setting_id id);
 int64_t setting_int(setting_id id);   /* (an int, an enum's index, a bool) */
 double setting_float(setting_id id);

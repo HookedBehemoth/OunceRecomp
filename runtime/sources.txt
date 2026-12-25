@@ -1,6 +1,5 @@
 # The runtime's C files, relative to this folder, in the link's order. ounce build compiles them with the game's
 # patch files (its game.toml's `patches`), and the lift's patch scan reads both.
-../libs/src/host/settings.c
 bench.c
 scenario.c
 game_hooks.c
