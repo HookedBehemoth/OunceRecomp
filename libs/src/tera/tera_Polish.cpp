@@ -42,7 +42,7 @@ agl::TextureFormat GetDecodedFormat(agl::TextureFormat format) {
     case TextureFormat::BC5_Unorm: return TextureFormat::R8_G8_Unorm;
     case TextureFormat::BC5_Snorm: return TextureFormat::R8_G8_Snorm;
     case TextureFormat::BC6_Ufloat: return TextureFormat::R16_G16_B16_A16_Float;
-    case TextureFormat::BC6_Sfloat: return TextureFormat::R16_G16_B16_A16_Snorm;
+    case TextureFormat::BC6_Sfloat: return TextureFormat::R32_G32_B32_A32_Float;
     default:
         return ((static_cast<u32>(format) - static_cast<u32>(TextureFormat::FirstCompressed)) & 1u) != 0
                    ? TextureFormat::R8_G8_B8_A8_UnormSrgb
@@ -61,7 +61,7 @@ agl::TextureFormat GetTemporaryFormat(agl::TextureFormat format) {
     case TextureFormat::BC5_Unorm: return TextureFormat::R8_G8_Unorm;
     case TextureFormat::BC5_Snorm: return TextureFormat::R8_G8_Snorm;
     case TextureFormat::BC6_Ufloat: return TextureFormat::R16_G16_B16_A16_Float;
-    case TextureFormat::BC6_Sfloat: return TextureFormat::R16_G16_B16_A16_Snorm;
+    case TextureFormat::BC6_Sfloat: return TextureFormat::R32_G32_B32_A32_Float;
     default: return format;
     }
 }

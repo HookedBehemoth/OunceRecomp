@@ -95,8 +95,8 @@ What the game still owns of them, and where libs stands.
   a shader's set-up (`gfx_shader_initialize`) is libs' (`gfx_Shader.cpp`). The files stay the game's.
 - **Textures.** libs has names, requests, retries and rollback (`agl_Tex*.cpp`), no load. The texture heap's contents
   (loads, compaction, replacements, aliases, CPU-made tables) are the game's: `texdata_create`, `texdata_destroy`,
-  `texdata_frame_update`; game logic asks through `texres_request`. The patches `assets.c`, `texdata.c`,
-  `tex_dedup.c` and `tex_cpu.c` feed our texture store, and their work is to move into libs. Test: Market,
+  `texdata_frame_update`; game logic asks through `texres_request`. The patches `assets.c`, `texdata.c` and
+  `tex_dedup.c` feed our texture store, and their work is to move into libs. Test: Market,
   fast travel, the texture budget, `debug.nodata`.
 
 ## Still engine code

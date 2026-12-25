@@ -343,6 +343,8 @@ struct TextureData {
     GUEST_REPLACE(desc_reregister) void Reregister(const NvnTextureViewObject* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
+    /// The memory as the CPU sees it: null without a block, its pool or the pool's mapping (inlined in the game)
+    u8* GetCpuAddress() const;
     /// The CPU's cache of a range of the memory (from its start), and of all the second memory, made stale, where their
     /// pools are CPU-cached: what the CPU reads next comes from the memory
     GUEST_REPLACE(texture_cpu_invalidate) void InvalidateCpuCache(u64 offset, u64 size) const;

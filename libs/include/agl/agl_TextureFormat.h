@@ -26,7 +26,7 @@ enum class TextureFormat : u8 {
     R32_G32_Float = 0x27,
     R16_G16_B16_A16_Unorm = 0x28,
     R16_G16_B16_A16_Float = 0x2c,
-    R16_G16_B16_A16_Snorm = 0x2f,
+    R32_G32_B32_A32_Float = 0x2f,
     FirstCompressed = 0x30,
     BC1_Unorm = 0x30,
     BC1_UnormSrgb = 0x31,

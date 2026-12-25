@@ -1,10 +1,16 @@
 // The lens flares: how much of each light can be seen, and the shapes drawn over the picture.
 #include "gsys/gsys_LensFlare.h"
 
+#include <cstring>
+#include <new>
+
 #include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneDispatch.h"
+#include "ounce/ounce_Texels.h"
 
 namespace gsys {
 
@@ -36,7 +42,87 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
     agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 }
 
+/// A texel of four floats, linear or not, in memory of its own of the heap
+agl::TextureData* NewTexel(agl::GPUMemAddress& memory, agl::DynamicTextureShapeFlag flags, agl::detail::MemoryAttribute attribute, sead::Heap* pHeap) {
+    auto* pTexture = new (engine::heap_alloc(sizeof(agl::TextureData), pHeap, 8)) agl::TextureData;
+    pTexture->format = agl::TextureFormat::R32_G32_B32_A32_Float;
+    pTexture->SetUpShape(agl::DynamicTextureShape::Type_2d, 1, 1, 1, 1, flags, 0);
+    memory = agl::NewGPUMemBlock(agl::MakeBlockDesc(pTexture->shape, attribute, pHeap));
+    pTexture->Place(memory, 0);
+    return pTexture;
+}
+
 }  // namespace
+
+void LensFlareOcclusion::View::MakeDrawnTexture(Result& result, sead::Heap* pHeap) {
+    result.pDrawn = NewTexel(result.drawnMemory, agl::DynamicTextureShapeFlag::None, agl::detail::MemoryAttribute::Compressible, pHeap);
+}
+
+void LensFlareOcclusion::View::MakeShownTexture(Result& result, sead::Heap* pHeap) {
+    result.pShown = NewTexel(result.shownMemory, agl::DynamicTextureShapeFlag::Linear, agl::detail::MemoryAttribute::CpuCached, pHeap);
+    std::memset(result.pShown->GetCpuAddress(), 0, result.pShown->shape.size);
+    ounce::HandOverWrittenStorage(*result.pShown);   // DEVIATION(texture-storage-handed-over)
+    OUNCE_DEVIATION(texture-storage-handed-over);
+    result.pShown->FlushCpuCache(0, result.pShown->shape.size);
+}
+
+void LensFlareOcclusion::View::Initialize(const agl::UniformBlock* pFirstBlock, sead::Heap* pHeap) {
+    using MemberType = agl::UniformBlockMemberType;
+    constexpr u32 kFloatMemberCount = 12;
+    constexpr u32 kMemberCount = 4 + kFloatMemberCount;
+    constexpr s32 kCopies = 2;
+    std::memset(cleared154, 0, sizeof(cleared154));
+    if (pFirstBlock == nullptr) {
+        block.DeclareOfGame(kMemberCount, pHeap);
+        block.AddMemberOfGame(MemberType::Vec4, 3);
+        block.AddMemberOfGame(MemberType::Vec4, 3);
+        block.AddMemberOfGame(MemberType::Vec4, 4);
+        block.AddMemberOfGame(MemberType::Vec4, 1);
+        for (u32 i = 0; i < kFloatMemberCount; ++i) block.AddMemberOfGame(MemberType::Float, 1);
+    } else {
+        block.ShareLayout(*pFirstBlock);
+    }
+    block.AllocateMemoryOfGame(pHeap, kCopies, 1);
+
+    depth.SetBorderColor(1.0f);
+    depth.SetWrap(agl::SamplerWrap::ClampToBorder);
+    depth.SetFilter(agl::SamplerFilter::Nearest, agl::SamplerFilter::Nearest, agl::SamplerMipFilter::None);
+
+    for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) buffer.SetRenderTargetColor(i, nullptr);
+    buffer.SetRenderTargetDepth(nullptr);
+    AllocateResults(resultCount, pHeap);
+    for (s32 i = 0; i < resultCount; ++i) MakeDrawnTexture(pResults[i], pHeap);
+    for (s32 i = 0; i < resultCount; ++i) {
+        Result& result = pResults[i];
+        MakeShownTexture(result, pHeap);
+        result.sampler.Show(*result.pShown);
+        result.sampler.SetFilter(agl::SamplerFilter::Nearest, agl::SamplerFilter::Nearest, agl::SamplerMipFilter::Nearest);
+        result.sampler.SetWrap(agl::SamplerWrap::Repeat);
+        const agl::TextureData& drawn = result.drawnMemory.pPool != nullptr ? *result.pDrawn : *result.pShown;
+        result.target.Show(drawn, result.target.level, result.target.layer);
+        buffer.SetRenderTargetColor(i, &result.target);
+    }
+
+    // the buffer as large as its first target, the viewport as large as the buffer
+    const agl::RenderTarget& target = *buffer.GetRenderTargetColor(0);
+    const f32 width = static_cast<f32>(target.texture.shape.GetLevelWidth(target.level));
+    const f32 height = static_cast<f32>(target.texture.shape.GetLevelHeight(target.level));
+    buffer.SetVirtualSize(width, height);
+    buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
+    const agl::ViewportBounds bounds = agl::CalcViewportBounds(width, height, viewport.bounds.mode);
+    viewport.bounds.x0 = bounds.x0;
+    viewport.bounds.y0 = bounds.y0;
+    viewport.bounds.x1 = bounds.x1;
+    viewport.bounds.y1 = bounds.y1;
+}
+
+void LensFlareOcclusion::Initialize(u32 newViewCount, sead::Heap* pHeap) {
+    constexpr f32 kPi = 3.14159274f;
+    AllocateViews(viewCount, newViewCount, pHeap);
+    for (u32 i = 0; i < viewCount; ++i) pViews[i].Initialize(i == 0 ? nullptr : &pViews[0].block, pHeap);
+    points.Initialize(pointAngle * kPi, pHeap);
+    points.Write(pointAngle * kPi, pointCount, pointTurns);
+}
 
 void LensFlareOcclusion::WriteBlock(u32 viewIndex) {
     if ((flags & Flag_On) == 0) return;
@@ -77,23 +163,21 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     view.depth.Show(depth);
     f32 border = (view.flags & View::Flag_DepthIsReversed) != 0 ? 0.0f : 1.0f;
     if ((flags & Flag_OtherBorder) != 0) border = 1.0f - border;
-    constexpr u32 kDirty_Border = 1u << 5;
-    view.depth.dirty |= kDirty_Border;
-    for (f32& value : view.depth.desc.borderColor) value = border;
+    view.depth.SetBorderColor(border);
 
     agl::record::SetViewport(view.viewport, holder, view.buffer);
     const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::OcclusionRenderer).GetVariation(flags >> 2 & 3u);
     agl::record::BindProgram(program, holder);
     BindBlock(holder, program, view.block);
     agl::record::BindTexture(program, holder, 0, AsSampler(view.depth));
-    agl::record::BindVertexStates(vertices, holder);
-    agl::record::BindVertexBuffers(vertices, holder);
-    agl::record::DrawIndices(points, holder, points.primitive, 1);
+    agl::record::BindVertexStates(points.vertices, holder);
+    agl::record::BindVertexBuffers(points.vertices, holder);
+    agl::record::DrawIndices(points.indices, holder, points.indices.primitive, 1);
     agl::record::PopTarget(holder);
 
     agl::record::Barrier(holder, kTargetWrites);
     for (s32 i = 0; i < view.resultCount; ++i) {
-        CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(view.pResults[i].drawn), holder, *view.pResults[i].pShown);
+        CopyTexture(view.pResults[i].target.texture, holder, *view.pResults[i].pShown);
     }
 }
 

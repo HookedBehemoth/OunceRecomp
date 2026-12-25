@@ -19,6 +19,18 @@ s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc
 /// Gives up a sampler's id
 GUEST_REPLACE(sampler_release) void ReleaseSampler(s16& samplerId);
 
+/// TextureSamplerData::dirty: what of the sampler is registered again
+enum class SamplerDirtyFlag : u32 {
+    None = 0,
+    Texture = 1u << 0,
+    Wrap = 1u << 1,
+    Filter = 1u << 2,
+    Lod = 1u << 3,
+    Compare = 1u << 4,
+    BorderColor = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(SamplerDirtyFlag)
+
 /// agl::TextureSampler
 struct TextureSamplerData : TextureData {
     static constexpr u32 Dirty_Texture = 1u << 0;
@@ -64,6 +76,12 @@ struct TextureSamplerData : TextureData {
         desc.wrap[2] = wrap;
         dirty |= Dirty_Wrap;
     }
+    void SetWrap(SamplerWrap wrap) { SetWrap(nn::util::ToUnderlying(wrap)); }
+    /// Every component of the border colour
+    void SetBorderColor(f32 value) {
+        for (f32& component : desc.borderColor) component = value;
+        dirty |= nn::util::ToUnderlying(SamplerDirtyFlag::BorderColor);
+    }
     void SetLod(f32 min, f32 max, f32 bias) {
         desc.minLod = min;
         desc.maxLod = max;
@@ -89,6 +107,9 @@ struct TextureSamplerData : TextureData {
         desc.magFilter = mag;
         desc.mipFilter = mip;
         dirty |= Dirty_Filter;
+    }
+    void SetFilter(SamplerFilter min, SamplerFilter mag, SamplerMipFilter mip) {
+        SetFilter(nn::util::ToUnderlying(min), nn::util::ToUnderlying(mag), nn::util::ToUnderlying(mip));
     }
 };
 using TextureSampler = TextureSamplerData;

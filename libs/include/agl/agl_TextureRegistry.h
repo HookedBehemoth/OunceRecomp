@@ -15,6 +15,8 @@ nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape);
 GUEST_REPLACE(desc_texture_slot_c) void FillTextureBuilder(const DynamicTextureShape& shape, NvnTextureBuilderObject* pBuilder);
 /// The memory a texture of the description needs, and its stride (texdata_init_from_desc_b)
 GUEST_REPLACE(texdata_init_from_desc_b) void MeasureTexture(DynamicTextureShape& shape);
+/// What a block of the texture's memory is asked for with, of the attribute, from the heap
+GPUMemBlockDesc MakeBlockDesc(const DynamicTextureShape& shape, detail::MemoryAttribute attribute, sead::Heap* pHeap);
 
 /// An unused handle with an object: the one of the id, a new one for -1. Null: none is left (desc_texture_slot_b)
 GUEST_REPLACE(desc_texture_slot_b) TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id);

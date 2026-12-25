@@ -198,6 +198,16 @@ enum class LocationMode : u8 {
 
 constexpr u32 kUniformBlockAlignment = 0x100;
 
+/// UniformBlockMember::type
+enum class UniformBlockMemberType : u8 {
+    Uint = 1,
+    Int = 2,
+    Float = 3,
+    Vec3 = 7,
+    Vec4 = 8,
+    Raw = 0x14,   // words, an element's size and alignment given
+};
+
 // A member of a uniform / storage block's layout (12 bytes): its byte offset in a copy and its type
 struct UniformBlockMember {
     u32 count = 0;          // +0x00: the member's array elements
@@ -318,6 +328,8 @@ public:
     /// The engine's own: the layout's next member of the type, the count of elements; a raw array's (type 0x14) element
     /// size and alignment in bytes, the other types' from the type's table
     GUEST_CALL(ubo_object_add_member) void AddMemberOfGame(u8 type, u32 count, u64 rawElementSize, u64 rawAlignment);
+    /// The same of a type with a size of its own
+    void AddMemberOfGame(UniformBlockMemberType type, u32 count) { AddMemberOfGame(nn::util::ToUnderlying(type), count, 0, 1); }
     /// The engine's own: the copies' memory from the heap's GPU memory (its alignment, kind and name by the block's own
     /// virtual functions), every block's, libs' and the game's
     GUEST_CALL(ubo_object_pool_alloc) void AllocateMemoryOfGame(sead::Heap* pHeap, s32 copies, s32 elements);

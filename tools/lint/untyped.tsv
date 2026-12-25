@@ -181,7 +181,7 @@ libs/include/nvn/nvn_ProcList.h	0	8	0
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0
-libs/include/ounce/ounce_Texels.h	0	2	0
+libs/include/ounce/ounce_Texels.h	0	1	0
 libs/include/ounce/ounce_TexturePlaces.h	0	6	0
 libs/include/ounce/ounce_TransientPool.h	0	2	0
 libs/include/ounce/ounce_Upscale.h	0	2	0
@@ -251,9 +251,9 @@ libs/src/agl/agl_TextureDataInitializer.cpp	1	1	0
 libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
-libs/src/agl/agl_TextureRegistry.cpp	0	1	8
+libs/src/agl/agl_TextureRegistry.cpp	1	1	8
 libs/src/agl/agl_TextureRequest.cpp	1	0	0
-libs/src/agl/agl_TextureSampling.cpp	1	1	0
+libs/src/agl/agl_TextureSampling.cpp	0	1	0
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0
 libs/src/agl/agl_TextureTexels.cpp	0	5	0
 libs/src/agl/agl_UniformBlock.cpp	2	0	0
@@ -339,7 +339,7 @@ libs/src/gsys/gsys_HeightMap.cpp	5	0	0
 libs/src/gsys/gsys_JobRecord.cpp	37	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	4	0	56
-libs/src/gsys/gsys_LensFlare.cpp	29	0	5
+libs/src/gsys/gsys_LensFlare.cpp	29	0	4
 libs/src/gsys/gsys_LightElements.cpp	2	0	0
 libs/src/gsys/gsys_LightExposure.cpp	1	1	0
 libs/src/gsys/gsys_LightPrepass.cpp	1	0	0
@@ -460,7 +460,7 @@ libs/src/os/os_Once.cpp	0	2	0
 libs/src/os/os_ReaderWriterLock.cpp	0	4	0
 libs/src/ounce/ounce_Diagnostics.cpp	0	2	0
 libs/src/ounce/ounce_FrameWhole.cpp	0	1	0
-libs/src/ounce/ounce_NvnTexels.cpp	0	5	0
+libs/src/ounce/ounce_NvnTexels.cpp	0	4	0
 libs/src/ounce/ounce_Passes.cpp	0	2	0
 libs/src/ounce/ounce_TexturePlaces.cpp	0	6	0
 libs/src/ounce/ounce_TransientPool.cpp	0	2	0

@@ -207,6 +207,12 @@ u32 TextureData::GetHeight() const {
     return nn::util::Max<u32>(shape.height, least);
 }
 
+u8* TextureData::GetCpuAddress() const {
+    const detail::MemoryPool* pPool = memory.pBlock != nullptr ? memory.pBlock->GetMemoryPool() : nullptr;
+    u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
+    return pBase != nullptr ? pBase + memory.offset : nullptr;
+}
+
 // (the second memory through a copy of its place, as the game passes it)
 void TextureData::InvalidateCpuCache(u64 offset, u64 size) const {
     detail::InvalidateCpuCache(memory.pPool, memory.offset + offset, size);
@@ -287,6 +293,16 @@ void MeasureTexture(DynamicTextureShape& shape) {
     shape.size = size;
     shape.alignment = static_cast<s32>(align);
     if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Linear)) shape.stride = static_cast<u16>(GetLinearStride(shape));
+}
+
+GPUMemBlockDesc MakeBlockDesc(const DynamicTextureShape& shape, detail::MemoryAttribute attribute, sead::Heap* pHeap) {
+    GPUMemBlockDesc desc;
+    desc.size = shape.size;
+    desc.pHeap = pHeap;
+    desc.alignment = static_cast<u32>(shape.alignment);
+    desc.kind = nn::util::ToUnderlying(attribute);
+    desc.pName = engine::pUnknownName;
+    return desc;
 }
 
 void LogTextureObjects(RenderManager& manager, bool isFiltered) {

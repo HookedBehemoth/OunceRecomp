@@ -13,4 +13,10 @@ namespace agl::utl {
 GUEST_REPLACE(texdata_init_jpg) void InitializeTextureFromJpg(TextureData& texture, sead::Heap* pHeap, const void* pData, u64 size,
                                                              bool isConverted, sead::Heap* pWorkHeap, bool isSrgb);
 
+/// A 2D texture of the format with memory of its own from the heap, at least so aligned; one of several levels has its
+/// second memory after the first. isLinear, or the shape's flag, asks for memory the CPU caches. isCleared: the texels are 0.
+/// False when there was no memory (texdata_create_2d)
+GUEST_REPLACE(texdata_create_2d) bool CreateTexture2D(TextureData& texture, sead::Heap* pHeap, u32 alignment, TextureFormat format, u16 width,
+                                                     u16 height, s32 levels, DynamicTextureShapeFlag flags, bool isCleared, bool isLinear);
+
 }  // namespace agl::utl

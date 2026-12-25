@@ -169,8 +169,8 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `sky_lut_copy` 0x80846070 | sky tables' texels from the file | write | per scene load | libs | `gsys::CopySkyTables` hands the three parts to the host's images (`ounce::HandOverStorageTexels`) | 159 |
 | `f_8086ee30` | a texture's bytes (f_8086ee30, "countup") | write | not traced | game | trace it | 175 |
 | `f_8093b340` | a texture with data (f_8093b340) | write | once (sky tables) | game | port | 345 |
-| `tera_unit_textures_init` 0x8093e7c0 | 1x1 terrain textures cleared by the CPU | write | once | game, with a patch | tex_cpu.c replaces the fill | 260 |
-| `rgba32f_targets_init` 0x80c553b0 | 1x1 targets cleared by the CPU | write | once | game, with a patch | tex_cpu.c replaces the fill | 396 |
+| `texdata_create_2d` 0x8093e7c0 | a 2D texture of its own memory, cleared by the CPU (1x1 terrain textures) | write | once | libs | `agl::utl::CreateTexture2D`; the zeros also go to the host's image (`ounce::HandOverWrittenStorage`) | 260 |
+| `lens_flare_occlusion_init` 0x80c553b0 | the lens flares' 1x1 results cleared by the CPU | write | once | libs | `gsys::LensFlareOcclusion::Initialize`, the same | 396 |
 | `texdata_water_volume_dummy` 0x80c5f1e0 | water volume's dummy texture | write | once | game | port | 252 |
 | `f_80ddecc0` | star data (f_80ddecc0) | write | once | game | port | 335 |
 | `movie_renderer_copy_frame` 0x83b82250 | movie frame copied into textures | GPU copy | every movie frame | game | movie player: port last | 121 |

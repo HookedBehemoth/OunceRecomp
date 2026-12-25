@@ -544,6 +544,14 @@ inline GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc) {
     return GPUMemAddress(result.offset, result.poolSerial, result.pPool, result.pBlock);
 }
 
+/// A new block of a texture's memory and its place, cleared when there was no memory, the block then given back
+/// (texdata_block_alloc)
+GUEST_CALL(texdata_block_alloc) NewGPUMemBlockResult NewTextureBlockOfGame(const GPUMemBlockDesc& desc);
+inline GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc) {
+    const NewGPUMemBlockResult result = NewTextureBlockOfGame(desc);
+    return GPUMemAddress(result.offset, result.poolSerial, result.pPool, result.pBlock);
+}
+
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;
     if (pHeap == nullptr) return 0;
