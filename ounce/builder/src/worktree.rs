@@ -57,13 +57,21 @@ fn add(main: &Path, name: &str, base: Option<&str>) {
     println!("{} (branch wt/{name}, from {base})", dir.display());
 }
 
-/// `meson setup build/zoo` in the checkout at root, with the SDL the builder links: the system's may have no headers
+/// `meson setup build/zoo` in the checkout at root, with the SDL the builder links, as the system's may have no headers, and
+/// its FFmpeg for the video decoders' test
 pub fn zoo_setup(root: &Path) -> Command {
     let mut c = Command::new("meson");
     c.current_dir(root).args(["setup", "build/zoo", "--native-file", "libs/src/vk/meson/clang.ini"]);
     // (the reference checkout of an older commit may not know the option)
-    if std::fs::read_to_string(root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
+    let options = std::fs::read_to_string(root.join("meson.options")).unwrap_or_default();
+    if options.contains("'sdl_headers'") {
         c.arg(format!("-Dsdl_headers={}", sdl(root).display()));
+    }
+    #[cfg(not(windows))]
+    if options.contains("'ffmpeg_headers'") {
+        let cache = crate::config().cache_dir();
+        let jobs = std::thread::available_parallelism().map_or(1, |n| n.get());
+        c.arg(format!("-Dffmpeg_headers={}", crate::ffmpeg::find(root, &cache, jobs, &crate::sysroot::find(root, &cache)).display()));
     }
     c
 }

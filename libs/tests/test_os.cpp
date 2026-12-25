@@ -667,11 +667,11 @@ void TestVideoFences() {
     sdk::RequestSyncPointEvent(&events[2], third);
     NN_TEST_CHECK(TryWaitSystemEvent(&events[0].event) && sdk::TryWaitSyncPointEvent(&events[0]));
     NN_TEST_CHECK(!sdk::TryWaitSyncPointEvent(&events[1]) && TryWaitAny(&multiWait) == nullptr);
-    fences.Reach(second);   // (the first with it)
-    NN_TEST_CHECK(nn::gs::TryWaitNativeSync(first) && nn::gs::TryWaitNativeSync(second) && !nn::gs::TryWaitNativeSync(third));
+    fences.Reach(second);   // (another decoder's: the first stays)
+    NN_TEST_CHECK(!nn::gs::TryWaitNativeSync(first) && nn::gs::TryWaitNativeSync(second) && !nn::gs::TryWaitNativeSync(third));
     NN_TEST_CHECK(WaitAny(&multiWait) == &holder && sdk::TryWaitSyncPointEvent(&events[1]) && !TryWaitSystemEvent(&events[2].event));
     sdk::CancelSyncPointEvent(&events[2]);
-    fences.Reach(third);
+    fences.Reach(third), fences.Reach(first);
     NN_TEST_CHECK(sdk::TryWaitSyncPointEvent(&events[2]) && !TryWaitSystemEvent(&events[2].event));
     sdk::RequestSyncPointEvent(&events[2], third);
     NN_TEST_CHECK(TryWaitSystemEvent(&events[2].event));

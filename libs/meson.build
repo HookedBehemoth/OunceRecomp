@@ -632,6 +632,37 @@ foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 
   endforeach
 endforeach
 
+# (nn::codec with what the executable links: the bundled FFmpeg, and libopus as the builder compiles it, host.rs)
+if get_option('ffmpeg_headers') != ''
+  opus_sources = []
+  foreach source : import('fs').read('../third_party/opus/sources.txt').split()
+    opus_sources += '../third_party/opus' / source
+  endforeach
+  opus_includes = []
+  foreach folder : ['include', 'celt', 'silk', 'silk/float', 'src']
+    opus_includes += include_directories('../third_party/opus' / folder)
+  endforeach
+  opus_lib = static_library('opus_test', opus_sources,
+    c_args: target_args + ['-w', '-DOPUS_BUILD', '-DUSE_ALLOCA', '-DHAVE_LRINTF', '-DHAVE_LRINT'],
+    include_directories: opus_includes,
+    implicit_include_directories: false,
+    build_by_default: false)
+  ffmpeg_libs = []
+  foreach lib : ['avcodec', 'dav1d', 'swscale', 'avutil']
+    ffmpeg_libs += get_option('ffmpeg_headers') / 'lib' / 'lib' + lib + '.a'
+  endforeach
+  test('test_codec',
+    executable('libs_test_codec', ['tests/test_codec.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
+      cpp_args: nn_cpp_args,
+      link_args: cxx_link_args + ['-Wl,--gc-sections'] + ffmpeg_libs + ['-lm'],
+      link_with: opus_lib,
+      include_directories: [renderer_api_inc] + codec_inc,
+      dependencies: nn_dep,
+      implicit_include_directories: false,
+      build_by_default: false),
+    suite: 'libs')
+endif
+
 # (a crash report whose locks are taken: the loader's by a library whose constructor does not return)
 crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
   cpp_args: host_cpp_args,
