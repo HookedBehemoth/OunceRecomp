@@ -199,4 +199,4 @@ sleeps 20 us between looks notices the end sooner. Measured on TOTK: no change.
 
 **Why parked.** No measured gain.
 
-**To rebuild.** A row at the sleeping call that should wake sooner, as `hos_oot_calc_sleep` does for the calc runner.
+**To rebuild.** A row at the sleeping call that should wake sooner, as `hos_oot_banc_sleep` stands at one.

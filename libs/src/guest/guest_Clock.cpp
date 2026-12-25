@@ -7,6 +7,7 @@
 
 #include "guest_Lifted.h"
 #include "host/host_Clock.h"
+#include "host/host_Futex.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
 #include "ounce/ounce_SettingKeys.h"
@@ -115,9 +116,9 @@ uint64_t GetTick(ReturnAddress caller) {
 
 void SleepThread(int64_t ns, ReturnAddress caller) {
     static const bool s_IsLogged = host::GetSettings().Get(ounce::setting::LOG_SLEEP);
-    if (!s_IsLogged) return host::SleepNs(ns);
+    if (!s_IsLogged) return host::SleepForGame(ns, static_cast<uint64_t>(caller));
     const int64_t start = host::NowNs();
-    host::SleepNs(ns);
+    host::SleepForGame(ns, static_cast<uint64_t>(caller));
     s_SleepLog.Add(static_cast<uint64_t>(caller), ns, host::NowNs() - start);
 }
 

@@ -12,6 +12,7 @@
 #include "host/host_Fault.h"
 #include "host/host_Fiber.h"
 #include "host/host_File.h"
+#include "host/host_Futex.h"
 #include "host/host_Memory.h"
 #include "host/host_Module.h"
 #include "host/host_Mutex.h"
@@ -195,6 +196,48 @@ void TestOnce() {
     CHECK(s_Runs == 1 && s_Seen == kThreads);
 }
 
+// A listener that makes the waits of one thread: the thread sleeps there and nowhere else, its waker tells it first, and
+// a time that runs out is told apart from a wake
+constinit thread_local bool t_IsFollowed = false;
+constinit std::atomic<uint32_t>* s_pSleptOn = nullptr;
+constinit std::atomic<int> s_FollowedWaits{0};
+constinit std::atomic<bool> s_IsAsleep{false};
+
+void TestWaitListener() {
+    static constexpr WaitListener kListener = {
+        [](std::atomic<uint32_t>* pWord, uint32_t expected, int64_t deadlineNs, bool* pIsWoken) {
+            if (!t_IsFollowed) return false;
+            s_pSleptOn = pWord;
+            s_IsAsleep = true;
+            ++s_FollowedWaits;
+            if (pWord->load() != expected) s_IsAsleep = false;
+            while (s_IsAsleep && (deadlineNs < 0 || NowNs() < deadlineNs)) Yield();
+            *pIsWoken = !s_IsAsleep.exchange(false);
+            return true;
+        },
+        [](std::atomic<uint32_t>* pWord) {
+            if (s_IsAsleep && s_pSleptOn == pWord) s_IsAsleep = false;
+        },
+        [](int64_t, uint64_t caller) { return t_IsFollowed && caller == 7; }};
+    SetWaitListener(&kListener);
+    static constinit Event event{EventReset::Auto};
+    static constinit std::atomic<bool> isDone{false};
+    const ThreadRef waiter = ThreadRef::Start([](auto*) {
+        t_IsFollowed = true;
+        CHECK(!event.Wait(1000000));   // (the time)
+        CHECK(event.Wait());
+        const int64_t start = NowNs();
+        SleepForGame(int64_t{3600} * 1000000000, 7);   // (the listener's, which returns at once)
+        CHECK(NowNs() - start < int64_t{60} * 1000000000);
+        isDone = true;
+    }, nullptr, 0, "followed");
+    while (s_FollowedWaits < 2) Yield();
+    CHECK(!isDone);
+    event.Set();
+    CHECK(waiter->Join(kLongNs) && isDone);
+    SetWaitListener(nullptr);
+}
+
 void TestSleep() {   // (100 us: at least that, and the median well under a millisecond)
     int64_t took[50];
     for (int64_t& t : took) {
@@ -369,6 +412,7 @@ int main(int argc, char** argv) {
     TestReaderWriterLock();
     TestConditionVariable();
     TestEvent();
+    TestWaitListener();
     TestOnce();
     TestSleep();
     TestThread();

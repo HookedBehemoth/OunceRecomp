@@ -1,7 +1,7 @@
 #include "nn/os/os_Tick.h"
 
 #include "guest/guest_Clock.h"
-#include "host/host_Clock.h"
+#include "host/host_Futex.h"
 
 namespace nn::os {
 
@@ -13,7 +13,7 @@ Tick ConvertToTick(s64 timeSpan) { return timeSpan / guest::kNsPerTick; }
 s64 ConvertToTimeSpan(Tick tick) { return tick * guest::kNsPerTick; }
 
 void SleepThread(s64 timeSpan) {
-    if (timeSpan > 0) host::SleepNs(timeSpan);
+    if (timeSpan > 0) host::SleepForGame(timeSpan, reinterpret_cast<u64>(__builtin_return_address(0)));
 }
 
 }  // namespace nn::os

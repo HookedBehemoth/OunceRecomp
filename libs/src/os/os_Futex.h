@@ -6,29 +6,19 @@
 #include "host/host_Clock.h"
 #include "host/host_Futex.h"
 #include "host/host_Thread.h"
-#include "nn/os/os_WakeHook.h"
 #include "nn/types.h"
 
 /// The wait under nn::os' objects, which have the SDK's layouts: host's, as its own locks take it
 namespace nn::os::detail {
 
 using host::CpuPause;
+using host::FutexWait;
+using host::FutexWaitUntil;
 using host::FutexWake;
 using host::FutexWakeAll;
 using host::LockWord;
 using host::NowNs;
 using host::UnlockWord;
-
-template <typename... Arguments>
-void FutexWait(Arguments... arguments) {
-    host::FutexWait(arguments...);
-    CallWakeHook();
-}
-template <typename... Arguments>
-void FutexWaitUntil(Arguments... arguments) {
-    host::FutexWaitUntil(arguments...);
-    CallWakeHook();
-}
 
 /// A deadline that does not come
 constexpr s64 kNever = std::numeric_limits<s64>::max();

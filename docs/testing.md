@@ -247,17 +247,17 @@ presents they take in a paced run, and the rest are the same frames, sooner. `--
 Its `fps` and frame cost are its own, not comparable with the paced golden runs'. A run that ends sooner than the
 golden runs may miss a vfx total's last power of ten, which the comparison allows. The test compares the
 screenshots from `smoke_skip` through `smoke_last`, a present every run reaches, so every run compares the same shots;
-later shots are reported as not compared. Present N is not the same moment of the scene in two runs, because the load takes a
-different time, and things move while the player stands still (Navi flies about). `smoke_window` lets a shot match
+later shots are reported as not compared. Things move while the player stands still (Navi flies about), and the boot can take
+a present more or less. `smoke_window` lets a shot match
 any golden shot up to that many presents away.
 
-In such a run a load takes the same presents on any PC, busy or not (`debug.hold_loads`, on by default, Linux only;
+In such a run a load takes the same presents on any PC, busy or not (`debug.hold_loads`, on by default;
 `libs/include/ounce/ounce_LoadHold.h`): the game's loader threads take work only at the end of a frame, and the next
 frame's game logic starts once they are all idle. Logic that waits for a load in the middle of its frame gets it there.
 The game's clocks stand still meanwhile. A loader that is still at work after a minute ends the run with an error that
-names it (`load hold: still at work after a minute: ...`): most often a new thread that looks for its work again and
-again, a sleep between, which then needs a `WaitForLook` or `WaitForRound` in place of that sleep
-(`games/oot/patches/frame_sleep.c`). Sound, movies and the network keep the PC's time.
+names it (`load hold: still at work after a minute: ...`): most often one that works on until a later frame has made
+something, which then needs a `WaitForRound` (`games/oot/patches/frame_sleep.c`). A loader that sleeps between two looks
+for its work looks again when the other loaders have come to rest, not by the clock. Sound, movies and the network keep the PC's time.
 
 A test with `anchor = "in_play"` counts its presents from the load's end instead: the run takes its shots from the
 first present after the game's patches report Link in play (`shots_from=in_play`, [Switches](switches.md)), each named

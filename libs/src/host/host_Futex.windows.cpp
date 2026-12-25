@@ -1,4 +1,4 @@
-#include "host/host_Futex.h"
+#include "host_SystemFutex.h"
 
 #include "host/host_Clock.h"
 #include "host_Windows.h"
@@ -19,19 +19,19 @@ DWORD ToMilliseconds(int64_t ns) { return static_cast<DWORD>((ns + 999999) / 100
 
 }  // namespace
 
-void FutexWait(std::atomic<uint32_t>* pWord, uint32_t expected) { WaitFor(pWord, expected, INFINITE); }
+void SystemWait(std::atomic<uint32_t>* pWord, uint32_t expected) { WaitFor(pWord, expected, INFINITE); }
 
-void FutexWaitTimeout(std::atomic<uint32_t>* pWord, uint32_t expected, int64_t timeoutNs) {
+void SystemWaitTimeout(std::atomic<uint32_t>* pWord, uint32_t expected, int64_t timeoutNs) {
     if (timeoutNs > 0) WaitFor(pWord, expected, ToMilliseconds(timeoutNs));
 }
 
-bool FutexWaitUntil(std::atomic<uint32_t>* pWord, uint32_t expected, int64_t deadlineNs) {
+bool SystemWaitUntil(std::atomic<uint32_t>* pWord, uint32_t expected, int64_t deadlineNs) {
     if (deadlineNs < 0) return WaitFor(pWord, expected, INFINITE);
     const int64_t left = deadlineNs - NowNs();
     return left > 0 && WaitFor(pWord, expected, ToMilliseconds(left));
 }
 
-void FutexWake(std::atomic<uint32_t>* pWord, int count) {
+void SystemWake(std::atomic<uint32_t>* pWord, int count) {
     if (count == 1) {
         WakeByAddressSingle(pWord);
     } else {
@@ -39,6 +39,6 @@ void FutexWake(std::atomic<uint32_t>* pWord, int count) {
     }
 }
 
-void FutexWakeAll(std::atomic<uint32_t>* pWord) { WakeByAddressAll(pWord); }
+void SystemWakeAll(std::atomic<uint32_t>* pWord) { WakeByAddressAll(pWord); }
 
 }  // namespace host

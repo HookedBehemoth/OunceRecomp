@@ -22,14 +22,6 @@ inline uint32_t CurrentThreadId() {
 }
 /// The CPU time the calling thread has used
 int64_t CurrentThreadCpuNs();
-/// Whether a thread of the process sleeps in the system (waits for a lock, an event, a time), and how often it has gone to
-/// sleep so far: asleep in two looks with the same count, it ran nothing between them. A thread just woken does not sleep
-/// any more, though it has not run yet. True for a thread that has ended; false where the system does not say (Windows)
-bool IsThreadAsleep(uint32_t id, uint64_t* pSleeps);
-/// Whether it sleeps for a time of its own (SleepNs and the like), not until something wakes it
-bool IsThreadNapping(uint32_t id);
-/// Whether the system tells the two above
-bool CanSeeThreadsSleep();
 /// Called on each thread host starts from now on, before its entry, with its name (one listener; nullptr: none)
 using ThreadStartListener = void (*)(const char* pName);
 void SetThreadStartListener(ThreadStartListener listener);

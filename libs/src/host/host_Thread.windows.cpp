@@ -57,10 +57,6 @@ int64_t CurrentThreadCpuNs() {
     return used < 0 ? 0 : used;
 }
 
-bool IsThreadAsleep(uint32_t, uint64_t*) { return false; }
-bool IsThreadNapping(uint32_t) { return false; }
-bool CanSeeThreadsSleep() { return false; }
-
 struct ThreadStart {
     static DWORD WINAPI Main(LPVOID pArgument) {
         Thread& self = *static_cast<Thread*>(pArgument);
