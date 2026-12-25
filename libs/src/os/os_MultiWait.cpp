@@ -129,11 +129,10 @@ void UnlinkMultiWaitHolder(MultiWaitHolderType* pHolder) {
     if (!pMultiWait) return;
     Holder** ppEnd = pMultiWait->ppHolders + pMultiWait->count;
     Holder** ppAt = std::find(pMultiWait->ppHolders, ppEnd, pHolder);
-    if (ppAt != ppEnd) {
-        *ppAt = ppEnd[-1];
+    if (ppAt != ppEnd) {   // (the others keep their order, in which WaitAny looks at them)
+        std::copy(ppAt + 1, ppEnd, ppAt);
         --pMultiWait->count;
     }
-    s_Watched.Remove(GetWatched(*pHolder));
     pHolder->pMultiWait = nullptr;
 }
 

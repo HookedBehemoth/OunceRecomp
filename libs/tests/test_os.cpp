@@ -145,6 +145,9 @@ void TestLinks() {
     UnlinkMultiWaitHolder(&holders[4]);
     UnlinkMultiWaitHolder(&holders[4]);
     NN_TEST_CHECK(WaitAny(&a) == &holders[11]);
+    SignalEvent(&events[10]);
+    NN_TEST_CHECK(WaitAny(&a) == &holders[10]);   // (the order stays)
+    ClearEvent(&events[10]);
     MoveAllMultiWaitHolder(&b, &a);
     NN_TEST_CHECK(TryWaitAny(&a) == nullptr && WaitAny(&b) == &holders[11]);
     UnlinkAllMultiWaitHolder(&a);
