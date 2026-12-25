@@ -10,6 +10,7 @@
 #include "host/host_Thread.h"
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_Settings.h"
+#include "vk_api.h"
 
 namespace ounce {
 
@@ -227,6 +228,18 @@ void RunLoaders() {
     s_IsGateOpen = false;
 }
 
+// The programs' making, which the frames since the load asked for, on the renderer's own threads: whether a scene has
+// settled (wait_until settled) counts it, and so came at a present that followed the PC
+void WaitShaderJobs() {
+    const s64 start = hos_now_ns();
+    int64_t drawn = 0, waiting = 0, jobs = 0;
+    for (renderer_stats(&drawn, &waiting, &jobs); jobs != 0; renderer_stats(&drawn, &waiting, &jobs)) {
+        // (a network's program alone takes the driver minutes when no cache has it)
+        if (hos_now_ns() - start > 10 * kStuckNs) hos_fatal(nullptr, "load hold: still at work after ten minutes: %lld shader jobs", static_cast<long long>(jobs));
+        hos_sleep_ns(kNapNs);
+    }
+}
+
 // The watch's thread: a frame's logic may wait for a load it asked for, asleep, or looking again after a sleep each time.
 // All its threads are then found asleep look after look, and nothing but the loaders can give it more to do: the gate is
 // opened for them
@@ -293,6 +306,7 @@ void HoldForLoads() {
     s_Rounds = kRoundsPerFrame;
     RunLoaders();
     s_Rounds = 0;
+    WaitShaderJobs();
     s_GateMutex.Unlock();
 }
 
