@@ -74,29 +74,17 @@ bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, bool tryOnly) {
 
 bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
     const s64 start = timeoutNs != 0 && detail::GetWaitSettings().isWakeLatencyLogged ? detail::NowNs() : 0;
-    const s64 deadline = timeoutNs > 0 ? detail::NowNs() + timeoutNs : 0;
+    const s64 deadline = detail::GetDeadline(timeoutNs);
     detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == 0) {
-        if (timeoutNs == 0) {
+        if (timeoutNs == 0 || detail::NowNs() >= deadline) {
             detail::UnlockWord(&q->mutexState);
             return false;
         }
-        if (timeoutNs > 0) {
-            const s64 rem = deadline - detail::NowNs();
-            if (rem <= 0) {
-                detail::UnlockWord(&q->mutexState);
-                return false;
-            }
-            const u32 seq = q->seq.load(std::memory_order_acquire);
-            detail::UnlockWord(&q->mutexState);
-            detail::FutexWaitTimeout(&q->seq, seq, rem);
-            detail::LockWord(&q->mutexState);
-        } else {
-            const u32 seq = q->seq.load(std::memory_order_acquire);
-            detail::UnlockWord(&q->mutexState);
-            detail::FutexWait(&q->seq, seq);
-            detail::LockWord(&q->mutexState);
-        }
+        const u32 seq = q->seq.load(std::memory_order_acquire);
+        detail::UnlockWord(&q->mutexState);
+        detail::FutexSleep(&q->seq, seq, deadline);
+        detail::LockWord(&q->mutexState);
     }
     *pOutData = q->pBuffer[q->head];
     if (take) {
@@ -152,7 +140,7 @@ bool TryPeekLightMessageQueue(u64* pOutData, const LightMessageQueueType* pQueue
     return GetImpl(const_cast<FutexMessageQueue*>(AsFutex(pQueue)), pOutData, false, 0);
 }
 bool TimedPeekLightMessageQueue(u64* pOutData, const LightMessageQueueType* pQueue, s64 timeoutNs) {
-    return GetImpl(const_cast<FutexMessageQueue*>(AsFutex(pQueue)), pOutData, false, timeoutNs > 0 ? timeoutNs : 0);
+    return GetImpl(const_cast<FutexMessageQueue*>(AsFutex(pQueue)), pOutData, false, detail::AtLeastZero(timeoutNs));
 }
 
 }  // namespace nn::os

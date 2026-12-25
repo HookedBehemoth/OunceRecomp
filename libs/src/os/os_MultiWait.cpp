@@ -3,12 +3,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
-#include <limits>
 
 #include "guest/guest_Thread.h"
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
+#include "os_Futex.h"
 #include "os_ObjectState.h"
 
 namespace nn::os {
@@ -78,8 +78,8 @@ Holder* FindReady(const MultiWaitType& multiWait, s64* pDue) {
 
 /// A negative timeout: for ever; 0: only looks. Woken with nothing signalled and nothing ready, it sleeps on
 Holder* Wait(MultiWaitType* pMultiWait, s64 timeoutNs) {
-    constexpr s64 kNever = std::numeric_limits<s64>::max(), kLeastSleepNs = 1000;
-    const s64 deadline = timeoutNs < 0 ? kNever : host::NowNs() + timeoutNs;
+    constexpr s64 kLeastSleepNs = 1000;
+    const s64 deadline = detail::GetDeadline(timeoutNs);
     Waiter self{pMultiWait};
     const host::ScopedLock lock(s_Mutex);
     self.pNext = s_pWaiters;
@@ -91,7 +91,7 @@ Holder* Wait(MultiWaitType* pMultiWait, s64 timeoutNs) {
         pReady = self.pNotified ? self.pNotified : FindReady(*pMultiWait, &wake);
         const s64 now = host::NowNs();
         if (pReady || now >= deadline) break;
-        self.changed.Wait(s_Mutex, wake == kNever ? host::kForever : std::max(wake - now, kLeastSleepNs));
+        self.changed.Wait(s_Mutex, wake == detail::kNever ? host::kForever : std::max(wake - now, kLeastSleepNs));
     }
     s_WaiterCount.fetch_sub(1);
     Waiter** ppAt = &s_pWaiters;
@@ -187,6 +187,6 @@ void MoveAllMultiWaitHolder(MultiWaitType* pTo, MultiWaitType* pFrom) {
 
 MultiWaitHolderType* WaitAny(MultiWaitType* pMultiWait) { return Wait(pMultiWait, -1); }
 MultiWaitHolderType* TryWaitAny(MultiWaitType* pMultiWait) { return Wait(pMultiWait, 0); }
-MultiWaitHolderType* TimedWaitAny(MultiWaitType* pMultiWait, s64 timeout) { return Wait(pMultiWait, timeout > 0 ? timeout : 0); }
+MultiWaitHolderType* TimedWaitAny(MultiWaitType* pMultiWait, s64 timeout) { return Wait(pMultiWait, detail::AtLeastZero(timeout)); }
 
 }  // namespace nn::os

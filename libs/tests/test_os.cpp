@@ -1,6 +1,7 @@
 // nn::os' multi-waits, timers, queues and events, over real threads
 #include <atomic>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <thread>
 
@@ -288,6 +289,50 @@ void TestLayouts() {
     FinalizeMultiWait(&objects.multiWait);
 }
 
+/// A wait of the longest time span waits: its end does not wrap round to the past
+void TestLongestTimeouts() {
+    constexpr s64 kLongest = std::numeric_limits<s64>::max();
+    EventType event;
+    InitializeEvent(&event, false, EventClearMode_ManualClear);
+    MultiWaitType multiWait;
+    MultiWaitHolderType holder;
+    InitializeMultiWait(&multiWait);
+    InitializeMultiWaitHolder(&holder, &event);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    MutexType mutex;
+    ConditionVariableType condition;
+    InitializeMutex(&mutex, false, 0);
+    InitializeConditionVariable(&condition);
+    LightMessageQueueType queue;
+    InitializeLightMessageQueue(&queue, nullptr, 1);
+    std::atomic<int> back{0};
+    std::thread waiters[] = {
+        std::thread([&] { NN_TEST_CHECK(TimedWaitEvent(&event, kLongest)), ++back; }),
+        std::thread([&] { NN_TEST_CHECK(TimedWaitAny(&multiWait, kLongest) == &holder), ++back; }),
+        std::thread([&] {
+            LockMutex(&mutex);
+            NN_TEST_CHECK(TimedWaitConditionVariable(&condition, &mutex, kLongest) == ConditionVariableStatus_NoTimeout), ++back;
+            UnlockMutex(&mutex);
+        }),
+        std::thread([&] {
+            u64 value = 0;
+            NN_TEST_CHECK(TimedPeekLightMessageQueue(&value, &queue, kLongest) && value == 9), ++back;
+        }),
+    };
+    SleepThread(50 * kMillisecond);
+    NN_TEST_CHECK(back == 0);
+    SignalEvent(&event);
+    SendLightMessageQueue(&queue, 9);
+    while (back != 4) {   // (the condition: until its waiter was there)
+        BroadcastConditionVariable(&condition);
+        YieldThread();
+    }
+    for (std::thread& waiter : waiters) waiter.join();
+    UnlinkMultiWaitHolder(&holder);
+    FinalizeMultiWait(&multiWait);
+    FinalizeLightMessageQueue(&queue);
+}
+
 /// Signals from many threads against one that waits: none is lost
 void TestManySignals() {
     constexpr int kThreads = 4, kEach = 5000;
@@ -492,6 +537,7 @@ int main() {
     TestShortSignals();
     TestThreadLocal();
     TestLayouts();
+    TestLongestTimeouts();
     TestManySignals();
     TestMutex();
     TestTimers();

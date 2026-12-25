@@ -57,18 +57,14 @@ bool TryWaitImpl(FutexEvent* e) {
 /// A negative timeout: for ever; 0: only looks
 bool WaitImpl(FutexEvent* e, s64 timeoutNs) {
     if (timeoutNs == 0) return TryWaitImpl(e);
-    const s64 deadline = timeoutNs > 0 ? detail::NowNs() + timeoutNs : 0;
+    const s64 deadline = detail::GetDeadline(timeoutNs);
     for (;;) {
         if (TryWaitImpl(e)) return true;
         u32 s = e->state.load(std::memory_order_seq_cst);
         if (s == 2u) continue;
         if (s == 0u && !e->state.compare_exchange_strong(s, 1u, std::memory_order_seq_cst)) continue;
-        if (timeoutNs > 0) {
-            if (detail::NowNs() >= deadline) return TryWaitImpl(e);
-            detail::FutexWaitUntil(&e->state, 1u, deadline);
-        } else {
-            detail::FutexWait(&e->state, 1u);
-        }
+        if (detail::NowNs() >= deadline) return TryWaitImpl(e);
+        detail::FutexSleep(&e->state, 1u, deadline);
     }
 }
 
@@ -90,8 +86,6 @@ bool WaitLogged(FutexEvent* e, s64 timeoutNs, const char* pKind) {
     return isSignaled;
 }
 
-s64 AtMost(s64 timeout) { return timeout > 0 ? timeout : 0; }
-
 }  // namespace
 
 bool detail::IsSignaled(const EventType& event) {
@@ -108,7 +102,7 @@ void SignalEvent(EventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearEvent(EventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
 void WaitEvent(EventType* pEvent) { WaitLogged(AsFutex(pEvent), -1, "normal"); }
 bool TryWaitEvent(EventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
-bool TimedWaitEvent(EventType* pEvent, s64 timeout) { return WaitLogged(AsFutex(pEvent), AtMost(timeout), "timed"); }
+bool TimedWaitEvent(EventType* pEvent, s64 timeout) { return WaitLogged(AsFutex(pEvent), detail::AtLeastZero(timeout), "timed"); }
 
 void InitializeSystemEvent(SystemEventType* pEvent, bool initiallySignaled, EventClearMode clearMode) {
     InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);
@@ -122,7 +116,7 @@ void SignalSystemEvent(SystemEventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearSystemEvent(SystemEventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
 void WaitSystemEvent(SystemEventType* pEvent) { WaitLogged(AsFutex(pEvent), -1, "system"); }
 bool TryWaitSystemEvent(SystemEventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
-bool TimedWaitSystemEvent(SystemEventType* pEvent, s64 timeout) { return WaitLogged(AsFutex(pEvent), AtMost(timeout), "system timed"); }
+bool TimedWaitSystemEvent(SystemEventType* pEvent, s64 timeout) { return WaitLogged(AsFutex(pEvent), detail::AtLeastZero(timeout), "system timed"); }
 
 void AttachReadableHandleToSystemEvent(SystemEventType* pEvent, u32, bool, EventClearMode clearMode) { InitializeSystemEvent(pEvent, false, clearMode); }
 void AttachWritableHandleToSystemEvent(SystemEventType* pEvent, u32, bool, EventClearMode clearMode) { InitializeSystemEvent(pEvent, false, clearMode); }
@@ -143,7 +137,7 @@ void WaitLightEvent(LightEventType* pEvent) {
 }
 bool TryWaitLightEvent(LightEventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
 bool TimedWaitLightEvent(LightEventType* pEvent, s64 timeout) {
-    return WaitLogged(AsFutex(pEvent), AtMost(timeout), "light timed");
+    return WaitLogged(AsFutex(pEvent), detail::AtLeastZero(timeout), "light timed");
 }
 
 }  // namespace nn::os

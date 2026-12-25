@@ -56,18 +56,17 @@ void WaitConditionVariable(ConditionVariableType* pCond, MutexType* pMutex) {
 
 ConditionVariableStatus TimedWaitConditionVariable(ConditionVariableType* pCond, MutexType* pMutex, s64 timeoutNs) {
     FutexCondVar* cv = AsFutex(pCond);
-    const s64 deadline = detail::NowNs() + (timeoutNs > 0 ? timeoutNs : 0);
+    const s64 deadline = detail::GetDeadline(detail::AtLeastZero(timeoutNs));
     cv->waiters.fetch_add(1u, std::memory_order_seq_cst);
     const u32 q = cv->seq.load(std::memory_order_seq_cst);
     const u32 count = detail::ReleaseAll(pMutex);
     bool signaled = true;
     while (cv->seq.load(std::memory_order_acquire) == q) {
-        const s64 rem = deadline - detail::NowNs();
-        if (rem <= 0) {
+        if (detail::NowNs() >= deadline) {
             signaled = false;
             break;
         }
-        detail::FutexWaitTimeout(&cv->seq, q, rem);
+        detail::FutexSleep(&cv->seq, q, deadline);
     }
     cv->waiters.fetch_sub(1u, std::memory_order_relaxed);
     detail::Relock(pMutex, count);

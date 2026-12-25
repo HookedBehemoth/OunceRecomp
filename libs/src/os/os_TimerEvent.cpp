@@ -4,18 +4,13 @@
 
 #include <atomic>
 #include <cstring>
-#include <limits>
 
 namespace nn::os {
 
 namespace {
 
-constexpr s64 kNever = std::numeric_limits<s64>::max();
-
-constexpr s64 SaturatedAdd(s64 a, s64 b) {
-    s64 sum;
-    return __builtin_add_overflow(a, b, &sum) ? kNever : sum;
-}
+using detail::kNever;
+using detail::SaturatedAdd;
 
 enum class TimerState : u8 { Stopped, OneShot, Periodic };
 
@@ -155,8 +150,7 @@ void WaitTimerEvent(TimerEventType* pEvent) {
         const u32 seq = t->seq.load(std::memory_order_acquire);
         const s64 next = t->state == TimerState::Stopped ? kNever : t->next;
         detail::UnlockWord(&t->mutexState);
-        if (next == kNever) detail::FutexWait(&t->seq, seq);
-        else detail::FutexWaitUntil(&t->seq, seq, SaturatedAdd(next, 1));   // (due is after `next`, not at it)
+        detail::FutexSleep(&t->seq, seq, SaturatedAdd(next, 1));   // (due is after `next`, not at it)
         detail::LockWord(&t->mutexState);
     }
     if (t->isAutoClear) t->isSignaled = false;
