@@ -111,13 +111,13 @@ namespace agl {
 
 const sead::DeviceRotation s_ViewportMode = sead::DeviceRotation::kNone;
 u32 s_GraphicsDepthMode = 0;
-PrimitiveShapeMeshes* const s_pPrimitiveMeshes = nullptr;
-PrimitiveShapeVertexArrays* const s_pPrimitiveVertexArrays = nullptr;
-GraphicsSettings* const s_pGraphicsSettings = nullptr;
-UniformRing* const s_pUniformRing = nullptr;
+PrimitiveShapeMeshes* s_pPrimitiveMeshes = nullptr;
+PrimitiveShapeVertexArrays* s_pPrimitiveVertexArrays = nullptr;
+GraphicsSettings* s_pGraphicsSettings = nullptr;
+UniformRing* s_pUniformRing = nullptr;
 GraphicsDevice* s_pGraphicsDevice = nullptr;
 static FrameCounter s_StubFrameCounter{};
-FrameCounter* const s_pFrameCounter = &s_StubFrameCounter;
+FrameCounter* s_pFrameCounter = &s_StubFrameCounter;
 DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
@@ -126,10 +126,10 @@ LayerRenderer* const s_pLayerRenderer = nullptr;
 LayerSystem* const s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};
-RenderManager* const s_pRenderManager = &s_StubRenderManager;
+RenderManager* s_pRenderManager = &s_StubRenderManager;
 const SystemPrograms* const s_pSystemPrograms = nullptr;
-const PrimitiveTextures* const s_pPrimitiveTextures = nullptr;
-record::SystemConstants* const record::s_pSystemConstants = nullptr;
+PrimitiveTextures* s_pPrimitiveTextures = nullptr;
+record::SystemConstants* record::s_pSystemConstants = nullptr;
 
 }  // namespace agl
 
@@ -179,7 +179,7 @@ const FoliageLodBands s_FoliageLodBands{};
 const FoliageWindManager* const s_pFoliageWindManager = nullptr;
 const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
-QueryPool* const s_pQueryPool = nullptr;
+QueryPool* s_pQueryPool = nullptr;
 const FrameTimer* const s_pFrameTimer = nullptr;
 const SystemPrograms* const s_pSystemPrograms = nullptr;
 ArenaSlot* s_pArenaSlots = nullptr;

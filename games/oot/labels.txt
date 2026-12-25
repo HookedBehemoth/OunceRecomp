@@ -1347,7 +1347,7 @@
 80966800 frame_startup_loop               # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::WaitStartupTasks (GUEST_REPLACE): 10 ms polls of the TaskMgr until the root task runs
 809668d0 gfx_device_unlock_draw_context   # libs/include/agl/agl_DrawHolder.h agl::GraphicsDevice::UnlockDrawContext (GUEST_REPLACE): the callback at +0x20 with 0, else the lock's mutex unlocked
 809668f0 sead_task_mgr_startup_step       # libs/include/sead/sead_Framework.h sead::TaskMgr::StepStartup (GUEST_REPLACE): the current thread read (dropped), sead_task_mgr_prepare_next, tail sead_task_mgr_create_next
-80966940 gfx_device_setup                 # libs/include/agl/agl_DrawHolder.h agl::SetupGraphicsDevice (GUEST_CALL): (device, heap) its 0x28-byte helper made (f_80d33660) at +0x28, its virtual +0x10 and +0x18 with the heap, the helper's f_80966a40 and f_80967310
+80966940 gfx_device_setup                 # libs/include/agl/agl_DrawHolder.h agl::SetupGraphicsDevice: (device, heap) its 0x28-byte helper made (f_80d33660) at +0x28, its virtual +0x10 and +0x18 with the heap, the helper's f_80966a40 and f_80967310
 80966a20 gfx_device_lock_draw_context     # libs/include/agl/agl_DrawHolder.h agl::GraphicsDevice::LockDrawContext (GUEST_REPLACE): the callback at +0x20 with 1, else the lock at +0x28's mutex (+8)
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoParam.cpp CalcActorInfoBounds
 809856a0 model_unit_material_param_set_by_name # hr/port/material_param_set.h: (s0, mu, name) sets the named param in every material of the unit via vfuncs +0xc8, +0xe0, +0x128
@@ -1573,7 +1573,7 @@
 80c49070 dta_initialize                   # work/assets/native/rt-alloc.md: DTA::initialize: entries, 7 lanes, pool record
 80c49380 dta_pool_record_create           # work/assets/native/rt-alloc.md: physical pool + 7 arenas + virtual pools
 80c49620 agl_hostpc_init                  # libs/include/agl/agl_SystemInit.h: (object, &{u8 enabled}, debug heap) "agl_hostpc"
-80c49ab0 agl_private_resource_init        # libs/include/agl/agl_SystemInit.h agl::detail::PrivateResource::Initialize: (res, heap, debug heap, work size, x4 unread, frame size, withCursor) "agl::WorkHeap" (+0x8, +0x80 the debug heap), two "agl::FrameHeap"s (+0x18, +0x20) when the frame size is not 0, the mouse cursor's texture
+80c49ab0 agl_private_resource_init        # libs/include/agl/agl_SystemInit.h agl::ScratchHeap::Initialize: (res, heap, debug heap, work size, x4 unread, frame size, withCursor) "agl::WorkHeap" (+0x8, +0x80 the debug heap), two "agl::FrameHeap"s (+0x18, +0x20) when the frame size is not 0, the mouse cursor's texture
 80c49c80 agl_dynamic_uniform_block_init   # docs/direct/uniform-rings.md, work/assets/native/engine-layers.md: agl::utl::DynamicUniformBlockAllocator's init (from dta_create): its ring block (ubo_object_block_alloc_b, 0x100-aligned) and its slot objects (+0x48)
 80c49de0 agl_private_resource_create      # libs/include/agl/agl_SystemInit.h: agl::detail::PrivateResource's createInstance (0x120 bytes, agl::s_pScratchHeap)
 80c49eb0 agl_uniform_ring_create          # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicUniformBlockAllocator's createInstance (agl::s_pUniformRing)
@@ -1615,10 +1615,10 @@
 80c4f140 texdata_holder_name_add          # libs/include/agl/agl_TextureData.h (agl::TextureDataMgr::AddHolderName, the game's): (mgr, key, &name) under the mutex the found unit's ring of holder names (+0x1a0 ring, +0x1a8 capacity, +0x1ac start, +0x1b0 count) gets the name unless f_80c4f340 finds it; whether the unit was found # ?
 80c4f3f0 local_shadow_memory_remake       # libs/include/gsys/gsys_GameScene.h: gsys::RemakeLocalShadowMemory, which libs calls (its GUEST_CALL); the game's own
 80c4fa80 gsys_gpu_times_init              # libs/include/gsys/gsys_SystemTask.h: (GPU times, heap) its timestamps' memory and sets
-80c4fc00 agl_gpu_timestamp_set_construct  # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Construct (GUEST_CALL): its class (0x84c229a8), the arrays empty
+80c4fc00 agl_gpu_timestamp_set_construct  # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Construct: its class (0x84c229a8), the arrays empty
 80c4fd10 agl_gpu_timestamp_array          # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Create (GUEST_REPLACE): work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
 80c51190 gfx_device_queues_events_init    # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Initialize (GUEST_REPLACE): (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
-80c51980 driver_queues_reset              # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Reset (GUEST_CALL): the frame's lists by turns (+0x280), the counts cleared, the DL buffer's (list_recorder_reset)
+80c51980 driver_queues_reset              # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Reset: the frame's lists by turns (+0x280), the counts cleared, the DL buffer's (list_recorder_reset)
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
 80c51ac0 pipeline_object3b70_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0xb8-byte object +0x3b70's constructor
 80c51b20 pipeline_object3b70_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, options +0x2258, heap)
@@ -1722,10 +1722,10 @@
 80d30ce0 agl_render_manager_create        # libs/include/agl/agl_SystemInit.h: the render manager's (agl::driver::GraphicsDriverMgr) createInstance (0xe18 bytes, [GOT 0x84ca2d60])
 80d31be0 gsys_picture_settings_create     # libs/include/gsys/gsys_SystemTask.h: the picture settings' createInstance (gsys::s_pPictureSettings)
 80d31e10 gsys_pipeline_manager_create     # libs/include/gsys/gsys_SystemTask.h: the render pipelines' manager's createInstance (gsys::s_pPipelineManager)
-80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Construct (GUEST_CALL): (0x158 bytes)
+80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Construct: (0x158 bytes)
 80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]
-80d345f0 gfx_device_base_construct        # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDeviceBase (GUEST_CALL): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
-80d34630 gfx_primary_queue_reset          # libs/include/agl/agl_DrawHolder.h agl::ResetPrimaryQueue (GUEST_CALL): (device+0x30) its fields cleared, +0x130 1, +0x138 -1
+80d345f0 gfx_device_base_construct        # libs/src/agl/agl_DrawHolder.cpp agl::ConstructGraphicsDevice (inline): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
+80d34630 gfx_primary_queue_reset          # libs/src/agl/agl_DrawHolder.cpp ClearPrimaryQueue: (device+0x30) its fields cleared, +0x130 1, +0x138 -1
 80d35a60 agl_memory_pool_heap_mgr_create  # libs/include/agl/agl_SystemInit.h: agl::detail::MemoryPoolHeapMgr's createInstance (0xd0 bytes, s_pMemoryPoolHeapMgr)
 80d35b60 agl_hostpc_create                # libs/include/agl/agl_SystemInit.h: createInstance of [g_84ea1d80] (0x178 bytes), on the agl arguments' heap as it is
 80d371c0 dta_instance_create              # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicTextureAllocator's createInstance (hr_pDynamicTextures)
@@ -2890,10 +2890,10 @@
 83562810 layer_debug_draw                 # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDebug, which libs calls (its GUEST_CALL); the game's own
 835632e0 layer_display_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83563500 layer_display_restart  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
-83563850 render_dl_buffer_delete          # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c22888 slot 1)
+83563850 render_dl_buffer_delete          # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Delete (GUEST_REPLACE): its deleting destructor (vtable 0x84c22888 slot 1)
 83564aa0 agl_uniform_buffer_bind          # libs/src/agl/agl_BlockBind.cpp BindUniformBuffer: (holder, location, nn::gfx::Buffer, size) agl_storage_buffer_bind's uniform twin: nothing for size 0; the buffer's address (nvnBufferGetAddress of +8) and the size's low word bound as a uniform buffer at each stage of the location (ForEachLocationStage's order, the stages after the fragment's from [GOT 0x84ca2da8] + 8), the command buffer marked (+0x10 = 1) before each bind
 83565190 agl_gpu_timestamp_set_destruct   # libs/src/gsys/gsys_DynamicResolution.cpp (gsys::GpuTimestampSet::Destruct): the 0xc0-byte timestamp set's destructor (vtable 0x84c229a8, made by f_80c4fc00): the three report arrays (+0x10, +0x28, +0x40) freed by heap_free_found, the NVN buffer +0x90 finalized (not counted), the memory block +0x50 ended (agl_memory_pool_destruct)
-83565230 agl_gpu_timestamp_set_delete     # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c229a8 slot 1)
+83565230 agl_gpu_timestamp_set_delete     # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Delete (GUEST_REPLACE): its deleting destructor (vtable 0x84c229a8 slot 1)
 83565260 sun_shadow_box_light_fit         # libs/src/gsys/gsys_SunShadowCull.cpp (gsys::SunShadow::TestBoxLightFit): the box cull test for bounding calc type 1 with the light fit (+0x1528 == 1): the plane tests, the box through the first passing record's boxFunction merged into each passing record's boxes[6 + w2]; (shadow, box, w2, skip mask)
 835653f0 sun_shadow_sphere_light_fit      # libs/src/gsys/gsys_SunShadowCull.cpp (gsys::SunShadow::TestSphereLightFit): its sphere test (sphereFunction)
 835657b0 sun_shadow_box_record_bounds     # libs/src/gsys/gsys_SunShadowCull.cpp (gsys::SunShadow::TestBoxRecordBounds): the box cull test for bounding calc type 1 without the light fit; the same code as sun_shadow_box_light_fit

@@ -47,14 +47,15 @@ namespace agl {
 
 /// The engine's count of frames
 struct FrameCounter {
-    u8 reserved00[0xc] = {};
+    const void* pVirtuals = nullptr;   // +0x00: the image's
+    u32 reserved08 = 0;      // (1 when made)
     u32 frame = 0;           // +0x0c
     s32 eventValues = 0;     // +0x10: the GPU events' values given out (GpuEventManager::TakeValue)
 };
 static_assert(NN_OFFSETOF(FrameCounter, frame) == 0xc);
 static_assert(NN_OFFSETOF(FrameCounter, eventValues) == 0x10);
 /// The engine's (agl's)
-__attribute__((weak)) extern FrameCounter* const s_pFrameCounter;
+__attribute__((weak)) extern FrameCounter* s_pFrameCounter;
 
 /// What the engine knows of an agl texture format
 struct TextureFormatInfo {

@@ -634,6 +634,8 @@ struct VertexBuffer {
     u32 vertexCount = 0;                      // +0x11c
     s32 size = 0;                             // +0x120: the buffer's bytes
 
+    /// Made in its memory: its table, no element used, no memory (the padding and the NVN buffer left as they were)
+    void Construct();
     /// The destructor's body: its table; with memory, the buffer finalized, the elements unused and the memory's
     /// place cleared (agl_VertexBuffer.cpp)
     GUEST_REPLACE(agl_vertex_buffer_destruct) void Destruct();
@@ -699,6 +701,8 @@ struct VertexArray {
     u8 padding15c[4] = {};   // (the stream states are 8-aligned)
     NvnVertexStreamStateObject streamStates[AttributeCount] = {};      // +0x160
 
+    /// Made in its memory: its table, no attribute read, no buffers (the states left as they were)
+    void Construct();
     /// The attribute and stream states of the sources (agl_vertex_array_setup_states): each state's defaults, an
     /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,
     /// each buffer's stride as its stream's, then Flag::StatesMade
@@ -753,6 +757,8 @@ struct IndexStream {
     u32 indexSize = 0;                        // +0x34: an index's bytes, of its type
     NvnBufferObject buffer{};           // +0x38: the index buffer, while it has memory
 
+    /// Made in its memory: its table, 16-bit indices of triangles, no memory (the NVN buffer left as it was)
+    void Construct();
     /// The buffer over the memory (agl_index_buffer_setup): a buffer it had released first; the place, the count, the
     /// type and its index size (types 0..2: 1, 2, 4 bytes), the NVN buffer made over the indices and, in a CPU-cached
     /// pool, their cache lines flushed
@@ -870,7 +876,7 @@ static_assert(sizeof(PrimitiveSolidMeshes) == 0x558);
 /// The primitive shapes' meshes and their memory (agl::PrimitiveShape describes the shapes), an engine singleton
 /// (detail::InitializePrimitiveMeshes fills it)
 struct PrimitiveShapeMeshes {
-    u8 reserved0000[8] = {};
+    const void* pVirtuals = nullptr;          // +0x0000: the image's
     PrimitiveFlatMeshes quad;                 // +0x0008
     PrimitiveFlatMeshes screenQuad;           // +0x02c0
     PrimitiveFlatMeshes box;                  // +0x0578
@@ -884,7 +890,7 @@ struct PrimitiveShapeMeshes {
     PrimitiveSolidMeshes torus;               // +0x30e0
     IcosahedronFace icosahedronFaces[IcosahedronFaceCount];   // +0x3638: what the icosphere is made from
     PrimitiveRoundMeshes icosphere;           // +0x3908
-    u8 unk4058[0x20] = {};                    // (its disposer)
+    u8 disposer[0x20] = {};                    // (its disposer)
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, quad) == 0x0008);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, disc) == 0x0ae8);
@@ -894,7 +900,7 @@ static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, icosphere) == 0x3908);
 static_assert(sizeof(PrimitiveShapeMeshes) == 0x4078);
 
 struct PrimitiveShapeVertexArrays {
-    u8 reserved000[8] = {};
+    const void* pVirtuals = nullptr;          // +0x000: the image's
     VertexArray box;                          // +0x008
     VertexArray boxMeshVertices;              // +0x1e8: the vertices of the box's triangles and lines
     VertexArray cone;                         // +0x3c8
@@ -928,9 +934,10 @@ static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, icosphere) == 0x1c28);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolder) == 0x1e08);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolderBuffer) == 0x1fe8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolderMemory) == 0x2110);
+static_assert(sizeof(PrimitiveShapeVertexArrays) == 0x2150);
 
 /// The engine's primitive shapes (agl_primitive_vertex_arrays_create makes them)
-__attribute__((weak)) extern PrimitiveShapeMeshes* const s_pPrimitiveMeshes;
-__attribute__((weak)) extern PrimitiveShapeVertexArrays* const s_pPrimitiveVertexArrays;
+__attribute__((weak)) extern PrimitiveShapeMeshes* s_pPrimitiveMeshes;
+__attribute__((weak)) extern PrimitiveShapeVertexArrays* s_pPrimitiveVertexArrays;
 
 }  // namespace agl

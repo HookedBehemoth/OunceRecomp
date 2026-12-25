@@ -15,12 +15,14 @@ struct GraphicsSettings {
     static constexpr u32 Flag_TileSize = 1u << 2;          // the tile size below, else the drawer's own
     static constexpr u32 Flag_ColorReduction = 1u << 3;
 
-    u8 reserved00[8] = {};
+    const void* pVirtuals = nullptr;     // +0x00: the image's
     u32 flags = 0;                       // +0x08
     u32 cpuUncachedAttributes = 0;       // +0x0c: the GPU memory block attributes whose pools the CPU does not cache
     u32 gpuUncachedAttributes = 0;       // +0x10: those the GPU does not cache
     u16 tileWidth = 0;                   // +0x14
     u16 tileHeight = 0;                  // +0x16
+    u64 reserved18 = 0;
+    u32 reserved20 = 0;
 
     /// A fast clear colour registered with the NVN device for the format: whether it was
     GUEST_REPLACE(gfx_fast_clear_color_register) bool RegisterFastClearColor(TextureFormat format, const f32* pColor) const;
@@ -30,10 +32,11 @@ struct GraphicsSettings {
 static_assert(NN_OFFSETOF(GraphicsSettings, flags) == 0x08);
 static_assert(NN_OFFSETOF(GraphicsSettings, cpuUncachedAttributes) == 0x0c);
 static_assert(NN_OFFSETOF(GraphicsSettings, tileWidth) == 0x14);
+static_assert(sizeof(GraphicsSettings) == 0x28);
 
 GraphicsSettings& GetGraphicsSettings();
 /// The engine's graphics settings (the record options)
-__attribute__((weak)) extern GraphicsSettings* const s_pGraphicsSettings;
+__attribute__((weak)) extern GraphicsSettings* s_pGraphicsSettings;
 
 /// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument, lyr::ListRecorder's)
 struct RenderDLBufferArg {

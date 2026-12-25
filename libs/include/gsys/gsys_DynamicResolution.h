@@ -119,13 +119,13 @@ struct GpuTimestampSet {
     /// array's count reports (on the heap, null: the thread's), each at its 16 bytes of the memory in turn; an array
     /// whose reports could not be had keeps its own, placed the same (agl_gpu_timestamp_array)
     /// Made in its memory: its class, the arrays empty (agl_gpu_timestamp_set_construct)
-    GUEST_CALL(agl_gpu_timestamp_set_construct) void Construct();
+    void Construct();
     GUEST_REPLACE(agl_gpu_timestamp_array) void Create(s32 count, sead::Heap* pHeap);
     /// The destructor's body: its table (top's first word), the three arrays' reports freed, the buffer finalized
     /// (not counted) and the memory block ended
     GUEST_REPLACE(agl_gpu_timestamp_set_destruct) void Destruct();
     /// Destruct, then the object's 0xc0 bytes given back (agl_gpu_timestamp_set_delete, its table's slot 1)
-    GUEST_CALL(agl_gpu_timestamp_set_delete) void Delete();
+    GUEST_REPLACE(agl_gpu_timestamp_set_delete) void Delete();
 };
 static_assert(NN_OFFSETOF(GpuTimestampSet, top) == 0x08);
 static_assert(NN_OFFSETOF(GpuTimestampSet, end) == 0x38);
