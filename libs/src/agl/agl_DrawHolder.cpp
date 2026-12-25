@@ -65,10 +65,7 @@ NvnMemoryPoolObject* MakePool(nn::gfx::ResourceBackend& gfx, NvnDeviceObject* pN
 
 }  // namespace
 
-void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTexturePool,
-                          NvnSamplerPoolObject* pSamplerPool, const PrimaryQueueArg& arg, sead::Heap* pHeap) {
-    pPrimaryTexturePool = pTexturePool;
-    pPrimarySamplerPool = pSamplerPool;
+void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const DescriptorPool*, const PrimaryQueueArg& arg, sead::Heap* pHeap) {
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     auto getInteger = [&](nn::gfx::DeviceInfo info) {
         s32 value = 0;
@@ -133,14 +130,45 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
     s_pFrameworkName = arg.pName;
 }
 
+namespace {
+
+/// The primary queue's fields as its constructor leaves them (gfx_primary_queue_reset): no objects, a ring of one that waits
+/// for nothing (the counter buffers and their data left as they were)
+void ClearPrimaryQueue(PrimaryQueue& queue) {
+    queue.pCounterPool = nullptr;
+    for (u8& byte : queue.reserved038) byte = 0;
+    queue.pImmediateCommands = nullptr;
+    for (u8& byte : queue.reserved048) byte = 0;
+    ::new (&queue.lastCommands) nn::gfx::CommandListRef();
+    queue.pQueue = nullptr;
+    for (u8& byte : queue.reserved070) byte = 0;
+    queue.pWindow = nullptr;
+    queue.pScratchPool = nullptr;
+    queue.scratchSize = 0;
+    for (nn::gfx::Sync*& pFence : queue.pFences) pFence = nullptr;
+    for (u8& byte : queue.reserved0c8) byte = 0;
+    queue.submitPreviousGate = 0;
+    queue.reserved0d1[0] = queue.reserved0d1[1] = queue.reserved0d1[2] = 0;
+    for (u8& byte : queue.reserved0d8) byte = 0;
+    for (nn::gfx::Event& event : queue.events) ::new (&event) nn::gfx::Event();
+    for (u8& byte : queue.reserved100) byte = 0;
+    queue.ringCount = 1;
+    queue.recordIndex = 0;
+    queue.waitIndex = ~0u;
+}
+
+}  // namespace
+
 void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg) {
     constexpr s32 kSamplerCount = 0x1000;
     GraphicsDevice& device = *pDevice;
-    ConstructGraphicsDeviceBase(pDevice);
+    // (gfx_device_base_construct: sead's disposer in the heap that holds the device)
+    sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(static_cast<GraphicsDeviceHead*>(pDevice)), nullptr, 0);
+    device.drawLockCallback = {};
+    device.pDrawLock = nullptr;
     device.pVtable = GetVtable(engine::pGraphicsDeviceVtable);
-    ResetPrimaryQueue(pDevice);
+    ClearPrimaryQueue(device);
     device.defaultSamplerId = 0;
-    device.pDescriptorPool = nullptr;
     device.nextSamplerId = 0;
     device.nextTextureId = 0;
     device.pNvnDevice = arg.pNvnDevice;
@@ -161,6 +189,17 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     gfx.NvnDeviceSetWindowOriginMode(device.pNvnDevice, nn::gfx::WindowOriginMode::UpperLeft);
     s_GraphicsDepthMode = arg.depthMode;
     gfx.NvnDeviceSetDepthMode(device.pNvnDevice, arg.depthMode != 0 ? nn::gfx::DepthMode::NearIsZero : nn::gfx::DepthMode::NearIsMinusW);
+}
+
+void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap) {
+    auto* const pLock = static_cast<DrawContextLock*>(engine::heap_alloc(sizeof(DrawContextLock), pHeap, 8));
+    pLock->reserved00 = 0;
+    nn::os::InitializeMutex(&pLock->mutex, true, 0);
+    pDevice->pDrawLock = pLock;
+    // (the device's virtual function +0x10 is called here with the heap: it does nothing)
+    nn::os::LockMutex(&pDevice->pDrawLock->mutex);
+    pDevice->CreateDescriptorPools(pHeap);
+    nn::os::UnlockMutex(&pDevice->pDrawLock->mutex);
 }
 
 GraphicsDevice& GetGraphicsDevice() { return *agl::s_pGraphicsDevice; }

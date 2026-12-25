@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "sead/sead_Heap.h"
@@ -7,17 +8,38 @@
 namespace agl {
 
 struct TextureData;
+struct TextureSamplerData;
 
 /// The engine's scratch heap for texture work (texel copies' buffers, decoded pictures, made textures' texels): a heap
 /// and the most it has had given out
 struct ScratchHeap {
-    u8 reserved00[8];
-    sead::Heap* pHeap;   // +0x08
+    const void* pVirtuals;   // +0x00: the image's
+    sead::Heap* pHeap;   // +0x08: "agl::WorkHeap"
     void* pSourceCompile;   // +0x10: when set, the shader archives set up their source archive too (agl's source compile)
-    u8 reserved18[0x80 - 0x18];
+    sead::Heap* pFrameHeaps[2];   // +0x18: "agl::FrameHeap" (null: none asked for)
+    u64 reserved28[7];   // (cleared with the heaps; no reader in the game)
+    u32 reserved60;      // (cleared when made; no reader in the game)
+    u8 reserved64[4];
+    u64 reserved68;      // (cleared when made; no reader in the game)
+    void* pArchiveDevice;   // +0x70: a file device over the archive (agl_resource_init)
+    void* pArchive;      // +0x78: agl's resource archive
     void* pDebugHeap;    // +0x80: an allocation context's debug heap when it has none (gsys::SetupAllocContext's +0x18)
-    u8 reserved88[8];
+    void* pNdsrNetworks;   // +0x88: the upscaler's networks out of the archive (agl_resource_init; ndsr_stage_init reads it)
     u64 peakAllocated;   // +0x90
+    u64 peakFrameAllocated;   // +0x98: the most a frame heap has had given out
+    u8 frameHeapIndex;   // +0xa0: this frame's heap, freed whole when the frames turn (f_8066ff60, f_805572e0)
+    u8 lastFrameHeapIndex;   // +0xa1
+    u8 reserveda2[6];
+    TextureSamplerData* pMouseCursorRoom;   // +0xa8: the mouse cursor's, not made before agl_resource_init finds its picture
+    TextureSamplerData* pMouseCursor;    // +0xb0: the same once it is made
+    GPUMemBlockBase mouseCursorMemory;   // +0xb8: the mouse cursor's texels, 32x32
+    const void* pCallback;   // +0xf8: a function of the game's that does nothing
+
+    /// Made in its memory: no heaps yet
+    void Construct();
+    /// Its heaps from the heap (frame heaps for a size that is not 0), and the mouse cursor's texture memory when
+    /// withCursor (agl_private_resource_init)
+    void Initialize(sead::Heap* pParent, sead::Heap* pNewDebugHeap, u64 workHeapSize, u64 frameHeapSize, bool withCursor);
 
     void* Alloc(u64 size, s32 alignment);
     /// The most given out so far, with what is given out now
@@ -27,7 +49,13 @@ struct ScratchHeap {
     }
     void Free(void* pMemory) { pHeap->Free(pMemory); }
 };
+static_assert(NN_OFFSETOF(ScratchHeap, pDebugHeap) == 0x80);
 static_assert(NN_OFFSETOF(ScratchHeap, peakAllocated) == 0x90);
+static_assert(NN_OFFSETOF(ScratchHeap, pArchiveDevice) == 0x70);
+static_assert(NN_OFFSETOF(ScratchHeap, frameHeapIndex) == 0xa0);
+static_assert(NN_OFFSETOF(ScratchHeap, pMouseCursorRoom) == 0xa8);
+static_assert(NN_OFFSETOF(ScratchHeap, mouseCursorMemory) == 0xb8);
+static_assert(sizeof(ScratchHeap) == 0x100);
 __attribute__((weak)) extern ScratchHeap* s_pScratchHeap;
 
 /// A box of one level of a texture, for a copy between the texture and the CPU

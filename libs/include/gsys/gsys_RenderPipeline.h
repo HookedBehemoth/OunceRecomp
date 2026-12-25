@@ -2260,7 +2260,21 @@ NN_UTIL_ENUM_FLAGS(PipelineSingleStep)
 /// The render pipelines' manager: the draw queue build every scheduler thread runs first, claiming work with the
 /// pipelines' counters (0x220 bytes)
 struct RenderPipelineManager {
-    u8 reserved000[0x30] = {};
+    /// What a model group is recorded as for the debug menu (agl's, deleted with the group)
+    struct GroupRecord;
+    /// An object to delete some frames later (f_80671760)
+    struct Deletion {
+        s32 kind = 0;            // +0x00: 0: a model group (f_80809730), 1: by its table's slot 1
+        u32 frame = 0;           // +0x04: the frame it was given up in
+        void* pObject = nullptr; // +0x08
+    };
+    static_assert(sizeof(Deletion) == 0x10);
+
+    const void* pVirtuals = nullptr;              // +0x00: the image's
+    u32 flags = 0;                                // +0x08: (0x3f when made) bit 7: the groups' order or list changed
+    u8 reserved00c[4] = {};
+    sead::PtrArray<RenderPipeline> allPipelines{};   // +0x10
+    sead::PtrArray<RenderPipeline> newPipelines{};   // +0x20: into allPipelines at the next frame (f_806729d0)
     s32 pipelineCount = 0;                        // +0x30
     u8 reserved034[4] = {};
     RenderPipeline* const* ppPipelines = nullptr; // +0x38
@@ -2271,13 +2285,24 @@ struct RenderPipelineManager {
     u8 reserved088[0x98 - 0x88] = {};
     u32 nextGroupId = 0;                          // +0x98: the material groups' id counter (ModelGroup::AddNode)
     u32 instanceSerial = 0;                       // +0x9c: the next model instance's serial (shape block member 6)
-    u8 reserved0a0[0xc0 - 0xa0] = {};
+    nn::os::MutexType pipelinesMutex;             // +0xa0: for newPipelines
     nn::os::MutexType groupsMutex;                // +0xc0
     sead::OffsetList<ModelGroup> groups{};        // +0xe0: every model group (ModelGroup::managerNode)
-    u8 reserved0f8[0x1a4 - 0xf8] = {};
+    sead::OffsetList<ModelGroup> endedGroups{};   // +0xf8: deleted at the next frame (f_80671640)
+    sead::OffsetList<ModelGroup> endingGroups{};  // +0x110: those that follow a frame later
+    sead::OffsetList<ModelGroup>* pEndList = nullptr;   // +0x128: the list a group goes to now (f_835b3130)
+    const void* pGroupRecordsVirtuals = nullptr;  // +0x130: the image's, of the records' array
+    sead::PtrArray<GroupRecord> groupRecords{};   // +0x138: (none without a debug heap)
+    nn::os::MutexType deletionsMutex;             // +0x148
+    sead::Buffer<Deletion> deletions{};           // +0x168
+    sead::PtrArray<Deletion> freeDeletions{};     // +0x178
+    sead::PtrArray<Deletion> queuedDeletions{};   // +0x188
+    f32 reserved198 = 0.0f;                       // (100 when made; no reader in the game)
+    u32 groupOrder = 0;                           // +0x19c: what the groups are sorted by (1: their resource, 2: their time)
+    u32 groupFilter = 0;                          // +0x1a0: which groups the menu's list has, bits
     u32 groupSerial = 0;                          // +0x1a4: the groups made (ModelGroup::serial)
     agl::TextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
-    u8 reserved1a9[0x1d0 - 0x1a9] = {};
+    u8 reserved1a9[0x1d0 - 0x1a9] = {};           // (the rest of its delegate)
     PipelineSingleStep singleSteps = PipelineSingleStep::None;  // +0x1d0: the claimed ones
     u32 reserved1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
@@ -2331,7 +2356,7 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, gatherDone) == 0x218);
 static_assert(sizeof(RenderPipelineManager) == 0x220);
 
 /// The engine's manager
-__attribute__((weak)) extern RenderPipelineManager* const s_pPipelineManager;
+__attribute__((weak)) extern RenderPipelineManager* s_pPipelineManager;
 inline RenderPipelineManager& GetPipelineManager() { return *s_pPipelineManager; }
 
 /// The queue of pass `index` in a view's queue set (by the view's Flag54dc_Queue5)

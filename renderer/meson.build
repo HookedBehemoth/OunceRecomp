@@ -27,6 +27,7 @@ vk_sources = files(
   'vk_fence.cpp',
   'vk_formats.cpp',
   'vk_pool.cpp',
+  'vk_program.cpp',
   'vk_image.cpp',
   'vk_lists.cpp',
   'vk_dlist.cpp',
@@ -54,7 +55,9 @@ vk_sources = files(
 )
 vk_args = renderer_cpp_args
 vk_deps = [eden_dep, zstd_dep, imgui_dep]
-vk_incs = [vk_inc, gpu_api_inc, host_os_inc, headers_inc]
+# (libs' plain values that its commands take: nn/gfx/gfx_FixedState.h)
+libs_value_inc = include_directories('../libs/include')
+vk_incs = [vk_inc, gpu_api_inc, host_os_inc, headers_inc, libs_value_inc]
 
 # (the shader stamps, each force-included into the one file whose program cache it keys; Meson takes no per-file
 # flags, so each of those files is a library of its own. The compiler and its flags are in the stamp: they build the

@@ -132,6 +132,12 @@ game's code is `tools/re/re`'s.
    `GUEST_CLASS`, a code pointer a `GUEST_CODE` ([libs/README.md](../libs/README.md#calling-the-game)). A function you
    identify gets a label in `games/oot/labels.txt` (rules in [reverse-engineering.md](reverse-engineering.md#label-a-function);
    check with `python -I tools/re/labels.py --game games/oot check`).
+   **A `GUEST_CALL` to a graphics function needs a technical reason,** named at the declaration or in the report: the
+   function never runs (then the call goes), it is a getter that reads the same object, or it rests on something libs
+   cannot hold yet. Its size is none, and a port adds no new one: port what it calls too.
+   **A struct the game shares keeps its size and every offset.** Its description changes only where the game's code shows
+   that it was wrong; the commit message says which and why. No `static_assert` of a layout goes because a field became
+   `reserved` or part of an inner struct.
 4. **Build and lint:** `ounce build oot --exclusive`, `ounce lint`. The census in `tools/boundary/counts.tsv` and the
    untyped counts in `tools/lint/untyped.tsv` (unk names, void * parameters, loose prefixed constants) may only fall
    (`ounce lint --write-counts` after they fell; `--accept-untyped` only for a file that moved).

@@ -220,22 +220,13 @@ void each_record(const List* l, F&& f, int depth) {
         }
     }
 }
-/// The uniform blocks a captured list binds, in the order the writer reads them: f(addr, size, ubo); a deferred storage
-/// bind's ranges come as (0, 0, false), one each, so the writer's count stays in step
+/// The uniform blocks a captured list binds, in the order the writer reads them: f(addr, size)
 template <class F>
 void each_ubo(const List* l, F&& f, int depth) {
     each_record(l, [&](uint32_t kind, const uint8_t* p) {
         if (kind == CMD_BIND_UNIFORM_BUFFER) {
             const auto r = pkt_get<PBindBuf>(p);
-            f(r.addr, r.size, true);
-        } else if (kind == CMD_BIND_BUFFERS_DEFERRED) {
-            const auto r = pkt_get<PBindBufsDef>(p);
-            for (int k = 0; k < std::clamp(r.n, 0, 16); k++) {
-                NVNbufferRange rg;
-                std::memcpy(&rg, p + sizeof r + sizeof rg * k, sizeof rg);
-                if (r.ssbo) f(0, 0, false);
-                else f(rg.address, rg.size, true);
-            }
+            f(r.addr, r.size);
         }
     }, depth);
 }
@@ -267,7 +258,7 @@ enum : uint32_t {
     DLF_POOLTEX,      // {u32 id, pad}, text: a texture of the pool, as pool_brief gives it
     DLF_PROG,         // {u64 serial, key; u32 nstages, kind (0 unknown, 1 graphics, 2 compute)}, DlStageUse[n], text
 };
-constexpr uint32_t kFileVersion = 2;
+constexpr uint32_t kFileVersion = 4;
 struct DlList { uint32_t serial, kind, load_kind, captured; uint64_t pass_key; };
 struct DlUbo { uint64_t addr, size; uint32_t blob, pad; };
 struct DlObj { uint64_t serial, gpu; uint32_t width, height, depth, format; int32_t target; uint32_t levels; int32_t samples, pad; };
@@ -280,13 +271,14 @@ static_assert(offsetof(PCopyBT, region) == 32 && offsetof(PCopyTT, sr) == 48 && 
               offsetof(PClearTex, mask) == 64 && sizeof(PClearColor) == 24);
 static_assert(offsetof(PSetRT, color) == 8 && offsetof(PSetRT, cview) == 72 && offsetof(PSetRT, has_cview) == 200 && offsetof(PSetRT, depth) == 208 &&
               offsetof(PSetRT, dview) == 216 && offsetof(PSetRT, has_dview) == 232 && sizeof(nvn_view) == 16 && offsetof(nvn_view, min_layer) == 4);
-static_assert(offsetof(PBindProg, stages) == 112 && offsetof(PBindProg, has_prog) == 116 && offsetof(nvn_prog, serial) == 104);
-static_assert(sizeof(PBindBufsDef) == 24 && sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
+static_assert(offsetof(PBindProg, serial) == 8 && offsetof(PBindProg, stages) == 16);
+static_assert(sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
 static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 16 &&
               offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
-static_assert(sizeof(nvn_blend_st) == 8 && sizeof(nvn_ds_st) == 8 && sizeof(nvn_color_st) == 4 && sizeof(nvn_poly_st) == 4 && sizeof(nvn_ms_st) == 10 &&
-              sizeof(nvn_va_st) == 4 && sizeof(nvn_vs_st) == 8);
+static_assert(sizeof(nn::gfx::BlendTargetState) == 8 && offsetof(nn::gfx::BlendTargetState, colorEquation) == 5 && sizeof(nn::gfx::ColorState) == 4 &&
+              sizeof(nn::gfx::DepthStencilTestState) == 8 && offsetof(nn::gfx::DepthStencilTestState, back) == 6 && sizeof(nn::gfx::PolygonState) == 4 &&
+              sizeof(nn::gfx::MultisampleState) == 4 && offsetof(nn::gfx::VertexAttribState, offset) == 2 && sizeof(nn::gfx::VertexStreamState) == 8);
 
 /// One frame's file
 struct Writer {
@@ -301,7 +293,7 @@ struct Writer {
     std::vector<uint32_t> issuers_used;
     std::unordered_map<uint64_t, nvn_tex> objects;   // (by serial)
     std::vector<uint32_t> ids;                        // (texture ids bound by handle)
-    std::vector<uint64_t> programs;                   // (serials)
+    std::vector<ProgramRef> programs;                 // (bound; by serial once sorted)
 
     void put(uint32_t kind, const void* rec, size_t n, const void* extra = nullptr, size_t extra_n = 0) {
         const size_t at = out.size(), total = n + extra_n, padded = (total + 7) & ~(size_t)7;
@@ -327,21 +319,7 @@ struct Writer {
             ubo(r.addr, r.size);
             break;
         }
-        case CMD_BIND_BUFFERS_DEFERRED: {
-            const auto r = pkt_get<PBindBufsDef>(p);
-            for (int k = 0; k < std::clamp(r.n, 0, 16); k++) {
-                if (r.ssbo) {
-                    next_blob();
-                    continue;
-                }
-                NVNbufferRange rg;
-                std::memcpy(&rg, p + sizeof r + sizeof rg * k, sizeof rg);
-                ubo(rg.address, rg.size);
-            }
-            break;
-        }
         case CMD_BIND_TEXTURES:
-        case CMD_BIND_SAMPLERS:
         case CMD_BIND_IMAGES: {
             const auto r = pkt_get<PBindHandles>(p);
             const int n = std::clamp(r.n, 0, 32);
@@ -352,14 +330,13 @@ struct Writer {
             } else {
                 std::memcpy(hs, p + sizeof r, 8 * (size_t)n);
             }
-            if (kind != CMD_BIND_SAMPLERS)
-                for (int k = 0; k < n; k++)
-                    if (hs[k]) ids.push_back((uint32_t)hs[k] & 0xFFFFF);
+            for (int k = 0; k < n; k++)
+                if (hs[k]) ids.push_back((uint32_t)hs[k] & 0xFFFFF);
             break;
         }
         case CMD_BIND_PROGRAM: {
             const auto r = pkt_get<PBindProg>(p);
-            if (r.has_prog) programs.push_back(r.prog.serial);
+            if (r.prog) programs.emplace_back(r.prog);
             break;
         }
         case CMD_DRAW_ARRAYS:
@@ -467,11 +444,12 @@ struct Writer {
             const uint64_t hd = id;
             put(DLF_POOLTEX, &hd, sizeof hd, b, std::strlen(b));
         }
-        std::sort(programs.begin(), programs.end());
-        programs.erase(std::unique(programs.begin(), programs.end()), programs.end());
-        for (uint64_t s : programs) {
+        std::sort(programs.begin(), programs.end(), [](const ProgramRef& x, const ProgramRef& y) { return x->serial < y->serial; });
+        programs.erase(std::unique(programs.begin(), programs.end(), [](const ProgramRef& x, const ProgramRef& y) { return x.get() == y.get(); }), programs.end());
+        for (const ProgramRef& prog : programs) {
+            const vk::Program& s = *prog.get();
             std::vector<DlStageUse> uses;
-            DlProg r{s, 0, 0, 0};
+            DlProg r{s.serial, 0, 0, 0};
             DlStageUse cu;
             if (shader_uses(s, uses)) {
                 r.kind = 1;
@@ -559,6 +537,7 @@ void dlist_packet(List* l, const List* packet) {
     append(*c, DL_PACKET, &r, sizeof r);
     const uint8_t* data = packet->pkt.data();
     const size_t size = packet->pkt.size();
+    l->programs.insert(l->programs.end(), packet->programs.begin(), packet->programs.end());
     for (size_t at = 0; at + sizeof(PktHdr) <= size;) {
         PktHdr h;
         std::memcpy(&h, data + at, sizeof h);
@@ -608,12 +587,10 @@ void read_ubos(Frame& f) {
         std::vector<uint32_t>& h = f.ubo_hashes.emplace_back();
         std::vector<uint32_t>& ix = f.ubo_blobs.emplace_back();
         for (const List* l : sub.second)
-            each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) {
+            each_ubo(l, [&](uint64_t addr, uint64_t size) {
                 const uint64_t at = addr ^ size * 0x9E3779B97F4A7C15ull;
-                if (ubo) {
-                    if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
-                }
-                if (!ubo || !ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
+                if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
+                if (!ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
                 h.push_back(fnv_bytes(b.data(), b.size()));
                 // (each block's bytes kept once a frame: the same block is bound by many draws)
                 uint64_t key = 14695981039346656037ull;
@@ -638,7 +615,7 @@ void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists) {
     std::vector<uint64_t>& hs = f.handles.emplace_back();
     for (const List* l : lists)
         each_record(l, [&](uint32_t kind, const uint8_t* p) {
-            if (kind != CMD_BIND_TEXTURES && kind != CMD_BIND_SAMPLERS && kind != CMD_BIND_IMAGES) return;
+            if (kind != CMD_BIND_TEXTURES && kind != CMD_BIND_IMAGES) return;
             const auto r = pkt_get<PBindHandles>(p);
             if (!r.src) return;
             uint64_t v[32];
@@ -685,7 +662,7 @@ const std::vector<uint8_t>* dlist_records(const List* l) { return l->dl ? &l->dl
 void dlist_ubo_hashes(const std::vector<List*>& lists, std::vector<uint32_t>& out) {
     std::vector<uint8_t> b;
     for (const List* l : lists)
-        each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) { out.push_back(ubo && ubo_read(addr, size, b) ? fnv_bytes(b.data(), b.size()) : 0); }, 0);
+        each_ubo(l, [&](uint64_t addr, uint64_t size) { out.push_back(ubo_read(addr, size, b) ? fnv_bytes(b.data(), b.size()) : 0); }, 0);
 }
 
 bool dlist_issuer(uint32_t id, DlIssuer& out) {

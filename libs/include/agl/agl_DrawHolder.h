@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_SamplerState.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
@@ -38,6 +39,9 @@ struct DelegateOfGame {
 };
 static_assert(sizeof(DelegateOfGame) == 0x20);
 
+/// The game's pools of texture and sampler descriptors, which hold nothing: the ids alone say which descriptor is meant
+struct DescriptorPool;
+
 /// The graphics device's fields the recording and submits read
 /// The device's part from +0x30, an object of the game's own: its gate functions take it (frame_gate_primary,
 /// f_83490800). The queue, the primary command buffer, the frame ring's counters, fences and events, the
@@ -51,8 +55,7 @@ struct PrimaryQueue {
     u8 reserved048[0x60 - 0x48] = {};
     nn::gfx::CommandListRef lastCommands;   // +0x060: the last recorded frame's
     nn::gfx::Queue* pQueue = nullptr;       // +0x068: the main queue
-    NvnTexturePoolObject* pPrimaryTexturePool = nullptr;   // +0x070
-    NvnSamplerPoolObject* pPrimarySamplerPool = nullptr;   // +0x078
+    u8 reserved070[0x80 - 0x70] = {};
     BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
     NvnBufferObject* pCounterBuffers[RingCount] = {};   // +0x088
     u8* pCounterData[RingCount] = {};       // +0x098
@@ -72,16 +75,15 @@ struct PrimaryQueue {
     u32 reserved16c = 0;
     NvnDeviceObject* pNvnDevice = nullptr;   // +0x170
     nn::gfx::Device* pGfxDevice = nullptr;   // +0x178
-    NvnTexturePoolObject texturePool = {};   // +0x180
-    NvnSamplerPoolObject samplerPool = {};   // +0x1a0
-    NvnSamplerObject defaultSampler = {};    // +0x1c0: the sampler registered first
+    u8 reserved180[0x1c0 - 0x180] = {};
+    nn::gfx::SamplerStorage defaultSampler;  // +0x1c0: the sampler registered first
     s32 defaultSamplerId = 0;               // +0x200
     u8 reserved204[4] = {};
-    NvnMemoryPoolObject* pDescriptorPool = nullptr;   // +0x208: the pool both pools' descriptors lie in (samplers first)
-    s32 nextSamplerId = 0;                  // +0x210: from NVN's reserved ones on
+    u8 reserved208[8] = {};
+    s32 nextSamplerId = 0;                  // +0x210: from the reserved ones on
     s32 nextTextureId = 0;                  // +0x214
-    s32 textureCount = 0;                   // +0x218: the texture pool's descriptors
-    s32 samplerCount = 0;                   // +0x21c: the sampler pool's
+    s32 textureCount = 0;                   // +0x218: how many ids textures have
+    s32 samplerCount = 0;                   // +0x21c: samplers
     nn::os::MutexType queueMutex;           // +0x220
     nn::os::MutexType texturePoolMutex;     // +0x240
     nn::os::MutexType samplerPoolMutex;     // +0x260
@@ -94,8 +96,8 @@ struct PrimaryQueue {
     /// The queue, the window's textures when the argument's size is positive, the ring's two events, the primary
     /// command buffer and a 32-byte mapped counter buffer a frame, the shader scratch memory and the ring's fences, from
     /// the heap (sead_device_queue_pools)
-    GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTexturePool,
-                                                        NvnSamplerPoolObject* pSamplerPool, const PrimaryQueueArg& arg,
+    GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, const DescriptorPool* pTexturePool,
+                                                        const DescriptorPool* pSamplerPool, const PrimaryQueueArg& arg,
                                                         sead::Heap* pHeap);
     GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
@@ -119,9 +121,8 @@ static_assert(NN_OFFSETOF(PrimaryQueue, ringCount) == 0x160 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, recordIndex) == 0x164 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, waitIndex) == 0x168 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pNvnDevice) == 0x170 - 0x30);
-static_assert(NN_OFFSETOF(PrimaryQueue, samplerPool) == 0x1a0 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, defaultSampler) == 0x1c0 - 0x30);
-static_assert(NN_OFFSETOF(PrimaryQueue, pDescriptorPool) == 0x208 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, nextSamplerId) == 0x210 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, samplerCount) == 0x21c - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, queueMutex) == 0x220 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, texturePoolMutex) == 0x240 - 0x30);
@@ -131,7 +132,8 @@ static_assert(NN_OFFSETOF(PrimaryQueue, isRecording) == 0x2a8 - 0x30);
 /// What comes before the primary queue in the device
 /// The draw context's lock (the device's +0x28, made by gfx_device_setup: 0x28 bytes, f_80d33660)
 struct DrawContextLock {
-    u8 reserved00[8] = {};
+    u32 reserved00 = 0;        // (cleared when made; no reader in the game)
+    u8 reserved04[4] = {};
     nn::os::MutexType mutex;   // +0x08: recursive
 };
 static_assert(sizeof(DrawContextLock) == 0x28);
@@ -199,16 +201,12 @@ struct GraphicsDeviceArg {
 };
 static_assert(NN_OFFSETOF(GraphicsDeviceArg, debugEnabled) == 0x11);
 
-/// The device's base (sead's disposer and the device's own fields before its class is set)
-GUEST_CALL(gfx_device_base_construct) void ConstructGraphicsDeviceBase(GraphicsDevice* pDevice);
-/// The primary queue's fields cleared
-GUEST_CALL(gfx_primary_queue_reset) void ResetPrimaryQueue(PrimaryQueue* pQueue);
 /// The device made in its memory: its class, the arg's NVN device and texture count, 0x1000 samplers, the pools'
 /// locks, its delegate; the NVN device's window origin upper left and its depth mode the arg's (and the engine's)
 GUEST_REPLACE(gfx_device_construct) void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg);
-/// The made device's set-up with the heap: its helper at +0x28 and its virtual functions +0x10 and +0x18
+/// The made device's set-up with the heap: its draw context's lock and, under it, its descriptors' pools
 /// (gfx_device_setup)
-GUEST_CALL(gfx_device_setup) void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap);
+void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap);
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's
@@ -312,18 +310,18 @@ struct SamplerDesc {
 
     static constexpr u16 Flag_Compare = 1u << 0;
     u16 GetHash() const;
-    /// The description an NVN sampler's getters give back; the flags only Flag_Compare (sampler_desc_from_nvn)
-    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromNvnSampler(const NvnSamplerObject* pNvnSampler);
+    /// The description of a sampler; the flags only Flag_Compare (sampler_desc_from_nvn)
+    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromSampler(const nn::gfx::SamplerState* pSampler);
     bool IsSame(const SamplerDesc& other) const;
 };
 static_assert(NN_OFFSETOF(SamplerDesc, maxAnisotropy) == 0x22);
 static_assert(sizeof(SamplerDesc) == 0x28);
 
 struct RegisteredSampler {
-    static constexpr u8 Flag_Made = 1u << 0;   // its NVN sampler is, and it is in the sorted list
+    static constexpr u8 Flag_Made = 1u << 0;   // its sampler is, and it is in the sorted list
 
     SamplerDesc desc;
-    NvnSamplerObject nvnSampler = {};   // +0x28
+    nn::gfx::SamplerStorage sampler;   // +0x28
     const char* pName = nullptr;   // +0x68
     u32 lastFrame = 0;             // +0x70
     u16 hash = 0;                  // +0x74
@@ -359,6 +357,7 @@ enum class ManagerClearFlag : u8 {
     None = 0,
     ShareSamplers = 1u << 0,   // equal samplers share an id
     AtUse = 1u << 5,           // textures are cleared at their first use
+    Made = 0x61,               // (as the manager is made: bit 6 too, which nothing in the game reads)
 };
 NN_UTIL_ENUM_FLAGS(ManagerClearFlag)
 
@@ -370,6 +369,7 @@ enum class ManagerUseFlag : u8 {
     Conditional = 1u << 4,    // cleared only when the GPU finds the record not used
     EnableEach = 1u << 5,     // rendering goes on after each clear, else after the last
     ReportFirst = 1u << 6,    // the use is recorded before the clear, else after
+    Made = 0x1e,              // (as the manager is made: bit 3 too, which nothing in the game reads)
 };
 NN_UTIL_ENUM_FLAGS(ManagerUseFlag)
 
@@ -378,30 +378,41 @@ enum class ManagerMemoryFlag : u8 {
     None = 0,
     WholeBarrier = 1u << 2,            // the frame's first barrier (ManagerFlag::StartBarrier) takes bit 8 too
     CompressibleCpuCached = 1u << 5,   // the CPU's caches hold a compressible pool's memory, else the CPU does not see it
+    Made = 1u << 3,                    // (as the manager is made; nothing in the game reads the bit)
 };
 NN_UTIL_ENUM_FLAGS(ManagerMemoryFlag)
+
+/// RenderManager::optionFlags
+enum class ManagerOptionFlag : u32 {
+    None = 0,
+    Made = 1u << 7,            // (as the manager is made; nothing in the game reads the bit)
+    AdaptiveZcull = 1u << 10,  // depth textures get NVN's adaptive Zcull
+};
+NN_UTIL_ENUM_FLAGS(ManagerOptionFlag)
 
 /// RenderManager::flags
 enum class ManagerFlag : u8 {
     None = 0,
     StartBarrier = 1u << 1,         // the frame starts with a barrier
     ConservativeRaster = 1u << 4,
+    Made = 0x1c,                    // (as the manager is made: bits 2 and 3 too, which nothing reads after the constructor)
 };
 NN_UTIL_ENUM_FLAGS(ManagerFlag)
 
 struct RenderManager {
-    static constexpr u32 OptionFlag_AdaptiveZcull = 1u << 10;
+    static constexpr u8 BarrierFlags_Made = 1u << 3;     // (nothing in the game reads the bit)
     static constexpr u8 BarrierFlag_ReadBuilderFlags = 1u << 0;
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
-    u8 reserved000[0x28] = {};
+    const void* pVirtuals = nullptr;     // +0x000: the image's
+    DelegateOfGame delegate;             // +0x008: of the manager, its method one that does nothing
     driver::DriverQueues driverQueues;   // +0x028: the queues the CPU submits to and may wait for
     lyr::OwnControlList* pOwnList = nullptr;   // +0x4b0: an untitled list with control memory of its own (its use not
                                                // found)
     void* pDevice = nullptr;      // +0x4b8: the nn::gfx::Device
     nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
     nn::os::MutexType immediateMutex;   // +0x4e0: for the immediate command buffer
-    u8 reserved500[0x970 - 0x500] = {};
+    u8 reserved500[0x970 - 0x500] = {};   // +0x500: the immediate list (GetImmediateList)
     nn::os::MutexType copyListMutex;    // +0x970: for the copy list
     lyr::CopyList* pCopyList = nullptr;    // +0x990: a second immediate list, which texel copies may take (none: they take
                                            // the immediate one)
@@ -434,28 +445,38 @@ struct RenderManager {
     u16 firstTextureId = 0;       // +0xa62
     u32 textureCursor = 0;        // +0xa64: where the next search for a free one begins
     s32 registeredCount = 0;      // +0xa68
-    u8 reserveda6c[0xac0 - 0xa6c] = {};
+    u8 reserveda6c[4] = {};
+    sead::FixedSafeString<0x40> reserveda70;   // ("Default" when made; no reader in the game)
     char* pLogFilter = nullptr;   // +0xac0: the name texture_objects_log looks for in the textures' names (a buffer)
     s32 logFilterSize = 0;        // +0xac8: its buffer's size
-    u8 reservedacc[0xbd8 - 0xacc] = {};
+    char logFilterText[0x100] = {};   // +0xacc: that buffer ("untitiled", as the engine has it)
+    u8 reservedbcc[4] = {};
+    s32 reservedbd0 = 0;          // (-1 when made; no reader in the game)
+    u8 reservedbd4[4] = {};
     nn::os::MutexType samplerMutex;   // +0xbd8: for the samplers
     RegisteredSamplerArray samplers;   // +0xbf8
     UnusedList<RegisteredSampler> sortedSamplers;   // +0xc08: every one that was made, by hash
     u16 firstSamplerId = 0;       // +0xc18
     u16 samplerCursor = 0;        // +0xc1a: the last one taken
     s16 usedSamplerCount = 0;     // +0xc1c
-    u8 reservedc1e[0xc94 - 0xc1e] = {};
+    u8 reservedc1e[2] = {};
+    nn::os::MutexType reservedc20;          // (made and destroyed; nothing in the game locks it)
+    nn::os::MutexType deletedMutex;         // +0xc40: for the lists of deleted objects
+    sead::ListImpl deletedObjects[2];       // +0xc60: what is destroyed when the frames have turned back to its list (f_805572e0)
+    u32 peakDeletedCount = 0;               // +0xc90: the most of a turn
     ManagerClearFlag clearFlags = ManagerClearFlag::None;            // +0xc94
     ManagerMemoryFlag memoryFlags = ManagerMemoryFlag::None;         // +0xc95
     ManagerUseFlag useFlags = ManagerUseFlag::None;                  // +0xc96
     ManagerFlag flags = ManagerFlag::None;                           // +0xc97
-    u8 reservedc98[4] = {};
+    s32 reservedc98 = 0;          // (-1 when made; f_80672260 reads it for the pipelines' flags3b18 bit 9 only, which nothing in the game tests)
     UseReport useReport = UseReport::None;   // +0xc9c
-    u8 reservedc9d[3] = {};
+    u8 deletedList = 0;           // +0xc9d: the list this frame's go to
+    u8 otherDeletedList = 0;      // +0xc9e
+    u8 reservedc9f = 0;
     GPUMemBlockBase useMemory;    // +0xca0: the uses' records, a UseRecord each
     NvnBufferObject useBuffer;    // +0xce0: over them
     u64 useAddress = 0;           // +0xd10: their GPU address
-    u32 optionFlags = 0;          // +0xd18: OptionFlag_*
+    ManagerOptionFlag optionFlags = ManagerOptionFlag::None;         // +0xd18
     s32 openCommandBuffers = 0;   // +0xd1c
     s32 textureObjectCount = 0;   // +0xd20
     s32 samplerObjectCount = 0;   // +0xd24
@@ -464,6 +485,9 @@ struct RenderManager {
     s32 copyBufferCount = 0;      // +0xd30: the buffers a texture is copied into, while they live
     s32 queryBufferCount = 0;     // +0xd34: the occlusion queries' report buffers
     s32 indexBufferCount = 0;     // +0xd38
+    s32 reservedd3c[5] = {};      // (counts of other kinds; no reader in the game, nor of what follows)
+    u64 reservedd50[3] = {};
+    sead::FixedSafeString<0x80> reservedd68;
 
     /// The counts of the manager's objects by kind, from openCommandBuffers (ObjectKind_*)
     static constexpr s32 ObjectKind_VertexBuffer = 3;
@@ -472,6 +496,9 @@ struct RenderManager {
     static constexpr s32 ObjectKind_QueryBuffer = 6;
     static constexpr s32 ObjectKind_IndexBuffer = 7;
     s32& GetObjectCount(s32 kind) { return (&openCommandBuffers)[kind]; }
+    /// Made in its memory: its queues without a queue, no object of any kind, its flags; it is the device's delegate's
+    /// object and gives the device its draw lock callback, both functions that do nothing
+    void Construct();
     /// nvnMemoryPoolInitialize of the builder (the manager counts no pool)
     /// The manager's objects (agl_driver_mgr_dl): an untitled list of its own, the slot and default blocks (16 vectors
     /// each, zero), the storage classes of each format and sample count and the list of the different ones, the samplers,
@@ -498,7 +525,15 @@ struct RenderManager {
     /// The holder's primitive restart: on with the index, off for index 0
     GUEST_REPLACE(agl_rm_primitive_restart) void SetPrimitiveRestart(DrawHolder& holder, u32 restartIndex) const;
 };
+static_assert(NN_OFFSETOF(RenderManager, driverQueues) == 0x28);
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
+static_assert(NN_OFFSETOF(RenderManager, reserveda70) == 0xa70);
+static_assert(NN_OFFSETOF(RenderManager, logFilterText) == 0xacc);
+static_assert(NN_OFFSETOF(RenderManager, reservedc20) == 0xc20);
+static_assert(NN_OFFSETOF(RenderManager, reservedc98) == 0xc98);
+static_assert(NN_OFFSETOF(RenderManager, deletedList) == 0xc9d);
+static_assert(NN_OFFSETOF(RenderManager, reservedd50) == 0xd50);
+static_assert(sizeof(RenderManager) == 0xdf8);
 static_assert(NN_OFFSETOF(RenderManager, copyBufferCount) == 0xd30);
 static_assert(NN_OFFSETOF(RenderManager, vertexBufferCount) == 0xd28);
 static_assert(NN_OFFSETOF(RenderManager, indexBufferCount) == 0xd38);
@@ -531,7 +566,7 @@ static_assert(NN_OFFSETOF(RenderManager, usedSamplerCount) == 0xc1c);
 static_assert(NN_OFFSETOF(RenderManager, immediateMutex) == 0x4e0);
 
 /// agl's render manager (the graphics system's texture views are its too)
-__attribute__((weak)) extern RenderManager* const s_pRenderManager;
+__attribute__((weak)) extern RenderManager* s_pRenderManager;
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
 static_assert(NN_OFFSETOF(RenderManager, pOwnList) == 0x4b0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassListCount) == 0x9c8);

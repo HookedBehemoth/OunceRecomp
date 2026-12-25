@@ -68,7 +68,7 @@ struct TextureSamplerData : TextureData {
     /// The same with the word of what changed kept apart (texture_sampler_refresh)
     GUEST_REPLACE(texture_sampler_refresh) static bool Refresh(u32& dirtyWord, TextureSamplerData& sampler);
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
-    u64 GetHandle() const;
+    nn::gfx::DescriptorHandle GetHandle() const;
 
     void SetWrap(u8 wrap) {
         desc.wrap[0] = wrap;
@@ -166,7 +166,7 @@ struct SystemTextureTable {
     struct Table {
         u32 copyCount = 0;
         u32 reserved04 = 0;
-        u64** ppCopies = nullptr;   // +0x08
+        nn::gfx::DescriptorHandle** ppCopies = nullptr;   // +0x08
         u8 currentCopy = 0;         // +0x10
         SystemTextureTableFlag flags = SystemTextureTableFlag::None;               // +0x11: Flag_*
         u8 reserved12[6] = {};
@@ -208,16 +208,22 @@ struct PrimitiveTextures {
     };
     static constexpr s32 MaterialTextureCount = 0x17;
 
-    u8 reserved00[8] = {};
+    const void* pVirtuals = nullptr;   // +0x000: the image's
     TextureSamplerData* pTextures[static_cast<s32>(PrimitiveTexture::Count)] = {};   // +0x008
     const MaterialTexture* pMaterialTextures[MaterialTextureCount] = {};            // +0x108
+    u64 reserved1c0[(0x208 - 0x1c0) / sizeof(u64)] = {};   // (cleared when made; no reader in the game)
+    u8 reserved208[2] = {};
+    u16 textureSize = 0;   // +0x20a: the primitive textures' width and height
+    u8 reserved20c[4] = {};
 
     TextureSamplerData* Get(PrimitiveTexture texture) const { return pTextures[static_cast<s32>(texture)]; }
 };
 static_assert(NN_OFFSETOF(PrimitiveTextures, pTextures) == 0x8);
 static_assert(NN_OFFSETOF(PrimitiveTextures, pMaterialTextures) == 0x108);
+static_assert(NN_OFFSETOF(PrimitiveTextures, textureSize) == 0x20a);
+static_assert(sizeof(PrimitiveTextures) == 0x210);
 static_assert(NN_OFFSETOF(PrimitiveTextures::MaterialTexture, viewId) == 0x98);
-__attribute__((weak)) extern const PrimitiveTextures* const s_pPrimitiveTextures;
+__attribute__((weak)) extern PrimitiveTextures* s_pPrimitiveTextures;
 
 /// One of them; null before the engine has made them
 TextureSamplerData* GetPrimitiveTexture(PrimitiveTexture texture);

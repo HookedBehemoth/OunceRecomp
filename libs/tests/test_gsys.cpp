@@ -424,8 +424,8 @@ void TestInstanceDrawHelpers() {
     nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
     nn::test::gpu::Reset();
     ubo.Bind(&cmd, 0xffffff05u, 2);
-    NN_TEST_CHECK(nn::test::gpu::Count("bind_uniform_buffer") == 1);
-    const nn::test::gpu::Call& bind = nn::test::gpu::Last("bind_uniform_buffer");   // (stage, slot, address, size)
+    NN_TEST_CHECK(nn::test::gpu::Count("BindUniformBuffer") == 1);
+    const nn::test::gpu::Call& bind = nn::test::gpu::Last("BindUniformBuffer");   // (stage, slot, address, size)
     NN_TEST_CHECK(bind.args[1] == 5 && bind.args[2] == 0x10200u && bind.args[3] == 0x80u);
 }
 

@@ -197,7 +197,7 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     state.depthTest = testsDepth ? 1 : 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Equal);
     agl::record::Apply(state, holder);
 
     const agl::ShaderProgram& program = GetSkyProgram(sky, view);
@@ -254,7 +254,7 @@ void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead:
     agl::record::Initialize(state);
     state.depthWrite = 0;
     state.depthTest = static_cast<u8>(depthTestOff ^ 1);
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Lequal);
     state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
     agl::record::Apply(state, holder);
     agl::record::BindProgram(*draw.pProgram, holder);

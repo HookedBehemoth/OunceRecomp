@@ -2,6 +2,8 @@
 
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "nn/gfx/gfx_CommandEnum.h"
+#include "nn/gfx/gfx_FixedState.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nvn/nvn_Object.h"
 
@@ -328,207 +330,12 @@ struct TextureDesc {
     bool hasSwizzle = false;
 };
 
-struct SamplerDesc {
-    u32 minFilter = 0;
-    u32 magFilter = 0;
-    u32 wrapS = 0;
-    u32 wrapT = 0;
-    u32 wrapR = 0;
-    f32 minLod = 0.0f;
-    f32 maxLod = 1000.0f;
-    f32 lodBias = 0.0f;
-    u32 compareMode = 0;
-    u32 compareFunc = 0;
-    f32 borderColor[4] = {};
-    f32 maxAnisotropy = 1.0f;
-    u32 reductionFilter = 0;
-};
-
-struct BlendTargetDesc {
-    u8 srcColor = 0;
-    u8 dstColor = 0;
-    u8 srcAlpha = 0;
-    u8 dstAlpha = 0;
-    u8 colorEquation = 0;
-    u8 alphaEquation = 0;
-};
-
-struct BlendDesc {
-    static constexpr s32 MaxTargets = 8;
-    u32 blendEnableMask = 0;
-    u32 logicOp = 3;  // Copy
-    BlendTargetDesc targets[MaxTargets] = {};
-};
-
-struct DepthStencilDesc {
-    u8 depthTest = 0;
-    u8 depthWrite = 0;
-    u8 depthFunc = 0;
-    u8 stencilTest = 0;
-    u8 stencilFunc = 0;
-    u8 stencilFail = 0;
-    u8 stencilDepthFail = 0;
-    u8 stencilDepthPass = 0;
-};
-
-struct PolygonDesc {
-    u8 cullMode = 0;
-    u8 frontFace = 1;  // Ccw
-    u8 polygonMode = 2;  // Fill
-    u32 offsetEnables = 0;
-};
-
-enum class BlendFunc : u32 {
-    Zero = 1,
-    One = 2,
-    SrcColor = 3,
-    OneMinusSrcColor = 4,
-    SrcAlpha = 5,
-    OneMinusSrcAlpha = 6,
-    DstAlpha = 7,
-    OneMinusDstAlpha = 8,
-    DstColor = 9,
-    OneMinusDstColor = 10,
-    SrcAlphaSaturate = 11,
-    Src1Color = 0x10,
-    OneMinusSrc1Color = 0x11,
-    Src1Alpha = 0x12,
-    OneMinusSrc1Alpha = 0x13,
-    ConstantColor = 0x61,
-    OneMinusConstantColor = 0x62,
-    ConstantAlpha = 0x63,
-    OneMinusConstantAlpha = 0x64,
-};
-
-enum class BlendEquation : u32 {
-    Add = 1,
-    Sub = 2,
-    ReverseSub = 3,
-    Min = 4,
-    Max = 5,
-};
-
-enum class DepthFunc : u32 {
-    Never = 1,
-    Less = 2,
-    Equal = 3,
-    Lequal = 4,
-    Greater = 5,
-    Notequal = 6,
-    Gequal = 7,
-    Always = 8,
-};
-
-enum class StencilFunc : u32 {
-    Never = 1,
-    Less = 2,
-    Equal = 3,
-    Lequal = 4,
-    Greater = 5,
-    Notequal = 6,
-    Gequal = 7,
-    Always = 8,
-};
-
-enum class StencilOp : u32 {
-    Keep = 1,
-    Zero = 2,
-    Replace = 3,
-    Incr = 4,
-    Decr = 5,
-    Invert = 6,
-    IncrWrap = 7,
-    DecrWrap = 8,
-};
-
-enum class Face : u32 {
-    None = 0,
-    Front = 1,
-    Back = 2,
-    FrontAndBack = 3,
-};
-
-enum class FrontFace : u32 {   // the gfx numbers (NVN's are the other way: f_812c3450)
-    Ccw = 0,
-    Cw = 1,
-};
-
-enum class PolygonMode : u32 {
-    Point = 0,
-    Line = 1,
-    Fill = 2,
-};
-
-enum class LogicOp : u32 {
-    Clear = 0,
-    And = 1,
-    AndReverse = 2,
-    Copy = 3,
-    AndInverted = 4,
-    Noop = 5,
-    Xor = 6,
-    Or = 7,
-    Nor = 8,
-    Equiv = 9,
-    Invert = 10,
-    OrReverse = 11,
-    CopyInverted = 12,
-    OrInverted = 13,
-    Nand = 14,
-    Set = 15,
-};
-
 enum ChannelMask : u32 {
     ChannelMask_R = 1u << 0,
     ChannelMask_G = 1u << 1,
     ChannelMask_B = 1u << 2,
     ChannelMask_A = 1u << 3,
     ChannelMask_Rgba = 0xfu,
-};
-
-enum PolygonOffsetEnable : u32 {
-    PolygonOffsetEnable_Point = 1u << 0,
-    PolygonOffsetEnable_Line = 1u << 1,
-    PolygonOffsetEnable_Fill = 1u << 2,
-    PolygonOffsetEnable_All = PolygonOffsetEnable_Point | PolygonOffsetEnable_Line | PolygonOffsetEnable_Fill,
-};
-
-enum class DrawPrimitive : u32 {
-    Points = 0,
-    Lines = 1,
-    LineLoop = 2,
-    LineStrip = 3,
-    Triangles = 4,
-    TriangleStrip = 5,
-    TriangleFan = 6,
-    Quads = 7,
-    QuadStrip = 8,
-    Polygon = 9,
-    LinesAdjacency = 10,
-    LineStripAdjacency = 11,
-    TrianglesAdjacency = 12,
-    TriangleStripAdjacency = 13,
-    Patches = 14,
-};
-
-enum class CounterType : u32 {
-    Timestamp = 0,
-    SamplesPassed = 1,
-    InputVertices = 2,
-    InputPrimitives = 3,
-    VertexShaderInvocations = 4,
-    TessControlShaderInvocations = 5,
-    TessEvaluationShaderInvocations = 6,
-    GeometryShaderInvocations = 7,
-    FragmentShaderInvocations = 8,
-    TessEvaluationShaderPrimitives = 9,
-    GeometryShaderPrimitives = 10,
-    ClipperInputPrimitives = 11,
-    ClipperOutputPrimitives = 12,
-    PrimitivesGenerated = 13,
-    TransformFeedbackPrimitivesWritten = 14,
-    ZcullStats = 15,
-    TimestampTop = 16,
 };
 
 /// nn::gfx's query targets (BeginQuery, EndQuery)
@@ -548,8 +355,8 @@ enum class QueryTarget : u32 {
     ComputeShaderInvocations = 12,
 };
 
-/// The NVN counter of a query target; compute invocations have none (f_812c3510)
-inline constexpr bool ToNvnCounterType(QueryTarget target, CounterType* pOut) {
+/// The counter of a query target; compute invocations have none (f_812c3510)
+inline constexpr bool ToCounterType(QueryTarget target, CounterType* pOut) {
     constexpr CounterType kTable[12] = {
         CounterType::Timestamp, CounterType::SamplesPassed, CounterType::InputVertices, CounterType::InputPrimitives,
         CounterType::VertexShaderInvocations, CounterType::GeometryShaderInvocations,
@@ -563,35 +370,37 @@ inline constexpr bool ToNvnCounterType(QueryTarget target, CounterType* pOut) {
     return true;
 }
 
-enum class ConditionalRenderMode : u32 {
-    RenderIfEqual = 0,
-    RenderIfNotEqual = 1,
-};
-
-inline u32 ToNvnPrimitive(PrimitiveTopology topology) {
-    static constexpr u32 kTable[10] = {0, 1, 3, 4, 5, 0xa, 0xb, 0xc, 0xd, 0xe};
+inline DrawPrimitive ToDrawPrimitive(PrimitiveTopology topology) {
+    static constexpr DrawPrimitive kTable[10] = {
+        DrawPrimitive::Points,         DrawPrimitive::Lines,          DrawPrimitive::LineStrip,
+        DrawPrimitive::Triangles,      DrawPrimitive::TriangleStrip,  DrawPrimitive::LinesAdjacency,
+        DrawPrimitive::LineStripAdjacency, DrawPrimitive::TrianglesAdjacency, DrawPrimitive::TriangleStripAdjacency,
+        DrawPrimitive::Patches,
+    };
     return kTable[static_cast<u32>(topology)];
 }
 
-inline u32 ToNvnIndexType(IndexFormat format) {
-    static constexpr u32 kTable[3] = {0, 1, 2};
+inline IndexType ToIndexType(IndexFormat format) {
+    static constexpr IndexType kTable[3] = {IndexType::UnsignedByte, IndexType::UnsignedShort, IndexType::UnsignedInt};
     return kTable[static_cast<u32>(format)];
 }
 
-inline constexpr u32 kNvnShaderStages[9] = {0, 3, 4, 2, 1, 5, 8, 6, 7};
-
-constexpr u32 ToNvnShaderStage(ShaderStage stage) {
-    return kNvnShaderStages[static_cast<u32>(stage)];
+constexpr ProgramStage ToProgramStage(ShaderStage stage) {
+    constexpr ProgramStage kTable[9] = {
+        ProgramStage::Vertex,  ProgramStage::TessControl, ProgramStage::TessEvaluation, ProgramStage::Geometry, ProgramStage::Fragment,
+        ProgramStage::Compute, ProgramStage::Stage8,      ProgramStage::Task,           ProgramStage::Mesh,
+    };
+    return kTable[static_cast<u32>(stage)];
 }
 
-constexpr u32 ToNvnShaderStageBits(u32 stageBits) {
+constexpr ProgramStageBit ToProgramStageBits(u32 stageBits) {
     u32 out = 0;
     for (u32 bit = 0; bit < 9; ++bit) {
         if ((stageBits & (1u << bit)) != 0) {
-            out |= 1u << ToNvnShaderStage(static_cast<ShaderStage>(bit));
+            out |= 1u << static_cast<u32>(ToProgramStage(static_cast<ShaderStage>(bit)));
         }
     }
-    return out;
+    return static_cast<ProgramStageBit>(out);
 }
 
 /// Where the window's (0, 0) is (NVN's window origin mode)

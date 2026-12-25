@@ -119,6 +119,49 @@ These replace the C relays of `games/oot/patches` (a `PATCH_FUNC` that converted
 its prototype go. The boundary's census (`ounce lint`) counts hrhost's casts of an untyped pointer to a libs type
 (`hrhost_cast`), which may only fall.
 
+## The SDK's functions and the supervisor calls
+
+~~~cpp
+#include "engine/engine_Boundary.h"
+
+namespace nv {
+// libs' function in place of the SDK's nv::GetGraphicsMemoryInfo(nv::MemoryInfo*)
+GUEST_REPLACE_SDK() void GetGraphicsMemoryInfo(MemoryInfo* pInfo);
+}
+namespace nn::aoc {
+GUEST_ANSWER_SDK(0, "no add-on content is installed") s32 CountAddOnContent();
+}
+namespace guest {
+// svc 0x0C (-, handle) -> (result, priority)
+GUEST_SVC(0x0C) nn::Result GetThreadPriority(engine::SvcOut<s32>& priority, Handle thread);
+}
+~~~
+
+- **`GUEST_REPLACE_SDK(option...)`** (an `HLE(symbol)` by type): the image's symbol that is this very declaration's in
+  C++ is libs' function. The name, the namespaces, the class and the parameters' types make the symbol, so a wrong
+  signature stops the lift ("functions no module of this image has"). The result is not in a symbol: read the SDK's
+  function for it. The game's imports and the SDK's own calls reach the entry `imp_<symbol>`.
+  Options, in any order:
+  - a symbol, where libs cannot spell the function as the SDK does: a constructor (as a `static` member that takes the
+    object), a C function, a class of another name;
+  - `sdk(min)` or `sdk(min, max)`: the SDK majors that have the function (another image leaves it out);
+  - `clobbers("why")`: a call keeps no register (a function that switches the context).
+- **`GUEST_ANSWER_SDK(value, "why", option...)`** (a `PATCH_ANSWER`): the lifter writes the value to `x0` where the game
+  calls the function, and the host is not called. Do not define the function: its body returns the value to libs too.
+- **`GUEST_SVC(number)`** (an `SVC`): the declaration is the call's C wrapper. A parameter is read from the register of its
+  place. An `engine::SvcOut<T>&` is a result: the first in `x1`, the next in `x2`, whatever its own place. The function's
+  result is in `x0`. A last parameter `engine::SvcAddress` gets the address of the `svc`. Everything is one register: no
+  floats, no class above 8 bytes.
+- A class that `libs` declares and the SDK's symbol names must be a class of that name (`struct` and `class` are the same).
+  `u64` and `s64` are the console's `unsigned long` and `long`; the generator puts that right on Windows.
+- A `PATCH_FUNC_SYM(symbol)` is a function in the image that has a body: give it a label and use `GUEST_REPLACE(label)`.
+- What an `HLE` reads beyond its arguments (`reads(...)`) has no typed form: the function needs the guest's context.
+
+The generator writes the entries beside the patches'; the twin has nothing to compare them with. The inventory has an `sdk`,
+an `answer` and a `svc` row each, at address 0: the label is the symbol (`<symbol>=0x<value>` for an answer) with its `sdk(...)`
+and `clobbers` after a space, or the number. The lift reads them as the declarations of `runtime/patch.h`, and one symbol
+declared both ways is an error.
+
 ## Virtual functions
 
 ~~~cpp

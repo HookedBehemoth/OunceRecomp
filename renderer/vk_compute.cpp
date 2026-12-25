@@ -87,14 +87,12 @@ namespace parts = shader_parts;
 
 PFN_vkCmdDispatch pDispatch = nullptr;
 PFN_vkCmdDispatchIndirect pDispatchIndirect = nullptr;
-PFN_vkCmdCopyBuffer pCopyBuffer = nullptr;
 PFN_vkCmdFillBuffer pFillBuffer = nullptr;
 void load_functions() {
     static std::once_flag once;
     std::call_once(once, [] {
         pDispatch = (PFN_vkCmdDispatch)vkGetDeviceProcAddr(dev.device, "vkCmdDispatch");
         pDispatchIndirect = (PFN_vkCmdDispatchIndirect)vkGetDeviceProcAddr(dev.device, "vkCmdDispatchIndirect");
-        pCopyBuffer = (PFN_vkCmdCopyBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdCopyBuffer");
         pFillBuffer = (PFN_vkCmdFillBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdFillBuffer");
         // (no cooperative matrices on this card (RDNA2): the networks' matrix multiplies in a shader function on subgroup
         // shuffles)
@@ -130,14 +128,13 @@ Layout layout_of(const uint8_t* ctl) {
 
 // ---- a list's compute state ----
 struct ListComp {
-    nvn_prog prog{};
-    bool has_prog = false;
+    ProgramRef prog;
+    bool has_prog = false;   // (it has a stage)
     BufBind ubo[16]{}, ssbo[16]{};
     uint32_t tex[128]{}, img[32]{};
     uint64_t tex_src[128]{}, img_src[32]{};   // (deferred binds: the game's array's slot, read at the submit)
     uint8_t push[0x400]{};
     uint32_t push_n = 0;
-    uint32_t samp_binds = 0;   // (separate samplers bound for compute: counted)
     std::vector<std::pair<uint64_t, uint64_t>> updates;   // (UPDATE_UB ranges in the list: a compute uniform buffer among them is counted)
     struct Fixup {
         uint8_t* dst;
@@ -214,7 +211,7 @@ int64_t take_buf(int i) {
     return n;
 }
 std::atomic<int64_t> st_codes{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_cs_objects{0}, st_object_failed{0}, st_translate_ns{0},
-    st_object_ns{0}, st_slots{0}, st_fixups{0}, st_misses{0}, st_variants{0}, st_samp_binds{0};
+    st_object_ns{0}, st_slots{0}, st_fixups{0}, st_misses{0}, st_variants{0};
 std::atomic<double> last_miss_s{0};
 std::atomic<int64_t> st_waited{0}, st_prefetched{0}, st_bumped{0}, st_read_here{0};
 std::atomic<int64_t> st_from_binary{0}, st_binary_failed{0};
@@ -225,7 +222,7 @@ uint32_t word_of(const uint8_t* bank, uint32_t n, uint32_t off) {
     return v;
 }
 
-// ---- programs: one variant per code key (translated from the code alone), slots per NVN serial ----
+// ---- programs: one variant per code key (translated from the code alone), a slot for each program ----
 /// A texture or storage image the variant reads through a c0 word, and what its translation took it for: the dispatch
 /// checks the bound one against it (check_bound)
 struct Expect {
@@ -272,36 +269,23 @@ struct VariantSet {
 struct Family {   // (one compute code: every program slot with it shares its variants)
     uint64_t key = 0;
     Layout lay;
-    nvn_stage_data sd{};
     std::atomic<VariantSet*> variants{nullptr};
     std::atomic<bool> loaded{false}, failed{false};
     std::mutex mu;   // (queued, waiting, and loaded's change)
     work::TicketRef queued;   // (its translation's job, to bump when a dispatch needs it)
-    std::vector<std::atomic<int>*> waiting;   // (other slots of the code, made ready when it has been looked up in the cache)
+    std::vector<ProgramRef> waiting;   // (other programs of the code, made ready when it has been looked up in the cache)
 };
 std::mutex families_mu;
 std::unordered_map<uint64_t, Family*> families;
-struct Slot {
-    uint64_t serial = 0;
-    nvn_prog prog{};
+}  // namespace
+struct ComputeSlot {
     std::atomic<int> state{0};   // (0 being read, 1 a compute program, 2 none, 3 its code not readable)
     Family* fam = nullptr;
-    work::TicketRef scan;   // (its reading, queued at P1 when the game set it)
+    work::TicketRef scan;   // (its reading, queued at P1 when the program was made)
 };
-constexpr uint32_t kSlots = 1u << 17;
-std::unique_ptr<std::atomic<Slot*>[]> table;
-std::mutex table_mu;
-uint32_t slot_hash(uint64_t serial) { return (uint32_t)((serial * 0x9E3779B97F4A7C15ull) >> 47) & (kSlots - 1); }
-Slot* slot_find(uint64_t serial) {
-    if (!table) return nullptr;
-    for (uint32_t k = slot_hash(serial), n = 0; n < kSlots; k = (k + 1) & (kSlots - 1), n++) {
-        Slot* s = table[k].load(std::memory_order_acquire);
-        if (!s) return nullptr;
-        if (s->serial == serial) return s;
-    }
-    return nullptr;
-}
-
+namespace {
+using Slot = ComputeSlot;
+std::mutex slots_mu;   // (a slot made)
 // ---- the cache file (ounce_renderer_compute.bin, vk_cache_file.h: a record by code key) ----
 constexpr uint64_t kDiskMagic = 0x3243445348ull;   // ('HSDC2')
 constexpr uint64_t kDiskVersion = 4;   // (the record's layout, disk_save: a change to it changes this)
@@ -396,12 +380,6 @@ bool parse_code(const uint8_t* ctl, const std::vector<uint8_t>& area, Code& c) {
     c.lay = layout_of(ctl);
     return true;
 }
-bool read_code(const nvn_stage_data& sd, Code& c) {
-    uint8_t ctl[kControlSize];
-    std::vector<uint8_t> area;
-    return parts::read_stage(sd, ctl, area) && parse_code(ctl, area, c);
-}
-
 class Env final : public Shader::Environment {
 public:
     /// order: the code's choices (keys, sorted) and mask the answers this translation takes for them (none: all floats)
@@ -754,13 +732,21 @@ Variant* pick(const VariantSet& set, const ListComp& c, const Layout& lay) {
 
 /// (a worker) a program's stages read: its compute stage's code key and its family; the first slot of a code makes its
 /// variant (from the cache, or translated now, when the game sets it, so a load's programs are made side by side)
-void scan_slot(Slot* s) {
+void scan_slot(const ProgramRef& program) {
+    Slot* const s = program->compute.load(std::memory_order_acquire);
+    // (released by its owner: its code may be gone, and what was read of it is not the program's)
+    const auto released = [&] {
+        if (!program->released.load(std::memory_order_acquire)) return false;
+        s->state.store(3, std::memory_order_release);
+        return true;
+    };
+    if (released()) return;
     int cs = -1;
     uint8_t ctl[kControlSize];
     std::vector<uint8_t> area;
     uint64_t key = 0;
-    for (uint32_t i = 0; i < s->prog.nstage && i < 6; i++) {
-        if (!parts::read_stage(s->prog.sd[i], ctl, area)) return s->state.store(3, std::memory_order_release);
+    for (uint32_t i = 0; i < program->nstage; i++) {
+        if (!parts::read_stage(program->stages[i], ctl, area)) return s->state.store(3, std::memory_order_release);
         uint16_t st;
         std::memcpy(&st, ctl + 0x56, 2);
         if (st == 5) {
@@ -768,6 +754,7 @@ void scan_slot(Slot* s) {
             break;
         }
     }
+    if (released()) return;
     if (cs < 0) return s->state.store(2, std::memory_order_release);
     bool fresh = false;
     {
@@ -775,7 +762,7 @@ void scan_slot(Slot* s) {
         auto [it, made] = families.try_emplace(key, nullptr);
         if (made) {
             Family* f = new Family;
-            f->key = key, f->sd = s->prog.sd[cs], f->lay = layout_of(ctl);
+            f->key = key, f->lay = layout_of(ctl);
             it->second = f;
             st_codes.fetch_add(1, std::memory_order_relaxed);
         }
@@ -785,42 +772,36 @@ void scan_slot(Slot* s) {
     Family* f = s->fam;
     if (!fresh) {   // (the code's variant is made by the slot that saw it first: this one is ready when it is queued)
         std::lock_guard lk(f->mu);
-        if (!f->loaded.load(std::memory_order_acquire)) return f->waiting.push_back(&s->state);
+        if (!f->loaded.load(std::memory_order_acquire)) return f->waiting.push_back(program);
         return s->state.store(1, std::memory_order_release);
     }
-    work::TicketRef t = work::make([f] {
+    work::TicketRef t = work::make([f, area, control = std::vector<uint8_t>(ctl, ctl + kControlSize)] {   // (the bytes read: the program may be released before)
         Code code;
-        VariantSet* v = read_code(f->sd, code) && code.key == f->key ? make_variants(code, f->lay, nullptr) : nullptr;
+        VariantSet* v = parse_code(control.data(), area, code) ? make_variants(code, f->lay, nullptr) : nullptr;
         if (v) publish(*f, v);
         else f->failed.store(true, std::memory_order_release);
     });
+    std::vector<ProgramRef> waiting;
     {
         std::lock_guard lk(f->mu);
         f->queued = t;
         f->loaded.store(true, std::memory_order_release);
-        for (std::atomic<int>* w : f->waiting) w->store(1, std::memory_order_release);
-        f->waiting.clear();
+        waiting.swap(f->waiting);
     }
+    for (const ProgramRef& w : waiting) w->compute.load(std::memory_order_acquire)->state.store(1, std::memory_order_release);
     s->state.store(1, std::memory_order_release);
     st_prefetched.fetch_add(1, std::memory_order_relaxed);
     work::push(t, work::P1);
 }
-Slot* slot_make(const nvn_prog& p) {
-    std::lock_guard lk(table_mu);
-    if (!table) {
-        table.reset(new std::atomic<Slot*>[kSlots]);
-        for (uint32_t i = 0; i < kSlots; i++) table[i].store(nullptr, std::memory_order_relaxed);
-    }
-    if (Slot* s = slot_find(p.serial)) return s;
-    if (st_slots.load(std::memory_order_relaxed) >= (int64_t)(kSlots * 3 / 4)) return nullptr;
+/// The program's slot, made the first time (null: no device yet)
+Slot* slot_of(vk::Program& p) {
+    if (Slot* s = p.compute.load(std::memory_order_acquire)) return s;
+    if (!pool_on() || !p.nstage) return nullptr;
+    std::lock_guard lk(slots_mu);
+    if (Slot* s = p.compute.load(std::memory_order_acquire)) return s;
     Slot* s = new Slot;
-    s->serial = p.serial, s->prog = p;
-    s->scan = work::make([s] { scan_slot(s); });
-    for (uint32_t k = slot_hash(p.serial);; k = (k + 1) & (kSlots - 1))
-        if (!table[k].load(std::memory_order_relaxed)) {
-            table[k].store(s, std::memory_order_release);
-            break;
-        }
+    s->scan = work::make([program = ProgramRef(&p)] { scan_slot(program); });
+    p.compute.store(s, std::memory_order_release);
     st_slots.fetch_add(1, std::memory_order_relaxed);
     work::push(s->scan, work::P1);
     return s;
@@ -887,7 +868,7 @@ void count(List* l, Reason r) {
 
 /// A dispatch not recorded, for strict mode: its program as the list's state names it and its list
 void strict_dispatch(List* l, Reason r) {
-    const uint64_t serial = l->cctx && l->cctx->has_prog ? l->cctx->prog.serial : 0;
+    const uint64_t serial = l->cctx ? program_serial(l->cctx->prog) : 0;
     char w[160];
     std::snprintf(w, sizeof w, "dispatch: program serial %#llx; list kind %u", (unsigned long long)serial, l->info.kind);
     if (r == D_NOT_READ || r == D_TRANSLATING) strict_program_miss((std::string(kReasons[r]) + "; " + w).c_str());
@@ -972,10 +953,10 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
 
 }  // namespace
 
-void compute_bind_program(List* l, const nvn_prog* prog, int stages) {
+void compute_bind_program(List* l, vk::Program* prog, int stages) {
     if (!(stages & NVN_SHADER_STAGE_COMPUTE_BIT)) return;
     ListComp& c = ctx(l);
-    if (prog) c.prog = *prog;
+    c.prog.set(prog);
     c.has_prog = prog && prog->nstage > 0;
 }
 
@@ -989,30 +970,23 @@ void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size
     ctx(l).ssbo[slot] = {addr, size};
 }
 
-void compute_bind_buffers_deferred(List* l, bool ssbo, int first, int n, const NVNbufferRange* ranges) {
-    if (!ranges) return;
-    ListComp& c = ctx(l);
-    for (int i = 0; i < n && i < 16; i++) {
-        const int index = first + i;
-        if (index < 0 || index >= 16) continue;
-        (ssbo ? c.ssbo : c.ubo)[index] = {ranges[i].address, ranges[i].size};
+namespace {
+void bind_handles(uint32_t* to, uint64_t* source, int slots, int first, int n_in, uint64_t src, const uint64_t* handles) {
+    if (first < 0) return;
+    const int n = std::clamp(std::min(n_in, slots - first), 0, 32);
+    for (int k = 0; k < n; k++) {
+        if (handles) to[first + k] = (uint32_t)handles[k];
+        source[first + k] = src ? src + 8ull * k : 0;
     }
 }
-
-void compute_bind_handles(List* l, int kind, int first, int n_in, uint64_t src, const uint64_t* handles) {
-    if (first < 0) return;
+}  // namespace
+void compute_bind_textures(List* l, int first, int n, uint64_t src, const uint64_t* handles) {
     ListComp& c = ctx(l);
-    if (kind == 1) {
-        c.samp_binds++, st_samp_binds.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
-    const bool tex = kind == 0;
-    const int lim = tex ? 128 : 32;
-    const int n = std::clamp(std::min(n_in, lim - first), 0, 32);
-    for (int k = 0; k < n; k++) {
-        if (handles) (tex ? c.tex : c.img)[first + k] = (uint32_t)handles[k];
-        (tex ? c.tex_src : c.img_src)[first + k] = src ? src + 8ull * k : 0;
-    }
+    bind_handles(c.tex, c.tex_src, 128, first, n, src, handles);
+}
+void compute_bind_images(List* l, int first, int n, uint64_t src, const uint64_t* handles) {
+    ListComp& c = ctx(l);
+    bind_handles(c.img, c.img_src, 32, first, n, src, handles);
 }
 
 void compute_push_constants(List* l, uint32_t offset, uint32_t size, const void* data) {
@@ -1042,8 +1016,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     }
     if (!pool_on() || !l->cctx || !l->cctx->has_prog) return count(l, D_NO_PROGRAM);
     ListComp& c = *l->cctx;
-    Slot* slot = slot_find(c.prog.serial);
-    if (!slot) slot = slot_make(c.prog);
+    Slot* slot = slot_of(*c.prog.get());
     if (!slot) return count(l, D_NOT_READ);
     // (a miss waits, at the load as in play: the console runs every dispatch, and what one writes the next frames read (a
     // load list's LUT computed once, a particle step, the foliage's draw list, whose grass-cut variant's first dispatch
@@ -1229,31 +1202,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
 void compute_dispatch(List* l, int x, int y, int z, CmdOf cmd) { dispatch_impl(l, false, x, y, z, 0, cmd); }
 void compute_dispatch_indirect(List* l, uint64_t addr, CmdOf cmd) { dispatch_impl(l, true, 0, 0, 0, addr, cmd); }
 
-void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, CmdOf cmd) {
-    load_functions();
-    VkBuffer sb, db;
-    VkDeviceSize so, dof;
-    for (const uint64_t at : writer_watch())   // (debug.writer=<hex>,...: buffer copies over one)
-        if (dst <= at && at < dst + size)
-            logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u",
-                 (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
-                 l->info.kind);
-    if (!size || !memory_span(l, MU_COPY_SRC, src, size, sb, so) || !memory_span(l, MU_COPY_DST, dst, size, db, dof)) {
-        if (size) {
-            strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u",
-                         (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind);
-            if (l->dl) dlist_skip(l, "a buffer copy not in a region");
-        }
-        return bump(me().buf_ops[1]);
-    }
-    VkCommandBuffer cb = cmd(l);
-    const VkBufferCopy r{so, dof, size};
-    pCopyBuffer(cb, sb, db, 1, &r);
-    l->wait |= kAfterTransfer;
-    l->dirty |= List::DIRTY_XFER;
-    bump(me().buf_ops[0]);
-}
-
 void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, CmdOf cmd) {
     load_functions();
     VkBuffer db;
@@ -1300,8 +1248,8 @@ void compute_list_submitted(const List* l) {
     }
 }
 
-bool compute_uses(uint64_t serial, DlStageUse& u, uint64_t& key) {
-    const Slot* slot = slot_find(serial);
+bool compute_uses(const vk::Program& p, DlStageUse& u, uint64_t& key) {
+    const Slot* slot = p.compute.load(std::memory_order_acquire);
     if (!slot || slot->state.load(std::memory_order_acquire) != 1 || !slot->fam) return false;
     const Family& fam = *slot->fam;
     const VariantSet* set = fam.variants.load(std::memory_order_acquire);
@@ -1363,13 +1311,12 @@ bool compute_uses(uint64_t serial, DlStageUse& u, uint64_t& key) {
     return true;
 }
 
-void compute_program_set(const nvn_prog* p) {
-    if (!p || !pool_on() || !p->nstage) return;
-    nvn_prog copy;
-    std::memcpy(&copy, p, sizeof copy);
+void compute_program_made(vk::Program* p) {
+    if (!p->nstage || !pool_on()) return;
     load_functions();
-    slot_make(copy);
+    slot_of(*p);
 }
+void compute_slot_free(ComputeSlot* s) { delete s; }
 
 int64_t compute_objects_made() { return st_cs_objects.load(std::memory_order_relaxed); }
 
@@ -1430,11 +1377,11 @@ void compute_log(double frames) {
     const size_t queued = work::queued();
     logf("direct: compute programs (since the start): %lld slots, %lld codes, %lld variants (%lld translated in %.1f s, %lld from the cache, "
          "%lld failed), shader objects %lld (%.1f s, %lld failed; %lld from their binaries, %lld binaries refused), %lld with matrix multiplies, %lld reading the grid otherwise; bound textures that contradict the translation %lld; misses %.1f "
-         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; separate compute samplers bound %lld; dispatches that waited for their variant %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
+         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; dispatches that waited for their variant %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
          (long long)st_slots.load(), (long long)st_codes.load(), (long long)st_variants.load(), (long long)st_translated.load(),
          st_translate_ns.load() / 1e9, (long long)st_from_disk.load(), (long long)st_failed.load(), (long long)st_cs_objects.load(),
          st_object_ns.load() / 1e9, (long long)st_object_failed.load(), (long long)st_from_binary.load(), (long long)st_binary_failed.load(), (long long)st_coopmat.load(), (long long)st_grid_left.load(), (long long)st_contradicted.load(),
-         st_misses.exchange(0) / frames, queued, last_miss_s.load(), st_fixups.exchange(0) / frames, (long long)st_samp_binds.load(), (long long)st_waited.load(), (long long)st_prefetched.load(),
+         st_misses.exchange(0) / frames, queued, last_miss_s.load(), st_fixups.exchange(0) / frames, (long long)st_waited.load(), (long long)st_prefetched.load(),
          (long long)st_bumped.load(), (long long)st_read_here.load());
 }
 

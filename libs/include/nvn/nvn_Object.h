@@ -39,22 +39,6 @@ typedef struct NvnTextureViewObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x10];   /* (4-aligned: the game's code keeps a view in words on its stack) */
 } NvnTextureViewObject;
 NVN_OBJECT_SIZE(NvnTextureViewObject, 0x10);
-typedef struct NvnTexturePoolObject {
-    NVN_OBJECT_ALIGN(0x20) uint8_t reserved[0x20];
-} NvnTexturePoolObject;
-NVN_OBJECT_SIZE(NvnTexturePoolObject, 0x20);
-typedef struct NvnSamplerObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];   /* (the game's objects keep 0x40 bytes for it: nn::gfx's sampler, agl's) */
-} NvnSamplerObject;
-NVN_OBJECT_SIZE(NvnSamplerObject, 0x40);
-typedef struct NvnSamplerBuilderObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];   /* (the game's sampler set-up gives it 0x40 bytes, gfx_sampler_initialize) */
-} NvnSamplerBuilderObject;
-NVN_OBJECT_SIZE(NvnSamplerBuilderObject, 0x40);
-typedef struct NvnSamplerPoolObject {
-    NVN_OBJECT_ALIGN(0x20) uint8_t reserved[0x20];
-} NvnSamplerPoolObject;
-NVN_OBJECT_SIZE(NvnSamplerPoolObject, 0x20);
 typedef struct NvnMemoryPoolObject {
     NVN_OBJECT_ALIGN(0x100) uint8_t reserved[0x100];
 } NvnMemoryPoolObject;
@@ -72,48 +56,6 @@ typedef struct NvnBufferBuilderObject {
 } NvnBufferBuilderObject;
 NVN_OBJECT_SIZE(NvnBufferBuilderObject, 0x40);
 /* (0xa0: agl's and the NDSR library's programs keep their own fields right after it; nn::gfx's shader gives it 0xc0) */
-typedef struct NvnProgramObject {
-    NVN_OBJECT_ALIGN(0xa0) uint8_t reserved[0xa0];
-} NvnProgramObject;
-NVN_OBJECT_SIZE(NvnProgramObject, 0xa0);
-/* NVN2's program builder: the device and the stages' shader data, taken at nvnProgramInitializeFromBuilder (the
-   game's builders are 0x80 bytes) */
-typedef struct NvnProgramBuilderObject {
-    NVN_OBJECT_ALIGN(0x80) uint8_t reserved[0x80];
-} NvnProgramBuilderObject;
-NVN_OBJECT_SIZE(NvnProgramBuilderObject, 0x80);
-typedef struct NvnBlendStateObject {
-    NVN_OBJECT_ALIGN(0x8) uint8_t reserved[0x8];
-} NvnBlendStateObject;
-NVN_OBJECT_SIZE(NvnBlendStateObject, 0x8);
-typedef struct NvnColorStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnColorStateObject;
-NVN_OBJECT_SIZE(NvnColorStateObject, 0x4);
-typedef struct NvnChannelMaskStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnChannelMaskStateObject;
-NVN_OBJECT_SIZE(NvnChannelMaskStateObject, 0x4);
-typedef struct NvnDepthStencilStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x8];   /* (4-aligned: nn::gfx::DepthStencilState is 0x1c bytes) */
-} NvnDepthStencilStateObject;
-NVN_OBJECT_SIZE(NvnDepthStencilStateObject, 0x8);
-typedef struct NvnMultisampleStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x18];   /* (4-aligned: nn::gfx::RasterizerState keeps it at +4) */
-} NvnMultisampleStateObject;
-NVN_OBJECT_SIZE(NvnMultisampleStateObject, 0x18);
-typedef struct NvnPolygonStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnPolygonStateObject;
-NVN_OBJECT_SIZE(NvnPolygonStateObject, 0x4);
-typedef struct NvnVertexAttribStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnVertexAttribStateObject;
-NVN_OBJECT_SIZE(NvnVertexAttribStateObject, 0x4);
-typedef struct NvnVertexStreamStateObject {
-    NVN_OBJECT_ALIGN(0x8) uint8_t reserved[0x8];
-} NvnVertexStreamStateObject;
-NVN_OBJECT_SIZE(NvnVertexStreamStateObject, 0x8);
 typedef struct NvnPackagedTextureLayoutObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x8];   /* (4-aligned: nn::gfx's texture info keeps it at +0x24) */
 } NvnPackagedTextureLayoutObject;
@@ -131,11 +73,6 @@ typedef struct NvnCopyRegion {
 NVN_OBJECT_SIZE(NvnCopyRegion, 0x18);
 
 /* NVNshaderData: a stage's code (its GPU address) and its control section */
-typedef struct NvnShaderData {
-    uint64_t data;
-    const void* pControl;
-} NvnShaderData;
-NVN_OBJECT_SIZE(NvnShaderData, 0x10);
 
 /* The page of a memory pool's storage: its size's multiple and its alignment (NVN_DEVICE_INFO_MEMORY_POOL_PAGE_SIZE) */
 #define NVN_MEMORY_POOL_PAGE_SIZE 0x1000

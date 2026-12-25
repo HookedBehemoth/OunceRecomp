@@ -168,7 +168,8 @@ static_assert(NN_OFFSETOF(ViewTargets, pBuffer) == 0x520);
 GUEST_REPLACE(draw_viewport) void BeginView(const ViewTargets& view, DrawHolder& holder);
 void BeginView(RenderBuffer* pBuffer, DrawHolder& holder, const Viewport* pViewport, bool clearsToZero);
 
-GUEST_REPLACE(agl_index_mesh_draw) void DrawIndices(const IndexStream& indices, DrawHolder& holder, u32 primitive, u32 instances);
+GUEST_REPLACE(agl_index_mesh_draw) void DrawIndices(const IndexStream& indices, DrawHolder& holder, nn::gfx::DrawPrimitive primitive,
+                                                    u32 instances);
 GUEST_REPLACE(agl_vertex_array_buffers_bind) void BindVertexBuffers(const VertexArray& array, DrawHolder& holder);
 GUEST_REPLACE(vertex_states_bind) void BindVertexStates(const VertexArray& array, DrawHolder& holder);
 
@@ -182,7 +183,7 @@ struct SystemConstants {
 static_assert(NN_OFFSETOF(SystemConstants, size) == 0x38);
 static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
 /// The engine's system constants
-__attribute__((weak)) extern SystemConstants* const s_pSystemConstants;
+__attribute__((weak)) extern SystemConstants* s_pSystemConstants;
 
 /// What a barrier waits for
 struct BarrierStages {
@@ -232,12 +233,12 @@ struct GUEST_CLASS() DebugFontBase {
     /// (DebugFont's does nothing: the game skips the call then)
     GUEST_VIRTUAL(0x40) void End(DrawHolder& holder) const;
 };
-/// The debug text writer's font, which holds its NVN program and a ring buffer of its prints' blocks (its class is not
+/// The debug text writer's font, which holds its program and a ring buffer of its prints' blocks (its class is not
 /// named)
 struct GUEST_CLASS() DebugFont : DebugFontBase {
-    NvnProgramObject nvnProgram = {};             // +0x08
+    nn::gfx::Program program;                     // +0x08
     u8 reserved_0xa8[0x128 - 0xa8] = {};
-    u64 textureHandle = 0;                        // +0x128: the glyphs' texture, the fragment block's after the colour
+    nn::gfx::DescriptorHandle textureHandle{};    // +0x128: the glyphs' texture, the fragment block's after the colour
     u8 reserved_0x130[0x460 - 0x130] = {};
     const char16_t* pGlyphCodes = nullptr;        // +0x460: glyph i's character, sorted from glyph 0x5e on
     NvnBufferObject nvnBuffer = {};               // +0x468: the buffer of the prints' blocks
@@ -249,7 +250,7 @@ struct GUEST_CLASS() DebugFont : DebugFontBase {
     u32 inUseFrom = 0;                            // +0x4ac: the written size the GPU may still read from
 
     bool Has(DebugFontFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
-    /// The begin of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
+    /// The begin of its own class: the program on every graphics stage but compute, unless it is not to be bound
     GUEST_REPLACE(debug_font_begin) void BeginOwn(DrawHolder& holder) const;
     /// At most 128 characters of the text as quads in the colour (sead's DebugFontMgr print): their glyphs and pen
     /// positions and the matrix (projection * view * model) as the vertex block, the colour and the texture as the
@@ -258,7 +259,7 @@ struct GUEST_CLASS() DebugFont : DebugFontBase {
                                                const nn::util::MatrixRowMajor4x3f& model, const nn::util::Float4& color,
                                                const char16_t* pText, s32 length);
 };
-static_assert(NN_OFFSETOF(DebugFont, nvnProgram) == 0x08);
+static_assert(NN_OFFSETOF(DebugFont, program) == 0x08);
 static_assert(NN_OFFSETOF(DebugFont, textureHandle) == 0x128);
 static_assert(NN_OFFSETOF(DebugFont, pGlyphCodes) == 0x460);
 static_assert(NN_OFFSETOF(DebugFont, pBufferMemory) == 0x498);

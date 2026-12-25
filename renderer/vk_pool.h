@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "nn/gfx/gfx_SamplerState.h"
 #include "vk_internal.h"
 
 namespace hsd {
@@ -79,7 +80,7 @@ void pool_shader_layout(VkShaderCreateInfoEXT& ci);
 
 /// (the host's registrations, any thread)
 void pool_texture_registered(int id, const nvn_tex* t, const nvn_view* v);
-void pool_sampler_registered(int id, const nvn_samp_par* p);
+void pool_sampler_registered(int id, const nn::gfx::SamplerState* p);
 /// (each present, the Presentation Thread) the user's texture filtering: when anisotropic_filtering or texture_lod_bias
 /// changed, mip-mapped samplers get at least that anisotropy and the bias added, and every registered id is written again
 void pool_samplers_present();

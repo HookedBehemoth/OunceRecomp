@@ -51,15 +51,10 @@ void ReadTextureDesc(SmaaTextureDesc* pDesc, const u8* pBytes) {
     for (u32 i = 0; i < 4; i++) pDesc->swizzle[i] = static_cast<nn::gfx::NvnTextureSwizzle>(pBytes[4 + i]);
 }
 
-/// A program of one shader, as the library makes each (its builder zeroed first)
-void InitializeProgram(NvnProgramObject* pProgram, NvnDeviceObject* pNvnDevice, const void* pControl, u64 code) {
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    NvnProgramBuilderObject builder = {};
-    const NvnShaderData shader = {code, pControl};
-    gfx.ProgramBuilderSetDefaults(&builder);
-    gfx.ProgramBuilderSetDevice(&builder, pNvnDevice);
-    gfx.ProgramBuilderSetShaders(&builder, 1, &shader);
-    gfx.ProgramInitializeFromBuilder(pProgram, &builder);
+/// A program of one shader
+void InitializeProgram(nn::gfx::Program* pProgram, const void* pControl, u64 code) {
+    const nn::gfx::ShaderStageCode shader = {code, pControl};
+    pProgram->Create(1, &shader);
 }
 
 /// The network's layers: the three parts of each (ndsr_layers_init, ndsr_networks_init)
@@ -69,7 +64,7 @@ void InitializeLayers(SmaaNetwork& network, NvnDeviceObject* pNvnDevice, const S
         for (u32 j = 0; j < SmaaNetworkLayer::PartCount; j++) {
             const SmaaNetworkLayer::PartSource& source = pSources[i * SmaaNetworkLayer::PartCount + j];
             SmaaNetworkLayer::Part& part = network.layers[i].parts[j];
-            InitializeProgram(&part.program, pNvnDevice, source.pControl, source.code);
+            InitializeProgram(&part.program, source.pControl, source.code);
             part.weights = source.weights;
             part.weightSize = static_cast<u32>(source.weightSize);
             part.parameter = *source.pParameter;
@@ -108,13 +103,12 @@ void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
     if (!gfx.TextureInitialize(&texture.object, &builder)) engine::Fatal("the game aborted: an NDSR network's texture was not made");
     // (the register callback: the user's +0x10)
     texture.id = static_cast<SmaaDescriptors*>(callbacks.pUser)->RegisterTexture(&texture.object, nullptr);
-    const NvnDeviceObject* pDevice = source.pDevice;
-    texture.handle = gfx.GetTextureHandle(nn::gfx::AsDevice(&pDevice), texture.id, source.samplerId);
+    texture.handle = nn::gfx::GetTextureHandle(texture.id, source.samplerId);
 }
 
 void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& textureCallbacks, const Source& source) {
-    NvnProgramObject* const pPrograms[] = {&edge, &weights, &blend, &blendFlagged, &blendFlaggedRgb9e5f};
-    for (u32 i = 0; i < 5; i++) InitializeProgram(pPrograms[i], pNvnDevice, source.shaders[i].pControl, source.shaders[i].code);
+    nn::gfx::Program* const pPrograms[] = {&edge, &weights, &blend, &blendFlagged, &blendFlaggedRgb9e5f};
+    for (u32 i = 0; i < 5; i++) InitializeProgram(pPrograms[i], source.shaders[i].pControl, source.shaders[i].code);
     edgeGroup = source.groups[0];
     blendGroup = source.groups[1];
     blendFlaggedGroup = source.groups[2];
@@ -165,22 +159,15 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
 
     // the samplers: linear, nearest, then the same with the border
     for (u32 i = 0; i < SamplerCount; i++) {
-        NvnObjectStorage<NvnSamplerBuilderObject, kBuilderSize> samplerStorage = {};
-        NvnSamplerBuilderObject* const samplerBuilder = &samplerStorage.object;
-        gfx.SamplerBuilderSetDefaults(samplerBuilder);
-        gfx.SamplerBuilderSetDevice(samplerBuilder, source.pNvnDevice);
-        const u32 filter = (i == 0 || i == 2) ? 1 : 0;
-        gfx.SamplerBuilderSetMinMagFilter(samplerBuilder, filter, filter);
-        if (i < 2) {
-            gfx.SamplerBuilderSetWrapMode(samplerBuilder, 7, 7, 7);
-        } else {
-            gfx.SamplerBuilderSetWrapMode(samplerBuilder, 5, 5, 5);
-            const f32 border[4] = {};
-            gfx.SamplerBuilderSetBorderColor(samplerBuilder, border);
-        }
+        const bool isLinear = i == 0 || i == 2;
+        const nn::gfx::WrapMode wrap = i < 2 ? nn::gfx::WrapMode::ClampToEdge : nn::gfx::WrapMode::ClampToBorder;
         Sampler& sampler = network.samplers[i];
-        if (!gfx.SamplerInitialize(&sampler.object, samplerBuilder)) engine::Fatal("the game aborted: an NDSR network's sampler was not made");
-        sampler.id = source.pDescriptors->RegisterSampler(&sampler.object);
+        sampler.storage.state = nn::gfx::SamplerState{
+            .minFilter = isLinear ? nn::gfx::MinFilter::Linear : nn::gfx::MinFilter::Nearest,
+            .magFilter = isLinear ? nn::gfx::MagFilter::Linear : nn::gfx::MagFilter::Nearest,
+            .wrap = {wrap, wrap, wrap},
+        };
+        sampler.id = source.pDescriptors->RegisterSampler(&sampler.storage.state);
     }
 
     SmaaTextureCallbacks callbacks;

@@ -88,7 +88,7 @@ std::string hex16(uint64_t v) {
 }
 
 // <stamp graphics>
-// ---- a stage's code (vk_shader.cpp Code, read_code, parse_code; graphics stages) ----
+// ---- a stage's code (graphics stages) ----
 struct Code {
     int stage = -1;   // (NVN stage)
     uint64_t key = 0;
@@ -118,16 +118,16 @@ bool control_end(const uint8_t* ctl, uint32_t* end_out) {
     return *end_out = end, true;
 }
 /// The stage's package read: its control section (CPU pointer) and code area (NVN GPU address)
-bool read_package(const nvn_stage_data& sd, uint8_t ctl[kControlSize], std::vector<uint8_t>& area) {
+bool read_package(const nn::gfx::ShaderStageCode& sd, uint8_t ctl[kControlSize], std::vector<uint8_t>& area) {
     uint32_t end = 0;
-    if (!sd.control || !sd.data) return false;
-    std::memcpy(ctl, reinterpret_cast<const void*>(static_cast<uintptr_t>(sd.control)), kControlSize);
+    if (!sd.pControl || !sd.codeAddress) return false;
+    std::memcpy(ctl, sd.pControl, kControlSize);
     if (!control_end(ctl, &end)) return false;
     area.resize(end);
-    return nvn_gpu_read(sd.data, area.data(), end) != 0;
+    return nvn_gpu_read(sd.codeAddress, area.data(), end) != 0;
 }
 /// The stage's key, NVN stage and header (what a draw's key needs), without lowering it
-bool scan_code(const nvn_stage_data& sd, Code& c) {
+bool scan_code(const nn::gfx::ShaderStageCode& sd, Code& c) {
     uint8_t ctl[kControlSize];
     std::vector<uint8_t> area;
     if (!read_package(sd, ctl, area)) return false;
@@ -171,7 +171,7 @@ bool parse_bytes(const uint8_t* ctl, const std::vector<uint8_t>& area, Code& c) 
     c.c1.assign(area.begin() + c1o, area.end());
     return c.ok = true;
 }
-bool parse_code(const nvn_stage_data& sd, Code& c) {
+bool parse_code(const nn::gfx::ShaderStageCode& sd, Code& c) {
     uint8_t ctl[kControlSize];
     std::vector<uint8_t> area;
     return read_package(sd, ctl, area) && parse_bytes(ctl, area, c);
@@ -450,7 +450,7 @@ struct Family {
     std::mutex mu;   // (pending, waiting, and loaded's change)
     std::unordered_set<uint64_t> pending;   // (translations queued, by key)
     std::unordered_set<uint64_t> failed;    // (translations that failed)
-    std::vector<std::atomic<int>*> waiting;  // (other slots of the code, made drawable when its kept variants are)
+    std::vector<ProgramRef> waiting;  // (other programs of the code, made drawable when its kept variants are)
 };
 std::mutex families_mu;
 std::unordered_map<uint64_t, Family*> families;   // (by pair_key of the stages' code keys)
@@ -487,9 +487,9 @@ TaskMesh* task_mesh_of(uint64_t task, uint64_t mesh, uint64_t fs) {
     return nullptr;
 }
 
-struct Slot {
-    uint64_t serial = 0;
-    nvn_prog prog{};
+}  // namespace
+struct GraphicsSlot {
+    const vk::Program* prog;   // (whose slot it is)
     // (0 being read, 1 a vertex (+ fragment) or mesh-only (+ fragment) program, 2 not one, 3 its code not readable, 4 a task
     // stage (not drawn))
     std::atomic<int> state{0};
@@ -505,24 +505,13 @@ struct Slot {
     uint64_t keys[6]{};      // (logs: each stage's code key and NVN stage, set before the state)
     int16_t stages[6]{-1, -1, -1, -1, -1, -1};
 };
+namespace {
+using Slot = GraphicsSlot;
 
-constexpr uint32_t kSlots = 1u << 17;
-std::unique_ptr<std::atomic<Slot*>[]> table;
-std::mutex table_mu;
+std::mutex slots_mu;   // (a slot made)
 std::atomic<double> last_miss_s{0};
-std::atomic<int64_t> st_object_ns{0}, st_disk_ns{0}, st_ubos_max{0}, st_ubos_sum{0}, st_ubos_variants{0}, st_game_words{0}, st_multi_inputs{0}, st_contradicted{0}, st_slots{0}, st_full{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_objects_made{0}, st_late_stages{0}, st_late_changed{0}, st_late_moved{0}, st_late_ns{0},
+std::atomic<int64_t> st_object_ns{0}, st_disk_ns{0}, st_ubos_max{0}, st_ubos_sum{0}, st_ubos_variants{0}, st_game_words{0}, st_multi_inputs{0}, st_contradicted{0}, st_slots{0}, st_gone{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_objects_made{0}, st_late_stages{0}, st_late_changed{0}, st_late_moved{0}, st_late_ns{0},
     st_object_failed{0}, st_translate_ns{0}, st_queued{0}, st_misses{0}, st_scan_failed{0}, st_bumped{0}, st_read_here{0};
-
-uint32_t slot_hash(uint64_t serial) { return (uint32_t)((serial * 0x9E3779B97F4A7C15ull) >> 47) & (kSlots - 1); }
-Slot* slot_find(uint64_t serial) {
-    if (!table) return nullptr;
-    for (uint32_t k = slot_hash(serial), n = 0; n < kSlots; k = (k + 1) & (kSlots - 1), n++) {
-        Slot* s = table[k].load(std::memory_order_acquire);
-        if (!s) return nullptr;
-        if (s->serial == serial) return s;
-    }
-    return nullptr;
-}
 
 // ---- the program cache file (ounce_renderer_programs.bin, vk_cache_file.h): a record by pair (pair_key_of), each a
 // variant's key and stages: their interface (Info), c1 and the key of each shader object's driver binary. No SPIR-V: a
@@ -1324,12 +1313,21 @@ bool translate_task_mesh_variant(Variant& v, const Code& tc, const Code& mc, con
 // </stamp graphics>
 
 /// (a worker) the program's stages read, and its kept variants made
-void scan_slot(Slot* s) {
+void scan_slot(const ProgramRef& program) {
+    Slot* const s = program->graphics.load(std::memory_order_acquire);
+    // (released by its owner: its code may be gone, and what was read of it is not the program's)
+    const auto released = [&] {
+        if (!program->released.load(std::memory_order_acquire)) return false;
+        st_gone.fetch_add(1, std::memory_order_relaxed);
+        s->why = "released before it was read", s->state.store(3, std::memory_order_release);
+        return true;
+    };
+    if (released()) return;
     Code codes[6];
     int vs = -1, fs = -1, mesh = -1, task = -1, prim = -1, gs = -1;
     bool other = false;
-    for (uint32_t i = 0; i < s->prog.nstage && i < 6; i++) {
-        if (!scan_code(s->prog.sd[i], codes[i])) {
+    for (uint32_t i = 0; i < s->prog->nstage; i++) {
+        if (!scan_code(s->prog->stages[i], codes[i])) {
             s->why = "its code is not readable";
             st_scan_failed.fetch_add(1, std::memory_order_relaxed);
             return s->state.store(3, std::memory_order_release);
@@ -1344,6 +1342,7 @@ void scan_slot(Slot* s) {
         else if (c.stage == 2 && gs < 0) gs = (int)i;
         else other = true;
     }
+    if (released()) return;
     if (gs >= 0 && (task >= 0 || mesh >= 0 || !dev.features.geometryShader)) other = true;   // (a geometry stage only after a vertex stage)
     if (task >= 0) {   // (a task+mesh program: its task stage a compute step, its mesh stage native; drawn by DRAW_MESH only)
         s->tm = task_mesh_of(codes[task].key, mesh >= 0 ? codes[mesh].key : 0, fs >= 0 ? codes[fs].key : 0);
@@ -1354,7 +1353,7 @@ void scan_slot(Slot* s) {
         if (s->why) {
             if (s->tm && s->tm->programs.fetch_add(1, std::memory_order_relaxed) == 0)
                 logf("direct: program serial %llu has a task stage: task %016llx mesh %016llx fragment %016llx: not drawn: %s",
-                     (unsigned long long)s->serial, (unsigned long long)codes[task].key, (unsigned long long)(mesh >= 0 ? codes[mesh].key : 0),
+                     (unsigned long long)s->prog->serial, (unsigned long long)codes[task].key, (unsigned long long)(mesh >= 0 ? codes[mesh].key : 0),
                      (unsigned long long)(fs >= 0 ? codes[fs].key : 0), s->why);
             return s->state.store(4, std::memory_order_release);
         }
@@ -1386,12 +1385,12 @@ void scan_slot(Slot* s) {
             if (k) pack_check_set(k, "program code");
     static const bool log_mesh = dbg_log(SET_DBG_LOGMESH);
     if (fresh && s->mesh && log_mesh)
-        logf("direct: program serial %llu is %s: %s%s%smesh %016llx fragment %016llx (header-only stage %016llx)", (unsigned long long)s->serial,
+        logf("direct: program serial %llu is %s: %s%s%smesh %016llx fragment %016llx (header-only stage %016llx)", (unsigned long long)s->prog->serial,
              s->task ? "task+mesh" : "mesh-only", s->task ? "task " : "", s->task ? hex16(s->task_key).c_str() : "", s->task ? " (a compute step) " : "",
              (unsigned long long)s->vs.key, (unsigned long long)(s->has_fs ? s->fs.key : 0), (unsigned long long)(s->has_prim ? s->prim.key : 0));
     if (!fresh) {   // (the code's variants are made by the slot that saw it first: this one is drawable when they are)
         std::lock_guard lk(s->fam->mu);
-        if (!s->fam->loaded.load(std::memory_order_acquire)) return s->fam->waiting.push_back(&s->state);
+        if (!s->fam->loaded.load(std::memory_order_acquire)) return s->fam->waiting.push_back(program);
         return s->state.store(1, std::memory_order_release);
     }
     disk_init();
@@ -1409,33 +1408,27 @@ void scan_slot(Slot* s) {
         if (!finish(*v)) continue;
         st_from_disk.fetch_add(1, std::memory_order_relaxed);
         count_code(*v);
-        publish(*s->fam, v.release(), s->serial);
+        publish(*s->fam, v.release(), s->prog->serial);
     }
+    std::vector<ProgramRef> waiting;
     {
         std::lock_guard lk(s->fam->mu);
         s->fam->loaded.store(true, std::memory_order_release);
-        for (std::atomic<int>* w : s->fam->waiting) w->store(1, std::memory_order_release);
-        s->fam->waiting.clear();
+        waiting.swap(s->fam->waiting);
     }
+    for (const ProgramRef& w : waiting) w->graphics.load(std::memory_order_acquire)->state.store(1, std::memory_order_release);
     s->state.store(1, std::memory_order_release);
 }
 
-Slot* slot_make(const nvn_prog& p) {
-    std::lock_guard lk(table_mu);
-    if (!table) {
-        table.reset(new std::atomic<Slot*>[kSlots]);
-        for (uint32_t i = 0; i < kSlots; i++) table[i].store(nullptr, std::memory_order_relaxed);
-    }
-    if (Slot* s = slot_find(p.serial)) return s;
-    if (st_slots.load(std::memory_order_relaxed) >= (int64_t)(kSlots * 3 / 4)) return st_full.fetch_add(1, std::memory_order_relaxed), nullptr;
-    Slot* s = new Slot;
-    s->serial = p.serial, s->prog = p;
-    s->scan = work::make([s] { scan_slot(s); });
-    for (uint32_t k = slot_hash(p.serial);; k = (k + 1) & (kSlots - 1))
-        if (!table[k].load(std::memory_order_relaxed)) {
-            table[k].store(s, std::memory_order_release);
-            break;
-        }
+/// The program's slot, made the first time (null: no device to draw with yet)
+Slot* slot_of(vk::Program& p) {
+    if (Slot* s = p.graphics.load(std::memory_order_acquire)) return s;
+    if (!pool_on() || !p.nstage) return nullptr;
+    std::lock_guard lk(slots_mu);
+    if (Slot* s = p.graphics.load(std::memory_order_acquire)) return s;
+    Slot* s = new Slot{&p};
+    s->scan = work::make([program = ProgramRef(&p)] { scan_slot(program); });
+    p.graphics.store(s, std::memory_order_release);
     st_slots.fetch_add(1, std::memory_order_relaxed);
     work::push(s->scan, work::P1);
     return s;
@@ -1469,26 +1462,22 @@ void check_textures(const DState& s, const DrawProg& p) {
 
 }  // namespace
 
-void shader_program_set(const nvn_prog* p) {
-    if (!p || !pool_on() || !p->nstage) return;
-    nvn_prog copy;
-    std::memcpy(&copy, p, sizeof copy);
-    slot_make(copy);
-}
+void graphics_program_made(vk::Program* p) { slot_of(*p); }
+void graphics_slot_free(GraphicsSlot* s) { delete s; }
 
 void shader_describe(const DState& s, char* out, size_t cap) {
-    const Slot* slot = s.has_prog ? slot_find(s.prog.serial) : nullptr;
+    const Slot* slot = s.has_prog ? s.prog->graphics.load(std::memory_order_acquire) : nullptr;
     const int state = slot ? slot->state.load(std::memory_order_acquire) : -1;
     static const char* const kinds[] = {"being read", "drawable", "not drawable", "unreadable", "task+mesh"};
-    int k = std::snprintf(out, cap, "program serial %llu %s%s:", (unsigned long long)(s.has_prog ? s.prog.serial : 0),
+    int k = std::snprintf(out, cap, "program serial %llu %s%s:", (unsigned long long)program_serial(s.prog),
                           state < 0 ? "unknown" : kinds[std::min(state, 4)], slot && slot->mesh ? " mesh-only" : "");
     if (state > 0)
         for (int i = 0; i < 6 && k < (int)cap - 40; i++)
             if (slot->stages[i] >= 0) k += std::snprintf(out + k, cap - k, " %s%d %016llx", slot->stages[i] >= 100 ? "h" : "", slot->stages[i] % 100, (unsigned long long)slot->keys[i]);
 }
 
-void shader_brief(uint64_t serial, char* out, size_t cap) {
-    const Slot* slot = slot_find(serial);
+void shader_brief(const vk::Program& p, char* out, size_t cap) {
+    const Slot* slot = p.graphics.load(std::memory_order_acquire);
     const int state = slot ? slot->state.load(std::memory_order_acquire) : -1;
     if (state <= 0) return void(std::snprintf(out, cap, "?"));
     int k = 0;
@@ -1500,8 +1489,8 @@ void shader_brief(uint64_t serial, char* out, size_t cap) {
     if (!k) std::snprintf(out, cap, "?");
 }
 
-bool shader_uses(uint64_t serial, std::vector<DlStageUse>& out) {
-    const Slot* slot = slot_find(serial);
+bool shader_uses(const vk::Program& p, std::vector<DlStageUse>& out) {
+    const Slot* slot = p.graphics.load(std::memory_order_acquire);
     const int state = slot ? slot->state.load(std::memory_order_acquire) : -1;
     if ((state != 1 && state != 4) || !slot->fam) return false;
     const Variant* v = slot->fam->variants.load(std::memory_order_acquire);
@@ -1576,14 +1565,14 @@ bool shader_uses(uint64_t serial, std::vector<DlStageUse>& out) {
 }
 
 void shader_task_mesh_draw(const DState& s, bool indirect, bool drawn) {
-    const Slot* slot = s.has_prog ? slot_find(s.prog.serial) : nullptr;
+    const Slot* slot = s.has_prog ? s.prog->graphics.load(std::memory_order_acquire) : nullptr;
     if (!slot || !slot->tm) return;
     TaskMesh& t = *slot->tm;
     (drawn ? indirect ? t.drawn_indirect : t.drawn_direct : indirect ? t.indirect : t.direct).fetch_add(1, std::memory_order_relaxed);
     if (!drawn && slot->state.load(std::memory_order_relaxed) == 4) t.why = slot->why;
 }
 bool shader_has_task(const DState& s) {
-    const Slot* slot = s.has_prog ? slot_find(s.prog.serial) : nullptr;
+    const Slot* slot = s.has_prog ? s.prog->graphics.load(std::memory_order_acquire) : nullptr;
     return slot && slot->tm;
 }
 
@@ -1608,8 +1597,7 @@ void shader_task_mesh_log(double frames) {
 
 const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why) {
     if (!s.has_prog) return why = SM_NO_PROGRAM, nullptr;
-    Slot* slot = slot_find(s.prog.serial);
-    if (!slot) slot = pool_on() ? slot_make(s.prog) : nullptr;
+    Slot* slot = slot_of(*s.prog.get());
     if (!slot) return why = SM_NOT_PARSED, nullptr;
     int state = slot->state.load(std::memory_order_acquire);
     if (state == 0) {   // (still queued with the load's programs: this draw needs it now. Read here, or waited for: a draw
@@ -1636,27 +1624,29 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
         if (!slot->fam->pending.insert(key).second) return why = SM_TRANSLATING, nullptr;
     }
     struct Job {
-        Slot* slot;
+        ProgramRef program;
         uint64_t key;
         uint8_t ct[8];
         uint8_t at[16];
     };
     auto job = std::make_shared<Job>();
-    job->slot = slot, job->key = key;
+    job->program = s.prog, job->key = key;
     std::memcpy(job->ct, color_types, 8);
     std::memcpy(job->at, attr_types, 16);
     st_queued.fetch_add(1, std::memory_order_relaxed);
     work::run(work::P0, [job] {
         const auto t0 = clk::now();
-        Slot& sl = *job->slot;
+        Slot& sl = *job->program->graphics.load(std::memory_order_acquire);
         Code vsc, fsc;
         bool ok = false;
         auto v = std::make_unique<Variant>();
         v->d.key = job->key;
         int vs = -1, fs = -1, ms = -1, prim = -1, ts = -1, gs = -1;
         Code codes[6];
-        for (uint32_t i = 0; i < sl.prog.nstage && i < 6; i++)
-            if (parse_code(sl.prog.sd[i], codes[i])) {
+        bool gone = false;   // (the program was released since, and its code is not there any more)
+        for (uint32_t i = 0; i < sl.prog->nstage; i++)
+            if (parse_code(sl.prog->stages[i], codes[i])) {
+                gone |= codes[i].key != sl.keys[i];
                 if (codes[i].header_only) prim = codes[i].stage != 6 ? (int)i : prim;
                 else if (codes[i].stage == 0) vs = (int)i;
                 else if (codes[i].stage == 1) fs = (int)i;
@@ -1664,8 +1654,9 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
                 else if (codes[i].stage == 6) ts = (int)i;
                 else if (codes[i].stage == 2 && gs < 0) gs = (int)i;
             }
+        gone |= job->program->released.load(std::memory_order_acquire);
         // (a task stage only where the slot found one, and then always)
-        const bool made = (ts >= 0) == sl.task && (fs >= 0) == sl.has_fs && (gs >= 0) == sl.has_gs &&
+        const bool made = !gone && (ts >= 0) == sl.task && (fs >= 0) == sl.has_fs && (gs >= 0) == sl.has_gs &&
                           (sl.task ? ms >= 0 && translate_task_mesh_variant(*v, codes[ts], codes[ms], prim >= 0 ? &codes[prim] : nullptr,
                                                                             fs >= 0 ? &codes[fs] : nullptr, job->ct)
                            : sl.mesh ? ms >= 0 && translate_mesh_variant(*v, codes[ms], prim >= 0 ? &codes[prim] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct)
@@ -1681,13 +1672,13 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
         if (ok) {
             st_translated.fetch_add(1, std::memory_order_relaxed);
             count_code(*v);
-            publish(*sl.fam, v.release(), sl.serial);
+            publish(*sl.fam, v.release(), sl.prog->serial);
         } else {
-            st_failed.fetch_add(1, std::memory_order_relaxed);
+            (gone ? st_gone : st_failed).fetch_add(1, std::memory_order_relaxed);
         }
         std::lock_guard lk(sl.fam->mu);
         sl.fam->pending.erase(job->key);
-        if (!ok) sl.fam->failed.insert(job->key);
+        if (!ok && !gone) sl.fam->failed.insert(job->key);
     });
     return why = SM_TRANSLATING, nullptr;
 }
@@ -1788,13 +1779,13 @@ void shader_stats(char* out, size_t cap, double frames) {
     char pool[160];
     work::stats(pool, sizeof pool);
     std::snprintf(out, cap, "programs (since the start): %lld set (%lld distinct codes), %lld variants translated (%.1f s on the workers), %lld failed, %lld "
-                  "from the cache (%.1f s read), %lld shader objects made (%.1f s, %lld failed; %lld from binaries, %lld binaries saved, %lld refused), %lld stages unreadable, table full %lld; misses %.1f a frame, "
+                  "from the cache (%.1f s read), %lld shader objects made (%.1f s, %lld failed; %lld from binaries, %lld binaries saved, %lld refused), %lld stages unreadable, %lld released before they were read; misses %.1f a frame, "
                   "%zu jobs waiting; variants past a program's first (other colour target types): %lld; bound textures that contradict the translation: %lld; game buffer words "
                   "asked at translation %lld; uniform buffers a variant reads: %.1f on average, %lld at most; the last miss %.2f s after the device; stages through the register-pressure pass at translation %lld, changed %lld (%lld instructions moved, %.1f ms in all); shader workers: %s; programs a draw moved ahead of the load's %lld, read at their first draw %lld", (long long)st_slots.load(), (long long)st_families.load(), (long long)st_translated.load(), st_translate_ns.load() / 1e9,
                   (long long)st_failed.load(), (long long)st_from_disk.load(), st_disk_ns.load() / 1e9, (long long)st_objects_made.load(),
                   st_object_ns.load() / 1e9,
                   (long long)st_object_failed.load(), (long long)sobin::st_hits.load(), (long long)sobin::st_saved.load(),
-                  (long long)sobin::st_refused.load(), (long long)st_scan_failed.load(), (long long)st_full.load(),
+                  (long long)sobin::st_refused.load(), (long long)st_scan_failed.load(), (long long)st_gone.load(),
                   st_misses.exchange(0) / frames, queued, (long long)st_multi_inputs.load(), (long long)st_contradicted.load(),
                   (long long)st_game_words.load(), st_ubos_variants.load() ? (double)st_ubos_sum.load() / st_ubos_variants.load() : 0.0,
                   (long long)st_ubos_max.load(), last_miss_s.load(), (long long)st_late_stages.load(), (long long)st_late_changed.load(),
@@ -1805,7 +1796,7 @@ void shader_stats(char* out, size_t cap, double frames) {
 
 // ---- the pieces compute programs share with these (vk_shader_parts.h; vk_compute.cpp) ----
 namespace hsd::shader_parts {
-bool read_stage(const nvn_stage_data& sd, uint8_t ctl[0xd8], std::vector<uint8_t>& area) { return read_package(sd, ctl, area); }
+bool read_stage(const nn::gfx::ShaderStageCode& sd, uint8_t ctl[0xd8], std::vector<uint8_t>& area) { return read_package(sd, ctl, area); }
 const Shader::Profile& stage_profile(VkShaderStageFlags stage) { return profile_graphics(stage); }
 Shader::HostTranslateInfo translate_info() { return host_info(); }
 VkDeviceAddress put_c1(const std::vector<uint8_t>& bytes, uint32_t used) { return c1_put(bytes, used); }

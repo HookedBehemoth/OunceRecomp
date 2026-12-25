@@ -78,8 +78,9 @@ const DLF_ISSUER: u32 = 104;
 const DLF_OBJ: u32 = 105;
 const DLF_POOLTEX: u32 = 106;
 const DLF_PROG: u32 = 107;
-/// The versions read: 2, and 1 of the builds before it (ounce check's references), whose lists and packets have 8 bytes more
-const VERSION: u32 = 2;
+/// The versions read: 4, and those of the builds before it (ounce check's references): 3, whose program bind holds NVN's object; 2, whose fixed state is packed in NVN's
+/// bits, and 1, whose lists and packets have 8 bytes more besides
+const VERSION: u32 = 4;
 
 const KINDS: [&str; 8] = ["packet", "load", "job", "layer", "gate", "compute", "head", "immediate"];
 const PRIMS: [&str; 15] =
@@ -570,7 +571,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
                     }
                     i += 1;
                 }
-                command(&mut o, k, &r, &slot, &ubos, handles);
+                command(&mut o, version, k, &r, &slot, &ubos, handles);
                 slot = [0; 9];
             }
             _ => {}
@@ -582,11 +583,14 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
 }
 
 /// A command record's line (renderer/vk_packet.h's layouts)
-fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Arc<[u8]>>, u32)], handles: Option<&[u8]>) {
+fn command(o: &mut Out, version: u32, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Arc<[u8]>>, u32)], handles: Option<&[u8]>) {
     let obj = |s: usize| if slot[s] != 0 { format!("x{}", slot[s]) } else { "-".into() };
     let ubo_hash = |k: usize| ubos.get(k).map_or(0, |u| u.3);
     let ubo_bytes = || ubos.iter().filter_map(|u| u.2.clone()).collect::<Vec<_>>();
     let range = |at: usize| format!("{:x}+{}", r.u64(at), r.u64(at + 8));
+    // (a fixed state's field: its byte, or its bits in a state packed as NVN's)
+    let packed = version < 3;
+    let field = |byte: usize, lo: u32, n: u32| if packed { ((if r.0.len() < 8 { r.u32(0) as u64 } else { r.u64(0) }) >> lo) & ((1 << n) - 1) } else { r.u8(byte) as u64 };
     let s = match kind {
         CMD_SIGNAL_EVENT | CMD_WAIT_EVENT => {
             format!("{} {:x} {} {}", if kind == CMD_SIGNAL_EVENT { "sig" } else { "wait" }, r.u64(0), r.u32(8), r.u32(12))
@@ -641,28 +645,29 @@ fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, O
         }
         CMD_SET_SCISSOR => format!("sc {},{},{},{}", r.i32(0), r.i32(4), r.i32(8), r.i32(12)),
         CMD_SET_DEPTH_RANGE => format!("dr {},{}", g(r.f32(0) as f64), g(r.f32(4) as f64)),
-        CMD_BIND_PROGRAM => format!("prog {} {}", if r.u8(116) != 0 { r.u64(104) } else { 0 }, hx(r.i32(112) as u32 as u64)),
+        CMD_BIND_PROGRAM if version < 4 => format!("prog {} {}", if r.u8(116) != 0 { r.u64(104) } else { 0 }, hx(r.i32(112) as u32 as u64)),
+        CMD_BIND_PROGRAM => format!("prog {} {}", r.u64(8), hx(r.i32(16) as u32 as u64)),
         CMD_BIND_BLEND_STATE => {
-            let v = r.u64(0);
-            let f = |lo: u32, n: u32| (v >> lo) & ((1 << n) - 1);
-            format!("blend {} {},{},{},{} {},{}", f(0, 3), f(3, 7), f(10, 7), f(17, 7), f(24, 7), f(31, 3), f(34, 3))
+            let f = field;
+            format!("blend {} {},{},{},{} {},{}", f(0, 0, 3), f(1, 3, 7), f(2, 10, 7), f(3, 17, 7), f(4, 24, 7), f(5, 31, 3), f(6, 34, 3))
         }
-        CMD_BIND_COLOR_STATE => {
-            let v = r.u32(0) as u64;
-            format!("cstate {} {} {}", hx(v & 0xff), (v >> 8) & 15, (v >> 12) & 15)
-        }
+        CMD_BIND_COLOR_STATE => format!("cstate {} {}", hx(field(0, 0, 8)), field(1, 8, 4)),
         CMD_BIND_CHANNEL_MASK_STATE => format!("chmask {}", hx(r.u32(0) as u64)),
         CMD_BIND_MULTISAMPLE_STATE => format!("ms {} {} {}", r.u8(0), r.u8(1), r.u8(2)),
         CMD_BIND_POLYGON_STATE => {
-            let v = r.u32(0);
-            format!("poly cull{} front{} mode{} ofs{}", v & 3, (v >> 2) & 1, (v >> 3) & 3, (v >> 5) & 7)
+            let f = field;
+            format!("poly cull{} front{} mode{} ofs{}", f(0, 0, 2), f(1, 2, 1), f(2, 3, 2), f(3, 5, 3))
         }
         CMD_BIND_DEPTH_STENCIL_STATE => {
-            let v = r.u64(0);
-            let f = |lo: u32, n: u32| (v >> lo) & ((1 << n) - 1);
+            let f = field;
+            // (a face's test and operations: 4 bits each, two bytes a face)
+            let face = |byte: usize, at: [u32; 4]| -> [u64; 4] {
+                std::array::from_fn(|k| if packed { f(0, at[k], 4) } else { (r.u8(byte + k / 2) as u64 >> (4 * (k % 2))) & 15 })
+            };
+            let (front, back) = (face(4, [7, 15, 19, 23]), face(6, [11, 27, 31, 35]));
             format!(
                 "ds t{} w{} f{} s{} {},{} {},{},{} {},{},{}",
-                f(0, 1), f(1, 1), f(2, 4), f(6, 1), f(7, 4), f(11, 4), f(15, 4), f(19, 4), f(23, 4), f(27, 4), f(31, 4), f(35, 4)
+                f(0, 0, 1), f(1, 1, 1), f(2, 2, 4), f(3, 6, 1), front[0], back[0], front[1], front[2], front[3], back[1], back[2], back[3]
             )
         }
         CMD_SET_BLEND_COLOR => format!("bc {},{},{},{}", g(r.f32(0) as f64), g(r.f32(4) as f64), g(r.f32(8) as f64), g(r.f32(12) as f64)),
@@ -675,7 +680,8 @@ fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, O
             let mut s = format!("va {}", r.i32(0));
             for k in 0..r.i32(4).clamp(0, 16) as usize {
                 let v = r.u32(8 + 4 * k);
-                let _ = write!(s, " {}:{}:{}", v & 0xff, (v >> 8) & 0x7ffff, v >> 27);
+                let (format, offset, stream) = if packed { (v & 0xff, (v >> 8) & 0x7ffff, v >> 27) } else { (v & 0xff, v >> 16, (v >> 8) & 0xff) };
+                let _ = write!(s, " {format}:{offset}:{stream}");
             }
             s
         }
@@ -807,6 +813,26 @@ mod tests {
         let ubo = [4i32.to_le_bytes(), 3i32.to_le_bytes()].concat();
         rec(&mut b, CMD_BIND_UNIFORM_BUFFER, &[ubo, 0x1000u64.to_le_bytes().to_vec(), 4u64.to_le_bytes().to_vec()].concat());
         rec(&mut b, DLF_UBO, &[0x1000u64.to_le_bytes(), 4u64.to_le_bytes(), 0u64.to_le_bytes()].concat());
+        // (blend 2 with src alpha and one minus src alpha; a depth test greater or equal without writes, the back face's stencil
+        // replaced when its depth test fails; an attribute of format 41 at 12 in stream 3)
+        let (blend, ds, va) = if version < 3 {
+            (2u64 | 5 << 3 | 6 << 10 | 2 << 17 | 1 << 24 | 1 << 31 | 5 << 34,
+             1u64 | 7 << 2 | 1 << 6 | 8 << 7 | 5 << 11 | 1 << 15 | 1 << 19 | 1 << 23 | 1 << 27 | 3 << 31 | 2 << 35, 41u32 | 12 << 8 | 3 << 27)
+        } else {
+            (u64::from_le_bytes([2, 5, 6, 2, 1, 1, 5, 0]), u64::from_le_bytes([1, 0, 7, 1, 0x18, 0x11, 0x15, 0x23]), 41u32 | 3 << 8 | 12 << 16)
+        };
+        // (program 9 on every stage but compute)
+        let mut bind = vec![0u8; if version < 4 { 120 } else { 24 }];
+        let (serial, stages) = if version < 4 { (104, 112) } else { (8, 16) };
+        bind[serial..serial + 8].copy_from_slice(&9u64.to_le_bytes());
+        bind[stages..stages + 4].copy_from_slice(&0xdfu32.to_le_bytes());
+        if version < 4 {
+            bind[116] = 1;
+        }
+        rec(&mut b, CMD_BIND_PROGRAM, &bind);
+        rec(&mut b, CMD_BIND_BLEND_STATE, &blend.to_le_bytes());
+        rec(&mut b, CMD_BIND_DEPTH_STENCIL_STATE, &ds.to_le_bytes());
+        rec(&mut b, CMD_BIND_VERTEX_ATTRIBS, &[0u32.to_le_bytes(), 1u32.to_le_bytes(), va.to_le_bytes()].concat());
         rec(&mut b, CMD_DRAW_ARRAYS, &[4i32, 0, 3, 0, 1].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
         rec(&mut b, DLF_SKIP, b"variant being translated");
         rec(&mut b, DL_END, &[]);
@@ -827,7 +853,7 @@ mod tests {
         rec(&mut b, DLF_PROG, &prog);
         let c = read(&b).unwrap();
         let t = c.text();
-        let want = "dlist 1 present 7\ns 0 q10\nl 5 job key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
+        let want = "dlist 1 present 7\ns 0 q10\nl 5 job key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\nprog 9 0xdf\nblend 2 5,6,2,1 1,5\nds t1 w0 f7 s1 8,5 1,1,1 1,3,2\nva 0 41:12:3\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
                     i 3 libs gsys::Draw - 1234\np 9 4:00ff\npu 9 4 tex=0,2 smp=- img=- imgw=- ubo=3:64 ssbo=- ssbow=- pc=0 va=- any=tex\n";
         assert_eq!(t, want);
         assert_eq!(Capture::parse(&t).text(), want);

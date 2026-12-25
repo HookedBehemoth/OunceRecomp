@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <cstring>
 
+#include "nn/gfx/gfx_FixedState.h"
 #include "rx_nvn.h"
+#include "vk_program.h"
 
 namespace hsd {
 
@@ -18,7 +20,6 @@ struct PktHdr {
 struct PEvent { uint64_t event; uint32_t pad, value; };   // (event: a gpu_event's address)
 struct PCounter { uint64_t type, addr; };
 struct PCond { int mode; uint64_t addr; };
-struct PCopyBB { uint64_t src, dst, size; };
 struct PClearBuf { uint64_t dst, size; uint32_t value; };
 struct PUpdateUb { uint64_t dst, size; };
 struct PCopyBT { uint64_t buf; const nvn_tex* tex; nvn_view view; NVNcopyRegion region; int flags; uint8_t has_view; };
@@ -30,14 +31,13 @@ struct PSetRT { int n; const nvn_tex* color[8]; nvn_view cview[8]; uint8_t has_c
 struct PViewports { int first, n; };
 struct PScissor { int x, y, w, h; };
 struct PDepthRange { float near_z, far_z; };
-struct PBindProg { nvn_prog prog; int stages; uint8_t has_prog; };
+struct PBindProg { vk::Program* prog; uint64_t serial; int stages; };   // (prog: held by the list, List::programs; its serial, for the file)
 struct PBlendColor { float rgba[4]; };
 struct PStencil { int face, which, value; };
 struct PPolyOffset { float factor, units, clamp; };
 struct PRestart { int enable, index; };
 struct PSlice { int first, n; };
 struct PBindBuf { int stage, slot; uint64_t addr, size; };
-struct PBindBufsDef { int ssbo, stage, first, n; uint64_t src; };
 struct PBindHandles { int stage, first, n; uint64_t src; };
 struct PPushConst { uint32_t stage, offset, size; };
 struct PDrawArrays { int prim, first, count, base_instance, instances; };

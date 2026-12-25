@@ -190,7 +190,7 @@ fn replaced(dir: &Path) -> HashSet<u64> {
     let re = Regex::new(r"PATCH_FUNC\(\s*0x([0-9a-fA-F]{8})").unwrap();
     let mut out = HashSet::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        if e.path().extension().is_some_and(|x| x == "c") {
+        if e.path().extension().is_some_and(|x| x == "c" || x == "cpp") {
             for c in re.captures_iter(&std::fs::read_to_string(e.path()).unwrap_or_default()) {
                 if let Ok(a) = u64::from_str_radix(&c[1], 16) {
                     out.insert(a);

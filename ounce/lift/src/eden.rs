@@ -351,7 +351,7 @@ pub fn hle_set(mods: &[Nso], implemented: &BTreeSet<String>, namespaces: &[Strin
     let known: HashSet<&str> = mods.iter().flat_map(|m| m.symbols.iter().filter(|s| !s.name.is_empty()).map(|s| s.name.as_str())).collect();
     let missing: Vec<&String> = implemented.iter().filter(|s| !known.contains(s.as_str())).collect();
     if !missing.is_empty() {
-        return Err(format!("the host replaces {} functions no module of this image has (HLE / PATCH_ANSWER): {:?}", missing.len(), missing));
+        return Err(format!("the host replaces {} functions no module of this image has (HLE, PATCH_ANSWER, GUEST_REPLACE_SDK, GUEST_ANSWER_SDK: a declaration's name and parameter types make its symbol): {:?}", missing.len(), missing));
     }
     let mut kind: HashMap<&str, u8> = HashMap::new();
     for m in mods {

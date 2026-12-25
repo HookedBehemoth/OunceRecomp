@@ -24,7 +24,6 @@ void pass_copy_texture_to_texture(List* l, const nvn_tex* src, const nvn_view* s
 void pass_draw(List* l, const DrawCmd& dc);
 void pass_dispatch(List* l, int x, int y, int z);
 void pass_dispatch_indirect(List* l, uint64_t addr);
-void pass_copy_buffer_to_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size);
 void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value);
 void pass_report_counter(List* l, uint64_t type, uint64_t addr);
 void pass_reset_counter(List* l, uint64_t type);
@@ -32,7 +31,6 @@ void pass_set_render_enable(List* l, bool enable);
 void pass_set_render_enable_conditional(List* l, int mode, uint64_t addr);
 void pass_set_scissor(List* l, int x, int y, int w, int h);
 void pass_set_viewports(List* l, int first, int n, const float (*rects)[4]);
-void pass_set_copy_row_stride(List* l, int64_t stride);
 /// A callee joins the list at a CallCommands (ended; before it is noted in the list's ops)
 void pass_call(List* l, const List* callee);
 /// An event's signal or wait: the list's command buffer ends here (its rendering too; the targets stay noted)

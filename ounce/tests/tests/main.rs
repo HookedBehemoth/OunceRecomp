@@ -6,6 +6,7 @@ mod host_reads;
 mod input;
 mod nvn;
 mod os;
+mod patch_kinds;
 mod python;
 mod renderer;
 mod source;

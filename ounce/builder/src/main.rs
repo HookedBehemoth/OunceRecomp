@@ -204,7 +204,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
   build <out dir> --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
         [--check <obj dir>] [--gen <lift dir> [--gen-parts]] [--map <file>] [--progress] [--root <dir>] [--exefs <dir>]
         [--dump <file.nup|folder> [--title <t>] [--dump-dir <dir>]] [--no-textures] [--quality fast|high] [--shaders]
-        [--sysroot <dir>] --sdl <dir>
+        [--sysroot <dir>] [--libcxx <dir>] --sdl <dir>
                                        the lift, every compile and the link in this process (feature clang), then
                                        <out>/prepared, the texture store: without --dump kept while current, else copied
                                        from the main checkout's build or converted; --dump makes <out> a game folder: the
@@ -727,7 +727,7 @@ fn build(args: &[String]) {
     let (mut dump_src, mut dump_dir, mut title) = (None::<PathBuf>, None::<PathBuf>, None::<String>);
     let mut settings = ounce_tex::convert::Settings::FAST;
     let (mut obj_dir, mut no_textures, mut with_shaders) = (None::<PathBuf>, false, false);
-    let (mut ffmpeg, mut sdl_dir) = (None::<PathBuf>, None::<PathBuf>);
+    let (mut ffmpeg, mut sdl_dir, mut libcxx) = (None::<PathBuf>, None::<PathBuf>, None::<PathBuf>);
     let mut static_libs = Vec::<String>::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -741,6 +741,7 @@ fn build(args: &[String]) {
             "--version" => version = Some(val()),
             "--sysroot" => sysroot_dir = Some(val().into()),
             "--sdl" => sdl_dir = Some(val().into()),
+            "--libcxx" => libcxx = Some(val().into()),
             "--gen" => gen = Some(val().into()),
             "--gen-parts" => gen_parts = true,
             "--progress" => progress = true,
@@ -838,7 +839,7 @@ fn build(args: &[String]) {
     stage("host", "compiling the host's C");
     let t = Instant::now();
     let sources = game.sources(&root).unwrap_or_else(|e| fail(e));
-    let host_jobs = host::host_jobs(&root, &rt64, &sources, &version, &ffmpeg, &sdl_dir).unwrap_or_else(|e| fail(e));
+    let host_jobs = host::host_jobs(&root, &rt64, &sources, &version, &ffmpeg, &sdl_dir, libcxx.as_deref()).unwrap_or_else(|e| fail(e));
     let rt = host::rt_job(&root, &rt64);
     let hits = host::compile(&host_jobs, &obj, cjobs, Some(&cache), &tc, &aux).unwrap_or_else(|e| fail(e))
         + host::compile(std::slice::from_ref(&rt), &obj, 1, Some(&cache), &tc, &aux).unwrap_or_else(|e| fail(e));

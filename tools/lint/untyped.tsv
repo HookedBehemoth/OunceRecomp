@@ -3,7 +3,7 @@ libs/include/agl/agl_CompactibleHeap.h	3	0	0
 libs/include/agl/agl_CubeMap.h	6	0	1
 libs/include/agl/agl_DepthBufferDraw.h	0	0	37
 libs/include/agl/agl_DisplayFrame.h	0	1	0
-libs/include/agl/agl_Draw.h	5	1	0
+libs/include/agl/agl_Draw.h	4	1	0
 libs/include/agl/agl_DrawContext.h	6	2	6
 libs/include/agl/agl_DrawHolder.h	4	1	18
 libs/include/agl/agl_DrawRecord.h	0	6	3
@@ -60,10 +60,10 @@ libs/include/gsys/gsys_CameraAlpha.h	0	0	1
 libs/include/gsys/gsys_ColorCopy.h	5	0	9
 libs/include/gsys/gsys_DecalAo.h	0	1	0
 libs/include/gsys/gsys_DepthPick.h	2	0	0
-libs/include/gsys/gsys_DisplaySettings.h	8	2	2
+libs/include/gsys/gsys_DisplaySettings.h	5	2	2
 libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
-libs/include/gsys/gsys_DynamicResolution.h	0	0	11
+libs/include/gsys/gsys_DynamicResolution.h	0	0	10
 libs/include/gsys/gsys_Env.h	160	9	47
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	1	0	1
@@ -157,7 +157,7 @@ libs/include/nn/gfx/gfx_CommandBuffer.h	0	3	0
 libs/include/nn/gfx/gfx_Device.h	0	0	2
 libs/include/nn/gfx/gfx_MemoryPool.h	0	1	0
 libs/include/nn/gfx/gfx_ResTextureFile.h	0	1	0
-libs/include/nn/gfx/gfx_ResourceBackend.h	0	8	0
+libs/include/nn/gfx/gfx_ResourceBackend.h	0	7	0
 libs/include/nn/gfx/gfx_Shader.h	16	0	10
 libs/include/nn/gfx/gfx_State.h	0	2	4
 libs/include/nn/gfx/gfx_StateInfo.h	0	0	4
@@ -178,7 +178,7 @@ libs/include/nn/vfx/vfx_ResourceFile.h	7	2	0
 libs/include/nn/vfx/vfx_StandardHeap.h	0	2	0
 libs/include/nn/vfx/vfx_System.h	26	18	0
 libs/include/nn/vfx/vfx_TemporaryBuffer.h	0	3	0
-libs/include/nvn/nvn_ProcList.h	0	8	0
+libs/include/nvn/nvn_ProcList.h	0	7	0
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0
@@ -254,7 +254,7 @@ libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3
 libs/src/agl/agl_TextureFileResource.cpp	0	1	0
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
-libs/src/agl/agl_TextureRegistry.cpp	1	1	8
+libs/src/agl/agl_TextureRegistry.cpp	1	1	4
 libs/src/agl/agl_TextureRequest.cpp	1	0	0
 libs/src/agl/agl_TextureSampling.cpp	0	1	0
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0
@@ -287,10 +287,10 @@ libs/src/game/game_WaterRipple.cpp	1	1	0
 libs/src/gfx/gfx_CommandBuffer.cpp	0	2	0
 libs/src/gfx/gfx_Device.cpp	0	0	2
 libs/src/gfx/gfx_Memory.cpp	0	1	0
-libs/src/gfx/gfx_NvnBackend.cpp	0	8	0
+libs/src/gfx/gfx_NvnBackend.cpp	0	7	0
 libs/src/gfx/gfx_ResTextureFile.cpp	0	1	0
-libs/src/gfx/gfx_Sampler.cpp	0	0	11
-libs/src/gfx/gfx_Shader.cpp	12	2	15
+libs/src/gfx/gfx_Sampler.cpp	0	0	3
+libs/src/gfx/gfx_Shader.cpp	10	2	15
 libs/src/gsys/gsys_BakeFileRequest.cpp	2	0	0
 libs/src/gsys/gsys_BakeStage.cpp	1	0	0
 libs/src/gsys/gsys_BakeStream.cpp	2	0	0
@@ -307,11 +307,11 @@ libs/src/gsys/gsys_DecalAo.cpp	0	3	1
 libs/src/gsys/gsys_DeferredLighting.cpp	1	1	4
 libs/src/gsys/gsys_DepthPick.cpp	2	0	0
 libs/src/gsys/gsys_DepthProbes.cpp	1	0	2
-libs/src/gsys/gsys_DisplaySettings.cpp	24	2	4
+libs/src/gsys/gsys_DisplaySettings.cpp	16	2	4
 libs/src/gsys/gsys_DofFinal.cpp	10	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0
-libs/src/gsys/gsys_EndViewPoints.cpp	1	0	8
+libs/src/gsys/gsys_EndViewPoints.cpp	1	0	7
 libs/src/gsys/gsys_Env.cpp	112	0	0
 libs/src/gsys/gsys_EnvBaseSource.cpp	2	0	0
 libs/src/gsys/gsys_EnvBlockWrite.cpp	8	0	0
@@ -342,7 +342,7 @@ libs/src/gsys/gsys_HeightMap.cpp	5	0	0
 libs/src/gsys/gsys_JobRecord.cpp	37	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	4	0	56
-libs/src/gsys/gsys_LensFlare.cpp	33	0	6
+libs/src/gsys/gsys_LensFlare.cpp	33	0	5
 libs/src/gsys/gsys_LightElements.cpp	2	0	0
 libs/src/gsys/gsys_LightExposure.cpp	1	1	0
 libs/src/gsys/gsys_LightPrepass.cpp	1	0	0

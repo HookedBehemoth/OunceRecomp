@@ -1,9 +1,12 @@
-/* Patch declarations: host code at guest addresses, written next to its body (docs/patches.md).
+/* Patch declarations: host code at guest addresses, written next to its body (docs/patches.md). In C and in C++, where
+   the functions the lifted code calls have C linkage; libs' code declares its patches by type instead (GUEST_REPLACE,
+   GUEST_REPLACE_SDK, GUEST_ANSWER_SDK, GUEST_SVC: docs/boundary.md).
 
    The lifter reads these macros from the source with a token scanner of a fixed grammar (ounce/lift/src/patch.rs), and
    the compiler expands the same text into the host function's prototype and a record in the object section hos_patch
    that the build compares with the scan (ounce/builder): a declaration one of them sees and the other does not stops
-   the build. A declaration stands at file scope, outside #if, and is never made by another macro.
+   the build. A declaration stands at file scope (in C++ a namespace or an extern "C" block is one), outside #if, and is
+   never made by another macro.
 
      PATCH_AT(pc, word(W), mode, result, fn, operand...) { body }
        mode: after (the instruction at pc; after a BL / BLR when it returns), before (on the edge into it: pc must be no
@@ -102,12 +105,38 @@
 #define HOS_PATCH_H
 #include <stdint.h>
 
+/* what C and C++ write differently: a function's C linkage, on a declaration that is no definition too (HOS_EXTERN_C)
+   or on a definition (HOS_C_LINKAGE); the assertions; whether a function has a type */
+#ifdef __cplusplus
+#define HOS_EXTERN_C extern "C"
+#define HOS_C_LINKAGE extern "C"
+#define HOS_SASSERT static_assert
+#define HOS_ALIGNOF alignof
+#define HOS_SAME_FN(fn, ...) __is_same(decltype(&fn), __VA_ARGS__)
+#else
+#define HOS_EXTERN_C extern
+#define HOS_C_LINKAGE
+#define HOS_SASSERT _Static_assert
+#define HOS_ALIGNOF _Alignof
+#define HOS_SAME_FN(fn, ...) __builtin_types_compatible_p(__typeof__(&fn), __VA_ARGS__)
+#endif
+
 /* A PATCH_FUNC's orig: the replaced function's lifted body, called as guest_orig(orig, a0, ...): a0.. go to x0.. (the
    registers after them keep the call's values), the body runs on the call's context and stack, and its x0 comes back.
    The body writes what its summary says it may; the function's callers get that in its record (ounce/lift) */
 typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContext *); } GuestFn;
 #define HOS_NARGS_(_1, _2, _3, _4, _5, _6, _7, _8, _9, n, ...) n
 #define HOS_NARGS(...) HOS_NARGS_(__VA_ARGS__ __VA_OPT__(,) 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+#ifdef __cplusplus
+/* (C++ has no compound literal of an array: the arguments are the statement expression's own) */
+#define guest_orig(orig, ...) ({                                                                                      \
+    GuestFn *o_ = (orig);                                                                                             \
+    const uint64_t a_[] = {__VA_ARGS__ __VA_OPT__(,) 0};                                                              \
+    for (int i_ = 0; i_ < HOS_NARGS(__VA_ARGS__); i_++) o_->c->x[i_] = a_[i_];                                        \
+    o_->body(o_->c);                                                                                                  \
+    o_->c->x[0];                                                                                                      \
+})
+#else
 #define guest_orig(orig, ...) hos_guest_orig(orig, HOS_NARGS(__VA_ARGS__), ((const uint64_t[]){__VA_ARGS__ __VA_OPT__(,) 0}))
 #define hos_guest_orig(o, n, a) ({                                                                                    \
     GuestFn *o_ = (o);                                                                                                \
@@ -116,6 +145,7 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
     o_->body(o_->c);                                                                                                  \
     o_->c->x[0];                                                                                                      \
 })
+#endif
 /* (a PATCH_FUNC's adapter: Sn / Vn of the context, and the result's write) */
 #define hos_ctx_s(c, n) ({ float f_; __builtin_memcpy(&f_, (c)->vreg[n], 4); f_; })
 #define hos_ctx_q(c, n) ({ hos_q q_; __builtin_memcpy(&q_, (c)->vreg[n], 16); q_; })
@@ -844,15 +874,6 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
 /* ---- the image's names and typed guest calls (IMAGE_DATA, IMAGE_FN in the game's image header; GUEST_FN, GUEST_FN_PTR
    in its patch files; C++ calls a game function or a virtual one by a GUEST_CALL or GUEST_VIRTUAL declaration,
    docs/boundary.md). C and C++ */
-#ifdef __cplusplus
-#define HOS_EXTERN_C extern "C"
-#define HOS_SASSERT static_assert
-#define HOS_ALIGNOF alignof
-#else
-#define HOS_EXTERN_C extern
-#define HOS_SASSERT _Static_assert
-#define HOS_ALIGNOF _Alignof
-#endif
 /* (a typed call's registers and results, hos_guest_fn) */
 #include "hos_guest.h"
 typedef struct hos_f4 { float s[4]; } hos_f4;
@@ -963,15 +984,15 @@ typedef struct hos_f4 { float s[4]; } hos_f4;
 #define PATCH_AT(pc, word, mode, result, fn, ...)                                                                     \
     HOS_PATCH_RECORD("PATCH_AT", #pc "," #word "," #mode "," #result "," #fn "," #__VA_ARGS__)                     \
     __VA_OPT__(HOS_FOR_EACH(HOS_D_, HOS_NOSEP, __VA_ARGS__))                                                         \
-    HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))
+    HOS_C_LINKAGE HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))
 /* (a PATCH_FUNC: the record, the C function's prototype, and the adapter the lifted f_<addr> tail-calls,
    hos_func_<key>(Ctx *): it reads the declared operands from the call's context, calls fn and writes its result. The
    function's own lifted body is hos_orig_<key> (ounce/lift), handed to fn as orig) */
 #define HOS_FUNC_(fname, oname, result, fn, ...)                                                                      \
     static HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__));                                                               \
-    void oname(Ctx *A64_NOESC c) __attribute__((weak));   /* (referenced only through orig) */                        \
-    void fname(Ctx *A64_NOESC c);                                                                                     \
-    void fname(Ctx *A64_NOESC c) {                                                                                    \
+    HOS_C_LINKAGE void oname(Ctx *A64_NOESC c) __attribute__((weak));   /* (referenced only through orig) */          \
+    HOS_C_LINKAGE void fname(Ctx *A64_NOESC c);                                                                       \
+    HOS_C_LINKAGE void fname(Ctx *A64_NOESC c) {                                                                                    \
         GuestFn hos_orig_ = {c, oname};                                                                               \
         (void)hos_orig_;                                                                                              \
         HOS_SET_##result(c, fn(HOS_ARGS(__VA_ARGS__)));                                                               \
@@ -983,13 +1004,13 @@ typedef struct hos_f4 { float s[4]; } hos_f4;
 #define PATCH_FUNC_SYM(sym, abi, result, fn, ...)                                                                     \
     HOS_PATCH_RECORD("PATCH_FUNC_SYM", #sym "," #abi "," #result "," #fn "," #__VA_ARGS__)                           \
     HOS_FUNC_(HOS_CAT(hos_func_sym_, sym), HOS_CAT(hos_orig_sym_, sym), result, fn, __VA_ARGS__)
-#define HLE(sym, ...) HOS_PATCH_RECORD("HLE", #sym "," #__VA_ARGS__) void imp_##sym(Ctx *c)
+#define HLE(sym, ...) HOS_PATCH_RECORD("HLE", #sym "," #__VA_ARGS__) HOS_C_LINKAGE void imp_##sym(Ctx *c)
 /* (an NVN proc: n_<name>, a plain host function the game calls through the proc's pointer (A64Fn), and nc_<name>, the
    same counted and traced (hostcall.stats, tracing: hos_proc_counted, runtime/hos_hostcall.c), which the proc table
    hands out instead when those are on) */
 typedef struct HosProc { const char *name; volatile int32_t calls, listed; } HosProc;
-int hos_proc_counted(HosProc *p, struct GuestContext *c);   /* (1: the call is not made) */
-extern int (*hos_proc_hook)(HosProc *p, struct GuestContext *c);   /* (the same, for a patch; NULL: none) */
+HOS_EXTERN_C int hos_proc_counted(HosProc *p, struct GuestContext *c);   /* (1: the call is not made) */
+HOS_EXTERN_C int (*hos_proc_hook)(HosProc *p, struct GuestContext *c);   /* (the same, for a patch; NULL: none) */
 #define NV(name, ...)                                                                                                 \
     HOS_PATCH_RECORD("NV", #name "," #__VA_ARGS__)                                                                    \
     static void n_##name(Ctx *A64_NOESC c);                                                                           \
@@ -1006,10 +1027,10 @@ typedef struct SvcCall {
 } SvcCall;
 #define SVC(number, name, inputs, results)                                                                            \
     HOS_PATCH_RECORD("SVC", #number "," #name "," #inputs "," #results)                                               \
-    _Static_assert((inputs) >= 0 && (inputs) <= 8 && (results) >= 0 && (results) <= 8, "SVC " #name);              \
+    HOS_SASSERT((inputs) >= 0 && (inputs) <= 8 && (results) >= 0 && (results) <= 8, "SVC " #name);                   \
     static inline __attribute__((always_inline)) void svc_##name(SvcCall *c);                                       \
-    unsigned __int128 hos_svc_##number(HOS_SVC_PARAMS, uint64_t *more_);                                             \
-    unsigned __int128 hos_svc_##number(HOS_SVC_PARAMS, uint64_t *more_) {                                            \
+    HOS_C_LINKAGE unsigned __int128 hos_svc_##number(HOS_SVC_PARAMS, uint64_t *more_);                               \
+    HOS_C_LINKAGE unsigned __int128 hos_svc_##number(HOS_SVC_PARAMS, uint64_t *more_) {                              \
         SvcCall s_ = {{a0_, a1_, a2_, a3_, a4_, a5_, a6_, a7_}, pc_};                                                 \
         for (int i_ = 2; i_ < (results); i_++) s_.x[i_] = more_[i_ - 2];                                              \
         svc_##name(&s_);                                                                                              \
@@ -1018,15 +1039,21 @@ typedef struct SvcCall {
     }                                                                                                                 \
     static inline __attribute__((always_inline)) void svc_##name(SvcCall *c)
 #define PATCH_ANSWER(sym, value, why, ...)                                                                            \
-    HOS_PATCH_RECORD("PATCH_ANSWER", #sym "," #value "," #why "," #__VA_ARGS__) _Static_assert(1, #sym)
-#define PATCH_WORD(pc, word, new, why) HOS_PATCH_RECORD("PATCH_WORD", #pc "," #word "," #new "," #why) _Static_assert(1, #pc)
-#define PATCH_NOP(pc, word, why) HOS_PATCH_RECORD("PATCH_NOP", #pc "," #word "," #why) _Static_assert(1, #pc)
+    HOS_PATCH_RECORD("PATCH_ANSWER", #sym "," #value "," #why "," #__VA_ARGS__) HOS_SASSERT(1, #sym)
+#define PATCH_WORD(pc, word, new, why) HOS_PATCH_RECORD("PATCH_WORD", #pc "," #word "," #new "," #why) HOS_SASSERT(1, #pc)
+#define PATCH_NOP(pc, word, why) HOS_PATCH_RECORD("PATCH_NOP", #pc "," #word "," #why) HOS_SASSERT(1, #pc)
+/* (the cell's definition: extern "C" on a variable without a value declares it only) */
+#ifdef __cplusplus
+#define HOS_THREAD_CELL(cell) extern "C" __thread uint64_t cell; __thread uint64_t cell
+#else
+#define HOS_THREAD_CELL(cell) __thread uint64_t cell
+#endif
 #define PATCH_REDIRECT(addr, size, cell, slots, why)                                                                   \
-    HOS_PATCH_RECORD("PATCH_REDIRECT", #addr "," #size "," #cell "," #slots "," #why) __thread uint64_t cell
-#define PATCH_SKIP(pc, word, to, why) HOS_PATCH_RECORD("PATCH_SKIP", #pc "," #word "," #to "," #why) _Static_assert(1, #pc)
-#define HLE_EFFECTS(sym, ...) HOS_PATCH_RECORD("HLE_EFFECTS", #sym "," #__VA_ARGS__) _Static_assert(1, #sym)
+    HOS_PATCH_RECORD("PATCH_REDIRECT", #addr "," #size "," #cell "," #slots "," #why) HOS_THREAD_CELL(cell)
+#define PATCH_SKIP(pc, word, to, why) HOS_PATCH_RECORD("PATCH_SKIP", #pc "," #word "," #to "," #why) HOS_SASSERT(1, #pc)
+#define HLE_EFFECTS(sym, ...) HOS_PATCH_RECORD("HLE_EFFECTS", #sym "," #__VA_ARGS__) HOS_SASSERT(1, #sym)
 #define PATCH_AT_SITE(pc, word, mode, result, fn, ...)                                                                \
     HOS_PATCH_RECORD("PATCH_AT_SITE", #pc "," #word "," #mode "," #result "," #fn "," #__VA_ARGS__)                \
-    _Static_assert(__builtin_types_compatible_p(__typeof__(&fn), HOS_R_##result (*)(HOS_TYPES(__VA_ARGS__))),       \
+    HOS_SASSERT(HOS_SAME_FN(fn, HOS_R_##result (*)(HOS_TYPES(__VA_ARGS__))),                                          \
                    "PATCH_AT_SITE " #pc ": its operands differ from " #fn "'s parameters")
 #endif

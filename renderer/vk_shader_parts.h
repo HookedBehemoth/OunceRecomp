@@ -17,7 +17,7 @@
 namespace hsd::shader_parts {
 
 /// The stage's control section (0xd8 bytes) and code area
-bool read_stage(const nvn_stage_data& sd, uint8_t ctl[0xd8], std::vector<uint8_t>& area);
+bool read_stage(const nn::gfx::ShaderStageCode& sd, uint8_t ctl[0xd8], std::vector<uint8_t>& area);
 /// The profile of a stage (pinned to 32 lanes where the device runs it so)
 const Shader::Profile& stage_profile(VkShaderStageFlags stage);
 Shader::HostTranslateInfo translate_info();

@@ -141,25 +141,25 @@ namespace agl {
 
 const sead::DeviceRotation s_ViewportMode = sead::DeviceRotation::kNone;
 u32 s_GraphicsDepthMode = 0;
-PrimitiveShapeMeshes* const s_pPrimitiveMeshes = nullptr;
-PrimitiveShapeVertexArrays* const s_pPrimitiveVertexArrays = nullptr;
-GraphicsSettings* const s_pGraphicsSettings = nullptr;
-UniformRing* const s_pUniformRing = nullptr;
+PrimitiveShapeMeshes* s_pPrimitiveMeshes = nullptr;
+PrimitiveShapeVertexArrays* s_pPrimitiveVertexArrays = nullptr;
+GraphicsSettings* s_pGraphicsSettings = nullptr;
+UniformRing* s_pUniformRing = nullptr;
 GraphicsDevice* s_pGraphicsDevice = nullptr;
 static FrameCounter s_StubFrameCounter{};
-FrameCounter* const s_pFrameCounter = &s_StubFrameCounter;
+FrameCounter* s_pFrameCounter = &s_StubFrameCounter;
 DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
-LayerProfiler* const s_pLayerProfiler = nullptr;
+LayerProfiler* s_pLayerProfiler = nullptr;
 LayerRenderer* const s_pLayerRenderer = nullptr;
-LayerSystem* const s_pLayerSystem = nullptr;
+LayerSystem* s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};
-RenderManager* const s_pRenderManager = &s_StubRenderManager;
+RenderManager* s_pRenderManager = &s_StubRenderManager;
 const SystemPrograms* const s_pSystemPrograms = nullptr;
-const PrimitiveTextures* const s_pPrimitiveTextures = nullptr;
-record::SystemConstants* const record::s_pSystemConstants = nullptr;
+PrimitiveTextures* s_pPrimitiveTextures = nullptr;
+record::SystemConstants* record::s_pSystemConstants = nullptr;
 
 }  // namespace agl
 
@@ -191,7 +191,7 @@ const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;
 VfxManager* const s_pVfxManager = nullptr;
 ProbeManager* const s_pProbeManager = nullptr;
-PictureSettings* const s_pPictureSettings = nullptr;
+PictureSettings* s_pPictureSettings = nullptr;
 SystemTask* const s_pSystemTask = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
@@ -209,7 +209,7 @@ const FoliageLodBands s_FoliageLodBands{};
 const FoliageWindManager* const s_pFoliageWindManager = nullptr;
 const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
-QueryPool* const s_pQueryPool = nullptr;
+QueryPool* s_pQueryPool = nullptr;
 const FrameTimer* const s_pFrameTimer = nullptr;
 const SystemPrograms* const s_pSystemPrograms = nullptr;
 ArenaSlot* s_pArenaSlots = nullptr;
@@ -235,15 +235,6 @@ ENGINE_SYSTEM_LIST(ENGINE_STUB)
 NVN_PROC_LIST(NVN_STUB)
 #undef NVN_STUB
 __attribute__((weak)) uint64_t hr_nvn_BootstrapLoader(const char*) { return 0; }
-
-#define NVN_FLOAT_STUB(name, parameters, ...) \
-    void hr_nvn_##name parameters {}
-NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
-#undef NVN_FLOAT_STUB
-#define NVN_FLOAT_RESULT_STUB(name, parameters, ...) \
-    float hr_nvn_##name parameters { return 0.0f; }
-NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_STUB)
-#undef NVN_FLOAT_RESULT_STUB
 
 #define ENGINE_SLOT_STUB(name) void* hr_##name = nullptr;
 ENGINE_SLOT_LIST(ENGINE_SLOT_STUB)

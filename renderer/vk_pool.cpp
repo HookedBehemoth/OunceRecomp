@@ -32,6 +32,7 @@ void draw_window_table_init();   // (vk_draw.cpp)
 namespace {
 
 using namespace Shader::Backend::SPIRV;   // (the set's layout: kPool*)
+using nn::gfx::CompareFunc, nn::gfx::MagFilter, nn::gfx::MinFilter, nn::gfx::SamplerReduction, nn::gfx::SamplerState, nn::gfx::WrapMode;
 constexpr uint32_t kSlots = kPoolSlots, kSamplers = kPoolSamplers, kViewTypes = kPoolViewTypes;
 constexpr uint32_t kPushBytes = UNIFORM_TABLE_PUSH_OFFSET + 8 * UNIFORM_TABLE_SLOTS;   // (the push data a draw writes, at most)
 
@@ -297,12 +298,12 @@ bool integer_format(VkFormat f) {
 }
 
 VkCompareOp compare_op(uint32_t f) { return f >= 1 && f <= 8 ? (VkCompareOp)(f - 1) : VK_COMPARE_OP_ALWAYS; }
-VkSamplerAddressMode wrap(uint8_t w) {
+VkSamplerAddressMode wrap(WrapMode w) {
     switch (w) {
-    case NVN_WRAP_MODE_REPEAT: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    case NVN_WRAP_MODE_MIRRORED_REPEAT: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-    case NVN_WRAP_MODE_CLAMP_TO_BORDER: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_BORDER: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-    case NVN_WRAP_MODE_MIRROR_CLAMP: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_EDGE: return VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE;
+    case WrapMode::Repeat: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    case WrapMode::MirroredRepeat: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    case WrapMode::ClampToBorder: case WrapMode::MirrorClampToBorder: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    case WrapMode::MirrorClamp: case WrapMode::MirrorClampToEdge: return VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE;
     default: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     }
 }
@@ -319,42 +320,52 @@ std::mutex sampler_mu;
 std::vector<std::pair<SamplerKey, VkSampler>> samplers;
 VkSampler default_sampler[2] = {};   // (linear, clamped: plain and compare; ids the game has not registered)
 
+/// What an id the game has not registered samples with
+SamplerState unregistered_sampler() {
+    SamplerState s;
+    s.minFilter = MinFilter::Linear;
+    for (WrapMode& w : s.wrap) w = WrapMode::Clamp;
+    s.compareFunc = {};
+    s.minLod = 0.0f, s.maxAnisotropy = 0.0f;
+    return s;
+}
+
 /// A sampler's create info (sampler_make's; compare: the depth-compare binding's, which a shader's depth-reference sample
 /// needs whatever the game set: Vulkan leaves such a sample through a sampler that does not compare undefined)
-SamplerKey sampler_key(const nvn_samp_par& p, bool compare) {
+SamplerKey sampler_key(const SamplerState& p, bool compare) {
     SamplerKey k{};
     VkSamplerCreateInfo& ci = k.ci;
     ci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    ci.magFilter = p.magf == NVN_MAG_FILTER_NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-    ci.minFilter = (p.minf == NVN_MIN_FILTER_NEAREST || p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST ||
-                    p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-    ci.mipmapMode = (p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR || p.minf == NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR)
+    ci.magFilter = p.magFilter == MagFilter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    ci.minFilter = (p.minFilter == MinFilter::Nearest || p.minFilter == MinFilter::NearestMipmapNearest ||
+                    p.minFilter == MinFilter::NearestMipmapLinear) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    ci.mipmapMode = (p.minFilter == MinFilter::NearestMipmapLinear || p.minFilter == MinFilter::LinearMipmapLinear)
                         ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    ci.addressModeU = wrap(p.ws), ci.addressModeV = wrap(p.wt), ci.addressModeW = wrap(p.wr);
+    ci.addressModeU = wrap(p.wrap[0]), ci.addressModeV = wrap(p.wrap[1]), ci.addressModeW = wrap(p.wrap[2]);
     // (the user's texture filtering: a mip-mapped, linearly filtered sampler that does not compare gets at least the forced
     // anisotropy and the added LOD bias; screen-space and shadow samplers keep the game's)
     const bool mipped = ci.minFilter == VK_FILTER_LINEAR && ci.mipmapMode == VK_SAMPLER_MIPMAP_MODE_LINEAR && !compare;
-    const float aniso = mipped ? std::max(p.aniso, forced_aniso.load(std::memory_order_relaxed)) : p.aniso;
-    const float bias = p.lod_bias + (mipped ? added_lod_bias.load(std::memory_order_relaxed) : 0.0f);
+    const float aniso = mipped ? std::max(p.maxAnisotropy, forced_aniso.load(std::memory_order_relaxed)) : p.maxAnisotropy;
+    const float bias = p.lodBias + (mipped ? added_lod_bias.load(std::memory_order_relaxed) : 0.0f);
     ci.mipLodBias = std::clamp(bias, -dev.props.limits.maxSamplerLodBias, dev.props.limits.maxSamplerLodBias);
     ci.anisotropyEnable = aniso > 1.0f && dev.features.samplerAnisotropy;
     ci.maxAnisotropy = std::clamp(aniso, 1.0f, dev.props.limits.maxSamplerAnisotropy);
     ci.compareEnable = compare;
-    ci.compareOp = compare ? (p.cmp_mode && p.cmp_func >= 1 && p.cmp_func <= 8 ? compare_op(p.cmp_func) : VK_COMPARE_OP_LESS_OR_EQUAL)
+    ci.compareOp = compare ? (p.isComparing && p.compareFunc >= CompareFunc::Never && p.compareFunc <= CompareFunc::Always ? compare_op((uint32_t)p.compareFunc) : VK_COMPARE_OP_LESS_OR_EQUAL)
                            : VK_COMPARE_OP_ALWAYS;
-    ci.minLod = std::max(0.0f, p.lod_min);
-    ci.maxLod = (p.minf == NVN_MIN_FILTER_NEAREST || p.minf == NVN_MIN_FILTER_LINEAR) ? ci.minLod + 0.25f : std::max(ci.minLod, p.lod_max);
-    const bool black = !p.border[0] && !p.border[1] && !p.border[2];
-    const bool white = p.border[0] == 1.0f && p.border[1] == 1.0f && p.border[2] == 1.0f;
-    if (black && !p.border[3]) ci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
-    else if (black && p.border[3] == 1.0f) ci.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
-    else if (white && p.border[3] == 1.0f) ci.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+    ci.minLod = std::max(0.0f, p.minLod);
+    ci.maxLod = (p.minFilter == MinFilter::Nearest || p.minFilter == MinFilter::Linear) ? ci.minLod + 0.25f : std::max(ci.minLod, p.maxLod);
+    const bool black = !p.borderColor[0] && !p.borderColor[1] && !p.borderColor[2];
+    const bool white = p.borderColor[0] == 1.0f && p.borderColor[1] == 1.0f && p.borderColor[2] == 1.0f;
+    if (black && !p.borderColor[3]) ci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    else if (black && p.borderColor[3] == 1.0f) ci.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+    else if (white && p.borderColor[3] == 1.0f) ci.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
     else {   // (a custom colour needs VK_EXT_custom_border_color: not yet; counted)
         ci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
-        if (wrap(p.ws) == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER || wrap(p.wt) == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER)
+        if (wrap(p.wrap[0]) == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER || wrap(p.wrap[1]) == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER)
             st_border.fetch_add(1, std::memory_order_relaxed);
     }
-    k.reduction = p.reduction && !compare ? (p.reduction == 1 ? VK_SAMPLER_REDUCTION_MODE_MIN : VK_SAMPLER_REDUCTION_MODE_MAX)
+    k.reduction = p.reduction != SamplerReduction::Average && !compare ? (p.reduction == SamplerReduction::Min ? VK_SAMPLER_REDUCTION_MODE_MIN : VK_SAMPLER_REDUCTION_MODE_MAX)
                                           : VK_SAMPLER_REDUCTION_MODE_WEIGHTED_AVERAGE;
     return k;
 }
@@ -438,8 +449,7 @@ const char* make_set() {
     if (vkCreateDescriptorPool(dev.device, &pi, nullptr, &pool) != VK_SUCCESS) return "the descriptor pool was not made";
     VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, pool, 1, &set_layout};
     if (vkAllocateDescriptorSets(dev.device, &ai, &set) != VK_SUCCESS) return "the set was not allocated";
-    nvn_samp_par p{};   // (provisional fallback for descriptors the game does not register)
-    p.minf = NVN_MIN_FILTER_LINEAR, p.magf = NVN_MAG_FILTER_LINEAR, p.lod_max = 1000.0f;
+    const SamplerState p = unregistered_sampler();
     for (const bool cmp : {false, true}) {
         const SamplerKey k = sampler_key(p, cmp);
         if (vkCreateSampler(dev.device, &k.ci, nullptr, &default_sampler[cmp]) != VK_SUCCESS) return "the default sampler was not made";
@@ -659,9 +669,9 @@ void pool_texture_registered(int id, const nvn_tex* t, const nvn_view* v) {
     s = want;
 }
 
-nvn_samp_par slot_samp[kPoolSamplers];   // (what each sampler id was registered with: logs, and the quality's rewrite)
+SamplerState slot_samp[kPoolSamplers];   // (what each sampler id was registered with: logs, and the quality's rewrite)
 bool slot_samp_set[kPoolSamplers];
-void pool_sampler_registered(int id, const nvn_samp_par* p) {
+void pool_sampler_registered(int id, const SamplerState* p) {
     if (!ready || !p) return;
     if (id < 0 || (uint32_t)id >= kSamplers) return void(st_big_id.fetch_add(1, std::memory_order_relaxed));
     const VkSampler plain = sampler_of(sampler_key(*p, false), false), compare = sampler_of(sampler_key(*p, true), true);
@@ -695,7 +705,7 @@ void pool_samplers_present() {
     uint32_t n = 0;
     for (uint32_t id = 0; id < kSamplers; id++) {
         if (!slot_samp_set[id]) continue;
-        const nvn_samp_par& p = slot_samp[id];
+        const SamplerState& p = slot_samp[id];
         Writes w;
         w.add(kPoolSamplerBinding, id, VK_DESCRIPTOR_TYPE_SAMPLER, VK_NULL_HANDLE, sampler_of(sampler_key(p, false), false));
         w.add(kPoolCompareSamplerBinding, id, VK_DESCRIPTOR_TYPE_SAMPLER, VK_NULL_HANDLE, sampler_of(sampler_key(p, true), true));
@@ -782,20 +792,18 @@ void pool_brief(uint32_t id, char* out, size_t cap) {
 
 void pool_sampler_describe(uint32_t id, char* out, size_t cap) {
     if (!ready || id >= kSamplers) return void(std::snprintf(out, cap, "-"));
-    nvn_samp_par p;
+    SamplerState p;
     bool registered;
     {
         std::lock_guard lk(pool_mu);
         p = slot_samp[id];
         registered = slot_samp_set[id];
     }
-    if (!registered)
-        return void(std::snprintf(out, cap, "sampler %u: unregistered; host fallback min %u mag %u wrap %u/%u/%u (NVN state unknown)",
-                                  id, NVN_MIN_FILTER_LINEAR, NVN_MAG_FILTER_LINEAR, NVN_WRAP_MODE_CLAMP,
-                                  NVN_WRAP_MODE_CLAMP, NVN_WRAP_MODE_CLAMP));
-    std::snprintf(out, cap, "sampler %u: min %u mag %u wrap %u/%u/%u cmp %u/%u red %u lod %.2f..%.2f bias %.2f aniso %.0f border %.2f,%.2f,%.2f,%.2f",
-                  id, p.minf, p.magf, p.ws, p.wt, p.wr, p.cmp_mode, p.cmp_func, p.reduction, p.lod_min, p.lod_max, p.lod_bias, p.aniso,
-                  p.border[0], p.border[1], p.border[2], p.border[3]);
+    if (!registered) p = unregistered_sampler();
+    std::snprintf(out, cap, "sampler %u: %smin %u mag %u wrap %u/%u/%u cmp %u/%u red %u lod %.2f..%.2f bias %.2f aniso %.0f border %.2f,%.2f,%.2f,%.2f",
+                  id, registered ? "" : "unregistered, the host's: ", (unsigned)p.minFilter, (unsigned)p.magFilter, (unsigned)p.wrap[0],
+                  (unsigned)p.wrap[1], (unsigned)p.wrap[2], p.isComparing, (unsigned)p.compareFunc, (unsigned)p.reduction, p.minLod, p.maxLod,
+                  p.lodBias, p.maxAnisotropy, p.borderColor[0], p.borderColor[1], p.borderColor[2], p.borderColor[3]);
 }
 
 const Image* pool_image(uint32_t id) {

@@ -113,4 +113,20 @@ struct PatchedChild : Patched {
     u32 Kind() const override;
 };
 
+// The SDK's functions, by the declaration's own symbol or the one given (their entries imp_<symbol>), one answered with
+// a constant, and a supervisor call as the console's wrapper declares it (hos_svc_<number>)
+struct Handle {   // a class of 4 bytes, as nn::Result is
+    u32 value;
+};
+struct Sdk {
+    GUEST_REPLACE_SDK() Handle Open(const char* pName, u64 size, s64 offset, f32 scale) const;
+    GUEST_REPLACE_SDK(test_c_function, clobbers("a reason, (with) marks")) static void Close(Handle handle);
+    u64 opened = 0;
+};
+GUEST_REPLACE_SDK(sdk(19, 20)) u64 ManySdk(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6, u64 a7, u32 s0);
+GUEST_ANSWER_SDK(3, "a test's") Handle Answered(u32 a);
+GUEST_ANSWER_SDK(1, "a test's", sdk(22)) bool IsAnswered();
+GUEST_SVC(0x0E) Handle CoreMask(engine::SvcOut<s32>& core, engine::SvcOut<u64>& mask, Handle thread, engine::SvcAddress address);
+GUEST_SVC(0x2A) void Flush();
+
 }  // namespace boundary_test

@@ -20,6 +20,9 @@ void StableVfxModuleSeed(const void* pSet, u32* pSeed);
 // Test-only (the scenario's freeze, DEVIATION(world-freeze)): whether the world stands still this frame
 // (game_frozen_frames), and the GPU's work submitted so far done, its reports copied into memory (nn::gfx::Queue::Finish's)
 bool WorldFrozen();
+// Test-only (debug.still_env, DEVIATION(still-env)): whether what the environment moves by the time since the load
+// stands still
+bool EnvironmentStandsStill();
 void FinishGpu();
 
 }  // namespace ounce

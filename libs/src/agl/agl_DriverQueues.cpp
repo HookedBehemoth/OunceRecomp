@@ -11,6 +11,10 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 
+namespace agl {
+__attribute__((weak)) extern const unsigned char s_ListMemoryVirtuals[];
+}  // namespace agl
+
 namespace agl::driver {
 
 namespace {
@@ -110,6 +114,45 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
         pSet->Create(kTimestampReports, pTimestampHeap);
     }
     Reset(true);
+}
+
+void DriverQueues::Construct() {
+    pVtable = engine::pDriverQueuesVtable + kVtableHeader;
+    for (QueueSlot& slot : queues) {
+        slot.pQueue = nullptr;
+        slot.pMutex = nullptr;
+        for (sead::PtrArray<lyr::LayerList>& lists : slot.waiting) lists.setBuffer(0, nullptr);
+        for (u8& byte : slot.reserved30) byte = 0;
+        slot.flags = QueueSlotFlag::None;
+        slot.listCount = 0;
+    }
+    flags = DriverFlag::Made;
+    submitFlags = SubmitFlag::None;
+    pRecorder = nullptr;
+    pFramework = nullptr;
+    pTimestamps = nullptr;
+    lastTimestamp = 0;
+    pCurrentReport = nullptr;
+    pLastReport = nullptr;
+    recordBank = 0;
+    submitBank = 0;
+    nn::os::InitializeMutex(&submitMutex, true, 0);
+    nextSyncEvent = 0;
+    syncEventCount = 0;
+    pSyncEvents = nullptr;
+    syncEventMemory.Construct(s_ListMemoryVirtuals, nullptr);
+    overlapMode = 0;
+}
+
+// driver_queues_reset
+void DriverQueues::Reset(bool resetDLBuffer) {
+    recordBank = static_cast<u8>(~recordBank & 1u);
+    for (QueueSlot& slot : queues) {
+        slot.waiting[recordBank].clear();
+        slot.listCount = 0;
+    }
+    if (pRecorder != nullptr) pRecorder->Reset(resetDLBuffer);
+    nextSyncEvent = 0;
 }
 
 void DriverQueues::Destruct() {

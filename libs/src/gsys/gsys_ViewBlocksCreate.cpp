@@ -181,14 +181,16 @@ void CreateTextureTables(RmViewRecord& view, s32 count, s32 copies, sead::Heap* 
     }
     for (ViewTextureTable& table : view.textureTables) {
         if (copies > 0) {
-            if (auto** ppWords = static_cast<u64**>(AllocateArray(static_cast<usize>(copies) * sizeof(u64*), pHeap, kAlignment))) {
-                table.copies.setBuffer(copies, ppWords);
+            constexpr usize kPointerSize = sizeof(nn::gfx::DescriptorHandle*);
+            if (void* const pMemory = AllocateArray(static_cast<usize>(copies) * kPointerSize, pHeap, kAlignment)) {
+                table.copies.setBuffer(copies, static_cast<nn::gfx::DescriptorHandle**>(pMemory));
             }
         }
         table.written = 0;
-        for (u64*& pWords : table.copies) {
+        for (nn::gfx::DescriptorHandle*& pHandles : table.copies) {
             const s32 words = layout.textureIds.ids.size() + (layout.textureIds.unk20.size() + layout.textureIds.unk10.size()) * 2;
-            pWords = TakeTableWords(view.pTextureTableWords, static_cast<u64>(static_cast<s64>(words)));
+            u64* const pWords = TakeTableWords(view.pTextureTableWords, static_cast<u64>(static_cast<s64>(words)));
+            pHandles = reinterpret_cast<nn::gfx::DescriptorHandle*>(pWords);
         }
     }
 }

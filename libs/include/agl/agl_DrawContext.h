@@ -164,17 +164,7 @@ static_assert(sizeof(DrawContext) == 0x178);
 
 bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape);
 
-enum class ShaderStage : u32 {
-    Vertex = 0,
-    Fragment = 1,
-    Geometry = 2,
-    TessControl = 3,
-    TessEvaluation = 4,
-    Compute = 5,
-    Task = 6,
-    Mesh = 7,
-    Stage8 = 8,
-};
+using ShaderStage = nn::gfx::ProgramStage;
 
 nn::gfx::ShaderStage ToGfxShaderStage(ShaderStage stage);
 
@@ -259,7 +249,7 @@ public:
     GUEST_REPLACE(ubo_object_set_buffer) void SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements);
     /// The game's bind of a range of the block to a stage's slot (the command buffer an NVN one, the stage NVN's; its
     /// table's +0x50)
-    GUEST_REPLACE(uniform_block_bind) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
+    GUEST_REPLACE(uniform_block_bind) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, nn::gfx::ProgramStage stage, s32 slot, u64 address,
                                                            u64 size) const;
     /// Without memory yet
     void InitLayout(const UniformBlockLayout* pLayout, u32 size) {
@@ -480,7 +470,7 @@ public:
     /// The size bytes of the range are the block's one copy of one element; its NVN buffer is made over them
     GUEST_REPLACE(agl_ssb_set_storage) void SetStorage(const GPUMemAddress& address, u32 size);
     /// The game's bind of a range of the block to a stage's slot (its table's +0x50)
-    GUEST_REPLACE(ssb_bind_stage) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
+    GUEST_REPLACE(ssb_bind_stage) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, nn::gfx::ProgramStage stage, s32 slot, u64 address,
                                                        u64 size) const;
     /// The game's barrier after a dispatch that wrote the block, when the GPU writes it (its table's +0x58), and the
     /// indirect-data barrier before a read of it (+0x10: the barrier through +0x58)

@@ -143,7 +143,6 @@ extern "C" {
     B(NVN_LOG_DEVINFO, "nvn.log_devinfo", DEV, 0, "the device's queries")                                                    \
     B(NVN_LOG_POOLS, "nvn.log_pools", DEV, 0, "who makes each memory pool")                                                   \
     B(NVN_LOG_SIZES, "nvn.log_sizes", DEV, 0, "texture and buffer sizes asked for")                                           \
-    B(NVN_LOG_CHMASK, "nvn.log_chmask", DEV, 0, "channel mask changes")                                                       \
     S(NVN_LOG_TEX, "nvn.log_tex", DEV, "", "<w>x<h>: textures of that size")                                                  \
     S(NVN_WATCH_TEX_SIZE, "nvn.watch_tex_size", DEV, "", "<w>x<h>: CPU writes into textures of that size")                    \
     S(NVN_WATCH_TEX_AT, "nvn.watch_tex_at", DEV, "", "<hex>: only the texture at that address")                               \
@@ -238,6 +237,7 @@ extern "C" {
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
     E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (games/oot/patches/rand_streams.c), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \
     S(DBG_FREEZE_EXPOSURE, "debug.freeze_exposure", DEV, "", "OoT, test-only: <A>,<B>: the eye adaptation's two averages while the scenario's freeze holds them (1,1)") \
+    B(DBG_STILL_ENV, "debug.still_env", DEV, 0, "OoT, test-only: the environment does not move: the volume fog's noise (the mist) stands still (libs/src/gsys/gsys_WorldEnv.cpp)") \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
     S(DBG_ORIG, "debug.orig", DEV, "", "<label>[,<label>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
     S(DBG_TWIN, "debug.twin", DEV, "", "<label>[,<label>...][@<samples>]: a twin build's twin runs of those replaced functions (a label ending in * a prefix; docs/twin.md)") \

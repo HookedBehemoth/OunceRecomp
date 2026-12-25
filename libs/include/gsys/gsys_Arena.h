@@ -41,10 +41,11 @@ struct Arenas {
 
     /// Each arena over the memory again (split: a sixth of it each, aligned down to 0x40; else the whole of it each),
     /// what they used kept
-    GUEST_CALL(gsys_arenas_reset) void Reset(bool split);
+    GUEST_REPLACE(gsys_arenas_reset) void Reset(bool split);
 };
 static_assert(NN_OFFSETOF(Arenas, arenas) == 0x08);
 static_assert(NN_OFFSETOF(Arenas, pMemory) == 0x98);
 static_assert(NN_OFFSETOF(Arenas, memorySize) == 0xa0);
+static_assert(sizeof(Arenas) == 0xb0);
 
 }  // namespace gsys

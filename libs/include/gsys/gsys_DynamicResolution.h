@@ -119,13 +119,13 @@ struct GpuTimestampSet {
     /// array's count reports (on the heap, null: the thread's), each at its 16 bytes of the memory in turn; an array
     /// whose reports could not be had keeps its own, placed the same (agl_gpu_timestamp_array)
     /// Made in its memory: its class, the arrays empty (agl_gpu_timestamp_set_construct)
-    GUEST_CALL(agl_gpu_timestamp_set_construct) void Construct();
+    void Construct();
     GUEST_REPLACE(agl_gpu_timestamp_array) void Create(s32 count, sead::Heap* pHeap);
     /// The destructor's body: its table (top's first word), the three arrays' reports freed, the buffer finalized
     /// (not counted) and the memory block ended
     GUEST_REPLACE(agl_gpu_timestamp_set_destruct) void Destruct();
     /// Destruct, then the object's 0xc0 bytes given back (agl_gpu_timestamp_set_delete, its table's slot 1)
-    GUEST_CALL(agl_gpu_timestamp_set_delete) void Delete();
+    GUEST_REPLACE(agl_gpu_timestamp_set_delete) void Delete();
 };
 static_assert(NN_OFFSETOF(GpuTimestampSet, top) == 0x08);
 static_assert(NN_OFFSETOF(GpuTimestampSet, end) == 0x38);
@@ -160,7 +160,7 @@ NN_UTIL_ENUM_FLAGS(GpuTimesFlag)
 
 /// The GPU's times, by the frames that take turns (the engine's singleton)
 struct GpuTimes {
-    u8 reserved00[8] = {};
+    const void* pVirtuals = nullptr;   // +0x00: the image's
     GpuTime times[2];    // +0x08
     GpuTimesFlag flags = GpuTimesFlag::None;  // +0x48
     u32 frameCount = 0;  // +0x4c
@@ -169,6 +169,7 @@ struct GpuTimes {
     GpuTimestampFrame* pRead = nullptr;     // +0x58: recorded two frames back, read now
     GpuTimestampFrame* pRecord = nullptr;   // +0x60: the 3D of this frame reports into it
     GpuTimestampFrame* pSpare = nullptr;    // +0x68
+    f32 reserved70[4] = {};                 // (95, 2, 0.03 and 0.05 when made; no reader in the game)
 
     GpuTime& Get(u32 index) { return times[index < 2 ? index : 0]; }
     /// The frame's turn: the time of the reports two frames back, and the sets passed on (gpu_times_update)
@@ -178,6 +179,7 @@ static_assert(NN_OFFSETOF(GpuTimes, flags) == 0x48);
 static_assert(NN_OFFSETOF(GpuTimes, frameCount) == 0x4c);
 static_assert(NN_OFFSETOF(GpuTimes, pRead) == 0x58);
 static_assert(NN_OFFSETOF(GpuTimes, pSpare) == 0x68);
+static_assert(sizeof(GpuTimes) == 0x80);
 
 /// The engine's object
 GpuTimes& GetGpuTimes();
@@ -238,7 +240,7 @@ struct DynamicResolutionFrame {
     f32 value = 0.0f;              // +0x048: 0: off
     f32 valueCostMin = 0.0f;       // +0x04c
     f32 valueCost = 0.0f;          // +0x050: the time the value takes, as measured
-    u8 reserved054[4] = {};
+    f32 reserved054 = 0.0f;        // (0.1 when made; no reader in the game)
     GpuTimeAction featureAction;   // +0x058
     u8 isFeatureOff = 0;           // +0x060
     u8 reserved061[3] = {};
@@ -263,6 +265,14 @@ static_assert(NN_OFFSETOF(DynamicResolutionFrame, history) == 0x7c);
 static_assert(NN_OFFSETOF(DynamicResolutionFrame, recordIndex) == 0x580);
 static_assert(sizeof(DynamicResolutionFrame) == 0x588);
 
+/// DynamicResolution::flags
+enum class DynamicResolutionFlag : u8 {
+    None = 0,
+    On = 1u << 0,
+    Made = 1u << 2,   // (nothing in the game reads the bit)
+};
+NN_UTIL_ENUM_FLAGS(DynamicResolutionFlag)
+
 /// DynamicResolution::flags1d
 enum class DynamicResolutionFlag1d : u8 {
     None = 0,
@@ -274,7 +284,6 @@ NN_UTIL_ENUM_FLAGS(DynamicResolutionFlag1d)
 /// Keeps the GPU's time inside a budget
 class DynamicResolution {
 public:
-    static constexpr u8 Flag_On = 1u << 0;
     static constexpr u32 Action_Value = 1u << 1;
     static constexpr u32 Action_Feature = 1u << 2;
 
@@ -283,7 +292,7 @@ public:
     u8 reserved0c[4] = {};
     DynamicResolutionFrame* pFrames = nullptr;   // +0x10
     u32 currentFrame = 0;           // +0x18
-    u8 flags = 0;                   // +0x1c: Flag_*
+    DynamicResolutionFlag flags = DynamicResolutionFlag::None;   // +0x1c
     DynamicResolutionFlag1d flags1d = DynamicResolutionFlag1d::None;  // +0x1d
     u8 reserved1e[2] = {};
     u32 actionMask = 0;             // +0x20: by action: it is used
@@ -291,6 +300,8 @@ public:
     f32 deadZone = 0.0f;            // +0x28
     f32 costMargin = 0.0f;          // +0x2c: added to a measured cost
 
+    /// Two frames on the heap, each with its three actions, all of them used; the budget 92 percent of a frame
+    void Initialize(sead::Heap* pHeap);
     /// The calc's update, with every pipeline
     void Update(s32 pipelineCount, RenderPipeline* const* ppPipelines);
 

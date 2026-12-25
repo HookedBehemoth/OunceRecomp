@@ -4,7 +4,7 @@
 use ounce_tests::*;
 use std::path::PathBuf;
 
-/// The direct typed Vulkan commands (renderer/api/gpu_cmd_api.h's gpu_* + renderer/vk_cmd_api.cpp): per-frame lists
+/// The direct typed Vulkan commands (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): per-frame lists
 /// execute directly without packet buffering, load-time packets replay faithfully, and a null list is a bad op.
 #[test]
 fn gpu_cmd_api() {
@@ -13,7 +13,7 @@ fn gpu_cmd_api() {
     let exe = compile(
         &cxx,
         &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("renderer"), &inc("renderer/api"), &inc("runtime/os"), &inc("third_party/headers"),
+          &inc("renderer"), &inc("renderer/api"), &inc("libs/include"), &inc("runtime/os"), &inc("third_party/headers"),
           fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
           path("renderer/vk_cmd_api.cpp").to_str().unwrap()],
         &t.join("fixture"),
@@ -168,23 +168,6 @@ fn tex_builder_guard() {
     let t = Tmp::new("nvn-tex-builder");
     let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-fno-strict-aliasing"], &[]);
     run(&mut clean(&exe));
-}
-
-/// nvnDeviceGetTextureHandle with SDK-observed boundary values: Castle Town's guard house passes texture -1 and sampler
-/// 264, which the SDK answers with UINT64_MAX; texture 0 gives 0 whatever the sampler; signed ids and 32-bit
-/// arguments; no other register changes. 13 cases, one process each.
-#[test]
-fn texture_handle() {
-    let body = block(&read("runtime/nvn_native.c"), "NV(nvnDeviceGetTextureHandle)").to_string();
-    let t = Tmp::new("nvn-texture-handle");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_texture_handle_test.c").replace("@BODY@", &body), &["-std=c11", "-O2"], &[]);
-    let failed: Vec<String> = (0..13)
-        .filter_map(|case| {
-            let out = output(clean(&exe).arg(case.to_string()));
-            (!out.status.success()).then(|| format!("case {case}: {} {}", out.status, text(&out.stderr).trim()))
-        })
-        .collect();
-    assert!(failed.is_empty(), "{failed:?}");
 }
 
 /// The render-target pool's size (nn_applet.c hos_rt_pool_size): a 512 MiB floor (the 305 MiB default crashed in

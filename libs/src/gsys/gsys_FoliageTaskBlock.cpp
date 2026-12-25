@@ -448,14 +448,11 @@ void FillStates(const StorageBlockList& list, u32 count, bool isTrans) {
 }
 
 // A state list of count states, filled with their first state. The engine takes the load's argument by value here:
-// its copy holds a reference to the stage resource, and reads its names (their last bytes written)
+// its copy holds a reference to the stage resource
 void CreateStateList(const FoliageScene& scene, StorageBlockList& list, u32 count, bool isTrans,
                      const FoliageSceneLoadArg& arg) {
     if (scene.unk00c > 0) FoliageGridRecord::ReleaseBlocks(&list);
     if (arg.pStage != nullptr) nn::os::AtomicRef<u32>(arg.pStage->refCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-    arg.folder.Get();
-    arg.banc.Get();
-    arg.area.Get();
 
     sead::Heap* pHeap = arg.pHeap;
     MakeOneBlockList(list, pHeap);
@@ -489,6 +486,40 @@ u32 GetStateCount(const FoliageUnitRecord& record, bool isLowTreeLeaves) {
 
 }  // namespace
 
+void FoliageSystem::SetUpScene(FoliageSceneLoadArg& arg) {
+    using Flag30 = FoliageSystemFlag30;
+    using Flag31 = FoliageSystemFlag31;
+    if (NN_UTIL_HAS_ANY(flags30, Flag30::NoShaderTable)) return;
+
+    for (auto* pName : {&arg.folder, &arg.banc, &arg.area}) pName->terminate();
+    FoliageSceneLoadArg own;
+    own.pHeap = pHeap;
+    own.pStage = arg.pStage;
+    if (own.pStage != nullptr) nn::os::AtomicRef<u32>(own.pStage->refCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+    own.folder = arg.folder;
+    own.banc = arg.banc;
+    own.area = arg.area;
+    areaName = arg.area;
+
+    Flag30 plants30 = Flag30::None;
+    Flag31 plants31 = Flag31::None;
+    if (own.pStage != nullptr && own.pStage->pParam != nullptr) {
+        const ResFoliageScene& param = *own.pStage->pParam;
+        if (param.IsEnableUndergrowth4()) plants30 = plants30 | Flag30::Undergrowth4Draw;
+        if (param.IsEnableUndergrowth8()) plants30 = plants30 | Flag30::Undergrowth8Draw;
+        if (param.IsEnableMoss()) plants30 = plants30 | Flag30::MossDraw;
+        if (param.IsEnableFrost()) plants31 = plants31 | Flag31::FrostDraw;
+        if (param.IsEnableTurf()) plants31 = plants31 | Flag31::GatherDraw;
+        if (param.IsEnableStone()) plants31 = plants31 | Flag31::StoneDraw;
+        if (param.IsEnableForest()) plants31 = plants31 | Flag31::ForestDraw;
+    }
+    flags30 = (flags30 & ~(Flag30::Undergrowth4Draw | Flag30::Undergrowth8Draw | Flag30::MossDraw)) | plants30;
+    flags31 = (flags31 & ~(Flag31::FrostDraw | Flag31::GatherDraw | Flag31::StoneDraw | Flag31::ForestDraw)) | plants31;
+
+    if (pCullContext != nullptr) SetUpContextScene(pCullContext, own);
+    if (own.pStage != nullptr) ReleaseStageResource(own.pStage->AsParamResource(), s_pReleaseQueue);
+}
+
 void FoliageScene::Load(FoliageSceneLoadArg& arg) {
     constexpr u32 kGridCount = sizeof(grids) / sizeof(grids[0]);
     constexpr u32 LowTree = 0;
@@ -497,36 +528,33 @@ void FoliageScene::Load(FoliageSceneLoadArg& arg) {
     u8 gridEnabled[kGridCount] = {};   // (bit 0)
     if (arg.pStage != nullptr && arg.pStage->pParam != nullptr) {
         const ResFoliageScene& param = *arg.pStage->pParam;
-        gridEnabled[0] = *GetIsEnableUndergrowth4(param);
-        gridEnabled[1] = *GetIsEnableUndergrowth8(param);
-        gridEnabled[2] = *GetIsEnableMoss(param);
-        gridEnabled[3] = *GetIsEnableTurf(param);
-        gridEnabled[4] = *GetIsEnableStone(param);
-        gridEnabled[5] = *GetIsEnableForest(param);
+        gridEnabled[0] = param.IsEnableUndergrowth4();
+        gridEnabled[1] = param.IsEnableUndergrowth8();
+        gridEnabled[2] = param.IsEnableMoss();
+        gridEnabled[3] = param.IsEnableTurf();
+        gridEnabled[4] = param.IsEnableStone();
+        gridEnabled[5] = param.IsEnableForest();
     }
 
     FoliageUnitRecord& lowTree = units[1][LowTree];
     FoliageUnitRecord& ornament = units[1][Ornament];
     ResourceLoadHandle unitHandles[2];
     for (u32 kind = 0; kind < 2; kind++) {
-        const char* pFolder = arg.folder.Get();
-        const char* pBanc = arg.banc.Get();
+        const char* pFolder = arg.folder.cstr();
+        const char* pBanc = arg.banc.cstr();
         units[1][kind].LoadFile(&unitHandles[kind], pFolder, pBanc);
     }
     ResourceLoadHandle gridHandles[kGridCount];
     for (u32 i = 0; i < kGridCount; i++) {
-        const char* pFolder = arg.folder.Get();
-        const char* pBanc = arg.banc.Get();
-        const char* pArea = arg.area.Get();
+        const char* pFolder = arg.folder.cstr();
+        const char* pBanc = arg.banc.cstr();
+        const char* pArea = arg.area.cstr();
         grids[i].LoadFile(&gridHandles[i], pFolder, pBanc, pArea, (gridEnabled[i] & 1u) != 0);
     }
-    // (each fill reads the area's name first)
     for (u32 kind = 0; kind < 2; kind++) {
-        arg.area.Get();
         units[1][kind].Fill(unitHandles[kind], arg.pHeap);
     }
     for (u32 i = 0; i < kGridCount; i++) {
-        arg.area.Get();
         grids[i].Fill(gridHandles[i], gridEnabled[i] & 1u, arg.pHeap);
     }
 

@@ -11,7 +11,7 @@
 namespace hsd {
 namespace {
 
-enum { ST_DEFERRED, ST_DEFERRED_BUFS, ST_CONDS, ST_COUNT };
+enum { ST_DEFERRED, ST_CONDS, ST_COUNT };
 struct StateStats;
 ThreadCounters<StateStats, ST_COUNT> st;
 
@@ -31,50 +31,47 @@ void state_set_depth_range(DState& s, float near_z, float far_z) {
     s.dyn_gen++;
     s.depth_near = near_z, s.depth_far = far_z;
 }
-void state_bind_program(DState& s, const nvn_prog* prog, int stages) {
+void state_bind_program(DState& s, vk::Program* prog, int stages) {
     if ((stages & NVN_SHADER_STAGE_COMPUTE_BIT) && !(stages & ~NVN_SHADER_STAGE_COMPUTE_BIT)) return;
-    const bool had = s.has_prog;
-    const uint64_t was = s.prog.serial;
-    if (prog) s.prog = *prog;
-    s.has_prog = prog != nullptr && prog->nstage > 0;
-    if (had != s.has_prog || was != s.prog.serial) s.prog_gen++;
+    s.has_prog = prog && prog->nstage > 0;
+    if (s.prog.set(prog)) s.prog_gen++;
 }
-void state_bind_blend(DState& s, const nvn_blend_st& st) {
+void state_bind_blend(DState& s, const nn::gfx::BlendTargetState& st) {
     s.dyn_gen++;
     s.blend[st.target & 7] = st;
 }
-void state_bind_color(DState& s, const nvn_color_st& st) {
+void state_bind_color(DState& s, const nn::gfx::ColorState& st) {
     s.dyn_gen++;
     s.color = st;
 }
-void state_bind_channel_mask(DState& s, const nvn_chmask_st& st) {
+void state_bind_channel_mask(DState& s, const nn::gfx::ChannelMaskState& st) {
     s.dyn_gen++;
     s.chmask = st;
 }
-void state_bind_multisample(DState& s, const nvn_ms_st& st) {
+void state_bind_multisample(DState& s, const nn::gfx::MultisampleState& st) {
     s.dyn_gen++;
     s.ms = st;
 }
-void state_bind_polygon(DState& s, const nvn_poly_st& st) {
+void state_bind_polygon(DState& s, const nn::gfx::PolygonState& st) {
     s.dyn_gen++;
     s.poly = st;
 }
-void state_bind_depth_stencil(DState& s, const nvn_ds_st& st) {
+void state_bind_depth_stencil(DState& s, const nn::gfx::DepthStencilTestState& st) {
     s.dyn_gen++;
     s.ds = st;
 }
-void state_bind_vertex_attribs(DState& s, int first, int n, const uint32_t* st_in) {
+void state_bind_vertex_attribs(DState& s, int first, int n, const nn::gfx::VertexAttribState* st_in) {
     (void)first;
-    uint32_t was[16];
+    nn::gfx::VertexAttribState was[16];
     std::memcpy(was, s.vattr, sizeof was);
     const int nwas = s.nvattr;
-    std::memset(s.vattr, 0, sizeof s.vattr);
+    std::fill(std::begin(s.vattr), std::end(s.vattr), nn::gfx::VertexAttribState{});
     const int cnt = std::clamp(n, 0, 16);
-    if (st_in && cnt > 0) std::memcpy(s.vattr, st_in, (size_t)cnt * sizeof(uint32_t));
+    if (st_in && cnt > 0) std::copy_n(st_in, cnt, s.vattr);
     s.nvattr = cnt;
     if (nwas != s.nvattr || std::memcmp(was, s.vattr, sizeof was)) s.vi_gen++;
 }
-void state_bind_vertex_streams(DState& s, int first, int n, const nvn_vs_st* st_in) {
+void state_bind_vertex_streams(DState& s, int first, int n, const nn::gfx::VertexStreamState* st_in) {
     if (!st_in) return;
     for (int i = 0; i < n && first + i < 16; i++)
         if (first + i >= 0 && std::memcmp(&s.vstream[first + i], &st_in[i], sizeof st_in[i]))
@@ -98,39 +95,29 @@ void state_bind_storage_buffer(DState& s, int stage, int slot, uint64_t addr, ui
         if (stage < kBankStages) s.bank_gen[stage]++;
     }
 }
-void state_bind_buffers_deferred(DState& s, bool ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
-    if (stage < 0 || stage >= kStages) return;
-    bool changed = false;
-    if (ranges) {
-        for (int i = 0; i < n && i < 16; i++) {
-            const int index = first + i;
-            if (index < 0 || index >= 16) continue;
-            BufBind& u = (ssbo ? s.ssbo : s.ubo)[stage][index];
-            changed |= u.addr != ranges[i].address || u.size != ranges[i].size;
-            u.addr = ranges[i].address, u.size = ranges[i].size;
-        }
-    }
-    if (src) st.add(ST_DEFERRED_BUFS);
-    if (changed && ssbo && stage < kBankStages) s.bank_gen[stage]++;
-    if (changed && !ssbo) s.ubo_gen++;
-}
-void state_bind_handles(DState& s, int kind, int stage, int first, int n_in, uint64_t src, const uint64_t* handles) {
-    if (stage < 0 || stage >= kBankStages || first < 0) return;
-    uint32_t* to = kind == 0 ? s.tex[stage] : kind == 1 ? s.samp[stage] : s.img[stage];
-    const int lim = kind == 2 ? 32 : 128;
-    const int n = std::clamp(std::min(n_in, lim - first), 0, 32);
+namespace {
+void bind_handles(DState& s, uint32_t* to, uint64_t* source, int slots, int stage, int first, int n_in, uint64_t src, const uint64_t* handles) {
+    const int n = std::clamp(std::min(n_in, slots - first), 0, 32);
     bool changed = false;
     if (handles)
         for (int k = 0; k < n; k++) changed |= to[first + k] != (uint32_t)handles[k], to[first + k] = (uint32_t)handles[k];
-    uint64_t* sp = kind == 0 ? s.tex_src[stage] : kind == 1 ? s.samp_src[stage] : s.img_src[stage];
     for (int k = 0; k < n; k++) {
-        const uint64_t was = sp[first + k], now = src ? src + 8ull * k : 0;
+        const uint64_t was = source[first + k], now = src ? src + 8ull * k : 0;
         if (!was != !now) s.deferred[stage] += now ? 1 : (uint32_t)-1;
         changed |= was != now;
-        sp[first + k] = now;
+        source[first + k] = now;
     }
     if (changed) s.bank_gen[stage]++;
     if (src) st.add(ST_DEFERRED, n);
+}
+}  // namespace
+void state_bind_textures(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+    if (stage < 0 || stage >= kBankStages || first < 0) return;
+    bind_handles(s, s.tex[stage], s.tex_src[stage], 128, stage, first, n, src, handles);
+}
+void state_bind_images(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+    if (stage < 0 || stage >= kBankStages || first < 0) return;
+    bind_handles(s, s.img[stage], s.img_src[stage], 32, stage, first, n, src, handles);
 }
 void state_push_constants(DState& s, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
     if (stage == 5 || stage >= (uint32_t)kBankStages || !data || !size || offset + size > kPushBytes) return;
@@ -179,9 +166,9 @@ void state_set_render_enable_conditional(DState& s) {
 uint32_t bank_word(const DState& s, int bank, int stage, uint32_t offset) {
     if (stage < 0 || stage >= kBankStages || offset + 4 > 0xA00 || (offset & 3)) return 0;
     auto lo = [](uint64_t v) { return (uint32_t)v; };
-    if (bank == 2) {   // (handles' low words, 8 bytes a slot: textures 0x20 (32) and 0x168 (128), images 0x120 (9), samplers 0x568)
+    if (bank == 2) {   // (handles' low words, 8 bytes a slot: textures 0x20 (32) and 0x168 (128), images 0x120 (9); samplers
+                       // alone, at 0x568, are never bound: 0)
         if (offset & 7) return 0;
-        if (offset >= 0x568 && offset < 0x568 + 8 * 128) return lo(s.samp[stage][(offset - 0x568) / 8]);
         if (offset >= 0x168 && offset < 0x168 + 8 * 128) return lo(s.tex[stage][(offset - 0x168) / 8]);
         if (offset >= 0x120 && offset < 0x120 + 8 * 9) return lo(s.img[stage][(offset - 0x120) / 8]);
         if (offset >= 0x20 && offset < 0x20 + 8 * 32) return lo(s.tex[stage][(offset - 0x20) / 8]);
@@ -227,7 +214,6 @@ void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uin
         for (uint32_t i = 0; i < 32 && 0x20 + 8 * i < n; i++) put(0x20 + 8 * i, (uint32_t)s.tex[stage][i]);
         for (uint32_t i = 0; i < 9 && 0x120 + 8 * i < n; i++) put(0x120 + 8 * i, (uint32_t)s.img[stage][i]);
         for (uint32_t i = 0; i < 128 && 0x168 + 8 * i < n; i++) put(0x168 + 8 * i, (uint32_t)s.tex[stage][i]);
-        for (uint32_t i = 0; i < 128 && 0x568 + 8 * i < n; i++) put(0x568 + 8 * i, (uint32_t)s.samp[stage][i]);
         return;
     }
     if (bank != 0) return;
@@ -240,8 +226,8 @@ void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uin
 }
 
 void state_stats(char* out, size_t cap, double frames) {
-    std::snprintf(out, cap, "state: deferred handle binds %.1f a frame, deferred buffer binds %.1f, render conditions %.1f",
-                  st.take(ST_DEFERRED) / frames, st.take(ST_DEFERRED_BUFS) / frames, st.take(ST_CONDS) / frames);
+    std::snprintf(out, cap, "state: deferred handle binds %.1f a frame, render conditions %.1f",
+                  st.take(ST_DEFERRED) / frames, st.take(ST_CONDS) / frames);
 }
 
 }  // namespace hsd

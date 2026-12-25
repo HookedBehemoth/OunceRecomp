@@ -91,7 +91,8 @@ local cost of every declaration, costliest first, in about half a minute, and ea
 - `word(...)` is the instruction's or the function's first word, and `body(...)` is a hash of the function's body. Both
   are checked at the build, so a different game version stops the build instead of patching the wrong code. The
   build's error names the expected values.
-- A declaration stands at file scope, outside `#if`, and is never produced by another macro.
+- A declaration stands at file scope, outside `#if`, and is never produced by another macro. In a `.cpp` file a
+  namespace and an `extern "C"` block count as file scope. The functions the lifted code calls get C linkage there.
 - A `before` row cannot sit on a branch target, a jump-table target, or another function's entry. Its own function's
   entry is allowed: the row then runs on every call.
 - An `instead` row replaces a BL or BLR (the call is not made), or replaces another instruction's result. The

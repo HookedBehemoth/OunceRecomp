@@ -1221,8 +1221,8 @@ struct ShapeVertexInput {
         s32 streamCount = 0;                        // +0x04
         s32 attributeCount = 0;                     // +0x08
         u32 reserved0c = 0;
-        const NvnVertexStreamStateObject* pStreams = nullptr;      // +0x10
-        const NvnVertexAttribStateObject* pAttributes = nullptr;   // +0x18
+        const nn::gfx::VertexStreamState* pStreams = nullptr;      // +0x10
+        const nn::gfx::VertexAttribState* pAttributes = nullptr;   // +0x18
     };
 
     Buffer buffers[16];          // +0x000

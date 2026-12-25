@@ -229,7 +229,7 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         FinalizeTexture(*data.texture.pTexture);
         data.texture.pTexture->Initialize(GetDevice(), data.texture.info, pool.GetGfxPool(),
                                           data.texture.pContainer->memoryPoolOffsetBase, data.texture.imageSize);
-        nn::gfx::RegisterTexture(&device.texturePool, static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
+        nn::gfx::RegisterTexture(static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
                                  view.GetNvnTextureView());
         nn::os::UnlockMutex(&device.texturePoolMutex);
         SetTextureMoving(nullptr);

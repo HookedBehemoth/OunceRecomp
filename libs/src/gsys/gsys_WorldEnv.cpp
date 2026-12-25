@@ -10,6 +10,7 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace gsys {
 
@@ -255,6 +256,11 @@ void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
                         pParam->Noise2Strength(),
                         pParam->Noise2Cutoff()};
     record.windScale = pParam->WindScale();
+    // DEVIATION(still-env)
+    if (ounce::EnvironmentStandsStill()) {
+        for (VolumeFogNoise& noise : record.noises) noise.velocity = {};
+        record.windScale = 0.0f;
+    }
 }
 
 void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {

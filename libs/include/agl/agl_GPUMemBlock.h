@@ -6,6 +6,8 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_PtrArray.h"
+#include "sead/sead_SafeString.h"
 
 // agl's GPU memory: an NVN memory pool with its CPU mapping (MemoryPool), the heap pools gsys allocates from
 // (MemoryPoolHeap, made by gpu_pool_create), and a block of such a pool (GPUMemBlockBase), as OoT's code lays them out:
@@ -199,16 +201,24 @@ struct MemoryPoolHeapMgr {
     /// whether it was
     GUEST_CALL(gpu_pool_group_remove_empty) u32 RemoveEmptyGroup(void* pHeap);
 
-    u8 reserved0[0x38];
+    const void* pVirtuals;                          // +0x00: the image's
+    nn::os::MutexType mutex;                        // +0x08
+    sead::PtrArray<MemoryPoolHeapGroup> groups;     // +0x28: sorted by their heaps' addresses
     u64 minPoolSize;  // +0x38: a new heap pool's least size where the block gives none
     Flag flags;       // +0x40
-    u8 reserved41[7];
+    u8 reserved41[3];
+    u32 logFlags;     // +0x44: (what a log of the pools was for: the game only ends the filters' text by them)
     u32 poolSerial;   // +0x48
+    u8 reserved4c[4];
+    sead::FixedSafeString<0x20> logFilters[2];      // +0x50
 };
+static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, groups) == 0x28);
+static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, logFilters) == 0x50);
+static_assert(sizeof(MemoryPoolHeapMgr) == 0xb0);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, minPoolSize) == 0x38);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, flags) == 0x40);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, poolSerial) == 0x48);
-__attribute__((weak)) extern MemoryPoolHeapMgr* const s_pMemoryPoolHeapMgr;
+__attribute__((weak)) extern MemoryPoolHeapMgr* s_pMemoryPoolHeapMgr;
 
 /// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
 void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size);

@@ -354,11 +354,10 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const nvn_view* con
     float viewport[4];
     std::memcpy(viewport, p.viewport, sizeof viewport);
     const bool enabled = p.render_enabled;
-    const int64_t stride = p.copy_stride;
     p = PassRec{};
     std::memcpy(p.scissor, scissor, sizeof scissor);
     std::memcpy(p.viewport, viewport, sizeof viewport);
-    p.render_enabled = enabled, p.copy_stride = stride;
+    p.render_enabled = enabled;
     p.set_rt_at = l->set_rts++;
     p.n = std::clamp(n_in, 0, 8);
     p.w = p.h = UINT32_MAX;
@@ -506,16 +505,14 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const nvn_view* vie
         return count(S_COPY_SKIPPED);
     }
     const uint64_t wb = (s.w + s.bw - 1) / s.bw, hb = (s.h + s.bh - 1) / s.bh;
-    const uint64_t row = l->pass.copy_stride > 0 ? (uint64_t)l->pass.copy_stride : wb * s.bpb;
-    if (row % s.bpb || row < wb * s.bpb) return count(S_COPY_SKIPPED);
-    const uint64_t size = row * (hb * s.layers * s.d - 1) + wb * s.bpb;
+    const uint64_t size = wb * s.bpb * hb * s.layers * s.d;   // (rows and layers packed)
     VkBuffer buf;
     VkDeviceSize off;
     if (!memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off)) return count(S_COPY_SKIPPED);
     suspend(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;
-    c.bufferRowLength = (uint32_t)(row / s.bpb) * (uint32_t)s.bw;
+    c.bufferRowLength = (uint32_t)wb * (uint32_t)s.bw;
     c.bufferImageHeight = (uint32_t)hb * (uint32_t)s.bh;
     c.imageSubresource = {s.aspect, s.level, s.layer, s.layers};
     c.imageOffset = {s.x, s.y, s.z};
@@ -646,9 +643,6 @@ void pass_set_scissor(List* l, int x, int y, int w, int h) {
 void pass_set_viewports(List* l, int first, int n, const float (*rects)[4]) {
     if (first == 0 && n > 0 && rects) std::memcpy(l->pass.viewport, rects[0], sizeof l->pass.viewport);
 }
-void pass_set_copy_row_stride(List* l, int64_t stride) {
-    l->pass.copy_stride = stride;
-}
 void pass_report_counter(List* l, uint64_t type, uint64_t addr) {
     const Handling handling(l, CMD_REPORT_COUNTER);
     query_report_counter(l, type, addr, l->pass.begun || l->secondary, &cmd);
@@ -702,12 +696,6 @@ void pass_dispatch_indirect(List* l, uint64_t addr) {
     count(S_DISPATCHES);
     if (l->secondary) return count(S_JOB_OUTSIDE);
     if (records(l)) suspend(l), compute_dispatch_indirect(l, addr, &cmd_dispatch);
-}
-void pass_copy_buffer_to_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size) {
-    const Handling handling(l, CMD_COPY_BUFFER_TO_BUFFER);
-    if (l->secondary) return count(S_JOB_OUTSIDE);
-    if (!records(l)) return count(S_BUF_OPS);
-    suspend(l), compute_copy_buffer(l, src, dst, size, &cmd);
 }
 void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
     const Handling handling(l, CMD_CLEAR_BUFFER);

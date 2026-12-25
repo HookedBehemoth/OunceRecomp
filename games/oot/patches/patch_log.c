@@ -9,10 +9,11 @@ void diag_trace_frame(void);
 void diag_walk_frame(void);
 
 /* the textures and descriptors the game makes, whatever makes them */
-extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta, nvn_texture_registrations;
+extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta;
+int64_t gpu_texture_registrations(void);   /* (renderer/api/gpu_object_api.h) */
 static void textures_log(double frames) {
     static int64_t last[3];
-    const int64_t now[3] = {nvn_texture_inits, nvn_texture_inits_dta, nvn_texture_registrations};
+    const int64_t now[3] = {nvn_texture_inits, nvn_texture_inits_dta, gpu_texture_registrations()};
     hos_log("direct textures: a frame: %.2f initialized (%.2f by the dynamic texture allocator), %.2f ids registered",
             (now[0] - last[0]) / frames, (now[1] - last[1]) / frames, (now[2] - last[2]) / frames);
     for (int i = 0; i < 3; i++) last[i] = now[i];

@@ -222,7 +222,6 @@ f32 LensFlareOcclusion::Points::SumWeights(f32 angle, s32 weightCount) {
 
 void LensFlareOcclusion::Points::Write(f32 angle, s32 count, s32 turns) {
     constexpr u32 kFormat_Float = 10;
-    constexpr u32 kIndexType_U16 = 1;
     if (count > 0) {
         auto* pVertices = reinterpret_cast<Vertex*>(static_cast<u8*>(vertexMemory.GetMemoryPool()->GetCpuAddress()) + vertexMemory.GetMemoryPoolOffset());
         auto* pIndices = reinterpret_cast<u16*>(static_cast<u8*>(indexMemory.GetMemoryPool()->GetCpuAddress()) + indexMemory.GetMemoryPoolOffset());
@@ -239,8 +238,8 @@ void LensFlareOcclusion::Points::Write(f32 angle, s32 count, s32 turns) {
     vertexBuffer.SetElement(2, kFormat_Float, NN_OFFSETOF(Vertex, cosine), false);
     for (s8 i = 0; i < 3; ++i) vertices.SetAttribute(i, &vertexBuffer, i);
     vertices.SetUpStates();
-    indices.SetUp(agl::GPUMemAddress(indexMemory), kIndexType_U16, static_cast<u32>(count));
-    indices.primitive = 0;   // (points)
+    indices.SetUp(agl::GPUMemAddress(indexMemory), nn::gfx::IndexType::UnsignedShort, static_cast<u32>(count));
+    indices.primitive = nn::gfx::DrawPrimitive::Points;
 }
 
 void LensFlareOcclusion::WriteBlock(u32 viewIndex) {

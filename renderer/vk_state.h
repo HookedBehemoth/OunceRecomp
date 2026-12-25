@@ -5,8 +5,10 @@
 
 #include <cstdint>
 
+#include "nn/gfx/gfx_FixedState.h"
 #include "vk_internal.h"
 #include "rx_nvn.h"
+#include "vk_program.h"
 
 namespace hsd {
 
@@ -19,38 +21,33 @@ constexpr int kBankStages = kStages;
 constexpr uint32_t kPushBytes = 0x100;
 constexpr int kRootBank = 24;
 
-constexpr nvn_blend_st kBlendDefault{0, NVN_BLEND_FUNC_ONE, NVN_BLEND_FUNC_ZERO, NVN_BLEND_FUNC_ONE, NVN_BLEND_FUNC_ZERO,
-                                      NVN_BLEND_EQUATION_ADD, NVN_BLEND_EQUATION_ADD};
-
 struct BufBind {
     uint64_t addr = 0;
     uint64_t size = 0;
 };
 
 struct DState {
-    nvn_prog prog{};
-    bool has_prog = false;
+    ProgramRef prog;         // (bound last: none, or one of no stage, draws nothing)
+    bool has_prog = false;   // (it has a stage)
     BufBind ubo[kStages][16]{}, ssbo[kStages][16]{};
     // (the handles' low words, which the banks hold: the graphics stages')
-    uint32_t tex[kBankStages][128]{}, samp[kBankStages][128]{}, img[kBankStages][32]{};
+    uint32_t tex[kBankStages][128]{}, img[kBankStages][32]{};
     // (a deferred bind's source: the guest address of the slot's handle in the game's array, read at the guest's submit; 0:
     // immediate. Kept for the stages whose banks a draw makes)
-    uint64_t tex_src[kBankStages][128]{}, samp_src[kBankStages][128]{}, img_src[kBankStages][32]{};
+    uint64_t tex_src[kBankStages][128]{}, img_src[kBankStages][32]{};
     uint32_t deferred[kBankStages]{};   // (slots of the stage bound deferred now)
     uint8_t push[kBankStages][kPushBytes]{};   // (the graphics stages' push constants: their root tables)
     uint32_t pushed = 0;                       // (the stages the list pushed constants for, by bit)
-    // (the state objects as their SetDefaults make them, runtime/nvn_native.c: a list that binds none draws with these)
-    nvn_blend_st blend[8]{kBlendDefault, kBlendDefault, kBlendDefault, kBlendDefault, kBlendDefault, kBlendDefault,
-                          kBlendDefault, kBlendDefault};
-    nvn_color_st color{0, NVN_LOGIC_OP_COPY, NVN_ALPHA_FUNC_ALWAYS};
-    nvn_chmask_st chmask{0xffffffffu};
-    nvn_ms_st ms{1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    nvn_poly_st poly{NVN_FACE_NONE, NVN_FRONT_FACE_CCW, NVN_POLYGON_MODE_FILL, 0};
-    nvn_ds_st ds{0, 1, NVN_DEPTH_FUNC_LESS, 0, NVN_STENCIL_FUNC_ALWAYS, NVN_STENCIL_FUNC_ALWAYS, NVN_STENCIL_OP_KEEP,
-                 NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP};
-    uint32_t vattr[16]{};
+    // (a list that binds none draws with the defaults)
+    nn::gfx::BlendTargetState blend[8];
+    nn::gfx::ColorState color;
+    nn::gfx::ChannelMaskState chmask;
+    nn::gfx::MultisampleState ms;
+    nn::gfx::PolygonState poly;
+    nn::gfx::DepthStencilTestState ds;
+    nn::gfx::VertexAttribState vattr[16];
     int nvattr = 0;
-    nvn_vs_st vstream[16]{};
+    nn::gfx::VertexStreamState vstream[16];
     NVNbufferRange vbuf[16]{};
     float viewport[4]{};
     float depth_near = 0.0f, depth_far = 1.0f;
@@ -73,20 +70,20 @@ struct DState {
 void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]);
 void state_set_scissor(DState& s, int x, int y, int w, int h);
 void state_set_depth_range(DState& s, float near_z, float far_z);
-void state_bind_program(DState& s, const nvn_prog* prog, int stages);
-void state_bind_blend(DState& s, const nvn_blend_st& st);
-void state_bind_color(DState& s, const nvn_color_st& st);
-void state_bind_channel_mask(DState& s, const nvn_chmask_st& st);
-void state_bind_multisample(DState& s, const nvn_ms_st& st);
-void state_bind_polygon(DState& s, const nvn_poly_st& st);
-void state_bind_depth_stencil(DState& s, const nvn_ds_st& st);
-void state_bind_vertex_attribs(DState& s, int first, int n, const uint32_t* st);
-void state_bind_vertex_streams(DState& s, int first, int n, const nvn_vs_st* st);
+void state_bind_program(DState& s, vk::Program* prog, int stages);
+void state_bind_blend(DState& s, const nn::gfx::BlendTargetState& st);
+void state_bind_color(DState& s, const nn::gfx::ColorState& st);
+void state_bind_channel_mask(DState& s, const nn::gfx::ChannelMaskState& st);
+void state_bind_multisample(DState& s, const nn::gfx::MultisampleState& st);
+void state_bind_polygon(DState& s, const nn::gfx::PolygonState& st);
+void state_bind_depth_stencil(DState& s, const nn::gfx::DepthStencilTestState& st);
+void state_bind_vertex_attribs(DState& s, int first, int n, const nn::gfx::VertexAttribState* st);
+void state_bind_vertex_streams(DState& s, int first, int n, const nn::gfx::VertexStreamState* st);
 void state_bind_vertex_buffers(DState& s, int first, int n, const NVNbufferRange* ranges);
 void state_bind_uniform_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
 void state_bind_storage_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
-void state_bind_buffers_deferred(DState& s, bool ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges);
-void state_bind_handles(DState& s, int kind, int stage, int first, int n, uint64_t src, const uint64_t* handles);
+void state_bind_textures(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles);
+void state_bind_images(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles);
 void state_push_constants(DState& s, uint32_t stage, uint32_t offset, uint32_t size, const void* data);
 void state_set_stencil(DState& s, int face, int which, int value);
 void state_set_polygon_offset(DState& s, float factor, float units, float clamp);

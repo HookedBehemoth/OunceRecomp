@@ -1,4 +1,4 @@
-// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's typed gpu_*
+// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's
 // functions with zero NOP_* serialization/decoding for per-frame lists. Load-time pre-recorded lists (l->packet) keep a
 // compact typed command stream expanded into each caller at gpu_list_call.
 #include <algorithm>
@@ -35,7 +35,7 @@ const char* const kCmdNames[CMD_COUNT_] = {
     "CALL",
     "SIGNAL_EVENT", "WAIT_EVENT", "BARRIER",
     "REPORT_COUNTER", "RESET_COUNTER", "SET_RENDER_ENABLE", "SET_RENDER_ENABLE_COND",
-    "COPY_B2B", "CLEAR_BUF", "UPDATE_UB", "COPY_STRIDE",
+    "", "CLEAR_BUF", "UPDATE_UB", "",
     "COPY_B2T", "COPY_T2B", "COPY_T2T",
     "CLEAR_COLOR", "CLEAR_DS", "CLEAR_TEX",
     "SET_RT", "VIEWPORTS", "SCISSOR", "DEPTH_RANGE",
@@ -44,9 +44,9 @@ const char* const kCmdNames[CMD_COUNT_] = {
     "BLEND_COLOR", "STENCIL", "POLY_OFFSET",
     "DEPTH_CLAMP", "RASTER_DISCARD", "PRIMITIVE_RESTART",
     "BIND_VATTR", "BIND_VSTREAM", "BIND_VBUF",
-    "BIND_UBO", "BIND_SSBO", "BIND_BUFS",
-    "BIND_TEX", "BIND_SAMP", "BIND_IMG",
-    "SET_TEX_POOL", "SET_SAMP_POOL", "PUSH_CONST",
+    "BIND_UBO", "BIND_SSBO", "",
+    "BIND_TEX", "", "BIND_IMG",
+    "", "", "PUSH_CONST",
     "DRAW_ARRAYS", "DRAW_ELEMENTS", "DRAW_INDIRECT", "DRAW_MESH",
     "DISPATCH", "DISPATCH_INDIRECT",
 };
@@ -296,6 +296,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
             }
             if (l->packet) {
                 l->pkt.insert(l->pkt.end(), c->pkt.begin(), c->pkt.end());
+                l->programs.insert(l->programs.end(), c->programs.begin(), c->programs.end());
                 l->pkt_ops += c->pkt_ops;
                 st_pkt.add(PK_NESTED);
                 continue;
@@ -324,6 +325,7 @@ extern "C" void gpu_list_end(void* list) {
     pass_list_end(l);
     if (!l->counted) {
         l->counted = sizeof(List) + l->pkt.capacity() + l->ops.capacity() * sizeof(FrameOp) + l->segs.capacity() * sizeof(Seg) +
+                     l->programs.capacity() * sizeof(ProgramRef) +
                      l->executed.capacity() * sizeof(const List*);
         mem_account_main(MO_M_LISTS, (int64_t)l->counted);
     }
@@ -335,7 +337,7 @@ extern "C" void gpu_list_end(void* list) {
     l->ended = true;
     if (l->has_cmds && !l->counts[CMD_DRAW_ARRAYS] && !l->counts[CMD_DRAW_ELEMENTS] && !l->counts[CMD_CLEAR_COLOR] && !l->counts[CMD_CLEAR_DEPTH_STENCIL] &&
         !l->counts[CMD_COPY_TEXTURE_TO_TEXTURE] && !l->counts[CMD_COPY_BUFFER_TO_TEXTURE] && !l->counts[CMD_CALL] && !l->counts[CMD_DISPATCH_COMPUTE] &&
-        !l->counts[CMD_DISPATCH_COMPUTE_INDIRECT] && !l->counts[CMD_COPY_BUFFER_TO_BUFFER] && !l->counts[CMD_CLEAR_BUFFER] && present_count() > 1200) {
+        !l->counts[CMD_DISPATCH_COMPUTE_INDIRECT] && !l->counts[CMD_CLEAR_BUFFER] && present_count() > 1200) {
         static std::atomic<int> told{0};
         if (told++ < 12) {
             char b[600];

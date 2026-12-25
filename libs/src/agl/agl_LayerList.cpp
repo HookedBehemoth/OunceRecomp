@@ -18,14 +18,18 @@
 
 #include <new>
 
+namespace agl {
+__attribute__((weak)) extern const unsigned char s_ListMemoryVirtuals[];   // (its GPU memory blocks' class)
+}  // namespace agl
+
 namespace agl::lyr {
+
+__attribute__((weak)) extern const unsigned char s_ListRecorderVirtuals[];
 
 namespace {
 
 constexpr s32 kMaxLists = 0x40;
 
-constexpr u32 kCounterTimestamp = 0x10;
-constexpr u32 kCounterTimestampEnd = 0;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
 
 u32 NextOf(u32& counter) { return __atomic_fetch_add(&counter, 1u, __ATOMIC_ACQ_REL); }
@@ -90,6 +94,14 @@ T* NewArray(sead::Heap* pHeap, u64 count) {
     return pElements;
 }
 
+/// NewArray's lists ended, the last first, and given back (null: none)
+void DeleteLists(LayerList*& pLists, u32 count) {
+    if (pLists == nullptr) return;
+    for (u32 i = count; i-- > 0;) pLists[i].~LayerList();
+    sead::FreeOnHeap(pLists, nullptr);
+    pLists = nullptr;
+}
+
 }  // namespace
 
 void ListRecorder::Reset(bool turns) {
@@ -138,8 +150,8 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
                                                 : DrawHolder::RecordingMode_2;
     }
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports)) {
-        if (list.pReports[0] != nullptr) cmd.ReportCounter(kCounterTimestamp, *list.pReports[0]);
-        if (list.pReports[1] != nullptr) cmd.ReportCounter(kCounterTimestampEnd, *list.pReports[1]);
+        if (list.pReports[0] != nullptr) cmd.ReportCounter(nn::gfx::CounterType::TimestampTop, *list.pReports[0]);
+        if (list.pReports[1] != nullptr) cmd.ReportCounter(nn::gfx::CounterType::Timestamp, *list.pReports[1]);
     }
     return index;
 }
@@ -160,7 +172,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const sead::SafeString& name, const 
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     LayerList& list = GetList(index);
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports) && list.pReports[2] != nullptr) {
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampEnd, *list.pReports[2]);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(nn::gfx::CounterType::Timestamp, *list.pReports[2]);
     }
     list.EndRecordedCommands();
 
@@ -198,6 +210,41 @@ LayerList::LayerList() {
     pName = engine::pUntitledName;
     ticks[0] = static_cast<u64>(nn::os::GetSystemTick());
     ticks[1] = static_cast<u64>(nn::os::GetSystemTick());
+}
+
+void ListRecorder::Construct() {
+    pVirtuals = s_ListRecorderVirtuals;
+    nn::os::InitializeMutex(&mutex, true, 0);
+    for (GPUMemBlockBase& memory : memories) memory.Construct(s_ListMemoryVirtuals, nullptr);
+    for (void*& pReserved : pReserved0a8) pReserved = nullptr;
+    nextList = 0;
+    workerMemoryCount = 0;
+    pWorkerMemories = nullptr;
+    listCount = 0;
+    pLists = nullptr;
+    bankCount = 0;
+    bank = 0;
+    for (u8& byte : reserved0e2) byte = 0;
+    lastListCount = 0;
+    usesWorkerMemory = 1;
+    options = Option::None;
+    listsPerFrame = 0;
+    reserved0ec[0] = reserved0ec[1] = 0;
+    for (usize i = 4; i < sizeof(reserved0ec); ++i) reserved0ec[i] = 0;   // (two bytes before them left as they were)
+    pReports = nullptr;
+    timestampListCount = 0;
+    pTimestampLists = nullptr;
+}
+
+void ListRecorder::Delete() {
+    // (what only the console's memory for the lists would have needed freed is never there)
+    DeleteLists(pLists, listCount);
+    DeleteLists(pTimestampLists, static_cast<u32>(timestampListCount));
+    if (pReports != nullptr) pReports->Delete();
+    memories[1].Destruct();
+    memories[0].Destruct();
+    nn::os::FinalizeMutex(&mutex);
+    engine::heap_delete(this, sizeof(ListRecorder));
 }
 
 void ListRecorder::Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap) {
