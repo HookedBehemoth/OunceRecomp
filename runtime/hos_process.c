@@ -137,7 +137,6 @@ void hos_commit_init(void) {
 /* ---- stand-ins --------------------------------------------------------------------------------------------- */
 void hos_mem_checkpoint(const char *what) { (void)what; }        /* (a profiler's memory timeline) */
 uint64_t hos_frame_step_buttons(uint64_t buttons) { return buttons; }   /* (nn_vi.c) */
-/* (runtime) hos_sdl_pads, hos_sdl_rumble: libs/src/host/media/pad_sdl.c (from TOTKPort) */
 
 /* nvdrv.c's GPU: there is none (the NVN calls go to nvn_native.c), so a submission is only counted. */
 int hos_gpu_async(void) { return 0; }

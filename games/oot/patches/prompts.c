@@ -21,8 +21,6 @@
 #include "vk_api.h"   /* (HOS_SW_*, HOS_PAD_*, HOS_BIND_PAD) */
 
 int hos_binding(int set, int button, int slot);   /* nn_hid.c */
-int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);   /* pad_sdl.c */
-void hos_sdl_pad_first_name(char *out, size_t cap);
 int hos_mods_has(const char *prefix, const char *suffix);   /* mods.c */
 
 #define FONT_PATH "font2/scalable/external.nin_ounce_nvn2.bfotf.zs"   /* (as hos_mods_romfs's keys: lower case) */

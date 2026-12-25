@@ -28,8 +28,8 @@ void hos_log(const char *format, ...) {
     va_end(args);
     logs++;
 }
-static const char *hos_sdl_error(void) { return "no audio device (test)"; }
-static int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user) {
+const char *hos_sdl_error(void) { return "no audio device (test)"; }
+int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user) {
     CHECK(!locked);
     CHECK((channels == 2 || channels == 6) && freq == 48000 && s16);
     last_channels = channels;

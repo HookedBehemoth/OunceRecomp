@@ -2,6 +2,7 @@
 #include "hos.h"
 #include "host/host_Crash.h"
 #include "host/host_Log.h"
+#include "ounce_Window.h"
 
 extern "C" void hos_host_start(void) {
     host::SetLogSource({
@@ -19,4 +20,5 @@ extern "C" void hos_host_start(void) {
         .afterReport = hos_hostcall_stats,   // (hostcall.stats: the host calls made, and the last 256 of them)
     });
     host::SetFatalHandler([](const char* pWhy) { hos_fatal(nullptr, "%s", pWhy); });
+    ounce::SetUpWindow();
 }

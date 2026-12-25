@@ -5,7 +5,6 @@
 #include <stdint.h>
 #include "vk_api.h"
 #include "os.h"
-#include "hos_keys.h"
 #define VK_XBUTTON1 0x05
 #define VK_XBUTTON2 0x06
 void os_once_run(os_once *o, void (*fn)(void *), void *arg) { if (!o->state) { o->state = 3; fn(arg); } }

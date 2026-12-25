@@ -50,7 +50,7 @@ The back end, `libs/` and `hrhost/` are static libraries of the executable (`oun
 - **Threads.** Every guest thread runs on its own host thread, with no scheduler between them.
 - **Platform.** The host is built for Linux and Windows. It reaches the operating system through `libs/include/host/` alone
   (threads, futex-based locks and events, time, memory, faults, files, modules), an archive of its own (`libhost.a`) with
-  one file per topic and system (`libs/src/host/*.linux.cpp`, `*.windows.cpp`, [Windows](windows.md)); C reaches it by `os.h`. The window, sound and controllers are SDL's (`libs/include/host/media/hos_sdl.h`).
+  one file per topic and system (`libs/src/host/*.linux.cpp`, `*.windows.cpp`, [Windows](windows.md)); C reaches it by `os.h`. The window, sound and controllers are SDL's (`libs/include/host/media/`).
   Paths are UTF-8.
 
 `runtime/PROVENANCE.md` records where the runtime came from.

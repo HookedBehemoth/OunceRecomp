@@ -48,7 +48,7 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     let opus = root.join("third_party/opus");
     let mut fl = target();
     let host = root.join("libs/include/host");
-    fl.extend([format!("-I{}", s(&host)), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt)), format!("-I{}", s(&host.join("media")))]);
+    fl.extend([format!("-I{}", s(&host)), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt))]);
     fl.extend([format!("-I{}", s(&root.join("libs/include"))), format!("-I{}", s(&root.join("renderer/api"))), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
     // (line tables: a crash report's frames in the runtime and the patches get their file:line, crash.rs)
     fl.extend(["-Wno-everything", "-O2", "-gline-tables-only", "-mcx16", "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types"].map(String::from));

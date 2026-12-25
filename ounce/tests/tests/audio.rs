@@ -1,5 +1,5 @@
-//! runtime/nn_audio.c and libs/src/host/media/hos_sdl.c: the mixer's deadline, the output section, the voices' biquad filters
-//! and wave buffers, compiled from the source as it is around authored inputs; which SDL the sound loads.
+//! runtime/nn_audio.c: the mixer's deadline, the output section, the voices' biquad filters
+//! and wave buffers, compiled from the source as it is around authored inputs.
 
 use ounce_tests::*;
 
@@ -109,19 +109,4 @@ fn wave_buffer_release() {
     }
     build_voice_fixture("audio-wave-buffers", "actual_audio_wave_buffers.inc", &actual, "audio_wave_buffer_release_test.c",
                         &["-Wno-unused-function"]);
-}
-
-/// The sound, the window and the controllers share the SDL the executable links (no library loaded at run time), and
-/// the device's buffer is the mixer's frame unless the environment names another.
-#[test]
-fn sdl_library() {
-    let sdl = read("libs/src/host/media/hos_sdl.c");
-    assert!(sdl.contains("#include <SDL3/SDL.h>") && !sdl.contains("os_lib_open"), "hos_sdl.c calls the linked SDL3");
-    let audio = read("runtime/nn_audio.c");
-    let out = between(&audio, "static int output_try(", "\n}");
-    assert!(out.contains("hos_sdl_audio_open(") && !out.contains("os_lib_open"), "the sound takes the same SDL");
-    let open = between(&sdl, "int hos_sdl_audio_open(", "\n}");
-    let hint = "if (!getenv(\"SDL_AUDIO_DEVICE_SAMPLE_FRAMES\")) hos_sdl_hint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, \"480\");";
-    assert!(open.contains(hint), "hos_sdl_audio_open has no {hint}");
-    assert!(find(&open, hint) < find(&open, "hos_sdl_init(SDL_INIT_AUDIO)"), "the buffer's hint before the audio starts");
 }

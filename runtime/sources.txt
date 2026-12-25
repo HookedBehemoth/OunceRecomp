@@ -12,7 +12,6 @@ hos_hostcall.c
 hos_main.c
 hos_mem.c
 hos_process.c
-../libs/src/host/media/hos_sdl.c
 hos_setjmp.c
 hos_svc.c
 hos_thread.c
@@ -33,5 +32,3 @@ nn_vi.c
 nn_video.c
 nvdrv.c
 nvn_native.c
-../libs/src/host/media/pad_sdl.c
-../libs/src/host/media/display_sdl.c

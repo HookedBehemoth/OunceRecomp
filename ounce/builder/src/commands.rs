@@ -119,8 +119,12 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
         let sdk = std::env::var_os("VULKAN_SDK").map(PathBuf::from).filter(|d| d.join("Include/vulkan/vulkan.h").is_file());
         let sdk = sdk.unwrap_or_else(|| fail("the Vulkan SDK is not installed (VULKAN_SDK names no Include/vulkan/vulkan.h): the renderer's build needs its headers"));
         options.push(format!("-Dvulkan_headers={}", sdk.display()));
+        #[cfg(windows)]
+        options.push(format!("-Dsdl_headers={}", crate::windows::sdl(&config().cache_dir()).display()));
     } else if let Some(sr) = sysroot {
         let cache = config().cache_dir();
+        #[cfg(not(windows))]
+        options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
         match crate::static_llvm::libcxx(&layout.root, &cache.join("libcxx"), sr, jobs, log) {
             Ok(cxx) => {
                 options.extend([

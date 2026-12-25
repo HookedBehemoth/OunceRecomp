@@ -534,6 +534,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_TexturePlaces.cpp',
     'src/ounce/ounce_TransientPool.cpp',
     'src/ounce/ounce_Upscale.cpp',
+    'src/ounce/ounce_Window.cpp',
   ),
   cpp_args: ounce_cpp_args,
   include_directories: ounce_inc,
@@ -577,12 +578,13 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
 endforeach
 
 # (host alone, as the game's C and the renderer link it: no part of libs under it)
-foreach name, modes : {'host': [[], ['one-core']], 'page_watch': [[], ['mprotect'], ['mprotect', '8']], 'settings': [[]]}
+foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 'motion': [[]],
+                         'page_watch': [[], ['mprotect'], ['mprotect', '8']], 'settings': [[]]}
   host_test = executable('libs_test_' + name, 'tests/test_' + name + '.cpp',
     cpp_args: host_cpp_args,
-    link_args: cxx_link_args,
+    link_args: cxx_link_args + ['-Wl,--gc-sections'],
     dependencies: host_dep,
-    include_directories: include_directories('tests'),
+    include_directories: [include_directories('tests'), sdl_inc],
     implicit_include_directories: false,
     build_by_default: false)
   foreach mode : modes

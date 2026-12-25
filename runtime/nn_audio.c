@@ -20,7 +20,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "hos_sdl.h"
 
 void hos_system_event_init(uint64_t key, int autoclear);
 void hos_system_event_signal(uint64_t key);

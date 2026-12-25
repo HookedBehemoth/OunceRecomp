@@ -18,6 +18,13 @@ host_sources = files(
   'host_OsApi.cpp',
   'host_Settings.cpp',
   'host_Thread.cpp',
+  'media/host_Gamepads.cpp',
+  'media/host_MediaApi.cpp',
+  'media/host_Motion.cpp',
+  'media/host_Rumble.cpp',
+  'media/host_Sdl.cpp',
+  'media/host_Sound.cpp',
+  'media/host_Window.cpp',
 )
 foreach part : ['Clock', 'Fault', 'Fiber', 'File', 'Futex', 'Memory', 'Module', 'PageWatch', 'Process', 'SystemError', 'Thread']
   host_sources += files('host_' + part + '.' + host_system + '.cpp')
@@ -26,9 +33,15 @@ endforeach
 host_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG',
   '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti', '-Wall', '-Wextra', '-Wpedantic', '-Werror']
 host_inc = include_directories('../../include')
+# (the SDL3 the executable links; -isystem: its headers are not ours to warn about)
+sdl_dir = get_option('sdl_headers') / 'include'
+if not fs.is_file(root / sdl_dir / 'SDL3/SDL.h')
+  error('no SDL headers: ' + root / sdl_dir / 'SDL3/SDL.h' + ' is missing (meson configure -Dsdl_headers=<package root>)')
+endif
+sdl_inc = include_directories(sdl_dir, is_system: true)
 host_lib = static_library('host', host_sources,
   cpp_args: host_cpp_args,
-  include_directories: host_inc,
+  include_directories: [host_inc, sdl_inc],
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
