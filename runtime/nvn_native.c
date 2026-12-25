@@ -68,7 +68,7 @@ static void die(const char *fmt, ...) {
 
 /* ---- uploaded pools: their storage read-only while they live (libs/include/vk/nvn_pool_role.h) ----
    The GPU has its own copy of an uploaded pool, copied at creation and then only at the points named here: a file read
-   into the storage (nn_fs.c, nvn_pool_file_read) and the game's flushes. Any other CPU write would reach the storage
+   into the storage (nn::fs, nvn_pool_file_read) and the game's flushes. Any other CPU write would reach the storage
    only, so it faults and stops the game, naming the pool and the writer. Slots are never freed (the fault handler reads
    them without a lock); a finalized pool's slot is reused. */
 typedef struct {
@@ -137,7 +137,7 @@ static void upool_remove(const nvn_pool *o) {
     os_mutex_unlock(&upool_lock);
 }
 
-/* (nn_fs.c) a file read into [p, p + n): before it (done 0) the uploaded pools it touches are made writable, after it
+/* (nn::fs) a file read into [p, p + n): before it (done 0) the uploaded pools it touches are made writable, after it
    (done 1) the range read is uploaded and they are read-only again. (A CPU write into them between the two is not seen:
    the read's own thread is in the kernel, and the game does not write a buffer it is reading a file into.) */
 void nvn_pool_file_read(uint64_t p, uint64_t n, int done) {

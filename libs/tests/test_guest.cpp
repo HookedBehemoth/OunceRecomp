@@ -28,7 +28,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/os/os_Thread.h"
-#include "ounce/ounce_Settings.h"
+#include "settings_table.h"
 #include "test_harness.h"
 
 using namespace guest;
@@ -877,20 +877,10 @@ void TestSupervisorCalls() {
     NN_TEST_CHECK(words[0] == 0 && words[1] == 16 && words[4] == 0x4F434653);
 }
 
-constexpr host::SettingInfo kInfos[SET_COUNT] = {
-#define BOOL_(id, key, scope, def, use) {key, host::SettingType::Bool, host::SettingScope::Dev, def, 0, 1, nullptr, nullptr, use},
-#define INT_(id, key, scope, def, low, high, use) \
-    {key, host::SettingType::Int, host::SettingScope::Dev, def, static_cast<double>(low), static_cast<double>(high), nullptr, nullptr, use},
-#define FLOAT_(id, key, scope, def, low, high, use) {key, host::SettingType::Float, host::SettingScope::Dev, def, low, high, nullptr, nullptr, use},
-#define CHOICE_(id, key, scope, def, choices, use) {key, host::SettingType::Choice, host::SettingScope::Dev, def, 0, 0, choices, nullptr, use},
-#define STRING_(id, key, scope, def, use) {key, host::SettingType::String, host::SettingScope::Dev, 0, 0, 0, nullptr, def, use},
-    OUNCE_SETTINGS(BOOL_, INT_, FLOAT_, CHOICE_, STRING_)};
-host::SettingValue g_Values[SET_COUNT];
-
 }  // namespace
 
 int main() {
-    host::GetSettings().Register(kInfos, g_Values);
+    ounce_test::RegisterSettings();
     TestMxcsr();
     TestJumps();
     TestPlacement();

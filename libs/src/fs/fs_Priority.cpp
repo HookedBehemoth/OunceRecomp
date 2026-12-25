@@ -2,7 +2,7 @@
 
 namespace nn::fs {
 
-// The host reads every file at one priority (as the runtime's own SetPriorityOnCurrentThread for the game's calls)
+// The host reads every file at one priority
 void SetPriorityOnCurrentThread(Priority) {}   // DEVIATION(fs-priority-ignored)
 
 }  // namespace nn::fs

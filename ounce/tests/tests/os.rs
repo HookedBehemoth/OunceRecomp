@@ -28,18 +28,12 @@ fn libhost() -> &'static str {
     LIB.get_or_init(|| archive("libs/src/host/libhost.a"))
 }
 
-/// The game's file system stays inside its mounts and never works through links (nn_fs.c guest_path_ok and
-/// delete_tree, mods.c's RomFS walk, over host's file functions): guest paths with ".." or "." parts are refused;
-/// deleting a save folder removes a link inside it, not what it points to; the mod index leaves out links to folders
-/// (two links back up made the walk endless), lists file links, and indexes nothing through a romfs folder that is a
-/// link; os_path_kind marks a link as one.
+/// mods.c's walk of a mod's RomFS leaves out links to folders (two links back up made the walk endless), lists file links,
+/// and indexes nothing through a romfs folder that is a link; os_path_kind marks a link as one.
 #[test]
 fn fs_links() {
-    let fs = read("runtime/nn_fs.c");
     let mods = read("runtime/mods.c");
     let pieces = [
-        block(&fs, "static int guest_path_ok(const char *rest) {"),
-        block(&fs, "static void delete_tree(const char *dir) {"),
         block(&mods, "static int index_romfs(const char *host_dir, const char *rel, int depth) {"),
     ]
     .join("\n");

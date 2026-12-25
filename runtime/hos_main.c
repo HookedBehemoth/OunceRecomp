@@ -33,7 +33,7 @@ extern const char *const hos_module_name[];
 extern const A64Fn hos_entry_nninitStartup, hos_entry_nnMain;
 extern const A64Fn hos_entry_init_libc0, hos_entry_init_libc1, hos_entry_init_libc2, hos_entry_nnosInitialize,
     hos_entry_nninitInitializeSdkModule;
-/* nn_fs.c */
+/* nn::fs */
 extern const char *hos_romfs_dir, *hos_user_dir;
 
 int hos_large_pages;
@@ -95,7 +95,7 @@ static void delete_tree(const char *p) {
     os_dir_close(d);
     os_rmdir(p);
 }
-/* The folders of the save folder the game reads (nn_fs.c's mounts: save/, temp/ and cache/), copied to `to` afresh. Only
+/* The folders of the save folder the game reads (nn::fs's mounts: save/, temp/ and cache/), copied to `to` afresh. Only
    these: the save folder is the data folder in a window run, which also holds the recordings themselves (<game>/rec/), the
    golden runs and the pictures, and a whole copy nested each recording inside itself */
 static int copy_saves(const char *from, const char *to) {
@@ -113,7 +113,7 @@ static int copy_saves(const char *from, const char *to) {
 }
 /* Saves live in the game folder's user/ when it has one (the builder makes it), so the folder holds the whole
    game; else in the data folder's ounce/ (os_data_home: ~/.local/share/ounce, %LOCALAPPDATA%\ounce). --user still
-   wins. Either folder holds every title's saves apart, in save/<program id>/ (nn_fs.c). */
+   wins. Either folder holds every title's saves apart, in save/<program id>/ (nn::fs). */
 static const char *saves_dir(const char *beside) {
     static char dir[OS_PATH_MAX];
     char home[OS_PATH_MAX];

@@ -11,7 +11,6 @@ nn_answers.c
 nn_applet.c
 nn_audio.c
 nn_audio_in.c
-nn_fs.c
 nn_hid.c
 nn_libc.c
 nvn_native.c

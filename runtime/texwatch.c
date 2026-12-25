@@ -6,7 +6,7 @@
    Every texture initialized (in the guest window) has its storage's pages made read-only; the first write to a page
    faults here, is noted by (texture, writer: the host place in the lifted code, the guest lr and two frames), and the
    page is made writable again; every 2 s the live textures' pages are protected again, so later writers are seen too.
-   File reads straight into a texture's storage (the kernel's writes cannot fault) are noted from nn_fs.c. New pairs are
+   File reads straight into a texture's storage (the kernel's writes cannot fault) are noted from nn::fs. New pairs are
    logged by a thread of their own ("texwatch: ..."), and a summary every 600 presents. The fault costs a page's
    protection change: a debug run only. Without debug.texwatch nothing here runs. */
 #include "hos.h"
@@ -236,7 +236,7 @@ void texwatch_released(const void *texture) {
     os_rwlock_unlock(&tex_lock);
 }
 
-/* nn_fs.c: a file read into [guest, guest + n): its pages made writable first (the kernel cannot fault), the texture noted */
+/* nn::fs: a file read into [guest, guest + n): its pages made writable first (the kernel cannot fault), the texture noted */
 static int n_wt = -1;
 static os_rwlock wt_io = OS_RWLOCK_INIT;   /* (debug.watch: file reads in flight (shared) against the re-arm (exclusive)) */
 static __thread int wt_io_held;
@@ -419,7 +419,7 @@ static void guestlog_frame(void) {
    an item is noted with its writer and leaves its page open until the watch thread ("watch", every 1 ms) compares the
    bytes, logs a change with the writers noted since the compare before, and protects the pages again. Either way the
    watch thread's compare also catches a change no fault saw, logged "by a writer not seen" (another thread's write
-   while the page was open, or a file read: nn_fs.c opens its pages and holds the re-arm off until it is done, since the
+   while the page was open, or a file read: nn::fs opens its pages and holds the re-arm off until it is done, since the
    kernel's writes cannot fault). At most 400 changes an item are logged. A watched page also holding a debug.memwatch
    address or a watched texture is reported to one of the two only. */
 #define NW 16
