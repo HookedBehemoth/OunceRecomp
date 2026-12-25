@@ -774,7 +774,7 @@ int main() {
     hos_user_dir = g_User.c_str();
     const std::string temporary = g_Folder + "/temporary";   // (the lock for a file system without locks)
     stdfs::create_directories(temporary);
-    setenv("TMPDIR", temporary.c_str(), 1);
+    setenv("XDG_RUNTIME_DIR", temporary.c_str(), 1);
     TestFlushOrder();
     TestEachFailure();
     TestKilled();

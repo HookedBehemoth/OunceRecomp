@@ -37,7 +37,7 @@ bool DisableAddressRandomization(char** ppArguments) {
 }
 
 bool GetTemporaryFolder(char* pOut, size_t capacity) {
-    const char* pFolder = std::getenv("TMPDIR");
+    const char* pFolder = std::getenv("XDG_RUNTIME_DIR");
     return std::snprintf(pOut, capacity, "%s", pFolder && pFolder[0] == '/' ? pFolder : "/tmp") < static_cast<int>(capacity);
 }
 
