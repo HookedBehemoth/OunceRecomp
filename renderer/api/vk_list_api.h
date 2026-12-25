@@ -18,7 +18,6 @@ enum { GPU_LOAD_LIST_KINDS = 5 };              /* (load_kind is less) */
 typedef struct gpu_list_info {
     uint32_t kind;        /* GPU_LIST_* (nn::gfx::CommandListKind); PACKET = not classified (counted, logged once) */
     uint32_t load_kind;   /* GPU_LIST_LOAD: what it holds (nn::gfx::LoadListKind) */
-    uint64_t lr;          /* a guest return address for the logs: 0, libs' lists have none */
     uint64_t pass_key;    /* GPU_LIST_JOB: the recorder's pass key pointer (docs/direct/jobs.md) */
 } gpu_list_info;
 

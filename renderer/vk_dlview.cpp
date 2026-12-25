@@ -550,7 +550,7 @@ struct Builder {
     }
     void list(const List* l, int32_t parent) {
         char b[160];
-        std::snprintf(b, sizeof b, "l%u %s lr=%llx%s", l->serial, kKinds[std::min<uint32_t>(l->info.kind, 7)], (unsigned long long)l->info.lr,
+        std::snprintf(b, sizeof b, "l%u %s%s", l->serial, kKinds[std::min<uint32_t>(l->info.kind, 7)],
                       dlist_records(l) ? "" : " (not captured)");
         const int32_t me = node(DlNode::List, parent, b);
         if (dlist_records(l)) records(*dlist_records(l), me, 0);
@@ -577,7 +577,7 @@ struct Builder {
             case DL_PACKET: {
                 const DlPacket pk = pkt_get<DlPacket>(p);
                 char b[160];
-                std::snprintf(b, sizeof b, "k%u %s/%u lr=%llx", pk.serial, kKinds[std::min<uint32_t>(pk.kind, 7)], pk.load_kind, (unsigned long long)pk.lr);
+                std::snprintf(b, sizeof b, "k%u %s/%u", pk.serial, kKinds[std::min<uint32_t>(pk.kind, 7)], pk.load_kind);
                 open.push_back(at);
                 at = node(DlNode::Packet, at, b);
                 return;
@@ -590,7 +590,7 @@ struct Builder {
                 int32_t cn = -1;
                 if (depth < kDepth) {
                     char b[160];
-                    std::snprintf(b, sizeof b, "l%u %s lr=%llx%s", c->serial, kKinds[std::min<uint32_t>(c->info.kind, 7)], (unsigned long long)c->info.lr,
+                    std::snprintf(b, sizeof b, "l%u %s%s", c->serial, kKinds[std::min<uint32_t>(c->info.kind, 7)],
                                   dlist_records(c) ? "" : " (not captured)");
                     cn = node(DlNode::List, at, b);
                     if (dlist_records(c)) records(*dlist_records(c), cn, depth + 1);

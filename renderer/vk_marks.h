@@ -22,7 +22,7 @@ void marks_device_extensions(const std::vector<VkExtensionProperties>& exts, std
 /// After vkCreateDevice: the marker buffer
 void marks_init();
 /// Before a command: its entry (returned) and its top-of-pipe marker. what: a fixed string
-uint32_t mark_before(VkCommandBuffer cb, const char* what, uint64_t key, uint32_t kind, uint64_t lr, uint32_t a, uint32_t b);
+uint32_t mark_before(VkCommandBuffer cb, const char* what, uint64_t key, uint32_t kind, uint32_t a, uint32_t b);
 /// A CPU pointer to the command's task header (task+mesh draws), dumped at a lost device
 void mark_header(uint32_t entry, const void* header);
 extern thread_local const uint8_t* task_last_header;   // (vk_task.cpp: the header of this thread's last task step)

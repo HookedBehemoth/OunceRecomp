@@ -33,7 +33,7 @@ struct DumpItem {
     // (the pass it was copied at, for dump_<present>/index.tsv: the list's serial, kind and return address, the pass's
     // SET_RT number and last program, the attachment (0..7 colour, -1 depth))
     uint32_t ls = 0, list_kind = 0;
-    uint64_t lr = 0, rt = 0, prog = 0;
+    uint64_t rt = 0, prog = 0;
     int att = 0;
     uint32_t level = 0, layer = 0;   // (the attachment's mip level and layer (a 3D image's slice))
     bool claimed = false;   // (numbered for its frame: the writer frees it, not its list)

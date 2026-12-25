@@ -307,11 +307,11 @@ void write_item(DumpItem& it, int n_seq) {
     static FILE* index = nullptr;   // (one dump per run)
     if (!index) {
         index = fopen((dir + "/index.tsv").c_str(), "w");
-        if (index) std::fprintf(index, "step\tls\tlist_kind\tlr\trt\tprog\tatt\timage\tgpu\tformat\tsrc_w\tsrc_h\tw\th\tpng\traw\tlevel\tlayer\n");
+        if (index) std::fprintf(index, "step\tls\tlist_kind\trt\tprog\tatt\timage\tgpu\tformat\tsrc_w\tsrc_h\tw\th\tpng\traw\tlevel\tlayer\n");
     }
     if (index) {
-        std::fprintf(index, "%d\t%u\t%u\t%#llx\t%llu\t%016llx\t%s%d\t%u\t%#llx\t%d\t%u\t%u\t%u\t%u\t%s\t%s\t%u\t%u\n", n_seq, it.ls, it.list_kind,
-                     (unsigned long long)it.lr, (unsigned long long)it.rt, (unsigned long long)it.prog, it.att < 0 ? "d" : "c", it.att < 0 ? 0 : it.att,
+        std::fprintf(index, "%d\t%u\t%u\t%llu\t%016llx\t%s%d\t%u\t%#llx\t%d\t%u\t%u\t%u\t%u\t%s\t%s\t%u\t%u\n", n_seq, it.ls, it.list_kind,
+                     (unsigned long long)it.rt, (unsigned long long)it.prog, it.att < 0 ? "d" : "c", it.att < 0 ? 0 : it.att,
                      it.id, (unsigned long long)it.gpu, (int)it.format, it.src_w, it.src_h, it.w, it.h, png, rawname, it.level, it.layer);
         fflush(index);
     }
@@ -646,7 +646,7 @@ namespace {
 
 /// The item's pass, for the index
 void note(DumpItem* it, const List* l, int att) {
-    it->ls = l->serial, it->list_kind = l->info.kind, it->lr = l->info.lr, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog, it->att = att;
+    it->ls = l->serial, it->list_kind = l->info.kind, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog, it->att = att;
     const Target& t = att < 0 ? l->pass.depth : l->pass.color[att];
     it->level = t.level, it->layer = t.layer;
 }

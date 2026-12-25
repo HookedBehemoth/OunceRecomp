@@ -24,7 +24,6 @@ enum PassWhat : uint8_t { PT_RENDER, PT_DISPATCH, PT_TASK, PT_COPY, PT_CLEAR, PT
 struct PassLabel {
     PassWhat what = PT_RENDER;
     uint32_t kind = 0;          // (the list's kind, GPU_LIST_*)
-    uint64_t lr = 0;            // (the list's return address)
     uint32_t rt = 0;            // (its SetRenderTargets number in the list)
     uint32_t w = 0, h = 0;      // (the pass's size; a dispatch: grid x, y)
     uint32_t targets = 0;       // (colour targets; a dispatch: grid z)

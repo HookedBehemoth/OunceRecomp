@@ -16,7 +16,7 @@ reflect: every shading model of romfs/Shader/*.bfsha.zs, the ApplicationPackage 
   by the same index with the FNV key); stages the census lacks are hashed here (slow, pure Python).
 join: <run dir> is a run with debug.drawlog=<present> and debug.pstats=<present> (the same present): pstats.csv gives
   every command of the frame with its list, pass and target and GPU time, log.txt the draw log (the uniform buffers,
-  storage buffers and texture words each program read). Groups the commands by (list kind, list lr, pass, target),
+  storage buffers and texture words each program read). Groups the commands by (list kind, pass, target),
   orders the groups by GPU time, labels them with the engine-frame.md pass table where the target's shape says which
   (INFERRED), and writes <out>/manifest.json: per pass the programs, per program its stages' slots (c3..c18) with the
   archive block's name, size and members, the bytes the code reads at constant offsets, and flags where the code reads
@@ -260,14 +260,14 @@ def drawlog_records(log):
         if cont:
             if th in cur: cur[th][1].append(rest)
             continue
-        if not (rest.startswith(' lr ') or rest.startswith('lr ')): continue
+        if not rest.lstrip(' ').startswith('kind '): continue
         rec = [kind, [rest]]
         cur[th] = rec
         out.append(rec)
     return [(k, ''.join(p)) for k, p in out]
 
 
-RX_DRAW = re.compile(r'lr (0x[0-9a-f]+) kind (\d+) rt (\d+) (\d+)x(\d+) c0 (-?\d+): ([a-z +]+?) prog ([0-9a-f]{16}) '
+RX_DRAW = re.compile(r'kind (\d+) rt (\d+) (\d+)x(\d+) c0 (-?\d+): ([a-z +]+?) prog ([0-9a-f]{16}) '
                      r'codes ([0-9a-f]{16})/([0-9a-f]{16})')
 RX_UBO = re.compile(r' u(\d+)\.(\d+)(?:=([0-9a-f]+))?')
 RX_SSBO = re.compile(r' s(\d+)\.(\d+)=(0x[0-9a-f]+)\+(0x[0-9a-f]+)')
@@ -278,7 +278,7 @@ def parse_draw(text):
     m = RX_DRAW.search(text)
     if not m: return None
     head = text[:text.find(' [')] if ' [' in text else text
-    return {'lr': m.group(1), 'kind': int(m.group(2)), 'prog': m.group(8), 'codes': (m.group(9), m.group(10)),
+    return {'kind': int(m.group(1)), 'prog': m.group(7), 'codes': (m.group(8), m.group(9)),
             'ubos': [(int(s), int(i)) for s, i, _ in RX_UBO.findall(head[m.end():])],
             'ssbos': [(int(s), int(i), int(z, 16)) for s, i, _a, z in RX_SSBO.findall(text)],
             'tex': [(int(s), int(b), int(o, 16)) for s, _t, b, o in RX_TEX.findall(text) if b]}
@@ -298,7 +298,6 @@ def label_all(order, W, H):
         late = t_lin is not None and g['t0'] >= t_lin
         s = ''
         if kind == 4: s = '35 final composite (gate tail)'
-        elif g['lr'] == '0x8006d258': s = '34 UI layers #103/#107'
         elif disp: s = 'compute (%s list)' % {2: 'job', 3: 'layer', 5: 'async compute'}.get(kind, 'kind %d' % kind)
         elif kind == 2:
             if w == h and fmt < 0 and w >= 1024: s = '14 sun shadow cascades (jobs)'
@@ -388,10 +387,10 @@ def cmd_join(a):
     groups = collections.OrderedDict()
     for r in rows:
         disp = r['what'].startswith('dispatch')
-        k = (r['kind'], r['lr'], r['pass'], r['w'], r['h'], r['format'], r['targets'], disp)
+        k = (r['kind'], r['pass'], r['w'], r['h'], r['format'], r['targets'], disp)
         g = groups.get(k)
         if not g:
-            g = groups[k] = {'kind': int(r['kind']), 'lr': r['lr'], 'pass': r['pass'], 'w': int(r['w']), 'h': int(r['h']),
+            g = groups[k] = {'kind': int(r['kind']), 'pass': r['pass'], 'w': int(r['w']), 'h': int(r['h']),
                              'format': int(r['format']), 'targets': int(r['targets']), 'dispatch': disp, 'commands': 0,
                              't0': float('inf'), 'programs': collections.Counter(), 'codes': {}}
         g['commands'] += 1
@@ -507,7 +506,7 @@ def cmd_join(a):
         for key, n in g['programs'].most_common():
             d = describe_program(key, g['codes'][key])
             progs.append({'program': key, 'commands': n})
-        passes.append({k: g[k] for k in ('label', 'kind', 'lr', 'pass', 'w', 'h', 'format', 'targets', 'dispatch',
+        passes.append({k: g[k] for k in ('label', 'kind', 'pass', 'w', 'h', 'format', 'targets', 'dispatch',
                                          'commands')} | {'programs': progs})
     doc = {'run': os.path.relpath(run, ROOT), 'frame': [W, H], 'passes': passes, 'programs': prog_out,
            'slot_check': dict(check),
@@ -527,8 +526,8 @@ def summary(doc):
     print('slot convention c(3+location) against the draw log:', doc['slot_check'])
     by = collections.OrderedDict()
     for ps in doc['passes']:
-        lab = ps['label'] or '(unlabelled) kind %d lr %s pass %s %dx%d fmt %d' % (
-            ps['kind'], ps['lr'], ps['pass'], ps['w'], ps['h'], ps['format'])
+        lab = ps['label'] or '(unlabelled) kind %d pass %s %dx%d fmt %d' % (
+            ps['kind'], ps['pass'], ps['w'], ps['h'], ps['format'])
         e = by.setdefault(lab, {'commands': 0, 'programs': set(), 'groups': 0})
         e['commands'] += ps['commands']
         e['groups'] += 1

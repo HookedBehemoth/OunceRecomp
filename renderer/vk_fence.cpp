@@ -350,7 +350,7 @@ void fence_pass(List* l, VkCommandBuffer cb) {
         auto* it = new DumpItem;
         it->fence = 1, it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
         it->src_w = std::max(1u, im->width >> t.level), it->src_h = std::max(1u, im->height >> t.level);
-        it->ls = l->serial, it->list_kind = l->info.kind, it->lr = l->info.lr, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
+        it->ls = l->serial, it->list_kind = l->info.kind, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
         it->att = att, it->level = t.level, it->layer = t.layer;
         it->draws = draws;
         for (const Rule& r : kRules)
@@ -374,7 +374,7 @@ void fence_pass(List* l, VkCommandBuffer cb) {
         auto* it = new DumpItem;
         it->fence = 2, it->rule = u.rule, it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
         it->src_w = im->width, it->src_h = im->height;
-        it->ls = l->serial, it->list_kind = l->info.kind, it->lr = l->info.lr, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
+        it->ls = l->serial, it->list_kind = l->info.kind, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
         const uint32_t layers = im->type == VK_IMAGE_TYPE_3D ? im->depth : im->layers;
         if (!copy_native(cb, it, im, 0, 0, layers)) logf("direct: compare: %s's image #%u not copied (format %d)", kRules[u.rule].name, im->id, (int)im->format);
         l->dumps.push_back(it);
@@ -387,7 +387,7 @@ void fence_pass(List* l, VkCommandBuffer cb) {
             auto* it = new DumpItem;
             it->fence = 3, it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
             it->src_w = im->width, it->src_h = im->height;
-            it->ls = l->serial, it->list_kind = l->info.kind, it->lr = l->info.lr, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
+            it->ls = l->serial, it->list_kind = l->info.kind, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
             char w[48];
             std::snprintf(w, sizeof w, "s%u c%u+%#x", u.stage, u.bank, u.offset);
             it->what = w;

@@ -28,7 +28,6 @@ struct PstatWhat {
     uint64_t key = 0;           // (the program's key; a dispatch's code key)
     uint64_t codes[3]{};        // (its stages' code keys: vertex or mesh, fragment, header; task code in codes[2] for task+mesh)
     uint32_t kind = 0;          // (the list's kind)
-    uint64_t lr = 0;            // (the list's return address)
     uint32_t w = 0, h = 0;      // (the pass's size)
     int32_t format = -1;        // (its first colour target's format)
     uint32_t targets = 0;       // (its colour targets)

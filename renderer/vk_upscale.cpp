@@ -88,7 +88,7 @@ extern "C" void gpu_upscale(void* list, const gpu_upscale_args* a) {
     draw_push_invalidate(l);
     if (passtime_on()) {
         PassLabel pl;
-        pl.what = PT_DISPATCH, pl.kind = l->info.kind, pl.lr = l->info.lr, pl.w = gx, pl.h = gy, pl.targets = 1;
+        pl.what = PT_DISPATCH, pl.kind = l->info.kind, pl.w = gx, pl.h = gy, pl.targets = 1;
         pl.prog = 0x7570736361000000ull | a->filter;   // ("upsca" and the filter: the profile's name for the pass)
         passtime_end(cb, pl);
     }

@@ -489,7 +489,7 @@ void send_chunk(Queue& q, Sub& s, bool last) {
                                   s.wait_next ? " after a wait" : "", last ? " last" : "",
                                   s.pending.size(), s.at, s.items.size());
             for (const List* l : s.lists)
-                if (k < 540) k += std::snprintf(b + k, sizeof b - k, " %u/%#llx", l->info.kind, (unsigned long long)l->info.lr);
+                if (k < 540) k += std::snprintf(b + k, sizeof b - k, " %u", l->info.kind);
             logf("%s", b);
         }
     }

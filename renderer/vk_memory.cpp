@@ -490,12 +490,11 @@ Region* materialize_locked(PoolRec& p) {   // (mu held)
 
 [[noreturn]] void fatal_use(const char* what, const PoolRec* p, List* l, MemUse use, uint64_t gpu, uint64_t size) {
     if (!p)
-        fatal_mem("%s: %s use of %#llx+%#llx outside every memory pool (list lr %#llx)", what, kUseNames[use],
-                  (unsigned long long)gpu, (unsigned long long)size, l ? (unsigned long long)l->info.lr : 0ull);
-    fatal_mem("%s: %s use of %#llx+%#llx in pool %#llx+%#llx (flags %#x, role %s by %s, class %s; list lr %#llx)", what,
+        fatal_mem("%s: %s use of %#llx+%#llx outside every memory pool", what, kUseNames[use],
+                  (unsigned long long)gpu, (unsigned long long)size);
+    fatal_mem("%s: %s use of %#llx+%#llx in pool %#llx+%#llx (flags %#x, role %s by %s, class %s)", what,
               kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, (unsigned long long)p->gpu,
-              (unsigned long long)p->size, p->flags, role_name(p->role), p->by ? p->by : "?", class_name(p->cls),
-              l ? (unsigned long long)l->info.lr : 0ull);
+              (unsigned long long)p->size, p->flags, role_name(p->role), p->by ? p->by : "?", class_name(p->cls));
 }
 
 struct SpanCache {
@@ -524,15 +523,15 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
         // pool's sparse buffer, by the virtual range the draws push (vk_vma.cpp), so the writer and the reader share it)
         if ((use == MU_STORAGE || use == MU_STORAGE_WRITTEN) && mem_pool_buffer_use(gpu, size)) {
             if (st_pool_buffer_uses.fetch_add(1, std::memory_order_relaxed) < 4)
-                logf("direct: memory: %s use of %#llx+%#llx: render-target storage, served by the transient pool's buffer (list lr %#llx)",
-                     kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, l ? (unsigned long long)l->info.lr : 0ull);
+                logf("direct: memory: %s use of %#llx+%#llx: render-target storage, served by the transient pool's buffer",
+                     kUseNames[use], (unsigned long long)gpu, (unsigned long long)size);
             return nullptr;
         }
         // (any other use of a virtual pool's range: render-target storage, the host's images. Not served:
         // counted, named in the log, a strict event)
         if (st_image_uses.fetch_add(1, std::memory_order_relaxed) < 8)
-            logf("direct: memory: %s use of %#llx+%#llx: render-target storage, no buffer (list lr %#llx)", kUseNames[use],
-                 (unsigned long long)gpu, (unsigned long long)size, l ? (unsigned long long)l->info.lr : 0ull);
+            logf("direct: memory: %s use of %#llx+%#llx: render-target storage, no buffer", kUseNames[use],
+                 (unsigned long long)gpu, (unsigned long long)size);
         strict_event("a buffer use of render-target storage", "%s %#llx+%#llx", kUseNames[use], (unsigned long long)gpu,
                      (unsigned long long)size);
         return nullptr;
@@ -551,9 +550,9 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
         if (r && (gpu < r->lo || hi > r->hi)) {
             static std::atomic<int64_t> n{0};
             if (n.fetch_add(1, std::memory_order_relaxed) < 8)
-                logf("direct: memory: %s use of %#llx+%#llx past its region %#llx..%#llx (pool %#llx+%#llx, list lr %#llx) at present %llu: "
+                logf("direct: memory: %s use of %#llx+%#llx past its region %#llx..%#llx (pool %#llx+%#llx) at present %llu: "
                      "skipped", kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, (unsigned long long)r->lo,
-                     (unsigned long long)r->hi, (unsigned long long)p->gpu, (unsigned long long)p->size, l ? (unsigned long long)l->info.lr : 0ull,
+                     (unsigned long long)r->hi, (unsigned long long)p->gpu, (unsigned long long)p->size,
                      (unsigned long long)present_count());
             return nullptr;
         }

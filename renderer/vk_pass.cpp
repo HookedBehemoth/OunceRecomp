@@ -255,7 +255,7 @@ VkCommandBuffer cmd_raw(List* l) {
 /// (passtime) a copy, a texture clear or a task step recorded in the list's command buffer: its stamp
 void work_done(List* l, PassWhat what, uint32_t w, uint32_t h, uint64_t pass_key = 0) {
     PassLabel pl;
-    pl.what = what, pl.kind = l->info.kind, pl.lr = l->info.lr, pl.rt = (uint32_t)l->pass.set_rt_at, pl.w = w, pl.h = h, pl.pass_key = pass_key;
+    pl.what = what, pl.kind = l->info.kind, pl.rt = (uint32_t)l->pass.set_rt_at, pl.w = w, pl.h = h, pl.pass_key = pass_key;
     passtime_end(l->cur, pl);
 }
 
@@ -319,7 +319,7 @@ void suspend(List* l) {
     p.begun = false;
     if (passtime_on()) {
         PassLabel pl;
-        pl.what = PT_RENDER, pl.kind = l->info.kind, pl.lr = l->info.lr, pl.rt = (uint32_t)p.set_rt_at, pl.w = p.w, pl.h = p.h;
+        pl.what = PT_RENDER, pl.kind = l->info.kind, pl.rt = (uint32_t)p.set_rt_at, pl.w = p.w, pl.h = p.h;
         pl.targets = (uint32_t)p.n, pl.format = p.n ? (int32_t)p.color[0].format : -1, pl.depth = p.depth.view ? (int32_t)p.depth.format : -1;
         pl.pass_key = p.job_key, pl.prog = p.last_prog, pl.draws = l->n_drawn - p.drawn_at + p.job_draws, pl.jobs = p.jobs;
         passtime_end(l->cur, pl);
@@ -340,8 +340,8 @@ static bool cap_target(const PassRec& p) {   // (debug.capture= a pass whose fir
 void end_pass(List* l) {
     static std::atomic<int> cap_lines{0};
     if (cap_target(l->pass) && (l->pass.color[0].im->width == 543 || cap_lines++ < 20000))
-        logf("capture: pass on image %u ends: list kind %u lr %#llx at present %llu, rendered %d, load %#x, rt %llu", l->pass.color[0].im->id,
-             l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)present_count(), (int)l->pass.rendered, l->pass.load, (unsigned long long)l->pass.set_rt_at), l->cap_drawn = true;
+        logf("capture: pass on image %u ends: list kind %u at present %llu, rendered %d, load %#x, rt %llu", l->pass.color[0].im->id,
+             l->info.kind, (unsigned long long)present_count(), (int)l->pass.rendered, l->pass.load, (unsigned long long)l->pass.set_rt_at), l->cap_drawn = true;
     suspend(l);
     l->pass.noted = false;
 }
@@ -383,8 +383,8 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const nvn_view* con
     static std::atomic<int> logged{0};
     if (log_rt && present_count() >= 1500 && logged++ < 200) {
         char b[1024];
-        int k = std::snprintf(b, sizeof b, "direct: rtlog present %llu list %u lr %#llx rt %llu n %d:", (unsigned long long)present_count(),
-                              l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)p.set_rt_at, p.n);
+        int k = std::snprintf(b, sizeof b, "direct: rtlog present %llu list %u rt %llu n %d:", (unsigned long long)present_count(),
+                              l->info.kind, (unsigned long long)p.set_rt_at, p.n);
         for (int i = 0; i < p.n && k < 900; i++)
             k += std::snprintf(b + k, sizeof b - k, " [%#llx L%u l%u %s]", (colors && colors[i]) ? (unsigned long long)colors[i]->gpu : 0ull,
                                p.color[i].level, p.color[i].layer, p.color[i].view ? "ok" : "none");
@@ -425,9 +425,9 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
     if (!rect.extent.width || !rect.extent.height) return;
     if (draw_log_frame()) {   // (which pass clears which image, with what: the targets by image number and the guest's caller)
         char b[600];
-        int k = std::snprintf(b, sizeof b, "direct: drawlog clear mask %#x idx %u value %.4g,%.4g,%.4g,%.4g rt %llu %ux%u list lr %#llx kind %u", bit_mask,
+        int k = std::snprintf(b, sizeof b, "direct: drawlog clear mask %#x idx %u value %.4g,%.4g,%.4g,%.4g rt %llu %ux%u list kind %u", bit_mask,
                               colour_index, v.color.float32[0], v.color.float32[1], v.color.float32[2], v.color.float32[3],
-                              (unsigned long long)p.set_rt_at, p.w, p.h, (unsigned long long)l->info.lr, l->info.kind);
+                              (unsigned long long)p.set_rt_at, p.w, p.h, l->info.kind);
         for (int i = 0; i < 8 && i < p.n; i++)
             if (p.color[i].im) k += std::snprintf(b + k, sizeof b - k, " tg c%d #%u", i, p.color[i].im->id);
         if (p.depth.im) k += std::snprintf(b + k, sizeof b - k, " tg d #%u", p.depth.im->id);
@@ -491,8 +491,8 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const nvn_view* vie
     static const bool cap = dbg(SET_DBG_CAPTURE);   // (debug.capture, diagnosis: each copy to a buffer, its source image)
     if (cap && !to_image) {
         const Image* im = s.im;
-        logf("capture: T2B list kind %u lr %#llx at present %llu: tex %#llx -> buf %#llx (%dx%d): %s; image %u %ux%u pooled %d owner %d "
-             "claimed %llu written %#x placeholder %d", l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)present_count(),
+        logf("capture: T2B list kind %u at present %llu: tex %#llx -> buf %#llx (%dx%d): %s; image %u %ux%u pooled %d owner %d "
+             "claimed %llu written %#x placeholder %d", l->info.kind, (unsigned long long)present_count(),
              (unsigned long long)(tex ? tex->gpu : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "NO IMAGE",
              im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
              im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0, im ? (int)im->placeholder : -1);
@@ -595,8 +595,8 @@ void copy_tt(List* l, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegio
     count(S_COPIES);
     static std::atomic<int> told{0};   // (named: late copies are rare)
     if (present_count() > 1200 && told++ < 8)
-        logf("direct: texture copy in list lr %#llx after its SetRenderTargets %llu (the ops before it %u, %u): #%u %#llx %ux%u vk %d "
-             "level %u -> #%u %#llx vk %d level %u", (unsigned long long)l->info.lr, (unsigned long long)l->pass.set_rt_at, l->last_op2, l->last_op,
+        logf("direct: texture copy after its SetRenderTargets %llu (the ops before it %u, %u): #%u %#llx %ux%u vk %d "
+             "level %u -> #%u %#llx vk %d level %u", (unsigned long long)l->pass.set_rt_at, l->last_op2, l->last_op,
              s.im->id, (unsigned long long)s.im->gpu, s.w, s.h, (int)s.im->format, s.level, d.im->id, (unsigned long long)d.im->gpu,
              (int)d.im->format, d.level);
 }
@@ -630,8 +630,7 @@ bool check_outside_op(List* l, uint32_t op) {
     if (!records(l)) {
         static std::atomic<int> told{0};
         if (present_count() > 1200 && told++ < 12)
-            logf("direct: op %u in a list of kind %u (lr %#llx) that records nothing at this stage: counted", op, l->info.kind,
-                 (unsigned long long)l->info.lr);
+            logf("direct: op %u in a list of kind %u that records nothing at this stage: counted", op, l->info.kind);
         count(S_UNRECORDED);
         return false;
     }
@@ -805,7 +804,7 @@ void task_job_step(List* l, const List* callee) {
 void pass_where(const List* l, char* out, size_t cap) {
     const PassRec& p = l->pass;
     const Target& t = p.n && p.color[0].im ? p.color[0] : p.depth;
-    std::snprintf(out, cap, "list kind %u lr %#llx%s, rt %llu %s %ux%u, target %#llx vk %d", l->info.kind, (unsigned long long)l->info.lr,
+    std::snprintf(out, cap, "list kind %u%s, rt %llu %s %ux%u, target %#llx vk %d", l->info.kind,
                   l->secondary ? " (job)" : "", (unsigned long long)p.set_rt_at, p.noted ? "noted" : "not noted", p.w == UINT32_MAX ? 0 : p.w,
                   p.h == UINT32_MAX ? 0 : p.h, t.im ? (unsigned long long)t.im->gpu : 0ull, (int)t.format);
 }
@@ -817,9 +816,9 @@ void pass_call(List* l, const List* callee) {
              (int)l->pass.noted, (int)l->pass.begun);
     if (callee->info.kind == GPU_LIST_JOB && draw_log_frame()) {   // (the pass key of a job call, and the guest's caller: pass_job_caller's)
         char b[400];
-        int k = std::snprintf(b, sizeof b, "direct: drawlog job call key %#llx draws %d rt %llu %ux%u list lr %#llx kind %u",
+        int k = std::snprintf(b, sizeof b, "direct: drawlog job call key %#llx draws %d rt %llu %ux%u list kind %u",
                               (unsigned long long)callee->info.pass_key, (int)callee->draws, (unsigned long long)l->pass.set_rt_at, l->pass.w,
-                              l->pass.h, (unsigned long long)l->info.lr, l->info.kind);
+                              l->pass.h, l->info.kind);
         drawlog_bt(b, k, (int)sizeof b);
         logf("%s", b);
     }
@@ -827,8 +826,8 @@ void pass_call(List* l, const List* callee) {
     if (callee->draws) l->draws = true;
     if ((callee->info.kind == GPU_LIST_JOB || callee->draws) && records(l) && l->pass.noted && !l->pass.begun) begin(l);
     if (cap_target(l->pass))
-        logf("capture: a call into the pass on image %u: callee kind %u lr %#llx, has_cmds %d draws %d secondary %d ended %d sec %d, n_drawn %u",
-             l->pass.color[0].im->id, callee->info.kind, (unsigned long long)callee->info.lr, (int)callee->has_cmds, (int)callee->draws,
+        logf("capture: a call into the pass on image %u: callee kind %u, has_cmds %d draws %d secondary %d ended %d sec %d, n_drawn %u",
+             l->pass.color[0].im->id, callee->info.kind, (int)callee->has_cmds, (int)callee->draws,
              (int)callee->secondary, (int)callee->ended, callee->sec != VK_NULL_HANDLE, (unsigned)callee->n_drawn);
     if (callee->info.kind == GPU_LIST_JOB) {   // (executed inside the caller's rendering; the key's formats noted)
         const auto not_executed = [l](int k) {   // (debug.dlist: noted at the call's record)

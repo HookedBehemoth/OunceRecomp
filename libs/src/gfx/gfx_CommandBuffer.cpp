@@ -67,7 +67,6 @@ void CommandBuffer::BeginRecording(const CommandListInfo& info) const {
     GetRecording(m_pNativeCommandBuffer).info = {
         .kind = nn::util::ToUnderlying(info.kind),
         .load_kind = nn::util::ToUnderlying(info.loadKind),
-        .lr = 0,
         .pass_key = reinterpret_cast<u64>(info.pPassKey),
     };
     ContinueRecording();

@@ -19,7 +19,7 @@ constexpr uint32_t kEntries = 1u << 18;   // (about 150 frames of commands: an e
 struct Entry {
     std::atomic<uint64_t> seq{0};   // (the command's number + 1; 0: never used)
     const char* what = nullptr;
-    uint64_t key = 0, lr = 0, present = 0;
+    uint64_t key = 0, present = 0;
     VkCommandBuffer cb = VK_NULL_HANDLE;
     uint32_t kind = 0, a = 0, b = 0;
     const uint8_t* header = nullptr;
@@ -87,14 +87,14 @@ void marks_init() {
          "a lost device logs the commands started and not finished", kEntries);
 }
 
-uint32_t mark_before(VkCommandBuffer cb, const char* what, uint64_t key, uint32_t kind, uint64_t lr, uint32_t a, uint32_t b) {
+uint32_t mark_before(VkCommandBuffer cb, const char* what, uint64_t key, uint32_t kind, uint32_t a, uint32_t b) {
     const uint64_t s = next.fetch_add(1, std::memory_order_relaxed);
     const uint32_t i = (uint32_t)(s % kEntries);
     Entry& e = entries[i];
     e.seq.store(0, std::memory_order_relaxed);
     words[2 * i] = words[2 * i + 1] = 0;
     e.header = nullptr;
-    e.what = what, e.key = key, e.lr = lr, e.present = present_count(), e.cb = cb, e.kind = kind, e.a = a, e.b = b;
+    e.what = what, e.key = key, e.present = present_count(), e.cb = cb, e.kind = kind, e.a = a, e.b = b;
     e.seq.store(s + 1, std::memory_order_release);
     pMarker(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, buffer, 8ull * i, (uint32_t)(s + 1));
     return i;
@@ -149,8 +149,8 @@ void marks_report(const char* why) {
                 break;
             }
         }
-        logf("direct: marks: open #%llu %s key %016llx list kind %u lr %#llx present %llu cb %p (%u, %u); before it in its command buffer #%llu%s",
-             (unsigned long long)r.seq, e.what, (unsigned long long)e.key, e.kind, (unsigned long long)e.lr, (unsigned long long)e.present,
+        logf("direct: marks: open #%llu %s key %016llx list kind %u present %llu cb %p (%u, %u); before it in its command buffer #%llu%s",
+             (unsigned long long)r.seq, e.what, (unsigned long long)e.key, e.kind, (unsigned long long)e.present,
              (void*)e.cb, e.a, e.b, (unsigned long long)prev,
              prev ? (words[2 * ((prev - 1) % kEntries) + 1] == (uint32_t)prev ? " (finished)" : " (not finished)") : "");
         if (e.header && n < 4) {   // (the task header the mesh draw read, its map and its first task's payload)

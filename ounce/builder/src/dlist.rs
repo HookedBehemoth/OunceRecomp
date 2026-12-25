@@ -2374,7 +2374,7 @@ mod tests {
     /// up the tree and compared
     #[test]
     fn not_run_commands_are_read_and_compared() {
-        let a = "dlist 1 present 1\ns 0 q1\nl 1 job lr=0 key=0\nrt 1 c0=- d=-\ndraw tris 0 3 i1 b0\n! variant being translated\ndraw tris 0 6 i1 b0\nl 2 job lr=0 key=0\n! not executed: not ended at the call\ndisp 1,1,1\ne\ne\n";
+        let a = "dlist 1 present 1\ns 0 q1\nl 1 job key=0\nrt 1 c0=- d=-\ndraw tris 0 3 i1 b0\n! variant being translated\ndraw tris 0 6 i1 b0\nl 2 job key=0\n! not executed: not ended at the call\ndisp 1,1,1\ne\ne\n";
         let fa = Frame::parse(Path::new("a"), a, None);
         let skips: Vec<Option<&str>> = fa.actions.iter().map(|x| x.skip.as_deref()).collect();
         assert_eq!(skips, [Some("variant being translated"), None, Some("in a list not run: not executed: not ended at the call")]);

@@ -29,7 +29,6 @@ struct Opts {
 struct Pass {
     what: String,
     kind: u32,
-    lr: String,
     rt: u32,
     w: u32,
     h: u32,
@@ -103,7 +102,7 @@ impl Pass {
                 }
                 s
             }
-            "dispatch" => format!("dispatch ({} {}) {} grid {}x{}x{}", kind_name(self.kind), self.lr, &self.prog[..self.prog.len().min(8)], self.w, self.h, self.targets),
+            "dispatch" => format!("dispatch ({}) {} grid {}x{}x{}", kind_name(self.kind), &self.prog[..self.prog.len().min(8)], self.w, self.h, self.targets),
             "task" => format!("task step ({}) rt{}{}", kind_name(self.kind), self.rt, if self.pass_key.len() > 3 { format!(" key {}", self.pass_key) } else { String::new() }),
             "copy" => format!("copy ({}) rt{} {}x{}", kind_name(self.kind), self.rt, self.w, self.h),
             "clear" => format!("texture clear ({}) {}x{}", kind_name(self.kind), self.w, self.h),
@@ -140,29 +139,32 @@ fn read_passtime(path: &Path, r: &mut SceneResult) {
             }
         }
     }
-    lines.next();
+    // (a build from before the lists' return addresses went has them as the third column)
+    let has_lr = lines.next().is_some_and(|h| h.starts_with("what,kind,lr,"));
     for l in lines {
-        let c: Vec<&str> = l.split(',').collect();
-        if c.len() < 15 {
+        let mut c: Vec<&str> = l.split(',').collect();
+        if has_lr && c.len() > 2 {
+            c.remove(2);
+        }
+        if c.len() < 14 {
             continue;
         }
         let n = |i: usize| c[i].parse::<u64>().unwrap_or(0);
         r.passes.push(Pass {
             what: c[0].into(),
             kind: n(1) as u32,
-            lr: c[2].into(),
-            rt: n(3) as u32,
-            w: n(4) as u32,
-            h: n(5) as u32,
-            targets: n(6) as u32,
-            format: c[7].parse().unwrap_or(-1),
-            depth: c[8].parse().unwrap_or(-1),
-            pass_key: c[9].into(),
-            prog: c[10].into(),
-            count: n(11),
-            draws: n(12),
-            jobs: n(13),
-            ns: c[14].parse().unwrap_or(0.0),
+            rt: n(2) as u32,
+            w: n(3) as u32,
+            h: n(4) as u32,
+            targets: n(5) as u32,
+            format: c[6].parse().unwrap_or(-1),
+            depth: c[7].parse().unwrap_or(-1),
+            pass_key: c[8].into(),
+            prog: c[9].into(),
+            count: n(10),
+            draws: n(11),
+            jobs: n(12),
+            ns: c[13].parse().unwrap_or(0.0),
         });
     }
 }

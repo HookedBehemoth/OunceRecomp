@@ -889,7 +889,7 @@ void count(List* l, Reason r) {
 void strict_dispatch(List* l, Reason r) {
     const uint64_t serial = l->cctx && l->cctx->has_prog ? l->cctx->prog.serial : 0;
     char w[160];
-    std::snprintf(w, sizeof w, "dispatch: program serial %#llx; list kind %u lr %#llx", (unsigned long long)serial, l->info.kind, (unsigned long long)l->info.lr);
+    std::snprintf(w, sizeof w, "dispatch: program serial %#llx; list kind %u", (unsigned long long)serial, l->info.kind);
     if (r == D_NOT_READ || r == D_TRANSLATING) strict_program_miss((std::string(kReasons[r]) + "; " + w).c_str());
     else strict_event(kReasons[r], "%s", w);
 }
@@ -901,10 +901,9 @@ void tell_first(Variant& v, const List* l, const uint8_t* bank, uint32_t n, cons
     static const bool log_compute = dbg_log(SET_DBG_LOGCOMPUTE);
     if (!log_compute) return;
     char b[2000];
-    int k = std::snprintf(b, sizeof b, "direct: compute %016llx first dispatched in a %s list (lr %#llx): %s %ux%ux%u, workgroup %ux%ux%u, "
+    int k = std::snprintf(b, sizeof b, "direct: compute %016llx first dispatched in a %s list: %s %ux%ux%u, workgroup %ux%ux%u, "
                           "shared %u B, %zu ubos, %zu ssbos, %zu textures, %zu images%s%s:",
-                          (unsigned long long)v.key, l->info.kind == GPU_LIST_COMPUTE ? "compute" : l->info.kind == GPU_LIST_LAYER ? "layer" : "other",
-                          (unsigned long long)l->info.lr, indirect ? "indirect" : "grid", grid[0], grid[1], grid[2], v.wg[0], v.wg[1], v.wg[2], v.shared,
+                          (unsigned long long)v.key, l->info.kind == GPU_LIST_COMPUTE ? "compute" : l->info.kind == GPU_LIST_LAYER ? "layer" : "other", indirect ? "indirect" : "grid", grid[0], grid[1], grid[2], v.wg[0], v.wg[1], v.wg[2], v.shared,
                           v.info.constant_buffer_descriptors.size(), v.info.storage_buffers_descriptors.size(), v.info.texture_descriptors.size(),
                           v.info.image_descriptors.size(), v.info.uses_cooperative_matrix ? ", matrix multiplies" : "",
                           v.info.uses_global_memory ? ", global memory" : "");
@@ -932,7 +931,7 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
     if (told++ > 20000) return;
     const ListComp& c = *l->cctx;
     char b[6000];
-    int k = std::snprintf(b, sizeof b, "direct: drawlog dispatch lr %#llx kind %u prog %016llx ", (unsigned long long)l->info.lr, l->info.kind,
+    int k = std::snprintf(b, sizeof b, "direct: drawlog dispatch kind %u prog %016llx ", l->info.kind,
                           (unsigned long long)v.key);
     if (args) k += std::snprintf(b + k, sizeof b - k, "indirect %#llx", (unsigned long long)args);
     else k += std::snprintf(b + k, sizeof b - k, "grid %ux%ux%u", grid[0], grid[1], grid[2]);
@@ -1161,11 +1160,11 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         c.bound = v->cs;
     }
     pool_push(cb, push, sizeof push);
-    const uint32_t mk = marks_on() ? mark_before(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->info.kind, l->info.lr, grid[0], grid[1]) : 0;   // 
+    const uint32_t mk = marks_on() ? mark_before(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->info.kind, grid[0], grid[1]) : 0;   // 
     uint32_t ps = ~0u;
     if (pstats_on()) {   // (debug.pstats)
         PstatWhat w;
-        w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->info.kind, w.lr = l->info.lr;
+        w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->info.kind;
         w.count = grid[0], w.instances = grid[1], w.extra = grid[2];
         ps = pstat_before(cb, w);
     }
@@ -1185,7 +1184,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     if (pstats_on()) pstat_after(cb, ps);
     if (passtime_on()) {
         PassLabel pl;
-        pl.what = PT_DISPATCH, pl.kind = l->info.kind, pl.lr = l->info.lr, pl.w = grid[0], pl.h = grid[1], pl.targets = grid[2], pl.prog = v->key;
+        pl.what = PT_DISPATCH, pl.kind = l->info.kind, pl.w = grid[0], pl.h = grid[1], pl.targets = grid[2], pl.prog = v->key;
         passtime_end(cb, pl);
     }
     if (marks_on()) mark_after(cb, mk);
@@ -1236,14 +1235,13 @@ void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, Cmd
     VkDeviceSize so, dof;
     for (const uint64_t at : writer_watch())   // (debug.writer=<hex>,...: buffer copies over one)
         if (dst <= at && at < dst + size)
-            logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u (lr %#llx)",
+            logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u",
                  (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
-                 l->info.kind, (unsigned long long)l->info.lr);
+                 l->info.kind);
     if (!size || !memory_span(l, MU_COPY_SRC, src, size, sb, so) || !memory_span(l, MU_COPY_DST, dst, size, db, dof)) {
         if (size) {
-            strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u lr %#llx",
-                         (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind,
-                         (unsigned long long)l->info.lr);
+            strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u",
+                         (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind);
             if (l->dl) dlist_skip(l, "a buffer copy not in a region");
         }
         return bump(me().buf_ops[1]);
@@ -1262,8 +1260,8 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     VkDeviceSize dof;
     if (!size || (dst & 3) || (size & 3) || !memory_span(l, MU_FILL, dst, size, db, dof)) {
         if (size) {
-            strict_event("buffer clears skipped (unaligned or not in a region)", "clear %#llx (%#llx bytes), list kind %u lr %#llx",
-                         (unsigned long long)dst, (unsigned long long)size, l->info.kind, (unsigned long long)l->info.lr);
+            strict_event("buffer clears skipped (unaligned or not in a region)", "clear %#llx (%#llx bytes), list kind %u",
+                         (unsigned long long)dst, (unsigned long long)size, l->info.kind);
             if (l->dl) dlist_skip(l, "a buffer clear unaligned or not in a region");
         }
         return bump(me().buf_ops[3]);

@@ -24,7 +24,7 @@ struct DlCap;
 
 // (the capture's own records, after the commands' CmdKinds)
 enum : uint32_t { DL_ISSUER = 64, DL_PACKET, DL_END, DL_CALL, DL_TEX };
-struct DlPacket { uint32_t serial, kind, load_kind, pad; uint64_t lr; };
+struct DlPacket { uint32_t serial, kind, load_kind, pad; };
 struct DlTex { uint32_t slot, pad; nvn_tex t; };   // (a texture object the next command names, as it was then)
 
 /// What a program's stage reads of the state bound for it (the file's program table: ounce dlist compares only those

@@ -650,14 +650,13 @@ def cmd_check(a):
     """The programs a run drew (debug.drawlog=<present>: one frame's draws, each with its stages' code keys and its first
     colour target's format) against the map's prediction"""
     import re
-    drawn = collections.defaultdict(lambda: {"formats": collections.Counter(), "lr": collections.Counter(), "draws": 0})
+    drawn = collections.defaultdict(lambda: {"formats": collections.Counter(), "draws": 0})
     for line in open(a.log, errors="replace"):
-        m = re.search(r"direct: drawlog lr (0x[0-9a-f]+) kind (\d+) rt \d+ (\d+x\d+) c0 (-?\d+): .*? prog [0-9a-f]{16} "
+        m = re.search(r"direct: drawlog kind (\d+) rt \d+ (\d+x\d+) c0 (-?\d+): .*? prog [0-9a-f]{16} "
                       r"codes ([0-9a-f]{16})/([0-9a-f]{16})", line)
         if m:
-            d = drawn[(m[5], m[6])]
-            d["formats"][int(m[4])] += 1
-            d["lr"][m[1]] += 1
+            d = drawn[(m[4], m[5])]
+            d["formats"][int(m[3])] += 1
             d["draws"] += 1
     progs = [json.loads(l) for l in open(os.path.join(a.out, "programs.jsonl"))]
     by_pair = collections.defaultdict(list)
@@ -686,12 +685,8 @@ def cmd_check(a):
             passes[p["dynamic"].get("gsys_assign_type")].update(drawn[k]["formats"])
     for t, c in sorted(passes.items(), key=lambda kv: str(kv[0])):
         print("  pass %s: c0 formats (draws) %s" % (t, dict(c)))
-    lrs = collections.Counter()
-    for k in set(drawn) - known:
-        for lr, n in drawn[k]["lr"].items():
-            lrs[lr] += 1
-    print("not a model archive's program: %d (%d draws), by the drawing call's return address (programs): %s" % (
-        len(drawn) - len(known), sum(d["draws"] for k, d in drawn.items() if k not in known), lrs.most_common(12)))
+    print("not a model archive's program: %d (%d draws)" % (
+        len(drawn) - len(known), sum(d["draws"] for k, d in drawn.items() if k not in known)))
 
 
 def main():

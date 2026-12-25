@@ -25,7 +25,7 @@ work/venv/bin/python -I tools/dump/pass_manifest.py join work/oot/runs/manifest 
   after `third_party/eden/shader_recompiler/frontend/ampere`). Per bank it records the end of the constant-offset reads
   and whether any read is indexed.
 - Stage keys are code keys: FNV-1a over the 0xd8 control bytes, then the code.
-- `join` groups the run's commands by (list kind, list lr, pass, target), orders them by GPU time and matches programs
+- `join` groups the run's commands by (list kind, pass, target), orders them by GPU time and matches programs
   by code key. `manifest.json` has `passes`, `programs` (per stage and slot: block name, declared size, member count,
   `read_end`, `indexed`, samplers, storage buffers, what the draw log bound), `slot_check` and
   `reads_past_declared_size`.

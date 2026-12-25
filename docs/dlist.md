@@ -80,8 +80,8 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
 | `dlist 1 present P` | header |
 | `mem <base>+<size> ...` | the guest memory's host ranges in the run: the static image, the heap, the address regions, the system region (`hos_memory_regions`) |
 | `s <i> q<queue>` | a submission |
-| `l <serial> <kind>[/<load>] lr=<hex> [key=<hex>]` ... `e` | a command list (kinds: packet load job layer gate compute head immediate); `- not captured` when it began before the window |
-| `k <serial> <kind>/<load> lr=<hex>` ... `e` | a packet expanded into the list |
+| `l <serial> <kind>[/<load>] [key=<hex>]` ... `e` | a command list (kinds: packet load job layer gate compute head immediate); `- not captured` when it began before the window |
+| `k <serial> <kind>/<load>` ... `e` | a packet expanded into the list |
 | `@ <id>` | the issuer of the records after it |
 | `rt`, `vp`, `sc`, `prog`, `blend`, `ds`, `tex`, `smp`, `img`, `ubo`, `pc`, `va`/`vs`/`vb`, ... | state: render targets (`x<serial>` objects), viewports, scissor, program serial and stages, handles `id/sampler` (`~` deferred: read at write time), uniform blocks `addr+size#hash`, push constants `stage offset size #hash` |
 | `draw`, `drawx`, `drawind`, `mesh`, `disp`, `dispind`, `clr*`, `cp*`, `uub` | the work |
@@ -338,6 +338,12 @@ the game into a known state and compares its frames with a known, stored capture
 **Issuers.** A command aligns with one of the same first two functions of libs. A change of how a call is made moves them
 without changing a command: a caller whose last call became a tail call has no frame any more. Such a change shows as
 as many commands only in one frame as in the other, and none changed; `--no-issuers` aligns commands whoever issued them.
+
+**A change of what is allocated.** The engine draws its opaque material groups in an order that follows where things lie in
+memory. A change that only makes or drops an allocation at the start moves whole groups, which rule `swap` does not pair
+(it takes commands already aligned). The check then reports 2 to 7 changed draws a frame whose arguments are each other's,
+and `bindless` words that no run of one build has. `ounce dlist diff --pairs 4 --rules --loose` on the two captures says
+`same`. Seen with 31fb6e11c itself: with two allocations added and nothing else, it failed the check in one run of two.
 
 The known exceptions (kokiri):
 

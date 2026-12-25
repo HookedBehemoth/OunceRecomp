@@ -50,7 +50,7 @@ def drawlog_names(log):
     passes = collections.defaultdict(collections.Counter)
     with open(log, errors="replace") as f:
         for line in f:
-            if "direct: drawlog lr" not in line:
+            if "direct: drawlog kind" not in line:
                 continue
             m = re.search(r"kind (\d+) rt \d+ (\d+x\d+) c0 (-?\d+): .*? prog ([0-9a-f]{16})", line)
             if not m:

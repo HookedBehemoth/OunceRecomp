@@ -119,7 +119,7 @@ void pstats_present(uint64_t present) {
     if (times && n) pResults(dev.device, times, 0, 2 * n, ts.size() * 8, ts.data(), 16, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
     FILE* f = std::fopen("pstats.csv", "w");
     if (!f) return logf("direct: pstats: pstats.csv not written");
-    std::fprintf(f, "index,what,key,code0,code1,code2,kind,lr,w,h,format,targets,count,instances,extra,available,ia_vertices,ia_primitives,"
+    std::fprintf(f, "index,what,key,code0,code1,code2,kind,w,h,format,targets,count,instances,extra,available,ia_vertices,ia_primitives,"
                     "vs_invocations,clip_invocations,clip_primitives,fs_invocations,cs_invocations,ms_invocations,t_begin_ns,t_end_ns,pass\n");
     uint32_t avail = 0;
     uint64_t fs = 0, vs = 0, cs = 0, ms = 0;
@@ -132,9 +132,9 @@ void pstats_present(uint64_t present) {
         const uint64_t mv = mesh ? v[7] : 0;
         const bool tok = times && ts[4ull * i + 1] && ts[4ull * i + 3];
         const double tb = tok ? (double)ts[4ull * i] * ns_tick : -1, te = tok ? (double)ts[4ull * i + 2] * ns_tick : -1;
-        std::fprintf(f, "%u,%s,%016llx,%016llx,%016llx,%016llx,%u,%#llx,%u,%u,%d,%u,%u,%u,%u,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%.0f,%.0f,%#llx\n", i, w.what,
+        std::fprintf(f, "%u,%s,%016llx,%016llx,%016llx,%016llx,%u,%u,%u,%d,%u,%u,%u,%u,%d,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%.0f,%.0f,%#llx\n", i, w.what,
                      (unsigned long long)w.key, (unsigned long long)w.codes[0], (unsigned long long)w.codes[1], (unsigned long long)w.codes[2],
-                     w.kind, (unsigned long long)w.lr, w.w, w.h, w.format, w.targets, w.count, w.instances, w.extra, (int)ok,
+                     w.kind, w.w, w.h, w.format, w.targets, w.count, w.instances, w.extra, (int)ok,
                      (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2], (unsigned long long)v[3],
                      (unsigned long long)v[4], (unsigned long long)v[5], (unsigned long long)v[6], (unsigned long long)mv, tb, te,
                      (unsigned long long)w.pass);

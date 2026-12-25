@@ -256,7 +256,7 @@ std::vector<Frame> frames_open;
 enum : uint32_t {
     DLF_FRAME = 96,   // {u32 version, pad; u64 present; u64 base, size[4]: hos_memory_regions}
     DLF_SUB,          // {u64 queue}: a submission; its lists follow
-    DLF_LIST,         // {u32 serial, kind, load_kind, captured; u64 lr, pass_key}: a list, its records, DL_END
+    DLF_LIST,         // {u32 serial, kind, load_kind, captured; u64 pass_key}: a list, its records, DL_END
     DLF_SKIP,         // why the renderer did not run the record (or list, packet) before it: text
     DLF_UBO,          // {u64 addr, size; u32 blob, pad}: after a uniform bind, each block's bytes at the submission
     DLF_HANDLES,      // u64[n]: after a deferred handle bind, the handles the game's array held at the submission
@@ -267,8 +267,8 @@ enum : uint32_t {
     DLF_POOLTEX,      // {u32 id, pad}, text: a texture of the pool, as pool_brief gives it
     DLF_PROG,         // {u64 serial, key; u32 nstages, kind (0 unknown, 1 graphics, 2 compute)}, DlStageUse[n], text
 };
-constexpr uint32_t kFileVersion = 1;
-struct DlList { uint32_t serial, kind, load_kind, captured; uint64_t lr, pass_key; };
+constexpr uint32_t kFileVersion = 2;
+struct DlList { uint32_t serial, kind, load_kind, captured; uint64_t pass_key; };
 struct DlUbo { uint64_t addr, size; uint32_t blob, pad; };
 struct DlObj { uint64_t serial, gpu; uint32_t width, height, depth, format; int32_t target; uint32_t levels; int32_t samples, pad; };
 struct DlProg { uint64_t serial, key; uint32_t nstages, kind; };
@@ -283,7 +283,7 @@ static_assert(offsetof(PSetRT, color) == 8 && offsetof(PSetRT, cview) == 72 && o
 static_assert(offsetof(PBindProg, stages) == 112 && offsetof(PBindProg, has_prog) == 116 && offsetof(nvn_prog, serial) == 104);
 static_assert(sizeof(PBindBufsDef) == 24 && sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
-static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 24 &&
+static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 16 &&
               offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
 static_assert(sizeof(nvn_blend_st) == 8 && sizeof(nvn_ds_st) == 8 && sizeof(nvn_color_st) == 4 && sizeof(nvn_poly_st) == 4 && sizeof(nvn_ms_st) == 10 &&
               sizeof(nvn_va_st) == 4 && sizeof(nvn_vs_st) == 8);
@@ -423,7 +423,7 @@ struct Writer {
     }
     void list(const List* l, int depth, const char* why = nullptr) {
         lists++;
-        const DlList r{l->serial, l->info.kind, l->info.load_kind, l->dl != nullptr, l->info.lr, l->info.kind == GPU_LIST_JOB ? l->info.pass_key : 0};
+        const DlList r{l->serial, l->info.kind, l->info.load_kind, l->dl != nullptr, l->info.kind == GPU_LIST_JOB ? l->info.pass_key : 0};
         put(DLF_LIST, &r, sizeof r);
         if (why) not_run++;
         skip(why);
@@ -553,7 +553,7 @@ void dlist_packet(List* l, const List* packet) {
     DlCap* c = l->dl;
     if (!c) return;
     note_issuer(*c);
-    const DlPacket r{packet->serial, packet->info.kind, packet->info.load_kind, 0, packet->info.lr};
+    const DlPacket r{packet->serial, packet->info.kind, packet->info.load_kind};
     c->cur = (uint32_t)c->buf.size();
     c->pkt_at.clear();
     append(*c, DL_PACKET, &r, sizeof r);

@@ -32,7 +32,7 @@ bool read_done = false;
 uint64_t label_key(const PassLabel& l) {
     uint64_t h = 0xcbf29ce484222325ull;
     auto mix = [&](uint64_t v) { h = (h ^ v) * 0x100000001b3ull; };
-    mix(l.what), mix(l.kind), mix(l.lr), mix(l.rt), mix(l.w), mix(l.h), mix(l.targets), mix((uint32_t)l.format), mix((uint32_t)l.depth);
+    mix(l.what), mix(l.kind), mix(l.rt), mix(l.w), mix(l.h), mix(l.targets), mix((uint32_t)l.format), mix((uint32_t)l.depth);
     mix(l.pass_key);
     if (l.what == PT_DISPATCH) mix(l.prog);
     return h;
@@ -85,11 +85,11 @@ void read_results(uint64_t presents) {
     if (!f) return logf("direct: passtime: passtime.csv not written");
     std::fprintf(f, "# presents=%llu busy_ns=%.0f idle_ns=%.0f stamps=%u lost=%u unavailable=%u\n", (unsigned long long)presents, busy, idle, n,
                  lost, unavailable);
-    std::fprintf(f, "what,kind,lr,rt,w,h,targets,format,depth,pass_key,prog,count,draws,jobs,ns\n");
+    std::fprintf(f, "what,kind,rt,w,h,targets,format,depth,pass_key,prog,count,draws,jobs,ns\n");
     static const char* const kWhat[PT_KINDS] = {"render", "dispatch", "task", "copy", "clear", "present"};
     for (const Agg* a : rows) {
         const PassLabel& l = a->l;
-        std::fprintf(f, "%s,%u,%#llx,%u,%u,%u,%u,%d,%d,%#llx,%016llx,%llu,%llu,%llu,%.0f\n", kWhat[l.what], l.kind, (unsigned long long)l.lr, l.rt,
+        std::fprintf(f, "%s,%u,%u,%u,%u,%u,%d,%d,%#llx,%016llx,%llu,%llu,%llu,%.0f\n", kWhat[l.what], l.kind, l.rt,
                      l.w, l.h, l.targets, l.format, l.depth, (unsigned long long)l.pass_key, (unsigned long long)l.prog,
                      (unsigned long long)a->count, (unsigned long long)a->draws, (unsigned long long)a->jobs, a->ns);
     }

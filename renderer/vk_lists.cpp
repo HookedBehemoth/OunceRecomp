@@ -339,8 +339,7 @@ extern "C" void gpu_list_end(void* list) {
         static std::atomic<int> told{0};
         if (told++ < 12) {
             char b[600];
-            int k = std::snprintf(b, sizeof b, "direct: list of kind %s from %#llx has command buffers but records:", kKindNames[l->info.kind],
-                                  (unsigned long long)l->info.lr);
+            int k = std::snprintf(b, sizeof b, "direct: list of kind %s has command buffers but records:", kKindNames[l->info.kind]);
             for (int i = 0; i < CMD_COUNT_ && k < 560; i++)
                 if (l->counts[i]) k += std::snprintf(b + k, sizeof b - k, " %s %u", kCmdNames[i], l->counts[i]);
             logf("%s", b);

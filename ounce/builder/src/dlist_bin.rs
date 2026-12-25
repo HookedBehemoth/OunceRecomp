@@ -78,7 +78,8 @@ const DLF_ISSUER: u32 = 104;
 const DLF_OBJ: u32 = 105;
 const DLF_POOLTEX: u32 = 106;
 const DLF_PROG: u32 = 107;
-const VERSION: u32 = 1;
+/// The versions read: 2, and 1 of the builds before it (ounce check's references), whose lists and packets have 8 bytes more
+const VERSION: u32 = 2;
 
 const KINDS: [&str; 8] = ["packet", "load", "job", "layer", "gate", "compute", "head", "immediate"];
 const PRIMS: [&str; 15] =
@@ -469,6 +470,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
     let mut o = Out { items: Vec::with_capacity(recs.len()) };
     let mut slot = [0u64; 9];
     let mut sub = 0usize;
+    let mut version = VERSION;
     let mut i = 0;
     let next_is = |i: usize, k: u32| recs.get(i + 1).filter(|r| r.0 == k).map(|r| r.1);
     while i < recs.len() {
@@ -476,7 +478,8 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
         let r = Rd(p);
         match kind {
             DLF_FRAME => {
-                if r.u32(0) != VERSION {
+                version = r.u32(0);
+                if !(1..=VERSION).contains(&version) {
                     return Err(format!("frame file version {} (ounce reads {VERSION}): rebuild ounce or capture again", r.u32(0)));
                 }
                 c.present = r.u64(8);
@@ -496,9 +499,8 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
                 if k == 1 {
                     let _ = write!(s, "/{load}");
                 }
-                let _ = write!(s, " lr={:x}", r.u64(16));
                 if k == 2 {
-                    let _ = write!(s, " key={:x}", r.u64(24));
+                    let _ = write!(s, " key={:x}", r.u64(if version == 1 { 24 } else { 16 }));
                 }
                 o.line(&s);
                 if let Some(w) = next_is(i, DLF_SKIP) {
@@ -512,7 +514,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
             DLF_SKIP => o.line(&format!("! {}", String::from_utf8_lossy(p))),
             DL_ISSUER => o.line(&format!("@ {}", r.u32(0))),
             DL_PACKET => {
-                o.line(&format!("k {} {}/{} lr={:x}", r.u32(0), KINDS[r.u32(4).min(7) as usize], r.u32(8), r.u64(16)));
+                o.line(&format!("k {} {}/{}", r.u32(0), KINDS[r.u32(4).min(7) as usize], r.u32(8)));
             }
             DL_END => o.line("e"),
             DLF_TEXOBJ => {
@@ -784,12 +786,18 @@ mod tests {
     /// renderer did not run, the issuer and program tables
     #[test]
     fn a_frame_reads_as_its_text() {
+        for version in 1..=VERSION {
+            frame_reads(version);
+        }
+    }
+
+    fn frame_reads(version: u32) {
         let mut b = b"HSDLIST\0".to_vec();
-        rec(&mut b, DLF_FRAME, &[1u32.to_le_bytes(), 0u32.to_le_bytes(), 7u32.to_le_bytes(), 0u32.to_le_bytes()].concat());
+        rec(&mut b, DLF_FRAME, &[version.to_le_bytes(), 0u32.to_le_bytes(), 7u32.to_le_bytes(), 0u32.to_le_bytes()].concat());
         rec(&mut b, DLF_BLOB, &[0u64.to_le_bytes().to_vec(), vec![1, 2, 3, 4]].concat());
         rec(&mut b, DLF_SUB, &0x10u64.to_le_bytes());
         let list = [5u32.to_le_bytes(), 2u32.to_le_bytes(), 0u32.to_le_bytes(), 1u32.to_le_bytes()].concat();
-        rec(&mut b, DLF_LIST, &[list, 0xabu64.to_le_bytes().to_vec(), 0x77u64.to_le_bytes().to_vec()].concat());
+        rec(&mut b, DLF_LIST, &[list, if version == 1 { 0u64.to_le_bytes().to_vec() } else { vec![] }, 0x77u64.to_le_bytes().to_vec()].concat());
         rec(&mut b, DL_ISSUER, &3u32.to_le_bytes());
         rec(&mut b, DLF_TEXOBJ, &[0u64.to_le_bytes(), 42u64.to_le_bytes()].concat());
         let mut rt = vec![0u8; 240];
@@ -819,7 +827,7 @@ mod tests {
         rec(&mut b, DLF_PROG, &prog);
         let c = read(&b).unwrap();
         let t = c.text();
-        let want = "dlist 1 present 7\ns 0 q10\nl 5 job lr=ab key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
+        let want = "dlist 1 present 7\ns 0 q10\nl 5 job key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
                     i 3 libs gsys::Draw - 1234\np 9 4:00ff\npu 9 4 tex=0,2 smp=- img=- imgw=- ubo=3:64 ssbo=- ssbow=- pc=0 va=- any=tex\n";
         assert_eq!(t, want);
         assert_eq!(Capture::parse(&t).text(), want);
