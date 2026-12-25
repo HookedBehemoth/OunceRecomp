@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstddef>
-
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Event.h"
 #include "nn/os/os_MessageQueue.h"
@@ -41,7 +39,7 @@ struct MultiWaitHolderType {
     u64 object;     ///< its address; 0: a native handle
     u64 userData;   ///< (the SDK's own code reads it here)
 };
-static_assert(offsetof(MultiWaitHolderType, object) == 0x30 && offsetof(MultiWaitHolderType, userData) == 0x38 && sizeof(MultiWaitHolderType) == 0x40);
+static_assert(NN_OFFSETOF(MultiWaitHolderType, object) == 0x30 && NN_OFFSETOF(MultiWaitHolderType, userData) == 0x38 && sizeof(MultiWaitHolderType) == 0x40);
 
 enum MessageQueueWaitType {
     MessageQueueWaitType_ForNotFull = 1,

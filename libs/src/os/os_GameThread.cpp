@@ -92,7 +92,7 @@ bool GetThreadContext(ThreadContextInfoAarch64*, const ThreadType* pThread) {
 u32 detail::FindOwner(ThreadType** ppOutThread, u32 owner) {
     if (owner == 0) return kResultNotOwned;
     const guest::Thread* pThread = guest::Thread::FindHostThread(owner);
-    if (!pThread) return kResultUnknownThread;
+    if (!pThread) return kResultThreadNotFound;
     *ppOutThread = pThread->GetType();
     return 0;
 }

@@ -4,7 +4,7 @@ addresses_use	engine	5
 addresses_use	g3d	2
 addresses_use	gfx	1
 addresses_use	gsys	14
-answer	os	5
+answer	os	6
 code	agl	2
 code	engine	2
 code	game	1
@@ -76,7 +76,7 @@ replace	ui2d	13
 replace	vfx	20
 sdk	guest	4
 sdk	nv	1
-sdk	os	139
+sdk	os	169
 svc	guest	31
 virtual	agl	39
 virtual	engine	34

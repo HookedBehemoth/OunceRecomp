@@ -10,7 +10,7 @@
 namespace nn::os::detail {
 
 /// The game's thread that a lock's owner (the PC's thread id, or 0) is, as the SDK answers it: 0, or one of these
-constexpr u32 kResultNotOwned = 0x1C03, kResultUnknownThread = 0x1E03;
+constexpr u32 kResultNotOwned = 0x1C03, kResultThreadNotFound = 0x1E03;
 u32 FindOwner(ThreadType** ppOutThread, u32 owner);
 
 struct MutexState {
