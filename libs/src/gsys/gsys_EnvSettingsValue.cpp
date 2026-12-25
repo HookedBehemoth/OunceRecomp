@@ -10,16 +10,17 @@ f32 EnvSettings::GetValueOf(f32 EnvSettingsResult::*pOfResult) const {
     return pResource->pParam->Inherited<OfParam>();
 }
 
+/// (the angles are degrees in the files, and radians for who asks)
 f32 EnvSettings::GetValue(s32 index) const {
     using Param = EnvSettingsParam;
     using Result = EnvSettingsResult;
     switch (index) {
     case EnvSettingsValue::DirectSunAzimuth:
-        return GetValueOf<&Param::directSunAzimuth>(&Result::directSunAzimuth);
+        return GetValueOf<&Param::directSunAzimuth>(&Result::directSunAzimuth) * DegreesToRadians;
     case EnvSettingsValue::DirectSunElevation:
-        return GetValueOf<&Param::directSunElevation>(&Result::directSunElevation);
+        return GetValueOf<&Param::directSunElevation>(&Result::directSunElevation) * DegreesToRadians;
     case EnvSettingsValue::DirectSunElevationClamp:
-        return GetValueOf<&Param::directSunElevationClamp>(&Result::directSunElevationClamp);
+        return GetValueOf<&Param::directSunElevationClamp>(&Result::directSunElevationClamp) * DegreesToRadians;
     case EnvSettingsValue::FogDensity:
         return GetValueOf<&Param::fogDensity>(&Result::fogDensity);
     case EnvSettingsValue::FogNear:
@@ -69,17 +70,17 @@ f32 EnvSettings::GetValue(s32 index) const {
     case EnvSettingsValue::CharaLightIntensity:
         return GetValueOf<&Param::charaLightIntensity>(&Result::charaLightIntensity);
     case EnvSettingsValue::CharaLightAzimuth:
-        return GetValueOf<&Param::charaLightAzimuth>(&Result::charaLightAzimuth);
+        return GetValueOf<&Param::charaLightAzimuth>(&Result::charaLightAzimuth) * DegreesToRadians;
     case EnvSettingsValue::CharaLightElevation:
-        return GetValueOf<&Param::charaLightElevation>(&Result::charaLightElevation);
+        return GetValueOf<&Param::charaLightElevation>(&Result::charaLightElevation) * DegreesToRadians;
     case EnvSettingsValue::CharaLightDampWidth:
         return GetValueOf<&Param::charaLightDampWidth>(&Result::charaLightDampWidth);
     case EnvSettingsValue::CharaLightSubIntensity:
         return GetValueOf<&Param::charaLightSubIntensity>(&Result::charaLightSubIntensity);
     case EnvSettingsValue::CharaLightSubAzimuth:
-        return GetValueOf<&Param::charaLightSubAzimuth>(&Result::charaLightSubAzimuth);
+        return GetValueOf<&Param::charaLightSubAzimuth>(&Result::charaLightSubAzimuth) * DegreesToRadians;
     case EnvSettingsValue::CharaLightSubElevation:
-        return GetValueOf<&Param::charaLightSubElevation>(&Result::charaLightSubElevation);
+        return GetValueOf<&Param::charaLightSubElevation>(&Result::charaLightSubElevation) * DegreesToRadians;
     case EnvSettingsValue::AddSpecLightIntensity:
         return GetValueOf<&Param::addSpecLightIntensity>(&Result::addSpecLightIntensity);
     case EnvSettingsValue::BakeLightCharaMulColorTemp:

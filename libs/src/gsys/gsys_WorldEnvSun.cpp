@@ -17,7 +17,6 @@ namespace {
 using nn::util::Float3;
 
 constexpr f32 Pi = std::numbers::pi_v<f32>;
-constexpr f32 DegreesToRadians = Pi / 180.0f;
 constexpr f32 SmoothedStep = 0.05f;        // a frame
 constexpr f32 SkippedLightStep = 1.0f / 30.0f;
 constexpr f32 LightStep = 0.0065f;

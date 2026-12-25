@@ -130,6 +130,9 @@ constexpr s32 LocalDepthShadowPlayerAoScale = 0x80;
 constexpr s32 ScatterFogOppositionScale = 0x81;   // SfParam_oppositionscale
 }  // namespace EnvPaletteValue
 
+/// The environment's own (the float above pi / 180)
+constexpr f32 DegreesToRadians = 0.017453294f;
+
 /// The indices of the override settings' values, flags, colors and vectors. The names are those of the game's
 /// ResDemoPalette, by its field visitor.
 namespace EnvSettingsValue {
