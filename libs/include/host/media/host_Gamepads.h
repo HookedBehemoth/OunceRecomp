@@ -92,7 +92,7 @@ private:
     };
 
     static bool StartSdlPads();
-    static void ThreadMain(void* pSelf);
+    void ThreadMain();
 
     void Scan(int64_t nowNs);
     void OpenPad(Pad& pad, uint32_t id, int64_t nowNs);

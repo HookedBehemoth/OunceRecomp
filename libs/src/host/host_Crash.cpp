@@ -27,7 +27,7 @@ class Deadline {
 public:
     void Start(int64_t deadlineNs) {
         m_DeadlineNs = deadlineNs;
-        if (!m_IsStarted.exchange(true)) ThreadRef::Start([](void* pSelf) { static_cast<Deadline*>(pSelf)->Run(); }, this, size_t{64} << 10, "crash deadline");
+        if (!m_IsStarted.exchange(true)) ThreadRef::StartMethod<&Deadline::Run>(this, size_t{64} << 10, "crash deadline");
     }
     /// A report begins: what it is about, for the line that says it was cut
     void Begin(const char* pWhat, uintptr_t pc) {
