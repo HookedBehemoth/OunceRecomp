@@ -55,7 +55,7 @@ smoke_skip = 300
 smoke_last = 1500
 smoke_window = 240
 scenario = "kokiri_outdoor_night.txt"
-set = ["fs.overlay={golden}/../kokiri_outdoor/overlay", "flicker_from=600", "input.fixed_step=60"]
+set = ["fs.overlay={golden}/../kokiri_outdoor/overlay", "flicker_from=600", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # alone: the market's VRAM need leaves too little for a run beside it (two failures "stall (few shots)" at 51 fps with
 # 7 MB of VRAM free, beside another test's run)
