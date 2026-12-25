@@ -1396,6 +1396,7 @@
 809df710 sead_exp_heap_create_b           # games/oot/patches/oot_probes.c: the module heaps' create (patched for the Graphics heap)
 809e00a0 sead_frame_heap_create           # work/assets/native/engine-layers.md: FrameHeap::create
 809e00b0 sead_frame_heap_create_b          # sead::FrameHeap::create (size, name, parent, alignment, direction, lock): the units' frame heaps (resource_source_make_allocator)
+809e12d0 sead_standard_allocator_heap_create # libs/include/sead/sead_Heap.h sead::CreateStandardAllocatorHeap (GUEST_CALL): (size, &name, parent, thread cache) a heap over nn::mem::StandardAllocator (vtable 0x84c41fe0)
 809e2670 ui_game_module_init              # agent/gameui game-ui.md, not re-read: game::ui::UIModule
 809e3350 terrain_tera_mgr_init            # docs/direct/terrain-texels.md, docs/direct/texture-streaming.md: the tera manager: device bytes, its own pools
 809e58d0 water_surface_sim_init           # docs/graphics/water.md "The object": finds the "water_surface_simulation" program; per view 0x8b8: RG16F pair +0x8/+0xc8 (select +0x208), R16F pair +0x218/+0x2d8 (+0x418), RGBA16F +0x428 (view +0x718), views +0x528/+0x620, cUBO +0x810 (0x80 B); ubo objects +0x38/+0x100 and their 128 x 0x3c lists; sets +8 bits 0 and 5
@@ -1880,7 +1881,7 @@
 80f69970 window_interval                   # replaced by libs' agl::BlitWindow::SetPresentInterval (GUEST_REPLACE)
 80f699a0 blit_window_add_format           # libs/include/agl/agl_WindowBlit.h agl::BlitWindow::AddFormat (GUEST_CALL): the NVN format added to the list unless it is there
 80f69a30 blit_window_construct            # libs/include/agl/agl_WindowBlit.h agl::BlitWindow::Construct (GUEST_CALL): its class (0x84c17050), the format list (f_80f69af0) with RGBA8, interval 1, 2 textures
-80f6a7e0 memory_pool_allocator_heap_init  # games/oot/patches/pools.c survey: "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
+80f6a7e0 memory_pool_allocator_heap_init  # libs/include/agl/agl_MemoryPoolAllocatorMgr.h (agl::MemoryPoolAllocatorMgr::Initialize): "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
 80f6ab00 gfx_buffer_info_alignment_get    # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::GetBufferAlignment): (device, BufferInfo) gfx_buffer_alignment_get of the info's GPU access flags (+4)
 80f6b850 gsys_vfx_system_ctor             # libs/include/nn/vfx/vfx_System.h: the game's vfx System (0x22e0 bytes, from gsys_vfx_mgr_init): memset of the first 0xeb0 bytes, base ctor f_80f6beb0, vtable 0x84c1fd38 at +0; then System::Initialize is f_81236160
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
@@ -3394,7 +3395,11 @@
 8504ec40 libc_setjmp                      # tools/re/image.py exports (sdk): setjmp
 8504ed50 libc_longjmp                     # tools/re/image.py exports (sdk): longjmp
 85056160 module_nnmusl_init_dso           # docs/lifter-output.md, "Indirect calls and jumps": __nnmusl_init_dso (sdk export), from each module's DT_INIT: tests whether nnMain's address lies in the module's range (cmp/ccmp/b.hi at 0x850565b4); an At row gives it nnMain's guest address
+850fdc80 mem_number_line_allocator_initialize # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::Initialize, sdk export): an empty line of 0x1000000 numbers in 0x3988 bytes of the callback's
+850fe000 mem_number_line_allocator_initialize_b # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::Initialize, sdk export): the same after whether it takes its mutex (+0x38)
+850fe050 mem_number_line_allocator_add_range # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::AddRange, sdk export): f_850fe0e0 under the mutex
 85100720 mem_number_line_allocator_get_total_free_size # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::GetTotalFreeSize, sdk export): under the mutex +0x18 when byte +0x38 is 1, the ranges (end +4 - begin +0) of the state's ([+0]) free lists (0x30 bytes each from +0x920, next +0x18, the head the end) summed in 32 bits, list 0 first, then the chain of next indices at +0x820 to list 0xff
+85100960 mem_number_line_allocator_set_allocation_mode # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::SetAllocationMode, sdk export): the state's +0x3980 under the mutex
 85100f60 os_lock_busy_mutex               # tools/re/image.py exports (sdk): nn::os::LockBusyMutex
 85101010 os_try_lock_busy_mutex           # tools/re/image.py exports (sdk): nn::os::TryLockBusyMutex
 85101080 os_unlock_busy_mutex             # tools/re/image.py exports (sdk): nn::os::UnlockBusyMutex

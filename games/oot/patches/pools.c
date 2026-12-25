@@ -19,11 +19,6 @@
 /* ---- generic wrappers: their defaults, which their callers' roles override ---- */
 /* gfx_memory_pool_init, nn::gfx's MemoryPool, is libs' (nn::gfx::MemoryPool::Init): its default, GpuInput (in-place files'
    GPU sections: res_inplace_pool's BFRES vertex and index data, 0x24), is declared there */
-/* agl's pool allocators, which f_80f6a510 makes at boot over gfx_memory_pool_init: memory_pool_allocator_heap_init's
-   "MemoryPoolAllocatorMgrHeap" (0xa2, 8 MB, a NumberLineAllocator: FontWork and the like) and f_80f6a950's (0x22). The CPU
-   fills them while the game runs (its first write came 1.5 s into the boot): mapped, as the heap's CPU-written pools */
-PATCH_AT(0x80f6a894, word(0x97e0a167), before, none, pools_agl_alloc_heap) { nvn_pool_role_begin(NVN_POOL_ROLE_DYNAMIC, "memory_pool_allocator_heap_init"); }
-PATCH_AT(0x80f6a894, word(0x97e0a167), after, none, pools_agl_alloc_heap_end) { nvn_pool_role_end(); }
 /* agl_memory_pool_create, agl's pool wrapper, is libs' (agl::GPUMemBlockBase::CreateOwnPool): its default, Shared, is
    declared there; its callers but f_83bada70 declare their own */
 

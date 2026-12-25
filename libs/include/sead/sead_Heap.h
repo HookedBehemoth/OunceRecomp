@@ -101,5 +101,9 @@ GUEST_CALL(heap_operator_delete_array) void DeleteArray(void* pMemory);
 GUEST_CALL(heap_free_found) void FreeOnHeap(void* pMemory, Heap* pHeap);
 /// sead::ExpHeap::create(size, name, parent, alignment, direction, lock): a size of 0 takes what the parent can give
 GUEST_CALL(sead_exp_heap_create) Heap* CreateExpHeap(u64 size, const SafeString& name, Heap* pParent, s32 alignment, s32 direction, bool lock);
+/// A heap over the SDK's nn::mem::StandardAllocator (null: the parent the thread's current heap; null when it is full): a
+/// size of 0 takes what the parent can give
+GUEST_CALL(sead_standard_allocator_heap_create) Heap* CreateStandardAllocatorHeap(u64 size, const SafeString& name, Heap* pParent,
+                                                                                  bool hasThreadCache);
 
 }  // namespace sead
