@@ -19,7 +19,7 @@ constexpr u8 BlendModeReversed = 2;    // the mode that turns the order around (
 constexpr s32 FirstLayer = -32;
 constexpr s32 MiddleOrder = 8;
 /// A material's place in its layer, by its orderKind
-constexpr s32 MaterialOrders[6] = {0, 6, 5, 7, 2, 3};
+constexpr s32 MaterialOrders[8] = {0, 6, 5, 7, 2, 3, 4, 1};
 
 const ModelUnit& GetModel(const SetupShapeItem& item) { return *reinterpret_cast<const ModelUnit*>(item.pModel); }
 

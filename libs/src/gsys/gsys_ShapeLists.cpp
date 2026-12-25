@@ -25,6 +25,13 @@ bool BindsLike(const DrawProgram& program, const DrawProgram& other) {
            program.pStorages->meshIndices == other.pStorages->meshIndices;
 }
 
+bool IsVertexListOwned(const ShapeResource& shape, const agl::lyr::OwnControlList* pList) {
+    for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+        if (shape.slots[slot].vertexListOwner == slot && shape.slots[slot].pVertexList == pList) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 void ShapeResource::Destruct() {
@@ -44,6 +51,12 @@ void ShapeResource::Destruct() {
     vertexInputCount = 0;
     if (pVertexInputMemory != nullptr) agl::DeleteObject(pVertexInputMemory, 1);   // (the size that the game gives: a byte array's)
     pVertexInputMemory = nullptr;
+    // (a slot that lost its list's ownership to an earlier slot keeps the list: SetupVertexLists; the game leaves its memory)
+    for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+        if (slots[slot].pVertexList != nullptr && slots[slot].vertexListOwner != slot && !IsVertexListOwned(*this, slots[slot].pVertexList)) {
+            slots[slot].pVertexList->recorded.Reset();
+        }
+    }
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         const ShapeProgramSlot& programSlot = slots[slot];
         if (NN_UTIL_HAS_ANY(programSlot.flags, ShapeSlotFlag::OwnsTextures) && programSlot.pTextures != nullptr) {

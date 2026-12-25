@@ -60,6 +60,8 @@ void LayerDisplay::CopySorted() {
         const s32 index = __atomic_fetch_add(&calledCount, 1, __ATOMIC_ACQ_REL);
         if (index < calledCapacity) ppCalled[index] = &called;
     }
+    // A list held on past its frame keeps its thread's command slot
+    for (u32 i = static_cast<u32>(calledCount); i < calledLimit; ++i) pCalled[i].recorded.Reset();
 }
 
 void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {

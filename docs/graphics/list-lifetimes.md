@@ -23,7 +23,7 @@ beside its flags). On the console a list ended with the control memory it was re
 | `ShapeResource::pLodDrawLists[]` | `BuildDrawLists` (resource loading) | the shape draws (job workers) | until the model resource is unloaded | the shape resource: in its destructor (`ShapeResource::Destruct`) |
 | `ShapeProgramSlot::pVertexList` | `BuildVertexLists` (resource loading; again when a material's programs change) | `BindMaterial`, `RecordBindingCaches` (job workers) | the same | the slot that owns it (`vertexListOwner`); other slots point to it |
 | `ShapeBindingCache::recorded` (behind each entry of a shape item) | `RecordBindingCaches` (cull workers) | `BindMaterial` (job workers) | until the item's blocks change or the model goes | the item: when recorded again, `InitBindings`, and in its destructor (`SetupShapeItem::Destruct`) |
-| `RenderManager::pOwnList`, the texture allocator's 7 lists, the terrain manager's 2 | nobody | nobody | - | never recorded |
+| `RenderManager::pOwnList`, the texture allocator's 7 lists, the terrain manager's 2 | nobody | nobody | - | never recorded (the terrain's only while nothing sets its stream's open bit: no setter is known) |
 
 A list on the GPU needs none of these: a submission, and a list that calls a job, take references
 (`renderer/vk_lists.cpp`). A load-time list is a packet and is copied into its caller at the call.
@@ -47,7 +47,8 @@ A list on the GPU needs none of these: a submission, and a list that calls a job
 
 - **Lists a bank does not record again.** A frame with fewer lists than the one two frames before leaves old ones in
   its bank (on the console the first list of a worker's bank took all of its memory). So the recorder lets go of a bank when
-  it turns to it: a list kept longer holds its thread's command slot.
+  it turns to it, and the lists count as empty until they are recorded again: a list kept longer holds its thread's
+  command slot. `CopySorted` lets go of the copies past its count for the same reason.
 - **`pCalled` outlives its frame** when the layers are called without being recorded again.
 - **A shape's lists and an item's binding caches go with the model,** not with the frame: their holders are the destructors
   the game calls at the unload. One that is missed keeps its lists for good (`lists live` and `packets live` in the log's

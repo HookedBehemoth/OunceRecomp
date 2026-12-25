@@ -238,9 +238,8 @@ void DrawHolder::SetList(lyr::CommandList* pNewList) {
 lyr::LayerList& RenderManager::GetImmediateList() { return *reinterpret_cast<lyr::LayerList*>(reserved500); }
 
 void RenderManager::BeginImmediate(DrawHolder& holder) {
-    holder.SetList(nullptr);
-    holder.pCommands = GetGraphicsDevice().pImmediateCommands;
     nn::os::LockMutex(&immediateMutex);
+    holder.pCommands = GetGraphicsDevice().pImmediateCommands;
     lyr::LayerList& list = GetImmediateList();
     holder.SetList(&list);
     list.BeginImmediate({.kind = nn::gfx::CommandListKind::Immediate});

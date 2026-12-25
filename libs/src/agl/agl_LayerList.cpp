@@ -100,7 +100,11 @@ void ListRecorder::Reset(bool turns) {
         }
     }
     if (turns && bankCount != 0) {
-        for (s32 i = 0; i < listsPerFrame; ++i) GetList(i).recorded.Reset();
+        for (s32 i = 0; i < listsPerFrame; ++i) {
+            LayerList& list = GetList(i);
+            list.recorded.Reset();
+            list.flags = list.flags & ~(CommandListFlag::HasCommands | CommandListFlag::Ended);
+        }
     }
     lastListCount = static_cast<u16>(nextList);
     nextList = 0;

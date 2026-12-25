@@ -204,7 +204,7 @@ struct MaterialResource {
     u8 flags158 = 0;                                   // +0x158: bits 0..2 the blend mode: 2 turns the order around
     u8 stateMode = 0;                                  // +0x159: bits 0..2: MaterialStateMode
     u8 polygonState = 0;                               // +0x15a: GroupBits (gsys_JobRecord.h), into the items'
-    u8 orderKind = 0;                                  // +0x15b: 0..5: its place in the layer (gsys_ShapeItemBindings.cpp); kFar: a far one
+    u8 orderKind = 0;                                  // +0x15b: 0..7: its place in the layer (gsys_ShapeItemBindings.cpp); kFar: a far one
     s8 layer = 0;                                      // +0x15c: from -32
     u8 flags15d = 0;                                   // +0x15d
     u8 reserved15e[2] = {};                            // +0x15e
