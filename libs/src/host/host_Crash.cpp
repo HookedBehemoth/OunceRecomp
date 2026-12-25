@@ -167,7 +167,7 @@ void ReportFatal(const char* pWhy, const char* pDetail) {
     std::fputs(line, stderr);
     std::fflush(stderr);
     WriteCrashReport("fatal error (the FATAL: line above)", 0);
-    ExitProcess(3);
+    AbandonProcess(3);
 }
 
 }  // namespace host

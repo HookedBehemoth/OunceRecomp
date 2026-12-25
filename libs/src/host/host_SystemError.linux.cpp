@@ -18,6 +18,8 @@ Error ToError(unsigned long systemError) {
         case ETIMEDOUT: return Error::TimedOut;
         case ENOTEMPTY: return Error::NotEmpty;
         case EINVAL: return Error::Invalid;
+        case ENOSPC:
+        case EDQUOT: return Error::NoSpace;
         default: return Error::Failed;
     }
 }

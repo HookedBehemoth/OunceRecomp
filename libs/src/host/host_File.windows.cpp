@@ -103,7 +103,9 @@ Error File::Flush() {
 
 bool File::TryLock() {
     OVERLAPPED at{};
-    return LockFileEx(ToHandle(m_Handle), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD, MAXDWORD, &at) != 0;
+    if (LockFileEx(ToHandle(m_Handle), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD, MAXDWORD, &at)) return true;
+    const DWORD error = GetLastError();
+    return error != ERROR_LOCK_VIOLATION && error != ERROR_IO_PENDING;
 }
 
 void File::ExpectRandomReads() {}   // (a hint only: Windows takes it at the open, FILE_FLAG_RANDOM_ACCESS)
@@ -118,9 +120,10 @@ std::span<const std::byte> File::MapForever() {
     return {static_cast<const std::byte*>(pBytes), static_cast<size_t>(size)};
 }
 
-PathKind GetPathKind(const char* pPath) {
+PathKind GetPathKind(const char* pPath, Error* pError) {
     const WidePath path(pPath);
     const DWORD attributes = path.isValid ? GetFileAttributesW(path.text) : INVALID_FILE_ATTRIBUTES;
+    if (pError) *pError = attributes != INVALID_FILE_ATTRIBUTES ? Error::None : path.isValid ? GetLastSystemError() : Error::NotFound;
     if (attributes == INVALID_FILE_ATTRIBUTES) return {};
     if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) return {ToType(attributes), false};
     // (followed: a link to nothing is nothing, as stat's answer on Linux)
@@ -145,12 +148,13 @@ Error RemoveFile(const char* pPath) {
 Error Rename(const char* pFrom, const char* pTo, Replace replace) {
     const WidePath from(pFrom), to(pTo);
     if (!from.isValid || !to.isValid) return Error::NotFound;
-    return Check(MoveFileExW(from.text, to.text, replace == Replace::Yes ? MOVEFILE_REPLACE_EXISTING : 0));
+    return Check(MoveFileExW(from.text, to.text, (replace == Replace::Yes ? MOVEFILE_REPLACE_EXISTING : 0) | MOVEFILE_WRITE_THROUGH));
 }
 Error ChangeFolder(const char* pPath) {
     const WidePath path(pPath);
     return path.isValid ? Check(SetCurrentDirectoryW(path.text)) : Error::NotFound;
 }
+Error FlushFolder(const char*) { return Error::None; }   // (MOVEFILE_WRITE_THROUGH, and NTFS keeps the order of its own changes)
 
 struct Folder::State {
     HANDLE search;
@@ -197,6 +201,8 @@ bool Folder::Next(FolderEntry* pOut) {
                             (found.dwReserved0 == IO_REPARSE_TAG_SYMLINK || found.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
         return true;
     }
+    const DWORD error = GetLastError();
+    if (error != ERROR_NO_MORE_FILES) m_Error = ToError(error);
     return false;
 }
 

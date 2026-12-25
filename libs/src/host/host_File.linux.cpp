@@ -94,7 +94,7 @@ Error File::Flush() {
     return fdatasync(ToDescriptor(m_Handle)) != 0 && errno != EINVAL ? GetLastSystemError() : Error::None;
 }
 
-bool File::TryLock() { return flock(ToDescriptor(m_Handle), LOCK_EX | LOCK_NB) == 0; }
+bool File::TryLock() { return flock(ToDescriptor(m_Handle), LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK; }
 
 void File::ExpectRandomReads() { posix_fadvise(ToDescriptor(m_Handle), 0, 0, POSIX_FADV_RANDOM); }
 
@@ -106,9 +106,11 @@ std::span<const std::byte> File::MapForever() {
     return {static_cast<const std::byte*>(pBytes), static_cast<size_t>(size)};
 }
 
-PathKind GetPathKind(const char* pPath) {
+PathKind GetPathKind(const char* pPath, Error* pError) {
     struct stat status;
-    if (stat(pPath, &status) != 0) return {};
+    const Error error = Check(stat(pPath, &status));
+    if (pError) *pError = error;
+    if (error != Error::None) return {};
     return {ToType(status.st_mode), IsLink(pPath)};
 }
 
@@ -119,6 +121,13 @@ Error Rename(const char* pFrom, const char* pTo, Replace replace) {
     return Check(replace == Replace::Yes ? rename(pFrom, pTo) : renameat2(AT_FDCWD, pFrom, AT_FDCWD, pTo, RENAME_NOREPLACE));
 }
 Error ChangeFolder(const char* pPath) { return Check(chdir(pPath)); }
+Error FlushFolder(const char* pPath) {
+    const int descriptor = open(pPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (descriptor < 0) return GetLastSystemError();
+    const Error error = fsync(descriptor) != 0 && errno != EINVAL ? GetLastSystemError() : Error::None;   // (a file system without it)
+    close(descriptor);
+    return error;
+}
 
 struct Folder::State {
     DIR* pFolder;
@@ -144,7 +153,13 @@ Folder::~Folder() {
 }
 
 bool Folder::Next(FolderEntry* pOut) {
-    while (const dirent* pEntry = readdir(m_pState->pFolder)) {
+    for (;;) {
+        errno = 0;
+        const dirent* pEntry = readdir(m_pState->pFolder);
+        if (!pEntry) {
+            m_Error = GetLastSystemError();
+            return false;
+        }
         if (std::strcmp(pEntry->d_name, ".") == 0 || std::strcmp(pEntry->d_name, "..") == 0) continue;
         *pOut = {};
         std::snprintf(pOut->name, sizeof(pOut->name), "%s", pEntry->d_name);
@@ -160,7 +175,6 @@ bool Folder::Next(FolderEntry* pOut) {
         pOut->kind.isLink = IsLink(path);
         return true;
     }
-    return false;
 }
 
 }  // namespace host

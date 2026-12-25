@@ -11,7 +11,9 @@
 
 namespace host {
 
-void ExitProcess(int code) {
+uint32_t GetProcessId() { return static_cast<uint32_t>(getpid()); }
+
+void AbandonProcess(int code) {
     std::fflush(nullptr);
     _exit(code);
 }

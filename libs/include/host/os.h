@@ -29,6 +29,7 @@ enum {
     OS_ETIMEDOUT = -6,
     OS_ENOTEMPTY = -7,   /* a folder still holding something */
     OS_EINVAL = -8,
+    OS_ENOSPC = -9,
 };
 
 /* ---- atomics: GCC/Clang builtins, sequentially consistent, on any integer or pointer width ---------------------- */
@@ -191,7 +192,7 @@ int os_remove(const char *path);
 int os_rename(const char *from, const char *to, bool replace);
 int os_chdir(const char *path);
 typedef struct os_dir os_dir;
-typedef struct { char name[256]; int kind; uint64_t size; } os_dirent;   /* (kind: as os_path_kind's) */
+typedef struct { char name[768]; int kind; uint64_t size; } os_dirent;   /* (kind: as os_path_kind's) */
 os_dir *os_dir_open(const char *path, int *err);
 bool os_dir_next(os_dir *d, os_dirent *e);   /* the next entry, "." and ".." left out; false at the end */
 void os_dir_close(os_dir *d);

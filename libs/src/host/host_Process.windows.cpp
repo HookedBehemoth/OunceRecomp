@@ -16,8 +16,10 @@
 
 namespace host {
 
+uint32_t GetProcessId() { return static_cast<uint32_t>(GetCurrentProcessId()); }
+
 // (no DLL detach either: the Vulkan driver's threads would be waited for)
-void ExitProcess(int code) {
+void AbandonProcess(int code) {
     std::fflush(nullptr);
     TerminateProcess(GetCurrentProcess(), static_cast<UINT>(code));
     for (;;) {}

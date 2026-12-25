@@ -29,6 +29,8 @@ public:
     }
     ~File();
 
+    /// It is open
+    explicit operator bool() const { return m_Handle != kNone; }
     /// How many bytes were read (fewer: the file's end), or an Error below 0
     int64_t ReadAt(std::span<std::byte> buffer, uint64_t offset);
     /// All of them, or an Error below 0
@@ -37,7 +39,8 @@ public:
     int64_t GetSize() const;
     Error Resize(uint64_t size);
     Error Flush();
-    /// An exclusive lock, without waiting, until the file closes. False: another process holds one
+    /// An exclusive lock, without waiting, until the file closes. False: another process holds one. True too
+    /// where the file system has no locks
     bool TryLock();
     /// Reads will be scattered: no read-ahead
     void ExpectRandomReads();
@@ -61,7 +64,8 @@ struct PathKind {
 
     explicit operator bool() const { return type != Type::None; }
 };
-PathKind GetPathKind(const char* pPath);
+/// None: `*pError` tells whether it is not there (NotFound) or could not be looked at
+PathKind GetPathKind(const char* pPath, Error* pError = nullptr);
 
 Error MakeFolder(const char* pPath);
 Error RemoveFolder(const char* pPath);
@@ -69,9 +73,11 @@ Error RemoveFile(const char* pPath);
 enum class Replace : bool { No, Yes };
 Error Rename(const char* pFrom, const char* pTo, Replace replace);
 Error ChangeFolder(const char* pPath);
+/// What was made, renamed and removed in the folder outlasts a power cut (Windows: a rename waits for that itself)
+Error FlushFolder(const char* pPath);
 
 struct FolderEntry {
-    char name[256];
+    char name[768];   ///< (Windows: 255 characters of UTF-16)
     PathKind kind;
     uint64_t size;
 };
@@ -80,15 +86,17 @@ public:
     static Result<Folder> Open(const char* pPath);
 
     Folder() = default;
-    Folder(Folder&& other) noexcept : m_pState(std::exchange(other.m_pState, nullptr)) {}
+    Folder(Folder&& other) noexcept : m_pState(std::exchange(other.m_pState, nullptr)), m_Error(other.m_Error) {}
     Folder& operator=(Folder&& other) noexcept {
         std::swap(m_pState, other.m_pState);
+        std::swap(m_Error, other.m_Error);
         return *this;
     }
     ~Folder();
 
-    /// The next entry, "." and ".." left out; false at the end
+    /// The next entry, "." and ".." left out; false at the end, or when the rest could not be read (GetError)
     bool Next(FolderEntry* pOut);
+    Error GetError() const { return m_Error; }
 
 private:
     struct State;   // (the system's, host_File.<system>.cpp)
@@ -96,6 +104,7 @@ private:
     explicit Folder(State* pState) : m_pState(pState) {}
 
     State* m_pState = nullptr;
+    Error m_Error = Error::None;
 };
 
 }  // namespace host
