@@ -132,12 +132,13 @@ const HELP: &str = "ounce <command> ...
                                          counts again (the tools/re export and libs' side of the boundary, joined with
                                          the coverage runs' NVN call sites of ounce coverage) and rewrites the TSV;
                                          --why: why a function is taken as libs' or not
-  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--full] [--stress N] [--set key=value]...
+  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--full] [--stress N] [--hang <seconds>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict: a pass in
                                          three lines (--full: whole), a failure whole; all of it is in the run
                                          folder's verdict.txt; --stress: N threads of the run spin
-                                         (debug.stress), a loaded PC: the verdict must be the same
+                                         (debug.stress), a loaded PC: the verdict must be the same;
+                                         --hang: hung after so long without a present or a file read (180)
   test <game> --repeat <n> [--against <game folder|checkout|commit>] [--name T] [--build <game folder>] [--set key=value]...
                                          the test n times, on this build and on another one beside it: a line a run
                                          (verdict, frame rate, times, memory, colours, validation messages), then

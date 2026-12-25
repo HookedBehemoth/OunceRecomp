@@ -496,7 +496,7 @@ pub fn test(args: &[String]) {
     let config = config();
     let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
     let (mut kept, mut core, mut run_name, mut build) = (false, false, None::<String>, None::<PathBuf>);
-    let (mut times, mut against, mut exclusive, mut full) = (1, None::<String>, false, false);
+    let (mut times, mut against, mut exclusive, mut full, mut hang) = (1, None::<String>, false, false, None::<u64>);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -510,6 +510,7 @@ pub fn test(args: &[String]) {
             "--run" => run_name = Some(val()),
             "--build" => build = Some(PathBuf::from(val())),
             "--set" => set.push(switch(&val())),
+            "--hang" => hang = Some(val().parse().unwrap_or_else(|_| fail("--hang SECONDS"))),
             // (N threads of the run's own spin, as other programs load the PC: debug.stress)
             "--stress" => set.push(switch(&format!("debug.stress={}", val().parse::<u32>().unwrap_or_else(|_| fail("--stress N"))))),
             "--repeat" => times = val().parse().ok().filter(|n| *n > 0).unwrap_or_else(|| fail("--repeat N")),
@@ -573,6 +574,7 @@ pub fn test(args: &[String]) {
         }
         let mut o = test_options(&game, name, t, &gd, &set, run_name, core);
         o.build = build.clone();
+        o.hang = hang.or(o.hang);
         crate::exclusive::wait_memory(test_need_mb(&config, &gd));
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));
