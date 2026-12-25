@@ -491,6 +491,33 @@ void TestVideoFences() {
     NN_TEST_CHECK(sdk::TryWaitSyncPointEvent(&events[2]) && !TryWaitSystemEvent(&events[2].event));
     sdk::RequestSyncPointEvent(&events[2], third);
     NN_TEST_CHECK(TryWaitSystemEvent(&events[2].event));
+
+    // An event that was cancelled or destroyed stays as it is, also when its fence is reached meanwhile
+    std::atomic<u64> given{0};
+    std::atomic<bool> isDone{false};
+    std::thread decoder([&] {
+        while (!isDone) {
+            if (const u64 fence = given.exchange(0)) fences.Reach({fence});
+        }
+    });
+    int late = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const nn::gs::NativeSyncHandle fence = fences.Give();
+        sdk::RequestSyncPointEvent(&events[2], fence);
+        given = fence.value;
+        for (int spin = 0; spin < i % 200; ++spin) fences.IsWaiting(&events[0].event);
+        sdk::CancelSyncPointEvent(&events[2]);
+        for (int spin = 0; spin < 50; ++spin) late += TryWaitSystemEvent(&events[2].event);
+    }
+    isDone = true;
+    decoder.join();
+    const nn::gs::NativeSyncHandle last = fences.Give();
+    sdk::RequestSyncPointEvent(&events[2], last);
+    sdk::DestroySyncPointEvent(&events[2]);
+    std::memset(&events[2], 0, sizeof(events[2]));
+    fences.Reach(last);
+    const sdk::SyncPointEventType gone{};
+    NN_TEST_CHECK(late == 0 && std::memcmp(&events[2], &gone, sizeof(gone)) == 0);
     UnlinkAllMultiWaitHolder(&multiWait);
     FinalizeMultiWait(&multiWait);
 }

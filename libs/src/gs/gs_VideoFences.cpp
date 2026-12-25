@@ -28,21 +28,16 @@ NativeSyncHandle VideoFences::Give() {
 }
 
 void VideoFences::Reach(NativeSyncHandle fence) {
-    os::SystemEventType* pDue[kMostWaiters];
-    int count = 0;
-    {
-        const host::ScopedLock lock(m_Mutex);
-        m_Reached = std::max(m_Reached, fence.value & kFenceMask);
-        for (int i = 0; i < m_WaiterCount;) {
-            if (m_Waiters[i].fence > m_Reached) {
-                ++i;
-                continue;
-            }
-            pDue[count++] = m_Waiters[i].pEvent;
-            Remove(&m_Waiters[i]);
+    const host::ScopedLock lock(m_Mutex);   // (also for the signals: after Cancel the event may be gone)
+    m_Reached = std::max(m_Reached, fence.value & kFenceMask);
+    for (int i = 0; i < m_WaiterCount;) {
+        if (m_Waiters[i].fence > m_Reached) {
+            ++i;
+            continue;
         }
+        os::SignalSystemEvent(m_Waiters[i].pEvent);
+        Remove(&m_Waiters[i]);
     }
-    for (int i = 0; i < count; ++i) os::SignalSystemEvent(pDue[i]);
 }
 
 bool VideoFences::IsReached(NativeSyncHandle sync) {

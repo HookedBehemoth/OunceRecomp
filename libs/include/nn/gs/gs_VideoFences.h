@@ -18,6 +18,7 @@ public:
 
     /// Signals the event once the fence is reached. False: it is, and the event is not signalled
     bool SignalWhenReached(os::SystemEventType* pEvent, NativeSyncHandle sync);
+    /// The event is not signalled any more
     void Cancel(const os::SystemEventType* pEvent);
     bool IsWaiting(const os::SystemEventType* pEvent);
 

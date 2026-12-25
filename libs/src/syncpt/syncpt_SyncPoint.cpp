@@ -5,7 +5,10 @@
 namespace nn::syncpt::sdk {
 
 u32 CreateSyncPointEvent(SyncPointEventType* pEvent) { return os::CreateSystemEvent(&pEvent->event, os::EventClearMode_ManualClear, false); }
-void DestroySyncPointEvent(SyncPointEventType* pEvent) { os::DestroySystemEvent(&pEvent->event); }
+void DestroySyncPointEvent(SyncPointEventType* pEvent) {
+    gs::GetVideoFences().Cancel(&pEvent->event);
+    os::DestroySystemEvent(&pEvent->event);
+}
 
 u32 RequestSyncPointEvent(SyncPointEventType* pEvent, const SyncPointHandle& sync) {
     if (!gs::GetVideoFences().SignalWhenReached(&pEvent->event, sync)) os::SignalSystemEvent(&pEvent->event);
