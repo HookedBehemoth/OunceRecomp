@@ -519,7 +519,7 @@ PATCH_AT(0x8114c604, word(0xf8687928), after, x8, hos_oot_frame_max, as(x8, size
     return (uint64_t)h << 32 | (uint32_t)((uint64_t)h * pw / ph);
 }
 
-/* runtime/hos_main.c (start), libs/src/host/media/display_sdl.c (a settled resize): the game's frame is
+/* runtime/hos_main.c (start), libs/src/ounce/ounce_Window.cpp (a settled resize): the game's frame is
    now w x h (the window's pixels, at most 3840 x 2160's count, at most the picture's size): the main camera, HUD and
    movies take its shape, and the game sizes its frame and targets again */
 void game_frame_size(uint32_t w, uint32_t h, int start) {

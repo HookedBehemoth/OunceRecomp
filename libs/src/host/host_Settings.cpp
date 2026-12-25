@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <strings.h>
 
 #include "host/host_File.h"
 #include "host/host_Log.h"
@@ -18,9 +17,18 @@ constinit Settings s_Settings;
 
 constexpr size_t kTextSize = 64;
 
+/// The same letters, in any case. The keys' words are ASCII, and Windows' C library has no strcasecmp
+bool IsSameWord(const char* pA, const char* pB, size_t length) {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; };
+    for (size_t i = 0; i < length; ++i) {
+        if (lower(pA[i]) != lower(pB[i])) return false;
+        if (pA[i] == 0) break;
+    }
+    return true;
+}
 bool IsOneOf(const char* pText, std::span<const char* const> words) {
     for (const char* pWord : words) {
-        if (strcasecmp(pText, pWord) == 0) return true;
+        if (IsSameWord(pText, pWord, std::strlen(pWord) + 1)) return true;
     }
     return false;
 }
@@ -32,7 +40,7 @@ int FindChoice(const char* pChoices, const char* pText) {
     int count = 0;
     for (const char* pChoice = pChoices; *pChoice; ++count) {
         const size_t length = std::strcspn(pChoice, "|");
-        if (std::strlen(pText) == length && strncasecmp(pChoice, pText, length) == 0) return count;
+        if (std::strlen(pText) == length && IsSameWord(pChoice, pText, length)) return count;
         pChoice += length;
         if (*pChoice == '|') ++pChoice;
     }

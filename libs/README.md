@@ -146,6 +146,9 @@ meson setup build/zoo --native-file renderer/meson/clang.ini
 meson test -C build/zoo --suite libs
 ```
 
+`ounce worktree` has done the setup. Without SDL3 headers in `/usr` it needs `-Dsdl_headers=<folder>`: the folder that
+`ounce tool sdl` prints.
+
 `meson test` builds the library and one test program per library (`libs/tests`), where declared game functions bind to
 fakes. Tests check behaviour, with tolerances for floating-point results; a check against the game's own code is a
 twin run (`docs/twin.md`). The lint is `ounce lint`; `ounce verify` runs both.

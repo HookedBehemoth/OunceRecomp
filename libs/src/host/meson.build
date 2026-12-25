@@ -36,7 +36,7 @@ host_inc = include_directories('../../include')
 # (the SDL3 the executable links; -isystem: its headers are not ours to warn about)
 sdl_dir = get_option('sdl_headers') / 'include'
 if not fs.is_file(root / sdl_dir / 'SDL3/SDL.h')
-  error('no SDL headers: ' + root / sdl_dir / 'SDL3/SDL.h' + ' is missing (meson configure -Dsdl_headers=<package root>)')
+  error('no SDL headers: ' + root / sdl_dir / 'SDL3/SDL.h' + ' is missing (-Dsdl_headers=<the folder that ounce tool sdl prints>)')
 endif
 sdl_inc = include_directories(sdl_dir, is_system: true)
 host_lib = static_library('host', host_sources,

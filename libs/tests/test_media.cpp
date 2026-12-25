@@ -1,6 +1,6 @@
 // host's pads and sound over a stand-in SDL (the SDL_ functions below), without a controller or a device: HD rumble's
 // encoding against rows of the community's documented tables (dekuNukem's rumble_data_table.md, Switchbrew's HID "Rumble
-// data"), the motors, which axis steers, a pad polled from its opening to its end, and the sound's whole sample frames.
+// data"), the motors, which axis steers, the setting each key names, a pad polled from its opening to its end, and the sound's whole sample frames.
 #include <SDL3/SDL.h>
 
 #include <cmath>
@@ -14,6 +14,7 @@
 #include "host/media/host_Gamepads.h"
 #include "host/media/host_Sdl.h"
 #include "host/media/host_Sound.h"
+#include "ounce/ounce_MediaSettings.h"
 #include "test_harness.h"
 
 using namespace host;
@@ -173,6 +174,24 @@ void SetUpSettings() {
     keys.motionDeadZone = {Drift};
     keys.logMotion = {LogMotion};
     SetMediaSettings(keys);
+}
+
+/// Each of the settings boot hands over is the one of its meaning: two keys of one type swapped would compile
+void TestKeys() {
+    static constexpr const char* kKeys[SET_COUNT] = {
+#define KEY_(id, key, ...) key,
+        OUNCE_SETTINGS(KEY_, KEY_, KEY_, KEY_, KEY_)
+#undef KEY_
+    };
+    const auto is = [](const auto& key, const char* pName) { return key.index >= 0 && std::strcmp(kKeys[key.index], pName) == 0; };
+    const auto& [headless, fullscreen, windowSize, displayHz, noPads, rumblePercent, hdRumble, stickDeadZone, stickInvertX, stickInvertY, motion,
+                 motionPercentX, motionPercentY, motionInvertX, motionInvertY, motionDeadZone, logMotion] = ounce::kMediaSettings;
+    NN_TEST_CHECK(is(headless, "headless") && is(fullscreen, "fullscreen") && is(windowSize, "window_size") && is(displayHz, "display_hz"));
+    NN_TEST_CHECK(is(noPads, "no_sdl") && is(rumblePercent, "rumble") && is(hdRumble, "hd_rumble") && is(stickDeadZone, "stick_dead_zone"));
+    NN_TEST_CHECK(is(stickInvertX, "stick_invert_x") && is(stickInvertY, "stick_invert_y") && is(motion, "motion"));
+    NN_TEST_CHECK(is(motionPercentX, "motion_sensitivity_x") && is(motionPercentY, "motion_sensitivity_y"));
+    NN_TEST_CHECK(is(motionInvertX, "motion_invert_x") && is(motionInvertY, "motion_invert_y"));
+    NN_TEST_CHECK(is(motionDeadZone, "motion_dead_zone") && is(logMotion, "log.motion"));
 }
 
 // ---- HD rumble's encoding ----
@@ -462,6 +481,19 @@ void TestPads() {
     Run(s_Pads, kSecond);
     NN_TEST_CHECK(pro.effects.size() == before + 1 && xbox.rumbles.size() == 3 && xbox.rumbles[2].heavy == 0 && xbox.rumbles[2].ms == 0);
 
+    // The strength the player set: half of it to both kinds, from a pad's next poll
+    g_Values[Rumble].number = 50;
+    s_Pads.SetVibration(Gamepads::Side::Left, {0.5f, 120, 0.3f, 280});
+    s_Pads.SetMotors(1.0f, 0.5f);
+    Run(s_Pads, kPollNs);
+    const RumbleReport half = RumbleReport::Make(SwitchPad::Pro, Encode(ToFelt({0.5f, 120, 0.3f, 280}), 50), {});
+    NN_TEST_CHECK(!(half == expected) && pro.effects.size() == before + 2 && std::memcmp(pro.effects.back().data(), &half, sizeof(half)) == 0);
+    NN_TEST_CHECK(xbox.rumbles.size() == 4 && xbox.rumbles[3].heavy == 32767 && xbox.rumbles[3].light == 16383);
+    s_Pads.SetVibration(Gamepads::Side::Left, kNoVibration);
+    s_Pads.SetMotors(0, 0);
+    Run(s_Pads, kSecond);
+    g_Values[Rumble].number = 100;
+
     // One whose SDL refuses the report: the motors, for good, with what plays at once
     SDL_Gamepad& joyCon = g_Pads[3];
     joyCon.type = SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT;
@@ -551,6 +583,7 @@ int main(int argc, char** argv) {
     NN_TEST_CHECK(StartSdl(SDL_INIT_GAMEPAD) && g_Started.size() == 1);
     NN_TEST_CHECK(g_Hints.count(SDL_HINT_NO_SIGNAL_HANDLERS) == (isHeadless ? 1u : 0u));
     if (isHeadless) return nn::test::g_Failures != 0;
+    TestKeys();
     TestEncoding();
     TestFelt();
     TestMerge();
