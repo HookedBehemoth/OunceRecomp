@@ -127,7 +127,10 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
     } else if let Some(sr) = sysroot {
         let cache = config().cache_dir();
         #[cfg(not(windows))]
-        options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
+        // (an older commit's Meson build may not know the option: has_host)
+        if std::fs::read_to_string(layout.root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
+            options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
+        }
         match crate::static_llvm::libcxx(&layout.root, &cache.join("libcxx"), sr, jobs, log) {
             Ok(cxx) => {
                 options.extend([
@@ -204,11 +207,15 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
             crate::tables::take_inventory(layout, &prebuilt);
         }
         let cxx = prebuilt.join(LIBCXX_FOLDER);
-        return Archives { libs: linked(&prebuilt, layout.kind, spine, Some(&cxx)), libcxx: Some(cxx) };
+        return Archives { libs: linked(&prebuilt, &link_archives(layout.kind, spine), Some(&cxx)), libcxx: Some(cxx) };
     }
     let dir = layout.renderer_build();
     let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
-    let mut ninja_targets = link_archives(layout.kind, spine);
+    let mut archives = link_archives(layout.kind, spine);
+    if !has_host(&layout.root) {
+        archives.retain(|a| *a != HOST_TARGET);
+    }
+    let mut ninja_targets = archives.clone();
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
     if spine && crate::tables::legacy(layout).is_none() {
@@ -222,7 +229,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         let inv = crate::tables::take_inventory(layout, &dir);
         crate::tables::write_ports(layout, &inv);
     }
-    let mut libs = linked(&dir, layout.kind, spine, cxx_dir.as_deref());
+    let mut libs = linked(&dir, &archives, cxx_dir.as_deref());
     if layout.kind == Kind::Coverage {
         libs.push(profile_runtime().to_string_lossy().into_owned());
         libs.push(format!("--undefined={COVERAGE_WRITER}"));
@@ -246,9 +253,14 @@ pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
     archives
 }
 
+/// The tree has libs' host. One from before it, an older commit's reference build (ounce check, statecmp), has no such archive
+fn has_host(root: &Path) -> bool {
+    root.join("libs/src/host/meson.build").is_file()
+}
+
 /// What the link takes of the build folder `dir` (or a release's), then the C++ library's archives
-fn linked(dir: &Path, kind: Kind, spine: bool, cxx: Option<&Path>) -> Vec<String> {
-    let mut libs: Vec<PathBuf> = link_archives(kind, spine).iter().map(|a| dir.join(a)).collect();
+fn linked(dir: &Path, archives: &[&str], cxx: Option<&Path>) -> Vec<String> {
+    let mut libs: Vec<PathBuf> = archives.iter().map(|a| dir.join(a)).collect();
     match cxx {
         Some(cxx) => libs.extend(LIBCXX_ARCHIVES.iter().map(|a| cxx.join(a))),
         None => libs.push("-lstdc++".into()),
@@ -816,7 +828,7 @@ mod tests {
         write(cxx.join("include/c++/v1/vector"));
         ship_link(&dir, &cxx, &to).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();   // (a player has no build folder)
-        for l in linked(&to, Kind::Normal, true, Some(&to.join(LIBCXX_FOLDER))) {
+        for l in linked(&to, &link_archives(Kind::Normal, true), Some(&to.join(LIBCXX_FOLDER))) {
             let text = std::fs::read(&l).unwrap_or_else(|e| panic!("{l}: {e}: the link names it and a release does not ship it"));
             assert!(!text.starts_with(b"!<thin>"), "{l} is thin: its objects are not in it");
         }
