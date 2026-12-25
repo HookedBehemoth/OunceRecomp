@@ -199,11 +199,16 @@ def pending_commit(save):
     return None
 
 
+def staging_folder(save):
+    """OunceRecomp's own folder beside the save folder itself (not beside a link to it)"""
+    return os.path.realpath(save) + ".staging"
+
+
 def unfinished_commit(save):
-    """OunceRecomp writes a save to <save folder>.staging/<n>/ first and moves it over after: where a `commit` or `moves` is
-    left there, the game's next start finishes that save."""
-    staging = os.path.normpath(save) + ".staging"
-    return next((staging for n in subdirs(staging) for m in ("commit", "moves") if os.path.exists(os.path.join(staging, n, m))), None)
+    """OunceRecomp writes a save to <save folder>.staging/<n>/ first and moves it over after: where a `commit` is left there,
+    the game's next start finishes that save."""
+    staging = staging_folder(save)
+    return next((staging for n in subdirs(staging) if n.isdigit() and os.path.exists(os.path.join(staging, n, "commit"))), None)
 
 
 def process_names():
@@ -340,6 +345,9 @@ def copy_saves(src, dst, backup, keep_settings, dry_run):
         return
     os.makedirs(os.path.dirname(backup), exist_ok=True)
     shutil.copytree(dst, backup)
+    # (what OunceRecomp has not finished there belongs to the save that is replaced; a folder of the emulators' never has one)
+    if os.path.isdir(staging_folder(dst)):
+        shutil.move(staging_folder(dst), backup + ".staging")
     for s in slots(dst):
         shutil.rmtree(os.path.join(dst, s))
     for s in names:   # (links were refused above; copied as links, never followed, all the same)
