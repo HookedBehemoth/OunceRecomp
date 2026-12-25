@@ -19,7 +19,7 @@
      it the game clock for its log (log.fps).
    - A movie's frame count above a 60 cap (issue 1742): the movie player counts its updates (f_83b7c710, +760 of the
      player), a cutscene places its narration, rumble and end by that count, and the movie itself follows the clock; the
-     count grows by the frames' time instead (hos_movie_frames, runtime/nn_vi.c).
+     count grows by the frames' time instead (hos_movie_frames, frame_rate.c).
    - Output size (runtime/nn_applet.c hos_output_size: the output_res setting, 2560 x 1440 as shipped): nnMain
      (f_81222ce0) puts the display size in the framework's create arg (the window textures); gsys::
      DisplaySettings::Initialize takes it in place of the docked 2560 x 1440 of the display's configuration; f_80ea2f30
@@ -913,7 +913,7 @@ PATCH_AT_SITE(0x83af5d9c, word(0xb900210a), after, none, hos_oot_ring_write, x8,
 
 /* (a bench run's end: who owns each ring, and its pushes and pops per present so far) */
 void game_bench_report(void) {
-    extern volatile int64_t hos_present_count;   /* (runtime/nn_vi.c) */
+    extern volatile int64_t hos_present_count;   /* (libs/src/ounce/ounce_Presents.cpp) */
     const double frames = hos_present_count > 0 ? (double)hos_present_count : 1.0;
     char line[1024];
     int n = snprintf(line, sizeof line, "rings: second writers %lld;", (long long)ring_conflicts);

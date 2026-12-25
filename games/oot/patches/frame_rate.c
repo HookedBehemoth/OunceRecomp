@@ -8,10 +8,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-int hos_fps_max(void);                  /* (runtime/nn_vi.c) */
-int hos_pace_rate(void);                /* (runtime/nn_vi.c) */
+int hos_fps_max(void);                  /* (libs/src/ounce/ounce_Presents.cpp) */
+int hos_pace_rate(void);                /* (libs/src/ounce/ounce_Presents.cpp) */
 
-/* The game's frame rate under a variable refresh. While the cap is above 60 the runtime reports one (runtime/nn_vi.c), and
+/* The game's frame rate under a variable refresh. While the cap is above 60 the runtime reports one (libs/src/ounce/ounce_Presents.cpp), and
    every rate the game asks for goes through frame_variable_refresh (f_804fc0f0: the frame-rate controller's each frame, the
    movies' and a menu's): from 40 up it makes the rate the limiter's (+0xfc) and the layer's
    (SetLayerExtendedSwapInterval, which the runtime paces to). The controller's rate is at most 60, so frames were paced
@@ -178,7 +178,7 @@ void game_frame_timing(int64_t now) {
     const int cap = hos_fps_max();   /* (the frame_rate setting: it may change while the game runs) */
     {   /* The frame limiter (f_8042cd20 sleeps to 1 / +0xfc): frame_variable_refresh writes it (oot_vrr_rate above
            raises it with the layer's rate). A cap of 30 leaves it: the engine writes its 60 back every frame, and the
-           display pacing (runtime/nn_vi.c) holds the frames to 30, the game's rate (+0x2c8) following them. log.fps: what
+           display pacing (libs/src/ounce/ounce_Presents.cpp) holds the frames to 30, the game's rate (+0x2c8) following them. log.fps: what
            the game asks for, every 300 presents */
         static int log_on = -1;
         static long long n;

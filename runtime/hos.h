@@ -66,7 +66,7 @@ static inline void *hos_guest_range(uint64_t a, uint64_t n) {
 
 /* ---- logging: trace logs every HLE call that uses HOS_TRACE_CALL */
 extern int hos_trace;
-long long hos_vi_present_number(void);   /* (nn_vi.c) */
+long long hos_vi_present_number(void);   /* (ounce_Presents.cpp) */
 int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
 /* scenarios and the player's state (runtime/scenario.c). The game's patches report each update of the player
    (loading: a map loads; event_playing: an event plays): bench's and a scenario's "in play" is an update with neither

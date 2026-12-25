@@ -549,6 +549,8 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_CallStatistics.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
+    'src/ounce/ounce_FramePacer.cpp',
+    'src/ounce/ounce_FrameReport.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
@@ -558,6 +560,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
+    'src/ounce/ounce_Presents.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_Settings.cpp',
     'src/ounce/ounce_TextureEvents.cpp',
@@ -596,7 +599,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,

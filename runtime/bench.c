@@ -134,7 +134,7 @@ static void parts_report(const PartRow *a, int na, const PartRow *b, int nb, int
             "threads %.3f ms; recordings %.3f ms; TSC %.4f ns a tick)", logic / f, gdraw / f, hdraw / f, other / f, h_own / f, rec_all / f, tsc_ns);
 }
 
-/* The scene is watched for a benchmark, for pacing=settled (nn_vi.c) and for a scenario (its wait_until settled,
+/* The scene is watched for a benchmark, for pacing=settled (ounce_Presents.cpp) and for a scenario (its wait_until settled,
    scenario.c): the counters below are kept only then */
 int hos_scene_watched(void) {
     static int on = -1;
@@ -223,7 +223,7 @@ static void msg_log(const char *when) {
     hos_log("bench: messages %s:%s", when, len ? line : " none");
 }
 
-/* ---- the scene at each present (nn_vi.c hos_window_presented, the Presentation Thread, while watched): its parts
+/* ---- the scene at each present (ounce_Presents.cpp hos_window_presented, the Presentation Thread, while watched): its parts
    settled, one bit each (bench.h): Link in play (updated within the last presents, no map load, no event playing:
    the game's patches' hos_player_update; noplay leaves it out), no texture work, no shader work (no shader job queued
    or running, no draw skipped for a shader not ready since the last present), no file read since the last present,
@@ -354,7 +354,7 @@ static void bench_finish(const BenchRow *rows, int n, double ready_at, const Cpu
     }
 }
 
-/* At each present (nn_vi.c hos_window_presented, the Presentation Thread), while on */
+/* At each present (ounce_Presents.cpp hos_window_presented, the Presentation Thread), while on */
 void hos_bench_present(int64_t now) {
     static enum { WAIT, RUN, DONE } state;
     static BenchReady ready;

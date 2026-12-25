@@ -107,7 +107,7 @@ int64_t presents = 0;
 clk::time_point last_present{};
 std::vector<float> intervals_ms;
 
-/// Presented in step with the display (FIFO); otherwise mailbox where there is one (the game paces itself, runtime/nn_vi.c)
+/// Presented in step with the display (FIFO); otherwise mailbox where there is one (the game paces itself, ounce_Presents.cpp)
 bool vsync_wanted() { return vk::GetPictureOptions().isVsync; }
 bool swap_vsync = false;   // (what the swapchain was made with)
 

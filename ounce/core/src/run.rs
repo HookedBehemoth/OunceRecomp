@@ -106,7 +106,7 @@ impl Progress {
     }
 }
 
-/// The game's line at the present it stops at (runtime/nn_vi.c), after which it waits for the run to end it
+/// The game's line at the present it stops at (libs/src/ounce/ounce_Presents.cpp), after which it waits for the run to end it
 const STOP_LINE: &str = "] stop_at: present ";
 
 /// The last "] vk: <n> presents" in the log's text since `pos`; Some(the present) when the text holds the stop_at line.
