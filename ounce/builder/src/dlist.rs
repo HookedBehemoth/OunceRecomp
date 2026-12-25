@@ -96,6 +96,8 @@ fn plumbing(f: &str) -> bool {
 const ISSUER_ALIASES: &[(&str, &str)] = &[
     // (LightExposure was the scene's SceneShadingAnalyzer under another name: its passes AddCube, SumA, SumB and SumC)
     ("gsys::LightExposure::", "gsys::SceneShadingAnalyzer::"),
+    // (the boundary's code moved to guest: the frame of a patch's entry)
+    ("hrhost::Issued", "guest::Issued"),
 ];
 
 /// A host function's name as an issuer's key has it: its current name when ISSUER_ALIASES renames it
@@ -2392,6 +2394,7 @@ mod tests {
         assert_eq!(issuer_alias("gsys::LightExposure::AddCube"), issuer_alias("gsys::SceneShadingAnalyzer::AddCube"));
         assert_eq!(issuer_alias("gsys::LightExposureParam::Get"), "gsys::LightExposureParam::Get", "a prefix of the class, not of a name");
         assert_eq!(issuer_alias("gsys::ColorCopyPass::DrawExposureSums"), "gsys::ColorCopyPass::DrawExposureSums");
+        assert_eq!(issuer_alias("hrhost::Issued"), "guest::Issued");
     }
 
     /// Two large, very different frames: given up, in bounded time (the trace is at most (MAX_EDITS + 1)^2 i32s)
