@@ -1,4 +1,4 @@
-//! The host's patch declarations, read from its C source (runtime/patch.h says how each is written): a token scanner of
+//! The host's patch declarations, read from its C and C++ source (runtime/patch.h says how each is written): a token scanner of
 //! a fixed grammar (comments, literals, line continuations, nested parentheses; no C parser), the declarations' grammar
 //! and cross-checks, each error with file:line exactly as the Python side words it; the rows they make (probes.Value,
 //! probes.At) resolved to their functions over the plan with the lift's checks (probes.resolve, errors); the HLE'd
@@ -139,7 +139,18 @@ pub fn tokens(text: &str, path: &str) -> Res<Vec<Tok>> {
             bol = false;
             continue;
         }
-        if c == '"' || c == '\'' {
+        // (a C++ raw string, R"<delimiter>(...)<delimiter>", the encoding's prefix before it or none)
+        if let Some(k) = ["R\"", "LR\"", "uR\"", "UR\"", "u8R\""].iter().find(|q| starts(&t, i, q)).map(|q| i + q.len()) {
+            let open = (k..n.min(k + 17)).find(|&k| t[k] == '(');
+            let end = open.and_then(|o| {
+                let close: String = std::iter::once(')').chain(t[k..o].iter().copied()).chain(['"']).collect();
+                find(&t, o + 1, &close).map(|e| e + close.chars().count())
+            });
+            let Some(end) = end else { return fail(&Where(path.into(), start), "a raw string that does not end") };
+            line += t[i..end].iter().filter(|&&c| c == '\n').count() as u32;
+            out.push(Tok { kind: TK::Str, text: t[i..end].iter().collect(), line: start });
+            i = end;
+        } else if c == '"' || c == '\'' {
             let mut j = i + 1;
             loop {
                 if j >= n || t[j] == '\n' {
@@ -165,7 +176,9 @@ pub fn tokens(text: &str, path: &str) -> Res<Vec<Tok>> {
             i = j;
         } else if c.is_ascii_digit() || (c == '.' && i + 1 < n && t[i + 1].is_ascii_digit()) {
             let mut j = i;
-            while j < n && (t[j].is_ascii_alphanumeric() || t[j] == '.' || t[j] == '_' || ((t[j] == '+' || t[j] == '-') && matches!(t[j - 1], 'e' | 'E' | 'p' | 'P'))) {
+            // (a digit separator, 1'000, is the number's)
+            let digit = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            while j < n && (digit(t[j]) || t[j] == '.' || (t[j] == '\'' && t.get(j + 1).is_some_and(|&c| digit(c))) || ((t[j] == '+' || t[j] == '-') && matches!(t[j - 1], 'e' | 'E' | 'p' | 'P'))) {
                 j += 1;
             }
             out.push(Tok { kind: TK::Num, text: t[i..j].iter().collect(), line: start });
@@ -205,10 +218,23 @@ fn words(s: &str) -> Vec<String> {
     w
 }
 
+/// whether the brace at `at` opens a C++ namespace or an extern "C" block: what stands in one stands at file scope
+fn opens_a_scope(toks: &[Tok], at: usize) -> bool {
+    let before = &toks[..at];
+    if let [.., e, c] = before {
+        if e.text == "extern" && c.kind == TK::Str {
+            return true;
+        }
+    }
+    let name = before.iter().rev().take_while(|t| (t.kind == TK::Id && t.text != "namespace") || t.text == ":").count();
+    before.len() > name && before[before.len() - name - 1].text == "namespace"
+}
+
 /// patch_scan.declarations: one file's
 pub fn declarations(text: &str, path: &str) -> Res<Vec<Decl>> {
     let toks = tokens(text, path)?;
     let (mut out, mut depth, mut cond) = (Vec::new(), 0i64, Vec::<u32>::new());
+    let mut scopes: Vec<i64> = Vec::new(); // (the depths at which the open namespaces and extern "C" blocks end)
     let mut i = 0;
     while i < toks.len() {
         let tk = &toks[i];
@@ -231,11 +257,15 @@ pub fn declarations(text: &str, path: &str) -> Res<Vec<Decl>> {
                 continue;
             }
             TK::P => {
-                depth += match tk.text.as_str() {
-                    "{" => 1,
-                    "}" => -1,
-                    _ => 0,
-                };
+                match tk.text.as_str() {
+                    "{" if opens_a_scope(&toks, i) => scopes.push(depth),
+                    "{" => depth += 1,
+                    "}" if scopes.last() == Some(&depth) => {
+                        scopes.pop();
+                    }
+                    "}" => depth -= 1,
+                    _ => {}
+                }
                 i += 1;
                 continue;
             }
@@ -1306,6 +1336,10 @@ pub struct BoundaryRows {
     pub names: Vec<(String, u64, Where)>,
 }
 
+fn is_header(rel: &str) -> bool {
+    rel.ends_with(".h") || rel.ends_with(".hpp")
+}
+
 /// patch_scan.scan_texts: [(file name, text)]
 pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let (mut sites, mut replaced, mut funcs, mut answers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -1340,11 +1374,11 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         for d in declarations(text, rel)? {
             // (the image header's kinds in one header, the others in source files: a header's records would recur)
             if HEADER_KINDS.contains(&d.kind) {
-                if !rel.ends_with(".h") || header.is_some_and(|h| h != rel) {
+                if !is_header(rel) || header.is_some_and(|h| h != rel) {
                     return fail(&d.at, format!("{} stands in the game's one image header (game.toml image_symbols){}", d.kind, header.map_or(String::new(), |h| format!(", {h}"))));
                 }
                 header = Some(rel);
-            } else if rel.ends_with(".h") {
+            } else if is_header(rel) {
                 return fail(&d.at, format!("{} in a header: its record would be in every file that includes it", d.kind));
             }
             match d.kind {
@@ -2083,6 +2117,24 @@ mod tests {
     #[test]
     fn a_file_without_declarations_is_read() {
         assert_eq!(err("int f(void) { return '; }"), "patch declarations: t.c:1: a literal that does not end");
+    }
+
+    #[test]
+    fn a_cpp_file_is_read() {
+        // (digit separators, raw strings, namespaces and extern "C" blocks; a class and a function are no file scope)
+        let ps = scan_texts(&[(
+            "t.cpp".into(),
+            "constexpr int kA = 1'000'000, kB = 0xFF'FF;\nconst char* kText = R\"x(HLE(no) \"{\n)\" )x\";\nnamespace a::b {\nstruct S { int v{1}; };\n\
+             namespace {\nHLE(f) { if (kA) { } }\n}  // namespace\nextern \"C\" {\nHLE(g) { }\n}\n}\nPATCH_ANSWER(h, 1, \"why\");"
+                .into(),
+        )])
+        .unwrap();
+        assert_eq!(ps.hle_symbols().into_iter().collect::<Vec<_>>(), vec!["f", "g", "h"]);
+        assert_eq!((ps.hle["f"].at.1, ps.answers["h"].at.1), (7, 13));
+        assert!(err("namespace a { struct S { HLE(f) }; }").contains("stand at file scope"));
+        assert!(err("namespace a { }\nvoid f() { HLE(g) }").contains("stand at file scope"));
+        assert!(err("auto s = R\"(x\";").contains("a raw string that does not end"));
+        assert!(scan_texts(&[("a.hpp".into(), "HLE(f) { }".into())]).unwrap_err().contains("in a header"));
     }
 
     #[test]

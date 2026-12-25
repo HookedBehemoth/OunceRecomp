@@ -363,7 +363,7 @@ fn sources() -> Vec<PathBuf> {
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd {
                 let p = e.unwrap().path();
-                if p.extension().is_some_and(|x| x == "c") && p.is_file() {
+                if p.extension().is_some_and(|x| x == "c" || x == "cpp") && p.is_file() {
                     out.push(p);
                 }
             }
@@ -406,7 +406,8 @@ fn host() -> &'static Host {
                     let Some(src) = srcs.get(i) else { break };
                     let stem = src.file_stem().unwrap().to_string_lossy().into_owned();
                     let out = t.join(&format!("{stem}.ll"));
-                    let o = output(Command::new("clang").args(&flags).arg(src).arg("-o").arg(&out));
+                    let std: &[&str] = if src.extension().is_some_and(|x| x == "cpp") { &["-std=c++20", "-fno-exceptions", "-fno-rtti"] } else { &[] };
+                    let o = output(Command::new("clang").args(&flags).args(std).arg(src).arg("-o").arg(&out));
                     results.lock().unwrap().push((src.clone(), o.status.success(), text(&o.stderr), out));
                 });
             }
