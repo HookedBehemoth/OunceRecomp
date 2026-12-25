@@ -112,15 +112,6 @@ Error GetTarget(const std::string& own, std::string* pOut) {
     if (error == Error::None) *pOut = path;
     return error;
 }
-/// Moves a staged file over the target. That may be on another disk, by a link: a copy beside it first then
-Error MoveFile(const std::string& from, const std::string& own, const std::string& target) {
-    Error error = target == own ? host::Rename(from.c_str(), own.c_str(), Replace::Yes) : Error::Failed;
-    if (error != Error::Failed) return error;
-    std::string content;
-    if ((error = ReadAll(from, &content)) != Error::None) return error;
-    return Replaced(target, content);
-}
-
 u64 GetHash(std::string_view text) {
     u64 hash = 0xCBF29CE484222325;
     for (const char c : text) hash = (hash ^ static_cast<u8>(c)) * 0x100000001B3;
@@ -264,7 +255,12 @@ Error SaveJournal::DoMarker(const std::string& slot, const Marker& marker) {
             if (const Error error = ReadDigest(own, &now); error != Error::None) return error;
             if (now == entry.after) continue;
         }
-        const Error error = entry.before.kind == Digest::Kind::Folder ? IgnoreMissing(host::RemoveFolder(own.c_str())) : DeleteAny(own);
+        Error error = MakeFolders(slot, "gone/" + GetParent(path));
+        const std::string gone = slot + "/gone/" + path;
+        if (error == Error::None && entry.before.kind == Digest::Kind::File) error = IgnoreMissing(host::Rename((slot + "/old/" + path).c_str(), gone.c_str(), Replace::Yes));
+        if (error != Error::None) return error;
+        if (entry.before.kind == Digest::Kind::Link && host::Rename(own.c_str(), gone.c_str(), Replace::No) == Error::None) continue;
+        error = entry.before.kind == Digest::Kind::Folder ? IgnoreMissing(host::RemoveFolder(own.c_str())) : DeleteAny(own);
         if (error != Error::None) return error;
     }
     for (const auto& [path, entry] : marker.entries) {
@@ -286,10 +282,19 @@ Error SaveJournal::DoMarker(const std::string& slot, const Marker& marker) {
         Digest now, staged;
         if ((error = ReadDigest(own, &now)) != Error::None) return error;
         if (now == entry.after) continue;
-        const std::string from = slot + "/files/" + path;
-        if ((error = ReadDigest(from, &staged)) != Error::None) return error;
+        const std::string move = slot + "/moves/" + path, staging = slot + "/files/" + path;
+        if ((error = ReadDigest(move, &staged)) != Error::None) return error;
+        if (staged == entry.after && target == own) {
+            error = host::Rename(move.c_str(), own.c_str(), Replace::Yes);
+            if (error == Error::None) continue;
+            if (error != Error::Failed) return error;   // (Failed: another disk, by a link to a folder)
+        }
+        // A link's target, or a try before had moved it and something undid that: a copy beside the target first
+        if ((error = IgnoreMissing(host::RemoveFile(move.c_str()))) != Error::None) return error;
+        std::string content;
+        if ((error = ReadDigest(staging, &staged)) != Error::None || (error = ReadAll(staging, &content)) != Error::None) return error;
         if (staged != entry.after) return Error::Failed;
-        if ((error = MoveFile(from, own, target)) != Error::None) return error;
+        if ((error = Replaced(target, content)) != Error::None) return error;
     }
     for (const std::string& folder : touched) {
         if (const Error error = IgnoreMissing(host::FlushFolder(folder.c_str())); error != Error::None) return error;
@@ -349,18 +354,65 @@ u64 SaveJournal::TakeNumber(host::File& moves) {
     return number;
 }
 
-/// Keeps a commit that is not done
-Error SaveJournal::SetAside(const std::string& slot, const char* pWhy) {
+/// The save folder without what a commit has done in it: whole the one before again, but for what something else changed. It can
+/// be done again from its start, as the commit can
+Error SaveJournal::PutBack(const std::string& slot, const Marker& marker) {
+    const auto isThere = [&](const char* pPart, const std::string& path) {
+        const PathKind kind = host::GetPathKind((slot + pPart + path).c_str());
+        return kind.type != Type::None || kind.isLink;
+    };
+    // (a file or a link that the commit removed is in gone/, one that it moved is not in moves/ any more)
+    const bool hasBegun = std::ranges::any_of(marker.entries, [&](const auto& one) {
+        return isThere("/gone/", one.first) || (one.second.before != one.second.after && one.second.after.kind == Digest::Kind::File && !isThere("/moves/", one.first));
+    });
+    std::vector<const Marker::Entry*> done;
+    for (const auto& [path, entry] : marker.entries) {
+        Digest now;
+        if (const Error error = ReadDigest(m_Folder + "/" + path, &now); error != Error::None) return error;
+        const bool isRemoved = entry.before.kind != Digest::Kind::None && now.kind == Digest::Kind::None;
+        if (entry.before == entry.after || (now != entry.after && !isRemoved)) continue;
+        const bool isFolder = (isRemoved ? entry.before.kind : entry.after.kind) == Digest::Kind::Folder;   // (it tells nothing by itself)
+        if (isFolder ? hasBegun : isRemoved ? isThere("/gone/", path) : !isThere("/moves/", path)) done.push_back(&entry);
+    }
+    // (what came goes, a folder after what is in it: one that holds something else stays)
+    for (auto entry = done.rbegin(); entry != done.rend(); ++entry) {
+        const std::string own = m_Folder + "/" + (*entry)->path;
+        if ((*entry)->after.kind == Digest::Kind::None || (*entry)->before.kind == (*entry)->after.kind) continue;
+        const Error error = (*entry)->after.kind == Digest::Kind::Folder ? host::RemoveFolder(own.c_str()) : host::RemoveFile(own.c_str());
+        if (error != Error::None && error != Error::NotFound && error != Error::NotEmpty) return error;
+    }
+    for (const Marker::Entry* pEntry : done) {
+        if (pEntry->before.kind == Digest::Kind::Folder) {
+            if (const Error error = MakeFolders(m_Folder, pEntry->path); error != Error::None) return error;
+        } else if (pEntry->before.kind == Digest::Kind::File) {
+            std::string content, target;
+            Error error = ReadAll(slot + (isThere("/gone/", pEntry->path) ? "/gone/" : "/old/") + pEntry->path, &content);
+            if (error == Error::None) error = MakeFolders(m_Folder, GetParent(pEntry->path));
+            if (error == Error::None) error = GetTarget(m_Folder + "/" + pEntry->path, &target);
+            if (error == Error::None) error = Replaced(target, content);
+            if (error != Error::None) return error;
+        } else if (pEntry->before.kind == Digest::Kind::Link) {
+            const Error error = host::Rename((slot + "/gone/" + pEntry->path).c_str(), (m_Folder + "/" + pEntry->path).c_str(), Replace::No);
+            if (error != Error::None) return error;
+        }
+    }
+    return Error::None;
+}
+
+/// Keeps a commit that is not done, with all its files, and what it had replaced
+Error SaveJournal::SetAside(const std::string& slot, const Marker* pMarker, const char* pWhy) {
     constexpr s64 kShownNs = 30000000000;
     std::string kept;
-    Error error;
+    Error error = pMarker ? PutBack(slot, *pMarker) : Error::None;
+    if (error != Error::None) return Fail(error, "the save folder cannot be put back to how it was before the unfinished save in " + slot);
     int number = 1;
-    do {
-        kept = m_Staging + "/superseded." + std::to_string(number++);
-        error = host::MakeFolder(kept.c_str());
-    } while (error == Error::Exists);
+    do kept = m_Staging + "/superseded." + std::to_string(number++);
+    while (host::GetPathKind((kept + "/commit").c_str()));   // (one without it: a try before was cut)
+    error = MakeIfMissing(kept);
     // (the marker last: until then the whole is where it was)
-    if (error == Error::None) error = IgnoreMissing(host::Rename((slot + "/files").c_str(), (kept + "/files").c_str(), Replace::No));
+    for (const char* pPart : {"/old", "/gone", "/files"}) {
+        if (error == Error::None) error = IgnoreMissing(host::Rename((slot + pPart).c_str(), (kept + pPart).c_str(), Replace::No));
+    }
     if (error == Error::None) error = host::Rename((slot + "/commit").c_str(), (kept + "/commit").c_str(), Replace::No);
     if (error != Error::None) return Fail(error, "the unfinished save in " + slot + " cannot be moved to " + kept);
     host::Log("fs: an unfinished save is not used: %s. It is kept in %s", pWhy, kept.c_str());
@@ -372,7 +424,9 @@ Error SaveJournal::SetAside(const std::string& slot, const char* pWhy) {
 Error SaveJournal::DropUncommitted(const std::string& slot) {
     if (host::GetPathKind((slot + "/files").c_str())) host::Log("fs: changes in %s/files were never committed: dropped", slot.c_str());
     host::RemoveFile((slot + "/commit.new").c_str());
-    if (const Error error = DeleteAny(slot + "/files"); error != Error::None) return Fail(error, slot + "/files cannot be removed");
+    for (const char* pPart : {"/files", "/moves", "/old", "/gone"}) {
+        if (const Error error = DeleteAny(slot + pPart); error != Error::None) return Fail(error, slot + pPart + " cannot be removed");
+    }
     return Error::None;
 }
 
@@ -396,7 +450,7 @@ Error SaveJournal::FinishOthers() {
         if ((error = ReadAll(path, &text)) != Error::None) return Fail(error, path + " cannot be read");
         Marker marker;
         if (!marker.Parse(text)) {   // (it has its name only once it was whole on the disk)
-            if ((error = SetAside(slot, "it is damaged, and the save folder may hold a part of it")) != Error::None) return error;
+            if ((error = SetAside(slot, nullptr, "it is damaged, and the save folder may hold a part of it")) != Error::None) return error;
             continue;
         }
         u64 number = marker.number;
@@ -407,7 +461,7 @@ Error SaveJournal::FinishOthers() {
         bool isCurrent;
         Error error = Verify(one.slot, one.marker, &isCurrent);
         if (error == Error::None && !isCurrent) {
-            if ((error = SetAside(one.slot, "the save folder was changed after it")) != Error::None) return error;
+            if ((error = SetAside(one.slot, &one.marker, "the save folder was changed after it")) != Error::None) return error;
             continue;
         }
         if (error == Error::None) {
@@ -415,7 +469,7 @@ Error SaveJournal::FinishOthers() {
             error = DoMarker(one.slot, one.marker);
         }
         if (error != Error::None) return Fail(error, "the unfinished save in " + one.slot + " cannot be finished");
-        DeleteAny(one.slot + "/files");
+        for (const char* pPart : {"/files", "/moves", "/old", "/gone"}) DeleteAny(one.slot + pPart);
     }
     return Error::None;
 }
@@ -469,7 +523,7 @@ void SaveJournal::Clear() {
     m_Marker = {};
     m_IsMarked = false;
     m_ChangedNs.store(0, std::memory_order_release);
-    DeleteAny(m_Slot + "/files");
+    for (const char* pPart : {"/files", "/moves", "/old", "/gone"}) DeleteAny(m_Slot + pPart);
 }
 
 // ---- what the running game sees ----
@@ -807,6 +861,36 @@ Error SaveJournal::FlushStaged() {
     return Error::None;
 }
 
+/// All that needs room, before anything of the save folder changes
+Error SaveJournal::MakeCopies(const Marker& marker) {
+    std::set<std::string> folders;
+    const auto copy = [&](const std::string& from, const char* pTo, const std::string& path) {
+        std::string content;
+        Error error = ReadAll(from, &content);
+        if (error == Error::None) error = MakeFolders(m_Slot + pTo, GetParent(path));
+        const std::string to = m_Slot + pTo + "/" + path;
+        if (error == Error::None) error = WriteAll(to, content);
+        if (error == Error::None) error = FlushFile(to);
+        for (std::string above = GetParent(to); above != m_Slot; above = GetParent(above)) folders.insert(above);
+        return error;
+    };
+    for (const char* pPart : {"/moves", "/old"}) {   // (those of a try before)
+        Error error = DeleteAny(m_Slot + pPart);
+        if (error == Error::None) error = host::MakeFolder((m_Slot + pPart).c_str());
+        if (error != Error::None) return error;
+    }
+    for (const auto& [path, entry] : marker.entries) {
+        if (entry.before == entry.after) continue;
+        Error error = entry.after.kind == Digest::Kind::File ? copy(GetStaged(path), "/moves", path) : Error::None;
+        if (error == Error::None && entry.before.kind == Digest::Kind::File) error = copy(GetOwn(path), "/old", path);
+        if (error != Error::None) return error;
+    }
+    for (const std::string& folder : folders) {
+        if (const Error error = host::FlushFolder(folder.c_str()); error != Error::None) return error;
+    }
+    return Error::None;
+}
+
 /// The rest of a commit that failed half way comes before any other change
 Error SaveJournal::FinishMarked() {
     if (!m_IsMarked) return Error::None;
@@ -815,7 +899,7 @@ Error SaveJournal::FinishMarked() {
     bool isCurrent;
     if (const Error error = Verify(m_Slot, m_Marker, &isCurrent); error != Error::None) return error;
     if (!isCurrent) {
-        if (const Error error = SetAside(m_Slot, "the save folder was changed after it"); error != Error::None) return error;
+        if (const Error error = SetAside(m_Slot, &m_Marker, "the save folder was changed after it"); error != Error::None) return error;
         Clear();
         return Error::None;   // (the game has nothing to try again with: the player was told)
     }
@@ -840,6 +924,7 @@ Error SaveJournal::CommitLocked() {
     if (const Error error = FinishOthers(); error != Error::None) return error;
     Marker marker;
     if (const Error error = MakeMarker(&marker); error != Error::None) return error;
+    if (const Error error = MakeCopies(marker); error != Error::None) return error;
     marker.number = TakeNumber(*moves);
     const std::string written = m_Slot + "/commit.new";
     Error error = WriteAll(written, marker.ToText());

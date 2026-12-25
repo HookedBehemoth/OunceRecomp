@@ -19,6 +19,10 @@ namespace nn::fs::detail {
 ///
 /// <folder>.staging/<n>/ is one process's, which holds a lock on its `lock` as long as it runs:
 /// - files/<path>: the files as they will be
+/// - moves/<path>: a copy of each for the commit, which moves it to its place; old/<path>: one of what it replaces or removes. Made
+///   before `commit`, so that there is room for all of it, and the save folder can be made whole the one or the other
+/// - gone/<path>: the one of old/, from before the commit removes the file. With a file missing in moves/ it tells what the commit has
+///   done from what something else has
 /// - `commit`: what is to be done, complete and on the disk once the file has this name. It says of each path what was there and
 ///   what will be, so it can be done again from its start, and a save folder that something else changed since is seen
 ///
@@ -125,7 +129,9 @@ private:
     host::Error FinishOthers();
     host::Error DoMarker(const std::string& slot, const Marker& marker);
     host::Error Verify(const std::string& slot, const Marker& marker, bool* pIsCurrent);
-    host::Error SetAside(const std::string& slot, const char* pWhy);
+    /// marker: null when it is damaged
+    host::Error SetAside(const std::string& slot, const Marker* pMarker, const char* pWhy);
+    host::Error PutBack(const std::string& slot, const Marker& marker);
     host::Error DropUncommitted(const std::string& slot);
     host::Result<host::File> LockMoves();
     host::Error LockElsewhere();
@@ -138,6 +144,7 @@ private:
     host::Error CommitLocked();
     host::Error FlushStaged();
     host::Error MakeMarker(Marker* pOut);
+    host::Error MakeCopies(const Marker& marker);
     host::Error AddRemovals(const std::string& path, Marker* pOut);
     host::Error Fail(host::Error error, std::string problem);
 

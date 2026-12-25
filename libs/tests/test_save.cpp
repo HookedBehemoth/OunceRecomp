@@ -470,6 +470,48 @@ void TestMarkerBack() {
     }
 }
 
+/// Something else changed one file of the save when a commit was cut half way: all that the commit had done is put back, and the
+/// whole of it is kept
+void TestChangedHalfWay() {
+    int cuts = 0;
+    for (int calls = 1;; ++calls) {
+        Reset(kOld);
+        bool isMarked = false;
+        int left = calls;
+        const int status = RunTraced(Save, [&](pid_t child, bool isBefore, user_regs_struct& regs) {
+            if (!isBefore) return false;
+            const bool isChange = regs.orig_rax == SYS_rename || regs.orig_rax == SYS_unlink || regs.orig_rax == SYS_rmdir || regs.orig_rax == SYS_mkdir;
+            if (isMarked && isChange && --left == 0) kill(child, SIGKILL);
+            if (regs.orig_rax == SYS_rename && ReadText(child, regs.rsi).ends_with(".staging/1/commit")) isMarked = true;
+            return false;
+        });
+        if (WIFEXITED(status) || !stdfs::exists(g_Save + ".staging/1/commit")) break;
+        ++cuts;
+        std::ofstream(g_Save + "/caption.sav") << "newer";
+        const std::string kept = g_Folder + "/kept";
+        stdfs::remove_all(kept);
+        stdfs::copy(g_User, kept, stdfs::copy_options::recursive);
+        // (the putting back is killed too)
+        for (int again = calls % 4;; again += 4) {
+            stdfs::remove_all(g_User);
+            stdfs::copy(kept, g_User, stdfs::copy_options::recursive);
+            const bool isKilled = again != 0 && RunKilled(again, Mount);
+            Files expected = kOld;
+            expected["caption.sav"] = "newer";
+            NN_TEST_CHECK(RunInChild(Mount).HasExited(0) && ReadFolder(g_Save) == expected);
+            int number = 1;
+            while (stdfs::exists(g_Save + ".staging/superseded." + std::to_string(number + 1))) ++number;
+            Files all, files = ReadFolder(g_Save + ".staging/superseded." + std::to_string(number) + "/files");
+            for (const auto& [name, text] : files) {
+                if (!name.ends_with('/')) all.insert({name, text});
+            }
+            NN_TEST_CHECK(all == (Files{{"progress.sav", kNew.at("progress.sav")}, {"caption.sav", "new"}, {"renamed.sav", "moved"}, {"slot/c", "new c"}, {"new/deep/file", "x"}}));
+            if (again != 0 && !isKilled) break;
+        }
+    }
+    NN_TEST_CHECK(cuts > 8);
+}
+
 /// Something else changed the save between the cut and the next start: it stays as it is, and the unfinished save is kept
 void TestChangedBetween() {
     const auto check = [](const Files& files) {
@@ -509,12 +551,14 @@ void TestChangedBetween() {
     // Half way through the moves, then a newer file
     CutAfterMarker();
     std::ofstream(g_Save + "/progress.sav") << kNew.at("progress.sav");
-    stdfs::remove(g_Save + ".staging/1/files/progress.sav");
+    stdfs::remove(g_Save + ".staging/1/moves/progress.sav");
     std::ofstream(g_Save + "/caption.sav") << "newer";
-    check(ReadFolder(g_Save));
+    Files expected = ReadFolder(g_Save);
+    expected["progress.sav"] = "old progress";
+    check(expected);
     // Nothing else changed it: finished, also from half way
     CutAfterMarker();
-    stdfs::rename(g_Save + ".staging/1/files/progress.sav", g_Save + "/progress.sav");
+    stdfs::rename(g_Save + ".staging/1/moves/progress.sav", g_Save + "/progress.sav");
     stdfs::remove(g_Save + "/slot/a");
     NN_TEST_CHECK(Load() == kNew);
 }
@@ -789,7 +833,7 @@ void TestTwoMarkers() {
     NN_TEST_CHECK(end.HasExited(0) && end.HasSaid("has not finished its save") && ReadFolder(g_Save) == kNew);
 }
 
-/// On a disk of 256 KB (a tmpfs of its own, where the system lets a user mount one)
+/// On a disk of 460 KB (a tmpfs of its own, where the system lets a user mount one)
 void TestFullDisk() {
     stdfs::remove_all(g_User);
     stdfs::create_directories(g_User);
@@ -799,13 +843,13 @@ void TestFullDisk() {
         std::ofstream("/proc/self/setgroups") << "deny";
         std::ofstream("/proc/self/uid_map") << user;
         std::ofstream("/proc/self/gid_map") << group;
-        if (mount("none", g_User.c_str(), "tmpfs", 0, "size=256k") != 0) _exit(77);
+        if (mount("none", g_User.c_str(), "tmpfs", 0, "size=460k") != 0) _exit(77);
         WriteFolder(g_Save, kOld);
         Mount();
         const std::string big(170 << 10, 'x');
-        std::ofstream(g_User + "/filler") << std::string(32 << 10, 'x');
         int refused = 0;
         if (Write("save:/progress.sav", big) != 0 || Commit("save") != 0) _exit(2);
+        std::ofstream(g_User + "/filler") << std::string(120 << 10, 'x');
         char text[1200];
         if (host::GetNotice(text, sizeof(text))) _exit(6);
         const Clock::time_point start = Clock::now();
@@ -904,6 +948,7 @@ int main() {
     TestKilled();
     TestMarkerBack();
     TestChangedBetween();
+    TestChangedHalfWay();
     TestFirstSave();
     TestCommit();
     TestOtherDisk();
