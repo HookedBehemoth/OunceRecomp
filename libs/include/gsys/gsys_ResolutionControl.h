@@ -162,7 +162,8 @@ GUEST_REPLACE(dynres_fixed_flag) void RestartResolution(RmScene& scene);
 /// The scene's update before its pictures (scene_resolution_update)
 void UpdateScene(RmScene& scene, bool isPaused);
 
-/// The upscaling networks' settings for the scene's sizes (ndsr_stage_settings)
-GUEST_CALL(ndsr_stage_settings) void UpdateUpscaleSettings(RmScene& scene);
+/// The main pipeline's upscaling as the scene asks for it: the network, its ratio and options, or the filter in its place
+/// (ndsr_stage_settings)
+void UpdateUpscaleSettings(RmScene& scene);
 
 }  // namespace gsys

@@ -28,8 +28,8 @@ bool DofStage::IsWanted() { return CALL_HOST(setting_bool, SET_DEPTH_OF_FIELD) !
 // ---- the networks the game builds
 
 gsys::UpscaleNetwork* hrhost::BuildUpscaleNetwork(
-    NdsrRatios* pRatios, NdsrWord w1, NdsrWord w2, NdsrWord w3, NdsrWord w4, NdsrWord memory,
-    engine::Original<gsys::UpscaleNetwork*(NdsrRatios*, NdsrWord, NdsrWord, NdsrWord, NdsrWord, NdsrWord)> original) {
+    gsys::UpscaleRatios* pRatios, NdsrWord w1, NdsrWord w2, NdsrWord w3, NdsrWord w4, NdsrWord memory,
+    engine::Original<gsys::UpscaleNetwork*(gsys::UpscaleRatios*, NdsrWord, NdsrWord, NdsrWord, NdsrWord, NdsrWord)> original) {
     gsys::UpscaleNetwork* pNetwork = original(pRatios, w1, w2, w3, w4, memory);
     static int s_Count;
     const u32 index = pNetwork->kindBits >> 4;

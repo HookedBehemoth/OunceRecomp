@@ -1807,18 +1807,18 @@
 80ea2f30 display_base_resolution          # games/oot/patches/oot_probes.c: ResolutionParam's BaseResolution; writes the scene module's +0xe50 (the height the 3D scale is taken against: mode size x scale, w21), +0xe54/+0xe58 (the frame clamped by BaseResolution)
 80ea32c0 display_resolution_update        # games/oot/patches/ndsr.c: the scene module's resolution mode (+0xe60), then display_base_resolution
 80ea3380 display_module_setup             # games/oot/patches/ndsr.c: a scene module's set-up (vtable): resolution, the stage's entry flag and param 2.5 (no stage check) # ?
-80ea3440 ndsr_stage_entry_flag_set        # games/oot/patches/ndsr.c: the current entry's +8 (no stage check)
-80ea3470 ndsr_stage_settings              # games/oot/patches/ndsr.c, docs/direct/render-targets.md: display_base_resolution's tail: the main scene's stage set from the scene module (+0x11a9 NDSR on, +0x11ac ratio, +0x11b0 network request, +0x11b4 param, +0x11b8 entry flag); no check that the stage exists
-80ea3550 ndsr_stage_enable_set            # games/oot/patches/ndsr.c: the stage's byte +0 (no stage check)
-80ea3560 ndsr_stage_entry_param_set       # games/oot/patches/ndsr.c: the current entry's +0xc (no stage check)
-80ea3590 ndsr_stage_ratio_refresh         # games/oot/patches/ndsr.c: the current entry's ratio from the network's table (no stage check)
-80ea35f0 ndsr_stage_ratio_set             # games/oot/patches/ndsr.c: the same from a requested ratio (f_80ea3600 on the stage)
-80ea3680 ndsr_ratio_index                 # games/oot/patches/ndsr.c: the index in a network's ratio table (0x44 each: 16 floats, count +0x40) of a ratio
-80ea36f0 ndsr_stage_pick_network          # games/oot/patches/ndsr.c: the stage's network (+0x10): the first slot whose kind the request asks for (1: kind 2, 2: kind 3, else kind 1; -1 none)
+80ea3440 ndsr_stage_entry_flag_set        # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c: the current entry's +8 (no stage check)
+80ea3470 ndsr_stage_settings              # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c, docs/direct/render-targets.md: display_base_resolution's tail: the main scene's stage set from the scene module (+0x11a9 NDSR on, +0x11ac ratio, +0x11b0 network request, +0x11b4 param, +0x11b8 entry flag); no check that the stage exists
+80ea3550 ndsr_stage_enable_set            # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c: the stage's byte +0 (no stage check)
+80ea3560 ndsr_stage_entry_param_set       # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c: the current entry's +0xc (no stage check)
+80ea3590 ndsr_stage_ratio_refresh         # libs/src/gsys/gsys_Smaa.cpp (SmaaRenderer::SetRatio), games/oot/patches/ndsr.c: the current entry's ratio from the network's table (no stage check)
+80ea35f0 ndsr_stage_ratio_set             # libs/src/gsys/gsys_Smaa.cpp (SmaaRenderer::SetRatio), games/oot/patches/ndsr.c: the same from a requested ratio (f_80ea3600 on the stage)
+80ea3680 ndsr_ratio_index                 # libs/src/gsys/gsys_Smaa.cpp (UpscaleRatios::GetNearest), games/oot/patches/ndsr.c: the index in a network's ratio table (0x44 each: 16 floats, count +0x40) of a ratio
+80ea36f0 ndsr_stage_pick_network          # libs/src/gsys/gsys_Smaa.cpp (SmaaRenderer::PickNetwork), games/oot/patches/ndsr.c: the stage's network (+0x10): the first slot whose kind the request asks for (1: kind 2, 2: kind 3, else kind 1; -1 none)
 80ea3890 ndsr_stage_make                  # games/oot/patches/ndsr.c: allocates the layer's stage into +0x2f8, then ndsr_stage_init
 80ea38c0 ndsr_stage_init                  # games/oot/patches/ndsr.c: the NDSR stage, from agl_resource_init's network holder (a network left out is skipped)
 80ea39e0 ndsr_ratio_count                 # games/oot/patches/ndsr.c: a network's ratio count (+0x40)
-80ea3a00 ndsr_ratio_get                   # games/oot/patches/ndsr.c: a network's ratio by index
+80ea3a00 ndsr_ratio_get                   # libs/src/gsys/gsys_Smaa.cpp (UpscaleRatios::GetNearest), games/oot/patches/ndsr.c: a network's ratio by index
 80eb3400 sampler_desc_from_nvn            # libs/src/agl/agl_TextureSampling.cpp (agl::SamplerDesc::SetFromNvnSampler): an agl sampler description read back from an NVN sampler's getters
 80eb8460 terrain_decode_cpu_copy          # docs/direct/terrain-texels.md: decodes a terrain layer's CPU copy
 80eba850 display_window_crop_set          # games/oot/patches/oot_probes.c (found by a crop probe): stores a window crop (x, y, w, h) in [x0 + 0x80] + 0xac and marks it for frame_wait_present_acquire, which calls nvnWindowSetCrop
@@ -2204,12 +2204,12 @@
 81500200 ubo_shape_block_write            # work/assets/native/uniform-buffers.md, work/assets/native/cpu-to-gpu.md: shape / material / skeleton pool writer
 81501860 shape_billboard_mode_apply       # hr/port/shape_billboard_matrix.h: g_8489ab30[mode - 2](M, V, W, R) then M's columns times |W.c_k|
 81501f60 ndsr_network_finalize            # docs/graphics/seam/nvn-cuts.tsv: (network) an NDSR network's finalize: its programs (kinds 5, 6: f_81503580; else f_815026e0), its layers (f_81503c80), the four samplers' ids given back and the samplers finalized, its pool finalized; kind 7 after; from ndsr_holder_release alone
-815020a0 smaa_graphics  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
+815020a0 smaa_graphics  # not made in libs (deviations.tsv, no-smaa-graphics): SMAA with draws, for a network of a kind other than 5, 6
 81502210 ndsr_network_run_kind1           # games/oot/patches/ndsr.c: a kind 1 network's evaluation (agl_ndsr.pck; left out in OoT): the layer config (0xb0 each from +0x8e8) at the block's ratio index x3 + format class, f_81503e00
 815022c0 ndsr_network_run_kind2           # games/oot/patches/ndsr.c: a kind 2 network's evaluation (agl_ndsr_vr.pck; left out in OoT): the layer config at the block's ratio index x3 + format class, with the entry's dithering byte (+0x48) and sharpening (+0x4c), f_815042b0
 81502390 ndsr_texture_register_cb          # an NDSR texture's id: the user's (x2) vtable +0x10 (texture, view); held at an NDSR network's textures +0x128 (gsys_SmaaSetup.cpp)
 815023b0 ndsr_texture_release_cb           # an NDSR texture's id given back: the user's vtable +0x18; held at the textures +0x130
-815023d0 ndsr_graphics_programs_init       # libs/include/gsys/gsys_Smaa.h (GUEST_CALL): (network +8, device, callbacks, source) the programs and two textures of the kinds other than 5, 6
+815023d0 ndsr_graphics_programs_init       # not made in libs (deviations.tsv, no-smaa-graphics): (network +8, device, callbacks, source) the programs and two textures of the kinds other than 5, 6
 81503090 ndsr_texture_init                 # libs/include/gsys/gsys_Smaa.h SmaaTextureSet::Initialize (GUEST_REPLACE): (textures, index, source) an NVN texture of the pack's storage (0x90 each), its id from the register callback (+0x128), its handle
 81503280 ndsr_compute_programs_init        # libs/src/gsys/gsys_SmaaSetup.cpp SmaaPrograms::Initialize: (programs +0x468, device, callbacks, source) five compute programs, the group sizes (+0x320), the lookup texture (ndsr_texture_init), the argument buffer (+0x470)
 81503660 pass_texture_clear               # work/assets/native/engine-frame.md: ClearTexture (SMAA edge / blend weights)
