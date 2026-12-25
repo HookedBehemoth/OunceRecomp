@@ -138,6 +138,7 @@ u32 ReadFile(u64* pOutRead, FileHandle handle, s64 offset, void* pBuffer, u64 si
 
 u32 WriteFile(FileHandle handle, s64 offset, const void* pBuffer, u64 size, const WriteOption&) {
     OpenedFile& file = s_Files.Get(handle.value);
+    if (IsLogging()) host::Log("fs: WriteFile(%s): %llu bytes at %lld", file.path, static_cast<unsigned long long>(size), static_cast<long long>(offset));
     if (offset < 0 || !IsBuffer(pBuffer, size)) return kResultOutOfRange;
     const s64 count = file.file.WriteAt(std::span(static_cast<const std::byte*>(pBuffer), size), static_cast<u64>(offset));
     if (count >= 0 && static_cast<u64>(count) == size) return 0;
@@ -154,12 +155,15 @@ u32 GetFileSize(s64* pOutSize, FileHandle handle) {
     return 0;
 }
 u32 SetFileSize(FileHandle handle, s64 size) {
+    OpenedFile& file = s_Files.Get(handle.value);
+    if (IsLogging()) host::Log("fs: SetFileSize(%s): %lld bytes", file.path, static_cast<long long>(size));
     if (size < 0) return kResultOutOfRange;
-    return s_Files.Get(handle.value).file.Resize(static_cast<u64>(size)) == host::Error::None ? 0 : kResultOutOfRange;
+    return file.file.Resize(static_cast<u64>(size)) == host::Error::None ? 0 : kResultOutOfRange;
 }
 
 u32 CreateFile(const char* pPath, s64 size) {
     Resolved resolved;
+    if (IsLogging()) host::Log("fs: CreateFile(%s): %lld bytes", GuestPath(pPath).GetText(), static_cast<long long>(size));
     if (size < 0) return kResultOutOfRange;
     if (!ResolveWritable(GuestPath(pPath), &resolved)) return kResultPathNotFound;
     MakeParents(resolved.path.text);
