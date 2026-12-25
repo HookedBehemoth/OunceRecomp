@@ -39,5 +39,7 @@ void stats(char* out, size_t cap);
 size_t queued();
 /// Jobs queued and running: 0 when the workers have nothing left to do
 size_t pending();
+/// Waits until there are none; false when some are left after the time
+bool wait_all(int64_t timeout_ns);
 
 }  // namespace hsd::work

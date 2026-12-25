@@ -84,7 +84,7 @@ libs/include/gsys/gsys_FrameTimer.h	4	0	1
 libs/include/gsys/gsys_GameLayer3D.h	1	38	0
 libs/include/gsys/gsys_GameScene.h	1	27	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
-libs/include/gsys/gsys_JobRecord.h	19	0	0
+libs/include/gsys/gsys_JobRecord.h	8	0	0
 libs/include/gsys/gsys_LensFlare.h	26	0	5
 libs/include/gsys/gsys_LightProbePoints.h	1	0	1
 libs/include/gsys/gsys_LightProbeStorage.h	14	0	0
@@ -363,7 +363,7 @@ libs/src/gsys/gsys_GBufferDraw.cpp	0	0	1
 libs/src/gsys/gsys_GBufferMerge.cpp	1	0	1
 libs/src/gsys/gsys_GpuDebug.cpp	21	0	0
 libs/src/gsys/gsys_HeightMap.cpp	5	0	0
-libs/src/gsys/gsys_JobRecord.cpp	37	0	0
+libs/src/gsys/gsys_JobRecord.cpp	20	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	4	0	56
 libs/src/gsys/gsys_LensFlare.cpp	33	0	5

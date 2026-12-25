@@ -377,6 +377,7 @@ void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
     *draws = *skipped = *pipelines = 0;
     hsd::stats(draws, skipped, pipelines);
 }
+int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_ns); }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
 void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { hsd::present(queue, t, crop); }
 int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }

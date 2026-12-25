@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -172,6 +173,11 @@ size_t queued() {
 size_t pending() {
     std::lock_guard lk(mu);
     return live[PW] + live[P0] + live[P1] + live[P2] + (size_t)running;
+}
+
+bool wait_all(int64_t timeout_ns) {
+    std::unique_lock lk(mu);
+    return cv_done.wait_for(lk, std::chrono::nanoseconds(timeout_ns), [] { return live[PW] + live[P0] + live[P1] + live[P2] + (size_t)running == 0; });
 }
 
 void stats(char* out, size_t cap) {

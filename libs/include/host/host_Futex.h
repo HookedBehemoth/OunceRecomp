@@ -24,6 +24,21 @@ bool FutexWaitUntil(std::atomic<uint32_t>* pWord, uint32_t expected, int64_t dea
 void FutexWake(std::atomic<uint32_t>* pWord, int count);
 void FutexWakeAll(std::atomic<uint32_t>* pWord);
 
+/// Test-only (ounce::HoldForLoads): a listener that makes the waits of the threads it follows in the system's place, so
+/// that it knows at every moment which of them sleep. It uses none of these waits itself
+struct WaitListener {
+    /// A wait as FutexWaitUntil, whose result *pIsWoken is; false: the calling thread is not followed, and waits as ever
+    bool (*Wait)(std::atomic<uint32_t>* pWord, uint32_t expected, int64_t deadlineNs, bool* pIsWoken);
+    /// Before each wake on the word. A thread that waits in Wait is woken by it alone
+    void (*Wake)(std::atomic<uint32_t>* pWord);
+    /// A sleep the game asked for, at `caller`; false as for Wait
+    bool (*Sleep)(int64_t ns, uint64_t caller);
+};
+/// One listener, for the process' life
+void SetWaitListener(const WaitListener* pListener);
+/// SleepNs, for a sleep that game code asked for: often between two looks at something
+void SleepForGame(int64_t ns, uint64_t caller);
+
 /// A word as a lock: 0 free, 1 held, 2 held and perhaps slept on. An uncontended lock or unlock is one atomic instruction,
 /// and an unlock makes a system call only when a thread may sleep
 void LockWordContended(std::atomic<uint32_t>* pWord);
