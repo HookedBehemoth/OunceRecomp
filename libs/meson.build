@@ -56,6 +56,7 @@ nn_sources = files(
     'src/fs/fs_File.cpp',
     'src/fs/fs_Mount.cpp',
     'src/fs/fs_Priority.cpp',
+    'src/fs/fs_SaveJournal.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
     'src/gfx/gfx_CommandList.cpp',
@@ -613,7 +614,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'hid', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,

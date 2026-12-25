@@ -1,12 +1,19 @@
 #pragma once
 
+#include <memory>
+#include <string>
+
+#include "fs_SaveJournal.h"
+#include "host/host_Clock.h"
 #include "host/host_File.h"
+#include "host/host_Log.h"
 #include "nn/types.h"
 
 /// The mounts, and what a path of the game's is on the PC
 namespace nn::fs::detail {
 
-constexpr u32 kResultPathNotFound = 0x202, kResultPathAlreadyExists = 0x402, kResultNotMounted = 0xCA02, kResultOutOfRange = 0x2EE202;
+constexpr u32 kResultPathNotFound = 0x202, kResultPathAlreadyExists = 0x402, kResultDirectoryNotEmpty = 0x1002, kResultNotMounted = 0xCA02,
+              kResultNotEnoughSpace = 0x3C02, kResultOutOfRange = 0x2EE202;
 
 /// A path on the PC. Longer than the 260 characters of Windows' MAX_PATH: a game folder may be deep
 struct HostPath {
@@ -26,7 +33,7 @@ public:
     /// What follows "<mount>:/"
     const char* GetRest() const { return m_pRest; }
     bool HasMount(const char* pName) const;
-    /// It names a mount, and stays below it: no "." or ".." part, no control character
+    /// It names a mount, and stays below it: no "." or ".." part, no control character, no '\'
     bool IsValid() const { return m_pRest != nullptr; }
 
 private:
@@ -36,21 +43,34 @@ private:
 };
 
 struct Resolved {
-    HostPath path;
-    bool isWritable = false;
+    HostPath path;   ///< in the RomFS
     bool isRom = false;   ///< a mod may have it, or entries of it
+    std::shared_ptr<SaveJournal> pJournal;   ///< a save folder's: it knows where `rest` is. Null: the mount is read-only
+    std::string rest;   ///< "a/b"
 };
 /// False: no such mount, or the path is not valid. A file of the RomFS that a mod has is the mod's
 bool Resolve(const GuestPath& path, Resolved* pOut);
-/// The same for what changes files: false too in a mount that is read-only
-bool ResolveWritable(const GuestPath& path, Resolved* pOut);
 
-/// Every folder above the path
-void MakeParents(const char* pPath);
-/// The SDK's result for a change of the game's files. What the PC refuses (a folder that cannot be written, a full disk) has no
-/// result of its own there, so the log says it
-u32 ToResult(host::Error error, const HostPath& path);
+/// The SDK's result for a change of the game's files, `pPath` for the log. What the PC refuses has no result of its own there, so
+/// the log says it: once in a row, as the game tries a save again without a pause
+u32 ToResult(host::Error error, const char* pPath);
 /// log.fs
 bool IsLogging();
+
+/// Reads something of a save. An error that does not say that it is not there must not look like no save, or the game puts a new
+/// one in its place: tried again for a moment, then the program ends. `read` returns a host::Error; NotFound is an answer
+template <typename F>
+host::Error ReadSave(const char* pPath, F&& read) {
+    constexpr int kTries = 10;
+    constexpr s64 kPauseNs = 100000000;
+    host::Error error;
+    for (int i = 0; i < kTries; ++i) {
+        if (i != 0) host::SleepNs(kPauseNs);
+        error = read();
+        if (error == host::Error::None || error == host::Error::NotFound) return error;
+        if (i == 0) host::Log("fs: %s cannot be read (%s)", pPath, host::GetErrorText(error));
+    }
+    host::Fatal("fs: %s cannot be read (%s). The program ends, so that no new save takes its place", pPath, host::GetErrorText(error));
+}
 
 }  // namespace nn::fs::detail

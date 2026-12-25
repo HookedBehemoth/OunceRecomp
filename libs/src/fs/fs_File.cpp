@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <utility>
 
@@ -34,6 +35,20 @@ using namespace detail;
 struct OpenedFile {
     host::File file;
     char path[0x302];   ///< the game's, for the log
+    std::shared_ptr<SaveJournal> pJournal;   ///< a save's
+    std::string rest;                        ///< its path there
+    bool isForWriting;
+    bool isStaged;   ///< `file` is the staged one: from the first change on
+
+    /// Before a change; what stays of the file as it is
+    host::Error Stage(u64 keptSize) {
+        if (isStaged) return host::Error::None;
+        host::Result<host::File> staged = pJournal->ChangeFile(rest, keptSize);
+        if (!staged) return staged.GetError();
+        file = std::move(*staged);
+        isStaged = true;
+        return host::Error::None;
+    }
 };
 constinit HandleTable<OpenedFile> s_Files;
 
@@ -97,7 +112,13 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     const u64 address = reinterpret_cast<u64>(pBuffer);
     texwatch_kernel_write(address, size, file.path);
     nvn_pool_file_read(address, size, 0);
-    const s64 count = file.file.ReadAt(std::span(static_cast<std::byte*>(pBuffer), size), static_cast<u64>(offset));
+    s64 count = 0;
+    const auto readAll = [&] {
+        count = file.file.ReadAt(std::span(static_cast<std::byte*>(pBuffer), size), static_cast<u64>(offset));
+        return count < 0 ? static_cast<host::Error>(count) : host::Error::None;
+    };
+    if (file.pJournal) ReadSave(file.path, readAll);
+    else if (const host::Error error = readAll(); error != host::Error::None) host::Log("fs: %s cannot be read: %s", file.path, host::GetErrorText(error));
     nvn_pool_file_read(address, size, 1);
     texwatch_kernel_write_done();
     const u64 read = count > 0 ? static_cast<u64>(count) : 0;
@@ -115,17 +136,40 @@ u32 OpenFile(FileHandle* pOutHandle, const char* pPath, int mode) {
         return kResultPathNotFound;
     }
     const bool isForWriting = (mode & (OpenMode_Write | OpenMode_AllowAppend)) != 0;
-    if (isForWriting && !resolved.isWritable) return kResultPathNotFound;
+    const std::shared_ptr<SaveJournal>& pJournal = resolved.pJournal;
+    if (isForWriting && !pJournal) return kResultPathNotFound;
     if (!isForWriting && FindInOverlay(path, &resolved.path)) host::Log("fs: OpenFile(%s): from the overlay", path.GetText());
-    host::Result<host::File> file = host::File::Open(resolved.path.text, isForWriting ? host::OpenMode::Read | host::OpenMode::Write : host::OpenMode::Read);
-    if (IsLogging()) host::Log("fs: OpenFile(%s)%s", path.GetText(), file ? "" : ": not found");
-    if (!file) return isForWriting ? ToResult(file.GetError(), resolved.path) : kResultPathNotFound;
-    OpenedFile* pFile = new OpenedFile{std::move(*file), {}};
+    host::Result<host::File> file = host::Error::NotFound;
+    if (pJournal) {
+        const host::Error error = ReadSave(path.GetText(), [&] {
+            std::string place;
+            host::Error why;
+            const host::PathKind::Type type = pJournal->Find(resolved.rest, &place, &why);
+            if (type == host::PathKind::Type::None) return why;
+            if (type == host::PathKind::Type::Folder) return host::Error::NotFound;
+            file = host::File::Open(place.c_str(), host::OpenMode::Read);
+            std::byte first[1];
+            const s64 count = file ? file->ReadAt(first, 0) : static_cast<s64>(file.GetError());
+            return count < 0 ? static_cast<host::Error>(count) : host::Error::None;
+        });
+        if (error != host::Error::None) file = error;
+    } else {
+        file = host::File::Open(resolved.path.text, host::OpenMode::Read);
+    }
+    if (IsLogging()) host::Log("fs: OpenFile(%s, mode %d)%s", path.GetText(), mode, file ? "" : ": not opened");
+    if (!file) return pJournal ? ToResult(file.GetError(), path.GetText()) : kResultPathNotFound;
+    OpenedFile* pFile = new OpenedFile{std::move(*file), {}, pJournal, resolved.rest, isForWriting, false};
+    if (isForWriting) pJournal->AddOpenFiles(1);
     std::snprintf(pFile->path, sizeof(pFile->path), "%s", path.GetText());
     pOutHandle->value = s_Files.Add(pFile);
     return 0;
 }
-void CloseFile(FileHandle handle) { s_Files.Delete(handle.value); }
+void CloseFile(FileHandle handle) {
+    OpenedFile& file = s_Files.Get(handle.value);
+    const std::shared_ptr<SaveJournal> pJournal = file.isForWriting ? file.pJournal : nullptr;
+    s_Files.Delete(handle.value);
+    if (pJournal) pJournal->AddOpenFiles(-1);
+}
 
 u32 ReadFile(FileHandle handle, s64 offset, void* pBuffer, u64 size) { return ReadAt(handle, offset, pBuffer, size) == size ? 0 : kResultOutOfRange; }
 u32 ReadFile(u64* pOutRead, FileHandle handle, s64 offset, void* pBuffer, u64 size) {
@@ -136,49 +180,65 @@ u32 ReadFile(u64* pOutRead, FileHandle handle, s64 offset, void* pBuffer, u64 si
     return ReadFile(pOutRead, handle, offset, pBuffer, size);
 }
 
-u32 WriteFile(FileHandle handle, s64 offset, const void* pBuffer, u64 size, const WriteOption&) {
+u32 WriteFile(FileHandle handle, s64 offset, const void* pBuffer, u64 size, const WriteOption& option) {
+    constexpr u32 kResultNoBuffer = 0x2F5E02, kResultBadOffset = 0x2F5A02, kResultNotForWriting = 0x307602;
     OpenedFile& file = s_Files.Get(handle.value);
     if (IsLogging()) host::Log("fs: WriteFile(%s): %llu bytes at %lld", file.path, static_cast<unsigned long long>(size), static_cast<long long>(offset));
-    if (offset < 0 || !IsBuffer(pBuffer, size)) return kResultOutOfRange;
-    const s64 count = file.file.WriteAt(std::span(static_cast<const std::byte*>(pBuffer), size), static_cast<u64>(offset));
-    if (count >= 0 && static_cast<u64>(count) == size) return 0;
-    host::Log("fs: %s: %llu bytes could not be written", file.path, static_cast<unsigned long long>(size));
-    return kResultOutOfRange;
+    if (size != 0) {
+        if (!IsBuffer(pBuffer, size)) return kResultNoBuffer;
+        if (offset < 0) return kResultBadOffset;
+        if (!file.isForWriting) return kResultNotForWriting;
+        if (const host::Error error = file.Stage(~u64{0}); error != host::Error::None) return ToResult(error, file.path);
+        const s64 count = file.file.WriteAt(std::span(static_cast<const std::byte*>(pBuffer), size), static_cast<u64>(offset));
+        if (count < 0) return ToResult(static_cast<host::Error>(count), file.path);
+        file.pJournal->NoteWrite();
+    }
+    return (option.flags & WriteOptionFlag_Flush) != 0 ? FlushFile(handle) : 0;
 }
 u32 FlushFile(FileHandle handle) {
-    s_Files.Get(handle.value).file.Flush();
-    return 0;
+    OpenedFile& file = s_Files.Get(handle.value);
+    return file.isStaged ? ToResult(file.file.Flush(), file.path) : 0;
 }
 u32 GetFileSize(s64* pOutSize, FileHandle handle) {
-    const s64 size = s_Files.Get(handle.value).file.GetSize();
+    OpenedFile& file = s_Files.Get(handle.value);
+    s64 size = file.file.GetSize();
+    if (size < 0 && file.pJournal) {
+        ReadSave(file.path, [&] {
+            size = file.file.GetSize();
+            return size < 0 ? static_cast<host::Error>(size) : host::Error::None;
+        });
+    }
     *pOutSize = size > 0 ? size : 0;
     return 0;
 }
 u32 SetFileSize(FileHandle handle, s64 size) {
     OpenedFile& file = s_Files.Get(handle.value);
     if (IsLogging()) host::Log("fs: SetFileSize(%s): %lld bytes", file.path, static_cast<long long>(size));
-    if (size < 0) return kResultOutOfRange;
-    return file.file.Resize(static_cast<u64>(size)) == host::Error::None ? 0 : kResultOutOfRange;
+    if (size < 0 || !file.isForWriting) return kResultOutOfRange;
+    if (const host::Error error = file.Stage(static_cast<u64>(size)); error != host::Error::None) return ToResult(error, file.path);
+    file.pJournal->NoteWrite();
+    return ToResult(file.file.Resize(static_cast<u64>(size)), file.path);
 }
 
 u32 CreateFile(const char* pPath, s64 size) {
+    const GuestPath path(pPath);
     Resolved resolved;
-    if (IsLogging()) host::Log("fs: CreateFile(%s): %lld bytes", GuestPath(pPath).GetText(), static_cast<long long>(size));
+    if (IsLogging()) host::Log("fs: CreateFile(%s): %lld bytes", path.GetText(), static_cast<long long>(size));
     if (size < 0) return kResultOutOfRange;
-    if (!ResolveWritable(GuestPath(pPath), &resolved)) return kResultPathNotFound;
-    MakeParents(resolved.path.text);
-    host::Result<host::File> file = host::File::Open(resolved.path.text, host::OpenMode::Write | host::OpenMode::Create | host::OpenMode::Exclusive);
-    if (!file) return ToResult(file.GetError(), resolved.path);
-    return file->Resize(static_cast<u64>(size)) == host::Error::None ? 0 : kResultOutOfRange;
+    if (!Resolve(path, &resolved) || !resolved.pJournal) return kResultPathNotFound;
+    return ToResult(resolved.pJournal->CreateFile(resolved.rest, static_cast<u64>(size)), path.GetText());
 }
 u32 DeleteFile(const char* pPath) {
+    const GuestPath path(pPath);
     Resolved resolved;
-    return ResolveWritable(GuestPath(pPath), &resolved) ? ToResult(host::RemoveFile(resolved.path.text), resolved.path) : kResultPathNotFound;
+    if (!Resolve(path, &resolved) || !resolved.pJournal) return kResultPathNotFound;
+    return ToResult(resolved.pJournal->DeleteFile(resolved.rest), path.GetText());
 }
 u32 RenameFile(const char* pPath, const char* pNewPath) {
+    const GuestPath path(pPath), newPath(pNewPath);
     Resolved from, to;
-    if (!ResolveWritable(GuestPath(pPath), &from) || !ResolveWritable(GuestPath(pNewPath), &to)) return kResultPathNotFound;
-    return ToResult(host::Rename(from.path.text, to.path.text, host::Replace::No), from.path);
+    if (!Resolve(path, &from) || !Resolve(newPath, &to) || !from.pJournal || from.pJournal != to.pJournal) return kResultPathNotFound;
+    return ToResult(from.pJournal->RenameFile(from.rest, to.rest), path.GetText());
 }
 
 }  // namespace nn::fs

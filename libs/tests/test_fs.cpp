@@ -64,7 +64,7 @@ void TestPaths() {
         NN_TEST_CHECK(Open(&file, pPath) == 0);
         CloseFile(file);
     }
-    for (const char* pPath : {"rom:/../secret", "rom:/UI/../UI/a.bin", "rom:/UI/./a.bin", "rom:/UI\n/a.bin", "other:/UI/a.bin", "ro:/UI/a.bin", "UI/a.bin", "", "rom:/none"}) {
+    for (const char* pPath : {"rom:/../secret", "rom:/UI/../UI/a.bin", "rom:/UI/./a.bin", "rom:/UI\n/a.bin", "rom:/UI\\a.bin", "other:/UI/a.bin", "ro:/UI/a.bin", "UI/a.bin", "", "rom:/none"}) {
         NN_TEST_CHECK(Open(&file, pPath) == kNotFound && !Exists(pPath));
     }
     NN_TEST_CHECK(Open(&file, nullptr) == kNotFound && Open(&file, ("rom:/" + std::string(0x400, 'a')).c_str()) == kNotFound);
@@ -77,7 +77,7 @@ void TestFiles() {
     NN_TEST_CHECK(CreateFile("save:/slot/progress.sav", 8) == 0 && CreateFile("save:/slot/progress.sav", 8) == kAlreadyExists);
     FileHandle file;
     NN_TEST_CHECK(Open(&file, "save:/slot/progress.sav", OpenMode_Read | OpenMode_Write) == 0);
-    const WriteOption& option = *reinterpret_cast<const WriteOption*>(&g_Announced);   // (not looked at)
+    const WriteOption option{0}, flushed{WriteOptionFlag_Flush};
     s64 size = -1;
     NN_TEST_CHECK(GetFileSize(&size, file) == 0 && size == 8);
     NN_TEST_CHECK(WriteFile(file, 4, "abcdefgh", 8, option) == 0 && GetFileSize(&size, file) == 0 && size == 12 && FlushFile(file) == 0);
@@ -92,7 +92,8 @@ void TestFiles() {
     void* pLow = reinterpret_cast<void*>(uintptr_t{0x100});
     void* pHigh = reinterpret_cast<void*>(~uintptr_t{0} - 4);
     NN_TEST_CHECK(ReadFile(&read, file, 0, pLow, 4) == 0 && read == 0 && ReadFile(file, 0, pHigh, 8) == kOutOfRange && ReadFile(file, -1, bytes.data(), 1) == kOutOfRange);
-    NN_TEST_CHECK(WriteFile(file, 0, pLow, 4, option) == kOutOfRange && WriteFile(file, 0, pHigh, 8, option) == kOutOfRange);
+    NN_TEST_CHECK(WriteFile(file, 0, pLow, 4, option) == 0x2F5E02 && WriteFile(file, 0, pHigh, 8, option) == 0x2F5E02 && WriteFile(file, -1, "x", 1, option) == 0x2F5A02);
+    NN_TEST_CHECK(WriteFile(file, 0, nullptr, 0, option) == 0 && WriteFile(file, 0, nullptr, 0, flushed) == 0 && WriteFile(file, 0, "abcd", 4, flushed) == 0);
     NN_TEST_CHECK(SetFileSize(file, 2) == 0 && GetFileSize(&size, file) == 0 && size == 2);
     CloseFile(file);
     const ChildEnd end = RunInChild([&] { CloseFile(file); });
@@ -118,12 +119,13 @@ void TestFolders() {
     // A link goes itself: what it points to stays
     Put(g_Folder + "/victim/keep.txt", "x");
     const std::string save = g_Folder + "/user/save/0123456789abcdef/00000000000000020000000000000001";
-    NN_TEST_CHECK(stdfs::is_directory(save + "/a"));
+    NN_TEST_CHECK(!stdfs::exists(save + "/a") && Commit("save") == 0 && stdfs::is_directory(save + "/a/b") && stdfs::exists(save + "/a/f4"));
+    NN_TEST_CHECK(CreateFile("save:/a/new", 7) == 0 && DeleteFile("save:/a/f0") == 0 && List("save:/a", 3, 3) == (Names{"b/", "f1", "f2", "f3", "f4", "new"}));
     stdfs::create_symlink(g_Folder + "/victim", save + "/a/link");
     stdfs::create_symlink(g_Folder + "/victim/keep.txt", save + "/a/b/file");
-    NN_TEST_CHECK(DeleteDirectoryRecursively("save:/none") == kNotFound && DeleteDirectoryRecursively("save:/a") == 0 && !Exists("save:/a") && Get(g_Folder + "/victim/keep.txt") == "x");
+    NN_TEST_CHECK(DeleteDirectoryRecursively("save:/none") == kNotFound && DeleteDirectoryRecursively("save:/a") == 0 && !Exists("save:/a") && !Exists("save:/a/f1") && Commit("save") == 0 && !stdfs::exists(save + "/a") && Get(g_Folder + "/victim/keep.txt") == "x");
     stdfs::create_symlink(g_Folder + "/victim", save + "/link");
-    NN_TEST_CHECK(DeleteDirectoryRecursively("save:/link") == 0 && !stdfs::is_symlink(save + "/link") && Get(g_Folder + "/victim/keep.txt") == "x");
+    NN_TEST_CHECK(DeleteDirectoryRecursively("save:/link") == 0 && Commit("save") == 0 && !stdfs::is_symlink(save + "/link") && Get(g_Folder + "/victim/keep.txt") == "x");
 }
 
 /// "UI/a.bin" is a mod's, "UI/mod.bin" and "OnlyMods/m.bin" only mods have
@@ -133,6 +135,11 @@ void TestMods() {
     u64 read;
     NN_TEST_CHECK(Open(&file, "rom:/Modded/x.bin") == 0 && ReadFile(&read, file, 0, text, 3) == 0 && std::strcmp(text, "mod") == 0);
     CloseFile(file);
+    DirectoryHandle folder;
+    DirectoryEntry entry;
+    s64 count = 0;
+    NN_TEST_CHECK(OpenDirectory(&folder, "rom:/Modded", 3) == 0 && ReadDirectory(&count, &entry, folder, 1) == 0 && count == 1);
+    CloseDirectory(folder);
     NN_TEST_CHECK(List("rom:/UI", 3, 1) == (Names{"a.bin", "mod.bin"}) && List("rom:/OnlyMods", 3, 8) == Names{"m.bin"});
     DirectoryEntryType type;
     NN_TEST_CHECK(GetEntryType(&type, "rom:/OnlyMods") == 0 && type == DirectoryEntryType_Directory);
@@ -157,36 +164,35 @@ void TestOverlay() {
     NN_TEST_CHECK(!missing.HasExited(0) && missing.HasSaid("is not a folder"));
 }
 
-/// A save folder that cannot be written: each change is refused, and the log says which
+/// A save folder that cannot be written: a commit is refused, and the log says why
 void TestReadOnlyFolder() {
     const std::string save = g_Folder + "/user/save/0123456789abcdef/00000000000000020000000000000001";
-    NN_TEST_CHECK(CreateFile("save:/kept", 4) == 0);
+    NN_TEST_CHECK(CreateFile("save:/kept", 4) == 0 && Commit("save") == 0);
     stdfs::permissions(save, stdfs::perms::owner_read | stdfs::perms::owner_exec);
-    const ChildEnd end = RunInChild([] {
-        const bool isRefused = CreateFile("save:/new", 4) == kNotFound && DeleteFile("save:/kept") == kNotFound && RenameFile("save:/kept", "save:/x") == kNotFound &&
-                               CreateDirectory("save:/folder") == kNotFound;
-        _exit(isRefused ? 0 : 1);
-    });
-    NN_TEST_CHECK(geteuid() == 0 || (end.HasExited(0) && end.HasSaid("/new cannot be changed (not allowed)") && end.HasSaid("/folder cannot be changed")));
+    NN_TEST_CHECK(CreateFile("save:/new", 4) == 0);
     // (tried again without a pause: said once)
-    const ChildEnd again = RunInChild([] {
-        for (int i = 0; i < 1000; ++i) CreateFile("save:/new", 4);
+    const ChildEnd end = RunInChild([] {
+        int refused = 0;
+        for (int i = 0; i < 1000; ++i) refused += Commit("save") == kNotFound;
+        _exit(refused == 1000 ? 0 : 1);
     });
-    const size_t first = again.said.find("cannot be changed");
-    NN_TEST_CHECK(geteuid() == 0 || (first != std::string::npos && again.said.find("cannot be changed", first + 1) == std::string::npos));
+    const size_t first = end.said.find("cannot be changed: not allowed");
+    NN_TEST_CHECK(geteuid() == 0 || (end.HasExited(0) && first != std::string::npos && end.said.find("cannot be changed", first + 1) == std::string::npos));
     // (from the start: the game would only wait for its save)
     const ChildEnd mounted = RunInChild([] { MountSaveData("other", {1, 2}); });
-    NN_TEST_CHECK(geteuid() == 0 || (!mounted.HasExited(0) && mounted.HasSaid("00000000000000020000000000000001 cannot be written")));
+    NN_TEST_CHECK(geteuid() == 0 || (!mounted.HasExited(0) && mounted.HasSaid("00000000000000020000000000000001 cannot be written: not allowed")));
     stdfs::permissions(save, stdfs::perms::owner_all);
-    NN_TEST_CHECK(DeleteFile("save:/kept") == 0 && MountSaveData("save", {1, 2}) == 0 && !stdfs::exists(save + "/.write_test"));
+    NN_TEST_CHECK(Commit("save") == 0 && stdfs::exists(save + "/new") && DeleteFile("save:/kept") == 0 && DeleteFile("save:/new") == 0 && Commit("save") == 0);
+    NN_TEST_CHECK(stdfs::is_empty(save + "/slot") == false && !stdfs::exists(save + "/kept"));
     // (a file where the folder has to be)
     Put(g_Folder + "/user/temp", "x");
-    NN_TEST_CHECK(MountTemporaryStorage("temp") != 0);
+    const ChildEnd temp = RunInChild([] { MountTemporaryStorage("temp"); });
+    NN_TEST_CHECK(!temp.HasExited(0) && temp.HasSaid("/user/temp/0123456789abcdef cannot be made"));
     stdfs::remove(g_Folder + "/user/temp");
 }
 
 void TestMounts() {
-    NN_TEST_CHECK(MountTemporaryStorage("temp") == 0 && CreateFile("temp:/t", 1) == 0 && stdfs::exists(g_Folder + "/user/temp/0123456789abcdef/t"));
+    NN_TEST_CHECK(MountTemporaryStorage("temp") == 0 && CreateFile("temp:/t", 1) == 0 && Commit("temp") == 0 && Commit("rom") == 0 && Commit("none") != 0 && stdfs::exists(g_Folder + "/user/temp/0123456789abcdef/t"));
     Unmount("temp");
     FileHandle file;
     NN_TEST_CHECK(Open(&file, "temp:/t") == kNotFound);
@@ -229,6 +235,7 @@ int main() {
     g_Folder = folder;
     const std::string rom = g_Folder + "/rom", user = g_Folder + "/user";
     Put(rom + "/UI/a.bin", "rom");
+    Put(rom + "/Modded/x.bin", "the game's own");
     Put(g_Folder + "/secret", "s");
     Put(g_Folder + "/mod/x.bin", "mod");
     hos_romfs_dir = rom.c_str(), hos_user_dir = user.c_str();

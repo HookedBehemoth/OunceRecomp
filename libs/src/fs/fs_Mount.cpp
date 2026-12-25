@@ -1,5 +1,6 @@
 #include "nn/fs/fs_Mount.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -7,6 +8,7 @@
 #include "fs_Paths.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
+#include "host/host_Process.h"
 #include "host/host_Settings.h"
 #include "ounce/ounce_SettingKeys.h"
 
@@ -21,11 +23,33 @@ namespace nn::fs {
 namespace {
 
 using detail::HostPath;
+using detail::SaveJournal;
+
+/// The path's own entry outlasts a power cut
+void FlushParent(const char* pPath) {
+    HostPath parent;
+    std::snprintf(parent.text, sizeof(parent.text), "%s", pPath);
+    if (char* pSlash = std::strrchr(parent.text, '/'); pSlash && pSlash != parent.text) *pSlash = 0, host::FlushFolder(parent.text);
+}
+/// Every folder above the path
+host::Error MakeParents(const char* pPath) {
+    HostPath parent;
+    std::snprintf(parent.text, sizeof(parent.text), "%s", pPath);
+    if (parent.text[0] == 0) return host::Error::Invalid;
+    for (char* pAt = parent.text + 1; (pAt = std::strchr(pAt, '/')) != nullptr; *pAt++ = '/') {
+        *pAt = 0;
+        const host::Error error = host::MakeFolder(parent.text);
+        if (error == host::Error::None) FlushParent(parent.text);
+        // (one above that cannot be made or read may be there all the same)
+        else if (error != host::Error::Exists && !host::GetPathKind(parent.text)) return error;
+    }
+    return host::Error::None;
+}
 
 class MountTable {
 public:
     /// The name's folder is replaced when it is mounted already. False: the table is full
-    bool Add(const char* pName, const char* pFolder, bool isWritable) {
+    bool Add(const char* pName, const char* pFolder, std::shared_ptr<SaveJournal> pJournal) {
         const host::ScopedWriteLock lock(m_Lock);
         Mount* pMount = Find([&](const Mount& mount) { return std::strcmp(mount.name, pName) == 0; });
         if (!pMount) {
@@ -34,21 +58,48 @@ public:
         }
         std::snprintf(pMount->name, sizeof(pMount->name), "%s", pName);
         std::snprintf(pMount->folder.text, sizeof(pMount->folder.text), "%s", pFolder);
-        pMount->isWritable = isWritable;
+        pMount->pJournal = std::move(pJournal);
         return true;
     }
     void Remove(const char* pName) {
         const host::ScopedWriteLock lock(m_Lock);
-        if (Mount* pMount = Find([&](const Mount& mount) { return std::strcmp(mount.name, pName) == 0; })) *pMount = m_Mounts[--m_Count];
+        Mount* pMount = Find([&](const Mount& mount) { return std::strcmp(mount.name, pName) == 0; });
+        if (!pMount) return;
+        *pMount = m_Mounts[--m_Count];
+        m_Mounts[m_Count].pJournal = nullptr;
     }
     bool Resolve(const detail::GuestPath& path, detail::Resolved* pOut) {
         const host::ScopedReadLock lock(m_Lock);
         const Mount* pMount = Find([&](const Mount& mount) { return path.HasMount(mount.name); });
         if (!pMount) return false;
-        pOut->isWritable = pMount->isWritable;
-        pOut->isRom = !pMount->isWritable;
-        if (pOut->isRom && hos_mods_romfs(path.GetRest(), pOut->path.text, sizeof(pOut->path.text)) != 0) return true;
+        pOut->pJournal = pMount->pJournal;
+        pOut->isRom = !pMount->pJournal;
+        if (pOut->pJournal) {
+            for (const char* pPart = path.GetRest(); *pPart != 0; pPart += std::strspn(pPart, "/")) {
+                const size_t length = std::strcspn(pPart, "/");
+                pOut->rest.append(pOut->rest.empty() ? "" : "/").append(pPart, length);
+                pPart += length;
+            }
+            return true;
+        }
+        if (hos_mods_romfs(path.GetRest(), pOut->path.text, sizeof(pOut->path.text)) != 0) return true;
         return pOut->path.Set(pMount->folder.text, path.GetRest());
+    }
+    /// Null: no such mount, or a read-only one
+    std::shared_ptr<SaveJournal> GetJournal(const char* pName, bool* pIsMounted) {
+        const host::ScopedReadLock lock(m_Lock);
+        const Mount* pMount = Find([&](const Mount& mount) { return std::strcmp(mount.name, pName) == 0; });
+        *pIsMounted = pMount != nullptr;
+        return pMount ? pMount->pJournal : nullptr;
+    }
+    /// When a save last changed that is not committed; 0: there is none
+    s64 GetChangedNs() {
+        const host::ScopedReadLock lock(m_Lock);
+        s64 last = 0;
+        for (int i = 0; i < m_Count; ++i) {
+            if (m_Mounts[i].pJournal) last = std::max(last, m_Mounts[i].pJournal->GetChangedNs());
+        }
+        return last;
     }
 
 private:
@@ -57,7 +108,7 @@ private:
     struct Mount {
         char name[32];
         HostPath folder;
-        bool isWritable;
+        std::shared_ptr<SaveJournal> pJournal;   ///< null: read-only
     };
     template <typename F>
     Mount* Find(F&& isWanted) {
@@ -71,11 +122,14 @@ private:
     Mount m_Mounts[kCapacity]{};
     int m_Count = 0;
 };
-constinit MountTable s_Mounts;
+MountTable& GetMounts() {
+    static MountTable& s_Mounts = *new MountTable;   // (the process ends without destructors)
+    return s_Mounts;
+}
 
-u32 Mount(const char* pName, const char* pFolder, bool isWritable) {
+u32 Mount(const char* pName, const char* pFolder, std::shared_ptr<SaveJournal> pJournal) {
     const char* pMountName = pName ? pName : "";
-    if (!s_Mounts.Add(pMountName, pFolder, isWritable)) {
+    if (!GetMounts().Add(pMountName, pFolder, std::move(pJournal))) {
         host::Log("fs: %s: not mounted (too many mounts already)", pMountName);
         return detail::kResultNotMounted;
     }
@@ -83,13 +137,41 @@ u32 Mount(const char* pName, const char* pFolder, bool isWritable) {
     return 0;
 }
 
-/// Whether something can be made in the folder: a folder is, and removed again
-bool IsWritable(const HostPath& folder) {
+/// Whether something can be made in the folder: Access, NoSpace, or what else is wrong
+host::Error TryFolder(const char* pFolder) {
+    constexpr int kTries = 5;
+    constexpr s64 kPauseNs = 100000000;   // (Windows: a virus scanner holds a new folder for a moment)
+    char name[48];
+    std::snprintf(name, sizeof(name), ".write_test.%u", host::GetProcessId());
     HostPath probe;
-    if (!probe.Set(folder.text, ".write_test")) return false;
-    const host::Error error = host::MakeFolder(probe.text);
-    if (error != host::Error::None && error != host::Error::Exists) return false;
-    return host::RemoveFolder(probe.text) == host::Error::None;
+    if (!probe.Set(pFolder, name)) return host::Error::Invalid;
+    // (those of processes that were killed here; only empty folders go)
+    if (host::Result<host::Folder> folder = host::Folder::Open(pFolder)) {
+        HostPath left;
+        for (host::FolderEntry entry; folder->Next(&entry);) {
+            if (std::strncmp(entry.name, name, std::strlen(".write_test.")) == 0 && left.Set(pFolder, entry.name)) host::RemoveFolder(left.text);
+        }
+    }
+    host::Error error;
+    for (int i = 0; i < kTries; ++i) {
+        if (i != 0) host::SleepNs(kPauseNs);
+        error = host::MakeFolder(probe.text);
+        host::RemoveFolder(probe.text);
+        if (error == host::Error::None || error == host::Error::Exists) return host::Error::None;
+    }
+    return error;
+}
+
+/// The process ends while a save is under way: until its commit
+void WaitForSave() {
+    constexpr s64 kMostNs = 5000000000, kQuietNs = 1000000000, kPauseNs = 5000000;
+    const s64 start = host::NowNs();
+    for (s64 changed; (changed = GetMounts().GetChangedNs()) != 0; host::SleepNs(kPauseNs)) {
+        const s64 now = host::NowNs();
+        if (now - changed < kQuietNs && now - start < kMostNs) continue;
+        host::Log("fs: the game has not committed its last changes of a save for %.1f s: the program ends without them", static_cast<f64>(now - changed) / 1e9);
+        return;
+    }
 }
 
 /// Refused changes: a path is said once in a row, as the game tries a save again without a pause
@@ -102,16 +184,25 @@ bool IsNewRefusal(const char* pPath) {
 
 u32 MountUserFolder(const char* pName, const char* pSubfolder) {
     HostPath folder;
-    if (!folder.Set(hos_user_dir, pSubfolder)) return detail::kResultNotMounted;
-    detail::MakeParents(folder.text);
-    host::MakeFolder(folder.text);
-    if (host::GetPathKind(folder.text).type != host::PathKind::Type::Folder) {
-        host::Log("fs: %s cannot be made: nothing of %s: is kept", folder.text, pName);
-        return detail::kResultNotMounted;
-    }
+    if (!folder.Set(hos_user_dir, pSubfolder)) host::Fatal("fs: the path of the save folder is too long: %s/%s", hos_user_dir, pSubfolder);
     // (the game would wait for its first save for ever)
-    if (!IsWritable(folder)) host::Fatal("fs: the folder %s cannot be written: the game does not run without it", folder.text);
-    return Mount(pName, folder.text, true);
+    host::Error error = MakeParents(folder.text);
+    if (error == host::Error::None) error = host::MakeFolder(folder.text);
+    if (error == host::Error::None) FlushParent(folder.text);
+    if (error == host::Error::Exists && host::GetPathKind(folder.text).type == host::PathKind::Type::Folder) error = host::Error::None;
+    if (error != host::Error::None) host::Fatal("fs: the save folder %s cannot be made: %s", folder.text, host::GetErrorText(error));
+    error = TryFolder(folder.text);
+    if (error == host::Error::Access) host::Fatal("fs: the save folder %s cannot be written: %s", folder.text, host::GetErrorText(error));
+    if (error != host::Error::None) host::Log("fs: %s: nothing can be saved now (%s)", folder.text, host::GetErrorText(error));
+
+    GetMounts().Remove(pName ? pName : "");   // (its lock goes first)
+    auto pJournal = std::make_shared<SaveJournal>(folder.text);
+    // (without room there is nothing to finish either, unless there is a staging folder)
+    if (error == host::Error::None || host::GetPathKind(pJournal->GetStagingFolder().c_str())) {
+        detail::ReadSave(pJournal->GetStagingFolder().c_str(), [&] { return pJournal->Open(); });
+    }
+    host::SetBeforeExit(WaitForSave);
+    return Mount(pName, folder.text, std::move(pJournal));
 }
 
 using Hex = unsigned long long;
@@ -134,7 +225,7 @@ detail::GuestPath::GuestPath(const char* pPath) {
         const size_t partLength = std::strcspn(pPart, "/");
         if ((partLength == 1 && pPart[0] == '.') || (partLength == 2 && pPart[0] == '.' && pPart[1] == '.')) return;
         for (size_t i = 0; i < partLength; ++i) {
-            if (static_cast<unsigned char>(pPart[i]) < 0x20) return;
+            if (static_cast<unsigned char>(pPart[i]) < 0x20 || pPart[i] == '\\') return;   // ('\\' parts a path on Windows)
         }
         pPart += partLength;
     }
@@ -144,30 +235,18 @@ bool detail::GuestPath::HasMount(const char* pName) const {
     return std::strlen(pName) == m_MountLength && std::strncmp(pName, m_Text, m_MountLength) == 0;
 }
 
-bool detail::Resolve(const GuestPath& path, Resolved* pOut) { return path.IsValid() && s_Mounts.Resolve(path, pOut); }
-bool detail::ResolveWritable(const GuestPath& path, Resolved* pOut) { return Resolve(path, pOut) && pOut->isWritable; }
+bool detail::Resolve(const GuestPath& path, Resolved* pOut) { return path.IsValid() && GetMounts().Resolve(path, pOut); }
 
-void detail::MakeParents(const char* pPath) {
-    HostPath parent;
-    std::snprintf(parent.text, sizeof(parent.text), "%s", pPath);
-    if (parent.text[0] == 0) return;
-    for (char* pAt = parent.text + 1; (pAt = std::strchr(pAt, '/')) != nullptr; *pAt++ = '/') {
-        *pAt = 0;
-        host::MakeFolder(parent.text);
-    }
-}
-
-u32 detail::ToResult(host::Error error, const HostPath& path) {
+u32 detail::ToResult(host::Error error, const char* pPath) {
     switch (error) {
     case host::Error::None: return 0;
     case host::Error::Exists: return kResultPathAlreadyExists;
     case host::Error::NotFound: return kResultPathNotFound;
+    case host::Error::NotEmpty: return kResultDirectoryNotEmpty;
     default: break;
     }
-    if (IsNewRefusal(path.text)) {
-        host::Log("fs: %s cannot be changed (%s)", path.text, error == host::Error::Access ? "not allowed" : "the PC's file system refused it");
-    }
-    return kResultPathNotFound;
+    if (IsNewRefusal(pPath)) host::Log("fs: %s cannot be changed: %s", pPath, host::GetErrorText(error));
+    return error == host::Error::NoSpace ? kResultNotEnoughSpace : kResultPathNotFound;
 }
 
 bool detail::IsLogging() { return host::GetSettings().Get(ounce::setting::LOG_FS); }
@@ -178,7 +257,7 @@ u32 QueryMountRomCacheSize(u64* pOutSize) {
 }
 u32 MountRom(const char* pName) {
     if (!hos_romfs_dir) host::Fatal("fs: MountRom but no RomFS folder given (--romfs)");
-    return Mount(pName, hos_romfs_dir, false);
+    return Mount(pName, hos_romfs_dir, nullptr);
 }
 u32 MountRom(const char* pName, void*, u64) { return MountRom(pName); }
 
@@ -192,6 +271,24 @@ u32 MountTemporaryStorage(const char* pName) {
     std::snprintf(folder, sizeof(folder), "temp/%016llx", static_cast<Hex>(hos_program_id));
     return MountUserFolder(pName, folder);
 }
-void Unmount(const char* pName) { s_Mounts.Remove(pName ? pName : ""); }
+void Unmount(const char* pName) { GetMounts().Remove(pName ? pName : ""); }
+
+u32 Commit(const char* pName) {
+    constexpr u32 kResultWriteModeFileNotClosed = 0x327202;
+    const char* pMountName = pName ? pName : "";
+    bool isMounted;
+    const std::shared_ptr<SaveJournal> pJournal = GetMounts().GetJournal(pMountName, &isMounted);
+    if (detail::IsLogging()) host::Log("fs: Commit(%s)%s", pMountName, !pJournal ? ": nothing to commit" : pJournal->GetChangedNs() == 0 ? ": no changes" : "");
+    if (!isMounted) return detail::kResultNotMounted;
+    if (!pJournal) return 0;
+    if (pJournal->HasOpenFiles()) return kResultWriteModeFileNotClosed;
+    return detail::ToResult(pJournal->Commit(), pMountName);
+}
 
 }  // namespace nn::fs
+
+/// (hos_main.c) Whether saves can be kept in the folder, which is there
+extern "C" int hos_folder_takes_files(const char* pFolder) {
+    const host::Error error = nn::fs::TryFolder(pFolder);
+    return error == host::Error::None || error == host::Error::NoSpace;
+}

@@ -22,6 +22,8 @@ GUEST_REPLACE_SDK() u32 MountSaveData(const char* pName, const account::Uid& uid
 /// <user>/temp/<program id>
 GUEST_REPLACE_SDK() u32 MountTemporaryStorage(const char* pName);
 GUEST_REPLACE_SDK() void Unmount(const char* pName);
-GUEST_ANSWER_SDK(0, "success: the host's files need no commit") u32 Commit(const char* pName);
+/// What the game changed in a save mount counts from here on, all of it (libs/src/fs/fs_SaveJournal.h). An error while a file is
+/// open for writing
+GUEST_REPLACE_SDK() u32 Commit(const char* pName);
 
 }  // namespace nn::fs

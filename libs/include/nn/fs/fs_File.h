@@ -9,7 +9,10 @@ struct FileHandle {
     u64 value;
 };
 struct ReadOption;
-struct WriteOption;
+struct WriteOption {
+    int flags;   ///< WriteOptionFlag_*
+};
+enum : int { WriteOptionFlag_Flush = 1 };
 
 enum OpenMode : int {
     OpenMode_Read = 1,
