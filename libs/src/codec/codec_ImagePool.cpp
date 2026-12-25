@@ -38,8 +38,8 @@ ImagePool::ImagePool(int width, int height, int count, bool isNv12, u8* pMemory,
         for (usize i = 0; i < pixels * static_cast<usize>(count); ++i) std::memcpy(m_Rgba.Get() + i * 4, kBlack, 4);
     }
     if (host::GetSettings().Get(ounce::setting::LOG_VIDEO)) {
-        host::Log("video: image pool %p: %dx%d%s, %d images, memory %p+%#lx", static_cast<const void*>(this), width, height, isNv12 ? " NV12" : "", count,
-                  static_cast<const void*>(pMemory), memorySize);
+        host::Log("video: image pool %p: %dx%d%s, %d images, memory %p+%#llx", static_cast<const void*>(this), width, height, isNv12 ? " NV12" : "", count,
+                  static_cast<const void*>(pMemory), static_cast<unsigned long long>(memorySize));
     }
 }
 

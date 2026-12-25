@@ -15,16 +15,18 @@ namespace {
 constexpr u32 kResultOutOfMemory = 0x1A01, kResultKernelOutOfMemory = 0xCA01;
 constexpr u64 kBlockSize = 0x200000, kRegionAlignment = 0x10000, kPageSize = 0x1000;
 
+using Hex = unsigned long long;
+
 }  // namespace
 
 u32 SetMemoryHeapSize(u64 size) {
     guest::TraceCall("SetMemoryHeapSize", size);
     guest::Memory& memory = guest::GetMemory();
     if (!memory.ResizeHeap(size)) {
-        host::Log("SetMemoryHeapSize(%#lx): exceeds heap capacity %#lx", size, memory.GetHeapCapacity());
+        host::Log("SetMemoryHeapSize(%#llx): exceeds heap capacity %#llx", Hex{size}, Hex{memory.GetHeapCapacity()});
         return kResultKernelOutOfMemory;
     }
-    host::Log("heap: %lu MB at %#lx", size >> 20, memory.GetHeap().base);
+    host::Log("heap: %llu MB at %#llx", Hex{size >> 20}, Hex{memory.GetHeap().base});
     return 0;
 }
 
@@ -33,7 +35,7 @@ u32 AllocateMemoryBlock(u64* pOutAddress, u64 size) {
     const u64 rounded = nn::util::AlignUp(size, kBlockSize);
     const u64 address = guest::GetMemory().AllocateHeapBlock(rounded);
     if (address == 0) {
-        host::Log("AllocateMemoryBlock(%#lx): heap exhausted", rounded);
+        host::Log("AllocateMemoryBlock(%#llx): heap exhausted", Hex{rounded});
         return kResultOutOfMemory;
     }
     *pOutAddress = address;
