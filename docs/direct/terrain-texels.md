@@ -19,7 +19,7 @@ manager. Each file holds the tile's GPU texels in the console's block-linear lay
    gets a new texture over the memory it still has, with no load: its image takes the memory's bytes only when it holds
    nothing, because a normal map the GPU drew is in the image alone (its memory is zero, and zeros over it turn the ground
    black).
-3. When the stream's heap is compacted, `CopyMovedBytes` moves the memory and tells the back end (`hsd::storage_moved`),
+3. When the stream's heap is compacted, `CopyMovedBytes` moves the memory and tells the back end (`vk::MoveStorage`),
    which copies the images over the old place into images at the new one. `tera::OnTextureMoved` then makes a new texture
    there, which finds its image filled, whether the texels came from the file or were drawn.
 

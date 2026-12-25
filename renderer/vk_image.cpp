@@ -718,8 +718,22 @@ void copy_content(const Image& from, Image& to) {
 }
 }  // namespace
 
-void storage_moved(uint64_t to, uint64_t from, uint64_t size) {
+}  // namespace hsd
+
+void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
+    using namespace hsd;
     if (!to || !from || !size || assets_heap_holds(from) || assets_heap_holds(to)) return;
+    if (from < to + size && to < from + size) {
+        // (a compaction goes through its work area, a pool of its own: into it, then out to the freed place. The images at
+        // the new place go before the old place's are copied, which an overlap would lose)
+        strict_event("texture storage moved onto itself", "%#llx <- %#llx, %llu bytes", (unsigned long long)to,
+                     (unsigned long long)from, (unsigned long long)size);
+        return;
+    }
+    // (No list that is recorded and not sent draws into the old place, so a copy sent now is after the drawing: only the
+    // polish draws into a tile, its block is locked from the load until three frames after the drawing was recorded (the
+    // polish answers 3, which f_8078bc00 counts down before it unlocks), and a compaction moves no locked block. A list
+    // not sent that reads the old place reads its old image, which stays for eight presents.)
     std::unique_lock lk(images_mu);
     st_storage_moves.fetch_add(1, std::memory_order_relaxed);
     drop_held_over(to, to + size);   // (that storage is another's now)
@@ -748,6 +762,8 @@ void storage_moved(uint64_t to, uint64_t from, uint64_t size) {
         st_moved_images.fetch_add(1, std::memory_order_relaxed);
     }
 }
+
+namespace hsd {
 
 VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
     if (!im || !im->asset) return g;

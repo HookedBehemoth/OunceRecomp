@@ -24,7 +24,9 @@ enum class TileEvent {
     Kept,     // a new texture over memory that was there before: the tile was moved, or taken back after its release
 };
 /// A file's texels were written into a tile's memory (pTile: its data, by address alone): until the tile's next texture is
-/// made, which takes the mark
+/// made, which takes the mark. A mark left by a tile that went before it had a texture is harmless to another tile whose data
+/// comes to the same address: a tile's first texture takes any mark, and one without a file's texels hands nothing over
+/// then (its load flags say so until the polish draws into it, which needs that first texture)
 void MarkTileWritten(const tera::ResourceData* pTile);
 /// Whether they were since the tile's last texture; the mark goes
 bool TakeTileWritten(const tera::ResourceData* pTile);

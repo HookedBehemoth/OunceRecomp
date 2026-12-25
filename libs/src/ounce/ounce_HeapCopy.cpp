@@ -106,7 +106,7 @@ void CopyMovedBytes(u64 to, u64 from, u64 size) {
     if (size == 0) return;
     // DEVIATION(texture-storage-handed-over)
     OUNCE_DEVIATION(texture-storage-handed-over);
-    hsd::storage_moved(nvn_cpu_to_gpu(to), nvn_cpu_to_gpu(from), size);
+    vk::MoveStorage(nvn_cpu_to_gpu(to), nvn_cpu_to_gpu(from), size);
     ++s_Blocks;
     s_Bytes += static_cast<s64>(size);
     auto* pTo = reinterpret_cast<u8*>(to);
