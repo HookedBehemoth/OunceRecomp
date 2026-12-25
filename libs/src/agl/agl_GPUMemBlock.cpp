@@ -340,6 +340,13 @@ void GPUMemBlockBase::CreateVirtualPool(u64 size, void* pHeap, u32 attributes, c
     m_Flags = m_Flags | Flag::OwnsPool;
 }
 
+void GPUMemBlockBase::AttachPoolTo(nn::gfx::MemoryPool& view) const {
+    if (view.IsInitialized()) view.ClearInitialized();
+    detail::MemoryPool* pPool = m_pMemoryPool;
+    void* pBase = pPool != nullptr && pPool->GetHeap() != nullptr ? pPool->GetHeap()->GetStorage() : m_pMemory;
+    view.Attach(pPool->GetNvnMemoryPool(), pBase);
+}
+
 // agl_res_memory_pool_create
 void ResourceHeapMemory::CreatePool() {
     constexpr u32 kPoolAttributes = nn::util::ToUnderlying(detail::MemoryAttribute::CpuCached);
@@ -347,11 +354,7 @@ void ResourceHeapMemory::CreatePool() {
     std::memset(poolPlace, 0, sizeof(poolPlace));
     // (never bound: the host reads it alone)
     block.CreateOwnPool(size, reinterpret_cast<u8*>(start), poolPlace, kPoolAttributes, {nn::gfx::PoolRole::Host, "agl_res_memory_pool_create"});
-    // the nn::gfx view of the agl pool (agl_memory_pool_bind_context, inlined)
-    if (gfxPool.IsInitialized()) gfxPool.ClearInitialized();
-    detail::MemoryPool* pPool = block.GetMemoryPool();
-    void* pBase = pPool != nullptr && pPool->GetHeap() != nullptr ? pPool->GetHeap()->GetStorage() : block.GetMemory();
-    gfxPool.Attach(pPool->GetNvnMemoryPool(), pBase);
+    block.AttachPoolTo(gfxPool);
     // (bit 1 of the flags: the block's Flag::HasPool, inverted)
     flags = static_cast<Flag>((((nn::util::ToUnderlying(block.GetFlags()) >> 2) & nn::util::ToUnderlying(Flag::NoPool)) | (nn::util::ToUnderlying(flags) & ~nn::util::ToUnderlying(Flag::NoPool))) ^ nn::util::ToUnderlying(Flag::NoPool));
     // (its answer dropped)

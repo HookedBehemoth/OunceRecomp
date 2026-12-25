@@ -152,6 +152,11 @@ namespace {
 // How long the removal sleeps between its tries of the drop lock: a 60th of a second (the game's constant)
 constexpr f32 kDropLockSleep = 1.0f / 60.0f;
 
+// Whether the mover compacts the heap now (the heap an agl::CompactibleHeap)
+bool IsCompacted(const agl::HeapMover& mover, const StreamHeap* heap) {
+    return reinterpret_cast<const StreamHeap*>(mover.pHeap) == heap;
+}
+
 // The share of the timing's span, at most 1
 f64 ClampShare(f64 share) { return share > 1.0 ? 1.0 : share; }
 
@@ -202,8 +207,8 @@ bool StreamManager::RemoveHeaps(StreamHeaps* group) {
     }
 
     nn::os::LockMutex(&heap_mutex);
-    if ((compaction_cpu != nullptr && group->cpu == compaction_cpu->heap) ||
-        (compaction_gpu != nullptr && group->gpu == compaction_gpu->heap)) {
+    if ((compaction_cpu != nullptr && IsCompacted(*compaction_cpu, group->cpu)) ||
+        (compaction_gpu != nullptr && IsCompacted(*compaction_gpu, group->gpu))) {
         DrainCompaction();
     }
     DropTexturesOf(group);

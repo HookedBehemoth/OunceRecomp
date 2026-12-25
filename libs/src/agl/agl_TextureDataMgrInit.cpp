@@ -67,7 +67,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     // the heap's memory: the heap, the compaction's work area after it, then the heap's records
     const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount, CompactibleHeap::Mode::Texture, true);
     auto* pMover = static_cast<HeapMover*>(AllocateObject(sizeof(HeapMover), pManagerHeap, HeapAlignment));
-    ConstructHeapMover(*pMover, pManagerHeap, arg.compactionJobs);
+    pMover->Construct(pManagerHeap, arg.compactionJobs);
     this->pMover = pMover;
     const u64 page = GetPoolPageSize();
     auto* pMemory = static_cast<u8*>(AllocateObject(arg.heapSize + arg.compactionSize + recordAreaSize + page, pManagerHeap, PoolMemoryAlignment));
@@ -81,7 +81,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     auto* pPlace = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<u64>(pMemory) + poolSize, 8));
     pHeap = CompactibleHeap::Create(&pHeapName, pPlace, recordAreaSize, pool.base, arg.heapSize, CompactibleHeap::Mode::Texture, pMover,
                                     pool.IsGpuOnly());
-    SetHeapMoverWork(*pMover, pool.base + arg.heapSize, arg.compactionSize);
+    pMover->SetWork(pool.base + arg.heapSize, arg.compactionSize);
 
     const sead::SafeString unitHeapName("aglTextureDataMgr::Unit");
     pUnitHeap = sead::CreateExpHeap(static_cast<u64>(arg.textureCount) * UnitSize, unitHeapName, pManagerHeap, HeapAlignment, 1, true);
@@ -154,7 +154,7 @@ void TextureDataMgr::Shutdown() {
         pHeap->Finalize();
         pHeap = nullptr;
         if (this->pMover != nullptr) {
-            DestroyHeapMover(*this->pMover);
+            this->pMover->Destruct();
             DeleteObject(this->pMover, sizeof(HeapMover));
         }
         this->pMover = nullptr;

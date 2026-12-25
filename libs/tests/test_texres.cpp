@@ -107,9 +107,6 @@ void ConstructPoolContext(TexturePoolContext&) {}
 void InitializePoolContext(TexturePoolContext&, u64, void*, const nn::gfx::PoolMaker&) {}
 void FinalizePoolContext(TexturePoolContext&) {}
 void DestroyPoolContext(TexturePoolContext&) {}
-void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
-void SetHeapMoverWork(HeapMover&, u64, u64) {}
-void DestroyHeapMover(HeapMover&) {}
 void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
 void DeleteObject(void*, u64) {}
 const void* GetCompactionThreadFunction() { return nullptr; }
@@ -132,6 +129,16 @@ void Heap::Free(void* pMemory) {
 }
 void Heap::Destroy() {}
 u64 Heap::Adjust() { return 0; }
+// (no heap manager: detail::AllocHeapMemory asks AlignedAlloc)
+extern HeapMgr* const s_pHeapMgr;
+HeapMgr* const s_pHeapMgr = nullptr;
+void* AlignedAlloc(s64 alignment, usize size) { return Allocate(size, static_cast<s32>(alignment)); }
+void AllocPtrArrayBuffer(PtrArray<void>* pArray, s32 count, Heap*, s32 alignment) {
+    pArray->setBuffer(count, static_cast<void**>(Allocate(static_cast<u64>(count) * sizeof(void*), alignment)));
+}
+void FreeOnHeap(void* pMemory, Heap*) {
+    if (g_Allocated.erase(pMemory) != 0) std::free(pMemory);
+}
 bool Thread::SendMessage(s64, MessageQueue::BlockType) {
     ++g_Messages;
     return true;
@@ -362,25 +369,11 @@ void TestCompaction() {
     constexpr agl::CompactibleHeap::Search BySize = agl::CompactibleHeap::Search::BySize;
     alignas(0x1000) static u8 s_Memory[Size + WorkSize];
     static TestHeapArea s_Area;
-    static agl::HeapMoveJob s_Jobs[4];
-    static agl::HeapMoveRecord s_Records[4];
-    static agl::HeapMoveRecord* s_RecordPtrs[4];
-    static void* s_SortPtrs[4];
     agl::CompactibleHeap& heap = s_Area.Make(reinterpret_cast<u64>(s_Memory), Size, 8, true);
     agl::HeapMover& mover = s_Area.mover;
-    std::memset(static_cast<void*>(s_Jobs), 0, sizeof(s_Jobs));
-    for (agl::HeapMoveJob& job : s_Jobs) nn::os::InitializeMutex(&job.mutex, false, 0);
-    mover.pJobs = s_Jobs;
-    mover.jobCapacity = 4;
-    mover.sortBuffer.setBuffer(4, s_SortPtrs);
-    mover.records.setBuffer(4, s_RecordPtrs);
-    mover.pFreeRecords = nullptr;
-    for (agl::HeapMoveRecord& record : s_Records) {
-        *reinterpret_cast<agl::HeapMoveRecord**>(&record) = mover.pFreeRecords;
-        mover.pFreeRecords = &record;
-    }
-    mover.workAddress = reinterpret_cast<u64>(s_Memory) + Size;
-    mover.workSize = WorkSize;
+    mover.Construct(nullptr, 4);
+    NN_TEST_CHECK(mover.jobCapacity == 4 && mover.jobCount == 0 && mover.records.mPtrNum == 0 && mover.records.mPtrNumMax == 4 && mover.pFreeRecords == mover.pRecordStorage);
+    mover.SetWork(reinterpret_cast<u64>(s_Memory) + Size, WorkSize);
     heap.GetCompaction()->state = agl::HeapCompaction::State::Idle;
     // three blocks, the middle one freed: the last one's bytes (a written page, then zeros) move down into its room
     const u64 a = heap.Allocate(0x1000, 0x1000, Header, BySize, false);
@@ -408,6 +401,8 @@ void TestCompaction() {
     // the largest free parts, by size
     u64 usable = 0;
     NN_TEST_CHECK(heap.FindFree(1, &usable, 0) != nullptr && usable == heap.GetFreeSize() && heap.FindFree(1, nullptr, 1) == nullptr);
+    mover.Destruct();
+    NN_TEST_CHECK(mover.pJobs == nullptr && mover.jobCapacity == 0 && mover.records.mPtrs == nullptr && mover.pRecordStorage == nullptr);
 }
 
 void TestHeap() {

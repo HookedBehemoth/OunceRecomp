@@ -9,6 +9,7 @@ code	agl	2
 code	engine	2
 code	game	1
 code	gsys	2
+code	mem	2
 code	sead	1
 code	vfx	7
 code_unchecked	agl	3
@@ -30,7 +31,7 @@ engine_p_use	vfx	3
 engine_place	engine_CallList	190
 engine_slot	engine_CallList	11
 extra_name	image_symbols	16
-guest_call	agl	47
+guest_call	agl	44
 guest_call	engine	26
 guest_call	game	74
 guest_call	gfx	3
@@ -39,7 +40,7 @@ guest_call	hrhost	12
 guest_call	image	7
 guest_call	mem	1
 guest_call	nv	3
-guest_call	sead	17
+guest_call	sead	18
 guest_call	tera	13
 guest_call	vi	12
 guest_fn	patches	14
@@ -52,16 +53,16 @@ hr_host_entry	hr_host	13
 hr_host_import	hr_host	14
 hr_p_use	gsys	4
 hrhost_cast	hrhost	7
-image_alias	image_symbols	529
+image_alias	image_symbols	530
 image_data	image_symbols	54
-image_fn	image_symbols	49
+image_fn	image_symbols	51
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	2
-patch_at	patches	121
+patch_at	patches	117
 patch_at_site	patches	67
 patch_func	patches	22
-replace	agl	360
+replace	agl	364
 replace	engine	105
 replace	font	2
 replace	g3d	5
@@ -69,9 +70,9 @@ replace	game	14
 replace	gfx	48
 replace	gsys	278
 replace	hrhost	4
-replace	mem	1
+replace	mem	5
 replace	sead	19
-replace	tera	16
+replace	tera	17
 replace	ui2d	13
 replace	vfx	20
 sdk	guest	4
@@ -101,5 +102,5 @@ weak	game	20
 weak	gfx	2
 weak	gsys	88
 weak	sead	12
-weak	tera	12
+weak	tera	13
 wrap	hrhost	5

@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 
+#include "agl/agl_CompactibleHeap.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
@@ -9,6 +10,8 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_Thread.h"
+#include "sead/sead_TreeMap.h"
 #include "tera/tera_Node.h"
 
 namespace tera {
@@ -340,14 +343,10 @@ struct StreamHeapsTiming {
     u64 unk_30;
     u64 unk_38;
     u64 unk_40;
+    u8 reserved_48[0x18];
 };
 static_assert(NN_OFFSETOF(StreamHeapsTiming, unk_40) == 0x40);
-
-// A compaction of one of the heaps (the manager's +0x7bc8 for the CPU's, +0x7bd0 for the GPU's)
-struct StreamCompaction {
-    u8 unk_00[0xa8];
-    const StreamHeap* heap;     // +0xa8: the heap being compacted (an agl CompactibleHeap)
-};
+static_assert(sizeof(StreamHeapsTiming) == 0x60);
 
 // The shown scenes' resources marked to be looked at again, with isRefresh their textures' streaming refreshed
 GUEST_CALL(tera_shown_scenes_invalidate) void InvalidateShownScenes(GraphicsConfig* pGraphics, bool isRefresh);
@@ -440,13 +439,71 @@ struct StreamQueue {
 };
 static_assert(sizeof(StreamQueue<StreamJob>) == 0x10);
 
-// Is told that there are jobs.
-class StreamJobSignal {
-public:
-    virtual void unk_00() = 0;
-    virtual void unk_08() = 0;
-    virtual void Signal(u32 a, u32 b) = 0;   // +0x10
+// Another priority for what loads or holds a texture, asked for by its name; the update applies them
+struct StreamPriorityChange {
+    u32 owner_type;     // +0x00
+    u32 name_hash;      // +0x04
+    const char* name;   // +0x08: a shared one
+    u32 priority;       // +0x10
+    u32 reserved_14;
 };
+static_assert(sizeof(StreamPriorityChange) == 0x18);
+
+// The changes waiting, a ring
+struct StreamPriorityRing {
+    StreamPriorityChange* items;   // +0x00
+    s32 capacity;                  // +0x08
+    s32 first;                     // +0x0c
+    s32 count;                     // +0x10
+    u32 reserved_14;
+};
+static_assert(sizeof(StreamPriorityRing) == 0x18);
+
+// StreamJobInfo::owner_type as a map's key
+struct StreamOwnerType {
+    u32 type;
+
+    s32 Compare(const StreamOwnerType& other) const { return type < other.type ? -1 : type > other.type ? 1 : 0; }
+};
+
+// What a stream manager is made with (terrain_tera_mgr_init fills it)
+struct StreamManagerArg {
+    sead::Heap* heap;               // +0x00: its own heap's parent
+    sead::Heap* timing_heap;        // +0x08: null: no timing
+    StreamFileDevice* file_device;  // +0x10
+    s32 owner_type_count;           // +0x18: room in the owners' map
+    s32 job_count;                  // +0x1c: 0: no jobs, names nor thread
+    s32 texture_count;              // +0x20: the present ones'
+    s32 thread_priority;            // +0x24: -1: the default
+    u32 thread_cores;               // +0x28
+    u32 reserved_2c;
+    u64 move_work_size;             // +0x30: a compaction's work area, for each of the two; 0: none compacts
+    s32 move_job_count;             // +0x38
+    f32 release_free_share;         // +0x3c: StreamManager's
+    s32 release_max_textures;       // +0x40: StreamManager's
+    u32 reserved_44;
+    u64 unpack_size;                // +0x48
+};
+static_assert(NN_OFFSETOF(StreamManagerArg, file_device) == 0x10);
+static_assert(NN_OFFSETOF(StreamManagerArg, thread_cores) == 0x28);
+static_assert(NN_OFFSETOF(StreamManagerArg, move_work_size) == 0x30);
+static_assert(NN_OFFSETOF(StreamManagerArg, unpack_size) == 0x48);
+
+/// StreamManager::flags
+enum class StreamManagerFlag : u8 {
+    None = 0,
+    Compacts = 1u << 1,   // its heaps are compacted (it has the movers)
+};
+NN_UTIL_ENUM_FLAGS(StreamManagerFlag)
+
+/// The order a compaction's moves are placed in, in the manager's place for it (an agl::HeapMoveComparator)
+struct StreamMoveOrder {
+    const void* pVirtuals;
+    u8 reserved_08[0x18];
+};
+static_assert(sizeof(StreamMoveOrder) == 0x20);
+/// Its table (vt_tera_move_comparator): by the allocations' owners
+__attribute__((weak)) extern const u8 s_MoveOrderVirtuals[];
 
 struct StreamPost {
     StreamResult result;
@@ -578,12 +635,18 @@ public:
 // Loads the texture files of the tera resources and frees their memory.
 struct StreamManager {
     using TextureLists = sead::OffsetList<StreamTexture>[0x100];
-    u8 unk_00[0x18];
+    /// Made ready (stream_manager_init): its heap, the memory files are unpacked in, the jobs and names, its thread, the
+    /// present textures' queue, the owners' map and the compactions' movers and work areas
+    GUEST_REPLACE(stream_manager_init) void Initialize(const StreamManagerArg& arg);
+
+    sead::Heap* heap;                        // +0x00
+    u64 reserved_08;
+    sead::Heap* timing_heap;                 // +0x10
     sead::OffsetList<StreamHeaps> heaps;     // +0x18
     nn::os::MutexType drop_mutex;            // +0x30
     nn::os::MutexType mutex;                 // +0x50
     nn::os::MutexType heap_mutex;            // +0x70
-    u8 unk_90[0xb0 - 0x90];
+    nn::os::MutexType priority_mutex;        // +0x90
     nn::os::MutexType resource_mutex;        // +0xb0
     sead::OffsetList<StreamTexture> present_textures[0x100];   // +0xd0: by the name hash's low byte
     sead::OffsetList<StreamTexture> textures[0x100];           // +0x18d0: the released ones, the same
@@ -591,16 +654,16 @@ struct StreamManager {
     sead::OffsetList<StreamTexture> locked_textures;   // +0x30e8
     StreamQueue<StreamTexture> present_queue;   // +0x3100: the first one to go first
     StreamJob* free_jobs;                    // +0x3110
-    u8 unk_3118[0x8];
+    StreamJob* job_storage;                  // +0x3118
     sead::OffsetList<StreamJob> loads;       // +0x3120: the waiting jobs
     StreamQueue<StreamJob> queue;            // +0x3138: the same
     sead::OffsetList<StreamJob> jobs_by_name[0x100];   // +0x3148
     sead::OffsetList<StreamJob> second_jobs;   // +0x4948: loads of a texture that is made
     sead::OffsetList<StreamJob> second_jobs_by_name[0x100];   // +0x4960
-    u8 unk_6160[0x18];
+    StreamPriorityRing priority_changes;     // +0x6160
     nn::os::MutexType name_mutex;            // +0x6178
     StreamName* free_names;                  // +0x6198
-    u8 unk_61a0[0x8];
+    StreamName* name_storage;                // +0x61a0
     sead::OffsetList<StreamName> names[0x100];   // +0x61a8: by the hash's low byte
     const char* pooled_names;                // +0x79a8: equal names have equal addresses there
     const char* pooled_names_end;            // +0x79b0
@@ -612,14 +675,17 @@ struct StreamManager {
     u32 unpack_size;                         // +0x7a28
     u8 unk_7a2c[0x4];
     u8 layout_version[2];                    // +0x7a30: the files' GPU texels must have the same
-    u8 unk_7a32[0xe];
+    u8 reserved_7a32[0x6];
+    sead::Heap* sharc_heap;                  // +0x7a38: "resource sharc deploy work"
     void* unpack_workspace;                  // +0x7a40
     u32 failed_allocations;                  // +0x7a48: since a texture was retired
     u8 unk_7a4c[0x4];
     u64 asked_cpu;                           // +0x7a50: the memory asked for so far, with the alignments
     u64 asked_gpu;                           // +0x7a58
-    u8 unk_7a60[0x7a90 - 0x7a60];
-    StreamJobSignal* job_signal;             // +0x7a90
+    u32 reserved_7a60[2];
+    s64 made_tick;                           // +0x7a68: the tick of its constructor
+    sead::ThreadCall thread_call;            // +0x7a70: the thread's work (its constructor sets it)
+    sead::Thread* thread;                    // +0x7a90: runs the jobs and the compactions
     u32 signaled_jobs;                       // +0x7a98
     u32 unk_7a9c;
     Scene* scenes[0x10];                     // +0x7aa0
@@ -629,18 +695,33 @@ struct StreamManager {
     };
     LayoutMiss layout_misses[0x10];          // +0x7b20
     StreamFileDevice* file_device;           // +0x7ba0: null: the default one
-    u8 unk_7ba8[0x7bc8 - 0x7ba8];
-    StreamCompaction* compaction_cpu;        // +0x7bc8
-    StreamCompaction* compaction_gpu;        // +0x7bd0
-    u8 unk_7bd8[0x7ec0 - 0x7bd8];
+    sead::TreeMap<StreamOwnerType, StreamListener*> owner_listeners;   // +0x7ba8: what a type of owner is told with
+    agl::HeapMover* compaction_cpu;          // +0x7bc8: null: none compacts
+    agl::HeapMover* compaction_gpu;          // +0x7bd0
+    u8* move_work_cpu;                       // +0x7bd8: the CPU heaps' compactions copy through it
+    nn::gfx::MemoryPool move_work_pool;      // +0x7be0: nn::gfx's view of the block's pool
+    agl::GPUMemBlockBase move_work_block;    // +0x7d00: the GPU heaps' work area
+    u8 move_work_pool_place[0x120];          // +0x7d40: the block's pool
+    u32 move_work_size;                      // +0x7e60: of each area
+    u32 reserved_7e64;
+    u8* move_work_gpu;                       // +0x7e68
+    u32 compaction_state;                    // +0x7e70: 0: none, 2: asked for by the update, 1: the thread's
+    u32 reserved_7e74;
+    StreamMoveOrder move_order;              // +0x7e78: the movers'
+    u8 reserved_7e98[0x20];
+    // With less of the heaps free than the share, the update destroys released textures, not with this many or more
+    s32 release_max_textures;                // +0x7eb8
+    f32 release_free_share;                  // +0x7ebc
     u64 used_cpu;                            // +0x7ec0: the memory in use at the last allocation
     u64 used_gpu;                            // +0x7ec8
     u64 range_cpu;                           // +0x7ed0: the heaps' ranges, summed when a group goes
     u64 range_gpu;                           // +0x7ed8
     u8 request_listeners[6][0x20];           // +0x7ee0: StreamListeners
-    u8 unk_7fa0[0x20];
+    u8 terrain_listener[0x20];               // +0x7fa0: a StreamListener: owner_listeners' of the terrain
     u16 serial;                              // +0x7fc0
-    u8 unk_7fc2[0x6];
+    u8 reserved_7fc2;
+    StreamManagerFlag flags;                 // +0x7fc3
+    u32 reserved_7fc4;
     StreamHeapsTiming* timing;               // +0x7fc8
 
     StreamListener* GetRequestListener(u32 i) { return reinterpret_cast<StreamListener*>(request_listeners[i]); }
@@ -707,6 +788,11 @@ struct StreamManager {
     void TakeWaitingJob(StreamJobInfo* info, bool anyKind);
 
 private:
+    // Initialize's: the jobs, the priorities' changes and the names; the thread; the compactions
+    void AllocateJobs(const StreamManagerArg& arg);
+    void StartThread(const StreamManagerArg& arg);
+    void InitCompaction(const StreamManagerArg& arg);
+
     StreamJob* FindJob(const StreamJobInfo& info);
     void ReleaseNames(const StreamJobInfo& info);
     StreamPost FinishPost(StreamJob* job, StreamResult queued);
@@ -736,7 +822,19 @@ static_assert(NN_OFFSETOF(StreamManager, name_mutex) == 0x6178);
 static_assert(NN_OFFSETOF(StreamManager, names) == 0x61a8);
 static_assert(NN_OFFSETOF(StreamManager, clock) == 0x79c0);
 static_assert(NN_OFFSETOF(StreamManager, unpack_workspace) == 0x7a40);
-static_assert(NN_OFFSETOF(StreamManager, job_signal) == 0x7a90);
+static_assert(NN_OFFSETOF(StreamManager, priority_mutex) == 0x90);
+static_assert(NN_OFFSETOF(StreamManager, priority_changes) == 0x6160);
+static_assert(NN_OFFSETOF(StreamManager, sharc_heap) == 0x7a38);
+static_assert(NN_OFFSETOF(StreamManager, thread_call) == 0x7a70);
+static_assert(NN_OFFSETOF(StreamManager, thread) == 0x7a90);
+static_assert(NN_OFFSETOF(StreamManager, owner_listeners) == 0x7ba8);
+static_assert(NN_OFFSETOF(StreamManager, move_work_pool) == 0x7be0);
+static_assert(NN_OFFSETOF(StreamManager, move_work_block) == 0x7d00);
+static_assert(NN_OFFSETOF(StreamManager, move_work_gpu) == 0x7e68);
+static_assert(NN_OFFSETOF(StreamManager, move_order) == 0x7e78);
+static_assert(NN_OFFSETOF(StreamManager, release_max_textures) == 0x7eb8);
+static_assert(NN_OFFSETOF(StreamManager, terrain_listener) == 0x7fa0);
+static_assert(NN_OFFSETOF(StreamManager, flags) == 0x7fc3);
 static_assert(NN_OFFSETOF(StreamManager, scenes) == 0x7aa0);
 static_assert(NN_OFFSETOF(StreamManager, pooled_names) == 0x79a8);
 static_assert(NN_OFFSETOF(StreamManager, request_listeners) == 0x7ee0);

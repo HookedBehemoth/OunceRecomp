@@ -36,10 +36,8 @@ public:
         nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
     }
     bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder, const PoolMaker& maker) override {
-        engine::BeginPoolRole(maker);
-        const bool result = nvn::MemoryPoolInitialize(pPool, pBuilder) != 0;
-        engine::EndPoolRole();
-        return result;
+        engine::MakeMemoryPool(pPool, pBuilder, maker);
+        return true;   // (one that cannot be made is fatal)
     }
     void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice,
                               nvn::MemoryPoolFlags flags, void* pMemory, u64 size) override {

@@ -61,6 +61,9 @@ typedef struct {
     uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
     int32_t role, cls;
 } nvn_pool;
+/* The builder's pool made in the object, by code that says its role (an nvn_pool_role) and its name (a static string, for
+   the log and the errors): its class, and its Vulkan memory for the classes that have it. Fatal when no rule covers it */
+void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char *by);
 
 typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;

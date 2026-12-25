@@ -252,9 +252,9 @@ StreamResult StreamManager::QueueJob(StreamJob* job) {
     }
     queue.Push(job);
 
-    const u32 count = job_signal != nullptr ? loads.count : 0;
+    const u32 count = thread != nullptr ? loads.count : 0;
     const u32 before = std::exchange(signaled_jobs, count);
-    if (before == 0 && signaled_jobs != 0) job_signal->Signal(1, 1);
+    if (before == 0 && signaled_jobs != 0) thread->SendMessage(1, sead::MessageQueue::BlockType::NoBlock);
     return StreamResult::Busy;
 }
 

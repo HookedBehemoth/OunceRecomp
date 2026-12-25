@@ -24,7 +24,7 @@ patches = [
     "patches/cull_lists.c",
  "patches/ndsr.c", "patches/patch_log.c",
     "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",
-    "patches/pools.c", "patches/hooks.c",
+    "patches/hooks.c",
     "patches/frame_sleep.c", "patches/frame_counters.c", "patches/frame_rate.c", "patches/graphics.c",
     "patches/determinism.c", "patches/rand_streams.c", "patches/oot_scenario.c", "patches/vfx_guard.c", "patches/state_snap.c",
 ]

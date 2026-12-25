@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/gfx/gfx_PoolRole.h"
 #include "nn/types.h"
 
@@ -31,9 +32,8 @@ GUEST_CALL(std_cxx_atomic_notify_all) void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
-// The role of the memory pools made until EndPoolRole, unless a game patch around the maker has begun one (nvn_pool_role.h)
-void BeginPoolRole(const nn::gfx::PoolMaker& maker);
-void EndPoolRole();
+// The builder's memory pool made in the object, for the maker's role (nvn_pool_role.h)
+void MakeMemoryPool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder, const nn::gfx::PoolMaker& maker);
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 ParkFrames();   // the settings of the transient textures' places
 u32 ParkFill();   // in percent

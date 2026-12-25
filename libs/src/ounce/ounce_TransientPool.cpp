@@ -67,8 +67,10 @@ static_assert(static_cast<int>(nn::gfx::PoolRole::Heap) == NVN_POOL_ROLE_HEAP &&
               static_cast<int>(nn::gfx::PoolRole::Shared) == NVN_POOL_ROLE_SHARED &&
               static_cast<int>(nn::gfx::PoolRole::Dynamic) == NVN_POOL_ROLE_DYNAMIC);
 
-void BeginPoolRole(const nn::gfx::PoolMaker& maker) { nvn_pool_role_begin(static_cast<int>(maker.role), maker.pName); }
-
-void EndPoolRole() { nvn_pool_role_end(); }
+void MakeMemoryPool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder,
+                    const nn::gfx::PoolMaker& maker) {
+    nvn_pool_make(reinterpret_cast<nvn_pool*>(pPool), reinterpret_cast<const nvn_pool_builder*>(pBuilder),
+                  static_cast<int>(maker.role), maker.pName);
+}
 
 }  // namespace ounce
