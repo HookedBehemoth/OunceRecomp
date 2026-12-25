@@ -89,7 +89,7 @@ void CoreRingBuffer::Init(const nn::gfx::Device* pDevice, u32 poolProperty, void
     poolInfo.size = static_cast<u32>(memorySize);
     poolInfo.pMemory = pMemory;
     poolInfo.largeSize = memorySize;
-    pool.Init(pDevice, poolInfo);
+    pool.Init(pDevice, poolInfo, {nn::gfx::PoolRole::Shared, "nn::vfx::CoreRingBuffer"});
     buffer.Init(pDevice, &pool, poolProperty, 0, size, copyCount, gpuAccess);
 }
 

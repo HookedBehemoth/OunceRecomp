@@ -16,9 +16,8 @@ void ResTextureFile::Initialize(const Device* pDevice) {
     constexpr nvn::MemoryPoolFlags kPoolFlags = nvn::MemoryPoolFlags::CpuNoAccess | nvn::MemoryPoolFlags::GpuCached;
     util::BinaryBlockHeader& data = *container.pTextureData;
     const u64 size = data.GetBlockSize() - sizeof(data);
-    engine::BeginPoolRole(engine::PoolRole::Images, "nn::gfx::ResTextureFile::Initialize");
-    container.pTextureMemoryPool->Init(pDevice, {util::ToUnderlying(kPoolFlags), static_cast<u32>(size), &data + 1, size});
-    engine::EndPoolRole();
+    container.pTextureMemoryPool->Init(pDevice, {util::ToUnderlying(kPoolFlags), static_cast<u32>(size), &data + 1, size},
+                                         {PoolRole::Images, "nn::gfx::ResTextureFile::Initialize"});
     container.pCurrentMemoryPool = container.pTextureMemoryPool;
     container.memoryPoolOffsetBase = 0;
 }

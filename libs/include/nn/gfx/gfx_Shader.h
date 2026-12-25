@@ -157,7 +157,6 @@ struct ResShaderContainer : nn::util::BinaryBlockHeader {
     GUEST_REPLACE(gfx_shader_binary_pool_init) void Initialize(const Device* pDevice, MemoryPool* pMemoryPool,
                                                                std::ptrdiff_t offset, std::size_t size);
     void Initialize(const Device* pDevice) { Initialize(pDevice, nullptr, 0, 0); }
-    void InitializeInRole(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset, std::size_t size);
     /// f_812c4040: the file's own pool ended if the code is in it
     void Finalize(const Device* pDevice);
 };

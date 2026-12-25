@@ -78,11 +78,11 @@ public:
     u32 GetSerial() const { return m_Serial; }
     MemoryPoolHeap* GetHeap() const { return m_pHeap; }
 
-    /// Makes the NVN pool over the storage (f_834be840): the builder's defaults, the device, the request's NVN flags (their
+    /// Makes the NVN pool over the storage (agl_memory_pool_init): the builder's defaults, the device, the request's NVN flags (their
     /// low 28 bits) and the storage; the pool initialized and mapped, the flags with Flag::Initialized, the next serial
-    GUEST_REPLACE(agl_memory_pool_init) void Initialize(void* pStorage, u64 size, const MemoryPoolRequest& request);
+    void Initialize(void* pStorage, u64 size, const MemoryPoolRequest& request, const nn::gfx::PoolMaker& maker);
     /// The same with the builder's flags and the flags kept given apart (agl_GPUMemBlock.cpp)
-    void Make(void* pStorage, u64 size, u32 builderFlags, u32 flags);
+    void Make(void* pStorage, u64 size, u32 builderFlags, u32 flags, const nn::gfx::PoolMaker& maker);
     /// The fields after the NVN pool cleared, as agl_memory_pool_create clears them before it makes the pool
     void Reset() {
         m_pCpuAddress = nullptr;
@@ -427,7 +427,12 @@ public:
     GUEST_REPLACE(ubo_object_block_alloc) bool Allocate(const GPUMemBlockDesc& desc, s64 copies);
     /// A pool of the block's own in place (agl_memory_pool_create): the pool it owned given back, the block cleared, and
     /// with a size its memory and a pool over it at the place (the next multiple of 8), its flags from the attributes
-    GUEST_REPLACE(agl_memory_pool_create) void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes);
+    void CreateOwnPool(u64 size, u8* pMemory, u8* pPoolPlace, u32 attributes, const nn::gfx::PoolMaker& maker);
+    /// The game's own calls: agl's pools are both the CPU's and the GPU's
+    GUEST_REPLACE(agl_memory_pool_create) void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes) {
+        CreateOwnPool(size, static_cast<u8*>(pMemory), static_cast<u8*>(pPoolPlace), attributes,
+                      {nn::gfx::PoolRole::Shared, "agl_memory_pool_create"});
+    }
 
 private:
     void* m_pMemory = nullptr;                    // +0x08

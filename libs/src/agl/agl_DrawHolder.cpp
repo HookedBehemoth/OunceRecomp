@@ -50,16 +50,14 @@ T* AllocStorage(sead::Heap* pHeap, u64 room = sizeof(T)) {
 // A pool of the flags over storage of the heap, its role the maker's
 NvnMemoryPoolObject* MakePool(nn::gfx::ResourceBackend& gfx, NvnDeviceObject* pNvnDevice,
                               nn::gfx::NvnMemoryPoolFlags flags, u64 size,
-                                 sead::Heap* pHeap, engine::PoolRole role, const char* pMaker) {
+                              sead::Heap* pHeap, const nn::gfx::PoolMaker& maker) {
     auto* pPool = AllocStorage<NvnMemoryPoolObject>(pHeap);
     NvnMemoryPoolBuilderObject builder = {};
     gfx.MemoryPoolBuilderSetDefaults(&builder);
     gfx.MemoryPoolBuilderSetDevice(&builder, pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(&builder, flags);
     gfx.MemoryPoolBuilderSetStorage(&builder, engine::heap_new(size, pHeap, static_cast<s32>(kPage)), size);
-    engine::BeginPoolRole(role, pMaker);
-    gfx.MemoryPoolInitialize(pPool, &builder);
-    engine::EndPoolRole();
+    gfx.MemoryPoolInitialize(pPool, &builder, maker);
     return pPool;
 }
 
@@ -100,7 +98,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const
     pImmediateCommands = AllocStorage<NvnCommandBufferObject>(pHeap, kCommandBufferRoom);
     nn::gfx::CommandBuffer(pImmediateCommands).InitializeNative();
     pCounterPool = MakePool(gfx, pDevice, kHostPoolFlags, nn::util::AlignUp<u64>(kCounterSize * ringCount, kPage), pHeap,
-                            engine::PoolRole::Host, "sead_device_queue_pools counters");
+                            {nn::gfx::PoolRole::Host, "sead_device_queue_pools counters"});
     for (u32 i = 0; i < ringCount; ++i) {
         const u32 slot = i < RingCount ? i : 0;   // (the game's: past the ring's two, the first's again)
         NvnBufferBuilderObject bufferBuilder = {};
@@ -119,8 +117,8 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const
         nn::util::AlignUpToMultipleSaturated<u32>(
             nn::util::AlignUpToMultipleSaturated<u32>(factor * arg.scratchMemoryScale, alignment), granularity),
         kPage);
-    pScratchPool = MakePool(gfx, pDevice, kScratchPoolFlags, scratchSize, pHeap, engine::PoolRole::Shared,
-                            "sead_device_queue_pools scratch");
+    pScratchPool = MakePool(gfx, pDevice, kScratchPoolFlags, scratchSize, pHeap,
+                            {nn::gfx::PoolRole::Shared, "sead_device_queue_pools scratch"});
 
     // the ring's fences
     for (u32 i = 0; i < ringCount; ++i) {
@@ -258,10 +256,6 @@ void RenderManager::BeginImmediate(DrawHolder& holder) {
 }
 
 void BeginImmediateList(DrawHolder& holder) { GetRenderManager().BeginImmediate(holder); }
-
-void RenderManager::InitializePool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) {
-    nn::gfx::GetResourceBackend().MemoryPoolInitialize(pPool, pBuilder);
-}
 
 void RenderManager::InitializeBuffer(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder, s32 kind) {
     nn::gfx::GetResourceBackend().BufferInitialize(pBuffer, pBuilder);

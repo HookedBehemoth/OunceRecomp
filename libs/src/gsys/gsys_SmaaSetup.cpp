@@ -129,9 +129,6 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     constexpr s32 kComputeSections = 18;    // the texture, the five programs, the four group sizes, the argument buffer
     constexpr s32 kLayerSections = 12;      // three parts of four: the parameter, the weights, the control, the code
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    // the pool (0x64, 0.5 MB): the programs and the weights the CPU writes here; the network program binds the weights as
-    // a written storage buffer, so the pool is shared, not watched
-    engine::BeginPoolRole(engine::PoolRole::Shared, "ndsr_network_setup");
     std::memset(pMemory, 0, NN_OFFSETOF(SmaaNetwork, pool));
     auto& network = *static_cast<SmaaNetwork*>(pMemory);
     network.kind = 7;
@@ -140,13 +137,14 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     for (Sampler& sampler : network.samplers) sampler.id = -1;
     std::memset(&network.pool, 0, 0x118);
 
-    // the pool of the pack's memory
+    // the pool of the pack's memory (0x64, 0.5 MB): the programs and the weights the CPU writes here; the network program
+    // binds the weights as a written storage buffer, so the pool is shared
     NvnObjectStorage<NvnMemoryPoolBuilderObject, kBuilderSize> builder = {};
     gfx.MemoryPoolBuilderSetDefaults(&builder.object);
     gfx.MemoryPoolBuilderSetDevice(&builder.object, source.pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(&builder.object, kPoolFlags);
     gfx.MemoryPoolBuilderSetStorage(&builder.object, source.pMemory, source.size);
-    if (!gfx.MemoryPoolInitialize(&network.pool, &builder.object)) engine::Fatal("the game aborted: an NDSR network's pool was not made");
+    if (!gfx.MemoryPoolInitialize(&network.pool, &builder.object, {nn::gfx::PoolRole::Shared, "ndsr_network_setup"})) engine::Fatal("the game aborted: an NDSR network's pool was not made");
     const auto& header = *static_cast<const PackHeader*>(gfx.MemoryPoolMap(&network.pool));
     const u8 kind = header.kind;
 
@@ -222,7 +220,6 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     network.kind = kind;
     network.pDescriptors = source.pDescriptors;
     network.pDevice = source.pNvnDevice;
-    engine::EndPoolRole();
     return &network;
 }
 
