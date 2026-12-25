@@ -5,6 +5,7 @@ addresses_use	g3d	2
 addresses_use	gfx	1
 addresses_use	gsys	14
 answer	codec	1
+answer	diag	1
 answer	os	5
 code	agl	2
 code	engine	2
@@ -76,6 +77,7 @@ replace	tera	16
 replace	ui2d	13
 replace	vfx	20
 sdk	codec	7
+sdk	diag	3
 sdk	guest	4
 sdk	nv	1
 sdk	os	139

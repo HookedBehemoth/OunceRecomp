@@ -45,6 +45,7 @@ nn_sources = files(
     'src/os/os_TimerEvent.cpp',
     'src/os/os_WaitLog.cpp',
     'src/codec/codec_HardwareOpusDecoder.cpp',
+    'src/diag/diag_Log.cpp',
     'src/fs/fs_Priority.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
