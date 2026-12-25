@@ -36,8 +36,11 @@ The procs: `nvnQueue*` (submit, flush, finish, fence, wait for a sync, present, 
 `nvnSync*` (initialize, finalize, wait), `nvnEvent*` (the builder's two, initialize, finalize, signal, get value) and
 `nvnWindow*` (the builder's six, initialize, finalize, acquire, crop, active textures, interval).
 
-**The game's own code calls none of them.** `nvn-ownership.tsv` lists every game function libs does not replace that loads
-an NVN proc's slot, and no row has a queue, sync, event or window proc. Without a call no game code can use what is in one
+**No game code that can run calls them.** `nvn-ownership.tsv` lists the game functions libs does not replace that load an NVN
+proc's slot and can be reached, and no row has a queue, sync, event or window proc. Five functions outside it still load
+queue or sync procs: 0x812c3520 (called only by 0x812c3b90), 0x812c3b90, 0x812c3c40, 0x812c3cc0 and 0x812c3d40. The last four
+are called only by `vfx_curl_noise_staging`, which only `vfx_system_init` calls, and that is libs'
+(`nn::vfx::System::InitializeOverEngineHeaps`). Without a call no game code can use what is in one
 of these objects either. It does test the pointers (a queue slot without a queue takes no list), so the pointers stay where they are.
 
 ## The game's functions that begin lists

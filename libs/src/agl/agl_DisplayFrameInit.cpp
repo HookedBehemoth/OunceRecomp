@@ -132,6 +132,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     SetupGraphicsDevice(pDevice, pHeap);
 
     // its primary queue, the window's
+    // (the game's constructor left its delegate's vtable pointer here, so a byte that is not 0: cleared before any submit)
     hasDriverQueues = false;
     PrimaryQueueArg queueArg;
     queueArg.scratchMemoryScale = scratchMemoryScale;
