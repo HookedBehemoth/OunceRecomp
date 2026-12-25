@@ -1,4 +1,4 @@
-/* Game-free check of the direct typed Vulkan commands (renderer/api/gpu_cmd_api.h's gpu_* + renderer/vk_cmd_api.cpp):
+/* Game-free check of the direct typed Vulkan commands (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
    - null list pointer is counted as a bad op without crashing;
@@ -124,23 +124,26 @@ static bool stops(F&& call) {
     return false;
 }
 
+using namespace nn::gfx;
+static NativeCommandList* name(hsd::List& list) { return reinterpret_cast<NativeCommandList*>(&list); }
+
 int main() {
     /* Null list safely counted as bad op */
-    gpu_barrier(nullptr, 1);
+    vk::Barrier(nullptr, 1);
     assert(hsd::g_bad_ops == 1);
 
     /* Direct per-frame list: executes immediately with zero packet buffering */
     hsd::List direct{};
     direct.rec = true;
     direct.packet = false;
-    gpu_set_render_targets(&direct, 0, nullptr, nullptr, nullptr, nullptr);
-    gpu_set_scissor(&direct, 10, 20, 300, 400);
-    gpu_bind_uniform_buffer(&direct, 0, 2, 0x50000000ull, 256);
-    gpu_draw_elements(&direct, 4, 1, 36, 0, 0, 1, 0x60000000ull);
+    vk::SetRenderTargets(name(direct), 0, nullptr, nullptr, nullptr, nullptr);
+    vk::SetScissor(name(direct), 10, 20, 300, 400);
+    vk::BindUniformBuffer(name(direct), ProgramStage::Vertex, 2, 0x50000000ull, 256);
+    vk::DrawElements(name(direct), DrawPrimitive::Triangles, IndexType::UnsignedShort, 36, 0, 0, 1, 0x60000000ull);
     gpu_event event{};
-    gpu_signal_event(&direct, &event, 42);
-    gpu_dispatch_compute(&direct, 8, 4, 1);
-    gpu_barrier(&direct, 0xff);
+    vk::SignalEvent(name(direct), &event, 42);
+    vk::DispatchCompute(name(direct), 8, 4, 1);
+    vk::Barrier(name(direct), 0xff);
     assert(direct.pkt.empty());
     assert(hsd::g_rt_sets == 1);
     assert(hsd::g_draws == 1 && hsd::g_last_prim == 4 && hsd::g_last_count == 36 && hsd::g_last_ibuf == 0x60000000ull);
@@ -154,9 +157,9 @@ int main() {
     hsd::List pkt{};
     pkt.packet = true;
     const uint32_t ub_word = 0xdeadbeefu;
-    gpu_update_uniform_buffer(&pkt, 0x80000000ull, 4, &ub_word);
-    gpu_clear_buffer(&pkt, 0x90000000ull, 16, 7);
-    gpu_draw_elements(&pkt, 5, 2, 12, 3, 1, 2, 0xa0000000ull);
+    vk::UpdateUniformBuffer(name(pkt), 0x80000000ull, 4, &ub_word);
+    vk::ClearBuffer(name(pkt), 0x90000000ull, 16, 7);
+    vk::DrawElements(name(pkt), DrawPrimitive::TriangleStrip, IndexType::UnsignedInt, 12, 3, 1, 2, 0xa0000000ull);
     assert(pkt.pkt_ops == 3 && !pkt.pkt.empty());
     assert(hsd::g_draws == 1 && hsd::g_ub_updates == 0 && hsd::g_buf_clears == 0);
 
@@ -167,24 +170,24 @@ int main() {
 
     /* The arguments no list has a place for stop the game */
     const float rects[17][4] = {};
-    const uint64_t handles[33] = {};
-    assert(!stops([&] { gpu_set_viewports(&direct, 0, 16, rects); }) && stops([&] { gpu_set_viewports(&direct, 1, 16, rects); }));
-    assert(!stops([&] { gpu_bind_textures(&direct, 0, 0, 32, 0, handles); }) && stops([&] { gpu_bind_textures(&direct, 0, 0, 33, 0, handles); }));
-    assert(stops([&] { gpu_set_render_targets(&direct, 9, nullptr, nullptr, nullptr, nullptr); }));
-    assert(stops([&] { gpu_set_render_enable_conditional(&direct, 2, 0); }));
+    const DescriptorHandle handles[33] = {};
+    assert(!stops([&] { vk::SetViewports(name(direct), 0, 16, rects); }) && stops([&] { vk::SetViewports(name(direct), 1, 16, rects); }));
+    assert(!stops([&] { vk::BindTextures(name(direct), ProgramStage::Vertex, 0, 32, nullptr, handles); }) && stops([&] { vk::BindTextures(name(direct), ProgramStage::Vertex, 0, 33, nullptr, handles); }));
+    assert(stops([&] { vk::SetRenderTargets(name(direct), 9, nullptr, nullptr, nullptr, nullptr); }));
+    assert(stops([&] { vk::SetRenderEnableConditional(name(direct), static_cast<ConditionalRenderMode>(2), 0); }));
 
     /* A list names a texture by a copy of its own: one for the same content under another serial */
     nvn_tex a{}, b{};
     a.serial = 1, b.serial = 2;
     a.d.width = b.d.width = 64;
-    gpu_copy_texture_to_texture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
     assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->d.width == 64);
     b.d.width = 32;
-    gpu_copy_texture_to_texture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
     assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->d.width == 64 && hsd::g_copy_dst->d.width == 32);
     b.serial = 0;   /* (an uninitialized object) */
-    assert(stops([&] { gpu_copy_texture_to_texture(&direct, &b, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
+    assert(stops([&] { vk::CopyTextureToTexture(name(direct), &b, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
 
-    puts("PASS: gpu_* direct recording and load-time packet replay");
+    puts("PASS: direct recording and load-time packet replay");
     return 0;
 }

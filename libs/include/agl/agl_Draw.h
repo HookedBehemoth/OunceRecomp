@@ -748,8 +748,8 @@ struct IndexStream {
     static constexpr u64 AllocationSize = 0x68;
 
     const void* pVirtuals = nullptr;          // +0x00
-    u32 indexType = 0;                        // +0x08
-    u32 primitive = 0;                        // +0x0c
+    nn::gfx::IndexType indexType{};           // +0x08
+    nn::gfx::DrawPrimitive primitive{};       // +0x0c
     GPUMemAddress memory;                     // +0x10: where the indices lie (no pool: none)
     u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
     u32 indexSize = 0;                        // +0x34: an index's bytes, of its type
@@ -758,7 +758,7 @@ struct IndexStream {
     /// The buffer over the memory (agl_index_buffer_setup): a buffer it had released first; the place, the count, the
     /// type and its index size (types 0..2: 1, 2, 4 bytes), the NVN buffer made over the indices and, in a CPU-cached
     /// pool, their cache lines flushed
-    GUEST_REPLACE(agl_index_buffer_setup) void SetUp(const GPUMemAddress& address, u32 newIndexType, u32 count);
+    GUEST_REPLACE(agl_index_buffer_setup) void SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count);
     /// The cache lines of its indices [first, first + count) flushed when its pool is CPU-cached
     /// (agl_index_stream_flush_range)
     GUEST_REPLACE(agl_index_stream_flush_range) void FlushRange(u32 first, u32 count) const;

@@ -99,7 +99,7 @@ void PrimaryQueue::BeginPrimaryGate() {
     cmd.WaitEvent(event, 1);
 
     const u64 counterAddress = nn::gfx::Buffer::GetAddress(GetRecordCounterBuffer());
-    cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::TimestampTop), counterAddress);
+    cmd.ReportCounter(nn::gfx::CounterType::TimestampTop, counterAddress);
 
     if ((submitPreviousGate & 1u) != 0) {
         pQueue->Submit(cmd.EndRecording());
@@ -298,7 +298,7 @@ void DisplayFrame::ProcDraw() {
 
         const u64 counterAddr = nn::gfx::Buffer::GetAddress(device.GetRecordCounterBuffer());
         nn::gfx::CommandBuffer cmd(device.pImmediateCommands);
-        cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::Timestamp), counterAddr + 0x10);
+        cmd.ReportCounter(nn::gfx::CounterType::Timestamp, counterAddr + 0x10);
         device.lastCommands = cmd.EndRecording();
         device.isRecording = 0;
 

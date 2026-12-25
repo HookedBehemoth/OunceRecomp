@@ -71,11 +71,11 @@ s32 FindNvnSlot(const u8* pReflection, ShaderStage stage, s32 kind, const char* 
     const u8* pHeader = ReadPointer(pReflection, 0x188);
     const u8* pData = ReadPointer(pReflection, 0x110) + Read<u32>(pHeader, 4);
     const char* pStrings = reinterpret_cast<const char*>(pData + Read<u32>(pHeader, 0x68));
-    const u32 nvnStage = ToNvnShaderStage(stage);
-    const u32 stageBit = 1u << nvnStage;
+    const u32 programStage = nn::util::ToUnderlying(ToProgramStage(stage));
+    const u32 stageBit = 1u << programStage;
     const s32 count = Read<s32>(pHeader, table.countOffset);
     const u8* pEntry = pData + Read<u32>(pHeader, table.listOffset);
-    const u64 slotOffset = table.slotOffset + (table.isPerStage ? static_cast<u64>(static_cast<s64>(static_cast<s32>(nvnStage)) * 4) : 0);
+    const u64 slotOffset = table.slotOffset + (table.isPerStage ? static_cast<u64>(static_cast<s64>(static_cast<s32>(programStage)) * 4) : 0);
     for (s32 i = 0; i < count; ++i, pEntry += table.stride) {
         const bool isUniform = kind == 2 || kind >= 5;
         if (isUniform && (Read<u8>(pEntry, 0x74) != 0 || !IsUniformOfKind(kind, Read<u32>(pEntry, 0x28)))) continue;
@@ -401,7 +401,7 @@ struct ShaderBuilder {
                 stage6Kind = Stage6Kinds[pProgram->stage6Kind];
                 object.input.pStage6Kind = &stage6Kind;
             } else {
-                nvnStages[object.input.count] = ToNvnShaderStage(static_cast<ShaderStage>(stage));
+                nvnStages[object.input.count] = nn::util::ToUnderlying(ToProgramStage(static_cast<ShaderStage>(stage)));
             }
             object.input.count = object.input.count + 1;
         }

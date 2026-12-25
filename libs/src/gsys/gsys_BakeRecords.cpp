@@ -101,8 +101,8 @@ bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
                     agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);
                     const s32 textureId = static_cast<s32>(result.pTexture->slot.GetIndex());
                     sampler.Refresh();
-                    const u64 handle = nn::gfx::GetTextureHandle(textureId, sampler.samplerId);
-                    if (handle == 0) {
+                    const nn::gfx::DescriptorHandle handle = nn::gfx::GetTextureHandle(textureId, sampler.samplerId);
+                    if (handle == nn::gfx::DescriptorHandle{}) {
                         ReleaseTextures(i + 1);
                         return false;
                     }

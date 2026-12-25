@@ -77,7 +77,7 @@ void InstanceConditional(JobDrawContext& ctx, const InstanceConditionalBlock* pB
         const u64 base = pBlock->GetBufferAddress();
         const u64 first = static_cast<u64>(pBlock->row) * static_cast<u64>(pBlock->slotsPerRow);
         if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) {
-            pCmd->SetRenderEnableConditional(kConditionalRenderMode, base + (first << kReportShift));
+            pCmd->SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual, base + (first << kReportShift));
         }
         index = 0;
     }
@@ -96,7 +96,7 @@ void QueryConditional(JobDrawContext& ctx, const QueryReportBlock* pBlock, u32 i
         const u64 base = pBlock->GetBufferAddress();
         const u32 slot = static_cast<u32>(pBlock->slotsPerRow) * pBlock->row + index;
         if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) {
-            pCmd->SetRenderEnableConditional(kConditionalRenderMode, base + (static_cast<u64>(slot) << kReportShift));
+            pCmd->SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual, base + (static_cast<u64>(slot) << kReportShift));
         }
         stored = static_cast<s32>(index);
     }
@@ -466,7 +466,7 @@ void ModelInstanceSet::DrawVisibleListGated(JobDrawContext& ctx, const JobShapeI
                     const u64 base = pBlock->GetBufferAddress();
                     const u32 slot = static_cast<u32>(pBlock->slotsPerRow) * pBlock->row + index;
                     if (pCmd) {
-                        pCmd->SetRenderEnableConditional(kConditionalRenderMode,
+                        pCmd->SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual,
                                                          base + (static_cast<u64>(slot) << kReportShift));
                     }
                     ctx.pConditionalBlock = pBlock;

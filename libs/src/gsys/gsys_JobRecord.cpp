@@ -236,7 +236,7 @@ void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb)
                                             static_cast<nn::gfx::StencilOp>(sb.stencilDepthFail), static_cast<nn::gfx::StencilOp>(sb.stencilDepthPass)};
     cmd.BindDepthStencilTest({sb.depthTest != 0, sb.depthWrite != 0, static_cast<nn::gfx::CompareFunc>(sb.depthFunc), sb.stencilTest != 0, face, face});
     if (sb.stencilTest == 1) {
-        const u32 bothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
+        constexpr nn::gfx::Face bothFaces = nn::gfx::Face::FrontAndBack;
         cmd.SetStencilValueMask(bothFaces, sb.stencilValueMask);
         cmd.SetStencilMask(bothFaces, 0xff);
         cmd.SetStencilRef(bothFaces, sb.stencilRef);
@@ -902,7 +902,8 @@ void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppReco
                 const u64 addr = pBlocks->GetBufferAddress();
                 const u32 slot = static_cast<u32>(pBlocks->slotsPerRow) * pBlocks->row + index;
                 if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) {
-                    pCmd->SetRenderEnableConditional(1u, addr + (static_cast<u64>(slot) << kReportSlotShift));
+                    pCmd->SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual,
+                                                     addr + (static_cast<u64>(slot) << kReportSlotShift));
                 }
                 conditional = static_cast<s32>(index);
             }

@@ -168,7 +168,8 @@ static_assert(NN_OFFSETOF(ViewTargets, pBuffer) == 0x520);
 GUEST_REPLACE(draw_viewport) void BeginView(const ViewTargets& view, DrawHolder& holder);
 void BeginView(RenderBuffer* pBuffer, DrawHolder& holder, const Viewport* pViewport, bool clearsToZero);
 
-GUEST_REPLACE(agl_index_mesh_draw) void DrawIndices(const IndexStream& indices, DrawHolder& holder, u32 primitive, u32 instances);
+GUEST_REPLACE(agl_index_mesh_draw) void DrawIndices(const IndexStream& indices, DrawHolder& holder, nn::gfx::DrawPrimitive primitive,
+                                                    u32 instances);
 GUEST_REPLACE(agl_vertex_array_buffers_bind) void BindVertexBuffers(const VertexArray& array, DrawHolder& holder);
 GUEST_REPLACE(vertex_states_bind) void BindVertexStates(const VertexArray& array, DrawHolder& holder);
 
@@ -237,7 +238,7 @@ struct GUEST_CLASS() DebugFontBase {
 struct GUEST_CLASS() DebugFont : DebugFontBase {
     nn::gfx::Program program;                     // +0x08
     u8 reserved_0xa8[0x128 - 0xa8] = {};
-    u64 textureHandle = 0;                        // +0x128: the glyphs' texture, the fragment block's after the colour
+    nn::gfx::DescriptorHandle textureHandle{};    // +0x128: the glyphs' texture, the fragment block's after the colour
     u8 reserved_0x130[0x460 - 0x130] = {};
     const char16_t* pGlyphCodes = nullptr;        // +0x460: glyph i's character, sorted from glyph 0x5e on
     NvnBufferObject nvnBuffer = {};               // +0x468: the buffer of the prints' blocks

@@ -119,13 +119,13 @@ void TestEmitterBuffersAndMesh() {
 
     nn::vfx::BufferSlots slots = {1, 2, {}, nn::vfx::BufferKind_Storage};
     pEmBuf->BindSlots(&cmd, slots, nn::vfx::BufferKind_Storage, 2);
-    NN_TEST_CHECK(Count("bind_storage_buffer") == 2);
-    NN_TEST_CHECK(Last("bind_storage_buffer").args[2] == 0x20100u && Last("bind_storage_buffer").args[3] == 0x60u);
+    NN_TEST_CHECK(Count("BindStorageBuffer") == 2);
+    NN_TEST_CHECK(Last("BindStorageBuffer").args[2] == 0x20100u && Last("BindStorageBuffer").args[3] == 0x60u);
 
     // Negative copy clamps to copy 0.
     pEmBuf->BindSlots(&cmd, slots, nn::vfx::BufferKind_Uniform, -1);
-    NN_TEST_CHECK(Count("bind_uniform_buffer") == 2);
-    NN_TEST_CHECK(Last("bind_uniform_buffer").args[2] == 0x20000u);
+    NN_TEST_CHECK(Count("BindUniformBuffer") == 2);
+    NN_TEST_CHECK(Last("BindUniformBuffer").args[2] == 0x20000u);
 
     // Test MeshPrimitive via a derived test class to populate protected fields.
     class TestMesh final : public nn::vfx::MeshPrimitive {
@@ -147,15 +147,15 @@ void TestEmitterBuffersAndMesh() {
     const nn::vfx::Primitive* pPrim = &mesh;
     nn::vfx::PrimitiveDrawInfo primInfo;
     pPrim->BindVertexBuffer(&cmd, 0, primInfo);
-    NN_TEST_CHECK(Count("bind_vertex_buffers") == 1);
-    NN_TEST_CHECK(Last("bind_vertex_buffers").args[2] == 0x30000u && Last("bind_vertex_buffers").args[3] == 0x400u);
+    NN_TEST_CHECK(Count("BindVertexBuffers") == 1);
+    NN_TEST_CHECK(Last("BindVertexBuffers").args[2] == 0x30000u && Last("BindVertexBuffers").args[3] == 0x400u);
 
     pPrim->BindVertexBuffer(&cmd, 1, primInfo);  // out of bounds
-    NN_TEST_CHECK(Count("bind_vertex_buffers") == 1);
+    NN_TEST_CHECK(Count("BindVertexBuffers") == 1);
 
     pPrim->DrawInstanced(&cmd, 10, 0, primInfo);
-    NN_TEST_CHECK(Count("draw_elements") == 1);
-    NN_TEST_CHECK(Last("draw_elements").args[6] == 0x40000u);
+    NN_TEST_CHECK(Count("DrawElements") == 1);
+    NN_TEST_CHECK(Last("DrawElements").args[6] == 0x40000u);
 }
 
 void TestGpuHeapAndValueSources() {

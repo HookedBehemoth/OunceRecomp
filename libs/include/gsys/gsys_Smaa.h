@@ -55,7 +55,7 @@ struct SmaaTextureSet {
         NvnTextureObject object = {};
         s32 id = 0;             // +0x80
         u32 reserved84 = 0;
-        u64 handle = 0;         // +0x88
+        nn::gfx::DescriptorHandle handle{};   // +0x88
     };
     static_assert(sizeof(Texture) == 0x90);
     static constexpr s32 TextureCount = 2;
@@ -116,7 +116,7 @@ struct SmaaPrograms {
 
     /// The five programs, the group sizes, the lookup texture and the argument buffer (ndsr_compute_programs_init)
     void Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& callbacks, const Source& source);
-    u64 GetLookupTexture() const { return textures.textures[0].handle; }
+    nn::gfx::DescriptorHandle GetLookupTexture() const { return textures.textures[0].handle; }
 };
 static_assert(NN_OFFSETOF(SmaaPrograms, blendFlaggedRgb9e5f) == 0x280);
 static_assert(NN_OFFSETOF(SmaaPrograms, edgeGroup) == 0x320);

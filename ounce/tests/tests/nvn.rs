@@ -4,7 +4,7 @@
 use ounce_tests::*;
 use std::path::PathBuf;
 
-/// The direct typed Vulkan commands (renderer/api/gpu_cmd_api.h's gpu_* + renderer/vk_cmd_api.cpp): per-frame lists
+/// The direct typed Vulkan commands (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): per-frame lists
 /// execute directly without packet buffering, load-time packets replay faithfully, and a null list is a bad op.
 #[test]
 fn gpu_cmd_api() {

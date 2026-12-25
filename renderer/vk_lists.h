@@ -10,6 +10,7 @@
 #include "vk_list_api.h"
 #include "vk_internal.h"
 #include "vk_program.h"
+#include "nn/gfx/gfx_CommandList.h"
 #include "rx_nvn.h"
 
 namespace hsd {
@@ -197,6 +198,8 @@ struct List {
     std::atomic<bool> called{false};   // (a job: some list called it (lists_present's check))
     uint64_t made_at = 0;              // (a job: the present count when it ended)
 };
+/// The renderer's end of the engine's name of a list (libs/include/nn/gfx/gfx_CommandList.h)
+inline List* open_list(nn::gfx::NativeCommandList* p) { return reinterpret_cast<List*>(p); }
 
 void list_ref(List* l);
 void list_unref(List* l);   // (any thread; the last one frees it and lets go of its callees)

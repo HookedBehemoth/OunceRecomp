@@ -196,7 +196,7 @@ struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     u8 reserved5d8[2] = {};
     s16 mapSamplerId = 0;                        // +0x5da: the depth map's sampler id
     u8 reserved5dc[4] = {};
-    u64* pTextureHandle = nullptr;               // +0x5e0: where the depth map's texture handle is published (or null)
+    nn::gfx::DescriptorHandle* pTextureHandle = nullptr;   // +0x5e0: where the depth map's texture handle is published (or null)
     s32 mapSize = 0;                             // +0x5e8
     u8 reserved5ec[4] = {};
     LocalLightState state = LocalLightState::None;  // +0x5f0
@@ -460,7 +460,7 @@ struct LocalShadowMap {
     agl::DynamicTexture* pDynamicTexture = nullptr;  // +0x320: with LocalShadowMapState::Dynamic
     u8 ownTexture[0xc0] = {};                        // +0x328: agl::TextureData
     agl::TextureSamplerData sampler;                 // +0x3e8
-    u64* pTextureHandle = nullptr;                   // +0x4e0: gets the sampler's handle
+    nn::gfx::DescriptorHandle* pTextureHandle = nullptr;   // +0x4e0: gets the sampler's handle
     s32 size = 0;                                    // +0x4e8
     u32 format = 0;                                  // +0x4ec
     LocalShadowMapState state = LocalShadowMapState::None;   // +0x4f0

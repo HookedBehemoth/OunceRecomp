@@ -12,7 +12,7 @@ section). A command that libs records is two calls:
 | Step | Where |
 |---|---|
 | 1. `CommandBuffer::Draw` asks for the open list (`nvn_cmd_record`, which counts the console's command bytes) | `libs/src/gfx/gfx_CommandBuffer.cpp`, `runtime/nvn_native.c` |
-| 2. `gpu_draw_arrays` records the Vulkan commands | `renderer/vk_cmd_api.cpp`, `vk_draw.cpp` |
+| 2. `vk::DrawArrays` records the Vulkan commands | `renderer/vk_cmd_api.cpp`, `vk_draw.cpp` |
 
 Everything else that libs asks of the GPU still goes through the NVN layer: `nvn::X` in `gfx_NvnBackend.cpp`, a stub that
 packs the arguments into an emulated ARM register block (`games/oot/patches/frame_spine.c`), and `runtime/nvn_native.c`,

@@ -1,93 +1,93 @@
-/* Typed Vulkan command recording (libs/src/gfx/gfx_CommandBuffer.cpp -> renderer/vk_cmd_api.cpp): one function a
-   command, on the calling thread, into the list it is given (nvn_cmd_record: a command buffer's open one; NULL is counted
-   as a bad call). What a command points at is read during the call: a texture object may change or go afterwards. A count
-   or a mode no list has stops the game */
-#ifndef OUNCE_GPU_CMD_API_H
-#define OUNCE_GPU_CMD_API_H
+// The commands that a list records (libs/src/gfx/gfx_CommandBuffer.cpp -> renderer/vk_cmd_api.cpp): one function a command,
+// on the calling thread, into the open list it is given (vk_list_api.h; null is counted as a bad call). What a command
+// points at is read during the call: a texture object may change or go afterwards. A count or a mode that no list has stops
+// the game.
+#pragma once
 
-#include <stdint.h>
-#include "nn/gfx/gfx_FixedState.h"   /* (the fixed state's values, libs') */
 #include "gpu_object_api.h"
+#include "nn/gfx/gfx_CommandEnum.h"
+#include "nn/gfx/gfx_CommandList.h"
+#include "nn/gfx/gfx_FixedState.h"
+#include "nn/types.h"
 #include "rx_nvn.h"
 
-extern "C" {
+struct gpu_event;   // (vk_list_api.h)
 
-/* Events and barriers */
-struct gpu_event;   /* (vk_list_api.h) */
-/* event set to the value once the work before it is done; the work after it waits until event has the value */
-void gpu_signal_event(void *list, struct gpu_event *event, uint32_t value);
-void gpu_wait_event(void *list, struct gpu_event *event, uint32_t value);
-void gpu_barrier(void *list, uint32_t bits);
+namespace vk {
 
-/* Queries and conditional rendering */
-void gpu_report_counter(void *list, uint64_t type, uint64_t addr);
-void gpu_reset_counter(void *list, uint64_t type);
-void gpu_set_render_enable(void *list, int enable);
-void gpu_set_render_enable_conditional(void *list, int mode, uint64_t addr);
+using nn::gfx::NativeCommandList;
 
-/* Copies and clears */
-void gpu_copy_buffer_to_buffer(void *list, uint64_t src, uint64_t dst, uint64_t size);
-void gpu_clear_buffer(void *list, uint64_t dst, uint64_t size, uint32_t value);
-void gpu_update_uniform_buffer(void *list, uint64_t dst, uint64_t size, const void *data);
-void gpu_set_copy_row_stride(void *list, int64_t stride);
-void gpu_copy_buffer_to_texture(void *list, uint64_t buf, const nvn_tex *tex, const nvn_view *view,
-                                const NVNcopyRegion *region, int flags);
-void gpu_copy_texture_to_buffer(void *list, const nvn_tex *tex, const nvn_view *view,
-                                const NVNcopyRegion *region, uint64_t buf, int flags);
-void gpu_copy_texture_to_texture(void *list, const nvn_tex *src, const nvn_view *sv, const NVNcopyRegion *sr,
-                                 const nvn_tex *dst, const nvn_view *dv, const NVNcopyRegion *dr, int flags);
-void gpu_clear_color(void *list, int index, const float rgba[4], int mask);
-void gpu_clear_depth_stencil(void *list, float depth, int depth_mask, int stencil, int stencil_mask);
-void gpu_clear_texture(void *list, const nvn_tex *tex, const nvn_view *view, const NVNcopyRegion *region,
-                       const void *color, int mask, int is_uint);
+// Events and barriers
+/// The event set to the value once the work before it is done; the work after it waits until the event has the value
+void SignalEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value);
+void WaitEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value);
+void Barrier(NativeCommandList* pList, u32 bits);
 
-/* Render targets and viewport/scissor */
-void gpu_set_render_targets(void *list, int n, const nvn_tex *const *colors, const nvn_view *const *cviews,
-                            const nvn_tex *depth, const nvn_view *dview);
-void gpu_set_viewports(void *list, int first, int n, const float (*rects)[4]);
-void gpu_set_scissor(void *list, int x, int y, int w, int h);
-void gpu_set_depth_range(void *list, float near_z, float far_z);
+// Counters and conditional rendering
+void ReportCounter(NativeCommandList* pList, nn::gfx::CounterType type, u64 address);
+void ResetCounter(NativeCommandList* pList, nn::gfx::CounterType type);
+void SetRenderEnable(NativeCommandList* pList, bool enable);
+void SetRenderEnableConditional(NativeCommandList* pList, nn::gfx::ConditionalRenderMode mode, u64 address);
 
-/* Programs and fixed-function state */
-/* (prog NULL: none. The list holds it) */
-void gpu_bind_program(void *list, vk::Program *prog, int stages);
-void gpu_bind_blend_state(void *list, const nn::gfx::BlendTargetState *st);
-void gpu_bind_color_state(void *list, const nn::gfx::ColorState *st);
-void gpu_bind_channel_mask_state(void *list, const nn::gfx::ChannelMaskState *st);
-void gpu_bind_multisample_state(void *list, const nn::gfx::MultisampleState *st);
-void gpu_bind_polygon_state(void *list, const nn::gfx::PolygonState *st);
-void gpu_bind_depth_stencil_state(void *list, const nn::gfx::DepthStencilTestState *st);
-void gpu_set_blend_color(void *list, const float rgba[4]);
-void gpu_set_stencil(void *list, int face, int which, int value);
-void gpu_set_polygon_offset_clamp(void *list, float factor, float units, float clamp);
-void gpu_set_depth_clamp(void *list, int enable);
-void gpu_set_rasterizer_discard(void *list, int enable);
-void gpu_set_primitive_restart(void *list, int enable, int index);
+// Copies and clears
+void ClearBuffer(NativeCommandList* pList, u64 address, u64 size, u32 value);
+void UpdateUniformBuffer(NativeCommandList* pList, u64 address, u64 size, const void* pData);
+void CopyBufferToTexture(NativeCommandList* pList, u64 from, const nvn_tex* pTo, const nvn_view* pToView, const NVNcopyRegion* pToRegion,
+                         s32 flags);
+void CopyTextureToBuffer(NativeCommandList* pList, const nvn_tex* pFrom, const nvn_view* pFromView, const NVNcopyRegion* pFromRegion,
+                         u64 to, s32 flags);
+void CopyTextureToTexture(NativeCommandList* pList, const nvn_tex* pFrom, const nvn_view* pFromView, const NVNcopyRegion* pFromRegion,
+                          const nvn_tex* pTo, const nvn_view* pToView, const NVNcopyRegion* pToRegion, s32 flags);
+void ClearColor(NativeCommandList* pList, s32 index, const f32 rgba[4], s32 mask);
+void ClearDepthStencil(NativeCommandList* pList, f32 depth, bool clearsDepth, s32 stencil, s32 stencilMask);
+void ClearTexture(NativeCommandList* pList, const nvn_tex* pTexture, const nvn_view* pView, const NVNcopyRegion* pRegion,
+                  const f32 rgba[4], s32 mask);
 
-/* Vertex and resource bindings */
-void gpu_bind_vertex_attribs(void *list, int first, int n, const nn::gfx::VertexAttribState *st);
-void gpu_bind_vertex_streams(void *list, int first, int n, const nn::gfx::VertexStreamState *st);
-void gpu_bind_vertex_buffers(void *list, int first, int n, const NVNbufferRange *ranges);
-void gpu_bind_uniform_buffer(void *list, int stage, int slot, uint64_t addr, uint64_t size);
-void gpu_bind_storage_buffer(void *list, int stage, int slot, uint64_t addr, uint64_t size);
-void gpu_bind_buffers_deferred(void *list, int ssbo, int stage, int first, int n, uint64_t src,
-                               const NVNbufferRange *ranges);
-void gpu_bind_textures(void *list, int stage, int first, int n, uint64_t src, const uint64_t *handles);
-void gpu_bind_samplers(void *list, int stage, int first, int n, uint64_t src, const uint64_t *handles);
-void gpu_bind_images(void *list, int stage, int first, int n, uint64_t src, const uint64_t *handles);
-void gpu_push_constants(void *list, uint32_t stage, uint32_t offset, uint32_t size, const void *data);
+// Render targets, viewports, the scissor
+void SetRenderTargets(NativeCommandList* pList, s32 count, const nvn_tex* const* ppColors, const nvn_view* const* ppColorViews,
+                      const nvn_tex* pDepth, const nvn_view* pDepthView);
+void SetViewports(NativeCommandList* pList, s32 first, s32 count, const f32 (*pRects)[4]);
+void SetScissor(NativeCommandList* pList, s32 x, s32 y, s32 width, s32 height);
+void SetDepthRange(NativeCommandList* pList, f32 nearValue, f32 farValue);
 
-/* Draws and dispatches */
-void gpu_draw_arrays(void *list, int prim, int first, int count, int base_instance, int instances);
-void gpu_draw_elements(void *list, int prim, int itype, int count, int base_vertex, int base_instance,
-                       int instances, uint64_t ibuf);
-void gpu_draw_indirect(void *list, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect,
-                       uint64_t count_addr, int max_draws, int stride);
-void gpu_draw_mesh(void *list, int kind, int x, int y, int z, uint64_t indirect, uint64_t count_addr,
-                   int max_draws, int stride);
-void gpu_dispatch_compute(void *list, int x, int y, int z);
-void gpu_dispatch_compute_indirect(void *list, uint64_t addr);
+// Programs and fixed state
+/// (null: none. The list holds the program)
+void BindProgram(NativeCommandList* pList, Program* pProgram, nn::gfx::ProgramStageBit stages);
+void BindBlendState(NativeCommandList* pList, const nn::gfx::BlendTargetState& state);
+void BindColorState(NativeCommandList* pList, const nn::gfx::ColorState& state);
+void BindChannelMaskState(NativeCommandList* pList, const nn::gfx::ChannelMaskState& state);
+void BindMultisampleState(NativeCommandList* pList, const nn::gfx::MultisampleState& state);
+void BindPolygonState(NativeCommandList* pList, const nn::gfx::PolygonState& state);
+void BindDepthStencilState(NativeCommandList* pList, const nn::gfx::DepthStencilTestState& state);
+void SetBlendColor(NativeCommandList* pList, const f32 rgba[4]);
+void SetStencil(NativeCommandList* pList, nn::gfx::Face faces, nn::gfx::StencilValue which, s32 value);
+void SetPolygonOffsetClamp(NativeCommandList* pList, f32 factor, f32 units, f32 clamp);
+void SetDepthClamp(NativeCommandList* pList, bool enable);
+void SetRasterizerDiscard(NativeCommandList* pList, bool enable);
+void SetPrimitiveRestart(NativeCommandList* pList, bool enable, s32 index);
 
-}
+// Vertices and resources
+void BindVertexAttribs(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexAttribState* pAttribs);
+void BindVertexStreams(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexStreamState* pStreams);
+void BindVertexBuffers(NativeCommandList* pList, s32 first, s32 count, const NVNbufferRange* pRanges);
+void BindUniformBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size);
+void BindStorageBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size);
+/// pDeferred: null, or where the handles are read again when the list is submitted (they are pHandles then)
+void BindTextures(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 first, s32 count, const nn::gfx::DescriptorHandle* pDeferred,
+                  const nn::gfx::DescriptorHandle* pHandles);
+void BindImages(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 first, s32 count, const nn::gfx::DescriptorHandle* pDeferred,
+                const nn::gfx::DescriptorHandle* pHandles);
+void PushConstants(NativeCommandList* pList, nn::gfx::ProgramStage stage, u32 offset, u32 size, const void* pData);
 
-#endif /* OUNCE_GPU_CMD_API_H */
+// Draws and dispatches
+void DrawArrays(NativeCommandList* pList, nn::gfx::DrawPrimitive primitive, s32 first, s32 count, s32 baseInstance, s32 instanceCount);
+void DrawElements(NativeCommandList* pList, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType indexType, s32 count, s32 baseVertex,
+                  s32 baseInstance, s32 instanceCount, u64 indexAddress);
+void DrawElementsIndirect(NativeCommandList* pList, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType indexType, u64 indexAddress,
+                          u64 indirectAddress);
+void DrawMeshTasks(NativeCommandList* pList, s32 first, s32 count);
+void DrawMeshTasksIndirect(NativeCommandList* pList, u64 indirectAddress);
+void DispatchCompute(NativeCommandList* pList, s32 x, s32 y, s32 z);
+void DispatchComputeIndirect(NativeCommandList* pList, u64 indirectAddress);
+
+}  // namespace vk

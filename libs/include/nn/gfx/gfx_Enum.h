@@ -2,6 +2,7 @@
 
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "nn/gfx/gfx_CommandEnum.h"
 #include "nn/gfx/gfx_FixedState.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nvn/nvn_Object.h"
@@ -327,44 +328,6 @@ enum ChannelMask : u32 {
     ChannelMask_Rgba = 0xfu,
 };
 
-enum class DrawPrimitive : u32 {
-    Points = 0,
-    Lines = 1,
-    LineLoop = 2,
-    LineStrip = 3,
-    Triangles = 4,
-    TriangleStrip = 5,
-    TriangleFan = 6,
-    Quads = 7,
-    QuadStrip = 8,
-    Polygon = 9,
-    LinesAdjacency = 10,
-    LineStripAdjacency = 11,
-    TrianglesAdjacency = 12,
-    TriangleStripAdjacency = 13,
-    Patches = 14,
-};
-
-enum class CounterType : u32 {
-    Timestamp = 0,
-    SamplesPassed = 1,
-    InputVertices = 2,
-    InputPrimitives = 3,
-    VertexShaderInvocations = 4,
-    TessControlShaderInvocations = 5,
-    TessEvaluationShaderInvocations = 6,
-    GeometryShaderInvocations = 7,
-    FragmentShaderInvocations = 8,
-    TessEvaluationShaderPrimitives = 9,
-    GeometryShaderPrimitives = 10,
-    ClipperInputPrimitives = 11,
-    ClipperOutputPrimitives = 12,
-    PrimitivesGenerated = 13,
-    TransformFeedbackPrimitivesWritten = 14,
-    ZcullStats = 15,
-    TimestampTop = 16,
-};
-
 /// nn::gfx's query targets (BeginQuery, EndQuery)
 enum class QueryTarget : u32 {
     Timestamp = 0,
@@ -382,8 +345,8 @@ enum class QueryTarget : u32 {
     ComputeShaderInvocations = 12,
 };
 
-/// The NVN counter of a query target; compute invocations have none (f_812c3510)
-inline constexpr bool ToNvnCounterType(QueryTarget target, CounterType* pOut) {
+/// The counter of a query target; compute invocations have none (f_812c3510)
+inline constexpr bool ToCounterType(QueryTarget target, CounterType* pOut) {
     constexpr CounterType kTable[12] = {
         CounterType::Timestamp, CounterType::SamplesPassed, CounterType::InputVertices, CounterType::InputPrimitives,
         CounterType::VertexShaderInvocations, CounterType::GeometryShaderInvocations,
@@ -397,35 +360,37 @@ inline constexpr bool ToNvnCounterType(QueryTarget target, CounterType* pOut) {
     return true;
 }
 
-enum class ConditionalRenderMode : u32 {
-    RenderIfEqual = 0,
-    RenderIfNotEqual = 1,
-};
-
-inline u32 ToNvnPrimitive(PrimitiveTopology topology) {
-    static constexpr u32 kTable[10] = {0, 1, 3, 4, 5, 0xa, 0xb, 0xc, 0xd, 0xe};
+inline DrawPrimitive ToDrawPrimitive(PrimitiveTopology topology) {
+    static constexpr DrawPrimitive kTable[10] = {
+        DrawPrimitive::Points,         DrawPrimitive::Lines,          DrawPrimitive::LineStrip,
+        DrawPrimitive::Triangles,      DrawPrimitive::TriangleStrip,  DrawPrimitive::LinesAdjacency,
+        DrawPrimitive::LineStripAdjacency, DrawPrimitive::TrianglesAdjacency, DrawPrimitive::TriangleStripAdjacency,
+        DrawPrimitive::Patches,
+    };
     return kTable[static_cast<u32>(topology)];
 }
 
-inline u32 ToNvnIndexType(IndexFormat format) {
-    static constexpr u32 kTable[3] = {0, 1, 2};
+inline IndexType ToIndexType(IndexFormat format) {
+    static constexpr IndexType kTable[3] = {IndexType::UnsignedByte, IndexType::UnsignedShort, IndexType::UnsignedInt};
     return kTable[static_cast<u32>(format)];
 }
 
-inline constexpr u32 kNvnShaderStages[9] = {0, 3, 4, 2, 1, 5, 8, 6, 7};
-
-constexpr u32 ToNvnShaderStage(ShaderStage stage) {
-    return kNvnShaderStages[static_cast<u32>(stage)];
+constexpr ProgramStage ToProgramStage(ShaderStage stage) {
+    constexpr ProgramStage kTable[9] = {
+        ProgramStage::Vertex,  ProgramStage::TessControl, ProgramStage::TessEvaluation, ProgramStage::Geometry, ProgramStage::Fragment,
+        ProgramStage::Compute, ProgramStage::Stage8,      ProgramStage::Task,           ProgramStage::Mesh,
+    };
+    return kTable[static_cast<u32>(stage)];
 }
 
-constexpr u32 ToNvnShaderStageBits(u32 stageBits) {
+constexpr ProgramStageBit ToProgramStageBits(u32 stageBits) {
     u32 out = 0;
     for (u32 bit = 0; bit < 9; ++bit) {
         if ((stageBits & (1u << bit)) != 0) {
-            out |= 1u << ToNvnShaderStage(static_cast<ShaderStage>(bit));
+            out |= 1u << static_cast<u32>(ToProgramStage(static_cast<ShaderStage>(bit)));
         }
     }
-    return out;
+    return static_cast<ProgramStageBit>(out);
 }
 
 /// Where the window's (0, 0) is (NVN's window origin mode)

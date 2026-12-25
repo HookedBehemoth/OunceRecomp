@@ -36,8 +36,6 @@ namespace {
 using QueueRecord = ShapeListRecord;
 using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 
-constexpr u32 kCounterSamplesPassed = 1;
-constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
 
 using PerShapeDraw = sead::AnyDelegate1<const PassShapeDraw&>;
@@ -153,7 +151,7 @@ void WriteDrawState(const JobContext& ctx) {
                                             static_cast<nn::gfx::StencilOp>(ctx.stencil[1]), static_cast<nn::gfx::StencilOp>(ctx.stencil[2])};
     cmd.BindDepthStencilTest({ctx.depthTest != 0, ctx.depthWrite != 0, static_cast<nn::gfx::CompareFunc>(ctx.depthFunc), ctx.stencilTest != 0, face, face});
     if (ctx.stencilTest == 1) {
-        const u32 bothFaces = Value(nn::gfx::Face::FrontAndBack);
+        constexpr nn::gfx::Face bothFaces = nn::gfx::Face::FrontAndBack;
         cmd.SetStencilValueMask(bothFaces, static_cast<u32>(ctx.stencilValueMask));
         cmd.SetStencilMask(bothFaces, 0xff);
         cmd.SetStencilRef(bothFaces, static_cast<u32>(ctx.stencilRef));
@@ -192,7 +190,7 @@ void BeginConditionalRender(JobContext& ctx, const QueryBlock* pBlock, s32 slot)
     s32 index = -1;
     if (pBlock != nullptr) {
         const u64 address = GetReportAddress(*pBlock, static_cast<u32>(slot));
-        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(kRenderEnableNotEqual, address);
+        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual, address);
         index = slot;
     }
     ctx.pConditionalBlock = pBlock;
@@ -207,7 +205,7 @@ void BeginUnitConditionalRender(JobContext& ctx, const QueryBlock* pBlock) {
     if (pBlock != nullptr) {
         if (((pBlock->nearViews >> ctx.viewSlot) & 1u) == 0) return;
         nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(
-            kRenderEnableNotEqual, GetReportAddress(*pBlock, 0));
+            nn::gfx::ConditionalRenderMode::RenderIfNotEqual, GetReportAddress(*pBlock, 0));
         index = 0;
     }
     ctx.pConditionalBlock = pBlock;
@@ -219,11 +217,11 @@ void ReportSamples(const JobContext& ctx, QueryBlock& block, u32 slot) {
     if (index >= block.flagCount) index = 0;
     block.pSlotFlags[static_cast<s32>(index)] |= kQuerySlotIssued;
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
-    nn::gfx::CommandBuffer(pCmd).ReportCounter(kCounterSamplesPassed, GetReportAddress(block, slot));
+    nn::gfx::CommandBuffer(pCmd).ReportCounter(nn::gfx::CounterType::SamplesPassed, GetReportAddress(block, slot));
 }
 
 void ResetSamples(const JobContext& ctx) {
-    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).ResetCounter(kCounterSamplesPassed);
+    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).ResetCounter(nn::gfx::CounterType::SamplesPassed);
 }
 
 /// The item's own draw

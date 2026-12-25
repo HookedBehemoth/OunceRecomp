@@ -162,7 +162,6 @@ void DriverQueues::SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, 
 }
 
 void DriverQueues::BeginHead(DrawHolder* pHolder) {
-    constexpr u32 kCounterTimestamp = 0x10;
     constexpr u32 kPriorityHigh = 0x21;
     constexpr u32 kPriorityNormal = 0x20;
 
@@ -182,7 +181,7 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
             pLastReport = pCurrentReport;
             if (pTimestamps != nullptr) {
                 pCurrentReport = &pTimestamps->top.TakeNext();
-                nn::gfx::CommandBuffer(pHolder->pCommands).ReportCounter(kCounterTimestamp, pCurrentReport->gpuAddress);
+                nn::gfx::CommandBuffer(pHolder->pCommands).ReportCounter(nn::gfx::CounterType::TimestampTop, pCurrentReport->gpuAddress);
             } else {
                 pCurrentReport = nullptr;
             }

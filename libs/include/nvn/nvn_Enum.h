@@ -60,52 +60,6 @@ enum class TextureDepthStencilMode : u32 {
     Stencil = 1,
 };
 
-enum class ShaderStage : u32 {
-    Vertex = 0,
-    Fragment = 1,
-    Geometry = 2,
-    TessControl = 3,
-    TessEvaluation = 4,
-    Compute = 5,
-    Task = 6,  // this NVN's task and mesh stages (agl's stage numbers 6 and 7; nn::gfx maps its stages 7, 8 to them)
-    Mesh = 7,
-    Stage8 = 8,  // a further stage agl binds blocks to (nn::gfx's stage 6)
-};
-
-enum ShaderStageBits : u32 {
-    ShaderStageBits_Vertex = 1u << 0,
-    ShaderStageBits_Fragment = 1u << 1,
-    ShaderStageBits_Geometry = 1u << 2,
-    ShaderStageBits_TessControl = 1u << 3,
-    ShaderStageBits_TessEvaluation = 1u << 4,
-    ShaderStageBits_Compute = 1u << 5,
-    ShaderStageBits_AllGraphicsBits = 0x1fu,
-};
-
-enum class DrawPrimitive : u32 {
-    Points = 0,
-    Lines = 1,
-    LineLoop = 2,
-    LineStrip = 3,
-    Triangles = 4,
-    TriangleStrip = 5,
-    TriangleFan = 6,
-    Quads = 7,
-    QuadStrip = 8,
-    Polygon = 9,
-    LinesAdjacency = 10,
-    LineStripAdjacency = 11,
-    TrianglesAdjacency = 12,
-    TriangleStripAdjacency = 13,
-    Patches = 14,
-};
-
-enum class IndexType : u32 {
-    UnsignedByte = 0,
-    UnsignedShort = 1,
-    UnsignedInt = 2,
-};
-
 /// nvnMemoryPoolGetFlags / the flags a pool is made with.
 enum class MemoryPoolFlags : u32 {
     None = 0,
@@ -311,30 +265,5 @@ enum class CopyFlags : u32 {
     MirrorZ = 1u << 4,
 };
 NN_UTIL_ENUM_FLAGS(CopyFlags)
-
-enum class CounterType : u32 {
-    Timestamp = 0,
-    SamplesPassed = 1,
-    InputVertices = 2,
-    InputPrimitives = 3,
-    VertexShaderInvocations = 4,
-    TessControlShaderInvocations = 5,
-    TessEvaluationShaderInvocations = 6,
-    GeometryShaderInvocations = 7,
-    FragmentShaderInvocations = 8,
-    TessEvaluationShaderPrimitives = 9,
-    GeometryShaderPrimitives = 10,
-    ClipperInputPrimitives = 11,
-    ClipperOutputPrimitives = 12,
-    PrimitivesGenerated = 13,
-    TransformFeedbackPrimitivesWritten = 14,
-    ZcullStats = 15,
-    TimestampTop = 16,
-};
-
-enum class ConditionalRenderMode : u32 {
-    RenderIfEqual = 0,
-    RenderIfNotEqual = 1,
-};
 
 }  // namespace nvn

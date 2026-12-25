@@ -58,8 +58,9 @@ The back end, `libs/` and `hrhost/` are static libraries of the executable (`oun
 ## The renderer
 
 There is one renderer, the direct back end in `renderer`, developed on Mesa RADV. libs records each command
-with a call of the back end's (`renderer/api/gpu_cmd_api.h`). `runtime/nvn_native.c` implements the NVN2 procs for the rest
-(objects, memory, a list's begin and end) over guest memory, and queue submits hand the lists to the back end through the
+with a call of the back end's (`renderer/api/gpu_cmd_api.h`), and gives it states, samplers and programs as values and
+objects of its own (`gpu_object_api.h`). `runtime/nvn_native.c` implements the NVN2 procs for the rest (memory, buffers,
+textures) over guest memory, and queue submits hand the lists to the back end through the
 interface in `renderer/api/`. The back end runs them on Vulkan 1.3, with the game's shaders translated to
 SPIR-V by a fork of Eden's shader recompiler. Its design is in [the back end's architecture](direct/architecture.md),
 its rules and open work in the [direct back end plan](direct-backend-plan.md).
@@ -85,8 +86,9 @@ In OoT the engine's own renderer code (gsys, agl, nn::gfx, nn::g3d, nn::vfx, the
 - **The CPU saturates first.** The game's threads, the replay and pipeline compiles share the CPU, and extra helper
   threads have lowered the frame rate before. Measure thread counts (with a system profiler) rather than
   raising them by default.
-- **The back end's interface is plain C functions.** The host and the back end are one executable and call each other
-  by name: the back end's are declared in `renderer/api/` (`vk_api.h`, `rx_nvn.h`, `vk_list_api.h`, `gpu_cmd_api.h`), the
+- **The back end's interface is plain functions.** What libs calls is C++ in the namespace `vk`, with nn::gfx's types
+  (`gpu_cmd_api.h`, `gpu_object_api.h`); what C calls is C. The host and the back end are one executable and call each other
+  by name: the back end's are declared in `renderer/api/` (those two, `vk_api.h`, `rx_nvn.h`, `vk_list_api.h`), the
   host's that the back end calls in `renderer/api/host.h`. No table, callback or version stands between them.
 - **Generated files are regenerated, not edited.** The SPIR-V headers in `renderer/shaders/` (`*_spv.h`) are compiled
   from the shader beside them with glslang; an edit by hand is lost at the next regeneration.

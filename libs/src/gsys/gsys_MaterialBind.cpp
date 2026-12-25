@@ -214,10 +214,10 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
             BindSampler(pCmd, location, ctx.ppPassTextures[i]);
             continue;
         }
-        const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureStates[i].tableIndex;
+        const auto* pHandle = reinterpret_cast<const nn::gfx::DescriptorHandle*>(ctx.tableItem) + ctx.pPass->textureStates[i].tableIndex;
         nn::gfx::CommandBuffer cmd(pCmd);
         agl::ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-            cmd.BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
+            cmd.BindTexturesDeferred(stage, slot, 1, pHandle);
         });
     }
 }
@@ -545,7 +545,7 @@ void DrawIndexStreamLod(const ShapeOcclusionQuery& query, NvnCommandBufferObject
     const IndexStreamView& stream = GetStreamView(query, view);
     const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset + stream.lodSize * static_cast<u64>(static_cast<s64>(lod));
     nn::gfx::CommandBuffer(pNvnCommands).DrawElementsIndirect(
-        static_cast<u32>(nn::gfx::DrawPrimitive::Triangles), static_cast<u32>(query.indexFormat),
+        nn::gfx::DrawPrimitive::Triangles, static_cast<nn::gfx::IndexType>(query.indexFormat),
         arguments + kIndirectArgumentBytes, arguments);
 }
 

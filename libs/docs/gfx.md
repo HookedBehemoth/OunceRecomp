@@ -15,7 +15,8 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 | [gfx_State.h](../include/nn/gfx/gfx_State.h) | blend, depth, rasterizer and vertex state |
 | [gfx_Buffer.h](../include/nn/gfx/gfx_Buffer.h), [gfx_Texture.h](../include/nn/gfx/gfx_Texture.h), [gfx_Shader.h](../include/nn/gfx/gfx_Shader.h) | resources; NVN objects are inside them |
 | [gfx_GpuAddress.h](../include/nn/gfx/gfx_GpuAddress.h) | an address, a descriptor slot |
-| [gfx_Enum.h](../include/nn/gfx/gfx_Enum.h) | formats and enums, and the conversion to NVN |
+| [gfx_CommandEnum.h](../include/nn/gfx/gfx_CommandEnum.h) | what a command's arguments choose from, as the renderer takes them: stages, primitives, counters, a descriptor's handle |
+| [gfx_Enum.h](../include/nn/gfx/gfx_Enum.h) | the engine's formats and enums, and their conversion |
 | [nvn_Enum.h](../include/nvn/nvn_Enum.h) | NVN's own enums: formats, texture and pool flags, states |
 
 ## Facts

@@ -247,7 +247,7 @@ void TestDisplayFrameAndWindow() {
     device.SignalPrimaryEvent();
     using nn::test::gpu::Count;
     using nn::test::gpu::Last;
-    NN_TEST_CHECK(Count("event_signal") == 2 && Count("wait_event") == 1 && device.GetRecordEvent().GetValue() == 1);
+    NN_TEST_CHECK(Count("event_signal") == 2 && Count("WaitEvent") == 1 && device.GetRecordEvent().GetValue() == 1);
 
     NvnTextureObject tex0{}, tex1{};
     agl::BlitWindow window{};

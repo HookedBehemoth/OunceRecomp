@@ -62,7 +62,6 @@ using agl::LocationMode;
 
 constexpr s32 kReportShift = 5;
 constexpr u32 kCounterSamplesPassed = 1;
-constexpr u32 kConditionalRenderMode = 1;
 constexpr u32 kRenderEnable = 1;
 
 // ---- Instance draw set & camera ---------------------------------------------

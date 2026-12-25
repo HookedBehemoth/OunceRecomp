@@ -213,7 +213,7 @@ bool TextureSamplerData::Refresh(u32& dirtyWord, TextureSamplerData& sampler) {
     return UpdateDirty(dirtyWord, [&](u32 bits) { sampler.Update(bits); });
 }
 
-u64 TextureSamplerData::GetHandle() const {
+nn::gfx::DescriptorHandle TextureSamplerData::GetHandle() const {
     return nn::gfx::GetTextureHandle(textureId, samplerId);
 }
 
@@ -395,10 +395,10 @@ bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstS
         image.imageId = image.textureId;
     });
     if (image.textureId == TextureData::NoTexture) return false;
-    const u64 handle = nn::gfx::GetImageHandle(image.imageId);
+    const nn::gfx::DescriptorHandle handle = nn::gfx::GetImageHandle(image.imageId);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     ForEachStage(location, [&](agl::ShaderStage stage, s32 slot) {
-        cmd.BindImage(static_cast<u32>(stage), firstSlot + slot, handle);
+        cmd.BindImage(stage, firstSlot + slot, handle);
     });
     return true;
 }
@@ -407,7 +407,7 @@ void SystemTextureTable::Write(u32 table) {
     constexpr usize kHandleCount = 128;
     bool isWritten[kHandleCount] = {};
     Table& target = pTables[table < tableCount ? table : 0u];
-    u64* pHandles = target.ppCopies[target.currentCopy < target.copyCount ? target.currentCopy : 0];
+    nn::gfx::DescriptorHandle* pHandles = target.ppCopies[target.currentCopy < target.copyCount ? target.currentCopy : 0];
     for (s32 i = 0; i < TextureCount; i++) {
         const Slot& slot = slots[i];
         if (slot.index < 0) continue;

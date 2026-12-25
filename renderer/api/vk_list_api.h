@@ -45,7 +45,7 @@ int gpu_fence_wait(uint64_t fence, uint64_t timeout_ns);
 /* everything submitted so far to every queue done, its reports in memory */
 void gpu_finish(void);
 
-/* An event: a value that a list or the CPU sets and a list waits for (gpu_cmd_api.h's gpu_signal_event, gpu_wait_event). It
+/* An event: a value that a list or the CPU sets and a list waits for (gpu_cmd_api.h's SignalEvent, WaitEvent). It
    lies in the engine's object, zero when made, and outlives the lists that name it */
 enum { GPU_EVENT_UNSIGNALLED, GPU_EVENT_BY_CPU, GPU_EVENT_BY_GRAPHICS, GPU_EVENT_BY_COMPUTE };
 typedef struct gpu_event {

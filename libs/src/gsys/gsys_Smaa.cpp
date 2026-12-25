@@ -18,8 +18,6 @@ namespace {
 
 using engine::TexturePlace;
 
-constexpr u32 kStageCompute = 5;
-constexpr u32 kStageBitCompute = 0x20;
 constexpr u32 kBarrierToIndirect = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderIndirectData;
 constexpr u32 kBarrierShader = nn::gfx::BarrierBit_OrderPrimitives;
 constexpr u32 kListWidth = 0x800;
@@ -133,40 +131,40 @@ void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, cons
         pProgram = isFloat ? &programs.blendFlaggedRgb9e5f : &programs.blendFlagged;
         pGroup = isFloat ? &programs.blendFlaggedRgb9e5fGroup : &programs.blendFlaggedGroup;
     }
-    nn::gfx::CommandBuffer(pCmd).BindProgram(pProgram, kStageBitCompute);
+    nn::gfx::CommandBuffer(pCmd).BindProgram(pProgram, nn::gfx::ProgramStageBit::Compute);
     Dispatch(pCmd, arguments, *pGroup);
 }
 
 void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaNetwork& network) {
     nn::gfx::CommandBuffer cmd(pCmd);
     const SmaaPrograms& programs = network.programs;
-    const u64 colorTexture = nn::gfx::GetTextureHandle(arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
-    const u64 edgeImage = nn::gfx::GetImageHandle(arguments.edge.id);
-    const u64 edgeTexture = nn::gfx::GetTextureHandle(arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
-    const u64 weightsImage = nn::gfx::GetImageHandle(arguments.weightsImage);
-    const u64 weightsTexture = nn::gfx::GetTextureHandle(arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
-    const u64 outputImage = nn::gfx::GetImageHandle(arguments.outputImage);
+    const nn::gfx::DescriptorHandle colorTexture = nn::gfx::GetTextureHandle(arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
+    const nn::gfx::DescriptorHandle edgeImage = nn::gfx::GetImageHandle(arguments.edge.id);
+    const nn::gfx::DescriptorHandle edgeTexture = nn::gfx::GetTextureHandle(arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
+    const nn::gfx::DescriptorHandle weightsImage = nn::gfx::GetImageHandle(arguments.weightsImage);
+    const nn::gfx::DescriptorHandle weightsTexture = nn::gfx::GetTextureHandle(arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
+    const nn::gfx::DescriptorHandle outputImage = nn::gfx::GetImageHandle(arguments.outputImage);
 
     ClearTextures(pCmd, arguments);
     const nn::gfx::NvnFormat outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
     const Constants constants = MakeConstants(arguments, outputFormat);
     cmd.PushComputeConstants(0, sizeof(constants), &constants);
-    const u64 images[] = {edgeImage, weightsImage, outputImage};
-    cmd.BindImages(kStageCompute, 0, 3, images);
+    const nn::gfx::DescriptorHandle images[] = {edgeImage, weightsImage, outputImage};
+    cmd.BindImages(nn::gfx::ProgramStage::Compute, 0, 3, images);
     constexpr s32 kFirstTexture = 3;
-    const u64 textures[] = {colorTexture, edgeTexture, weightsTexture, programs.GetLookupTexture(), 0};
-    cmd.BindTextures(kStageCompute, kFirstTexture, 5, textures);
+    const nn::gfx::DescriptorHandle textures[] = {colorTexture, edgeTexture, weightsTexture, programs.GetLookupTexture(), {}};
+    cmd.BindTextures(nn::gfx::ProgramStage::Compute, kFirstTexture, 5, textures);
     constexpr s32 kFirstBlock = 8;
     constexpr s32 kArgumentBlock = 10;
     const nn::gfx::BufferRange blocks[] = {arguments.list, {programs.argumentAddress, programs.argumentSize}};
-    cmd.BindStorageBuffers(kStageCompute, kFirstBlock, 2, blocks);
+    cmd.BindStorageBuffers(nn::gfx::ProgramStage::Compute, kFirstBlock, 2, blocks);
     cmd.SetConstantBuffer(kArgumentBlock, nn::gfx::ShaderStage_Compute, nn::gfx::GpuAddress(programs.argumentAddress),
                           programs.argumentSize);
 
-    cmd.BindProgram(&programs.edge, kStageBitCompute);
+    cmd.BindProgram(&programs.edge, nn::gfx::ProgramStageBit::Compute);
     Dispatch(pCmd, arguments, programs.edgeGroup);
     cmd.Barrier(kBarrierToIndirect);
-    cmd.BindProgram(&programs.weights, kStageBitCompute);
+    cmd.BindProgram(&programs.weights, nn::gfx::ProgramStageBit::Compute);
     constexpr u64 kDispatchOffset = 4;   // (after the count)
     cmd.DispatchIndirect(programs.argumentAddress + kDispatchOffset);
     cmd.Barrier(kBarrierShader);

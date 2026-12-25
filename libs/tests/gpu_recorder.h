@@ -11,7 +11,7 @@ namespace nn::test::gpu {
 
 struct Call {
     static constexpr s32 MaxArgs = 10;
-    const char* pName;       // without gpu_: "bind_program"
+    const char* pName;       // the function's: "BindProgram"; without gpu_ of the lists' and queues': "list_begin"
     const void* pList;       // the open list it was recorded into
     u64 args[MaxArgs];       // after the list: an integer sign-extended, a pointer's address, a float's bits
     f32 Float(s32 i) const {

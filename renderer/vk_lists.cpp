@@ -1,4 +1,4 @@
-// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's typed gpu_*
+// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's
 // functions with zero NOP_* serialization/decoding for per-frame lists. Load-time pre-recorded lists (l->packet) keep a
 // compact typed command stream expanded into each caller at gpu_list_call.
 #include <algorithm>

@@ -175,12 +175,13 @@ void IndexStream::DestructAndDelete() {
 }
 
 // agl_index_buffer_setup
-void IndexStream::SetUp(const GPUMemAddress& address, u32 newIndexType, u32 count) {
+void IndexStream::SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count) {
     if (memory.pPool != nullptr) ReleaseBuffer();
     memory = address;
     indexCount = count;
     indexType = newIndexType;
-    if (newIndexType < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[newIndexType];
+    const u32 type = nn::util::ToUnderlying(newIndexType);
+    if (type < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[type];
     NvnBufferBuilderObject builder = {};
     nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNvnMemoryPool(),
                                                     static_cast<s64>(memory.offset), indexCount * indexSize);

@@ -194,7 +194,7 @@ void OcclusionQuery::DrawBox(DrawHolder& holder) {
     record::BindVertexStates(box, holder);
     record::BindVertexBuffers(box, holder);
     record::BindProgram(GetQueryProgram(kBoxProgram), holder);
-    record::DrawIndices(record::GetShapeMeshes().box.triangles, holder, 0, 1);
+    record::DrawIndices(record::GetShapeMeshes().box.triangles, holder, nn::gfx::DrawPrimitive::Points, 1);
 }
 
 void OcclusionQuerySet::UpdateObjects() {
@@ -216,7 +216,6 @@ bool OcclusionQuerySet::DrawTests(DrawHolder& holder, u32 viewIndex) {
 }
 
 bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
-    constexpr u32 kSamplesPassed = 1;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.SetPointSize(pointSize);
     const s32 count = queries.size();
@@ -228,7 +227,7 @@ bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
     for (s32 i = 0; i < count; ++i) {
         OcclusionQuery& query = *queries[i];
         if ((query.nearViews & viewBit) == 0) continue;
-        if (report) cmd.ResetCounter(kSamplesPassed);
+        if (report) cmd.ResetCounter(nn::gfx::CounterType::SamplesPassed);
 
         if (query.IsInside(view.position)) {
             OcclusionQuery::DrawBox(holder);
@@ -245,7 +244,7 @@ bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
             const u32 slot = static_cast<u32>(query.slotsPerRow) * query.row;
             query.GetSlotFlags(slot) |= 1;
             const u64 offset = static_cast<u64>(slot) << kReportSlotShift;
-            cmd.ReportCounter(kSamplesPassed, nn::gfx::Buffer::GetAddress(&query.reportBuffer) + offset);
+            cmd.ReportCounter(nn::gfx::CounterType::SamplesPassed, nn::gfx::Buffer::GetAddress(&query.reportBuffer) + offset);
         }
     }
     cmd.Barrier(nn::gfx::BarrierBit_OrderIndirectData);

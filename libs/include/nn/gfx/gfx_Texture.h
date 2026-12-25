@@ -267,10 +267,10 @@ static_assert(sizeof(SamplerImpl) == 0x50);
 void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView);
 void RegisterSampler(s32 id, const SamplerState& sampler);
 /// The number shaders take for a texture with a sampler, and for an image: the ids (none for texture 0)
-constexpr u64 GetTextureHandle(s32 textureId, s32 samplerId) {
-    return textureId != 0 ? static_cast<u64>(textureId) | static_cast<u64>(samplerId) << 20 : 0;
+constexpr DescriptorHandle GetTextureHandle(s32 textureId, s32 samplerId) {
+    return static_cast<DescriptorHandle>(textureId != 0 ? static_cast<u64>(textureId) | static_cast<u64>(samplerId) << 20 : 0);
 }
-constexpr u64 GetImageHandle(s32 textureId) { return static_cast<u64>(textureId); }
+constexpr DescriptorHandle GetImageHandle(s32 textureId) { return static_cast<DescriptorHandle>(textureId); }
 
 // ---- the game's nn::gfx (not ported) ----
 
