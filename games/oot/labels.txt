@@ -1130,9 +1130,11 @@
 80791f70 ui_part_layout_clone             # agent/gameui game-ui.md, not re-read: (new 0x98, parent, template name, 0, 0) # ?
 80792270 ui_pane_capture_alloc            # docs/direct/render-targets.md: "SaveLoadIcon_00" (a UI pane captured to a small R8 target) # ?
 807923a0 ui_screen_name                   # (found for the menus' mouse, since removed): a screen's name (obj+128 -> +248 -> +24)
-80792bd0 texdata_load_in_place_b          # docs/direct/texture-streaming.md, games/oot/patches/assets.c: BNTX in place (in-place files)
+807923b0 agl_format_of_image_format       # libs/include/agl/agl_TextureData.h (agl::ToTextureFormat): agl's number of an nn::gfx image format, 0: none
+80792bd0 texdata_load_in_place_b          # libs/include/agl/agl_TextureFileResource.h (agl::TextureFileResource::Create): the engine's resource of a one-texture BNTX, in place (its table 0x84c94810: +0x40)
 80792df0 gfx_res_texture_file             # libs/src/gfx/gfx_ResTextureFile.cpp nn::gfx::ResTextureFile::ResCast (GUEST_REPLACE): the BNTX relocated on its first use
 80792e30 gfx_memory_pool_init             # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::MemoryPool::Init): (pool, device, info) nn::gfx MemoryPool init (in-place pools: bfsha, BNSH, BFRES): handle +0 = +0x10, memory +8, a zeroed builder given the device [x1] and gfx_memory_pool_builder_set_info, nvnMemoryPoolInitialize, +0x111 bit 0 cleared, +0x110 = 1
+80793250 texdata_show_res_texture         # libs/include/agl/agl_DynamicTextureAllocator.h (agl::TextureData::Show): (texture data, BRTI) the 0xc0-byte description of a file's texture, registered as it is
 80794330 ui2d_canvas_setup                # games/oot/patches/oot_probes.c hos_oot_wide_hud: the 2D canvas setup, the layout's projection rows (HUD site 0x80794368); runs when a screen is made, not each frame; stores projection x view at canvas + 8 and its y-negated copy at + 72
 80794b00 ui_text_skip                     # games/oot/patches/oot_probes.c (text speed): the game's own skip on A
 80795090 ui_screen_set_focus_caller       # (found for the menus' mouse, since removed): how the screens call the focus setter
@@ -1149,7 +1151,7 @@
 807988f0 texview_info_default             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": nn::gfx texture view info defaults, channel mapping (R, G, B, A) at +8
 80798920 gfx_texture_initialize           # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::Texture::Initialize): (texture, device, info, pool, offset, size) a zeroed builder: the device, gfx_texture_builder_set_info, the storage, then nvnTextureInitialize of +0x10 (also the in-place paths)
 80798a20 gfx_texture_view_initialize      # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::TextureView::Initialize): (view, device, info) the view at +0x18: defaults, levels, layers (not 3D), format, swizzle, depth-stencil mode, target
-80798b60 texdata_load_in_place_a          # docs/direct/texture-streaming.md: ui2d in-place files
+80798b60 texdata_load_in_place_a          # libs/include/ui2d/ui2d_TextureFile.h (ui2d::LoadTextureFile): a file of the 2D library's textures in place: its pool, every texture and view, their slots ("ui2d")
 80798d00 texdata_create                   # docs/direct/texture-streaming.md: slot in the compactible heap, BRTI copied to td+0x58
 80799630 texheap_alloc_slot               # docs/direct/texture-streaming.md: (td, heap, size, align): slot in the CompactibleHeap
 807998c0 texheap_block_lock               # docs/direct/texture-streaming.md
@@ -1162,6 +1164,7 @@
 8079c360 texdata_unregister               # docs/direct/texture-streaming.md: releases the descriptor, finalizes the texture
 8079c470 texdata_finalize_view            # docs/direct/texture-streaming.md
 8079c480 texdata_finalize_texture         # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::Texture::Finalize): nvnTextureFinalize, +0x08 and the state cleared
+8079cb30 texdata_unload_in_place_b        # libs/include/agl/agl_TextureFileResource.h (agl::TextureFileResource::Destroy): the texture unregistered, the file's pool ended
 8079cb90 gfx_memory_pool_finalize          # libs nn::gfx::MemoryPool::Finalize (replaced)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
 807b47b0 model_unit_calculator_bind       # docs/graphics/injection.md "Where a pose crosses the seam": per unit of a group: mu+0x170 = {0x84c58a80, game object}, mu+0x180 = {g_84cd81d8}, then the calculator set (inlined) with the object's bone; from Player_cct, ChmObj, Flamethrower and f_82e98700 code
@@ -2260,6 +2263,8 @@
 8156abc0 ui_ring_empty                     # libs (replaced): ui_spine
 8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
 8156ca60 font_plot_caller_a               # docs/direct/terrain-texels.md: reaches the glyph writer
+8156cfb0 font_res_texture_init            # libs/include/nn/font/font_ResFont.h (nn::font::ResFont::InitializeTexture): (font, device, file) the BNTX in a font file: the pool, the texture and its view, once
+8156d110 font_res_finalize                # libs/include/nn/font/font_ResFont.h (nn::font::ResFont::Finalize): (font, arg) the slot given back, the texture and the pool ended, the font without its file
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md
 81681670 sys_setjmp_wrapper               # runtime/hos_setjmp.c: returns setjmp's result
 81681690 ui_text_box_texture_thread       # runtime/hos_setjmp.c: UpdateTextBoxTextureThread (setjmp)

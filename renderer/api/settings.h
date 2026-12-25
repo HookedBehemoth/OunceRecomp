@@ -234,7 +234,6 @@ extern "C" {
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     S(DBG_TRACE, "debug.trace", DEV, "", "OoT: <pc>[:<item>;...],...: entries of guest functions with registers, memory and lr frames (games/oot/patches/diag_trace.c's sites)") \
     B(DBG_MODELWALK, "debug.modelwalk", DEV, 0, "OoT: the render job lists' models and their shapes' cull spheres at the dump's present") \
-    S(DBG_NODATA, "debug.nodata", DEV, "", "OoT: loads with no data (a value: that name)")                                    \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
     B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \

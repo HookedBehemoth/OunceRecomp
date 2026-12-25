@@ -832,16 +832,18 @@ void TestResourceLoadAndRelease() {
     texBlock.header.blockSize = sizeof(MockTextureBlock);
     nn::gfx::MemoryPool texPool{};
     struct FullMockTextureFile {
-        nn::vfx::TextureFile file{};
+        nn::gfx::ResTextureFile file{};
         nn::util::RelocationTable reloc{};
     } fullTexFile;
-    fullTexFile.file.header.relocationTableOffset = NN_OFFSETOF(FullMockTextureFile, reloc);
+    fullTexFile.file.fileHeader.relocationTableOffset = NN_OFFSETOF(FullMockTextureFile, reloc);
     fullTexFile.reloc.thisOffset = NN_OFFSETOF(FullMockTextureFile, reloc);
-    fullTexFile.file.pTextureDataBlock = &texBlock.header;
-    fullTexFile.file.pMemoryPool = &texPool;
-    nn::vfx::TextureFile* pLoadedTex = nn::vfx::LoadTextureFile(&g_TestDevice, &fullTexFile.file);
+    fullTexFile.file.container.pTextureData = &texBlock.header;
+    fullTexFile.file.container.pTextureMemoryPool = &texPool;
+    nn::util::ResDic noTextures{};
+    fullTexFile.file.container.pTextureDic = &noTextures;
+    nn::gfx::ResTextureFile* pLoadedTex = nn::vfx::LoadTextureFile(&g_TestDevice, &fullTexFile.file);
     NN_TEST_CHECK(pLoadedTex == &fullTexFile.file);
-    NN_TEST_CHECK(fullTexFile.file.header.IsRelocated());
+    NN_TEST_CHECK(fullTexFile.file.fileHeader.IsRelocated());
     NN_TEST_CHECK(backend.poolInitCount == 1);
 
     // 3. MeshPrimitive::Init & Finalize

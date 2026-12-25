@@ -3,7 +3,7 @@
    with it what nvnMemoryPoolMap returns, is fixed when it is made, from its NVN flags and this role; a pool made outside
    every role is fatal. The outermost scope names the role, so a caller's role holds over a generic wrapper's default
    (nn::gfx's gfx_memory_pool_init, agl_memory_pool_create), except for the gsys GPU heap's pools, which take their class
-   from their flags alone (NVN_POOL_ROLE_HEAP). The texture heap's and the in-place texture files' roles are assets.c's.
+   from their flags alone (NVN_POOL_ROLE_HEAP).
 
    The heap needs no isolation by class: gpu_pool_create sub-allocates only from a pool whose flags word equals the
    block's (0x809dea30: [pool + 0x148] against [x7], ubo_heap_block_alloc's flags), so a CPU-cached 0x24 block never shares
@@ -43,14 +43,10 @@ PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, po
    their role, Images */
 /* sead_framework_graphics_init's window frame buffer (window_frame_buffer_create, 0xa1) is libs'
    (agl::CreateWindowFrameBuffer): it declares its role, Images */
-/* texture files through gfx_memory_pool_init (gfx_res_texture_file's): f_8156cfb0's and f_83ad8450's */
-PATCH_AT(0x8156d060, word(0x97c89774), before, none, pools_texfile_a) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_8156cfb0 texture file"); }
-PATCH_AT(0x8156d060, word(0x97c89774), after, none, pools_texfile_a_end) { nvn_pool_role_end(); }
+/* texture files used in place are libs' (nn::gfx::ResTextureFile::Initialize declares their role, Images), but for
+   f_83ad8450's */
 PATCH_AT(0x83ad8528, word(0x9732ea42), before, none, pools_texfile_b) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_83ad8450 texture file"); }
 PATCH_AT(0x83ad8528, word(0x9732ea42), after, none, pools_texfile_b_end) { nvn_pool_role_end(); }
-/* TextureDataMgr's replace request's own pool (texdata_replace_request_pool, through agl_memory_pool_create) */
-PATCH_AT(0x83537c1c, word(0x9768d36d), before, none, pools_replace) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "texdata_replace_request_pool"); }
-PATCH_AT(0x83537c1c, word(0x9768d36d), after, none, pools_replace_end) { nvn_pool_role_end(); }
 /* NDVE (the movie upscaler): its network's textures (0x21, ndve_network_build 0x82105590) */
 PATCH_AT(0x82105598, word(0xd63f0100), before, none, pools_ndve_textures) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "ndve_network_build"); }
 PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { nvn_pool_role_end(); }

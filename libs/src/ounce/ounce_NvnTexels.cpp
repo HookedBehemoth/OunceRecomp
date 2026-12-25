@@ -2,6 +2,7 @@
 #include "nvn_texels.h"
 #include "agl/agl_TextureRegistry.h"
 #include "ounce/ounce_Texels.h"
+#include "ounce/ounce_TextureStore.h"
 #include "settings.h"
 #include "hos.h"
 #include "os.h"

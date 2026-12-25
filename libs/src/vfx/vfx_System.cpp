@@ -1151,7 +1151,7 @@ void System::Finalize() {
         if (m_DeferredRefQueue.pCounts != nullptr) pHeap->Free(m_DeferredRefQueue.pCounts);
     }
 
-    m_CurlNoiseTextureView.Finalize();
+    m_CurlNoiseTextureView.Finalize(m_Context.pDevice);
     if (m_CurlNoiseTexture.IsInitialized()) {
         nn::gfx::Texture::Finalize(m_CurlNoiseTexture.GetNvnTexture());
         m_CurlNoiseTexture.SetFinalized();

@@ -1,7 +1,7 @@
 # The translated frame in the game's process
 
 `hrhost/` holds the translated frame ([frame spine](seam/frame-spine.md)). It links libs and nothing else of ours. The
-interface is commented in `hrhost/hr_host.h`; the game's side is `games/oot/patches/frame_spine*.c`, `texdata.c` and `assets.c`.
+interface is commented in `hrhost/hr_host.h`; the game's side is `games/oot/patches/frame_spine*.c`.
 The old renderer hr and its drawing in the game were deleted on 2026-12-03 (`526ab61ce`); the names `hrhost`, `hr_host`
 and `hr.*` stay.
 

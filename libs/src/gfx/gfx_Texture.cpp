@@ -162,8 +162,6 @@ void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice, c
 // gfx_texture_initialize
 void Texture::Initialize(const Device* pDevice, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
                          u64 /*size*/) {
-    OnTextureInitialize(this, info);   // DEVIATION(texture-host-events)
-    OUNCE_DEVIATION(texture-host-events);
     ResourceBackend& backend = GetResourceBackend();
     NvnTextureBuilderObject builder = {};
     backend.TextureBuilderSetDevice(&builder, pDevice->pNvnDevice);
@@ -182,6 +180,16 @@ void Texture::Finalize(const Device* /*pDevice*/) {
     GetResourceBackend().TextureFinalize(m_pNvnTexture);
     m_pNvnTexture = nullptr;
     m_State = 0;
+}
+
+TextureViewInfoData TextureViewInfoData::MakeDefault() {
+    TextureViewInfoData info = {};
+    info.dimension = ImageDimension_2d;
+    constexpr ChannelMapping kIdentity[] = {ChannelMapping_Red, ChannelMapping_Green, ChannelMapping_Blue, ChannelMapping_Alpha};
+    std::copy_n(kIdentity, 4, info.channelMapping);
+    info.levelCount = 1;
+    info.layerCount = 1;
+    return info;
 }
 
 // gfx_texture_view_initialize
@@ -203,6 +211,13 @@ void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoDat
     backend.TextureViewSetTarget(m_pNvnTextureView, ToNvnTarget(info.dimension));
     m_Flags = static_cast<u8>(m_Flags & ~1u);
     m_State = 1;
+}
+
+// texdata_finalize_view
+void TextureView::Finalize(const Device* /*pDevice*/) {
+    m_State = 0;
+    m_pNvnTexture = nullptr;
+    m_pNvnTextureView = nullptr;
 }
 
 }  // namespace nn::gfx

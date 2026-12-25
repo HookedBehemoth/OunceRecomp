@@ -32,17 +32,19 @@ Terrain tiles do not use this system; see [terrain tiles and CPU texels](terrain
 
 ## How the back end follows it
 
-The back end never reads texture storage. It follows the game's own texture events, hooked in the host:
+The back end never reads texture storage. It follows the texture manager's own events. The manager and the loaders
+are libs code and call the host at each (agl_TextureData.h; `libs/src/ounce/ounce_Texture*.cpp`):
 
 | Game event | What happens |
 |---|---|
-| load with data | the host finds the texture's record in the prepared store and hands it to the back end before `nvnTextureInitialize`; the game's texel copy into its heap is skipped (`games/oot/patches/assets.c`) |
-| load of an alias | the alias's target is read from the alias's own chain and handed over as the same image (`games/oot/patches/tex_dedup.c`) |
+| load with data | the host finds the texture's record in the prepared store and hands it to the back end before `nvnTextureInitialize`; the texel copy into the heap is skipped (`OnTextureLoad`, ounce_TextureStore.cpp) |
+| a texture file initialized in place (`nn::gfx::ResTextureFile`) | the same, by the texture's place in its file (`OnFileTextureInitialize`) |
+| load of an alias | the alias's target (`TextureDataUnit::GetMemoryOwner`) is handed over as the same image |
 | compaction move | the texture object keeps its identity, so its image and registration follow it; the movers' copies give the block's bytes as the game's do, without backing pages never written (see below) |
 | released to the cache, taken back | counted; the image stays, because the game may use the texture again without a load |
 | destroyed | its `nvnTextureFinalize` releases the image; the image goes once no texture uses it and the frames that may read it have completed |
 
-The table of texture states lives in `games/oot/patches/texdata.c`. The back end holds no eviction policy of its own.
+The table of texture states lives in ounce_TextureEvents.cpp. The back end holds no eviction policy of its own.
 
 ### The compaction's copies and the process's memory
 
@@ -54,7 +56,7 @@ MB.
 
 The game's `memcpy` of the zeros backed every page it wrote: after a few scene changes the heap had 2.1 GB resident
 (`assets: resident`, every 10 s in the log), and in kokiri and kokiri_outdoor 1.1-1.4 GB after 30 s. So the movers'
-copy is the host's (`CopyMovedBytes`, `hr_host_texheap_copy` in `games/oot/patches/texdata.c`). It gives exactly
+copy is the host's (`CopyMovedBytes`, ounce_HeapCopy.cpp). It gives exactly
 the bytes the `memcpy` gives, page by page of the destination: a part whose source is zero or unbacked is left alone
 when it already reads zero, released when it is a whole page (`hos_mem_discard`, unless `mem.keep_freed`), and
 zeroed otherwise; any other part is copied. An unbacked page is never read, which would map the zero page. On the
@@ -65,8 +67,8 @@ counts the checks, and a copy that differs is logged).
 ### Eviction by a texture budget and by free VRAM
 
 The game decides eviction by its heap's free bytes, which say nothing about VRAM on a PC (prepared BCn images can be
-larger than the console's bytes, and the console's bytes are never copied). A patch on the game's per-frame update
-raises the cache threshold for that call, and the game then evicts LRU textures in its own order, through its own
+larger than the console's bytes, and the console's bytes are never copied). So the manager's per-frame update asks the
+host for its threshold (`GetTextureEvictionThreshold`), and then evicts LRU textures in its own order, through its own
 destroy. Two triggers raise it; the larger raise wins:
 
 - **The budget.** This process's texture images (the store's, less those already waiting to be destroyed:
@@ -78,10 +80,10 @@ destroy. Two triggers raise it; the larger raise wins:
   margin. A driver without that extension gets an estimate, 80% of the heap less the back end's own bytes, and the log
   says so at start.
 
-Look for the log line "assets: VRAM eviction patch": the textures against the budget, free VRAM, and how many frames each
-trigger evicted in.
+Look for the log line "assets: VRAM eviction": the textures against the budget, free VRAM, and in how many frames the
+threshold was raised.
 
-This patch can destroy a texture still sampled by draws of the same present; it is on the open-work list in
+This can destroy a texture still sampled by draws of the same present; it is on the open-work list in
 [the direct back end plan](../direct-backend-plan.md).
 
 ## What identifies a texture
@@ -112,7 +114,6 @@ The source file exists only during the load, so the host must find the prepared 
 
 | Switch | Effect |
 |---|---|
-| `debug.noassets` | turns the asset patches off, for a before/after comparison |
-| `debug.nodata[:<name part>]` | logs every load with no data; with a name part, watches those textures' slots for CPU writes |
+| `debug.noassets` | turns the prepared store off, for a before/after comparison |
 | `debug.texwatch` | finds code that writes texels with the CPU (each write to a texture's pages faults once) |
 | `prepared=<folder>` | the prepared store's folder (default the game folder's `prepared/`) |

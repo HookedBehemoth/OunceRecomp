@@ -154,9 +154,9 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `texdata_copy_texels` 0x80798690 | texture's bytes into the heap | write | per load | game, with a patch | assets.c gives the texels from the store, no copy. Port the load itself | 78 |
-| `texdata_rebind_copy` 0x807981f0 | texture moved by compaction | write | per move | game, with a patch | texdata.c replaces it | 64 |
-| `texdata_rebind` 0x807982f0 | texture registered again after a move | descriptor | per move | game, with a patch | assets.c row inside; the rest is the game's | 229 |
+| `texdata_copy_texels` 0x80798690 | texture's bytes into the heap | write | per load | libs | none: the texels come from the store, no copy | 78 |
+| `texdata_rebind_copy` 0x807981f0 | texture moved by compaction | write | per move | libs | none | 64 |
+| `texdata_rebind` 0x807982f0 | texture registered again after a move | descriptor | per move | libs | none | 229 |
 | `texdata_write_texels` 0x809e9d60 | texels written by NVN (CPU textures: lut, primitive, noise, jpg) | write | once each | game | port (92); callers below | 92 |
 | `f_809e7100` | a lut's texels | write | once | game | port | 44 |
 | `f_809e9ed0` | a texture made from CPU texels | write | once | game | port | 112 |

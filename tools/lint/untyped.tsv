@@ -30,6 +30,7 @@ libs/include/agl/agl_TexResMgr.h	0	2	5
 libs/include/agl/agl_TextureData.h	5	12	0
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
 libs/include/agl/agl_TextureDraw.h	2	1	1
+libs/include/agl/agl_TextureFileResource.h	0	1	0
 libs/include/agl/agl_TextureRetry.h	0	0	1
 libs/include/agl/agl_TextureSampling.h	0	0	10
 libs/include/agl/agl_TextureSerializer.h	0	1	0
@@ -183,6 +184,7 @@ libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0
 libs/include/ounce/ounce_Texels.h	0	1	0
 libs/include/ounce/ounce_TexturePlaces.h	0	6	0
+libs/include/ounce/ounce_TextureStore.h	1	1	0
 libs/include/ounce/ounce_TransientPool.h	0	2	0
 libs/include/ounce/ounce_Upscale.h	0	2	0
 libs/include/sead/sead_Camera.h	0	1	0
@@ -217,6 +219,7 @@ libs/include/ui2d/ui2d_Pane.h	2	0	7
 libs/include/ui2d/ui2d_Picture.h	1	0	2
 libs/include/ui2d/ui2d_Resources.h	3	0	8
 libs/include/ui2d/ui2d_TextBox.h	0	0	6
+libs/include/ui2d/ui2d_TextureFile.h	0	1	0
 libs/src/agl/agl_CompactibleHeap.cpp	4	0	0
 libs/src/agl/agl_CompressedCopy.cpp	0	0	1
 libs/src/agl/agl_ComputeList.cpp	0	0	2
@@ -246,10 +249,11 @@ libs/src/agl/agl_RecordTexture.cpp	0	1	0
 libs/src/agl/agl_RenderTarget.cpp	0	0	1
 libs/src/agl/agl_ShaderProgramArchive.cpp	3	1	0
 libs/src/agl/agl_TexResInit.cpp	0	1	0
-libs/src/agl/agl_TextureData.cpp	16	5	0
+libs/src/agl/agl_TextureData.cpp	11	5	0
 libs/src/agl/agl_TextureDataInitializer.cpp	1	1	0
 libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3
+libs/src/agl/agl_TextureFileResource.cpp	0	1	0
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
 libs/src/agl/agl_TextureRegistry.cpp	1	1	8
 libs/src/agl/agl_TextureRequest.cpp	1	0	0
@@ -462,7 +466,9 @@ libs/src/ounce/ounce_Diagnostics.cpp	0	2	0
 libs/src/ounce/ounce_FrameWhole.cpp	0	1	0
 libs/src/ounce/ounce_NvnTexels.cpp	0	4	0
 libs/src/ounce/ounce_Passes.cpp	0	2	0
+libs/src/ounce/ounce_TextureEvents.cpp	3	2	0
 libs/src/ounce/ounce_TexturePlaces.cpp	0	6	0
+libs/src/ounce/ounce_TextureStore.cpp	1	3	0
 libs/src/ounce/ounce_TransientPool.cpp	0	2	0
 libs/src/ounce/ounce_Upscale.cpp	3	2	0
 libs/src/sead/sead_Heap.cpp	1	0	0
@@ -496,6 +502,7 @@ libs/src/ui2d/ui2d_Constants.cpp	1	4	0
 libs/src/ui2d/ui2d_Effects.cpp	0	0	1
 libs/src/ui2d/ui2d_LayerDraw.cpp	1	0	0
 libs/src/ui2d/ui2d_Material.cpp	1	0	0
+libs/src/ui2d/ui2d_TextureFile.cpp	0	1	0
 libs/src/util/util_Hash.cpp	0	2	0
 libs/src/vfx/vfx_Channel.cpp	1	1	0
 libs/src/vfx/vfx_Curve.cpp	0	2	0

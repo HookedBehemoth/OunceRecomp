@@ -1,4 +1,5 @@
 #include "agl/agl_TextureRegistry.h"
+#include "agl/agl_TextureData.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Device.h"
@@ -224,8 +226,47 @@ void TextureData::FlushCpuCache(u64 offset, u64 size) const {
     if (secondMemory.pPool != nullptr) secondMemory.FlushCpuCache(shape.secondSize);
 }
 
-void TextureData::Show(const TextureData& texture) {
+void TextureData::AddReference() {
+    if (textureId == NoTexture) return;
     RenderManager& manager = GetRenderManager();
+    nn::os::AtomicRef<s32> references(manager.GetTexture(textureId).references);
+    if (references.fetch_add(1) != 0) return;
+    references.store(0);   // (it was given up: registered again)
+    textureId = RegisterTextureView(manager, registeredMemory, registeredShape, nullptr, "countup");
+}
+
+void TextureData::Show(const nn::gfx::ResTexture& texture) {
+    using Shape = DynamicTextureShape;
+    constexpr u32 kCubeFaces = 6;
+    const nn::gfx::TextureInfoData& info = texture.info;
+    const auto setUp = [&](u16 type, s32 height, s32 depth) {
+        format = ToTextureFormat(info.format);
+        SetUpShape(type, static_cast<u32>(info.width), static_cast<u32>(height), static_cast<u32>(depth), info.mipCount,
+                   DynamicTextureShapeFlag::FileTexture, 0);
+    };
+    switch (texture.imageDimension) {
+        case nn::gfx::ImageDimension_1d: setUp(Shape::Type_1d, 1, 1); break;
+        case nn::gfx::ImageDimension_2d: setUp(Shape::Type_2d, info.height, 1); break;
+        case nn::gfx::ImageDimension_3d: setUp(Shape::Type_3d, info.height, info.depth); break;
+        case nn::gfx::ImageDimension_CubeMap: setUp(Shape::Type_Cube, info.height, kCubeFaces); break;
+        case nn::gfx::ImageDimension_1dArray: setUp(Shape::Type_1dArray, info.arrayLength, 1); break;
+        case nn::gfx::ImageDimension_2dArray: setUp(Shape::Type_2dArray, info.height, info.arrayLength); break;
+        case nn::gfx::ImageDimension_CubeMapArray:
+            setUp(Shape::Type_CubeArray, info.height, info.arrayLength / static_cast<s32>(kCubeFaces) * static_cast<s32>(kCubeFaces));
+            break;
+        default: break;   // (a multisampled one: the shape and the format stay)
+    }
+    const nn::gfx::ResTextureContainerData& container = *texture.pContainer;
+    memory.offset = static_cast<u64>(texture.GetMemoryPoolOffset());
+    memory.poolSerial = 0;
+    memory.pPool = reinterpret_cast<detail::MemoryPool*>(container.pCurrentMemoryPool->GetHandle());   // (agl's begins with NVN's)
+    memory.pBlock = nullptr;
+    if (textureId != NoTexture) Unregister();
+    textureId = static_cast<s32>(texture.slot.GetIndex());
+    AddReference();
+}
+
+void TextureData::Show(const TextureData& texture) {
     memory = texture.memory;
     secondMemory = texture.secondMemory;
     shape = texture.shape;
@@ -233,13 +274,7 @@ void TextureData::Show(const TextureData& texture) {
     textureId = texture.textureId;
     registeredMemory = texture.registeredMemory;
     registeredShape = texture.registeredShape;
-    if (textureId != NoTexture) {
-        nn::os::AtomicRef<s32> references(manager.GetTexture(textureId).references);
-        if (references.fetch_add(1) == 0) {   // (it was given up: registered again)
-            references.store(0);
-            textureId = RegisterTextureView(manager, registeredMemory, registeredShape, nullptr, "countup");
-        }
-    }
+    AddReference();
     format = texture.format;
     maxLevels = texture.maxLevels;
     state = texture.state;

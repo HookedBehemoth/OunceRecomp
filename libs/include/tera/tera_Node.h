@@ -183,7 +183,7 @@ NN_UTIL_ENUM_FLAGS(ResourceLoadFlag)
 struct ResourceData {
     u8 unk_000[0x8];
     agl::TexData texture;        // +0x008
-    u8 unk_0a0[0x2d0 - 0xa0];
+    u8 unk_0a8[0x2d0 - 0xa8];
     u64 map0_offset;   // (the height texture begins here)
     u8 unk_2d8[0x8];
     agl::detail::MemoryPool* map0_pool;

@@ -1,27 +1,5 @@
-/* The host's side of prepared assets for the direct back end (debug.noassets turns every patch here off, for a before/after).
-
-   The store: prepared=<folder> (default the game folder's prepared/, which every ounce build makes): <folder>/tex is
-   the texture store the back end maps (gpu_assets_open).
-
-   Texture loads (agl::TextureDataUnit, libs code: libs/src/agl/agl_TextureData.cpp), each tied to its BNTX record and handed
-   to the back end (gpu_asset_load) before the texture's nvnTextureInitialize, which then makes the image from the store:
-     - hr_host_texture_load(td, src, made by the game): the BNTX is found back from src (its data in the decompressed
-       file), the texture by its name, descriptor and place there; the NVN texture is [td+0xd8]+0x10. The copy into the
-       asset heap is skipped (1: the manager copies nothing; it still initializes the texture): the back end never reads
-       texture storage, so for a texture with no record too.
-     - f_80798b60 (ui2d) and f_80792bd0 (in-place BNTX) note their file (x0 / x1) for this thread while they run; at
-       gfx_texture_initialize (libs' nn::gfx::Texture::Initialize(obj, device, info, ...), which tells
-       hr_host_texture_object_init) inside them, info - 0x10 is the file's own BRTI and obj + 0x10 the NVN texture.
-     - hr_host_texture_rebind(td, res) (a Replace's swap): the object is initialized again: the same record. A move (the
-       heap's compaction, a Replace's copy into the heap: texdata_rebind_copy) is no rebind: the object is initialized
-       again over its new block inside hr_host_texture_moving, its image kept (texdata.c). The compaction's movers still
-       copy a moved block's bytes, as the game does: the heap's pages they write become resident
-       (docs/direct/texture-streaming.md).
-   Game patches (texels no NVN call carries), as region uploads into the texture's image (gpu_texels):
-     - terrain: f_80c17040+0x544, the memcpy of a tile record's GPU blob B (x1, x2 bytes) into the tile texture's storage
-       (x0): B is the storage's block-linear bytes; its level 0 is deswizzled (nvn_tex_level0_linear) and uploaded instead.
-       A B that is not its texture's storage size is the placeholder, counted; the memcpy copies nothing either way.
-   A line every 10 s: the asset heap's resident pages and the guest memory's (mincore), the copies skipped. */
+/* The terrain's tiles (terrain_tile_load, the game's): each tile's texels kept by the address of their storage and given to
+   the textures made there (docs/direct/terrain-texels.md). The other textures are libs' (ounce_TextureStore.h). */
 #include "hos.h"
 #include "patches.h"
 #include "nvn_pool_role.h"
@@ -39,288 +17,24 @@ int nvn_fmt_bpb(int format, int *bw, int *bh);
 extern const char *hos_romfs_dir;
 extern volatile int64_t hos_present_count;   /* display.c */
 
-static volatile int64_t n_loads, n_load_skipped, n_load_bytes, n_inplace, n_rebind, n_tiles_unconv, n_tile_notex, n_tile_badsite,
-    n_rebind_logged, n_tile_inside, n_tile_held, n_tile_held_max, n_tile_dropped,
+static volatile int64_t n_tiles_unconv, n_tile_notex, n_tile_badsite, n_tile_inside, n_tile_held, n_tile_held_max, n_tile_dropped,
     n_tile_kept_given, n_tile_kept_other, n_tile_freed;
-
 static bl_stats tiles_bl;
 
-static int on_ = -1;
-int assets_on(void) {
-    if (on_ < 0) on_ = !setting_bool(SET_DBG_NOASSETS);
-    return on_;
+static int tiles_on(void) {
+    static int on = -1;
+    if (on < 0) on = !setting_bool(SET_DBG_NOASSETS), assets_tilelog = setting_bool(SET_DBG_TILELOG);
+    return on;
 }
-
-/* ---- the prepared folder ---- */
-static char prepared[1024];
-static const char *prepared_dir(void) {
-    static int done;
-    if (done) return prepared[0] ? prepared : NULL;
-    done = 1;
-    const char *e = setting_str(SET_PREPARED);
-    if (*e) snprintf(prepared, sizeof prepared, "%s", e);
-    else {   /* (the game folder's prepared/: ounce build makes it) */
-        char exe[1024];
-        const int n = os_exe_path(exe, sizeof exe);
-        char *slash = n ? strrchr(exe, '/') : NULL;
-        if (slash) *slash = 0;
-        snprintf(prepared, sizeof prepared, "%s/prepared", slash ? exe : ".");
-    }
-    char real[1024];
-    if (realpath(prepared, real)) snprintf(prepared, sizeof prepared, "%s", real);
-    hos_log("assets: the prepared store: %s (prepared)", prepared);
-    return prepared;
+void assets_tiles_log(void) {   /* (every 600 presents) */
+    hos_log("assets: terrain tiles %lld deswizzled (%lld MB, %.1f ms, %.3f ms the longest), %lld placeholders, %lld with no texture, "
+            "%lld odd sites, held for their texture %lld (storage addresses kept %ld now, %lld at most, %lld dropped, %lld let go as their "
+            "storage was reused or its pool finalized; given to textures initialized there %lld, a texture of another size there %lld)",
+            (long long)tiles_bl.uploads, (long long)(tiles_bl.bytes >> 20), tiles_bl.ns / 1e6, tiles_bl.max_ns / 1e6,
+            (long long)n_tiles_unconv, (long long)n_tile_notex, (long long)n_tile_badsite, (long long)n_tile_held, assets_tiles_pending,
+            (long long)n_tile_held_max, (long long)n_tile_dropped, (long long)n_tile_freed, (long long)n_tile_kept_given,
+            (long long)n_tile_kept_other);
 }
-
-/* ---- the asset heap (pool 127) and the memory line ---- */
-static uint64_t heap_lo, heap_hi;
-static void mem_line(void *arg) {
-    (void)arg;
-    const long pg = (long)os_page_size();
-    for (;;) {
-        os_sleep_ns(10000LL * 1000000);
-        uint64_t heap_res = 0;
-        const uint64_t guest_res_bytes = hos_mem_resident();
-        unsigned char *v = heap_hi > heap_lo ? (unsigned char *)malloc((size_t)((heap_hi - heap_lo) / (uint64_t)pg) + 2) : NULL;
-        if (v && heap_hi > heap_lo) {
-            const uint64_t lo = heap_lo & ~(uint64_t)(pg - 1);
-            if (!os_mem_resident((void *)(uintptr_t)lo, (size_t)(heap_hi - lo), v))
-                for (uint64_t i = 0; i < (heap_hi - lo) / (uint64_t)pg; i++) heap_res += v[i] & 1;
-        }
-        free(v);
-        hos_log("assets: resident: the asset heap %llu of %llu MB, guest memory %llu MB; copies skipped: loads %lld of %lld "
-                "(%lld MB); in-place textures %lld, rebinds "
-                "%lld; terrain tiles %lld deswizzled (%lld MB, %.1f ms, %.3f ms the longest), %lld placeholders, %lld with no texture, "
-                "%lld odd sites, held for their texture %lld (storage addresses kept %ld now, %lld at most, %lld dropped, %lld let go as their "
-                "storage was reused or its pool finalized; given to textures initialized there %lld, a texture of another size there %lld)%s",
-                (unsigned long long)(heap_res * (uint64_t)pg >> 20), (unsigned long long)((heap_hi - heap_lo) >> 20),
-                (unsigned long long)(guest_res_bytes >> 20), (long long)n_load_skipped,
-                (long long)n_loads, (long long)(n_load_bytes >> 20),
-                (long long)n_inplace, (long long)n_rebind, (long long)tiles_bl.uploads, (long long)(tiles_bl.bytes >> 20), tiles_bl.ns / 1e6,
-                tiles_bl.max_ns / 1e6, (long long)n_tiles_unconv,
-                (long long)n_tile_notex, (long long)n_tile_badsite, (long long)n_tile_held, assets_tiles_pending, (long long)n_tile_held_max,
-                (long long)n_tile_dropped, (long long)n_tile_freed, (long long)n_tile_kept_given, (long long)n_tile_kept_other,
-                assets_on() ? "" : " (debug.noassets= the patches are off)");
-        {   /* (the glyph work of the last 10 s, a frame: the smoke test's glyph_up) */
-            extern volatile int64_t ui_glyph_cells, ui_glyph_uploads;   /* ui_spine.c */
-            static int64_t was[3];
-            const int64_t now[3] = {ui_glyph_cells, ui_glyph_uploads, hos_present_count};
-            hos_log("assets: glyphs over the last %lld presents: %lld cells, %lld uploads", (long long)(now[2] - was[2]),
-                    (long long)(now[0] - was[0]), (long long)(now[1] - was[1]));
-            memcpy(was, now, sizeof was);
-        }
-        if (assets_on()) {
-            char b[512];
-            texdata_line(b, sizeof b);
-            hos_log("assets: %s", b);
-        }
-    }
-}
-
-static volatile int32_t started;
-static os_mutex start_lock = OS_MUTEX_INIT;
-static int store_ok;
-static void start(void) {
-    os_thread_release(os_thread_start(mem_line, NULL, 0, "assets mem"));
-    if (!assets_on()) return;
-    assets_tilelog = setting_bool(SET_DBG_TILELOG);
-    const char *d = prepared_dir();
-    char tex[1100];
-    snprintf(tex, sizeof tex, "%s/tex", d ? d : ".");
-    store_ok = gpu_assets_open(tex) > 0;
-}
-static int ready(void) {   /* (the memory line runs, and with the patches on (not debug.noassets), the store is open) */
-    if (!os_atomic_load(&started)) {   /* (once, and the others wait until it is done) */
-        os_mutex_lock(&start_lock);
-        if (!started) start(), os_atomic_store(&started, 1);
-        os_mutex_unlock(&start_lock);
-    }
-    return assets_on();
-}
-
-static void find_heap(uint64_t slot) {
-    static volatile int32_t done;
-    if (done || os_atomic_xchg(&done, 1)) return;
-    uint64_t gpu_lo = 0, cpu_lo = 0, sz = 0;
-    if (nvn_pool_range_of_cpu(slot, &gpu_lo, &cpu_lo, &sz)) {
-        heap_lo = cpu_lo, heap_hi = cpu_lo + sz;
-        hos_log("assets: the asset heap: pool GPU %#llx (CPU %#llx) + %llu MB (%s)", (unsigned long long)gpu_lo,
-                (unsigned long long)cpu_lo, (unsigned long long)(sz >> 20),
-                sz == 0x98000000ull ? "pool 127's size" : "not pool 127's size");
-        if (assets_on()) gpu_asset_pool(gpu_lo, gpu_lo + sz);
-        return;
-    }
-    hos_log("assets: the asset heap's pool not found (slot %#llx)", (unsigned long long)slot);
-}
-
-/* ---- BNTX helpers (relocated by the loader: absolute pointers, else offsets in the file) ---- */
-static const char *bstr(uint64_t p, uint32_t *len) {
-    if (!p || !hos_guest_range(p, 2)) return NULL;
-    const uint16_t n = *(const uint16_t *)GP(p);
-    if (!hos_guest_range(p + 2, n)) return NULL;
-    *len = n;
-    return (const char *)GP(p + 2);
-}
-#define REL(bntx, p) ((p) < (bntx) ? (p) + (bntx) : (p))
-static void key_of_brti(gpu_asset_key *k, uint64_t brti) {
-    k->format = G32(brti + 0x1c), k->width = G32(brti + 0x24), k->height = G32(brti + 0x28), k->layers = G32(brti + 0x30);
-    k->mips = *(const uint16_t *)GP(brti + 0x16), k->image_size = G32(brti + 0x50);
-}
-/* the BRTI's index in its BNTX (by its table entry, or by its name when brti is a copy); -1: not there */
-static int index_in(uint64_t bntx, uint64_t brti, const char *nm, uint32_t nl, uint64_t *file_brti) {
-    const uint32_t n = G32(bntx + 0x24);
-    const uint64_t tbl = REL(bntx, G64(bntx + 0x28));
-    for (uint32_t i = 0; i < n && i < 8192 && hos_guest_range(tbl + 8 * i, 8); i++) {
-        const uint64_t b = REL(bntx, G64(tbl + 8 * i));
-        if (b == brti) return *file_brti = b, (int)i;
-        uint32_t fl = 0;
-        const char *fn = nm && hos_guest_range(b, 0xa0) ? bstr(REL(bntx, G64(b + 0x60)), &fl) : NULL;
-        if (fn && fl == nl && !memcmp(fn, nm, nl)) return *file_brti = b, (int)i;
-    }
-    return -1;
-}
-
-/* a texture's load (libs: the manager's texdata_copy_texels): 1 when the back end has its texels, and the manager copies
-   nothing into the heap. made_by_game: the game's code made the texture and its texels from a TextureInfo (gfx_system_init's
-   DummyTextureForEvent): its load is GPU_ASSET_CPU, and the texels go to the image after the load initialized the texture
-   (hr_host_texture_initialized, nvn_texels_cpu_made) */
-static _Thread_local int tl_cpu_made;
-void diag_nodata_load(uint64_t td, uint64_t src, uint64_t lr);   /* (debug.nodata, either back end) */
-static int load_image(uint64_t td, uint64_t src);
-uint32_t hr_host_texture_load(void *data, const void *texels, uint32_t made_by_game) {   /* DEVIATION(texture-texels-host-store) */
-    const uint64_t td = (uint64_t)(uintptr_t)data, src = (uint64_t)(uintptr_t)texels;
-    diag_nodata_load(td, src, 0);
-    tl_cpu_made += made_by_game != 0;
-    const int r = load_image(td, src);
-    tl_cpu_made -= made_by_game != 0;
-    return (uint32_t)r;
-}
-void hr_host_texture_initialized(void *data, const void *texels, uint32_t made_by_game) {
-    const uint64_t td = (uint64_t)(uintptr_t)data;
-    if (made_by_game && assets_on() && hos_guest_range(td, 0x100) && G64(td + 0xd8))
-        nvn_texels_cpu_made(GP(G64(td + 0xd8) + 0x10), (uint64_t)(uintptr_t)texels);
-}
-/* 1: the back end has the texture's texels; its src is not copied into the heap */
-static int load_image(uint64_t td, uint64_t src) {
-    const int on = ready();
-    if (!hos_guest_range(td, 0x100)) return 0;
-    const uint64_t brti = td + 0x58, gfx = G64(td + 0xd8);
-    const uint64_t slot = hos_guest_range(G64(td + 0x18), 8) ? G64(td + 0x18) + 0x10 : 0;
-    if (slot) find_heap(slot);   /* (with the patches off too: the before/after line) */
-    if (!on) return 0;
-    if (!gfx || G32(brti) != 0x49545242u) return 0;   /* ('BRTI') */
-    gpu_asset_key k;
-    memset(&k, 0, sizeof k);
-    k.tex = GP(gfx + 0x10);
-    k.path = tl_cpu_made ? GPU_ASSET_CPU : GPU_ASSET_LOAD;
-    key_of_brti(&k, brti);
-    /* (its BNTX: the store's records of its name and descriptor say where mip 0 is in their file; the one whose file
-       header is that far back from src is the one: gpu_asset_load) */
-    uint32_t nl = 0;
-    const char *nm = bstr(G64(brti + 0x60), &nl);
-    if (nm) k.name = nm, k.name_len = nl;
-    k.data = src && hos_guest_range(src, 1) ? GP(src) : NULL;
-    /* (a load with no data is an alias of another texture: its target's texels, tex_dedup.c) */
-    const int alias = !src && tex_alias(td, &k);
-    gpu_asset_load(&k);
-    texdata_created(td, alias);   /* (the event table) */
-    os_atomic_inc(&n_loads);
-    if (src) {   /* (no copy into the heap: the back end makes the image from the store, or the placeholder) */
-        os_atomic_inc(&n_load_skipped);
-        os_atomic_add(&n_load_bytes, G32(td + 0xa8));
-        return 1;
-    }
-    return 0;
-}
-
-/* the manager's texdata_rebind(td, res): res the description the texture is made from now */
-void hr_host_texture_rebind(void *data, const void *description) {
-    const uint64_t td = (uint64_t)(uintptr_t)data, res = (uint64_t)(uintptr_t)description;
-    if (!ready()) return;
-    if (!hos_guest_range(td, 0x100)) return;
-    const uint64_t gfx = G64(td + 0xd8);
-    os_atomic_inc(&n_rebind);
-    if (!gfx) return;
-    /* (res: the BRTI the texture is made from now; in a file (a streamed texture's data), its mip 0 is in that file) */
-    gpu_asset_key k;
-    memset(&k, 0, sizeof k);
-    k.tex = GP(gfx + 0x10);
-    k.path = GPU_ASSET_REBIND;
-    if (res && hos_guest_range(res, 0xa0) && G32(res) == 0x49545242u) {
-        key_of_brti(&k, res);
-        uint32_t nl = 0;
-        const char *nm = bstr(G64(res + 0x60), &nl);
-        const uint64_t mt = G64(res + 0x70);
-        const uint64_t mip0 = hos_guest_range(mt, 8) ? G64(mt) : 0;
-        if (nm) k.name = nm, k.name_len = nl;
-        if (mip0 && hos_guest_range(mip0, 1)) k.data = GP(mip0);
-        if (os_atomic_inc(&n_rebind_logged) <= 12)
-            hos_log("assets: rebind td %#llx res %#llx '%.*s' mip 0 %#llx (in the heap: %d)", (unsigned long long)td,
-                    (unsigned long long)res, nm ? (int)nl : 0, nm ? nm : "", (unsigned long long)mip0,
-                    mip0 >= heap_lo && mip0 < heap_hi);
-    }
-    gpu_asset_load(&k);
-}
-
-/* in-place files: the file, for this thread while its textures are initialized (the game's body, orig, runs) */
-static _Thread_local uint64_t tl_inplace;
-static _Thread_local int tl_in_body;   /* (a call inside another's body keeps the outer file) */
-static uint64_t run_inplace(GuestFn *orig, uint64_t file) {
-    if (tl_in_body || !ready()) return guest_orig(orig);
-    const uint64_t was = tl_inplace;
-    tl_inplace = file;
-    tl_in_body = 1;
-    const uint64_t r = guest_orig(orig);
-    tl_in_body = 0;
-    tl_inplace = was;
-    return r;
-}
-/* ResTextureFile in place (ui2d) */
-PATCH_FUNC(0x80798b60, word(0xd503237f), body(0xbc01f749f0fff475), aapcs, x0, assets_inplace_res,
-           orig, x0) {
-    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "texdata_load_in_place_a");   /* (its pool holds the file's textures) */
-    const uint64_t r = run_inplace(orig, x0);
-    nvn_pool_role_end();
-    return r;
-}
-PATCH_FUNC(0x80792bd0, word(0xd503237f), body(0x388a5e46c19d2d62), aapcs, x0, assets_inplace_bntx,
-           orig, x1) {
-    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "texdata_load_in_place_b");
-    const uint64_t r = run_inplace(orig, x1);   /* in-place BNTX */
-    nvn_pool_role_end();
-    return r;
-}
-
-/* nn::gfx::Texture::Initialize(obj, device, info, pool, offset, size) (libs, gfx_texture_initialize), before it
-   builds: an in-place file's texture */
-void hr_host_texture_object_init(void *object, const void *texture_info) {   /* DEVIATION(texture-host-events) */
-    const uint64_t obj = (uint64_t)(uintptr_t)object, info = (uint64_t)(uintptr_t)texture_info;
-    const uint64_t bntx = tl_inplace;
-    if (!bntx || !assets_on()) return;
-    const uint64_t brti = info - 0x10;
-    if (!obj || !hos_guest_range(brti, 0xa0) || G32(brti) != 0x49545242u || !hos_guest_range(bntx, 0x40) ||
-        G32(bntx) != 0x58544e42u)
-        return;
-    gpu_asset_key k;
-    memset(&k, 0, sizeof k);
-    k.tex = GP(obj + 0x10);
-    k.path = GPU_ASSET_INPLACE;
-    key_of_brti(&k, brti);
-    uint32_t nl = 0;
-    const char *nm = bstr(REL(bntx, G64(brti + 0x60)), &nl);
-    uint64_t file_brti = 0;
-    const int index = index_in(bntx, brti, nm, nl, &file_brti);
-    const uint64_t mt = REL(bntx, G64(brti + 0x70));
-    const uint64_t mip0 = hos_guest_range(mt, 8) ? REL(bntx, G64(mt)) : 0;
-    if (index >= 0 && nm && mip0 > bntx) k.name = nm, k.name_len = nl, k.index = (uint32_t)index, k.data_offset = (uint32_t)(mip0 - bntx);
-    gpu_asset_load(&k);
-    os_atomic_inc(&n_inplace);
-}
-
-/* agl::TextureDataMgr::InitializeHeap (libs): its pool, the texture heap (2.4 GB), holds texture storage only: the
-   images role (renderer/api/nvn_pool_role.h), so nothing backs it on the GPU */
-void hr_host_texture_pools_begin(void) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "agl::TextureDataMgr::InitializeHeap"); }
-void hr_host_texture_pools_end(void) { nvn_pool_role_end(); }
 
 /* ---- the tiles' bytes, kept by storage address ----
    The memcpy below writes nothing (the direct back end never reads texture storage), so the bytes it would have left in
@@ -436,7 +150,7 @@ void assets_texture_init(const void *tex) {
 /* (an At row, a PATCH_AT declaration, runtime/patch.h) f_80c17040+0x544: memcpy(x0 the tile texture's storage, x1 the record's
    blob B, x2 its size), x11 the record. Returns the size the memcpy copies: 0 when the tile went to its texture */
 PATCH_AT(0x80c17580, word(0x9a8803e1), after, x2, assets_tile, as(x0, dst), as(x1, src), as(x2, size), as(x11, rec)) {
-    if (!assets_on()) return size;
+    if (!tiles_on()) return size;
     const uint32_t n = (uint32_t)size;
     if (!hos_guest_range(rec + 0x2c, 8) || src != rec + 0x2c + (uint64_t)(int64_t)(int32_t)G32(rec + 0x2c) || n != G32(rec + 0x30)) {
         if (os_atomic_inc(&n_tile_badsite) <= 5)

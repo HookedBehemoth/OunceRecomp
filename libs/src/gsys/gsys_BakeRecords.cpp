@@ -95,7 +95,7 @@ bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
                     }
                 } else if (result.pTexture != nullptr) {
                     agl::TexNameKey textureKey;
-                    textureKey.pName = reinterpret_cast<const char*>(result.pTexture->pName + 2);
+                    textureKey.pName = result.pTexture->pName->text;
                     textureKey.hash = agl::CalcTextureNameHash(textureKey.pName);
                     const char* pHolderName = pBakeTextureHolderName;
                     agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);

@@ -8,6 +8,10 @@
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 
+namespace nn::gfx {
+struct ResTexture;
+}
+
 namespace agl {
 
 /// DynamicTextureDesc::flags: what is asked of the texture
@@ -216,6 +220,7 @@ enum class DynamicTextureShapeFlag : u8 {
     VideoDecode = 1u << 3,
     Sparse = 1u << 4,
     Image = 1u << 5,
+    FileTexture = 1u << 6,   // of a file's texture (TextureData::Show of one)
     ZcullSupportStencil = 1u << 7,
 };
 NN_UTIL_ENUM_FLAGS(DynamicTextureShapeFlag)
@@ -359,12 +364,17 @@ struct TextureData {
     static constexpr u32 Place_NotForced = 1u << 1;
     /// The texture over the memory, as Place_* say (dta_alloc_b)
     GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
+    /// Another texture's description, registered as it is: a file's (its memory without a block)
+    GUEST_REPLACE(texdata_show_res_texture) void Show(const nn::gfx::ResTexture& texture);
+    /// A reference of its registration given back
+    void Unregister();
     /// A texture of the format it has, without memory (gfx_texture_info_init)
     void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, DynamicTextureShapeFlag shapeFlags, u8 samples);
 
 protected:
     void SetFormatSwizzle();
-    void Unregister();
+    /// A reference of its registration, made again when that was given up
+    void AddReference();
     bool IsRegistered(const GPUMemAddress& withMemory) const;
     bool IsCompressible() const;
 };

@@ -495,7 +495,7 @@ struct DrawArgs;
 
 struct DrawerTexture {
     agl::TexData data;
-    u8 unk_98[0x2d0 - sizeof(agl::TexData)];
+    u8 unk_a0[0x2d0 - sizeof(agl::TexData)];
 };
 static_assert(sizeof(DrawerTexture) == 0x2d0);
 

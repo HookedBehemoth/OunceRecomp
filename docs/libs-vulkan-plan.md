@@ -68,9 +68,8 @@ the guard on uploaded pools included. GPU addresses stay NVN-style until nothing
 
 ### 5. Textures and render targets
 
-The largest one: `nvn_tex` is used across the renderer, and texture loading is still a hook on the game (`assets.c`).
-Lookups of "which texture lives at this address" (`nvn_tex_live_at`) become references to the texture. Texture loading
-itself should become libs' first.
+The largest one: `nvn_tex` is used across the renderer. Texture loading is libs', but for the terrain's tiles (`assets.c`).
+Lookups of "which texture lives at this address" (`nvn_tex_live_at`) become references to the texture.
 
 ### 6. Removal
 

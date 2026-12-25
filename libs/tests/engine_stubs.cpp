@@ -2,8 +2,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
+#include "agl/agl_TextureData.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
@@ -81,10 +83,26 @@ void EndPoolRole() {}
 
 namespace nn::gfx {
 
-/// the host's texture event (games/oot/patches/assets.c in the game): the tests have no back end
-void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
+/// the host's texture events (ounce_TextureStore.cpp and its neighbours in the game): the tests have no back end. Weak:
+/// a test may count them (test_texres.cpp)
+void OnFileTextureInitialize(const ResTexture&) {}
 
 }  // namespace nn::gfx
+
+namespace agl {
+
+__attribute__((weak)) bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
+__attribute__((weak)) void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
+__attribute__((weak)) void OnTextureRebind(TextureDataUnit&, const TexData&) {}
+__attribute__((weak)) void SetTextureMoving(const void*) {}
+__attribute__((weak)) void OnTextureCached(TextureDataUnit&, bool) {}
+__attribute__((weak)) void OnTextureDestroyed(TextureDataUnit&) {}
+__attribute__((weak)) u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
+__attribute__((weak)) void CopyMovedBytes(u64 to, u64 from, u64 size) {
+    std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size);
+}
+
+}  // namespace agl
 
 namespace sead {
 RuntimeTypeInfo s_MethodTreeMgrType;

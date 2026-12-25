@@ -46,7 +46,7 @@ Each item is open at the time of writing. Remove an item when you close it.
 
 - **Pictures.** The per-pass picture checks (`tools/direct_picture_check.py`) do not pass
   on every scene yet. Work through the failing pass states, earliest pass first.
-- **Eviction destroys textures still drawn.** The VRAM eviction patch (`games/oot/patches/texdata.c`, a 1.5 GB margin) can
+- **Eviction destroys textures still drawn.** The VRAM eviction (`agl::GetTextureEvictionThreshold`, a 1.5 GB margin) can
   destroy a texture that the game released in the same present while recorded draws still sample it ("texture with no
   image sampled"). Fix the patch so it does not, or lower the margin.
 - **The SMAA edge list.** libs' SMAA pass (`SmaaRenderer::DrawCompute`, `libs/src/gsys/gsys_Smaa.cpp`) allocates

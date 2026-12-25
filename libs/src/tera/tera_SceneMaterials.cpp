@@ -97,7 +97,7 @@ void SetUpMaterialTextures(Scene& scene, const SceneFile& file) {
 void Scene::UpdateMaterials() {
     SceneView* view = view_slots[0];
     if (view == nullptr || view->active == nullptr) return;
-    const f32 width = static_cast<f32>(view->GetMaterialTexture(0)->Get()->data->width);
+    const f32 width = static_cast<f32>(view->GetMaterialTexture(0)->Get()->data->info.width);
     for (u32 i = 0; i < view->material_count; i++) {
         MaterialParams& material = materials[i];
         material.texture_layer = view->layers->items[i];

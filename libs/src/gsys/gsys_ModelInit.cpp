@@ -182,7 +182,7 @@ void BindMaterialTextures(ModelUnit& unit, s32 m, agl::TextureDataMgr* pManager)
         if (pEntry == nullptr) continue;
         ref.pTexture = pEntry->GetTexture();
         if (pManager == nullptr || ref.pTexture == nullptr || !pManager->pUnitHeap->IsInside(ref.pTexture)) continue;
-        const char* pName = reinterpret_cast<const char*>(ref.pTexture->pName + sizeof(u16));
+        const char* pName = ref.pTexture->pName->text;
         pManager->Acquire(*ref.pTexture, agl::TexNameKey::Make(pName), &ref, nullptr);
     }
 }

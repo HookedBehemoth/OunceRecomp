@@ -316,8 +316,8 @@ void TestResTextureFileRelocation() {
     NN_TEST_CHECK(get64(0x48) == 0x1234);
     NN_TEST_CHECK(get64(0x50) == 0);
     NN_TEST_CHECK(get64(0x58) == otherBase + 0x8);
-    NN_TEST_CHECK(pFile->textureCount == 1);
-    NN_TEST_CHECK(reinterpret_cast<u64>(pFile->GetTextureInfo(0)) == base + 0x60);
+    NN_TEST_CHECK(pFile->container.textureCount == 1);
+    NN_TEST_CHECK(reinterpret_cast<u64>(pFile->GetResTexture(0)) == base + 0x60);
 
     nn::gfx::ResTextureFile::ResCast(file);
     NN_TEST_CHECK(get64(0x40) == base + 0x60);

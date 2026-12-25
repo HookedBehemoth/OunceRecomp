@@ -209,6 +209,16 @@ enum ImageDimension : u32 {
     ImageDimension_CubeMapArray = 8,
 };
 
+/// What a channel of a texture view shows.
+enum ChannelMapping : u8 {
+    ChannelMapping_Zero = 0,
+    ChannelMapping_One = 1,
+    ChannelMapping_Red = 2,
+    ChannelMapping_Green = 3,
+    ChannelMapping_Blue = 4,
+    ChannelMapping_Alpha = 5,
+};
+
 /// The memory pool properties (MemoryPoolInfo::SetMemoryPoolProperty): CPU and GPU access bits.
 enum MemoryPoolProperty : u32 {
     MemoryPoolProperty_CpuInvisible = 1u << 0,

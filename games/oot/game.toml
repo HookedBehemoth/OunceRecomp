@@ -21,10 +21,8 @@ spine = true
 # Rows at one instruction run in this order
 patches = [
     "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/frame_spine_blocks.c", "patches/assets.c", "patches/diag_env.c", "patches/diag_trace.c",
-    "patches/diag_nodata.c",
     "patches/cull_lists.c",
  "patches/ndsr.c", "patches/patch_log.c",
-    "patches/tex_dedup.c", "patches/texdata.c",
     "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",
     "patches/pools.c", "patches/hooks.c",
     "patches/frame_sleep.c", "patches/frame_counters.c", "patches/frame_rate.c", "patches/graphics.c",

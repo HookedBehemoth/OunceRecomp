@@ -35,7 +35,7 @@ not a drawing pass.
 |---|---|
 | `frame_spine*.c`, `terrain_spine.c`, `ui_spine.c` | Our hooks ([hooks](hooks.md)). Rows go one by one as their callers become libs |
 | `pools.c` | Says what each memory pool is for (NVN side; [GPU memory](gpu-memory.md)) |
-| `assets.c`, `texdata.c`, `tex_dedup.c` | Give textures to the renderer from the prepared store. Without them texels are black. Test the churn if touched |
+| `assets.c` | Gives the terrain's tiles to the renderer. Goes with the port of `terrain_tile_load`; the other textures are libs' |
 | `ndsr.c`, 3 of 8 | Leaves out two network files; logs the third |
 | `nn_zstd.c`, `mouse_native.c`, `prompts.c` | Fast unpacking, mouse, button icons (the Options rows: `hrhost/game_options.cpp`) |
 | `frame_rate.c`, `frame_sleep.c`, `frame_counters.c` | Frame rate and waits |
@@ -50,7 +50,6 @@ not a drawing pass.
 | `state_snap.c` | Copies memory at a function, to test ports offline (`debug.snap`) | **Drop** when no more ports need it. Off by default |
 | `determinism.c` | Fixed random numbers and two start aids (`debug.seed`, `start_tunic`, `start_noheat`) | **Keep**: a frozen-scene comparison needs a fixed start |
 | `diag_env.c` | Read-back check (`debug.capture`) | **Drop**: for a finished question |
-| `diag_nodata.c` | Logs textures with no data (`debug.nodata`) | **Drop**, unless textures still go missing |
 | `oot_probes.c`, ring rows | Warns when two threads write one ring | **Keep, or drop by choice**. Always on. It checks our threads, not drawing |
 | `frame_spine.c`, 0x80083960 | Logs whether `job_scheduler_virtual` runs | **Drop** once it is proven never called ([frame-spine](frame-spine.md): never called in two scenes) |
 | `runtime/texwatch.c` (no patch) | Finds CPU writes to textures | **Keep**: each such writer hands its bytes over (`ounce::HandOverWrittenStorage`) |
