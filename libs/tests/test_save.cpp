@@ -206,7 +206,7 @@ void Reset(const Files& files) {
 Files Load() {
     NN_TEST_CHECK(RunInChild(Mount).HasExited(0));
     int left = 0;
-    for (const stdfs::directory_entry& entry : stdfs::recursive_directory_iterator(stdfs::canonical(g_Save).string() + ".staging")) left += !entry.is_directory() && !entry.path().string().ends_with("lock");
+    for (const stdfs::directory_entry& entry : stdfs::recursive_directory_iterator(stdfs::canonical(g_Save).string() + ".staging")) left += !entry.is_directory() && !entry.path().string().ends_with("lock") && entry.path().string().find(".staging/other.") == std::string::npos;
     NN_TEST_CHECK(left == 0);
     return ReadFolder(g_Save);
 }
@@ -470,6 +470,43 @@ void TestMarkerBack() {
     }
 }
 
+/// Something else changes the save while the game runs and its commit is refused half way: the game's save counts, whole, and what
+/// the other wrote is kept
+void TestChangedMeanwhile() {
+    if (geteuid() == 0) return;
+    using Change = void (*)();
+    const std::pair<Change, Files> cases[] = {
+        {[] { std::ofstream(g_Save + "/caption.sav") << "newer"; }, {{"caption.sav", "newer"}}},
+        {[] { std::ofstream(g_Save + "/slot/more") << "newer"; }, {{"slot/", ""}, {"slot/more", "newer"}}},
+        {[] { stdfs::remove(g_Save + "/progress.sav"), stdfs::create_directories(g_Save + "/progress.sav/in"); }, {{"progress.sav/", ""}}},
+        {[] { stdfs::remove_all(g_Save + "/new"), std::ofstream(g_Save + "/new") << "file"; }, {{"new", "file"}}},
+        {[] { std::ofstream(g_Save + "/unknown") << "other"; }, {}},
+    };
+    for (const auto& [change, kept] : cases) {
+        for (const char* pClosed : {"/slot", ""}) {
+            Reset(kOld);
+            const ChildEnd end = RunInChild([&] {
+                Mount();
+                // (as Save, but for the closed folder, which refuses the commit half way or at its start)
+                const bool isStaged = Write("save:/progress.sav", kNew.at("progress.sav")) == 0 && Write("save:/caption.sav", "new") == 0 && DeleteFile("save:/gone.sav") == 0 &&
+                                      RenameFile("save:/named.sav", "save:/renamed.sav") == 0 && DeleteDirectoryRecursively("save:/slot") == 0 && CreateDirectory("save:/slot") == 0 &&
+                                      Write("save:/slot/c", "new c") == 0 && Write("save:/new/deep/file", "x") == 0;
+                stdfs::permissions(g_Save + pClosed, stdfs::perms::owner_read | stdfs::perms::owner_exec);
+                const bool isRefused = Commit("save") != 0;
+                stdfs::permissions(g_Save + pClosed, stdfs::perms::owner_all);
+                change();
+                _exit(isStaged && isRefused && Commit("save") == 0 && Read("save:/progress.sav") == kNew.at("progress.sav") ? 0 : 1);
+            });
+            Files expected = kNew;
+            if (kept.empty()) expected["unknown"] = "other";   // (no path of the save's)
+            NN_TEST_CHECK(end.HasExited(0) && ReadFolder(g_Save) == expected);
+            const std::string other = g_Save + ".staging/other.1";
+            for (const auto& [name, text] : kept) NN_TEST_CHECK(name.ends_with('/') ? stdfs::is_directory(other + "/" + name) : Get(other + "/" + name) == text);
+            NN_TEST_CHECK(stdfs::exists(other) == !kept.empty() && Load() == expected);
+        }
+    }
+}
+
 /// Something else changed one file of the save when a commit was cut half way: all that the commit had done is put back, and the
 /// whole of it is kept
 void TestChangedHalfWay() {
@@ -533,21 +570,6 @@ void TestChangedBetween() {
     stdfs::remove_all(g_Save);
     WriteFolder(g_Save, {{"progress.sav", "backup"}, {"slot/", ""}});
     check(ReadFolder(g_Save));
-    // While the PC refuses a commit half way
-    if (geteuid() != 0) {
-        Reset(kOld);
-        const ChildEnd end = RunInChild([] {
-            Mount();
-            if (Write("save:/caption.sav", "new") != 0 || Write("save:/slot/c", "new c") != 0) _exit(1);
-            stdfs::permissions(g_Save + "/slot", stdfs::perms::owner_read | stdfs::perms::owner_exec);
-            if (Commit("save") == 0 || Commit("save") == 0) _exit(2);
-            stdfs::permissions(g_Save + "/slot", stdfs::perms::owner_all);
-            std::ofstream(g_Save + "/caption.sav") << "newer";
-            char text[1200];
-            _exit(Commit("save") == 0 && host::GetNotice(text, sizeof(text)) && std::strstr(text, "the save folder was changed after it") ? 0 : 3);
-        });
-        NN_TEST_CHECK(end.HasExited(0) && Get(g_Save + "/caption.sav") == "newer" && Get(g_Save + ".staging/superseded.1/files/slot/c") == "new c");
-    }
     // Half way through the moves, then a newer file
     CutAfterMarker();
     std::ofstream(g_Save + "/progress.sav") << kNew.at("progress.sav");
@@ -949,6 +971,7 @@ int main() {
     TestMarkerBack();
     TestChangedBetween();
     TestChangedHalfWay();
+    TestChangedMeanwhile();
     TestFirstSave();
     TestCommit();
     TestOtherDisk();

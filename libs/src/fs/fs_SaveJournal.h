@@ -27,7 +27,8 @@ namespace nn::fs::detail {
 ///   what will be, so it can be done again from its start, and a save folder that something else changed since is seen
 ///
 /// Recover does what is left of a commit and drops what was never committed. A commit whose save folder is neither as it was nor
-/// as it will be is not done: <folder>.staging/superseded.<k>/ keeps it. `moves.lock` is held by who moves files; it holds the
+/// as it will be is not done at a start: <folder>.staging/superseded.<k>/ keeps it. While the game runs its state is the newest: the
+/// commit is done, and <folder>.staging/other.<k>/ keeps what something else had written. `moves.lock` is held by who moves files; it holds the
 /// number of the last commit.
 class SaveJournal {
 public:
@@ -145,6 +146,8 @@ private:
     host::Error FlushStaged();
     host::Error MakeMarker(Marker* pOut);
     host::Error MakeCopies(const Marker& marker);
+    host::Error WriteMarker(Marker marker, host::File& moves);
+    host::Error Rebase(host::File& moves);
     host::Error AddRemovals(const std::string& path, Marker* pOut);
     host::Error Fail(host::Error error, std::string problem);
 

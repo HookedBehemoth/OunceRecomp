@@ -874,15 +874,25 @@ Error SaveJournal::MakeCopies(const Marker& marker) {
         for (std::string above = GetParent(to); above != m_Slot; above = GetParent(above)) folders.insert(above);
         return error;
     };
-    for (const char* pPart : {"/moves", "/old"}) {   // (those of a try before)
-        Error error = DeleteAny(m_Slot + pPart);
-        if (error == Error::None) error = host::MakeFolder((m_Slot + pPart).c_str());
-        if (error != Error::None) return error;
+    // (those of a try before. What a commit half way has replaced is only in old/)
+    if (const Error error = DeleteAny(m_Slot + "/moves"); error != Error::None) return error;
+    for (const char* pPart : {"/moves", "/old"}) {
+        if (const Error error = MakeIfMissing(m_Slot + pPart); error != Error::None) return error;
     }
     for (const auto& [path, entry] : marker.entries) {
         if (entry.before == entry.after) continue;
-        Error error = entry.after.kind == Digest::Kind::File ? copy(GetStaged(path), "/moves", path) : Error::None;
-        if (error == Error::None && entry.before.kind == Digest::Kind::File) error = copy(GetOwn(path), "/old", path);
+        Digest there;   // (moved by a try before: without a copy here, which says so)
+        Error error = ReadDigest(GetOwn(path), &there);
+        if (error == Error::None && entry.after.kind == Digest::Kind::File && there != entry.after) error = copy(GetStaged(path), "/moves", path);
+        if (error == Error::None && entry.before.kind == Digest::Kind::File) {
+            const std::string old = m_Slot + "/old/" + path, gone = m_Slot + "/gone/" + path;
+            if (error == Error::None && there == entry.before) {
+                error = copy(GetOwn(path), "/old", path);
+                if (error == Error::None) error = IgnoreMissing(host::RemoveFile(gone.c_str()));   // (the commit has not removed this one)
+            } else if (error == Error::None && !host::GetPathKind(gone.c_str())) {
+                error = copy(old, "/old", path);
+            }
+        }
         if (error != Error::None) return error;
     }
     for (const std::string& folder : folders) {
@@ -891,17 +901,84 @@ Error SaveJournal::MakeCopies(const Marker& marker) {
     return Error::None;
 }
 
+/// Also in place of the one that is there
+Error SaveJournal::WriteMarker(Marker marker, host::File& moves) {
+    marker.number = TakeNumber(moves);
+    const std::string written = m_Slot + "/commit.new";
+    Error error = WriteAll(written, marker.ToText());
+    if (error == Error::None) error = FlushFile(written);
+    if (error == Error::None) error = host::Rename(written.c_str(), (m_Slot + "/commit").c_str(), Replace::Yes);
+    if (error != Error::None) {
+        host::RemoveFile(written.c_str());
+        return error;
+    }
+    m_Marker = std::move(marker);
+    m_IsMarked = true;
+    return Error::None;
+}
+
+/// The commit is made for the save folder as it is, which something else changed after a part of it was done. What that wrote is
+/// kept elsewhere
+Error SaveJournal::Rebase(host::File& moves) {
+    constexpr s64 kShownNs = 30000000000;
+    std::string kept;
+    int number = 1;
+    do kept = m_Staging + "/other." + std::to_string(number++);
+    while (host::GetPathKind(kept.c_str()));
+    Marker marker = m_Marker;
+    std::vector<std::string> foreign;
+    for (auto& [path, entry] : marker.entries) {
+        Digest now;
+        if (const Error error = ReadDigest(GetOwn(path), &now); error != Error::None) return error;
+        const bool isBetween = now.kind == Digest::Kind::None && std::ranges::find(marker.removals, path) != marker.removals.end();
+        if (now == entry.before || now == entry.after || isBetween) continue;
+        entry.before = now;
+        foreign.push_back(path);
+    }
+    // (what is new in a folder that goes, or that came anew)
+    std::vector<std::string> folders;
+    for (const auto& [path, entry] : marker.entries) {
+        if (entry.before.kind == Digest::Kind::Folder) folders.push_back(path);
+    }
+    for (const std::string& path : folders) {
+        host::Result<host::Folder> folder = host::Folder::Open(GetOwn(path).c_str());
+        for (host::FolderEntry in; folder && folder->Next(&in);) {
+            const std::string name = path + "/" + in.name;
+            if (marker.entries.contains(name) || std::string_view(in.name).ends_with(kNew)) continue;
+            const size_t known = marker.removals.size();
+            if (const Error error = AddRemovals(name, &marker); error != Error::None) return error;
+            foreign.insert(foreign.end(), marker.removals.begin() + static_cast<std::ptrdiff_t>(known), marker.removals.end());
+        }
+        if (folder && folder->GetError() != Error::None) return folder->GetError();
+    }
+    // (what is in the way, a folder after what is in it: "a/b" is after "a")
+    marker.removals.clear();
+    for (auto one = marker.entries.rbegin(); one != marker.entries.rend(); ++one) {
+        if (one->second.before.kind != Digest::Kind::None && one->second.before.kind != one->second.after.kind) marker.removals.push_back(one->first);
+    }
+    for (const std::string& path : foreign) {
+        const Digest::Kind kind = marker.entries.at(path).before.kind;
+        std::string content;
+        Error error = MakeFolders(m_Staging, kept.substr(m_Staging.size() + 1) + "/" + (kind == Digest::Kind::Folder ? path : GetParent(path)));
+        if (error == Error::None && kind == Digest::Kind::File && (error = ReadAll(GetOwn(path), &content)) == Error::None) error = WriteAll(kept + "/" + path, content);
+        if (error != Error::None) return error;
+    }
+    if (const Error error = MakeCopies(marker); error != Error::None) return error;
+    if (const Error error = WriteMarker(std::move(marker), moves); error != Error::None) return error;
+    host::Log("fs: something else changed the save folder %s while the game saved: the game's save counts, the other's files are in %s", m_Folder.c_str(), kept.c_str());
+    if (m_IsPlayers) host::SetNotice(("Another program changed the save while the game saved. The game's save counts; the other's files are in " + kept).c_str(), kShownNs);
+    return Error::None;
+}
+
 /// The rest of a commit that failed half way comes before any other change
 Error SaveJournal::FinishMarked() {
     if (!m_IsMarked) return Error::None;
-    const host::Result<host::File> moves = LockMoves();
+    host::Result<host::File> moves = LockMoves();
     if (!moves) return moves.GetError();
     bool isCurrent;
     if (const Error error = Verify(m_Slot, m_Marker, &isCurrent); error != Error::None) return error;
     if (!isCurrent) {
-        if (const Error error = SetAside(m_Slot, &m_Marker, "the save folder was changed after it"); error != Error::None) return error;
-        Clear();
-        return Error::None;   // (the game has nothing to try again with: the player was told)
+        if (const Error error = Rebase(*moves); error != Error::None) return error;
     }
     if (const Error error = DoMarker(m_Slot, m_Marker); error != Error::None) return error;
     Clear();
@@ -925,18 +1002,8 @@ Error SaveJournal::CommitLocked() {
     Marker marker;
     if (const Error error = MakeMarker(&marker); error != Error::None) return error;
     if (const Error error = MakeCopies(marker); error != Error::None) return error;
-    marker.number = TakeNumber(*moves);
-    const std::string written = m_Slot + "/commit.new";
-    Error error = WriteAll(written, marker.ToText());
-    if (error == Error::None) error = FlushFile(written);
-    if (error == Error::None) error = host::Rename(written.c_str(), (m_Slot + "/commit").c_str(), Replace::Yes);
-    if (error != Error::None) {
-        host::RemoveFile(written.c_str());
-        return error;
-    }
-    m_Marker = std::move(marker);
-    m_IsMarked = true;
-    if ((error = DoMarker(m_Slot, m_Marker)) != Error::None) return error;
+    if (const Error error = WriteMarker(std::move(marker), *moves); error != Error::None) return error;
+    if (const Error error = DoMarker(m_Slot, m_Marker); error != Error::None) return error;
     Clear();
     return Error::None;
 }
