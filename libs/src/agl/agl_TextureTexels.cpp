@@ -108,7 +108,7 @@ bool MayTakeCopyList(const TextureData& texture) {
 
 /// The region's texels, tightly packed, through a buffer that the GPU copies into: the texture's texels are in its image
 /// alone. The copy comes after everything submitted before it, and is waited for
-void ReadThroughBuffer(void* pOut, const TextureData& texture, const vk::TextureView& view, const nn::gfx::CopyRegion& region) {
+void ReadThroughBuffer(u8* pOut, const TextureData& texture, const vk::TextureView& view, const nn::gfx::CopyRegion& region) {
     const u64 size = static_cast<u64>(CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format)));
     StagingBuffer staging;
     staging.Make(size, "terrain_read_texels");
@@ -145,7 +145,7 @@ s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format) {
 void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region, s32 /*path*/) {
     vk::TextureView view = {};
     SetUpView(view, region);
-    ReadThroughBuffer(pOut, texture, view, ToCopyRegion(region));
+    ReadThroughBuffer(static_cast<u8*>(pOut), texture, view, ToCopyRegion(region));
 }
 
 void WriteTexels(const TextureData& texture, const TexelRegion& region, const void* pTexels, s32 path) {
@@ -256,7 +256,7 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
                 copy.width = sourceRegion.width;
                 copy.height = rows;
                 copy.depth = 1;
-                ReadThroughBuffer(pBuffer, source, sourceView, copy);
+                ReadThroughBuffer(static_cast<u8*>(pBuffer), source, sourceView, copy);
                 copy.xoffset = region.x;
                 copy.yoffset = region.y + row;
                 copy.zoffset = region.z + layer;
