@@ -1,6 +1,6 @@
 # Vulkan from libs without the NVN layer: the plan
 
-How libs gets from calling NVN to calling Vulkan, and in what order. **Stage 1 is done**; the others are not started. The
+How libs gets from calling NVN to calling Vulkan, and in what order. **Stages 1 and 2 are done**, stage 3 is being worked on. The
 renderer it builds on is described in
 [architecture.md](direct/architecture.md); its rules are in [direct-backend-plan.md](direct-backend-plan.md).
 
@@ -30,6 +30,11 @@ game's memory in NVN's sizes, and the renderer reads some of those structs (`nvn
 3. **`ounce twin` is given up for functions that make GPU calls.** It compares a port with the game's body by their NVN
    calls, and libs makes none after stage 1. Their ports are checked with `ounce check`, `ounce statecmp` and the
    pictures. The twin stays for functions that only compute.
+
+4. **The renderer's interface becomes typed C++.** It is C today (`extern "C"`, `void *list`, NVN's structs and integers
+   for enums) because its first caller was the NVN layer, which is C. Each stage gives the functions it touches libs'
+   types: a list is a `nn::gfx::NativeCommandList`, a state libs' struct, an enum an enum. Only what the C runtime calls
+   (the window, settings, logs: `host.h`, `settings.h`, `hos_window.h`) stays C.
 
 ## Stages
 
@@ -73,6 +78,9 @@ Lookups of "which texture lives at this address" (`nvn_tex_live_at`) become refe
 itself should become libs' first.
 
 ### 6. Removal
+
+`gpu_cmd_api.h`, `vk_list_api.h`, `nvn_api.h` and `rx_nvn.h` end here: no `extern "C"`, no `void *` for an object, no
+NVN type between libs and the renderer.
 
 The proc list, the object storage types, the table of 735 procs (`gfx_GameProcs.cpp`) and `runtime/nvn_native.c` leave
 OoT's build.
