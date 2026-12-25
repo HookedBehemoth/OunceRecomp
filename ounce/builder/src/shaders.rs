@@ -134,6 +134,41 @@ pub fn step(romfs: &Path, g: &ounce_lift::game::Game, folder: &Path) -> Result<(
     precompile(folder, &g.exe)
 }
 
+/// Before a test's or a check's run of a developer's build in `folder`: the pack linked into it, one for all worktrees
+/// (work/<game>/ of the main checkout; made again when its inputs changed), and the shader caches filled from it. A
+/// worktree's caches held only what its own runs had drawn, so what a run had to translate, and with it its load and once
+/// its pictures, followed the worktree's past. Once an executable: the game keeps what is current (a second)
+pub fn dev(root: &Path, config: &ounce_core::config::Config, game: &str, folder: &Path) -> Result<(), String> {
+    let g = ounce_lift::game::Game::load(&root.join("games").join(game))?;
+    let romfs = config.dump(game)?.join("romfs");
+    let shared = crate::statecmp::main_checkout(root).join("work").join(game);
+    let (pack_at, key_at) = (shared.join(PACK), shared.join(format!("{PACK}.key")));
+    let key = format!("{:016x}\n", ounce_shaders::inputs_key(&romfs, ounce_shaders::Scope::Reached, &left_out(&g)?));
+    let exe = std::fs::metadata(folder.join(&g.exe)).and_then(|m| Ok((m.len(), m.modified()?))).map_err(|e| format!("{}: {e}", folder.join(&g.exe).display()))?;
+    let made = exe.1.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let (done_at, done) = (folder.join("shaders.dev"), format!("pack {}executable {} {made}\n", key, exe.0));
+    if pack_at.is_file() && folder.join(PACK).exists() && std::fs::read_to_string(&done_at).ok().as_deref() == Some(done.as_str()) {
+        return Ok(());
+    }
+    if !pack_at.is_file() || std::fs::read_to_string(&key_at).ok().as_deref() != Some(key.as_str()) {
+        // (under another name first: another worktree's run may be reading the old one)
+        let new = shared.join(format!("{PACK}.{}", std::process::id()));
+        std::fs::create_dir_all(&shared).map_err(|e| format!("{}: {e}", shared.display()))?;
+        pack(&romfs, &g, ounce_shaders::Scope::Reached, &new)?;
+        let origins = |p: &Path| std::path::PathBuf::from(format!("{}.origins", p.display()));
+        std::fs::rename(origins(&new), origins(&pack_at)).and_then(|_| std::fs::rename(&new, &pack_at)).map_err(|e| format!("{}: {e}", pack_at.display()))?;
+        std::fs::write(&key_at, &key).map_err(|e| format!("{}: {e}", key_at.display()))?;
+    }
+    let link = folder.join(PACK);
+    let _ = std::fs::remove_file(&link);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&pack_at, &link).map_err(|e| format!("{}: {e}", link.display()))?;
+    #[cfg(not(unix))]
+    std::fs::copy(&pack_at, &link).map(|_| ()).map_err(|e| format!("{}: {e}", link.display()))?;
+    precompile(folder, &g.exe)?;
+    std::fs::write(&done_at, done).map_err(|e| format!("{}: {e}", done_at.display()))
+}
+
 /// `ounce tool shaders ...`
 pub fn command(args: &[String]) {
     let (mut romfs, mut out, mut game_dir, mut all, mut pre, mut exe) = (None, None, None::<String>, false, None, None);
