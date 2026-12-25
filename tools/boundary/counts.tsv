@@ -9,7 +9,7 @@ answer	diag	1
 answer	fs	1
 answer	gs	3
 answer	os	6
-answer	syncpt	7
+answer	syncpt	3
 answer	vi	7
 code	agl	2
 code	engine	2
@@ -87,7 +87,7 @@ sdk	gs	2
 sdk	guest	4
 sdk	nv	1
 sdk	os	169
-sdk	syncpt	7
+sdk	syncpt	11
 sdk	vi	10
 svc	guest	31
 virtual	agl	39

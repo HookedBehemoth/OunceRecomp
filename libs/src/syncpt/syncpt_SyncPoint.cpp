@@ -32,7 +32,7 @@ void MakeNvRmFenceFromSyncPointHandle(u32* pOutId, u32* pOutValue, const SyncPoi
     if (pOutValue) *pOutValue = 0;
 }
 
-SyncPointHandle MakeSyncPointHandleFromNvRmFence(u32, u32) { return {}; }
+SyncPointHandle MakeSyncPointHandleFromNvRmFence(u32, u32) { return {}; }   // engine: no hardware fence, so a reached one
 gs::NativeSyncHandle MakeNativeSyncHandleFromSyncPointHandle(const SyncPointHandle& sync) { return sync; }
 
 }  // namespace nn::syncpt::sdk
