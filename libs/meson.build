@@ -18,6 +18,8 @@ subdir('settings')
 nn_inc = include_directories('include', '.')
 # (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
 renderer_api_inc = include_directories('../libs/include/vk', is_system: true)
+# (libopus, which the builder compiles into the executable: libs/src/codec)
+opus_inc = include_directories('../third_party/opus/include', is_system: true)
 
 nn_sources = files(
     'src/util/util_Arithmetic.cpp',
@@ -42,6 +44,7 @@ nn_sources = files(
     'src/os/os_Thread.cpp',
     'src/os/os_TimerEvent.cpp',
     'src/os/os_WaitLog.cpp',
+    'src/codec/codec_HardwareOpusDecoder.cpp',
     'src/fs/fs_Priority.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
@@ -509,7 +512,7 @@ nn_sources = files(
 
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
-  include_directories: [nn_inc, renderer_api_inc],
+  include_directories: [nn_inc, renderer_api_inc, opus_inc],
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -522,7 +525,7 @@ coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-cove
                  '-mllvm', '-enable-value-profiling=false']
 nn_cov_lib = static_library('nn_cov', nn_sources,
   cpp_args: nn_cpp_args + coverage_args,
-  include_directories: [nn_inc, renderer_api_inc],
+  include_directories: [nn_inc, renderer_api_inc, opus_inc],
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
