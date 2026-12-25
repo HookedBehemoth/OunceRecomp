@@ -63,9 +63,10 @@ These need nothing special: the bytes arrive linear in the call, and the back en
 - Movie frames; see [the movie player](movie-player.md).
 
 The other way, `agl::ReadTexels` (terrain_read_texels) copies the region from the image into a buffer, in a list that is
-submitted and waited for. The game asks for it when a tile has no file: the polish draws the parent's quarter into the
-tile's texture, and the next polish reads the height map back for the CPU (`terrain_polish_readback`), which the ground's
-heights come from. `vk::ReadTexels` itself is fatal.
+submitted and waited for. Its caller is the polish of a tile that starts from its parent's texture: it reads the height
+map back for the CPU (`terrain_polish_readback`), which the ground's heights come from. By the code a tile without a file
+gets there. No run has: in hyrule_field, with nine height files made not to open, `tera::PolishTexture` was called for no
+height map. Read right after their load, six height tiles came back the same as their files. `vk::ReadTexels` itself is fatal.
 
 ## Texture storage used as plain memory
 
