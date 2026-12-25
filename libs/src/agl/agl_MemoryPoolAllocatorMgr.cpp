@@ -6,19 +6,6 @@
 
 namespace agl {
 
-namespace {
-
-using CallbackParam = nn::mem::NumberLineAllocator::CallbackParam;
-
-/// The units' ranges from the work heap (f_8379a800, f_8379a820)
-void* AllocateRange(u64 size, CallbackParam* pHeap) {
-    constexpr s32 kAlignment = 8;
-    return reinterpret_cast<sead::Heap*>(pHeap)->TryAlloc(size, kAlignment);
-}
-void FreeRange(u8* pMemory, CallbackParam* pHeap) { reinterpret_cast<sead::Heap*>(pHeap)->Free(pMemory); }
-
-}  // namespace
-
 void MemoryPoolAllocatorMgr::Initialize(const nn::gfx::Device* pDevice, sead::Heap* pParent, u64 size, u64 workSize) {
     m_pWorkHeap = sead::CreateStandardAllocatorHeap(workSize, sead::SafeString("MemoryPoolAllocatorMgrHeap"), pParent, false);
 
@@ -38,8 +25,8 @@ void MemoryPoolAllocatorMgr::Initialize(const nn::gfx::Device* pDevice, sead::He
     m_pMemory = pMemory;
     m_Size = size;
 
-    auto* const pParam = reinterpret_cast<CallbackParam*>(m_pWorkHeap);
-    m_Units.Initialize(&AllocateRange, pParam, &FreeRange, pParam, true);
+    auto* const pParam = reinterpret_cast<nn::mem::NumberLineAllocator::CallbackParam*>(m_pWorkHeap);
+    m_Units.Initialize(GetRangeMallocFunction(), pParam, GetRangeFreeFunction(), pParam, true);
     if (size >= UnitSize) m_Units.AddRange(0, static_cast<s32>(size / UnitSize));
     m_FreeUnits = m_Units.GetTotalFreeSize();
     m_Units.SetAllocationMode(nn::mem::NumberLineAllocator::AllocationMode::CoalesceAdjacentArea);

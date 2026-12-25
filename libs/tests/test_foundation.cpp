@@ -309,14 +309,11 @@ void TestGpuMemoryAndTargets() {
     NN_TEST_CHECK(texture.textureId == agl::TextureData::NoTexture);
 }
 
-void* AllocateRange(u64 size, nn::mem::NumberLineAllocator::CallbackParam*) { return ::operator new(size); }
-void FreeRange(u8* pMemory, nn::mem::NumberLineAllocator::CallbackParam*) { ::operator delete(pMemory); }
-
 // Ranges added to a line of numbers: each part free once, and what is there already refused
 void TestNumberLineAllocator() {
     alignas(nn::mem::NumberLineAllocator) u8 storage[sizeof(nn::mem::NumberLineAllocator)] = {};
     auto& allocator = *reinterpret_cast<nn::mem::NumberLineAllocator*>(storage);
-    allocator.Initialize(&AllocateRange, nullptr, &FreeRange, nullptr, true);
+    allocator.Initialize({}, nullptr, {}, nullptr, true);
     NN_TEST_CHECK(allocator.GetTotalFreeSize() == 0);
     NN_TEST_CHECK(allocator.AddRange(100, 200));    // out of the middle
     NN_TEST_CHECK(allocator.GetTotalFreeSize() == 100);
@@ -336,6 +333,10 @@ void TestNumberLineAllocator() {
 }
 
 }  // namespace
+
+// (the game's callbacks)
+void* nn::mem::NumberLineAllocator::CallMalloc(engine::GuestCode, u64 size, CallbackParam*) { return ::operator new(size); }
+void nn::mem::NumberLineAllocator::CallFree(engine::GuestCode, u8* pMemory, CallbackParam*) { ::operator delete(pMemory); }
 
 int main() {
     TestNumberLineAllocator();

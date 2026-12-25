@@ -13,8 +13,9 @@ class NumberLineAllocator {
 public:
     /// What the callbacks are given with the memory: the owner's (agl's: the heap)
     struct CallbackParam;
-    using MallocCallback = void* (*)(u64 size, CallbackParam* pParam);
-    using FreeCallback = void (*)(u8* pMemory, CallbackParam* pParam);
+    /// The callbacks are the game's code: its allocations and frees call them too
+    using MallocCallback = engine::GuestCode;
+    using FreeCallback = engine::GuestCode;
 
     /// When a freed range is joined with its free neighbours
     enum class AllocationMode : s32 {
@@ -36,6 +37,9 @@ public:
     GUEST_REPLACE(mem_number_line_allocator_set_allocation_mode) void SetAllocationMode(AllocationMode allocationMode);
 
 private:
+    GUEST_CODE(pool_allocator_range_malloc) static void* CallMalloc(engine::GuestCode mallocFunc, u64 size, CallbackParam* pParam);
+    GUEST_CODE(pool_allocator_range_free) static void CallFree(engine::GuestCode freeFunc, u8* pMemory, CallbackParam* pParam);
+
     enum class RangeState : u32 {
         End = 0,         // the line's ends (and a range that is none)
         Outside = 1,     // not added

@@ -13,7 +13,7 @@ NumberLineAllocator::Range* NumberLineAllocator::RangePool::New() {
         --spareCount;
         pSpare = pRange->pAfter;
     } else {
-        pRange = static_cast<Range*>(mallocFunc(sizeof(Range), pMallocParam));
+        pRange = static_cast<Range*>(CallMalloc(mallocFunc, sizeof(Range), pMallocParam));
         if (pRange == nullptr) return nullptr;
     }
     return new (pRange) Range{};
@@ -21,7 +21,7 @@ NumberLineAllocator::Range* NumberLineAllocator::RangePool::New() {
 
 void NumberLineAllocator::RangePool::Delete(Range* pRange) {
     if (spareCount >= SpareMax) {
-        freeFunc(reinterpret_cast<u8*>(pRange), pFreeParam);
+        CallFree(freeFunc, reinterpret_cast<u8*>(pRange), pFreeParam);
         return;
     }
     pRange->pAfter = pSpare;
@@ -142,7 +142,7 @@ void NumberLineAllocator::Initialize(MallocCallback mallocFunc, CallbackParam* p
                                      CallbackParam* pFreeParam) {
     if (m_pNumberLine != nullptr) engine::Fatal("the game aborted: a NumberLineAllocator is initialized twice");
     // (its memory is not looked at, as the SDK does not: null faults)
-    auto* pLine = static_cast<Line*>(mallocFunc(sizeof(Line), pMallocParam));
+    auto* pLine = static_cast<Line*>(CallMalloc(mallocFunc, sizeof(Line), pMallocParam));
     pLine->mallocFunc = mallocFunc;
     pLine->pMallocParam = pMallocParam;
     pLine->freeFunc = freeFunc;

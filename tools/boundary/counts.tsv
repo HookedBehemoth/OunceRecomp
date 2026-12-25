@@ -8,6 +8,7 @@ code	agl	2
 code	engine	2
 code	game	1
 code	gsys	2
+code	mem	2
 code	sead	1
 code	vfx	7
 code_unchecked	agl	3
@@ -54,7 +55,7 @@ hr_p_use	gsys	4
 hrhost_cast	hrhost	7
 image_alias	image_symbols	530
 image_data	image_symbols	54
-image_fn	image_symbols	49
+image_fn	image_symbols	51
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	2

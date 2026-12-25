@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_MemoryPoolAllocatorMgr.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRetry.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -28,6 +29,8 @@ void DestroyPoolContext(TexturePoolContext& pool) { hrhost::guest::DestroyMemory
 const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
 const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_texres_retry_thread); }
+engine::GuestCode GetRangeMallocFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_malloc)}; }
+engine::GuestCode GetRangeFreeFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_free)}; }
 u64 GetPoolPageSize() { return g_texture_pool_page; }
 void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {
     constexpr u32 DisposerKind = 3;

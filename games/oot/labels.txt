@@ -3181,6 +3181,8 @@
 8370bbc0 thread_aal_worker_calc           # aal::PathFindingThread and aal::LowPrioWorkerThread's calc_
 83756800 vfx_eset_find_by_name            # games/oot/patches/scenario.c: (unused, vfx system, name, &resource, &eset): the first loaded resource with an emitter set of that exact name (f_812ac200 per resource); 1 when found, both -1 else
 83794810 ui_button_set_enabled            # agent/gameui game-ui.md, not re-read: button +0x89 and its animation # ?
+8379a800 pool_allocator_range_malloc      # libs/include/agl/agl_MemoryPoolAllocatorMgr.h: (size, heap) the heap's tryAlloc, aligned to 8: a NumberLineAllocator's callback
+8379a820 pool_allocator_range_free        # (memory, heap) the heap's free: the other callback
 839f4b50 block_holder_job_run             # libs gsys::BlockHolderJob::Run: virtual +0x0 of the job table 0x84c70598 (queued by f_80377500): [[job+8]+0x20]+0x1b8's block flushed (block_holder_flush inlined)
 83a6a4e0 tera_node_attach                 # hr/port/terrain/node_init.cpp: (parent, index, child): links the child when the slot is free
 83a6a850 tera_visit_nodes_breadth_first   # libs/src/tera/tera_SceneFolders.cpp (in MarkSecondFolder)

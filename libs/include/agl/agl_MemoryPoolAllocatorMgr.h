@@ -11,6 +11,11 @@ class Heap;
 
 namespace agl {
 
+/// The game's callbacks for the units' ranges, from the heap they are given (pool_allocator_range_malloc,
+/// pool_allocator_range_free): the game's own functions call them, so they stay its code
+engine::GuestCode GetRangeMallocFunction();
+engine::GuestCode GetRangeFreeFunction();
+
 /// A memory pool the CPU fills while the game runs, given out in units of 0x100 bytes ("MemoryPoolAllocatorMgrHeap", the
 /// text drawing's: memory_pool_allocator_heap_init). Its allocations are the game's
 class MemoryPoolAllocatorMgr {
