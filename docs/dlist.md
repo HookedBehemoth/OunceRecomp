@@ -371,10 +371,11 @@ freeze in another state. Held since: the pre-actor display set's timer (it ran o
 load, and the frozen frames drew the other display set: 132 to 779 new differences, the instance draws' shape blocks).
 Still differing in about one stressed check of three, not held: Link's pose at the freeze (his local shadow's light,
 256 +0x8, about 4e-6; the light view's camera block in `RunRecords<5u>`, 13568 +0x1c..+0x9c) and the camera block's depth
-grid as the next frame reads it (+0x11ec..+0x1524), 55 new differences; and once the camera block's clocks (+0x140) a
-frame on (5 frames counted for 4). The steps of the system task, the vfx groups and the terrain's time around the
-freeze's two edges were the same in a passing and a failing run; the frame-end stage, which runs the next frame's game
-logic on the workers while the main thread starts the frame and writes its global step, is the likely source.
+grid as the next frame reads it (+0x11ec..+0x1524), 55 new differences. The steps of the system
+task, the vfx groups and the terrain's time around the freeze's two edges were the same in a passing and a failing run.
+Held since: the scene clocks (the camera block's +0x140) counted 5 frames for 4 (5/600 for 4/600, 5/120 for 4/120), under
+load or not. The run's first frame started before the scenario's file was read, so `freeze early` did not hold its step,
+and the scene clocks took it in the runs whose scene was drawn in that frame (in others it is first drawn about frame 18).
 
 kokiri_outdoor (`--scenes kokiri_outdoor`, the same scenario; not a default scene yet). Two runs of one build
 (27f96493e), 16 frames paired: each pair failed, 62 to 92 changed a frame and 1 to 34 only in one. Gone since: the
