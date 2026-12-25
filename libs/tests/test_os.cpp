@@ -1,6 +1,8 @@
 // nn::os' multi-waits, timers, queues and events, over real threads
+#include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <thread>
 
@@ -10,6 +12,7 @@
 #include "nn/os/os_MultiWait.h"
 #include "nn/os/os_Random.h"
 #include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_Semaphore.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
 #include "nn/syncpt/syncpt_SyncPoint.h"
@@ -239,7 +242,7 @@ void TestThreadLocal() {
     TlsSlot last, sdk;
     const auto call = [](void (*pDestructor)(u64), u64 value) { pDestructor(value); };
     const auto add = [](u64 value) { s_Sum += value, ++s_Calls; };
-    NN_TEST_CHECK(AllocateTlsSlot(&other, add) == 0 && SdkAllocateTlsSlot(&sdk, nullptr) == 0 && other.innerValue < 16 && sdk.innerValue >= 16);
+    NN_TEST_CHECK(AllocateTlsSlot(&other, add) == 0 && SdkAllocateTlsSlot(&sdk, nullptr) == 0 && other.innerValue < 16 && sdk.innerValue == 31);
     // (a value that a destructor sets in a slot already done has a round of its own)
     NN_TEST_CHECK(AllocateTlsSlot(&last, [](u64 value) {
                       if (value != 0) SetTlsValue(other, value + 10);
@@ -267,8 +270,183 @@ void TestThreadLocal() {
     while (count < 17 && AllocateTlsSlot(&slots[count], nullptr) == 0) ++count;
     TlsSlot another;
     NN_TEST_CHECK(count == 14 && SdkAllocateTlsSlot(&another, nullptr) == 0 && another.innerValue != sdk.innerValue);
+    NN_TEST_CHECK(GetUsedTlsSlotCount() == 16);
     for (int i = 0; i < count; ++i) FreeTlsSlot(slots[i]);
+    NN_TEST_CHECK(GetUsedTlsSlotCount() == 2);
+    TlsSlot sdkSlots[13];   // (15 with the two above, from the last down: 16 is nobody's)
+    u32 least = 32;
+    for (TlsSlot& slot : sdkSlots) {
+        NN_TEST_CHECK(SdkAllocateTlsSlot(&slot, nullptr) == 0);
+        least = std::min(least, slot.innerValue);
+    }
+    NN_TEST_CHECK(least == 17);
+    for (const TlsSlot slot : sdkSlots) FreeTlsSlot(slot);
     for (const TlsSlot used : {another, sdk, other, last}) FreeTlsSlot(used);
+}
+
+/// The SDK's own code reads a holder's user data at its place, and the objects are no larger than the SDK's
+void TestLayouts() {
+    struct {
+        MultiWaitType multiWait;
+        MultiWaitHolderType holder;
+        u64 after = 0x55;
+    } objects;
+    EventType event;
+    InitializeMultiWait(&objects.multiWait);
+    InitializeMultiWaitHolder(&objects.holder, &event);
+    SetMultiWaitHolderUserData(&objects.holder, 0x1234);
+    LinkMultiWaitHolder(&objects.multiWait, &objects.holder);
+    u64 words[8];
+    std::memcpy(words, &objects.holder, sizeof(words));
+    NN_TEST_CHECK(words[6] == reinterpret_cast<u64>(&event) && words[7] == 0x1234 && GetMultiWaitHolderUserData(&objects.holder) == 0x1234 && objects.after == 0x55);
+    UnlinkMultiWaitHolder(&objects.holder);
+    FinalizeMultiWait(&objects.multiWait);
+}
+
+/// A wait of the longest time span waits: its end does not wrap round to the past
+void TestLongestTimeouts() {
+    constexpr s64 kLongest = std::numeric_limits<s64>::max();
+    EventType event;
+    InitializeEvent(&event, false, EventClearMode_ManualClear);
+    MultiWaitType multiWait;
+    MultiWaitHolderType holder;
+    InitializeMultiWait(&multiWait);
+    InitializeMultiWaitHolder(&holder, &event);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    MutexType mutex;
+    ConditionVariableType condition;
+    InitializeMutex(&mutex, false, 0);
+    InitializeConditionVariable(&condition);
+    LightMessageQueueType queue;
+    InitializeLightMessageQueue(&queue, nullptr, 1);
+    std::atomic<int> back{0};
+    std::thread waiters[] = {
+        std::thread([&] { NN_TEST_CHECK(TimedWaitEvent(&event, kLongest)), ++back; }),
+        std::thread([&] { NN_TEST_CHECK(TimedWaitAny(&multiWait, kLongest) == &holder), ++back; }),
+        std::thread([&] {
+            LockMutex(&mutex);
+            NN_TEST_CHECK(TimedWaitConditionVariable(&condition, &mutex, kLongest) == ConditionVariableStatus_NoTimeout), ++back;
+            UnlockMutex(&mutex);
+        }),
+        std::thread([&] {
+            u64 value = 0;
+            NN_TEST_CHECK(TimedPeekLightMessageQueue(&value, &queue, kLongest) && value == 9), ++back;
+        }),
+    };
+    SleepThread(50 * kMillisecond);
+    NN_TEST_CHECK(back == 0);
+    SignalEvent(&event);
+    SendLightMessageQueue(&queue, 9);
+    while (back != 4) {   // (the condition: until its waiter was there)
+        BroadcastConditionVariable(&condition);
+        YieldThread();
+    }
+    for (std::thread& waiter : waiters) waiter.join();
+    UnlinkMultiWaitHolder(&holder);
+    FinalizeMultiWait(&multiWait);
+    FinalizeLightMessageQueue(&queue);
+}
+
+/// A signal that is cleared at once ends the waits that were there, on an event that keeps its signal
+void TestClearedSignals() {
+    constexpr int kThreads = 3, kRounds = 300;
+    EventType event;
+    InitializeEvent(&event, false, EventClearMode_ManualClear);
+    for (int round = 0; round < kRounds; ++round) {
+        std::atomic<int> back{0};
+        std::thread waiters[kThreads];
+        for (int i = 0; i < kThreads; ++i) {
+            waiters[i] = std::thread([&, i] {
+                if (i == 0) NN_TEST_CHECK(TimedWaitEvent(&event, kLong));
+                else WaitEvent(&event);
+                ++back;
+            });
+        }
+        // (they may not wait yet: a signal before a wait is not for it)
+        while (back != kThreads) {
+            SignalEvent(&event), ClearEvent(&event);
+            SleepThread(kMillisecond / 20);
+        }
+        for (std::thread& waiter : waiters) waiter.join();
+        NN_TEST_CHECK(!TryWaitEvent(&event));
+    }
+
+    // One signal for three that sleep
+    std::atomic<int> back{0};
+    std::thread waiters[kThreads];
+    for (std::thread& waiter : waiters) waiter = std::thread([&] { NN_TEST_CHECK(TimedWaitEvent(&event, 2000 * kMillisecond)), ++back; });
+    while (detail::GetSleeperCount(event) != kThreads) YieldThread();
+    SignalEvent(&event), ClearEvent(&event);
+    for (std::thread& waiter : waiters) waiter.join();
+    NN_TEST_CHECK(back == kThreads);
+}
+
+template <typename T>
+void TestSemaphore(void (*initialize)(T*, s32, s32), void (*release)(T*), bool (*tryAcquire)(T*), bool (*timedAcquire)(T*, s64), s32 (*getCount)(const T*)) {
+    T semaphore;
+    initialize(&semaphore, 1, 2);
+    NN_TEST_CHECK(getCount(&semaphore) == 1 && timedAcquire(&semaphore, 0) && getCount(&semaphore) == 0);
+    NN_TEST_CHECK(!tryAcquire(&semaphore) && !timedAcquire(&semaphore, 0) && !timedAcquire(&semaphore, -5) && !timedAcquire(&semaphore, kMillisecond));
+    std::thread other([&] { NN_TEST_CHECK(timedAcquire(&semaphore, std::numeric_limits<s64>::max())); });
+    SleepThread(kMillisecond);
+    release(&semaphore);
+    other.join();
+    NN_TEST_CHECK(getCount(&semaphore) == 0);
+}
+void TestSemaphores() {
+    TestSemaphore<SemaphoreType>(InitializeSemaphore, ReleaseSemaphore, TryAcquireSemaphore, TimedAcquireSemaphore, GetCurrentSemaphoreCount);
+    TestSemaphore<LightSemaphoreType>(InitializeLightSemaphore, ReleaseLightSemaphore, TryAcquireLightSemaphore, TimedAcquireLightSemaphore,
+                                      GetCurrentLightSemaphoreCount);
+}
+
+/// The two queues' functions under one name
+#define QUEUE_NAMES(kind)                                                                                                                     \
+    bool TimedSend(kind##Type* pQueue, u64 data, s64 timeout) { return TimedSend##kind(pQueue, data, timeout); }                              \
+    bool TimedJam(kind##Type* pQueue, u64 data, s64 timeout) { return TimedJam##kind(pQueue, data, timeout); }                                \
+    bool TimedReceive(u64* pOut, kind##Type* pQueue, s64 timeout) { return TimedReceive##kind(pOut, pQueue, timeout); }                       \
+    bool TimedPeek(u64* pOut, const kind##Type* pQueue, s64 timeout) { return TimedPeek##kind(pOut, pQueue, timeout); }                       \
+    void Peek(u64* pOut, const kind##Type* pQueue) { Peek##kind(pOut, pQueue); }
+QUEUE_NAMES(MessageQueue)
+QUEUE_NAMES(LightMessageQueue)
+#undef QUEUE_NAMES
+template <typename T>
+void TestTimedQueue(T* pQueue) {
+    u64 value = 0;
+    NN_TEST_CHECK(!TimedReceive(&value, pQueue, kMillisecond) && !TimedPeek(&value, pQueue, 0));
+    NN_TEST_CHECK(TimedSend(pQueue, 1, 0) && TimedJam(pQueue, 2, kMillisecond));
+    NN_TEST_CHECK(!TimedSend(pQueue, 3, kMillisecond) && !TimedJam(pQueue, 3, -1));   // (full)
+    Peek(&value, pQueue);
+    NN_TEST_CHECK(value == 2 && TimedPeek(&value, pQueue, kLong) && value == 2);
+    std::thread other([&] { NN_TEST_CHECK(TimedSend(pQueue, 4, std::numeric_limits<s64>::max())); });
+    for (const u64 expected : {2, 1, 4}) NN_TEST_CHECK(TimedReceive(&value, pQueue, kLong) && value == expected);
+    other.join();
+}
+void TestTimedQueues() {
+    MessageQueueType queue;
+    InitializeMessageQueue(&queue, nullptr, 2);
+    TestTimedQueue(&queue);
+    FinalizeMessageQueue(&queue);
+    LightMessageQueueType light;
+    InitializeLightMessageQueue(&light, nullptr, 2);
+    TestTimedQueue(&light);
+    FinalizeLightMessageQueue(&light);
+}
+
+void TestReadLockHeld() {
+    ReaderWriterLockType lock;
+    InitializeReaderWriterLock(&lock);
+    NN_TEST_CHECK(!IsReadLockHeld(&lock));
+    AcquireReadLock(&lock);
+    std::thread([&] { NN_TEST_CHECK(IsReadLockHeld(&lock) && !IsReaderWriterLockOwnerThread(&lock)); }).join();
+    ReleaseReadLock(&lock);
+    AcquireWriteLock(&lock);
+    NN_TEST_CHECK(!IsReadLockHeld(&lock) && IsReaderWriterLockOwnerThread(&lock));
+    AcquireReadLock(&lock);   // (the writer may)
+    NN_TEST_CHECK(IsReadLockHeld(&lock));
+    ReleaseReadLock(&lock);
+    ReleaseWriteLock(&lock);
+    ThreadType* pOwner = nullptr;
+    NN_TEST_CHECK(!IsReadLockHeld(&lock) && GetReaderWriterLockOwnerThread(&pOwner, &lock) == detail::kResultNotOwned);
 }
 
 /// Signals from many threads against one that waits: none is lost
@@ -531,6 +709,12 @@ int main() {
     TestIdleWakes();
     TestShortSignals();
     TestThreadLocal();
+    TestLayouts();
+    TestLongestTimeouts();
+    TestClearedSignals();
+    TestSemaphores();
+    TestTimedQueues();
+    TestReadLockHeld();
     TestManySignals();
     TestMutex();
     TestTimers();

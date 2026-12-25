@@ -25,7 +25,9 @@ void EndThread(guest::Thread& thread) {
         guest::CallArguments arguments{};
         arguments.x[0] = value, arguments.xs = 1;
         guest::CallResults results;
-        guest::Call("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, nullptr, 0, &results);
+        const guest::Thread& self = *guest::Thread::Current();
+        const u64 stackTop = (self.GetStackBase() + self.GetStackSize()) & ~u64{15};
+        guest::CallOnStack("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, stackTop, &results);
     });
     thread.SetEnded();
     detail::NotifyHolders(reinterpret_cast<u64>(thread.GetType()), MultiWaitHolderType::Kind::Thread);
@@ -50,6 +52,7 @@ void WaitThread(ThreadType* pThread) {
     guest::TraceCall("WaitThread", pThread);
     Of(pThread).Join();
 }
+bool TryWaitThread(ThreadType* pThread) { return Of(pThread).TryJoin(); }
 void DestroyThread(ThreadType* pThread) {
     guest::TraceCall("DestroyThread", pThread);
     guest::Thread& thread = Of(pThread);
@@ -60,11 +63,40 @@ void SetThreadName(ThreadType* pThread, const char* pName) {
     Of(pThread).SetName(pName ? pName : "");
     if (guest::IsTracing()) host::Log("SetThreadName %s", pName ? pName : "");
 }
+void SetThreadNamePointer(ThreadType* pThread, const char* pName) {
+    if (pName) SetThreadName(pThread, pName);
+    else Of(pThread).ResetName();
+}
+const char* GetThreadNamePointer(const ThreadType* pThread) { return Of(pThread).GetName(); }
 ThreadType* GetCurrentThread() { return guest::Thread::Current()->GetType(); }
 u64 GetThreadId(const ThreadType* pThread) { return Of(pThread).GetId(); }
 int GetThreadPriority(const ThreadType* pThread) { return Of(pThread).GetPriority(); }
+int GetThreadCurrentPriority(const ThreadType* pThread) { return GetThreadPriority(pThread); }
 int ChangeThreadPriority(ThreadType* pThread, int priority) { return Of(pThread).SetPriority(priority); }
 void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask) { Of(pThread).SetPlacement(idealCore, affinityMask); }
+void GetThreadCoreMask(int* pOutIdealCore, u64* pOutAffinityMask, const ThreadType* pThread) {
+    const guest::CorePlacement& placement = Of(pThread).GetPlacement();
+    if (pOutIdealCore) *pOutIdealCore = placement.idealCore;
+    if (pOutAffinityMask) *pOutAffinityMask = placement.mask != 0 ? placement.mask : u64{1} << placement.GetCore();
+}
+void GetThreadStackInfo(u64* pOutAddress, u64* pOutSize, const ThreadType* pThread) {
+    const guest::Thread& thread = Of(pThread);
+    if (pOutAddress) *pOutAddress = thread.GetStackBase();
+    if (pOutSize) *pOutSize = thread.GetStackSize();
+}
+s32 SuspendThread(ThreadType* pThread) { host::Fatal("nn::os::SuspendThread(%s): a thread cannot be held", Of(pThread).GetName()); }
+s32 ResumeThread(ThreadType* pThread) { host::Fatal("nn::os::ResumeThread(%s): a thread cannot be held", Of(pThread).GetName()); }
+bool GetThreadContext(ThreadContextInfoAarch64*, const ThreadType* pThread) {
+    host::Fatal("nn::os::GetThreadContext(%s): a thread cannot be held", Of(pThread).GetName());
+}
+u32 detail::FindOwner(ThreadType** ppOutThread, u32 owner) {
+    if (owner == 0) return kResultNotOwned;
+    const guest::Thread* pThread = guest::Thread::FindHostThread(owner);
+    if (!pThread) return kResultThreadNotFound;
+    *ppOutThread = pThread->GetType();
+    return 0;
+}
+
 void GetCurrentStackInfo(u64* pOutAddress, u64* pOutSize) {
     const guest::Thread& self = *guest::Thread::Current();
     if (pOutAddress) *pOutAddress = self.GetStackBase();

@@ -78,6 +78,11 @@ class ThreadRef {
 public:
     /// A new thread that runs entry(pArgument), its stack of `stackSize` bytes (0: 8 MB); empty when it could not be made
     static ThreadRef Start(Thread::Entry entry, void* pArgument, size_t stackSize, const char* pName);
+    /// The same for a method of an object, which outlives the thread: StartMethod<&T::Run>(this, ...)
+    template <auto kMethod, typename T>
+    static ThreadRef StartMethod(T* pObject, size_t stackSize, const char* pName) {
+        return Start([](void* pSelf) { (static_cast<T*>(pSelf)->*kMethod)(); }, pObject, stackSize, pName);
+    }
 
     /// The calling thread, also one not started here
     static ThreadRef Current() {

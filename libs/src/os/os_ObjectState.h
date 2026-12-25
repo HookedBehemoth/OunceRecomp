@@ -9,6 +9,10 @@
 /// What nn::os' files ask of each other's objects
 namespace nn::os::detail {
 
+/// The game's thread that a lock's owner (the PC's thread id, or 0) is, as the SDK answers it: 0, or one of these
+constexpr u32 kResultNotOwned = 0x1C03, kResultThreadNotFound = 0x1E03;
+u32 FindOwner(ThreadType** ppOutThread, u32 owner);
+
 struct MutexState {
     u32 owner;   ///< the PC's thread id, or 0
     u32 count;
@@ -25,6 +29,8 @@ void InvokeTlsDestructors(void (*call)(void (*pDestructor)(u64), u64 value));
 /// Whether it is signalled, once it is if it is due
 bool IsReady(TimerEventType& timer);
 bool IsSignaled(const EventType& event);
+/// The threads that sleep in a wait on it, or are about to
+u32 GetSleeperCount(const EventType& event);
 /// 0: stopped
 s64 GetDueNs(TimerEventType& timer);
 bool IsAvailable(const SemaphoreType& semaphore);

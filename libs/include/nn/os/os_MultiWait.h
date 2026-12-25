@@ -10,13 +10,16 @@
 namespace nn::os {
 
 struct ThreadType;
+struct InterruptEventType;
 struct MultiWaitHolderType;
 
 /// The objects a thread waits on together, in the game's memory: of the SDK's object only the first words are used
 struct MultiWaitType {
     MultiWaitHolderType** ppHolders;   ///< the host's
     s32 count, capacity;
+    u64 reserved[4];
 };
+static_assert(sizeof(MultiWaitType) == 0x30);
 
 /// One of them
 struct MultiWaitHolderType {
@@ -29,11 +32,14 @@ struct MultiWaitHolderType {
         QueueNotFull,
         NativeHandle,   ///< never ready: there is no kernel behind it
     };
-    u64 object;   ///< its address; 0: a native handle
-    u64 userData;
     MultiWaitType* pMultiWait;   ///< null: linked to none
     Kind kind;
+    u32 reserved0;
+    u64 reserved1[4];
+    u64 object;     ///< its address; 0: a native handle
+    u64 userData;   ///< (the SDK's own code reads it here)
 };
+static_assert(NN_OFFSETOF(MultiWaitHolderType, object) == 0x30 && NN_OFFSETOF(MultiWaitHolderType, userData) == 0x38 && sizeof(MultiWaitHolderType) == 0x40);
 
 enum MessageQueueWaitType {
     MessageQueueWaitType_ForNotFull = 1,
@@ -50,6 +56,8 @@ GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder,
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, SemaphoreType* pSemaphore);
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, MessageQueueType* pQueue, MessageQueueWaitType waitType);
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, u32 handle);
+/// No interrupt comes: never ready
+GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, InterruptEventType* pEvent);
 /// Unlinked before; its object may be gone already
 GUEST_REPLACE_SDK() void FinalizeMultiWaitHolder(MultiWaitHolderType* pHolder);
 GUEST_REPLACE_SDK() void SetMultiWaitHolderUserData(MultiWaitHolderType* pHolder, u64 userData);

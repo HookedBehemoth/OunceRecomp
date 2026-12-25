@@ -14,8 +14,8 @@ namespace {
 
 using TlsDestructor = void (*)(u64);
 
-// (AllocateTlsSlot gives the first ones out, the SDK the others from the last down: the SDK's order)
-constexpr u32 kMaxTlsSlots = 32, kGameTlsSlots = 16;
+// (AllocateTlsSlot gives the first 16 out, SdkAllocateTlsSlot the others from the last down to 17: the SDK's order)
+constexpr u32 kMaxTlsSlots = 32, kGameTlsSlots = 16, kLeastSdkSlot = 17;
 constexpr u32 kResultOutOfResource = 0x1203;
 
 /// A thread's values, in a list with the other threads' once it has set one
@@ -52,18 +52,13 @@ void ListValues() {
 
 void NoDestructor(u64) {}   // engine: empty (f_8510abf0)
 
-u32 Allocate(TlsSlot* pOutSlot, TlsDestructor pDestructor, bool isForSdk) {
-    const host::ScopedLock lock(s_SlotMutex);
-    const u32 count = isForSdk ? kMaxTlsSlots - kGameTlsSlots : kGameTlsSlots;
-    for (u32 i = 0; i < count; ++i) {
-        const u32 slot = isForSdk ? kMaxTlsSlots - 1 - i : i;
-        if (s_Destructors[slot].load(std::memory_order_relaxed)) continue;
-        for (SlotValues* pThread = s_pSlotValues; pThread; pThread = pThread->pNext) pThread->values[slot].store(0, std::memory_order_relaxed);
-        s_Destructors[slot].store(pDestructor ? pDestructor : NoDestructor, std::memory_order_release);
-        pOutSlot->innerValue = slot;
-        return 0;
-    }
-    return kResultOutOfResource;
+bool IsFree(u32 slot) { return !s_Destructors[slot].load(std::memory_order_relaxed); }
+
+/// With s_SlotMutex held
+void Take(u32 slot, TlsSlot* pOutSlot, TlsDestructor pDestructor) {
+    for (SlotValues* pThread = s_pSlotValues; pThread; pThread = pThread->pNext) pThread->values[slot].store(0, std::memory_order_relaxed);
+    s_Destructors[slot].store(pDestructor ? pDestructor : NoDestructor, std::memory_order_release);
+    pOutSlot->innerValue = slot;
 }
 
 }  // namespace
@@ -74,8 +69,29 @@ s32 GetCurrentCoreNumber() { return guest::t_CorePlacement.GetCore(); }
 
 u64 GetThreadAvailableCoreMask() { return guest::kCoreMask; }
 
-u32 AllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64)) { return Allocate(pOutSlot, pDestructor, false); }
-u32 SdkAllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64)) { return Allocate(pOutSlot, pDestructor, true); }
+u32 AllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64)) {
+    const host::ScopedLock lock(s_SlotMutex);
+    u32 slot = 0;
+    while (slot < kGameTlsSlots && !IsFree(slot)) ++slot;
+    if (slot == kGameTlsSlots) return kResultOutOfResource;
+    Take(slot, pOutSlot, pDestructor);
+    return 0;
+}
+u32 SdkAllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64)) {
+    const host::ScopedLock lock(s_SlotMutex);
+    u32 slot = kMaxTlsSlots - 1;
+    while (slot >= kLeastSdkSlot && !IsFree(slot)) --slot;
+    if (slot < kLeastSdkSlot) host::Fatal("nn::os::SdkAllocateTlsSlot: all of the SDK's slots are taken");
+    Take(slot, pOutSlot, pDestructor);
+    return 0;
+}
+
+s32 GetUsedTlsSlotCount() {
+    const host::ScopedLock lock(s_SlotMutex);
+    s32 count = 0;
+    for (u32 slot = 0; slot < kGameTlsSlots; ++slot) count += !IsFree(slot);
+    return count;
+}
 
 void FreeTlsSlot(TlsSlot slot) {
     const host::ScopedLock lock(s_SlotMutex);

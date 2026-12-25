@@ -1,5 +1,6 @@
 #include "nn/os/os_ReaderWriterLock.h"
 #include "os_Futex.h"
+#include "os_ObjectState.h"
 
 #include <atomic>
 #include <cstring>
@@ -79,6 +80,12 @@ void FinalizeReaderWriterLock(ReaderWriterLockType* pLock) { std::memset(pLock->
 
 bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType* pLock) {
     return AsFutex(pLock)->owner.load(std::memory_order_relaxed) == detail::SelfTid();
+}
+
+bool IsReadLockHeld(const ReaderWriterLockType* pLock) { return (AsFutex(pLock)->state.load(std::memory_order_acquire) & kReaderMask) != 0; }
+bool IsReaderWriterLockOwnerThread(const ReaderWriterLockType* pLock) { return IsWriteLockHeldByCurrentThread(pLock); }
+u32 GetReaderWriterLockOwnerThread(ThreadType** ppOutThread, const ReaderWriterLockType* pLock) {
+    return detail::FindOwner(ppOutThread, AsFutex(pLock)->owner.load(std::memory_order_acquire));
 }
 
 void AcquireReadLock(ReaderWriterLockType* pLock) {

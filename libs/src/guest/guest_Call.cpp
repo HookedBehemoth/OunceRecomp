@@ -5,6 +5,7 @@
 
 #include "guest/guest_Memory.h"
 #include "guest/guest_Thread.h"
+#include "guest_CallStacks.h"
 #include "guest_Lifted.h"
 #include "host/host_Log.h"
 
@@ -28,6 +29,9 @@ public:
     void Give(uint64_t top) {
         if (m_Count < kKept) m_Tops[m_Count++] = top;
         else GetMemory().FreeRegion(top + kRoom - kSize);
+    }
+    void FreeAll() {
+        while (m_Count != 0) GetMemory().FreeRegion(m_Tops[--m_Count] + kRoom - kSize);
     }
     int CopyRanges(uint64_t (*pOut)[2], int capacity) const {
         const int count = m_Count < capacity ? m_Count : capacity;
@@ -113,6 +117,12 @@ void Call(const char* pLabel, uint64_t code, const CallArguments& arguments, con
     if ((stackSize & 15) != 0 || stackSize > CallStacks::kMostArguments) host::Fatal("%s: %u bytes of stack arguments", pLabel, stackSize);
     Run(pLabel, code, arguments, 0, pStack, stackSize, pResults);
 }
+
+void CallOnStack(const char* pLabel, uint64_t code, const CallArguments& arguments, uint64_t sp, CallResults* pResults) {
+    Run(pLabel, code, arguments, sp, nullptr, 0, pResults);
+}
+
+void detail::FreeCallStacks() { t_Stacks.FreeAll(); }
 
 }  // namespace guest
 

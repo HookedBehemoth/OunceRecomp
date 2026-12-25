@@ -6,7 +6,7 @@ addresses_use	gfx	1
 addresses_use	gsys	14
 answer	codec	1
 answer	diag	1
-answer	os	5
+answer	os	6
 code	agl	2
 code	engine	2
 code	game	1
@@ -80,7 +80,7 @@ sdk	codec	7
 sdk	diag	3
 sdk	guest	4
 sdk	nv	1
-sdk	os	139
+sdk	os	169
 svc	guest	31
 virtual	agl	39
 virtual	engine	34

@@ -3,12 +3,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
-#include <limits>
 
 #include "guest/guest_Thread.h"
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
+#include "os_Futex.h"
 #include "os_ObjectState.h"
 
 namespace nn::os {
@@ -50,7 +50,9 @@ bool IsReady(const Holder& holder) {
 
 template <typename T>
 void Initialize(Holder* pHolder, Kind kind, T* pObject) {
-    *pHolder = {reinterpret_cast<u64>(pObject), 0, nullptr, kind};
+    *pHolder = {};
+    pHolder->kind = kind;
+    pHolder->object = reinterpret_cast<u64>(pObject);
 }
 
 void Append(MultiWaitType* pMultiWait, Holder* pHolder) {
@@ -76,8 +78,8 @@ Holder* FindReady(const MultiWaitType& multiWait, s64* pDue) {
 
 /// A negative timeout: for ever; 0: only looks. Woken with nothing signalled and nothing ready, it sleeps on
 Holder* Wait(MultiWaitType* pMultiWait, s64 timeoutNs) {
-    constexpr s64 kNever = std::numeric_limits<s64>::max(), kLeastSleepNs = 1000;
-    const s64 deadline = timeoutNs < 0 ? kNever : host::NowNs() + timeoutNs;
+    constexpr s64 kLeastSleepNs = 1000;
+    const s64 deadline = detail::GetDeadline(timeoutNs);
     Waiter self{pMultiWait};
     const host::ScopedLock lock(s_Mutex);
     self.pNext = s_pWaiters;
@@ -89,7 +91,7 @@ Holder* Wait(MultiWaitType* pMultiWait, s64 timeoutNs) {
         pReady = self.pNotified ? self.pNotified : FindReady(*pMultiWait, &wake);
         const s64 now = host::NowNs();
         if (pReady || now >= deadline) break;
-        self.changed.Wait(s_Mutex, wake == kNever ? host::kForever : std::max(wake - now, kLeastSleepNs));
+        self.changed.Wait(s_Mutex, wake == detail::kNever ? host::kForever : std::max(wake - now, kLeastSleepNs));
     }
     s_WaiterCount.fetch_sub(1);
     Waiter** ppAt = &s_pWaiters;
@@ -146,6 +148,7 @@ void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, MessageQueueType* p
     host::Fatal("nn::os::InitializeMultiWaitHolder: no wait type %d of a message queue", static_cast<int>(waitType));
 }
 void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, u32) { Initialize(pHolder, Kind::NativeHandle, static_cast<EventType*>(nullptr)); }
+void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, InterruptEventType*) { InitializeMultiWaitHolder(pHolder, 0u); }
 void FinalizeMultiWaitHolder(MultiWaitHolderType* pHolder) { *pHolder = {}; }
 void SetMultiWaitHolderUserData(MultiWaitHolderType* pHolder, u64 userData) { pHolder->userData = userData; }
 u64 GetMultiWaitHolderUserData(const MultiWaitHolderType* pHolder) { return pHolder->userData; }
@@ -185,6 +188,6 @@ void MoveAllMultiWaitHolder(MultiWaitType* pTo, MultiWaitType* pFrom) {
 
 MultiWaitHolderType* WaitAny(MultiWaitType* pMultiWait) { return Wait(pMultiWait, -1); }
 MultiWaitHolderType* TryWaitAny(MultiWaitType* pMultiWait) { return Wait(pMultiWait, 0); }
-MultiWaitHolderType* TimedWaitAny(MultiWaitType* pMultiWait, s64 timeout) { return Wait(pMultiWait, timeout > 0 ? timeout : 0); }
+MultiWaitHolderType* TimedWaitAny(MultiWaitType* pMultiWait, s64 timeout) { return Wait(pMultiWait, detail::AtLeastZero(timeout)); }
 
 }  // namespace nn::os

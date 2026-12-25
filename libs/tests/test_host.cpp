@@ -21,11 +21,11 @@
 using namespace host;
 
 #if defined(__GLIBC__)
-// ---- the allocations, counted ----
-std::atomic<int> g_AllocationCount{0};
+// ---- the calling thread's allocations, counted ----
+constinit thread_local int t_AllocationCount = 0;
 extern "C" void* __libc_malloc(size_t size);
 extern "C" void* malloc(size_t size) {
-    ++g_AllocationCount;
+    ++t_AllocationCount;
     return __libc_malloc(size);
 }
 #endif
@@ -345,13 +345,13 @@ void TestCrashReportAllocatesNothing() {
     InstallCrashReport();
     void* frames[48];
     char path[kPathMax], line[256];
-    const int before = g_AllocationCount;
+    const int before = t_AllocationCount;
     const int count = CaptureBacktrace(frames, 48);
     CHECK(count > 1);
     for (int i = 0; i < count; ++i) FindModule(frames[i], path, sizeof(path));
     std::snprintf(line, sizeof(line), "%s+%#llx %.3f %d", path, 0x1234ull, 1.5, count);
     std::fputs("", stderr);
-    CHECK(g_AllocationCount == before);
+    CHECK(t_AllocationCount == before);
 }
 #endif
 
