@@ -395,6 +395,7 @@ IMAGE_FN(0x812c5670, f_gfx_shader_compile_mutex_finalize);   /* engine::addresse
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
+IMAGE_ALIAS(0x84c200b0, engine::pShaderVariationsVirtuals);
 IMAGE_ALIAS(0x83f47b44, agl::s_TextureFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);

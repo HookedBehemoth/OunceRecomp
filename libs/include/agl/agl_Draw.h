@@ -133,6 +133,7 @@ struct __attribute__((packed)) ShaderStageReflection {
     const ShaderSlotReflection* pTextures = nullptr;        // +0x48
     u32 imageCount = 0;                                     // +0x50
     const ShaderSlotReflection* pImages = nullptr;          // +0x54
+    // (+0x5c: a seventh list in the archive, whose names are made pointers with the others')
 };
 static_assert(NN_OFFSETOF(ShaderStageReflection, uniformBlockCount) == 0x14);
 static_assert(NN_OFFSETOF(ShaderStageReflection, pUniformBlocks) == 0x18);
@@ -152,7 +153,7 @@ enum class ShaderProgramKind : u8 {
 // A program's stage record
 struct ShaderProgramStage {
     const ShaderStageReflection* pReflection = nullptr;
-    u64 reserved08 = 0;
+    const void* pSource = nullptr;   // +0x08: its source shader (agl's source compile): none (no-shader-source-compile)
 };
 static_assert(sizeof(ShaderProgramStage) == 0x10);
 
@@ -166,7 +167,7 @@ struct ShaderLocationEntry {
 // A program option (a macro the variations vary): its weight in the variation index
 struct ShaderProgramOption {
     const char* pName = nullptr;                // +0x00
-    u8 reserved08[8] = {};
+    const char* pAfterValues = nullptr;         // +0x08: the string that follows its values in the archive
     u32 valueCount = 0;                         // +0x10
     u8 reserved14[4] = {};
     const char* const* ppValues = nullptr;      // +0x18
@@ -179,7 +180,7 @@ static_assert(sizeof(ShaderProgramOption) == 0x28);
 // A program's variations: the default and the others
 struct ShaderProgramVariations {
     const char* pName = nullptr;                // +0x00: the program's (shader_program_find_by_name)
-    u8 reserved08[8] = {};
+    const void* pVirtuals = nullptr;            // +0x08: the table of the object that holds the rest
     const ShaderProgram* pDefault = nullptr;    // +0x10
     u32 count = 0;                              // +0x18
     u32 reserved1c = 0;
@@ -199,16 +200,14 @@ struct ShaderProgramVariations {
     // The index of the variation that has the named options' values, the others as the variation `current` has them
     // (agl_ShaderVariation.cpp)
     s32 FindVariation(s32 count, const char* const* ppNames, const char* const* ppValues, s32 current) const;
+    // The other variations' programs destroyed, the last first, and freed; the options' values and the options freed
+    void Release();
 };
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pDefault) == 0x10);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, count) == 0x18);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pPrograms) == 0x20);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, optionCount) == 0x28);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pOptions) == 0x30);
-
-/// What a program's variations hold past their head (+8) released: the variations' programs destroyed and freed, the
-/// options' value lists and the options freed (the game's)
-GUEST_CALL(shader_variations_release) void ReleaseVariationPrograms(void* pVariationsBody);
 
 /// A shader program's flags
 enum class ShaderProgramFlag : u8 {
@@ -297,8 +296,8 @@ struct ShaderProgram {
     /// Its destructor: the location tables freed, the variations (the default program's) released and deleted, the
     /// program ended when it was made (shader_program_dtor)
     GUEST_REPLACE(shader_program_dtor) void Destroy();
-    /// Its location tables and its variations' freed (the game's)
-    GUEST_CALL(shader_program_locations_free) void FreeLocations();
+    /// Its location tables and its variations' freed
+    void FreeLocations();
     /// Dirty_*: makes the program, or finds those locations (f_80654d70)
     GUEST_REPLACE(shader_program_resolve) void Resolve(u32 dirty);
 

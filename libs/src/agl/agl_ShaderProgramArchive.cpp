@@ -70,6 +70,168 @@ void SetKind(ShaderProgram& program, ShaderProgramKind kind) {
     if (program.kind != kind) program.kind = kind;
 }
 
+/// The archive's words from the file's byte order into the host's (sharcb_words_swap)
+void SwapWords(u8* pWords, u32 count) {
+    for (u32 i = 0; i < count; ++i) {
+        const u32 value = __builtin_bswap32(ReadWord(pWords + i * sizeof(u32)));
+        std::memcpy(pWords + i * sizeof(u32), &value, sizeof(value));
+    }
+}
+
+/// A list's head (its second word the record count) and each record's first four words (sharcb_list_swap)
+void SwapList(u8* pList) {
+    constexpr u32 HeadWords = 2;
+    constexpr u32 RecordWords = 4;
+    SwapWords(pList, HeadWords);
+    u8* pRecord = pList + HeadWords * sizeof(u32);
+    for (u32 count = ReadWord(pList + 4); count != 0; --count) {
+        SwapWords(pRecord, RecordWords);
+        pRecord = NextRecord(pRecord);
+    }
+}
+
+/// An offset in the file, in the room of a pointer, made the pointer
+void RelocatePointer(u8* pPlace, u8* pBase) {
+    u8* const pTarget = pBase + static_cast<s32>(ReadWord(pPlace));
+    std::memcpy(pPlace, &pTarget, sizeof(pTarget));
+}
+
+/// A stage record's reflection (ShaderStageReflection, past the record's head) made pointers: its control data, its lists
+/// and their entries' names, which are offsets from pNames (null: from the reflection) (sharcb_stage_relocate)
+void RelocateStageRecord(u8* pRecord, u8* pNames) {
+    constexpr u64 HeadSize = 0x10;
+    struct ListPlace {
+        u64 countOffset;   // (the list's offset follows it)
+        u64 entrySize;
+    };
+    static constexpr ListPlace Lists[] = {
+        {NN_OFFSETOF(ShaderStageReflection, uniformBlockCount), sizeof(ShaderBlockReflection)},
+        {NN_OFFSETOF(ShaderStageReflection, storageBlockCount), sizeof(ShaderBlockReflection)},
+        {NN_OFFSETOF(ShaderStageReflection, attributeCount), sizeof(ShaderSlotReflection)},
+        {NN_OFFSETOF(ShaderStageReflection, constantCount), sizeof(ShaderSlotReflection)},
+        {NN_OFFSETOF(ShaderStageReflection, textureCount), sizeof(ShaderSlotReflection)},
+        {NN_OFFSETOF(ShaderStageReflection, imageCount), sizeof(ShaderSlotReflection)},
+        {sizeof(ShaderStageReflection), sizeof(ShaderSlotReflection)},   // (the seventh)
+    };
+    u8* const pReflection = pRecord + HeadSize;
+    if (pNames == nullptr) pNames = pReflection;
+    RelocatePointer(pReflection + NN_OFFSETOF(ShaderStageReflection, pControl), pReflection);
+    for (const ListPlace& place : Lists) {
+        u8* const pCount = pReflection + place.countOffset;
+        u8* const pListPlace = pCount + sizeof(u32);
+        u8* pEntry;
+        std::memcpy(&pEntry, pListPlace, sizeof(pEntry));
+        if (pEntry == nullptr) continue;   // (no list)
+        RelocatePointer(pListPlace, pReflection);
+        std::memcpy(&pEntry, pListPlace, sizeof(pEntry));
+        for (s32 left = static_cast<s32>(ReadWord(pCount)); left > 0; --left, pEntry += place.entrySize) RelocatePointer(pEntry, pNames);
+    }
+}
+
+/// The program's constructor, which the game inlines: these members only
+void ConstructProgram(ShaderProgram& program) {
+    *reinterpret_cast<const void**>(&program) = engine::pShaderProgramVirtuals;
+    program.pVariations = nullptr;
+    program.createState.lock = 0;
+    program.state.lock = 0;
+    program.usesConstants = 0;
+    program.constantsLocation = 0xffffffffu;
+    program.flags = ShaderProgram::Flag::Tried;
+    program.kind = ShaderProgramKind::kGraphics;
+    program.variation = 0;
+    program.attributeCount = 0;
+    program.pAttributeLocations = nullptr;
+    program.constantCount = 0;
+    program.pConstantOffsets = nullptr;
+    program.uniformCount = 0;
+    program.pUniformLocations = nullptr;
+    program.storageCount = 0;
+    program.pStorageLocations = nullptr;
+    program.textureCount = 0;
+    program.pTextureLocations = nullptr;
+    program.imageCount = 0;
+    program.codeAddress = 0;
+    program.stageMask = 0;
+    program.pImageLocations = nullptr;
+    program.stages[0] = {};
+    program.stages[1] = {};
+    program.stages[2] = {};
+    std::memset(program.unkb8, 0, sizeof(program.unkb8));
+}
+
+/// An option in a program's list of them: its name past the record's head, its values' names after it
+struct OptionRecord {
+    static constexpr u64 NameSizeOffset = 0x4;
+    static constexpr u64 ValueCountOffset = 0x8;
+    static constexpr u64 NameOffset = 0x10;
+};
+
+/// The string `index` of those that begin at p; empty ones do not count
+const char* FindString(const char* p, u32 index) {
+    for (;; --index) {
+        while (*p == '\0') ++p;
+        if (index == 0) return p;
+        p += std::strlen(p);
+    }
+}
+
+void BuildOption(ShaderProgramOption& option, const u8* pRecord, sead::Heap* pHeap) {
+    const u32 valueCount = ReadWord(pRecord + OptionRecord::ValueCountOffset);
+    const char* const pName = reinterpret_cast<const char*>(pRecord + OptionRecord::NameOffset);
+    const char* const pValues = pName + ReadWord(pRecord + OptionRecord::NameSizeOffset);
+    option.pName = pName;
+    option.pAfterValues = FindString(pValues, valueCount);
+    option.stride = 1;
+    if (static_cast<s32>(valueCount) <= 0) return;
+    auto** ppValues = static_cast<const char**>(detail::AllocHeapMemory(pHeap, u64{valueCount} * sizeof(const char*), 8));
+    if (ppValues == nullptr) return;
+    for (u32 i = 0; i < valueCount; ++i) ppValues[i] = FindString(pValues, i);
+    option.valueCount = valueCount;
+    option.ppValues = ppValues;
+}
+
+/// A program's variations made of its option list (the count at +4, the records from +8): the options with their weights
+/// in a variation's index, and a program for each variation past the first, which is the program itself
+/// (shader_program_variations_build)
+void BuildVariations(ShaderProgram& program, const char* pName, const u8* pOptionList, sead::Heap* pHeap) {
+    auto& variations = *static_cast<ShaderProgramVariations*>(detail::AllocHeapMemory(pHeap, sizeof(ShaderProgramVariations), 8));
+    variations = {};
+    variations.pName = pName;
+    variations.pVirtuals = engine::pShaderVariationsVirtuals;
+    variations.pDefault = &program;
+    program.pVariations = &variations;
+
+    const u32 optionCount = ReadWord(pOptionList + 4);
+    if (static_cast<s32>(optionCount) <= 0) return;
+    auto* pOptions = static_cast<ShaderProgramOption*>(detail::AllocHeapMemory(pHeap, u64{optionCount} * sizeof(ShaderProgramOption), 8));
+    if (pOptions == nullptr) engine::Fatal("agl: no memory for a shader program's options");
+    const u8* pRecord = pOptionList + 8;
+    for (u32 i = 0; i < optionCount; ++i) {
+        pOptions[i] = {};
+        BuildOption(pOptions[i], pRecord, pHeap);
+        pRecord += ReadWord(pRecord);
+    }
+    variations.optionCount = optionCount;
+    variations.pOptions = pOptions;
+
+    s32 total = 1;
+    for (u32 i = 0; i < optionCount; ++i) {
+        for (u32 k = i + 1; k < optionCount; ++k) pOptions[i].stride = static_cast<u16>(pOptions[i].stride * pOptions[k].valueCount);
+        total *= static_cast<s32>(pOptions[i].valueCount);
+    }
+    if (total <= 1) return;
+    const u32 count = static_cast<u32>(total) - 1;
+    auto* pPrograms = static_cast<ShaderProgram*>(detail::AllocHeapMemory(pHeap, u64{count} * sizeof(ShaderProgram), 8));
+    if (pPrograms == nullptr) return;
+    for (u32 i = 0; i < count; ++i) {
+        ConstructProgram(pPrograms[i]);
+        pPrograms[i].pVariations = &variations;
+        pPrograms[i].variation = static_cast<u16>(i + 1);
+    }
+    variations.count = count;
+    variations.pPrograms = pPrograms;
+}
+
 }  // namespace
 
 // shader_sharcb_load
@@ -88,7 +250,7 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
     const ShaderArchiveFlag firstFlags = pData->flags;
     if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
-        SwapArchiveWords(0, pData, ResBinaryShaderArchiveData::BodyOffset);
+        SwapWords(reinterpret_cast<u8*>(pData), ResBinaryShaderArchiveData::BodyOffset / sizeof(u32));
     }
     if (backend.MemoryPoolGetBufferAddress(&pData->nvnMemoryPool) == 0) {
         ResBinaryShaderArchiveData* pFile = pData;
@@ -103,17 +265,16 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
         backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);
     }
     const ShaderArchiveFlag flags = pData->flags;
-    u8* pTable = pData->GetTable();
+    u8* const pTable = pData->GetTable();
     ShaderArchiveFlag newFlags;
     if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
-        SwapArchiveList(&pTable, 0);
+        SwapList(pTable);
         u8* const pFileTable = pData->GetTable();
-        u8* pPrograms = pFileTable + ReadWord(pFileTable);
-        SwapArchiveListKeepNone(&pPrograms);
+        u8* const pPrograms = pFileTable + ReadWord(pFileTable);
+        SwapList(pPrograms);
         u8* pProgram = pPrograms + 8;
         for (u32 count = ReadWord(pPrograms + 4); count != 0; --count) {
-            u8* pSubList = pProgram + ReadWord(pProgram + ProgramRecord::DataSizeOffset) + ProgramRecord::DataOffset;
-            SwapArchiveSubList(&pSubList, 0);
+            SwapList(pProgram + ProgramRecord::DataOffset + ReadWord(pProgram + ProgramRecord::DataSizeOffset));   // (its options)
             pProgram = NextRecord(pProgram);
         }
         const bool relocate = resolvePointers && !NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::Relocated);
@@ -121,8 +282,7 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
             u8* pRecord = pTable + 8;
             for (u32 count = ReadWord(pTable + 4); count != 0; --count) {
                 u8* const pNames = NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::NamesInBody) ? pData->GetBody() : nullptr;
-                u8* pCurrent = pRecord;
-                RelocateStageRecord(&pCurrent, pNames);
+                RelocateStageRecord(pRecord, pNames);
                 if (count != 1) pRecord = NextRecord(pRecord);
             }
             pData->flags = pData->flags | ShaderArchiveFlag::Relocated;
@@ -135,8 +295,7 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
         if (count != 0) {
             u8* const pNames = NN_UTIL_HAS_ANY(flags, ShaderArchiveFlag::NamesInBody) ? pData->GetBody() : nullptr;
             for (u32 left = count; left != 0; --left) {
-                u8* pCurrent = pRecord;
-                RelocateStageRecord(&pCurrent, pNames);
+                RelocateStageRecord(pRecord, pNames);
                 pRecord = NextRecord(pRecord);
             }
         }
@@ -147,7 +306,7 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
 }
 
 // sharcb_programs_build
-void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary, void* pSourceArchive, u32 createFlags,
+void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary, void*, u32 createFlags,
                                             sead::Heap* pHeap) {
     constexpr u64 StageSlotOffsets[2] = {0, 0x10};   // stages[0], stages[1]
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
@@ -161,37 +320,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
             void* pMemory = detail::AllocHeapMemory(pHeap, static_cast<u64>(count) * sizeof(ShaderProgram), 8);
             if (pMemory != nullptr) {
                 auto* pNew = static_cast<ShaderProgram*>(pMemory);
-                // (the constructor, inlined: these members only)
-                for (u32 i = 0; i < count; ++i) {
-                    ShaderProgram& program = pNew[i];
-                    *reinterpret_cast<const void**>(&program) = engine::pShaderProgramVirtuals;
-                    program.pVariations = nullptr;
-                    program.createState.lock = 0;
-                    program.state.lock = 0;
-                    program.usesConstants = 0;
-                    program.constantsLocation = 0xffffffffu;
-                    program.flags = ShaderProgram::Flag::Tried;
-                    program.kind = ShaderProgramKind::kGraphics;
-                    program.variation = 0;
-                    program.attributeCount = 0;
-                    program.pAttributeLocations = nullptr;
-                    program.constantCount = 0;
-                    program.pConstantOffsets = nullptr;
-                    program.uniformCount = 0;
-                    program.pUniformLocations = nullptr;
-                    program.storageCount = 0;
-                    program.pStorageLocations = nullptr;
-                    program.textureCount = 0;
-                    program.pTextureLocations = nullptr;
-                    program.imageCount = 0;
-                    program.codeAddress = 0;
-                    program.stageMask = 0;
-                    program.pImageLocations = nullptr;
-                    program.stages[0] = {};
-                    program.stages[1] = {};
-                    program.stages[2] = {};
-                    std::memset(program.unkb8, 0, sizeof(program.unkb8));
-                }
+                for (u32 i = 0; i < count; ++i) ConstructProgram(pNew[i]);
                 programCount = count;
                 pPrograms = pNew;
             }
@@ -202,8 +331,9 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
         u8* pRecord = pList + 8;
         for (u32 index = 0; index != recordCount; ++index) {
             ShaderProgram& program = pPrograms[index < programCount ? index : 0u];
-            const u8* pData = pRecord + ProgramRecord::DataOffset;
-            BuildProgramVariations(&program, &pData, pData + ReadWord(pRecord + ProgramRecord::DataSizeOffset), pHeap);
+            const u8* const pProgramData = pRecord + ProgramRecord::DataOffset;   // (its name, then its options)
+            const u8* const pOptionList = pProgramData + ReadWord(pRecord + ProgramRecord::DataSizeOffset);
+            BuildVariations(program, reinterpret_cast<const char*>(pProgramData), pOptionList, pHeap);
             if (static_cast<s32>(program.pVariations->count) >= 0) {
                 for (u32 variation = 0;; ++variation) {
                     auto& target = const_cast<ShaderProgram&>(*program.pVariations->GetVariation(variation));
@@ -250,9 +380,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
             pRecord = NextRecord(pRecord);
         }
     }
-    if (s_pScratchHeap->pSourceCompile != nullptr) {
-        SetUpSourceArchive(this, pSourceArchive, pHeap);
-    }
+    if (s_pScratchHeap->pSourceCompile != nullptr) engine::Fatal("agl: the shaders' source compile is on");   // DEVIATION(no-shader-source-compile)
     // (every program and variation to be made, and all its locations resolved, at its first use)
     using Dirty = ShaderProgramDirty;
     constexpr u32 kCreate = nn::util::ToUnderlying(Dirty::Create);
@@ -279,18 +407,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
 
 // sharcb_programs_destroy
 void ShaderProgramArchive::Destroy() {
-    const auto freeList = [](sead::Buffer<u8>& list) {
-        if (list.mBuffer == nullptr) return;
-        sead::FreeOnHeap(list.mBuffer, nullptr);
-        list.mBuffer = nullptr;
-        list.mSize = 0;
-    };
-    if (pSource != nullptr) {
-        FreeSourcePrograms(&sourcePrograms);
-        freeList(sourceList68);
-        freeList(sourceList78);
-        FreeSourceRecords(&sourceRecords);
-    }
+    if (pSource != nullptr) engine::Fatal("agl: a shader archive with a source archive");   // DEVIATION(no-shader-source-compile)
     pSource = nullptr;
     if (pPrograms != nullptr) {
         // (the game destroys each through its virtual +0: CreateWithOption made them all agl::ShaderProgram's)

@@ -68,14 +68,13 @@ public:
     static constexpr u32 CreateFlag_Bit3 = 1u << 3;   // m_Flags bit 2
 
     /// sharcb_programs_build: the binary archive set up, its programs made from the heap (null: the thread's current
-    /// heap), each program's variations built and given their kind, stage records and code address; the source archive
-    /// set up too when agl's source compile is on; then every program and variation marked to be made and resolved
+    /// heap), each program's variations built and given their kind, stage records and code address; then every program and
+    /// variation marked to be made and resolved. The game sets the source archive up too when agl's source compile is on
+    /// (no-shader-source-compile)
     GUEST_REPLACE(sharcb_programs_build) void CreateWithOption(ResBinaryShaderArchiveData* pBinary, void* pSource,
                                                                u32 flags, sead::Heap* pHeap);
-    /// sharcb_programs_destroy (the destructors' body): with a source archive, its lists given back
-    /// (shader_archive_source_programs_free, the two plain lists freed, shader_archive_source_records_free) and the
-    /// archive forgotten; each program destroyed, the last first, and their memory freed; the binary archive's code
-    /// buffer and pool finalized and the archive forgotten; +0x44 cleared
+    /// sharcb_programs_destroy (the destructors' body): each program destroyed, the last first, and their memory freed; the
+    /// binary archive's code buffer and pool finalized and the archive forgotten; +0x44 cleared
     GUEST_REPLACE(sharcb_programs_destroy) void Destroy();
     /// The index of the program of the name, -1: none (shader_program_find_by_name)
     GUEST_REPLACE(shader_program_find_by_name) s32 FindProgram(const char* const* ppName) const;
@@ -87,7 +86,7 @@ public:
 
     u8 reserved00[0x20];
     ResBinaryShaderArchive binary;   // +0x20
-    void* pSource;                   // +0x28: the source archive (sharcb_source_archive_setup)
+    void* pSource;                   // +0x28: the source archive: none (no-shader-source-compile), its lists empty
     u32 programCount;                // +0x30
     u8 reserved34[4];
     ShaderProgram* pPrograms;        // +0x38: programCount, 0x170 each
@@ -106,27 +105,5 @@ static_assert(NN_OFFSETOF(ShaderProgramArchive, variationCount) == 0x40);
 static_assert(NN_OFFSETOF(ShaderProgramArchive, flags) == 0x46);
 static_assert(NN_OFFSETOF(ShaderProgramArchive, sourcePrograms) == 0x48);
 static_assert(sizeof(ShaderProgramArchive) == 0x88);
-
-// ---- the game's ----
-
-/// (keep, words, bytes): each 32-bit word through agl's byte-order function (the table's identity or swap, by keep's
-/// low bit)
-GUEST_CALL(sharcb_words_swap) void SwapArchiveWords(u32 keep, void* pWords, u64 size);
-/// A list of the archive (*ppList): its 8-byte head and each record's first 0x10 bytes swapped
-GUEST_CALL(sharcb_list_swap) void SwapArchiveList(u8* const* ppList, u32 keep);
-GUEST_CALL(sharcb_list_swap_b) void SwapArchiveListKeepNone(u8* const* ppList);
-GUEST_CALL(sharcb_list_swap_c) void SwapArchiveSubList(u8* const* ppList, u32 keep);
-/// A stage record's reflection lists made pointers, their names from pNames (null: the record)
-GUEST_CALL(sharcb_stage_relocate) void RelocateStageRecord(u8* const* ppRecord, u8* pNames);
-/// A program's variations (its holder at +8) from its variation data
-GUEST_CALL(shader_program_variations_build) void BuildProgramVariations(ShaderProgram* pProgram, const u8** ppData,
-                                                                        const u8* pEnd, sead::Heap* pHeap);
-/// A list of the source archive's 0x340-byte objects given back: each destroyed (its virtual +0), the last first, the
-/// memory freed and the list emptied
-GUEST_CALL(shader_archive_source_programs_free) void FreeSourcePrograms(sead::Buffer<u8>* pList);
-/// The same for a list of its 0x58-byte objects
-GUEST_CALL(shader_archive_source_records_free) void FreeSourceRecords(sead::Buffer<u8>* pList);
-GUEST_CALL(sharcb_source_archive_setup) void SetUpSourceArchive(ShaderProgramArchive* pArchive, void* pSource,
-                                                                sead::Heap* pHeap);
 
 }  // namespace agl

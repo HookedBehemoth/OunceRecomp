@@ -180,6 +180,7 @@ __attribute__((weak)) extern const f32 pGfxBorderColors[];         // nn::gfx's 
 // one's (8), the source one's (0)
 __attribute__((weak)) extern const s64 pGfxVariationProgramOffsets[];
 __attribute__((weak)) extern const unsigned char pShaderProgramVirtuals[];   // agl::ShaderProgram's, its address point
+__attribute__((weak)) extern const unsigned char pShaderVariationsVirtuals[];   // agl::ShaderProgramVariations' (+0x08)
 __attribute__((weak)) extern const s32 pSampleClassOffsets[];
 __attribute__((weak)) extern unsigned char pLayer3DVirtuals[];
 __attribute__((weak)) extern unsigned char pWindowBufferVirtuals[];

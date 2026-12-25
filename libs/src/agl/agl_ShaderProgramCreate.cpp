@@ -72,10 +72,10 @@ void ShaderProgram::Create() {
     const bool wasReady = NN_UTIL_HAS_ANY(flags, Flag::Ready);
     flags = flags | Flag::Tried;
     if (wasReady) {
-        nn::os::MutexType& mutex = GetRenderManager().programMutex;
-        nn::os::LockMutex(&mutex);
-        SelectProgramShaders(this);
-        nn::os::UnlockMutex(&mutex);
+        // (made again: the game gives the stages' source shaders this variation's options first, program_shaders_select)
+        for (const ShaderProgramStage& stage : stages) {
+            if (stage.pSource != nullptr) engine::Fatal("agl: a shader program with a source shader");   // DEVIATION(no-shader-source-compile)
+        }
     }
     if (kind == ShaderProgramKind::kStage8 && stages[0].pReflection != nullptr) {
         constexpr s32 Stage8 = 6;
