@@ -5,6 +5,7 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Resource.h"
 #include "engine/engine_System.h"
+#include "host/host_Log.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
@@ -366,6 +367,10 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     if (!detail::s_pMemoryPoolHeapMgr->AllocBlock(*this, pHeap, desc.size * static_cast<u64>(copies),
                                                   static_cast<s32>(desc.alignment), desc.kind,
                                                   desc.minPoolSize, desc.pName, poolFlags)) {
+        // (the callers go on without: what comes of it shows up far from here)
+        host::Log("agl: no GPU memory for %s: %llu bytes, the heap %p has %llu free of %llu", desc.pName != nullptr ? desc.pName : "?",
+                  static_cast<unsigned long long>(desc.size * static_cast<u64>(copies)), static_cast<void*>(pHeap),
+                  static_cast<unsigned long long>(pHeap->GetFreeSize()), static_cast<unsigned long long>(pHeap->GetSize()));
         return false;
     }
     m_Kind = static_cast<u16>(desc.kind);

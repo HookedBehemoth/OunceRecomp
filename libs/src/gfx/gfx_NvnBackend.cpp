@@ -7,7 +7,7 @@
 namespace nn::gfx {
 namespace {
 
-// (a pool as the runtime's buffers and textures take it)
+// (a pool as the runtime's textures take it)
 nvn_pool* ToNvn(vk::MemoryPool* pPool) { return reinterpret_cast<nvn_pool*>(pPool); }
 
 class NvnResourceBackend final : public ResourceBackend {
@@ -29,32 +29,6 @@ public:
     }
     void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) override {
         nvn::DeviceSetDepthMode(pNvnDevice, static_cast<u32>(mode));
-    }
-
-    void BufferInit(NvnBufferObject* pBuffer, const Device* pDevice, vk::MemoryPool* pPool, s64 offset, u64 size) override {
-        NvnObjectStorage<NvnBufferBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnBufferBuilderObject& builder = room.object;
-        nvn::BufferBuilderSetDefaults(&builder);
-        nvn::BufferBuilderSetDevice(&builder, GetNvnDevice(pDevice));
-        nvn::BufferBuilderSetStorage(&builder, ToNvn(pPool), offset, size);
-        nvn::BufferInitialize(pBuffer, &builder);
-    }
-    void BufferBuilderFill(NvnBufferBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, vk::MemoryPool* pPool, s64 offset, u64 size) override {
-        nvn::BufferBuilderSetDevice(pBuilder, pNvnDevice);
-        nvn::BufferBuilderSetDefaults(pBuilder);
-        nvn::BufferBuilderSetStorage(pBuilder, ToNvn(pPool), offset, size);
-    }
-    bool BufferInitialize(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder) override {
-        return nvn::BufferInitialize(pBuffer, pBuilder) != 0;
-    }
-    void BufferFinalize(NvnBufferObject* pBuffer) override { nvn::BufferFinalize(pBuffer); }
-    u64 BufferGetAddress(const NvnBufferObject* pBuffer) override { return nvn::BufferGetAddress(pBuffer); }
-    void* BufferMap(const NvnBufferObject* pBuffer) override { return nvn::BufferMap(pBuffer); }
-    void BufferFlushMappedRange(const NvnBufferObject* pBuffer, s64 offset, u64 size) override {
-        nvn::BufferFlushMappedRange(pBuffer, offset, size);
-    }
-    void BufferInvalidateMappedRange(const NvnBufferObject* pBuffer, s64 offset, u64 size) override {
-        nvn::BufferInvalidateMappedRange(pBuffer, offset, size);
     }
 
     void TextureCalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign, u64* pZCullSize, u32* pFlags) override {

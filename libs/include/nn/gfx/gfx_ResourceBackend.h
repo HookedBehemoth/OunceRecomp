@@ -29,17 +29,6 @@ public:
     virtual void NvnDeviceSetWindowOriginMode(NvnDeviceObject* pNvnDevice, WindowOriginMode mode) = 0;
     virtual void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) = 0;
 
-    // Buffer
-    virtual void BufferInit(NvnBufferObject* pBuffer, const Device* pDevice, vk::MemoryPool* pPool, s64 offset, u64 size) = 0;
-    /// A buffer's builder as the engine's texel copies fill it: the NVN device, the defaults, the storage
-    virtual void BufferBuilderFill(NvnBufferBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, vk::MemoryPool* pPool, s64 offset, u64 size) = 0;
-    virtual bool BufferInitialize(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder) = 0;
-    virtual void BufferFinalize(NvnBufferObject* pBuffer) = 0;
-    virtual u64 BufferGetAddress(const NvnBufferObject* pBuffer) = 0;
-    virtual void* BufferMap(const NvnBufferObject* pBuffer) = 0;
-    virtual void BufferFlushMappedRange(const NvnBufferObject* pBuffer, s64 offset, u64 size) = 0;
-    virtual void BufferInvalidateMappedRange(const NvnBufferObject* pBuffer, s64 offset, u64 size) = 0;
-
     // Texture & TextureView
     virtual void TextureCalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign,
                                   u64* pZCullSize, u32* pFlags) = 0;

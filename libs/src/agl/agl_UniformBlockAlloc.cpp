@@ -140,10 +140,7 @@ void UniformBlock::Finalize() {
 void UniformBlock::MakeBuffer() {
     RenderManager& manager = GetRenderManager();
     if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) manager.FinalizeBuffer(&m_Buffer, RenderManager::ObjectKind_Buffer);
-    NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
-    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder.object, GetGraphicsDevice().pNvnDevice, m_pMemoryPool->GetNativePool(),
-                                                    static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
-    manager.InitializeBuffer(&m_Buffer, &builder.object, RenderManager::ObjectKind_Buffer);
+    manager.InitializeBuffer(&m_Buffer, m_pMemoryPool->GetNativePool(), static_cast<s64>(m_MemoryPoolOffset), m_BufferSize, RenderManager::ObjectKind_Buffer);
     m_BaseAddress = nn::gfx::Buffer::GetAddress(&m_Buffer);
     m_LayoutFlags |= LayoutFlag_HasBuffer;
 }

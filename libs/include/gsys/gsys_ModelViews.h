@@ -14,6 +14,7 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
+#include "vk/vk_Buffer.h"
 
 namespace agl {
 class BoxQuery;
@@ -163,7 +164,7 @@ struct QueryBlockHead {
 };
 
 struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
-    NvnBufferObject buffer = {};                    // +0x50: the report buffer
+    vk::Buffer buffer = {};                    // +0x50: the report buffer
     static constexpr u8 kSlotIssued = 1;
 
     /// Its own report memory, `rows` rows of `slots` reports, none issued, in a GPU memory block of the heap (null:
@@ -173,8 +174,8 @@ struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
     /// manager's query buffers (inlined where the engine makes it)
     void MakeBuffer();
 
-    /// The report buffer's GPU address: its first word, which the game reads in place of asking NVN
-    u64 GetBufferAddress() const { return *reinterpret_cast<const u64*>(buffer.reserved); }
+    /// The report buffer's GPU address
+    u64 GetBufferAddress() const { return buffer.GetGpuAddress(); }
 };
 static_assert(sizeof(QueryBlock) == 0x80);
 static_assert(NN_OFFSETOF(QueryBlock, reportBytes) == 0x08);

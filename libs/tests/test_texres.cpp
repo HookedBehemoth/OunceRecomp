@@ -286,12 +286,6 @@ namespace {
 struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-    void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override {}
-    void BufferFinalize(NvnBufferObject*) override {}
-    u64 BufferGetAddress(const NvnBufferObject*) override { return 0x8000; }
-    void* BufferMap(const NvnBufferObject*) override { return nullptr; }
-    void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
-    void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
     void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
         if (pSize) *pSize = 0x1000;
         if (pAlign) *pAlign = 0x100;
@@ -310,8 +304,6 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
     void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
     void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-    void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
-    bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
     void TextureViewSetDefaults(NvnTextureViewObject*) override {}
     void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
     void TextureViewSetFormat(NvnTextureViewObject*, nn::gfx::NvnFormat) override {}

@@ -52,8 +52,8 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
         }
     }
     if (setting_bool(SET_NVN_LOG_POOLS)) {
-        host::Log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s", static_cast<Hex>(m_GpuAddress), static_cast<Hex>(size), flagBits,
-                  GetPoolRoleName(maker.role), pName, GetPoolClassName(m_Class));
+        host::Log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s, storage %p", static_cast<Hex>(m_GpuAddress), static_cast<Hex>(size), flagBits,
+                  GetPoolRoleName(maker.role), pName, GetPoolClassName(m_Class), static_cast<void*>(pStorage));
     }
 }
 
@@ -76,8 +76,11 @@ void MemoryPool::Finalize() {
         if (IsOneCopy(m_Class) && host::ProtectPages(m_pStorage, m_Size, host::Protection::ReadWrite) != host::Error::None) {
             host::Fatal("pool %#llx: its storage %p could not be unsealed", static_cast<Hex>(m_GpuAddress), static_cast<void*>(m_pStorage));
         }
+        // (the CPU's memory is another pool's as soon as it is given back, the GPU addresses only after the renderer's record)
+        ForgetCpuMemory(m_GpuAddress);
         hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
         ReleaseAddresses(m_GpuAddress);
+        if (setting_bool(SET_NVN_LOG_POOLS)) host::Log("nvn: pool %#llx ended", static_cast<Hex>(m_GpuAddress));
     }
     *this = {};
 }
@@ -94,16 +97,11 @@ void MemoryPool::Invalidate(s64 offset, u64 size) const {
 
 }  // namespace vk
 
-// ---- for runtime/nvn_native.c's buffers and textures, and runtime/nn_fs.c ----
+// ---- for runtime/nvn_native.c's textures, and runtime/nn_fs.c ----
 
-namespace {
-const vk::MemoryPool& ToPool(const nvn_pool* p) { return *reinterpret_cast<const vk::MemoryPool*>(p); }
-}  // namespace
-
-int nvn_pool_is_live(const nvn_pool* p) { return p != nullptr && ToPool(p).IsInitialized(); }
-uint64_t nvn_pool_size(const nvn_pool* p) { return ToPool(p).GetSize(); }
-uint64_t nvn_pool_gpu(const nvn_pool* p) { return ToPool(p).GetGpuAddress(); }
-uint64_t nvn_pool_cpu(const nvn_pool* p) { return reinterpret_cast<uint64_t>(ToPool(p).GetCpuAddress()); }
-void nvn_pool_flush(const nvn_pool* p, int64_t offset, uint64_t size) { ToPool(p).Flush(offset, size); }
-void nvn_pool_invalidate(const nvn_pool* p, int64_t offset, uint64_t size) { ToPool(p).Invalidate(offset, size); }
+uint64_t nvn_pool_gpu(const nvn_pool* p) {
+    const auto* pPool = reinterpret_cast<const vk::MemoryPool*>(p);
+    if (!pPool->IsInitialized()) host::Fatal("a texture is made in memory pool %p, which has ended", static_cast<const void*>(p));
+    return pPool->GetGpuAddress();
+}
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done) { done ? vk::EndFileRead(address, size) : vk::BeginFileRead(address, size); }

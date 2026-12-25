@@ -107,11 +107,7 @@ void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
     memory.Allocate(desc, kCopies);
     memory.SetKind(nn::util::ToUnderlying(agl::detail::MemoryAttribute::GpuTimestamps));
     agl::detail::MemoryPool* pPool = memory.GetMemoryPool();
-    NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.BufferBuilderFill(&builder.object, agl::GetGraphicsDevice().pNvnDevice, pPool != nullptr ? pPool->GetNativePool() : nullptr,
-                          static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
-    gfx.BufferInitialize(&buffer, &builder.object);
+    buffer.Initialize(pPool != nullptr ? pPool->GetNativePool() : nullptr, static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
 
     // each report at its 16 bytes, the index running on through the three arrays
     u64 index = 0;
@@ -123,7 +119,7 @@ void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
             report.memory.poolSerial = pReportPool != nullptr ? pReportPool->GetSerial() : 0;
             report.memory.pPool = pReportPool;
             report.memory.pBlock = &memory;
-            report.gpuAddress = gfx.BufferGetAddress(&buffer) + offset;
+            report.gpuAddress = buffer.GetGpuAddress() + offset;
             report.memory.offset = (pReportPool != nullptr ? memory.GetMemoryPoolOffset() : 0) + offset;
         }
     };

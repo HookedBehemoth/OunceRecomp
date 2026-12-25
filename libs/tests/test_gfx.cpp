@@ -20,6 +20,7 @@
 #include "tera/tera_Node.h"
 #include "gpu_recorder.h"
 #include "test_harness.h"
+#include "test_process.h"
 
 namespace engine {
 extern const u32 pNvnFormats[];
@@ -36,12 +37,6 @@ public:
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 256; }
 
 
-    void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override {}
-    void BufferFinalize(NvnBufferObject*) override {}
-    u64 BufferGetAddress(const NvnBufferObject*) override { return 0x20000; }
-    void* BufferMap(const NvnBufferObject*) override { return nullptr; }
-    void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
-    void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
 
     void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
         if (pSize) *pSize = 4096;
@@ -61,8 +56,6 @@ public:
     void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
     void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
     void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-    void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
-    bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
 
     void TextureViewSetDefaults(NvnTextureViewObject*) override {}
     void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
@@ -320,7 +313,26 @@ void TestResourceBackendAndQueue() {
     };
     for (const HandleCase& test : Handles) NN_TEST_CHECK(nn::util::ToUnderlying(nn::gfx::GetTextureHandle(test.texture, test.sampler)) == test.handle);
     NN_TEST_CHECK(nn::util::ToUnderlying(nn::gfx::GetImageHandle(7)) == 7);
-    NN_TEST_CHECK(nn::gfx::Buffer::GetAddress(nullptr) == 0x20000u);
+    // (the pool of a memory block without one is null: its questions have an answer, its orders do nothing)
+    nn::test::gpu::Reset();
+    nn::gfx::MemoryPool::Finalize(static_cast<vk::MemoryPool*>(nullptr));
+    nn::gfx::MemoryPool::FlushMappedRange(nullptr, 0, 0x100);
+    nn::gfx::MemoryPool::InvalidateMappedRange(nullptr, 0, 0x100);
+    NN_TEST_CHECK(nn::gfx::MemoryPool::GetFlags(nullptr) == nn::gfx::NvnMemoryPoolFlags::None && nn::gfx::MemoryPool::GetGpuAddress(nullptr) == 0);
+    NN_TEST_CHECK(Count("PoolFinalize") == 0 && Count("PoolFlush") == 0 && Count("PoolInvalidate") == 0);
+    nn::gfx::MemoryPool holder;
+    NN_TEST_CHECK(holder.Map() == nullptr);
+    // (one that has ended, and a virtual one, have no CPU address)
+    alignas(8) u8 memory[0x100];
+    vk::MemoryPool pool = {};
+    pool.Initialize(memory, sizeof(memory), nn::gfx::NvnMemoryPoolFlags::CpuCached, {nn::gfx::PoolRole::Heap, "test"});
+    holder.Attach(&pool, memory);
+    NN_TEST_CHECK(holder.Map() == memory);
+    pool.Finalize();
+    NN_TEST_CHECK(nn::test::EndsProcess([&] { holder.Map(); }));
+    pool.InitializeVirtual(0x10000, nn::gfx::NvnMemoryPoolFlags::CpuNoAccess, {nn::gfx::PoolRole::Images, "test"});
+    NN_TEST_CHECK(nn::test::EndsProcess([&] { holder.Map(); }));
+    NN_TEST_CHECK(nn::gfx::Buffer::GetAddress(nullptr) == 0 && nn::gfx::Buffer::Map(nullptr) == nullptr);
 
     nn::test::gpu::Reset();
     nn::gfx::Queue queue;

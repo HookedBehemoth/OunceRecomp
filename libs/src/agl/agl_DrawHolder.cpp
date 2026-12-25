@@ -94,11 +94,9 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const
                             {nn::gfx::PoolRole::Host, "sead_device_queue_pools counters"});
     for (u32 i = 0; i < ringCount; ++i) {
         const u32 slot = i < RingCount ? i : 0;   // (the game's: past the ring's two, the first's again)
-        NvnBufferBuilderObject bufferBuilder = {};
-        gfx.BufferBuilderFill(&bufferBuilder, pDevice, pCounterPool, kCounterSize * i, kCounterSize);
-        pCounterBuffers[slot] = AllocStorage<NvnBufferObject>(pHeap);
-        gfx.BufferInitialize(pCounterBuffers[slot], &bufferBuilder);
-        pCounterData[slot] = static_cast<u8*>(gfx.BufferMap(pCounterBuffers[slot]));
+        pCounterBuffers[slot] = AllocStorage<vk::Buffer>(pHeap);
+        pCounterBuffers[slot]->Initialize(pCounterPool, kCounterSize * i, kCounterSize);
+        pCounterData[slot] = pCounterBuffers[slot]->GetCpuAddress();
     }
 
     // the shader scratch memory: the recommended factor times the argument's, to the alignment, the granularity, a page
@@ -250,13 +248,13 @@ void RenderManager::BeginImmediate(DrawHolder& holder) {
 
 void BeginImmediateList(DrawHolder& holder) { GetRenderManager().BeginImmediate(holder); }
 
-void RenderManager::InitializeBuffer(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder, s32 kind) {
-    nn::gfx::GetResourceBackend().BufferInitialize(pBuffer, pBuilder);
+void RenderManager::InitializeBuffer(vk::Buffer* pBuffer, const vk::MemoryPool* pPool, s64 offset, u64 size, s32 kind) {
+    pBuffer->Initialize(pPool, offset, size);
     nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_add(1, nn::os::MemoryOrder_Relaxed);
 }
 
-void RenderManager::FinalizeBuffer(NvnBufferObject* pBuffer, s32 kind) {
-    nn::gfx::GetResourceBackend().BufferFinalize(pBuffer);
+void RenderManager::FinalizeBuffer(vk::Buffer* pBuffer, s32 kind) {
+    nn::gfx::Buffer::Finalize(pBuffer);
     nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
 }
 

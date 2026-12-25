@@ -186,7 +186,7 @@ bool EmitterSet::CreateGpuMemory(const EmitterSetOwner& owner, const EmitterSetC
     if (total.size != 0) {
         m_EmitterGpuPoolOffset = heap.Allocate(total.size, total.alignment);
         if (m_EmitterGpuPoolOffset < 0) return false;
-        void* pPool = heap.GetMemoryPool();
+        nn::gfx::MemoryPool* pPool = heap.GetMemoryPool();
         const u32 poolType = heap.GetMemoryPoolType();
         m_EmitterGpuBuffer.Init(pDevice, pPool, poolType, m_EmitterGpuPoolOffset, total.size, 1, EmitterBufferUsage);
         if (!m_EmitterGpuBuffer.IsValid()) return false;

@@ -51,19 +51,11 @@ uint32_t nvn_tex_linear_stride(const nvn_texdesc *d);
 typedef struct { uint32_t flags; } nvn_dev_builder;
 typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 
-/* a memory pool (vk_MemoryPool.h, where C++ has it), for the runtime's C; null is none */
+/* a memory pool (vk_MemoryPool.h, where C++ has it), for the runtime's C */
 typedef struct nvn_pool nvn_pool;
-int nvn_pool_is_live(const nvn_pool *p);
-uint64_t nvn_pool_size(const nvn_pool *p);
 uint64_t nvn_pool_gpu(const nvn_pool *p);
-uint64_t nvn_pool_cpu(const nvn_pool *p);
-void nvn_pool_flush(const nvn_pool *p, int64_t offset, uint64_t size);
-void nvn_pool_invalidate(const nvn_pool *p, int64_t offset, uint64_t size);
 /* a file is read into [address, address + size): before it (done 0), and after it (vk::BeginFileRead, EndFileRead) */
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done);
-
-typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
-typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
 
 typedef struct {
     void *dev; nvn_texdesc d; nvn_pool *pool; int64_t off;

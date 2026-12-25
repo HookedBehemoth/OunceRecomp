@@ -6,6 +6,8 @@
 #include <cstring>
 
 #include "nn/types.h"
+#include "vk/vk_Buffer.h"
+#include "vk/vk_MemoryPool.h"
 
 namespace nn::test::gpu {
 
@@ -18,6 +20,18 @@ struct Call {
         f32 value;
         std::memcpy(&value, &args[i], sizeof(value));
         return value;
+    }
+};
+
+/// A buffer over memory of the test's
+struct BufferOver {
+    vk::MemoryPool pool = {};
+    vk::Buffer buffer = {};
+
+    template <typename T>
+    void SetUp(T* pMemory, u64 size) {
+        pool.Initialize(reinterpret_cast<u8*>(pMemory), size, nn::gfx::NvnMemoryPoolFlags::CpuCached, {});
+        buffer.Initialize(&pool, 0, size);
     }
 };
 

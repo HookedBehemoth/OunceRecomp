@@ -87,7 +87,7 @@ bool FindByGpu(uint64_t gpu, AddressRange& out) {
     host::ScopedReadLock lock(s_Lock);
     const uint32_t generation = s_Generation.load(std::memory_order_acquire);
     const Iterator after = FirstByGpu(gpu + 1);
-    if (after == s_ByGpu.begin() || !Holds(after[-1].gpu, after[-1].size, gpu)) return false;
+    if (after == s_ByGpu.begin() || after[-1].cpu == 0 || !Holds(after[-1].gpu, after[-1].size, gpu)) return false;
     out = after[-1];
     if (cache.generation != generation) {
         cache = Cache{};
@@ -135,11 +135,21 @@ uint64_t ReserveAddresses(uint64_t cpu, uint64_t size) {
     return gpu;
 }
 
+void ForgetCpuMemory(uint64_t gpu) {
+    host::ScopedWriteLock lock(s_Lock);
+    const Iterator range = FirstByGpu(gpu);
+    if (range == s_ByGpu.end() || range->gpu != gpu || range->cpu == 0) return;
+    EraseByCpu(*range);
+    range->cpu = 0;
+    range->isMapped = false;
+    s_Generation.fetch_add(1, std::memory_order_release);
+}
+
 void ReleaseAddresses(uint64_t gpu) {
     host::ScopedWriteLock lock(s_Lock);
     const Iterator range = FirstByGpu(gpu);
     if (range == s_ByGpu.end() || range->gpu != gpu) return;
-    EraseByCpu(*range);
+    if (range->cpu != 0) EraseByCpu(*range);
     s_ByGpu.erase(range);
     s_Generation.fetch_add(1, std::memory_order_release);
 }
@@ -203,8 +213,13 @@ bool WriteBytes(uint64_t gpu, const uint8_t* pData, uint64_t size) {
 
 size_t ListAddressRanges(std::span<AddressRange> out) {
     host::ScopedReadLock lock(s_Lock);
-    std::copy_n(s_ByGpu.begin(), std::min(out.size(), s_ByGpu.size()), out.begin());
-    return s_ByGpu.size();
+    size_t count = 0;
+    for (const AddressRange& range : s_ByGpu) {
+        if (range.cpu == 0) continue;
+        if (count < out.size()) out[count] = range;
+        ++count;
+    }
+    return count;
 }
 
 size_t ListMappedRanges(std::span<AddressRange> out) {

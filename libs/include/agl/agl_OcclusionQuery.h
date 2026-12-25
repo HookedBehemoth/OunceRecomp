@@ -11,6 +11,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_PtrArray.h"
+#include "vk/vk_Buffer.h"
 
 // agl's occlusion queries: the objects drawn into the occlusion depth (the depth pass's callback), each between a
 // counter reset and a samples-passed report
@@ -56,7 +57,7 @@ public:
     // The box, with program 134's third variation
     static void DrawBox(DrawHolder& holder);
 
-    NvnBufferObject reportBuffer{};  // +0x50: the reports (32 bytes a slot)
+    vk::Buffer reportBuffer{};  // +0x50: the reports (32 bytes a slot)
 
     /// What the base class's deleting destructor gives back
     static constexpr u64 AllocationSize = 0x98;

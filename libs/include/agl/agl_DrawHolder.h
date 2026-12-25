@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_SamplerState.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "vk/vk_Buffer.h"
 
 // The draw holder as the recording code uses it: the command list it records into, made on a thread's stack for a layer.
 // JobHolder (agl_DrawContext.h) is the same object as the draw code uses it
@@ -57,7 +58,7 @@ struct PrimaryQueue {
     nn::gfx::Queue* pQueue = nullptr;       // +0x068: the main queue
     u8 reserved070[0x80 - 0x70] = {};
     BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
-    NvnBufferObject* pCounterBuffers[RingCount] = {};   // +0x088
+    vk::Buffer* pCounterBuffers[RingCount] = {};   // +0x088
     u8* pCounterData[RingCount] = {};       // +0x098
     vk::MemoryPool* pScratchPool = nullptr;   // +0x0a8
     u32 scratchSize = 0;                    // +0x0b0
@@ -101,7 +102,7 @@ struct PrimaryQueue {
                                                         sead::Heap* pHeap);
     GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
-    NvnBufferObject* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
+    vk::Buffer* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
     u8* GetWaitCounterData() const { return pCounterData[waitIndex < RingCount ? waitIndex : 0u]; }
     nn::gfx::Sync& GetRecordFence() const { return *pFences[recordIndex < RingCount ? recordIndex : 0u]; }
     const nn::gfx::Sync& GetWaitFence() const { return *pFences[waitIndex < RingCount ? waitIndex : 0u]; }
@@ -476,7 +477,7 @@ struct RenderManager {
     u8 otherDeletedList = 0;      // +0xc9e
     u8 reservedc9f = 0;
     GPUMemBlockBase useMemory;    // +0xca0: the uses' records, a UseRecord each
-    NvnBufferObject useBuffer;    // +0xce0: over them
+    vk::Buffer useBuffer;    // +0xce0: over them
     u64 useAddress = 0;           // +0xd10: their GPU address
     ManagerOptionFlag optionFlags = ManagerOptionFlag::None;         // +0xd18
     s32 openCommandBuffers = 0;   // +0xd1c
@@ -506,10 +507,10 @@ struct RenderManager {
     /// the textures, their handles and objects from the device's next ids on, the immediate list's and the copy list's
     /// command memory, the uses' records and their buffer; then the driver's queues
     GUEST_REPLACE(agl_driver_mgr_dl) void Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
-    /// nvnBufferInitialize of the builder, counted as an object of the kind
-    GUEST_REPLACE(agl_rm_buffer_initialize) void InitializeBuffer(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder, s32 kind);
-    /// nvnBufferFinalize, the buffer no longer counted as an object of the kind
-    GUEST_REPLACE(agl_rm_buffer_finalize) void FinalizeBuffer(NvnBufferObject* pBuffer, s32 kind);
+    /// The buffer over a range of the pool, counted as an object of the kind (agl_rm_buffer_initialize)
+    void InitializeBuffer(vk::Buffer* pBuffer, const vk::MemoryPool* pPool, s64 offset, u64 size, s32 kind);
+    /// The buffer's end, and it is no longer counted as an object of the kind
+    GUEST_REPLACE(agl_rm_buffer_finalize) void FinalizeBuffer(vk::Buffer* pBuffer, s32 kind);
 
     /// The immediate list (+0x500), which one holder at a time records into
     lyr::LayerList& GetImmediateList();

@@ -604,7 +604,7 @@ endif
 
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'frames']
   test('test_' + t,
-    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
+    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args + ['-Wl,--gc-sections'],
       include_directories: renderer_api_inc,
@@ -650,7 +650,7 @@ test('test_address_map',
     build_by_default: false),
   suite: 'libs')
 test('test_memory_pool',
-  executable('libs_test_memory_pool', ['tests/test_memory_pool.cpp', 'src/vk/vk_MemoryPool.cpp', 'src/vk/vk_UploadGuard.cpp', 'src/vk/vk_address_map.cpp'],
+  executable('libs_test_memory_pool', ['tests/test_memory_pool.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_MemoryPool.cpp', 'src/vk/vk_UploadGuard.cpp', 'src/vk/vk_address_map.cpp'],
     cpp_args: host_cpp_args,
     link_args: cxx_link_args + ['-Wl,--gc-sections'],
     dependencies: host_dep,

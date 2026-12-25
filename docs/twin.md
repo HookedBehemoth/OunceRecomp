@@ -97,9 +97,10 @@ In the child (`libs/src/ounce/ounce_Twin.cpp`):
   asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
   submitting, uploading, creating.
 - A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
-  builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like),
-  `nvnBufferMap`, a buffer's `Initialize` and `Finalize`. No other `Initialize` or `Finalize` does.
-- What the game's body asks a memory pool (its flags, size and addresses) the child answers from libs' pool: those procs are gone.
+  builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like).
+  No `Initialize` or `Finalize` does.
+- The procs of memory pools and buffers are gone. What the game's body asks a pool (its flags, size and addresses) the child
+  answers from libs' pool, and it makes, asks and ends a buffer as libs does.
 - A proc that leaves nothing to compare is not made, on either side: a debugger's (`...DebugLabel`, `...DebugGroup...`,
   `...DebugMarker...`), and a mapped range's flush or invalidation, so **a flush the port forgets is not found**.
 
