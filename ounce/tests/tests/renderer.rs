@@ -60,7 +60,6 @@ fn memory_regions() {
 
 struct Strict {
     check: String,
-    header: String,
     sources: BTreeMap<String, String>,
 }
 
@@ -74,7 +73,7 @@ fn strict() -> &'static Strict {
                 sources.insert(p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&p).unwrap());
             }
         }
-        Strict { check: read("libs/src/vk/vk_check.cpp"), header: read("libs/src/vk/vk_check.h"), sources }
+        Strict { check: read("libs/src/vk/vk_check.cpp"), sources }
     })
 }
 
@@ -134,8 +133,7 @@ fn strict_stops_and_logs() {
     let made = block(&s.check, "void validation_instance_made(VkInstance instance) {");
     assert!(made.contains("layer_enabled()"), "asked here or by the loader's variables");
     assert!(made.contains("strict: known: %s: %s"), "the known list in the log");
-    assert!(s.header.contains("kStrictQuiet"));
-    assert!(block(&s.check, "void strict_present(uint64_t present) {").contains("m + kStrictQuiet"));
+    assert!(block(&s.check, "void strict_present(uint64_t present) {").contains("present >= strict_from()"));
     assert!(s.sources["vk_present.cpp"].contains("strict_present(n)"));
 }
 
@@ -172,7 +170,7 @@ fn settings_one_reader() {
     }
 }
 
-/// Every place that counts a skipped or dropped draw, dispatch, clear, copy, report or job also raises the event, so a
+/// Every place that counts a skipped or dropped draw, clear, report or job also raises the event, so a
 /// skip cannot be counted without strict seeing it.
 #[test]
 fn strict_every_skip_is_an_event() {
@@ -180,17 +178,20 @@ fn strict_every_skip_is_an_event() {
     let draw = &s.sources["vk_draw.cpp"];
     assert!(block(draw, "void count(List* l, Reason r) {").contains("if (r != R_DRAWN && strict_on()) strict_draw(l, r);"));
     let sd = block(draw, "void strict_draw(List* l, Reason r) {");
-    assert!(sd.contains("strict_program_miss(") && sd.contains("strict_event(kReasons[r]"));
+    assert!(sd.contains("strict_event(kReasons[r]"));
     // (every draw skip returns through count(): no other early return in draw_emit records a skip)
     let emit = block(draw, "void draw_emit(List* l, const DrawCmd& dc, bool recording) {");
     for m in Regex::new(r"return ([^;]*);").unwrap().captures_iter(emit) {
         let body = &m[1];
         assert!(body.is_empty() || body.starts_with("count(l, "), "draw_emit returns without counting: {body}");
     }
-    assert!(block(&s.sources["vk_compute.cpp"], "void count(List* l, Reason r) {").contains("strict_dispatch(l, r)"));
+    // (what cannot be made is no skip: it ends the run)
+    for name in ["vk_draw.cpp", "vk_compute.cpp"] {
+        assert!(block(&s.sources[name], "[[noreturn]] void refuse(const List* l, const char* why) {").contains("hos_fatal("), "{name}");
+    }
     let passes = &s.sources["vk_pass.cpp"];
     let pc = block(passes, "void count(int k) {");
-    for k in ["S_NO_IMAGE", "S_MASKED", "S_CLEAR_NO_TARGET", "S_CLEAR_DISABLED", "S_COPY_SKIPPED", "S_CLEAR_TEX_SKIPPED", "S_UNRECORDED", "S_JOB_OUTSIDE"] {
+    for k in ["S_CLEAR_NO_TARGET", "S_CLEAR_DISABLED", "S_UNRECORDED", "S_JOB_OUTSIDE"] {
         assert!(pc.contains(k), "{k}");
     }
     let jc = block(passes, "void jcount(int k) {");
