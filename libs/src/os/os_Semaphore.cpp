@@ -56,7 +56,7 @@ void ReleaseImpl(FutexSemaphore* s, s32 count) {
     }
     s->seq.fetch_add(1u, std::memory_order_seq_cst);
     if (s->waiters.load(std::memory_order_seq_cst) > 0) detail::FutexWakeAll(&s->seq);
-    detail::WakeWaitAny(reinterpret_cast<u64>(s));
+    detail::NotifyHolders(reinterpret_cast<u64>(s), MultiWaitHolderType::Kind::Semaphore);
 }
 
 }  // namespace

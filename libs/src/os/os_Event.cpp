@@ -38,7 +38,7 @@ void SignalImpl(FutexEvent* e) {
     if (e->state.exchange(2u, std::memory_order_seq_cst) == 1u) {
         detail::FutexWakeAll(&e->state);
     }
-    detail::WakeWaitAny(reinterpret_cast<u64>(e));
+    detail::NotifyHolders(reinterpret_cast<u64>(e), MultiWaitHolderType::Kind::Event);
 }
 
 void ClearImpl(FutexEvent* e) {
@@ -93,6 +93,10 @@ bool WaitLogged(FutexEvent* e, s64 timeoutNs, const char* pKind) {
 s64 AtMost(s64 timeout) { return timeout > 0 ? timeout : 0; }
 
 }  // namespace
+
+bool detail::IsSignaled(const EventType& event) {
+    return reinterpret_cast<const FutexEvent*>(event.storage)->state.load(std::memory_order_acquire) == 2u;
+}
 
 void InitializeEvent(EventType* pEvent, bool initiallySignaled, EventClearMode clearMode) {
     InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);

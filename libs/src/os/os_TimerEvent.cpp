@@ -78,7 +78,7 @@ bool UpdateAndSignal(FutexTimerEvent* t) {
 
 // ---- without it: WaitAny takes it while it holds its own ----
 
-void NotifyHolders(FutexTimerEvent* t) { detail::WakeWaitAny(reinterpret_cast<u64>(t)); }
+void NotifyHolders(FutexTimerEvent* t) { detail::NotifyHolders(reinterpret_cast<u64>(t), MultiWaitHolderType::Kind::TimerEvent); }
 
 void Set(FutexTimerEvent* t, TimerState state, s64 next, s64 first, s64 interval) {
     {
@@ -89,7 +89,7 @@ void Set(FutexTimerEvent* t, TimerState state, s64 next, s64 first, s64 interval
         t->interval = interval;
         WakeSleepers(t);
     }
-    detail::WakeWaitAny(reinterpret_cast<u64>(t));
+    detail::WakeHolders(reinterpret_cast<u64>(t));
 }
 
 }  // namespace

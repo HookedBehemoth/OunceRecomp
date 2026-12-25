@@ -9,9 +9,9 @@
 #include "nn/os/os_MultiWait.h"
 #include "nn/os/os_Random.h"
 #include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
 #include "src/os/os_ObjectState.h"
-#include "src/os/os_WatchedObjects.h"
 #include "test_harness.h"
 
 using namespace nn::os;
@@ -19,19 +19,6 @@ using namespace nn::os;
 namespace {
 
 constexpr s64 kMillisecond = 1000000, kLong = 20000 * kMillisecond;
-
-void TestWatchedObjects() {
-    detail::WatchedObjects watched;
-    watched.Add(0);
-    NN_TEST_CHECK(!watched.Has(0));
-    watched.Add(1), watched.Add(1), watched.Add(2);
-    watched.Remove(1);
-    NN_TEST_CHECK(watched.Has(1) && watched.Has(2));
-    watched.Remove(1), watched.Remove(1), watched.Remove(3);
-    NN_TEST_CHECK(!watched.Has(1) && watched.Has(2));
-    watched.Remove(2);
-    NN_TEST_CHECK(!watched.Has(2));
-}
 
 /// The holders and the objects of a multi-wait of one of each kind
 struct Fixture {
@@ -122,8 +109,11 @@ void TestHolders(EventClearMode clearMode) {
             MultiWaitHolderType* pReady = isAsleep ? WaitAny(&f.multiWait) : TimedWaitAny(&f.multiWait, kLong);
             if (other.joinable()) other.join();
             NN_TEST_CHECK(pReady == &f.holders[index] && GetMultiWaitHolderUserData(pReady) == static_cast<u64>(index) + 100);
-            // (an event that clears itself was taken by the wait; the others stay as they are)
-            NN_TEST_CHECK((TryWaitAny(&f.multiWait) == nullptr) == (isEvent && clearMode == EventClearMode_AutoClear));
+            // (the wait takes nothing, not even from an event that clears itself)
+            NN_TEST_CHECK(TryWaitAny(&f.multiWait) == &f.holders[index]);
+            if (index == Fixture::Normal) NN_TEST_CHECK(TryWaitEvent(&f.event));
+            if (index == Fixture::System) NN_TEST_CHECK(TryWaitSystemEvent(&f.systemEvent));
+            if (isEvent) NN_TEST_CHECK((TryWaitAny(&f.multiWait) == nullptr) == (clearMode == EventClearMode_AutoClear));
             f.Reset(index);
             NN_TEST_CHECK(TryWaitAny(&f.multiWait) == nullptr);
         }
@@ -182,7 +172,7 @@ void TestIdleWakes() {
     LinkMultiWaitHolder(&multiWait, &holder);
     const auto wakeIdly = [&] {
         for (int i = 0; i < 50; ++i) {
-            detail::WakeWaitAny(reinterpret_cast<u64>(&event));
+            detail::WakeHolders(reinterpret_cast<u64>(&event));
             SleepThread(kMillisecond / 5);
         }
     };
@@ -193,6 +183,7 @@ void TestIdleWakes() {
         pReturned = WaitAny(&multiWait);
         isBack = true;
     });
+    while (detail::GetWaiterCount() == 0) YieldThread();
     wakeIdly();
     NN_TEST_CHECK(!isBack);
     SignalEvent(&event);
@@ -205,6 +196,33 @@ void TestIdleWakes() {
     NN_TEST_CHECK(TimedWaitAny(&multiWait, 5 * kMillisecond) == nullptr && ConvertToTimeSpan(GetSystemTick() - start) >= 5 * kMillisecond - 1000);
     waker.join();
     UnlinkMultiWaitHolder(&holder);
+    FinalizeMultiWait(&multiWait);
+}
+
+/// A thread that waits takes the holder of what was signalled first, though the signal is gone before the thread runs
+void TestShortSignals() {
+    EventType events[2];
+    MultiWaitHolderType holders[2];
+    MultiWaitType multiWait;
+    InitializeMultiWait(&multiWait);
+    for (int i = 0; i < 2; ++i) {
+        InitializeEvent(&events[i], false, EventClearMode_ManualClear);
+        InitializeMultiWaitHolder(&holders[i], &events[i]);
+        LinkMultiWaitHolder(&multiWait, &holders[i]);
+    }
+    const auto expect = [&](MultiWaitHolderType* pExpected, auto&& signal) {
+        std::atomic<MultiWaitHolderType*> pReturned{nullptr};
+        std::thread waiter([&] { pReturned = WaitAny(&multiWait); });
+        while (detail::GetWaiterCount() == 0) YieldThread();
+        signal();
+        waiter.join();
+        NN_TEST_CHECK(pReturned == pExpected && TryWaitAny(&multiWait) == nullptr);
+    };
+    expect(&holders[1], [&] {
+        SignalEvent(&events[1]), ClearEvent(&events[1]);
+        SignalEvent(&events[0]), ClearEvent(&events[0]);
+    });
+    UnlinkAllMultiWaitHolder(&multiWait);
     FinalizeMultiWait(&multiWait);
 }
 
@@ -405,11 +423,11 @@ void TestWaits() {
 }  // namespace
 
 int main() {
-    TestWatchedObjects();
     TestHolders(EventClearMode_ManualClear);
     TestHolders(EventClearMode_AutoClear);
     TestLinks();
     TestIdleWakes();
+    TestShortSignals();
     TestManySignals();
     TestMutex();
     TestTimers();

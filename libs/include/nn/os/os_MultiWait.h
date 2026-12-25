@@ -60,7 +60,8 @@ GUEST_REPLACE_SDK() void UnlinkMultiWaitHolder(MultiWaitHolderType* pHolder);
 GUEST_REPLACE_SDK() void UnlinkAllMultiWaitHolder(MultiWaitType* pMultiWait);
 GUEST_REPLACE_SDK() void MoveAllMultiWaitHolder(MultiWaitType* pTo, MultiWaitType* pFrom);
 
-/// The first holder that is ready; an event that clears itself is taken by it, as by a wait
+/// The first holder that is ready, else the first that is signalled. The object keeps its signal, also an event that clears
+/// itself: the caller takes it from there
 GUEST_REPLACE_SDK() MultiWaitHolderType* WaitAny(MultiWaitType* pMultiWait);
 /// Null: none is ready
 GUEST_REPLACE_SDK() MultiWaitHolderType* TryWaitAny(MultiWaitType* pMultiWait);

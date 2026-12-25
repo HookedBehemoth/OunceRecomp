@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/os/os_MessageQueue.h"
+#include "nn/os/os_MultiWait.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_Semaphore.h"
 #include "nn/os/os_TimerEvent.h"
@@ -20,13 +21,19 @@ void Relock(MutexType* pMutex, u32 count);
 
 /// Whether it is signalled, once it is if it is due
 bool IsReady(TimerEventType& timer);
+bool IsSignaled(const EventType& event);
 /// 0: stopped
 s64 GetDueNs(TimerEventType& timer);
 bool IsAvailable(const SemaphoreType& semaphore);
 bool IsEmpty(const MessageQueueType& queue);
 bool IsFull(const MessageQueueType& queue);
 
-/// After every change of the object at that address that can make a holder of it ready: the threads in WaitAny look again
-void WakeWaitAny(u64 object);
+/// The object at that address was signalled: a thread in WaitAny with a holder of it of that kind takes the holder, whatever
+/// becomes of the object until the thread runs. After the change, as WaitAny looks at the object after it is known to wait
+void NotifyHolders(u64 object, MultiWaitHolderType::Kind kind);
+/// The threads in WaitAny: one that is counted has looked at its objects, or takes what is signalled from now on
+s32 GetWaiterCount();
+/// The object's time changed: the threads in WaitAny with a holder of it look again
+void WakeHolders(u64 object);
 
 }  // namespace nn::os::detail

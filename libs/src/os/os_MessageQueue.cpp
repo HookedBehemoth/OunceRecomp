@@ -68,7 +68,7 @@ bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, bool tryOnly) {
     q->seq.fetch_add(1u, std::memory_order_release);
     detail::UnlockWord(&q->mutexState);
     detail::FutexWakeAll(&q->seq);
-    detail::WakeWaitAny(reinterpret_cast<u64>(q));
+    detail::NotifyHolders(reinterpret_cast<u64>(q), MultiWaitHolderType::Kind::QueueNotEmpty);
     return true;
 }
 
@@ -107,7 +107,7 @@ bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
     detail::UnlockWord(&q->mutexState);
     if (take) {
         detail::FutexWakeAll(&q->seq);
-        detail::WakeWaitAny(reinterpret_cast<u64>(q));
+        detail::NotifyHolders(reinterpret_cast<u64>(q), MultiWaitHolderType::Kind::QueueNotFull);
     }
     if (start != 0) [[unlikely]] detail::LogQueueWait(detail::NowNs() - start);
     return true;
