@@ -110,6 +110,14 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
     vk
 }
 
+/// The Meson build folder `dir` was set up with a native file that is gone (it moved with the renderer): Meson can neither
+/// build in it nor reconfigure it
+pub(crate) fn native_file_gone(dir: &Path) -> bool {
+    let text = std::fs::read_to_string(dir.join("meson-private/cmd_line.txt")).unwrap_or_default();
+    let line = text.lines().find(|l| l.starts_with("native_file")).unwrap_or("");
+    line.split('\'').skip(1).step_by(2).any(|f| !Path::new(f).is_file())
+}
+
 /// The renderer's Meson build folder (work/renderer) set up: `meson setup` when it has no build.ninja yet, or again
 /// (--reconfigure) when the options changed (`ounce-options.txt`). Returns the sysroot's libc++ the build uses, when
 /// it has one. ounce build runs it, and tables.rs when a table is asked for before any build
@@ -154,7 +162,8 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
     let stamp = dir.join("ounce-options.txt");
     let have = std::fs::read_to_string(&stamp).ok();
     let want = options.join("\n");
-    if !dir.join("build.ninja").is_file() || have.as_deref() != Some(want.as_str()) {
+    let gone = native_file_gone(&dir);
+    if gone || !dir.join("build.ninja").is_file() || have.as_deref() != Some(want.as_str()) {
         // (asked only when Meson sets the folder up: a build that only runs Ninja names a missing ninja itself, logged)
         for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (libs/src/vk/meson/clang.ini)")] {
             if Command::new(tool).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_err() {
@@ -166,8 +175,8 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
         if dir.join("build.ninja").is_file() {
             // (Meson checks a reconfigure's options against those the folder was set up with: a new one needs a fresh folder)
             let names = |text: &str| text.lines().map(|l| l.split('=').next().unwrap_or(l).to_string()).collect::<Vec<_>>();
-            let how = if names(have.as_deref().unwrap_or("")) == names(&want) { "--reconfigure" } else { "--wipe" };
-            println!("the renderer: its options changed, meson setup {how} (a whole rebuild)");
+            let how = if !gone && names(have.as_deref().unwrap_or("")) == names(&want) { "--reconfigure" } else { "--wipe" };
+            println!("the renderer: its options or its folder changed, meson setup {how} (a whole rebuild)");
             c.arg(how);
         }
         c.args(&options);
