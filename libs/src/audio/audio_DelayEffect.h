@@ -20,15 +20,17 @@ public:
 
     /// ms. It starts anew
     void SetTime(s64 time) { m_Time = time, m_IsNew = true; }
-    s64 GetTime() const { return m_Time; }
-    Parameters parameters;
+    void SetParameters(const Parameters& parameters) { m_Parameters = parameters; }
+    Parameters askedParameters;
+    s64 askedTime = 0;
 
 private:
     void Apply(std::span<Frame> buffers) override;
     void OnEnabled(bool isNowEnabled) override { m_IsNew = isNowEnabled; }
-    void OnInputOutput() override { m_IsNew = true; }
+    void OnChannels() override { m_IsNew = true; }
     void Start();
 
+    Parameters m_Parameters;
     s64 m_Time = 0;
     bool m_IsNew = true;
     DelayLine m_Lines[kMostInputs];

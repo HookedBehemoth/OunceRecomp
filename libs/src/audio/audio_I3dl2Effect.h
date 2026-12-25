@@ -26,14 +26,15 @@ public:
 
     I3dl2ReverbEffect(int mix, int channelCount) : MixEffect(kTag, mix, channelCount) {}
 
-    Parameters parameters;
+    void SetParameters(const Parameters& parameters) { m_Parameters = parameters; }
+    Parameters askedParameters;
 
 private:
     void Apply(std::span<Frame> buffers) override;
     void OnEnabled(bool isNowEnabled) override {
         if (isNowEnabled) Start();
     }
-    void OnInputOutput() override { Start(); }
+    void OnChannels() override { Start(); }
     void Start() { *m_pLines = {}, std::fill(std::begin(m_Damped), std::end(m_Damped), 0.0f); }
 
     static constexpr int kDelaySamples = kSampleRate / 2;
@@ -44,6 +45,7 @@ private:
     };
 
     std::unique_ptr<Lines> m_pLines = std::make_unique<Lines>();
+    Parameters m_Parameters;
     int m_DelayAt = 0;
     int m_LateAt[4] = {}, m_LateLength[4] = {};
     f32 m_Damped[4] = {};

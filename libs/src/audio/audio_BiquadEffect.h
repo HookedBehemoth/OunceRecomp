@@ -20,14 +20,13 @@ public:
 private:
     void Apply(std::span<Frame> buffers) override {
         for (int channel = 0; channel < GetChannelCount(); ++channel) {
-            const Frame* pIn = GetInput(buffers, channel);
-            if (Frame* pOut = GetOutput(buffers, channel); pIn && pOut) m_Filter.Process(channel, *pIn, *pOut);
+            m_Filter.Process(channel, GetInput(buffers, channel), GetOutput(buffers, channel));
         }
     }
     void OnEnabled(bool isNowEnabled) override {
         if (isNowEnabled) Forget();
     }
-    void OnInputOutput() override { Forget(); }
+    void OnChannels() override { Forget(); }
     void Forget() {
         for (f32 (&state)[2] : m_Filter.state) state[0] = state[1] = 0;
     }

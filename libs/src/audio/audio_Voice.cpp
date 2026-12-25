@@ -128,7 +128,7 @@ bool AppendWaveBuffer(VoiceType* pVoice, const WaveBuffer* pBuffer) {
     const int index = mixer.Find(pVoice);
     if (index < 0) return false;
     Voice& voice = mixer.GetVoice(index);
-    if (voice.source.GetCount() + voice.appendedCount >= detail::VoiceSource::kMostWaiting) return false;
+    if (voice.source.GetHeldCount() + voice.appendedCount >= detail::VoiceSource::kMostWaiting) return false;
     DumpBuffer(index, voice.format, voice.sampleRate, *pBuffer);
     ++voice.appendedCount;
     mixer.Submit([index, pBuffer, buffer = *pBuffer](Mixer& later) {

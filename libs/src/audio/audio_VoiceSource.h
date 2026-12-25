@@ -26,6 +26,8 @@ public:
     const WaveBuffer* TakeReleased();
     /// Those that wait or play, and those released that the game was not told of
     int GetCount() const { return m_WaitingCount + m_ReleasedCount - m_PublishedCount; }
+    /// Those too that were released and that the game has not taken: what Append has room for
+    int GetHeldCount() const { return m_WaitingCount + m_ReleasedCount; }
     int GetWaitingCount() const { return m_WaitingCount; }
     s64 GetPlayedCount() const { return m_PlayedCount; }
 

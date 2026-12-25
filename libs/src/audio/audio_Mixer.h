@@ -78,8 +78,10 @@ struct Splitter : Slot {
 
 /// A peak limiter on what goes to the speakers: one gain for all of them, down at once, up again in about 50 ms
 struct Limiter {
-    f32 inputGain = 1, outputGain = 1, threshold = 1;
-    bool isEnabled = false;
+    struct Parameters {
+        f32 inputGain = 1, outputGain = 1, threshold = 1;
+        bool isEnabled = false;
+    } parameters;
     f32 envelope = 1;
 
     void Process(std::span<Frame> channels);
@@ -116,9 +118,15 @@ public:
     int Find(const FinalMixType* pMix) const { return FindIn(m_Mixes, pMix, ObjectTag::Mix); }
     int Find(const SplitterType* pSplitter) const { return FindIn(m_Splitters, pSplitter, ObjectTag::Splitter); }
 
-    /// Behind those that its mix has already, at once; false: there are too many
+    /// Behind those that its mix has already, with the next update; false: there are too many
     bool AddEffect(ObjectHandle* pOut, std::unique_ptr<MixEffect> pEffect);
+    /// With the next update; the game's object names none from now on
     void RemoveEffect(ObjectHandle* pHandle);
+    /// change(effect) with the next update
+    template <typename Effect, typename F>
+    void SubmitEffect(const ObjectHandle& handle, const F& change) {
+        Submit([index = handle.index, change](Mixer& later) { change(static_cast<Effect&>(*later.m_pEffects[index])); });
+    }
     /// nullptr: there is none, or it is another kind
     template <typename Effect>
     Effect* FindEffect(const ObjectHandle& handle) const {
@@ -134,7 +142,7 @@ public:
         if (IsImmediate()) waiting.run(*this, waiting.data);
         else m_Changes.push_back(waiting);
     }
-    void Update(s64 nowNs);
+    void Update(s64 nowNs, bool isRendererRunning);
     /// The changes of a game that does not ask for an update, after 50 ms
     void UpdateIfLate(s64 nowNs);
 
@@ -142,6 +150,11 @@ public:
     void SetSink(int mix, std::span<const s8> inputs);
     void ClearSink() { m_SinkMix = -1; }
     Limiter& GetLimiter() { return m_Limiter; }
+    Limiter::Parameters askedLimiter;   ///< the game's copy
+
+    int GetFramesSinceUpdate() const { return m_FramesSinceUpdate; }
+    /// With the mutex held: until the game's next update, or for so long
+    void WaitForUpdate(s64 mostNs) { m_Updated.Wait(mutex, mostNs); }
 
     /// 16-bit samples of 2 or 6 channels in turn, kFrameSamples of each
     void Render(std::span<s16> out, int channelCount);
@@ -171,6 +184,7 @@ private:
         return slot.isUsed && !slot.isReleased ? static_cast<int>(pObject->handle.index) : -1;
     }
     static bool IsImmediate();
+    void RunChanges();
 
     MixEffect* FindEffect(const ObjectHandle& handle, ObjectTag tag) const;
     void RenderVoice(Voice& voice);
@@ -190,6 +204,8 @@ private:
 
     std::vector<Change> m_Changes;   ///< in the game's order
     s64 m_LastUpdateNs = 0;
+    int m_FramesSinceUpdate = 0;
+    host::ConditionVariable m_Updated;
 };
 /// The game's
 Mixer& GetMixer();

@@ -1,5 +1,7 @@
 #include "audio_Renderer.h"
 
+#include <immintrin.h>
+
 #include "audio_Output.h"
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
@@ -16,10 +18,31 @@ constinit detail::Renderer s_Renderer;
 
 }  // namespace
 
-s64 detail::GetNextDeadline(s64 nowNs, s64 deadlineNs, s64 periodNs) {
+s64 detail::FrameSchedule::GetWait(s64 nowNs, int framesSinceUpdate) const {
+    constexpr int kMostWithoutUpdate = 2;
+    if (!IsOwed(nowNs)) return m_DueNs - nowNs;
+    return framesSinceUpdate < kMostWithoutUpdate ? 0 : m_LastNs + m_PeriodNs - nowNs;
+}
+
+void detail::FrameSchedule::Begin(s64 nowNs) {
     constexpr s64 kMostOwedNs = 3000000000;
-    const s64 next = deadlineNs + periodNs;
-    return nowNs - next > kMostOwedNs ? nowNs + periodNs : next;
+    m_LastNs = nowNs;
+    m_DueNs += m_PeriodNs;
+    if (nowNs - m_DueNs > kMostOwedNs) m_DueNs = nowNs + m_PeriodNs;
+}
+
+void detail::Renderer::Sleep(FrameSchedule* pSchedule) {
+    Mixer& mixer = GetMixer();
+    s64 now = host::NowNs();
+    if (!pSchedule->IsOwed(now)) host::SleepNs(pSchedule->GetWait(now, 0));
+    const host::ScopedLock lock(mixer.mutex);
+    while (true) {
+        now = host::NowNs();
+        const s64 wait = pSchedule->GetWait(now, mixer.GetFramesSinceUpdate());
+        if (wait <= 0) break;
+        mixer.WaitForUpdate(wait);
+    }
+    pSchedule->Begin(now);
 }
 
 void detail::Renderer::ThreadMain() {
@@ -30,14 +53,10 @@ void detail::Renderer::ThreadMain() {
     output.Open();
     s16 samples[kFrameSamples * Output::kMostSpeakers];
     bool wasRunning = false;
-    for (s64 deadline = host::NowNs() + kPeriodNs;;) {
-        if (const s64 left = deadline - host::NowNs(); left > 0) host::SleepNs(left);
-        deadline = GetNextDeadline(host::NowNs(), deadline, kPeriodNs);
-        bool isRunning;
-        {
-            const host::ScopedLock lock(m_Mutex);
-            isRunning = m_IsRunning;
-        }
+    _mm_setcsr(_mm_getcsr() | 0x8040);   // (denormals are 0: with them a reverb's tail takes 1.8 times as long)
+    for (FrameSchedule schedule(host::NowNs(), kPeriodNs);;) {
+        Sleep(&schedule);
+        const bool isRunning = IsRunning();
         if (wasRunning && !isRunning) output.FinishDump();
         wasRunning = isRunning;
         if (!isRunning) continue;
@@ -95,8 +114,9 @@ void StopAudioRenderer(AudioRendererHandle) { s_Renderer.SetRunning(false); }
 void CloseAudioRenderer(AudioRendererHandle) { s_Renderer.Close(); }
 u32 RequestUpdateAudioRenderer(AudioRendererHandle, const AudioRendererConfig*) {
     detail::Mixer& mixer = detail::GetMixer();
+    const bool isRunning = s_Renderer.IsRunning();
     const host::ScopedLock lock(mixer.mutex);
-    mixer.Update(host::NowNs());
+    mixer.Update(host::NowNs(), isRunning);
     return 0;
 }
 s64 GetAudioRendererElapsedFrameCount(const AudioRendererConfig*) { return s_Renderer.GetFrameCount(); }

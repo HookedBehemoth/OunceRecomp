@@ -83,21 +83,25 @@ bool Mixer::IsImmediate() {
     return s_IsImmediate;
 }
 
-void Mixer::Update(s64 nowNs) {
+void Mixer::RunChanges() {
     for (const Change& change : m_Changes) change.run(*this, change.data);
     m_Changes.clear();
     for (Voice& voice : m_Voices) {
         if (voice.isUsed) voice.source.PublishReleased();
     }
+}
+
+void Mixer::Update(s64 nowNs, bool isRendererRunning) {
+    RunChanges();
+    for (MixEffect* pEffect : m_EffectOrder) pEffect->Publish(isRendererRunning);
     m_LastUpdateNs = nowNs;
+    m_FramesSinceUpdate = 0;
+    m_Updated.Broadcast();
 }
 
 void Mixer::UpdateIfLate(s64 nowNs) {
     constexpr s64 kLateNs = 50000000;
-    if (m_Changes.empty() || nowNs - m_LastUpdateNs <= kLateNs) return;
-    const s64 last = m_LastUpdateNs;
-    Update(nowNs);
-    m_LastUpdateNs = last;   // (the time of the last update that was asked for)
+    if (!m_Changes.empty() && nowNs - m_LastUpdateNs > kLateNs) RunChanges();
 }
 
 void Mixer::SetSink(int mix, std::span<const s8> inputs) {
@@ -118,18 +122,19 @@ bool Mixer::AddEffect(ObjectHandle* pOut, std::unique_ptr<MixEffect> pEffect) {
     for (u32 i = 0; i < kEffects; ++i) {
         if (m_pEffects[i]) continue;
         *pOut = {i, static_cast<u32>(pEffect->tag)};
-        m_EffectOrder.push_back(pEffect.get());
         m_pEffects[i] = std::move(pEffect);
+        Submit([i](Mixer& later) { later.m_EffectOrder.push_back(later.m_pEffects[i].get()); });
         return true;
     }
     return false;
 }
 
 void Mixer::RemoveEffect(ObjectHandle* pHandle) {
-    if (const MixEffect* pEffect = FindEffect(*pHandle, static_cast<ObjectTag>(pHandle->tag))) {
-        std::erase(m_EffectOrder, pEffect);
-        m_pEffects[pHandle->index].reset();
-    }
+    if (!FindEffect(*pHandle, static_cast<ObjectTag>(pHandle->tag))) host::Fatal("nn::audio: an effect is removed that was not added: number %u, kind %#x", pHandle->index, pHandle->tag);
+    Submit([index = pHandle->index](Mixer& later) {
+        std::erase(later.m_EffectOrder, later.m_pEffects[index].get());
+        later.m_pEffects[index].reset();
+    });
     *pHandle = {};
 }
 
@@ -210,6 +215,7 @@ void Mixer::RenderSink(std::span<Frame> out) {
 
 void Limiter::Process(std::span<Frame> channels) {
     constexpr f32 kRise = 0.0004f;   ///< of what is left, a sample
+    const auto [inputGain, outputGain, threshold, isEnabled] = parameters;
     for (int i = 0; isEnabled && i < kFrameSamples; ++i) {
         f32 peak = 0;
         for (const Frame& channel : channels) peak = std::fmax(peak, std::fabs(channel.samples[i]));
@@ -221,6 +227,7 @@ void Limiter::Process(std::span<Frame> channels) {
 }
 
 void Mixer::Render(std::span<s16> out, int channelCount) {
+    ++m_FramesSinceUpdate;
     for (Mix& mix : m_Mixes) {
         if (mix.isUsed) std::fill(mix.buffers.begin(), mix.buffers.end(), Frame{});
     }

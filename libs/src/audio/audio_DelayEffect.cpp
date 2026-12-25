@@ -49,9 +49,9 @@ void DelayEffect::Apply(std::span<Frame> buffers) {
     if (!pNeighbours) return PassThrough(buffers);
 
     // (just below 1: an echo that ends)
-    const s32 feedback = Multiply(parameters.feedback, 0x3eb8), own = Multiply(feedback, q14::kOne - parameters.channelSpread);
-    const s32 spread = Multiply(feedback, count >= 4 ? parameters.channelSpread >> 1 : parameters.channelSpread);
-    const s32 lowPass = Multiply(parameters.lowPass, 0x3ccc), through = q14::kOne - lowPass;
+    const s32 feedback = Multiply(m_Parameters.feedback, 0x3eb8), own = Multiply(feedback, q14::kOne - m_Parameters.channelSpread);
+    const s32 spread = Multiply(feedback, count >= 4 ? m_Parameters.channelSpread >> 1 : m_Parameters.channelSpread);
+    const s32 lowPass = Multiply(m_Parameters.lowPass, 0x3ccc), through = q14::kOne - lowPass;
 
     Samples samples[kMostInputs];
     for (int channel = 0; channel < count; ++channel) Read(buffers, channel, samples[channel]);
@@ -61,12 +61,12 @@ void DelayEffect::Apply(std::span<Frame> buffers) {
         for (int channel = 0; channel < count; ++channel) {
             const s64 in = static_cast<s64>(samples[channel][i]) << 6;
             const Neighbours from = pNeighbours[channel];
-            s64 into = Multiply(parameters.in, in);
-            if (from.first < 0) into += Multiply(delayed[channel], parameters.feedback);
+            s64 into = Multiply(m_Parameters.in, in);
+            if (from.first < 0) into += Multiply(delayed[channel], m_Parameters.feedback);
             else into += Multiply(delayed[channel], own) + static_cast<s64>(Multiply(static_cast<s64>(delayed[from.first]) + (from.second < 0 ? 0 : delayed[from.second]), spread));
             m_Last[channel] = static_cast<s32>(static_cast<s64>(Multiply(into, through)) + Multiply(m_Last[channel], lowPass));
             m_Lines[channel].Write(m_Last[channel]);
-            samples[channel][i] = static_cast<s32>((static_cast<s64>(Multiply(in, parameters.dry)) + delayed[channel]) >> 6);
+            samples[channel][i] = static_cast<s32>((static_cast<s64>(Multiply(in, m_Parameters.dry)) + delayed[channel]) >> 6);
         }
     }
     for (int channel = 0; channel < count; ++channel) Write(buffers, channel, samples[channel]);

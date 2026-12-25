@@ -32,6 +32,8 @@ public:
     int GetChannelCount() const { return m_ChannelCount; }
     /// A frame of 16-bit samples, the channels in turn; dropped when the device is behind
     void Play(std::span<const s16> frame);
+    /// A device is being opened: that may take a second, which the renderer does not wait for
+    bool IsOpening() const { return m_Opening.load(std::memory_order_acquire) == Opening::Runs; }
     /// The file's lengths, which are written each second too: the process may end without notice
     void FinishDump();
 
@@ -45,7 +47,17 @@ private:
         Output* pOutput;
     };
 
-    bool OpenDevice(int channelCount);
+    enum class Opening : int { None, Runs, Ended };
+
+    /// Null: it did not open
+    Device* OpenDevice(int channelCount);
+    /// Into m_pOpened and m_OpenedChannelCount; but for the first on a thread of its own, OpenAside
+    void OpenDevices();
+    void OpenAside();
+    void StartOpening();
+    /// What was opened is played on from now on, or another try is made later
+    void TakeOpened();
+    void SetDevice(const Device* pDevice, int channelCount);
     void Reopen();
     void Pull(const Device* pDevice, std::span<u8> out);
     void WriteDump(std::span<const s16> frame);
@@ -64,13 +76,16 @@ private:
     int m_PlayBlock = 0;
     size_t m_PlayedBytes = 0;   ///< of that block
 
+    std::atomic<Opening> m_Opening{Opening::None};
+    Device* m_pOpened = nullptr;   ///< (these two are that thread's while it runs)
+    int m_OpenedChannelCount = 0;
+
     s64 m_OpenedNs = 0, m_StalledNs = 0;   ///< (0: it takes the blocks)
     int m_Reopenings = 0, m_Errors = 0;
     s64 m_RetryNs = 0, m_RetryWaitNs = 0;   ///< (0: it was opened, or there is to be none) the next try, after twice as long each time up to a minute
     int m_FilledCount = 0, m_Peak = 0;
     bool m_IsReported = false;
 
-    bool m_IsDumpOpened = false;
     std::FILE* m_pDump = nullptr;
     u32 m_DumpBytes = 0;
     int m_DumpFrames = 0;

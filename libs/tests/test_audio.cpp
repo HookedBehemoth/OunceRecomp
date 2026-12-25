@@ -19,6 +19,7 @@
 #include "nn/audio/audio_Renderer.h"
 #include "nn/audio/audio_Voice.h"
 #include "settings_table.h"
+#include "src/audio/audio_AuxEffect.h"
 #include "src/audio/audio_Mixer.h"
 #include "src/audio/audio_Output.h"
 #include "src/audio/audio_Renderer.h"
@@ -209,7 +210,7 @@ void TestReleasedBuffers() {
     for (VoiceType& voice : voices) NN_TEST_CHECK(GetWaveBufferCount(&voice) == 4 && !GetReleasedWaveBuffer(&voice));
     Update();
     for (VoiceType& voice : voices) {
-        NN_TEST_CHECK(GetWaveBufferCount(&voice) == 1);
+        NN_TEST_CHECK(GetWaveBufferCount(&voice) == 1 && !AppendWaveBuffer(&voice, &buffer));   // (one that played has its place until it is taken)
         for (int i = 0; i < 3; ++i) NN_TEST_CHECK(GetReleasedWaveBuffer(&voice) == &buffer);
         NN_TEST_CHECK(!GetReleasedWaveBuffer(&voice));
     }
@@ -418,9 +419,17 @@ void TestEffects() {
     AuxType aux{};
     const s8 channel = 0;
     NN_TEST_CHECK(AddBiquadFilter(nullptr, &filter, &g_Final) == 0 && AddAux(nullptr, &aux, &g_Final, nullptr, nullptr, size) == 0 && GetAuxSampleCount(&aux) == 480);
+    // Until the game has said which channels, and until its update, the mix goes through
+    Update();
+    Clear();
+    Render();
+    NN_TEST_CHECK(Heard(0, 100, 0.5f));
     SetBiquadFilterInputOutput(&filter, &channel, &channel, 1), SetAuxInputOutput(&aux, &channel, &channel, 1);
     SetBiquadFilterParameter(&filter, {true, {0.5f, 0, 0}, {0, 0}});
+    Render();
+    NN_TEST_CHECK(Heard(0, 300, 0.5f));
     Update();
+    Clear();
     s32 samples[480];
     Render();   // (the filter was there first: the aux has the filtered)
     NN_TEST_CHECK(ReadAuxSendBuffer(&aux, samples, 480) == 240 && samples[100] == 8192 && Heard(0, 100, 0));
@@ -429,13 +438,16 @@ void TestEffects() {
     Render(2);
     NN_TEST_CHECK(Heard(0, 300, 0) && Heard(0, 500, 0.125f));
     NN_TEST_CHECK(!IsAuxRemovable(&aux) && !IsBiquadFilterRemovable(&filter) && IsBiquadFilterEnabled(&filter));
+    // Off for the game at once, for the renderer with the update
     SetAuxEnabled(&aux, false), SetBiquadFilterEnabled(&filter, false);
+    NN_TEST_CHECK(!IsAuxEnabled(&aux) && !IsBiquadFilterEnabled(&filter));
+    Update();
     NN_TEST_CHECK(IsAuxRemovable(&aux) && IsBiquadFilterRemovable(&filter));
     Clear();
     Render();
     NN_TEST_CHECK(Heard(0, 100, 0.5f));
     RemoveAux(nullptr, &aux, &g_Final), RemoveBiquadFilter(nullptr, &filter, &g_Final);
-    NN_TEST_CHECK(!IsAuxRemovable(&aux) && GetAuxSampleCount(&aux) == 0 && ReadAuxSendBuffer(&aux, samples, 1) == 0);
+    NN_TEST_CHECK(!IsAuxRemovable(&aux) && RunInChild([&] { GetAuxSampleCount(&aux); }).HasSaid("an effect that was not added"));
 
     // The delay's and the reverb's values as the game gives them
     DelayType delay{};
@@ -448,6 +460,7 @@ void TestEffects() {
     s32 count = 0;
     GetReverbInputOutput(&reverb, &in, &out, &count, 1);
     NN_TEST_CHECK(count == 1 && in == 0 && out == 0);
+    Update();
     Clear();
     Render(2);
     NN_TEST_CHECK(Heard(0, 100, 0) && Heard(0, 300, 0.125f));
@@ -474,17 +487,16 @@ void TestReverb() {
     SetI3dl2ReverbEnabled(&other, false);
     NN_TEST_CHECK(IsI3dl2ReverbRemovable(&other));
     RemoveI3dl2Reverb(nullptr, &other, &mix);
-    SubMixType none{};
-    NN_TEST_CHECK(!IsI3dl2ReverbRemovable(&other) && AddI3dl2Reverb(nullptr, &other, nullptr, 0, &none, 2) != 0);
+    NN_TEST_CHECK(!IsI3dl2ReverbRemovable(&other));
     NN_TEST_CHECK(GetI3dl2ReverbRoomGain(&reverb) == -1000 && GetI3dl2ReverbLateReverbDecayTime(&reverb) == 1490000000);
     SetI3dl2ReverbRoomGain(&reverb, 0), SetI3dl2ReverbReflectionsGain(&reverb, 0), SetI3dl2ReverbDryGain(&reverb, 0.5f);
     SetI3dl2ReverbReflectionDelayTime(&reverb, 0), SetI3dl2ReverbEnabled(&reverb, true);
-    const s8 inputs[2] = {0, 9}, outputs[2] = {0, -1};
+    const s8 inputs[2] = {0, 1}, outputs[2] = {0, 1};
     s8 in[4] = {}, out[4] = {};
     s32 count = 0;
     SetI3dl2ReverbInputOutput(&reverb, inputs, outputs, 2);
     GetI3dl2ReverbInputOutput(&reverb, in, out, &count, 4);
-    NN_TEST_CHECK(count == 2 && in[1] == 9 && out[1] == -1 && GetI3dl2ReverbDryGain(&reverb) == 0.5f);
+    NN_TEST_CHECK(count == 2 && in[1] == 1 && out[1] == 1 && GetI3dl2ReverbDryGain(&reverb) == 0.5f);
     Update();
     Render(300);
     // The dry sound, the first reflection 113 samples later, and a tail that falls
@@ -492,9 +504,10 @@ void TestReverb() {
     for (size_t i = 2000; i < 6000; ++i) early += std::fabs(g_Heard[0][i]), late += std::fabs(g_Heard[0][i + 60000]);
     NN_TEST_CHECK(Heard(0, 0, 0.5f) && Heard(0, 50, 0) && Heard(0, 113, 0.5f * 0.4f * 0.84f) && early > 0.1f && late < early / 10);
     RemoveI3dl2Reverb(nullptr, &reverb, &mix);
+    Update();
     Clear();
     Render(1);
-    NN_TEST_CHECK(GetI3dl2ReverbDryGain(&reverb) == 0 && g_Heard[0][100] == 0);
+    NN_TEST_CHECK(g_Heard[0][100] == 0);
     ReleaseSubMix(nullptr, &mix);
     EndVoice(voice);
 }
@@ -520,6 +533,12 @@ public:
             for (size_t k = 0; k < frame.size(); ++k) frame[k] = Get(m_Played, k);
             output.Play(frame);
         }
+    }
+    /// A frame that begins what is due, and one after the device has opened or not
+    void PlayOpening() {
+        Play(1);
+        while (output.IsOpening()) usleep(100);
+        Play(1);
     }
     static s16 Get(int frame, size_t at) { return static_cast<s16>(frame * 31 + static_cast<int>(at) + 1); }
     /// Whether samples[at...] are these frames
@@ -581,7 +600,7 @@ void TestOutput(const std::string& folder) {
         for (int i = 1; i <= 10; ++i) {
             player.Play(1);
             test_clock::SleepMs(1600);
-            player.Play(1);
+            player.PlayOpening();
             const size_t opened = static_cast<size_t>(std::min(i, 6)) + 1;
             NN_TEST_CHECK(g_Devices.size() == opened);
             if (i > 6) continue;
@@ -603,13 +622,13 @@ void TestOutput(const std::string& folder) {
     }, "the default device did not open as stereo (no device)");
     run([](Player& player) {   // One that comes later is tried after 3 s, then after 6
         test_clock::SleepMs(3100);
-        player.Play(1);
+        player.PlayOpening();
         g_DeviceChannels = 2;
         test_clock::SleepMs(5900);
-        player.Play(1);
+        player.PlayOpening();
         NN_TEST_CHECK(g_Devices.empty());
         test_clock::SleepMs(200);
-        player.Play(1);
+        player.PlayOpening();
         NN_TEST_CHECK(g_Devices.size() == 1);
         player.Play(2);
         NN_TEST_CHECK(!IsSilent(Take(g_Devices[0], 480)));
@@ -648,15 +667,39 @@ void TestOutput(const std::string& folder) {
 
 // ---- the renderer's thread ----
 
-void TestDeadline() {
-    constexpr s64 kPeriod = 5000000, kStart = 1000000000;
-    const auto countOwed = [&](s64 late) {
-        int count = 0;
-        for (s64 next = kStart; next <= kStart + late && count < 10000; ++count) next = detail::GetNextDeadline(kStart + late, next, kPeriod);
-        return count;
-    };
-    NN_TEST_CHECK(detail::GetNextDeadline(kStart + 40000000, kStart, kPeriod) == kStart + kPeriod);
-    NN_TEST_CHECK(countOwed(40000000) == 9 && countOwed(150000000) == 31 && countOwed(4000000000) == 1);
+/// Two seconds of a clock that stands still for a while after 100 frames, and of a game that updates so long after each frame: the
+/// frames that were rendered by then, or -1 when some of an aux's ring of five was played twice
+int CountFrames(s64 stallMs, s64 answerMs) {
+    constexpr s64 kMs = 1000000;
+    detail::AuxEffect aux(0, 1, 5 * kFrameSamples);
+    const s8 channel = 0;
+    aux.SetGameChannels(1);
+    aux.SetChannels(aux.MakeChannels(&channel, &channel, 1));
+    detail::Frame buffer = {};
+    detail::FrameSchedule schedule(0, 5 * kMs);
+    s64 updateAt = -1;
+    int frames = 0, framesSinceUpdate = 0;
+    for (s64 now = 0; now < 2000 * kMs;) {
+        const s64 next = now + std::max<s64>(schedule.GetWait(now, framesSinceUpdate), 0);
+        if (updateAt >= 0 && updateAt <= next) {
+            now = std::max(now, updateAt), updateAt = -1, framesSinceUpdate = 0;
+            s32 samples[5 * kFrameSamples];
+            aux.WriteReturn({samples, static_cast<size_t>(aux.ReadSend(samples))});
+            continue;
+        }
+        now = next;
+        schedule.Begin(now);
+        aux.Process({&buffer, 1});
+        ++frames, ++framesSinceUpdate;
+        if (updateAt < 0) updateAt = now + answerMs * kMs;
+        if (frames == 100) now += stallMs * kMs;
+    }
+    return aux.GetStats().ends_with(" 0 and 0 lost") ? frames : -1;
+}
+/// What is owed is rendered as fast as the game follows. After a long sleep of the PC: anew from then
+void TestStall() {
+    NN_TEST_CHECK(CountFrames(0, 1) == 400 && CountFrames(400, 1) == 400 && CountFrames(400, 4) == 400);
+    NN_TEST_CHECK(CountFrames(4000, 1) == 100);
 }
 
 void TestRenderer() {
@@ -764,7 +807,7 @@ int main() {
     TestEffects();
     TestReverb();
     TestOutput(folder);
-    TestDeadline();
+    TestStall();
     TestInput();
     TestRenderer();
     std::filesystem::remove_all(folder);

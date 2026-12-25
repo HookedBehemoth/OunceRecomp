@@ -1,6 +1,9 @@
 #include "nn/audio/audio_Effect.h"
 
 #include <algorithm>
+#include <memory>
+#include <type_traits>
+#include <utility>
 
 #include "audio_AuxEffect.h"
 #include "audio_BiquadEffect.h"
@@ -23,6 +26,8 @@ using detail::AuxEffect;
 using detail::BiquadEffect;
 using detail::DelayEffect;
 using detail::I3dl2ReverbEffect;
+using detail::Limiter;
+using detail::MixEffect;
 using detail::ReverbEffect;
 namespace q14 = detail::q14;
 
@@ -31,33 +36,48 @@ constexpr s64 kNsPerMs = 1000000;
 /// Samples of 32 bits, and a head
 u64 GetBufferSize(s32 sampleCount, s32 channelCount) { return static_cast<u64>(sampleCount) * static_cast<u64>(channelCount) * 4 + 0x100; }
 
-template <typename F>
-void ChangeLimiter(F change) {
-    const host::ScopedLock lock(GetMixer().mutex);
-    change(GetMixer().GetLimiter());
+template <typename T>
+void SetLimiter(T Limiter::Parameters::*pMember, T value) {
+    Mixer& mixer = GetMixer();
+    const host::ScopedLock lock(mixer.mutex);
+    mixer.askedLimiter.*pMember = value;
+    mixer.Submit([parameters = mixer.askedLimiter](Mixer& later) { later.GetLimiter().parameters = parameters; });
 }
 
-/// change(effect), at once
-template <typename Effect, typename Object, typename F>
-void ChangeEffect(const Object* pObject, F change) {
-    const host::ScopedLock lock(GetMixer().mutex);
-    if (Effect* pFound = GetMixer().FindEffect<Effect>(pObject->handle)) change(*pFound);
+/// The mutex is held
+template <typename Effect>
+Effect& GetEffect(const detail::ObjectHandle& handle) {
+    Effect* pFound = GetMixer().FindEffect<Effect>(handle);
+    if (!pFound) host::Fatal("nn::audio: an effect that was not added: number %u, kind %#x, where %#x is meant", handle.index, handle.tag, static_cast<u32>(Effect::kTag));
+    return *pFound;
 }
-/// read(effect), or 0 when there is none
+/// ask(effect) at once, for the game to read back: it returns the change(effect) that comes with the next update
 template <typename Effect, typename Object, typename F>
-auto ReadEffect(const Object* pObject, F read) -> decltype(read(*static_cast<Effect*>(nullptr))) {
-    const host::ScopedLock lock(GetMixer().mutex);
-    Effect* pFound = GetMixer().FindEffect<Effect>(pObject->handle);
-    return pFound ? read(*pFound) : decltype(read(*pFound)){};
+void ChangeEffect(const Object* pObject, F ask) {
+    Mixer& mixer = GetMixer();
+    const host::ScopedLock lock(mixer.mutex);
+    mixer.SubmitEffect<Effect>(pObject->handle, ask(GetEffect<Effect>(pObject->handle)));
 }
-/// make(mix's index): the effect
+template <typename Effect, typename Object, typename F>
+auto ReadEffect(const Object* pObject, F read) {
+    const host::ScopedLock lock(GetMixer().mutex);
+    return read(GetEffect<Effect>(pObject->handle));
+}
+/// make(mix's index, its buffers' count): the effect. It is made without the lock, which the renderer waits for: it may be megabytes
 template <typename Object, typename MixObject, typename F>
 u32 AddEffect(Object* pObject, const MixObject* pMix, F make) {
     constexpr u32 kNoRoom = 0xA99;   // (the SDK's)
     Mixer& mixer = GetMixer();
+    int mix, bufferCount;
+    {
+        const host::ScopedLock lock(mixer.mutex);
+        mix = mixer.Find(pMix);
+        if (mix < 0) host::Fatal("nn::audio: an effect for a mix that was not acquired");
+        bufferCount = static_cast<int>(mixer.GetMix(mix).buffers.size());
+    }
+    std::unique_ptr<MixEffect> pEffect = make(mix, bufferCount);
     const host::ScopedLock lock(mixer.mutex);
-    const int mix = mixer.Find(pMix);
-    return mix >= 0 && mixer.AddEffect(&pObject->handle, make(mix)) ? 0 : kNoRoom;
+    return mixer.AddEffect(&pObject->handle, std::move(pEffect)) ? 0 : kNoRoom;
 }
 template <typename Object>
 void RemoveEffect(Object* pObject) {
@@ -68,56 +88,76 @@ void RemoveEffect(Object* pObject) {
 // What all of them have
 template <typename Effect, typename Object>
 void SetEnabled(const Object* pObject, bool isEnabled) {
-    ChangeEffect<Effect>(pObject, [&](Effect& effect) { effect.SetEnabled(isEnabled); });
+    ChangeEffect<Effect>(pObject, [isEnabled](Effect& asked) {
+        asked.asked.isEnabled = isEnabled;
+        if constexpr (std::is_same_v<Effect, AuxEffect>) asked.RewindGame();
+        return [isEnabled](Effect& effect) { effect.SetEnabled(isEnabled); };
+    });
 }
 template <typename Effect, typename Object>
 bool IsEnabled(const Object* pObject) {
-    return ReadEffect<Effect>(pObject, [](const Effect& effect) { return effect.IsEnabled(); });
+    return ReadEffect<Effect>(pObject, [](const Effect& effect) { return effect.asked.isEnabled; });
 }
-/// Once it is off
+/// (of one that was removed: false, as the SDK's)
 template <typename Effect, typename Object>
 bool IsRemovable(const Object* pObject) {
-    return pObject && ReadEffect<Effect>(pObject, [](const Effect& effect) { return !effect.IsEnabled(); });
+    const host::ScopedLock lock(GetMixer().mutex);
+    const Effect* pFound = GetMixer().FindEffect<Effect>(pObject->handle);
+    return pFound && pFound->IsRemovable();
 }
 template <typename Effect, typename Object>
 void SetInputOutput(const Object* pObject, const s8* pInputs, const s8* pOutputs, s32 count) {
-    ChangeEffect<Effect>(pObject, [&](Effect& effect) { effect.SetInputOutput(pInputs, pOutputs, count); });
+    ChangeEffect<Effect>(pObject, [&](Effect& asked) {
+        asked.asked.channels = asked.MakeChannels(pInputs, pOutputs, count);
+        if constexpr (std::is_same_v<Effect, AuxEffect>) asked.SetGameChannels(asked.asked.channels.count);
+        return [channels = asked.asked.channels](Effect& effect) { effect.SetChannels(channels); };
+    });
 }
 template <typename Effect, typename Object>
 void GetInputOutput(const Object* pObject, s8* pInputs, s8* pOutputs, s32* pOutCount, s32 count) {
-    if (pOutCount) *pOutCount = 0;
-    ChangeEffect<Effect>(pObject, [&](const Effect& effect) { effect.GetInputOutput(pInputs, pOutputs, pOutCount, count); });
+    const MixEffect::Channels channels = ReadEffect<Effect>(pObject, [](const Effect& effect) { return effect.asked.channels; });
+    const s32 given = std::min(count, channels.count);
+    std::copy_n(channels.inputs, given, pInputs);
+    std::copy_n(channels.outputs, given, pOutputs);
+    if (pOutCount) *pOutCount = given;
+}
+template <typename Effect, typename Object, typename T>
+void SetParameter(const Object* pObject, T Effect::Parameters::*pMember, T value) {
+    ChangeEffect<Effect>(pObject, [&](Effect& asked) {
+        asked.askedParameters.*pMember = value;
+        return [parameters = asked.askedParameters](Effect& effect) { effect.SetParameters(parameters); };
+    });
 }
 
 template <typename MixObject>
 u32 AddAuxTo(AuxType* pAux, const MixObject* pMix, u64 size) {
     constexpr u64 kHeadSize = 0x80;
     const s32 sampleCount = size > kHeadSize ? static_cast<s32>(std::min<u64>((size - kHeadSize) / sizeof(s32), 1u << 24)) : 0;
-    return AddEffect(pAux, pMix, [&](int mix) { return std::make_unique<AuxEffect>(mix, static_cast<int>(GetMixer().GetMix(mix).buffers.size()), sampleCount); });
+    return AddEffect(pAux, pMix, [&](int mix, int bufferCount) { return std::make_unique<AuxEffect>(mix, bufferCount, sampleCount); });
 }
 template <typename MixObject>
 u32 AddDelayTo(DelayType* pDelay, const MixObject* pMix, s64 time, s32 channelCount) {
-    return AddEffect(pDelay, pMix, [&](int mix) { return std::make_unique<DelayEffect>(mix, channelCount, time / kNsPerMs); });
+    return AddEffect(pDelay, pMix, [&](int mix, int) { return std::make_unique<DelayEffect>(mix, channelCount, time / kNsPerMs); });
 }
 template <typename MixObject>
 u32 AddReverbTo(ReverbType* pReverb, const MixObject* pMix, s32 channelCount) {
-    return AddEffect(pReverb, pMix, [&](int mix) { return std::make_unique<ReverbEffect>(mix, channelCount); });
+    return AddEffect(pReverb, pMix, [&](int mix, int) { return std::make_unique<ReverbEffect>(mix, channelCount); });
 }
 template <typename MixObject>
 u32 AddBiquadFilterTo(BiquadFilterType* pBiquadFilter, const MixObject* pMix) {
-    return AddEffect(pBiquadFilter, pMix, [](int mix) { return std::make_unique<BiquadEffect>(mix); });
+    return AddEffect(pBiquadFilter, pMix, [](int mix, int) { return std::make_unique<BiquadEffect>(mix); });
 }
 template <typename MixObject>
 u32 AddI3dl2ReverbTo(I3dl2ReverbType* pReverb, const MixObject* pMix, s32 channelCount) {
-    return AddEffect(pReverb, pMix, [&](int mix) { return std::make_unique<I3dl2ReverbEffect>(mix, channelCount); });
+    return AddEffect(pReverb, pMix, [&](int mix, int) { return std::make_unique<I3dl2ReverbEffect>(mix, channelCount); });
 }
 
 void Set(const DelayType* pDelay, s32 DelayEffect::Parameters::*pMember, f32 value) {
-    ChangeEffect<DelayEffect>(pDelay, [&](DelayEffect& delay) { delay.parameters.*pMember = q14::FromFloat(value); });
+    SetParameter<DelayEffect>(pDelay, pMember, q14::FromFloat(value));
 }
 template <typename T>
 void Set(const ReverbType* pReverb, T ReverbEffect::Parameters::*pMember, T value) {
-    ChangeEffect<ReverbEffect>(pReverb, [&](ReverbEffect& reverb) { reverb.Change([&](ReverbEffect::Parameters& parameters) { parameters.*pMember = value; }); });
+    SetParameter<ReverbEffect>(pReverb, pMember, value);
 }
 int CheckMode(int mode, int count) {
     if (mode < 0 || mode >= count) host::Fatal("nn::audio: a reverb's mode %d, of %d", mode, count);
@@ -125,12 +165,11 @@ int CheckMode(int mode, int count) {
 }
 template <typename T>
 void Set(const I3dl2ReverbType* pReverb, T I3dl2ReverbEffect::Parameters::*pMember, T value) {
-    ChangeEffect<I3dl2ReverbEffect>(pReverb, [&](I3dl2ReverbEffect& reverb) { reverb.parameters.*pMember = value; });
+    SetParameter<I3dl2ReverbEffect>(pReverb, pMember, value);
 }
-/// 0: there is none
 template <typename T>
 T Get(const I3dl2ReverbType* pReverb, T I3dl2ReverbEffect::Parameters::*pMember) {
-    return ReadEffect<I3dl2ReverbEffect>(pReverb, [&](const I3dl2ReverbEffect& reverb) -> T { return reverb.parameters.*pMember; });
+    return ReadEffect<I3dl2ReverbEffect>(pReverb, [&](const I3dl2ReverbEffect& reverb) -> T { return reverb.askedParameters.*pMember; });
 }
 
 }  // namespace
@@ -145,21 +184,20 @@ void GetCompressorInputOutput(const CompressorType*, s8*, s8*, s32* pOutCount, s
 void GetLightLimiterInputOutput(const LightLimiterType*, s8*, s8*, s32* pOutCount, s32) { *pOutCount = 0; }
 
 void SetLightLimiterInputGain(LightLimiterType*, f32 value) {
-    ChangeLimiter([&](detail::Limiter& limiter) { limiter.inputGain = value; });
+    SetLimiter(&Limiter::Parameters::inputGain, value);
 }
 void SetLightLimiterOutputGain(LightLimiterType*, f32 value) {
-    ChangeLimiter([&](detail::Limiter& limiter) { limiter.outputGain = value; });
+    SetLimiter(&Limiter::Parameters::outputGain, value);
 }
 void SetLightLimiterThreshold(LightLimiterType*, f32 value) {
-    ChangeLimiter([&](detail::Limiter& limiter) { limiter.threshold = value; });
+    SetLimiter(&Limiter::Parameters::threshold, value);
 }
 void SetLightLimiterEnabled(LightLimiterType*, bool isEnabled) {
-    ChangeLimiter([&](detail::Limiter& limiter) { limiter.isEnabled = isEnabled; });
+    SetLimiter(&Limiter::Parameters::isEnabled, isEnabled);
 }
 bool IsLightLimiterEnabled(const LightLimiterType*) {
-    bool isEnabled = false;
-    ChangeLimiter([&](const detail::Limiter& limiter) { isEnabled = limiter.isEnabled; });
-    return isEnabled;
+    const host::ScopedLock lock(GetMixer().mutex);
+    return GetMixer().askedLimiter.isEnabled;
 }
 
 u32 AddAux(AudioRendererConfig*, AuxType* pAux, SubMixType* pMix, u8*, u8*, u64 size) { return AddAuxTo(pAux, pMix, size); }
@@ -189,10 +227,13 @@ bool IsDelayEnabled(const DelayType* pDelay) { return IsEnabled<DelayEffect>(pDe
 void SetDelayInputOutput(DelayType* pDelay, const s8* pInputs, const s8* pOutputs, s32 count) { SetInputOutput<DelayEffect>(pDelay, pInputs, pOutputs, count); }
 bool IsDelayRemovable(const DelayType* pDelay) { return IsRemovable<DelayEffect>(pDelay); }
 void SetDelayTime(DelayType* pDelay, s64 time) {
-    ChangeEffect<DelayEffect>(pDelay, [&](DelayEffect& delay) { delay.SetTime(time / kNsPerMs); });
+    ChangeEffect<DelayEffect>(pDelay, [ms = time / kNsPerMs](DelayEffect& asked) {
+        asked.askedTime = ms;
+        return [ms](DelayEffect& delay) { delay.SetTime(ms); };
+    });
 }
 s64 GetDelayTime(const DelayType* pDelay) {
-    return ReadEffect<DelayEffect>(pDelay, [](const DelayEffect& delay) { return delay.GetTime() * kNsPerMs; });
+    return ReadEffect<DelayEffect>(pDelay, [](const DelayEffect& delay) { return delay.askedTime * kNsPerMs; });
 }
 void SetDelayInGain(DelayType* pDelay, f32 value) { Set(pDelay, &DelayEffect::Parameters::in, value); }
 void SetDelayFeedbackGain(DelayType* pDelay, f32 value) { Set(pDelay, &DelayEffect::Parameters::feedback, value); }
@@ -240,7 +281,10 @@ bool IsBiquadFilterEnabled(const BiquadFilterType* pBiquadFilter) { return IsEna
 void SetBiquadFilterInputOutput(BiquadFilterType* pBiquadFilter, const s8* pInputs, const s8* pOutputs, s32 count) { SetInputOutput<BiquadEffect>(pBiquadFilter, pInputs, pOutputs, count); }
 bool IsBiquadFilterRemovable(const BiquadFilterType* pBiquadFilter) { return IsRemovable<BiquadEffect>(pBiquadFilter); }
 void SetBiquadFilterParameter(BiquadFilterType* pBiquadFilter, const TBiquadFilterParameter<f32>& parameter) {
-    ChangeEffect<BiquadEffect>(pBiquadFilter, [&](BiquadEffect& filter) { filter.SetParameter(parameter); });
+    ChangeEffect<BiquadEffect>(pBiquadFilter, [&](BiquadEffect& asked) {
+        asked.asked.isEnabled = parameter.isEnabled;
+        return [parameter](BiquadEffect& filter) { filter.SetParameter(parameter); };
+    });
 }
 
 u32 AddI3dl2Reverb(AudioRendererConfig*, I3dl2ReverbType* pReverb, u8*, u64, SubMixType* pMix, s32 channelCount) { return AddI3dl2ReverbTo(pReverb, pMix, channelCount); }

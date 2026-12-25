@@ -59,12 +59,8 @@ constexpr u64 kReverbHashes[4][5] = {
 
 void TestReverb() {
     const auto set = [](ReverbEffect& reverb, const ReverbCase& from) {
-        reverb.Change([&](ReverbEffect::Parameters& to) {
-            to.earlyMode = from.earlyMode, to.lateMode = from.lateMode;
-            to.early = q14::FromFloat(from.early), to.predelay = q14::FromFloat(from.predelay), to.late = q14::FromFloat(from.late);
-            to.decay = q14::FromFloat(from.decay), to.hfDecayRatio = q14::FromFloat(from.hfDecayRatio), to.coloration = q14::FromFloat(from.coloration);
-            to.reverb = q14::FromFloat(from.reverb), to.out = q14::FromFloat(from.out), to.dry = q14::FromFloat(from.dry);
-        });
+        reverb.SetParameters({from.earlyMode, from.lateMode, q14::FromFloat(from.early), q14::FromFloat(from.predelay), q14::FromFloat(from.late), q14::FromFloat(from.decay),
+                              q14::FromFloat(from.hfDecayRatio), q14::FromFloat(from.coloration), q14::FromFloat(from.reverb), q14::FromFloat(from.out), q14::FromFloat(from.dry)});
     };
     for (size_t count = 0; count < 4; ++count) {
         for (size_t i = 0; i < 5; ++i) {
@@ -90,7 +86,7 @@ constexpr u64 kDelayHashes[4][4] = {
 
 void TestDelay() {
     const auto set = [](DelayEffect& delay, const DelayCase& from) {
-        delay.parameters = {q14::FromFloat(from.in), q14::FromFloat(from.feedback), q14::FromFloat(from.dry), q14::FromFloat(from.channelSpread), q14::FromFloat(from.lowPass)};
+        delay.SetParameters({q14::FromFloat(from.in), q14::FromFloat(from.feedback), q14::FromFloat(from.dry), q14::FromFloat(from.channelSpread), q14::FromFloat(from.lowPass)});
     };
     for (size_t count = 0; count < 4; ++count) {
         for (size_t i = 0; i < 4; ++i) {
@@ -105,9 +101,9 @@ void TestDelay() {
     // Off: as it is, into the outputs; on again: without a past
     DelayEffect delay(0, 1, 500);
     const s8 input = 0, output = 1;
-    delay.SetInputOutput(&input, &output, 1);
+    delay.SetChannels(delay.MakeChannels(&input, &output, 1));
     delay.SetTime(5);
-    delay.parameters.in = q14::kOne;
+    delay.SetParameters({.in = q14::kOne});
     std::vector<Frame> buffers(2);
     const auto play = [&](f32 sample) {
         std::fill(std::begin(buffers[0].samples), std::end(buffers[0].samples), sample);
@@ -129,7 +125,8 @@ void TestAux() {
     const s8 inputs[] = {0, 1}, outputs[] = {1, 2};
     s32 samples[4 * kFrameSamples];
     NN_TEST_CHECK(aux.GetSampleCount() == 4 * kFrameSamples && aux.ReadSend(samples) == 0 && aux.WriteReturn(samples) == 0);
-    aux.SetInputOutput(inputs, outputs, 2);
+    aux.SetGameChannels(2);
+    aux.SetChannels(aux.MakeChannels(inputs, outputs, 2));
     const auto play = [&](f32 first, f32 second) {
         std::fill(std::begin(buffers[0].samples), std::end(buffers[0].samples), first);
         std::fill(std::begin(buffers[1].samples), std::end(buffers[1].samples), second);
@@ -145,18 +142,26 @@ void TestAux() {
     play(0, 0);
     NN_TEST_CHECK(buffers[1].samples[9] == 0.25f && buffers[2].samples[9] == 0.125f);
     // Off: as it is; on again: from the rings' start
-    aux.SetEnabled(false);
+    aux.RewindGame(), aux.SetEnabled(false);
     play(0.125f, 0);
     NN_TEST_CHECK(buffers[1].samples[9] == 0.125f && buffers[2].samples[9] == 0.125f && aux.ReadSend(samples) == 0);
-    aux.SetEnabled(true);
+    aux.RewindGame(), aux.SetEnabled(true);
     play(0.75f, 0);
     NN_TEST_CHECK(aux.ReadSend(samples) == 2 * kFrameSamples && samples[0] == 24576);
+    // The game may take it away once the renderer has had it off, and an update has said so
+    aux.Publish(true);
+    aux.asked.isEnabled = false, aux.SetEnabled(false), aux.Publish(true);
+    NN_TEST_CHECK(!aux.IsRemovable());
+    play(0, 0);
+    NN_TEST_CHECK(!aux.IsRemovable());
+    aux.Publish(true);
+    NN_TEST_CHECK(aux.IsRemovable());
 }
 
 void TestBiquad() {
     BiquadEffect filter(0);
     const s8 input = 0, output = 1;
-    filter.SetInputOutput(&input, &output, 1);
+    filter.SetChannels(filter.MakeChannels(&input, &output, 1));
     filter.SetParameter({true, {0.5f, 0, 0}, {0.5f, 0}});
     std::vector<Frame> buffers(2);
     const auto play = [&](f32 first) {

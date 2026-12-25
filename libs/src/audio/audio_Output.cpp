@@ -7,6 +7,7 @@
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
+#include "host/host_Thread.h"
 #include "host/media/host_Sdl.h"
 #include "host/media/host_Sound.h"
 #include "ounce/ounce_SettingKeys.h"
@@ -73,64 +74,80 @@ void Output::Pull(const Device* pDevice, std::span<u8> out) {
     std::fill(out.begin(), out.end(), u8{0});
 }
 
-/// The one before is left, and what waited for it is dropped
-bool Output::OpenDevice(int channelCount) {
+Output::Device* Output::OpenDevice(int channelCount) {
     Device* pDevice = new Device{this};
-    {
-        const host::ScopedLock lock(m_PlayMutex);
-        for (std::atomic<bool>& isFull : m_IsFull) isFull.store(false, std::memory_order_relaxed);
-        m_pDevice = pDevice;
-        m_PlayBlock = 0, m_PlayedBytes = 0;
-        m_ChannelCount = channelCount;
-    }
-    m_FillBlock = m_FillFrames = 0;
     const auto pull = [](void* pUser, std::span<uint8_t> out) {
         const Device* pFrom = static_cast<const Device*>(pUser);
         pFrom->pOutput->Pull(pFrom, out);
     };
     if (host::media::OpenSoundOutput(kSampleRate, channelCount, host::media::SampleFormat::S16, pull, pDevice)) {
         host::Log("audio: output on the default device, %s", GetLayout(channelCount));
-        return true;
+        return pDevice;
     }
     constexpr int kMostLogged = 8;
     if (m_Errors++ < kMostLogged) host::Log("audio: the default device did not open as %s (%s)", GetLayout(channelCount), host::media::GetSdlError());
-    const host::ScopedLock lock(m_PlayMutex);
-    m_pDevice = nullptr;   // (a device that failed may still hold its pointer: it is not freed)
-    return false;
+    return nullptr;   // (a device that failed may still hold its pointer: it is not freed)
 }
 
-void Output::Open() {
-    const host::Settings& settings = host::GetSettings();
-    int channelCount = GetSpeakerCount();
-    if (!m_IsDumpOpened) {
-        m_IsDumpOpened = true;
-        m_ChannelCount = channelCount;
-        if (const char* pPath = settings.Get(setting::AUDIO_DUMP); *pPath != 0 && (m_pDump = std::fopen(pPath, "wb"))) FinishDump();
-    }
-    if (!settings.Get(setting::AUDIO)) return;
-    if (m_pDump) channelCount = m_ChannelCount;
-    bool isOpen = OpenDevice(channelCount);
-    if (!isOpen && channelCount != 2 && !m_pDump) {   // (the file keeps one layout)
-        host::Log("audio: the device took no 5.1: stereo instead");
-        isOpen = OpenDevice(2);
-    }
-    if (!isOpen) {
+void Output::OpenDevices() {
+    m_OpenedChannelCount = m_pDump ? m_ChannelCount : GetSpeakerCount();
+    m_pOpened = OpenDevice(m_OpenedChannelCount);
+    if (m_pOpened || m_OpenedChannelCount == 2 || m_pDump) return;   // (the file keeps one layout)
+    host::Log("audio: the device took no 5.1: stereo instead");
+    m_OpenedChannelCount = 2;
+    m_pOpened = OpenDevice(2);
+}
+
+void Output::OpenAside() {
+    OpenDevices();
+    m_Opening.store(Opening::Ended, std::memory_order_release);
+}
+
+void Output::StartOpening() {
+    m_Opening.store(Opening::Runs, std::memory_order_relaxed);
+    if (!host::ThreadRef::StartMethod<&Output::OpenAside>(this, 0, "audio output")) host::Fatal("audio: the thread that opens the output did not start");
+}
+
+/// The one before is left, and what waited for it is dropped
+void Output::SetDevice(const Device* pDevice, int channelCount) {
+    const host::ScopedLock lock(m_PlayMutex);
+    for (std::atomic<bool>& isFull : m_IsFull) isFull.store(false, std::memory_order_relaxed);
+    m_pDevice = pDevice;
+    m_PlayBlock = 0, m_PlayedBytes = 0;
+    m_ChannelCount = channelCount;
+    m_FillBlock = m_FillFrames = 0;
+}
+
+void Output::TakeOpened() {
+    m_Opening.store(Opening::None, std::memory_order_relaxed);
+    if (!m_pOpened) {
         constexpr s64 kFirstWaitNs = 3000000000, kLongestWaitNs = 60000000000;
         m_RetryWaitNs = m_RetryWaitNs == 0 ? kFirstWaitNs : std::min(m_RetryWaitNs * 2, kLongestWaitNs);
         m_RetryNs = host::NowNs() + m_RetryWaitNs;
         return;
     }
+    SetDevice(m_pOpened, m_OpenedChannelCount);
     m_RetryWaitNs = 0;
     m_OpenedNs = host::NowNs(), m_StalledNs = 0;
     m_FilledCount = m_Peak = 0;
     m_IsReported = false;
 }
 
+void Output::Open() {
+    const host::Settings& settings = host::GetSettings();
+    m_ChannelCount = GetSpeakerCount();
+    if (const char* pPath = settings.Get(setting::AUDIO_DUMP); *pPath != 0 && (m_pDump = std::fopen(pPath, "wb"))) FinishDump();
+    if (!settings.Get(setting::AUDIO)) return;
+    OpenDevices();
+    TakeOpened();
+}
+
 void Output::Reopen() {
     m_StalledNs = 0;
     if (++m_Reopenings > kMostReopenings) return;
     host::Log("audio: the output device took no sound for 1.5 s: opening the default again");
-    Open();
+    SetDevice(nullptr, m_ChannelCount);
+    StartOpening();
 }
 
 void Output::FinishDump() {
@@ -152,7 +169,9 @@ void Output::WriteDump(std::span<const s16> frame) {
 void Output::Play(std::span<const s16> frame) {
     WriteDump(frame);
     if (!m_pDevice) {   // (only this thread sets it)
-        if (m_RetryWaitNs != 0 && host::NowNs() >= m_RetryNs) Open();
+        const Opening opening = m_Opening.load(std::memory_order_acquire);
+        if (opening == Opening::Ended) TakeOpened();   // (this frame has the channels of before)
+        else if (opening == Opening::None && m_RetryWaitNs != 0 && host::NowNs() >= m_RetryNs) StartOpening();
         return;
     }
     for (const s16 sample : frame) m_Peak = std::max(m_Peak, std::abs(int{sample}));

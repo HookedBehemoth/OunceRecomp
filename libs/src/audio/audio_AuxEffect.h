@@ -17,7 +17,10 @@ public:
     AuxEffect(int mix, int channelCount, int sampleCount);
 
     int GetSampleCount() const { return static_cast<int>(m_Send.samples.size()); }
-    // The game's side; how many it was
+    // The game's side, which acts at once: it is the memory that both have
+    void SetGameChannels(int count);
+    void RewindGame() { m_Send.gameAt = m_Return.gameAt = m_Send.behindCount = m_Return.behindCount = 0; }
+    /// How many it was
     int ReadSend(std::span<s32> out);
     int WriteReturn(std::span<const s32> in);
     std::string GetStats() const override;
@@ -31,13 +34,16 @@ private:
     };
 
     void Apply(std::span<Frame> buffers) override;
-    void ApplyDisabled(std::span<Frame> buffers) override;
-    void OnEnabled(bool) override { m_Send.gameAt = m_Return.gameAt = 0; }
-    void OnInputOutput() override;
+    void OnEnabled(bool isNowEnabled) override {
+        if (!isNowEnabled) m_Send.rendererAt = m_Return.rendererAt = 0;
+    }
+    void OnChannels() override;
 
     void Advance(Ring* pRing, int count) const;
+    /// Of a ring: whole frames of all channels
+    int GetUsedCount(int channelCount) const;
 
-    int m_UsedCount = 0;   ///< of each ring: whole frames of all channels
+    int m_UsedCount = 0, m_GameUsedCount = 0;   ///< (the game's is ahead until the update)
     Ring m_Send, m_Return;
 };
 

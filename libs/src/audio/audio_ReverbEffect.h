@@ -19,13 +19,8 @@ public:
 
     ReverbEffect(int mix, int channelCount);
 
-    /// change(parameters)
-    template <typename F>
-    void Change(const F& change) {
-        change(m_Parameters);
-        m_IsChanged = true;
-    }
-    const Parameters& GetParameters() const { return m_Parameters; }
+    void SetParameters(const Parameters& parameters) { m_Parameters = parameters, m_IsChanged = true; }
+    Parameters askedParameters;
 
 private:
     static constexpr int kTaps = 10, kLines = 4;
@@ -36,7 +31,7 @@ private:
 
     void Apply(std::span<Frame> buffers) override;
     void OnEnabled(bool isNowEnabled) override { m_IsNew = isNowEnabled; }
-    void OnInputOutput() override { m_IsNew = true; }
+    void OnChannels() override { m_IsNew = true; }
     void Update();
     void UpdateLate();
 
