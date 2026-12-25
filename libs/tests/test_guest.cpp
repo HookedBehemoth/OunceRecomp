@@ -312,22 +312,41 @@ void TestFixedAddressesFull() {
 // ---- threads, calls, fibers ----
 
 void TestPlacement() {
+    using enum KernelResult;
     constexpr struct {
         int made, idealCore;
         uint64_t mask;
+        KernelResult result;
         int expectedIdeal;
         uint64_t expectedMask;
         int core;
-    } kRows[] = {{-2, -1, 0x2, -1, 0x2, 1},  {-2, 1, 0x6, 1, 0x6, 1},  {-2, -1, 0x3f, -1, 0x3f, 0}, {-2, -1, 0x38, -1, 0x38, 3},
-                 {2, -1, 0x3f, -1, 0x3f, 2}, {2, -3, 0x6, 2, 0x6, 2},  {4, -2, 0x30, 0, 0x1, 0},
+    } kRows[] = {{-2, -1, 0x2, Success, -1, 0x2, 1},
+                 {-2, 1, 0x6, Success, 1, 0x6, 1},
+                 {-2, -1, 0x3f, Success, -1, 0x3f, 0},
+                 {-2, -1, 0x38, Success, -1, 0x38, 3},
+                 {2, -1, 0x3f, Success, -1, 0x3f, 2},
+                 {2, -3, 0x6, Success, 2, 0x6, 2},
+                 // (the default core: the mask is not looked at)
+                 {4, -2, 0x30, Success, 0, 0x1, 0},
+                 {4, -2, 0, Success, 0, 0x1, 0},
+                 {4, -2, 0x80, Success, 0, 0x1, 0},
                  // (refused: what it was made with)
-                 {2, -1, 0, 2, 0x4, 2},      {2, 3, 0x2, 2, 0x4, 2},   {-2, -1, 0x80, 0, 0x1, 0},   {-2, -4, 0x1, 0, 0x1, 0}};
+                 {2, -1, 0, InvalidCombination, 2, 0x4, 2},
+                 {2, -9, 0, InvalidCombination, 2, 0x4, 2},
+                 {2, 3, 0x2, InvalidCombination, 2, 0x4, 2},
+                 {2, -3, 0x2, InvalidCombination, 2, 0x4, 2},
+                 {2, 9, 0x2, InvalidCombination, 2, 0x4, 2},
+                 {2, 1, 0x80, InvalidCoreId, 2, 0x4, 2},
+                 {2, -4, 0x1, InvalidCoreId, 2, 0x4, 2},
+                 {2, 64, 0x1, InvalidCoreId, 2, 0x4, 2}};
     for (const auto& row : kRows) {
         CorePlacement placement(row.made);
         NN_TEST_CHECK(placement.GetMask() == uint64_t{1} << placement.GetIdealCore() && placement.GetIdealCore() == (row.made < 0 ? 0 : row.made));
-        placement.Set(row.idealCore, row.mask);
+        NN_TEST_CHECK(placement.Set(row.idealCore, row.mask) == row.result);
         NN_TEST_CHECK(placement.GetIdealCore() == row.expectedIdeal && placement.GetMask() == row.expectedMask && placement.GetCore() == row.core);
     }
+    CorePlacement none(2);   // (no ideal core to keep)
+    NN_TEST_CHECK(none.Set(-1, 0x3f) == Success && none.Set(-3, 0x3f) == InvalidCombination && none.GetIdealCore() == -1);
 }
 
 /// A thread of the guest that runs a function of the test's

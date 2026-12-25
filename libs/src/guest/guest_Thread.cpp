@@ -282,14 +282,14 @@ int Thread::SetPriority(int priority) {
     return std::exchange(m_Priority, priority);
 }
 
-bool Thread::SetPlacement(int idealCore, uint64_t mask) {
+KernelResult Thread::SetPlacement(int idealCore, uint64_t mask) {
     if (IsTracing()) {
         Log("SetThreadCoreMask %s: ideal %d mask %#llx (was %d, %#llx)", m_Name, idealCore, static_cast<Hex>(mask), m_Placement.GetIdealCore(),
             static_cast<Hex>(m_Placement.GetMask()));
     }
-    if (!m_Placement.Set(idealCore, mask)) return false;
+    const KernelResult result = m_Placement.Set(idealCore, mask);
     if (this == t_pCurrent) t_CorePlacement = m_Placement;
-    return true;
+    return result;
 }
 
 int Thread::AskCurrentCore(ReturnAddress caller) {

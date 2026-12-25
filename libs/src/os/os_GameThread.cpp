@@ -72,7 +72,7 @@ int GetThreadPriority(const ThreadType* pThread) { return Of(pThread).GetPriorit
 int GetThreadCurrentPriority(const ThreadType* pThread) { return GetThreadPriority(pThread); }
 int ChangeThreadPriority(ThreadType* pThread, int priority) { return Of(pThread).SetPriority(priority); }
 void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask) {
-    if (Of(pThread).SetPlacement(idealCore, affinityMask)) return;
+    if (Of(pThread).SetPlacement(idealCore, affinityMask) == guest::KernelResult::Success) return;
     host::Fatal("nn::os::SetThreadCoreMask(%s): ideal core %d with mask %#llx", Of(pThread).GetName(), idealCore, static_cast<unsigned long long>(affinityMask));
 }
 void GetThreadCoreMask(int* pOutIdealCore, u64* pOutAffinityMask, const ThreadType* pThread) {

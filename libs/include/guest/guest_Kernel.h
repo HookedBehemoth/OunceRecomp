@@ -3,23 +3,12 @@
 #include <cstdint>
 
 #include "engine/engine_Boundary.h"
+#include "guest/guest_KernelResult.h"
 #include "guest/guest_Thread.h"
 
 /// The kernel's waits, for the SDK's user-mode locks: Horizon's mutex arbitration, process-wide condition variables and
 /// address arbiter. The words live in the guest's memory and lifted code changes them without the kernel.
 namespace guest {
-
-/// A Horizon result; 0 is success
-enum class KernelResult : uint32_t {
-    Success = 0,
-    OutOfMemory = 0xCA01,
-    InvalidCoreId = 0xE201,
-    InvalidHandle = 0xE401,
-    InvalidCombination = 0xE801,
-    TimedOut = 0xEA01,
-    InvalidEnum = 0xF001,
-    InvalidState = 0xFA01,
-};
 
 /// A mutex word: the holder's handle, bit 30 "has waiters". A thread that loses the race for it sets bit 30 and calls
 /// ArbitrateLock; the holder's ArbitrateUnlock hands the word straight to the best waiter (the lowest priority value, then

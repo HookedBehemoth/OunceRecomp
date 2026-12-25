@@ -3,6 +3,8 @@
 #include <bit>
 #include <cstdint>
 
+#include "guest/guest_KernelResult.h"
+
 namespace guest {
 
 /// The cores the game is told about: the console's number, not the PC's. A Switch 2 application has six, the game's per-core
@@ -25,16 +27,24 @@ public:
     /// A new thread's: its ideal core alone, or the default one
     explicit constexpr CorePlacement(int idealCore) { Set(idealCore, idealCore >= 0 ? uint64_t{1} << idealCore : 0); }
 
-    /// False, and nothing changes: no core or one the program may not use, or an ideal core that the mask leaves out
-    constexpr bool Set(int idealCore, uint64_t mask) {
-        if (idealCore == kSameIdealCore) idealCore = m_IdealCore;
-        if (idealCore == kDefaultIdealCore) idealCore = kDefaultCore, mask = uint64_t{1} << kDefaultCore;
-        if (mask == 0 || (mask & ~kCoreMask) != 0 || idealCore < kNoIdealCore || (idealCore >= 0 && !Has(mask, idealCore))) return false;
+    /// svcSetThreadCoreMask, its checks in the kernel's order. Nothing changes when it is refused: a core that the program may
+    /// not use, no core at all, or an ideal core outside the mask (for kSameIdealCore also when there is none)
+    constexpr KernelResult Set(int idealCore, uint64_t mask) {
+        if (idealCore == kDefaultIdealCore) {
+            idealCore = kDefaultCore, mask = uint64_t{1} << kDefaultCore;   // (whatever mask was given)
+        } else {
+            if ((mask & ~kCoreMask) != 0) return KernelResult::InvalidCoreId;
+            if (mask == 0) return KernelResult::InvalidCombination;
+            if (idealCore < kSameIdealCore || idealCore >= 64) return KernelResult::InvalidCoreId;
+            const bool isNone = idealCore == kNoIdealCore;
+            if (idealCore == kSameIdealCore) idealCore = m_IdealCore;
+            if (!isNone && (idealCore < 0 || !Has(mask, idealCore))) return KernelResult::InvalidCombination;
+        }
         m_IdealCore = idealCore, m_Mask = mask;
         // (the kernel's scheduler moves a thread of several cores about: this one is told one core until it is placed anew)
         if (idealCore >= 0) m_Core = idealCore;
         else if (!Has(mask, m_Core)) m_Core = std::countr_zero(mask);
-        return true;
+        return KernelResult::Success;
     }
     /// -1: none
     constexpr int GetIdealCore() const { return m_IdealCore; }
