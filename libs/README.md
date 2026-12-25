@@ -142,7 +142,7 @@ class game::gfx::WaterFogParam {
 The libraries build with the game (`ounce build`). Their unit tests:
 
 ```sh
-meson setup build/zoo --native-file renderer/meson/clang.ini
+meson setup build/zoo --native-file libs/src/vk/meson/clang.ini
 meson test -C build/zoo --suite libs
 ```
 

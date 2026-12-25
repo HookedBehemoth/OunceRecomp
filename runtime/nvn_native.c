@@ -1,5 +1,5 @@
 /* The native NVN layer's API: the game's NVN calls are answered here, in place of the console's driver. See
-   renderer/api/rx_nvn.h for the design.
+   libs/include/vk/rx_nvn.h for the design.
 
    - Objects with semantics (device, memory pools, buffers, textures, samplers, descriptor pools)
      are implemented as NVN defines them, in place in the game's object memory.
@@ -67,7 +67,7 @@ static void die(const char *fmt, ...) {
     hos_fatal(NULL, "native NVN: %s", b);
 }
 
-/* ---- uploaded pools: their storage read-only while they live (renderer/api/nvn_pool_role.h) ----
+/* ---- uploaded pools: their storage read-only while they live (libs/include/vk/nvn_pool_role.h) ----
    The GPU has its own copy of an uploaded pool, copied at creation and then only at the points named here: a file read
    into the storage (nn_fs.c, nvn_pool_file_read) and the game's flushes. Any other CPU write would reach the storage
    only, so it faults and stops the game, naming the pool and the writer. Slots are never freed (the fault handler reads
@@ -619,7 +619,7 @@ NV(nvnMemoryPoolInitialize,
         char chain[400];
         guest_chain(c, chain, sizeof chain);
         die("a memory pool no role covers (flags %#x size %#llx), made by %s: its maker needs a role "
-            "(games/<game>/patches/pools.c, renderer/api/nvn_pool_role.h)", o->flags, (unsigned long long)o->size, chain);
+            "(games/<game>/patches/pools.c, libs/include/vk/nvn_pool_role.h)", o->flags, (unsigned long long)o->size, chain);
     }
     o->magic = NVN_MAGIC('P', 'O', 'O', 'L');
     if (o->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) {   /* (an address range only: render-target storage) */

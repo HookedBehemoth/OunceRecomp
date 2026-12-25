@@ -1,5 +1,5 @@
 // The direct back end's start: libvulkan, the instance, the device (one graphics and compute queue), and the functions
-// the host calls (renderer/api/vk_api.h, rx_nvn.h).
+// the host calls (libs/include/vk/vk_api.h, rx_nvn.h).
 
 #include <cstdarg>
 #include <cstdio>
@@ -379,7 +379,7 @@ extern "C" int renderer_init(void) {
     return 1;
 }
 
-// ---- the back end's functions the host calls (renderer/api/vk_api.h, rx_nvn.h)
+// ---- the back end's functions the host calls (libs/include/vk/vk_api.h, rx_nvn.h)
 extern "C" {
 int renderer_start(int window) { return hsd::start(window != 0); }
 void renderer_resize(int width, int height) { hsd::present_resize(width, height); }

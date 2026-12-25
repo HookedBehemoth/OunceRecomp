@@ -1,6 +1,6 @@
 # libounce_renderer.a: the direct back end's sources in this folder, with the translator (third_party/eden,
-# third_party/sirit) and zstd's decoder, linked statically into the game's executable. api/ holds what the runtime and
-# the back end share.
+# third_party/sirit) and zstd's decoder, linked statically into the game's executable. libs/include/vk holds what the
+# rest of libs and the runtime call.
 
 # (the generated headers' folder: include_directories('.') puts the build folder before the source folder, so
 # <shaders/...> finds the SPIR-V headers made there, not the checked-in copies. Meson names it relative to the build
@@ -8,7 +8,7 @@
 # objects one build late. The stamp headers' -include below is named the same way)
 vk_inc = include_directories('.')
 gen_dir = fs.relative_to(meson.current_build_dir(), meson.project_build_root())
-gpu_api_inc = include_directories('api')
+gpu_api_inc = include_directories('../../include/vk')
 
 # (the checked-in *_spv.h copies: `meson test` keeps them equal to the sources)
 cmp = find_program('cmp')
@@ -56,7 +56,7 @@ vk_sources = files(
 vk_args = renderer_cpp_args
 vk_deps = [eden_dep, zstd_dep, imgui_dep]
 # (libs' plain values that its commands take: nn/gfx/gfx_FixedState.h)
-libs_value_inc = include_directories('../libs/include')
+libs_value_inc = include_directories('../../include')
 vk_incs = [vk_inc, gpu_api_inc, host_os_inc, headers_inc, libs_value_inc]
 
 # (the shader stamps, each force-included into the one file whose program cache it keys; Meson takes no per-file

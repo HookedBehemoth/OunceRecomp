@@ -250,12 +250,12 @@ impl NvnRawNumbers {
     }
 }
 
-/// libs' `host`: the PC's own code, which has no function of the game's behind it (docs/libs-cpp-plan.md), so the rules
+/// libs' `host` and `vk`: the PC's and the renderer's own code, which has no function of the game's behind it (docs/libs-cpp-plan.md), so the rules
 /// that ask for one (an empty body's citation, a deviation's tag, a label beside a symbol) pass it by, and so do those
 /// that send to a header of nn:: (util_BitUtil.h, os_Atomic.h), as it includes nothing above it
 pub(crate) fn is_host(rel: &str) -> bool {
     let rel = rel.strip_prefix("libs/").unwrap_or(rel);
-    rel.starts_with("include/host/") || rel.starts_with("src/host/")
+    ["include/host/", "src/host/", "include/vk/", "src/vk/"].iter().any(|d| rel.starts_with(d))
 }
 
 /// libs' own rules on libs/include and libs/src (paths relative to libs/)
@@ -295,6 +295,11 @@ fn lint_sources(root: &Path) -> Vec<String> {
     for base in ["include", "src"] {
         for path in walk(&root.join(base), &["h", "hpp", "cpp"]) {
             let rel = rel(&path, root);
+            // (these rules are for code in the place of the game's; the renderer has none, and holds NVN's headers until
+            // the NVN layer is gone: docs/libs-vulkan-plan.md)
+            if rel.starts_with("include/vk/") || rel.starts_with("src/vk/") {
+                continue;
+            }
             let parts: Vec<&str> = rel.split('/').collect();
             let in_gfx_or_nvn = matches!(parts.get(1), Some(&("gfx" | "nvn" | "ounce"))) || parts.starts_with(&["include", "nn", "gfx"]);
             let allowed_std = HEAVY_STD_ALLOWED.iter().find(|(p, _)| *p == rel).map_or(&[][..], |(_, s)| *s);

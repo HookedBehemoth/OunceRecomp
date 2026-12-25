@@ -2,7 +2,7 @@
 
 This page explains how the game loads, caches, moves and frees its asset textures, and how the host and the back end
 follow those events without keeping a CPU copy of any texel. Read it before you change `libs/src/ounce/ounce_Texture*.cpp`,
-`libs/src/agl/agl_TextureData.cpp` or the back end's image lifetime (`renderer/vk_image.cpp`).
+`libs/src/agl/agl_TextureData.cpp` or the back end's image lifetime (`libs/src/vk/vk_image.cpp`).
 
 The game's texture code is agl's `TextureDataMgr`. Its functions carry the prefixes `texdata_`, `texheap_`, `texres_`
 and `gfx_texture_` in `games/oot/labels.txt`. It is libs' code; libs has its types

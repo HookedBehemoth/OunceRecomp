@@ -4,7 +4,7 @@ This page gets you from a dump of a game to a running build, and says where ever
 build.
 
 OunceRecomp lifts a game's AArch64 code to native x86-64 code, implements the console's operating system (Horizon) and
-graphics API (NVN2) in `runtime/`, and runs the game's GPU work on Vulkan with the direct back end in `renderer/`. It
+graphics API (NVN2) in `runtime/`, and runs the game's GPU work on Vulkan with the direct back end in `libs/src/vk/`. It
 runs on Linux, where the renderer is developed on Mesa RADV, and on Windows ([Windows](windows.md)). One program, `ounce`, builds, runs and tests every game
 that has a `games/<game>/game.toml`.
 
@@ -141,7 +141,7 @@ you want. RADV writes the capture to `/tmp`.
 |---|---|
 | `ounce/` | `ounce` itself (`ounce/builder`), the lifter (`ounce/lift`), the window (`ounce/gui`) and the game-free checks (`ounce/tests`) |
 | `runtime/` | Horizon, the NVN2 layer, and the hook points a game's patches fill |
-| `renderer/` | The direct back end ([Renderer docs](direct/README.md)) |
+| `libs/src/vk/` | The direct back end ([Renderer docs](direct/README.md)) |
 | `libs/` | The game's engine renderer code rebuilt as typed C++ ([libs](../libs/README.md), [reference pages](../libs/docs/README.md)) |
 | `hrhost/` | What connects `libs/` to the game: the calls the patches make into it, and its calls back ([the module](graphics/hr-in-process.md)) |
 | `games/<game>/` | A game: its description, its patches, its labels and its smoke tests |

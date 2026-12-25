@@ -60,7 +60,7 @@ fn add(main: &Path, name: &str, base: Option<&str>) {
 /// `meson setup build/zoo` in the checkout at root, with the SDL the builder links: the system's may have no headers
 pub fn zoo_setup(root: &Path) -> Command {
     let mut c = Command::new("meson");
-    c.current_dir(root).args(["setup", "build/zoo", "--native-file", "renderer/meson/clang.ini"]);
+    c.current_dir(root).args(["setup", "build/zoo", "--native-file", "libs/src/vk/meson/clang.ini"]);
     // (the reference checkout of an older commit may not know the option)
     if std::fs::read_to_string(root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
         c.arg(format!("-Dsdl_headers={}", sdl(root).display()));

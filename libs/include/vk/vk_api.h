@@ -1,4 +1,4 @@
-/* The direct back end (renderer/, linked statically into the game executable) and the host: what each gives the other.
+/* The direct back end (libs/src/vk/, linked statically into the game executable) and the host: what each gives the other.
 
    The executable records the game's NVN command buffers (runtime/nvn_native.c) and calls the back end's functions by
    name: the renderer_* below, rx_nvn.h's rx_*, vk_list_api.h's gpu_* and gpu_cmd_api.h's vk::*. The back end calls the host's
@@ -29,7 +29,7 @@ enum { HOS_PROMPT_SWITCH, HOS_PROMPT_XBOX, HOS_PROMPT_PS4, HOS_PROMPT_PS5, HOS_P
 enum { HOS_KEY_MOVE_UP = HOS_SW_N, HOS_KEY_MOVE_DOWN, HOS_KEY_MOVE_LEFT, HOS_KEY_MOVE_RIGHT, HOS_KEY_CAM_UP,
        HOS_KEY_CAM_DOWN, HOS_KEY_CAM_LEFT, HOS_KEY_CAM_RIGHT, HOS_KEY_N };
 
-/* (renderer) the display-list viewer's panel (renderer/vk_overlay.cpp, docs/dlist.md). F9 opens the viewer, which holds the
+/* (renderer) the display-list viewer's panel (libs/src/vk/vk_overlay.cpp, docs/dlist.md). F9 opens the viewer, which holds the
    next whole frame, and closes it. While it is open (renderer_overlay_open) the window's mouse and keys go to the panel:
    x, y the cursor in the window's pixels; button 1 left, 2 middle, 3 right (SDL's numbers), down 1 pressed; wheel:
    notches, away from the player positive; scancode: SDL's (USB HID usage), mod: SDL's modifier bits; text: typed
@@ -48,9 +48,9 @@ void renderer_overlay_event(const RendererOverlayEvent *e);
 
 /* The back end's functions the host calls (besides rx_nvn.h's rx_*, vk_list_api.h's gpu_* and gpu_cmd_api.h's vk::*); the
    host's the back end calls are in host.h */
-/* the device: 1; 0 when Vulkan is not usable (renderer/vk_main.cpp) */
+/* the device: 1; 0 when Vulkan is not usable (libs/src/vk/vk_main.cpp) */
 int renderer_init(void);
-/* the game's --precompile: the device, then the shader pack's programs into the caches (renderer/vk_precompile.cpp) */
+/* the game's --precompile: the device, then the shader pack's programs into the caches (libs/src/vk/vk_precompile.cpp) */
 int renderer_precompile(void);
 /* the presents' target: the window's surface (window 1: host.h's hos_window_*), else an image of its own; 1 when
    started */

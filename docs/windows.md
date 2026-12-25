@@ -50,7 +50,7 @@ and FFmpeg's DLLs.
 - **The guest window.** `libs/src/host/host_Memory.windows.cpp` reserves the 512 GB window and commits what the runtime hands
   out (`os_guest_commit`, from `hos_commit`) or what the game touches first (a fault handler).
 - **The executable and the renderer.** The renderer is a static library of the executable, as on Linux
-  (`renderer/meson.build`, ounce/builder `commands.rs` `renderer`). (Not yet built on Windows.)
+  (`libs/src/vk/meson.build`, ounce/builder `commands.rs` `renderer`). (Not yet built on Windows.)
 - **The link.** lld's COFF driver in the builder's process; the link map names the functions (the labels are ELF-only).
 
 ## Known problems

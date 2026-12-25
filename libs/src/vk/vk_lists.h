@@ -18,7 +18,7 @@ namespace hsd {
 struct List;
 struct DlCap;
 
-/// Internal command kind IDs (1:1 with renderer/api/gpu_cmd_api.h + Call, used for per-list stats and load-time packet replay)
+/// Internal command kind IDs (1:1 with libs/include/vk/gpu_cmd_api.h + Call, used for per-list stats and load-time packet replay)
 enum CmdKind : uint8_t {
     CMD_CALL = 0,
     CMD_SIGNAL_EVENT, CMD_WAIT_EVENT, CMD_BARRIER,

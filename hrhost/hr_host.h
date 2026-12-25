@@ -1,6 +1,6 @@
 /* The translated frame's interface in the game's process (docs/graphics/hr-in-process.md), all of it linked into the game's
    executable: the functions of hrhost/ (C++) that the game's patches (C: games/oot/patches/frame_spine*.c, ...) call, and
-   below them the functions of the game's patches that hrhost/ calls. Plain C with no runtime or renderer/ types. */
+   below them the functions of the game's patches that hrhost/ calls. Plain C with no runtime or libs/src/vk/ types. */
 #ifndef HR_HOST_H
 #define HR_HOST_H
 #include <stdint.h>

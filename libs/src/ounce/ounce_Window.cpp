@@ -39,7 +39,7 @@ int ToRenderer(PanelEvent::Kind kind) {
     return RENDERER_OVL_LEAVE;
 }
 
-/// The display-list viewer's panel (renderer/vk_overlay.cpp, docs/dlist.md)
+/// The display-list viewer's panel (libs/src/vk/vk_overlay.cpp, docs/dlist.md)
 void SendPanel(const PanelEvent& event) {
     RendererOverlayEvent out{};
     out.kind = ToRenderer(event.kind);

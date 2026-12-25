@@ -1,5 +1,5 @@
 /* The direct back end's lists, queues, events and present, which libs' nn::gfx classes call directly (the renderer is
-   linked into the executable). The object layer is renderer/api/rx_nvn.h's rx_nvn_*.
+   linked into the executable). The object layer is libs/include/vk/rx_nvn.h's rx_nvn_*.
 
    A list is begun, filled and ended on one recording thread at a time (game workers, concurrently with other lists),
    held and released from any thread, and submitted from any thread. */
@@ -21,7 +21,7 @@ typedef struct gpu_list_info {
     uint64_t pass_key;    /* GPU_LIST_JOB: the recorder's pass key pointer (docs/direct/jobs.md) */
 } gpu_list_info;
 
-/* Command recording goes through renderer/api/gpu_cmd_api.h's typed entry points directly. */
+/* Command recording goes through libs/include/vk/gpu_cmd_api.h's typed entry points directly. */
 void *gpu_list_begin(const gpu_list_info *info);                         /* recording thread */
 void  gpu_list_call(void *list, void *const *callees, uint32_t n);       /* CallCommands / CopyCommands, in order */
 void  gpu_list_end(void *list);                                           /* complete; valid until released */
@@ -96,7 +96,7 @@ void gpu_texels(uint32_t source, const void *tex, unsigned level, unsigned layer
    key its formats). A layer list's call of a job notes them too */
 int  gpu_pass_known(uint64_t key);
 /* the GPU's time by pass over the next presents
-   (renderer/vk_passtime.h, ounce profile) */
+   (libs/src/vk/vk_passtime.h, ounce profile) */
 void gpu_measure(uint32_t presents);
 void gpu_pass_inline(void *list, uint64_t key);
 

@@ -1,6 +1,6 @@
-/* The direct back end's start on the host's side (renderer/api/vk_api.h): the device, then the presents' target. The
+/* The direct back end's start on the host's side (libs/include/vk/vk_api.h): the device, then the presents' target. The
    host calls the back end's other functions by name (rx_nvn.h, vk_list_api.h, gpu_cmd_api.h), and it calls the host's
-   (renderer/api/host.h). */
+   (libs/include/vk/host.h). */
 #include "hos.h"
 #include "renderer.h"
 #include "vk_api.h"

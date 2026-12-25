@@ -51,7 +51,7 @@ typedef struct { uint32_t flags; } nvn_dev_builder;
 typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 
 /* a memory pool: mem = its storage (0: a virtual pool), gpu = its GPU address, cpu = the pointer nvnMemoryPoolMap returns
-   (renderer/api/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
+   (libs/include/vk/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
    and its class, fixed at its creation. */
 typedef struct { void *dev; uint64_t mem; uint64_t size; uint32_t flags; } nvn_pool_builder;   /* mem: guest address */
 typedef struct {
@@ -111,7 +111,7 @@ int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
 
-/* ---- the back end's (renderer/vk_main.cpp, vk_sync.cpp) ---- */
+/* ---- the back end's (libs/src/vk/vk_main.cpp, vk_sync.cpp) ---- */
 /* (the threaded web build) waits while a render target writeback not in guest memory yet will write [p, p + n): the
    game's memcpy reads the targets it copies with the CPU through this, so fences need not wait for them */
 void rx_wait_writebacks_reading(const void *p, uint64_t n);
@@ -127,7 +127,7 @@ void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, cons
 /* the CPU is about to read memory the GPU may have written: GPU results there go to guest memory now */
 void rx_nvn_invalidate(uint64_t gpu, uint64_t size);
 void rx_nvn_pool_created(uint64_t gpu, uint64_t size);
-/* the memory pools (renderer/vk_memory.cpp, renderer/api/nvn_pool_role.h), not virtual ones:
+/* the memory pools (libs/src/vk/vk_memory.cpp, libs/include/vk/nvn_pool_role.h), not virtual ones:
    - rx_nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
      them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and
      the CPU pointer nvnMemoryPoolMap returns from then on: the storage, a mapped class's Vulkan mapping (seeded from

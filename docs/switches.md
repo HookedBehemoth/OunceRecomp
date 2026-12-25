@@ -92,7 +92,7 @@ branch while off. These are the ones you reach for first:
 | `debug.dump=<present>[+<frames>]` | Saves every pass's targets of the frame after that present as PNGs |
 | `debug.dlist=<present>[+<frames>]`, `@<k>[+<frames>]` | Every NVN command of those frames (`@k`: from k presents after the shots' anchor), with its state and its issuer, into `dlist/<present>.txt`; read with `ounce dlist show\|find\|diff` ([dlist.md](dlist.md)) |
 | `debug.dlist_view=<present>[+<k>][x<n>]`, `debug.dlist_step=<pick>`, `debug.dlist_mute=<list>`, `debug.dlist_hl=<pick>`, `debug.dlist_target=<target>`, `debug.dlist_follow=1`, `debug.dlist_diff=1\|before`, `debug.dlist_show=<scaling>`, `debug.dlist_pixel=<x>,<y>` | The display-list viewer: that frame held and drawn again each present, stepped to a command (showing its target), with draws muted or one highlighted in magenta, under its panel; the panel's view shows a target pinned or the one the step writes, scaled, before the step's command or what it changed, and finds a pixel's last writer; x<n> closes it after n presents; F9 in a window ([dlist.md](dlist.md#the-viewer-renderervk_dlviewcpp)) |
-| `hr.compare=<present>`, `hr.compare_every=<N>` | The frame comparison: the selected pass targets of the frame after that present (and every N presents after it), copied in their own format, hashed (XXH64) and logged (`renderer/vk_fence.h`) |
+| `hr.compare=<present>`, `hr.compare_every=<N>` | The frame comparison: the selected pass targets of the frame after that present (and every N presents after it), copied in their own format, hashed (XXH64) and logged (`libs/src/vk/vk_fence.h`) |
 | `debug.frames=1`, `debug.gputime=1` | `frames.csv`: a row per present, with the GPU's busy and idle time |
 | `debug.marks=1` | GPU breadcrumbs for a lost device: the unfinished draws are logged |
 | `debug.crash=<kind>@<present>` | A crash on purpose at that present, to check the crash report and the verdict: `segv` (a write to an unmapped address), `abort` (abort() with nothing said), `fatal` (a FATAL: error), `threads` (four threads fault at once: one report) |
@@ -113,7 +113,7 @@ The `log.*` settings each turn on one subsystem's log lines (`log.fps`, `log.fs`
 Every line of `ounce_log.txt` (or a test run's `log.txt`) starts with `[hos <seconds> p<present> <thread>]`.
 `log.time=0` leaves out the time and present. A line longer than 4 KB ends in `~`.
 
-- The first line names the build as `<version> (source <hash>)`. The hash is a fingerprint of `runtime/`, `renderer/` and
+- The first line names the build as `<version> (source <hash>)`. The hash is a fingerprint of `runtime/`, `libs/src/vk/` and
   `games/`, so it tells apart two builds of one commit. The lines after it name the settings not at their default.
 - `settings: <key> = <value>, kept in <file>` means the Options screen changed a user setting.
 - `vk: <n> presents, <x> fps` gives the frame rate.

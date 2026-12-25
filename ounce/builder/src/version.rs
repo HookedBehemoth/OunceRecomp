@@ -1,11 +1,11 @@
 //! Which build a game is: the release name (OUNCE_VERSION, a VERSION file, or `git describe` of a checkout)
-//! and a fingerprint of the sources in runtime/, renderer/ and games/ (line endings aside), as the game prints it in its log
+//! and a fingerprint of the sources in runtime/, libs/src/vk/ and games/ (line endings aside), as the game prints it in its log
 //! and the Insert menu.
 
 use sha1::{Digest, Sha1};
 use std::path::Path;
 
-const SOURCES: [&str; 3] = ["runtime", "renderer", "games"];
+const SOURCES: [&str; 3] = ["runtime", "libs", "games"];
 const SOURCE_EXT: [&str; 12] = [".c", ".cc", ".cpp", ".h", ".hpp", ".inc", ".py", ".glsl", ".comp", ".vert", ".frag", ".spv"];
 
 /// OUNCE_VERSION, else the first line of VERSION or version.txt, else `git describe` of a checkout; "unknown"
@@ -99,7 +99,7 @@ mod tests {
     use super::*;
 
     fn tree(root: &Path, eol: &str) {
-        for rel in ["runtime/a.c", "renderer/b.cpp", "games/g/c.c"] {
+        for rel in ["runtime/a.c", "libs/src/vk/b.cpp", "games/g/c.c"] {
             let p = root.join(rel);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, format!("line one{eol}line two{eol}")).unwrap();

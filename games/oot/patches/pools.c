@@ -1,4 +1,4 @@
-/* Pool roles (renderer/api/nvn_pool_role.h, docs/graphics/memory.md): the role of the code that makes each memory pool,
+/* Pool roles (libs/include/vk/nvn_pool_role.h, docs/graphics/memory.md): the role of the code that makes each memory pool,
    declared at OoT's nvnMemoryPoolInitialize sites (22 in the binary) or at the function around them. A pool's class, and
    with it what nvnMemoryPoolMap returns, is fixed when it is made, from its NVN flags and this role; a pool made outside
    every role is fatal. The outermost scope names the role, so a caller's role holds over a generic wrapper's default

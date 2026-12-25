@@ -1,4 +1,4 @@
-/* Direct, typed Vulkan command recording: renderer/api/gpu_cmd_api.h's functions.
+/* Direct, typed Vulkan command recording: libs/include/vk/gpu_cmd_api.h's functions.
    A command of a per-frame list records its Vulkan commands on the calling thread. A load-time list (l->packet) keeps
    typed packets instead, expanded into its callers at gpu_list_call. */
 #include "gpu_cmd_api.h"
@@ -279,7 +279,7 @@ const nvn_tex* kept(const nvn_tex* t) {
 }  // namespace
 }  // namespace hsd
 
-// ---- the commands (renderer/api/gpu_cmd_api.h), one function each ----
+// ---- the commands (libs/include/vk/gpu_cmd_api.h), one function each ----
 
 namespace vk {
 using namespace hsd;

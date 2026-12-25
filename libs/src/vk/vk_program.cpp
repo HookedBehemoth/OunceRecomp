@@ -18,7 +18,7 @@ std::atomic<uint64_t> serials{0};
 std::atomic<int64_t> st_made{0}, st_released{0}, st_freed{0};
 
 /// nvn.shader_dump=<dir>: a stage's code (from its GPU address, up to 64 KiB while mapped) and control section (0x800
-/// bytes) as <code address>.code / .ctl, for renderer/shadertool
+/// bytes) as <code address>.code / .ctl, for libs/src/vk/shadertool
 void dump_stage(const nn::gfx::ShaderStageCode& st) {
     static const char* const dir = setting_str(SET_SHADER_DUMP);
     if (!*dir || !st.codeAddress || !st.pControl) return;

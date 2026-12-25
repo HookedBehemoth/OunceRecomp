@@ -6,7 +6,7 @@
 // caches"):
 // - ounce_renderer_programs.bin: translated variants by code pair (vk_cache_file.h; their interface, constants and driver
 //   binaries' keys, no SPIR-V: a variant whose binaries the driver lacks is translated again). Stamped by the translation's code only
-//   (OUNCE_RENDERER_SHADER_STAMP, renderer/meson/shader_stamp.py: the translator, the compiler and flags that build it,
+//   (OUNCE_RENDERER_SHADER_STAMP, libs/src/vk/meson/shader_stamp.py: the translator, the compiler and flags that build it,
 //   and the regions marked "stamp graphics" and "stamp shared" here, vk_spv_late.*, vk_state.h), the record format
 //   (kDiskFormat), the device's answers and the switches that change the translation; a file of another stamp is made
 //   again. Edits outside the marked regions keep it.

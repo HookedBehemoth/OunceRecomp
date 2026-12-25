@@ -248,7 +248,7 @@ extern "C" {
     B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
-    S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
+    S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (libs/src/vk/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
     S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")
 

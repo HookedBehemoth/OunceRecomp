@@ -10,7 +10,7 @@ void diag_walk_frame(void);
 
 /* the textures and descriptors the game makes, whatever makes them */
 extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta;
-int64_t gpu_texture_registrations(void);   /* (renderer/api/gpu_object_api.h) */
+int64_t gpu_texture_registrations(void);   /* (libs/include/vk/gpu_object_api.h) */
 static void textures_log(double frames) {
     static int64_t last[3];
     const int64_t now[3] = {nvn_texture_inits, nvn_texture_inits_dta, gpu_texture_registrations()};

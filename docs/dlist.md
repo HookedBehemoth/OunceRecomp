@@ -19,12 +19,12 @@ ounce dlist diff oot/hf --ignore ubo,pc    # 1000 against 1001: what is drawn di
 ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 ```
 
-## The capture (renderer/vk_dlist.cpp)
+## The capture (libs/src/vk/vk_dlist.cpp)
 
-- **Where.** The renderer's typed command seam (`renderer/api/gpu_cmd_api.h`). A list begun in the window (from two
+- **Where.** The renderer's typed command seam (`libs/include/vk/gpu_cmd_api.h`). A list begun in the window (from two
   presents before the first frame, since a frame's lists are recorded while the one before is presented) gets a
   `DlCap` (`List::dl`). Each command then keeps a record besides running: the same compact records as load-time
-  packets (`renderer/vk_packet.h`). A packet expanded into a captured list is kept whole (`k`). A job list it calls
+  packets (`libs/src/vk/vk_packet.h`). A packet expanded into a captured list is kept whole (`k`). A job list it calls
   is kept as a call (a nested `l`). Texture objects are copied when named, because the game's objects change later.
 - **Submissions.** Each submission while `present_count()` is in the window holds its lists (`dlist_submit`). The
   uniform blocks they bind are copied at the present after the frame (`read_ubos`), once a frame each (kept once per
@@ -62,7 +62,7 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 
 ## The file
 
-Binary (`renderer/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
+Binary (`libs/src/vk/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
 version (4; the reader takes 1 to 4), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
 Command records are the captured packet records as they are (kinds of `vk_lists.h`, pinned by `static_assert`s
 beside the Rust that reads them); the file's own kinds (`DLF_*`, 96 on) carry the frame, submissions, lists and their
@@ -467,7 +467,7 @@ none held yet:
 - the fluid's block (704 +0x18, +0x250), for some 300 frames after the freeze;
 - `DrawEndViewImages`' point (0 or 1 a frame: the game's own code).
 
-## The viewer (renderer/vk_dlview.cpp)
+## The viewer (libs/src/vk/vk_dlview.cpp)
 
 `debug.dlist_view=<present>[+<k>][x<n>]`, or F9 in a window (the frame three presents on), captures one frame as
 `debug.dlist` does, then holds it: the game's Presentation Thread stays in `present()` and records the frame again
@@ -502,7 +502,7 @@ each present while the game's other threads wait on it. The frame's file is writ
 - **Off** costs one relaxed load a present (`dlview_armed`) and one in `present_run` (`dlview_frozen`); the capture
   costs what `debug.dlist` does, for one frame. Closing the viewer frees the view's images and copies.
 
-### The panel (renderer/vk_overlay.cpp)
+### The panel (libs/src/vk/vk_overlay.cpp)
 
 While the viewer holds its frame, a Dear ImGui panel (`third_party/imgui`, 1.93.1) is drawn over the left of each
 present: into the swapchain image after the blit (the swapchain gets `COLOR_ATTACHMENT` usage where the surface allows

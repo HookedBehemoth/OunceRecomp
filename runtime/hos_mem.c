@@ -468,7 +468,7 @@ HLE(_ZN2nn2os15QueryMemoryInfoEPNS0_10MemoryInfoE) {
 /* nn::os::SetDyingMessageRegion(unsigned long, unsigned long) -> Result */
 HLE(_ZN2nn2os21SetDyingMessageRegionEmm) { RET(0); }
 
-/* The ledger's owners in MB into out, and the figures of the guest's memory (renderer/api/host.h). */
+/* The ledger's owners in MB into out, and the figures of the guest's memory (libs/include/vk/host.h). */
 size_t hos_mem_ledger(char *out, size_t cap, hos_mem_figures *f) {
     static const char *const names[HL_N] = {"nvn recordings", "nvn command memory", "video pictures"};
     size_t k = 0;

@@ -2,7 +2,7 @@
 // handed to the sink, if there is one.
 
 #define XXH_INLINE_ALL
-#include "../third_party/zstd/lib/common/xxhash.h"   // (XXH64: the tree's only xxHash is zstd's copy, built without XXH3)
+#include "../../../third_party/zstd/lib/common/xxhash.h"   // (XXH64: the tree's only xxHash is zstd's copy, built without XXH3)
 
 #include <algorithm>
 #include <atomic>

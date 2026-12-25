@@ -21,7 +21,7 @@ ounce run oot
   the settings) and the image's names (`image_symbols.h`) directly, as the one executable they are linked into.
 - **What libs needs:** what libs asks of the game, `hrhost/spine_system.cpp` answers. A function without a body is a link
   error.
-- **`hr.compare`, `hr.compare_every`** read and hash the frame's targets in the renderer (`renderer/vk_fence.cpp`) and log
+- **`hr.compare`, `hr.compare_every`** read and hash the frame's targets in the renderer (`libs/src/vk/vk_fence.cpp`) and log
   them.
 - **Debug symbols:** the archives are built with `-g`; the executable keeps them.
 

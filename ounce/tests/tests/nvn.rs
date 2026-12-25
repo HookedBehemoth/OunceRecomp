@@ -4,7 +4,7 @@
 use ounce_tests::*;
 use std::path::PathBuf;
 
-/// The direct typed Vulkan commands (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): per-frame lists
+/// The direct typed Vulkan commands (libs/include/vk/gpu_cmd_api.h + libs/src/vk/vk_cmd_api.cpp): per-frame lists
 /// execute directly without packet buffering, load-time packets replay faithfully, and a null list is a bad op.
 #[test]
 fn gpu_cmd_api() {
@@ -13,9 +13,9 @@ fn gpu_cmd_api() {
     let exe = compile(
         &cxx,
         &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("renderer"), &inc("renderer/api"), &inc("libs/include"), &inc("libs/include/host"), &inc("third_party/headers"),
+          &inc("libs/src/vk"), &inc("libs/include/vk"), &inc("libs/include"), &inc("libs/include/host"), &inc("third_party/headers"),
           fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
-          path("renderer/vk_cmd_api.cpp").to_str().unwrap()],
+          path("libs/src/vk/vk_cmd_api.cpp").to_str().unwrap()],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));
@@ -29,7 +29,7 @@ fn ounce_object(t: &Tmp, rel: &str) -> String {
     compile(
         &cxx(),
         &["-c", "-std=c++20", "-O2", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("libs/include"), &inc("renderer/api"), &inc("runtime"), &inc("libs/include/host"), src.to_str().unwrap()],
+          &inc("libs/include"), &inc("libs/include/vk"), &inc("runtime"), &inc("libs/include/host"), src.to_str().unwrap()],
         &obj,
     );
     obj.display().to_string()
@@ -44,14 +44,14 @@ fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: 
     compile(compiler, &args, &t.join("fixture"))
 }
 
-/// The block-linear to linear copy (renderer/api/rx_nvn.h, libs/src/ounce/ounce_NvnLayout.cpp; fixtures/nvn_deswizzle_test.c).
+/// The block-linear to linear copy (libs/include/vk/rx_nvn.h, libs/src/ounce/ounce_NvnLayout.cpp; fixtures/nvn_deswizzle_test.c).
 #[test]
 fn deswizzle() {
     let t = Tmp::new("deswizzle");
     let layout = ounce_object(&t, "libs/src/ounce/ounce_NvnLayout.cpp");
     let exe = compile(
         &cc(),
-        &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime"), &inc("renderer/api"), "-Wno-unused-parameter",
+        &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime"), &inc("libs/include/vk"), "-Wno-unused-parameter",
           "-Wno-sign-compare", fixture_path("nvn_deswizzle_test.c").to_str().unwrap(), &layout],
         &t.join("fixture"),
     );
@@ -77,14 +77,14 @@ fn null_pool() {
     run(&mut clean(&exe));
 }
 
-/// The memory pools' class decision table (renderer/api/nvn_pool_role.h nvn_pool_classify): the flags x role combinations
+/// The memory pools' class decision table (libs/include/vk/nvn_pool_role.h nvn_pool_classify): the flags x role combinations
 /// OoT makes, each to its class, the ones no rule covers to none (fatal), and every one of the 2048 flags words
 /// under every role against the rules written out apart (fixtures/nvn_pool_class_test.c).
 #[test]
 fn pool_classes() {
     let t = Tmp::new("nvn-pool-class");
     let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_pool_class_test.c"),
-                    &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-const-variable", &inc("renderer/api")], &[]);
+                    &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-const-variable", &inc("libs/include/vk")], &[]);
     run(&mut clean(&exe));
 }
 
@@ -152,7 +152,7 @@ fn guest_ranges() {
     .join("\n");
     let t = Tmp::new("nvn-guest-ranges");
     let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_guest_ranges_test.c").replace("@PIECES@", &pieces),
-                    &["-std=gnu11", "-O1", "-fno-strict-aliasing", &inc("renderer/api"), &inc("runtime")], &[]);
+                    &["-std=gnu11", "-O1", "-fno-strict-aliasing", &inc("libs/include/vk"), &inc("runtime")], &[]);
     run(&mut clean(&exe));
 }
 

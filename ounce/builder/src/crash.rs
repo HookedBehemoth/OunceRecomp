@@ -3,7 +3,7 @@
 //! its guest registers and x29 chain), one report at a time. After the run ounce writes them into the run folder's
 //! crash.txt:
 //! - host frames through llvm-symbolizer: function, then file:line (paths from the checkout's root: libs/, runtime/,
-//!   renderer/ ...), inlined frames under the frame they are inlined into; the report's own frames left out;
+//!   libs/src/vk/ ...), inlined frames under the frame they are inlined into; the report's own frames left out;
 //! - guest addresses (the lr chain, code pointers in registers) as the lifted function holding them (the executable's
 //!   f_<address> symbols), its label and note from games/<game>/labels.txt, and whether a patch replaces it
 //!   (PATCH_FUNC in games/<game>/patches);

@@ -1484,10 +1484,12 @@ pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir:
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
     let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
     let dirs: Vec<PathBuf> = folders.iter().map(|f| root.join(f)).collect();
+    // (the renderer makes and calls no object of the game's)
+    let renderer = root.join("libs/src/vk");
     let mut units: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for e in v.as_array().into_iter().flatten() {
         let Ok(f) = entry_file(e).canonicalize() else { continue };
-        if f.extension().is_none_or(|x| x != "cpp") || !dirs.iter().any(|d| f.starts_with(d)) || units.iter().any(|u| u.0 == f) {
+        if f.extension().is_none_or(|x| x != "cpp") || !dirs.iter().any(|d| f.starts_with(d)) || f.starts_with(&renderer) || units.iter().any(|u| u.0 == f) {
             continue;
         }
         let args = entry_args(e, &f);

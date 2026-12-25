@@ -2,7 +2,7 @@
 // Vulkan function: hr links it too). vk_barrier.cpp records them.
 #include "vk_barrier.h"
 
-#include "api/nvn_api.h"
+#include "nvn_api.h"
 
 namespace hsd {
 namespace {

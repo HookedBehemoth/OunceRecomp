@@ -1,4 +1,4 @@
-// The engine's programs (renderer/api/gpu_object_api.h): the stages' code as its maker gave it, and what the translators
+// The engine's programs (libs/include/vk/gpu_object_api.h): the stages' code as its maker gave it, and what the translators
 // keep of them (vk_shader.cpp's and vk_compute.cpp's slots).
 //
 // A program is counted. Its owner holds it until ReleaseProgram; so does each list state that has it bound, each

@@ -14,7 +14,7 @@ namespace nn::gfx {
 /// Called before each command recorded and each list called (a twin's child refuses them: hrhost/twin.cpp); null: nothing
 extern void (*g_pBeforeCommand)();
 
-/// Records the renderer's lists: each command is a call of the renderer's (renderer/api/gpu_cmd_api.h), which records it in
+/// Records the renderer's lists: each command is a call of the renderer's (libs/include/vk/gpu_cmd_api.h), which records it in
 /// Vulkan as it comes. What it is lies in the room the engine's classes have for an NVN command buffer
 class CommandBuffer {
 public:

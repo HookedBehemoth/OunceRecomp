@@ -7,13 +7,13 @@ each function (`re callers`).
 ## Now
 
 libs has four classes over the renderer's timelines ([gfx_Queue.h](../../libs/include/nn/gfx/gfx_Queue.h),
-[gfx_Window.h](../../libs/include/nn/gfx/gfx_Window.h); the renderer's side is `renderer/api/vk_list_api.h`):
+[gfx_Window.h](../../libs/include/nn/gfx/gfx_Window.h); the renderer's side is `libs/include/vk/vk_list_api.h`):
 
 - **`Queue`:** runs lists in order. Nothing is held back until a flush, so there is none.
 - **`Sync`:** a number, the point a queue had reached. One never set is not waited for.
 - **`Event`:** its value is in the object. A list's signal and wait name the event, not an address.
 - **`Window`:** says which texture is next, and gives the host the crop, the interval and the present
-  (`renderer/api/hos_window.h`, `runtime/nn_vi.c`). `AcquireTexture` itself waits for the display.
+  (`libs/include/vk/hos_window.h`, `runtime/nn_vi.c`). `AcquireTexture` itself waits for the display.
 
 `DisplayFrame::SubmitPresent` calls the driver queues itself. The delegate the game had for it is a flag now, set once agl's
 systems are up (`DisplayFrame::hasDriverQueues`). The renderer has no use for a layer renderer's `commandSize`, but

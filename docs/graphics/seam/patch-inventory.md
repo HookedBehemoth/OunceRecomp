@@ -3,7 +3,7 @@
 The files in `games/oot/patches`, judged by whether they can go now that libs draws the frame. "Our code" is libs; it always
 runs. Read at `19d256074` (2026-12-03) and rechecked against the patches at the trim; nothing was run or built.
 
-**What stays.** The NVN side (`runtime/nvn_*.c`, `renderer/`). Texture loading and memory pools feed that side, so
+**What stays.** The NVN side (`runtime/nvn_*.c`, `libs/src/vk/`). Texture loading and memory pools feed that side, so
 they stay too, even though they are game patches.
 
 **Done.** The patches that only served the game's own frame, the mirror draw, the off switch and the check are deleted
@@ -53,7 +53,7 @@ not a drawing pass.
 | `frame_spine.c`, 0x80083960 | Logs whether `job_scheduler_virtual` runs | **Drop** once it is proven never called ([frame-spine](frame-spine.md): never called in two scenes) |
 | `runtime/texwatch.c` (no patch) | Finds CPU writes to textures | **Keep**: each such writer hands its bytes over (`ounce::HandOverWrittenStorage`) |
 
-`renderer/vk_fence.*` stays for `hr.compare`, which hashes and logs targets for the frozen-scene comparison.
+`libs/src/vk/vk_fence.*` stays for `hr.compare`, which hashes and logs targets for the frozen-scene comparison.
 
 ## What reading cannot prove
 

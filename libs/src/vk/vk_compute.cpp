@@ -290,7 +290,7 @@ std::mutex slots_mu;   // (a slot made)
 constexpr uint64_t kDiskMagic = 0x3243445348ull;   // ('HSDC2')
 constexpr uint64_t kDiskVersion = 4;   // (the record's layout, disk_save: a change to it changes this)
 CacheFile disk;
-/// The cache's stamp: the compute translation's code (OUNCE_RENDERER_COMPUTE_STAMP, renderer/meson/shader_stamp.py: the
+/// The cache's stamp: the compute translation's code (OUNCE_RENDERER_COMPUTE_STAMP, libs/src/vk/meson/shader_stamp.py: the
 /// regions marked "stamp compute" here and "stamp shared" in vk_shader.cpp, the translator and the compiler and flags
 /// that build it), the record format (kDiskVersion), the device (parts::device_stamp, the loop cap among it), and the
 /// matrix multiplies' form

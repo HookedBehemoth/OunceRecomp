@@ -1,4 +1,4 @@
-// The direct back end's shared state (renderer/, linked into the game's executable; docs/direct-backend-plan.md).
+// The direct back end's shared state (libs/src/vk/, linked into the game's executable; docs/direct-backend-plan.md).
 // Linux and RADV only.
 // Vulkan is loaded from libvulkan.so.1 at start (VK_NO_PROTOTYPES, ounce/builder): the functions below, global, instance
 // and device level.
@@ -206,7 +206,7 @@ void present_run(const nvn_tex& t, const int crop[4]);
 bool shots_anchor_seen();   // (the shots' anchor was reached: gpu_shots_anchor)
 uint64_t present_count();   // (presents the host asked for so far: the frame number)
 
-// ---- vk_memory.cpp: the memory pools' Vulkan backing by class (renderer/api/nvn_pool_role.h, docs/graphics/memory.md) ----
+// ---- vk_memory.cpp: the memory pools' Vulkan backing by class (libs/include/vk/nvn_pool_role.h, docs/graphics/memory.md) ----
 /// What a list's command does with a pool range it binds or names (a write use of an uploaded pool is fatal)
 enum MemUse : uint8_t {
     MU_UNIFORM, MU_VERTEX, MU_INDEX, MU_INDIRECT, MU_STORAGE, MU_STORAGE_WRITTEN, MU_COPY_SRC, MU_COPY_DST, MU_FILL, MU_TEXELS, MU_CONDITION,

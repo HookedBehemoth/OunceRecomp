@@ -1,4 +1,4 @@
-// NVN texture formats (renderer/api/nvn_api.h) as Vulkan formats. An ASTC format is the texture store's BC7 for it
+// NVN texture formats (libs/include/vk/nvn_api.h) as Vulkan formats. An ASTC format is the texture store's BC7 for it
 // (ounce/tex/src/plan.rs astc_target; sRGB for sRGB), for a texture the game loads and one it makes alike, so copies
 // between them fit texel for texel.
 #include "vk_image.h"

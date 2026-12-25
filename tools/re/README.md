@@ -27,7 +27,7 @@ The lifter's view (function bodies, jump tables, PLT, symbols) comes from `ounce
 
 `fn`'s header gives the function's argument count: the registers x0-x7 it reads before it writes them. At each `bl`,
 `blr` and tail `b`, the listing shows the arguments the callee takes, with the values it tracked in address order
-(args.py): the parameters of the NVN proc's typedef in `renderer/api/nvn_api.h` or of the SDK symbol's demangled
+(args.py): the parameters of the NVN proc's typedef in `libs/include/vk/nvn_api.h` or of the SDK symbol's demangled
 signature, else the registers set since the previous call.
 
 Calls through the game's proc tables show the proc's name: `; nvn...` on the `blr` in `fn`, `nvn... [proc]` in `tree`

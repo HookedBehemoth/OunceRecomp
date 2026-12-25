@@ -1,5 +1,5 @@
 // The window: each present blits the NVN window texture, with the host's crop, into the swapchain's next image
-// (letterboxed by renderer/api/vk_present_rect.h); with no window (headless) into an image of its own. The host's call
+// (letterboxed by libs/include/vk/vk_present_rect.h); with no window (headless) into an image of its own. The host's call
 // is noted and its GPU work runs in its queue's order (vk_sync.cpp): after every submission handed to that queue before
 // it. Every 600 presents: the frame time and the counts of the other parts, one log line each.
 #include <algorithm>

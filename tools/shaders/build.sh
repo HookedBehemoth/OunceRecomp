@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the shader tools into work/shaders/: spvlate (the back end's register-pressure pass as a command:
-# renderer/vk_spv_late.cpp) and, from the renderer build's translator libraries (work/renderer: libdx_eden.a, libdx_sirit.a),
+# libs/src/vk/vk_spv_late.cpp) and, from the renderer build's translator libraries (work/renderer: libdx_eden.a, libdx_sirit.a),
 # meshtool (one stage through the translator fork, offline) and cbufreads (the constant-buffer words a stage reads).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

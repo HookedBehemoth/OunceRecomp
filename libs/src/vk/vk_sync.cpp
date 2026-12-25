@@ -801,7 +801,7 @@ void sync_stats(char* out, size_t cap, double frames) {
 
 using namespace hsd;
 
-// ---- the queues, fences and events as libs calls them (renderer/api/vk_list_api.h)
+// ---- the queues, fences and events as libs calls them (libs/include/vk/vk_list_api.h)
 extern "C" {
 gpu_queue* gpu_queue_create(void) {
     auto* q = new gpu_queue;

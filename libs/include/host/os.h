@@ -1,4 +1,4 @@
-/* libs' host for the C that is left (runtime/, games/oot/patches, renderer/): the PC's threads, files, clocks,
+/* libs' host for the C that is left (runtime/, games/oot/patches, libs/src/vk/): the PC's threads, files, clocks,
    memory, the log, the window, pads and sound, each a call of the C++ in host/host_*.h, which says what it does. A declaration goes when its last
    caller is C++; new code takes the C++.
 

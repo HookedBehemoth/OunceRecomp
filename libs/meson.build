@@ -17,7 +17,7 @@ nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DND
 subdir('settings')
 nn_inc = include_directories('include', '.')
 # (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
-renderer_api_inc = include_directories('../renderer/api', is_system: true)
+renderer_api_inc = include_directories('../libs/include/vk', is_system: true)
 
 nn_sources = files(
     'src/util/util_Arithmetic.cpp',
@@ -519,7 +519,7 @@ nn_cov_lib = static_library('nn_cov', nn_sources,
   pic: true,
   build_by_default: false)
 
-ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
+ounce_inc = include_directories('include', '../libs/include/vk', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
 ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
   '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']

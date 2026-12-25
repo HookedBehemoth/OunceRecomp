@@ -2,7 +2,7 @@
 
 896 shapes in 779 model files hold their geometry as meshlets. The game draws them with the task and mesh programs of
 `model_meshlet_taskmesh_override`, and so does the renderer: the task stage runs as a compute step, the mesh stage
-natively (`renderer/vk_task.h` says why and how). The blob's format is documented in the deleted old renderer's
+natively (`libs/src/vk/vk_task.h` says why and how). The blob's format is documented in the deleted old renderer's
 `hr/meshlet.h` (`git show 526ab61ce:hr/meshlet.h`), which decoded LOD 0 on the CPU.
 
 Facts the stages show (C = read in the stage IR; I = inferred):

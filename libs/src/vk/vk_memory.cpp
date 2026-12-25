@@ -1,4 +1,4 @@
-// The memory pools' Vulkan backing (docs/graphics/memory.md, renderer/api/nvn_pool_role.h).
+// The memory pools' Vulkan backing (docs/graphics/memory.md, libs/include/vk/nvn_pool_role.h).
 //
 // A pool's class is fixed when it is made, from its NVN flags and the role its maker declares (nvn_pool_classify); so is
 // the CPU pointer nvnMemoryPoolMap returns:

@@ -1,4 +1,4 @@
-// The host's upscale (gpu_upscale, renderer/api/vk_list_api.h): one compute dispatch recorded into a list where the game's
+// The host's upscale (gpu_upscale, libs/include/vk/vk_list_api.h): one compute dispatch recorded into a list where the game's
 // own upscaler would run, with the filter as a parameter (shaders/upscale.comp). It reads the source through the pools'
 // sampled 2D entry and writes the output through their storage 2D entry, so the game's texture and image ids are all it
 // needs. Its rendering is ended first; the colour's writes (a rendering's attachments or a dispatch) are made visible to

@@ -28,7 +28,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 # (work/renderer/libs: the settings classes' headers, which the build that tables() runs makes)
-INCLUDES = ["libs/include", "work/renderer/libs", "renderer/api", "runtime", "libs/include/host", "third_party/a64-kit/rt"]
+INCLUDES = ["libs/include", "work/renderer/libs", "libs/include/vk", "runtime", "libs/include/host", "third_party/a64-kit/rt"]
 FLAGS = ["-std=c++20", "-fno-exceptions", "-fno-rtti", "-O0", "-w", "-ferror-limit=0",
          # (every type the headers declare, used or not, each class whole)
          "-g", "-fno-eliminate-unused-debug-types", "-fstandalone-debug",
