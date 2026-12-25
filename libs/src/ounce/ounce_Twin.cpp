@@ -60,6 +60,7 @@ constexpr HostFieldOf kHostFields[] = {
 bool RunsAsItIs(const char* pName) {
     if (std::strcmp(pName, "nvnBufferInitialize") == 0 || std::strcmp(pName, "nvnBufferFinalize") == 0) return true;
     if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
+    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0) return false;   // (gone: what is left of them AnswerForPool gives)
     static const char* const kParts[] = {"Builder", "Get", "Is", "nvnTextureView"};
     for (const char* pPart : kParts)
         if (std::strstr(pName, pPart)) return true;
