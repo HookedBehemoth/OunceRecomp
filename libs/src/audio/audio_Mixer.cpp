@@ -107,7 +107,7 @@ void Mixer::UpdateIfLate(s64 nowNs) {
     if (m_Changes.empty() || nowNs - m_LastUpdateNs <= kLateNs) return;
     const s64 last = m_LastUpdateNs;
     Update(nowNs);
-    m_LastUpdateNs = last;   // (not the game's)
+    m_LastUpdateNs = last;   // (the time of the last update that was asked for)
 }
 
 void Mixer::SetSink(int mix, std::span<const s8> inputs) {

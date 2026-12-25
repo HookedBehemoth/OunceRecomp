@@ -100,6 +100,6 @@ u32 RequestUpdateAudioRenderer(AudioRendererHandle, const AudioRendererConfig*) 
     return 0;
 }
 s64 GetAudioRendererElapsedFrameCount(const AudioRendererConfig*) { return s_Renderer.GetFrameCount(); }
-f32 GetAudioRendererVoiceDropParameter(AudioRendererHandle) { return 1; }
+f32 GetAudioRendererVoiceDropParameter(AudioRendererHandle) { return 1; }   // DEVIATION(audio-voice-drop)
 
 }  // namespace nn::audio

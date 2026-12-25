@@ -1,4 +1,7 @@
 id	kind	game	what	why
+audio-input-statistics	platform	nn::audio::GetInputStreamStatistics (the SDK)	all 0: no sample is counted as lost	the host has no such count of its microphone; samples that a slow reader misses are dropped
+audio-output-volume	platform	nn::audio::GetAudioDeviceOutputVolume (the SDK)	1, whatever the device	the PC's volume is the player's, applied after the program
+audio-voice-drop	platform	nn::audio::GetAudioRendererVoiceDropParameter (the SDK)	1, as nothing is set	the host never drops a voice, so the parameter has no use
 fs-priority-ignored	platform	nn::fs::SetPriorityOnCurrentThread (the SDK; libs/src/fs/fs_Priority.cpp)	the call does nothing: every file read has the one priority	the host reads the RomFS from its own disk, with no priorities to set
 vi-refresh-rate	platform	nn::vi::QueryDisplayCurrentRefreshRate (frame_global_step's: the SDK; libs/src/vi/vi_Display.cpp)	success, the rate (+0x22c) and the flag (+0x230) left as they were	the host paces the presents itself (libs/src/ounce/ounce_Presents.cpp): there is no display rate to report
 foliage-weak-defaults	weak-default	what gsys foliage asks the game: wm_global_param, game_data_bool, the wind source's slot 41	weak bodies (the value as given, key 0, no value, flag false, the source's own wind) that run only where hrhost defines nothing: the unit tests	hrhost/spine_foliage.cpp defines the strong ones the game runs; the weak check of the static link finds none of these linked

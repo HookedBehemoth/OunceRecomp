@@ -348,7 +348,6 @@ s32 GetInputStreamState(const InputStreamType* pStream) {
 }
 s32 GetInputStreamFilledFrameCount(const InputStreamType* pStream) { return s_Inputs.GetFilledCount(pStream); }
 s32 ReadInputStream(InputStreamType* pStream, u8* pOut, s32 frameCount) { return s_Inputs.Read(pStream, pOut, frameCount); }
-/// Nothing was lost
-InputStreamStatistics GetInputStreamStatistics(InputStreamType*, bool) { return {}; }
+InputStreamStatistics GetInputStreamStatistics(InputStreamType*, bool) { return {}; }   // DEVIATION(audio-input-statistics)
 
 }  // namespace nn::audio

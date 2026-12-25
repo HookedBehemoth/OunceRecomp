@@ -7,7 +7,7 @@
 /// The output: one device, the PC's default, with the channels that the game mixes for
 namespace nn::audio {
 
-/// 6 for 5.1, else 2 (audio_output)
+/// 6 for 5.1, else 2 (the audio_output setting)
 GUEST_REPLACE_SDK() s32 GetActiveAudioDeviceChannelCountForOutput();
 GUEST_REPLACE_SDK() void GetActiveAudioOutputDeviceName(AudioDeviceName* pOut);
 GUEST_REPLACE_SDK() s32 ListAudioOutputDeviceName(AudioDeviceName* pOut, s32 count);

@@ -32,6 +32,6 @@ s32 ListAudioOutputDeviceName(AudioDeviceName* pOut, s32 count) {
     return 1;
 }
 u32 AcquireAudioOutputDeviceNotification(os::SystemEvent* pEvent) { return os::CreateSystemEvent(&pEvent->base, os::EventClearMode_AutoClear, true); }
-f32 GetAudioDeviceOutputVolume(const AudioDeviceName*) { return 1; }
+f32 GetAudioDeviceOutputVolume(const AudioDeviceName*) { return 1; }   // DEVIATION(audio-output-volume)
 
 }  // namespace nn::audio
