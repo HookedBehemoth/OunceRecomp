@@ -10,6 +10,10 @@ struct NvnTextureObject;
 
 namespace nn::gfx {
 
+/// Called before each call of a queue, a sync, an event or a window that reaches the renderer or the host (a twin's child
+/// refuses them: hrhost/twin.cpp); null: nothing
+extern void (*g_pBeforeSubmission)();
+
 /// The renderer's queue
 struct NativeQueue;
 

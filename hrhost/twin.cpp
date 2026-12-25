@@ -7,6 +7,7 @@
 #include "../renderer/api/settings.h"
 #include "hos_guest.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Queue.h"
 
 extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
@@ -77,6 +78,7 @@ int RefuseProc(HosProc* p, GuestContext*) {
 void ChildStart() {
     hos_proc_hook = RefuseProc;
     nn::gfx::g_pBeforeCommand = [] { twin::RefuseGpu("it records a command"); };
+    nn::gfx::g_pBeforeSubmission = [] { twin::RefuseGpu("it submits, waits, signals or presents"); };
 }
 
 /// debug.twin: the labels (a trailing * a prefix) and the samples per function

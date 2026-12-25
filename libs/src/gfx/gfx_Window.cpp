@@ -12,6 +12,7 @@ Window::Window(s32 textureCount, NvnTextureObject* const* ppTextures) : m_Textur
 }
 
 s32 Window::AcquireTexture() {
+    if (__builtin_expect(g_pBeforeSubmission != nullptr, 0)) g_pBeforeSubmission();
     const s32 texture = static_cast<s32>(m_AcquireCount++ % static_cast<u32>(m_ActiveCount));
     hos_window_acquire(m_ActiveCount);
     return texture;
@@ -35,6 +36,9 @@ void Window::SetCrop(s32 x, s32 y, s32 width, s32 height) {
     m_Crop[3] = height;
 }
 
-void Window::SetPresentInterval(s32 vsyncs) { hos_window_interval(vsyncs); }
+void Window::SetPresentInterval(s32 vsyncs) {
+    if (__builtin_expect(g_pBeforeSubmission != nullptr, 0)) g_pBeforeSubmission();
+    hos_window_interval(vsyncs);
+}
 
 }  // namespace nn::gfx
