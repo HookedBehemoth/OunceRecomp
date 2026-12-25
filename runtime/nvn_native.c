@@ -95,7 +95,7 @@ static int upool_fault(const os_fault *f) {
         HosThread *th = hos_self();
         hos_log("nvn: FATAL: a CPU write to %#llx in uploaded pool %#llx+%#llx (flags %#x, role %s by %s), storage %#llx, "
                 "by %s at host pc exe+%#llx: the GPU's copy would not see it. Upload the range at that site, or give the "
-                "pool's maker another role (games/<game>/patches/pools.c)", (unsigned long long)f->addr,
+                "pool's maker another role (nn::gfx::PoolMaker)", (unsigned long long)f->addr,
                 (unsigned long long)u->gpu, (unsigned long long)(u->hi - u->lo), u->flags, nvn_pool_role_names[u->role],
                 u->by ? u->by : "?", (unsigned long long)u->lo, th ? hos_thread_name(th) : "?",
                 (unsigned long long)(f->pc - os_exe_base()));
@@ -176,31 +176,6 @@ static os_mutex vbase_lock = OS_MUTEX_INIT;
    for their bookkeeping and the slots can be as large as the targets need */
 uint64_t nvn_virtual_pool_tail(void) { return 2ull << 30; }
 
-/* ---- pool roles (nvn_pool_role.h): the scopes game patches declare around the functions that make pools ---- */
-enum { ROLE_DEPTH = 8 };
-static _Thread_local struct {
-    int depth;
-    struct { int role; const char *by; } at[ROLE_DEPTH];
-} tl_role;
-void nvn_pool_role_begin(int role, const char *by) {
-    if (tl_role.depth >= ROLE_DEPTH) die("pool roles nested more than %d deep (%s)", ROLE_DEPTH, by ? by : "?");
-    tl_role.at[tl_role.depth].role = role, tl_role.at[tl_role.depth].by = by;
-    tl_role.depth++;
-}
-void nvn_pool_role_end(void) {
-    if (tl_role.depth <= 0) die("a pool role scope ended that did not begin");
-    tl_role.depth--;
-}
-/* The role of a pool made now: the heap's own when the innermost scope is the heap's (a heap pool is classified from its
-   flags whatever the allocation that grew it), else the outermost scope's (a caller's role holds over a wrapper's) */
-static int role_now(const char **by) {
-    *by = NULL;
-    if (!tl_role.depth) return NVN_POOL_ROLE_NONE;
-    const int top = tl_role.depth - 1;
-    const int i = tl_role.at[top].role == NVN_POOL_ROLE_HEAP ? top : 0;
-    *by = tl_role.at[i].by;
-    return tl_role.at[i].role;
-}
 /* the guest's call chain (the log lines that name a caller), by frame pointers: "lr < caller < ..." */
 static void guest_chain(Ctx *c, char *b, size_t cap) {
     uint64_t lr = c->x[30], fp = c->x[29];
@@ -606,26 +581,28 @@ NV(nvnMemoryPoolBuilderSetDefaults) { memset(P(0), 0, sizeof(nvn_pool_builder));
 NV(nvnMemoryPoolBuilderSetDevice) { ((nvn_pool_builder *)P(0))->dev = P(1); }
 NV(nvnMemoryPoolBuilderSetStorage) { ((nvn_pool_builder *)P(0))->mem = U64(1); ((nvn_pool_builder *)P(0))->size = U64(2); }
 NV(nvnMemoryPoolBuilderSetFlags) { ((nvn_pool_builder *)P(0))->flags = U32(1); }
-NV(nvnMemoryPoolInitialize,
-   reads(x29, "the frame-pointer chain: the error of a pool no role covers, and nvn.log_pools' line")) {
-    const nvn_pool_builder *b = (const nvn_pool_builder *)P(1);
-    nvn_pool *o = (nvn_pool *)P(0);
+/* the game makes no pool itself: libs' makers do, each with its role */
+NV(nvnMemoryPoolInitialize, reads(x29, "the frame-pointer chain: who made it")) {
+    char chain[400];
+    guest_chain(c, chain, sizeof chain);
+    die("a memory pool made by the game (flags %#x), by %s: its maker is to be libs', with a role "
+        "(libs/include/vk/nvn_pool_role.h)", ((const nvn_pool_builder *)P(1))->flags, chain);
+}
+void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char *by) {
+    if (!by) by = "?";
+    gw((uint64_t)(uintptr_t)o, sizeof *o);
     memset(o, 0, sizeof *o);
     o->flags = b->flags;
     o->size = b->size;
-    const char *by;
-    o->role = role_now(&by);
-    if (o->role == NVN_POOL_ROLE_NONE) {
-        char chain[400];
-        guest_chain(c, chain, sizeof chain);
-        die("a memory pool no role covers (flags %#x size %#llx), made by %s: its maker needs a role "
-            "(games/<game>/patches/pools.c, libs/include/vk/nvn_pool_role.h)", o->flags, (unsigned long long)o->size, chain);
-    }
+    o->role = role;
+    if (role <= NVN_POOL_ROLE_NONE || role >= NVN_POOL_ROLES)
+        die("a memory pool of no role (flags %#x size %#llx), made by %s (libs/include/vk/nvn_pool_role.h)", o->flags,
+            (unsigned long long)o->size, by);
     o->magic = NVN_MAGIC('P', 'O', 'O', 'L');
     if (o->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) {   /* (an address range only: render-target storage) */
         if (o->role != NVN_POOL_ROLE_IMAGES && o->role != NVN_POOL_ROLE_HEAP)
             die("a virtual pool (size %#llx) made under the %s role of %s, not as image storage", (unsigned long long)o->size,
-                nvn_pool_role_names[o->role], by ? by : "?");
+                nvn_pool_role_names[o->role], by);
         if (b->mem || !o->size || o->size % VPAGE || o->size >= VBASE)
             die("virtual pool storage %#llx size %#llx", (unsigned long long)b->mem, (unsigned long long)o->size);
         os_mutex_lock(&vbase_lock);
@@ -633,8 +610,7 @@ NV(nvnMemoryPoolInitialize,
         next_vbase += o->size + nvn_virtual_pool_tail();
         os_mutex_unlock(&vbase_lock);
         hos_log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (%s)", (unsigned long long)o->size,
-                (unsigned long long)o->gpu, by ? by : "?");
-        RET(1);
+                (unsigned long long)o->gpu, by);
         return;
     }
     if (!b->mem) die("memory pool without storage (flags %#x size %#llx)", o->flags, (unsigned long long)o->size);
@@ -654,15 +630,12 @@ NV(nvnMemoryPoolInitialize,
     }
     hos_gpu_track(o->gpu, nvn_pool_class_one_copy(cls) ? o->cpu : o->mem, o->size, 1);
     if (setting_bool(SET_NVN_LOG_POOLS)) {   /* (debugging) who makes each pool */
-        char ch[400];
-        guest_chain(c, ch, sizeof ch);
-        hos_log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s, made by %s", (unsigned long long)o->gpu,
-                (unsigned long long)o->size, o->flags, nvn_pool_role_names[o->role], by ? by : "?",
-                cls > 0 && cls < NVN_POOL_CLASSES ? nvn_pool_class_names[cls] : "?", ch);
+        hos_log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s", (unsigned long long)o->gpu,
+                (unsigned long long)o->size, o->flags, nvn_pool_role_names[o->role], by,
+                cls > 0 && cls < NVN_POOL_CLASSES ? nvn_pool_class_names[cls] : "?");
     }
     rx_nvn_pool_created(o->gpu, o->size);
     OLOG("pool %#llx size %#llx flags %#x", (unsigned long long)o->gpu, (unsigned long long)o->size, o->flags);
-    RET(1);
 }
 /* (runtime) A memory-pool call made with no pool: the game passed 0 while the banc changed (thread
    OptimizeChangeBanc, Kakariko's day/night transition), and flags at +4 of it crashed. 0 then, and who asked, once.

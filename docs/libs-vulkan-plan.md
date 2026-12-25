@@ -67,8 +67,8 @@ Small objects with few makers. The state objects are plain values; the renderer 
 
 ### 4. Memory pools and buffers
 
-libs makes the Vulkan memory. A pool's role is an argument of its constructor, not a scope that a patch opens around the
-maker (`games/oot/patches/pools.c`). The classes and their rules in [memory.md](graphics/memory.md) stay as they are,
+libs makes the Vulkan memory. A pool's role is an argument of its making (`nn::gfx::PoolMaker`): done, libs makes
+every pool. The classes and their rules in [memory.md](graphics/memory.md) stay as they are,
 the guard on uploaded pools included. GPU addresses stay NVN-style until nothing stored in memory holds one.
 
 ### 5. Textures and render targets

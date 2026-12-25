@@ -7,7 +7,7 @@ This page says how the game's GPU memory is backed on a PC, and why that is safe
 
 - **No memory is watched.** A pool the CPU writes is one copy that both sides use, or it is copied at named points. The old
   page watch cost 1.4 ms of the sender thread per submission; the old claims broke on any path their census had not met.
-- **A pool's class never changes.** It comes from its NVN flags and from the role of the code that makes it.
+- **A pool's class never changes.** It comes from its NVN flags and from the role that its maker, a function of libs, gives.
 - **Every gap stops the game:** a pool with no role, a use outside every pool, a CPU write into an uploaded pool.
 - **Resizable BAR is required** (graphics memory the CPU can write directly). Without it the first pool stops the game, and
   `ounce probe` fails `rebar`. There is no copy path.

@@ -74,7 +74,6 @@
     NVN_PROC(void, MemoryPoolBuilderSetDevice, (NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, MemoryPoolBuilderSetFlags, (NvnMemoryPoolBuilderObject* pBuilder, uint32_t flags), pBuilder, flags) \
     NVN_PROC(void, MemoryPoolBuilderSetStorage, (NvnMemoryPoolBuilderObject* pBuilder, void* pMemory, uint64_t size), pBuilder, pMemory, size) \
-    NVN_PROC(uint32_t, MemoryPoolInitialize, (NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder), pPool, pBuilder) \
     NVN_PROC(void, MemoryPoolFinalize, (NvnMemoryPoolObject* pPool), pPool) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (NvnMemoryPoolObject* pPool), pPool) \
     NVN_PROC(void*, MemoryPoolMap, (const NvnMemoryPoolObject* pPool), pPool) \
