@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstring>
 
+#include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRetry.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -17,9 +18,9 @@ void ConstructPoolContext(TexturePoolContext& pool) {
     std::memset(pool.gfxPool, 0, sizeof(pool.gfxPool));
     hrhost::guest::ConstructMemoryPool(pool.aglPool);
 }
-void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory) {
+void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, const nn::gfx::PoolMaker& maker) {
     constexpr u32 PoolProperty = 8;
-    hrhost::guest::CreateMemoryPool(pool.aglPool, size, pMemory, pool.aglPool + 0x40, PoolProperty);
+    reinterpret_cast<GPUMemBlockBase*>(pool.aglPool)->CreateOwnPool(size, static_cast<u8*>(pMemory), pool.aglPool + 0x40, PoolProperty, maker);
     hrhost::guest::BindMemoryPool(pool.aglPool, pool.gfxPool);
 }
 void FinalizePoolContext(TexturePoolContext& pool) { hrhost::guest::FinalizeMemoryPool(pool.aglPool); }

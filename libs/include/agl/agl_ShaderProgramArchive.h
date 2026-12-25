@@ -52,11 +52,6 @@ public:
     /// only when resolvePointers says so); true
     GUEST_REPLACE(shader_sharcb_load) bool SetUp(bool resolvePointers);
 
-private:
-    bool SetUpInRole(bool resolvePointers);
-
-public:
-
     ResBinaryShaderArchiveData* pData = nullptr;
 };
 static_assert(sizeof(ResBinaryShaderArchive) == 8);

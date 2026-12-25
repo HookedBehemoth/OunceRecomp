@@ -1,5 +1,6 @@
 #include "nn/gfx/gfx_NvnBackend.h"
 
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
@@ -34,8 +35,11 @@ public:
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
         nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
     }
-    bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) override {
-        return nvn::MemoryPoolInitialize(pPool, pBuilder) != 0;
+    bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder, const PoolMaker& maker) override {
+        engine::BeginPoolRole(maker);
+        const bool result = nvn::MemoryPoolInitialize(pPool, pBuilder) != 0;
+        engine::EndPoolRole();
+        return result;
     }
     void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice,
                               nvn::MemoryPoolFlags flags, void* pMemory, u64 size) override {

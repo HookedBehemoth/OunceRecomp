@@ -3,7 +3,6 @@
 #include "hos.h"
 #include "os.h"
 #include "patches.h"
-#include "nvn_pool_role.h"
 #include "rx_nvn.h"
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
@@ -19,9 +18,7 @@ static void count_call(volatile int32_t *n, const char *what) {
 #define HALF_AT 0x228
 PATCH_FUNC(0x80f6a950, word(0xd503237f), body(0x25ec9ef18c98e21d), aapcs, none, ui_constants_memory, as(x0, memory), as(x1, heap), as(x2, sizes)) {
     hos_log("frame spine: the 2D constants' memory by libs: 2 x 0x%llx", (unsigned long long)G64(sizes + 8));
-    nvn_pool_role_begin(NVN_POOL_ROLE_DYNAMIC, "the 2D constants' memory");   /* (the game's body's allocator pool, as pools.c's) */
     hr_host_spine_ui_constants_memory(GP(memory), GP(heap), GP(sizes));
-    nvn_pool_role_end();
 }
 
 /* As the screens begin: the other half is written from now on (0x837a1a60), and its memory is empty */

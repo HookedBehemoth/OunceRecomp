@@ -4,6 +4,7 @@
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_NvnObject.h"
+#include "nn/gfx/gfx_PoolRole.h"
 #include "nvn/nvn_Object.h"
 #include "nn/types.h"
 
@@ -31,7 +32,7 @@ public:
     virtual void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) = 0;
     /// A pool's builder as the engine's texel copies fill it: the NVN device, the defaults, the storage, the flags
     virtual void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, nvn::MemoryPoolFlags flags) = 0;
-    virtual bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) = 0;
+    virtual bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder, const PoolMaker& maker) = 0;
     /// A pool's builder as agl fills it (agl_memory_pool_init, agl_memory_pool_create): the defaults, the NVN device, the
     /// flags, the storage
     virtual void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, nvn::MemoryPoolFlags flags, void* pMemory, u64 size) = 0;

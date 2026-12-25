@@ -145,6 +145,14 @@ pub fn command(args: &[String]) {
     };
     let mut steps = vec![Step { stop: true, ..step("build", ounce(&["build", name])) }];
     let zoo = root.join("build/zoo");
+    let gone = crate::commands::native_file_gone(&zoo);
+    if gone || !zoo.join("build.ninja").is_file() {
+        println!("libs' unit tests: build/zoo is {}, set up", if gone { "of an older tree" } else { "missing" });
+        let o = crate::worktree::zoo_setup(&root).args(gone.then_some("--wipe")).output().unwrap_or_else(|e| fail(format!("meson: {e}")));
+        if !o.status.success() {
+            fail(format!("meson setup build/zoo failed:\n{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)));
+        }
+    }
     let mut libs = Command::new("meson");
     libs.args(["test", "-C"]).arg(&zoo).args(["--suite", "libs", "--print-errorlogs"]).current_dir(&root);
     steps.push(step("libs tests", libs));

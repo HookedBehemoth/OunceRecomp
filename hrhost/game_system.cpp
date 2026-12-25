@@ -25,7 +25,7 @@ s64 FrameEndTick(void* pGraphicsModule) { return static_cast<s64>(CALL_HOST(hr_h
 u32 WorkerIndex() { return CALL_HOST(hr_engine_worker_index); }
 void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
-void BeginPoolRole(PoolRole role, const char* pMaker) { ounce::BeginPoolRole(static_cast<u32>(role), pMaker); }
+void BeginPoolRole(const nn::gfx::PoolMaker& maker) { ounce::BeginPoolRole(maker); }
 void EndPoolRole() { ounce::EndPoolRole(); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(hr_host_adjust_viewport, pX, pY, pWidth, pHeight); }
 u32 ParkFrames() { return CALL_HOST(hr_host_park_frames); }

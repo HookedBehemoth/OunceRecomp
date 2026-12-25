@@ -1815,18 +1815,18 @@
 80ea2f30 display_base_resolution          # games/oot/patches/oot_probes.c: ResolutionParam's BaseResolution; writes the scene module's +0xe50 (the height the 3D scale is taken against: mode size x scale, w21), +0xe54/+0xe58 (the frame clamped by BaseResolution)
 80ea32c0 display_resolution_update        # games/oot/patches/ndsr.c: the scene module's resolution mode (+0xe60), then display_base_resolution
 80ea3380 display_module_setup             # games/oot/patches/ndsr.c: a scene module's set-up (vtable): resolution, the stage's entry flag and param 2.5 (no stage check) # ?
-80ea3440 ndsr_stage_entry_flag_set        # games/oot/patches/ndsr.c: the current entry's +8 (no stage check)
-80ea3470 ndsr_stage_settings              # games/oot/patches/ndsr.c, docs/direct/render-targets.md: display_base_resolution's tail: the main scene's stage set from the scene module (+0x11a9 NDSR on, +0x11ac ratio, +0x11b0 network request, +0x11b4 param, +0x11b8 entry flag); no check that the stage exists
-80ea3550 ndsr_stage_enable_set            # games/oot/patches/ndsr.c: the stage's byte +0 (no stage check)
-80ea3560 ndsr_stage_entry_param_set       # games/oot/patches/ndsr.c: the current entry's +0xc (no stage check)
-80ea3590 ndsr_stage_ratio_refresh         # games/oot/patches/ndsr.c: the current entry's ratio from the network's table (no stage check)
-80ea35f0 ndsr_stage_ratio_set             # games/oot/patches/ndsr.c: the same from a requested ratio (f_80ea3600 on the stage)
-80ea3680 ndsr_ratio_index                 # games/oot/patches/ndsr.c: the index in a network's ratio table (0x44 each: 16 floats, count +0x40) of a ratio
-80ea36f0 ndsr_stage_pick_network          # games/oot/patches/ndsr.c: the stage's network (+0x10): the first slot whose kind the request asks for (1: kind 2, 2: kind 3, else kind 1; -1 none)
+80ea3440 ndsr_stage_entry_flag_set        # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c: the current entry's +8 (no stage check)
+80ea3470 ndsr_stage_settings              # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c, docs/direct/render-targets.md: display_base_resolution's tail: the main scene's stage set from the scene module (+0x11a9 NDSR on, +0x11ac ratio, +0x11b0 network request, +0x11b4 param, +0x11b8 entry flag); no check that the stage exists
+80ea3550 ndsr_stage_enable_set            # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c: the stage's byte +0 (no stage check)
+80ea3560 ndsr_stage_entry_param_set       # libs/src/gsys/gsys_BaseResolution.cpp (UpdateUpscaleSettings), games/oot/patches/ndsr.c: the current entry's +0xc (no stage check)
+80ea3590 ndsr_stage_ratio_refresh         # libs/src/gsys/gsys_Smaa.cpp (SmaaRenderer::SetRatio), games/oot/patches/ndsr.c: the current entry's ratio from the network's table (no stage check)
+80ea35f0 ndsr_stage_ratio_set             # libs/src/gsys/gsys_Smaa.cpp (SmaaRenderer::SetRatio), games/oot/patches/ndsr.c: the same from a requested ratio (f_80ea3600 on the stage)
+80ea3680 ndsr_ratio_index                 # libs/src/gsys/gsys_Smaa.cpp (UpscaleRatios::GetNearest), games/oot/patches/ndsr.c: the index in a network's ratio table (0x44 each: 16 floats, count +0x40) of a ratio
+80ea36f0 ndsr_stage_pick_network          # libs/src/gsys/gsys_Smaa.cpp (SmaaRenderer::PickNetwork), games/oot/patches/ndsr.c: the stage's network (+0x10): the first slot whose kind the request asks for (1: kind 2, 2: kind 3, else kind 1; -1 none)
 80ea3890 ndsr_stage_make                  # games/oot/patches/ndsr.c: allocates the layer's stage into +0x2f8, then ndsr_stage_init
 80ea38c0 ndsr_stage_init                  # games/oot/patches/ndsr.c: the NDSR stage, from agl_resource_init's network holder (a network left out is skipped)
 80ea39e0 ndsr_ratio_count                 # games/oot/patches/ndsr.c: a network's ratio count (+0x40)
-80ea3a00 ndsr_ratio_get                   # games/oot/patches/ndsr.c: a network's ratio by index
+80ea3a00 ndsr_ratio_get                   # libs/src/gsys/gsys_Smaa.cpp (UpscaleRatios::GetNearest), games/oot/patches/ndsr.c: a network's ratio by index
 80eb3400 sampler_desc_from_nvn            # libs/src/agl/agl_TextureSampling.cpp (agl::SamplerDesc::SetFromNvnSampler): an agl sampler description read back from an NVN sampler's getters
 80eb8460 terrain_decode_cpu_copy          # docs/direct/terrain-texels.md: decodes a terrain layer's CPU copy
 80eba850 display_window_crop_set          # games/oot/patches/oot_probes.c (found by a crop probe): stores a window crop (x, y, w, h) in [x0 + 0x80] + 0xac and marks it for frame_wait_present_acquire, which calls nvnWindowSetCrop
@@ -2072,6 +2072,7 @@
 812bb500 util_hash64_block                # hr/renderer.cpp: a 64-bit hash over (x0 data, x1 length) in 64-byte blocks (FarmHash / CityHash-style constants 0x9ae16a3b2f90404f); hashes the vfx view param # ? which variant
 812bb860 vfx3_pool_heap_init              # the deleted claims-era patches/vfx_particles.c: a Vfx3 pool and its heap: memory from x2, the pool over it (+0x38 memory, +0x40 size, +0x204 flags), the heap's allocator over all of it
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging
+812bc750 vfx_memory_pool_init              # libs/src/vfx/vfx_TemporaryBuffer.cpp (nn::vfx::CoreMemoryPool::Init, GUEST_REPLACE): (pool, device, flags, memory, size, name) a pool with its info at +0x120, over gfx_memory_pool_init (the name is a guess)
 812bc820 g3d_shader_init_caller           # work/assets/native/shader-stream.md: calls nn::gfx Shader::Initialize (6 sites)
 812bcb50 vfx_buffer_init                  # libs/include/nn/vfx/vfx_TemporaryBuffer.h TemporaryBuffer::Init: copies in a part of a memory pool; a name on the stack, unused
 812bcca0 vfx_temporary_buffer_finalize     # libs nn::vfx::TemporaryBuffer::Finalize (replaced)
@@ -2214,12 +2215,12 @@
 81500200 ubo_shape_block_write            # work/assets/native/uniform-buffers.md, work/assets/native/cpu-to-gpu.md: shape / material / skeleton pool writer
 81501860 shape_billboard_mode_apply       # hr/port/shape_billboard_matrix.h: g_8489ab30[mode - 2](M, V, W, R) then M's columns times |W.c_k|
 81501f60 ndsr_network_finalize            # docs/graphics/seam/nvn-cuts.tsv: (network) an NDSR network's finalize: its programs (kinds 5, 6: f_81503580; else f_815026e0), its layers (f_81503c80), the four samplers' ids given back and the samplers finalized, its pool finalized; kind 7 after; from ndsr_holder_release alone
-815020a0 smaa_graphics  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
+815020a0 smaa_graphics  # not made in libs (deviations.tsv, no-smaa-graphics): SMAA with draws, for a network of a kind other than 5, 6
 81502210 ndsr_network_run_kind1           # games/oot/patches/ndsr.c: a kind 1 network's evaluation (agl_ndsr.pck; left out in OoT): the layer config (0xb0 each from +0x8e8) at the block's ratio index x3 + format class, f_81503e00
 815022c0 ndsr_network_run_kind2           # games/oot/patches/ndsr.c: a kind 2 network's evaluation (agl_ndsr_vr.pck; left out in OoT): the layer config at the block's ratio index x3 + format class, with the entry's dithering byte (+0x48) and sharpening (+0x4c), f_815042b0
 81502390 ndsr_texture_register_cb          # an NDSR texture's id: the user's (x2) vtable +0x10 (texture, view); held at an NDSR network's textures +0x128 (gsys_SmaaSetup.cpp)
 815023b0 ndsr_texture_release_cb           # an NDSR texture's id given back: the user's vtable +0x18; held at the textures +0x130
-815023d0 ndsr_graphics_programs_init       # libs/include/gsys/gsys_Smaa.h (GUEST_CALL): (network +8, device, callbacks, source) the programs and two textures of the kinds other than 5, 6
+815023d0 ndsr_graphics_programs_init       # not made in libs (deviations.tsv, no-smaa-graphics): (network +8, device, callbacks, source) the programs and two textures of the kinds other than 5, 6
 81503090 ndsr_texture_init                 # libs/include/gsys/gsys_Smaa.h SmaaTextureSet::Initialize (GUEST_REPLACE): (textures, index, source) an NVN texture of the pack's storage (0x90 each), its id from the register callback (+0x128), its handle
 81503280 ndsr_compute_programs_init        # libs/src/gsys/gsys_SmaaSetup.cpp SmaaPrograms::Initialize: (programs +0x468, device, callbacks, source) five compute programs, the group sizes (+0x320), the lookup texture (ndsr_texture_init), the argument buffer (+0x470)
 81503660 pass_texture_clear               # work/assets/native/engine-frame.md: ClearTexture (SMAA edge / blend weights)
@@ -2756,7 +2757,7 @@
 834bcd60 cull_occluder_rect_test          # hr/port/terrain/view_mask.cpp: an occluder cell rectangle through the depth pyramid then the depth grid; 0 = proven visible
 834bcf00 cull_occluder_box_test           # libs/src/gsys/gsys_Occluder.cpp (gsys::GridOccluder::TestViewBox, GUEST_REPLACE): (O, s0 nearest, view centre, world half extents) the 8 corners turned by the view (fused) through cull_occluder_rect_points, then cull_occluder_rect_test
 834bd0e0 grid_occluder_draw  # libs/src/gsys/gsys_OccluderDraw.cpp (GridOccluder::Draw, GUEST_REPLACE): (occluder, holder, buffer, viewport) the shown cells (flag bit 15) as ClearQuad quads at their depths
-834be840 agl_memory_pool_init             # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPool::Initialize): (pool, storage, size, request) the NVN pool made over the storage (builder: defaults, device, the request's flags & 0xfffffff, storage), mapped to +0x100, the flags | 0x80000000 at +0x108 and the next serial ([0x84e9fc58]+0x48) at +0x10c; ubo_heap_block_alloc's allocator path
+834be840 agl_memory_pool_init             # libs/src/agl/agl_GPUMemBlock.cpp (agl::detail::MemoryPool::Initialize; its one caller in the game is libs'): (pool, storage, size, request) the NVN pool made over the storage (builder: defaults, device, the request's flags & 0xfffffff, storage), mapped to +0x100, the flags | 0x80000000 at +0x108 and the next serial ([0x84e9fc58]+0x48) at +0x10c; ubo_heap_block_alloc's allocator path
 834bea00 texdata_shape_linear_stride      # libs/include/agl/agl_DynamicTextureAllocator.h (agl::DynamicTextureShape::GetLinearStride): (shape) the row bytes of a linear texture: width (+0) times the texel bytes (+8) of its format's record (hr_pFormatInfos, the format found by its NVN number +6 in gfx_nvn_formats, 0 for none), rounded up to nvnDeviceGetInteger 0x39 (linear texture stride alignment); texdata_init_jpg's for a shape without a stride (+0x26)
 834beab0 texture_desc_from_nvn            # (desc, NVNtexture): the description from the texture's getters: width +0 (h), height +2, depth +4, format +6, samples +8 (b), levels +9 (b), target +0xa (h), the swizzle +0x20 (r | g << 8 | b << 16 | a << 24), flags (bit 4 to bit 0, bit 3 to bit 1, bit 9 to bit 2) +0x24, stride +0x26
 834bed60 render_manager_base_destruct     # docs/graphics/seam/nvn-cuts.tsv: agl::RenderManager's base destructor (table 0x84c1adf8 slot 0): the texture handles' objects released (texture_handle_object_release), its lists freed, the NVN sampler and buffer finalized, the timestamp block ended (agl_memory_pool_destruct), its mutexes finalized; runs only when the singleton's heap goes
@@ -2770,7 +2771,7 @@
 834bf750 desc_register_view               # docs/direct/texture-streaming.md: a texture object of the manager's own over a TextureData copy, initialized and registered: a new id (local shadows, sun cascades)
 834bf9b0 desc_id_release                  # docs/direct/texture-streaming.md: an id's count down; at 0 onto the deferred list (+0xa00 by +0xa60) that f_80557420 drains
 834bfb20 cull_geometry_store_address       # games/oot/patches/pools.c: stores base + offset (a slice's GPU address) into a view's address array: the only CPU write of the array; never runs in OoT (pools.c stops the game if it does)
-834c0030 agl_rm_pool_initialize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::InitializePool): nvnMemoryPoolInitialize of a builder; the manager unused
+834c0030 agl_rm_pool_initialize           # in libs/src/agl/agl_TextureTexels.cpp (its callers in the game are libs'): nvnMemoryPoolInitialize of a builder; the manager unused
 834c0050 agl_rm_buffer_initialize         # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::InitializeBuffer): nvnBufferInitialize, then the kind's count (+0xd1c + 4 kind) up
 834c00a0 agl_rm_buffer_finalize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::FinalizeBuffer): nvnBufferFinalize, then the kind's count down
 834c0110 driver_queues_destruct           # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Destruct (GUEST_REPLACE): vtable 0x84c1afe0 slot 0: the queues made finalized and freed, their lists, the sync events and fences finalized, the DL buffer and time stamps deleted, the events' block and the submit lock ended
@@ -3237,6 +3238,8 @@
 83ad7e30 bake_data_model_index            # docs/graphics/light-probes.md "Open questions": DataElement vtable +0x20: the ModelElement index for a Guid key
 83ad7ec0 bake_data_material_st            # docs/graphics/light-probes.md "Open questions": DataElement vtable +0x28: a MaterialElement's texcoord scale/offset by material name # ?
 83ad7f40 bake_records_fill                # hr/bake.cpp: per ModelElement, per material slot < OriginalMaterialCount: {TexcoordScale, TexcoordOffset, handle[TextureIndex], handle[TextureIndex1]} or {1, 1, 0, 0, 0, 0} when no MaterialElement has that OriginalMaterialIndex
+83ad8050 bake_file_element_textures_take  # libs/include/gsys/gsys_BakeFile.h (gsys::BakeFileElement::TakeTextures): (element, texture file) the names of the element (+0x70, +0x78) looked up in the file, each registered (texdata_init_nvn_texture) and kept (+0x60)
+83ad8450 bake_file_textures_take          # libs/include/gsys/gsys_BakeFile.h (gsys::BakeFile::TakeTextures): (bake file, pack) "textures.bntx" of the pack (+0x50), its pool made, its textures to the elements (+0x38, +0x40); from f_8069c900
 83ae19b0 controller_params_default    # libs/src/gsys/gsys_WaterVolumeItem.cpp GetDefaultControllerParams: every list empty
 83af0640 actor_model_list  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 83af59c0 actor_calc_late_one_b            # games/oot/patches/oot_probes.c (ring owner): the same per-core ring push and pop as actor_calc_late_one (role)

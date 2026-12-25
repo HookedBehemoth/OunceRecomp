@@ -236,14 +236,6 @@ void BuildVariations(ShaderProgram& program, const char* pName, const u8* pOptio
 
 // shader_sharcb_load
 bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
-    // (the host reads the code: its pool is the host's)
-    engine::BeginPoolRole(engine::PoolRole::Host, "shader_sharcb_load");
-    const bool result = SetUpInRole(resolvePointers);
-    engine::EndPoolRole();
-    return result;
-}
-
-bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
     constexpr nn::gfx::NvnMemoryPoolFlags CodePoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuUncached |
                                                           nn::gfx::NvnMemoryPoolFlags::GpuCached |
                                                           nn::gfx::NvnMemoryPoolFlags::ShaderCode;
@@ -259,7 +251,8 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
         NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> poolBuilder;
         backend.MemoryPoolBuilderSet(&poolBuilder.object, pNvnDevice, CodePoolFlags, reinterpret_cast<u8*>(pFile) + codeOffset,
                                      u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
-        backend.MemoryPoolInitialize(&pFile->nvnMemoryPool, &poolBuilder.object);
+        // (the host reads the code)
+        backend.MemoryPoolInitialize(&pFile->nvnMemoryPool, &poolBuilder.object, {nn::gfx::PoolRole::Host, "shader_sharcb_load"});
         NvnObjectStorage<NvnBufferBuilderObject, 0x100> bufferBuilder;
         backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);

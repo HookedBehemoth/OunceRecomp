@@ -32,9 +32,12 @@ NN_UTIL_ENUM_FLAGS(MemoryPoolFlag)
 class MemoryPool {
 public:
     /// The NVN pool over the info's memory (gfx_memory_pool_init): its builder (zeroed) given the device, then the info
-    /// (SetUpMemoryPoolBuilder), the pool made in the object, initialized and no longer attached. A pool's role: GpuInput,
-    /// unless a caller's says otherwise
-    GUEST_REPLACE(gfx_memory_pool_init) void Init(const Device* pDevice, const MemoryPoolInfoData& info);
+    /// (SetUpMemoryPoolBuilder), the pool made in the object, initialized and no longer attached
+    void Init(const Device* pDevice, const MemoryPoolInfoData& info, const PoolMaker& maker);
+    /// The game's own calls: in-place files' GPU sections, which the CPU loads and then only reads
+    GUEST_REPLACE(gfx_memory_pool_init) void Init(const Device* pDevice, const MemoryPoolInfoData& info) {
+        Init(pDevice, info, {PoolRole::GpuInput, "gfx_memory_pool_init"});
+    }
     /// The pool's CPU mapping (gfx_memory_pool_map: nvnMemoryPoolMap of the handle)
     GUEST_REPLACE(gfx_memory_pool_map) void* Map() const;
     /// f_8079cb90

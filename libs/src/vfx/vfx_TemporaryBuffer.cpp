@@ -82,21 +82,26 @@ u64 CalcPoolMemorySize(const nn::gfx::Device* pDevice, u32 poolProperty, u64 siz
     return nn::util::AlignUp(bufferSize, granularity);
 }
 
+// vfx_memory_pool_init
+void CoreMemoryPool::Init(const nn::gfx::Device* pDevice, u32 poolProperty, u8* pMemory, u64 size, const char* pName) {
+    info.flags = poolProperty;
+    info.size = static_cast<u32>(size);
+    info.pMemory = pMemory;
+    info.largeSize = size;
+    pool.Init(pDevice, info, {nn::gfx::PoolRole::Shared, "vfx_memory_pool_init"});
+    pool.SetDebugLabel(pDevice, pName);
+}
+
 void CoreRingBuffer::Init(const nn::gfx::Device* pDevice, u32 poolProperty, void* pMemory, u64 memorySize, u64 size,
                           s32 copyCount, u32 gpuAccess, std::string_view name) {
-    nn::gfx::MemoryPoolInfoData poolInfo;
-    poolInfo.flags = poolProperty;
-    poolInfo.size = static_cast<u32>(memorySize);
-    poolInfo.pMemory = pMemory;
-    poolInfo.largeSize = memorySize;
-    pool.Init(pDevice, poolInfo);
-    buffer.Init(pDevice, &pool, poolProperty, 0, size, copyCount, gpuAccess);
+    memory.Init(pDevice, poolProperty, static_cast<u8*>(pMemory), memorySize, name.data());
+    buffer.Init(pDevice, &memory.pool, poolProperty, 0, size, copyCount, gpuAccess);
 }
 
 void CoreRingBuffer::Finalize(const nn::gfx::Device*) {
     if (!buffer.IsValid()) return;
     buffer.Finalize();
-    pool.Finalize();
+    memory.pool.Finalize();
 }
 
 }  // namespace nn::vfx

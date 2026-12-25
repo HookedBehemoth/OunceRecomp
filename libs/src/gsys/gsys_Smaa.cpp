@@ -190,7 +190,7 @@ void Free(agl::DynamicTexture& texture) {
 }
 
 /// The texture registered again, as 32-bit words
-s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaTextureIds& ids) {
+s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaShared& ids) {
     const s32 id = ids.Take();
     TextureViewStorage view = {};
     nn::gfx::TextureView::SetDefaults(&view.object);
@@ -200,28 +200,6 @@ s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaTextureIds& ids) {
 }
 
 }  // namespace
-
-/// The arguments of the version with draws, as the game's function takes them
-struct SmaaGraphicsArguments {
-    u64 unk00 = 0;
-    SmaaRenderer::Size size{};
-    SmaaRenderer::Size offset{};
-    const void* pColor = nullptr;     // +0x18
-    s32 colorId = 0;
-    u32 unk24 = 0;
-    const void* pEdge = nullptr;      // +0x28
-    s32 edgeId = 0;
-    u32 unk34 = 0;
-    const void* pWeights = nullptr;   // +0x38
-    s32 weightsId = 0;
-    u32 unk44 = 0;
-    const void* pStencil = nullptr;   // +0x48
-    const void* pOutput = nullptr;    // +0x50
-    u8 isFlagged = 0;                 // +0x58
-};
-static_assert(NN_OFFSETOF(SmaaGraphicsArguments, pColor) == 0x18);
-static_assert(NN_OFFSETOF(SmaaGraphicsArguments, pStencil) == 0x48);
-static_assert(NN_OFFSETOF(SmaaGraphicsArguments, isFlagged) == 0x58);
 
 /// What a network's call is given
 struct UpscaleArguments {
@@ -280,18 +258,17 @@ constexpr char kOutputName[] = "ndsr::smaa_output";
 constexpr char kEdgeName[] = "ndsr::smaa_edge";
 constexpr char kWeightsName[] = "ndsr::smaa_blendweights";
 constexpr char kListName[] = "ndsr::smaa_edge_list";
-constexpr char kStencilName[] = "ndsr::smaa_stencil";
 
 }  // namespace
 
-s32 SmaaTextureIds::Take() {
+s32 SmaaShared::Take() {
     const s32 id = ids[next < static_cast<u32>(Count) ? next : 0u];
     next = static_cast<u32>(static_cast<s32>(next + 1) % Count);
     return id;
 }
 
-void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
-                               Size offset, u32 drawFlags) {
+void SmaaRenderer::Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
+                        u32 drawFlags) {
     const Size edgeSize = {(size.width + kEdgeBlock - 1) / kEdgeBlock, (size.height + kEdgeBlock - 1) / kEdgeBlock};
     agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaComputeEdge, agl::TextureFormat::R16_G16_Snorm, edgeSize);
     agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaComputeWeights, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
@@ -304,9 +281,9 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
     arguments.edge = GetTexture(edge);
     arguments.weights = GetTexture(weights);
     arguments.output = GetTexture(output);
-    arguments.weightsImage = RegisterWords(arguments.weights.pNvn, *pTable->pTextureIds);
+    arguments.weightsImage = RegisterWords(arguments.weights.pNvn, *pTable->pShared);
     arguments.outputImage = output.format == agl::TextureFormat::R9_G9_B9_E5_SharedExp
-                                ? RegisterWords(arguments.output.pNvn, *pTable->pTextureIds)
+                                ? RegisterWords(arguments.output.pNvn, *pTable->pShared)
                                 : arguments.output.id;
 
     arguments.list.size = static_cast<u64>(static_cast<s64>(size.width * size.height / kListPixelsPerWord) * 4);
@@ -322,45 +299,40 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
     if ((drawFlags & DrawFlag_Barrier) != 0) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kBarrierShader);
 }
 
-void SmaaRenderer::DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
-                                Size offset, u32 drawFlags) {
-    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaEdge, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
-    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaWeights, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
-    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, agl::TextureFormat::D24_Unorm_S8_Uint, size,
-                                            agl::DynamicTextureDescFlag::ZcullSupportStencil);
-    SmaaGraphicsArguments arguments;
-    arguments.size = size;
-    arguments.offset = offset;
-    arguments.pColor = GetTexture(color).pNvn;
-    arguments.colorId = color.textureId;
-    arguments.pEdge = GetTexture(edge).pNvn;
-    arguments.edgeId = edge.textureId;
-    arguments.pWeights = GetTexture(weights).pNvn;
-    arguments.weightsId = weights.textureId;
-    arguments.pStencil = GetTexture(stencil).pNvn;
-    arguments.pOutput = GetTexture(output).pNvn;
-    arguments.isFlagged = (drawFlags & DrawFlag_Flagged) != 0 ? 1 : 0;
-    GetNetwork().DrawGraphics(holder.pCommands, arguments);
-    Free(stencil);
-    Free(weights);
-    Free(edge);
-}
-
-void SmaaRenderer::Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
-                        u32 drawFlags) {
-    if (GetNetwork().HasCompute()) {
-        DrawCompute(holder, color, size, output, offset, drawFlags);
-    } else {
-        DrawGraphics(holder, color, size, output, offset, drawFlags);
-    }
-}
-
 UpscaleNetwork::Kind UpscaleNetwork::GetKind() const {
     constexpr Kind kKinds[KindCount] = {Kind_Fixed, Kind_VariableLight, Kind_Variable};
     constexpr u32 kShift = 4;
     const u32 index = kindBits >> kShift;
     if (index >= KindCount) engine::Fatal("an upscaling network of an unknown kind");   // DEVIATION(engine-classes-known-only)
     return kKinds[index < KindCount ? index : 0u];
+}
+
+f32 UpscaleRatios::GetNearest(f32 wanted) const {
+    const auto get = [&](u32 index) { return ratios[index < MaxCount ? index : 0u]; };
+    u32 index = 0;
+    while (static_cast<s32>(index) < static_cast<s32>(count) - 1 && wanted >= get(index + 1)) ++index;
+    return get(index);
+}
+
+void SmaaRenderer::PickNetwork(UpscaleRequest request) {
+    UpscaleNetwork::Kind wanted = UpscaleNetwork::Kind_Fixed;
+    if (request == UpscaleRequest::Variable) wanted = UpscaleNetwork::Kind_Variable;
+    if (request == UpscaleRequest::VariableLight) wanted = UpscaleNetwork::Kind_VariableLight;
+    const auto isWanted = [&](u32 index) {
+        const auto* pNetwork = reinterpret_cast<const UpscaleNetwork*>(pTable->pNetworks[index]);
+        return pNetwork != nullptr && pNetwork->GetKind() == wanted;
+    };
+    u32 index = 0;
+    while (index < NetworkCount && !isWanted(index)) ++index;
+    networkIndex = index < NetworkCount ? index : NoNetwork;
+}
+
+void SmaaRenderer::SetRatio(f32 ratio) {
+    const UpscaleRatios& ratios = pTable->pShared->ratios[networkIndex < NetworkCount ? networkIndex : 0u];
+    Entry& entry = GetEntry();
+    entry.wantedRatio = ratio;
+    // (the game takes the nearest of the nearest, which is itself)
+    entry.ratio = ratios.GetNearest(ratio);
 }
 
 void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,

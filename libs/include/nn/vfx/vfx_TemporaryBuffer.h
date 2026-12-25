@@ -76,10 +76,21 @@ struct TemporaryBufferLayoutAssert {
 /// f_8087b860: a pool's size for a buffer of copies (the buffer's size rounded to the pool's granularity)
 u64 CalcPoolMemorySize(const nn::gfx::Device* pDevice, u32 poolProperty, u64 size, s32 copyCount, u32 gpuAccess);
 
+/// A memory pool with what it was made from
+struct CoreMemoryPool {
+    nn::gfx::MemoryPool pool{};
+    nn::gfx::MemoryPoolInfoData info{};           // +0x120
+
+    /// Over the memory, labelled with the name. Its role is Shared: the CPU's setters and the compute programs write
+    /// Vfx's buffers, and the CPU reads some back
+    GUEST_REPLACE(vfx_memory_pool_init) void Init(const nn::gfx::Device* pDevice, u32 poolProperty, u8* pMemory, u64 size, const char* pName);
+};
+static_assert(NN_OFFSETOF(CoreMemoryPool, info) == 0x120);
+
 struct CoreRingBuffer {
     TemporaryBuffer buffer{};                     // +0x000
-    nn::gfx::MemoryPool pool{};                   // +0x090: its own, over CorePoolMemory
-    u8 reserved1a8[0x1d0 - 0x090 - sizeof(nn::gfx::MemoryPool)] = {};
+    CoreMemoryPool memory{};                      // +0x090: its own, over CorePoolMemory
+    u8 reserved1c8[0x1d0 - 0x090 - sizeof(CoreMemoryPool)] = {};
 
     /// f_8087b8b0: the pool over the memory, and the buffer at its start
     void Init(const nn::gfx::Device* pDevice, u32 poolProperty, void* pMemory, u64 memorySize, u64 size,
@@ -87,7 +98,7 @@ struct CoreRingBuffer {
     /// f_812bcf50: the buffer and its pool, when the buffer is valid
     void Finalize(const nn::gfx::Device* pDevice);
 };
-static_assert(NN_OFFSETOF(CoreRingBuffer, pool) == 0x90);
+static_assert(NN_OFFSETOF(CoreRingBuffer, memory) == 0x90);
 
 /// A ring buffer's pool's memory (from the system's heap)
 struct CorePoolMemory {

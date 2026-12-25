@@ -85,9 +85,7 @@ void SetUpMemoryPoolBuilder(NvnMemoryPoolBuilderObject* pBuilder, const MemoryPo
 }
 
 // gfx_memory_pool_init
-void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
-    // (in-place files' GPU sections: data the CPU loads and then only reads)
-    engine::BeginPoolRole(engine::PoolRole::GpuInput, "gfx_memory_pool_init");
+void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info, const PoolMaker& maker) {
     NvnMemoryPoolBuilderObject builder = {};
     m_pHandle = &m_Pool;
     m_pMemory = info.pMemory;
@@ -95,10 +93,9 @@ void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
     gfx.MemoryPoolBuilderSetDevice(&builder, pDevice->pNvnDevice);
     SetUpMemoryPoolBuilder(&builder, info);
     // (the result not looked at, as the game does not)
-    gfx.MemoryPoolInitialize(m_pHandle, &builder);
+    gfx.MemoryPoolInitialize(m_pHandle, &builder, maker);
     m_Flags = m_Flags & ~MemoryPoolFlag::Attached;
     m_IsInitialized = 1;
-    engine::EndPoolRole();
 }
 
 // gfx_memory_pool_map
