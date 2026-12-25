@@ -21,30 +21,6 @@ extern "C" {
 
 #define NVN_MAGIC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 
-/* ---- texture storage layout (Tegra X1 block linear; from deko3d) ---- */
-typedef struct {
-    int target, format, flags, samples;   /* NVNtextureTarget / NVNformat / NVNtextureFlags / samples (0 or 1: one) */
-    uint32_t width, height, depth, levels, stride;
-    signed int pkg_block_h : 8;           /* packaged layout byte 0 (log2 block height) + 1; 0: the automatic choice */
-    unsigned int swizzle_r : 3, swizzle_g : 3, swizzle_b : 3, swizzle_a : 3, swizzle_pad : 12;
-} nvn_texdesc;
-typedef struct {
-    uint64_t size, layer_size;            /* storage bytes, bytes per layer */
-    uint32_t align, layers, bpb;          /* alignment, layers, bytes per block */
-    unsigned tileH, tileD;                /* block height / depth (log2 GOBs) */
-} nvn_texlayout;
-void nvn_tex_layout(const nvn_texdesc *d, nvn_texlayout *o);
-uint64_t nvn_tex_level_offset(const nvn_texdesc *d, unsigned level);
-int nvn_fmt_bpb(int format, int *bw, int *bh);   /* bytes per block (0: unknown format), block width / height */
-void nvn_tex_level_tiles(const nvn_texdesc *d, unsigned level, unsigned *tileH, unsigned *tileD);
-/* Level 0 of a block-linear texture, every layer and slice, as packed rows into dst (its linear size): src holds the
-   storage from its start (n bytes). Returns the bytes written; 0 for a pitch-linear, multisampled or unknown format, or
-   when n is short */
-uint64_t nvn_tex_level0_linear(const nvn_texdesc *d, const uint8_t *src, uint64_t n, uint8_t *dst);
-/* LINEAR_RENDER_TARGET (0x40) is pitch storage even without LINEAR (0x10) */
-static inline int nvn_tex_is_linear(const nvn_texdesc *d) { return (d->flags & 0x50) != 0; }
-uint32_t nvn_tex_linear_stride(const nvn_texdesc *d);
-
 /* ---- objects (in place in the game's NVN object memory; each fits the reserved size of its type) ---- */
 #define NVN_FITS(T, H) _Static_assert(sizeof(T) <= sizeof(H), #T " is larger than " #H)
 
@@ -52,18 +28,9 @@ typedef struct { uint32_t flags; } nvn_dev_builder;
 typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 
 /* a memory pool (vk_MemoryPool.h, where C++ has it), for the runtime's C */
-typedef struct nvn_pool nvn_pool;
 /* a file is read into [address, address + size): before it (done 0), and after it (vk::BeginFileRead, EndFileRead) */
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done);
 
-/* a texture (vk_Texture.h, where C++ has it): what the renderer reads of it */
-typedef struct {
-    uint32_t magic; nvn_texdesc d; uint8_t reserved[12];
-    nvn_texlayout L;
-    uint64_t gpu;                         /* GPU address of the storage (pool gpu + offset) */
-    const nvn_pool *pool; int64_t off;
-    uint64_t serial;                      /* one per making; a texture whose storage moves keeps it */
-} nvn_tex;
 /* ---- the GPU addresses, for the runtime's C (vk_address_map.h, where C++ has them) ---- */
 typedef struct { uint64_t gpu, cpu, size; bool is_mapped; } nvn_address_range;   /* (vk::AddressRange) */
 uint8_t *nvn_gpu_host(uint64_t gpu);
@@ -74,12 +41,15 @@ size_t nvn_gpu_mapped_list(nvn_address_range *out, size_t cap);
 /* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
-/* (nvn.watch_texels) texels were written into the texture from [data, data + size): the next writes there are logged */
-void nvn_watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t size);
-/* (runtime/texwatch.c, debug.texwatch) a texture made or ended: CPU writes into its storage are watched between them. maker:
-   a string that stays */
-void texwatch_created(const nvn_tex *t, const char *maker);
-void texwatch_released(const nvn_tex *t);
+/* (runtime/texwatch.c, debug.texwatch) a texture is made or ended: CPU writes into its storage are watched between them.
+   maker: a string that stays */
+typedef struct texwatch_texture {
+    uint64_t serial, gpu, size;           /* the storage's GPU address and bytes */
+    uint32_t width, height, depth, levels, format, target, flags;
+    uint32_t stride;                      /* of rows; 0: block-linear */
+} texwatch_texture;
+void texwatch_created(const texwatch_texture *t, const char *maker);
+void texwatch_released(const texwatch_texture *t);
 
 /* ---- the back end's (libs/src/vk/vk_main.cpp, vk_sync.cpp) ---- */
 /* (the threaded web build) waits while a render target writeback not in guest memory yet will write [p, p + n): the

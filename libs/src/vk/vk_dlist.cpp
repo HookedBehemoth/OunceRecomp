@@ -164,7 +164,7 @@ void note_issuer(DlCap& c) {
     append(c, DL_ISSUER, &id, sizeof id);
 }
 
-void tex(DlCap& c, uint32_t slot, const nvn_tex* t) {
+void tex(DlCap& c, uint32_t slot, const vk::Texture* t) {
     if (!t) return;
     DlTex r{};
     r.slot = slot, r.t = *t;
@@ -297,7 +297,7 @@ struct Writer {
     uint32_t next_blob() { return blobs && blob_at < blobs->size() ? (*blobs)[blob_at++] : UINT32_MAX; }
     uint64_t draws = 0, dispatches = 0, lists = 0, uncaptured = 0, not_run = 0;
     std::vector<uint32_t> issuers_used;
-    std::unordered_map<uint64_t, nvn_tex> objects;   // (by serial)
+    std::unordered_map<uint64_t, vk::Texture> objects;   // (by serial)
     std::vector<uint32_t> ids;                        // (texture ids bound by handle)
     std::vector<ProgramRef> programs;                 // (bound; by serial once sorted)
 
@@ -389,9 +389,9 @@ struct Writer {
                 break;
             case DL_TEX: {
                 const auto r = pkt_get<DlTex>(p);
-                const uint64_t s[2] = {r.slot, r.t.serial};
+                const uint64_t s[2] = {r.slot, r.t.GetSerial()};
                 put(DLF_TEXOBJ, s, sizeof s);
-                objects.try_emplace(r.t.serial, r.t);
+                objects.try_emplace(r.t.GetSerial(), r.t);
                 break;
             }
             default: {
@@ -438,8 +438,8 @@ struct Writer {
         for (const auto& [s, t] : objects) serials.push_back(s);
         std::sort(serials.begin(), serials.end());
         for (uint64_t s : serials) {
-            const nvn_tex& t = objects[s];
-            const DlObj o{s, t.gpu, t.d.width, t.d.height, t.d.depth, (uint32_t)t.d.format, t.d.target, t.d.levels, t.d.samples, 0};
+            const vk::Texture& t = objects[s];
+            const DlObj o{s, t.GetGpuAddress(), t.GetShape().width, t.GetShape().height, t.GetShape().depth, (uint32_t)t.GetFormat(), (int)t.GetTarget(), t.GetShape().levels, t.GetShape().samples, 0};
             put(DLF_OBJ, &o, sizeof o);
         }
         std::sort(ids.begin(), ids.end());

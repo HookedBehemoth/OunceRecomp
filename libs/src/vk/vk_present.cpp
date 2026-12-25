@@ -513,7 +513,7 @@ void present_resize(int width, int height) {   // (the window's thread: noted; t
 
 uint64_t present_count() { return asked.load(std::memory_order_acquire); }
 
-void present(gpu_queue* queue, const nvn_tex* t, const int* crop) {   // (the engine's Presentation Thread)
+void present(gpu_queue* queue, const vk::Texture& t, const int* crop) {   // (the engine's Presentation Thread)
     const auto now = clk::now();
     if (presents) intervals_ms.push_back(std::chrono::duration<float, std::milli>(now - last_present).count());
     {   // (debug.frames= each present's interval in frames.csv; with gputime also the GPU's frame time, busy and idle as the
@@ -543,10 +543,10 @@ void present(gpu_queue* queue, const nvn_tex* t, const int* crop) {   // (the en
     lists_present(n);
     pool_samplers_present();
     sync_present(queue, t, crop);
-    if (dlview_armed.load(std::memory_order_relaxed)) dlview_present(n, t, crop);   // (the display-list viewer: vk_dlview.h)
+    if (dlview_armed.load(std::memory_order_relaxed)) dlview_present(n, &t, crop);   // (the display-list viewer: vk_dlview.h)
 }
 
-void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu held: one at a time)
+void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's mu held: one at a time)
     draw_meshlog_after();   // (debug.meshlog's GPU-side records)
     if (const uint64_t want = dev.offscreen ? resize_to.exchange(0, std::memory_order_acquire) : 0; want)
         if (!resize_offscreen((uint32_t)(want >> 32), (uint32_t)want)) return;
@@ -590,7 +590,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
         if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
         dst = images[index];
     }
-    Image* src = t.gpu ? image_find(&t) : nullptr;
+    Image* src = t.GetGpuAddress() ? image_find(&t) : nullptr;
     if (src && (src->placeholder || !(src->aspect & VK_IMAGE_ASPECT_COLOR_BIT))) src = nullptr;
     (src ? st_shown : st_no_image).fetch_add(1, std::memory_order_relaxed);
     vkResetFences(dev.device, 1, &f.done);

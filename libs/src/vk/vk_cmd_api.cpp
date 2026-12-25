@@ -61,26 +61,26 @@ void exec_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void
     draw_update_uniform_buffer(l, dst, size, data);
     compute_update_uniform_buffer(l, dst, size);
 }
-void exec_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, int flags) {
+void exec_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, int flags) {
     pass_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
-void exec_copy_texture_to_buffer(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, uint64_t buf, int flags) {
+void exec_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, uint64_t buf, int flags) {
     pass_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
-void exec_copy_texture_to_texture(List* l, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                                  const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
+void exec_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
+                                  const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
     pass_copy_texture_to_texture(l, src, sv, sr, dst, dv, dr, flags);
 }
 void exec_clear_color(List* l, int index, const float rgba[4], int mask) { pass_clear_color(l, index, rgba, mask); }
 void exec_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask) {
     pass_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
-void exec_clear_texture(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, const void* color, int mask, int is_uint) {
+void exec_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, const void* color, int mask, int is_uint) {
     pass_clear_texture(l, tex, view, region, color, mask, is_uint);
 }
 
-void exec_set_render_targets(List* l, int n, const nvn_tex* const* colors, const vk::TextureView* const* cviews,
-                             const nvn_tex* depth, const vk::TextureView* dview) {
+void exec_set_render_targets(List* l, int n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
+                             const vk::Texture* depth, const vk::TextureView* dview) {
     pass_set_render_targets(l, n, colors, cviews, depth, dview);
 }
 void exec_set_viewports(List* l, int first, int n, const float (*rects)[4]) {
@@ -251,27 +251,16 @@ bool log_now(std::atomic<int64_t>& calls, int64_t first, int64_t every, int64_t&
 // before the submit. One copy a content (the object with its serial left out): the engine initializes its transient
 // targets again every frame, the same texture under a new serial. Copies live for the session (~100 bytes each)
 struct TexHash {
-    size_t operator()(const nvn_tex& t) const {   // (FNV-1a over the object, its serial as 0)
-        nvn_tex k = t;
-        k.serial = 0;
-        const auto* p = reinterpret_cast<const uint8_t*>(&k);
-        uint64_t h = 0xcbf29ce484222325ull;
-        for (size_t i = 0; i < sizeof k; i++) h = (h ^ p[i]) * 0x100000001b3ull;
-        return (size_t)(h ^ h >> 32);
-    }
+    size_t operator()(const vk::Texture& t) const { return (size_t)t.HashContent(); }
 };
 struct TexSame {
-    bool operator()(const nvn_tex& a, const nvn_tex& b) const {
-        nvn_tex x = a, y = b;
-        x.serial = y.serial = 0;
-        return !std::memcmp(&x, &y, sizeof x);
-    }
+    bool operator()(const vk::Texture& a, const vk::Texture& b) const { return a.IsAlike(b); }
 };
-const nvn_tex* kept(const nvn_tex* t) {
+const vk::Texture* kept(const vk::Texture* t) {
     if (!t) return nullptr;
-    if (!t->serial) hos_fatal(nullptr, "a command names an uninitialized texture object %p", (const void*)t);
+    if (!t->GetSerial()) hos_fatal(nullptr, "a command names an uninitialized texture object %p", (const void*)t);
     static std::mutex mu;
-    static auto& copies = *new std::unordered_set<nvn_tex, TexHash, TexSame>;   // (never destroyed: threads record until the end)
+    static auto& copies = *new std::unordered_set<vk::Texture, TexHash, TexSame>;   // (never destroyed: threads record until the end)
     std::lock_guard lk(mu);
     return &*copies.insert(*t).first;
 }
@@ -353,7 +342,7 @@ void UpdateUniformBuffer(NativeCommandList* list, u64 dst, u64 size, const void*
     exec_update_uniform_buffer(l, dst, size, data);
 }
 
-void CopyBufferToTexture(NativeCommandList* list, u64 buf, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, s32 flags) {
+void CopyBufferToTexture(NativeCommandList* list, u64 buf, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, s32 flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -367,7 +356,7 @@ void CopyBufferToTexture(NativeCommandList* list, u64 buf, const nvn_tex* tex, c
     exec_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
 
-void CopyTextureToBuffer(NativeCommandList* list, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, u64 buf, s32 flags) {
+void CopyTextureToBuffer(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, u64 buf, s32 flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -381,8 +370,8 @@ void CopyTextureToBuffer(NativeCommandList* list, const nvn_tex* tex, const vk::
     exec_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
 
-void CopyTextureToTexture(NativeCommandList* list, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                          const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, s32 flags) {
+void CopyTextureToTexture(NativeCommandList* list, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
+                          const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, s32 flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
     src = kept(src), dst = kept(dst);
     if (l->packet || l->dl) {
@@ -416,7 +405,7 @@ void ClearDepthStencil(NativeCommandList* list, f32 depth, bool clears_depth, s3
     exec_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
 
-void ClearTexture(NativeCommandList* list, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, const f32 rgba[4], s32 mask) {
+void ClearTexture(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, const f32 rgba[4], s32 mask) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -431,11 +420,11 @@ void ClearTexture(NativeCommandList* list, const nvn_tex* tex, const vk::Texture
     exec_clear_texture(l, tex, view, region, rgba, mask, 0);
 }
 
-void SetRenderTargets(NativeCommandList* list, s32 n, const nvn_tex* const* colors, const vk::TextureView* const* cviews,
-                      const nvn_tex* depth, const vk::TextureView* dview) {
+void SetRenderTargets(NativeCommandList* list, s32 n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
+                      const vk::Texture* depth, const vk::TextureView* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
     if (n < 0 || n > 8) hos_fatal(nullptr, "SetRenderTargets with %d targets", n);
-    const nvn_tex* kept_colors[8]{};
+    const vk::Texture* kept_colors[8]{};
     for (int i = 0; i < n; i++) kept_colors[i] = colors ? kept(colors[i]) : nullptr;
     colors = kept_colors, depth = kept(depth);
     if (l->packet || l->dl) {

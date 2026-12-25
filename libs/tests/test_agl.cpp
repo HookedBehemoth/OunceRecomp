@@ -229,7 +229,7 @@ void TestDisplayFrameAndWindow() {
     frame.presentMode = agl::DisplayFrame::PresentMode::Window;
     frame.pWindow = &window;
     frame.Present();
-    NN_TEST_CHECK(Count("queue_present") == 1 && Last("queue_present").args[0] == reinterpret_cast<u64>(&tex1) && Count("window_presented") == 1);
+    NN_TEST_CHECK(Count("Present") == 1 && Last("Present").args[0] == reinterpret_cast<u64>(&tex1) && Count("window_presented") == 1);
     // (its format is another: made again, its turns from the first texture)
     NN_TEST_CHECK(window.lastPresentedTexture == 1 && window.formatDirty == 0 && turns.AcquireTexture() == 0);
 

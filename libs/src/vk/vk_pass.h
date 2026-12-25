@@ -8,19 +8,19 @@ namespace hsd {
 struct DrawCmd;
 
 /// Direct typed pass / draw / copy / clear / barrier / query entry points (the recording thread)
-void pass_set_render_targets(List* l, int n, const nvn_tex* const* colors, const vk::TextureView* const* cviews,
-                             const nvn_tex* depth, const vk::TextureView* dview);
+void pass_set_render_targets(List* l, int n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
+                             const vk::Texture* depth, const vk::TextureView* dview);
 void pass_clear_color(List* l, int index, const float rgba[4], int mask);
 void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask);
-void pass_clear_texture(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region,
+void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
                         const void* color, int mask, int is_uint);
 void pass_barrier(List* l, uint32_t bits);
-void pass_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const vk::TextureView* view,
+void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, int flags);
-void pass_copy_texture_to_buffer(List* l, const nvn_tex* tex, const vk::TextureView* view,
+void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, uint64_t buf, int flags);
-void pass_copy_texture_to_texture(List* l, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                                  const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags);
+void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
+                                  const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags);
 void pass_draw(List* l, const DrawCmd& dc);
 void pass_dispatch(List* l, int x, int y, int z);
 void pass_dispatch_indirect(List* l, uint64_t addr);

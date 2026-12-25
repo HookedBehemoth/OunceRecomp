@@ -11,7 +11,7 @@
 #include "game_hooks.h"
 #include "hos.h"
 #include "ounce/ounce_TextureStore.h"
-#include "rx_nvn.h"
+#include "gpu_object_api.h"
 #include "ounce/ounce_Settings.h"
 #include "vk_list_api.h"
 
@@ -36,7 +36,7 @@ const vk::Texture* GetNvnObject(const agl::TextureDataUnit& data) {
 }
 
 void SetCached(const agl::TextureDataUnit& data, bool isCached) {
-    if (const vk::Texture* pObject = GetNvnObject(data)) gpu_texture_cached(pObject, isCached);
+    if (const vk::Texture* pObject = GetNvnObject(data)) vk::TextureCached(*pObject, isCached);
 }
 
 }  // namespace

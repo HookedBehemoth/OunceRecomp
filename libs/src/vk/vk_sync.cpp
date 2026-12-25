@@ -76,7 +76,7 @@ struct Sub {
     bool wait_held = false;    // (held at the event wait it is at)
     // (a present: its GPU work runs here, in its queue's order)
     bool present = false;
-    nvn_tex tex{};
+    vk::Texture tex{};
     int crop[4]{};
 };
 struct QueueVal {
@@ -895,11 +895,10 @@ extern "C" void gpu_queue_submit(gpu_queue* q, void* const* lists, uint32_t n) {
 
 namespace hsd {
 /// A present in its queue's order
-void sync_present(gpu_queue* q, const nvn_tex* t, const int crop[4]) {
+void sync_present(gpu_queue* q, const vk::Texture& t, const int crop[4]) {
     Sub s;
     s.present = true;
-    if (t) s.tex = *t;
-    else s.tex.gpu = 0;
+    s.tex = t;
     for (int i = 0; i < 4; i++) s.crop[i] = crop ? crop[i] : 0;
     auto lk = lock_mu();
     q->subs.push_back(std::move(s));

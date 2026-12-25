@@ -43,7 +43,7 @@ struct Image {
     uint32_t width = 1, height = 1, depth = 1, levels = 1, layers = 1;
     int nvn_format = 0, bpb = 0, bw = 1, bh = 1;
     uint64_t gpu = 0;
-    nvn_texdesc desc{};   // (an image of its own memory: the texture it was made for)
+    vk::TextureShape desc{};   // (an image of its own memory: the texture it was made for)
     uint64_t span = 0;   // (an image of its own memory: its texture's storage bytes from gpu)
     bool held = false;   // (dead, kept for its storage's content: vk_image.cpp kHeldBytes)
     uint32_t id = 0;
@@ -89,27 +89,27 @@ struct Image {
 };
 enum : uint8_t { W_ATTACHMENT = 1, W_COPY = 2, W_TEXELS = 4, W_CLEAR = 8, W_STORE = 16, W_TERRAIN = 32, W_GLYPH = 64 };
 
-void image_texture_created(const nvn_tex* t, const char* maker);
-void image_texture_released(const nvn_tex* t);
+void image_texture_created(const vk::Texture* t, const char* maker);
+void image_texture_released(const vk::Texture* t);
 /// (the transient pool) The host names the pool's range of storage addresses, once (gpu_transient_pool): the device memory
 /// is allocated here. false: not made (logged)
 bool image_pool_range(uint64_t lo, uint64_t hi);
 /// The bytes of the slot at storage address gpu, for the texture initialized there next (gpu_transient_slot)
 void image_pool_slot(uint64_t gpu, uint64_t cap);
 /// What an image of a texture of this description needs in the pool: bytes and alignment (0: no image of it)
-uint64_t image_need(const nvn_texdesc* d, uint64_t* align);
-/// The game's allocator gave the target t out (gpu_target_given): its image claims its range if it is not the owner
-void image_target_given(const nvn_tex* t);
+uint64_t image_need(const vk::TextureShape& d, uint64_t* align);
+/// The game's allocator gave the target t out (vk::TargetGiven): its image claims its range if it is not the owner
+void image_target_given(const vk::Texture* t);
 /// (diagnosis: 1 an image in the pool that is not its range's owner: its content is another target's)
 bool image_stale(const Image* im);
 void image_stale_bound();   // (a draw bound one: counted for the pool's line)
-void image_texture_cached(const nvn_tex* t, bool cached);   // agl's LRU cache: counted on the image
+void image_texture_cached(const vk::Texture* t, bool cached);   // agl's LRU cache: counted on the image
 int64_t image_dying_bytes();   // (the bytes of images waiting to be destroyed)
-void image_texture_registered(const nvn_tex* t);
+void image_texture_registered(const vk::Texture* t);
 /// The image of an NVN texture (the placeholder when it has none this GPU can hold; null: a buffer texture or none made)
-Image* image_find(const nvn_tex* t);
+Image* image_find(const vk::Texture* t);
 /// (logs) what t's image is keyed by: its kind and its asset link
-void image_key_describe(const nvn_tex* t, char* out, size_t cap);
+void image_key_describe(const vk::Texture* t, char* out, size_t cap);
 /// A view of one level and layer (a 3D image's slice) as an attachment, in the view's format; null when none can be
 /// made (a compressed format, a level or layer outside the image)
 VkImageView image_attachment_view(Image* im, int nvn_format, uint32_t level, uint32_t layer, VkFormat* format_out);
@@ -117,15 +117,15 @@ VkImageView image_attachment_view(Image* im, int nvn_format, uint32_t level, uin
 /// own, made the first time; null when none can be made. It lives as long as the image
 VkImageView image_pool_view(Image* im, const VkImageViewCreateInfo& vi, VkImageUsageFlags usage);
 /// The format of a view of t (its view's, or its own)
-int image_view_format(const nvn_tex* t, const vk::TextureView* v);
+int image_view_format(const vk::Texture* t, const vk::TextureView* v);
 /// A sampled view's format for an ASTC NVN format: the image's own (the store's BC7, BC5 for a normal map, or an older
 /// store's choice), in its sRGB or UNORM twin as the NVN format says
 VkFormat image_astc_view_format(const Image* im, int nvn_format);
 /// WriteTexels: the linear texels copied into the image at the call (the calling thread's upload, sent at once)
-void image_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                         uint64_t row, uint64_t img);
-/// The same for texels a game patch gives (W_TERRAIN, W_GLYPH: gpu_texels); false: skipped (no image, outside it)
-bool image_upload_region(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+/// The same for texels a game patch gives (W_TERRAIN, W_GLYPH: vk::UploadTexels); false: skipped (no image, outside it)
+bool image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source);
 /// A view's swizzle on an image: the guest's (R..A, ZERO, ONE as VkComponentSwizzle) composed with an asset
 /// image's channel map (final[c] = map[guest[c] - R]); identity map for every other image
@@ -149,6 +149,6 @@ struct Sub {
     int bw = 1, bh = 1;
 };
 /// false (counted by the caller): no image, the placeholder, or a region outside it
-bool image_sub(const nvn_tex* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s);
+bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s);
 
 }  // namespace hsd

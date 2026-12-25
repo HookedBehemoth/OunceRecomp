@@ -152,8 +152,8 @@ VkFormat widened(VkFormat f) {
 }
 
 /// A sampled view of t's image as view type `type` (texture_view's rules); false: Vulkan allows no such view of it
-bool sampled_view(const Image* im, const nvn_tex* t, const vk::TextureView* v, VkImageViewType type, VkImageViewCreateInfo& vi) {
-    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : t->d.format;
+bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* v, VkImageViewType type, VkImageViewCreateInfo& vi) {
+    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat();
     VkFormat f = im->placeholder ? VK_FORMAT_R8G8B8A8_UNORM : widened(vk_format(nf).format);
     const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
     if (depth || f == VK_FORMAT_UNDEFINED || im->placeholder) f = im->format;
@@ -194,7 +194,7 @@ bool sampled_view(const Image* im, const nvn_tex* t, const vk::TextureView* v, V
         break;
     default: return false;
     }
-    unsigned sw[4] = {t->d.swizzle_r, t->d.swizzle_g, t->d.swizzle_b, t->d.swizzle_a};
+    unsigned sw[4] = {t->GetShape().swizzleR, t->GetShape().swizzleG, t->GetShape().swizzleB, t->GetShape().swizzleA};
     if (v && v->HasSwizzle())
         for (int i = 0; i < 4; i++) sw[i] = v->GetSwizzle(i);
     switch (nf) {   // (X formats read alpha as one)
@@ -606,22 +606,22 @@ void pool_shader_layout(VkShaderCreateInfoEXT& ci) {
     ci.pushConstantRangeCount = 1, ci.pPushConstantRanges = &push_range;
 }
 
-void pool_texture_registered(int id, const nvn_tex* t, const vk::TextureView* v) {
+void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView* v) {
     if (!ready || !t) return;
     if (id < 0 || (uint32_t)id >= kPoolNullSlot) return void(st_big_id.fetch_add(1, std::memory_order_relaxed));
     st_tex.fetch_add(1, std::memory_order_relaxed);
-    const int target = v && v->HasTarget() ? (int)v->GetTarget() : t->d.target;
-    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : t->d.format;
+    const int target = v && v->HasTarget() ? (int)v->GetTarget() : (int)t->GetTarget();
+    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat();
     answers[id].store((uint8_t)(texture_type(target) | (integer_format(vk_format(nf).format) ? 0x80 : 0)), std::memory_order_release);
-    Image* im = t->d.target == NVN_TEXTURE_TARGET_BUFFER ? nullptr : image_find(t);
-    if (!im && t->d.target != NVN_TEXTURE_TARGET_BUFFER) st_no_image.fetch_add(1, std::memory_order_relaxed);
+    Image* im = t->GetTarget() == nvn::TextureTarget::TargetBuffer ? nullptr : image_find(t);
+    if (!im && t->GetTarget() != nvn::TextureTarget::TargetBuffer) st_no_image.fetch_add(1, std::memory_order_relaxed);
     if (im && im->placeholder) {   // (named: a registration that samples the placeholder)
         static std::atomic<int> told{0};
         if (told++ < 40) {
             char why[256];
             image_key_describe(t, why, sizeof why);
             logf("direct: pools: id %d registered with the placeholder: texture %#llx %ux%u NVN format %#x target %d; %s", id,
-                 (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.format, t->d.target, why);
+                 (unsigned long long)t->GetGpuAddress(), t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), (int)t->GetTarget(), why);
         }
     }
     // (the views each view type's entries take, from the image's cache: made once per image and view)
@@ -635,9 +635,9 @@ void pool_texture_registered(int id, const nvn_tex* t, const vk::TextureView* v)
             st_failed.fetch_add(1, std::memory_order_relaxed);
     }
     std::lock_guard lk(pool_mu);
-    slot_tex[id] = {t->gpu, t->d.width, t->d.height, t->d.format, t->d.target, t->d.depth, t->d.levels, v ? *v : vk::TextureView{}, v != nullptr};
-    slot_tex[id].swz[0] = (uint8_t)t->d.swizzle_r, slot_tex[id].swz[1] = (uint8_t)t->d.swizzle_g, slot_tex[id].swz[2] = (uint8_t)t->d.swizzle_b,
-        slot_tex[id].swz[3] = (uint8_t)t->d.swizzle_a;
+    slot_tex[id] = {t->GetGpuAddress(), t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), (int)t->GetTarget(), t->GetShape().depth, t->GetShape().levels, v ? *v : vk::TextureView{}, v != nullptr};
+    slot_tex[id].swz[0] = (uint8_t)t->GetShape().swizzleR, slot_tex[id].swz[1] = (uint8_t)t->GetShape().swizzleG, slot_tex[id].swz[2] = (uint8_t)t->GetShape().swizzleB,
+        slot_tex[id].swz[3] = (uint8_t)t->GetShape().swizzleA;
     Slot& s = slots[id];
     if (!std::memcmp(&s, &want, sizeof s)) return void(st_same.fetch_add(1, std::memory_order_relaxed));   // (what it holds)
     // (Update after bind: the set is bound in command buffers being recorded and running while these entries change. Vulkan

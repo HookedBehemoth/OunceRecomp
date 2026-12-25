@@ -24,12 +24,12 @@ of VRAM, made once, and nothing is allocated or freed for them in play.
    block's edge and fill blocks that have memory before new ones, so the memory follows the targets' working set (at
    most 521 MB in 214 s of play) instead of the whole range (1,374 MB at 3840 x 2160).
 2. **Slots are sized by the device's need.** Before placing a target, libs asks the back end how much memory an
-   image of that format and shape needs (`gpu_image_need`), and tells it each slot's bytes before a texture is
+   image of that format and shape needs (`vk::MeasureImage`), and tells it each slot's bytes before a texture is
    initialized there.
 3. **An image is bound at its slot's offset.** A texture initialized inside the range gets a `VkImage` with no memory of
    its own, bound in the pool's allocation. Images whose ranges overlap share memory.
 4. **The allocator tells the back end who owns a range.** Every entry the game's allocator gives out is told to the back
-   end by its own texture object (`gpu_target_given`). The image of that object claims the range.
+   end by its own texture object (`vk::TargetGiven`). The image of that object claims the range.
 
 ### Claims and the discard
 

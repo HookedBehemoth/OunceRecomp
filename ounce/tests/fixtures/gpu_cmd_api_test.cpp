@@ -11,12 +11,24 @@
 #include <cstring>
 
 #include "gpu_cmd_api.h"
+#include "gpu_object_api.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "host.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
 #include "vk_lists.h"
 #include "vk_pass.h"
 #include "vk_state.h"
+
+namespace host {
+void Log(const char*, ...) {}
+[[noreturn]] void Fatal(const char*, ...) { std::abort(); }
+}  // namespace host
+namespace vk {
+void TextureMade(const Texture&, const char*) {}
+void TextureMoved(const Texture&, const Texture&) {}
+void TextureEnded(const Texture&) {}
+}  // namespace vk
 
 namespace hsd {
 void logf(const char* fmt, ...) { (void)fmt; }
@@ -83,15 +95,15 @@ void compute_push_constants(List*, uint32_t, uint32_t, const void*) {}
 void compute_update_uniform_buffer(List*, uint64_t, uint64_t) {}
 
 void pass_cut(List*) { g_cuts++; }
-void pass_set_render_targets(List*, int, const nvn_tex* const*, const vk::TextureView* const*, const nvn_tex*, const vk::TextureView*) { g_rt_sets++; }
+void pass_set_render_targets(List*, int, const vk::Texture* const*, const vk::TextureView* const*, const vk::Texture*, const vk::TextureView*) { g_rt_sets++; }
 void pass_clear_color(List*, int, const float[4], int) {}
 void pass_clear_depth_stencil(List*, float, int, int, int) {}
-void pass_clear_texture(List*, const nvn_tex*, const vk::TextureView*, const NVNcopyRegion*, const void*, int, int) {}
+void pass_clear_texture(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, const void*, int, int) {}
 void pass_barrier(List*, uint32_t) { g_barriers++; }
-void pass_copy_buffer_to_texture(List*, uint64_t, const nvn_tex*, const vk::TextureView*, const NVNcopyRegion*, int) {}
-void pass_copy_texture_to_buffer(List*, const nvn_tex*, const vk::TextureView*, const NVNcopyRegion*, uint64_t, int) {}
-static const nvn_tex *g_copy_src, *g_copy_dst;
-void pass_copy_texture_to_texture(List*, const nvn_tex* src, const vk::TextureView*, const NVNcopyRegion*, const nvn_tex* dst, const vk::TextureView*, const NVNcopyRegion*, int) {
+void pass_copy_buffer_to_texture(List*, uint64_t, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, int) {}
+void pass_copy_texture_to_buffer(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, uint64_t, int) {}
+static const vk::Texture *g_copy_src, *g_copy_dst;
+void pass_copy_texture_to_texture(List*, const vk::Texture* src, const vk::TextureView*, const NVNcopyRegion*, const vk::Texture* dst, const vk::TextureView*, const NVNcopyRegion*, int) {
     g_copy_src = src, g_copy_dst = dst;
 }
 void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }
@@ -174,16 +186,20 @@ int main() {
     assert(stops([&] { vk::SetRenderEnableConditional(name(direct), static_cast<ConditionalRenderMode>(2), 0); }));
 
     /* A list names a texture by a copy of its own: one for the same content under another serial */
-    nvn_tex a{}, b{};
-    a.serial = 1, b.serial = 2;
-    a.d.width = b.d.width = 64;
+    nn::gfx::TextureDesc desc;
+    desc.format = nvn::Format::Rgba8;
+    desc.width = 64;
+    vk::Texture a{}, b{};
+    a.Initialize(desc, nullptr, 0, "test"), b.Initialize(desc, nullptr, 0, "test");
+    assert(a.GetSerial() != b.GetSerial());
     vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
-    assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->d.width == 64);
-    b.d.width = 32;
+    assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64);
+    desc.width = 32;
+    b.Initialize(desc, nullptr, 0, "test");
     vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
-    assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->d.width == 64 && hsd::g_copy_dst->d.width == 32);
-    b.serial = 0;   /* (an uninitialized object) */
-    assert(stops([&] { vk::CopyTextureToTexture(name(direct), &b, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
+    assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64 && hsd::g_copy_dst->GetWidth() == 32);
+    const vk::Texture none{};
+    assert(stops([&] { vk::CopyTextureToTexture(name(direct), &none, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
 
     puts("PASS: direct recording and load-time packet replay");
     return 0;

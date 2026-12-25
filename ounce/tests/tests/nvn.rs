@@ -1,4 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' vk_TextureLayout.cpp), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -15,24 +15,12 @@ fn gpu_cmd_api() {
         &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
           &inc("libs/src/vk"), &inc("libs/include/vk"), &inc("libs/include"), &inc("libs/include/host"), &inc("third_party/headers"),
           fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
-          path("libs/src/vk/vk_cmd_api.cpp").to_str().unwrap()],
+          path("libs/src/vk/vk_cmd_api.cpp").to_str().unwrap(),
+          path("libs/src/vk/vk_Texture.cpp").to_str().unwrap(),
+          path("libs/src/vk/vk_TextureLayout.cpp").to_str().unwrap()],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));
-}
-
-/// a source of libs' ounce library (libs/src/ounce, C++ behind a C header) compiled into t as an object, with
-/// libs/meson.build's flags and include folders for it
-fn ounce_object(t: &Tmp, rel: &str) -> String {
-    let src = path(rel);
-    let obj = t.join(&format!("{}.o", src.file_stem().unwrap().to_string_lossy()));
-    compile(
-        &cxx(),
-        &["-c", "-std=c++20", "-O2", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("libs/include"), &inc("libs/include/vk"), &inc("runtime"), &inc("libs/include/host"), src.to_str().unwrap()],
-        &obj,
-    );
-    obj.display().to_string()
 }
 
 /// writes text as name into t and compiles it: flags, the source, then tail (more sources, libraries)
@@ -44,15 +32,14 @@ fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: 
     compile(compiler, &args, &t.join("fixture"))
 }
 
-/// The block-linear to linear copy (libs/include/vk/rx_nvn.h, libs/src/ounce/ounce_NvnLayout.cpp; fixtures/nvn_deswizzle_test.c).
+/// The block-linear to linear copy (libs/include/vk/vk_TextureLayout.h; fixtures/texture_layout_test.cpp).
 #[test]
 fn deswizzle() {
     let t = Tmp::new("deswizzle");
-    let layout = ounce_object(&t, "libs/src/ounce/ounce_NvnLayout.cpp");
     let exe = compile(
-        &cc(),
-        &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime"), &inc("libs/include/vk"), "-Wno-unused-parameter",
-          "-Wno-sign-compare", fixture_path("nvn_deswizzle_test.c").to_str().unwrap(), &layout],
+        &cxx(),
+        &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", &inc("libs/include"), &inc("libs/include/vk"),
+          fixture_path("texture_layout_test.cpp").to_str().unwrap(), path("libs/src/vk/vk_TextureLayout.cpp").to_str().unwrap()],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));

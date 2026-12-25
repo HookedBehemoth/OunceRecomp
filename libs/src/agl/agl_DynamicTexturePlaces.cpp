@@ -324,7 +324,7 @@ void DynamicTexturePlaces::Give(const DynamicTexture& texture) {
         if (m_State != State::Made || texture.pBlock->memory.pPool != m_pPool) return;
         address = m_PoolAddress + texture.pBlock->memory.offset;
     }
-    engine::TargetGiven(&registered.pHandle->pObject->nvnTexture, address);
+    engine::TargetGiven(registered.pHandle->pObject->nvnTexture, address);
 }
 
 void DynamicTexturePlaces::BeginPresent() {

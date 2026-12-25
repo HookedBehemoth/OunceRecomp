@@ -14,7 +14,7 @@
 #include "hos.h"
 #include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/util/util_ContainerOf.h"
-#include "nvn_texels.h"
+#include "ounce_StorageTexels.h"
 #include "ounce/ounce_Texels.h"
 #include "os.h"
 #include "rx_nvn.h"
@@ -173,7 +173,7 @@ bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) 
 }
 
 void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame) {
-    if (madeByGame && IsTextureStoreOn()) nvn_texels_cpu_made(GetNvnObject(data.texture), reinterpret_cast<u64>(pTexels));
+    if (madeByGame && IsTextureStoreOn()) UploadGameMade(*GetNvnObject(data.texture), reinterpret_cast<u64>(pTexels));
 }
 
 void OnTextureRebind(TextureDataUnit& data, const TexData& description) {

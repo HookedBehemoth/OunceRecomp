@@ -590,7 +590,6 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_MemoryReport.cpp',
     'src/ounce/ounce_Mods.cpp',
     'src/ounce/ounce_MouseStick.cpp',
-    'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
@@ -643,7 +642,7 @@ endif
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'system', 'run', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
-       'src/ounce/ounce_NvnLayout.cpp', libs_boundary_stubs],
+       'src/vk/vk_TextureLayout.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args + ['-Wl,--gc-sections'],
       include_directories: renderer_api_inc,

@@ -122,8 +122,8 @@ void asset_key(const AssetDesc& d, Key& k) {
 
 /// The table's key of an NVN texture: K_NONE a buffer texture or no storage; K_ASSET an
 /// asset texture (d: its record's image); K_ASSET_MISS an asset texture with no record (the placeholder)
-int key_of(const nvn_tex* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& bpb, AssetRef* ar = nullptr, AssetDesc* ad = nullptr) {
-    if (!t || !t->gpu || t->d.target == NVN_TEXTURE_TARGET_BUFFER) return K_NONE;
+int key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& bpb, AssetRef* ar = nullptr, AssetDesc* ad = nullptr) {
+    if (!t || !t->GetGpuAddress() || t->GetTarget() == nvn::TextureTarget::TargetBuffer) return K_NONE;
     AssetRef a;
     const bool linked = assets_of(t, a);
     if (linked && !a.plain) {
@@ -136,20 +136,20 @@ int key_of(const nvn_tex* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& bpb,
         if (ad) *ad = d;
         return K_ASSET;
     }
-    fi = vk_format(t->d.format);
+    fi = vk_format((int)t->GetFormat());
     bw = 1, bh = 1;
-    bpb = nvn_block_size(t->d.format, &bw, &bh);
+    bpb = nvn_block_size((int)t->GetFormat(), &bw, &bh);
     k = Key{};
-    k.gpu = t->gpu;
-    k.target = (uint32_t)t->d.target;
+    k.gpu = t->GetGpuAddress();
+    k.target = (uint32_t)t->GetTarget();
     if (k.target == NVN_TEXTURE_TARGET_CUBEMAP || k.target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) k.target = NVN_TEXTURE_TARGET_2D_ARRAY;
     if (k.target == NVN_TEXTURE_TARGET_RECTANGLE) k.target = NVN_TEXTURE_TARGET_2D;
-    k.width = t->d.width, k.height = t->d.height;
-    k.depth = t->d.target == NVN_TEXTURE_TARGET_CUBEMAP ? 6 : t->d.depth;
+    k.width = t->GetShape().width, k.height = t->GetShape().height;
+    k.depth = t->GetTarget() == nvn::TextureTarget::TargetCubemap ? 6 : t->GetShape().depth;
     if (k.target == NVN_TEXTURE_TARGET_2D) k.depth = 1;
-    k.levels = std::max(1u, t->d.levels);
-    k.samples = (uint32_t)std::max(1, t->d.samples);
-    k.layout = nvn_tex_is_linear(&t->d) ? 0x80000000u | t->d.stride : t->L.tileH | t->L.tileD << 4;
+    k.levels = std::max(1u, t->GetShape().levels);
+    k.samples = (uint32_t)std::max(1, t->GetShape().samples);
+    k.layout = vk::IsLinear(t->GetShape()) ? 0x80000000u | t->GetShape().stride : t->GetLayout().blockHeight | t->GetLayout().blockDepth << 4;
     // (the class an image is shared by: a depth format; a compressed one; else the bytes a texel)
     k.cls = is_depth_format(fi.format) ? 0x10000u | (uint32_t)fi.format
           : is_bc(fi.format) ? 0x20000u | (uint32_t)linear_twin(fi.format)
@@ -202,16 +202,24 @@ void make_placeholder() {
     else init_image(placeholder);
 }
 
-void name_placeholder(const nvn_tex* t, const char* why, std::atomic<int64_t>& counter) {
+/// What an image is made for: a texture, or the storage that a texture's bytes moved to
+struct Source {
+    explicit Source(const vk::Texture& t) : shape(t.GetShape()), gpu(t.GetGpuAddress()), size(t.GetStorageSize()) {}
+    Source(const vk::TextureShape& s, uint64_t address, uint64_t bytes) : shape(s), gpu(address), size(bytes) {}
+    vk::TextureShape shape;
+    uint64_t gpu, size;
+};
+
+void name_placeholder(const Source& t, const char* why, std::atomic<int64_t>& counter) {
     st_ph.fetch_add(1, std::memory_order_relaxed);
     if (counter.fetch_add(1, std::memory_order_relaxed) < 6)
         logf("direct: texture %#llx %ux%ux%u, %u levels, NVN format %#x, target %d: the placeholder (%s)",
-             (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target, why);
+             (unsigned long long)t.gpu, t.shape.width, t.shape.height, t.shape.depth, t.shape.levels, (uint32_t)t.shape.format, (int)t.shape.target, why);
 }
 
 /// What image a texture of description d is: im's fields and its create info. 0, or why there is none (1 the driver
 /// refuses it)
-int shape(const nvn_texdesc& d, const FormatInfo& fi, Image& im, VkImageCreateInfo& ci) {
+int shape(const vk::TextureShape& d, const FormatInfo& fi, Image& im, VkImageCreateInfo& ci) {
     bool wide = false;
     VkFormat vf = widened(fi.format, &wide);
     const bool depth = is_depth_format(vf);
@@ -224,16 +232,16 @@ int shape(const nvn_texdesc& d, const FormatInfo& fi, Image& im, VkImageCreateIn
     im.compressed = is_bc(vf);
     im.width = std::max(1u, d.width), im.height = std::max(1u, d.height);
     switch (d.target) {
-    case NVN_TEXTURE_TARGET_1D: im.type = VK_IMAGE_TYPE_1D, im.height = 1; break;
-    case NVN_TEXTURE_TARGET_1D_ARRAY: im.type = VK_IMAGE_TYPE_1D, im.layers = std::max(1u, d.height), im.height = 1; break;
-    case NVN_TEXTURE_TARGET_2D_ARRAY: case NVN_TEXTURE_TARGET_2D_MULTISAMPLE_ARRAY: im.layers = std::max(1u, d.depth); break;
-    case NVN_TEXTURE_TARGET_CUBEMAP: im.layers = 6; break;
-    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: im.layers = std::max(6u, d.depth); break;
-    case NVN_TEXTURE_TARGET_3D: im.type = VK_IMAGE_TYPE_3D, im.depth = std::max(1u, d.depth); break;
+    case nvn::TextureTarget::Target1d: im.type = VK_IMAGE_TYPE_1D, im.height = 1; break;
+    case nvn::TextureTarget::Target1dArray: im.type = VK_IMAGE_TYPE_1D, im.layers = std::max(1u, d.height), im.height = 1; break;
+    case nvn::TextureTarget::Target2dArray: case nvn::TextureTarget::Target2dMultisampleArray: im.layers = std::max(1u, d.depth); break;
+    case nvn::TextureTarget::TargetCubemap: im.layers = 6; break;
+    case nvn::TextureTarget::TargetCubemapArray: im.layers = std::max(6u, d.depth); break;
+    case nvn::TextureTarget::Target3d: im.type = VK_IMAGE_TYPE_3D, im.depth = std::max(1u, d.depth); break;
     default: break;
     }
     const uint32_t max_levels = 1 + (uint32_t)std::floor(std::log2((double)std::max({im.width, im.height, im.depth})));
-    im.levels = nvn_tex_is_linear(&d) ? 1 : std::clamp<uint32_t>(d.levels, 1, max_levels);
+    im.levels = vk::IsLinear(d) ? 1 : std::clamp<uint32_t>(d.levels, 1, max_levels);
     im.samples = (VkSampleCountFlagBits)std::clamp(d.samples, 1, 16);
     VkImageCreateFlags flags = 0;
     VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -285,25 +293,25 @@ int shape(const nvn_texdesc& d, const FormatInfo& fi, Image& im, VkImageCreateIn
 
 /// An image of the transient pool: created and bound at its texture's storage offset (images_mu held exclusively).
 /// false: it does not fit there (its slot's bytes as the host told them, the pool, the alignment): a strict event
-bool pool_image(const VkImageCreateInfo& ci, Image& im, const nvn_tex* t) {
+bool pool_image(const VkImageCreateInfo& ci, Image& im, const Source& t) {
     VkImageCreateInfo ii = ci;
     uint32_t fam[2];
     share_concurrent(ii, fam);
     if (vkCreateImage(dev.device, &ii, nullptr, &im.image) != VK_SUCCESS) return false;
     VkMemoryRequirements req{};
     vkGetImageMemoryRequirements(dev.device, im.image, &req);
-    const uint64_t off = t->gpu - pool.lo;
-    auto cap = pool.caps.find(t->gpu);
+    const uint64_t off = t.gpu - pool.lo;
+    auto cap = pool.caps.find(t.gpu);
     const uint64_t room = cap != pool.caps.end() ? cap->second : 0;
     if (req.size > room || !mem_pool_bind(im.image, off, req)) {
         st_pool_nofit.fetch_add(1, std::memory_order_relaxed);
         strict_event("a transient target does not fit its slot", "texture %#llx %ux%ux%u, %u levels, NVN format %#x: the image "
                      "needs %llu bytes aligned to %llu, its slot at +%#llx has %llu (0: the host named none), the pool %llu",
-                     (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format,
+                     (unsigned long long)t.gpu, t.shape.width, t.shape.height, t.shape.depth, t.shape.levels, (int)t.shape.format,
                      (unsigned long long)req.size, (unsigned long long)req.alignment, (unsigned long long)off,
                      (unsigned long long)room, (unsigned long long)mem_pool_size());
         logf("direct: transient pool: texture %#llx %ux%u NVN format %#x needs %llu bytes (alignment %llu); its slot at +%#llx has "
-             "%llu: not bound, the placeholder", (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.format,
+             "%llu: not bound, the placeholder", (unsigned long long)t.gpu, t.shape.width, t.shape.height, (int)t.shape.format,
              (unsigned long long)req.size, (unsigned long long)req.alignment, (unsigned long long)off, (unsigned long long)room);
         vkDestroyImage(dev.device, im.image, nullptr);
         im.image = VK_NULL_HANDLE;
@@ -343,29 +351,29 @@ void drop_held_over(uint64_t lo, uint64_t hi) {
 }
 
 /// The image of t, made if there is none (images_mu held exclusively); null: no image (counted)
-Image* make(const nvn_tex* t, const Key& k, const FormatInfo& fi, int bw, int bh, int bpb) {
+Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh, int bpb) {
     std::call_once(placeholder_once, make_placeholder);
     if (fi.format == VK_FORMAT_UNDEFINED || bpb <= 0) return name_placeholder(t, "no Vulkan format", st_ph_format), &placeholder;
     auto x = std::make_unique<Image>();
     Image& im = *x;
-    const nvn_texdesc& d = t->d;
+    const vk::TextureShape& d = t.shape;
     VkImageCreateInfo ci{};
     if (shape(d, fi, im, ci)) return name_placeholder(t, "the driver refuses the image", st_ph_refused), &placeholder;
-    im.gpu = t->gpu, im.nvn_format = t->d.format, im.bpb = bpb, im.bw = bw, im.bh = bh;
+    im.gpu = t.gpu, im.nvn_format = (int)t.shape.format, im.bpb = bpb, im.bw = bw, im.bh = bh;
     const VkImageUsageFlags usage = ci.usage;
     // (strict names an image the game's texture needs as made for a texture of the game (in play, a texture the game made in
     // play: a render target of a new size, a movie's frames))
     const ObjectsFor objects_for(usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
                                      ? "an image for a texture the game made (renderable)" : "an image for a texture the game made");
     // (a transient target: bound in the pool at its storage offset, no memory of its own; initialized by its claim)
-    const bool pooled = pool.on.load(std::memory_order_acquire) && t->gpu >= pool.lo && t->gpu < pool.hi;
+    const bool pooled = pool.on.load(std::memory_order_acquire) && t.gpu >= pool.lo && t.gpu < pool.hi;
     if (pooled) {
         if (!pool_image(ci, im, t)) return name_placeholder(t, "no room at its offset in the transient pool", st_ph_refused), &placeholder;
         st_pool_made.fetch_add(1, std::memory_order_relaxed), st_pool_made_total.fetch_add(1, std::memory_order_relaxed);
     } else {
         if (!mem_image(ci, im.image, im.mem, MO_IMAGE)) return name_placeholder(t, "no memory for it", st_ph_refused), &placeholder;
         init_image(im);
-        im.span = t->L.size, im.desc = t->d;
+        im.span = t.size, im.desc = t.shape;
         drop_held_over(im.gpu, im.gpu + std::max<uint64_t>(im.span, 1));   // (that storage is this texture's now)
     }
     im.id = next_id++;
@@ -376,7 +384,7 @@ Image* make(const nvn_tex* t, const Key& k, const FormatInfo& fi, int bw, int bh
     if (present_count() > 1200 && late++ < 20)
         logf("direct: image #%u made at present %llu: %#llx %ux%ux%u x%u, %u levels, NVN format %#x, target %d (%u live textures before)",
              im.id, (unsigned long long)present_count(), (unsigned long long)im.gpu, im.width, im.height, im.depth, im.layers,
-             im.levels, im.nvn_format, d.target, (unsigned)images.size());
+             im.levels, im.nvn_format, (int)d.target, (unsigned)images.size());
     Image* out = x.get();
     images.emplace(k, std::move(x));
     if (pooled) pool.images.push_back(out), claim(out, "made");
@@ -385,20 +393,20 @@ Image* make(const nvn_tex* t, const Key& k, const FormatInfo& fi, int bw, int bh
 
 /// An asset texture's image, in its record's format (images_mu held exclusively); filled by the first texture
 /// that takes it (fill 0 -> 1 there)
-Image* make_asset(const nvn_tex* t, const Key& k, const AssetDesc& d, uint32_t rec) {
+Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32_t rec) {
     std::call_once(placeholder_once, make_placeholder);
     auto x = std::make_unique<Image>();
     Image& im = *x;
     im.format = d.format;
     im.compressed = is_bc(d.format);
-    im.gpu = t->gpu, im.nvn_format = t->d.format, im.bpb = (int)d.bpb, im.bw = (int)d.bw, im.bh = (int)d.bh;
+    im.gpu = t->GetGpuAddress(), im.nvn_format = (int)t->GetFormat(), im.bpb = (int)d.bpb, im.bw = (int)d.bw, im.bh = (int)d.bh;
     im.width = d.width, im.height = d.height, im.levels = d.mips, im.layers = d.layers;
     im.asset = rec, im.asset_view = d.view;
     // (the store's ASTC: BC7 by the NVN format, or BC5 for a linear normal map; anything else is a store of another rule)
-    if (nvn_astc(t->d.format) && linear_twin(d.format) != linear_twin(vk_format(t->d.format).format) &&
-        !(d.format == VK_FORMAT_BC5_UNORM_BLOCK && t->d.format < 0x87))
+    if (nvn_astc((int)t->GetFormat()) && linear_twin(d.format) != linear_twin(vk_format((int)t->GetFormat()).format) &&
+        !(d.format == VK_FORMAT_BC5_UNORM_BLOCK && (int)t->GetFormat() < 0x87))
         strict_event("a prepared ASTC texture in neither BC7 nor BC5", "texture %#llx %ux%u NVN format %#x: record %u is vk %d",
-                     (unsigned long long)t->gpu, d.width, d.height, t->d.format, rec - 1, (int)d.format);
+                     (unsigned long long)t->GetGpuAddress(), d.width, d.height, (int)t->GetFormat(), rec - 1, (int)d.format);
     std::memcpy(im.chan_map, d.map, 4);
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ci.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;   // (sRGB and UNORM views)
@@ -413,7 +421,7 @@ Image* make_asset(const nvn_tex* t, const Key& k, const AssetDesc& d, uint32_t r
     ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     const ObjectsFor objects_for("an image of a texture the game loaded (its prepared content)");   // 
-    if (!mem_image(ci, im.image, im.mem, MO_IMAGE_STORE)) return name_placeholder(t, "no memory for its prepared image", st_ph_refused), &placeholder;
+    if (!mem_image(ci, im.image, im.mem, MO_IMAGE_STORE)) return name_placeholder(Source(*t), "no memory for its prepared image", st_ph_refused), &placeholder;
     im.id = next_id++;
     st_made.fetch_add(1, std::memory_order_relaxed);
     st_made_total.fetch_add(1, std::memory_order_relaxed);
@@ -426,7 +434,7 @@ Image* make_asset(const nvn_tex* t, const Key& k, const AssetDesc& d, uint32_t r
 }
 
 /// Finds or makes t's image (images_mu held exclusively)
-Image* get(const nvn_tex* t) {
+Image* get(const vk::Texture* t) {
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -440,7 +448,7 @@ Image* get(const nvn_tex* t) {
         return it->second.get();
     }
     if (kind == K_ASSET) return make_asset(t, k, d, a.rec);
-    Image* im = make(t, k, fi, bw, bh, bpb);
+    Image* im = make(Source(*t), k, fi, bw, bh, bpb);
     if (kind == K_LINKED_PLAIN && im && !im->placeholder) im->no_data = true;
     return im;
 }
@@ -483,23 +491,23 @@ struct ErrorSite {
 std::vector<ErrorSite>& errors = *new std::vector<ErrorSite>;   // (by reason, maker and shape; a few)
 /// One texture with no source for its texels: counted by its reason, maker and shape; the first of each logged as an
 /// error and a strict event
-void texture_error(const nvn_tex* t, const char* reason, const char* why, const char* maker) {
+void texture_error(const vk::Texture* t, const char* reason, const char* why, const char* maker) {
     {
         std::lock_guard lk(errors_mu);
         for (ErrorSite& e : errors)
-            if (e.reason == reason && e.maker == maker && e.nvn_format == t->d.format && e.width == t->d.width &&
-                e.height == t->d.height)
+            if (e.reason == reason && e.maker == maker && e.nvn_format == (int)t->GetFormat() && e.width == t->GetShape().width &&
+                e.height == t->GetShape().height)
                 return void(e.n++);
-        errors.push_back({reason, maker, t->d.format, t->d.width, t->d.height, 1});
+        errors.push_back({reason, maker, (int)t->GetFormat(), t->GetShape().width, t->GetShape().height, 1});
     }
     logf("direct: ERROR: %s: texture %#llx %ux%ux%u, %u levels, NVN format %#x, target %d, made by %s: %s", reason,
-         (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target, maker, why);
-    strict_event(reason, "texture %ux%u NVN format %#x made by %s: %s", t->d.width, t->d.height, t->d.format, maker, why);
+         (unsigned long long)t->GetGpuAddress(), t->GetShape().width, t->GetShape().height, t->GetShape().depth, t->GetShape().levels, (int)t->GetFormat(), (int)t->GetTarget(), maker, why);
+    strict_event(reason, "texture %ux%u NVN format %#x made by %s: %s", t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), maker, why);
 }
 }  // namespace
 
-void image_texture_created(const nvn_tex* t, const char* maker) {
-    if (t && t->d.target == NVN_TEXTURE_TARGET_BUFFER) return void(st_buffer_tex.fetch_add(1, std::memory_order_relaxed));
+void image_texture_created(const vk::Texture* t, const char* maker) {
+    if (t && t->GetTarget() == nvn::TextureTarget::TargetBuffer) return void(st_buffer_tex.fetch_add(1, std::memory_order_relaxed));
     AssetRef a;
     const bool asset = assets_created(t, a);   // (A-rt: the record its load named, kept for its serial)
     if (asset && !a.rec && !a.plain) texture_error(t, kErrNoRecord, a.why, maker);
@@ -601,14 +609,14 @@ void image_pool_slot(uint64_t gpu, uint64_t cap) {
     pool.caps[gpu] = cap;
 }
 
-uint64_t image_need(const nvn_texdesc* d, uint64_t* align) {
+uint64_t image_need(const vk::TextureShape& d, uint64_t* align) {
     if (align) *align = 0;
-    if (!d || !dev.device || d->target == NVN_TEXTURE_TARGET_BUFFER) return 0;
-    const FormatInfo fi = vk_format(d->format);
+    if (!dev.device || d.target == nvn::TextureTarget::TargetBuffer) return 0;
+    const FormatInfo fi = vk_format((int)d.format);
     if (fi.format == VK_FORMAT_UNDEFINED) return 0;
     Image im;
     VkImageCreateInfo ci{};
-    if (shape(*d, fi, im, ci)) return 0;
+    if (shape(d, fi, im, ci)) return 0;
     // (by what the driver's answer depends on; a shape asked once is not asked again)
     uint64_t h = mix((uint64_t)ci.format << 32 | ci.flags, (uint64_t)ci.usage << 32 | (uint32_t)ci.imageType);
     h = mix(h, (uint64_t)ci.extent.width << 32 | ci.extent.height);
@@ -632,8 +640,8 @@ uint64_t image_need(const nvn_texdesc* d, uint64_t* align) {
     return it->second.first;
 }
 
-void image_target_given(const nvn_tex* t) {
-    if (!t || !t->serial || !pool.on.load(std::memory_order_acquire) || t->gpu < pool.lo || t->gpu >= pool.hi) return;
+void image_target_given(const vk::Texture* t) {
+    if (!t || !t->GetSerial() || !pool.on.load(std::memory_order_acquire) || t->GetGpuAddress() < pool.lo || t->GetGpuAddress() >= pool.hi) return;
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -657,7 +665,7 @@ void image_target_given(const nvn_tex* t) {
 bool image_stale(const Image* im) { return im && im->pooled && !im->owner.load(std::memory_order_relaxed); }
 void image_stale_bound() { st_pool_stale_bound.fetch_add(1, std::memory_order_relaxed); }
 
-void image_texture_released(const nvn_tex* t) {
+void image_texture_released(const vk::Texture* t) {
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -742,9 +750,7 @@ void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
         const auto it = images.find(k);
         Image* there = it != images.end() ? it->second.get() : nullptr;
         if (!there) {
-            nvn_tex t{};
-            t.d = im->desc, t.gpu = k.gpu, t.L.size = im->span;
-            there = make(&t, k, vk_format(t.d.format), im->bw, im->bh, im->bpb);
+            there = make(Source(im->desc, k.gpu, im->span), k, vk_format((int)im->desc.format), im->bw, im->bh, im->bpb);
             if (there->placeholder) {
                 st_moves_failed.fetch_add(1, std::memory_order_relaxed);
                 continue;
@@ -769,8 +775,8 @@ VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
             one(g.a, VK_COMPONENT_SWIZZLE_A)};
 }
 
-void image_texture_cached(const nvn_tex* t, bool cached) {
-    if (!t || !t->serial) return;
+void image_texture_cached(const vk::Texture* t, bool cached) {
+    if (!t || !t->GetSerial()) return;
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -782,14 +788,14 @@ void image_texture_cached(const nvn_tex* t, bool cached) {
     im->cached_refs = std::max(0, im->cached_refs + (cached ? 1 : -1));
 }
 
-void image_texture_registered(const nvn_tex* t) {
-    if (!t || t->d.target == NVN_TEXTURE_TARGET_BUFFER) return;
+void image_texture_registered(const vk::Texture* t) {
+    if (!t || t->GetTarget() == nvn::TextureTarget::TargetBuffer) return;
     if (image_find(t)) return;
     std::unique_lock lk(images_mu);   // (registered without its initialization seen: made now)
     if (get(t)) st_registered_new.fetch_add(1, std::memory_order_relaxed);
 }
 
-void image_key_describe(const nvn_tex* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
+void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -798,11 +804,11 @@ void image_key_describe(const nvn_tex* t, char* out, size_t cap) {   // (why a t
     AssetRef now;
     const bool linked = assets_of(t, now);
     static const char* const kinds[] = {"none", "plain", "asset", "asset with no record", "linked plain"};
-    std::snprintf(out, cap, "serial %llu key %s, linked %d (record %u, plain %llu, why '%s')", t ? (unsigned long long)t->serial : 0ull,
+    std::snprintf(out, cap, "serial %llu key %s, linked %d (record %u, plain %llu, why '%s')", t ? (unsigned long long)t->GetSerial() : 0ull,
                   kinds[kind], (int)linked, now.rec, (unsigned long long)now.plain, now.why ? now.why : "");
 }
 
-Image* image_find(const nvn_tex* t) {
+Image* image_find(const vk::Texture* t) {
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
@@ -815,7 +821,7 @@ Image* image_find(const nvn_tex* t) {
     return nullptr;
 }
 
-int image_view_format(const nvn_tex* t, const vk::TextureView* v) { return v && v->HasFormat() ? (int)v->GetFormat() : t->d.format; }
+int image_view_format(const vk::Texture* t, const vk::TextureView* v) { return v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat(); }
 
 VkFormat image_astc_view_format(const Image* im, int nvn_format) {
     const VkFormat lin = linear_twin(im->format);
@@ -888,7 +894,7 @@ VkImageView image_pool_view(Image* im, const VkImageViewCreateInfo& vi, VkImageU
     return k.view;
 }
 
-bool image_sub(const nvn_tex* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s) {
+bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s) {
     s.im = image_find(t);
     if (!s.im || s.im->placeholder) return false;
     Image& im = *s.im;
@@ -916,13 +922,13 @@ bool image_sub(const nvn_tex* t, const vk::TextureView* v, const NVNcopyRegion& 
     return s.bpb && s.x >= 0 && s.y >= 0 && s.w && s.h && s.layers && s.d;
 }
 
-void image_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                         uint64_t row, uint64_t img) {
     if (image_upload_region(t, level, layer0, r, src, row, img, W_TEXELS)) st_texels.fetch_add(1, std::memory_order_relaxed);
     else st_texels_skipped.fetch_add(1, std::memory_order_relaxed);
 }
 
-bool image_upload_region(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+bool image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source) {
     const int64_t t0 = hos_now_ns();
     vk::TextureView v{};
@@ -930,11 +936,11 @@ bool image_upload_region(const nvn_tex* t, unsigned level, unsigned layer0, cons
     v.SetLayers((int32_t)layer0, 1);
     Sub s;
     bool wide = false;
-    widened(vk_format(t->d.format).format, &wide);
+    widened(vk_format((int)t->GetFormat()).format, &wide);
     if (!r || !src || wide || !image_sub(t, &v, *r, s)) return false;
     if (nvn_astc(s.im->nvn_format)) {   // (the game's bytes are ASTC blocks, the image BC7)
         strict_event("texels written into an ASTC texture", "texture %#llx %ux%u NVN format %#x level %u: its image is the store's "
-                     "BC7", (unsigned long long)t->gpu, s.w, s.h, s.im->nvn_format, level);
+                     "BC7", (unsigned long long)t->GetGpuAddress(), s.w, s.h, s.im->nvn_format, level);
         return false;
     }
     const uint64_t wb = (s.w + s.bw - 1) / s.bw * (uint64_t)s.bpb, hb = (s.h + s.bh - 1) / s.bh;

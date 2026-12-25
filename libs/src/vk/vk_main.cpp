@@ -274,7 +274,7 @@ void stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
     draw_totals(draws, skipped);
     *pipelines = (int64_t)work::pending();
 }
-void register_texture(int id, const nvn_tex* t, const vk::TextureView* v) {
+void register_texture(int id, const vk::Texture* t, const vk::TextureView* v) {
     count(R_TEX);
     image_texture_registered(t);
     pool_texture_registered(id, t, v);
@@ -293,18 +293,11 @@ extern "C" void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
     out[1] = hsd::vram_heap_size.load(std::memory_order_relaxed);
     out[2] = hsd::vram_usage_now.load(std::memory_order_relaxed);
 }
-extern "C" void gpu_texture_cached(const void* t, int cached) {   // 
-    hsd::image_texture_cached((const nvn_tex*)t, cached != 0);
-}
 // (the transient pool, docs/direct/transient-pool.md)
 extern "C" int gpu_transient_pool(uint64_t lo, uint64_t hi) {
     return hsd::image_pool_range(lo, hi) ? 1 : 0;
 }
 extern "C" void gpu_transient_slot(uint64_t gpu, uint64_t cap) { hsd::image_pool_slot(gpu, cap); }
-extern "C" uint64_t gpu_image_need(const void* desc, uint64_t* align) {
-    return hsd::image_need((const nvn_texdesc*)desc, align);
-}
-extern "C" void gpu_target_given(const void* t) { hsd::image_target_given((const nvn_tex*)t); }
 extern "C" void gpu_host_event(const char* reason, const char* what) {
     hsd::strict_event(reason, "%s", what ? what : "");
 }
@@ -364,33 +357,35 @@ void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
 }
 int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_ns); }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
-void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { hsd::present(queue, t, crop); }
 int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }
 int64_t gpu_textures_made(void) { return hsd::regs[hsd::R_TEX_MADE].load(std::memory_order_relaxed); }
 }
 
-void vk::TextureMade(const nvn_tex& texture, const char* pMaker) {
+void vk::Present(gpu_queue* pQueue, const Texture& texture, const s32 (&crop)[4]) { hsd::present(pQueue, texture, crop); }
+void vk::TextureCached(const Texture& texture, bool isCached) { hsd::image_texture_cached(&texture, isCached); }
+u64 vk::MeasureImage(const TextureShape& shape, u64* pAlignment) { return hsd::image_need(shape, pAlignment); }
+void vk::TargetGiven(const Texture& texture) { hsd::image_target_given(&texture); }
+void vk::TextureMade(const vk::Texture& texture, const char* pMaker) {
     hsd::count(hsd::R_TEX_MADE);
     hsd::image_texture_created(&texture, pMaker);
     hsd::log_texture_made(texture, pMaker);
 }
-void vk::TextureMoved(const nvn_tex& from, const nvn_tex& to) { hsd::log_texture_moved(from, to); }
-void vk::TextureEnded(const nvn_tex& texture) {
+void vk::TextureMoved(const vk::Texture& from, const vk::Texture& to) { hsd::log_texture_moved(from, to); }
+void vk::TextureEnded(const vk::Texture& texture) {
     hsd::log_texture_ended(texture);
     hsd::count(hsd::R_TEX_GONE);
     hsd::image_texture_released(&texture);
 }
-void vk::RegisterTexture(s32 id, const nvn_tex* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
-void vk::WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels) {
-    if (pView != nullptr && pView->HasFormat() && (int)pView->GetFormat() != pTexture->d.format) {
-        hos_fatal(nullptr, "texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->gpu,
-                  (unsigned)pView->GetFormat(), pTexture->d.format);
+void vk::RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
+void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels) {
+    if (pView != nullptr && pView->HasFormat() && pView->GetFormat() != pTexture->GetFormat()) {
+        hos_fatal(nullptr, "texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->GetGpuAddress(),
+                  (unsigned)pView->GetFormat(), (int)pTexture->GetFormat());
     }
     // (tightly packed: rows of whole blocks)
-    int blockWidth, blockHeight;
-    const int blockBytes = nvn_fmt_bpb(pTexture->d.format, &blockWidth, &blockHeight);
-    const u64 rowBytes = (u64)((region.width > 0 ? region.width : 0) + blockWidth - 1) / blockWidth * (u64)(blockBytes > 0 ? blockBytes : 0);
-    const u64 rows = (u64)((region.height > 0 ? region.height : 0) + blockHeight - 1) / blockHeight;
+    const FormatBlock block = GetFormatBlock(pTexture->GetFormat());
+    const u64 rowBytes = (u64)((region.width > 0 ? region.width : 0) + block.width - 1) / block.width * (u64)block.bytes;
+    const u64 rows = (u64)((region.height > 0 ? region.height : 0) + block.height - 1) / block.height;
     const u64 size = rowBytes * rows * (u64)(region.depth > 1 ? region.depth : 1);
     static const bool isLogged = setting_bool(SET_NVN_LOG_TEXELS);
     if (isLogged) {   // (who, from where, and how much of the data is not zero)
@@ -405,12 +400,12 @@ void vk::WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NV
     hsd::count(hsd::R_WRITE_TEXELS);
     hsd::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
                             rowBytes, rowBytes * rows);
-    nvn_watch_texels_source(pTexture, pTexels, size);
+    hsd::watch_texels_source(*pTexture, pTexels, size);
 }
-void vk::ReadTexels(const nvn_tex* pTexture, const TextureView*, const NVNcopyRegion& region, u8*) {
-    const nvn_texdesc& d = pTexture->d;
+void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const NVNcopyRegion& region, u8*) {
+    const TextureShape& d = pTexture->GetShape();
     hos_fatal(nullptr, "texels are read back from texture %p (%ux%ux%u, format %#x, at GPU %#llx), %dx%dx%d of them: the renderer has no such read",
-              static_cast<const void*>(pTexture), d.width, d.height, d.depth, d.format, static_cast<unsigned long long>(pTexture->gpu), region.width,
+              static_cast<const void*>(pTexture), d.width, d.height, d.depth, static_cast<u32>(d.format), static_cast<unsigned long long>(pTexture->GetGpuAddress()), region.width,
               region.height, region.depth);
 }
 void vk::RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler) { hsd::register_sampler(id, &sampler); }

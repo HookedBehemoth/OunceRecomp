@@ -1,6 +1,6 @@
-/* nvn_tex_level0_linear (libs/src/ounce/ounce_NvnLayout.cpp) against a byte-by-byte block-linear address, for the shapes the game's
+/* vk::CopyLevelToRows (libs/src/vk/vk_TextureLayout.cpp) against a byte-by-byte block-linear address, for the shapes the game's
    patches deswizzle (the sky tables: 2D and 3D RGBA16F; terrain tiles: 260 x 260 arrays, BC and plain) and odd widths */
-#include "rx_nvn.h"
+#include "vk_TextureLayout.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,27 +13,23 @@ static uint64_t addr(uint64_t x, uint64_t y, uint64_t z, uint64_t gx, uint64_t b
 }
 
 static int check(const char *name, int target, int format, uint32_t w, uint32_t h, uint32_t d) {
-    nvn_texdesc t;
-    memset(&t, 0, sizeof t);
-    t.target = target, t.format = format, t.width = w, t.height = h, t.depth = d, t.levels = 1;
-    nvn_texlayout L;
-    nvn_tex_layout(&t, &L);
-    unsigned th, td;
-    nvn_tex_level_tiles(&t, 0, &th, &td);
-    int bw, bh;
-    const int bpb = nvn_fmt_bpb(format, &bw, &bh);
+    vk::TextureShape t = {};
+    t.target = (nvn::TextureTarget)target, t.format = (nvn::Format)format, t.width = w, t.height = h, t.depth = d, t.levels = 1;
+    const vk::TextureLayout L = vk::GetTextureLayout(t);
+    const auto [th, td] = vk::GetLevelBlock(t, 0);
+    const auto [bpb, bw, bh] = vk::GetFormatBlock(t.format);
     const uint64_t wb = (w + bw - 1) / bw * bpb, rows = (h + bh - 1) / bh, slices = target == 2 ? d : 1;
     const uint64_t gx = (wb + 63) / 64, by = ((rows + 7) / 8 + (1u << th) - 1) >> th;
     const uint64_t lin = wb * rows * slices * L.layers;
-    uint8_t *src = malloc(L.size), *want = malloc(lin), *got = malloc(lin);
+    uint8_t *src = (uint8_t *)malloc(L.size), *want = (uint8_t *)malloc(lin), *got = (uint8_t *)malloc(lin);
     for (uint64_t i = 0; i < L.size; i++) src[i] = (uint8_t)(i * 2654435761u >> 13);
     uint8_t *o = want;
     for (uint32_t l = 0; l < L.layers; l++)
         for (uint64_t z = 0; z < slices; z++)
             for (uint64_t y = 0; y < rows; y++)
-                for (uint64_t x = 0; x < wb; x++) *o++ = src[l * L.layer_size + addr(x, y, z, gx, by, th, td)];
-    const uint64_t n = nvn_tex_level0_linear(&t, src, L.size, got);
-    const int ok = n == lin && !memcmp(got, want, lin) && !nvn_tex_level0_linear(&t, src, L.size - 1, got);
+                for (uint64_t x = 0; x < wb; x++) *o++ = src[l * L.layerSize + addr(x, y, z, gx, by, th, td)];
+    const uint64_t n = vk::CopyLevelToRows(t, src, L.size, got);
+    const int ok = n == lin && !memcmp(got, want, lin) && !vk::CopyLevelToRows(t, src, L.size - 1, got);
     printf("%s %s: %ux%ux%u format %#x, block height %u depth %u, %llu bytes -> %llu\n", ok ? "ok  " : "FAIL", name, w, h, d, format,
            th, td, (unsigned long long)L.size, (unsigned long long)n);
     free(src), free(want), free(got);

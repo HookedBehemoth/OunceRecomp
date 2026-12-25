@@ -208,16 +208,16 @@ void TextureView::Finalize(const Device* /*pDevice*/) {
 
 void Texture::WriteTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels) {
     if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
-    vk::WriteTexels(reinterpret_cast<const nvn_tex*>(pNativeTexture), pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
+    vk::WriteTexels(pNativeTexture, pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
 }
 
 void Texture::ReadTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels) {
     if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
-    vk::ReadTexels(reinterpret_cast<const nvn_tex*>(pNativeTexture), pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
+    vk::ReadTexels(pNativeTexture, pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
 }
 
 void RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) {
-    vk::RegisterTexture(id, reinterpret_cast<const nvn_tex*>(pTexture), pView);
+    vk::RegisterTexture(id, pTexture, pView);
 }
 
 void RegisterSampler(s32 id, const SamplerState& sampler) { vk::RegisterSampler(id, sampler); }

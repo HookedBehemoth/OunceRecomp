@@ -3,6 +3,7 @@
 
 #include "nn/types.h"
 #include "nvn/nvn_Enum.h"
+#include "vk/vk_TextureLayout.h"
 
 namespace nn::gfx {
 struct TextureDesc;
@@ -12,6 +13,8 @@ namespace vk {
 
 class MemoryPool;
 
+/// The description as a texture keeps it. Fatal for the stencil of a depth texture, and for no swizzle
+TextureShape MakeShape(const nn::gfx::TextureDesc& desc);
 /// What a texture takes of its pool, in bytes
 struct TextureStorageSize {
     u64 size;   // (0: a format that is not known, which is logged)
@@ -39,51 +42,55 @@ public:
     void Finalize();
 
     bool IsInitialized() const { return m_Magic == kMagic && m_Serial != 0; }
-    nvn::TextureTarget GetTarget() const { return static_cast<nvn::TextureTarget>(m_Target); }
-    nvn::Format GetFormat() const { return static_cast<nvn::Format>(m_Format); }
-    nvn::TextureFlags GetFlags() const { return static_cast<nvn::TextureFlags>(m_Flags); }
-    s32 GetWidth() const { return static_cast<s32>(m_Width); }
-    s32 GetHeight() const { return static_cast<s32>(m_Height); }
+    const TextureShape& GetShape() const { return m_Shape; }
+    const TextureLayout& GetLayout() const { return m_Layout; }
+    nvn::TextureTarget GetTarget() const { return m_Shape.target; }
+    nvn::Format GetFormat() const { return m_Shape.format; }
+    nvn::TextureFlags GetFlags() const { return m_Shape.flags; }
+    s32 GetWidth() const { return static_cast<s32>(m_Shape.width); }
+    s32 GetHeight() const { return static_cast<s32>(m_Shape.height); }
     /// (a 3D texture's depth, or an array's layers)
-    s32 GetDepth() const { return static_cast<s32>(m_Depth); }
-    s32 GetLevels() const { return static_cast<s32>(m_Levels); }
-    s32 GetSamples() const { return m_Samples; }
-    u32 GetStride() const { return m_Stride; }
+    s32 GetDepth() const { return static_cast<s32>(m_Shape.depth); }
+    s32 GetLevels() const { return static_cast<s32>(m_Shape.levels); }
+    s32 GetSamples() const { return m_Shape.samples; }
+    u32 GetStride() const { return m_Shape.stride; }
     /// The component that channel 0..3 (red, green, blue, alpha) reads
-    nvn::TextureSwizzle GetSwizzle(s32 channel) const { return static_cast<nvn::TextureSwizzle>(m_Packing >> (kSwizzleShift + channel * 3) & 7); }
-    u64 GetStorageSize() const { return m_StorageSize; }
+    nvn::TextureSwizzle GetSwizzle(s32 channel) const {
+        const u32 components[] = {m_Shape.swizzleR, m_Shape.swizzleG, m_Shape.swizzleB, m_Shape.swizzleA};
+        return static_cast<nvn::TextureSwizzle>(components[channel]);
+    }
+    u64 GetStorageSize() const { return m_Layout.size; }
     u64 GetGpuAddress() const { return m_GpuAddress; }
     /// Its place in its pool
     s64 GetOffset() const { return m_Offset; }
     u64 GetSerial() const { return m_Serial; }
 
+    /// Whether the two are alike in everything but the serial, and a hash of just that
+    bool IsAlike(const Texture& other) const;
+    u64 HashContent() const;
+
 private:
     friend struct TextureLayoutAssert;
     static constexpr u32 kMagic = 0x00584554;   // "TEX"
-    static constexpr s32 kSwizzleShift = 8;     // m_Packing: 8 bits of the block height, then 3 a channel
 
     void Place(const MemoryPool* pPool, s64 offset);
 
     u32 m_Magic;
-    s32 m_Target;
-    s32 m_Format;
-    s32 m_Flags;
-    s32 m_Samples;
-    u32 m_Width;
-    u32 m_Height;
-    u32 m_Depth;
-    u32 m_Levels;
-    u32 m_Stride;
-    u32 m_Packing;   // the packaged layout's block height and the swizzle (nvn_texdesc)
-    u8 m_Reserved2c[0xc];
-    u64 m_StorageSize;
-    u8 m_Layout[0x20];   // the rest of nvn_texlayout
+    TextureShape m_Shape;
+    [[maybe_unused]] u8 m_Reserved2c[0xc];
+    TextureLayout m_Layout;
     u64 m_GpuAddress;
     const MemoryPool* m_pPool;
     s64 m_Offset;
     u64 m_Serial;
 };
 static_assert(sizeof(Texture) == 0x80 && alignof(Texture) == 8);
+struct TextureLayoutAssert {
+    static_assert(NN_OFFSETOF(Texture, m_Shape) == 0x04);
+    static_assert(NN_OFFSETOF(Texture, m_Layout) == 0x38);
+    static_assert(NN_OFFSETOF(Texture, m_GpuAddress) == 0x60);
+    static_assert(NN_OFFSETOF(Texture, m_Serial) == 0x78);
+};
 
 /// Asked before a texture is made, moved or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
 extern bool (*g_pBeforeTextureWork)();

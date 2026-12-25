@@ -475,13 +475,14 @@ extern "C" void gpu_asset_pool(uint64_t lo, uint64_t hi) {
          (unsigned long long)lo, (unsigned long long)((hi - lo) >> 20));
 }
 
-extern "C" void gpu_texels(uint32_t source, const void* tex, unsigned level, unsigned layer0,
-                                                                  const void* region, const void* src, uint64_t row, uint64_t img) {
-    const nvn_tex* t = (const nvn_tex*)tex;
-    const NVNcopyRegion* r = (const NVNcopyRegion*)region;
+}  // namespace hsd
+
+void vk::UploadTexels(u32 source, const Texture& texture, u32 level, u32 layer0, const NVNcopyRegion& region, const u8* src, u64 row, u64 img) {
+    using namespace hsd;
+    const Texture* t = &texture;
+    const NVNcopyRegion* r = &region;
     const bool kept = source == GPU_TEXELS_TERRAIN_KEPT;
     const int si = source == GPU_TEXELS_TERRAIN || kept ? S_TERRAIN : source == GPU_TEXELS_GLYPH ? S_GLYPH : S_TEXELS;
-    if (!t || !r) return;
     if (kept) {   // (the storage's bytes for a texture made there again: only into an image that holds nothing else)
         Image* im = image_find(t);
         if (!im || im->placeholder || im->written.load(std::memory_order_relaxed)) return void(st_kept_had.fetch_add(1, std::memory_order_relaxed));
@@ -491,23 +492,25 @@ extern "C" void gpu_texels(uint32_t source, const void* tex, unsigned level, uns
         if (Image* im = image_find(t); im && !im->placeholder) im->no_content = true;
         st_tiles_unconverted.fetch_add(1, std::memory_order_relaxed);
         name_once("a %s not converted (NVN format %#x %ux%u x%u at %#llx): the placeholder",
-                  si == S_TERRAIN ? "terrain tile" : "prepared file's texture", t->d.format, t->d.width,
-                  t->d.height, t->d.depth, (unsigned long long)t->gpu);
+                  si == S_TERRAIN ? "terrain tile" : "prepared file's texture", (int)t->GetFormat(), t->GetShape().width,
+                  t->GetShape().height, t->GetShape().depth, (unsigned long long)t->GetGpuAddress());
         return;
     }
-    if (!image_upload_region(t, level, layer0, r, (const uint8_t*)src, row, img,
+    if (!image_upload_region(t, level, layer0, r, src, row, img,
                             si == S_TERRAIN ? W_TERRAIN : si == S_GLYPH ? W_GLYPH : W_TEXELS)) {
         st_skipped[si].fetch_add(1, std::memory_order_relaxed);
         name_once("a %s upload skipped (no image or outside it): NVN format %#x %ux%u, region %d,%d %dx%d x%d", kSrcNames[si],
-                  t->d.format, t->d.width, t->d.height, r->xoffset, r->yoffset, r->width, r->height, r->depth);
+                  (int)t->GetFormat(), t->GetShape().width, t->GetShape().height, r->xoffset, r->yoffset, r->width, r->height, r->depth);
         return;
     }
     if (Image* im = image_find(t); im) im->no_content = false;
 }
 
+namespace hsd {
+
 // ---- the image side ----
-bool assets_created(const nvn_tex* t, AssetRef& a) {
-    if (!t || !t->serial) return false;
+bool assets_created(const vk::Texture* t, AssetRef& a) {
+    if (!t || !t->GetSerial()) return false;
     Link l;
     bool found = false;
     {
@@ -522,50 +525,50 @@ bool assets_created(const nvn_tex* t, AssetRef& a) {
     }
     if (!found) {
         const uint64_t hi = pool_hi.load(std::memory_order_acquire);
-        if (!hi || t->gpu < pool_lo.load(std::memory_order_relaxed) || t->gpu >= hi) return false;
+        if (!hi || t->GetGpuAddress() < pool_lo.load(std::memory_order_relaxed) || t->GetGpuAddress() >= hi) return false;
         l.why = "in the asset heap with no load seen";
         st_unseen.fetch_add(1, std::memory_order_relaxed);
         name_once("a texture in the asset heap with no load seen: NVN format %#x %ux%ux%u, %u levels, at %#llx: no image",
-                  t->d.format, t->d.width, t->d.height, t->d.depth, t->d.levels, (unsigned long long)t->gpu);
+                  (int)t->GetFormat(), t->GetShape().width, t->GetShape().height, t->GetShape().depth, t->GetShape().levels, (unsigned long long)t->GetGpuAddress());
     }
     st_created.fetch_add(1, std::memory_order_relaxed);
     a.rec = l.rec, a.why = l.why, a.plain = l.plain;
     if (a.rec) {
         Rec r;
         rec_at(a.rec - 1, r);
-        const uint32_t layers = t->d.target == NVN_TEXTURE_TARGET_2D_ARRAY || t->d.target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY ? t->d.depth
-                              : t->d.target == NVN_TEXTURE_TARGET_CUBEMAP ? 6 : 1;
-        if (t->d.width != r.w || t->d.height != r.h || std::max(1u, t->d.levels) != r.mips || layers != r.layers || t->L.size != r.isz) {
+        const uint32_t layers = t->GetTarget() == nvn::TextureTarget::Target2dArray || t->GetTarget() == nvn::TextureTarget::TargetCubemapArray ? t->GetShape().depth
+                              : t->GetTarget() == nvn::TextureTarget::TargetCubemap ? 6 : 1;
+        if (t->GetShape().width != r.w || t->GetShape().height != r.h || std::max(1u, t->GetShape().levels) != r.mips || layers != r.layers || t->GetStorageSize() != r.isz) {
             st_link_desc.fetch_add(1, std::memory_order_relaxed);
             name_once("'%.*s': the texture initialized (%ux%u x%u, %u levels, %llu bytes) is not its record's (%ux%u x%u, %u, %u): "
-                      "no image", (int)r.name_len, (const char*)S.str + r.name_off, t->d.width, t->d.height, layers,
-                      t->d.levels, (unsigned long long)t->L.size, r.w, r.h, r.layers, r.mips, r.isz);
+                      "no image", (int)r.name_len, (const char*)S.str + r.name_off, t->GetShape().width, t->GetShape().height, layers,
+                      t->GetShape().levels, (unsigned long long)t->GetStorageSize(), r.w, r.h, r.layers, r.mips, r.isz);
             a.rec = 0, a.why = "initialized with another descriptor than its record's";
         }
     }
     std::unique_lock lk(serial_mu);
-    by_serial[t->serial] = a;
+    by_serial[t->GetSerial()] = a;
     return true;
 }
 
-bool assets_of(const nvn_tex* t, AssetRef& a) {
-    if (!t || !t->serial) return false;
+bool assets_of(const vk::Texture* t, AssetRef& a) {
+    if (!t || !t->GetSerial()) return false;
     std::shared_lock lk(serial_mu);
     if (by_serial.empty()) return false;
-    auto it = by_serial.find(t->serial);
+    auto it = by_serial.find(t->GetSerial());
     if (it == by_serial.end()) return false;
     a = it->second;
     return true;
 }
 
-void assets_released(const nvn_tex* t) {
-    if (!t || !t->serial) return;
+void assets_released(const vk::Texture* t) {
+    if (!t || !t->GetSerial()) return;
     {   // (an object made at that address later is another texture; one whose next initialization is announced keeps its link)
         std::lock_guard lk(links_mu);
         if (auto it = links.find(t); it != links.end() && !it->second.armed) links.erase(it);
     }
     std::unique_lock lk(serial_mu);
-    by_serial.erase(t->serial);
+    by_serial.erase(t->GetSerial());
 }
 
 bool assets_heap_holds(uint64_t gpu) {

@@ -33,20 +33,20 @@ void SetRenderEnableConditional(NativeCommandList* pList, nn::gfx::ConditionalRe
 // Copies and clears
 void ClearBuffer(NativeCommandList* pList, u64 address, u64 size, u32 value);
 void UpdateUniformBuffer(NativeCommandList* pList, u64 address, u64 size, const void* pData);
-void CopyBufferToTexture(NativeCommandList* pList, u64 from, const nvn_tex* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion,
+void CopyBufferToTexture(NativeCommandList* pList, u64 from, const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion,
                          s32 flags);
-void CopyTextureToBuffer(NativeCommandList* pList, const nvn_tex* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
+void CopyTextureToBuffer(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
                          u64 to, s32 flags);
-void CopyTextureToTexture(NativeCommandList* pList, const nvn_tex* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
-                          const nvn_tex* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags);
+void CopyTextureToTexture(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
+                          const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags);
 void ClearColor(NativeCommandList* pList, s32 index, const f32 rgba[4], s32 mask);
 void ClearDepthStencil(NativeCommandList* pList, f32 depth, bool clearsDepth, s32 stencil, s32 stencilMask);
-void ClearTexture(NativeCommandList* pList, const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion* pRegion,
+void ClearTexture(NativeCommandList* pList, const Texture* pTexture, const TextureView* pView, const NVNcopyRegion* pRegion,
                   const f32 rgba[4], s32 mask);
 
 // Render targets, viewports, the scissor
-void SetRenderTargets(NativeCommandList* pList, s32 count, const nvn_tex* const* ppColors, const TextureView* const* ppColorViews,
-                      const nvn_tex* pDepth, const TextureView* pDepthView);
+void SetRenderTargets(NativeCommandList* pList, s32 count, const Texture* const* ppColors, const TextureView* const* ppColorViews,
+                      const Texture* pDepth, const TextureView* pDepthView);
 void SetViewports(NativeCommandList* pList, s32 first, s32 count, const f32 (*pRects)[4]);
 void SetScissor(NativeCommandList* pList, s32 x, s32 y, s32 width, s32 height);
 void SetDepthRange(NativeCommandList* pList, f32 nearValue, f32 farValue);

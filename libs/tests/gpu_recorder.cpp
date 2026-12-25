@@ -112,7 +112,6 @@ void gpu_finish(void) {
     std::memcpy(reinterpret_cast<void*>(s_TexelCopy.to), s_TexelCopy.pTexels, s_TexelCopy.size);
     s_TexelCopy = {};
 }
-void gpu_queue_present(gpu_queue*, const nvn_tex* tex, const int*) { Keep("queue_present", nullptr, tex); }
 void gpu_event_signal(gpu_event* event, uint32_t value) {
     Keep("event_signal", nullptr, value);
     event->value = value;
@@ -157,29 +156,29 @@ void ClearBuffer(NativeCommandList* pList, u64 address, u64 size, u32 value) { K
 void UpdateUniformBuffer(NativeCommandList* pList, u64 address, u64 size, const void* pData) {
     Keep("UpdateUniformBuffer", pList, address, size, pData);
 }
-void CopyBufferToTexture(NativeCommandList* pList, u64 from, const nvn_tex* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion,
+void CopyBufferToTexture(NativeCommandList* pList, u64 from, const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion,
                          s32 flags) {
     Keep("CopyBufferToTexture", pList, from, pTo, pToView, pToRegion, flags);
 }
-void CopyTextureToBuffer(NativeCommandList* pList, const nvn_tex* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
+void CopyTextureToBuffer(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
                          u64 to, s32 flags) {
     Keep("CopyTextureToBuffer", pList, pFrom, pFromView, pFromRegion, to, flags);
     if (nn::test::gpu::s_TexelCopy.pTexels != nullptr) nn::test::gpu::s_TexelCopy.to = to;
 }
-void CopyTextureToTexture(NativeCommandList* pList, const nvn_tex* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
-                          const nvn_tex* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags) {
+void CopyTextureToTexture(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
+                          const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags) {
     Keep("CopyTextureToTexture", pList, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags);
 }
 void ClearColor(NativeCommandList* pList, s32 index, const f32 rgba[4], s32 mask) { Keep("ClearColor", pList, index, rgba, mask); }
 void ClearDepthStencil(NativeCommandList* pList, f32 depth, bool clearsDepth, s32 stencil, s32 stencilMask) {
     Keep("ClearDepthStencil", pList, depth, clearsDepth, stencil, stencilMask);
 }
-void ClearTexture(NativeCommandList* pList, const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion* pRegion,
+void ClearTexture(NativeCommandList* pList, const Texture* pTexture, const TextureView* pView, const NVNcopyRegion* pRegion,
                   const f32 rgba[4], s32 mask) {
     Keep("ClearTexture", pList, pTexture, pView, pRegion, rgba, mask);
 }
-void SetRenderTargets(NativeCommandList* pList, s32 count, const nvn_tex* const* ppColors, const TextureView* const* ppColorViews,
-                      const nvn_tex* pDepth, const TextureView* pDepthView) {
+void SetRenderTargets(NativeCommandList* pList, s32 count, const Texture* const* ppColors, const TextureView* const* ppColorViews,
+                      const Texture* pDepth, const TextureView* pDepthView) {
     Keep("SetRenderTargets", pList, count, ppColors, ppColorViews, pDepth, pDepthView);
 }
 void SetViewports(NativeCommandList* pList, s32 first, s32 count, const f32 (*pRects)[4]) {
@@ -250,21 +249,22 @@ void DrawMeshTasksIndirect(NativeCommandList* pList, u64 indirectAddress) { Keep
 void DispatchCompute(NativeCommandList* pList, s32 x, s32 y, s32 z) { Keep("DispatchCompute", pList, x, y, z); }
 void DispatchComputeIndirect(NativeCommandList* pList, u64 indirectAddress) { Keep("DispatchComputeIndirect", pList, indirectAddress); }
 
-void RegisterTexture(s32 id, const nvn_tex* pTexture, const TextureView* pView) {
+void RegisterTexture(s32 id, const Texture* pTexture, const TextureView* pView) {
     using namespace nn::test::gpu;
     s_TextureRegistrations++;
     if (id < 0 || id >= kDescriptors || pTexture == nullptr) return;
-    s_Descriptors[id] = {pTexture->serial, pTexture->gpu, pView != nullptr, pView != nullptr ? *pView : TextureView{}};
+    s_Descriptors[id] = {pTexture->GetSerial(), pTexture->GetGpuAddress(), pView != nullptr, pView != nullptr ? *pView : TextureView{}};
 }
-void TextureMade(const nvn_tex&, const char* pMaker) {
+void TextureMade(const Texture&, const char* pMaker) {
     nn::test::gpu::s_Textures.made++;
     nn::test::gpu::s_pTextureMaker = pMaker;
 }
-void TextureMoved(const nvn_tex&, const nvn_tex&) { nn::test::gpu::s_Textures.moved++; }
-void TextureEnded(const nvn_tex&) { nn::test::gpu::s_Textures.ended++; }
+void TextureMoved(const Texture&, const Texture&) { nn::test::gpu::s_Textures.moved++; }
+void Present(gpu_queue*, const Texture& texture, const s32 (&)[4]) { Keep("Present", nullptr, &texture); }
+void TextureEnded(const Texture&) { nn::test::gpu::s_Textures.ended++; }
 void RegisterSampler(s32, const nn::gfx::SamplerState&) {}
-void WriteTexels(const nvn_tex*, const TextureView*, const NVNcopyRegion&, const u8*) {}
-void ReadTexels(const nvn_tex*, const TextureView*, const NVNcopyRegion&, u8*) {}
+void WriteTexels(const Texture*, const TextureView*, const NVNcopyRegion&, const u8*) {}
+void ReadTexels(const Texture*, const TextureView*, const NVNcopyRegion&, u8*) {}
 Program* CreateProgram(s32 count, const nn::gfx::ShaderStageCode*) {
     if (count < 0 || count > 6) return nullptr;
     nn::test::gpu::s_Programs++;

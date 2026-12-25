@@ -88,8 +88,8 @@ struct Replay {
     int64_t cut = INT64_MAX;    // (the first event not run: an action, or a call of a list not captured)
     int64_t n = 0;              // (the next action's #n)
     int64_t ev = 0;             // (the next event's number: DlNode::ev)
-    const nvn_tex* rt = nullptr;      // (the first colour target now, as at the capture)
-    const nvn_tex* shown = nullptr;   // (the step's colour target: what the screen shows)
+    const vk::Texture* rt = nullptr;      // (the first colour target now, as at the capture)
+    const vk::Texture* shown = nullptr;   // (the step's colour target: what the screen shows)
     int64_t skipped = 0, flats = 0;
     std::vector<std::pair<int64_t, int64_t>> runs;   // (the actions not run, as ranges)
     std::vector<uint8_t> scratch;
@@ -119,7 +119,7 @@ struct Replay {
     }
     /// A record with the texture objects it names as they were at the capture (the game's objects change later)
     const uint8_t* with_textures(uint32_t kind, const uint8_t* rec, size_t step, const DlTex* const slots[9]) {
-        auto obj = [&](int s, const nvn_tex* t) -> const nvn_tex* { return t && slots[s] ? &slots[s]->t : t; };
+        auto obj = [&](int s, const vk::Texture* t) -> const vk::Texture* { return t && slots[s] ? &slots[s]->t : t; };
         scratch.assign(rec, rec + step);
         uint8_t* p = scratch.data() + sizeof(PktHdr);
         switch (kind) {
@@ -273,7 +273,7 @@ void keep_writes(const DlFrame& f) {
 
 /// The frame recorded again and submitted on one queue (the present's), in its order, no event from cut on run (an
 /// action, or a list not captured: DlNode::ev); the actions not run (their count, as ranges) and the step's colour target
-const nvn_tex* replay(const DlFrame& f, gpu_queue* queue, const DlCtl& c, int64_t cut, int64_t& skipped, std::string& runs) {
+const vk::Texture* replay(const DlFrame& f, gpu_queue* queue, const DlCtl& c, int64_t cut, int64_t& skipped, std::string& runs) {
     Replay r{c, cut};
     for (const auto& [q, lists] : f.subs) {
         std::vector<void*> out;
@@ -394,9 +394,9 @@ const char* prim_name(int p) {
                                     "polygon", "linesadj", "linestripadj", "trisadj", "tristripadj", "patches"};
     return p >= 0 && p < (int)(sizeof n / sizeof *n) ? n[p] : "prim?";
 }
-std::string tex_brief(const nvn_tex& t) {
+std::string tex_brief(const vk::Texture& t) {
     char b[96];
-    std::snprintf(b, sizeof b, "x%llu %ux%u f%#x", (unsigned long long)t.serial, t.d.width, t.d.height, t.d.format);
+    std::snprintf(b, sizeof b, "x%llu %ux%u f%#x", (unsigned long long)t.GetSerial(), t.GetShape().width, t.GetShape().height, (int)t.GetFormat());
     return b;
 }
 std::string lower(std::string s) {
@@ -1091,7 +1091,7 @@ void dlview_frame(const DlFrame& f) {
     state.store(Held);
 }
 
-void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
+void dlview_present(uint64_t n, const vk::Texture* t, const int crop[4]) {
     static thread_local bool inside = false;   // (the viewer's own presents)
     if (inside) return;
     const int s = state.load();
@@ -1113,7 +1113,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
     }
     if (s != Held || !t || held.subs.empty()) return;
     inside = true;
-    const nvn_tex tex = *t;
+    const vk::Texture tex = *t;
     int c[4]{};
     if (crop) std::memcpy(c, crop, sizeof c);
     gpu_queue* const queue = held.subs.back().first;
@@ -1297,7 +1297,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
         for (const Kept& k : kept) vk::WriteMemory(k.addr, k.bytes.data(), k.bytes.size());
         int64_t skipped = 0;
         std::string runs;
-        const nvn_tex* shown = replay(held, queue, cc, cut_now, skipped, runs);
+        const vk::Texture* shown = replay(held, queue, cc, cut_now, skipped, runs);
         if (skipped != last_skipped || frames == 0)
             logf("dlist view: present %llu: step %lld, highlight %lld, %zu mutes: %lld commands not run%s%s", (unsigned long long)present_count() + 1,
                  (long long)cc.step, (long long)cc.hl, cc.mute.size(), (long long)skipped, skipped ? ":" : "", runs.c_str()), last_skipped = skipped;
@@ -1307,7 +1307,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
         fence = gpu_queue_fence(queue);
         gpu_fence_wait(fence, 2000000000ull);
         static const int whole[4] = {0, 0, 0, 0};
-        present(queue, shown ? shown : &tex, shown ? whole : c);
+        present(queue, shown ? *shown : tex, shown ? whole : c);
         sync_wait_value(sync_send(0), 2000000000ull);
         frames++;
         if (close_after && frames >= close_after) close_asked.store(true);

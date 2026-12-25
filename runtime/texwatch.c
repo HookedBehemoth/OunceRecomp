@@ -1,7 +1,7 @@
 /* debug.texwatch (direct mode, diagnosis only): which code writes texels into a texture's storage with
    the CPU. The direct back end never reads texture storage (docs/direct/architecture.md, "Textures"), so a texture whose
    texels the CPU stores there, with no NVN call, never gets them: each such writer needs a game patch that hands the
-   bytes to the back end (gpu_texels), as the glyph writer has (docs/direct/terrain-texels.md).
+   bytes to the back end (vk::UploadTexels), as the glyph writer has (docs/direct/terrain-texels.md).
 
    Every texture initialized (in the guest window) has its storage's pages made read-only; the first write to a page
    faults here, is noted by (texture, writer: the host place in the lifted code, the guest lr and two frames), and the
@@ -192,13 +192,13 @@ static void start(void) {
             "tools/re/samap.py)");
 }
 
-void texwatch_created(const nvn_tex *o, const char *maker) {
+void texwatch_created(const texwatch_texture *o, const char *maker) {
     if (!texwatch_on()) return;
     start();
     if (!textures_on()) return;
-    if (!o->gpu || o->gpu >= 0x10000000000ull || o->d.target == NVN_TEXTURE_TARGET_BUFFER) return;   /* (virtual pools: not watched) */
+    if (!o->gpu || o->gpu >= 0x10000000000ull || o->target == NVN_TEXTURE_TARGET_BUFFER) return;   /* (virtual pools: not watched) */
     const uint64_t g = (uint64_t)(uintptr_t)nvn_gpu_host(o->gpu);
-    if (!g || !o->L.size || !hos_guest_range(g, o->L.size)) return;
+    if (!g || !o->size || !hos_guest_range(g, o->size)) return;
     start();
     os_rwlock_lock(&tex_lock);
     int32_t at = -1;
@@ -208,11 +208,11 @@ void texwatch_created(const nvn_tex *o, const char *maker) {
     if (at >= 0) {
         Tex *t = &tex[at];
         t->lo = 0;
-        t->hi = g + o->L.size;
+        t->hi = g + o->size;
         t->gpu = o->gpu, t->serial = o->serial, t->maker = maker, t->present = hos_present_count;
-        t->w = o->d.width, t->h = o->d.height, t->d = o->d.depth, t->levels = o->d.levels, t->fmt = (uint32_t)o->d.format;
-        t->target = (uint32_t)o->d.target, t->flags = (uint32_t)o->d.flags;
-        t->stride = nvn_tex_is_linear(&o->d) ? nvn_tex_linear_stride(&o->d) : 0;
+        t->w = o->width, t->h = o->height, t->d = o->depth, t->levels = o->levels, t->fmt = o->format;
+        t->target = o->target, t->flags = o->flags;
+        t->stride = o->stride;
         __atomic_store_n(&t->dead, 0, __ATOMIC_RELEASE);
         __atomic_store_n(&t->lo, g, __ATOMIC_RELEASE);
         if (at == ntex) __atomic_store_n(&ntex, ntex + 1, __ATOMIC_RELEASE);
@@ -223,7 +223,7 @@ void texwatch_created(const nvn_tex *o, const char *maker) {
 
 /* (a released slot is reused by a later texture, which overwrites its description: pairs are logged within 0.5 s of
    their fault, normally before that) */
-void texwatch_released(const nvn_tex *o) {
+void texwatch_released(const texwatch_texture *o) {
     if (!texwatch_on()) return;
     os_rwlock_lock(&tex_lock);
     for (int32_t i = 0; i < ntex; i++)

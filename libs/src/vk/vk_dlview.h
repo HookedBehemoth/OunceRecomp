@@ -29,7 +29,7 @@ void dlview_init();
 void dlview_frame(const DlFrame& f);
 /// (present, after the present went to its queue) the viewer's turn on the presenting thread: once its frame is held, it
 /// records that frame again and presents it each present, the game standing still, until the viewer closes
-void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]);
+void dlview_present(uint64_t n, const vk::Texture* t, const int crop[4]);
 
 // ---- the overlay's side (vk_overlay.cpp)
 /// A texture's level and layer that the frame's commands write (a render target, a cleared or copied texture, an image

@@ -16,6 +16,7 @@
 #include "host.h"     // (the host's functions the back end calls)
 #include "ounce/ounce_Settings.h"   // (the settings, the host's)
 #include "vk_PoolClass.h"
+#include "vk_Texture.h"
 #include "vk_TextureView.h"
 
 #define GPU_VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceExtensionProperties) X(vkEnumerateInstanceVersion)
@@ -187,7 +188,7 @@ void sync_send_handed();
 void sync_stats(char* out, size_t cap, double frames);
 void sync_age_stats(char* out, size_t cap);   // (the transient pool: how late lists reach the queue)
 /// The host's present, run in its queue's order (present_run)
-void sync_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]);
+void sync_present(gpu_queue* queue, const vk::Texture& t, const int crop[4]);
 
 // ---- vk_lists.cpp ----
 void lists_stats(char* out, size_t cap, double frames);
@@ -203,9 +204,9 @@ int present_start(bool window);
 void shots_init();   // (vk_Options.h ShotOptions; before the swapchain is made)
 void stats_after_start();   // (stats_after: the back end's lines at that time)
 void present_resize(int width, int height);
-void present(gpu_queue* queue, const nvn_tex* t, const int crop[4]);   // (gpu_queue_present: noted, run in the queue's order)
+void present(gpu_queue* queue, const vk::Texture& t, const int crop[4]);   // (vk::Present: noted, run in the queue's order)
 /// The present's GPU work, when every submission handed to its queue before it has been sent (vk_sync.cpp's mu held)
-void present_run(const nvn_tex& t, const int crop[4]);
+void present_run(const vk::Texture& t, const int crop[4]);
 bool shots_anchor_seen();   // (the shots' anchor was reached: gpu_shots_anchor)
 uint64_t present_count();   // (presents the host asked for so far: the frame number)
 

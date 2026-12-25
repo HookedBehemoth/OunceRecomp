@@ -346,7 +346,7 @@ void end_pass(List* l) {
     l->pass.noted = false;
 }
 
-void set_rt(List* l, int n_in, const nvn_tex* const* colors, const vk::TextureView* const* cviews, const nvn_tex* depth, const vk::TextureView* dview) {
+void set_rt(List* l, int n_in, const vk::Texture* const* colors, const vk::TextureView* const* cviews, const vk::Texture* depth, const vk::TextureView* dview) {
     end_pass(l);
     count(S_SET_RT);
     PassRec& p = l->pass;
@@ -362,7 +362,7 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const vk::TextureVi
     p.n = std::clamp(n_in, 0, 8);
     p.w = p.h = UINT32_MAX;
     bool any = false;
-    auto target = [&](const nvn_tex* t, const vk::TextureView* v, Target& out) {
+    auto target = [&](const vk::Texture* t, const vk::TextureView* v, Target& out) {
         if (!t) return;
         Image* im = image_find(t);
         const uint32_t level = v ? v->GetFirstLevel() : 0, layer = v ? v->GetFirstLayer() : 0;
@@ -385,9 +385,9 @@ void set_rt(List* l, int n_in, const nvn_tex* const* colors, const vk::TextureVi
         int k = std::snprintf(b, sizeof b, "direct: rtlog present %llu list %u rt %llu n %d:", (unsigned long long)present_count(),
                               l->info.kind, (unsigned long long)p.set_rt_at, p.n);
         for (int i = 0; i < p.n && k < 900; i++)
-            k += std::snprintf(b + k, sizeof b - k, " [%#llx L%u l%u %s]", (colors && colors[i]) ? (unsigned long long)colors[i]->gpu : 0ull,
+            k += std::snprintf(b + k, sizeof b - k, " [%#llx L%u l%u %s]", (colors && colors[i]) ? (unsigned long long)colors[i]->GetGpuAddress() : 0ull,
                                p.color[i].level, p.color[i].layer, p.color[i].view ? "ok" : "none");
-        if (depth) std::snprintf(b + k, sizeof b - k, " depth %#llx %s", (unsigned long long)depth->gpu, p.depth.view ? "ok" : "none");
+        if (depth) std::snprintf(b + k, sizeof b - k, " depth %#llx %s", (unsigned long long)depth->GetGpuAddress(), p.depth.view ? "ok" : "none");
         logf("%s", b);
     }
     if (!any) {   // (no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
@@ -484,7 +484,7 @@ void barrier_impl(List* l, int32_t bits) {
     l->wait |= d;
 }
 
-void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion& region, bool to_image) {
+void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
     static const bool cap = dbg(SET_DBG_CAPTURE);   // (debug.capture, diagnosis: each copy to a buffer, its source image)
@@ -492,7 +492,7 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const vk::TextureVi
         const Image* im = s.im;
         logf("capture: T2B list kind %u at present %llu: tex %#llx -> buf %#llx (%dx%d): %s; image %u %ux%u pooled %d owner %d "
              "claimed %llu written %#x placeholder %d", l->info.kind, (unsigned long long)present_count(),
-             (unsigned long long)(tex ? tex->gpu : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "NO IMAGE",
+             (unsigned long long)(tex ? tex->GetGpuAddress() : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "NO IMAGE",
              im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
              im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0, im ? (int)im->placeholder : -1);
     }
@@ -500,7 +500,7 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const vk::TextureVi
         return count(S_COPY_SKIPPED);
     if (nvn_astc(s.im->nvn_format)) {   // (the buffer's bytes are ASTC blocks, the image BC7)
         strict_event("a buffer copy of an ASTC texture", "texture %#llx %ux%u NVN format %#x %s buffer %#llx: its image is the "
-                     "store's BC7", (unsigned long long)tex->gpu, s.w, s.h, s.im->nvn_format, to_image ? "from" : "to",
+                     "store's BC7", (unsigned long long)tex->GetGpuAddress(), s.w, s.h, s.im->nvn_format, to_image ? "from" : "to",
                      (unsigned long long)buf_addr);
         return count(S_COPY_SKIPPED);
     }
@@ -530,24 +530,24 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const vk::TextureVi
 }
 
 /// a texture copy left out, named (the first 24): which images, why
-void copy_skipped(const char* why, const nvn_tex* src, const NVNcopyRegion& sr, const nvn_tex* dst, const NVNcopyRegion& dr,
+void copy_skipped(const char* why, const vk::Texture* src, const NVNcopyRegion& sr, const vk::Texture* dst, const NVNcopyRegion& dr,
                   const Sub& s, const Sub& d) {
     count(S_COPY_SKIPPED);
-    if ((src && nvn_astc(src->d.format)) || (dst && nvn_astc(dst->d.format)))
+    if ((src && nvn_astc((int)src->GetFormat())) || (dst && nvn_astc((int)dst->GetFormat())))
         strict_event("a texture copy of an ASTC texture left out", "%s: %#llx NVN format %#x vk %d -> %#llx NVN format %#x vk %d", why,
-                     (unsigned long long)(src ? src->gpu : 0), src ? src->d.format : 0, s.im ? (int)s.im->format : -1,
-                     (unsigned long long)(dst ? dst->gpu : 0), dst ? dst->d.format : 0, d.im ? (int)d.im->format : -1);
+                     (unsigned long long)(src ? src->GetGpuAddress() : 0), src ? (int)src->GetFormat() : 0, s.im ? (int)s.im->format : -1,
+                     (unsigned long long)(dst ? dst->GetGpuAddress() : 0), dst ? (int)dst->GetFormat() : 0, d.im ? (int)d.im->format : -1);
     static std::atomic<int> told{0};
     if (told++ >= 24) return;
     logf("direct: texture copy left out (%s): %#llx %ux%ux%u vk %d level %u layer %u (region %dx%dx%d) -> %#llx %ux%ux%u vk %d level %u "
-         "layer %u (region %dx%dx%d) at present %llu", why, (unsigned long long)(src ? src->gpu : 0), s.w, s.h, s.d,
-         s.im ? (int)s.im->format : -1, s.level, s.layer, sr.width, sr.height, sr.depth, (unsigned long long)(dst ? dst->gpu : 0),
+         "layer %u (region %dx%dx%d) at present %llu", why, (unsigned long long)(src ? src->GetGpuAddress() : 0), s.w, s.h, s.d,
+         s.im ? (int)s.im->format : -1, s.level, s.layer, sr.width, sr.height, sr.depth, (unsigned long long)(dst ? dst->GetGpuAddress() : 0),
          d.w, d.h, d.d, d.im ? (int)d.im->format : -1, d.level, d.layer, dr.width, dr.height, dr.depth,
          (unsigned long long)present_count());
 }
 
-void copy_tt(List* l, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion& sr,
-             const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion& dr, int flags) {
+void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion& sr,
+             const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion& dr, int flags) {
     Sub s, d;
     if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d))
         return copy_skipped("no image, the placeholder or outside it", src, sr, dst, dr, s, d);
@@ -598,7 +598,7 @@ void copy_tt(List* l, const nvn_tex* src, const vk::TextureView* sv, const NVNco
              (int)d.im->format, d.level);
 }
 
-void clear_tex(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color) {
+void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color) {
     Sub s;
     if (!image_sub(tex, view, region, s) || !(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed)
         return count(S_CLEAR_TEX_SKIPPED);
@@ -703,8 +703,8 @@ void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
     if (!records(l)) return count(S_BUF_OPS);
     suspend(l), compute_clear_buffer(l, dst, size, value, &cmd);
 }
-void pass_set_render_targets(List* l, int n, const nvn_tex* const* colors, const vk::TextureView* const* cviews,
-                             const nvn_tex* depth, const vk::TextureView* dview) {
+void pass_set_render_targets(List* l, int n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
+                             const vk::Texture* depth, const vk::TextureView* dview) {
     const Handling handling(l, CMD_SET_RENDER_TARGETS);
     if (!check_outside_op(l, CMD_SET_RENDER_TARGETS)) return;
     set_rt(l, n, colors, cviews, depth, dview);
@@ -736,7 +736,7 @@ void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil,
     v.depthStencil = {std::clamp(depth, 0.0f, 1.0f), (uint32_t)stencil & 0xFF};
     clear(l, bits, aspect, 0, v);
 }
-void pass_clear_texture(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region,
+void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
                         const void* color, int mask, int is_uint) {
     (void)mask;
     (void)is_uint;
@@ -749,22 +749,22 @@ void pass_barrier(List* l, uint32_t bits) {
     if (!check_outside_op(l, CMD_BARRIER)) return;
     barrier_impl(l, (int32_t)bits);
 }
-void pass_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const vk::TextureView* view,
+void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, int flags) {
     (void)flags;
     const Handling handling(l, CMD_COPY_BUFFER_TO_TEXTURE);
     if (!check_outside_op(l, CMD_COPY_BUFFER_TO_TEXTURE) || !region) return;
     copy_bt(l, buf, tex, view, *region, true);
 }
-void pass_copy_texture_to_buffer(List* l, const nvn_tex* tex, const vk::TextureView* view,
+void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, uint64_t buf, int flags) {
     (void)flags;
     const Handling handling(l, CMD_COPY_TEXTURE_TO_BUFFER);
     if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_BUFFER) || !region) return;
     copy_bt(l, buf, tex, view, *region, false);
 }
-void pass_copy_texture_to_texture(List* l, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                                  const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
+void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
+                                  const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
     const Handling handling(l, CMD_COPY_TEXTURE_TO_TEXTURE);
     if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_TEXTURE) || !sr || !dr) return;
     copy_tt(l, src, sv, *sr, dst, dv, *dr, flags);

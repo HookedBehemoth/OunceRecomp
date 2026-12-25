@@ -4,7 +4,7 @@
 
 #include "hos.h"
 #include "renderer.h"
-#include "rx_nvn.h"
+#include "gpu_object_api.h"
 #include "ounce/ounce_Settings.h"
 #include "vk_address_map.h"
 
@@ -26,15 +26,15 @@ u32 TransientPool(u64 begin, u64 end) {
 }
 
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) {
-    nvn_texdesc d = {};
-    d.target = static_cast<int>(target);
-    d.format = static_cast<int>(format);
-    d.samples = samples ? static_cast<int>(samples) : 1;
-    d.width = width;
-    d.height = height;
-    d.depth = depth;
-    d.levels = levels;
-    return gpu_image_need(&d, pAlignment);
+    vk::TextureShape shape = {};
+    shape.target = static_cast<nvn::TextureTarget>(target);
+    shape.format = static_cast<nvn::Format>(format);
+    shape.samples = samples != 0 ? static_cast<s32>(samples) : 1;
+    shape.width = width;
+    shape.height = height;
+    shape.depth = depth;
+    shape.levels = levels;
+    return vk::MeasureImage(shape, pAlignment);
 }
 
 void TransientSlot(u64 address, u64 size) { gpu_transient_slot(address, size); }
@@ -46,9 +46,8 @@ void TransientOutside(const char* pName, u32 width, u32 height, u64 size) {
     gpu_host_event("a transient target placed outside the slots", w);
 }
 
-void TargetGiven(const void* pNvnTexture, u64 address) {
-    const auto* t = static_cast<const nvn_tex*>(pNvnTexture);
-    if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) gpu_target_given(t);
+void TargetGiven(const vk::Texture& texture, u64 address) {
+    if (texture.IsInitialized() && texture.GetGpuAddress() == address) vk::TargetGiven(texture);
 }
 
 }  // namespace ounce

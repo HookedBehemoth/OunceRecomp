@@ -155,7 +155,7 @@ int nvn_guest_frames(uint64_t *out, int n) {
 }
 
 /* ---- texel sources watched ---- */
-/* nvn.watch_texels=<w>x<h> (debugging): after each WriteTexels into a texture that size its source buffer's pages are made read-only, and the
+/* a range's pages are made read-only (nvn.watch_texels: the source of a texture's texels; nvn.watch_tex_size: its storage), and the
    next write to them is logged with the writer's call stack (f_XXXXXXXX frames are guest code), then allowed */
 static uintptr_t wts_lo[16], wts_hi[16];
 static int wts_n;
@@ -173,7 +173,7 @@ static int wts_handler(const os_fault *f) {
             static int all_threads = -1;   /* nvn.watch_all: the Resource Memory thread's writes too */
             if (all_threads < 0) all_threads = setting_bool(SET_NVN_WATCH_ALL);
             if ((all_threads || strcmp(tn, "Resource Memory")) && (uint64_t)(os_now_ns() / 1000000) >= after && os_atomic_inc(&wts_reports) <= 12) {   /* (not the allocation's zero fill) */
-                hos_log("nvn: write to a WriteTexels source at %#llx by %s (host pc exe+%#llx)", (unsigned long long)a, tn,
+                hos_log("nvn: write to watched memory at %#llx by %s (host pc exe+%#llx)", (unsigned long long)a, tn,
                         (unsigned long long)(f->pc - os_exe_base()));
                 hos_backtrace();
             }
@@ -189,7 +189,7 @@ static void wts_rearm(void *p) {   /* (every 2 ms: the pages a write made writab
         for (int i = 0; i < wts_n; i++) os_mem_protect((void *)wts_lo[i], wts_hi[i] - wts_lo[i], OS_PROT_R);
     }
 }
-/* (also for other debugging hooks) the pages of [data, data + size) watched as above */
+/* the pages of [data, data + size) watched as above */
 void hos_watch_guest_writes(const uint8_t *data, uint64_t size) {
     const uintptr_t lo = (uintptr_t)data & ~(uintptr_t)4095, hi = ((uintptr_t)data + size + 4095) & ~(uintptr_t)4095;
     for (int i = 0; i < wts_n; i++) if (wts_lo[i] == lo) return;
@@ -202,23 +202,6 @@ void hos_watch_guest_writes(const uint8_t *data, uint64_t size) {
     wts_lo[wts_n] = lo, wts_hi[wts_n] = hi, wts_n++;
     os_mem_protect((void *)lo, hi - lo, OS_PROT_R);
     hos_log("nvn: watching writes to %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
-}
-void nvn_watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t size) {
-    static int on = -1;
-    static unsigned want_w, want_h;   /* nvn.watch_texels=<width>x<height>: only uploads into textures that size */
-    if (on < 0) on = sscanf(setting_str(SET_NVN_WATCH_TEXELS_SRC), "%ux%u", &want_w, &want_h) == 2;
-    if (!on || t->d.width != want_w || t->d.height != want_h || size < 4096 || wts_n >= 16) return;
-    const uintptr_t lo = ((uintptr_t)data + 4095) & ~(uintptr_t)4095, hi = ((uintptr_t)data + size) & ~(uintptr_t)4095;
-    if (hi <= lo) return;
-    for (int i = 0; i < wts_n; i++) if (wts_lo[i] == lo) return;
-    static int handler;
-    if (!handler++) {
-        os_fault_add(wts_handler, true);
-        os_thread_release(os_thread_start(wts_rearm, NULL, 0, "nvn watch"));
-    }
-    wts_lo[wts_n] = lo, wts_hi[wts_n] = hi, wts_n++;
-    os_mem_protect((void *)lo, hi - lo, OS_PROT_R);
-    hos_log("nvn: watching WriteTexels source %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
 }
 /* ---- the procs ---- */
 typedef struct { const char *name; A64Fn fn, counted; HosProc *proc; } nvn_impl;

@@ -1,6 +1,7 @@
 #include "nn/gfx/gfx_Queue.h"
 
 #include "engine/engine_System.h"
+#include "vk/gpu_object_api.h"
 #include "vk_list_api.h"
 
 namespace nn::gfx {
@@ -57,7 +58,7 @@ void Queue::Finish() {
 
 void Queue::Present(const vk::Texture* pTexture, const s32 (&crop)[4]) {
     BeforeSubmission();
-    gpu_queue_present(ToRenderer(m_pNative), reinterpret_cast<const nvn_tex*>(pTexture), crop);
+    vk::Present(ToRenderer(m_pNative), *pTexture, crop);
 }
 
 }  // namespace nn::gfx

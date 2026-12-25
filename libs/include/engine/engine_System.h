@@ -5,6 +5,10 @@
 #include "nn/gfx/gfx_PoolRole.h"
 #include "nn/types.h"
 
+namespace vk {
+class Texture;
+}  // namespace vk
+
 namespace gsys {
 struct RenderPassKey;
 struct SystemTask;
@@ -40,7 +44,7 @@ u32 TransientPool(u64 begin, u64 end);   // the renderer's (vk_list_api.h); 0: n
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment);
 void TransientSlot(u64 address, u64 size);   // size 0: no slot any more
 void TransientOutside(const char* pName, u32 width, u32 height, u64 size);
-void TargetGiven(const void* pNvnTexture, u64 address);   // nothing when the texture is elsewhere
+void TargetGiven(const vk::Texture& texture, u64 address);   // nothing when the texture is elsewhere
 void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags);
 u32 LocalShadowRounding();   // 0: the maps' own sizes, 1: the size classes, more: multiples of it
 f32 LocalShadowScale();   // the player's setting

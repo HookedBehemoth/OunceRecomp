@@ -35,7 +35,7 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
 }
 void TransientSlot(u64 address, u64 size) { ounce::TransientSlot(address, size); }
 void TransientOutside(const char* pName, u32 width, u32 height, u64 size) { ounce::TransientOutside(pName, width, height, size); }
-void TargetGiven(const void* pNvnTexture, u64 address) { ounce::TargetGiven(pNvnTexture, address); }
+void TargetGiven(const vk::Texture& texture, u64 address) { ounce::TargetGiven(texture, address); }
 void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags) {
     return ounce::DtaAllocAt(place, pAllocator, pHolder, pDesc, flags);
 }
