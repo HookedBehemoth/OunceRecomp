@@ -41,8 +41,14 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     m_pStorage = pStorage;
     m_Size = size;
     m_GpuAddress = ReserveAddresses(reinterpret_cast<u64>(pStorage), size);
+    const PoolClass poolClass = ClassifyPool(flags, maker.role).poolClass;
+    // (before the renderer has the pool: the bytes of a file read that ends from here on are in its first copy or named to it)
+    if (poolClass == PoolClass::Uploaded) GuardStorage({pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName});
+    if (IsOneCopy(poolClass) && IsFileReadInto(pStorage, size)) {
+        host::Fatal("a %s pool of %#llx bytes at %p, made by %s, while a file is read into it: the bytes would miss the pool's memory",
+                    GetPoolClassName(poolClass), static_cast<Hex>(size), static_cast<void*>(pStorage), pName);
+    }
     m_pCpuAddress = hsd::memory_pool_create(m_GpuAddress, pStorage, size, flags, maker, m_Class);
-    if (m_Class == PoolClass::Uploaded) GuardStorage({pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName});
     if (IsOneCopy(m_Class)) {
         // (the mapping has the storage's bytes: every reader by GPU address goes to it, then the storage goes)
         RetargetAddresses(m_GpuAddress, reinterpret_cast<u64>(m_pCpuAddress));
@@ -79,6 +85,7 @@ void MemoryPool::Finalize() {
         // (the CPU's memory is another pool's as soon as it is given back, the GPU addresses only after the renderer's record)
         ForgetCpuMemory(m_GpuAddress);
         hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
+        if (IsOneCopy(m_Class)) EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)
         ReleaseAddresses(m_GpuAddress);
         if (setting_bool(SET_NVN_LOG_POOLS)) host::Log("nvn: pool %#llx ended", static_cast<Hex>(m_GpuAddress));
     }

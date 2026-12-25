@@ -43,6 +43,8 @@ std::vector<Range> s_Uploads, s_Invalidations;
 s32 s_Live = 0;
 u8* s_pMapping = nullptr;   // the one mapped pool's
 u8* s_pMappedStorage = nullptr;
+void (*s_pWhileMade)() = nullptr;   // called once the renderer has a new pool
+u64 s_WhileMadeAddress = 0;
 
 u8* AllocatePages(u64 size) {
     void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -57,6 +59,7 @@ namespace hsd {
 uint8_t* memory_pool_create(uint64_t, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker, PoolClass& cls) {
     ++s_Live;
     cls = vk::ClassifyPool(flags, maker.role).poolClass;
+    if (s_pWhileMade != nullptr) s_pWhileMade();
     if (cls == PoolClass::Vram) return nullptr;
     if (!vk::IsOneCopy(cls)) return storage;
     s_pMapping = AllocatePages(size);
@@ -250,9 +253,33 @@ void TestFileReadsAndNestedPools() {
     NN_TEST_CHECK(s_Uploads.size() == 2);
     inner.Finalize();
     NN_TEST_CHECK(EndsProcess([&] { pStorage[0x1000] = 1; }));
+
+    // (a one-copy pool inside: its bytes are the outer one's at its end, whose pages are read-only again)
+    inner.Initialize(pStorage + 0x1000, 0x1000, kCached, {PoolRole::Heap, "test"});
+    inner.GetCpuAddress()[4] = 8;
+    s_Uploads.clear();
+    inner.Finalize();
+    NN_TEST_CHECK(pStorage[0x1004] == 8 && EndsProcess([&] { pStorage[0x1000] = 1; }));
+    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() + 0x1000 && s_Uploads[0].size == 0x1000);
     pool.Finalize();
     pStorage[0x1000] = 1;
     NN_TEST_CHECK(s_Live == 0);
+
+    // (a read that ends while the renderer takes the pool: its bytes are named to it)
+    s_Uploads.clear();
+    vk::BeginFileRead(address, 0x800);
+    s_pWhileMade = [] { vk::EndFileRead(s_WhileMadeAddress, 0x800); };
+    s_WhileMadeAddress = address;
+    pool.Initialize(pStorage, kSize, kCached, {PoolRole::GpuInput, "test"});
+    s_pWhileMade = nullptr;
+    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() && s_Uploads[0].size == 0x800);
+    pool.Finalize();
+
+    // (a one-copy pool over a range that a file is read into: the bytes would go to its sealed storage)
+    vk::BeginFileRead(address + 0x1000, 0x10);
+    NN_TEST_CHECK(EndsProcess([&] { pool.Initialize(pStorage, kSize, kCached, {PoolRole::Heap, "test"}); }));
+    NN_TEST_CHECK(!EndsProcess([&] { pool.Initialize(pStorage + 0x2000, 0x1000, kCached, {PoolRole::Heap, "test"}); }));
+    vk::EndFileRead(address + 0x1000, 0x10);
 }
 
 /// Pools with no memory for the GPU to reach by the CPU's address: the host's own, the GPU's own, a virtual one

@@ -44,7 +44,7 @@ private:
     u8 m_Reserved[0x10];
 };
 static_assert(sizeof(Buffer) == 0x30 && alignof(Buffer) == 8);
-/// (as MemoryPool's)
+/// (nothing outside the class goes by them: snap_load.py, which serves old snapshots, finds a buffer by the procs' symbols)
 struct BufferLayoutAssert {
     static_assert(NN_OFFSETOF(Buffer, m_pPool) == 0x00);
     static_assert(NN_OFFSETOF(Buffer, m_Offset) == 0x08);
