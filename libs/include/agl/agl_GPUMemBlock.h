@@ -63,14 +63,11 @@ class MemoryPool {
 public:
     /// The flags word's own bits above the NVN flags (which are its low 28 bits)
     enum class Flag : u32 {
-        Mirror = 0x40000000u,   // of memory mapped elsewhere, with no NVN pool (InitializeMapped: the unit tests')
         Initialized = 0x80000000u,
     };
 
     vk::MemoryPool* GetNativePool() { return &m_NativePool; }
     const vk::MemoryPool* GetNativePool() const { return &m_NativePool; }
-    /// Whether the NVN pool object was made (a mirror of a pool has none)
-    bool HasNativePool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
     void* GetCpuAddress() const { return m_pCpuAddress; }
     /// nn::gfx::MemoryPoolProperty the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
@@ -105,7 +102,7 @@ public:
     /// mapping, the NVN flags with Flag::Initialized, no heap. (The NVN pool object itself is not made.)
     void InitializeMapped(void* pCpuAddress, u32 nvnFlags) {
         m_pCpuAddress = pCpuAddress;
-        m_Flags = nvnFlags | nn::util::ToUnderlying(Flag::Initialized) | nn::util::ToUnderlying(Flag::Mirror);
+        m_Flags = nvnFlags | nn::util::ToUnderlying(Flag::Initialized);
         m_pHeap = nullptr;
     }
 
@@ -128,17 +125,37 @@ enum class MemoryPoolCreateFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(MemoryPoolCreateFlag)
 
-/// The heap pools of one heap (0x90 bytes, gpu_pool_group_lock makes it), which gpu_pool_create carves blocks from
+/// A heap pools' group's flags
+enum class MemoryPoolHeapGroupFlag : u32 {
+    None = 0,
+    SharesPools = 1u << 0,   // its pools may take several blocks
+    Listed = 1u << 1,        // in its owner's list, which its destructor then takes it out of
+};
+NN_UTIL_ENUM_FLAGS(MemoryPoolHeapGroupFlag)
+
+/// The heap pools of one heap (0x90 bytes, a sead::IDisposer: the heap's end destroys it), which gpu_pool_create carves
+/// blocks from
 class MemoryPoolHeapGroup {
 public:
+    using Flag = MemoryPoolHeapGroupFlag;
+
+    /// The group of the heap, listed among its disposers, with no pool (inlined in gpu_pool_group_lock)
+    void Construct(sead::Heap* pHeap);
+    /// Its pools finalized and destroyed, not freed, and itself out of its owner's list and of its heap's disposers
+    GUEST_REPLACE(gpu_pool_group_destruct) void Destruct();
+    bool IsEmpty() const { return m_Pools.empty(); }
+    void SetListed(bool isListed) { m_Flags = nn::util::WithFlags(m_Flags, Flag::Listed, isListed); }
+
     /// The heap whose pools it holds (an engine::HeapHeader: its lock taken when Flag_Locked)
-    void* GetHeap() const { return m_pHeap; }
-    /// Taken while the heap's is (gpu_pool_group_lock takes it)
-    nn::os::MutexType* GetMutex() { return &m_Mutex; }
+    sead::Heap* GetHeap() const { return m_pHeap; }
+    /// The group's mutex taken when its heap's lock is enabled: the mutex, else null
+    nn::os::MutexType* LockIfEnabled();
+    /// Given back when the heap's lock is enabled
+    void UnlockIfEnabled();
 
     /// The block's range given back to its heap pool (gpu_pool_group_block_free): the pool unlinked, finalized and
-    /// freed when it holds no block any more. Its low bit: whether the group has no pool left
-    GUEST_CALL(gpu_pool_group_block_free) u32 FreeBlock(GPUMemBlockBase& block);
+    /// freed when it holds no block any more. Whether that left the group without a pool
+    GUEST_REPLACE(gpu_pool_group_block_free) bool FreeBlock(GPUMemBlockBase& block);
     /// A block of the request's pool (gpu_pool_create), under the group's lock when the heap's is enabled: where the
     /// group and the request let it share and the flags do not forbid it, the pool of the request's NVN flags with room
     /// that has the fewest free units left; else a new pool of the size (at least the minimum, in pages) over storage of
@@ -149,16 +166,14 @@ public:
                                                    const char* pName, MemoryPoolCreateFlag flags);
 
 private:
-    /// The group's mutex taken when its heap's lock is enabled: the mutex, else null
-    nn::os::MutexType* LockIfEnabled();
     /// The bytes its pools give out, kept in m_PeakUsed when more
     void TrackPeak();
 
-    u8 m_Vtable[8];                // +0x00
-    void* m_pHeap;                 // +0x08
+    const void* m_pVirtuals;       // +0x00
+    sead::Heap* m_pHeap;           // +0x08
     u8 reserved10[0x10];
-    u8 m_SharesPools;              // +0x20: bit 0: its pools may take several blocks
-    u8 reserved21[7];
+    Flag m_Flags;                  // +0x20
+    u8 reserved24[4];
     sead::OffsetList<MemoryPoolHeap> m_Pools;          // +0x28: every pool (node +0x158)
     sead::OffsetList<MemoryPoolHeap> m_PoolsWithRoom;  // +0x40: the pools a block may still go in (node +0x168)
     nn::os::MutexType m_Mutex;     // +0x58
@@ -192,10 +207,19 @@ struct MemoryPoolHeapMgr {
                                                         u32 attributes, u64 minPoolSize, const char* pName, MemoryPoolCreateFlag poolFlags);
     /// The heap's group, found by its heap in the sorted list or made and added, locked when the heap's lock is enabled
     /// (gpu_pool_group_lock; the owner's own lock +0x08 held meanwhile)
-    GUEST_CALL(gpu_pool_group_lock) MemoryPoolHeapGroup* LockGroup(sead::Heap* pHeap);
+    GUEST_REPLACE(gpu_pool_group_lock) MemoryPoolHeapGroup* LockGroup(sead::Heap* pHeap);
     /// The heap's group taken out of the list and destroyed when it has no pool left (gpu_pool_group_remove_empty);
     /// whether it was
-    GUEST_CALL(gpu_pool_group_remove_empty) u32 RemoveEmptyGroup(void* pHeap);
+    GUEST_REPLACE(gpu_pool_group_remove_empty) bool RemoveEmptyGroup(sead::Heap* pHeap);
+    /// A group that goes with its heap taken out of the list, under the owner's lock (inlined or f_834bd600)
+    void RemoveGroup(const MemoryPoolHeapGroup& group);
+
+private:
+    /// The place of the heap's group in the list (sorted by the heaps' addresses), or -1
+    s32 FindGroup(const sead::Heap* pHeap) const;
+    void EraseGroup(s32 index);
+
+public:
 
     const void* pVirtuals;                          // +0x00: the image's
     nn::os::MutexType mutex;                        // +0x08
@@ -215,16 +239,6 @@ static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, minPoolSize) == 0x38);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, flags) == 0x40);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, poolSerial) == 0x48);
 __attribute__((weak)) extern MemoryPoolHeapMgr* s_pMemoryPoolHeapMgr;
-
-/// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
-void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size);
-/// The CPU's cache of the pool's range written back, to whole cache lines, where the pool is CPU-cached (its NVN flags
-/// asked), as agl's blocks and textures flush a range they wrote
-void FlushCpuCache(MemoryPool* pPool, u64 offset, u64 size);
-/// The same made stale: what the CPU reads next comes from the memory
-void InvalidateCpuCache(MemoryPool* pPool, u64 offset, u64 size);
-/// nvnMemoryPoolInvalidateMappedRange (a no-op as well)
-void InvalidateMappedRange(MemoryPool* pPool, s64 offset, s64 size);
 
 /// A heap pool's flags
 enum class MemoryPoolHeapFlag : u32 {
@@ -251,11 +265,16 @@ public:
     /// Whether a block of the size fits (the ranged class's gpu_pool_ranged_can_alloc, which gpu_pool_create inlines,
     /// keeps the largest block and the free units of the alignment it was last asked)
     GUEST_VIRTUAL(0x8) bool CanAlloc(u64 size, u32 alignment);
+    /// A block of its taken back (its node and its range); whether it holds none any more and may go
+    GUEST_VIRTUAL(0x10) bool FreeBlock(GPUMemBlockBase& block);
     /// The bytes it has left
     GUEST_VIRTUAL(0x18) u64 GetFreeSize();
     /// What gpu_pool_create picks the fullest pool by (the ranged class's gpu_pool_ranged_free_units: the largest
     /// block's records' worth; the others' 0)
     GUEST_VIRTUAL(0x20) u64 GetFreeUnits();
+
+    /// The destructor of its class (its memory is the caller's to free)
+    GUEST_VIRTUAL(0x48) void Destruct();
 
     /// Its blocks cleared (gpu_mem_block_clear) and the list emptied, its NVN pool finalized when made, and its storage
     /// given back to the group's heap (gpu_pool_heap_finalize)
@@ -507,6 +526,12 @@ namespace detail {
 void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 }  // namespace detail
 
+namespace detail {
+/// The native pool of a place kept with its pool's serial; null without a pool. Fatal when the pool has ended since, also when
+/// its object holds another one now: the offset would be in the wrong memory
+vk::MemoryPool* GetNativePool(MemoryPool* pPool, u32 poolSerial);
+}  // namespace detail
+
 /// GPUMemBlockBase::Allocate, then the block takes the request's kind, memory or none (ubo_object_block_alloc_b)
 GUEST_REPLACE(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);
@@ -534,9 +559,8 @@ struct GPUMemAddress {
         return *this;
     }
 
-    /// The CPU's cache of the size bytes from the place written back, where its pool is CPU-cached
+    // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
     GUEST_REPLACE(agl_span_flush) void FlushCpuCache(u64 size) const;
-    /// The same made stale: what the CPU reads next comes from the memory
     GUEST_REPLACE(agl_span_invalidate) void InvalidateCpuCache(u64 size) const;
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);
@@ -590,7 +614,7 @@ struct GPUMemLayoutAssert {
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Size) == 0x30);
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Flags) == 0x3a);
     static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_pHeap) == 0x08);
-    static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_SharesPools) == 0x20);
+    static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_Flags) == 0x20);
     static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_Pools) == 0x28);
     static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_PoolsWithRoom) == 0x40);
     static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_Mutex) == 0x58);

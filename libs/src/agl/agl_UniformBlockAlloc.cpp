@@ -37,6 +37,9 @@ GameGPUMemBlock* GameGPUMemBlock::New(void* pHeap) {
     return pBlock;
 }
 
+void GPUMemAddress::FlushCpuCache(u64) const {}        // (f_80c4e1d0 flushes the CPU's cache; the CPU and the GPU have one copy)
+void GPUMemAddress::InvalidateCpuCache(u64) const {}   // (f_80c4df00 drops it: the same)
+
 GPUMemAddress::GPUMemAddress(const GPUMemBlockBase& block) : pPool(block.GetMemoryPool()), pBlock(&block) {
     if (pPool == nullptr) return;
     offset = block.GetMemoryPoolOffset();
@@ -140,7 +143,7 @@ void UniformBlock::Finalize() {
 void UniformBlock::MakeBuffer() {
     RenderManager& manager = GetRenderManager();
     if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) manager.FinalizeBuffer(&m_Buffer, RenderManager::ObjectKind_Buffer);
-    manager.InitializeBuffer(&m_Buffer, m_pMemoryPool->GetNativePool(), static_cast<s64>(m_MemoryPoolOffset), m_BufferSize, RenderManager::ObjectKind_Buffer);
+    manager.InitializeBuffer(&m_Buffer, detail::GetNativePool(m_pMemoryPool, m_PoolSerial), static_cast<s64>(m_MemoryPoolOffset), m_BufferSize, RenderManager::ObjectKind_Buffer);
     m_BaseAddress = nn::gfx::Buffer::GetAddress(&m_Buffer);
     m_LayoutFlags |= LayoutFlag_HasBuffer;
 }

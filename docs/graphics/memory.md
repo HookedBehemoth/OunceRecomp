@@ -10,6 +10,9 @@ A buffer is a `vk::Buffer` (`libs/include/vk/vk_Buffer.h`): a range of a pool, w
 - **No memory is watched.** A pool the CPU writes is one copy that both sides use, or it is copied at named points. The old
   page watch cost 1.4 ms of the sender thread per submission; the old claims broke on any path their census had not met.
 - **A pool's class never changes.** It comes from its NVN flags and from the role that its maker, a function of libs, gives.
+- **Nothing is flushed or invalidated.** An uploaded pool changes only by a file read, whose end uploads its range, and the GPU
+  never writes it; every other class the CPU can reach is one copy in coherent memory. The game's flush functions do nothing
+  (`UniformBlock::FlushElement` and its like).
 - **Every gap stops the game:** a pool with no role, a use outside every pool, a CPU write into an uploaded pool, a
   buffer used after the end of its pool.
 - **Resizable BAR is required** (graphics memory the CPU can write directly). Without it the first pool stops the game, and

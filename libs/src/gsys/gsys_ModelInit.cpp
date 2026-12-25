@@ -93,7 +93,6 @@ void InitMaterialBlocks(const nn::g3d::MaterialObj& material, const Material& vi
         const nn::gfx::Buffer& block = *material.GetMaterialBlock(copy);
         void* pBlock = block.Map();
         std::memcpy(pBlock, view.pShading->pParams->pBlockSource->Map(), size);
-        block.FlushMappedRange(0, size);
     }
 }
 
@@ -233,7 +232,6 @@ void InitShapeBlocks(const ShapeBlocksRef& ref, s32 skinCount, s32 index, u32 se
             const s32 slot = shape.IsPerView() ? static_cast<s32>(copy + view * shape.GetViewStride()) : static_cast<s32>(copy);
             const nn::gfx::Buffer& block = *shape.GetShapeBlockSlot(slot);
             WriteShapeBlockDefaults(static_cast<u8*>(block.Map()), skinCount, index, serial);
-            block.FlushMappedRange(0, nn::g3d::ShapeBlock::Size);
         }
     }
 }

@@ -304,7 +304,6 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         UniformBlock& block = view.lineConstants;
         block.SetCurrentCopy(block.GetNextCopy());
         for (s32 i = 0; i < 6; ++i) block.WriteMember(i, constants[i]);
-        block.FlushElement(0);
     }
     DrawState drawState;
     record::Initialize(drawState);

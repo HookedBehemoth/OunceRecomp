@@ -358,10 +358,8 @@ struct TextureData {
     u32 GetHeight() const;
     /// The memory as the CPU sees it: null without a block, its pool or the pool's mapping (inlined in the game)
     u8* GetCpuAddress() const;
-    /// The CPU's cache of a range of the memory (from its start), and of all the second memory, made stale, where their
-    /// pools are CPU-cached: what the CPU reads next comes from the memory
+    // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
     GUEST_REPLACE(texture_cpu_invalidate) void InvalidateCpuCache(u64 offset, u64 size) const;
-    /// The same written back, after the CPU wrote the texels
     GUEST_REPLACE(gpu_storage_cpu_flush) void FlushCpuCache(u64 offset, u64 size) const;
     /// The other's texture, and a reference of its registration; the one had before is given back
     void Show(const TextureData& texture);

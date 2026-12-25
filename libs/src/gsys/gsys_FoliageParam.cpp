@@ -350,7 +350,6 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
                               branch.DisableDepthShadow() << 1;
         WriteElementWord(behaviourLowTree, i, behaviour);
     }
-    FlushCurrentCopy(behaviourLowTree);
 }
 
 void VegetationManager::RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord, FoliageShootLeafDrawRecord* pDraw,
@@ -499,7 +498,6 @@ void VegetationManager::UpdateShootLeafParams(u32 flags) {
         PackFoliageTexRecord(shootTextures, pTexRecord, i);
         GetMemberArray<FoliageTexRecord>(shootTexParam, 0)[i] = *pTexRecord;
     }
-    FlushCurrentCopy(behaviourOrnament);
 }
 
 void VegetationManager::UpdateDefault4LeafParams(u32 flags) {
@@ -549,7 +547,6 @@ void VegetationManager::UpdateFlowerParams(u32 flags) {
         for (s32 k = 0; k < 4; k++) record.points[k] = points[k];
     }
     PackTexRecords(flowerTextures, GetMemberArray<FoliageTexRecord>(flowerParam, 1));
-    FlushCurrentCopy(flowerParam);
 }
 
 void VegetationManager::UpdateTexSetParams(u32 flags) {
@@ -574,7 +571,6 @@ void VegetationManager::UpdateTexSetParams(u32 flags) {
         GetMemberArray<FoliageTexSetRecord>(texSetParam, 0)[i] = record;
     }
     PackTexRecords(setTextures, GetMemberArray<FoliageTexRecord>(texSetParam, 1));
-    FlushCurrentCopy(texSetParam);
 }
 
 void VegetationManager::UpdateStoneParams(u32 flags) {
@@ -618,7 +614,6 @@ void VegetationManager::UpdateStoneParams(u32 flags) {
         }
         record.metalness = metalness;
     }
-    FlushCurrentCopy(stoneParam);
 }
 
 void VegetationManager::UpdateMossParams(u32 flags) {
@@ -649,7 +644,6 @@ void VegetationManager::UpdateMossParams(u32 flags) {
         record.textures = textures;
     }
     PackTexRecords(mossTextures, GetMemberArray<FoliageTexRecord>(mossParam, 1));
-    FlushCurrentCopy(mossParam);
 }
 
 void VegetationManager::UpdateTurfParams(u32 flags) {
@@ -671,7 +665,6 @@ void VegetationManager::UpdateTurfParams(u32 flags) {
         }
         GetMemberArray<FoliageTexSetRecord>(turfParam, 0)[i] = record;
     }
-    FlushCurrentCopy(turfParam);
 }
 
 void VegetationManager::FillLeafSlots() {
@@ -726,9 +719,6 @@ void VegetationManager::PackShootParams(u32 flags) {
     WriteElementWord(shootLeafDrawParam, 1, shootLeafCount);
     WriteElementWord(shootLeafParam, 2, shootLeafEnd);
     WriteElementWord(shootLeafDrawParam, 2, shootLeafEnd);
-    FlushCurrentCopy(shootLeafParam);
-    FlushCurrentCopy(shootLeafDrawParam);
-    FlushCurrentCopy(shootTexParam);
     UpdateFlowerParams(flags);
     UpdateStoneParams(flags);
     UpdateMossParams(flags);

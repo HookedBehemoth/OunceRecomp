@@ -124,7 +124,6 @@ void EnvWhiteBalance::Update() {
     block.FlipCopy();
     block.WriteMember(Member_Settings, {temperature, tint, 0.0f, 0.0f});
     for (s32 i = 0; i < 3; i++) nn::util::CopyMemory(block.GetMemberData(Member_Rows + i), &rows[i], sizeof(rows[i]));
-    block.FlushCurrentCopy();
 }
 
 }  // namespace gsys

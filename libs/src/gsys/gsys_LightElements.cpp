@@ -84,7 +84,6 @@ void EnvBa0::WriteLights(u32 viewIndex, LocalShadowManager& localShadow) {
     for (s32 i = 0; i < localShadow.activeLightCount; ++i) WriteLight(*localShadow.ppActiveLights[i]->pLight, localShadow);
     nn::os::UnlockMutex(&localShadow.mutex);
     pElements->count = static_cast<u32>(elementCount);
-    boundsBlock.FlushElement(0);
 }
 
 }  // namespace gsys

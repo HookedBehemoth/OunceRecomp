@@ -15,8 +15,8 @@ void TemporaryBuffer::Init(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* 
     m_Usage = usage;
     m_Size = size;
     m_Stride = nn::util::AlignUp(size, nn::gfx::GetBufferAlignment(pDevice, usage));
-    m_FlushSize = m_Stride * static_cast<u64>(static_cast<s64>(copyCount));
-    m_Buffer.Init(pDevice, {.size = static_cast<u32>(m_FlushSize)}, pMemoryPool, poolOffset);
+    m_TotalSize = m_Stride * static_cast<u64>(static_cast<s64>(copyCount));
+    m_Buffer.Init(pDevice, {.size = static_cast<u32>(m_TotalSize)}, pMemoryPool, poolOffset);
     m_IsValid = m_Buffer.IsInitialized();
     m_BaseAddress = nn::gfx::GpuAddress(m_Buffer.GetGpuAddress(), 0);
 }
@@ -36,10 +36,6 @@ u8* TemporaryBuffer::Map(s32 copy) const {
     auto* pMap = static_cast<u8*>(m_Buffer.Map());
     if (!pMap) return nullptr;
     return pMap + m_Stride * static_cast<u64>(static_cast<s64>(copy));
-}
-
-void TemporaryBuffer::Flush() const {
-    m_Buffer.FlushMappedRange(0, static_cast<usize>(m_FlushSize));
 }
 
 void TemporaryBuffer::BindConstantBuffer(nn::gfx::CommandBuffer* pCmd, s32 slot, nn::gfx::ShaderStage stage,
@@ -66,7 +62,6 @@ bool TemporaryBuffer::UploadBlock(nn::gfx::GpuAddress* pOutAddress, u64* pCursor
     if (!pMap) return false;
 
     nn::util::CopyMemory(pMap + offset, pSrc, size);
-    Flush();
     *pCursor = end;
 
     *pOutAddress = nn::gfx::GpuAddress(

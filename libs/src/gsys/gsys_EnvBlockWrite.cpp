@@ -166,7 +166,6 @@ void RmViewRecord::WriteEnvBlock(s32 index) {
         }
         nn::util::CopyMemory(env.block.GetMemberData(kMemberUserData), env.pUserData, env.userDataSize);
     }
-    env.block.FlushCurrentCopy();
 }
 
 }  // namespace gsys

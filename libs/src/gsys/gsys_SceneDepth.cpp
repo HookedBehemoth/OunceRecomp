@@ -46,7 +46,6 @@ void WriteCamera(const RenderPassConfig& config, RenderPassConfigEntry& entry, c
     block.WriteMember(0, nn::util::Float4{width, height, 1.0f / width, 1.0f / height});
     block.WriteMember(1, nn::util::Float4{frustum.nearZ / range, config.linearScales[0] * invTan * depthScale,
                                           invTan * config.linearScales[1] * depthScale, 0.0f});
-    block.FlushCurrentCopy();
 }
 
 bool HaveSameSize(const agl::RenderTarget& a, const agl::RenderTarget& b) {

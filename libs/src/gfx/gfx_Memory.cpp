@@ -68,13 +68,8 @@ u32 Buffer::GetBufferAlignment(const Device* pDevice, const BufferInfoData& info
 
 void* Buffer::Map() const { return Map(m_pHandle); }
 
-void Buffer::FlushMappedRange(isize offset, usize size) const {
-    if (IsCpuCached()) m_pHandle->Flush(offset, size);
-}
-
-void Buffer::InvalidateMappedRange(isize offset, usize size) const {
-    if (IsCpuCached()) m_pHandle->Invalidate(offset, size);
-}
+void Buffer::FlushMappedRange(isize, usize) const {}        // (f_800a9510 flushes the CPU's cache; the CPU and the GPU have one copy)
+void Buffer::InvalidateMappedRange(isize, usize) const {}   // (f_812bd450 drops it: the same)
 
 namespace {
 
@@ -126,14 +121,6 @@ nvn::MemoryPoolFlags MemoryPool::GetFlags(const vk::MemoryPool* pPool) {
 }
 
 u64 MemoryPool::GetGpuAddress(const vk::MemoryPool* pPool) { return IsThere(pPool, "the GPU address") ? pPool->GetGpuAddress() : 0; }
-
-void MemoryPool::FlushMappedRange(const vk::MemoryPool* pPool, s64 offset, u64 size) {
-    if (IsThere(pPool, "a flush")) pPool->Flush(offset, size);
-}
-
-void MemoryPool::InvalidateMappedRange(const vk::MemoryPool* pPool, s64 offset, u64 size) {
-    if (IsThere(pPool, "an invalidation")) pPool->Invalidate(offset, size);
-}
 
 // gfx_memory_pool_attach
 void MemoryPool::Attach(vk::MemoryPool* pNativePool, void* pMemory) {

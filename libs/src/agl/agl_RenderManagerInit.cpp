@@ -149,8 +149,6 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
         ClearSlotVector(*pSlotBlock, i);
         ClearSlotVector(*pDefaultBlock, i);
     }
-    pSlotBlock->FlushElement(0);
-    pDefaultBlock->FlushElement(0);
 
     // the storage classes: plain, compressible, and linear for one sample of a format not block compressed
     if (void* pMemory = pHeap->TryAlloc(sizeof(TextureStorageClasses) * kStorageClassCount, 8)) {
@@ -271,9 +269,6 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
     const u64 useOffset = useMemory.GetMemoryPoolOffset();
     u8* pUseCpu = pUsePool != nullptr ? static_cast<u8*>(pUsePool->GetCpuAddress()) : nullptr;
     nn::util::FillMemory(pUseCpu != nullptr ? pUseCpu + useOffset : nullptr, 0, useMemory.GetSize());
-    const GPUMemAddress useAddressInPool(useOffset, pUsePool != nullptr ? pUsePool->GetSerial() : 0u, pUsePool,
-                                         &useMemory);
-    useAddressInPool.FlushCpuCache(useMemory.GetSize());
     useBuffer.Initialize(pUsePool != nullptr ? pUsePool->GetNativePool() : nullptr, static_cast<s64>(useOffset), useMemory.GetSize());
     useAddress = useBuffer.GetGpuAddress();
 

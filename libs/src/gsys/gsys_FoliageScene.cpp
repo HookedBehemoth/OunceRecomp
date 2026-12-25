@@ -93,7 +93,6 @@ void TakeCuts(FoliageScene& scene) {
     if (count == 0) return;
 
     WriteMember(scene.grassCut.GetCurrentBlock(), FoliageGrassCutMember::RecordCount, u32{0});
-    scene.grassCut.GetCurrentBlock().FlushCurrentCopy();
     for (u32 i = 0; i < nn::util::Min(count, kMaxCutRecords); i++) {
         const agl::ShaderStorageBlock& block = scene.grassCut.GetCurrentBlock();
         const auto* pRecords =
@@ -128,7 +127,6 @@ void WriteGrassCut(const StorageBlockList& grassCut, const FoliageGrassCutQuery&
     WriteMember(block, FoliageGrassCutMember::Length, length);
     WriteMember(block, FoliageGrassCutMember::Unk5, query.unk10);
     WriteMember(block, FoliageGrassCutMember::Flags, flags);
-    block.FlushCurrentCopy();
 }
 
 // The oldest cut the game asked for goes to the GPU
@@ -184,7 +182,6 @@ void FoliageUnitRecord::WriteTasks(const FoliageTaskList& tasks) {
     WriteMember(block, kTaskCountMember, count);
     nn::util::CopyMemory(block.GetMemberAddress(kTaskRecordMember), records,
                          nn::util::Min(count, kMaxTaskRecords) * sizeof(FoliageTaskRecord));
-    block.FlushCurrentCopy();
     unitCount = count;
 }
 

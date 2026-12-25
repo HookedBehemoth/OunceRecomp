@@ -16,7 +16,6 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 - [gsys_ModelInit.h](../include/gsys/gsys_ModelInit.h), [gsys_ModelAnims.h](../include/gsys/gsys_ModelAnims.h): making a unit.
 - [gsys_ModelItems.h](../include/gsys/gsys_ModelItems.h): making shape items and instance sets.
 - [gsys_ModelInstance.h](../include/gsys/gsys_ModelInstance.h): one instance: its matrix, its blocks, the LOD seed.
-- [gsys_InstanceDraw.h](../include/gsys/gsys_InstanceDraw.h): drawing instances.
 - [gsys_ModelComponent.h](../include/gsys/gsys_ModelComponent.h): per-actor values: scale, light time, wind.
 - [gsys_ModelBlocks.h](../include/gsys/gsys_ModelBlocks.h), [g3d](g3d.md): the uniform blocks.
 - [gsys_CameraAlpha.h](../include/gsys/gsys_CameraAlpha.h): which models stand between camera and player.

@@ -65,7 +65,6 @@ void ProbeManager::Update() {
     pAddresses[2] = GetStorage().cellBlock.GetCurrentGpuAddress();
     pAddresses[3] = GetStorage().nodeBlock.GetBaseAddress();
     pAddresses[4] = GetStorage().probeBlock.GetBaseAddress();
-    block.FlushCurrentCopy();
     usedSceneStorage = usesSceneStorage;
     usesSceneStorage = pStorage == nullptr;
 }

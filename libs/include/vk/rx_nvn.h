@@ -82,9 +82,7 @@ _Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 /* ---- the GPU addresses, for the runtime's C (vk_address_map.h, where C++ has them) ---- */
 typedef struct { uint64_t gpu, cpu, size; bool is_mapped; } nvn_address_range;   /* (vk::AddressRange) */
 uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size);
-uint64_t nvn_address_reserve_virtual(uint64_t size);
 void nvn_address_release(uint64_t gpu);
-void nvn_address_retarget(uint64_t gpu, uint64_t cpu);
 uint8_t *nvn_gpu_host(uint64_t gpu);
 uint64_t nvn_cpu_to_gpu(uint64_t cpu);
 size_t nvn_gpu_maps_list(nvn_address_range *out, size_t cap);

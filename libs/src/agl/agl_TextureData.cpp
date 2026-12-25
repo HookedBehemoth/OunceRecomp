@@ -10,7 +10,6 @@
 #include "engine/engine_Deviation.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_Device.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
@@ -196,15 +195,7 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
     const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;   // DEVIATION(texture-texels-host-store)
     if (pTexels != nullptr) {
         u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize;
-        const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
-        const u32 size = data.texture.imageSize;
-        std::memcpy(pTo, pTexels, size);
-        if (vk::MemoryPool* pNativePool = pool.GetNativePool()) {
-            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
-                const u64 first = nn::util::AlignDown(offset, 0x40);
-                nn::gfx::MemoryPool::FlushMappedRange(pNativePool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
-            }
-        }
+        std::memcpy(pTo, pTexels, data.texture.imageSize);
     }
     InitializeObjects(data.texture);
     SetRegistered(data);
@@ -547,6 +538,41 @@ TexData* TextureDataMgr::Find(const TexNameKey& key) {
     return pData ? &pData->texture : nullptr;
 }
 
+// texdata_references_find
+u16 TextureDataMgr::FindReferences(const TexNameKey& key) {
+    const ScopedLock scopedLock(mutex);
+    const TextureDataUnit* pData = FindData(key);
+    return pData != nullptr ? pData->references : 0;
+}
+
+s32 TextureDataUnit::GetHolderNamePlace(s32 index) const {
+    const s32 place = holderNameStart + index;
+    return place >= holderNameCapacity ? place - holderNameCapacity : place;
+}
+
+bool TextureDataUnit::AddHolderName(const char* pHolderName) {
+    for (s32 i = 0; i < holderNameCount; ++i) {
+        const sead::SafeString held(ppHolderNames[GetHolderNamePlace(i)]);
+        if (held.isEqual(sead::SafeString(pHolderName))) return false;
+    }
+    if (holderNameCount != 0 && holderNameCount >= holderNameCapacity) {
+        --holderNameCount;
+        holderNameStart = GetHolderNamePlace(1);
+    }
+    if (holderNameCount < holderNameCapacity) {
+        ppHolderNames[GetHolderNamePlace(holderNameCount)] = pHolderName;
+        ++holderNameCount;
+    }
+    return true;
+}
+
+// texdata_holder_name_add
+bool TextureDataMgr::AddHolderName(const TexNameKey& key, const char* const& pHolderName) {
+    const ScopedLock scopedLock(mutex);
+    TextureDataUnit* pData = FindData(key);
+    return pData != nullptr && pData->AddHolderName(pHolderName);
+}
+
 void TextureDataMgr::AddReference(TextureDataUnit& data, TextureListener* pListener) {
     if (data.references++ == 0 && data.cacheLink.isLinked()) {
         if (data.shareLink.prev == nullptr) data.memory.SetEvictable(false);
@@ -675,8 +701,8 @@ TextureDataUnit* TextureDataMgr::AllocateData(u64 resourceSize) {
             pData->pResource = reinterpret_cast<u8*>(pData) + sizeof(TextureDataUnit);
             pData->resourceSize = size - sizeof(TextureDataUnit);
             std::memset(pData->pResource, 0, pData->resourceSize);
-            pData->pUnk1a0 = reinterpret_cast<u8*>(pData) + 0x1b8;
-            pData->unk1a8 = 4;
+            pData->ppHolderNames = pData->holderNames;
+            pData->holderNameCapacity = TextureDataUnit::HolderNameCapacity;
             pData->pTextureArray = &pData->texture;
             pData->dic.count = 1;
             pData->nameEntry.pKey = reinterpret_cast<const nn::util::ResString*>(&pData->nameLength);
@@ -1044,17 +1070,6 @@ bool TextureDataMgr::ApplyMoves() {
 }
 
 void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
-    if (data.shareLink.prev == nullptr) {
-        if (vk::MemoryPool* pNativePool = pool.GetNativePool()) {
-            const u64 texels = data.memory.GetAddress() + TextureMemory::HeaderSize;
-            const u64 offset = texels - pool.base;
-            const u32 size = data.texture.imageSize;
-            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
-                const u64 first = nn::util::AlignDown(offset, 0x40);
-                nn::gfx::MemoryPool::FlushMappedRange(pNativePool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
-            }
-        }
-    }
     Rebind(data, data.memory.GetAddress(), data.texture, pool);
 }
 

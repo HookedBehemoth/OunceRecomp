@@ -316,10 +316,8 @@ void TestResourceBackendAndQueue() {
     // (the pool of a memory block without one is null: its questions have an answer, its orders do nothing)
     nn::test::gpu::Reset();
     nn::gfx::MemoryPool::Finalize(static_cast<vk::MemoryPool*>(nullptr));
-    nn::gfx::MemoryPool::FlushMappedRange(nullptr, 0, 0x100);
-    nn::gfx::MemoryPool::InvalidateMappedRange(nullptr, 0, 0x100);
     NN_TEST_CHECK(nn::gfx::MemoryPool::GetFlags(nullptr) == nn::gfx::NvnMemoryPoolFlags::None && nn::gfx::MemoryPool::GetGpuAddress(nullptr) == 0);
-    NN_TEST_CHECK(Count("PoolFinalize") == 0 && Count("PoolFlush") == 0 && Count("PoolInvalidate") == 0);
+    NN_TEST_CHECK(Count("PoolFinalize") == 0);
     nn::gfx::MemoryPool holder;
     NN_TEST_CHECK(holder.Map() == nullptr);
     // (one that has ended, and a virtual one, have no CPU address)

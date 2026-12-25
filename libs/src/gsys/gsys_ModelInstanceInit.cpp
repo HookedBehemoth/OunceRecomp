@@ -72,7 +72,6 @@ void InitInstanceElements(const InstanceElementRef& ref, s32 skinCount, s32 inde
         const s32 element = static_cast<s32>(copy) + ref.firstElement;
         WriteShapeBlockDefaults(block.GetCpuAddress() + static_cast<s64>(block.GetAlignedSize()) * element, skinCount, index,
                                 serial);
-        FlushElement(block, static_cast<u32>(element));
     }
 }
 
@@ -136,7 +135,7 @@ void ConstructInstanceQuery(InstanceConditionalBlock& query) {
 void QueryBlock::MakeBuffer() {
     agl::RenderManager& manager = agl::GetRenderManager();
     if (NN_UTIL_HAS_ANY(state, agl::cull::OcclusionQueryReportsState::BufferLive)) manager.FinalizeBuffer(&buffer, agl::RenderManager::ObjectKind_QueryBuffer);
-    manager.InitializeBuffer(&buffer, const_cast<agl::detail::MemoryPool*>(pMemory)->GetNativePool(), static_cast<s64>(reportOffset), reportBytes, agl::RenderManager::ObjectKind_QueryBuffer);
+    manager.InitializeBuffer(&buffer, agl::detail::GetNativePool(const_cast<agl::detail::MemoryPool*>(pMemory), poolSerial), static_cast<s64>(reportOffset), reportBytes, agl::RenderManager::ObjectKind_QueryBuffer);
     state = state | agl::cull::OcclusionQueryReportsState::BufferLive;
 }
 
@@ -163,7 +162,7 @@ void QueryBlock::Allocate(sead::Heap* pHeap, s32 rows, s32 slots) {
     pReportMemory = pBlock;
 
     auto* pFlags = static_cast<u8*>(agl::detail::AllocHeapMemory(pHeap, size, InstanceAlignment));
-    if (count != 0) std::memset(pFlags, 0, size);
+    if (count > 0 && pFlags != nullptr) std::memset(pFlags, 0, size);
     state = state | agl::cull::OcclusionQueryReportsState::OwnsMemory;
     if (count > 0 && pFlags != nullptr) {
         flagCount = static_cast<u32>(count);
@@ -172,20 +171,15 @@ void QueryBlock::Allocate(sead::Heap* pHeap, s32 rows, s32 slots) {
     rowCount = static_cast<u8>(rows);
     slotsPerRow = static_cast<u16>(slots);
     reportBytes = static_cast<u32>(count) * ReportSize;
-    std::memset(pSlotFlags, 0, size);
 
     MakeBuffer();
 
     // (every report says the object was seen)
     u8* pReports = pReportMemory->GetMemoryPool() ? static_cast<u8*>(pReportMemory->GetMemoryPool()->GetCpuAddress()) : nullptr;
-    if (pReports != nullptr) pReports += reportOffset;
+    if (pReports == nullptr) return;   // (no memory: GPUMemBlockBase::Allocate logs it)
+    pReports += reportOffset;
     std::memset(pReports, 0, reportBytes);
     for (s32 i = 0; i < count; ++i) std::memcpy(pReports + ReportSize * i, &ReportPassed, sizeof(ReportPassed));
-    if (pMemory && IsCpuCached(*pMemory)) {
-        constexpr u64 FlushMask = 0x3f;
-        const u64 first = reportOffset & ~FlushMask;
-        FlushMappedRange(*pMemory, first, ((reportOffset + reportBytes + FlushMask) & ~FlushMask) - first);
-    }
 }
 
 void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params, SetupAllocContext* pCtx) {
@@ -201,10 +195,7 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
     // (the engine's block: UniformBlock::AllocateMemory calls the block's own virtual functions)
     auto* pUniformBlock = static_cast<agl::UniformBlock*>(arena.Alloc(sizeof(agl::UniformBlock), InstanceAlignment));
     if (pUniformBlock != nullptr) pUniformBlock->ConstructOfGame();
-    if (count < 1) {
-        FlushElement(*pUniformBlock, 0);
-        return;
-    }
+    if (count < 1) return;
 
     const bool ownQueries = params.ownQueries == 1;
     InstanceConditionalBlock* pQueries = nullptr;
@@ -264,7 +255,6 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
         InitInstanceElements(ref, 0, i, serial);
         SetModelWorldMatrixFull(1.0f, instance, Zero, &Identity[0][0], 0);
     }
-    FlushElement(*pUniformBlock, 0);
 }
 
 }  // namespace gsys

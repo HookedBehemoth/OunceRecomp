@@ -385,8 +385,6 @@ void GroundWorkDestroy(WorkParts work) {
 }
 
 void Resource::InvalidateMemory() {
-    data->sampler.InvalidateCpuCache(0, data->sampler.shape.size);
-
     u32 expected = flags;
     const u32 clearMask = ~static_cast<u32>(ResourceFlag::kInvalidate);
     while (!__atomic_compare_exchange_n(&flags, &expected, expected & clearMask, false,

@@ -47,7 +47,6 @@ void SetPlace(f32 (&out)[2], const GpuDebugTarget& target, u32 packed) {
 
 void ViewWorkEndD8::ReadValues(View& view) {
     constexpr f32 kTurn = 6.2831855f;
-    view.readback.InvalidateElement(0);
     for (s32 y = 0; y < height; ++y) {
         for (s32 x = 0; x < width; ++x) {
             f32 value = reinterpret_cast<const f32*>(GetElementData(view.readback, 0))[width * y + x];
@@ -73,7 +72,6 @@ void ViewWorkEndD8::Update() {
         u32 unk08;
     };
     *reinterpret_cast<Constants*>(GetElementData(constants, 0)) = {100.0f, unk14c, unk150};
-    constants.FlushElement(0);
     if (kind != kKindUnk1) state = kStateUnk1;
 }
 
@@ -83,7 +81,6 @@ void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
     for (s32 i = 0; i < count; ++i) {
         const GpuDebugRequest& request = target.pRequests[i];
         const agl::ShaderStorageBlock& blocks = target.blocks;
-        blocks.InvalidateElement(static_cast<u32>(i));
         const GpuDebugBlock& block = ReadElement(blocks, i);
         const s32 samples = static_cast<s32>(block.sampleCount);
         const f32 part = static_cast<f32>(block.total) / kUnit;
@@ -114,7 +111,6 @@ void ViewWorkEnd::ResetLines(GpuDebugTarget& target) {
     for (s32 i = lineCount > 0 ? lineCount : 0; i < GpuDebugBlock::LineCount; ++i) block.lines[i].end = 0;
     for (s32 i = 0; i < target.blockCount; ++i) {
         nn::util::CopyMemory(GetElementData(target.blocks, i), &block, sizeof(block));
-        target.blocks.FlushElement(static_cast<u32>(i));
     }
 }
 
@@ -146,7 +142,6 @@ void ViewWorkEnd::BeginView(RmViewRecord& view) {
     debugView.block.SetCurrentCopy(debugView.targetIndex);
     const GpuDebugBlock empty;
     nn::util::CopyMemory(GetElementData(debugView.block, 0), &empty, sizeof(empty));
-    debugView.block.FlushCurrentCopy();
 
     SetBit(view.setupFlags, kSetupBit1,
            NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::SetupBit1) || NN_UTIL_HAS_ANY(debugView.flags, GpuDebugViewFlag::Pick));
@@ -187,7 +182,6 @@ void ViewWorkEnd::WriteView(const RmViewRecord& view, const RenderPipelineDeferr
         }
         const f32 depth = numerator / denominator;
         nn::util::CopyMemory(target.depthBlock.GetMemberData(0), &depth, sizeof(depth));
-        target.depthBlock.FlushElement(0);
     }
     // (the engine then calls an empty function of pUnkD8, when there is one)
 }

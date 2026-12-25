@@ -10,7 +10,6 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 - [gsys_ShapeCull.h](../include/gsys/gsys_ShapeCull.h): shapes: world spheres and boxes, cascade tests, records.
 - [gsys_Occluder.h](../include/gsys/gsys_Occluder.h): `GridOccluder`, a small depth picture for hidden objects.
 - [gsys_DrawList.h](../include/gsys/gsys_DrawList.h): `NextVisibleSubmeshRun`.
-- [gsys_InstanceDraw.h](../include/gsys/gsys_InstanceDraw.h): the 512 instance drawers.
 - [sead_Frustum.h](../include/sead/sead_Frustum.h): `sead::Frustum`, the camera volume class.
 
 ## What runs in a frame
@@ -60,7 +59,7 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   code.
 - What the cull owns on the GPU side: the shapes' visibility words, the query memory (a ring), the item lists.
   `cull_cpu_shapes`, `cull_cpu_occlusion_reader` and `cull_instances_view_e111` call NVN only through what they inline
-  (the query blocks' buffer set-up, the query reads' invalidates, the LOD flushes): connecting the template bodies
+  (the query blocks' buffer set-up, and flushes that libs does without): connecting the template bodies
   (`CallModelInstancesView`) takes them from the game. The cull is entered from `job_calc_runner` and
   `cull_population_worker`; tables 0x84c2f838 and 0x84c30038 are its variants. Test: every scene, and a frozen
   comparison of the lists.
@@ -105,9 +104,6 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 - A visible list's entries start at its arena's cursor (`s_pArenaSlots[arena].cursor`, 0x84ea2998);
   `cull_arena_commit` moves the cursor past them. The LOD nibbles' frame half is the frame counter's parity, their
   offset in an instance's uniform block the scene layout's `[+0xa0]+0x64`.
-- The CPU-cached tests before the query reads' invalidates and the blocks' flushes (`IsCpuCached`) ask NVN for the pool's
-  flags (`nvnMemoryPoolGetFlags` on the pool's NVN object), as the game's inlined test does; agl's kept flags can differ
-  from them.
 - agl's occlusion queries (`agl::OcclusionQuery`) are three classes: cylinder, box and sphere. Their virtual function
   +0x30 is the program, +0x38 binds the program, the view block and the shape's vertex array, +0x40 binds the object's
   element of the objects block and draws the shape. The scenes of the tests make cylinder queries only.

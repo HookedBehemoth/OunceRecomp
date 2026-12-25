@@ -76,7 +76,7 @@ What the game still owns of them, and where libs stands.
   `(size - block) / min(block, unit) + 1` blocks, at most the least size / 64. One block: `vt_gpu_pool_heap`; more,
   on a heap whose blocks cannot be freed alone (sead heap +0xb0): bumped (`vt_gpu_pool_heap_fixed`); else a sead
   heap of offsets from 0x100000 with a 0x20-byte record a block (`vt_gpu_pool_heap_ranged`).
-- **Blocks.** libs' block helpers (`agl_UniformBlock`, `agl_UniformRing`, `agl_MappedRange`, `gfx_Memory`) serve the
+- **Blocks.** libs' block helpers (`agl_UniformBlock`, `agl_UniformRing`, `gfx_Memory`) serve the
   game's blocks too. The blocks themselves (`NewGPUMemBlock`, `NewTextureBlock`) and a uniform
   block's layout and memory (`UniformBlock::Declare`, `AddMember`, `AllocateMemory`) are libs' too, for the game's callers and libs'. Many functions call the block and pool helpers: the bottom function is easy to replace early,
   with the same arguments; the state (who holds which block) moves with each user. Test: scene changes over an hour,

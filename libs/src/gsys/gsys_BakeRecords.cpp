@@ -15,7 +15,6 @@ constexpr s32 kHeapAlignment = 8;
 constexpr u32 kMemoryAlignment = 0x40;
 constexpr u8 kBlockCopies = 1;
 constexpr u32 kElementCountMax = 2;
-constexpr u64 kCacheLineMask = 0x3f;
 
 }  // namespace
 
@@ -42,15 +41,6 @@ void BakeRecordBuffer::Allocate(sead::Heap* pHeap, s32 recordCount) {
     block.SetStorage(address, static_cast<u32>(memory.GetSize()));
 }
 
-void BakeRecordBuffer::Flush(u64 size) const {
-    auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
-    if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 offset = block.GetMemoryPoolOffset();
-    const u64 first = offset & ~kCacheLineMask;
-    const u64 end = (offset + size + kCacheLineMask) & ~kCacheLineMask;
-    agl::detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
-}
-
 bool BakeRecordRange::WriteRecords(const BakeRecordSource& source) const {
     if (isPlaced != 1 || (hasHandles & 1) == 0 || pElement == nullptr) return false;
     const BakeRecordBuffer* pRecordBuffer = source.GetBuffer();
@@ -61,13 +51,7 @@ bool BakeRecordRange::WriteRecords(const BakeRecordSource& source) const {
     u8* pCursor = pFirst;
     if (!pElement->FillRecords(&pCursor, handles, HandleCount)) return false;
     const s32 count = pElement->GetRecordCount();
-    const bool isFilled = pFirst == pCursor - static_cast<s64>(count) * BakeRecordBuffer::RecordSize;
-    if (count < 1 || !isFilled) return isFilled;
-    const agl::ShaderStorageBlock& block = pRecordBuffer->block;
-    agl::detail::FlushCpuCache(block.GetMemoryPool(),
-                               block.GetMemoryPoolOffset() + static_cast<u64>(static_cast<s64>(firstRecord)) * BakeRecordBuffer::RecordSize,
-                               static_cast<u64>(static_cast<s64>(count)) * BakeRecordBuffer::RecordSize);
-    return true;
+    return pFirst == pCursor - static_cast<s64>(count) * BakeRecordBuffer::RecordSize;
 }
 
 bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
@@ -97,8 +81,7 @@ bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
                     agl::TexNameKey textureKey;
                     textureKey.pName = result.pTexture->pName->text;
                     textureKey.hash = agl::CalcTextureNameHash(textureKey.pName);
-                    const char* pHolderName = pBakeTextureHolderName;
-                    agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);
+                    agl::GetTextureDataMgr().AddHolderName(textureKey, pBakeTextureHolderName);
                     const s32 textureId = static_cast<s32>(result.pTexture->slot.GetIndex());
                     sampler.Refresh();
                     const nn::gfx::DescriptorHandle handle = nn::gfx::GetTextureHandle(textureId, sampler.samplerId);
@@ -140,7 +123,6 @@ bool BakeRecordManager::Initialize(const BakeRecordConfig& config) {
     if (pRecords != nullptr) {
         const u64 size = static_cast<u64>(recordCount) * BakeRecordBuffer::RecordSize;
         nn::util::FillMemory(pRecords, 0, size);
-        pBuffer->Flush(size);
         if (auto** ppSlots = new (config.pHeap, kHeapAlignment, std::nothrow) BakeRecordSlot*[config.slotCount]) {
             slots.setBuffer(config.slotCount, ppSlots);
             for (s32 i = 0; i < slots.size(); ++i) slots[i] = new (config.pHeap, kHeapAlignment) BakeRecordSlot;

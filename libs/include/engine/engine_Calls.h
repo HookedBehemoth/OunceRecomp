@@ -151,6 +151,7 @@ __attribute__((weak)) extern const unsigned char pGPUMemBlockVirtuals[];   // ag
 __attribute__((weak)) extern const unsigned char pPoolHeapVirtuals[];        // vt_gpu_pool_heap: a heap pool of one block
 __attribute__((weak)) extern const unsigned char pPoolHeapFixedVirtuals[];   // vt_gpu_pool_heap_fixed: bumped blocks
 __attribute__((weak)) extern const unsigned char pPoolHeapRangedVirtuals[];  // vt_gpu_pool_heap_ranged: a range heap's blocks
+__attribute__((weak)) extern const unsigned char pPoolHeapGroupVirtuals[];   // a heap's group of heap pools
 __attribute__((weak)) extern const char pPoolRangeHeapName[];                // "gpu": a ranged heap pool's range heap's name
 __attribute__((weak)) extern const char pUnknownName[];                      // "Unknown": a pool's name where none is given
 __attribute__((weak)) extern const char pTextureJpgInitializerName[];        // "agl::utl::TextureDataInitializerJPG"

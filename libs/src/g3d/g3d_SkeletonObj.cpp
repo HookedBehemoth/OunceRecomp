@@ -404,7 +404,6 @@ void SkeletonObj::CalculateMtxBlock(s32 bufferIndex) const {
     if (!pDst) return;
 
     CalculateMtxBlock(pDst);
-    buf.FlushMappedRange(0, static_cast<usize>(m_MtxBlockSize));
 }
 
 }  // namespace nn::g3d

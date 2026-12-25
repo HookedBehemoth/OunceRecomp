@@ -38,7 +38,6 @@ void ClearUnusedPushes(const agl::UniformBlock& block, s32 count) {
 void WriteCount(const agl::UniformBlock& block, s32 count) {
     const s32 values[4] = {count, 0, 0, 0};
     nn::util::CopyMemory(block.GetMemberData(kCountMember), values, sizeof(values));
-    block.FlushCurrentCopy();
 }
 
 /// How strong a push is by its height over the water: 1 near it, falling to 0 a few units away

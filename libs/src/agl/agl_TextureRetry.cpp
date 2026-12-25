@@ -1,8 +1,10 @@
 #include "agl/agl_TextureRetry.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_Hash.h"
 
 namespace agl {
 
@@ -14,6 +16,24 @@ bool IsRuntimeTexture(const char* pName) {
 }
 
 }  // namespace
+
+void ThreadRequestLog::AddPath(u64 hash) {
+    if (pathCount == PathCapacity) return;
+    u64* const pEnd = pathHashes + pathCount;
+    u64* const pPlace = std::lower_bound(pathHashes, pEnd, hash);
+    if (pPlace != pEnd && *pPlace == hash) return;
+    std::copy_backward(pPlace, pEnd, pEnd + 1);
+    *pPlace = hash;
+    ++pathCount;
+}
+
+// texres_note_requested_path
+void NoteRequestedPath(const sead::SafeString& path) {
+    if (path.cstr()[0] == '\0') return;
+    auto* const pLog = reinterpret_cast<ThreadRequestLog*>(nn::os::GetTlsValue(s_RequestLogSlot));
+    if (pLog == nullptr) return;
+    pLog->AddPath(nn::util::CalculateMurmurHash64A(path.cstr(), static_cast<usize>(path.calcLength()), 0));
+}
 
 TextureRequestResult TextureRetry::RequestAgain(const TexRequest& req) {
     sead::FixedSafeString<0x100> path;

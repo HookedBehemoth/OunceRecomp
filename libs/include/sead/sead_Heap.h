@@ -90,9 +90,14 @@ public:
 private:
     static constexpr usize kParentOffset = 0x38;
 };
+/// The heap a disposer made without one goes with (sead::IDisposer's constructor)
+enum class DisposerNullHeap : s32 {
+    HoldingHeap = 0,   // the one that holds the disposer (1 as well)
+    CurrentHeap = 3,   // the thread's
+};
 /// sead::IDisposer's constructor (the disposer's first 0x20 bytes: its table, its heap, its links in the heap's
-/// disposers): the heap given; null, with mode 0 or 1: the heap that holds it, with 3: the thread's current heap
-GUEST_CALL(sead_disposer_construct) void ConstructDisposer(IDisposer* pDisposer, Heap* pHeap, s32 mode);
+/// disposers): the heap given, or for null the one the option names
+GUEST_CALL(sead_disposer_construct) void ConstructDisposer(IDisposer* pDisposer, Heap* pHeap, DisposerNullHeap option);
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
 GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
 /// The game's operator delete[]: the block back to the heap that holds it

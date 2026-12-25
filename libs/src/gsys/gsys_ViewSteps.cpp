@@ -67,7 +67,6 @@ void SunOcclusion::UpdateView(u32 viewIndex, const sead::Frustum& frustum, const
     position.y = nn::util::math::fma(scale, TransformRow(projection[1], inView), 0.5f);
     position.z = nn::util::math::fma(scale, TransformRow(projection[2], inView), 0.5f);
     position.w = nn::util::math::fma(scale, w, 0.5f);
-    block.FlushCurrentCopy();
 }
 
 void EnvAf8::UpdateView(u32 viewIndex, const sead::Frustum& frustum) {
@@ -85,7 +84,6 @@ void EnvAf8::UpdateView(u32 viewIndex, const sead::Frustum& frustum) {
     uniform.size = {floatWidth, floatHeight};
     uniform.invSize = {1.0f / floatWidth, 1.0f / floatHeight};
     uniform.unk80 = unk120;
-    view.block.FlushCurrentCopy();
 }
 
 void GpuCullCamera::Update(const CullCameraEvent& event) { Update(event.pCamera->frustum, agl::GetGraphicsDepthMode()); }
@@ -100,7 +98,6 @@ void GpuCullCamera::Update(const sead::Frustum& frustum, sead::DepthMode graphic
     block.FlipCopy();
     u8* pData = block.GetMemberData(Member_Camera);
     *reinterpret_cast<Uniform*>(pData) = uniform;
-    block.FlushCurrentCopy();
 }
 
 void EnvItemCamera::Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
@@ -114,7 +111,6 @@ void EnvItemCamera::Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& vi
     block.SetCurrentCopy(blockCopy);
     const auto* pRows = reinterpret_cast<const nn::util::Float4*>(viewProjection.m);
     block.WriteMemberVectors(Member_ViewProjection, pRows, kRows);
-    block.FlushCurrentCopy();
 }
 
 }  // namespace gsys

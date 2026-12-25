@@ -19,7 +19,6 @@ void WriteNextCopy(ModelInstance& instance, u32 offset, s32 member, const T& val
     const u32 next = nn::g3d::RingNext(instance.ring);
     if (instance.pUniformBlock) {
         std::memcpy(instance.MapElement(next) + offset, &value, sizeof(value));
-        FlushElement(*instance.pUniformBlock, instance.GetElement(next));
     }
     // (a copy past the last counts as the last)
     constexpr u32 LastCopy = ShapeMemberTable::CopyMax - 1;

@@ -149,7 +149,6 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
                                 0.0f,
                                 0.0f};
         nn::util::CopyMemory(view.block.GetMemberAddress(0), values, sizeof values);
-        view.block.FlushCurrentCopy();
 
         agl::record::Sampler sampler(true);
         auto& data = sampler.Get();

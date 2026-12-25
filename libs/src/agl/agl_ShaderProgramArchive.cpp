@@ -298,9 +298,8 @@ __attribute__((weak)) extern const unsigned char s_ShaderProgramArchiveVirtuals[
 
 // shader_archive_construct
 void ShaderProgramArchive::Construct() {
-    constexpr s32 kHoldingHeapForNull = 0;
     auto* const pDisposer = reinterpret_cast<sead::IDisposer*>(disposer);
-    sead::ConstructDisposer(pDisposer, nullptr, kHoldingHeapForNull);
+    sead::ConstructDisposer(pDisposer, nullptr, sead::DisposerNullHeap::HoldingHeap);
     *reinterpret_cast<const void**>(pDisposer) = s_ShaderProgramArchiveVirtuals;
     binary.pData = nullptr;
     pSource = nullptr;

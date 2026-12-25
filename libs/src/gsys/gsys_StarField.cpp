@@ -79,7 +79,6 @@ void StarField::Load(const char* const* ppName) {
         static_cast<void>(block.GetAlignedSize());
         reinterpret_cast<StarRecord*>(block.GetCpuAddress())[i] = star;
     }
-    block.FlushCurrentCopy();
     isLoaded = true;
     handle.Unload();
 }

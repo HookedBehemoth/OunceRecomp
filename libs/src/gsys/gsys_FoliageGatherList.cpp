@@ -273,7 +273,6 @@ void FoliageGatherList::ReadBack(const FoliageSystem& system, sead::Random& rand
     ReadCounters();
     if (kind == 1) ReadCutItems(*system.pManager, random);
     ClearCounters();
-    blocks.GetCurrentBlock().FlushCurrentCopy();
 
     actorBuffer = 1u - actorBuffer;
     actors[actorBuffer < 2 ? actorBuffer : 0u].FreeAll();

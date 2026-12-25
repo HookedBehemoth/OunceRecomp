@@ -22,7 +22,6 @@ void FoliageCounterList::ReadBack() {
         words[3] = 0;
     }
     nn::util::CopyMemory(block.GetMemberAddress(0), arguments, sizeof(arguments));
-    block.FlushCurrentCopy();
 }
 
 }  // namespace gsys

@@ -24,7 +24,6 @@ bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
             color_bake_step = end * kStepsPerMaterial;
         } else {
             if (step >= kStepsPerMaterial) {   // the last material's colour read back
-                color_bake_texture.InvalidateCpuCache(0, color_bake_texture.shape.size);
                 const agl::GPUMemAddress& memory = color_bake_texture.memory;
                 const agl::detail::MemoryPool* pPool = memory.pBlock != nullptr ? memory.pBlock->GetMemoryPool() : nullptr;
                 const u8* pTexel = static_cast<const u8*>(pPool != nullptr ? pPool->GetCpuAddress() : nullptr) + memory.offset;

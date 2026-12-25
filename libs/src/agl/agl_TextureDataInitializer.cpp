@@ -128,7 +128,6 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
         ounce::HandOverWrittenStorage(texture);   // DEVIATION(texture-storage-handed-over)
         OUNCE_DEVIATION(texture-storage-handed-over);
     }
-    texture.FlushCpuCache(0, texture.shape.size);
 }
 
 }  // namespace
@@ -174,7 +173,6 @@ bool CreateTexture2D(TextureData& texture, sead::Heap* pHeap, u32 alignment, Tex
     std::memset(pStorage, 0, desc.size);
     ounce::HandOverWrittenStorage(texture);   // DEVIATION(texture-storage-handed-over)
     OUNCE_DEVIATION(texture-storage-handed-over);
-    texture.FlushCpuCache(0, texture.shape.size);
     return true;
 }
 

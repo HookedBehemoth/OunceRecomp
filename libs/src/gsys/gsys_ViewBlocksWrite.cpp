@@ -176,7 +176,6 @@ void RmViewRecord::WriteCameras(bool cameraCut, bool rangeFlagSet) {
         if (cameraCut) RepeatMatrices(block);
         if (i != 0) CopyFirstCamera(pCameras[0].viewBlock, block);
         WriteClusterAndDepthGrid(camera);
-        block.FlushCurrentCopy();
     }
 }
 
@@ -191,7 +190,6 @@ void RmViewRecord::WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& 
     if (cameraCut) RepeatMatrices(block);
     if (index != 0) CopyFirstCamera(pCameras[0].viewBlock, block);
     WriteClusterAndDepthGrid(camera);
-    block.FlushCurrentCopy();
 }
 
 void RmViewRecord::WriteSetup(s32 value0, s32 value1, s32 value2, s32 value3, const nn::util::MatrixRowMajor4x3f& matrix,

@@ -89,8 +89,6 @@ void LightProbePoints::Dispatch(agl::JobHolder& holder, const LightProbeDispatch
     if (slotCount < 1) return;
     const u32 count = WritePoints(thisFrame);
     if (count == 0) return;
-    pointBlock.FlushCurrentCopy();
-    pointBlock.InvalidateCurrentCopy();
 
     const LightProbeSettings* pSettings = GetLightProbeSettings();
     if (pSettings == nullptr || (pSettings->flagsE20 & LightProbeSettings::FlagE20_Probes) == 0) return;

@@ -147,17 +147,6 @@ NN_UTIL_ENUM_FLAGS(RecordCameraBits)
 
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
-/// A pool's creation flags, and its flush and invalidate (gsys_MappedRange.cpp)
-nn::gfx::NvnMemoryPoolFlags GetMemoryPoolFlags(const agl::detail::MemoryPool& pool);
-void FlushMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
-void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
-
-inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
-    return NN_UTIL_HAS_ANY(GetMemoryPoolFlags(pool), nn::gfx::NvnMemoryPoolFlags::CpuCached);
-}
-
-/// Flushes an element of the block's current copy when its memory pool is CPU-cached
-inline void FlushElement(const agl::UniformBlock& block, u32 element) { block.FlushElement(static_cast<s32>(element)); }
 
 struct QueryBlockHead {
     u8 reserved00[0x08] = {};                       // +0x00: the query's vtable
@@ -173,9 +162,6 @@ struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
     /// The report buffer (+0x50) made anew over the reports' range: the one it had finalized, each counted as the render
     /// manager's query buffers (inlined where the engine makes it)
     void MakeBuffer();
-
-    /// The report buffer's GPU address
-    u64 GetBufferAddress() const { return buffer.GetGpuAddress(); }
 };
 static_assert(sizeof(QueryBlock) == 0x80);
 static_assert(NN_OFFSETOF(QueryBlock, reportBytes) == 0x08);
@@ -267,14 +253,11 @@ constexpr u64 kNotSlot2 = 1ull << 44;
 
 // ---- Instances & visible list -----------------------------------------------
 
-using QueryReportBlock = QueryBlock;
 /// An instance's own query, the instance's sphere behind it
 struct InstanceConditionalBlock : QueryBlock {
     f32 sphere[4] = {};   // +0x80
 };
 static_assert(sizeof(InstanceConditionalBlock) == 0x90);
-struct JobDrawContext;
-struct JobShapeItem;
 struct ModelCubeFaceSet;
 
 struct BakeWords;   // gsys_BakeEntry.h
@@ -344,7 +327,7 @@ static_assert(NN_OFFSETOF(ModelInstance, pConditionalBlock) == 0x90);
 struct ModelVisibleEntry {
     const agl::UniformBlock* pUniformBlock = nullptr;
     const InstanceConditionalBlock* pConditionalBlock = nullptr;
-    QueryReportBlock* pQueryBlock = nullptr;
+    QueryBlock* pQueryBlock = nullptr;
     u32 querySlotCount = 0;
     u32 visibilityMask = 0;
     InstanceClassBit classBits{};     // the instance's (ModelInstance::classBits)
@@ -386,13 +369,6 @@ struct ModelInstanceSet {
     sead::BoundBox3f bounds{{FloatMax, FloatMax, FloatMax}, {-FloatMax, -FloatMax, -FloatMax}};   // +0x74
     f32 sphere[4] = {};                         // +0x8c
     static constexpr f32 FloatMax = 3.40282346638528859812e+38f;
-
-    /// The drawers of the visible instances (gsys_InstanceDraw.cpp): each binds the instance's uniform block and
-    /// calls the item's LOD list; Queried reports an occlusion query around it, Gated renders under the query's
-    /// condition
-    void DrawVisibleListLoop(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
-    void DrawVisibleListQueried(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
-    void DrawVisibleListGated(JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 mask) const;
 };
 
 static_assert(sizeof(ModelInstanceSet) == 0xa0);
@@ -404,10 +380,6 @@ static_assert(NN_OFFSETOF(ModelInstanceSet, rows) == 0x40);
 static_assert(NN_OFFSETOF(ModelInstanceSet, flags) == 0x70);
 static_assert(NN_OFFSETOF(ModelInstanceSet, bounds) == 0x74);
 static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
-
-/// A drawer table's entry: one of the instance set's drawers (the engine's pointer to member)
-using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
-                                                  u32 mask) const;
 
 /// The occlusion queries' pool, which the cull's query blocks come from
 __attribute__((weak)) extern QueryPool* s_pQueryPool;

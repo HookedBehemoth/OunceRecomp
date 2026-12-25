@@ -146,7 +146,6 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
         uniformBlock.FlipCopy();
         nn::util::CopyMemory(uniformBlock.GetCpuAddress() + uniformBlock.GetLayout()->pMembers[0].offset, &block,
                              sizeof(block));
-        uniformBlock.FlushCurrentCopy();
 
         constexpr WaterVolumeItemFlag MainFlags = WaterVolumeItemFlag::MainVolume | WaterVolumeItemFlag::FollowMainHeight;
         auto* pEntries = reinterpret_cast<WaterVolumeTableEntry*>(list.table.GetCpuAddress() +
@@ -157,7 +156,6 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
         entry.mainVolume = NN_UTIL_HAS_ANY(item.flags, MainFlags) ? 1.0f : 0.0f;
         entry.surfaceHeight = block.surface.m[1][3];
     }
-    list.table.FlushCurrentCopy();
 }
 
 // ---- View system texture slots ----------------------------------------------
@@ -339,7 +337,6 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
 
     nn::util::CopyMemory(record.block.GetCpuAddress() + record.block.GetLayout()->pMembers[0].offset, &block,
                          sizeof(block));
-    record.block.FlushCurrentCopy();
 
     surface.time += step;
     surface.words.x = static_cast<f32>(record.originX) / kCellsPerUnit;

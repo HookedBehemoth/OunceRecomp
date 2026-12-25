@@ -20,8 +20,8 @@ enum class PoolClass : u32 {
     /// Graphics memory only the GPU touches. The CPU has no address
     Vram,
     /// Graphics memory the GPU only reads, filled from the storage (in-place files' vertex and index data, which the game also
-    /// reads on the CPU through its own pointer): copied once when it is made, then only where a file is read into it or the
-    /// game flushes a range. Any other CPU write faults, a GPU write or a CPU invalidate is fatal. The CPU's address: the storage
+    /// reads on the CPU through its own pointer): copied once when it is made, then only where a file is read into it.
+    /// Any other CPU write faults, a GPU write is fatal. The CPU's address: the storage
     Uploaded,
     /// Coherent, CPU-cached Vulkan memory: the CPU and the GPU read and write the same bytes, as on the console (the pools the
     /// CPU reads back). The CPU's address: the Vulkan mapping

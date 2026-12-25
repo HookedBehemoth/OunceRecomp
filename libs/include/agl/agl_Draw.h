@@ -634,11 +634,9 @@ struct VertexBuffer {
     /// place cleared (agl_VertexBuffer.cpp)
     GUEST_REPLACE(agl_vertex_buffer_destruct) void Destruct();
     /// The buffer over the memory (agl_vertex_buffer_setup): a buffer it had released first; the place, the stride, the
-    /// whole vertices in the bytes (none for a stride of 0: one vertex of all the bytes), the NVN buffer made over them
-    /// and, in a CPU-cached pool, their cache lines flushed
+    /// whole vertices in the bytes (none for a stride of 0: one vertex of all the bytes), the buffer made over them
     GUEST_REPLACE(agl_vertex_buffer_setup) void SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCount);
-    /// The cache lines of its bytes [offset, offset + byteCount) flushed when its pool is CPU-cached
-    /// (agl_vertex_buffer_flush_range)
+    // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
     GUEST_REPLACE(agl_vertex_buffer_flush_range) void FlushRange(u64 offset, u64 byteCount) const;
     /// An element of the format at the offset in a vertex, used, and per instance or per vertex
     /// (agl_vertex_buffer_set_element; an index of 16 or more sets the first)
@@ -754,11 +752,9 @@ struct IndexStream {
     /// Made in its memory: its table, 16-bit indices of triangles, no memory (the NVN buffer left as it was)
     void Construct();
     /// The buffer over the memory (agl_index_buffer_setup): a buffer it had released first; the place, the count, the
-    /// type and its index size (types 0..2: 1, 2, 4 bytes), the NVN buffer made over the indices and, in a CPU-cached
-    /// pool, their cache lines flushed
+    /// type and its index size (types 0..2: 1, 2, 4 bytes), the buffer made over the indices
     GUEST_REPLACE(agl_index_buffer_setup) void SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count);
-    /// The cache lines of its indices [first, first + count) flushed when its pool is CPU-cached
-    /// (agl_index_stream_flush_range)
+    // As the vertex buffer's
     GUEST_REPLACE(agl_index_stream_flush_range) void FlushRange(u32 first, u32 count) const;
 
     /// The destructor's body: its table; with memory, the buffer finalized and the memory's place and the count

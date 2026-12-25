@@ -279,7 +279,6 @@ void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 hei
     MeasureTexture(texture.shape);
 
     texture.Place(NewGPUMemBlock(MakeBlockDesc(texture.shape, detail::MemoryAttribute::CpuCached, pHeap)), 0);
-    texture.FlushCpuCache(0, texture.shape.size);
     Show(texture);
     if (texture.textureId != NoTexture) UnregisterTexture(GetRenderManager(), texture.textureId);
 }

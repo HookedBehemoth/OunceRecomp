@@ -78,8 +78,6 @@ struct GpuTimestampReport {
 
     /// The CPU's address of the pool the report lies in, 0 for none
     u64 GetCpuBase() const;
-    /// Invalidates the report's cache lines when its pool is cached on the CPU
-    void Invalidate() const;
     /// Its time on the GPU in nanoseconds (the report read as a counter)
     u64 ReadNanoseconds() const;
     /// The report's 16 bytes zeroed

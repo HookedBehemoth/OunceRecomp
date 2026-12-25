@@ -119,7 +119,7 @@ void SystemTask::Prepare() {
 
     // The "Perf" item, each display's first and last: the GPU's times (perf_item_draw on the task)
     auto* const pItem = static_cast<agl::lyr::LayerItem*>(agl::detail::AllocHeapMemory(pTaskHeap, sizeof(agl::lyr::LayerItem), kAlignment));
-    sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(pItem), nullptr, 0);
+    sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(pItem), nullptr, sead::DisposerNullHeap::HoldingHeap);
     pItem->call.method.function = reinterpret_cast<uintptr_t>(engine::addresses.pGpuTimesItemDraw);
     pItem->call.method.adjustment = 0;
     pItem->call.pVirtuals = engine::pPerfItemDelegateVtable;
