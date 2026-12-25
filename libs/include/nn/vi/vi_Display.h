@@ -1,6 +1,6 @@
 #pragma once
-// The SDK's display queries (nn::vi): those whose result the game takes are libs' (vi_Display.cpp, as the runtime
-// answers the game's imports: runtime/nn_vi.c, nn_answers.c), the others the game's imports
+// The SDK's display (nn::vi): one, in SDR, with one layer. The host presents and paces the frames (ounce_Presents.cpp), so
+// what the game asks of the display beyond that succeeds and does nothing
 
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Event.h"
@@ -10,37 +10,45 @@ namespace nn::vi {
 
 struct Display;
 struct Layer;
+struct RefreshRate;
 /// A layer's window, as NVN's window builder takes it
 using NativeWindowHandle = void*;
+enum HdrOutputFormat : u32 {};
 
-// The display's set-up at boot (sead_framework_graphics_init's): the imports' stubs, which the runtime answers
-// (runtime/nn_vi.c, nn_answers.c); their results not taken
-GUEST_CALL(sys_vi_initialize) void Initialize();
-GUEST_CALL(sys_vi_open_default_display) void OpenDefaultDisplay(Display** ppDisplay);
-GUEST_CALL(sys_vi_create_layer) void CreateLayer(Layer** ppLayer, Display* pDisplay);
-GUEST_CALL(sys_vi_get_display_vsync_event) void GetDisplayVsyncEvent(nn::os::SystemEventType* pEvent, Display* pDisplay);
-GUEST_CALL(sys_vi_set_display_120hz_capability) void SetDisplay120HzRefreshRateCapability(Display* pDisplay, bool isOn);
-GUEST_CALL(sys_vi_get_native_window) void GetNativeWindow(NativeWindowHandle* pWindow, Layer* pLayer);
+GUEST_ANSWER_SDK(0, "there is nothing to set up") void Initialize();
+GUEST_REPLACE_SDK() u32 OpenDefaultDisplay(Display** ppDisplay);
+GUEST_REPLACE_SDK() u32 CreateLayer(Layer** ppLayer, Display* pDisplay);
+GUEST_REPLACE_SDK() u32 GetNativeWindow(NativeWindowHandle* pWindow, Layer* pLayer);
+/// Signalled at the rate that frames are presented at
+GUEST_REPLACE_SDK() u32 GetDisplayVsyncEvent(nn::os::SystemEventType* pEvent, Display* pDisplay);
 
-/// The display's refresh rate and the flag the query gives beside it; 0 on success
+/// Whether HDR is on, its output format and its largest brightness in nits
+GUEST_REPLACE_SDK(_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE)
+u32 QueryDisplayHdrStatus(u8* pIsOn, u32* pFormat, u16* pMaxNits, const Display* pDisplay);
+/// HDR's paper white in nits
+GUEST_REPLACE_SDK() u32 QueryDisplayHdrPaperWhite(u16* pNits, const Display* pDisplay);
+// HDR's metadata of the layer's next frame. (gamut: an nn::vi::HdrContentGamut, toneMapping: an nn::vi::HdrToneMapping)
+GUEST_ANSWER_SDK(0, "success: the host presents SDR", _ZN2nn2vi52SetLayerNextHdrStandardContentLuminanceRangeMetadataEPNS0_5LayerEtt)
+u32 SetLayerNextHdrStandardContentLuminanceRangeMetadata(Layer* pLayer, u16 minNits, u16 maxNits);
+GUEST_ANSWER_SDK(0, "success: the host presents SDR", _ZN2nn2vi52SetLayerNextHdrExtendedContentLuminanceRangeMetadataEPNS0_5LayerEtt)
+u32 SetLayerNextHdrExtendedContentLuminanceRangeMetadata(Layer* pLayer, u16 minNits, u16 maxNits);
+GUEST_ANSWER_SDK(0, "success: the host presents SDR", _ZN2nn2vi35SetLayerNextHdrContentGamutMetadataEPNS0_5LayerENS0_15HdrContentGamutE)
+u32 SetLayerNextHdrContentGamutMetadata(Layer* pLayer, u32 gamut);
+GUEST_ANSWER_SDK(0, "success: the host presents SDR", _ZN2nn2vi39SetLayerNextHdrToSdrToneMappingMetadataEPNS0_5LayerENS0_14HdrToneMappingE)
+u32 SetLayerNextHdrToSdrToneMappingMetadata(Layer* pLayer, u32 toneMapping);
+
+/// The display's refresh rate and the flag the query gives beside it: success, both left as they were
+GUEST_REPLACE_SDK(_ZN2nn2vi30QueryDisplayCurrentRefreshRateEPNS0_11RefreshRateEPbPKNS0_7DisplayE, sdk(22))
 u32 QueryDisplayCurrentRefreshRate(s32* pRate, u8* pFlag, const Display* pDisplay);
-/// Whether the display has a variable refresh; 0 on success
-u32 QueryDisplayVrrSupported(u8* pSupported, const Display* pDisplay);
-/// Whether HDR is on, its output format and its largest brightness in nits (the result, 0 on success, not taken)
-GUEST_CALL(sys_vi_query_hdr_status) void QueryDisplayHdrStatus(u8* pIsOn, u32* pFormat, u16* pMaxNits, const Display* pDisplay);
-/// HDR's paper white in nits (the result not taken)
-GUEST_CALL(sys_vi_query_hdr_paper_white) void QueryDisplayHdrPaperWhite(u16* pNits, const Display* pDisplay);
-
-// The HDR metadata of the layer's next frame (the Presentation Thread's, at each present in HDR): the imports' stubs,
-// which the runtime answers (nn_answers.c: the host presents SDR); their results not taken
-GUEST_CALL(sys_vi_set_layer_hdr_standard_luminance) void SetLayerNextHdrStandardContentLuminanceRangeMetadata(
-    Layer* pLayer, u16 minNits, u16 maxNits);
-GUEST_CALL(sys_vi_set_layer_hdr_extended_luminance) void SetLayerNextHdrExtendedContentLuminanceRangeMetadata(
-    Layer* pLayer, u16 minNits, u16 maxNits);
-/// (gamut: an nn::vi::HdrContentGamut)
-GUEST_CALL(sys_vi_set_layer_hdr_gamut) void SetLayerNextHdrContentGamutMetadata(Layer* pLayer, u32 gamut);
-/// (toneMapping: an nn::vi::HdrToneMapping)
-GUEST_CALL(sys_vi_set_layer_hdr_tone_mapping) void SetLayerNextHdrToSdrToneMappingMetadata(Layer* pLayer,
-                                                                                           u32 toneMapping);
+GUEST_ANSWER_SDK(0, "success: the host paces the presents") u32 SetDisplay120HzRefreshRateCapability(Display* pDisplay, bool isOn);
+/// Whether the refresh is variable: while the frame rate cap is above 60, so that a game with a path for it takes that
+GUEST_REPLACE_SDK(_ZN2nn2vi24QueryDisplayVrrSupportedEPbPKNS0_7DisplayE) u32 QueryDisplayVrrSupported(u8* pSupported, const Display* pDisplay);
+GUEST_ANSWER_SDK(0, "success: the host paces the presents") u32 SetDisplayVrrCapability(Display* pDisplay, bool isOn);
+/// The frame rate the game asks for under a variable refresh: a frame every `interval` of `framesPerSecond`. The host's
+/// pacing holds it until it is cleared
+GUEST_REPLACE_SDK() u32 SetLayerExtendedSwapInterval(Layer* pLayer, s32 interval, s32 framesPerSecond);
+GUEST_REPLACE_SDK() u32 ClearLayerExtendedSwapInterval(Layer* pLayer);
+/// (the host's) What is asked for; 0: nothing
+s32 GetLayerFrameRate();
 
 }  // namespace nn::vi

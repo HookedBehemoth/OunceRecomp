@@ -32,9 +32,11 @@ GUEST_REPLACE_SDK() int GetThreadPriority(const ThreadType* pThread);
 GUEST_REPLACE_SDK() int GetThreadCurrentPriority(const ThreadType* pThread);
 /// The one it had
 GUEST_REPLACE_SDK() int ChangeThreadPriority(ThreadType* pThread, int priority);
-/// An ideal core of -1 and a mask of 0 keep what was
+/// An ideal core of -1: none, -2: the process's default core and no other, -3: the one it has. A core that the program may not
+/// use, or an ideal one outside the mask, ends the program
 GUEST_REPLACE_SDK() void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask);
-/// Either may be null
+/// As the kernel keeps them: a thread that never set them has the core it was made with, or the default one, alone. Either may
+/// be null
 GUEST_REPLACE_SDK() void GetThreadCoreMask(int* pOutIdealCore, u64* pOutAffinityMask, const ThreadType* pThread);
 GUEST_REPLACE_SDK() void GetCurrentStackInfo(u64* pOutAddress, u64* pOutSize);
 GUEST_REPLACE_SDK() void GetThreadStackInfo(u64* pOutAddress, u64* pOutSize, const ThreadType* pThread);

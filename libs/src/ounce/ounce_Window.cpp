@@ -18,7 +18,7 @@ extern "C" {
 int rx_start(int window);                    // (ounce_RxBackend.cpp)
 void hos_input_rec_resize(int w, int h);     // (runtime/nn_hid.c: an input recording's window sizes)
 extern float hos_aspect_ratio;               // (runtime/hos_main.c)
-extern volatile int64_t hos_present_count;   // (runtime/nn_vi.c)
+extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
 }
 
 namespace ounce {
@@ -91,7 +91,7 @@ void SetUpWindow() {
 
 }  // namespace ounce
 
-/// (runtime/nn_vi.c: the Presentation Thread, after each present)
+/// (ounce_Presents.cpp: the Presentation Thread, after each present)
 extern "C" void hos_display_presented(void) {
     ounce::RunDebugResize();
     host::media::GetWindow().OnPresented();

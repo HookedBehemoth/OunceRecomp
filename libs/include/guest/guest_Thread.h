@@ -89,8 +89,8 @@ public:
     /// The guest's (lower is better); the PC's threads run at one priority. The old one
     int SetPriority(int priority);
     int GetPriority() const { return m_Priority; }
-    /// A negative core or a mask of 0 keeps what was
-    void SetPlacement(int idealCore, uint64_t mask);
+    /// CorePlacement::Set
+    bool SetPlacement(int idealCore, uint64_t mask);
     const CorePlacement& GetPlacement() const { return m_Placement; }
     /// The core the calling thread is told it runs on. OoT's sead thread entry (sead_thread_entry) keeps a one-core thread's
     /// number + 1 in a TLS slot at its start, and 324 call sites read that slot, falling back to asking: so such a thread

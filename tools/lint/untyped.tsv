@@ -512,6 +512,7 @@ libs/src/os/os_GameThread.cpp	0	6	0
 libs/src/ounce/ounce_CallStatistics.cpp	0	1	0
 libs/src/ounce/ounce_DebugCrash.cpp	0	1	0
 libs/src/ounce/ounce_Diagnostics.cpp	0	2	0
+libs/src/ounce/ounce_FrameReport.cpp	0	1	0
 libs/src/ounce/ounce_FrameWhole.cpp	0	1	0
 libs/src/ounce/ounce_NvnTexels.cpp	0	4	0
 libs/src/ounce/ounce_Passes.cpp	0	2	0

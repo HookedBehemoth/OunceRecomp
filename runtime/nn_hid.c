@@ -580,7 +580,7 @@ int hos_boot_window_w, hos_boot_window_h;   /* (hos_main.c: the frame's size at 
 int hos_input_fixed_step(void) {
     static int rate = -1;
     if (rate < 0) {
-        int hos_fps_max(void);   /* (nn_vi.c) */
+        int hos_fps_max(void);   /* (ounce_Presents.cpp) */
         rate = (int)setting_int(SET_INPUT_FIXED_STEP);
         if (!rate && *setting_str(SET_INPUT_RECORD)) rate = hos_fps_max();
         if (rate) hos_log("hid: game time steps 1/%d s a frame (input.fixed_step: an input recording or its replay)", rate);

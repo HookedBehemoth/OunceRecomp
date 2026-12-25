@@ -11,7 +11,12 @@ static uint8_t guest[0x4000];
 static void hos_log(const char *fmt, ...) { (void)fmt; }
 static int hos_bench_on(void) { return 0; }   /* (the bench setting off: frame::bench_* check it on) */
 int hos_input_fixed_step(void) { return 0; }   /* (runtime/nn_hid.c: no input recording) */
-int hos_display_refresh_mhz(void) { return 0; }
+/* (ounce_Presents.cpp: the frame_rate setting's choice, no display known) */
+int hos_fps_max(void) {
+    static const int caps[] = {30, 60, 120};
+    return caps[(int)setting_int(SET_FRAME_RATE)];
+}
+int hos_pace_rate(void) { return hos_fps_max(); }
 static float render_scale_now(void) { return 1.0f; }   /* (frame_rate.c's render scale and upscaler: the game's at 1.0) */
 enum { HOS_UPSCALER_GAME, HOS_UPSCALER_BILINEAR };
 static int hos_upscaler_get(void) { return HOS_UPSCALER_GAME; }

@@ -159,15 +159,15 @@ Result SetThreadPriority(ThreadHandle thread, int32_t priority) {
 Result GetThreadCoreMask(engine::SvcOut<int32_t>& core, engine::SvcOut<uint64_t>& mask, ThreadHandle thread) {
     const Thread* pThread = Thread::Find(thread);
     const CorePlacement placement = pThread ? pThread->GetPlacement() : CorePlacement{};
-    core.value = placement.GetCore();
-    mask.value = placement.mask != 0 ? placement.mask : 7;
+    core.value = placement.GetIdealCore();
+    mask.value = placement.GetMask();
     return pThread ? Result::Success : Result::InvalidHandle;
 }
 Result SetThreadCoreMask(ThreadHandle thread, int32_t idealCore, uint64_t mask) {
     Thread* pThread = Thread::Find(thread);
     if (!pThread) return Result::InvalidHandle;
-    pThread->SetPlacement(idealCore, mask);
-    return Result::Success;
+    if ((mask & ~kCoreMask) != 0) return Result::InvalidCoreId;
+    return pThread->SetPlacement(idealCore, mask) ? Result::Success : Result::InvalidCombination;
 }
 uint32_t GetCurrentProcessorNumber(engine::SvcAddress address) {
     return static_cast<uint32_t>(Thread::AskCurrentCore(static_cast<ReturnAddress>(address)));

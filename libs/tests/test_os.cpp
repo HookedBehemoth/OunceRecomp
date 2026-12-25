@@ -6,6 +6,8 @@
 #include <memory>
 #include <thread>
 
+#include "nn/gs/gs_VideoFences.h"
+#include "child_process.h"
 #include "nn/os/os_ConditionVariable.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MultiWait.h"
@@ -14,6 +16,7 @@
 #include "nn/os/os_Semaphore.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
+#include "nn/syncpt/syncpt_SyncPoint.h"
 #include "src/os/os_ObjectState.h"
 #include "test_harness.h"
 
@@ -278,6 +281,11 @@ void TestThreadLocal() {
         least = std::min(least, slot.innerValue);
     }
     NN_TEST_CHECK(least == 17);
+    const ChildEnd end = RunInChild([] {
+        TlsSlot slot;
+        SdkAllocateTlsSlot(&slot, nullptr);
+    });
+    NN_TEST_CHECK(!end.HasExited(0) && end.HasSaid("all of the SDK's slots are taken"));
     for (const TlsSlot slot : sdkSlots) FreeTlsSlot(slot);
     for (const TlsSlot used : {another, sdk, other, last}) FreeTlsSlot(used);
 }
@@ -641,6 +649,63 @@ void TestWaits() {
     NN_TEST_CHECK(std::memcmp(bytes[0], bytes[1], 16) != 0);
 }
 
+/// The video decoders' fences, as native syncs and as sync point events
+void TestVideoFences() {
+    namespace sdk = nn::syncpt::sdk;
+    nn::gs::VideoFences& fences = nn::gs::GetVideoFences();
+    const nn::gs::NativeSyncHandle none{}, first = fences.Give(), second = fences.Give(), third = fences.Give();
+    NN_TEST_CHECK(nn::gs::TryWaitNativeSync(none) && !nn::gs::TryWaitNativeSync(first) && !nn::gs::TimedWaitNativeSync(first, kMillisecond));
+    sdk::SyncPointEventType events[3];
+    for (sdk::SyncPointEventType& event : events) sdk::CreateSyncPointEvent(&event);
+    MultiWaitType multiWait;
+    MultiWaitHolderType holder;
+    InitializeMultiWait(&multiWait);
+    sdk::InitializeMultiWaitHolder(&holder, &events[1]);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    sdk::RequestSyncPointEvent(&events[0], none);
+    sdk::RequestSyncPointEvent(&events[1], second);
+    sdk::RequestSyncPointEvent(&events[2], third);
+    NN_TEST_CHECK(TryWaitSystemEvent(&events[0].event) && sdk::TryWaitSyncPointEvent(&events[0]));
+    NN_TEST_CHECK(!sdk::TryWaitSyncPointEvent(&events[1]) && TryWaitAny(&multiWait) == nullptr);
+    fences.Reach(second);   // (the first with it)
+    NN_TEST_CHECK(nn::gs::TryWaitNativeSync(first) && nn::gs::TryWaitNativeSync(second) && !nn::gs::TryWaitNativeSync(third));
+    NN_TEST_CHECK(WaitAny(&multiWait) == &holder && sdk::TryWaitSyncPointEvent(&events[1]) && !TryWaitSystemEvent(&events[2].event));
+    sdk::CancelSyncPointEvent(&events[2]);
+    fences.Reach(third);
+    NN_TEST_CHECK(sdk::TryWaitSyncPointEvent(&events[2]) && !TryWaitSystemEvent(&events[2].event));
+    sdk::RequestSyncPointEvent(&events[2], third);
+    NN_TEST_CHECK(TryWaitSystemEvent(&events[2].event));
+
+    // An event that was cancelled or destroyed stays as it is, also when its fence is reached meanwhile
+    std::atomic<u64> given{0};
+    std::atomic<bool> isDone{false};
+    std::thread decoder([&] {
+        while (!isDone) {
+            if (const u64 fence = given.exchange(0)) fences.Reach({fence});
+        }
+    });
+    int late = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const nn::gs::NativeSyncHandle fence = fences.Give();
+        sdk::RequestSyncPointEvent(&events[2], fence);
+        given = fence.value;
+        for (int spin = 0; spin < i % 200; ++spin) fences.IsWaiting(&events[0].event);
+        sdk::CancelSyncPointEvent(&events[2]);
+        for (int spin = 0; spin < 50; ++spin) late += TryWaitSystemEvent(&events[2].event);
+    }
+    isDone = true;
+    decoder.join();
+    const nn::gs::NativeSyncHandle last = fences.Give();
+    sdk::RequestSyncPointEvent(&events[2], last);
+    sdk::DestroySyncPointEvent(&events[2]);
+    std::memset(&events[2], 0, sizeof(events[2]));
+    fences.Reach(last);
+    const sdk::SyncPointEventType gone{};
+    NN_TEST_CHECK(late == 0 && std::memcmp(&events[2], &gone, sizeof(gone)) == 0);
+    UnlinkAllMultiWaitHolder(&multiWait);
+    FinalizeMultiWait(&multiWait);
+}
+
 }  // namespace
 
 int main() {
@@ -660,5 +725,6 @@ int main() {
     TestMutex();
     TestTimers();
     TestWaits();
+    TestVideoFences();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

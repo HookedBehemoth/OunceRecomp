@@ -313,13 +313,21 @@ void TestFixedAddressesFull() {
 
 void TestPlacement() {
     constexpr struct {
-        int idealCore;
+        int made, idealCore;
         uint64_t mask;
+        int expectedIdeal;
+        uint64_t expectedMask;
         int core;
-    } kRows[] = {{-2, 0x2, 1}, {3, 0x2, 1},           // (one core: that one)
-                 {1, 0x6, 1},  {0, 0x6, 1},           // (the ideal one when the mask has it, else the mask's lowest)
-                 {-2, 0x3f, 0}, {-2, 0x38, 3}, {-2, 0, 0}, {2, 0, 2}, {-2, 0x80, 1}};
-    for (const auto& row : kRows) NN_TEST_CHECK((CorePlacement{row.idealCore, row.mask}.GetCore()) == row.core);
+    } kRows[] = {{-2, -1, 0x2, -1, 0x2, 1},  {-2, 1, 0x6, 1, 0x6, 1},  {-2, -1, 0x3f, -1, 0x3f, 0}, {-2, -1, 0x38, -1, 0x38, 3},
+                 {2, -1, 0x3f, -1, 0x3f, 2}, {2, -3, 0x6, 2, 0x6, 2},  {4, -2, 0x30, 0, 0x1, 0},
+                 // (refused: what it was made with)
+                 {2, -1, 0, 2, 0x4, 2},      {2, 3, 0x2, 2, 0x4, 2},   {-2, -1, 0x80, 0, 0x1, 0},   {-2, -4, 0x1, 0, 0x1, 0}};
+    for (const auto& row : kRows) {
+        CorePlacement placement(row.made);
+        NN_TEST_CHECK(placement.GetMask() == uint64_t{1} << placement.GetIdealCore() && placement.GetIdealCore() == (row.made < 0 ? 0 : row.made));
+        placement.Set(row.idealCore, row.mask);
+        NN_TEST_CHECK(placement.GetIdealCore() == row.expectedIdeal && placement.GetMask() == row.expectedMask && placement.GetCore() == row.core);
+    }
 }
 
 /// A thread of the guest that runs a function of the test's
@@ -558,10 +566,16 @@ void TestThreadQueries() {
     u64 address = 0, size = 0, mask = 0;
     int core = -1;
     GetThreadStackInfo(&address, &size, pType);
-    SetThreadCoreMask(pType, 2, 0x4);
+    GetThreadCoreMask(&core, &mask, pType);   // (made with core 2)
+    NN_TEST_CHECK(core == 2 && mask == 0x4);
+    engine::SvcOut<int32_t> kernelCore;
+    engine::SvcOut<uint64_t> kernelMask;
+    NN_TEST_CHECK(svc::GetThreadCoreMask(kernelCore, kernelMask, Thread::Find(pType)->GetHandle()) == svc::Result::Success && kernelCore.value == 2 &&
+                  kernelMask.value == 0x4);
+    SetThreadCoreMask(pType, 3, 0xC);
     GetThreadCoreMask(&core, &mask, pType);
     GetThreadCoreMask(nullptr, nullptr, pType);
-    NN_TEST_CHECK(address == reinterpret_cast<u64>(pStack) && size == kStackSize && core == 2 && mask == 0x4);
+    NN_TEST_CHECK(address == reinterpret_cast<u64>(pStack) && size == kStackSize && core == 3 && mask == 0xC);
 
     StartThread(pType);
     WaitEvent(&s_IsHeld);

@@ -87,7 +87,7 @@ names (`appdir.rs`; the one list is `commands.rs` `link_archives`). Every refere
 
 ## FFmpeg
 
-The game links a small FFmpeg for its movies (`runtime/nn_video.c`, [the movie player](direct/movie-player.md)), so it needs no
+The game links a small FFmpeg for its movies (`libs/src/codec/codec_VideoDecoder.cpp`, [the movie player](direct/movie-player.md)), so it needs no
 system FFmpeg. The recipe, its pins and its result are in `ffmpeg.rs`. The movies are WebM with video only:
 
 | Game | Movies | Codec |

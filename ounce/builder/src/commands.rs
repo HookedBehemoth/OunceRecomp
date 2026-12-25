@@ -134,12 +134,20 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
         options.push(format!("-Dvulkan_headers={}", sdk.display()));
         #[cfg(windows)]
         options.push(format!("-Dsdl_headers={}", crate::windows::sdl(&config().cache_dir()).display()));
+        #[cfg(windows)]
+        options.push(format!("-Dffmpeg_headers={}", crate::windows::ffmpeg(&config().cache_dir()).display()));
     } else if let Some(sr) = sysroot {
         let cache = config().cache_dir();
         #[cfg(not(windows))]
-        // (an older commit's Meson build may not know the option)
-        if std::fs::read_to_string(layout.root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
-            options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
+        {
+            // (an older commit's Meson build may not know an option)
+            let known = std::fs::read_to_string(layout.root.join("meson.options")).unwrap_or_default();
+            if known.contains("'sdl_headers'") {
+                options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
+            }
+            if known.contains("'ffmpeg_headers'") {
+                options.push(format!("-Dffmpeg_headers={}", crate::ffmpeg::find(&layout.root, &cache, jobs, sr).display()));
+            }
         }
         match crate::static_llvm::libcxx(&layout.root, &cache.join("libcxx"), sr, jobs, log) {
             Ok(cxx) => {

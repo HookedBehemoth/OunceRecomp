@@ -34,7 +34,7 @@ PATCH_AT_SITE(0x8009afec, word(0x94ef1f7d), instead, none, hos_oot_calc_sleep, x
 PATCH_AT_SITE(0x8009b230, word(0x94ef1eec), instead, none, hos_oot_calc_sleep, x0, k(0x8009b234));
 
 /* (frame_body's frame-end clock read, its GetSystemTick call at 0x8348c76c: libs' agl::DisplayFrame::RunFrameBody, which
-   replaces it, asks through frame_spine.c; the graphics module, for nn_vi.c's real-time step) the tick, as GetSystemTick */
+   replaces it, asks through frame_spine.c; the graphics module, for frame_rate.c's real-time step) the tick, as GetSystemTick */
 uint64_t oot_frame_end_tick(uint64_t module) {
     hos_gfx_module = module;
     return hos_tick_read(0x8348c770);

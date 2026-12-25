@@ -938,7 +938,7 @@ NV(nvnTextureInvalidateTexels) {}
 
 /* Native images: the graphics system's display buffers (nn::gs), which the game's window textures are made from,
    and the images a system service hands out by handle (nn::chat's camera videos, nn_applet.c). The graphics system
-   gives no handles (nn_gs.c), so a native image is a linear texture in memory of its own: of the size its
+   gives no handles (nn::gs, libs/src/gs), so a native image is a linear texture in memory of its own: of the size its
    service gave its handle (nvn_native_image_size), else of the display's, NVN_WINDOW_W x NVN_WINDOW_H; the replay
    presents a display one like any window texture. Builder: {device, format, permission, handle}. */
 #define NVN_WINDOW_W 1920

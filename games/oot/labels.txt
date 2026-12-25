@@ -1510,7 +1510,7 @@
 80a78b80 texheap_compaction_job_num       # docs/direct/texture-streaming.md: getter of TextureCompactionJobNum
 80a86f70 ui_msg_ref_clear                 # agent/gameui game-ui.md, not re-read: a message reference {text, bytes, attribute} emptied
 80a87d30 ui_layout_set_bound_text         # agent/gameui game-ui.md, not re-read: (layout, name, ref, 1, 0)
-80a87e50 frame_counter_whole_step         # runtime/nn_vi.c: a virtual update that turns the frame step into whole frames for its counter at x19+864 (fcvtzs at 0x80a88300, hos_frame_whole)
+80a87e50 frame_counter_whole_step         # libs/src/ounce/ounce_FrameWhole.cpp: a virtual update that turns the frame step into whole frames for its counter at x19+864 (fcvtzs at 0x80a88300, hos_frame_whole)
 80a8ae50 ui_msg_ref_guide_key_icon        # agent/gameui game-ui.md, not re-read: a button icon's text from StaticMsg/GuideKeyIcon
 80a8afe0 ui_msg_ref_from_label            # agent/gameui game-ui.md, not re-read: (ref, &file name, &label, 1)
 80a8b060 ui_msg_find_label                # agent/gameui game-ui.md, not re-read: the archives' file by name + ".msbt", then the label
@@ -3282,7 +3282,7 @@
 83b525b0 module_stage_a_last_job_b        # the other job that ends stage A; reads the system tick, light events (role)
 83b5e5c0 event_movie_component_start    # docs/direct/movie-player.md: takes the movie's path and its NDVE resource (component +0x228) and calls movie_module_play
 83b6b870 event_settings                   # work/assets/native/engine-layers.md: event settings
-83b6e300 frame_seconds_from_ratio         # runtime/nn_vi.c, nx2/step_readers.py: seconds = ratio / 60; fills the frame-time object (**0x84c9e890): +16 ratio, +24, +28 an integer cut of the step (INFERRED: a whole-frame count)
+83b6e300 frame_seconds_from_ratio         # nx2/step_readers.py: seconds = ratio / 60; fills the frame-time object (**0x84c9e890): +16 ratio, +24, +28 an integer cut of the step (INFERRED: a whole-frame count)
 83b6e7b0 frame_step_getter_a              # nx2/step_readers.py: returns a step of the frame-time object in s0
 83b6e9c0 frame_step_getter_b              # nx2/step_readers.py: returns a step of the frame-time object in s0 (compares it)
 83b6ea90 frame_global_step                # games/oot/patches/oot_probes.c: the global step the engine reads
@@ -3322,7 +3322,7 @@
 83b81ea0 movie_frame_queue_pop            # docs/direct/movie-player.md: pops n decoded frames, memcpy's the last one's NV12 planes into the plane buffers, keeps its time stamp
 83b82250 movie_renderer_copy_frame        # work/assets/native/block-linear.md: NV12 planes to two targets
 83b82450 movie_renderer_draw_plain        # docs/direct/movie-player.md: renderer vtable +0x18 without NDVE: draws the two plane textures
-83b827e0 movie_media_source_client_open   # docs/direct/movie-player.md (MovieMediaSourceClient), runtime/nn_video.c: opens the movie file (nn::fs OpenFile, GetFileSize) and asks nn::movie::MediaExtractor for its media-source-mode events
+83b827e0 movie_media_source_client_open   # docs/direct/movie-player.md (MovieMediaSourceClient), libs/src/codec/codec_VideoDecoder.cpp: opens the movie file (nn::fs OpenFile, GetFileSize) and asks nn::movie::MediaExtractor for its media-source-mode events
 83b82cd0 movie_ndve_renderer_ctor         # docs/graphics/seam/nvn-cuts.tsv: the NDVE renderer's constructor (0x2f0 bytes), stores its vtable 0x84c85b20 (+0x10 f_83b82dc0, the release that calls ndve_destroy; +0x18 movie_renderer_draw_ndve); its one caller is movie_player_renderer_init's network branch (+0x3c)
 83b82ea0 movie_ndve_renderer_setup        # docs/direct/movie-player.md: the second place the NDVE object is made; sets the disable byte 0x84eb5f61 when the sizes differ # ?
 83b83360 movie_renderer_draw_ndve         # docs/direct/movie-player.md: renderer vtable +0x18 with NDVE: "NDVE_Output", runs ndve_output_view
@@ -3347,18 +3347,18 @@
 83c62a20 sys_nv_initialize_graphics       # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::InitializeGraphics(void*, size_t)'s import stub, which sead_framework_graphics_init calls
 83c62a30 sys_mem_standard_allocator_construct # libs/include/nn/mem/mem_StandardAllocator.h (GUEST_CALL): nn::mem::StandardAllocator::StandardAllocator(void*, size_t)'s import stub, which sead_framework_graphics_init calls
 83c62a40 sys_nv_set_graphics_devtools_allocator # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::SetGraphicsDevtoolsAllocator's import stub, which sead_framework_graphics_init calls
-83c62a50 sys_vi_initialize                # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::Initialize's import stub, which sead_framework_graphics_init calls
-83c62a60 sys_vi_open_default_display      # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::OpenDefaultDisplay's import stub, which sead_framework_graphics_init calls
-83c62a70 sys_vi_create_layer              # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::CreateLayer's import stub, which sead_framework_graphics_init calls
-83c62a80 sys_vi_get_display_vsync_event   # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetDisplayVsyncEvent's import stub, which sead_framework_graphics_init calls
-83c62aa0 sys_vi_get_native_window         # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetNativeWindow's import stub, which sead_framework_graphics_init calls
-83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrStatus's import stub, which frame_body calls; the runtime answers it (runtime/nn_vi.c)
-83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrPaperWhite's import stub (runtime/nn_vi.c)
-83c62af0 sys_vi_set_layer_hdr_standard_luminance # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata's import stub, which frame_present_submit calls
-83c62b00 sys_vi_set_layer_hdr_extended_luminance # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata's import stub, which frame_present_submit calls
-83c62b10 sys_vi_set_layer_hdr_gamut        # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrContentGamutMetadata's import stub, which frame_present_submit calls
-83c62b20 sys_vi_set_layer_hdr_tone_mapping # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrToSdrToneMappingMetadata's import stub, which frame_present_submit calls
-83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetDisplay120HzRefreshRateCapability's import stub, which sead_framework_graphics_init calls
+83c62a50 sys_vi_initialize                # libs/include/nn/vi/vi_Display.h: nn::vi::Initialize's import stub
+83c62a60 sys_vi_open_default_display      # libs/include/nn/vi/vi_Display.h: nn::vi::OpenDefaultDisplay's import stub
+83c62a70 sys_vi_create_layer              # libs/include/nn/vi/vi_Display.h: nn::vi::CreateLayer's import stub
+83c62a80 sys_vi_get_display_vsync_event   # libs/include/nn/vi/vi_Display.h: nn::vi::GetDisplayVsyncEvent's import stub
+83c62aa0 sys_vi_get_native_window         # libs/include/nn/vi/vi_Display.h: nn::vi::GetNativeWindow's import stub
+83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h: nn::vi::QueryDisplayHdrStatus's import stub
+83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h: nn::vi::QueryDisplayHdrPaperWhite's import stub
+83c62af0 sys_vi_set_layer_hdr_standard_luminance # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata's import stub
+83c62b00 sys_vi_set_layer_hdr_extended_luminance # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata's import stub
+83c62b10 sys_vi_set_layer_hdr_gamut        # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrContentGamutMetadata's import stub
+83c62b20 sys_vi_set_layer_hdr_tone_mapping # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrToSdrToneMappingMetadata's import stub
+83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h: nn::vi::SetDisplay120HzRefreshRateCapability's import stub
 83c62f30 sys_image_jpeg_decoder_ctor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::JpegDecoder's import stub, which texdata_init_jpg calls
 83c62f40 sys_image_jpeg_set_image_data    # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetImageData's import stub, which texdata_init_jpg calls
 83c62f50 sys_image_jpeg_set_resolution_denominator # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetResolutionDenominator's import stub, which texdata_init_jpg calls

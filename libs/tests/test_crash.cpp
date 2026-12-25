@@ -1,13 +1,10 @@
 // The crash report of a process whose locks are taken: it ends the process all the same, and says what the crash was
-#include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string>
-#include <sys/wait.h>
-#include <unistd.h>
 
+#include "child_process.h"
 #include "host/host_Clock.h"
 #include "host/host_Crash.h"
 #include "host/host_Log.h"
@@ -49,29 +46,12 @@ void HoldLoader(void*) { Library::Open(g_pLibrary); }
 }
 
 void Run(const Case& test) {
-    int ends[2];
-    CHECK(pipe(ends) == 0);
-    std::fflush(nullptr);
     const int64_t start = NowNs();
-    const pid_t child = fork();
-    CHECK(child >= 0);
-    if (child == 0) {
-        dup2(ends[1], STDERR_FILENO);
-        close(ends[0]), close(ends[1]);
-        alarm(static_cast<unsigned>(kLongNs / 1000000000));   // (a hang fails the test)
-        Crash(test);
-    }
-    close(ends[1]);
-    std::string said;
-    char part[512];
-    for (ssize_t count; (count = read(ends[0], part, sizeof(part))) > 0 || (count < 0 && errno == EINTR);) said.append(part, static_cast<size_t>(count > 0 ? count : 0));
-    close(ends[0]);
-    int status = 0;
-    CHECK(waitpid(child, &status, 0) == child);
-    const bool isAsExpected = test.exitCode < 0 ? WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV : WIFEXITED(status) && WEXITSTATUS(status) == test.exitCode;
-    std::printf("%s: status %#x after %.2f s\n", test.pName, static_cast<unsigned>(status), static_cast<double>(NowNs() - start) / 1e9);
-    if (!isAsExpected || said.find(test.pSays) == std::string::npos) {
-        std::fprintf(stderr, "%s", said.c_str());
+    const ChildEnd end = RunInChild([&] { Crash(test); });   // (a hang fails the test)
+    const bool isAsExpected = test.exitCode < 0 ? WIFSIGNALED(end.status) && WTERMSIG(end.status) == SIGSEGV : end.HasExited(test.exitCode);
+    std::printf("%s: status %#x after %.2f s\n", test.pName, static_cast<unsigned>(end.status), static_cast<double>(NowNs() - start) / 1e9);
+    if (!isAsExpected || !end.HasSaid(test.pSays)) {
+        std::fprintf(stderr, "%s", end.said.c_str());
         CHECK(!"it ended as expected and said so");
     }
 }
