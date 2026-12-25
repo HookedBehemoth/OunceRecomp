@@ -34,6 +34,7 @@ vk_sources = files(
   'vk_dlview.cpp',
   'vk_overlay.cpp',
   'vk_main.cpp',
+  'vk_Options.cpp',
   'vk_marks.cpp',
   'vk_fault.cpp',
   'vk_pass.cpp',

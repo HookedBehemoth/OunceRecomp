@@ -13,6 +13,7 @@
 #include <deque>
 #include <mutex>
 
+#include "vk_Options.h"
 #include "vk_fence.h"
 #include "vk_dump.h"
 #include "vk_check.h"
@@ -82,16 +83,10 @@ int group_of(int i) {
 }
 
 // ---- the frames ----
-int64_t first_frame() {
-    static const int64_t f = [] {
-        const char* v = dbg_value(SET_HR_COMPARE);
-        return v && *v ? atoll(v) : -1;
-    }();
-    return f;
-}
+int64_t first_frame() { return vk::GetOptions().compare.frame; }
 int64_t every() {   // (a frame's window is three presents and its delivery one more: at least 4 apart)
     static const int64_t n = [] {
-        const int64_t v = setting_int(SET_HR_COMPARE_EVERY);
+        const int64_t v = vk::GetOptions().compare.interval;
         if (v > 0 && v < 4) logf("direct: compare: hr.compare_every=%lld taken as 4", (long long)v);
         return v <= 0 ? 0 : std::max<int64_t>(v, 4);
     }();

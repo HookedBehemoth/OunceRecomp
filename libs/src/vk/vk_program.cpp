@@ -1,4 +1,5 @@
 // The engine's programs: vk_program.h
+#include "vk_Options.h"
 #include "vk_program.h"
 
 #include <cstdio>
@@ -20,7 +21,7 @@ std::atomic<int64_t> st_made{0}, st_released{0}, st_freed{0};
 /// nvn.shader_dump=<dir>: a stage's code (from its GPU address, up to 64 KiB while mapped) and control section (0x800
 /// bytes) as <code address>.code / .ctl, for libs/src/vk/shadertool
 void dump_stage(const nn::gfx::ShaderStageCode& st) {
-    static const char* const dir = setting_str(SET_SHADER_DUMP);
+    const char* const dir = vk::GetOptions().shaderDumpFolder.c_str();
     if (!*dir || !st.codeAddress || !st.pControl) return;
     char path[OS_PATH_MAX];
     std::snprintf(path, sizeof path, "%s/%010llx.code", dir, (unsigned long long)st.codeAddress);

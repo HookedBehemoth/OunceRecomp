@@ -1,4 +1,5 @@
 // debug.dlist (vk_dlist.h, docs/dlist.md): the capture's records, its frames' submissions, and the file of each frame.
+#include "vk_Options.h"
 #include "vk_dlist.h"
 #include "vk_dlview.h"
 
@@ -628,7 +629,7 @@ void dlist_present(uint64_t n) {
     if (!dlist_enabled()) return;
     Window& w = window();
     // (@k: from the shots' anchor where a scenario sets it (shots_from=scenario), else from the first present in play)
-    const bool scenario = setting_int(SET_SHOTS_FROM) == 2;
+    const bool scenario = vk::GetOptions().shots.origin == vk::ShotOrigin::Scenario;
     if (w.after_anchor >= 0 && w.from.load(std::memory_order_relaxed) < 0 && (scenario ? shots_anchor_seen() : hos_first_in_play() >= 0)) {
         w.from.store((int64_t)n + w.after_anchor, std::memory_order_relaxed);
         logf("dlist: %s seen at present %llu: presents %lld to %lld are captured", scenario ? "the shots' anchor" : "the first present in play",

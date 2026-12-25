@@ -144,9 +144,6 @@ typedef struct gpu_upscale_args {
 } gpu_upscale_args;
 void gpu_upscale(void *list, const gpu_upscale_args *a);
 
-/* Shots of the presented frame: every `every` presents a 1280x720 PNG of what is shown, <dir>/vk_<present>.png (the
-   host's shots / shot_every). Called once, before the renderer starts */
-void gpu_shots(const char *dir, int every);
 /* The shots' anchor is reached (runtime/scenario.c: Link first in play with shots_from=in_play, the scenario's anchor
    command with shots_from=scenario): the shots count from the next present */
 void gpu_shots_anchor(void);

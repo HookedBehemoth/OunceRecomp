@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "vk_Options.h"
 #include "vk_compute.h"
 #include "vk_fault.h"
 #include "os.h"
@@ -79,7 +80,7 @@ struct Frame {
     uint32_t shot_w = 0, shot_h = 0;   // (the waiting shot's size: the presented image's shape, its long side kShotMax)
 };
 
-// Shots of the presented frame (gpu_shots: the host's shots / shot_every): every Nth present the image presented (the swapchain's or the offscreen one, after the blit with the crop) is
+// Shots of the presented frame (vk_Options.h ShotOptions): every Nth present the image presented (the swapchain's or the offscreen one, after the blit with the crop) is
 // scaled into a 1280x720 RGBA8 image and copied into the frame slot's buffer; once that slot's fence has passed (three
 // presents later, where the present waits for it anyway) the pixels go to <dir>/vk_<present>.png on a thread of its own.
 // The image and the three buffers are made at the first shot; nothing is made or recorded when shots are off.
@@ -106,9 +107,8 @@ int64_t presents = 0;
 clk::time_point last_present{};
 std::vector<float> intervals_ms;
 
-/// The frame_rate setting is vsync: presented in step with the display (FIFO); otherwise mailbox where there is one (the
-/// game paces itself, runtime/nn_vi.c)
-bool vsync_wanted() { return setting_int(SET_FRAME_RATE) == 3; }
+/// Presented in step with the display (FIFO); otherwise mailbox where there is one (the game paces itself, runtime/nn_vi.c)
+bool vsync_wanted() { return vk::GetPictureOptions().isVsync; }
 bool swap_vsync = false;   // (what the swapchain was made with)
 
 bool create_swapchain(uint32_t width, uint32_t height) {
@@ -452,7 +452,7 @@ void log_line() {
 /// presents nothing yet (the 600-present lines never come); from a thread of its own (the lines read atomics and take
 /// their own locks)
 void stats_after_start() {
-    const int64_t after = setting_int(SET_STATS_AFTER);
+    const int64_t after = vk::GetOptions().statsAfterSeconds;
     if (after <= 0) return;
     std::thread([after] {
         std::this_thread::sleep_for(std::chrono::seconds(after));
@@ -569,12 +569,12 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     if (shot_origin < 0 && anchor_seen.load(std::memory_order_relaxed)) {
         shot_origin = number;
         logf("direct: shots counted from present %lld, the first after the shots' anchor (shots_from=%s)", (long long)number,
-             setting_int(SET_SHOTS_FROM) == 2 ? "scenario" : "in_play");
+             vk::GetOptions().shots.origin == vk::ShotOrigin::Scenario ? "scenario" : "in_play");
     }
     const int64_t shot_n = shot_origin < 0 ? 0 : number - shot_origin;   // (the shot's number)
     const bool shot = shot_every && shot_n > 0 && shot_n % shot_every == 0 && (dev.offscreen || swap_src) && shots_ready();
-    const int64_t map_from = shot_every ? setting_int(SET_FLICKER_FROM) : 0;
-    const bool map = map_from && number >= map_from && number < map_from + setting_int(SET_FLICKER_PRESENTS) && (dev.offscreen || swap_src) && shots_ready();
+    const int64_t map_from = shot_every ? vk::GetOptions().shots.flickerFrom : 0;
+    const bool map = map_from && number >= map_from && number < map_from + vk::GetOptions().shots.flickerPresents && (dev.offscreen || swap_src) && shots_ready();
     uint32_t index = 0;
     VkImage dst = offscreen;
     if (!dev.offscreen) {
@@ -680,10 +680,11 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
 
 }  // namespace hsd
 
-extern "C" void gpu_shots(const char* dir, int every) {   // (before the renderer starts)
-    if (!dir || !*dir || every <= 0) return;
-    hsd::shot_dir = dir, hsd::shot_every = every;
-    if (setting_int(SET_SHOTS_FROM)) hsd::shot_origin = -1;
+void hsd::shots_init() {
+    const vk::ShotOptions& options = vk::GetOptions().shots;
+    if (options.folder.empty() || options.interval <= 0) return;
+    shot_dir = options.folder, shot_every = options.interval;
+    if (options.origin != vk::ShotOrigin::FirstPresent) shot_origin = -1;
 }
 
 extern "C" void gpu_shots_anchor(void) { hsd::anchor_seen.store(true, std::memory_order_relaxed); }
