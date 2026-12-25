@@ -9,6 +9,10 @@ namespace nn::gfx {
 struct TextureDesc;
 }  // namespace nn::gfx
 
+namespace hsd {
+struct Image;   // (the renderer's: libs/src/vk/vk_image.h)
+}
+
 namespace vk {
 
 class MemoryPool;
@@ -64,6 +68,9 @@ public:
     /// Its place in its pool
     s64 GetOffset() const { return m_Offset; }
     u64 GetSerial() const { return m_Serial; }
+    /// Its image, which it holds one count of from its making to its end; a move keeps it. Null: a buffer texture, or one that
+    /// has no image of its own. A copy of the object holds none: its image may be gone
+    hsd::Image* GetImage() const { return m_pImage; }
 
     /// Whether the two are alike in everything but the serial, and a hash of just that
     bool IsAlike(const Texture& other) const;
@@ -77,7 +84,8 @@ private:
 
     u32 m_Magic;
     TextureShape m_Shape;
-    [[maybe_unused]] u8 m_Reserved2c[0xc];
+    [[maybe_unused]] u8 m_Reserved2c[4];
+    hsd::Image* m_pImage;
     TextureLayout m_Layout;
     u64 m_GpuAddress;
     const MemoryPool* m_pPool;
@@ -87,6 +95,7 @@ private:
 static_assert(sizeof(Texture) == 0x80 && alignof(Texture) == 8);
 struct TextureLayoutAssert {
     static_assert(NN_OFFSETOF(Texture, m_Shape) == 0x04);
+    static_assert(NN_OFFSETOF(Texture, m_pImage) == 0x30);
     static_assert(NN_OFFSETOF(Texture, m_Layout) == 0x38);
     static_assert(NN_OFFSETOF(Texture, m_GpuAddress) == 0x60);
     static_assert(NN_OFFSETOF(Texture, m_Serial) == 0x78);

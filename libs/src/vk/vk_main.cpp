@@ -365,10 +365,11 @@ void vk::Present(gpu_queue* pQueue, const Texture& texture, const s32 (&crop)[4]
 void vk::TextureCached(const Texture& texture, bool isCached) { hsd::image_texture_cached(&texture, isCached); }
 u64 vk::MeasureImage(const TextureShape& shape, u64* pAlignment) { return hsd::image_need(shape, pAlignment); }
 void vk::TargetGiven(const Texture& texture) { hsd::image_target_given(&texture); }
-void vk::TextureMade(const vk::Texture& texture, const char* pMaker) {
+hsd::Image* vk::TextureMade(const vk::Texture& texture, const char* pMaker) {
     hsd::count(hsd::R_TEX_MADE);
-    hsd::image_texture_created(&texture, pMaker);
+    hsd::Image* pImage = hsd::image_texture_created(&texture, pMaker);
     hsd::log_texture_made(texture, pMaker);
+    return pImage;
 }
 void vk::TextureMoved(const vk::Texture& from, const vk::Texture& to) { hsd::log_texture_moved(from, to); }
 void vk::TextureEnded(const vk::Texture& texture) {

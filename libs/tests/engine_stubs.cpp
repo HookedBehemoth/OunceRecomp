@@ -57,6 +57,7 @@ void CountVfx(VfxCount, s64, const char*) {}
 void DeviationRan(const char*) {}
 sead::Random* const s_pRandom = nullptr;
 
+u32 WorkerIndex() { return 0; }
 }  // namespace engine
 
 namespace nn::gfx {

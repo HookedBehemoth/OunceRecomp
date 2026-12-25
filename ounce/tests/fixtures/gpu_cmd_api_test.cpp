@@ -25,7 +25,7 @@ void Log(const char*, ...) {}
 [[noreturn]] void Fatal(const char*, ...) { std::abort(); }
 }  // namespace host
 namespace vk {
-void TextureMade(const Texture&, const char*) {}
+hsd::Image* TextureMade(const Texture&, const char*) { return nullptr; }
 void TextureMoved(const Texture&, const Texture&) {}
 void TextureEnded(const Texture&) {}
 }  // namespace vk

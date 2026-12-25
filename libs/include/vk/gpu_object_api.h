@@ -25,8 +25,9 @@ void RegisterTexture(s32 id, const Texture* pTexture, const TextureView* pView);
 void WriteTexels(const Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels);
 void ReadTexels(const Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, u8* pTexels);
 /// What vk::Texture tells of a texture: it is made (for its maker, a string that stays), its storage has moved with its image
-/// the same, or it ends. The record is read before the call returns
-void TextureMade(const Texture& texture, const char* pMaker);
+/// the same, or it ends. The record is read before the call returns.
+/// A texture that is made gets its image with one count, which its end gives back (null: it has none)
+hsd::Image* TextureMade(const Texture& texture, const char* pMaker);
 void TextureMoved(const Texture& from, const Texture& to);
 void TextureEnded(const Texture& texture);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes

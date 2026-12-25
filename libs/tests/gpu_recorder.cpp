@@ -255,13 +255,17 @@ void RegisterTexture(s32 id, const Texture* pTexture, const TextureView* pView) 
     if (id < 0 || id >= kDescriptors || pTexture == nullptr) return;
     s_Descriptors[id] = {pTexture->GetSerial(), pTexture->GetGpuAddress(), pView != nullptr, pView != nullptr ? *pView : TextureView{}};
 }
-void TextureMade(const Texture&, const char* pMaker) {
+hsd::Image* TextureMade(const Texture& texture, const char* pMaker) {
     nn::test::gpu::s_Textures.made++;
     nn::test::gpu::s_pTextureMaker = pMaker;
+    return reinterpret_cast<hsd::Image*>(texture.GetSerial() << 4);   // (only told apart)
 }
 void TextureMoved(const Texture&, const Texture&) { nn::test::gpu::s_Textures.moved++; }
 void Present(gpu_queue*, const Texture& texture, const s32 (&)[4]) { Keep("Present", nullptr, &texture); }
-void TextureEnded(const Texture&) { nn::test::gpu::s_Textures.ended++; }
+void TextureEnded(const Texture& texture) {
+    nn::test::gpu::s_Textures.ended++;
+    nn::test::gpu::s_Textures.pEndedImage = texture.GetImage();
+}
 void RegisterSampler(s32, const nn::gfx::SamplerState&) {}
 void WriteTexels(const Texture*, const TextureView*, const NVNcopyRegion&, const u8*) {}
 void ReadTexels(const Texture*, const TextureView*, const NVNcopyRegion&, u8*) {}

@@ -506,17 +506,55 @@ void texture_error(const vk::Texture* t, const char* reason, const char* why, co
 }
 }  // namespace
 
-void image_texture_created(const vk::Texture* t, const char* maker) {
-    if (t && t->GetTarget() == nvn::TextureTarget::TargetBuffer) return void(st_buffer_tex.fetch_add(1, std::memory_order_relaxed));
+namespace {
+/// (debug.image_refs) The image a texture holds against the one its key finds: the two must be one before the key goes
+/// (docs/libs-vulkan-plan.md, stage 5, step 7). A copy that a list keeps may name an image that is gone: only compared
+bool image_refs_on() {
+    static const bool on = setting_bool(SET_DBG_IMAGE_REFS);
+    return on;
+}
+std::atomic<int64_t> st_ref_same{0}, st_ref_other{0}, st_ref_no_key{0}, st_ref_no_ref{0};
+Image* find_by_key(const vk::Texture* t) {   // (images_mu held)
+    Key k;
+    FormatInfo fi;
+    int bw, bh, bpb;
+    const int kind = key_of(t, k, fi, bw, bh, bpb);
+    if (kind == K_NONE || kind == K_ASSET_MISS) return nullptr;
+    const auto it = images.find(k);
+    if (it != images.end()) return it->second.get();
+    return fi.format == VK_FORMAT_UNDEFINED || bpb <= 0 ? &placeholder : nullptr;
+}
+void compare_ref(const vk::Texture* t, const Image* by_key, const char* where) {
+    if (by_key && by_key->placeholder) by_key = nullptr;
+    const Image* ref = t->GetImage();
+    if (ref == by_key) return void(st_ref_same.fetch_add(1, std::memory_order_relaxed));
+    std::atomic<int64_t>& n = !by_key ? st_ref_no_key : !ref ? st_ref_no_ref : st_ref_other;
+    if (n.fetch_add(1, std::memory_order_relaxed) >= 24) return;
+    char key[256];
+    AssetRef a;
+    const bool linked = assets_of(t, a);
+    std::snprintf(key, sizeof key, "%s, record %u, plain %llu", linked ? "linked" : "not linked", a.rec, (unsigned long long)a.plain);
+    logf("direct: image refs: %s: texture serial %llu at %#llx %ux%ux%u, %u levels, NVN format %#x, target %d (%s): it holds %s, its key finds %s (#%u, %d refs, vk %d) at present %llu",
+         where, (unsigned long long)t->GetSerial(), (unsigned long long)t->GetGpuAddress(), t->GetShape().width, t->GetShape().height,
+         t->GetShape().depth, t->GetShape().levels, (int)t->GetFormat(), (int)t->GetTarget(), key, ref ? "an image" : "none", by_key ? "another" : "none",
+         by_key ? by_key->id : 0, by_key ? by_key->refs : 0, by_key ? (int)by_key->format : 0, (unsigned long long)present_count());
+}
+}  // namespace
+
+Image* image_texture_created(const vk::Texture* t, const char* maker) {
+    if (t && t->GetTarget() == nvn::TextureTarget::TargetBuffer) {
+        st_buffer_tex.fetch_add(1, std::memory_order_relaxed);
+        return nullptr;
+    }
     AssetRef a;
     const bool asset = assets_created(t, a);   // (A-rt: the record its load named, kept for its serial)
     if (asset && !a.rec && !a.plain) texture_error(t, kErrNoRecord, a.why, maker);
     std::unique_lock lk(images_mu);
     Image* im = get(t);
-    if (!im || im->placeholder) return;
+    if (!im || im->placeholder) return nullptr;
     if (im->refs++ == 0 && im->dead_present) im->dead_present = im->dead_value = 0, st_revived.fetch_add(1, std::memory_order_relaxed);
     if (im->pooled) claim(im, "initialized");   // (a texture over that storage now: the range is its image's)
-    if (!im->asset) return;
+    if (!im->asset) return im;
     // the first texture of an asset image fills it, here, before the game can register it; another one that comes
     // while it is being filled waits for that (the same content in another file, on another loader thread)
     uint8_t s = 0;
@@ -527,13 +565,14 @@ void image_texture_created(const vk::Texture* t, const char* maker) {
         else st_asset_fail.fetch_add(1, std::memory_order_relaxed);
         im->fill.store(ok ? 2 : 3, std::memory_order_release);
         im->fill.notify_all();
-        return;
+        return im;
     }
     if (s == 1) {
         lk.unlock();
         st_asset_fill_waits.fetch_add(1, std::memory_order_relaxed);
         while (im->fill.load(std::memory_order_acquire) == 1) im->fill.wait(1, std::memory_order_acquire);
     }
+    return im;
 }
 
 namespace {
@@ -666,19 +705,12 @@ bool image_stale(const Image* im) { return im && im->pooled && !im->owner.load(s
 void image_stale_bound() { st_pool_stale_bound.fetch_add(1, std::memory_order_relaxed); }
 
 void image_texture_released(const vk::Texture* t) {
-    Key k;
-    FormatInfo fi;
-    int bw, bh, bpb;
-    const int kind = key_of(t, k, fi, bw, bh, bpb);
-    if (kind == K_PLAIN || kind == K_ASSET || kind == K_LINKED_PLAIN) {
+    if (Image* im = t->GetImage()) {
         std::unique_lock lk(images_mu);
-        auto it = images.find(k);
-        if (it != images.end()) {
-            Image* im = it->second.get();
-            if (im->refs > 0 && --im->refs == 0) note_dead(im);
-        }
+        if (image_refs_on()) compare_ref(t, find_by_key(t), "its end");
+        if (im->refs > 0 && --im->refs == 0) note_dead(im);
     }
-    if (kind == K_ASSET || kind == K_ASSET_MISS || kind == K_LINKED_PLAIN) assets_released(t);
+    assets_released(t);
 }
 
 void image_hold(Image* im) {
@@ -809,16 +841,13 @@ void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why
 }
 
 Image* image_find(const vk::Texture* t) {
-    Key k;
-    FormatInfo fi;
-    int bw, bh, bpb;
-    const int kind = key_of(t, k, fi, bw, bh, bpb);
-    if (kind == K_NONE || kind == K_ASSET_MISS) return nullptr;
-    std::shared_lock lk(images_mu);
-    auto it = images.find(k);
-    if (it != images.end()) return it->second.get();
-    if (fi.format == VK_FORMAT_UNDEFINED || bpb <= 0) return &placeholder;
-    return nullptr;
+    Image* im;
+    {
+        std::shared_lock lk(images_mu);
+        im = find_by_key(t);
+        if (image_refs_on()) compare_ref(t, im, "a use");
+    }
+    return im;
 }
 
 int image_view_format(const vk::Texture* t, const vk::TextureView* v) { return v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat(); }
@@ -983,6 +1012,9 @@ bool image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
 std::atomic<int64_t> dying_bytes{0};
 int64_t image_dying_bytes() { return dying_bytes.load(std::memory_order_relaxed); }
 void image_sweep(uint64_t present) {
+    if (image_refs_on() && present % 600 == 0)
+        logf("direct: image refs: %lld the key's image, %lld another, %lld whose key finds none, %lld that hold none",
+             (long long)st_ref_same.load(), (long long)st_ref_other.load(), (long long)st_ref_no_key.load(), (long long)st_ref_no_ref.load());
     std::unique_lock lk(images_mu, std::try_to_lock);   // (a texture being made: the next present)
     if (!lk.owns_lock()) return;
     {   // (what the images waiting to die hold: VRAM already given back, for the free VRAM the host reads)

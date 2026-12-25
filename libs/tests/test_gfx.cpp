@@ -302,8 +302,9 @@ void TestTextures() {
     NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().made == before.made + 1 && std::strcmp(nn::test::gpu::GetTextureMaker(), "a test") == 0);
     // a move keeps the serial; a texture made over one that lives ends it, and has another; an end is told once
     const u64 serial = texture.GetSerial();
+    const hsd::Image* const pImage = texture.GetImage();
     texture.Move(&pool, 0x80);
-    NN_TEST_CHECK(texture.GetSerial() == serial && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x80 && texture.GetStorageSize() != 0);
+    NN_TEST_CHECK(pImage != nullptr && texture.GetImage() == pImage && texture.GetSerial() == serial && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x80 && texture.GetStorageSize() != 0);
     NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().ended == before.ended && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
     // (the twin's child: refused, the texture stays where it is)
     vk::g_pBeforeTextureWork = [] { return false; };
@@ -312,6 +313,8 @@ void TestTextures() {
     NN_TEST_CHECK(texture.GetOffset() == 0x80 && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
     texture.Initialize(desc, &pool, 0, "a test");
     NN_TEST_CHECK(texture.GetSerial() != serial && nn::test::gpu::GetTextureCounts().ended == before.ended + 1);
+    // (each end gives back the image that the making gave)
+    NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().pEndedImage == pImage && texture.GetImage() != pImage);
     texture.Finalize();
     texture.Finalize();
     NN_TEST_CHECK(!texture.IsInitialized() && nn::test::gpu::GetTextureCounts().ended == before.ended + 2);

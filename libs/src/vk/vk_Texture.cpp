@@ -80,7 +80,7 @@ void Texture::Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPo
     Place(pPool, offset);
     m_Magic = kMagic;
     m_Serial = s_Serial.fetch_add(1, std::memory_order_relaxed) + 1;
-    TextureMade(*this, pMaker);
+    m_pImage = TextureMade(*this, pMaker);
 }
 
 void Texture::Move(const MemoryPool* pPool, s64 offset) {
@@ -94,6 +94,7 @@ void Texture::Move(const MemoryPool* pPool, s64 offset) {
 void Texture::Finalize() {
     if (!IsInitialized() || !IsAllowed()) return;
     TextureEnded(*this);
+    m_pImage = nullptr;
     m_Magic = 0;
 }
 

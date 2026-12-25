@@ -57,7 +57,6 @@ agl::ScratchHeap* agl::s_pScratchHeap = &g_ScratchHeap;
 namespace engine {
 void WaitForChange(nn::os::AtomicRef<u64>, u64&, u64) {}
 void WakeWaiters(nn::os::AtomicRef<u64>, u64&) {}
-u32 WorkerIndex() { return 0; }
 }  // namespace engine
 namespace engine::res {
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
