@@ -30,6 +30,12 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 - **The futex words are `host`'s.** Today the Linux locks of `os.h` are `nn::os`' (`libs/src/os` implements `os_mutex_lock` on
   the SDK's object layouts), so the bottom would call the SDK. `host` has the futex and the locks made of it. `nn::os` keeps
   the SDK's layouts and calls the same futex: one implementation of the wait, not of the objects.
+- **`host/media` calls no renderer.** The window's thread starts the renderer, tells it a new size and hands it the events of
+  the overlay's panel. It does so through a table of functions that boot fills before the window opens
+  (`host::media::WindowClient`). Without the table's functions the window still opens, so a test needs no renderer.
+- **The settings are two parts.** The store is `host`'s: it parses, keeps and writes back values by typed key, and knows no key
+  itself. The table of keys (`renderer/api/settings.h` today, which names Ocarina of Time's) is `ounce`'s, and boot
+  registers it with the store. A typed key holds an index, so a read is one load and no search by name.
 - The renderer keeps its own compiler flags (the shader translator throws exceptions; the rest of libs has none).
 
 ## Rules
