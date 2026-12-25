@@ -142,7 +142,7 @@ int hos_scene_watched(void) {
     return on;
 }
 
-static int64_t fs_reads;   /* (the game's file reads, nn_fs.c) */
+static int64_t fs_reads;   /* (the game's file reads, nn::fs) */
 /* A line at a present or a file read, every 5 s at most: a test's run is hung when none has come for minutes, and only
    then (ounce/core/src/run.rs), however slowly a busy PC takes it to its last present */
 static void progress(void) {

@@ -15,7 +15,8 @@ namespace nn::codec {
 namespace {
 
 constexpr Result kResultFailure = 0x1F0;
-constexpr u64 kHeaderSize = 8;
+constexpr Result kResultBrokenData = 4, kResultInsufficientData = 6, kResultInsufficientBuffer = 7;
+constexpr u64 kHeaderSize = 8, kMaxPayloadSize = 0x5DC;
 constexpr u64 kMaxPacketSamples = 5760;   // (Opus' longest packet: 120 ms at 48 kHz)
 
 struct Decoder {
@@ -116,7 +117,8 @@ int GetHardwareOpusDecoderChannelCount(const HardwareOpusDecoderType* pDecoder) 
 
 u64 GetOpusPacketSize(const u8* pData, u64 size) {
     if (size < kHeaderSize) return 0;
-    const u64 packetSize = kHeaderSize + ReadBigEndian(pData);
+    const u32 payloadSize = ReadBigEndian(pData);
+    const u64 packetSize = payloadSize <= kMaxPayloadSize ? kHeaderSize + payloadSize : 0;
     static constinit LogLimit s_Limit(6);
     if (s_Limit.Take()) {
         host::Log("codec: GetOpusPacketSize(%p, %llu): header %08x %08x -> %llu", static_cast<const void*>(pData), static_cast<unsigned long long>(size),
@@ -128,9 +130,14 @@ u64 GetOpusPacketSize(const u8* pData, u64 size) {
 Result DecodeOpusInterleavedWithHardware(HardwareOpusDecoderType* pDecoder, u64* pOutConsumed, int* pOutSampleCount, s16* pOutSamples, u64 outSize,
                                          const u8* pPacket, u64 inputSize) {
     Decoder* pOurs = Find(pDecoder);
-    if (!pOurs || !pPacket || !pOutSamples || inputSize < kHeaderSize) return kResultFailure;
+    if (!pOurs || !pPacket || !pOutSamples) return kResultFailure;
+    if (inputSize < kHeaderSize) return kResultInsufficientData;
     const u32 payloadSize = ReadBigEndian(pPacket);
-    if (payloadSize > inputSize - kHeaderSize) return kResultFailure;
+    if (payloadSize > inputSize - kHeaderSize) return kResultInsufficientData;
+    const int packetSamples = opus_packet_get_nb_samples(pPacket + kHeaderSize, static_cast<opus_int32>(inputSize - kHeaderSize), pOurs->sampleRate);
+    if (packetSamples == OPUS_BAD_ARG) return kResultInsufficientData;
+    if (packetSamples < 0) return kResultBrokenData;
+    if (outSize < sizeof(s16) * static_cast<u64>(pOurs->channelCount) * static_cast<u64>(packetSamples)) return kResultInsufficientBuffer;
     const u64 room = outSize / (sizeof(s16) * static_cast<u64>(pOurs->channelCount));
     const int capacity = static_cast<int>(std::min(room, kMaxPacketSamples));
     const int samples = opus_decode(pOurs->pOpus, pPacket + kHeaderSize, static_cast<opus_int32>(payloadSize), pOutSamples, capacity, 0);
@@ -138,7 +145,7 @@ Result DecodeOpusInterleavedWithHardware(HardwareOpusDecoderType* pDecoder, u64*
     if (s_Limit.Take()) {
         host::Log("codec: decode %u bytes (of %llu) -> %d samples (room for %d)", payloadSize, static_cast<unsigned long long>(inputSize), samples, capacity);
     }
-    if (samples < 0) return kResultFailure;
+    if (samples < 0) return kResultBrokenData;
     if (pOutConsumed) *pOutConsumed = kHeaderSize + payloadSize;
     if (pOutSampleCount) *pOutSampleCount = samples;
     return 0;

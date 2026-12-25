@@ -33,7 +33,7 @@ extern const char *const hos_module_name[];
 extern const A64Fn hos_entry_nninitStartup, hos_entry_nnMain;
 extern const A64Fn hos_entry_init_libc0, hos_entry_init_libc1, hos_entry_init_libc2, hos_entry_nnosInitialize,
     hos_entry_nninitInitializeSdkModule;
-/* nn_fs.c */
+/* nn::fs */
 extern const char *hos_romfs_dir, *hos_user_dir;
 
 int hos_large_pages;
@@ -95,7 +95,7 @@ static void delete_tree(const char *p) {
     os_dir_close(d);
     os_rmdir(p);
 }
-/* The folders of the save folder the game reads (nn_fs.c's mounts: save/, temp/ and cache/), copied to `to` afresh. Only
+/* The folders of the save folder the game reads (nn::fs's mounts: save/, temp/ and cache/), copied to `to` afresh. Only
    these: the save folder is the data folder in a window run, which also holds the recordings themselves (<game>/rec/), the
    golden runs and the pictures, and a whole copy nested each recording inside itself */
 static int copy_saves(const char *from, const char *to) {
@@ -113,7 +113,7 @@ static int copy_saves(const char *from, const char *to) {
 }
 /* Saves live in the game folder's user/ when it has one (the builder makes it), so the folder holds the whole
    game; else in the data folder's ounce/ (os_data_home: ~/.local/share/ounce, %LOCALAPPDATA%\ounce). --user still
-   wins. Either folder holds every title's saves apart, in save/<program id>/ (nn_fs.c). */
+   wins. Either folder holds every title's saves apart, in save/<program id>/ (nn::fs). */
 static const char *saves_dir(const char *beside) {
     static char dir[OS_PATH_MAX];
     char home[OS_PATH_MAX];
@@ -219,7 +219,7 @@ static int game_main(int argc, char **argv) {
     if (!hos_user_dir) hos_user_dir = "user";
     os_mkdir(hos_user_dir);
     {   /* input.record=<dir>: the save folder as the game starts with it, to <dir>/user (a replay starts from it;
-           nn_hid.c writes <dir>/input.rec) */
+           ounce_InputRecording.cpp writes <dir>/input.rec) */
         const char *rec = setting_str(SET_INPUT_RECORD);
         if (rec && *rec) {
             char dir[OS_PATH_MAX], user[OS_PATH_MAX];
@@ -270,7 +270,7 @@ static int game_main(int argc, char **argv) {
         } else {
             ww = 1920, wh = 1080;   /* (the headless image's) */
         }
-        extern int hos_boot_window_w, hos_boot_window_h;   /* (nn_hid.c: an input recording's window_size) */
+        extern int hos_boot_window_w, hos_boot_window_h;   /* (ounce_InputRecording.cpp: an input recording's window_size) */
         hos_boot_window_w = ww, hos_boot_window_h = wh;
         float want = e ? (float)setting_float(SET_ASPECT) : (float)ww / (float)wh;
         hos_native_scene = setting_bool(SET_SCENE_NATIVE);

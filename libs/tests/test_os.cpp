@@ -655,6 +655,15 @@ void TestVideoFences() {
     nn::gs::VideoFences& fences = nn::gs::GetVideoFences();
     const nn::gs::NativeSyncHandle none{}, first = fences.Give(), second = fences.Give(), third = fences.Give();
     NN_TEST_CHECK(nn::gs::TryWaitNativeSync(none) && !nn::gs::TryWaitNativeSync(first) && !nn::gs::TimedWaitNativeSync(first, kMillisecond));
+    NN_TEST_CHECK(sdk::TryWaitSyncPoint(none) && !sdk::TryWaitSyncPoint(first) && !sdk::TimedWaitSyncPoint(first, kMillisecond));
+    const nn::gs::NativeSyncHandle awaited = fences.Give();
+    std::thread waiter([&] { NN_TEST_CHECK(nn::gs::TimedWaitNativeSync(awaited, std::numeric_limits<s64>::max())); });
+    SleepThread(5 * kMillisecond);
+    fences.Reach(awaited);
+    waiter.join();
+    // (a handle is two words: nothing before or after it is written, and a conversion keeps both)
+    const nn::gs::NativeSyncHandle converted = sdk::MakeNativeSyncHandleFromSyncPointHandle({first.value, 7});
+    NN_TEST_CHECK(converted.value == first.value && converted.reserved == 7 && nn::gs::TryWaitNativeSync(sdk::MakeSyncPointHandleFromNvRmFence(1, 2)));
     sdk::SyncPointEventType events[3];
     for (sdk::SyncPointEventType& event : events) sdk::CreateSyncPointEvent(&event);
     MultiWaitType multiWait;
@@ -667,11 +676,11 @@ void TestVideoFences() {
     sdk::RequestSyncPointEvent(&events[2], third);
     NN_TEST_CHECK(TryWaitSystemEvent(&events[0].event) && sdk::TryWaitSyncPointEvent(&events[0]));
     NN_TEST_CHECK(!sdk::TryWaitSyncPointEvent(&events[1]) && TryWaitAny(&multiWait) == nullptr);
-    fences.Reach(second);   // (the first with it)
-    NN_TEST_CHECK(nn::gs::TryWaitNativeSync(first) && nn::gs::TryWaitNativeSync(second) && !nn::gs::TryWaitNativeSync(third));
+    fences.Reach(second);   // (another decoder's: the first stays)
+    NN_TEST_CHECK(!nn::gs::TryWaitNativeSync(first) && nn::gs::TryWaitNativeSync(second) && !nn::gs::TryWaitNativeSync(third));
     NN_TEST_CHECK(WaitAny(&multiWait) == &holder && sdk::TryWaitSyncPointEvent(&events[1]) && !TryWaitSystemEvent(&events[2].event));
     sdk::CancelSyncPointEvent(&events[2]);
-    fences.Reach(third);
+    fences.Reach(third), fences.Reach(first);
     NN_TEST_CHECK(sdk::TryWaitSyncPointEvent(&events[2]) && !TryWaitSystemEvent(&events[2].event));
     sdk::RequestSyncPointEvent(&events[2], third);
     NN_TEST_CHECK(TryWaitSystemEvent(&events[2].event));
@@ -681,14 +690,14 @@ void TestVideoFences() {
     std::atomic<bool> isDone{false};
     std::thread decoder([&] {
         while (!isDone) {
-            if (const u64 fence = given.exchange(0)) fences.Reach({fence});
+            if (const u64 fence = given.exchange(0)) fences.Reach({fence, 0});
         }
     });
     int late = 0;
     for (int i = 0; i < 20000; ++i) {
         const nn::gs::NativeSyncHandle fence = fences.Give();
         sdk::RequestSyncPointEvent(&events[2], fence);
-        given = fence.value;
+        if (const u64 old = given.exchange(fence.value)) fences.Reach({old, 0});   // (the other thread did not get to it)
         for (int spin = 0; spin < i % 200; ++spin) fences.IsWaiting(&events[0].event);
         sdk::CancelSyncPointEvent(&events[2]);
         for (int spin = 0; spin < 50; ++spin) late += TryWaitSystemEvent(&events[2].event);

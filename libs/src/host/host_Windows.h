@@ -21,9 +21,13 @@ bool ToWide(const char* pText, wchar_t* pOut, int capacity);
 /// UTF-16 as UTF-8, its '\' as '/': its length, 0 when it does not fit
 int ToNarrow(const wchar_t* pText, char* pOut, size_t capacity);
 
-/// A path for a Win32 call
+/// A path for a Win32 call. A long one gets the prefix \\?\ , which Windows takes past 260 characters without the system's
+/// long-paths setting
 struct WidePath {
-    explicit WidePath(const char* pPath) : isValid(ToWide(pPath, text, static_cast<int>(kPathMax))) {}
+    explicit WidePath(const char* pPath) : isValid(ToWide(pPath, text, static_cast<int>(kPathMax)) && Lengthen()) {}
+
+    /// False: it does not fit
+    bool Lengthen();
 
     wchar_t text[kPathMax];
     bool isValid;

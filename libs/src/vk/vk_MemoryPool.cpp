@@ -95,7 +95,7 @@ void MemoryPool::Finalize() {
 
 }  // namespace vk
 
-// ---- for runtime/nvn_native.c's textures, and runtime/nn_fs.c ----
+// ---- for runtime/nvn_native.c's textures, and nn::fs ----
 
 uint64_t nvn_pool_gpu(const nvn_pool* p) {
     const auto* pPool = reinterpret_cast<const vk::MemoryPool*>(p);

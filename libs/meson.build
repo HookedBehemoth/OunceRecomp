@@ -48,8 +48,15 @@ nn_sources = files(
     'src/diag/diag_Log.cpp',
     'src/gs/gs_NativeSync.cpp',
     'src/gs/gs_VideoFences.cpp',
+    'src/hid/hid_Npad.cpp',
+    'src/hid/hid_SixAxisSensor.cpp',
+    'src/hid/hid_Vibration.cpp',
     'src/syncpt/syncpt_SyncPoint.cpp',
+    'src/fs/fs_Directory.cpp',
+    'src/fs/fs_File.cpp',
+    'src/fs/fs_Mount.cpp',
     'src/fs/fs_Priority.cpp',
+    'src/fs/fs_SaveJournal.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
     'src/gfx/gfx_CommandList.cpp',
@@ -548,6 +555,7 @@ ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-
 
 ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_CallStatistics.cpp',
+    'src/ounce/ounce_Controls.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
     'src/ounce/ounce_LoadHold.cpp',
@@ -556,12 +564,16 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
+    'src/ounce/ounce_InputRecording.cpp',
+    'src/ounce/ounce_InputScript.cpp',
     'src/ounce/ounce_Log.cpp',
     'src/ounce/ounce_MemoryReport.cpp',
+    'src/ounce/ounce_MouseStick.cpp',
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
+    'src/ounce/ounce_PlayerInput.cpp',
     'src/ounce/ounce_Presents.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_Settings.cpp',
@@ -601,7 +613,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
@@ -610,6 +622,7 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
       dependencies: nn_dep,
       implicit_include_directories: false,
       build_by_default: false),
+    timeout: t == 'save' ? 120 : 30,   # (a process killed at each system call)
     suite: 'libs')
 endforeach
 
@@ -627,6 +640,37 @@ foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 
     test('test_' + '_'.join([name] + mode), host_test, args: mode, timeout: 120, suite: 'libs')
   endforeach
 endforeach
+
+# (nn::codec with what the executable links: the bundled FFmpeg, and libopus as the builder compiles it, host.rs)
+if get_option('ffmpeg_headers') != ''
+  opus_sources = []
+  foreach source : import('fs').read('../third_party/opus/sources.txt').split()
+    opus_sources += '../third_party/opus' / source
+  endforeach
+  opus_includes = []
+  foreach folder : ['include', 'celt', 'silk', 'silk/float', 'src']
+    opus_includes += include_directories('../third_party/opus' / folder)
+  endforeach
+  opus_lib = static_library('opus_test', opus_sources,
+    c_args: target_args + ['-w', '-DOPUS_BUILD', '-DUSE_ALLOCA', '-DHAVE_LRINTF', '-DHAVE_LRINT'],
+    include_directories: opus_includes,
+    implicit_include_directories: false,
+    build_by_default: false)
+  ffmpeg_libs = []
+  foreach lib : ['avcodec', 'dav1d', 'swscale', 'avutil']
+    ffmpeg_libs += get_option('ffmpeg_headers') / 'lib' / 'lib' + lib + '.a'
+  endforeach
+  test('test_codec',
+    executable('libs_test_codec', ['tests/test_codec.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
+      cpp_args: nn_cpp_args,
+      link_args: cxx_link_args + ['-Wl,--gc-sections'] + ffmpeg_libs + ['-lm'],
+      link_with: opus_lib,
+      include_directories: [renderer_api_inc] + codec_inc,
+      dependencies: nn_dep,
+      implicit_include_directories: false,
+      build_by_default: false),
+    suite: 'libs')
+endif
 
 # (a crash report whose locks are taken: the loader's by a library whose constructor does not return)
 crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',

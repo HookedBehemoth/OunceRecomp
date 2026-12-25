@@ -11,7 +11,7 @@ struct HardwareOpusDecoderType {
     u64 handle;   ///< 0: none
 };
 
-/// 0, or a failure (the game looks at no particular one)
+/// 0, or a failure: the SDK's own numbers, though the game looks at no particular one
 using Result = u32;
 
 GUEST_ANSWER_SDK(0x1000, "the memory the game gives a decoder, which nothing uses: the state is the host's") u64 GetHardwareOpusDecoderWorkBufferSize(int sampleRate, int channelCount, int option);
@@ -25,6 +25,7 @@ GUEST_REPLACE_SDK() int GetHardwareOpusDecoderSampleRate(const HardwareOpusDecod
 GUEST_REPLACE_SDK() int GetHardwareOpusDecoderChannelCount(const HardwareOpusDecoderType* pDecoder);
 
 /// The size of the packet whose header is at the data, the header's 8 bytes included; 0 for less than a header
+/// and for a payload that is longer than any
 GUEST_REPLACE_SDK() u64 GetOpusPacketSize(const u8* pData, u64 size);
 /// One packet (its header: two big-endian u32, the payload's size and the final range) into interleaved 16-bit samples:
 /// the bytes read, header included, and the samples a channel

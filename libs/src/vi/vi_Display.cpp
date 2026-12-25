@@ -34,7 +34,7 @@ public:
         if (m_EventCount == static_cast<int>(std::size(m_pEvents))) host::Fatal("nn::vi: more than %d vsync events", m_EventCount);
         m_pEvents[m_EventCount++] = pEvent;
         if (m_EventCount > 1) return;
-        host::ThreadRef::StartMethod<&VsyncClock::Run>(this, 0, "vi vsync");
+        if (!host::ThreadRef::StartMethod<&VsyncClock::Run>(this, 0, "vi vsync")) host::Fatal("nn::vi: the vsync thread did not start");
     }
 
 private:

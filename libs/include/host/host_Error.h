@@ -15,7 +15,11 @@ enum class Error : int {
     TimedOut = -6,
     NotEmpty = -7,   ///< a folder still holding something
     Invalid = -8,
+    NoSpace = -9,    ///< the disk, or the user's share of it, is full
+    LostLink = -10,  ///< a link on the way leads to nothing: its disk may be away
 };
+/// Why, in words for the log
+const char* GetErrorText(Error error);
 
 /// A value, or why there is none
 template <typename T>

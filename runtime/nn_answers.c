@@ -324,41 +324,6 @@ PATCH_ANSWER(_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE, 0
 PATCH_ANSWER(_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyERKNS_7account3UidEb, 0x7C7C,
              "an account error (module 124), the key left as it was: no network service account; the game keeps a key only on success");
 
-/* ---- nn::hid */
-/* nn::hid::FinalizeJcms() */
-PATCH_ANSWER(_ZN2nn3hid12FinalizeJcmsEv, 0,
-             "nothing to do: the host's controllers have no mouse sensor (Joy-Con 2 as a mouse)");
-/* nn::hid::GetJcmsHandle(unsigned int const&, nn::hid::JcmsType const&) */
-PATCH_ANSWER(_ZN2nn3hid13GetJcmsHandleERKjRKNS0_8JcmsTypeE, 0,
-             "handle 0: the host's controllers have no mouse sensor; the handle is only passed back");
-/* nn::hid::GetJcmsStates(nn::hid::JcmsState*, int, nn::hid::JcmsHandle const&) */
-PATCH_ANSWER(_ZN2nn3hid13GetJcmsStatesEPNS0_9JcmsStateEiRKNS0_10JcmsHandleE, 0,
-             "0 states, the states left as they were: no mouse sensor");
-/* nn::hid::InitializeJcms(void*, unsigned long) */
-PATCH_ANSWER(_ZN2nn3hid14InitializeJcmsEPvm, 0,
-             "nothing to do: the host's controllers have no mouse sensor");
-/* nn::hid::MergeSingleJoyAsDualJoy(unsigned int const&, unsigned int const&) */
-PATCH_ANSWER(_ZN2nn3hid23MergeSingleJoyAsDualJoyERKjS2_, 0,
-             "0 (success): the host's controller is one full-key pad whatever the assignment (runtime/nn_hid.c)");
-/* nn::hid::StartJcms(nn::hid::JcmsHandle const&) */
-PATCH_ANSWER(_ZN2nn3hid9StartJcmsERKNS0_10JcmsHandleE, 0,
-             "0 (success): no mouse sensor; GetJcmsStates reports none");
-/* nn::hid::StopJcms(nn::hid::JcmsHandle const&) */
-PATCH_ANSWER(_ZN2nn3hid8StopJcmsERKNS0_10JcmsHandleE, 0,
-             "0 (success): no mouse sensor");
-/* nn::hid::SetNpadJoyAssignmentModeDual(unsigned int const&) */
-PATCH_ANSWER(_ZN2nn3hid28SetNpadJoyAssignmentModeDualERKj, 0,
-             "nothing to do: the host's controller is one full-key pad whatever the assignment (runtime/nn_hid.c)");
-/* nn::hid::SetNpadJoyAssignmentModeSingle(unsigned int const&, nn::hid::NpadJoyDeviceType) */
-PATCH_ANSWER(_ZN2nn3hid30SetNpadJoyAssignmentModeSingleERKjNS0_17NpadJoyDeviceTypeE, 0,
-             "nothing to do: the host's controller is one full-key pad whatever the assignment (runtime/nn_hid.c)");
-/* nn::hid::SetGyroscopeZeroDriftMode(nn::hid::SixAxisSensorHandle const&, nn::hid::GyroscopeZeroDriftMode const&) */
-PATCH_ANSWER(_ZN2nn3hid25SetGyroscopeZeroDriftModeERKNS0_19SixAxisSensorHandleERKNS0_22GyroscopeZeroDriftModeE, 0,
-             "nothing to do: the host's controllers report no motion (runtime/nn_hid.c)");
-/* nn::hid::IsOunceVibrationDeviceMounted(nn::hid::VibrationDeviceHandle const&) */
-PATCH_ANSWER(_ZN2nn3hid29IsOunceVibrationDeviceMountedERKNS0_21VibrationDeviceHandleE, 0,
-             "nothing to do");
-
 /* ---- nn::movie */
 /* nn::movie::Finalize() */
 PATCH_ANSWER(_ZN2nn5movie8FinalizeEv, 0,

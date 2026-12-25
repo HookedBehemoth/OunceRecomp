@@ -28,7 +28,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/os/os_Thread.h"
-#include "ounce/ounce_Settings.h"
+#include "settings_table.h"
 #include "test_harness.h"
 
 using namespace guest;
@@ -312,22 +312,41 @@ void TestFixedAddressesFull() {
 // ---- threads, calls, fibers ----
 
 void TestPlacement() {
+    using enum KernelResult;
     constexpr struct {
         int made, idealCore;
         uint64_t mask;
+        KernelResult result;
         int expectedIdeal;
         uint64_t expectedMask;
         int core;
-    } kRows[] = {{-2, -1, 0x2, -1, 0x2, 1},  {-2, 1, 0x6, 1, 0x6, 1},  {-2, -1, 0x3f, -1, 0x3f, 0}, {-2, -1, 0x38, -1, 0x38, 3},
-                 {2, -1, 0x3f, -1, 0x3f, 2}, {2, -3, 0x6, 2, 0x6, 2},  {4, -2, 0x30, 0, 0x1, 0},
+    } kRows[] = {{-2, -1, 0x2, Success, -1, 0x2, 1},
+                 {-2, 1, 0x6, Success, 1, 0x6, 1},
+                 {-2, -1, 0x3f, Success, -1, 0x3f, 0},
+                 {-2, -1, 0x38, Success, -1, 0x38, 3},
+                 {2, -1, 0x3f, Success, -1, 0x3f, 2},
+                 {2, -3, 0x6, Success, 2, 0x6, 2},
+                 // (the default core: the mask is not looked at)
+                 {4, -2, 0x30, Success, 0, 0x1, 0},
+                 {4, -2, 0, Success, 0, 0x1, 0},
+                 {4, -2, 0x80, Success, 0, 0x1, 0},
                  // (refused: what it was made with)
-                 {2, -1, 0, 2, 0x4, 2},      {2, 3, 0x2, 2, 0x4, 2},   {-2, -1, 0x80, 0, 0x1, 0},   {-2, -4, 0x1, 0, 0x1, 0}};
+                 {2, -1, 0, InvalidCombination, 2, 0x4, 2},
+                 {2, -9, 0, InvalidCombination, 2, 0x4, 2},
+                 {2, 3, 0x2, InvalidCombination, 2, 0x4, 2},
+                 {2, -3, 0x2, InvalidCombination, 2, 0x4, 2},
+                 {2, 9, 0x2, InvalidCombination, 2, 0x4, 2},
+                 {2, 1, 0x80, InvalidCoreId, 2, 0x4, 2},
+                 {2, -4, 0x1, InvalidCoreId, 2, 0x4, 2},
+                 {2, 64, 0x1, InvalidCoreId, 2, 0x4, 2}};
     for (const auto& row : kRows) {
         CorePlacement placement(row.made);
         NN_TEST_CHECK(placement.GetMask() == uint64_t{1} << placement.GetIdealCore() && placement.GetIdealCore() == (row.made < 0 ? 0 : row.made));
-        placement.Set(row.idealCore, row.mask);
+        NN_TEST_CHECK(placement.Set(row.idealCore, row.mask) == row.result);
         NN_TEST_CHECK(placement.GetIdealCore() == row.expectedIdeal && placement.GetMask() == row.expectedMask && placement.GetCore() == row.core);
     }
+    CorePlacement none(2);   // (no ideal core to keep)
+    NN_TEST_CHECK(none.Set(-1, 0x3f) == Success && none.Set(-3, 0x6) == InvalidCombination && none.GetIdealCore() == -1 && none.GetMask() == 0x3f);
 }
 
 /// A thread of the guest that runs a function of the test's
@@ -374,7 +393,7 @@ void TestThreads() {
         const Context& own = *Thread::CurrentContext();
         seen = {Thread::Current(), own.x[31], own.tpidr_el0, _mm_getcsr(), Thread::AskCurrentCore(ReturnAddress{1}), 0};
         Thread::Current()->SetPlacement(-1, 0x20);
-        seen.placedCore = t_CorePlacement.GetCore();
+        seen.placedCore = GetCurrentCore();
     };
     _mm_setcsr(ToMxcsr(kFlushToZero));   // (which a new thread of the PC's takes over: the guest's starts with FPCR 0)
     {
@@ -545,6 +564,7 @@ void TestThreadQueries() {
     static MutexType s_Mutex;
     static ReaderWriterLockType s_Lock;
     static EventType s_IsHeld, s_IsAsked;
+    static int s_CoreSeen;
     InitializeMutex(&s_Mutex, false, 0);
     InitializeReaderWriterLock(&s_Lock);
     InitializeEvent(&s_IsHeld, false, EventClearMode_ManualClear);
@@ -552,6 +572,7 @@ void TestThreadQueries() {
     const Code entry = [](Context*) {
         LockMutex(&s_Mutex), AcquireWriteLock(&s_Lock);
         SignalEvent(&s_IsHeld), WaitEvent(&s_IsAsked);
+        s_CoreSeen = GetCurrentCoreNumber();
         ReleaseWriteLock(&s_Lock), UnlockMutex(&s_Mutex);
     };
     auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
@@ -582,8 +603,11 @@ void TestThreadQueries() {
     ThreadType *pMutexOwner = nullptr, *pLockOwner = nullptr;
     NN_TEST_CHECK(!TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) == 0 && GetReaderWriterLockOwnerThread(&pLockOwner, &s_Lock) == 0);
     NN_TEST_CHECK(pMutexOwner == pType && pLockOwner == pType);
+    // (the running thread sees where another one places it)
+    SetThreadCoreMask(pType, -1, 0x20);
     SignalEvent(&s_IsAsked);
     WaitThread(pType);
+    NN_TEST_CHECK(s_CoreSeen == 5);
     NN_TEST_CHECK(TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) != 0);
     DestroyThread(pType);
 }
@@ -858,20 +882,10 @@ void TestSupervisorCalls() {
     NN_TEST_CHECK(words[0] == 0 && words[1] == 16 && words[4] == 0x4F434653);
 }
 
-constexpr host::SettingInfo kInfos[SET_COUNT] = {
-#define BOOL_(id, key, scope, def, use) {key, host::SettingType::Bool, host::SettingScope::Dev, def, 0, 1, nullptr, nullptr, use},
-#define INT_(id, key, scope, def, low, high, use) \
-    {key, host::SettingType::Int, host::SettingScope::Dev, def, static_cast<double>(low), static_cast<double>(high), nullptr, nullptr, use},
-#define FLOAT_(id, key, scope, def, low, high, use) {key, host::SettingType::Float, host::SettingScope::Dev, def, low, high, nullptr, nullptr, use},
-#define CHOICE_(id, key, scope, def, choices, use) {key, host::SettingType::Choice, host::SettingScope::Dev, def, 0, 0, choices, nullptr, use},
-#define STRING_(id, key, scope, def, use) {key, host::SettingType::String, host::SettingScope::Dev, 0, 0, 0, nullptr, def, use},
-    OUNCE_SETTINGS(BOOL_, INT_, FLOAT_, CHOICE_, STRING_)};
-host::SettingValue g_Values[SET_COUNT];
-
 }  // namespace
 
 int main() {
-    host::GetSettings().Register(kInfos, g_Values);
+    ounce_test::RegisterSettings();
     TestMxcsr();
     TestJumps();
     TestPlacement();

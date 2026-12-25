@@ -29,7 +29,7 @@ constexpr u32 kResultNoBuffer = 0x1C286F, kResultInputFull = 0x1C266F;
 ///
 /// The submission marked last gives an end after the pictures still in the codec: a buffer without a picture, its isEnd
 /// set. A buffer acquired after it waits until pictures come again. Flush drops what is not in a buffer yet; buffers that
-/// wait go on waiting.
+/// wait go on waiting, and those that are out keep what is in them.
 class VideoDecoder {
 public:
     static constexpr int kBuffers = 16;
@@ -124,6 +124,7 @@ private:
     s64 m_SubmitCount = 0, m_AcquireCount = 0;
     int m_SubmitsToLog = 8;
     u32 m_FlushCount = 0;   ///< what was in the codec across a flush is dropped
+    int m_Flushing = 0;     ///< the flushes that wait for the codec: the worker gives it nothing until they have it
     bool m_IsDecoding = false, m_IsStopping = false;
 
     host::ThreadRef m_Worker;

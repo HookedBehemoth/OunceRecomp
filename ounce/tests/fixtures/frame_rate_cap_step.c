@@ -10,7 +10,7 @@ static uint8_t guest[0x4000];
 #define MOD 0x1000u
 static void hos_log(const char *fmt, ...) { (void)fmt; }
 static int hos_bench_on(void) { return 0; }   /* (the bench setting off: frame::bench_* check it on) */
-int hos_input_fixed_step(void) { return 0; }   /* (runtime/nn_hid.c: no input recording) */
+int hos_input_fixed_step(void) { return 0; }   /* (ounce_PlayerInput.cpp: no input recording) */
 /* (ounce_Presents.cpp: the frame_rate setting's choice, no display known) */
 int hos_fps_max(void) {
     static const int caps[] = {30, 60, 120};

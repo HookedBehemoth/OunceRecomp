@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace nn::fs {
@@ -12,6 +13,6 @@ enum Priority : s32 {
 };
 
 /// The calling thread's file access priority
-void SetPriorityOnCurrentThread(Priority priority);
+GUEST_REPLACE_SDK() void SetPriorityOnCurrentThread(Priority priority);
 
 }  // namespace nn::fs

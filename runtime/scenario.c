@@ -33,7 +33,7 @@
                                    game takes it on its own thread and answers; the scenario waits for the answer, at
                                    most 600 presents
 
-   The buttons are nn_hid.c's (A B X Y L R ZL ZR PLUS MINUS LS RS LEFT UP RIGHT DOWN). A run with a scenario takes no
+   The buttons are ounce_InputScript.h's (A B X Y L R ZL ZR PLUS MINUS LS RS LEFT UP RIGHT DOWN). A run with a scenario takes no
    input from the player's devices. The log says what ran: "scenario: line N at present P: <command>", each assert,
    "scenario: FAIL line N: <why>", and at the end "scenario: done at present P: <a> asserts held, <f> failed", which
    ounce test's verdict requires (ounce/builder/src/smoke.rs). */
@@ -46,7 +46,7 @@
 #include "vk_list_api.h"
 #include "game_hooks.h"
 
-int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, -1 for no button of that name) */
+int hos_hid_button(const char *name, size_t n);   /* (ounce_PlayerInput.cpp: a button's bit, -1 for no button of that name) */
 
 /* ---- the player's state, from the game's patches each time Link is updated */
 
@@ -467,7 +467,7 @@ static void step(long long now) {
     }
 }
 
-/* each controller read (nn_hid.c): the scenario's buttons and sticks added; 1 while a scenario runs (the player's
+/* each controller read (ounce_PlayerInput.cpp): the scenario's buttons and sticks added; 1 while a scenario runs (the player's
    devices then count for nothing) */
 int hos_scenario_input(uint64_t *buttons, int32_t stick[4]) {
     if (nsteps == 0) return 0;

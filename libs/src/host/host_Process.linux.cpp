@@ -11,7 +11,9 @@
 
 namespace host {
 
-void ExitProcess(int code) {
+uint32_t GetProcessId() { return static_cast<uint32_t>(getpid()); }
+
+void AbandonProcess(int code) {
     std::fflush(nullptr);
     _exit(code);
 }
@@ -32,6 +34,11 @@ bool DisableAddressRandomization(char** ppArguments) {
     execv("/proc/self/exe", ppArguments);
     personality(static_cast<unsigned long>(before));   // (not executed again: as it was)
     return false;
+}
+
+bool GetTemporaryFolder(char* pOut, size_t capacity) {
+    const char* pFolder = std::getenv("XDG_RUNTIME_DIR");
+    return std::snprintf(pOut, capacity, "%s", pFolder && pFolder[0] == '/' ? pFolder : "/tmp") < static_cast<int>(capacity);
 }
 
 int GetDataHome(char* pOut, size_t capacity) {

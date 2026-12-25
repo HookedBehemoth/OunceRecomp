@@ -338,7 +338,7 @@ To measure many scenes at once, with the CPU and GPU time split by part and by p
 
 To record, run `ounce run oot --record <name>`. The recording is in `~/.local/share/ounce/<game>/rec/<name>/`: `user/`
 holds a copy of the save folder's `save/`, `temp/` and `cache/` as the game started, and `input.rec` everything the
-game was given that a player decides (format 3, runtime/nn_hid.c):
+game was given that a player decides (format 3, libs/src/ounce/ounce_InputRecording.h):
 
 - the settings of the session (the options file's and `--set`'s, but a run's own such as `shots` or `input.*`) and
   the window's size, in its first line; the window's resizes;
@@ -349,6 +349,9 @@ While recording or replaying, game time steps a fixed 1/<cap> s a frame (`input.
 cap slows the game down instead of taking a larger step, because the real-time step follows the clock, which no replay
 can match. Every input is keyed by the game frame it is read in (the game's clock), not counting the frames of a map
 load, and the game gets one state a frame: a load that takes longer in the replay does not shift the input.
+
+The title and its menus are part of the first map load for the game, so what is pressed there is recorded but not replayed: the
+replay stays at the title. Start the recorded game in a scene (a mod or `fs.overlay` with the scene's `Sequence/` files).
 
 To replay it headless, run `ounce run oot --replay <name> --headless --seconds <n> --exclusive [--set <switch>=1]`.
 The replay takes the recording's settings and window size. Every 60 frames the recording keeps the player camera's

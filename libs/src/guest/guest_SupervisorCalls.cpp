@@ -166,8 +166,7 @@ Result GetThreadCoreMask(engine::SvcOut<int32_t>& core, engine::SvcOut<uint64_t>
 Result SetThreadCoreMask(ThreadHandle thread, int32_t idealCore, uint64_t mask) {
     Thread* pThread = Thread::Find(thread);
     if (!pThread) return Result::InvalidHandle;
-    if ((mask & ~kCoreMask) != 0) return Result::InvalidCoreId;
-    return pThread->SetPlacement(idealCore, mask) ? Result::Success : Result::InvalidCombination;
+    return pThread->SetPlacement(idealCore, mask);
 }
 uint32_t GetCurrentProcessorNumber(engine::SvcAddress address) {
     return static_cast<uint32_t>(Thread::AskCurrentCore(static_cast<ReturnAddress>(address)));

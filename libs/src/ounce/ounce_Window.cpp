@@ -12,11 +12,11 @@
 #include "host/media/host_Window.h"
 #include "ounce/ounce_MediaSettings.h"
 #include "ounce/ounce_SettingKeys.h"
+#include "ounce_InputRecording.h"
 #include "vk_api.h"
 
 extern "C" {
 int rx_start(int window);                    // (ounce_RxBackend.cpp)
-void hos_input_rec_resize(int w, int h);     // (runtime/nn_hid.c: an input recording's window sizes)
 extern float hos_aspect_ratio;               // (runtime/hos_main.c)
 extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
 }
@@ -80,7 +80,7 @@ void SetUpWindow() {
         .resize = renderer_resize,
         .settle =
             [](int width, int height) {
-                hos_input_rec_resize(width, height);
+                if (InputRecording::IsWanted()) GetInputRecording().NoteResize(width, height);
                 game_frame_size(static_cast<uint32_t>(width), static_cast<uint32_t>(height), 0);
             },
         .togglePanel = [] { renderer_overlay_toggle(); },

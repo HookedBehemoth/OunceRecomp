@@ -43,6 +43,19 @@ uint64_t ToMask(const cpu_set_t& set) {
     return mask;
 }
 
+/// The scheduler's times of a thread of this process: on a core, and ready without one
+bool ReadSchedule(uint32_t id, int64_t* pCpuNs, int64_t* pReadyNs) {
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/task/%u/schedstat", id);
+    FILE* pFile = std::fopen(path, "r");
+    if (!pFile) return false;
+    long long cpu = 0, ready = 0;
+    const bool isRead = std::fscanf(pFile, "%lld %lld", &cpu, &ready) == 2;
+    std::fclose(pFile);
+    if (isRead) *pCpuNs = cpu, *pReadyNs = ready;
+    return isRead;
+}
+
 }  // namespace
 
 uint32_t detail::ReadThreadId() { return t_ThreadId = static_cast<uint32_t>(syscall(SYS_gettid)); }
@@ -100,6 +113,8 @@ Thread& Thread::Current() {
 void Thread::Finish() {
     Thread* pSelf = std::exchange(t_pSelf, nullptr);
     if (!pSelf) return;
+    int64_t cpuNs, readyNs;
+    if (ReadSchedule(CurrentThreadId(), &cpuNs, &readyNs)) NoteEnd(pSelf->m_Name, cpuNs, readyNs);
     pSelf->m_Ended.Set();
     pSelf->Release();
 }
@@ -184,7 +199,9 @@ int VisitThreads(void (*visit)(void* pContext, const ThreadUse& use), void* pCon
             continue;
         }
         *pClose = 0;
-        visit(pContext, {static_cast<uint32_t>(id), pOpen + 1, static_cast<int64_t>(static_cast<double>(user + system) * nsPerTick)});
+        int64_t cpuNs = static_cast<int64_t>(static_cast<double>(user + system) * nsPerTick), readyNs = -1;
+        ReadSchedule(static_cast<uint32_t>(id), &cpuNs, &readyNs);
+        visit(pContext, {static_cast<uint32_t>(id), pOpen + 1, cpuNs, readyNs});
         ++count;
     }
     closedir(pTasks);

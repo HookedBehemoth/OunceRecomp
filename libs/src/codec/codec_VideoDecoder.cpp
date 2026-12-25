@@ -57,6 +57,12 @@ void CopyPlane(u8* pTo, int width, int height, const AVFrame& frame, int plane) 
     }
 }
 
+/// A number for %lld, whatever the system's 64-bit type is
+template <typename T>
+long long ToLog(T value) {
+    return static_cast<long long>(value);
+}
+
 void InterleaveChroma(u8* pTo, int width, int height, const AVFrame& frame) {
     for (int y = 0; y < height / 2; ++y) {
         u8* pRow = pTo + static_cast<usize>(y) * static_cast<usize>(width);
@@ -111,7 +117,7 @@ void VideoDecoder::Register(u32 index, const std::shared_ptr<ImagePool>& pPool) 
 void VideoDecoder::Work() {
     m_Mutex.Lock();
     for (;;) {
-        while (!m_IsStopping && (m_Inputs.empty() || m_Outputs.size() >= kDecodeAhead)) m_Changed.Wait(m_Mutex);
+        while (!m_IsStopping && (m_Flushing != 0 || m_Inputs.empty() || m_Outputs.size() >= kDecodeAhead)) m_Changed.Wait(m_Mutex);
         if (m_IsStopping) break;
         Packet pPacket = std::move(m_Inputs.front());
         m_Inputs.pop_front();
@@ -199,7 +205,7 @@ bool VideoDecoder::Submit(const Submission& submission) {
     if (submission.size != 0 && !HasRoom()) return false;
     if (submission.pData && submission.size != 0) {
         if (submission.size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) {
-            host::Log("video: submit of %#lx bytes left out", submission.size);
+            host::Log("video: submit of %#llx bytes left out", ToLog(submission.size));
         } else if (Packet pPacket(av_packet_alloc()); pPacket && av_new_packet(pPacket.get(), static_cast<int>(submission.size)) == 0) {
             std::memcpy(pPacket->data, submission.pData, submission.size);
             pPacket->pts = submission.time;
@@ -212,7 +218,7 @@ bool VideoDecoder::Submit(const Submission& submission) {
     const bool isOfFew = m_SubmitsToLog > 0;
     if (isOfFew) --m_SubmitsToLog;
     if (IsLogged() && (isOfFew || submission.isLast)) {
-        host::Log("video: submit %ld (%lu bytes, pts %ld%s)", m_SubmitCount, submission.size, submission.time, submission.isLast ? ", last" : "");
+        host::Log("video: submit %lld (%lld bytes, pts %lld%s)", ToLog(m_SubmitCount), ToLog(submission.size), ToLog(submission.time), submission.isLast ? ", last" : "");
     }
     FillWaiting();
     Update();
@@ -234,9 +240,10 @@ int VideoDecoder::Acquire(gs::NativeSyncHandle* pOutSync) {
     if (m_Waiting.empty() && !m_Outputs.empty()) {
         Deliver(index);
     } else {
+        pBuffer->isEnd = false;   // (what was in it last)
         *pOutSync = gs::GetVideoFences().Give();
         m_Waiting.push_back({index, *pOutSync});
-        if (IsLogged()) host::Log("video: acquire %ld: buffer %d waits for the next picture", m_AcquireCount, index);
+        if (IsLogged()) host::Log("video: acquire %lld: buffer %d waits for the next picture", ToLog(m_AcquireCount), index);
     }
     Update();
     return index;
@@ -252,17 +259,18 @@ void VideoDecoder::Release(u32 index) {
 void VideoDecoder::Flush(const char* pWhat) {
     const host::ScopedLock lock(m_Mutex);
     if (IsLogged()) {
-        host::Log("video: %s after %ld submits and %ld acquires (%zu queued, %zu submissions left)", pWhat, m_SubmitCount, m_AcquireCount, m_Outputs.size(),
+        host::Log("video: %s after %lld submits and %lld acquires (%zu queued, %zu submissions left)", pWhat, ToLog(m_SubmitCount), ToLog(m_AcquireCount), m_Outputs.size(),
                   m_Inputs.size());
     }
     m_SubmitsToLog = 8;
-    while (m_IsDecoding) m_Changed.Wait(m_Mutex);
     ++m_FlushCount;
-    avcodec_flush_buffers(m_pContext.get());
     m_Inputs.clear();
     m_InputCount = 0;
     m_Outputs.clear();
-    for (Buffer& buffer : m_Buffers) buffer.isEnd = false;
+    ++m_Flushing;
+    while (m_IsDecoding) m_Changed.Wait(m_Mutex);
+    --m_Flushing;
+    avcodec_flush_buffers(m_pContext.get());
     Update();
 }
 
@@ -322,7 +330,7 @@ void VideoDecoder::Update() {
 
 void VideoDecoder::LogDelivery(const Picture& picture, int buffer) const {
     if (picture.isEnd) {
-        host::Log("video: acquire %ld: the end, buffer %d", m_AcquireCount, buffer);
+        host::Log("video: acquire %lld: the end, buffer %d", ToLog(m_AcquireCount), buffer);
         return;
     }
     if (m_AcquireCount > 8 && m_AcquireCount % 300 != 0) return;
@@ -330,8 +338,8 @@ void VideoDecoder::LogDelivery(const Picture& picture, int buffer) const {
     for (int y = 0; y < picture.height; y += 37) {
         for (int x = 0; x < picture.width; x += 41, ++count) sum += picture.nv12.Get()[static_cast<usize>(y) * static_cast<usize>(picture.width) + static_cast<usize>(x)];
     }
-    host::Log("video: acquire %ld: %dx%d pts %ld into buffer %d (mean Y %lu)", m_AcquireCount, picture.width, picture.height, picture.time, buffer,
-              sum / std::max<u64>(count, 1));
+    host::Log("video: acquire %lld: %dx%d pts %lld into buffer %d (mean Y %lld)", ToLog(m_AcquireCount), picture.width, picture.height, ToLog(picture.time), buffer,
+              ToLog(sum / std::max<u64>(count, 1)));
 }
 
 }  // namespace nn::codec::detail

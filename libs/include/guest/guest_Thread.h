@@ -90,8 +90,8 @@ public:
     int SetPriority(int priority);
     int GetPriority() const { return m_Priority; }
     /// CorePlacement::Set
-    bool SetPlacement(int idealCore, uint64_t mask);
-    const CorePlacement& GetPlacement() const { return m_Placement; }
+    KernelResult SetPlacement(int idealCore, uint64_t mask);
+    CorePlacement GetPlacement() const { return m_Placement.load(std::memory_order_relaxed); }
     /// The core the calling thread is told it runs on. OoT's sead thread entry (sead_thread_entry) keeps a one-core thread's
     /// number + 1 in a TLS slot at its start, and 324 call sites read that slot, falling back to asking: so such a thread
     /// asks once. The asks are counted by caller (LogAll)
@@ -127,7 +127,7 @@ private:
     uint64_t m_Id = 0;
     ThreadHandle m_Handle = ThreadHandle::None;
     int m_Priority = 0;
-    CorePlacement m_Placement;
+    std::atomic<CorePlacement> m_Placement{};   ///< (other threads place it while it runs)
     char m_Name[48] = {};
     std::atomic<uint32_t> m_HostThreadId{0};
     host::ThreadRef m_HostThread;

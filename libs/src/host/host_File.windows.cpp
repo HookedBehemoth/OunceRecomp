@@ -32,6 +32,12 @@ PathKind::Type ToType(DWORD attributes) {
     return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ? PathKind::Type::Folder : PathKind::Type::File;
 }
 
+/// False: it was not read-only, or stays so
+bool ClearReadOnly(const wchar_t* pPath) {
+    const DWORD attributes = GetFileAttributesW(pPath);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0 && SetFileAttributesW(pPath, attributes & ~DWORD{FILE_ATTRIBUTE_READONLY});
+}
+
 DWORD ToDisposition(OpenMode mode) {
     if (Has(mode, OpenMode::Exclusive)) return CREATE_NEW;
     if (Has(mode, OpenMode::Create)) return Has(mode, OpenMode::Truncate) ? CREATE_ALWAYS : OPEN_ALWAYS;
@@ -101,9 +107,11 @@ Error File::Flush() {
     return FlushFileBuffers(ToHandle(m_Handle)) || GetLastError() == ERROR_INVALID_HANDLE ? Error::None : GetLastSystemError();
 }
 
-bool File::TryLock() {
+File::Lock File::TryLock() {
     OVERLAPPED at{};
-    return LockFileEx(ToHandle(m_Handle), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD, MAXDWORD, &at) != 0;
+    if (LockFileEx(ToHandle(m_Handle), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD, MAXDWORD, &at)) return Lock::Taken;
+    const DWORD error = GetLastError();
+    return error == ERROR_LOCK_VIOLATION || error == ERROR_IO_PENDING ? Lock::Held : Lock::NotSupported;
 }
 
 void File::ExpectRandomReads() {}   // (a hint only: Windows takes it at the open, FILE_FLAG_RANDOM_ACCESS)
@@ -118,14 +126,18 @@ std::span<const std::byte> File::MapForever() {
     return {static_cast<const std::byte*>(pBytes), static_cast<size_t>(size)};
 }
 
-PathKind GetPathKind(const char* pPath) {
+PathKind GetPathKind(const char* pPath, Error* pError) {
     const WidePath path(pPath);
     const DWORD attributes = path.isValid ? GetFileAttributesW(path.text) : INVALID_FILE_ATTRIBUTES;
+    if (pError) *pError = attributes != INVALID_FILE_ATTRIBUTES ? Error::None : path.isValid ? GetLastSystemError() : Error::NotFound;
     if (attributes == INVALID_FILE_ATTRIBUTES) return {};
     if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) return {ToType(attributes), false};
     // (followed: a link to nothing is nothing, as stat's answer on Linux)
     const ScopedHandle target(CreateFileW(path.text, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
-    if (!target) return {};
+    if (!target) {
+        if (pError) *pError = GetLastSystemError();
+        return {PathKind::Type::None, true};
+    }
     BY_HANDLE_FILE_INFORMATION info;
     return {ToType(GetFileInformationByHandle(target.Get(), &info) ? info.dwFileAttributes : attributes), true};
 }
@@ -140,17 +152,43 @@ Error RemoveFolder(const char* pPath) {
 }
 Error RemoveFile(const char* pPath) {
     const WidePath path(pPath);
-    return path.isValid ? Check(DeleteFileW(path.text)) : Error::NotFound;
+    if (!path.isValid) return Error::NotFound;
+    return Check(DeleteFileW(path.text) || (GetLastError() == ERROR_ACCESS_DENIED && ClearReadOnly(path.text) && DeleteFileW(path.text)));
 }
 Error Rename(const char* pFrom, const char* pTo, Replace replace) {
     const WidePath from(pFrom), to(pTo);
     if (!from.isValid || !to.isValid) return Error::NotFound;
-    return Check(MoveFileExW(from.text, to.text, replace == Replace::Yes ? MOVEFILE_REPLACE_EXISTING : 0));
+    constexpr int kTries = 60;   // (a virus scanner or a sync program holds a file for a moment)
+    constexpr DWORD kPauseMs = 50;
+    for (int i = 1;; ++i) {
+        if (MoveFileExW(from.text, to.text, (replace == Replace::Yes ? MOVEFILE_REPLACE_EXISTING : 0) | MOVEFILE_WRITE_THROUGH)) return Error::None;
+        const DWORD error = GetLastError();
+        if (i == kTries || replace == Replace::No || (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION)) return ToError(error);
+        const DWORD attributes = GetFileAttributesW(to.text);
+        if (attributes != INVALID_FILE_ATTRIBUTES && ToType(attributes) == PathKind::Type::Folder) return Error::Access;
+        if (error != ERROR_ACCESS_DENIED || !ClearReadOnly(to.text)) Sleep(kPauseMs);
+    }
 }
 Error ChangeFolder(const char* pPath) {
     const WidePath path(pPath);
     return path.isValid ? Check(SetCurrentDirectoryW(path.text)) : Error::NotFound;
 }
+Error GetRealPath(const char* pPath, char* pOut, size_t capacity) {
+    const WidePath path(pPath);
+    if (!path.isValid) return Error::NotFound;
+    const ScopedHandle file(CreateFileW(path.text, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    if (!file) return GetLastSystemError();
+    wchar_t full[kPathMax];
+    const DWORD length = GetFinalPathNameByHandleW(file.Get(), full, static_cast<DWORD>(kPathMax), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (length == 0) return GetLastSystemError();
+    if (length >= kPathMax) return Error::Invalid;
+    // (it comes with the prefix \\?\ or \\?\UNC\ : WidePath puts it back where it is needed)
+    const bool isShare = std::wcsncmp(full, L"\\\\?\\UNC\\", 8) == 0;
+    if (isShare) full[6] = L'\\';
+    const wchar_t* pText = isShare ? full + 6 : std::wcsncmp(full, L"\\\\?\\", 4) == 0 ? full + 4 : full;
+    return ToNarrow(pText, pOut, capacity) != 0 ? Error::None : Error::Invalid;
+}
+Error FlushFolder(const char*) { return Error::None; }   // (MOVEFILE_WRITE_THROUGH, and NTFS keeps the order of its own changes)
 
 struct Folder::State {
     HANDLE search;
@@ -197,6 +235,8 @@ bool Folder::Next(FolderEntry* pOut) {
                             (found.dwReserved0 == IO_REPARSE_TAG_SYMLINK || found.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
         return true;
     }
+    const DWORD error = GetLastError();
+    if (error != ERROR_NO_MORE_FILES) m_Error = ToError(error);
     return false;
 }
 

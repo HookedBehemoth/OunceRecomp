@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <bit>
 #include <cstdint>
+
+#include "guest/guest_KernelResult.h"
 
 namespace guest {
 
@@ -25,16 +28,24 @@ public:
     /// A new thread's: its ideal core alone, or the default one
     explicit constexpr CorePlacement(int idealCore) { Set(idealCore, idealCore >= 0 ? uint64_t{1} << idealCore : 0); }
 
-    /// False, and nothing changes: no core or one the program may not use, or an ideal core that the mask leaves out
-    constexpr bool Set(int idealCore, uint64_t mask) {
-        if (idealCore == kSameIdealCore) idealCore = m_IdealCore;
-        if (idealCore == kDefaultIdealCore) idealCore = kDefaultCore, mask = uint64_t{1} << kDefaultCore;
-        if (mask == 0 || (mask & ~kCoreMask) != 0 || idealCore < kNoIdealCore || (idealCore >= 0 && !Has(mask, idealCore))) return false;
-        m_IdealCore = idealCore, m_Mask = mask;
+    /// svcSetThreadCoreMask, its checks in the kernel's order. Nothing changes when it is refused: a core that the program may
+    /// not use, no core at all, or an ideal core outside the mask (for kSameIdealCore also when there is none)
+    constexpr KernelResult Set(int idealCore, uint64_t mask) {
+        if (idealCore == kDefaultIdealCore) {
+            idealCore = kDefaultCore, mask = uint64_t{1} << kDefaultCore;   // (whatever mask was given)
+        } else {
+            if ((mask & ~kCoreMask) != 0) return KernelResult::InvalidCoreId;
+            if (mask == 0) return KernelResult::InvalidCombination;
+            if (idealCore < kSameIdealCore || idealCore >= 64) return KernelResult::InvalidCoreId;
+            const bool isNone = idealCore == kNoIdealCore;
+            if (idealCore == kSameIdealCore) idealCore = m_IdealCore;
+            if (!isNone && (idealCore < 0 || !Has(mask, idealCore))) return KernelResult::InvalidCombination;
+        }
+        m_IdealCore = static_cast<int8_t>(idealCore), m_Mask = static_cast<uint8_t>(mask);
         // (the kernel's scheduler moves a thread of several cores about: this one is told one core until it is placed anew)
-        if (idealCore >= 0) m_Core = idealCore;
-        else if (!Has(mask, m_Core)) m_Core = std::countr_zero(mask);
-        return true;
+        if (idealCore >= 0) m_Core = m_IdealCore;
+        else if (!Has(mask, m_Core)) m_Core = static_cast<int8_t>(std::countr_zero(mask));
+        return KernelResult::Success;
     }
     /// -1: none
     constexpr int GetIdealCore() const { return m_IdealCore; }
@@ -45,12 +56,16 @@ public:
 private:
     static constexpr bool Has(uint64_t mask, int core) { return (mask >> core & 1) != 0; }
 
-    int m_IdealCore = kDefaultCore;
-    uint64_t m_Mask = uint64_t{1} << kDefaultCore;
-    int m_Core = kDefaultCore;
+    // (one word without padding: another thread places it with a single exchange)
+    int8_t m_IdealCore = kDefaultCore, m_Core = kDefaultCore;
+    uint8_t m_Mask = 1 << kDefaultCore;
+    [[maybe_unused]] uint8_t m_Reserved = 0;
+    static_assert(kCoreCount <= 8);
 };
+static_assert(std::atomic<CorePlacement>::is_always_lock_free);
 
-/// The calling thread's, as it last set it itself; a thread of the PC's: none, core 0
-extern constinit thread_local CorePlacement t_CorePlacement;
+/// The calling thread's, which any thread may change; a thread of the PC's: the default one
+extern constinit thread_local const std::atomic<CorePlacement>* t_pCorePlacement;
+inline int GetCurrentCore() { return t_pCorePlacement->load(std::memory_order_relaxed).GetCore(); }
 
 }  // namespace guest

@@ -4,8 +4,8 @@
    (<mods>/contents/<title id>/<name>/romfs): any folder holding a romfs or exefs folder is a mod. Folders whose names
    start with '-' or '_' are left out (off). When two mods have the same file, the one whose path sorts last wins (name
    them 01-..., 02-... to order them).
-   Every mod file is indexed once at the start (no disk lookups per open); nn_fs.c asks hos_mods_romfs for each rom:
-   path and lists a folder's mod-only entries with the game's own (hos_mods_dir_extras). fs.overlay (nn_fs.c) is
+   Every mod file is indexed once at the start (no disk lookups per open); nn::fs asks hos_mods_romfs for each rom:
+   path and lists a folder's mod-only entries with the game's own (hos_mods_dir_extras). fs.overlay (nn::fs) is
    looked at after this, so a test overlay wins over mods.
    exefs patches (.pchtxt, .ips) are not applied: the code is compiled ahead of time from the original instructions, and
    the game folder has no module map (image.json) to place data patches with. A mod's exefs folder is logged as left out.
@@ -168,7 +168,7 @@ void hos_mods_init(const char *image_path) {
     hos_log("mods: %d mods from %s: %zu RomFS entries", nmods, root, table_n);
 }
 
-/* nn_fs.c: the mod file for a RomFS path ("UI/x.zs", no mount, no leading slash), or 0 */
+/* nn::fs: the mod file for a RomFS path ("UI/x.zs", no mount, no leading slash), or 0 */
 int hos_mods_romfs(const char *rel, char *out, size_t cap) {
     char key[OS_PATH_MAX];
     snprintf(key, sizeof key, "%s", rel);
@@ -193,7 +193,7 @@ int hos_mods_has(const char *prefix, const char *suffix) {
     return 0;
 }
 
-/* nn_fs.c, listing a RomFS folder: fn(arg, name, is_dir, size) for each mod entry directly in it that the game's own
+/* nn::fs, listing a RomFS folder: fn(arg, name, is_dir, size) for each mod entry directly in it that the game's own
    folder (base_dir, a host path; may not exist) does not have. Returns how many. */
 int hos_mods_dir_extras(const char *rel, const char *base_dir, void (*fn)(void *, const char *, int, uint64_t),
                         void *arg) {

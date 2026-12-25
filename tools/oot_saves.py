@@ -199,6 +199,19 @@ def pending_commit(save):
     return None
 
 
+def staging_folders(save):
+    """OunceRecomp's own folders beside the save folder itself, and beside a link to it, those that are there"""
+    places = [os.path.realpath(save) + ".staging", os.path.abspath(save) + ".staging"]
+    return [p for i, p in enumerate(places) if os.path.isdir(p) and p not in places[:i]]
+
+
+def unfinished_commit(save):
+    """OunceRecomp writes a save to <save folder>.staging/<n>/ first and moves it over after: where a `commit` is left there,
+    the game's next start finishes that save."""
+    return next((staging for staging in staging_folders(save) for n in subdirs(staging)
+                 if n.isdigit() and os.path.exists(os.path.join(staging, n, "commit"))), None)
+
+
 def process_names():
     """{process name: what it belongs to} for every program in the tables."""
     names = collections.OrderedDict()
@@ -258,6 +271,8 @@ def show(title, folder, found):
             print("      " + line)
         if pending_commit(found[k]):
             print("      (a save is still waiting in %s: start and quit NX2navi before copying)" % pending_commit(found[k]))
+        if unfinished_commit(found[k]):
+            print("      (a save is still waiting in %s: start and quit OunceRecomp before copying)" % unfinished_commit(found[k]))
 
 
 def list_all(args):
@@ -331,6 +346,9 @@ def copy_saves(src, dst, backup, keep_settings, dry_run):
         return
     os.makedirs(os.path.dirname(backup), exist_ok=True)
     shutil.copytree(dst, backup)
+    # (what OunceRecomp has not finished there belongs to the save that is replaced; a folder of the emulators' never has one)
+    for i, staging in enumerate(staging_folders(dst)):
+        shutil.move(staging, backup + ".staging" + (".%d" % (i + 1) if i else ""))
     for s in slots(dst):
         shutil.rmtree(os.path.join(dst, s))
     for s in names:   # (links were refused above; copied as links, never followed, all the same)
@@ -365,6 +383,10 @@ def run(args):
     if os.path.realpath(src) == os.path.realpath(dst):
         raise Fail("%s is both the source and the target" % src)
     if not args.force:
+        staging = unfinished_commit(hs_path)
+        if staging:
+            raise Fail("OunceRecomp still has a save waiting in %s, which its next start moves into %s: start OunceRecomp and "
+                       "quit it from the game, then copy (or pass --force)" % (staging, hs_path))
         tx = pending_commit(em_path)
         if tx:
             raise Fail("NX2navi still has a save waiting in %s, which it loads instead of %s: start NX2navi and quit "
@@ -397,7 +419,7 @@ def main(argv=None):
     p.add_argument("--keep-settings", action="store_true", help="leave the target's option.sav (the game's settings) alone")
     p.add_argument("--dry-run", action="store_true", help="say what would happen and change nothing")
     p.add_argument("--force", action="store_true",
-                   help="copy even if a game seems to be running, or NX2navi has a save waiting")
+                   help="copy even if a game seems to be running, or NX2navi or OunceRecomp has a save waiting")
     args = p.parse_args(argv)
     if args.command in ("to-lichii", "to-ounce"):
         if args.name:

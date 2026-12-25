@@ -250,7 +250,7 @@ extern "C" {
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
     S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")
 
-/* the controls (runtime/nn_hid.c): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
+/* the controls (ounce_Controls.h): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
    default) and its two keys (<code>,<code>; "" the default), the keys of the sticks after them */
 #define OUNCE_SETTINGS_CONTROLS(I, S)                                                                                          \
     I(PAD_A, "pad_a", USER, -2, -2, 31, "") I(PAD_B, "pad_b", USER, -2, -2, 31, "") I(PAD_X, "pad_x", USER, -2, -2, 31, "")   \

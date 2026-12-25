@@ -16,8 +16,10 @@
 
 namespace host {
 
+uint32_t GetProcessId() { return static_cast<uint32_t>(GetCurrentProcessId()); }
+
 // (no DLL detach either: the Vulkan driver's threads would be waited for)
-void ExitProcess(int code) {
+void AbandonProcess(int code) {
     std::fflush(nullptr);
     TerminateProcess(GetCurrentProcess(), static_cast<UINT>(code));
     for (;;) {}
@@ -48,6 +50,12 @@ char** GetArguments(int* pCount, char** ppArguments) {
 }
 
 bool DisableAddressRandomization(char** /*ppArguments*/) { return false; }
+
+bool GetTemporaryFolder(char* pOut, size_t capacity) {
+    wchar_t path[MAX_PATH + 2];
+    const DWORD length = GetTempPathW(MAX_PATH + 2, path);
+    return length != 0 && length < MAX_PATH + 2 && ToNarrow(path, pOut, capacity) != 0;
+}
 
 int GetDataHome(char* pOut, size_t capacity) {
     if (capacity == 0) return 0;

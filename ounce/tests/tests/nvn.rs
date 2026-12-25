@@ -1,4 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -58,14 +58,6 @@ fn deswizzle() {
     run(&mut clean(&exe));
 }
 
-/// A file read into an uploaded pool's storage opens it and uploads what was read (libs/tests/test_memory_pool.cpp has the pools).
-#[test]
-fn pool_file_read() {
-    let s = read("runtime/nn_fs.c");
-    let at = find(&s, "os_file_read_at(fh->f, GP(buf)");
-    assert!(find(&s, "nvn_pool_file_read(buf, size, 0)") < at && at < find(&s, "nvn_pool_file_read(buf, size, 1)"));
-}
-
 /// The native NVN layer checks guest ranges (nvn_native.c and hos.h's real functions): a range in the null page or one that
 /// wraps is refused; ReadTexels / WriteTexels' extent covers every row and image, and strides that wrap give 0.
 #[test]
@@ -107,18 +99,6 @@ fn rt_pool_minimum() {
     let t = Tmp::new("rt-pool-minimum");
     let exe = build(&t, &cc(), "fixture.c", &fixture("rt_pool_minimum_test.c").replace("@BODY@", &body), &["-std=c11", "-O2"], &[]);
     run(&mut clean(&exe));
-}
-
-/// nn::fs reads and writes take guest buffers only, GetFileSize answers 0 for a handle with no size
-#[test]
-fn guest_buffers_checked() {
-    let fs = read("runtime/nn_fs.c");
-    assert!(block(&fs, "static uint64_t read_at(").contains("if (!hos_guest_range(buf, size)) return 0;"),
-            "read_at writes into a buffer it did not check");
-    assert!(block(&fs, "HLE(_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE)").contains("hos_guest_range(ARG(2), ARG(3))"),
-            "WriteFile reads a buffer it did not check");
-    assert!(block(&fs, "HLE(_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE)").contains("sz > 0 ? (uint64_t)sz : 0"),
-            "GetFileSize can answer with the host stack's bytes");
 }
 
 /// The memcpy, memmove and memset replacements (nn_libc.c's PATCH_FUNC_SYM, with patch.h as it is) copy/move/set

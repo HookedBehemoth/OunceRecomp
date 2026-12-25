@@ -10,12 +10,15 @@ endif
 
 host_sources = files(
   'host_Crash.cpp',
+  'host_Error.cpp',
   'host_Futex.cpp',
   'host_GamePath.cpp',
   'host_Log.cpp',
   'host_LogApi.cpp',
   'host_Mutex.cpp',
+  'host_Notice.cpp',
   'host_OsApi.cpp',
+  'host_Process.cpp',
   'host_Settings.cpp',
   'host_Thread.cpp',
   'media/host_Gamepads.cpp',

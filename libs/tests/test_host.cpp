@@ -250,6 +250,39 @@ void TestSleep() {   // (100 us: at least that, and the median well under a mill
     CHECK(took[25] < 600000);
 }
 
+/// Threads that share one core wait for it, and what they used stays after their end; a sleeping one does not wait
+void TestThreadUse() {
+    static constexpr int64_t kWorkNs = 40000000;
+    static uint64_t s_Core = 0;
+    s_Core = GetProcessAffinity();
+    s_Core &= ~s_Core + 1;
+    ThreadRef workers[4];
+    for (ThreadRef& worker : workers) {
+        worker = ThreadRef::Start(
+            [](void*) {
+                Thread::Current().SetAffinity(s_Core);
+                while (CurrentThreadCpuNs() < kWorkNs) {}
+            },
+            nullptr, 0, "use worker 3");
+    }
+    ThreadRef sleeper = ThreadRef::Start([](void*) { SleepNs(kWorkNs); }, nullptr, 0, "use sleeper");
+    for (ThreadRef& worker : workers) worker->Join();
+    sleeper->Join();
+    struct Use {
+        const char* pName;
+        int64_t cpuNs = 0, readyNs = 0;
+    } worked{"use worker"}, slept{"use sleeper"};
+    const auto add = [](void* pContext, const ThreadUse& found) {
+        Use& wanted = *static_cast<Use*>(pContext);
+        if (std::strcmp(found.pName, wanted.pName) == 0) wanted.cpuNs += found.cpuNs, wanted.readyNs += found.readyNs;
+    };
+    VisitEndedThreads(add, &worked), VisitEndedThreads(add, &slept);
+    CHECK(worked.cpuNs >= 4 * kWorkNs);
+#ifndef _WIN32
+    CHECK(worked.readyNs > 2 * kWorkNs && slept.readyNs < worked.readyNs);   // (each waits for the three others)
+#endif
+}
+
 void TestThread() {
     Thread& self = Thread::Current();
     CHECK(&self == &Thread::Current() && self.GetId() == CurrentThreadId() && CurrentThreadId() != 0);
@@ -265,6 +298,8 @@ void TestThread() {
         if (use.id == CurrentThreadId()) *static_cast<bool*>(pContext) = use.pName[0] != 0 && use.cpuNs > 0;
     };
     CHECK(VisitThreads(visit, &hasSelf) >= 1 && hasSelf);
+    CHECK(GetGroupNameLength("Worker_12") == 6 && GetGroupNameLength("A1b") == 3 && GetGroupNameLength("7") == 0);
+    TestThreadUse();
 
     // One that ends itself, through a reference that outlives it
     static uint32_t s_Id = 0;
@@ -357,7 +392,7 @@ void TestFile() {
     {
         Result<File> file = File::Open(b, OpenMode::Read);
         Result<File> other = File::Open(b, OpenMode::Read);
-        CHECK(file && other && file->TryLock() && !other->TryLock());
+        CHECK(file && other && file->TryLock() == host::File::Lock::Taken && other->TryLock() == host::File::Lock::Held);
         CHECK(file->MapForever().size() == 3);
     }
     {

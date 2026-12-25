@@ -9,7 +9,9 @@ namespace nn::gs {
 /// A sync is reached unless it is a fence of VideoFences' that is not: nothing else is asynchronous for the game here
 struct NativeSyncHandle {
     u64 value;
+    u64 reserved;   ///< 0
 };
+static_assert(sizeof(NativeSyncHandle) == 0x10);
 
 /// Never blocks, not even on a fence: one that a decoder without input gave is never reached
 GUEST_ANSWER_SDK(0, "every sync but a video fence is reached, and nobody would reach that one") u32 WaitNativeSync(const NativeSyncHandle& sync);

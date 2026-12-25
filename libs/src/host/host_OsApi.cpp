@@ -51,7 +51,8 @@ C* ToHandle(host::Result<T> result, int* pError) {
 
 static_assert(OS_EFAIL == ToC(host::Error::Failed) && OS_ENOENT == ToC(host::Error::NotFound) && OS_EEXIST == ToC(host::Error::Exists) &&
               OS_EACCES == ToC(host::Error::Access) && OS_ENOMEM == ToC(host::Error::NoMemory) && OS_ETIMEDOUT == ToC(host::Error::TimedOut) &&
-              OS_ENOTEMPTY == ToC(host::Error::NotEmpty) && OS_EINVAL == ToC(host::Error::Invalid));
+              OS_ENOTEMPTY == ToC(host::Error::NotEmpty) && OS_EINVAL == ToC(host::Error::Invalid) && OS_ENOSPC == ToC(host::Error::NoSpace) &&
+              OS_ELOSTLINK == ToC(host::Error::LostLink));
 static_assert(OS_FOREVER == host::kForever && OS_PATH_MAX == host::kPathMax);
 static_assert(OS_READ == static_cast<int>(host::OpenMode::Read) && OS_WRITE == static_cast<int>(host::OpenMode::Write) &&
               OS_CREATE == static_cast<int>(host::OpenMode::Create) && OS_EXCL == static_cast<int>(host::OpenMode::Exclusive) &&
@@ -229,7 +230,7 @@ int64_t os_file_size(os_file* f) { return ToHost(f)->GetSize(); }
 int os_file_resize(os_file* f, uint64_t size) { return ToC(ToHost(f)->Resize(size)); }
 int os_file_flush(os_file* f) { return ToC(ToHost(f)->Flush()); }
 void os_file_close(os_file* f) { delete ToHost(f); }
-bool os_file_trylock(os_file* f) { return ToHost(f)->TryLock(); }
+bool os_file_trylock(os_file* f) { return ToHost(f)->TryLock() != host::File::Lock::Held; }
 void os_file_random(os_file* f) { ToHost(f)->ExpectRandomReads(); }
 const void* os_file_map_read(os_file* f, size_t* size) {
     const std::span<const std::byte> bytes = ToHost(f)->MapForever();
