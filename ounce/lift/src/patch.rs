@@ -1,4 +1,4 @@
-//! The host's patch declarations, read from its C source (runtime/patch.h says how each is written): a token scanner of
+//! The host's patch declarations, read from its C and C++ source (runtime/patch.h says how each is written): a token scanner of
 //! a fixed grammar (comments, literals, line continuations, nested parentheses; no C parser), the declarations' grammar
 //! and cross-checks, each error with file:line exactly as the Python side words it; the rows they make (probes.Value,
 //! probes.At) resolved to their functions over the plan with the lift's checks (probes.resolve, errors); the HLE'd
@@ -139,7 +139,18 @@ pub fn tokens(text: &str, path: &str) -> Res<Vec<Tok>> {
             bol = false;
             continue;
         }
-        if c == '"' || c == '\'' {
+        // (a C++ raw string, R"<delimiter>(...)<delimiter>", the encoding's prefix before it or none)
+        if let Some(k) = ["R\"", "LR\"", "uR\"", "UR\"", "u8R\""].iter().find(|q| starts(&t, i, q)).map(|q| i + q.len()) {
+            let open = (k..n.min(k + 17)).find(|&k| t[k] == '(');
+            let end = open.and_then(|o| {
+                let close: String = std::iter::once(')').chain(t[k..o].iter().copied()).chain(['"']).collect();
+                find(&t, o + 1, &close).map(|e| e + close.chars().count())
+            });
+            let Some(end) = end else { return fail(&Where(path.into(), start), "a raw string that does not end") };
+            line += t[i..end].iter().filter(|&&c| c == '\n').count() as u32;
+            out.push(Tok { kind: TK::Str, text: t[i..end].iter().collect(), line: start });
+            i = end;
+        } else if c == '"' || c == '\'' {
             let mut j = i + 1;
             loop {
                 if j >= n || t[j] == '\n' {
@@ -165,7 +176,9 @@ pub fn tokens(text: &str, path: &str) -> Res<Vec<Tok>> {
             i = j;
         } else if c.is_ascii_digit() || (c == '.' && i + 1 < n && t[i + 1].is_ascii_digit()) {
             let mut j = i;
-            while j < n && (t[j].is_ascii_alphanumeric() || t[j] == '.' || t[j] == '_' || ((t[j] == '+' || t[j] == '-') && matches!(t[j - 1], 'e' | 'E' | 'p' | 'P'))) {
+            // (a digit separator, 1'000, is the number's)
+            let digit = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            while j < n && (digit(t[j]) || t[j] == '.' || (t[j] == '\'' && t.get(j + 1).is_some_and(|&c| digit(c))) || ((t[j] == '+' || t[j] == '-') && matches!(t[j - 1], 'e' | 'E' | 'p' | 'P'))) {
                 j += 1;
             }
             out.push(Tok { kind: TK::Num, text: t[i..j].iter().collect(), line: start });
@@ -205,10 +218,23 @@ fn words(s: &str) -> Vec<String> {
     w
 }
 
+/// whether the brace at `at` opens a C++ namespace or an extern "C" block: what stands in one stands at file scope
+fn opens_a_scope(toks: &[Tok], at: usize) -> bool {
+    let before = &toks[..at];
+    if let [.., e, c] = before {
+        if e.text == "extern" && c.kind == TK::Str {
+            return true;
+        }
+    }
+    let name = before.iter().rev().take_while(|t| (t.kind == TK::Id && t.text != "namespace") || t.text == ":").count();
+    before.len() > name && before[before.len() - name - 1].text == "namespace"
+}
+
 /// patch_scan.declarations: one file's
 pub fn declarations(text: &str, path: &str) -> Res<Vec<Decl>> {
     let toks = tokens(text, path)?;
     let (mut out, mut depth, mut cond) = (Vec::new(), 0i64, Vec::<u32>::new());
+    let mut scopes: Vec<i64> = Vec::new(); // (the depths at which the open namespaces and extern "C" blocks end)
     let mut i = 0;
     while i < toks.len() {
         let tk = &toks[i];
@@ -231,11 +257,15 @@ pub fn declarations(text: &str, path: &str) -> Res<Vec<Decl>> {
                 continue;
             }
             TK::P => {
-                depth += match tk.text.as_str() {
-                    "{" => 1,
-                    "}" => -1,
-                    _ => 0,
-                };
+                match tk.text.as_str() {
+                    "{" if opens_a_scope(&toks, i) => scopes.push(depth),
+                    "{" => depth += 1,
+                    "}" if scopes.last() == Some(&depth) => {
+                        scopes.pop();
+                    }
+                    "}" => depth -= 1,
+                    _ => {}
+                }
                 i += 1;
                 continue;
             }
@@ -1166,7 +1196,9 @@ pub struct PatchSet {
 /// row is a virtual function of a game class (GUEST_VIRTUAL), labelled <vtable>+0x<slot> at the address of the vtable its
 /// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
 /// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
-/// slot with (named and checked as a guest_call's). Columns: kind, label, address, result, registers, stack, symbol,
+/// slot with (named and checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) is an HLE of the symbol its label starts
+/// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) a PATCH_ANSWER, each with sdk(...) and clobbers after a space
+/// when declared; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
 /// signature, declared
 pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut out: Vec<GuestFnDecl> = Vec::new();
@@ -1174,6 +1206,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut virtuals: Vec<(GuestFnDecl, u64)> = Vec::new();
     let mut holds: Vec<(GuestFnDecl, u64, String)> = Vec::new();
     let mut names: Vec<(String, u64, Where)> = Vec::new();
+    let (mut hle, mut answers, mut svcs) = (Vec::new(), Vec::new(), Vec::new());
     let mut header = false;
     for (i, line) in text.lines().enumerate() {
         let at = Where(rel.to_string(), i as u32 + 1);
@@ -1188,7 +1221,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             header = true;
             continue;
         }
-        const ROWS: [&str; 9] = ["guest_call", "replace", "hook", "wrap", "virtual", "virtual_default", "virtual_is", "name", "code"];
+        const ROWS: [&str; 12] = ["guest_call", "replace", "hook", "wrap", "virtual", "virtual_default", "virtual_is", "name", "code", "sdk", "answer", "svc"];
         if c.len() != 9 || !ROWS.contains(&c[0]) {
             return fail(&at, format!("a row of 9 columns of the kind {}, not {line:?}", ROWS.join(", ")));
         }
@@ -1198,6 +1231,38 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             continue;
         }
         let (label, at) = (c[1], Where(format!("{rel} ({})", c[8]), i as u32 + 1));
+        if c[0] == "sdk" || c[0] == "answer" {
+            let mut w = label.split(' ');
+            let first = w.next().unwrap();
+            let (symbol, value) = first.split_once('=').map_or((first, None), |(s, v)| (s, py_int(v)));
+            let (mut sdk, mut clobbers) = (SdkRange::ANY, None);
+            for x in w {
+                match (x, sdk_range(&tokens(x, rel)?, &at)) {
+                    (_, Some(r)) => sdk = r?,
+                    ("clobbers", _) => clobbers = Some(String::new()),
+                    _ => return fail(&at, format!("{label}: a symbol, then sdk(...) and clobbers")),
+                }
+            }
+            let symbol = symbol.to_string();
+            match (c[0], value) {
+                ("sdk", None) => hle.push(Replaced { kind: "HLE", at, symbol, reads: Vec::new(), clobbers, sdk }),
+                ("answer", Some(value)) => answers.push(Answer { at, symbol, value, sdk }),
+                _ => return fail(&at, format!("{label}: an answer row's label is <symbol>=0x<value>, an sdk row's a symbol")),
+            }
+            continue;
+        }
+        if c[0] == "svc" {
+            // (its registers: x0 up to the last one it reads; its results: x0 up)
+            let number = label.strip_prefix("0x").and_then(|n| u32::from_str_radix(n, 16).ok());
+            let last = |r: &str| r[1..].parse::<u32>().ok().filter(|&n| n < 8 && (r.starts_with('x') || r.starts_with('w'))).map(|n| n + 1);
+            let results = if c[3] == "none" { Some(0) } else { last(c[3].rsplit('_').next().unwrap()) };
+            let inputs = c[4].split(',').filter(|r| *r != "-").try_fold(0, |m, r| last(r).map(|n| m.max(n)));
+            let (Some(number), Some(inputs), Some(results)) = (number, inputs, results) else {
+                return fail(&at, format!("svc {label}: {} -> {}: registers x0 to x7", c[4], c[3]));
+            };
+            svcs.push(Svc { at, number, name: c[6].to_string(), inputs, results });
+            continue;
+        }
         if label.len() == 10 && label.starts_with("f_") && label[2..].chars().all(|ch| ch.is_ascii_hexdigit()) {
             return fail(&at, format!("GUEST_CALL({label}): label the function in the label file; the call names it f_<label>"));
         }
@@ -1291,7 +1356,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
         slot_holds.push((g, slot, n.1));
     }
     let names = names.into_iter().map(|(l, a, at)| (format!("f_{l}"), a, at)).collect();
-    Ok(BoundaryRows { calls: out, patches, virtuals, slot_holds, names })
+    Ok(BoundaryRows { calls: out, patches, virtuals, slot_holds, names, hle, answers, svcs })
 }
 
 /// the inventory's rows as the lift reads them: the calls (and the defaults a devirtualized virtual function compares its
@@ -1304,6 +1369,23 @@ pub struct BoundaryRows {
     pub slot_holds: Vec<(GuestFnDecl, u64, u64)>,
     /// (f_<label>, its address, where): the functions the module names, unchecked
     pub names: Vec<(String, u64, Where)>,
+    /// the SDK's functions the module replaces and answers, the supervisor calls it answers
+    pub hle: Vec<Replaced>,
+    pub answers: Vec<Answer>,
+    pub svcs: Vec<Svc>,
+}
+
+/// one answer a supervisor call
+fn add_svc(svcs: &mut BTreeMap<u32, Svc>, s: Svc) -> Res<()> {
+    if let Some(o) = svcs.get(&s.number) {
+        return fail(&s.at, format!("svc 0x{:02X} declared again (the first at {}:{})", s.number, o.at.0, o.at.1));
+    }
+    svcs.insert(s.number, s);
+    Ok(())
+}
+
+fn is_header(rel: &str) -> bool {
+    rel.ends_with(".h") || rel.ends_with(".hpp")
 }
 
 /// patch_scan.scan_texts: [(file name, text)]
@@ -1319,7 +1401,12 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     // (every file tokenised, one without a declaration too: a malformed one is reported, not skipped)
     for (rel, text) in texts {
         if rel.ends_with(".tsv") {
-            let BoundaryRows { calls, patches, virtuals, slot_holds: holds, names } = boundary_rows(text, rel)?;
+            let BoundaryRows { calls, patches, virtuals, slot_holds: holds, names, hle, answers: constant, svcs: calls_of_svc } = boundary_rows(text, rel)?;
+            replaced.extend(hle);
+            answers.extend(constant);
+            for s in calls_of_svc {
+                add_svc(&mut svcs, s)?;
+            }
             virtual_slots.extend(virtuals);
             slot_holds.extend(holds);
             for (name, addr, at) in names {
@@ -1340,11 +1427,11 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         for d in declarations(text, rel)? {
             // (the image header's kinds in one header, the others in source files: a header's records would recur)
             if HEADER_KINDS.contains(&d.kind) {
-                if !rel.ends_with(".h") || header.is_some_and(|h| h != rel) {
+                if !is_header(rel) || header.is_some_and(|h| h != rel) {
                     return fail(&d.at, format!("{} stands in the game's one image header (game.toml image_symbols){}", d.kind, header.map_or(String::new(), |h| format!(", {h}"))));
                 }
                 header = Some(rel);
-            } else if rel.ends_with(".h") {
+            } else if is_header(rel) {
                 return fail(&d.at, format!("{} in a header: its record would be in every file that includes it", d.kind));
             }
             match d.kind {
@@ -1403,13 +1490,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                     }
                     redirects.push(r);
                 }
-                "SVC" => {
-                    let s = Svc::new(&d)?;
-                    if let Some(o) = svcs.get(&s.number) {
-                        return fail(&s.at, format!("svc 0x{:02X} declared again (the first at {}:{})", s.number, o.at.0, o.at.1));
-                    }
-                    svcs.insert(s.number, s);
-                }
+                "SVC" => add_svc(&mut svcs, Svc::new(&d)?)?,
                 _ => replaced.push(Replaced::new(&d)?),
             }
         }
@@ -2086,6 +2167,24 @@ mod tests {
     }
 
     #[test]
+    fn a_cpp_file_is_read() {
+        // (digit separators, raw strings, namespaces and extern "C" blocks; a class and a function are no file scope)
+        let ps = scan_texts(&[(
+            "t.cpp".into(),
+            "constexpr int kA = 1'000'000, kB = 0xFF'FF;\nconst char* kText = R\"x(HLE(no) \"{\n)\" )x\";\nnamespace a::b {\nstruct S { int v{1}; };\n\
+             namespace {\nHLE(f) { if (kA) { } }\n}  // namespace\nextern \"C\" {\nHLE(g) { }\n}\n}\nPATCH_ANSWER(h, 1, \"why\");"
+                .into(),
+        )])
+        .unwrap();
+        assert_eq!(ps.hle_symbols().into_iter().collect::<Vec<_>>(), vec!["f", "g", "h"]);
+        assert_eq!((ps.hle["f"].at.1, ps.answers["h"].at.1), (7, 13));
+        assert!(err("namespace a { struct S { HLE(f) }; }").contains("stand at file scope"));
+        assert!(err("namespace a { }\nvoid f() { HLE(g) }").contains("stand at file scope"));
+        assert!(err("auto s = R\"(x\";").contains("a raw string that does not end"));
+        assert!(scan_texts(&[("a.hpp".into(), "HLE(f) { }".into())]).unwrap_err().contains("in a header"));
+    }
+
+    #[test]
     fn directives_after_a_comment() {
         // (a comment is one space (C's phase 3): a # after one that began a line starts a directive, after one that
         // follows a token on its line not, its newlines notwithstanding; as cpp)
@@ -2147,6 +2246,39 @@ mod tests {
             let err = scan_texts(&[("t.c".into(), text.into())]).unwrap_err();
             assert!(err.contains(msg), "{text}: {err}");
         }
+    }
+
+    #[test]
+    fn the_boundarys_sdk_functions_and_supervisor_calls() {
+        let h = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n";
+        let inv = |rows: &str| ("b.tsv".to_string(), format!("{h}{rows}"));
+        let text = "sdk\t_ZN2nn2oe3GetEv\t0x00000000\tw0\t-\t0\tnn::oe::Get\tint()\tlibs/include/nn/oe.h:3\n\
+                    sdk\t_ZN2nn2oe3SetEv sdk(19,20) clobbers\t0x00000000\tnone\tx0\t0\tnn::oe::Set\tvoid(void *)\tlibs/include/nn/oe.h:4\n\
+                    answer\t_ZN2nn2oe2IsEv=0x1 sdk(22)\t0x00000000\tw0\t-\t0\tnn::oe::Is\tbool()\tlibs/include/nn/oe.h:5\n\
+                    svc\t0x0E\t0x00000000\tx0_x2\tw2\t0\tguest::GetThreadCoreMask\tunsigned int()\tlibs/include/guest/svc.h:6\n\
+                    svc\t0x2A\t0x00000000\tnone\t-\t0\tguest::Flush\tvoid()\tlibs/include/guest/svc.h:7\n";
+        let mut ps = scan_texts(&[inv(text)]).unwrap();
+        // (the same facts as the declarations in a source give)
+        let c = "HLE(_ZN2nn2oe3GetEv) {}\nHLE(_ZN2nn2oe3SetEv, sdk(19, 20), clobbers(\"why\")) {}\nPATCH_ANSWER(_ZN2nn2oe2IsEv, 1, \"why\", sdk(22));\n\
+                 SVC(0x0E, GetThreadCoreMask, 3, 3) {}\nSVC(0x2A, Flush, 0, 0) {}";
+        let mut same = scan_texts(&[("t.c".into(), c.into())]).unwrap();
+        for major in [22, 20] {
+            for s in ["_ZN2nn2oe3GetEv", "_ZN2nn2oe3SetEv", "_ZN2nn2oe2IsEv"] {
+                assert_eq!(format!("{:?}", ps.hle_fact(s)), format!("{:?}", same.hle_fact(s)), "{s}");
+            }
+            let mut other = ps.clone();
+            assert_eq!(other.for_sdk(major), 1);
+        }
+        assert_eq!((ps.for_sdk(22), same.for_sdk(22)), (1, 1));
+        assert_eq!((ps.hle_symbols(), ps.answers()), (same.hle_symbols(), same.answers()));
+        let svcs = |p: &PatchSet| p.svcs.values().map(|s| (s.number, s.inputs, s.results)).collect::<Vec<_>>();
+        assert_eq!(svcs(&ps), svcs(&same));
+        // (one declaration a function, in a header or in a source)
+        assert!(scan_texts(&[inv(text), ("t.c".into(), "HLE(_ZN2nn2oe3GetEv) {}".into())]).unwrap_err().contains("_ZN2nn2oe3GetEv declared again"));
+        assert!(scan_texts(&[inv(text), ("t.c".into(), "SVC(0x2A, F, 0, 0) {}".into())]).unwrap_err().contains("svc 0x2A declared again"));
+        assert!(scan_texts(&[inv("sdk\ta=0x1\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("an answer row's label"));
+        assert!(scan_texts(&[inv("sdk\ta other\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("a symbol, then"));
+        assert!(scan_texts(&[inv("svc\t0x01\t0\tnone\ts0\t0\ta\tb\tc:1")]).unwrap_err().contains("registers x0 to x7"));
     }
 
     #[test]

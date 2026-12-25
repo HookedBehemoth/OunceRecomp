@@ -3,7 +3,6 @@
    handle); natively it is the boundary the NVN2 layer will take over. For now: booted as a no-op, so the rest of
    the game's start can run headless. */
 #include "hos.h"
-#include <string.h>
 
 /* nn::gs::sdk::BootGraphicsSystem(void* memory, unsigned long size): the graphics stack's working memory */
 HLE(_ZN2nn2gs3sdk18BootGraphicsSystemEPvm) {
@@ -14,10 +13,6 @@ HLE(_ZN2nn2gs3sdk18BootGraphicsSystemEPvm) {
 
 /* nn::gs::sdk::CheckGraphicsSystemInitialized(char const* who, unsigned long length) */
 HLE(_ZN2nn2gs3sdk30CheckGraphicsSystemInitializedEPKcm) { RET(1); }
-
-/* nv::GetGraphicsMemoryInfo(nv::MemoryInfo*): the GPU driver's memory statistics, from the nvdrv service the native
-   build does not have (its lock is never set up). Zeros, as the SDK reports with no driver attached. */
-HLE(_ZN2nv21GetGraphicsMemoryInfoEPNS_10MemoryInfoE) { memset(GP(ARG(0)), 0, 0x40); }
 
 /* Native syncs (GPU fences between the graphics server, the video decoders and the game): the native NVN layer and
    nn_video.c complete their work in order, so every one is reached, except the one nn_video.c gives a buffer an idle

@@ -25,6 +25,11 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 - **A lower part that must tell a higher one something** (a present happened, the window was resized) has a function
   pointer that the higher part sets at boot. No weak symbols, no `extern` prototypes in a `.cpp`.
 - **`host` and `vk` know nothing of the guest:** no guest context and no game address. So they build and test alone.
+- **`host` is an archive of its own, on Windows too.** The rest of libs is not built there (`meson.build`, `libs/meson.build`:
+  the futexes of `libs/src/os` are Linux's), and the renderer, which is, needs `host`.
+- **The futex words are `host`'s.** Today the Linux locks of `os.h` are `nn::os`' (`libs/src/os` implements `os_mutex_lock` on
+  the SDK's object layouts), so the bottom would call the SDK. `host` has the futex and the locks made of it. `nn::os` keeps
+  the SDK's layouts and calls the same futex: one implementation of the wait, not of the objects.
 - The renderer keeps its own compiler flags (the shader translator throws exceptions; the rest of libs has none).
 
 ## Rules
@@ -35,7 +40,10 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
    where there is one implementation.
 3. **One implementation.** libs has classes that `runtime` has as well: `nn::os`' mutexes, events and semaphores exist in
    both. Compare them, keep one, and prove that it serves the game's objects.
-4. **`HLE(symbol)` and `PATCH_FUNC` become `GUEST_REPLACE`** on a typed declaration.
+4. **Each C declaration has a typed form** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)): `PATCH_FUNC` is
+   `GUEST_REPLACE(label)`, `HLE(symbol)` is `GUEST_REPLACE_SDK()`, `PATCH_ANSWER` is `GUEST_ANSWER_SDK(value, "why")`, `SVC` is
+   `GUEST_SVC(number)`. A `PATCH_FUNC_SYM` gets a label. An `HLE` that reads the guest's context (`x30` for a log line, `x29` for
+   the frame chain) waits for `guest`'s way to it (step 4).
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.
 6. **Not converted, because it goes:** `nvn_native.c`, `texwatch.c`, `tex_cpu.c`, `texdata.c`, `pools.c` (stages 3 to 6 of the

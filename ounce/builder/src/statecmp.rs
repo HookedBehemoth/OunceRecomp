@@ -223,6 +223,11 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
+/// A checkout's runtime/statecmp.c, or .cpp
+fn wrapper(dir: &Path) -> Option<PathBuf> {
+    ["runtime/statecmp.c", "runtime/statecmp.cpp"].iter().map(|f| dir.join(f)).find(|p| p.is_file())
+}
+
 /// The reference's checkout at <commit>, made once: a worktree of the main checkout, detached, with runtime/statecmp.c
 /// (this checkout's, when the commit is older than it) and this ounce where its Meson build looks for one
 pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), String> {
@@ -231,14 +236,16 @@ pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Resul
         let _ = git(&main, &["worktree", "prune"]);
         git(&main, &["worktree", "add", "--detach", &dir.to_string_lossy(), commit])?;
     }
-    if !dir.join("runtime/statecmp.c").is_file() {
+    if wrapper(dir).is_none() {
         // (its settings are this checkout's, unknown to that runtime: the copy reads the environment, as run_both gives it)
-        let c = std::fs::read_to_string(root.join("runtime/statecmp.c")).map_err(|e| format!("runtime/statecmp.c: {e}"))?;
+        let mine = wrapper(root).ok_or("this checkout has no runtime/statecmp.c")?;
+        let name = mine.file_name().unwrap().to_string_lossy().into_owned();
+        let c = std::fs::read_to_string(&mine).map_err(|e| format!("{}: {e}", mine.display()))?;
         let c = c.replace("setting_str(SET_DBG_STATECMP_OUT)", "getenv(\"HOS_STATECMP_OUT\")").replace("setting_str(SET_DBG_STATECMP)", "getenv(\"HOS_STATECMP\")");
-        std::fs::write(dir.join("runtime/statecmp.c"), c).map_err(|e| format!("runtime/statecmp.c: {e}"))?;
+        std::fs::write(dir.join("runtime").join(&name), c).map_err(|e| format!("runtime/{name}: {e}"))?;
         let list = dir.join("runtime/sources.txt");
         let t = std::fs::read_to_string(&list).map_err(|e| e.to_string())?;
-        let t = if t.contains("\ntexwatch.c\n") { t.replacen("\ntexwatch.c\n", "\ntexwatch.c\nstatecmp.c\n", 1) } else { t + "statecmp.c\n" };
+        let t = if t.contains("\ntexwatch.c\n") { t.replacen("\ntexwatch.c\n", &format!("\ntexwatch.c\n{name}\n"), 1) } else { t + &name + "\n" };
         std::fs::write(&list, t).map_err(|e| e.to_string())?;
     }
     let ounce = dir.join("ounce/target/release/ounce");
@@ -373,7 +380,7 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
         std::fs::write(&stamp, &wrap).unwrap_or_else(|e| fail(e));
     }
 
-    let env_copy = std::fs::read_to_string(refdir.join("runtime/statecmp.c")).is_ok_and(|c| c.contains("getenv(\"HOS_STATECMP\")"));
+    let env_copy = wrapper(&refdir).and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|c| c.contains("getenv(\"HOS_STATECMP\")"));
     // (the test: twice from the reference, once from this build, as the lock gives them slots)
     let runs = [("ref1", theirs.game_dir()), ("ref2", theirs.game_dir()), ("this", mine.game_dir())];
     let results: Vec<Result<String, String>> = std::thread::scope(|s| {

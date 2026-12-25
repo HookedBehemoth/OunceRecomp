@@ -1,5 +1,5 @@
-//! The host's C, compiled in this process by clang's libraries: the runtime's files and the game's patch files
-//! (Game::sources) against the bundled FFmpeg's headers (ffmpeg.rs), libopus 1.5.2 and the guest model's runtime (rt64/a64_rt.c), each with its flags, -fstack-protector-strong explicit (the distribution's clang has it on by default; ours does not).
+//! The host's C and C++, compiled in this process by clang's libraries: the runtime's files and the game's patch files
+//! (Game::sources: a .cpp as libs' C++ is, against the C++ library the build links) against the bundled FFmpeg's headers (ffmpeg.rs), libopus 1.5.2 and the guest model's runtime (rt64/a64_rt.c), each with its flags, -fstack-protector-strong explicit (the distribution's clang has it on by default; ours does not).
 //! Objects are cached by the files the compile read (its dependency list) and the flags.
 
 use crate::cache::{Cache, Key};
@@ -30,9 +30,20 @@ fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-/// the runtime's and the patches' C (`sources`, Game::sources) and libopus, in the link's order; `version` is
+/// A C++ file's flags after the C files' own: the language as libs has it (libs/meson.build), and the headers of the
+/// libc++ the build links (static_llvm.rs `libcxx`; None: the sysroot's or MSVC's C++ library)
+fn cxx_flags(libcxx: Option<&Path>) -> Vec<String> {
+    let mut f: Vec<String> = ["-std=c++20", "-fno-exceptions", "-fno-rtti"].map(String::from).into();
+    if let Some(d) = libcxx {
+        f.extend(["-nostdinc++".into(), format!("-isystem{}", s(&d.join("include/c++/v1")))]);
+    }
+    f
+}
+
+/// the runtime's and the patches' C and C++ (`sources`, Game::sources) and libopus, in the link's order; `version` is
 /// hos_main.c's OUNCE_VERSION, `ffmpeg` the FFmpeg the game links (ffmpeg.rs), `sdl` its SDL (sdl.rs; on Windows windows.rs)
-pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, ffmpeg: &Path, sdl: &Path) -> Result<Vec<CJob>, String> {
+#[allow(clippy::too_many_arguments)]
+pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, ffmpeg: &Path, sdl: &Path, libcxx: Option<&Path>) -> Result<Vec<CJob>, String> {
     let rt = root.join("runtime");
     let opus = root.join("third_party/opus");
     let mut fl = target();
@@ -54,6 +65,9 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
         .map(|src| {
             let stem = src.file_stem().unwrap().to_string_lossy().into_owned();
             let mut f = fl.clone();
+            if src.extension().is_some_and(|x| x == "cpp") {
+                f.extend(cxx_flags(libcxx));
+            }
             if stem == "hos_main" {
                 f.push(format!("-DOUNCE_VERSION=\"{version}\""));
             }
@@ -245,6 +259,33 @@ fn make_words(text: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cpp_file_compiles_in_this_process() {
+        let d = std::env::temp_dir().join(format!("ounce-host-cpp-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let src = d.join("a.cpp");
+        std::fs::write(&src, "#include <bit>\n#include <span>\nnamespace a { int Sum(std::span<const int> v) { int s = 0; for (int x : v) s += x; return s; } }\nextern \"C\" int a_sum(const int* p, int n) { return a::Sum({p, std::size_t(n)}); }\n").unwrap();
+        let mut args = super::target();
+        args.extend(super::cxx_flags(None));
+        args.extend([format!("-resource-dir={}", crate::resource_dir().display()), "-c".into(), src.display().to_string()]);
+        let o = crate::clang::compile(&args);
+        std::fs::remove_dir_all(&d).unwrap();
+        let o = o.unwrap();
+        for symbol in ["a_sum", "_ZN1a3SumESt4spanIKi"] {
+            assert!(o.windows(symbol.len()).any(|w| w == symbol.as_bytes()), "{symbol}");
+        }
+    }
+
+    #[test]
+    fn a_cpp_file_gets_libs_language() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let p = std::path::Path::new("/x");
+        let jobs = super::host_jobs(&root, p, &["runtime/a.c".into(), "runtime/b.cpp".into()], "v", p, p, Some(std::path::Path::new("/cxx"))).unwrap();
+        let has = |k: usize, f: &str| jobs[k].flags.iter().any(|x| x == f);
+        assert_eq!((jobs[0].obj.as_str(), jobs[1].obj.as_str()), ("host_a.o", "host_b.o"));
+        assert!(!has(0, "-std=c++20") && has(1, "-std=c++20") && has(1, "-isystem/cxx/include/c++/v1") && has(1, "-fno-rtti"));
+    }
+
     #[test]
     fn make_words_keep_escaped_spaces() {
         let w = super::make_words("x.o: a.c C:\\Program\\ Files\\VC\\stdio.h \\\n  /usr/include/b.h\n");

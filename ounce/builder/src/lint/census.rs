@@ -134,7 +134,7 @@ fn count(repo: &Path, sources: &[(String, String)], inventory: &str) -> Counts {
         if matches!(kind, "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked") && !seen.insert((kind, cols[6], cols[8])) {
             continue;
         }
-        if matches!(kind, "guest_call" | "replace" | "hook" | "wrap" | "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked") {
+        if matches!(kind, "guest_call" | "replace" | "hook" | "wrap" | "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked" | "sdk" | "answer" | "svc") {
             let file = cols[8].rsplit_once(':').map_or(cols[8], |(f, _)| f);
             add(&mut out, kind, &subsystem(file), 1);
         }
@@ -162,7 +162,7 @@ fn count(repo: &Path, sources: &[(String, String)], inventory: &str) -> Counts {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "c"))
+        .filter(|p| p.extension().is_some_and(|e| e == "c" || e == "cpp"))
         .collect();
     patches.sort();
     for p in patches {
