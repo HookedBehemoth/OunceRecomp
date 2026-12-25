@@ -93,6 +93,15 @@ void hos_replace_test_const(GuestContext*);
 void hos_replace_test_overload(GuestContext*);
 void hos_replace_test_static(GuestContext*);
 void hos_replace_test_virtual(GuestContext*);
+// (the SDK functions' and the supervisor calls': the symbols are the compiler's, checked against the declarations below)
+void imp__ZNK13boundary_test3Sdk4OpenEPKcmlf(GuestContext*);
+void imp_test_c_function(GuestContext*);
+void imp__ZN13boundary_test7ManySdkEmmmmmmmmj(GuestContext*);
+unsigned __int128 hos_svc_0x0E(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
+unsigned __int128 hos_svc_0x2A(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
+// (libs' own functions by the same symbols: a wrong one does not link)
+extern const char g_OpenSymbol __asm__("_ZNK13boundary_test3Sdk4OpenEPKcmlf");
+extern const char g_ManySymbol __asm__("_ZN13boundary_test7ManySdkEmmmmmmmmj");
 // (the lifted functions the bodies name; the stand-in runs none)
 void f_test_hfa(GuestContext*) {}
 void f_test_big(GuestContext*) {}
@@ -162,6 +171,21 @@ u32 Patched::Pick(u32 big) { return value = big; }
 u32 Patched::Twice(u16 half) { return 2u * half; }
 u32 Patched::Kind() const { return 1; }
 u32 PatchedChild::Kind() const { return 2; }
+Handle Sdk::Open(const char* pName, u64 size, s64 offset, f32 scale) const {
+    return Handle{u32(opened + u64(pName[0]) + size + u64(offset) + u64(scale))};
+}
+u32 g_Closed = 0;
+void Sdk::Close(Handle handle) { g_Closed = handle.value; }
+u64 ManySdk(u64 a0, u64, u64, u64, u64, u64, u64, u64 a7, u32 s0) { return a0 << 32 | a7 << 16 | s0; }
+u64 g_SvcAddress = 0;
+Handle CoreMask(engine::SvcOut<s32>& core, engine::SvcOut<u64>& mask, Handle thread, engine::SvcAddress address) {
+    core.value = -2;
+    mask.value = 0x7000000000000007;
+    g_SvcAddress = u64(address);
+    return Handle{thread.value + 1};
+}
+int g_Flushes = 0;
+void Flush() { g_Flushes++; }
 }  // namespace boundary_test
 
 namespace {
@@ -431,6 +455,35 @@ int main() {
         Reset();
         g_Ret.x0 = static_cast<u64>(-2);
         NN_TEST_CHECK(stranger.Count() == -2 && g_Fn == 0x4444000 && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && !X(1));
+    }
+    // the SDK's functions: a member's and a static one's entries, a class of 4 bytes in and out, an argument on the stack
+    {
+        const char* volatile symbols[] = {&g_OpenSymbol, &g_ManySymbol};   // (referred to, so that the link needs them)
+        NN_TEST_CHECK(symbols[0] != symbols[1]);
+        Sdk sdk;
+        sdk.opened = 1000;
+        c.SetX(0, reinterpret_cast<u64>(&sdk)), c.SetX(1, reinterpret_cast<u64>("A")), c.SetX(2, 200), c.SetX(3, u64(-100)), c.SetV(0, 5.0f);
+        imp__ZNK13boundary_test3Sdk4OpenEPKcmlf(c.Get());
+        NN_TEST_CHECK(c.GetX(0) == 1000 + 65 + 200 - 100 + 5);
+        c.SetX(0, 0xffffffff00000007);
+        imp_test_c_function(c.Get());
+        NN_TEST_CHECK(g_Closed == 7 && c.GetX(0) == 0xffffffff00000007);
+        const u64 stack[2] = {0xffffffff00000003, 0};
+        for (int i = 0; i < 8; i++) c.SetX(i, i + 1);
+        c.SetX(31, reinterpret_cast<u64>(stack));
+        imp__ZN13boundary_test7ManySdkEmmmmmmmmj(c.Get());
+        NN_TEST_CHECK(c.GetX(0) == (u64(1) << 32 | 8 << 16 | 3));
+        // (an answer: libs' own call gets it too)
+        NN_TEST_CHECK(Answered(9).value == 3 && IsAnswered());
+    }
+    // a supervisor call: its results in x0, x1 and x2, its handle in w2, the svc's address; one without either
+    {
+        uint64_t more[6] = {11, 12, 13, 14, 15, 16};
+        const unsigned __int128 r01 = hos_svc_0x0E(1, 2, 0xffffffff00000003, 4, 5, 6, 7, 8, 0x81234568, more);
+        NN_TEST_CHECK(u64(r01) == 4 && u64(r01 >> 64) == 0xfffffffe && more[0] == 0x7000000000000007 && more[1] == 12);
+        NN_TEST_CHECK(g_SvcAddress == 0x81234568);
+        hos_svc_0x2A(1, 2, 3, 4, 5, 6, 7, 8, 0, more);
+        NN_TEST_CHECK(g_Flushes == 1 && more[1] == 12);
     }
     // a call through a code pointer: the code is the call's, the arguments from x0 and v0
     Reset();

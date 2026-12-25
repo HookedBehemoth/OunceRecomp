@@ -272,4 +272,32 @@ private:
     unsigned char* m_pBytes;
 };
 
+/// A supervisor call's entry (GUEST_SVC): the registers the lifted code hands over as values, x0 and x1 returned as one
+/// 16-byte number, the results after them written to pMore (runtime/patch.h SVC). A register it does not set keeps its value
+class SvcEntry {
+public:
+    SvcEntry(const uint64_t (&registers)[8], uint64_t* pMore) : m_pMore(pMore) { std::memcpy(m_Registers, registers, sizeof m_Registers); }
+
+    /// x<reg> as a parameter of type T (a class of 8 bytes or fewer: its bytes)
+    template <typename T>
+    T Get(int reg) const {
+        if constexpr (std::is_class_v<T>) return detail::FromBytes<T>(&m_Registers[reg]);
+        else return detail::FromWord<T>(m_Registers[reg]);
+    }
+    /// a result in x<reg>
+    template <typename T>
+    void Set(int reg, T value) {
+        uint64_t word = 0;
+        if constexpr (std::is_class_v<T>) std::memcpy(&word, &value, sizeof value);
+        else word = detail::ToWord(value);
+        (reg < 2 ? m_Result[reg] : m_pMore[reg - 2]) = word;
+    }
+    unsigned __int128 Take() const { return m_Result[0] | static_cast<unsigned __int128>(m_Result[1]) << 64; }
+
+private:
+    uint64_t m_Registers[8];
+    uint64_t m_Result[2] = {};
+    uint64_t* m_pMore;
+};
+
 }  // namespace hrhost

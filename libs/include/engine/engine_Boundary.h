@@ -8,6 +8,9 @@
 //     GUEST_REPLACE(ndsr_layer_draw) void Draw(agl::DrawHolder& holder, const Target& target);
 //     GUEST_HOOK(terrain_view_block_write) engine::PatchResult WriteViewBlock(void* pScene, u32 view, u32 allCopies);
 //     GUEST_WRAP(movie_module_play) bool Play(const char* pPath, Ndve* pNdve, engine::Original<bool(Module*, const char*, Ndve*)> original);
+//     GUEST_REPLACE_SDK() void GetGraphicsMemoryInfo(MemoryInfo* pInfo);
+//     GUEST_ANSWER_SDK(0, "no add-on content is installed") s32 CountAddOnContent();
+//     GUEST_SVC(0x0C) u32 GetThreadPriority(engine::SvcOut<s32>& priority, Handle thread);
 //     struct GUEST_CLASS(vt_skeleton) Skeleton { GUEST_VIRTUAL(0x30) s32 GetBoneCount() const; };
 //
 // The label is the game's function's in games/<game>/labels.txt, never its address. A member function passes its
@@ -29,6 +32,20 @@
 /// on the arguments it is given, the object first for a member function, as often as the wrap asks: before, after, with
 /// other arguments, or not at all
 #define GUEST_WRAP(label) [[clang::annotate("hookshot.wrap:" #label)]]
+/// the SDK's function of this very name and signature (its C++ symbol is this declaration's: nn::os::..., the namespaces,
+/// the class and the parameters' types as the SDK spells them) replaced by this one, wherever the game or the SDK
+/// calls it; the lift stops when the image has no such symbol. Options, in any order: a symbol, for a function whose
+/// name or types are spelled another way here (_ZN2nn4time13ClockSnapshotC1Ev; a C function's name);
+/// sdk(min) or sdk(min, max), the SDK majors that have the function; clobbers("why"), a call keeps no register
+#define GUEST_REPLACE_SDK(...) [[clang::annotate("hookshot.sdk:" #__VA_ARGS__)]]
+/// the SDK's function answered with a constant (x0), without a call of the host: value and why it is enough, then the
+/// options of GUEST_REPLACE_SDK but clobbers. Declared only: its body is the boundary's, which returns the value
+#define GUEST_ANSWER_SDK(...) [[clang::annotate("hookshot.answer:" #__VA_ARGS__)]]
+/// the host's answer to the supervisor call `svc #number` (0x and two upper-case hex digits), declared as the console's
+/// C function of the call: a parameter is read from the register of its place, an engine::SvcOut<T>& is a result, in
+/// x1, x2, ... in their order (its own place is the wrapper's pointer, which the call does not look at), the result in
+/// x0; an engine::SvcAddress, last, is the guest address of the svc. Every other register keeps its value
+#define GUEST_SVC(number) [[clang::annotate("hookshot.svc:" #number)]]
 /// the game class a libs class mirrors: the labels of its vtable (games/<game>/vtables.txt), one or more (struct
 /// GUEST_CLASS(label) Name { ... }). The lift checks each GUEST_VIRTUAL of the class in these vtables and in the image's
 /// vtables derived from them. GUEST_CLASS() of no label: a class whose vtable is not known; its GUEST_VIRTUALs are
@@ -60,6 +77,13 @@ template <typename T>
 struct HookResult {
     T value{};
 };
+/// a GUEST_SVC's result in a register after x0: value is what the guest gets
+template <typename T>
+struct SvcOut {
+    T value{};
+};
+/// the guest address of the svc instruction a GUEST_SVC answers
+enum class SvcAddress : std::uint64_t {};
 /// a GUEST_WRAP's way to the game's function it wraps: original(args...) runs the game's body on these arguments (the
 /// object first for a member function, as a pointer) and returns its result. The boundary makes it; libs only calls it
 template <typename F>
