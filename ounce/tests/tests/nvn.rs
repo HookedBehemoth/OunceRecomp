@@ -1,4 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -181,9 +181,7 @@ fn rt_pool_minimum() {
     run(&mut clean(&exe));
 }
 
-/// nn::fs reads and writes take guest buffers only, GetFileSize answers 0 for a handle with no size, and
-/// ReadDecoderOutputImageNv12 reads nothing when the pool's NV12 allocation failed (its NULL plus an offset was any
-/// host address).
+/// nn::fs reads and writes take guest buffers only, GetFileSize answers 0 for a handle with no size
 #[test]
 fn guest_buffers_checked() {
     let fs = read("runtime/nn_fs.c");
@@ -193,9 +191,6 @@ fn guest_buffers_checked() {
             "WriteFile reads a buffer it did not check");
     assert!(block(&fs, "HLE(_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE)").contains("sz > 0 ? (uint64_t)sz : 0"),
             "GetFileSize can answer with the host stack's bytes");
-    let video = read("runtime/nn_video.c");
-    assert!(block(&video, "HLE(_ZN2nn5codec26ReadDecoderOutputImageNv12E").contains("!o->nv12"),
-            "ReadDecoderOutputImageNv12 reads a pool whose NV12 was not allocated");
 }
 
 /// The memcpy, memmove and memset replacements (nn_libc.c's PATCH_FUNC_SYM, with patch.h as it is) copy/move/set

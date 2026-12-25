@@ -3319,7 +3319,7 @@
 83b81ea0 movie_frame_queue_pop            # docs/direct/movie-player.md: pops n decoded frames, memcpy's the last one's NV12 planes into the plane buffers, keeps its time stamp
 83b82250 movie_renderer_copy_frame        # work/assets/native/block-linear.md: NV12 planes to two targets
 83b82450 movie_renderer_draw_plain        # docs/direct/movie-player.md: renderer vtable +0x18 without NDVE: draws the two plane textures
-83b827e0 movie_media_source_client_open   # docs/direct/movie-player.md (MovieMediaSourceClient), runtime/nn_video.c: opens the movie file (nn::fs OpenFile, GetFileSize) and asks nn::movie::MediaExtractor for its media-source-mode events
+83b827e0 movie_media_source_client_open   # docs/direct/movie-player.md (MovieMediaSourceClient), libs/src/codec/codec_VideoDecoder.cpp: opens the movie file (nn::fs OpenFile, GetFileSize) and asks nn::movie::MediaExtractor for its media-source-mode events
 83b82cd0 movie_ndve_renderer_ctor         # docs/graphics/seam/nvn-cuts.tsv: the NDVE renderer's constructor (0x2f0 bytes), stores its vtable 0x84c85b20 (+0x10 f_83b82dc0, the release that calls ndve_destroy; +0x18 movie_renderer_draw_ndve); its one caller is movie_player_renderer_init's network branch (+0x3c)
 83b82ea0 movie_ndve_renderer_setup        # docs/direct/movie-player.md: the second place the NDVE object is made; sets the disable byte 0x84eb5f61 when the sizes differ # ?
 83b83360 movie_renderer_draw_ndve         # docs/direct/movie-player.md: renderer vtable +0x18 with NDVE: "NDVE_Output", runs ndve_output_view

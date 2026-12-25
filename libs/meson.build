@@ -46,6 +46,9 @@ nn_sources = files(
     'src/os/os_WaitLog.cpp',
     'src/codec/codec_HardwareOpusDecoder.cpp',
     'src/diag/diag_Log.cpp',
+    'src/gs/gs_NativeSync.cpp',
+    'src/gs/gs_VideoFences.cpp',
+    'src/syncpt/syncpt_SyncPoint.cpp',
     'src/fs/fs_Priority.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
@@ -511,9 +514,15 @@ nn_sources = files(
     'src/tera/tera_TileUpload.cpp',
   ) + settings_headers
 
+codec_inc = [opus_inc]
+if get_option('ffmpeg_headers') != ''
+  codec_inc += include_directories(get_option('ffmpeg_headers') / 'include', is_system: true)
+  nn_sources += files('src/codec/codec_ImagePool.cpp', 'src/codec/codec_VideoDecoder.cpp', 'src/codec/codec_VideoDecoderApi.cpp')
+endif
+
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
-  include_directories: [nn_inc, renderer_api_inc, opus_inc],
+  include_directories: [nn_inc, renderer_api_inc] + codec_inc,
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -526,7 +535,7 @@ coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-cove
                  '-mllvm', '-enable-value-profiling=false']
 nn_cov_lib = static_library('nn_cov', nn_sources,
   cpp_args: nn_cpp_args + coverage_args,
-  include_directories: [nn_inc, renderer_api_inc, opus_inc],
+  include_directories: [nn_inc, renderer_api_inc] + codec_inc,
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)

@@ -4,6 +4,7 @@
 #include <memory>
 #include <thread>
 
+#include "nn/gs/gs_VideoFences.h"
 #include "nn/os/os_ConditionVariable.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MultiWait.h"
@@ -11,6 +12,7 @@
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
+#include "nn/syncpt/syncpt_SyncPoint.h"
 #include "src/os/os_ObjectState.h"
 #include "test_harness.h"
 
@@ -463,6 +465,36 @@ void TestWaits() {
     NN_TEST_CHECK(std::memcmp(bytes[0], bytes[1], 16) != 0);
 }
 
+/// The video decoders' fences, as native syncs and as sync point events
+void TestVideoFences() {
+    namespace sdk = nn::syncpt::sdk;
+    nn::gs::VideoFences& fences = nn::gs::GetVideoFences();
+    const nn::gs::NativeSyncHandle none{}, first = fences.Give(), second = fences.Give(), third = fences.Give();
+    NN_TEST_CHECK(nn::gs::TryWaitNativeSync(none) && !nn::gs::TryWaitNativeSync(first) && !nn::gs::TimedWaitNativeSync(first, kMillisecond));
+    sdk::SyncPointEventType events[3];
+    for (sdk::SyncPointEventType& event : events) sdk::CreateSyncPointEvent(&event);
+    MultiWaitType multiWait;
+    MultiWaitHolderType holder;
+    InitializeMultiWait(&multiWait);
+    sdk::InitializeMultiWaitHolder(&holder, &events[1]);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    sdk::RequestSyncPointEvent(&events[0], none);
+    sdk::RequestSyncPointEvent(&events[1], second);
+    sdk::RequestSyncPointEvent(&events[2], third);
+    NN_TEST_CHECK(TryWaitSystemEvent(&events[0].event) && sdk::TryWaitSyncPointEvent(&events[0]));
+    NN_TEST_CHECK(!sdk::TryWaitSyncPointEvent(&events[1]) && TryWaitAny(&multiWait) == nullptr);
+    fences.Reach(second);   // (the first with it)
+    NN_TEST_CHECK(nn::gs::TryWaitNativeSync(first) && nn::gs::TryWaitNativeSync(second) && !nn::gs::TryWaitNativeSync(third));
+    NN_TEST_CHECK(WaitAny(&multiWait) == &holder && sdk::TryWaitSyncPointEvent(&events[1]) && !TryWaitSystemEvent(&events[2].event));
+    sdk::CancelSyncPointEvent(&events[2]);
+    fences.Reach(third);
+    NN_TEST_CHECK(sdk::TryWaitSyncPointEvent(&events[2]) && !TryWaitSystemEvent(&events[2].event));
+    sdk::RequestSyncPointEvent(&events[2], third);
+    NN_TEST_CHECK(TryWaitSystemEvent(&events[2].event));
+    UnlinkAllMultiWaitHolder(&multiWait);
+    FinalizeMultiWait(&multiWait);
+}
+
 }  // namespace
 
 int main() {
@@ -476,5 +508,6 @@ int main() {
     TestMutex();
     TestTimers();
     TestWaits();
+    TestVideoFences();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

@@ -362,13 +362,13 @@ PATCH_ANSWER(_ZN2nn3hid29IsOunceVibrationDeviceMountedERKNS0_21VibrationDeviceHa
 /* ---- nn::movie */
 /* nn::movie::Finalize() */
 PATCH_ANSWER(_ZN2nn5movie8FinalizeEv, 0,
-             "0: the SDK's movie library is not used (runtime/nn_video.c)");
+             "0: the SDK's movie library is not used (libs/src/codec/codec_VideoDecoder.cpp)");
 /* nn::movie::Initialize() */
 PATCH_ANSWER(_ZN2nn5movie10InitializeEv, 0,
-             "0 (success): the SDK's movie library is not used (runtime/nn_video.c plays the movies)");
+             "0 (success): the SDK's movie library is not used (libs/src/codec/codec_VideoDecoder.cpp plays the movies)");
 /* nn::movie::IsInitialized() */
 PATCH_ANSWER(_ZN2nn5movie13IsInitializedEv, 0,
-             "0 (false): the SDK's movie library is not used (runtime/nn_video.c)");
+             "0 (false): the SDK's movie library is not used (libs/src/codec/codec_VideoDecoder.cpp)");
 
 /* ---- nn::nfp */
 /* nn::nfp::AttachAvailabilityChangeEvent(nn::os::SystemEventType*) */

@@ -12,10 +12,7 @@ nn_applet.c
 nn_audio.c
 nn_audio_in.c
 nn_fs.c
-nn_gs.c
 nn_hid.c
 nn_libc.c
-nn_syncpt.c
 nn_vi.c
-nn_video.c
 nvn_native.c
