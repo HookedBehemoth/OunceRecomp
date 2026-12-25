@@ -449,7 +449,7 @@ bool EmitterOwner::InitValues(const EmitterOwnerInitInfo& info, LinearAllocator&
     bufferPoolOffset = offset;
     bufferPoolSize = static_cast<u64>(size);
     isInPool = 1;
-    void* pPool = heap.GetMemoryPool();
+    nn::gfx::MemoryPool* pPool = heap.GetMemoryPool();
     const u32 poolType = heap.GetMemoryPoolType();
     buffer.Init(pDevice, pPool, poolType, bufferPoolOffset, attributes.size, 1, OwnerBufferUsage);
     return true;

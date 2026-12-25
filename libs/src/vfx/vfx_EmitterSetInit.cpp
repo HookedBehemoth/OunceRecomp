@@ -53,7 +53,7 @@ bool EmitterSet::InitValues(LinearAllocator& allocator, const EmitterSetInitInfo
     if (!init.pSystem->InvokeEmitterSetValuesInit(this, *m_pOwner, event)) return false;
     if (m_Attributes.size != 0) {
         GpuHeap& heap = *init.pContext->pGpuHeap;
-        void* pPool = heap.GetMemoryPool();
+        nn::gfx::MemoryPool* pPool = heap.GetMemoryPool();
         const u32 poolType = heap.GetMemoryPoolType();
         m_Buffer.Init(init.pContext->pDevice, pPool, poolType, m_BufferPoolOffset, m_Attributes.size,
                       init.pSystem->GetBufferCount(), EmitterBufferUsage);

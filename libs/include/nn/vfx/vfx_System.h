@@ -1655,7 +1655,7 @@ public:
     virtual s64 Allocate(u64 size, u64 alignment) { return -1; }        // +0x10: where in the pool; < 0: no room
     virtual void Free(s64) {}                                           // +0x18
     virtual void Swap() {}                                              // +0x20
-    virtual void* GetMemoryPool() { return nullptr; }                   // +0x38
+    virtual nn::gfx::MemoryPool* GetMemoryPool() { return nullptr; }    // +0x38
     virtual u32 GetMemoryPoolType() { return 0; }                       // +0x58
 };
 

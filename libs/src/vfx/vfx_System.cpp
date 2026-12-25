@@ -708,7 +708,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         m_CurlNoiseOffset = m_Context.pGpuHeap2->Allocate(m_CurlNoiseStorageSize, curlNoiseAlignment);
         if (m_CurlNoiseOffset < 0) return false;
         if (!nn::gfx::Texture::Init(m_CurlNoiseTexture.GetStorage(), pDevice, curlNoiseDesc,
-                                    static_cast<vk::MemoryPool*>(m_Context.pGpuHeap2->GetMemoryPool()), m_CurlNoiseOffset)) {
+                                    m_Context.pGpuHeap2->GetMemoryPool()->GetHandle(), m_CurlNoiseOffset)) {
             return false;
         }
         m_CurlNoiseTexture.SetInitialized();
