@@ -9,7 +9,9 @@
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_LodParam.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ResolutionControl.h"
+#include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_SystemTask.h"
 #include "nn/util/util_MinMax.h"
 
@@ -221,6 +223,21 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     scene.pResolution->SetLevels(*engine::FindOwner(sizes, &RenderSizeParam::ownModes, engine::pRenderSizeType).pModes, mode);
     scene.flagsE2c |= kApplyScaleAndRestart;
     UpdateUpscaleSettings(scene);
+}
+
+void UpdateUpscaleSettings(RmScene& scene) {
+    auto* const pPipeline = reinterpret_cast<RenderPipeline*>(*s_pRmRoot->ppMainScene);
+    if (pPipeline == nullptr) return;
+    SmaaRenderer& renderer = *reinterpret_cast<SmaaLayer&>(pPipeline->ndsrLayer).pRenderer;
+    const bool upscales = scene.upscales == 1;
+    const_cast<RenderOptions*>(pPipeline->pOptions)->filterAa = upscales ? 0 : 1;
+    renderer.isEnabled = upscales ? 1 : 0;
+    if (!upscales) return;
+    renderer.PickNetwork(scene.upscaleRequest);
+    renderer.SetRatio(scene.upscaleRatio);
+    SmaaRenderer::Entry& entry = renderer.GetEntry();
+    entry.isDithered = scene.upscaleDithers;
+    entry.sharpening = scene.upscaleSharpening;
 }
 
 }  // namespace gsys

@@ -101,6 +101,7 @@ static_assert(sizeof(RmMutex) == 0x20);
 struct ResolutionControl;
 struct RenderSizeParam;
 struct RmModelScene;
+enum class UpscaleRequest : u32;   // gsys_Smaa.h
 struct RmCascadeRecord;
 struct EnvEf8;
 struct GameBancParamResource;
@@ -2562,7 +2563,11 @@ struct RmScene {
     u8 upscales = 0;                         // +0x11a9: bit 0: the network enlarges the 3D
     u8 followsDisplaySize = 0;               // +0x11aa: bit 0: the base size is at most the display's, too
     u8 usesAnySize = 0;                      // +0x11ab: 1: the 3D's height needs no step
-    u8 reserved11ac[0x10] = {};
+    f32 upscaleRatio = 0.0f;                 // +0x11ac: the output's size to the 3D's
+    UpscaleRequest upscaleRequest{};         // +0x11b0
+    f32 upscaleSharpening = 0.0f;            // +0x11b4
+    u8 upscaleDithers = 0;                   // +0x11b8
+    u8 reserved11b9[3] = {};
     nn::util::Float3 manualStaticDepthShadowAabbMin{};  // +0x11bc: the shadow setting's
     nn::util::Float3 manualStaticDepthShadowAabbMax{};  // +0x11c8
     u8 isEnableAutoCalcSdShadowAabb = 0;     // +0x11d4
@@ -2660,6 +2665,8 @@ static_assert(NN_OFFSETOF(RmScene, lodReferenceHeight) == 0x1510);
 static_assert(NN_OFFSETOF(RmScene, pSizeParamResource) == 0xd18);
 static_assert(NN_OFFSETOF(RmScene, outputSize) == 0xe50);
 static_assert(NN_OFFSETOF(RmScene, upscales) == 0x11a9);
+static_assert(NN_OFFSETOF(RmScene, upscaleRequest) == 0x11b0);
+static_assert(NN_OFFSETOF(RmScene, manualStaticDepthShadowAabbMin) == 0x11bc);
 static_assert(NN_OFFSETOF(RmScene, paramContext) == 0xe64);
 static_assert(NN_OFFSETOF(RmScene, shadowOffsetViewzFactor) == 0xe68);
 static_assert(NN_OFFSETOF(RmScene, causticsOverride) == 0xe80);

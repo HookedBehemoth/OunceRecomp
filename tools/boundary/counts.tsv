@@ -33,7 +33,7 @@ guest_call	agl	47
 guest_call	engine	26
 guest_call	game	74
 guest_call	gfx	3
-guest_call	gsys	142
+guest_call	gsys	139
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	mem	1

@@ -549,7 +549,9 @@ struct RenderOptions {
     u8 xluIndirect = 0;                           // +0x800: passes 0x1b..0x1d
     u8 reserved801[0x8c0 - 0x801] = {};
     u8 xluZPrePass = 0;                           // +0x8c0: 1: the translucent z pre-pass of step 7
-    u8 reserved8c1[0xa20 - 0x8c1] = {};
+    u8 reserved8c1[0x9a0 - 0x8c1] = {};
+    u8 filterAa = 0;                              // +0x9a0: DeferredOptions::filterAa: 0 while the network enlarges the 3D
+    u8 reserved9a1[0xa20 - 0x9a1] = {};
     u8 createSnapShot = 0;                        // +0xa20: 1: the build makes the pipeline's object +0x3b68
     u8 reserveda21[0xbe0 - 0xa21] = {};
     u8 createOcclusionQuery = 0;                  // +0xbe0: 1: the build makes the pipeline's object +0x3b70
