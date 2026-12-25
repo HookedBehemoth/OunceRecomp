@@ -91,12 +91,15 @@ In the child (`libs/src/ounce/ounce_Twin.cpp`):
 - `nn::gfx::g_pBeforeSubmission` (`libs/src/gfx/gfx_Queue.cpp`) refuses what libs' queues, syncs, events and windows ask of the
   renderer and the host: a submit, a wait, a signal, a present. They take the renderer's locks, which another thread may
   have held at the fork. An event's value is only read.
+- `vk::g_pBeforePoolWork` (`libs/src/vk/vk_MemoryPool.cpp`) refuses to make or end a memory pool, and leaves out a flush or an
+  invalidation of one.
 - `hos_proc_hook` (`runtime/patch.h`: with `debug.twin` set, the proc table hands out each proc's counted entry, which
   asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
   submitting, uploading, creating.
 - A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
   builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like),
-  `nvnMemoryPoolMap` and `nvnBufferMap`, a buffer's `Initialize` and `Finalize`. No other `Initialize` or `Finalize` does.
+  `nvnBufferMap`, a buffer's `Initialize` and `Finalize`. No other `Initialize` or `Finalize` does.
+- What the game's body asks a memory pool (its flags, size and addresses) the child answers from libs' pool: those procs are gone.
 - A proc that leaves nothing to compare is not made, on either side: a debugger's (`...DebugLabel`, `...DebugGroup...`,
   `...DebugMarker...`), and a mapped range's flush or invalidation, so **a flush the port forgets is not found**.
 

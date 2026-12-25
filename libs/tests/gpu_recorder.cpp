@@ -5,6 +5,7 @@
 #include "gpu_cmd_api.h"
 #include "gpu_object_api.h"
 #include "hos_window.h"
+#include "vk_MemoryPool.h"
 #include "vk_list_api.h"
 
 namespace nn::test::gpu {
@@ -106,6 +107,26 @@ void hos_window_presented(void) { Keep("window_presented", nullptr); }
 }  // extern "C"
 
 namespace vk {
+
+// (a pool is its storage: the CPU's address is that, and the GPU's too)
+void MemoryPool::Initialize(u8* pStorage, u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
+    Keep("PoolInitialize", this, pStorage, size, nn::util::ToUnderlying(flags), maker.role);
+    *this = {};
+    m_Magic = kMagic;
+    m_Flags = nn::util::ToUnderlying(flags);
+    m_pStorage = m_pCpuAddress = pStorage;
+    m_Size = size;
+    m_GpuAddress = reinterpret_cast<u64>(pStorage);
+}
+void MemoryPool::InitializeVirtual(u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
+    Initialize(nullptr, size, flags | nn::gfx::NvnMemoryPoolFlags::Virtual, maker);
+}
+void MemoryPool::Finalize() {
+    Keep("PoolFinalize", this);
+    m_Magic = 0;
+}
+void MemoryPool::Flush(s64 offset, u64 size) const { Keep("PoolFlush", this, offset, size); }
+void MemoryPool::Invalidate(s64 offset, u64 size) const { Keep("PoolInvalidate", this, offset, size); }
 
 void SignalEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("SignalEvent", pList, pEvent, value); }
 void WaitEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("WaitEvent", pList, pEvent, value); }

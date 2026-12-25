@@ -3,6 +3,7 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -19,11 +20,10 @@ constexpr u32 IndexSizes[] = {1, 2, 4};
 
 /// The cache lines of a pool's bytes [offset, offset + size) flushed when the pool is CPU-cached
 void FlushPoolRange(detail::MemoryPool* pPool, u64 offset, u64 size) {
-    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-    if (!NN_UTIL_HAS_ANY(backend.MemoryPoolGetFlags(pPool->GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
+    if (!NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 begin = nn::util::AlignDown(offset, CacheLine);
     const u64 end = nn::util::AlignUp(size + offset, CacheLine);
-    backend.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
+    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
 }
 
 }  // namespace

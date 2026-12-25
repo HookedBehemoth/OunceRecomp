@@ -52,7 +52,7 @@ void MovieRenderer::Init(f32 newValue, void* pHeap, void* pNewOwner, u32 newWidt
         desc.kind = kMemoryKind;
         desc.pName = "Unknown";
         agl::AllocGPUMemBlockOfKind(memory[i], desc, 1);
-        NvnMemoryPoolObject* pPool = memory[i].GetMemoryPool()->GetNvnMemoryPool();
+        vk::MemoryPool* pPool = memory[i].GetMemoryPool()->GetNvnMemoryPool();
         nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
         gfx.BufferInit(&lumaBuffers[i], pDevice, pPool, 0, lumaSize);
         gfx.BufferInit(&chromaBuffers[i], pDevice, pPool, static_cast<s64>(lumaSize), chromaSize);

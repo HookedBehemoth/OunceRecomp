@@ -124,9 +124,10 @@ std::vector<DynamicTexturePlaces::Parked> DynamicTexturePlaces::TakeExpired() {
 
 bool DynamicTexturePlaces::MakeRange(const detail::MemoryPool& pool) {
     if (m_State != State::NotMade) return m_State == State::Made && m_pPool == &pool;
-    u64 poolSize = 0;
-    const u64 address = engine::VirtualPoolRange(&pool, &poolSize);
-    if (address == 0) return false;
+    const vk::MemoryPool& native = *pool.GetNvnMemoryPool();
+    if (!native.IsVirtual()) return false;
+    const u64 address = native.GetGpuAddress();
+    const u64 poolSize = native.GetSize();
     m_pPool = &pool;
     m_PoolAddress = address;
     m_Begin = poolSize;

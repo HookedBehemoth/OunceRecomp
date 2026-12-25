@@ -3,7 +3,6 @@
 #include <cstdio>
 
 #include "hos.h"
-#include "nvn_pool_role.h"
 #include "renderer.h"
 #include "rx_nvn.h"
 #include "ounce/ounce_Settings.h"
@@ -16,13 +15,6 @@ u64 TransientRangeSize(u64 poolSize) {
     constexpr u64 kLeast = 512ull << 20;
     const u64 size = setting ? setting : (poolSize * 2 > kLeast ? poolSize * 2 : kLeast);
     return size < vk::kVirtualTail ? size : vk::kVirtualTail;
-}
-
-u64 VirtualPoolRange(const void* pNvnPool, u64* pSize) {
-    const auto* p = static_cast<const nvn_pool*>(pNvnPool);
-    if (p->magic != NVN_MAGIC('P', 'O', 'O', 'L') || p->mem) return 0;
-    *pSize = p->size;
-    return p->gpu;
 }
 
 u32 TransientPool(u64 begin, u64 end) {
@@ -57,18 +49,6 @@ void TransientOutside(const char* pName, u32 width, u32 height, u64 size) {
 void TargetGiven(const void* pNvnTexture, u64 address) {
     const auto* t = static_cast<const nvn_tex*>(pNvnTexture);
     if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) gpu_target_given(t);
-}
-
-static_assert(static_cast<int>(nn::gfx::PoolRole::Heap) == NVN_POOL_ROLE_HEAP && static_cast<int>(nn::gfx::PoolRole::Host) == NVN_POOL_ROLE_HOST &&
-              static_cast<int>(nn::gfx::PoolRole::Images) == NVN_POOL_ROLE_IMAGES &&
-              static_cast<int>(nn::gfx::PoolRole::GpuInput) == NVN_POOL_ROLE_GPU_INPUT &&
-              static_cast<int>(nn::gfx::PoolRole::Shared) == NVN_POOL_ROLE_SHARED &&
-              static_cast<int>(nn::gfx::PoolRole::Dynamic) == NVN_POOL_ROLE_DYNAMIC);
-
-void MakeMemoryPool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder,
-                    const nn::gfx::PoolMaker& maker) {
-    nvn_pool_make(reinterpret_cast<nvn_pool*>(pPool), reinterpret_cast<const nvn_pool_builder*>(pBuilder),
-                  static_cast<int>(maker.role), maker.pName);
 }
 
 }  // namespace ounce

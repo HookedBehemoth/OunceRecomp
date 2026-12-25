@@ -35,12 +35,8 @@ public:
 
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 256; }
 
-    void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
-    nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
-    void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-    void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
 
-    void BufferInit(NvnBufferObject*, const nn::gfx::Device*, NvnMemoryPoolObject*, s64, u64) override {}
+    void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override {}
     void BufferFinalize(NvnBufferObject*) override {}
     u64 BufferGetAddress(const NvnBufferObject*) override { return 0x20000; }
     void* BufferMap(const NvnBufferObject*) override { return nullptr; }
@@ -51,7 +47,7 @@ public:
         if (pSize) *pSize = 4096;
         if (pAlign) *pAlign = 256;
     }
-    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, NvnMemoryPoolObject*, s64) override { return true; }
+    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
     void TextureFinalize(NvnTextureObject*) override {}
     void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
     nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target2d; }
@@ -65,12 +61,7 @@ public:
     void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
     void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
     void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-    void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, void*, u64,
-                               nn::gfx::NvnMemoryPoolFlags) override {}
-    void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, nn::gfx::NvnMemoryPoolFlags, void*, u64) override {}
-    void* MemoryPoolMap(NvnMemoryPoolObject*) override { return nullptr; }
-    bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*, const nn::gfx::PoolMaker&) override { return true; }
-    void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, NvnMemoryPoolObject*, s64, u64) override {}
+    void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
     bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
 
     void TextureViewSetDefaults(NvnTextureViewObject*) override {}
@@ -85,10 +76,6 @@ public:
     bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return true; }
 
 
-    void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
-    void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
-    void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
-    void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
 };
 
 void TestEnumConversions() {

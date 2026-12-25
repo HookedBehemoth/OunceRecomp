@@ -9,6 +9,7 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace agl {
@@ -53,9 +54,8 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
     request.description.pContainer->pTextureData = reinterpret_cast<nn::util::BinaryBlockHeader*>(request.pTexels);
     void* pTo = reinterpret_cast<void*>(request.pTexels + TextureMemory::HeaderSize);
     std::memcpy(pTo, description.ppMips[0], size);
-    if (NvnMemoryPoolObject* pNvnPool = request.pool.GetNvnPool()) {
-        nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-        if (NN_UTIL_HAS_ANY(backend.MemoryPoolGetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
+    if (vk::MemoryPool* pNvnPool = request.pool.GetNvnPool()) {
+        if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) nn::gfx::MemoryPool::FlushMappedRange(pNvnPool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
     }
     request.description.slot = slot;
 }

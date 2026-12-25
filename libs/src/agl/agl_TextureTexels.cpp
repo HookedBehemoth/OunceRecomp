@@ -33,10 +33,9 @@ union alignas(8) NvnTextureView {
     u8 bytes[0x30];
     NvnTextureViewObject object;
 };
-/// The room the copy gives its staging pool's builder and then its buffer's, on its stack
+/// The room the copy gives its staging buffer's builder on its stack
 union NvnBuilder {
     u8 bytes[0x100];
-    NvnMemoryPoolBuilderObject pool;
     NvnBufferBuilderObject buffer;
 };
 
@@ -65,7 +64,7 @@ const NvnTextureObject* GetNvnTexture(const TextureData& texture) {
 struct StagingBuffer {
     u64 poolSize = 0;
     void* pMemory = nullptr;
-    NvnMemoryPoolObject pool;
+    vk::MemoryPool pool;
     NvnBufferObject buffer = {};
 
     void Make(u64 size, const char* pMaker) {
@@ -76,8 +75,7 @@ struct StagingBuffer {
         NvnDeviceObject* pNvnDevice = GetGraphicsDevice().pNvnDevice;
         nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
         NvnBuilder builder;
-        gfx.MemoryPoolBuilderFill(&builder.pool, pNvnDevice, pMemory, poolSize, kStagingPoolFlags);
-        gfx.MemoryPoolInitialize(&pool, &builder.pool, {nn::gfx::PoolRole::Shared, pMaker});   // (agl_rm_pool_initialize: not counted)
+        pool.Initialize(static_cast<u8*>(pMemory), poolSize, kStagingPoolFlags, {nn::gfx::PoolRole::Shared, pMaker});   // (agl_rm_pool_initialize: not counted)
         gfx.BufferBuilderFill(&builder.buffer, pNvnDevice, &pool, 0, poolSize);
         manager.InitializeBuffer(&buffer, &builder.buffer, RenderManager::ObjectKind_CopyBuffer);
     }
@@ -85,7 +83,7 @@ struct StagingBuffer {
     // (the buffer stays counted: the engine finalizes it without its count)
     void Release() {
         nn::gfx::Buffer::Finalize(&buffer);
-        nn::gfx::MemoryPool::Finalize(&pool);
+        pool.Finalize();
         s_pScratchHeap->Free(pMemory);
     }
 };

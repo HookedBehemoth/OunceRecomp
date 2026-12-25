@@ -8,7 +8,7 @@ namespace {
 
 constexpr u64 kCacheLineMask = 0x3f;
 
-bool IsCpuCached(NvnMemoryPoolObject* pNvnPool) {
+bool IsCpuCached(vk::MemoryPool* pNvnPool) {
     return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached);
 }
 
@@ -27,7 +27,7 @@ void InvalidateMappedRange(MemoryPool* pPool, s64 offset, s64 size) {
 
 void FlushCpuCache(MemoryPool* pPool, u64 offset, u64 size) {
     if (pPool == nullptr) return;
-    NvnMemoryPoolObject* pNvnPool = pPool->GetNvnMemoryPool();
+    vk::MemoryPool* pNvnPool = pPool->GetNvnMemoryPool();
     if (!IsCpuCached(pNvnPool)) return;
     const u64 first = offset & ~kCacheLineMask;
     nn::gfx::MemoryPool::FlushMappedRange(pNvnPool, static_cast<s64>(first),
@@ -36,7 +36,7 @@ void FlushCpuCache(MemoryPool* pPool, u64 offset, u64 size) {
 
 void InvalidateCpuCache(MemoryPool* pPool, u64 offset, u64 size) {
     if (pPool == nullptr) return;
-    NvnMemoryPoolObject* pNvnPool = pPool->GetNvnMemoryPool();
+    vk::MemoryPool* pNvnPool = pPool->GetNvnMemoryPool();
     if (!IsCpuCached(pNvnPool)) return;
     const u64 first = offset & ~kCacheLineMask;
     nn::gfx::MemoryPool::InvalidateMappedRange(pNvnPool, static_cast<s64>(first),

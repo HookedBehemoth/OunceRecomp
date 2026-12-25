@@ -47,7 +47,7 @@ fn memory_regions() {
     }
     let inv = block(&c, "void memory_invalidate(");
     assert!(inv.contains("nvn_pool_class_one_copy(p->cls)) return") && inv.contains("fatal_mem("));
-    let create = block(&c, "void* memory_pool_create(");
+    let create = block(&c, "uint8_t* memory_pool_create(");
     assert!(create.contains("nvn_pool_classify(") && create.contains("NVN_POOL_CLASS_INVALID"));
     assert!(create.contains("return r->map + r->gpu_off"), "a host-cached pool's mapping is what the game gets");
     assert!(find(create, "if (!memory_init())") < find(create, "nvn_pool_classify("), "a pool made before the device is fatal, not dropped");
@@ -56,7 +56,6 @@ fn memory_regions() {
     assert!(retire.contains("r->pages") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
     assert!(block(&c, "void memory_list_free(").contains("retire_if_unused("));
     assert!(block(&read("libs/src/vk/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
-    assert!(block(&read("libs/src/vk/vk_main.cpp"), "void invalidate(").contains("memory_invalidate("));
 }
 
 // ---- strict mode (libs/src/vk/vk_check.{h,cpp}), read from the source

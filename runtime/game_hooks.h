@@ -19,8 +19,6 @@ void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uin
 void game_texture_initialized(const void *nvn_texture);
 /* the texture (an nvn_tex) this thread is moving for the game, whose Finalize and Initialize are one move; NULL */
 const void *game_texture_moving(void);
-/* a memory pool at gpu of size bytes finalized (its storage is free for other use) */
-void game_pool_finalized(uint64_t gpu, uint64_t size);
 
 /* ---- the frame and the window ---- */
 void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */

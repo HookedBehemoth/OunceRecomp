@@ -10,6 +10,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_BinaryFormat.h"
+#include "vk/vk_MemoryPool.h"
 
 namespace nn::gfx {
 
@@ -21,7 +22,7 @@ struct ResShaderProgram;
 /// What gfx_shader_initialize keeps of a shader compiled from source (0x190 bytes, the game's heap): the code's own pool
 /// and memory, the compiler's output, and each stage's code
 struct OnlineCompiledShader {
-    NvnMemoryPoolObject nvnMemoryPool;   // +0x000: the NVNmemoryPool of the code
+    vk::MemoryPool nvnMemoryPool;   // +0x000: the NVNmemoryPool of the code
     void* pMemory;                   // +0x100: the code's memory (heap_malloc)
     void* pAlignedMemory;            // +0x108: its first page
     void* pOutput;                   // +0x110: the compiler's output, copied (heap_malloc)

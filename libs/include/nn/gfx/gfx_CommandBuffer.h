@@ -155,7 +155,7 @@ public:
     void SetRecordingMode(u32) const {}
     void SetComputeOverlapMode(u32) const {}
     void SetComputeWorkloadPriority(u32) const {}
-    void SetShaderScratchMemory(NvnMemoryPoolObject*, s64, u64) const {}
+    void SetShaderScratchMemory(vk::MemoryPool*, s64, u64) const {}
     void SetTiledCacheAction(u32) const {}
     void SetTiledCacheTileSize(u32, u32) const {}
     void SetGeometryMode(u8) const {}

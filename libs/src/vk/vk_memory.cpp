@@ -41,6 +41,7 @@
 #include "vk_internal.h"
 #include "vk_lists.h"
 #include "vk_pool.h"
+#include "vk_pool_memory.h"
 #include "vk_query.h"
 #include "vk_readback.h"
 #include "vk_address_map.h"
@@ -714,10 +715,9 @@ bool memory_init() {
     return true;
 }
 
-void* memory_pool_create(uint64_t gpu, void* storage_in, uint64_t size, uint32_t flags, int role, const char* by, int* cls_out) {
+uint8_t* memory_pool_create(uint64_t gpu, uint8_t* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls_out) {
     if (!memory_init()) fatal_mem("a memory pool made before the device (pool %#llx+%#llx flags %#x)", (unsigned long long)gpu,
                                   (unsigned long long)size, flags);
-    uint8_t* const storage = (uint8_t*)storage_in;
     const char* why = "";
     const int cls = nvn_pool_classify(flags, role, &why);
     if (cls == NVN_POOL_CLASS_INVALID)
