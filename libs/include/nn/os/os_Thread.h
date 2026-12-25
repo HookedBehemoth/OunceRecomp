@@ -48,8 +48,10 @@ struct TlsSlot {
 /// 0, or os::ResultOutOfResource. The slot is 0 in every thread. The destructor (null: none) takes a thread's value when the
 /// thread's function has returned, also a value of 0
 GUEST_REPLACE_SDK() u32 AllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64));
-/// The same for the SDK's own use: the slots that AllocateTlsSlot does not give out
+/// The same for the SDK's own use: 15 slots that AllocateTlsSlot does not give out; the program ends when they are taken
 GUEST_REPLACE_SDK() u32 SdkAllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64));
+/// Of those that AllocateTlsSlot gives out
+GUEST_REPLACE_SDK() s32 GetUsedTlsSlotCount();
 GUEST_REPLACE_SDK() void FreeTlsSlot(TlsSlot slot);
 GUEST_REPLACE_SDK() u64 GetTlsValue(TlsSlot slot);
 GUEST_REPLACE_SDK() void SetTlsValue(TlsSlot slot, u64 value);

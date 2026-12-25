@@ -1,4 +1,5 @@
 // nn::os' multi-waits, timers, queues and events, over real threads
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <limits>
@@ -238,7 +239,7 @@ void TestThreadLocal() {
     TlsSlot last, sdk;
     const auto call = [](void (*pDestructor)(u64), u64 value) { pDestructor(value); };
     const auto add = [](u64 value) { s_Sum += value, ++s_Calls; };
-    NN_TEST_CHECK(AllocateTlsSlot(&other, add) == 0 && SdkAllocateTlsSlot(&sdk, nullptr) == 0 && other.innerValue < 16 && sdk.innerValue >= 16);
+    NN_TEST_CHECK(AllocateTlsSlot(&other, add) == 0 && SdkAllocateTlsSlot(&sdk, nullptr) == 0 && other.innerValue < 16 && sdk.innerValue == 31);
     // (a value that a destructor sets in a slot already done has a round of its own)
     NN_TEST_CHECK(AllocateTlsSlot(&last, [](u64 value) {
                       if (value != 0) SetTlsValue(other, value + 10);
@@ -266,7 +267,17 @@ void TestThreadLocal() {
     while (count < 17 && AllocateTlsSlot(&slots[count], nullptr) == 0) ++count;
     TlsSlot another;
     NN_TEST_CHECK(count == 14 && SdkAllocateTlsSlot(&another, nullptr) == 0 && another.innerValue != sdk.innerValue);
+    NN_TEST_CHECK(GetUsedTlsSlotCount() == 16);
     for (int i = 0; i < count; ++i) FreeTlsSlot(slots[i]);
+    NN_TEST_CHECK(GetUsedTlsSlotCount() == 2);
+    TlsSlot sdkSlots[13];   // (15 with the two above, from the last down: 16 is nobody's)
+    u32 least = 32;
+    for (TlsSlot& slot : sdkSlots) {
+        NN_TEST_CHECK(SdkAllocateTlsSlot(&slot, nullptr) == 0);
+        least = std::min(least, slot.innerValue);
+    }
+    NN_TEST_CHECK(least == 17);
+    for (const TlsSlot slot : sdkSlots) FreeTlsSlot(slot);
     for (const TlsSlot used : {another, sdk, other, last}) FreeTlsSlot(used);
 }
 
