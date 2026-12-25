@@ -2,12 +2,13 @@
    made, from its NVN flags and the role of the code that makes it; nvnMemoryPoolMap and nvnBufferMap only return the CPU
    pointer the class gave it then. Nothing about a pool changes after its creation.
 
-   The role is declared structurally by game patches at the functions that make pools (games/<game>/patches/pools.c,
-   assets.c): a scope around the maker's body or around its nvnMemoryPoolInitialize call. A pool made outside every scope
-   is an error (fatal: the site needs a role). Scopes nest: the outermost scope names the role, so a caller's role holds
-   over a generic wrapper's default (nn::gfx's MemoryPool, agl's pool wrapper), with one exception: the gsys GPU heap
-   (NVN_POOL_ROLE_HEAP) marks its own pool creation, and a heap pool is always classified from its flags alone, whatever
-   scopes surround the heap allocation that grew it (heap pools are shared by every later allocation of the same flags).
+   The role is an argument of the pool's making (nn::gfx::PoolMaker, nvn_pool_make): libs makes every pool. A pool the
+   game makes itself is an error (fatal: its maker is to be ported). A generic wrapper (nn::gfx's MemoryPool, agl's pool
+   wrapper) takes its caller's role; the game's own calls of it have a default. The gsys GPU heap's pools are shared by
+   every later allocation of the same flags, so their class comes from the flags alone.
+
+   The heap needs no isolation by class: a block is taken only from a pool whose flags are the block's own, so a CPU-cached
+   0x24 block never shares a pool, nor a page, with a CPU-uncached 0x22 one.
 
    Classes (nvn_pool_class) and what nvnMemoryPoolMap returns. No class is watched: the CPU's writes reach the GPU
    because the pool is one copy (HOST_CACHED, MAPPED), or at explicit points (UPLOADED).
@@ -33,7 +34,7 @@ extern "C" {
 #endif
 
 enum nvn_pool_role {
-    NVN_POOL_ROLE_NONE = 0,   /* no scope: fatal */
+    NVN_POOL_ROLE_NONE = 0,   /* fatal */
     NVN_POOL_ROLE_HEAP,       /* the gsys GPU heap: the class from the NVN flags alone */
     NVN_POOL_ROLE_HOST,       /* read by the host only: command memory, event words, descriptors, shader code, CPU tables */
     NVN_POOL_ROLE_IMAGES,     /* texture or render-target storage: the host's VkImages, never a GPU buffer */
@@ -104,13 +105,9 @@ static inline int nvn_pool_classify(uint32_t flags, int role, const char **why) 
         if (cpu == CPU_NO_ACCESS) return NVN_POOL_CLASS_VRAM;
         return role == NVN_POOL_ROLE_SHARED ? NVN_POOL_CLASS_HOST_CACHED : NVN_POOL_CLASS_UPLOADED;
     default:
-        return *why = "no role: the pool's maker declares none (games/<game>/patches/pools.c)", NVN_POOL_CLASS_INVALID;
+        return *why = "no role: the pool's maker says none", NVN_POOL_CLASS_INVALID;
     }
 }
-
-/* (runtime/nvn_native.c) the role scopes game patches declare; by: a static string naming the patch, for the log */
-void nvn_pool_role_begin(int role, const char *by);
-void nvn_pool_role_end(void);
 
 #ifdef __cplusplus
 }

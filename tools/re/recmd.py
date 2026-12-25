@@ -12,7 +12,8 @@ budget (cut with a note). Run through tools/re/re (work/venv's python -I).
     field <offset> [--all]            functions that load, store or add that offset (not sp/fp based), one line each
     fieldname <offset> <name>         a name fn shows at that offset
     asm <addr|label> [n]              raw instructions with their words: for patch sites only
-    dec <addr|label>... [--raw]       Ghidra's decompiled C, compacted (oot only: work/ghidra's analyzed project), no
+    dec <addr|label>... [--raw]       Ghidra's decompiled C, compacted (oot only: work/ghidra's analyzed project; the SDK's
+                                      functions from work/ghidra-sdk, which it makes), no
                                       FN_LIMIT, typed from libs' headers (retypes.py; --raw: untyped, byte offsets
                                       only). A reading aid: cite addresses from fn / asm, and check what a claim rests
                                       on there (the decompiler can merge or drop details)
@@ -146,6 +147,7 @@ class Game:
         self.end = int(meta[1][1], 16)
         self.modules = [(m[1], int(m[2], 16), int(m[3], 16), int(m[4], 16), int(m[5], 16)) for m in meta[2:]]
         self.mem = np.memmap(os.path.join(ex, "image.bin"), dtype=np.uint8, mode="r")
+        self.main_end = next((m[2] for m in self.modules if m[0] == "main"), self.end)
         f = np.fromfile(os.path.join(ex, "funcs.bin"), dtype="<u8")
         n = int(f[0])
         self.entries = f[1:1 + n]
@@ -1120,6 +1122,32 @@ DEC_FLAGS = [
 ]
 
 
+def sdk_project(g):
+    """work/ghidra-sdk: a Ghidra project of the image from subsdk0 on, which work/ghidra's (main alone) has not. Made
+    from the export's linked image when it is missing or older, without analysis: ReDec disassembles what it is asked"""
+    proj = os.path.realpath(os.path.join(ROOT, "work", "ghidra")) + "-sdk"   # (one for all worktrees)
+    image, done = os.path.join(g.cache, "export", "image.bin"), os.path.join(proj, "done")
+    if os.path.exists(done) and os.path.getmtime(done) >= os.path.getmtime(image):
+        return proj
+    import fcntl
+    os.makedirs(proj, exist_ok=True)
+    with open(os.path.join(proj, "decomp.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.path.exists(done) and os.path.getmtime(done) >= os.path.getmtime(image):
+            return proj   # (another re made it meanwhile)
+        with open(image, "rb") as f:
+            f.seek(g.main_end - g.base)
+            with open(os.path.join(proj, "sdk"), "wb") as out:
+                out.write(f.read())
+        r = subprocess.run([GHIDRA, proj, "Sdk", "-import", os.path.join(proj, "sdk"), "-overwrite", "-processor", "AARCH64:LE:64:v8A",
+                            "-loader", "BinaryLoader", "-loader-baseAddr", "%#x" % g.main_end, "-noanalysis"],
+                           capture_output=True, text=True, env=dict(os.environ, GHIDRA_MAXMEM="4G"))
+        if r.returncode != 0 or "Import succeeded" not in r.stdout + r.stderr:
+            sys.exit("re: dec: the SDK's Ghidra project could not be made:\n" + (r.stdout + r.stderr)[-2000:])
+        open(done, "w").close()
+    return proj
+
+
 def cmd_dec(g, args):
     """Ghidra's decompiled C of each function, compacted (dec_compact), under a report of everything that could make it
     wrong: ReDec's ERROR / WARN / POINTER lines, Ghidra's log errors, and the DEC_FLAGS found in the C; one Ghidra run
@@ -1146,11 +1174,16 @@ def cmd_dec(g, args):
         addrs.append(a)
     failed = False
     with tempfile.TemporaryDirectory(prefix="redec") as out:
-        cmd = ["flock", os.path.join(proj, "decomp.lock"), GHIDRA, proj, "Hookshot", "-process", "main", "-readOnly",
-               "-noanalysis", "-scriptPath", os.path.join(HERE, "ghidra"), "-postScript", "ReDec.java", out]
-        if gdt:
-            cmd += ["-types", gdt]
-        cmd += ["%08x" % a for a in addrs]
+        # (main's functions from its analyzed project, those past main, the SDK's, from theirs)
+        cmds = []
+        for sdk in (False, True):
+            of = ["%08x" % a for a in addrs if (a >= g.main_end) == sdk]
+            if not of:
+                continue
+            where, name, program = (sdk_project(g), "Sdk", "sdk") if sdk else (proj, "Hookshot", "main")
+            cmds.append(["flock", os.path.join(where, "decomp.lock"), GHIDRA, where, name, "-process", program, "-readOnly",
+                         "-noanalysis", "-scriptPath", os.path.join(HERE, "ghidra"), "-postScript", "ReDec.java", out]
+                        + (["-types", gdt] if gdt else []) + of)
         for a in addrs:   # (the lifter's extent of each, for ReDec: runs "start end", end exclusive)
             pcs, runs = g.body(a), []
             for pc in pcs:
@@ -1160,11 +1193,13 @@ def cmd_dec(g, args):
                     runs.append([pc, pc + 4])
             with open(os.path.join(out, "%08x.body" % a), "w") as bf:
                 bf.write("".join("%08x %08x\n" % (lo, hi) for lo, hi in runs))
-        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, GHIDRA_MAXMEM="6G"))
-        log = [l.strip() for l in (r.stdout + r.stderr).splitlines()
-               if regex.search(r"\bERROR\b|Exception|ReDec\.java>", l) and "HeadlessAnalyzer" not in l]
-        if r.returncode != 0:
-            log.append("Ghidra exited with %d" % r.returncode)
+        log = []
+        for cmd in cmds:
+            r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, GHIDRA_MAXMEM="6G"))
+            log += [l.strip() for l in (r.stdout + r.stderr).splitlines()
+                    if regex.search(r"\bERROR\b|Exception|ReDec\.java>", l) and "HeadlessAnalyzer" not in l]
+            if r.returncode != 0:
+                log.append("Ghidra exited with %d" % r.returncode)
         for a in addrs:
             cf, rf = os.path.join(out, "%08x.c" % a), os.path.join(out, "%08x.txt" % a)
             rep = open(rf).read().splitlines() if os.path.exists(rf) else ["ERROR Ghidra wrote no report"]

@@ -92,16 +92,17 @@ fn pool_classes() {
 /// pointer the class gave the pool at its creation; a host-cached pool's NVN address is retargeted to its mapping and its
 /// storage sealed until its finalize, unsealed there before the back end copies the pool's bytes back;
 /// an uploaded pool's storage is read-only while it lives (a CPU write is fatal, a file read into it and the game's
-/// flushes upload the range); a heap scope holds over the scopes around it, else the outermost.
+/// flushes upload the range).
 #[test]
 fn pool_runtime() {
     let s = read("runtime/nvn_native.c");
     assert!(block(&s, "NV(nvnMemoryPoolMap)").contains("RET(o->cpu)"));
     assert!(block(&s, "NV(nvnBufferMap)").contains("pool->cpu + (uint64_t)o->off"));
-    let init = block(&s, "NV(nvnMemoryPoolInitialize,");
-    assert!(find(init, "rx_nvn_pool_create(") < find(init, "gpu_address_retarget(o->gpu, o->cpu)"));
-    assert!(find(init, "gpu_address_retarget(o->gpu, o->cpu)") < find(init, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK"));
-    assert!(init.contains("NVN_POOL_ROLE_NONE") && init.contains("die("), "a pool no role covers stops the game");
+    let init = block(&s, "void nvn_pool_make(");
+    assert!(block(&s, "NV(nvnMemoryPoolInitialize,").contains("die("), "a pool the game makes itself stops it");
+    assert!(find(init, "rx_nvn_pool_create(") < find(init, "nvn_address_retarget(o->gpu, o->cpu)"));
+    assert!(find(init, "nvn_address_retarget(o->gpu, o->cpu)") < find(init, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK"));
+    assert!(init.contains("NVN_POOL_ROLE_NONE") && init.contains("die("), "a pool of no role stops the game");
     let fin = block(&s, "NV(nvnMemoryPoolFinalize)");
     assert!(find(fin, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_READ_WRITE) != OS_OK") < find(fin, "rx_nvn_pool_destroy("));
     assert!(init.contains("upool_add(o, by)"), "an uploaded pool's storage is read-only from its creation");
@@ -114,8 +115,6 @@ fn pool_runtime() {
         let b = block(&s, f);
         assert!(b.contains("NVN_POOL_CLASS_UPLOADED") && b.contains("rx_nvn_pool_upload("), "{f}: an uploaded pool's range uploaded");
     }
-    let role = block(&s, "static int role_now(const char **by)");
-    assert!(role.contains("NVN_POOL_ROLE_HEAP ? top : 0"));
     for gone in ["nvn_claim", "claim_now", "poolcensus"] {
         assert!(!s.contains(gone), "nvn_native.c still has {gone}");
     }

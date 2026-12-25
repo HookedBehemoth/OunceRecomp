@@ -7,17 +7,15 @@
 #include "renderer.h"
 #include "rx_nvn.h"
 #include "ounce/ounce_Settings.h"
-
-extern "C" uint64_t nvn_virtual_pool_tail(void);
+#include "vk_address_map.h"
 
 namespace ounce {
 
 u64 TransientRangeSize(u64 poolSize) {
     const u64 setting = static_cast<u64>(setting_int(SET_RT_SLOTS_MB)) << 20;
     constexpr u64 kLeast = 512ull << 20;
-    const u64 tail = nvn_virtual_pool_tail();
     const u64 size = setting ? setting : (poolSize * 2 > kLeast ? poolSize * 2 : kLeast);
-    return size < tail ? size : tail;
+    return size < vk::kVirtualTail ? size : vk::kVirtualTail;
 }
 
 u64 VirtualPoolRange(const void* pNvnPool, u64* pSize) {
@@ -67,8 +65,10 @@ static_assert(static_cast<int>(nn::gfx::PoolRole::Heap) == NVN_POOL_ROLE_HEAP &&
               static_cast<int>(nn::gfx::PoolRole::Shared) == NVN_POOL_ROLE_SHARED &&
               static_cast<int>(nn::gfx::PoolRole::Dynamic) == NVN_POOL_ROLE_DYNAMIC);
 
-void BeginPoolRole(const nn::gfx::PoolMaker& maker) { nvn_pool_role_begin(static_cast<int>(maker.role), maker.pName); }
-
-void EndPoolRole() { nvn_pool_role_end(); }
+void MakeMemoryPool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder,
+                    const nn::gfx::PoolMaker& maker) {
+    nvn_pool_make(reinterpret_cast<nvn_pool*>(pPool), reinterpret_cast<const nvn_pool_builder*>(pBuilder),
+                  static_cast<int>(maker.role), maker.pName);
+}
 
 }  // namespace ounce

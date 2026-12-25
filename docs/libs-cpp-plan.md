@@ -65,7 +65,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
    parameter `guest::ReturnAddress` (`x30`), one that walks the frames `guest::CallFrames` (`x30` and `x29`).
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.
-6. **Not converted, because it goes:** `nvn_native.c`, `texwatch.c`, `tex_cpu.c`, `texdata.c`, `pools.c` (stages 3 to 6 of the
+6. **Not converted, because it goes:** `nvn_native.c`, `texwatch.c`, `tex_cpu.c`, `texdata.c` (stages 3 to 6 of the
    Vulkan plan). What is left of them at the end is converted.
 7. Assembly stays assembly (`guest_Jump.*.S`, context switches), in a file of its own.
 

@@ -234,6 +234,8 @@ nn_sources = files(
     'src/agl/agl_TextureFileResource.cpp',
     'src/agl/agl_CompactibleHeap.cpp',
     'src/agl/agl_HeapCompaction.cpp',
+    'src/agl/agl_HeapMover.cpp',
+    'src/agl/agl_MemoryPoolAllocatorMgr.cpp',
     'src/agl/agl_TextureReplace.cpp',
     'src/agl/agl_TextureRequest.cpp',
     'src/agl/agl_TexResInit.cpp',
@@ -492,6 +494,7 @@ nn_sources = files(
     'src/tera/tera_StreamHeaps.cpp',
   'src/tera/tera_View.cpp',
     'src/tera/tera_SceneInit.cpp',
+    'src/tera/tera_StreamInit.cpp',
   'src/tera/tera_ViewRanges.cpp',
     'src/tera/tera_Height.cpp',
     'src/tera/tera_HeightJob.cpp',
@@ -636,6 +639,16 @@ crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
   build_by_default: false)
 blocking_library = shared_module('libs_test_blocking', 'tests/blocking_library.c', build_by_default: false)
 test('test_crash', crash_test, args: [blocking_library], timeout: 60, suite: 'libs')
+# (a source of the renderer's that needs neither Vulkan nor a game)
+test('test_address_map',
+  executable('libs_test_address_map', ['tests/test_address_map.cpp', 'src/vk/vk_address_map.cpp'],
+    cpp_args: host_cpp_args,
+    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    dependencies: host_dep,
+    include_directories: [include_directories('tests', 'include'), renderer_api_inc],
+    implicit_include_directories: false,
+    build_by_default: false),
+  suite: 'libs')
 
 # (guest on a small image of the test's own, with functions of the test's in place of lifted ones; setjmp's owners without
 # optimisation too: what a jump lands in must hold for any code of the compiler's)

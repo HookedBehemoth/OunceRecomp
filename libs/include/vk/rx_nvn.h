@@ -10,6 +10,7 @@
    memory) gets GPU addresses above 4 GB, which no guest pointer can reach, and a page table (64 KiB pages) to the
    physical pools' guest addresses; nvn_gpu_* resolve both. Host pointers in the objects below are only read by us. */
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "nvn_api.h"
@@ -61,6 +62,9 @@ typedef struct {
     uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
     int32_t role, cls;
 } nvn_pool;
+/* The builder's pool made in the object, by code that says its role (an nvn_pool_role) and its name (a static string, for
+   the log and the errors): its class, and its Vulkan memory for the classes that have it. Fatal when no rule covers it */
+void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char *by);
 
 typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
@@ -87,24 +91,18 @@ _Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 
 
 
-/* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
-/* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
+/* ---- the GPU addresses, for the runtime's C (vk_address_map.h, where C++ has them) ---- */
+typedef struct { uint64_t gpu, cpu, size; bool is_mapped; } nvn_address_range;   /* (vk::AddressRange) */
+uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size);
+uint64_t nvn_address_reserve_virtual(uint64_t size);
+void nvn_address_release(uint64_t gpu);
+void nvn_address_retarget(uint64_t gpu, uint64_t cpu);
 uint8_t *nvn_gpu_host(uint64_t gpu);
-/* how many bytes from gpu on are contiguous in host memory (at most n) */
-uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n);
-/* the native CPU address of a GPU address (0: not mapped) */
-uint64_t nvn_gpu_guest(uint64_t gpu);
-/* the GPU address map: up to cap {gpu, cpu, size} entries into out (sorted by gpu); returns the count there is */
-size_t nvn_gpu_maps_list(uint64_t (*out)[3], size_t cap);
-/* the NVN GPU address of a native CPU address inside an active memory pool (0: none) */
 uint64_t nvn_cpu_to_gpu(uint64_t cpu);
-/* the pool holding native CPU address cpu (1 if found, setting gpu_lo, cpu_lo, size) */
-int nvn_pool_range_of_cpu(uint64_t cpu, uint64_t *gpu_lo, uint64_t *cpu_lo, uint64_t *size);
-/* upper limit of NVN non-virtual logical GPU addresses (512 GiB) */
-uint64_t nvn_gpu_address_limit(void);
-/* copies n bytes at a GPU address (page by page for virtual pools); 0 when part of it is not mapped */
-int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
-int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
+size_t nvn_gpu_maps_list(nvn_address_range *out, size_t cap);
+size_t nvn_gpu_mapped_list(nvn_address_range *out, size_t cap);
+
+/* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* the texture currently living at a storage address (the game re-initialises transient targets every frame at the
    same memory without registering them again): 1 and *out when there is one */
 int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);

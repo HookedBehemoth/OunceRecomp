@@ -15,7 +15,7 @@ games. The project skill `.claude/skills/re` says how to use it.
 | `field <offset> [--all]` | functions that load, store or add that offset |
 | `fieldname <offset> <name>` | a name `fn` shows at that offset |
 | `asm <addr> [n]` | raw instructions with their words, for patch sites |
-| `dec <fn>... [--raw]` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; `ghidra/ReDec.java`), typed from libs ([below](#typed-dec)): the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong. `--raw`: no libs types, every access a byte offset |
+| `dec <fn>... [--raw]` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; the SDK's functions from `work/ghidra-sdk`, made when it is missing; `ghidra/ReDec.java`), typed from libs ([below](#typed-dec)): the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong. `--raw`: no libs types, every access a byte offset |
 | `emu <fn> [argument]...` | the function run on its own, outside the game ([below](#a-function-on-its-own)): what it returns and every byte it writes |
 | `settings list\|show\|check` | the game's settings classes, as their own virtual functions describe them, and libs' descriptions of them against the image ([libs/README.md](../../libs/README.md#the-games-settings)) |
 | `export` | refresh the lifter's view |
@@ -88,3 +88,5 @@ tools/re/re --game oot emu agl_vertex_pack buf:16 f32:1,-2,0.5 f32:0,1,0 f32:0.2
 - **The image's globals are as the lift left them:** no constructor has run. A function that reads one the game fills at
   run time gives another result here.
 - **For many inputs, or a stand-in that writes memory,** use `emu.Emu` from a script (`emu.py`'s first lines show how).
+- **A port beside the game's code, over many calls:** `beside/number_line.py` (the SDK's number line allocator) gives both the
+  same memory at the same addresses and compares every byte. Take it as the model for the next container.

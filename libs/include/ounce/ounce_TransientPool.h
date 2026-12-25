@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nvn/nvn_Object.h"
 #include "nn/gfx/gfx_PoolRole.h"
 #include "nn/types.h"
 
@@ -12,8 +13,8 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
 void TransientSlot(u64 address, u64 size);
 void TransientOutside(const char* pName, u32 width, u32 height, u64 size);
 void TargetGiven(const void* pNvnTexture, u64 address);
-// A scope of pool roles
-void BeginPoolRole(const nn::gfx::PoolMaker& maker);
-void EndPoolRole();
+// The builder's memory pool made in the object
+void MakeMemoryPool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder,
+                    const nn::gfx::PoolMaker& maker);
 
 }  // namespace ounce

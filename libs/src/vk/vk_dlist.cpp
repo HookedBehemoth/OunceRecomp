@@ -26,6 +26,7 @@
 #include "vk_packet.h"
 #include "vk_pool.h"
 #include "vk_shader.h"
+#include "vk_address_map.h"
 
 namespace hsd {
 
@@ -200,7 +201,7 @@ constexpr size_t kUboMax = 64 * 1024;   // (a uniform block's bytes kept: at mos
 /// A uniform block's bytes as they are now (the game wrote them before submitting); false when unreadable
 bool ubo_read(uint64_t addr, uint64_t size, std::vector<uint8_t>& b) {
     b.resize((size_t)std::min<uint64_t>(size, kUboMax));
-    return addr && !b.empty() && nvn_gpu_read(addr, b.data(), b.size());
+    return addr && !b.empty() && vk::ReadMemory(addr, b.data(), b.size());
 }
 /// Each record of a captured list, its calls' as they come, in the order the writer reads them: f(kind, payload)
 template <class F>
