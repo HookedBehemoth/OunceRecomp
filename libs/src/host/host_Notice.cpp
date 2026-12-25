@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 
 #include "host/host_Clock.h"
 #include "host/host_Mutex.h"
@@ -22,6 +23,13 @@ void SetNotice(const char* pText, int64_t forNs) {
     std::snprintf(s_Text, sizeof(s_Text), "%s", pText);
     s_ForNs = forNs, s_UntilNs = 0;
     s_IsShown.store(s_Text[0] != 0, std::memory_order_release);
+}
+
+void ClearNotice(const char* pStart) {
+    const ScopedLock lock(s_Mutex);
+    if (std::strncmp(s_Text, pStart, std::strlen(pStart)) != 0) return;
+    s_Text[0] = 0;
+    s_IsShown.store(false, std::memory_order_release);
 }
 
 bool GetNotice(char* pOut, size_t capacity) {

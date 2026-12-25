@@ -8,6 +8,8 @@ namespace host {
 
 /// Stays until it is set again, or for `forNs` after it was first shown; "": none. UTF-8
 void SetNotice(const char* pText, int64_t forNs = 0);
+/// Only if it is one that begins like this
+void ClearNotice(const char* pStart);
 /// False: there is none
 bool GetNotice(char* pOut, size_t capacity);
 

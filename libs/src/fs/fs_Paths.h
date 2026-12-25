@@ -81,13 +81,14 @@ private:
 /// an answer unless `isMissingAnError`
 template <typename F>
 host::Error ReadSave(const char* pPath, F&& read, bool isMissingAnError = false) {
+    constexpr char kCannotBeRead[] = "The save cannot be read";
     constexpr s64 kMostNs = 10000000000, kQuietNs = 1000000000, kPauseNs = 100000000;
     const s64 start = host::NowNs();
     bool isTold = false, isLogged = false;
     for (;; host::SleepNs(kPauseNs)) {
         const host::Error error = read();
         if (error == host::Error::None || (error == host::Error::NotFound && !isMissingAnError)) {
-            if (isTold) host::SetNotice("");
+            if (isTold) host::ClearNotice(kCannotBeRead);
             return error;
         }
         const s64 taken = host::NowNs() - start;
@@ -95,7 +96,7 @@ host::Error ReadSave(const char* pPath, F&& read, bool isMissingAnError = false)
         if (!std::exchange(isLogged, true)) host::Log("fs: %s cannot be read (%s)", pPath, host::GetErrorText(error));
         if (taken > kQuietNs && !std::exchange(isTold, true)) {
             char text[1200];
-            std::snprintf(text, sizeof(text), "The save cannot be read: %s (%s). Trying again for some seconds, then the game ends.", host::GetErrorText(error), pPath);
+            std::snprintf(text, sizeof(text), "%s: %s (%s). Trying again for some seconds, then the game ends.", kCannotBeRead, host::GetErrorText(error), pPath);
             host::SetNotice(text);
         }
     }

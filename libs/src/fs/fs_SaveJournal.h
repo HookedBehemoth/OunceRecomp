@@ -32,8 +32,9 @@ namespace nn::fs::detail {
 /// number of the last commit.
 class SaveJournal {
 public:
-    /// The folder is there, its path without links. isPlayers: the player's save, not the temporary storage
-    SaveJournal(std::string folder, bool isPlayers) : m_Folder(std::move(folder)), m_Staging(m_Folder + ".staging"), m_IsPlayers(isPlayers) {}
+    /// The folder is there, its path without links; the staging folder's name says ".staging" after the save folder's. isPlayers: the
+    /// player's save, not the temporary storage
+    SaveJournal(std::string folder, std::string staging, bool isPlayers) : m_Folder(std::move(folder)), m_Staging(std::move(staging)), m_IsPlayers(isPlayers) {}
     /// Drops what was not committed
     ~SaveJournal();
     SaveJournal(const SaveJournal&) = delete;
@@ -49,6 +50,8 @@ public:
     const std::string& GetFolder() const { return m_Folder; }
     const std::string& GetStagingFolder() const { return m_Staging; }
     bool IsPlayers() const { return m_IsPlayers; }
+    /// There is a last save, and no part of a new one in it
+    bool HasWholeSave();
 
     // A path is relative to the folder, "a/b"
 
@@ -98,6 +101,7 @@ private:
     struct Hole {
         host::Error error;
         u64 start, end;
+        bool isOfSize = false;   ///< a resize failed: until one succeeds
     };
 
     /// What is at a path

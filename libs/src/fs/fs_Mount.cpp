@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "fs_Paths.h"
 #include "host/host_Log.h"
@@ -208,7 +209,7 @@ constexpr char kSavingFailed[] = "Saving failed";
 void TellPlayer(host::Error error, SaveJournal& journal) {
     if (const int count = journal.CountRefusal(); !journal.IsPlayers() || (count < 2 && error != host::Error::NoSpace)) return;
     char text[1200];
-    std::snprintf(text, sizeof(text), "%s: %s (%s). Your last save is kept.", kSavingFailed, host::GetErrorText(error), journal.GetFolder().c_str());
+    std::snprintf(text, sizeof(text), "%s: %s (%s).%s", kSavingFailed, host::GetErrorText(error), journal.GetFolder().c_str(), journal.HasWholeSave() ? " Your last save is kept." : "");
     host::SetNotice(text);
 }
 
@@ -241,15 +242,21 @@ u32 MountUserFolder(const char* pName, const char* pSubfolder, bool isPlayers) {
         if (check(error, "written") != host::Error::None && error != host::Error::NoSpace) return error;
         // (the staging folder is beside the folder itself, on its disk: not beside a link to it)
         if (check(error = host::GetRealPath(folder.text, real.text, sizeof(real.text)), "found") != host::Error::None) return error;
-        pJournal = std::make_shared<SaveJournal>(real.text, isPlayers);
-        if ((error = pJournal->Recover()) != host::Error::None) {
-            host::Log("fs: %s", pJournal->GetProblem().c_str());
+        // (where that is not possible, a disk's own top folder: beside the link. An unfinished save may be at either)
+        std::vector<std::shared_ptr<SaveJournal>> places{std::make_shared<SaveJournal>(real.text, real.text + std::string(".staging"), isPlayers)};
+        if (std::strcmp(real.text, folder.text) != 0) places.push_back(std::make_shared<SaveJournal>(real.text, folder.text + std::string(".staging"), isPlayers));
+        for (const std::shared_ptr<SaveJournal>& pPlace : places) {
+            if ((error = pPlace->Recover()) == host::Error::None) continue;
+            host::Log("fs: %s", pPlace->GetProblem().c_str());
             return error;
         }
-        if ((error = pJournal->Open()) == host::Error::None) return error;
-        if (error == host::Error::Access) host::Fatal("fs: %s", pJournal->GetProblem().c_str());
-        host::Log("fs: %s", pJournal->GetProblem().c_str());
-        return error == host::Error::NoSpace ? host::Error::None : error;   // (the game starts, and its saves fail until there is room)
+        for (const std::shared_ptr<SaveJournal>& pPlace : places) {
+            pJournal = pPlace;
+            if ((error = pPlace->Open()) == host::Error::None) return error;
+            host::Log("fs: %s", pPlace->GetProblem().c_str());
+            if (error != host::Error::Access) return error == host::Error::NoSpace ? host::Error::None : error;   // (the game starts, and its saves fail until there is room)
+        }
+        host::Fatal("fs: %s", places[0]->GetProblem().c_str());
     }, true);
     host::SetBeforeExit(WaitForSave);
     return Mount(pName, folder.text, std::move(pJournal));
@@ -342,7 +349,7 @@ u32 Commit(const char* pName) {
     if (hasOpenFiles) return kResultWriteModeFileNotClosed;
     if (error == host::Error::None && pJournal->TakeRefusals() != 0 && pJournal->IsPlayers()) {
         // (not a later one, of a save that was set aside)
-        if (char text[1200]; host::GetNotice(text, sizeof(text)) && std::strncmp(text, kSavingFailed, std::strlen(kSavingFailed)) == 0) host::SetNotice("");
+        host::ClearNotice(kSavingFailed);
         host::Log("fs: %s: saved again", pMountName);
     }
     return detail::ToResult(error, pMountName, *pJournal);

@@ -38,8 +38,13 @@ Eden's save path, under that data folder: `nand/user/save/0000000000000000/<prof
   whole on the disk, so a crash or a power cut leaves the old save or the new one. After one, start and quit the game before
   copying: a file `<n>/commit` in there is a save that the next start finishes. The script says so and refuses; with
   `--force` it moves the staging folder into the backups, beside the backup of the save (`<backup>.staging`).
-- If something else changed the save folder in between (another build, a backup put back), the next start leaves it as it is.
-  The unfinished save is then kept in `<user id>.staging/superseded.<k>/files/`, and the game says so.
+- If something else changed the save folder in between (another build, a backup put back), the next start does not finish that
+  save: it undoes what was done of it and keeps it in `<user id>.staging/superseded.<k>/files/`. If that happens while the game
+  runs, the game's save counts, and the other program's files are kept in `<user id>.staging/other.<k>/`. The game says so.
+- Two PCs must not run the game on one save folder at the same time (a network share, a folder kept in step): the lock that
+  keeps two programs apart may not reach the other PC.
+- If the disk refuses to flush a file, the file is written anew from what the system still has of it. If the system has dropped
+  that by then, it is not the game's data any more. This is very unlikely.
 - While OunceRecomp cannot save (a full disk, a folder that is not writable any more), a line over the picture says so and why.
   The game keeps trying, the line goes once a save succeeds, and the last save stays as it is until then.
 - `0400486024DEC000` is the game's title id. OunceRecomp keeps each game's saves in a folder named by its title id,

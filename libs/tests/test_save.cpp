@@ -791,6 +791,55 @@ void TestStagingRemoved() {
     NN_TEST_CHECK(end.HasExited(0) && Get(g_Save + "/progress.sav") == "third");
 }
 
+/// Which writes make a file whole again whose write failed, and which not
+void TestHoles() {
+    using Step = std::pair<s64, int>;   // (where, how many bytes; -1: a resize to there)
+    struct Case {
+        std::vector<Step> after;
+        bool isWhole;
+    };
+    // (the write of 40 bytes at 10 fails)
+    for (const Case& one : {Case{{}, false}, Case{{{10, 40}}, true}, Case{{{10, 20}, {30, 20}}, true}, Case{{{30, 20}, {10, 20}}, true}, Case{{{0, 60}}, true}, Case{{{20, 10}}, false},
+                            Case{{{10, 20}}, false}, Case{{{10, -1}}, true}, Case{{{30, -1}, {10, 20}}, true}, Case{{{30, -1}}, false}, Case{{{60, -1}}, false}}) {
+        Reset(kOld);
+        Answer answer;
+        bool isFailed = false;
+        const int status = RunTraced([&] {
+            Mount();
+            const std::string bytes(100, 'x');
+            FileHandle file;
+            OpenFile(&file, "save:/progress.sav", OpenMode_Write);
+            if (WriteFile(file, 10, bytes.data(), 40, {0}) == 0) _exit(2);
+            for (const auto& [at, count] : one.after) {
+                if ((count < 0 ? SetFileSize(file, at) : WriteFile(file, at, bytes.data(), static_cast<u64>(count), {0})) != 0) _exit(3);
+            }
+            CloseFile(file);
+            _exit(Commit("save") == 0 ? 0 : 1);
+        }, [&](pid_t, bool isBefore, user_regs_struct& regs) {
+            if (!isBefore) return answer.Give(regs);
+            return regs.orig_rax == SYS_pwrite64 && regs.rdx == 40 && !std::exchange(isFailed, true) && answer.Skip(regs, -EIO);
+        });
+        NN_TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == (one.isWhole ? 0 : 1));
+    }
+}
+
+/// The save folder is a link to a place beside which nothing can be made, as a disk's own top folder: staged beside the link
+void TestStagingBesideLink() {
+    if (geteuid() == 0) return;
+    Reset({});
+    const stdfs::path disk = g_Folder + "/mounted";
+    WriteFolder(disk / "top", kOld);
+    stdfs::remove(g_Save);
+    stdfs::create_symlink(disk / "top", g_Save);
+    stdfs::permissions(disk, stdfs::perms::owner_read | stdfs::perms::owner_exec);
+    NN_TEST_CHECK(RunKilled(40, Save) && stdfs::exists(g_Save + ".staging/1"));
+    const Files found = (RunInChild(Mount), ReadFolder(disk / "top"));
+    NN_TEST_CHECK(found == kOld || found == kNew);
+    NN_TEST_CHECK((found == kNew || RunInChild(Save).HasExited(0)) && ReadFolder(disk / "top") == kNew);
+    stdfs::permissions(disk, stdfs::perms::owner_all);
+    stdfs::remove_all(disk);
+}
+
 /// The folders that a save needs: the end of the program says which one is missing
 void TestFolders() {
     if (geteuid() == 0) return;
@@ -978,6 +1027,8 @@ int main() {
     TestUnreadable();
     TestLostLinks();
     TestStagingRemoved();
+    TestHoles();
+    TestStagingBesideLink();
     TestFolders();
     TestNoLocks();
     TestTwoMarkers();

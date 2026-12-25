@@ -320,7 +320,7 @@ Error SaveJournal::LockElsewhere() {
     if (m_OtherLock) return Error::None;
     char folder[1024];
     if (!host::GetTemporaryFolder(folder, sizeof(folder))) return Fail(Error::Failed, "the save folder's file system has no locks, and there is no other place for one");
-    const std::string path = std::string(folder) + "/ounce-save-" + ToHex(GetHash(m_Folder)) + ".lock";
+    const std::string path = std::string(folder) + "/ounce-save-" + ToHex(GetHash(m_Staging)) + ".lock";
     host::Result<host::File> other = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
     if (!other) return Fail(other.GetError(), "the save folder's file system has no locks, and " + path + " cannot be opened");
     if (other->TryLock() == Lock::Held) return Fail(Error::TimedOut, "OunceRecomp runs already with this save folder, whose file system has no locks: only one can");
@@ -605,16 +605,31 @@ void SaveJournal::NoteWrite(std::string_view path, u64 offset, u64 size, Error e
     if (error != Error::None) {
         if (hole == m_Holes.end()) m_Holes.insert({std::string(path), {error, offset, offset + size}});
         else hole->second = {error, std::min(hole->second.start, offset), std::max(hole->second.end, offset + size)};
-    } else if (hole != m_Holes.end() && offset <= hole->second.start && offset + size >= hole->second.end) {
-        m_Holes.erase(hole);
+    } else if (hole != m_Holes.end() && !hole->second.isOfSize) {
+        const u64 end = offset + size;
+        Hole& left = hole->second;
+        if (offset <= left.start) left.start = std::max(left.start, end);
+        else if (end >= left.end) left.end = std::min(left.end, offset);
+        if (left.start >= left.end) m_Holes.erase(hole);
     }
 }
 void SaveJournal::NoteResize(std::string_view path, u64 size, Error error) {
     const host::ScopedLock lock(m_Mutex);
     Touch();
     const auto hole = m_Holes.find(path);
-    if (error != Error::None) m_Holes.insert_or_assign(std::string(path), Hole{error, 0, ~u64{0}});
-    else if (hole != m_Holes.end() && size <= hole->second.start) m_Holes.erase(hole);
+    if (error != Error::None) {
+        m_Holes.insert_or_assign(std::string(path), Hole{error, 0, ~u64{0}, true});
+    } else if (hole != m_Holes.end()) {
+        hole->second.end = std::min(hole->second.end, size);
+        if (hole->second.isOfSize || hole->second.start >= hole->second.end) m_Holes.erase(hole);
+    }
+}
+bool SaveJournal::HasWholeSave() {
+    const host::ScopedLock lock(m_Mutex);
+    if (m_IsMarked) return false;
+    host::Result<host::Folder> folder = host::Folder::Open(m_Folder.c_str());
+    host::FolderEntry entry;
+    return folder && folder->Next(&entry);
 }
 void SaveJournal::NoteFailedFlush(std::string_view path) {
     const host::ScopedLock lock(m_Mutex);
@@ -710,10 +725,10 @@ host::Result<host::File> SaveJournal::ChangeFile(std::string_view path, u64 kept
         if (error != Error::None) {
             host::RemoveFile(staged.c_str());
             error = ToRefusal(error);
-            m_Holes.insert_or_assign(std::string(path), Hole{error, 0, 0});   // (any write that succeeds closes it)
+            m_Holes.insert_or_assign(std::string(path), Hole{error, 0, 0});   // (closed below)
             return error;
         }
-        Mark(path, Kind::File);
+        Mark(path, Kind::File);   // (its hole goes with it)
     }
     host::Result<host::File> file = host::File::Open(GetStaged(path).c_str(), OpenMode::Read | OpenMode::Write);
     if (!file) return ToRefusal(file.GetError());
