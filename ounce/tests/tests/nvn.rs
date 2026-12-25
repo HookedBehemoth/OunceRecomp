@@ -13,7 +13,7 @@ fn gpu_cmd_api() {
     let exe = compile(
         &cxx,
         &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("renderer"), &inc("renderer/api"), &inc("runtime/os"), &inc("third_party/headers"),
+          &inc("renderer"), &inc("renderer/api"), &inc("libs/include"), &inc("runtime/os"), &inc("third_party/headers"),
           fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
           path("renderer/vk_cmd_api.cpp").to_str().unwrap()],
         &t.join("fixture"),

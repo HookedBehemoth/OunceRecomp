@@ -42,15 +42,15 @@ const ModelUnit& GetModel(const SetupShapeItem& item) {
 // ---- The material's state ---------------------------------------------------------
 
 u8 ReverseDepthFunc(u8 func) {
-    switch (static_cast<nn::gfx::DepthFunc>(func)) {
-        case nn::gfx::DepthFunc::Less:
-            return static_cast<u8>(nn::gfx::DepthFunc::Greater);
-        case nn::gfx::DepthFunc::Lequal:
-            return static_cast<u8>(nn::gfx::DepthFunc::Gequal);
-        case nn::gfx::DepthFunc::Greater:
-            return static_cast<u8>(nn::gfx::DepthFunc::Less);
-        case nn::gfx::DepthFunc::Gequal:
-            return static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    switch (static_cast<nn::gfx::CompareFunc>(func)) {
+        case nn::gfx::CompareFunc::Less:
+            return static_cast<u8>(nn::gfx::CompareFunc::Greater);
+        case nn::gfx::CompareFunc::Lequal:
+            return static_cast<u8>(nn::gfx::CompareFunc::Gequal);
+        case nn::gfx::CompareFunc::Greater:
+            return static_cast<u8>(nn::gfx::CompareFunc::Less);
+        case nn::gfx::CompareFunc::Gequal:
+            return static_cast<u8>(nn::gfx::CompareFunc::Lequal);
         default:
             return func;
     }
@@ -96,7 +96,7 @@ bool SetMaterialDepth(JobContext& ctx, const MaterialResource& material) {
             ctx.depthWrite = 0;
             changed = true;
         }
-        const nn::gfx::DepthFunc func = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
+        const nn::gfx::CompareFunc func = reverse ? nn::gfx::CompareFunc::Gequal : nn::gfx::CompareFunc::Lequal;
         return Change(ctx.depthFunc, static_cast<u8>(func)) || changed;
     }
     changed = Change(ctx.depthTest, material.depthTest);

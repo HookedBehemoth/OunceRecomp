@@ -261,7 +261,7 @@ void VolumeMask::CopyDepth(agl::DrawHolder& holder, u32 viewSlot, const agl::Tex
     agl::record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 1;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Always);
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
     agl::record::Apply(state, holder);
@@ -335,7 +335,7 @@ void VolumeMask::ReduceShadow(agl::DrawHolder& holder, u32 viewSlot) {
     agl::record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 1;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Always);
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
     agl::record::Apply(state, holder);
@@ -403,7 +403,7 @@ void VolumeMask::DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layerIndex
     agl::record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 0;
-    state.depthFunc = static_cast<u8>((view.reversesDepth & 1u) != 0 ? nn::gfx::DepthFunc::Greater : nn::gfx::DepthFunc::Less);
+    state.depthFunc = static_cast<u8>((view.reversesDepth & 1u) != 0 ? nn::gfx::CompareFunc::Greater : nn::gfx::CompareFunc::Less);
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     constexpr u8 kSrcAlpha = static_cast<u8>(nn::gfx::BlendFunc::SrcAlpha);
     constexpr u8 kOne = static_cast<u8>(nn::gfx::BlendFunc::One);

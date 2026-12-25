@@ -165,39 +165,6 @@ public:
     virtual void TextureBuilderSetSwizzle(NvnTextureBuilderObject* pBuilder, u32 r, u32 g, u32 b, u32 a) = 0;
     virtual void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject* pBuilder, u32 mode) = 0;
 
-    // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
-    virtual void BlendStateSetDefaults(NvnBlendStateObject* ) {}
-    virtual void BlendStateSetBlendTarget(NvnBlendStateObject* , s32) {}
-    virtual void BlendStateSetBlendFunc(NvnBlendStateObject* , u32, u32, u32, u32) {}
-    virtual void BlendStateSetBlendEquation(NvnBlendStateObject* , u32, u32) {}
-    virtual void ColorStateSetDefaults(NvnColorStateObject* ) {}
-    virtual void ColorStateSetBlendEnable(NvnColorStateObject* , s32, u32) {}
-    virtual void ColorStateSetLogicOp(NvnColorStateObject* , u32) {}
-    virtual void ChannelMaskStateSetDefaults(NvnChannelMaskStateObject* ) {}
-    virtual void ChannelMaskStateSetChannelMask(NvnChannelMaskStateObject* , s32, u32, u32, u32, u32) {}
-    virtual void DepthStencilStateSetDefaults(NvnDepthStencilStateObject* ) {}
-    virtual void DepthStencilStateSetDepthTestEnable(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetDepthWriteEnable(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetDepthFunc(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetStencilTestEnable(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetStencilFunc(NvnDepthStencilStateObject* , u32, u32) {}
-    virtual void DepthStencilStateSetStencilOp(NvnDepthStencilStateObject* , u32, u32, u32, u32) {}
-    virtual void PolygonStateSetDefaults(NvnPolygonStateObject* ) {}
-    virtual void PolygonStateSetCullFace(NvnPolygonStateObject* , u32) {}
-    virtual void PolygonStateSetFrontFace(NvnPolygonStateObject* , u32) {}
-    virtual void PolygonStateSetPolygonMode(NvnPolygonStateObject* , u32) {}
-    virtual void PolygonStateSetPolygonOffsetEnables(NvnPolygonStateObject* , u32) {}
-    virtual void MultisampleStateSetDefaults(NvnMultisampleStateObject* ) {}
-    virtual void MultisampleStateSetMultisampleEnable(NvnMultisampleStateObject* , u32) {}
-    virtual void MultisampleStateSetSamples(NvnMultisampleStateObject* , s32) {}
-    virtual void MultisampleStateSetAlphaToCoverageEnable(NvnMultisampleStateObject* , u32) {}
-    virtual void VertexStreamStateSetDefaults(NvnVertexStreamStateObject* ) {}
-    virtual void VertexStreamStateSetStride(NvnVertexStreamStateObject* , s64) {}
-    virtual void VertexStreamStateSetDivisor(NvnVertexStreamStateObject* , s32) {}
-    virtual void VertexAttribStateSetDefaults(NvnVertexAttribStateObject* ) {}
-    virtual void VertexAttribStateSetFormat(NvnVertexAttribStateObject* , u32, s64) {}
-    virtual void VertexAttribStateSetStreamIndex(NvnVertexAttribStateObject* , s32) {}
-
     // Device
     /// nvnBootstrapLoader: the NVN proc of the name (0: none)
     virtual u64 BootstrapLoader(const char* pName) = 0;

@@ -20,37 +20,6 @@
     NVN_PROC(uint64_t, TextureBuilderGetZCullStorageSize, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(int32_t, TextureBuilderGetStorageClass, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(uint64_t, BufferGetAddress, (const NvnBufferObject* pBuffer), pBuffer) \
-    NVN_PROC(void, BlendStateSetDefaults, (NvnBlendStateObject* pState), pState) \
-    NVN_PROC(void, BlendStateSetBlendTarget, (NvnBlendStateObject* pState, int32_t target), pState, target) \
-    NVN_PROC(void, BlendStateSetBlendFunc, (NvnBlendStateObject* pState, uint32_t srcColor, uint32_t dstColor, uint32_t srcAlpha, uint32_t dstAlpha), pState, srcColor, dstColor, srcAlpha, dstAlpha) \
-    NVN_PROC(void, BlendStateSetBlendEquation, (NvnBlendStateObject* pState, uint32_t color, uint32_t alpha), pState, color, alpha) \
-    NVN_PROC(void, ColorStateSetDefaults, (NvnColorStateObject* pState), pState) \
-    NVN_PROC(void, ColorStateSetBlendEnable, (NvnColorStateObject* pState, int32_t target, uint32_t enable), pState, target, enable) \
-    NVN_PROC(void, ColorStateSetLogicOp, (NvnColorStateObject* pState, uint32_t op), pState, op) \
-    NVN_PROC(void, ChannelMaskStateSetChannelMask, (NvnChannelMaskStateObject* pState, int32_t target, uint32_t r, uint32_t g, uint32_t b, uint32_t a), pState, target, r, g, b, a) \
-    NVN_PROC(void, DepthStencilStateSetDepthTestEnable, (NvnDepthStencilStateObject* pState, uint32_t enable), pState, enable) \
-    NVN_PROC(void, DepthStencilStateSetDepthWriteEnable, (NvnDepthStencilStateObject* pState, uint32_t enable), pState, enable) \
-    NVN_PROC(void, DepthStencilStateSetDepthFunc, (NvnDepthStencilStateObject* pState, uint32_t func), pState, func) \
-    NVN_PROC(void, DepthStencilStateSetStencilTestEnable, (NvnDepthStencilStateObject* pState, uint32_t enable), pState, enable) \
-    NVN_PROC(void, DepthStencilStateSetStencilFunc, (NvnDepthStencilStateObject* pState, uint32_t faces, uint32_t func), pState, faces, func) \
-    NVN_PROC(void, DepthStencilStateSetStencilOp, (NvnDepthStencilStateObject* pState, uint32_t faces, uint32_t fail, uint32_t depthFail, uint32_t depthPass), pState, faces, fail, depthFail, depthPass) \
-    NVN_PROC(void, PolygonStateSetCullFace, (NvnPolygonStateObject* pState, uint32_t face), pState, face) \
-    NVN_PROC(void, PolygonStateSetFrontFace, (NvnPolygonStateObject* pState, uint32_t face), pState, face) \
-    NVN_PROC(void, PolygonStateSetPolygonMode, (NvnPolygonStateObject* pState, uint32_t mode), pState, mode) \
-    NVN_PROC(void, PolygonStateSetPolygonOffsetEnables, (NvnPolygonStateObject* pState, uint32_t enables), pState, enables) \
-    NVN_PROC(void, DepthStencilStateSetDefaults, (NvnDepthStencilStateObject* pState), pState) \
-    NVN_PROC(void, ChannelMaskStateSetDefaults, (NvnChannelMaskStateObject* pState), pState) \
-    NVN_PROC(void, PolygonStateSetDefaults, (NvnPolygonStateObject* pState), pState) \
-    NVN_PROC(void, MultisampleStateSetDefaults, (NvnMultisampleStateObject* pState), pState) \
-    NVN_PROC(void, MultisampleStateSetMultisampleEnable, (NvnMultisampleStateObject* pState, uint32_t enable), pState, enable) \
-    NVN_PROC(void, MultisampleStateSetSamples, (NvnMultisampleStateObject* pState, int32_t samples), pState, samples) \
-    NVN_PROC(void, MultisampleStateSetAlphaToCoverageEnable, (NvnMultisampleStateObject* pState, uint32_t enable), pState, enable) \
-    NVN_PROC(void, VertexStreamStateSetDefaults, (NvnVertexStreamStateObject* pState), pState) \
-    NVN_PROC(void, VertexStreamStateSetStride, (NvnVertexStreamStateObject* pState, int64_t stride), pState, stride) \
-    NVN_PROC(void, VertexStreamStateSetDivisor, (NvnVertexStreamStateObject* pState, int32_t divisor), pState, divisor) \
-    NVN_PROC(void, VertexAttribStateSetDefaults, (NvnVertexAttribStateObject* pState), pState) \
-    NVN_PROC(void, VertexAttribStateSetFormat, (NvnVertexAttribStateObject* pState, uint32_t format, int64_t offset), pState, format, offset) \
-    NVN_PROC(void, VertexAttribStateSetStreamIndex, (NvnVertexAttribStateObject* pState, int32_t index), pState, index) \
     NVN_PROC(void, TextureBuilderSetDevice, (NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, TextureBuilderSetDefaults, (NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, TextureBuilderSetTarget, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \

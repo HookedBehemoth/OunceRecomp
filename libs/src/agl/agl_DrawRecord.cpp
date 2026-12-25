@@ -52,14 +52,14 @@ void BindBlockStage(const UniformBlock& block, NvnCommandBufferObject* pCmd, agl
 }  // namespace
 
 void ApplyBlend(const DrawState& state, DrawHolder& holder) {
-    nn::gfx::BlendDesc desc;
-    desc.blendEnableMask = state.flags;
-    desc.logicOp = static_cast<u32>(nn::gfx::LogicOp::Copy);
+    nn::gfx::BlendTargetState targets[DrawState::TargetCount];
     for (s32 t = 0; t < DrawState::TargetCount; t++) {
-        desc.targets[t] = {state.blend[t].srcColor, state.blend[t].dstColor, state.blend[t].srcAlpha,
-                           state.blend[t].dstAlpha, state.blend[t].colorEquation, state.blend[t].alphaEquation};
+        const auto& blend = state.blend[t];
+        targets[t] = {static_cast<u8>(t), static_cast<nn::gfx::BlendFunc>(blend.srcColor), static_cast<nn::gfx::BlendFunc>(blend.dstColor),
+                      static_cast<nn::gfx::BlendFunc>(blend.srcAlpha), static_cast<nn::gfx::BlendFunc>(blend.dstAlpha),
+                      static_cast<nn::gfx::BlendEquation>(blend.colorEquation), static_cast<nn::gfx::BlendEquation>(blend.alphaEquation)};
     }
-    nn::gfx::CommandBuffer(holder.pCommands).BindBlendDesc(desc);
+    nn::gfx::CommandBuffer(holder.pCommands).BindBlend({static_cast<u8>(state.flags), nn::gfx::LogicOp::Copy}, targets);
 }
 
 void ApplyColorMask(const DrawState& state, DrawHolder& holder) {
@@ -68,16 +68,11 @@ void ApplyColorMask(const DrawState& state, DrawHolder& holder) {
 
 void ApplyDepth(const DrawState& state, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    nn::gfx::DepthStencilDesc desc;
-    desc.depthTest = state.depthTest;
-    desc.depthWrite = state.depthWrite;
-    desc.depthFunc = state.depthFunc;
-    desc.stencilTest = state.stencilTest;
-    desc.stencilFunc = state.stencilFunc;
-    desc.stencilFail = state.stencilFail;
-    desc.stencilDepthFail = state.stencilDepthFail;
-    desc.stencilDepthPass = state.stencilDepthPass;
-    cmd.BindDepthStencilDesc(desc);
+    const nn::gfx::StencilFaceState face = {
+        static_cast<nn::gfx::CompareFunc>(state.stencilFunc), static_cast<nn::gfx::StencilOp>(state.stencilFail),
+        static_cast<nn::gfx::StencilOp>(state.stencilDepthFail), static_cast<nn::gfx::StencilOp>(state.stencilDepthPass)};
+    cmd.BindDepthStencilTest({state.depthTest != 0, state.depthWrite != 0, static_cast<nn::gfx::CompareFunc>(state.depthFunc),
+                              state.stencilTest != 0, face, face});
     if (state.stencilTest == 1) {
         constexpr u32 kBothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
         cmd.SetStencilValueMask(kBothFaces, state.stencilValueMask);
@@ -93,13 +88,9 @@ void Apply(const DrawState& state, DrawHolder& holder) {
     ApplyColorMask(state, holder);
     ApplyDepth(state, holder);
 
-    nn::gfx::PolygonDesc polygon;
-    polygon.cullMode = state.cullMode;
-    polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Cw);
-    polygon.polygonMode = state.polygonMode;
-    polygon.offsetEnables =
-        (state.polygonOffset & nn::util::ToUnderlying(DrawState::PolygonOffsetFlag::Enable)) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;
-    cmd.BindPolygonDesc(polygon);
+    const bool hasOffset = (state.polygonOffset & nn::util::ToUnderlying(DrawState::PolygonOffsetFlag::Enable)) != 0;
+    cmd.BindPolygon({static_cast<nn::gfx::Face>(state.cullMode), nn::gfx::FrontFace::Ccw, static_cast<nn::gfx::PolygonMode>(state.polygonMode),
+                     hasOffset ? nn::gfx::PolygonOffset::All : nn::gfx::PolygonOffset::None});
     cmd.SetPolygonOffsetClamp(state.polygonOffsetFactor, state.polygonOffsetUnits, state.polygonOffsetClamp);
     cmd.SetDepthClamp(state.depthClamp != 0);
 }

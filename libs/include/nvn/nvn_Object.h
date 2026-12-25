@@ -82,38 +82,6 @@ typedef struct NvnProgramBuilderObject {
     NVN_OBJECT_ALIGN(0x80) uint8_t reserved[0x80];
 } NvnProgramBuilderObject;
 NVN_OBJECT_SIZE(NvnProgramBuilderObject, 0x80);
-typedef struct NvnBlendStateObject {
-    NVN_OBJECT_ALIGN(0x8) uint8_t reserved[0x8];
-} NvnBlendStateObject;
-NVN_OBJECT_SIZE(NvnBlendStateObject, 0x8);
-typedef struct NvnColorStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnColorStateObject;
-NVN_OBJECT_SIZE(NvnColorStateObject, 0x4);
-typedef struct NvnChannelMaskStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnChannelMaskStateObject;
-NVN_OBJECT_SIZE(NvnChannelMaskStateObject, 0x4);
-typedef struct NvnDepthStencilStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x8];   /* (4-aligned: nn::gfx::DepthStencilState is 0x1c bytes) */
-} NvnDepthStencilStateObject;
-NVN_OBJECT_SIZE(NvnDepthStencilStateObject, 0x8);
-typedef struct NvnMultisampleStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x18];   /* (4-aligned: nn::gfx::RasterizerState keeps it at +4) */
-} NvnMultisampleStateObject;
-NVN_OBJECT_SIZE(NvnMultisampleStateObject, 0x18);
-typedef struct NvnPolygonStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnPolygonStateObject;
-NVN_OBJECT_SIZE(NvnPolygonStateObject, 0x4);
-typedef struct NvnVertexAttribStateObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x4];
-} NvnVertexAttribStateObject;
-NVN_OBJECT_SIZE(NvnVertexAttribStateObject, 0x4);
-typedef struct NvnVertexStreamStateObject {
-    NVN_OBJECT_ALIGN(0x8) uint8_t reserved[0x8];
-} NvnVertexStreamStateObject;
-NVN_OBJECT_SIZE(NvnVertexStreamStateObject, 0x8);
 typedef struct NvnPackagedTextureLayoutObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x8];   /* (4-aligned: nn::gfx's texture info keeps it at +0x24) */
 } NvnPackagedTextureLayoutObject;

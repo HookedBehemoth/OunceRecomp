@@ -644,10 +644,10 @@ struct Builder {
                 prog = r.has_prog ? r.prog.serial : 0;
                 break;
             }
-            case CMD_BIND_CHANNEL_MASK_STATE: chmask = pkt_get<nvn_chmask_st>(p).mask; break;
+            case CMD_BIND_CHANNEL_MASK_STATE: chmask = pkt_get<nn::gfx::ChannelMaskState>(p).channels; break;
             case CMD_BIND_DEPTH_STENCIL_STATE: {
-                const auto r = pkt_get<nvn_ds_st>(p);
-                ds_write = r.dw || r.st;
+                const auto r = pkt_get<nn::gfx::DepthStencilTestState>(p);
+                ds_write = r.depthWrite || r.stencilTest;
                 break;
             }
             case CMD_BIND_TEXTURES:

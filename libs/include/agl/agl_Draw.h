@@ -695,9 +695,9 @@ struct VertexArray {
     const VertexBuffer* const* ppBuffers = nullptr;   // +0x110: null: the binding keeps its buffer
     Flag flags = Flag::None;                  // +0x118
     u8 reserved119[3] = {};
-    NvnVertexAttribStateObject attributeStates[AttributeCount] = {};   // +0x11c
-    u8 padding15c[4] = {};   // (the stream states are 8-aligned)
-    NvnVertexStreamStateObject streamStates[AttributeCount] = {};      // +0x160
+    nn::gfx::VertexAttribState attributeStates[AttributeCount] = {};   // +0x11c
+    u8 reserved15c[4] = {};
+    nn::gfx::VertexStreamState streamStates[AttributeCount] = {};      // +0x160
 
     /// The attribute and stream states of the sources (agl_vertex_array_setup_states): each state's defaults, an
     /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,

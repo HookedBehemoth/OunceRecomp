@@ -82,7 +82,7 @@ void ApplyState(agl::DrawHolder& holder) {
     state.depthTest = 1;
     state.depthWrite = 0;
     state.alphaTest = 0;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Equal);
     state.depthClamp = 0;
     state.flags |= 1u;
     state.colorMask |= 0xfu;

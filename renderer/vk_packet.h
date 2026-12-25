@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "nn/gfx/gfx_FixedState.h"
 #include "rx_nvn.h"
 
 namespace hsd {

@@ -188,7 +188,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
     view.Blur(holder, item, place, source);
     BeginBuffer(holder, buffer);
     agl::DrawState state = item.MakeState();
-    if (isObject) state.depthFunc = view.isDepthReversed & 1 ? static_cast<u8>(nn::gfx::DepthFunc::Gequal) : static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    if (isObject) state.depthFunc = view.isDepthReversed & 1 ? static_cast<u8>(nn::gfx::CompareFunc::Gequal) : static_cast<u8>(nn::gfx::CompareFunc::Lequal);
     agl::record::Apply(state, holder);
     view.DrawBlurred(holder, item, *this, place);
     agl::record::PopTarget(holder);

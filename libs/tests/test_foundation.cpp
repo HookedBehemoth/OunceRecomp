@@ -66,15 +66,16 @@ void TestFormats() {
 }
 
 void TestNvnEnums() {
-    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::Zero) == 1u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::SrcAlpha) == 5u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::OneMinusSrcAlpha) == 6u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::DstColor) == 9u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::ConstantColor) == 0x61u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::BlendFunc::OneMinusConstantAlpha) == 0x64u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::DepthFunc::Never) == 1u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::DepthFunc::Always) == 8u);
-    NN_TEST_CHECK(static_cast<u32>(nvn::Face::FrontAndBack) == 3u);
+    // (the fixed state's: the engine's contexts and tables hold these numbers)
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::BlendFunc::Zero) == 1u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::BlendFunc::SrcAlpha) == 5u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::BlendFunc::OneMinusSrcAlpha) == 6u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::BlendFunc::DstColor) == 9u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::BlendFunc::ConstantColor) == 0x61u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::BlendFunc::OneMinusConstantAlpha) == 0x64u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::CompareFunc::Never) == 1u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::CompareFunc::Always) == 8u);
+    NN_TEST_CHECK(static_cast<u32>(nn::gfx::Face::FrontAndBack) == 3u);
     NN_TEST_CHECK(nvn::BarrierBits_OrderFragments == 0x2u);
     NN_TEST_CHECK(nvn::BarrierBits_InvalidateTexture == 0x10u);
     NN_TEST_CHECK(nvn::BarrierBits_InvalidateL2Cache == 0x100u);

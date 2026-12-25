@@ -60,11 +60,12 @@ public:
     GUEST_REPLACE(gfx_write_timestamp) void WriteTimestamp(const GpuAddress& address) const;
 
     // State
-    void BindBlendDesc(const BlendDesc& desc) const;
+    /// The blend of the targets that do (color.blendTargets), then which they are
+    void BindBlend(const ColorState& color, const BlendTargetState (&targets)[8]) const;
     /// The channel masks of the 8 targets, 4 bits each
     GUEST_REPLACE(gfx_bind_colour_write_mask) void BindChannelMasks(u32 colorMask) const;
-    void BindDepthStencilDesc(const DepthStencilDesc& desc) const;
-    void BindPolygonDesc(const PolygonDesc& desc) const;
+    void BindDepthStencilTest(const DepthStencilTestState& state) const;
+    void BindPolygon(const PolygonState& state) const;
     void SetBlendColor(const f32 rgba[4]) const;
     void SetStencilValueMask(u32 faces, u32 mask) const;
     void SetStencilMask(u32 faces, u32 mask) const;
@@ -77,8 +78,8 @@ public:
 
     // Programs, vertices and resources, by NVN's stages
     void BindProgram(const NvnProgramObject* pProgram, u32 nvnStageBits) const;
-    void BindVertexAttribState(s32 count, const NvnVertexAttribStateObject* pAttribs) const;
-    void BindVertexStreamState(s32 count, const NvnVertexStreamStateObject* pStreams) const;
+    void BindVertexAttribState(s32 count, const VertexAttribState* pAttribs) const;
+    void BindVertexStreamState(s32 count, const VertexStreamState* pStreams) const;
     void BindUniformBuffer(u32 nvnStage, s32 slot, u64 address, usize size) const;
     void BindStorageBuffer(u32 nvnStage, s32 slot, u64 address, usize size) const;
     void BindStorageBuffers(u32 nvnStage, s32 first, s32 count, const BufferRange* pRanges) const;

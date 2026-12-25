@@ -102,12 +102,12 @@ void exec_bind_program(List* l, const nvn_prog* prog, int stages) {
     state_bind_program(draw_state_mut(l), prog, stages);
     if (stages & NVN_SHADER_STAGE_COMPUTE_BIT) compute_bind_program(l, prog, stages);
 }
-void exec_bind_blend_state(List* l, const nvn_blend_st* st) { if (st) state_bind_blend(draw_state_mut(l), *st); }
-void exec_bind_color_state(List* l, const nvn_color_st* st) { if (st) state_bind_color(draw_state_mut(l), *st); }
-void exec_bind_channel_mask_state(List* l, const nvn_chmask_st* st) { if (st) state_bind_channel_mask(draw_state_mut(l), *st); }
-void exec_bind_multisample_state(List* l, const nvn_ms_st* st) { if (st) state_bind_multisample(draw_state_mut(l), *st); }
-void exec_bind_polygon_state(List* l, const nvn_poly_st* st) { if (st) state_bind_polygon(draw_state_mut(l), *st); }
-void exec_bind_depth_stencil_state(List* l, const nvn_ds_st* st) { if (st) state_bind_depth_stencil(draw_state_mut(l), *st); }
+void exec_bind_blend_state(List* l, const nn::gfx::BlendTargetState* st) { if (st) state_bind_blend(draw_state_mut(l), *st); }
+void exec_bind_color_state(List* l, const nn::gfx::ColorState* st) { if (st) state_bind_color(draw_state_mut(l), *st); }
+void exec_bind_channel_mask_state(List* l, const nn::gfx::ChannelMaskState* st) { if (st) state_bind_channel_mask(draw_state_mut(l), *st); }
+void exec_bind_multisample_state(List* l, const nn::gfx::MultisampleState* st) { if (st) state_bind_multisample(draw_state_mut(l), *st); }
+void exec_bind_polygon_state(List* l, const nn::gfx::PolygonState* st) { if (st) state_bind_polygon(draw_state_mut(l), *st); }
+void exec_bind_depth_stencil_state(List* l, const nn::gfx::DepthStencilTestState* st) { if (st) state_bind_depth_stencil(draw_state_mut(l), *st); }
 void exec_set_blend_color(List* l, const float rgba[4]) { state_set_blend_color(draw_state_mut(l), rgba); }
 void exec_set_stencil(List* l, int face, int which, int value) { state_set_stencil(draw_state_mut(l), face, which, value); }
 void exec_set_polygon_offset_clamp(List* l, float factor, float units, float clamp) {
@@ -120,10 +120,10 @@ void exec_set_primitive_restart(List* l, int enable, int index) {
     state_set_primitive_restart(draw_state_mut(l), enable != 0);
 }
 
-void exec_bind_vertex_attribs(List* l, int first, int n, const uint32_t* st) {
+void exec_bind_vertex_attribs(List* l, int first, int n, const nn::gfx::VertexAttribState* st) {
     state_bind_vertex_attribs(draw_state_mut(l), first, n, st);
 }
-void exec_bind_vertex_streams(List* l, int first, int n, const nvn_vs_st* st) {
+void exec_bind_vertex_streams(List* l, int first, int n, const nn::gfx::VertexStreamState* st) {
     state_bind_vertex_streams(draw_state_mut(l), first, n, st);
 }
 void exec_bind_vertex_buffers(List* l, int first, int n, const NVNbufferRange* ranges) {
@@ -507,42 +507,42 @@ void gpu_bind_program(void* list, const nvn_prog* prog, int stages) {
     exec_bind_program(l, prog, stages);
 }
 
-void gpu_bind_blend_state(void* list, const nvn_blend_st* st) {
+void gpu_bind_blend_state(void* list, const nn::gfx::BlendTargetState* st) {
     CMD_ENTER(list, CMD_BIND_BLEND_STATE);
     if (!st) return;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_BLEND_STATE, *st); if (l->packet) return; }
     exec_bind_blend_state(l, st);
 }
 
-void gpu_bind_color_state(void* list, const nvn_color_st* st) {
+void gpu_bind_color_state(void* list, const nn::gfx::ColorState* st) {
     CMD_ENTER(list, CMD_BIND_COLOR_STATE);
     if (!st) return;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_COLOR_STATE, *st); if (l->packet) return; }
     exec_bind_color_state(l, st);
 }
 
-void gpu_bind_channel_mask_state(void* list, const nvn_chmask_st* st) {
+void gpu_bind_channel_mask_state(void* list, const nn::gfx::ChannelMaskState* st) {
     CMD_ENTER(list, CMD_BIND_CHANNEL_MASK_STATE);
     if (!st) return;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_CHANNEL_MASK_STATE, *st); if (l->packet) return; }
     exec_bind_channel_mask_state(l, st);
 }
 
-void gpu_bind_multisample_state(void* list, const nvn_ms_st* st) {
+void gpu_bind_multisample_state(void* list, const nn::gfx::MultisampleState* st) {
     CMD_ENTER(list, CMD_BIND_MULTISAMPLE_STATE);
     if (!st) return;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_MULTISAMPLE_STATE, *st); if (l->packet) return; }
     exec_bind_multisample_state(l, st);
 }
 
-void gpu_bind_polygon_state(void* list, const nvn_poly_st* st) {
+void gpu_bind_polygon_state(void* list, const nn::gfx::PolygonState* st) {
     CMD_ENTER(list, CMD_BIND_POLYGON_STATE);
     if (!st) return;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_POLYGON_STATE, *st); if (l->packet) return; }
     exec_bind_polygon_state(l, st);
 }
 
-void gpu_bind_depth_stencil_state(void* list, const nvn_ds_st* st) {
+void gpu_bind_depth_stencil_state(void* list, const nn::gfx::DepthStencilTestState* st) {
     CMD_ENTER(list, CMD_BIND_DEPTH_STENCIL_STATE);
     if (!st) return;
     if (l->packet || l->dl) { pkt_put(l, CMD_BIND_DEPTH_STENCIL_STATE, *st); if (l->packet) return; }
@@ -590,21 +590,21 @@ void gpu_set_primitive_restart(void* list, int enable, int index) {
     exec_set_primitive_restart(l, enable, index);
 }
 
-void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
+void gpu_bind_vertex_attribs(void* list, int first, int n, const nn::gfx::VertexAttribState* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_ATTRIBS);
     check_range("BindVertexAttribState", first, n, 16);
     if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_VERTEX_ATTRIBS, PSlice{first, n}, st, (size_t)n * sizeof(uint32_t));
+        pkt_put_var(l, CMD_BIND_VERTEX_ATTRIBS, PSlice{first, n}, st, (size_t)n * sizeof *st);
         if (l->packet) return;
     }
     exec_bind_vertex_attribs(l, first, n, st);
 }
 
-void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) {
+void gpu_bind_vertex_streams(void* list, int first, int n, const nn::gfx::VertexStreamState* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_STREAMS);
     check_range("BindVertexStreamState", first, n, 16);
     if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_VERTEX_STREAMS, PSlice{first, n}, st, (size_t)n * sizeof(nvn_vs_st));
+        pkt_put_var(l, CMD_BIND_VERTEX_STREAMS, PSlice{first, n}, st, (size_t)n * sizeof(nn::gfx::VertexStreamState));
         if (l->packet) return;
     }
     exec_bind_vertex_streams(l, first, n, st);
@@ -818,12 +818,12 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
             exec_bind_program(l, r.has_prog ? &r.prog : nullptr, r.stages);
             break;
         }
-        case CMD_BIND_BLEND_STATE: { const auto r = pkt_get<nvn_blend_st>(p); exec_bind_blend_state(l, &r); break; }
-        case CMD_BIND_COLOR_STATE: { const auto r = pkt_get<nvn_color_st>(p); exec_bind_color_state(l, &r); break; }
-        case CMD_BIND_CHANNEL_MASK_STATE: { const auto r = pkt_get<nvn_chmask_st>(p); exec_bind_channel_mask_state(l, &r); break; }
-        case CMD_BIND_MULTISAMPLE_STATE: { const auto r = pkt_get<nvn_ms_st>(p); exec_bind_multisample_state(l, &r); break; }
-        case CMD_BIND_POLYGON_STATE: { const auto r = pkt_get<nvn_poly_st>(p); exec_bind_polygon_state(l, &r); break; }
-        case CMD_BIND_DEPTH_STENCIL_STATE: { const auto r = pkt_get<nvn_ds_st>(p); exec_bind_depth_stencil_state(l, &r); break; }
+        case CMD_BIND_BLEND_STATE: { const auto r = pkt_get<nn::gfx::BlendTargetState>(p); exec_bind_blend_state(l, &r); break; }
+        case CMD_BIND_COLOR_STATE: { const auto r = pkt_get<nn::gfx::ColorState>(p); exec_bind_color_state(l, &r); break; }
+        case CMD_BIND_CHANNEL_MASK_STATE: { const auto r = pkt_get<nn::gfx::ChannelMaskState>(p); exec_bind_channel_mask_state(l, &r); break; }
+        case CMD_BIND_MULTISAMPLE_STATE: { const auto r = pkt_get<nn::gfx::MultisampleState>(p); exec_bind_multisample_state(l, &r); break; }
+        case CMD_BIND_POLYGON_STATE: { const auto r = pkt_get<nn::gfx::PolygonState>(p); exec_bind_polygon_state(l, &r); break; }
+        case CMD_BIND_DEPTH_STENCIL_STATE: { const auto r = pkt_get<nn::gfx::DepthStencilTestState>(p); exec_bind_depth_stencil_state(l, &r); break; }
         case CMD_SET_BLEND_COLOR: { const auto r = pkt_get<PBlendColor>(p); exec_set_blend_color(l, r.rgba); break; }
         case CMD_SET_STENCIL: { const auto r = pkt_get<PStencil>(p); exec_set_stencil(l, r.face, r.which, r.value); break; }
         case CMD_SET_POLYGON_OFFSET_CLAMP: {
@@ -836,17 +836,17 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         case CMD_SET_PRIMITIVE_RESTART: { const auto r = pkt_get<PRestart>(p); exec_set_primitive_restart(l, r.enable, r.index); break; }
         case CMD_BIND_VERTEX_ATTRIBS: {
             const auto r = pkt_get<PSlice>(p);
-            uint32_t st[16];
+            nn::gfx::VertexAttribState st[16];
             const int cnt = std::clamp(r.n, 0, 16);
-            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof(uint32_t));
+            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof *st);
             exec_bind_vertex_attribs(l, r.first, cnt, cnt ? st : nullptr);
             break;
         }
         case CMD_BIND_VERTEX_STREAMS: {
             const auto r = pkt_get<PSlice>(p);
-            nvn_vs_st st[16];
+            nn::gfx::VertexStreamState st[16];
             const int cnt = std::clamp(r.n, 0, 16);
-            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof(nvn_vs_st));
+            if (cnt) std::memcpy(st, p + sizeof r, (size_t)cnt * sizeof(nn::gfx::VertexStreamState));
             exec_bind_vertex_streams(l, r.first, cnt, cnt ? st : nullptr);
             break;
         }

@@ -267,7 +267,7 @@ enum : uint32_t {
     DLF_POOLTEX,      // {u32 id, pad}, text: a texture of the pool, as pool_brief gives it
     DLF_PROG,         // {u64 serial, key; u32 nstages, kind (0 unknown, 1 graphics, 2 compute)}, DlStageUse[n], text
 };
-constexpr uint32_t kFileVersion = 2;
+constexpr uint32_t kFileVersion = 3;
 struct DlList { uint32_t serial, kind, load_kind, captured; uint64_t pass_key; };
 struct DlUbo { uint64_t addr, size; uint32_t blob, pad; };
 struct DlObj { uint64_t serial, gpu; uint32_t width, height, depth, format; int32_t target; uint32_t levels; int32_t samples, pad; };
@@ -285,8 +285,9 @@ static_assert(sizeof(PBindBufsDef) == 24 && sizeof(PBindHandles) == 24 && offset
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
 static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 16 &&
               offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
-static_assert(sizeof(nvn_blend_st) == 8 && sizeof(nvn_ds_st) == 8 && sizeof(nvn_color_st) == 4 && sizeof(nvn_poly_st) == 4 && sizeof(nvn_ms_st) == 10 &&
-              sizeof(nvn_va_st) == 4 && sizeof(nvn_vs_st) == 8);
+static_assert(sizeof(nn::gfx::BlendTargetState) == 8 && offsetof(nn::gfx::BlendTargetState, colorEquation) == 5 && sizeof(nn::gfx::ColorState) == 4 &&
+              sizeof(nn::gfx::DepthStencilTestState) == 8 && offsetof(nn::gfx::DepthStencilTestState, back) == 6 && sizeof(nn::gfx::PolygonState) == 4 &&
+              sizeof(nn::gfx::MultisampleState) == 4 && offsetof(nn::gfx::VertexAttribState, offset) == 2 && sizeof(nn::gfx::VertexStreamState) == 8);
 
 /// One frame's file
 struct Writer {

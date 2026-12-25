@@ -2,6 +2,7 @@
 
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "nn/gfx/gfx_FixedState.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nvn/nvn_Object.h"
 
@@ -334,153 +335,12 @@ struct SamplerDesc {
     u32 reductionFilter = 0;
 };
 
-struct BlendTargetDesc {
-    u8 srcColor = 0;
-    u8 dstColor = 0;
-    u8 srcAlpha = 0;
-    u8 dstAlpha = 0;
-    u8 colorEquation = 0;
-    u8 alphaEquation = 0;
-};
-
-struct BlendDesc {
-    static constexpr s32 MaxTargets = 8;
-    u32 blendEnableMask = 0;
-    u32 logicOp = 3;  // Copy
-    BlendTargetDesc targets[MaxTargets] = {};
-};
-
-struct DepthStencilDesc {
-    u8 depthTest = 0;
-    u8 depthWrite = 0;
-    u8 depthFunc = 0;
-    u8 stencilTest = 0;
-    u8 stencilFunc = 0;
-    u8 stencilFail = 0;
-    u8 stencilDepthFail = 0;
-    u8 stencilDepthPass = 0;
-};
-
-struct PolygonDesc {
-    u8 cullMode = 0;
-    u8 frontFace = 1;  // Ccw
-    u8 polygonMode = 2;  // Fill
-    u32 offsetEnables = 0;
-};
-
-enum class BlendFunc : u32 {
-    Zero = 1,
-    One = 2,
-    SrcColor = 3,
-    OneMinusSrcColor = 4,
-    SrcAlpha = 5,
-    OneMinusSrcAlpha = 6,
-    DstAlpha = 7,
-    OneMinusDstAlpha = 8,
-    DstColor = 9,
-    OneMinusDstColor = 10,
-    SrcAlphaSaturate = 11,
-    Src1Color = 0x10,
-    OneMinusSrc1Color = 0x11,
-    Src1Alpha = 0x12,
-    OneMinusSrc1Alpha = 0x13,
-    ConstantColor = 0x61,
-    OneMinusConstantColor = 0x62,
-    ConstantAlpha = 0x63,
-    OneMinusConstantAlpha = 0x64,
-};
-
-enum class BlendEquation : u32 {
-    Add = 1,
-    Sub = 2,
-    ReverseSub = 3,
-    Min = 4,
-    Max = 5,
-};
-
-enum class DepthFunc : u32 {
-    Never = 1,
-    Less = 2,
-    Equal = 3,
-    Lequal = 4,
-    Greater = 5,
-    Notequal = 6,
-    Gequal = 7,
-    Always = 8,
-};
-
-enum class StencilFunc : u32 {
-    Never = 1,
-    Less = 2,
-    Equal = 3,
-    Lequal = 4,
-    Greater = 5,
-    Notequal = 6,
-    Gequal = 7,
-    Always = 8,
-};
-
-enum class StencilOp : u32 {
-    Keep = 1,
-    Zero = 2,
-    Replace = 3,
-    Incr = 4,
-    Decr = 5,
-    Invert = 6,
-    IncrWrap = 7,
-    DecrWrap = 8,
-};
-
-enum class Face : u32 {
-    None = 0,
-    Front = 1,
-    Back = 2,
-    FrontAndBack = 3,
-};
-
-enum class FrontFace : u32 {   // the gfx numbers (NVN's are the other way: f_812c3450)
-    Ccw = 0,
-    Cw = 1,
-};
-
-enum class PolygonMode : u32 {
-    Point = 0,
-    Line = 1,
-    Fill = 2,
-};
-
-enum class LogicOp : u32 {
-    Clear = 0,
-    And = 1,
-    AndReverse = 2,
-    Copy = 3,
-    AndInverted = 4,
-    Noop = 5,
-    Xor = 6,
-    Or = 7,
-    Nor = 8,
-    Equiv = 9,
-    Invert = 10,
-    OrReverse = 11,
-    CopyInverted = 12,
-    OrInverted = 13,
-    Nand = 14,
-    Set = 15,
-};
-
 enum ChannelMask : u32 {
     ChannelMask_R = 1u << 0,
     ChannelMask_G = 1u << 1,
     ChannelMask_B = 1u << 2,
     ChannelMask_A = 1u << 3,
     ChannelMask_Rgba = 0xfu,
-};
-
-enum PolygonOffsetEnable : u32 {
-    PolygonOffsetEnable_Point = 1u << 0,
-    PolygonOffsetEnable_Line = 1u << 1,
-    PolygonOffsetEnable_Fill = 1u << 2,
-    PolygonOffsetEnable_All = PolygonOffsetEnable_Point | PolygonOffsetEnable_Line | PolygonOffsetEnable_Fill,
 };
 
 enum class DrawPrimitive : u32 {

@@ -12,6 +12,7 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/gfx/gfx_StateInfo.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "gpu_recorder.h"
 #include "test_harness.h"
@@ -109,6 +110,77 @@ void TestEnumConversions() {
 
 using nn::test::gpu::Count;
 using nn::test::gpu::Last;
+
+// The states made from their infos are the values the renderer takes, in the memory the engine has for them
+void TestStates() {
+    using namespace nn::gfx;
+    BlendTargetStateInfo targetInfos[2];
+    targetInfos[1].flags = BlendTargetStateInfo::Flag_Blend;
+    targetInfos[1].sourceColor = BlendFactor::SourceAlpha;
+    targetInfos[1].destinationColor = BlendFactor::OneMinusSourceAlpha;
+    targetInfos[1].alphaFunction = BlendFunction::Max;
+    targetInfos[1].channelMask = 0x5;
+    BlendStateInfo blendInfo;
+    blendInfo.targetCount = 2;
+    blendInfo.flags = 1u << 2;   // each target its own
+    blendInfo.pTargets = targetInfos;
+    BlendTargetState targets[2];
+    BlendState blend;
+    NN_TEST_CHECK(blendInfo.CalcMemorySize() == sizeof(targets));
+    blend.SetMemory(targets, sizeof(targets));
+    InitializeState(&blend, nullptr, blendInfo);
+    NN_TEST_CHECK(blend.GetTargetCount() == 2 && blend.GetColorState().blendTargets == 0b10 && blend.GetColorState().logicOp == LogicOp::Copy);
+    NN_TEST_CHECK(blend.GetChannelMaskState().channels == 0xffffff5fu);
+    NN_TEST_CHECK(targets[0].target == 0 && targets[0].srcColor == BlendFunc::One && targets[0].dstColor == BlendFunc::Zero);
+    NN_TEST_CHECK(targets[1].target == 1 && targets[1].srcColor == BlendFunc::SrcAlpha && targets[1].dstColor == BlendFunc::OneMinusSrcAlpha &&
+                  targets[1].colorEquation == BlendEquation::Add && targets[1].alphaEquation == BlendEquation::Max);
+
+    DepthStencilStateInfo depthInfo;
+    depthInfo.compareFunction = CompareFunction::GreaterEqual;
+    depthInfo.flags = DepthStencilStateInfo::Flag_DepthTest | 1u << 2;
+    depthInfo.front.compareFunction = 2;
+    depthInfo.back.passOperation = 2;
+    depthInfo.back.reference = 9;
+    DepthStencilState depth;
+    InitializeState(&depth, nullptr, depthInfo);
+    const DepthStencilTestState& test = depth.GetTestState();
+    NN_TEST_CHECK(test.depthTest && !test.depthWrite && test.stencilTest && test.depthFunc == CompareFunc::Gequal);
+    NN_TEST_CHECK(test.front.func == CompareFunc::Equal && test.front.depthPass == StencilOp::Keep);
+    NN_TEST_CHECK(test.back.func == CompareFunc::Always && test.back.depthPass == StencilOp::Replace && depth.GetStencilRefBack() == 9);
+
+    RasterizerStateInfo rasterInfo;
+    rasterInfo.depthBias = 2;
+    rasterInfo.multisampleFlags = 1;
+    RasterizerState raster;
+    InitializeState(&raster, nullptr, rasterInfo);
+    NN_TEST_CHECK(raster.GetPolygonState().cullFace == Face::Back && raster.GetPolygonState().frontFace == FrontFace::Ccw &&
+                  raster.GetPolygonState().mode == PolygonMode::Fill && raster.GetPolygonState().offset == PolygonOffset::All);
+    NN_TEST_CHECK(raster.GetMultisampleState().alphaToCoverage && raster.GetMultisampleState().samples == 0 && raster.GetDepthBias() == 2.0f);
+
+    // An attribute at location 2: the locations below it are ones no buffer has
+    VertexAttributeStateInfo attribute;
+    attribute.location = 2;
+    attribute.bufferIndex = 1;
+    attribute.offset = 0x14;
+    attribute.format = AttributeFormat_32_32_32_Float;
+    const VertexBufferStateInfo buffers[2] = {{0x20, 0}, {0x30, 1}};
+    VertexStateInfo vertexInfo;
+    vertexInfo.attributeCount = 1;
+    vertexInfo.bufferCount = 2;
+    vertexInfo.pAttributes = &attribute;
+    vertexInfo.pBuffers = buffers;
+    alignas(8) u8 memory[2 * sizeof(VertexStreamState) + 3 * sizeof(VertexAttribState)];
+    std::memset(memory, 0xcc, sizeof(memory));
+    NN_TEST_CHECK(vertexInfo.CalcMemorySize() == sizeof(memory));
+    VertexState vertex;
+    vertex.SetMemory(memory, sizeof(memory));
+    InitializeState(&vertex, nullptr, vertexInfo, nullptr);
+    NN_TEST_CHECK(vertex.IsPresent() && vertex.GetStreamCount() == 2 && vertex.GetAttribCount() == 3);
+    NN_TEST_CHECK(vertex.GetStreams()[1].stride == 0x30 && vertex.GetStreams()[1].divisor == 1);
+    NN_TEST_CHECK(vertex.GetAttribs()[0].format == 0 && vertex.GetAttribs()[1].format == 0);
+    NN_TEST_CHECK(vertex.GetAttribs()[2].format == static_cast<u8>(nvn::Format::Rgb32f) && vertex.GetAttribs()[2].stream == 1 &&
+                  vertex.GetAttribs()[2].offset == 0x14);
+}
 
 // Each command is one call of the renderer's, on the open list of the command buffer, with its arguments converted
 void TestCommandBuffer() {
@@ -328,6 +400,7 @@ void TestResTextureFileRelocation() {
 
 int main() {
     TestEnumConversions();
+    TestStates();
     TestCommandBuffer();
     TestCommandListRef();
     TestResourceBackendAndQueue();

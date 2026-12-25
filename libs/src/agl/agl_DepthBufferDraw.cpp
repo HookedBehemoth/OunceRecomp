@@ -234,7 +234,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     state.depthTest = drawFlags & Draw_Clear;
     state.depthWrite = 0;
     state.flags = 0;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Greater);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Greater);
     state.colorMask = (state.colorMask & ~0xffu) | (adjusts ? kColor0And1 : kColor0);
     record::Apply(state, holder);
 
@@ -296,7 +296,7 @@ void DepthBufferDraw::DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, boo
     DrawState state;
     record::Initialize(state);
     state.depthTest = drawsRaw;
-    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Less);
+    state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Less);
     state.flags &= ~nn::util::ToUnderlying(DrawState::BlendTarget::Target0);
     state.depthWrite = state.depthTest;
     record::Apply(state, holder);
@@ -370,7 +370,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     if (drawsRaw) {
         targets.buffer.SetRenderTargetDepth(&size.GetDepthTarget());
         area = record::GetSize(size.GetDepthTarget());
-        state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+        state.depthFunc = static_cast<u8>(nn::gfx::CompareFunc::Always);
         variation += variations.GetOptionStride(kReducedOption_Raw);
     }
     const u8 ownRange = isHalf ? RangeLevel_Half : RangeLevel_Quarter;

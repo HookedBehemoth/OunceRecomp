@@ -96,20 +96,17 @@ void CommandBuffer::SetBlendState(const BlendState* pBlendState) const {
     if (!pBlendState) return;
 
     for (const BlendTargetState& target : pBlendState->GetTargetStates()) {
-        gpu_bind_blend_state(Record(m_pNativeCommandBuffer), reinterpret_cast<const nvn_blend_st*>(&target.nvn));
+        gpu_bind_blend_state(Record(m_pNativeCommandBuffer), &target);
     }
-    gpu_bind_channel_mask_state(Record(m_pNativeCommandBuffer),
-                                reinterpret_cast<const nvn_chmask_st*>(pBlendState->GetChannelMaskState()));
-    gpu_bind_color_state(Record(m_pNativeCommandBuffer),
-                         reinterpret_cast<const nvn_color_st*>(pBlendState->GetColorState()));
+    gpu_bind_channel_mask_state(Record(m_pNativeCommandBuffer), &pBlendState->GetChannelMaskState());
+    gpu_bind_color_state(Record(m_pNativeCommandBuffer), &pBlendState->GetColorState());
     SetBlendColor(pBlendState->GetBlendConstant());
 }
 
 void CommandBuffer::SetDepthStencilState(const DepthStencilState* pDepthStencilState) const {
     if (!pDepthStencilState) return;
 
-    gpu_bind_depth_stencil_state(Record(m_pNativeCommandBuffer),
-                                 reinterpret_cast<const nvn_ds_st*>(pDepthStencilState->GetDepthStencilState()));
+    gpu_bind_depth_stencil_state(Record(m_pNativeCommandBuffer), &pDepthStencilState->GetTestState());
     SetStencilValueMask(3u, pDepthStencilState->GetStencilValueMask());
     SetStencilMask(3u, pDepthStencilState->GetStencilMask());
     SetStencilRef(2u, pDepthStencilState->GetStencilRefBack());
@@ -119,63 +116,31 @@ void CommandBuffer::SetDepthStencilState(const DepthStencilState* pDepthStencilS
 void CommandBuffer::SetRasterizerState(const RasterizerState* pRasterizerState) const {
     if (!pRasterizerState) return;
 
-    gpu_bind_polygon_state(Record(m_pNativeCommandBuffer),
-                           reinterpret_cast<const nvn_poly_st*>(pRasterizerState->GetPolygonState()));
+    gpu_bind_polygon_state(Record(m_pNativeCommandBuffer), &pRasterizerState->GetPolygonState());
     SetPolygonOffsetClamp(pRasterizerState->GetSlopeScaledDepthBias(), pRasterizerState->GetDepthBias(),
                           pRasterizerState->GetDepthBiasClamp());
-    gpu_bind_multisample_state(Record(m_pNativeCommandBuffer),
-                               reinterpret_cast<const nvn_ms_st*>(pRasterizerState->GetMultisampleState()));
+    gpu_bind_multisample_state(Record(m_pNativeCommandBuffer), &pRasterizerState->GetMultisampleState());
     SetDepthClamp(!pRasterizerState->IsDepthClipEnabled());
     gpu_set_rasterizer_discard(Record(m_pNativeCommandBuffer), !pRasterizerState->IsRasterEnabled());
 }
 
-void CommandBuffer::BindBlendDesc(const BlendDesc& desc) const {
-    for (s32 t = 0; t < BlendDesc::MaxTargets; ++t) {
-        if (((desc.blendEnableMask >> t) & 1u) == 0) continue;
-        const BlendTargetDesc& target = desc.targets[t];
-        nvn_blend_st blend = {};
-        blend.target = static_cast<u32>(t);
-        blend.src_rgb = target.srcColor;
-        blend.dst_rgb = target.dstColor;
-        blend.src_a = target.srcAlpha;
-        blend.dst_a = target.dstAlpha;
-        blend.eq_rgb = target.colorEquation;
-        blend.eq_a = target.alphaEquation;
-        gpu_bind_blend_state(Record(m_pNativeCommandBuffer), &blend);
+void CommandBuffer::BindBlend(const ColorState& color, const BlendTargetState (&targets)[8]) const {
+    for (const BlendTargetState& target : targets) {
+        if (((color.blendTargets >> target.target) & 1u) != 0) gpu_bind_blend_state(Record(m_pNativeCommandBuffer), &target);
     }
-    nvn_color_st color = {};
-    color.blend_en = desc.blendEnableMask;
-    color.logic_op = desc.logicOp;
-    color.alpha_func = NVN_ALPHA_FUNC_ALWAYS;
     gpu_bind_color_state(Record(m_pNativeCommandBuffer), &color);
 }
 
 void CommandBuffer::BindChannelMasks(u32 colorMask) const {
-    const nvn_chmask_st channels = {colorMask};
+    const ChannelMaskState channels = {colorMask};
     gpu_bind_channel_mask_state(Record(m_pNativeCommandBuffer), &channels);
 }
 
-void CommandBuffer::BindDepthStencilDesc(const DepthStencilDesc& desc) const {
-    nvn_ds_st state = {};
-    state.dt = desc.depthTest != 0;
-    state.dw = desc.depthWrite != 0;
-    state.df = desc.depthFunc;
-    state.st = desc.stencilTest != 0;
-    state.sf_f = state.sf_b = desc.stencilFunc;
-    state.fail_f = state.fail_b = desc.stencilFail;
-    state.zfail_f = state.zfail_b = desc.stencilDepthFail;
-    state.zpass_f = state.zpass_b = desc.stencilDepthPass;
+void CommandBuffer::BindDepthStencilTest(const DepthStencilTestState& state) const {
     gpu_bind_depth_stencil_state(Record(m_pNativeCommandBuffer), &state);
 }
 
-void CommandBuffer::BindPolygonDesc(const PolygonDesc& desc) const {
-    nvn_poly_st state = {};
-    state.cull = desc.cullMode;
-    state.front = desc.frontFace;
-    state.mode = desc.polygonMode;
-    state.offset_en = desc.offsetEnables;
-    gpu_bind_polygon_state(Record(m_pNativeCommandBuffer), &state);
-}
+void CommandBuffer::BindPolygon(const PolygonState& state) const { gpu_bind_polygon_state(Record(m_pNativeCommandBuffer), &state); }
 
 void CommandBuffer::SetBlendColor(const f32 rgba[4]) const { gpu_set_blend_color(Record(m_pNativeCommandBuffer), rgba); }
 
@@ -238,13 +203,12 @@ void CommandBuffer::SetVertexState(const VertexState* pVertexState) const {
     BindVertexStreamState(pVertexState->GetStreamCount(), pVertexState->GetStreams());
 }
 
-void CommandBuffer::BindVertexAttribState(s32 count, const NvnVertexAttribStateObject* pAttribs) const {
-    gpu_bind_vertex_attribs(Record(m_pNativeCommandBuffer), 0, count, reinterpret_cast<const u32*>(pAttribs));
+void CommandBuffer::BindVertexAttribState(s32 count, const VertexAttribState* pAttribs) const {
+    gpu_bind_vertex_attribs(Record(m_pNativeCommandBuffer), 0, count, pAttribs);
 }
 
-void CommandBuffer::BindVertexStreamState(s32 count, const NvnVertexStreamStateObject* pStreams) const {
-    gpu_bind_vertex_streams(Record(m_pNativeCommandBuffer), 0, count,
-                            reinterpret_cast<const nvn_vs_st*>(pStreams));
+void CommandBuffer::BindVertexStreamState(s32 count, const VertexStreamState* pStreams) const {
+    gpu_bind_vertex_streams(Record(m_pNativeCommandBuffer), 0, count, pStreams);
 }
 
 void CommandBuffer::SetVertexBuffer(s32 bufferIndex, const GpuAddress& gpuAddress, usize, usize size) const {

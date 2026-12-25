@@ -6,11 +6,10 @@
 #define OUNCE_GPU_CMD_API_H
 
 #include <stdint.h>
+#include "nn/gfx/gfx_FixedState.h"   /* (the fixed state's values, libs') */
 #include "rx_nvn.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 /* Events and barriers */
 struct gpu_event;   /* (vk_list_api.h) */
@@ -50,12 +49,12 @@ void gpu_set_depth_range(void *list, float near_z, float far_z);
 
 /* Programs and fixed-function state */
 void gpu_bind_program(void *list, const nvn_prog *prog, int stages);
-void gpu_bind_blend_state(void *list, const nvn_blend_st *st);
-void gpu_bind_color_state(void *list, const nvn_color_st *st);
-void gpu_bind_channel_mask_state(void *list, const nvn_chmask_st *st);
-void gpu_bind_multisample_state(void *list, const nvn_ms_st *st);
-void gpu_bind_polygon_state(void *list, const nvn_poly_st *st);
-void gpu_bind_depth_stencil_state(void *list, const nvn_ds_st *st);
+void gpu_bind_blend_state(void *list, const nn::gfx::BlendTargetState *st);
+void gpu_bind_color_state(void *list, const nn::gfx::ColorState *st);
+void gpu_bind_channel_mask_state(void *list, const nn::gfx::ChannelMaskState *st);
+void gpu_bind_multisample_state(void *list, const nn::gfx::MultisampleState *st);
+void gpu_bind_polygon_state(void *list, const nn::gfx::PolygonState *st);
+void gpu_bind_depth_stencil_state(void *list, const nn::gfx::DepthStencilTestState *st);
 void gpu_set_blend_color(void *list, const float rgba[4]);
 void gpu_set_stencil(void *list, int face, int which, int value);
 void gpu_set_polygon_offset_clamp(void *list, float factor, float units, float clamp);
@@ -64,8 +63,8 @@ void gpu_set_rasterizer_discard(void *list, int enable);
 void gpu_set_primitive_restart(void *list, int enable, int index);
 
 /* Vertex and resource bindings */
-void gpu_bind_vertex_attribs(void *list, int first, int n, const uint32_t *st);
-void gpu_bind_vertex_streams(void *list, int first, int n, const nvn_vs_st *st);
+void gpu_bind_vertex_attribs(void *list, int first, int n, const nn::gfx::VertexAttribState *st);
+void gpu_bind_vertex_streams(void *list, int first, int n, const nn::gfx::VertexStreamState *st);
 void gpu_bind_vertex_buffers(void *list, int first, int n, const NVNbufferRange *ranges);
 void gpu_bind_uniform_buffer(void *list, int stage, int slot, uint64_t addr, uint64_t size);
 void gpu_bind_storage_buffer(void *list, int stage, int slot, uint64_t addr, uint64_t size);
@@ -89,8 +88,6 @@ void gpu_draw_mesh(void *list, int kind, int x, int y, int z, uint64_t indirect,
 void gpu_dispatch_compute(void *list, int x, int y, int z);
 void gpu_dispatch_compute_indirect(void *list, uint64_t addr);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* OUNCE_GPU_CMD_API_H */

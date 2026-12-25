@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <iterator>
 
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
 
@@ -31,30 +30,51 @@ u64 VertexStateInfo::CalcMemorySize() const {
 
 namespace {
 
-// nn::gfx's numbers as NVN's (the engine's tables)
-u32 ToNvnCompare(u8 value) {   // f_812c33f0, f_812c3400, f_812c3410: compare functions and stencil operations
-    static constexpr u32 Table[] = {1, 2, 3, 4, 5, 6, 7, 8};
+// The infos' numbers as the states' (the engine's tables)
+CompareFunc ToCompareFunc(u8 value) {   // f_812c33f0, f_812c3400
+    using enum CompareFunc;
+    static constexpr CompareFunc Table[] = {Never, Less, Equal, Lequal, Greater, Notequal, Gequal, Always};
     return Table[value];
 }
-u32 ToNvnBlendEquation(u8 value) {   // f_812c3420
-    static constexpr u32 Table[] = {1, 2, 3, 4, 5};
+StencilOp ToStencilOp(u8 value) {   // f_812c3410
+    using enum StencilOp;
+    static constexpr StencilOp Table[] = {Keep, Zero, Replace, Incr, Decr, Invert, IncrWrap, DecrWrap};
     return Table[value];
 }
-u32 ToNvnBlendFunc(u8 value) {   // f_812c3430
-    static constexpr u32 Table[] = {1, 2, 3, 4, 9, 10, 5, 6, 7, 8, 97, 98, 99, 100, 11, 16, 17, 18, 19};
+BlendEquation ToBlendEquation(BlendFunction value) {   // f_812c3420
+    using enum BlendEquation;
+    static constexpr BlendEquation Table[] = {Add, Sub, ReverseSub, Min, Max};
+    return Table[static_cast<u8>(value)];
+}
+BlendFunc ToBlendFunc(BlendFactor value) {   // f_812c3430
+    using enum BlendFunc;
+    static constexpr BlendFunc Table[] = {Zero, One, SrcColor, OneMinusSrcColor, DstColor, OneMinusDstColor, SrcAlpha, OneMinusSrcAlpha,
+                                          DstAlpha, OneMinusDstAlpha, ConstantColor, OneMinusConstantColor, ConstantAlpha,
+                                          OneMinusConstantAlpha, SrcAlphaSaturate, Src1Color, OneMinusSrc1Color, Src1Alpha, OneMinusSrc1Alpha};
+    return Table[static_cast<u8>(value)];
+}
+FrontFace ToFrontFace(u8 value) {   // f_812c3450
+    static constexpr FrontFace Table[] = {FrontFace::Ccw, FrontFace::Cw};
     return Table[value];
 }
-u32 ToNvnLogicOp(u8 value) { return value; }   // f_812c3440: the same numbers
-u32 ToNvnFrontFace(u8 value) {   // f_812c3450
-    static constexpr u32 Table[] = {1, 0};
+Face ToFace(CullMode value) {   // f_812c3460
+    static constexpr Face Table[] = {Face::None, Face::Front, Face::Back};
+    return Table[static_cast<u8>(value)];
+}
+PolygonMode ToPolygonMode(u8 value) {   // f_812c34f0
+    static constexpr PolygonMode Table[] = {PolygonMode::Point, PolygonMode::Line, PolygonMode::Fill};
     return Table[value];
 }
-u32 ToNvnFace(u8 value) {   // f_812c3460, f_812c34f0: cull faces and polygon modes
-    static constexpr u32 Table[] = {0, 1, 2};
-    return Table[value];
+StencilFaceState ToStencilFace(const StencilFaceInfo& info) {
+    StencilFaceState state;
+    state.func = ToCompareFunc(info.compareFunction);
+    state.fail = ToStencilOp(info.failOperation);
+    state.depthFail = ToStencilOp(info.depthFailOperation);
+    state.depthPass = ToStencilOp(info.passOperation);
+    return state;
 }
-// f_812c3380: an attribute format (nn::gfx's, sorted) as NVN's; 0: none
-u32 ToNvnAttributeFormat(s32 format) {
+// f_812c3380: an attribute format (nn::gfx's, sorted) as a vertex attribute's (nvn::Format); 0: none
+u8 ToVertexFormat(s32 format) {
     static constexpr s32 Table[][2] = {
         {257, 0},    {513, 1},    {514, 2},    {515, 3},    {516, 4},    {520, 81},   {521, 82},   {2305, 13},
         {2306, 14},  {2307, 15},  {2308, 16},  {2312, 87},  {2313, 88},  {2561, 6},   {2562, 7},   {2563, 8},
@@ -68,7 +88,7 @@ u32 ToNvnAttributeFormat(s32 format) {
     const auto* pFound = std::lower_bound(std::begin(Table), pEnd, format,
                                           [](const s32 (&entry)[2], s32 key) { return entry[0] < key; });
     if (pFound == pEnd || format < (*pFound)[0]) return 0;
-    return static_cast<u32>((*pFound)[1]);
+    return static_cast<u8>((*pFound)[1]);
 }
 
 /// What lies `offset` bytes on: the game's offsets of the vertex state are 32-bit products
@@ -81,23 +101,14 @@ T* AtWordOffset(U* pBase, u32 offset) {
 
 // f_808815d0
 void InitializeState(DepthStencilState* pState, const Device*, const DepthStencilStateInfo& info) {
-    ResourceBackend& backend = GetResourceBackend();
     pState->m_Flags = static_cast<DepthStencilStateFlag>(info.flags);
-    NvnDepthStencilStateObject* pNvn = &pState->m_DepthStencilState;
-    backend.DepthStencilStateSetDefaults(pNvn);
-    backend.DepthStencilStateSetDepthTestEnable(pNvn, info.flags & 1);
-    backend.DepthStencilStateSetDepthWriteEnable(pNvn, info.flags >> 1 & 1);
-    backend.DepthStencilStateSetStencilTestEnable(pNvn, info.flags >> 2 & 1);
-    backend.DepthStencilStateSetDepthFunc(pNvn, ToNvnCompare(static_cast<u8>(info.compareFunction)));
-    constexpr u32 FaceFront = 1;
-    constexpr u32 FaceBack = 2;
-    backend.DepthStencilStateSetStencilFunc(pNvn, FaceBack, ToNvnCompare(info.back.compareFunction));
-    backend.DepthStencilStateSetStencilOp(pNvn, FaceBack, ToNvnCompare(info.back.failOperation),
-                                       ToNvnCompare(info.back.depthFailOperation), ToNvnCompare(info.back.passOperation));
-    backend.DepthStencilStateSetStencilFunc(pNvn, FaceFront, ToNvnCompare(info.front.compareFunction));
-    backend.DepthStencilStateSetStencilOp(pNvn, FaceFront, ToNvnCompare(info.front.failOperation),
-                                       ToNvnCompare(info.front.depthFailOperation),
-                                       ToNvnCompare(info.front.passOperation));
+    DepthStencilTestState& state = pState->m_TestState;
+    state.depthTest = (info.flags & 1) != 0;
+    state.depthWrite = (info.flags >> 1 & 1) != 0;
+    state.stencilTest = (info.flags >> 2 & 1) != 0;
+    state.depthFunc = ToCompareFunc(static_cast<u8>(info.compareFunction));
+    state.back = ToStencilFace(info.back);
+    state.front = ToStencilFace(info.front);
     pState->m_StencilRefBack = info.back.reference;
     pState->m_StencilRefFront = info.front.reference;
     pState->m_StencilValueMask = info.stencilReadMask;
@@ -107,55 +118,48 @@ void InitializeState(DepthStencilState* pState, const Device*, const DepthStenci
 
 // f_80881780
 void InitializeState(BlendState* pState, const Device*, const BlendStateInfo& info) {
-    ResourceBackend& backend = GetResourceBackend();
     auto* pTargets = const_cast<BlendTargetState*>(pState->m_pTargets);
     for (s32 i = 0; i < 4; ++i) pState->m_BlendConstant[i] = info.constant[i];
-    backend.ColorStateSetDefaults(&pState->m_ColorState);
-    backend.ChannelMaskStateSetDefaults(&pState->m_ChannelMaskState);
+    ColorState color;
+    u32 channels = ChannelMaskState{}.channels;
     pState->m_TargetCount = info.targetCount;
     constexpr u16 Flag_IndependentBlend = 1u << 2;
     constexpr u16 Flag_LogicOperation = 1u << 3;
     for (u32 i = 0; i < info.targetCount; ++i) {
         const BlendTargetStateInfo& target = info.pTargets[(info.flags & Flag_IndependentBlend) != 0 ? i : 0];
-        NvnBlendStateObject* pBlend = &pTargets[i].nvn;
-        backend.ColorStateSetBlendEnable(&pState->m_ColorState, static_cast<s32>(i), target.flags & 1);
-        backend.BlendStateSetDefaults(pBlend);
-        backend.BlendStateSetBlendTarget(pBlend, static_cast<s32>(i));
-        backend.BlendStateSetBlendFunc(pBlend, ToNvnBlendFunc(static_cast<u8>(target.sourceColor)),
-                                    ToNvnBlendFunc(static_cast<u8>(target.destinationColor)),
-                                    ToNvnBlendFunc(static_cast<u8>(target.sourceAlpha)),
-                                    ToNvnBlendFunc(static_cast<u8>(target.destinationAlpha)));
-        backend.BlendStateSetBlendEquation(pBlend, ToNvnBlendEquation(static_cast<u8>(target.colorFunction)),
-                                        ToNvnBlendEquation(static_cast<u8>(target.alphaFunction)));
-        const u8 mask = target.channelMask;
-        backend.ChannelMaskStateSetChannelMask(&pState->m_ChannelMaskState, static_cast<s32>(i), mask & 1, mask >> 1 & 1,
-                                            mask >> 2 & 1, mask >> 3 & 1);
+        BlendTargetState state;
+        state.target = static_cast<u8>(i);
+        state.srcColor = ToBlendFunc(target.sourceColor);
+        state.dstColor = ToBlendFunc(target.destinationColor);
+        state.srcAlpha = ToBlendFunc(target.sourceAlpha);
+        state.dstAlpha = ToBlendFunc(target.destinationAlpha);
+        state.colorEquation = ToBlendEquation(target.colorFunction);
+        state.alphaEquation = ToBlendEquation(target.alphaFunction);
+        pTargets[i] = state;
+        if (i >= 8) continue;   // (the states have 8 targets)
+        color.blendTargets |= static_cast<u8>((target.flags & 1u) << i);
+        channels = (channels & ~(ChannelMaskState::AllChannels << (4 * i))) | (target.channelMask & ChannelMaskState::AllChannels) << (4 * i);
     }
-    if ((info.flags & Flag_LogicOperation) != 0) {
-        backend.ColorStateSetLogicOp(&pState->m_ColorState, ToNvnLogicOp(info.logicOperation));
-    }
+    if ((info.flags & Flag_LogicOperation) != 0) color.logicOp = static_cast<LogicOp>(info.logicOperation);   // (f_812c3440: the same numbers)
+    pState->m_ColorState = color;
+    pState->m_ChannelMaskState.channels = channels;
     pState->m_IsReady = 1;
 }
 
 // f_80880530
 void InitializeState(RasterizerState* pState, const Device*, const RasterizerStateInfo& info) {
-    ResourceBackend& backend = GetResourceBackend();
-    NvnPolygonStateObject* pPolygon = &pState->m_PolygonState;
-    backend.PolygonStateSetDefaults(pPolygon);
-    backend.PolygonStateSetCullFace(pPolygon, ToNvnFace(static_cast<u8>(info.cullMode)));
-    backend.PolygonStateSetFrontFace(pPolygon, ToNvnFrontFace(info.frontFace));
-    backend.PolygonStateSetPolygonMode(pPolygon, ToNvnFace(info.fillMode));
     pState->m_DepthBias = static_cast<f32>(info.depthBias);
     pState->m_DepthBiasClamp = info.depthBiasClamp;
     pState->m_SlopeScaledDepthBias = info.slopeScaledDepthBias;
     const bool hasNoOffset = info.depthBias == 0 && info.slopeScaledDepthBias == 0.0f && info.depthBiasClamp == 0.0f;
-    backend.PolygonStateSetPolygonOffsetEnables(pPolygon, hasNoOffset ? 0 : 7);
+    pState->m_PolygonState = {ToFace(info.cullMode), ToFrontFace(info.frontFace), ToPolygonMode(info.fillMode),
+                              hasNoOffset ? PolygonOffset::None : PolygonOffset::All};
     pState->m_SampleMask = info.sampleMask;
-    NvnMultisampleStateObject* pMultisample = &pState->m_MultisampleState;
-    backend.MultisampleStateSetDefaults(pMultisample);
-    backend.MultisampleStateSetMultisampleEnable(pMultisample, info.flags >> 1 & 1);
-    backend.MultisampleStateSetSamples(pMultisample, info.sampleCount < 2 ? 0 : info.sampleCount);
-    backend.MultisampleStateSetAlphaToCoverageEnable(pMultisample, info.multisampleFlags & 1);
+    MultisampleState multisample;
+    multisample.isEnabled = (info.flags >> 1 & 1) != 0;
+    multisample.samples = info.sampleCount < 2 ? 0 : info.sampleCount;
+    multisample.alphaToCoverage = (info.multisampleFlags & 1) != 0;
+    pState->m_MultisampleState = multisample;
     u8 flags = static_cast<u8>(pState->m_Flags & 0xf0);
     flags |= static_cast<u8>(info.flags >> 1 & 1);
     flags |= (info.flags & 4) != 0 ? 0 : 2;
@@ -167,17 +171,13 @@ void InitializeState(RasterizerState* pState, const Device*, const RasterizerSta
 
 // gfx_vertex_state_init
 void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& info, const Shader* pShader) {
-    ResourceBackend& backend = GetResourceBackend();
     pState->m_StreamCount = info.bufferCount;
-    auto* pStreams = const_cast<NvnVertexStreamStateObject*>(pState->m_pStreams);
+    auto* pStreams = const_cast<VertexStreamState*>(pState->m_pStreams);
     // (the attributes follow the streams in the state's memory)
-    auto* pAttribs = AtWordOffset<NvnVertexAttribStateObject>(pStreams, info.bufferCount * 8u);
+    auto* pAttribs = AtWordOffset<VertexAttribState>(pStreams, info.bufferCount * 8u);
     pState->m_pAttribs = pAttribs;
     for (u32 i = 0; i < info.bufferCount; ++i) {
-        NvnVertexStreamStateObject* pStream = &pStreams[i];
-        backend.VertexStreamStateSetDefaults(pStream);
-        backend.VertexStreamStateSetStride(pStream, info.pBuffers[i].stride);
-        backend.VertexStreamStateSetDivisor(pStream, info.pBuffers[i].divisor);
+        pStreams[i] = {static_cast<u32>(info.pBuffers[i].stride), static_cast<u32>(info.pBuffers[i].divisor)};
     }
     u64 placed[4] = {};
     s32 maxLocation = -1;
@@ -189,12 +189,8 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
             location = FindInterfaceSlot(pShader, ShaderStage_Vertex, 0, attribute.pName);
         }
         if (location < 0) continue;
-        auto* pAttrib = AtWordOffset<NvnVertexAttribStateObject>(pAttribs, static_cast<u32>(location) * 4u);
-        backend.VertexAttribStateSetDefaults(pAttrib);
-        // (the offset as an unsigned word)
-        backend.VertexAttribStateSetFormat(pAttrib, ToNvnAttributeFormat(attribute.format),
-                                           static_cast<s64>(static_cast<u32>(attribute.offset)));
-        backend.VertexAttribStateSetStreamIndex(pAttrib, attribute.bufferIndex);
+        *AtWordOffset<VertexAttribState>(pAttribs, static_cast<u32>(location) * 4u) = {
+            ToVertexFormat(attribute.format), static_cast<u8>(attribute.bufferIndex), static_cast<u16>(attribute.offset)};
         ++placedCount;
         maxLocation = nn::util::Max(maxLocation, location);
         placed[static_cast<u32>(location) >> 6] |= 1ull << (static_cast<u32>(location) & 63u);
@@ -203,7 +199,7 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
     if (info.attributeCount != 0 && placedCount <= maxLocation) {
         for (s32 location = 0; location <= maxLocation; ++location) {
             if ((placed[location >> 6] >> (location & 63) & 1) == 0) {
-                backend.VertexAttribStateSetDefaults(&pAttribs[location]);
+                pAttribs[location] = {};
             }
         }
     }

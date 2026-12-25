@@ -131,12 +131,12 @@ void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) { 
 void gpu_set_scissor(void* list, int x, int y, int w, int h) { Keep("set_scissor", list, x, y, w, h); }
 void gpu_set_depth_range(void* list, float near_z, float far_z) { Keep("set_depth_range", list, near_z, far_z); }
 void gpu_bind_program(void* list, const nvn_prog* prog, int stages) { Keep("bind_program", list, prog, stages); }
-void gpu_bind_blend_state(void* list, const nvn_blend_st* st) { Keep("bind_blend_state", list, st); }
-void gpu_bind_color_state(void* list, const nvn_color_st* st) { Keep("bind_color_state", list, st); }
-void gpu_bind_channel_mask_state(void* list, const nvn_chmask_st* st) { Keep("bind_channel_mask_state", list, st); }
-void gpu_bind_multisample_state(void* list, const nvn_ms_st* st) { Keep("bind_multisample_state", list, st); }
-void gpu_bind_polygon_state(void* list, const nvn_poly_st* st) { Keep("bind_polygon_state", list, st); }
-void gpu_bind_depth_stencil_state(void* list, const nvn_ds_st* st) { Keep("bind_depth_stencil_state", list, st); }
+void gpu_bind_blend_state(void* list, const nn::gfx::BlendTargetState* st) { Keep("bind_blend_state", list, st); }
+void gpu_bind_color_state(void* list, const nn::gfx::ColorState* st) { Keep("bind_color_state", list, st); }
+void gpu_bind_channel_mask_state(void* list, const nn::gfx::ChannelMaskState* st) { Keep("bind_channel_mask_state", list, st); }
+void gpu_bind_multisample_state(void* list, const nn::gfx::MultisampleState* st) { Keep("bind_multisample_state", list, st); }
+void gpu_bind_polygon_state(void* list, const nn::gfx::PolygonState* st) { Keep("bind_polygon_state", list, st); }
+void gpu_bind_depth_stencil_state(void* list, const nn::gfx::DepthStencilTestState* st) { Keep("bind_depth_stencil_state", list, st); }
 void gpu_set_blend_color(void* list, const float rgba[4]) { Keep("set_blend_color", list, rgba); }
 void gpu_set_stencil(void* list, int face, int which, int value) { Keep("set_stencil", list, face, which, value); }
 void gpu_set_polygon_offset_clamp(void* list, float factor, float units, float clamp) {
@@ -145,8 +145,8 @@ void gpu_set_polygon_offset_clamp(void* list, float factor, float units, float c
 void gpu_set_depth_clamp(void* list, int enable) { Keep("set_depth_clamp", list, enable); }
 void gpu_set_rasterizer_discard(void* list, int enable) { Keep("set_rasterizer_discard", list, enable); }
 void gpu_set_primitive_restart(void* list, int enable, int index) { Keep("set_primitive_restart", list, enable, index); }
-void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) { Keep("bind_vertex_attribs", list, first, n, st); }
-void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) { Keep("bind_vertex_streams", list, first, n, st); }
+void gpu_bind_vertex_attribs(void* list, int first, int n, const nn::gfx::VertexAttribState* st) { Keep("bind_vertex_attribs", list, first, n, st); }
+void gpu_bind_vertex_streams(void* list, int first, int n, const nn::gfx::VertexStreamState* st) { Keep("bind_vertex_streams", list, first, n, st); }
 void gpu_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange* ranges) {
     Keep("bind_vertex_buffers", list, first, n, ranges[0].address, ranges[0].size);   // (the first's: the array is the caller's local)
 }

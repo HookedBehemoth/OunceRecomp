@@ -50,14 +50,14 @@ void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]) {
 void state_set_scissor(DState& s, int x, int y, int w, int h) { s.scissor[0] = x, s.scissor[1] = y, s.scissor[2] = w, s.scissor[3] = h; }
 void state_set_depth_range(DState& s, float n, float f) { s.depth_near = n, s.depth_far = f; }
 void state_bind_program(DState& s, const nvn_prog* p, int) { if (p) s.prog = *p, s.has_prog = true; }
-void state_bind_blend(DState&, const nvn_blend_st&) {}
-void state_bind_color(DState&, const nvn_color_st&) {}
-void state_bind_channel_mask(DState&, const nvn_chmask_st&) {}
-void state_bind_multisample(DState&, const nvn_ms_st&) {}
-void state_bind_polygon(DState&, const nvn_poly_st&) {}
-void state_bind_depth_stencil(DState&, const nvn_ds_st&) {}
-void state_bind_vertex_attribs(DState&, int, int, const uint32_t*) {}
-void state_bind_vertex_streams(DState&, int, int, const nvn_vs_st*) {}
+void state_bind_blend(DState&, const nn::gfx::BlendTargetState&) {}
+void state_bind_color(DState&, const nn::gfx::ColorState&) {}
+void state_bind_channel_mask(DState&, const nn::gfx::ChannelMaskState&) {}
+void state_bind_multisample(DState&, const nn::gfx::MultisampleState&) {}
+void state_bind_polygon(DState&, const nn::gfx::PolygonState&) {}
+void state_bind_depth_stencil(DState&, const nn::gfx::DepthStencilTestState&) {}
+void state_bind_vertex_attribs(DState&, int, int, const nn::gfx::VertexAttribState*) {}
+void state_bind_vertex_streams(DState&, int, int, const nn::gfx::VertexStreamState*) {}
 void state_bind_vertex_buffers(DState&, int, int, const NVNbufferRange*) {}
 void state_bind_uniform_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ubo[st][sl] = {a, sz}; }
 void state_bind_storage_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ssbo[st][sl] = {a, sz}; }

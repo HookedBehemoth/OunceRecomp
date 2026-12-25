@@ -97,19 +97,6 @@ typedef struct { uint32_t magic; nvn_samp_par p; } nvn_samp;
 typedef struct { uint64_t data, control; } nvn_stage_data;
 typedef struct { uint32_t magic, nstage; nvn_stage_data sd[6]; uint64_t serial; } nvn_prog;
 
-/* state objects (the game copies them by value): packed in place */
-typedef struct { uint32_t blend_en : 8, logic_op : 4, alpha_func : 4; } nvn_color_st;
-typedef struct { uint32_t mask; } nvn_chmask_st;   /* 4 bits a target: r 1 g 2 b 4 a 8 (set: written) */
-typedef struct { uint64_t target : 3, src_rgb : 7, dst_rgb : 7, src_a : 7, dst_a : 7, eq_rgb : 3, eq_a : 3; } nvn_blend_st;
-typedef struct { uint8_t enable, samples, a2c, a2c_dither, raster_samples, cov_mod, cov2color_en, cov2color_out, sl_en, sl_grid; } nvn_ms_st;
-typedef struct { uint32_t cull : 2, front : 1, mode : 2, offset_en : 3; } nvn_poly_st;
-typedef struct {
-    uint64_t dt : 1, dw : 1, df : 4, st : 1, sf_f : 4, sf_b : 4,
-             fail_f : 4, zfail_f : 4, zpass_f : 4, fail_b : 4, zfail_b : 4, zpass_b : 4;
-} nvn_ds_st;
-typedef struct { uint32_t fmt : 8, offset : 19, stream : 5; } nvn_va_st;
-typedef struct { uint32_t stride, divisor; } nvn_vs_st;
-
 /* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
 uint8_t *nvn_gpu_host(uint64_t gpu);
