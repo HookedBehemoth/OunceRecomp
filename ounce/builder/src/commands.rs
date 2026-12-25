@@ -449,6 +449,8 @@ pub fn run(args: &[String]) {
         match a.as_str() {
             "--headless" => o.headless = true,
             "--seconds" => o.seconds = Some(val().parse().unwrap_or_else(|_| fail("--seconds N"))),
+            "--hang" => o.hang = Some(val().parse().unwrap_or_else(|_| fail("--hang SECONDS"))),
+            "--max-presents" => o.max_presents = Some(val().parse().unwrap_or_else(|_| fail("--max-presents N"))),
             "--record" => o.record = Some(val()),
             "--replay" => o.replay = Some(val()),
             "--bench" => o.bench = Some(val().parse().unwrap_or_else(|_| fail("--bench <frames>"))),
@@ -508,6 +510,8 @@ pub fn test(args: &[String]) {
             "--run" => run_name = Some(val()),
             "--build" => build = Some(PathBuf::from(val())),
             "--set" => set.push(switch(&val())),
+            // (N threads of the run's own spin, as other programs load the PC: debug.stress)
+            "--stress" => set.push(switch(&format!("debug.stress={}", val().parse::<u32>().unwrap_or_else(|_| fail("--stress N"))))),
             "--repeat" => times = val().parse().ok().filter(|n| *n > 0).unwrap_or_else(|| fail("--repeat N")),
             "--against" => against = Some(val()),
             "--full" => full = true,
@@ -552,7 +556,6 @@ pub fn test(args: &[String]) {
             skip: t.smoke_skip as u64,
             last: t.smoke_last.map(u64::from),
             window: t.smoke_window as u64,
-            gate_cost: t.gate_cost,
             max_glyph_up: t.max_glyph_up,
             cells_bad: t.cells_bad.unwrap_or(crate::smoke::CELLS_BAD),
         };
@@ -582,9 +585,6 @@ pub fn test(args: &[String]) {
         // (a pass in short; a failure, a golden run's record and --full whole)
         if ok && !golden && !full {
             println!("{name}: {}", crate::smoke::brief(&lines));
-            for l in lines.iter().filter(|l| l.starts_with("cost (warning)")) {
-                println!("{l}");
-            }
             println!("the whole verdict: {}", report.display());
             println!("{}", crate::smoke::last_line(&lines));
         } else {
@@ -617,24 +617,21 @@ pub(crate) fn test_need_mb(config: &ounce_core::config::Config, gd: &Path) -> u6
 /// presents later, and the counts line of a present is logged as it is shown
 const STOP_MARGIN: u64 = 30;
 
-/// Where a test's run ends (Test::ends_on_presents; None: on its seconds): soon after the last present its verdict
+/// Where a test's run ends : soon after the last present its verdict
 /// needs, the latest of its last shot compared (smoke_last; counted from the anchor when it has one, stop_anchor), the
 /// flicker check's last present, the scenario's end (stop_scenario) and the golden runs' last counts line
 /// (smoke::golden_presents), so the medians are of the lines the golden runs have
-pub(crate) fn test_stop(t: &games::Test, gd: &Path) -> Option<ounce_core::run::Stop> {
-    if !t.ends_on_presents() {
-        return None;
-    }
+pub(crate) fn test_stop(t: &games::Test, gd: &Path) -> ounce_core::run::Stop {
     let setting = |k: &str| t.set.iter().find_map(|s| s.strip_prefix(k)?.strip_prefix('=')?.parse::<u64>().ok());
     let flicker = setting("flicker_from").map(|f| f + setting("flicker_presents").unwrap_or(600));
     let anchored = t.anchor.is_some();
     let shots = t.smoke_last.map(u64::from);
     let at = [crate::smoke::golden_presents(gd), flicker, shots.filter(|_| !anchored)].into_iter().flatten().max().unwrap_or(0);
-    Some(ounce_core::run::Stop {
+    ounce_core::run::Stop {
         at: at + STOP_MARGIN,
         anchor: shots.filter(|_| anchored).map_or(0, |s| s + STOP_MARGIN),
         scenario: if t.scenario.is_some() { STOP_MARGIN } else { 0 },
-    })
+    }
 }
 
 /// A smoke test's run: headless, its length, its settings (`{golden}` its golden folder `gd`), its scenario and saves,
@@ -670,16 +667,14 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
         }
         None => {}
     }
-    // (a run that ends on presents: unpaced where the scene is settled; --set pacing=on paces it throughout)
-    let stop = test_stop(t, gd);
-    if stop.is_some() {
-        settings.push(("pacing".into(), "settled".into()));
-    }
+    // (unpaced where the scene is settled; --set pacing=on paces it throughout)
+    settings.push(("pacing".into(), "settled".into()));
     settings.extend(set.iter().cloned());
     ounce_core::run::Options {
         headless: true,
-        seconds: Some(t.seconds),
-        stop,
+        hang: Some(ounce_core::run::HANG_SECONDS),
+        max_presents: Some(t.max_presents),
+        stop: Some(test_stop(t, gd)),
         name: Some(run_name),
         shot_every: Some(120),
         set: settings,
@@ -720,9 +715,9 @@ pub fn twin(args: &[String]) {
         None => only.clone(),
     }));
     let mut o = test_options(&game, &name, t, &layout.golden(&config).join(&name), &set, format!("twin-{name}"), false);
-    // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then; a test
-    // that ends on presents keeps its seconds as the time limit)
-    o.seconds = Some(seconds.unwrap_or(t.seconds * 3));
+    // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then)
+    o.seconds = seconds;
+    o.max_presents = Some(presents.unwrap_or(0).max(t.max_presents) * 3);
     o.stop = presents.or(o.stop.map(|s| s.at.max(s.anchor) * 3)).map(|at| ounce_core::run::Stop { at, ..Default::default() });
     crate::exclusive::wait_memory(test_need_mb(&config, &layout.golden(&config).join(&name)));
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));

@@ -151,8 +151,9 @@ pub fn command(args: &[String]) {
         // (the scenario: the scene's lines, then the capture's frames and a few presents for the run to end on)
         let file = out.join(format!("{scene}.txt"));
         std::fs::write(&file, format!("{scenario}wait {}\n", frames + 10)).unwrap_or_else(|e| fail(e));
+        let hang = ounce_core::run::HANG_SECONDS.to_string();
         let run_args = |name: &str| -> Vec<String> {
-            let mut a: Vec<String> = ["run", &game.name, "--headless", "--seconds", "300", "--name", name].iter().map(|s| s.to_string()).collect();
+            let mut a: Vec<String> = ["run", &game.name, "--headless", "--hang", &hang, "--max-presents", "18000", "--name", name].iter().map(|s| s.to_string()).collect();
             a.extend(["--stop".into(), format!("1,{},5", frames + 5)]);
             if let Some(s) = &t.saves {
                 a.extend(["--saves".into(), crate::commands::golden_path(s, &gd)]);

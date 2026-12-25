@@ -170,10 +170,9 @@ header, called where a test passes, e.g. in `tera::DrawNormalMap`), `ounce build
 `work/oot/boundary.tsv` comes from that build), then the twin build and run. Where the game's body makes a system call
 that the twin cannot run, compare what its calls leave with `ounce statecmp` ([below](#when-the-twin-cant-run-the-body)).
 
-`ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, for three times
-the test's length unless `--seconds` says otherwise (a function's later sampled calls, the 500th or the 1000th, come only
-then; a test that ends on presents: three times its last present, `--presents`, unpaced as the test is, within three
-times its seconds), then prints
+`ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, to three times
+the test's last present unless `--presents` says otherwise (a function's later sampled calls, the 500th or the 1000th,
+come only then), unpaced as the test is and without a limit in seconds unless `--seconds` gives one, then prints
 one line per function (samples, same, different, failed) and the differences, and writes them to the run folder's
 `twin.txt`. A sample that faults names the fault's code as an offset in the executable (`the fault's code: the
 executable +0x...`): `addr2line -f -e <the game's executable> <offset>` names the function, a lifted `f_<address>` or
