@@ -157,7 +157,7 @@ u32 OpenFile(FileHandle* pOutHandle, const char* pPath, int mode) {
         file = host::File::Open(resolved.path.text, host::OpenMode::Read);
     }
     if (IsLogging()) host::Log("fs: OpenFile(%s, mode %d)%s", path.GetText(), mode, file ? "" : ": not opened");
-    if (!file) return pJournal ? ToResult(file.GetError(), path.GetText()) : kResultPathNotFound;
+    if (!file) return pJournal ? ToResult(file.GetError(), path.GetText(), *pJournal) : kResultPathNotFound;
     OpenedFile* pFile = new OpenedFile{std::move(*file), {}, pJournal, resolved.rest, isForWriting, false};
     if (isForWriting) pJournal->AddOpenFiles(1);
     std::snprintf(pFile->path, sizeof(pFile->path), "%s", path.GetText());
@@ -188,16 +188,16 @@ u32 WriteFile(FileHandle handle, s64 offset, const void* pBuffer, u64 size, cons
         if (!IsBuffer(pBuffer, size)) return kResultNoBuffer;
         if (offset < 0) return kResultBadOffset;
         if (!file.isForWriting) return kResultNotForWriting;
-        if (const host::Error error = file.Stage(~u64{0}); error != host::Error::None) return ToResult(error, file.path);
+        if (const host::Error error = file.Stage(~u64{0}); error != host::Error::None) return ToResult(error, file.path, *file.pJournal);
         const s64 count = file.file.WriteAt(std::span(static_cast<const std::byte*>(pBuffer), size), static_cast<u64>(offset));
-        if (count < 0) return ToResult(static_cast<host::Error>(count), file.path);
+        if (count < 0) return ToResult(static_cast<host::Error>(count), file.path, *file.pJournal);
         file.pJournal->NoteWrite();
     }
     return (option.flags & WriteOptionFlag_Flush) != 0 ? FlushFile(handle) : 0;
 }
 u32 FlushFile(FileHandle handle) {
     OpenedFile& file = s_Files.Get(handle.value);
-    return file.isStaged ? ToResult(file.file.Flush(), file.path) : 0;
+    return file.isStaged ? ToResult(file.file.Flush(), file.path, *file.pJournal) : 0;
 }
 u32 GetFileSize(s64* pOutSize, FileHandle handle) {
     OpenedFile& file = s_Files.Get(handle.value);
@@ -215,9 +215,9 @@ u32 SetFileSize(FileHandle handle, s64 size) {
     OpenedFile& file = s_Files.Get(handle.value);
     if (IsLogging()) host::Log("fs: SetFileSize(%s): %lld bytes", file.path, static_cast<long long>(size));
     if (size < 0 || !file.isForWriting) return kResultOutOfRange;
-    if (const host::Error error = file.Stage(static_cast<u64>(size)); error != host::Error::None) return ToResult(error, file.path);
+    if (const host::Error error = file.Stage(static_cast<u64>(size)); error != host::Error::None) return ToResult(error, file.path, *file.pJournal);
     file.pJournal->NoteWrite();
-    return ToResult(file.file.Resize(static_cast<u64>(size)), file.path);
+    return ToResult(file.file.Resize(static_cast<u64>(size)), file.path, *file.pJournal);
 }
 
 u32 CreateFile(const char* pPath, s64 size) {
@@ -226,19 +226,19 @@ u32 CreateFile(const char* pPath, s64 size) {
     if (IsLogging()) host::Log("fs: CreateFile(%s): %lld bytes", path.GetText(), static_cast<long long>(size));
     if (size < 0) return kResultOutOfRange;
     if (!Resolve(path, &resolved) || !resolved.pJournal) return kResultPathNotFound;
-    return ToResult(resolved.pJournal->CreateFile(resolved.rest, static_cast<u64>(size)), path.GetText());
+    return ToResult(resolved.pJournal->CreateFile(resolved.rest, static_cast<u64>(size)), path.GetText(), *resolved.pJournal);
 }
 u32 DeleteFile(const char* pPath) {
     const GuestPath path(pPath);
     Resolved resolved;
     if (!Resolve(path, &resolved) || !resolved.pJournal) return kResultPathNotFound;
-    return ToResult(resolved.pJournal->DeleteFile(resolved.rest), path.GetText());
+    return ToResult(resolved.pJournal->DeleteFile(resolved.rest), path.GetText(), *resolved.pJournal);
 }
 u32 RenameFile(const char* pPath, const char* pNewPath) {
     const GuestPath path(pPath), newPath(pNewPath);
     Resolved from, to;
     if (!Resolve(path, &from) || !Resolve(newPath, &to) || !from.pJournal || from.pJournal != to.pJournal) return kResultPathNotFound;
-    return ToResult(from.pJournal->RenameFile(from.rest, to.rest), path.GetText());
+    return ToResult(from.pJournal->RenameFile(from.rest, to.rest), path.GetText(), *from.pJournal);
 }
 
 }  // namespace nn::fs

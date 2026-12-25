@@ -132,13 +132,13 @@ u32 CreateDirectory(const char* pPath) {
     const GuestPath path(pPath);
     Resolved resolved;
     if (!Resolve(path, &resolved) || !resolved.pJournal) return kResultPathNotFound;
-    return ToResult(resolved.pJournal->MakeFolder(resolved.rest), path.GetText());
+    return ToResult(resolved.pJournal->MakeFolder(resolved.rest), path.GetText(), *resolved.pJournal);
 }
 u32 DeleteDirectoryRecursively(const char* pPath) {
     const GuestPath path(pPath);
     Resolved resolved;
     if (!Resolve(path, &resolved) || !resolved.pJournal) return kResultPathNotFound;
-    return ToResult(resolved.pJournal->DeleteFolder(resolved.rest), path.GetText());
+    return ToResult(resolved.pJournal->DeleteFolder(resolved.rest), path.GetText(), *resolved.pJournal);
 }
 
 }  // namespace nn::fs

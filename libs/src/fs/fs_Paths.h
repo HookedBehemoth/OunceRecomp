@@ -52,8 +52,9 @@ struct Resolved {
 bool Resolve(const GuestPath& path, Resolved* pOut);
 
 /// The SDK's result for a change of the game's files, `pPath` for the log. What the PC refuses has no result of its own there, so
-/// the log says it: once in a row, as the game tries a save again without a pause
-u32 ToResult(host::Error error, const char* pPath);
+/// the log says it, once in a row, and the player is told while saves fail. The game has nothing for that (the console reserves a
+/// save's room beforehand) and tries again without a pause for ever: such a refusal takes a second, until the program ends
+u32 ToResult(host::Error error, const char* pPath, SaveJournal& journal);
 /// log.fs
 bool IsLogging();
 

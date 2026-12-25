@@ -24,8 +24,8 @@ namespace nn::fs::detail {
 /// Open does what is left of a commit and drops what was never committed. `moves.lock` is held by who moves files.
 class SaveJournal {
 public:
-    /// The folder is there
-    explicit SaveJournal(std::string folder) : m_Folder(std::move(folder)), m_Staging(m_Folder + ".staging") {}
+    /// The folder is there. isPlayers: the player's save, not the temporary storage
+    SaveJournal(std::string folder, bool isPlayers) : m_Folder(std::move(folder)), m_Staging(m_Folder + ".staging"), m_IsPlayers(isPlayers) {}
     /// Drops what was not committed
     ~SaveJournal();
     SaveJournal(const SaveJournal&) = delete;
@@ -33,7 +33,9 @@ public:
 
     /// An error: the staging folder cannot be made, or an unfinished save not be finished
     host::Error Open();
+    const std::string& GetFolder() const { return m_Folder; }
     const std::string& GetStagingFolder() const { return m_Staging; }
+    bool IsPlayers() const { return m_IsPlayers; }
 
     // A path is relative to the folder, "a/b"
 
@@ -61,6 +63,10 @@ public:
 
     /// A write to a file of ChangeFile's
     void NoteWrite() { m_ChangedNs.store(GetNow(), std::memory_order_release); }
+    /// How often the PC refused a change since the last commit that succeeded, with this one
+    int CountRefusal() { return m_RefusalCount.fetch_add(1, std::memory_order_acq_rel) + 1; }
+    /// That, and from 0 again
+    int TakeRefusals() { return m_RefusalCount.exchange(0, std::memory_order_acq_rel); }
     /// When something last changed that is not committed; 0: nothing is waiting
     s64 GetChangedNs() const { return m_ChangedNs.load(std::memory_order_acquire); }
 
@@ -92,12 +98,13 @@ private:
     void Clear();
 
     const std::string m_Folder, m_Staging;
+    const bool m_IsPlayers;
     host::Mutex m_Mutex;   ///< all below
     std::string m_Slot;    ///< <staging>/<n>; empty: not open
     host::File m_Lock;
     Changes m_Changes;
     bool m_IsMarked = false;   ///< the marker is on the disk: only what it says is left to do
-    std::atomic<int> m_OpenCount{0};
+    std::atomic<int> m_OpenCount{0}, m_RefusalCount{0};
     std::atomic<s64> m_ChangedNs{0};
 };
 

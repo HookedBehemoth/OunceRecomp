@@ -8,6 +8,7 @@
 #include "fs_Paths.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
+#include "host/host_Notice.h"
 #include "host/host_Process.h"
 #include "host/host_Settings.h"
 #include "ounce/ounce_SettingKeys.h"
@@ -162,16 +163,38 @@ host::Error TryFolder(const char* pFolder) {
     return error;
 }
 
-/// The process ends while a save is under way: until its commit
+constinit std::atomic<bool> s_IsEnding{false};
+constinit std::atomic<u32> s_Refusals{0};   ///< all of them
+
+/// The process ends while a save is under way: until its commit, or until the PC refuses it (again)
 void WaitForSave() {
     constexpr s64 kMostNs = 5000000000, kQuietNs = 1000000000, kPauseNs = 5000000;
     const s64 start = host::NowNs();
+    s_IsEnding.store(true, std::memory_order_release);
+    const u32 refusals = s_Refusals.load(std::memory_order_acquire);
     for (s64 changed; (changed = GetMounts().GetChangedNs()) != 0; host::SleepNs(kPauseNs)) {
         const s64 now = host::NowNs();
-        if (now - changed < kQuietNs && now - start < kMostNs) continue;
-        host::Log("fs: the game has not committed its last changes of a save for %.1f s: the program ends without them", static_cast<f64>(now - changed) / 1e9);
+        const bool isRefused = s_Refusals.load(std::memory_order_acquire) != refusals;
+        if (!isRefused && now - changed < kQuietNs && now - start < kMostNs) continue;
+        host::Log("fs: the last changes of a save are not committed (%s): the program ends without them",
+                  isRefused ? "the PC refuses them" : now - changed < kQuietNs ? "the game still writes after 5 s" : "the game has done nothing for a second");
         return;
     }
+}
+
+/// A second, less when the process ends
+void PauseAfterRefusal() {
+    constexpr int kSteps = 100;
+    constexpr s64 kStepNs = 10000000;
+    for (int i = 0; i < kSteps && !s_IsEnding.load(std::memory_order_acquire); ++i) host::SleepNs(kStepNs);
+}
+
+/// The player learns of a full disk at once, and of anything else when it lasts
+void TellPlayer(host::Error error, SaveJournal& journal) {
+    if (const int count = journal.CountRefusal(); !journal.IsPlayers() || (count < 2 && error != host::Error::NoSpace)) return;
+    char text[1200];
+    std::snprintf(text, sizeof(text), "Saving failed: %s (%s). Your last save is kept.", host::GetErrorText(error), journal.GetFolder().c_str());
+    host::SetNotice(text);
 }
 
 /// Refused changes: a path is said once in a row, as the game tries a save again without a pause
@@ -182,7 +205,7 @@ bool IsNewRefusal(const char* pPath) {
     return s_LastRefused.exchange(hash, std::memory_order_relaxed) != hash;
 }
 
-u32 MountUserFolder(const char* pName, const char* pSubfolder) {
+u32 MountUserFolder(const char* pName, const char* pSubfolder, bool isPlayers) {
     HostPath folder;
     if (!folder.Set(hos_user_dir, pSubfolder)) host::Fatal("fs: the path of the save folder is too long: %s/%s", hos_user_dir, pSubfolder);
     // (the game would wait for its first save for ever)
@@ -196,7 +219,7 @@ u32 MountUserFolder(const char* pName, const char* pSubfolder) {
     if (error != host::Error::None) host::Log("fs: %s: nothing can be saved now (%s)", folder.text, host::GetErrorText(error));
 
     GetMounts().Remove(pName ? pName : "");   // (its lock goes first)
-    auto pJournal = std::make_shared<SaveJournal>(folder.text);
+    auto pJournal = std::make_shared<SaveJournal>(folder.text, isPlayers);
     // (without room there is nothing to finish either, unless there is a staging folder)
     if (error == host::Error::None || host::GetPathKind(pJournal->GetStagingFolder().c_str())) {
         detail::ReadSave(pJournal->GetStagingFolder().c_str(), [&] { return pJournal->Open(); });
@@ -237,7 +260,7 @@ bool detail::GuestPath::HasMount(const char* pName) const {
 
 bool detail::Resolve(const GuestPath& path, Resolved* pOut) { return path.IsValid() && GetMounts().Resolve(path, pOut); }
 
-u32 detail::ToResult(host::Error error, const char* pPath) {
+u32 detail::ToResult(host::Error error, const char* pPath, SaveJournal& journal) {
     switch (error) {
     case host::Error::None: return 0;
     case host::Error::Exists: return kResultPathAlreadyExists;
@@ -246,6 +269,9 @@ u32 detail::ToResult(host::Error error, const char* pPath) {
     default: break;
     }
     if (IsNewRefusal(pPath)) host::Log("fs: %s cannot be changed: %s", pPath, host::GetErrorText(error));
+    TellPlayer(error, journal);
+    s_Refusals.fetch_add(1, std::memory_order_acq_rel);
+    PauseAfterRefusal();
     return error == host::Error::NoSpace ? kResultNotEnoughSpace : kResultPathNotFound;
 }
 
@@ -264,12 +290,12 @@ u32 MountRom(const char* pName, void*, u64) { return MountRom(pName); }
 u32 MountSaveData(const char* pName, const account::Uid& uid) {
     char folder[64];
     std::snprintf(folder, sizeof(folder), "save/%016llx/%016llx%016llx", static_cast<Hex>(hos_program_id), static_cast<Hex>(uid.high), static_cast<Hex>(uid.low));
-    return MountUserFolder(pName, folder);
+    return MountUserFolder(pName, folder, true);
 }
 u32 MountTemporaryStorage(const char* pName) {
     char folder[32];
     std::snprintf(folder, sizeof(folder), "temp/%016llx", static_cast<Hex>(hos_program_id));
-    return MountUserFolder(pName, folder);
+    return MountUserFolder(pName, folder, false);
 }
 void Unmount(const char* pName) { GetMounts().Remove(pName ? pName : ""); }
 
@@ -282,7 +308,12 @@ u32 Commit(const char* pName) {
     if (!isMounted) return detail::kResultNotMounted;
     if (!pJournal) return 0;
     if (pJournal->HasOpenFiles()) return kResultWriteModeFileNotClosed;
-    return detail::ToResult(pJournal->Commit(), pMountName);
+    const host::Error error = pJournal->Commit();
+    if (error == host::Error::None && pJournal->TakeRefusals() != 0 && pJournal->IsPlayers()) {
+        host::SetNotice("");
+        host::Log("fs: %s: saved again", pMountName);
+    }
+    return detail::ToResult(error, pMountName, *pJournal);
 }
 
 }  // namespace nn::fs

@@ -21,6 +21,7 @@
 #include <thread>
 
 #include "child_process.h"
+#include "host/host_Notice.h"
 #include "host/host_Process.h"
 #include "nn/fs/fs_Directory.h"
 #include "nn/fs/fs_File.h"
@@ -51,6 +52,7 @@ constexpr nn::account::Uid kUid{1, 2};
 
 /// The files of a save folder and what is in them; a folder ends with '/'
 using Files = std::map<std::string, std::string>;
+using Clock = std::chrono::steady_clock;
 
 std::string g_Folder, g_User, g_Save;
 
@@ -370,10 +372,16 @@ void TestFullDisk() {
         const std::string big(200 << 10, 'x');
         int refused = 0;
         if (Write("save:/progress.sav", big) != 0 || Commit("save") != 0) _exit(2);
-        for (int i = 0; i < 100; ++i) refused += Write("save:/progress.sav", big + "y") == kNotEnoughSpace;
-        if (refused != 100) _exit(3);
+        char text[1200];
+        if (host::GetNotice(text, sizeof(text))) _exit(6);
+        const Clock::time_point start = Clock::now();
+        for (int i = 0; i < 3; ++i) refused += Write("save:/progress.sav", big + "y") == kNotEnoughSpace;
+        const Clock::duration taken = Clock::now() - start;   // (a second each: the game tries again without a pause)
+        if (refused != 3 || taken < std::chrono::seconds(3) || taken > std::chrono::seconds(8)) _exit(3);
+        if (!host::GetNotice(text, sizeof(text)) || text != "Saving failed: the disk is full (" + g_Save + "). Your last save is kept.") _exit(7);
         if (Get(g_Save + "/progress.sav") != big || Get(g_Save + "/caption.sav") != "old caption") _exit(4);   // (the old save)
         if (Write("save:/progress.sav", "small") != 0 || Commit("save") != 0 || Get(g_Save + "/progress.sav") != "small") _exit(5);   // (there is room again)
+        if (host::GetNotice(text, sizeof(text))) _exit(8);
         _exit(0);
     });
     if (end.HasExited(77)) {
@@ -386,7 +394,6 @@ void TestFullDisk() {
 
 /// The program's end waits for a commit that is on its way, and not for one that does not come
 void TestEnd() {
-    using Clock = std::chrono::steady_clock;
     Reset(kOld);
     const auto save = [](int commitAfterMs) {
         Mount();
@@ -401,7 +408,20 @@ void TestEnd() {
     Reset(kOld);
     const Clock::time_point start = Clock::now();
     const ChildEnd end = RunInChild([&] { save(15000); });
-    NN_TEST_CHECK(end.HasExited(0) && end.HasSaid("has not committed its last changes") && Clock::now() - start < std::chrono::seconds(8) && Load() == kOld);
+    NN_TEST_CHECK(end.HasExited(0) && end.HasSaid("the game has done nothing for a second") && Clock::now() - start < std::chrono::seconds(8) && Load() == kOld);
+    // (nor for the game's tries to save on a full disk, one of which is in its pause)
+    if (geteuid() == 0) return;
+    const Clock::time_point refusedStart = Clock::now();
+    const ChildEnd refused = RunInChild([] {
+        Mount();
+        if (Write("save:/progress.sav", "late") != 0) _exit(1);
+        stdfs::permissions(g_Save, stdfs::perms::owner_read | stdfs::perms::owner_exec);
+        std::thread([] { for (;;) Commit("save"); }).detach();
+        usleep(200000);
+        host::ExitProcess(0);
+    });
+    stdfs::permissions(g_Save, stdfs::perms::owner_all);
+    NN_TEST_CHECK(refused.HasExited(0) && refused.HasSaid("the PC refuses them") && Clock::now() - refusedStart < std::chrono::milliseconds(900));
 }
 
 }  // namespace

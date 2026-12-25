@@ -37,6 +37,8 @@ Eden's save path, under that data folder: `nand/user/save/0000000000000000/<prof
 - Beside OunceRecomp's `<user id>` folder is `<user id>.staging/`: a save is written there first and moved over once it is
   whole on the disk, so a crash or a power cut leaves the old save or the new one. After one, start and quit the game before
   copying: a file named `commit` or `moves` in there is a save that the next start finishes (the script says so and refuses).
+- While OunceRecomp cannot save (a full disk, a folder that is not writable any more), a line over the picture says so and why.
+  The game keeps trying, the line goes once a save succeeds, and the last save stays as it is until then.
 - `0400486024DEC000` is the game's title id. OunceRecomp keeps each game's saves in a folder named by its title id,
   as the console does, so games that share a data folder keep their saves apart. Temporary and cache storage are kept the
   same way, in

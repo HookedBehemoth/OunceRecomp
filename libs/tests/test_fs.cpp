@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "child_process.h"
+#include "host/host_Notice.h"
 #include "nn/fs/fs_Directory.h"
 #include "nn/fs/fs_File.h"
 #include "nn/fs/fs_Mount.h"
@@ -170,11 +171,12 @@ void TestReadOnlyFolder() {
     NN_TEST_CHECK(CreateFile("save:/kept", 4) == 0 && Commit("save") == 0);
     stdfs::permissions(save, stdfs::perms::owner_read | stdfs::perms::owner_exec);
     NN_TEST_CHECK(CreateFile("save:/new", 4) == 0);
-    // (tried again without a pause: said once)
+    // (said once, and to the player when it lasts)
     const ChildEnd end = RunInChild([] {
-        int refused = 0;
-        for (int i = 0; i < 1000; ++i) refused += Commit("save") == kNotFound;
-        _exit(refused == 1000 ? 0 : 1);
+        char text[1200];
+        const bool isRight = Commit("save") == kNotFound && !host::GetNotice(text, sizeof(text)) && Commit("save") == kNotFound && host::GetNotice(text, sizeof(text)) &&
+                             std::strncmp(text, "Saving failed: not allowed (/", 29) == 0;
+        _exit(isRight ? 0 : 1);
     });
     const size_t first = end.said.find("cannot be changed: not allowed");
     NN_TEST_CHECK(geteuid() == 0 || (end.HasExited(0) && first != std::string::npos && end.said.find("cannot be changed", first + 1) == std::string::npos));
