@@ -4,8 +4,7 @@
    point counts as reached: a sync point event is a system event, signaled when it is requested. */
 #include "hos.h"
 
-void hos_system_event_init(uint64_t key, int autoclear);   /* nn_os_sync.c */
-void hos_system_event_signal(uint64_t key);
+#include "nn/os/os_SyncApi.h"
 void imp__ZN2nn2os25InitializeMultiWaitHolderEPNS0_19MultiWaitHolderTypeEPNS0_15SystemEventTypeE(Ctx *c);
 
 HLE(_ZN2nn6syncpt17GetLibraryVersionEv) { RET(1); }

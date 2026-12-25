@@ -157,8 +157,7 @@ libs/include/host/host_Fiber.h	0	2	0
 libs/include/host/host_Memory.h	0	5	0
 libs/include/host/host_Module.h	0	2	0
 libs/include/host/host_PageWatch.h	0	3	0
-libs/include/host/host_Thread.h	0	4	0
-libs/include/host/media/host_Gamepads.h	0	1	0
+libs/include/host/host_Thread.h	0	5	0
 libs/include/host/media/host_Rumble.h	2	0	0
 libs/include/host/media/host_Sound.h	0	2	0
 libs/include/host/os.h	0	24	0
@@ -504,7 +503,7 @@ libs/src/host/host_SignalStack.h	0	1	0
 libs/src/host/host_Thread.linux.cpp	0	4	0
 libs/src/host/host_Thread.windows.cpp	0	4	0
 libs/src/host/host_WatchCallbacks.h	0	1	0
-libs/src/host/media/host_Gamepads.cpp	1	1	0
+libs/src/host/media/host_Gamepads.cpp	1	0	0
 libs/src/host/media/host_MediaApi.cpp	0	7	0
 libs/src/host/media/host_Sound.cpp	0	2	0
 libs/src/mem/mem_StandardAllocator.cpp	0	2	0

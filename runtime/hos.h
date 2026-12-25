@@ -114,9 +114,6 @@ void hos_host_start(void);
 void hos_stats_start(void);   /* (stats_after: a thread that logs what the game is doing at that time) */
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */
 
-/* ---- for host-side devices: guest events (nn_os_sync.c) */
-void hos_event_signal(uint64_t guest_event);
-
 /* ---- videos: a video file read as compressed samples or as decoded NV12 frames */
 typedef struct MovieReader MovieReader;
 MovieReader *movie_reader_open(const char *host_path, int decoded, int *width, int *height, int64_t *duration_us);
@@ -128,7 +125,6 @@ int movie_reader_frame(MovieReader *r, uint8_t *dst, int64_t *time_us);
 void movie_reader_close(MovieReader *r);
 uint32_t movie_reader_codec(MovieReader *r);   /* the stream's FourCC: 'VP90', 'VP80', 'H264', ... */
 
-int64_t hos_spin_ns(void);   /* how long a sync wait spins before it sleeps: threads.spin_us, default 5 us (nn_os_sync.c) */
 #include "patch.h"   /* (the patch declarations: PATCH_AT, PATCH_FUNC, HLE, NV, ...) */
 #ifdef __cplusplus
 }

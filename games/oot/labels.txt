@@ -3406,8 +3406,8 @@
 85101180 os_broadcast_condition_variable  # tools/re/image.py exports (sdk): nn::os::BroadcastConditionVariable
 85101c60 os_signal_timer_event            # tools/re/image.py exports (sdk): nn::os::SignalTimerEvent
 85101d20 os_clear_timer_event             # tools/re/image.py exports (sdk): nn::os::ClearTimerEvent
-851047f0 os_lock_mutex                    # runtime/nn_os_sync.c (HLE import stub): nn::os::LockMutex; f_80364080 calls it once per instance slot
-851048a0 os_unlock_mutex                  # runtime/nn_os_sync.c (HLE import stub): nn::os::UnlockMutex
+851047f0 os_lock_mutex                    # libs/src/os/os_Mutex.cpp (the import stub): nn::os::LockMutex; f_80364080 calls it once per instance slot
+851048a0 os_unlock_mutex                  # libs/src/os/os_Mutex.cpp (the import stub): nn::os::UnlockMutex
 85104ea0 os_sdk_recursive_mutex_type_lock # tools/re/image.py exports (sdk): nn::os::SdkRecursiveMutexType::Lock
 85104f50 os_sdk_recursive_mutex_type_unlock # tools/re/image.py exports (sdk): nn::os::SdkRecursiveMutexType::Unlock
 851052e0 os_signal_slim_condition_variable # tools/re/image.py exports (sdk): nn::os::SignalSlimConditionVariable

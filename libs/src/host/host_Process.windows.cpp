@@ -23,6 +23,13 @@ void ExitProcess(int code) {
     for (;;) {}
 }
 
+void EndProcessNow(int code, const char* pText) {
+    DWORD written;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), pText, static_cast<DWORD>(std::strlen(pText)), &written, nullptr);
+    TerminateProcess(GetCurrentProcess(), static_cast<UINT>(code));
+    for (;;) {}
+}
+
 char** GetArguments(int* pCount, char** ppArguments) {
     std::setlocale(LC_CTYPE, ".UTF8");   // (the C library's narrow file names, fopen's, as UTF-8)
     SetConsoleOutputCP(CP_UTF8);

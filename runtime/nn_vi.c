@@ -11,8 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void hos_system_event_init(uint64_t key, int autoclear);   /* nn_os_sync.c */
-void hos_system_event_signal(uint64_t key);
+#include "nn/os/os_SyncApi.h"
 void hos_display_presented(void);                          /* ounce_Window.cpp: a settled resize sizes the game's frame */
 volatile int64_t hos_present_count;                        /* the game's presents */
 

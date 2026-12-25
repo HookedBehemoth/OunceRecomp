@@ -32,12 +32,16 @@ nn_sources = files(
     'src/os/os_GameThread.cpp',
     'src/os/os_Memory.cpp',
     'src/os/os_MessageQueue.cpp',
+    'src/os/os_MultiWait.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_ReaderWriterLock.cpp',
+    'src/os/os_Random.cpp',
     'src/os/os_Semaphore.cpp',
+    'src/os/os_SyncApi.cpp',
     'src/os/os_Tick.cpp',
     'src/os/os_Thread.cpp',
     'src/os/os_TimerEvent.cpp',
+    'src/os/os_WaitLog.cpp',
     'src/fs/fs_Priority.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
@@ -582,7 +586,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
@@ -620,6 +624,17 @@ test('test_address_map',
     build_by_default: false),
   suite: 'libs')
 
+# (a crash report whose locks are taken: the loader's by a library whose constructor does not return)
+crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
+  cpp_args: host_cpp_args,
+  link_args: cxx_link_args + ['-Wl,--gc-sections'],
+  dependencies: host_dep,
+  include_directories: include_directories('tests'),
+  implicit_include_directories: false,
+  build_by_default: false)
+blocking_library = shared_module('libs_test_blocking', 'tests/blocking_library.c', build_by_default: false)
+test('test_crash', crash_test, args: [blocking_library], timeout: 60, suite: 'libs')
+
 # (guest on a small image of the test's own, with functions of the test's in place of lifted ones; setjmp's owners without
 # optimisation too: what a jump lands in must hold for any code of the compiler's)
 foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
@@ -629,6 +644,7 @@ foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
       c_args: target_args + ['-w'],
       link_args: cxx_link_args + ['-Wl,--gc-sections', '-latomic'],
       dependencies: guest_dep,
+      link_with: nn_lib,   # (nn::os: a game thread's end)
       include_directories: [include_directories('tests', '.', 'src/guest'), guest_inc],
       implicit_include_directories: false,
       build_by_default: false),

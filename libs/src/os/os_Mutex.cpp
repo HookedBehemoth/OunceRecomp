@@ -1,6 +1,7 @@
 #include "nn/os/os_Mutex.h"
-#include "nn/os/os_SyncApi.h"
 #include "os_Futex.h"
+#include "os_ObjectState.h"
+#include "os_WaitLog.h"
 
 #include <atomic>
 #include <cstring>
@@ -26,15 +27,41 @@ const FutexMutex* AsFutex(const MutexType* pMutex) { return reinterpret_cast<con
 
 }  // namespace
 
+namespace detail {
+
+MutexState GetState(const MutexType& mutex) {
+    const FutexMutex* m = AsFutex(&mutex);
+    return {m->owner.load(std::memory_order_relaxed), m->count, m->state.load(std::memory_order_relaxed)};
+}
+
+u32 ReleaseAll(MutexType* pMutex) {
+    FutexMutex* m = AsFutex(pMutex);
+    const u32 count = m->count;
+    m->count = 1;
+    UnlockMutex(pMutex);
+    return count;
+}
+
+void Relock(MutexType* pMutex, u32 count) {
+    LockMutex(pMutex);
+    AsFutex(pMutex)->count = count > 0 ? count : 1;
+}
+
+}  // namespace detail
+
 void InitializeMutex(MutexType* pMutex, bool recursive, s32 lockLevel) {
     std::memset(pMutex->storage, 0, sizeof(pMutex->storage));
     FutexMutex* m = AsFutex(pMutex);
     m->sdkHeader[0] = 1;  // State_Initialized
     m->sdkHeader[1] = recursive ? 1 : 0;
     std::memcpy(&m->sdkHeader[4], &lockLevel, sizeof(lockLevel));
+    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("init", pMutex);
 }
 
-void FinalizeMutex(MutexType* pMutex) { std::memset(pMutex->storage, 0, sizeof(pMutex->storage)); }
+void FinalizeMutex(MutexType* pMutex) {
+    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("finalize", pMutex);
+    std::memset(pMutex->storage, 0, sizeof(pMutex->storage));
+}
 
 void LockMutex(MutexType* pMutex) {
     FutexMutex* m = AsFutex(pMutex);
@@ -44,9 +71,12 @@ void LockMutex(MutexType* pMutex) {
         return;
     }
 
+    const bool isWatched = detail::IsWatched(pMutex);
+    if (isWatched) [[unlikely]] detail::LogMutex("lock", pMutex);
     detail::LockWord(&m->state);
     m->owner.store(tid, std::memory_order_relaxed);
     m->count = 1;
+    if (isWatched) [[unlikely]] detail::LogMutex("locked", pMutex);
 }
 
 bool TryLockMutex(MutexType* pMutex) {
@@ -61,8 +91,10 @@ bool TryLockMutex(MutexType* pMutex) {
     if (m->state.compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
         m->owner.store(tid, std::memory_order_relaxed);
         m->count = 1;
+        if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("trylock ok", pMutex);
         return true;
     }
+    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("trylock failed", pMutex);
     return false;
 }
 
@@ -71,6 +103,7 @@ void UnlockMutex(MutexType* pMutex) {
     const u32 tid = detail::SelfTid();
     if (m->owner.load(std::memory_order_relaxed) != tid) return;
     if (--m->count > 0) return;
+    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("unlock", pMutex);
 
     m->owner.store(0, std::memory_order_relaxed);
     detail::UnlockWord(&m->state);
@@ -80,45 +113,8 @@ bool IsMutexLockedByCurrentThread(const MutexType* pMutex) {
     return AsFutex(pMutex)->owner.load(std::memory_order_relaxed) == detail::SelfTid();
 }
 
+u32 GetMutexOwnerThread(ThreadType** ppOutThread, const MutexType* pMutex) {
+    return detail::FindOwner(ppOutThread, AsFutex(pMutex)->owner.load(std::memory_order_acquire));
+}
+
 }  // namespace nn::os
-
-extern "C" {
-
-void nn_os_mutex_init(nn::os::MutexType* mutex, bool recursive, int32_t lock_level) {
-    nn::os::InitializeMutex(mutex, recursive, lock_level);
-}
-
-void nn_os_mutex_fini(nn::os::MutexType* mutex) { nn::os::FinalizeMutex(mutex); }
-
-void nn_os_mutex_lock(nn::os::MutexType* mutex) { nn::os::LockMutex(mutex); }
-
-bool nn_os_mutex_try_lock(nn::os::MutexType* mutex) { return nn::os::TryLockMutex(mutex); }
-
-void nn_os_mutex_unlock(nn::os::MutexType* mutex) { nn::os::UnlockMutex(mutex); }
-
-bool nn_os_mutex_is_locked_by_current_thread(const nn::os::MutexType* mutex) {
-    return nn::os::IsMutexLockedByCurrentThread(mutex);
-}
-
-int nn_os_mutex_release_all(nn::os::MutexType* mutex) {
-    auto* m = reinterpret_cast<nn::os::FutexMutex*>(mutex->storage);
-    const int count = static_cast<int>(m->count);
-    m->count = 1;
-    nn::os::UnlockMutex(mutex);
-    return count;
-}
-
-void nn_os_mutex_relock(nn::os::MutexType* mutex, int count) {
-    nn::os::LockMutex(mutex);
-    auto* m = reinterpret_cast<nn::os::FutexMutex*>(mutex->storage);
-    m->count = static_cast<u32>(count > 0 ? count : 1);
-}
-
-void nn_os_mutex_debug_info(const nn::os::MutexType* mutex, uint32_t* owner, uint32_t* count, uint32_t* state) {
-    const auto* m = reinterpret_cast<const nn::os::FutexMutex*>(mutex->storage);
-    *owner = m->owner.load(std::memory_order_relaxed);
-    *count = m->count;
-    *state = m->state.load(std::memory_order_relaxed);
-}
-
-}  // extern "C"

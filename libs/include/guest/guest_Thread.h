@@ -40,6 +40,7 @@ public:
         uint64_t stackBase, stackSize;
         int priority;
         int idealCore;
+        void (*pOnEnd)(Thread& thread) = nullptr;   ///< on the thread, when its function has returned
     };
 
     /// The calling thread's; null on a thread of the PC's
@@ -48,6 +49,8 @@ public:
     static Context* CurrentContext();
     static Thread* Find(const nn::os::ThreadType* pType);
     static Thread* Find(ThreadHandle handle);
+    /// By the PC's number of it (host::CurrentThreadId), while its function runs
+    static Thread* FindHostThread(uint32_t id);
     /// To the log: every thread's placement, its registers as of its last call out of lifted code, and the texts they lead to
     static void LogAll();
     /// To the log: every thread's handle, the tag of the locks it holds
@@ -59,9 +62,15 @@ public:
     /// Starts it; nothing when it has been
     void Run();
     void Join();
+    /// Whether a Join would return at once
+    bool TryJoin() { return !m_HostThread || m_HostThread->Join(0); }
     /// It has ended, or was never run
     static void Destroy(Thread* pThread);
     static ThreadCounts GetCounts();
+
+    /// Its function has returned (nn::os says so, in pOnEnd)
+    bool HasEnded() const { return m_HasEnded.load(std::memory_order_acquire); }
+    void SetEnded() { m_HasEnded.store(true); }
 
     uint64_t GetId() const { return m_Id; }
     ThreadHandle GetHandle() const { return m_Handle; }
@@ -70,6 +79,8 @@ public:
     void AdoptType();
     const char* GetName() const { return m_Name; }
     void SetName(const char* pName);
+    /// The one it was made with
+    void ResetName();
     uint64_t GetStackBase() const { return m_StackBase; }
     uint64_t GetStackSize() const { return m_StackSize; }
     /// Horizon's thread-local region (TPIDRRO_EL0): the message buffer first
@@ -118,8 +129,12 @@ private:
     int m_Priority = 0;
     CorePlacement m_Placement;
     char m_Name[48] = {};
+    std::atomic<uint32_t> m_HostThreadId{0};
     host::ThreadRef m_HostThread;
+    host::Event m_IsPlaced{host::EventReset::Auto};   ///< m_HostThread is set and pinned: the thread may run
     bool m_IsStarted = false;
+    std::atomic<bool> m_HasEnded{false};
+    void (*m_pOnEnd)(Thread& thread) = nullptr;
     host::Event m_Wake{host::EventReset::Auto};
 
     struct {

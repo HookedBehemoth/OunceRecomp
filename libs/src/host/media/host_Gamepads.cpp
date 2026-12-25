@@ -90,11 +90,10 @@ bool Gamepads::StartSdlPads() {
     return true;
 }
 
-void Gamepads::ThreadMain(void* pSelf) {
-    Gamepads& self = *static_cast<Gamepads*>(pSelf);
+void Gamepads::ThreadMain() {
     if (!StartSdlPads()) return;
     for (;;) {
-        self.Poll(NowNs());
+        Poll(NowNs());
         SleepNs(kPollNs);
     }
 }
@@ -114,7 +113,7 @@ int Gamepads::Read(uint64_t* pButtons, StickState* pSticks) {
         if (GetWindow().OwnsSdl()) {
             m_IsPumpAsked.store(true, std::memory_order_seq_cst);
         } else {
-            ThreadRef::Start(ThreadMain, this, 0, "gamepads (SDL)");
+            ThreadRef::StartMethod<&Gamepads::ThreadMain>(this, 0, "gamepads (SDL)");
         }
     }
     const ScopedReadLock lock(m_StateLock);

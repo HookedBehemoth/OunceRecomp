@@ -18,4 +18,8 @@ using CallResults = ::HosGuestRet;
 /// multiple of 16), LR 0. `pLabel` names the call when it ends the process
 void Call(const char* pLabel, uint64_t code, const CallArguments& arguments, const void* pStack, uint32_t stackSize, CallResults* pResults);
 
+/// The same with register arguments alone on the stack at `sp`: for a thread of the guest's whose function has returned, on its
+/// own stack
+void CallOnStack(const char* pLabel, uint64_t code, const CallArguments& arguments, uint64_t sp, CallResults* pResults);
+
 }  // namespace guest
