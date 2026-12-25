@@ -220,6 +220,7 @@ nn_sources = files(
     'src/agl/agl_TextureFileResource.cpp',
     'src/agl/agl_CompactibleHeap.cpp',
     'src/agl/agl_HeapCompaction.cpp',
+    'src/agl/agl_HeapMover.cpp',
     'src/agl/agl_TextureReplace.cpp',
     'src/agl/agl_TextureRequest.cpp',
     'src/agl/agl_TexResInit.cpp',
