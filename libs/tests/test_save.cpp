@@ -31,6 +31,7 @@
 #include "nn/fs/fs_File.h"
 #include "nn/fs/fs_Mount.h"
 #include "settings_table.h"
+#include "test_clock.h"
 #include "test_harness.h"
 
 using namespace nn::fs;
@@ -58,6 +59,7 @@ using Files = std::map<std::string, std::string>;
 using Clock = std::chrono::steady_clock;
 
 std::string g_Folder, g_User, g_Save;
+int g_SlowFlushMs = 0;
 
 std::string Get(const stdfs::path& path) {
     std::ifstream file(path);
@@ -124,48 +126,6 @@ void Save() {
 }
 void Mount() { MountSaveData("save", kUid); }
 
-/// Runs it in a process that is killed at its `steps`th stop at a system call (each stops twice, before and after). False: it
-/// had ended before
-bool RunKilled(int steps, void (*run)()) {
-    std::fflush(nullptr);
-    const pid_t child = fork();
-    if (child == 0) {
-        const int none = open("/dev/null", O_WRONLY);
-        dup2(none, STDERR_FILENO);
-        ptrace(PTRACE_TRACEME, 0, nullptr, nullptr);
-        raise(SIGSTOP);
-        run();
-        _exit(0);
-    }
-    int status;
-    waitpid(child, &status, 0);
-    ptrace(PTRACE_SETOPTIONS, child, nullptr, PTRACE_O_EXITKILL | PTRACE_O_TRACESYSGOOD);
-    for (int i = 0; i < steps; ++i) {
-        ptrace(PTRACE_SYSCALL, child, nullptr, nullptr);
-        waitpid(child, &status, 0);
-        if (WIFEXITED(status)) {
-            NN_TEST_CHECK(WEXITSTATUS(status) == 0);
-            return false;
-        }
-    }
-    kill(child, SIGKILL);
-    waitpid(child, &status, 0);
-    return true;
-}
-
-void Reset(const Files& files) {
-    stdfs::remove_all(g_User);
-    WriteFolder(g_Save, files);
-}
-/// What the next start finds, and that nothing of an unfinished save stays
-Files Load() {
-    NN_TEST_CHECK(RunInChild(Mount).HasExited(0));
-    int left = 0;
-    for (const stdfs::directory_entry& entry : stdfs::recursive_directory_iterator(stdfs::canonical(g_Save).string() + ".staging")) left += !entry.is_directory() && !entry.path().string().ends_with("lock");
-    NN_TEST_CHECK(left == 0);
-    return ReadFolder(g_Save);
-}
-
 /// Runs it in a process whose system calls go through `onCall`, before and after each. It can change the registers: what a call
 /// is, and what it answers. The status it ended with
 using OnCall = std::function<bool(pid_t child, bool isBefore, user_regs_struct& regs)>;   ///< true: `regs` was changed
@@ -219,6 +179,38 @@ std::string ReadText(pid_t child, uint64_t address) {
     }
 }
 
+/// Runs it in a process that is killed right before the `count`th call that changes something on the disk: every state that there
+/// is between two of them. False: it had ended before
+bool RunKilled(int count, void (*run)()) {
+    const int status = RunTraced(run, [&](pid_t child, bool isBefore, user_regs_struct& regs) {
+        if (!isBefore) return false;
+        switch (regs.orig_rax) {
+        case SYS_openat:
+            if ((regs.rdx & (O_CREAT | O_TRUNC)) == 0) return false;
+            break;
+        case SYS_pwrite64: case SYS_ftruncate: case SYS_rename: case SYS_renameat2: case SYS_unlink: case SYS_rmdir: case SYS_mkdir: break;
+        default: return false;
+        }
+        if (--count == 0) kill(child, SIGKILL);
+        return false;
+    });
+    NN_TEST_CHECK(WIFSIGNALED(status) || (WIFEXITED(status) && WEXITSTATUS(status) == 0));
+    return WIFSIGNALED(status);
+}
+
+void Reset(const Files& files) {
+    stdfs::remove_all(g_User);
+    WriteFolder(g_Save, files);
+}
+/// What the next start finds, and that nothing of an unfinished save stays
+Files Load() {
+    NN_TEST_CHECK(RunInChild(Mount).HasExited(0));
+    int left = 0;
+    for (const stdfs::directory_entry& entry : stdfs::recursive_directory_iterator(stdfs::canonical(g_Save).string() + ".staging")) left += !entry.is_directory() && !entry.path().string().ends_with("lock");
+    NN_TEST_CHECK(left == 0);
+    return ReadFolder(g_Save);
+}
+
 /// The old save, and the new one staged with its marker: killed right after the marker had its name
 void CutAfterMarker() {
     Reset(kOld);
@@ -243,7 +235,7 @@ void TestKilled() {
             const std::string kept = g_Folder + "/kept";
             stdfs::remove_all(kept);
             stdfs::copy(g_User, kept, stdfs::copy_options::recursive);
-            for (int again = 1 + step % 23; RunKilled(again, Mount); again += 23) {
+            for (int again = 1 + step % 3; RunKilled(again, Mount); again += 3) {
                 NN_TEST_CHECK(Load() == kNew);
                 stdfs::remove_all(g_User);
                 stdfs::copy(kept, g_User, stdfs::copy_options::recursive);
@@ -256,7 +248,7 @@ void TestKilled() {
         NN_TEST_CHECK(whole == 0 || found == kNew);   // (never back to the old one)
         found == kNew ? ++whole : ++old;
     }
-    NN_TEST_CHECK(old > 50 && whole > 20 && finished > 20);
+    NN_TEST_CHECK(old > 20 && whole > 10 && finished > 5);
     std::printf("killed at %d places: %d times the old save, %d times the new one, %d of them finished by the mount\n", step - 2, old, whole, finished);
 }
 
@@ -430,7 +422,6 @@ void TestEachFailure() {
             if (!isBefore) isChanged = answer.Give(regs);
             order.Note(child, isBefore, regs);
             if (!isBefore) return isChanged;
-            if (regs.orig_rax == SYS_clock_nanosleep || regs.orig_rax == SYS_nanosleep) return answer.Skip(regs, 0);   // (the pauses)
             if (!calls.contains(static_cast<long>(regs.orig_rax))) return false;
             // (what the process does for itself does not count)
             if (regs.orig_rax == SYS_openat && !ReadText(child, regs.rsi).starts_with(g_Folder)) return false;
@@ -500,7 +491,7 @@ void TestChangedBetween() {
 /// The first save of a new game
 void TestFirstSave() {
     const Files save{{"account.sav", "account"}, {"slot_00/", ""}, {"slot_00/progress.sav", "first"}};
-    for (int step = 1;; step += 5) {
+    for (int step = 1;; ++step) {
         stdfs::remove_all(g_User);
         const bool isKilled = RunKilled(step, FirstSave);
         if (!stdfs::exists(g_User)) stdfs::create_directories(g_User);
@@ -554,7 +545,7 @@ void TestOtherDisk() {
     stdfs::create_symlink(other, g_Save);
     NN_TEST_CHECK(RunInChild(Save).HasExited(0) && ReadFolder(other) == kNew && stdfs::is_symlink(g_Save));
     // (killed on the way, and finished by the mount)
-    for (int step = 1, isKilled = 1; isKilled; step += 41) {
+    for (int step = 1, isKilled = 1; isKilled; step += 5) {
         stdfs::remove_all(std::string(other) + ".staging");
         for (const stdfs::directory_entry& entry : stdfs::directory_iterator(other)) stdfs::remove_all(entry.path());
         WriteFolder(other, kOld);
@@ -572,22 +563,23 @@ void TestUnreadable() {
     Reset(kOld);
     stdfs::permissions(g_Save + "/progress.sav", stdfs::perms::none);
     stdfs::permissions(g_Save + "/slot", stdfs::perms::none);
-    const Clock::time_point start = Clock::now();
     std::vector<std::thread> tries;
     for (const int mode : {OpenMode_Read, OpenMode_Write}) {
         tries.emplace_back([mode] {
             const ChildEnd end = RunInChild([&] {
                 Mount();
-                std::thread([] {
-                    usleep(3000000);
+                test_clock::Thread([] {
+                    test_clock::SleepMs(3000);
                     char text[1200];
                     if (host::GetNotice(text, sizeof(text))) std::fprintf(stderr, "the player reads: %s\n", text);
-                }).detach();
+                    test_clock::SleepMs(6500);
+                    std::fprintf(stderr, "tried for 9.5 s\n");
+                }).Detach();
                 FileHandle file;
                 OpenFile(&file, "save:/progress.sav", mode);
             });
             NN_TEST_CHECK(!end.HasExited(0) && end.HasSaid("save:/progress.sav cannot be read (not allowed). The program ends"));
-            NN_TEST_CHECK(end.HasSaid("the player reads: The save cannot be read: not allowed (save:/progress.sav)"));
+            NN_TEST_CHECK(end.HasSaid("tried for 9.5 s") && end.HasSaid("the player reads: The save cannot be read: not allowed (save:/progress.sav)"));
         });
     }
     tries.emplace_back([] {
@@ -599,7 +591,6 @@ void TestUnreadable() {
         NN_TEST_CHECK(!end.HasExited(0) && end.HasSaid("save:/slot cannot be read (not allowed)"));
     });
     for (std::thread& one : tries) one.join();
-    NN_TEST_CHECK(Clock::now() - start > std::chrono::seconds(9));
     stdfs::permissions(g_Save + "/slot", stdfs::perms::owner_all);
     // One that is read-only: the new file takes its place
     stdfs::permissions(g_Save + "/progress.sav", stdfs::perms::owner_read);
@@ -639,11 +630,14 @@ void TestFolders() {
 /// A file system without locks: one process at a time, which the second one waits 10 s for
 void TestNoLocks() {
     Reset(kOld);
-    const auto run = [](bool isSecond) {
+    int mounted[2], done[2];
+    if (pipe(mounted) != 0 || pipe(done) != 0) return;
+    const auto run = [&](bool isFirst) {
         Answer answer;
-        return RunTraced([isSecond] {
+        return RunTraced([&] {
             Mount();
-            usleep(isSecond ? 0 : 13000000);
+            char byte = 0;
+            if (isFirst && (write(mounted[1], &byte, 1) != 1 || read(done[0], &byte, 1) != 1)) _exit(1);
         }, [&](pid_t child, bool isBefore, user_regs_struct& regs) {
             if (!isBefore) return answer.Give(regs);
             if (regs.orig_rax != SYS_flock) return false;
@@ -653,11 +647,12 @@ void TestNoLocks() {
             return length > 0 && std::string_view(path, static_cast<size_t>(length)).starts_with(g_User) && answer.Skip(regs, -ENOLCK);
         });
     };
-    std::thread first([&] { NN_TEST_CHECK(run(false) == 0); });
-    usleep(700000);
-    NN_TEST_CHECK(run(true) != 0);
+    std::thread first([&] { NN_TEST_CHECK(run(true) == 0); });
+    char byte = 0;
+    NN_TEST_CHECK(read(mounted[0], &byte, 1) == 1 && run(false) != 0 && write(done[1], &byte, 1) == 1);
     first.join();
-    NN_TEST_CHECK(run(true) == 0);
+    NN_TEST_CHECK(run(false) == 0);
+    for (const int end : {mounted[0], mounted[1], done[0], done[1]}) close(end);
 }
 
 /// Another process that runs has not finished its save: no other one comes between
@@ -666,7 +661,7 @@ void TestTwoMarkers() {
     const ChildEnd end = RunInChild([] {
         const int held = open((g_Save + ".staging/1/lock").c_str(), O_RDWR);
         if (flock(held, LOCK_EX) != 0) _exit(1);
-        std::thread([held] { usleep(1500000), close(held); }).detach();
+        test_clock::Thread([held] { test_clock::SleepMs(1500), close(held); }).Detach();
         Mount();   // (waits for it, then finishes it)
         _exit(Read("save:/caption.sav") == "new" ? 0 : 2);
     });
@@ -716,55 +711,63 @@ void TestFullDisk() {
 /// The program's end waits for a commit that is on its way, and not for one that does not come
 void TestEnd() {
     Reset(kOld);
-    const auto save = [](int commitAfterMs) {
+    // (one that still runs after that time says so)
+    const auto sayAfter = [](int64_t ms) {
+        test_clock::Thread([ms] { test_clock::SleepMs(ms), std::fprintf(stderr, "still running\n"); }).Detach();
+    };
+    const auto save = [&](int64_t commitAfterMs) {
         Mount();
         if (Write("save:/progress.sav", "late") != 0) _exit(1);
-        std::thread([=] {
-            usleep(static_cast<useconds_t>(commitAfterMs) * 1000);
+        test_clock::Thread([=] {
+            test_clock::SleepMs(commitAfterMs);
             Commit("save");
-        }).detach();
+        }).Detach();
+        sayAfter(1500);
         host::ExitProcess(0);
     };
     NN_TEST_CHECK(RunInChild([&] { save(300); }).HasExited(0) && Get(g_Save + "/progress.sav") == "late");
     Reset(kOld);
-    const Clock::time_point start = Clock::now();
     const ChildEnd end = RunInChild([&] { save(15000); });
-    NN_TEST_CHECK(end.HasExited(0) && end.HasSaid("the game has done nothing for a second") && Clock::now() - start < std::chrono::seconds(8) && Load() == kOld);
+    NN_TEST_CHECK(end.HasExited(0) && end.HasSaid("the game has done nothing for a second") && !end.HasSaid("still running") && Load() == kOld);
     // A commit that the disk takes three seconds for is waited for, however the process ends, and twice
     Reset(kOld);
-    int flushes = 0;
-    const int status = RunTraced([] {
+    const ChildEnd slow = RunInChild([] {
         Mount();
         if (Write("save:/progress.sav", "late") != 0) _exit(1);
         for (int i = 0; i < 2; ++i) {
-            std::thread([] {
-                usleep(300000);
+            test_clock::Thread([] {
+                test_clock::SleepMs(300);
                 host::ExitProcess(0);
-            }).detach();
+            }).Detach();
         }
+        g_SlowFlushMs = 3000;
         Commit("save");
+        const test_clock::Away away;
         for (;;) pause();
-    }, [&](pid_t, bool isBefore, user_regs_struct& regs) {
-        if (isBefore && regs.orig_rax == SYS_fdatasync && ++flushes == 2) usleep(3000000);   // (the first is the game's own)
-        return false;
     });
-    NN_TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0 && flushes >= 2 && Get(g_Save + "/progress.sav") == "late");
+    NN_TEST_CHECK(slow.HasExited(0) && Get(g_Save + "/progress.sav") == "late");
     // (nor for the game's tries to save on a full disk, one of which is in its pause)
     if (geteuid() == 0) return;
-    const Clock::time_point refusedStart = Clock::now();
-    const ChildEnd refused = RunInChild([] {
+    const ChildEnd refused = RunInChild([&] {
         Mount();
         if (Write("save:/progress.sav", "late") != 0) _exit(1);
         stdfs::permissions(g_Save, stdfs::perms::owner_read | stdfs::perms::owner_exec);
-        std::thread([] { for (;;) Commit("save"); }).detach();
-        usleep(200000);
+        test_clock::Thread([] { for (;; test_clock::SleepMs(1)) Commit("save"); }).Detach();
+        test_clock::SleepMs(200);
+        sayAfter(500);
         host::ExitProcess(0);
     });
     stdfs::permissions(g_Save, stdfs::perms::owner_all);
-    NN_TEST_CHECK(refused.HasExited(0) && refused.HasSaid("the PC refuses them") && Clock::now() - refusedStart < std::chrono::milliseconds(900));
+    NN_TEST_CHECK(refused.HasExited(0) && refused.HasSaid("the PC refuses them") && !refused.HasSaid("still running"));
 }
 
 }  // namespace
+
+/// The game's own flush of a file and the commit's: the disk is slow with the next one
+extern "C" int fdatasync(int file) {
+    if (const int ms = std::exchange(g_SlowFlushMs, 0); ms != 0) test_clock::SleepMs(ms);
+    return static_cast<int>(syscall(SYS_fdatasync, file));
+}
 
 int main() {
     ounce_test::RegisterSettings();

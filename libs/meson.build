@@ -621,7 +621,7 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
       dependencies: nn_dep,
       implicit_include_directories: false,
       build_by_default: false),
-    timeout: t == 'save' ? 300 : 30,   # (a process killed at each system call, and some waits of 10 s)
+    timeout: t == 'save' ? 120 : 30,   # (a process killed at each system call)
     suite: 'libs')
 endforeach
 
