@@ -62,44 +62,7 @@ public:
     nvn::Format TextureGetFormat(const NvnTextureObject* pTexture) override { return static_cast<nvn::Format>(nvn::TextureGetFormat(pTexture)); }
     nvn::TextureFlags TextureGetFlags(const NvnTextureObject* pTexture) override { return static_cast<nvn::TextureFlags>(nvn::TextureGetFlags(pTexture)); }
     u64 TextureGetAddress(const NvnTextureObject* pTexture) override { return nvn::TextureGetTextureAddress(pTexture); }
-    void TextureWriteTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, const void* pTexels) override {
-        nvn::TextureWriteTexels(pTexture, pView, pRegion, pTexels);
-    }
-    void TextureReadTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, void* pTexels) override {
-        nvn::TextureReadTexels(pTexture, pView, pRegion, pTexels);
-    }
-    void TextureFlushTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion) override {
-        nvn::TextureFlushTexels(pTexture, pView, pRegion);
-    }
-    void TextureInvalidateTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion) override {
-        nvn::TextureInvalidateTexels(pTexture, pView, pRegion);
-    }
 
-    void TextureViewSetDefaults(NvnTextureViewObject* pView) override { nvn::TextureViewSetDefaults(pView); }
-    void TextureViewSetTarget(NvnTextureViewObject* pView, u32 target) override { nvn::TextureViewSetTarget(pView, target); }
-    void TextureViewSetFormat(NvnTextureViewObject* pView, nvn::Format format) override { nvn::TextureViewSetFormat(pView, nn::util::ToUnderlying(format)); }
-    void TextureViewSetLevels(NvnTextureViewObject* pView, s32 base, s32 count) override {
-        nvn::TextureViewSetLevels(pView, base, count);
-    }
-    void TextureViewSetLayers(NvnTextureViewObject* pView, s32 first, s32 count) override {
-        nvn::TextureViewSetLayers(pView, first, count);
-    }
-    void TextureViewSetSwizzle(NvnTextureViewObject* pView, u32 r, u32 g, u32 b, u32 a) override {
-        nvn::TextureViewSetSwizzle(pView, r, g, b, a);
-    }
-    void TextureViewSetDepthStencilMode(NvnTextureViewObject* pView, u32 mode) override {
-        nvn::TextureViewSetDepthStencilMode(pView, mode);
-    }
-    bool TextureViewGetLevels(const NvnTextureViewObject* pView, s32* pBase, s32* pCount) override {
-        return nvn::TextureViewGetLevels(pView, pBase, pCount) != 0;
-    }
-    bool TextureViewGetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) override {
-        return nvn::TextureViewGetLayers(pView, pFirst, pCount) != 0;
-    }
-    bool TextureViewGetTarget(const NvnTextureViewObject* pView, nvn::TextureTarget* pTarget) override {
-        // (the C entry point writes the enum's u32)
-        return nvn::TextureViewGetTarget(pView, reinterpret_cast<uint32_t*>(pTarget)) != 0;
-    }
 
 
     void TextureBuilderSetDevice(NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override { nvn::TextureBuilderSetDevice(pBuilder, pNvnDevice); }

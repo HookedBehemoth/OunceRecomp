@@ -15,6 +15,7 @@
 #include "vk_api.h"   // (the back end's functions the host calls)
 #include "host.h"     // (the host's functions the back end calls)
 #include "ounce/ounce_Settings.h"   // (the settings, the host's)
+#include "vk_TextureView.h"
 
 #define GPU_VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceExtensionProperties) X(vkEnumerateInstanceVersion)
 #define GPU_VK_INSTANCE(X)                                                                                             \

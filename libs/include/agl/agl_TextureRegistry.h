@@ -21,9 +21,9 @@ GPUMemBlockDesc MakeBlockDesc(const DynamicTextureShape& shape, detail::MemoryAt
 /// An unused handle with an object: the one of the id, a new one for -1. Null: none is left (desc_texture_slot_b)
 GUEST_REPLACE(desc_texture_slot_b) TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id);
 /// Registers an object's texture: its id, -1: none is left (desc_register_texture)
-GUEST_REPLACE(desc_register_texture) s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture, const NvnTextureViewObject* pView, const char* pName);
+GUEST_REPLACE(desc_register_texture) s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture, const vk::TextureView* pView, const char* pName);
 /// A new texture over the memory, seen through the view (null: as it is): its id, -1: none is left (desc_register_view)
-GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const NvnTextureViewObject* pView,
+GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const vk::TextureView* pView,
                         const char* pName);
 /// The registered textures with references, each its name (filtered: only those holding the manager's log filter) and its
 /// NVN texture's format, width and height, all dropped: a log stripped from the game (texture_objects_log)

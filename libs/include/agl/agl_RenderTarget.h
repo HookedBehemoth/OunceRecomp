@@ -30,7 +30,7 @@ public:
 
     s32 GetTextureId() const { return texture.textureId; }
     bool HasTexture() const { return texture.textureId != -1; }
-    NvnTextureViewObject* GetNvnTextureView() { return &view; }
+    vk::TextureView* GetNativeView() { return &view; }
     /// The target's texture (starts as a registered texture data)
     const TextureData* GetTexture() const { return &texture; }
     /// Its view is made again when it is not 0 (agl_DirtyWord.h)
@@ -62,7 +62,7 @@ public:
 
     const void* pVirtuals = nullptr;    // +0x00
     TextureData texture;                // +0x08
-    NvnTextureViewObject view = {};     // +0xc8: the view bound as the target
+    vk::TextureView view = {};     // +0xc8: the view bound as the target
     u32 dirty = 0xff;                   // +0xd8: (all of it at first) non-zero: the view needs the layer / level below (bit 31: a lock)
     u16 layer = 0;                      // +0xdc
     u8 level = 0;                       // +0xde

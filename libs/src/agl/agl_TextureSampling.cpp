@@ -195,9 +195,8 @@ void TextureSamplerData::Update(u32 bits) {
     }
     if ((bits & Dirty_Texture) == 0) return;
     if ((flags & Flag_Swizzle) != 0) {
-        NvnTextureViewObject view = {};
-        nn::gfx::TextureView::SetDefaults(&view);
-        nn::gfx::TextureView::SetSwizzle(&view, static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[0]),
+        vk::TextureView view = {};
+        view.SetSwizzle(static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[0]),
                                          static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[1]),
                                          static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[2]),
                                          static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[3]));
@@ -376,12 +375,11 @@ bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstS
         const bool isCube = shape.type == DynamicTextureShape::Type_Cube || shape.type == DynamicTextureShape::Type_CubeArray;
         const bool isLayered = isCube || shape.type == DynamicTextureShape::Type_2dArray ||
                                shape.type == DynamicTextureShape::Type_2dMultisampleArray;
-        NvnTextureViewObject view = {};
-        nn::gfx::TextureView::SetDefaults(&view);
-        if (isCube) nn::gfx::TextureView::SetTarget(&view, nn::gfx::NvnTextureTarget::Target2dArray);
-        nn::gfx::TextureView::SetLevels(&view, image.level, 1);
+        vk::TextureView view = {};
+        if (isCube) view.SetTarget(nn::gfx::NvnTextureTarget::Target2dArray);
+        view.SetLevels(image.level, 1);
         if (shape.type != DynamicTextureShape::Type_3d) {
-            nn::gfx::TextureView::SetLayers(&view, image.layer, isLayered ? shape.depth : nn::util::Max<s32>(shape.depth, 1));
+            view.SetLayers(image.layer, isLayered ? shape.depth : nn::util::Max<s32>(shape.depth, 1));
         }
         image.Reregister(&view, false);
         image.imageId = image.textureId;

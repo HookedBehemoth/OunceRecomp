@@ -6,7 +6,7 @@ namespace gsys {
 
 static_assert(sizeof(ShadowViewDescriptor) == sizeof(agl::GPUMemAddress));
 
-s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const NvnTextureViewObject* pArg, const char* pName, u32) {
+s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const vk::TextureView* pArg, const char* pName, u32) {
     return agl::RegisterTextureView(manager, reinterpret_cast<const agl::GPUMemAddress&>(descriptor),
                                     *static_cast<const agl::DynamicTextureShape*>(pExtra), pArg, pName);
 }

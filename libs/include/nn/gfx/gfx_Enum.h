@@ -275,7 +275,7 @@ static_assert(sizeof(BufferRange) == 0x10);
 
 struct RenderingAttachmentInfo {
     const NvnTextureObject* pTexture = nullptr;
-    const NvnTextureViewObject* pView = nullptr;
+    const vk::TextureView* pView = nullptr;
     u32 format = 0;
     LoadOp loadOp = LoadOp_Load;
     StoreOp storeOp = StoreOp_Store;
@@ -284,7 +284,7 @@ struct RenderingAttachmentInfo {
 
 struct RenderingDepthAttachmentInfo {
     const NvnTextureObject* pTexture = nullptr;
-    const NvnTextureViewObject* pView = nullptr;
+    const vk::TextureView* pView = nullptr;
     u32 format = 0;
     LoadOp depthLoadOp = LoadOp_Load;
     StoreOp depthStoreOp = StoreOp_Store;

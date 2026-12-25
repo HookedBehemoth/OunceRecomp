@@ -46,22 +46,7 @@ public:
     virtual nvn::Format TextureGetFormat(const NvnTextureObject* pTexture) = 0;
     virtual nvn::TextureFlags TextureGetFlags(const NvnTextureObject* pTexture) = 0;
     virtual u64 TextureGetAddress(const NvnTextureObject* pTexture) = 0;
-    virtual void TextureWriteTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion,
-                                  const void* pTexels) = 0;
-    virtual void TextureReadTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, void* pTexels) = 0;
-    virtual void TextureFlushTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion) = 0;
-    virtual void TextureInvalidateTexels(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion) = 0;
 
-    virtual void TextureViewSetDefaults(NvnTextureViewObject* pView) = 0;
-    virtual void TextureViewSetTarget(NvnTextureViewObject* pView, u32 target) = 0;
-    virtual void TextureViewSetFormat(NvnTextureViewObject* pView, nvn::Format format) = 0;
-    virtual void TextureViewSetLevels(NvnTextureViewObject* pView, s32 base, s32 count) = 0;
-    virtual void TextureViewSetLayers(NvnTextureViewObject* pView, s32 first, s32 count) = 0;
-    virtual void TextureViewSetSwizzle(NvnTextureViewObject* pView, u32 r, u32 g, u32 b, u32 a) = 0;
-    virtual void TextureViewSetDepthStencilMode(NvnTextureViewObject* pView, u32 mode) = 0;
-    virtual bool TextureViewGetLevels(const NvnTextureViewObject* pView, s32* pBase, s32* pCount) = 0;
-    virtual bool TextureViewGetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) = 0;
-    virtual bool TextureViewGetTarget(const NvnTextureViewObject* pView, nvn::TextureTarget* pTarget) = 0;
 
 
     // Shader program

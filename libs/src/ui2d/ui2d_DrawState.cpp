@@ -38,28 +38,25 @@ nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const NvnTextureObject
     return result;
 }
 
-NvnTextureViewObject MakeLevelView(u16 level) {
-    NvnTextureViewObject view = {};
-    nn::gfx::TextureView::SetDefaults(&view);
-    nn::gfx::TextureView::SetLevels(&view, level, 1);
+vk::TextureView MakeLevelView(u16 level) {
+    vk::TextureView view = {};
+    view.SetLevels(level, 1);
     return view;
 }
 
 /// A dynamic texture as a color target
 struct TextureColorView {
     explicit TextureColorView(const agl::TextureData& texture) {
-        nn::gfx::TextureView::SetDefaults(&nvnView);
-        nn::gfx::TextureView::SetFormat(
-            &nvnView, static_cast<nn::gfx::NvnFormat>(engine::pNvnFormats[static_cast<u8>(texture.format)]));
-        nn::gfx::TextureView::SetTarget(&nvnView, TextureTarget::Target2d);
-        nn::gfx::TextureView::SetLevels(&nvnView, 0, 1);
-        nn::gfx::TextureView::SetLayers(&nvnView, 0, 1);
+        nvnView.SetFormat(static_cast<nn::gfx::NvnFormat>(engine::pNvnFormats[static_cast<u8>(texture.format)]));
+        nvnView.SetTarget(TextureTarget::Target2d);
+        nvnView.SetLevels(0, 1);
+        nvnView.SetLayers(0, 1);
         view.pNvnTexture = agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
-        view.pNvnTextureView = &nvnView;
+        view.pNativeView = &nvnView;
     }
     TextureColorView(const TextureColorView&) = delete;
 
-    NvnTextureViewObject nvnView = {};
+    vk::TextureView nvnView = {};
     ColorView view;
 };
 
@@ -68,7 +65,7 @@ void SetColorTarget(nn::gfx::CommandBuffer& gameCommands, const ColorView* pView
     info.colorAttachmentCount = 1;
     if (pView != nullptr) {
         info.colorAttachments[0].pTexture = pView->pNvnTexture;
-        info.colorAttachments[0].pView = pView->pNvnTextureView;
+        info.colorAttachments[0].pView = pView->pNativeView;
     }
     gameCommands.BeginRendering(info);
     gameCommands.SetTargetsFlag(true);
@@ -105,8 +102,8 @@ void CopyTexture(NvnCommandBufferObject* pNvnCommands, const NvnTextureObject* p
                  const NvnTextureObject* pFromTexture, const CopyRegion& from) {
     const nn::gfx::CopyRegion toRegion = ToNvnRegion(to, pToTexture);
     const nn::gfx::CopyRegion fromRegion = ToNvnRegion(from, pFromTexture);
-    const NvnTextureViewObject toView = MakeLevelView(to.level);
-    const NvnTextureViewObject fromView = MakeLevelView(from.level);
+    const vk::TextureView toView = MakeLevelView(to.level);
+    const vk::TextureView fromView = MakeLevelView(from.level);
     nn::gfx::CommandBuffer(pNvnCommands).CopyTextureToTexture(pFromTexture, &fromView, &fromRegion, pToTexture, &toView, &toRegion, 0);
 }
 
@@ -115,14 +112,14 @@ void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, cons
     s32 layerCount = 0;
     bool hasLayers = false;
     TextureTarget target = TextureTarget::Target1d;
-    if (view.pNvnTextureView == nullptr) {
+    if (view.pNativeView == nullptr) {
         target = nn::gfx::Texture::GetTarget(view.pNvnTexture);
     } else {
-        s32 levelCount = 0;
-        s32 firstLayer = 0;
-        nn::gfx::TextureView::GetLevels(view.pNvnTextureView, &level, &levelCount);
-        nn::gfx::TextureView::GetTarget(view.pNvnTextureView, &target);
-        hasLayers = nn::gfx::TextureView::GetLayers(view.pNvnTextureView, &firstLayer, &layerCount);
+        const vk::TextureView& nativeView = *view.pNativeView;
+        level = static_cast<s32>(nativeView.GetFirstLevel());
+        target = nativeView.GetTarget();
+        hasLayers = nativeView.HasLayers();
+        layerCount = static_cast<s32>(nativeView.GetLayerCount());
     }
     const auto ofLevel = [&](s32 size) { return nn::util::Max(size >> level, 1); };
     nn::gfx::CopyRegion region;
@@ -139,7 +136,7 @@ void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, cons
             region.depth = layerCount;
         }
     }
-    nn::gfx::CommandBuffer(pNvnCommands).ClearTexture(view.pNvnTexture, view.pNvnTextureView, &region, color, nn::gfx::ClearColorMask_Rgba);
+    nn::gfx::CommandBuffer(pNvnCommands).ClearTexture(view.pNvnTexture, view.pNativeView, &region, color, nn::gfx::ClearColorMask_Rgba);
 }
 
 Rect ProjectRect(const Rect& rect, const f32 (&matrix)[4][4], const Viewport& viewport, bool isYDown) {

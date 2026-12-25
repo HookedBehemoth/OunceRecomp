@@ -181,20 +181,6 @@ void TestDisplayFrameAndWindow() {
         nn::gfx::NvnFormat TextureGetFormat(const NvnTextureObject*) override { return nn::gfx::NvnFormat::None; }
         nn::gfx::NvnTextureFlags TextureGetFlags(const NvnTextureObject*) override { return nn::gfx::NvnTextureFlags::None; }
         u64 TextureGetAddress(const NvnTextureObject*) override { return 0; }
-        void TextureWriteTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, const void*) override {}
-        void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
-        void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-        void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-        void TextureViewSetDefaults(NvnTextureViewObject*) override {}
-        void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
-        void TextureViewSetFormat(NvnTextureViewObject*, nn::gfx::NvnFormat) override {}
-        void TextureViewSetLevels(NvnTextureViewObject*, s32, s32) override {}
-        void TextureViewSetLayers(NvnTextureViewObject*, s32, s32) override {}
-        void TextureViewSetSwizzle(NvnTextureViewObject*, u32, u32, u32, u32) override {}
-        void TextureViewSetDepthStencilMode(NvnTextureViewObject*, u32) override {}
-        bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
-        bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
-        bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
         u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override {
             ++s_Log.timestamps;
             return 1000000;

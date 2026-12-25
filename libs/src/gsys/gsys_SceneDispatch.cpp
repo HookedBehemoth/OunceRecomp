@@ -98,10 +98,9 @@ Region GetRegion(const agl::DynamicTextureShape& shape, u32 level, u32 layer) {
     return region;
 }
 
-NvnTextureViewObject GetLevelView(u32 level) {
-    NvnTextureViewObject view = {};
-    nn::gfx::TextureView::SetDefaults(&view);
-    nn::gfx::TextureView::SetLevels(&view, static_cast<s32>(level), 1);
+vk::TextureView GetLevelView(u32 level) {
+    vk::TextureView view = {};
+    view.SetLevels(static_cast<s32>(level), 1);
     return view;
 }
 
@@ -235,8 +234,8 @@ void CopyTextureLevelTo(const agl::TextureData& from, agl::DrawHolder& holder, c
                         u32 fromLayer, u32 fromLevel) {
     const Region fromRegion = GetRegion(from.shape, fromLevel, fromLayer);
     const Region toRegion = GetRegion(to.shape, toLevel, toLayer);
-    const NvnTextureViewObject fromView = GetLevelView(fromLevel);
-    const NvnTextureViewObject toView = GetLevelView(toLevel);
+    const vk::TextureView fromView = GetLevelView(fromLevel);
+    const vk::TextureView toView = GetLevelView(toLevel);
     agl::RenderManager& manager = agl::GetRenderManager();
     nn::gfx::CommandBuffer(holder.pCommands)
         .CopyTextureToTexture(manager.GetTexture(from.textureId).pNvnTexture, &fromView,

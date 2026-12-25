@@ -5,6 +5,7 @@
 #include "nn/types.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Object.h"
+#include "vk/vk_TextureView.h"
 
 namespace nn::gfx {
 using NvnTextureBuilderObject = ::NvnTextureBuilderObject;

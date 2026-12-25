@@ -42,7 +42,7 @@ bool gsys::ResourceReleaseFilter::Accepts(const GameBancParamResource*) const { 
 u64 agl::utl::ParameterObjHeader::GetNameHashSeed() const { return 0; }
 u64 gsys::CalcMurmurHash64A(const char*, u64) { return 0; }
 s32 gsys::NamedFlagObject::GetReadyCount() const { return 0; }
-s32 gsys::RegisterView(agl::RenderManager&, const ShadowViewDescriptor&, const void*, const NvnTextureViewObject*, const char*, u32) { return -1; }
+s32 gsys::RegisterView(agl::RenderManager&, const ShadowViewDescriptor&, const void*, const vk::TextureView*, const char*, u32) { return -1; }
 const gsys::ShadowViewSource& gsys::GetSampledViewSource() {
     static const ShadowViewSource source;
     return source;

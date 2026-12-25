@@ -41,26 +41,12 @@
     NVN_PROC(uint32_t, DeviceInitialize, (NvnDeviceObject* pDevice, const NvnDeviceBuilderObject* pBuilder), pDevice, pBuilder) \
     NVN_PROC(void, DeviceInstallDebugCallback, (NvnDeviceObject* pDevice, uint64_t callback, uint64_t userData, uint32_t enable), pDevice, callback, userData, enable) \
     NVN_PROC(void, InstallGlobalDebugCallback, (uint64_t callback, uint64_t userData), callback, userData) \
-    NVN_PROC(void, TextureViewSetTarget, (NvnTextureViewObject* pView, uint32_t target), pView, target) \
-    NVN_PROC(void, TextureViewSetSwizzle, (NvnTextureViewObject* pView, uint32_t r, uint32_t g, uint32_t b, uint32_t a), pView, r, g, b, a) \
-    NVN_PROC(void, TextureViewSetDefaults, (NvnTextureViewObject* pView), pView) \
-    NVN_PROC(void, TextureViewSetLevels, (NvnTextureViewObject* pView, int32_t base, int32_t count), pView, base, count) \
-    NVN_PROC(void, TextureViewSetLayers, (NvnTextureViewObject* pView, int32_t first, int32_t count), pView, first, count) \
     NVN_PROC(uint32_t, TextureGetTarget, (const NvnTextureObject* pTexture), pTexture) \
     NVN_PROC(int32_t, TextureGetDepth, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(uint8_t, TextureViewGetLevels, (const NvnTextureViewObject* pView, int32_t* pBase, int32_t* pCount), pView, pBase, pCount) \
-    NVN_PROC(uint8_t, TextureViewGetLayers, (const NvnTextureViewObject* pView, int32_t* pFirst, int32_t* pCount), pView, pFirst, pCount) \
-    NVN_PROC(uint8_t, TextureViewGetTarget, (const NvnTextureViewObject* pView, uint32_t* pTarget), pView, pTarget) \
     NVN_PROC(int32_t, TextureGetWidth, (const NvnTextureObject* pTexture), pTexture) \
     NVN_PROC(int32_t, TextureGetHeight, (const NvnTextureObject* pTexture), pTexture) \
     NVN_PROC(uint32_t, TextureGetFormat, (const NvnTextureObject* pTexture), pTexture) \
     NVN_PROC(uint64_t, TextureGetTextureAddress, (const NvnTextureObject* pTexture), pTexture) \
-    NVN_PROC(void, TextureViewSetDepthStencilMode, (NvnTextureViewObject* pView, uint32_t mode), pView, mode) \
-    NVN_PROC(void, TextureWriteTexels, (const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const NvnCopyRegion* pRegion, const void* pTexels), pTexture, pView, pRegion, pTexels) \
-    NVN_PROC(void, TextureReadTexels, (const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const NvnCopyRegion* pRegion, void* pTexels), pTexture, pView, pRegion, pTexels) \
-    NVN_PROC(void, TextureFlushTexels, (const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const NvnCopyRegion* pRegion), pTexture, pView, pRegion) \
-    NVN_PROC(void, TextureInvalidateTexels, (const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const NvnCopyRegion* pRegion), pTexture, pView, pRegion) \
-    NVN_PROC(void, TextureViewSetFormat, (NvnTextureViewObject* pView, uint32_t format), pView, format) \
     NVN_PROC(uint64_t, DeviceGetTimestampInNanoseconds, (const NvnDeviceObject* pDevice, const void* pCounterData), pDevice, pCounterData) \
     NVN_PROC(void, TextureBuilderSetSize2D, (NvnTextureBuilderObject* pBuilder, int32_t width, int32_t height), pBuilder, width, height)
 

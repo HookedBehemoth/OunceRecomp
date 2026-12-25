@@ -822,7 +822,7 @@ Image* image_find(const nvn_tex* t) {
     return nullptr;
 }
 
-int image_view_format(const nvn_tex* t, const nvn_view* v) { return v && v->set_format ? v->format : t->d.format; }
+int image_view_format(const nvn_tex* t, const vk::TextureView* v) { return v && v->HasFormat() ? (int)v->GetFormat() : t->d.format; }
 
 VkFormat image_astc_view_format(const Image* im, int nvn_format) {
     const VkFormat lin = linear_twin(im->format);
@@ -895,12 +895,12 @@ VkImageView image_pool_view(Image* im, const VkImageViewCreateInfo& vi, VkImageU
     return k.view;
 }
 
-bool image_sub(const nvn_tex* t, const nvn_view* v, const NVNcopyRegion& r, Sub& s) {
+bool image_sub(const nvn_tex* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s) {
     s.im = image_find(t);
     if (!s.im || s.im->placeholder) return false;
     Image& im = *s.im;
     s.aspect = im.aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ? VK_IMAGE_ASPECT_DEPTH_BIT : im.aspect;
-    s.level = v && v->set_levels ? v->base_level : 0;
+    s.level = v ? v->GetFirstLevel() : 0;
     if (s.level >= im.levels) return false;
     const uint32_t lw = std::max(1u, im.width >> s.level), lh = std::max(1u, im.height >> s.level);
     const uint32_t ld = im.type == VK_IMAGE_TYPE_3D ? std::max(1u, im.depth >> s.level) : 1;
@@ -908,7 +908,7 @@ bool image_sub(const nvn_tex* t, const nvn_view* v, const NVNcopyRegion& r, Sub&
     s.x = r.xoffset, s.y = r.yoffset;
     s.w = r.width > 0 ? (uint32_t)r.width : (s.x >= 0 && (uint32_t)s.x < lw ? lw - (uint32_t)s.x : 0);
     s.h = r.height > 0 ? (uint32_t)r.height : (s.y >= 0 && (uint32_t)s.y < lh ? lh - (uint32_t)s.y : 0);
-    const uint64_t first = (uint64_t)(v && v->set_layers ? v->min_layer : 0) + (uint64_t)std::max(0, r.zoffset);
+    const uint64_t first = (uint64_t)(v ? v->GetFirstLayer() : 0) + (uint64_t)std::max(0, r.zoffset);
     const uint32_t count = (uint32_t)std::max(1, r.depth);
     if (im.type == VK_IMAGE_TYPE_3D) {
         s.z = (int32_t)std::max(0, r.zoffset), s.d = std::min(count, ld - std::min<uint32_t>(ld, (uint32_t)s.z));
@@ -932,9 +932,9 @@ void image_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const
 bool image_upload_region(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source) {
     const int64_t t0 = hos_now_ns();
-    nvn_view v{};
-    v.set_levels = 1, v.base_level = (uint8_t)level, v.nlevels = 1;
-    v.set_layers = 1, v.min_layer = (uint16_t)layer0, v.nlayers = 1;
+    vk::TextureView v{};
+    v.SetLevels((int32_t)level, 1);
+    v.SetLayers((int32_t)layer0, 1);
     Sub s;
     bool wide = false;
     widened(vk_format(t->d.format).format, &wide);

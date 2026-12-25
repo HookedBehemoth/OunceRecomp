@@ -80,7 +80,7 @@ void LayoutLayerDrawer::Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& c
     const NvnTextureObject* pNvnTexture = agl::GetRenderManager().GetTexture(target.GetTextureId()).pNvnTexture;
     ColorView colorView;
     colorView.pNvnTexture = pNvnTexture;
-    colorView.pNvnTextureView = target.GetNvnTextureView();
+    colorView.pNativeView = target.GetNativeView();
 
     const CanvasSystem& system = *pCanvas->pSystem;
     DrawResources& resources = *system.pResources;

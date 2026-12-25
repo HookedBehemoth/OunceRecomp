@@ -407,7 +407,7 @@ void SetTargets(const RenderBuffer& buffer, DrawHolder& holder, u32 flags, u32 k
         if (pTarget == nullptr || !pTarget->HasTexture()) continue;
         rendering.colorAttachments[i].pTexture = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
         UpdateView(*pTarget);
-        rendering.colorAttachments[i].pView = pTarget->GetNvnTextureView();
+        rendering.colorAttachments[i].pView = pTarget->GetNativeView();
         rendering.colorAttachments[i].format = static_cast<u32>(pTarget->GetFormat());
         rendering.colorAttachmentCount = i + 1;
     }
@@ -415,7 +415,7 @@ void SetTargets(const RenderBuffer& buffer, DrawHolder& holder, u32 flags, u32 k
     if (pDepth != nullptr && pDepth->HasTexture()) {
         rendering.depthAttachment.pTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
         UpdateView(*pDepth);
-        rendering.depthAttachment.pView = pDepth->GetNvnTextureView();
+        rendering.depthAttachment.pView = pDepth->GetNativeView();
         rendering.depthAttachment.format = static_cast<u32>(pDepth->GetFormat());
     }
     nn::gfx::CommandBuffer cmd(holder.pCommands);

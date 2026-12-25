@@ -35,10 +35,6 @@ typedef struct NvnTextureBuilderObject {
     NVN_OBJECT_ALIGN(0x80) uint8_t reserved[0x80];
 } NvnTextureBuilderObject;
 NVN_OBJECT_SIZE(NvnTextureBuilderObject, 0x80);
-typedef struct NvnTextureViewObject {
-    NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x10];   /* (4-aligned: the game's code keeps a view in words on its stack) */
-} NvnTextureViewObject;
-NVN_OBJECT_SIZE(NvnTextureViewObject, 0x10);
 /* a memory pool (vk/vk_MemoryPool.h) */
 typedef struct nvn_pool nvn_pool;
 /* (0xa0: agl's and the NDSR library's programs keep their own fields right after it; nn::gfx's shader gives it 0xc0) */

@@ -59,7 +59,7 @@ fn deswizzle() {
 }
 
 /// The native NVN layer checks guest ranges (nvn_native.c and hos.h's real functions): a range in the null page or one that
-/// wraps is refused; ReadTexels / WriteTexels' extent covers every row and image, and strides that wrap give 0.
+/// wraps is refused.
 #[test]
 fn guest_ranges() {
     let nvn = read("runtime/nvn_native.c");
@@ -67,7 +67,6 @@ fn guest_ranges() {
     let pieces = [
         block(&hos, "static inline void *hos_guest_range("),
         block(&nvn, "static void *gw("),
-        block(&nvn, "static uint64_t texels_extent("),
     ]
     .join("\n");
     let t = Tmp::new("nvn-guest-ranges");

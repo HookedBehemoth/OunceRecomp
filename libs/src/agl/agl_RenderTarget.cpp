@@ -36,10 +36,10 @@ namespace {
 
 /// The target's NVN view: from its level, the levels given (0: all from it), and its layer
 void MakeTargetView(RenderTarget& target, s32 levels) {
-    NvnTextureViewObject* pView = target.GetNvnTextureView();
-    nn::gfx::TextureView::SetDefaults(pView);
-    nn::gfx::TextureView::SetLevels(pView, target.GetMipLevel(), levels);
-    nn::gfx::TextureView::SetLayers(pView, target.GetLayer(), 1);
+    vk::TextureView* pView = target.GetNativeView();
+    *pView = {};
+    pView->SetLevels(target.GetMipLevel(), levels);
+    pView->SetLayers(target.GetLayer(), 1);
 }
 
 }  // namespace

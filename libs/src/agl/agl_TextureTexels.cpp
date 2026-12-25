@@ -28,12 +28,6 @@ constexpr u8 kCopyJobKind = DrawHolder::Job_WaitedB;
 constexpr nn::gfx::NvnMemoryPoolFlags kStagingPoolFlags =
     nn::gfx::NvnMemoryPoolFlags::CpuCached | nn::gfx::NvnMemoryPoolFlags::GpuCached;
 
-/// The room the copies give a view on their stack
-union alignas(8) NvnTextureView {
-    u8 bytes[0x30];
-    NvnTextureViewObject object;
-};
-
 nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
     nn::gfx::CopyRegion copy;
     copy.xoffset = region.x;
@@ -46,9 +40,8 @@ nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
 }
 
 // A view of the region's level only
-void SetUpView(NvnTextureView& view, const TexelRegion& region) {
-    nn::gfx::TextureView::SetDefaults(&view.object);
-    nn::gfx::TextureView::SetLevels(&view.object, region.level, 1);
+void SetUpView(vk::TextureView& view, const TexelRegion& region) {
+    view.SetLevels(region.level, 1);
 }
 
 const NvnTextureObject* GetNvnTexture(const TextureData& texture) {
@@ -135,15 +128,14 @@ s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format) {
 void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region, s32 path) {
     const nn::gfx::CopyRegion copyRegion = ToCopyRegion(region);
     if (path == TexelPath_Direct) {
-        NvnTextureView view;
+        vk::TextureView view = {};
         SetUpView(view, region);
-        nn::gfx::Texture::InvalidateTexels(GetNvnTexture(texture), &view.object, &copyRegion);
-        nn::gfx::Texture::ReadTexels(GetNvnTexture(texture), &view.object, &copyRegion, pOut);
+        nn::gfx::Texture::ReadTexels(GetNvnTexture(texture), &view, &copyRegion, static_cast<u8*>(pOut));
         return;
     }
 
     const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
-    NvnTextureView view;
+    vk::TextureView view = {};
     SetUpView(view, region);
     StagingBuffer staging;
     staging.Make(static_cast<u64>(size), "terrain_read_texels");
@@ -152,7 +144,7 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
         DrawHolder holder;
         const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
         nn::gfx::CommandBuffer(holder.pCommands)
-            .CopyTextureToBuffer(GetNvnTexture(texture), &view.object, &copyRegion, address, 0);
+            .CopyTextureToBuffer(GetNvnTexture(texture), &view, &copyRegion, address, 0);
         EndCopyList(holder, pCopyList);
     }
     std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), static_cast<usize>(size));
@@ -162,10 +154,9 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
 void WriteTexels(const TextureData& texture, const TexelRegion& region, const void* pTexels, s32 path) {
     const nn::gfx::CopyRegion copyRegion = ToCopyRegion(region);
     if (path == TexelPath_Direct) {
-        NvnTextureView view;
+        vk::TextureView view = {};
         SetUpView(view, region);
-        nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), &view.object, &copyRegion, pTexels);
-        nn::gfx::Texture::FlushTexels(GetNvnTexture(texture), &view.object, &copyRegion);
+        nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), &view, &copyRegion, static_cast<const u8*>(pTexels));
         return;
     }
 
@@ -175,12 +166,12 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
     const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
     std::memcpy(nn::gfx::Buffer::Map(&staging.buffer), pTexels, static_cast<usize>(size));
     {
-        NvnTextureView view;
+        vk::TextureView view = {};
         SetUpView(view, region);
         DrawHolder holder;
         const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
         nn::gfx::CommandBuffer(holder.pCommands)
-            .CopyBufferToTexture(address, GetNvnTexture(texture), &view.object, &copyRegion, 0);
+            .CopyBufferToTexture(address, GetNvnTexture(texture), &view, &copyRegion, 0);
         EndCopyList(holder, pCopyList);
     }
     staging.Release();
@@ -206,11 +197,9 @@ void WriteLevelTexels(const void* /*pUnused*/, const TextureData& texture, const
         depth = nn::util::Max(1u, static_cast<u32>(shape.depth) >> shift);
     }
     region.depth = static_cast<s32>(depth);
-    NvnTextureView view;
-    nn::gfx::TextureView::SetDefaults(&view.object);
-    nn::gfx::TextureView::SetLevels(&view.object, static_cast<s32>(level), 1);
-    nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), &view.object, &region, pTexels);
-    nn::gfx::Texture::FlushTexels(GetNvnTexture(texture), &view.object, &region);
+    vk::TextureView view = {};
+    view.SetLevels(static_cast<s32>(level), 1);
+    nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), &view, &region, static_cast<const u8*>(pTexels));
 }
 
 namespace {
@@ -224,17 +213,6 @@ bool IsInsideLevel(const TextureData& texture, const TexelLevelRegion& region) {
     const u32 rows = texture.shape.type == DynamicTextureShape::Type_1dArray ? texture.shape.height : 1u;
     const u32 height = nn::util::Max(rows, static_cast<u32>(texture.shape.height) >> shift);
     return static_cast<u32>(region.height + region.y) <= height;
-}
-
-nn::gfx::CopyRegion ToCopyRegion(const TexelLevelRegion& region) {
-    nn::gfx::CopyRegion copy;
-    copy.xoffset = region.x;
-    copy.yoffset = region.y;
-    copy.zoffset = region.z;
-    copy.width = region.width;
-    copy.height = region.height;
-    copy.depth = region.depth;
-    return copy;
 }
 
 }  // namespace
@@ -264,12 +242,10 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
     if (NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pSourceNvn), kNotByCpuFlags)) return false;
     if (NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pNvn), kNotByCpuFlags)) return false;
 
-    NvnTextureView sourceView;
-    nn::gfx::TextureView::SetDefaults(&sourceView.object);
-    nn::gfx::TextureView::SetLevels(&sourceView.object, sourceRegion.level, 1);
-    NvnTextureView view;
-    nn::gfx::TextureView::SetDefaults(&view.object);
-    nn::gfx::TextureView::SetLevels(&view.object, region.level, 1);
+    vk::TextureView sourceView = {};
+    sourceView.SetLevels(sourceRegion.level, 1);
+    vk::TextureView view = {};
+    view.SetLevels(region.level, 1);
     {
         const s32 chunkRows = static_cast<s32>((bufferRows / blockHeight) * blockHeight);
         for (s32 layer = 0; layer < sourceRegion.depth; layer++) {
@@ -283,20 +259,18 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
                 copy.width = sourceRegion.width;
                 copy.height = rows;
                 copy.depth = 1;
-                nn::gfx::Texture::ReadTexels(pSourceNvn, &sourceView.object, &copy, pBuffer);
+                nn::gfx::Texture::ReadTexels(pSourceNvn, &sourceView, &copy, static_cast<u8*>(pBuffer));
                 copy.xoffset = region.x;
                 copy.yoffset = region.y + row;
                 copy.zoffset = region.z + layer;
                 copy.width = region.width;
                 copy.height = rows;
                 copy.depth = 1;
-                nn::gfx::Texture::WriteTexels(pNvn, &view.object, &copy, pBuffer);
+                nn::gfx::Texture::WriteTexels(pNvn, &view, &copy, static_cast<u8*>(pBuffer));
                 row += rows;
             }
         }
     }
-    const nn::gfx::CopyRegion whole = ToCopyRegion(region);
-    nn::gfx::Texture::FlushTexels(pNvn, &view.object, &whole);
     return true;
 }
 

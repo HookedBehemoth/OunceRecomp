@@ -299,7 +299,7 @@ s32 ReferenceView(agl::RenderManager& manager, s32 id, const ShadowViewDescripto
 /// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
 void ReleaseView(agl::RenderManager& manager, s32 id);
 /// Registers a texture object over the view's memory (agl::RegisterTextureView): its id, -1: none
-s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const NvnTextureViewObject* pArg,
+s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const vk::TextureView* pArg,
                  const char* pName, u32 flags);
 
 /// The engine's: a sampler's id by its state (sampler_desc_register), the release of an id, and a new registration of a

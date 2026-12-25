@@ -12,7 +12,7 @@ nn::gfx::ResTextureFile* LoadTextureFile(void* pData) {
     for (s32 i = 0; i < pFile->GetTextureCount(); ++i) pFile->InitializeTexture(i, pDevice);
     for (s32 i = 0; i < pFile->GetTextureCount(); ++i) {
         nn::gfx::ResTexture& texture = *pFile->GetResTexture(i);
-        const s32 id = agl::RegisterTexture(agl::GetRenderManager(), texture.pView->GetNvnTexture(), texture.pView->GetNvnTextureView(), "ui2d");
+        const s32 id = agl::RegisterTexture(agl::GetRenderManager(), texture.pView->GetNvnTexture(), texture.pView->GetNativeView(), "ui2d");
         texture.slot = nn::gfx::DescriptorSlot{static_cast<u64>(static_cast<s64>(id))};
     }
     return pFile;

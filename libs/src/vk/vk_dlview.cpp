@@ -487,9 +487,9 @@ struct Builder {
         first_by.emplace_back(), briefs.emplace_back();
         return image_index[key] = (int32_t)m.images.size() - 1;
     }
-    int32_t image_of(const DlTex* t, const nvn_view* v) {
+    int32_t image_of(const DlTex* t, const vk::TextureView* v) {
         if (!t) return -1;
-        return image_of(image_find(&t->t), v && v->set_levels ? v->base_level : 0, v && v->set_layers ? v->min_layer : 0);
+        return image_of(image_find(&t->t), v ? v->GetFirstLevel() : 0, v ? v->GetFirstLayer() : 0);
     }
     int32_t image_of_id(uint32_t id) {
         if (!id) return -1;

@@ -106,7 +106,7 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
 }
 
 /// A texture object made over the memory, and its id; -1: none is left
-s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const NvnTextureViewObject* pView,
+s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const vk::TextureView* pView,
                        const char* pName) {
     TextureHandle* pHandle = TakeTextureHandle(manager, kNoTexture);
     if (pHandle == nullptr) return kNoTexture;
@@ -130,7 +130,7 @@ s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, cons
 }
 
 /// Another id for a registered texture, seen through the view; -1: none is left
-s32 RegisterAgain(RenderManager& manager, s32 id, const NvnTextureViewObject* pView) {
+s32 RegisterAgain(RenderManager& manager, s32 id, const vk::TextureView* pView) {
     TextureHandle* pHandle = TakeTextureHandle(manager, id);
     if (pHandle == nullptr) return kNoTexture;
     const s32 newId = RegisterTexture(manager, &pHandle->pObject->nvnTexture, pView, nullptr);
@@ -174,7 +174,7 @@ void TextureData::Unregister() {
     registeredShape = {};
 }
 
-void TextureData::Reregister(const NvnTextureViewObject* pView, bool isForced) {
+void TextureData::Reregister(const vk::TextureView* pView, bool isForced) {
     RenderManager& manager = GetRenderManager();
     if (memory.pPool == nullptr) {
         if (textureId != NoTexture) Unregister();
@@ -264,7 +264,7 @@ void TextureData::Show(const TextureData& texture) {
     state = texture.state;
 }
 
-s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const NvnTextureViewObject* pView,
+s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const vk::TextureView* pView,
                         const char* pName) {
     return RegisterNewTexture(manager, memory, shape, pView, pName);
 }
@@ -399,7 +399,7 @@ TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id) {
     return pHandle;
 }
 
-s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture, const NvnTextureViewObject* pView, const char* pName) {
+s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture, const vk::TextureView* pView, const char* pName) {
     struct Result {
         s64 index;
         bool isFound;

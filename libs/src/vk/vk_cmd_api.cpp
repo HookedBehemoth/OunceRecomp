@@ -61,26 +61,26 @@ void exec_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void
     draw_update_uniform_buffer(l, dst, size, data);
     compute_update_uniform_buffer(l, dst, size);
 }
-void exec_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, int flags) {
+void exec_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, int flags) {
     pass_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
-void exec_copy_texture_to_buffer(List* l, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, uint64_t buf, int flags) {
+void exec_copy_texture_to_buffer(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, uint64_t buf, int flags) {
     pass_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
-void exec_copy_texture_to_texture(List* l, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
-                                  const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, int flags) {
+void exec_copy_texture_to_texture(List* l, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
+                                  const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
     pass_copy_texture_to_texture(l, src, sv, sr, dst, dv, dr, flags);
 }
 void exec_clear_color(List* l, int index, const float rgba[4], int mask) { pass_clear_color(l, index, rgba, mask); }
 void exec_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask) {
     pass_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
-void exec_clear_texture(List* l, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, const void* color, int mask, int is_uint) {
+void exec_clear_texture(List* l, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, const void* color, int mask, int is_uint) {
     pass_clear_texture(l, tex, view, region, color, mask, is_uint);
 }
 
-void exec_set_render_targets(List* l, int n, const nvn_tex* const* colors, const nvn_view* const* cviews,
-                             const nvn_tex* depth, const nvn_view* dview) {
+void exec_set_render_targets(List* l, int n, const nvn_tex* const* colors, const vk::TextureView* const* cviews,
+                             const nvn_tex* depth, const vk::TextureView* dview) {
     pass_set_render_targets(l, n, colors, cviews, depth, dview);
 }
 void exec_set_viewports(List* l, int first, int n, const float (*rects)[4]) {
@@ -353,7 +353,7 @@ void UpdateUniformBuffer(NativeCommandList* list, u64 dst, u64 size, const void*
     exec_update_uniform_buffer(l, dst, size, data);
 }
 
-void CopyBufferToTexture(NativeCommandList* list, u64 buf, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, s32 flags) {
+void CopyBufferToTexture(NativeCommandList* list, u64 buf, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, s32 flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -367,7 +367,7 @@ void CopyBufferToTexture(NativeCommandList* list, u64 buf, const nvn_tex* tex, c
     exec_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
 
-void CopyTextureToBuffer(NativeCommandList* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, u64 buf, s32 flags) {
+void CopyTextureToBuffer(NativeCommandList* list, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, u64 buf, s32 flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -381,8 +381,8 @@ void CopyTextureToBuffer(NativeCommandList* list, const nvn_tex* tex, const nvn_
     exec_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
 
-void CopyTextureToTexture(NativeCommandList* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
-                          const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, s32 flags) {
+void CopyTextureToTexture(NativeCommandList* list, const nvn_tex* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
+                          const nvn_tex* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, s32 flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
     src = kept(src), dst = kept(dst);
     if (l->packet || l->dl) {
@@ -416,7 +416,7 @@ void ClearDepthStencil(NativeCommandList* list, f32 depth, bool clears_depth, s3
     exec_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
 
-void ClearTexture(NativeCommandList* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, const f32 rgba[4], s32 mask) {
+void ClearTexture(NativeCommandList* list, const nvn_tex* tex, const vk::TextureView* view, const NVNcopyRegion* region, const f32 rgba[4], s32 mask) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -431,8 +431,8 @@ void ClearTexture(NativeCommandList* list, const nvn_tex* tex, const nvn_view* v
     exec_clear_texture(l, tex, view, region, rgba, mask, 0);
 }
 
-void SetRenderTargets(NativeCommandList* list, s32 n, const nvn_tex* const* colors, const nvn_view* const* cviews,
-                      const nvn_tex* depth, const nvn_view* dview) {
+void SetRenderTargets(NativeCommandList* list, s32 n, const nvn_tex* const* colors, const vk::TextureView* const* cviews,
+                      const nvn_tex* depth, const vk::TextureView* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
     if (n < 0 || n > 8) hos_fatal(nullptr, "SetRenderTargets with %d targets", n);
     const nvn_tex* kept_colors[8]{};
@@ -764,7 +764,7 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         }
         case CMD_SET_RENDER_TARGETS: {
             const auto r = pkt_get<PSetRT>(p);
-            const nvn_view* cvs[8];
+            const vk::TextureView* cvs[8];
             for (int i = 0; i < r.n && i < 8; i++) cvs[i] = r.has_cview[i] ? &r.cview[i] : nullptr;
             exec_set_render_targets(l, r.n, r.color, cvs, r.depth, r.has_dview ? &r.dview : nullptr);
             break;

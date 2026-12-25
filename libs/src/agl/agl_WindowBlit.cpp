@@ -75,9 +75,6 @@ void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
     DrawDebugBlit(holder, blit);
 }
 
-/// The room the blit gives a view on its stack
-using TextureViewStorage = NvnObjectStorage<NvnTextureViewObject, 0x80>;
-
 constexpr usize kTextureData = 0x8;   // (a target's texture data is behind its functions)
 
 void* GetTextureData(RenderTargetColor& source) { return reinterpret_cast<u8*>(&source) + kTextureData; }
@@ -122,11 +119,10 @@ void SetTarget(NvnCommandBufferObject* pCmd, const BlitWindow& window, bool isSr
     nn::gfx::RenderingInfo rendering;
     rendering.colorAttachmentCount = 1;
     rendering.colorAttachments[0].pTexture = *window.GetTexture();
-    TextureViewStorage view = {};
+    vk::TextureView view = {};
     if (isSrgb) {
-        nn::gfx::TextureView::SetDefaults(&view.object);
-        nn::gfx::TextureView::SetFormat(&view.object, nn::gfx::NvnFormat::Rgba8Srgb);
-        rendering.colorAttachments[0].pView = &view.object;
+        view.SetFormat(nn::gfx::NvnFormat::Rgba8Srgb);
+        rendering.colorAttachments[0].pView = &view;
         rendering.colorAttachments[0].format = nn::util::ToUnderlying(nn::gfx::NvnFormat::Rgba8Srgb);
     }
     nn::gfx::CommandBuffer(pCmd).BeginRendering(rendering);

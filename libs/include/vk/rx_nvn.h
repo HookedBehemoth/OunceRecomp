@@ -70,15 +70,6 @@ typedef struct {
     const nvn_pool *pool; int64_t off;
     uint64_t serial;                      /* one per initialization: the game copies texture objects by value */
 } nvn_tex;
-/* games reserve 16 bytes for a view on their stack: packed */
-typedef struct {
-    uint8_t set_levels : 1, set_layers : 1, set_format : 1, set_target : 1, set_swizzle : 1, pad0 : 3;
-    uint8_t base_level, nlevels, target; uint16_t min_layer, nlayers; uint16_t format; uint8_t swz[4]; uint8_t pad1[2];
-} nvn_view;
-_Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
-
-
-
 /* ---- the GPU addresses, for the runtime's C (vk_address_map.h, where C++ has them) ---- */
 typedef struct { uint64_t gpu, cpu, size; bool is_mapped; } nvn_address_range;   /* (vk::AddressRange) */
 uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size);
@@ -91,6 +82,8 @@ size_t nvn_gpu_mapped_list(nvn_address_range *out, size_t cap);
 /* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
+/* (nvn.watch_texels) texels were written into the texture from [data, data + size): the next writes there are logged */
+void nvn_watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t size);
 
 /* ---- the back end's (libs/src/vk/vk_main.cpp, vk_sync.cpp) ---- */
 /* (the threaded web build) waits while a render target writeback not in guest memory yet will write [p, p + n): the
@@ -100,11 +93,6 @@ void rx_wait_writebacks_reading(const void *p, uint64_t n);
 /* objects that went away: what the replay made for them can go */
 void rx_nvn_texture_released(const nvn_tex *t);
 void rx_nvn_texture_created(const nvn_tex *t);
-/* CPU reads / writes of a texture (ReadTexels / WriteTexels) */
-void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
-                        size_t row, size_t img);
-void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src,
-                         size_t row, size_t img);
 #ifdef __cplusplus
 }
 #endif

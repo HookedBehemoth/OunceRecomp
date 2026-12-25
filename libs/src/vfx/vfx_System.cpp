@@ -712,15 +712,15 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
             return false;
         }
         m_CurlNoiseTexture.SetInitialized();
-        NvnTextureViewObject* pView = m_CurlNoiseTextureView.GetStorage();
-        nn::gfx::TextureView::SetDefaults(pView);
-        nn::gfx::TextureView::SetTarget(pView, curlNoiseDesc.target);
-        nn::gfx::TextureView::SetFormat(pView, curlNoiseDesc.format);
-        nn::gfx::TextureView::SetLevels(pView, 0, 1);
-        nn::gfx::TextureView::SetLayers(pView, 0, 1);
-        nn::gfx::TextureView::SetSwizzle(pView, nn::gfx::NvnTextureSwizzle::R, nn::gfx::NvnTextureSwizzle::G, nn::gfx::NvnTextureSwizzle::B,
+        vk::TextureView* pView = m_CurlNoiseTextureView.GetStorage();
+        *pView = {};
+        pView->SetTarget(curlNoiseDesc.target);
+        pView->SetFormat(curlNoiseDesc.format);
+        pView->SetLevels(0, 1);
+        pView->SetLayers(0, 1);
+        pView->SetSwizzle(nn::gfx::NvnTextureSwizzle::R, nn::gfx::NvnTextureSwizzle::G, nn::gfx::NvnTextureSwizzle::B,
                                          nn::gfx::NvnTextureSwizzle::A);
-        nn::gfx::TextureView::SetDepthStencilMode(pView, nn::gfx::NvnTextureDepthStencilMode::Depth);
+        pView->SetDepthStencilMode(nn::gfx::NvnTextureDepthStencilMode::Depth);
         m_CurlNoiseTextureView.SetInitialized(m_CurlNoiseTexture.GetNvnTexture());
 
         constexpr u64 TexelBytes = 4ull * CurlNoiseSize * CurlNoiseSize * CurlNoiseSize;   // 0x20000

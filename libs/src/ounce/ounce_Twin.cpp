@@ -12,6 +12,7 @@
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/util/util_BitUtil.h"
 #include "vk_MemoryPool.h"
+#include "vk_TextureView.h"
 #include "vk_address_map.h"
 
 extern "C" {
@@ -60,8 +61,8 @@ constexpr HostFieldOf kHostFields[] = {
 /// a proc the child makes as it is: it reads or writes the guest's own objects, and reaches no GPU
 bool RunsAsItIs(const char* pName) {
     if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
-    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0 || std::strncmp(pName, "nvnBuffer", 9) == 0) return false;   // (gone: what is left of them the child answers itself)
-    static const char* const kParts[] = {"Builder", "Get", "Is", "nvnTextureView"};
+    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0 || std::strncmp(pName, "nvnBuffer", 9) == 0 || std::strncmp(pName, "nvnTextureView", 14) == 0) return false;   // (gone: what is left of them the child answers itself)
+    static const char* const kParts[] = {"Builder", "Get", "Is"};
     for (const char* pPart : kParts)
         if (std::strstr(pName, pPart)) return true;
     return false;
@@ -127,9 +128,49 @@ bool AnswerForBuffer(const char* pName, GuestContext* pContext) {
     return true;
 }
 
+/// The same for a texture view: the game's body fills one on its stack, or in nn::gfx::TextureView
+bool AnswerForView(const char* pName, GuestContext* pContext) {
+    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
+    auto* pView = reinterpret_cast<vk::TextureView*>(x[0]);
+    const auto argument = [&](int i) { return static_cast<int32_t>(x[i]); };
+    const auto out = [&](int i, uint32_t value) { *reinterpret_cast<uint32_t*>(x[i]) = value; };
+    const auto channel = [&](int i) { return static_cast<nvn::TextureSwizzle>(x[i]); };
+    if (is("nvnTextureViewSetDefaults")) {
+        *pView = {};
+    } else if (is("nvnTextureViewSetLevels")) {
+        pView->SetLevels(argument(1), argument(2));
+    } else if (is("nvnTextureViewSetLayers")) {
+        pView->SetLayers(argument(1), argument(2));
+    } else if (is("nvnTextureViewSetFormat")) {
+        pView->SetFormat(static_cast<nvn::Format>(x[1]));
+    } else if (is("nvnTextureViewSetTarget")) {
+        pView->SetTarget(static_cast<nvn::TextureTarget>(x[1]));
+    } else if (is("nvnTextureViewSetSwizzle")) {
+        pView->SetSwizzle(channel(1), channel(2), channel(3), channel(4));
+    } else if (is("nvnTextureViewSetDepthStencilMode")) {
+        pView->SetDepthStencilMode(static_cast<nvn::TextureDepthStencilMode>(x[1]));
+    } else if (is("nvnTextureViewGetLevels")) {
+        out(1, pView->GetFirstLevel()), out(2, pView->GetLevelCount());
+        x[0] = pView->HasLevels();
+    } else if (is("nvnTextureViewGetLayers")) {
+        out(1, pView->GetFirstLayer()), out(2, pView->GetLayerCount());
+        x[0] = pView->HasLayers();
+    } else if (is("nvnTextureViewGetFormat")) {
+        out(1, static_cast<uint32_t>(pView->GetFormat()));
+        x[0] = pView->HasFormat();
+    } else if (is("nvnTextureViewGetTarget")) {
+        out(1, static_cast<uint32_t>(pView->GetTarget()));
+        x[0] = pView->HasTarget();
+    } else {
+        return false;
+    }
+    return true;
+}
+
 int RefuseProc(HosProc* p, GuestContext* c) {
     if (!twin::InChild()) return 0;
-    if (AnswerForPool(p->name, c) || AnswerForBuffer(p->name, c)) return 1;
+    if (AnswerForPool(p->name, c) || AnswerForBuffer(p->name, c) || AnswerForView(p->name, c)) return 1;
     if (RunsAsItIs(p->name)) return 0;
     if (LeavesNothing(p->name)) return 1;
     twin::RefuseGpu(p->name);

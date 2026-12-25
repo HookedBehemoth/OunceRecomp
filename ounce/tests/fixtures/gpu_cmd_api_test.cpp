@@ -83,15 +83,15 @@ void compute_push_constants(List*, uint32_t, uint32_t, const void*) {}
 void compute_update_uniform_buffer(List*, uint64_t, uint64_t) {}
 
 void pass_cut(List*) { g_cuts++; }
-void pass_set_render_targets(List*, int, const nvn_tex* const*, const nvn_view* const*, const nvn_tex*, const nvn_view*) { g_rt_sets++; }
+void pass_set_render_targets(List*, int, const nvn_tex* const*, const vk::TextureView* const*, const nvn_tex*, const vk::TextureView*) { g_rt_sets++; }
 void pass_clear_color(List*, int, const float[4], int) {}
 void pass_clear_depth_stencil(List*, float, int, int, int) {}
-void pass_clear_texture(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, const void*, int, int) {}
+void pass_clear_texture(List*, const nvn_tex*, const vk::TextureView*, const NVNcopyRegion*, const void*, int, int) {}
 void pass_barrier(List*, uint32_t) { g_barriers++; }
-void pass_copy_buffer_to_texture(List*, uint64_t, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, int) {}
-void pass_copy_texture_to_buffer(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, uint64_t, int) {}
+void pass_copy_buffer_to_texture(List*, uint64_t, const nvn_tex*, const vk::TextureView*, const NVNcopyRegion*, int) {}
+void pass_copy_texture_to_buffer(List*, const nvn_tex*, const vk::TextureView*, const NVNcopyRegion*, uint64_t, int) {}
 static const nvn_tex *g_copy_src, *g_copy_dst;
-void pass_copy_texture_to_texture(List*, const nvn_tex* src, const nvn_view*, const NVNcopyRegion*, const nvn_tex* dst, const nvn_view*, const NVNcopyRegion*, int) {
+void pass_copy_texture_to_texture(List*, const nvn_tex* src, const vk::TextureView*, const NVNcopyRegion*, const nvn_tex* dst, const vk::TextureView*, const NVNcopyRegion*, int) {
     g_copy_src = src, g_copy_dst = dst;
 }
 void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }

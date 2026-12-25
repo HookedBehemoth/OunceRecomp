@@ -118,7 +118,7 @@ struct SlotTex {
     uint32_t w, h;
     int format, target;
     uint32_t depth = 0, levels = 0;   // (logs: the texture's depth or layers and levels, and its view's)
-    nvn_view view{};
+    vk::TextureView view{};
     bool has_view = false;
     uint8_t swz[4] = {};   // (logs: the texture's swizzle)
 };
@@ -152,8 +152,8 @@ VkFormat widened(VkFormat f) {
 }
 
 /// A sampled view of t's image as view type `type` (texture_view's rules); false: Vulkan allows no such view of it
-bool sampled_view(const Image* im, const nvn_tex* t, const nvn_view* v, VkImageViewType type, VkImageViewCreateInfo& vi) {
-    const int nf = v && v->set_format ? v->format : t->d.format;
+bool sampled_view(const Image* im, const nvn_tex* t, const vk::TextureView* v, VkImageViewType type, VkImageViewCreateInfo& vi) {
+    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : t->d.format;
     VkFormat f = im->placeholder ? VK_FORMAT_R8G8B8A8_UNORM : widened(vk_format(nf).format);
     const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
     if (depth || f == VK_FORMAT_UNDEFINED || im->placeholder) f = im->format;
@@ -165,13 +165,13 @@ bool sampled_view(const Image* im, const nvn_tex* t, const nvn_view* v, VkImageV
         const int bpb = nvn_block_size(nf, &bw, &bh);
         if (bpb != im->bpb || bw != im->bw || bh != im->bh || is_bc(f) != im->compressed) f = im->format;
     }
-    const uint32_t vl = v && v->set_levels ? v->base_level : 0;
+    const uint32_t vl = v ? v->GetFirstLevel() : 0;
     if (vl >= im->levels) return false;
-    uint32_t nlevels = v && v->set_levels && v->nlevels ? v->nlevels : im->levels - vl;
+    uint32_t nlevels = v && v->GetLevelCount() ? v->GetLevelCount() : im->levels - vl;
     nlevels = std::clamp<uint32_t>(nlevels, 1, im->levels - vl);
     const uint32_t total = im->type == VK_IMAGE_TYPE_3D ? 1 : im->layers;
-    uint32_t layer0 = std::min<uint32_t>(v && v->set_layers ? v->min_layer : 0, total - 1);
-    uint32_t nlayers = v && v->set_layers && v->nlayers ? v->nlayers : total - layer0;
+    uint32_t layer0 = std::min<uint32_t>(v ? v->GetFirstLayer() : 0, total - 1);
+    uint32_t nlayers = v && v->GetLayerCount() ? v->GetLayerCount() : total - layer0;
     nlayers = std::clamp<uint32_t>(nlayers, 1, total - layer0);
     switch (type) {
     case VK_IMAGE_VIEW_TYPE_1D: case VK_IMAGE_VIEW_TYPE_1D_ARRAY:
@@ -195,8 +195,8 @@ bool sampled_view(const Image* im, const nvn_tex* t, const nvn_view* v, VkImageV
     default: return false;
     }
     unsigned sw[4] = {t->d.swizzle_r, t->d.swizzle_g, t->d.swizzle_b, t->d.swizzle_a};
-    if (v && v->set_swizzle)
-        for (int i = 0; i < 4; i++) sw[i] = v->swz[i];
+    if (v && v->HasSwizzle())
+        for (int i = 0; i < 4; i++) sw[i] = v->GetSwizzle(i);
     switch (nf) {   // (X formats read alpha as one)
     case NVN_FORMAT_RGBX8: case NVN_FORMAT_RGBX8SN: case NVN_FORMAT_RGBX8UI: case NVN_FORMAT_RGBX8I:
     case NVN_FORMAT_RGBX16F: case NVN_FORMAT_RGBX16: case NVN_FORMAT_RGBX16SN: case NVN_FORMAT_RGBX16UI:
@@ -606,12 +606,12 @@ void pool_shader_layout(VkShaderCreateInfoEXT& ci) {
     ci.pushConstantRangeCount = 1, ci.pPushConstantRanges = &push_range;
 }
 
-void pool_texture_registered(int id, const nvn_tex* t, const nvn_view* v) {
+void pool_texture_registered(int id, const nvn_tex* t, const vk::TextureView* v) {
     if (!ready || !t) return;
     if (id < 0 || (uint32_t)id >= kPoolNullSlot) return void(st_big_id.fetch_add(1, std::memory_order_relaxed));
     st_tex.fetch_add(1, std::memory_order_relaxed);
-    const int target = v && v->set_target ? v->target : t->d.target;
-    const int nf = v && v->set_format ? v->format : t->d.format;
+    const int target = v && v->HasTarget() ? (int)v->GetTarget() : t->d.target;
+    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : t->d.format;
     answers[id].store((uint8_t)(texture_type(target) | (integer_format(vk_format(nf).format) ? 0x80 : 0)), std::memory_order_release);
     Image* im = t->d.target == NVN_TEXTURE_TARGET_BUFFER ? nullptr : image_find(t);
     if (!im && t->d.target != NVN_TEXTURE_TARGET_BUFFER) st_no_image.fetch_add(1, std::memory_order_relaxed);
@@ -635,7 +635,7 @@ void pool_texture_registered(int id, const nvn_tex* t, const nvn_view* v) {
             st_failed.fetch_add(1, std::memory_order_relaxed);
     }
     std::lock_guard lk(pool_mu);
-    slot_tex[id] = {t->gpu, t->d.width, t->d.height, t->d.format, t->d.target, t->d.depth, t->d.levels, v ? *v : nvn_view{}, v != nullptr};
+    slot_tex[id] = {t->gpu, t->d.width, t->d.height, t->d.format, t->d.target, t->d.depth, t->d.levels, v ? *v : vk::TextureView{}, v != nullptr};
     slot_tex[id].swz[0] = (uint8_t)t->d.swizzle_r, slot_tex[id].swz[1] = (uint8_t)t->d.swizzle_g, slot_tex[id].swz[2] = (uint8_t)t->d.swizzle_b,
         slot_tex[id].swz[3] = (uint8_t)t->d.swizzle_a;
     Slot& s = slots[id];
@@ -745,12 +745,12 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
     int k = std::snprintf(out, cap, "id %u: texture %#llx %ux%ux%u L%u NVN format %#x target %d", id, (unsigned long long)st.gpu, st.w, st.h,
                           st.depth, st.levels, st.format, st.target);
     if (st.has_view)   // (the view's levels, layers, format and target where it sets them)
-        k += std::snprintf(out + k, cap - k, " view%s%u+%u%s%u+%u%s%#x%s%d", st.view.set_levels ? " levels " : " -", st.view.base_level, st.view.nlevels,
-                           st.view.set_layers ? " layers " : " -", st.view.min_layer, st.view.nlayers, st.view.set_format ? " format " : " -",
-                           st.view.format, st.view.set_target ? " target " : " -", st.view.target);
+        k += std::snprintf(out + k, cap - k, " view%s%u+%u%s%u+%u%s%#x%s%d", st.view.HasLevels() ? " levels " : " -", st.view.GetFirstLevel(), st.view.GetLevelCount(),
+                           st.view.HasLayers() ? " layers " : " -", st.view.GetFirstLayer(), st.view.GetLayerCount(), st.view.HasFormat() ? " format " : " -",
+                           (uint32_t)st.view.GetFormat(), st.view.HasTarget() ? " target " : " -", (int)st.view.GetTarget());
     k += std::snprintf(out + k, cap - k, " swizzle %u%u%u%u", st.swz[0], st.swz[1], st.swz[2], st.swz[3]);
-    if (st.has_view && st.view.set_swizzle)
-        k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", st.view.swz[0], st.view.swz[1], st.view.swz[2], st.view.swz[3]);
+    if (st.has_view && st.view.HasSwizzle())
+        k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", st.view.GetSwizzle(0), st.view.GetSwizzle(1), st.view.GetSwizzle(2), st.view.GetSwizzle(3));
     k += std::snprintf(out + k, cap - k, ", ");
     const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (what has written it: W_* bits)
     k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d%s, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,

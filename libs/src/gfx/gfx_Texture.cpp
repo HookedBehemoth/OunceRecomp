@@ -6,6 +6,7 @@
 #include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
 #include "gpu_object_api.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -195,21 +196,17 @@ TextureViewInfoData TextureViewInfoData::MakeDefault() {
 
 // gfx_texture_view_initialize
 void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoData& info) {
-    ResourceBackend& backend = GetResourceBackend();
     m_pNvnTexture = info.pTexture->GetNvnTexture();
-    m_pNvnTextureView = reinterpret_cast<NvnTextureViewObject*>(this + 1);   // (TextureViewObject's storage)
-    backend.TextureViewSetDefaults(m_pNvnTextureView);
-    backend.TextureViewSetLevels(m_pNvnTextureView, info.baseLevel, info.levelCount);
-    if (info.dimension != ImageDimension_3d) {
-        backend.TextureViewSetLayers(m_pNvnTextureView, info.baseLayer, info.layerCount);
-    }
-    // (f_812c5960: the format's call)
-    backend.TextureViewSetFormat(m_pNvnTextureView, ToNvnFormat(static_cast<s32>(info.format)));
-    backend.TextureViewSetSwizzle(m_pNvnTextureView, ToNvnSwizzle(info.channelMapping[0]),
-                                  ToNvnSwizzle(info.channelMapping[1]), ToNvnSwizzle(info.channelMapping[2]),
-                                  ToNvnSwizzle(info.channelMapping[3]));
-    backend.TextureViewSetDepthStencilMode(m_pNvnTextureView, info.depthStencilMode != 0 ? 1u : 0u);
-    backend.TextureViewSetTarget(m_pNvnTextureView, ToNvnTarget(info.dimension));
+    m_pNativeView = reinterpret_cast<vk::TextureView*>(this + 1);   // (TextureViewObject's storage)
+    vk::TextureView& view = *m_pNativeView;
+    view = {};
+    view.SetLevels(info.baseLevel, info.levelCount);
+    if (info.dimension != ImageDimension_3d) view.SetLayers(info.baseLayer, info.layerCount);
+    view.SetFormat(ToNvnFormat(static_cast<s32>(info.format)));   // (f_812c5960)
+    const auto channel = [&](s32 i) { return static_cast<NvnTextureSwizzle>(ToNvnSwizzle(info.channelMapping[i])); };
+    view.SetSwizzle(channel(0), channel(1), channel(2), channel(3));
+    view.SetDepthStencilMode(info.depthStencilMode != 0 ? NvnTextureDepthStencilMode::Stencil : NvnTextureDepthStencilMode::Depth);
+    view.SetTarget(static_cast<NvnTextureTarget>(ToNvnTarget(info.dimension)));
     m_Flags = static_cast<u8>(m_Flags & ~1u);
     m_State = 1;
 }
@@ -218,11 +215,21 @@ void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoDat
 void TextureView::Finalize(const Device* /*pDevice*/) {
     m_State = 0;
     m_pNvnTexture = nullptr;
-    m_pNvnTextureView = nullptr;
+    m_pNativeView = nullptr;
 }
 
-void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) {
-    vk::RegisterTexture(id, reinterpret_cast<const nvn_tex*>(pTexture), reinterpret_cast<const nvn_view*>(pView));
+void Texture::WriteTexels(const NvnTextureObject* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels) {
+    if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
+    vk::WriteTexels(reinterpret_cast<const nvn_tex*>(pNativeTexture), pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
+}
+
+void Texture::ReadTexels(const NvnTextureObject* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels) {
+    if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
+    vk::ReadTexels(reinterpret_cast<const nvn_tex*>(pNativeTexture), pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
+}
+
+void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const vk::TextureView* pView) {
+    vk::RegisterTexture(id, reinterpret_cast<const nvn_tex*>(pTexture), pView);
 }
 
 void RegisterSampler(s32 id, const SamplerState& sampler) { vk::RegisterSampler(id, sampler); }

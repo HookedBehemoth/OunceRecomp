@@ -165,7 +165,7 @@ void InitializeObjects(TexData& texture) {
     texture.GetView().SetUserPtr(&texture);
     texture.Initialize(GetDevice());
     const nn::gfx::TextureView& view = *texture.pView;
-    const s32 id = RegisterTexture(GetRenderManager(), view.GetNvnTexture(), view.GetNvnTextureView(), texture.pName->text);
+    const s32 id = RegisterTexture(GetRenderManager(), view.GetNvnTexture(), view.GetNativeView(), texture.pName->text);
     if (id == -1) texture.Finalize(GetDevice());
     texture.slot = nn::gfx::DescriptorSlot{static_cast<u64>(static_cast<s64>(id))};
 }
@@ -220,7 +220,7 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         data.texture.pTexture->Initialize(GetDevice(), data.texture.info, pool.GetGfxPool(),
                                           data.texture.pContainer->memoryPoolOffsetBase, data.texture.imageSize);
         nn::gfx::RegisterTexture(static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
-                                 view.GetNvnTextureView());
+                                 view.GetNativeView());
         nn::os::UnlockMutex(&device.texturePoolMutex);
         SetTextureMoving(nullptr);
     }

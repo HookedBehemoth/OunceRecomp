@@ -73,7 +73,7 @@ static_assert(sizeof(SmaaTextureSet) == 0x140);
 
 /// The network table's ids of textures and samplers, which the networks' set-up registers through (the table's +0xd8)
 struct GUEST_CLASS(vt_smaa_descriptors) SmaaDescriptors {
-    GUEST_VIRTUAL(0x10) s32 RegisterTexture(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView);
+    GUEST_VIRTUAL(0x10) s32 RegisterTexture(const NvnTextureObject* pTexture, const vk::TextureView* pView);
     /// (the game registers a sampler of its own settings, not this one)
     GUEST_VIRTUAL(0x20) s32 RegisterSampler(const nn::gfx::SamplerState* pSampler);
 };

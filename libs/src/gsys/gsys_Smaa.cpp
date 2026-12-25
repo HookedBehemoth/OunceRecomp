@@ -35,10 +35,6 @@ Texture GetTexture(const agl::DynamicTexture& texture) {
     return {agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture, texture.textureId};
 }
 
-/// An NVNtextureView
-/// The room the passes give a view on their stack
-using TextureViewStorage = NvnObjectStorage<NvnTextureViewObject, 0x80>;
-
 /// What the compute passes are given
 struct ComputeArguments {
     SmaaRenderer::Size size{};
@@ -192,10 +188,9 @@ void Free(agl::DynamicTexture& texture) {
 /// The texture registered again, as 32-bit words
 s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaShared& ids) {
     const s32 id = ids.Take();
-    TextureViewStorage view = {};
-    nn::gfx::TextureView::SetDefaults(&view.object);
-    nn::gfx::TextureView::SetFormat(&view.object, nn::gfx::NvnFormat::R32ui);
-    nn::gfx::RegisterTexture(id, pNvnTexture, &view.object);
+    vk::TextureView view = {};
+    view.SetFormat(nn::gfx::NvnFormat::R32ui);
+    nn::gfx::RegisterTexture(id, pNvnTexture, &view);
     return id;
 }
 

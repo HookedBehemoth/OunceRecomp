@@ -17,7 +17,7 @@ struct ColorView {
     u8 state = 0;
     u8 reserved01[7] = {};
     const NvnTextureObject* pNvnTexture = nullptr;           // +0x08
-    const NvnTextureViewObject* pNvnTextureView = nullptr;   // +0x10
+    const vk::TextureView* pNativeView = nullptr;   // +0x10
 };
 static_assert(sizeof(ColorView) == 0x18);
 

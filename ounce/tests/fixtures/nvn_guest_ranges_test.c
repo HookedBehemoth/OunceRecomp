@@ -33,13 +33,6 @@ int main(void) {
     require(dies(gw, 0x80, 8), "gw accepted a null-page address");
     require(dies(gw, ~0ull - 8, 16), "gw accepted a wrapping range");
     require(!dies(gw, base + 0x2000, 8), "gw refused a valid pointer");
-
-    /* ReadTexels / WriteTexels: the buffer span the strides reach */
-    require(texels_extent(64, 4, 1, 64, 256) == 256, "a packed 64x4 region");
-    require(texels_extent(64, 4, 2, 128, 1024) == 1024 + 3 * 128 + 64, "strided rows and images");
-    require(texels_extent(0, 4, 1, 0, 0) == 1 && texels_extent(64, 0, 1, 64, 0) == 1, "an empty region");
-    require(texels_extent(64, 4, 1, 1ull << 63, 0) == 0, "a row stride that wraps around");
-    require(texels_extent(64, 1, 3, 64, 1ull << 63) == 0, "an image stride that wraps around");
-    puts("PASS: native pointer guards, texel buffer extents");
+    puts("PASS: native pointer guards");
     return 0;
 }

@@ -274,7 +274,7 @@ void stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
     draw_totals(draws, skipped);
     *pipelines = (int64_t)work::pending();
 }
-void register_texture(int id, const nvn_tex* t, const nvn_view* v) {
+void register_texture(int id, const nvn_tex* t, const vk::TextureView* v) {
     count(R_TEX);
     image_texture_registered(t);
     pool_texture_registered(id, t, v);
@@ -318,12 +318,6 @@ extern "C" void gpu_host_event(const char* reason, const char* what) {
 }
 namespace hsd {
 namespace {
-void read_texels(const nvn_tex*, unsigned, unsigned, const NVNcopyRegion*, uint8_t*, uint64_t, uint64_t) { count(R_READ_TEXELS); }
-void write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src, uint64_t row,
-                  uint64_t img) {
-    count(R_WRITE_TEXELS);
-    image_write_texels(t, level, layer0, r, src, row, img);
-}
 void wait_writebacks_reading(const void*, uint64_t) {}
 
 }  // namespace
@@ -383,15 +377,34 @@ void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { 
 int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }
 void rx_nvn_texture_released(const nvn_tex* t) { hsd::texture_released(t); }
 void rx_nvn_texture_created(const nvn_tex* t) { hsd::texture_created(t); }
-void rx_nvn_read_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, uint8_t* dst, size_t row,
-                        size_t img) {
-    hsd::read_texels(t, level, layer0, r, dst, row, img);
-}
-void rx_nvn_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
-                         size_t row, size_t img) {
-    hsd::write_texels(t, level, layer0, r, src, row, img);
-}
 }
 
-void vk::RegisterTexture(s32 id, const nvn_tex* pTexture, const nvn_view* pView) { hsd::register_texture(id, pTexture, pView); }
+void vk::RegisterTexture(s32 id, const nvn_tex* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
+void vk::WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels) {
+    if (pView != nullptr && pView->HasFormat() && (int)pView->GetFormat() != pTexture->d.format) {
+        hos_fatal(nullptr, "texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->gpu,
+                  (unsigned)pView->GetFormat(), pTexture->d.format);
+    }
+    // (tightly packed: rows of whole blocks)
+    int blockWidth, blockHeight;
+    const int blockBytes = nvn_fmt_bpb(pTexture->d.format, &blockWidth, &blockHeight);
+    const u64 rowBytes = (u64)((region.width > 0 ? region.width : 0) + blockWidth - 1) / blockWidth * (u64)(blockBytes > 0 ? blockBytes : 0);
+    const u64 rows = (u64)((region.height > 0 ? region.height : 0) + blockHeight - 1) / blockHeight;
+    const u64 size = rowBytes * rows * (u64)(region.depth > 1 ? region.depth : 1);
+    static const bool isLogged = setting_bool(SET_NVN_LOG_TEXELS);
+    if (isLogged) {   // (who, from where, and how much of the data is not zero)
+        size_t nonZero = 0;
+        for (u64 i = 0; i < std::min<u64>(size, 64u << 20); ++i) nonZero += pTexels[i] != 0;
+        u64 frames[6] = {};
+        nvn_guest_frames(frames, 6);
+        hsd::logf("direct: texels written from %p (%zu of %llu bytes nonzero) by %llx < %llx < %llx < %llx < %llx < %llx", pTexels, nonZero, (unsigned long long)size,
+                  (unsigned long long)frames[0], (unsigned long long)frames[1], (unsigned long long)frames[2], (unsigned long long)frames[3],
+                  (unsigned long long)frames[4], (unsigned long long)frames[5]);
+    }
+    hsd::count(hsd::R_WRITE_TEXELS);
+    hsd::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
+                            rowBytes, rowBytes * rows);
+    nvn_watch_texels_source(pTexture, pTexels, size);
+}
+void vk::ReadTexels(const nvn_tex*, const TextureView*, const NVNcopyRegion&, u8*) { hsd::count(hsd::R_READ_TEXELS); }
 void vk::RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler) { hsd::register_sampler(id, &sampler); }

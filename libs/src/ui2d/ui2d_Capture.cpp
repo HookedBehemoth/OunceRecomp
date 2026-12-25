@@ -103,14 +103,12 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
         return;
     }
     // Upside down, and with an alpha of 1
-    NvnTextureViewObject fromView = {};
-    NvnTextureViewObject toView = {};
+    vk::TextureView fromView = {};
+    vk::TextureView toView = {};
     const nn::gfx::CopyRegion fromRegion{from.x, from.y, 0, from.width, from.height, 1};
     const nn::gfx::CopyRegion toRegion{to.x, to.y, 0, to.width, to.height, 1};
-    nn::gfx::TextureView::SetDefaults(&fromView);
-    nn::gfx::TextureView::SetLevels(&fromView, 0, 1);
-    nn::gfx::TextureView::SetDefaults(&toView);
-    nn::gfx::TextureView::SetLevels(&toView, 0, 1);
+    fromView.SetLevels(0, 1);
+    toView.SetLevels(0, 1);
     nn::gfx::CommandBuffer cmd(state.GetNvn());
     cmd.CopyTextureToTexture(target.pNvnTexture, &fromView, &fromRegion, pTo, &toView, &toRegion,
                              nn::util::ToUnderlying(nn::gfx::NvnCopyFlags::MirrorY));

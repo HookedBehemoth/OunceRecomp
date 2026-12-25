@@ -353,7 +353,7 @@ struct TextureData {
 
     /// Registers the texture again when its memory or shape changed, or (isForced) its format may be compressed; with a
     /// view in any case, under a new id (desc_reregister)
-    GUEST_REPLACE(desc_reregister) void Reregister(const NvnTextureViewObject* pView, bool isForced);
+    GUEST_REPLACE(desc_reregister) void Reregister(const vk::TextureView* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
     /// The memory as the CPU sees it: null without a block, its pool or the pool's mapping (inlined in the game)

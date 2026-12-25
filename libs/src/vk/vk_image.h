@@ -117,7 +117,7 @@ VkImageView image_attachment_view(Image* im, int nvn_format, uint32_t level, uin
 /// own, made the first time; null when none can be made. It lives as long as the image
 VkImageView image_pool_view(Image* im, const VkImageViewCreateInfo& vi, VkImageUsageFlags usage);
 /// The format of a view of t (its view's, or its own)
-int image_view_format(const nvn_tex* t, const nvn_view* v);
+int image_view_format(const nvn_tex* t, const vk::TextureView* v);
 /// A sampled view's format for an ASTC NVN format: the image's own (the store's BC7, BC5 for a normal map, or an older
 /// store's choice), in its sRGB or UNORM twin as the NVN format says
 VkFormat image_astc_view_format(const Image* im, int nvn_format);
@@ -149,6 +149,6 @@ struct Sub {
     int bw = 1, bh = 1;
 };
 /// false (counted by the caller): no image, the placeholder, or a region outside it
-bool image_sub(const nvn_tex* t, const nvn_view* v, const NVNcopyRegion& r, Sub& s);
+bool image_sub(const nvn_tex* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s);
 
 }  // namespace hsd

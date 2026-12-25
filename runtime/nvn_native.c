@@ -265,18 +265,6 @@ NV(nvnTextureBuilderGetFormat) { RET((uint32_t)CTB(P(0))->d.format); }
 NV(nvnTextureBuilderGetSamples) { RET((uint32_t)CTB(P(0))->d.samples); }
 NV(nvnTextureBuilderGetStride) { RET(CTB(P(0))->d.stride); }
 NV(nvnTextureBuilderGetMemoryOffset) { RET((uint64_t)CTB(P(0))->off); }
-NV(nvnTextureBuilderGetViewOffset) {
-    if (no_builder(c, "view offset")) { RET(0); return; }
-    const nvn_tex_builder *b = CTB(P(0));
-    const nvn_view *w = (const nvn_view *)P(1);
-    if (!w) { RET(0); return; }
-    nvn_texlayout L;
-    nvn_tex_layout(&b->d, &L);
-    uint64_t off = w->set_levels ? nvn_tex_level_offset(&b->d, w->base_level) : 0;
-    if (w->set_layers) off += (uint64_t)w->min_layer * L.layer_size;
-    RET(off);
-}
-
 void hos_watch_guest_writes(const uint8_t *data, uint64_t size);   /* (below) */
 volatile int64_t nvn_texture_inits;   /* (texture initializations, for the patches' logs) */
 extern volatile int64_t hos_present_count;
@@ -402,42 +390,6 @@ NV(nvnTextureCompare) {
     RET(!memcmp(&x->d, &y->d, sizeof x->d) && x->gpu == y->gpu);
 }
 NV(nvnTextureGetRawStorageClass) { RET(1); }   /* (no prototype; callers compare it with 1) */
-#define VW(p) ((nvn_view *)(p))
-#define CVW(p) ((const nvn_view *)(p))
-NV(nvnTextureViewSetDefaults) { memset(P(0), 0, sizeof(nvn_view)); }
-NV(nvnTextureViewSetLevels) {
-    if (U32(1) > 255 || U32(2) > 255) die("texture view levels %u/%u", U32(1), U32(2));
-    nvn_view *v = VW(P(0));
-    v->set_levels = 1, v->base_level = (uint8_t)U32(1), v->nlevels = (uint8_t)U32(2);
-}
-NV(nvnTextureViewSetLayers) {
-    if (U32(1) > 65535 || U32(2) > 65535) die("texture view layers %u/%u", U32(1), U32(2));
-    nvn_view *v = VW(P(0));
-    v->set_layers = 1, v->min_layer = (uint16_t)U32(1), v->nlayers = (uint16_t)U32(2);
-}
-NV(nvnTextureViewSetFormat) { VW(P(0))->set_format = 1; VW(P(0))->format = (uint16_t)U32(1); }
-NV(nvnTextureViewSetTarget) { VW(P(0))->set_target = 1; VW(P(0))->target = (uint8_t)U32(1); }
-NV(nvnTextureViewSetSwizzle) {
-    nvn_view *v = VW(P(0));
-    for (int i = 1; i <= 4; i++) if (U32(i) > 5) die("texture view swizzle %u", U32(i));
-    v->set_swizzle = 1;
-    for (int i = 0; i < 4; i++) v->swz[i] = (uint8_t)U32(i + 1);
-}
-NV(nvnTextureViewSetDepthStencilMode) {
-    if (I(1) != NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH) die("stencil-plane texture view sampling");
-}
-NV(nvnTextureViewGetLevels) { const nvn_view *v = CVW(P(0)); *(int *)P(1) = v->base_level; *(int *)P(2) = v->nlevels; RET(v->set_levels); }
-NV(nvnTextureViewGetLayers) { const nvn_view *v = CVW(P(0)); *(int *)P(1) = v->min_layer; *(int *)P(2) = v->nlayers; RET(v->set_layers); }
-NV(nvnTextureViewGetFormat) { const nvn_view *v = CVW(P(0)); *(int *)P(1) = v->format; RET(v->set_format); }
-NV(nvnTextureViewGetTarget) { const nvn_view *v = CVW(P(0)); *(int *)P(1) = v->target; RET(v->set_target); }
-NV(nvnTextureGetViewOffset) {
-    const nvn_tex *t = CTX(P(0));
-    const nvn_view *w = CVW(P(1));
-    if (!w) { RET(0); return; }
-    uint64_t off = w->set_levels ? nvn_tex_level_offset(&t->d, w->base_level) : 0;
-    if (w->set_layers) off += (uint64_t)w->min_layer * t->L.layer_size;
-    RET(off);
-}
 /* nvn.watch_texels=<w>x<h> (debugging): after each WriteTexels into a texture that size its source buffer's pages are made read-only, and the
    next write to them is logged with the writer's call stack (f_XXXXXXXX frames are guest code), then allowed */
 static uintptr_t wts_lo[16], wts_hi[16];
@@ -486,7 +438,7 @@ void hos_watch_guest_writes(const uint8_t *data, uint64_t size) {
     os_mem_protect((void *)lo, hi - lo, OS_PROT_R);
     hos_log("nvn: watching writes to %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
 }
-static void watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t size) {
+void nvn_watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t size) {
     static int on = -1;
     static unsigned want_w, want_h;   /* nvn.watch_texels=<width>x<height>: only uploads into textures that size */
     if (on < 0) on = sscanf(setting_str(SET_NVN_WATCH_TEXELS_SRC), "%ux%u", &want_w, &want_h) == 2;
@@ -503,62 +455,6 @@ static void watch_texels_source(const nvn_tex *t, const uint8_t *data, uint64_t 
     os_mem_protect((void *)lo, hi - lo, OS_PROT_R);
     hos_log("nvn: watching WriteTexels source %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
 }
-/* (runtime) the bytes of the game's buffer that ReadTexels / WriteTexels touch at row and image strides (as
-   texture_read_texels walks it: depth images of height rows of wb bytes); 0 when that overflows */
-static uint64_t texels_extent(uint64_t wb, uint64_t hb, uint64_t depth, uint64_t row, uint64_t img) {
-    uint64_t a = 0, b = 0, n = 0;
-    if (!wb || !hb) return 1;
-    if (__builtin_mul_overflow(depth - 1, img, &a) || __builtin_mul_overflow(hb - 1, row, &b) ||
-        __builtin_add_overflow(a, b, &n) || __builtin_add_overflow(n, wb, &n))
-        return 0;
-    return n;
-}
-static void texels(Ctx *c, int write, int strided) {
-    const nvn_tex *t = CTX(PN(0, sizeof(nvn_tex)));
-    const nvn_view *v = CVW(PN(1, sizeof(nvn_view)));
-    const NVNcopyRegion *r = (const NVNcopyRegion *)PN(2, sizeof(NVNcopyRegion));
-    int bw, bh;
-    const int bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
-    const uint64_t wb = (uint64_t)((r->width > 0 ? r->width : 0) + bw - 1) / bw * (uint64_t)(bpb > 0 ? bpb : 0);
-    const uint64_t hb = (uint64_t)((r->height > 0 ? r->height : 0) + bh - 1) / bh;
-    uint64_t row = strided ? U64(4) : 0, img = strided ? U64(5) : 0;
-    if (!row) row = wb;
-    if (!img) img = row * hb;
-    /* (runtime) the strides are the game's 64-bit values: the whole span they reach must lie in guest memory, not only
-       the buffer's first byte (the renderer reads or writes texels at data + k * img + y * row) */
-    const uint64_t extent = texels_extent(wb, hb, r->depth > 1 ? (uint64_t)r->depth : 1, row, img);
-    if (!extent) die("%sTexels of %#llx rows of %#llx, %#llx apart", write ? "Write" : "Read", (unsigned long long)hb,
-                     (unsigned long long)wb, (unsigned long long)row);
-    uint8_t *data = (uint8_t *)PN(3, extent);
-    const unsigned level = v && v->set_levels ? v->base_level : 0, layer0 = v && v->set_layers ? v->min_layer : 0;
-    if (v && v->set_format && v->format != t->d.format) die("%sTexels through a format view", write ? "Write" : "Read");
-    static int texels_log = -1;
-    if (texels_log < 0) texels_log = setting_bool(SET_NVN_LOG_TEXELS);
-    if (texels_log) {   /* (debugging: who, from where, and how much of the data is not zero) */
-        size_t nz = 0;
-        for (uint64_t i = 0; data && i < extent && i < (64u << 20); i++) nz += data[i] != 0;
-        uint64_t chain[6] = {c->x[30]}, fp = c->x[29];
-        for (int k = 1; k < 6 && fp && !(fp & 7) && hos_mapped_range(GP(fp), 16); k++) chain[k] = G64(fp + 8), fp = G64(fp);
-        hos_log("nvn: %sTexels data %#llx (%zu nonzero) from %llx < %llx < %llx < %llx < %llx < %llx",
-                write ? "Write" : "Read", (unsigned long long)U64(3), nz,
-                (unsigned long long)chain[0], (unsigned long long)chain[1], (unsigned long long)chain[2],
-                (unsigned long long)chain[3], (unsigned long long)chain[4], (unsigned long long)chain[5]);
-    }
-    if (write) rx_nvn_write_texels(t, level, layer0, r, data, row, img), watch_texels_source(t, data, img);
-    else rx_nvn_read_texels(t, level, layer0, r, data, row, img);
-}
-NV(nvnTextureReadTexels,
-   reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain)")) { texels(c, 0, 0); }
-NV(nvnTextureReadTexelsStrided,
-   reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain)")) { texels(c, 0, 1); }
-NV(nvnTextureWriteTexels,
-   reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain)")) { texels(c, 1, 0); }
-NV(nvnTextureWriteTexelsStrided,
-   reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain)")) { texels(c, 1, 1); }
-NV(nvnTextureFlushTexels) {}
-NV(nvnTextureInvalidateTexels) {}
-
-
 /* ---- NVN2: what the Switch 2's NVN adds ---- */
 
 /* Native images: the graphics system's display buffers (nn::gs), which the game's window textures are made from,
@@ -735,7 +631,6 @@ static const nvn_impl impls[] = {
     NVE(nvnTextureBuilderGetSamples),
     NVE(nvnTextureBuilderGetStride),
     NVE(nvnTextureBuilderGetMemoryOffset),
-    NVE(nvnTextureBuilderGetViewOffset),
     NVE(nvnTextureInitialize),
     NVE(nvnTextureFinalize),
     NVE(nvnTextureGetStorageClass),
@@ -757,24 +652,6 @@ static const nvn_impl impls[] = {
     NVE(nvnTextureGetSwizzle),
     NVE(nvnTextureCompare),
     NVE(nvnTextureGetRawStorageClass),
-    NVE(nvnTextureViewSetDefaults),
-    NVE(nvnTextureViewSetLevels),
-    NVE(nvnTextureViewSetLayers),
-    NVE(nvnTextureViewSetFormat),
-    NVE(nvnTextureViewSetTarget),
-    NVE(nvnTextureViewSetSwizzle),
-    NVE(nvnTextureViewSetDepthStencilMode),
-    NVE(nvnTextureViewGetLevels),
-    NVE(nvnTextureViewGetLayers),
-    NVE(nvnTextureViewGetFormat),
-    NVE(nvnTextureViewGetTarget),
-    NVE(nvnTextureGetViewOffset),
-    NVE(nvnTextureReadTexels),
-    NVE(nvnTextureReadTexelsStrided),
-    NVE(nvnTextureWriteTexels),
-    NVE(nvnTextureWriteTexelsStrided),
-    NVE(nvnTextureFlushTexels),
-    NVE(nvnTextureInvalidateTexels),
     NVE(nvnNativeImageBuilderSetDefaults),
     NVE(nvnNativeImageBuilderSetDevice),
     NVE(nvnNativeImageBuilderSetFormat),

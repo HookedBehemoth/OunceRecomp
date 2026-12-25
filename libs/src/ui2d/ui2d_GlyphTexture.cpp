@@ -54,15 +54,15 @@ void GlyphTexture::Make(const MakeInfo& info) {
     nn::gfx::Texture::Init(texture.GetStorage(), info.pDevice, desc, *static_cast<vk::MemoryPool**>(pPool), poolOffset);
     texture.SetInitialized();
 
-    nn::gfx::TextureView::SetDefaults(view.GetStorage());
-    nn::gfx::TextureView::SetLevels(view.GetStorage(), 0, 1);
-    nn::gfx::TextureView::SetLayers(view.GetStorage(), 0, 1);
-    nn::gfx::TextureView::SetFormat(view.GetStorage(), nn::gfx::NvnFormat::R8);
+    *view.GetStorage() = {};
+    view.GetStorage()->SetLevels(0, 1);
+    view.GetStorage()->SetLayers(0, 1);
+    view.GetStorage()->SetFormat(nn::gfx::NvnFormat::R8);
     // (white, with the glyph's coverage as its alpha)
-    nn::gfx::TextureView::SetSwizzle(view.GetStorage(), nn::gfx::NvnTextureSwizzle::One, nn::gfx::NvnTextureSwizzle::One, nn::gfx::NvnTextureSwizzle::One,
+    view.GetStorage()->SetSwizzle(nn::gfx::NvnTextureSwizzle::One, nn::gfx::NvnTextureSwizzle::One, nn::gfx::NvnTextureSwizzle::One,
                                      nn::gfx::NvnTextureSwizzle::R);
-    nn::gfx::TextureView::SetDepthStencilMode(view.GetStorage(), nn::gfx::NvnTextureDepthStencilMode::Depth);
-    nn::gfx::TextureView::SetTarget(view.GetStorage(), nn::gfx::NvnTextureTarget::Target2d);
+    view.GetStorage()->SetDepthStencilMode(nn::gfx::NvnTextureDepthStencilMode::Depth);
+    view.GetStorage()->SetTarget(nn::gfx::NvnTextureTarget::Target2d);
     view.SetInitialized(texture.GetNvnTexture());
 
     info.memory.pRegistrar->Register(&slot, &view);

@@ -131,12 +131,11 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     if (!format.isDrawn) return;
 
     const NvnTextureObject* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
-    NvnTextureViewObject view = {};
-    nn::gfx::TextureView::SetDefaults(&view);
-    nn::gfx::TextureView::SetTarget(&view, static_cast<nn::gfx::NvnTextureTarget>(to.shape.type));
-    nn::gfx::TextureView::SetFormat(&view, static_cast<nn::gfx::NvnFormat>(format.nvnFormat));
-    nn::gfx::TextureView::SetLevels(&view, static_cast<s32>(toLevel), 1);
-    nn::gfx::TextureView::SetLayers(&view, static_cast<s32>(toLayer), 1);
+    vk::TextureView view = {};
+    view.SetTarget(static_cast<nn::gfx::NvnTextureTarget>(to.shape.type));
+    view.SetFormat(static_cast<nn::gfx::NvnFormat>(format.nvnFormat));
+    view.SetLevels(static_cast<s32>(toLevel), 1);
+    view.SetLayers(static_cast<s32>(toLayer), 1);
 
     nn::gfx::RenderingInfo rendering;
     rendering.colorAttachmentCount = 1;

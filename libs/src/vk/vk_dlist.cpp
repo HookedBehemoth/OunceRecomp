@@ -272,7 +272,7 @@ static_assert(CMD_BARRIER == 3 && CMD_SET_RENDER_TARGETS == 18 && CMD_BIND_PROGR
 static_assert(offsetof(PCopyBT, region) == 32 && offsetof(PCopyTT, sr) == 48 && offsetof(PCopyTT, dr) == 72 && offsetof(PClearTex, region) == 24 &&
               offsetof(PClearTex, mask) == 64 && sizeof(PClearColor) == 24);
 static_assert(offsetof(PSetRT, color) == 8 && offsetof(PSetRT, cview) == 72 && offsetof(PSetRT, has_cview) == 200 && offsetof(PSetRT, depth) == 208 &&
-              offsetof(PSetRT, dview) == 216 && offsetof(PSetRT, has_dview) == 232 && sizeof(nvn_view) == 16 && offsetof(nvn_view, min_layer) == 4);
+              offsetof(PSetRT, dview) == 216 && offsetof(PSetRT, has_dview) == 232);   // (the views' own fields: vk_TextureView.h)
 static_assert(offsetof(PBindProg, serial) == 8 && offsetof(PBindProg, stages) == 16);
 static_assert(sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
