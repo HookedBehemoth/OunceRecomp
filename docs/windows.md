@@ -43,11 +43,11 @@ and FFmpeg's DLLs.
 
 ## What differs from Linux
 
-- **The OS layer.** `runtime/os/os_windows.c` implements `os.h`: the futex words sleep on `WaitOnAddress`, sleeps use
+- **The OS layer.** `libs/src/host/*.windows.cpp` implement `libs/include/host/`: the futex words sleep on `WaitOnAddress`, sleeps use
   high-resolution waitable timers, faults come through a vectored exception handler, and the crash report is the
-  unhandled-exception filter. `runtime/os/os_crt_windows.h` gives the POSIX names the host's C uses their UCRT spelling;
+  unhandled-exception filter. `libs/include/host/windows/os_crt_windows.h` gives the POSIX names the host's C uses their UCRT spelling;
   the builder force-includes it on Windows.
-- **The guest window.** `runtime/os/os_guest_windows.c` reserves the 512 GB window and commits what the runtime hands
+- **The guest window.** `libs/src/host/host_Memory.windows.cpp` reserves the 512 GB window and commits what the runtime hands
   out (`os_guest_commit`, from `hos_commit`) or what the game touches first (a fault handler).
 - **The executable and the renderer.** The renderer is a static library of the executable, as on Linux
   (`renderer/meson.build`, ounce/builder `commands.rs` `renderer`). (Not yet built on Windows.)

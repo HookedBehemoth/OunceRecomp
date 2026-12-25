@@ -140,7 +140,7 @@ you want. RADV writes the capture to `/tmp`.
 | Path | What it holds |
 |---|---|
 | `ounce/` | `ounce` itself (`ounce/builder`), the lifter (`ounce/lift`), the window (`ounce/gui`) and the game-free checks (`ounce/tests`) |
-| `runtime/` | Horizon, the NVN2 layer, and the hook points a game's patches fill; `runtime/os` is the operating-system layer, `runtime/media` the window, sound and controllers |
+| `runtime/` | Horizon, the NVN2 layer, and the hook points a game's patches fill |
 | `renderer/` | The direct back end ([Renderer docs](direct/README.md)) |
 | `libs/` | The game's engine renderer code rebuilt as typed C++ ([libs](../libs/README.md), [reference pages](../libs/docs/README.md)) |
 | `hrhost/` | What connects `libs/` to the game: the calls the patches make into it, and its calls back ([the module](graphics/hr-in-process.md)) |

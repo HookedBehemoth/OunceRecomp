@@ -2,8 +2,8 @@
 //! [--set key=value]...`: a smoke test's scene run under gdb, without a person at it (docs/debugging.md).
 //!
 //! gdb starts the game, as this system lets a debugger attach to its own children only. The faults the runtime answers
-//! itself (its write watches: runtime/os/os_linux.c) pass by; a real crash stops at `report_crash`
-//! (runtime/hos_process.c), which only a fault no handler took reaches. At the first stop, a `--break` or a crash, the
+//! itself (its write watches: libs/src/host/host_PageWatch.linux.cpp) pass by; a real crash stops at `ReportCrash`
+//! (libs/src/host/host_Crash.cpp), which only a fault no handler took reaches. At the first stop, a `--break` or a crash, the
 //! `--ex` commands run in turn (default: the backtrace and the frame's locals), then the game ends. A `--script` is run
 //! instead of all that, after the set-up: it has its own breakpoints and its own `run`. What gdb prints is in the run
 //! folder's debugger.txt and is printed at the end.
@@ -21,7 +21,7 @@ set breakpoint pending on
 set print pretty on
 set print thread-events off
 handle SIGSEGV SIGBUS SIGILL SIGFPE nostop noprint pass
-break report_crash
+break host::ReportCrash
 ";
 
 /// The run's gdb commands (`log`: the file what gdb prints is written to).
@@ -101,7 +101,7 @@ mod tests {
     fn the_commands_run_at_the_first_stop() {
         let s = script(Path::new("/r/debugger.txt"), &["gsys::VolumeMask::Draw".into()], &["p viewSlot".into()], None);
         let at = |t: &str| s.lines().position(|l| l == t).unwrap_or_else(|| panic!("no {t}"));
-        assert!(at("break report_crash") < at("break gsys::VolumeMask::Draw"));
+        assert!(at("break host::ReportCrash") < at("break gsys::VolumeMask::Draw"));
         assert!(at("break gsys::VolumeMask::Draw") < at("run"));
         assert!(at("run") < at("p viewSlot"));
         assert!(!s.contains("info locals"));

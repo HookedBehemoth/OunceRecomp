@@ -14,7 +14,7 @@
 #include "vk_list_api.h"   // (gpu_queue, gpu_event)
 #include "vk_api.h"   // (the back end's functions the host calls)
 #include "host.h"     // (the host's functions the back end calls)
-#include "settings.h"   // (the settings, the host's)
+#include "ounce/ounce_Settings.h"   // (the settings, the host's)
 
 #define GPU_VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceExtensionProperties) X(vkEnumerateInstanceVersion)
 #define GPU_VK_INSTANCE(X)                                                                                             \
@@ -54,7 +54,7 @@ void logf(const char* fmt, ...);
 void logf_changed(const char* key, const char* text);
 /// A line longer than logf's buffer, in pieces: the first as it is, the rest each "<prefix>+ ..."
 void log_long(const char* line, const char* prefix);
-/// A debug aid (a debug.* setting, renderer/api/settings.h) is on: a bool set, or a string given
+/// A debug aid (a debug.* setting, libs/include/ounce/ounce_Settings.h) is on: a bool set, or a string given
 bool dbg(setting_id id);
 extern bool deferred_check;   // (debug.deferredcheck, vk_draw.cpp; set by renderer_init)
 /// A debug log: its setting or debug.logall. Read it once into a static

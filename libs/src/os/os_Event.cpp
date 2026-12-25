@@ -107,17 +107,6 @@ bool TimedWaitLightEvent(LightEventType* pEvent, s64 timeout) {
 
 extern "C" {
 
-void os_event_init(void* e, bool manual, bool set) {
-    nn::os::InitializeEvent(static_cast<nn::os::EventType*>(e), set,
-                            manual ? nn::os::EventClearMode_ManualClear : nn::os::EventClearMode_AutoClear);
-}
-
-void os_event_set(void* e) { nn::os::SignalEvent(static_cast<nn::os::EventType*>(e)); }
-
-int os_event_wait(void* e, int64_t timeout_ns) {
-    return nn::os::WaitImpl(nn::os::AsFutex(static_cast<nn::os::EventType*>(e)), timeout_ns, timeout_ns == 0) ? 0 : -6;
-}
-
 void nn_os_event_init(nn::os::EventType* event, bool signaled, int clear_mode) {
     nn::os::InitializeEvent(event, signaled,
                             static_cast<nn::os::EventClearMode>(clear_mode));

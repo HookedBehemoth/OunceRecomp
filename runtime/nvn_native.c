@@ -25,7 +25,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "os_guest.h"
 void hos_gpu_track(uint64_t gpu, uint64_t cpu, uint64_t size, int on);              /* nvdrv.c */
 void hos_backtrace(void);
 

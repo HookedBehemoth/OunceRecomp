@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #define HOS_FS_PATH 1024   /* (runtime/nn_fs.c's path buffers, #1497) */
-static void hos_log(const char *f, ...) { (void)f; }
+void hos_log(const char *f, ...) { (void)f; }
 static void lower(char *s) { (void)s; }
 static int nput;
 static void put(const char *key, const char *host, uint64_t size, int is_dir) { (void)key; (void)host; (void)size; (void)is_dir; nput++; }

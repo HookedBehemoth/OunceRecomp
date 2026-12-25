@@ -508,6 +508,9 @@ pub(crate) fn harvest(repo: &Path, inventory: &str) -> (Vec<Row>, Vec<(String, S
     for d in DIRS {
         for p in walk(&repo.join(d), &SUFFIXES) {
             let rel = rel(&p, repo);
+            if super::is_host(&rel) {
+                continue;
+            }
             let lines = split_lines(&read_lossy(&p));
             for (symbol, ln, cited) in file_citations(&lines) {
                 for c in cited {

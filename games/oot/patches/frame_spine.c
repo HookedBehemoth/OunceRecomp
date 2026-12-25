@@ -10,7 +10,7 @@
 #include "patches.h"
 #include "nvn_pool_role.h"
 #include "renderer.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "ounce/ounce_TexturePlaces.h"
 #include "../../../hrhost/hr_host.h"
 #include "../../../libs/include/engine/engine_CallList.h"

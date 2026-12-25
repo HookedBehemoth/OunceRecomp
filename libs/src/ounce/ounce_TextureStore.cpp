@@ -18,7 +18,7 @@
 #include "ounce/ounce_Texels.h"
 #include "os.h"
 #include "rx_nvn.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "vk_list_api.h"
 
 namespace ounce {

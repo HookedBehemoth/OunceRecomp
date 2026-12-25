@@ -6,7 +6,7 @@
 #include <mutex>
 
 #include "hos.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "vk_list_api.h"
 
 extern "C" int game_frozen_frames(void);   // (runtime/game_hooks.h: the game's, games/oot/patches/oot_probes.c)

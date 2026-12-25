@@ -47,13 +47,16 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     let rt = root.join("runtime");
     let opus = root.join("third_party/opus");
     let mut fl = target();
-    fl.extend([format!("-I{}", s(&rt.join("os"))), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt)), format!("-I{}", s(&rt.join("media")))]);
+    let host = root.join("libs/include/host");
+    fl.extend([format!("-I{}", s(&host)), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt))]);
+    // (a tree from before libs' host was C++, an older commit's reference build: ounce check, statecmp)
+    fl.extend(["runtime/os", "runtime/media", "libs/include/host/media"].iter().map(|d| root.join(d)).filter(|d| d.join("hos_sdl.h").is_file() || d.join("os.h").is_file()).map(|d| format!("-I{}", s(&d))));
     fl.extend([format!("-I{}", s(&root.join("libs/include"))), format!("-I{}", s(&root.join("renderer/api"))), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
     // (line tables: a crash report's frames in the runtime and the patches get their file:line, crash.rs)
     fl.extend(["-Wno-everything", "-O2", "-gline-tables-only", "-mcx16", "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types"].map(String::from));
     if cfg!(windows) {
-        // (the POSIX names the host's C calls, as the UCRT spells them: runtime/os/os_crt_windows.h)
-        fl.extend([format!("-I{}", s(&rt.join("os/win"))), "-include".into(), s(&rt.join("os/os_crt_windows.h"))]);
+        // (the POSIX names the host's C calls, as the UCRT spells them: libs/include/host/windows/os_crt_windows.h)
+        fl.extend([format!("-I{}", s(&host.join("windows/win"))), "-include".into(), s(&host.join("windows/os_crt_windows.h"))]);
         fl.extend(["-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"].map(String::from));
     }
     fl.push(format!("-I{}", s(&opus.join("include"))));
@@ -88,8 +91,8 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
 pub fn rt_job(root: &Path, rt64: &Path) -> CJob {
     let mut f = target();
     if cfg!(windows) {
-        let rt = root.join("runtime");
-        f.extend([format!("-I{}", s(&rt.join("os/win"))), "-include".into(), s(&rt.join("os/os_crt_windows.h")), "-D_CRT_SECURE_NO_WARNINGS".into()]);
+        let win = root.join("libs/include/host/windows");
+        f.extend([format!("-I{}", s(&win.join("win"))), "-include".into(), s(&win.join("os_crt_windows.h")), "-D_CRT_SECURE_NO_WARNINGS".into()]);
     }
     f.extend([format!("-I{}", s(rt64)), format!("-I{}", s(&root.join("third_party/a64-kit/rt")))]);
     f.extend(["-Wno-everything", "-fno-strict-aliasing", "-mcx16", "-O1", "-g0", "-mllvm", "-rotation-max-header-size=0", "-ffunction-sections", "-mllvm", "-capture-tracking-max-uses-to-explore=5000"].map(String::from));

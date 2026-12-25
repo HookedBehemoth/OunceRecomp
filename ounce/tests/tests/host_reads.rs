@@ -1,5 +1,5 @@
 //! What the host reads of the guest context, against what it declares (its patch declarations, runtime/patch.h, as
-//! the lifter scans them; the rules in ounce/lift/src/patch.rs): runtime/*.c, runtime/media/*.c and the game's patches
+//! the lifter scans them; the rules in ounce/lift/src/patch.rs): runtime/*.c and the game's patches
 //! compiled to LLVM IR (-O1, no inlining), every load from a context pointer traced through the functions it is passed
 //! to, and every way into guest code followed through the host's calls.
 //!
@@ -370,7 +370,6 @@ fn sources() -> Vec<PathBuf> {
         }
     };
     add(&path("runtime"));
-    add(&path("runtime/media"));
     add(&path("games/oot/patches"));   // (the game scan() reads; another game's files of the same names would race for the .ll)
     out.sort();
     out
@@ -388,7 +387,7 @@ fn host() -> &'static Host {
             .map(|s| s.to_string())
             .collect();
         // (the builder's host include folders, ounce/builder/src/host.rs host_jobs; FFmpeg's and Opus's are left out)
-        let dirs = ["runtime/os", "runtime", "runtime/media", "libs/include", "renderer/api", "third_party"];
+        let dirs = ["libs/include/host", "runtime", "libs/include", "renderer/api", "third_party"];
         flags.extend(dirs.iter().map(|d| inc(d)));
         flags.push(format!("-I{}", rt.display()));
         let srcs = sources();
@@ -606,7 +605,7 @@ fn svc_inputs() {
 #[test]
 fn no_return_address_keys() {
     let pat = re(r"(x\[30\]|\blr\b|->lr)\s*(==|!=)\s*0x8[0-9a-f]{7}|0x8[0-9a-f]{7}(ull|ULL)?\s*(==|!=)\s*(c->x\[30\]|\blr\b)");
-    let mut files: Vec<PathBuf> = sources().into_iter().filter(|p| !p.starts_with(path("runtime/media"))).collect();
+    let mut files: Vec<PathBuf> = sources();
     files.sort();
     for p in files {
         let rel = p.strip_prefix(root()).unwrap().to_string_lossy().replace('\\', "/");

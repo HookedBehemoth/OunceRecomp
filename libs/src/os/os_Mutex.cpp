@@ -84,10 +84,6 @@ bool IsMutexLockedByCurrentThread(const MutexType* pMutex) {
 
 extern "C" {
 
-void os_mutex_lock(void* m) { nn::os::LockMutex(static_cast<nn::os::MutexType*>(m)); }
-
-void os_mutex_unlock(void* m) { nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(m)); }
-
 void nn_os_mutex_init(nn::os::MutexType* mutex, bool recursive, int32_t lock_level) {
     nn::os::InitializeMutex(mutex, recursive, lock_level);
 }

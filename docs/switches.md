@@ -1,13 +1,13 @@
 # Settings
 
 This page explains how the game's settings are given and kept, lists the ones you use most when you test and debug
-the game, and describes the log format. The full list is the table in `renderer/api/settings.h`, and the game prints
+the game, and describes the log format. The full list is the table in `libs/include/ounce/ounce_Settings.h`, and the game prints
 it.
 
 ## How settings are given
 
-Every setting is a typed key in one table (`renderer/api/settings.h`): a bool, an int, a float, an enum (one of named
-choices) or a string, with its default and its range or choices. `runtime/settings.c` is their one reader and writer;
+Every setting is a typed key in one table (`libs/include/ounce/ounce_Settings.h`): a bool, an int, a float, an enum (one of named
+choices) or a string, with its default and its range or choices. `libs/src/host/host_Settings.cpp` is their one reader and writer, which knows none of them;
 the runtime, the renderer and the game patches ask it through `setting_bool`, `setting_int` and their siblings, and
 nothing reads the environment for a setting.
 

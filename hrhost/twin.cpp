@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "../renderer/api/settings.h"
+#include "ounce/ounce_Settings.h"
 #include "hos_guest.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Queue.h"

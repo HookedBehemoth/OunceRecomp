@@ -4,7 +4,7 @@
 #include <cstdio>
 
 #include "os.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "vk_compute.h"
 #include "vk_internal.h"
 #include "vk_shader.h"

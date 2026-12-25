@@ -21,15 +21,15 @@ static char last_log[512];
 /* (single-threaded here: the lock is only checked to be taken and given back in pairs) */
 void os_mutex_lock(os_mutex *m) { (void)m; CHECK(!locked); locked = 1; lock_calls++; }
 void os_mutex_unlock(os_mutex *m) { (void)m; CHECK(locked); locked = 0; }
-static void hos_log(const char *format, ...) {
+void hos_log(const char *format, ...) {
     va_list args;
     va_start(args, format);
     vsnprintf(last_log, sizeof last_log, format, args);
     va_end(args);
     logs++;
 }
-static const char *hos_sdl_error(void) { return "no audio device (test)"; }
-static int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user) {
+const char *hos_sdl_error(void) { return "no audio device (test)"; }
+int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user) {
     CHECK(!locked);
     CHECK((channels == 2 || channels == 6) && freq == 48000 && s16);
     last_channels = channels;

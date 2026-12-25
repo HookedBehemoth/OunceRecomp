@@ -24,6 +24,7 @@ Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn
 | `engine` | `engine` | the boundary's macros, deviations, jobs, resources and their units | |
 | `game` | `game` | the game's own code the renderer depends on: placements, culling lists, the movie renderer | |
 | `fs` | `fs` | file priorities | |
+| `host` | `host` | the PC: threads, locks, clocks, memory, faults, files, modules; an archive of its own (`libhost.a`) that knows nothing of the game or the runtime. `os.h` is its C interface | |
 | `ounce` | `ounce` | our side: logging, diagnostics, the NVN handle and texel layer the renderer reads | |
 
 Where a function goes: in the class whose object it works on (its first argument), in the file of that class or of
@@ -144,6 +145,9 @@ The libraries build with the game (`ounce build`). Their unit tests:
 meson setup build/zoo --native-file renderer/meson/clang.ini
 meson test -C build/zoo --suite libs
 ```
+
+`ounce worktree` has done the setup. Without SDL3 headers in `/usr` it needs `-Dsdl_headers=<folder>`: the folder that
+`ounce tool sdl` prints.
 
 `meson test` builds the library and one test program per library (`libs/tests`), where declared game functions bind to
 fakes. Tests check behaviour, with tolerances for floating-point results; a check against the game's own code is a

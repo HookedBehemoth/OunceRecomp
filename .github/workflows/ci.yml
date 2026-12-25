@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ounce/target/tmp
-          key: test-objects-${{ hashFiles('third_party/sirit/**', 'third_party/eden/**', 'runtime/os/**', 'third_party/SPIRV-Headers/**') }}
+          key: test-objects-${{ hashFiles('third_party/sirit/**', 'third_party/eden/**', 'libs/include/host/**', 'libs/src/host/**', 'third_party/SPIRV-Headers/**') }}
       - name: cargo test
         run: cargo test --locked --manifest-path ounce/Cargo.toml
       - name: sccache

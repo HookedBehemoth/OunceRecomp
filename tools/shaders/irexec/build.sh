@@ -11,7 +11,7 @@ ls "$libs/eden/libdx_eden.a" > /dev/null
 flags=(-std=c++20 -O2 -g0 -fPIC -D_GNU_SOURCE -include algorithm -include cstdio -include cstdlib -include cstring
        -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES
        -I"$root/third_party/eden/compat" -I"$root/third_party/eden" -I"$root/third_party/sirit/include" -I"$root/third_party/sirit/src"
-       -I"$root/runtime/os" -I"$root/third_party/SPIRV-Headers/include" -I"$root/third_party/SPIRV-Headers/include/spirv/unified1")
+       -I"$root/libs/include/host" -I"$root/third_party/SPIRV-Headers/include" -I"$root/third_party/SPIRV-Headers/include/spirv/unified1")
 src=$root/tools/shaders/irexec
 objs=()
 for f in ${IREXEC_SOURCES:-$src/irexec.cpp $src/main.cpp}; do

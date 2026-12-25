@@ -74,20 +74,6 @@ bool TimedWaitConditionVariableImpl(ConditionVariableType* pCond, MutexType* pMu
 
 extern "C" {
 
-int os_cond_wait(void* c, void* m, int64_t timeout_ns) {
-    auto* cv = static_cast<nn::os::ConditionVariableType*>(c);
-    auto* mx = static_cast<nn::os::MutexType*>(m);
-    if (timeout_ns < 0) {
-        nn::os::WaitConditionVariable(cv, mx);
-        return 0;
-    }
-    return nn::os::TimedWaitConditionVariableImpl(cv, mx, timeout_ns) ? 0 : -6;
-}
-
-void os_cond_signal(void* c) { nn::os::SignalConditionVariable(static_cast<nn::os::ConditionVariableType*>(c)); }
-
-void os_cond_broadcast(void* c) { nn::os::BroadcastConditionVariable(static_cast<nn::os::ConditionVariableType*>(c)); }
-
 void nn_os_cond_init(nn::os::ConditionVariableType* cond) { nn::os::InitializeConditionVariable(cond); }
 
 void nn_os_cond_fini(nn::os::ConditionVariableType* cond) { nn::os::FinalizeConditionVariable(cond); }

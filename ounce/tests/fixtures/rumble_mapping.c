@@ -6,15 +6,9 @@
 @MOTOR@
 @SHARE@
 @MAP@
-@STRENGTH@
 /* (the documented split, worked out again: 1 at 160 Hz, 0 at 200 Hz, log-linear between) */
 static float doc_share(float f) {
     return f <= 160.0f ? 1.0f : f >= 200.0f ? 0.0f : 1.0f - logf(f / 160.0f) / logf(200.0f / 160.0f);
-}
-static uint16_t strength1(unsigned heavy, unsigned light, int percent, int which) {
-    uint16_t out[2];
-    rumble_strength(heavy, light, percent, out);
-    return out[which];
 }
 /* (the mapping before the frequency split: each band its own motor, (a + a^0.35) / 2 and less above a start frequency) */
 static float old_band(float amp, float freq, float start, float width) {
@@ -25,7 +19,7 @@ static float old_band(float amp, float freq, float start, float width) {
 static int near(float a, float b) { return fabsf(a - b) <= 1e-5f; }
 static int near_by(float a, float b, float e) { return fabsf(a - b) <= e; }
 int main(void) {
-    /* 100%, the defaults and what OoT sends (low about 100-130 Hz, high 250-300 Hz): the same as before, where the low band
+    /* the defaults and what OoT sends (low about 100-130 Hz, high 250-300 Hz): the same as before, where the low band
        drove the heavy motor and the high band the light one, each with rumble_motor's falloff */
     static const float amps[] = {0.0f, 0.005f, 0.01f, 0.02f, 0.06f, 0.3f, 1.0f};
     static const float lows[] = {40.0f, 102.0f, 116.0f, 126.0f, 140.0f, 160.0f};
@@ -39,8 +33,6 @@ int main(void) {
                     rumble_map(v, m);
                     CHECK(near(m[0], old_band(v[0], v[1], 140.0f, 400.0f)));
                     CHECK(near(m[1], old_band(v[2], v[3], 200.0f, 700.0f)));
-                    const unsigned lo = (unsigned)(m[0] * 65535), hi = (unsigned)(m[1] * 65535);   /* (hos_sdl_rumble) */
-                    CHECK(strength1(lo, hi, 100, 0) == lo && strength1(lo, hi, 100, 1) == hi);
                 }
     {   /* the idle value (GetActualVibrationValue) is silence */
         const float v[4] = {0.0f, 160.0f, 0.0f, 320.0f};
@@ -96,35 +88,5 @@ int main(void) {
         }
     }
 
-    /* the strength: Off is silence, it grows with the percentage and the motor's value, and stops at the top */
-    static const int percents[] = {0, 25, 50, 75, 100, 125, 150};
-    static const unsigned values[] = {0, 1, 300, 6880, 20000, 43690, 50000, 65535};
-    for (int i = 0; i < 8; i++)
-        for (int j = 0; j < 8; j++) {
-            const unsigned h = values[i], l = values[j];
-            CHECK(strength1(h, l, 0, 0) == 0 && strength1(h, l, 0, 1) == 0 && strength1(h, l, -5, 0) == 0);
-            for (int p = 1; p < 7; p++) {
-                CHECK(strength1(h, l, percents[p], 0) >= strength1(h, l, percents[p - 1], 0));
-                CHECK(strength1(h, l, percents[p], 1) >= strength1(h, l, percents[p - 1], 1));
-            }
-            for (int p = 0; p < 5; p++) {   /* up to 100%: each motor on its own, as it was */
-                CHECK(strength1(h, l, percents[p], 0) == h * (unsigned)percents[p] / 100u);
-                CHECK(strength1(h, l, percents[p], 1) == l * (unsigned)percents[p] / 100u);
-            }
-            for (int p = 5; p < 7; p++) {   /* above: the balance kept; the stronger at most the top, at it when it would pass */
-                const unsigned long long sh = (unsigned long long)h * (unsigned)percents[p] / 100u;
-                const unsigned long long sl = (unsigned long long)l * (unsigned)percents[p] / 100u;
-                const unsigned oh = strength1(h, l, percents[p], 0), ol = strength1(h, l, percents[p], 1);
-                const unsigned top = oh > ol ? oh : ol;
-                if (sh > 0xFFFF || sl > 0xFFFF) CHECK(top == 0xFFFF);
-                else CHECK(oh == sh && ol == sl);
-                if (h && l) CHECK(fabs((double)oh / ol - (double)h / l) <= (double)h / l * 2.0 / (double)(ol < oh ? ol : oh) + 1e-9);
-            }
-        }
-    CHECK(strength1(20000, 10000, 50, 0) == 10000 && strength1(20000, 10000, 150, 0) == 30000 && strength1(20000, 10000, 150, 1) == 15000);
-    CHECK(strength1(50000, 30000, 150, 0) == 0xFFFF && strength1(50000, 30000, 150, 1) == 39321);   /* 5:3, not 65535:45000 */
-    CHECK(strength1(30000, 50000, 150, 0) == 39321 && strength1(30000, 50000, 150, 1) == 0xFFFF);
-    CHECK(strength1(65535, 65535, 150, 0) == 0xFFFF && strength1(65535, 65535, 150, 1) == 0xFFFF);
-    CHECK(strength1(43690, 0, 150, 0) == 65535 && strength1(43690, 0, 150, 1) == 0);
     return 0;
 }

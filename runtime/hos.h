@@ -21,7 +21,7 @@ extern "C" {   /* (a64_rt.c is C) */
 }
 #endif
 #include "os.h"
-#include "settings.h"   /* (the settings: renderer/api/settings.h) */
+#include "ounce/ounce_Settings.h"   /* (the settings: libs/include/ounce/ounce_Settings.h) */
 #include <stdarg.h>
 
 /* rt/a64_rt.c: code pointers are host function pointers (docs/lifter-output.md, "Indirect calls and jumps"). What the game
@@ -67,8 +67,6 @@ static inline void *hos_guest_range(uint64_t a, uint64_t n) {
 
 /* ---- logging: trace logs every HLE call that uses HOS_TRACE_CALL */
 extern int hos_trace;
-void hos_log(const char *fmt, ...);
-void hos_log_flush(void);
 long long hos_vi_present_number(void);   /* (nn_vi.c) */
 int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
 /* scenarios and the player's state (runtime/scenario.c). The game's patches report each update of the player
@@ -111,11 +109,12 @@ void hos_bench_recording(int begin);   /* (a command buffer's BeginRecording (1)
 void hos_fatal(Ctx *c, const char *fmt, ...);
 /* (the same without a context: the guest address it reports, an SVC's or a caller's) */
 void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
-/* (hos_process.c) The crash report, one at a time: hos_crash_begin is 1 for the thread that reports, 0 for a crash
-   inside its own report (end at once); a thread that crashes while another reports waits there for the end. Then
-   hos_crash_report writes the CRASH: lines (what, at pc when known, the host and guest stacks, the guest registers) */
-int hos_crash_begin(void);
-void hos_crash_report(const char *what, uintptr_t pc);
+/* (libs/src/ounce/ounce_HostStart.cpp) main's first call: host's log, crash report and errors get what they ask of the
+   runtime: hos_process.c's part of a crash report, hos_hostcall.c's counts */
+void hos_host_start(void);
+void hos_crash_explain(uintptr_t pc);
+void hos_crash_thread(void);
+void hos_hostcall_stats(void);
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present) */
 
 /* ---- guest memory (hos_mem.c) */

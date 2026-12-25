@@ -6,7 +6,7 @@
 #include "nvn_pool_role.h"
 #include "renderer.h"
 #include "rx_nvn.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 
 extern "C" uint64_t nvn_virtual_pool_tail(void);
 

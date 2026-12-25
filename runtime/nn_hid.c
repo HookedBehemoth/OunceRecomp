@@ -24,16 +24,12 @@
    pad } = 0x28 bytes. */
 #include "hos.h"
 #include "game_hooks.h"
-#include "hos_paths.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "hos_keys.h"
-#include "hos_sdl.h"
 #include "vk_api.h"   /* (the controls' names: HOS_SW_*, HOS_PAD_*) */
-#include "hos_motion.h"
 
 enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN };
 #define STATE_SIZE 0x28
@@ -145,7 +141,7 @@ static int mouse_stick(int32_t *rx, int32_t *ry, int pointing) {
     return 1;
 }
 
-/* A bound key is down: Enter held with Alt is no button (Alt+Enter is fullscreen, runtime/media/display_sdl.c). (the check input::alt_enter) */
+/* A bound key is down: Enter held with Alt is no button (Alt+Enter is fullscreen, libs/src/host/media/host_Window.cpp). (the check input::alt_enter) */
 static int kmap_down(int vk, int (*down)(int)) { return down(vk) && !(vk == VK_RETURN && down(VK_MENU)); }
 
 static int game_in_front(void) {
@@ -185,7 +181,6 @@ static int parse_presses(const char *s, int64_t base_ms, int live);
 
 static void parse_script(void) {
     {   /* start SDL's controller thread now: pads are open by the time the game window comes to the front */
-        int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
         uint64_t b = 0;
         int32_t st[4] = {0};
         hos_sdl_pads(&b, st);
@@ -321,7 +316,7 @@ static void stick_max(int32_t stick[4], const int32_t v[4]) {
 }
 
 /* ---- (runtime) the controls: the gamepad input (by position) and the keys that press each Switch button, the pad_<button>
-   and key_<button> settings (renderer/api/settings.h; key codes are Windows', 0 none). Read once, at the first use; what
+   and key_<button> settings (libs/include/ounce/ounce_Settings.h; key codes are Windows', 0 none). Read once, at the first use; what
    is not set keeps its default. Keys only, after the Switch's buttons (HOS_KEY_*): the left stick's and the camera's
    directions. A key can be a mouse button (1 2 4 5 6: left, right, middle, 4, 5), which counts only while the mouse is
    captured ---- */
@@ -401,14 +396,6 @@ void hos_bind(int set, int button, int slot, int code) {
     }
 }
 
-/* A stick axis cut at the dead zone (pad_sdl.c): zone 0 is 7849 (~24%, XInput's own), 1 to 5 5%, 10%, 15%, 20%, 30%.
-   Per axis: the game's own dead zone still follows */
-int32_t hos_stick_axis(int16_t v, int zone) {
-    static const int32_t cut[6] = {7849, 1638, 3277, 4915, 6553, 9830};
-    const int32_t a = v < -32767 ? -32767 : v, t = cut[(unsigned)zone < 6 ? zone : 0];
-    return (a > t || a < -t) ? a : 0;
-}
-
 static void pads_read(uint64_t *buttons, int32_t stick[4]) {
     static int64_t next_read;
     static uint64_t cached_buttons;
@@ -422,8 +409,7 @@ static void pads_read(uint64_t *buttons, int32_t stick[4]) {
     next_read = now + 2000000;
     uint64_t raw = 0;   /* (by position: 1 << HOS_PAD_*) */
     int32_t s[4] = {0};
-    {   /* every controller SDL knows (DualSense, DualShock 4, Switch Pro, ...: media/pad_sdl.c) */
-        int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
+    {   /* every controller SDL knows (DualSense, DualShock 4, Switch Pro, ...: libs/src/host/media/host_Gamepads.cpp) */
         static int was;
         const int n = hos_sdl_pads(&raw, s);
         if (n != was) hos_log("hid: %d controller%s through SDL", n, n == 1 ? "" : "s");
@@ -475,7 +461,7 @@ static void read_input(uint64_t *buttons, int32_t stick[4]) {
     scripted_input(buttons, stick);
     /* A scripted run (a test) takes no input from the player's devices until 5 s after its last press (a variable
        left set in a shell no longer leaves the game without controls), and otherwise the pads count only
-       while the game's window is in front, like the keyboard: the pads are read whatever window is in front (pad_sdl.c), so a test
+       while the game's window is in front, like the keyboard: the pads are read whatever window is in front (host_Gamepads.h), so a test
        run in the background used to follow the player's pad (and pressed things in its own menus). */
     /* (runtime) The player's devices count during a script too (the user plays along in test runs, 2026-11-05):
        the presses add to theirs. input.exclusive: the script alone until 5 s after its last press, as before */
@@ -948,7 +934,7 @@ int hos_input_mouse_camera(int32_t *dx, int32_t *dy) {
     return captured;
 }
 
-/* the window's new size (display_sdl.c, before the game's frame takes it) */
+/* the window's new size (host_Window.h, before the game's frame takes it) */
 void hos_input_rec_resize(int w, int h) {
     os_mutex_lock(&rec_lock);
     rec_open();
@@ -1057,8 +1043,8 @@ HLE(_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util1
 }
 /* SixAxisSensorState, 0x60 bytes: {i64 delta time (ns), i64 sampling number, f32 acceleration[3] (G), angular velocity[3]
    (revolutions a second), angle[3] (revolutions), direction[3][3], u32 attributes (1 connected), pad}. Newest first.
-   (runtime) With Motion controls on and a pad with a gyroscope (runtime/media/pad_sdl.c), the state OoT aims with
-   (runtime/media/hos_motion.h: the full state, as the console and Eden build it); else a pad lying still. */
+   (runtime) With Motion controls on and a pad with a gyroscope (libs/src/host/media/host_Gamepads.cpp), the state OoT aims with
+   (libs/include/host/media/host_Motion.h: the full state, as the console and Eden build it); else a pad lying still. */
 HLE(_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_19SixAxisSensorHandleE) {
     /* (the sampling number goes up once per reading, as the hardware's does: while live it is the readings' own count,
        moved on past the last number handed out; each entry is its own reading, with the time since the one before) */
@@ -1067,7 +1053,6 @@ HLE(_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_19SixAxi
     const uint64_t out = ARG(0);
     const int count = (int)ARG(1) < 1 ? 0 : (int)ARG(1) > HOS_MOTION_HISTORY ? HOS_MOTION_HISTORY : (int)ARG(1);
     static const float at_rest[18] = {0, 0, -1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
-    int hos_sdl_motion_history(HosMotionSample *out, int max);   /* pad_sdl.c */
     HosMotionSample h[HOS_MOTION_HISTORY];
     const int live = motion_input(h, count, count ? hos_sdl_motion_history(h, count) : 0);
     /* (each switch between live and at rest moves the numbers a whole history past the last ones given out, so no entry
@@ -1164,9 +1149,7 @@ static void vibration_send(uint64_t handle, uint64_t value) {
             hos_log("hid: vibration #%lld: handle %08x, low %.2f @ %.0f Hz, high %.2f @ %.0f Hz", n, G32(handle), v[0], v[1], v[2], v[3]);
         if ((++n & 4095) == 0) hos_log("hid: %lld vibration values, strongest %.2f since the last count", n, peak), peak = 0;
     }
-    void hos_sdl_rumble_hd(int side, const float value[4]);   /* pad_sdl.c: the value as it is, for HD rumble */
     hos_sdl_rumble_hd(dev, v);
-    void hos_sdl_rumble(float low, float high);   /* pad_sdl.c */
     hos_sdl_rumble(amp[0][0] > amp[1][0] ? amp[0][0] : amp[1][0], amp[0][1] > amp[1][1] ? amp[0][1] : amp[1][1]);
 }
 static void vibration_value_idle(uint64_t v) {   /* VibrationValue {f32 amp_low, freq_low, amp_high, freq_high} */

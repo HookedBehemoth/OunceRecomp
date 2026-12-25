@@ -12,7 +12,6 @@
    From Skybound's loader (NotRexed/SkyboundTotk a64-kit/hos/mods.c, MIT): its RomFS part. */
 #include "hos.h"
 #include "game_hooks.h"
-#include "hos_paths.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

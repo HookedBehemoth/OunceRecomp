@@ -19,14 +19,6 @@ nn_inc = include_directories('include', '.')
 # (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
 renderer_api_inc = include_directories('../renderer/api', is_system: true)
 
-if host_machine.system() == 'linux'
-  nn_os_platform_sources = files('src/os/os_Futex.linux.cpp')
-elif windows
-  error('Windows OS sync primitives are not implemented in libs/src/os')
-else
-  error('Unsupported host system for libs/src/os: ' + host_machine.system())
-endif
-
 nn_sources = files(
     'src/util/util_Arithmetic.cpp',
     'src/util/util_Matrix.cpp',
@@ -38,7 +30,6 @@ nn_sources = files(
     'src/os/os_Event.cpp',
     'src/os/os_MessageQueue.cpp',
     'src/os/os_Mutex.cpp',
-    'src/os/os_Once.cpp',
     'src/os/os_ReaderWriterLock.cpp',
     'src/os/os_Semaphore.cpp',
     'src/os/os_Tick.cpp',
@@ -506,7 +497,7 @@ nn_sources = files(
     'src/tera/tera_StreamAlloc.cpp',
     'src/tera/tera_StreamLoad.cpp',
     'src/tera/tera_TileUpload.cpp',
-  ) + nn_os_platform_sources + settings_headers
+  ) + settings_headers
 
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
@@ -528,7 +519,7 @@ nn_cov_lib = static_library('nn_cov', nn_sources,
   pic: true,
   build_by_default: false)
 
-ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../runtime/os', '../third_party/a64-kit/rt')
+ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
 ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
   '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']
@@ -537,17 +528,20 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_Diagnostics.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
+    'src/ounce/ounce_HostStart.cpp',
     'src/ounce/ounce_Log.cpp',
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
     'src/ounce/ounce_RxBackend.cpp',
+    'src/ounce/ounce_Settings.cpp',
     'src/ounce/ounce_TextureEvents.cpp',
     'src/ounce/ounce_TexturePlaces.cpp',
     'src/ounce/ounce_TextureStore.cpp',
     'src/ounce/ounce_TransientPool.cpp',
     'src/ounce/ounce_Upscale.cpp',
+    'src/ounce/ounce_Window.cpp',
   ),
   cpp_args: ounce_cpp_args,
   include_directories: ounce_inc,
@@ -556,7 +550,7 @@ ounce_lib = static_library('ounce', files(
   build_by_default: false)
 
 nn_dep = declare_dependency(
-  link_with: [nn_lib, ounce_lib],
+  link_with: [nn_lib, ounce_lib, host_lib],
   sources: settings_headers,
   include_directories: nn_inc)
 
@@ -588,6 +582,21 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
       implicit_include_directories: false,
       build_by_default: false),
     suite: 'libs')
+endforeach
+
+# (host alone, as the game's C and the renderer link it: no part of libs under it)
+foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 'motion': [[]],
+                         'page_watch': [[], ['mprotect'], ['mprotect', '8']], 'settings': [[]]}
+  host_test = executable('libs_test_' + name, 'tests/test_' + name + '.cpp',
+    cpp_args: host_cpp_args,
+    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    dependencies: host_dep,
+    include_directories: [include_directories('tests'), sdl_inc],
+    implicit_include_directories: false,
+    build_by_default: false)
+  foreach mode : modes
+    test('test_' + '_'.join([name] + mode), host_test, args: mode, timeout: 120, suite: 'libs')
+  endforeach
 endforeach
 
 # (the boundary's generator against AAPCS64: the bodies of tests/boundary_fixture.h's GUEST_CALL declarations, written

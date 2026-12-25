@@ -12,7 +12,7 @@
 #include "hos.h"
 #include "ounce/ounce_TextureStore.h"
 #include "rx_nvn.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "vk_list_api.h"
 
 extern "C" volatile int64_t hos_present_count;

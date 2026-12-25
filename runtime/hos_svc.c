@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "os_guest.h"
 
 #define R_OK 0
 #define R_INVALID_ENUM 0xF001   /* svc::ResultInvalidEnumValue */
