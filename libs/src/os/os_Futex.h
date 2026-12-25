@@ -6,8 +6,8 @@
 #include "host/host_Clock.h"
 #include "host/host_Futex.h"
 #include "host/host_Thread.h"
+#include "nn/os/os_WakeHook.h"
 #include "nn/types.h"
-#include "ounce/ounce_LoadHold.h"
 
 /// The wait under nn::os' objects, which have the SDK's layouts: host's, as its own locks take it
 namespace nn::os::detail {
@@ -22,12 +22,12 @@ using host::UnlockWord;
 template <typename... Arguments>
 void FutexWait(Arguments... arguments) {
     host::FutexWait(arguments...);
-    ounce::OnThreadWoken();
+    CallWakeHook();
 }
 template <typename... Arguments>
 void FutexWaitUntil(Arguments... arguments) {
     host::FutexWaitUntil(arguments...);
-    ounce::OnThreadWoken();
+    CallWakeHook();
 }
 
 /// A deadline that does not come

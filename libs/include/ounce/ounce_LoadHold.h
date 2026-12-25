@@ -16,17 +16,10 @@ u64 ReceiveThreadMessage(nn::os::LightMessageQueueType& queue);
 /// error that names it
 void HoldForLoads();
 
-namespace detail {
-extern bool g_AreLoadersRunMidFrame;   // (atomic: read and written with __atomic)
-void WaitForMidFrameLoaders();
-}  // namespace detail
-
-/// A thread has woken from a wait of nn::os. While the loaders run in the middle of a frame, a thread of the logic goes
-/// on only when they are done: it was woken by the first load that it waited for, and would see as much of the others'
-/// as they got done meanwhile
-inline void OnThreadWoken() {
-    if (__atomic_load_n(&detail::g_AreLoadersRunMidFrame, __ATOMIC_ACQUIRE)) detail::WaitForMidFrameLoaders();
-}
+/// A thread has woken from a sleep of its own, a look at what it waits for next. While the loaders run in the middle of a
+/// frame, a thread of the logic goes on only when they are done: it was woken by the first load that it waited for, and
+/// would see as much of the others' as they got done meanwhile. nn::os' waits call it then (SetWakeHook)
+void OnThreadWoken();
 
 /// The main thread waits for the present, the GPU or the display, as long as it lives: that wait ends without a load, so
 /// it does not count as logic that waits for one

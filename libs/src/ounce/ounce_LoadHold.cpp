@@ -8,6 +8,7 @@
 #include "hos.h"
 #include "host/host_Mutex.h"
 #include "host/host_Thread.h"
+#include "nn/os/os_WakeHook.h"
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_Settings.h"
 #include "vk_api.h"
@@ -61,6 +62,7 @@ Slot s_Slots[kMaxThreads];
 std::atomic<u32> s_Rounds{0};        // the rounds left this frame
 std::atomic<u32> s_Look{0};          // counts the looks (WaitForLook)
 std::atomic<bool> s_IsGateOpen{true};   // the loaders may take messages: until the first frame's end, then as below
+std::atomic<bool> s_AreLoadersRunMidFrame{false};   // the watch opened it (OnThreadWoken)
 host::Mutex s_GateMutex;             // who opens it: the held frame, or the watch
 
 // The calling thread's slot, given back when the thread ends
@@ -251,20 +253,20 @@ void WaitShaderJobs() {
         if (looks < kLogicAsleepLooks) continue;
         looks = 0;
         s_GateMutex.Lock();
-        __atomic_store_n(&detail::g_AreLoadersRunMidFrame, true, __ATOMIC_SEQ_CST);
+        s_AreLoadersRunMidFrame = true;
+        nn::os::SetWakeHook(OnThreadWoken);
         RunLoaders();
-        __atomic_store_n(&detail::g_AreLoadersRunMidFrame, false, __ATOMIC_SEQ_CST);
+        nn::os::SetWakeHook(nullptr);
+        s_AreLoadersRunMidFrame = false;
         s_GateMutex.Unlock();
     }
 }
 
 }  // namespace
 
-constinit bool detail::g_AreLoadersRunMidFrame = false;
-
-void detail::WaitForMidFrameLoaders() {
+void OnThreadWoken() {
     if (t_Owner.pSlot == nullptr || t_Owner.pSlot->role != Role::Logic) return;
-    while (__atomic_load_n(&g_AreLoadersRunMidFrame, __ATOMIC_ACQUIRE)) hos_sleep_ns(kNapNs);
+    while (s_AreLoadersRunMidFrame) hos_sleep_ns(kNapNs);
 }
 
 u64 ReceiveThreadMessage(nn::os::LightMessageQueueType& queue) {

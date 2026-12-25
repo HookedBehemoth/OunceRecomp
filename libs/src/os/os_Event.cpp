@@ -88,6 +88,10 @@ bool WaitLogged(FutexEvent* e, s64 timeoutNs, const char* pKind) {
 
 }  // namespace
 
+constinit WakeHook detail::g_pWakeHook = nullptr;
+
+void SetWakeHook(WakeHook hook) { __atomic_store_n(&detail::g_pWakeHook, hook, __ATOMIC_SEQ_CST); }
+
 bool detail::IsSignaled(const EventType& event) {
     return reinterpret_cast<const FutexEvent*>(event.storage)->isSignaled.load(std::memory_order_acquire);
 }
