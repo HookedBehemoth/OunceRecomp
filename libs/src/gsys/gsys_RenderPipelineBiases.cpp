@@ -50,12 +50,12 @@ void RenderPipeline::UpdateViewBias(RmViewRecord& view) {
     SetFlag(view.vfxFlags, VfxDrawView::Flag_VfxEnabledB, NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::VfxB));
     SetFlag(view.vfxFlags, VfxDrawView::Flag_IncludeLastGroup, NN_UTIL_HAS_ANY(jobFlags3b15, PipelineFlag3b15::LastVfxGroup));
     SetFlag(view.flags, RmViewRecord::Flag_NoJobs, !NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::ViewJobs));
-    SetFlag(view.flags, RmViewRecord::Flag_NoQueueBuildA, !NN_UTIL_HAS_ANY(queueBuildFlags, QueueBuildFlag::ViewTests));
+    SetFlag(view.flags, RmViewRecord::Flag_NoViewTests, !NN_UTIL_HAS_ANY(queueBuildFlags, QueueBuildFlag::ViewTests));
     SetFlag(view.flags, RmViewRecord::Flag_Unk3, NN_UTIL_HAS_ANY(view.pCameraHolder->layer3DFlags, agl::lyr::Layer3DFlag::Unk4));
     SetFlag(view.flags, RmViewRecord::Flag_Unk4, NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::Unk2));
-    SetFlag(view.flags, RmViewRecord::Flag_Option6a0, (pOptions->zPrePassOcclusionQuery & 1) != 0);
-    SetFlag(view.flags, RmViewRecord::Flag_Option6c0, (pOptions->samplesPassedQuery & 1) != 0);
-    SetFlag(view.flags, RmViewRecord::Flag_Unk8, (pOptions->forwardSoftEdgeForceBlend & 1) != 0);
+    SetFlag(view.flags, RmViewRecord::Flag_ZPrePassOcclusionQuery, (pOptions->zPrePassOcclusionQuery & 1) != 0);
+    SetFlag(view.flags, RmViewRecord::Flag_SamplesPassedQuery, (pOptions->samplesPassedQuery & 1) != 0);
+    SetFlag(view.flags, RmViewRecord::Flag_ForwardSoftEdgeForceBlend, (pOptions->forwardSoftEdgeForceBlend & 1) != 0);
     if (pSnapshot != nullptr && pOptions->snapShot == 1) {
         SetCameraView(view, 4, pSnapshot->view, pSnapshot->projection, pSnapshot->view, GetCameraViewUserData());
     }

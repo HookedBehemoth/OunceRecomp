@@ -262,7 +262,7 @@ struct UnusedList {
 /// Whether the GPU has used a texture's memory since it was given out
 struct UseRecord {
     u64 value = 0;
-    u64 unk08 = 0;
+    u64 timestamp = 0;
     u8 unk10[0x10] = {};
 };
 static_assert(sizeof(UseRecord) == 0x20);
@@ -372,7 +372,7 @@ enum class ManagerFlag : u8 {
 NN_UTIL_ENUM_FLAGS(ManagerFlag)
 
 struct RenderManager {
-    static constexpr u32 OptionFlag_DepthUnk10 = 1u << 10;
+    static constexpr u32 OptionFlag_AdaptiveZcull = 1u << 10;
     static constexpr u8 BarrierFlag_ReadBuilderFlags = 1u << 0;
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 

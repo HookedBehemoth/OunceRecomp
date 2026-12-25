@@ -369,7 +369,7 @@ struct JobDraw {
 JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, const RenderQueue& queue) {
     const PassWord word = ctx.passWord;
     JobDraw draw;
-    if ((pass.flags & RmViewRecord::Flag_NoQueueBuildA) == 0) {
+    if ((pass.flags & RmViewRecord::Flag_NoViewTests) == 0) {
         draw.drawFlags = SubmeshPathFlag::kOccluder;
         if (!NN_UTIL_HAS_ANY(word, PassWord::OccluderOnly)) draw.drawFlags |= SubmeshPathFlag::kPerSubmesh;
         if (static_cast<s32>(ctx.viewIndex) == pass.mainViewIndex) draw.drawFlags |= SubmeshPathFlag::kViewList;
@@ -389,7 +389,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
     if (NN_UTIL_HAS_ANY(word, PassWord::Unk33)) draw.mask |= JobMask::kPassBit33;
 
     JobContextFlag selected = JobContextFlag::None;
-    if ((pass.flags & RmViewRecord::Flag_Option6a0) != 0) {
+    if ((pass.flags & RmViewRecord::Flag_ZPrePassOcclusionQuery) != 0) {
         if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel40)) {
             draw.mask |= JobMask::kSel40;
             selected |= JobContextFlag::CountFirst;
@@ -399,7 +399,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
             selected |= JobContextFlag::QueryCondition;
         }
     }
-    if ((pass.flags & RmViewRecord::Flag_Option6c0) != 0 && NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel80)) {
+    if ((pass.flags & RmViewRecord::Flag_SamplesPassedQuery) != 0 && NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel80)) {
         draw.mask |= JobMask::kSel80;
         selected |= JobContextFlag::CountSecond;
     }

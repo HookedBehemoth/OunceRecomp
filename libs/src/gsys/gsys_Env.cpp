@@ -985,7 +985,7 @@ void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
 /// directions times the caustics clock over its cycles (the scene can override the direction and cycle)
 void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 waterFogOffsetOn) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
-    pItem->unk300 = pScene->pWaterVolumes->unk29c;
+    pItem->unk300 = pScene->pWaterVolumes->mainSurfaceHeight;
     pItem->waterFogOffsetOn = waterFogOffsetOn;
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
     pItem->volumeFogWords[0] = pFog->startDistance;

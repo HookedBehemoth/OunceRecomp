@@ -210,7 +210,7 @@ void WaterVolumeObject::UpdateFalls(f32 step, RmShadowBoxList& boxes) {
         Item& item = *actorItems[i];
         constexpr WaterVolumeItemFlag kBody = WaterVolumeItemFlag::Found | WaterVolumeItemFlag::HasBody;
         if ((item.flags & (kBody | WaterVolumeItemFlag::FromModel)) != kBody) continue;
-        if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::MainVolume)) unk29c = GetSurface(item.world);
+        if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::MainVolume)) mainSurfaceHeight = GetSurface(item.world);
         if (step > 0.0f) {
             const f32 y = item.world.m[1][3];
             if (static_cast<f64>(item.height) + kMinFall > static_cast<f64>(y)) {

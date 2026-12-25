@@ -1654,10 +1654,10 @@ struct RmViewRecord {
     static constexpr u16 Flag_Unk2 = 1u << 2;                      // the debug readback's Flag_Unk11
     static constexpr u16 Flag_Unk3 = 1u << 3;                      // the holder's Flag8e9_Unk4
     static constexpr u16 Flag_Unk4 = 1u << 4;
-    static constexpr u16 Flag_NoQueueBuildA = 1u << 5;
-    static constexpr u16 Flag_Option6a0 = 1u << 6;
-    static constexpr u16 Flag_Option6c0 = 1u << 7;
-    static constexpr u16 Flag_Unk8 = 1u << 8;
+    static constexpr u16 Flag_NoViewTests = 1u << 5;
+    static constexpr u16 Flag_ZPrePassOcclusionQuery = 1u << 6;
+    static constexpr u16 Flag_SamplesPassedQuery = 1u << 7;
+    static constexpr u16 Flag_ForwardSoftEdgeForceBlend = 1u << 8;
     static constexpr u32 Flag54d8_Reflection = 1u << 14;        // the reflection passes
     static constexpr u16 Flag54dc_FrameMask = 7u;              // cleared at the frame's start
     static constexpr u16 Flag54dc_Started = 1u << 1;           // set there

@@ -300,7 +300,7 @@ struct WaterVolumeObject {
     WaterVolumeObjectFlag flags = WaterVolumeObjectFlag::None;  // +0x290
     u8 reserved294[4] = {};
     f32 rayStart = 0.0f;                         // +0x298: above a volume's actor
-    f32 unk29c = 0.0f;                           // +0x29c (env 0x4f0): the main volume's surface
+    f32 mainSurfaceHeight = 0.0f;                // +0x29c (env 0x4f0): the main volume's surface
 
     WaterVolumeViewList& GetViewList(u32 view) const { return pViewLists[view < viewCount ? view : 0u]; }
     /// The volumes, drawn into a picture of a quarter of the size (pass_closest_surface)
@@ -334,7 +334,7 @@ static_assert(NN_OFFSETOF(WaterVolumeObject, rayStart) == 0x298);
 static_assert(NN_OFFSETOF(WaterVolumeObject, pViewLists) == 0x010);
 static_assert(NN_OFFSETOF(WaterVolumeObject, itemCount) == 0x0b8);
 static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
-static_assert(NN_OFFSETOF(WaterVolumeObject, unk29c) == 0x29c);
+static_assert(NN_OFFSETOF(WaterVolumeObject, mainSurfaceHeight) == 0x29c);
 
 /// The item's calls when it is taken and freed (its vtable's +0x10, +0x18): empty
 void FreeWaterVolumeItem(WaterVolumeItem& item);
@@ -520,10 +520,10 @@ struct WaterSurfaceBlock {
     f32 heightDiff = 0.0f;             // +0x28
     f32 unk2c = 0.0f;                  // +0x2c: 1
     f32 normalHeight = 0.0f;           // +0x30: times 8
-    u32 unk34 = 0;                     // +0x34
+    u32 reserved34 = 0;                // +0x34
     f32 waterDepth = 0.0f;             // +0x38
     f32 scale = 0.0f;                  // +0x3c
-    nn::util::Float4 unk40{};          // +0x40
+    nn::util::Float4 reserved40{};     // +0x40
     nn::util::Float4 heightMap[2] = {};  // +0x50
     nn::util::Float3 centre{};         // +0x70
     u32 unk7c = 0;                     // +0x7c: not written by the engine

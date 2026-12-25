@@ -107,7 +107,7 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
     if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
     record.value = 1;
-    record.unk08 = 0;
+    record.timestamp = 0;
     if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
 }
 
@@ -271,7 +271,7 @@ nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape) {
     if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::ZcullSupportStencil)) flags = flags | TextureFlags::ZcullSupportStencil;
     const bool isDepth = shape.nvnFormat - nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth16) < kDepthFormatCount;
     if (isDepth || NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Compressible)) flags = flags | TextureFlags::Compressible;
-    if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_DepthUnk10) != 0) flags = flags | TextureFlags::AdaptiveZcull;
+    if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_AdaptiveZcull) != 0) flags = flags | TextureFlags::AdaptiveZcull;
     desc.flags = flags;
     return desc;
 }
