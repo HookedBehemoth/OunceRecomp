@@ -67,12 +67,12 @@ is_engine_object	gsys	2
 patch_at	patches	118
 patch_at_site	patches	65
 patch_func	patches	22
-replace	agl	371
+replace	agl	372
 replace	engine	105
 replace	font	2
 replace	g3d	5
 replace	game	14
-replace	gfx	46
+replace	gfx	47
 replace	gsys	279
 replace	hrhost	4
 replace	mem	5
