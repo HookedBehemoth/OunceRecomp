@@ -26,13 +26,19 @@ struct UniformRing {
     u32 blockCount = 0;            // +0x48
     u32 reserved4c = 0;
     Block* pBlocks = nullptr;      // +0x50
-    u32 lastPlaces[4] = {};        // +0x58: the last block and the last byte, twice (set with the memory; no reader known)
+    /// Where a frame's pieces ended (the original keeps them and reads them nowhere)
+    struct FrameEnd {
+        u32 block = 0;
+        u32 byte = 0;
+    };
+    FrameEnd frameEnds[2];         // +0x58: by frameBank
     u32 blockCursor = 0;           // +0x68
     u32 offset = 0;                // +0x6c: where the next piece begins
     s32 allocationCount = 0;       // +0x70
     s32 allocatedSize = 0;         // +0x74: with what is left at the ring's end
-    u64 reserved78 = 0;
-    u8 reserved80 = 0;
+    s32 peakAllocationCount = 0;   // +0x78: the most of a frame
+    s32 peakAllocatedSize = 0;     // +0x7c
+    u8 frameBank = 0;              // +0x80: turned each frame (f_8066ff60)
 
 private:
     struct Piece {
@@ -46,6 +52,9 @@ private:
 static_assert(NN_OFFSETOF(UniformRing, memory) == 0x08);
 static_assert(NN_OFFSETOF(UniformRing, blockCount) == 0x48);
 static_assert(NN_OFFSETOF(UniformRing, offset) == 0x6c);
+static_assert(NN_OFFSETOF(UniformRing, frameEnds) == 0x58);
+static_assert(NN_OFFSETOF(UniformRing, peakAllocationCount) == 0x78);
+static_assert(NN_OFFSETOF(UniformRing, frameBank) == 0x80);
 static_assert(sizeof(UniformRing) == 0x88);
 
 /// The game's

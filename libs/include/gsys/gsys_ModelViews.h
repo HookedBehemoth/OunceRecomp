@@ -203,7 +203,7 @@ struct QueryRing {
     u32 index = 0;              // +0x10
     u32 status = 0;             // +0x14
     u32 allocationCount = 0;    // +0x18
-    u32 reserved1c = 0;
+    u32 peakAllocationCount = 0;   // +0x1c: the most of a frame (f_80670180)
 };
 static_assert(sizeof(QueryRing) == 0x20);
 
@@ -212,9 +212,9 @@ struct QueryPool {
     u32 capacity = 0;               // +0x08
     u32 frameCursor[3] = {};        // +0x0c
     u32 cursor = 0;                 // +0x18
-    u32 reserved1c = 0;             // +0x1c
+    u32 reserved1c = 0;             // +0x1c (cleared when made; no reader in the game)
     u32 allocatedSlots = 0;         // +0x20
-    u32 reserved24 = 0;             // +0x24
+    u32 peakAllocatedSlots = 0;     // +0x24: the most of a frame (f_80670180)
     agl::GPUMemBlockBase reportMemory;  // +0x28: the reports' GPU memory (I: a block; its +0x08 / +0x10 are read)
     u32 flagCapacity = 0;           // +0x68
     u32 reserved6c = 0;             // +0x6c
@@ -227,7 +227,7 @@ struct QueryPool {
     u32 blockIndex = 0;             // +0xe8
     u32 status = 0;                 // +0xec
     u32 allocationCount = 0;        // +0xf0
-    u32 reservedf4 = 0;             // +0xf4
+    u32 peakAllocationCount = 0;    // +0xf4
     sead::Buffer<agl::BoxQuery> boxes{};            // +0xf8
     sead::Buffer<agl::SphereQuery> spheres{};       // +0x108
     sead::Buffer<agl::CylinderQuery> cylinders{};   // +0x118

@@ -45,10 +45,17 @@ static_assert(sizeof(DynamicTextureDesc) == 0x38);
 
 namespace agl {
 
+/// FrameCounter::flags
+enum class FrameCounterFlag : u32 {
+    None = 0,
+    Advances = 1u << 0,   // each frame counts (f_8066ff60)
+};
+NN_UTIL_ENUM_FLAGS(FrameCounterFlag)
+
 /// The engine's count of frames
 struct FrameCounter {
     const void* pVirtuals = nullptr;   // +0x00: the image's
-    u32 reserved08 = 0;      // (1 when made)
+    FrameCounterFlag flags = FrameCounterFlag::None;   // +0x08
     u32 frame = 0;           // +0x0c
     s32 eventValues = 0;     // +0x10: the GPU events' values given out (GpuEventManager::TakeValue)
 };

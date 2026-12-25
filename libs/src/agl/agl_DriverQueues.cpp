@@ -137,7 +137,7 @@ void DriverQueues::Construct() {
     recordBank = 0;
     submitBank = 0;
     nn::os::InitializeMutex(&submitMutex, true, 0);
-    reserved2a8 = 0;
+    nextSyncEvent = 0;
     syncEventCount = 0;
     pSyncEvents = nullptr;
     syncEventMemory.Construct(s_ListMemoryVirtuals, nullptr);
@@ -152,7 +152,7 @@ void DriverQueues::Reset(bool resetDLBuffer) {
         slot.listCount = 0;
     }
     if (pRecorder != nullptr) pRecorder->Reset(resetDLBuffer);
-    reserved2a8 = 0;
+    nextSyncEvent = 0;
 }
 
 void DriverQueues::Destruct() {

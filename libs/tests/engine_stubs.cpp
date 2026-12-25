@@ -121,9 +121,9 @@ FrameCounter* s_pFrameCounter = &s_StubFrameCounter;
 DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
-LayerProfiler* const s_pLayerProfiler = nullptr;
+LayerProfiler* s_pLayerProfiler = nullptr;
 LayerRenderer* const s_pLayerRenderer = nullptr;
-LayerSystem* const s_pLayerSystem = nullptr;
+LayerSystem* s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};
 RenderManager* s_pRenderManager = &s_StubRenderManager;
@@ -161,7 +161,7 @@ const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;
 VfxManager* const s_pVfxManager = nullptr;
 ProbeManager* const s_pProbeManager = nullptr;
-PictureSettings* const s_pPictureSettings = nullptr;
+PictureSettings* s_pPictureSettings = nullptr;
 SystemTask* const s_pSystemTask = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0

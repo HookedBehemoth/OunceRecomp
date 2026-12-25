@@ -121,9 +121,9 @@ struct ListRecorder {
     void* pReserved0a8[2] = {};          // +0x0a8: (freed as one byte each at its end; nothing sets them)
     u32 nextList = 0;                    // +0x0b8
     u8 reserved0bc[4] = {};
-    u32 reserved0c0 = 0;                 // (a list of workers' lists on the console)
+    u32 workerMemoryCount = 0;           // +0x0c0: (the workers' command memory on the console)
     u8 reserved0c4[4] = {};
-    void* pReserved0c8 = nullptr;
+    void* pWorkerMemories = nullptr;     // +0x0c8: (of 0x28 bytes each)
     u32 listCount = 0;                   // +0x0d0: an index at or past it takes list 0
     u8 reserved0d4[4] = {};
     LayerList* pLists = nullptr;         // +0x0d8
@@ -131,7 +131,7 @@ struct ListRecorder {
     u8 bank = 0;                         // +0x0e1: this frame's
     u8 reserved0e2[4] = {};
     u16 lastListCount = 0;               // +0x0e6: the last frame's lists
-    u8 reserved0e8 = 0;                  // (1 when made)
+    u8 usesWorkerMemory = 0;             // +0x0e8: a list takes its worker's memory (layer_list_record_b)
     Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea: of a bank
     u8 reserved0ec[0x140 - 0xec] = {};   // (the engine's counts of the lists and of their memory; nothing reads them)

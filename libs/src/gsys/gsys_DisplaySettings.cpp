@@ -1,5 +1,6 @@
 // The display's size and the 3D's scale
 #include "gsys/gsys_DisplaySettings.h"
+#include "gsys/gsys_SystemTask.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
@@ -15,6 +16,11 @@
 #include "sead/sead_Framework.h"
 
 namespace gsys {
+
+__attribute__((weak)) extern const unsigned char s_DisplaySettingsVirtuals[];
+// Its listeners' delegates' tables
+__attribute__((weak)) extern const unsigned char s_FrameSizeListenerVirtuals[];
+__attribute__((weak)) extern const unsigned char s_ModeListenerVirtuals[];
 
 namespace {
 
@@ -54,12 +60,12 @@ struct DisplayTarget {
     u8 option = 0;               // +0x233: bit 0
     u8 option2 = 0;              // +0x234
     u8 option3 = 0;              // +0x235
-    u16 unk236 = 0;              // +0x236
+    u16 maxNits = 0;              // +0x236
     u16 limitedValue = 0;        // +0x238
-    u16 unk23a = 0;              // +0x23a
+    u16 paperWhite = 0;              // +0x23a
     u16 valueA = 0;              // +0x23c
     u16 valueB = 0;              // +0x23e
-    f32 unk240 = 0.0f;           // +0x240
+    f32 paperWhiteScale = 0.0f;           // +0x240
     u32 unk244 = 0;              // +0x244
 };
 static_assert(NN_OFFSETOF(DisplayTarget, option) == 0x233);
@@ -116,6 +122,70 @@ void DisplaySettings::SetFrameSize() {
     Notify(frameSizeListener, this);
 }
 
+void KindedDisplaySize::Set(const DisplaySize& size) {
+    width = size.width;
+    height = size.height;
+    kind = GetSizeKind(size);
+}
+
+// gsys_display_settings_construct
+void DisplaySettings::Construct() {
+    constexpr DisplaySize kDefault = {1920, 1080};
+    constexpr u16 kValueMax = 1400;
+    pVirtuals = s_DisplaySettingsVirtuals;
+    state = DisplaySettingsState::None;
+    flags = DisplaySettingsSelect::None;
+    auto* const pFrameSizes = reinterpret_cast<KindedDisplaySize*>(&frameSize);
+    for (s32 i = 0; i < DisplaySettings::DisplayCount; ++i) pFrameSizes[i].Set(kDefault);
+    for (s32 profileIndex = 0; profileIndex < static_cast<s32>(std::size(profiles)); ++profileIndex) {
+        Profile& made = profiles[profileIndex];
+        made.outputs[0].flags = DisplayOutputFlag::None;
+        for (s32 i = 0; i < static_cast<s32>(std::size(made.outputs)); ++i) {
+            for (s32 j = 0; j < DisplaySettings::DisplayCount; ++j) GetSizes(profileIndex, i)[j].Set(kDefault);
+        }
+        for (Scale& modeScale : made.scales) modeScale = {1.0f, 1.0f};
+        made.paperWhiteScale = 1.0f;
+        made.valueScale = 1.0f;
+        made.valueMax = kValueMax;
+    }
+    reserved500 = {};
+    cropSize = {};
+    for (u8& byte : reserved510) byte = 0;
+    requestedSize = {};
+    firstScale = {1.0f, 1.0f};
+    scale = {1.0f, 1.0f};
+    secondScale = {1.0f, 1.0f};
+    maxNits = 0;
+    paperWhite = 0;
+    valueA = 0;
+    valueB = 0;
+    ownValueA = 0;
+    ownValueB = 0;
+    limitedValue = 0;
+    firstProfile = 0;
+    profile = 0;
+    secondProfile = 0;
+    firstMode = 0;
+    mode = 0;
+    secondMode = 0;
+    firstOutput = 0;
+    output = 0;
+    secondOutput = 0;
+    frameSizeListener = {s_FrameSizeListenerVirtuals, this, engine::addresses.pVfxNothingB, 0};
+    modeListener = {s_ModeListenerVirtuals, this, engine::addresses.pVfxNothingA, 0};
+    reserved590 = 0;
+    reserved598 = 1.0f;
+    reserved59c = 0x15;
+    reserved5a0 = 1.0f;
+    unk5a4 = 0;
+}
+
+namespace detail {
+
+void ConstructDisplaySettings(DisplaySettings* pSettings) { pSettings->Construct(); }
+
+}  // namespace detail
+
 void DisplaySettings::UpdateTarget(void* pTarget) {
     constexpr u16 kDefaultValueA = 1400;
     constexpr u16 kDefaultValueB = 400;
@@ -126,8 +196,8 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
     const DisplayOutputFlag outputFlags = current.outputs[0].flags;
     const u32 isUnk0 = nn::util::ToUnderlying(outputFlags & DisplayOutputFlag::Unk0);
 
-    unk538 = target.unk236;
-    unk53a = target.unk23a;
+    maxNits = target.maxNits;
+    paperWhite = target.paperWhite;
     valueA = target.valueA;
     valueB = target.valueB;
     const u8 option2 = static_cast<u8>(nn::util::ToUnderlying(state) >> StateBit_TargetOption2 & 1);
@@ -139,7 +209,7 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
     target.limitedValue = limitedValue;
     if (target.isOption3Set == 1) target.option3 = static_cast<u8>(nn::util::ToUnderlying(outputFlags) >> 1 & 1);
     target.unk244 = isUnk0 ^ 1;
-    target.unk240 = current.unk1fc;
+    target.paperWhiteScale = current.paperWhiteScale;
 
     if (NN_UTIL_HAS_ANY(state, DisplaySettingsState::OwnValues)) {
         valueA = ownValueA;

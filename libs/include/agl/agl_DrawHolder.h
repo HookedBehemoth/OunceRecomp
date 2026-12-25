@@ -131,7 +131,7 @@ static_assert(NN_OFFSETOF(PrimaryQueue, isRecording) == 0x2a8 - 0x30);
 /// What comes before the primary queue in the device
 /// The draw context's lock (the device's +0x28, made by gfx_device_setup: 0x28 bytes, f_80d33660)
 struct DrawContextLock {
-    u32 reserved00 = 0;
+    u32 reserved00 = 0;        // (cleared when made; no reader in the game)
     u8 reserved04[4] = {};
     nn::os::MutexType mutex;   // +0x08: recursive
 };
@@ -333,7 +333,7 @@ enum class ManagerClearFlag : u8 {
     None = 0,
     ShareSamplers = 1u << 0,   // equal samplers share an id
     AtUse = 1u << 5,           // textures are cleared at their first use
-    Made = 0x61,               // (as the manager is made: with bit 6, whose meaning is unknown)
+    Made = 0x61,               // (as the manager is made: bit 6 too, which nothing in the game reads)
 };
 NN_UTIL_ENUM_FLAGS(ManagerClearFlag)
 
@@ -345,7 +345,7 @@ enum class ManagerUseFlag : u8 {
     Conditional = 1u << 4,    // cleared only when the GPU finds the record not used
     EnableEach = 1u << 5,     // rendering goes on after each clear, else after the last
     ReportFirst = 1u << 6,    // the use is recorded before the clear, else after
-    Made = 0x1e,              // (as the manager is made: with bit 3, whose meaning is unknown)
+    Made = 0x1e,              // (as the manager is made: bit 3 too, which nothing in the game reads)
 };
 NN_UTIL_ENUM_FLAGS(ManagerUseFlag)
 
@@ -354,21 +354,29 @@ enum class ManagerMemoryFlag : u8 {
     None = 0,
     WholeBarrier = 1u << 2,            // the frame's first barrier (ManagerFlag::StartBarrier) takes bit 8 too
     CompressibleCpuCached = 1u << 5,   // the CPU's caches hold a compressible pool's memory, else the CPU does not see it
-    Made = 1u << 3,                    // (as the manager is made; its meaning is unknown)
+    Made = 1u << 3,                    // (as the manager is made; nothing in the game reads the bit)
 };
 NN_UTIL_ENUM_FLAGS(ManagerMemoryFlag)
+
+/// RenderManager::optionFlags
+enum class ManagerOptionFlag : u32 {
+    None = 0,
+    Made = 1u << 7,            // (as the manager is made; nothing in the game reads the bit)
+    AdaptiveZcull = 1u << 10,  // depth textures get NVN's adaptive Zcull
+};
+NN_UTIL_ENUM_FLAGS(ManagerOptionFlag)
 
 /// RenderManager::flags
 enum class ManagerFlag : u8 {
     None = 0,
     StartBarrier = 1u << 1,         // the frame starts with a barrier
     ConservativeRaster = 1u << 4,
-    Made = 0x1c,                    // (as the manager is made: with bits 2 and 3; bit 2 gives the device its draw lock callback)
+    Made = 0x1c,                    // (as the manager is made: bits 2 and 3 too, which nothing reads after the constructor)
 };
 NN_UTIL_ENUM_FLAGS(ManagerFlag)
 
 struct RenderManager {
-    static constexpr u32 OptionFlag_AdaptiveZcull = 1u << 10;
+    static constexpr u8 BarrierFlags_Made = 1u << 3;     // (nothing in the game reads the bit)
     static constexpr u8 BarrierFlag_ReadBuilderFlags = 1u << 0;
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
@@ -414,12 +422,12 @@ struct RenderManager {
     u32 textureCursor = 0;        // +0xa64: where the next search for a free one begins
     s32 registeredCount = 0;      // +0xa68
     u8 reserveda6c[4] = {};
-    sead::FixedSafeString<0x40> reserveda70;   // ("Default")
+    sead::FixedSafeString<0x40> reserveda70;   // ("Default" when made; no reader in the game)
     char* pLogFilter = nullptr;   // +0xac0: the name texture_objects_log looks for in the textures' names (a buffer)
     s32 logFilterSize = 0;        // +0xac8: its buffer's size
     char logFilterText[0x100] = {};   // +0xacc: that buffer ("untitiled", as the engine has it)
     u8 reservedbcc[4] = {};
-    s32 reservedbd0 = 0;          // (-1 when made)
+    s32 reservedbd0 = 0;          // (-1 when made; no reader in the game)
     u8 reservedbd4[4] = {};
     nn::os::MutexType samplerMutex;   // +0xbd8: for the samplers
     RegisteredSamplerArray samplers;   // +0xbf8
@@ -428,20 +436,23 @@ struct RenderManager {
     u16 samplerCursor = 0;        // +0xc1a: the last one taken
     s16 usedSamplerCount = 0;     // +0xc1c
     u8 reservedc1e[2] = {};
-    nn::os::MutexType reservedMutexes[2];   // +0xc20
-    sead::ListImpl reservedLists[2];        // +0xc60
-    u32 reservedc90 = 0;
+    nn::os::MutexType reservedc20;          // (made and destroyed; nothing in the game locks it)
+    nn::os::MutexType deletedMutex;         // +0xc40: for the lists of deleted objects
+    sead::ListImpl deletedObjects[2];       // +0xc60: what is destroyed when the frames have turned back to its list (f_805572e0)
+    u32 peakDeletedCount = 0;               // +0xc90: the most of a turn
     ManagerClearFlag clearFlags = ManagerClearFlag::None;            // +0xc94
     ManagerMemoryFlag memoryFlags = ManagerMemoryFlag::None;         // +0xc95
     ManagerUseFlag useFlags = ManagerUseFlag::None;                  // +0xc96
     ManagerFlag flags = ManagerFlag::None;                           // +0xc97
-    s32 reservedc98 = 0;          // (-1 when made)
+    s32 reservedc98 = 0;          // (-1 when made; f_80672260 reads it for the pipelines' flags3b18 bit 9 only, which nothing in the game tests)
     UseReport useReport = UseReport::None;   // +0xc9c
-    u8 reservedc9d[3] = {};
+    u8 deletedList = 0;           // +0xc9d: the list this frame's go to
+    u8 otherDeletedList = 0;      // +0xc9e
+    u8 reservedc9f = 0;
     GPUMemBlockBase useMemory;    // +0xca0: the uses' records, a UseRecord each
     NvnBufferObject useBuffer;    // +0xce0: over them
     u64 useAddress = 0;           // +0xd10: their GPU address
-    u32 optionFlags = 0;          // +0xd18: OptionFlag_*
+    ManagerOptionFlag optionFlags = ManagerOptionFlag::None;         // +0xd18
     s32 openCommandBuffers = 0;   // +0xd1c
     s32 textureObjectCount = 0;   // +0xd20
     s32 samplerObjectCount = 0;   // +0xd24
@@ -450,7 +461,7 @@ struct RenderManager {
     s32 copyBufferCount = 0;      // +0xd30: the buffers a texture is copied into, while they live
     s32 queryBufferCount = 0;     // +0xd34: the occlusion queries' report buffers
     s32 indexBufferCount = 0;     // +0xd38
-    s32 reservedd3c[5] = {};      // (counts of other kinds)
+    s32 reservedd3c[5] = {};      // (counts of other kinds; no reader in the game, nor of what follows)
     u64 reservedd50[3] = {};
     sead::FixedSafeString<0x80> reservedd68;
 
@@ -494,7 +505,9 @@ static_assert(NN_OFFSETOF(RenderManager, driverQueues) == 0x28);
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, reserveda70) == 0xa70);
 static_assert(NN_OFFSETOF(RenderManager, logFilterText) == 0xacc);
-static_assert(NN_OFFSETOF(RenderManager, reservedMutexes) == 0xc20);
+static_assert(NN_OFFSETOF(RenderManager, reservedc20) == 0xc20);
+static_assert(NN_OFFSETOF(RenderManager, reservedc98) == 0xc98);
+static_assert(NN_OFFSETOF(RenderManager, deletedList) == 0xc9d);
 static_assert(NN_OFFSETOF(RenderManager, reservedd50) == 0xd50);
 static_assert(sizeof(RenderManager) == 0xdf8);
 static_assert(NN_OFFSETOF(RenderManager, copyBufferCount) == 0xd30);
