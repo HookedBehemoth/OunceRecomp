@@ -207,6 +207,11 @@ uint8_t* GetCpuPointer(uint64_t gpu) {
     return FindByGpu(gpu, range) ? reinterpret_cast<uint8_t*>(range.cpu + (gpu - range.gpu)) : nullptr;
 }
 
+bool IsMapped(uint64_t gpu) {
+    AddressRange range;
+    return FindByGpu(gpu, range) && range.isMapped;
+}
+
 uint64_t GetContiguousSize(uint64_t gpu, uint64_t size) {
     AddressRange range;
     return FindByGpu(gpu, range) ? std::min(size, range.size - (gpu - range.gpu)) : 0;

@@ -4,7 +4,8 @@
 // across renderings) and, by its own index, its timestamp query. Timestamps go to the guest's counter clock (19.2 MHz)
 // on the host tick clock's epoch (calibrated). Each report goes to its record's slot in the out buffer, which the host
 // copies into guest memory once the submission completes (vk_readback.cpp); a report whose address is in a claim's
-// region (kind bit 31) also goes there, through the address table, for the GPU's readers (render conditions).
+// region (kind bit 31) also goes there, through the address table, for the GPU's readers (render conditions). Where that
+// is the CPU's memory too, the host copies nothing.
 // Regenerate the header: glslangValidator -V --target-env vulkan1.3 --vn report_resolve_spv -o report_resolve_spv.h report_resolve.comp
 #version 460
 #extension GL_EXT_buffer_reference : require
