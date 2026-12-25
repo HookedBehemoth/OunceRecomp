@@ -269,7 +269,7 @@ void DrawAfterWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
         DrawLastEffects(pass, event);
     } else if (event.step == BeforeWaterEvent::Step_Draw) {
         RenderPassConfigEntry& entry = event.pPipeline->pPassConfig->GetEntry(event.pView->viewSlot);
-        if ((entry.flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) DrawHalfColorEffectsAfterWater(event, entry);
+        if (NN_UTIL_HAS_ANY(entry.flags6, PassEntryEffectFlag::HalfColor)) DrawHalfColorEffectsAfterWater(event, entry);
     }
 }
 
@@ -289,7 +289,7 @@ void DrawBeforeWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     }
     if (event.step != BeforeWaterEvent::Step_Draw) return;
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
-    if ((entry.flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) DrawHalfColorEffects(pass, event, entry);
+    if (NN_UTIL_HAS_ANY(entry.flags6, PassEntryEffectFlag::HalfColor)) DrawHalfColorEffects(pass, event, entry);
 
     const WaterSim& water = *pass.pWater;
     if (!(water.secondsLeft <= 0.0f)) {

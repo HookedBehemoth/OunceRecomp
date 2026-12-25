@@ -202,7 +202,7 @@ void SunShadowModule::UpdateFrame() {
         shadow.sampler.ApplyTextureData(pProjectionTextures->views[texture]);
     }
 
-    if (pShadowMask != nullptr && pParam->enableShadowMaskPresets == 1 && NN_UTIL_HAS_ANY(pShadowMask->enabled, ShadowMaskFlag::On)) {
+    if (pShadowMask != nullptr && pParam->shadowMask == 1 && NN_UTIL_HAS_ANY(pShadowMask->enabled, ShadowMaskFlag::On)) {
         pShadowMask->ApplyPresets();
     }
     pOverrideB = nullptr;

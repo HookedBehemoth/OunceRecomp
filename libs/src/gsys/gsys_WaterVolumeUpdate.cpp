@@ -93,7 +93,7 @@ void WaterVolumeItem::FindBody(const nn::util::Float3& position, f32 startHeight
         handle = pBody->handle;
     }
     nn::os::UnlockMutex(&pBody->mutex);
-    flags |= Flag_Found | Flag_HasBody;
+    flags = flags | (WaterVolumeItemFlag::Found | WaterVolumeItemFlag::HasBody);
 }
 
 void WaterVolumeItem::FollowBody(PhysicsWorld& physics) {
@@ -158,18 +158,18 @@ void WaterVolumeObject::UpdateActorItems(const EnvBe8& actors, const SceneModelM
     for (s32 i = 0; i < actorItems.size(); ++i) {
         WaterVolumeItem& item = *actorItems[i];
         const SceneActor& actor = *item.pSource;
-        const bool isPlain = (actor.state & SceneActor::State_PlainMask) == SceneActor::State_Plain;
+        const bool isPlain = (actor.state & SceneActorState::PlainMask) == SceneActorState::Plain;
         if (!isPlain || actors.IsOver(item.frame) || actor.id != item.unk68) {
             if (goneCount < kMaxGone) pGone[goneCount++] = &item;
             continue;
         }
-        if ((item.flags & WaterVolumeItem::Flag_FromModel) != 0) {
+        if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::FromModel)) {
             if (!item.HasFoundBody()) continue;
             item.FindShapes(models);
             if (item.pModel != nullptr) ListItem(item);
             continue;
         }
-        if ((item.flags & WaterVolumeItem::Flag_Found) == 0 && *pRayCount < kMaxRays) {
+        if (!NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::Found) && *pRayCount < kMaxRays) {
             item.FindBody(GetPosition(actor, models), rayStart, world, PhysicsWorld::WaterRay::Placed);
             *pRayCount += 1;
         }
@@ -185,13 +185,13 @@ void WaterVolumeObject::UpdateModelItems(const SceneModelManager& models, Physic
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < activeCount; ++i) {
         WaterVolumeItem& item = *ppActive[i];
-        if ((item.flags & WaterVolumeItem::Flag_FromModel) != 0) {
+        if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::FromModel)) {
             if (!item.HasFoundBody()) continue;
             item.FindShapes(models);
             ListItem(item);
             continue;
         }
-        if ((item.flags & WaterVolumeItem::Flag_Found) == 0 && *pRayCount < kMaxRays) {
+        if (!NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::Found) && *pRayCount < kMaxRays) {
             const f32 (&position)[3] = static_cast<const ModelActor*>(item.pModelUnit)->translation;
             item.FindBody({position[0], position[1], position[2]}, rayStart, world, PhysicsWorld::WaterRay::Made);
             *pRayCount += 1;
@@ -208,32 +208,33 @@ void WaterVolumeObject::UpdateFalls(f32 step, RmShadowBoxList& boxes) {
     bool hasBox = false;
     for (s32 i = 0; i < actorItems.size(); ++i) {
         Item& item = *actorItems[i];
-        if ((item.flags & (Item::Flag_Found | Item::Flag_HasBody | Item::Flag_FromModel)) != (Item::Flag_Found | Item::Flag_HasBody)) continue;
-        if ((item.flags & Item::Flag_MainVolume) != 0) unk29c = GetSurface(item.world);
+        constexpr WaterVolumeItemFlag kBody = WaterVolumeItemFlag::Found | WaterVolumeItemFlag::HasBody;
+        if ((item.flags & (kBody | WaterVolumeItemFlag::FromModel)) != kBody) continue;
+        if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::MainVolume)) unk29c = GetSurface(item.world);
         if (step > 0.0f) {
             const f32 y = item.world.m[1][3];
             if (static_cast<f64>(item.height) + kMinFall > static_cast<f64>(y)) {
-                if ((item.flags & Item::Flag_Falling) == 0) {
-                    item.flags |= Item::Flag_Falling | Item::Flag_FallBox;
+                if (!NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::Falling)) {
+                    item.flags = item.flags | (WaterVolumeItemFlag::Falling | WaterVolumeItemFlag::FallBox);
                     item.fallWorld = item.world;
                 }
                 isFalling = true;
             } else {
-                item.flags &= static_cast<u16>(~Item::Flag_Falling);
+                item.flags = item.flags & ~WaterVolumeItemFlag::Falling;
             }
             item.height = y;
         }
-        if ((item.flags & Item::Flag_FallBox) != 0) {
+        if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::FallBox)) {
             hasBox = true;
             boxes.AddBox(MakeFallBox(item, RmShadowBox::State_Once));
         }
     }
     if (isFalling || !hasBox) return;
-    constexpr u16 kFallen = Item::Flag_Found | Item::Flag_HasBody | Item::Flag_FallBox;
+    constexpr WaterVolumeItemFlag kFallen = WaterVolumeItemFlag::Found | WaterVolumeItemFlag::HasBody | WaterVolumeItemFlag::FallBox;
     for (s32 i = 0; i < actorItems.size(); ++i) {
         Item& item = *actorItems[i];
-        if ((item.flags & kFallen) != kFallen) continue;
-        item.flags &= static_cast<u16>(~Item::Flag_FallBox);
+        if (!NN_UTIL_HAS_ALL(item.flags, kFallen)) continue;
+        item.flags = item.flags & ~WaterVolumeItemFlag::FallBox;
         boxes.AddBox(MakeFallBox(item, RmShadowBox::State_FadesOut));
     }
 }

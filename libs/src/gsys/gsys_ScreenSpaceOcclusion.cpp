@@ -650,10 +650,10 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     constexpr u8 kIsShown = 1;
     constexpr s32 kSlot = 16;
     const DepthShadowParam& param = *shadow.pParam;
-    if (param.createSsOcclusion != 1 || param.freeSsOcclusion != 1 || shadow.pSsOcclusion == nullptr) return;
+    if (param.createSsOcclusion != 1 || param.ssOcclusion != 1 || shadow.pSsOcclusion == nullptr) return;
     RenderPassConfigEntry& entry = config.GetEntry(view.viewSlot);
-    const bool isFull = param.ssOcclusionFullDepth != 0;
-    if ((entry.flags8 & (isFull ? RenderPassConfigEntry::Flag8_Full : RenderPassConfigEntry::Flag8_ReducedDepth)) == 0) return;
+    const bool isFull = param.ssaoIsDepthFull != 0;
+    if (!NN_UTIL_HAS_ANY(entry.flags8, isFull ? DepthSizeFlag::LinearFull : DepthSizeFlag::RawHalf)) return;
 
     agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
     const agl::TextureData& depth = isFull ? depthBuffer.textureB[0] : depthBuffer.reducedTextureB[0];
@@ -663,7 +663,7 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     record.pDepthTarget = &(isFull ? depthBuffer.textureC : depthBuffer.reducedTextureC);
     record.isDepthReversed = NN_UTIL_HAS_ANY(camera.flags, agl::ViewCameraFlag::ProjectionSign) ? 1 : 0;
     record.pGivenBuffer = nullptr;
-    const bool hasGuide = (entry.flags8 & RenderPassConfigEntry::Flag8_OcclusionGuide) != 0;
+    const bool hasGuide = NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::BlurAdjust);
     record.pGuide = hasGuide ? &depthBuffer.unk1f68 : nullptr;
     if (occlusion.isEnable.ref() == 0) return;
 

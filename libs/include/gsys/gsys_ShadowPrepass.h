@@ -19,15 +19,15 @@ struct ShadowPrepassValues {
     f32 mapTexelSize[2] = {};                        // +0x0e0
     u8 reserved0e8[0x18] = {};
     nn::util::MatrixRowMajor4x4f staticShadow = {};  // +0x100: from the view to the static shadow's map
-    f32 staticUnk140 = 0.0f;                         // +0x140
+    f32 staticEsmExponent = 0.0f;                    // +0x140
     u8 reserved144[8] = {};
-    f32 staticUnk14c = 0.0f;                         // +0x14c
+    f32 staticShadowBias = 0.0f;                     // +0x14c
     u8 reserved150[0x160] = {};
 };
 static_assert(NN_OFFSETOF(ShadowPrepassValues, splits) == 0xd0);
 static_assert(NN_OFFSETOF(ShadowPrepassValues, mapTexelSize) == 0xe0);
 static_assert(NN_OFFSETOF(ShadowPrepassValues, staticShadow) == 0x100);
-static_assert(NN_OFFSETOF(ShadowPrepassValues, staticUnk14c) == 0x14c);
+static_assert(NN_OFFSETOF(ShadowPrepassValues, staticShadowBias) == 0x14c);
 static_assert(sizeof(ShadowPrepassValues) == 0x2b0);
 
 /// More of them (what they mean is not known)

@@ -391,29 +391,30 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     // The environment objects' storage blocks (the flush of their headers: the NVN this port takes out)
     CreateEnvObjectBlocks(HeapOf(context));
     // (the queue build's object at +0x31f8 spans the pipeline's fields after it: not typed here)
-    CreateQueueBuild(&reserved3110[0x31f8 - 0x3110], this, kQueueCount, pOptions->queueListCapacity, pOptions->drawListCapacity,
-                     pOptions->unk2238, args.viewCount, &context);
+    CreateQueueBuild(&reserved3110[0x31f8 - 0x3110], this, kQueueCount, pOptions->modelNum, pOptions->modelUnitNum,
+                     pOptions->shapeNum, args.viewCount, &context);
 
     // The views' phases' objects
-    if (pOptions->createObject3b68 == 1) {
+    if (pOptions->createSnapShot == 1) {
         void* pObject = Alloc(context, 0x3868);
         ConstructObject3b68(pObject);
-        pObject3b68 = static_cast<PipelineObject3b68*>(pObject);
+        pSnapshot = static_cast<PipelineObject3b68*>(pObject);
         CreateObject3b68(pObject, args.viewCount, HeapOf(context));
-        pObject3b68->pQueues[0] = &pQueueSets->queues[0];
-        pObject3b68->pQueues[1] = &pQueueSets->queues[1];
+        pSnapshot->pQueues[0] = &pQueueSets->queues[0];
+        pSnapshot->pQueues[1] = &pQueueSets->queues[1];
     }
-    if (pOptions->createObject3b70 == 1) {
+    if (pOptions->createOcclusionQuery == 1) {
         void* pObject = Alloc(context, 0xb8);
         ConstructObject3b70(pObject);
-        pObject3b70 = pObject;
-        CreateObject3b70(pObject, args.viewCount, pOptions->unk2258, HeapOf(context));
+        pOcclusionQuery = pObject;
+        CreateObject3b70(pObject, args.viewCount, pOptions->occlusionQueryNum, HeapOf(context));
     }
     {
         void* pObject = Alloc(context, 0x110);
         ConstructGeometryCullingMgr(pObject);
-        pObject3b78 = static_cast<const PipelineObject3b78*>(pObject);
-        const u32 arg[3] = {pOptions->cullUnk46a0, pOptions->cullUnk46c0, static_cast<u32>(args.viewCount)};
+        pGeometryCulling = static_cast<const PipelineObject3b78*>(pObject);
+        const u32 arg[3] =
+            {pOptions->geometryCullingUnitNum, pOptions->geometryCullingBufferSize, static_cast<u32>(args.viewCount)};
         CreateGeometryCullingMemory(pObject, arg, &context);
     }
 
@@ -432,7 +433,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     for (s32 i = 0; i < workItemCount; ++i) ppWorkItems[i]->pOptions = pOptions;
 
     ViewWork1c8Arg arg1c8;
-    arg1c8.unk00 = pOptions->unk1fd8;
+    arg1c8.unk00 = pOptions->modelSceneEnvDataSetNum;
     arg1c8.unk04 = 600;
     arg1c8.unk08 = 0x40;
     arg1c8.unk0c = 0x40;
@@ -445,14 +446,14 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     InitProbeCaptureArg(&probeArg);
     probeArg.viewCount = args.viewCount;
     probeArg.pEnvObjects = &envObjects;
-    probeArg.pObject3b68Part = pObject3b68 != nullptr ? reinterpret_cast<const u8*>(pObject3b68) + 0x5b0 : nullptr;
+    probeArg.pObject3b68Part = pSnapshot != nullptr ? reinterpret_cast<const u8*>(pSnapshot) + 0x5b0 : nullptr;
     probeArg.pObject38e0 = object38e0;
-    probeArg.unk50 = pOptions->unk13a8;
-    probeArg.clusterElementCount = pOptions->clusterElementCount;
-    probeArg.unk40 = pOptions->unk13c8;
-    probeArg.unk44 = pOptions->unk13e8;
-    probeArg.unk48 = pOptions->unk1408;
-    probeArg.probeClusters = pOptions->useClusters & pOptions->useProbeClusters;
+    probeArg.unk50 = pOptions->viewFrustumClusterCubemapListTypeNum;
+    probeArg.clusterElementCount = pOptions->viewFrustumClusterNum;
+    probeArg.unk40 = pOptions->viewFrustumClusterCubemapSizeX;
+    probeArg.unk44 = pOptions->viewFrustumClusterCubemapSizeY;
+    probeArg.unk48 = pOptions->viewFrustumClusterCubemapSizeZ;
+    probeArg.probeClusters = pOptions->viewFrustumCluster & pOptions->viewFrustumClusterCubemap;
     CreateProbeCapture(probeCapture, &probeArg, &context);
 
     // The shadow entries told the shadow module
@@ -477,7 +478,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     }
 
     InitSunShadowModule(&shadowModule, args.viewCount, &envObjects, pItem1c8, &context);
-    const u32 helperArg[2] = {static_cast<u32>(args.viewCount), pOptions->unk1f18};
+    const u32 helperArg[2] = {static_cast<u32>(args.viewCount), pOptions->colorCorrection3dbakeTexwidth};
     CreateViewHelper(&viewHelper, helperArg, &context);
     const u32 viewCountArg = static_cast<u32>(args.viewCount);
     CreateItemRenderer(&itemRenderer, &viewCountArg, &envObjects, &context);
@@ -544,7 +545,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     record.viewLists = 1;
     record.previousBlocks = 0;
     PictureSettings* pResources = s_pPictureSettings;
-    EnvFileName& sceneName = const_cast<RenderOptions*>(pOptions)->sceneModelName;
+    EnvFileName& sceneName = const_cast<RenderOptions*>(pOptions)->sceneMaterialModel;
     sceneName.pBuffer[sceneName.size - 1] = '\0';
     ResourceNameArg nameArg;
     nameArg.pName = sceneName.pBuffer;
@@ -565,7 +566,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
         for (s32 i = 0; i < materialCount; ++i) sceneUnit.SetMaterialUnk1c8(i, 0);
         reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(sceneUnit, false, &context);
         for (s32 i = 0; i < viewCount; ++i) pViews[i].pSceneMaterialUnit = &sceneUnit;
-        if (pProbes != nullptr && pProbeOptions->probeJobs == 1) pProbes->pSceneMaterialUnit = pUnit;
+        if (pProbes != nullptr && pProbeOptions->envCubeMap == 1) pProbes->pSceneMaterialUnit = pUnit;
         SetItemRendererSceneUnit(&itemRenderer, pUnit);
     }
     for (s32 i = 0; i < preDeferredCount; ++i) {

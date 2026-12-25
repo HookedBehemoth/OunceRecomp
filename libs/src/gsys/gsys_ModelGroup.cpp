@@ -83,7 +83,7 @@ ModelGroupNode* ModelGroup::LinkVisible(s32 head, u32 viewMask, u8 layerMask, u3
             continue;
         }
         pNode->flags |= ModelGroupNodeFlag::Visible;
-        unit.flags16 |= ModelUnit::Flag16_Visible;
+        unit.flags16 = unit.flags16 | ModelUnitFlag16::Visible;
         if (pListener != nullptr) pListener->OnVisible(*this, unit, pHead->headIndex, order++);
         if (pLast == nullptr) {
             pFirst = pNode;

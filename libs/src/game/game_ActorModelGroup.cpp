@@ -187,7 +187,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     arg.unk10 = 0;
     arg.copyCount = 0xff;
     arg.queueSet13 =
-        pPipeline != nullptr && (pPipeline->pPassConfig->flags & gsys::RenderPassConfig::Flag_QueueSet13) != 0;
+        pPipeline != nullptr && NN_UTIL_HAS_ANY(pPipeline->pPassConfig->flags, gsys::RenderPassConfigFlag::MotionBuffer);
     const char* pGroupName = GetActorModelGroupName(pNameResource->pParam)->pName;
     const char* pFileName = pModel->pFile->pName->text;
     sead::Heap* pHeap = owner.pHeap != nullptr ? owner.pHeap : sead::GetCurrentHeap();

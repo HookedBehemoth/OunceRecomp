@@ -291,7 +291,7 @@ void EndFrame(SunShadowTarget& target) {
 
 void SunShadowModule::EndView(agl::JobHolder* pHolder, const RmViewRecord& view, bool releasesAll) {
     const u32 slot = view.viewSlot;
-    const bool isOn = pParam->createDepthShadow == 1 && pParam->enableSunShadow == 1 && (pParam->disableFlags & 1) == 0;
+    const bool isOn = pParam->createDepthShadow == 1 && pParam->depthShadow == 1 && (pParam->maskedLightShadowOnly & 1) == 0;
     if (isOn && ((viewEnable >> (slot & 31)) & 1u) != 0) {
         SunShadow& shadow = pShadows[slot < shadowCount ? slot : 0u];
         DrawDebug(shadow, pHolder, view);

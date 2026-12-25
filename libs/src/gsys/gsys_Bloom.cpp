@@ -372,8 +372,8 @@ void Bloom::Combine(agl::DrawHolder& holder, View& view, const BloomContext& con
             if (!NN_UTIL_HAS_ANY(flags, BloomFlag::NotLast)) {
                 f32 last[4];
                 for (s32 c = 0; c < 4; ++c) last[c] = before[c] * context.color[c];
-                const bool hasShaft = context.useLightShaft == 1 && arg.pLightShaft != nullptr;
-                DrawColored(holder, hasShaft ? context.lightShaft : 1.0f, set.sampler, context.color, last, hasShaft ? arg.pLightShaft : nullptr);
+                const bool hasExposure = context.autoExposurePowerEnable == 1 && arg.pAutoExposure != nullptr;
+                DrawColored(holder, hasExposure ? context.autoExposurePower : 1.0f, set.sampler, context.color, last, hasExposure ? arg.pAutoExposure : nullptr);
             }
         } else if (enableOldCalc == 1 || level == 3) {
             DrawColored(holder, 1.0f, set.sampler, colors[level], before, nullptr);
@@ -546,24 +546,24 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     }
 }
 
-const void* BloomStage::GetLightShaftTarget(u32 view) const {
-    if (pLightShaft == nullptr || pOptions->enableLightShaft != 1) return nullptr;
-    const u32 shaftContext = ClampIndex(pLightShaft->contextMask & view, pLightShaft->contextCount);
-    if (pLightShaft->ppContexts[shaftContext]->enabled != 1) return nullptr;
+const void* BloomStage::GetAutoExposureTarget(u32 view) const {
+    if (pAutoExposure == nullptr || pOptions->autoExposure != 1) return nullptr;
+    const u32 exposureContext = ClampIndex(pAutoExposure->contextMask & view, pAutoExposure->contextCount);
+    if (pAutoExposure->ppContexts[exposureContext]->enabled != 1) return nullptr;
     const u32 bloomContext = ClampIndex(pBloom->contextMask & view, pBloom->contextCount);
-    if (pBloom->ppContexts[bloomContext]->useLightShaft != 1) return nullptr;
-    return pLightShaft->pViews[ClampIndex(view, pLightShaft->viewCount)].GetCurrentTarget();
+    if (pBloom->ppContexts[bloomContext]->autoExposurePowerEnable != 1) return nullptr;
+    return pAutoExposure->pViews[ClampIndex(view, pAutoExposure->viewCount)].GetCurrentTarget();
 }
 
-bool BloomStage::IsDetectUsed() const {
-    const bool allowed = pOptions->enableBloomDetect == 1 && pDetect != nullptr &&
-        !NN_UTIL_HAS_ANY(flags, BloomStageFlag::NoDetect);
-    return (allowed && (detectReady & 1) != 0) || NN_UTIL_HAS_ANY(flags, BloomStageFlag::ForceDetect);
+bool BloomStage::IsTakenByHdr() const {
+    const bool allowed = pOptions->hdr == 1 && pHdr != nullptr &&
+        !NN_UTIL_HAS_ANY(flags, BloomStageFlag::NoHdr);
+    return (allowed && (isHdrReady & 1) != 0) || NN_UTIL_HAS_ANY(flags, BloomStageFlag::KeepsBloom);
 }
 
 void BloomStage::Draw(agl::DrawHolder& holder, const BloomView& view, const PostTexture* pTexture) {
     if (!IsWanted()) return;
-    if (pOptions->enableBloom != 1 || pBloom == nullptr || pBloom->enabled != 1) return;
+    if (pOptions->bloom != 1 || pBloom == nullptr || pBloom->enabled != 1) return;
     if (!IsViewOn(pBloom->viewMask, view.index)) return;
 
     BloomDrawArg arg;
@@ -572,8 +572,8 @@ void BloomStage::Draw(agl::DrawHolder& holder, const BloomView& view, const Post
     arg.pTexture = pTexture;
     arg.isOtherFormat = pTexture != nullptr && !(pTexture->format >= 0x5a && pTexture->format <= 0x5e);
     arg.pBufferInfo = view.pBuffer->GetRenderTargetColor(0)->GetTexture();
-    arg.pLightShaft = GetLightShaftTarget(view.index);
-    pBloom->DrawPass(holder, view.index, arg, IsDetectUsed() ? 1 : 0);
+    arg.pAutoExposure = GetAutoExposureTarget(view.index);
+    pBloom->DrawPass(holder, view.index, arg, IsTakenByHdr() ? 1 : 0);
 }
 
 }  // namespace gsys

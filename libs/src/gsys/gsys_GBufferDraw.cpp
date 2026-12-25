@@ -222,7 +222,7 @@ bool BeginGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder, agl::Rend
             newTargets |= 1u << channel.slot;
         }
         drawn.buffer.SetRenderTargetColor(channel.slot, &GetTarget(channel));
-        if ((channel.flags & RenderTargetChannel::Flag_Clear) != 0) {
+        if (NN_UTIL_HAS_ANY(channel.flags, RenderTargetChannelFlag::Clear)) {
             clearedTargets |= 1u << channel.slot;
             std::copy(std::begin(channel.clearColor), std::end(channel.clearColor), values.colors[channel.slot]);
         }
@@ -256,8 +256,8 @@ void BindPreDeferred(RenderPipelineDeferred& deferred, agl::DrawHolder& holder, 
 void ShadingSet::FreeTexture(u32 viewSlot, u32 index, bool atEnd) {
     constexpr u8 kAtEnd = 1u << 1;
     ShadingRecord& record = GetRecord(viewSlot);
-    const u8 bit = static_cast<u8>(1u << (index & 0x1f));
-    if ((record.flags0 & bit) == 0) return;
+    const ShadingRecordTexture bit = static_cast<ShadingRecordTexture>(1u << (index & 0x1f));
+    if (!NN_UTIL_HAS_ANY(record.flags0, bit)) return;
     const TextureOptions& options = textureOptions[index];
     if (atEnd && (options.flags & kAtEnd) == 0) return;
     agl::record::FreeTexture(record.textures[index].pTexture);
@@ -266,7 +266,7 @@ void ShadingSet::FreeTexture(u32 viewSlot, u32 index, bool atEnd) {
         record.pLightPrePass = nullptr;
     }
     record.queueWord &= ~(0xfu << ((options.keySlot & 7) * 4));
-    record.flags0 &= static_cast<u8>(~bit);
+    record.flags0 = record.flags0 & ~bit;
 }
 
 namespace {
@@ -285,7 +285,7 @@ bool IsPassOn(const RmViewRecord& view, s32 pass) {
 /// The shading set when the pre-deferred passes are on and it draws them
 ShadingSet* GetPreDeferredShading(RenderPipelineDeferred& deferred) {
     RenderPipeline& pipeline = GetPipelineOfDeferred(deferred);
-    if (deferred.pDeferredOptions->preDeferred != 1 || pipeline.preDeferredCount < 1) return nullptr;
+    if (deferred.pDeferredOptions->deferredOpaAlphamask != 1 || pipeline.preDeferredCount < 1) return nullptr;
     ShadingSet* pShading = pipeline.pShading;
     return pShading != nullptr && pShading->IsPreDeferred() ? pShading : nullptr;
 }
@@ -318,7 +318,7 @@ bool BeginDeferredShading(RenderPipelineDeferred& deferred, agl::DrawHolder& hol
     agl::record::BeginTargets(buffer, holder, &drawn.viewport, 0);
     view.pViewport = &buffer;
     if (ShadingSet* pShading = GetPreDeferredShading(deferred)) {
-        if ((pShading->GetRecord(view.viewSlot).flags & ShadingRecord::Flag_NoVolumeMask) != 0) pShading->ShowTextures(view);
+        if (NN_UTIL_HAS_ANY(pShading->GetRecord(view.viewSlot).flags, ShadingRecordFlag::NoVolumeMask)) pShading->ShowTextures(view);
     }
     return true;
 }
@@ -330,7 +330,7 @@ void EndDeferredShading(RenderPipelineDeferred& deferred, agl::DrawHolder& holde
     agl::record::FreeTexture(format.pMaterialIdTexture);
     view.pViewport = &entry.targetBuffer;
     ShadingSet* pShading = GetPreDeferredShading(deferred);
-    if (pShading == nullptr || (pShading->GetRecord(view.viewSlot).flags & ShadingRecord::Flag_NoVolumeMask) == 0) return;
+    if (pShading == nullptr || !NN_UTIL_HAS_ANY(pShading->GetRecord(view.viewSlot).flags, ShadingRecordFlag::NoVolumeMask)) return;
     pShading->RestoreTextures(view);
     for (u32 i = 0; i < ShadingTextureCount; i++) pShading->FreeTexture(view.viewSlot, i, true);
 }

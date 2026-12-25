@@ -21,20 +21,20 @@ WaterVolumeItem* AllocItem(WaterVolumeObject& volumes) {
 }  // namespace
 
 void RegisterWaterVolumeModel(WaterVolumeObject& volumes, ModelActor& actor, s32 mode) {
-    if (actor.pResource && actor.pResource->pRow && (actor.pResource->pRow->noWaterVolume & 1u)) return;
+    if (actor.pResource && actor.pResource->pRow && (actor.pResource->pRow->isInvalidWaterVolume & 1u)) return;
     nn::os::LockMutex(&volumes.mutex);
     if (WaterVolumeItem* pItem = AllocItem(volumes)) {
         pItem->pModelUnit = &actor;
-        pItem->flags = 0;
+        pItem->flags = WaterVolumeItemFlag::None;
         pItem->unk68 = actor.pResource->unk88;
         pItem->height = NoHeight;
         SetWaterVolumeItemParams(*pItem);
         pItem->pModel = nullptr;
         const ActorInfoSwitches* pRow = actor.pResource->pRow;
         if (mode & 1) {
-            pItem->flags |= WaterVolumeItem::Flag_ModelVolume;
-        } else if (pRow && pRow->unk6f == 1) {
-            pItem->flags |= WaterVolumeItem::Flag_Unk2;
+            pItem->flags = pItem->flags | WaterVolumeItemFlag::ModelVolume;
+        } else if (pRow && pRow->isCalcWaterVolumeXZFromModel == 1) {
+            pItem->flags = pItem->flags | WaterVolumeItemFlag::SizeFromModel;
         }
     }
     nn::os::UnlockMutex(&volumes.mutex);
@@ -42,7 +42,7 @@ void RegisterWaterVolumeModel(WaterVolumeObject& volumes, ModelActor& actor, s32
 
 void WaterVolumeObject::RegisterActor(const SceneActor& actor, u32 frame, s32 mode) {
     const ActorInfoSwitches* pRow = actor.pInfo->pSwitches;
-    if (pRow && (pRow->noWaterVolume & 1u)) return;
+    if (pRow && (pRow->isInvalidWaterVolume & 1u)) return;
     nn::os::LockMutex(&actorMutex);
     WaterVolumeItem* pItem = nullptr;
     for (s32 i = 0; i < actorItems.size() && pItem == nullptr; ++i) {
@@ -55,14 +55,14 @@ void WaterVolumeObject::RegisterActor(const SceneActor& actor, u32 frame, s32 mo
         ResetWaterVolumeItem(*pItem, 0);
         pItem->pSource = &actor;
         pItem->frame = frame;
-        pItem->flags = 0;
+        pItem->flags = WaterVolumeItemFlag::None;
         pItem->unk68 = actor.id;
         pItem->height = NoHeight;
         SetWaterVolumeItemParams(*pItem);
         if (mode & 1) {
-            pItem->flags |= WaterVolumeItem::Flag_ModelVolume;
-        } else if (pRow && pRow->unk6f == 1) {
-            pItem->flags |= WaterVolumeItem::Flag_Unk2;
+            pItem->flags = pItem->flags | WaterVolumeItemFlag::ModelVolume;
+        } else if (pRow && pRow->isCalcWaterVolumeXZFromModel == 1) {
+            pItem->flags = pItem->flags | WaterVolumeItemFlag::SizeFromModel;
         }
     }
     nn::os::UnlockMutex(&actorMutex);

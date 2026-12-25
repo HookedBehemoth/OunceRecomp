@@ -3,25 +3,27 @@
 
 namespace gsys {
 
-void RenderPipeline::BeginQueueBuild(u16 flags) {
+void RenderPipeline::BeginQueueBuild(QueueBuildFlag flags) {
     // (the engine's two walks of the queue sets' items here, by flags3200 bits 7 and 1, keep nothing)
-    flags3200 &= ~Flag3200_Bit0;
+    flags3200 = flags3200 & ~PipelineCullFlag::TakesGroups;
     gatherCount = 0;
-    unk3208 = 0;
+    cullViewCount = 0;
 
     const RenderPipeline& config = *pConfigPipeline;
     const RenderOptions& options = *config.pOptions;
-    u16 build = flags & (QueueBuildFlag_A | QueueBuildFlag_B);
-    if (config.pObject3b70 != nullptr) build |= options.object3b70Update & QueueBuildFlag_Object3b70;
-    build |= static_cast<u16>(options.queueBuildBit1 << QueueBuildBit_Option6a0);
-    build |= static_cast<u16>(options.queueBuildBit2 << QueueBuildBit_Option6c0);
-    if (config.pObject3b78 != nullptr &&
-        (config.pObject3b78->flags & PipelineObject3b78::Flag_On) == PipelineObject3b78::Flag_On) {
-        build |= QueueBuildFlag_Object3b78;
+    QueueBuildFlag build = flags & (QueueBuildFlag::ViewTests | QueueBuildFlag::Occluder);
+    if (config.pOcclusionQuery != nullptr) {
+        build = build | (static_cast<QueueBuildFlag>(options.occlusionQuery) & QueueBuildFlag::OcclusionQuery);
     }
-    if ((flags3204 & Flag3204_QueueBuild6) != 0) build |= QueueBuildFlag_Unk6;
-    if ((flags3204 & Flag3204_QueueBuild5) != 0) build |= QueueBuildFlag_Unk5;
-    if ((flags3204 & Flag3204_TakesUnk7) != 0) build |= flags & QueueBuildFlag_Unk7;
+    build = build | static_cast<QueueBuildFlag>(options.zPrePassOcclusionQuery << QueueBuildBit_ZPrePassOcclusionQuery);
+    build = build | static_cast<QueueBuildFlag>(options.samplesPassedQuery << QueueBuildBit_SamplesPassedQuery);
+    if (config.pGeometryCulling != nullptr &&
+        NN_UTIL_HAS_ALL(config.pGeometryCulling->flags, PipelineObject3b78Flag::On)) {
+        build = build | QueueBuildFlag::GeometryCulling;
+    }
+    if (NN_UTIL_HAS_ANY(flags3204, PipelineCullOption::SkipCascadeCalls)) build = build | QueueBuildFlag::SkipCascadeCalls;
+    if (NN_UTIL_HAS_ANY(flags3204, PipelineCullOption::LodCount)) build = build | QueueBuildFlag::LodCount;
+    if (NN_UTIL_HAS_ANY(flags3204, PipelineCullOption::CycleStep)) build = build | (flags & QueueBuildFlag::CycleStep);
     queueBuildFlags = build;
 }
 
@@ -38,12 +40,12 @@ void RenderPipeline::BeginPostFrame(const FrameOverride* pOverride) {
         }
     }
 
-    if (pDeferredOptions->toneGateA != 1 || frameFilter.isOn != 1 || !(frameFilter.amount > 0.0f)) return;
+    if (pDeferredOptions->filterAa != 1 || frameFilter.isOn != 1 || !(frameFilter.amount > 0.0f)) return;
 
-    const bool wasForced = (flags2ee1 & Flag2ee1_FilterForced) != 0;
-    if ((pPassConfig->flags & RenderPassConfig::Flag_ForceTone) != 0) {
+    const bool wasForced = NN_UTIL_HAS_ANY(flags2ee1, PipelineOutputFlag::FilterForced);
+    if (NN_UTIL_HAS_ANY(pPassConfig->flags, RenderPassConfigFlag::ForceTone)) {
         if (!wasForced) {
-            flags2ee1 |= Flag2ee1_FilterForced;
+            flags2ee1 = flags2ee1 | PipelineOutputFlag::FilterForced;
             GetFrameFilterSettings(savedFrameFilter);
         }
         FrameFilterSettings forced = savedFrameFilter;
@@ -53,9 +55,9 @@ void RenderPipeline::BeginPostFrame(const FrameOverride* pOverride) {
     } else {
         const bool overrides = pOverride != nullptr && pOverride->HasToneGateValue();
         if (wasForced || overrides) {
-            flags2ee1 &= static_cast<u8>(~Flag2ee1_FilterForced);
+            flags2ee1 = flags2ee1 & ~PipelineOutputFlag::FilterForced;
             if (overrides) {
-                flags2ee1 |= Flag2ee1_FilterForced;
+                flags2ee1 = flags2ee1 | PipelineOutputFlag::FilterForced;
                 frameFilter.amount = pOverride->GetEntry().toneGateValue;
             } else {
                 frameFilter.amount = 1.0f;
@@ -63,7 +65,7 @@ void RenderPipeline::BeginPostFrame(const FrameOverride* pOverride) {
             SetFrameFilterSettings(savedFrameFilter);
         }
     }
-    frameFilter.isGamma = (pDeferredOptions->unk940 & 1) != 0 ? 0 : pDeferredOptions->unk10c8 & 1;
+    frameFilter.isGamma = (pDeferredOptions->hdr & 1) != 0 ? 0 : pDeferredOptions->linearLightingEnable & 1;
 }
 
 void RenderPipeline::GetFrameFilterSettings(FrameFilterSettings& settings) const {

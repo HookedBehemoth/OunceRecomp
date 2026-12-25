@@ -69,12 +69,14 @@ private:
 };
 
 bool FrameOutput::HasFilter() const {
-    return m_Pipeline.pDeferredOptions->toneGateA == 1 && m_Pipeline.frameFilter.amount > 0.0f && m_Pipeline.frameFilter.isOn != 0;
+    return m_Pipeline.pDeferredOptions->filterAa == 1 && m_Pipeline.frameFilter.amount > 0.0f &&
+        m_Pipeline.frameFilter.isOn != 0;
 }
 
 bool FrameOutput::HasLayer() const {
     const ToneMappingGate& gate = *m_Pipeline.pToneGate;
-    return m_Pipeline.pDeferredOptions->toneGateB == 1 && (gate.viewMask & 1u << (m_View.viewSlot & 31u)) != 0 && gate.enable != 0;
+    return m_Pipeline.pDeferredOptions->ndsr == 1 && (gate.viewMask & 1u << (m_View.viewSlot & 31u)) != 0 &&
+        gate.enable != 0;
 }
 
 void FrameOutput::Draw(const FrameOutputState& state) {
@@ -84,9 +86,9 @@ void FrameOutput::Draw(const FrameOutputState& state) {
     } else if (HasLayer()) {
         DrawLayer();
     } else {
-        const bool isDone = (state.isSmaaDrawn && !state.hasToneTarget) ||
-                            (m_Pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneMapped) != 0 ||
-                            (m_Entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) == 0;
+        const bool isDone = (state.isHdrDrawn && !state.hasToneTarget) ||
+                            NN_UTIL_HAS_ANY(m_Pipeline.flags2ee1, PipelineOutputFlag::ToneMapped) ||
+                            !NN_UTIL_HAS_ANY(m_Entry.flags, RenderPassConfigEntryFlag::ToneMappedTarget);
         if (!isDone) {
             if (state.needsBarrier) {
                 const auto& color = m_View.pViewport->GetRenderTargetColor(0)->GetTexture();
@@ -96,7 +98,7 @@ void FrameOutput::Draw(const FrameOutputState& state) {
             Copy();
         }
     }
-    const bool isForced = (m_Config.flags & RenderPassConfig::Flag_ForceTone) != 0;
+    const bool isForced = NN_UTIL_HAS_ANY(m_Config.flags, RenderPassConfigFlag::ForceTone);
     if (!isForced || HasAlphaInFormat() || (m_View.flags & RmViewRecord::Flag_Unk3) != 0) return;
     DrawDepthAsAlpha();
 }
@@ -112,20 +114,20 @@ void FrameOutput::DrawFilter(agl::RenderBuffer& buffer, const agl::Viewport& vie
 }
 
 void FrameOutput::DrawLayer() {
-    auto& layer = reinterpret_cast<SmaaLayer&>(m_Pipeline.smaaLayer);
+    auto& layer = reinterpret_cast<SmaaLayer&>(m_Pipeline.ndsrLayer);
     layer.Draw(m_Holder, {reinterpret_cast<agl::DynamicTexture*>(&GetColor()), &m_Target, &m_Entry.preToneViewport});
 }
 
 /// The picture as it is, into the output of another size or with a gamma (f_836c4530)
 void FrameOutput::Copy() {
-    constexpr u32 kAsked = RenderPassConfigEntry::Flag_ToneMappedTarget | RenderPassConfigEntry::Flag_LinearDepth;
+    constexpr RenderPassConfigEntryFlag kAsked = RenderPassConfigEntryFlag::ToneMappedTarget | RenderPassConfigEntryFlag::LinearDepth;
     constexpr u32 kVariation_Gamma = 2;
     if ((m_Entry.flags & kAsked) != kAsked) return;
     agl::record::SetViewport(m_Entry.preToneViewport, m_Holder, m_Target);
     agl::record::BeginTargets(m_Target, m_Holder, 0);
 
     const agl::ShaderProgramVariations& programs = *s_pSystemPrograms->pList->pReduce;
-    const bool hasGamma = (m_Entry.flags & RenderPassConfigEntry::Flag_GammaCopy) != 0;
+    const bool hasGamma = NN_UTIL_HAS_ANY(m_Entry.flags, RenderPassConfigEntryFlag::GammaCopy);
     const agl::ShaderProgram& program = *programs.GetVariation(hasGamma ? programs.pOptions[0].stride * kVariation_Gamma : 0u);
     agl::DrawState state = MakePlainState();
     state.flags = 0;
@@ -186,7 +188,7 @@ void FrameOutput::FreeTextures() {
     const bool isHalfFreed = (depth.flags & agl::DepthBufferDraw::Flag_Half) == 0 || (getRawDepth(2) == nullptr && getRawDepth(1) == nullptr);
     if ((depth.flags & agl::DepthBufferDraw::Flag_Pyramid) != 0 && isHalfFreed) depth.pyramid.Release();
     agl::record::FreeTexture(m_Entry.pAntiAliasingTexture);
-    m_Entry.flags &= ~RenderPassConfigEntry::Flag_HasSceneDepth;
+    m_Entry.flags = m_Entry.flags & ~RenderPassConfigEntryFlag::HasSceneDepth;
 }
 
 /// A view that is not drawn in every frame keeps a copy of the output, which it shows until its next turn (f_80278ef0)

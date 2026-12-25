@@ -35,12 +35,12 @@ agl::TextureSamplerData& GetReducedSampler(Entry& entry) { return entry.reducedT
 agl::DynamicTexture& GetTexture(void* pTexture) { return *static_cast<agl::DynamicTexture*>(pTexture); }
 
 bool HasQuarter(const RenderPassConfig& config, const Entry& entry) {
-    constexpr u32 kBoth = RenderPassConfig::Flag_ReducedPasses | RenderPassConfig::Flag_ReducedQuat;
-    return (config.flags & kBoth) == kBoth && (entry.flags6 & Entry::Flag6_ReducedPass1f) != 0;
+    constexpr RenderPassConfigFlag kBoth = RenderPassConfigFlag::ReducedPasses | RenderPassConfigFlag::ReducedQuat;
+    return NN_UTIL_HAS_ALL(config.flags, kBoth) && NN_UTIL_HAS_ANY(entry.flags6, PassEntryEffectFlag::ReducedPass1f);
 }
 
 bool HasReduced(const RenderPassConfig& config, const Entry& entry) {
-    return (config.flags & RenderPassConfig::Flag_ReducedPasses) != 0 && (entry.flags6 & Entry::Flag6_ReducedPass1e) != 0;
+    return NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::ReducedPasses) && NN_UTIL_HAS_ANY(entry.flags6, PassEntryEffectFlag::ReducedPass1e);
 }
 
 void Tell(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, ReducedTargetEvent::Kind kind, agl::RenderBuffer& buffer,
@@ -82,7 +82,7 @@ bool BeginReducedTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 v
 
     agl::RenderBuffer& buffer = GetReducedBuffer(entry);
     agl::DynamicTextureDesc desc = MakeDesc(config, buffer, "gsys::RenderBuffer::color(ReducedBuffer)");
-    desc.mipLevels = isForQuarter && (config.flags & RenderPassConfig::Flag_QuarterIsLevel) != 0 ? 2 : 1;
+    desc.mipLevels = isForQuarter && NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::QuarterIsLevel) ? 2 : 1;
     agl::record::FreeTexture(entry.pReducedTexture);
     agl::DynamicTexture& made = agl::record::AllocateTexture(holder, desc, TexturePlace::ReducedColor);
     entry.pReducedTexture = &made;
@@ -90,7 +90,7 @@ bool BeginReducedTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 v
     target.Show(made, target.level, target.layer);
     GetReducedSampler(entry).Show(made);
     buffer.SetRenderTargetDepth(&agl::DepthBufferDraw::Get(entry.depthBuffer).levels[1].GetDepthTarget());
-    SetUpTargets(config, holder, buffer, entry.reducedViewport, (config.flags1c & RenderPassConfig::Flag1c_KeepReduced) == 0);
+    SetUpTargets(config, holder, buffer, entry.reducedViewport, !NN_UTIL_HAS_ANY(config.flags1c, RenderPassConfigOption::KeepReduced));
     Tell(config, holder, viewSlot, ReducedTargetEvent::Kind_ReducedBegin, buffer, entry.reducedViewport);
     return true;
 }
@@ -104,7 +104,7 @@ void EndReducedTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
     Tell(config, holder, viewSlot, ReducedTargetEvent::Kind_ReducedEnd, buffer, entry.reducedViewport);
     agl::DepthBufferDraw::Get(entry.depthBuffer)
         .DrawSmallColor(holder, false, GetReducedSampler(entry), entry.blurTextureA,
-                        (config.flags & RenderPassConfig::Flag_ReducedByDepth) != 0);
+                        NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::ReducedByDepth));
     buffer.SetRenderTargetDepth(nullptr);
     agl::record::FreeTexture(entry.pReducedTexture);
 }
@@ -148,7 +148,7 @@ void EndQuarterTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
     WaitForColor(holder, entry.quarterTarget.texture);
     agl::DepthBufferDraw::Get(entry.depthBuffer)
         .DrawSmallColor(holder, true, entry.quarterSampler, GetTexture(entry.pReducedTexture),
-                        (config.flags & RenderPassConfig::Flag_ReducedByDepth) != 0);
+                        NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::ReducedByDepth));
     entry.quarterBuffer.SetRenderTargetDepth(nullptr);
     if (GetTexture(entry.pQuarterTexture).shape.levels == 1) agl::record::FreeTexture(entry.pQuarterTexture);
 }

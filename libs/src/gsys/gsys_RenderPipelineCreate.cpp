@@ -32,8 +32,8 @@ constexpr u32 WordCount = sizeof(T) / sizeof(u32);
 }  // namespace
 
 void RenderPipeline::CreateEnvObjectBlocks(sead::Heap* pHeap) {
-    if ((pOptions->useEnvObjectBlocks & 1) != 0) {
-        const s32 capacity = pOptions->envObjectCapacity;
+    if ((pOptions->envObjDataArrayEnable & 1) != 0) {
+        const s32 capacity = pOptions->envObjDataNum;
 
         // The header with the first element, then the other elements
         pEnvObjectBlock = NewStorageBlock(2, pHeap);
@@ -52,22 +52,22 @@ void RenderPipeline::CreateEnvObjectBlocks(sead::Heap* pHeap) {
         pEnvObjectDataBlock = NewStorageBlock(1, pHeap);
         pEnvObjectDataBlock->AddMember(static_cast<u32>(capacity), WordCount<EnvObjectBounds>, kTypeWords, kMemberAlignment);
         pEnvObjectDataBlock->AllocateMemoryOfGame(pHeap, kEnvObjectCopies, 1);
-        flags3b16 |= Flag3b16_EnvObjectBlocks;
+        flags3b16 = flags3b16 | PipelineFlag3b16::EnvObjectBlocks;
     }
-    flags3b16 |= Flag3b16_Queue5;
+    flags3b16 = flags3b16 | PipelineFlag3b16::Queue5;
 }
 
 void RenderPipeline::CreateViews(const ViewHeaps& heaps) {
     ViewSetup setup;
     setup.envBlockCount = envBlockCount;
-    setup.envUserDataSize = static_cast<u64>(static_cast<s64>(pOptions->envUserDataSize));
-    setup.cluster.sizeX = pOptions->clusterSizeX;
-    setup.cluster.sizeY = pOptions->clusterSizeY;
-    setup.cluster.sizeZ = pOptions->clusterSizeZ;
-    setup.cluster.types = static_cast<u32>(pOptions->clusterTypes);
-    setup.cluster.elementCount = pOptions->clusterElementCount;
-    setup.cluster.gate = pOptions->useClusters;
-    setup.drawListCapacity = pOptions->drawListCapacity;
+    setup.envUserDataSize = static_cast<u64>(static_cast<s64>(pOptions->envStructSize));
+    setup.cluster.sizeX = pOptions->viewFrustumClusterSizeX;
+    setup.cluster.sizeY = pOptions->viewFrustumClusterSizeY;
+    setup.cluster.sizeZ = pOptions->viewFrustumClusterSizeZ;
+    setup.cluster.types = static_cast<u32>(pOptions->viewFrustumClusterListTypeNum);
+    setup.cluster.elementCount = pOptions->viewFrustumClusterNum;
+    setup.cluster.gate = pOptions->viewFrustumCluster;
+    setup.drawListCapacity = pOptions->modelUnitNum;
 
     for (s32 i = 0; i < viewCount; ++i) {
         const u32 slot = static_cast<u32>(i);
@@ -81,7 +81,7 @@ void RenderPipeline::CreateViews(const ViewHeaps& heaps) {
         view.pObject518 = object38e0;
         if (setup.cluster.gate == 1) envObjects.clusters.pushBack(&view.smallBlock);
     }
-    if ((pOptions->useClusters & 1) != 0) CreateClusterData(heaps.pHeap);
+    if ((pOptions->viewFrustumCluster & 1) != 0) CreateClusterData(heaps.pHeap);
 }
 
 void RenderPipeline::CreateClusterData(sead::Heap* pHeap) {
@@ -95,7 +95,7 @@ void RenderPipeline::CreateClusterData(sead::Heap* pHeap) {
         pViews[i].smallBlock.pClusterData = pClusterData;
     }
 
-    if (pProbes != nullptr && pOptions->useClusters == 1 && (pOptions->useProbeClusters & 1) != 0) {
+    if (pProbes != nullptr && pOptions->viewFrustumCluster == 1 && (pOptions->viewFrustumClusterCubemap & 1) != 0) {
         pProbes->pClusterData = pClusterData;
         for (u32 i = 0; i < pProbes->clusterCount; ++i) pProbes->pClusters[i].pClusterData = pClusterData;
         for (u32 i = 0; i < pProbes->clusterCount; ++i) envObjects.clusters.pushBack(&pProbes->pClusters[i]);

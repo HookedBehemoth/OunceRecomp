@@ -50,7 +50,7 @@ void VfxQueueSet::ClearUnused(const VfxDrawView& view) {
 void RenderPipeline::SetupQueues() {
     for (s32 i = 0; i < viewCount; ++i) pVfxQueues->ClearUnused(pViews[i]);
 
-    if (pEnvObjectBlock != nullptr && (flags3b16 & Flag3b16_EnvObjectBlocks) != 0) {
+    if (pEnvObjectBlock != nullptr && NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::EnvObjectBlocks)) {
         envObjects.pElements = reinterpret_cast<EnvObjectElementBlock*>(GetBlockData(*pEnvObjectBlock, kEnvObjectBlockSize));
         envObjects.pBounds = reinterpret_cast<EnvObjectBounds*>(GetBlockData(*pEnvObjectDataBlock, kEnvObjectDataBlockSize));
     } else {

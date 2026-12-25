@@ -5,6 +5,11 @@ namespace gsys {
 
 namespace {
 
+template <typename T>
+void SetFlag(T& flags, T flag, bool isOn) {
+    flags = isOn ? flags | flag : flags & ~flag;
+}
+
 void SetFlag(u16& flags, u16 flag, bool isOn) {
     flags = static_cast<u16>(isOn ? flags | flag : flags & ~flag);
 }
@@ -16,12 +21,12 @@ void SetFlag(u8& flags, u8 flag, bool isOn) {
 }  // namespace
 
 void ViewWorkEnd::UpdateMask() {
-    if ((flags & Flag_NoFrameOverride) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Visualize)) return;
     mask = 0;
-    if ((flags & Flag_On) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::On)) {
         mask = Mask_On;
-        if ((flags & (Flag_Unk1 | Flag_Unk9)) != 0) mask |= Mask_Unk17;
-        if ((flags & Flag_Unk2) != 0) mask |= Mask_Unk18;
+        if (NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Unk1 | ViewWorkEndFlag::DefaultDebugBlock)) mask |= Mask_Unk17;
+        if (NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Unk2)) mask |= Mask_Unk18;
     }
     switch (mode) {
         case Mode_OneView:
@@ -42,22 +47,22 @@ void ViewWorkEnd::UpdateMask() {
 }
 
 void RenderPipeline::UpdateViewBias(RmViewRecord& view) {
-    SetFlag(view.vfxFlags, VfxDrawView::Flag_VfxEnabledB, (flags3b14 & Flag3b14_VfxB) != 0);
-    SetFlag(view.vfxFlags, VfxDrawView::Flag_IncludeLastGroup, (jobFlags3b15 & Flag3b15_LastVfxGroup) != 0);
-    SetFlag(view.flags, RmViewRecord::Flag_NoJobs, (flags3b14 & Flag3b14_ViewJobs) == 0);
-    SetFlag(view.flags, RmViewRecord::Flag_NoQueueBuildA, (queueBuildFlags & QueueBuildFlag_A) == 0);
+    SetFlag(view.vfxFlags, VfxDrawView::Flag_VfxEnabledB, NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::VfxB));
+    SetFlag(view.vfxFlags, VfxDrawView::Flag_IncludeLastGroup, NN_UTIL_HAS_ANY(jobFlags3b15, PipelineFlag3b15::LastVfxGroup));
+    SetFlag(view.flags, RmViewRecord::Flag_NoJobs, !NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::ViewJobs));
+    SetFlag(view.flags, RmViewRecord::Flag_NoQueueBuildA, !NN_UTIL_HAS_ANY(queueBuildFlags, QueueBuildFlag::ViewTests));
     SetFlag(view.flags, RmViewRecord::Flag_Unk3, NN_UTIL_HAS_ANY(view.pCameraHolder->layer3DFlags, agl::lyr::Layer3DFlag::Unk4));
-    SetFlag(view.flags, RmViewRecord::Flag_Unk4, (flags3b16 & Flag3b16_Unk2) != 0);
-    SetFlag(view.flags, RmViewRecord::Flag_Option6a0, (pOptions->queueBuildBit1 & 1) != 0);
-    SetFlag(view.flags, RmViewRecord::Flag_Option6c0, (pOptions->queueBuildBit2 & 1) != 0);
-    SetFlag(view.flags, RmViewRecord::Flag_Unk8, (pOptions->option1548 & 1) != 0);
-    if (pObject3b68 != nullptr && pOptions->object3b68On == 1) {
-        SetCameraView(view, 4, pObject3b68->view, pObject3b68->projection, pObject3b68->view, GetCameraViewUserData());
+    SetFlag(view.flags, RmViewRecord::Flag_Unk4, NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::Unk2));
+    SetFlag(view.flags, RmViewRecord::Flag_Option6a0, (pOptions->zPrePassOcclusionQuery & 1) != 0);
+    SetFlag(view.flags, RmViewRecord::Flag_Option6c0, (pOptions->samplesPassedQuery & 1) != 0);
+    SetFlag(view.flags, RmViewRecord::Flag_Unk8, (pOptions->forwardSoftEdgeForceBlend & 1) != 0);
+    if (pSnapshot != nullptr && pOptions->snapShot == 1) {
+        SetCameraView(view, 4, pSnapshot->view, pSnapshot->projection, pSnapshot->view, GetCameraViewUserData());
     }
 
-    for (s32 i = 0; i < 6; ++i) view.splitDistances[i] = pOptions->depthBiases[i].value;
-    for (s32 i = 0; i < 8; ++i) view.unk4e8[i] = pOptions->otherDepthBias[i % 2].value;
-    if (pProbes != nullptr && pProbeOptions->probeJobs == 1) view.SetTexture(ProbeTextureSlot, pProbeTexture);
+    for (s32 i = 0; i < 6; ++i) view.splitDistances[i] = pOptions->polygonOffsets[i].value;
+    for (s32 i = 0; i < 8; ++i) view.unk4e8[i] = pOptions->depthShadowPolygonOffsets[i % 2].value;
+    if (pProbes != nullptr && pProbeOptions->envCubeMap == 1) view.SetTexture(ProbeTextureSlot, pProbeTexture);
     if (pObject32f0 != nullptr) pObject32f0->BeginView(view);
     if (pListener != nullptr) pListener->OnViewEvent(RenderPipelineListener::Event_BiasesSet, *this, view);
 }
@@ -68,18 +73,18 @@ void RenderPipeline::NotifyItemsChanged() {
 }
 
 void RenderPipeline::UpdateViewBiases() {
-    SetFlag(flags3b14, Flag3b14_Unk2, (flags3b14 & Flag3b14_Unk1) != 0);
+    SetFlag(flags3b14, PipelineFlag3b14::CameraCut, NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::NextCameraCut));
     if (pObject32f0 != nullptr) pObject32f0->UpdateMask();
 
     for (s32 i = 0; i < viewCount; ++i) {
         if ((pViews[i].flags54dc & RmViewRecord::Flag54dc_Phases) != 0) UpdateViewBias(pViews[i]);
     }
-    if ((jobFlags3b15 & Flag3b15_ItemsChanged) != 0) {
+    if (NN_UTIL_HAS_ANY(jobFlags3b15, PipelineFlag3b15::ItemsChanged)) {
         NotifyItemsChanged();
-        jobFlags3b15 &= static_cast<u8>(~Flag3b15_ItemsChanged);
+        jobFlags3b15 = jobFlags3b15 & ~PipelineFlag3b15::ItemsChanged;
     }
     if (pListener != nullptr) pListener->OnFrameEvent(RenderPipelineListener::Event_BiasesSet, *this);
-    flags3b1c |= Flag3b1c_BiasesSet;
+    flags3b1c = flags3b1c | PipelineFlag3b1c::BiasesSet;
 }
 
 }  // namespace gsys

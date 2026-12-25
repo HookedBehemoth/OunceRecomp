@@ -62,24 +62,24 @@ PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue
 
 bool ViewWorkEnd::IsPicked(const RmViewRecord& view) const {
     const GpuDebugView& debugView = pDebugViews[view.viewSlot < debugViewCount ? view.viewSlot : 0u];
-    return (debugView.flags & GpuDebugView::Flag_SetupBit1) != 0;
+    return NN_UTIL_HAS_ANY(debugView.flags, GpuDebugViewFlag::Pick);
 }
 
 void ViewWorkEnd::DrawVisualized(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, RenderQueue& queue, u32 itemMask,
                                  s32 pass) const {
-    const PassWord keyFlags = (flags & Flag_VisualizeWithPick) != 0 ? kPickWord : PassWord::None;
+    const PassWord keyFlags = NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::VisualizeWithPick) ? kPickWord : PassWord::None;
     PassCallKey call = MakeDebugKey(*this, pName, queue, itemMask, pass, keyFlags);
     DrawPassKey(view, holder, call);
 }
 
 void ViewWorkEnd::DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const {
     RenderQueue& queue = view.pQueues[0];
-    if ((flags & Flag_NoFrameOverride) != 0) DrawVisualized(holder, view, "Model(Visualize/Opa)", queue, kOpaItems, kOpaTable);
+    if (NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Visualize)) DrawVisualized(holder, view, "Model(Visualize/Opa)", queue, kOpaItems, kOpaTable);
     if (IsPicked(view)) DrawPicked(holder, view, queue, kOpaItems, false);
 }
 
 void ViewWorkEnd::DrawTranslucent(agl::DrawHolder& holder, RmViewRecord& view) const {
-    if ((flags & Flag_NoFrameOverride) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Visualize)) {
         RenderQueue* pQueue = view.pQueues;
         for (const XluQueue& queue : kXluQueues) DrawVisualized(holder, view, queue.pVisualizeName, *pQueue++, queue.itemMask, kXluTable);
     }
@@ -93,7 +93,7 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
     if (pBuffer == nullptr || pBuffer->GetRenderTargetColor(0) == nullptr || pBuffer->GetRenderTargetDepth() == nullptr) return;
     PassCallKey call = MakeDebugKey(*this, isXlu ? "Model(Pick/Xlu)" : "Model(Pick/Opa)", queue, itemMask, isXlu ? kXluTable : kOpaTable,
                                     kPickWord);
-    if ((flags & Flag_PickIntoOwnTarget) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::PickIntoOwnTarget)) {
         DrawPassKey(view, holder, call);
         return;
     }

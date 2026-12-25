@@ -28,7 +28,7 @@ bool HasNaN(const nn::util::MatrixRowMajor4x4f& m) {
 
 void SunShadowModule::BindCascadeCameras(RmViewRecord& element) {
     const DepthShadowParam& param = *pParam;
-    if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
+    if (param.createDepthShadow != 1 || param.depthShadow != 1 || (param.maskedLightShadowOnly & 1) != 0) return;
     const u32 view = element.viewSlot;
     if ((viewEnable & (1u << (view & 31))) == 0) return;
 

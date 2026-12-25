@@ -16,12 +16,12 @@ void PipelineObject38::SetState(bool isOn) {
 }
 
 void PipelineObject3300::Request() {
-    if ((flags241 & (Flag241_Busy | Flag241_Requested)) != 0 || unk20 < 1) return;
-    if ((pQueue->flags & PipelineRequestQueue::Flag_On) == 0) return;
+    if (NN_UTIL_HAS_ANY(flags241, PipelineObject3300Flag::Off | PipelineObject3300Flag::Listed) || unk20 < 1) return;
+    if (!NN_UTIL_HAS_ANY(pQueue->flags, PipelineRequestQueueFlag::TakesGroups)) return;
     PipelineRequestList& list = pQueue->lists[listIndex];
     const s32 index = nn::os::AtomicRef<s32>(list.count).fetch_add(1);
     if (index < list.capacity) list.ppItems[index] = this;
-    flags241 |= Flag241_Requested;
+    flags241 = flags241 | PipelineObject3300Flag::Listed;
 }
 
 void RenderPipeline::RegisterEffects() {
@@ -42,7 +42,7 @@ void RenderPipeline::RegisterEffects() {
 
 void RenderPipeline::BeginDepthReadBack() {
     if (pObject32f8 != nullptr) UpdateObject32f8(pObject32f8);
-    if (pObject3b68 != nullptr && pOptions->object3b68On == 1) UpdateObject3b68(*pObject3b68);
+    if (pSnapshot != nullptr && pOptions->snapShot == 1) UpdateObject3b68(*pSnapshot);
 
     bool isReadBack = false;
     bool object38State = false;
@@ -52,19 +52,19 @@ void RenderPipeline::BeginDepthReadBack() {
         agl::DepthBufferEx& depthBuffer = pPassConfig->GetEntry(slot).depthBuffer;
         const RmViewRecord& slotView = pViews[slot < static_cast<u32>(viewCount) ? slot : 0];
         if (pDeferredOptions->zPrePass == 1 && (slotView.flags54dc & RmViewRecord::Flag54dc_ZPrePass) != 0) {
-            object38State |= (pOptions->option1188 & 1) != 0;
+            object38State |= (pOptions->zPrePassSelectable & 1) != 0;
         }
         isReadBack |= NN_UTIL_HAS_ANY(depthBuffer.flags08, agl::DepthBufferExFlag::ReadDepthGrid);
-        view.smallBlock.pOcclusion = (flags3b16 & Flag3b16_QueueBuildB) != 0 ? &depthBuffer : nullptr;
+        view.smallBlock.pOcclusion = NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::Occluder) ? &depthBuffer : nullptr;
     }
     SetOption1c8(0, isReadBack);
-    SetOption1c8(1, pObject3b70 != nullptr && (pOptions->object3b70Update & 1) != 0);
+    SetOption1c8(1, pOcclusionQuery != nullptr && (pOptions->occlusionQuery & 1) != 0);
     pObject38->SetState(object38State);
     pObject3300->Request();
 }
 
 void RenderPipeline::AdvanceClocks(f32 frameStep) {
-    const bool isStopped = (flags3b14 & Flag3b14_StopClocks) != 0 && (flags3b18 & Flag3b18_KeepClocks) == 0;
+    const bool isStopped = NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::StopClocks) && !NN_UTIL_HAS_ANY(flags3b18, PipelineFlag3b18::KeepClocks);
     clockStep = frameStep * (isStopped ? 0.0f : timeScale);
     for (SceneClock& clock : clocks) clock.Advance(clockStep);
     envObjects.lodScale = clockStep;
@@ -91,7 +91,7 @@ void RenderPipeline::RunFrameJobs(f32 frameStep, RenderViewUpdateArg& arg) {
     const s32 others = FrameJob_Count - static_cast<s32>(arg.jobCount);
     if (nn::os::AtomicRef<s32>(frameJobsDone).fetch_add(static_cast<s32>(arg.jobCount)) != others) return;
     arg.unk08 = 1;
-    flags3b1c |= Flag3b1c_FrameJobsDone;
+    flags3b1c = flags3b1c | PipelineFlag3b1c::FrameJobsDone;
 }
 
 }  // namespace gsys

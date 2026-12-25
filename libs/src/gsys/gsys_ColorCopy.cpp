@@ -30,7 +30,6 @@ namespace {
 
 constexpr s32 kCopyKind = 0;
 
-constexpr u32 kDebugOverride = 1u << 5;   // the switches are the debug word's bits
 
 /// What the result's textures are drawn with
 bool AreLayersDrawn() {
@@ -240,7 +239,7 @@ void ColorCopyPass::Copy::DrawInvertedAlpha(agl::DrawHolder& holder, u32 kind, c
 }
 
 bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
-    if ((debugFlags & kDebugOverride) != 0) return (debugFlags >> debugBit & 1) != 0;
+    if (NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::Switches)) return (nn::util::ToUnderlying(debugFlags) >> debugBit & 1) != 0;
     return (switches >> switchBit & 1) != 0;
 }
 
@@ -274,10 +273,10 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
 void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
     RmViewRecord& view = *event.pView;
     const RenderPassConfig& config = *event.pPipeline->pPassConfig;
-    if ((pResult->flags & Result::Flag_Textures) != 0) {
+    if (NN_UTIL_HAS_ANY(pResult->flags, ColorCopyResultFlag::Textures)) {
         pTextures->Draw(*event.pHolder, view.viewSlot, config);
     }
-    if ((pResult->flags & Result::Flag_Textures) != 0) {
+    if (NN_UTIL_HAS_ANY(pResult->flags, ColorCopyResultFlag::Textures)) {
         RenderViewCamera& camera = *view.pCameras;
         camera.flags = camera.flags | agl::ViewCameraFlag::Used;
         ResultInput input;
@@ -295,8 +294,9 @@ void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
     std::memcpy(&pResult->settings[4], settingsEnd, sizeof(settingsEnd));
     constexpr u32 kSwitch = 23;
     constexpr u32 kDebugBit = 6;
-    pResult->flags6d = static_cast<u8>((pResult->flags6d & ~Result::Flag6d_Switch)
-                                       | (GetSwitch(kSwitch, kDebugBit) ? Result::Flag6d_Switch : 0));
+    pResult->flags6d =
+        (pResult->flags6d & ~ColorCopyResultFlag6d::Switch) |
+        (GetSwitch(kSwitch, kDebugBit) ? ColorCopyResultFlag6d::Switch : ColorCopyResultFlag6d::None);
 }
 
 void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
@@ -316,17 +316,17 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
 void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
     constexpr u32 kMaxCaptureFrames = 10;
     agl::DrawHolder& holder = *event.pHolder;
-    if (((captureFlags & CaptureFlag_Free) != 0 || (debugFlags & DebugFlag_CaptureStart) != 0) &&
-        (debugFlags & DebugFlag_CaptureHold) == 0) {
+    if ((NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::Free) || NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::CaptureStart)) &&
+        !NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::CaptureHold)) {
         agl::record::FreeTexture(pCaptureTexture);
-        captureFlags &= ~CaptureFlag_Free;
+        captureFlags = captureFlags & ~ColorCopyCaptureFlag::Free;
     }
-    if ((captureFlags & CaptureFlag_Over) != 0) {
-        captureFlags &= ~CaptureFlag_Unk5;
-        captureFlags &= ~CaptureFlag_Over;
-        captureFlags |= CaptureFlag_Free;
+    if (NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::Over)) {
+        captureFlags = captureFlags & ~ColorCopyCaptureFlag::Unk5;
+        captureFlags = captureFlags & ~ColorCopyCaptureFlag::Over;
+        captureFlags = captureFlags | ColorCopyCaptureFlag::Free;
     }
-    if ((captureFlags & CaptureFlag_Showing) != 0 || (debugFlags & DebugFlag_CaptureHold) != 0) {
+    if (NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::Showing) || NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::CaptureHold)) {
         if (pCaptureTexture != nullptr) {
             agl::DrawState state;
             agl::record::Initialize(state);
@@ -344,11 +344,11 @@ void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
         }
         ++captureFrame;
         if (captureFrame > kMaxCaptureFrames || captureCount <= captureFrame) {
-            captureFlags &= ~CaptureFlag_Showing;
-            captureFlags |= CaptureFlag_Over;
+            captureFlags = captureFlags & ~ColorCopyCaptureFlag::Showing;
+            captureFlags = captureFlags | ColorCopyCaptureFlag::Over;
         }
     }
-    if ((captureFlags & CaptureFlag_Start) == 0 && (debugFlags & DebugFlag_CaptureStart) == 0) return;
+    if (!NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::Start) && !NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::CaptureStart)) return;
     if (pCaptureTexture == nullptr) {
         const agl::TextureData& picture = agl::record::GetShown(*event.pView->pViewport->GetRenderTargetColor(0));
         agl::DynamicTextureDesc desc;
@@ -371,9 +371,9 @@ void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
             }
         }
     }
-    if ((captureFlags & CaptureFlag_Start) == 0) return;
-    captureFlags &= ~CaptureFlag_Start;
-    captureFlags |= CaptureFlag_Showing;
+    if (!NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::Start)) return;
+    captureFlags = captureFlags & ~ColorCopyCaptureFlag::Start;
+    captureFlags = captureFlags | ColorCopyCaptureFlag::Showing;
 }
 
 void ColorCopyPass::EndView(const ColorCopyEvent& event) {
@@ -404,8 +404,9 @@ void ColorCopyPass::DrawSecond(const ColorCopyEvent& event) {
     gsys::EndView(event);
     constexpr u32 kSwitch = 24;
     constexpr u32 kDebugBit = 7;
-    pSecondResult->flags6d = static_cast<u8>((pSecondResult->flags6d & ~Result::Flag6d_Switch)
-                                             | (GetSwitch(kSwitch, kDebugBit) ? Result::Flag6d_Switch : 0));
+    pSecondResult->flags6d =
+        (pSecondResult->flags6d & ~ColorCopyResultFlag6d::Switch) |
+        (GetSwitch(kSwitch, kDebugBit) ? ColorCopyResultFlag6d::Switch : ColorCopyResultFlag6d::None);
 }
 
 void ColorCopyPass::Handle(const ColorCopyEvent& event) {

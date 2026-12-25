@@ -210,13 +210,14 @@ void OpaqueXluStep::DrawSunShadowPass() {
 
 void OpaqueXluStep::DrawSunShadow(s32 point) {
     const RenderOptions& options = *pipeline.pOptions;
-    if ((options.sunShadowAfterOpaque & 1) != 0 || options.sunShadowPoint != point) return;
+    if ((options.depthShadowAfterGBuffer & 1) != 0 || options.depthShadowDrawTiming != point) return;
     DrawSunShadowPass();
 }
 
 void OpaqueXluStep::DrawSunShadowAfterOpaque() {
     const RenderOptions& options = *pipeline.pOptions;
-    if ((options.sunShadowAfterOpaque & 1) == 0 && options.sunShadowPoint != RenderOptions::SunShadowPoint_AfterOpaque) return;
+    if ((options.depthShadowAfterGBuffer & 1) == 0 &&
+        options.depthShadowDrawTiming != RenderOptions::SunShadowPoint_AfterOpaque) return;
     DrawSunShadowPass();
 }
 
@@ -240,7 +241,7 @@ void OpaqueXluStep::EndViewTarget() {
 
 void OpaqueXluStep::Prepare() {
     const RenderPassConfigEntry& entry = GetEntry();
-    if ((entry.flags & RenderPassConfigEntry::Flag_HasSceneDepth) == 0) {
+    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::HasSceneDepth)) {
         const u32 cameraKind = NN_UTIL_HAS_ANY(view.pCameras->flags, agl::ViewCameraFlag::ProjectionSign) ? 2u : 0u;
         const u32 targetKind = view.pViewport != nullptr ? 1u : 0u;
         PrepareSceneDepth(config, holder, view.viewSlot, cameraKind + targetKind, view.pCameras->frustum);
@@ -258,18 +259,18 @@ void OpaqueXluStep::Prepare() {
 
 void OpaqueXluStep::DrawSnapshotModels() {
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) return;
-    if (pipeline.pObject3b68 == nullptr || pipeline.pOptions->object3b68On != 1) return;
+    if (pipeline.pSnapshot == nullptr || pipeline.pOptions->snapShot != 1) return;
     RmViewTextureState& state = view.textureStates[kSlot_Snapshot];
     if (state.pSaved == nullptr) {
         state.pSaved = view.pTextures[kSlot_Snapshot];
         view.SetTexture(kSlot_Snapshot, pipeline.pSnapshotTexture);
     }
-    reinterpret_cast<SnapshotModels*>(pipeline.pObject3b68)->Draw(holder, view);
+    reinterpret_cast<SnapshotModels*>(pipeline.pSnapshot)->Draw(holder, view);
     view.RestoreTexture(kSlot_Snapshot);
 }
 
 void OpaqueXluStep::SetStaticShadowTexture() {
-    if (!NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) || shadow.pParam->enableStaticDepthShadow != 1) return;
+    if (!NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) || shadow.pParam->staticDepthShadow != 1) return;
     for (s32 i = 0; i < 3; ++i) {
         if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
     }
@@ -279,14 +280,14 @@ void OpaqueXluStep::SetStaticShadowTexture() {
 void OpaqueXluStep::BeginVfxCompute() {
     if ((view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return;
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) return;
-    if ((pipeline.flags3b16 & RenderPipeline::Flag3b16_VfxCompute) == 0) return;
+    if (!NN_UTIL_HAS_ANY(pipeline.flags3b16, PipelineFlag3b16::VfxCompute)) return;
     vfxCompute = true;
     VfxManager* pVfx = s_pVfxManager;
     if ((pVfx->flags & kVfxComputeMask) == VfxManagerFlag::ComputeEarly) pVfx->DispatchCompute(holder, view, config, 1);
 }
 
 void OpaqueXluStep::DrawReflection() {
-    if (pipeline.pReflection == nullptr || pipeline.pProbeOptions->reflectionPasses != 1) return;
+    if (pipeline.pReflection == nullptr || pipeline.pProbeOptions->reflection != 1) return;
     if ((view.flags54d8 & RmViewRecord::Flag54d8_Reflection) == 0) return;
     WriteTextures(kTextures_Reflection);
     pipeline.pReflection->Draw(holder, view.viewSlot, *static_cast<const agl::RenderBuffer*>(GetViewTarget()));
@@ -301,28 +302,29 @@ void OpaqueXluStep::DrawDepth() {
     EndViewTarget();
     TellListener(kPoint_Depth);
     if (pipeline.lateCompute == RenderPipeline::LateCompute_InStep4) {
-        DispatchViewClusters(pipeline, holder, viewIndex, (pipeline.flags3b20 & RenderPipeline::Flag3b20_EarlyCompute) != 0);
+        DispatchViewClusters(pipeline, holder, viewIndex, NN_UTIL_HAS_ANY(pipeline.flags3b20, PipelineFlag3b20::EarlyCompute));
     }
 }
 
 bool OpaqueXluStep::BeginGBuffer() {
-    if ((config.flags & RenderPassConfig::Flag_EarlyLinearDepth) != 0) {
+    if (NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::EarlyLinearDepth)) {
         DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::Early, view);
     }
-    if ((pipeline.flags2ef8 & RenderPipeline::Flag2ef8_NoGBuffer) != 0) return false;
+    if (NN_UTIL_HAS_ANY(pipeline.flags2ef8, PipelineFlag2ef8::NoGBuffer)) return false;
     return gsys::BeginGBuffer(GetFormat(), holder, GetEntry().targetBuffer);
 }
 
 /// The passes read a softened copy of the depth. False: the options have it off
 bool OpaqueXluStep::MakeSoftEdgeDepth() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
-    if (options.depthCopy != 1) return false;
+    if (options.forwardSoftEdge != 1) return false;
     RmViewTextureState& state = view.textureStates[kSlot_Depth];
     if (state.pSaved == nullptr) {
         state.pSaved = view.pTextures[kSlot_Depth];
         view.SetTexture(kSlot_Depth, &GetEntry().softEdgeDepth);
     }
-    CopySoftEdgeDepth(config, holder, view.viewSlot, (options.softEdgeOptions & 1) == 0, (options.softEdgeUnk & 1) != 0);
+    CopySoftEdgeDepth(config, holder, view.viewSlot, (options.forwardSoftEdgeCopyAndRef & 1) == 0,
+                      (options.gBuffer & 1) != 0);
     return true;
 }
 
@@ -333,13 +335,13 @@ bool OpaqueXluStep::DrawZPrePass() {
     if (options.zPrePass != 1 || (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass) == 0) return false;
     WriteTextures(kTextures_ZPrePass);
     CallJobs(kPass_ZPrePass);
-    if (options.depthCopy == 1) {
+    if (options.forwardSoftEdge == 1) {
         EndViewTarget();
         MakeSoftEdgeDepth();
         SetViewport();
     }
     CallJobs(kPass_ZPrePassBlend);
-    if (options.selectableZPrePass != 1 || (options.noZPrePassGrid & 1) != 0) return true;
+    if (options.zPrePassSelectable != 1 || (options.zPrePassSelectableDrawBeforeMat & 1) != 0) return true;
     agl::DepthBufferDraw::Get(GetEntry().depthBuffer).DispatchNearest(holder, true);
     return false;
 }
@@ -350,8 +352,8 @@ bool OpaqueXluStep::DrawForward() {
     EndViewTarget();
     TellListener(kPoint_AfterOpaque);
     DrawSunShadowAfterOpaque();
-    if (pipeline.pDeferredOptions->zPrePassHighlight == 1 && IsHighlighted()) Barrier(kBarrierHighlight);
-    if (pipeline.pOptions->queueBuildBit1 == 1) Barrier(kBarrierOption6a0);
+    if (pipeline.pDeferredOptions->geometryCullingZPrePass == 1 && IsHighlighted()) Barrier(kBarrierHighlight);
+    if (pipeline.pOptions->zPrePassOcclusionQuery == 1) Barrier(kBarrierOption6a0);
     WaitForEvent();
     if (hasDepthGrid) DrawLinearDepthGrid();
     return hasDepthGrid;
@@ -364,7 +366,7 @@ void OpaqueXluStep::DrawLinearDepthGrid() {
 
 /// The jobs that blend into the G-buffer, after what was drawn into it (pass_gbuffer_blend)
 void OpaqueXluStep::DrawGBufferBlend() {
-    if (pipeline.pDeferredOptions->gbufferBlend != 1) return;
+    if (pipeline.pDeferredOptions->xluSeal != 1) return;
     agl::record::PopTarget(holder);
     WaitForTargets();
     BindGBuffer(GetFormat(), holder);
@@ -380,19 +382,19 @@ bool OpaqueXluStep::DrawGBuffer() {
     if (options.zPrePass == 1 && (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass) != 0) {
         WriteTextures(kTextures_ZPrePass);
         CallJobs(kPass_ZPrePass);
-        if (options.selectableZPrePass == 1 && (options.noZPrePassGrid & 1) == 0) {
+        if (options.zPrePassSelectable == 1 && (options.zPrePassSelectableDrawBeforeMat & 1) == 0) {
             agl::DepthBufferDraw::Get(GetEntry().depthBuffer).DispatchNearest(holder, true);
         }
     }
-    if (options.zPrePassHighlight == 1 && IsHighlighted()) {
+    if (options.geometryCullingZPrePass == 1 && IsHighlighted()) {
         agl::record::PopTarget(holder);
         Barrier(kBarrierHighlight);
         BindGBuffer(format, holder);
     }
-    if (pipeline.pOptions->queueBuildBit1 == 1) Barrier(kBarrierOption6a0);
+    if (pipeline.pOptions->zPrePassOcclusionQuery == 1) Barrier(kBarrierOption6a0);
     WriteTextures(kTextures_GBuffer);
     CallJobs(kPass_GBuffer);
-    if (options.gbufferHighlight == 1 && IsHighlighted()) {
+    if (options.geometryCullingGBuffer == 1 && IsHighlighted()) {
         agl::record::PopTarget(holder);
         Barrier(kBarrierHighlight);
         BindGBuffer(format, holder);
@@ -423,7 +425,7 @@ bool OpaqueXluStep::HasGBufferVfxCompute() const {
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0 || !nn::util::HasAny(pVfx->flags, VfxManagerFlag::ComputeInGBuffer)) return false;
     const auto* pLayer = reinterpret_cast<const agl::lyr::Layer*>(view.pCameraHolder);
     const RenderPipeline* pLayerPipeline = pLayer != nullptr ? pLayer->pPipeline : nullptr;
-    return pLayerPipeline == nullptr || (pLayerPipeline->flags3b16 & RenderPipeline::Flag3b16_VfxCompute) != 0;
+    return pLayerPipeline == nullptr || NN_UTIL_HAS_ANY(pLayerPipeline->flags3b16, PipelineFlag3b16::VfxCompute);
 }
 
 /// The effects drawn into the G-buffer, and the models blended over it (pass_gbuffer_vfx). The G-buffer is bound
@@ -446,7 +448,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     DrawVfxMethods14And15(views, pGfx, view, false, pManager, textures);
     DrawVfxMethods11And12(views, pGfx, view, false, pManager, textures);
     const bool hasBlend = NN_UTIL_HAS_ANY(view.passes[kPass_GBufferXlu].flags, RenderPassEntryFlag::On);
-    if (hasBlend || (pipeline.flags2ef9 & RenderPipeline::Flag2ef9_GBufferXlu) != 0) {
+    if (hasBlend || NN_UTIL_HAS_ANY(pipeline.flags2ef9, PipelineFlag2ef9::GBufferXlu)) {
         agl::record::PopTarget(holder);
         DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::Full, view);
         const bool hasSoftEdge = MakeSoftEdgeDepth();
@@ -494,7 +496,7 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
     const bool drawsPass = NN_UTIL_HAS_ANY(view.passes[kPass_PreDeferredXlu].flags, RenderPassEntryFlag::On);
     const ShadingSet& shading = *pipeline.pShading;
     const ShadingRecord& record = GetRecord(shading.pRecords, shading.recordCount, view.viewSlot);
-    if ((drawsModels || drawsPass) && (record.flags0 & ShadingRecord::Flag0_XluTarget) != 0) {
+    if ((drawsModels || drawsPass) && NN_UTIL_HAS_ANY(record.flags0, ShadingRecordTexture::XluTarget)) {
         agl::record::LocalColorTarget color;
         agl::record::LocalDepthTarget depth;
         color.SetTexture(&record.textures[2].sampler);
@@ -537,7 +539,7 @@ void OpaqueXluStep::DrawShadowsAndAo() {
     TellListener(kPoint_AfterShadows);
     // (probe_capture_step4: draws the lights before the shading. The object is made with DepthShadowParam::createLightPrePass,
     // which both of the game's ModelSceneConfigParam files turn off)
-    if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
+    if (pipeline.pLightPrePass != nullptr && pipeline.pProbeOptions->lightPrePass == 1) {
         engine::Fatal("the light pre-pass is on, which libs does not draw");   // DEVIATION(light-prepass)
     }
     FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbes);
@@ -557,7 +559,7 @@ bool OpaqueXluStep::DrawVolumeMask() {
     if (pipeline.pShading != nullptr) {
         const ShadingSet& shading = *pipeline.pShading;
         const ShadingRecord& record = GetRecord(shading.pRecords, shading.recordCount, static_cast<u32>(viewIndex));
-        if ((record.flags & ShadingRecord::Flag_NoVolumeMask) != 0) return false;
+        if (NN_UTIL_HAS_ANY(record.flags, ShadingRecordFlag::NoVolumeMask)) return false;
     }
     gsys::DrawVolumeMask(pipeline.itemRenderer, holder, view, config, shadow);
     return true;
@@ -566,17 +568,17 @@ bool OpaqueXluStep::DrawVolumeMask() {
 /// The sun shadow's second texture is not read after this
 void OpaqueXluStep::FreeShadowTexture() {
     const DepthShadowParam& param = *shadow.pParam;
-    if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
+    if (param.createDepthShadow != 1 || param.depthShadow != 1 || (param.maskedLightShadowOnly & 1) != 0) return;
     if ((shadow.viewEnable & 1u << (static_cast<u32>(viewIndex) & 31u)) == 0) return;
     SunShadow& sun = GetRecord(shadow.pShadows, shadow.shadowCount, static_cast<u32>(viewIndex));
     agl::record::FreeTexture(sun.target.pQuarterDepth);
 }
 
 void OpaqueXluStep::DrawViewItems() {
-    if (pipeline.pOptions->viewItems != 1) return;
+    if (pipeline.pOptions->decal != 1) return;
     ViewItemRenderer& items = pipeline.itemRenderer;
     gsys::DrawViewItems(&items, holder, &view, &config, &shadow);
-    if (items.pOptions->lightReceiver != 1) return;
+    if (items.pOptions->shadowPrePass != 1) return;
     LightDirectionReceiver& receiver = *shadow.pLightReceiver;
     LightDirectionRecord& record = GetRecord(receiver.pRecords, receiver.recordCount, static_cast<u32>(viewIndex));
     DrawViewItemsLight(&items, holder, viewIndex, &config, &receiver, reinterpret_cast<u8*>(&record) + kLightReceiverItems);
@@ -641,8 +643,8 @@ void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
 /// Whether the opaque models draw into the depth's copy; if not, it is given back here (pass_depth_copy_gate)
 bool OpaqueXluStep::UseDepthCopy() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
-    if (options.depthCopy != 1) return false;
-    if ((options.softEdgeOptions & 1) == 0) {
+    if (options.forwardSoftEdge != 1) return false;
+    if ((options.forwardSoftEdgeCopyAndRef & 1) == 0) {
         ReturnDepth();
         FreeDepthCopy();
         return false;
@@ -658,21 +660,21 @@ bool OpaqueXluStep::UseDepthCopy() {
 
 /// The passes after this one draw into the view's own depth again, not the copy
 void OpaqueXluStep::ReturnDepth() {
-    if (pipeline.pDeferredOptions->depthCopy != 1) return;
+    if (pipeline.pDeferredOptions->forwardSoftEdge != 1) return;
     RenderPassConfigEntry& entry = GetEntry();
     if (entry.pDepthCopy == nullptr) return;
     agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
     agl::DepthBufferDraw::Get(depthBuffer).SetTexture(0, agl::DepthLevel::Raw, *static_cast<const agl::DynamicTexture*>(depthBuffer.pSavedDepth));
     depthBuffer.pSavedDepth = nullptr;
-    if ((entry.flags & RenderPassConfigEntry::Flag_DepthTargetChanged) == 0) return;
+    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::DepthTargetChanged)) return;
     RenderTargetFormat& format = *entry.pFormat;
     format.depthTarget.Show(*depthBuffer.pDepth, format.depthTarget.level,
                             format.depthTarget.layer);
-    entry.flags &= ~RenderPassConfigEntry::Flag_DepthTargetChanged;
+    entry.flags = entry.flags & ~RenderPassConfigEntryFlag::DepthTargetChanged;
 }
 
 void OpaqueXluStep::FreeDepthCopy() {
-    if (pipeline.pDeferredOptions->depthCopy != 1) return;
+    if (pipeline.pDeferredOptions->forwardSoftEdge != 1) return;
     RenderPassConfigEntry& entry = GetEntry();
     if (entry.pDepthCopy == nullptr) return;
     agl::record::FreeTexture(entry.pDepthCopy);
@@ -696,7 +698,7 @@ void OpaqueXluStep::End() {
 }
 
 void OpaqueXluStep::FreeLightTexture() {
-    if ((pipeline.pOptions->keepLightTexture & 1) != 0 || shadow.pParam->writeLightDirection != 1) return;
+    if ((pipeline.pOptions->releaseShadowPrePassAtXlu & 1) != 0 || shadow.pParam->shadowPrePass != 1) return;
     if (shadow.pLightReceiver == nullptr || shadow.pLightReceiver->flags != 1) return;
     LightDirectionReceiver& receiver = *shadow.pLightReceiver;
     LightDirectionRecord& record = GetRecord(receiver.pRecords, receiver.recordCount, view.viewSlot);
@@ -709,7 +711,7 @@ void OpaqueXluStep::FreeLightTexture() {
 
 void OpaqueXluStep::FreeSsOcclusion() {
     const DepthShadowParam& param = *shadow.pParam;
-    if (param.createSsOcclusion != 1 || param.freeSsOcclusion != 1 || shadow.pSsOcclusion == nullptr) return;
+    if (param.createSsOcclusion != 1 || param.ssOcclusion != 1 || shadow.pSsOcclusion == nullptr) return;
     ScreenSpaceOcclusion& occlusion = *shadow.pSsOcclusion;
     agl::record::FreeTexture(GetRecord(occlusion.pRecords, occlusion.recordCount, view.viewSlot).pTexture);
     view.pTextures[kSlot_SsOcclusion] = GetDefaultSsOcclusion();

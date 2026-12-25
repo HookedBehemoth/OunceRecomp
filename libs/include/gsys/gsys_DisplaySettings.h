@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -17,37 +18,55 @@ struct DisplayListener {
     u8 reserved00[0x20] = {};
 };
 
+/// DisplaySettings::state
+enum class DisplaySettingsState : u32 {
+    None = 0,
+    RequestedSize = 1u << 4,   // requestedSize is to be used
+    ExactSize = 1u << 6,
+    ProfileChanged = 1u << 7,   // in this frame, the next two, too
+    OutputChanged = 1u << 8,
+    ModeChanged = 1u << 9,
+    TargetOption = 1u << 12,   // the display target's option
+    OwnValues = 1u << 16,
+    ModeNotified = 1u << 17,
+    NotifyMode = 1u << 19,
+    CropsToLast = 1u << 20,   // to the profile's last size
+    FrameSized = 1u << 21,
+    Unk22 = 1u << 22,
+    KeepsValues = 1u << 23,
+    SizesFrame = 3u << 17,
+};
+NN_UTIL_ENUM_FLAGS(DisplaySettingsState)
+
+/// DisplaySettings::flags
+enum class DisplaySettingsSelect : u32 {
+    None = 0,
+    SecondScale = 1u << 1,
+    SecondProfile = 1u << 3,
+    SecondOutput = 1u << 4,
+    SecondMode = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(DisplaySettingsSelect)
+
+/// Output::flags
+enum class DisplayOutputFlag : u32 {
+    None = 0,
+    Unk0 = 1u << 0,
+    Unk1 = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(DisplayOutputFlag)
+
 /// The display's size and the 3D's scale, by the profile (0: the console in its dock) and the mode
 struct DisplaySettings {
-    static constexpr u32 State_RequestedSize = 1u << 4;     // requestedSize is to be used
-    static constexpr u32 State_ExactSize = 1u << 6;
-    static constexpr u32 State_ProfileChanged = 1u << 7;    // in this frame, the next two, too
-    static constexpr u32 State_OutputChanged = 1u << 8;
-    static constexpr u32 State_ModeChanged = 1u << 9;
     static constexpr s32 StateBit_TargetOption = 12;
     static constexpr s32 StateBit_TargetOption2 = 13;
-    static constexpr u32 State_OwnValues = 1u << 16;
-    static constexpr u32 State_SizesFrame = 3u << 17;
-    static constexpr u32 State_ModeNotified = 1u << 17;
-    static constexpr u32 State_NotifyMode = 1u << 19;
-    static constexpr u32 State_CropsToLast = 1u << 20;      // to the profile's last size
-    static constexpr u32 State_FrameSized = 1u << 21;
-    static constexpr u32 State_Unk22 = 1u << 22;
-    static constexpr u32 State_KeepsValues = 1u << 23;
-    static constexpr u32 Select_SecondScale = 1u << 1;
-    static constexpr u32 Select_SecondProfile = 1u << 3;
-    static constexpr u32 Select_SecondOutput = 1u << 4;
-    static constexpr u32 Select_SecondMode = 1u << 5;
 
     struct Scale {
         f32 x = 0.0f;
         f32 y = 0.0f;
     };
     struct Output {
-        static constexpr u32 Flag_Unk0 = 1u << 0;
-        static constexpr u32 Flag_Unk1 = 1u << 1;
-
-        u32 flags = 0;
+        DisplayOutputFlag flags = DisplayOutputFlag::None;
         DisplaySize size;
         u8 reserved0C[0x60 - 0xc] = {};
     };
@@ -63,8 +82,8 @@ struct DisplaySettings {
     static_assert(sizeof(Profile) == 0x208);
 
     u8 reserved000[8] = {};
-    u32 state = 0;                              // +0x008: State_*
-    u32 flags = 0;                              // +0x00c: Select_*
+    DisplaySettingsState state = DisplaySettingsState::None;  // +0x008
+    DisplaySettingsSelect flags = DisplaySettingsSelect::None;  // +0x00c: Select_*
     DisplaySize frameSize;                      // +0x010
     u8 frameSizeKind = 0;                       // +0x018
     u8 reserved019[0x70 - 0x19] = {};

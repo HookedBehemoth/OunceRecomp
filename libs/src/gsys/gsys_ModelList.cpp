@@ -174,7 +174,7 @@ void SetModelActorInfo(PassUnit& unit) {
     if (pValues) {
         f32 lengthSquared = 0.0f;
         for (s32 i = 0; i < 3; ++i) {
-            const f32 half = (pValues->boxMax[i] - pValues->boxMin[i]) * 0.5f;
+            const f32 half = (pValues->modelAabbMax[i] - pValues->modelAabbMin[i]) * 0.5f;
             lengthSquared += half * half;
         }
         if (lengthSquared > 0.0f) info.halfDiagonal = nn::util::math::sqrt(lengthSquared);
@@ -182,17 +182,17 @@ void SetModelActorInfo(PassUnit& unit) {
 
     info.flags |= ModelInfoFlag::LodTables;
     if (const ActorInfoSwitches* pSwitches = pRecord->pSwitches) {
-        if (pSwitches->flags71 & 1u) {
-            info.flags |= ModelInfoFlag::Actor14 | ModelInfoFlag::MaterialState24;
-        } else if (pSwitches->shadowAlpha == 1) {
-            info.flags |= ModelInfoFlag::ShadowAlpha | ModelInfoFlag::MaterialState24;
+        if (pSwitches->isDisappearWithGlassTruth & 1u) {
+            info.flags |= ModelInfoFlag::DisappearWithGlassTruth | ModelInfoFlag::MaterialState24;
+        } else if (pSwitches->isAppearWithGlassTruth == 1) {
+            info.flags |= ModelInfoFlag::AppearWithGlassTruth | ModelInfoFlag::MaterialState24;
         }
-        if (pSwitches->bakeCaster == 1) info.flags |= ModelInfoFlag::BakeCaster;
-        if (pSwitches->farActor == 1) info.flags |= ModelInfoFlag::FarActor;
-        if (pSwitches->forceIndoor == 1) info.flags |= ModelInfoFlag::ForceIndoor;
-        if (pSwitches->forceOutdoor == 1) info.flags |= ModelInfoFlag::ForceOutdoor;
-        if (pSwitches->noLodTables == 1) info.flags |= ModelInfoFlag::NoLodTables;
-        if (pSwitches->forceDepthShadow == 1) info.flags |= ModelInfoFlag::ForceDepthShadow;
+        if (pSwitches->isBakeCaster == 1) info.flags |= ModelInfoFlag::BakeCaster;
+        if (pSwitches->isFarActor == 1) info.flags |= ModelInfoFlag::FarActor;
+        if (pSwitches->isForceIndoor == 1) info.flags |= ModelInfoFlag::ForceIndoor;
+        if (pSwitches->isForceOutdoor == 1) info.flags |= ModelInfoFlag::ForceOutdoor;
+        if (pSwitches->isInvalidShapeLod == 1) info.flags |= ModelInfoFlag::InvalidShapeLod;
+        if (pSwitches->isForceEnableStaticDepthShadow == 1) info.flags |= ModelInfoFlag::ForceDepthShadow;
     }
     info.flags |= ModelInfoFlag::HasActorSwitches;
 }

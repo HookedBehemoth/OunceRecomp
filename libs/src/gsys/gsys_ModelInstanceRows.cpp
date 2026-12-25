@@ -2,6 +2,7 @@
 #include "gsys/gsys_BakeEntry.h"
 #include "gsys/gsys_ModelInstance.h"
 #include "gsys/gsys_ViewCreate.h"
+#include "nn/os/os_Atomic.h"
 
 #include <bit>
 #include <cstring>
@@ -79,8 +80,8 @@ void WriteShapeBlockLodSeed(LodSeedList& list) {
         bool fromRadius = pBounds == nullptr;
         if (!fromRadius) {
             for (s32 i = 0; i < 3; ++i) {
-                hi[i] = pBounds->boxMax[i];
-                lo[i] = pBounds->boxMin[i];
+                hi[i] = pBounds->modelAabbMax[i];
+                lo[i] = pBounds->modelAabbMin[i];
             }
             fromRadius = lo[0] == 0.0f && lo[1] == 0.0f && lo[2] == 0.0f && hi[0] == 0.0f && hi[1] == 0.0f && hi[2] == 0.0f;
         }
@@ -159,7 +160,7 @@ void WriteShapeBlockLodSeed(LodSeedList& list) {
             rows([&](nn::g3d::ShapeUnit& u) { nn::g3d::WriteShapeUnitRow(u, table, nn::g3d::Row_Id, id); });
         }
 
-        __atomic_fetch_or(&placement.flags, LodInstanceResource::Flag_LodSeedWritten, __ATOMIC_SEQ_CST);
+        nn::os::AtomicRef<LodInstanceResourceFlag>(placement.flags).fetch_or(LodInstanceResourceFlag::LodSeedWritten);
     }
 }
 

@@ -239,7 +239,7 @@ u32 ModelManagerLink::SubmitShadowListsOwn(ModelUnit& model) {
                 result |= shadow.AddCastersByModeA(model, ShadowListPassFlag::kDepthShadowCasterBit);
             } else {
                 const u8 modeCBlocks = shadow.modeC == 1 ? shadow.modeD : 1;
-                if ((modeCBlocks & 1u) == 0 && (pInfo->flags8c & ModelInfo::Flag8c_CastersByModeC) != 0)
+                if ((modeCBlocks & 1u) == 0 && NN_UTIL_HAS_ANY(pInfo->flags8c, ModelInfoCastFlag::CastersByModeC))
                     result |= shadow.AddCastersByModeC(model, ShadowListPassFlag::kDepthShadowCasterBit);
             }
         }

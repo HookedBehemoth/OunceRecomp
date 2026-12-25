@@ -26,7 +26,7 @@ void RenderPipeline::BeginViews() {
         const u32 index = static_cast<u32>(static_cast<s32>(primaryView));
         pViews[index < static_cast<u32>(viewCount) ? index : 0u].flags54dc |= RmViewRecord::Flag54dc_StaticDepthShadow;
     }
-    gatherCount = static_cast<u8>(unk3208);
+    gatherCount = static_cast<u8>(cullViewCount);
 }
 
 void RenderPipeline::RunViewWork() {

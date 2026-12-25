@@ -39,7 +39,7 @@ void WriteCamera(const RenderPassConfig& config, RenderPassConfigEntry& entry, c
     entry.farZ = frustum.farZ;
     const f32 range = frustum.farZ - frustum.nearZ;
     const f32 invTan = 1.0f / frustum.tanHalfFovy;
-    const f32 depthScale = (entry.flags4 & RenderPassConfigEntry::Flag4_EdgeAdjust) != 0 ? range / frustum.nearZ : 1.0f;
+    const f32 depthScale = NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::EdgeAdjust) ? range / frustum.nearZ : 1.0f;
 
     agl::UniformBlock& block = entry.halfColorBlock;
     block.SetCurrentCopy((1u - block.GetCurrentCopy()) & 0xf);
@@ -74,7 +74,7 @@ void AllocateMotion(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     constexpr s32 kMotionChannel = 2;
     agl::DynamicTextureDesc desc = MakeDesc(
         entry, "gsys::RenderBuffer::motion_buffer",
-        (config.flags & RenderPassConfig::Flag_MotionFormat) != 0 ? agl::TextureFormat::R16_G16_B16_A16_Float
+        NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::MotionFormat) ? agl::TextureFormat::R16_G16_B16_A16_Float
                                                                   : agl::TextureFormat::R16_G16_Float);
     desc.unk30 = kTextureOption;
     agl::record::FreeTexture(entry.pMotionTexture);
@@ -95,28 +95,28 @@ void PrepareSceneDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vi
     constexpr s32 kMotionChannel = 2;
     Entry& entry = config.GetEntry(viewSlot);
     const bool isPerspective = NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::Perspective);
-    entry.flags = isPerspective ? entry.flags & ~Entry::Flag_Orthographic : entry.flags | Entry::Flag_Orthographic;
+    entry.flags = isPerspective ? entry.flags & ~RenderPassConfigEntryFlag::Orthographic : entry.flags | RenderPassConfigEntryFlag::Orthographic;
     WriteCamera(config, entry, frustum);
 
     auto& depth = agl::DepthBufferDraw::Get(entry.depthBuffer);
     depth.flags &= ~(agl::DepthBufferDraw::Flag_EdgeAdjust | agl::DepthBufferDraw::Flag_BlurAdjust);
-    if ((entry.flags4 & Entry::Flag4_EdgeAdjust) != 0) depth.flags |= agl::DepthBufferDraw::Flag_EdgeAdjust;
-    if ((entry.flags4 & Entry::Flag4_BlurAdjust) != 0) depth.flags |= agl::DepthBufferDraw::Flag_BlurAdjust;
+    if (NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::EdgeAdjust)) depth.flags |= agl::DepthBufferDraw::Flag_EdgeAdjust;
+    if (NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::BlurAdjust)) depth.flags |= agl::DepthBufferDraw::Flag_BlurAdjust;
     depth.AllocateRaw(holder, 0, (options & SceneDepthOption::GridOption) != 0);
     agl::RenderTargetDepth& depthTarget = depth.levels[0].GetDepthTarget();
     if (HaveSameSize(depthTarget, entry.preToneColorTarget)) {
         entry.preToneBuffer.SetRenderTargetDepth(&depthTarget);
     }
 
-    if ((entry.flags & Entry::Flag_ToneMappedTarget) != 0) AllocateColor(holder, entry);
+    if (NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::ToneMappedTarget)) AllocateColor(holder, entry);
     entry.blurTextureA.Show(agl::record::GetShown(entry.colorTarget));
-    if ((config.flags & RenderPassConfig::Flag_MotionBuffer) != 0) {
+    if (NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::MotionBuffer)) {
         AllocateMotion(config, holder, entry);
     } else {
         entry.targetBuffer.SetRenderTargetColor(kMotionChannel, nullptr);
     }
     const bool hasLinear = (options & SceneDepthOption::LinearDepth) != 0;
-    entry.flags = (hasLinear ? entry.flags | Entry::Flag_LinearDepth : entry.flags & ~Entry::Flag_LinearDepth) | Entry::Flag_HasSceneDepth;
+    entry.flags = (hasLinear ? entry.flags | RenderPassConfigEntryFlag::LinearDepth : entry.flags & ~RenderPassConfigEntryFlag::LinearDepth) | RenderPassConfigEntryFlag::HasSceneDepth;
 }
 
 namespace {
@@ -136,7 +136,7 @@ void CopyBesideList(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     agl::record::BeginTargets(buffer.buffer, holder, GetTargetFlags(agl::DepthBufferDraw::Get(entry.depthBuffer).levels[0]));
 
     agl::DrawHolder job;
-    agl::BeginComputeList(job, &holder, (config.flags & RenderPassConfig::Flag_DepthCopyList) != 0 ? kDepthCopyKind : 0u, 0, kOwnNumber);
+    agl::BeginComputeList(job, &holder, NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::DepthCopyList) ? kDepthCopyKind : 0u, 0, kOwnNumber);
     agl::GpuEventManager& manager = agl::GpuEventManager::Get();
     const u32 value = static_cast<u32>(agl::GpuEventManager::TakeValue());
     const u16 event = static_cast<u16>(manager.TakeEvent());
@@ -168,7 +168,7 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
         nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kDepthThenTextures | kL2Cache : kDepthThenTextures);
     }
     if (!movesFormat) return;
-    entry.flags |= RenderPassConfigEntry::Flag_DepthTargetChanged;
+    entry.flags = entry.flags | RenderPassConfigEntryFlag::DepthTargetChanged;
     auto& target = entry.pFormat->depthTarget;
     agl::record::SetTargetTexture(target, agl::record::GetShown(copy));
 }

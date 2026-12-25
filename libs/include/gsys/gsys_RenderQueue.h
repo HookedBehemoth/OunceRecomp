@@ -1,23 +1,29 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
 struct PassKeyRecord;     // gsys_PassKeyDraw.h
 struct ShapeListRecord;   // gsys_DrawList.h
 
+/// RenderQueue::flags
+enum class RenderQueueFlag : u8 {
+    None = 0,
+    HasKeyTop10 = 1u << 0,   // a record's sort key has top bits 10 (written by the build)
+    HasKeyTop00 = 1u << 1,   // a record's sort key has top bits 00 (written by the build)
+    KeyBit45 = 1u << 5,   // the sort keys take bit 45 (RecordState_KeyBit45, item bit)
+};
+NN_UTIL_ENUM_FLAGS(RenderQueueFlag)
+
 /// A pass queue of a queue set (0x100 bytes; the records a pass draws, render_job_record's x0)
 struct RenderQueue {
-    static constexpr u8 Flag_HasKeyTop10 = 1u << 0;   // a record's sort key has top bits 10 (written by the build)
-    static constexpr u8 Flag_HasKeyTop00 = 1u << 1;   // a record's sort key has top bits 00 (written by the build)
-    static constexpr u8 Flag_KeyBit45 = 1u << 5;      // the sort keys take bit 45 (RecordState_KeyBit45, item bit)
-
     /// sortMode: 0 .. 4 sort the records by key (all the same heap sort); others leave them
     static constexpr s32 SortMode_Last = 4;
 
     u8 reserved00[8] = {};
-    u8 flags = 0;                                 // +0x08: Flag_*
+    RenderQueueFlag flags = RenderQueueFlag::None;  // +0x08
     u8 itemBit = 0;                               // +0x09: the ShapeListItem::unk28 bit that keeps bit 45 off
     u8 reserved0a[2] = {};
     s32 sortMode = 0;                             // +0x0c: from the pipeline's sortModes
@@ -37,7 +43,7 @@ struct RenderQueue {
     u8 reserved68[0x100 - 0x68] = {};
 
     /// The queue's finish once its records are in: each record's sort key (bits 44..47 cleared, bit 45 by
-    /// Flag_KeyBit45), the flags' key classes, the masks, then the records' sort by key
+    /// RenderQueueFlag::KeyBit45), the flags' key classes, the masks, then the records' sort by key
     void Finish();
     /// No records, no keys, every key allowed
     void Clear() {

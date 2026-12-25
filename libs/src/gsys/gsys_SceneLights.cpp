@@ -34,7 +34,6 @@ using namespace scene;
 namespace {
 
 constexpr usize kTextureB = 0xf8;   // the second texture of the pairs in the depth buffer
-constexpr u32 kDebugFog = 1u << 27;
 
 agl::TextureSamplerData* AsSampler(void* pSampler) { return static_cast<agl::TextureSamplerData*>(pSampler); }
 
@@ -100,7 +99,7 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     lightEvent.Signal(holder);
     DrawVolumeFog(event);
     DrawExposure(event);
-    if ((debugFlags & kDebugFog) != 0) DrawLightPrepass(event);
+    if (NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::DebugFog)) DrawLightPrepass(event);
     DrawLocalShadows(event);
     void* pSource = pDepthSources->pViews[viewSlot < pDepthSources->viewCount ? viewSlot : 0].pSource;
     DrawReprojection(*pSampledViews, holder, viewSlot, *static_cast<agl::DepthBufferDraw*>(pSource));
@@ -179,9 +178,8 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     agl::DrawHolder& lightHolder = UsesCompute(ColorCopyListOption::SumA) ? compute : holder;
     const void* pLight = GetLightTexture(pipeline);
     {
-        constexpr u32 kOwnLight = 1u << 0;
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
-        const void* pSunLight = (captureFlags & kOwnLight) != 0 ? pLight : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
+        const void* pSunLight = NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::OwnLight) ? pLight : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
         const SceneShadingAnalyzer::InputA input = {&depth.textureB[1],
                                              AsSampler(GetShadowTexture(pipeline, viewSlot)),
                                              AsSampler(const_cast<void*>(pSunLight)),
@@ -232,11 +230,11 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     auto& shadows = reinterpret_cast<LocalShadowManager&>(*pLocalShadows);
     shadows.DrawStaticMaps(holder, viewSlot);
     shadows.DrawUpdatableMaps(holder, viewSlot);
-    const bool hasOwn = (pLocalShadows->flags & LocalShadows::Flag_OwnTexture) != 0;
+    const bool hasOwn = NN_UTIL_HAS_ANY(pLocalShadows->flags, LocalShadowsFlag::OwnTexture);
     SetTexture(view, kTexture_LocalShadow, hasOwn ? pLocalShadows->texture : static_cast<const void*>(agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D)));
     const LocalShadowView& camera = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
     shadows.Draw(holder, view, *event.pPipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection},
-                 (debugFlags & kDebugFog) == 0);
+                 !NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::DebugFog));
     FlushBlock(reinterpret_cast<const agl::UniformBlock&>(pLights->elementBlock));
 }
 
@@ -294,8 +292,6 @@ f32 ColorCopyPass::GetShadowValue() const {
 }
 
 void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
-    constexpr u32 kOwnLights = 3;
-    constexpr u32 kFlags8_Texture7 = 1u << 11;
     constexpr usize kTexture7 = 0x1e68 - 0x1850;
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
@@ -303,7 +299,7 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     const u32 viewSlot = view.viewSlot;
     RenderPassConfigEntry& entry = pipeline.pPassConfig->GetEntry(viewSlot);
     agl::DepthBufferEx& depth = entry.depthBuffer;
-    const bool isDebug = (debugFlags & kDebugFog) != 0;
+    const bool isDebug = NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::DebugFog);
 
     DeferredLighting::Input input;
     if (NN_UTIL_HAS_ANY(pScreenSpaceShadow->flags, ScreenSpaceShadowFlag::Enabled)) {
@@ -312,9 +308,9 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
         input.valueB = GetShadowValue();
     }
     if (pSsao != nullptr && pSsao->isOn == 1) input.pTexture6 = &pSsao->GetView(viewSlot).sampler;
-    if ((entry.flags8 & kFlags8_Texture7) != 0) input.pTexture7 = AsSampler(depth.unk1850 + kTexture7);
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::EdgeAdjust)) input.pTexture7 = AsSampler(depth.unk1850 + kTexture7);
     if (isDebug && pLightSwitch->isOff != 1) input.pLight = AsSampler(GetShadowTexture(pipeline, viewSlot));
-    if (isDebug && (captureFlags & kOwnLights) != 0) {
+    if (isDebug && NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::OwnLights)) {
         input.pReflection = AsSampler(GetLightTexture(pipeline));
         input.pReflectionB = AsSampler(pLocalShadows->reflection);
     }
@@ -325,7 +321,7 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     input.pStorage0 = static_cast<const agl::UniformBlock*>(view.pBlocks538[0]);
     input.pStorage1 = static_cast<const agl::UniformBlock*>(view.pBlocks538[1]);
     input.pColor = &AsShown(static_cast<u8*>(GetDirectionTexture(*pipeline.shadowModule.pLightReceiver, viewSlot)));
-    const bool isBlurred = (pLocalShadows->flags & LocalShadows::Flag_Blur) != 0;
+    const bool isBlurred = NN_UTIL_HAS_ANY(pLocalShadows->flags, LocalShadowsFlag::Blur);
     pLighting->flags = (pLighting->flags & ~DeferredLightingFlag::Blur) | (isBlurred ? DeferredLightingFlag::Blur
                                                                            : DeferredLightingFlag::None);
     pLighting->Draw(holder, input);

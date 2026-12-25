@@ -22,6 +22,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/os/os_Atomic.h"
 
 namespace gsys {
 
@@ -107,7 +108,8 @@ void MarkDrawn(const CasterUnit& unit, u32 viewSlot, bool onlyUpdatable) {
             __atomic_fetch_or(reinterpret_cast<u32*>(&item.pQuery->flags), nn::util::ToUnderlying(CasterQueryFlag::Drawn), __ATOMIC_RELAXED);
         }
     }
-    __atomic_fetch_and(&pParams->flags8c, ~ModelInfo::Flag8c_CastersByModeC, __ATOMIC_RELAXED);
+    nn::os::AtomicRef<ModelInfoCastFlag>(pParams->flags8c)
+        .fetch_and(~ModelInfoCastFlag::CastersByModeC, nn::os::MemoryOrder_Relaxed);
 }
 
 /// The polygon state of a pass key's job with another offset

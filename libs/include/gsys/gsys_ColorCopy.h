@@ -70,6 +70,81 @@ enum class ColorCopyListOption : u32 {
 };
 NN_UTIL_ENUM_FLAGS(ColorCopyListOption)
 
+/// Result::flags
+enum class ColorCopyResultFlag : u8 {
+    None = 0,
+    Textures = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(ColorCopyResultFlag)
+
+/// Result::flags6d
+enum class ColorCopyResultFlag6d : u8 {
+    None = 0,
+    Switch = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ColorCopyResultFlag6d)
+
+/// Entry::flags
+enum class SampledViewFlag : u8 {
+    None = 0,
+    HasLast = 1u << 0,   // the last frame's texture can be read
+};
+NN_UTIL_ENUM_FLAGS(SampledViewFlag)
+
+/// SampledViews::flags18
+enum class SampledViewsFlag18 : u8 {
+    None = 0,
+    On = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(SampledViewsFlag18)
+
+/// SampledViews::flags19
+enum class SampledViewsFlag19 : u8 {
+    None = 0,
+    Plain = 1u << 0,   // one of agl's own textures in place of the given
+};
+NN_UTIL_ENUM_FLAGS(SampledViewsFlag19)
+
+/// LocalShadows::flags
+enum class LocalShadowsFlag : u32 {
+    None = 0,
+    Blur = 1u << 14,
+    OwnTexture = 1u << 15,
+};
+NN_UTIL_ENUM_FLAGS(LocalShadowsFlag)
+
+/// Fluid::flags
+enum class ColorCopyFluidFlag : u32 {
+    None = 0,
+    Pending = 1u << 3,   // drawn at the next chance
+    NoDensity = 1u << 5,   // the effects read its velocity alone
+    Own = 1u << 14,   // into a compute list
+};
+NN_UTIL_ENUM_FLAGS(ColorCopyFluidFlag)
+
+/// ColorCopyPass::captureFlags
+enum class ColorCopyCaptureFlag : u32 {
+    None = 0,
+    OwnLight = 1u << 0,   // the sun shadow as the light is read by the pass
+    Unk5 = 1u << 5,   // cleared when a capture is over
+    Start = 1u << 6,   // the picture is captured in the next middle phase
+    Showing = 1u << 7,   // the captured picture is drawn over the view
+    Over = 1u << 8,   // it was shown its frames
+    Free = 1u << 9,   // it is given back
+    OwnLights = 3u << 0,
+};
+NN_UTIL_ENUM_FLAGS(ColorCopyCaptureFlag)
+
+/// ColorCopyPass::debugFlags
+enum class ColorCopyDebugFlag : u32 {
+    None = 0,
+    Switches = 1u << 5,   // the bits from 6 on are the switches (ColorCopyPass::GetSwitch)
+    CaptureStart = 1u << 15,   // as ColorCopyCaptureFlag::Start, each frame
+    CaptureHold = 1u << 16,   // the captured picture is shown and kept
+    DebugFog = 1u << 27,
+};
+NN_UTIL_ENUM_FLAGS(ColorCopyDebugFlag)
+
 /// The listener: the passes of the scene drawn at the pipeline's points (its first part). What most of the parts draw is
 /// not known; they are named by the place in which they are called
 struct ColorCopyPass {
@@ -252,9 +327,6 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(Values, range) == 0x14);
     /// What a later pass takes of all this
     struct Result {
-        static constexpr u8 Flag_Textures = 1u << 0;
-        static constexpr u8 Flag6d_Switch = 1u << 1;
-
         u8 reserved00[0x38] = {};
         u8 isOn = 0;                         // +0x38
         u8 reserved39[3] = {};
@@ -263,8 +335,8 @@ struct ColorCopyPass {
         u8 settingsOn = 0;                   // +0x48
         u8 reserved49[3] = {};
         f32 settings[8] = {};                // +0x4c
-        u8 flags = 0;                        // +0x6c
-        u8 flags6d = 0;                      // +0x6d
+        ColorCopyResultFlag flags = ColorCopyResultFlag::None;  // +0x6c
+        ColorCopyResultFlag6d flags6d = ColorCopyResultFlag6d::None;  // +0x6d
     };
     /// Points of the picture that are marked with lines and text, by the view
     struct Markers {
@@ -411,15 +483,13 @@ struct ColorCopyPass {
     };
     struct SampledViews {
         struct Entry {
-            static constexpr u8 Flag_HasLast = 1u << 0;   // the last frame's texture can be read
-
             agl::TextureSamplerData source;  // +0x000 (meaning U; the new texture has its format)
             u8 reservedf8[8] = {};
             agl::TextureSamplerData texture; // +0x100: the last frame's
             void* pMoved = nullptr;          // +0x1f8: the new one, a dynamic texture
             agl::TextureSamplerData moved;   // +0x200: shows it
             u8 reserved2f8[8] = {};
-            u8 flags = 0;                    // +0x300: Flag_*
+            SampledViewFlag flags = SampledViewFlag::None;  // +0x300
             u8 reserved301[7] = {};
         };
         static_assert(NN_OFFSETOF(Entry, pMoved) == 0x1f8);
@@ -439,10 +509,8 @@ struct ColorCopyPass {
         u32 viewCount = 0;                   // +0x08
         u8 reserved0c[4] = {};
         View* pViews = nullptr;              // +0x10
-        u8 flags18 = 0;                      // +0x18: Flag18_*
-        u8 flags19 = 0;                      // +0x19: Flag19_*
-        static constexpr u8 Flag18_On = 1u << 7;
-        static constexpr u8 Flag19_Plain = 1u << 0;   // one of agl's own textures in place of the given
+        SampledViewsFlag18 flags18 = SampledViewsFlag18::None;  // +0x18
+        SampledViewsFlag19 flags19 = SampledViewsFlag19::None;  // +0x19
 
         /// The texture drawn over the view's first (sampled_view_draw)
         void DrawFirst(agl::DrawHolder& holder, u32 viewSlot, agl::TextureSamplerData& texture);
@@ -480,13 +548,10 @@ struct ColorCopyPass {
         u8 isOff = 0;                        // +0x20: 1: the sun shadow is not read as the light
     };
     struct LocalShadows {
-        static constexpr u32 Flag_Blur = 1u << 14;
-        static constexpr u32 Flag_OwnTexture = 1u << 15;
-
         u8 reserved000[0x3f0] = {};
         u8 reflection[0x8e8 - 0x3f0] = {};   // +0x3f0: texture samplers
         u8 texture[0xc0c - 0x8e8] = {};      // +0x8e8
-        u32 flags = 0;                       // +0xc0c: Flag_*
+        LocalShadowsFlag flags = LocalShadowsFlag::None;  // +0xc0c
     };
     static_assert(NN_OFFSETOF(LocalShadows, reflection) == 0x3f0);
     static_assert(NN_OFFSETOF(LocalShadows, texture) == 0x8e8);
@@ -552,9 +617,6 @@ struct ColorCopyPass {
         const SettingsNode* pNode = nullptr; // +0x150
     };
     struct Fluid {
-        static constexpr u32 Flag_Pending = 1u << 3;   // drawn at the next chance
-        static constexpr u32 Flag_NoDensity = 1u << 5; // the effects read its velocity alone
-        static constexpr u32 Flag_Own = 1u << 14;      // into a compute list
         struct View {
             u8 reserved000[0xe70] = {};
             u8 texture[0x1600 - 0xe70] = {}; // +0xe70: a texture sampler
@@ -562,7 +624,7 @@ struct ColorCopyPass {
         static_assert(sizeof(View) == 0x1600);
 
         u8 reserved00[8] = {};
-        u32 flags = 0;                       // +0x08
+        ColorCopyFluidFlag flags = ColorCopyFluidFlag::None;  // +0x08
         u8 reserved0c[0x24] = {};
         u8 isOn = 0;                         // +0x30: 1
         u8 reserved31[0x47] = {};
@@ -672,8 +734,8 @@ struct ColorCopyPass {
     u64 switches = 0;                                  // +0x0e20
     ColorCopyListOption listOptions = ColorCopyListOption::None;  // +0x0e28
     u8 reserved0e2c[4] = {};
-    u32 captureFlags = 0;                              // +0x0e30: the debug capture's
-    u32 debugFlags = 0;                                // +0x0e34
+    ColorCopyCaptureFlag captureFlags = ColorCopyCaptureFlag::None;  // +0x0e30: the debug capture's
+    ColorCopyDebugFlag debugFlags = ColorCopyDebugFlag::None;  // +0x0e34
     u8 reserved0e38[0x10] = {};
     void* pSkyModelDraw = nullptr;                     // +0x0e48
     u8 reserved0e50[0x15] = {};
@@ -710,15 +772,6 @@ struct ColorCopyPass {
     u32 nextCaptureCount = 0;                          // +0x1594: the next capture's count, when hasNextCaptureCount
     u8 hasNextCaptureCount = 0;                        // +0x1598
 
-    /// captureFlags
-    static constexpr u32 CaptureFlag_Unk5 = 1u << 5;       // cleared when a capture is over
-    static constexpr u32 CaptureFlag_Start = 1u << 6;      // the picture is captured in the next middle phase
-    static constexpr u32 CaptureFlag_Showing = 1u << 7;    // the captured picture is drawn over the view
-    static constexpr u32 CaptureFlag_Over = 1u << 8;       // it was shown its frames
-    static constexpr u32 CaptureFlag_Free = 1u << 9;       // it is given back
-    /// debugFlags
-    static constexpr u32 DebugFlag_CaptureStart = 1u << 15;   // as CaptureFlag_Start, each frame
-    static constexpr u32 DebugFlag_CaptureHold = 1u << 16;    // the captured picture is shown and kept
     static constexpr s32 Phase_Start = 0;
     static constexpr s32 Phase_SunOcclusion = 8;
     static constexpr s32 Phase_Shadows = 9;

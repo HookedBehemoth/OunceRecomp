@@ -27,15 +27,15 @@ RenderTargetFormat& GetFormat(RenderPassConfigEntry& entry) { return *entry.pFor
 
 void DrawFull(RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     const bool adjusts =
-        (entry.flags4 & RenderPassConfigEntry::Flag4_HalfFirst) != 0 && (entry.flags8 & RenderPassConfigEntry::Flag8_ReducedTextureB) != 0;
+        NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::EdgeAdjust) && NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearHalf);
     DepthBufferDraw& depth = GetDepth(entry);
     depth.levels[0].kinds[DepthLevel::Linear].format = config.linearDepthFormat;
     depth.AllocateLinear(holder, 0);
-    entry.flags8 |= RenderPassConfigEntry::Flag8_Full;
+    entry.flags8 = entry.flags8 | DepthSizeFlag::LinearFull;
     GetFormat(entry).drawn.buffer.SetRenderTargetColor(RenderTargetFormat::LinearDepthTarget, &depth.levels[0].GetColorTarget());
     if (adjusts) {
         depth.AllocateAdjust(holder);
-        entry.flags8 |= RenderPassConfigEntry::Flag8_Adjust;
+        entry.flags8 = entry.flags8 | DepthSizeFlag::Adjust;
     }
     depth.DrawLinear(holder, DepthBufferDraw::Draw_Linear);
 }
@@ -46,7 +46,7 @@ void PrepareFullLinear(RenderPassConfig& config, agl::DrawHolder& holder, Render
     DepthBufferDraw& depth = GetDepth(entry);
     depth.levels[0].kinds[DepthLevel::Linear].format = config.linearDepthFormat;
     depth.AllocateLinear(holder, 0);
-    entry.flags8 |= RenderPassConfigEntry::Flag8_Full;
+    entry.flags8 = entry.flags8 | DepthSizeFlag::LinearFull;
     agl::RenderTargetColor& target = depth.levels[0].GetColorTarget();
     GetFormat(entry).drawn.buffer.SetRenderTargetColor(RenderTargetFormat::LinearDepthTarget, &target);
     if (drawFlags != 0) {
@@ -67,37 +67,38 @@ void PrepareFullLinear(RenderPassConfig& config, agl::DrawHolder& holder, Render
 }
 
 void DrawBothReduced(RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry, u32 viewSlot) {
-    const bool usesSecondSampler = (config.flags & RenderPassConfig::Flag_HalfSecondSampler) != 0;
-    DrawReducedDepth(config, holder, viewSlot, entry.flags4, usesSecondSampler, false, false);
-    if ((entry.flags4 & RenderPassConfigEntry::Flag4_RawQuarter) == 0) return;
-    DrawReducedDepth(config, holder, viewSlot, entry.flags4, usesSecondSampler, true, false);
+    const auto asked = [&] { return static_cast<DepthSizeFlag>(entry.flags4); };
+    const bool usesSecondSampler = NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::HalfSecondSampler);
+    DrawReducedDepth(config, holder, viewSlot, asked(), usesSecondSampler, false, false);
+    if (!NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::RawQuarter)) return;
+    DrawReducedDepth(config, holder, viewSlot, asked(), usesSecondSampler, true, false);
 }
 
 }  // namespace
 
-void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, u32 mask, bool usesSecondSampler, bool isQuarter,
+void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, DepthSizeFlag mask, bool usesSecondSampler, bool isQuarter,
                       bool fromLinear) {
-    const u32 linear = isQuarter ? RenderPassConfigEntry::Flag4_LinearQuarter : RenderPassConfigEntry::Flag4_LinearHalf;
-    const u32 raw = isQuarter ? RenderPassConfigEntry::Flag4_RawQuarter : RenderPassConfigEntry::Flag4_RawHalf;
-    if ((mask & (linear | raw)) == 0) return;
+    const DepthSizeFlag linear = isQuarter ? DepthSizeFlag::LinearQuarter : DepthSizeFlag::LinearHalf;
+    const DepthSizeFlag raw = isQuarter ? DepthSizeFlag::RawQuarter : DepthSizeFlag::RawHalf;
+    if (!NN_UTIL_HAS_ANY(mask, linear | raw)) return;
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     DepthBufferDraw& depth = GetDepth(entry);
     const u32 level = isQuarter ? 2 : 1;
     DepthLevel& size = depth.levels[level];
     u32 drawFlags = 0;
-    if ((mask & linear) != 0) {
+    if (NN_UTIL_HAS_ANY(mask, linear)) {
         if (size.kinds[DepthLevel::Linear].pTexture == nullptr) {
             depth.AllocateLinear(holder, level);
-            entry.flags8 |= linear;
+            entry.flags8 = entry.flags8 | linear;
         }
         drawFlags |= DepthBufferDraw::Draw_Linear;
     }
-    if ((mask & raw) == 0) {
+    if (!NN_UTIL_HAS_ANY(mask, raw)) {
         depth.ReleaseRaw(level);
     } else {
         if (size.kinds[DepthLevel::Raw].pTexture == nullptr) {
             depth.AllocateRaw(holder, level, (depth.levels[0].flags & DepthLevel::Flag_GridOption) != 0);
-            entry.flags8 |= raw;
+            entry.flags8 = entry.flags8 | raw;
         }
         drawFlags |= DepthBufferDraw::Draw_Raw;
     }
@@ -111,19 +112,19 @@ void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
 
 void DrawLinearDepths(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot) {
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
-    if ((entry.flags & RenderPassConfigEntry::Flag_LinearDepth) == 0) return;
-    if ((config.flags1c & RenderPassConfig::Flag1c_NoDepthBarrier) == 0) WaitForDepth(holder);
+    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::LinearDepth)) return;
+    if (!NN_UTIL_HAS_ANY(config.flags1c, RenderPassConfigOption::NoDepthBarrier)) WaitForDepth(holder);
 
-    const bool halfFirst = (entry.flags4 & RenderPassConfigEntry::Flag4_HalfFirst) != 0;
+    const bool halfFirst = NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::EdgeAdjust);
     constexpr u32 kPyramidFlags = DepthBufferDraw::Flag_PyramidHalf | DepthBufferDraw::Flag_PyramidAtHalf;
     DepthBufferDraw& depth = GetDepth(entry);
     depth.flags &= ~kPyramidFlags;
-    if ((entry.flags4 & RenderPassConfigEntry::Flag4_RawHalf) != 0) depth.flags |= DepthBufferDraw::Flag_PyramidHalf;
-    if ((entry.flags4 & (RenderPassConfigEntry::Flag4_RawHalf | RenderPassConfigEntry::Flag4_LinearHalf)) != 0) {
+    if (NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::RawHalf)) depth.flags |= DepthBufferDraw::Flag_PyramidHalf;
+    if (NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::RawHalf | DepthSizeAskFlag::LinearHalf)) {
         depth.flags |= DepthBufferDraw::Flag_PyramidAtHalf;
     }
     if (halfFirst) DrawBothReduced(config, holder, entry, viewSlot);
-    if ((entry.flags4 & RenderPassConfigEntry::Flag4_LinearFull) != 0) DrawFull(config, holder, entry);
+    if (NN_UTIL_HAS_ANY(entry.flags4, DepthSizeAskFlag::LinearFull)) DrawFull(config, holder, entry);
     if (!halfFirst) DrawBothReduced(config, holder, entry, viewSlot);
 }
 
@@ -147,17 +148,17 @@ void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& hol
     constexpr u32 kFullTarget = 1u << 0;
     constexpr u32 kHalfTargets = 3u << 1;
     // flags8 has a bit for each size made in the frame, those of flags4 that ask for it
-    constexpr u32 kMadeHalf = RenderPassConfigEntry::Flag4_LinearHalf;
-    constexpr u32 kMadeQuarter = RenderPassConfigEntry::Flag4_LinearQuarter;
-    constexpr u32 kMadeRawHalf = RenderPassConfigEntry::Flag4_RawHalf;
-    constexpr u32 kHalfMask = RenderPassConfigEntry::Flag4_LinearHalf | RenderPassConfigEntry::Flag4_RawHalf;
-    constexpr u32 kQuarterMask = RenderPassConfigEntry::Flag4_LinearQuarter | RenderPassConfigEntry::Flag4_RawQuarter;
+    constexpr DepthSizeFlag kMadeHalf = DepthSizeFlag::LinearHalf;
+    constexpr DepthSizeFlag kMadeQuarter = DepthSizeFlag::LinearQuarter;
+    constexpr DepthSizeFlag kMadeRawHalf = DepthSizeFlag::RawHalf;
+    constexpr DepthSizeFlag kHalfMask = DepthSizeFlag::LinearHalf | DepthSizeFlag::RawHalf;
+    constexpr DepthSizeFlag kQuarterMask = DepthSizeFlag::LinearQuarter | DepthSizeFlag::RawQuarter;
 
     RenderPassConfig& config = *deferred.pPassConfig;
     const RenderPipeline& pipeline = GetPipelineOfDeferred(deferred);
     const bool fromLinear = NN_UTIL_HAS_ANY(pipeline.depthFlags, PipelineDepthFlag::ReducedFromLinear);
     RenderPassConfigEntry& entry = config.GetEntry(view.viewSlot);
-    const u32 made = entry.flags8;
+    const DepthSizeFlag made = entry.flags8;
     const auto full = [&] { return &GetDepth(entry).levels[0].kinds[DepthLevel::Linear].samplers[0]; };
     const auto half = [&] { return &GetDepth(entry).levels[1].kinds[DepthLevel::Linear].samplers[0]; };
     const bool clears = NN_UTIL_HAS_ANY(pipeline.depthFlags, PipelineDepthFlag::ClearLinearDepth);
@@ -170,25 +171,25 @@ void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& hol
         SetDepthTexture(view, LinearDepthSlot::Full, full());
         return;
     case LinearDepthPoint::Full:
-        if ((made & RenderPassConfigEntry::Flag8_Full) != 0) return;
+        if (NN_UTIL_HAS_ANY(made, DepthSizeFlag::LinearFull)) return;
         PrepareFullLinear(config, holder, entry, fullFlags);
         SetDepthTexture(view, LinearDepthSlot::Full, full());
         return;
     case LinearDepthPoint::Sizes:
-        if ((made & RenderPassConfigEntry::Flag8_Full) == 0) {
+        if (!NN_UTIL_HAS_ANY(made, DepthSizeFlag::LinearFull)) {
             PrepareFullLinear(config, holder, entry, fullFlags);
             SetDepthTexture(view, LinearDepthSlot::Full, full());
         }
-        if ((made & kMadeHalf) == 0) {
+        if (!NN_UTIL_HAS_ANY(made, kMadeHalf)) {
             DrawReducedDepth(config, holder, view.viewSlot, kHalfMask, false, false, fromLinear);
             SetDepthTexture(view, LinearDepthSlot::Half, half());
         }
-        if ((made & kMadeQuarter) != 0) return;
+        if (NN_UTIL_HAS_ANY(made, kMadeQuarter)) return;
         DrawReducedDepth(config, holder, view.viewSlot, kQuarterMask, false, true, true);
         return;
     case LinearDepthPoint::RawHalf:
-        if ((made & kMadeRawHalf) != 0) return;
-        DrawReducedDepth(config, holder, view.viewSlot, RenderPassConfigEntry::Flag4_RawHalf, false, false, fromLinear);
+        if (NN_UTIL_HAS_ANY(made, kMadeRawHalf)) return;
+        DrawReducedDepth(config, holder, view.viewSlot, DepthSizeFlag::RawHalf, false, false, fromLinear);
         return;
     case LinearDepthPoint::Rest:
     case LinearDepthPoint::All:
@@ -198,30 +199,30 @@ void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& hol
     }
 
     u32 freed = kSizeTargets;
-    if (point != LinearDepthPoint::All && (made & RenderPassConfigEntry::Flag8_Full) != 0) {
+    if (point != LinearDepthPoint::All && NN_UTIL_HAS_ANY(made, DepthSizeFlag::LinearFull)) {
         freed &= ~kFullTarget;
-        entry.flags4 &= static_cast<u16>(~RenderPassConfigEntry::Flag4_LinearFull);
+        entry.flags4 = entry.flags4 & ~DepthSizeAskFlag::LinearFull;
     }
-    if (point != LinearDepthPoint::All && (made & kMadeHalf) != 0) {
+    if (point != LinearDepthPoint::All && NN_UTIL_HAS_ANY(made, kMadeHalf)) {
         freed &= ~kHalfTargets;
-        entry.flags4 &= static_cast<u16>(~RenderPassConfigEntry::Flag4_LinearHalf);
+        entry.flags4 = entry.flags4 & ~DepthSizeAskFlag::LinearHalf;
     }
     FreeViewTargets(&config, view.viewSlot, freed);
     DrawLinearDepths(config, holder, view.viewSlot);
 
     // (the game's function also makes text for a debug view here, which nothing reads)
-    const u32 nowMade = entry.flags8;
+    const DepthSizeFlag nowMade = entry.flags8;
     const agl::TextureSamplerData* pDepth = nullptr;
-    if ((nowMade & RenderPassConfigEntry::Flag8_Full) != 0) {
+    if (NN_UTIL_HAS_ANY(nowMade, DepthSizeFlag::LinearFull)) {
         pDepth = full();
-    } else if ((nowMade & kMadeHalf) != 0) {
+    } else if (NN_UTIL_HAS_ANY(nowMade, kMadeHalf)) {
         pDepth = half();
     }
     if (pDepth != nullptr) {
         SetDepthTexture(view, LinearDepthSlot::Full, pDepth);
         SetDepthTexture(view, LinearDepthSlot::Half, pDepth);
     }
-    if ((nowMade & kMadeHalf) != 0) SetDepthTexture(view, LinearDepthSlot::Half, half());
+    if (NN_UTIL_HAS_ANY(nowMade, kMadeHalf)) SetDepthTexture(view, LinearDepthSlot::Half, half());
 }
 
 void SunOcclusion::Clear(agl::DrawHolder& holder) const {

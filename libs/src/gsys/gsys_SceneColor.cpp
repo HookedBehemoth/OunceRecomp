@@ -61,7 +61,6 @@ void PrepareHalfColor(const RenderPassConfig& config, agl::DrawHolder& holder, R
 }
 
 void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
-    constexpr u32 kFlag_NoDraw = 1u << 10;
     constexpr u32 kColor0Channels = 0xf;
     constexpr u32 kBeginFlags = 1;
     agl::DrawState state;
@@ -84,7 +83,7 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     const auto& quadArrays = agl::s_pPrimitiveVertexArrays->screenQuad;
     agl::record::BindVertexStates(quadArrays, holder);
     agl::record::BindVertexBuffers(quadArrays, holder);
-    if ((config.flags & kFlag_NoDraw) == 0) {
+    if (!NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::NoHalfColorDraw)) {
         const auto& meshes = *agl::s_pPrimitiveMeshes;
         const auto& quad = meshes.screenQuad.triangles;
         agl::record::DrawIndices(quad, holder, quad.primitive, 1);
@@ -113,7 +112,7 @@ void EndAntiAliasingColor(RenderPassConfig& config, u32 viewSlot) {
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     if (entry.pAntiAliasingTexture == nullptr) return;
     entry.blurTextureA.Show(agl::record::GetShown(entry.colorTarget));
-    if ((entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) == 0) return;
+    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::ToneMappedTarget)) return;
     agl::record::FreeTexture(entry.pColorTexture);
     entry.pColorTexture = entry.pAntiAliasingTexture;
     entry.pAntiAliasingTexture = nullptr;

@@ -112,7 +112,7 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
     const u32 viewBit = 1u << (view & 31);
     for (s32 i = 0; i < object.itemCount; ++i) {
         WaterVolumeItem* pItem = object.ppItems[i];
-        const bool fromModel = (pItem->flags & WaterVolumeItem::Flag_FromModel) != 0;
+        const bool fromModel = NN_UTIL_HAS_ANY(pItem->flags, WaterVolumeItemFlag::FromModel);
         const nn::util::Float4* pSphere = fromModel ? GetModelSphere(*pItem, viewBit) : &pItem->sphere;
         if (pSphere == nullptr || !IsSphereInFrustum(frustum, *pSphere)) continue;
         if (fromModel) {
@@ -128,7 +128,7 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
     for (s32 i = 0; i < list.count; ++i) {
         const WaterVolumeItem& item = *list.ppItems[i];
         WaterVolumeBlock block;
-        if ((item.flags & WaterVolumeItem::Flag_FromModel) == 0) {
+        if (!NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::FromModel)) {
             block.world = item.world;
             block.surface = Multiply(item.world, surface);
         } else {
@@ -148,13 +148,13 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
                              sizeof(block));
         uniformBlock.FlushCurrentCopy();
 
-        constexpr u16 MainFlags = WaterVolumeItem::Flag_MainVolume | WaterVolumeItem::Flag_FollowMainHeight;
+        constexpr WaterVolumeItemFlag MainFlags = WaterVolumeItemFlag::MainVolume | WaterVolumeItemFlag::FollowMainHeight;
         auto* pEntries = reinterpret_cast<WaterVolumeTableEntry*>(list.table.GetCpuAddress() +
                                                                   list.table.GetLayout()->pMembers[0].offset);
         WaterVolumeTableEntry& entry = pEntries[index];
         entry.fogType = static_cast<f32>(item.fogType);
         entry.causticsRatio = item.causticsRatio;
-        entry.mainVolume = (item.flags & MainFlags) != 0 ? 1.0f : 0.0f;
+        entry.mainVolume = NN_UTIL_HAS_ANY(item.flags, MainFlags) ? 1.0f : 0.0f;
         entry.surfaceHeight = block.surface.m[1][3];
     }
     list.table.FlushCurrentCopy();
@@ -267,7 +267,8 @@ f32 CalcScale() {
 /// Flag_Unk6: cleared only with Flag_Unk5, no object's Flag_Unk9 and the player's value above 16
 u32 CalcFlagUnk6(u32 flags) {
     const bool cleared = (flags & EnvWaterSurface::Flag_Unk5) != 0 &&
-                         ((s_pWaterObject878->flags | s_pWaterHeightSource->flags) & WaterHeightSource::Flag_Unk9) == 0 &&
+                         !NN_UTIL_HAS_ANY(static_cast<WaterHeightSourceFlag>(s_pWaterObject878->flags) | s_pWaterHeightSource->flags,
+                                          WaterHeightSourceFlag::Unk9) &&
                          !(s_pEnvPlayer->unk2b0 <= 16.0f);
     return cleared ? flags & ~EnvWaterSurface::Flag_Unk6 : flags | EnvWaterSurface::Flag_Unk6;
 }

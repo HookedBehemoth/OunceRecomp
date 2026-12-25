@@ -25,9 +25,9 @@ bool IsSame(const char* pA, const char* pB) { return pA == pB || std::strncmp(pA
 ModelInfo* GetInfo(const ModelUnit& model) { return model.pParams != nullptr ? model.pParams->pInfo : nullptr; }
 
 bool IsPlaced(const SceneActor& actor) {
-    return (actor.state & SceneActor::State_Listed) != 0 &&
-           (actor.state & SceneActor::State_PlacedMask) == SceneActor::State_Placed &&
-           (actor.state & SceneActor::State_Unk14) == 0;
+    return NN_UTIL_HAS_ANY(actor.state, SceneActorState::Listed) &&
+           (actor.state & SceneActorState::PlacedMask) == SceneActorState::Placed &&
+           !NN_UTIL_HAS_ANY(actor.state, SceneActorState::Unk14);
 }
 
 /// The actor's own model is loaded and shown
@@ -44,10 +44,10 @@ void RegisterWaterVolumes(SceneActor& actor, const ModelUnit& model, ModelInfo& 
     if ((info.flags & ModelInfoFlag::WaterVolume) != 0) water.RegisterActor(actor, frame, 1);
     constexpr u16 kPassFlagAny2 = 1u << 2;
     const bool hasPass2 = (model.pMaterialSet->passFlagsAny & kPassFlagAny2) != 0;
-    if ((info.flags & ModelInfoFlag::Unk30) != 0 || !hasPass2 || (actor.flags & SceneActor::Flag_Unk19) != 0) return;
-    nn::os::AtomicRef<u32>(info.flags8c).fetch_or(ModelInfo::Flag8c_CastersByModeC);
-    nn::os::AtomicRef<u32>(info.flags8c).fetch_and(~ModelInfo::Flag8c_Unk1);
-    nn::os::AtomicRef<u32>(actor.flags).fetch_or(SceneActor::Flag_Unk21);
+    if ((info.flags & ModelInfoFlag::Unk30) != 0 || !hasPass2 || NN_UTIL_HAS_ANY(actor.flags, SceneActorFlag::Unk19)) return;
+    nn::os::AtomicRef<ModelInfoCastFlag>(info.flags8c).fetch_or(ModelInfoCastFlag::CastersByModeC);
+    nn::os::AtomicRef<ModelInfoCastFlag>(info.flags8c).fetch_and(~ModelInfoCastFlag::Unk1);
+    nn::os::AtomicRef<SceneActorFlag>(actor.flags).fetch_or(SceneActorFlag::Unk21);
 }
 
 }  // namespace
@@ -141,7 +141,7 @@ void EnvBa0::UpdateActor(SceneActor& actor, const ModelUnit& model, u32 frame) {
     if (pAttachment == nullptr) return;
     pAttachment->pActor = &actor;
     pAttachment->pInfo = actor.pInfo;
-    pAttachment->isPlain = (actor.state & SceneActor::State_PlainMask) == SceneActor::State_Plain ? 1 : 0;
+    pAttachment->isPlain = (actor.state & SceneActorState::PlainMask) == SceneActorState::Plain ? 1 : 0;
 
     bool hasRule = false;
     nn::os::LockMutex(&pAttachment->mutex);
@@ -223,7 +223,7 @@ void ActorAttachment::Update(f32 step) {
 
 void EnvBa0::FreeAllAttachments(const SceneModelManager& models) {
     const auto free = [&](const SceneActor& actor) {
-        if ((actor.state & SceneActor::State_Listed) != 0 && actor.HasAttachment()) FreeAttachment(*actor.pAttachment);
+        if (NN_UTIL_HAS_ANY(actor.state, SceneActorState::Listed) && actor.HasAttachment()) FreeAttachment(*actor.pAttachment);
     };
     for (const SceneActorBuckets& group : models.buckets) {
         for (s32 i = 0; i < group.count; ++i) {

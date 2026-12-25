@@ -143,7 +143,7 @@ void DrawLinearDepthGrid(RenderPipelineDeferred& deferred, const DeferredOptions
 
 void DrawLateDepthGrid(RenderPipelineDeferred& deferred, const DeferredOptions& options, RenderPassConfig& config,
                        agl::DrawHolder& holder, RmViewRecord& view) {
-    if (options.depthGridAfterOpaque != 1) return;
+    if (options.hizExpandEnable != 1) return;
     DrawLinearDepthSteps(deferred, holder, LinearDepthPoint::Rest, view);
     agl::DepthBufferEx& depthBuffer = config.GetEntry(view.viewSlot).depthBuffer;
     agl::DepthBufferDraw::Get(depthBuffer).GatherGrid(holder);

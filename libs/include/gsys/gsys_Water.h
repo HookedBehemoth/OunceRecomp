@@ -179,17 +179,23 @@ struct PhysicsWorld {
     PhysicsBody* CastWaterRay(const nn::util::Float3& from, const nn::util::Float3& to, WaterRay ray);
 };
 
+/// WaterVolumeItem::flags
+enum class WaterVolumeItemFlag : u16 {
+    None = 0,
+    SizeFromModel = 1u << 2,   // the actor's row says IsCalcWaterVolumeXZFromModel: the width and depth are the model's
+    ModelVolume = 0xbu,   // FromModel, Found and HasBody
+    FromModel = 1u << 3,   // matrix and sphere are the model's (or its instance's)
+    Found = 1u << 0,   // its body was found
+    HasBody = 1u << 1,                                      // handle is its body's
+    Falling = 1u << 4,                                      // the surface went down in the last frame that ran
+    FallBox = 1u << 5,                                      // the box it fell from casts its shadow
+    MainVolume = 1u << 6,
+    FollowMainHeight = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(WaterVolumeItemFlag)
+
 /// A registered volume
 struct WaterVolumeItem {
-    static constexpr u16 Flag_Unk2 = 1u << 2;               // from the actor's resource row (meaning unknown)
-    static constexpr u16 Flag_ModelVolume = 0xbu;           // Flag_FromModel and bits 0, 1 (meanings unknown)
-    static constexpr u16 Flag_FromModel = 1u << 3;          // matrix and sphere are the model's (or its instance's)
-    static constexpr u16 Flag_Found = 1u << 0;              // its body was found
-    static constexpr u16 Flag_HasBody = 1u << 1;            // handle is its body's
-    static constexpr u16 Flag_Falling = 1u << 4;            // the surface went down in the last frame that ran
-    static constexpr u16 Flag_FallBox = 1u << 5;            // the box it fell from casts its shadow
-    static constexpr u16 Flag_MainVolume = 1u << 6;
-    static constexpr u16 Flag_FollowMainHeight = 1u << 7;
     static constexpr s32 ModelIndexBase = 0x40;             // the first index of the volumes with a model unit
 
     const void* pVtable = nullptr;              // +0x00
@@ -205,7 +211,7 @@ struct WaterVolumeItem {
     s32 shapeKind = 0;                          // +0x70: PhysicsShape's
     s32 fogType = 0;                            // +0x74
     f32 causticsRatio = 1.0f;                   // +0x78
-    s32 handle = 0;                             // +0x7c: its body's, with Flag_HasBody
+    s32 handle = 0;                             // +0x7c: its body's, with WaterVolumeItemFlag::HasBody
     f32 height = 0.0f;                          // +0x80: the last frame's (-10000 without one)
     nn::util::MatrixRowMajor4x3f fallWorld{};   // +0x84: where it fell from
     u8 reservedB4[4] = {};
@@ -213,7 +219,7 @@ struct WaterVolumeItem {
     const ModelInstance* pInstance = nullptr;   // +0xc0
     const ShapeListItem* pVolumeShape = nullptr;    // +0xc8: the shape of its model whose material has the option
     const ShapeListItem* pSurfaceShape = nullptr;   // +0xd0
-    u16 flags = 0;                              // +0xd8: Flag_*
+    WaterVolumeItemFlag flags = WaterVolumeItemFlag::None;  // +0xd8
 
     /// The shapes of its model that are the volume and its surface (f_80358820)
     void FindShapes(const SceneModelManager& models);
@@ -222,7 +228,7 @@ struct WaterVolumeItem {
     /// Below a point: the body under it, or the point alone (f_831fb3b0)
     void FindBody(const nn::util::Float3& position, f32 startHeight, PhysicsWorld& world, PhysicsWorld::WaterRay ray);
     void FollowBody(PhysicsWorld& world);
-    bool HasFoundBody() const { return (flags & (Flag_Found | Flag_HasBody)) == (Flag_Found | Flag_HasBody); }
+    bool HasFoundBody() const { return NN_UTIL_HAS_ALL(flags, WaterVolumeItemFlag::Found | WaterVolumeItemFlag::HasBody); }
 
     /// The volume's index: in the view's blocks and table
     s32 GetIndex() const { return pModelUnit == nullptr ? slot : slot + ModelIndexBase; }
@@ -543,13 +549,19 @@ static_assert(NN_OFFSETOF(WaterSurfaceRecord, cellX) == 0x898);
 static_assert(NN_OFFSETOF(WaterSurfaceRecord, centre) == 0x8a8);
 static_assert(sizeof(WaterSurfaceRecord) == 0x8b8);
 
+/// WaterHeightSource::flags
+enum class WaterHeightSourceFlag : u32 {
+    None = 0,
+    Unk9 = 1u << 9,
+};
+NN_UTIL_ENUM_FLAGS(WaterHeightSourceFlag)
+
 /// Where the water's height comes from (*[g_84c9e870])
 struct WaterHeightSource {
-    static constexpr u32 Flag_Unk9 = 1u << 9;
     static constexpr u32 NoHeight = 0x7fc00000;   // the height's bits when there is none
 
     u8 reserved000[0x2fc] = {};
-    u32 flags = 0;                 // +0x2fc
+    WaterHeightSourceFlag flags = WaterHeightSourceFlag::None;  // +0x2fc
     u8 reserved300[0xac] = {};
     f32 defaultHeight = 0.0f;      // +0x3ac
     u8 reserved3b0[0xb8] = {};

@@ -9,13 +9,13 @@
 namespace gsys {
 
 void RenderPipeline::SortGroups() {
-    if ((flags3200 & Flag3200_SortGroups) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags3200, PipelineCullFlag::SortGroups)) return;
     sead::HeapSort(ppGroups, groupCount,
                    [](const ModelGroup* pA, const ModelGroup* pB) { return pB->headCount <=> pA->headCount; });
 }
 
 void RenderPipeline::SortVisibleHeads() {
-    if ((flags3200 & Flag3200_SortVisibleHeads) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags3200, PipelineCullFlag::SortVisibleHeads)) return;
     sead::HeapSort(ppVisibleHeads, visibleHeadCount, [](const ModelGroupNode* pA, const ModelGroupNode* pB) {
         return static_cast<s32>(pB->pUnit->drawItemCount - pA->pUnit->drawItemCount);
     });
@@ -31,7 +31,7 @@ void RenderPipeline::CullVisible(ModelGroupNode& first, s32 core) {
                 pCallback->OnCull(config.envObjects.lodScale, unit, config.viewMask);
             }
         }
-        CullModel(unit, queueBuildFlags, pQueueSets, gatherCount, config, core);
+        CullModel(unit, nn::util::ToUnderlying(queueBuildFlags), pQueueSets, gatherCount, config, core);
     }
 }
 

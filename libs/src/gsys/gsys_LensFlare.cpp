@@ -172,7 +172,7 @@ void LensFlare::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& 
 void DrawLensFlares(agl::DrawHolder& holder, const ViewItemRenderer& renderer, u32 view, agl::RenderBuffer& buffer,
                     const agl::Viewport& viewport) {
     const ViewItemSet* pItems = renderer.pItems;
-    if (pItems == nullptr || renderer.pOptions->enable != 1 || pItems->enable == 0) return;
+    if (pItems == nullptr || renderer.pOptions->occludedEffect != 1 || pItems->enable == 0) return;
     if (pItems->mode != 2 && pItems->mode <= 3) return;
     for (s32 i = 0; i < pItems->itemCount; ++i) {
         auto& flare = *static_cast<LensFlare*>(pItems->ppItems[i]);

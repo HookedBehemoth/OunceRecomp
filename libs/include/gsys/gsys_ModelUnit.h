@@ -15,6 +15,7 @@
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::g3d {
 class SkeletonObj;
@@ -342,21 +343,28 @@ struct ShapeCopyRecord {
 };
 static_assert(sizeof(ShapeCopyRecord) == 0x10);
 
+/// ModelUnitBase::flags16
+enum class ModelUnitFlag16 : u8 {
+    None = 0,
+    Visible = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(ModelUnitFlag16)
+
 /// The fields of a model's unit in front of its event handler
 struct ModelUnitBase {
     virtual ~ModelUnitBase() = default;
 
-    static constexpr u8 Flag16_Visible = 1u << 0;
     static constexpr u16 State_SceneChanged = 1u << 6;
     static constexpr u16 PlacementFlag_Offset = 1u << 8;
     static constexpr u16 PlacementFlag_Translation = 1u << 11;
+
 
     u32 viewMask = 0;                         // +0x008: the views it is in; 0: it has no sphere to update
     u32 viewResult = 0;                       // +0x00c
     u16 cullFlags = 0;                        // +0x010
     u16 state = 0;                            // +0x012
     u16 ring = 0;                             // +0x014
-    u8 flags16 = 0;                           // +0x016: Flag16_*
+    ModelUnitFlag16 flags16 = ModelUnitFlag16::None;  // +0x016
     u8 lodCount = 0;                          // +0x017
     u32 frame = 0;                            // +0x018: the frame its blocks were last updated in
     s32 baseItemCount = 0;                    // +0x01c: the items it draws of its own
@@ -813,15 +821,15 @@ static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x08);
 
 /// ModelInfo::flags
 namespace ModelInfoFlag {
-constexpr u32 LodTables = 1u << 0;          // WriteModelLodTables runs (without NoLodTables)
+constexpr u32 LodTables = 1u << 0;              // WriteModelLodTables runs (without InvalidShapeLod)
 constexpr u32 ControllerCoefficients = 1u << 6;   // startCoefficient and maxLevelScale are the controller's
 constexpr u32 ActorFlags = 0x23u;           // SetModelActorInfo starts by clearing these
 constexpr u32 LightTimeTable = 1u << 3;      // the model has a light time table
 constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp instead of the size
 constexpr u32 AllCascades = 1u << 7;
-constexpr u32 ShadowAlpha = 1u << 15;       // the materials fade, p_shadow_alpha 0 (with PassFlag0)
+constexpr u32 AppearWithGlassTruth = 1u << 15;   // its IsAppearWithGlassTruth: the materials fade, p_shadow_alpha 0
 constexpr u32 HasActorSwitches = 1u << 11;  // the actor's switches were taken
-constexpr u32 Actor14 = 1u << 14;           // with flags71 (meaning unknown)
+constexpr u32 DisappearWithGlassTruth = 1u << 14;   // the row's IsDisappearWithGlassTruth
 constexpr u32 PassFlag0 = 0xc000u;          // every material's pass flags get bit 0
 constexpr u32 ForceDepthShadow = 1u << 13;  // the ActorInfo's IsForceEnableStaticDepthShadow
 constexpr u32 MaterialState24 = 1u << 16;   // the materials take MaterialState::Summary40Bit (meaning unknown)
@@ -836,7 +844,7 @@ constexpr u32 FovyRule = 1u << 24;          // user data "lod_ignore_fovy_scale_
 constexpr u32 ForceIndoor = 1u << 25;       // the ActorInfo's: p_force_indoor / p_force_outdoor
 constexpr u32 ForceOutdoor = 1u << 26;
 constexpr u32 EnvRecord13 = 1u << 27;       // the environment record's kind is 13 (meaning unknown)
-constexpr u32 NoLodTables = 1u << 29;       // (set from the ActorInfo row; meaning unknown)
+constexpr u32 InvalidShapeLod = 1u << 29;   // the row's IsInvalidShapeLod
 constexpr u32 Unk30 = 1u << 30;             // the second set flags are left (meaning unknown)
 constexpr u32 Attachment = 1u << 4;         // an actor of the model has environment objects
 constexpr u32 SpecialBehave7 = 1u << 31;    // a SpecialBehave7 material
@@ -855,12 +863,18 @@ constexpr u8 SkinnedMany = Kind2;  // more than four
 constexpr u8 NoDeviation = Kind3;  // the deviations are not used
 }  // namespace ModelLodKind
 
+/// ModelInfo::flags8c
+enum class ModelInfoCastFlag : u32 {
+    None = 0,
+    // the model goes into the local shadow's casters' list of its second gate (LocalShadowManager::AddCastersByModeC); cleared after the stored maps drew
+    CastersByModeC = 1u << 0,
+    Unk1 = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ModelInfoCastFlag)
+
 /// The model unit's info ([[unit+0x78]+0x18]): the ActorInfo row's and the model file's user data the setup, the LOD
 /// choice and the cascade masks read. The defaults are its constructor's.
 struct ModelInfo {
-    static constexpr u32 Flag8c_CastersByModeC = 1u << 0;   // the model goes into the local shadow's casters' list of its second gate (LocalShadowManager::AddCastersByModeC); cleared after the stored maps drew
-    static constexpr u32 Flag8c_Unk1 = 1u << 1;
-
     const void* vtable = nullptr;                      // +0x00
     const char* pActorName = nullptr;                  // +0x08: "" without an actor
     u32 recordCount = 0;                               // +0x10
@@ -882,7 +896,7 @@ struct ModelInfo {
     u8 forceLevelRide = 0xff;                          // +0x86: user data "lod_force_level_ride"
     u8 kind = 0;                                       // +0x87: ModelLodKind
     u32 flags = 0;                                     // +0x88: ModelInfoFlag
-    u32 flags8c = 0;                                   // +0x8c: Flag8c_*
+    ModelInfoCastFlag flags8c = ModelInfoCastFlag::None;  // +0x8c
     s32 unk90 = -1;                                    // +0x90
     s32 envLodMode = 0;                                // +0x94: 1 or 2: the LOD offset's scale (EnvLodMode)
 };
@@ -899,92 +913,106 @@ static_assert(NN_OFFSETOF(ModelInfo, kind) == 0x87);
 static_assert(NN_OFFSETOF(ModelInfo, flags) == 0x88);
 static_assert(NN_OFFSETOF(ModelInfo, envLodMode) == 0x94);
 
-/// The actor's values the models take
+/// The actor's values the models take: a row of the actor values, its fields by the names of their columns
 struct ActorInfoValues {
     const char* pRowName = "";       // +0x00: the rows are sorted by it
-    const char* pPath = "";          // +0x08: a file, named like the actor
-    agl::utl::BymlIter unk10;        // +0x10: arrays (their use unknown)
-    agl::utl::BymlIter unk20;        // +0x20
-    agl::utl::BymlIter unk30;        // +0x30
-    agl::utl::BymlIter unk40;        // +0x40
+    const char* pActorName = "";     // +0x08: a file, named like the actor
+    agl::utl::BymlIter animationResources;  // +0x10: AnimationResources
+    agl::utl::BymlIter autoPlayBoneVisibilities;  // +0x20
+    agl::utl::BymlIter autoPlayMaterials;  // +0x30
+    agl::utl::BymlIter autoPlaySkeletals;  // +0x40
     const char* pClassName = "";     // +0x50: ClassName
-    const char* pUnk58 = "";         // +0x58: names (their use unknown)
-    const char* pUnk60 = "";         // +0x60
-    const char* pUnk68 = "";         // +0x68
+    const char* pELinkUserName = ""; // +0x58
+    const char* pFmdbName = "";      // +0x60
+    const char* pModelProjectName = "";  // +0x68
     u8 reserved70[8] = {};           // +0x70
-    const char* pUnk78 = "";         // +0x78
+    const char* pSLinkUserName = "";  // +0x78
     u8 reserved80[4] = {};           // +0x80
     u32 calcPriority = 0;            // +0x84: CalcPriority
     u8 reserved88[8] = {};           // +0x88
     s32 coreUsedLevel = 0;           // +0x90: CoreUsedLevel
     u8 reserved94[4] = {};           // +0x94
-    f32 unk98[3] = {1.0f, 1.0f, 1.0f};   // +0x98
+    f32 debugModelScale[3] = {1.0f, 1.0f, 1.0f};  // +0x98
     u8 reserveda4[4] = {};           // +0xa4
     f32 displayRadius = 0.0f;        // +0xa8
     u8 reservedac[8] = {};           // +0xac
-    f32 unkb4 = 0.0f;                // +0xb4
+    f32 loadRadius = 0.0f;           // +0xb4
     u8 reservedb8[4] = {};           // +0xb8
-    f32 boxMax[3] = {};              // +0xbc: the model's box
-    f32 boxMin[3] = {};              // +0xc8
+    f32 modelAabbMax[3] = {};        // +0xbc: the model's box
+    f32 modelAabbMin[3] = {};        // +0xc8
     u8 reservedd4[0xc] = {};         // +0xd4
-    u8 unke0 = 0;                    // +0xe0: bit 0 of each: into ActorInfoRecord::unkBc
-    u8 unke1 = 0;                    // +0xe1
-    u8 unke2 = 0;                    // +0xe2
-    u8 unke3 = 0;                    // +0xe3
-    u8 unke4 = 0;                    // +0xe4
-    u8 unke5 = 0;                    // +0xe5
-    u8 unke6 = 0;                    // +0xe6
+    u8 isCalcNodePushBack = 0;       // +0xe0: these seven (bit 0): into ActorInfoRecord::flags
+    u8 isFarActor = 0;               // +0xe1
+    u8 isNotCreatePreActor = 0;      // +0xe2
+    u8 isNotTurnToActor = 0;         // +0xe3
+    u8 isSinglePreActorRender = 0;   // +0xe4
+    u8 noUseIActorPresenceJudgeIfBanc = 0;  // +0xe5
+    u8 usePreActorRenderer = 0;      // +0xe6
 };
-static_assert(NN_OFFSETOF(ActorInfoValues, unk40) == 0x40);
-static_assert(NN_OFFSETOF(ActorInfoValues, unk98) == 0x98);
-static_assert(NN_OFFSETOF(ActorInfoValues, unkb4) == 0xb4);
-static_assert(NN_OFFSETOF(ActorInfoValues, unke0) == 0xe0);
+static_assert(NN_OFFSETOF(ActorInfoValues, autoPlaySkeletals) == 0x40);
+static_assert(NN_OFFSETOF(ActorInfoValues, debugModelScale) == 0x98);
+static_assert(NN_OFFSETOF(ActorInfoValues, loadRadius) == 0xb4);
+static_assert(NN_OFFSETOF(ActorInfoValues, isCalcNodePushBack) == 0xe0);
 static_assert(NN_OFFSETOF(ActorInfoValues, displayRadius) == 0xa8);
-static_assert(NN_OFFSETOF(ActorInfoValues, boxMin) == 0xc8);
+static_assert(NN_OFFSETOF(ActorInfoValues, modelAabbMin) == 0xc8);
 
-/// The actor's switches the models take
+/// The actor's switches the models take: a row too
 struct ActorInfoSwitches {
     u8 reserved00[0x6c] = {};
-    u8 shadowAlpha = 0;            // +0x6c: 1: ModelInfoFlag::ShadowAlpha
+    u8 isAppearWithGlassTruth = 0;   // +0x6c: 1: ModelInfoFlag::AppearWithGlassTruth
     u8 reserved6d = 0;
-    u8 bakeCaster = 0;             // +0x6e: IsBakeCaster
-    u8 unk6f = 0;                  // +0x6f: 1: WaterVolumeItem::Flag_Unk2 (meaning unknown)
+    u8 isBakeCaster = 0;   // +0x6e: IsBakeCaster
+    u8 isCalcWaterVolumeXZFromModel = 0;   // +0x6f: 1: WaterVolumeItem's flag of that
     u8 reserved70 = 0;
-    u8 flags71 = 0;                // +0x71: bit 0 goes before shadowAlpha (meaning unknown)
+    u8 isDisappearWithGlassTruth = 0;   // +0x71: bit 0: goes before isAppearWithGlassTruth
     u8 reserved72 = 0;
-    u8 farActor = 0;               // +0x73: IsFarActor
-    u8 forceDepthShadow = 0;       // +0x74: IsForceEnableStaticDepthShadow
-    u8 forceIndoor = 0;            // +0x75
-    u8 forceOutdoor = 0;           // +0x76
+    u8 isFarActor = 0;   // +0x73: IsFarActor
+    u8 isForceEnableStaticDepthShadow = 0;   // +0x74: IsForceEnableStaticDepthShadow
+    u8 isForceIndoor = 0;   // +0x75
+    u8 isForceOutdoor = 0;   // +0x76
     u8 reserved77 = 0;
-    u8 noLodTables = 0;            // +0x78
-    u8 noWaterVolume = 0;          // +0x79: bit 0
+    u8 isInvalidShapeLod = 0;   // +0x78
+    u8 isInvalidWaterVolume = 0;   // +0x79: bit 0
     u8 reserved7a[2] = {};
-    u8 waterFogType1 = 0;          // +0x7c: bit 0: the water volume's fog type; the first set wins
-    u8 waterFogType4 = 0;          // +0x7d: bit 0
-    u8 waterFogType2 = 0;          // +0x7e: bit 0
-    u8 waterFogType3 = 0;          // +0x7f: 1
+    u8 isWaterFogTypeFairyFountain = 0;   // +0x7c: bit 0: the water volume's fog type; the first set wins
+    u8 isWaterFogTypeFishing = 0;   // +0x7d: bit 0
+    u8 isWaterFogTypeMisc0 = 0;   // +0x7e: bit 0
+    u8 isWaterFogTypeMisc1 = 0;   // +0x7f: 1
 };
-static_assert(NN_OFFSETOF(ActorInfoSwitches, flags71) == 0x71);
-static_assert(NN_OFFSETOF(ActorInfoSwitches, unk6f) == 0x6f);
-static_assert(NN_OFFSETOF(ActorInfoSwitches, noLodTables) == 0x78);
-static_assert(NN_OFFSETOF(ActorInfoSwitches, waterFogType3) == 0x7f);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, isDisappearWithGlassTruth) == 0x71);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, isCalcWaterVolumeXZFromModel) == 0x6f);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, isInvalidShapeLod) == 0x78);
+static_assert(NN_OFFSETOF(ActorInfoSwitches, isWaterFogTypeMisc1) == 0x7f);
+
+/// ActorInfoRecord::flags (game::ActorInfoFlag has the rest): the values' row's switches
+enum class ActorInfoRecordFlag : u32 {
+    None = 0,
+    UsePreActorRenderer = 1u << 15,
+    SinglePreActorRender = 1u << 16,
+    FarActor = 1u << 17,
+    PreActorAlways = 1u << 18,                      // (not the row's)
+    NotCreatePreActor = 1u << 19,
+    NotTurnToActor = 1u << 20,
+    NoUseIActorPresenceJudgeIfBanc = 1u << 21,
+    CalcNodePushBack = 1u << 22,
+};
+NN_UTIL_ENUM_FLAGS(ActorInfoRecordFlag)
 
 struct ActorInfoRecord {
     const ActorInfoSwitches* pSwitches = nullptr;   // +0x00
     u8 reserved08[8] = {};                          // +0x08
     s32 index = 0;                                  // +0x10
     char name[0x40] = {};                           // +0x14
-    char fileName[0x40] = {};                       // +0x54: ActorInfoValues::pPath's, or the name
+    char fileName[0x40] = {};                       // +0x54: ActorInfoValues::pActorName's, or the name
     u32 classNameHash = 0;                          // +0x94: crc32 of the class name (ActorBase: none)
     u32 calcPriority = 0;                           // +0x98: 3: none
     u8 coreUsedLevel = 0;                           // +0x9c: the row's: 1 or 0 (its level is 1)
     u8 reserved9d[3] = {};                          // +0x9d
-    const char* pUnkA0 = "";                        // +0xa0: a name (its use unknown)
-    const char* pUnkA8 = "";                        // +0xa8
-    f32 unkB0[3] = {};                              // +0xb0
-    u32 unkBc = 0;                                  // +0xbc: bits 15 and 18 decide the bounds
-    u32 unkC0 = 0;                                  // +0xc0: 0: the actor has ActorInfoValues and their unkb4 is 0
+    const char* pModelProjectName = "";             // +0xa0
+    const char* pFmdbName = "";                     // +0xa8
+    f32 debugModelScale[3] = {};                    // +0xb0
+    ActorInfoRecordFlag flags = ActorInfoRecordFlag::None;  // +0xbc
+    u32 hasLoadRadius = 0;                          // +0xc0: 0: the actor has ActorInfoValues and their loadRadius is 0
     u8 reservedc4[4] = {};                          // +0xc4
     const ActorInfoValues* pValues = nullptr;       // +0xc8
     s32 paramIndex = -1;                            // +0xd0: of its ActorParam file
@@ -1755,7 +1783,7 @@ constexpr MaterialOptionName InnerMaterialProbeOption = {"o_inner_material_probe
 void SetupModelOccluderFlags(u32 indexBound, SetupUnit& model, SetupUnit& unit, ModelInfo& info, bool recordBit9Set);
 
 /// The setup's step with the cascade masks (when the shadow env asks for them): the masks; with the info flags'
-/// PassFlag0 every material's pass flags bit 0 (the set and the material marked for the rebuild), and with ShadowAlpha
+/// PassFlag0 every material's pass flags bit 0 (the set and the material marked for the rebuild), and with AppearWithGlassTruth
 /// every material faded and p_shadow_alpha 0
 void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks, const ShadowQuality& q,
                             const f32 box[6]);
@@ -1857,14 +1885,19 @@ static_assert(sizeof(ResourceSlot) == 0x40);
 static_assert(NN_OFFSETOF(ResourceSlot, pHandle) == 0x08);
 static_assert(NN_OFFSETOF(ResourceSlot, status) == 0x3c);
 
+/// LodInstanceResource::flags
+enum class LodInstanceResourceFlag : u32 {
+    None = 0,
+    LodSeedWritten = 1u << 20,          // WriteShapeBlockLodSeed's (game::ActorSlot::flags)
+};
+NN_UTIL_ENUM_FLAGS(LodInstanceResourceFlag)
+
 /// The instance's model resource ([instance+0x18]).
 struct LodInstanceResource {
-    static constexpr u32 Flag_LodSeedWritten = 1u << 20;   // WriteShapeBlockLodSeed's (game::ActorSlot::flags)
-
     u8 reserved00[8] = {};              // +0x00
     u32 placementHash = 0;              // +0x08
     u8 reserved0c[8] = {};              // +0x0c
-    u32 flags = 0;                      // +0x14: Flag_*
+    LodInstanceResourceFlag flags = LodInstanceResourceFlag::None;  // +0x14
     nn::util::Float3 position = {};     // +0x18
     u8 reserved24[0x58 - 0x24] = {};    // +0x24
     const ActorInfoRecord* pActorInfo = nullptr;   // +0x58

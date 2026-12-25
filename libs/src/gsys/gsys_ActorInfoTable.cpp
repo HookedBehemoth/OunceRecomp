@@ -7,8 +7,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 UnkBcBit15 = 1u << 15;
-constexpr u32 UnkBcBit18 = 1u << 18;
 
 }  // namespace
 
@@ -50,10 +48,13 @@ void ActorInfoTable::InitRecord(const char* pName, s16 index) {
     FillActorInfoRecord(record, 0);
     pHook->OnRecord(record);
 
-    if (!(record.unkBc & UnkBcBit15) || (record.unkBc & UnkBcBit18)) return;
-    const bool hasNames = record.pValues && record.pValues->pUnk58[0] != '\0';
-    const bool hasOther = record.pValues && record.pValues->pUnk78[0] != '\0';
-    if (record.pUnkA0[0] == '\0' && !hasNames && !hasOther) return;
+    if (!NN_UTIL_HAS_ANY(record.flags, ActorInfoRecordFlag::UsePreActorRenderer) ||
+        NN_UTIL_HAS_ANY(record.flags, ActorInfoRecordFlag::PreActorAlways)) {
+        return;
+    }
+    const bool hasNames = record.pValues && record.pValues->pELinkUserName[0] != '\0';
+    const bool hasOther = record.pValues && record.pValues->pSLinkUserName[0] != '\0';
+    if (record.pModelProjectName[0] == '\0' && !hasNames && !hasOther) return;
     ActorInfoBounds& bounds = pBounds[static_cast<u32>(index) < boundsCount ? index : 0];
     if (!(bounds.flags & ActorInfoBounds::Done)) CalcActorInfoBounds(bounds, record);
 }

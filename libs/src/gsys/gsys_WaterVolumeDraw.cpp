@@ -144,7 +144,7 @@ void DrawStep(agl::DrawHolder& holder, const agl::ShaderProgramVariations& varia
         const agl::ShaderProgram& program = BeginStep(holder, variations, step.step, step.actor, list, viewBlock, envBlock, pInputs);
         for (s32 i = 0; i < list.count; i++) {
             const WaterVolumeItem& item = *list.ppItems[i];
-            if ((item.flags & WaterVolumeItem::Flag_FromModel) != 0) continue;
+            if (NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::FromModel)) continue;
             BindBlock(holder, program, *list.ppBlocks[item.GetIndex()], kSlot_Volume);
             DrawActorVolume(holder, item, step.actor);
         }
@@ -153,7 +153,7 @@ void DrawStep(agl::DrawHolder& holder, const agl::ShaderProgramVariations& varia
         const agl::ShaderProgram& program = BeginStep(holder, variations, step.step, Shape_Model, list, viewBlock, envBlock, pInputs);
         for (s32 i = 0; i < list.count; i++) {
             const WaterVolumeItem& item = *list.ppItems[i];
-            if ((item.flags & WaterVolumeItem::Flag_FromModel) == 0) continue;
+            if (!NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::FromModel)) continue;
             BindBlock(holder, program, *list.ppBlocks[item.GetIndex()], kSlot_Volume);
             DrawModelVolume(holder, program, viewSlot, item, item.pModel->pInstanceSet != nullptr ? item.pInstance : nullptr, step.isSurface);
         }

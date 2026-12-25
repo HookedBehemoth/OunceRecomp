@@ -105,7 +105,7 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     draw.pViewport = &viewport;
     draw.pScale = scale;
     draw.pPosition = position;
-    if ((entry.flags & RenderPassConfigEntry::Flag_GammaCopy) != 0) {
+    if (NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::GammaCopy)) {
         agl::record::DrawGammaTexture(holder, draw, kGamma);
     } else {
         agl::record::DrawPlainTexture(holder, draw);
@@ -122,7 +122,7 @@ void ClearTargets(const RenderPassConfig& config, agl::DrawHolder& holder, Rende
     for (auto& target : values.colors) {
         for (s32 i = 0; i < 4; ++i) target[i] = color[i];
     }
-    const bool clearsSecond = (config.flags & RenderPassConfig::Flag_QueueSet13) != 0;
+    const bool clearsSecond = NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::MotionBuffer);
     if (clearsSecond) {
         for (f32& channel : values.colors[1]) channel = 0.0f;
     }
@@ -132,7 +132,7 @@ void ClearTargets(const RenderPassConfig& config, agl::DrawHolder& holder, Rende
     const bool hasStencil = agl::IsStencil(GetRawDepth(entry).format);
     const u32 depth = hasStencil ? kDepth | kStencil : kDepth;
     const bool clearsColor = (flags & SceneClearFlag::ClearsColor) != 0;
-    const bool usesColors = keepsColor || clearsColor || (entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
+    const bool usesColors = keepsColor || clearsColor || NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::ToneMappedTarget);
     const u32 used = usesColors ? kColors | depth : depth;
     const u32 cleared = (!keepsColor && clearsColor ? 1u : 0u) | (clearsSecond ? kSecondCleared : 0u) | depth;
     agl::RenderBuffer& buffer = GetTargetBuffer(entry);
@@ -157,7 +157,7 @@ void ClearSceneTargets(RenderPassConfig& config, agl::DrawHolder& holder, u32 vi
 void ClearScene(RenderPassConfig& config, agl::DrawHolder& holder, RmViewRecord& view, const ViewWorkEnd* pDebug) {
     if (view.pViewport == nullptr) return;
     const agl::lyr::Layer& camera = *view.pCameraHolder;
-    const bool isDebug = pDebug != nullptr && ((pDebug->flags & (ViewWorkEnd::Flag_NoFrameOverride | ViewWorkEnd::Flag_ClearsColor)) != 0 ||
+    const bool isDebug = pDebug != nullptr && (NN_UTIL_HAS_ANY(pDebug->flags, ViewWorkEndFlag::Visualize | ViewWorkEndFlag::ClearsColor) ||
                                                pDebug->debugMode == 1 || pDebug->debugMode == 2);
     f32 color[4];
     if (isDebug) {

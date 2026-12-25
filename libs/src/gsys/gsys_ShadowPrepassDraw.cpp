@@ -115,13 +115,13 @@ void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
     const f32(&boxMin)[3] = shadow.staticShadowBoxMin;
     const f32(&boxMax)[3] = shadow.staticShadowBoxMax;
     const bool isEmpty = boxMin[0] > boxMax[0] || boxMin[1] > boxMax[1] || boxMin[2] > boxMax[2];
-    const bool isOn = NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) && shadow.pParam->enableStaticDepthShadow == 1 && !isEmpty;
+    const bool isOn = NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) && shadow.pParam->staticDepthShadow == 1 && !isEmpty;
     const StaticShadowDraw& draw = shadow.staticShadowDraw;
     nn::util::MatrixRowMajor4x4f nowhere = {};
     nowhere.m[3][3] = 1.0f;
     ShadowPrepassValues& values = m_Record.values;
-    values.staticUnk140 = isOn ? shadow.esmExponent : 0.0f;
-    values.staticUnk14c = isOn ? shadow.unkE28 : 0.0f;
+    values.staticEsmExponent = isOn ? shadow.esmExponent : 0.0f;
+    values.staticShadowBias = isOn ? shadow.staticShadowBias : 0.0f;
     const void* pMap = isOn ? &draw.sampler : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Depth32_1);
     m_Record.pStaticMap = static_cast<agl::TextureSamplerData*>(const_cast<void*>(pMap));
     m_Record.staticMode = isOn ? static_cast<u32>(draw.mode) : 0;
@@ -131,7 +131,7 @@ void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
 void PrepassDraw::SetSsOcclusion(const SunShadowModule& shadow) {
     constexpr u32 kSsOcclusion = 1;
     const DepthShadowParam& param = *shadow.pParam;
-    const bool isOn = param.createSsOcclusion == 1 && param.freeSsOcclusion == 1 && shadow.pSsOcclusion != nullptr &&
+    const bool isOn = param.createSsOcclusion == 1 && param.ssOcclusion == 1 && shadow.pSsOcclusion != nullptr &&
                       shadow.pSsOcclusion->isEnable.ref() == 1;
     if (isOn) {
         m_Receiver.prepassFlags |= kSsOcclusion;
@@ -142,14 +142,14 @@ void PrepassDraw::SetSsOcclusion(const SunShadowModule& shadow) {
 }
 
 void PrepassDraw::SetEdgeAdjust() {
-    const bool isMade = (m_Entry.flags8 & RenderPassConfigEntry::Flag4_EdgeAdjust) != 0;
+    const bool isMade = NN_UTIL_HAS_ANY(m_Entry.flags8, DepthSizeAskFlag::EdgeAdjust);
     m_Record.pEdgeAdjust = isMade ? &agl::DepthBufferDraw::Get(m_Entry.depthBuffer).edgeAdjust : nullptr;
 }
 
 /// (f_80657560)
 void PrepassDraw::Draw(const DepthShadowParam& param) {
     agl::DepthLevel(&levels)[agl::DepthLevel::Count] = agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels;
-    const bool readsLinear = (param.prepassReadsRawDepth & 1) == 0 && (m_Entry.flags8 & RenderPassConfigEntry::Flag8_Full) != 0;
+    const bool readsLinear = (param.shadowPrePassUseRawDepth & 1) == 0 && NN_UTIL_HAS_ANY(m_Entry.flags8, DepthSizeFlag::LinearFull);
     const auto& rawDepth = levels[0].depthTarget;
     const auto& source = levels[m_Receiver.resolutionMode != scene::ShadowPrepassResolution::Full ? 1 : 0].depthTarget;
 
@@ -368,7 +368,7 @@ const SunShadow* GetSunShadow(const SunShadowModule& shadow, u32 viewSlot) {
 }  // namespace
 
 void DrawShadowPrepass(SunShadowModule& shadow, agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config) {
-    if (shadow.pParam->writeLightDirection != 1 || shadow.pLightReceiver == nullptr || shadow.pLightReceiver->flags != 1) return;
+    if (shadow.pParam->shadowPrePass != 1 || shadow.pLightReceiver == nullptr || shadow.pLightReceiver->flags != 1) return;
     auto& receiver = static_cast<ReceiverWithMode&>(*shadow.pLightReceiver);
     PrepassDraw draw(holder, view, config.GetEntry(view.viewSlot), receiver);
     if (const SunShadow* pSun = GetSunShadow(shadow, view.viewSlot)) {

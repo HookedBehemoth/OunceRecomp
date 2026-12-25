@@ -25,9 +25,8 @@ void EnvBf8::Update(agl::env::CubeProbeCopy& probe, u8* pIsLastFrame) {
 }
 
 void EnvStars::Update(const RenderPipeline& pipeline, f32 frameStep) {
-    constexpr u8 kFlag3b14Paused = 1u << 0;
-    constexpr u8 kFlag3b18RunsPaused = 1u << 5;
-    const bool isPaused = (pipeline.flags3b14 & kFlag3b14Paused) != 0 && (pipeline.flags3b18 & kFlag3b18RunsPaused) == 0;
+    const bool isPaused = NN_UTIL_HAS_ANY(pipeline.flags3b14, PipelineFlag3b14::StopClocks) &&
+                          !NN_UTIL_HAS_ANY(pipeline.flags3b18, PipelineFlag3b18::KeepClocks);
     phase = nn::util::math::fmod((isPaused ? 0.0f : frameStep) + phase, 1.0f / speed);
 }
 

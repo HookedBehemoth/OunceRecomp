@@ -7,7 +7,7 @@ namespace gsys {
 
 /// What is known of the view when its picture is done
 struct FrameOutputState {
-    bool isSmaaDrawn = false;        // the anti-aliasing is on
+    bool isHdrDrawn = false;         // the anti-aliasing is on
     bool hasToneTarget = false;      // something is still drawn into the tone mapped picture
     bool needsBarrier = false;       // the picture was written last by the output object
 };

@@ -180,7 +180,7 @@ void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks,
         }
         infoFlags = unit.pInfo->flags;
     }
-    if (!(infoFlags & ModelInfoFlag::ShadowAlpha)) return;
+    if (!(infoFlags & ModelInfoFlag::AppearWithGlassTruth)) return;
     const s32 count = unit.GetMaterialCount();
     for (s32 m = 0; m < count; ++m) SetModelMaterialFade(unit, m, 0, 0.0f);
     SetModelUnitMaterialParamByName(model, count, 0.0f, ShadowAlphaParam);
@@ -224,7 +224,7 @@ void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit) {
 
 void WriteModelLodTables(const ModelManager& manager, SetupUnit& unit) {
     ModelInfo& info = *unit.pParams->pInfo;
-    if (!(info.flags & ModelInfoFlag::LodTables) || (info.flags & ModelInfoFlag::NoLodTables)) return;
+    if (!(info.flags & ModelInfoFlag::LodTables) || (info.flags & ModelInfoFlag::InvalidShapeLod)) return;
 
     const f32 distance = (info.flags & ModelInfoFlag::LodRamp) ? CalcLodRampDistance(manager, info)
                                                                : CalcLodDistance(manager, info, unit.lodCount);

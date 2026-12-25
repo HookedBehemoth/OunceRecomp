@@ -53,8 +53,8 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
     RenderQueue* pQueues = view.pQueues;
 
     // The other shadow entries drawn into the view
-    if (pParam->drawShadowEntries == 1) {
-        const s32 referenceWidth = pParam->entryMapWidth, referenceHeight = pParam->entryMapHeight;
+    if (pParam->maskedLight == 1) {
+        const s32 referenceWidth = pParam->baseResoWidth, referenceHeight = pParam->baseResoHeight;
         const u32 core = GetCoreIndex(s_CoreIndexSlot);
         ShadowPassSlot& slot = pPassSlots[core < passSlotCount ? core : 0u];
         slot.pQueues = pQueues;
@@ -95,7 +95,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
     }
 
     // The sun shadow
-    if (pParam->createDepthShadow != 1 || pParam->enableSunShadow != 1 || (pParam->disableFlags & 1u) != 0) return;
+    if (pParam->createDepthShadow != 1 || pParam->depthShadow != 1 || (pParam->maskedLightShadowOnly & 1u) != 0) return;
     const u32 v = view.viewSlot;
     if (((viewEnable >> (v & 31)) & 1u) == 0) return;
     SunShadow* pShadow;

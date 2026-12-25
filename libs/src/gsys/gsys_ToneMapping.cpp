@@ -154,8 +154,8 @@ public:
         : pass(pass_), holder(holder_), input(input_),
           world(*s_pEnvPlayer), scene(*world.pScene),
           pipeline(static_cast<PipelineList*>(hr_pPipelineList)->Get(pass_.pipeline)),
-          settings(*static_cast<const PostSettings*>(pipeline.viewHelper.pSmaa)),
-          bloom(*reinterpret_cast<const BloomSettings*>(pipeline.viewHelper.pPost60)) {
+          settings(*static_cast<const PostSettings*>(pipeline.viewHelper.pHdr)),
+          bloom(*reinterpret_cast<const BloomSettings*>(pipeline.viewHelper.pBloom)) {
         hasBloom = input.pBloom != nullptr && (settings.flags & PostSettings::Flag_Bloom) != 0;
         if (pass.pipeline == 0) pExposure = scene.pExposure;
         if (pExposure != nullptr && pExposure->pViews != nullptr && pExposure->viewCount > input.pView->viewSlot) {
@@ -202,7 +202,7 @@ private:
         if ((flags & PostSettings::Flag_Grading) != 0) index += stride(5);
         if (pass.hasViewBlock != 0) index += stride(6);
         if (pass.option7 != 0) index += stride(7);
-        if ((pass.flags & ToneMapping::Flag_Option8) != 0) index += stride(8);
+        if (NN_UTIL_HAS_ANY(pass.flags, ToneMappingFlag::Option8)) index += stride(8);
         if (HasExposureTextures()) index += stride(9);
         return index;
     }
@@ -296,7 +296,7 @@ private:
 }  // namespace
 
 void ToneMapping::Draw(agl::DrawHolder& holder, const Input& input) const {
-    if ((flags & Flag_On) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ToneMappingFlag::On)) return;
     ToneMappingDraw(*this, holder, input).Draw();
 }
 

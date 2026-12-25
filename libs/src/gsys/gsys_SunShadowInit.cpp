@@ -33,22 +33,22 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
             shadow.boundingCalcType =
                 pParam->checkOnly != 0 ? ShadowBoundingCalcType::PlanesOnly : ShadowBoundingCalcType::Type1;
         }
-        if (pParam->clipPlaneNum != 0) InitClipPlanes(pParam->clipPlaneNum, arg.pHeap);
+        if (pParam->exClipPlaneNum != 0) InitClipPlanes(pParam->exClipPlaneNum, arg.pHeap);
     }
 
     if (pParam->createStaticDepthShadow == 1) {
         paramRoot.addObj(&staticShadowParams, "static_depth_shadow_parameter");
         staticShadowLightName.init(sead::FixedSafeString<0x20>(), "light_name", "light_name", &staticShadowParams);
         StaticDepthShadowArg shadowArg;
-        shadowArg.unk00 = pParam->unk18E8;
-        shadowArg.unk04 = pParam->unk1908;
-        shadowArg.unk08 = pParam->unkFE8;
-        shadowArg.unk0C = pParam->unkFEC;
-        shadowArg.matrixCalcType = ToMatrixCalcType(pParam->unk18C8);
+        shadowArg.width = pParam->staticSdwWidth;
+        shadowArg.mipLevelNum = pParam->staticSdwMipLevelNum;
+        shadowArg.depthFormat = pParam->staticSdwDepthFormat;
+        shadowArg.shadowMapFormat = pParam->staticSdwShadowMapFormat;
+        shadowArg.matrixCalcType = ToMatrixCalcType(pParam->staticSdwShadowMapType);
         InitStaticDepthShadow(shadowArg, arg.pHeap);
         flags = flags | SunShadowModuleFlag::StaticDepthShadow;
-        esmExponent = pParam->esmExponent;
-        unkE28 = pParam->unk19D8;
+        esmExponent = pParam->staticSdwEsmCoeff;
+        staticShadowBias = pParam->staticSdwBias;
     }
 
     InitProjectionShadows(arg.pHeap);
@@ -134,7 +134,7 @@ void SunShadowModule::InitDepthShadow(u32 viewCount, sead::Heap* pHeap) {
         shadow.cascadeCallback.pVtable = ShadowCascadeCallback::GetClass();
         shadow.cascadeCallback.pModule = this;
         shadow.cascadeCallback.function = ShadowCascadeCallback::GetCascadeJobCall();
-        shadow.target.viewDescriptorSync = pParam->viewDescriptorSync;
+        shadow.target.viewDescriptorSync = pParam->forceArray;
         shadow.target.keyVariant = 1;
 
         const s32 limit = static_cast<s32>(shadow.recordCount);

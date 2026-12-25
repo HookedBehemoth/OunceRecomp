@@ -46,7 +46,7 @@ bool WaterVolumeItem::SetFromBody(PhysicsBody& body) {
     shape.CalcBox(&bounds);
 
     const auto* pActor = static_cast<const ModelActor*>(pModelUnit);
-    const bool isActorSize = (flags & Flag_Unk2) != 0;
+    const bool isActorSize = NN_UTIL_HAS_ANY(flags, WaterVolumeItemFlag::SizeFromModel);
     if (isActorSize && pActor != nullptr) {   // the actor's box, as high as the shape
         bounds.min.x = pActor->boxMin[0];
         bounds.min.z = pActor->boxMin[2];

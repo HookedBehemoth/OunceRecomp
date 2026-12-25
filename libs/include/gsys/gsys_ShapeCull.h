@@ -165,7 +165,7 @@ struct GUEST_CLASS(vt_model_manager_lists) ModelManagerLink {
     /// object); with the model's local shadow (the scene's first, or its second with ModelShadowFlag::kSecondShadow)
     /// enabled, its light pass list (kLightCaster, unless modeA or modeB has bit 0) and its casters' list
     /// (kDepthShadowCaster, unless kSkipCasters: AddCastersByModeA when modeA's bit 0 or modeB is set, else
-    /// AddCastersByModeC with ModelInfo::Flag8c_CastersByModeC unless modeC is 1 with modeD's bit 0, or modeC is not 1);
+    /// AddCastersByModeC with ModelInfoCastFlag::CastersByModeC unless modeC is 1 with modeD's bit 0, or modeC is not 1);
     /// then the scene's shape list (kSceneShapeList: every shape, and the result 1) and material list
     GUEST_REPLACE(model_mgr_shadow_lists_submit) u32 SubmitShadowListsOwn(ModelUnit& model);
 };

@@ -39,7 +39,7 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     constexpr u32 kAllChannels = 0xf;
     if (!IsOn()) return;
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
-    if ((entry.flags6 & RenderPassConfigEntry::Flag6_HalfColor) == 0) return;
+    if (!NN_UTIL_HAS_ANY(entry.flags6, PassEntryEffectFlag::HalfColor)) return;
 
     View& fogView = GetView(viewSlot);
     auto& depth = entry.depthBuffer.textureC;

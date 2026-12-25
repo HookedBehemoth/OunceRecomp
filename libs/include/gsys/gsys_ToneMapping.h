@@ -4,14 +4,20 @@
 #include "agl/agl_DrawRecord.h"
 #include "gsys/gsys_Env.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
+/// ToneMapping::flags
+enum class ToneMappingFlag : u8 {
+    None = 0,
+    On = 1u << 0,
+    Option8 = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ToneMappingFlag)
+
 /// The tone mapping's draw, the one before the anti-aliasing (its first part)
 struct ToneMapping {
-    static constexpr u8 Flag_On = 1u << 0;
-    static constexpr u8 Flag_Option8 = 1u << 1;
-
     u8 reserved00[8] = {};
     f32 curve[12] = {};                                   // +0x08: the program's values, as they are
     u8 hasViewBlock = 0;                                  // +0x38
@@ -21,7 +27,7 @@ struct ToneMapping {
     u8 reserved49[3] = {};
     f32 colorB[8] = {};                                   // +0x4c
     u8 reserved6c = 0;
-    u8 flags = 0;                                         // +0x6d: Flag_*
+    ToneMappingFlag flags = ToneMappingFlag::None;        // +0x6d
     u8 reserved6e[2] = {};
     u32 pipeline = 0;                                     // +0x70: the pipeline drawn for
     u8 reserved74[4] = {};

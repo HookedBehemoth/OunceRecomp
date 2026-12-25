@@ -65,11 +65,11 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
     constexpr u32 kTexture_LinearDepth = 0x14;
     constexpr u32 kTexture_HalfLinearDepth = 0x15;
     constexpr s32 kNoHandle = -1;
-    if (pXluDecals == nullptr || pOptions->xluDecals != 1 || pOptions->decals != 1) return;
-    const XluDecals& decals = *pXluDecals;
-    if ((decals.flags & XluDecals::Flag_Off) != 0 || decals.count < 1) return;
+    if (pDecalTrails == nullptr || pOptions->useDecalTrail != 1 || pOptions->decal != 1) return;
+    const XluDecals& decals = *pDecalTrails;
+    if (NN_UTIL_HAS_ANY(decals.flags, XluDecalsFlag::Off) || decals.count < 1) return;
 
-    const bool readsLinear = (decals.flags & XluDecals::Flag_LinearDepth) != 0;
+    const bool readsLinear = NN_UTIL_HAS_ANY(decals.flags, XluDecalsFlag::LinearDepth);
     const bool isHalf = pDecalRenderer->level == 1;
     auto& depth = agl::DepthBufferDraw::Get(GetEntry(config, view).depthBuffer);
     agl::DepthLevel& level = depth.levels[isHalf ? 1 : 0];
@@ -104,7 +104,7 @@ void DrawPipelineItem(RenderPipeline& pipeline, u32 kind, JobContext& ctx) {
     RmViewRecord& view = pipeline.pViews[slot < static_cast<u32>(pipeline.viewCount) ? slot : 0u];
     if (kind == PipelineItem::OcclusionQueries) {
         if ((view.viewFlags & kViewFlag_QueriesDrawn) != 0) return;
-        static_cast<agl::OcclusionQuerySet*>(pipeline.pObject3b70)->DrawTests(HolderOf(ctx), view.viewSlot);
+        static_cast<agl::OcclusionQuerySet*>(pipeline.pOcclusionQuery)->DrawTests(HolderOf(ctx), view.viewSlot);
         view.viewFlags |= kViewFlag_QueriesDrawn;
     } else if (kind == PipelineItem::XluDepth) {
         pipeline.itemRenderer.DrawXluDecals(HolderOf(ctx), slot, *pipeline.pPassConfig, &ctx);

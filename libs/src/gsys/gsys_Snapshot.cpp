@@ -262,7 +262,7 @@ void SnapshotPass::Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmVie
         RestoreTexture(view, kTexture_Picture);
         view.pBlocks538[1] = pBlock != nullptr ? pBlock : agl::GetRenderManager().pDefaultBlock;
         for (s32 i = 0; i < count; ++i) {
-            if ((ppEntries[i]->pSnapshot->flags & Snapshot::Flag_On) != 0) DrawEntry(holder, pipeline, view, *ppEntries[i], pPicture);
+            if (NN_UTIL_HAS_ANY(ppEntries[i]->pSnapshot->flags, SnapshotFlag::On)) DrawEntry(holder, pipeline, view, *ppEntries[i], pPicture);
         }
     }
     nn::os::UnlockMutex(&mutex);
@@ -276,7 +276,7 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
         agl::DispatchViewFrustumCluster(reinterpret_cast<agl::ViewFrustumCluster&>(entry.cluster), holder);
         entry.clusterIsNew = 0;
     }
-    const bool hasStrokes = (snapshot.flags & Snapshot::Flag_Strokes) != 0;
+    const bool hasStrokes = NN_UTIL_HAS_ANY(snapshot.flags, SnapshotFlag::Strokes);
     if (hasStrokes) ShowMeanwhile(view, kTexture_Picture, pPicture);
     const u32 width = snapshot.texture.GetWidth();
     const u32 height = snapshot.texture.GetHeight();
@@ -303,12 +303,12 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
             snapshot.strokePhase = nn::util::math::fmod(snapshot.strokePhase + kStep, 1.0f);
             snapshot.strokePhaseB = nn::util::math::fmod(snapshot.strokePhaseB + kStep, 1.0f);
         }
-        if ((snapshot.flags & Snapshot::Flag_Copy) != 0) {
+        if (NN_UTIL_HAS_ANY(snapshot.flags, SnapshotFlag::Copy)) {
             CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(snapshot.texture), holder,
                         reinterpret_cast<const agl::DynamicTexture&>(snapshot.copy));
-            snapshot.flags = static_cast<u16>((snapshot.flags & ~Snapshot::Flag_Copy) | Snapshot::Flag_Copied);
+            snapshot.flags = (snapshot.flags & ~SnapshotFlag::Copy) | SnapshotFlag::Copied;
         }
-        snapshot.flags |= Snapshot::Flag_Drawn;
+        snapshot.flags = snapshot.flags | SnapshotFlag::Drawn;
     }
 }
 
@@ -326,7 +326,7 @@ void SnapshotPass::DrawScene(agl::DrawHolder& holder, RenderPipeline& pipeline, 
     PassCallKey key = MakeKey("Model(SnapShot)", *pQueue, kAllItems, 0, table, PassWord::None, static_cast<u32>(camera));
     key.key.subIndex = static_cast<u32>(entry.index);
     const ViewWorkEnd* pDebug = pipeline.pObject32f0;
-    const bool isDebug = pDebug != nullptr && (pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0;
+    const bool isDebug = pDebug != nullptr && NN_UTIL_HAS_ANY(pDebug->flags, ViewWorkEndFlag::Visualize);
     key.key.slotOverride = isDebug ? kSlot_Debug : kSlot;
     DrawPassKey(view, holder, key);
     DrawVfx(holder, view, camera, buffer.buffer);
@@ -374,7 +374,7 @@ void SnapshotPass::DrawStrokes(agl::DrawHolder& holder, const RmViewRecord& view
     const u32 width = color.GetWidth();
     const u32 height = color.GetHeight();
     const f32 size = CalcSize(view, entry.index + FirstCamera, snapshot);
-    const bool hasBackground = (snapshot.flags & Snapshot::Flag_BackgroundStrokes) != 0;
+    const bool hasBackground = NN_UTIL_HAS_ANY(snapshot.flags, SnapshotFlag::BackgroundStrokes);
     agl::DynamicTexture* pBlurred = nullptr;
     if (hasBackground) {
         pBlurred = &Allocate(holder, "AlphaDiffTexture", agl::TextureFormat::R8_Unorm, width >> kAlphaReduction, height >> kAlphaReduction,

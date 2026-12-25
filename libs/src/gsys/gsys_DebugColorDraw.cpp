@@ -65,7 +65,7 @@ void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer
                               const agl::TextureData& picture) const {
     constexpr u32 kFlag_KeepTexture = 1u << 0;
     constexpr u32 kBlend = 1u << 0;
-    if ((flags & Flag_On) == 0 || mode == Mode_Off || colorOff != 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ViewWorkEndD8Flag::On) || mode == Mode_Off || colorOff != 0) return;
 
     agl::DynamicTextureDesc desc;
     desc.pName = "copy";

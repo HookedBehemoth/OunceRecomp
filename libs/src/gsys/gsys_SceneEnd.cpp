@@ -67,7 +67,7 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     constexpr u8 kDepthFunc = 4;
     if (isOn != 1) return;
     agl::DepthBufferEx& depth = pipeline.pPassConfig->GetEntry(viewSlot).depthBuffer;
-    const EnvA58* pPost = pipeline.viewHelper.pPost70;
+    const EnvA58* pPost = pipeline.viewHelper.pDof;
     if (!NN_UTIL_HAS_ANY(depth.flags08, agl::DepthBufferExFlag::ReadDepthGrid) || pPost == nullptr || pPost->isOn != 1) return;
 
     agl::DrawState state;
@@ -267,7 +267,7 @@ void ColorCopyPass::DrawEndFree(const ColorCopyEvent& event) {
     FreeEndTextures(view);
     if (pMiddleTextures != nullptr) {
         agl::record::ShownTexture& target = agl::record::GetShown(*view.pViewport->GetRenderTargetColor(0));
-        EnvPost1a48* pPost = event.pPipeline->viewHelper.pPost60;
+        EnvPost1a48* pPost = event.pPipeline->viewHelper.pBloom;
         const bool hasPost = pPost != nullptr && pPost->isOn == 1 && (pPost->viewMask >> (viewSlot & 0x1f) & 1) != 0;
         void* pInput = hasPost ? &pPost->pViews[viewSlot < pPost->viewCount ? viewSlot : 0u] : nullptr;
         pMiddleTextures->MakeTexture(holder, target, viewSlot);

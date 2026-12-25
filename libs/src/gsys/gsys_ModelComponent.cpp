@@ -222,8 +222,8 @@ void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelLi
                 for (ModelListNode* pNode = unit.pNodes; pNode; pNode = pNode->pNext) pNode->lightTimeKey = *pKeyHash;
             }
         }
-        if (flags & ModelInfoFlag::ShadowAlpha) SetEnvRatio(component, 0.0f, ModelComponentFlag::EnvRatioZero);
-        if (flags & ModelInfoFlag::Actor14) SetEnvRatio(component, 1.0f, ModelComponentFlag::EnvRatioOne);
+        if (flags & ModelInfoFlag::AppearWithGlassTruth) SetEnvRatio(component, 0.0f, ModelComponentFlag::EnvRatioZero);
+        if (flags & ModelInfoFlag::DisappearWithGlassTruth) SetEnvRatio(component, 1.0f, ModelComponentFlag::EnvRatioOne);
         if (flags & ModelInfoFlag::WaterBehave) component.flags |= ModelComponentFlag::WaterVolume0;
         if (flags & ModelInfoFlag::WaterVolume) component.flags |= ModelComponentFlag::WaterVolume1;
     }

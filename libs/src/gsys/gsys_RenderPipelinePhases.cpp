@@ -35,7 +35,7 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         break;
     case 1: {
         const ViewItemSet* pItems = itemRenderer.pItems;
-        if (pItems == nullptr || itemRenderer.pOptions->enable != 1 || pItems->enable == 0) break;
+        if (pItems == nullptr || itemRenderer.pOptions->occludedEffect != 1 || pItems->enable == 0) break;
         if (!(pItems->mode > 3 || pItems->mode == 2)) break;
         const RenderViewCamera* pCamera = view.pCameras + view.cameraIndex;
         for (s32 i = 0; i < pItems->itemCount; i++) {
@@ -49,9 +49,9 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         break;
     case 3:
         shadowModule.UpdateViewShadow(view);
-        if (pObject3100 != nullptr && pProbeOptions->object3100Update == 1) {
+        if (pLightPrePass != nullptr && pProbeOptions->lightPrePass == 1) {
             const RenderViewCamera* pCamera = view.pCameras;
-            UpdateObject3100(pObject3100, view.viewSlot, pCamera, pCamera->frustum.projection, pCamera->frustum.offset,
+            UpdateObject3100(pLightPrePass, view.viewSlot, pCamera, pCamera->frustum.projection, pCamera->frustum.offset,
                              pCamera->frustum.nearZ, pCamera->frustum.farZ, pCamera->frustum.fovy, pCamera->frustum.aspect);
         }
         break;
@@ -61,7 +61,7 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         RenderPassConfig& config = *pPassConfig;
         const u32 slot = view.viewSlot;
         agl::DepthBufferExFlag bit = agl::DepthBufferExFlag::None;
-        if ((flags3b16 & Flag3b16_ConfigQueueBit) != 0) {
+        if (NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::ConfigQueueBit)) {
             const s64 set = view.queueSet;
             const ModelView& queues = pQueueSets[queueSetCount > static_cast<u32>(set) ? set : 0];
             bit = static_cast<agl::DepthBufferExFlag>((static_cast<u32>(queues.queues[0].flags) << 3) &
@@ -75,22 +75,22 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         UpdateViewSlot(view.viewSlot);
         break;
     case 6:
-        if (pObject3b70 != nullptr && pOptions->object3b70Update == 1)
-            UpdateObject3b70(pObject3b70, view.viewSlot, view.pCameras, view.pCameras->frustum.projection);
+        if (pOcclusionQuery != nullptr && pOptions->occlusionQuery == 1)
+            UpdateObject3b70(pOcclusionQuery, view.viewSlot, view.pCameras, view.pCameras->frustum.projection);
         break;
     case 7:
         itemRenderer.UpdateView(view);
         break;
     case 8: {
         if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) break;
-        if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1) UpdateObject3108(pObject3108);
+        if (pLightMap != nullptr && pProbeOptions->lightMap == 1) UpdateObject3108(pLightMap);
         const agl::env::CubeManager* pProbeSet = pProbes;
-        if (pProbeSet == nullptr || pProbeOptions->probeJobs != 1) break;
+        if (pProbeSet == nullptr || pProbeOptions->envCubeMap != 1) break;
         for (s32 i = 0; i < static_cast<s32>(pProbeSet->clusterCount); i++) pProbeSet->pClusters[i].WriteBlock();
         break;
     }
     case 9:
-        viewHelper.UpdateView(view, (flags3b14 & Flag3b14_ViewHelper) != 0 ? 1u : 0u);
+        viewHelper.UpdateView(view, NN_UTIL_HAS_ANY(flags3b14, PipelineFlag3b14::PostEffects) ? 1u : 0u);
         break;
     default:
         break;

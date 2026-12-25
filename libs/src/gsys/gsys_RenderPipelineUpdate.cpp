@@ -41,7 +41,7 @@ void RenderPipeline::UpdateViews(RenderViewUpdateArg& arg) {
         job = viewUpdateClaims++;
         nn::os::YieldThread();
     }
-    if ((flags3b20 & 1) != 0) envObjects.UpdateActive();
+    if (NN_UTIL_HAS_ANY(flags3b20, PipelineFlag3b20::UpdatesEnvObjects)) envObjects.UpdateActive();
 }
 
 }  // namespace gsys

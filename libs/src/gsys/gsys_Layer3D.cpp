@@ -23,10 +23,8 @@ namespace {
 constexpr u16 kViewCameraStep = 1u << 0;   // of RmViewRecord::flags54dc
 constexpr u16 kViewSetupStep = 1u << 1;
 constexpr u16 kProbeView = 1u << 2;
-constexpr u8 kPipelineEarlyCompute = 1u << 4;   // of RenderPipeline::flags3b20
 constexpr u32 kPhaseBegin = 0;
 constexpr u32 kPhaseEnd = 1;
-constexpr u32 kPipelineCameraCut = 1u << 2;
 constexpr u32 kEventTargetSet = 4;
 
 RmViewRecord& GetView(RenderPipeline& pipeline, s32 view) {
@@ -60,7 +58,7 @@ void TellListener(RenderPipeline& pipeline, agl::DrawHolder* pHolder, u32 phase,
 /// The sun shadow's static depth shadow of the view (f_8006fbc0 in the game)
 void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewRecord& view) {
     if ((view.flags54dc & kProbeView) == 0 || !NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow)) return;
-    if (shadow.pParam->enableStaticDepthShadow != 1 || (shadow.staticShadowFlags & 3) == 0) return;
+    if (shadow.pParam->staticDepthShadow != 1 || (shadow.staticShadowFlags & 3) == 0) return;
     for (s32 i = 0; i < 3; ++i) {
         if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
     }
@@ -73,7 +71,7 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
 
 void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
     const ViewItemOptions& options = *renderer.pOptions;
-    if (options.decals != 1 || renderer.pDecals == nullptr || options.decalAo != 1) return;
+    if (options.decal != 1 || renderer.pDecals == nullptr || options.useDecalAo != 1) return;
     renderer.pDecals->Draw(*pHolder);
 }
 
@@ -119,18 +117,18 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     agl::DrawHolder* pHolder = step.pHolder;
     const bool isSuspended = NN_UTIL_HAS_ANY(view.pCameraHolder->layer3DFlags, agl::lyr::Layer3DFlag::Suspended);
     if (!isSuspended && pipeline.lateCompute == 0) {
-        DispatchViewClusters(pipeline, *pHolder, viewIndex, (pipeline.flags3b20 & kPipelineEarlyCompute) != 0);
+        DispatchViewClusters(pipeline, *pHolder, viewIndex, NN_UTIL_HAS_ANY(pipeline.flags3b20, PipelineFlag3b20::EarlyCompute));
     }
     TellListener(pipeline, pHolder, kPhaseBegin, viewIndex);
-    if (pipeline.pObject3108 != nullptr && pipeline.pProbeOptions->object3108Update == 1) {
-        DrawProbeObjects(pipeline.pObject3108, *pHolder, view.viewSlot, (view.flags54dc & kProbeView) != 0 ? 1u : 0u);
+    if (pipeline.pLightMap != nullptr && pipeline.pProbeOptions->lightMap == 1) {
+        DrawProbeObjects(pipeline.pLightMap, *pHolder, view.viewSlot, (view.flags54dc & kProbeView) != 0 ? 1u : 0u);
     }
     DrawStaticShadow(pipeline.shadowModule, pHolder, view);
     DrawDecalAo(pipeline.itemRenderer, pHolder);
     DrawEnvCubeCaptures(reinterpret_cast<const EnvCubeScene&>(pipeline.probeCapture), *pHolder, view);
     if (!isSuspended && pipeline.lateCompute == 1) {
         const bool hasProbes = (view.flags54dc & kProbeView) != 0 && pipeline.pProbes != nullptr;
-        DispatchViewClusters(pipeline, *pHolder, viewIndex, hasProbes && (pipeline.pProbeOptions->probeJobs & 1) != 0);
+        DispatchViewClusters(pipeline, *pHolder, viewIndex, hasProbes && (pipeline.pProbeOptions->envCubeMap & 1) != 0);
     }
     TellListener(pipeline, pHolder, kPhaseEnd, viewIndex);
 }
@@ -144,7 +142,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
     }
     if (pipeline.pObject32f0 != nullptr) FlipDebugView(pipeline.pObject32f0, &view);
     const u32 depthMode = agl::s_GraphicsDepthMode;
-    view.WriteCameras((pipeline.flags3b14 & kPipelineCameraCut) != 0, depthMode != 0);
+    view.WriteCameras(NN_UTIL_HAS_ANY(pipeline.flags3b14, PipelineFlag3b14::CameraCut), depthMode != 0);
     if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendCameraWritten(view, pipeline);
 }
 

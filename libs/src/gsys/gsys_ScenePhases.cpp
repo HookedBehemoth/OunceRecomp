@@ -68,8 +68,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
         depthProbesEvent.Wait(compute);
         DrawStartCompute(event, compute);
     }
-    constexpr u32 kDebugFog = 1u << 27;
-    if ((debugFlags & kDebugFog) != 0) pFogPipeline->shadowModule.pLightReceiver->flags = 0;
+    if (NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::DebugFog)) pFogPipeline->shadowModule.pLightReceiver->flags = 0;
 }
 
 void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolder& compute) {
@@ -123,17 +122,17 @@ void ColorCopyPass::SetFluidTexture(RmViewRecord& view) const {
 
 void ColorCopyPass::DrawFluid(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view) {
     Fluid& fluid = *pFluid;
-    const bool isPending = (fluid.flags & Fluid::Flag_Pending) != 0;
-    if ((fluid.flags & Fluid::Flag_Own) == 0) {
+    const bool isPending = NN_UTIL_HAS_ANY(fluid.flags, ColorCopyFluidFlag::Pending);
+    if (!NN_UTIL_HAS_ANY(fluid.flags, ColorCopyFluidFlag::Own)) {
         if (!isPending || (fluid.isOn & 1) == 0) return;
-        fluid.flags &= ~(Fluid::Flag_Own | Fluid::Flag_Pending);
+        fluid.flags = fluid.flags & ~(ColorCopyFluidFlag::Own | ColorCopyFluidFlag::Pending);
         SimulateFluid(reinterpret_cast<EnvFluid&>(fluid), holder, view);
         return;
     }
     agl::DrawHolder& target = NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::Fluid) ? compute : holder;
     fluidEvent.Wait(target);
     if (fluid.isOn != 1 || !isPending) return;
-    fluid.flags &= ~Fluid::Flag_Pending;
+    fluid.flags = fluid.flags & ~ColorCopyFluidFlag::Pending;
     SimulateFluid(reinterpret_cast<EnvFluid&>(fluid), target, view);
 }
 
@@ -270,7 +269,7 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
 
     if (ViewWorkEnd* pDebug = event.pPipeline->pObject32f0) {
         const bool isPicked = pDebug->IsPicked(view);
-        if ((pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0 || isPicked) {
+        if (NN_UTIL_HAS_ANY(pDebug->flags, ViewWorkEndFlag::Visualize) || isPicked) {
             PassCallKey key = MakeKey("Model(Visualize/IndirectOpaAfterOpa)", opaque, kItem, kByte_Visualize, kPass, kVisualizeWord);
             DrawPassKey(view, holder, key);
             key = MakeKey("Model(Visualize/IndirectXluAfterOpa)", translucent, kItem, kByte_Visualize, kPass, kVisualizeWord);

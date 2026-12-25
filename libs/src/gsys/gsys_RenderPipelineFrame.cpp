@@ -6,17 +6,19 @@
 namespace gsys {
 
 void RenderPipeline::BeginFrame() {
-    const bool hasQueueBuildA = (flags3b16 & Flag3b16_QueueBuildA) != 0 && (flags3b24 & Flag3b24_NoQueueBuildA) == 0;
-    const bool hasQueueBuildB = (flags3b16 & Flag3b16_QueueBuildB) != 0 && (flags3b24 & Flag3b24_NoQueueBuildB) == 0;
-    const bool hasBoth = (flags3b18 & Flag3b18_TwoCopies) != 0 && (flags3b18 & Flag3b18_Unk7) != 0;
-    u16 buildFlags = 0;
-    if (hasQueueBuildA) buildFlags |= QueueBuildFlag_A;
-    if (hasQueueBuildB) buildFlags |= QueueBuildFlag_B;
-    if (!hasBoth) buildFlags |= QueueBuildFlag_Unk7;
+    const bool hasViewTests =
+        NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::ViewTests) && !NN_UTIL_HAS_ANY(flags3b24, PipelineFlag3b24::NoViewTests);
+    const bool hasOccluder =
+        NN_UTIL_HAS_ANY(flags3b16, PipelineFlag3b16::Occluder) && !NN_UTIL_HAS_ANY(flags3b24, PipelineFlag3b24::NoOccluder);
+    const bool hasBoth = NN_UTIL_HAS_ANY(flags3b18, PipelineFlag3b18::TwoCopies) && NN_UTIL_HAS_ANY(flags3b18, PipelineFlag3b18::Unk7);
+    QueueBuildFlag buildFlags = QueueBuildFlag::None;
+    if (hasViewTests) buildFlags = buildFlags | QueueBuildFlag::ViewTests;
+    if (hasOccluder) buildFlags = buildFlags | QueueBuildFlag::Occluder;
+    if (!hasBoth) buildFlags = buildFlags | QueueBuildFlag::CycleStep;
     BeginQueueBuild(buildFlags);
     if (pListener != nullptr) pListener->OnFrameEvent(RenderPipelineListener::Event_FrameBegin, *this);
 
-    if ((flags3b18 & Flag3b18_TwoCopies) != 0) {
+    if (NN_UTIL_HAS_ANY(flags3b18, PipelineFlag3b18::TwoCopies)) {
         blockCopy = static_cast<u8>(1 - blockCopy);
         envObjects.state = envObjects.state & ~EnvObjectSetState::KeepCount;
     } else {
@@ -27,24 +29,24 @@ void RenderPipeline::BeginFrame() {
     frame = GetFrameCounter() + 1;
     PollEnvFiles();
 
-    if (pProbes != nullptr && pProbeOptions->probeJobs == 1) {
+    if (pProbes != nullptr && pProbeOptions->envCubeMap == 1) {
         pProbes->SetupFrame(agl::env::GetCubeFrameConstants());
         for (RenderQueue& queue : pProbes->queues) ListQueue(queue);
     }
-    if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1 && BeginObject3108Frame(pObject3108)) {
+    if (pLightMap != nullptr && pProbeOptions->lightMap == 1 && BeginObject3108Frame(pLightMap)) {
         UpdateProbePart();
     }
 
     const FrameOverride* pOverride = pFrameOverride;
     if (pOverride != nullptr) {
-        const bool isOn = (pOverride->flags & FrameOverride::Flag_On) != 0 && pOptions->frameOverride == 1;
-        const bool isBlocked = pObject32f0 != nullptr && (pObject32f0->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0;
+        const bool isOn = NN_UTIL_HAS_ANY(pOverride->flags, FrameOverrideFlag::On) && pOptions->gpuStressAnalyzerEnable == 1;
+        const bool isBlocked = pObject32f0 != nullptr && NN_UTIL_HAS_ANY(pObject32f0->flags, ViewWorkEndFlag::Visualize);
         if (!isOn || isBlocked) pOverride = nullptr;
     }
     BeginPostFrame(pOverride);
     viewMask = 0;
     primaryView = -1;
-    flags3b1c |= Flag3b1c_Began;
+    flags3b1c = flags3b1c | PipelineFlag3b1c::Began;
 }
 
 }  // namespace gsys

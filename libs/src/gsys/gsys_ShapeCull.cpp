@@ -555,7 +555,7 @@ u32 CalcModelViewsIndex(u32 flags, bool hasInstanceSet, u32 modelCullBits, const
 
 u32 PrepareCpuShapes(ModelUnit& model, u32 flags, const ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline,
                      const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr) {
-    model.flags16 = static_cast<u8>(model.flags16 & ~ModelUnit::Flag16_Visible);
+    model.flags16 = model.flags16 & ~ModelUnitFlag16::Visible;
     if (model.state & ShapeModelState::kEvent) ReportModelEvent(model, fr);
 
     PassMaterialSet& set = *model.pMaterialSet;
@@ -594,7 +594,7 @@ u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pView
 
 u32 CullCpuShapesCubeFaces(ModelUnit& model, const RenderPipeline& pipeline, u32 viewTests) {
     if (!((model.pMaterialSet->summary >> ModelCullFlag::kCubeFacesBit) & 1u)) return 0;
-    if (pipeline.pProbes == nullptr || pipeline.pProbeOptions->probeJobs != 1) return 0;
+    if (pipeline.pProbes == nullptr || pipeline.pProbeOptions->envCubeMap != 1) return 0;
     // (the cube manager's faces from its +0xf18, as the cull reads them)
     ModelCubeFaceSet& set = *reinterpret_cast<ModelCubeFaceSet*>(&pipeline.pProbes->cameraCount);
     return model.CullCubeFaces(set, viewTests != 0);
@@ -730,7 +730,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
             loc.pCam = V.ppCameras[cam];
             loc.pOccluder = V.pOccluder;
             loc.pCullVolume = V.ppCullVolumes[cam];
-            loc.pGeometryCull = pipeline.pObject3b78;
+            loc.pGeometryCull = pipeline.pGeometryCulling;
             loc.pLodDistanceOut = &lodDistance;
             const u32 u57 = pVr->mask, u55 = nn::util::ToUnderlying(pVr->cameraBits);
             const u8 b10 = pVr->flags, b11 = pVr->biasedLod;
@@ -865,7 +865,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
     }
 
     if (model.pQueryBlock != nullptr && model.pQueryBlock->nearViews != 0) {
-        QueryBlockPushList& P = *static_cast<QueryBlockPushList*>(pipeline.pObject3b70);
+        QueryBlockPushList& P = *static_cast<QueryBlockPushList*>(pipeline.pOcclusionQuery);
         auto push = [&](const void* pObj) {
             const s32 i = nn::os::AtomicRef<s32>(P.count).fetch_add(1, nn::os::MemoryOrder_Relaxed);
             if (i < P.capacity) P.ppEntries[i] = pObj;

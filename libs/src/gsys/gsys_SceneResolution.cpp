@@ -325,7 +325,7 @@ void ApplyScale(RmScene& scene, RenderPipeline& pipeline, const DisplaySettings&
     const bool isFixedStep = NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ThreeQuarters | EnvRenderFlag::Half);
     if (!isFixedStep && (scene.flagsE2c & kScaleChanged) == 0) return;
 
-    const DisplaySettings::Scale& displayScale = (settings.flags & DisplaySettings::Select_SecondScale) != 0 ? settings.secondScale : settings.firstScale;
+    const DisplaySettings::Scale& displayScale = NN_UTIL_HAS_ANY(settings.flags, DisplaySettingsSelect::SecondScale) ? settings.secondScale : settings.firstScale;
     // (the engine cuts the scale so that the 3D is no larger than the output; the player's scale may make it larger)
     const f32 scale = scene.resolutionScale;
     const s32 step = GetSizeStep(scene);
@@ -363,7 +363,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     const PipelineSlot& slot = pipelines.pSlots[0];
     RenderPipeline& pipeline = *slot.pPipeline;
     pipeline.timeScale = isPaused ? 0.0f : 1.0f;
-    pipeline.jobFlags3b15 |= RenderPipeline::Flag3b14_CopyClocks >> 8;
+    pipeline.jobFlags3b15 = pipeline.jobFlags3b15 | PipelineFlag3b15::CopyClocks;
     if (agl::env::CubeManager* pProbes = pipeline.pProbes) {
         const SlotSource& source = *scene.pSlotSource;
         const StaticShadowDraw& staticShadow = pipeline.shadowModule.staticShadowDraw;

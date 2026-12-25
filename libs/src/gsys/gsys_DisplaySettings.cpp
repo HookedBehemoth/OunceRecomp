@@ -81,7 +81,7 @@ DisplaySize Unpack(u64 size) { return {static_cast<s32>(static_cast<u32>(size)),
 DisplaySize DisplaySettings::GetLargestFrame() const {
     constexpr DisplaySize kLargest[] = {{640, 480}, {720, 480}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
     s32 index = 6 - mode;
-    if (profile == 1) index = 4 - (mode < 2 ? 0 : static_cast<s32>(profiles[1].outputs[0].flags & Output::Flag_Unk1));
+    if (profile == 1) index = 4 - (mode < 2 ? 0 : static_cast<s32>(nn::util::ToUnderlying(profiles[1].outputs[0].flags & DisplayOutputFlag::Unk1)));
     const DisplaySize size = kLargest[index];
     // (of 16:9: as wide as the settings' picture is at that height)
     const DisplaySize picture = Unpack(engine::PictureSize());
@@ -93,9 +93,9 @@ DisplaySize DisplaySettings::GetLargestFrame() const {
 
 void DisplaySettings::SetMode(s8 newMode) {
     mode = newMode;
-    state = (state & ~State_NotifyMode) | State_ModeChanged;
+    state = (state & ~DisplaySettingsState::NotifyMode) | DisplaySettingsState::ModeChanged;
     Notify(modeListener, this);
-    state |= State_ModeNotified;
+    state = state | DisplaySettingsState::ModeNotified;
 }
 
 void DisplaySettings::SetFrameSize() {
@@ -108,11 +108,11 @@ void DisplaySettings::SetFrameSize() {
     const u64 windowSize = engine::WindowFrameSize();
     if (windowSize != 0) size = Unpack(windowSize);
     if (!(frameSize == size)) {
-        state |= State_FrameSized;
+        state = state | DisplaySettingsState::FrameSized;
         frameSize = size;
         frameSizeKind = GetSizeKind(size);
     }
-    state &= ~State_SizesFrame;
+    state = state & ~DisplaySettingsState::SizesFrame;
     Notify(frameSizeListener, this);
 }
 
@@ -123,68 +123,71 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
     DisplayTarget& target = *static_cast<DisplayTarget*>(
         static_cast<sead::Framework*>(pTarget)->Cast(engine::MakeTypeObject(engine::pWindowOwnerType, engine::pWindowOwnerTypeVtable)));
     const Profile& current = profiles[profile];
-    const u32 outputFlags = current.outputs[0].flags;
-    const u32 isUnk0 = outputFlags & Output::Flag_Unk0;
+    const DisplayOutputFlag outputFlags = current.outputs[0].flags;
+    const u32 isUnk0 = nn::util::ToUnderlying(outputFlags & DisplayOutputFlag::Unk0);
 
     unk538 = target.unk236;
     unk53a = target.unk23a;
     valueA = target.valueA;
     valueB = target.valueB;
-    const u8 option2 = static_cast<u8>(state >> StateBit_TargetOption2 & 1);
-    state = (state & ~(1u << StateBit_TargetOption)) | static_cast<u32>(target.option & 1) << StateBit_TargetOption;
+    const u8 option2 = static_cast<u8>(nn::util::ToUnderlying(state) >> StateBit_TargetOption2 & 1);
+    state = (state & ~DisplaySettingsState::TargetOption) |
+            static_cast<DisplaySettingsState>(static_cast<u32>(target.option & 1) << StateBit_TargetOption);
     const s32 scaled = static_cast<s32>(current.valueScale * static_cast<f32>(valueB));
     limitedValue = static_cast<u16>(static_cast<u32>(scaled) > current.valueMax ? current.valueMax : scaled);
     if (target.isOption2Set == 1 && target.option2 != option2) target.option2 = option2;
     target.limitedValue = limitedValue;
-    if (target.isOption3Set == 1) target.option3 = static_cast<u8>(outputFlags >> 1 & 1);
+    if (target.isOption3Set == 1) target.option3 = static_cast<u8>(nn::util::ToUnderlying(outputFlags) >> 1 & 1);
     target.unk244 = isUnk0 ^ 1;
     target.unk240 = current.unk1fc;
 
-    if ((state & State_OwnValues) != 0) {
+    if (NN_UTIL_HAS_ANY(state, DisplaySettingsState::OwnValues)) {
         valueA = ownValueA;
         valueB = ownValueB;
-    } else if ((state & (State_Unk22 | 1u << StateBit_TargetOption)) != 1u << StateBit_TargetOption && (state & State_KeepsValues) == 0) {
+    } else if ((state & (DisplaySettingsState::Unk22 | DisplaySettingsState::TargetOption)) != DisplaySettingsState::TargetOption &&
+               !NN_UTIL_HAS_ANY(state, DisplaySettingsState::KeepsValues)) {
         valueA = kDefaultValueA;
         valueB = kDefaultValueB;
     }
 
     DisplayOutput& displayOutput = GetOutput();
-    displayOutput.flags = static_cast<u8>((displayOutput.flags & ~7u) | (state & 1) | (state >> 2 & 1) << 1 | isUnk0 << 2);
+    const u32 bits = nn::util::ToUnderlying(state);
+    displayOutput.flags = static_cast<u8>((displayOutput.flags & ~7u) | (bits & 1) | (bits >> 2 & 1) << 1 | isUnk0 << 2);
     displayOutput.unk594 = unk5a4;
     displayOutput.value = valueB;
 }
 
 void DisplaySettings::Update(void* pTarget) {
     const bool isRefreshed = engine::DisplayRefreshWanted(this) != 0;   // (a resized window: all is sized again)
-    const s8 newProfile = (flags & Select_SecondProfile) != 0 ? secondProfile : firstProfile;
-    const s8 newOutput = (flags & Select_SecondOutput) != 0 ? secondOutput : firstOutput;
-    const s8 newMode = (flags & Select_SecondMode) != 0 ? secondMode : firstMode;
-    const bool isNotifying = (state & State_NotifyMode) != 0;
-    state &= ~(State_ProfileChanged | State_OutputChanged | State_ModeChanged);
+    const s8 newProfile = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondProfile) ? secondProfile : firstProfile;
+    const s8 newOutput = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondOutput) ? secondOutput : firstOutput;
+    const s8 newMode = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondMode) ? secondMode : firstMode;
+    const bool isNotifying = NN_UTIL_HAS_ANY(state, DisplaySettingsState::NotifyMode);
+    state = state & ~(DisplaySettingsState::ProfileChanged | DisplaySettingsState::OutputChanged | DisplaySettingsState::ModeChanged);
     if (isRefreshed || newMode != mode || isNotifying) SetMode(newMode);
-    if (newProfile != profile || newOutput != output || (state & State_SizesFrame) != 0) {
-        if (newProfile != profile) state |= State_ProfileChanged;
-        if (newOutput != output) state |= State_OutputChanged;
+    if (newProfile != profile || newOutput != output || NN_UTIL_HAS_ANY(state, DisplaySettingsState::SizesFrame)) {
+        if (newProfile != profile) state = state | DisplaySettingsState::ProfileChanged;
+        if (newOutput != output) state = state | DisplaySettingsState::OutputChanged;
         output = newOutput;
         profile = newProfile;
         SetFrameSize();
     }
 
-    const bool isFrameSized = (state & State_FrameSized) != 0;
+    const bool isFrameSized = NN_UTIL_HAS_ANY(state, DisplaySettingsState::FrameSized);
     DisplaySize crop = frameSize;
     if (isFrameSized) {
-        if ((state & State_CropsToLast) != 0) crop = profiles[profile].outputs[4].size;
-        state &= ~State_FrameSized;
+        if (NN_UTIL_HAS_ANY(state, DisplaySettingsState::CropsToLast)) crop = profiles[profile].outputs[4].size;
+        state = state & ~DisplaySettingsState::FrameSized;
     }
-    scale = (flags & Select_SecondScale) != 0 ? secondScale : firstScale;
-    const bool isRequested = (state & State_RequestedSize) != 0;
+    scale = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondScale) ? secondScale : firstScale;
+    const bool isRequested = NN_UTIL_HAS_ANY(state, DisplaySettingsState::RequestedSize);
     if (isRequested) {
         crop = requestedSize;
         firstScale = {static_cast<f32>(crop.width) / static_cast<f32>(frameSize.width),
                       static_cast<f32>(crop.height) / static_cast<f32>(frameSize.height)};
         scale = firstScale;
         DisplayOutput& displayOutput = GetOutput();
-        if ((state & State_ExactSize) != 0) {
+        if (NN_UTIL_HAS_ANY(state, DisplaySettingsState::ExactSize)) {
             baseSize = crop;
             displayOutput.size = crop;
         } else if (scale.x < scale.y) {
@@ -193,7 +196,7 @@ void DisplaySettings::Update(void* pTarget) {
             displayOutput.size = {static_cast<s32>(scale.x / scale.y * static_cast<f32>(baseSize.width)), baseSize.height};
         }
         displayOutput.changes |= DisplayOutput::Change_Size;
-        state &= ~State_RequestedSize;
+        state = state & ~DisplaySettingsState::RequestedSize;
     }
     if (isRequested || isFrameSized) {
         cropSize = crop;

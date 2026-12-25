@@ -158,7 +158,7 @@ void EffectStep::MakeHalfColor(bool isFlagSet) {
 /// The passes into the reduced and the quarter target (post_pass_at)
 void EffectStep::DrawReducedPasses() {
     if (!BeginReducedTarget(config, holder, view.viewSlot, true)) return;
-    const bool isQuarterLast = (pipeline.flags2ee1 & RenderPipeline::Flag2ee1_QuarterLast) != 0;
+    const bool isQuarterLast = NN_UTIL_HAS_ANY(pipeline.flags2ee1, PipelineOutputFlag::QuarterLast);
     if (!isQuarterLast) DrawQuarterPass();
     if (IsPassOn(kPass_Reduced)) {
         WriteTextures(kTextures_ReducedPass);
@@ -186,13 +186,14 @@ void EffectStep::DrawQuarterPass() {
 void EffectStep::DrawReducedLayers() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
     RenderPassConfigEntry& entry = GetEntry();
-    if (options.reducedTarget != 1) {
+    if (options.waterResolutionHalf != 1) {
         SetViewport();
         WriteTextures(kTextures_Reduced);
         CallJobs(kPass_ReducedA);
         CallJobs(kPass_ReducedB);
         EndViewTarget();
-        if ((options.depthAfterLayers & 1) != 0) DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::All, view);
+        if ((options.waterUpdateNldFull & 1) != 0)
+            DrawLinearDepthSteps(*GetDeferred(), holder, LinearDepthPoint::All, view);
         return;
     }
     BeginReducedTarget(config, holder, view.viewSlot, false);
@@ -200,10 +201,11 @@ void EffectStep::DrawReducedLayers() {
     CallJobs(kPass_ReducedA);
     CallJobs(kPass_ReducedB);
     EndReducedTarget(config, holder, view.viewSlot);
-    constexpr u32 kModeReduced = 2;
-    if (entry.depthBuffer.pReducedLevelPool != nullptr) DrawReducedDepth(config, holder, view.viewSlot, kModeReduced, false, false, false);
-    const u32 depthA = options.depthReducedA;
-    const u32 depthB = options.depthReducedB;
+    if (entry.depthBuffer.pReducedLevelPool != nullptr) {
+        DrawReducedDepth(config, holder, view.viewSlot, DepthSizeFlag::LinearHalf, false, false, false);
+    }
+    const u32 depthA = options.waterDrawBackReducedLinearDepth;
+    const u32 depthB = options.waterDrawBackReducedRawDepth;
     if ((depthA & 1) != 0 || depthB != 0) agl::DepthBufferDraw::Get(entry.depthBuffer).DrawFullFromHalf(holder, (depthA & 1) != 0, ((depthB | ~depthA) & 1) != 0);
 }
 
@@ -228,7 +230,7 @@ void EffectStep::DrawIndirect() {
 
 void EffectStep::DrawShadowMaskTemp() {
     SunShadowModule& shadow = pipeline.shadowModule;
-    if (shadow.pShadowMask == nullptr || shadow.pParam->enableShadowMaskPresets != 1) return;
+    if (shadow.pShadowMask == nullptr || shadow.pParam->shadowMask != 1) return;
     const ShadowMaskFlag flags = shadow.pShadowMask->enabled;
     if (!NN_UTIL_HAS_ANY(flags, ShadowMaskFlag::On)) return;
     agl::DepthBufferEx& depth = GetEntry().depthBuffer;
@@ -241,7 +243,7 @@ void EffectStep::DrawShadowMaskTemp() {
 
 void EffectStep::FreeLightTexture() {
     SunShadowModule& shadow = pipeline.shadowModule;
-    if (pipeline.pOptions->keepLightTexture != 1 || shadow.pParam->writeLightDirection != 1) return;
+    if (pipeline.pOptions->releaseShadowPrePassAtXlu != 1 || shadow.pParam->shadowPrePass != 1) return;
     if (shadow.pLightReceiver == nullptr || shadow.pLightReceiver->flags != 1) return;
     LightDirectionReceiver& receiver = *shadow.pLightReceiver;
     LightDirectionRecord& record = receiver.pRecords[view.viewSlot < receiver.recordCount ? view.viewSlot : 0u];
@@ -253,21 +255,21 @@ void EffectStep::FreeLightTexture() {
 }
 
 void EffectStep::DrawSceneLayers() {
-    if ((GetIndexedEntry().flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) {
-        MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_HalfColor) != 0);
+    if (NN_UTIL_HAS_ANY(GetIndexedEntry().flags6, PassEntryEffectFlag::HalfColor)) {
+        MakeHalfColor(NN_UTIL_HAS_ANY(pipeline.flags2ee2, PipelineHalfColorFlag::HalfColor));
     }
     TellListener(0);
-    if ((GetIndexedEntry().flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) {
+    if (NN_UTIL_HAS_ANY(GetIndexedEntry().flags6, PassEntryEffectFlag::HalfColor)) {
         DrawReducedLayers();
     }
     TellListener(1);
     DrawXluLate();
     TellListener(2);
-    if ((GetIndexedEntry().flags4 & RenderPassConfigEntry::Flag4_LateHalfColor) != 0) {
-        MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_LateHalfColor) != 0);
+    if (NN_UTIL_HAS_ANY(GetIndexedEntry().flags4, DepthSizeAskFlag::LateHalfColor)) {
+        MakeHalfColor(NN_UTIL_HAS_ANY(pipeline.flags2ee2, PipelineHalfColorFlag::LateHalfColor));
     }
     DrawIndirect();
-    if (pipeline.pDeferredOptions->reducedLate == 0) DrawReducedPasses();
+    if (pipeline.pDeferredOptions->reducedBufferDrawTimingType == 0) DrawReducedPasses();
     DrawShadowMaskTemp();
     FreeLightTexture();
 }
@@ -275,10 +277,11 @@ void EffectStep::DrawSceneLayers() {
 void EffectStep::DrawDepthOfField() {
     const RenderOptions& options = *pipeline.pOptions;
     RenderPassConfigEntry& entry = GetIndexedEntry();
-    const bool isOff = options.option1188 == 1 && (options.option11a8 & 1) != 0;
-    const bool hasTexture = (entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0 && !isOff && options.noDepthOfFieldTexture == 0;
+    const bool isOff = options.zPrePassSelectable == 1 && (options.zPrePassSelectableDrawBeforeMat & 1) != 0;
+    const bool hasTexture = NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearFull) && !isOff &&
+        options.dofUseRawDepth == 0;
     const RenderViewHelper& helper = pipeline.viewHelper;
-    if (helper.pOptions->depthOfField != 1 || helper.pPost70 == nullptr) return;
+    if (helper.pOptions->dof != 1 || helper.pDof == nullptr) return;
     /// What the depth of field takes of the view
     struct Camera {
         u8 reserved000[0x228] = {};
@@ -293,7 +296,7 @@ void EffectStep::DrawDepthOfField() {
     if (!hasTexture && pDepth == nullptr) return;
     const agl::TextureData& depth =
         hasTexture ? static_cast<const agl::TextureData&>(entry.depthBuffer.textureB[0]) : agl::record::GetShown(*pDepth);
-    reinterpret_cast<DofStage&>(*helper.pPost70)
+    reinterpret_cast<DofStage&>(*helper.pDof)
         .Draw(holder, view.viewSlot, *view.pViewport, depth, hasTexture, (camera.flags & 1) != 0, (camera.flags & 2) != 0, camera.nearZ,
               camera.farZ);
 }
@@ -348,9 +351,9 @@ void* EffectStep::GetBloomDepth() {
     RenderPassConfigEntry& entry = pipeline.pPassConfig->GetEntry(static_cast<u32>(viewIndex));
     agl::DepthBufferEx& depth = entry.depthBuffer;
     if (!NN_UTIL_HAS_ANY(pipeline.depthFlags, PipelineDepthFlag::BloomDepth)) return &depth.linearDepth;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedTextureB) != 0) return &depth.reducedTextureB[0];
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0) return &depth.textureB[0];
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return &depth.reducedLinearDepth;
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearHalf)) return &depth.reducedTextureB[0];
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearFull)) return &depth.textureB[0];
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf)) return &depth.reducedLinearDepth;
     return &depth.linearDepth;
 }
 
@@ -360,7 +363,7 @@ bool EffectStep::DrawXluZPrePass() {
     ModelView& set = GetQueueSet(view);
     const RenderQueue& queue = set.queues[kXluQueue];
     if (queue.recordCount >= 1 && (queue.presentMask & kXluNoExtraDepth) != 0) {
-        MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_XluHalfColor) != 0);
+        MakeHalfColor(NN_UTIL_HAS_ANY(pipeline.flags2ee2, PipelineHalfColorFlag::XluHalfColor));
     }
     SetViewport();
     WriteTextures(kTextures_XluZPrePass);
@@ -381,22 +384,22 @@ void EffectStep::DrawDebug() {
 void EffectStep::EndShadows(RmViewRecord& shown) {
     if ((shown.flags54dc & RmViewRecord::Flag54dc_Unk3) == 0) return;
     pipeline.shadowModule.EndView(&holder.GetJobHolder(), shown, true);
-    if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
-        pipeline.pObject3100->EndView(shown.viewSlot);
+    if (pipeline.pLightPrePass != nullptr && pipeline.pProbeOptions->lightPrePass == 1) {
+        pipeline.pLightPrePass->EndView(shown.viewSlot);
     }
-    if (pipeline.pReflection != nullptr && pipeline.pProbeOptions->reflectionPasses == 1 &&
+    if (pipeline.pReflection != nullptr && pipeline.pProbeOptions->reflection == 1 &&
         (shown.flags54d8 & RmViewRecord::Flag54d8_Reflection) != 0) {
         pipeline.pReflection->EndView(shown.viewSlot);
     }
     ViewItemRenderer& items = pipeline.itemRenderer;
-    if (items.pObject90 != nullptr && items.pOptions->object90Free == 1 && items.pObject90->isOn == 1) {
-        items.pObject90->EndView(static_cast<u32>(viewIndex));
+    if (items.pVolumeMask != nullptr && items.pOptions->volumeMask == 1 && items.pVolumeMask->isOn == 1) {
+        items.pVolumeMask->EndView(static_cast<u32>(viewIndex));
     }
     shown.flags54dc &= static_cast<u16>(~RmViewRecord::Flag54dc_Unk3);
 }
 
 void EffectStep::DrawEffects() {
-    const bool hasEffects = (pipeline.flags3b14 & RenderPipeline::Flag3b14_PostEffects) != 0;
+    const bool hasEffects = NN_UTIL_HAS_ANY(pipeline.flags3b14, PipelineFlag3b14::PostEffects);
     TellListener(0);
     if (hasEffects) {
         DrawDepthOfField();
@@ -404,20 +407,20 @@ void EffectStep::DrawEffects() {
         DrawRadialBlurs();
         DrawMotionBlur();
     }
-    if (pipeline.pDeferredOptions->reducedLate == 1) DrawReducedPasses();
+    if (pipeline.pDeferredOptions->reducedBufferDrawTimingType == 1) DrawReducedPasses();
     constexpr u32 kVfxMethodA = 7;
     constexpr u32 kVfxMethodB = 9;
     DrawVfxMethod(kVfxMethodA);
     void* pBloomDepth = GetBloomDepth();
     TellListener(1, view.viewSlot);
-    if (DrawXluZPrePass() && pipeline.pOptions->noBloomDepth == 1) pBloomDepth = nullptr;
+    if (DrawXluZPrePass() && pipeline.pOptions->bloomCorrectDepth == 1) pBloomDepth = nullptr;
     DrawVfxMethod(kVfxMethodB);
     DrawDebug();
     EndShadows(GetView(static_cast<u32>(viewIndex)));
     FreeViewTargetsAtEffects(GetDeferred(), &view);
     const RenderViewHelper& helper = pipeline.viewHelper;
-    if (helper.pObject78 != nullptr && helper.pOptions->object78 == 1) {
-        DrawViewObject78(helper.pObject78, holder, view.viewSlot, GetViewTarget(), nullptr);
+    if (helper.pAutoExposure != nullptr && helper.pOptions->autoExposure == 1) {
+        DrawViewObject78(helper.pAutoExposure, holder, view.viewSlot, GetViewTarget(), nullptr);
     }
     if (hasEffects) {
         auto& bloomView = reinterpret_cast<BloomView&>(view);
@@ -446,30 +449,30 @@ void EffectStep::DrawDebugObject() {
 bool EffectStep::HasToneTarget() {
     constexpr u32 kMethod = 0x13;
     constexpr s32 kPassAfterToneMapping = 0x20;
-    if ((pipeline.flags2ef9 & RenderPipeline::Flag2ef9_ToneTarget) != 0) return true;
-    if ((pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneTarget) != 0) return true;
+    if (NN_UTIL_HAS_ANY(pipeline.flags2ef9, PipelineFlag2ef9::ToneTarget)) return true;
+    if (NN_UTIL_HAS_ANY(pipeline.flags2ee1, PipelineOutputFlag::ToneTarget)) return true;
     const bool isAsked = HasVfxMethod(&view, kMethod) ||
                          NN_UTIL_HAS_ANY(view.passes[kPassAfterToneMapping].flags, RenderPassEntryFlag::On);
-    return isAsked && (pipeline.pPassConfig->flags & RenderPassConfig::Flag_ToneTarget) != 0;
+    return isAsked && NN_UTIL_HAS_ANY(pipeline.pPassConfig->flags, RenderPassConfigFlag::ToneTarget);
 }
 
 bool EffectStep::IsToneMapped() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
     const ToneMappingGate& gate = *pipeline.pToneGate;
-    bool isOn = options.toneGateA == 1 && pipeline.frameFilter.isOn == 1 && pipeline.frameFilter.amount > 0.0f;
-    if (!isOn) isOn = options.toneGateB == 1 && gate.enable == 1 && (gate.viewMask & 1u << (view.viewSlot & 31u)) != 0;
-    if (!isOn) isOn = (pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneMapped) != 0;
+    bool isOn = options.filterAa == 1 && pipeline.frameFilter.isOn == 1 && pipeline.frameFilter.amount > 0.0f;
+    if (!isOn) isOn = options.ndsr == 1 && gate.enable == 1 && (gate.viewMask & 1u << (view.viewSlot & 31u)) != 0;
+    if (!isOn) isOn = NN_UTIL_HAS_ANY(pipeline.flags2ee1, PipelineOutputFlag::ToneMapped);
     if (!isOn) isOn = HasToneTarget();
-    return isOn && (pipeline.pPassConfig->GetEntry(view.viewSlot).flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
+    return isOn && NN_UTIL_HAS_ANY(pipeline.pPassConfig->GetEntry(view.viewSlot).flags, RenderPassConfigEntryFlag::ToneMappedTarget);
 }
 
 void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     RenderViewHelper& helper = pipeline.viewHelper;
     RenderPassConfigEntry& entry = GetEntry();
-    auto& settings = *static_cast<SmaaSettings*>(helper.pSmaa);
-    auto& output = *reinterpret_cast<SmaaOutput*>(helper.smaaOutput);
+    auto& settings = *static_cast<SmaaSettings*>(helper.pHdr);
+    auto& output = *reinterpret_cast<SmaaOutput*>(helper.hdrOutput);
     const bool isReady = !engine::HasVirtuals(&output, engine::pEmptySmaaOutput);
-    if (!isReady || (helper.noSmaaOutput & 1) != 0) {
+    if (!isReady || (helper.noHdrOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
         agl::record::Barrier(entry.blurTextureA, holder, kStages);
         settings.Draw(holder, view.viewSlot, *static_cast<agl::RenderBuffer*>(pBuffer), *pViewport, entry.blurTextureA);
@@ -480,7 +483,7 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     input.pView = &view;
     input.pColor = &entry.blurTextureA;
     input.pLinearDepth = &entry.depthBuffer.linearDepth;
-    const bool hasReducedDepth = (entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0;
+    const bool hasReducedDepth = NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf);
     input.pReducedDepth = hasReducedDepth ? &entry.depthBuffer.reducedLinearDepth : nullptr;
     input.pTextureB = &entry.depthBuffer.textureB[0];
     input.pBuffer = pBuffer;
@@ -496,16 +499,16 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
 void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
     RenderViewHelper& helper = pipeline.viewHelper;
     bool hasOutput = false;
-    result = helper.pOutput != nullptr ? helper.pOptions->output : 0;
+    result = helper.pColorCorrection != nullptr ? helper.pOptions->colorCorrection : 0;
     if (result == 1) {
         hasOutput = true;
         if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
-            helper.pOutput->DrawTable(holder);
-            result &= helper.pOutput->isOn;
+            helper.pColorCorrection->DrawTable(holder);
+            result &= helper.pColorCorrection->isOn;
             hasOutput = result != 0;
         }
     }
-    if (helper.pOptions->smaa == 1 && helper.pSmaa != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoSmaa) == 0) {
+    if (helper.pOptions->hdr == 1 && helper.pHdr != nullptr && !NN_UTIL_HAS_ANY(helper.flags58, RenderViewHelperFlag::NoHdr)) {
         if (isToneMapped) {
             BeginAntiAliasingColor(config, holder, view.viewSlot);
             DrawSmaa(GetViewTarget(), view.pViewport528);
@@ -517,11 +520,11 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
         hasOutput = false;
         result = 0;
     }
-    if (helper.pPost60 != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoPost60) == 0) {
-        EndPost60View(*helper.pPost60, view.viewSlot, view.viewSlot);
+    if (helper.pBloom != nullptr && !NN_UTIL_HAS_ANY(helper.flags58, RenderViewHelperFlag::KeepsBloom)) {
+        EndPost60View(*helper.pBloom, view.viewSlot, view.viewSlot);
         hasOutput = result == 1;
     }
-    if (hasOutput) agl::DrawOutputObject(helper.pOutput, holder, view.viewSlot, GetViewTarget());
+    if (hasOutput) agl::DrawOutputObject(helper.pColorCorrection, holder, view.viewSlot, GetViewTarget());
 }
 
 void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
@@ -547,8 +550,8 @@ void EffectStep::DrawLast() {
     TellListener(1);
     const RenderViewHelper& helper = pipeline.viewHelper;
     FrameOutputState state;
-    state.isSmaaDrawn = helper.pOptions->smaa == 1 && helper.pSmaa != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoSmaa) == 0;
-    state.hasToneTarget = state.isSmaaDrawn && HasToneTarget();
+    state.isHdrDrawn = helper.pOptions->hdr == 1 && helper.pHdr != nullptr && !NN_UTIL_HAS_ANY(helper.flags58, RenderViewHelperFlag::NoHdr);
+    state.hasToneTarget = state.isHdrDrawn && HasToneTarget();
     state.needsBarrier = (result & 1) != 0;
     DrawFrameOutput(pipeline, holder, view, state);
     agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).FinishEnd(holder);

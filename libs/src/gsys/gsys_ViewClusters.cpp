@@ -29,7 +29,7 @@ void DispatchViewClusters(RenderPipeline& pipeline, agl::DrawHolder& parent, s32
     const u32 viewCount = static_cast<u32>(pipeline.viewCount);
 
     agl::DrawHolder holder;
-    const u32 kind = (pipeline.flags3b20 & RenderPipeline::Flag3b20_ClusterList) != 0 ? 1u : 0u;
+    const u32 kind = NN_UTIL_HAS_ANY(pipeline.flags3b20, PipelineFlag3b20::ClusterList) ? 1u : 0u;
     agl::BeginComputeList(holder, &parent, kind, 0, kOwnNumber);
     if (waitsForParent) {
         const u32 value = static_cast<u32>(agl::GpuEventManager::TakeValue());

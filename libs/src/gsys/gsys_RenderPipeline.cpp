@@ -210,12 +210,12 @@ void RenderPipeline::MakeCascadeKey(RenderPassKey& key, const RmViewRecord& view
 }
 
 bool RenderPipeline::IsToneTargetOn(const RmViewRecord& view) const {
-    if (flags2ef9 & Flag2ef9_ToneTarget) return true;
-    if (flags2ee1 & Flag2ee1_ToneTarget) return true;
+    if (NN_UTIL_HAS_ANY(flags2ef9, PipelineFlag2ef9::ToneTarget)) return true;
+    if (NN_UTIL_HAS_ANY(flags2ee1, PipelineOutputFlag::ToneTarget)) return true;
     if (!HasVfxEmitterGroup(view, ToneTargetVfxGroup) &&
         !NN_UTIL_HAS_ANY(view.passes[PassIndex::AfterToneMapping].flags, RenderPassEntryFlag::On))
         return false;
-    return (pPassConfig->flags & RenderPassConfig::Flag_ToneTarget) != 0;
+    return NN_UTIL_HAS_ANY(pPassConfig->flags, RenderPassConfigFlag::ToneTarget);
 }
 
 void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable) {
@@ -244,9 +244,10 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         break;
     case PassIndex::ZPrePass: {
         const DeferredOptions& deferred = *pDeferredOptions;
-        PassWord flags = (flags2ef9 & Flag2ef9_ZPrePassBit8) ? PassWord::RegisterQueue | PassWord::ColorWrite : PassWord::RegisterQueue;
-        if (deferred.zPrePassHighlight & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0)) flags = flags | PassWord::ClaimsFirstView;
-        const bool selectable = (deferred.selectableZPrePass & 1) != 0;
+        PassWord flags = NN_UTIL_HAS_ANY(flags2ef9, PipelineFlag2ef9::ZPrePassColorWrite) ? PassWord::RegisterQueue | PassWord::ColorWrite : PassWord::RegisterQueue;
+        if (deferred.geometryCullingZPrePass & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0))
+            flags = flags | PassWord::ClaimsFirstView;
+        const bool selectable = (deferred.zPrePassSelectable & 1) != 0;
         if (!selectable) flags = flags | PassWord::JobMaskQueue | PassWord::JobMaskSel40;
         InitPassKey(key, {selectable ? 0x40u : 0x10u, 2, 0, 4, flags,
                           selectable ? "Model(ZPrePass/Selectable)" : "Model(ZPrePass)", 0},
@@ -265,7 +266,8 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         else SetPassKeyChannels(key, config.channelByte, config.channelByte8);
         break;
     case PassIndex::GBufferOpa: {
-        const bool highlight = pDeferredOptions->gbufferHighlight & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0);
+        const bool highlight =
+            pDeferredOptions->geometryCullingGBuffer & ((view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0);
         InitPassKey(key, {0x10, 3, 0, 7, highlight ? PassWord::RegisterQueue | PassWord::JobMaskQueue | PassWord::JobMaskSel20 | PassWord::JobMaskSel80 | PassWord::ClaimsFirstView
                                               : PassWord::RegisterQueue | PassWord::JobMaskQueue | PassWord::JobMaskSel20 | PassWord::JobMaskSel80, "Model(GBuffer/Opa+AlphaMask)", 0},
                     viewportVtable);
@@ -347,7 +349,8 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         const bool xlu = index == PassIndex::XluWater;
         InitPassKey(key, {xlu ? 0x400u : 0x100u, 0, 0, 0x13, PassWord::JobMaskQueue | PassWord::JobMaskSel80, xlu ? "Model(XluWater)" : "Model(OpaWater)", 2},
                     viewportVtable);
-        if (pOptions->waterReducedTarget != 0) SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
+        if (pOptions->waterResolutionHalf != 0)
+            SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
         else SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedChannelByte8);
         break;
@@ -365,13 +368,13 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::AfterToneMapping: {
         InitPassKey(key, {0x4000, 0, 0, 0x1a, PassWord::None, "Model(AfterToneMapping)", 3}, viewportVtable);
         const DeferredOptions& deferred = *pDeferredOptions;
-        bool toneMapped = deferred.toneGateA == 1 && frameFilter.isOn == 1 && frameFilter.amount > 0.0f;
-        if (!toneMapped && deferred.toneGateB == 1 && pToneGate->enable == 1 &&
+        bool toneMapped = deferred.filterAa == 1 && frameFilter.isOn == 1 && frameFilter.amount > 0.0f;
+        if (!toneMapped && deferred.ndsr == 1 && pToneGate->enable == 1 &&
             (pToneGate->viewMask & (1u << (view.viewSlot & 31))) != 0)
             toneMapped = true;
-        if (!toneMapped && (flags2ee1 & Flag2ee1_ToneMapped)) toneMapped = true;
+        if (!toneMapped && NN_UTIL_HAS_ANY(flags2ee1, PipelineOutputFlag::ToneMapped)) toneMapped = true;
         if (!toneMapped && IsToneTargetOn(view)) toneMapped = true;
-        const bool main = toneMapped && (entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
+        const bool main = toneMapped && NN_UTIL_HAS_ANY(entry.flags, RenderPassConfigEntryFlag::ToneMappedTarget);
         const agl::RenderBuffer& buf = main ? entry.targetBuffer : entry.preToneBuffer;
         SetPassKeyRects(key, buf.GetPhysicalArea(), main ? entry.viewport : entry.preToneViewport);
         for (s32 j = 0; j < 8; j++) {
@@ -410,9 +413,9 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
             words.pName = "Model(AfterDepthSilhouette/Opa+AlphaMask)";
             break;
         case PassIndex::Opa:
-            words.itemMask = (flags3b24 & Flag3b24_OpaItemBit9) ? 0x80000200u : 0x80000000u;
+            words.itemMask = NN_UTIL_HAS_ANY(flags3b24, PipelineFlag3b24::OpaItemBit9) ? 0x80000200u : 0x80000000u;
             words.tableIndex = 0xf;
-                        words.passFlags = (config.flags & RenderPassConfig::Flag_QueueSet13) ? kOpaWord | PassWord::Unk33 : kOpaWord;
+                        words.passFlags = NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::MotionBuffer) ? kOpaWord | PassWord::Unk33 : kOpaWord;
             words.pName = "Model(Opa+AlphaMask)";
             words.jobHintMode = 0;
             break;
@@ -447,12 +450,12 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     const u32 registered = queue.registeredMask;
     key.registeredMask = registered;
     if (queue.recordCount <= 0 || (queue.presentMask & key.itemMask) == 0) return;
-    if ((passEnable[index] & PassEnable_Register) == 0) return;
+    if (!NN_UTIL_HAS_ANY(passEnable[index], PassEnableFlag::Register)) return;
     if (NN_UTIL_HAS_ANY(key.passFlags, PassWord::RegisterQueue)) queue.registeredMask = registered | key.itemMask;
     RenderPassEntry& passEntry = view.passes[index];
     passEntry.key = key;
     passEntry.flags = passEntry.flags | RenderPassEntryFlag::On;
-    if ((jobFlags3b15 & JobFlags3b15_Jobs) == 0 || (passEnable[index] & PassEnable_Jobs) == 0) return;
+    if (!NN_UTIL_HAS_ANY(jobFlags3b15, PipelineFlag3b15::Jobs) || !NN_UTIL_HAS_ANY(passEnable[index], PassEnableFlag::Jobs)) return;
     CutQueueJobs(&view, &queue, &passEntry.key);
 }
 
@@ -470,7 +473,7 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
     const u32 slot = view.viewSlot;
 
     // the sun shadow's cascades, when the view's shadow is its own
-    if (shadowParam.createDepthShadow == 1 && shadowParam.enableSunShadow == 1 && (shadowParam.disableFlags & 1) == 0 &&
+    if (shadowParam.createDepthShadow == 1 && shadowParam.depthShadow == 1 && (shadowParam.maskedLightShadowOnly & 1) == 0 &&
         (module.viewEnable & (1u << (slot & 31))) != 0) {
         const u32 own = slot < module.shadowCount ? slot : 0;
         u32 drawn = own;
@@ -484,17 +487,17 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
         }
     }
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) &&
-        NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::StaticDepthShadow) && shadowParam.enableStaticDepthShadow == 1 &&
+        NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::StaticDepthShadow) && shadowParam.staticDepthShadow == 1 &&
         (module.staticShadowFlags & 3))
         InitPass(view, PassIndex::StaticDepthShadow, viewportVtable);
-    if (pReflection != nullptr && pProbeOptions->reflectionPasses == 1 &&
+    if (pReflection != nullptr && pProbeOptions->reflection == 1 &&
         (view.flags54d8 & RmViewRecord::Flag54d8_Reflection)) {
         InitPass(view, PassIndex::ReflectionOpa, viewportVtable);
         InitPass(view, PassIndex::ReflectionXlu, viewportVtable);
     }
     if (deferred.zPrePass == 1 && (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass)) {
         InitPass(view, PassIndex::ZPrePass, viewportVtable);
-        if ((options.noZPrePassBlend & 1) == 0) InitPass(view, PassIndex::ZPrePassBlend, viewportVtable);
+        if ((options.gBuffer & 1) == 0) InitPass(view, PassIndex::ZPrePassBlend, viewportVtable);
         if (view.flags54dc & RmViewRecord::Flag54dc_Queue5) {
             const u32 setIndex = static_cast<u32>(view.queueSet) < queueSetCount ? static_cast<u32>(view.queueSet) : 0;
             ModelView& set = pQueueSets[setIndex];
@@ -506,48 +509,49 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
         InitPass(view, PassIndex::GBufferOpa + 1, viewportVtable);
         InitPass(view, PassIndex::GBufferOpa + 2, viewportVtable);
     }
-    if (deferred.preDeferred == 1 && preDeferredCount >= 1 && pShading != nullptr &&
-        (pShading->flags & ShadingSet::Flag_PreDeferred)) {
-        if (options.xluPasses == 1) InitPass(view, PassIndex::GBufferXluToOpa, viewportVtable);
+    if (deferred.deferredOpaAlphamask == 1 && preDeferredCount >= 1 && pShading != nullptr &&
+        NN_UTIL_HAS_ANY(pShading->flags, ShadingSetFlag::PreDeferred)) {
+        if (options.xlu == 1) InitPass(view, PassIndex::GBufferXluToOpa, viewportVtable);
         InitPass(view, PassIndex::PreDeferred, viewportVtable);
         InitPass(view, PassIndex::PreDeferredXlu, viewportVtable);
     }
-    if (options.xluPasses == 1) InitPass(view, PassIndex::GBufferXlu, viewportVtable);
-    if (deferred.preDeferred == 1 && preDeferredCount >= 1) InitPass(view, PassIndex::Deferred, viewportVtable);
-    if (options.passes14 == 1) {
+    if (options.xlu == 1) InitPass(view, PassIndex::GBufferXlu, viewportVtable);
+    if (deferred.deferredOpaAlphamask == 1 && preDeferredCount >= 1)
+        InitPass(view, PassIndex::Deferred, viewportVtable);
+    if (options.opaAlphamask == 1) {
         InitPass(view, PassIndex::Opa, viewportVtable);
         InitPass(view, PassIndex::AfterDepthSilhouette, viewportVtable);
     }
-    if (pOutlineDepth != nullptr && deferred.outlinePasses == 1) {
+    if (pOutlineDepth != nullptr && deferred.outlineSilhouette == 1) {
         InitPass(view, PassIndex::OutlineZOnly, viewportVtable);
         InitPass(view, PassIndex::OutlineOpa, viewportVtable);
     }
-    if (options.pass13 == 1) InitPass(view, PassIndex::DepthSilhouette, viewportVtable);
-    if (options.waterPasses == 1) {
+    if (options.depthSilhouette == 1) InitPass(view, PassIndex::DepthSilhouette, viewportVtable);
+    if (options.xluWater == 1) {
         InitPass(view, PassIndex::OpaWater, viewportVtable);
         InitPass(view, PassIndex::XluWater, viewportVtable);
     }
-    if (options.xluPasses == 1) {
+    if (options.xlu == 1) {
         InitPass(view, PassIndex::XluDepthFill, viewportVtable);
         InitPass(view, PassIndex::Xlu, viewportVtable);
     }
-    if (options.pass17 == 1) InitPass(view, PassIndex::XluSeal, viewportVtable);
-    if (options.indirectPasses == 1) {
+    if (options.xluSeal == 1) InitPass(view, PassIndex::XluSeal, viewportVtable);
+    if (options.xluIndirect == 1) {
         InitPass(view, PassIndex::OpaIndirect, viewportVtable);
         InitPass(view, PassIndex::XluIndirect, viewportVtable);
         InitPass(view, PassIndex::XluIndirectPtcl, viewportVtable);
     }
-    if ((config.flags & RenderPassConfig::Flag_ReducedPasses) &&
-        (config.GetEntry(slot).flags6 & RenderPassConfigEntry::Flag6_ReducedPass1e))
+    if (NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::ReducedPasses) &&
+        NN_UTIL_HAS_ANY(config.GetEntry(slot).flags6, PassEntryEffectFlag::ReducedPass1e))
         InitPass(view, PassIndex::ReducedBuffer, viewportVtable);
-    if ((config.flags & RenderPassConfig::Flag_ReducedPasses) && (config.flags & RenderPassConfig::Flag_ReducedQuat) &&
-        (config.GetEntry(slot).flags6 & RenderPassConfigEntry::Flag6_ReducedPass1f))
+    if (NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::ReducedPasses) && NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::ReducedQuat) &&
+        NN_UTIL_HAS_ANY(config.GetEntry(slot).flags6, PassEntryEffectFlag::ReducedPass1f))
         InitPass(view, PassIndex::ReducedBufferQuat, viewportVtable);
     InitPass(view, PassIndex::AfterToneMapping, viewportVtable);
 
     // the probe set: its list of indices, then its two queues' records cut into jobs per listed index
     agl::env::CubeManager* pSet = pProbes;
-    if (pSet != nullptr && pProbeOptions->probeJobs == 1 && (view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow)) {
+    if (pSet != nullptr && pProbeOptions->envCubeMap == 1 && (view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow)) {
         pSet->listCount = 0;
         s32 index = 0;
         for (s32 j = 0; j < pSet->entryCount; j++) {
@@ -580,7 +584,7 @@ void RenderQueue::Finish() {
         ShapeListRecord& record = *ppRecords[i];
         const ShapeListItem& item = *record.pItem;
         const u64 key = record.sortKey;
-        const bool bit45 = (flags & Flag_KeyBit45) != 0 && (record.state & RecordState_KeyBit45) != 0 &&
+        const bool bit45 = NN_UTIL_HAS_ANY(flags, RenderQueueFlag::KeyBit45) && (record.state & RecordState_KeyBit45) != 0 &&
                            ((item.passedViewsSecond >> (itemBit & 31)) & 1) == 0;
         record.sortKey = (key & ~SortKey_BuildBits) | (bit45 ? SortKey_Bit45 : 0);
         const u64 keyClass = key >> SortKey_ClassShift;
@@ -590,8 +594,9 @@ void RenderQueue::Finish() {
         if ((item.flags & ItemFlag_KeepsRequired) == 0) requiredMask &= ~record.mask;
         itemBits |= item.unk10;
     }
-    flags = static_cast<u8>((flags & ~(Flag_HasKeyTop10 | Flag_HasKeyTop00)) | (hasClass10 ? Flag_HasKeyTop10 : 0) |
-                            (hasClass00 ? Flag_HasKeyTop00 : 0));
+    flags = (flags & ~(RenderQueueFlag::HasKeyTop10 | RenderQueueFlag::HasKeyTop00)) |
+            (hasClass10 ? RenderQueueFlag::HasKeyTop10 : RenderQueueFlag::None) |
+            (hasClass00 ? RenderQueueFlag::HasKeyTop00 : RenderQueueFlag::None);
     if (sortMode >= 0 && sortMode <= SortMode_Last) SortRecordsByKey(ppRecords, recordCount);
 }
 
@@ -641,7 +646,7 @@ void MaterialGroupList::Build(u16 viewBlockIndex) {
 void RenderPipeline::GatherQueueSet(s32 claim) {
     ModelView& set = pQueueSets[static_cast<u32>(claim) < queueSetCount ? claim : 0];
     set.materialGroups.Build(set.viewIndex);
-    const bool config13 = (pConfigPipeline->pPassConfig->flags & RenderPassConfig::Flag_QueueSet13) != 0;
+    const bool config13 = NN_UTIL_HAS_ANY(pConfigPipeline->pPassConfig->flags, RenderPassConfigFlag::MotionBuffer);
     set.queueFlags = (set.queueFlags & ~ModelViewQueueFlag::PassConfig13) |
                      (config13 ? ModelViewQueueFlag::PassConfig13 : ModelViewQueueFlag{});
     for (s32 q = 0; q < RenderQueueCount; q++) {
@@ -688,7 +693,7 @@ void RenderPipelineManager::BuildDrawQueues(nn::os::TlsSlot coreSlot) {
             pipeline.gathersDone += mine;
             if (pipeline.gatherCount - before == mine) {
                 // this thread completed the pipeline's gather
-                pipeline.flags3200 &= ~RenderPipeline::Flag3200_GatherPending;
+                pipeline.flags3200 = pipeline.flags3200 & ~PipelineCullFlag::GatherPending;
                 if (pipeline.listCount >= 2) pipeline.SortQueueList();
                 gathered = true;
             }

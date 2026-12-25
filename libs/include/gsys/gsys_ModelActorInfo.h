@@ -8,7 +8,7 @@
 namespace gsys {
 
 /// The actor table's record of a name, or null (actor_info_lookup, not ported)
-/// Values of unknown use, one per entry of ActorInfoValues::unk10
+/// Values of unknown use, one per entry of ActorInfoValues::animationResources
 struct ActorInfoBoundsEntry {
     u16 unk00 = 1;
     u32 unk04[9] = {};

@@ -54,7 +54,7 @@ struct ActorAttachment {
     SceneActor* pActor = nullptr;                     // +0x48
     const ActorInfoRecord* pInfo = nullptr;           // +0x50: the actor's
     u32 frame = 0;                                    // +0x58: when the actor was last seen
-    u8 isPlain = 0;                                   // +0x5c: the actor's SceneActor::State_PlainMask is State_Plain
+    u8 isPlain = 0;                                   // +0x5c: the actor's SceneActorState::PlainMask is Plain
 
     /// The parts' fades (f_8077bd60). A positive step shows or hides them by isPlain.
     void Update(f32 step);
@@ -63,16 +63,28 @@ static_assert(NN_OFFSETOF(ActorAttachment, parts) == 0x30);
 static_assert(NN_OFFSETOF(ActorAttachment, frame) == 0x58);
 static_assert(NN_OFFSETOF(ActorAttachment, isPlain) == 0x5c);
 
+/// SceneActor::flags
+enum class SceneActorFlag : u32 {
+    None = 0,
+    Unk19 = 1u << 19,
+    Unk21 = 1u << 21,   // its model's info has its second set flags changed
+};
+NN_UTIL_ENUM_FLAGS(SceneActorFlag)
+
+/// SceneActor::state
+enum class SceneActorState : u32 {
+    None = 0,
+    Listed = 1u << 4,
+    Placed = 0x800,
+    Unk14 = 1u << 14,
+    Plain = 0x3000,
+    PlacedMask = 0x800f83,
+    PlainMask = 0x803681,
+};
+NN_UTIL_ENUM_FLAGS(SceneActorState)
+
 /// An actor (0x100 bytes)
 struct SceneActor {
-    static constexpr u32 State_Listed = 1u << 4;
-    static constexpr u32 State_Plain = 0x3000;
-    static constexpr u32 State_PlainMask = 0x803681;
-    static constexpr u32 State_Placed = 0x800;
-    static constexpr u32 State_PlacedMask = 0x800f83;
-    static constexpr u32 State_Unk14 = 1u << 14;
-    static constexpr u32 Flag_Unk19 = 1u << 19;
-    static constexpr u32 Flag_Unk21 = 1u << 21;        // its model's info has its second set flags changed
     static constexpr s32 ModelCount = 2;
 
     /// What an actor without environment objects has in place of an attachment
@@ -80,7 +92,7 @@ struct SceneActor {
 
     ActorAttachment* pAttachment = nullptr;      // +0x00: null: not looked at yet
     u8 reserved08[0xc] = {};
-    u32 flags = 0;                               // +0x14: Flag_* (changed by several threads)
+    SceneActorFlag flags = SceneActorFlag::None;  // +0x14 (changed by several threads)
     nn::util::Float3 position{};                 // +0x18
     u8 reserved24[0x34] = {};
     const ActorInfoRecord* pInfo = nullptr;      // +0x58
@@ -90,7 +102,7 @@ struct SceneActor {
     u8 reserved80[8] = {};
     u64 id = 0;                                  // +0x88
     u8 reserved90[8] = {};
-    u32 state = 0;                               // +0x98: State_* (changed by several threads)
+    SceneActorState state = SceneActorState::None;  // +0x98: changed by several threads
     u8 reserved9c[0x14] = {};
     agl::utl::BymlIter params;                   // +0xb0
     u8 reservedC0[0x40] = {};

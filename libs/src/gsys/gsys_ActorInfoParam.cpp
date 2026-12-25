@@ -28,12 +28,6 @@ PathOrder ComparePath(const TaggedFile& file, const char* pPath) {
     return PathOrder::Less;
 }
 
-namespace RecordFlag {
-constexpr u32 PreActorRenderer = 1u << 15;
-constexpr u32 FarActor = 1u << 17;
-constexpr u32 Unk22 = 1u << 22;   // (meaning unknown)
-}  // namespace RecordFlag
-
 const char* FindComponent(const ActorParam& param, const char* pName) {
     const ActorParam* pOwner = agl::utl::FindParameterOwner(&param, &ActorParam::ownComponents, ActorParamTypeId);
     const char* const* ppValue = pOwner->components.Find(CalcNameHash(pName));
@@ -71,10 +65,12 @@ void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
         }
     }
 
-    record.unkBc &= ~(RecordFlag::PreActorRenderer | RecordFlag::FarActor);
-    if (GetTaggedFiles().HasTag(record.paramIndex, "UsePreActorRenderer")) record.unkBc |= RecordFlag::PreActorRenderer;
-    if (GetTaggedFiles().HasTag(record.paramIndex, "IsFarActor")) record.unkBc |= RecordFlag::FarActor;
-    record.unkBc |= RecordFlag::Unk22;
+    record.flags = record.flags & ~(ActorInfoRecordFlag::UsePreActorRenderer | ActorInfoRecordFlag::FarActor);
+    if (GetTaggedFiles().HasTag(record.paramIndex, "UsePreActorRenderer")) {
+        record.flags = record.flags | ActorInfoRecordFlag::UsePreActorRenderer;
+    }
+    if (GetTaggedFiles().HasTag(record.paramIndex, "IsFarActor")) record.flags = record.flags | ActorInfoRecordFlag::FarActor;
+    record.flags = record.flags | ActorInfoRecordFlag::CalcNodePushBack;
 }
 
 }  // namespace
@@ -145,7 +141,7 @@ void FillActorInfoRecordFromParam(ActorInfoRecord& record) {
     if (pResource && pResource->pParam) {
         FillFromParam(record, *static_cast<const ActorParam*>(pResource->pParam));
     } else {
-        record.pUnkA0 = record.pUnkA8 = "";
+        record.pModelProjectName = record.pFmdbName = "";
     }
     if (pResource) ReleaseActorParam(pResource);
 }
@@ -154,21 +150,11 @@ namespace {
 
 constexpr char EmptyName[] = "";
 
-namespace ValueRecordFlag {   // (meanings unknown)
-constexpr u32 Unke6 = 1u << 15;
-constexpr u32 Unke4 = 1u << 16;
-constexpr u32 Unke1 = 1u << 17;
-constexpr u32 Unke2 = 1u << 19;
-constexpr u32 Unke3 = 1u << 20;
-constexpr u32 Unke5 = 1u << 21;
-constexpr u32 Unke0 = 1u << 22;
-}  // namespace ValueRecordFlag
-
-void SetFlag(u32& flags, u32 flag, u8 value) { flags = (value & 1u) != 0 ? flags | flag : flags & ~flag; }
+void SetFlag(ActorInfoRecordFlag& flags, ActorInfoRecordFlag flag, u8 value) { flags = (value & 1u) != 0 ? flags | flag : flags & ~flag; }
 
 void FillFromValues(ActorInfoRecord& record, const ActorInfoValues& values) {
     record.fileName[0] = '\0';
-    CopyActorFileName(record.fileName, values.pPath);
+    CopyActorFileName(record.fileName, values.pActorName);
     if (record.fileName[0] == '\0') {
         CopyActorName(record.fileName, record.name);
     }
@@ -176,23 +162,23 @@ void FillFromValues(ActorInfoRecord& record, const ActorInfoValues& values) {
     record.classNameHash = agl::CalcTextureNameHash(values.pClassName);
     record.calcPriority = values.calcPriority;
     record.coreUsedLevel = values.coreUsedLevel == 1;
-    SetFlag(record.unkBc, ValueRecordFlag::Unke6, values.unke6);
-    SetFlag(record.unkBc, ValueRecordFlag::Unke1, values.unke1);
-    SetFlag(record.unkBc, ValueRecordFlag::Unke4, values.unke4);
-    SetFlag(record.unkBc, ValueRecordFlag::Unke2, values.unke2);
-    SetFlag(record.unkBc, ValueRecordFlag::Unke3, values.unke3);
-    SetFlag(record.unkBc, ValueRecordFlag::Unke5, values.unke5);
-    SetFlag(record.unkBc, ValueRecordFlag::Unke0, values.unke0);
+    SetFlag(record.flags, ActorInfoRecordFlag::UsePreActorRenderer, values.usePreActorRenderer);
+    SetFlag(record.flags, ActorInfoRecordFlag::FarActor, values.isFarActor);
+    SetFlag(record.flags, ActorInfoRecordFlag::SinglePreActorRender, values.isSinglePreActorRender);
+    SetFlag(record.flags, ActorInfoRecordFlag::NotCreatePreActor, values.isNotCreatePreActor);
+    SetFlag(record.flags, ActorInfoRecordFlag::NotTurnToActor, values.isNotTurnToActor);
+    SetFlag(record.flags, ActorInfoRecordFlag::NoUseIActorPresenceJudgeIfBanc, values.noUseIActorPresenceJudgeIfBanc);
+    SetFlag(record.flags, ActorInfoRecordFlag::CalcNodePushBack, values.isCalcNodePushBack);
 
-    const bool hasNames = values.unke6 != 0 && values.pUnk60[0] != '\0' && values.pUnk68[0] != '\0';
-    record.pUnkA0 = hasNames ? values.pUnk68 : EmptyName;
-    record.pUnkA8 = hasNames ? values.pUnk60 : EmptyName;
-    for (s32 i = 0; i < 3; ++i) record.unkB0[i] = hasNames ? values.unk98[i] : 1.0f;
+    const bool hasNames = values.usePreActorRenderer != 0 && values.pFmdbName[0] != '\0' && values.pModelProjectName[0] != '\0';
+    record.pModelProjectName = hasNames ? values.pModelProjectName : EmptyName;
+    record.pFmdbName = hasNames ? values.pFmdbName : EmptyName;
+    for (s32 i = 0; i < 3; ++i) record.debugModelScale[i] = hasNames ? values.debugModelScale[i] : 1.0f;
 }
 
 bool HasAnyArray(const ActorInfoValues& values) {
     using agl::utl::BymlArray;
-    return BymlArray::GetCount(values.unk40) != 0 || BymlArray::GetCount(values.unk30) != 0 || BymlArray::GetCount(values.unk20) != 0;
+    return BymlArray::GetCount(values.autoPlaySkeletals) != 0 || BymlArray::GetCount(values.autoPlayMaterials) != 0 || BymlArray::GetCount(values.autoPlayBoneVisibilities) != 0;
 }
 
 }  // namespace
@@ -227,18 +213,18 @@ void FillActorInfoRecord(ActorInfoRecord& record, s32 fromParam) {
     if (!useParam && record.pValues) {
         FillFromValues(record, *record.pValues);
     } else {
-        if (!useParam) record.pUnkA0 = record.pUnkA8 = EmptyName;
+        if (!useParam) record.pModelProjectName = record.pFmdbName = EmptyName;
         FillActorInfoRecordFromParam(record);
     }
-    record.unkC0 = record.pValues == nullptr || record.pValues->unkb4 != 0.0f;
+    record.hasLoadRadius = record.pValues == nullptr || record.pValues->loadRadius != 0.0f;
 }
 
 void CalcActorInfoBounds(ActorInfoBounds& bounds, ActorInfoRecord& record) {
     if (bounds.flags & ActorInfoBounds::Done) return;
     bounds.pRecord = &record;
-    if (record.pUnkA0[0] != '\0') {
+    if (record.pModelProjectName[0] != '\0') {
         bounds.pBlock = new (AllocActorInfoMemory(sizeof(ActorInfoBoundsBlock), 8)) ActorInfoBoundsBlock;
-        const u32 count = record.pValues ? agl::utl::BymlArray::GetCount(record.pValues->unk10) : 0;
+        const u32 count = record.pValues ? agl::utl::BymlArray::GetCount(record.pValues->animationResources) : 0;
         if (count != 0 && HasAnyArray(*record.pValues)) {
             if (void* pMemory = AllocActorInfoMemory(count * sizeof(ActorInfoBoundsEntry), 8)) {
                 auto* pEntries = static_cast<ActorInfoBoundsEntry*>(pMemory);

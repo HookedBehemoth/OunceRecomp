@@ -414,7 +414,7 @@ struct BloomDrawArg {
     u8 isOtherFormat = 0;                // +0x20: 1 with a texture whose format is not one of 0x5a..0x5e
     u8 reserved21[7] = {};
     const void* pBufferInfo = nullptr;   // +0x28: the buffer's color target's texture
-    const void* pLightShaft = nullptr;   // +0x30: the light shaft's sampler; null: not drawn over it
+    const void* pAutoExposure = nullptr;      // +0x30: the auto exposure's sampler; null: the bloom is not scaled by it
 };
 static_assert(sizeof(BloomDrawArg) == 0x38);
 
@@ -497,9 +497,9 @@ struct BloomContext {
     u8 reserved474[0x1c] = {};
     u8 unk490 = 0;   // +0x490: the program's first option
     u8 reserved491[0xff] = {};
-    u8 useLightShaft = 0;   // +0x590: 1
+    u8 autoExposurePowerEnable = 0;  // +0x590: 1
     u8 reserved591[0x1f] = {};
-    f32 lightShaft = 0.0f;   // +0x5b0: how strong
+    f32 autoExposurePower = 0.0f;  // +0x5b0
 };
 
 /// Bloom::sizeFlags
@@ -624,8 +624,8 @@ static_assert(NN_OFFSETOF(BloomContext, levelColor0) == 0x348);
 static_assert(NN_OFFSETOF(BloomContext, levelColor3) == 0x3c0);
 static_assert(NN_OFFSETOF(BloomContext, isAdded) == 0x408);
 static_assert(NN_OFFSETOF(BloomContext, unk490) == 0x490);
-static_assert(NN_OFFSETOF(BloomContext, useLightShaft) == 0x590);
-static_assert(NN_OFFSETOF(BloomContext, lightShaft) == 0x5b0);
+static_assert(NN_OFFSETOF(BloomContext, autoExposurePowerEnable) == 0x590);
+static_assert(NN_OFFSETOF(BloomContext, autoExposurePower) == 0x5b0);
 static_assert(NN_OFFSETOF(Bloom, contextMask) == 0x18);
 static_assert(NN_OFFSETOF(Bloom, editType) == 0x418);
 static_assert(NN_OFFSETOF(Bloom, enableOldCalc) == 0x520);
@@ -635,54 +635,55 @@ static_assert(NN_OFFSETOF(Bloom, ppContexts) == 0x618);
 static_assert(NN_OFFSETOF(Bloom, enabled) == 0x808);
 static_assert(NN_OFFSETOF(Bloom, format) == 0x814);
 
-/// The light shaft's object
-struct LightShaftContext {
+/// The auto exposure (agl::pfx::AutoExposure)
+struct AutoExposureContext {
     u8 reserved00[0x18] = {};
     u8 enabled = 0;                      // +0x18: 1
 };
-struct LightShaftTarget {
+struct AutoExposureTarget {
     u8 reserved000[0x430] = {};
 };
-struct LightShaftView {
+struct AutoExposureView {
     u8 reserved0000[0x12b4] = {};
     s32 current = 0;                     // +0x12b4: the current target
     u8 reserved12b8[0x138] = {};
 
     /// Target k begins at +0x430 * k; what the bloom takes lies 0x1f8 into it.
-    const u8* GetCurrentTarget() const { return reinterpret_cast<const u8*>(this) + sizeof(LightShaftTarget) * current + 0x1f8; }
+    const u8* GetCurrentTarget() const { return reinterpret_cast<const u8*>(this) + sizeof(AutoExposureTarget) * current + 0x1f8; }
 };
-struct LightShaft {
+struct AutoExposure {
     u8 reserved000[0x18] = {};
     u32 contextMask = 0;                 // +0x018
     u8 reserved01c[0x2c4] = {};
     u32 viewCount = 0;                   // +0x2e0: a view at or past it takes the first
     u8 reserved2e4[4] = {};
-    const LightShaftView* pViews = nullptr;   // +0x2e8
+    const AutoExposureView* pViews = nullptr;  // +0x2e8
     u32 contextCount = 0;                // +0x2f0
     u8 reserved2f4[4] = {};
-    const LightShaftContext* const* ppContexts = nullptr;   // +0x2f8
+    const AutoExposureContext* const* ppContexts = nullptr;  // +0x2f8
 };
-static_assert(sizeof(LightShaftView) == 0x13f0);
-static_assert(NN_OFFSETOF(LightShaftView, current) == 0x12b4);
-static_assert(NN_OFFSETOF(LightShaft, viewCount) == 0x2e0);
-static_assert(NN_OFFSETOF(LightShaft, ppContexts) == 0x2f8);
+static_assert(sizeof(AutoExposureView) == 0x13f0);
+static_assert(NN_OFFSETOF(AutoExposureView, current) == 0x12b4);
+static_assert(NN_OFFSETOF(AutoExposure, viewCount) == 0x2e0);
+static_assert(NN_OFFSETOF(AutoExposure, ppContexts) == 0x2f8);
 
+/// The render options (RenderOptions) as the bloom reads them
 struct PostStageOptions {
     u8 reserved000[0x8e0] = {};
-    u8 enableBloom = 0;                  // +0x8e0: 1
+    u8 bloom = 0;   // +0x8e0: 1
     u8 reserved8e1[0x3f] = {};
-    u8 enableLightShaft = 0;             // +0x920: 1
+    u8 autoExposure = 0;   // +0x920: 1
     u8 reserved921[0x1f] = {};
-    u8 enableBloomDetect = 0;            // +0x940: 1
+    u8 hdr = 0;   // +0x940: 1
 };
-static_assert(NN_OFFSETOF(PostStageOptions, enableLightShaft) == 0x920);
-static_assert(NN_OFFSETOF(PostStageOptions, enableBloomDetect) == 0x940);
+static_assert(NN_OFFSETOF(PostStageOptions, autoExposure) == 0x920);
+static_assert(NN_OFFSETOF(PostStageOptions, hdr) == 0x940);
 
 /// BloomStage::flags
 enum class BloomStageFlag : u32 {
     None = 0,
-    NoDetect = 1u << 0,
-    ForceDetect = 1u << 1,
+    NoHdr = 1u << 0,
+    KeepsBloom = 1u << 1,
 };
 NN_UTIL_ENUM_FLAGS(BloomStageFlag)
 
@@ -693,24 +694,24 @@ struct BloomStage {
     u8 reserved00[8] = {};
     const PostStageOptions* pOptions = nullptr;   // +0x08
     u8 reserved10[0x40] = {};
-    u8 detectReady = 0;                  // +0x50: bit 0
+    u8 isHdrReady = 0;                            // +0x50: bit 0
     u8 reserved51[7] = {};
     BloomStageFlag flags = BloomStageFlag::None;  // +0x58
     u8 reserved5c[4] = {};
     Bloom* pBloom = nullptr;             // +0x60
     u8 reserved68[0x10] = {};
-    const LightShaft* pLightShaft = nullptr;   // +0x78
+    const AutoExposure* pAutoExposure = nullptr;  // +0x78
     u8 reserved80[8] = {};
-    const void* pDetect = nullptr;       // +0x88
+    const void* pHdr = nullptr;                   // +0x88
 
-    /// Draws the view's bloom, when it is on for it, over the light shaft's target when that is on too.
+    /// Draws the view's bloom, when it is on for it, scaled by the auto exposure when that is on too.
     void Draw(agl::DrawHolder& holder, const BloomView& view, const PostTexture* pTexture);
 
 private:
-    const void* GetLightShaftTarget(u32 view) const;
-    bool IsDetectUsed() const;
+    const void* GetAutoExposureTarget(u32 view) const;
+    bool IsTakenByHdr() const;
 };
 static_assert(NN_OFFSETOF(BloomStage, pBloom) == 0x60);
-static_assert(NN_OFFSETOF(BloomStage, pDetect) == 0x88);
+static_assert(NN_OFFSETOF(BloomStage, pHdr) == 0x88);
 
 }  // namespace gsys

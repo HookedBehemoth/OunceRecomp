@@ -73,7 +73,7 @@ private:
     u32 CalcSize(f32 size) const {
         constexpr u32 kMultipleOf8 = ~7u;
         const u32 result = ConvertToU32Saturated(size);
-        return (m_Target.sizeFlags & ReflectionTarget::Flag_MultipleOf8) != 0 ? result & kMultipleOf8 : result;
+        return NN_UTIL_HAS_ANY(m_Target.sizeFlags, ReflectionTargetFlag::MultipleOf8) ? result & kMultipleOf8 : result;
     }
 
     void MakeValues() {

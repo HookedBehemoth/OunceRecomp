@@ -139,7 +139,7 @@ void TestWaterVolumeViewList() {
     visible.sphere = {0.0f, 0.0f, -10.0f, 2.0f};
     visible.fogType = 3;
     visible.causticsRatio = 0.75f;
-    visible.flags = gsys::WaterVolumeItem::Flag_MainVolume;
+    visible.flags = gsys::WaterVolumeItemFlag::MainVolume;
 
     // One behind the camera
     gsys::WaterVolumeItem culled;
@@ -155,7 +155,7 @@ void TestWaterVolumeViewList() {
     gsys::WaterVolumeItem modelVisible;
     modelVisible.pModelUnit = &model;
     modelVisible.pModel = &model;
-    modelVisible.flags = gsys::WaterVolumeItem::Flag_FromModel;
+    modelVisible.flags = gsys::WaterVolumeItemFlag::FromModel;
 
     gsys::WaterVolumeItem* items[3] = {&visible, &culled, &modelVisible};
     gsys::WaterVolumeItem* listed[8] = {};

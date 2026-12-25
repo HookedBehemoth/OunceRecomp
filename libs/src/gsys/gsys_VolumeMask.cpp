@@ -138,8 +138,8 @@ constexpr nn::util::MatrixRowMajor4x4f kClipToTexture = {{
 }};
 
 const agl::TextureSamplerData& GetDepth(const RenderPassConfigEntry& entry) {
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_QuarterDepth) != 0) return entry.depthBuffer.quarterLinearDepth;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return entry.depthBuffer.reducedLinearDepth;
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawQuarter)) return entry.depthBuffer.quarterLinearDepth;
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf)) return entry.depthBuffer.reducedLinearDepth;
     return entry.depthBuffer.linearDepth;
 }
 
@@ -147,8 +147,8 @@ const agl::TextureSamplerData& GetDepth(const RenderPassConfigEntry& entry) {
 
 void DrawVolumeMask(const ViewItemRenderer& items, agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config,
                     SunShadowModule& shadows) {
-    VolumeMask* pObject = items.pObject90;
-    if (pObject == nullptr || items.pOptions->object90Free != 1 || pObject->isOn != 1) return;
+    VolumeMask* pObject = items.pVolumeMask;
+    if (pObject == nullptr || items.pOptions->volumeMask != 1 || pObject->isOn != 1) return;
     const u32 slot = view.viewSlot;
     RenderPassConfigEntry& entry = config.GetEntry(slot);
     VolumeMaskView& mask = pObject->GetView(slot);

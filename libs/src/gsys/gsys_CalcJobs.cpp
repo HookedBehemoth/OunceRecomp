@@ -11,8 +11,9 @@ namespace gsys {
 namespace {
 
 /// Sets the bit; true when it was not set
-bool Claim(u32& bits, u32 bit) {
-    return (nn::os::AtomicRef<u32>(bits).fetch_or(bit) & bit) == 0;
+template <typename T>
+bool Claim(T& bits, T bit) {
+    return (nn::os::AtomicRef<T>(bits).fetch_or(bit) & bit) == T{};
 }
 
 void SetBit(u32& bits, u32 bit) {
@@ -40,7 +41,7 @@ bool RenderPipeline::BeginClaimedViews() {
         ++done;
     }
     if (nn::os::AtomicRef<s32>(viewsDone).fetch_add(done) != count - done) return false;
-    nn::os::AtomicRef<u32>(flags3b1c).fetch_or(Flag3b1c_ViewsBegan);
+    nn::os::AtomicRef<PipelineFlag3b1c>(flags3b1c).fetch_or(PipelineFlag3b1c::ViewsBegan);
     return true;
 }
 
@@ -54,7 +55,7 @@ bool RenderPipeline::RunViewStarts() {
         ++done;
     }
     if (nn::os::AtomicRef<s32>(viewStartsDone).fetch_add(done) != ViewStart_Count - done) return false;
-    nn::os::AtomicRef<u32>(flags3b1c).fetch_or(Flag3b1c_ViewsStarted);
+    nn::os::AtomicRef<PipelineFlag3b1c>(flags3b1c).fetch_or(PipelineFlag3b1c::ViewsStarted);
     return true;
 }
 
@@ -126,7 +127,7 @@ void RenderPipelineManager::RunCalcJobs(f32 frameStep, nn::os::TlsSlot coreSlot)
         WaitForCalc();
     }
 
-    if (Claim(singleSteps, SingleStep_Groups)) {
+    if (Claim(singleSteps, PipelineSingleStep::Groups)) {
         if (VfxManager* pEffects = GetPipelineVfxManager()) pEffects->Calc();
         for (s32 i = 0; i < pipelineCount; ++i) {
             RenderViewUpdateArg arg;
@@ -134,7 +135,7 @@ void RenderPipelineManager::RunCalcJobs(f32 frameStep, nn::os::TlsSlot coreSlot)
             ppPipelines[i]->CullGroups(arg);
         }
     }
-    if (biasDone == allPipelines && Claim(singleSteps, SingleStep_Object58)) {
+    if (biasDone == allPipelines && Claim(singleSteps, PipelineSingleStep::Object58)) {
         dynamicResolution.Update(pipelineCount, ppPipelines);
     }
 

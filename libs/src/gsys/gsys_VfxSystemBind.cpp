@@ -251,7 +251,7 @@ private:
         const ColorCopyPass::Fluid& fluid = *m_pScene->pFluid;
         const auto& view = reinterpret_cast<const FluidView&>(At(fluid.pViews, fluid.viewCount, m_Camera.viewIndex));
         const void* pNone = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
-        const bool hasDensity = fluid.isOn == 1 && (fluid.flags & ColorCopyPass::Fluid::Flag_NoDensity) == 0;
+        const bool hasDensity = fluid.isOn == 1 && !NN_UTIL_HAS_ANY(fluid.flags, ColorCopyFluidFlag::NoDensity);
         BindComputeTexture(hasDensity ? &view.densitySampler : pNone, TextureSlot::FluidDensity);
         BindComputeTexture((fluid.isOn & 1) != 0 ? &view.velocitySampler : pNone, TextureSlot::FluidVelocity);
     }

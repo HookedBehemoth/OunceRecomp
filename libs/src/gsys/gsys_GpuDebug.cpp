@@ -60,7 +60,7 @@ void ViewWorkEndD8::ReadValues(View& view) {
 void ViewWorkEndD8::Update() {
     constexpr s32 kKindUnk1 = 1;
     constexpr s32 kStateUnk1 = 1;
-    if ((flags & Flag_On) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ViewWorkEndD8Flag::On)) return;
     for (s32 i = 0; i < viewCount; ++i) ReadValues(pViews[i]);
     for (s32 i = 0; i < viewCount; ++i) {
         pViews[i].block.SetCurrentCopy(pViews[i].block.GetNextCopy());
@@ -119,15 +119,16 @@ void ViewWorkEnd::ResetLines(GpuDebugTarget& target) {
 }
 
 void ViewWorkEnd::BeginView(RmViewRecord& view) {
-    SetBit(view.flags, RmViewRecord::Flag_Unk2, (flags & Flag_Unk11) != 0);
-    SetBit(view.viewFlags, RmViewRecord::ViewFlag_KeepTextures, (flags & Flag_KeepTextures) != 0);
-    SetBit(view.viewFlags, RmViewRecord::ViewFlag_Unk2, (flags & Flag_Unk19) != 0);
+    SetBit(view.flags, RmViewRecord::Flag_Unk2, NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Unk11));
+    SetBit(view.viewFlags, RmViewRecord::ViewFlag_KeepTextures, NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::KeepTextures));
+    SetBit(view.viewFlags, RmViewRecord::ViewFlag_Unk2, NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::Unk19));
     view.debugMode = debugMode == 3 ? 2 : debugMode == 2 ? 1 : 0;
     view.debugColor = {static_cast<f32>(colorBytes[3]) / 255.0f, static_cast<f32>(colorBytes[2]) / 255.0f,
                        static_cast<f32>(colorBytes[1]) / 255.0f, static_cast<f32>(colorBytes[0]) / 255.0f};
-    constexpr u32 kPairFlags[3] = {Flag_Unk4, Flag_Unk5, Flag_Unk6};
+    constexpr ViewWorkEndFlag kPairFlags[3] = {ViewWorkEndFlag::NoOpaPolygonOffset, ViewWorkEndFlag::NoXluPolygonOffset,
+                                               ViewWorkEndFlag::NoRevPolygonOffset};
     for (s32 i = 0; i < 3; ++i) {
-        if ((flags & kPairFlags[i]) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(flags, kPairFlags[i])) continue;
         view.splitDistances[2 * i] = 0.0f;
         view.splitDistances[2 * i + 1] = 0.0f;
     }
@@ -147,10 +148,11 @@ void ViewWorkEnd::BeginView(RmViewRecord& view) {
     nn::util::CopyMemory(GetElementData(debugView.block, 0), &empty, sizeof(empty));
     debugView.block.FlushCurrentCopy();
 
-    SetBit(view.setupFlags, kSetupBit1, (flags & Flag_SetupBit1) != 0 || (debugView.flags & GpuDebugView::Flag_SetupBit1) != 0);
-    SetBit(view.setupFlags, kSetupBit2, (flags & Flag_SetupBit2) != 0);
-    SetBit(view.setupFlags, kSetupBit3, (flags & Flag_SetupBit3) != 0);
-    view.pBlocks538[2] = (flags & Flag_Unk9) != 0 ? GetDefaultBlock() : &debugView.block;
+    SetBit(view.setupFlags, kSetupBit1,
+           NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::SetupBit1) || NN_UTIL_HAS_ANY(debugView.flags, GpuDebugViewFlag::Pick));
+    SetBit(view.setupFlags, kSetupBit2, NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::SetupBit2));
+    SetBit(view.setupFlags, kSetupBit3, NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::SetupBit3));
+    view.pBlocks538[2] = NN_UTIL_HAS_ANY(flags, ViewWorkEndFlag::DefaultDebugBlock) ? GetDefaultBlock() : &debugView.block;
 }
 
 void ViewWorkEnd::WriteView(const RmViewRecord& view, const RenderPipelineDeferred& deferred) {

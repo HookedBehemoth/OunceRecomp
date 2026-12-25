@@ -6,6 +6,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_Env.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -29,15 +30,20 @@ static_assert(NN_OFFSETOF(SnapshotCamera, eye) == 0x38);
 static_assert(NN_OFFSETOF(SnapshotCamera, eyeDouble) == 0x60);
 static_assert(sizeof(SnapshotCamera) == 0x90);
 
+/// Snapshot::flags
+enum class SnapshotFlag : u16 {
+    None = 0,
+    Drawn = 1u << 0,
+    On = 1u << 1,
+    Strokes = 1u << 2,   // drawn like with a brush
+    Copy = 1u << 4,   // the copy is asked for
+    Copied = 1u << 5,
+    BackgroundStrokes = 1u << 6,
+};
+NN_UTIL_ENUM_FLAGS(SnapshotFlag)
+
 /// A snapshot of an actor: the texture it is drawn into, and how (made with the actor's Snapshot component)
 struct Snapshot {
-    static constexpr u16 Flag_Drawn = 1u << 0;
-    static constexpr u16 Flag_On = 1u << 1;
-    static constexpr u16 Flag_Strokes = 1u << 2;             // drawn like with a brush
-    static constexpr u16 Flag_Copy = 1u << 4;                // the copy is asked for
-    static constexpr u16 Flag_Copied = 1u << 5;
-    static constexpr u16 Flag_BackgroundStrokes = 1u << 6;
-
     /// A length by the actor's size in the picture
     struct Range {
         f32 atFull = 0.0f;
@@ -57,7 +63,7 @@ struct Snapshot {
     f32 clearColor[4] = {};               // +0x1ac
     u8 reserved1bc[4] = {};
     SnapshotCamera camera;                // +0x1c0
-    u16 flags = 0;                        // +0x250: Flag_*
+    SnapshotFlag flags = SnapshotFlag::None;  // +0x250
     u8 reserved252[0x2f0 - 0x252] = {};
     s32 kind = 0;                         // +0x2f0
     u8 reserved2f4[0x309 - 0x2f4] = {};

@@ -125,7 +125,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         break;
     }
     case ViewJob::PostScales:
-        if (EnvPost1a48* pPost = pipeline.viewHelper.pPost60) {
+        if (EnvPost1a48* pPost = pipeline.viewHelper.pBloom) {
             EnvPost1a48::View& postView = pPost->pViews[viewIndex < pPost->viewCount ? viewIndex : 0];
             const f32 scale = CalcViewScale(pipeline, viewIndex);
             postView.scaleX = scale;
@@ -136,7 +136,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         scene.pSunOcclusion->UpdateView(viewIndex, camera.frustum, scene.pSkySource->sunDirection);
         break;
     case ViewJob::DepthOfField:
-        if (EnvA58* pPost = pipeline.viewHelper.pPost70) {
+        if (EnvA58* pPost = pipeline.viewHelper.pDof) {
             const f32 scale = CalcViewScale(pipeline, viewIndex);
             pPost->viewScaleX = scale;
             pPost->viewScaleY = scale;

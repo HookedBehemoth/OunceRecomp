@@ -73,7 +73,7 @@ void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot
         SampledViews::Entry& entry = view.pEntry[i];
         buffer.buffer.SetRenderTargetColor(0, &targets[i].Get());
         buffer.Begin(holder, 0, cleared, values);
-        if ((entry.flags & SampledViews::Entry::Flag_HasLast) != 0) {
+        if (NN_UTIL_HAS_ANY(entry.flags, SampledViewFlag::HasLast)) {
             depth.DrawByCells(holder, entry.texture);
         }
         agl::record::PopTarget(holder);
@@ -83,7 +83,7 @@ void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot
 }
 
 void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlot, agl::TextureSamplerData& texture) {
-    if ((flags18 & Flag18_On) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags18, SampledViewsFlag18::On)) return;
     Entry& entry = *pViews[viewSlot < viewCount ? viewSlot : 0].pEntry;
     agl::record::LocalColorTarget target;
     agl::record::SetTargetTexture(target.Get(), entry.source);
@@ -91,7 +91,7 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
     buffer.SetSize(agl::record::GetSize(target.Get()));
     agl::TextureSamplerData* pSource = &texture;
-    if ((flags19 & Flag19_Plain) != 0) {
+    if (NN_UTIL_HAS_ANY(flags19, SampledViewsFlag19::Plain)) {
         pSource = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     }
 
