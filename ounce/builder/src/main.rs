@@ -80,7 +80,7 @@ const HELP: &str = "ounce <command> ...
                                          --twin: the twin build into work/<game>-twin/ (docs/twin.md)
                                          --coverage: libs with profile counters into work/<game>-coverage/
                                          (docs/ports.md#coverage)
-                                         --statecmp: f_<label> wrapped by runtime/statecmp.c, into
+                                         --statecmp: f_<label> wrapped by libs/src/ounce/ounce_StateCompare.cpp, into
                                          work/<game>-statecmp/ (ounce statecmp)
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
@@ -1005,7 +1005,7 @@ fn build(args: &[String]) {
     } else {
         println!("link: nothing it reads changed, the executable and the image as the last build installed them");
     }
-    // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
+    // (the folder the game runs from: the image beside the executable, where ounce_GameFolder.cpp looks without an argument)
     let mut installs: Vec<(PathBuf, PathBuf)> = if relink { vec![(obj.join("image.bin"), out.join("image.bin"))] } else { Vec::new() };
     // (Windows: the DLLs the executable links, SDL's and FFmpeg's, beside it)
     if cfg!(windows) {

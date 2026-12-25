@@ -2,7 +2,7 @@
 //! what a function's calls leave, compared between a build where the label runs the game's body (the reference, the
 //! sources of <commit>) and this checkout's, for the functions the twin cannot sample (docs/twin.md, "When the twin
 //! can't run the body"). Both are statecmp builds (`ounce build <game> --statecmp <label>`: f_<label> calls
-//! runtime/statecmp.c around the function, ounce/lift part.rs), built by this ounce. The reference's checkout and build
+//! libs/src/ounce/ounce_StateCompare.cpp around the function, ounce/lift part.rs), built by this ounce. The reference's checkout and build
 //! are kept in the main checkout's work/statecmp/<commit>/, under a lock, for every worktree. The test runs twice from
 //! the reference and once from this build; each run writes the calls' dumps, which are compared call by call after
 //! their pointers are rewritten (relative to an object of the same call, else to their region, a code pointer as its
@@ -71,7 +71,7 @@ fn type_size(root: &Path, name: &str) -> Result<u64, String> {
 }
 
 /// A --dump spec, `<root>[+<off>->]...:<size or class>` (x0..x7 the call's registers, ret its result; +0x10-> the pointer
-/// at +0x10 of what the call left), as runtime/statecmp.c reads it: `obj <root>[,<off>]... <size>`
+/// at +0x10 of what the call left), as ounce_StateCompare.cpp reads it: `obj <root>[,<off>]... <size>`
 fn dump_line(root: &Path, spec: &str) -> Result<String, String> {
     let (path, size) = spec.split_once(':').ok_or_else(|| format!("--dump {spec}: <root>[+<off>->]...:<size or class>"))?;
     let size = match size.strip_prefix("0x").map(|h| u64::from_str_radix(h, 16)) {
@@ -99,7 +99,7 @@ fn dump_line(root: &Path, spec: &str) -> Result<String, String> {
 /// NVN's GPU addresses (runtime/nvn_native.c NVN_GPU_BASE, VBASE and the virtual pools' terabyte)
 const GPU_VA: (u64, u64) = (0x4000_0000, 0x200_0000_0000);
 
-/// One call's dump (runtime/statecmp.c)
+/// One call's dump (libs/src/ounce/ounce_StateCompare.cpp)
 #[derive(Default)]
 struct Call {
     n: u64,
@@ -223,13 +223,17 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
-/// A checkout's runtime/statecmp.c, or .cpp
+/// Before it was libs'
+const OLD_WRAPPER: &str = "runtime/statecmp.c";
+/// The last commit that has it: a commit older than the file is given that copy
+const OLD_WRAPPER_COMMIT: &str = "4ec07d5b3";
+/// What a checkout has around the wrapped function: libs' file, or an older commit's
 fn wrapper(dir: &Path) -> Option<PathBuf> {
-    ["runtime/statecmp.c", "runtime/statecmp.cpp"].iter().map(|f| dir.join(f)).find(|p| p.is_file())
+    ["libs/src/ounce/ounce_StateCompare.cpp", OLD_WRAPPER].iter().map(|f| dir.join(f)).find(|p| p.is_file())
 }
 
-/// The reference's checkout at <commit>, made once: a worktree of the main checkout, detached, with runtime/statecmp.c
-/// (this checkout's, when the commit is older than it) and this ounce where its Meson build looks for one
+/// The reference's checkout at <commit>, made once: a worktree of the main checkout, detached, with the wrapper
+/// (OLD_WRAPPER_COMMIT's, when the commit is older than any) and this ounce where its Meson build looks for one
 pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), String> {
     if !dir.join("runtime/sources.txt").is_file() {
         let main = main_checkout(root);
@@ -238,14 +242,13 @@ pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Resul
     }
     if wrapper(dir).is_none() {
         // (its settings are this checkout's, unknown to that runtime: the copy reads the environment, as run_both gives it)
-        let mine = wrapper(root).ok_or("this checkout has no runtime/statecmp.c")?;
-        let name = mine.file_name().unwrap().to_string_lossy().into_owned();
-        let c = std::fs::read_to_string(&mine).map_err(|e| format!("{}: {e}", mine.display()))?;
+        let c = git(root, &["show", &format!("{OLD_WRAPPER_COMMIT}:{OLD_WRAPPER}")])?;
         let c = c.replace("setting_str(SET_DBG_STATECMP_OUT)", "getenv(\"HOS_STATECMP_OUT\")").replace("setting_str(SET_DBG_STATECMP)", "getenv(\"HOS_STATECMP\")");
-        std::fs::write(dir.join("runtime").join(&name), c).map_err(|e| format!("runtime/{name}: {e}"))?;
+        std::fs::write(dir.join(OLD_WRAPPER), c).map_err(|e| format!("{OLD_WRAPPER}: {e}"))?;
+        let name = "statecmp.c";
         let list = dir.join("runtime/sources.txt");
         let t = std::fs::read_to_string(&list).map_err(|e| e.to_string())?;
-        let t = if t.contains("\ntexwatch.c\n") { t.replacen("\ntexwatch.c\n", &format!("\ntexwatch.c\n{name}\n"), 1) } else { t + &name + "\n" };
+        let t = if t.contains("\ntexwatch.c\n") { t.replacen("\ntexwatch.c\n", &format!("\ntexwatch.c\n{name}\n"), 1) } else { t + name + "\n" };
         std::fs::write(&list, t).map_err(|e| e.to_string())?;
     }
     let ounce = dir.join("ounce/target/release/ounce");
@@ -395,7 +398,7 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
                     a.extend(["--set".into(), kv.clone()]);
                 }
                 a.extend(ex.iter().cloned());
-                // (the spec as settings, or for a reference's copy of runtime/statecmp.c that reads the environment, there)
+                // (the spec as settings, or for a reference's copy of the old wrapper that reads the environment, there)
                 let by_env = *side != "this" && env_copy;
                 let env = if by_env { vec![("HOS_STATECMP", spec.to_string()), ("HOS_STATECMP_OUT", file.to_string_lossy().into_owned())] } else { Vec::new() };
                 if !by_env {

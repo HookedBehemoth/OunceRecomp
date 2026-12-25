@@ -1,4 +1,4 @@
-/* Game patch: OoT's scenario commands (runtime/scenario.c passes on the commands it does not know; docs/testing.md
+/* Game patch: OoT's scenario commands (libs/src/ounce/ounce_Scenario.h passes on the commands it does not know; docs/testing.md
    "Drive a scene with a scenario"). Each is taken in the player's update (oot_probes.c hos_oot_player_update: x19 the
    player actor, sp the guest stack), so it runs on the thread that updates Link, between his steps, and answers there:
 

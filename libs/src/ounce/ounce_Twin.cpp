@@ -20,7 +20,7 @@
 extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
 extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
-extern volatile int hos_code_game;   // (runtime/scenario.c: this frame runs the game's bodies of debug.orig's functions)
+extern volatile int hos_code_game;   // (ounce_Scenario.cpp: this frame runs the game's bodies of debug.orig's functions)
 /// an NVN proc (runtime/patch.h): with debug.twin every proc is its counted entry, which asks hos_proc_hook first
 struct HosProc {
     const char* name;

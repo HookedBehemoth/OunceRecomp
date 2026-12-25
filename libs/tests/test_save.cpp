@@ -29,6 +29,7 @@
 #include "host/host_Process.h"
 #include "nn/fs/fs_Directory.h"
 #include "nn/fs/fs_File.h"
+#include "nn/fs/fs_HostFiles.h"
 #include "nn/fs/fs_Mount.h"
 #include "settings_table.h"
 #include "test_clock.h"
@@ -38,12 +39,7 @@ using namespace nn::fs;
 namespace stdfs = std::filesystem;
 
 extern "C" {
-extern const char* hos_user_dir;
 extern const uint64_t hos_program_id = 0x0123456789abcdef;
-int hos_mods_romfs(const char*, char*, size_t) { return 0; }
-int hos_mods_dir_extras(const char*, const char*, void (*)(void*, const char*, int, uint64_t), void*) { return 0; }
-int hos_scene_watched() { return 0; }
-void hos_scene_fs_read() {}
 void nvn_pool_file_read(uint64_t, uint64_t, int) {}
 void texwatch_kernel_write(uint64_t, uint64_t, const char*) {}
 void texwatch_kernel_write_done() {}
@@ -624,7 +620,7 @@ void TestCommit() {
         Mount();
         if (Write("save:/caption.sav", "first") != 0) _exit(1);
         const ChildEnd other = RunInChild([] {
-            hos_user_dir = g_User.c_str();
+            SetHostFiles({.pUserFolder = g_User.c_str()});
             MountSaveData("mine", kUid);   // (the parent's slot is locked)
             _exit(Write("mine:/caption.sav", "second") == 0 && Write("mine:/slot/b", "second") == 0 && Commit("mine") == 0 ? 0 : 1);
         });
@@ -1016,7 +1012,7 @@ int main() {
     char folder[] = "/tmp/test_save.XXXXXX";
     if (!mkdtemp(folder)) return 1;
     g_Folder = folder, g_User = g_Folder + "/user", g_Save = g_User + "/save/0123456789abcdef/00000000000000020000000000000001";
-    hos_user_dir = g_User.c_str();
+    SetHostFiles({.pUserFolder = g_User.c_str()});
     const std::string temporary = g_Folder + "/temporary";   // (the lock for a file system without locks)
     stdfs::create_directories(temporary);
     setenv("XDG_RUNTIME_DIR", temporary.c_str(), 1);

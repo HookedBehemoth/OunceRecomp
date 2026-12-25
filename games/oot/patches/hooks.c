@@ -22,7 +22,7 @@ void game_frame(void) {
     rand_present(hos_vi_present_number());   /* (debug.rand=actor: the actor streams seeded again at the anchor) */
 }
 
-/* ---- the scene's state (runtime/bench.c: a benchmark's ready test, pacing=settled) ---- */
+/* ---- the scene's state (libs/src/ounce/ounce_Bench.h: a benchmark's ready test, pacing=settled) ---- */
 /* (the messages the engine's worker threads take: libs' sead::MessageQueue::Pop counts them) */
 int game_textures_settled(void) {
     /* g_texture_data_mgr holds the TextureDataMgr* (it is made on the heap, 0x430 bytes: f_83536e30 deletes it); +0x338 its

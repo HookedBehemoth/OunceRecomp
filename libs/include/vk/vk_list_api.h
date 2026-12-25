@@ -144,7 +144,7 @@ typedef struct gpu_upscale_args {
 } gpu_upscale_args;
 void gpu_upscale(void *list, const gpu_upscale_args *a);
 
-/* The shots' anchor is reached (runtime/scenario.c: Link first in play with shots_from=in_play, the scenario's anchor
+/* The shots' anchor is reached (libs/src/ounce/ounce_Scenario.h: Link first in play with shots_from=in_play, the scenario's anchor
    command with shots_from=scenario): the shots count from the next present */
 void gpu_shots_anchor(void);
 

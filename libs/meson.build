@@ -569,29 +569,41 @@ ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']
 
 ounce_lib = static_library('ounce', files(
+    'src/ounce/ounce_Bench.cpp',
+    'src/ounce/ounce_Boot.cpp',
     'src/ounce/ounce_CallStatistics.cpp',
     'src/ounce/ounce_Controls.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
+    'src/ounce/ounce_DrawTime.cpp',
     'src/ounce/ounce_LoadHold.cpp',
     'src/ounce/ounce_FramePacer.cpp',
     'src/ounce/ounce_FrameReport.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
+    'src/ounce/ounce_GameFolder.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
     'src/ounce/ounce_InputRecording.cpp',
     'src/ounce/ounce_InputScript.cpp',
     'src/ounce/ounce_Log.cpp',
+    'src/ounce/ounce_MemoryNotice.cpp',
     'src/ounce/ounce_MemoryReport.cpp',
+    'src/ounce/ounce_Mods.cpp',
     'src/ounce/ounce_MouseStick.cpp',
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
+    'src/ounce/ounce_Player.cpp',
     'src/ounce/ounce_PlayerInput.cpp',
+    'src/ounce/ounce_PresentNumber.cpp',
     'src/ounce/ounce_Presents.cpp',
     'src/ounce/ounce_RxBackend.cpp',
+    'src/ounce/ounce_Scenario.cpp',
+    'src/ounce/ounce_ScenarioScript.cpp',
+    'src/ounce/ounce_Scene.cpp',
     'src/ounce/ounce_Settings.cpp',
+    'src/ounce/ounce_StateCompare.cpp',
     'src/ounce/ounce_TextureEvents.cpp',
     'src/ounce/ounce_TexturePlaces.cpp',
     'src/ounce/ounce_TextureStore.cpp',
@@ -628,7 +640,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'system', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'system', 'run', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
        'src/ounce/ounce_NvnLayout.cpp', libs_boundary_stubs],
@@ -638,6 +650,7 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
       dependencies: nn_dep,
       implicit_include_directories: false,
       build_by_default: false),
+    args: t == 'run' ? [meson.current_source_dir() / '../games/oot/scenarios'] : [],
     timeout: t == 'save' ? 120 : 30,   # (a process killed at each system call)
     suite: 'libs')
 endforeach

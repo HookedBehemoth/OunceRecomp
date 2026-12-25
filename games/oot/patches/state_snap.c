@@ -50,7 +50,7 @@
 #include "ounce/ounce_Settings.h"
 #include "patches.h"
 
-extern volatile int64_t hos_present_count;   /* (hos_main.c) */
+extern volatile int64_t hos_present_count;   /* (libs/src/ounce/ounce_Presents.cpp) */
 typedef void (*a64_fn_t)(void);
 extern const uint32_t a64_code_fn_count, a64_code_fn_addr[];   /* (gen/a64_table.ll: every function a code pointer can name) */
 extern const a64_fn_t a64_code_fn_ptr[];

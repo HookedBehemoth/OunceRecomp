@@ -13,10 +13,10 @@
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Controls.h"
 #include "ounce_InputRecording.h"
+#include "ounce_Scenario.h"
 
 extern "C" {
 extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
-int hos_scenario_input(uint64_t* pButtons, int32_t* pSticks);   // (scenario.c: 1 while a scenario drives the game)
 double hos_mouse_sens = 0;   // (the sensitivity of the motion that hos_input_mouse_camera gave last: games/oot/patches/mouse_native.c)
 }
 
@@ -85,7 +85,7 @@ int64_t PlayerInput::GetScriptMs(int64_t nowNs) const {
 bool PlayerInput::ReadScripted(int64_t nowNs, PadState* pState) {
     const host::Settings& settings = host::GetSettings();
     StartScript();
-    const bool isScenario = hos_scenario_input(&pState->buttons, pState->sticks) != 0;
+    const bool isScenario = GetScenario().Read(pState);
     const int64_t ms = GetScriptMs(nowNs);
     m_Live.Read(settings.Get(setting::INPUT_LIVE), nowNs, ms, m_pScript);
     m_pScript->Apply(ms, pState);
@@ -251,7 +251,5 @@ int hos_input_fixed_step(void) {
     return s_Rate;
 }
 
-/// (scenario.c) A button's bit by the first `length` characters of the name; -1: there is none
-int hos_hid_button(const char* pName, size_t length) { return ounce::InputScript::FindButton({pName, length}); }
 
 }

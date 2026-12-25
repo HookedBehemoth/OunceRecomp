@@ -72,16 +72,16 @@ void ReportCallStatistics() {
     std::fflush(stderr);
 }
 
+void StartCallReport() {
+    const int64_t seconds = host::GetSettings().Get(setting::STATS_AFTER);
+    if (seconds > 0) host::ThreadRef::Start(ReportAfter, reinterpret_cast<void*>(seconds), 0, "stats after");
+}
+
 }  // namespace ounce
 
 extern "C" {
 
 int (*hos_proc_hook)(HosProc* p, Ctx* c);
-
-void hos_stats_start(void) {
-    const int64_t seconds = host::GetSettings().Get(ounce::setting::STATS_AFTER);
-    if (seconds > 0) host::ThreadRef::Start(ounce::ReportAfter, reinterpret_cast<void*>(seconds), 0, "stats after");
-}
 
 int hos_proc_counted(HosProc* p, Ctx* c) {
     using namespace ounce;

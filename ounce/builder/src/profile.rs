@@ -1,4 +1,4 @@
-//! `ounce profile <game>`: the scenes of games/<game>/profile.toml, one headless benchmark run each (runtime/bench.c),
+//! `ounce profile <game>`: the scenes of games/<game>/profile.toml, one headless benchmark run each (libs/src/ounce/ounce_Bench.h),
 //! read into a table a scene and a summary across them. A run reports the frame time, the CPU time a frame by part
 //! (guest logic, guest draw, host draw, other) and the GPU's time a frame by pass (libs/src/vk/vk_passtime.h, passtime.csv).
 //! With --shaders a second run per scene takes debug.pstats=bench's per-draw times of one frame and names the costliest

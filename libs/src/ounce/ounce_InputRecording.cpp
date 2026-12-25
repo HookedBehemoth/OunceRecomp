@@ -14,12 +14,12 @@
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
 #include "host/os.h"
+#include "ounce/ounce_Picture.h"
 #include "ounce/ounce_SettingKeys.h"
+#include "ounce_Version.h"
 
 extern "C" {
 extern volatile int64_t hos_present_count;            // (ounce_Presents.cpp)
-int hos_boot_window_w = 0, hos_boot_window_h = 0;   // (the picture's size at the start: hos_main.c sets it)
-const char* hos_version(void);
 int hos_input_fixed_step(void);
 }
 
@@ -72,7 +72,7 @@ void InputRecording::Open() {
 
 void InputRecording::WriteHead() {
     const host::Settings& settings = host::GetSettings();
-    std::fprintf(m_pFile, "# ounce input record %d build=%s", kVersion, hos_version());
+    std::fprintf(m_pFile, "# ounce input record %d build=%s", kVersion, GetVersion());
     for (int i = 0; i < SET_COUNT; ++i) {
         const char* pKey = settings.GetInfo(i).pKey;
         if (!settings.IsGiven(i) || !IsKept(pKey)) continue;
@@ -84,7 +84,8 @@ void InputRecording::WriteHead() {
         }
         std::fprintf(m_pFile, " %s=%s", pKey, value);
     }
-    if (!settings.IsGiven(SET_WINDOW_SIZE) && hos_boot_window_w > 0) std::fprintf(m_pFile, " window_size=%dx%d", hos_boot_window_w, hos_boot_window_h);
+    const PixelSize window = GetBootWindowSize();
+    if (!settings.IsGiven(SET_WINDOW_SIZE) && window.width != 0) std::fprintf(m_pFile, " window_size=%ux%u", window.width, window.height);
     // (frame_rate=vsync paces to the display: a replay without a window to the same rate)
     const int hz = (hos_display_refresh_mhz() + 500) / 1000;
     if (!settings.IsGiven(SET_DISPLAY_HZ) && hz > 0) std::fprintf(m_pFile, " display_hz=%d", hz);

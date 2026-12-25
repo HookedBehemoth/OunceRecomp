@@ -66,10 +66,10 @@ extern "C" {
     E(SHOTS_FROM, "shots_from", DEV, 0, "start|in_play|scenario", "with shots: their presents counted from the first present, from the first after Link is in play (the game's patches say when: OoT), or from the first after the scenario's anchor command; none taken before it") \
     I(FLICKER_FROM, "flicker_from", DEV, 0, 0, 1000000000, "with shots: from this present on, every present's brightness map in the shots folder's flicker.txt") \
     I(FLICKER_PRESENTS, "flicker_presents", DEV, 600, 1, 100000, "how many presents flicker_from maps")                        \
-    S(BENCH, "bench", DEV, "", "<frames>,<settled>[,...]: a benchmark (runtime/bench.c)")                                     \
+    S(BENCH, "bench", DEV, "", "<frames>,<settled>[,...]: a benchmark (libs/src/ounce/ounce_Bench.h)")                                     \
     S(INPUT_SCRIPT, "input.script", DEV, "", "presses timed from the first controller read: <s>:<button>[+...][/<ms>],...")   \
     S(INPUT_LIVE, "input.live", DEV, "", "a file of presses a test appends to, read every 30 ms")                              \
-    S(INPUT_SCENARIO, "input.scenario", DEV, "", "a scenario file: what the player does and what must hold (runtime/scenario.c)") \
+    S(INPUT_SCENARIO, "input.scenario", DEV, "", "a scenario file: what the player does and what must hold (libs/src/ounce/ounce_Scenario.h)") \
     S(GAME_HOUR, "game.hour", DEV, "", "H[:MM]: the time of day set once the player is first in play (OoT: oot_scenario.c)")      \
     B(INPUT_EXCLUSIVE, "input.exclusive", DEV, 0, "the script alone drives the game until 5 s after its last press")          \
     E(INPUT_FRAME_CLOCK, "input.frame_clock", DEV, 0, "off|presents|game", "the script's time: the wall clock, 60 presents a second, or the game clock") \
@@ -238,7 +238,7 @@ extern "C" {
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
     S(DBG_ORIG, "debug.orig", DEV, "", "<label>[,<label>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
     S(DBG_TWIN, "debug.twin", DEV, "", "<label>[,<label>...][@<samples>]: a twin build's twin runs of those replaced functions (a label ending in * a prefix; docs/twin.md)") \
-    S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; runtime/statecmp.c, docs/twin.md)") \
+    S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; libs/src/ounce/ounce_StateCompare.cpp, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
     B(DBG_MOVIE, "debug.movie", DEV, 0, "OoT: a movie's frame counts, every 5 s")                                             \
     I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \

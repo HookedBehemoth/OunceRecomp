@@ -322,7 +322,7 @@ fn pair_texts(all: &str) -> Vec<String> {
     v
 }
 
-/// The first failed line of a run's scenario (runtime/scenario.c's `scenario: FAIL` lines), if one failed
+/// The first failed line of a run's scenario (libs/src/ounce/ounce_Scenario.h's `scenario: FAIL` lines), if one failed
 fn scenario_failure(run: &Path) -> Option<String> {
     let log = std::fs::read_to_string(run.join("log.txt")).ok()?;
     log.lines().find_map(|l| l.find("scenario: FAIL").map(|i| l[i..].to_string()))

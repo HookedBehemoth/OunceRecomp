@@ -13,7 +13,7 @@
 namespace ounce {
 
 /// input.record=<dir>: everything that a player decides and the game is given goes to <dir>/input.rec, a line each, flushed (a
-/// kill loses nothing); hos_main.c copies the saves to <dir>/user before the game starts. input.replay=<file>: the file's
+/// kill loses nothing); the boot copies the saves to <dir>/user before the game starts. input.replay=<file>: the file's
 /// states in place of the devices', until its last line of any kind.
 ///
 /// Format 3, by the game's frames (its clock moved), each kind of input one state a frame, taken at its first read in it: the

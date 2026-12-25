@@ -39,7 +39,7 @@ pub struct Lifted {
 /// `aliases`: {entry: names} of the lifted functions (runtime/patch.h IMAGE_FN, GUEST_FN), each defined beside its
 /// function as an alias of f_<entry>. `wrap`: the entries of a statecmp build (Opts::wrap), each function's own
 /// f_<entry> named hos_statecmp_body_<entry> and f_<entry> a call of it between hos_statecmp_enter and
-/// hos_statecmp_leave (runtime/statecmp.c), so every call that reaches f_<entry> (a BL, a tail branch, a code pointer, a
+/// hos_statecmp_leave (libs/src/ounce/ounce_StateCompare.cpp), so every call that reaches f_<entry> (a BL, a tail branch, a code pointer, a
 /// GUEST_CALL's body) is seen, the game's body or a patch's entry alike
 #[allow(clippy::too_many_arguments)]
 pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]], code_targets: &HashSet<u64>, rec: &Records, part: &Part, skip: bool, aliases: &BTreeMap<u64, Vec<String>>, wrap: &[u64]) -> Lifted {

@@ -118,7 +118,7 @@ static int wm_reset_in;               /* (frames frozen early until the WorldMgr
 static int wm_reset_asked;            /* (that frame) */
 static volatile int wm_resetting;     /* (that update runs) */
 static volatile int frozen_frames;   /* (the frames frozen, this one counted) */
-/* (runtime/scenario.c wait_until frozen) */
+/* (libs/src/ounce/ounce_Scenario.h wait_until frozen) */
 int game_frozen_frames(void) { return frozen ? frozen_frames : -1; }
 static int exposure_held;   /* (frozen, or an early freeze to come: the eye adaptation's averages as EV' reads them) */
 int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
@@ -135,7 +135,7 @@ static void hold_stars(void) {
 }
 
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
-   (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, libs/src/ounce/ounce_Twin.cpp) */
+   (the game's bodies of debug.orig's functions or libs' ports: libs/src/ounce/ounce_Scenario.h code, libs/src/ounce/ounce_Twin.cpp) */
 static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
     enum { WM_RESET_FRAMES = 30 };   /* (past the shading analyzer's 15 frames of averages and their readback) */
@@ -380,7 +380,7 @@ PATCH_AT(0x80b1e1bc, word(0x37201528), before, s0, hos_oot_text_time, as(s0, tim
 /* ---- output size */
 
 /* the frame's width (0) or height (1): the window's when the frame follows it (game_frame_size), else the widescreen
-   picture's (runtime/hos_main.c), else the output's */
+   picture's (libs/src/ounce/ounce_Picture.cpp), else the output's */
 static volatile uint64_t frame_size;   /* (width | height << 32; 0: the frame does not follow the window) */
 static uint32_t picture_size(int height) {
     extern volatile uint64_t hos_wide_out;
@@ -446,7 +446,7 @@ PATCH_AT(0x80b723a4, word(0x52800024), after, x0, hos_oot_rt_rest, as(x0, size))
     return size > g ? size - g : size;
 }
 
-/* ---- the player's update: Link updated, with a map loading or an event playing or neither (runtime/scenario.c
+/* ---- the player's update: Link updated, with a map loading or an event playing or neither (libs/src/ounce/ounce_Scenario.h
    hos_player_update: bench's and a scenario's "in play"), and a scenario's command of the game's run there
    (oot_scenario.c), which calls guest code */
 
@@ -528,7 +528,7 @@ PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, guest
    (the height stays the game's, the width grows on an ultrawide screen and shrinks on a 16:10 or 4:3 one), the main
    camera takes the picture's ratio, the HUD and menus keep their 16:9 shape in the middle of a wider picture (a narrower
    one: its whole width), pre-rendered movies play in that middle 16:9, and the picture a save keeps shows that middle
-   16:9 (a narrower picture: its middle band, at the texture's shape). runtime/hos_main.c sets the globals from the window's
+   16:9 (a narrower picture: its middle band, at the texture's shape). libs/src/ounce/ounce_Picture.cpp sets the globals from the window's
    shape, all 0 for a 16:9 window: the game as shipped.
    The sites come from NX2navi's recomp/patches-v111.txt, where they are credited to Ivan0xFF (MIT, "The matrix-update,
    UI and movie sites: Copyright (c) 2026 Ivan0xFF"); the picture and scene size sites are the same constants that file
@@ -545,7 +545,7 @@ PATCH_AT(0x8114c604, word(0xf8687928), after, x8, hos_oot_frame_max, as(x8, size
     return (uint64_t)h << 32 | (uint32_t)((uint64_t)h * pw / ph);
 }
 
-/* runtime/hos_main.c (start), libs/src/ounce/ounce_Window.cpp (a settled resize): the game's frame is
+/* libs/src/ounce/ounce_Picture.cpp (start), libs/src/ounce/ounce_Window.cpp (a settled resize): the game's frame is
    now w x h (the window's pixels, at most 3840 x 2160's count, at most the picture's size): the main camera, HUD and
    movies take its shape, and the game sizes its frame and targets again */
 void game_frame_size(uint32_t w, uint32_t h, int start) {

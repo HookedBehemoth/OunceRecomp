@@ -1,5 +1,5 @@
-/* The points where a game's patches take part in the runtime's own work. Each has a neutral default in game_hooks.c
-   (weak); a game's patch file that defines one replaces the default at the link. The runtime holds no game address or
+/* The points where a game's patches take part in the runtime's own work. The game's patches (games/<game>/patches)
+   define each. The runtime holds no game address or
    game behaviour: what a game needs at these points is in games/<game>/patches. */
 #pragma once
 #include <stddef.h>
@@ -17,7 +17,7 @@ void game_frame_timing(int64_t now);
 /* the game's clock in 1/60 s of game time (a benchmark's game step, a speed check); 0 when not known */
 double game_clock(void);
 void game_frame_size(uint32_t width, uint32_t height, int start);   /* the window's size: at boot (start 1) and after a resize */
-void game_bench_report(void);                                 /* the end of a benchmark run (bench.c): the patches' lines */
+void game_bench_report(void);                                 /* the end of a benchmark run (ounce_Bench.cpp): the patches' lines */
 int game_textures_settled(void);                              /* 1: the game streams no textures now (a benchmark's ready test) */
 int game_frozen_frames(void);                                 /* the frames the world has stood still (a scenario's freeze), -1 while it moves */
 

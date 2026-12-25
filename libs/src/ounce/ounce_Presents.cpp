@@ -11,8 +11,13 @@
 #include "host/media/host_Window.h"
 #include "nn/vi/vi_Display.h"
 #include "ounce/ounce_SettingKeys.h"
+#include "ounce_Bench.h"
 #include "ounce_FramePacer.h"
 #include "ounce_FrameReport.h"
+#include "ounce_Player.h"
+#include "ounce_PresentNumber.h"
+#include "ounce_Scenario.h"
+#include "ounce_Scene.h"
 #include "renderer.h"   // (texwatch_frame)
 
 extern "C" {
@@ -27,7 +32,6 @@ namespace {
 constexpr int64_t kSecond = 1000000000;
 
 constinit FramePacer s_Pacer;
-constinit std::atomic<int64_t> s_PresentCount{0};
 constinit std::atomic<int> s_Interval{1};
 constinit std::atomic<bool> s_IsHeld{true};   ///< the frame acquired last waited for its texture
 
@@ -47,28 +51,28 @@ int64_t GetPeriodNs() {
 void StopWhenAsked() {
     const host::Settings& settings = host::GetSettings();
     const int64_t stopAt = settings.Get(setting::STOP_AT);
-    const int64_t present = s_PresentCount.load(std::memory_order_relaxed);
+    const int64_t present = GetPresentNumber();
     if (stopAt == 0 || present < stopAt) return;
     // (these presents vary from run to run: the one after Link is first in play, or the scenario's anchor, and its end)
     const auto isPast = [&](int64_t frames, int64_t since) { return frames == 0 || (since >= 0 && present >= since + frames); };
-    const int64_t anchor = hos_shots_anchor();
+    const int64_t anchor = GetShotsAnchor();
     if (!isPast(settings.Get(setting::STOP_ANCHOR), anchor >= 0 ? anchor + 1 : -1)) return;
-    if (!isPast(settings.Get(setting::STOP_SCENARIO), hos_scenario_done())) return;
+    if (!isPast(settings.Get(setting::STOP_SCENARIO), GetScenario().GetDonePresent())) return;
     host::Log("stop_at: present %lld reached: the game waits here for the run to end it", static_cast<long long>(present));
     host::FlushLog();
     for (;;) host::SleepNs(kSecond);
 }
 
-/// pacing=off: as fast as it can. settled: while the scene is (bench.c: Link in play, no load, no texture, shader, file or
+/// pacing=off: as fast as it can. settled: while the scene is (ounce_Scene.h: the player in play, no load, no texture, shader, file or
 /// resource work). A test run steps a fixed 1/60 s a frame, so where nothing waits for the wall clock its frames are the same
 /// however fast they come; the boot, a load, an event and streaming keep the display's pace, so they take the presents they
 /// take in a paced run
 bool IsPaced() {
     enum Pacing { Pacing_On, Pacing_Off, Pacing_Settled };
-    if (hos_bench_on()) return false;
+    if (Bench::IsOn()) return false;
     switch (host::GetSettings().Get(setting::PACING)) {
         case Pacing_Off: return false;
-        case Pacing_Settled: return !hos_scene_settled();
+        case Pacing_Settled: return !GetScene().IsSettled();
         default: return true;
     }
 }
@@ -81,10 +85,11 @@ void LogFpModeAt(int64_t present) {
 void OnPresented() {
     const int64_t periodNs = GetPeriodNs(), now = host::NowNs();
     game_frame_timing(now);   // (the game's patches: its step and its limiter)
-    if (hos_scene_watched()) hos_scene_present();
-    if (hos_bench_on()) hos_bench_present(now);
+    const int64_t shown = GetPresentNumber();
+    if (Scene::IsWatched()) GetScene().OnPresent(shown);
+    if (Bench::IsOn()) GetBench().OnPresent(shown, now);
     s_Pacer.Present(now, periodNs, s_IsHeld.load(std::memory_order_relaxed));
-    const int64_t present = s_PresentCount.fetch_add(1) + 1;
+    const int64_t present = AddPresent();
     LogFpModeAt(present);
     hos_debug_crash(present);
     ReportPresent(present, now, {periodNs, GetCap(), nn::vi::GetLayerFrameRate(), s_Interval.load(std::memory_order_relaxed)});
@@ -96,7 +101,6 @@ void OnPresented() {
 
 extern "C" {
 
-long long hos_vi_present_number(void) { return ounce::s_PresentCount.load(std::memory_order_relaxed); }
 int hos_fps_max(void) { return ounce::GetCap(); }
 int hos_pace_rate(void) { return ounce::GetPace(); }
 
@@ -112,7 +116,7 @@ void hos_window_acquire(int active) {
 /// OoT's frame-rate controller asks for 2, 3 or 4 vsyncs a frame whenever one runs long (480 changes a minute in Kokiri), and
 /// frames held to them snap to 33, 50 and 67 ms. The game's time follows the clock, so a frame is shown as soon as it is
 /// ready. A benchmark steps a 60th a frame: held to the game's interval
-void hos_window_interval(int requested) { ounce::s_Interval.store(hos_bench_on() ? std::clamp(requested, 1, 4) : 1, std::memory_order_relaxed); }
+void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::IsOn() ? std::clamp(requested, 1, 4) : 1, std::memory_order_relaxed); }
 
 void hos_window_presented(void) {
     game_frame();

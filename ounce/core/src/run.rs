@@ -91,7 +91,7 @@ pub struct Stop {
 pub const HANG_SECONDS: u64 = 180;
 
 /// What the game's log said since the last look: the last line's present ("[hos <seconds> p<present> <thread>] ..."),
-/// and whether it went on, by a present further or by its line about its presents and file reads (runtime/bench.c)
+/// and whether it went on, by a present further or by its line about its presents and file reads (libs/src/ounce/ounce_Bench.h)
 #[derive(Default)]
 struct Progress {
     present: u64,
@@ -203,7 +203,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
         }
         set.extend(rs);
         set.push(("input.replay".into(), s(&input)));
-        // (the folders the game mounts: a recording made before hos_main.c's copy_saves holds the whole data folder,
+        // (the folders the game mounts: a recording made before ounce_GameFolder.cpp's CopySaves holds the whole data folder,
         // its own recordings nested inside it)
         for part in ["save", "temp", "cache"] {
             if rec.join("user").join(part).is_dir() {

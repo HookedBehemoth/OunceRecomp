@@ -18,6 +18,7 @@
 #include "nn/hid/hid_Vibration.h"
 #include "settings_table.h"
 #include "src/hid/hid_VibrationMotors.h"
+#include "src/ounce/ounce_Version.h"
 #include "src/ounce/ounce_Controls.h"
 #include "src/ounce/ounce_InputRecording.h"
 #include "src/ounce/ounce_InputScript.h"
@@ -58,9 +59,12 @@ void Window::TakePresses(std::span<uint8_t, kKeys> out) {
     std::memcpy(out.data(), g_Pressed, sizeof(g_Pressed));
     std::memset(g_Pressed, 0, sizeof(g_Pressed));
 }
+void Window::GetScreenSize(int* pWidth, int* pHeight) const { *pWidth = *pHeight = 0; }
 void Gamepads::SetMotors(float heavy, float light) { g_Heavy = heavy, g_Light = light; }
 void Gamepads::SetVibration(Side, const Vibration&) {}
 }  // namespace host::media
+
+const char* ounce::GetVersion() { return "test"; }
 
 extern "C" {
 int hos_key_down(int key) { return g_Held[key & 255]; }
@@ -73,15 +77,15 @@ int hos_mouse_take(int32_t* pX, int32_t* pY) {
 volatile int64_t hos_present_count = 0;
 int hos_fps_max(void) { return 60; }
 int hos_display_refresh_mhz(void) { return 60000; }
-int hos_scenario_input(uint64_t*, int32_t*) { return 0; }
-const char* hos_version(void) { return "test"; }
 double game_clock(void) { return g_Clock; }
 int game_loading(void) { return g_IsLoading; }
 int game_mouse_camera(void) { return -1; }
 int game_state_text(char*, size_t) { return 0; }
+void gpu_shots_anchor(void) {}
+int game_textures_settled(void) { return 1; }
+void game_frame_size(uint32_t, uint32_t, int) {}
 int hos_binding(int set, int button, int slot);
 void hos_bind(int set, int button, int slot, int code);
-int hos_hid_button(const char* pName, size_t length);
 int hos_input_mouse_camera(int32_t* pX, int32_t* pY);
 extern double hos_mouse_sens;
 }
@@ -194,7 +198,7 @@ void TestScript() {
     NN_TEST_CHECK(problem("-9:B", "no time in seconds at character 1, \"-9:B\"") && problem("9:A+", "no button at character 5, \"\""));
     script.Drop(8000);
     NN_TEST_CHECK(script.IsEmpty());
-    NN_TEST_CHECK(InputScript::FindButton("MINUS") == 11 && InputScript::FindButton("LUP") == -1 && hos_hid_button("Lx", 1) == 6);
+    NN_TEST_CHECK(InputScript::FindButton("MINUS") == 11 && InputScript::FindButton("LUP") == -1);
 }
 
 std::string ReadText(const std::string& path) {

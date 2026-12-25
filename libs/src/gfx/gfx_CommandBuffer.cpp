@@ -8,10 +8,10 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_BitUtil.h"
+#include "ounce/ounce_DrawTime.h"
 
 extern "C" {   // (runtime/hos.h)
 void hos_log(const char* pFormat, ...);
-void hos_bench_recording(int begin);
 }
 
 // The commands are the renderer's calls (libs/include/vk/gpu_cmd_api.h), on the open list of the command buffer
@@ -68,7 +68,7 @@ void CommandBuffer::BeginRecording(const CommandListInfo& info) const {
 void CommandBuffer::ContinueRecording() const {
     Recording& recording = GetRecording(m_pNativeCommandBuffer);
     if (recording.pList != nullptr) engine::Fatal("nn::gfx::CommandBuffer: a list begun while one is recorded");
-    hos_bench_recording(1);
+    ounce::BeginDrawTime();
     recording.pList = static_cast<NativeCommandList*>(gpu_list_begin(&recording.info));
 }
 
@@ -77,7 +77,7 @@ CommandListRef CommandBuffer::EndRecording() const {
     NativeCommandList* pList = recording.pList;
     recording.pList = nullptr;
     if (pList != nullptr) gpu_list_end(pList);
-    hos_bench_recording(0);
+    ounce::EndDrawTime();
     return CommandListRef(pList);
 }
 

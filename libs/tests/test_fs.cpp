@@ -14,6 +14,7 @@
 #include "host/host_Notice.h"
 #include "nn/fs/fs_Directory.h"
 #include "nn/fs/fs_File.h"
+#include "nn/fs/fs_HostFiles.h"
 #include "nn/fs/fs_Mount.h"
 #include "settings_table.h"
 #include "test_harness.h"
@@ -209,26 +210,23 @@ void TestMounts() {
 }  // namespace
 
 extern "C" {
-extern const char *hos_romfs_dir, *hos_user_dir;
 extern const uint64_t hos_program_id = 0x0123456789abcdef;
-
-int hos_mods_romfs(const char* pPath, char* pOut, size_t capacity) {
-    if (std::strcmp(pPath, "Modded/x.bin") != 0) return 0;
-    std::snprintf(pOut, capacity, "%s/mod/x.bin", g_Folder.c_str());
-    return 1;
-}
-int hos_mods_dir_extras(const char* pPath, const char*, void (*add)(void*, const char*, int, uint64_t), void* pArgument) {
-    const char* pName = std::strcmp(pPath, "UI") == 0 ? "mod.bin" : std::strcmp(pPath, "OnlyMods") == 0 ? "m.bin" : nullptr;
-    if (!pName) return 0;
-    add(pArgument, pName, 0, 3);
-    if (std::strcmp(pPath, "UI") == 0) add(pArgument, "A.BIN", 0, 5);   // (a folder of a mod's in other letters)
-    return 1;
-}
-int hos_scene_watched() { return 0; }
-void hos_scene_fs_read() {}
 void nvn_pool_file_read(uint64_t, uint64_t, int isDone) { g_Uploaded += isDone; }
 void texwatch_kernel_write(uint64_t, uint64_t, const char*) { ++g_Announced; }
 void texwatch_kernel_write_done() { --g_Announced; }
+}
+
+static bool FindModFile(const char* pPath, char* pOut, size_t capacity) {
+    if (std::strcmp(pPath, "Modded/x.bin") != 0) return false;
+    std::snprintf(pOut, capacity, "%s/mod/x.bin", g_Folder.c_str());
+    return true;
+}
+static bool VisitModFolder(const char* pPath, void (*add)(void*, const char*, bool, u64), void* pContext) {
+    const char* pName = std::strcmp(pPath, "UI") == 0 ? "mod.bin" : std::strcmp(pPath, "OnlyMods") == 0 ? "m.bin" : nullptr;
+    if (!pName) return false;
+    add(pContext, pName, false, 3);
+    if (std::strcmp(pPath, "UI") == 0) add(pContext, "A.BIN", false, 5);   // (a folder of a mod's in other letters)
+    return true;
 }
 
 int main() {
@@ -241,7 +239,8 @@ int main() {
     Put(rom + "/Modded/x.bin", "the game's own");
     Put(g_Folder + "/secret", "s");
     Put(g_Folder + "/mod/x.bin", "mod");
-    hos_romfs_dir = rom.c_str(), hos_user_dir = user.c_str();
+    static int s_Reads = 0;
+    SetHostFiles({.pRomFolder = rom.c_str(), .pUserFolder = user.c_str(), .findModFile = FindModFile, .visitModFolder = VisitModFolder, .onRead = [] { ++s_Reads; }});
     const nn::account::Uid uid{1, 2};
     NN_TEST_CHECK(MountRom("rom") == 0 && MountSaveData("save", uid) == 0);
     TestPaths();
@@ -251,6 +250,7 @@ int main() {
     TestOverlay();
     TestReadOnlyFolder();
     TestMounts();
+    NN_TEST_CHECK(s_Reads != 0);
     stdfs::remove_all(g_Folder);
     if (nn::test::g_Failures == 0) std::printf("test_fs: all passed\n");
     return nn::test::g_Failures != 0;

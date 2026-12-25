@@ -2716,7 +2716,7 @@
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                 # libs/include/sead/sead_Thread.h sead::Thread::Entry (GUEST_REPLACE): every sead thread's SDK thread function (thread_sead_construct gives it): the thread in the thread manager's TLS slot, a one-core thread's core + 1 in the core index's, its id (+0xa8), running (+0xac 1), run_ (+0x68), terminated (3)
-834a3060 sead_message_queue_receive        # libs/include/sead/sead_Thread.h sead::MessageQueue::Pop (GUEST_REPLACE): sead's message-queue receive (queue, w1 0: blocking, else a try: 0 when none); where every idle worker thread waits; a blocking one counted for runtime/bench.c (ounce::CountSceneMessage)
+834a3060 sead_message_queue_receive        # libs/include/sead/sead_Thread.h sead::MessageQueue::Pop (GUEST_REPLACE): sead's message-queue receive (queue, w1 0: blocking, else a try: 0 when none); where every idle worker thread waits; a blocking one counted for libs/src/ounce/ounce_Bench.h (ounce::CountSceneMessage)
 834a5280 math_vec4_scale                  # four floats at x0 times s0, returned in s0..s3
 834a5500 draw_state_color_mask  # named by its place in libs (gsys_DofFinal.cpp)
 834a5670 draw_state_blend_only  # named by its place in libs (gsys_DofFinal.cpp)

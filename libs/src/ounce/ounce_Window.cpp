@@ -11,13 +11,13 @@
 #include "host/media/host_Sdl.h"
 #include "host/media/host_Window.h"
 #include "ounce/ounce_MediaSettings.h"
+#include "ounce/ounce_Picture.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_InputRecording.h"
 #include "vk_api.h"
 
 extern "C" {
 int rx_start(int window);                    // (ounce_RxBackend.cpp)
-extern float hos_aspect_ratio;               // (runtime/hos_main.c)
 extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
 }
 
@@ -75,7 +75,7 @@ void SetUpWindow() {
     host::media::GetWindow().SetClient({
         .pName = "OunceRecomp",
         .pAppId = "io.github.HookedBehemoth.OunceRecomp",   // (a desktop entry names it as its StartupWMClass)
-        .getAspect = [] { return hos_aspect_ratio; },
+        .getAspect = GetPictureAspect,
         .start = [](bool hasWindow) { rx_start(hasWindow); },
         .resize = renderer_resize,
         .settle =

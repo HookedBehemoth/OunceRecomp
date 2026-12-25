@@ -1,11 +1,11 @@
 /* libs' host for the C that is left (runtime/, games/oot/patches, libs/src/vk/): the PC's threads, files, clocks,
-   memory, the log, the window, pads and sound, each a call of the C++ in host/host_*.h, which says what it does. A declaration goes when its last
+   memory, the log, the window and pads, each a call of the C++ in host/host_*.h, which says what it does. A declaration goes when its last
    caller is C++; new code takes the C++.
 
    Conventions:
    - timeouts are nanoseconds, OS_FOREVER (any negative value) waits without end;
    - a call that can fail for a reason the caller tells apart returns 0 or a negative OS_E* code (host::Error);
-   - the locks, condition variables, events and once words are plain structs, valid when zeroed (or set to their _INIT);
+   - the locks and once words are plain structs, valid when zeroed (or set to their _INIT);
    - paths are UTF-8, with '/' as the separator. */
 #ifndef OUNCE_OS_H
 #define OUNCE_OS_H
@@ -39,9 +39,6 @@ enum {
 #define os_atomic_inc(p) __atomic_add_fetch((p), 1, __ATOMIC_SEQ_CST)               /* the new value */
 #define os_atomic_dec(p) __atomic_sub_fetch((p), 1, __ATOMIC_SEQ_CST)               /* the new value */
 #define os_atomic_add(p, v) __atomic_add_fetch((p), (v), __ATOMIC_SEQ_CST)          /* the new value */
-#define os_atomic_fetch_add(p, v) __atomic_fetch_add((p), (v), __ATOMIC_SEQ_CST)    /* the old value */
-#define os_atomic_fetch_or(p, v) __atomic_fetch_or((p), (v), __ATOMIC_SEQ_CST)      /* the old value */
-#define os_atomic_fetch_and(p, v) __atomic_fetch_and((p), (v), __ATOMIC_SEQ_CST)    /* the old value */
 #define os_atomic_xchg(p, v) __atomic_exchange_n((p), (v), __ATOMIC_SEQ_CST)        /* the old value */
 /* *p = desired if *p == expected; the value *p had (== expected: it was swapped) */
 #define os_atomic_cas(p, expected, desired) __sync_val_compare_and_swap((p), (expected), (desired))
@@ -49,7 +46,6 @@ enum {
 /* ---- time ---------------------------------------------------------------------------------------------------------- */
 int64_t os_now_ns(void);                    /* monotonic */
 void os_sleep_ns(int64_t ns);               /* at least ns (to within the kernel's wake-up latency: no rounding to ms) */
-void os_yield(void);                        /* gives the core to another ready thread, if there is one */
 
 /* ---- locks ----------------------------------------------------------------------------------------------------------- */
 /* recursive (host::Mutex) */
@@ -58,12 +54,6 @@ typedef struct os_mutex { uint32_t words[3]; } os_mutex;
 /* any number of readers or one writer; writers go first (host::ReaderWriterLock) */
 typedef struct os_rwlock { uint32_t words[4]; } os_rwlock;
 #define OS_RWLOCK_INIT {{0}}
-/* waits may end early: wait in a loop on the condition (host::ConditionVariable) */
-typedef struct os_cond { uint32_t words[2]; } os_cond;
-#define OS_COND_INIT {{0}}
-/* a manual event stays set and lets every waiter through; else a wait takes it (host::Event) */
-typedef struct os_event { uint32_t state; uint8_t is_auto; } os_event;
-#define OS_EVENT_INIT(manual) {0, !(manual)}   /* (not set) */
 
 void os_mutex_lock(os_mutex *m);
 void os_mutex_unlock(os_mutex *m);
@@ -72,14 +62,6 @@ void os_rwlock_lock(os_rwlock *l);           /* exclusive */
 void os_rwlock_unlock(os_rwlock *l);
 void os_rwlock_lock_shared(os_rwlock *l);
 void os_rwlock_unlock_shared(os_rwlock *l);
-
-int os_cond_wait(os_cond *c, os_mutex *m, int64_t timeout_ns);       /* 0 or OS_ETIMEDOUT; m held again on return */
-void os_cond_signal(os_cond *c);
-void os_cond_broadcast(os_cond *c);
-
-void os_event_init(os_event *e, bool manual, bool set);
-void os_event_set(os_event *e);
-int os_event_wait(os_event *e, int64_t timeout_ns);   /* 0 (set; auto-reset: taken) or OS_ETIMEDOUT */
 
 /* a one-time start-up: the first caller runs fn(arg), every other waits until it has returned (asleep, not spinning) */
 typedef struct os_once { volatile uint32_t state; } os_once;
@@ -94,38 +76,17 @@ typedef void (*os_thread_fn)(void *arg);
    be made. The handle stays valid until os_thread_release, also after the thread ends. */
 os_thread *os_thread_start(os_thread_fn fn, void *arg, size_t stack, const char *name);
 os_thread *os_thread_current(void);   /* the calling thread's (any thread's, also one this layer did not start) */
-void os_thread_retain(os_thread *t);   /* one more reference (os_thread_current's handle is borrowed: retain to keep it) */
 void os_thread_release(os_thread *t);
-int os_thread_join(os_thread *t, int64_t timeout_ns);   /* 0 (it has ended) or OS_ETIMEDOUT */
-uint32_t os_thread_tid(os_thread *t);   /* the system's thread id */
 uint32_t os_tid(void);                  /* the calling thread's */
-int64_t os_self_cpu_ns(void);          /* the CPU time the calling thread has used, in ns */
-void os_thread_set_name(os_thread *t, const char *name);
 void os_thread_name(os_thread *t, char *out, size_t cap);
 enum { OS_PRIO_IDLE = -3, OS_PRIO_LOWEST = -2, OS_PRIO_BELOW = -1, OS_PRIO_NORMAL = 0, OS_PRIO_ABOVE = 1, OS_PRIO_HIGHEST = 2 };
 /* whether it took */
 bool os_thread_set_priority(os_thread *t, int prio);
 int os_thread_priority(os_thread *t);                  /* the one last set that took */
-uint64_t os_thread_set_affinity(os_thread *t, uint64_t mask);   /* the mask it had; 0 when refused */
-__attribute__((noreturn)) void os_thread_exit(void);
 __attribute__((noreturn)) void os_exit(int code);      /* at once: stdio flushed, no exit handlers, no destructors */
-/* every thread of the process (also those this layer did not start), each once: fn(ctx, its system id, its name, the
-   CPU time it has used in ns). The count */
-typedef void (*os_threads_cpu_fn)(void *ctx, uint32_t tid, const char *name, int64_t cpu_ns);
-int os_threads_cpu(os_threads_cpu_fn fn, void *ctx);
 
 /* ---- processors ------------------------------------------------------------------------------------------------------ */
 int os_cpu_count(void);                      /* logical processors online */
-uint64_t os_process_affinity(void);          /* the processors the process may use (as it started), one bit each */
-int os_cpu_cores(uint64_t *masks, int cap);  /* one mask per physical core (its SMT siblings): how many cores */
-
-/* ---- fibers: contexts switched by hand, each on a stack of its own --------------------------------------------------- */
-typedef struct os_fiber os_fiber;
-typedef void (*os_fiber_fn)(void *arg);   /* (returning from it ends the thread) */
-os_fiber *os_fiber_from_thread(void);     /* the calling thread's own context, as a fiber to switch back to */
-os_fiber *os_fiber_create(size_t stack, os_fiber_fn fn, void *arg);
-void os_fiber_switch(os_fiber *to);
-void os_fiber_delete(os_fiber *f);        /* (the running fiber: ends the thread) */
 
 /* ---- memory ---------------------------------------------------------------------------------------------------------- */
 enum { OS_PROT_NONE = 0, OS_PROT_R = 1, OS_PROT_W = 2, OS_PROT_X = 4, OS_PROT_RW = 3, OS_PROT_RX = 5, OS_PROT_RWX = 7 };
@@ -136,8 +97,6 @@ int os_mem_resident(const void *addr, size_t size, uint8_t *out);
 /* the process's memory in use, in bytes: resident in all, and of it private, file-backed and shared (0 when unknown) */
 typedef struct { uint64_t resident, private_bytes, file_bytes, shared_bytes; } os_mem_use;
 void os_mem_use_get(os_mem_use *out);
-/* the machine's memory and swap, in bytes (installed, not free): 0 or < 0 */
-int os_mem_available(uint64_t *ram, uint64_t *swap);
 
 /* ---- faults: access violations, illegal instructions, division by zero, traps ---------------------------------------- */
 /* OS_FAULT_ABORT: abort() (SIGABRT on Linux), asked of the last handler only: nothing resumes it */
@@ -162,11 +121,7 @@ typedef struct os_lib os_lib;
 os_lib *os_lib_open(const char *path);   /* a shared library (by path, or a bare name the loader searches); NULL */
 void *os_lib_sym(os_lib *l, const char *name);
 int os_exe_path(char *out, size_t cap);  /* the executable's full path: its length, 0 on failure */
-/* the base address of the module holding addr (0: none), and its path into out when given */
-uintptr_t os_module_of(const void *addr, char *out, size_t cap);
 uintptr_t os_exe_base(void);
-/* the calling thread's return addresses, innermost first, at most cap: how many */
-int os_backtrace(void **pcs, int cap);
 
 /* ---- files and folders ----------------------------------------------------------------------------------------------- */
 typedef struct os_file os_file;
@@ -176,7 +131,6 @@ int64_t os_file_read_at(os_file *f, void *buf, size_t n, uint64_t at);         /
 int64_t os_file_write_at(os_file *f, const void *buf, size_t n, uint64_t at);  /* bytes written (all), or < 0 */
 int64_t os_file_size(os_file *f);
 int os_file_resize(os_file *f, uint64_t size);
-int os_file_flush(os_file *f);
 void os_file_close(os_file *f);
 /* an exclusive lock on the file, without waiting: false when another process holds one. Held until the file closes. */
 bool os_file_trylock(os_file *f);
@@ -188,81 +142,20 @@ void os_file_random(os_file *f);
 enum { OS_PATH_NONE = 0, OS_PATH_FILE = 1, OS_PATH_DIR = 2, OS_PATH_LINK = 4 };   /* (LINK: added to FILE or DIR) */
 int os_path_kind(const char *path);   /* what is there (links followed; OS_PATH_LINK when the path itself is one) */
 int os_mkdir(const char *path);       /* 0, OS_EEXIST, OS_ENOENT (the parent is missing), ... */
-int os_rmdir(const char *path);
-int os_remove(const char *path);
 int os_rename(const char *from, const char *to, bool replace);
-int os_chdir(const char *path);
-typedef struct os_dir os_dir;
-typedef struct { char name[768]; int kind; uint64_t size; } os_dirent;   /* (kind: as os_path_kind's) */
-os_dir *os_dir_open(const char *path, int *err);
-bool os_dir_next(os_dir *d, os_dirent *e);   /* the next entry, "." and ".." left out; false at the end */
-void os_dir_close(os_dir *d);
-bool os_stderr_shown(void);   /* stderr goes somewhere a person sees (a terminal, a file or a pipe; not /dev/null) */
-/* the process's arguments as UTF-8 (main's argv, on Linux; Windows: its UTF-16 command line, and the C library's
-   narrow file calls (fopen) set to take UTF-8 too): call first in main */
-char **os_args(int *argc, char **argv);
-/* the process without address randomization (Linux: personality ADDR_NO_RANDOMIZE, as setarch -R; the process executes
-   itself again with argv once, before any thread starts, and returns there with it set); 1 when it runs so (Windows: 0) */
-int os_no_aslr(char **argv);
-/* the user's own data folder for programs (Linux: $XDG_DATA_HOME, else ~/.local/share; Windows: %LOCALAPPDATA%),
-   made if missing: its length, 0 when there is none */
-int os_data_home(char *out, size_t cap);
-
 /* the executable's path as os_exe_path's, but in the game folder when the executable is in its "bin": a caller strips the
    name and adds a file's (host::GetGamePath) */
 uint32_t hos_game_path_a(char *buf, uint32_t size);
-
-/* ---- mappings, and which of their pages were written (host_Memory.h, host_PageWatch.h) --------------------------------- */
-typedef struct os_cpu_mapping {
-    void *data;
-    size_t size;
-    void *allocation;
-    size_t allocation_size;
-} os_cpu_mapping;
-
-int os_cpu_mapping_reserve(os_cpu_mapping *mapping, size_t size, size_t alignment);
-/* the same at a fixed address (page-aligned): OS_EFAIL when anything is mapped in [addr, addr + size) */
-int os_cpu_mapping_reserve_at(os_cpu_mapping *mapping, uint64_t addr, size_t size);
-int os_cpu_mapping_commit(os_cpu_mapping *mapping, size_t offset, size_t size);
-void os_cpu_mapping_discard(void *p, size_t n);
-uint64_t os_cpu_mapping_resident(const os_cpu_mapping *mapping);
-void os_cpu_mapping_release(os_cpu_mapping *mapping);
-/* [p, p + n) (page-aligned, inside a mapping) given this access: none (a stray use faults), read only (a write faults),
-   or read and write again. OS_OK or OS_EFAIL. */
-enum { OS_CPU_NO_ACCESS = 0, OS_CPU_READ = 1, OS_CPU_READ_WRITE = 3 };
-int os_cpu_mapping_protect(void *p, size_t n, int access);
-
-/* Automatic OS dirty-page watch over a page-aligned host mapping [base, base + size).
-   os_mem_watch arms write tracking (all pages start clean); os_mem_written returns contiguous dirty byte runs
-   [off_lo, off_hi) relative to base and atomically re-arms those pages; os_mem_unwatch removes tracking. */
-int os_mem_watch(void *base, size_t size);
-int os_mem_unwatch(void *base, size_t size);
-long os_mem_written(void *base, size_t size, uint64_t (*runs)[2], size_t max);
-/* Tests only, before the first os_mem_watch: the fallback watch instead of the OS's own (Linux: mprotect + write
-   faults instead of userfaultfd), with budget (when not 0) writable pages before a fault opens a 64-page block.
-   OS_EINVAL once the watch is in use, or where the OS has no fallback (Windows). */
-int os_mem_watch_test_fallback(size_t budget);
 
 /* ---- the log (host_Log.h) -------------------------------------------------------------------------------------------- */
 void hos_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void hos_log_line(const char *line);
 void hos_log_flush(void);
-double hos_log_seconds(void);   /* since the process started */
-
-/* ---- the crash report (host_Crash.h) ----------------------------------------------------------------------------------- */
-/* A fault that no handler takes, and abort(), write a report */
-void hos_crash_install(void);
 
 /* ---- the window (host/media/host_Window.h) ------------------------------------------------------------------------------ */
-void hos_sdl_message_box(const char *title, const char *text);   /* an error, on stderr and in a dialog */
-const char *hos_sdl_error(void);
-int hos_display_init(void);     /* main, before the game: 1 ready, 0 headless, -1 no window (logged) */
-void hos_display_start(void);   /* the game's thread: the renderer started */
-__attribute__((noreturn)) void hos_display_loop(void);   /* main: the window's events until the process ends */
 int hos_display_refresh_mhz(void);
 int hos_key_down(int vk);       /* a key (VK_*) or mouse button down in the focused window */
 int hos_window_focused(void);
-void hos_screen_size(int *width, int *height);   /* the desktop's, 0 x 0 without a window */
 int hos_mouse_take(int32_t *dx, int32_t *dy);    /* the motion since the last call: 1 when captured */
 void hos_mouse_give_back(int32_t dx, int32_t dy);
 

@@ -1,7 +1,7 @@
 # One C++ tree in libs: the plan
 
 `renderer/`, `runtime/`, `hrhost/` and `games/oot/patches/` move into `libs/` as typed C++. No C of our own remains
-(third-party code stays as it is). **Not started.** It runs beside [the Vulkan plan](libs-vulkan-plan.md).
+(third-party code stays as it is). It runs beside [the Vulkan plan](libs-vulkan-plan.md).
 
 Why: with typed calls the renderer needs libs' types and libs calls the renderer. The C interfaces between the four
 folders (`gpu_cmd_api.h`, `hr_host.h`, `hos.h`, `rx_nvn.h`) lose the types between two pieces of our own code.
@@ -18,7 +18,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 | `nn::*` | the SDK: `os`, `fs`, `vi`, `hid`, `audio`, `codec`, `oe`, `account`, ... beside `gfx`, `g3d`, `vfx` | `runtime/nn_*.c` | the engine, and the game through `GUEST_REPLACE` |
 | `sead`, `agl`, `gsys`, `tera`, `ui2d`, `engine` | the engine | the engine patches of `games/oot/patches`, `hrhost/` | `game` |
 | `game` | what is Ocarina of Time's alone | the other patches | `ounce` |
-| `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots, the twin and the coverage writer | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, the `diag_*` patches, `hrhost/twin*`, `coverage.cpp` | |
+| `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots, the twin and the coverage writer | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, `statecmp.c` (done), the `diag_*` patches, `hrhost/twin*`, `coverage.cpp` | |
 
 - **`vk` takes `nn::gfx`'s plain types** (enums, state structs, the list's type) from headers that hold no code. It calls no
   function of `nn::gfx`. It gets its surface, settings, log and files from `host`.
@@ -79,7 +79,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 | 4 | `guest`: memory, threads, calls; `hrhost/`'s boundary (done, but `hr_host.h`, which goes with the patches of step 6) | 2 |
 | 5 | `nn::*`: one part a commit | 4 |
 | 6 | the patches, into `agl`, `gsys`, `ui2d`, `game`, `ounce` | 1; their functions ported |
-| 7 | boot, scenarios, bench; `runtime/`, `renderer/`, `hrhost/` and `games/oot/patches/` are gone, `ounce lint` refuses a `.c` outside `third_party/` | all |
+| 7 | boot, scenarios, bench, mods, statecmp (done, before step 6: the patches reach them by the C functions of `hos.h`); `runtime/`, `renderer/`, `hrhost/` and `games/oot/patches/` are gone, `ounce lint` refuses a `.c` outside `third_party/` | all |
 
 `ounce/tests/fixtures/*.c` test the C files: each follows its file, as a test of libs. `ounce/dump`'s and the builder's C shims
 become C++ in step 7.

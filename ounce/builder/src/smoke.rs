@@ -23,7 +23,7 @@
 //! - a draw left out because its program was not ready ("direct: a draw left out"): a draw made once, such as the pause
 //!   menu's background, is then missing for good, however little the pictures differ. How many draws waited for their
 //!   program is only told;
-//! - a scenario (input.scenario, runtime/scenario.c): its "scenario: FAIL" lines (an assert that did not hold, a game
+//! - a scenario (input.scenario, libs/src/ounce/ounce_Scenario.h): its "scenario: FAIL" lines (an assert that did not hold, a game
 //!   command refused) and a run whose scenario did not reach its end ("scenario: done") fail;
 //! - warning and error groups: log lines that look like one, normalised (numbers and addresses masked), less the known
 //!   ones (known.txt: one normalised line each, or `re:<regex>`; `#` comments). New ones are listed; new error-like
@@ -596,7 +596,7 @@ impl Default for Span {
 
 /// `record`: the run joins the golden set (`reset`: the set starts anew with it). Returns the verdict's lines and
 /// whether it passed.
-/// a run's scenario (runtime/scenario.c's log lines): None without one; else what the verdict prints, and whether it
+/// a run's scenario (libs/src/ounce/ounce_Scenario.h's log lines): None without one; else what the verdict prints, and whether it
 /// failed: a FAIL line, or no "done" line (the scenario did not reach its end: the last step begun is named)
 fn scenario(run: &Path) -> Option<(Vec<String>, bool)> {
     let (mut seen, mut fails, mut done, mut last) = (false, Vec::new(), None, None);

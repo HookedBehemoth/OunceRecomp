@@ -82,8 +82,6 @@ extern "C" {
 // (runtime/hos.h: what a command says once; weak, for the tests that link libs/src/ounce/ounce_Log.cpp)
 __attribute__((weak)) void hos_log(const char*, ...) {}
 
-__attribute__((weak)) void hos_bench_recording(int) {}
-
 // (a list is an int, its holders' count; the one begun last is the open one)
 static int s_OpenList;
 void* gpu_list_begin(const gpu_list_info* info) {

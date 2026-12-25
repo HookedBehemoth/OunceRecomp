@@ -1,5 +1,4 @@
-//! The frame's time: games/oot/patches/frame_rate.c's real-time clock, runtime/bench.h,
-//! hos_main.c's widescreen sizes and memory notice, dlss_math.h, and the game's patches that step by the frame's time
+//! The frame's time: games/oot/patches/frame_rate.c's real-time clock, dlss_math.h, and the game's patches that step by the frame's time
 //! (games/oot/patches: frame_whole.h, oot_probes.c's At rows as the lifter scans them), compiled from the source as it
 //! is around authored clocks and registers.
 
@@ -20,15 +19,6 @@ fn body<'a>(text: &'a str, marker: &str) -> &'a str {
     &text[s..s + find(&text[s..], "\n}\n") + 3]
 }
 
-/// bench's ready condition (frames with every part settled in a row, again from any frame with one not) and its
-/// summary (median and p99 as the frame-time line takes them, the input left as it was; the game steps' violations).
-#[test]
-fn bench_ready_and_summary() {
-    let t = Tmp::new("bench");
-    let exe = build(&t, "t.c", &fixture("bench.c"), &["-std=gnu11", "-Wall", "-O1", &inc("runtime")]);
-    run(&mut clean(&exe));
-}
-
 /// The bench setting in the source: the real-time step keeps the whole 1/60 s step with no frame seconds at any cap, the
 /// present interval is the game's, and the window's acquire waits for nothing.
 #[test]
@@ -44,9 +34,9 @@ fn bench_fixed_step_and_unpaced() {
     assert!(branch.contains("uint32_t bits = 0;") && branch.contains("if (fixed > 60) {"), "no frame seconds up to 60");
     assert!(branch.contains("__atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);"), "the frame seconds");
     assert!(branch.contains("*slot = fixed > 60 ? 60 : fixed;"), "the nominal rate: a whole 1/60 s step");
-    assert!(body(&presents, "bool IsPaced() {").contains("if (hos_bench_on()) return false;"));
-    assert!(body(&presents, "void OnPresented() {").contains("if (hos_bench_on()) hos_bench_present(now);"));
-    assert!(presents.contains("s_Interval.store(hos_bench_on() ? std::clamp(requested, 1, 4) : 1,"));
+    assert!(body(&presents, "bool IsPaced() {").contains("if (Bench::IsOn()) return false;"));
+    assert!(body(&presents, "void OnPresented() {").contains("if (Bench::IsOn()) GetBench().OnPresent(shown, now);"));
+    assert!(presents.contains("s_Interval.store(ounce::Bench::IsOn() ? std::clamp(requested, 1, 4) : 1,"));
 }
 
 /// Frame-time jitter does not make the real-time game clock run fast (realtime_rate: the debt kept and bounded, high
@@ -69,60 +59,6 @@ fn frame_whole() {
     let t = Tmp::new("frame-whole");
     let exe = build(&t, "t.c", &fixture("frame_whole.c"), &["-std=gnu11", "-Wall", "-O1", &inc("games/oot/patches")]);
     run(&mut clean(&exe));
-}
-
-/// hos_main.c's widescreen sizes: the picture, scene, camera ratio and HUD for 4:3, 16:10, 5:4 and narrower, 21:9 and
-/// 32:9 screens, and the game's own picture for 16:9, a square screen and Ultrawide off.
-#[test]
-fn widescreen_shapes() {
-    let src = read("runtime/hos_main.c");
-    let start = find(&src, "        const double game = 16.0 / 9.0;");
-    let log = start + find(&src[start..], "hos_log(\"boot: widescreen: a %.4f screen");
-    let end = log + find(&src[log..], "\n");
-    let sizes = format!("{}\n        }}\n", &src[start..end]);
-    let t = Tmp::new("widescreen");
-    let exe = build(&t, "fixture.c", &fixture("widescreen_shapes.c").replace("@SIZES@", &sizes), &["-std=c11"]);
-    let cases = [
-        ("1.3333", 1440, "1920x1440 1440x1080 1.3333 1.0000 0.0000"), // 4:3 (2048 x 1536, 1600 x 1200 CRTs)
-        ("1.6", 1440, "2304x1440 1728x1080 1.6000 1.0000 0.0000"),    // 16:10
-        ("1.25", 1440, "1800x1440 1352x1080 1.2500 1.0000 0.0000"),   // 5:4
-        ("1.0", 1440, "0x0 0x0 0.0000 0.0000 0.0000"),                // square: no ratio from the screen
-        ("1.1", 1440, "1800x1440 1352x1080 1.2500 1.0000 0.0000"),    // narrower than 5:4: kept at 5:4
-        ("1.3333", 2160, "2880x2160 2160x1620 1.3333 1.0000 0.0000"), // 4:3 at the 4K output
-        ("1.7778", 1440, "0x0 0x0 0.0000 0.0000 0.0000"),             // 16:9: the game's own picture
-        ("2.3889", 1440, "3440x1440 2584x1080 2.3889 0.7442 0.1279"), // 21:9 (3440 x 1440)
-        ("3.5556", 1440, "5120x1440 3840x1080 3.5556 0.5000 0.2500"), // 32:9
-        ("0", 1440, "0x0 0x0 0.0000 0.0000 0.0000"),                  // Ultrawide off
-    ];
-    let mut bad = Vec::new();
-    for (want, height, expect) in cases {
-        let got = text(&run(clean(&exe).args([want, &height.to_string()])).stdout).trim().to_string();
-        if got != expect {
-            bad.push(format!("ratio {want} at {height}: {got}, expected {expect}"));
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// The game says at boot when memory and swap are below about 10 GB (hos_main.c memory_notice): the threshold at a few
-/// sizes, the boot line with this PC's numbers, no message box with headless, and the call made at boot.
-#[test]
-fn low_memory_notice() {
-    let src = read("runtime/hos_main.c");
-    let boot = find(&src, "hos_log(\"boot: image %zu MB");
-    let call = src[boot..].find("memory_notice();").map(|i| i + boot);
-    assert!(call.is_some_and(|c| c < boot + find(&src[boot..], "hos_mods_init(image);")), "the game does not check its memory at boot");
-    assert!(src.contains("os_mem_available("), "hos_main.c does not read the machine's memory (os_mem_available)");
-    let once = |m: &str| {
-        assert_eq!(src.matches(m).count(), 1, "marker not found once: {m}");
-        block(&src, m)
-    };
-    let define = src.lines().find(|l| l.starts_with("#define HOS_MEMORY_NEEDED_MB")).expect("no HOS_MEMORY_NEEDED_MB");
-    let code = [define, once("static int memory_notice_text("), once("static void memory_notice(void) {")].join("\n");
-    let t = Tmp::new("low-memory");
-    let exe = build(&t, "fixture.c", &fixture("low_memory_notice.c").replace("@CODE@", &code), &["-std=gnu11", "-O1"]);
-    let out = text(&run(&mut clean(&exe)).stdout);
-    assert!(out.contains("boxes 0") && out.contains("MB of swap"), "memory_notice:\n{out}");
 }
 
 /// NVIDIA DLSS's camera math (runtime/dlss_math.h): the jitter's Halton sequence, the reprojection that makes the

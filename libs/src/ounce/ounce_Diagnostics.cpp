@@ -7,6 +7,8 @@
 
 #include "hos.h"
 #include "ounce/ounce_Settings.h"
+#include "ounce_Scenario.h"
+#include "ounce_Scene.h"
 #include "vk_list_api.h"
 
 extern "C" int game_frozen_frames(void);   // (runtime/game_hooks.h: the game's, games/oot/patches/oot_probes.c)
@@ -27,7 +29,7 @@ void CountStep(s32 step) {
 }
 
 // Logged when a count reaches the next power of ten, so a run says whether (and how much) vfx were made and drawn; and
-// added to the runtime's counts, which a scenario's asserts read (runtime/scenario.c), with the emitter set's name
+// added to the counts, which a scenario's asserts read (ounce_Scenario.h), with the emitter set's name
 void CountVfx(s32 count, s64 amount, const char* pEffect) {
     static std::atomic<s64> totals[6]{};
     static const char* const kNames[6] = {
@@ -35,7 +37,7 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
         "compute emitters queued",
     };
     if (count < 0 || count >= 6 || amount <= 0) return;
-    hos_count(count, amount, pEffect);
+    GetVfxCounts().Add(static_cast<VfxCount>(count), amount, pEffect);
     const s64 before = totals[count].fetch_add(amount, std::memory_order_relaxed);
     s64 next = 1;
     while (next <= before) next *= 10;
@@ -44,7 +46,7 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
 
 bool WorldFrozen() { return game_frozen_frames() >= 0; }
 void FinishGpu() { gpu_finish(); }
-void CountSceneMessage() { hos_scene_message(); }
+void CountSceneMessage() { GetScene().OnMessage(); }
 
 // Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through
 void DeviationRan(const char* pId) { hos_log("deviation: %s (games/oot/deviations.tsv)", pId); }

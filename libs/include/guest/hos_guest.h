@@ -51,24 +51,17 @@ int hos_issuer_get(const char **labels, int cap, uint64_t *frames, int *nframes)
 /* ---- memory (guest_Memory.h) */
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align);     /* zeroed, from the system region, never freed */
 uint64_t hos_region_alloc(uint64_t size, uint64_t align);  /* a mapping of its own */
-void hos_mem_init(uint64_t image_end);
 void hos_mem_discard(uint64_t addr, uint64_t size);        /* its whole pages read as zero again */
 int hos_mapped_range(const void *p, size_t n);             /* [p, p + n) is the guest's */
 uint64_t hos_mem_resident(void);
 int hos_mem_ranges(uint64_t (*out)[3], int cap);           /* {base, size, guest::MemoryKind} each: how many there are */
-uint64_t hos_mem_total(void);                              /* what the game is told it has */
-void hos_mem_add_total(uint64_t size);
 uint64_t hos_program_size(void);
 void hos_heap_range(uint64_t *base, uint64_t *size);       /* nn::os::SetMemoryHeapSize's */
 
 /* ---- threads (guest_Thread.h) */
 HosThread *hos_self(void);                                 /* NULL on a host thread */
 struct GuestContext *hos_ctx(void);                        /* the registers of the running thread or fiber; NULL there too */
-uint64_t hos_thread_id(const HosThread *t);
 const char *hos_thread_name(const HosThread *t);
-uint32_t hos_thread_handle(const HosThread *t);
-struct GuestContext *hos_boot_main_thread(uint64_t stack_size);   /* the calling host thread becomes the guest's main thread */
-void hos_thread_adopt_guest(HosThread *t);                 /* after nnosInitialize: the SDK's own ThreadType is its object */
 int hos_current_core(uint64_t lr);                         /* GetCurrentCoreNumber for the running thread, asked at lr */
 void hos_thread_fp_log(long long present);                 /* log.fp: FPCR and MXCSR of the calling thread */
 void hos_backtrace(void);                                  /* the calling thread's guest frame chain, on stderr */
@@ -78,11 +71,7 @@ void hos_backtrace(void);                                  /* the calling thread
 uint64_t hos_ticks(void);
 uint64_t hos_tick_read(uint64_t lr);              /* the same, read by the game at lr (log.tick) */
 void hos_sleep_logged(int64_t ns, uint64_t lr);   /* a sleep of the game's (log.sleep) */
-void hos_sleep_ns(int64_t ns);
 int64_t hos_now_ns(void);
-
-/* ---- boot (runtime/hos_main.c) */
-void hos_relocate_image(void);   /* guest_CodePointers.h */
 
 #ifdef __cplusplus
 }

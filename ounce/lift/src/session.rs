@@ -26,7 +26,7 @@ pub struct Opts {
     pub max_func: usize,
     /// the entries whose f_<entry> calls hos_statecmp_enter and hos_statecmp_leave around the function, whatever it is
     /// (its lifted body, or the tail call of a patch's entry): a statecmp build's (ounce build --statecmp,
-    /// runtime/statecmp.c)
+    /// libs/src/ounce/ounce_StateCompare.cpp)
     pub wrap: Vec<u64>,
 }
 

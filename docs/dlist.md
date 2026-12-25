@@ -320,7 +320,7 @@ the game into a known state and compares its frames with a known, stored capture
 1. **Build** this checkout (`ounce build`), unless the last build was of the same commit and files (`build current` in
    the phases). A phase that waited for the PC, held by another build or run, says for how long.
 2. **The reference**: the sources of `<commit>` (default the merge base with renderer-rewrite, so every commit of a
-   branch reuses one reference; a commit whose runtime/scenario.c has no `wait_until frozen` is refused), checked out
+   branch reuses one reference; a commit whose libs/src/ounce/ounce_Scenario.h has no `wait_until frozen` is refused), checked out
    and built once in statecmp's cache, the main checkout's `work/statecmp/<commit>/`, under its lock. Its run (below)
    is kept there, in the run folder `check-<scene>` with a `check.txt` stamp, and reused by every worktree; its
    issuers are named by its own build.

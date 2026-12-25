@@ -95,7 +95,7 @@ Mem* shot_image_mem = nullptr;
 bool shot_failed = false;
 int64_t run_count = 0;   // (presents run)
 // shots_from=in_play|scenario: the shots count their presents from the first present after the shots' anchor (Link first
-// in play, or the scenario's anchor command: gpu_shots_anchor, runtime/scenario.c), and none is taken before it, so a
+// in play, or the scenario's anchor command: gpu_shots_anchor, libs/src/ounce/ounce_Scenario.h), and none is taken before it, so a
 // test's shot N is the same moment after its anchor whatever present the anchor came at
 std::atomic<bool> anchor_seen{false};
 int64_t shot_origin = 0;   // (the present the shots' numbers count from; -1: waiting for the anchor)

@@ -68,50 +68,24 @@ static inline void *hos_guest_range(uint64_t a, uint64_t n) {
 extern int hos_trace;
 long long hos_vi_present_number(void);   /* (ounce_Presents.cpp) */
 int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
-/* scenarios and the player's state (runtime/scenario.c). The game's patches report each update of the player
-   (loading: a map loads; event_playing: an event plays): bench's and a scenario's "in play" is an update with neither
-   within the last presents. hos_player_play_present: the present of the last update in play (-1000 none);
-   hos_shots_anchor: the present of the shots' anchor, the first update in play (shots_from=in_play) or the scenario's
-   anchor command (shots_from=scenario), -1 none yet: the shots count from the present after it;
-   hos_scenario_done: the present the scenario reached its end at (-1: not yet, or none) */
+/* the player, as the game's patches tell at each update of him (libs/src/ounce/ounce_Player.h). The presents of the first update in
+   play and of the shots' anchor; -1: not yet */
 void hos_player_update(int loading, int event_playing);
-long long hos_player_play_present(void);
+long long hos_first_in_play(void);
 long long hos_shots_anchor(void);
-long long hos_first_in_play(void);   /* (the first update in play, -1 none yet, whatever shots_from says) */
-long long hos_scenario_done(void);
-/* the counts a scenario's asserts read, added by libs as it makes and draws effects: kind HOS_COUNT_*, effect the
-   emitter set's name or NULL */
-enum { HOS_COUNT_SETS_CREATED, HOS_COUNT_SETS_DRAWN, HOS_COUNT_RENDERER_DRAWS, HOS_COUNT_PARTICLES, HOS_COUNT_STRIPES,
-       HOS_COUNT_COMPUTES, HOS_COUNT_KINDS };
-void hos_count(int kind, int64_t amount, const char *effect);
-/* the scenario's input at a controller read (ounce_PlayerInput.cpp): 1 while one runs. A command of the game's: the game's patches
-   take it (1 and its text) where they can run it and answer it once, ok or not, with what happened */
-int hos_scenario_input(uint64_t *buttons, int32_t stick[4]);
+/* a scenario's commands of the game's (libs/src/ounce/ounce_Scenario.h): the patches take one (1 and its text) where they can run it, and
+   answer it once, ok or not, with what happened. hos_scenario_has: one of the scenario's starts with the text */
 int hos_scenario_take(char *out, size_t cap);
-int hos_scenario_has(const char *text);   /* (a game command of the scenario starts with the text) */
+int hos_scenario_has(const char *text);
 void hos_scenario_answer(int ok, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-/* bench (runtime/bench.c): the frames to measure, 0 when off; the presents */
+/* a benchmark's frames to measure (libs/src/ounce/ounce_Bench.h), 0 when off */
 int hos_bench_on(void);
-void hos_bench_present(int64_t now);
-/* the scene's state (runtime/bench.c), watched for a benchmark's ready test and for pacing=settled: the game's file reads
-   and its worker threads' messages counted (by thread group), and at each present what is settled; hos_scene_settled: 1
-   when everything was at the last present */
-int hos_scene_watched(void);
-void hos_scene_fs_read(void);
-void hos_scene_message(void);
-void hos_scene_present(void);
-int hos_scene_settled(void);
-void hos_bench_recording(int begin);   /* (a command buffer's BeginRecording (1) and EndRecording (0) on this thread) */
 #define HOS_TRACE_CALL(name) do { if (hos_trace) hos_log("%s(%#llx, %#llx, %#llx, %#llx) lr %#llx", name, \
     (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2], \
     (unsigned long long)c->x[3], (unsigned long long)c->x[30]); } while (0)
 void hos_fatal(Ctx *c, const char *fmt, ...);
 /* (the same without a context: the guest address it reports, an SVC's or a caller's) */
 void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
-/* (libs/src/ounce/ounce_HostStart.cpp) main's first call: host's log, crash report and errors get what they ask of the
-   runtime: the guest's part of a crash report, the counts of NVN's procs */
-void hos_host_start(void);
-void hos_stats_start(void);   /* (stats_after: a thread that logs what the game is doing at that time) */
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */
 
 /* ---- videos: a video file read as compressed samples or as decoded NV12 frames */

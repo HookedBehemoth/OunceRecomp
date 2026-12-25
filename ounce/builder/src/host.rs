@@ -41,7 +41,7 @@ fn cxx_flags(libcxx: Option<&Path>) -> Vec<String> {
 }
 
 /// the runtime's and the patches' C and C++ (`sources`, Game::sources) and libopus, in the link's order; `version` is
-/// hos_main.c's OUNCE_VERSION, `ffmpeg` the FFmpeg the game links (ffmpeg.rs), `sdl` its SDL (sdl.rs; on Windows windows.rs)
+/// the OUNCE_VERSION of libs/src/ounce/ounce_Version.cpp, `ffmpeg` the FFmpeg the game links (ffmpeg.rs), `sdl` its SDL (sdl.rs; on Windows windows.rs)
 #[allow(clippy::too_many_arguments)]
 pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, ffmpeg: &Path, sdl: &Path, libcxx: Option<&Path>) -> Result<Vec<CJob>, String> {
     let rt = root.join("runtime");
@@ -68,13 +68,15 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     let mut jobs: Vec<CJob> = sources
         .iter()
         .cloned()
+        .chain(Some(root.join("libs/src/ounce/ounce_Version.cpp")).filter(|p| p.is_file()))
         .map(|src| {
             let stem = src.file_stem().unwrap().to_string_lossy().into_owned();
             let mut f = fl.clone();
             if src.extension().is_some_and(|x| x == "cpp") {
                 f.extend(cxx_flags(libcxx));
             }
-            if stem == "hos_main" {
+            // (hos_main: an older commit's reference build)
+            if stem == "ounce_Version" || stem == "hos_main" {
                 f.push(format!("-DOUNCE_VERSION=\"{version}\""));
             }
             CJob { obj: format!("host_{stem}.o"), src, flags: f }

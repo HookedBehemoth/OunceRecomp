@@ -10,12 +10,7 @@
 #include "fs_HandleTable.h"
 #include "fs_Paths.h"
 #include "host/host_File.h"
-
-extern "C" {
-/// (mods.c) Whether a mod has the file of the RomFS; the second calls add for each entry that mods have in a folder of the RomFS and `pFolder`, a path on the PC, has not
-int hos_mods_romfs(const char* pPath, char* pOut, size_t capacity);
-int hos_mods_dir_extras(const char* pPath, const char* pFolder, void (*add)(void* pArgument, const char* pName, int isFolder, uint64_t size), void* pArgument);
-}
+#include "nn/fs/fs_HostFiles.h"
 
 namespace nn::fs {
 
@@ -35,27 +30,29 @@ struct Listing {
         entry.fileSize = static_cast<s64>(size);
     }
     /// Whether mods have any
-    bool AddMods(const char* pPath, const char* pFolder) {
-        const auto add = [](void* pSelf, const char* pName, int isFolder, uint64_t size) {
+    bool AddMods(const char* pPath) {
+        const auto add = [](void* pSelf, const char* pName, bool isFolder, u64 size) {
             Listing& self = *static_cast<Listing*>(pSelf);
             // (the game's own in other letters is the same one)
             const auto isSame = [&](const DirectoryEntry& entry) { return strcasecmp(entry.name, pName) == 0; };
-            if (std::ranges::none_of(self.entries, isSame)) self.Add(pName, isFolder != 0, size);
+            if (std::ranges::none_of(self.entries, isSame)) self.Add(pName, isFolder, size);
         };
-        return hos_mods_dir_extras(pPath, pFolder, add, this) != 0;
+        const HostFiles& files = GetHostFiles();
+        return files.visitModFolder && files.visitModFolder(pPath, add, this);
     }
     /// A folder of the RomFS, a mod's file in place of the game's
     bool AddRom(const GuestPath& path, const Resolved& resolved) {
         host::Result<host::Folder> folder = host::Folder::Open(resolved.path.text);
         for (host::FolderEntry entry; folder && folder->Next(&entry);) {
             const bool isFolder = entry.kind.type == host::PathKind::Type::Folder;
+            const auto findModFile = GetHostFiles().findModFile;
             HostPath name, mod;
-            if (!isFolder && name.Set(path.GetRest(), entry.name) && hos_mods_romfs(name.text + std::strspn(name.text, "/"), mod.text, sizeof(mod.text)) != 0) {
+            if (!isFolder && findModFile && name.Set(path.GetRest(), entry.name) && findModFile(name.text + std::strspn(name.text, "/"), mod.text, sizeof(mod.text))) {
                 if (host::Result<host::File> file = host::File::Open(mod.text, host::OpenMode::Read)) entry.size = static_cast<u64>(std::max<int64_t>(file->GetSize(), 0));
             }
             Add(entry.name, isFolder, entry.size);
         }
-        return AddMods(path.GetRest(), resolved.path.text) || folder;
+        return AddMods(path.GetRest()) || folder;
     }
 
     std::vector<DirectoryEntry> entries;
@@ -66,7 +63,7 @@ constinit HandleTable<Listing> s_Directories;
 
 /// A folder of the RomFS that only mods have
 bool IsModFolder(const GuestPath& path, const Resolved& resolved) {
-    return resolved.isRom && Listing(0).AddMods(path.GetRest(), "<");   // (no such folder: every entry counts)
+    return resolved.isRom && Listing(0).AddMods(path.GetRest());
 }
 
 }  // namespace

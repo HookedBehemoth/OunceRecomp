@@ -127,7 +127,7 @@ larger file overflows it.
 ### Drive a scene with a scenario
 
 A scenario is a text file of what the player does and what must hold afterwards, one command a line, timed in presents
-(`runtime/scenario.c`). Run it with `--set input.scenario=<file>`. While it runs, it alone drives the game. To start
+(`libs/src/ounce/ounce_Scenario.h`). Run it with `--set input.scenario=<file>`. While it runs, it alone drives the game. To start
 from a save, give the run a folder that holds `save/` (and `temp/`, `cache/`) with `--saves <folder>`, such as a
 recording's `user/`, and an overlay of the load route (`make_chisel_overlay.py --route load --slot 0 [--banc <map>]`).
 

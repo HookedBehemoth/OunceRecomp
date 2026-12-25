@@ -21,7 +21,7 @@
 #include "vk_api.h"   /* (HOS_SW_*, HOS_PAD_*, HOS_BIND_PAD) */
 
 int hos_binding(int set, int button, int slot);   /* ounce_Controls.cpp */
-int hos_mods_has(const char *prefix, const char *suffix);   /* mods.c */
+int hos_mods_has(const char *prefix, const char *suffix);   /* libs/src/ounce/ounce_Mods.cpp */
 
 #define FONT_PATH "font2/scalable/external.nin_ounce_nvn2.bfotf.zs"   /* (as hos_mods_romfs's keys: lower case) */
 #define LAYOUTS_PATH "ui/layout2archive/common.product.100.nin_ounce_nvn2.blarc.zs"
@@ -441,7 +441,7 @@ static int build(char *out, size_t cap) {
     return ok;
 }
 
-/* mods.c: the file for a RomFS path the prompts replace (key: lower case, '/'), 1 with one. Asked only when no mod has
+/* libs/src/ounce/ounce_Boot.cpp: the file for a RomFS path the prompts replace (key: lower case, '/'), 1 with one. Asked only when no mod has
    the file: a mod's own wins */
 static char built_path[2][OS_PATH_MAX];   /* the font, the layouts */
 static int built_ok[2];

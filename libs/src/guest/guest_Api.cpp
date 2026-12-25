@@ -15,7 +15,6 @@ extern "C" {
 // ---- memory ----
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align) { return GetMemory().AllocateSystem(size, align != 0 ? align : 1); }
 uint64_t hos_region_alloc(uint64_t size, uint64_t align) { return GetMemory().AllocateRegion(size, align); }
-void hos_mem_init(uint64_t image_end) { GetMemory().Initialize(image_end); }
 void hos_mem_discard(uint64_t addr, uint64_t size) { GetMemory().Discard(addr, size); }
 int hos_mapped_range(const void* p, size_t n) { return GetMemory().Contains(reinterpret_cast<uint64_t>(p), n); }
 uint64_t hos_mem_resident(void) { return GetMemory().GetResidentSize(); }
@@ -38,8 +37,6 @@ void hos_memory_regions(uint64_t out[8]) {   // (libs/include/vk/host.h)
         out[i++] = range.size;
     }
 }
-uint64_t hos_mem_total(void) { return GetMemory().GetTotalSize(); }
-void hos_mem_add_total(uint64_t size) { GetMemory().AddTotalSize(size); }
 uint64_t hos_program_size(void) { return GetMemory().GetProgramSize(); }
 void hos_heap_range(uint64_t* base, uint64_t* size) {
     const MemoryRange& heap = GetMemory().GetHeap();
@@ -50,14 +47,7 @@ void hos_heap_range(uint64_t* base, uint64_t* size) {
 // ---- threads ----
 HosThread* hos_self(void) { return Thread::Current(); }
 GuestContext* hos_ctx(void) { return Thread::CurrentContext(); }
-uint64_t hos_thread_id(const HosThread* t) { return t->GetId(); }
 const char* hos_thread_name(const HosThread* t) { return t->GetName(); }
-uint32_t hos_thread_handle(const HosThread* t) { return static_cast<uint32_t>(t->GetHandle()); }
-GuestContext* hos_boot_main_thread(uint64_t stack_size) {
-    Thread::BecomeMain(stack_size);
-    return Thread::CurrentContext();
-}
-void hos_thread_adopt_guest(HosThread* t) { t->AdoptType(); }
 int hos_current_core(uint64_t lr) { return Thread::AskCurrentCore(static_cast<ReturnAddress>(lr)); }
 void hos_thread_fp_log(long long present) { LogFpMode(present); }
 void hos_backtrace(void) { PrintBacktrace(); }
@@ -66,9 +56,6 @@ void hos_backtrace(void) { PrintBacktrace(); }
 uint64_t hos_ticks(void) { return GetTick(); }
 uint64_t hos_tick_read(uint64_t lr) { return GetTick(static_cast<ReturnAddress>(lr)); }
 void hos_sleep_logged(int64_t ns, uint64_t lr) { SleepThread(ns, static_cast<ReturnAddress>(lr)); }
-void hos_sleep_ns(int64_t ns) { host::SleepNs(ns); }
 int64_t hos_now_ns(void) { return host::NowNs(); }
-
-void hos_relocate_image(void) { RelocateImage(); }
 
 }  // extern "C"

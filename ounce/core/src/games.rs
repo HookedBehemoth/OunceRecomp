@@ -84,7 +84,7 @@ pub struct Test {
     /// `ounce verify` runs it by itself): its scene needs more VRAM than a run beside it leaves
     #[serde(default)]
     pub alone: bool,
-    /// a scenario of games/<game>/scenarios/ (input.scenario, runtime/scenario.c): what the player does and what must
+    /// a scenario of games/<game>/scenarios/ (input.scenario, libs/src/ounce/ounce_Scenario.h): what the player does and what must
     /// hold; the verdict fails its failed asserts and a scenario that did not reach its end
     #[serde(default)]
     pub scenario: Option<String>,
@@ -104,9 +104,9 @@ pub struct Test {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Anchor {
-    /// the first present after the game's patches report Link in play (runtime/scenario.c hos_player_update)
+    /// the first present after the game's patches report Link in play (libs/src/ounce/ounce_Scenario.h hos_player_update)
     InPlay,
-    /// the first present after the scenario's `anchor` command (runtime/scenario.c)
+    /// the first present after the scenario's `anchor` command (libs/src/ounce/ounce_Scenario.h)
     Scenario,
 }
 

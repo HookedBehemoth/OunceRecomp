@@ -14,11 +14,10 @@
 #include "host/host_Mutex.h"
 #include "host/host_Settings.h"
 #include "host/host_Thread.h"
+#include "nn/fs/fs_HostFiles.h"
 #include "ounce/ounce_SettingKeys.h"
 
 extern "C" {
-int hos_scene_watched(void);   // (bench.c: a benchmark's scene has settled once nothing streams)
-void hos_scene_fs_read(void);
 // A read writes the game's memory without a fault, so who watches or uploads that memory is told before and after
 void nvn_pool_file_read(uint64_t address, uint64_t size, int isDone);             // (vk_MemoryPool.cpp)
 void texwatch_kernel_write(uint64_t address, uint64_t size, const char* pWhat);   // (texwatch.c)
@@ -107,7 +106,7 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     static const WatchedMemory s_Watched;
     OpenedFile& file = s_Files.Get(handle.value);
     if (offset < 0 || !IsBuffer(pBuffer, size)) return 0;
-    if (hos_scene_watched() != 0) hos_scene_fs_read();
+    if (const auto onRead = GetHostFiles().onRead) onRead();
     s_Delay.Wait(file, offset, size);
     const u64 address = reinterpret_cast<u64>(pBuffer);
     texwatch_kernel_write(address, size, file.path);

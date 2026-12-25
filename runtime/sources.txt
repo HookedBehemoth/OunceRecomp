@@ -1,10 +1,4 @@
 # The runtime's C files, relative to this folder, in the link's order. ounce build compiles them with the game's
 # patch files (its game.toml's `patches`), and the lift's patch scan reads both.
-bench.c
-scenario.c
-game_hooks.c
 texwatch.c
-statecmp.c
-hos_main.c
-mods.c
 nvn_native.c

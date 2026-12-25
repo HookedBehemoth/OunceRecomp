@@ -197,17 +197,17 @@ ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri
 
 - Both are statecmp builds (`ounce build oot --statecmp <label>`): the lift makes `f_<label>` call
   `hos_statecmp_enter`, then the function (the lifted body, or the tail call of libs' entry), then
-  `hos_statecmp_leave` (`runtime/statecmp.c`, ounce/lift part.rs). Every call that reaches `f_<label>` is seen: the
+  `hos_statecmp_leave` (`libs/src/ounce/ounce_StateCompare.cpp`, ounce/lift part.rs). Every call that reaches `f_<label>` is seen: the
   game's BLs and tail branches, code pointers, a `GUEST_CALL`'s body. A libs function that calls libs' port by its C++
   name is not: when this build makes no call, wrap a caller the game keeps (`depth_picks_create` for
   `DepthPicks::Create`).
 - This ounce builds both. This checkout's goes to `work/oot-statecmp/`, beside the normal build. The reference is a
   detached worktree of the commit in the main checkout's `work/statecmp/<commit>/` with its own build, made once and
   kept for every worktree (rebuilt when the label or this ounce changes); `<commit>.lock` beside it is held while it is
-  built and run. A commit older than `runtime/statecmp.c` gets this checkout's copy. Remove the folder and `git worktree
+  built and run. A commit older than the wrapper gets its last C copy (`runtime/statecmp.c` of 4ec07d5b3). Remove the folder and `git worktree
   prune` to free it.
 - The test runs twice from the reference and once from this build (`ounce test --build`; their verdicts do not
-  matter), each with the spec in `--set debug.statecmp=...` (a reference older than `runtime/statecmp.c` gets a copy that
+  matter), each with the spec in `--set debug.statecmp=...` (a reference older than the wrapper gets a copy that
   reads it from the environment). At each call's end the runtime writes what the spec names, as the
   call left it, to `work/oot-statecmp/statecmp/<label>-{ref1,ref2,this}.txt`.
 - `--dump <root>[+<off>->]...:<size>`: `<size>` bytes at a root, `x0`..`x7` (the register at the call) or `ret` (`x0`

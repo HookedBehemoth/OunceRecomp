@@ -12,13 +12,10 @@
 #include "host/host_Notice.h"
 #include "host/host_Process.h"
 #include "host/host_Settings.h"
+#include "nn/fs/fs_HostFiles.h"
 #include "ounce/ounce_SettingKeys.h"
 
-extern "C" {
-const char *hos_romfs_dir, *hos_user_dir;   // (hos_main.c sets them)
-extern const uint64_t hos_program_id;       // (the image's)
-int hos_mods_romfs(const char* pPath, char* pOut, size_t capacity);   // (mods.c: whether a mod has the file)
-}
+extern "C" const uint64_t hos_program_id;   // (the image's)
 
 namespace nn::fs {
 
@@ -26,6 +23,8 @@ namespace {
 
 using detail::HostPath;
 using detail::SaveJournal;
+
+constinit HostFiles s_HostFiles;
 
 /// The path's own entry outlasts a power cut
 host::Error FlushParent(const char* pPath) {
@@ -90,7 +89,7 @@ public:
             }
             return true;
         }
-        if (hos_mods_romfs(path.GetRest(), pOut->path.text, sizeof(pOut->path.text)) != 0) return true;
+        if (s_HostFiles.findModFile && s_HostFiles.findModFile(path.GetRest(), pOut->path.text, sizeof(pOut->path.text))) return true;
         return pOut->path.Set(pMount->folder.text, path.GetRest());
     }
     /// Null: no such mount, or a read-only one
@@ -223,7 +222,8 @@ bool IsNewRefusal(const char* pPath) {
 
 u32 MountUserFolder(const char* pName, const char* pSubfolder, bool isPlayers) {
     HostPath folder, real;
-    if (!folder.Set(hos_user_dir, pSubfolder)) host::Fatal("fs: the path of the save folder is too long: %s/%s", hos_user_dir, pSubfolder);
+    const char* pUser = s_HostFiles.pUserFolder;
+    if (!folder.Set(pUser, pSubfolder)) host::Fatal("fs: the path of the save folder is too long: %s/%s", pUser, pSubfolder);
     // What will not change ends the program, as the game would wait for its first save for ever. Anything else is tried again
     const auto check = [&](host::Error error, const char* pWhat) {
         if (error == host::Error::Access) host::Fatal("fs: the save folder %s cannot be %s: %s", folder.text, pWhat, host::GetErrorText(error));
@@ -309,6 +309,9 @@ u32 detail::ToResult(host::Error error, const char* pPath, SaveJournal& journal)
     return error == host::Error::NoSpace ? kResultNotEnoughSpace : kResultPathNotFound;
 }
 
+void SetHostFiles(const HostFiles& files) { s_HostFiles = files; }
+const HostFiles& detail::GetHostFiles() { return s_HostFiles; }
+
 bool detail::IsLogging() { return host::GetSettings().Get(ounce::setting::LOG_FS); }
 
 u32 QueryMountRomCacheSize(u64* pOutSize) {
@@ -316,8 +319,8 @@ u32 QueryMountRomCacheSize(u64* pOutSize) {
     return 0;
 }
 u32 MountRom(const char* pName) {
-    if (!hos_romfs_dir) host::Fatal("fs: MountRom but no RomFS folder given (--romfs)");
-    return Mount(pName, hos_romfs_dir, nullptr);
+    if (!s_HostFiles.pRomFolder) host::Fatal("fs: MountRom but no RomFS folder given (--romfs)");
+    return Mount(pName, s_HostFiles.pRomFolder, nullptr);
 }
 u32 MountRom(const char* pName, void*, u64) { return MountRom(pName); }
 

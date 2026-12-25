@@ -17,7 +17,6 @@
 #include "test_harness.h"
 
 extern "C" {
-volatile uint64_t hos_wide_out = 0;
 uint32_t hos_output_size(int height);
 }
 
@@ -104,9 +103,9 @@ void TestApplet() {
 void TestPool() {
     constexpr u64 kMb = 1 << 20;
     constexpr auto wide = [](u64 width, u64 height) { return height << 32 | width; };
-    constexpr ounce::OutputSize kUsual{2560, 1440}, k4K{3840, 2160};
+    constexpr ounce::PixelSize kUsual{2560, 1440}, k4K{3840, 2160};
     const struct {
-        ounce::OutputSize output;
+        ounce::PixelSize output;
         u64 widePicture, shippedMb, askedMb, expectedMb;
     } cases[] = {{kUsual, 0, 305, 0, 512},   {k4K, 0, 305, 0, 687},   {kUsual, wide(3440, 1440), 305, 0, 512}, {kUsual, wide(5120, 1440), 305, 0, 610},
                  {k4K, wide(7680, 2160), 305, 0, 687}, {kUsual, wide(1920, 1080), 305, 0, 512}, {kUsual, 0, 305, 256, 256}, {k4K, wide(7680, 2160), 305, 768, 768},
