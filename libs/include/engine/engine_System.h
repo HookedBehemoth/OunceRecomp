@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include "nvn/nvn_Object.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/gfx/gfx_PoolRole.h"
 #include "nn/types.h"
 
