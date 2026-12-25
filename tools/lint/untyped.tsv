@@ -160,7 +160,7 @@ libs/include/host/host_PageWatch.h	0	3	0
 libs/include/host/host_Thread.h	0	7	0
 libs/include/host/media/host_Rumble.h	2	0	0
 libs/include/host/media/host_Sound.h	0	2	0
-libs/include/host/os.h	0	24	0
+libs/include/host/os.h	0	21	0
 libs/include/nn/fs/fs_File.h	0	4	0
 libs/include/nn/fs/fs_Mount.h	0	1	0
 libs/include/nn/g3d/g3d_AnimObj.h	4	4	7
@@ -290,6 +290,8 @@ libs/src/agl/agl_UniformBlock.cpp	2	0	0
 libs/src/agl/agl_UniformBlockAlloc.cpp	0	4	0
 libs/src/agl/agl_UniformRing.cpp	0	2	0
 libs/src/agl/agl_WindowBlit.cpp	2	0	0
+libs/src/audio/audio_Mixer.h	0	2	0
+libs/src/audio/audio_Output.cpp	0	1	0
 libs/src/engine/engine_JobThread.cpp	1	0	0
 libs/src/engine/engine_Resource.cpp	15	0	0
 libs/src/engine/engine_ResourceUnit.cpp	4	0	0
@@ -511,7 +513,7 @@ libs/src/host/host_Thread.linux.cpp	0	4	0
 libs/src/host/host_Thread.windows.cpp	0	4	0
 libs/src/host/host_WatchCallbacks.h	0	1	0
 libs/src/host/media/host_Gamepads.cpp	1	0	0
-libs/src/host/media/host_MediaApi.cpp	0	7	0
+libs/src/host/media/host_MediaApi.cpp	0	2	0
 libs/src/host/media/host_Sound.cpp	0	2	0
 libs/src/mem/mem_StandardAllocator.cpp	0	2	0
 libs/src/os/os_Fiber.cpp	0	3	0

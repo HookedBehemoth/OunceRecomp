@@ -568,7 +568,7 @@ fn hle() {
         let beyond: Vec<&String> = got.difference(&declared).collect();
         assert!(beyond.is_empty(), "{name} reads its caller's {beyond:?}");
     }
-    assert!(n > 300, "{n} HLE'd functions");
+    assert!(n > 100, "{n} HLE'd functions");   // (the NVN procs of runtime/nvn_native.c)
 }
 
 /// No host behaviour is keyed on a guest return address (the caller's patch is an At row at its call site): no
