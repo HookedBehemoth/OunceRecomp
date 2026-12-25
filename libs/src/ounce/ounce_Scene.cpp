@@ -85,14 +85,14 @@ void Scene::OnMessage() {
 }
 
 /// The resource system's work in a frame: the messages its loading threads took since the last present. In play they are quiet, but
-/// for one a frame of the first two, and a few of BaseProcCreateAndDelete's every 4 s. A map's load takes hundreds, and what it
+/// for one a frame of the first two, now and then two (at no frame of the game's own), and a few of BaseProcCreateAndDelete's every 4 s. A map's load takes hundreds, and what it
 /// asks for once the player is in play too (actors, models, effects): that is read from archives in memory, so no file read shows it
 int64_t Scene::TakeResourceMessages() {
     struct Loader {
         const char* pGroup;
         int64_t usual, last;
     };
-    static Loader s_Loaders[] = {{"Resource Control", 1, 0}, {"Resource Memory", 1, 0}, {"ARes Loading", 0, 0},
+    static Loader s_Loaders[] = {{"Resource Control", 2, 0}, {"Resource Memory", 2, 0}, {"ARes Loading", 0, 0},
                                  {"GeneralFormatAsync", 0, 0}, {"ParallelDecompThread", 0, 0}, {"BaseProcCreateAndDelete", 0, 0}};
     int64_t work = 0;
     const int count = m_GroupCount.load(std::memory_order_acquire);
