@@ -112,17 +112,22 @@ static int copy_saves(const char *from, const char *to) {
     return ok;
 }
 /* Saves live in the game folder's user/ when it has one (the builder makes it), so the folder holds the whole
-   game; else in the data folder's ounce/ (os_data_home: ~/.local/share/ounce, %LOCALAPPDATA%\ounce). --user still
+   game, one that can be written; else in the data folder's ounce/ (os_data_home: ~/.local/share/ounce, %LOCALAPPDATA%\ounce). --user still
    wins. Either folder holds every title's saves apart, in save/<program id>/ (nn::fs). */
 static const char *saves_dir(const char *beside) {
     static char dir[OS_PATH_MAX];
     char home[OS_PATH_MAX];
     if (os_data_home(home, sizeof home)) snprintf(dir, sizeof dir, "%s/ounce", home);
     else dir[0] = 0;
-    if (is_dir(beside)) {
-        char old[OS_PATH_MAX + 32], mine[OS_PATH_MAX + 32];
-        snprintf(old, sizeof old, "%s/save/%016llx", dir, (unsigned long long)hos_program_id);
-        snprintf(mine, sizeof mine, "%s/save/%016llx", beside, (unsigned long long)hos_program_id);
+    int hos_folder_takes_files(const char *folder);   /* (libs/src/fs/fs_Mount.cpp) */
+    const int beside_is_there = is_dir(beside);
+    char old[OS_PATH_MAX + 32], mine[OS_PATH_MAX + 32];
+    snprintf(old, sizeof old, "%s/save/%016llx", dir, (unsigned long long)hos_program_id);
+    snprintf(mine, sizeof mine, "%s/save/%016llx", beside, (unsigned long long)hos_program_id);
+    /* (with saves of the game in it, it stays the one, and nn::fs ends the program: elsewhere the game would find none) */
+    if (beside_is_there && !is_dir(mine) && !hos_folder_takes_files(beside)) {
+        hos_log("saves: %s cannot be written: the saves are in %s", beside, dir[0] ? dir : "no other place either");
+    } else if (beside_is_there) {
         if (dir[0] && is_dir(old) && !is_dir(mine)) hos_log("saves: in %s; an earlier build's are in %s (copy them over to continue them)", beside, dir);
         return beside;
     }
