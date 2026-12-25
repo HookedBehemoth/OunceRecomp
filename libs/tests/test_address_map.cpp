@@ -99,11 +99,28 @@ void TestAgainstList() {
     for (const vk::AddressRange& r : list) vk::ReleaseAddresses(r.gpu);
 }
 
+/// Pools in the memory of a larger one (files used in place): the innermost holds its bytes, the larger one all others
+void TestNested() {
+    constexpr uint64_t kCpu = 0x40000000;
+    const uint64_t whole = vk::ReserveAddresses(kCpu, 0x1000000);
+    uint64_t parts[40];
+    for (uint64_t i = 0; i < 40; ++i) parts[i] = vk::ReserveAddresses(kCpu + 0x1000 * (i + 1), 0x800);
+    for (uint64_t i = 0; i < 40; ++i) {
+        NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x7ff) == parts[i] + 0x7ff);
+        NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x800) == whole + 0x1000 * (i + 1) + 0x800);
+    }
+    NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0xffffff) == whole + 0xffffff && vk::GetGpuAddress(kCpu + 0x1000000) == 0);
+    vk::ReleaseAddresses(whole);
+    NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0xffffff) == 0 && vk::GetGpuAddress(kCpu + 0x1000) == parts[0]);
+    for (const uint64_t gpu : parts) vk::ReleaseAddresses(gpu);
+}
+
 }  // namespace
 
 int main() {
     TestMemory();
     TestVirtual();
     TestAgainstList();
+    TestNested();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

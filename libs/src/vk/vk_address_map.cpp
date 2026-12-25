@@ -23,6 +23,8 @@ host::ReaderWriterLock s_Lock;
 // (never destroyed: threads look addresses up until the process ends)
 std::vector<AddressRange>& s_ByGpu = *new std::vector<AddressRange>;
 std::vector<AddressRange>& s_ByCpu = *new std::vector<AddressRange>;
+/// For each of s_ByCpu, where the ranges up to it end at most: pools lie in other pools' memory
+std::vector<uint64_t>& s_Reach = *new std::vector<uint64_t>;
 uint64_t s_Next = kBase;
 /// Another number after each change: the threads' caches are of one
 std::atomic<uint32_t> s_Generation{1};
@@ -50,6 +52,16 @@ Iterator FirstByCpu(uint64_t cpu) {
 Iterator EntryByCpu(const AddressRange& range) {
     return std::find_if(FirstByCpu(range.cpu), s_ByCpu.end(), [&](const AddressRange& r) { return r.gpu == range.gpu; });
 }
+
+void UpdateReach(Iterator from) {
+    s_Reach.resize(s_ByCpu.size());
+    for (size_t i = static_cast<size_t>(from - s_ByCpu.begin()); i < s_ByCpu.size(); ++i) {
+        const uint64_t end = s_ByCpu[i].cpu + s_ByCpu[i].size;
+        s_Reach[i] = i != 0 ? std::max(s_Reach[i - 1], end) : end;
+    }
+}
+void InsertByCpu(const AddressRange& range) { UpdateReach(s_ByCpu.insert(FirstByCpu(range.cpu), range)); }
+void EraseByCpu(const AddressRange& range) { UpdateReach(s_ByCpu.erase(EntryByCpu(range))); }
 
 /// The first gap of the span between the ranges, once the addresses were all given (0: none)
 uint64_t FindGap(uint64_t span) {
@@ -115,7 +127,7 @@ uint64_t ReserveAddresses(uint64_t cpu, uint64_t size) {
         if (gpu != 0) {
             const AddressRange range{gpu, cpu, size, false};
             s_ByGpu.insert(FirstByGpu(gpu), range);
-            s_ByCpu.insert(FirstByCpu(cpu), range);
+            InsertByCpu(range);
             s_Generation.fetch_add(1, std::memory_order_release);
         }
     }
@@ -127,7 +139,7 @@ void ReleaseAddresses(uint64_t gpu) {
     host::ScopedWriteLock lock(s_Lock);
     const Iterator range = FirstByGpu(gpu);
     if (range == s_ByGpu.end() || range->gpu != gpu) return;
-    s_ByCpu.erase(EntryByCpu(*range));
+    EraseByCpu(*range);
     s_ByGpu.erase(range);
     s_Generation.fetch_add(1, std::memory_order_release);
 }
@@ -137,10 +149,10 @@ void RetargetAddresses(uint64_t gpu, uint64_t cpu) {
         host::ScopedWriteLock lock(s_Lock);
         const Iterator range = FirstByGpu(gpu);
         if (range != s_ByGpu.end() && range->gpu == gpu) {
-            s_ByCpu.erase(EntryByCpu(*range));
+            EraseByCpu(*range);
             range->cpu = cpu;
             range->isMapped = true;
-            s_ByCpu.insert(FirstByCpu(cpu), *range);
+            InsertByCpu(*range);
             s_Generation.fetch_add(1, std::memory_order_release);
             return;
         }
@@ -154,11 +166,9 @@ bool FindAddressRange(uint64_t cpu, AddressRange* pOut) {
     if (cpu < kLowestCpu) return false;
     host::ScopedReadLock lock(s_Lock);
     // (pools may lie in another one's memory: the ones that begin last are asked first)
-    int tries = 0;
-    for (Iterator range = FirstByCpu(cpu + 1); range != s_ByCpu.begin() && tries < 9; ++tries) {
-        --range;
-        if (!Holds(range->cpu, range->size, cpu)) continue;
-        *pOut = *range;
+    for (size_t i = static_cast<size_t>(FirstByCpu(cpu + 1) - s_ByCpu.begin()); i-- != 0 && s_Reach[i] > cpu;) {
+        if (!Holds(s_ByCpu[i].cpu, s_ByCpu[i].size, cpu)) continue;
+        *pOut = s_ByCpu[i];
         return true;
     }
     return false;
