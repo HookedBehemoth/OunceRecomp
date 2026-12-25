@@ -79,7 +79,7 @@ scenario = "kokiri_menu.txt"
 smoke_skip = 120
 smoke_last = 600
 smoke_window = 0
-set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # The Options screen (System page, then Options), idle, with the focus moved down twice and up once so the help line
 # changes (changing text renders). Its button rows set their text every frame (docs/direct/terrain-texels.md), so the
@@ -93,7 +93,7 @@ smoke_skip = 600
 smoke_last = 1800
 smoke_window = 0
 max_glyph_up = 0.5
-set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # Scenario tests (docs/testing.md "Drive a scene with a scenario"): a save with the Kokiri sword (sword_slash's
 # golden folder: user/, the save; overlay/, make_chisel_overlay.py --route load --slot 0 --banc KokiriForest_Child)
