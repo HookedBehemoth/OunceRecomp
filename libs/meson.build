@@ -39,7 +39,11 @@ nn_sources = files(
     'src/os/os_ReaderWriterLock.cpp',
     'src/os/os_Random.cpp',
     'src/os/os_Semaphore.cpp',
+    'src/libc/libc_String.cpp',
+    'src/oe/oe_Applet.cpp',
     'src/os/os_SyncApi.cpp',
+    'src/service/service_Offline.cpp',
+    'src/time/time_Clock.cpp',
     'src/os/os_Tick.cpp',
     'src/os/os_Thread.cpp',
     'src/os/os_TimerEvent.cpp',
@@ -48,6 +52,7 @@ nn_sources = files(
     'src/diag/diag_Log.cpp',
     'src/gs/gs_NativeSync.cpp',
     'src/gs/gs_VideoFences.cpp',
+    'src/account/account_User.cpp',
     'src/audio/audio_Device.cpp',
     'src/audio/audio_Effect.cpp',
     'src/audio/audio_Graph.cpp',
@@ -623,7 +628,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'system', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,

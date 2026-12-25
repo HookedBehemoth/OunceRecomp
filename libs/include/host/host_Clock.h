@@ -14,4 +14,12 @@ void SleepNs(int64_t ns);
 /// Gives the core to another ready thread, if there is one
 void Yield();
 
+/// The PC's time zone at a moment, in POSIX seconds
+struct Zone {
+    int32_t offset;   ///< seconds east of UTC
+    bool isSummerTime;
+    char name[8];   ///< "CET"; "" when the system has no short one
+};
+Zone GetZone(int64_t posixSeconds);
+
 }  // namespace host

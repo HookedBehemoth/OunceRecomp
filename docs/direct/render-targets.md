@@ -11,7 +11,7 @@ Four sizes decide every target:
 
 | Size | Meaning | Default |
 |---|---|---|
-| Output size `O` | the display size the host tells the game (`hos_output_size`, `runtime/nn_applet.c`) | 2560 x 1440 |
+| Output size `O` | the display size the host tells the game (`ounce::GetOutputSize`, `libs/src/ounce/ounce_Picture.cpp`) | 2560 x 1440 |
 | Frame size `F` | the picture the game composes: `O` times the game's graphics scale (0.8 in output mode 0, otherwise 1.0) | 2048 x 1152 |
 | Scene size `S` | the size the 3D renders at: 3/4 of `O`, times the graphics scale, times the 3D scale `s` | 1536 x 864 |
 | 3D scale `s` | the game's dynamic-resolution factor; fixed at 1.0 unless dynamic resolution is on | 1.0 |

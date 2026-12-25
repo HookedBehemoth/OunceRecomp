@@ -56,6 +56,14 @@ void SleepNs(int64_t ns) {
 
 void Yield() { SwitchToThread(); }
 
+Zone GetZone(int64_t posixSeconds) {
+    const __time64_t time = posixSeconds;
+    tm local{};
+    if (_localtime64_s(&local, &time) != 0) return {};
+    const bool isSummerTime = local.tm_isdst > 0;
+    return {.offset = static_cast<int32_t>(_mkgmtime64(&local) - time), .isSummerTime = isSummerTime, .name = {}};
+}
+
 }  // namespace host
 
 /// (os_crt_windows.h's clock_gettime, for the C that calls it)

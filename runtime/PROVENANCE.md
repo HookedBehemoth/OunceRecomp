@@ -9,7 +9,7 @@ Nintendo SDK at the `nn::` boundary: an `HLE(<mangled name>)` function stands in
 calls it. The rest of the SDK runs as lifted code.
 
 Taken from a64-kit, changed since: `hos.h`, `hos_main.c`, `libs/src/guest` (C++ now),
-`nn::os`, `nn::diag`, `nn::fs`, `nn::hid` and `nn::audio` (C++ now, in libs), `nn_libc.c`, `nn_applet.c`.
+`nn::os`, `nn::diag`, `nn::fs`, `nn::hid`, `nn::audio`, the applet, the services and the C library (C++ now, in libs).
 
 mkw-recomp's changes, kept here:
 

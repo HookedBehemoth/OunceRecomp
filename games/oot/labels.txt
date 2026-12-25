@@ -2422,10 +2422,10 @@
 82116610 roulibr_rouleau_rgbx1_608_512_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<608,512,37,25,27,12,15,8,13,4,1,4>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
 82117310 roulibr_rouleau_rgbx1_1440_2560_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<1440,2560,44,60,62,93,55,60,54,42,1,60>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
 82118640 cxx_call_terminate               # docs/lifter2-abi-census.md: __clang_call_terminate: __cxa_begin_catch then std::terminate, noreturn
-8214e9a0 net_npln_worker                  # runtime/nn_applet.c: OoT's npln worker (site 0x8214eac0 waits on the account AsyncContext)
+8214e9a0 net_npln_worker                  # nn::account::EnsureNetworkServiceAccountIdTokenCacheAsync (libs/include/nn/account/account_User.h): OoT's npln worker (site 0x8214eac0 waits on the account AsyncContext)
 823a6080 net_grpc_authority_table_arg     # docs/lifter-output.md, "Indirect calls and jumps": a gRPC pointer channel argument "grpc.target_authority_table" (x1 the pointer) with the vtable 0x84978ed8 (role)
 823a6140 net_grpc_authority_table_arg_cmp # docs/lifter-output.md, "Indirect calls and jumps": that vtable's compare (+0x10): three-way, by the function pointer at +0x10 (null: 0x823a62b0) by address, then +0x18: the one ordered compare of code addresses in main; it orders channel arguments, so host pointers change only that order
-8243f470 net_env_id_check                 # runtime/nn_applet.c: checks the nsd environment id for a "t-" prefix (site 0x8243f490)
+8243f470 net_env_id_check                 # nn::nsd::GetEnvironmentIdentifier (libs/include/nn/service/service_Offline.h): checks the nsd environment id for a "t-" prefix (site 0x8243f490)
 824c5560 sys_printf_char_out              # nx2/adr_entries.py: character-output callback of a printf-style formatter
 8262bb10 sys_nninit_startup               # tools/re/image.py exports (main): nninitStartup
 82678f80 camera_env_elink_update          # docs/graphics/vfx-sim.md "The Camera user": the camera's ELink driver: property name loop, searchAndEmit FieldEnvEffect (a0+0x20) / CloudSet (a0+0x40) / ...

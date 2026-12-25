@@ -1,6 +1,7 @@
 #include "host/host_Clock.h"
 
 #include <cerrno>
+#include <cstdio>
 #include <ctime>
 #include <sched.h>
 #include <sys/prctl.h>
@@ -33,5 +34,14 @@ void SleepNs(int64_t ns) {
 }
 
 void Yield() { sched_yield(); }
+
+Zone GetZone(int64_t posixSeconds) {
+    const time_t time = posixSeconds;
+    tm local{};
+    if (!localtime_r(&time, &local)) return {};
+    Zone zone{.offset = static_cast<int32_t>(local.tm_gmtoff), .isSummerTime = local.tm_isdst > 0, .name = {}};
+    if (local.tm_zone) std::snprintf(zone.name, sizeof(zone.name), "%s", local.tm_zone);
+    return zone;
+}
 
 }  // namespace host

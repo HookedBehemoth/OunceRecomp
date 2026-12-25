@@ -7,7 +7,4 @@ texwatch.c
 statecmp.c
 hos_main.c
 mods.c
-nn_answers.c
-nn_applet.c
-nn_libc.c
 nvn_native.c

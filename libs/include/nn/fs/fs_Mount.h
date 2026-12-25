@@ -1,13 +1,8 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/account/account_User.h"
 #include "nn/types.h"
-
-namespace nn::account {
-struct Uid {
-    u64 low, high;
-};
-}  // namespace nn::account
 
 /// The SDK's file system over folders of the PC's: a mount name stands for a folder. The results are the SDK's (module 2)
 namespace nn::fs {

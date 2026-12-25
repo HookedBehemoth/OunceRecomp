@@ -20,7 +20,7 @@
    - A movie's frame count above a 60 cap (issue 1742): the movie player counts its updates (f_83b7c710, +760 of the
      player), a cutscene places its narration, rumble and end by that count, and the movie itself follows the clock; the
      count grows by the frames' time instead (hos_movie_frames, frame_rate.c).
-   - Output size (runtime/nn_applet.c hos_output_size: the output_res setting, 2560 x 1440 as shipped): nnMain
+   - Output size (libs/src/ounce/ounce_Picture.cpp hos_output_size: the output_res setting, 2560 x 1440 as shipped): nnMain
      (f_81222ce0) puts the display size in the framework's create arg (the window textures); gsys::
      DisplaySettings::Initialize takes it in place of the docked 2560 x 1440 of the display's configuration; f_80ea2f30
      takes the 3D's largest size, ResolutionParam's BaseResolution (or 1920 x 1080 as constants), 3/4 of 2560 x 1440, above

@@ -1,4 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -87,29 +87,5 @@ fn tex_builder_guard() {
         .replace("@SWIZZLE@", block(&s, "NV(nvnTextureBuilderSetSwizzle)"));
     let t = Tmp::new("nvn-tex-builder");
     let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-fno-strict-aliasing"], &[]);
-    run(&mut clean(&exe));
-}
-
-/// The render-target pool's size (nn_applet.c hos_rt_pool_size): a 512 MiB floor (the 305 MiB default crashed in
-/// Castle Town's guard house), growth for 4K and ultrawide pictures up to 3840 x 2160 of room, the game's own larger
-/// size, and rt_pool_mb overrides, below the floor too. 12 cases.
-#[test]
-fn rt_pool_minimum() {
-    let body = block(&read("runtime/nn_applet.c"), "uint64_t hos_rt_pool_size(uint64_t game)").to_string();
-    let t = Tmp::new("rt-pool-minimum");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("rt_pool_minimum_test.c").replace("@BODY@", &body), &["-std=c11", "-O2"], &[]);
-    run(&mut clean(&exe));
-}
-
-/// The memcpy, memmove and memset replacements (nn_libc.c's PATCH_FUNC_SYM, with patch.h as it is) copy/move/set
-/// native host pointers directly with zero range validation.
-#[test]
-fn guest_copies() {
-    let t = Tmp::new("guest-copies");
-    t.write("hos.h", &fixture("guest_copies_hos.h"));
-    // (beside the stand-in hos.h: an include in quotes looks in the including file's folder first)
-    t.write("nn_libc.c", &read("runtime/nn_libc.c"));
-    let dir = format!("-I{}", t.path().display());
-    let exe = build(&t, &cc(), "fixture.c", &fixture("guest_copies_test.c"), &["-std=gnu11", "-Wall", "-Wextra", &dir, &inc("runtime")], &[]);
     run(&mut clean(&exe));
 }
