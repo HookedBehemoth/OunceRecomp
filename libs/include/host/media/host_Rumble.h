@@ -36,7 +36,7 @@ SwitchPad ToSwitchPad(int sdlType);
 
 /// The game's amplitudes as a Switch controller is to play them. OoT scales its rumble files by small gains (romfs
 /// RSDB/RumbleCall: 0.015 to 0.5), so what it asks for is mostly 0.02 to 0.1, which hardly moves a Pro Controller's actuators.
-/// Each band goes through the motors' curve (nn_hid.c's rumble_motor, from Eden's SDL driver): (a + a^0.35) / 2, which keeps
+/// Each band goes through the motors' curve (hid_VibrationMotors.h's GetMotorStrength, from Eden's SDL driver): (a + a^0.35) / 2, which keeps
 /// 0, 1 and the order of the strengths. What is below the encoding's smallest step stays silent; frequencies are kept
 Vibration ToFelt(const Vibration& vibration);
 /// Both sides as one, for a single Joy-Con: each band at the stronger side's amplitude and frequency. The game always sees a

@@ -1,6 +1,6 @@
 /* (patch) Native mouse look (mouse_camera=native, off by default):
    the captured mouse turns the player camera's own yaw and pitch, in degrees, with no dead zone, no response curve, no
-   smoothing and no top speed, in place of the mouse as the right stick (nn_hid.c's mouse_stick).
+   smoothing and no top speed, in place of the mouse as the right stick (ounce_MouseStick.h).
 
    Where the angles are: the player camera's update, f_80644c80 (a virtual method, the camera in x0), calls
    hos_mouse_camera first (the lifter's At probe after its first instruction, PATCH_AT declarations, runtime/patch.h), on the game's thread,
@@ -32,7 +32,7 @@
 
 int hos_mouse_take(int32_t *dx, int32_t *dy);                                   /* libs/src/host/media/host_MediaApi.cpp */
 void hos_mouse_give_back(int32_t dx, int32_t dy);                               /* libs/src/host/media/host_MediaApi.cpp */
-int hos_input_mouse_camera(int32_t *dx, int32_t *dy);                           /* runtime/nn_hid.c: recorded, replayed */
+int hos_input_mouse_camera(int32_t *dx, int32_t *dy);                           /* ounce_PlayerInput.cpp: recorded, replayed */
 extern double hos_mouse_sens;
 
 /* the player camera, the fields used here (may_alias: the lifted code reaches them through other types, and the host's C
@@ -111,7 +111,7 @@ PATCH_AT(0x80644c80, word(0xd503237f), after, none, hos_mouse_camera, as(x0, cam
         hos_log("mouse native: %lld moves applied; pitch %.2f yaw %.2f", applied, p, y);
 }
 
-/* With each read of the controller (nn_hid.c, the game's threads): 0 if the mouse is not captured, 1 if the camera takes
+/* With each read of the controller (ounce_PlayerInput.cpp, the game's threads): 0 if the mouse is not captured, 1 if the camera takes
    its motion (hos_mouse_camera), -1 if no player camera runs now (the right stick takes it) */
 int game_mouse_camera(void) {
     static int said;

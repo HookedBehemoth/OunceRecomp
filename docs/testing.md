@@ -330,7 +330,7 @@ To measure many scenes at once, with the CPU and GPU time split by part and by p
 
 To record, run `ounce run oot --record <name>`. The recording is in `~/.local/share/ounce/<game>/rec/<name>/`: `user/`
 holds a copy of the save folder's `save/`, `temp/` and `cache/` as the game started, and `input.rec` everything the
-game was given that a player decides (format 3, runtime/nn_hid.c):
+game was given that a player decides (format 3, libs/src/ounce/ounce_InputRecording.h):
 
 - the settings of the session (the options file's and `--set`'s, but a run's own such as `shots` or `input.*`) and
   the window's size, in its first line; the window's resizes;

@@ -219,7 +219,7 @@ static int game_main(int argc, char **argv) {
     if (!hos_user_dir) hos_user_dir = "user";
     os_mkdir(hos_user_dir);
     {   /* input.record=<dir>: the save folder as the game starts with it, to <dir>/user (a replay starts from it;
-           nn_hid.c writes <dir>/input.rec) */
+           ounce_InputRecording.cpp writes <dir>/input.rec) */
         const char *rec = setting_str(SET_INPUT_RECORD);
         if (rec && *rec) {
             char dir[OS_PATH_MAX], user[OS_PATH_MAX];
@@ -270,7 +270,7 @@ static int game_main(int argc, char **argv) {
         } else {
             ww = 1920, wh = 1080;   /* (the headless image's) */
         }
-        extern int hos_boot_window_w, hos_boot_window_h;   /* (nn_hid.c: an input recording's window_size) */
+        extern int hos_boot_window_w, hos_boot_window_h;   /* (ounce_InputRecording.cpp: an input recording's window_size) */
         hos_boot_window_w = ww, hos_boot_window_h = wh;
         float want = e ? (float)setting_float(SET_ASPECT) : (float)ww / (float)wh;
         hos_native_scene = setting_bool(SET_SCENE_NATIVE);

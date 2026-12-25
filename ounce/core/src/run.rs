@@ -372,7 +372,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
 }
 
 /// A setting a run gives itself (its folder, its screenshots, its input), which a replay or `--like` leaves to the run
-/// it makes (runtime/nn_hid.c rec_setting_kept)
+/// it makes (ounce_InputRecording.cpp, IsKept)
 fn own_setting(key: &str) -> bool {
     key.starts_with("input.")
         || ["shots", "shot_every", "shots_from", "headless", "audio", "present_trace", "bench", "debug.dump", "debug.dumpdir",
@@ -380,7 +380,7 @@ fn own_setting(key: &str) -> bool {
             .contains(&key)
 }
 
-/// The settings an input recording names (runtime/nn_hid.c): its first line's `key=value` words (format 3 and 2), or
+/// The settings an input recording names (ounce_InputRecording.h): its first line's `key=value` words (format 3 and 2), or
 /// the HOS_ names of format 1; with format 3 its window's resizes ("r <present> <w> <h>") as debug.resize. Notes for
 /// the user beside them. A format newer than this build's is an error.
 fn record_settings(text: &str) -> Result<(Vec<(String, String)>, Vec<String>), String> {

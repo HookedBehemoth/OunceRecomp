@@ -202,9 +202,9 @@ void game_frame_timing(int64_t now) {
         }
     }
     /* (a benchmark: a frame is a 60th of a second of game time, at any cap. An input recording or its replay
-       (input.fixed_step, runtime/nn_hid.c): a fixed 1/<rate> s, the cap's, through the engine's rate up to 60 and the
+       (input.fixed_step, ounce_PlayerInput.cpp): a fixed 1/<rate> s, the cap's, through the engine's rate up to 60 and the
        frames' time above) */
-    int hos_input_fixed_step(void);   /* (runtime/nn_hid.c) */
+    int hos_input_fixed_step(void);   /* (ounce_PlayerInput.cpp) */
     const int fixed = hos_bench_on() ? 60 : hos_input_fixed_step();
     if (fixed) {
         uint32_t bits = 0;

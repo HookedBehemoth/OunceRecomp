@@ -181,6 +181,7 @@ libs/include/nn/gfx/gfx_Shader.h	16	0	10
 libs/include/nn/gfx/gfx_State.h	0	2	4
 libs/include/nn/gfx/gfx_StateInfo.h	0	0	4
 libs/include/nn/gfx/gfx_Texture.h	0	3	2
+libs/include/nn/hid/hid_Vibration.h	1	0	0
 libs/include/nn/image/image_JpegDecoder.h	0	4	0
 libs/include/nn/mem/mem_StandardAllocator.h	0	2	0
 libs/include/nn/os/os_Fiber.h	0	3	0

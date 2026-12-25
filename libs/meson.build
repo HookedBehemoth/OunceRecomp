@@ -48,6 +48,9 @@ nn_sources = files(
     'src/diag/diag_Log.cpp',
     'src/gs/gs_NativeSync.cpp',
     'src/gs/gs_VideoFences.cpp',
+    'src/hid/hid_Npad.cpp',
+    'src/hid/hid_SixAxisSensor.cpp',
+    'src/hid/hid_Vibration.cpp',
     'src/syncpt/syncpt_SyncPoint.cpp',
     'src/fs/fs_Directory.cpp',
     'src/fs/fs_File.cpp',
@@ -553,6 +556,7 @@ ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-
 
 ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_CallStatistics.cpp',
+    'src/ounce/ounce_Controls.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
     'src/ounce/ounce_FramePacer.cpp',
@@ -560,12 +564,16 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
+    'src/ounce/ounce_InputRecording.cpp',
+    'src/ounce/ounce_InputScript.cpp',
     'src/ounce/ounce_Log.cpp',
     'src/ounce/ounce_MemoryReport.cpp',
+    'src/ounce/ounce_MouseStick.cpp',
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
+    'src/ounce/ounce_PlayerInput.cpp',
     'src/ounce/ounce_Presents.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_Settings.cpp',
@@ -605,7 +613,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'hid', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,

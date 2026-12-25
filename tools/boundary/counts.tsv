@@ -8,6 +8,7 @@ answer	codec	5
 answer	diag	1
 answer	fs	1
 answer	gs	3
+answer	hid	24
 answer	os	6
 answer	syncpt	3
 answer	vi	7
@@ -85,6 +86,7 @@ sdk	diag	3
 sdk	fs	26
 sdk	gs	2
 sdk	guest	4
+sdk	hid	20
 sdk	nv	1
 sdk	os	169
 sdk	syncpt	11

@@ -19,7 +19,7 @@ static int answer(setting_id id, int64_t *v) {   /* (mouse_invert_y, mouse_camer
 }
 int hos_mouse_take(int32_t *dx, int32_t *dy) { *dx = move_x, *dy = move_y; move_x = move_y = 0; return captured; }
 void hos_mouse_give_back(int32_t dx, int32_t dy) { move_x += dx, move_y += dy; }
-/* (runtime/nn_hid.c: the mouse's motion, recorded or replayed; neither here) */
+/* (ounce_PlayerInput.cpp: the mouse's motion, recorded or replayed; neither here) */
 int hos_input_mouse_camera(int32_t *dx, int32_t *dy) { return hos_mouse_take(dx, dy); }
 int game_mouse_camera(void);
 void hos_mouse_camera(uint64_t camera);

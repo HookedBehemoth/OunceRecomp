@@ -1,7 +1,7 @@
 /* (patch) The button prompts of the controller in use: the game's button-icon font (Font2/Scalable/External.*.bfotf,
    every icon in a text: dialogue, the control hints, menus) served from prompts/<face>/External.bfotf in the game folder,
    which tools/prompts/prompt_assets.py draws per controller face at build time, with each Switch button's icon pointed at the icon of
-   the pad input bound to it (runtime/nn_hid.c's controls, the menu's Layout preset and Controls page). So the icons say which
+   the pad input bound to it (ounce_Controls.h, the menu's Layout preset and Controls page). So the icons say which
    button to press on this pad, custom controls too.
 
    The face: the button_prompts setting: 0 Auto, from the first controller's name
@@ -20,7 +20,7 @@
 #include "os.h"
 #include "vk_api.h"   /* (HOS_SW_*, HOS_PAD_*, HOS_BIND_PAD) */
 
-int hos_binding(int set, int button, int slot);   /* nn_hid.c */
+int hos_binding(int set, int button, int slot);   /* ounce_Controls.cpp */
 int hos_mods_has(const char *prefix, const char *suffix);   /* mods.c */
 
 #define FONT_PATH "font2/scalable/external.nin_ounce_nvn2.bfotf.zs"   /* (as hos_mods_romfs's keys: lower case) */
