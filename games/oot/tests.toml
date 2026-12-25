@@ -18,11 +18,8 @@ default = ["kokiri", "kokiri_outdoor"]
 # smoke_last and smoke_window count presents from the first present after Link is in play (shots_from=in_play), not from
 # the run's first, for a scene that moves from its load's end on; anchor = "scenario": they count from the first present
 # after the scenario's anchor command (shots_from=scenario), for a scenario's last stand after loads of varying length
-# cells_bad: this many of a shot's 144 cells off are a failure (8 when not given). Over Hyrule Field fog effects drift, the
-# clouds' shadows and the wind move, and where they are at a shot follows how long the field took to stream in: runs of
-# one build are up to 31 cells apart (holding the volume fog's noise still does not bring them closer), so
-# hyrule_field and hyrule_field_reenter only fail on a picture that is wrong as a whole, and hyrule_field_still compares
-# the field closely
+# cells_bad: this many of a shot's 144 cells off are a failure (8 when not given); hyrule_field_still, whose world stands
+# still, allows none
 
 # Link's house (indoors). Navi flies one of a few paths from the load's end on (about her place by Link's head, or off
 # round the room from about 90 or 840 presents after it), each at the same present after Link is in play in every run
@@ -157,7 +154,7 @@ smoke_last = 240
 smoke_window = 240
 scenario = "kakariko_day_night.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # Link dropped into shallow water, then running through it: the splashes (RctFld_WaterSplash_*) drawn
 [tests.water_splash]
@@ -177,7 +174,6 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # the scenario's anchor, once the scene is settled and the clock set to noon again. alone: the field's view needs about
 # as much VRAM as the market's
 [tests.hyrule_field]
-cells_bad = 30
 alone = true
 max_presents = 9600
 anchor = "scenario"
@@ -229,7 +225,6 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # loaded PC's field still streaming after its three loads (9 to 11 cells off), so they count from the scenario's anchor,
 # once the scene is settled and the clock set to noon again, as hyrule_field's. alone, as hyrule_field
 [tests.hyrule_field_reenter]
-cells_bad = 30
 alone = true
 max_presents = 16800
 anchor = "scenario"
@@ -243,7 +238,6 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # Terrain tiles taken back after their release, and tiles moved by their heap's compaction, each with the normal maps the
 # GPU drew: the pictures are hyrule_field's spot after a way out and back
 [tests.hyrule_field_return]
-cells_bad = 30
 alone = true
 max_presents = 14400
 anchor = "scenario"
@@ -252,10 +246,9 @@ smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field_return.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 [tests.hyrule_field_tiles_moved]
-cells_bad = 30
 alone = true
 max_presents = 14400
 anchor = "scenario"
@@ -264,7 +257,7 @@ smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field_tiles_moved.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
 # that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
