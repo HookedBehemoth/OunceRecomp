@@ -182,7 +182,7 @@ struct SystemConstants {
 static_assert(NN_OFFSETOF(SystemConstants, size) == 0x38);
 static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
 /// The engine's system constants
-__attribute__((weak)) extern SystemConstants* const s_pSystemConstants;
+__attribute__((weak)) extern SystemConstants* s_pSystemConstants;
 
 /// What a barrier waits for
 struct BarrierStages {

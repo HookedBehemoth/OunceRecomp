@@ -64,6 +64,7 @@ enum class DriverFlag : u16 {
     HeadWaitEvent = 1u << 5,
     HeadInitPools = 1u << 6,
     HeadInitScratch = 1u << 7,
+    Made = 0x77,                 // (as the queues are made: the bits above but AlwaysSetOverlap and HeadInitScratch, and bit 1)
     HeadAny = HeadWaitEvent | HeadInitPools | HeadInitScratch,
 };
 NN_UTIL_ENUM_FLAGS(DriverFlag)
@@ -127,7 +128,8 @@ struct DriverQueues {
     u8 submitBank = 0;                             // +0x281
     u8 reserved282[6] = {};
     nn::os::MutexType submitMutex;                 // +0x288
-    u8 reserved2a8[8] = {};
+    u32 reserved2a8 = 0;                           // (cleared with each reset; no reader known)
+    u8 reserved2ac[4] = {};
     s32 syncEventCount = 0;                        // +0x2b0
     u8 reserved2b4[4] = {};
     SyncEvent* pSyncEvents = nullptr;              // +0x2b8
@@ -142,7 +144,9 @@ struct DriverQueues {
     GUEST_REPLACE(gfx_device_queues_events_init) void Initialize(const QueueMemorySettings& settings, sead::Heap* pHeap,
                                                                  sead::Heap* pTimestampHeap);
     /// The frame's lists by turns, the counts cleared (driver_queues_reset)
-    GUEST_CALL(driver_queues_reset) void Reset(bool resetDLBuffer);
+    void Reset(bool resetDLBuffer);
+    /// Made in their memory: no queue yet
+    void Construct();
     /// The destructor's body (driver_queues_destruct): its table; each queue made given back with its lock; each
     /// queue's two lists' arrays freed; the sync events freed;
     /// the DL buffer and the time stamps deleted; the events' memory block ended and the submit lock finalized

@@ -2,8 +2,12 @@
 // agl's systems made at boot (dta_create, from the system task's prepare): each singleton made on its heap, then set up
 // from agl's set-up arguments
 
+#include "agl/agl_Draw.h"
+#include "agl/agl_DrawContext.h"
+#include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_GraphicsSettings.h"
 #include "engine/engine_Boundary.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "sead/sead_SafeString.h"
 
@@ -24,6 +28,7 @@ struct FrameCounter;
 struct PrimitiveShapeMeshes;
 struct PrimitiveShapeVertexArrays;
 struct RenderManager;
+struct ScratchHeap;
 struct SystemPrograms;
 struct UniformRing;
 
@@ -52,22 +57,26 @@ struct InitArg {
     u32 queryPoolCounts[4];            // +0x06c: the occlusion queries' pool (agl_dynamic_block_alloc_c's)
     u8 reserved07c[4];
     u64 minPoolSize;                   // +0x080: the GPU heap's least pool (MemoryPoolHeapMgr::minPoolSize)
-    u8 reserved088[8];
+    u32 reserved088;                   // (0x10)
+    u32 reserved08c;                   // (0x80)
     SetupStringBuffer drawFilter;      // +0x090: the draw filter's text ("Filter = designer")
-    u8 reserved0a0[0x1a1 - 0xa0];      // (+0x09c: the text's 0x100 bytes)
+    u8 reserved0a0[0x19c - 0xa0];      // (+0x09c: the text's 0x100 bytes)
+    u8 reserved19c[4];
+    u8 reserved1a0;                    // (1)
     u8 hostPcEnabled;                  // +0x1a1: the host PC link's argument
     u8 fromSystemTask;                 // +0x1a2: 1 when the system task fills them (0 by default; the set-up reads it not)
     u8 reserved1a3[5];
     RenderManagerArg renderManager;    // +0x1a8
 
     /// The defaults (agl_init_arg_construct)
-    GUEST_CALL(agl_init_arg_construct) void Construct();
+    void Construct();
 };
 static_assert(NN_OFFSETOF(InitArg, textureCount) == 0x028);
 static_assert(NN_OFFSETOF(InitArg, uniformRingSize) == 0x050);
 static_assert(NN_OFFSETOF(InitArg, queryPoolCounts) == 0x06c);
 static_assert(NN_OFFSETOF(InitArg, minPoolSize) == 0x080);
 static_assert(NN_OFFSETOF(InitArg, drawFilter) == 0x090);
+static_assert(NN_OFFSETOF(InitArg, reserved0a0) == 0x0a0);
 static_assert(NN_OFFSETOF(InitArg, hostPcEnabled) == 0x1a1);
 static_assert(NN_OFFSETOF(InitArg, fromSystemTask) == 0x1a2);
 static_assert(NN_OFFSETOF(InitArg, renderManager) == 0x1a8);
@@ -84,22 +93,18 @@ namespace detail {
 
 struct MemoryPoolHeapMgr;
 
-/// agl::detail::PrivateResource (agl's work heap and its frame heaps; s_pScratchHeap's object)
-struct PrivateResource {
-    /// Its heaps from the heap, and the mouse cursor's texture when withCursor (agl_private_resource_init)
-    GUEST_CALL(agl_private_resource_init) void Initialize(sead::Heap* pHeap, sead::Heap* pDebugHeap, u64 workHeapSize,
-                                                          u64 privateHeapSize, u64 frameHeapSize, bool withCursor);
-};
-
 /// The draw filter (its text: "Filter = designer"; the name a guess)
 struct DrawFilter {
-    /// Its text from the buffer (agl_draw_filter_init)
-    GUEST_CALL(agl_draw_filter_init) void Initialize(sead::Heap* pHeap, const SetupStringBuffer* pText);
+    /// Its text: a comma and the buffer's text, or nothing for an empty one (agl_draw_filter_init)
+    void Initialize(const SetupStringBuffer& newText);
 
     const void* pVtable = nullptr;          // +0x00: the image's
     sead::FixedSafeString<0x100> text;      // +0x08
+    nn::os::MutexType mutex;                // +0x118
 };
 static_assert(NN_OFFSETOF(DrawFilter, text) == 0x8);
+static_assert(NN_OFFSETOF(DrawFilter, mutex) == 0x118);
+static_assert(sizeof(DrawFilter) == 0x138);
 /// The instance (agl_draw_filter_create makes it)
 __attribute__((weak)) extern DrawFilter* s_pDrawFilter;
 
@@ -127,18 +132,44 @@ struct TextureAllocatorArg {
 };
 static_assert(sizeof(TextureAllocatorArg) == 0x38);
 
-/// agl_dynamic_block_alloc_b's object (the name a guess)
+/// agl::utl::DynamicShaderStorageBlockAllocator: the uniform ring's like for storage blocks
 struct DynamicBlockAllocator {
-    GUEST_CALL(agl_dynamic_block_alloc_b) void Initialize(const BlockAllocatorArg& arg);
+    const void* pVirtuals;       // +0x00: the image's
+    GPUMemBlockBase memory;      // +0x08
+    u32 blockCount;              // +0x48
+    u8 reserved4c[4];
+    ShaderStorageBlock* pBlocks; // +0x50 (their table of virtual functions is the game's)
+    u64 reserved58[3];
+    u64 reserved70[2];
+    u8 reserved80;
+
+    /// Its blocks' objects and its memory from the heap (agl_dynamic_block_alloc_b)
+    void Initialize(const BlockAllocatorArg& arg);
 };
+static_assert(sizeof(DynamicBlockAllocator) == 0x88);
+/// The instance
+__attribute__((weak)) extern DynamicBlockAllocator* s_pDynamicBlockAllocator;
 
 /// What a debug build has only (made on the debug heap; the name a guess)
-struct DebugResource {};
-
-/// agl::PrimitiveVertex (the primitives' vertex buffer)
-struct PrimitiveVertex {
-    GUEST_CALL(agl_primitive_vertex_init) void Initialize(sead::Heap* pHeap);
+struct DebugResource {
+    u64 reserved00;   // (left as it was)
 };
+__attribute__((weak)) extern DebugResource* s_pDebugResource;
+
+/// agl::PrimitiveVertex: three vertex buffers of one Rgba32f vertex: (1, 1, 1, 1), (0, 0, 0, 1) and zero
+struct PrimitiveVertex {
+    static constexpr s32 Count = 3;
+
+    /// The vertices' memory from the heap and the buffers over it (agl_primitive_vertex_init)
+    void Initialize(sead::Heap* pHeap);
+
+    const void* pVirtuals;             // +0x000: the image's
+    VertexBuffer buffers[Count];       // +0x008
+    GPUMemBlockBase memories[Count];   // +0x380
+};
+static_assert(NN_OFFSETOF(PrimitiveVertex, memories) == 0x380);
+static_assert(sizeof(PrimitiveVertex) == 0x440);
+__attribute__((weak)) extern PrimitiveVertex* s_pPrimitiveVertex;
 
 /// The host PC link's argument
 struct HostPcArg {
@@ -147,42 +178,55 @@ struct HostPcArg {
 
 /// The host PC link ("agl_hostpc")
 struct HostPc {
-    GUEST_CALL(agl_hostpc_init) void Initialize(const HostPcArg* pArg, sead::Heap* pDebugHeap);
+    /// Its flag from the argument; without a debug heap nothing more (agl_hostpc_init)
+    void Initialize(const HostPcArg& arg, sead::Heap* pDebugHeap);
+
+    const void* pVirtuals;                      // +0x00: the image's
+    void* pReserved08;                          // (made on the debug heap)
+    s32 reserved10;
+    u8 reserved14[4];
+    void* pReserved18;                          // (made on the debug heap)
+    nn::os::MutexType mutex;                    // +0x20
+    u32 flags;                                  // +0x40: bit 0 the argument's
+    u8 reserved44[4];
+    sead::FixedSafeString<0x100> command;       // +0x48: "%AGL_ROOT%/tools/bat/perforce_save.bat"
 };
+static_assert(NN_OFFSETOF(HostPc, command) == 0x48);
+static_assert(sizeof(HostPc) == 0x158);
+__attribute__((weak)) extern HostPc* s_pHostPc;
 
 // ---- The singletons' making (sead's createInstance: the instance, made on the heap when there is none)
 
-GUEST_CALL(agl_memory_pool_heap_mgr_create) MemoryPoolHeapMgr* CreateMemoryPoolHeapMgr(sead::Heap* pHeap);
-GUEST_CALL(agl_graphics_settings_create) GraphicsSettings* CreateGraphicsSettings(sead::Heap* pHeap);
-GUEST_CALL(agl_render_manager_create) RenderManager* CreateRenderManager(sead::Heap* pHeap);
-GUEST_CALL(agl_private_resource_create) PrivateResource* CreatePrivateResource(sead::Heap* pHeap);
-GUEST_CALL(agl_frame_counter_create) FrameCounter* CreateFrameCounter(sead::Heap* pHeap);
-GUEST_CALL(agl_draw_filter_create) DrawFilter* CreateDrawFilter(sead::Heap* pHeap);
+MemoryPoolHeapMgr* CreateMemoryPoolHeapMgr(sead::Heap* pHeap);
+GraphicsSettings* CreateGraphicsSettings(sead::Heap* pHeap);
+RenderManager* CreateRenderManager(sead::Heap* pHeap);
+ScratchHeap* CreateScratchHeap(sead::Heap* pHeap);   // (agl::detail::PrivateResource, the engine's name)
+FrameCounter* CreateFrameCounter(sead::Heap* pHeap);
+DrawFilter* CreateDrawFilter(sead::Heap* pHeap);
 GUEST_CALL(agl_programs_create) SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap);
 GUEST_CALL(dta_instance_create) DynamicTextureAllocator* CreateDynamicTextureAllocator(sead::Heap* pHeap);
-GUEST_CALL(agl_system_constants_create) DynamicUniformBlock* CreateSystemConstants(sead::Heap* pHeap);
-GUEST_CALL(agl_uniform_ring_create) UniformRing* CreateUniformRing(sead::Heap* pHeap);
-GUEST_CALL(agl_dynamic_block_create) DynamicBlockAllocator* CreateDynamicBlockAllocator(sead::Heap* pHeap);
-GUEST_CALL(gsys_query_pool_create) gsys::QueryPool* CreateQueryPool(sead::Heap* pHeap);
-GUEST_CALL(agl_debug_resource_create) DebugResource* CreateDebugResource(sead::Heap* pHeap);
-GUEST_CALL(agl_system_textures_create) gsys::SystemTextures* CreateSystemTextures(sead::Heap* pHeap);
-GUEST_CALL(agl_primitive_meshes_create) PrimitiveShapeMeshes* CreatePrimitiveMeshes(sead::Heap* pHeap);
-GUEST_CALL(agl_primitive_vertex_arrays_create) PrimitiveShapeVertexArrays* CreatePrimitiveVertexArrays(sead::Heap* pHeap);
-GUEST_CALL(agl_primitive_vertex_create) PrimitiveVertex* CreatePrimitiveVertex(sead::Heap* pHeap);
-GUEST_CALL(agl_hostpc_create) HostPc* CreateHostPc(sead::Heap* pHeap);
+DynamicUniformBlock* CreateSystemConstants(sead::Heap* pHeap);
+UniformRing* CreateUniformRing(sead::Heap* pHeap);
+DynamicBlockAllocator* CreateDynamicBlockAllocator(sead::Heap* pHeap);
+gsys::QueryPool* CreateQueryPool(sead::Heap* pHeap);
+DebugResource* CreateDebugResource(sead::Heap* pHeap);
+gsys::SystemTextures* CreateSystemTextures(sead::Heap* pHeap);
+PrimitiveShapeMeshes* CreatePrimitiveMeshes(sead::Heap* pHeap);
+PrimitiveShapeVertexArrays* CreatePrimitiveVertexArrays(sead::Heap* pHeap);
+PrimitiveVertex* CreatePrimitiveVertex(sead::Heap* pHeap);
+HostPc* CreateHostPc(sead::Heap* pHeap);
 
 // ---- Their set-up
 
-/// The GPU heap's pools' owner set up: its lock's memory from the heap (agl_memory_pool_heap_mgr_init)
-GUEST_CALL(agl_memory_pool_heap_mgr_init) void InitializeMemoryPoolHeapMgr(MemoryPoolHeapMgr* pMgr, sead::Heap* pHeap,
-                                                                            sead::Heap* pDebugHeap);
+/// The GPU heap's pools' owner's room for its groups from the heap (agl_memory_pool_heap_mgr_init)
+void InitializeMemoryPoolHeapMgr(MemoryPoolHeapMgr* pMgr, sead::Heap* pHeap);
 /// DTA::initialize
 GUEST_CALL(dta_initialize) void InitializeDynamicTextureAllocator(DynamicTextureAllocator* pAllocator,
                                                                   const TextureAllocatorArg& arg);
 /// The uniform ring's block and its blocks' objects (agl_dynamic_uniform_block_init)
-GUEST_CALL(agl_dynamic_uniform_block_init) void InitializeUniformRing(UniformRing* pRing, const BlockAllocatorArg& arg);
+void InitializeUniformRing(UniformRing* pRing, const BlockAllocatorArg& arg);
 /// The occlusion queries' pool's slots and memory (agl_dynamic_block_alloc_c)
-GUEST_CALL(agl_dynamic_block_alloc_c) void InitializeQueryPool(gsys::QueryPool* pPool, const QueryPoolArg& arg);
+void InitializeQueryPool(gsys::QueryPool* pPool, const QueryPoolArg& arg);
 /// The primitive textures, one fill value each (agl_primitive_texture)
 GUEST_CALL(agl_primitive_texture) void InitializePrimitiveTextures(gsys::SystemTextures* pTextures, sead::Heap* pHeap);
 /// The primitive shapes' vertices and indices written to memory of the heap, and the buffers over them

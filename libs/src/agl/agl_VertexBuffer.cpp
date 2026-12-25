@@ -39,6 +39,50 @@ void VertexBuffer::ReleaseBuffer() {
     size = 0;
 }
 
+void VertexBuffer::Construct() {
+    pVirtuals = engine::pVertexBufferVirtuals;
+    for (Element& element : elements) {
+        element.format = 1;
+        element.offset = 0;
+        element.enabled = 0;
+        element.instanced = 0;
+    }
+    memory.offset = 0;
+    memory.poolSerial = 0;
+    memory.pPool = nullptr;
+    memory.pBlock = nullptr;
+    stride = 0;
+    vertexCount = 0;
+    size = 0;
+}
+
+void VertexArray::Construct() {
+    constexpr s8 kNone = -1;
+    pVirtuals = engine::pVertexArrayVirtuals;
+    for (Attribute& attribute : attributes) {
+        attribute.pBuffer = nullptr;
+        attribute.element = kNone;
+        attribute.stream = kNone;
+    }
+    bufferCount = 0;
+    ppBuffers = nullptr;
+    flags = Flag::None;
+}
+
+void IndexStream::Construct() {
+    constexpr u32 kUint16 = 1;
+    constexpr u32 kTriangles = 4;
+    pVirtuals = engine::pIndexStreamVirtuals;
+    indexType = kUint16;
+    primitive = kTriangles;
+    memory.offset = 0;
+    memory.poolSerial = 0;
+    memory.pPool = nullptr;
+    memory.pBlock = nullptr;
+    indexCount = 0;
+    indexSize = 0;
+}
+
 void VertexBuffer::Destruct() {
     pVirtuals = engine::pVertexBufferVirtuals;
     if (memory.pPool == nullptr) return;

@@ -508,6 +508,67 @@ IMAGE_DATA(0x84e9f3b0, uint64_t, g_source_paged_heap_class_guard);   /* its guar
 IMAGE_DATA(0x84e9f4b0, uint64_t, g_source_heap_class);           /* the class a source's cache clear casts its heap to (GOT slot 0x84cb49e0) */
 IMAGE_DATA(0x84e9f4b8, uint64_t, g_source_heap_class_guard);     /* its guard (GOT slot 0x84cb49e8) */
 IMAGE_DATA(0x84c178b8, const uint8_t[], g_source_heap_class_virtuals);  /* its table, + 0x10 (GOT slot 0x84cb49f0) */
+/* agl's singletons (libs/src/agl/agl_SystemCreate.cpp): each one's static disposer, its disposer's table, its own */
+IMAGE_ALIAS(0x84e9fcb0, agl::s_pGraphicsSettingsDisposer);
+IMAGE_ALIAS(0x84c1af80, agl::s_GraphicsSettingsDisposerVirtuals);
+IMAGE_ALIAS(0x84c1afa0, agl::s_GraphicsSettingsVirtuals);
+IMAGE_ALIAS(0x84e9fca0, agl::s_pRenderManagerDisposer);
+IMAGE_ALIAS(0x84c1af60, agl::s_RenderManagerDisposerVirtuals);
+IMAGE_ALIAS(0x84c1afc0, agl::s_RenderManagerVirtuals);
+IMAGE_ALIAS(0x84e9fc70, agl::s_pFrameCounterDisposer);
+IMAGE_ALIAS(0x84c1adb8, agl::s_FrameCounterDisposerVirtuals);
+IMAGE_ALIAS(0x84c1add8, agl::s_FrameCounterVirtuals);
+IMAGE_ALIAS(0x84ea1468, agl::s_pUniformRingDisposer);
+IMAGE_ALIAS(0x84c1fb38, agl::s_UniformRingDisposerVirtuals);
+IMAGE_ALIAS(0x84c1fb58, agl::s_UniformRingVirtuals);
+IMAGE_ALIAS(0x84ea1b90, agl::s_pPrimitiveMeshesDisposer);
+IMAGE_ALIAS(0x84c22418, agl::s_PrimitiveMeshesDisposerVirtuals);
+IMAGE_ALIAS(0x84c22438, agl::s_PrimitiveMeshesVirtuals);
+IMAGE_ALIAS(0x84ea1bc0, agl::s_pPrimitiveVertexArraysDisposer);
+IMAGE_ALIAS(0x84c22660, agl::s_PrimitiveVertexArraysDisposerVirtuals);
+IMAGE_ALIAS(0x84c22680, agl::s_PrimitiveVertexArraysVirtuals);
+IMAGE_ALIAS(0x84ea1ba0, agl::s_pPrimitiveTexturesDisposer);
+IMAGE_ALIAS(0x84c22498, agl::s_PrimitiveTexturesDisposerVirtuals);
+IMAGE_ALIAS(0x84c224b8, agl::s_PrimitiveTexturesVirtuals);
+IMAGE_ALIAS(0x84ea1880, agl::s_pSystemConstantsDisposer);
+IMAGE_ALIAS(0x84c20050, agl::s_SystemConstantsDisposerVirtuals);
+IMAGE_ALIAS(0x84c20070, agl::s_SystemConstantsVirtuals);
+IMAGE_ALIAS(0x84ea1d88, agl::s_pScratchHeapDisposer);
+IMAGE_ALIAS(0x84c23930, agl::s_ScratchHeapDisposerVirtuals);
+IMAGE_ALIAS(0x84c23950, agl::s_ScratchHeapVirtuals);
+IMAGE_ALIAS(0x84e9fc50, agl::detail::s_pMemoryPoolHeapMgrDisposer);
+IMAGE_ALIAS(0x84c1aba8, agl::detail::s_MemoryPoolHeapMgrDisposerVirtuals);
+IMAGE_ALIAS(0x84c1abc8, agl::detail::s_MemoryPoolHeapMgrVirtuals);
+IMAGE_ALIAS(0x84ea1da8, agl::detail::s_pDrawFilterDisposer);
+IMAGE_ALIAS(0x84c23aa8, agl::detail::s_DrawFilterDisposerVirtuals);
+IMAGE_ALIAS(0x84c23ac8, agl::detail::s_DrawFilterVirtuals);
+IMAGE_ALIAS(0x84ea2c70, agl::detail::s_pDynamicBlockAllocatorDisposer);
+IMAGE_ALIAS(0x84c2ea58, agl::detail::s_DynamicBlockAllocatorDisposerVirtuals);
+IMAGE_ALIAS(0x84c2ea78, agl::detail::s_DynamicBlockAllocatorVirtuals);
+IMAGE_ALIAS(0x84ea2de8, agl::detail::s_pDebugResourceDisposer);
+IMAGE_ALIAS(0x84c36c08, agl::detail::s_DebugResourceDisposerVirtuals);
+IMAGE_ALIAS(0x84ea2df8, agl::detail::s_pPrimitiveVertexDisposer);
+IMAGE_ALIAS(0x84c36c28, agl::detail::s_PrimitiveVertexDisposerVirtuals);
+IMAGE_ALIAS(0x84c36c48, agl::detail::s_PrimitiveVertexVirtuals);
+IMAGE_ALIAS(0x84ea1d78, agl::detail::s_pHostPcDisposer);
+IMAGE_ALIAS(0x84c238f0, agl::detail::s_HostPcDisposerVirtuals);
+IMAGE_ALIAS(0x84c23910, agl::detail::s_HostPcVirtuals);
+IMAGE_ALIAS(0x84ea2cc0, agl::detail::s_pQueryPoolDisposer);
+IMAGE_ALIAS(0x84c30470, agl::detail::s_QueryPoolDisposerVirtuals);
+IMAGE_ALIAS(0x84c30490, agl::detail::s_QueryPoolVirtuals);
+IMAGE_ALIAS(0x84ea2c78, agl::detail::s_pDynamicBlockAllocator);
+IMAGE_ALIAS(0x84ea2df0, agl::detail::s_pDebugResource);
+IMAGE_ALIAS(0x84ea2e00, agl::detail::s_pPrimitiveVertex);
+IMAGE_ALIAS(0x84ea1d80, agl::detail::s_pHostPc);
+/* GPU memory blocks' tables, a class for each use */
+IMAGE_ALIAS(0x84c1af20, agl::s_RecordMemoryVirtuals);        /* what the GPU writes: the texture uses' records, the time stamps */
+IMAGE_ALIAS(0x84c1b040, agl::s_ListMemoryVirtuals);          /* the driver queues' sync events', the list recorder's */
+IMAGE_ALIAS(0x84c22458, agl::s_ShapeVertexMemoryVirtuals);   /* the primitive shapes' vertices */
+IMAGE_ALIAS(0x84c226a0, agl::s_VertexMemoryVirtuals);        /* the attribute holder's vertex, agl::PrimitiveVertex's */
+IMAGE_ALIAS(0x84baaca0, agl::s_IndexMemoryVirtuals);         /* the round primitive shapes' indices */
+IMAGE_ALIAS(0x84c1ae28, agl::s_ImmediateListVirtuals);       /* the render manager's immediate list */
+IMAGE_ALIAS(0x84c1aed0, agl::s_RenderManagerDelegateVirtuals);
+IMAGE_ALIAS(0x84c22888, agl::lyr::s_ListRecorderVirtuals);   /* slot 1 render_dl_buffer_delete */
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
 /* the defaults the engine's code compares an object's table's function with and runs inline (hrhost/game_resource.cpp) */
 IMAGE_FN(0x81144d30, f_resource_count_ring_drain);

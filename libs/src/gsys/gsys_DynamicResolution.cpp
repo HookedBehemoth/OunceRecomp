@@ -19,6 +19,10 @@
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
 
+namespace agl {
+__attribute__((weak)) extern const unsigned char s_RecordMemoryVirtuals[];   // (its GPU memory block's class)
+}  // namespace agl
+
 namespace gsys {
 
 namespace {
@@ -168,6 +172,22 @@ void GpuTimestampReport::Clear() const {
     u64* pData = reinterpret_cast<u64*>(memory.offset + GetCpuBase());
     pData[0] = 0;
     pData[1] = 0;
+}
+
+void GpuTimestampSet::Construct() {
+    pVtable = engine::pGpuTimestampSetVirtuals;
+    for (GpuTimestampArray* pArray : {&top, &start, &end}) {
+        pArray->count = 0;
+        pArray->pReports = nullptr;
+        pArray->next = 0;
+    }
+    memory.Construct(agl::s_RecordMemoryVirtuals, nullptr);   // (the class Destruct leaves is its base)
+}
+
+// agl_gpu_timestamp_set_delete
+void GpuTimestampSet::Delete() {
+    Destruct();
+    engine::heap_delete(this, sizeof(GpuTimestampSet));
 }
 
 void GpuTimestampSet::Destruct() {

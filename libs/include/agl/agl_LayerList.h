@@ -1,8 +1,10 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_NvnObject.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_SafeString.h"
@@ -113,9 +115,15 @@ NN_UTIL_ENUM_FLAGS(ListRecorderOption)
 struct ListRecorder {
     using Option = ListRecorderOption;
 
-    u8 reserved000[0xb8] = {};
+    const void* pVirtuals = nullptr;     // +0x000: the image's (render_dl_buffer_delete in slot 1)
+    nn::os::MutexType mutex;             // +0x008
+    GPUMemBlockBase memories[2];         // +0x028: (the console's command and control memory: nothing)
+    void* pReserved0a8[2] = {};          // +0x0a8: (freed as one byte each at its end; nothing sets them)
     u32 nextList = 0;                    // +0x0b8
-    u8 reserved0bc[0xd0 - 0xbc] = {};
+    u8 reserved0bc[4] = {};
+    u32 reserved0c0 = 0;                 // (a list of workers' lists on the console)
+    u8 reserved0c4[4] = {};
+    void* pReserved0c8 = nullptr;
     u32 listCount = 0;                   // +0x0d0: an index at or past it takes list 0
     u8 reserved0d4[4] = {};
     LayerList* pLists = nullptr;         // +0x0d8
@@ -123,7 +131,7 @@ struct ListRecorder {
     u8 bank = 0;                         // +0x0e1: this frame's
     u8 reserved0e2[4] = {};
     u16 lastListCount = 0;               // +0x0e6: the last frame's lists
-    u8 reserved0e8 = 0;
+    u8 reserved0e8 = 0;                  // (1 when made)
     Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea: of a bank
     u8 reserved0ec[0x140 - 0xec] = {};   // (the engine's counts of the lists and of their memory; nothing reads them)
@@ -132,8 +140,8 @@ struct ListRecorder {
     u8 reserved14c[4] = {};
     LayerList* pTimestampLists = nullptr;   // +0x150: lists made on the time stamp heap
 
-    /// Made in its memory (render_dl_buffer_construct)
-    GUEST_CALL(render_dl_buffer_construct) void Construct();
+    /// Made in its memory: no lists yet (render_dl_buffer_construct)
+    void Construct();
     /// Its banks of lists (the argument's copies) from the heap (null: the thread's); with a time stamp heap, a bank more
     /// and the time stamps of all on it (agl_render_dl_buffer)
     GUEST_REPLACE(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
@@ -142,7 +150,7 @@ struct ListRecorder {
     /// fewer lists than it holds
     GUEST_REPLACE(list_recorder_reset) void Reset(bool turns);
     /// Ended and given back (render_dl_buffer_delete, its table's slot 1)
-    GUEST_CALL(render_dl_buffer_delete) void Delete();
+    GUEST_REPLACE(render_dl_buffer_delete) void Delete();
 
     struct BeginInfo {
         const void* pName = nullptr;

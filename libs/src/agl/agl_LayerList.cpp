@@ -18,7 +18,13 @@
 
 #include <new>
 
+namespace agl {
+__attribute__((weak)) extern const unsigned char s_ListMemoryVirtuals[];   // (its GPU memory blocks' class)
+}  // namespace agl
+
 namespace agl::lyr {
+
+__attribute__((weak)) extern const unsigned char s_ListRecorderVirtuals[];
 
 namespace {
 
@@ -88,6 +94,14 @@ T* NewArray(sead::Heap* pHeap, u64 count) {
     if (pElements == nullptr) return nullptr;
     for (u64 i = 0; i < count; ++i) new (&pElements[i]) T();
     return pElements;
+}
+
+/// NewArray's lists ended, the last first, and given back (null: none)
+void DeleteLists(LayerList*& pLists, u32 count) {
+    if (pLists == nullptr) return;
+    for (u32 i = count; i-- > 0;) pLists[i].~LayerList();
+    sead::FreeOnHeap(pLists, nullptr);
+    pLists = nullptr;
 }
 
 }  // namespace
@@ -198,6 +212,41 @@ LayerList::LayerList() {
     pName = engine::pUntitledName;
     ticks[0] = static_cast<u64>(nn::os::GetSystemTick());
     ticks[1] = static_cast<u64>(nn::os::GetSystemTick());
+}
+
+void ListRecorder::Construct() {
+    pVirtuals = s_ListRecorderVirtuals;
+    nn::os::InitializeMutex(&mutex, true, 0);
+    for (GPUMemBlockBase& memory : memories) memory.Construct(s_ListMemoryVirtuals, nullptr);
+    for (void*& pReserved : pReserved0a8) pReserved = nullptr;
+    nextList = 0;
+    reserved0c0 = 0;
+    pReserved0c8 = nullptr;
+    listCount = 0;
+    pLists = nullptr;
+    bankCount = 0;
+    bank = 0;
+    for (u8& byte : reserved0e2) byte = 0;
+    lastListCount = 0;
+    reserved0e8 = 1;
+    options = Option::None;
+    listsPerFrame = 0;
+    reserved0ec[0] = reserved0ec[1] = 0;
+    for (usize i = 4; i < sizeof(reserved0ec); ++i) reserved0ec[i] = 0;   // (two bytes before them left as they were)
+    pReports = nullptr;
+    timestampListCount = 0;
+    pTimestampLists = nullptr;
+}
+
+void ListRecorder::Delete() {
+    // (what only the console's memory for the lists would have needed freed is never there)
+    DeleteLists(pLists, listCount);
+    DeleteLists(pTimestampLists, static_cast<u32>(timestampListCount));
+    if (pReports != nullptr) pReports->Delete();
+    memories[1].Destruct();
+    memories[0].Destruct();
+    nn::os::FinalizeMutex(&mutex);
+    engine::heap_delete(this, sizeof(ListRecorder));
 }
 
 void ListRecorder::Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap) {
