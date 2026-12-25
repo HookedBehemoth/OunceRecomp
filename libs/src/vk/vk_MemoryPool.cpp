@@ -52,8 +52,8 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
         }
     }
     if (setting_bool(SET_NVN_LOG_POOLS)) {
-        host::Log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s", static_cast<Hex>(m_GpuAddress), static_cast<Hex>(size), flagBits,
-                  GetPoolRoleName(maker.role), pName, GetPoolClassName(m_Class));
+        host::Log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s, storage %p", static_cast<Hex>(m_GpuAddress), static_cast<Hex>(size), flagBits,
+                  GetPoolRoleName(maker.role), pName, GetPoolClassName(m_Class), static_cast<void*>(pStorage));
     }
 }
 
@@ -76,8 +76,11 @@ void MemoryPool::Finalize() {
         if (IsOneCopy(m_Class) && host::ProtectPages(m_pStorage, m_Size, host::Protection::ReadWrite) != host::Error::None) {
             host::Fatal("pool %#llx: its storage %p could not be unsealed", static_cast<Hex>(m_GpuAddress), static_cast<void*>(m_pStorage));
         }
+        // (the CPU's memory is another pool's as soon as it is given back, the GPU addresses only after the renderer's record)
+        ForgetCpuMemory(m_GpuAddress);
         hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
         ReleaseAddresses(m_GpuAddress);
+        if (setting_bool(SET_NVN_LOG_POOLS)) host::Log("nvn: pool %#llx ended", static_cast<Hex>(m_GpuAddress));
     }
     *this = {};
 }
