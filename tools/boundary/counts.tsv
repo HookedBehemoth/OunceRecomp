@@ -6,6 +6,7 @@ addresses_use	gfx	1
 addresses_use	gsys	14
 answer	codec	5
 answer	diag	1
+answer	fs	1
 answer	gs	3
 answer	os	6
 answer	syncpt	7
@@ -81,6 +82,7 @@ replace	ui2d	13
 replace	vfx	20
 sdk	codec	47
 sdk	diag	3
+sdk	fs	26
 sdk	gs	2
 sdk	guest	4
 sdk	nv	1

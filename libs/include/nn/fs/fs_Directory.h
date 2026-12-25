@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstddef>
-
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
@@ -23,7 +21,7 @@ struct DirectoryEntry {
     u8 reserved1[3];
     s64 fileSize;
 };
-static_assert(offsetof(DirectoryEntry, type) == 0x304 && sizeof(DirectoryEntry) == 0x310);
+static_assert(NN_OFFSETOF(DirectoryEntry, type) == 0x304 && sizeof(DirectoryEntry) == 0x310);
 
 enum OpenDirectoryMode : int {
     OpenDirectoryMode_Directory = 1,
