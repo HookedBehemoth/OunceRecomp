@@ -73,6 +73,7 @@ replace	sead	19
 replace	tera	12
 replace	ui2d	12
 replace	vfx	19
+sdk	nv	1
 virtual	agl	37
 virtual	engine	34
 virtual	game	5

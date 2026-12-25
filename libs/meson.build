@@ -45,6 +45,7 @@ nn_sources = files(
     'src/os/os_Thread.cpp',
     'src/os/os_TimerEvent.cpp',
     'src/fs/fs_Priority.cpp',
+    'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
     'src/gfx/gfx_CommandList.cpp',
     'src/gfx/gfx_Device.cpp',
