@@ -32,6 +32,7 @@
 #include "nn/fs/fs_HostFiles.h"
 #include "nn/fs/fs_Mount.h"
 #include "settings_table.h"
+#include "ounce/ounce_FileReadWatch.h"
 #include "test_clock.h"
 #include "test_harness.h"
 
@@ -41,9 +42,11 @@ namespace stdfs = std::filesystem;
 extern "C" {
 extern const uint64_t hos_program_id = 0x0123456789abcdef;
 void nvn_pool_file_read(uint64_t, uint64_t, int) {}
-void texwatch_kernel_write(uint64_t, uint64_t, const char*) {}
-void texwatch_kernel_write_done() {}
 }
+namespace ounce {
+void BeginWatchedRead(uint64_t, uint64_t, const char*) {}
+void EndWatchedRead() {}
+}  // namespace ounce
 
 namespace {
 

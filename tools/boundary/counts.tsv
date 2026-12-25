@@ -1,5 +1,5 @@
 mechanism	subsystem	count
-addresses_use	agl	16
+addresses_use	agl	14
 addresses_use	engine	5
 addresses_use	g3d	2
 addresses_use	gfx	1
@@ -24,12 +24,12 @@ code	mem	2
 code	sead	1
 code	vfx	7
 code_unchecked	agl	3
-code_unchecked	gfx	5
+code_unchecked	gfx	4
 code_unchecked	vfx	1
 count_call	patches	5
-engine_address	engine_CallList	34
+engine_address	engine_CallList	33
 engine_call	engine_CallList	2
-engine_p_use	agl	104
+engine_p_use	agl	103
 engine_p_use	engine	23
 engine_p_use	game	9
 engine_p_use	gfx	9
@@ -65,7 +65,7 @@ hr_p_use	gsys	4
 hrhost_cast	hrhost	7
 image_alias	image_symbols	544
 image_data	image_symbols	54
-image_fn	image_symbols	51
+image_fn	image_symbols	50
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	2
@@ -77,7 +77,7 @@ replace	engine	105
 replace	font	2
 replace	g3d	5
 replace	game	23
-replace	gfx	46
+replace	gfx	45
 replace	gsys	291
 replace	hrhost	4
 replace	mem	5

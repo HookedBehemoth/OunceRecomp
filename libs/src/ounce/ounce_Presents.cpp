@@ -12,14 +12,16 @@
 #include "nn/vi/vi_Display.h"
 #include "ounce/ounce_LoadHold.h"
 #include "ounce/ounce_SettingKeys.h"
+#include "ounce/ounce_TextureWatch.h"
 #include "ounce_Bench.h"
 #include "ounce_FramePacer.h"
 #include "ounce_FrameReport.h"
+#include "ounce_GuestExpression.h"
 #include "ounce_Player.h"
 #include "ounce_PresentNumber.h"
 #include "ounce_Scenario.h"
 #include "ounce_Scene.h"
-#include "renderer.h"   // (texwatch_frame)
+#include "ounce_WriteWatch.h"
 
 extern "C" {
 volatile int64_t hos_present_count;
@@ -121,7 +123,9 @@ void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::
 
 void hos_window_presented(void) {
     game_frame();
-    texwatch_frame();   // (debug.texwatch: its line)
+    ounce::LogGuestMemory();
+    ounce::UpdateWriteWatch();
+    ounce::ReportTextureWatch();
     __atomic_add_fetch(&hos_present_count, 1, __ATOMIC_SEQ_CST);
     ounce::OnPresented();
     hos_display_presented();

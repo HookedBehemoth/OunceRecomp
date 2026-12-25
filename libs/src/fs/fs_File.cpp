@@ -15,13 +15,12 @@
 #include "host/host_Settings.h"
 #include "host/host_Thread.h"
 #include "nn/fs/fs_HostFiles.h"
+#include "ounce/ounce_FileReadWatch.h"
 #include "ounce/ounce_SettingKeys.h"
 
 extern "C" {
 // A read writes the game's memory without a fault, so who watches or uploads that memory is told before and after
-void nvn_pool_file_read(uint64_t address, uint64_t size, int isDone);             // (vk_MemoryPool.cpp)
-void texwatch_kernel_write(uint64_t address, uint64_t size, const char* pWhat);   // (texwatch.c)
-void texwatch_kernel_write_done(void);
+void nvn_pool_file_read(uint64_t address, uint64_t size, int isDone);   // (vk_MemoryPool.cpp)
 }
 
 namespace nn::fs {
@@ -109,7 +108,7 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     if (const auto onRead = GetHostFiles().onRead) onRead();
     s_Delay.Wait(file, offset, size);
     const u64 address = reinterpret_cast<u64>(pBuffer);
-    texwatch_kernel_write(address, size, file.path);
+    ounce::BeginWatchedRead(address, size, file.path);
     nvn_pool_file_read(address, size, 0);
     s64 count = 0;
     const auto readAll = [&] {
@@ -123,7 +122,7 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     if (file.pJournal) ReadSave(file.path, readAll);
     else if (const host::Error error = readAll(); error != host::Error::None) host::Log("fs: %s cannot be read: %s", file.path, host::GetErrorText(error));
     nvn_pool_file_read(address, size, 1);
-    texwatch_kernel_write_done();
+    ounce::EndWatchedRead();
     const u64 read = count > 0 ? static_cast<u64>(count) : 0;
     s_Watched.Note(file, offset, address, read);
     return read;

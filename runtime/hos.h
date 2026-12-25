@@ -68,6 +68,8 @@ static inline void *hos_guest_range(uint64_t a, uint64_t n) {
 extern int hos_trace;
 long long hos_vi_present_number(void);   /* (ounce_Presents.cpp) */
 int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
+/* (libs/src/ounce/ounce_GuestExpression.cpp) $<name> in debug.guestlog's and debug.watch's expressions */
+void hos_guest_root_set(const char *name, uint64_t value);
 /* the player, as the game's patches tell at each update of him (libs/src/ounce/ounce_Player.h). The presents of the first update in
    play and of the shots' anchor; -1: not yet */
 void hos_player_update(int loading, int event_playing);

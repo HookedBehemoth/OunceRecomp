@@ -216,7 +216,6 @@ extern "C" {
     B(DBG_NOASSETS, "debug.noassets", DEV, 0, "the texture store not used")                                                   \
     B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
     B(DBG_IMAGE_REFS, "debug.image_refs", DEV, 0, "each texture's image compared with the one its key finds")                 \
-    S(DBG_MEMWATCH, "debug.memwatch", DEV, "", "guest addresses whose writes are reported")                                   \
     S(DBG_MEMFIND, "debug.memfind", DEV, "", "<values>[@<present>]: where in guest memory those values are")                  \
     S(DBG_GUESTLOG, "debug.guestlog", DEV, "", "<expr>[:<bytes>],...: guest memory logged at debug.dump's present ([a] reads a pointer, @g the guest address of NVN GPU address g)") \
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \

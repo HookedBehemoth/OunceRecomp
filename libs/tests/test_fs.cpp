@@ -17,6 +17,7 @@
 #include "nn/fs/fs_HostFiles.h"
 #include "nn/fs/fs_Mount.h"
 #include "settings_table.h"
+#include "ounce/ounce_FileReadWatch.h"
 #include "test_harness.h"
 
 using namespace nn::fs;
@@ -212,9 +213,11 @@ void TestMounts() {
 extern "C" {
 extern const uint64_t hos_program_id = 0x0123456789abcdef;
 void nvn_pool_file_read(uint64_t, uint64_t, int isDone) { g_Uploaded += isDone; }
-void texwatch_kernel_write(uint64_t, uint64_t, const char*) { ++g_Announced; }
-void texwatch_kernel_write_done() { --g_Announced; }
 }
+namespace ounce {
+void BeginWatchedRead(uint64_t, uint64_t, const char*) { ++g_Announced; }
+void EndWatchedRead() { --g_Announced; }
+}  // namespace ounce
 
 static bool FindModFile(const char* pPath, char* pOut, size_t capacity) {
     if (std::strcmp(pPath, "Modded/x.bin") != 0) return false;

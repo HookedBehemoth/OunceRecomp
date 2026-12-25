@@ -177,7 +177,6 @@ libs/include/nn/gfx/gfx_CommandBuffer.h	0	3	0
 libs/include/nn/gfx/gfx_Device.h	0	0	2
 libs/include/nn/gfx/gfx_MemoryPool.h	0	1	0
 libs/include/nn/gfx/gfx_ResTextureFile.h	0	1	0
-libs/include/nn/gfx/gfx_ResourceBackend.h	0	1	0
 libs/include/nn/gfx/gfx_Shader.h	16	0	10
 libs/include/nn/gfx/gfx_State.h	0	2	4
 libs/include/nn/gfx/gfx_StateInfo.h	0	0	4
@@ -201,7 +200,6 @@ libs/include/nn/vfx/vfx_ResourceFile.h	7	2	0
 libs/include/nn/vfx/vfx_StandardHeap.h	0	2	0
 libs/include/nn/vfx/vfx_System.h	26	18	0
 libs/include/nn/vfx/vfx_TemporaryBuffer.h	0	2	0
-libs/include/nvn/nvn_ProcList.h	0	1	0
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0
@@ -272,7 +270,6 @@ libs/src/agl/agl_OutputObject.cpp	1	0	0
 libs/src/agl/agl_PrimitiveDraw.cpp	0	0	2
 libs/src/agl/agl_RecordSampler.cpp	0	1	0
 libs/src/agl/agl_RecordTexture.cpp	0	1	0
-libs/src/agl/agl_RenderTarget.cpp	0	0	1
 libs/src/agl/agl_ShaderProgramArchive.cpp	2	1	0
 libs/src/agl/agl_TexResInit.cpp	0	1	0
 libs/src/agl/agl_TextureData.cpp	9	5	0
@@ -281,7 +278,7 @@ libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3
 libs/src/agl/agl_TextureFileResource.cpp	0	1	0
 libs/src/agl/agl_TextureLevels.cpp	0	0	3
-libs/src/agl/agl_TextureRegistry.cpp	1	1	4
+libs/src/agl/agl_TextureRegistry.cpp	1	1	1
 libs/src/agl/agl_TextureRequest.cpp	1	0	0
 libs/src/agl/agl_TextureSampling.cpp	0	1	0
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0
@@ -321,12 +318,10 @@ libs/src/game/game_PrecomputedCullingUpdate.cpp	2	0	0
 libs/src/game/game_ProcLink.cpp	13	1	0
 libs/src/game/game_WaterRipple.cpp	1	1	0
 libs/src/gfx/gfx_CommandBuffer.cpp	0	2	0
-libs/src/gfx/gfx_Device.cpp	0	0	2
 libs/src/gfx/gfx_Memory.cpp	0	1	0
-libs/src/gfx/gfx_NvnBackend.cpp	0	1	0
 libs/src/gfx/gfx_ResTextureFile.cpp	0	1	0
 libs/src/gfx/gfx_Sampler.cpp	0	0	3
-libs/src/gfx/gfx_Shader.cpp	10	2	15
+libs/src/gfx/gfx_Shader.cpp	10	2	9
 libs/src/gsys/gsys_BakeFileRequest.cpp	2	0	0
 libs/src/gsys/gsys_BakeStage.cpp	1	0	0
 libs/src/gsys/gsys_BakeStream.cpp	2	0	0
@@ -524,7 +519,6 @@ libs/src/os/os_Fiber.cpp	0	3	0
 libs/src/os/os_GameThread.cpp	0	6	0
 libs/src/ounce/ounce_Bench.cpp	0	1	0
 libs/src/ounce/ounce_Boot.cpp	0	4	0
-libs/src/ounce/ounce_CallStatistics.cpp	0	1	0
 libs/src/ounce/ounce_DebugCrash.cpp	0	1	0
 libs/src/ounce/ounce_Diagnostics.cpp	0	2	0
 libs/src/ounce/ounce_FrameReport.cpp	0	1	0
@@ -538,6 +532,7 @@ libs/src/ounce/ounce_TexturePlaces.cpp	0	6	0
 libs/src/ounce/ounce_TextureStore.cpp	1	3	0
 libs/src/ounce/ounce_TwinCore.cpp	0	2	0
 libs/src/ounce/ounce_Upscale.cpp	3	2	0
+libs/src/ounce/ounce_WriteWatch.cpp	0	1	0
 libs/src/sead/sead_Heap.cpp	1	0	0
 libs/src/sead/sead_SzsDecompressor.cpp	3	0	2
 libs/src/sead/sead_ZstdDecompressor.cpp	5	1	1

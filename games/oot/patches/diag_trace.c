@@ -165,7 +165,7 @@ PATCH_AT(0x80d465e0, word(0xd503237f), before, none, diag_trace_80d465e0, x0, x1
 /* (f_832c4c40's load of the player object O's +0x31c, which it stores into G+0x29c at 0x832c6e30: ldr x8, [x19] with
    x19 = O + 0x31c; after it. Its slots: x0 = O (x21), x1 = the u64 loaded (x8), x2 = x19) */
 PATCH_AT(0x832c4e7c, word(0xf9400268), after, none, diag_trace_832c4e7c, x21, x8, x19, x29, x30) {
-    texwatch_root_set("player", x21);   /* ($player in debug.guestlog / debug.watch) */
+    hos_guest_root_set("player", x21);   /* ($player in debug.guestlog / debug.watch) */
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x21, x8, x19, 0};
     trace_hit(0x832c4e7c, x, x29, x30);
@@ -877,7 +877,7 @@ PATCH_AT(0x8036e940, word(0x79413828), before, none, diag_judge, x0, x1, x29, x3
         presents++, last_present = hos_present_count;
     }
     if (!rooted) {
-        rooted = x0, texwatch_root_set("judge", x0);
+        rooted = x0, hos_guest_root_set("judge", x0);
         char chain[256];
         lr_chain(chain, sizeof chain, x29, x30, 5);
         hos_log("judge: $judge = %#llx (guest %#llx) at present %lld; %s", (unsigned long long)x0, (unsigned long long)guest_of(x0),
@@ -1135,7 +1135,7 @@ PATCH_AT(0x803e95c4, word(0xd63f0100), before, none, diag_wind_speed, x21, x29) 
     if (!modelwalk_on()) return;
     static int rooted, lines;
     if (!rooted) {
-        rooted = 1, texwatch_root_set("wind", x21);
+        rooted = 1, hos_guest_root_set("wind", x21);
         hos_log("windspeed: $wind = %#llx at present %lld", (unsigned long long)x21, (long long)hos_present_count);
     }
     if (!at_dump() || lines++ >= 4) return;
@@ -1184,7 +1184,7 @@ PATCH_AT(0x83b12340, word(0xf9400408), before, none, diag_bake_slot_ref, x0, x2,
     if (!modelwalk_on()) return;
     static int rooted;
     if (!rooted) {
-        rooted = 1, texwatch_root_set("bakew", x0);
+        rooted = 1, hos_guest_root_set("bakew", x0);
         hos_log("bakebase: $bakew = %#llx at present %lld", (unsigned long long)x0, (long long)hos_present_count);
     }
     static uint64_t ws[256];

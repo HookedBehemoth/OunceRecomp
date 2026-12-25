@@ -1,3 +1,2 @@
-# The runtime's C files, relative to this folder, in the link's order. ounce build compiles them with the game's
-# patch files (its game.toml's `patches`), and the lift's patch scan reads both.
-texwatch.c
+# The runtime's C files, relative to this folder, in the link's order: none is left (docs/libs-cpp-plan.md). The game's
+# patch files (its game.toml's `patches`) follow them, and this file marks a checkout's root.
