@@ -126,7 +126,7 @@ void FrameOutput::Copy() {
     agl::record::SetViewport(m_Entry.preToneViewport, m_Holder, m_Target);
     agl::record::BeginTargets(m_Target, m_Holder, 0);
 
-    const agl::ShaderProgramVariations& programs = *s_pSystemPrograms->pList->pReduce;
+    const agl::ShaderProgramVariations& programs = GetSystemProgramVariations(SystemProgram::Reduce);
     const bool hasGamma = NN_UTIL_HAS_ANY(m_Entry.flags, RenderPassConfigEntryFlag::GammaCopy);
     const agl::ShaderProgram& program = *programs.GetVariation(hasGamma ? programs.pOptions[0].stride * kVariation_Gamma : 0u);
     agl::DrawState state = MakePlainState();

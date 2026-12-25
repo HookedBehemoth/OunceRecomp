@@ -24,7 +24,6 @@ GUEST_CALL(output_object_draw) void DrawOutputObject(void* pObject, agl::DrawHol
 struct BlitOverlay;
 __attribute__((weak)) extern BlitOverlay* const s_pBlitOverlay;
 GUEST_CALL(blit_overlay) void DrawBlitOverlay(BlitOverlay* pOverlay, agl::DrawHolder& holder, void* pWindow);
-GUEST_CALL(program_shaders_select) void SelectProgramShaders(void* pProgram);
 GUEST_CALL(gpu_memory_release) void ReleaseGpuMemory(void* pAddress);
 GUEST_CALL(dta_pool_record_create) void CreateTexturePoolRecord(void* pRecord, u32 unk, u32 index, u32 arenas, u32 textures, u64 size, u32 flags, void* pHeap);
 GUEST_CALL(dta_check_leaks) void CheckTextureLeaks(void* pAllocator);

@@ -210,7 +210,7 @@ RenderManager* CreateRenderManager(sead::Heap* pHeap);
 ScratchHeap* CreateScratchHeap(sead::Heap* pHeap);   // (agl::detail::PrivateResource, the engine's name)
 FrameCounter* CreateFrameCounter(sead::Heap* pHeap);
 DrawFilter* CreateDrawFilter(sead::Heap* pHeap);
-GUEST_CALL(agl_programs_create) SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap);
+SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap);
 GUEST_CALL(dta_instance_create) DynamicTextureAllocator* CreateDynamicTextureAllocator(sead::Heap* pHeap);
 DynamicUniformBlock* CreateSystemConstants(sead::Heap* pHeap);
 UniformRing* CreateUniformRing(sead::Heap* pHeap);

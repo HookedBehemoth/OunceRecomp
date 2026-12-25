@@ -101,6 +101,39 @@ void AddStorageClass(RenderManager& manager, s16 storageClass) {
 
 }  // namespace
 
+SamplerDesc SamplerDesc::MakeDefault() {
+    SamplerDesc desc;
+    desc.borderColor[3] = 1.0f;
+    desc.maxLod = 15.0f;
+    desc.magFilter = nn::util::ToUnderlying(nn::gfx::MagFilter::Linear);
+    desc.minFilter = 1;   // (linear)
+    desc.mipFilter = 2;   // (between levels)
+    for (u8& wrap : desc.wrap) wrap = nn::util::ToUnderlying(nn::gfx::WrapMode::ClampToEdge);
+    desc.maxAnisotropy = 1;
+    desc.compareFunc = nn::util::ToUnderlying(nn::gfx::CompareFunc::Never);
+    return desc;
+}
+
+// agl_rm_samplers_alloc
+void RegisteredSamplerArray::Allocate(s32 newCount, sead::Heap* pHeap) {
+    if (newCount <= 0) return;
+    void* const pMemory = detail::AllocHeapMemory(pHeap, sizeof(RegisteredSampler) * static_cast<u64>(newCount), 8);
+    if (pMemory == nullptr) return;
+    auto* const pNew = static_cast<RegisteredSampler*>(pMemory);
+    for (s32 i = 0; i < newCount; ++i) {
+        // (the sampler's room is left as the heap gave it)
+        RegisteredSampler& sampler = pNew[i];
+        sampler.desc = SamplerDesc::MakeDefault();
+        sampler.pName = nullptr;
+        sampler.lastFrame = 0;
+        sampler.hash = 0;
+        sampler.references = 0;
+        sampler.flags = 0;
+    }
+    count = static_cast<u32>(newCount);
+    pItems = pNew;
+}
+
 void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap) {
     pOwnList = new (detail::AllocHeapMemory(pHeap, sizeof(lyr::OwnControlList), 8)) lyr::OwnControlList();
 

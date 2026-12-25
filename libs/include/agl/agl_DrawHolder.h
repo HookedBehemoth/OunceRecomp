@@ -313,6 +313,8 @@ struct SamplerDesc {
     /// The description of a sampler; the flags only Flag_Compare (sampler_desc_from_nvn)
     GUEST_REPLACE(sampler_desc_from_nvn) void SetFromSampler(const nn::gfx::SamplerState* pSampler);
     bool IsSame(const SamplerDesc& other) const;
+    /// A new sampler's: opaque black outside, linear, clamped to the edge, every level up to the fifteenth
+    static SamplerDesc MakeDefault();
 };
 static_assert(NN_OFFSETOF(SamplerDesc, maxAnisotropy) == 0x22);
 static_assert(sizeof(SamplerDesc) == 0x28);
@@ -340,7 +342,7 @@ struct RegisteredSamplerArray {
 
     /// That many samplers from the heap, each with a new sampler's description and none made (agl_rm_samplers_alloc):
     /// nothing for none or a full heap
-    GUEST_CALL(agl_rm_samplers_alloc) void Allocate(s32 newCount, sead::Heap* pHeap);
+    void Allocate(s32 newCount, sead::Heap* pHeap);
 };
 static_assert(sizeof(RegisteredSamplerArray) == 0x10);
 

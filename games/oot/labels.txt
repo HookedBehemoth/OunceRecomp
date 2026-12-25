@@ -1060,6 +1060,7 @@
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50, TextureTexcoord ([[agl::s_pSystemPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
+8069d7a0 shader_archive_construct         # libs/src/agl/agl_ShaderProgramArchive.cpp (ShaderProgramArchive::Construct, GUEST_REPLACE): agl's shader program archive's constructor
 8069db80 sead_delegate_thread_construct   # libs/src/agl/agl_TexResInit.cpp CreateRetryThread: thread_sead_construct, then its table g_84c188d0 and its member call at +0xd8
 8069dbe0 thread_sead_construct            # a sead thread object
 806a7890 shape_item_destruct              # libs/include/gsys/gsys_ModelUnit.h gsys::SetupShapeItem::Destruct (GUEST_REPLACE): the shape items' destructor (table 0x84c2a130 slot 0; the instanced and delegate items' end in it): its binding entries, view lists and occlusion query
@@ -1359,9 +1360,9 @@
 80966a20 gfx_device_lock_draw_context     # libs/include/agl/agl_DrawHolder.h agl::GraphicsDevice::LockDrawContext (GUEST_REPLACE): the callback at +0x20 with 1, else the lock at +0x28's mutex (+8)
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoParam.cpp CalcActorInfoBounds
 809856a0 model_unit_material_param_set_by_name # hr/port/material_param_set.h: (s0, mu, name) sets the named param in every material of the unit via vfuncs +0xc8, +0xe0, +0x128
-8098a900 shader_variations_release        # libs/include/agl/agl_Draw.h: (variations + 8): the variation programs (+0x18, count +0x10) destroyed through their vtable and freed, the options' (+0x28, 0x28 each, count +0x20) value lists and the options freed
+8098a900 shader_variations_release        # libs/src/agl/agl_ShaderProgram.cpp (ShaderProgramVariations::Release): (variations + 8): the variation programs (+0x18, count +0x10) destroyed through their vtable and freed, the options' (+0x28, 0x28 each, count +0x20) value lists and the options freed
 8098a9f0 shader_program_dtor              # libs/include/agl/agl_Draw.h (agl::ShaderProgram::Destroy): agl::ShaderProgram's destructor (vtable 0x84c20090): shader_program_locations_free, the default's (+0x22 0) variations (+8, 0x38) released and deleted, nvnProgramFinalize (+0xc0) when +0x20 bit 0
-8098aa80 shader_program_locations_free    # libs/include/agl/agl_Draw.h: a program's six location tables (+0x30..+0x80, counts 8 before) and each variation's freed (heap_free_found)
+8098aa80 shader_program_locations_free    # libs/src/agl/agl_ShaderProgram.cpp (ShaderProgram::FreeLocations): a program's six location tables (+0x30..+0x80, counts 8 before) and each variation's freed (heap_free_found)
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
 8098dc60 agl_scissor_set                  # libs/include/agl/agl_DrawRecord.h agl::record::SetScissor (GUEST_REPLACE): (viewport, holder, buffer) draw_viewport_scissor's pixel rectangle as the scissor alone
 809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
@@ -1546,9 +1547,9 @@
 80b653d0 gfx_volume_fog_tex3d_create     # hr/renderer.cpp: (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
 80b659c0 pass_key_base                    # hr/port/render/pass_setup.cpp: (key, name, w2, w3, w4, x5, w6) a key's fields over the defaults
 80b65f00 shader_sharcb_load               # libs/include/agl/agl_ShaderProgramArchive.h (agl::ResBinaryShaderArchive::SetUp): the code's pool (0x62, from the file's +0x1c, its size +0x18 in pages, at file+0x20) and NVNbuffer (+0x120) made when the pool's buffer address is 0, the words swapped once (flags +0xc bit 0), the stage records' reflection lists relocated (bit 1; names from file+0x150 with bit 2)
-80b66220 sharcb_stage_relocate             # a sharcb stage record's reflection lists: offsets from R+0x10 made pointers, names from the file + 0x150 (header +0xc bit 2) or R+0x10
+80b66220 sharcb_stage_relocate             # libs/src/agl/agl_ShaderProgramArchive.cpp (RelocateStageRecord): a sharcb stage record's reflection lists: offsets from R+0x10 made pointers, names from the file + 0x150 (header +0xc bit 2) or R+0x10
 80b66400 sharcb_programs_build            # libs/include/agl/agl_ShaderProgramArchive.h (agl::ShaderProgramArchive::CreateWithOption): an archive's program objects (0x170 each, A+0x38, count A+0x30): per variation the kind byte [P+0x21] and the stage slots [P+0x88 / +0x98 / +0xa8] (record + 0x10) from the program's kind bits and first stage (hr/sharcb.cpp Sharcb::location); then every program and variation's +0x10 |= 1, +0x14 |= 0x7e (relaxed ldset), A+0x40 += variations + 1
-80b66980 shader_program_variations_build   # a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)
+80b66980 shader_program_variations_build   # libs/src/agl/agl_ShaderProgramArchive.cpp (BuildVariations): a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)
 80b68480 foliage_shader_setup             # hr/foliage_port.cpp kSamplerNames: FoliageShader.sharcb's five programs' block and sampler names (draw_list / unified: the projection shadows; turf / impostor: fluid, height map; leaf: fluid, shadow 0, shadow 1, height map)
 80b68b30 shader_program_find_by_name      # docs/graphics/water.md "The object": finds an AglShader program by name ("water_volume")
 80b693b0 sun_occlusion_program_bindings   # effect_sun_occlusion_cs's resources: sampler cReducedBuffer, uniform cParameters, storage Occlusion
@@ -1588,7 +1589,7 @@
 80c49f70 agl_system_constants_create      # libs/include/agl/agl_SystemInit.h: the system constants' (agl::detail::DynamicUniformBlock) createInstance (agl::record::s_pSystemConstants)
 80c4a010 agl_graphics_settings_create     # libs/include/agl/agl_SystemInit.h: agl::GraphicsSettings's createInstance (0x48 bytes, agl::s_pGraphicsSettings)
 80c4a0b0 agl_primitive_vertex_arrays_create # libs/include/agl/agl_SystemInit.h: the primitive shapes' vertex arrays' createInstance (agl::s_pPrimitiveVertexArrays)
-80c4a140 agl_programs_create              # libs/include/agl/agl_SystemInit.h: the agl shader manager's createInstance (agl::s_pSystemPrograms)
+80c4a140 agl_programs_create              # libs/src/agl/agl_SystemCreate.cpp (CreateSystemPrograms): the agl shader manager's createInstance (agl::s_pSystemPrograms)
 80c4a1c0 dta_create                       # work/assets/native/rt-alloc.md, games/oot/patches/oot_probes.c: -> DTA::initialize
 80c4a780 agl_setup_nop                    # an empty function dta_create calls after the render manager's set-up
 80c4a7a0 agl_memory_pool_heap_mgr_init    # libs/include/agl/agl_SystemInit.h: (mgr, heap, debug heap) f_8005e700 on +0x28 (0x2000 from the heap), then +0x28 cleared
@@ -1908,7 +1909,7 @@
 80fb2500 gsys_gpu_times_create            # libs/include/gsys/gsys_SystemTask.h: the GPU's timer's createInstance (engine::pGpuTimes)
 80fb25c0 agl_layer_profiler_create        # libs/include/gsys/gsys_SystemTask.h: the layer profiler's createInstance (hr_pProfiler)
 80fb2920 gsys_arenas_create               # libs/include/gsys/gsys_SystemTask.h: the arenas' createInstance (gsys::s_pArenaSlots, 0xd0 bytes)
-80fb2ae0 gsys_system_programs_create      # libs/include/gsys/gsys_SystemTask.h: gsys's system programs' createInstance (hr_pSystemPrograms)
+80fb2ae0 gsys_system_programs_create      # libs/src/gsys/gsys_SystemCreate.cpp (CreateSystemPrograms): gsys's system programs' createInstance (gsys::s_pSystemPrograms)
 80fb2c00 gsys_singleton_38_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x38-byte singleton (class unknown; 0x84ea2660)
 80fb31f0 gsys_singleton_28_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x28-byte singleton of only its table and disposer (class unknown; 0x84ea2830)
 80fb3270 agl_layer_system_create          # libs/include/gsys/gsys_SystemTask.h: the layer system's createInstance (agl::lyr::s_pLayerSystem)
@@ -2826,15 +2827,15 @@
 83539bb0 render_buffer_clear_bound        # libs/include/agl/agl_DrawRecord.h agl::record::ClearBoundTarget (GUEST_REPLACE): (s0 depth; buffer, holder, index, flags, color, stencil) ClearColor mask 0xf when color[index] (+0x20), ClearDepthStencil when the depth target (+0x60); no viewport
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 8353a290 render_target_color_view_update  # libs/src/agl/agl_RenderTarget.cpp (agl::RenderTargetColor::UpdateView): agl::RenderTargetColor's vtable +0x18: its NVNtextureView (+0xc8) set to its level (+0xde, one) and layer (+0xdc)
-8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
+8353a610 program_shaders_select          # not made in libs (deviations.tsv, no-shader-source-compile): the shaders of a program's variation again, by its options' values
 8353aa30 agl_dispatch_indirect            # libs/include/agl/agl_DrawRecord.h agl::record::DispatchIndirect (GUEST_REPLACE): (holder, block, element, offset) DispatchComputeIndirect at the block's element of its current copy plus the offset
-8353b0a0 sharcb_list_swap_c               # libs/include/agl/agl_ShaderProgramArchive.h: the same code as sharcb_list_swap
-8353b1d0 sharcb_list_swap                 # libs/include/agl/agl_ShaderProgramArchive.h: (&list, keep): a sharcb list's 8-byte head and each record's first 0x10 bytes swapped (sharcb_words_swap)
-8353b240 sharcb_words_swap                # libs/include/agl/agl_ShaderProgramArchive.h: (keep, words, bytes): each 32-bit word through agl's byte-order function ([0x84ca9da8] + 0x20, by keep's low bit)
-8353b580 sharcb_source_archive_setup      # libs/include/agl/agl_ShaderProgramArchive.h: (archive, source, heap): agl's source archive (archive +0x28) set up beside the binary one; sharcb_programs_build calls it when [[0x84ea1d90]+0x10] is set # ?
-8353bb70 shader_archive_source_programs_free # libs/include/agl/agl_ShaderProgramArchive.h (FreeSourcePrograms, GUEST_CALL): (sead::Buffer of 0x340-byte objects) each destroyed through its virtual +0, the last first, the memory freed and the list emptied; the program archive's +0x48 # ?: what the objects are
-8353bc00 shader_archive_source_records_free # libs/include/agl/agl_ShaderProgramArchive.h (FreeSourceRecords, GUEST_CALL): the same for a list of 0x58-byte objects; the program archive's +0x58 # ?: what the objects are
-8353c0b0 sharcb_list_swap_b               # libs/include/agl/agl_ShaderProgramArchive.h: sharcb_list_swap with keep 0
+8353b0a0 sharcb_list_swap_c               # libs/src/agl/agl_ShaderProgramArchive.cpp (SwapList): the same code as sharcb_list_swap
+8353b1d0 sharcb_list_swap                 # libs/src/agl/agl_ShaderProgramArchive.cpp (SwapList): (&list, keep): a sharcb list's 8-byte head and each record's first 0x10 bytes swapped (sharcb_words_swap)
+8353b240 sharcb_words_swap                # libs/src/agl/agl_ShaderProgramArchive.cpp (SwapWords): (keep, words, bytes): each 32-bit word through agl's byte-order function ([0x84ca9da8] + 0x20, by keep's low bit)
+8353b580 sharcb_source_archive_setup      # not made in libs (deviations.tsv, no-shader-source-compile): (archive, source, heap): agl's source archive (archive +0x28) set up beside the binary one; sharcb_programs_build calls it when [[0x84ea1d90]+0x10] is set # ?
+8353bb70 shader_archive_source_programs_free # not made in libs (deviations.tsv, no-shader-source-compile): (sead::Buffer of 0x340-byte objects) each destroyed through its virtual +0, the last first, the memory freed and the list emptied; the program archive's +0x48 # ?: what the objects are
+8353bc00 shader_archive_source_records_free # not made in libs (deviations.tsv, no-shader-source-compile): the same for a list of 0x58-byte objects; the program archive's +0x58 # ?: what the objects are
+8353c0b0 sharcb_list_swap_b               # libs/src/agl/agl_ShaderProgramArchive.cpp (SwapList): sharcb_list_swap with keep 0
 8353c2d0 texture_cpu_invalidate           # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::InvalidateCpuCache): (texture, offset, size): nvnMemoryPoolInvalidateMappedRange over [offset, offset + size) of +0x00's pool, 64-byte lines, when it is CPU-cached; agl_span_invalidate of +0x20 with +0x5c when +0x30 is set; the invalidate before tera_ground_height and tera_ground_material read texels
 8353c3a0 texture_level_copy_to            # libs/include/gsys/gsys_SceneDispatch.h gsys::CopyTextureLevelTo (GUEST_REPLACE): (from, holder, to, toLayer, toLevel, fromLayer, fromLevel) texture_level_copy with levels and layers of its own
 8353c530 texture_level_copy               # libs/include/gsys/gsys_SceneDispatch.h gsys::CopyTextureLevel (GUEST_REPLACE): (from, holder, to, layer, level) CopyTextureToTexture of the level's region at z = layer, level views, flags 0

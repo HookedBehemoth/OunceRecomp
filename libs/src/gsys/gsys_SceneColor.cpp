@@ -25,7 +25,7 @@ void WaitForTargets(agl::DrawHolder& holder) {
 
 const agl::ShaderProgram& GetReduceProgram() {
     constexpr u32 kVariation = 3;
-    const auto& variations = *s_pSystemPrograms->pList->pReduce;
+    const auto& variations = GetSystemProgramVariations(SystemProgram::Reduce);
     return *variations.GetVariation(variations.GetOptionStride(0) * kVariation);
 }
 

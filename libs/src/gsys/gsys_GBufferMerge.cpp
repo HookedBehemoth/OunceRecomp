@@ -29,7 +29,7 @@ constexpr ChannelTexture kChannelTextures[RenderTargetFormat::ChannelCount] = {{
 constexpr s32 kChannel_Shadow = 4;   // the program has no option for it
 
 const agl::ShaderProgramVariations& GetPrograms() {
-    return *s_pSystemPrograms->pList->pGBufferMerge;
+    return GetSystemProgramVariations(SystemProgram::GBufferMerge);
 }
 
 agl::RenderTarget& GetTarget(RenderTargetChannel& channel) {

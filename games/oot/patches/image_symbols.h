@@ -397,6 +397,7 @@ IMAGE_FN(0x812c5670, f_gfx_shader_compile_mutex_finalize);   /* engine::addresse
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
+IMAGE_ALIAS(0x84c200b0, engine::pShaderVariationsVirtuals);
 IMAGE_ALIAS(0x83f47b44, agl::s_TextureFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);
@@ -477,6 +478,9 @@ IMAGE_ALIAS(0x84ea2de0, gsys::s_pSystemTask);
 IMAGE_ALIAS(0x84c25220, gsys::s_GpuTimesDisposerVirtuals);
 IMAGE_ALIAS(0x84c25240, gsys::s_GpuTimesVirtuals);
 IMAGE_ALIAS(0x84ea1dc8, gsys::s_pGpuTimesDisposer);
+IMAGE_ALIAS(0x84c28c88, gsys::s_SystemProgramsDisposerVirtuals);
+IMAGE_ALIAS(0x84c28ca8, gsys::s_SystemProgramsVirtuals);
+IMAGE_ALIAS(0x84ea2838, gsys::s_pSystemProgramsDisposer);
 IMAGE_ALIAS(0x84c28c00, gsys::s_Singleton84ea2830DisposerVirtuals);
 IMAGE_ALIAS(0x84c28c20, gsys::s_Singleton84ea2830Virtuals);
 IMAGE_ALIAS(0x84ea2828, gsys::s_pSingleton84ea2830Disposer);
@@ -589,6 +593,10 @@ IMAGE_ALIAS(0x84c224b8, agl::s_PrimitiveTexturesVirtuals);
 IMAGE_ALIAS(0x84ea1880, agl::s_pSystemConstantsDisposer);
 IMAGE_ALIAS(0x84c20050, agl::s_SystemConstantsDisposerVirtuals);
 IMAGE_ALIAS(0x84c20070, agl::s_SystemConstantsVirtuals);
+IMAGE_ALIAS(0x84ea1db8, agl::s_pSystemProgramsDisposer);
+IMAGE_ALIAS(0x84c23ae8, agl::s_SystemProgramsDisposerVirtuals);
+IMAGE_ALIAS(0x84c23b08, agl::s_SystemProgramsVirtuals);
+IMAGE_ALIAS(0x84c200f0, agl::s_ShaderProgramArchiveVirtuals);
 IMAGE_ALIAS(0x84ea1d88, agl::s_pScratchHeapDisposer);
 IMAGE_ALIAS(0x84c23930, agl::s_ScratchHeapDisposerVirtuals);
 IMAGE_ALIAS(0x84c23950, agl::s_ScratchHeapVirtuals);

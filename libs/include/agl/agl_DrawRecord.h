@@ -7,6 +7,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
+#include "agl/agl_SystemPrograms.h"
 #include "engine/engine_Calls.h"
 
 // agl's drawing calls recorded into the holder's NVN command buffer. The same calls declared with their classes are what
@@ -316,7 +317,7 @@ const PrimitiveShapeMeshes& GetShapeMeshes();
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays();
 inline const SystemPrograms& GetSystemPrograms() { return *s_pSystemPrograms; }
 inline const ShaderProgram& GetSystemProgram(SystemShaderProgram index) {
-    return *GetSystemPrograms().ppPrograms[static_cast<s32>(index)];
+    return *GetSystemPrograms().programs.data()[static_cast<s32>(index)];
 }
 inline const ShaderProgramVariations& GetSystemProgramVariations(SystemShaderProgram index) {
     return *GetSystemProgram(index).pVariations;
