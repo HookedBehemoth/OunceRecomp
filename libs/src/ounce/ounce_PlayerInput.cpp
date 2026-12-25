@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "game_hooks.h"
 #include "host/host_Clock.h"
@@ -16,7 +17,7 @@
 extern "C" {
 extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
 int hos_scenario_input(uint64_t* pButtons, int32_t* pSticks);   // (scenario.c: 1 while a scenario drives the game)
-double hos_mouse_sens = 0;   // (the mouse_sensitivity setting as last read: host_Window's title, games/oot/patches/mouse_native.c)
+double hos_mouse_sens = 0;   // (the sensitivity of the motion that hos_input_mouse_camera gave last: games/oot/patches/mouse_native.c)
 }
 
 namespace ounce {
@@ -61,7 +62,9 @@ void PlayerInput::StartScript() {
     host::media::GetGamepads().Read(&inputs, &sticks);
     m_pScript = new InputScript;
     m_ScriptStartNs = host::NowNs(), m_ScriptStartPresents = GetPresentCount(), m_ScriptStartClock = game_clock();
-    const int count = m_pScript->Add(settings.Get(setting::INPUT_SCRIPT), 0);
+    std::string problem;
+    const int count = m_pScript->Add(settings.Get(setting::INPUT_SCRIPT), 0, &problem);
+    if (count < 0) host::Fatal("hid: input.script: %s", problem.c_str());
     m_ScriptedEndMs = m_pScript->GetEndMs();
     if (count != 0) {
         host::Log("hid: input script of %d presses (last at %.0f s; the player's devices count too)", count, static_cast<double>(m_ScriptedEndMs) / 1000);
@@ -97,13 +100,15 @@ bool PlayerInput::IsInFront() {
     return isInFront;
 }
 
-void PlayerInput::ReadGamepads(int64_t nowNs, PadState* pState) {
+/// isStale: the last read was long ago, and what was only tapped since then is no input any more
+void PlayerInput::ReadGamepads(int64_t nowNs, bool isStale, PadState* pState) {
     constexpr int64_t kEveryNs = 2000000;
     if (nowNs >= m_NextGamepadNs) {
         m_NextGamepadNs = nowNs + kEveryNs;
         uint64_t inputs = 0;
         host::media::StickState sticks{};
         const int count = host::media::GetGamepads().Read(&inputs, &sticks);
+        if (const uint64_t presses = host::media::GetGamepads().TakePresses(); !isStale) inputs |= presses;
         if (count != m_GamepadCount) host::Log("hid: %d controller%s through SDL", count, count == 1 ? "" : "s");
         m_GamepadCount = count;
         // Back and Start together open the menu (for pads whose Home button the system keeps): they reach the game one at a time
@@ -126,13 +131,15 @@ void PlayerInput::ReadKeysAndMouse(int64_t nowNs, PadState* pState) {
 
     // - and =: the sensitivity, kept in the options file
     double sensitivity = settings.Get(setting::MOUSE_SENSITIVITY);
-    const bool isSlower = IsHeld(Key::Minus) || IsHeld(Key::PadSubtract), isFaster = IsHeld(Key::Plus) || IsHeld(Key::PadAdd);
+    const bool isReplay = *settings.Get(setting::INPUT_REPLAY) != 0;   // (its moves were made with the recording's)
+    const bool isSlower = !isReplay && (controls.IsKeyDown(Key::Minus) || controls.IsKeyDown(Key::PadSubtract));
+    const bool isFaster = !isReplay && (controls.IsKeyDown(Key::Plus) || controls.IsKeyDown(Key::PadAdd));
     if ((isSlower && !m_WasSlower) || (isFaster && !m_WasFaster)) {
-        sensitivity = std::clamp(sensitivity * (isSlower && !m_WasSlower ? 0.8 : 1.25), 0.1, 5.0);
+        const host::SettingInfo& range = settings.GetInfo(SET_MOUSE_SENSITIVITY);
+        sensitivity = std::clamp(sensitivity * (isSlower && !m_WasSlower ? 0.8 : 1.25), range.low, range.high);
         host::GetSettings().Write(SET_MOUSE_SENSITIVITY, sensitivity);
     }
     m_WasSlower = isSlower, m_WasFaster = isFaster;
-    hos_mouse_sens = sensitivity;
 
     // The mouse's motion turns the game's camera itself (mouse_camera=native: the game's patches), or else is the right stick;
     // the stick too while there is no such camera (the pause menu)
@@ -168,15 +175,22 @@ PadState PlayerInput::ReadPad() {
     const host::ScopedLock lock(m_Mutex);
     const host::Settings& settings = host::GetSettings();
     const int64_t nowNs = host::NowNs();
-    m_LastReadNs.store(nowNs, std::memory_order_relaxed);
+    // (a hitch is shorter; a load, a menu of the PC's over the game or the start is not)
+    constexpr int64_t kStaleNs = 1000000000;
+    const bool isStale = nowNs - m_LastReadNs.exchange(nowNs, std::memory_order_relaxed) > kStaleNs;
     PadState state;
+    bool usesPads = false, usesKeys = false;
     if (!ReadScripted(nowNs, &state)) {
         // The player's devices count beside a script. Behind another window the keyboard and mouse do not, and the pads only
         // when the player asked for it (pads_in_background)
         const bool isInFront = IsInFront() || settings.Get(setting::INPUT_SCRIPT_BACKGROUND);
-        if (isInFront || settings.Get(setting::PADS_IN_BACKGROUND)) ReadGamepads(nowNs, &state);
-        if (isInFront) ReadKeysAndMouse(nowNs, &state);
+        usesKeys = isInFront, usesPads = isInFront || settings.Get(setting::PADS_IN_BACKGROUND);
     }
+    if (usesPads) ReadGamepads(nowNs, isStale, &state);
+    else host::media::GetGamepads().TakePresses();
+    if (isStale) GetControls().TakePresses(false);
+    GetControls().TakePresses(usesKeys);
+    if (usesKeys) ReadKeysAndMouse(nowNs, &state);
     if (InputRecording::IsWanted()) GetInputRecording().PassPad(&state);
     return state;
 }
@@ -218,8 +232,9 @@ extern "C" {
 /// (games/oot/patches/mouse_native.c, once a camera update) The mouse's motion for the camera; 1 while the mouse is captured
 int hos_input_mouse_camera(int32_t* pX, int32_t* pY) {
     const auto take = [](int32_t* pTakenX, int32_t* pTakenY) { return hos_mouse_take(pTakenX, pTakenY) != 0; };
+    hos_mouse_sens = host::GetSettings().Get(ounce::setting::MOUSE_SENSITIVITY);
     if (!ounce::InputRecording::IsWanted()) return take(pX, pY);
-    return ounce::GetInputRecording().PassMouse(pX, pY, take);
+    return ounce::GetInputRecording().PassMouse(pX, pY, &hos_mouse_sens, take);
 }
 
 /// (games/oot/patches/frame_rate.c) The frames a second of game time that a frame takes; 0: the clock's step. input.fixed_step,

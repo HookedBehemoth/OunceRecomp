@@ -30,7 +30,7 @@ private:
     void StartScript();
     int64_t GetScriptMs(int64_t nowNs) const;
     bool ReadScripted(int64_t nowNs, PadState* pState);
-    void ReadGamepads(int64_t nowNs, PadState* pState);
+    void ReadGamepads(int64_t nowNs, bool isStale, PadState* pState);
     void ReadKeysAndMouse(int64_t nowNs, PadState* pState);
     bool IsInFront();
     int ReadTurn(std::span<host::media::MotionSample> out);

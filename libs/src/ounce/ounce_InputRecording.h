@@ -14,11 +14,11 @@ namespace ounce {
 
 /// input.record=<dir>: everything that a player decides and the game is given goes to <dir>/input.rec, a line each, flushed (a
 /// kill loses nothing); hos_main.c copies the saves to <dir>/user before the game starts. input.replay=<file>: the file's
-/// states in place of the devices', until its last line.
+/// states in place of the devices', until its last line of any kind.
 ///
 /// Format 3, by the game's frames (its clock moved), each kind of input one state a frame, taken at its first read in it: the
 /// game reads its inputs on several threads in no fixed order. Frames in a load do not count, as a load takes another number
-/// of frames each run; in one the controls are let go and the gyroscope lies still. While recording or replaying, the game's
+/// of frames each run; in one the game is given controls that are let go and a gyroscope that lies still, recorded or not. While recording or replaying, the game's
 /// time steps a fixed 1/<cap> s a frame (input.fixed_step), as no replay can match a step that follows the clock.
 /// - '#': notes. The first, "# ounce input record 3 build=<version> <key>=<value> ...", has every setting that the session was
 ///   given but a run's own, window_size and input.fixed_step. ounce run --replay passes them as --set.
@@ -27,7 +27,7 @@ namespace ounce {
 /// - "m <play> <k> <loading> <n> <newest>": the frame's six-axis readings (k 0): n live ones, the newest numbered <newest>; n 0:
 ///   a pad lying still. "M <number> <interval ns> <18 floats' bits, hex>" after it: each reading that no line had before
 ///   (acceleration, angular velocity, angle, direction).
-/// - "c <play> <k> <dx> <dy>": the mouse's motion that the frame's k-th mouse camera update took.
+/// - "c <play> <k> <dx> <dy> <sensitivity>": the mouse's motion that the frame's k-th mouse camera update took.
 /// - "r <present> <w> <h>": the window's new size; a replay resizes at that present (debug.resize).
 /// - "p <play> <text>": every 60 frames the game's state (game_state_text); a replay compares its own.
 /// Format 2, pad lines alone, is replayed by the read's number, or by input.replay_key.
@@ -42,8 +42,9 @@ public:
     void PassPad(PadState* pState);
     /// The frame's readings, newest first: how many. In: `liveCount` of them are the devices'
     int PassMotion(std::span<host::media::MotionSample> samples, int liveCount);
-    /// The motion that the mouse camera takes; the devices' by takeMouse. Whether the mouse is captured
-    bool PassMouse(int32_t* pX, int32_t* pY, bool (*takeMouse)(int32_t* pX, int32_t* pY));
+    /// The motion that the mouse camera takes, and its sensitivity (in: the setting's); the devices' by takeMouse. Whether the
+    /// mouse is captured
+    bool PassMouse(int32_t* pX, int32_t* pY, double* pSensitivity, bool (*takeMouse)(int32_t* pX, int32_t* pY));
     void NoteResize(int width, int height);
 
 private:
@@ -60,6 +61,7 @@ private:
         int64_t play;
         int k;
         int32_t x, y;
+        double sensitivity;   ///< 0: a recording without it
     };
     struct StateLine {
         int64_t play;
@@ -77,6 +79,7 @@ private:
         // Where it is
         size_t nextPad = 0, nextMotion = 0, nextMouse = 0, nextState = 0;
         int64_t checked = 0, different = 0;
+        int64_t lastPlay = 0;   ///< the last frame that a line is of
 
         void ReadLine(const char* pLine);
         bool HasFrames() const { return version >= 3; }
@@ -86,6 +89,8 @@ private:
     void WriteHead();
     void OpenReplay();
     void EnterFrame();
+    /// In a load the frames are not the recording's
+    bool IsAtRest() const { return m_IsLoading && (m_pFile || (m_pReplay && m_pReplay->HasFrames())); }
     bool ReplayPad(const int64_t (&keys)[4], PadState* pState);
     int ReplayMotion(std::span<host::media::MotionSample> samples, int k);
     void WritePad(const int64_t (&keys)[4], const PadState& state);

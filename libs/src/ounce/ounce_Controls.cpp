@@ -5,6 +5,7 @@
 
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
+#include "host/media/host_Window.h"
 #include "host/os.h"
 #include "ounce/ounce_Settings.h"
 
@@ -32,7 +33,7 @@ constexpr Key kKeyDefaults[HOS_KEY_N][2] = {
     {Key::Up, ToKey('I')}, {Key::Down, ToKey('K')}, {Key::Left, ToKey('J')}, {Key::Right, ToKey('L')}};
 
 /// The mouse's buttons among the keys: left, right, middle, 4, 5
-constexpr Key kMouseButtons[5] = {Key::MouseLeft, Key::MouseRight, Key::MouseMiddle, static_cast<Key>(5), static_cast<Key>(6)};
+constexpr Key kMouseButtons[5] = {Key::MouseLeft, Key::MouseRight, Key::MouseMiddle, Key::Mouse4, Key::Mouse5};
 int FindMouseButton(Key key) {
     for (int i = 0; i < 5; ++i) {
         if (kMouseButtons[i] == key) return i;
@@ -125,8 +126,15 @@ uint64_t Controls::MapPad(uint64_t inputs) {
     return buttons;
 }
 
+void Controls::TakePresses(bool isUsed) {
+    host::media::GetWindow().TakePresses(m_IsPressed);
+    if (isUsed) return;
+    std::memset(m_IsPressed, 0, sizeof(m_IsPressed));
+    ArmMouse(false);
+}
+
 void Controls::ArmMouse(bool isCaptured) {
-    for (int i = 0; i < 5; ++i) m_IsMouseArmed[i] = isCaptured && (m_IsMouseArmed[i] || !IsHeld(kMouseButtons[i]));
+    for (int i = 0; i < 5; ++i) m_IsMouseArmed[i] = isCaptured && (m_IsMouseArmed[i] || !IsKeyDown(kMouseButtons[i]));
 }
 
 bool Controls::IsDown(int control, bool withMouse) {
@@ -135,7 +143,7 @@ bool Controls::IsDown(int control, bool withMouse) {
         if (key == kNoKey) continue;
         const int mouse = FindMouseButton(key);
         if (mouse >= 0 && !(withMouse && m_IsMouseArmed[mouse])) continue;
-        if (IsHeld(key) && !(key == Key::Return && IsHeld(Key::Alt))) return true;
+        if (IsKeyDown(key) && !(key == Key::Return && IsHeld(Key::Alt))) return true;
     }
     return false;
 }

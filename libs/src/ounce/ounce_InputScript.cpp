@@ -26,6 +26,7 @@ constexpr struct {
               {"GYL", Kind::Yaw, 0, 1},       {"GYR", Kind::Yaw, 0, -1},     {"GYU", Kind::Pitch, 0, 1},     {"GYD", Kind::Pitch, 0, -1}};
 
 constexpr int64_t kDefaultHoldMs = 200;
+constexpr std::string_view kSpace = " \t\r\n", kBetween = " \t\r\n,";
 constexpr float kTurnRate = 0.5f;
 
 /// The number at the text's start, taken off it
@@ -46,39 +47,51 @@ int InputScript::FindButton(std::string_view name) {
     return -1;
 }
 
-int InputScript::Add(std::string_view text, int64_t baseMs) {
-    int count = 0;
-    while (!text.empty()) {
-        text.remove_prefix(std::min(text.find_first_not_of(" \t"), text.size()));
+int InputScript::Add(std::string_view text, int64_t baseMs, std::string* pProblem) {
+    const std::string_view whole = text;
+    std::vector<Press> presses;
+    const auto skip = [&](std::string_view characters) { text.remove_prefix(std::min(text.find_first_not_of(characters), text.size())); };
+    const auto take = [&](char character) {
+        skip(kSpace);
+        if (text.empty() || text.front() != character) return false;
+        text.remove_prefix(1);
+        skip(kSpace);
+        return true;
+    };
+    const auto fail = [&](const char* pWhat) {
+        if (pProblem) *pProblem = std::string(pWhat) + " at character " + std::to_string(whole.size() - text.size() + 1) + ", \"" + std::string(text.substr(0, 20)) + "\"";
+        return -1;
+    };
+    for (skip(kBetween); !text.empty(); skip(kBetween)) {
+        take('+');
         double seconds;
-        if (!TakeNumber(text, &seconds) || text.empty() || text.front() != ':') break;
+        if (const std::string_view at = text; !TakeNumber(text, &seconds) || !(seconds >= 0 && seconds < 1e9)) return text = at, fail("no time in seconds");
+        if (!take(':')) return fail("no \":\" after the time");
         Press press;
         do {
-            text.remove_prefix(1);
-            const std::string_view name = text.substr(0, text.find_first_of("+/,\r\n"));
-            for (const auto& known : kNames) {
-                if (known.name != name) continue;
-                switch (known.kind) {
-                case Kind::Button: press.buttons |= uint64_t{1} << known.index; break;
-                case Kind::Stick: press.sticks[known.index] = known.direction * PadState::kMost; break;
-                case Kind::Yaw: press.yaw = known.direction; break;
-                case Kind::Pitch: press.pitch = known.direction; break;
-                }
+            const std::string_view name = text.substr(0, text.find_first_of("+/, \t\r\n"));
+            const auto* pKnown = std::ranges::find(kNames, name, [](const auto& known) { return known.name; });
+            if (pKnown == std::end(kNames)) return fail("no button");
+            switch (pKnown->kind) {
+            case Kind::Button: press.buttons |= uint64_t{1} << pKnown->index; break;
+            case Kind::Stick: press.sticks[pKnown->index] = pKnown->direction * PadState::kMost; break;
+            case Kind::Yaw: press.yaw = pKnown->direction; break;
+            case Kind::Pitch: press.pitch = pKnown->direction; break;
             }
             text.remove_prefix(name.size());
-        } while (!text.empty() && text.front() == '+');
+        } while (take('+'));
         int64_t holdMs = kDefaultHoldMs;
-        if (!text.empty() && text.front() == '/') {
-            text.remove_prefix(1);
-            if (!TakeNumber(text, &holdMs)) holdMs = 0;
+        if (take('/')) {
+            take('+');
+            if (const std::string_view at = text; !TakeNumber(text, &holdMs) || holdMs <= 0) return text = at, fail("no time to hold in ms");
+            if (!text.empty() && kBetween.find(text.front()) == kBetween.npos) return fail("not a whole number of ms to hold");
         }
         press.startMs = baseMs + static_cast<int64_t>(seconds * 1000), press.endMs = press.startMs + holdMs;
-        m_EndMs = std::max(m_EndMs, press.endMs);
-        m_Presses.push_back(press);
-        ++count;
-        if (!text.empty() && text.front() == ',') text.remove_prefix(1);
+        presses.push_back(press);
     }
-    return count;
+    for (const Press& press : presses) m_EndMs = std::max(m_EndMs, press.endMs);
+    m_Presses.insert(m_Presses.end(), presses.begin(), presses.end());
+    return static_cast<int>(presses.size());
 }
 
 void InputScript::Drop(int64_t beforeMs) {
@@ -124,8 +137,10 @@ void LiveInput::Read(const char* pPath, int64_t nowNs, int64_t scriptMs, InputSc
         const std::string line = added.substr(start, end - start);
         m_Offset += static_cast<int64_t>(line.size()) + 1;
         pScript->Drop(scriptMs);
-        const int count = pScript->Add(line, scriptMs);
-        host::Log("hid: live input at %.1f s: %d presses (%s)", static_cast<double>(scriptMs) / 1000, count, line.c_str());
+        std::string problem;
+        const int count = pScript->Add(line, scriptMs, &problem);
+        if (count < 0) host::Log("hid: live input at %.1f s: the line is not used: %s", static_cast<double>(scriptMs) / 1000, problem.c_str());
+        else host::Log("hid: live input at %.1f s: %d presses (%s)", static_cast<double>(scriptMs) / 1000, count, line.c_str());
     }
 }
 

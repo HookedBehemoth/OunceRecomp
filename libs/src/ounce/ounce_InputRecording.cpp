@@ -121,7 +121,8 @@ void InputRecording::Replay::ReadLine(const char* pLine) {
     }
     case 'c': {
         MouseLine line;
-        if (std::sscanf(pLine, "c %" SCNd64 " %d %" SCNd32 " %" SCNd32, &line.play, &line.k, &line.x, &line.y) == 4) mouse.push_back(line);
+        line.sensitivity = 0;
+        if (std::sscanf(pLine, "c %" SCNd64 " %d %" SCNd32 " %" SCNd32 " %lf", &line.play, &line.k, &line.x, &line.y, &line.sensitivity) >= 4) mouse.push_back(line);
         return;
     }
     case 'p': {
@@ -155,6 +156,10 @@ void InputRecording::OpenReplay() {
         pReplay->ReadLine(line);
     }
     std::fclose(pFile);
+    if (!pReplay->pads.empty()) pReplay->lastPlay = pReplay->pads.back().keys[3];
+    if (!pReplay->motions.empty()) pReplay->lastPlay = std::max(pReplay->lastPlay, pReplay->motions.back().play);
+    if (!pReplay->mouse.empty()) pReplay->lastPlay = std::max(pReplay->lastPlay, pReplay->mouse.back().play);
+    if (!pReplay->states.empty()) pReplay->lastPlay = std::max(pReplay->lastPlay, pReplay->states.back().play);
     if (pReplay->HasFrames()) {
         host::Log("hid: replaying %s (format %d): %zu pad states by the reads not in a load, %zu six-axis reads (%zu readings), %zu mouse camera moves, "
                   "%zu state checks",
@@ -183,13 +188,10 @@ void InputRecording::EnterFrame() {
 bool InputRecording::ReplayPad(const int64_t (&keys)[4], PadState* pState) {
     Replay& replay = *m_pReplay;
     const int by = replay.HasFrames() ? 3 : host::GetSettings().Get(setting::INPUT_REPLAY_KEY);
-    if (replay.HasFrames() && m_IsLoading) {
-        *pState = {};
-        return true;
-    }
+    if (IsAtRest()) return true;
     while (replay.nextPad < replay.pads.size() && replay.pads[replay.nextPad].keys[by] <= keys[by]) ++replay.nextPad;
     const PadLine* pLine = replay.nextPad != 0 ? &replay.pads[replay.nextPad - 1] : nullptr;
-    if (replay.nextPad == replay.pads.size() && keys[by] > pLine->keys[by]) {
+    if (replay.nextPad == replay.pads.size() && keys[by] > (replay.HasFrames() ? replay.lastPlay : pLine->keys[by])) {
         host::Log("hid: replay over at read %" PRId64 " (%" PRId64 " not in a load), present %" PRId64 ", %.1f s (%zu states; the file's last at read %" PRId64
                   ", present %" PRId64 "); state checks: %" PRId64 ", %" PRId64 " of them differ",
                   keys[0], keys[3], keys[1], static_cast<double>(keys[2]) / 1000, replay.pads.size(), pLine->keys[0], pLine->keys[1], replay.checked, replay.different);
@@ -239,11 +241,13 @@ void InputRecording::PassPad(PadState* pState) {
     if (m_PadFrame != m_Reads) {
         m_PadFrame = m_Reads;
         const int64_t keys[4] = {m_Reads, GetPresentCount(), (host::NowNs() - m_StartNs) / 1000000, m_Play};
+        const bool isAtRest = IsAtRest();
         m_Pad = *pState;
         if (m_pReplay && !ReplayPad(keys, &m_Pad)) {
             delete m_pReplay;
             m_pReplay = nullptr;
         }
+        if (isAtRest) m_Pad = {};
         if (m_pFile) WritePad(keys, m_Pad);
         CheckState();
     }
@@ -292,6 +296,7 @@ int InputRecording::PassMotion(std::span<MotionSample> samples, int liveCount) {
         m_MotionFrame = m_Reads;
         const int k = m_MotionReads++;
         if (m_pReplay && m_pReplay->HasFrames()) liveCount = ReplayMotion(samples, k);
+        else if (IsAtRest()) liveCount = 0;
         const auto live = samples.first(static_cast<size_t>(liveCount));
         if (m_pFile) WriteMotion(live, k);
         m_MotionCount = liveCount;
@@ -303,7 +308,7 @@ int InputRecording::PassMotion(std::span<MotionSample> samples, int liveCount) {
     return count;
 }
 
-bool InputRecording::PassMouse(int32_t* pX, int32_t* pY, bool (*takeMouse)(int32_t* pX, int32_t* pY)) {
+bool InputRecording::PassMouse(int32_t* pX, int32_t* pY, double* pSensitivity, bool (*takeMouse)(int32_t* pX, int32_t* pY)) {
     const host::ScopedLock lock(m_Mutex);
     EnterFrame();
     const int k = m_MouseReads++;
@@ -312,16 +317,20 @@ bool InputRecording::PassMouse(int32_t* pX, int32_t* pY, bool (*takeMouse)(int32
         Replay& replay = *m_pReplay;
         *pX = *pY = 0;
         const auto isBefore = [&](const MouseLine& line) { return line.play < m_Play || (line.play == m_Play && line.k < k); };
-        while (replay.nextMouse < replay.mouse.size() && isBefore(replay.mouse[replay.nextMouse])) ++replay.nextMouse;
-        if (replay.nextMouse < replay.mouse.size()) {
+        while (!m_IsLoading && replay.nextMouse < replay.mouse.size() && isBefore(replay.mouse[replay.nextMouse])) ++replay.nextMouse;
+        if (!m_IsLoading && replay.nextMouse < replay.mouse.size()) {
             const MouseLine& line = replay.mouse[replay.nextMouse];
-            if (line.play == m_Play && line.k == k) *pX = line.x, *pY = line.y;
+            if (line.play == m_Play && line.k == k) {
+                *pX = line.x, *pY = line.y;
+                if (line.sensitivity > 0) *pSensitivity = line.sensitivity;
+            }
         }
     } else {
         isCaptured = takeMouse(pX, pY);
+        if (IsAtRest()) *pX = *pY = 0;
     }
     if (m_pFile && (*pX != 0 || *pY != 0)) {
-        std::fprintf(m_pFile, "c %" PRId64 " %d %d %d\n", m_Play, k, *pX, *pY);
+        std::fprintf(m_pFile, "c %" PRId64 " %d %d %d %.17g\n", m_Play, k, *pX, *pY, *pSensitivity);
         std::fflush(m_pFile);
     }
     return isCaptured;

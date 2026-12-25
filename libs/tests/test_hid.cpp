@@ -11,6 +11,7 @@
 
 #include "child_process.h"
 #include "host/media/host_Gamepads.h"
+#include "host/media/host_Window.h"
 #include "host/os.h"
 #include "nn/hid/hid_Npad.h"
 #include "nn/hid/hid_SixAxisSensor.h"
@@ -35,6 +36,7 @@ int g_MouseX = 0, g_MouseY = 0;
 uint64_t g_PadInputs = 0;
 host::media::StickState g_PadSticks{};
 float g_Heavy = -1, g_Light = -1;
+uint8_t g_Pressed[256];
 }  // namespace
 
 // (one pad, in place of SDL's)
@@ -48,6 +50,14 @@ int Gamepads::Read(uint64_t* pButtons, StickState* pSticks) {
     return 1;
 }
 int Gamepads::ReadMotion(std::span<MotionSample>) const { return 0; }
+Window& GetWindow() {
+    static constinit Window s_Window;
+    return s_Window;
+}
+void Window::TakePresses(std::span<uint8_t, kKeys> out) {
+    std::memcpy(out.data(), g_Pressed, sizeof(g_Pressed));
+    std::memset(g_Pressed, 0, sizeof(g_Pressed));
+}
 void Gamepads::SetMotors(float heavy, float light) { g_Heavy = heavy, g_Light = light; }
 void Gamepads::SetVibration(Side, const Vibration&) {}
 }  // namespace host::media
@@ -72,6 +82,8 @@ int game_state_text(char*, size_t) { return 0; }
 int hos_binding(int set, int button, int slot);
 void hos_bind(int set, int button, int slot, int code);
 int hos_hid_button(const char* pName, size_t length);
+int hos_input_mouse_camera(int32_t* pX, int32_t* pY);
+extern double hos_mouse_sens;
 }
 
 namespace {
@@ -166,8 +178,21 @@ void TestScript() {
     NN_TEST_CHECK(at(1100).sticks[1] == PadState::kMost && at(1650).sticks[0] == PadState::kMost && at(1650).sticks[1] == PadState::kMost);
     InputScript::Turn turn;
     NN_TEST_CHECK(!script.GetTurn(2099, &turn) && script.GetTurn(2105, &turn) && turn.yaw == 0.5f && turn.pitch == -0.5f);
-    NN_TEST_CHECK(script.Add("1:B,x:A", 0) == 1 && script.Add("", 0) == 0);   // (up to what is no press)
-    script.Drop(5000);
+    NN_TEST_CHECK(script.Add("", 0) == 0 && script.Add(" ,\n", 0) == 0);
+    // Spaces, line breaks and a plus before a number; two of them in 10 s
+    script = {};
+    NN_TEST_CHECK(script.Add("1:A/ 300\n+5 : B + ZR / +50 ,\r\n 7:X\n", 0) == 3 && at(1299).buttons == ToBit(Button::A) && at(1300) == PadState{});
+    NN_TEST_CHECK(at(5049).buttons == (ToBit(Button::B) | ToBit(Button::ZR)) && at(5050) == PadState{} && at(7199).buttons == ToBit(Button::X));
+    // What is no press is told with its place, and nothing of the text counts
+    const auto problem = [&](const char* pText, const char* pSaid) {
+        std::string said;
+        return script.Add(pText, 0, &said) == -1 && script.GetEndMs() == 7200 && said == pSaid;
+    };
+    NN_TEST_CHECK(problem("9:B,x:A", "no time in seconds at character 5, \"x:A\"") && problem("9:B,10:Q/5", "no button at character 8, \"Q/5\""));
+    NN_TEST_CHECK(problem("9:B/", "no time to hold in ms at character 5, \"\"") && problem("9:B/0", "no time to hold in ms at character 5, \"0\""));
+    NN_TEST_CHECK(problem("9:B/5.5", "not a whole number of ms to hold at character 6, \".5\"") && problem("9 B", "no \":\" after the time at character 3, \"B\""));
+    NN_TEST_CHECK(problem("-9:B", "no time in seconds at character 1, \"-9:B\"") && problem("9:A+", "no button at character 5, \"\""));
+    script.Drop(8000);
     NN_TEST_CHECK(script.IsEmpty());
     NN_TEST_CHECK(InputScript::FindButton("MINUS") == 11 && InputScript::FindButton("LUP") == -1 && hos_hid_button("Lx", 1) == 6);
 }
@@ -192,15 +217,19 @@ std::string Play(bool isLive, int loadStart) {
         samples[0].number = played + 2, samples[1].number = played + 1, samples[0].state.gyro[1] = static_cast<float>(played) / 3;
         const int count = recording.PassMotion(samples, isLive ? 2 : 0);
         int32_t x = 0, y = 0;
-        recording.PassMouse(&x, &y, [](int32_t* pX, int32_t* pY) {
+        double sensitivity = isLive ? 1 + played % 5 / 10.0 : 99;
+        recording.PassMouse(&x, &y, &sensitivity, [](int32_t* pX, int32_t* pY) {
             *pX = static_cast<int32_t>(g_Clock) % 3, *pY = -1;
             return true;
         });
-        if (g_IsLoading) continue;
+        if (g_IsLoading) {   // (what comes then reaches the game neither live nor replayed)
+            NN_TEST_CHECK(first == PadState{} && count == 0 && x == 0 && y == 0);
+            continue;
+        }
         ++played;
-        char line[160];
-        std::snprintf(line, sizeof(line), "%llx %d %d %lld %a %d %d\n", static_cast<unsigned long long>(first.buttons), first.sticks[0], count,
-                      count != 0 ? static_cast<long long>(samples[0].number) : 0, count != 0 ? static_cast<double>(samples[0].state.gyro[1]) : 0, x, y);
+        char line[200];
+        std::snprintf(line, sizeof(line), "%llx %d %d %lld %a %d %d %g\n", static_cast<unsigned long long>(first.buttons), first.sticks[0], count,
+                      count != 0 ? static_cast<long long>(samples[0].number) : 0, count != 0 ? static_cast<double>(samples[0].state.gyro[1]) : 0, x, y, sensitivity);
         given += line;
         if (played == 100) recording.NoteResize(800, 600);
     }
@@ -224,6 +253,28 @@ void TestRecording(const std::string& folder) {
     ounce_test::g_Values[SET_INPUT_REPLAY].pText = file.c_str();
     NN_TEST_CHECK(RunInChild([&] { play(replayed, false, 120); }).HasExited(0));
     NN_TEST_CHECK(!ReadText(live).empty() && ReadText(live) == ReadText(replayed));
+    // It goes on to its last line of any kind: the pad's is up to a second older
+    std::ofstream(file) << "# ounce input record 3 build=x\n1 0 0 1 0 0 0 0 1 0\nc 30 0 5 6 0.5\nc 31 0 7 8\n";
+    const ChildEnd end = RunInChild([] {
+        InputRecording& recording = GetInputRecording();
+        const auto live = [](int32_t* pX, int32_t* pY) {
+            *pX = *pY = 99;
+            return true;
+        };
+        for (int frame = 1; frame <= 32; ++frame) {
+            g_Clock = frame;
+            PadState pad;
+            pad.buttons = 0x80;
+            recording.PassPad(&pad);
+            int32_t x, y;
+            double sensitivity = 3;
+            recording.PassMouse(&x, &y, &sensitivity, live);
+            const bool isRight = frame < 30 ? x == 0 && y == 0 : frame == 30 ? x == 5 && y == 6 && sensitivity == 0.5 : frame == 31 ? x == 7 && y == 8 && sensitivity == 3 : x == 99;
+            if (!isRight || pad.buttons != (frame <= 31 ? 1u : 0x80u)) _exit(1);
+        }
+        _exit(0);
+    });
+    NN_TEST_CHECK(end.HasExited(0) && end.HasSaid("(31 not in a load)") == false && end.HasSaid("replay over at read 32"));
     // (a format that this build does not know)
     std::ofstream(file) << "# ounce input record 4 build=x\n";
     NN_TEST_CHECK(RunInChild([&] { Play(false, 0); }).HasSaid("is format 4, this build reads up to 3"));
@@ -256,6 +307,70 @@ void TestMotors() {
     }
 }
 
+/// A press that began and ended between two reads is down in one of them
+void TestTaps(guest::ReturnAddress caller) {
+    using namespace nn::hid;
+    const auto read = [&] {
+        usleep(3000);
+        NpadFullKeyState state;
+        GetNpadStates(&state, 1, 0, caller);
+        return state.buttons;
+    };
+    constexpr uint64_t kA = ToBit(Button::A), kY = ToBit(Button::Y);
+    read();
+    g_Pressed['E'] = 1;
+    NN_TEST_CHECK(read() == kA && read() == 0);
+    // (held: one press)
+    g_Pressed['E'] = 1, g_Held['E'] = true;
+    NN_TEST_CHECK(read() == kA && read() == kA);
+    Release();
+    NN_TEST_CHECK(read() == 0);
+    // The mouse's button, armed
+    g_Pressed[kMouseLeft] = 1;
+    NN_TEST_CHECK(read() == kY && read() == 0);
+    // The click that brings the window back does not reach the game, held or tapped, nor does a key pressed before
+    for (const bool isHeld : {true, false}) {
+        g_IsInFront = false, g_Pressed['E'] = 1;
+        NN_TEST_CHECK(read() == 0);
+        g_IsInFront = true, g_Held[kMouseLeft] = isHeld, g_Pressed[kMouseLeft] = !isHeld;
+        NN_TEST_CHECK(read() == 0);
+        Release();
+        NN_TEST_CHECK(read() == 0);
+        g_Pressed[kMouseLeft] = 1;
+        NN_TEST_CHECK(read() == kY && read() == 0);
+    }
+    // After a long time without a read it is no input any more
+    g_Pressed['E'] = 1;
+    usleep(1100000);
+    NN_TEST_CHECK(read() == 0);
+    // The side buttons
+    hos_bind(HOS_BIND_KEY, HOS_SW_A, 1, 5), hos_bind(HOS_BIND_KEY, HOS_SW_B, 1, 6);
+    g_Held[5] = true;
+    NN_TEST_CHECK(read() == kA);
+    g_Held[6] = true;
+    NN_TEST_CHECK(read() == (kA | ToBit(Button::B)));
+    Release();
+
+    // - and =: as far as the setting goes, but not in a replay
+    const auto tap = [&](int key, int times) {
+        for (int i = 0; i < times; ++i) g_Pressed[key] = 1, read(), read();
+        return ounce_test::g_Values[SET_MOUSE_SENSITIVITY].number.load();
+    };
+    constexpr int kMinus = 0xBD, kPlus = 0xBB;
+    NN_TEST_CHECK(tap(kMinus, 20) == 0.05 && tap(kPlus, 40) == 20);
+    std::ofstream("replay.rec") << "# ounce input record 3 build=x\n1 0 0 0 0 0 0 0 1000 0\n";
+    NN_TEST_CHECK(RunInChild([&] {
+        ounce_test::g_Values[SET_INPUT_REPLAY].pText = "replay.rec";
+        _exit(tap(kMinus, 3) == 20 ? 0 : 1);
+    }).HasExited(0));
+    ounce_test::g_Values[SET_MOUSE_SENSITIVITY].number = 2.5;
+    // The camera's sensitivity is the setting's without any read of the keyboard
+    int32_t x, y;
+    hos_input_mouse_camera(&x, &y);
+    NN_TEST_CHECK(hos_mouse_sens == 2.5);
+    ounce_test::g_Values[SET_MOUSE_SENSITIVITY].number = 1;
+}
+
 void TestNpad() {
     using namespace nn::hid;
     constexpr guest::ReturnAddress kCaller{0x80001234};
@@ -282,6 +397,7 @@ void TestNpad() {
     NN_TEST_CHECK(states[0].buttons == 0);
     g_PadInputs = 0, g_PadSticks = {};
     Release();
+    TestTaps(kCaller);
 
     // Three sensors at least, as the game's motion path wants; at rest each reading is a new one
     SixAxisSensorHandle handles[2];
@@ -307,7 +423,7 @@ void TestNpad() {
 int main() {
     ounce_test::RegisterSettings();
     char folder[] = "/tmp/test_hid.XXXXXX";
-    if (!mkdtemp(folder)) return 1;
+    if (!mkdtemp(folder) || chdir(folder) != 0) return 1;   // (the options file is written there)
     TestControls();
     TestMouseStick();
     TestScript();

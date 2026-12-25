@@ -13,11 +13,12 @@ namespace ounce {
 /// Timed presses for test runs, "<seconds>:<button>[+<button>...][/<ms held>],...": the buttons A B X Y L R ZL ZR PLUS MINUS LS
 /// RS LEFT UP RIGHT DOWN, the sticks pushed to an edge LUP LDOWN LLEFT LRIGHT RUP RDOWN RLEFT RRIGHT, and a pad's gyroscope
 /// turned about the up axis or tilted at half a turn a second GYL GYR GYU GYD; held 200 ms unless given. For example
-/// "50:A,52:A,80:LUP/4000"
+/// "50:A,52:A,80:LUP/4000". Spaces and line breaks may stand between the parts, and also between two presses in place of the comma
 class InputScript {
 public:
-    /// Adds the text's presses, their times counted from `baseMs`: how many. What follows a part that is no press is left out
-    int Add(std::string_view text, int64_t baseMs);
+    /// Adds the text's presses, their times counted from `baseMs`: how many. -1, and none added: a part of it is no press, and
+    /// *pProblem says which
+    int Add(std::string_view text, int64_t baseMs, std::string* pProblem = nullptr);
     bool IsEmpty() const { return m_Presses.empty(); }
     /// Of every press so far, the last one's end
     int64_t GetEndMs() const { return m_EndMs; }
