@@ -168,317 +168,12 @@ static uint64_t new_serial(void) { return (uint64_t)os_atomic_inc(&serials); }
 #define VBASE 0x10000000000ull               /* virtual pools' GPU addresses start at 1 TB: past the 512 GB guest window */
 /* A virtual pool exists only as render-target storage (the images role): its GPU range is an address space
    the textures' images are keyed by, with no page table and no guest memory behind it. Nothing reads or writes it. */
-static uint64_t next_vbase = VBASE;
-static os_mutex vbase_lock = OS_MUTEX_INIT;
-/* GPU addresses left unused after each virtual pool: the transient targets' slots lie after the end of the
-   pool of the game's DynamicTextureAllocator, as offsets past its size, so that the game's arenas keep the whole pool
-   for their bookkeeping and the slots can be as large as the targets need */
-uint64_t nvn_virtual_pool_tail(void) { return 2ull << 30; }
-
 /* the guest's call chain (the log lines that name a caller), by frame pointers: "lr < caller < ..." */
 static void guest_chain(Ctx *c, char *b, size_t cap) {
     uint64_t lr = c->x[30], fp = c->x[29];
     int n = snprintf(b, cap, "%llx", (unsigned long long)lr);
     for (int k = 1; k < 12 && fp && !(fp & 7) && hos_mapped_range(GP(fp), 16) && n < (int)cap; k++)
         n += snprintf(b + n, cap - n, " < %llx", (unsigned long long)G64(fp + 8)), fp = G64(fp);
-}
-
-/* ---- NVN logical GPU address space (39-bit) <-> native CPU address mapping ---- */
-#define NVN_GPU_BASE  0x40000000ULL
-#define NVN_GPU_LIMIT (1ULL << 39)
-#define NVN_GPU_ALIGN 0x10000ULL
-
-typedef struct { uint64_t gpu, cpu, size; int mapped; } gpu_cpu_entry;   /* mapped: cpu is a Vulkan mapping (retarget) */
-static gpu_cpu_entry *gpu_maps;   /* sorted by gpu */
-static gpu_cpu_entry *cpu_maps;   /* sorted by cpu */
-static size_t ngpu_maps, cap_gpu_maps;
-static uint64_t next_gpu_addr = NVN_GPU_BASE;
-static os_rwlock gpu_maps_lock = OS_RWLOCK_INIT;
-static volatile int32_t gpu_maps_gen = 1;
-
-static _Thread_local struct {
-    int32_t gen;
-    unsigned next;
-    gpu_cpu_entry e[4];
-} tl_gpu_cache;
-
-uint64_t nvn_gpu_address_limit(void) { return NVN_GPU_LIMIT; }
-
-static uint64_t gpu_address_reserve(uint64_t cpu, uint64_t size) {
-    const uint64_t span = size ? ((size + NVN_GPU_ALIGN - 1) & ~(NVN_GPU_ALIGN - 1)) : NVN_GPU_ALIGN;
-    os_rwlock_lock(&gpu_maps_lock);
-    uint64_t gpu = 0;
-    if (next_gpu_addr <= NVN_GPU_LIMIT && span <= NVN_GPU_LIMIT - next_gpu_addr) {
-        gpu = next_gpu_addr;
-        next_gpu_addr += span;
-    } else {
-        uint64_t cur = NVN_GPU_BASE;
-        for (size_t i = 0; i <= ngpu_maps; i++) {
-            const uint64_t lim = i < ngpu_maps ? gpu_maps[i].gpu : NVN_GPU_LIMIT;
-            if (lim > cur && lim - cur >= span) {
-                gpu = cur;
-                break;
-            }
-            if (i < ngpu_maps) {
-                const uint64_t end = (gpu_maps[i].gpu + gpu_maps[i].size + NVN_GPU_ALIGN - 1) & ~(NVN_GPU_ALIGN - 1);
-                if (end > cur) cur = end;
-            }
-        }
-    }
-    if (!gpu) {
-        os_rwlock_unlock(&gpu_maps_lock);
-        die("out of NVN 39-bit GPU address space for %#llx bytes", (unsigned long long)size);
-    }
-    if (ngpu_maps == cap_gpu_maps) {
-        const size_t ncap = cap_gpu_maps ? cap_gpu_maps * 2 : 256;
-        gpu_maps = (gpu_cpu_entry *)realloc(gpu_maps, ncap * sizeof *gpu_maps);
-        cpu_maps = (gpu_cpu_entry *)realloc(cpu_maps, ncap * sizeof *cpu_maps);
-        if (!gpu_maps || !cpu_maps) die("gpu_maps: out of memory");
-        cap_gpu_maps = ncap;
-    }
-    const gpu_cpu_entry ent = {gpu, cpu, size};
-    /* insert into gpu_maps sorted by gpu */
-    size_t lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (gpu_maps[mid].gpu < gpu) lo = mid + 1;
-        else hi = mid;
-    }
-    memmove(&gpu_maps[lo + 1], &gpu_maps[lo], (ngpu_maps - lo) * sizeof *gpu_maps);
-    gpu_maps[lo] = ent;
-    /* insert into cpu_maps sorted by cpu */
-    lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (cpu_maps[mid].cpu < cpu) lo = mid + 1;
-        else hi = mid;
-    }
-    memmove(&cpu_maps[lo + 1], &cpu_maps[lo], (ngpu_maps - lo) * sizeof *cpu_maps);
-    cpu_maps[lo] = ent;
-    ngpu_maps++;
-    __atomic_add_fetch(&gpu_maps_gen, 1, __ATOMIC_RELEASE);
-    os_rwlock_unlock(&gpu_maps_lock);
-    return gpu;
-}
-
-static void gpu_address_release(uint64_t gpu, uint64_t size) {
-    (void)size;
-    os_rwlock_lock(&gpu_maps_lock);
-    size_t lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (gpu_maps[mid].gpu < gpu) lo = mid + 1;
-        else hi = mid;
-    }
-    if (lo < ngpu_maps && gpu_maps[lo].gpu == gpu) {
-        const uint64_t cpu = gpu_maps[lo].cpu;
-        memmove(&gpu_maps[lo], &gpu_maps[lo + 1], (ngpu_maps - lo - 1) * sizeof *gpu_maps);
-        /* remove matching entry from cpu_maps */
-        size_t clo = 0, chi = ngpu_maps;
-        while (clo < chi) {
-            const size_t mid = clo + (chi - clo) / 2;
-            if (cpu_maps[mid].cpu < cpu) clo = mid + 1;
-            else chi = mid;
-        }
-        while (clo < ngpu_maps && cpu_maps[clo].cpu == cpu) {
-            if (cpu_maps[clo].gpu == gpu) {
-                memmove(&cpu_maps[clo], &cpu_maps[clo + 1], (ngpu_maps - clo - 1) * sizeof *cpu_maps);
-                break;
-            }
-            clo++;
-        }
-        ngpu_maps--;
-        __atomic_add_fetch(&gpu_maps_gen, 1, __ATOMIC_RELEASE);
-    }
-    os_rwlock_unlock(&gpu_maps_lock);
-}
-
-/* The CPU address behind GPU [gpu, ..) becomes cpu: a host-cached pool's Vulkan mapping replaces its storage, for every
-   NVN-address read and write the host makes from then on (nvn_gpu_read/write, the back end's nvn_cpu_ptr, events, reports)
-   and for nvn_cpu_to_gpu of the pointers the game holds */
-static void gpu_address_retarget(uint64_t gpu, uint64_t cpu) {
-    os_rwlock_lock(&gpu_maps_lock);
-    size_t lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (gpu_maps[mid].gpu < gpu) lo = mid + 1;
-        else hi = mid;
-    }
-    if (lo == ngpu_maps || gpu_maps[lo].gpu != gpu) {
-        os_rwlock_unlock(&gpu_maps_lock);
-        die("retarget of GPU %#llx, which no reservation starts at", (unsigned long long)gpu);
-    }
-    const uint64_t old = gpu_maps[lo].cpu;
-    gpu_cpu_entry ent = gpu_maps[lo];
-    gpu_maps[lo].cpu = cpu;
-    gpu_maps[lo].mapped = 1;
-    ent.cpu = cpu;
-    ent.mapped = 1;
-    size_t c = 0;   /* (cpu_maps: the entry moves to cpu's place) */
-    while (c < ngpu_maps && !(cpu_maps[c].gpu == gpu && cpu_maps[c].cpu == old)) c++;
-    if (c == ngpu_maps) {
-        os_rwlock_unlock(&gpu_maps_lock);
-        die("retarget of GPU %#llx: no CPU entry", (unsigned long long)gpu);
-    }
-    memmove(&cpu_maps[c], &cpu_maps[c + 1], (ngpu_maps - c - 1) * sizeof *cpu_maps);
-    size_t at = 0, end = ngpu_maps - 1;
-    while (at < end) {
-        const size_t mid = at + (end - at) / 2;
-        if (cpu_maps[mid].cpu < cpu) at = mid + 1;
-        else end = mid;
-    }
-    memmove(&cpu_maps[at + 1], &cpu_maps[at], (ngpu_maps - 1 - at) * sizeof *cpu_maps);
-    cpu_maps[at] = ent;
-    __atomic_add_fetch(&gpu_maps_gen, 1, __ATOMIC_RELEASE);
-    os_rwlock_unlock(&gpu_maps_lock);
-}
-
-/* (the twin, libs/src/ounce/ounce_Twin.cpp) the CPU ranges {cpu, size} of the pools whose CPU address is a Vulkan mapping (a host-cached
-   or mapped pool's: gpu_address_retarget), which a fork of the process shares with it and with the GPU, in the order of
-   their addresses; up to cap into out, returns how many there are */
-int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap) {
-    int n = 0;
-    os_rwlock_lock_shared(&gpu_maps_lock);
-    for (size_t i = 0; i < ngpu_maps; i++) {
-        if (!cpu_maps[i].mapped) continue;
-        if (n < cap) out[n][0] = cpu_maps[i].cpu, out[n][1] = cpu_maps[i].size;
-        n++;
-    }
-    os_rwlock_unlock_shared(&gpu_maps_lock);
-    return n;
-}
-
-static int gpu_map_lookup(uint64_t gpu, uint64_t *cpu_out, uint64_t *avail_out) {
-    if (gpu < NVN_GPU_BASE || gpu >= VBASE) return 0;
-    const int32_t gen = __atomic_load_n(&gpu_maps_gen, __ATOMIC_ACQUIRE);
-    if (tl_gpu_cache.gen == gen) {
-        for (int i = 0; i < 4; i++) {
-            const gpu_cpu_entry *e = &tl_gpu_cache.e[i];
-            if (e->size && gpu >= e->gpu && gpu < e->gpu + e->size) {
-                const uint64_t off = gpu - e->gpu;
-                if (cpu_out) *cpu_out = e->cpu + off;
-                if (avail_out) *avail_out = e->size - off;
-                return 1;
-            }
-        }
-    }
-    os_rwlock_lock_shared(&gpu_maps_lock);
-    const int32_t gnow = __atomic_load_n(&gpu_maps_gen, __ATOMIC_ACQUIRE);
-    size_t lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (gpu_maps[mid].gpu <= gpu) lo = mid + 1;
-        else hi = mid;
-    }
-    int found = 0;
-    if (lo > 0) {
-        const gpu_cpu_entry e = gpu_maps[lo - 1];
-        if (gpu >= e.gpu && gpu < e.gpu + e.size) {
-            const uint64_t off = gpu - e.gpu;
-            if (cpu_out) *cpu_out = e.cpu + off;
-            if (avail_out) *avail_out = e.size - off;
-            if (tl_gpu_cache.gen != gnow) {
-                memset(&tl_gpu_cache, 0, sizeof tl_gpu_cache);
-                tl_gpu_cache.gen = gnow;
-            }
-            tl_gpu_cache.e[tl_gpu_cache.next++ & 3] = e;
-            found = 1;
-        }
-    }
-    os_rwlock_unlock_shared(&gpu_maps_lock);
-    return found;
-}
-
-uint64_t nvn_cpu_to_gpu(uint64_t cpu) {
-    if (cpu < 0x10000ULL) return 0;
-    os_rwlock_lock_shared(&gpu_maps_lock);
-    size_t lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (cpu_maps[mid].cpu <= cpu) lo = mid + 1;
-        else hi = mid;
-    }
-    uint64_t gpu = 0;
-    for (size_t i = lo; i > 0; i--) {
-        const gpu_cpu_entry *e = &cpu_maps[i - 1];
-        if (cpu >= e->cpu && cpu < e->cpu + e->size) {
-            gpu = e->gpu + (cpu - e->cpu);
-            break;
-        }
-        if (i + 8 < lo) break;
-    }
-    os_rwlock_unlock_shared(&gpu_maps_lock);
-    return gpu;
-}
-
-int nvn_pool_range_of_cpu(uint64_t cpu, uint64_t *gpu_lo, uint64_t *cpu_lo, uint64_t *size) {
-    if (cpu < 0x10000ULL) return 0;
-    os_rwlock_lock_shared(&gpu_maps_lock);
-    size_t lo = 0, hi = ngpu_maps;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (cpu_maps[mid].cpu <= cpu) lo = mid + 1;
-        else hi = mid;
-    }
-    int found = 0;
-    for (size_t i = lo; i > 0; i--) {
-        const gpu_cpu_entry *e = &cpu_maps[i - 1];
-        if (cpu >= e->cpu && cpu < e->cpu + e->size) {
-            if (gpu_lo) *gpu_lo = e->gpu;
-            if (cpu_lo) *cpu_lo = e->cpu;
-            if (size) *size = e->size;
-            found = 1;
-            break;
-        }
-        if (i + 8 < lo) break;
-    }
-    os_rwlock_unlock_shared(&gpu_maps_lock);
-    return found;
-}
-
-/* (the GPU address map, for a state snapshot (games/oot/patches/state_snap.c): up to cap entries {gpu, cpu, size} into
-   out, sorted by gpu; returns how many there are) */
-size_t nvn_gpu_maps_list(uint64_t (*out)[3], size_t cap) {
-    os_rwlock_lock_shared(&gpu_maps_lock);
-    const size_t n = ngpu_maps;
-    for (size_t i = 0; i < n && i < cap; i++) out[i][0] = gpu_maps[i].gpu, out[i][1] = gpu_maps[i].cpu, out[i][2] = gpu_maps[i].size;
-    os_rwlock_unlock_shared(&gpu_maps_lock);
-    return n;
-}
-uint64_t nvn_gpu_guest(uint64_t gpu) {
-    uint64_t cpu = 0;
-    return gpu_map_lookup(gpu, &cpu, NULL) ? cpu : 0;
-}
-uint8_t *nvn_gpu_host(uint64_t gpu) {
-    uint64_t cpu = 0;
-    return gpu_map_lookup(gpu, &cpu, NULL) ? (uint8_t *)(uintptr_t)cpu : NULL;
-}
-uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n) {
-    uint64_t avail = 0;
-    if (!gpu_map_lookup(gpu, NULL, &avail)) return 0;
-    return n < avail ? n : avail;
-}
-int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n) {
-    uint8_t *d = (uint8_t *)dst;
-    while (n) {
-        uint64_t cpu = 0, avail = 0;
-        if (!gpu_map_lookup(gpu, &cpu, &avail) || !avail) return 0;
-        const uint64_t k = n < avail ? n : avail;
-        memcpy(d, (const void *)(uintptr_t)cpu, k);
-        d += k, gpu += k, n -= k;
-    }
-    return 1;
-}
-int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n) {
-    const uint8_t *s = (const uint8_t *)src;
-    while (n) {
-        uint64_t cpu = 0, avail = 0;
-        if (!gpu_map_lookup(gpu, &cpu, &avail) || !avail) return 0;
-        const uint64_t k = n < avail ? n : avail;
-        memcpy((void *)(uintptr_t)cpu, s, k);
-        s += k, gpu += k, n -= k;
-    }
-    return 1;
 }
 
 /* ---- device ---- */
@@ -604,10 +299,7 @@ void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char 
                 nvn_pool_role_names[o->role], by);
         if (b->mem || !o->size || o->size % VPAGE || o->size >= VBASE)
             die("virtual pool storage %#llx size %#llx", (unsigned long long)b->mem, (unsigned long long)o->size);
-        os_mutex_lock(&vbase_lock);
-        o->gpu = next_vbase;
-        next_vbase += o->size + nvn_virtual_pool_tail();
-        os_mutex_unlock(&vbase_lock);
+        o->gpu = nvn_address_reserve_virtual(o->size);
         hos_log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (%s)", (unsigned long long)o->size,
                 (unsigned long long)o->gpu, by);
         return;
@@ -615,13 +307,13 @@ void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char 
     if (!b->mem) die("memory pool without storage (flags %#x size %#llx)", o->flags, (unsigned long long)o->size);
     gw(b->mem, o->size);
     o->mem = b->mem;
-    o->gpu = gpu_address_reserve(o->mem, o->size);
+    o->gpu = nvn_address_reserve(o->mem, o->size);
     int cls = 0;
     o->cpu = (uint64_t)(uintptr_t)rx_nvn_pool_create(o->gpu, (void *)(uintptr_t)o->mem, o->size, o->flags, o->role, by, &cls);
     o->cls = cls;
     if (cls == NVN_POOL_CLASS_UPLOADED) upool_add(o, by);
     if (nvn_pool_class_one_copy(cls)) {
-        gpu_address_retarget(o->gpu, o->cpu);
+        nvn_address_retarget(o->gpu, o->cpu);
         os_cpu_mapping_discard((void *)(uintptr_t)o->mem, (size_t)o->size);
         if (os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK)
             die("pool %#llx: its storage %#llx (%#llx bytes) could not be sealed", (unsigned long long)o->gpu,
@@ -654,7 +346,7 @@ NV(nvnMemoryPoolFinalize) {
             die("pool %#llx: its storage %#llx could not be unsealed", (unsigned long long)o->gpu, (unsigned long long)o->mem);
         rx_nvn_pool_destroy(o->gpu, o->size);   /* (a host-cached pool's bytes back into its storage) */
         game_pool_finalized(o->gpu, o->size);
-        gpu_address_release(o->gpu, o->size);
+        nvn_address_release(o->gpu);
     }
     o->magic = 0;
 }
@@ -1295,7 +987,7 @@ NV(nvnNativeImageInitialize) {
     os_mutex_unlock(&image_sizes_lock);
     o->size = (uint64_t)o->width * o->height * 4;
     const uint64_t cpu = hos_region_alloc(o->size, 0x10000);
-    o->storage = cpu ? gpu_address_reserve(cpu, o->size) : 0;
+    o->storage = cpu ? nvn_address_reserve(cpu, o->size) : 0;
     hos_log("nvn: native image %dx%d format %#x (handle %#llx) at GPU %#llx (CPU %#llx)", o->width, o->height, o->format,
             (unsigned long long)b->handle, (unsigned long long)o->storage, (unsigned long long)cpu);
     RET(o->storage != 0);
@@ -1303,7 +995,7 @@ NV(nvnNativeImageInitialize) {
 NV(nvnNativeImageFinalize) {
     nvn_native_image *o = (nvn_native_image *)P(0);
     if (o->magic == NVN_MAGIC('N', 'I', 'M', 'G') && o->storage) {
-        gpu_address_release(o->storage, o->size);
+        nvn_address_release(o->storage);
     }
     o->magic = 0;
 }

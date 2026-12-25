@@ -100,8 +100,8 @@ fn pool_runtime() {
     assert!(block(&s, "NV(nvnBufferMap)").contains("pool->cpu + (uint64_t)o->off"));
     let init = block(&s, "void nvn_pool_make(");
     assert!(block(&s, "NV(nvnMemoryPoolInitialize,").contains("die("), "a pool the game makes itself stops it");
-    assert!(find(init, "rx_nvn_pool_create(") < find(init, "gpu_address_retarget(o->gpu, o->cpu)"));
-    assert!(find(init, "gpu_address_retarget(o->gpu, o->cpu)") < find(init, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK"));
+    assert!(find(init, "rx_nvn_pool_create(") < find(init, "nvn_address_retarget(o->gpu, o->cpu)"));
+    assert!(find(init, "nvn_address_retarget(o->gpu, o->cpu)") < find(init, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK"));
     assert!(init.contains("NVN_POOL_ROLE_NONE") && init.contains("die("), "a pool of no role stops the game");
     let fin = block(&s, "NV(nvnMemoryPoolFinalize)");
     assert!(find(fin, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_READ_WRITE) != OS_OK") < find(fin, "rx_nvn_pool_destroy("));

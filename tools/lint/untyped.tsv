@@ -242,7 +242,7 @@ libs/include/ui2d/ui2d_TextureFile.h	0	1	0
 libs/include/vk/gpu_cmd_api.h	0	2	0
 libs/include/vk/host.h	0	3	0
 libs/include/vk/nvn_api.h	0	16	0
-libs/include/vk/rx_nvn.h	0	4	0
+libs/include/vk/rx_nvn.h	0	2	0
 libs/include/vk/vk_list_api.h	0	15	0
 libs/src/agl/agl_CompactibleHeap.cpp	4	0	0
 libs/src/agl/agl_CompressedCopy.cpp	0	0	1

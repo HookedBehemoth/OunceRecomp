@@ -9,10 +9,10 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk_address_map.h"
 
 extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
-int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap);   // (runtime/nvn_native.c: the pools mapped from Vulkan)
 extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
 extern volatile int hos_code_game;   // (runtime/scenario.c: this frame runs the game's bodies of debug.orig's functions)
 /// an NVN proc (runtime/patch.h): with debug.twin every proc is its counted entry, which asks hos_proc_hook first
@@ -202,13 +202,13 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     call.rangeCount = count;
     // (the pools whose memory is a Vulkan mapping, which a fork shares: whole pages, in order, those that touch joined)
     constexpr int kPools = 8192;
-    static uint64_t s_RawShared[kPools][2];
+    static vk::AddressRange s_RawShared[kPools];
     static twin::Range s_Shared[kPools];
-    const int mapped = hos_gpu_mapped_ranges(s_RawShared, kPools);
+    const int mapped = static_cast<int>(vk::ListMappedRanges(s_RawShared));
     if (mapped > kPools) hos_log("twin: %d pools mapped from Vulkan, the first %d kept apart (docs/twin.md)", mapped, kPools);
     int shared = 0;
     for (int i = 0; i < mapped && i < kPools; i++) {
-        const uint64_t lo = AlignDown(s_RawShared[i][0], kPage), hi = AlignUp(s_RawShared[i][0] + s_RawShared[i][1], kPage);
+        const uint64_t lo = AlignDown(s_RawShared[i].cpu, kPage), hi = AlignUp(s_RawShared[i].cpu + s_RawShared[i].size, kPage);
         if (shared && lo <= s_Shared[shared - 1].base + s_Shared[shared - 1].size) {
             const uint64_t end = s_Shared[shared - 1].base + s_Shared[shared - 1].size;
             if (hi > end) s_Shared[shared - 1].size = hi - s_Shared[shared - 1].base;

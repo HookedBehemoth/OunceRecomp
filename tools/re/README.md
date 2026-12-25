@@ -88,3 +88,5 @@ tools/re/re --game oot emu agl_vertex_pack buf:16 f32:1,-2,0.5 f32:0,1,0 f32:0.2
 - **The image's globals are as the lift left them:** no constructor has run. A function that reads one the game fills at
   run time gives another result here.
 - **For many inputs, or a stand-in that writes memory,** use `emu.Emu` from a script (`emu.py`'s first lines show how).
+- **A port beside the game's code, over many calls:** `beside/number_line.py` (the SDK's number line allocator) gives both the
+  same memory at the same addresses and compares every byte. Take it as the model for the next container.

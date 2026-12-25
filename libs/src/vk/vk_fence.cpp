@@ -20,6 +20,7 @@
 #include "vk_image.h"
 #include "vk_pool.h"
 #include "vk_internal.h"
+#include "vk_address_map.h"
 
 namespace hsd {
 namespace {
@@ -409,7 +410,7 @@ bool fence_claim(const std::vector<DumpItem*>& items, uint64_t frame) {
                     for (FenceBinding& b : d.bindings)
                         if (b.deferred) {
                             b.deferred = false;
-                            if (!nvn_gpu_read(b.address, b.bytes.data(), b.bytes.size())) b.bytes.clear();
+                            if (!vk::ReadMemory(b.address, b.bytes.data(), b.bytes.size())) b.bytes.clear();
                         }
         }
     last_claim = (int64_t)frame;
