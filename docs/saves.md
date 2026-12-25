@@ -34,6 +34,9 @@ Only the folder they are in differs.
 
 Eden's save path, under that data folder: `nand/user/save/0000000000000000/<profile id>/0400486024DEC000/`.
 
+- Beside OunceRecomp's `<user id>` folder is `<user id>.staging/`: a save is written there first and moved over once it is
+  whole on the disk, so a crash or a power cut leaves the old save or the new one. After one, start and quit the game before
+  copying: a file named `commit` or `moves` in there is a save that the next start finishes (the script says so and refuses).
 - `0400486024DEC000` is the game's title id. OunceRecomp keeps each game's saves in a folder named by its title id,
   as the console does, so games that share a data folder keep their saves apart. Temporary and cache storage are kept the
   same way, in
@@ -81,7 +84,7 @@ The names are `lichii`, `frizti` (or `fritchii`), `orchid`, `pokedinner`, `eden`
 | `--from <folder>`, `--to <folder>` | The emulator's side: the save folder itself, or a folder above it to search (a data folder, a portable `user` folder, NX2navi's game folder). With a name, it replaces where that emulator is looked for; without one, any folder works |
 | `--ounce <folder>` | OunceRecomp's data folder, or its `save/0400486024dec000/<user id>` folder |
 | `--backup-dir <folder>` | Where the backup goes, outside the target save folder |
-| `--force` | Copies even if a game seems to be running, or NX2navi has a save waiting |
+| `--force` | Copies even if a game seems to be running, or NX2navi or OunceRecomp has a save waiting |
 
 The script refuses to run while it sees OunceRecomp or any of the programs above running. The side being overwritten is
 copied to `~/.local/share/oot-save-backups/<import or export>-<name>-<date>-<time>/` first. To undo a copy, put the

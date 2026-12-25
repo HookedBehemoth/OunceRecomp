@@ -358,6 +358,22 @@ class NX2navi(Case):
 
 
 class Guard(Case):
+    def test_unfinished_save_refused(self):
+        slot = Path(str(self.hs) + ".staging") / "1"
+        slot.mkdir(parents=True)
+        (slot / "lock").write_bytes(b"")
+        code, out, err = self.run_main("export", "lichii")   # (a staging folder alone says nothing)
+        self.assertEqual(code, 0, err)
+        for marker in ("commit", "moves"):
+            (slot / marker).write_bytes(b"x")
+            before = (tree(self.hs), tree(self.li))
+            for command in ("import", "export"):
+                code, out, err = self.run_main(command, "lichii")
+                self.assertEqual(code, 1)
+                self.assertIn(".staging", err)
+            self.assertEqual((tree(self.hs), tree(self.li)), before)
+            (slot / marker).unlink()
+
     def test_refuses_while_running(self):
         self.running.return_value = ["OunceRecomp"]
         before = (tree(self.hs), tree(self.li))

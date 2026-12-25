@@ -199,6 +199,13 @@ def pending_commit(save):
     return None
 
 
+def unfinished_commit(save):
+    """OunceRecomp writes a save to <save folder>.staging/<n>/ first and moves it over after: where a `commit` or `moves` is
+    left there, the game's next start finishes that save."""
+    staging = os.path.normpath(save) + ".staging"
+    return next((staging for n in subdirs(staging) for m in ("commit", "moves") if os.path.exists(os.path.join(staging, n, m))), None)
+
+
 def process_names():
     """{process name: what it belongs to} for every program in the tables."""
     names = collections.OrderedDict()
@@ -258,6 +265,8 @@ def show(title, folder, found):
             print("      " + line)
         if pending_commit(found[k]):
             print("      (a save is still waiting in %s: start and quit NX2navi before copying)" % pending_commit(found[k]))
+        if unfinished_commit(found[k]):
+            print("      (a save is still waiting in %s: start and quit OunceRecomp before copying)" % unfinished_commit(found[k]))
 
 
 def list_all(args):
@@ -365,6 +374,10 @@ def run(args):
     if os.path.realpath(src) == os.path.realpath(dst):
         raise Fail("%s is both the source and the target" % src)
     if not args.force:
+        staging = unfinished_commit(hs_path)
+        if staging:
+            raise Fail("OunceRecomp still has a save waiting in %s, which its next start moves into %s: start OunceRecomp and "
+                       "quit it from the game, then copy (or pass --force)" % (staging, hs_path))
         tx = pending_commit(em_path)
         if tx:
             raise Fail("NX2navi still has a save waiting in %s, which it loads instead of %s: start NX2navi and quit "
@@ -397,7 +410,7 @@ def main(argv=None):
     p.add_argument("--keep-settings", action="store_true", help="leave the target's option.sav (the game's settings) alone")
     p.add_argument("--dry-run", action="store_true", help="say what would happen and change nothing")
     p.add_argument("--force", action="store_true",
-                   help="copy even if a game seems to be running, or NX2navi has a save waiting")
+                   help="copy even if a game seems to be running, or NX2navi or OunceRecomp has a save waiting")
     args = p.parse_args(argv)
     if args.command in ("to-lichii", "to-ounce"):
         if args.name:
