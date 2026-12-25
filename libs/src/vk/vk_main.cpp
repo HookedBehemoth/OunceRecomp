@@ -255,8 +255,7 @@ bool create_device() {
 }
 
 // ---- the object layer: registrations accepted and counted (nothing reads them) ----
-enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_WRITE_TEXELS,
-       R_READ_TEXELS, R_COUNT };
+enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_WRITE_TEXELS, R_COUNT };
 std::atomic<int64_t> regs[R_COUNT];
 void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
 
@@ -327,11 +326,10 @@ void regs_stats(char* out, size_t cap) {
     int64_t programs, released, freed;
     program_counts(&programs, &released, &freed);
     std::snprintf(out, cap, "registrations: %lld textures, %lld samplers, %lld textures made, %lld finalized, %lld programs made, "
-                  "%lld released (%lld freed), %lld texel writes, %lld texel reads (answered with nothing)",
+                  "%lld released (%lld freed), %lld texel writes",
                   (long long)regs[R_TEX].load(), (long long)regs[R_SAMP].load(), (long long)regs[R_TEX_MADE].load(),
                   (long long)regs[R_TEX_GONE].load(), (long long)programs, (long long)released, (long long)freed,
-                  (long long)regs[R_WRITE_TEXELS].load(),
-                  (long long)regs[R_READ_TEXELS].load());
+                  (long long)regs[R_WRITE_TEXELS].load());
 }
 
 }  // namespace hsd
@@ -406,5 +404,10 @@ void vk::WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NV
                             rowBytes, rowBytes * rows);
     nvn_watch_texels_source(pTexture, pTexels, size);
 }
-void vk::ReadTexels(const nvn_tex*, const TextureView*, const NVNcopyRegion&, u8*) { hsd::count(hsd::R_READ_TEXELS); }
+void vk::ReadTexels(const nvn_tex* pTexture, const TextureView*, const NVNcopyRegion& region, u8*) {
+    const nvn_texdesc& d = pTexture->d;
+    hos_fatal(nullptr, "texels are read back from texture %p (%ux%ux%u, format %#x, at GPU %#llx), %dx%dx%d of them: the renderer has no such read",
+              static_cast<const void*>(pTexture), d.width, d.height, d.depth, d.format, static_cast<unsigned long long>(pTexture->gpu), region.width,
+              region.height, region.depth);
+}
 void vk::RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler) { hsd::register_sampler(id, &sampler); }
