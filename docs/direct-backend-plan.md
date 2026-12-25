@@ -53,7 +53,7 @@ Each item is open at the time of writing. Remove an item when you close it.
   `ndsr::smaa_edge_list` as a transient texture and uses its storage address as a buffer, as the game does. Give it a
   buffer of its own.
 - **The dump's three damaged terrain files** draw a placeholder and stop strict mode in the market. Give them a
-  neutral record at the tile patch (`games/oot/patches/assets.c`).
+  neutral content where the tile is loaded (`tera::StreamManager::LoadTile`).
 
 ### Stability
 

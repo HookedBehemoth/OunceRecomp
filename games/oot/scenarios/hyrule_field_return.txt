@@ -1,0 +1,35 @@
+# Hyrule Field left for its middle and come back to: the terrain tiles by the bridge are released on the way out and taken
+# back on the way in without a load, some with a normal map only the GPU has drawn (a memory of zeros over it turns the
+# ground black). The pictures are compared on hyrule_field's spot on the bridge, at noon
+wait_until in_play 60
+warp HyruleField_Child HyruleField_FrontOfMarket
+wait_until in_play 60
+teleport -25.21 150.5 42.92
+time 12
+wait 30
+press ZL 10
+wait 150
+wait_until settled 60
+log hyrule_field_return: leaving
+teleport 25.83 150.4 133.99
+wait 30
+press ZL 10
+wait 300
+teleport 40.0 165.0 260.0
+wait 30
+press ZL 10
+wait 400
+teleport 25.83 150.4 133.99
+wait 30
+press ZL 10
+wait 200
+log hyrule_field_return: back
+teleport -25.21 150.5 42.92
+time 12
+wait 30
+press ZL 10
+wait 150
+wait_until settled 60
+time 12
+anchor
+wait 660

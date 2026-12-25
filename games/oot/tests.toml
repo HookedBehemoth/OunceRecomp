@@ -223,6 +223,32 @@ scenario = "hyrule_field_reenter.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
 
+# Terrain tiles taken back after their release, and tiles moved by their heap's compaction, each with the normal maps the
+# GPU drew: the pictures are hyrule_field's spot after a way out and back
+[tests.hyrule_field_return]
+cells_bad = 30
+alone = true
+seconds = 120
+anchor = "scenario"
+smoke_skip = 120
+smoke_last = 600
+smoke_window = 240
+scenario = "hyrule_field_return.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
+[tests.hyrule_field_tiles_moved]
+cells_bad = 30
+alone = true
+seconds = 120
+anchor = "scenario"
+smoke_skip = 120
+smoke_last = 600
+smoke_window = 240
+scenario = "hyrule_field_tiles_moved.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
 # Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
 # that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
 # magnetic force, convergence, spin, curl noise, confetti and accumulation; it ran 39 ports no other test runs. The

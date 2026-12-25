@@ -28,7 +28,7 @@ engine_p_use	ui2d	3
 engine_p_use	vfx	3
 engine_place	engine_CallList	190
 engine_slot	engine_CallList	11
-extra_name	image_symbols	15
+extra_name	image_symbols	16
 guest_call	agl	93
 guest_call	engine	26
 guest_call	game	74
@@ -53,7 +53,7 @@ hr_host_import	hr_host	14
 hr_p_use	gsys	4
 hrhost_cast	hrhost	7
 image_alias	image_symbols	410
-image_data	image_symbols	53
+image_data	image_symbols	54
 image_fn	image_symbols	48
 is_engine_object	agl	2
 is_engine_object	engine	1
