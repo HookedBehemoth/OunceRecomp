@@ -66,6 +66,8 @@ const LIBCXX_ARCHIVES: [&str; 2] = ["lib/libc++.a", "lib/libc++abi.a"];
 pub const RENDERER_TARGET: &str = "libs/src/vk/libounce_renderer.a";
 /// The PC below the runtime, the renderer and libs (libs/src/host/meson.build): on every system
 pub const HOST_TARGET: &str = "libs/src/host/libhost.a";
+/// What runs the game's program on it (libs/src/guest/meson.build)
+pub const GUEST_TARGET: &str = "libs/src/guest/libguest.a";
 /// The translated frame's archive (hrhost/), which the executable of a game with `spine` in its game.toml links; not
 /// built on Windows yet
 pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
@@ -74,10 +76,10 @@ pub const MODULE_TWIN_TARGET: &str = "hrhost/libhrhost_twin.a";
 /// a coverage build's (docs/ports.md#coverage): libs and hrhost with clang's profile counters, and hrhost's writer of them
 pub const MODULE_COVERAGE_TARGET: &str = "hrhost/libhrhost_cov.a";
 pub const NN_COVERAGE_TARGET: &str = "libs/libnn_cov.a";
-/// the symbol of hrhost/coverage.cpp that a coverage build's link asks for, so that its writer is linked
+/// the symbol of libs/src/ounce/ounce_Coverage.cpp that a coverage build's link asks for, so that its writer is linked
 const COVERAGE_WRITER: &str = "hos_coverage";
 
-/// clang's profile runtime (compiler-rt's), whose buffer writer hrhost/coverage.cpp calls: from the clang that compiles
+/// clang's profile runtime (compiler-rt's), whose buffer writer libs/src/ounce/ounce_Coverage.cpp calls: from the clang that compiles
 /// libs (libs/src/vk/meson/clang.ini), so that its counters' format is the runtime's
 fn profile_runtime() -> PathBuf {
     let out = Command::new("clang++").arg("-print-runtime-dir").output().unwrap_or_else(|e| fail(format!("clang++ -print-runtime-dir: {e}")));
@@ -135,7 +137,7 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
     } else if let Some(sr) = sysroot {
         let cache = config().cache_dir();
         #[cfg(not(windows))]
-        // (an older commit's Meson build may not know the option: has_host)
+        // (an older commit's Meson build may not know the option)
         if std::fs::read_to_string(layout.root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
             options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
         }
@@ -224,9 +226,8 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let dir = layout.renderer_build();
     let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
     let mut archives = link_archives(layout.kind, spine);
-    if !has_host(&layout.root) {
-        archives.retain(|a| *a != HOST_TARGET);
-    }
+    // (an older commit's reference build (ounce check, statecmp) has not every one)
+    archives.retain(|a| ![HOST_TARGET, GUEST_TARGET].contains(a) || layout.root.join(a).with_file_name("meson.build").is_file());
     if renderer_folder(&layout.root) == OLD_RENDERER_FOLDER {
         archives.iter_mut().filter(|a| **a == RENDERER_TARGET).for_each(|a| *a = OLD_RENDERER_TARGET);
     }
@@ -264,7 +265,7 @@ pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
     if spine {
         archives.push(module);
     }
-    archives.extend(["libs/libounce.a", nn, HOST_TARGET]);
+    archives.extend(["libs/libounce.a", nn, GUEST_TARGET, HOST_TARGET]);
     archives
 }
 
@@ -275,11 +276,6 @@ const OLD_RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
 /// The renderer's folder: an older commit's reference build (ounce check, statecmp) has it at the tree's top
 fn renderer_folder(root: &Path) -> &'static str {
     if root.join(OLD_RENDERER_FOLDER).join("meson.build").is_file() { OLD_RENDERER_FOLDER } else { "libs/src/vk" }
-}
-
-/// The tree has libs' host. One from before it, an older commit's reference build (ounce check, statecmp), has no such archive
-fn has_host(root: &Path) -> bool {
-    root.join("libs/src/host/meson.build").is_file()
 }
 
 /// What the link takes of the build folder `dir` (or a release's), then the C++ library's archives
@@ -505,7 +501,7 @@ pub fn test(args: &[String]) {
     let config = config();
     let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
     let (mut kept, mut core, mut run_name, mut build) = (false, false, None::<String>, None::<PathBuf>);
-    let (mut times, mut against, mut exclusive, mut full) = (1, None::<String>, false, false);
+    let (mut times, mut against, mut exclusive, mut full, mut hang) = (1, None::<String>, false, false, None::<u64>);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -519,6 +515,7 @@ pub fn test(args: &[String]) {
             "--run" => run_name = Some(val()),
             "--build" => build = Some(PathBuf::from(val())),
             "--set" => set.push(switch(&val())),
+            "--hang" => hang = Some(val().parse().unwrap_or_else(|_| fail("--hang SECONDS"))),
             // (N threads of the run's own spin, as other programs load the PC: debug.stress)
             "--stress" => set.push(switch(&format!("debug.stress={}", val().parse::<u32>().unwrap_or_else(|_| fail("--stress N"))))),
             "--repeat" => times = val().parse().ok().filter(|n| *n > 0).unwrap_or_else(|| fail("--repeat N")),
@@ -582,6 +579,7 @@ pub fn test(args: &[String]) {
         }
         let mut o = test_options(&game, name, t, &gd, &set, run_name, core);
         o.build = build.clone();
+        o.hang = hang.or(o.hang);
         crate::exclusive::wait_memory(test_need_mb(&config, &gd));
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));

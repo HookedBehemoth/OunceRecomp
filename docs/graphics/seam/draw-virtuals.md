@@ -2,7 +2,7 @@
 
 A **virtual call** goes through a table of functions that the game stored in an object. Our code asks the table which
 function to run (a `GUEST_VIRTUAL` or `GUEST_CODE` declaration, [the typed boundary](../../boundary.md); each call is
-counted under its name by `hrhost/spine_calls.cpp`). This page lists the calls below the frame's draw entries that are
+counted under its name by `libs/src/guest/guest_CallCounts.cpp`). This page lists the calls below the frame's draw entries that are
 left, and what each needs.
 
 - Every place is in [draw-virtuals.tsv](draw-virtuals.tsv), at its place now. Counts and classes are from `526ab61ce`.

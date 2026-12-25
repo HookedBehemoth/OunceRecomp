@@ -268,7 +268,9 @@ void texwatch_kernel_write_done(void) {
 }
 
 static void mem_find(void) {
-    const uint64_t lo = hos_heap_base, hi = lo + hos_heap_size;
+    uint64_t lo, hi;
+    hos_heap_range(&lo, &hi);
+    hi += lo;
     const long pg = 4096;
     uint8_t v[256];
     int found = 0;

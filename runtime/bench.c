@@ -18,7 +18,7 @@
 #include <string.h>
 
 void renderer_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);   /* (the back end's: libs/include/vk/vk_api.h) */
-double hos_log_seconds(void);   /* (hos_thread.c: the log's seconds since the process started) */
+double hos_log_seconds(void);   /* (the log's seconds since the process started) */
 #include "game_hooks.h"   /* (game_clock: the game's clock in 1/60 s) */
 
 static int frames_wanted = -1, ready_need = 60, gpu_frames = -1, need_play = 1;

@@ -45,8 +45,6 @@ static void call_guest_args(Ctx *c, A64Fn f, uint64_t sp, const char *what) {
     hos_log("boot: %s (%#llx)", what, (unsigned long long)a64_guest_of((uint64_t)(uintptr_t)f));
     c->x[30] = 0;
     c->x[31] = sp;
-    void hos_mem_checkpoint(const char *what);
-    hos_mem_checkpoint(what);
     f(c);
 }
 static void call_guest(Ctx *c, A64Fn f, uint64_t sp, const char *what) {
@@ -234,8 +232,8 @@ static int game_main(int argc, char **argv) {
                     copy_saves(hos_user_dir, user) ? "copied to" : "NOT fully copied to", user);
         }
     }
-    void hos_commit_init(void);
-    hos_commit_init();   /* (the crash report) */
+    hos_crash_install();
+    hos_stats_start();
     FILE *f = fopen(image, "rb");
     if (!f) {
         fprintf(stderr, "cannot open %s\n", image);
@@ -254,9 +252,7 @@ static int game_main(int argc, char **argv) {
         return 1;
     }
     hos_mem_init(hos_image_end);
-    void hos_code_ptrs_init(void), hos_data_ptrs_init(void);
-    hos_code_ptrs_init();   /* code_ptrs.c */
-    hos_data_ptrs_init();   /* code_ptrs.c */
+    hos_relocate_image();
     {   /* (runtime) The game's frame follows the window (games/oot/patches/oot_probes.c's rows): its pixels are the window's (at most
            3840 x 2160's count, the shape kept) and the main camera, HUD and movies take its shape; a resize, once settled,
            sizes the frame again (libs/src/host/media/host_Window.cpp). The game draws its frame into a corner of its picture (the window
@@ -329,12 +325,15 @@ static int game_main(int argc, char **argv) {
             hos_log("boot: widescreen: a %.4f screen is 16:9: the game's own picture", (double)want);
         }
     }
-    hos_total_memory += game_memory_extra();   /* (game_hooks.h) */
+    hos_mem_add_total(game_memory_extra());   /* (game_hooks.h) */
     hos_log("boot: image %zu MB at %p (orig %#llx), %llu MB of memory for the game", n >> 20, (void *)hos_image_mem,
-            (unsigned long long)IMAGE_BASE, (unsigned long long)(hos_total_memory >> 20));
-    if (setting_bool(SET_FIXED_ADDRESSES))
-        hos_log("boot: mem.fixed: the guest's memory at fixed addresses (heap %#llx), the process %s", (unsigned long long)hos_heap_base,
+            (unsigned long long)IMAGE_BASE, (unsigned long long)(hos_mem_total() >> 20));
+    if (setting_bool(SET_FIXED_ADDRESSES)) {
+        uint64_t heap, heap_size;
+        hos_heap_range(&heap, &heap_size);
+        hos_log("boot: mem.fixed: the guest's memory at fixed addresses (heap %#llx), the process %s", (unsigned long long)heap,
                 no_aslr ? "without address randomization" : "randomized (the system refused to turn it off)");
+    }
 #ifndef A64_MEM_ZERO
     memory_notice();
 #endif
@@ -351,7 +350,6 @@ static int game_main(int argc, char **argv) {
     c->x[0] = hos_thread_handle(hos_self());   /* the main thread's handle */
     c->x[1] = 0;                               /* program arguments: none (an unmapped address) */
     call_guest_args(c, hos_entry_nnosInitialize, sp, "nnosInitialize");
-    void hos_thread_adopt_guest(HosThread *t);
     hos_thread_adopt_guest(hos_self());
     call_guest(c, hos_entry_init_libc1, sp, "_init_libc1");
     /* nninitInitializeSdkModule (sdk+0xfa000) only opens the SDK's service clients (sm:, diag, oe, aoc, err, fs,

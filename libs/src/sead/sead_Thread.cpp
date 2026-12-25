@@ -31,7 +31,7 @@ void Thread::Entry(Thread* pThread) {
         const s64 coreIndex = nn::os::GetCurrentCoreNumber() + 1;
         nn::os::SetTlsValue(gsys::s_CoreIndexSlot, static_cast<u64>(coreIndex));
     }
-    pThread->id = static_cast<u32>(nn::os::GetThreadIdOfGame(pThread->pThreadType));
+    pThread->id = static_cast<u32>(nn::os::GetThreadId(pThread->pThreadType));
     pThread->state = State::Running;
     pThread->Run();
     pThread->state = State::Terminated;

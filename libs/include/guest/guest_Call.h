@@ -1,0 +1,21 @@
+#pragma once
+
+#include <cstdint>
+
+#include "guest/hos_guest.h"
+
+/// The host's calls of the game's functions. The boundary's generated code (guest_BoundaryCode.h) and runtime/patch.h's typed
+/// stubs make them; a call that is written by hand is a GUEST_CALL declaration (docs/boundary.md)
+namespace guest {
+
+/// The registers a call sets (by bit: `xs`, `vs`), and those the callee leaves
+using CallArguments = ::HosGuestArgs;
+using CallResults = ::HosGuestRet;
+
+/// Runs the function `code` (a host function's pointer; anything else ends the process) on the calling thread's context, from
+/// anywhere on a guest thread. The lifted caller keeps its values as SSA values across it, so every register is afterwards as
+/// it was: x0-x30, SP, NZCV, V0-V31. SP is a stack of the call's own with the stack's arguments at it (`stackSize` bytes, a
+/// multiple of 16), LR 0. `pLabel` names the call when it ends the process
+void Call(const char* pLabel, uint64_t code, const CallArguments& arguments, const void* pStack, uint32_t stackSize, CallResults* pResults);
+
+}  // namespace guest

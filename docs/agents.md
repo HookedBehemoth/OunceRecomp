@@ -284,3 +284,7 @@ rules are on this page and in `docs/`. Where a note and this page disagree, this
   overhaul, restructure or delete the code it touches instead of patching around it: remove paths, switches and
   compatibility code that the new design no longer needs, and leave the code as if it had been written that way. Say
   in the report what was removed and why.
+- Do not keep broken code because it was that way when you found it. A fault of ours that a port, a move or a review
+  shows (a leak, a race, a check that looks at nothing and says ok, a limit raised until a test passed) is fixed, in a
+  commit of its own with its test; "as before" is no reason. One too large to fix beside your task goes in your report
+  as open work. What the game or the SDK does is still matched, its oddities included.

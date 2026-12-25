@@ -13,12 +13,12 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 | Part | Holds | From | Called by |
 |---|---|---|---|
 | `host` | the PC: threads, files, clocks, memory mappings, settings, log, crash output; `host/media`: window, pads, sound (SDL) | `runtime/os`, `runtime/media`, `settings.c`, the log | everyone |
-| `guest` | the translated program: its memory, threads and contexts, calls in and out, setjmp, supervisor calls, relocation, floating-point mode | `runtime/hos_*.c`, `code_ptrs.c`, `cxx_throw.c`, `hrhost/guest_call.h`, `twin*` | `nn`, `engine`, `game`, `ounce` |
+| `guest` | the translated program: its memory, threads and contexts, calls in and out, setjmp, supervisor calls, relocation, floating-point mode | `runtime/hos_*.c`, `code_ptrs.c`, `cxx_throw.c`, `hrhost/guest_call.h` | `nn`, `engine`, `game`, `ounce` |
 | `vk` | the renderer: the only code that calls Vulkan | `renderer/` | `nn::gfx`; `ounce` for upscaling and captures |
 | `nn::*` | the SDK: `os`, `fs`, `vi`, `hid`, `audio`, `codec`, `oe`, `account`, ... beside `gfx`, `g3d`, `vfx` | `runtime/nn_*.c` | the engine, and the game through `GUEST_REPLACE` |
 | `sead`, `agl`, `gsys`, `tera`, `ui2d`, `engine` | the engine | the engine patches of `games/oot/patches`, `hrhost/` | `game` |
 | `game` | what is Ocarina of Time's alone | the other patches | `ounce` |
-| `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, the `diag_*` patches | |
+| `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots, the twin and the coverage writer | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, the `diag_*` patches, `hrhost/twin*`, `coverage.cpp` | |
 
 - **`vk` takes `nn::gfx`'s plain types** (enums, state structs, the list's type) from headers that hold no code. It calls no
   function of `nn::gfx`. It gets its surface, settings, log and files from `host`.
@@ -27,6 +27,16 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 - **`host` and `vk` know nothing of the guest:** no guest context and no game address. So they build and test alone.
 - **`host` is an archive of its own, on Windows too.** The rest of libs is not built there (`meson.build`, `libs/meson.build`:
   the futexes of `libs/src/os` are Linux's), and the renderer, which is, needs `host`.
+- **`guest` is an archive of its own too, on `host` alone.** It takes headers without code from above it: the typed setting keys
+  (`ounce_SettingKeys.h`) and the boundary's annotations (`engine_Boundary.h`). So a test runs it on a small image without the
+  game (`libs/tests/test_guest.cpp`).
+- **What the SDK offers over the guest is `nn::os`',** not `guest`'s: `CreateThread`, the heap, the fibers, the ticks. `guest` has
+  the objects, `nn::os` the SDK's signatures and results.
+- **The twin and the coverage writer are `ounce`'s,** not `guest`'s: they take `nn::gfx`'s hooks and NVN's procs.
+- **What the lifted code calls by name** (`hos_sj_call`, `a64_fpcr_sync`, `hos_null_call`, ...) keeps its C symbol. The archive's
+  strong `a64_cntpct_host` and `a64_on_trap` replace weak ones of `a64_rt.c`, which a link takes only from a member it needs
+  anyway: each stands beside a function the lifted code calls.
+- **C reaches `guest` by `libs/include/guest/hos_guest.h`,** which goes as `os.h` does.
 - **The futex words are `host`'s.** `host` has the futex and the locks made of it. `nn::os` keeps the SDK's layouts and calls
   the same futex: one implementation of the wait, not of the objects. Otherwise the bottom would call the SDK.
 - **`host/media` calls no renderer.** The window's thread starts the renderer, tells it a new size and hands it the events of
@@ -50,13 +60,14 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
    both. Compare them, keep one, and prove that it serves the game's objects.
 4. **Each C declaration has a typed form** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)): `PATCH_FUNC` is
    `GUEST_REPLACE(label)`, `HLE(symbol)` is `GUEST_REPLACE_SDK()`, `PATCH_ANSWER` is `GUEST_ANSWER_SDK(value, "why")`, `SVC` is
-   `GUEST_SVC(number)`. A `PATCH_FUNC_SYM` gets a label. An `HLE` that reads the guest's context (`x30` for a log line, `x29` for
-   the frame chain) waits for `guest`'s way to it (step 4).
+   `GUEST_SVC(number)`. A `PATCH_FUNC_SYM` gets a label, or is a
+   `GUEST_REPLACE_SDK(symbol)` when it reads what the declaration has not. An `HLE` that reads the caller's address takes a last
+   parameter `guest::ReturnAddress` (`x30`), one that walks the frames `guest::CallFrames` (`x30` and `x29`).
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.
 6. **Not converted, because it goes:** `nvn_native.c`, `texwatch.c`, `tex_cpu.c`, `texdata.c` (stages 3 to 6 of the
-   Vulkan plan) and `nvdrv.c`, if nothing reaches the console's driver any more. What is left of them at the end is converted.
-7. Assembly stays assembly (`hos_setjmp.c`'s, context switches), in a file of its own.
+   Vulkan plan). What is left of them at the end is converted.
+7. Assembly stays assembly (`guest_Jump.*.S`, context switches), in a file of its own.
 
 ## Order
 
@@ -65,7 +76,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 | 1 | The build and the lifter's patch scan read `.cpp`; `patch.h` works in C++ (done) | |
 | 2 | `host`: `runtime/os`, settings, log, `media` (done) | 1 |
 | 3 | `vk`: `renderer/` moved as it was, to `libs/src/vk` and `libs/include/vk` (done); then its interface is typed with the stages | stage 3 landed |
-| 4 | `guest`: memory, threads, calls; `hrhost/`'s boundary | 2 |
+| 4 | `guest`: memory, threads, calls; `hrhost/`'s boundary (done, but `hr_host.h`, which goes with the patches of step 6) | 2 |
 | 5 | `nn::*`: one part a commit | 4 |
 | 6 | the patches, into `agl`, `gsys`, `ui2d`, `game`, `ounce` | 1; their functions ported |
 | 7 | boot, scenarios, bench; `runtime/`, `renderer/`, `hrhost/` and `games/oot/patches/` are gone, `ounce lint` refuses a `.c` outside `third_party/` | all |

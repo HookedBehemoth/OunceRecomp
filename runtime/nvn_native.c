@@ -25,7 +25,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-void hos_gpu_track(uint64_t gpu, uint64_t cpu, uint64_t size, int on);              /* nvdrv.c */
 void hos_backtrace(void);
 
 /* ---- calling convention: arguments from the guest registers ---- */
@@ -334,7 +333,7 @@ static void gpu_address_retarget(uint64_t gpu, uint64_t cpu) {
     os_rwlock_unlock(&gpu_maps_lock);
 }
 
-/* (the twin, hrhost/twin.cpp) the CPU ranges {cpu, size} of the pools whose CPU address is a Vulkan mapping (a host-cached
+/* (the twin, libs/src/ounce/ounce_Twin.cpp) the CPU ranges {cpu, size} of the pools whose CPU address is a Vulkan mapping (a host-cached
    or mapped pool's: gpu_address_retarget), which a fork of the process shares with it and with the GPU, in the order of
    their addresses; up to cap into out, returns how many there are */
 int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap) {
@@ -628,7 +627,6 @@ void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char 
             die("pool %#llx: its storage %#llx (%#llx bytes) could not be sealed", (unsigned long long)o->gpu,
                 (unsigned long long)o->mem, (unsigned long long)o->size);
     }
-    hos_gpu_track(o->gpu, nvn_pool_class_one_copy(cls) ? o->cpu : o->mem, o->size, 1);
     if (setting_bool(SET_NVN_LOG_POOLS)) {   /* (debugging) who makes each pool */
         hos_log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s", (unsigned long long)o->gpu,
                 (unsigned long long)o->size, o->flags, nvn_pool_role_names[o->role], by,
@@ -656,7 +654,6 @@ NV(nvnMemoryPoolFinalize) {
             die("pool %#llx: its storage %#llx could not be unsealed", (unsigned long long)o->gpu, (unsigned long long)o->mem);
         rx_nvn_pool_destroy(o->gpu, o->size);   /* (a host-cached pool's bytes back into its storage) */
         game_pool_finalized(o->gpu, o->size);
-        hos_gpu_track(o->gpu, 0, o->size, 0);
         gpu_address_release(o->gpu, o->size);
     }
     o->magic = 0;
@@ -1288,7 +1285,7 @@ NV(nvnNativeImageBuilderGetNativeImageHandle) { RET(((const nvn_native_image_bui
 NV(nvnNativeImageInitialize) {
     const nvn_native_image_builder *b = (const nvn_native_image_builder *)P(1);
     nvn_native_image *o = (nvn_native_image *)P(0);
-    uint64_t hos_region_alloc(uint64_t size, uint64_t align);   /* hos_mem.c */
+    uint64_t hos_region_alloc(uint64_t size, uint64_t align);   /* guest/hos_guest.h */
     memset(o, 0, sizeof *o);
     o->magic = NVN_MAGIC('N', 'I', 'M', 'G');
     o->format = b->format, o->width = NVN_WINDOW_W, o->height = NVN_WINDOW_H;
@@ -1299,7 +1296,6 @@ NV(nvnNativeImageInitialize) {
     o->size = (uint64_t)o->width * o->height * 4;
     const uint64_t cpu = hos_region_alloc(o->size, 0x10000);
     o->storage = cpu ? gpu_address_reserve(cpu, o->size) : 0;
-    if (o->storage) hos_gpu_track(o->storage, cpu, o->size, 1);
     hos_log("nvn: native image %dx%d format %#x (handle %#llx) at GPU %#llx (CPU %#llx)", o->width, o->height, o->format,
             (unsigned long long)b->handle, (unsigned long long)o->storage, (unsigned long long)cpu);
     RET(o->storage != 0);
@@ -1307,8 +1303,6 @@ NV(nvnNativeImageInitialize) {
 NV(nvnNativeImageFinalize) {
     nvn_native_image *o = (nvn_native_image *)P(0);
     if (o->magic == NVN_MAGIC('N', 'I', 'M', 'G') && o->storage) {
-        const uint64_t cpu = nvn_gpu_guest(o->storage);
-        hos_gpu_track(o->storage, cpu, o->size, 0);
         gpu_address_release(o->storage, o->size);
     }
     o->magic = 0;
@@ -1528,7 +1522,7 @@ static const nvn_impl impls[] = {
 enum { UNIMPL_MAX = 0x800 };
 static const char *unimpl_name[UNIMPL_MAX];
 __attribute__((noreturn)) static void unimplemented(Ctx *c, int i) {
-    /* (a twin's child says that a game's body reaches the GPU: hrhost/twin.cpp) */
+    /* (a twin's child says that a game's body reaches the GPU: libs/src/ounce/ounce_Twin.cpp) */
     static HosProc proc;
     proc.name = unimpl_name[i];
     if (hos_proc_hook) hos_proc_hook(&proc, c);
@@ -1550,7 +1544,7 @@ static const A64Fn unimpl_fn[UNIMPL_MAX] = {UNIMPL_ALL(UNIMPL_PTR)};
 
 /* (hostcall.stats, tracing, hostcall.slow or debug.twin: every proc through its counted entry, nc_<name>; a twin's
    child refuses the GPU's through hos_proc_hook: docs/twin.md. A coverage build sets the hook before the game
-   starts, to count the procs' call sites: hrhost/coverage.cpp) */
+   starts, to count the procs' call sites: libs/src/ounce/ounce_Coverage.cpp) */
 static int procs_counted(void) {
     static int on = -1;
     if (on < 0) on = setting_bool(SET_HOSTCALL_STATS) || hos_trace || setting_bool(SET_HOSTCALL_SLOW) || setting_str(SET_DBG_TWIN)[0] || hos_proc_hook;
@@ -1588,8 +1582,6 @@ static A64Fn native_fn(const char *name) {
     return fn;
 }
 uint64_t nvn_native_proc(const char *name) { return (uint64_t)(uintptr_t)native_fn(name); }
-/* NVN is always this layer (nvdrv.c asks) */
-int nvn_native_on(void) { return 1; }
 
 /* An NVN function the SDK exports, called directly (the lift hooks every one, so the console driver in the SDK
    never runs): the same function the proc table hands out */

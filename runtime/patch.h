@@ -79,7 +79,7 @@
      IMAGE_DATA(addr, type, name);
        extern type name, the image's bytes at addr (an alias into hos_image_mem, gen/hos_image.ll): what the game keeps
        there, read and written in place. addr in the image (the lift's check), aligned for type (the compiler's). A
-       pointer the image holds is a host pointer after the boot (runtime/code_ptrs.c), as for the lifted code.
+       pointer the image holds is a host pointer after the boot (libs/src/guest/guest_CodePointers.cpp), as for the lifted code.
      IMAGE_FN(addr, f_label);
        void f_label(Ctx *), the lifted function at addr (an alias of f_<addr>, beside it in its partition): a code
        pointer the game holds compares equal to CODE_PTR(f_label). addr is a lifted function's entry; f_<its label>
@@ -875,7 +875,7 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
    in its patch files; C++ calls a game function or a virtual one by a GUEST_CALL or GUEST_VIRTUAL declaration,
    docs/boundary.md). C and C++ */
 /* (a typed call's registers and results, hos_guest_fn) */
-#include "hos_guest.h"
+#include "guest/hos_guest.h"
 typedef struct hos_f4 { float s[4]; } hos_f4;
 
 /* IMAGE_DATA(addr, type, name);  IMAGE_FN(addr, name); */
@@ -1006,7 +1006,7 @@ typedef struct hos_f4 { float s[4]; } hos_f4;
     HOS_FUNC_(HOS_CAT(hos_func_sym_, sym), HOS_CAT(hos_orig_sym_, sym), result, fn, __VA_ARGS__)
 #define HLE(sym, ...) HOS_PATCH_RECORD("HLE", #sym "," #__VA_ARGS__) HOS_C_LINKAGE void imp_##sym(Ctx *c)
 /* (an NVN proc: n_<name>, a plain host function the game calls through the proc's pointer (A64Fn), and nc_<name>, the
-   same counted and traced (hostcall.stats, tracing: hos_proc_counted, runtime/hos_hostcall.c), which the proc table
+   same counted and traced (hostcall.stats, tracing: hos_proc_counted, libs/src/ounce/ounce_CallStatistics.cpp), which the proc table
    hands out instead when those are on) */
 typedef struct HosProc { const char *name; volatile int32_t calls, listed; } HosProc;
 HOS_EXTERN_C int hos_proc_counted(HosProc *p, struct GuestContext *c);   /* (1: the call is not made) */

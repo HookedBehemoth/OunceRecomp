@@ -4,6 +4,7 @@ addresses_use	engine	5
 addresses_use	g3d	2
 addresses_use	gfx	1
 addresses_use	gsys	14
+answer	os	1
 code	agl	2
 code	engine	2
 code	game	1
@@ -39,7 +40,6 @@ guest_call	hrhost	12
 guest_call	image	7
 guest_call	mem	1
 guest_call	nv	3
-guest_call	os	2
 guest_call	sead	18
 guest_call	tera	13
 guest_call	vi	12
@@ -75,7 +75,10 @@ replace	sead	19
 replace	tera	17
 replace	ui2d	13
 replace	vfx	20
+sdk	guest	4
 sdk	nv	1
+sdk	os	35
+svc	guest	31
 virtual	agl	39
 virtual	engine	34
 virtual	game	5

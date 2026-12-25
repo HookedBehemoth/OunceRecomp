@@ -7,14 +7,14 @@
 hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
-hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp', 'game_movie.cpp', 'game_options.cpp')
+hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp', 'game_movie.cpp', 'game_options.cpp')
 hrhost_incs = include_directories('.', '../runtime', '../libs/include/host', '../libs/include/vk', '../third_party/a64-kit/rt', '../games/oot/patches')
-# The bodies of the GUEST_CALL declarations of libs and hrhost (guest_call.h; docs/boundary.md), and the boundary's
+# The bodies of the GUEST_CALL declarations of libs and hrhost (guest_BoundaryCode.h; docs/boundary.md), and the boundary's
 # inventory, boundary.tsv in this build folder: ounce build copies it to work/oot/boundary.tsv when it changed, where the
 # lift reads it (ounce/builder/src/tables.rs; never committed)
 # (a translation unit a shard: the folders of libs/include that declare one, and hrhost's own; the tool names a
 # declaration in another folder)
-boundary_shards = ['agl', 'engine', 'game', 'gsys', 'nn', 'sead', 'tera', 'ui2d', 'hrhost']
+boundary_shards = ['agl', 'engine', 'game', 'gsys', 'guest', 'nn', 'sead', 'tera', 'ui2d', 'hrhost']
 guest_call_outputs = []
 foreach s : boundary_shards
   guest_call_outputs += 'guest_calls_' + s + '.cpp'
@@ -43,7 +43,7 @@ hrhost_lib = static_library('hrhost', hrhost_sources,
 
 # A twin build's hrhost (docs/twin.md; ounce build --twin links it instead of libhrhost.a): the same sources, with the
 # entries of `ounce tool boundary --twin`, whose replace entries run the game's body against libs' port at a sampled call
-# (twin.cpp, twin_core.cpp). It writes no inventory: the normal step does
+# (libs/src/ounce/ounce_Twin.cpp, ounce_TwinCore.cpp). It writes no inventory: the normal step does
 guest_call_twin_outputs = []
 foreach s : boundary_shards
   guest_call_twin_outputs += 'guest_calls_twin_' + s + '.cpp'
@@ -59,7 +59,7 @@ guest_calls_twin = custom_target('guest_calls_twin',
             '--depfile', '@DEPFILE@', '--root', root],
   build_by_default: false)
 
-hrhost_twin_lib = static_library('hrhost_twin', hrhost_base_sources + [guest_calls_twin, files('twin.cpp', 'twin_core.cpp')],
+hrhost_twin_lib = static_library('hrhost_twin', hrhost_base_sources + [guest_calls_twin, files('../libs/src/ounce/ounce_Twin.cpp', '../libs/src/ounce/ounce_TwinCore.cpp')],
   cpp_args: hrhost_cpp_args,
   include_directories: hrhost_incs,
   implicit_include_directories: false,
@@ -67,8 +67,8 @@ hrhost_twin_lib = static_library('hrhost_twin', hrhost_base_sources + [guest_cal
   build_by_default: false)
 
 # A coverage build's hrhost (ounce build --coverage; docs/ports.md#coverage): the same sources with libs' profile
-# counters (coverage_args), and coverage.cpp, which writes the counters into the run folder
-hrhost_cov_lib = static_library('hrhost_cov', hrhost_sources + files('coverage.cpp'),
+# counters (coverage_args), and ounce_Coverage.cpp, which writes the counters into the run folder
+hrhost_cov_lib = static_library('hrhost_cov', hrhost_sources + files('../libs/src/ounce/ounce_Coverage.cpp'),
   cpp_args: hrhost_cpp_args + coverage_args,
   include_directories: hrhost_incs,
   implicit_include_directories: false,

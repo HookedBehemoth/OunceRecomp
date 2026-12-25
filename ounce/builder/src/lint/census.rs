@@ -23,10 +23,10 @@ const USES: [(&str, &str); 6] = [
     ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)"),
 ];
 // (mechanism, pattern) banned in libs/ and hrhost/ (docs/boundary.md, "Banned"). Each use is an error of the lint,
-// whatever counts.tsv says; they have no row there. RunCode is GuestCall's own (hrhost/guest_call.h, which the generated
+// whatever counts.tsv says; they have no row there. RunCode is GuestCall's own (libs/include/guest/guest_BoundaryCode.h, which the generated
 // bodies call), nobody else's
 const BANNED: [(&str, &str); 1] = [("run_code", r"\bRunCode\s*\(")];
-const BANNED_EXEMPT: [(&str, &str); 1] = [("run_code", "hrhost/guest_call.h")];
+const BANNED_EXEMPT: [(&str, &str); 1] = [("run_code", "libs/include/guest/guest_BoundaryCode.h")];
 // (hrhost's wrappers: a cast of an untyped pointer to a libs type, which a function declared with libs' types needs not;
 // a patch goes on the libs declaration itself, docs/boundary.md)
 const HRHOST_CAST: (&str, &str) =

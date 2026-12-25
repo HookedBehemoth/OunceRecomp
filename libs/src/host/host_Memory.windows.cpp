@@ -125,7 +125,7 @@ Error Mapping::Commit(size_t offset, size_t size) {
     });
 }
 
-uint64_t Mapping::GetResidentSize() const { return 0; }   // (not known without a page walk)
+uint64_t GetResidentSize(const void*, size_t) { return 0; }   // (not known without a page walk)
 
 void DiscardPages(void* pAddress, size_t size) {
     if (!pAddress || size == 0) return;

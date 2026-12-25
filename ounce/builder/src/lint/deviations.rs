@@ -300,7 +300,7 @@ pub fn check(repo: &Path, write_stubs: bool) -> Vec<String> {
     let engine_note = re!(r"\bengine:\s");
     let mut seen_stubs: BTreeSet<(String, String)> = BTreeSet::new();
     for (rel, path) in files(repo, &RULE_DIRS) {
-        if super::is_host(&rel) {
+        if super::is_below_nn(&rel) {
             continue;
         }
         let text = read_lossy(&path);

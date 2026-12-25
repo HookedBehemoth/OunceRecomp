@@ -62,7 +62,7 @@ before P, K and R; their state goes last. E, F, G, T, W, X depend on no other se
 3. **What is libs'.** A replace row of the inventory (`work/oot/boundary.tsv`), a `PATCH_FUNC` without `orig`, a cut ([nvn-cuts.tsv](nvn-cuts.tsv):
    libs keeps it from running where no replace row says so). What may run is what is reached from the roots (what libs
    calls or hooks, functions nothing names, tables no code names) by calls, addresses taken and named tables.
-4. **What ran.** A coverage build counts each proc call's guest return address (`hrhost/coverage.cpp`; libs' carry none).
+4. **What ran.** A coverage build counts each proc call's guest return address (`libs/src/ounce/ounce_Coverage.cpp`; libs' carry none).
    A call from a function taken as libs' is printed (`ran, though libs'`: a wrong cut or replace).
 
 ## What it cannot see

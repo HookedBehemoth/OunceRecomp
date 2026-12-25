@@ -109,11 +109,11 @@ Error Mapping::Commit(size_t offset, size_t size) {   // (a page is made at its 
     return offset > m_Parts.size || size > m_Parts.size - offset ? Error::Invalid : Error::None;
 }
 
-uint64_t Mapping::GetResidentSize() const {
-    if (!m_Parts.pData || m_Parts.size == 0) return 0;
-    const size_t pages = m_Parts.size / kMemoryPageSize;
+uint64_t GetResidentSize(const void* pAddress, size_t size) {
+    if (!pAddress || size == 0) return 0;
+    const size_t pages = (size + kMemoryPageSize - 1) / kMemoryPageSize;
     const std::unique_ptr<uint8_t[]> resident(new (std::nothrow) uint8_t[pages]);
-    if (!resident || mincore(m_Parts.pData, m_Parts.size, resident.get()) != 0) return 0;
+    if (!resident || mincore(const_cast<void*>(pAddress), size, resident.get()) != 0) return 0;
     uint64_t bytes = 0;
     for (size_t i = 0; i < pages; ++i) {
         if ((resident[i] & 1) != 0) bytes += kMemoryPageSize;

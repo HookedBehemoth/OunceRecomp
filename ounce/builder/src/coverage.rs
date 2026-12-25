@@ -1,6 +1,6 @@
 //! `ounce coverage <game>`: which of libs' ports the smoke tests run, and which of those the twin runs compare
 //! (docs/ports.md#coverage). The coverage build (`ounce build <game> --coverage`, work/<game>-coverage/) has clang's
-//! profile counters in libs and hrhost, which hrhost/coverage.cpp writes into the run folder (coverage.profraw). Each
+//! profile counters in libs and hrhost, which libs/src/ounce/ounce_Coverage.cpp writes into the run folder (coverage.profraw). Each
 //! test runs from that build; `llvm-profdata merge --text` reads its counters, a function each, and `llvm-cxxfilt`
 //! names them. The functions are joined by name with work/<game>/ports.tsv (tables.rs), and the replaced ones with the twin runs'
 //! reports (`ounce twin`'s twin.txt). The report is work/<game>-coverage/coverage.txt, a row a port in coverage.tsv.

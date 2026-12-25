@@ -28,6 +28,9 @@ nn_sources = files(
     'src/util/util_Trigonometric.cpp',
     'src/os/os_ConditionVariable.cpp',
     'src/os/os_Event.cpp',
+    'src/os/os_Fiber.cpp',
+    'src/os/os_GameThread.cpp',
+    'src/os/os_Memory.cpp',
     'src/os/os_MessageQueue.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_ReaderWriterLock.cpp',
@@ -512,7 +515,7 @@ nn_lib = static_library('nn', nn_sources,
 
 # A coverage build's libs (ounce build --coverage links it instead of libnn.a; docs/ports.md#coverage): the same
 # sources with clang's profile counters, a byte a region that its first run sets. The front end places them before
-# inlining, so a function inlined into every caller is still counted under its own name. hrhost/coverage.cpp writes
+# inlining, so a function inlined into every caller is still counted under its own name. libs/src/ounce/ounce_Coverage.cpp writes
 # them out
 coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-coverage=true',
                  '-mllvm', '-enable-value-profiling=false']
@@ -529,11 +532,14 @@ ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']
 
 ounce_lib = static_library('ounce', files(
+    'src/ounce/ounce_CallStatistics.cpp',
+    'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
     'src/ounce/ounce_Log.cpp',
+    'src/ounce/ounce_MemoryReport.cpp',
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
@@ -554,14 +560,14 @@ ounce_lib = static_library('ounce', files(
   build_by_default: false)
 
 nn_dep = declare_dependency(
-  link_with: [nn_lib, ounce_lib, host_lib],
+  link_with: [nn_lib, ounce_lib, guest_lib, host_lib],
   sources: settings_headers,
   include_directories: nn_inc)
 
 # (the boundary's declarations of libs, each body a stop: the tests have no game; docs/boundary.md)
 libs_boundary_stubs = []
 if is_variable('ounce_prog')
-  libs_shards = ['agl', 'engine', 'game', 'gsys', 'nn', 'sead', 'tera', 'ui2d']
+  libs_shards = ['agl', 'engine', 'game', 'gsys', 'guest', 'nn', 'sead', 'tera', 'ui2d']
   libs_stub_outputs = []
   foreach s : libs_shards
     libs_stub_outputs += 'guest_calls_' + s + '.cpp'
@@ -601,6 +607,21 @@ foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 
   foreach mode : modes
     test('test_' + '_'.join([name] + mode), host_test, args: mode, timeout: 120, suite: 'libs')
   endforeach
+endforeach
+
+# (guest on a small image of the test's own, with functions of the test's in place of lifted ones; setjmp's owners without
+# optimisation too: what a jump lands in must hold for any code of the compiler's)
+foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
+  test('test_' + name,
+    executable('libs_test_' + name, ['tests/test_guest.cpp', '../third_party/a64-kit/rt/a64_rt.c'],
+      cpp_args: guest_cpp_args + [opt],
+      c_args: target_args + ['-w'],
+      link_args: cxx_link_args + ['-Wl,--gc-sections', '-latomic'],
+      dependencies: guest_dep,
+      include_directories: [include_directories('tests', '.', 'src/guest'), guest_inc],
+      implicit_include_directories: false,
+      build_by_default: false),
+    suite: 'libs')
 endforeach
 
 # (the boundary's generator against AAPCS64: the bodies of tests/boundary_fixture.h's GUEST_CALL declarations, written
