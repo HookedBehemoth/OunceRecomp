@@ -1,0 +1,88 @@
+/* SDL3 behind the calls the window (libs/src/host/media/display_sdl.c), the sound (runtime/nn_audio.c), the microphones
+   (runtime/nn_audio_in.c) and the controllers (libs/src/host/media/pad_sdl.c) make (libs/src/host/media/hos_sdl.c): the SDL the
+   executable links (ounce/builder/src/sdl.rs). The tests of pad_sdl.c stand in for these with fakes. */
+#pragma once
+#include <stdint.h>
+
+void hos_sdl_start(void);   /* (once, before SDL's first init: the hints every run sets; each call below makes it) */
+void hos_sdl_message_box(const char *title, const char *text);   /* on stderr, and in a dialog */
+
+enum { HOS_SDL_AUDIO = 0x10, HOS_SDL_VIDEO = 0x20, HOS_SDL_GAMEPAD = 0x2000, HOS_SDL_EVENTS = 0x4000 };   /* (SDL_INIT_*) */
+int hos_sdl_init(uint32_t subsystems);   /* 1 when started */
+void hos_sdl_hint(const char *name, const char *value);   /* (a hint SDL does not know is nothing) */
+const char *hos_sdl_error(void);
+/* the app's name and id, before the window and the sound start: Wayland's app_id and X11's WM_CLASS (what the desktop
+   matches the window to its menu entry by, for its icon and name), the name the sound mixer shows */
+void hos_sdl_identity(const char *name, const char *app_id);
+
+/* ---- the window: centred, resizable, at the display's pixel density, for Vulkan ---- */
+void *hos_sdl_window(const char *title, int width, int height);
+void hos_sdl_fullscreen(void *window, int on);   /* (the desktop's mode, borderless) */
+void hos_sdl_relative_mouse(void *window, int on);
+int hos_sdl_desktop_size(int *width, int *height);
+int hos_sdl_refresh_mhz(void *window);   /* the refresh rate of the window's display in mHz, 0 when not known (the main thread) */
+int hos_sdl_vulkan_surface(void *window, void *instance, void *surface_out);   /* (VkInstance, VkSurfaceKHR *): 1 if made */
+void hos_sdl_pixel_size(void *window, int *width, int *height);
+const uint8_t *hos_sdl_keys(int *count);   /* the keyboard by scancode (USB HID usage), 1 a key down */
+uint32_t hos_sdl_mouse_buttons(void);   /* 1 left, 2 middle, 4 right */
+void hos_sdl_window_size(void *window, int *width, int *height);   /* (in the units of the mouse's position, not pixels) */
+void hos_sdl_icon(void *window, const char *bmp);   /* (a BMP file; nothing when it does not load) */
+
+/* ---- the window's state, kept by its loop (libs/src/host/media/display_sdl.c): for the input and the menus ---- */
+int hos_key_down(int vk);    /* a key (hos_keys.h's virtual-key numbers) or mouse button down in the focused window */
+int hos_window_focused(void);
+void hos_screen_size(int *width, int *height);   /* the desktop's, 0 x 0 without a window */
+
+/* ---- events, as the window's loop wants them ---- */
+enum {
+    HOS_SDL_EV_OTHER, HOS_SDL_EV_QUIT, HOS_SDL_EV_CLOSE, HOS_SDL_EV_RESIZED, HOS_SDL_EV_FOCUS_GAINED,
+    HOS_SDL_EV_FOCUS_LOST, HOS_SDL_EV_MOUSE_LEAVE, HOS_SDL_EV_KEY_DOWN, HOS_SDL_EV_MOUSE_DOWN, HOS_SDL_EV_MOUSE_MOTION,
+    HOS_SDL_EV_MOUSE_UP, HOS_SDL_EV_MOUSE_WHEEL, HOS_SDL_EV_MOUSE_ENTER, HOS_SDL_EV_KEY_UP, HOS_SDL_EV_TEXT
+};
+typedef struct {
+    int type;
+    int scancode, repeat;   /* (key down and up) */
+    uint16_t mod;           /* (key down and up: 0x300 an Alt key) */
+    float dx, dy;           /* (mouse motion, relative) */
+    float x, y;             /* (mouse motion, down and up: the cursor in the window, hos_sdl_window_size's units) */
+    int button;             /* (mouse down and up: 1 left, 2 middle, 3 right, as SDL numbers them) */
+    float wheel;            /* (mouse wheel: notches, up or away from the player positive) */
+    char text[32];          /* (text: what was typed, UTF-8; only while the text input is on) */
+} HosSdlEvent;
+void hos_sdl_text_input(void *window, int on);   /* typed text as events (the viewer's panel's filter) */
+int hos_sdl_wait_event(HosSdlEvent *e, int timeout_ms);   /* 1 when there was one */
+int hos_sdl_poll_event(HosSdlEvent *e);
+
+/* ---- sound: the default output, pull() asked for len more bytes as it runs low (s16: 16-bit samples, else float) ---- */
+int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user);
+int hos_sdl_audio_channels(void);   /* the default output's channels (6 for 5.1); 2 when SDL cannot say */
+
+/* ---- (runtime) the microphone: SDL3's default recording device, for the game's input streams
+   (runtime/nn_audio_in.c). The device's sound comes out converted to the format asked for (SDL resamples and mixes the
+   channels down) ---- */
+void *hos_sdl_mic_open(int freq, int channels, uint16_t sdl_format);   /* the system's default; NULL (nothing logged):
+                                                                       hos_sdl_error */
+int hos_sdl_mic_available(void *mic);                    /* bytes ready */
+int hos_sdl_mic_read(void *mic, void *dst, int bytes);   /* bytes read */
+void hos_sdl_mic_close(void *mic);
+
+/* ---- controllers (SDL_GamepadButton's and SDL_GamepadAxis' numbers) ---- */
+int hos_sdl_pads_list(int32_t *ids, int max);   /* the ids of those SDL knows */
+void *hos_sdl_pad_open(int32_t id);
+void hos_sdl_pad_close(void *pad);
+int hos_sdl_pad_connected(void *pad);
+void hos_sdl_pads_update(void);
+int hos_sdl_pad_button(void *pad, int button);
+int16_t hos_sdl_pad_axis(void *pad, int axis);
+const char *hos_sdl_pad_name(void *pad);
+int32_t hos_sdl_pad_id(void *pad);
+void hos_sdl_pad_rumble(void *pad, uint16_t low, uint16_t high, uint32_t ms);
+/* (HD rumble, libs/src/host/media/pad_sdl.c) the pad's SDL_GetGamepadType (0 unknown); a raw effect sent
+   (SDL_SendGamepadEffect): 1 when SDL took it */
+int hos_sdl_pad_type(void *pad);
+int hos_sdl_pad_effect(void *pad, const void *data, int size);
+/* motion sensors (SDL_SENSOR_ACCEL m/s^2, SDL_SENSOR_GYRO rad/s, three values each): 0 when the pad has none */
+enum { HOS_SDL_SENSOR_ACCEL = 1, HOS_SDL_SENSOR_GYRO = 2 };
+int hos_sdl_pad_has_sensor(void *pad, int type);
+int hos_sdl_pad_sensor_enable(void *pad, int type, int on);   /* 1 when done */
+int hos_sdl_pad_sensor(void *pad, int type, float *data, int n);   /* 1 when read */

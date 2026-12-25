@@ -26,7 +26,7 @@ const RUNTIME: Pinned = Pinned {
 };
 
 /// The sources a build reads, under the checkout and the AppDir's usr/share/ounce
-const SOURCES: &[&str] = &["games", "runtime", "libs/include", "libs/src/os", "renderer/api", "third_party/opus", "third_party/a64-kit", "third_party/zstd", "ounce/lift/data", "LICENSE"];
+const SOURCES: &[&str] = &["games", "runtime", "libs/include", "libs/src/os", "libs/src/host", "renderer/api", "third_party/opus", "third_party/a64-kit", "third_party/zstd", "ounce/lift/data", "LICENSE"];
 
 /// What a game's link and the host's C never read of the sysroot: its C++ library (the static builds' only)
 const SYSROOT_LEFT_OUT: &[&str] = &["usr/include/c++", "usr/include/x86_64-linux-gnu/c++", "usr/lib/gcc/x86_64-linux-gnu/12/include"];

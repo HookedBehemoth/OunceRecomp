@@ -2,7 +2,7 @@
 //! [--set key=value]...`: a smoke test's scene run under gdb, without a person at it (docs/debugging.md).
 //!
 //! gdb starts the game, as this system lets a debugger attach to its own children only. The faults the runtime answers
-//! itself (its write watches: runtime/os/os_linux.c) pass by; a real crash stops at `report_crash`
+//! itself (its write watches: libs/src/host/os_linux.c) pass by; a real crash stops at `report_crash`
 //! (runtime/hos_process.c), which only a fault no handler took reaches. At the first stop, a `--break` or a crash, the
 //! `--ex` commands run in turn (default: the backtrace and the frame's locals), then the game ends. A `--script` is run
 //! instead of all that, after the set-up: it has its own breakpoints and its own `run`. What gdb prints is in the run

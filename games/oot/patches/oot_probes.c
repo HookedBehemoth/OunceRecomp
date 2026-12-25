@@ -519,7 +519,7 @@ PATCH_AT(0x8114c604, word(0xf8687928), after, x8, hos_oot_frame_max, as(x8, size
     return (uint64_t)h << 32 | (uint32_t)((uint64_t)h * pw / ph);
 }
 
-/* runtime/hos_main.c (start), runtime/media/display_sdl.c (a settled resize): the game's frame is
+/* runtime/hos_main.c (start), libs/src/host/media/display_sdl.c (a settled resize): the game's frame is
    now w x h (the window's pixels, at most 3840 x 2160's count, at most the picture's size): the main camera, HUD and
    movies take its shape, and the game sizes its frame and targets again */
 void game_frame_size(uint32_t w, uint32_t h, int start) {
@@ -887,7 +887,7 @@ PATCH_AT_SITE(0x83af5d9c, word(0xb900210a), after, none, hos_oot_ring_write, x8,
 
 /* (a bench run's end: who owns each ring, and its pushes and pops per present so far) */
 void game_bench_report(void) {
-    extern volatile int64_t hos_present_count;   /* (runtime/media/display_sdl.c) */
+    extern volatile int64_t hos_present_count;   /* (libs/src/host/media/display_sdl.c) */
     const double frames = hos_present_count > 0 ? (double)hos_present_count : 1.0;
     char line[1024];
     int n = snprintf(line, sizeof line, "rings: second writers %lld;", (long long)ring_conflicts);

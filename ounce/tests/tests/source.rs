@@ -21,7 +21,7 @@ fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 fn utf8_paths() {
     let ansi = Regex::new(r"\b(CP_ACP|CP_OEMCP|CP_THREAD_ACP|CP_MACCP|SetFileApisToOEM|SetFileApisToANSI)\b").unwrap();
     let mut files = vec![];
-    for top in ["runtime", "renderer"] {
+    for top in ["runtime", "renderer", "libs/include/host", "libs/src/host"] {
         walk(&path(top), &mut files);
     }
     files.sort();

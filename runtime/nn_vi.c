@@ -128,7 +128,7 @@ HLE(_ZN2nn2vi15GetNativeWindowEPPvPNS0_5LayerE) {
    (shots_from: the present after Link is first in play, or after the scenario's anchor), and stop_scenario=<n> until n after the scenario's end: the presents those
    take vary run to run */
 static volatile int present_interval = 1;
-int hos_display_refresh_mhz(void);   /* (runtime/media/display_sdl.c: the window's display, 0 headless or not known) */
+int hos_display_refresh_mhz(void);   /* (libs/src/host/media/display_sdl.c: the window's display, 0 headless or not known) */
 /* (runtime) The frame rate cap, the frame_rate setting, read at each use (the game's Options screen changes it while the game
    runs): 30, 60 (the console's), 120, or vsync: the window's display's refresh rate (60 headless or not known), presented in
    step with it (the renderer's FIFO present). The display pacing (pace_rate) and the vsync event follow it; above 60 a

@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 #[test]
 fn memory_regions() {
     let c = read("renderer/vk_memory.cpp");
-    assert!(!c.contains("getenv"), "vk_memory.cpp reads the environment (settings come from the host: renderer/api/settings.h)");
+    assert!(!c.contains("getenv"), "vk_memory.cpp reads the environment (settings come from the host: libs/include/ounce/ounce_Settings.h)");
     for gone in ["shadow", "diff_and_enqueue", "kDirectMapMaxBytes", "DirectBar", "seconds(1)"] {
         assert!(!c.contains(gone), "vk_memory.cpp still has {gone}");
     }
@@ -142,7 +142,7 @@ fn strict_stops_and_logs() {
     assert!(s.sources["vk_present.cpp"].contains("strict_present(n)"));
 }
 
-/// The settings have one reader (runtime/settings.c): no getenv in the runtime, the renderer or the game patches but the
+/// The settings have one reader (libs/src/host/settings.c): no getenv in the runtime, the renderer or the game patches but the
 /// system's and the libraries' own variables (XDG_*, HOME, SDL_*, the Vulkan loader's), and strict is a setting.
 #[test]
 fn settings_one_reader() {
@@ -160,12 +160,12 @@ fn settings_one_reader() {
             }
         }
     }
-    for d in ["runtime", "renderer", "games"] {
+    for d in ["runtime", "renderer", "games", "libs/include/host", "libs/src/host"] {
         walk(&path(d), &mut files);
     }
     for f in &files {
         let rel = f.strip_prefix(root()).unwrap().display().to_string();
-        if rel == "runtime/settings.c" {
+        if rel == "libs/src/host/settings.c" {
             continue;
         }
         let text = std::fs::read_to_string(f).unwrap();
@@ -173,7 +173,7 @@ fn settings_one_reader() {
             let name = &m[2];
             let system = name.starts_with("XDG_") || name.starts_with("SDL_") || name == "HOME"
                 || (rel == "renderer/vk_main.cpp" && &m[1] == "" && name == "v");   // (the Vulkan loader's layer variables)
-            assert!(system, "{rel} reads the environment ({name}): settings go through renderer/api/settings.h");
+            assert!(system, "{rel} reads the environment ({name}): settings go through libs/include/ounce/ounce_Settings.h");
         }
     }
 }
@@ -740,7 +740,7 @@ fn eden_flags() -> Vec<String> {
     for h in ["algorithm", "cstdio", "cstdlib", "cstring", "functional", "string", "vector"] {
         f.extend(["-include".to_string(), h.to_string()]);
     }
-    f.extend([inc("third_party/eden/compat"), inc("third_party/eden"), inc("runtime/os")]);
+    f.extend([inc("third_party/eden/compat"), inc("third_party/eden"), inc("libs/include/host")]);
     f.extend(sirit_includes());
     f.push(format!("-I{}", spirv_headers().join("spirv/unified1").display()));
     f
@@ -760,7 +760,7 @@ fn eden_objects() -> &'static [PathBuf] {
             files.extend(listed.captures_iter(&text).map(|c| m.parent().unwrap().join(&c[1])));
         }
         assert!(files.len() > 100, "the translator's meson.build files list {} sources", files.len());
-        cached_objects("eden", &eden, files, &[eden.clone(), path("third_party/sirit"), path("runtime/os")], &eden_flags())
+        cached_objects("eden", &eden, files, &[eden.clone(), path("third_party/sirit"), path("libs/include/host")], &eden_flags())
     })
 }
 

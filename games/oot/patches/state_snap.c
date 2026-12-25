@@ -47,7 +47,7 @@
 #include "hos.h"
 #include "os.h"
 #include "rx_nvn.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "patches.h"
 
 extern volatile int64_t hos_present_count;   /* (hos_main.c) */

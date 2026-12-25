@@ -13,7 +13,7 @@ fn gpu_cmd_api() {
     let exe = compile(
         &cxx,
         &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("renderer"), &inc("renderer/api"), &inc("runtime/os"), &inc("third_party/headers"),
+          &inc("renderer"), &inc("renderer/api"), &inc("libs/include/host"), &inc("third_party/headers"),
           fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
           path("renderer/vk_cmd_api.cpp").to_str().unwrap()],
         &t.join("fixture"),
@@ -29,7 +29,7 @@ fn ounce_object(t: &Tmp, rel: &str) -> String {
     compile(
         &cxx(),
         &["-c", "-std=c++20", "-O2", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-          &inc("libs/include"), &inc("renderer/api"), &inc("runtime"), &inc("runtime/os"), src.to_str().unwrap()],
+          &inc("libs/include"), &inc("renderer/api"), &inc("runtime"), &inc("libs/include/host"), src.to_str().unwrap()],
         &obj,
     );
     obj.display().to_string()

@@ -1,4 +1,4 @@
-//! runtime/nn_hid.c and runtime/media (pad_sdl.c, hd_rumble.h, hos_motion.h, display_sdl.c), and the game's mouse
+//! runtime/nn_hid.c and libs' host/media (pad_sdl.c, hd_rumble.h, hos_motion.h, display_sdl.c), and the game's mouse
 //! camera (games/oot/patches/mouse_native.c): the controls' bindings, the rumble, the sticks, the motion sensors,
 //! compiled from the source as it is around fake key states, pads and SDL.
 
@@ -44,7 +44,7 @@ fn build_run(t: &Tmp, src: &str, args: &[&str]) {
 /// nn_hid.c's kmap_down against fake key states, and display_sdl.c toggling on Alt+Enter.
 #[test]
 fn alt_enter() {
-    assert!(read("runtime/media/display_sdl.c").contains("scancode == 40 && (mod & 0x300)"), "display_sdl.c: Alt+Enter no longer toggles fullscreen");
+    assert!(read("libs/src/host/media/display_sdl.c").contains("scancode == 40 && (mod & 0x300)"), "display_sdl.c: Alt+Enter no longer toggles fullscreen");
     let hid = read("runtime/nn_hid.c");
     assert!(hid.contains("kmap_down(key_bind[i][k], key)"), "nn_hid.c: the bound keys no longer go through kmap_down");
     let t = Tmp::new("alt-enter");
@@ -74,41 +74,41 @@ fn bound_keys() {
     let exe = compile(
         &cc(),
         &["-std=gnu11".to_string(), "-Wall".into(), "-Wno-unused-function".into(), inc("renderer/api"), inc("renderer"),
-          inc("runtime/os"), inc("runtime"), inc("runtime/media"), c.display().to_string()],
+          inc("libs/include/host"), inc("runtime"), inc("libs/include/host/media"), c.display().to_string()],
         &t.join("t"),
     );
     run(clean(&exe).env("FIXTURE_SET", "key_move_up=90,0"));
 }
 
-/// HD rumble's encoder (runtime/media/hd_rumble.h): the game's VibrationValue as the 4 bytes a Switch controller plays a
+/// HD rumble's encoder (libs/include/host/media/hd_rumble.h): the game's VibrationValue as the 4 bytes a Switch controller plays a
 /// side, against rows of the community's documented tables (dekuNukem's rumble_data_table.md, Switchbrew's HID
 /// "Rumble data"); the felt amplitudes, a single Joy-Con's merge, the report SDL's Switch driver takes, which pads, the
 /// cadence.
 #[test]
 fn hd_rumble_encoder() {
     let t = Tmp::new("hd-rumble");
-    build_run(&t, &fixture("hd_rumble_encode.c"), &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime/media")]);
+    build_run(&t, &fixture("hd_rumble_encode.c"), &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("libs/include/host/media")]);
 }
 
 /// pad_sdl.c's hd_open and hd_poll on a fake SDL: a pad sent its packet at a steady cadence, silence not sent again, and
 /// a pad whose SDL refuses the packet falls back to the motors for good.
 #[test]
 fn hd_rumble_poll() {
-    let pad = read("runtime/media/pad_sdl.c");
+    let pad = read("libs/src/host/media/pad_sdl.c");
     let pads = Regex::new(r"(?s)static struct \{.*?\} pads\[MAX_PADS\];").unwrap().find(&pad).expect("no pads table in pad_sdl.c");
     let src = fixture("hd_rumble_poll.c")
         .replace("@PADS@", pads.as_str())
         .replace("@OPEN@", &function(&pad, "static void hd_open"))
         .replace("@POLL@", &function(&pad, "static int hd_poll"));
     let t = Tmp::new("hd-rumble-poll");
-    build_run(&t, &src, &["-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D_POSIX_C_SOURCE=200809L", &inc("runtime/media")]);
+    build_run(&t, &src, &["-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D_POSIX_C_SOURCE=200809L", &inc("libs/include/host/media")]);
 }
 
 /// The poll sends the felt, strength-scaled encoding (a single Joy-Con both sides merged) before the motor path, and
 /// the hd_rumble setting and the game's vibration reach it.
 #[test]
 fn hd_rumble_wired_in() {
-    let pad = read("runtime/media/pad_sdl.c");
+    let pad = read("libs/src/host/media/pad_sdl.c");
     let poll = function(&pad, "static void pads_poll");
     for want in ["hd_open(slot, gc)", "hd_rumble_felt(hv[0], felt[0])", "hd_rumble_felt(hv[1], felt[1])",
                  "hd_rumble_encode(felt[0], strength, side[0])", "hd_rumble_encode(felt[1], strength, side[1])",
@@ -121,13 +121,13 @@ fn hd_rumble_wired_in() {
     assert!(function(&read("runtime/nn_hid.c"), "static void vibration_send").contains("hos_sdl_rumble_hd(dev, v);"));
 }
 
-/// runtime/media/hos_motion.h with synthetic SDL readings: the Switch six-axis state it makes.
+/// libs/include/host/media/hos_motion.h with synthetic SDL readings: the Switch six-axis state it makes.
 #[test]
 fn motion() {
     let t = Tmp::new("motion");
     let exe = compile(
         &cc(),
-        &["-std=c11".to_string(), "-Wall".into(), "-Wextra".into(), "-Werror".into(), inc("runtime/media"),
+        &["-std=c11".to_string(), "-Wall".into(), "-Wextra".into(), "-Werror".into(), inc("libs/include/host/media"),
           fixture_path("motion_test.c").display().to_string(), "-lm".into()],
         &t.join("fixture"),
     );
@@ -150,7 +150,7 @@ fn mouse_native() {
     let exe = compile(
         &cc(),
         &["-std=gnu11".to_string(), "-Wall".into(), "-O1".into(), "-g".into(), format!("-I{}", t.path().display()),
-          inc("runtime/os"), c.display().to_string(), t.join("mouse_native.c").display().to_string(), "-lm".into()],
+          inc("libs/include/host"), c.display().to_string(), t.join("mouse_native.c").display().to_string(), "-lm".into()],
         &t.join("t"),
     );
     run(&mut clean(&exe));
@@ -161,7 +161,7 @@ fn mouse_native() {
 #[test]
 fn rumble_strength_wired_in() {
     let ws = Regex::new(r"\s+").unwrap();
-    let poll = ws.replace_all(&function(&read("runtime/media/pad_sdl.c"), "static void pads_poll"), " ").into_owned();
+    let poll = ws.replace_all(&function(&read("libs/src/host/media/pad_sdl.c"), "static void pads_poll"), " ").into_owned();
     assert!(poll.contains("setting_int(SET_RUMBLE)"));
     let call = Regex::new(r"\brumble_strength\(([^;]*)\);").unwrap().captures(&poll).expect("the poll does not scale the rumble by the menu's strength");
     assert!(Regex::new(r"rumble_low\b.*rumble_high\b").unwrap().is_match(&call[1]), "heavy first, light second");
@@ -176,7 +176,7 @@ fn rumble_strength_wired_in() {
 #[test]
 fn rumble_mapping() {
     let hid = read("runtime/nn_hid.c");
-    let pad = read("runtime/media/pad_sdl.c");
+    let pad = read("libs/src/host/media/pad_sdl.c");
     let defs: Vec<&str> = Regex::new(r"(?m)^#define RUMBLE_\w* .*$").unwrap().find_iter(&hid).map(|m| m.as_str()).collect();
     let src = fixture("rumble_mapping.c")
         .replace("@DEFINES@", &defs.join("\n"))
@@ -192,7 +192,7 @@ fn rumble_mapping() {
 /// too): pads_poll through rumble_due, the time per pad.
 #[test]
 fn rumble_refresh() {
-    let pad = read("runtime/media/pad_sdl.c");
+    let pad = read("libs/src/host/media/pad_sdl.c");
     let poll = block(&pad, "static void pads_poll");
     assert!(poll.contains("rumble_due(") && !poll.contains("last_lo") && poll.contains("pads[i].rumble_ns = now"));
     let due = block(&pad, "static int rumble_due");
@@ -206,7 +206,7 @@ fn rumble_refresh() {
 /// steers once pushed the other way, and the bits are per axis.
 #[test]
 fn stick_rest() {
-    let src = read("runtime/media/pad_sdl.c");
+    let src = read("libs/src/host/media/pad_sdl.c");
     let start = find(&src, "            /* (a worn stick resting just past a small dead zone");
     let end = start + find(&src[start..], "if (!(pads[i].rested >> k & 1)) v[k] = 0;");
     let end = end + find(&src[end..], "}") + 1;
@@ -218,7 +218,7 @@ fn stick_rest() {
 /// SDL_NO_SIGNAL_HANDLERS before SDL starts, and only then.
 #[test]
 fn headless_sigterm() {
-    let text = read("runtime/media/pad_sdl.c");
+    let text = read("libs/src/host/media/pad_sdl.c");
     let body = Regex::new(r"(?s)static int pads_start\(void\) \{(.*?)\n\}").unwrap().captures(&text).expect("pad_sdl.c: no pads_start")[1].to_string();
     let at = |s: &str| body.find(s).map(|i| i as i64).unwrap_or(-1);
     let hint = at("sdl.SetHint(\"SDL_NO_SIGNAL_HANDLERS\", \"1\")").max(at("hos_sdl_hint(\"SDL_NO_SIGNAL_HANDLERS\", \"1\")"));

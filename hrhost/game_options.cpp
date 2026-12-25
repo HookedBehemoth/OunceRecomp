@@ -6,7 +6,7 @@
 #include <cstring>
 #include <mutex>
 
-#include "../renderer/api/settings.h"
+#include "ounce/ounce_Settings.h"
 #include "game_call.h"
 #include "upscale.h"
 
@@ -17,7 +17,7 @@ constexpr u32 TypeOurs = 18;
 constexpr u32 ButtonChoice = 1;
 constexpr u32 ButtonSeparator = 3;
 
-// The rows: an enum or bool setting each (renderer/api/settings.h), its choices in the setting's order (a bool's: Off,
+// The rows: an enum or bool setting each (libs/include/ounce/ounce_Settings.h), its choices in the setting's order (a bool's: Off,
 // On). A row offers the choices its setting allows now (Offer): the Upscaler row the game's network only while the
 // chosen render scale is at most 100% (hos_upscaler_allows), so the settings never pair it with a frame larger than the
 // output. The row's index is a place in that list; the entry's choice count (+0x10, which the row's step reads each

@@ -21,7 +21,7 @@ extern "C" {   /* (a64_rt.c is C) */
 }
 #endif
 #include "os.h"
-#include "settings.h"   /* (the settings: renderer/api/settings.h) */
+#include "ounce/ounce_Settings.h"   /* (the settings: libs/include/ounce/ounce_Settings.h) */
 #include <stdarg.h>
 
 /* rt/a64_rt.c: code pointers are host function pointers (docs/lifter-output.md, "Indirect calls and jumps"). What the game

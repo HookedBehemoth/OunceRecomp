@@ -518,7 +518,7 @@ it; the offscreen image only when `debug.dlist_view` is set), so headless shots 
   highlights it); mute or unmute the selected node's range (a command, a pass, a list, a submission); unmute all.
 - **Keys** (when the filter does not take them): Left/Right a draw back or on (Shift: 10), Home the whole frame, H the
   highlight, M mute. Double-click a command to step to it. F9 closes the viewer.
-- **Input**: `runtime/media/display_sdl.c` sends the window's mouse, keys and typed text (`renderer_overlay_event`,
+- **Input**: `libs/src/host/media/display_sdl.c` sends the window's mouse, keys and typed text (`renderer_overlay_event`,
   in pixels) while the viewer is open, and does not capture the mouse then. The game stands still meanwhile.
 - The backend's texture uploads (the font) submit on the queue at once: under `dev.queue_mu`.
 

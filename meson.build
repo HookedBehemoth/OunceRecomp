@@ -64,7 +64,7 @@ foreach pkg : [['spirv', 'spirv/unified1/spirv.h'], ['vulkan', 'vulkan/vulkan.h'
   endif
 endforeach
 headers_inc = include_directories(header_dirs)
-host_os_inc = include_directories('runtime/os')
+host_os_inc = include_directories('libs/include/host', 'libs/include')
 
 subdir('third_party/zstd')
 subdir('third_party/sirit')

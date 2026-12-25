@@ -143,6 +143,9 @@ libs/include/gsys/gsys_Water.h	13	1	5
 libs/include/gsys/gsys_WetMask.h	3	0	1
 libs/include/gsys/gsys_WhiteBalance.h	0	0	2
 libs/include/gsys/gsys_WorldEnv.h	9	6	2
+libs/include/host/media/hos_sdl.h	0	29	0
+libs/include/host/os.h	0	17	0
+libs/include/host/os_guest.h	0	5	0
 libs/include/nn/g3d/g3d_AnimObj.h	4	4	7
 libs/include/nn/g3d/g3d_MaterialObj.h	0	4	0
 libs/include/nn/g3d/g3d_MemoryBlock.h	0	1	0

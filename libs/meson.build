@@ -525,7 +525,7 @@ nn_cov_lib = static_library('nn_cov', nn_sources,
   pic: true,
   build_by_default: false)
 
-ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../runtime/os', '../third_party/a64-kit/rt')
+ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
 ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
   '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']

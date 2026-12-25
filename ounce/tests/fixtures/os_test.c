@@ -1,4 +1,4 @@
-/* runtime/os/os_linux.c under load: the locks exclude, the condition variable, event and semaphore lose no wake-up,
+/* libs/src/host/os_linux.c under load: the locks exclude, the condition variable, event and semaphore lose no wake-up,
    timeouts end, sleeps are not rounded to milliseconds. */
 #include "os.h"
 #include <stdio.h>

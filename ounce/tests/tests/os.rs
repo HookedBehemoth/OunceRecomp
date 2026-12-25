@@ -1,4 +1,4 @@
-//! runtime/os and the threads' host code (hos_fp.c, hos_setjmp.c, hos_thread.c, nn_os_sync.c, the file system's link
+//! libs/src/host and the threads' host code (hos_fp.c, hos_setjmp.c, hos_thread.c, nn_os_sync.c, the file system's link
 //! rules), compiled from the source as it is around authored inputs.
 
 use ounce_tests::*;
@@ -33,11 +33,11 @@ fn libnn() -> &'static str {
 #[test]
 fn os() {
     let t = Tmp::new("os");
-    let os_linux = path("runtime/os/os_linux.c");
+    let os_linux = path("libs/src/host/os_linux.c");
     let lib = libnn().to_string();
     let args = vec![
         "-std=c11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
-        inc("runtime/os"), fixture_path("os_test.c").display().to_string(), os_linux.display().to_string(),
+        inc("libs/include/host"), fixture_path("os_test.c").display().to_string(), os_linux.display().to_string(),
         lib, "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
     let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
@@ -60,9 +60,9 @@ fn os_mem_watch() {
     let lib = libnn().to_string();
     let args = vec![
         "-std=gnu11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
-        inc("runtime/os"), fixture_path("os_mem_watch_test.c").display().to_string(),
-        path("runtime/os/os_guest_linux.c").display().to_string(),
-        path("runtime/os/os_linux.c").display().to_string(),
+        inc("libs/include/host"), fixture_path("os_mem_watch_test.c").display().to_string(),
+        path("libs/src/host/os_guest_linux.c").display().to_string(),
+        path("libs/src/host/os_linux.c").display().to_string(),
         lib, "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
     let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
@@ -95,13 +95,13 @@ fn hos_fp_thread_syncs() {
 fn hos_fp() {
     let t = Tmp::new("hos-fp");
     let tail = [
-        path("runtime/os/os_linux.c").display().to_string(),
+        path("libs/src/host/os_linux.c").display().to_string(),
         libnn().to_string(),
         "-lstdc++".to_string(), "-lpthread".to_string(),
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "t.c", &fixture("hos_fp_test.c"),
-                    &["-O1", "-w", "-D_GNU_SOURCE", &inc("runtime"), &inc("runtime/os")],
+                    &["-O1", "-w", "-D_GNU_SOURCE", &inc("runtime"), &inc("libs/include/host")],
                     &refs);
     run(&mut clean(&exe));
 }
@@ -117,7 +117,7 @@ fn sj_call_at(opt: &str) {
     t.write("hos.h", &fixture("hos_sj_call_hos.h"));
     t.write("hos_setjmp.c", &read("runtime/hos_setjmp.c"));
     let dir = format!("-I{}", t.path().display());
-    let exe = build(&t, &cc(), "t.c", &fixture("hos_sj_call_test.c"), &[opt, "-w", &dir, &inc("runtime/os")], &[]);
+    let exe = build(&t, &cc(), "t.c", &fixture("hos_sj_call_test.c"), &[opt, "-w", &dir, &inc("libs/include/host")], &[]);
     let out = run(&mut clean(&exe));
     assert_eq!(text(&out.stdout).trim(), "ok");
 }
@@ -151,13 +151,13 @@ fn fs_links() {
     .join("\n");
     let t = Tmp::new("fs-links");
     let tail = [
-        path("runtime/os/os_linux.c").display().to_string(),
+        path("libs/src/host/os_linux.c").display().to_string(),
         libnn().to_string(),
         "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "fixture.c", &fixture("fs_links_test.c").replace("@PIECES@", &pieces),
-                    &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
+                    &["-std=gnu11", &inc("libs/include/host"), "-Wno-unused-function"],
                     &refs);
     let work = t.join("work");
     std::fs::create_dir(&work).unwrap();
@@ -180,13 +180,13 @@ fn record_saves() {
     assert!(main.contains("copy_saves(hos_user_dir, user)"), "hos_main.c: input.record no longer copies through copy_saves");
     let t = Tmp::new("record-saves");
     let tail = [
-        path("runtime/os/os_linux.c").display().to_string(),
+        path("libs/src/host/os_linux.c").display().to_string(),
         libnn().to_string(),
         "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "fixture.c", &fixture("record_saves_test.c").replace("@PIECES@", &pieces),
-                    &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
+                    &["-std=gnu11", &inc("libs/include/host"), "-Wno-unused-function"],
                     &refs);
     let work = t.join("work");
     std::fs::create_dir(&work).unwrap();

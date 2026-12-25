@@ -1,4 +1,4 @@
-/* runtime/os/os_guest_linux.c's dirty-page watch (os_mem_watch / os_mem_written) under concurrent writers, the way
+/* libs/src/host/os_guest_linux.c's dirty-page watch (os_mem_watch / os_mem_written) under concurrent writers, the way
    vk_memory.cpp uses it: writer threads store into a watched range while a scanner repeatedly takes the written runs and
    copies those pages into a mirror. Once the writers stop, one last scan must leave the mirror byte-identical to the
    source: a page left writable with its dirty bit clear, or a dirty bit taken but not reported, loses writes.

@@ -91,7 +91,7 @@ GUEST_HOOK(ui_option_screen_build_rows) engine::PatchResult AddSettingsRows(Opti
 GUEST_WRAP(ui_option_choice_row_setup) void SetUpSettingsRow(ChoiceRow* pRow, const OptionRow* pEntry, u32 flag,
                                                              engine::Original<void(ChoiceRow*, const OptionRow*, u32)> original);
 /// ui_option_choice_row_set_text(row): ours shows its choice, and a new index is the setting's new value (written to the
-/// options file: runtime/settings.c)
+/// options file: libs/src/host/settings.c)
 GUEST_WRAP(ui_option_choice_row_set_text) void SetSettingsRowText(ChoiceRow* pRow, engine::Original<void(ChoiceRow*)> original);
 /// ui_option_screen_set_caption(screen, type): the help line of ours
 GUEST_WRAP(ui_option_screen_set_caption) void SetSettingsCaption(OptionScreen* pScreen, u64 type,

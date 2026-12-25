@@ -1,4 +1,4 @@
-//! `ounce tool sdl [<dir>]`: the SDL3 every game's executable links (runtime/media/hos_sdl.c calls it directly), so a
+//! `ounce tool sdl [<dir>]`: the SDL3 every game's executable links (libs/src/host/media/hos_sdl.c calls it directly), so a
 //! player's PC needs no SDL of its own.
 //!
 //! SDL 3.4.20, the pinned release tarball checked by SHA-256, built unmodified by clang against the build's sysroot

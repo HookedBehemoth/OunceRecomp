@@ -40,7 +40,7 @@ int hos_issuer_get(const char **labels, int cap, uint64_t *frames, int *nframes)
 /* (runtime/scenario.c) the first present the player was in play at, -1 not yet: debug.dlist's @k counts from it in a run
    whose shots do not count from a scenario's anchor */
 long long hos_first_in_play(void);
-/* the window (runtime/media/display_sdl.c), for renderer_start(1): its Vulkan surface made (SDL_Vulkan_CreateSurface: X11
+/* the window (libs/src/host/media/display_sdl.c), for renderer_start(1): its Vulkan surface made (SDL_Vulkan_CreateSurface: X11
    or Wayland; instance a VkInstance, surface_out a VkSurfaceKHR *), 1 if made; its size in pixels */
 int hos_window_vulkan_surface(void *instance, void *surface_out);
 void hos_window_pixel_size(int *width, int *height);

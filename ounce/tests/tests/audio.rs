@@ -1,4 +1,4 @@
-//! runtime/nn_audio.c and runtime/media/hos_sdl.c: the mixer's deadline, the output section, the voices' biquad filters
+//! runtime/nn_audio.c and libs/src/host/media/hos_sdl.c: the mixer's deadline, the output section, the voices' biquad filters
 //! and wave buffers, compiled from the source as it is around authored inputs; which SDL the sound loads.
 
 use ounce_tests::*;
@@ -28,7 +28,7 @@ fn output_errors() {
     t.write("audio_output.inc", &actual);
     let exe = compile(
         &cc(),
-        &["-std=c11", "-Wall", "-Wextra", "-Werror", &format!("-I{}", t.path().display()), &inc("runtime/os"),
+        &["-std=c11", "-Wall", "-Wextra", "-Werror", &format!("-I{}", t.path().display()), &inc("libs/include/host"),
           fixture_path("audio_output_errors_test.c").to_str().unwrap()],
         &t.join("fixture"),
     );
@@ -115,7 +115,7 @@ fn wave_buffer_release() {
 /// the device's buffer is the mixer's frame unless the environment names another.
 #[test]
 fn sdl_library() {
-    let sdl = read("runtime/media/hos_sdl.c");
+    let sdl = read("libs/src/host/media/hos_sdl.c");
     assert!(sdl.contains("#include <SDL3/SDL.h>") && !sdl.contains("os_lib_open"), "hos_sdl.c calls the linked SDL3");
     let audio = read("runtime/nn_audio.c");
     let out = between(&audio, "static int output_try(", "\n}");

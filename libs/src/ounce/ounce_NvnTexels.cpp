@@ -1,7 +1,7 @@
 /* nvn_texels.h: a game patch's storage-layout bytes to a texture's image. */
 #include "nvn_texels.h"
 #include "ounce/ounce_Texels.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include "hos.h"
 #include "os.h"
 #include "renderer.h"

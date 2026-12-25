@@ -145,7 +145,7 @@ static int mouse_stick(int32_t *rx, int32_t *ry, int pointing) {
     return 1;
 }
 
-/* A bound key is down: Enter held with Alt is no button (Alt+Enter is fullscreen, runtime/media/display_sdl.c). (the check input::alt_enter) */
+/* A bound key is down: Enter held with Alt is no button (Alt+Enter is fullscreen, libs/src/host/media/display_sdl.c). (the check input::alt_enter) */
 static int kmap_down(int vk, int (*down)(int)) { return down(vk) && !(vk == VK_RETURN && down(VK_MENU)); }
 
 static int game_in_front(void) {
@@ -321,7 +321,7 @@ static void stick_max(int32_t stick[4], const int32_t v[4]) {
 }
 
 /* ---- (runtime) the controls: the gamepad input (by position) and the keys that press each Switch button, the pad_<button>
-   and key_<button> settings (renderer/api/settings.h; key codes are Windows', 0 none). Read once, at the first use; what
+   and key_<button> settings (libs/include/ounce/ounce_Settings.h; key codes are Windows', 0 none). Read once, at the first use; what
    is not set keeps its default. Keys only, after the Switch's buttons (HOS_KEY_*): the left stick's and the camera's
    directions. A key can be a mouse button (1 2 4 5 6: left, right, middle, 4, 5), which counts only while the mouse is
    captured ---- */
@@ -1057,8 +1057,8 @@ HLE(_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util1
 }
 /* SixAxisSensorState, 0x60 bytes: {i64 delta time (ns), i64 sampling number, f32 acceleration[3] (G), angular velocity[3]
    (revolutions a second), angle[3] (revolutions), direction[3][3], u32 attributes (1 connected), pad}. Newest first.
-   (runtime) With Motion controls on and a pad with a gyroscope (runtime/media/pad_sdl.c), the state OoT aims with
-   (runtime/media/hos_motion.h: the full state, as the console and Eden build it); else a pad lying still. */
+   (runtime) With Motion controls on and a pad with a gyroscope (libs/src/host/media/pad_sdl.c), the state OoT aims with
+   (libs/include/host/media/hos_motion.h: the full state, as the console and Eden build it); else a pad lying still. */
 HLE(_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_19SixAxisSensorHandleE) {
     /* (the sampling number goes up once per reading, as the hardware's does: while live it is the readings' own count,
        moved on past the last number handed out; each entry is its own reading, with the time since the one before) */

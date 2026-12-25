@@ -5,7 +5,7 @@
 
 #include "hos.h"
 #include "nn/os/os_Mutex.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 
 extern volatile uint32_t hos_frame_seconds_bits;
 

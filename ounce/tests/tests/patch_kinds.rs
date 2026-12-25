@@ -18,7 +18,7 @@ fn check(name: &str, compiler: &str, flags: &[&str]) {
     std::fs::write(&src, text).unwrap();
     let mut args: Vec<String> = flags.iter().map(|s| s.to_string()).collect();
     args.extend(["-O1", "-D_GNU_SOURCE", "-mcx16", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter"].map(String::from));
-    args.extend(["runtime", "runtime/os", "renderer/api"].map(inc));
+    args.extend(["runtime", "libs/include/host", "libs/include", "renderer/api"].map(inc));
     args.extend([format!("-I{}", rt.display()), src.display().to_string()]);
     let object = t.join("fixture.o");
     run(Command::new(compiler).args(&args).arg("-c").arg("-o").arg(&object));
@@ -56,7 +56,7 @@ fn another_sites_operands_are_checked() {
             let src = t.join(file);
             std::fs::write(&src, decl.replace("OPERAND", operand)).unwrap();
             let mut c = Command::new(&compiler);
-            c.args([std, "-D_GNU_SOURCE", "-fsyntax-only"]).args(["runtime", "runtime/os", "renderer/api"].map(inc)).arg(format!("-I{}", rt.display())).arg(&src);
+            c.args([std, "-D_GNU_SOURCE", "-fsyntax-only"]).args(["runtime", "libs/include/host", "libs/include", "renderer/api"].map(inc)).arg(format!("-I{}", rt.display())).arg(&src);
             let o = output(&mut c);
             assert_eq!(o.status.success(), ok, "{file} {operand}: {}", text(&o.stderr));
             assert!(ok || text(&o.stderr).contains("its operands differ from"), "{}", text(&o.stderr));

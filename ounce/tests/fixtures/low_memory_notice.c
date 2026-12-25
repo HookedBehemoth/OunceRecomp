@@ -16,7 +16,7 @@ static void hos_sdl_message_box(const char *title, const char *text) {
     (void)title, (void)text;
     ++boxes;
 }
-static int os_mem_available(uint64_t *ram, uint64_t *swap) {   /* (runtime/os/os_linux.c's) */
+static int os_mem_available(uint64_t *ram, uint64_t *swap) {   /* (libs/src/host/os_linux.c's) */
     struct sysinfo si;
     if (sysinfo(&si)) return -1;
     *ram = (uint64_t)si.totalram * si.mem_unit, *swap = (uint64_t)si.totalswap * si.mem_unit;
