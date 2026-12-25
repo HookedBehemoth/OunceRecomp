@@ -11,7 +11,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 - [gsys_Water.h](../include/gsys/gsys_Water.h): `WaterVolumeObject` (the list of volumes), `WaterVolumeItem`,
   `BuildWaterVolumeViewList`, `SetWaterVolumeItemParams`, `RegisterWaterVolumeModel`
   ([gsys_ModelComponent.h](../include/gsys/gsys_ModelComponent.h)).
-- Also there: `WaterSurfaceParam`, `WaterSurfaceRecord`, `UpdateWaterSurface`, and `WriteViewSystemSlotsEnv` (which
+- Also there: `WaterSurfaceSimulationParam`, `WaterSurfaceRecord`, `UpdateWaterSurface`, and `WriteViewSystemSlotsEnv` (which
   picture a view's texture slots get).
 - [gsys_HeightMap.h](../include/gsys/gsys_HeightMap.h): the height map the simulation and the plants read.
 - [gsys_VolumeFlags.h](../include/gsys/gsys_VolumeFlags.h): volumes with their flags and sound values (gate volume, lead sound directivity).
@@ -36,7 +36,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   ("countup") drawn into the ripple picture. It also runs on every frame that is not paused, because
   `UpdateWaterSurface` sets the flag when its step is not 0.
 - The only parameter file is `Default.game__gfx__WaterSurfaceSimulationParam.bgyml`; it sets NormalHeight 100 and the
-  Weapon values. Class defaults are in `WaterSurfaceParam`.
+  Weapon values. Class defaults are in `libs/settings/WaterSurfaceSimulationParam.settings`.
 - Steps per frame: SubStep 6 at 60 Hz. All 32 words of the block matched the Hyrule Field capture.
 
 ## Still engine code

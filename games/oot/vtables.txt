@@ -128,15 +128,15 @@
 84ba5b38 vt_param_bake_light     # the bake light's parameter class (+0 its run-time cast, f_81142270 to f_809b90b0): agl::utl::ParameterObjHeader (gsys' BakeLightParam)
 84ba84e0 vt_param_light_exposure # the light exposure's parameter class (+0 its run-time cast f_81142690): agl::utl::ParameterObjHeader (gsys' LightExposureParam)
 84ba7b58 vt_param_scene_lights   # the scene lights' settings class (+0 its run-time cast f_81142530): agl::utl::ParameterObjHeader (gsys' SettingsNode)
-84ba9330 vt_param_water_surface  # the water surface's parameter class (+0 its run-time cast f_811428a0): agl::utl::ParameterObjHeader (gsys' WaterSurfaceParam)
+84ba9330 vt_param_water_surface  # the water surface's parameter class (+0 its run-time cast f_811428a0): agl::utl::ParameterObjHeader (WaterSurfaceSimulationParam)
 84ba94c8 vt_param_height_map     # the height map's parameter class (+0 its run-time cast f_831dc340): agl::utl::ParameterObjHeader
-84b43228 vt_param_foliage_stage  # the foliage stage's parameter class (+0 its run-time cast f_80f45510): agl::utl::ParameterObjHeader (gsys' FoliageStageParam)
+84b43228 vt_param_foliage_stage  # the foliage stage's parameter class (+0 its run-time cast f_80f45510): agl::utl::ParameterObjHeader (ResFoliageScene)
 84ba7df0 vt_param_render_size    # the render size's parameter class (+0 its run-time cast f_811425e0): agl::utl::ParameterObjHeader (gsys' RenderSizeParam)
 84ba8388 vt_param_base_resolution # the base resolution's parameter class (+0 its run-time cast f_831ccb70): agl::utl::ParameterObjHeader (gsys' BaseResolutionParam)
 84ba5fa0 vt_param_resolution_modes # the resolution modes' parameter class (+0 its run-time cast f_831b2b40): agl::utl::ParameterObjHeader (gsys' ResolutionModesParam)
 84ba5e58 vt_param_resolution_set # a resolution set's parameter class (+0 its run-time cast f_831b2190): agl::utl::ParameterObjHeader (gsys' ResolutionSetParam)
 84ba5d90 vt_param_resolution_level # a resolution level's parameter class (+0 its run-time cast f_831b18b0): agl::utl::ParameterObjHeader (gsys' ResolutionLevelParam)
-84ba7a88 vt_param_lod            # the LOD's parameter class (+0 its run-time cast f_81142480): agl::utl::ParameterObjHeader (gsys' LodParam)
+84ba7a88 vt_param_lod            # the LOD's parameter class (+0 its run-time cast f_81142480): agl::utl::ParameterObjHeader (ModelLodParam)
 84c18af8 vt_sead_camera          # sead::Camera, abstract (+0 its run-time cast f_834a4ac0, the camera classes' root; +0x20 doUpdateMatrix pure): sead::CameraRoot
 84c18a88 vt_sead_look_at_camera  # sead::LookAtCamera (+0 its run-time cast f_834a4b40, +0x20 sead_look_at_camera_update): sead::CameraRoot
 84c18ac0 vt_sead_look_at_camera_b # a look-at camera class (+0 its run-time cast f_834a4dd0, +0x20 sead_look_at_camera_update): sead::CameraRoot

@@ -3,6 +3,7 @@
 #include "agl/agl_Parameter.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "settings/PrequelPrCloud.h"
 
 // The scene environment's cloud scroll: the cloud shadow's texture translation (the first projection shadow's) and the
 // cloud layers' phases, moved on by the wind each frame. Offsets are the engine's; spans nobody reads are reserved.
@@ -10,27 +11,13 @@
 namespace gsys {
 
 /// The $parent cast of the cloud layers' parameters takes this type
-extern const agl::utl::ParameterTypeId CloudLayerParamTypeId;
 
-/// A cloud layer's parameters (engine layout over the fields read)
-struct CloudLayerParam : agl::utl::InheritedParameterObj<CloudLayerParam> {
-    u8 reserved28[0x1c] = {};
-    f32 phaseSpeed = 0.0f;                  // +0x44
-    u8 reserved48[0x4b] = {};
-    u8 ownPhaseSpeed = 0;                   // +0x93
-};
-static_assert(NN_OFFSETOF(CloudLayerParam, phaseSpeed) == 0x44);
-static_assert(NN_OFFSETOF(CloudLayerParam, ownPhaseSpeed) == 0x93);
-/// CloudLayerParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&CloudLayerParamTypeId,
-                                 agl::utl::Inherit<&CloudLayerParam::phaseSpeed, &CloudLayerParam::ownPhaseSpeed>>
-InheritedValues(const CloudLayerParam*) { return {}; }
+using game::wm::PrequelPrCloud;
 
 /// What owns a layer's parameters (engine layout over the field read)
 struct CloudLayerOwner {
     u8 reserved000[0x150] = {};
-    const CloudLayerParam* pParam = nullptr;   // +0x150
+    const PrequelPrCloud* pParam = nullptr;   // +0x150
 };
 static_assert(NN_OFFSETOF(CloudLayerOwner, pParam) == 0x150);
 

@@ -4,6 +4,8 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "sead/sead_SafeString.h"
 #include "nn/os/os_Mutex.h"
+#include "settings/ActorParam.h"
+#include "settings/ActorSystemSetting.h"
 
 namespace gsys {
 
@@ -128,68 +130,11 @@ struct ActorInfoRows {
     const ActorInfoValues* const* ppRows = nullptr;   // +0x40
 };
 
-/// A parameter object by name (the engine's search tree: smaller hashes left); a map without a name asks the next
-struct ParamNameNode {
-    const ParamNameNode* pLess = nullptr;      // +0x00
-    const ParamNameNode* pGreater = nullptr;   // +0x08
-    u8 reserved10[8] = {};
-    u64 hash = 0;                              // +0x18
-    u8 reserved20[8] = {};
-    const char* pValue = nullptr;              // +0x28
-};
-static_assert(NN_OFFSETOF(ParamNameNode, pValue) == 0x28);
 
-struct ParamNameMap {
-    u8 reserved00[8] = {};
-    const ParamNameNode* pRoot = nullptr;      // +0x08
-    u8 reserved10[0x20] = {};
-    const ParamNameMap* pNext = nullptr;       // +0x30
 
-    const char* const* Find(u64 hash) const;
-};
-static_assert(NN_OFFSETOF(ParamNameMap, pNext) == 0x30);
+using engine::actor::ActorParam;
 
-extern const agl::utl::ParameterTypeId ActorParamTypeId;
-extern const agl::utl::ParameterTypeId ActorSystemSettingTypeId;
-
-/// An actor's parameter files, by kind (engine__actor__ActorParam)
-struct ActorParam : agl::utl::InheritedParameterObj<ActorParam> {
-    u8 reserved28[0x18] = {};
-    ParamNameMap components;                   // +0x40
-    u8 reserved78[0xa] = {};
-    u8 ownComponents = 0;                      // +0x82
-};
-static_assert(NN_OFFSETOF(ActorParam, components) == 0x40);
-static_assert(NN_OFFSETOF(ActorParam, ownComponents) == 0x82);
-/// ActorParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&ActorParamTypeId,
-                                 agl::utl::Inherit<&ActorParam::components, &ActorParam::ownComponents>>
-InheritedValues(const ActorParam*) { return {}; }
-
-/// An actor's SystemSetting file (field visitor f_83bfa2c0)
-struct ActorSystemSetting : agl::utl::InheritedParameterObj<ActorSystemSetting> {
-    u8 reserved28[0x10] = {};
-    const char* pClassName = "";               // +0x38: ClassName, into ActorInfoRecord::classNameHash
-    s32 calcPriority = 0;                      // +0x40: CalcPriority
-    s32 coreUsedLevel = 0;                     // +0x44: CoreUsedLevel
-    u8 isCalcNodePushBack = 0;                 // +0x48: IsCalcNodePushBack
-    u8 ownCalcPriority = 0;                    // +0x49
-    u8 ownClassName = 0;                       // +0x4a
-    u8 ownIsCalcNodePushBack = 0;              // +0x4b
-    u8 ownCoreUsedLevel = 0;                   // +0x4c
-};
-static_assert(NN_OFFSETOF(ActorSystemSetting, pClassName) == 0x38);
-static_assert(NN_OFFSETOF(ActorSystemSetting, isCalcNodePushBack) == 0x48);
-static_assert(NN_OFFSETOF(ActorSystemSetting, ownCoreUsedLevel) == 0x4c);
-/// ActorSystemSetting's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&ActorSystemSettingTypeId,
-                                 agl::utl::Inherit<&ActorSystemSetting::calcPriority, &ActorSystemSetting::ownCalcPriority>,
-                                 agl::utl::Inherit<&ActorSystemSetting::pClassName, &ActorSystemSetting::ownClassName>,
-                                 agl::utl::Inherit<&ActorSystemSetting::isCalcNodePushBack, &ActorSystemSetting::ownIsCalcNodePushBack>,
-                                 agl::utl::Inherit<&ActorSystemSetting::coreUsedLevel, &ActorSystemSetting::ownCoreUsedLevel>>
-InheritedValues(const ActorSystemSetting*) { return {}; }
+using engine::actor::ActorSystemSetting;
 
 /// A loaded parameter file (GameBancParamResource is the stage's)
 struct ActorParamResource {

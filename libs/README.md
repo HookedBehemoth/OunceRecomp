@@ -116,15 +116,19 @@ class game::gfx::WaterFogParam {
 
 - A line is a name, a type and maybe a comment: every value of the class, in the game's order. The names are the game's:
   its loader finds the values of a file by them.
-- The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba), another
-  class (an object of it) and `<class>[]` (a list of them).
+- The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba), `Int2`,
+  `Int3`, `Curve`, or another class (an object of it). `<type>[]` is a list of any of them, `<type>[name]` values by name,
+  `enum[0x82]` a number for each value of an enum. `Unknown[]`: a list of objects whose class nobody has looked up.
+- `class game::sound::DirectivityWithBackLobeParam : DirectivityParam` extends a class, which is in the file of its name.
+- `SubStep s32 = 6`: what the game's constructor sets, written where an object of libs' own needs it (0 without it).
 - Read a value with `#include "settings/WaterFogParam.h"` and `fog.FarDensity()`. The build makes the header
   (`ounce tool settings`), in `<build folder>/libs/settings/`.
 - Where a value is in the game's memory follows from the names, the types and the order (`place` in
   `ounce/builder/src/settings.rs`), so a value left out moves others. `ounce lint` compares all of it with the game's
   image where there is one; without the image nothing notices, so run it before you commit a change here.
 - **Add a class:** `tools/re/re --game oot settings show game::gfx::PolygonOffset` prints it (`settings list <text>` finds
-  its name). Put it in its file and in `settings/meson.build`, and the line below it in `image_symbols.h`.
+  its name). Put it in its file and in `settings/meson.build`, and the line or two below it in `image_symbols.h`. The
+  image does not say what a list has: that is known from the code that reads it.
 
 ## Build and test
 

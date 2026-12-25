@@ -71,8 +71,6 @@ IMAGE_ALIAS(0x84eb1940, game::s_pPlacementManager);   /* the placements' manager
 IMAGE_ALIAS(0x84eb8490, game::s_pPreActorEffectLinks);   /* the effect link manager: the pre-actor update's observer at +0x160 */
 IMAGE_ALIAS(0x84c28828, engine::pSetupAllocContextVtable);   /* gsys::SetupAllocContext's (GOT slot 0x84ca15a8 holds 0x84c28818) */
 IMAGE_ALIAS(0x84eb1950, game::s_pBakeSystem);   /* the bake system: +0x120 the instances' bake row (GOT slot 0x84ca75f0) */
-IMAGE_ALIAS(0x84e41658, engine::pHeightMapParamType);
-IMAGE_ALIAS(0x84e5e1b0, engine::pWaterSurfaceParamType);
 IMAGE_ALIAS(0x84994a68, engine::pParamTypeVtable);
 IMAGE_ALIAS(0x84e9f788, engine::s_pRandom);
 IMAGE_ALIAS(0x84e41668, gsys::s_pVfxGsys);
@@ -183,25 +181,10 @@ IMAGE_ALIAS(0x84e423a0, gsys::s_pFoliageStoneListType);   /* the foliage's ResSt
 IMAGE_ALIAS(0x84e42068, gsys::s_pFoliageMossListType);   /* the foliage's ResMossList type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e424f0, gsys::s_pFoliageTurfListType);   /* the foliage's ResTurfList type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e41f20, gsys::s_pFoliageForestListType);   /* the foliage's ResForestList type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e422c8, gsys::s_pFoliageDefaultLeafType);   /* the foliage's a ResShootLeafUndergrowth type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42358, gsys::s_pFoliageStoneType);   /* the foliage's a ResStone type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42020, gsys::s_pFoliageMossType);   /* the foliage's a ResMoss type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42498, gsys::s_pFoliageTurfType);   /* the foliage's a ResTurf type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e424a8, gsys::s_pFoliageTurfTextureType);   /* the foliage's ResTurf texture type object (vegetation_turf_params; GOT slot 0x84ca33f0) */
-IMAGE_ALIAS(0x84e41ec8, gsys::s_pFoliageTexSetType);   /* the foliage's a ResForest type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e420b0, gsys::s_pFoliageBranchNodeTreeType);   /* the foliage's ResNodeTreeShootBranch type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e420f8, gsys::s_pFoliageLeafNodeTreeType);   /* the foliage's ResNodeTreeShootLeaf type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42218, gsys::s_pFoliageShootBranchType);   /* the foliage's ResShootBranch type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42270, gsys::s_pFoliageShootLeafType);   /* the foliage's ResShootLeaf type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e41e08, gsys::s_pFoliageFlowerType);   /* the foliage's ResFlower type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e421d0, gsys::s_pFoliageLeafShapeType);   /* the foliage's ResShootLeafShape type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e42188, gsys::s_pFoliageBranchShapeType);   /* the foliage's ResShootBranchShape type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42140, gsys::s_pFoliageShapeParamType);   /* the foliage's ShapeParamEx type object (its parent getter f_82c108c0; GOT slot 0x84ca3338) */
-IMAGE_ALIAS(0x84e41fd8, gsys::s_pFoliageModColorType);   /* the foliage's ResModColor type object (vegetation_shoot_param_register; GOT slot 0x84ca32e8) */
-IMAGE_ALIAS(0x84e41ed8, gsys::s_pFoliageTextureType);   /* the foliage's texture set texture type object (its parent getter f_82c0d1a0; GOT slot 0x84ca32a8) */
-IMAGE_ALIAS(0x84e41c90, gsys::s_pFoliageTexListType);   /* the foliage's texture table list type object (vegetation_tex_table_load; GOT slot 0x84ca3190) */
-IMAGE_ALIAS(0x84e41ca0, gsys::s_pFoliageTexArrayType);   /* the foliage's ResTexArray type object (its parent getter f_82c04f10; GOT slot 0x84ca31a0) */
-IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
 IMAGE_ALIAS(0x84ea2758, gsys::s_NoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
 /* the terrain drawer unit's type object and its vtable (tera_scene_view_refresh's cast; GOT slots 0x84cac558, 0x84cac568) */
@@ -220,11 +203,67 @@ IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object
 IMAGE_ALIAS(0x84c234f0, engine::pViewBlockOwnerTypeVtable);   /* its table (the static holds 0x84c23500) */
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
 IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);
-IMAGE_ALIAS(0x84e5dcf0, engine::pSceneShadingAnalyzerParamType);
 IMAGE_ALIAS(0x84e5da08, game::gfx::ModelSceneEnvParam::s_pType);
 IMAGE_ALIAS(0x84e5da18, game::gfx::WaterFogParam::s_pType);
+IMAGE_ALIAS(0x84eb1200, engine::actor::ActorParam::s_pType);
+IMAGE_ALIAS(0x84c7b488, engine::actor::ActorParam::s_pTypeVtable);
+IMAGE_ALIAS(0x84eb1870, engine::actor::ActorSystemSetting::s_pType);
+IMAGE_ALIAS(0x84df1978, engine::actor::GameParameterBase::s_pType);
+IMAGE_ALIAS(0x84df44d0, engine::banc::BancParam::s_pType);
+IMAGE_ALIAS(0x84eb2d00, engine::component::DestructionBehaviorParam::s_pType);
+IMAGE_ALIAS(0x84e49228, game::bake::SceneExtraSubareaInfo::s_pType);
+IMAGE_ALIAS(0x84e49290, game::bake::SceneLayerConfig::s_pType);
+IMAGE_ALIAS(0x84e492a0, game::bake::SceneSubareaInfo::s_pType);
+IMAGE_ALIAS(0x84df44c0, game::banc::GameBancParam::s_pType);
+IMAGE_ALIAS(0x849a5ba0, game::banc::GameBancParam::s_pTypeVtable);
+IMAGE_ALIAS(0x84e49d50, game::component::ActiveCameraAlphaParam::s_pType);
+IMAGE_ALIAS(0x84e49aa8, game::component::ChemicalParam::s_pType);
+IMAGE_ALIAS(0x84e4b0b0, game::component::LocalDepthShadowParam::s_pType);
+IMAGE_ALIAS(0x84e41e08, game::foliage::ResFlower::s_pType);
+IMAGE_ALIAS(0x84e41e60, game::foliage::ResFoliageScene::s_pType);
+IMAGE_ALIAS(0x84e41ec8, game::foliage::ResForest::s_pType);
+IMAGE_ALIAS(0x84e41ed8, game::foliage::ResForestTex::s_pType);
+IMAGE_ALIAS(0x84e41e70, game::foliage::ResLodSetting::s_pType);
+IMAGE_ALIAS(0x84e41fd8, game::foliage::ResModColor::s_pType);
+IMAGE_ALIAS(0x84e42020, game::foliage::ResMoss::s_pType);
+IMAGE_ALIAS(0x84e42140, game::foliage::ResShapeParamExtra::s_pType);
+IMAGE_ALIAS(0x84e42218, game::foliage::ResShootBranch::s_pType);
+IMAGE_ALIAS(0x84e42270, game::foliage::ResShootLeaf::s_pType);
+IMAGE_ALIAS(0x84e422c8, game::foliage::ResShootLeafUndergrowth::s_pType);
+IMAGE_ALIAS(0x84e42358, game::foliage::ResStone::s_pType);
+IMAGE_ALIAS(0x84e41c90, game::foliage::ResTexArray::s_pType);
+IMAGE_ALIAS(0x84e41ca0, game::foliage::ResTexName::s_pType);
+IMAGE_ALIAS(0x84e42498, game::foliage::ResTurf::s_pType);
+IMAGE_ALIAS(0x84e424a8, game::foliage::ResTurfTex::s_pType);
+IMAGE_ALIAS(0x84e41658, game::gfx::HeightMapParam::s_pType);
+IMAGE_ALIAS(0x84e5d3a0, game::gfx::LightTimeTableParam::s_pType);
+IMAGE_ALIAS(0x84e5d498, game::gfx::LocalDepthShadowParam::s_pType);
+IMAGE_ALIAS(0x84e5d4a8, game::gfx::LocalDepthShadowSetting::s_pType);
+IMAGE_ALIAS(0x84e5d7b8, game::gfx::LocationalLightRigSetting::s_pType);
+IMAGE_ALIAS(0x84e5d9b0, game::gfx::ModelLodParam::s_pType);
+IMAGE_ALIAS(0x84e4b0d0, game::gfx::PolygonOffset::s_pType);
+IMAGE_ALIAS(0x84e5dcf0, game::gfx::SceneShadingAnalyzerParam::s_pType);
+IMAGE_ALIAS(0x84e5dd38, game::gfx::SceneShadowSetting::s_pType);
+IMAGE_ALIAS(0x84e04d80, game::gfx::VolumeFogCommonParam::s_pType);
+IMAGE_ALIAS(0x84e04da0, game::gfx::VolumeFogNoiseParam::s_pType);
+IMAGE_ALIAS(0x84e5e1b0, game::gfx::WaterSurfaceSimulationParam::s_pType);
+IMAGE_ALIAS(0x84e5e1f8, game::gfx::WetAreaParam::s_pType);
+IMAGE_ALIAS(0x84e15778, game::sound::BgmBaseParam::s_pType);
+IMAGE_ALIAS(0x84e93fa8, game::sound::BgmLostWoodParam::s_pType);
+IMAGE_ALIAS(0x84a510b8, game::sound::BgmLostWoodParam::s_pTypeVtable);
+IMAGE_ALIAS(0x84e15768, game::sound::BgmProcParam::s_pType);
+IMAGE_ALIAS(0x84a510d0, game::sound::BgmProcParam::s_pTypeVtable);
+IMAGE_ALIAS(0x84e93fc8, game::sound::DirectivityParam::s_pType);
+IMAGE_ALIAS(0x84e93fd8, game::sound::DirectivityWithBackLobeParam::s_pType);
+IMAGE_ALIAS(0x84bf0d38, game::sound::DirectivityWithBackLobeParam::s_pTypeVtable);
+IMAGE_ALIAS(0x84e9de08, game::wm::PrequelDofMgrParam::s_pType);
+IMAGE_ALIAS(0x84e9d1b8, game::wm::PrequelPrCloud::s_pType);
+IMAGE_ALIAS(0x84e9d1c8, game::wm::ResDemoPalette::s_pType);
+IMAGE_ALIAS(0x84e40da0, game::wm::WmGlobalParam::s_pType);
+IMAGE_ALIAS(0x84995360, game::wm::WmGlobalParam::s_pTypeVtable);
+IMAGE_ALIAS(0x84e07d20, game::wm::WorldParam::s_pType);
+IMAGE_ALIAS(0x84e41c50, pp::ComponentListBase::s_pType);
 IMAGE_ALIAS(0x84e5d030, engine::pBakeLightParamType);
-IMAGE_ALIAS(0x84e5e1b0, engine::pWaterSurfaceType);
 IMAGE_ALIAS(0x84e4ca70, engine::pLayer3DType);
 IMAGE_ALIAS(0x84b682a0, engine::pLayer3DTypeVtable);
 IMAGE_ALIAS(0x84dffa70, engine::pPerspectiveType);
@@ -234,18 +273,12 @@ IMAGE_ALIAS(0x84eb7e38, gsys::s_pGameFlags);
 IMAGE_DATA(0x84eb4840, void *, hr_pEventManager);    /* the event manager: +0x68 the demos (oot_probes.c; its GOT slot 0x84c9e090) */
 IMAGE_ALIAS(0x84eb4840, gsys::s_pEventManager);
 IMAGE_ALIAS(0x84ea2a68, gsys::s_pPictureSettings);
-IMAGE_ALIAS(0x84df44c0, engine::pStageParamType);
-IMAGE_ALIAS(0x849a5ba0, engine::pStageParamTypeVtable);
-IMAGE_ALIAS(0x84e49d50, engine::pActorModelParamType);
-IMAGE_ALIAS(0x84e4b0b0, engine::pActorAppearanceParamType);   /* GOT slot 0x84ca6270 (actor_model_calc) */
 IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's object (GOT slot 0x84ca40d0) */
-IMAGE_ALIAS(0x84994a68, engine::pActorModelParamTypeVtable);
 IMAGE_ALIAS(0x84e40c08, game::s_pActorFadeGameState);
 IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: the cast of the unit's model link */
 IMAGE_ALIAS(0x84b301a0, game::pActorModelLinkTypeVtable);
 IMAGE_ALIAS(0x84e293b8, game::pActorQueryBoundsType);   /* the model units' step: the cast of the query block */
 IMAGE_ALIAS(0x84aaae20, game::pActorQueryBoundsTypeVtable);
-IMAGE_ALIAS(0x84eb2d00, engine::pActorModelGroupParamType);
 IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);
 IMAGE_ALIAS(0x84b38c28, engine::pActorModelResourceTypeVtable);
 IMAGE_ALIAS(0x84eb1888, game::s_pActorModelGpuHeapHolder);
@@ -259,7 +292,6 @@ IMAGE_ALIAS(0x84e5db08, engine::pBaseResolutionType);
 IMAGE_ALIAS(0x84e5d1b8, engine::pResolutionModesType);
 IMAGE_ALIAS(0x84e5d160, engine::pResolutionSetType);
 IMAGE_ALIAS(0x84e5d108, engine::pResolutionLevelType);
-IMAGE_ALIAS(0x84e5d9b0, engine::pLodParamType);
 IMAGE_DATA(0x84eb4b20, void *, hr_pFrameTimer);    /* the frame timer; +0x20 holds the 7 task rings (oot_probes.c; its GOT slot 0x84c9e890) */
 IMAGE_ALIAS(0x84eb4b20, gsys::s_pFrameTimer);
 IMAGE_ALIAS(0x84eb0d90, gsys::s_pThreadSystem);

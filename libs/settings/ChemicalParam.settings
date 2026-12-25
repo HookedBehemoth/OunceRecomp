@@ -1,0 +1,6 @@
+/// What an actor's model takes of the wind, fire and water around it
+class game::component::ChemicalParam {
+    Object                 Unknown[]
+    GlobalWindAffectRatio  f32 = 1.0
+    ExposionWindScae       f32
+}

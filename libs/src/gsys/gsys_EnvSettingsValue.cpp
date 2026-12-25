@@ -3,125 +3,125 @@
 
 namespace gsys {
 
-template <f32 EnvSettingsParam::*OfParam>
+template <const f32& (ResDemoPalette::*OfParam)() const>
 f32 EnvSettings::GetValueOf(f32 EnvSettingsResult::*pOfResult) const {
     if (pResult != nullptr) return pResult->*pOfResult;
     if (pResource == nullptr || pResource->pParam == nullptr) return 0.0f;
-    return pResource->pParam->Inherited<OfParam>();
+    return (pResource->pParam->*OfParam)();
 }
 
 /// (the angles are degrees in the files, and radians for who asks)
 f32 EnvSettings::GetValue(s32 index) const {
-    using Param = EnvSettingsParam;
+    using Param = ResDemoPalette;
     using Result = EnvSettingsResult;
     switch (index) {
     case EnvSettingsValue::DirectSunAzimuth:
-        return GetValueOf<&Param::directSunAzimuth>(&Result::directSunAzimuth) * DegreesToRadians;
+        return GetValueOf<&Param::DirectSunAzimuth>(&Result::directSunAzimuth) * DegreesToRadians;
     case EnvSettingsValue::DirectSunElevation:
-        return GetValueOf<&Param::directSunElevation>(&Result::directSunElevation) * DegreesToRadians;
+        return GetValueOf<&Param::DirectSunElevation>(&Result::directSunElevation) * DegreesToRadians;
     case EnvSettingsValue::DirectSunElevationClamp:
-        return GetValueOf<&Param::directSunElevationClamp>(&Result::directSunElevationClamp) * DegreesToRadians;
+        return GetValueOf<&Param::DirectSunElevationClamp>(&Result::directSunElevationClamp) * DegreesToRadians;
     case EnvSettingsValue::FogDensity:
-        return GetValueOf<&Param::fogDensity>(&Result::fogDensity);
+        return GetValueOf<&Param::FogDensity>(&Result::fogDensity);
     case EnvSettingsValue::FogNear:
-        return GetValueOf<&Param::fogNear>(&Result::fogNear);
+        return GetValueOf<&Param::FogNear>(&Result::fogNear);
     case EnvSettingsValue::FogFar:
-        return GetValueOf<&Param::fogFar>(&Result::fogFar);
+        return GetValueOf<&Param::FogFar>(&Result::fogFar);
     case EnvSettingsValue::VFMainLightScale:
-        return GetValueOf<&Param::vfMainLightScale>(&Result::vfMainLightScale);
+        return GetValueOf<&Param::VFMainLightScale>(&Result::vfMainLightScale);
     case EnvSettingsValue::VFProbeBakeLightScale:
-        return GetValueOf<&Param::vfProbeBakeLightScale>(&Result::vfProbeBakeLightScale);
+        return GetValueOf<&Param::VFProbeBakeLightScale>(&Result::vfProbeBakeLightScale);
     case EnvSettingsValue::VFProbeSkyLightScale:
-        return GetValueOf<&Param::vfProbeSkyLightScale>(&Result::vfProbeSkyLightScale);
+        return GetValueOf<&Param::VFProbeSkyLightScale>(&Result::vfProbeSkyLightScale);
     case EnvSettingsValue::VFProbeBounceLightScale:
-        return GetValueOf<&Param::vfProbeBounceLightScale>(&Result::vfProbeBounceLightScale);
+        return GetValueOf<&Param::VFProbeBounceLightScale>(&Result::vfProbeBounceLightScale);
     case EnvSettingsValue::VFDynamicLightScale:
-        return GetValueOf<&Param::vfDynamicLightScale>(&Result::vfDynamicLightScale);
+        return GetValueOf<&Param::VFDynamicLightScale>(&Result::vfDynamicLightScale);
     case EnvSettingsValue::VFDensityScale1:
-        return GetValueOf<&Param::vfDensityScale1>(&Result::vfDensityScale1);
+        return GetValueOf<&Param::VFDensityScale1>(&Result::vfDensityScale1);
     case EnvSettingsValue::VFNearDensity1:
-        return GetValueOf<&Param::vfNearDensity1>(&Result::vfNearDensity1);
+        return GetValueOf<&Param::VFNearDensity1>(&Result::vfNearDensity1);
     case EnvSettingsValue::VFNearFadeStart1:
-        return GetValueOf<&Param::vfNearFadeStart1>(&Result::vfNearFadeStart1);
+        return GetValueOf<&Param::VFNearFadeStart1>(&Result::vfNearFadeStart1);
     case EnvSettingsValue::VFNearFadeEnd1:
-        return GetValueOf<&Param::vfNearFadeEnd1>(&Result::vfNearFadeEnd1);
+        return GetValueOf<&Param::VFNearFadeEnd1>(&Result::vfNearFadeEnd1);
     case EnvSettingsValue::VFFarDensity1:
-        return GetValueOf<&Param::vfFarDensity1>(&Result::vfFarDensity1);
+        return GetValueOf<&Param::VFFarDensity1>(&Result::vfFarDensity1);
     case EnvSettingsValue::VFFarFadeStart1:
-        return GetValueOf<&Param::vfFarFadeStart1>(&Result::vfFarFadeStart1);
+        return GetValueOf<&Param::VFFarFadeStart1>(&Result::vfFarFadeStart1);
     case EnvSettingsValue::VFFarFadeEnd1:
-        return GetValueOf<&Param::vfFarFadeEnd1>(&Result::vfFarFadeEnd1);
+        return GetValueOf<&Param::VFFarFadeEnd1>(&Result::vfFarFadeEnd1);
     case EnvSettingsValue::VFDensityScale2:
-        return GetValueOf<&Param::vfDensityScale2>(&Result::vfDensityScale2);
+        return GetValueOf<&Param::VFDensityScale2>(&Result::vfDensityScale2);
     case EnvSettingsValue::VFNearDensity2:
-        return GetValueOf<&Param::vfNearDensity2>(&Result::vfNearDensity2);
+        return GetValueOf<&Param::VFNearDensity2>(&Result::vfNearDensity2);
     case EnvSettingsValue::VFNearFadeStart2:
-        return GetValueOf<&Param::vfNearFadeStart2>(&Result::vfNearFadeStart2);
+        return GetValueOf<&Param::VFNearFadeStart2>(&Result::vfNearFadeStart2);
     case EnvSettingsValue::VFNearFadeEnd2:
-        return GetValueOf<&Param::vfNearFadeEnd2>(&Result::vfNearFadeEnd2);
+        return GetValueOf<&Param::VFNearFadeEnd2>(&Result::vfNearFadeEnd2);
     case EnvSettingsValue::VFFarDensity2:
-        return GetValueOf<&Param::vfFarDensity2>(&Result::vfFarDensity2);
+        return GetValueOf<&Param::VFFarDensity2>(&Result::vfFarDensity2);
     case EnvSettingsValue::VFFarFadeStart2:
-        return GetValueOf<&Param::vfFarFadeStart2>(&Result::vfFarFadeStart2);
+        return GetValueOf<&Param::VFFarFadeStart2>(&Result::vfFarFadeStart2);
     case EnvSettingsValue::VFFarFadeEnd2:
-        return GetValueOf<&Param::vfFarFadeEnd2>(&Result::vfFarFadeEnd2);
+        return GetValueOf<&Param::VFFarFadeEnd2>(&Result::vfFarFadeEnd2);
     case EnvSettingsValue::ExposureCompensation:
-        return GetValueOf<&Param::exposureCompensation>(&Result::exposureCompensation);
+        return GetValueOf<&Param::ExposureCompensation>(&Result::exposureCompensation);
     case EnvSettingsValue::CharaLightIntensity:
-        return GetValueOf<&Param::charaLightIntensity>(&Result::charaLightIntensity);
+        return GetValueOf<&Param::CharaLightIntensity>(&Result::charaLightIntensity);
     case EnvSettingsValue::CharaLightAzimuth:
-        return GetValueOf<&Param::charaLightAzimuth>(&Result::charaLightAzimuth) * DegreesToRadians;
+        return GetValueOf<&Param::CharaLightAzimuth>(&Result::charaLightAzimuth) * DegreesToRadians;
     case EnvSettingsValue::CharaLightElevation:
-        return GetValueOf<&Param::charaLightElevation>(&Result::charaLightElevation) * DegreesToRadians;
+        return GetValueOf<&Param::CharaLightElevation>(&Result::charaLightElevation) * DegreesToRadians;
     case EnvSettingsValue::CharaLightDampWidth:
-        return GetValueOf<&Param::charaLightDampWidth>(&Result::charaLightDampWidth);
+        return GetValueOf<&Param::CharaLightDampWidth>(&Result::charaLightDampWidth);
     case EnvSettingsValue::CharaLightSubIntensity:
-        return GetValueOf<&Param::charaLightSubIntensity>(&Result::charaLightSubIntensity);
+        return GetValueOf<&Param::CharaLightSubIntensity>(&Result::charaLightSubIntensity);
     case EnvSettingsValue::CharaLightSubAzimuth:
-        return GetValueOf<&Param::charaLightSubAzimuth>(&Result::charaLightSubAzimuth) * DegreesToRadians;
+        return GetValueOf<&Param::CharaLightSubAzimuth>(&Result::charaLightSubAzimuth) * DegreesToRadians;
     case EnvSettingsValue::CharaLightSubElevation:
-        return GetValueOf<&Param::charaLightSubElevation>(&Result::charaLightSubElevation) * DegreesToRadians;
+        return GetValueOf<&Param::CharaLightSubElevation>(&Result::charaLightSubElevation) * DegreesToRadians;
     case EnvSettingsValue::AddSpecLightIntensity:
-        return GetValueOf<&Param::addSpecLightIntensity>(&Result::addSpecLightIntensity);
+        return GetValueOf<&Param::AddSpecLightIntensity>(&Result::addSpecLightIntensity);
     case EnvSettingsValue::BakeLightCharaMulColorTemp:
-        return GetValueOf<&Param::bakeLightCharaMulColorTemp>(&Result::bakeLightCharaMulColorTemp);
+        return GetValueOf<&Param::BakeLightCharaMulColorTemp>(&Result::bakeLightCharaMulColorTemp);
     case EnvSettingsValue::BakeLightCharaMulColorTint:
-        return GetValueOf<&Param::bakeLightCharaMulColorTint>(&Result::bakeLightCharaMulColorTint);
+        return GetValueOf<&Param::BakeLightCharaMulColorTint>(&Result::bakeLightCharaMulColorTint);
     case EnvSettingsValue::BakeLightCharaMulColorScale:
-        return GetValueOf<&Param::bakeLightCharaMulColorScale>(&Result::bakeLightCharaMulColorScale);
+        return GetValueOf<&Param::BakeLightCharaMulColorScale>(&Result::bakeLightCharaMulColorScale);
     case EnvSettingsValue::LocalDepthShadowBlurWidth:
-        return GetValueOf<&Param::localDepthShadowBlurWidth>(&Result::localDepthShadowBlurWidth);
+        return GetValueOf<&Param::LocalDepthShadowBlurWidth>(&Result::localDepthShadowBlurWidth);
     case EnvSettingsValue::LocalDepthShadowDensity:
-        return GetValueOf<&Param::localDepthShadowDensity>(&Result::localDepthShadowDensity);
+        return GetValueOf<&Param::LocalDepthShadowDensity>(&Result::localDepthShadowDensity);
     case EnvSettingsValue::LocalDepthShadowAoModeRate:
-        if (!HasGroup<&Param::isOverwriteLocalDepthShadowAO>(Result::IsOverwriteLocalDepthShadowAO)) return 0.0f;
-        return GetValueOf<&Param::localDepthShadowAoModeRate>(&Result::localDepthShadowAoModeRate);
+        if (!HasGroup<&Param::IsOverwriteLocalDepthShadowAO>(Result::IsOverwriteLocalDepthShadowAO)) return 0.0f;
+        return GetValueOf<&Param::LocalDepthShadowAoModeRate>(&Result::localDepthShadowAoModeRate);
     case EnvSettingsValue::LDShadowPolyOffsetScale:
-        return GetValueOf<&Param::ldShadowPolyOffsetScale>(&Result::ldShadowPolyOffsetScale);
+        return GetValueOf<&Param::LDShadowPolyOffsetScale>(&Result::ldShadowPolyOffsetScale);
     case EnvSettingsValue::LDShadowPolyOffsetOffset:
-        return GetValueOf<&Param::ldShadowPolyOffsetOffset>(&Result::ldShadowPolyOffsetOffset);
+        return GetValueOf<&Param::LDShadowPolyOffsetOffset>(&Result::ldShadowPolyOffsetOffset);
     case EnvSettingsValue::LDShadowFadeStartDist:
-        return GetValueOf<&Param::ldShadowFadeStartDist>(&Result::ldShadowFadeStartDist);
+        return GetValueOf<&Param::LDShadowFadeStartDist>(&Result::ldShadowFadeStartDist);
     case EnvSettingsValue::LDShadowFadeEndDist:
-        return GetValueOf<&Param::ldShadowFadeEndDist>(&Result::ldShadowFadeEndDist);
+        return GetValueOf<&Param::LDShadowFadeEndDist>(&Result::ldShadowFadeEndDist);
     case EnvSettingsValue::LDShadowAOAffectRatioToSubChara:
-        return GetValueOf<&Param::ldShadowAOAffectRatioToSubChara>(&Result::ldShadowAOAffectRatioToSubChara);
+        return GetValueOf<&Param::LDShadowAOAffectRatioToSubChara>(&Result::ldShadowAOAffectRatioToSubChara);
     case EnvSettingsValue::NoseShadowDeformRatio:
-        return GetValueOf<&Param::noseShadowDeformRatio>(&Result::noseShadowDeformRatio);
+        return GetValueOf<&Param::NoseShadowDeformRatio>(&Result::noseShadowDeformRatio);
     case EnvSettingsValue::VignettingRange:
-        return GetValueOf<&Param::vignettingRange>(&Result::vignettingRange);
+        return GetValueOf<&Param::VignettingRange>(&Result::vignettingRange);
     case EnvSettingsValue::VignettingGradationRange:
-        return GetValueOf<&Param::vignettingGradationRange>(&Result::vignettingGradationRange);
+        return GetValueOf<&Param::VignettingGradationRange>(&Result::vignettingGradationRange);
     case EnvSettingsValue::VignettingBlur:
-        return GetValueOf<&Param::vignettingBlur>(&Result::vignettingBlur);
+        return GetValueOf<&Param::VignettingBlur>(&Result::vignettingBlur);
     case EnvSettingsValue::NaviLightIntensity:
-        return GetValueOf<&Param::naviLightIntensity>(&Result::naviLightIntensity);
+        return GetValueOf<&Param::NaviLightIntensity>(&Result::naviLightIntensity);
     case EnvSettingsValue::BloomThresholdOffset:
-        return GetValueOf<&Param::bloomThresholdOffset>(&Result::bloomThresholdOffset);
+        return GetValueOf<&Param::BloomThresholdOffset>(&Result::bloomThresholdOffset);
     case EnvSettingsValue::BloomIntensityScale:
-        return GetValueOf<&Param::bloomIntensityScale>(&Result::bloomIntensityScale);
+        return GetValueOf<&Param::BloomIntensityScale>(&Result::bloomIntensityScale);
     case EnvSettingsValue::BloomClampedLuminanceOffset:
-        return GetValueOf<&Param::bloomClampedLuminanceOffset>(&Result::bloomClampedLuminanceOffset);
+        return GetValueOf<&Param::BloomClampedLuminanceOffset>(&Result::bloomClampedLuminanceOffset);
     default:
         return 0.0f;
     }
@@ -144,8 +144,7 @@ EnvBlendType GetEnvSettingsBlendType(s32 index) {
     const WmParamSet* pSet = WmParamSet::s_pInstance;
     const WmGlobalParam* pParam = pSet != nullptr ? pSet->FindGlobalParam() : nullptr;
     if (pParam == nullptr) return EnvBlendType::Linear;
-    return pParam->Inherited<&WmGlobalParam::settingsBlendTypes>()
-        .Get(static_cast<u32>(index));
+    return static_cast<EnvBlendType>(pParam->DemoLerpType().Get(static_cast<u32>(index)));
 }
 
 }  // namespace gsys

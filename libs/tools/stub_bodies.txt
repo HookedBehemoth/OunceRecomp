@@ -10,7 +10,6 @@ libs/include/gsys/gsys_DynamicResolution.h	v0
 libs/include/gsys/gsys_Env.h	OnFreed
 libs/include/gsys/gsys_Env.h	OnTaken
 libs/include/gsys/gsys_EnvBaseSource.h	GetSpeedScale
-libs/include/gsys/gsys_HeightMap.h	GetItem
 libs/include/gsys/gsys_InstanceDraw.h	DrawElsewhere
 libs/include/gsys/gsys_JobRecord.h	BeginGate
 libs/include/gsys/gsys_JobRecord.h	BeginInstanceGate

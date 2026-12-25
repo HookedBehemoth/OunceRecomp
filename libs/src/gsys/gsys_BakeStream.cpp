@@ -123,7 +123,7 @@ void BakeStream::Update() {
             if ((isConfigTaken & 1) == 0 && configHandle.Poll(s_pReleaseQueue)) {
                 GameBancParamResource* pNew = configHandle.pResource;
                 if (pNew != nullptr && (pNew->pParam == nullptr ||
-                                        agl::utl::CastParameterObject(pNew->pParam, BakeSceneLayerConfigTypeId) ==
+                                        agl::utl::CastParameterObject(pNew->pParam, SceneLayerConfig::GetType()) ==
                                             nullptr)) {
                     pNew = nullptr;
                 }

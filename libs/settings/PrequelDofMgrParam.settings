@@ -1,0 +1,7 @@
+/// What the lens focuses on when nothing asks for a focus
+class game::wm::PrequelDofMgrParam {
+    DefaultDist           f32
+    DefaultF              f32
+    DefaultBlur           f32
+    IsEnableDofFarCancel  bool
+}

@@ -51,7 +51,7 @@ void agl::env::CubeViewArray::SetViewCamera(u32, const nn::util::MatrixRowMajor4
                                             const nn::util::MatrixRowMajor4x3f&, const u64*) {}
 void agl::env::CubeViewArray::WriteViewPool(u32, ViewCamera*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {}
 bool gsys::ResourceReleaseFilter::Accepts(const GameBancParamResource*) const { return false; }
-u64 gsys::GameBancParam::GetNameHashSeed() const { return 0; }
+u64 agl::utl::ParameterObjHeader::GetNameHashSeed() const { return 0; }
 u64 gsys::CalcMurmurHash64A(const char*, u64) { return 0; }
 s32 gsys::NamedFlagObject::GetReadyCount() const { return 0; }
 s32 gsys::RegisterView(agl::RenderManager&, const ShadowViewDescriptor&, const void*, const NvnTextureViewObject*, const char*, u32) { return -1; }
@@ -260,20 +260,33 @@ void TestViewSystemSlotsEnv() {
     NN_TEST_CHECK(view.pTextures[gsys::SystemTextureSlot::kUser0] == nullptr);
 }
 
+/// A parameter object, by the places of its values
+template <typename T>
+struct ParamBytes {
+    alignas(8) u8 bytes[sizeof(T)] = {};
+    agl::utl::ParameterNodeLink link;
+
+    template <typename V>
+    void Write(usize at, V value) { std::memcpy(bytes + at, &value, sizeof(value)); }
+    void SetParent(const ParamBytes& parent) {
+        link.pObject = &parent;
+        Write<u64>(NN_OFFSETOF(agl::utl::ParameterObjHeader, hasParent), 1);
+        Write(NN_OFFSETOF(agl::utl::ParameterObjHeader, pParentLink), &link);
+    }
+    const T& Get() const { return *reinterpret_cast<const T*>(bytes); }
+};
+
 void TestWaterSurface() {
     // A parameter object and its $parent
-    static gsys::WaterSurfaceParam parent, child;
-    parent.simulationSpeed = 0.5f;
-    parent.subStep = 2;
-    parent.waterDepth = 5.0f;
-    child.waterDepth = 12.0f;
-    child.ownWaterDepth = 1;
-    agl::utl::ParameterNodeLink link;
-    link.pObject = &parent;
-    child.hasParent = 1;
-    child.pParentLink = &link;
+    static ParamBytes<gsys::WaterSurfaceSimulationParam> parent, child;
+    parent.Write(0x48, 0.5f);    // SimulationSpeed
+    parent.Write<s32>(0x4c, 2);  // SubStep
+    parent.Write(0x58, 5.0f);    // WaterDepth
+    child.Write(0x58, 12.0f);
+    child.Write<u8>(0x72, 1);    // (it sets WaterDepth)
+    child.SetParent(parent);
     static gsys::WaterSurfaceParamHolder holder;
-    holder.pParam = &child;
+    holder.pParam = &child.Get();
 
     static TestBlockMemory<0x200> memory;
     static gsys::WaterSurfaceRecord record;

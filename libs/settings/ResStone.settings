@@ -1,0 +1,15 @@
+/// A stone
+class game::foliage::ResStone {
+    StoneTexName     string
+    ColorScale       f32
+    ColorAdjust      Color
+    ColorDiffPlus    f32
+    ColorDiffMinus   f32
+    RghScale         f32
+    Metalness        f32
+    WidthRate        f32
+    WidthRateRange   f32
+    HeightRate       f32
+    HeightRateRange  f32
+    VtxTransRange    f32
+}

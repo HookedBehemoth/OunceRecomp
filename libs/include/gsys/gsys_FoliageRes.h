@@ -13,7 +13,8 @@ class Heap;
 
 namespace gsys {
 
-struct FoliageNameArray;   // gsys_FoliageParam.h
+/// Names of files
+using FoliageNames = agl::utl::ParamValueList<const char*>;
 
 // ---- The foliage load's resource bindings (vegetation_res_lists_load) -----------------------------------------------
 //
@@ -142,7 +143,7 @@ struct FoliageResList {
     s32 refCount = 0;                           // +0x08
     u32 pad0c = 0;
     FoliageResRef* pRefs = nullptr;             // +0x10
-    const FoliageNameArray* pItems = nullptr;   // +0x18: the items' paths
+    const FoliageNames* pItems = nullptr;   // +0x18: the items' paths
     s32 itemCount = 0;                          // +0x20
     u32 pad24 = 0;
     FoliageResHandle<T>** ppItems = nullptr;    // +0x28
@@ -193,11 +194,11 @@ GUEST_CALL(vegetation_impostor_info_pack) bool PackImpostorInfo(agl::ShaderStora
                                                                  engine::res::BinaryResource* pInfo, s32 member,
                                                                  bool isBranch);
 // A list's parameter array, its own or inherited (f_82c19a20 and the others: the same function for each list class)
-GUEST_CALL(vegetation_undergrowth_list_items) const FoliageNameArray* GetUndergrowthListItems(const void* pList);
-GUEST_CALL(vegetation_stone_list_items) const FoliageNameArray* GetStoneListItems(const void* pList);
-GUEST_CALL(vegetation_moss_list_items) const FoliageNameArray* GetMossListItems(const void* pList);
-GUEST_CALL(vegetation_turf_list_items) const FoliageNameArray* GetTurfListItems(const void* pList);
-GUEST_CALL(vegetation_forest_list_items) const FoliageNameArray* GetForestListItems(const void* pList);
+GUEST_CALL(vegetation_undergrowth_list_items) const FoliageNames* GetUndergrowthListItems(const void* pList);
+GUEST_CALL(vegetation_stone_list_items) const FoliageNames* GetStoneListItems(const void* pList);
+GUEST_CALL(vegetation_moss_list_items) const FoliageNames* GetMossListItems(const void* pList);
+GUEST_CALL(vegetation_turf_list_items) const FoliageNames* GetTurfListItems(const void* pList);
+GUEST_CALL(vegetation_forest_list_items) const FoliageNames* GetForestListItems(const void* pList);
 
 // The type objects of the foliage's parameter classes (guarded statics of the game's, each the parameter types'
 // table + 0x10 once made): the lists', their items' and the pack's parameters'
@@ -206,23 +207,9 @@ __attribute__((weak)) extern const void* s_pFoliageStoneListType;         // Res
 __attribute__((weak)) extern const void* s_pFoliageMossListType;          // ResMossList
 __attribute__((weak)) extern const void* s_pFoliageTurfListType;          // ResTurfList
 __attribute__((weak)) extern const void* s_pFoliageForestListType;        // ResForestList
-__attribute__((weak)) extern const void* s_pFoliageDefaultLeafType;       // a ResShootLeafUndergrowth
-__attribute__((weak)) extern const void* s_pFoliageStoneType;
-__attribute__((weak)) extern const void* s_pFoliageMossType;
-__attribute__((weak)) extern const void* s_pFoliageTurfType;
-__attribute__((weak)) extern const void* s_pFoliageTurfTextureType;     // a ResTurf's texture
-__attribute__((weak)) extern const void* s_pFoliageTexSetType;            // a ResForest
 __attribute__((weak)) extern const void* s_pFoliageBranchNodeTreeType;    // ResNodeTreeShootBranch
 __attribute__((weak)) extern const void* s_pFoliageLeafNodeTreeType;      // ResNodeTreeShootLeaf
-__attribute__((weak)) extern const void* s_pFoliageShootBranchType;
-__attribute__((weak)) extern const void* s_pFoliageShootLeafType;
-__attribute__((weak)) extern const void* s_pFoliageFlowerType;
 __attribute__((weak)) extern const void* s_pFoliageLeafShapeType;         // ResShootLeafShape
 __attribute__((weak)) extern const void* s_pFoliageBranchShapeType;       // ResShootBranchShape
-__attribute__((weak)) extern const void* s_pFoliageShapeParamType;        // a shape's ShapeParamEx
-__attribute__((weak)) extern const void* s_pFoliageModColorType;          // ResModColor
-__attribute__((weak)) extern const void* s_pFoliageTextureType;           // a texture set's texture
-__attribute__((weak)) extern const void* s_pFoliageTexListType;          // a texture table's list (TexList)
-__attribute__((weak)) extern const void* s_pFoliageTexArrayType;          // ResTexArray
 
 }  // namespace gsys

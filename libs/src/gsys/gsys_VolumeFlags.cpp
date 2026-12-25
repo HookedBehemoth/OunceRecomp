@@ -2,9 +2,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId VolumeParamTypeId{};
-const agl::utl::ParameterTypeId SphereDirectivityParamTypeId{};
-
 namespace {
 
 // (hashes of names; the separator keeps lint from reading one as an engine address)
@@ -13,8 +10,8 @@ constexpr u32 FlagNameHashes[GraphicsVolume::FlagCount] = {
 };
 constexpr u8 NoFlag = 0xff;
 
-const VolumeParam& GetParam(const GameBancParamResource& resource) {
-    return *reinterpret_cast<const VolumeParam*>(resource.pParam);
+const BgmLostWoodParam& GetParam(const GameBancParamResource& resource) {
+    return *reinterpret_cast<const BgmLostWoodParam*>(resource.pParam);
 }
 
 }  // namespace
@@ -32,10 +29,10 @@ u8 VolumeFlagMap::Find(u32 nameHash) const {
     return NoFlag;
 }
 
-void Directivity::ReadWithSpheres(const SphereDirectivityParam& param) {
+void Directivity::ReadWithSpheres(const DirectivityWithBackLobeParam& param) {
     ReadBase(param);
-    const f32 inner = param.Inherited<&SphereDirectivityParam::innerSphereRadius>();
-    const f32 outer = param.Inherited<&SphereDirectivityParam::outerSphereRadius>();
+    const f32 inner = param.InnterSphereRadius();
+    const f32 outer = param.OuterSphereRadius();
     if (inner >= 0.0f && inner <= outer) {
         innerSphereRadius = inner;
         outerSphereRadius = outer;
@@ -49,16 +46,16 @@ void Directivity::ReadWithoutSpheres(const DirectivityParam& param) {
 }
 
 void GraphicsVolume::ReadDirectivity() {
-    const VolumeParam& param = GetParam(*pResource);
+    const BgmLostWoodParam& param = GetParam(*pResource);
     if (useListenerDirectivity != 1) {
         directivityKind = 1;
-        directivity.ReadWithSpheres(*param.Inherited<&VolumeParam::pLeadSoundSourceDirectivity>());
+        directivity.ReadWithSpheres(*param.LeadSoundSourceDirectivity());
         return;
     }
     directivityKind = 2;
-    const DirectivityParam* pListener = param.Inherited<&VolumeParam::pLeadSoundListenerDirectivity>();
-    if (const void* pSpheres = agl::utl::CastParameterObject(pListener, SphereDirectivityParamTypeId)) {
-        directivity.ReadWithSpheres(*static_cast<const SphereDirectivityParam*>(pSpheres));
+    const DirectivityParam* pListener = param.LeadSoundListenerDirectivity();
+    if (const void* pSpheres = agl::utl::CastParameterObject(pListener, DirectivityWithBackLobeParam::GetType())) {
+        directivity.ReadWithSpheres(*static_cast<const DirectivityWithBackLobeParam*>(pSpheres));
     } else {
         directivity.ReadWithoutSpheres(*pListener);
     }
@@ -67,7 +64,7 @@ void GraphicsVolume::ReadDirectivity() {
 void GraphicsVolume::ReadParams(ResourceReleaseQueue* pReleaseQueue) {
     GameBancParamResource* pNew = nullptr;
     if (pSource != nullptr && pSource->pParam != nullptr &&
-        agl::utl::CastParameterObject(pSource->pParam, VolumeParamTypeId) != nullptr) {
+        agl::utl::CastParameterObject(pSource->pParam, BgmLostWoodParam::GetType()) != nullptr) {
         pNew = pSource;
         ++pNew->refCount;
     }
@@ -79,9 +76,9 @@ void GraphicsVolume::ReadParams(ResourceReleaseQueue* pReleaseQueue) {
         flags[i] = pFlagMap != nullptr ? pFlagMap->Find(FlagNameHashes[i]) : NoFlag;
     }
     ReadDirectivity();
-    const VolumeParam& param = GetParam(*pResource);
-    gateVolumeDirect = param.Inherited<&VolumeParam::gateVolumeDirect>();
-    gateVolumeFilter1 = param.Inherited<&VolumeParam::gateVolumeFilter1>();
+    const BgmLostWoodParam& param = GetParam(*pResource);
+    gateVolumeDirect = param.GateVolumeDirect();
+    gateVolumeFilter1 = param.GateVolumeFilter1();
 }
 
 }  // namespace gsys

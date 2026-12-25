@@ -1,0 +1,4 @@
+/// A turf
+class game::foliage::ResTurf {
+    TexList  ResTurfTex[]
+}

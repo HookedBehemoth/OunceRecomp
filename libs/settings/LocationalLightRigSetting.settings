@@ -1,0 +1,17 @@
+/// Binds an actor's light rig to the bones of its models
+class game::gfx::LocationalLightRigSetting {
+    LightType                 enum
+    PointLightRigSetting      string
+    PointLightRigHash         u32
+    SpotLightRigSetting       string
+    SpotLightRigHash          u32
+    AmplifierLightRigSetting  string
+    AmplifierLightRigHash     u32
+    BonePrefix                string  // empty: the rule is off
+    IsExactMatchBoneName      bool    // else the bone's name starts with BonePrefix
+    IsEnableExclusiveBind     bool    // no rule after it is looked at for the bone
+    RefineType                enum
+    Fmdb                      string
+    Actor                     string
+    InstanceID                u64
+}

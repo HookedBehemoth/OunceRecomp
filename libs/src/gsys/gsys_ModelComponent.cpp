@@ -66,8 +66,8 @@ void SetupEnvRecord(ModelComponent& component, const ModelEnvBlock& block, const
 
 void SetupEnvBlock(ModelComponent& component, const ModelEnvBlock& block, const ModelComponentEnv& env) {
     SetupEnvRecord(component, block, env);
-    const s32 lodMode = block.pParam->Inherited<&EnvBlockParam::lodMode>(env.envParamType);
-    const bool reset = IsEnvBlockMaterialReset(block, env.envParamType);
+    const s32 lodMode = block.pParam->Type();
+    const bool reset = IsEnvBlockMaterialReset(block);
     ForEachList(*component.pActor, [&](ModelList& list, bool) {
         for (s32 i = 0; i < list.count; ++i) {
             SetupUnit& unit = *list.pUnits[i].pSetup;
@@ -184,7 +184,7 @@ void WindVector::Add(const WindVector& wind) {
 
 void UpdateModelWind(const ModelWindInput& input, const WindVector& wind, ModelWindState& state) {
     if (input.pList == nullptr) return;
-    f32 ratio = input.pParam->Inherited<&ChemicalParam::globalWindAffectRatio>(input.paramType) *
+    f32 ratio = input.pParam->GlobalWindAffectRatio() *
                 input.ratioScale;
     f32 strength = wind.CalcLength();
     if (input.noWind) ratio = strength = 0.0f;
@@ -229,10 +229,8 @@ void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelLi
     }
 }
 
-bool IsEnvBlockMaterialReset(const ModelEnvBlock& env, const agl::utl::ParameterTypeId& type) {
-    const u8 never = env.pParam->Inherited<&EnvBlockParam::noMaterialReset>(type);
-    if (never & 1u) return false;
-    return env.pParam->Inherited<&EnvBlockParam::materialReset>(type) & 1u;
+bool IsEnvBlockMaterialReset(const ModelEnvBlock& env) {
+    return !env.pParam->IsEnable() && env.pParam->IsDisableDynamicDepthShadow();
 }
 
 bool IsProbePointFromModel() {

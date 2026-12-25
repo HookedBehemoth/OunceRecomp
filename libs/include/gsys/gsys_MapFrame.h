@@ -5,10 +5,17 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TextureSampling.h"
 
+namespace game::banc {
+struct GameBancParam;
+}  // namespace game::banc
+namespace game::gfx {
+struct HeightMapParam;
+}  // namespace game::gfx
+
 namespace gsys {
 
-struct GameBancParam;
-struct HeightMapParam;
+using game::banc::GameBancParam;
+using game::gfx::HeightMapParam;
 
 /// The scene's height map, changed where the game's state asks for it: a compute shader writes into a copy, which the
 /// scene then samples

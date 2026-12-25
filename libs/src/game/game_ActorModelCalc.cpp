@@ -10,8 +10,6 @@ namespace game {
 
 namespace {
 
-const agl::utl::ParameterTypeId AppearanceParamTypeId{&engine::pActorAppearanceParamType,
-                                                      engine::pActorModelParamTypeVtable};
 
 // The frame's flags the calc looks at (their names are not known)
 constexpr u32 CalcHashA = 0x7bf055fc;
@@ -129,18 +127,10 @@ void UpdateWalkList(ActorWalkList& list) {
 void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnitA* pUnit) {
     if (nn::util::HasAny(model.state, ActorFadeModelState::NoShownStep)) return;
     const ActorFadeModelHolder* pModelHolder = model.pActor->pModelHolder;
-    if (pModelHolder == nullptr || pModelHolder->pAppearance == nullptr) return;
-    const ActorAppearanceParam* pStart = pModelHolder->pAppearance->pResource->pParam;
-    const ActorAppearanceParam* pChecked =
-        agl::utl::FindParameterOwner(pStart, &ActorAppearanceParam::ownIsChecked, AppearanceParamTypeId);
-    if (pChecked->isChecked == 1) {
-        const ActorAppearanceParam* pStepped = agl::utl::FindParameterOwner(
-            pStart, &ActorAppearanceParam::ownIsShownStepped, AppearanceParamTypeId);
-        if (pStepped->isShownStepped != 1) return;
-    }
-    const ActorAppearanceParam* pKind =
-        agl::utl::FindParameterOwner(pStart, &ActorAppearanceParam::ownKind, AppearanceParamTypeId);
-    if (pUnit == nullptr || pKind->kind == ActorAppearanceKind::NoShownStep) return;
+    if (pModelHolder == nullptr || pModelHolder->pLocalShadow == nullptr) return;
+    const component::LocalDepthShadowParam& shadow = *pModelHolder->pLocalShadow->pResource->pParam;
+    if (shadow.IsDirBelow() && !shadow.IsHideShadowOnCalcSkip()) return;
+    if (pUnit == nullptr || static_cast<LocalDepthShadowType>(shadow.Type()) == LocalDepthShadowType::NoShownStep) return;
     if (IsModelUnitShownLocked(pUnit) || (!nn::util::HasAny(pUnit->flags, ActorUnitFlag::Steps))) return;
     const bool isHidden = (nn::util::HasAny(pUnit->wants2, ActorUnitWant::Hidden) ||
                            nn::util::HasAny(pUnit->hiddenFlags, ActorUnitHiddenFlag::Forced)) &&

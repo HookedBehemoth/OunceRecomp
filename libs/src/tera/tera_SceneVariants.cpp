@@ -24,11 +24,11 @@ bool TerrainComponent::FindVariants() {
 
     bool flag = true;
     if (const gsys::GameBancParam* stage = resource->pParam) {
-        if ((stage->Inherited<&gsys::GameBancParam::isEnableBakeAO>() & 1) == 0) {
-            flag = (stage->Inherited<&gsys::GameBancParam::isEnableBakeLight>() & 1) != 0;
+        if ((stage->IsEnableBakeAO() & 1) == 0) {
+            flag = (stage->IsEnableBakeLight() & 1) != 0;
         }
-        colour_variant = GetVariant(stage->Inherited<&gsys::GameBancParam::colourVariant>());
-        bake_variant = GetVariant(stage->Inherited<&gsys::GameBancParam::bakeVariant>());
+        colour_variant = GetVariant(stage->TerrainSceneCategoryForMaterial());
+        bake_variant = GetVariant(stage->TerrainSceneCategoryForBake());
     }
     gsys::ReleaseStageResource(resource, s_pReleaseQueue);
     return flag;

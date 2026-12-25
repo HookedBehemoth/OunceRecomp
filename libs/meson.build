@@ -151,7 +151,6 @@ nn_sources = files(
     'src/sead/sead_Frustum.cpp',
     'src/sead/sead_Camera.cpp',
     'src/agl/agl_Byml.cpp',
-    'src/agl/agl_Parameter.cpp',
     'src/agl/agl_ParameterIO.cpp',
     'src/agl/agl_BlockBind.cpp',
     'src/agl/agl_DrawContext.cpp',

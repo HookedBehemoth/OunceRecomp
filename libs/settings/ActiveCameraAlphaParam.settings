@@ -1,0 +1,11 @@
+/// How an actor's model fades
+class game::component::ActiveCameraAlphaParam {
+    Enable               bool
+    AlphaControlType     enum  // 0: with the model's visibility, 1: another decides, 2: to Alpha
+    Alpha                f32   // what the model's alpha goes to
+    AlphaFadeOutFrame    f32
+    GeometryParams       Unknown[]
+    IsMaterialSpecified  bool
+    MaterialName         Unknown[]
+    IsEnableAreaAlpha    bool
+}

@@ -88,12 +88,12 @@ void LightTimeTable::Update(s32 time) {
         const s32 elapsed = past < 0 ? past + kDay : past;
         if (elapsed >= entry.length) continue;
         const f32 t = Clamp01(static_cast<f32>(elapsed) / static_cast<f32>(entry.length));
-        const LightTimeParam& start = *entry.pParam;
-        const LightTimeParam& end = *entry.pNext->pParam;
-        color = Lerp(start.Inherited<&LightTimeParam::color>(),
-                     end.Inherited<&LightTimeParam::color>(), t);
-        strength = Lerp(start.Inherited<&LightTimeParam::strength>(),
-                        end.Inherited<&LightTimeParam::strength>(), t);
+        const LightTimeTableParam& start = *entry.pParam;
+        const LightTimeTableParam& end = *entry.pNext->pParam;
+        color = Lerp(start.Color(),
+                     end.Color(), t);
+        strength = Lerp(start.Intensity(),
+                        end.Intensity(), t);
         return;
     }
     color = {0.0f, 0.0f, 0.0f, 1.0f};

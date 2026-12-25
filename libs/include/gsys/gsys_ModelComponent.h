@@ -3,6 +3,8 @@
 #include "agl/agl_Parameter.h"
 #include "gsys/gsys_ModelOptions.h"
 #include "gsys/gsys_ModelUnit.h"
+#include "settings/ChemicalParam.h"
+#include "settings/LocalDepthShadowParam.h"
 
 /// The game's model component: what it does to its actor's models when it starts (UpdateModelComponent) and in every
 // DEVIATION(model-component-own-fields)
@@ -95,32 +97,12 @@ struct ChildModelList {
     ModelList* const* ppLists = nullptr;   // +0x28
 };
 
-/// A node of the environment block's parameters
-struct EnvBlockParam : agl::utl::InheritedParameterObj<EnvBlockParam> {
-    u8 reserved28[0x50] = {};   // +0x28
-    s32 lodMode = 0;            // +0x78: the LOD offset's mode
-    u8 reserved7c[0x10] = {};   // +0x7c
-    u8 materialReset = 0;       // +0x8c: bit 0
-    u8 noMaterialReset = 0;     // +0x8d: bit 0: overrides materialReset
-    u8 reserved8e[6] = {};      // +0x8e
-    u8 ownLodMode = 0;          // +0x94
-    u8 ownNoMaterialReset = 0;  // +0x95
-    u8 ownMaterialReset = 0;    // +0x96
-};
-static_assert(NN_OFFSETOF(EnvBlockParam, lodMode) == 0x78);
-static_assert(NN_OFFSETOF(EnvBlockParam, ownLodMode) == 0x94);
-/// EnvBlockParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<nullptr,
-                                 agl::utl::Inherit<&EnvBlockParam::lodMode, &EnvBlockParam::ownLodMode>,
-                                 agl::utl::Inherit<&EnvBlockParam::noMaterialReset, &EnvBlockParam::ownNoMaterialReset>,
-                                 agl::utl::Inherit<&EnvBlockParam::materialReset, &EnvBlockParam::ownMaterialReset>>
-InheritedValues(const EnvBlockParam*) { return {}; }
+using game::component::LocalDepthShadowParam;
 
 /// The actor's environment block
 struct ModelEnvBlock {
     static constexpr s32 NoRecord = -1;
-    const EnvBlockParam* pParam = nullptr;   // [[+0x20]+0x150]
+    const LocalDepthShadowParam* pParam = nullptr;   // [[+0x20]+0x150]
     s32 record = NoRecord;                   // +0x28
     s32 table = 0;                           // +0x2c: 0 or the second table
 };
@@ -197,7 +179,6 @@ struct ModelComponentEnv {
     const ModelEnvTable* pTables[2] = {};         // +0x1e8: +0xba8, +0xcc0
     ProbePointManager* pProbePoints = nullptr;    // +0x1e8: +0xc80
     const char* pSwitchParam = nullptr;           // the name of the material parameter of MaterialSwitch
-    agl::utl::ParameterTypeId envParamType;       // EnvBlockParam's
     WaterVolumeObject* pWaterVolumes = nullptr;   // +0x1e8: +0xc60
 };
 
@@ -216,7 +197,7 @@ struct ProbePointSceneList {
 
 /// The model's light time table key, and the flags its infos ask for
 void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelList& list);
-bool IsEnvBlockMaterialReset(const ModelEnvBlock& env, const agl::utl::ParameterTypeId& type);
+bool IsEnvBlockMaterialReset(const ModelEnvBlock& env);
 bool IsProbePointFromModel();
 
 // ---- gsys_ModelList.cpp ----
@@ -257,21 +238,7 @@ void UpdateModelComponent(ModelComponent& component, const ModelComponentEnv& en
 
 // ---- The wind -------------------------------------------------------------------------------------------------------
 
-/// The component's parameters (game::component::ChemicalParam)
-struct ChemicalParam : agl::utl::InheritedParameterObj<ChemicalParam> {
-    u8 reserved28[0x3c] = {};          // +0x28
-    f32 globalWindAffectRatio = 1.0f;  // +0x64
-    u8 reserved68 = 0;                 // +0x68
-    u8 ownGlobalWindAffectRatio = 0;   // +0x69
-};
-static_assert(NN_OFFSETOF(ChemicalParam, globalWindAffectRatio) == 0x64);
-static_assert(NN_OFFSETOF(ChemicalParam, ownGlobalWindAffectRatio) == 0x69);
-/// ChemicalParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<nullptr,
-                                 agl::utl::Inherit<&ChemicalParam::globalWindAffectRatio,
-                                                   &ChemicalParam::ownGlobalWindAffectRatio>>
-InheritedValues(const ChemicalParam*) { return {}; }
+using game::component::ChemicalParam;
 
 /// A wind vector; x is NaN without one
 struct WindVector {
@@ -293,7 +260,6 @@ struct WindElement {
 struct ModelWindInput {
     ModelList* pList = nullptr;
     const ChemicalParam* pParam = nullptr;
-    agl::utl::ParameterTypeId paramType;
     f32 ratioScale = 1.0f;      // (another object's, when its flag is set)
     bool noWind = false;        // (another object's flag)
     const char* pRatioParam = nullptr;      // "p_world_wind_affect_ratio"

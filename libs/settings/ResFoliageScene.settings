@@ -1,0 +1,35 @@
+/// The foliage of a stage
+class game::foliage::ResFoliageScene {
+    IsEnableUndergrowth4     bool
+    IsEnableUndergrowth8     bool
+    IsEnableMoss             bool
+    IsEnableTurf             bool
+    IsEnableStone            bool
+    IsEnableForest           bool  // (each kind's grid is loaded with its own)
+    IsEnableFrost            bool
+    DropParam                string
+    TurfDensity              f32
+    TurfMinBlades            s32
+    TurfRoughness            f32
+    TurfShadowAlpha          f32
+    FrostEmissionRate        f32
+    ImpostorTransRate        f32
+    ImpostorTransRateNoShdw  f32
+    GridSize                 f32
+    FixedProjShdwCull        bool
+    DisableTurfShdw          bool
+    DisableLieError          bool
+    IsExistLakeHylia         bool
+    DisableBlade             bool  // no blades are drawn
+    HandheldAggressive       bool  // no stones are drawn, at the handheld settings
+    DisableVfocImpostor      bool
+    MossBoost                bool
+    StoneBoost               bool
+    Undergrowth8DistCoef     f32
+    LeafShadowMargin         f32
+    LeafShadowMarginEx       f32
+    TurfStart                f32
+    TurfFarPow               f32
+    LodSetting               ResLodSetting
+    LodSetting_hh            ResLodSetting
+}

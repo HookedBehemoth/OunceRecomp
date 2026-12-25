@@ -165,32 +165,20 @@ void FoliageGatherList::ClearCounters() {
 
 // ---- The compute dispatches ----
 
-const agl::utl::ParameterTypeId FoliageStageParamTypeId{&engine::pFoliageStageType, engine::pParamTypeVtable};
-
 // ---- The stage's foliage parameter ----
 
-namespace {
-
-constexpr usize HasParentOffset = 0x10;   // (the field the game passes to foliage_stage_param_parent)
-
-}  // namespace
-
-const FoliageStageParam* FoliageStageParam::GetParentOf(const u64* pHasParent) {
-    static_assert(NN_OFFSETOF(FoliageStageParam, hasParent) == HasParentOffset);
-    const FoliageStageParam* const pParam = nn::util::ContainerOf<FoliageStageParam>(pHasParent, &FoliageStageParam::hasParent);
-    if (pParam->hasParent == 0) return nullptr;
-    const agl::utl::ParameterNodeLink* pLink = pParam->pParentLink;
-    if (pLink == nullptr || pLink->generation != pParam->linkGeneration || pLink->pObject == nullptr) return nullptr;
-    return static_cast<const FoliageStageParam*>(agl::utl::CastParameterObject(pLink->pObject, FoliageStageParamTypeId));
+const ResFoliageScene* GetStageParentOf(const u64* pHasParent) {
+    static_assert(NN_OFFSETOF(ResFoliageScene, hasParent) == 0x10);   // (what the game passes)
+    return nn::util::ContainerOf<ResFoliageScene>(pHasParent, &ResFoliageScene::hasParent)->GetParent();
 }
 
-const u8* FoliageStageParam::GetIsEnableUndergrowth4() const { return &Inherited<&FoliageStageParam::isEnableUndergrowth4>(); }
-const u8* FoliageStageParam::GetIsEnableUndergrowth8() const { return &Inherited<&FoliageStageParam::isEnableUndergrowth8>(); }
-const u8* FoliageStageParam::GetIsEnableMoss() const { return &Inherited<&FoliageStageParam::isEnableMoss>(); }
-const u8* FoliageStageParam::GetIsEnableTurf() const { return &Inherited<&FoliageStageParam::isEnableTurf>(); }
-const u8* FoliageStageParam::GetIsEnableStone() const { return &Inherited<&FoliageStageParam::isEnableStone>(); }
-const u8* FoliageStageParam::GetIsEnableForest() const { return &Inherited<&FoliageStageParam::isEnableForest>(); }
-const u8* FoliageStageParam::GetIsEnableFrost() const { return &Inherited<&FoliageStageParam::isEnableFrost>(); }
+const bool* GetIsEnableUndergrowth4(const ResFoliageScene& param) { return &param.IsEnableUndergrowth4(); }
+const bool* GetIsEnableUndergrowth8(const ResFoliageScene& param) { return &param.IsEnableUndergrowth8(); }
+const bool* GetIsEnableMoss(const ResFoliageScene& param) { return &param.IsEnableMoss(); }
+const bool* GetIsEnableTurf(const ResFoliageScene& param) { return &param.IsEnableTurf(); }
+const bool* GetIsEnableStone(const ResFoliageScene& param) { return &param.IsEnableStone(); }
+const bool* GetIsEnableForest(const ResFoliageScene& param) { return &param.IsEnableForest(); }
+const bool* GetIsEnableFrost(const ResFoliageScene& param) { return &param.IsEnableFrost(); }
 
 namespace {
 
@@ -496,7 +484,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             // shadow and the occlusion is not off
             u32 vfoc = 1;
             if (pStage != nullptr && pStage->pParam != nullptr) {
-                vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, engine::pFoliageStageType).disableVfocImpostor ^ 1u;
+                vfoc = pStage->pParam->DisableVfocImpostor() ^ 1u;
             }
             if (NN_UTIL_HAS_ANY(FoliageCullFlag::ImpostorVfc, ~flags)) vfoc = 0;
             else vfoc &= isDepthShadow ^ 1u;
@@ -700,8 +688,6 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
 }
 
 // ---- The UboCtx update ----
-
-const agl::utl::ParameterTypeId FoliageLodSettingTypeId{};
 
 namespace {
 
@@ -936,19 +922,19 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     const FoliageSystem& system = *s_pFoliageSystem;
     const bool useLodSetting =
         NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::LodSetting) || s_pConsoleMode->mode != ConsoleKind::Handheld;
-    FoliageLodSetting defaultLodSetting;
-    const FoliageStageParam* pParam = pStage != nullptr ? pStage->pParam : nullptr;
-    const FoliageLodSetting* pLod = &defaultLodSetting;
+    ResLodSetting defaultLodSetting;
+    const ResFoliageScene* pParam = pStage != nullptr ? pStage->pParam : nullptr;
+    const ResLodSetting* pLod = &defaultLodSetting;
     u8 mossBoost = 0;
     u32 undergrowth8DistCoef = 0;
     if (pParam != nullptr) {
         if (useLodSetting) {
-            pLod = pParam->Inherited<&FoliageStageParam::pLodSetting>();
+            pLod = pParam->LodSetting();
         } else {
-            pLod = pParam->Inherited<&FoliageStageParam::pLodSettingHandheld>();
+            pLod = pParam->LodSetting_hh();
         }
-        mossBoost = pParam->Inherited<&FoliageStageParam::mossBoost>();
-        const f32& coef = pParam->Inherited<&FoliageStageParam::undergrowth8DistCoef>();
+        mossBoost = pParam->MossBoost();
+        const f32& coef = pParam->Undergrowth8DistCoef();
         nn::util::CopyMemory(&undergrowth8DistCoef, &coef, 4u);
     }
 
@@ -981,7 +967,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
 
     // TurfShadowAlpha to the local shadow's caster when it changed
     if (pParam != nullptr) {
-        const f32 turfShadowAlpha = pParam->Inherited<&FoliageStageParam::turfShadowAlpha>();
+        const f32 turfShadowAlpha = pParam->TurfShadowAlpha();
         if (turfState.turfShadowAlpha != turfShadowAlpha) {
             turfState.turfShadowAlpha = turfShadowAlpha;
             const RmScene* pScene = s_pEnvPlayer->pScene;
@@ -1001,7 +987,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     turfBand.end = 65.0f;
     if (arg.turfStart == FoliageCtxArgUnset) {
         if (pParam != nullptr) {
-            turfBand.start = pParam->Inherited<&FoliageStageParam::turfStart>();
+            turfBand.start = pParam->TurfStart();
             turfBand.end = 65.0f;
         }
     } else {
@@ -1012,14 +998,14 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     turfBand.enabled = 1;
     u32 turf1PolyLen = arg.turf1PolyLen;
     if (turf1PolyLen == FoliageCtxArgUnset) {
-        const f32& lodTurf1PolyLen = pLod->Inherited<&FoliageLodSetting::turf1PolyLen>();
+        const f32& lodTurf1PolyLen = pLod->Turf_1PolyLen();
         nn::util::CopyMemory(&turf1PolyLen, &lodTurf1PolyLen, 4u);
     }
     FoliageNearBand nearBand;
     nearBand.enabled = 1;
     nearBand.start = 12.0f;
     nearBand.end = 4.0f;
-    if (pParam != nullptr && pParam->Inherited<&FoliageStageParam::stoneBoost>() == 1) {
+    if (pParam != nullptr && pParam->StoneBoost() == 1) {
         nearBand.start = 6.0f;
         nearBand.end = 2.0f;
         nearBand.enabled = 1;
@@ -1030,13 +1016,13 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     u32 impostorTransRate = 0x3f000000u;
     f32 impostorTransRateNoShdw = 0.1f;
     if (pParam != nullptr) {
-        const f32& margin = pParam->Inherited<&FoliageStageParam::leafShadowMargin>();
+        const f32& margin = pParam->LeafShadowMargin();
         nn::util::CopyMemory(&leafShadowMargin, &margin, 4u);
-        const f32& marginEx = pParam->Inherited<&FoliageStageParam::leafShadowMarginEx>();
+        const f32& marginEx = pParam->LeafShadowMarginEx();
         nn::util::CopyMemory(&leafShadowMarginEx, &marginEx, 4u);
-        const f32& transRate = pParam->Inherited<&FoliageStageParam::impostorTransRate>();
+        const f32& transRate = pParam->ImpostorTransRate();
         nn::util::CopyMemory(&impostorTransRate, &transRate, 4u);
-        impostorTransRateNoShdw = pParam->Inherited<&FoliageStageParam::impostorTransRateNoShdw>();
+        impostorTransRateNoShdw = pParam->ImpostorTransRateNoShdw();
     }
     const f32 mossDrawDistance = mossBoost != 0 ? 30.0f : 22.0f;
     const f32 directionScale2c = mossBoost != 0 ? 0.0023148148f : 0.0034814815f;
@@ -1106,15 +1092,15 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         }
         f32 gridSize = 4.0f;
         if (pParam != nullptr) {
-            gridSize = pParam->Inherited<&FoliageStageParam::gridSize>();
+            gridSize = pParam->GridSize();
         }
         FoliageLodBand undergrowthBand;
-        undergrowthBand.start = pLod->Inherited<&FoliageLodSetting::distUndergrowth0>();
-        undergrowthBand.end = pLod->Inherited<&FoliageLodSetting::distUndergrowth1>();
+        undergrowthBand.start = pLod->Dist_Undergrowth0();
+        undergrowthBand.end = pLod->Dist_Undergrowth1();
         undergrowthBand.enabled = 1;
         f32 frostEmissionRate = 0.333f;
         if (pParam != nullptr) {
-            frostEmissionRate = pParam->Inherited<&FoliageStageParam::frostEmissionRate>();
+            frostEmissionRate = pParam->FrostEmissionRate();
         }
         const f32 stepPow0 = nn::util::math::pow(0.866f, stepRate);
         const f32 stepPow1 = nn::util::math::pow(0.99f, stepRate);
@@ -1173,8 +1159,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         f32 turfDensity = 50.0f;
         f32 turfMinBlades = 0.0f;
         if (pParam != nullptr) {
-            turfDensity = pParam->Inherited<&FoliageStageParam::turfDensity>();
-            const s32 minBlades = pParam->Inherited<&FoliageStageParam::turfMinBlades>();
+            turfDensity = pParam->TurfDensity();
+            const s32 minBlades = pParam->TurfMinBlades();
             turfMinBlades = (static_cast<f32>(minBlades) + 0.0001f) / turfDensity;
         }
         param.turfDensity = turfDensity;
@@ -1194,13 +1180,13 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         if (turfFarPow == FoliageCtxArgUnset) {
             turfFarPow = 0x3f800000u;
             if (pParam != nullptr) {
-                const f32& farPow = pParam->Inherited<&FoliageStageParam::turfFarPow>();
+                const f32& farPow = pParam->TurfFarPow();
                 nn::util::CopyMemory(&turfFarPow, &farPow, 4u);
             }
         }
         param.turfFarPow = turfFarPow;
         if (pParam != nullptr) {
-            const f32& roughness = pParam->Inherited<&FoliageStageParam::turfRoughness>();
+            const f32& roughness = pParam->TurfRoughness();
             nn::util::CopyMemory(&param.turfRoughness, &roughness, 4u);
         }
         param.nearBand = nearBand.CalcFade(view);
@@ -1230,12 +1216,12 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         param.unk160 = turfState.CalcUnk160();
 
         // the LowTree / Ornament distances: the LOD setting's, the argument's, then the system's LOD flags
-        f32 distOrnament = pLod->Inherited<&FoliageLodSetting::distOrnament>();
-        f32 distShootLeaf = pLod->Inherited<&FoliageLodSetting::distLowTreeShootLeaf>();
-        f32 distLowTree = pLod->Inherited<&FoliageLodSetting::distLowTree>();
-        f32 distShadow = pLod->Inherited<&FoliageLodSetting::distLowTreeShadow>();
-        const f32 range01 = pLod->Inherited<&FoliageLodSetting::rangeLowTree01>();
-        const f32 range12 = pLod->Inherited<&FoliageLodSetting::rangeLowTree12>();
+        f32 distOrnament = pLod->Dist_Ornament();
+        f32 distShootLeaf = pLod->Dist_LowTreeShootLeaf();
+        f32 distLowTree = pLod->Dist_LowTree();
+        f32 distShadow = pLod->Dist_LowTreeShadow();
+        const f32 range01 = pLod->Range_LowTree01();
+        const f32 range12 = pLod->Range_LowTree12();
         if ((arg.overrideDistances & 1u) != 0) {
             distOrnament = arg.distOrnament;
             distShootLeaf = arg.distLowTreeShootLeaf;

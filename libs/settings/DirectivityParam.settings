@@ -1,0 +1,16 @@
+/// How a sound is quieter outside a cone: the angles in degrees
+class game::sound::DirectivityParam {
+    IsEnabled           bool
+    IsUsingDecibelMode  bool
+    InnerConeAngle      f32
+    OuterConeAngle      f32
+    OuterDirect         f32  // the _dB values are taken with IsUsingDecibelMode
+    OuterRoom0          f32
+    OuterRoom1          f32
+    OuterDirect_dB      f32
+    OuterRoom0_dB       f32
+    OuterRoom1_dB       f32
+    OuterFilter0        f32
+    OuterFilter1        f32
+    ConeCompression     f32
+}

@@ -16,34 +16,6 @@ static_assert(NN_OFFSETOF(ParameterNodeLink, pObject) == 0x00);
 static_assert(NN_OFFSETOF(ParameterNodeLink, generation) == 0x0c);
 static_assert(sizeof(ParameterNodeLink) == 0x10);
 
-struct ParameterNode {
-    u8 reserved00[0x10] = {};
-    u64 hasParent = 0;
-    const ParameterNodeLink* pParentLink = nullptr;
-    u32 linkGeneration = 0;
-    u8 reserved24[0x40 - 0x24] = {};
-    f32 fovyScale = 0.0f;
-    u8 reserved44[0x50 - 0x44] = {};
-    f32 maxLevelDistScale = 0.0f;
-    f32 staticOffset = 0.0f;
-    u8 reserved58[2] = {};
-    u8 ownStaticOffset = 0;
-    u8 ownFovyScale = 0;
-    u8 reserved5c = 0;
-    u8 ownMaxLevelDistScale = 0;
-    u8 reserved5e[2] = {};
-};
-static_assert(NN_OFFSETOF(ParameterNode, hasParent) == 0x10);
-static_assert(NN_OFFSETOF(ParameterNode, pParentLink) == 0x18);
-static_assert(NN_OFFSETOF(ParameterNode, linkGeneration) == 0x20);
-static_assert(NN_OFFSETOF(ParameterNode, fovyScale) == 0x40);
-static_assert(NN_OFFSETOF(ParameterNode, maxLevelDistScale) == 0x50);
-static_assert(NN_OFFSETOF(ParameterNode, staticOffset) == 0x54);
-static_assert(NN_OFFSETOF(ParameterNode, ownStaticOffset) == 0x5a);
-static_assert(NN_OFFSETOF(ParameterNode, ownFovyScale) == 0x5b);
-static_assert(NN_OFFSETOF(ParameterNode, ownMaxLevelDistScale) == 0x5d);
-static_assert(sizeof(ParameterNode) == 0x60);
-
 /// A parameter class's type object: the game's guarded static whose address its run-time cast compares (an image
 /// alias), and the table of virtual functions the game stores in it at its first use. Empty for a class whose static
 /// is not named yet (CastParameterObject's cast to it is fatal).
@@ -51,14 +23,6 @@ struct ParameterTypeId {
     const void** ppType = nullptr;
     const void* const* pTypeVtable = nullptr;
 };
-
-using ParameterCastFn = const ParameterNode* (*)(const void* pObject, const ParameterTypeId& type);
-
-const ParameterNode* GetParentNode(const ParameterNode* pNode, const ParameterTypeId& type, ParameterCastFn castFn);
-const f32* GetInheritedStaticOffset(const ParameterNode* pNode, const ParameterTypeId& type, ParameterCastFn castFn);
-const f32* GetInheritedFovyScale(const ParameterNode* pNode, const ParameterTypeId& type, ParameterCastFn castFn);
-const f32* GetInheritedMaxLevelDistScale(const ParameterNode* pNode, const ParameterTypeId& type,
-                                         ParameterCastFn castFn);
 
 /// A value that is a curve
 struct ParameterCurve {
@@ -72,8 +36,8 @@ struct ParameterCurve {
 static_assert(sizeof(ParameterCurve) == 0x20);
 
 /// The header of a reflected parameter object: every value has an own byte (bit 0, kOwnParameterValue: the value is
-/// set in this object, else it is the `$parent`'s). The engine's virtual table at +0x0, the parent link at +0x10 (as
-/// ParameterNode's). The parameter classes' root has no table of its own in the image (each class inlines its test in
+/// set in this object, else it is the `$parent`'s). The engine's virtual table at +0x0, the parent link at
+/// +0x10. The parameter classes' root has no table of its own in the image (each class inlines its test in
 /// its run-time cast): the class names the tables of the classes libs casts to
 struct GUEST_CLASS(vt_game_banc_param, vt_param_bake_light, vt_param_light_exposure, vt_param_scene_lights, vt_param_water_surface,
                    vt_param_height_map, vt_param_foliage_stage, vt_param_render_size, vt_param_base_resolution,
@@ -81,6 +45,8 @@ struct GUEST_CLASS(vt_game_banc_param, vt_param_bake_light, vt_param_light_expos
     /// The object as the class of the type object (a guarded static of the game's, only its table of virtual functions:
     /// the cast compares its address), that class or one derived from it, else null (+0x0)
     GUEST_VIRTUAL(0x0) const void* Cast(const void* pType) const;
+    /// The seed of the hashes of the names of the class's files (the address of the class's name) (+0x60)
+    GUEST_VIRTUAL(0x60) u64 GetNameHashSeed() const;
     /// A parameter object of the game's (a link's, a resource's)
     static const ParameterObjHeader& Of(const void* pObject) { return *static_cast<const ParameterObjHeader*>(pObject); }
 
@@ -114,110 +80,125 @@ const T* GetParentObject(const T* pObj, const ParameterTypeId& type) {
     return static_cast<const T*>(CastParameterObject(pLink->pObject, type));
 }
 
-/// The object of the `$parent` chain that holds a value: the first whose own byte is set, else the last.
+/// An angle as the files have it, in degrees; as a number it is in radians, as every other angle in libs
+class Degree {
+public:
+    Degree() = default;
+    explicit constexpr Degree(f32 degrees) : m_Degrees(degrees) {}
+    /// (the game's factor, the float above pi / 180)
+    constexpr operator f32() const { return m_Degrees * 0.017453294f; }
+    constexpr f32 GetDegrees() const { return m_Degrees; }
+
+private:
+    f32 m_Degrees = 0.0f;
+};
+static_assert(sizeof(Degree) == 4);
+
+struct ParamInt2 {
+    s32 x = 0, y = 0;
+};
+struct ParamInt3 {
+    s32 x = 0, y = 0, z = 0;
+};
+
+/// A list of values: its own after the `$parent` list's. (its classes are not known: nothing checks the slot)
+struct GUEST_CLASS() ParamValues {
+    /// Its own value (the first one for an index past the end) (+0x78)
+    GUEST_VIRTUAL(0x78) const void* GetOwnElement(s32 index) const;
+
+    const void* pVtable = nullptr;         // +0x00
+    u8 reserved08[8] = {};
+    const ParamValues* pParent = nullptr;  // +0x10
+    const void* pElements = nullptr;       // +0x18
+    u8 reserved20[4] = {};
+    s32 ownCount = 0;                      // +0x24
+
+    s32 GetCount() const { return ownCount + (pParent != nullptr ? pParent->GetCount() : 0); }
+    const void* GetElement(s32 index) const {
+        const s32 first = pParent != nullptr ? pParent->GetCount() : 0;
+        return index < first ? pParent->GetElement(index) : GetOwnElement(index - first);
+    }
+};
+static_assert(NN_OFFSETOF(ParamValues, pParent) == 0x10);
+static_assert(NN_OFFSETOF(ParamValues, ownCount) == 0x24);
+static_assert(sizeof(ParamValues) == 0x28);
+
 template <typename T>
-const T* FindParameterOwner(const T* pObj, u8 T::*pOwn, const ParameterTypeId& type) {
-    while (!(pObj->*pOwn & kOwnParameterValue)) {
-        const T* pParent = GetParentObject(pObj, type);
-        if (!pParent) break;
-        pObj = pParent;
-    }
-    return pObj;
-}
-
-/// An inherited value: the value of the object of the chain that holds it.
-template <typename T, typename V>
-const V& GetInheritedValue(const T* pObj, V T::*pValue, u8 T::*pOwn, const ParameterTypeId& type) {
-    return FindParameterOwner(pObj, pOwn, type)->*pValue;
-}
-
-template <typename>
-struct MemberPointerTraits;
-template <typename C, typename V>
-struct MemberPointerTraits<V C::*> {
-    using Class = C;
-    using Value = V;
+struct ParamValueList : ParamValues {
+    const T& At(s32 index) const { return *static_cast<const T*>(GetElement(index)); }
 };
 
-/// A value of a parameter class (a pointer to the member) and its own byte
-template <auto Value, auto Own>
-struct Inherit {
-    static_assert(__is_same(typename MemberPointerTraits<decltype(Own)>::Value, u8), "an own byte is a u8");
-    static_assert(__is_same(typename MemberPointerTraits<decltype(Value)>::Class,
-                            typename MemberPointerTraits<decltype(Own)>::Class),
-                  "a value and its own byte are of one class");
-};
+/// Values by the hash of their name: a tree, then the `$parent` map's
+template <typename T>
+struct ParamMap {
+    struct Node {
+        const Node* pLess = nullptr;      // +0x00
+        const Node* pGreater = nullptr;   // +0x08
+        u8 reserved10[8] = {};
+        u64 hash = 0;                     // +0x18
+        u8 reserved20[8] = {};
+        T value{};                        // +0x28
+    };
 
-template <auto A, auto B>
-constexpr bool IsSameMember() {
-    if constexpr (__is_same(decltype(A), decltype(B))) return A == B;
-    else return false;
-}
+    u8 reserved00[8] = {};
+    const Node* pRoot = nullptr;          // +0x08
+    u8 reserved10[0x20] = {};
+    const ParamMap* pNext = nullptr;      // +0x30
 
-/// A parameter class's schema: the type id of its `$parent` cast (null: the class's objects carry it) and each value
-/// the `$parent` chain can hold, with its own byte. Declared next to the class as
-/// `agl::utl::InheritTable<...> InheritedValues(const Class*);` (found by argument-dependent lookup; only its type is
-/// used), in the order of the game's field visitor for the class (the order of the own bytes). Each value and each own
-/// byte is in it once.
-template <const ParameterTypeId* Type, typename... Entries>
-struct InheritTable;
-template <const ParameterTypeId* Type, auto... Values, auto... Owns>
-struct InheritTable<Type, Inherit<Values, Owns>...> {
-    static constexpr const ParameterTypeId* kType = Type;
-
-    template <auto Value>
-    static constexpr int CountOfValue() { return (0 + ... + (IsSameMember<Value, Values>() ? 1 : 0)); }
-    template <auto Own>
-    static constexpr int CountOfOwn() { return (0 + ... + (IsSameMember<Own, Owns>() ? 1 : 0)); }
-    static_assert(((CountOfValue<Values>() == 1) && ...), "a value is in the table twice");
-    static_assert(((CountOfOwn<Owns>() == 1) && ...), "an own byte is paired with two values");
-
-    /// The own byte of a value of the table
-    template <auto Value>
-    static constexpr auto OwnOf() {
-        static_assert(CountOfValue<Value>() == 1, "the value is not in its class's InheritedValues");
-        u8 MemberPointerTraits<decltype(Value)>::Class::*own = nullptr;
-        ((IsSameMember<Value, Values>() ? (void)(own = Owns) : (void)0), ...);
-        return own;
+    /// The value of the name with the hash; null without one
+    const T* Find(u64 hash) const {
+        for (const ParamMap* pMap = this; pMap != nullptr; pMap = pMap->pNext) {
+            const Node* pNode = pMap->pRoot;
+            while (pNode != nullptr) {
+                if (pNode->hash == hash) return &pNode->value;
+                pNode = hash < pNode->hash ? pNode->pLess : pNode->pGreater;
+            }
+        }
+        return nullptr;
     }
 };
+static_assert(sizeof(ParamMap<const char*>) == 0x38);
 
-/// A parameter object whose class has a schema (InheritedValues, see InheritTable). Base: the class it extends (a
-/// class with a schema of its own, or the header).
-template <typename Derived, typename Base = ParameterObjHeader>
-struct InheritedParameterObj : Base {
-    /// A value of the class or of a class it extends (Value: a pointer to the member) as the `$parent` chain holds it:
-    /// the value of the first object of the chain whose own byte for it is set, else the last's. The own byte and the
-    /// parent cast's type id are those of the value's class's InheritedValues.
-    template <auto Value>
-    const auto& Inherited() const {
-        using Class = typename MemberPointerTraits<decltype(Value)>::Class;
-        static_assert(__is_base_of(Class, Derived), "the value is not one of the object's class");
-        using Table = decltype(InheritedValues(static_cast<const Class*>(nullptr)));
-        static_assert(Table::kType != nullptr, "the class's objects carry its type id: Inherited<Value>(type)");
-        const Class* pObj = static_cast<const Derived*>(this);
-        return GetInheritedValue(pObj, Value, Table::template OwnOf<Value>(), *Table::kType);
-    }
-    /// The same with the parent cast's type id of a class whose objects carry it
-    template <auto Value>
-    const auto& Inherited(const ParameterTypeId& type) const {
-        using Class = typename MemberPointerTraits<decltype(Value)>::Class;
-        static_assert(__is_base_of(Class, Derived), "the value is not one of the object's class");
-        using Table = decltype(InheritedValues(static_cast<const Class*>(nullptr)));
-        const Class* pObj = static_cast<const Derived*>(this);
-        return GetInheritedValue(pObj, Value, Table::template OwnOf<Value>(), type);
+/// A number for each value of an enum, each inherited by itself
+template <u32 CountValue>
+struct ParamEnumTable {
+    static constexpr u32 Count = CountValue;
+
+    struct Entry {
+        s32 value = 0;
+        u8 isSet = 0;   // bit 0: the table's own, else the parent's counts
+    };
+
+    const void* pVtable = nullptr;             // +0x000
+    Entry entries[Count];                      // +0x008
+    u64 reservedEnd = 0;
+    const ParamEnumTable* pParent = nullptr;
+
+    /// (an index past the end reads the first entry)
+    const Entry& GetEntry(u32 index) const { return entries[index < Count ? index : 0]; }
+    s32 Get(u32 index) const {
+        const ParamEnumTable* pTable = this;
+        while ((pTable->GetEntry(index).isSet & 1) == 0 && pTable->pParent != nullptr) pTable = pTable->pParent;
+        return pTable->GetEntry(index).value;
     }
 };
+static_assert(sizeof(ParamEnumTable<0x82>) == 0x428);
 
-/// A list of parameter objects: groups of objects, each group pointing at the next.
+/// A list of parameter objects: its own after the `$parent` list's
 template <typename T>
 struct ParamObjGroup {
     u8 reserved00[8] = {};
-    u32 count = 0;                          // +0x08
+    s32 count = 0;                          // +0x08: its own
     u8 pad0c[4] = {};
     const T* const* ppObjs = nullptr;       // +0x10
-    const ParamObjGroup* pNext = nullptr;   // +0x18
+    const ParamObjGroup* pNext = nullptr;   // +0x18: the parent's
     u8 reserved20[8] = {};
+
+    s32 GetCount() const { return count + (pNext != nullptr ? pNext->GetCount() : 0); }
+    const T& At(s32 index) const {
+        const s32 first = pNext != nullptr ? pNext->GetCount() : 0;
+        return index < first ? pNext->At(index) : *ppObjs[index - first];
+    }
 };
 static_assert(sizeof(ParamObjGroup<u8>) == 0x28);
 

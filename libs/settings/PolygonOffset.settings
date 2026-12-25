@@ -1,0 +1,5 @@
+/// A depth bias
+class game::gfx::PolygonOffset {
+    Offset  f32
+    Scale   f32
+}

@@ -72,10 +72,10 @@ void SetStageWords(VfxViewBlock& block, f32 y) {
     GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
     const GameBancParam& stage = *pResource->pParam;
-    const auto& heightMap = *static_cast<const HeightMapParam*>(stage.Inherited<&GameBancParam::pHeightMapParam>());
+    const auto& heightMap = *stage.HeightMapParam();
     CalcHeightMapLayerWords(y, block.heightMapParam0, block.heightMapParam1, heightMap);
-    if (heightMap.Inherited<&HeightMapParam::pName>()[0] != '\0') {
-        block.stageScale = CalcStageScale(stage, static_cast<f32>(heightMap.Inherited<&HeightMapParam::layers>().GetTotalCount()));
+    if (heightMap.FtxbName()[0] != '\0') {
+        block.stageScale = CalcStageScale(stage, static_cast<f32>(heightMap.MultiLayeredMapHeight().GetCount()));
     }
     ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
 }

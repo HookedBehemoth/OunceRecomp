@@ -40,8 +40,7 @@ RmShadowBox MakeFallBox(const WaterVolumeItem& item, u32 state) {
     RmShadowBox box;
     box.unk0c = item.shapeKind != PhysicsShape::Kind_WaterA ? 1 : 0;
     box.state = state;
-    constexpr u32 kOne = 0x3f800000;   // 1.0
-    box.value14 = {kOne, kOne, kOne};
+    box.value14 = {1.0f, 1.0f, 1.0f};
     box.value20 = 1.0f;
     box.matrix = item.fallWorld;
     box.extent = {1.0f, 1.0f, 1.0f};

@@ -1,0 +1,3 @@
+/// What all of the game's global parameters extend
+class engine::actor::GameParameterBase {
+}

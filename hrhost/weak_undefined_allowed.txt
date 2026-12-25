@@ -36,8 +36,6 @@ _ZN4gsys16s_pDefaultCameraE  gsys::s_pDefaultCamera
 _ZN4gsys17s_pCameraUserDataE  gsys::s_pCameraUserData
 
 # libs/src/gsys/gsys_ModelViews.cpp
-_ZN4gsys14s_LodParamCastE  gsys::s_LodParamCast
-_ZN4gsys14s_LodParamTypeE  gsys::s_LodParamType
 
 # libs/src/gsys/gsys_SceneActors.cpp
 _ZN4gsys14s_pSceneActorsE  gsys::s_pSceneActors

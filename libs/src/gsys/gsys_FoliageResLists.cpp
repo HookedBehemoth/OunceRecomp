@@ -163,7 +163,7 @@ void RequestList(FoliageResBatch& batch, FoliageResList<T>& list, const char* pP
 // The list read once loaded: its parameter array, and its items' files asked for
 template <typename T>
 void LoadList(FoliageResBatch& batch, FoliageResList<T>& list, const void*& listType,
-              const FoliageNameArray* (*getItems)(const void*), sead::Heap* pHeap, sead::Heap* pWorkHeap) {
+              const FoliageNames* (*getItems)(const void*), sead::Heap* pHeap, sead::Heap* pWorkHeap) {
     FoliageResHandle<void>* pHandle = TakeResource(*list.pRef, listType);
     if (pHandle == nullptr) return;
     if (pHandle->pResource != nullptr) {
@@ -430,8 +430,8 @@ namespace {
 // A texture's path as the tables' load takes it from its list: the index less the elements of the ancestors before
 // the one it falls in, as all the list's elements are counted, but taken from the list's own elements, not that
 // ancestor's (a list with a $parent gives its own paths again for its parents' places)
-const char* TexListPathAt(const FoliageNameArray& names, s32 index) {
-    const FoliageParamArray* pLevel = &names;
+const char* TexListPathAt(const FoliageNames& names, s32 index) {
+    const agl::utl::ParamValues* pLevel = &names;
     while (pLevel->pParent != nullptr && pLevel->pParent->GetCount() > index) pLevel = pLevel->pParent;
     const s32 before = pLevel->pParent != nullptr ? pLevel->pParent->GetCount() : 0;
     return *static_cast<const char* const*>(names.GetOwnElement(index - before));
@@ -440,14 +440,14 @@ const char* TexListPathAt(const FoliageNameArray& names, s32 index) {
 }  // namespace
 
 void FoliageTexTable::Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap) {
-    using List = FoliageResTexList;
+    using List = ResTexArray;
     FoliageResHandle<void>* pHandle = WaitResource(listRef);
-    if (pHandle == nullptr || !IsOfClass(pHandle->pResource, s_pFoliageTexListType)) return;
+    if (pHandle == nullptr || !IsOfClass(pHandle->pResource, ResTexArray::s_pType)) return;
     AddRef(pHandle);
-    const FoliageNameArray& names = static_cast<const List*>(pHandle->pResource)->Inherited<&List::texList>();
+    const FoliageNames& names = static_cast<const List*>(pHandle->pResource)->TexList();
     const s32 count = names.GetCount();
     if (count > 0) {
-        if (auto* ppNewHandles = AllocateCleared<FoliageResHandle<FoliageResTexArray>*>(count, pHeap)) {
+        if (auto* ppNewHandles = AllocateCleared<FoliageResHandle<ResTexName>*>(count, pHeap)) {
             handleCount = static_cast<u32>(count);
             ppHandles = ppNewHandles;
         }
@@ -513,12 +513,12 @@ void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u
     LoadList(batch, mosses, s_pFoliageMossListType, GetMossListItems, pHeap, pWorkHeap);
     LoadList(batch, turfs, s_pFoliageTurfListType, GetTurfListItems, pHeap, pWorkHeap);
     LoadList(batch, texSets, s_pFoliageForestListType, GetForestListItems, pHeap, pWorkHeap);
-    BindItems(default4Leaves, s_pFoliageDefaultLeafType);
-    BindItems(default8Leaves, s_pFoliageDefaultLeafType);
-    BindItems(stones, s_pFoliageStoneType);
-    BindItems(mosses, s_pFoliageMossType);
-    BindItems(turfs, s_pFoliageTurfType);
-    BindItems(texSets, s_pFoliageTexSetType);
+    BindItems(default4Leaves, ResShootLeafUndergrowth::s_pType);
+    BindItems(default8Leaves, ResShootLeafUndergrowth::s_pType);
+    BindItems(stones, ResStone::s_pType);
+    BindItems(mosses, ResMoss::s_pType);
+    BindItems(turfs, ResTurf::s_pType);
+    BindItems(texSets, ResForest::s_pType);
 
     // The node trees' files, and the parameter lists from the pack
     branchFiles.Load(pWorkHeap);
@@ -532,9 +532,9 @@ void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u
     CollectListFiles(batch, branchShapeParams, pack, pHeap, pWorkHeap);
     ResolveListFiles(branchNodeTrees, s_pFoliageBranchNodeTreeType, pWorkHeap);
     ResolveListFiles(leafNodeTrees, s_pFoliageLeafNodeTreeType, pWorkHeap);
-    ResolveListFiles(shootBranches, s_pFoliageShootBranchType, pWorkHeap);
-    ResolveListFiles(shootLeaves, s_pFoliageShootLeafType, pWorkHeap);
-    ResolveListFiles(flowers, s_pFoliageFlowerType, pWorkHeap);
+    ResolveListFiles(shootBranches, ResShootBranch::s_pType, pWorkHeap);
+    ResolveListFiles(shootLeaves, ResShootLeaf::s_pType, pWorkHeap);
+    ResolveListFiles(flowers, ResFlower::s_pType, pWorkHeap);
     ResolveListFiles(leafShapeParams, s_pFoliageLeafShapeType, pWorkHeap);
     ResolveListFiles(branchShapeParams, s_pFoliageBranchShapeType, pWorkHeap);
 

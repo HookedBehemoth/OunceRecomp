@@ -1,0 +1,7 @@
+/// A moss
+class game::foliage::ResMoss {
+    DisableWind           bool
+    DisableGatherContact  bool
+    DisableDuplicate      bool
+    MossTexNameList       string[]
+}

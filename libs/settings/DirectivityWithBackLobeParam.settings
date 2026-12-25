@@ -1,0 +1,5 @@
+/// A cone that is none near the source
+class game::sound::DirectivityWithBackLobeParam : DirectivityParam {
+    OuterSphereRadius   f32
+    InnterSphereRadius  f32  // sic
+}

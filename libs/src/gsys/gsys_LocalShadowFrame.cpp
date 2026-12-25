@@ -11,9 +11,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId LocalShadowSceneBiasParamTypeId{};
-const agl::utl::ParameterTypeId LightShadowConfigTypeId{};
-
 namespace {
 
 constexpr u32 kDepthMemorySize = 0x3000;
@@ -27,20 +24,6 @@ constexpr s32 kBiasDungeon = 1;
 s32 AddAtomic(s32& value, s32 add) { return nn::os::AtomicRef<s32>(value).fetch_add(add); }
 
 }  // namespace
-
-s32 LocalShadowSceneBiasArray::GetTotalCount() const {
-    return count + (pParent != nullptr ? pParent->GetTotalCount() : 0);
-}
-
-const LocalShadowSceneBiasParam& LocalShadowSceneBiasArray::Get(s32 index) const {
-    const LocalShadowSceneBiasArray* pArray = this;
-    while (pArray->pParent != nullptr) {
-        const s32 first = pArray->pParent->GetTotalCount();
-        if (index >= first) return *pArray->ppParams[index - first];
-        pArray = pArray->pParent;
-    }
-    return *pArray->ppParams[index];
-}
 
 void LocalShadowTree::Free(LocalShadowTreeNode* pNode) {
     while (pNode != nullptr) {
@@ -64,10 +47,10 @@ void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& me
 
 void LocalShadowManager::ChooseBias() {
     const bool isDungeon = mode == LocalManagerMode::kDungeon || mode == LocalManagerMode::kSkipDepth;
-    const LocalShadowSceneBiasParam& bias =
-        pSceneEnv->pLightShadow->Inherited<&LightShadowConfig::biases>().Get(isDungeon ? kBiasDungeon : kBiasOutside);
-    pcfType = bias.Inherited<&LocalShadowSceneBiasParam::pcfType>();
-    blurWidth = bias.Inherited<&LocalShadowSceneBiasParam::blurWidth>();
+    const LocalDepthShadowSetting& bias =
+        pSceneEnv->pLightShadow->LocalDepthShadowSetting().At(isDungeon ? kBiasDungeon : kBiasOutside);
+    pcfType = bias.PcfType();
+    blurWidth = bias.BlurWidth();
     if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kOverwriteBlurWidth)) blurWidth = paletteBlurWidth;
 }
 

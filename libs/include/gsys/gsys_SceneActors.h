@@ -10,6 +10,8 @@
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/LightTimeTableParam.h"
+#include "settings/LocationalLightRigSetting.h"
 
 // The placed actors as the scene's parts see them, and the environment objects (lights, effects) hung on their models
 
@@ -120,51 +122,15 @@ static_assert(NN_OFFSETOF(SceneActor, params) == 0xb0);
 
 // ---- The rules which actors get an environment object ----------------------------------------------------------------
 
-extern const agl::utl::ParameterTypeId ActorAttachmentParamTypeId;
+using game::gfx::LocationalLightRigSetting;
 
-struct ActorAttachmentParam : agl::utl::InheritedParameterObj<ActorAttachmentParam> {
-    /// What of the actor the rule's key is compared with
-    enum Target : s32 {
-        Target_All = 0,
-        Target_ModelName = 1,
-        Target_ActorFile = 2,
-        Target_ActorId = 3,
-    };
-
-    u8 reserved28[0x20] = {};
-    const char* pBoneName = nullptr;   // +0x48: "": the rule is off
-    u8 reserved50[8] = {};
-    u64 actorId = 0;                   // +0x58
-    u8 reserved60[0x1c] = {};
-    s32 target = Target_All;           // +0x7c
-    u8 reserved80[4] = {};
-    u8 isLast = 0;                     // +0x84: bit 0: no rule after it is looked at for the bone
-    u8 isWholeName = 0;                // +0x85: 1; else the bone's name starts with pBoneName
-    u8 reserved86[7] = {};
-    u8 ownBoneName = 0;                // +0x8d
-    u8 ownIsWholeName = 0;             // +0x8e
-    u8 ownIsLast = 0;                  // +0x8f
-    u8 ownTarget = 0;                  // +0x90
-    u8 reserved91[2] = {};
-    u8 ownActorId = 0;                 // +0x93
+/// LocationalLightRigSetting::RefineType: what of the actor the rule's key is compared with
+enum class LightRigRefineType : s32 {
+    All = 0,
+    ModelName = 1,
+    ActorFile = 2,
+    ActorId = 3,
 };
-static_assert(NN_OFFSETOF(ActorAttachmentParam, pBoneName) == 0x48);
-static_assert(NN_OFFSETOF(ActorAttachmentParam, actorId) == 0x58);
-static_assert(NN_OFFSETOF(ActorAttachmentParam, target) == 0x7c);
-static_assert(NN_OFFSETOF(ActorAttachmentParam, isLast) == 0x84);
-static_assert(NN_OFFSETOF(ActorAttachmentParam, ownBoneName) == 0x8d);
-static_assert(NN_OFFSETOF(ActorAttachmentParam, ownActorId) == 0x93);
-/// ActorAttachmentParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&ActorAttachmentParamTypeId,
-                                 agl::utl::Inherit<&ActorAttachmentParam::pBoneName,
-                                                   &ActorAttachmentParam::ownBoneName>,
-                                 agl::utl::Inherit<&ActorAttachmentParam::isWholeName,
-                                                   &ActorAttachmentParam::ownIsWholeName>,
-                                 agl::utl::Inherit<&ActorAttachmentParam::isLast, &ActorAttachmentParam::ownIsLast>,
-                                 agl::utl::Inherit<&ActorAttachmentParam::target, &ActorAttachmentParam::ownTarget>,
-                                 agl::utl::Inherit<&ActorAttachmentParam::actorId, &ActorAttachmentParam::ownActorId>>
-InheritedValues(const ActorAttachmentParam*) { return {}; }
 
 /// The object a rule makes parts from (an engine class)
 struct ActorAttachmentSource {
@@ -173,7 +139,7 @@ struct ActorAttachmentSource {
 };
 
 struct ActorAttachmentRule {
-    const ActorAttachmentParam* pParam = nullptr;   // +0x00
+    const LocationalLightRigSetting* pParam = nullptr;   // +0x00
     char* pKey = nullptr;                           // +0x08: a string buffer, cut at its end
     s32 keySize = 0;                                // +0x10
     u8 reserved14[0x44] = {};
@@ -266,31 +232,12 @@ static_assert(NN_OFFSETOF(EnvSceneLightFade, hasColor) == 0x48);
 
 // ---- The light time tables: a color and a strength by the time of day ------------------------------------------------
 
-extern const agl::utl::ParameterTypeId LightTimeParamTypeId;
-
-struct LightTimeParam : agl::utl::InheritedParameterObj<LightTimeParam> {
-    u8 reserved28[0x18] = {};
-    nn::util::Float4 color{};   // +0x40
-    u8 reserved50[4] = {};
-    f32 strength = 0.0f;        // +0x54
-    u8 reserved58[7] = {};
-    u8 ownColor = 0;            // +0x5f
-    u8 ownStrength = 0;         // +0x60
-};
-static_assert(NN_OFFSETOF(LightTimeParam, color) == 0x40);
-static_assert(NN_OFFSETOF(LightTimeParam, strength) == 0x54);
-static_assert(NN_OFFSETOF(LightTimeParam, ownColor) == 0x5f);
-/// LightTimeParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&LightTimeParamTypeId,
-                                 agl::utl::Inherit<&LightTimeParam::color, &LightTimeParam::ownColor>,
-                                 agl::utl::Inherit<&LightTimeParam::strength, &LightTimeParam::ownStrength>>
-InheritedValues(const LightTimeParam*) { return {}; }
+using game::gfx::LightTimeTableParam;
 
 struct LightTimeEntry {
     s32 start = 0;                           // +0x00: in seconds of the day
     s32 length = 0;                          // +0x04
-    const LightTimeParam* pParam = nullptr;  // +0x08
+    const LightTimeTableParam* pParam = nullptr;  // +0x08
     const LightTimeEntry* pNext = nullptr;   // +0x10: what it goes over to
 };
 static_assert(NN_OFFSETOF(LightTimeEntry, pNext) == 0x10);

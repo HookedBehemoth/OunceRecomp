@@ -210,8 +210,6 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
 
 // ---- The water surface simulation -------------------------------------------
 
-const agl::utl::ParameterTypeId WaterSurfaceParamTypeId{&engine::pWaterSurfaceParamType, engine::pParamTypeVtable};
-
 namespace {
 
 constexpr f32 kGridLookAhead = 8.0f;
@@ -240,18 +238,18 @@ nn::util::Float3 Normalize(nn::util::Float3 v) {
 
 /// The height map parameters of the stage
 const HeightMapParam* GetHeightMapParam(const GameBancParam& param) {
-    return static_cast<const HeightMapParam*>(param.Inherited<&GameBancParam::pHeightMapParam>());
+    return param.HeightMapParam();
 }
 
 /// The water's scale in a stage
 f32 CalcStageScale(const GameBancParam& param) {
     const HeightMapParam* pHeightMap = GetHeightMapParam(param);
-    const char* pHeightMapName = pHeightMap->Inherited<&HeightMapParam::pName>();
+    const char* pHeightMapName = pHeightMap->FtxbName();
     f32 scale = 4.0f;
     if (pHeightMapName[0] != '\0') {
-        scale = static_cast<f32>(pHeightMap->Inherited<&HeightMapParam::layers>().GetTotalCount());
+        scale = static_cast<f32>(pHeightMap->MultiLayeredMapHeight().GetCount());
     }
-    return CalcStageScale(param, scale);
+    return gsys::CalcStageScale(param, scale);
 }
 
 f32 CalcScale() {
@@ -293,10 +291,10 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     const nn::util::Float3 direction = Normalize({at.x - eye.x, at.y - eye.y, at.z - eye.z});
     record.centre = {nn::util::math::fma(direction.x, kGridLookAhead, eye.x), height, nn::util::math::fma(direction.z, kGridLookAhead, eye.z)};
 
-    using Param = WaterSurfaceParam;
+    using Param = WaterSurfaceSimulationParam;
     const Param& param = *surface.pParamHolder->pParam;
-    const f32 speed = param.Inherited<&Param::simulationSpeed>();
-    const f32 subSteps = static_cast<f32>(param.Inherited<&Param::subStep>());
+    const f32 speed = param.SimulationSpeed();
+    const f32 subSteps = static_cast<f32>(param.SubStep());
 
     const s32 oldOriginX = record.originX;
     const s32 oldOriginZ = record.originZ;
@@ -318,22 +316,22 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     block.delta.y = static_cast<f32>(record.originZ - oldOriginZ) * kCellsPerUnit;
     block.origin.x = static_cast<f32>(record.originX) * kCellsPerUnit;
     block.origin.y = static_cast<f32>(record.originZ) * kCellsPerUnit;
-    block.velocityDamping = (param.Inherited<&Param::velocityDamping>() - 1.0f) * step + 1.0f;
-    block.heightDamping = (param.Inherited<&Param::heightDamping>() - 1.0f) * step + 1.0f;
+    block.velocityDamping = (param.VelocityDamping() - 1.0f) * step + 1.0f;
+    block.heightDamping = (param.HeightDamping() - 1.0f) * step + 1.0f;
     block.step = step;
-    block.normalOffset = param.Inherited<&Param::normalOffset>();
+    block.normalOffset = param.NormalOffset();
     block.time = surface.time;
-    block.velocityDiff = param.Inherited<&Param::velocityDiff>();
-    block.heightDiff = param.Inherited<&Param::heightDiff>();
+    block.velocityDiff = param.VelocityDiff();
+    block.heightDiff = param.HeightDiff();
     block.unk2c = 1.0f;
-    block.normalHeight = param.Inherited<&Param::normalHeight>() * 8.0f;
-    block.waterDepth = param.Inherited<&Param::waterDepth>();
+    block.normalHeight = param.NormalHeight() * 8.0f;
+    block.waterDepth = param.WaterDepth();
     block.centre = record.centre;
 
     if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
         const GameBancParam& stage = *pResource->pParam;
         CalcHeightMapWords(height, block.heightMap[0], block.heightMap[1], *GetHeightMapParam(stage), 0);
-        const u32 envEffectType = stage.Inherited<&GameBancParam::envEffectType>();
+        const u32 envEffectType = stage.EnvEffectType();
         surface.flags &= ~EnvWaterSurface::Flag_Variation3;
         if (envEffectType == 15) surface.flags |= EnvWaterSurface::Flag_Variation3;
         ReleaseStageResource(pResource, s_pReleaseQueue);

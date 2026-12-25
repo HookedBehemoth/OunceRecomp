@@ -15,6 +15,7 @@
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/WaterSurfaceSimulationParam.h"
 
 namespace agl {
 struct DrawHolder;
@@ -434,76 +435,11 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
 
 // ---- The water surface simulation (water_surface_sim_update) ---------------------------------------------------------
 
-extern const agl::utl::ParameterTypeId WaterSurfaceParamTypeId;
-
-/// game::gfx::WaterSurfaceSimulationParam
-struct WaterSurfaceParam : agl::utl::InheritedParameterObj<WaterSurfaceParam> {
-    u8 reserved28[0x10] = {};
-    f32 heightDamping = 0.0f;     // +0x38
-    f32 heightDiff = 0.0f;        // +0x3c
-    f32 normalHeight = 0.0f;      // +0x40
-    s32 normalOffset = 0;         // +0x44
-    f32 simulationSpeed = 0.0f;   // +0x48
-    s32 subStep = 1;              // +0x4c
-    f32 velocityDamping = 0.0f;   // +0x50
-    f32 velocityDiff = 0.0f;      // +0x54
-    f32 waterDepth = 0.0f;        // +0x58
-    s32 weaponFrame = 1;          // +0x5c
-    f32 weaponIntensity = 0.1f;   // +0x60
-    f32 weaponRadius = 1.0f;      // +0x64
-    f32 weaponRadiusMin = 0.5f;   // +0x68
-    u8 ownVelocityDamping = 0;    // +0x6c
-    u8 ownHeightDamping = 0;      // +0x6d
-    u8 ownSubStep = 0;            // +0x6e
-    u8 ownSimulationSpeed = 0;    // +0x6f
-    u8 ownVelocityDiff = 0;       // +0x70
-    u8 ownHeightDiff = 0;         // +0x71
-    u8 ownWaterDepth = 0;         // +0x72
-    u8 ownNormalHeight = 0;       // +0x73
-    u8 ownNormalOffset = 0;       // +0x74
-    u8 ownWeaponIntensity = 0;    // +0x75
-    u8 ownWeaponRadius = 0;       // +0x76
-    u8 ownWeaponRadiusMin = 0;    // +0x77
-    u8 ownWeaponFrame = 0;        // +0x78
-    u8 reserved79[3] = {};
-};
-static_assert(NN_OFFSETOF(WaterSurfaceParam, heightDamping) == 0x38);
-static_assert(NN_OFFSETOF(WaterSurfaceParam, waterDepth) == 0x58);
-static_assert(NN_OFFSETOF(WaterSurfaceParam, weaponFrame) == 0x5c);
-static_assert(NN_OFFSETOF(WaterSurfaceParam, weaponRadiusMin) == 0x68);
-static_assert(NN_OFFSETOF(WaterSurfaceParam, ownVelocityDamping) == 0x6c);
-static_assert(NN_OFFSETOF(WaterSurfaceParam, ownNormalOffset) == 0x74);
-static_assert(NN_OFFSETOF(WaterSurfaceParam, ownWeaponFrame) == 0x78);
-/// WaterSurfaceParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&WaterSurfaceParamTypeId,
-                                 agl::utl::Inherit<&WaterSurfaceParam::velocityDamping,
-                                                   &WaterSurfaceParam::ownVelocityDamping>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::heightDamping,
-                                                   &WaterSurfaceParam::ownHeightDamping>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::subStep, &WaterSurfaceParam::ownSubStep>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::simulationSpeed,
-                                                   &WaterSurfaceParam::ownSimulationSpeed>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::velocityDiff,
-                                                   &WaterSurfaceParam::ownVelocityDiff>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::heightDiff, &WaterSurfaceParam::ownHeightDiff>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::waterDepth, &WaterSurfaceParam::ownWaterDepth>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::normalHeight,
-                                                   &WaterSurfaceParam::ownNormalHeight>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::normalOffset,
-                                                   &WaterSurfaceParam::ownNormalOffset>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::weaponIntensity,
-                                                   &WaterSurfaceParam::ownWeaponIntensity>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::weaponRadius,
-                                                   &WaterSurfaceParam::ownWeaponRadius>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::weaponRadiusMin,
-                                                   &WaterSurfaceParam::ownWeaponRadiusMin>,
-                                 agl::utl::Inherit<&WaterSurfaceParam::weaponFrame, &WaterSurfaceParam::ownWeaponFrame>>
-InheritedValues(const WaterSurfaceParam*) { return {}; }
+using game::gfx::WaterSurfaceSimulationParam;
 
 struct WaterSurfaceParamHolder {
     u8 reserved00[0x150] = {};
-    const WaterSurfaceParam* pParam = nullptr;   // +0x150
+    const WaterSurfaceSimulationParam* pParam = nullptr;   // +0x150
 };
 static_assert(NN_OFFSETOF(WaterSurfaceParamHolder, pParam) == 0x150);
 

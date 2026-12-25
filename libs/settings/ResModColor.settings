@@ -1,0 +1,8 @@
+/// A colour that modulates another by age
+class game::foliage::ResModColor {
+    Color              Color
+    AlbExtractBias     f32
+    AlbExtractReverse  bool
+    AgeRange           f32
+    AgeGrad            f32
+}

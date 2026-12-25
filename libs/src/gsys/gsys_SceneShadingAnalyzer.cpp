@@ -6,9 +6,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId{&engine::pSceneShadingAnalyzerParamType,
-                                                                engine::pParamTypeVtable};
-
 namespace {
 
 using nn::util::Float3;
@@ -72,7 +69,7 @@ void SceneShadingAnalyzer::UpdateA(bool restarts) {
     }
     if (restarts && !isFixed) return;
 
-    averageA.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::shadowRatioSmoothingFrameNum>());
+    averageA.Add(value, pParamResource->pParam->ShadowRatioSmoothingFrameNum());
     fixedFlags = fixedFlags & ~SceneShadingFixedFlag::A;
 }
 
@@ -89,7 +86,7 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
     }
     if (isFixed || !skips) {
         averageB.Add(1.0f - value,
-                     pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::probeRatioSmoothingFrameNum>());
+                     pParamResource->pParam->ProbeRatioSmoothingFrameNum());
         fixedFlags = fixedFlags & ~SceneShadingFixedFlag::B;
     }
     sums.sum = 0.0f;
@@ -116,7 +113,7 @@ void SceneShadingAnalyzer::UpdateC() {
     sums.sum = 0.0f;
     sumsC.FlushCurrentCopy();
     averageC.Add(value,
-                 pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::innerMaskRatioSmoothingFrameNum>());
+                 pParamResource->pParam->InnerMaskRatioSmoothingFrameNum());
 }
 
 void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {

@@ -1,0 +1,6 @@
+/// A texture of a forest's ground
+class game::foliage::ResForestTex {
+    Tex         string
+    ColorScale  Color
+    Weight      f32
+}

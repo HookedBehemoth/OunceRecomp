@@ -4,6 +4,7 @@ agl::FilterAACustom::Draw	0x0	agl_filter_aa_draw+0xe44,agl_filter_aa_draw+0x15e4
 agl::FrameRateCallback::Invoke	0x0	frame_rate_controller+0x2f8,frame_rate_update_fixed+0x188	# the controller's observers told of a change
 agl::record::DebugFontBase::Begin	0x38	text_writer_begin+0x24
 agl::record::DebugFontBase::End	0x40	debug_text_step_draw+0x98
+agl::utl::ParamValues::GetOwnElement	0x78	vegetation_shootbranch_params+0x1a84,vegetation_flower_params+0xe70
 game::ActorBodyGroupSource::GetGroup	0xd0	model_prev_transform_write+0x47cc
 game::ActorBodyGroupSource::GetGroupCount	0x80	model_prev_transform_write+0x47b8
 game::ActorBodyShape::GetCenter	0x28	model_prev_transform_write+0x1394	# the body's +0x78
@@ -32,7 +33,6 @@ gsys::DepthPickItem::SetPosition	0x38	gpu_result_block_b_read+0x248	# x1: the po
 gsys::DepthPickItem::SetRecord	0x48	gpu_result_block_b_read+0x180
 gsys::DepthPickItem::SetWord	0x18	gpu_result_block_b_read+0x1d0
 gsys::EnvObject::Cast	0x58	job_list_build_b+0x15c
-gsys::FoliageParamArray::GetOwnElement	0x78	vegetation_shootbranch_params+0x1a84,vegetation_flower_params+0xe70
 gsys::ModelInstanceListener::OnGroupCreated	0x18	model_group_create+0x35c
 gsys::ModelInstanceListener::OnGroupUnitMade	0x28	model_group_setup+0x3c4
 gsys::ModelInstanceListener::OnInstanceSetCreated	0x78	instance_set_init+0x10c

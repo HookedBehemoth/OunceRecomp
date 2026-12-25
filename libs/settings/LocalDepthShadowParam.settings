@@ -1,0 +1,46 @@
+/// The local depth shadow of an actor's model
+class game::component::LocalDepthShadowParam {
+    Type                           enum  // 8: the model's shown value does not step
+    IsEnable                       bool
+    IsDisableDynamicDepthShadow    bool  // with IsEnable off: its materials are set again
+    Length                         f32
+    IsSetLengthInDungeon           bool
+    LengthInDungeon                f32
+    AabbSizeOffset                 Float3
+    AlphaScale                     f32
+    IsSetAoAlphaScale              bool
+    AoAlphaScale                   f32
+    MinDistResScale                f32
+    MaxDistResScale                f32
+    IsOverwritePolygonOffset       bool
+    PolygonOffset                  game::gfx::PolygonOffset
+    IsDirBelow                     bool
+    IsCalcBelowLengthWIthRayCast   bool
+    IsSharpInDungeon               bool
+    IsHideShadowOnCalcSkip         bool
+    IsDirLocalYInDungeon           bool
+    IsCalcRayCastInDungeon         bool
+    ResolustionMagInDungeon        f32
+    LocalHeightDampStart           f32
+    LocalHeightDampEnd             f32
+    EnableUpperDmap                bool
+    EnableUpperDmapForce           bool
+    EnableOverwriteUpperDampParam  bool
+    UpperDampParamStart            f32
+    UpperDampParamEnd              f32
+    EnabeAoFadeAboveCamera         bool
+    IsForceEnableDistanceFade      bool
+    DistanceFadeStart              f32
+    DistanceFadeEnd                f32
+}
+
+/// The local depth shadows of a scene
+class game::gfx::LocalDepthShadowParam {
+    LocalDepthShadowSetting      LocalDepthShadowSetting[]  // outside, in a dungeon
+    DemoLocalDepthShadowSetting  LocalDepthShadowSetting[]
+    NPCFadeStart                 f32
+    NPCFadeEnd                   f32
+    ZDirEfficiencyInDungeon      f32
+    AoShadowUpperDampStart       f32
+    AoShadowUpperDampEnd         f32
+}

@@ -286,59 +286,59 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
     pScene->unk15f1 = 0;
     const GameBancParam* pStage = pResource ? pResource->pParam : nullptr;
     if (pStage) {
-        const SceneShadowSetting& setting = *pStage->Inherited<&GameBancParam::pSceneShadowSetting>();
+        const SceneShadowSetting& setting = *pStage->SceneShadowSetting();
 
         pScene->pScreenSpaceShadow->flags =
             (pScene->pScreenSpaceShadow->flags & ~ScreenSpaceShadowFlag::Enabled) |
-            static_cast<ScreenSpaceShadowFlag>(setting.Inherited<&SceneShadowSetting::isEnableScreenSpaceShadow>());
+            static_cast<ScreenSpaceShadowFlag>(setting.IsEnableScreenSpaceShadow());
         pScene->pQuality->isIncludeFarActorToShadow =
-            setting.Inherited<&SceneShadowSetting::isIncludeFarActorToShadow>();
-        pScene->cloudShadowFadeInStart = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInStart>();
-        pScene->cloudShadowFadeInRange = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInRange>();
-        if (setting.Inherited<&SceneShadowSetting::isEnableStaticDepthShadow>() == 1) {
+            setting.IsIncludeFarActorToShadow();
+        pScene->cloudShadowFadeInStart = setting.CloudShadowFadeInStart();
+        pScene->cloudShadowFadeInRange = setting.CloudShadowFadeInRange();
+        if (setting.IsEnableStaticDepthShadow() == 1) {
             pScene->lodFlags = pScene->lodFlags | EnvLodFlag::StaticDepthShadow;
         } else {
             pScene->lodFlags = pScene->lodFlags & ~EnvLodFlag::StaticDepthShadow;
         }
-        if (setting.Inherited<&SceneShadowSetting::isEnableStaticLocalDepthShadow>() == 1) {
+        if (setting.IsEnableStaticLocalDepthShadow() == 1) {
             pScene->lodFlags = pScene->lodFlags | EnvLodFlag::StaticLocalDepthShadow;
         } else {
             pScene->lodFlags = pScene->lodFlags & ~EnvLodFlag::StaticLocalDepthShadow;
         }
-        pScene->isEnableAutoCalcSdShadowAabb = setting.Inherited<&SceneShadowSetting::isEnableAutoCalcSdShadowAabb>();
-        pScene->manualStaticDepthShadowAabbMin = setting.Inherited<&SceneShadowSetting::manualStaticDepthShadowAabbMin>();
-        pScene->manualStaticDepthShadowAabbMax = setting.Inherited<&SceneShadowSetting::manualStaticDepthShadowAabbMax>();
-        pScene->staticDepthShadowOn = setting.Inherited<&SceneShadowSetting::isEnableFadeStaticDepthShadow>();
+        pScene->isEnableAutoCalcSdShadowAabb = setting.IsEnableAutoCalcSDShadowAABB();
+        pScene->manualStaticDepthShadowAabbMin = setting.ManualStaticDepthShadowAABBMin();
+        pScene->manualStaticDepthShadowAabbMax = setting.ManualStaticDepthShadowAABBMax();
+        pScene->staticDepthShadowOn = setting.IsEnableFadeStaticDepthShadow();
         LocalShadowManager* pLocal = pScene->pLocalShadow;
         SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwriteTerrainPolygonOffset,
-                           setting.Inherited<&SceneShadowSetting::isOverwriteTerrainPolygonOffset>());
-        pLocal->overwritePolygonOffset.w = setting.Inherited<&SceneShadowSetting::terrainPolygonOffsetOffset>();
-        pLocal->overwritePolygonOffset.z = setting.Inherited<&SceneShadowSetting::terrainPolygonOffsetScale>();
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwritePolygonOffset, setting.Inherited<&SceneShadowSetting::isOverwritePolygonOffset>());
-        pLocal->overwritePolygonOffset.y = setting.Inherited<&SceneShadowSetting::polygonOffsetOffset>();
-        pLocal->overwritePolygonOffset.x = setting.Inherited<&SceneShadowSetting::polygonOffsetScale>();
-        pLocal->shadowSoftnessRatio = setting.Inherited<&SceneShadowSetting::shadowSoftnessRatio>();
+                           setting.IsOverwriteTerrainPolygonOffset());
+        pLocal->overwritePolygonOffset.w = setting.TerrainPolygonOffsetOffset();
+        pLocal->overwritePolygonOffset.z = setting.TerrainPolygonOffsetScale();
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwritePolygonOffset, setting.IsOverwritePolygonOffset());
+        pLocal->overwritePolygonOffset.y = setting.PolygonOffsetOffset();
+        pLocal->overwritePolygonOffset.x = setting.PolygonOffsetScale();
+        pLocal->shadowSoftnessRatio = setting.ShadowSoftnessRatio();
         SetLocalShadowFlag(pLocal, LocalManagerFlag::kDgnLocalDepthAoWithIntensity,
-                           setting.Inherited<&SceneShadowSetting::isDgnLocalDepthAoWithIntensity>());
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.Inherited<&SceneShadowSetting::useJitteringAndBlurAtLds>());
+                           setting.IsDgnLocalDepthAoWithIntensity());
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.UseJitteringAndBlurAtLDS());
 
         // The shadow boxes: the groups last to first, each group's items in order.
-        const ShadowBoxParamGroup* pGroups = &pStage->Inherited<&GameBancParam::shadowBoxGroups>();
+        const auto* pGroups = &pStage->WetAreaParam();
         s32 groupCount = 0;
-        for (const ShadowBoxParamGroup* pGroup = pGroups; pGroup; pGroup = pGroup->pNext) ++groupCount;
+        for (const auto* pGroup = pGroups; pGroup; pGroup = pGroup->pNext) ++groupCount;
         for (s32 k = groupCount - 1; k >= 0; --k) {
-            const ShadowBoxParamGroup* pGroup = pGroups;
+            const auto* pGroup = pGroups;
             for (s32 i = 0; i < k; ++i) pGroup = pGroup->pNext;
             if (pGroup->count == 0) continue;
             s32 i = 0;
             do {
-                const ShadowBoxParam& item = *pGroup->ppItems[i];
+                const WetAreaParam& item = *pGroup->ppObjs[i];
                 RmShadowBox box;
-                box.value14 = item.Inherited<&ShadowBoxParam::value14>();
-                box.value20 = item.Inherited<&ShadowBoxParam::value20>();
-                const nn::util::Float3& translation = item.Inherited<&ShadowBoxParam::translation>();
-                const nn::util::Float3& angles = item.Inherited<&ShadowBoxParam::rotation>();
-                const nn::util::Float3& halfExtent = item.Inherited<&ShadowBoxParam::halfExtent>();
+                box.value14 = item.FadeOutDist();
+                box.value20 = item.WetRatio();
+                const nn::util::Float3& translation = item.Pos();
+                const nn::util::Float3& angles = item.Rot();
+                const nn::util::Float3& halfExtent = item.Scale();
                 nn::util::MatrixRowMajor4x3f rotation;
                 CalcEulerRotation(rotation, angles);
                 const f32 sizeX = halfExtent.x + halfExtent.x;
@@ -366,12 +366,12 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
             } while (i < pGroup->count);
         }
 
-        pScene->pShadowBoxes->fadeTime = pStage->Inherited<&GameBancParam::wetAreaFadeTime>();
-        pScene->unk15f1 = pStage->Inherited<&GameBancParam::indirectResolutionFull>();
-        pScene->pB00->value = pStage->Inherited<&GameBancParam::b00>();
-        pScene->causticsOverride = pStage->Inherited<&GameBancParam::causticsOverride>();
-        pScene->causticsFrameCycleOverride = pStage->Inherited<&GameBancParam::causticsFrameCycle>();
-        pScene->causticsDirOverride = pStage->Inherited<&GameBancParam::causticsDir>();
+        pScene->pShadowBoxes->fadeTime = pStage->WetAreaFadeTime();
+        pScene->unk15f1 = pStage->IndirectResolutionFull();
+        pScene->pB00->value = pStage->IsFixFarDOFEdge();
+        pScene->causticsOverride = pStage->IsOverriteCausticsParam();
+        pScene->causticsFrameCycleOverride = pStage->CausticsFrameCycle();
+        pScene->causticsDirOverride = pStage->CausticsDir();
     }
     ReleaseGameBancParam(pResource);
 }
@@ -535,9 +535,6 @@ void CalcCascadeLightBasisType2(const CascadeFitState& state, f32 lightView[12],
 
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
 
-const agl::utl::ParameterTypeId EnvParamTypeId{};
-const agl::utl::ParameterTypeId GameBancParamTypeId{&engine::pStageParamType, engine::pStageParamTypeVtable};
-const agl::utl::ParameterTypeId SceneShadowParamTypeId{};
 const agl::utl::ParameterTypeId ShadowCasterTypeId{};
 
 // ---- The environment update -----------------------------------------------------------------------------------------
@@ -658,7 +655,7 @@ GameBancParamResource* AcquireStageResource(const StageParamOwner& owner) {
     GameBancParamResource* pResource = owner.pResource;
     if (!pResource) return nullptr;
     if (!pResource->pParam) return nullptr;
-    if (!agl::utl::CastParameterObject(pResource->pParam, GameBancParamTypeId)) return nullptr;
+    if (!agl::utl::CastParameterObject(pResource->pParam, GameBancParam::GetType())) return nullptr;
     pResource = owner.pResource;
     if (!pResource) return nullptr;
     nn::os::AtomicRef<u32>(pResource->refCount).fetch_add(1);
@@ -894,9 +891,9 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
     GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner);
     if (!pResource) return waterFogOffsetOn;
     if (const GameBancParam* pStage = pResource->pParam) {
-        SetLightSlots(pItem, pStage->Inherited<&GameBancParam::waterFogs>());
-        waterFogOffsetOn = pStage->Inherited<&GameBancParam::enableWaterFogOffset>() != 0 ? 1.0f : 0.0f;
-        const void* pHeightMapParam = pStage->Inherited<&GameBancParam::pHeightMapParam>();
+        SetLightSlots(pItem, pStage->OverwriteWaterFogParam());
+        waterFogOffsetOn = pStage->EnableWaterFogOffset() != 0 ? 1.0f : 0.0f;
+        const void* pHeightMapParam = pStage->HeightMapParam();
         u16 layer = 0;
         if (pScene->pFluid) nn::util::CopyMemory(&layer, pScene->pFluid->heightMapLayer, sizeof(layer));
         const f32 playerY = s_pEnvPlayer->position.y;
@@ -907,7 +904,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
         pScene->pVolumeFog->pContext->heightMapParam1 = fogParam1;
 
         const u32 tableFlag = LookUpNamedFlag(*s_pNamedFlags, StageModeFlagKey);
-        const StageMode& stageMode = pStage->Inherited<&GameBancParam::mode>();
+        const auto stageMode = static_cast<StageMode>(pStage->VrsType());
         StageMode mode = pScene->stageMode;
         if (mode == StageMode::FromParam) {
             const u32 mode3 = tableFlag | static_cast<u8>(s_pEnvE898->flags >> EnvE898::StageMode3Bit);
@@ -1270,7 +1267,7 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     for (EnvFogRecord& record : records) record.SetDefaults();
     SetFogRecords(records, GetEnvParam(pScene).WaterFogParam());
     if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
-        if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->Inherited<&GameBancParam::waterFogs>());
+        if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->OverwriteWaterFogParam());
         ReleaseStageResource(pResource, s_pReleaseQueue);
     }
     BlendFogRecord(pScene, records[4]);
@@ -1370,7 +1367,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     record.splitDistances[5] = pParams->splits[5].distance;
     record.splitDistances[4] = pParams->splits[4].distance;
 
-    const f32 staticOffset = pScene->pLodParamResource->pParam->Inherited<&LodParam::staticOffset>();
+    const f32 staticOffset = pScene->pLodParamResource->pParam->StaticOffset();
     pScene->lodDistanceLimit = -(staticOffset + pScene->lodDistanceOffset) - pScene->lodFovy * splitLevel;
     if (pModelScene->viewSetupFlags & 3) {
         pView->unk4e8 = 6.0f;

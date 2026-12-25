@@ -20,6 +20,21 @@
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_Random.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/ResFoliageScene.h"
+#include "settings/ResLodSetting.h"
+
+namespace game::foliage {
+struct ResShootBranch;
+struct ResShootLeaf;
+struct ResShootLeafUndergrowth;
+struct ResFlower;
+struct ResShapeParamExtra;
+struct ResForest;
+struct ResStone;
+struct ResMoss;
+struct ResTurf;
+struct ResTexName;
+}  // namespace game::foliage
 
 namespace sead {
 class Heap;
@@ -125,18 +140,18 @@ struct FoliageShaderTable {
 static_assert(NN_OFFSETOF(FoliageShaderTable, programCount) == 0x10);
 static_assert(NN_OFFSETOF(FoliageShaderTable, ppPrograms) == 0x18);
 
-struct FoliageResShootBranch;
-struct FoliageResShootLeaf;
+using game::foliage::ResShootBranch;
+using game::foliage::ResShootLeaf;
 struct FoliageShootLeafRecord;       // gsys_FoliageParam.h
 struct FoliageShootLeafDrawRecord;
-struct FoliageResDefaultLeaf;
-struct FoliageResFlower;
-struct FoliageResShapeParamEx;
-struct FoliageResTexSet;
-struct FoliageResStone;
-struct FoliageResMoss;
-struct FoliageResTurf;
-struct FoliageResTexArray;
+using game::foliage::ResShootLeafUndergrowth;
+using game::foliage::ResFlower;
+using game::foliage::ResShapeParamExtra;
+using game::foliage::ResForest;
+using game::foliage::ResStone;
+using game::foliage::ResMoss;
+using game::foliage::ResTurf;
+using game::foliage::ResTexName;
 
 // The parameters of one kind: their ids by name, and the resources by id
 template <typename T>
@@ -171,7 +186,7 @@ struct FoliageTexTable {
     u32 reserved04 = 0;
     FoliageParamIdMap ids;                                              // +0x08
     u32 handleCount = 0;                                                // +0x18
-    FoliageResHandle<FoliageResTexArray>* const* ppHandles = nullptr;   // +0x20
+    FoliageResHandle<ResTexName>* const* ppHandles = nullptr;   // +0x20
     FoliageResRef listRef;                                              // +0x28: its list file's
     s32 refCount = 0;                                                   // +0x30
     u32 pad34 = 0;
@@ -248,8 +263,8 @@ struct VegetationManager {
     // clears record +0, +0xb, +4 and the draw record's textures
     GUEST_REPLACE(vegetation_shoot_param_register) void RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord,
                                                                          FoliageShootLeafDrawRecord* pDraw,
-                                                                         FoliageResHandle<FoliageResShootLeaf>* const* ppLeaf,
-                                                                         FoliageResHandle<FoliageResShapeParamEx>* const* ppShape);
+                                                                         FoliageResHandle<ResShootLeaf>* const* ppLeaf,
+                                                                         FoliageResHandle<ResShapeParamExtra>* const* ppShape);
     // The flowers' records and their textures' records (flowerParam), the texture sets' and their textures'
     // (texSetParam); flags bit 0 as above
     GUEST_REPLACE(vegetation_flower_params) void UpdateFlowerParams(u32 flags);
@@ -284,19 +299,19 @@ struct VegetationManager {
     FoliageTexTable stoneTextures;               // +0x760
     FoliageTexTable turfTextures;                // +0x7a0
     FoliageTexTable setTextures;                 // +0x7e0
-    FoliageParamList<FoliageResShootBranch> shootBranches;        // +0x820
-    FoliageParamList<FoliageResShootLeaf> shootLeaves;            // +0x880
-    FoliageParamList<FoliageResFlower> flowers;                   // +0x8e0
+    FoliageParamList<ResShootBranch> shootBranches;        // +0x820
+    FoliageParamList<ResShootLeaf> shootLeaves;            // +0x880
+    FoliageParamList<ResFlower> flowers;                   // +0x8e0
     FoliageParamList<void> branchNodeTrees;                       // +0x940
     FoliageParamList<void> leafNodeTrees;                         // +0x9a0
-    FoliageParamList<FoliageResShapeParamEx> leafShapeParams;     // +0xa00
-    FoliageParamList<FoliageResShapeParamEx> branchShapeParams;   // +0xa60
-    FoliageResList<FoliageResDefaultLeaf> default4Leaves;        // +0xac0: ResShootLeafUndergrowthList/Default4Leaf
-    FoliageResList<FoliageResDefaultLeaf> default8Leaves;        // +0xaf0: ResShootLeafUndergrowthList/Default8Leaf
-    FoliageResList<FoliageResStone> stones;                      // +0xb20: ResStoneList/Default
-    FoliageResList<FoliageResMoss> mosses;                       // +0xb50: ResMossList/Default
-    FoliageResList<FoliageResTurf> turfs;                        // +0xb80: ResTurfList/Default
-    FoliageResList<FoliageResTexSet> texSets;                    // +0xbb0: ResForestList/Default
+    FoliageParamList<ResShapeParamExtra> leafShapeParams;     // +0xa00
+    FoliageParamList<ResShapeParamExtra> branchShapeParams;   // +0xa60
+    FoliageResList<ResShootLeafUndergrowth> default4Leaves;        // +0xac0: ResShootLeafUndergrowthList/Default4Leaf
+    FoliageResList<ResShootLeafUndergrowth> default8Leaves;        // +0xaf0: ResShootLeafUndergrowthList/Default8Leaf
+    FoliageResList<ResStone> stones;                      // +0xb20: ResStoneList/Default
+    FoliageResList<ResMoss> mosses;                       // +0xb50: ResMossList/Default
+    FoliageResList<ResTurf> turfs;                        // +0xb80: ResTurfList/Default
+    FoliageResList<ResForest> texSets;                    // +0xbb0: ResForestList/Default
     u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
     u32 reservedbe4 = 0;
     FoliageUnitKind* pUnitKinds = nullptr;                        // +0xbe8
@@ -912,8 +927,6 @@ static_assert(NN_OFFSETOF(FoliageSceneLoadArg, banc) == 0x130);
 static_assert(NN_OFFSETOF(FoliageSceneLoadArg, area) == 0x240);
 static_assert(sizeof(FoliageSceneLoadArg) == 0x350);
 
-extern const agl::utl::ParameterTypeId FoliageStageParamTypeId;
-
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
     u8 reserved000[8] = {};
@@ -1119,224 +1132,27 @@ static_assert(NN_OFFSETOF(FoliageCullView, ctxBlockCount) == 0x480);
 static_assert(NN_OFFSETOF(FoliageCullView, pCtxBlocks) == 0x488);
 static_assert(sizeof(FoliageCullView) == 0x498);
 
-extern const agl::utl::ParameterTypeId FoliageLodSettingTypeId;
+using game::foliage::ResLodSetting;
+using game::foliage::ResFoliageScene;
 
-// The LOD distances of a stage (game::foliage::ResLodSetting, a parameter object)
-struct FoliageLodSetting : agl::utl::InheritedParameterObj<FoliageLodSetting> {
-    FoliageLodSetting() {
-        distLowTree = 135.0f;
-        distLowTreeShadow = 40.0f;
-        distLowTreeShootLeaf = 30.0f;
-        distOrnament = 35.0f;
-        distUndergrowth0 = 40.0f;
-        distUndergrowth1 = 60.0f;
-        rangeLowTree01 = 10.0f;
-        rangeLowTree12 = 45.0f;
-        turf1PolyLen = 0.3f;
-    }
-
-    u8 reserved28[0x38 - 0x28] = {};
-    f32 distLowTree = 0.0f;                      // +0x38: Dist_LowTree
-    f32 distLowTreeShadow = 0.0f;                // +0x3c: Dist_LowTreeShadow
-    f32 distLowTreeShootLeaf = 0.0f;             // +0x40: Dist_LowTreeShootLeaf
-    f32 distOrnament = 0.0f;                     // +0x44: Dist_Ornament
-    f32 distUndergrowth0 = 0.0f;                 // +0x48: Dist_Undergrowth0
-    f32 distUndergrowth1 = 0.0f;                 // +0x4c: Dist_Undergrowth1
-    f32 rangeLowTree01 = 0.0f;                   // +0x50: Range_LowTree01
-    f32 rangeLowTree12 = 0.0f;                   // +0x54: Range_LowTree12
-    f32 turf1PolyLen = 0.0f;                     // +0x58: Turf_1PolyLen
-    u8 ownDistUndergrowth0 = 0;                  // +0x5c
-    u8 ownDistUndergrowth1 = 0;                  // +0x5d
-    u8 ownDistOrnament = 0;                      // +0x5e
-    u8 ownDistLowTreeShootLeaf = 0;              // +0x5f
-    u8 ownDistLowTreeShadow = 0;                 // +0x60
-    u8 ownDistLowTree = 0;                       // +0x61
-    u8 ownRangeLowTree01 = 0;                    // +0x62
-    u8 ownRangeLowTree12 = 0;                    // +0x63
-    u8 ownTurf1PolyLen = 0;                      // +0x64
-    u8 reserved65[3] = {};
-};
-static_assert(NN_OFFSETOF(FoliageLodSetting, distLowTree) == 0x38);
-static_assert(NN_OFFSETOF(FoliageLodSetting, turf1PolyLen) == 0x58);
-static_assert(NN_OFFSETOF(FoliageLodSetting, ownDistUndergrowth0) == 0x5c);
-static_assert(NN_OFFSETOF(FoliageLodSetting, ownTurf1PolyLen) == 0x64);
-static_assert(sizeof(FoliageLodSetting) == 0x68);
-/// FoliageLodSetting's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&FoliageLodSettingTypeId,
-                                 agl::utl::Inherit<&FoliageLodSetting::distUndergrowth0,
-                                                   &FoliageLodSetting::ownDistUndergrowth0>,
-                                 agl::utl::Inherit<&FoliageLodSetting::distUndergrowth1,
-                                                   &FoliageLodSetting::ownDistUndergrowth1>,
-                                 agl::utl::Inherit<&FoliageLodSetting::distOrnament,
-                                                   &FoliageLodSetting::ownDistOrnament>,
-                                 agl::utl::Inherit<&FoliageLodSetting::distLowTreeShootLeaf,
-                                                   &FoliageLodSetting::ownDistLowTreeShootLeaf>,
-                                 agl::utl::Inherit<&FoliageLodSetting::distLowTreeShadow,
-                                                   &FoliageLodSetting::ownDistLowTreeShadow>,
-                                 agl::utl::Inherit<&FoliageLodSetting::distLowTree, &FoliageLodSetting::ownDistLowTree>,
-                                 agl::utl::Inherit<&FoliageLodSetting::rangeLowTree01,
-                                                   &FoliageLodSetting::ownRangeLowTree01>,
-                                 agl::utl::Inherit<&FoliageLodSetting::rangeLowTree12,
-                                                   &FoliageLodSetting::ownRangeLowTree12>,
-                                 agl::utl::Inherit<&FoliageLodSetting::turf1PolyLen,
-                                                   &FoliageLodSetting::ownTurf1PolyLen>>
-InheritedValues(const FoliageLodSetting*) { return {}; }
-
-// The stage's foliage parameters (game::foliage::ResSceneParam, a parameter object; its type object is the game's
-// static engine::pFoliageStageType). It is not the stage's GameBancParam (that one has pBakeName at +0x90).
-struct FoliageStageParam : agl::utl::InheritedParameterObj<FoliageStageParam> {
-    /// The flags' getters: the flag's byte in the object of the `$parent` chain that holds it
-    GUEST_REPLACE(foliage_stage_grid0_flag) const u8* GetIsEnableUndergrowth4() const;
-    GUEST_REPLACE(foliage_stage_grid1_flag) const u8* GetIsEnableUndergrowth8() const;
-    GUEST_REPLACE(foliage_stage_grid2_flag) const u8* GetIsEnableMoss() const;
-    GUEST_REPLACE(foliage_stage_grid3_flag) const u8* GetIsEnableTurf() const;
-    GUEST_REPLACE(foliage_stage_grid4_flag) const u8* GetIsEnableStone() const;
-    GUEST_REPLACE(foliage_stage_grid5_flag) const u8* GetIsEnableForest() const;
-    /// The flag foliage_scene_setup keeps as the foliage system's flag bit 8 (F+0x30), between grid types 2 and 3
-    GUEST_REPLACE(foliage_stage_flag8b) const u8* GetIsEnableFrost() const;
-    /// The object's `$parent` as this class (null: none, or not one); the game passes the object's hasParent field
-    GUEST_REPLACE(foliage_stage_param_parent) static const FoliageStageParam* GetParentOf(const u64* pHasParent);
-
-    u8 reserved28[0x10] = {};
-    const void* pDropParam = nullptr;             // +0x38: DropParam
-    const FoliageLodSetting* pLodSetting = nullptr;          // +0x40: LodSetting
-    const FoliageLodSetting* pLodSettingHandheld = nullptr;  // +0x48: LodSetting_hh
-    f32 frostEmissionRate = 0.0f;                // +0x50: FrostEmissionRate
-    f32 gridSize = 0.0f;                         // +0x54: GridSize
-    f32 impostorTransRate = 0.0f;                // +0x58: ImpostorTransRate
-    f32 impostorTransRateNoShdw = 0.0f;          // +0x5c: ImpostorTransRateNoShdw
-    f32 leafShadowMargin = 0.0f;                 // +0x60: LeafShadowMargin
-    f32 leafShadowMarginEx = 0.0f;               // +0x64: LeafShadowMarginEx
-    f32 turfDensity = 0.0f;                      // +0x68: TurfDensity
-    f32 turfFarPow = 0.0f;                       // +0x6c: TurfFarPow
-    s32 turfMinBlades = 0;                       // +0x70: TurfMinBlades
-    f32 turfRoughness = 0.0f;                    // +0x74: TurfRoughness
-    f32 turfShadowAlpha = 0.0f;                  // +0x78: TurfShadowAlpha
-    f32 turfStart = 0.0f;                        // +0x7c: TurfStart
-    f32 undergrowth8DistCoef = 0.0f;             // +0x80: Undergrowth8DistCoef
-    u8 disableBlade = 0;                         // +0x84: DisableBlade: no blades are drawn
-    u8 disableLieError = 0;                      // +0x85: DisableLieError
-    u8 disableTurfShdw = 0;                      // +0x86: DisableTurfShdw
-    u8 disableVfocImpostor = 0;                  // +0x87: DisableVfocImpostor
-    u8 fixedProjShdwCull = 0;                    // +0x88: FixedProjShdwCull
-    // +0x89: HandheldAggressive: no stones are drawn, at the handheld settings
-    u8 handheldAggressive = 0;
-    // +0x8a: IsEnableForest (the grid types' enables: foliage_scene_setup, FoliageScene::Load)
-    u8 isEnableForest = 0;
-    u8 isEnableFrost = 0;                        // +0x8b: IsEnableFrost
-    u8 isEnableMoss = 0;                         // +0x8c: IsEnableMoss
-    u8 isEnableStone = 0;                        // +0x8d: IsEnableStone
-    u8 isEnableTurf = 0;                         // +0x8e: IsEnableTurf
-    u8 isEnableUndergrowth4 = 0;                 // +0x8f: IsEnableUndergrowth4
-    u8 isEnableUndergrowth8 = 0;                 // +0x90: IsEnableUndergrowth8
-    u8 isExistLakeHylia = 0;                     // +0x91: IsExistLakeHylia
-    u8 mossBoost = 0;                            // +0x92: MossBoost
-    u8 stoneBoost = 0;                           // +0x93: StoneBoost
-    u8 ownIsEnableUndergrowth4 = 0;                         // +0x94
-    u8 ownIsEnableUndergrowth8 = 0;                         // +0x95
-    u8 ownIsEnableMoss = 0;                         // +0x96
-    u8 ownIsEnableTurf = 0;                         // +0x97
-    u8 ownIsEnableStone = 0;                         // +0x98
-    u8 ownIsEnableForest = 0;                         // +0x99
-    u8 ownIsEnableFrost = 0;                            // +0x9a
-    u8 ownDropParam = 0;                         // +0x9b
-    u8 ownTurfDensity = 0;                       // +0x9c
-    u8 ownTurfMinBlades = 0;                     // +0x9d
-    u8 ownTurfRoughness = 0;                     // +0x9e
-    u8 ownTurfShadowAlpha = 0;                   // +0x9f
-    u8 ownFrostEmissionRate = 0;                 // +0xa0
-    u8 ownImpostorTransRate = 0;                 // +0xa1
-    u8 ownImpostorTransRateNoShdw = 0;           // +0xa2
-    u8 ownGridSize = 0;                          // +0xa3
-    u8 ownFixedProjShdwCull = 0;                 // +0xa4
-    u8 ownDisableTurfShdw = 0;                   // +0xa5
-    u8 ownDisableLieError = 0;                   // +0xa6
-    u8 ownIsExistLakeHylia = 0;                  // +0xa7
-    u8 ownDisableBlade = 0;                      // +0xa8
-    u8 ownHandheldAggressive = 0;                      // +0xa9
-    u8 ownDisableVfocImpostor = 0;               // +0xaa
-    u8 ownMossBoost = 0;                         // +0xab
-    u8 ownStoneBoost = 0;                        // +0xac
-    u8 ownUndergrowth8DistCoef = 0;              // +0xad
-    u8 ownLeafShadowMargin = 0;                  // +0xae
-    u8 ownLeafShadowMarginEx = 0;                // +0xaf
-    u8 ownTurfStart = 0;                         // +0xb0
-    u8 ownTurfFarPow = 0;                        // +0xb1
-    u8 ownLodSetting = 0;                        // +0xb2
-    u8 ownLodSettingHandheld = 0;                // +0xb3
-};
-static_assert(NN_OFFSETOF(FoliageStageParam, pLodSetting) == 0x40);
-static_assert(NN_OFFSETOF(FoliageStageParam, frostEmissionRate) == 0x50);
-static_assert(NN_OFFSETOF(FoliageStageParam, turfMinBlades) == 0x70);
-static_assert(NN_OFFSETOF(FoliageStageParam, undergrowth8DistCoef) == 0x80);
-static_assert(NN_OFFSETOF(FoliageStageParam, disableVfocImpostor) == 0x87);
-static_assert(NN_OFFSETOF(FoliageStageParam, isEnableForest) == 0x8a);
-static_assert(NN_OFFSETOF(FoliageStageParam, isEnableUndergrowth8) == 0x90);
-static_assert(NN_OFFSETOF(FoliageStageParam, mossBoost) == 0x92);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownIsEnableUndergrowth4) == 0x94);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownIsEnableFrost) == 0x9a);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownTurfDensity) == 0x9c);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownDisableVfocImpostor) == 0xaa);
-static_assert(NN_OFFSETOF(FoliageStageParam, ownLodSettingHandheld) == 0xb3);
-/// FoliageStageParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&FoliageStageParamTypeId,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableUndergrowth4,
-                                                   &FoliageStageParam::ownIsEnableUndergrowth4>,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableUndergrowth8,
-                                                   &FoliageStageParam::ownIsEnableUndergrowth8>,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableMoss,
-                                                   &FoliageStageParam::ownIsEnableMoss>,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableTurf,
-                                                   &FoliageStageParam::ownIsEnableTurf>,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableStone,
-                                                   &FoliageStageParam::ownIsEnableStone>,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableForest,
-                                                   &FoliageStageParam::ownIsEnableForest>,
-                                 agl::utl::Inherit<&FoliageStageParam::isEnableFrost,
-                                                   &FoliageStageParam::ownIsEnableFrost>,
-                                 agl::utl::Inherit<&FoliageStageParam::turfDensity, &FoliageStageParam::ownTurfDensity>,
-                                 agl::utl::Inherit<&FoliageStageParam::turfMinBlades,
-                                                   &FoliageStageParam::ownTurfMinBlades>,
-                                 agl::utl::Inherit<&FoliageStageParam::turfRoughness,
-                                                   &FoliageStageParam::ownTurfRoughness>,
-                                 agl::utl::Inherit<&FoliageStageParam::turfShadowAlpha,
-                                                   &FoliageStageParam::ownTurfShadowAlpha>,
-                                 agl::utl::Inherit<&FoliageStageParam::frostEmissionRate,
-                                                   &FoliageStageParam::ownFrostEmissionRate>,
-                                 agl::utl::Inherit<&FoliageStageParam::impostorTransRate,
-                                                   &FoliageStageParam::ownImpostorTransRate>,
-                                 agl::utl::Inherit<&FoliageStageParam::impostorTransRateNoShdw,
-                                                   &FoliageStageParam::ownImpostorTransRateNoShdw>,
-                                 agl::utl::Inherit<&FoliageStageParam::gridSize, &FoliageStageParam::ownGridSize>,
-                                 agl::utl::Inherit<&FoliageStageParam::disableBlade,
-                                                   &FoliageStageParam::ownDisableBlade>,
-                                 agl::utl::Inherit<&FoliageStageParam::handheldAggressive,
-                                                   &FoliageStageParam::ownHandheldAggressive>,
-                                 agl::utl::Inherit<&FoliageStageParam::disableVfocImpostor,
-                                                   &FoliageStageParam::ownDisableVfocImpostor>,
-                                 agl::utl::Inherit<&FoliageStageParam::mossBoost, &FoliageStageParam::ownMossBoost>,
-                                 agl::utl::Inherit<&FoliageStageParam::stoneBoost, &FoliageStageParam::ownStoneBoost>,
-                                 agl::utl::Inherit<&FoliageStageParam::undergrowth8DistCoef,
-                                                   &FoliageStageParam::ownUndergrowth8DistCoef>,
-                                 agl::utl::Inherit<&FoliageStageParam::leafShadowMargin,
-                                                   &FoliageStageParam::ownLeafShadowMargin>,
-                                 agl::utl::Inherit<&FoliageStageParam::leafShadowMarginEx,
-                                                   &FoliageStageParam::ownLeafShadowMarginEx>,
-                                 agl::utl::Inherit<&FoliageStageParam::turfStart, &FoliageStageParam::ownTurfStart>,
-                                 agl::utl::Inherit<&FoliageStageParam::turfFarPow, &FoliageStageParam::ownTurfFarPow>,
-                                 agl::utl::Inherit<&FoliageStageParam::pLodSetting, &FoliageStageParam::ownLodSetting>,
-                                 agl::utl::Inherit<&FoliageStageParam::pLodSettingHandheld,
-                                                   &FoliageStageParam::ownLodSettingHandheld>>
-InheritedValues(const FoliageStageParam*) { return {}; }
+/// The stage's switches, where the object or a parent of it holds them
+GUEST_REPLACE(foliage_stage_grid0_flag) const bool* GetIsEnableUndergrowth4(const ResFoliageScene& param);
+GUEST_REPLACE(foliage_stage_grid1_flag) const bool* GetIsEnableUndergrowth8(const ResFoliageScene& param);
+GUEST_REPLACE(foliage_stage_grid2_flag) const bool* GetIsEnableMoss(const ResFoliageScene& param);
+GUEST_REPLACE(foliage_stage_grid3_flag) const bool* GetIsEnableTurf(const ResFoliageScene& param);
+GUEST_REPLACE(foliage_stage_grid4_flag) const bool* GetIsEnableStone(const ResFoliageScene& param);
+GUEST_REPLACE(foliage_stage_grid5_flag) const bool* GetIsEnableForest(const ResFoliageScene& param);
+/// The flag foliage_scene_setup keeps as the foliage system's flag bit 8 (F+0x30), between grid types 2 and 3
+GUEST_REPLACE(foliage_stage_flag8b) const bool* GetIsEnableFrost(const ResFoliageScene& param);
+/// The object's `$parent` (null: none, or of another class); the game passes the object's hasParent field
+GUEST_REPLACE(foliage_stage_param_parent) const ResFoliageScene* GetStageParentOf(const u64* pHasParent);
 
 // The stage object the culling context holds while a stage is loaded: the engine's referenced parameter resource
 // (laid out as GameBancParamResource, released the same way), whose object is the stage's foliage parameters
 struct FoliageStage {
-    u8 reserved000[0x150] = {};
-    const FoliageStageParam* pParam = nullptr;   // +0x150
-    u8 reserved158[0x164 - 0x158] = {};
+    u8 unk000[0x150] = {};
+    const ResFoliageScene* pParam = nullptr;   // +0x150
+    u8 unk158[0x164 - 0x158] = {};
     u32 refCount = 0;                            // +0x164
 
     GameBancParamResource* AsParamResource() { return reinterpret_cast<GameBancParamResource*>(this); }

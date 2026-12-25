@@ -1,0 +1,12 @@
+/// The noise in the volume fog
+class game::gfx::VolumeFogNoiseParam {
+    WindScale       f32
+    Noise1Scale     Float3
+    Noise1Velocity  Float3
+    Noise1Strength  f32
+    Noise1Cutoff    f32
+    Noise2Scale     Float3
+    Noise2Velocity  Float3
+    Noise2Strength  f32
+    Noise2Cutoff    f32
+}

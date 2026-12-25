@@ -9,96 +9,11 @@
 #include "gsys/gsys_Env.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/SceneShadingAnalyzerParam.h"
 
 namespace gsys {
 
-extern const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId;
-
-/// game__gfx__SceneShadingAnalyzerParam: how many frames the averages take, and the light sums' settings (meanings U)
-struct SceneShadingAnalyzerParam : agl::utl::InheritedParameterObj<SceneShadingAnalyzerParam> {
-    u8 reserved28[0x10] = {};
-    agl::utl::ParameterCurve charaLightAutoExposureCurve;   // +0x38
-    f32 innerMaskDepthLimit = 0.0f;                         // +0x58
-    s32 innerMaskRatioSmoothingFrameNum = 0;                // +0x5c
-    f32 innerMaskSamplingRangeOffset[2] = {};               // +0x60
-    f32 innerMaskSamplingRangeScale[2] = {};                // +0x68
-    f32 innerMaskSamplingViewDepthOffset = 0.0f;            // +0x70
-    u8 reserved74[4] = {};
-    f32 probeDepthLimit = 0.0f;                             // +0x78
-    s32 probeRatioSmoothingFrameNum = 0;                    // +0x7c
-    f32 probeSamplingRangeOffset[2] = {};                   // +0x80
-    f32 probeSamplingRangeScale[2] = {};                    // +0x88
-    f32 probeSamplingViewDepthOffset = 0.0f;   // +0x90
-    f32 shadowDepthLimit = 0.0f;   // +0x94
-    s32 shadowRatioSmoothingFrameNum = 0;   // +0x98
-    f32 shadowSamplingRangeOffset[2] = {};   // +0x9c
-    f32 shadowSamplingRangeScale[2] = {};   // +0xa4
-    f32 shadowSamplingViewDepthOffset = 0.0f;   // +0xac
-    u8 ownShadowSamplingRangeScale = 0;   // +0xb0
-    u8 ownShadowSamplingRangeOffset = 0;   // +0xb1
-    u8 ownShadowSamplingViewDepthOffset = 0;   // +0xb2
-    u8 ownShadowDepthLimit = 0;   // +0xb3
-    u8 ownShadowRatioSmoothingFrameNum = 0;   // +0xb4
-    u8 ownProbeSamplingRangeScale = 0;   // +0xb5
-    u8 ownProbeSamplingRangeOffset = 0;      // +0xb6
-    u8 ownProbeSamplingViewDepthOffset = 0;  // +0xb7
-    u8 ownProbeDepthLimit = 0;               // +0xb8
-    u8 ownProbeRatioSmoothingFrameNum = 0;   // +0xb9
-    u8 ownInnerMaskSamplingRangeScale = 0;   // +0xba
-    u8 ownInnerMaskSamplingRangeOffset = 0;  // +0xbb
-    u8 ownInnerMaskSamplingViewDepthOffset = 0;  // +0xbc
-    u8 ownInnerMaskDepthLimit = 0;           // +0xbd
-    u8 ownInnerMaskRatioSmoothingFrameNum = 0;  // +0xbe
-    u8 reservedbf = 0;
-    u8 ownCharaLightAutoExposureCurve = 0;   // +0xc0
-};
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, charaLightAutoExposureCurve) == 0x38);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownCharaLightAutoExposureCurve) == 0xc0);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, innerMaskRatioSmoothingFrameNum) == 0x5c);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, probeRatioSmoothingFrameNum) == 0x7c);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, shadowRatioSmoothingFrameNum) == 0x98);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownShadowRatioSmoothingFrameNum) == 0xb4);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownInnerMaskRatioSmoothingFrameNum) == 0xbe);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, innerMaskDepthLimit) == 0x58);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, shadowDepthLimit) == 0x94);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, shadowSamplingViewDepthOffset) == 0xac);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownInnerMaskDepthLimit) == 0xbd);
-/// SceneShadingAnalyzerParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&SceneShadingAnalyzerParamTypeId,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowRatioSmoothingFrameNum,
-                                                   &SceneShadingAnalyzerParam::ownShadowRatioSmoothingFrameNum>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeRatioSmoothingFrameNum,
-                                                   &SceneShadingAnalyzerParam::ownProbeRatioSmoothingFrameNum>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskRatioSmoothingFrameNum,
-                                                   &SceneShadingAnalyzerParam::ownInnerMaskRatioSmoothingFrameNum>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::charaLightAutoExposureCurve,
-                                                   &SceneShadingAnalyzerParam::ownCharaLightAutoExposureCurve>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowSamplingRangeScale,
-                                                   &SceneShadingAnalyzerParam::ownShadowSamplingRangeScale>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowSamplingRangeOffset,
-                                                   &SceneShadingAnalyzerParam::ownShadowSamplingRangeOffset>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowSamplingViewDepthOffset,
-                                                   &SceneShadingAnalyzerParam::ownShadowSamplingViewDepthOffset>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowDepthLimit,
-                                                   &SceneShadingAnalyzerParam::ownShadowDepthLimit>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeSamplingRangeScale,
-                                                   &SceneShadingAnalyzerParam::ownProbeSamplingRangeScale>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeSamplingRangeOffset,
-                                                   &SceneShadingAnalyzerParam::ownProbeSamplingRangeOffset>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeSamplingViewDepthOffset,
-                                                   &SceneShadingAnalyzerParam::ownProbeSamplingViewDepthOffset>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeDepthLimit,
-                                                   &SceneShadingAnalyzerParam::ownProbeDepthLimit>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskSamplingRangeScale,
-                                                   &SceneShadingAnalyzerParam::ownInnerMaskSamplingRangeScale>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskSamplingRangeOffset,
-                                                   &SceneShadingAnalyzerParam::ownInnerMaskSamplingRangeOffset>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskSamplingViewDepthOffset,
-                                                   &SceneShadingAnalyzerParam::ownInnerMaskSamplingViewDepthOffset>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskDepthLimit,
-                                                   &SceneShadingAnalyzerParam::ownInnerMaskDepthLimit>>
-InheritedValues(const SceneShadingAnalyzerParam*) { return {}; }
+using game::gfx::SceneShadingAnalyzerParam;
 
 /// The mean of a value over the last frames
 struct MovingAverage {

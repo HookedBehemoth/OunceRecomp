@@ -1,0 +1,16 @@
+/// How waves run over the water's surface
+class game::gfx::WaterSurfaceSimulationParam {
+    VelocityDamping  f32 = 0.999
+    HeightDamping    f32 = 0.992
+    SubStep          s32 = 6
+    SimulationSpeed  f32 = 9.0
+    VelocityDiff     f32 = 0.04
+    HeightDiff       f32 = 0.02
+    WaterDepth       f32 = 0.045
+    NormalHeight     f32 = 40.0
+    NormalOffset     s32 = 1
+    WeaponIntensity  f32 = 0.1
+    WeaponRadius     f32 = 1.0
+    WeaponRadiusMin  f32 = 0.5
+    WeaponFrame      s32 = 1
+}

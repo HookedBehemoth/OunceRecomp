@@ -6,6 +6,7 @@
 #include "engine/engine_Resource.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/DestructionBehaviorParam.h"
 
 namespace nn::util {
 struct ResDic;
@@ -23,65 +24,7 @@ struct SetupAllocContext;
 
 namespace game {
 
-extern const agl::utl::ParameterTypeId ActorModelGroupParamTypeId;
-
-/// The group's parameter object (its class not known; each value inherited from the `$parent` unless its own byte
-/// is set): times in seconds and switches
-struct ActorModelGroupParam : agl::utl::InheritedParameterObj<ActorModelGroupParam> {
-    u8 reserved28[0x50 - 0x28];
-    f32 seconds50;        // +0x50
-    f32 seconds54;        // +0x54
-    u8 reserved58[4];
-    f32 seconds5c;        // +0x5c
-    u8 reserved60[0x18];
-    f32 seconds78;        // +0x78
-    u8 reserved7c[0x10];
-    u8 switch8c;          // +0x8c
-    u8 switch8d;          // +0x8d: 1: the value of actor_model_group_param_value
-    u8 switch8e;          // +0x8e
-    u8 reserved8f[3];
-    u8 switch92;          // +0x92
-    u8 reserved93[3];
-    u8 switch96;          // +0x96
-    u8 reserved97;
-    u8 ownSwitch92;       // +0x98
-    u8 ownSeconds50;      // +0x99
-    u8 ownSwitch96;       // +0x9a
-    u8 ownSeconds54;      // +0x9b
-    u8 reserved9c[0xd];
-    u8 ownSeconds5c;      // +0xa9
-    u8 ownSwitch8c;       // +0xaa
-    u8 ownSwitch8d;       // +0xab
-    u8 reservedac;
-    u8 ownSwitch8e;       // +0xad
-    u8 ownSeconds78;      // +0xae
-};
-static_assert(NN_OFFSETOF(ActorModelGroupParam, seconds50) == 0x50);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, seconds5c) == 0x5c);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, seconds78) == 0x78);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, switch8c) == 0x8c);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, switch92) == 0x92);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, switch96) == 0x96);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, ownSwitch92) == 0x98);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, ownSeconds5c) == 0xa9);
-static_assert(NN_OFFSETOF(ActorModelGroupParam, ownSeconds78) == 0xae);
-/// ActorModelGroupParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&ActorModelGroupParamTypeId,
-                                 agl::utl::Inherit<&ActorModelGroupParam::switch92, &ActorModelGroupParam::ownSwitch92>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::seconds50,
-                                                   &ActorModelGroupParam::ownSeconds50>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::switch96, &ActorModelGroupParam::ownSwitch96>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::seconds54,
-                                                   &ActorModelGroupParam::ownSeconds54>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::seconds5c,
-                                                   &ActorModelGroupParam::ownSeconds5c>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::switch8c, &ActorModelGroupParam::ownSwitch8c>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::switch8d, &ActorModelGroupParam::ownSwitch8d>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::switch8e, &ActorModelGroupParam::ownSwitch8e>,
-                                 agl::utl::Inherit<&ActorModelGroupParam::seconds78,
-                                                   &ActorModelGroupParam::ownSeconds78>>
-InheritedValues(const ActorModelGroupParam*) { return {}; }
+using engine::component::DestructionBehaviorParam;
 
 /// A counted resource of the engine's (as GameBancParamResource): its parameter object at +0x150
 template <typename T>
@@ -221,7 +164,7 @@ struct ActorModelGpuHeapHolder {
 __attribute__((weak)) extern const ActorModelGpuHeapHolder* const s_pActorModelGpuHeapHolder;
 __attribute__((weak)) extern const void* const pActorModelBoneRecordVtable[];
 
-using ActorModelGroupParamResource = CountedParamResource<ActorModelGroupParam>;
+using ActorModelGroupParamResource = CountedParamResource<DestructionBehaviorParam>;
 using ActorModelNameResource = CountedParamResource<void>;
 
 /// The owner's model group made of its model resource (one model's bit from the file's dictionary by the name the
@@ -235,7 +178,7 @@ GUEST_REPLACE(actor_model_group_init) bool InitActorModelGroup(ActorModelGroupOw
 
 // The game's functions it calls
 GUEST_CALL(actor_model_group_param_name) const ActorModelNameResult* GetActorModelGroupName(const void* pParam);
-GUEST_CALL(actor_model_group_param_value) const s32* GetActorModelGroupValue(const ActorModelGroupParam* pParam);
+GUEST_CALL(actor_model_group_param_value) const s32* GetActorModelGroupValue(const DestructionBehaviorParam* pParam);
 GUEST_CALL(model_unit_bind_block) void BindModelUnitBlock(gsys::ModelUnit* pUnit, s32 kind, agl::UniformBlock* pBlock,
                                                           s32 unk);
 /// (the record, a handle of the resource it may take, the heap)

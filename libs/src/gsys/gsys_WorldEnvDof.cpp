@@ -5,8 +5,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId DofLensParamTypeId{};
-
 namespace {
 
 constexpr u32 LensSlot = 1;
@@ -75,17 +73,17 @@ bool WorldEnv::UpdateDofFocus(const WorldManager& manager, const WorldEnvOverrid
         return true;
     }
     if (manager.pLensParam == nullptr || manager.pLensParam->pParam == nullptr) return false;
-    const DofLensParam* pParam = manager.pLensParam->pParam;
+    const PrequelDofMgrParam* pParam = manager.pLensParam->pParam;
     const f32 blend = dofLensBlend;
     DofFocus::Lens& lens = dofFocus;
-    lens.fNumber = Lerp(dofKeptLens.fNumber, pParam->Inherited<&DofLensParam::fNumber>(), blend);
-    lens.distance = Lerp(dofKeptLens.distance, pParam->Inherited<&DofLensParam::distance>(), blend);
-    lens.level = Lerp(dofKeptLens.level, pParam->Inherited<&DofLensParam::level>(), blend);
+    lens.fNumber = Lerp(dofKeptLens.fNumber, pParam->DefaultF(), blend);
+    lens.distance = Lerp(dofKeptLens.distance, pParam->DefaultDist(), blend);
+    lens.level = Lerp(dofKeptLens.level, pParam->DefaultBlur(), blend);
     lens.minDistance = dofKeptLens.minDistance - blend * dofKeptLens.minDistance;
     lens.useNearest = 0;
     lens.nearOn = 0;
     lens.reserved17 = 0;
-    lens.useFarMax = pParam->Inherited<&DofLensParam::useFarMax>();
+    lens.useFarMax = pParam->IsEnableDofFarCancel();
     dofSlot = LensSlot;
     SetDofIndirect(false);
     return true;

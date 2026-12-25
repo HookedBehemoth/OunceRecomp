@@ -1,0 +1,10 @@
+/// A flower
+class game::foliage::ResFlower {
+    FlowerTexName  string
+    ShapeType      enum
+    FlowerWidth    f32
+    FlowerHeight   f32
+    RootOfsY       f32
+    RootOfsX       f32
+    IsWheatField   bool
+}

@@ -29,8 +29,7 @@ leaves', the default four- and eight-leaf lists', the flowers', the texture sets
 (`UpdateShootBranchParams`, `UpdateShootLeafParams`, `UpdateDefault4LeafParams`, `UpdateDefault8LeafParams`,
 `UpdateFlowerParams`, `UpdateTexSetParams`, `UpdateStoneParams`, `UpdateMossParams`, `UpdateTurfParams`), then the cut plants' kinds (`FoliageUnitKind` a shoot leaf, `FoliageShootKind` a flower). A texture's
 record is `PackFoliageTexRecord`, a leaf's two records `RegisterShootLeaf`. A turf is a texture set whose textures are
-a class of their own (`FoliageResTurf::TextureTypeId`). The parameter classes' type
-objects are the game's statics (`TypeId`, image aliases).
+a class of their own (`ResTurfTex`). The parameter classes are made from `libs/settings/Res*.settings`.
 
 [gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the scene's load (`FoliageScene::Load`: the eight
 placement files asked for, the records filled, the lie and impostor state lists made) and the blocks it makes: the unit records' task blocks
@@ -66,10 +65,9 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
   ([fluid](../../docs/graphics/fluid.md)).
 - All ids are limited to 0x11f. Shoot leaf ids are 0..202 (undergrowth), 203..263 (default 4 leaf), 264..276 (default 8
   leaf).
-- The six grid types are enabled by the stage's foliage parameters (`FoliageStageParam`, game::foliage::ResSceneParam,
+- The six grid types are enabled by the stage's foliage parameters (`ResFoliageScene`,
   the stage object's +0x150; not the stage's `GameBancParam`): bytes +0x8a..+0x90, each its own byte, else its
-  `$parent`'s (`GetIsEnableUndergrowth4` and the like, `GetParentOf`, which casts with the game's type static
-  `engine::pFoliageStageType`). foliage_scene_setup keeps them, and +0x8b (`GetIsEnableFrost`), as the foliage system's flag bits 5..11 (F+0x30).
+  `$parent`'s (`GetIsEnableUndergrowth4` and the like, `GetStageParentOf`). foliage_scene_setup keeps them, and +0x8b (`GetIsEnableFrost`), as the foliage system's flag bits 5..11 (F+0x30).
 - Placement files: one per stage, loaded once: `Foliage/Placement/<folder>/<banc>.<LowTree or Ornament>.flnt`.
 - The parameter lists (`VegetationManager::LoadResLists`) are the foliage pack's files of a folder and an ending; each
   is read from `Work/<name up to its extension>.gyml`, and its id is its place among the files whose resource is of the

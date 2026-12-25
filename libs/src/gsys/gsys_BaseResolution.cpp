@@ -186,10 +186,10 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
 
 void RestartResolution(RmScene& scene) {
     constexpr u32 kApplyScale = 1u << 3;
-    const LodParam& param = *scene.pLodParamResource->pParam;
+    const ModelLodParam& param = *scene.pLodParamResource->pParam;
     scene.lodDistanceOffset = s_pEnvPlayer->takesOtherLodOffset != 0
-                                  ? engine::FindOwner(param, &LodParam::ownOtherOffset, engine::pLodParamType).otherOffset
-                                  : engine::FindOwner(param, &LodParam::ownOffset, engine::pLodParamType).offset;
+                                  ? param.DynamicOffsetForNormal()
+                                  : param.DynamicOffsetForStaticDemo();
     scene.pResolution->ForgetLevel();
     scene.flagsE2c |= kApplyScale;
 }

@@ -11,8 +11,6 @@
 
 namespace game {
 
-const agl::utl::ParameterTypeId ActorModelParamTypeId{&engine::pActorModelParamType, engine::pActorModelParamTypeVtable};
-
 namespace {
 
 using nn::util::Float3;
@@ -24,22 +22,22 @@ constexpr f32 DefaultRate = 1.0f / 6.0f;
 
 /// The parameter object of the fade's resource (null: none, or not of the class), its count taken and given back as
 /// the game's handle does
-const ActorModelParam* TakeParam(const ActorModelFade& fade) {
+const ActiveCameraAlphaParam* TakeParam(const ActorModelFade& fade) {
     ActorModelParamResource* pResource = fade.pParamResource;
     if (pResource == nullptr || pResource->pParam == nullptr) return nullptr;
-    if (agl::utl::CastParameterObject(pResource->pParam, ActorModelParamTypeId) == nullptr) return nullptr;
+    if (agl::utl::CastParameterObject(pResource->pParam, ActiveCameraAlphaParam::GetType()) == nullptr) return nullptr;
     nn::os::AtomicRef<u32>(pResource->refCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-    const ActorModelParam* pParam = pResource->pParam;
+    const ActiveCameraAlphaParam* pParam = pResource->pParam;
     // (the engine's counted resources share the stage parameter resource's layout and release)
     gsys::ReleaseStageResource(reinterpret_cast<gsys::GameBancParamResource*>(pResource), gsys::s_pReleaseQueue);
     return pParam;
 }
 
-ActorModelParam::FadeMode GetFadeMode(const ActorModelParam* pParam) {
-    return pParam->Inherited<&ActorModelParam::fadeMode>();
+FadeMode GetFadeMode(const ActiveCameraAlphaParam* pParam) {
+    return static_cast<FadeMode>(pParam->AlphaControlType());
 }
-f32 GetFadeTarget(const ActorModelParam* pParam) {
-    return pParam->Inherited<&ActorModelParam::fadeTarget>();
+f32 GetFadeTarget(const ActiveCameraAlphaParam* pParam) {
+    return pParam->Alpha();
 }
 
 /// The rate toward a lower target: one over the parameter's frames
@@ -60,7 +58,7 @@ void ApplyAlpha(const ActorModelFade& fade) {
 }
 
 /// The shape of the parameter's list at an index: the parents' shapes first
-const ActorModelShape* FindShape(const ActorModelParam* pParam, s32 index) {
+const ActorModelShape* FindShape(const ActiveCameraAlphaParam* pParam, s32 index) {
     const ActorModelShapeList* pList = GetActorModelShapes(pParam);
     for (;;) {
         const ActorModelShapeList* pParent = pList->pParent;
@@ -88,7 +86,7 @@ void TakeFrameCopy(gsys::EnvAf8& list, ActorTransformBlock& block) {
 }
 
 /// Each block: the frame's copy, then its shape's transform under the actor's matrix
-void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const gsys::RmScene& scene) {
+void WriteBlocks(ActorModelFade& fade, const ActiveCameraAlphaParam* pParam, const gsys::RmScene& scene) {
     const ActorFadeOwner& owner = *fade.pOwner;
     const MatrixRowMajor4x3f matrix = {{
         {owner.rotation[0].x, owner.rotation[0].y, owner.rotation[0].z, owner.position.x},
@@ -122,7 +120,7 @@ void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const gsys
 
 /// The target mode: toward the parameter's target (1 while the fade does not fade, at a sixth a frame)
 void UpdateTarget(ActorModelFade& fade, f32 frameRate) {
-    const ActorModelParam* pParam = TakeParam(fade);
+    const ActiveCameraAlphaParam* pParam = TakeParam(fade);
     if (fade.pOwner->state != ActorState::Active) return;
     if (!nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades)) {
         const f32 step = frameRate * DefaultRate;
@@ -160,7 +158,7 @@ void UpdateTarget(ActorModelFade& fade, f32 frameRate) {
 /// The visibility mode: toward the blocks' largest coverage scaled into the parameter's target; the blocks written
 /// every eighth frame while the fade fades and something is shown
 void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
-    const ActorModelParam* pParam = TakeParam(fade);
+    const ActiveCameraAlphaParam* pParam = TakeParam(fade);
     if (fade.pOwner->state != ActorState::Active) {
         fade.frameCounter = 0;
         return;
@@ -212,17 +210,17 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
 }  // namespace
 
 void UpdateActorModelFade(ActorModelFade& fade, const f32& frameRate) {
-    const ActorModelParam* pParam = TakeParam(fade);
+    const ActiveCameraAlphaParam* pParam = TakeParam(fade);
     switch (GetFadeMode(pParam)) {
-    case ActorModelParam::FadeMode::Target:
+    case FadeMode::Target:
         UpdateTarget(fade, frameRate);
         ApplyAlpha(fade);
         fade.targetScale = 0.0f;
         return;
-    case ActorModelParam::FadeMode::Delegated:
+    case FadeMode::Delegated:
         UpdateActorModelFadeDelegated(fade);
         return;
-    case ActorModelParam::FadeMode::Visibility:
+    case FadeMode::Visibility:
         UpdateVisibility(fade, frameRate);
         ApplyAlpha(fade);
         return;

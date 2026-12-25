@@ -2,8 +2,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId DirectivityParamTypeId{};
-
 namespace {
 
 constexpr f32 AnglePerDegree = 11930465.0f;   // 2^32 / 360
@@ -15,29 +13,28 @@ u32 ToAngle(f32 degrees) {
 }  // namespace
 
 void Directivity::ReadBase(const DirectivityParam& param) {
-    using Param = DirectivityParam;
-    isUsingDecibelMode = param.Inherited<&Param::isUsingDecibelMode>();
+    isUsingDecibelMode = param.IsUsingDecibelMode();
 
-    const u32 inner = ToAngle(param.Inherited<&Param::innerConeAngle>());
-    const u32 outer = ToAngle(param.Inherited<&Param::outerConeAngle>());
+    const u32 inner = ToAngle(param.InnerConeAngle());
+    const u32 outer = ToAngle(param.OuterConeAngle());
     if (inner <= outer) {
         innerConeAngle = inner;
         outerConeAngle = outer;
     }
 
-    if ((param.Inherited<&Param::isUsingDecibelMode>() & 1) == 0) {
-        outerDirect = param.Inherited<&Param::outerDirect>();
-        outerRoom0 = param.Inherited<&Param::outerRoom0>();
-        outerRoom1 = param.Inherited<&Param::outerRoom1>();
+    if ((param.IsUsingDecibelMode() & 1) == 0) {
+        outerDirect = param.OuterDirect();
+        outerRoom0 = param.OuterRoom0();
+        outerRoom1 = param.OuterRoom1();
     } else {
-        outerDirect = param.Inherited<&Param::outerDirectDb>();
-        outerRoom0 = param.Inherited<&Param::outerRoom0Db>();
-        outerRoom1 = param.Inherited<&Param::outerRoom1Db>();
+        outerDirect = param.OuterDirect_dB();
+        outerRoom0 = param.OuterRoom0_dB();
+        outerRoom1 = param.OuterRoom1_dB();
     }
-    outerFilter0 = param.Inherited<&Param::outerFilter0>();
-    outerFilter1 = param.Inherited<&Param::outerFilter1>();
+    outerFilter0 = param.OuterFilter0();
+    outerFilter1 = param.OuterFilter1();
 
-    const f32 compression = param.Inherited<&Param::coneCompression>();
+    const f32 compression = param.ConeCompression();
     if (compression >= 0.0f && compression <= 1.0f) {
         coneCompression = compression;
         hasConeCompression = 1;

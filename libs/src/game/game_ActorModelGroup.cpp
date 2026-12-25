@@ -15,9 +15,6 @@
 
 namespace game {
 
-const agl::utl::ParameterTypeId ActorModelGroupParamTypeId{&engine::pActorModelGroupParamType,
-                                                           engine::pActorModelParamTypeVtable};
-
 namespace {
 
 constexpr f32 FramesPerSecond = 60.0f;
@@ -45,25 +42,24 @@ bool HasModelBit(const ActorModelFile* pFile, const ActorModelNameResource& name
 }
 
 /// The owner's values and flags from the parameter object
-void ReadParams(ActorModelGroupOwner& owner, const ActorModelGroupParam* pParam) {
-    using P = ActorModelGroupParam;
-    owner.frames5c = pParam->Inherited<&P::seconds50>() * FramesPerSecond;
-    owner.frames68 = pParam->Inherited<&P::seconds5c>() * FramesPerSecond;
-    owner.frames64 = pParam->Inherited<&P::seconds54>() * FramesPerSecond;
-    owner.frames70 = pParam->Inherited<&P::seconds78>() * FramesPerSecond;
+void ReadParams(ActorModelGroupOwner& owner, const DestructionBehaviorParam* pParam) {
+    owner.frames5c = pParam->DisplayTime() * FramesPerSecond;
+    owner.frames68 = pParam->FadeTime() * FramesPerSecond;
+    owner.frames64 = pParam->DisplayTimeAfterStable() * FramesPerSecond;
+    owner.frames70 = pParam->ShadowFadeTime() * FramesPerSecond;
     owner.frames58 = owner.frames5c;
-    owner.value6c = pParam->Inherited<&P::switch8d>() == 1 ? *GetActorModelGroupValue(pParam) : 0;
+    owner.value6c = pParam->IsDescend() == 1 ? *GetActorModelGroupValue(pParam) : 0;
     // (the switches' values shifted into the word: plain integers, the enum's masks folded)
     using F = ActorModelGroupFlag;
     constexpr u32 kSwitch8c = nn::util::ToUnderlying(F::Switch8c), kSwitch8d = nn::util::ToUnderlying(F::Switch8d);
     constexpr u32 kSwitch96 = nn::util::ToUnderlying(F::Switch96), kSwitch92 = nn::util::ToUnderlying(F::Switch92);
     constexpr u32 kSwitch8e = nn::util::ToUnderlying(F::Switch8eCleared);
     u32 flags = static_cast<u32>(owner.flags);
-    flags = (flags & ~kSwitch8c) | pParam->Inherited<&P::switch8c>();
-    flags = (flags & ~kSwitch8d) | (static_cast<u32>(pParam->Inherited<&P::switch8d>() & 1u) << 1);
-    flags = (flags & ~kSwitch96) | (static_cast<u32>(pParam->Inherited<&P::switch96>() & 1u) << 2);
-    flags = (flags & ~kSwitch92) | (static_cast<u32>(pParam->Inherited<&P::switch92>() & 1u) << 7);
-    flags = (flags & ~kSwitch8e) | (static_cast<u32>(pParam->Inherited<&P::switch8e>()) << 8);
+    flags = (flags & ~kSwitch8c) | pParam->IsAlphaFade();
+    flags = (flags & ~kSwitch8d) | (static_cast<u32>(pParam->IsDescend() & 1u) << 1);
+    flags = (flags & ~kSwitch96) | (static_cast<u32>(pParam->IsStartFadeWhenStable() & 1u) << 2);
+    flags = (flags & ~kSwitch92) | (static_cast<u32>(pParam->IsInfiniteLifetime() & 1u) << 7);
+    flags = (flags & ~kSwitch8e) | (static_cast<u32>(pParam->IsDisableDrawShadowDuringFade()) << 8);
     owner.flags = static_cast<F>(flags);
 }
 

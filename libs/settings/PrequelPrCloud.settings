@@ -1,0 +1,25 @@
+/// A layer of clouds
+class game::wm::PrequelPrCloud {
+    AppearInGround          bool
+    EnableLimitAltitude     bool
+    LimitAltitude_Max       f32
+    LimitAltitude_Min       f32
+    BaseTextureNo           s32
+    NoiseTextureNo          s32
+    BaseTextureNo_Blend     s32
+    NoiseTextureNo_Blend    s32
+    BaseTexScale_IsUseBase  bool
+    BaseTexScale            f32
+    BaseTexScaleMax         f32
+    BaseTexScaleMin         f32
+    BaseTexScaleSinSeedAdd  f32  // how fast the phase of the texture's scale goes
+    ScrollSpd               f32
+    NoiseAdd1               f32
+    NoiseAdd2               f32
+    NoiseAdd1_side          f32
+    NoiseAdd2_side          f32
+    WindVecAdd              f32
+    PosDensityChgRange      f32
+    PosDensityChgPower      f32
+    PosDensityChgSpeed      f32
+}

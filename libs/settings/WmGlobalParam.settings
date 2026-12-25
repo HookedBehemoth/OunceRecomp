@@ -1,0 +1,35 @@
+/// What the world manager has for all worlds
+class game::wm::WmGlobalParam : engine::actor::GameParameterBase {
+    OutAreaInTime                    f32
+    OutAreaOutTime                   f32
+    MoonRiseOffsetMin                s32         // after the sunset
+    MoonSetOffsetMin                 s32         // after the sunrise
+    LensFalreStartOffsetMin          s32         // after sunset begins
+    LensFalreEndOffsetMin            s32         // after its start
+    LensFalreFadeMin                 s32         // how long the fade is
+    SwitchSunAndMoonLerpMin          s32         // the twilight
+    SoftSwitchSunAndMoonLerpMin      s32
+    Rayleigh_baseHeigh               f32
+    Mie_baseHeight                   f32
+    Mie_scatteringCoeff              f32
+    Mie_symmetricalPropert           f32
+    BloomLayerColorNoUse             Unknown[]
+    BloomLayerColor                  Unknown[]
+    BloomComposeColor                Color
+    RainFullWetTime                  f32
+    FullDryTime                      f32
+    LerpType                         enum[0x82]  // how a value of the palettes is blended, by its index
+    DemoLerpType                     enum[0x68]  // the same of a demo's (ResDemoPalette)
+    MorningPrimeFishingTimeStart     TimeData
+    MorningPrimeFishingTimeEnd       TimeData
+    EveningPrimeFishingTimeStart     TimeData
+    EveningPrimeFishingTimeEnd       TimeData
+    LightningFlashProcessRate        Curve
+    LightningFlashEnvRate            Curve
+    LightningFlashImTransRemainTime  f32
+    IndoorWindMultiplier             f32
+    StarFadeInStartTime              f32         // in hours
+    StarFadeInDuration               f32         // how long they take to come out
+    StarFadeOutStartTime             f32         // in hours
+    StarFadeOutDuration              f32
+}

@@ -9,7 +9,7 @@
 namespace gsys {
 
 /// A fog record (0x74 bytes): the volume fog's five fog sets. The names are those of the fog parameters that fill it
-/// (the field visitors of WaterFogParam, then of the fog areas' VolumeFogAreaParam); a density is 7 - 8a of its colour's exponent a
+/// (the field visitors of WaterFogParam, then of the fog areas' VolumeFogCommonParam); a density is 7 - 8a of its colour's exponent a
 struct EnvFogRecord {
     u8 isEnabled = 0;                            // +0x0
     u8 unk01 = 0;                                // +0x1: always 1

@@ -152,7 +152,7 @@ f32 UpdateStepRate(EnvFluid& fluid, const RmModelScene& modelScene, f32 stepRate
 // The height map
 
 void SetHeightMap(EnvFluid& fluid, FluidBlock& block, const GameBancParam& stage, f32 height) {
-    const auto& param = *static_cast<const HeightMapParam*>(stage.Inherited<&GameBancParam::pHeightMapParam>());
+    const auto& param = *stage.HeightMapParam();
     u16 layerArgument;
     nn::util::CopyMemory(&layerArgument, fluid.heightMapLayer, sizeof(layerArgument));
     const s32 layer =
@@ -165,9 +165,9 @@ void SetHeightMap(EnvFluid& fluid, FluidBlock& block, const GameBancParam& stage
 
     fluid.layerHeight = -1.0f;
     fluid.layerDistance = -1.0f;
-    const ParamArray& layers = param.Inherited<&HeightMapParam::layers>();
-    if (layer >= 1 && layer <= layers.count) {
-        fluid.layerHeight = static_cast<const HeightMapLayer*>(layers.FindItem(layer - 1))->above;
+    const auto& layers = param.MultiLayeredMapHeight();
+    if (layer >= 1 && layer <= layers.ownCount) {
+        fluid.layerHeight = HeightMapLayer::Of(layers.At(layer - 1)).above;
         fluid.layerDistance = nn::util::math::fabs(fluid.layerHeight - height);
     }
 }

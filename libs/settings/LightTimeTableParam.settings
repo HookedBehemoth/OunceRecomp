@@ -1,0 +1,8 @@
+/// A light's brightness over the day
+class game::gfx::LightTimeTableParam {
+    Name       string
+    Hour       s32
+    Min        s32
+    Color      Color
+    Intensity  f32
+}

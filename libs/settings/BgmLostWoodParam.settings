@@ -1,0 +1,16 @@
+/// The music of the Lost Woods: it leads through the tunnels, a sound source in them the louder the nearer the way
+class game::sound::BgmLostWoodParam : BgmProcParam {
+    TunnelRadiusOffset            f32
+    TunnelOffsetArea              f32
+    TunnelOffsetTerminal          f32
+    TunnelTerminalVolume          f32
+    LeadSoundSourceDirectivity    DirectivityWithBackLobeParam
+    CurveVolume                   Curve
+    CurveVolumeDistanceThreshold  f32
+    GateVolumeDirect              f32
+    GateVolumeFilter1             f32
+    IsEnabledLeadSoundControl     bool
+    LeadSoundOffset               f32
+    LeadSoundOffsetMargin         f32
+    LeadSoundListenerDirectivity  DirectivityParam  // may be a DirectivityWithBackLobeParam
+}

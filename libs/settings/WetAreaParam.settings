@@ -1,0 +1,8 @@
+/// A box of a stage where it is wet
+class game::gfx::WetAreaParam {
+    Pos          Float3
+    Rot          Float3  // Euler angles
+    Scale        Float3
+    FadeOutDist  Float3
+    WetRatio     f32
+}

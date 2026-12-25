@@ -47,7 +47,7 @@ f32 CalcExposureRatio(const SceneShadingAnalyzer& exposure) {
 f32 CalcAutoExposureScale(const RmScene& scene) {
     const SceneShadingAnalyzerParam* pParam = scene.pShadingAnalyzer->pParamResource->pParam;
     const agl::utl::ParameterCurve& curve =
-        pParam->Inherited<&SceneShadingAnalyzerParam::charaLightAutoExposureCurve>();
+        pParam->CharaLightAutoExposureCurve();
     return CalcParameterCurve(curve, CalcExposureRatio(*scene.pShadingAnalyzer));
 }
 

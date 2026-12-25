@@ -41,11 +41,7 @@ __attribute__((weak)) extern const void* const pModelUnitBaseTypeVtable[];
 __attribute__((weak)) extern const void* pViewBlockOwnerType;
 __attribute__((weak)) extern const void* const pViewBlockOwnerTypeVtable[];
 __attribute__((weak)) extern const void* const pTeraDrawerUnitTypeVtable[];
-__attribute__((weak)) extern const void* pSceneShadingAnalyzerParamType;
 __attribute__((weak)) extern const void* pRenderBufferType;
-__attribute__((weak)) extern const void* pWaterSurfaceType;
-__attribute__((weak)) extern const void* pHeightMapParamType;
-__attribute__((weak)) extern const void* pWaterSurfaceParamType;
 __attribute__((weak)) extern const void* const pParamTypeVtable[];
 __attribute__((weak)) extern unsigned char pHolderVtable[];
 __attribute__((weak)) extern unsigned char pHolderBaseVtable[];
@@ -105,20 +101,13 @@ __attribute__((weak)) extern const unsigned char pUpRayQueryDefaults[];   // its
 __attribute__((weak)) extern void* const pNamedProcs;                  // the procs by name: +0x50 their list
 __attribute__((weak)) extern unsigned char* const pXLinkSlotBases[];   // the XLink slots by table: where they start
 __attribute__((weak)) extern const u64 pXLinkSlotStrides[];            // and their size
-__attribute__((weak)) extern const void* pFoliageStageType;
 __attribute__((weak)) extern unsigned char pDeviceDepthScale[];
 __attribute__((weak)) extern unsigned char pDeviceDepthOffset[];
 __attribute__((weak)) extern const void* pLayer3DType;
 __attribute__((weak)) extern const void* const pLayer3DTypeVtable[];
 __attribute__((weak)) extern const void* pPerspectiveType;
 __attribute__((weak)) extern const void* const pPerspectiveTypeVtable[];
-__attribute__((weak)) extern const void* pStageParamType;
-__attribute__((weak)) extern const void* const pStageParamTypeVtable[];
-__attribute__((weak)) extern const void* pActorModelParamType;
-__attribute__((weak)) extern const void* const pActorModelParamTypeVtable[];
 /// The type static of the actor appearance component's parameter object (its class not known; the vtable is the one above)
-__attribute__((weak)) extern const void* pActorAppearanceParamType;
-__attribute__((weak)) extern const void* pActorModelGroupParamType;
 __attribute__((weak)) extern const void* pActorModelResourceType;
 __attribute__((weak)) extern const void* const pActorModelResourceTypeVtable[];
 __attribute__((weak)) extern const void* pRenderSizeType;
@@ -126,7 +115,6 @@ __attribute__((weak)) extern const void* pBaseResolutionType;
 __attribute__((weak)) extern const void* pResolutionModesType;
 __attribute__((weak)) extern const void* pResolutionSetType;
 __attribute__((weak)) extern const void* pResolutionLevelType;
-__attribute__((weak)) extern const void* pLodParamType;
 __attribute__((weak)) extern const f32 pFirstLevelBorder[];
 __attribute__((weak)) extern const u8* const pCameraNameOwner;
 __attribute__((weak)) extern unsigned char pLightSelectCopy[];

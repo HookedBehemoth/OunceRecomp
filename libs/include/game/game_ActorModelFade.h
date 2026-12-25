@@ -7,40 +7,21 @@
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
+#include "settings/ActiveCameraAlphaParam.h"
 
 namespace game {
 
 struct ActorTransformBlock;
 
-extern const agl::utl::ParameterTypeId ActorModelParamTypeId;
+using game::component::ActiveCameraAlphaParam;
 
-/// An actor model's parameter object (its class not known): the fade's mode and target, each inherited from the
-/// `$parent` unless its own byte is set
-struct ActorModelParam : agl::utl::InheritedParameterObj<ActorModelParam> {
-    enum class FadeMode : s32 { Visibility = 0, Delegated = 1, Target = 2 };
-
-    u8 reserved28[0x88 - 0x28];
-    f32 fadeTarget;           // +0x88
-    FadeMode fadeMode;        // +0x8c
-    u8 reserved90[8];
-    u8 ownFadeMode;           // +0x98
-    u8 ownFadeTarget;         // +0x99
-};
-static_assert(NN_OFFSETOF(ActorModelParam, fadeTarget) == 0x88);
-static_assert(NN_OFFSETOF(ActorModelParam, fadeMode) == 0x8c);
-static_assert(NN_OFFSETOF(ActorModelParam, ownFadeMode) == 0x98);
-static_assert(NN_OFFSETOF(ActorModelParam, ownFadeTarget) == 0x99);
-/// ActorModelParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&ActorModelParamTypeId,
-                                 agl::utl::Inherit<&ActorModelParam::fadeMode, &ActorModelParam::ownFadeMode>,
-                                 agl::utl::Inherit<&ActorModelParam::fadeTarget, &ActorModelParam::ownFadeTarget>>
-InheritedValues(const ActorModelParam*) { return {}; }
+/// ActiveCameraAlphaParam::AlphaControlType: what the model's alpha goes to
+enum class FadeMode : s32 { Visibility = 0, Delegated = 1, Target = 2 };
 
 /// The counted resource of the parameter object (the engine's: as GameBancParamResource)
 struct ActorModelParamResource {
     u8 reserved000[0x150];
-    const ActorModelParam* pParam;   // +0x150
+    const ActiveCameraAlphaParam* pParam;   // +0x150
     u8 reserved158[0x164 - 0x158];
     u32 refCount;                    // +0x164
 };
@@ -91,7 +72,7 @@ struct ActorModelUnitA;
 struct ActorModelUnitB;
 struct ActorWalkList;
 struct ActorCalcComponent;
-struct ActorAppearance;
+struct ActorLocalShadow;
 struct ActorEventLink;
 struct ActorLinkedPartA;
 struct ActorLinkedPartB;
@@ -123,7 +104,7 @@ struct ActorFadeModelHolder {
     u8 reserved228[0x260 - 0x228];
     ActorFadeModel* pModel;                  // +0x260
     u8 reserved268[0x2d0 - 0x268];
-    ActorAppearance* pAppearance;            // +0x2d0
+    ActorLocalShadow* pLocalShadow;          // +0x2d0
     u8 reserved2d8[0x358 - 0x2d8];
     ActorPartList* pParts;                   // +0x358
     ActorLinkedPartB* pLinkedPartB;          // +0x360
@@ -145,7 +126,7 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWalkList) == 0x1d0);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pCalcComponent) == 0x1f8);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent220) == 0x220);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pModel) == 0x260);
-static_assert(NN_OFFSETOF(ActorFadeModelHolder, pAppearance) == 0x2d0);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pLocalShadow) == 0x2d0);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pParts) == 0x358);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pEventLink) == 0x3a8);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pProcWatch) == 0x3d0);
@@ -341,8 +322,8 @@ GUEST_REPLACE(actor_model_fade_update) void UpdateActorModelFade(ActorModelFade&
 
 // The game's functions it calls
 GUEST_CALL(actor_model_fade_update_delegated) void UpdateActorModelFadeDelegated(ActorModelFade& fade);
-GUEST_CALL(actor_model_param_fade_frames) const f32* GetActorModelFadeFrames(const ActorModelParam* pParam);
-GUEST_CALL(actor_model_param_shapes) const ActorModelShapeList* GetActorModelShapes(const ActorModelParam* pParam);
+GUEST_CALL(actor_model_param_fade_frames) const f32* GetActorModelFadeFrames(const ActiveCameraAlphaParam* pParam);
+GUEST_CALL(actor_model_param_shapes) const ActorModelShapeList* GetActorModelShapes(const ActiveCameraAlphaParam* pParam);
 GUEST_CALL(actor_model_shapes_count) s32 GetActorModelShapeCount(const ActorModelShapeList* pList);
 GUEST_CALL(actor_model_shape_kind) const s32* GetActorModelShapeKind(const ActorModelShape* pShape);
 GUEST_CALL(actor_model_shape_position) const nn::util::Float3* GetActorModelShapePosition(const ActorModelShape* pShape);

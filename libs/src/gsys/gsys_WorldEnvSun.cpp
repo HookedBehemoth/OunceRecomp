@@ -185,14 +185,14 @@ void MainLightState::Update(const Target& target, f32 frames, f32 turnFrames, bo
 /// When the sun and the moon are up
 void WorldEnv::UpdateDay() {
     if (pParamResource == nullptr || pParamResource->pParam == nullptr) return;
-    s32 sunrise = pParamResource->pParam->Inherited<&WorldParam::sunriseHour>() * 3600 +
-                  pParamResource->pParam->Inherited<&WorldParam::sunriseMinute>() * 60;
-    const s32 sunset = pParamResource->pParam->Inherited<&WorldParam::sunsetHour>() * 3600 +
-                       pParamResource->pParam->Inherited<&WorldParam::sunsetMinute>() * 60;
+    s32 sunrise = pParamResource->pParam->SunriseHoure() * 3600 +
+                  pParamResource->pParam->SunriseMin() * 60;
+    const s32 sunset = pParamResource->pParam->SunsetHoure() * 3600 +
+                       pParamResource->pParam->SunsetMin() * 60;
     if (sunrise == sunset) sunrise -= 1;
     sunTime = DayWindow::Between(sunrise, sunset);
-    const s32 moonrise = sunset + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::moonRiseMinutes>() * 60;
-    const s32 moonset = sunrise + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::moonSetMinutes>() * 60;
+    const s32 moonrise = sunset + WmParamSet::GetGlobalParam().MoonRiseOffsetMin() * 60;
+    const s32 moonset = sunrise + WmParamSet::GetGlobalParam().MoonSetOffsetMin() * 60;
     moonTime = DayWindow::Between(moonrise, moonset);
 }
 
@@ -253,7 +253,7 @@ WorldEnv::LightMotion WorldEnv::UpdateFixedDirection() {
 /// Around the sunrise and the sunset
 void WorldEnv::UpdateTwilight() {
     const s32 time = state.timeOfDay;
-    const s32 length = WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::twilightMinutes>();
+    const s32 length = WmParamSet::GetGlobalParam().SwitchSunAndMoonLerpMin();
     const s32 half = length / 2 * 60;
     const s32 sunset = sunTime.begin + sunTime.length;
     const s32 moonset = moonTime.begin + moonTime.length;
@@ -355,9 +355,9 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
         motion.isFixed = true;
         motion.jumps = true;
     } else {
-        const f32 limit = global.Inherited<&WmGlobalParam::lightningShadowCurve>()
+        const f32 limit = global.LightningFlashProcessRate()
                               .range;
-        const f32 least = global.Inherited<&WmGlobalParam::lightningFlashImTransRemainTime>();
+        const f32 least = global.LightningFlashImTransRemainTime();
         if (shadowFade >= 1.0f && limit - lightningTime >= least) motion.jumps = true;
     }
 
@@ -391,9 +391,9 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
 }
 
 void WorldEnv::UpdateSkyObject(const WorldEnvOverride& override) {
-    const s32 begin = sunTime.begin + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::skyObjectStartMinutes>() * 60;
+    const s32 begin = sunTime.begin + WmParamSet::GetGlobalParam().LensFalreStartOffsetMin() * 60;
     const s32 end = sunTime.begin + sunTime.length +
-                    WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::skyObjectFadeEndMinutes>() * 60;
+                    WmParamSet::GetGlobalParam().LensFalreEndOffsetMin() * 60;
     flags = flags & ~EnvWorldParamsFlag::ShowsSkyObject;
     if (!NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::HidesSkyObject) &&
         DayWindow::Between(begin, end).Contains(state.timeOfDay))

@@ -43,19 +43,6 @@ const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
     return &timer.cores[core < FrameTimer::CoreCount ? core : 0];
 }
 
-/// The parameters of the first of the chain that has its own number of steps
-s32 GetSubStep(const WaterSurfaceParam& first) {
-    const WaterSurfaceParam* pParam = &first;
-    while ((pParam->ownSubStep & 1) == 0 && pParam->hasParent != 0 && pParam->pParentLink != nullptr &&
-           pParam->pParentLink->generation == pParam->linkGeneration && pParam->pParentLink->pObject != nullptr) {
-        const void* pNext = agl::utl::ParameterObjHeader::Of(pParam->pParentLink->pObject)
-                                .Cast(engine::MakeTypeObject(engine::pWaterSurfaceType, engine::pParamTypeVtable));
-        if (pNext == nullptr) break;
-        pParam = static_cast<const WaterSurfaceParam*>(pNext);
-    }
-    return pParam->subStep;
-}
-
 void BindImage(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::TextureImage& image, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
     agl::BindImage(image, holder, program.pImageLocations[slot < program.imageCount ? slot : 0u].location, 0);
@@ -106,7 +93,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
 
     const auto& timer = *gsys::s_pFrameTimer;
     const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
-    const s32 subStep = GetSubStep(*pSettings->pParam);
+    const s32 subStep = pSettings->pParam->SubStep();
     // PATCH: stretch steps out over multiple 1-6 frames
     const f32 dt = pTime != nullptr ? pTime->step : timer.step;
     const s32 steps = static_cast<s32>(engine::WholeFrames(this, static_cast<f32>(subStep) * dt));

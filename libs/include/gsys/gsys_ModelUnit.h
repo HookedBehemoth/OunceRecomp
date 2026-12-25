@@ -17,6 +17,10 @@
 #include "sead/sead_Heap.h"
 #include "nn/util/util_EnumFlags.h"
 
+namespace game::gfx {
+struct ModelLodParam;
+}  // namespace game::gfx
+
 namespace nn::g3d {
 class SkeletonObj;
 }
@@ -1804,10 +1808,10 @@ namespace LodViewRecordFlag {
 constexpr u8 KeepLod = 1u << 0;
 }  // namespace LodViewRecordFlag
 
-/// The scene's parameter objects ([S+0xd50]); the LOD choice reads the ModelLodParam node.
+/// The scene's parameter objects ([S+0xd50]); the LOD choice reads the ModelLodParam.
 struct LodSceneParams {
     u8 reserved000[0x150] = {};                                // +0x000
-    const agl::utl::ParameterNode* pModelLodParam = nullptr;  // +0x150: StaticOffset, FovyScale, MaxLevelDistScale
+    const game::gfx::ModelLodParam* pModelLodParam = nullptr;  // +0x150
 };
 static_assert(NN_OFFSETOF(LodSceneParams, pModelLodParam) == 0x150);
 
@@ -1989,8 +1993,6 @@ inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& qu
 }
 
 __attribute__((weak)) extern const u8 s_OwnerlessDistanceRule;
-__attribute__((weak)) extern const agl::utl::ParameterTypeId s_LodParamType;
-__attribute__((weak)) extern const agl::utl::ParameterCastFn s_LodParamCast;
 
 /// A texture of the scene's pool, or a member of one's set
 struct SceneTexture {

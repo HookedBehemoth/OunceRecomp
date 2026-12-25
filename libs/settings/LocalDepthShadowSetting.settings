@@ -1,0 +1,6 @@
+/// How local depth shadows are filtered
+class game::gfx::LocalDepthShadowSetting {
+    ResolustionMaginify  f32
+    PcfType              u32
+    BlurWidth            f32
+}

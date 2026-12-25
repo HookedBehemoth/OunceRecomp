@@ -6,8 +6,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId CloudLayerParamTypeId{};
-
 namespace {
 
 constexpr f32 kTwoPi = 6.2831855f;
@@ -43,7 +41,7 @@ void CloudScroll::Update(const CloudWind& frameWind) {
         layer.direction = frameWind.direction;
         layer.scrollSpeed = scrollSpeed;
         layer.phaseSpeed = phaseSpeed;
-        const f32 phase = layer.phase + layer.pOwner->pParam->Inherited<&CloudLayerParam::phaseSpeed>() * (frameWind.frames * phaseSpeed);
+        const f32 phase = layer.phase + layer.pOwner->pParam->BaseTexScaleSinSeedAdd() * (frameWind.frames * phaseSpeed);
         layer.phase = phase - kTwoPi * nn::util::math::floor(phase * kInverseTwoPi);
     }
 }

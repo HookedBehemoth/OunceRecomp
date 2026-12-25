@@ -9,13 +9,18 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/ResDemoPalette.h"
+
+namespace game::wm {
+struct WorldParam;
+}  // namespace game::wm
 
 namespace gsys {
 
 template <typename T>
 struct ParamResource;
 struct RmScene;
-struct WorldParam;
+using game::wm::WorldParam;
 
 /// The indices of the scene's values (one numbering for the values, flags, colors and vectors). The names are the
 /// game's: ResEnvPalette's fields, from 0x1a its fogs', from 0x5b the weather setting's.
@@ -309,419 +314,7 @@ void DestroyEnvValueSource(EnvValueSource* pSource);
 /// The frame of the settings in use and of the scene's own (f_808a45b0, f_834378d0)
 void UpdateEnvValueSources(SceneEnvValues& values, const EnvPaletteRequest& request);
 
-extern const agl::utl::ParameterTypeId EnvSettingsParamTypeId;
-
-/// The override settings' parameters (the game's ResDemoPalette). isXX: whether the settings have a group of values.
-struct EnvSettingsParam : agl::utl::InheritedParameterObj<EnvSettingsParam> {
-    u8 reserved028[0x10] = {};
-    nn::util::Float4 addSpecLightColor{};   // +0x038
-    nn::util::Float3 addSpecLightDir{};   // +0x048
-    f32 addSpecLightIntensity = 0.0f;   // +0x054
-    f32 bakeLightCharaMulColorScale = 0.0f;   // +0x058
-    f32 bakeLightCharaMulColorTemp = 0.0f;   // +0x05c
-    f32 bakeLightCharaMulColorTint = 0.0f;   // +0x060
-    f32 bloomClampedLuminanceOffset = 0.0f;   // +0x064
-    f32 bloomIntensityScale = 0.0f;   // +0x068
-    f32 bloomThresholdOffset = 0.0f;   // +0x06c
-    f32 charaLightAzimuth = 0.0f;   // +0x070
-    nn::util::Float4 charaLightColor{};   // +0x074
-    f32 charaLightDampWidth = 0.0f;   // +0x084
-    f32 charaLightElevation = 0.0f;   // +0x088
-    f32 charaLightIntensity = 0.0f;   // +0x08c
-    f32 charaLightSubAzimuth = 0.0f;   // +0x090
-    nn::util::Float4 charaLightSubColor{};   // +0x094
-    f32 charaLightSubElevation = 0.0f;   // +0x0a4
-    f32 charaLightSubIntensity = 0.0f;   // +0x0a8
-    nn::util::Float3 demoLeavesShadowViewAt{};   // +0x0ac
-    nn::util::Float3 demoLeavesShadowViewPos{};   // +0x0b8
-    f32 directSunAzimuth = 0.0f;   // +0x0c4
-    f32 directSunElevation = 0.0f;   // +0x0c8
-    f32 directSunElevationClamp = 0.0f;   // +0x0cc
-    f32 exposureCompensation = 0.0f;   // +0x0d0
-    f32 fogDensity = 0.0f;   // +0x0d4
-    f32 fogFar = 0.0f;   // +0x0d8
-    f32 fogNear = 0.0f;   // +0x0dc
-    f32 ldShadowAOAffectRatioToSubChara = 0.0f;   // +0x0e0
-    f32 ldShadowFadeEndDist = 0.0f;   // +0x0e4
-    f32 ldShadowFadeStartDist = 0.0f;   // +0x0e8
-    f32 ldShadowPolyOffsetOffset = 0.0f;   // +0x0ec
-    f32 ldShadowPolyOffsetScale = 0.0f;   // +0x0f0
-    f32 localDepthShadowAoModeRate = 0.0f;   // +0x0f4
-    f32 localDepthShadowBlurWidth = 0.0f;   // +0x0f8
-    f32 localDepthShadowDensity = 0.0f;   // +0x0fc
-    nn::util::Float3 localDepthShadowDir{};   // +0x100
-    u8 reserved10c[0x4] = {};
-    f32 naviLightIntensity = 0.0f;   // +0x110
-    f32 noseShadowDeformRatio = 0.0f;   // +0x114
-    nn::util::Float4 paraFilterColor{};   // +0x118
-    u8 reserved128[0x10] = {};
-    f32 vfDensityScale1 = 0.0f;   // +0x138
-    f32 vfDensityScale2 = 0.0f;   // +0x13c
-    f32 vfDynamicLightScale = 0.0f;   // +0x140
-    f32 vfFarDensity1 = 0.0f;   // +0x144
-    f32 vfFarDensity2 = 0.0f;   // +0x148
-    f32 vfFarFadeEnd1 = 0.0f;   // +0x14c
-    f32 vfFarFadeEnd2 = 0.0f;   // +0x150
-    f32 vfFarFadeStart1 = 0.0f;   // +0x154
-    f32 vfFarFadeStart2 = 0.0f;   // +0x158
-    f32 vfMainLightScale = 0.0f;   // +0x15c
-    f32 vfNearDensity1 = 0.0f;   // +0x160
-    f32 vfNearDensity2 = 0.0f;   // +0x164
-    f32 vfNearFadeEnd1 = 0.0f;   // +0x168
-    f32 vfNearFadeEnd2 = 0.0f;   // +0x16c
-    f32 vfNearFadeStart1 = 0.0f;   // +0x170
-    f32 vfNearFadeStart2 = 0.0f;   // +0x174
-    f32 vfProbeBakeLightScale = 0.0f;   // +0x178
-    f32 vfProbeBounceLightScale = 0.0f;   // +0x17c
-    f32 vfProbeSkyLightScale = 0.0f;   // +0x180
-    u8 reserved184[0x4] = {};
-    f32 vignettingBlur = 0.0f;   // +0x188
-    nn::util::Float4 vignettingColor{};   // +0x18c
-    f32 vignettingGradationRange = 0.0f;   // +0x19c
-    f32 vignettingRange = 0.0f;   // +0x1a0
-    u8 reserved1a4[0x1c] = {};
-    u8 isDemoLeavesShadowOverWrite = 0;   // +0x1c0
-    u8 isDirectSunAzimuth = 0;   // +0x1c1
-    u8 isDirectSunElevation = 0;   // +0x1c2
-    u8 isDirectSunElevationClamp = 0;   // +0x1c3
-    u8 reserved1c4[0x1] = {};
-    u8 isEnableCharaLight = 0;   // +0x1c5
-    u8 isEnableCharaLightMask = 0;   // +0x1c6
-    u8 isEnableCharaLightSpecular = 0;   // +0x1c7
-    u8 isEnableCharaLightSub = 0;   // +0x1c8
-    u8 isEnableCharaLightSubSpecular = 0;   // +0x1c9
-    u8 isEnableOverwriteVignetting = 0;   // +0x1ca
-    u8 isEnableParaFilter = 0;   // +0x1cb
-    u8 isEnableSsaoMacroMode = 0;   // +0x1cc
-    u8 isEnableVignettingBlur = 0;   // +0x1cd
-    u8 isEnableVignettingColor = 0;   // +0x1ce
-    u8 isFog = 0;   // +0x1cf
-    u8 isFogFar = 0;   // +0x1d0
-    u8 isFogNear = 0;   // +0x1d1
-    u8 isLocalDepthShadow = 0;   // +0x1d2
-    u8 isLocalDepthShadowDir = 0;   // +0x1d3
-    u8 isOverLDShadowFadeDist = 0;   // +0x1d4
-    u8 isOverLDShadowPolygonOffset = 0;   // +0x1d5
-    u8 isOverwriteAddSpecLight = 0;   // +0x1d6
-    u8 isOverwriteAddSpecLightColor = 0;   // +0x1d7
-    u8 isOverwriteAddSpecLightDir = 0;   // +0x1d8
-    u8 isOverwriteAddSpecLightIntens = 0;   // +0x1d9
-    u8 isOverwriteBakeLight = 0;   // +0x1da
-    u8 isOverWriteBloom = 0;   // +0x1db
-    u8 isOverwriteCharaLight = 0;   // +0x1dc
-    u8 isOverwriteCharaLightSub = 0;   // +0x1dd
-    u8 isOverwriteLocalDepthShadowAO = 0;   // +0x1de
-    u8 isOverWriteNaviLight = 0;   // +0x1df
-    u8 isOverwriteVolumeFog = 0;   // +0x1e0
-    u8 reserved1e1[0x2] = {};
-    u8 vfIsOverwriteDistanceDensity1 = 0;   // +0x1e3
-    u8 vfIsOverwriteDistanceDensity2 = 0;   // +0x1e4
-    u8 vfIsOverwriteLightScale = 0;   // +0x1e5
-    u8 ownIsDirectSunAzimuth = 0;   // +0x1e6
-    u8 ownDirectSunAzimuth = 0;   // +0x1e7
-    u8 ownIsDirectSunElevation = 0;   // +0x1e8
-    u8 ownDirectSunElevation = 0;   // +0x1e9
-    u8 ownIsDirectSunElevationClamp = 0;   // +0x1ea
-    u8 ownDirectSunElevationClamp = 0;   // +0x1eb
-    u8 reserved1ec[0x2] = {};
-    u8 ownIsFog = 0;   // +0x1ee
-    u8 ownFogDensity = 0;   // +0x1ef
-    u8 ownIsFogNear = 0;   // +0x1f0
-    u8 ownFogNear = 0;   // +0x1f1
-    u8 ownIsFogFar = 0;   // +0x1f2
-    u8 ownFogFar = 0;   // +0x1f3
-    u8 reserved1f4[0x2] = {};
-    u8 ownIsOverwriteVolumeFog = 0;   // +0x1f6
-    u8 ownVFIsOverwriteLightScale = 0;   // +0x1f7
-    u8 ownVFMainLightScale = 0;   // +0x1f8
-    u8 ownVFProbeBakeLightScale = 0;   // +0x1f9
-    u8 ownVFProbeSkyLightScale = 0;   // +0x1fa
-    u8 ownVFProbeBounceLightScale = 0;   // +0x1fb
-    u8 ownVFDynamicLightScale = 0;   // +0x1fc
-    u8 ownVFDensityScale1 = 0;   // +0x1fd
-    u8 ownVFIsOverwriteDistanceDensity1 = 0;   // +0x1fe
-    u8 ownVFNearDensity1 = 0;   // +0x1ff
-    u8 ownVFNearFadeStart1 = 0;   // +0x200
-    u8 ownVFNearFadeEnd1 = 0;   // +0x201
-    u8 ownVFFarDensity1 = 0;   // +0x202
-    u8 ownVFFarFadeStart1 = 0;   // +0x203
-    u8 ownVFFarFadeEnd1 = 0;   // +0x204
-    u8 ownVFDensityScale2 = 0;   // +0x205
-    u8 ownVFIsOverwriteDistanceDensity2 = 0;   // +0x206
-    u8 ownVFNearDensity2 = 0;   // +0x207
-    u8 ownVFNearFadeStart2 = 0;   // +0x208
-    u8 ownVFNearFadeEnd2 = 0;   // +0x209
-    u8 ownVFFarDensity2 = 0;   // +0x20a
-    u8 ownVFFarFadeStart2 = 0;   // +0x20b
-    u8 ownVFFarFadeEnd2 = 0;   // +0x20c
-    u8 ownExposureCompensation = 0;   // +0x20d
-    u8 ownIsEnableCharaLight = 0;   // +0x20e
-    u8 ownIsEnableCharaLightMask = 0;   // +0x20f
-    u8 ownIsOverwriteCharaLight = 0;   // +0x210
-    u8 ownCharaLightIntensity = 0;   // +0x211
-    u8 ownCharaLightColor = 0;   // +0x212
-    u8 ownCharaLightAzimuth = 0;   // +0x213
-    u8 ownCharaLightElevation = 0;   // +0x214
-    u8 ownCharaLightDampWidth = 0;   // +0x215
-    u8 ownIsEnableCharaLightSpecular = 0;   // +0x216
-    u8 ownIsEnableCharaLightSub = 0;   // +0x217
-    u8 ownIsOverwriteCharaLightSub = 0;   // +0x218
-    u8 ownCharaLightSubIntensity = 0;   // +0x219
-    u8 ownCharaLightSubColor = 0;   // +0x21a
-    u8 ownCharaLightSubAzimuth = 0;   // +0x21b
-    u8 ownCharaLightSubElevation = 0;   // +0x21c
-    u8 ownIsEnableCharaLightSubSpecular = 0;   // +0x21d
-    u8 ownIsOverwriteAddSpecLight = 0;   // +0x21e
-    u8 ownIsOverwriteAddSpecLightIntens = 0;   // +0x21f
-    u8 ownAddSpecLightIntensity = 0;   // +0x220
-    u8 ownIsOverwriteAddSpecLightDir = 0;   // +0x221
-    u8 ownAddSpecLightDir = 0;   // +0x222
-    u8 ownIsOverwriteAddSpecLightColor = 0;   // +0x223
-    u8 ownAddSpecLightColor = 0;   // +0x224
-    u8 ownIsOverwriteBakeLight = 0;   // +0x225
-    u8 ownBakeLightCharaMulColorTemp = 0;   // +0x226
-    u8 ownBakeLightCharaMulColorTint = 0;   // +0x227
-    u8 ownBakeLightCharaMulColorScale = 0;   // +0x228
-    u8 ownIsLocalDepthShadow = 0;   // +0x229
-    u8 reserved22a[0x1] = {};
-    u8 ownLocalDepthShadowBlurWidth = 0;   // +0x22b
-    u8 ownLocalDepthShadowDensity = 0;   // +0x22c
-    u8 ownIsLocalDepthShadowDir = 0;   // +0x22d
-    u8 ownLocalDepthShadowDir = 0;   // +0x22e
-    u8 ownIsOverwriteLocalDepthShadowAO = 0;   // +0x22f
-    u8 ownLocalDepthShadowAoModeRate = 0;   // +0x230
-    u8 ownIsOverLDShadowPolygonOffset = 0;   // +0x231
-    u8 ownLDShadowPolyOffsetScale = 0;   // +0x232
-    u8 ownLDShadowPolyOffsetOffset = 0;   // +0x233
-    u8 ownIsOverLDShadowFadeDist = 0;   // +0x234
-    u8 ownLDShadowFadeStartDist = 0;   // +0x235
-    u8 ownLDShadowFadeEndDist = 0;   // +0x236
-    u8 ownLDShadowAOAffectRatioToSubChara = 0;   // +0x237
-    u8 ownNoseShadowDeformRatio = 0;   // +0x238
-    u8 ownIsDemoLeavesShadowOverWrite = 0;   // +0x239
-    u8 ownDemoLeavesShadowViewPos = 0;   // +0x23a
-    u8 ownDemoLeavesShadowViewAt = 0;   // +0x23b
-    u8 ownIsEnableOverwriteVignetting = 0;   // +0x23c
-    u8 ownIsEnableVignettingBlur = 0;   // +0x23d
-    u8 ownIsEnableVignettingColor = 0;   // +0x23e
-    u8 reserved23f[0x1] = {};
-    u8 ownVignettingRange = 0;   // +0x240
-    u8 ownVignettingGradationRange = 0;   // +0x241
-    u8 reserved242[0x2] = {};
-    u8 ownVignettingBlur = 0;   // +0x244
-    u8 ownVignettingColor = 0;   // +0x245
-    u8 reserved246[0x2] = {};
-    u8 ownIsOverWriteNaviLight = 0;   // +0x248
-    u8 ownNaviLightIntensity = 0;   // +0x249
-    u8 ownIsOverWriteBloom = 0;   // +0x24a
-    u8 ownBloomThresholdOffset = 0;   // +0x24b
-    u8 ownBloomIntensityScale = 0;   // +0x24c
-    u8 ownBloomClampedLuminanceOffset = 0;   // +0x24d
-    u8 ownIsEnableParaFilter = 0;   // +0x24e
-    u8 reserved24f[0x2] = {};
-    u8 ownParaFilterColor = 0;   // +0x251
-    u8 ownIsEnableSsaoMacroMode = 0;   // +0x252
-    u8 reserved253[0x5] = {};
-};
-static_assert(NN_OFFSETOF(EnvSettingsParam, addSpecLightColor) == 0x38);
-static_assert(NN_OFFSETOF(EnvSettingsParam, localDepthShadowDir) == 0x100);
-static_assert(NN_OFFSETOF(EnvSettingsParam, vignettingColor) == 0x18c);
-static_assert(NN_OFFSETOF(EnvSettingsParam, isDemoLeavesShadowOverWrite) == 0x1c0);
-static_assert(NN_OFFSETOF(EnvSettingsParam, vfIsOverwriteLightScale) == 0x1e5);
-static_assert(NN_OFFSETOF(EnvSettingsParam, ownIsDirectSunAzimuth) == 0x1e6);
-static_assert(NN_OFFSETOF(EnvSettingsParam, ownIsEnableSsaoMacroMode) == 0x252);
-/// EnvSettingsParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&EnvSettingsParamTypeId,
-                                 agl::utl::Inherit<&EnvSettingsParam::isDirectSunAzimuth,
-                                                   &EnvSettingsParam::ownIsDirectSunAzimuth>,
-                                 agl::utl::Inherit<&EnvSettingsParam::directSunAzimuth,
-                                                   &EnvSettingsParam::ownDirectSunAzimuth>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isDirectSunElevation,
-                                                   &EnvSettingsParam::ownIsDirectSunElevation>,
-                                 agl::utl::Inherit<&EnvSettingsParam::directSunElevation,
-                                                   &EnvSettingsParam::ownDirectSunElevation>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isDirectSunElevationClamp,
-                                                   &EnvSettingsParam::ownIsDirectSunElevationClamp>,
-                                 agl::utl::Inherit<&EnvSettingsParam::directSunElevationClamp,
-                                                   &EnvSettingsParam::ownDirectSunElevationClamp>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isFog, &EnvSettingsParam::ownIsFog>,
-                                 agl::utl::Inherit<&EnvSettingsParam::fogDensity, &EnvSettingsParam::ownFogDensity>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isFogNear, &EnvSettingsParam::ownIsFogNear>,
-                                 agl::utl::Inherit<&EnvSettingsParam::fogNear, &EnvSettingsParam::ownFogNear>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isFogFar, &EnvSettingsParam::ownIsFogFar>,
-                                 agl::utl::Inherit<&EnvSettingsParam::fogFar, &EnvSettingsParam::ownFogFar>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteVolumeFog,
-                                                   &EnvSettingsParam::ownIsOverwriteVolumeFog>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfIsOverwriteLightScale,
-                                                   &EnvSettingsParam::ownVFIsOverwriteLightScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfMainLightScale,
-                                                   &EnvSettingsParam::ownVFMainLightScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfProbeBakeLightScale,
-                                                   &EnvSettingsParam::ownVFProbeBakeLightScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfProbeSkyLightScale,
-                                                   &EnvSettingsParam::ownVFProbeSkyLightScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfProbeBounceLightScale,
-                                                   &EnvSettingsParam::ownVFProbeBounceLightScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfDynamicLightScale,
-                                                   &EnvSettingsParam::ownVFDynamicLightScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfDensityScale1,
-                                                   &EnvSettingsParam::ownVFDensityScale1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfIsOverwriteDistanceDensity1,
-                                                   &EnvSettingsParam::ownVFIsOverwriteDistanceDensity1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfNearDensity1,
-                                                   &EnvSettingsParam::ownVFNearDensity1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfNearFadeStart1,
-                                                   &EnvSettingsParam::ownVFNearFadeStart1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfNearFadeEnd1,
-                                                   &EnvSettingsParam::ownVFNearFadeEnd1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfFarDensity1,
-                                                   &EnvSettingsParam::ownVFFarDensity1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfFarFadeStart1,
-                                                   &EnvSettingsParam::ownVFFarFadeStart1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfFarFadeEnd1,
-                                                   &EnvSettingsParam::ownVFFarFadeEnd1>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfDensityScale2,
-                                                   &EnvSettingsParam::ownVFDensityScale2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfIsOverwriteDistanceDensity2,
-                                                   &EnvSettingsParam::ownVFIsOverwriteDistanceDensity2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfNearDensity2,
-                                                   &EnvSettingsParam::ownVFNearDensity2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfNearFadeStart2,
-                                                   &EnvSettingsParam::ownVFNearFadeStart2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfNearFadeEnd2,
-                                                   &EnvSettingsParam::ownVFNearFadeEnd2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfFarDensity2,
-                                                   &EnvSettingsParam::ownVFFarDensity2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfFarFadeStart2,
-                                                   &EnvSettingsParam::ownVFFarFadeStart2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vfFarFadeEnd2,
-                                                   &EnvSettingsParam::ownVFFarFadeEnd2>,
-                                 agl::utl::Inherit<&EnvSettingsParam::exposureCompensation,
-                                                   &EnvSettingsParam::ownExposureCompensation>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableCharaLight,
-                                                   &EnvSettingsParam::ownIsEnableCharaLight>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableCharaLightMask,
-                                                   &EnvSettingsParam::ownIsEnableCharaLightMask>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteCharaLight,
-                                                   &EnvSettingsParam::ownIsOverwriteCharaLight>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightIntensity,
-                                                   &EnvSettingsParam::ownCharaLightIntensity>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightColor,
-                                                   &EnvSettingsParam::ownCharaLightColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightAzimuth,
-                                                   &EnvSettingsParam::ownCharaLightAzimuth>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightElevation,
-                                                   &EnvSettingsParam::ownCharaLightElevation>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightDampWidth,
-                                                   &EnvSettingsParam::ownCharaLightDampWidth>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableCharaLightSpecular,
-                                                   &EnvSettingsParam::ownIsEnableCharaLightSpecular>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableCharaLightSub,
-                                                   &EnvSettingsParam::ownIsEnableCharaLightSub>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteCharaLightSub,
-                                                   &EnvSettingsParam::ownIsOverwriteCharaLightSub>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightSubIntensity,
-                                                   &EnvSettingsParam::ownCharaLightSubIntensity>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightSubColor,
-                                                   &EnvSettingsParam::ownCharaLightSubColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightSubAzimuth,
-                                                   &EnvSettingsParam::ownCharaLightSubAzimuth>,
-                                 agl::utl::Inherit<&EnvSettingsParam::charaLightSubElevation,
-                                                   &EnvSettingsParam::ownCharaLightSubElevation>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableCharaLightSubSpecular,
-                                                   &EnvSettingsParam::ownIsEnableCharaLightSubSpecular>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteAddSpecLight,
-                                                   &EnvSettingsParam::ownIsOverwriteAddSpecLight>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteAddSpecLightIntens,
-                                                   &EnvSettingsParam::ownIsOverwriteAddSpecLightIntens>,
-                                 agl::utl::Inherit<&EnvSettingsParam::addSpecLightIntensity,
-                                                   &EnvSettingsParam::ownAddSpecLightIntensity>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteAddSpecLightDir,
-                                                   &EnvSettingsParam::ownIsOverwriteAddSpecLightDir>,
-                                 agl::utl::Inherit<&EnvSettingsParam::addSpecLightDir,
-                                                   &EnvSettingsParam::ownAddSpecLightDir>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteAddSpecLightColor,
-                                                   &EnvSettingsParam::ownIsOverwriteAddSpecLightColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::addSpecLightColor,
-                                                   &EnvSettingsParam::ownAddSpecLightColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteBakeLight,
-                                                   &EnvSettingsParam::ownIsOverwriteBakeLight>,
-                                 agl::utl::Inherit<&EnvSettingsParam::bakeLightCharaMulColorTemp,
-                                                   &EnvSettingsParam::ownBakeLightCharaMulColorTemp>,
-                                 agl::utl::Inherit<&EnvSettingsParam::bakeLightCharaMulColorTint,
-                                                   &EnvSettingsParam::ownBakeLightCharaMulColorTint>,
-                                 agl::utl::Inherit<&EnvSettingsParam::bakeLightCharaMulColorScale,
-                                                   &EnvSettingsParam::ownBakeLightCharaMulColorScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isLocalDepthShadow,
-                                                   &EnvSettingsParam::ownIsLocalDepthShadow>,
-                                 agl::utl::Inherit<&EnvSettingsParam::localDepthShadowBlurWidth,
-                                                   &EnvSettingsParam::ownLocalDepthShadowBlurWidth>,
-                                 agl::utl::Inherit<&EnvSettingsParam::localDepthShadowDensity,
-                                                   &EnvSettingsParam::ownLocalDepthShadowDensity>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isLocalDepthShadowDir,
-                                                   &EnvSettingsParam::ownIsLocalDepthShadowDir>,
-                                 agl::utl::Inherit<&EnvSettingsParam::localDepthShadowDir,
-                                                   &EnvSettingsParam::ownLocalDepthShadowDir>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverwriteLocalDepthShadowAO,
-                                                   &EnvSettingsParam::ownIsOverwriteLocalDepthShadowAO>,
-                                 agl::utl::Inherit<&EnvSettingsParam::localDepthShadowAoModeRate,
-                                                   &EnvSettingsParam::ownLocalDepthShadowAoModeRate>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverLDShadowPolygonOffset,
-                                                   &EnvSettingsParam::ownIsOverLDShadowPolygonOffset>,
-                                 agl::utl::Inherit<&EnvSettingsParam::ldShadowPolyOffsetScale,
-                                                   &EnvSettingsParam::ownLDShadowPolyOffsetScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::ldShadowPolyOffsetOffset,
-                                                   &EnvSettingsParam::ownLDShadowPolyOffsetOffset>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverLDShadowFadeDist,
-                                                   &EnvSettingsParam::ownIsOverLDShadowFadeDist>,
-                                 agl::utl::Inherit<&EnvSettingsParam::ldShadowFadeStartDist,
-                                                   &EnvSettingsParam::ownLDShadowFadeStartDist>,
-                                 agl::utl::Inherit<&EnvSettingsParam::ldShadowFadeEndDist,
-                                                   &EnvSettingsParam::ownLDShadowFadeEndDist>,
-                                 agl::utl::Inherit<&EnvSettingsParam::ldShadowAOAffectRatioToSubChara,
-                                                   &EnvSettingsParam::ownLDShadowAOAffectRatioToSubChara>,
-                                 agl::utl::Inherit<&EnvSettingsParam::noseShadowDeformRatio,
-                                                   &EnvSettingsParam::ownNoseShadowDeformRatio>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isDemoLeavesShadowOverWrite,
-                                                   &EnvSettingsParam::ownIsDemoLeavesShadowOverWrite>,
-                                 agl::utl::Inherit<&EnvSettingsParam::demoLeavesShadowViewPos,
-                                                   &EnvSettingsParam::ownDemoLeavesShadowViewPos>,
-                                 agl::utl::Inherit<&EnvSettingsParam::demoLeavesShadowViewAt,
-                                                   &EnvSettingsParam::ownDemoLeavesShadowViewAt>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableOverwriteVignetting,
-                                                   &EnvSettingsParam::ownIsEnableOverwriteVignetting>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableVignettingBlur,
-                                                   &EnvSettingsParam::ownIsEnableVignettingBlur>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableVignettingColor,
-                                                   &EnvSettingsParam::ownIsEnableVignettingColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vignettingRange,
-                                                   &EnvSettingsParam::ownVignettingRange>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vignettingGradationRange,
-                                                   &EnvSettingsParam::ownVignettingGradationRange>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vignettingBlur,
-                                                   &EnvSettingsParam::ownVignettingBlur>,
-                                 agl::utl::Inherit<&EnvSettingsParam::vignettingColor,
-                                                   &EnvSettingsParam::ownVignettingColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverWriteNaviLight,
-                                                   &EnvSettingsParam::ownIsOverWriteNaviLight>,
-                                 agl::utl::Inherit<&EnvSettingsParam::naviLightIntensity,
-                                                   &EnvSettingsParam::ownNaviLightIntensity>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isOverWriteBloom,
-                                                   &EnvSettingsParam::ownIsOverWriteBloom>,
-                                 agl::utl::Inherit<&EnvSettingsParam::bloomThresholdOffset,
-                                                   &EnvSettingsParam::ownBloomThresholdOffset>,
-                                 agl::utl::Inherit<&EnvSettingsParam::bloomIntensityScale,
-                                                   &EnvSettingsParam::ownBloomIntensityScale>,
-                                 agl::utl::Inherit<&EnvSettingsParam::bloomClampedLuminanceOffset,
-                                                   &EnvSettingsParam::ownBloomClampedLuminanceOffset>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableParaFilter,
-                                                   &EnvSettingsParam::ownIsEnableParaFilter>,
-                                 agl::utl::Inherit<&EnvSettingsParam::paraFilterColor,
-                                                   &EnvSettingsParam::ownParaFilterColor>,
-                                 agl::utl::Inherit<&EnvSettingsParam::isEnableSsaoMacroMode,
-                                                   &EnvSettingsParam::ownIsEnableSsaoMacroMode>>
-InheritedValues(const EnvSettingsParam*) { return {}; }
+using game::wm::ResDemoPalette;
 
 /// The override settings already worked out, with the groups of values they set
 struct EnvSettingsResult {
@@ -832,7 +425,7 @@ static_assert(NN_OFFSETOF(EnvSettingsResult, flags) == 0x180);
 
 struct EnvSettingsResource {
     u8 reserved000[0x150] = {};
-    const EnvSettingsParam* pParam = nullptr;   // +0x150
+    const ResDemoPalette* pParam = nullptr;   // +0x150
 };
 static_assert(NN_OFFSETOF(EnvSettingsResource, pParam) == 0x150);
 
@@ -856,20 +449,20 @@ struct EnvSettings {
 
 private:
     /// A value of the result when there is one, else the parameters' (0 without them)
-    template <f32 EnvSettingsParam::*OfParam>
+    template <const f32& (ResDemoPalette::*OfParam)() const>
     f32 GetValueOf(f32 EnvSettingsResult::*pOfResult) const;
-    template <nn::util::Float4 EnvSettingsParam::*OfParam>
+    template <const nn::util::Float4& (ResDemoPalette::*OfParam)() const>
     nn::util::Float4 GetColorOf(nn::util::Float4 EnvSettingsResult::*pOfResult) const;
-    template <nn::util::Float3 EnvSettingsParam::*OfParam>
+    template <const nn::util::Float3& (ResDemoPalette::*OfParam)() const>
     nn::util::Float3 GetVectorOf(nn::util::Float3 EnvSettingsResult::*pOfResult) const;
     /// Whether the result has the group's flag, else whether the parameters set the group
-    template <u8 EnvSettingsParam::*Sets>
+    template <const bool& (ResDemoPalette::*Sets)() const>
     bool HasGroup(u64 flag) const {
         if (pResult != nullptr) return (pResult->flags & flag) != 0;
         if (pResource == nullptr || pResource->pParam == nullptr) return false;
-        return (pResource->pParam->Inherited<Sets>() & 1) != 0;
+        return (pResource->pParam->*Sets)();
     }
-    const EnvSettingsParam* GetParam() const { return pResource != nullptr ? pResource->pParam : nullptr; }
+    const ResDemoPalette* GetParam() const { return pResource != nullptr ? pResource->pParam : nullptr; }
 };
 static_assert(sizeof(EnvSettings) == 0x130);
 
@@ -926,7 +519,6 @@ struct EnvWorldParams {
         Adjusted_SnowRatio = 0x12,
         Adjusted_CloudyRatio = 0x13,
     };
-
 
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;      // +0x8

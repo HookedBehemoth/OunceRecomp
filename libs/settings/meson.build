@@ -1,8 +1,69 @@
 # The game's settings classes: a header each, from its description (ounce tool settings)
+settings_classes = [
+  'ActiveCameraAlphaParam',
+  'ActorParam',
+  'ActorSystemSetting',
+  'BancParam',
+  'BgmBaseParam',
+  'BgmLostWoodParam',
+  'BgmProcParam',
+  'ChemicalParam',
+  'ComponentListBase',
+  'DestructionBehaviorParam',
+  'DirectivityParam',
+  'DirectivityWithBackLobeParam',
+  'GameBancParam',
+  'GameParameterBase',
+  'HeightMapParam',
+  'LightTimeTableParam',
+  'LocalDepthShadowParam',
+  'LocalDepthShadowSetting',
+  'LocationalLightRigSetting',
+  'ModelLodParam',
+  'ModelSceneEnvParam',
+  'PolygonOffset',
+  'PrequelDofMgrParam',
+  'PrequelPrCloud',
+  'ResDemoPalette',
+  'ResFlower',
+  'ResFoliageScene',
+  'ResForest',
+  'ResForestTex',
+  'ResLodSetting',
+  'ResModColor',
+  'ResMoss',
+  'ResShapeParamExtra',
+  'ResShootBranch',
+  'ResShootLeaf',
+  'ResShootLeafUndergrowth',
+  'ResStone',
+  'ResTexArray',
+  'ResTexName',
+  'ResTurf',
+  'ResTurfTex',
+  'SceneExtraSubareaInfo',
+  'SceneLayerConfig',
+  'SceneShadingAnalyzerParam',
+  'SceneShadowSetting',
+  'SceneSubareaInfo',
+  'VolumeFogCommonParam',
+  'VolumeFogNoiseParam',
+  'WaterFogParam',
+  'WaterSurfaceSimulationParam',
+  'WetAreaParam',
+  'WmGlobalParam',
+  'WorldParam',
+]
+settings_files = []
+foreach c : settings_classes
+  settings_files += files(c + '.settings')
+endforeach
 settings_headers = []
-foreach c : ['ModelSceneEnvParam', 'WaterFogParam']
+foreach c : settings_classes
+  # (all of them: a class that extends another is laid out after it)
   settings_headers += custom_target('settings_' + c,
     input: c + '.settings',
     output: c + '.h',
+    depend_files: settings_files,
     command: [ounce_prog, 'tool', 'settings', '@INPUT@', '--out', '@OUTPUT@'])
 endforeach

@@ -2528,9 +2528,9 @@
 831b08a0 bake_light_least_radius  # libs: BakeLightDraw: a setting, inherited
 831b0900 bake_light_most_radius  # libs: BakeLightDraw: a setting, inherited
 831b8070 gfx_light_shadow_env_fields_visit # hr/port/shadow/local_shadow_frame_types.h: field visitor of the light-shadow config [[M+0xc18]+0x150]: NPCFadeStart, NPCFadeEnd, ZDirEfficiencyInDungeon, AoShadowUpperDampStart, AoShadowUpperDampEnd
-831c2e70 model_param_inherited_f54        # libs/src/agl/agl_Parameter.cpp: &+0x54 of the first node up the parent chain with b+0x5a bit 0 (ModelLodParam StaticOffset for the instance LOD, I)
-831c2f60 model_param_inherited_f40        # libs/src/agl/agl_Parameter.cpp: &+0x40 of the first node up the parent chain with b+0x5b bit 0 (ModelLodParam FovyScaleForNoraml for the instance LOD, I)
-831c3360 model_param_node_parent          # libs/src/agl/agl_Parameter.cpp: (node+0x10) the parent through the weak link (+0x10/+0x18/+0x20) and the object's vfunc 0 type cast
+831c2e70 model_param_inherited_f54        # libs/settings/ModelLodParam.settings: &+0x54 of the first node up the parent chain with b+0x5a bit 0 (ModelLodParam StaticOffset for the instance LOD, I)
+831c2f60 model_param_inherited_f40        # libs/settings/ModelLodParam.settings: &+0x40 of the first node up the parent chain with b+0x5b bit 0 (ModelLodParam FovyScaleForNoraml for the instance LOD, I)
+831c3360 model_param_node_parent          # libs/settings/ModelLodParam.settings: (node+0x10) the parent through the weak link (+0x10/+0x18/+0x20) and the object's vfunc 0 type cast
 831c5fc0 gfx_model_scene_env_param_fields_visit # docs/graphics/shadows.md STOPGAP(shadow-env-words): game::gfx::ModelSceneEnvParam's field visitor (System/GameGraphics/ModelSceneEnvParam/Default, Bootup pack): name -> getter (x0 + offset, $parent fallback, set flags +0x1ac..); e.g. BakeShadowStartDist +0xa0, StaticDepthShadowEndDist +0x19c, ShadowOffsetViewZScale +0x174, DynamicDepthShadowFadeOutDist +0xf0; the object is [env+0xd28]+0x150
 831cb8b0 config_gfx_param_c0              # docs/direct/texture-streaming.md: gfx ModuleInitializeParam getter (+0xc0)
 831cb910 config_texture_reject_threshold  # docs/direct/texture-streaming.md: TextureCacheRejectionThreshold getter

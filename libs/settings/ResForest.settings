@@ -1,0 +1,4 @@
+/// The textures of a forest's ground
+class game::foliage::ResForest {
+    TexList  ResForestTex[]
+}

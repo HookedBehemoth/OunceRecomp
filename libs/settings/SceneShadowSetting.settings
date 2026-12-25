@@ -1,0 +1,22 @@
+/// The shadows of a stage
+class game::gfx::SceneShadowSetting {
+    ShadowSoftnessRatio              f32
+    IsEnableScreenSpaceShadow        bool
+    IsIncludeFarActorToShadow        bool
+    IsEnableStaticDepthShadow        bool
+    IsEnableFadeStaticDepthShadow    bool
+    IsEnableAutoCalcSDShadowAABB     bool
+    ManualStaticDepthShadowAABBMin   Float3
+    ManualStaticDepthShadowAABBMax   Float3
+    IsEnableStaticLocalDepthShadow   bool
+    IsDgnLocalDepthAoWithIntensity   bool
+    UseJitteringAndBlurAtLDS         bool
+    CloudShadowFadeInStart           f32
+    CloudShadowFadeInRange           f32
+    IsOverwriteTerrainPolygonOffset  bool
+    TerrainPolygonOffsetScale        f32
+    TerrainPolygonOffsetOffset       f32
+    IsOverwritePolygonOffset         bool
+    PolygonOffsetScale               f32
+    PolygonOffsetOffset              f32
+}

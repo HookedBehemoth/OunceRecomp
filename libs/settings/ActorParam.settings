@@ -1,0 +1,4 @@
+/// An actor's parameter files, by kind
+class engine::actor::ActorParam : pp::ComponentListBase {
+    GenerateMethod  string
+}

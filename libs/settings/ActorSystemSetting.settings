@@ -1,0 +1,7 @@
+/// What the engine asks of an actor's class
+class engine::actor::ActorSystemSetting {
+    CalcPriority        enum
+    ClassName           string  // its hash is the actor info's class
+    IsCalcNodePushBack  bool
+    CoreUsedLevel       u32
+}

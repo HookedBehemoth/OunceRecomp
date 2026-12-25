@@ -496,13 +496,13 @@ void FoliageScene::Load(FoliageSceneLoadArg& arg) {
 
     u8 gridEnabled[kGridCount] = {};   // (bit 0)
     if (arg.pStage != nullptr && arg.pStage->pParam != nullptr) {
-        const FoliageStageParam& param = *arg.pStage->pParam;
-        gridEnabled[0] = *param.GetIsEnableUndergrowth4();
-        gridEnabled[1] = *param.GetIsEnableUndergrowth8();
-        gridEnabled[2] = *param.GetIsEnableMoss();
-        gridEnabled[3] = *param.GetIsEnableTurf();
-        gridEnabled[4] = *param.GetIsEnableStone();
-        gridEnabled[5] = *param.GetIsEnableForest();
+        const ResFoliageScene& param = *arg.pStage->pParam;
+        gridEnabled[0] = *GetIsEnableUndergrowth4(param);
+        gridEnabled[1] = *GetIsEnableUndergrowth8(param);
+        gridEnabled[2] = *GetIsEnableMoss(param);
+        gridEnabled[3] = *GetIsEnableTurf(param);
+        gridEnabled[4] = *GetIsEnableStone(param);
+        gridEnabled[5] = *GetIsEnableForest(param);
     }
 
     FoliageUnitRecord& lowTree = units[1][LowTree];

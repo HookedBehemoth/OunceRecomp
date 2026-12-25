@@ -15,74 +15,15 @@
 #include "sead/sead_SafeString.h"
 #include "sead/sead_Thread.h"
 #include "nn/util/util_EnumFlags.h"
+#include "settings/SceneExtraSubareaInfo.h"
+#include "settings/SceneLayerConfig.h"
+#include "settings/SceneSubareaInfo.h"
 
 namespace gsys {
 
-extern const agl::utl::ParameterTypeId BakeSceneLayerConfigTypeId;
-extern const agl::utl::ParameterTypeId BakeGridEntryTypeId;
-extern const agl::utl::ParameterTypeId BakeNamedEntryTypeId;
-
-/// A fine cell that has a file
-struct BakeGridEntry : agl::utl::InheritedParameterObj<BakeGridEntry> {
-    u8 reserved28[0x10] = {};
-    f32 loadDistance = 0.0f;   // +0x38: 0: while the cell is in the window
-    s32 x = 0;                 // +0x3c
-    s32 z = 0;                 // +0x40
-    u8 ownX = 0;               // +0x44
-    u8 ownZ = 0;               // +0x45
-    u8 ownLoadDistance = 0;    // +0x46
-    u8 pad47 = 0;
-};
-static_assert(NN_OFFSETOF(BakeGridEntry, loadDistance) == 0x38);
-static_assert(NN_OFFSETOF(BakeGridEntry, ownX) == 0x44);
-/// BakeGridEntry's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&BakeGridEntryTypeId,
-                                 agl::utl::Inherit<&BakeGridEntry::x, &BakeGridEntry::ownX>,
-                                 agl::utl::Inherit<&BakeGridEntry::z, &BakeGridEntry::ownZ>,
-                                 agl::utl::Inherit<&BakeGridEntry::loadDistance, &BakeGridEntry::ownLoadDistance>>
-InheritedValues(const BakeGridEntry*) { return {}; }
-
-/// A fine cell with a file of its own name
-struct BakeNamedEntry : agl::utl::InheritedParameterObj<BakeNamedEntry> {
-    u8 reserved28[0x10] = {};
-    const char* pName = nullptr;   // +0x38
-    f32 loadDistance = 0.0f;       // +0x40
-    s32 x = 0;                     // +0x44
-    s32 z = 0;                     // +0x48
-    u8 ownX = 0;                   // +0x4c
-    u8 ownZ = 0;                   // +0x4d
-    u8 ownName = 0;                // +0x4e
-    u8 ownLoadDistance = 0;        // +0x4f
-};
-static_assert(NN_OFFSETOF(BakeNamedEntry, pName) == 0x38);
-static_assert(NN_OFFSETOF(BakeNamedEntry, ownX) == 0x4c);
-/// BakeNamedEntry's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&BakeNamedEntryTypeId,
-                                 agl::utl::Inherit<&BakeNamedEntry::x, &BakeNamedEntry::ownX>,
-                                 agl::utl::Inherit<&BakeNamedEntry::z, &BakeNamedEntry::ownZ>,
-                                 agl::utl::Inherit<&BakeNamedEntry::pName, &BakeNamedEntry::ownName>,
-                                 agl::utl::Inherit<&BakeNamedEntry::loadDistance, &BakeNamedEntry::ownLoadDistance>>
-InheritedValues(const BakeNamedEntry*) { return {}; }
-
-/// Game/BakeSceneLayerConfig
-struct BakeSceneLayerConfig : agl::utl::InheritedParameterObj<BakeSceneLayerConfig> {
-    u8 reserved28[0x10] = {};
-    ParamObjGroup<BakeNamedEntry> named;   // +0x38
-    ParamObjGroup<BakeGridEntry> grid;     // +0x60
-    u8 ownGrid = 0;                        // +0x88
-    u8 ownNamed = 0;                       // +0x89
-};
-static_assert(NN_OFFSETOF(BakeSceneLayerConfig, named) == 0x38);
-static_assert(NN_OFFSETOF(BakeSceneLayerConfig, grid) == 0x60);
-static_assert(NN_OFFSETOF(BakeSceneLayerConfig, ownGrid) == 0x88);
-/// BakeSceneLayerConfig's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&BakeSceneLayerConfigTypeId,
-                                 agl::utl::Inherit<&BakeSceneLayerConfig::grid, &BakeSceneLayerConfig::ownGrid>,
-                                 agl::utl::Inherit<&BakeSceneLayerConfig::named, &BakeSceneLayerConfig::ownNamed>>
-InheritedValues(const BakeSceneLayerConfig*) { return {}; }
+using game::bake::SceneSubareaInfo;
+using game::bake::SceneExtraSubareaInfo;
+using game::bake::SceneLayerConfig;
 
 /// BakeFileKey::flags
 enum class BakeFileKeyFlag : u8 {
@@ -202,7 +143,7 @@ struct BakeConfigHandle {
     u8 pad04[4] = {};
     void* pRequest = nullptr;                   // +0x08
     u8 reserved10[8] = {};
-    GameBancParamResource* pResource = nullptr; // +0x18: its object is a BakeSceneLayerConfig
+    GameBancParamResource* pResource = nullptr; // +0x18: its object is a SceneLayerConfig
 
     /// False while it loads; else pushes the resource's own load on
     bool Poll(ResourceReleaseQueue* pQueue);

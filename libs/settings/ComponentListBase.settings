@@ -1,0 +1,6 @@
+/// What is made of components: the file of each by its kind's name
+class pp::ComponentListBase {
+    Label       string
+    Category    string
+    Components  string[name]
+}

@@ -1,0 +1,4 @@
+/// The textures of a kind of foliage, by path
+class game::foliage::ResTexArray {
+    TexList  string[]
+}

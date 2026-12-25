@@ -1,0 +1,12 @@
+/// The distances at which foliage takes its lower levels of detail
+class game::foliage::ResLodSetting {
+    Dist_Undergrowth0      f32 = 40.0
+    Dist_Undergrowth1      f32 = 60.0
+    Dist_Ornament          f32 = 35.0
+    Dist_LowTreeShootLeaf  f32 = 30.0
+    Dist_LowTreeShadow     f32 = 40.0
+    Dist_LowTree           f32 = 135.0
+    Range_LowTree01        f32 = 10.0
+    Range_LowTree12        f32 = 45.0
+    Turf_1PolyLen          f32 = 0.3
+}

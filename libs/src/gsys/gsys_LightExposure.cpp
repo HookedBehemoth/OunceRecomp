@@ -14,8 +14,8 @@ namespace gsys {
 namespace {
 
 struct Values {
-    f32 first[2] = {};
-    f32 second[2] = {};
+    nn::util::Float2 first{};
+    nn::util::Float2 second{};
     f32 last = 0.0f;
     f32 value = 0.0f;
     u32 unk18[2] = {};
@@ -56,11 +56,12 @@ void SceneShadingAnalyzer::SumA(agl::DrawHolder& holder, const InputA& input) {
     agl::record::BindProgram(program, holder);
     const SceneShadingAnalyzerParam& param = *pParamResource->pParam;
     Values values;
-    const f32 (&first)[2] = param.Inherited<&SceneShadingAnalyzerParam::shadowSamplingRangeScale>();
-    const f32 (&second)[2] = param.Inherited<&SceneShadingAnalyzerParam::shadowSamplingRangeOffset>();
-    for (s32 i = 0; i < 2; ++i) values.first[i] = first[i], values.second[i] = second[i];
-    values.last = param.Inherited<&SceneShadingAnalyzerParam::shadowDepthLimit>();
-    values.value = param.Inherited<&SceneShadingAnalyzerParam::shadowSamplingViewDepthOffset>();
+    const nn::util::Float2& first = param.ShadowSamplingRangeScale();
+    const nn::util::Float2& second = param.ShadowSamplingRangeOffset();
+    values.first = first;
+    values.second = second;
+    values.last = param.ShadowDepthLimit();
+    values.value = param.ShadowSamplingViewDepthOffset();
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
@@ -77,11 +78,12 @@ void SceneShadingAnalyzer::SumB(agl::DrawHolder& holder, const InputB& input) {
     agl::record::BindProgram(program, holder);
     const SceneShadingAnalyzerParam& param = *pParamResource->pParam;
     Values values;
-    const f32 (&first)[2] = param.Inherited<&SceneShadingAnalyzerParam::probeSamplingRangeScale>();
-    const f32 (&second)[2] = param.Inherited<&SceneShadingAnalyzerParam::probeSamplingRangeOffset>();
-    for (s32 i = 0; i < 2; ++i) values.first[i] = first[i], values.second[i] = second[i];
-    values.last = param.Inherited<&SceneShadingAnalyzerParam::probeDepthLimit>();
-    values.value = param.Inherited<&SceneShadingAnalyzerParam::probeSamplingViewDepthOffset>();
+    const nn::util::Float2& first = param.ProbeSamplingRangeScale();
+    const nn::util::Float2& second = param.ProbeSamplingRangeOffset();
+    values.first = first;
+    values.second = second;
+    values.last = param.ProbeDepthLimit();
+    values.value = param.ProbeSamplingViewDepthOffset();
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
@@ -97,11 +99,12 @@ void SceneShadingAnalyzer::SumC(agl::DrawHolder& holder, const InputC& input) {
     agl::record::BindProgram(program, holder);
     const SceneShadingAnalyzerParam& param = *pParamResource->pParam;
     Values values;
-    const f32 (&first)[2] = param.Inherited<&SceneShadingAnalyzerParam::innerMaskSamplingRangeScale>();
-    const f32 (&second)[2] = param.Inherited<&SceneShadingAnalyzerParam::innerMaskSamplingRangeOffset>();
-    for (s32 i = 0; i < 2; ++i) values.first[i] = first[i], values.second[i] = second[i];
-    values.last = param.Inherited<&SceneShadingAnalyzerParam::innerMaskDepthLimit>();
-    values.value = param.Inherited<&SceneShadingAnalyzerParam::innerMaskSamplingViewDepthOffset>();
+    const nn::util::Float2& first = param.InnerMaskSamplingRangeScale();
+    const nn::util::Float2& second = param.InnerMaskSamplingRangeOffset();
+    values.first = first;
+    values.second = second;
+    values.last = param.InnerMaskDepthLimit();
+    values.value = param.InnerMaskSamplingViewDepthOffst();
     BindValues(holder, program, 1, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindSum(holder, program, 0, sumsC);

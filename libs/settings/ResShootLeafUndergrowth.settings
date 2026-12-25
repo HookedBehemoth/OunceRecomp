@@ -1,0 +1,9 @@
+/// A leaf of the undergrowth: a ResShootLeaf with counts and scales of its own
+class game::foliage::ResShootLeafUndergrowth {
+    ShootLeaf  string
+    ScaleMin   f32
+    ScaleMax   f32
+    NumBone    s32  // to 4, or 8, as the next two
+    NumLeaf    s32
+    NumFlower  s32
+}

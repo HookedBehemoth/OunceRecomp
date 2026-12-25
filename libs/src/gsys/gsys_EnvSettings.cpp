@@ -2,50 +2,48 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId EnvSettingsParamTypeId{};
-
 bool EnvSettings::HasValue(s32 index) const {
-    using Param = EnvSettingsParam;
+    using Param = ResDemoPalette;
     using Result = EnvSettingsResult;
     switch (index) {
     case EnvSettingsValue::CharaLightIntensity:
     case EnvSettingsValue::CharaLightAzimuth:
     case EnvSettingsValue::CharaLightElevation:
     case EnvSettingsValue::CharaLightDampWidth:
-        return HasGroup<&Param::isOverwriteCharaLight>(Result::IsOverwriteCharaLight);
+        return HasGroup<&Param::IsOverwriteCharaLight>(Result::IsOverwriteCharaLight);
     case EnvSettingsValue::CharaLightSubIntensity:
     case EnvSettingsValue::CharaLightSubAzimuth:
     case EnvSettingsValue::CharaLightSubElevation:
-        return HasGroup<&Param::isOverwriteCharaLightSub>(Result::IsOverwriteCharaLightSub);
+        return HasGroup<&Param::IsOverwriteCharaLightSub>(Result::IsOverwriteCharaLightSub);
     case EnvSettingsValue::AddSpecLightIntensity:
-        return HasGroup<&Param::isOverwriteAddSpecLight>(Result::IsOverwriteAddSpecLight) &&
-               HasGroup<&Param::isOverwriteAddSpecLightIntens>(Result::IsOverwriteAddSpecLightIntens);
+        return HasGroup<&Param::IsOverwriteAddSpecLight>(Result::IsOverwriteAddSpecLight) &&
+               HasGroup<&Param::IsOverwriteAddSpecLightIntens>(Result::IsOverwriteAddSpecLightIntens);
     case EnvSettingsValue::BakeLightCharaMulColorTemp:
     case EnvSettingsValue::BakeLightCharaMulColorTint:
     case EnvSettingsValue::BakeLightCharaMulColorScale:
-        return HasGroup<&Param::isOverwriteBakeLight>(Result::IsOverwriteBakeLight);
+        return HasGroup<&Param::IsOverwriteBakeLight>(Result::IsOverwriteBakeLight);
     case EnvSettingsValue::LocalDepthShadowBlurWidth:
     case EnvSettingsValue::LocalDepthShadowDensity:
     case EnvSettingsValue::LDShadowAOAffectRatioToSubChara:
-        return HasGroup<&Param::isLocalDepthShadow>(Result::IsLocalDepthShadow);
+        return HasGroup<&Param::IsLocalDepthShadow>(Result::IsLocalDepthShadow);
     case EnvSettingsValue::LocalDepthShadowAoModeRate:
-        return HasGroup<&Param::isOverwriteLocalDepthShadowAO>(Result::IsOverwriteLocalDepthShadowAO);
+        return HasGroup<&Param::IsOverwriteLocalDepthShadowAO>(Result::IsOverwriteLocalDepthShadowAO);
     case EnvSettingsValue::LDShadowPolyOffsetScale:
     case EnvSettingsValue::LDShadowPolyOffsetOffset:
-        return HasGroup<&Param::isOverLDShadowPolygonOffset>(Result::IsOverLDShadowPolygonOffset);
+        return HasGroup<&Param::IsOverLDShadowPolygonOffset>(Result::IsOverLDShadowPolygonOffset);
     case EnvSettingsValue::LDShadowFadeStartDist:
     case EnvSettingsValue::LDShadowFadeEndDist:
-        return HasGroup<&Param::isOverLDShadowFadeDist>(Result::IsOverLDShadowFadeDist);
+        return HasGroup<&Param::IsOverLDShadowFadeDist>(Result::IsOverLDShadowFadeDist);
     case EnvSettingsValue::VignettingRange:
     case EnvSettingsValue::VignettingGradationRange:
     case EnvSettingsValue::VignettingBlur:
-        return HasGroup<&Param::isEnableOverwriteVignetting>(Result::IsEnableOverwriteVignetting);
+        return HasGroup<&Param::IsEnableOverwriteVignetting>(Result::IsEnableOverwriteVignetting);
     case EnvSettingsValue::NaviLightIntensity:
-        return HasGroup<&Param::isOverWriteNaviLight>(Result::IsOverWriteNaviLight);
+        return HasGroup<&Param::IsOverWriteNaviLight>(Result::IsOverWriteNaviLight);
     case EnvSettingsValue::BloomThresholdOffset:
     case EnvSettingsValue::BloomIntensityScale:
     case EnvSettingsValue::BloomClampedLuminanceOffset:
-        return HasGroup<&Param::isOverWriteBloom>(Result::IsOverWriteBloom);
+        return HasGroup<&Param::IsOverWriteBloom>(Result::IsOverWriteBloom);
     default:
         return pResult != nullptr || (pResource != nullptr && pResource->pParam != nullptr);
     }

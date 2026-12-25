@@ -1,0 +1,6 @@
+/// A fine cell of baked light that has a file
+class game::bake::SceneSubareaInfo {
+    X             s32
+    Z             s32
+    LoadDistance  f32  // 0: while the cell is in the window
+}

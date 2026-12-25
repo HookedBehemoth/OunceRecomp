@@ -1,0 +1,9 @@
+/// A texture of the foliage
+class game::foliage::ResTexName {
+    AverageColor  Color
+    MaskRateQuad  f32
+    MaskRate1     f32
+    MaskRate2     f32
+    Poly1         Float2[]  // three points
+    Poly2         Float2[]  // four points
+}

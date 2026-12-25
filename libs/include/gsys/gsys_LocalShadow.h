@@ -17,6 +17,10 @@
 // pass_local_shadow object, also the model unit's "local depth shadow"), and one light of it. Every offset in a
 // comment is the engine's; unknown spans are reservedXXXX arrays.
 
+namespace game::gfx {
+struct LocalDepthShadowParam;
+}  // namespace game::gfx
+
 namespace agl {
 struct DrawHolder;
 struct DrawState;
@@ -37,7 +41,6 @@ struct ModelInfo;
 struct EnvB08;
 struct EnvB90;
 // The light-shadow config of the scene env ([[manager+0xc18]+0x150]); its words are read through getters.
-struct LightShadowConfig;
 class RenderPipeline;
 
 struct LocalShadowLight;
@@ -358,7 +361,7 @@ static_assert(NN_OFFSETOF(LocalShadowCullCamera, box) == 0x250);
 /// The scene env object ([manager+0xc18]; game::gfx::ModelSceneEnvParam): its light-shadow config
 struct LocalShadowSceneEnv {
     u8 reserved000[0x150] = {};
-    const LightShadowConfig* pLightShadow = nullptr;  // +0x150
+    const game::gfx::LocalDepthShadowParam* pLightShadow = nullptr;  // +0x150
 };
 static_assert(NN_OFFSETOF(LocalShadowSceneEnv, pLightShadow) == 0x150);
 
@@ -549,7 +552,7 @@ struct LocalShadowManager {
     s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
     nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
     nn::util::Float2 otherBias = {};                  // +0xb54: with ModelInfoRecord::OtherShadowBias
-    f32 pcfType = 0.0f;                               // +0xb5c: the scene's PcfType by the mode (an s32's bits)
+    u32 pcfType = 0;                                  // +0xb5c: the scene's PcfType by the mode
     f32 blurWidth = 0.0f;                             // +0xb60: BlurWidth by the mode, or paletteBlurWidth
     u8 reserved0b64[0xb7c - 0xb64] = {};
     f32 paletteBlurWidth = 0.0f;            // +0xb7c: the palette's LocalDepthShadowBlurWidth, with kOverwriteBlurWidth
@@ -583,7 +586,7 @@ struct LocalShadowManager {
     f32 staticShadowEnd = 0.0f;                       // +0xc20: written by the update
     f32 staticShadowFadeLength = 0.0f;            // +0xc24: the stored map fades this far past staticShadowEnd; ctor: 5
     f32 unkC28 = 0.0f;                                // +0xc28
-    u32 shadowSoftnessRatio = 0;                      // +0xc2c: ShadowSoftnessRatio (an f32's bits)
+    f32 shadowSoftnessRatio = 0.0f;                   // +0xc2c: the stage's
     u8 reserved0c30[4] = {};
     // +0xc34: the palette's LocalDepthShadowDgnAoRatio: above 0 outside, the occlusion of the dungeons
     f32 dungeonAoRatio = 0.0f;

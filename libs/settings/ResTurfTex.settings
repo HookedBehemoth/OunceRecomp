@@ -1,0 +1,6 @@
+/// A texture of a turf
+class game::foliage::ResTurfTex {
+    Tex         string
+    ColorScale  Color
+    Weight      f32
+}

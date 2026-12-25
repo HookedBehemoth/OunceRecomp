@@ -125,8 +125,7 @@ bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash) {
     return found;
 }
 const f32* GetEnvValue(const void* pValue) {
-    return &agl::utl::GetInheritedValue(static_cast<const WmGlobalParam*>(pValue), &WmGlobalParam::foliageValue,
-                                        &WmGlobalParam::ownFoliageValue, WmGlobalParamTypeId);
+    return &static_cast<const WmGlobalParam*>(pValue)->IndoorWindMultiplier();
 }
 
 }  // namespace gsys

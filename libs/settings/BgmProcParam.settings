@@ -1,0 +1,29 @@
+/// How a piece of music is played
+class game::sound::BgmProcParam : BgmBaseParam {
+    ClassNameHash                    u32
+    IsEnabledSystemGenerationn       bool
+    IsEnabledBgmSystem               bool
+    UserName                         string
+    FadeIn                           BgmFadeData
+    FadeOut                          BgmFadeData
+    MainKeyName                      string
+    VolumeControlParam               BgmVolumeControlParam
+    DirectivityParam                 DirectivityParam
+    DiffractionParam                 DiffractionParam
+    DuckingParam                     BgmDuckingControllerParam
+    IsEnabledResume                  bool
+    ResumeFadeIn                     BgmFadeData
+    ResumeSec                        f32
+    IsEnabledStereoWidth             bool
+    IsEnabledSyncPlay                bool
+    SyncSourceAssetName              string
+    SyncSourceAssetNameHash          u32
+    SyncType                         enum
+    IsAffectedByIndoorVolumeControl  bool
+    IsAffectedByRestingVolControl    bool
+    IsAffectedByRailVolumeControl    bool
+    RailVolumeCurve                  Curve
+    SequenceRanagePropertyList       Unknown[]
+    GameDataPropertyList             Unknown[]
+    SetPropertyRangeList             Unknown[]
+}

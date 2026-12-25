@@ -2,8 +2,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId WmGlobalParamTypeId{};
-
 const WmParamSet* WmParamSet::s_pInstance = nullptr;
 
 const WmGlobalParam* WmParamSet::FindGlobalParam() const {
@@ -42,8 +40,7 @@ EnvBlendType GetEnvBlendType(s32 index) {
         pParam = static_cast<const WmGlobalParam*>(FindDefaultParam("game__wm__WmGlobalParam"));
         if (pParam == nullptr) return EnvBlendType::Linear;
     }
-    const EnvBlendTypeArray& types = pParam->Inherited<&WmGlobalParam::blendTypes>();
-    return types.Get(static_cast<u32>(index));
+    return static_cast<EnvBlendType>(pParam->LerpType().Get(static_cast<u32>(index)));
 }
 
 }  // namespace gsys

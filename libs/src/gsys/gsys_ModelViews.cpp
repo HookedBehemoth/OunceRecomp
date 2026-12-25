@@ -7,6 +7,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_BitUtil.h"
+#include "settings/ModelLodParam.h"
 
 #include <array>
 #include <cstdint>
@@ -675,14 +676,14 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
     const f32 weight = ramp < 0.0f ? 1.0f : 1.0f - (ramp > 1.0f ? 1.0f : ramp);
     const f32 depth = (weight * start + 1.0f) * distance + rec.viewDepth;
 
-    const agl::utl::ParameterNode* pNode = scene.pParams->pModelLodParam;
+    const game::gfx::ModelLodParam& param = *scene.pParams->pModelLodParam;
     f32 limit = scene.distanceLimit;
     if ((params.flags & ModelInfoFlag::FovyRule) && scene.fovy != 0.0f) {
         // (the engine reads the inherited static offset twice: once into the limit, once into the offset)
         const f32 offsetLimit =
-            scene.distanceOffset + limit + *agl::utl::GetInheritedStaticOffset(pNode, s_LodParamType, s_LodParamCast);
-        const f32 offset = *agl::utl::GetInheritedStaticOffset(pNode, s_LodParamType, s_LodParamCast) + scene.distanceOffset;
-        const f32 fovyScale = *agl::utl::GetInheritedFovyScale(pNode, s_LodParamType, s_LodParamCast);
+            scene.distanceOffset + limit + param.StaticOffset();
+        const f32 offset = param.StaticOffset() + scene.distanceOffset;
+        const f32 fovyScale = param.FovyScaleForNoraml();
         limit = (fovyScale * offsetLimit) / scene.fovy - offset;
     }
     if (depth > limit) return lod;
@@ -691,7 +692,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
     const s32 cubeAdjust = (params.flags & ModelInfoFlag::CubeMapLod) ? -1 : 0;
     const s32 rampLods = (n < 5 ? n : 5) + cubeAdjust;
     const f32 levelScale =
-        params.maxLevelScale * *agl::utl::GetInheritedMaxLevelDistScale(pNode, s_LodParamType, s_LodParamCast);
+        params.maxLevelScale * param.MaxLevelDistScale();
     const f32 stepWidth = rampLods > 3 ? levelScale * 3.0f : levelScale;
     const f32 x = query.pLodTable->stepScale * (limit - depth);
     const s32 rampLod = stepWidth < x ? rampLods - 1

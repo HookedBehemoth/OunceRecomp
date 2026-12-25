@@ -1,0 +1,20 @@
+/// How the exposure follows the measured picture, shadow and probes
+class game::gfx::SceneShadingAnalyzerParam {
+    ShadowSamplingRangeScale         Float2
+    ShadowSamplingRangeOffset        Float2
+    ShadowSamplingViewDepthOffset    f32
+    ShadowDepthLimit                 f32
+    ShadowRatioSmoothingFrameNum     s32
+    ProbeSamplingRangeScale          Float2
+    ProbeSamplingRangeOffset         Float2
+    ProbeSamplingViewDepthOffset     f32
+    ProbeDepthLimit                  f32
+    ProbeRatioSmoothingFrameNum      s32
+    InnerMaskSamplingRangeScale      Float2
+    InnerMaskSamplingRangeOffset     Float2
+    InnerMaskSamplingViewDepthOffst  f32
+    InnerMaskDepthLimit              f32
+    InnerMaskRatioSmoothingFrameNum  s32
+    LuminanceRatioSmoothingFrameNum  s32
+    CharaLightAutoExposureCurve      Curve
+}

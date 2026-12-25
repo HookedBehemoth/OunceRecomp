@@ -1,0 +1,7 @@
+/// A fine cell of baked light with a file of its own name
+class game::bake::SceneExtraSubareaInfo {
+    X             s32
+    Z             s32
+    Name          string
+    LoadDistance  f32
+}

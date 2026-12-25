@@ -8,9 +8,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId ActorParamTypeId{};
-const agl::utl::ParameterTypeId ActorSystemSettingTypeId{};
-
 namespace {
 
 enum class PathOrder { Less, Same, Greater };
@@ -29,15 +26,14 @@ PathOrder ComparePath(const TaggedFile& file, const char* pPath) {
 }
 
 const char* FindComponent(const ActorParam& param, const char* pName) {
-    const ActorParam* pOwner = agl::utl::FindParameterOwner(&param, &ActorParam::ownComponents, ActorParamTypeId);
-    const char* const* ppValue = pOwner->components.Find(CalcNameHash(pName));
+    const char* const* ppValue = param.Components().Find(CalcNameHash(pName));
     return ppValue ? *ppValue : "";
 }
 
 void FillFromSystemSetting(ActorInfoRecord& record, const ActorSystemSetting& setting) {
-    record.calcPriority = static_cast<u32>(setting.Inherited<&ActorSystemSetting::calcPriority>());
-    record.classNameHash = agl::CalcTextureNameHash(setting.Inherited<&ActorSystemSetting::pClassName>());
-    record.coreUsedLevel = static_cast<u8>(setting.Inherited<&ActorSystemSetting::coreUsedLevel>());
+    record.calcPriority = static_cast<u32>(setting.CalcPriority());
+    record.classNameHash = agl::CalcTextureNameHash(setting.ClassName());
+    record.coreUsedLevel = static_cast<u8>(setting.CoreUsedLevel());
 }
 
 void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
@@ -59,7 +55,7 @@ void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
             ResolveParamPath(path, pSettingRef);
         }
         if (ActorParamResource* pResource = AcquireSystemSetting(path.cstr())) {
-            if (pResource->pParam && agl::utl::CastParameterObject(pResource->pParam, ActorSystemSettingTypeId))
+            if (pResource->pParam && agl::utl::CastParameterObject(pResource->pParam, ActorSystemSetting::GetType()))
                 FillFromSystemSetting(record, *static_cast<const ActorSystemSetting*>(pResource->pParam));
             ReleaseActorParam(pResource);
         }
@@ -121,17 +117,6 @@ const ActorInfoValues* FindActorInfoValues(const char* pName) {
         }
     }
     return low < rows.count && std::strcmp(rows.ppRows[low]->pRowName, pName) == 0 ? rows.ppRows[low] : nullptr;
-}
-
-const char* const* ParamNameMap::Find(u64 hash) const {
-    for (const ParamNameMap* pMap = this; pMap; pMap = pMap->pNext) {
-        const ParamNameNode* pNode = pMap->pRoot;
-        while (pNode) {
-            if (pNode->hash == hash) return &pNode->pValue;
-            pNode = hash < pNode->hash ? pNode->pLess : pNode->pGreater;
-        }
-    }
-    return nullptr;
 }
 
 void FillActorInfoRecordFromParam(ActorInfoRecord& record) {

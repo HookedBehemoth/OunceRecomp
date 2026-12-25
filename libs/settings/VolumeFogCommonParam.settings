@@ -1,0 +1,19 @@
+/// The fog of an area
+class game::gfx::VolumeFogCommonParam {
+    EnableHeightDecreasingDensity  bool
+    HeightFalloff                  f32
+    HeightYOffset                  f32  // from the area's own height, or a fixed height
+    UseHeightMap                   bool
+    NoiseStrength                  f32
+    NearDensity                    f32
+    NearFadeStart                  f32
+    NearFadeEnd                    f32
+    FarDensity                     f32
+    FarFadeStart                   f32
+    FarFadeEnd                     f32
+    MieScatterRate                 Color
+    MieScatterAnisotropy           f32
+    RayleighScatterRate            f32
+    AbsorptionRate                 Color
+    EmissionRate                   Color
+}

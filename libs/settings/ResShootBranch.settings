@@ -1,0 +1,31 @@
+/// The branches of a low tree
+class game::foliage::ResShootBranch {
+    EnableGrassCut           bool
+    DisableDepthShadow       bool
+    DisableTrunkExtend       bool
+    IsNotGrounded            bool
+    IsDekuTree               bool
+    IsDekuTree2              bool
+    Frost                    bool
+    ExtendBounding           bool
+    ResNodeTree              string
+    RootSizeScale            f32
+    BoneTexName              string
+    BoneTransRate            f32
+    SizeScale                f32
+    BoneLengthScale          f32
+    BoneWidthScale           f32
+    BoneThinningRate         f32
+    BoneThinningLen          f32
+    BoneThinningRange        f32
+    BoneWidthLeafClamp       f32
+    BoneBendScale            f32
+    BoneWindScale            f32
+    ShootLeafList            string[]
+    ShootLeaf_CorrectOrient  bool
+    EnableImpostor           bool
+    ImpostorType             enum
+    DisableTipicalGravity    bool
+    Hash                     u32
+    ShapeParamEx             string
+}

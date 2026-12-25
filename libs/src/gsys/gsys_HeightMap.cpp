@@ -7,8 +7,6 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId HeightMapParamTypeId{&engine::pHeightMapParamType, engine::pParamTypeVtable};
-
 namespace {
 
 /// The layer above the array's
@@ -19,9 +17,7 @@ constexpr f32 kUpperLayerTop = 250.0f;
 constexpr u32 kStageUnk4 = 4;
 constexpr u32 kStageUnk7 = 7;
 
-const HeightMapLayer* GetOwnLayers(const ParamArray& layers) {
-    return static_cast<const HeightMapLayer*>(layers.pItems);
-}
+using HeightMapLayers = agl::utl::ParamValueList<nn::util::Float3>;
 
 /// Whether the game's flags take the upper layer
 bool IsUpperLayerTaken() {
@@ -29,44 +25,24 @@ bool IsUpperLayerTaken() {
            (s_pWaterObject878->flags & WaterObject878::Flag_Unk9) != 0;
 }
 
-/// The first layer used below height y, counted from the furthest parent's; null: none
-const HeightMapLayer* FindLayer(const ParamArray& layers, f32 y, s32& index) {
-    if (layers.pParent != nullptr) {
-        if (const HeightMapLayer* pLayer = FindLayer(*layers.pParent, y, index)) return pLayer;
+/// The first layer used below height y, and its index; false: none
+bool FindLayer(const HeightMapLayers& layers, f32 y, HeightMapLayer& layer, s32& index) {
+    for (index = 0; index < layers.GetCount(); ++index) {
+        layer = HeightMapLayer::Of(layers.At(index));
+        if (y > layer.above) return true;
     }
-    const HeightMapLayer* pOwn = GetOwnLayers(layers);
-    for (s32 i = 0; i < layers.count; ++i, ++index) {
-        if (y > pOwn[i].above) return &pOwn[i];
-    }
-    return nullptr;
+    return false;
 }
 
 void SetHeightMapWords(nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param, f32 bottom,
                        f32 top, s32 layer) {
-    const nn::util::Float3& min = param.Inherited<&HeightMapParam::min>();
-    const nn::util::Float3& max = param.Inherited<&HeightMapParam::max>();
-    param0 = {min.x, min.z, bottom, param.Inherited<&HeightMapParam::sizePerTexel>()};
+    const nn::util::Float3& min = param.BoundingBoxMin();
+    const nn::util::Float3& max = param.BoundingBoxMax();
+    param0 = {min.x, min.z, bottom, param.SizePerTexel()};
     param1 = {1.0f / (max.x - min.x), 1.0f / (max.z - min.z), top - bottom, static_cast<f32>(layer * 4)};
 }
 
-/// The array's own item (a game's object: its items are the height map's layers)
-const void* GetOwnItem(const ParamArray& array, s32 index) {
-    if (!engine::IsEngineObject(&array)) return array.GetItem(index);
-    return GetOwnLayers(array) + (index >= 0 && index < array.count ? index : 0);
-}
-
 }  // namespace
-
-s32 ParamArray::GetTotalCount() const {
-    const s32 own = engine::IsEngineObject(this) ? count : GetCount();
-    return pParent != nullptr ? pParent->GetTotalCount() + own : own;
-}
-
-const void* ParamArray::FindItem(s32 index) const {
-    if (pParent == nullptr) return GetOwnItem(*this, index);
-    const s32 parentCount = pParent->GetTotalCount();
-    return index < parentCount ? pParent->FindItem(index) : GetOwnItem(*this, index - parentCount);
-}
 
 s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param, u32 layer) {
     bool upper;
@@ -75,24 +51,24 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
     } else {
         upper = IsUpperLayerTaken();
     }
-    if (param.Inherited<&HeightMapParam::pName>()[0] == '\0') {
+    if (param.FtxbName()[0] == '\0') {
         param0 = {0.0f, 0.0f, 0.0f, 0.0f};
         param1 = {0.0f, 0.0f, 0.0f, 0.0f};
         return -1;
     }
 
-    f32 bottom = param.Inherited<&HeightMapParam::min>().y;
-    f32 top = param.Inherited<&HeightMapParam::max>().y;
+    f32 bottom = param.BoundingBoxMin().y;
+    f32 top = param.BoundingBoxMax().y;
     s32 index = 0;
-    const s32 layerCount = param.Inherited<&HeightMapParam::layers>().GetTotalCount();
+    const s32 layerCount = param.MultiLayeredMapHeight().GetCount();
     if (upper) {
-        index = layerCount == 0 ? 1 : param.Inherited<&HeightMapParam::layers>().GetTotalCount();
+        index = layerCount == 0 ? 1 : param.MultiLayeredMapHeight().GetCount();
         bottom = kUpperLayerBottom;
         top = kUpperLayerTop;
     } else if (layerCount != 0) {
-        if (const HeightMapLayer* pLayer = FindLayer(param.Inherited<&HeightMapParam::layers>(), y, index)) {
-            bottom = pLayer->bottom;
-            top = pLayer->top;
+        if (HeightMapLayer layer; FindLayer(param.MultiLayeredMapHeight(), y, layer, index)) {
+            bottom = layer.bottom;
+            top = layer.top;
         } else {
             index = 0;
         }
@@ -100,11 +76,11 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
 
     GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource != nullptr && pResource->pParam != nullptr) {
-        const u32 stage = pResource->pParam->Inherited<&GameBancParam::envEffectType>();
+        const u32 stage = pResource->pParam->EnvEffectType();
         if (stage == kStageUnk7 && index < 2) {
-            bottom = static_cast<const HeightMapLayer*>(param.Inherited<&HeightMapParam::layers>().FindItem(2))->bottom;
+            bottom = HeightMapLayer::Of(param.MultiLayeredMapHeight().At(2)).bottom;
         } else if (stage == kStageUnk4 && index <= 2) {
-            bottom = static_cast<const HeightMapLayer*>(param.Inherited<&HeightMapParam::layers>().FindItem(index + 1))->bottom;
+            bottom = HeightMapLayer::Of(param.MultiLayeredMapHeight().At(index + 1)).bottom;
         }
     }
     SetHeightMapWords(param0, param1, param, bottom, top, index);
@@ -113,18 +89,18 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
 }
 
 s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param) {
-    if (param.Inherited<&HeightMapParam::pName>()[0] == '\0') {
+    if (param.FtxbName()[0] == '\0') {
         param0 = {0.0f, 0.0f, 0.0f, 0.0f};
         param1 = {0.0f, 0.0f, 0.0f, 0.0f};
         return -1;
     }
-    f32 bottom = param.Inherited<&HeightMapParam::min>().y;
-    f32 top = param.Inherited<&HeightMapParam::max>().y;
+    f32 bottom = param.BoundingBoxMin().y;
+    f32 top = param.BoundingBoxMax().y;
     s32 index = 0;
-    if (param.Inherited<&HeightMapParam::layers>().GetTotalCount() != 0) {
-        if (const HeightMapLayer* pLayer = FindLayer(param.Inherited<&HeightMapParam::layers>(), y, index)) {
-            bottom = pLayer->bottom;
-            top = pLayer->top;
+    if (param.MultiLayeredMapHeight().GetCount() != 0) {
+        if (HeightMapLayer layer; FindLayer(param.MultiLayeredMapHeight(), y, layer, index)) {
+            bottom = layer.bottom;
+            top = layer.top;
         } else {
             index = 0;
         }
@@ -135,33 +111,34 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
 
 s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param) {
     const bool upper = IsUpperLayerTaken();
-    if (param.Inherited<&HeightMapParam::pName>()[0] == '\0') {
+    if (param.FtxbName()[0] == '\0') {
         param0 = {0.0f, 0.0f, 0.0f, 0.0f};
         param1 = {0.0f, 0.0f, 0.0f, 0.0f};
         return -1;
     }
-    f32 bottom = param.Inherited<&HeightMapParam::min>().y;
-    f32 top = param.Inherited<&HeightMapParam::max>().y;
+    f32 bottom = param.BoundingBoxMin().y;
+    f32 top = param.BoundingBoxMax().y;
     s32 index = 0;
-    const s32 layerCount = param.Inherited<&HeightMapParam::layers>().GetTotalCount();
+    const s32 layerCount = param.MultiLayeredMapHeight().GetCount();
     if (layerCount != 0) {
+        HeightMapLayer layer;
         if (upper) {
             index = layerCount - 1;
-        } else if (FindLayer(param.Inherited<&HeightMapParam::layers>(), y, index) != nullptr) {
+        } else if (FindLayer(param.MultiLayeredMapHeight(), y, layer, index)) {
             index = nn::util::Max(index, 1) - 1;
         } else {
             index = 0;
         }
-        const auto* pLayer = static_cast<const HeightMapLayer*>(param.Inherited<&HeightMapParam::layers>().FindItem(index));
-        bottom = pLayer->bottom;
-        top = pLayer->top;
+        layer = HeightMapLayer::Of(param.MultiLayeredMapHeight().At(index));
+        bottom = layer.bottom;
+        top = layer.top;
     }
     SetHeightMapWords(param0, param1, param, bottom, top, index);
     return index;
 }
 
 f32 CalcStageScale(const GameBancParam& stage, f32 scale) {
-    const char* pName = stage.Inherited<&GameBancParam::pStageName>();
+    const char* pName = stage.EnvSetName();
     const auto isStage = [pName](const char* pStageName) { return std::strcmp(pName, pStageName) == 0; };
     if (isStage("HyruleField_Adult") || isStage("HyruleField_Child")) return 1.0f;
     if (isStage("KakarikoVillage") || isStage("Dungeon")) return 2.0f;

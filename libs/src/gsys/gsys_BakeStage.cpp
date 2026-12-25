@@ -81,13 +81,13 @@ bool BakeStream::ReleaseFiles() {
 /// The mode and the files' name
 void BakeStream::SetUpMode(sead::BufferedSafeString& name) {
     const GameBancParam& stage = *pStage->pParam;
-    const s32 modeOverride = stage.Inherited<&GameBancParam::bakeModeOverride>();
+    const s32 modeOverride = stage.AltSceneBakeType();
     if (modeOverride == Mode_SceneFile || modeOverride == Mode_Grid) {
         mode = modeOverride;
-        name.copy(stage.Inherited<&GameBancParam::pBakeName>());
+        name.copy(stage.AltSceneBakeResourceName());
         return;
     }
-    mode = stage.Inherited<&GameBancParam::bakeMode>();
+    mode = stage.SceneBakeType();
     if (mode == Mode_SceneFile || mode == Mode_Grid) {
         pStage->pName[pStage->nameBufferSize - 1] = '\0';
         CopyBaseName(name, pStage->pName);
@@ -133,7 +133,7 @@ void BakeStream::SetUpProbes(sead::BufferedSafeString& folder) {
 void BakeStream::SetUpBakeLights(const char* pName) {
     if (pStage == nullptr || pStage->pParam == nullptr) return;
     const GameBancParam& stage = *pStage->pParam;
-    if (stage.Inherited<&GameBancParam::hasBakeLight>() != 1) {
+    if (stage.IsEnableBakeLightResource() != 1) {
         return;
     }
     sead::FixedSafeString<256> file;

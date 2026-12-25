@@ -1,0 +1,109 @@
+/// A stage
+class game::banc::GameBancParam : engine::banc::BancParam {
+    NormalizedBancName               string
+    BancUseStatic                    bool
+    BancUseDynamic                   bool
+    BancUnitSize                     Int2
+    EnvSetName                       string
+    WorldMgrName                     string  // empty: the default world
+    VolumeStatsWorldName             string
+    IsTurnToActorAll                 bool
+    RenderingMode                    enum
+    LocationalLightScenePlacement    string
+    IsGenerateAutogenGameData        bool
+    NavMeshMgrMode                   enum
+    NavMeshUnitSize                  Int3
+    NavMeshSceneName                 string
+    IsUseNavMeshTargetBakeLayer      bool
+    NavMeshSceneAndConditionUnits    Unknown[]
+    TeraRigidBodyUnitSize            Int2
+    TraverseBasePos                  Float3
+    TraverseBaseRot                  f32
+    IsAlwaysStartFromStartPos        bool
+    TerrainSceneName                 string
+    TerrainScenePosition             Float3
+    TerrainSceneCategoryForMaterial  enum    // which colour textures
+    TerrainSceneCategoryForBake      enum    // which textures of baked light the terrain has
+    TerrainSceneEnableSDS            bool
+    ExtendedTerrainSceneName         string
+    ExtendedTerrainScenePosition     Float3
+    DebugSignBoardName               string
+    StaticCompoundMode               enum
+    StaticCompoundUnitSize           Int2
+    VolumeStatsForceCreate           bool
+    VolumeStatsMode                  enum
+    VolumeStatsUnitSize              Int2
+    SceneBakeType                    enum    // how the baked light is streamed
+    AltSceneBakeType                 enum    // 1 or 2: in place of SceneBakeType, with AltSceneBakeResourceName
+    AltSceneBakeResourceName         string
+    BakeUSD                          string
+    IsEnableBakeAO                   bool
+    IsEnableBakeLight                bool
+    IsEnableBakeLightResource        bool
+    IsEnableBakeTextureLOD           bool
+    IsDesignerCheckScene             bool
+    BootEvent                        string
+    ResidentEventList                string
+    IsEnableLODActorCalcSkip         bool
+    IsEnableLODAreaJudge             bool
+    IsEnableLODForbidPushJob         bool
+    UIEnvSetName                     string
+    UIRenderingMode                  enum
+    IsEnableOcclusionCulling         bool
+    BaseLocation                     string
+    IsReadPhysicsStableBanc          bool
+    IsChildWhenInitializingScene     bool
+    IsChildWhenChangeBanc            bool
+    IsForceSwitchChildOrAdult        bool
+    SoundSceneryName                 string
+    EnemyAutoPlacementParams         Unknown[]
+    DebugBootScript                  string
+    IsEnableRide                     bool
+    IsSequenceCheck                  bool
+    IsHideAllMapIcon                 bool
+    OverwriteWaterFogParam           game::gfx::WaterFogParam[]
+    EnableWaterFogOffset             bool    // the light slots' water fogs are offset
+    WetAreaParam                     game::gfx::WetAreaParam[]
+    WetAreaFadeTime                  f32
+    IsEnableTimerCounting            bool
+    IsRaffleRichardAppearPos         bool
+    NaviSuppressPopupGetHookshot     bool
+    IsUsePlayerBodyForElasticBody    bool
+    IsSunSongMakesMiddleTime         bool
+    IsRestartPosUpdateDriftingSand   bool
+    FoliageScene                     string
+    AreaCategory                     enum
+    IsDreamWorldLobby                bool
+    AreaIndex                        s32
+    IsPlayerCameraWideMode           bool
+    EnvEffectType                    enum    // 15: the water surface takes variation 3
+    CloudEnvType                     enum
+    FaroreWindExtraGameDataBool      Unknown[]
+    FaroreWindExtraGameDataInt       Unknown[]
+    IsUse3DUICameraActor             bool
+    SariaSongPlaceMessageChild       string
+    SariaSongPlaceMessageAdult       string
+    SceneShadowSetting               game::gfx::SceneShadowSetting
+    DungeonParam                     string
+    WorldMapLocationType             enum
+    IsMiniGameCatchCucco             bool
+    EnableLODSetting                 bool
+    HeightMapParam                   game::gfx::HeightMapParam
+    DropAreaUniqueSetting            game::drop::DropAreaUniqueSetting
+    OptimizeChangeBancUnits          Unknown[]
+    EnvAnimalMgrParam                string
+    IsEnableOpenEnemyInfoScreen      bool
+    UseNpcIgnoreFootIKArea           bool
+    NpcIgnoreFootIKAreaInfoArray     Unknown[]
+    VrsType                          enum    // the mode StageMode::FromParam takes
+    IndirectResolutionFull           bool
+    IsWaitBeforePlayerSafetyPos      bool
+    AgonyStoneReactType              enum
+    EnableModelDirtEffect            bool
+    EnableUseAmiibo                  bool
+    IsFixFarDOFEdge                  bool
+    IsOverriteCausticsParam          bool
+    CausticsFrameCycle               u32
+    CausticsDir                      Float3
+    DisableShieldDekuBurning         bool
+}

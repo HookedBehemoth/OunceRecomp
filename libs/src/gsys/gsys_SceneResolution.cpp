@@ -176,26 +176,25 @@ bool IsDemoEnding() {
 }
 
 void UpdateLod(RmScene& scene, ConsoleKind consoleMode) {
-    const void*& type = engine::pLodParamType;
-    const LodParam& param = *scene.pLodParamResource->pParam;
+    const ModelLodParam& param = *scene.pLodParamResource->pParam;
     const bool isEnding = IsDemoEnding();
     scene.pB78->mode = FocusMode::kDirect;
     auto& quality = *reinterpret_cast<SunShadowQuality*>(scene.pQuality);
     if (isEnding) {
         quality.flags = quality.flags | SunShadowQualityFlag::HalfOffset;   // (the demo ending's)
-        scene.lodFovy = engine::FindOwner(param, &LodParam::ownDemoFovyScale, type).demoFovyScale;
+        scene.lodFovy = param.FovyScaleForTimeline();
     } else {
         quality.flags = quality.flags & ~SunShadowQualityFlag::HalfOffset;
-        scene.lodFovy = engine::FindOwner(param, &LodParam::ownFovyScale, type).fovyScale;
+        scene.lodFovy = param.FovyScaleForNoraml();
     }
     scene.lodReferenceHeight = 1080.0f;
     if (consoleMode == ConsoleKind::Handheld) {
-        scene.unkD90 = engine::FindOwner(param, &LodParam::ownLodStartDistCoefForHandheld, type).lodStartDistCoefForHandheld;
+        scene.unkD90 = param.LodStartDistCoefForHandheld();
         scene.lodReferenceHeight = 720.0f;
         scene.shadowOffsetViewzFactor = 4.0f / 3.0f;
         scene.unkEf4 = 2.0f / 3.0f;
     } else if (consoleMode == ConsoleKind::Docked) {
-        scene.unkD90 = engine::FindOwner(param, &LodParam::ownLodStartDistCoefForConsole, type).lodStartDistCoefForConsole;
+        scene.unkD90 = param.LodStartDistCoefForConsole();
         scene.shadowOffsetViewzFactor = 1.0f;
         scene.unkEf4 = 1.0f;
     }

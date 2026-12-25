@@ -36,7 +36,7 @@ T* GetObject(void* pVariable) {
 
 u8 GetFlag(u32 key) { return static_cast<u8>(LookUpNamedFlag(*s_pNamedFlags, key)); }
 
-const HeightMapParam& GetHeightMapParam(const GameBancParam& stage) { return *static_cast<const HeightMapParam*>(stage.Inherited<&GameBancParam::pHeightMapParam>()); }
+const HeightMapParam& GetHeightMapParam(const GameBancParam& stage) { return *stage.HeightMapParam(); }
 
 /// The words of the stage's lowest layers, with the first layer's number in the array given
 void CalcWords(MapFrame::Values::Layer& layer, const GameBancParam& stage) {
@@ -79,12 +79,12 @@ void MapFrame::Fill(agl::DrawHolder& holder, u32 variation, const Values& values
 }
 
 bool MapFrame::FillLayers(agl::DrawHolder& holder, const HeightMapParam& param, s32 layerCount, u32 variation) {
-    const ParamArray& layers = param.Inherited<&HeightMapParam::layers>();
-    if (layers.count < layerCount) return false;
+    const auto& layers = param.MultiLayeredMapHeight();
+    if (layers.ownCount < layerCount) return false;
     // (the shader's first layer is the array's last one)
     Values values;
     for (s32 i = 0; i < layerCount; ++i) {
-        const auto& layer = *static_cast<const HeightMapLayer*>(layers.FindItem(i));
+        const HeightMapLayer layer = HeightMapLayer::Of(layers.At(i));
         Values::Layer& words = values.layers[variation == kVariation_Stage7 ? layerCount - 1 - i : i];
         words.param0.z = layer.bottom;
         words.param1.z = layer.top - layer.bottom;
@@ -124,8 +124,8 @@ void MapFrame::Update(agl::DrawHolder& holder) {
     GameBancParamResource* pResource = AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
     if (const GameBancParam* pStage = pResource->pParam) {
-        const char* pName = pStage->Inherited<&GameBancParam::pStageName>();
-        const u32 stage = pStage->Inherited<&GameBancParam::envEffectType>();
+        const char* pName = pStage->EnvSetName();
+        const u32 stage = pStage->EnvEffectType();
         if (std::strcmp(pName, "HyruleField_Adult") == 0) UpdateAdultField(holder, *pStage, isFresh);
         bool isDone = false;
         if (isFresh && (stage == kStage7 || stage == kStage4)) {

@@ -10,6 +10,7 @@
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
+#include "settings/LocalDepthShadowParam.h"
 
 namespace game {
 
@@ -334,46 +335,23 @@ struct GUEST_CLASS() ActorCalcComponent {
 };
 static_assert(NN_OFFSETOF(ActorCalcComponent, runState) == 0x38);
 
-/// The appearance's kind: the ones libs looks at
-enum class ActorAppearanceKind : s32 {
+/// LocalDepthShadowParam::Type: the ones libs looks at
+enum class LocalDepthShadowType : s32 {
     NoShownStep = 8,            // the model's shown value is not stepped
 };
 
-/// The appearance component's parameter object (its class not known; engine::pActorAppearanceParamType): the values inherited
-/// from the `$parent` unless their own byte is set
-struct ActorAppearanceParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0x78 - 0x28];
-    ActorAppearanceKind kind;                           // +0x78
-    u8 reserved7c[0x8a - 0x7c];
-    u8 isChecked;                                       // +0x8a: then isShownStepped decides
-    u8 reserved8b[0x8f - 0x8b];
-    u8 isShownStepped;                                  // +0x8f
-    u8 reserved90[0x94 - 0x90];
-    u8 ownKind;                                         // +0x94
-    u8 reserved95[0xa2 - 0x95];
-    u8 ownIsChecked;                                    // +0xa2
-    u8 reserveda3[2];
-    u8 ownIsShownStepped;                               // +0xa5
-};
-static_assert(NN_OFFSETOF(ActorAppearanceParam, kind) == 0x78);
-static_assert(NN_OFFSETOF(ActorAppearanceParam, isChecked) == 0x8a);
-static_assert(NN_OFFSETOF(ActorAppearanceParam, isShownStepped) == 0x8f);
-static_assert(NN_OFFSETOF(ActorAppearanceParam, ownKind) == 0x94);
-static_assert(NN_OFFSETOF(ActorAppearanceParam, ownIsChecked) == 0xa2);
-static_assert(NN_OFFSETOF(ActorAppearanceParam, ownIsShownStepped) == 0xa5);
-
-struct ActorAppearanceResource {
+struct ActorLocalShadowResource {
     u8 reserved000[0x150];
-    const ActorAppearanceParam* pParam;                 // +0x150
+    const component::LocalDepthShadowParam* pParam;     // +0x150
 };
-static_assert(NN_OFFSETOF(ActorAppearanceResource, pParam) == 0x150);
+static_assert(NN_OFFSETOF(ActorLocalShadowResource, pParam) == 0x150);
 
-/// The appearance component (+0x2d0)
-struct ActorAppearance {
+/// The local depth shadow component (+0x2d0)
+struct ActorLocalShadow {
     u8 reserved00[0x20];
-    const ActorAppearanceResource* pResource;           // +0x20
+    const ActorLocalShadowResource* pResource;           // +0x20
 };
-static_assert(NN_OFFSETOF(ActorAppearance, pResource) == 0x20);
+static_assert(NN_OFFSETOF(ActorLocalShadow, pResource) == 0x20);
 
 /// The linked proc's event kind: the ones libs looks at
 enum class ActorLinkEvent : s32 {

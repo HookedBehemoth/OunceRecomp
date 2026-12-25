@@ -12,6 +12,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "engine/engine_Calls.h"
+#include "settings/ModelLodParam.h"
 
 // (the game's virtual functions the cull calls on its objects, as libs' objects here answer them: the scene's LOD rule,
 // a model's own shape items, a handler that listens)
@@ -19,6 +20,8 @@ s32 gsys::SceneLodSettings::SelectLod(InstanceViewRecord& rec, const LodQuery& q
 u32 gsys::ModelUnit::GetShapeItemCount() const { return GetShapeItemCountOwn(); }
 gsys::ShapeListItem* gsys::ModelUnit::GetShapeItem(s32 k) const { return GetShapeItemOwn(k); }
 bool gsys::ModelEventHandler::HasListeners() const { return DelegateListens(); }
+// (no parameter object here has a parent)
+const void* agl::utl::CastParameterObject(const void*, const ParameterTypeId&) { return nullptr; }
 u32 gsys::ShapeItemOfGame::GetPassWord(s32 k) const { return GetPassWordOwn(k); }
 
 namespace {
@@ -369,11 +372,12 @@ void TestInstanceLodSelection() {
     NN_TEST_CHECK((rec.visibilityMask & gsys::LodViewMask::Cascades) == 0u);  // cut at LOD >= 2
 
     // 2. Scene screen-size rule, the model unit as the subject
-    agl::utl::ParameterNode paramNode{};
-    paramNode.maxLevelDistScale = 1.0f;
-    paramNode.ownMaxLevelDistScale = agl::utl::kOwnParameterValue;
+    alignas(8) u8 lodParam[sizeof(game::gfx::ModelLodParam)] = {};
+    const f32 maxLevelDistScale = 1.0f;
+    std::memcpy(lodParam + 0x50, &maxLevelDistScale, sizeof(maxLevelDistScale));
+    lodParam[0x5d] = 1;   // (it sets the value)
     gsys::LodSceneParams sceneParams{};
-    sceneParams.pModelLodParam = &paramNode;
+    sceneParams.pModelLodParam = reinterpret_cast<const game::gfx::ModelLodParam*>(lodParam);
     gsys::SceneLodSettings scene{};
     scene.pParams = &sceneParams;
     scene.renderFlags = gsys::SceneLodFlag::ScreenSizeRule;

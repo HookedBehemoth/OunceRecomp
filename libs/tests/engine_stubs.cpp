@@ -180,8 +180,6 @@ const FoliageLodBands s_FoliageLodBands{};
 const FoliageWindManager* const s_pFoliageWindManager = nullptr;
 const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
-const agl::utl::ParameterTypeId s_LodParamType{};
-const agl::utl::ParameterCastFn s_LodParamCast = nullptr;
 QueryPool* const s_pQueryPool = nullptr;
 const FrameTimer* const s_pFrameTimer = nullptr;
 const SystemPrograms* const s_pSystemPrograms = nullptr;

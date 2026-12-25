@@ -1,0 +1,8 @@
+/// The heights of a stage, for its map, water and fluids
+class game::gfx::HeightMapParam {
+    BoundingBoxMin         Float3
+    BoundingBoxMax         Float3    // the height map's box
+    MultiLayeredMapHeight  Float3[]  // the layers: the heights each holds (x to y), and the height above which it is used (z)
+    SizePerTexel           f32
+    FtxbName               string    // empty: no height map
+}

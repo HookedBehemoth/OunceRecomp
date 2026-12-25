@@ -1,0 +1,6 @@
+/// What a stage places
+class engine::banc::BancParam {
+    WorldAabbMin  Int3
+    WorldAabbMax  Int3
+    Banc          Unknown[name]
+}

@@ -1,0 +1,31 @@
+/// How the parts of a broken thing go, times in seconds
+class engine::component::DestructionBehaviorParam {
+    IsInfiniteLifetime              bool
+    DisplayTime                     f32
+    IsStartFadeWhenStable           bool
+    DisplayTimeAfterStable          f32
+    RadialSpeed                     f32
+    DirectionalSpeed                f32
+    IsInternalDamage                bool
+    TargetDirection                 Float3
+    TargetDirectionVelocity         f32
+    IsTargetDirectionWorld          bool
+    MaxAngularSpeed                 f32
+    FractureVelocityTransferFactor  f32
+    CreateUnitFractureRatio         f32
+    IsSetAnchorBottom               bool
+    IsEnableExperimentalFeature     bool
+    IsEnableDisconnectPartially     bool
+    IsEnableDrawDepthShadow         bool
+    FadeTime                        f32
+    IsAlphaFade                     bool
+    IsDescend                       bool
+    DescendDistance                 f32
+    IsDisableDrawShadowDuringFade   bool
+    ShadowFadeTime                  f32
+    PhysicsBehaviorSetting          string
+    CullingType                     enum
+    RigidbodySpawnScale             Float3
+    Durability                      s32
+    IsModelXluFromTheBeginning      bool
+}

@@ -1,0 +1,5 @@
+/// The bounding sphere of a shape
+class game::foliage::ResShapeParamExtra {
+    BoundingSphereRadius  f32
+    BoundingSphereCenter  Float3
+}

@@ -1,0 +1,5 @@
+/// The files of a stage's baked light
+class game::bake::SceneLayerConfig {
+    Grid   SceneSubareaInfo[]
+    Extra  SceneExtraSubareaInfo[]
+}

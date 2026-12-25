@@ -1,0 +1,11 @@
+/// When models take their lower levels of detail
+class game::gfx::ModelLodParam {
+    DynamicOffsetForNormal       f32  // to the distance
+    DynamicOffsetForStaticDemo   f32  // the same, in demos that do not move
+    StaticOffset                 f32
+    FovyScaleForNoraml           f32
+    FovyScaleForTimeline         f32  // while a demo ends
+    MaxLevelDistScale            f32
+    LodStartDistCoefForHandheld  f32
+    LodStartDistCoefForConsole   f32
+}
