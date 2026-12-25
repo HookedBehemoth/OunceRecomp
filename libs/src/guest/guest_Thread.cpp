@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "guest/guest_FloatingPoint.h"
 #include "guest/guest_Memory.h"
@@ -9,10 +10,13 @@
 #include "guest_Image.h"
 #include "guest_Lifted.h"
 #include "guest_ThreadPins.h"
+#include "guest_ThreadStart.h"
 #include "host/host_Log.h"
 #include "ounce/ounce_SettingKeys.h"
 
 namespace guest {
+
+constinit void (*detail::g_pOnHostThreadMade)() = nullptr;
 
 namespace {
 
@@ -217,7 +221,9 @@ void Thread::Main(void* pThread) {
 void Thread::Run() {
     if (m_IsStarted) return;
     m_IsStarted = true;
-    m_HostThread = host::ThreadRef::Start(Main, this, kHostStackSize, m_Name);
+    host::ThreadRef hostThread = host::ThreadRef::Start(Main, this, kHostStackSize, m_Name);
+    if (detail::g_pOnHostThreadMade) detail::g_pOnHostThreadMade();
+    m_HostThread = std::move(hostThread);
     if (!m_HostThread) host::Fatal("thread start failed for %s", m_Name);
     PinThread(*m_HostThread, m_Name);
     m_IsPlaced.Set();
