@@ -281,10 +281,10 @@ void TestTextures() {
     desc.flags = NvnTextureFlags::LinearRenderTarget;
     desc.stride = 1024 + 128;
     NN_TEST_CHECK(vk::MeasureTexture(desc).size == static_cast<u64>(desc.stride) * 100 && vk::MeasureTexture(desc).alignment == 128);
-    NN_TEST_CHECK(vk::GetStorageClass(desc) == 1);
+    NN_TEST_CHECK(vk::GetStorageClass(desc.target) == 1);
     TextureDesc words;
     words.target = NvnTextureTarget::TargetBuffer;
-    NN_TEST_CHECK(vk::GetStorageClass(words) == 0);
+    NN_TEST_CHECK(vk::GetStorageClass(words.target) == 0);
 
     alignas(8) u8 memory[0x100];
     vk::MemoryPool pool = {};
@@ -293,7 +293,10 @@ void TestTextures() {
     vk::Texture texture = {};
     texture.Finalize();   // (none: the renderer hears of nothing)
     NN_TEST_CHECK(!texture.IsInitialized() && nn::test::gpu::GetTextureCounts().ended == before.ended);
+    desc.swizzle[0] = NvnTextureSwizzle::One;
     texture.Initialize(desc, &pool, 0x40, "a test");
+    NN_TEST_CHECK(texture.GetSwizzle(0) == NvnTextureSwizzle::One && texture.GetSwizzle(1) == NvnTextureSwizzle::G && texture.GetSwizzle(3) == NvnTextureSwizzle::A);
+    NN_TEST_CHECK(texture.GetOffset() == 0x40);
     NN_TEST_CHECK(texture.IsInitialized() && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x40 && texture.GetWidth() == 256);
     NN_TEST_CHECK(texture.GetHeight() == 100 && texture.GetDepth() == 1 && texture.GetFormat() == NvnFormat::Rgba8 && texture.GetFlags() == desc.flags);
     NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().made == before.made + 1 && std::strcmp(nn::test::gpu::GetTextureMaker(), "a test") == 0);
@@ -302,6 +305,11 @@ void TestTextures() {
     texture.Move(&pool, 0x80);
     NN_TEST_CHECK(texture.GetSerial() == serial && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x80 && texture.GetStorageSize() != 0);
     NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().ended == before.ended && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
+    // (the twin's child: refused, the texture stays where it is)
+    vk::g_pBeforeTextureWork = [] { return false; };
+    texture.Move(&pool, 0);
+    vk::g_pBeforeTextureWork = nullptr;
+    NN_TEST_CHECK(texture.GetOffset() == 0x80 && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
     texture.Initialize(desc, &pool, 0, "a test");
     NN_TEST_CHECK(texture.GetSerial() != serial && nn::test::gpu::GetTextureCounts().ended == before.ended + 1);
     texture.Finalize();

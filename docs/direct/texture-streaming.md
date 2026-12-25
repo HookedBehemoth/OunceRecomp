@@ -37,12 +37,12 @@ are libs code and call the host at each (agl_TextureData.h; `libs/src/ounce/ounc
 
 | Game event | What happens |
 |---|---|
-| load with data | the host finds the texture's record in the prepared store and hands it to the back end before `nvnTextureInitialize`; the texel copy into the heap is skipped (`OnTextureLoad`, ounce_TextureStore.cpp) |
+| load with data | the host finds the texture's record in the prepared store and hands it to the back end before the texture is made (`vk::Texture::Initialize`); the texel copy into the heap is skipped (`OnTextureLoad`, ounce_TextureStore.cpp) |
 | a texture file initialized in place (`nn::gfx::ResTextureFile`) | the same, by the texture's place in its file (`OnFileTextureInitialize`) |
 | load of an alias | the alias's target (`TextureDataUnit::GetMemoryOwner`) is handed over as the same image |
 | compaction move | the texture object keeps its identity, so its image and registration follow it; the movers' copies give the block's bytes as the game's do, without backing pages never written (see below) |
 | released to the cache, taken back | counted; the image stays, because the game may use the texture again without a load |
-| destroyed | its `nvnTextureFinalize` releases the image; the image goes once no texture uses it and the frames that may read it have completed |
+| destroyed | the end of its `vk::Texture` releases the image; the image goes once no texture uses it and the frames that may read it have completed |
 
 The table of texture states lives in ounce_TextureEvents.cpp. The back end holds no eviction policy of its own.
 

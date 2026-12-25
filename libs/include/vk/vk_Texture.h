@@ -19,7 +19,7 @@ struct TextureStorageSize {
 };
 TextureStorageSize MeasureTexture(const nn::gfx::TextureDesc& desc);
 /// The kind of memory a texture takes of a virtual pool, a number of our own: 0 a buffer texture, 1 any other
-s32 GetStorageClass(const nn::gfx::TextureDesc& desc);
+s32 GetStorageClass(nvn::TextureTarget target);
 
 /// A texture in the room the game's classes give NVN's (0x80 bytes: agl keeps its reference count right after). All zero, as
 /// the game clears it, it is none.
@@ -49,13 +49,18 @@ public:
     s32 GetLevels() const { return static_cast<s32>(m_Levels); }
     s32 GetSamples() const { return m_Samples; }
     u32 GetStride() const { return m_Stride; }
+    /// The component that channel 0..3 (red, green, blue, alpha) reads
+    nvn::TextureSwizzle GetSwizzle(s32 channel) const { return static_cast<nvn::TextureSwizzle>(m_Packing >> (kSwizzleShift + channel * 3) & 7); }
     u64 GetStorageSize() const { return m_StorageSize; }
     u64 GetGpuAddress() const { return m_GpuAddress; }
+    /// Its place in its pool
+    s64 GetOffset() const { return m_Offset; }
     u64 GetSerial() const { return m_Serial; }
 
 private:
     friend struct TextureLayoutAssert;
     static constexpr u32 kMagic = 0x00584554;   // "TEX"
+    static constexpr s32 kSwizzleShift = 8;     // m_Packing: 8 bits of the block height, then 3 a channel
 
     void Place(const MemoryPool* pPool, s64 offset);
 
@@ -80,7 +85,7 @@ private:
 };
 static_assert(sizeof(Texture) == 0x80 && alignof(Texture) == 8);
 
-/// Asked before a texture is made or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
+/// Asked before a texture is made, moved or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
 extern bool (*g_pBeforeTextureWork)();
 
 }  // namespace vk

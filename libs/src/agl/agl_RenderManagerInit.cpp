@@ -80,7 +80,7 @@ s16 FindStorageClass(u32 format, u8 samples, u16 type, DynamicTextureShapeFlag f
     shape.type = type;
     for (s32 i = 0; i < 4; ++i) shape.swizzle[i] = static_cast<u8>(s_FormatSwizzles[format].components[i]);
     shape.flags = flags;
-    return static_cast<s16>(vk::GetStorageClass(MakeTextureDesc(shape)));
+    return static_cast<s16>(vk::GetStorageClass(MakeTextureDesc(shape).target));
 }
 
 /// The class added to the list unless it is there or is none (the first one added whatever it is)

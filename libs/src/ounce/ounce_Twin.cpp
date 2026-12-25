@@ -223,7 +223,7 @@ bool AnswerForTextureBuilder(const char* pName, GuestContext* pContext) {
     } else if (is("GetFlags")) {
         x[0] = static_cast<uint32_t>(desc.flags);
     } else if (is("GetStorageClass")) {
-        x[0] = static_cast<uint32_t>(vk::GetStorageClass(desc));
+        x[0] = static_cast<uint32_t>(vk::GetStorageClass(desc.target));
     } else if (is("GetStorageSize")) {
         x[0] = vk::MeasureTexture(desc).size;
     } else if (is("GetStorageAlignment")) {
@@ -242,7 +242,8 @@ bool AnswerForTexture(const char* pName, GuestContext* pContext) {
     constexpr const char kPrefix[] = "nvnTextureGet";
     if (std::strncmp(pName, kPrefix, sizeof kPrefix - 1) != 0) return false;
     pName += sizeof kPrefix - 1;
-    uint64_t& x0 = *reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    uint64_t& x0 = x[0];
     const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
     const auto& texture = *reinterpret_cast<const vk::Texture*>(x0);
     if (is("Target")) {
@@ -265,6 +266,14 @@ bool AnswerForTexture(const char* pName, GuestContext* pContext) {
         x0 = texture.GetStride();
     } else if (is("TextureAddress")) {
         x0 = texture.GetGpuAddress();
+    } else if (is("Swizzle")) {   // (a place for each channel's)
+        for (int i = 0; i < 4; i++) *reinterpret_cast<int32_t*>(x[i + 1]) = static_cast<int32_t>(texture.GetSwizzle(i));
+    } else if (is("StorageClass")) {
+        x0 = static_cast<uint32_t>(vk::GetStorageClass(texture.GetTarget()));
+    } else if (is("StorageSize")) {
+        x0 = texture.GetStorageSize();
+    } else if (is("MemoryOffset")) {
+        x0 = static_cast<uint64_t>(texture.GetOffset());
     } else {
         return false;
     }
@@ -291,7 +300,7 @@ void ChildStart() {
         return false;
     };
     vk::g_pBeforeTextureWork = [] {
-        twin::RefuseGpu("it makes or ends a texture");
+        twin::RefuseGpu("it makes, moves or ends a texture");
         return false;
     };
     nn::gfx::g_pBeforeSubmission = [] { twin::RefuseGpu("it submits, waits, signals or presents"); };

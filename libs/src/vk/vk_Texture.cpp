@@ -87,7 +87,7 @@ TextureStorageSize MeasureTexture(const nn::gfx::TextureDesc& desc) {
     return {layout.size, layout.align};
 }
 
-s32 GetStorageClass(const nn::gfx::TextureDesc& desc) { return desc.target == nvn::TextureTarget::TargetBuffer ? 0 : 1; }
+s32 GetStorageClass(nvn::TextureTarget target) { return target == nvn::TextureTarget::TargetBuffer ? 0 : 1; }
 
 void Texture::Place(const MemoryPool* pPool, s64 offset) {
     if (pPool != nullptr && !pPool->IsInitialized()) host::Fatal("a texture is made in memory pool %p, which has ended", static_cast<const void*>(pPool));
@@ -111,6 +111,7 @@ void Texture::Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPo
 
 void Texture::Move(const MemoryPool* pPool, s64 offset) {
     if (!IsInitialized()) host::Fatal("no texture at %p: it cannot move", static_cast<const void*>(this));
+    if (!IsAllowed()) return;
     const nvn_tex from = ToRenderer(*this);
     Place(pPool, offset);
     TextureMoved(from, ToRenderer(*this));
