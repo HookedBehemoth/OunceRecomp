@@ -17,9 +17,11 @@ default = ["kokiri", "kokiri_outdoor"]
 # smoke_last and smoke_window count presents from the first present after Link is in play (shots_from=in_play), not from
 # the run's first, for a scene that moves from its load's end on; anchor = "scenario": they count from the first present
 # after the scenario's anchor command (shots_from=scenario), for a scenario's last stand after loads of varying length
-# cells_bad: this many of a shot's 144 cells off are a failure (8 when not given). The mist over Hyrule Field drifts, and where it
-# is at a shot follows the load's length: runs of one build are up to 25 cells apart, so hyrule_field and
-# hyrule_field_reenter only fail on a picture that is wrong as a whole, and hyrule_field_still compares the field closely
+# cells_bad: this many of a shot's 144 cells off are a failure (8 when not given). Over Hyrule Field fog effects drift, the
+# clouds' shadows and the wind move, and where they are at a shot follows how long the field took to stream in: runs of
+# one build are up to 31 cells apart (the volume fog's noise is not it: debug.still_env does not bring them closer), so
+# hyrule_field and hyrule_field_reenter only fail on a picture that is wrong as a whole, and hyrule_field_still compares
+# the field closely
 
 # Link's house (indoors). Navi flies one of a few paths from the load's end on (about her place by Link's head, or off
 # round the room from about 90 or 840 presents after it), each at the same present after Link is in play in every run
@@ -132,6 +134,8 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # Atk ripple tracker (AtkRippleTracker::Update) read the player's "Atk" collider bodies with the wrong stride: a crash
 # on the trail or a hang in Goron City within the first two warps. Pictures are compared in the last stand, counted
 # from the scenario's anchor at its start (after seven loads it began at presents 3510 to 3710)
+# Navi takes one of two paths there, and Link's idle pose follows her: 13 to 26 cells apart at presents 360, 480, 720 and
+# 840. The golden runs hold both (the other path was 4 of 10 runs)
 [tests.trail_warps]
 seconds = 180
 anchor = "scenario"
