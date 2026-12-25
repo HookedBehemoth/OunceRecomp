@@ -248,7 +248,7 @@ bool log_now(std::atomic<int64_t>& calls, int64_t first, int64_t every, int64_t&
 }
 
 // Lists keep textures by pointer to an immutable copy: the caller may finalize or reuse a texture object after recording,
-// before the submit. One copy a content (the object with its serial left out): the engine initializes its transient
+// before the submit. One copy a content (the object without its serial and its image): the engine initializes its transient
 // targets again every frame, the same texture under a new serial. Copies live for the session (~100 bytes each)
 struct TexHash {
     size_t operator()(const vk::Texture& t) const { return (size_t)t.HashContent(); }
@@ -262,7 +262,7 @@ const vk::Texture* kept(const vk::Texture* t) {
     static std::mutex mu;
     static auto& copies = *new std::unordered_set<vk::Texture, TexHash, TexSame>;   // (never destroyed: threads record until the end)
     std::lock_guard lk(mu);
-    return &*copies.insert(*t).first;
+    return &*copies.insert(t->MakeKeptCopy()).first;
 }
 
 }  // namespace

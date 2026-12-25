@@ -25,7 +25,8 @@ void Log(const char*, ...) {}
 [[noreturn]] void Fatal(const char*, ...) { std::abort(); }
 }  // namespace host
 namespace vk {
-hsd::Image* TextureMade(const Texture&, const char*) { return nullptr; }
+/// (each texture an image of its own: an address that is only compared)
+hsd::Image* TextureMade(const Texture& texture, const char*) { return reinterpret_cast<hsd::Image*>(texture.GetSerial() * 16); }
 void TextureMoved(const Texture&, const Texture&) {}
 void TextureEnded(const Texture&) {}
 }  // namespace vk
@@ -194,6 +195,7 @@ int main() {
     assert(a.GetSerial() != b.GetSerial());
     vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
     assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64);
+    assert(a.GetImage() != b.GetImage() && hsd::g_copy_src->IsKeptCopy() && !hsd::g_copy_src->GetImage() && !a.IsKeptCopy());
     desc.width = 32;
     b.Initialize(desc, nullptr, 0, "test");
     vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);

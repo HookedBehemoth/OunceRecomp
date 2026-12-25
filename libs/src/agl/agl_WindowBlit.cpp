@@ -288,7 +288,7 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
 
     u64 offset = 0;
     for (u32 i = 0; i < madeCount; ++i) {
-        auto* pTexture = static_cast<vk::Texture*>(engine::heap_alloc(sizeof(vk::Texture), pHeap, 8));
+        auto* pTexture = new (engine::heap_alloc(sizeof(vk::Texture), pHeap, 8)) vk::Texture();
         const u32 slot = i < TextureCount ? i : 0u;
         pTextures[slot] = pTexture;
         pTexture->Initialize(desc, pMemoryPool, static_cast<s64>(offset), "display_buffers_pool_init");
@@ -356,8 +356,8 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
     depthDesc.format = nn::gfx::NvnFormat::Depth24Stencil8;
 
     auto* pPool = static_cast<vk::MemoryPool*>(engine::heap_alloc(sizeof(vk::MemoryPool), pHeap, 8));
-    auto* pColorTexture = static_cast<vk::Texture*>(engine::heap_alloc(sizeof(vk::Texture), pHeap, 8));
-    auto* pDepthTexture = static_cast<vk::Texture*>(engine::heap_alloc(sizeof(vk::Texture), pHeap, 8));
+    auto* pColorTexture = new (engine::heap_alloc(sizeof(vk::Texture), pHeap, 8)) vk::Texture();
+    auto* pDepthTexture = new (engine::heap_alloc(sizeof(vk::Texture), pHeap, 8)) vk::Texture();
     // (the colour texture's size rounded to the depth texture's alignment, a signed word widened)
     const vk::TextureStorageSize depthStorage = vk::MeasureTexture(depthDesc);
     const u64 colorBytes = nn::util::AlignUpToMultipleSaturated(vk::MeasureTexture(colorDesc).size, ToEngineAlignment(depthStorage.alignment));

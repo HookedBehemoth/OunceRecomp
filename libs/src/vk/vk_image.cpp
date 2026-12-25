@@ -508,7 +508,7 @@ void texture_error(const vk::Texture* t, const char* reason, const char* why, co
 
 namespace {
 /// (debug.image_refs) The image a texture holds against the one its key finds: the two must be one before the key goes
-/// (docs/libs-vulkan-plan.md, stage 5, step 7). A copy that a list keeps may name an image that is gone: only compared
+/// (docs/libs-vulkan-plan.md, stage 5, step 7). A copy that a list keeps holds none: not compared
 bool image_refs_on() {
     static const bool on = setting_bool(SET_DBG_IMAGE_REFS);
     return on;
@@ -525,6 +525,7 @@ Image* find_by_key(const vk::Texture* t) {   // (images_mu held)
     return fi.format == VK_FORMAT_UNDEFINED || bpb <= 0 ? &placeholder : nullptr;
 }
 void compare_ref(const vk::Texture* t, const Image* by_key, const char* where) {
+    if (t->IsKeptCopy()) return;
     if (by_key && by_key->placeholder) by_key = nullptr;
     const Image* ref = t->GetImage();
     if (ref == by_key) return void(st_ref_same.fetch_add(1, std::memory_order_relaxed));
@@ -705,10 +706,11 @@ bool image_stale(const Image* im) { return im && im->pooled && !im->owner.load(s
 void image_stale_bound() { st_pool_stale_bound.fetch_add(1, std::memory_order_relaxed); }
 
 void image_texture_released(const vk::Texture* t) {
-    if (Image* im = t->GetImage()) {
+    Image* im = t->GetImage();
+    if (im || image_refs_on()) {
         std::unique_lock lk(images_mu);
         if (image_refs_on()) compare_ref(t, find_by_key(t), "its end");
-        if (im->refs > 0 && --im->refs == 0) note_dead(im);
+        if (im && im->refs > 0 && --im->refs == 0) note_dead(im);
     }
     assets_released(t);
 }

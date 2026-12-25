@@ -69,16 +69,20 @@ public:
     s64 GetOffset() const { return m_Offset; }
     u64 GetSerial() const { return m_Serial; }
     /// Its image, which it holds one count of from its making to its end; a move keeps it. Null: a buffer texture, or one that
-    /// has no image of its own. A copy of the object holds none: its image may be gone
+    /// has no image of its own
     hsd::Image* GetImage() const { return m_pImage; }
 
-    /// Whether the two are alike in everything but the serial, and a hash of just that
+    /// The object as a list keeps it, which holds no image and is no texture to end or to move
+    Texture MakeKeptCopy() const;
+    bool IsKeptCopy() const { return m_Magic == kKeptMagic; }
+    /// Whether the two are alike in everything but the image and the serial, and a hash of just that
     bool IsAlike(const Texture& other) const;
     u64 HashContent() const;
 
 private:
     friend struct TextureLayoutAssert;
-    static constexpr u32 kMagic = 0x00584554;   // "TEX"
+    static constexpr u32 kMagic = 0x00584554;       // "TEX"
+    static constexpr u32 kKeptMagic = 0x4b584554;   // "TEXK"
 
     void Place(const MemoryPool* pPool, s64 offset);
 
@@ -98,6 +102,8 @@ struct TextureLayoutAssert {
     static_assert(NN_OFFSETOF(Texture, m_pImage) == 0x30);
     static_assert(NN_OFFSETOF(Texture, m_Layout) == 0x38);
     static_assert(NN_OFFSETOF(Texture, m_GpuAddress) == 0x60);
+    static_assert(NN_OFFSETOF(Texture, m_pPool) == 0x68);
+    static_assert(NN_OFFSETOF(Texture, m_Offset) == 0x70);
     static_assert(NN_OFFSETOF(Texture, m_Serial) == 0x78);
 };
 

@@ -98,15 +98,31 @@ void Texture::Finalize() {
     m_Magic = 0;
 }
 
+Texture Texture::MakeKeptCopy() const {
+    Texture copy = *this;
+    copy.m_Magic = kKeptMagic;
+    copy.m_pImage = nullptr;
+    return copy;
+}
+
 bool Texture::IsAlike(const Texture& other) const {
-    static_assert(NN_OFFSETOF(Texture, m_Serial) + sizeof(m_Serial) == sizeof(Texture));
-    return std::memcmp(this, &other, NN_OFFSETOF(Texture, m_Serial)) == 0;
+    return m_Magic == other.m_Magic && std::memcmp(&m_Shape, &other.m_Shape, sizeof(m_Shape)) == 0 &&
+           std::memcmp(&m_Layout, &other.m_Layout, sizeof(m_Layout)) == 0 && m_GpuAddress == other.m_GpuAddress && m_pPool == other.m_pPool &&
+           m_Offset == other.m_Offset;
 }
 
 u64 Texture::HashContent() const {   // (FNV-1a)
-    const auto* pBytes = reinterpret_cast<const u8*>(this);
     u64 hash = 0xcbf29ce484222325ull;
-    for (usize i = 0; i < NN_OFFSETOF(Texture, m_Serial); ++i) hash = (hash ^ pBytes[i]) * 0x100000001b3ull;
+    const auto add = [&hash](const auto& value) {
+        const auto* pBytes = reinterpret_cast<const u8*>(&value);
+        for (usize i = 0; i < sizeof(value); ++i) hash = (hash ^ pBytes[i]) * 0x100000001b3ull;
+    };
+    add(m_Magic);
+    add(m_Shape);
+    add(m_Layout);
+    add(m_GpuAddress);
+    add(m_pPool);
+    add(m_Offset);
     return hash ^ hash >> 32;
 }
 

@@ -34,6 +34,15 @@ struct TextureShape {
     u32 unused : 12;
 };
 static_assert(sizeof(TextureShape) == 0x28);
+static_assert(NN_OFFSETOF(TextureShape, target) == 0x00);
+static_assert(NN_OFFSETOF(TextureShape, format) == 0x04);
+static_assert(NN_OFFSETOF(TextureShape, flags) == 0x08);
+static_assert(NN_OFFSETOF(TextureShape, samples) == 0x0c);
+static_assert(NN_OFFSETOF(TextureShape, width) == 0x10);
+static_assert(NN_OFFSETOF(TextureShape, height) == 0x14);
+static_assert(NN_OFFSETOF(TextureShape, depth) == 0x18);
+static_assert(NN_OFFSETOF(TextureShape, levels) == 0x1c);
+static_assert(NN_OFFSETOF(TextureShape, stride) == 0x20);
 
 struct TextureLayout {
     u64 size;         // (the storage's, in bytes. 0: the format is not known)
