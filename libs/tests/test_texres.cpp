@@ -11,6 +11,8 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureData.h"
 #include "agl/agl_TextureRetry.h"
+#include "agl/agl_LayerList.h"
+#include "agl/agl_TextureTexels.h"
 #include "agl/agl_CompactibleHeap.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Device.h"
@@ -42,10 +44,20 @@ void* Allocate(u64 size, s32 alignment) {
 
 agl::TextureDataMgr* agl::s_pTextureDataMgr = &g_Textures;
 
+// Format 1, the textures' here: two bytes a texel
+const agl::TextureFormatInfo agl::s_TextureFormatInfos[0x100] = {{}, {.texelBytes = 2}};
+
+namespace {
+sead::Heap g_WorkHeap;
+agl::ScratchHeap g_ScratchHeap = {};   // (its work heap: TestReadTexels)
+}  // namespace
+agl::ScratchHeap* agl::s_pScratchHeap = &g_ScratchHeap;
+
 // The resource system's job queue and the game's waits (a texture file's handle is let go: nothing is pending)
 namespace engine {
 void WaitForChange(nn::os::AtomicRef<u64>, u64&, u64) {}
 void WakeWaiters(nn::os::AtomicRef<u64>, u64&) {}
+u32 WorkerIndex() { return 0; }
 }  // namespace engine
 namespace engine::res {
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
@@ -70,6 +82,7 @@ bool BinaryResource::Create(void*, u32, sead::Heap*) { return false; }
 }  // namespace engine::res
 namespace sead {
 u64 Heap::GetSize() const { return 0; }
+u64 Heap::GetAllocatedSize() const { return 0; }
 u64 Heap::GetMaxAllocatableSize(s32) { return 0; }
 bool Heap::IsInside(const void*) { return false; }
 u64 Heap::DestroyToParent(s32) { return 0; }
@@ -646,6 +659,48 @@ void TestReplace() {
     NN_TEST_CHECK(mgr.pHeap->GetFreeSize() == free);
 }
 
+/// A read on the direct path, as the terrain reads the height map of a tile whose file is missing back: a copy into a buffer
+/// that the GPU is waited for, not vk::ReadTexels, which is fatal
+void TestReadTexels() {
+    static_cast<void>(MakeManager());
+    agl::RenderManager& manager = agl::GetRenderManager();
+    vk::Texture native = {};
+    g_Registered[0].pNvnTexture = &native;
+    agl::TextureData texture;
+    texture.textureId = 0;
+    texture.format = static_cast<agl::TextureFormat>(1);
+    g_ScratchHeap.pHeap = &g_WorkHeap;
+    agl::driver::QueueSlot& slot = manager.driverQueues.queues[agl::DrawHolder::Job_WaitedB];
+    static nn::gfx::Queue s_Queue;
+    static nn::os::MutexType s_QueueMutex;
+    static agl::lyr::CopyList s_CopyList;
+    nn::os::InitializeMutex(&s_QueueMutex, true, 0);
+    nn::os::InitializeMutex(&manager.copyListMutex, true, 0);
+    slot.pQueue = &s_Queue;
+    slot.pMutex = &s_QueueMutex;
+    manager.pCopyList = &s_CopyList;
+
+    u16 texels[8 * 4];
+    for (u32 i = 0; i < 8 * 4; ++i) texels[i] = static_cast<u16>(0x4000 + i);
+    u16 read[8 * 4 + 1] = {};
+    read[8 * 4] = 0xbeef;
+    const agl::TexelRegion region = {.width = 8, .height = 4, .depth = 1, .x = 2, .y = 3, .z = 0, .level = 0};
+    for (const s32 path : {agl::TexelPath_Direct, agl::TexelPath_CopyCoherent}) {
+        std::memset(read, 0, sizeof(texels));
+        nn::test::gpu::Reset();
+        nn::test::gpu::SetTexelsToCopy(texels, sizeof(texels));
+        const usize allocated = g_Allocated.size();
+        agl::ReadTexels(read, texture, region, path);
+        NN_TEST_CHECK(std::memcmp(read, texels, sizeof(texels)) == 0 && read[8 * 4] == 0xbeef);
+        NN_TEST_CHECK(nn::test::gpu::Count("CopyTextureToBuffer") == 1 && nn::test::gpu::Count("queue_submit") == 1 && nn::test::gpu::Count("finish") == 1);
+        NN_TEST_CHECK(nn::test::gpu::Last("CopyTextureToBuffer").args[0] == reinterpret_cast<u64>(&native));
+        NN_TEST_CHECK(g_Allocated.size() == allocated);   // (the buffer's memory is given back)
+    }
+    g_Registered[0].pNvnTexture = nullptr;
+    slot.pQueue = nullptr;
+    manager.pCopyList = nullptr;
+}
+
 }  // namespace
 
 int main() {
@@ -660,5 +715,6 @@ int main() {
     TestMakeAndEvict();
     TestMovedTextures();
     TestReplace();
+    TestReadTexels();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

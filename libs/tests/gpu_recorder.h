@@ -38,6 +38,8 @@ struct BufferOver {
 
 /// Forgets every call
 void Reset();
+/// What the next copy of a texture into a buffer leaves there once the GPU is waited for (gpu_finish), not before
+void SetTexelsToCopy(const void* pTexels, u64 size);
 /// What vk::Texture told the renderer, since the start (Reset keeps it)
 struct TextureCounts {
     s32 made = 0, moved = 0, ended = 0;

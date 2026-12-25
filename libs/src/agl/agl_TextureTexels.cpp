@@ -106,6 +106,23 @@ bool MayTakeCopyList(const TextureData& texture) {
     return GetDriverQueues().queues[kCopyJobKind].pQueue != nullptr && !IsDepth(texture.format);
 }
 
+/// The region's texels, tightly packed, through a buffer that the GPU copies into: the texture's texels are in its image
+/// alone. The copy comes after everything submitted before it, and is waited for
+void ReadThroughBuffer(void* pOut, const TextureData& texture, const vk::TextureView& view, const nn::gfx::CopyRegion& region) {
+    const u64 size = static_cast<u64>(CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format)));
+    StagingBuffer staging;
+    staging.Make(size, "terrain_read_texels");
+    {
+        DrawHolder holder;
+        const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
+        nn::gfx::CommandBuffer(holder.pCommands)
+            .CopyTextureToBuffer(GetNvnTexture(texture), &view, &region, nn::gfx::Buffer::GetAddress(&staging.buffer), 0);
+        EndCopyList(holder, pCopyList);
+    }
+    std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), size);
+    staging.Release();
+}
+
 }  // namespace
 
 void* ScratchHeap::Alloc(u64 size, s32 alignment) {
@@ -125,30 +142,10 @@ s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format) {
     return static_cast<s32>(static_cast<u32>(depth) * info.texelBytes * count);
 }
 
-void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region, s32 path) {
-    const nn::gfx::CopyRegion copyRegion = ToCopyRegion(region);
-    if (path == TexelPath_Direct) {
-        vk::TextureView view = {};
-        SetUpView(view, region);
-        nn::gfx::Texture::ReadTexels(GetNvnTexture(texture), &view, &copyRegion, static_cast<u8*>(pOut));
-        return;
-    }
-
-    const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
+void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region, s32 /*path*/) {
     vk::TextureView view = {};
     SetUpView(view, region);
-    StagingBuffer staging;
-    staging.Make(static_cast<u64>(size), "terrain_read_texels");
-    const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
-    {
-        DrawHolder holder;
-        const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
-        nn::gfx::CommandBuffer(holder.pCommands)
-            .CopyTextureToBuffer(GetNvnTexture(texture), &view, &copyRegion, address, 0);
-        EndCopyList(holder, pCopyList);
-    }
-    std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), static_cast<usize>(size));
-    staging.Release();
+    ReadThroughBuffer(pOut, texture, view, ToCopyRegion(region));
 }
 
 void WriteTexels(const TextureData& texture, const TexelRegion& region, const void* pTexels, s32 path) {
@@ -259,7 +256,7 @@ bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
                 copy.width = sourceRegion.width;
                 copy.height = rows;
                 copy.depth = 1;
-                nn::gfx::Texture::ReadTexels(pSourceNvn, &sourceView, &copy, static_cast<u8*>(pBuffer));
+                ReadThroughBuffer(pBuffer, source, sourceView, copy);
                 copy.xoffset = region.x;
                 copy.yoffset = region.y + row;
                 copy.zoffset = region.z + layer;

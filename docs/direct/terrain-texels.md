@@ -61,7 +61,11 @@ These need nothing special: the bytes arrive linear in the call, and the back en
 
 - `WriteTexels` and `FlushTexels`: primitive and procedural textures, the JPEG initializer, the terrain polish step.
 - Movie frames; see [the movie player](movie-player.md).
-- `ReadTexels` goes the other way and reads back from the image.
+
+The other way, `agl::ReadTexels` (terrain_read_texels) copies the region from the image into a buffer, in a list that is
+submitted and waited for. The game asks for it when a tile has no file: the polish draws the parent's quarter into the
+tile's texture, and the next polish reads the height map back for the CPU (`terrain_polish_readback`), which the ground's
+heights come from. `vk::ReadTexels` itself is fatal.
 
 ## Texture storage used as plain memory
 

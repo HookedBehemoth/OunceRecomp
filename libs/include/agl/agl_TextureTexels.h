@@ -70,8 +70,9 @@ struct TexelRegion {
 };
 static_assert(sizeof(TexelRegion) == 0x1c);
 
-/// How the texels go: TexelPath_Direct through NVN's texel reads and writes, any other through a buffer of its own that
-/// the GPU copies from or into (in a list submitted and waited for at once). TexelPath_CopyCoherent also keeps the
+/// How the texels go: TexelPath_Direct writes them into the texture at once, any other path through a buffer of its own
+/// that the GPU copies from (in a list submitted and waited for at once). A read takes the buffer on every path: only the
+/// texture's image has its texels, where the engine's direct path read its memory. TexelPath_CopyCoherent also keeps the
 /// texture's memory and the CPU's cache of it in step: flushed before a read, made stale after a write. (Every caller in
 /// the game passes TexelPath_Direct.)
 constexpr s32 TexelPath_Direct = 0;
@@ -96,8 +97,8 @@ struct TexelLevelRegion {
     s32 level = 0;    // +0x18
 };
 static_assert(sizeof(TexelLevelRegion) == 0x1c);
-/// A region of a block compressed texture into a region of the same size of another of its format, through the CPU: NVN's
-/// texel reads into the buffer and writes from it, as many rows of whole blocks at once as it holds, then the region
+/// A region of a block compressed texture into a region of the same size of another of its format, through the CPU: read
+/// into the buffer (as ReadTexels does) and written from it, as many rows of whole blocks at once as it holds, then the region
 /// flushed. False, with nothing copied, without a source, a buffer or its size, when the sizes or formats differ, a
 /// region is outside its level, the buffer holds no row of blocks or a texture cannot be read or written by the CPU
 /// (texdata_cpu_copy_region)

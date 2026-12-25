@@ -17,7 +17,8 @@ namespace vk {
 /// is copied. Any thread; two registrations of one id are ordered by the caller
 void RegisterTexture(s32 id, const nvn_tex* pTexture, const TextureView* pView);
 /// The region's texels, tightly packed, into the image or out of it. The view gives the level and the first layer (null: the
-/// first ones); its format is the texture's. A read is fatal: the game asks for none
+/// first ones); its format is the texture's. A read is fatal: agl reads a texture with
+/// a copy into a buffer, which it waits for (agl::ReadTexels), and nothing else reads one
 void WriteTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels);
 void ReadTexels(const nvn_tex* pTexture, const TextureView* pView, const NVNcopyRegion& region, u8* pTexels);
 /// What vk::Texture tells of a texture: it is made (for its maker, a string that stays), its storage has moved with its image

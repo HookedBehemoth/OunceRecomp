@@ -21,6 +21,11 @@ constexpr s32 kDescriptors = 64;
 Descriptor s_Descriptors[kDescriptors];
 s32 s_Programs = 0;
 constexpr Call s_None = {};
+struct {
+    const void* pTexels = nullptr;
+    u64 size = 0;
+    u64 to = 0;   // (the buffer's address, the test's memory: 0 before the copy)
+} s_TexelCopy;
 
 template <typename T>
 u64 ToArg(T value) {
@@ -52,6 +57,8 @@ const Descriptor& GetDescriptor(s32 id) { return s_Descriptors[id]; }
 void Reset() {
     s_CallCount = 0;
 }
+
+void SetTexelsToCopy(const void* pTexels, u64 size) { s_TexelCopy = {pTexels, size, 0}; }
 
 s32 Count(const char* pName) {
     s32 count = 0;
@@ -100,7 +107,13 @@ int gpu_fence_wait(uint64_t fence, uint64_t) {
     Keep("fence_wait", nullptr, fence);
     return 1;
 }
-void gpu_finish(void) { Keep("finish", nullptr); }
+void gpu_finish(void) {
+    using nn::test::gpu::s_TexelCopy;
+    Keep("finish", nullptr);
+    if (s_TexelCopy.to == 0) return;
+    std::memcpy(reinterpret_cast<void*>(s_TexelCopy.to), s_TexelCopy.pTexels, s_TexelCopy.size);
+    s_TexelCopy = {};
+}
 void gpu_queue_present(gpu_queue*, const nvn_tex* tex, const int*) { Keep("queue_present", nullptr, tex); }
 void gpu_event_signal(gpu_event* event, uint32_t value) {
     Keep("event_signal", nullptr, value);
@@ -153,6 +166,7 @@ void CopyBufferToTexture(NativeCommandList* pList, u64 from, const nvn_tex* pTo,
 void CopyTextureToBuffer(NativeCommandList* pList, const nvn_tex* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
                          u64 to, s32 flags) {
     Keep("CopyTextureToBuffer", pList, pFrom, pFromView, pFromRegion, to, flags);
+    if (nn::test::gpu::s_TexelCopy.pTexels != nullptr) nn::test::gpu::s_TexelCopy.to = to;
 }
 void CopyTextureToTexture(NativeCommandList* pList, const nvn_tex* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
                           const nvn_tex* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags) {
