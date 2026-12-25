@@ -697,7 +697,7 @@ void TestVideoFences() {
     for (int i = 0; i < 20000; ++i) {
         const nn::gs::NativeSyncHandle fence = fences.Give();
         sdk::RequestSyncPointEvent(&events[2], fence);
-        given = fence.value;
+        if (const u64 old = given.exchange(fence.value)) fences.Reach({old, 0});   // (the other thread did not get to it)
         for (int spin = 0; spin < i % 200; ++spin) fences.IsWaiting(&events[0].event);
         sdk::CancelSyncPointEvent(&events[2]);
         for (int spin = 0; spin < 50; ++spin) late += TryWaitSystemEvent(&events[2].event);
