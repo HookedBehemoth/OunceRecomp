@@ -10,7 +10,7 @@
 namespace gsys {
 
 namespace Palette = EnvPaletteValue;
-namespace Settings = EnvSettingsValue;
+using Settings = DemoPaletteIndex;
 
 namespace {
 
@@ -315,7 +315,7 @@ void WorldEnv::SetOverrideDirection() {
     f32 yaw = nn::util::math::atan2(sunDirection.x, sunDirection.z);
     f32 pitch = nn::util::math::atan2(sunDirection.y,
                            nn::util::math::sqrt(sunDirection.x * sunDirection.x + sunDirection.z * sunDirection.z));
-    if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth)) yaw = overrideValues.Get(Settings::DirectSunAzimuth, 0);
+    if (overrideValues.GetFlag(Settings::IsDirectSunAzimuth)) yaw = overrideValues.GetValue(Settings::DirectSunAzimuth);
     if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightYaw)) yaw = ownLightYaw;
     if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::TurnsLight)) {
         f32 turn = ownLightTurn.GetDegrees() + ownLightYawStep * state.frame.frames;
@@ -324,16 +324,16 @@ void WorldEnv::SetOverrideDirection() {
         ownLightTurn = agl::utl::Degree(turn);
         yaw = ownLightTurn;
     }
-    if (overrideValues.HasFlag(Settings::IsDirectSunElevation))
-        pitch = overrideValues.Get(Settings::DirectSunElevation, 0);
+    if (overrideValues.GetFlag(Settings::IsDirectSunElevation))
+        pitch = overrideValues.GetValue(Settings::DirectSunElevation);
     if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightPitch)) pitch = ownLightPitch;
     sunDirection = FromAngles(pitch, yaw);
     lightDirection = Negate(sunDirection);
     SetOverrideSkyDirections();
-    if (overrideValues.HasFlag(Settings::IsDirectSunElevationClamp)) {
+    if (overrideValues.GetFlag(Settings::IsDirectSunElevationClamp)) {
         lightDirection.y =
             nn::util::Min(lightDirection.y,
-                          -nn::util::math::sin(overrideValues.Get(Settings::DirectSunElevationClamp, 0)));
+                          -nn::util::math::sin(overrideValues.GetValue(Settings::DirectSunElevationClamp)));
         lightDirection = sead::NormalizeVector(lightDirection);
     }
 }
@@ -363,8 +363,8 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
 
     const bool wasOverridden = NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::LightOverridden);
     flags = flags & ~EnvWorldParamsFlag::LightOverridden;
-    if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth) ||
-        overrideValues.HasFlag(Settings::IsDirectSunElevation) ||
+    if (overrideValues.GetFlag(Settings::IsDirectSunAzimuth) ||
+        overrideValues.GetFlag(Settings::IsDirectSunElevation) ||
         NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightYaw | WorldEnvFlag::OwnLightPitch | WorldEnvFlag::TurnsLight)) {
         SetOverrideDirection();
         flags = flags | EnvWorldParamsFlag::LightOverridden;

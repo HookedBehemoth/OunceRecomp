@@ -5,7 +5,6 @@
 namespace gsys {
 
 namespace Palette = EnvPaletteValue;
-namespace Settings = EnvSettingsValue;
 
 namespace {
 
@@ -128,63 +127,6 @@ bool SceneEnvValues::GetFlag(s32 index, u32 kind) {
     if (pBase != nullptr) flag = (pNext != nullptr ? pNext : pBase)->GetFlag(index, kind);
     nn::os::UnlockMutex(&mutex);
     return flag;
-}
-
-Float4 EnvOverrideValues::GetColor(s32 index) const {
-    const auto getFlagIndex = [index] {
-        switch (index) {
-        case Settings::CharaLightColor:
-            return Settings::IsOverwriteCharaLight;
-        case Settings::CharaLightSubColor:
-            return Settings::IsOverwriteCharaLightSub;
-        case Settings::AddSpecLightColor:
-            return Settings::IsOverwriteAddSpecLightColor;
-        case Settings::VignettingColor:
-            return Settings::IsEnableOverwriteVignetting;
-        case Settings::ParaFilterColor:
-            return Settings::IsEnableParaFilter;
-        default:
-            return index;
-        }
-    };
-    const s32 flagIndex = getFlagIndex();
-    const bool hasNext = next.HasFlag(flagIndex);
-    const bool hasPrevious = previous.HasFlag(flagIndex);
-    if (!hasNext && !hasPrevious) return {1.0f, 1.0f, 1.0f, 1.0f};
-    if (!hasNext) return previous.GetColor(index);
-    if (!hasPrevious || blend >= 1.0f) return next.GetColor(index);
-    if (blend <= 0.0f) return previous.GetColor(index);
-
-    const Float4 from = previous.GetColor(index);
-    const Float4 to = next.GetColor(index);
-    return BlendEnvColors(GetEnvSettingsBlendType(index), from, to, blend);
-}
-
-Float3 EnvOverrideValues::GetVector(s32 index) const {
-    bool hasNext = true;
-    bool hasPrevious = true;
-    switch (index) {
-    case Settings::AddSpecLightDir:
-        hasNext = next.HasFlag(Settings::IsOverwriteAddSpecLightDir);
-        hasPrevious = previous.HasFlag(Settings::IsOverwriteAddSpecLightDir);
-        break;
-    case Settings::LocalDepthShadowDir:
-        hasNext = next.HasFlag(Settings::IsLocalDepthShadow);
-        hasPrevious = previous.HasFlag(Settings::IsLocalDepthShadow);
-        break;
-    case Settings::DemoLeavesShadowViewPos:
-    case Settings::DemoLeavesShadowViewAt:
-        break;
-    default:
-        return {};
-    }
-    if (!hasNext) return hasPrevious ? previous.GetVector(index) : Float3{};
-    if (!hasPrevious || blend >= 1.0f) return next.GetVector(index);
-    if (blend <= 0.0f) return previous.GetVector(index);
-
-    const Float3 from = previous.GetVector(index);
-    const Float3 to = next.GetVector(index);
-    return BlendEnvVectors(GetEnvSettingsBlendType(index), from, to, blend);
 }
 
 Float4 CalcColorTemperature(f32 kelvin, f32 tint) {

@@ -120,6 +120,7 @@ What these do is in [blocks-environment](../../docs/graphics/blocks-environment.
 - `scene_env_procedural_update` 0x80494700, `scene_env_procedural_lights` 0x80493480, rendering mode 0x80ea2840,
   stage settings 0x80839fc0, exposure 0x803e16a0.
 - Values 0x803da5b0 and 0x803e57d0, adjusted 0x803d94b0, blend types 0x803e7020. Colors 0x803e2380 and 0x803f1e40, vectors
-  0x83440280 and 0x803ccba0, flags 0x803dfcd0, fog set 0x803da300, temperature 0x831fa050, character lights 0x803dfa90
+  0x83440280 and 0x803ccba0, the override settings' vectors of two 0x803ccd70 and integers 0x803d3db0, one setting's flags
+  0x803dfcd0, integers 0x83431a50, values 0x83431d30, vectors 0x83434450 and 0x83434840, colors 0x803f2130, fog set 0x803da300, temperature 0x831fa050, character lights 0x803dfa90
   and 0x803e5420. Analyzer 0x80357060.
 - Sky blocks 0x8049a0c0. Fog 0x80491580, 0x803b1910, 0x803b1a20. Volume 0x80b021e0.

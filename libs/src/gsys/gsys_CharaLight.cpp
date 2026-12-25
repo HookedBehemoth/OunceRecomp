@@ -10,23 +10,23 @@ namespace {
 
 constexpr s32 IntensityValueIndex = EnvPaletteValue::CharaLightIntensity;   // the first light's
 
+using Settings = DemoPaletteIndex;
+
 /// A light's indices in the override settings
 struct OverrideIndices {
-    s32 intensityFlag;
-    s32 colorFlag;
-    s32 intensity;
-    s32 color;
-    s32 yaw;
-    s32 pitch;
+    Settings intensityFlag;
+    Settings colorFlag;
+    Settings intensity;
+    Settings color;
+    Settings yaw;
+    Settings pitch;
 };
 constexpr OverrideIndices LightOverrideIndices[CharaLightUpdater::LightCount] = {
-    {EnvSettingsValue::IsEnableCharaLight, EnvSettingsValue::IsOverwriteCharaLight,
-     EnvSettingsValue::CharaLightIntensity, EnvSettingsValue::CharaLightColor, EnvSettingsValue::CharaLightAzimuth,
-         EnvSettingsValue::CharaLightElevation},
-    {EnvSettingsValue::IsEnableCharaLightSub, EnvSettingsValue::IsOverwriteCharaLightSub,
-     EnvSettingsValue::CharaLightSubIntensity, EnvSettingsValue::CharaLightSubColor,
-         EnvSettingsValue::CharaLightSubAzimuth, EnvSettingsValue::CharaLightSubElevation},
-    {0, 0, 0, 0, 0, 0},
+    {Settings::IsEnableCharaLight, Settings::IsOverwriteCharaLight, Settings::CharaLightIntensity,
+     Settings::CharaLightColor, Settings::CharaLightAzimuth, Settings::CharaLightElevation},
+    {Settings::IsEnableCharaLightSub, Settings::IsOverwriteCharaLightSub, Settings::CharaLightSubIntensity,
+     Settings::CharaLightSubColor, Settings::CharaLightSubAzimuth, Settings::CharaLightSubElevation},
+    {},
 };
 
 EnvLight* FindLight(const EnvPlayer& player, u32 lightIndex) {
@@ -95,15 +95,15 @@ void CharaLightUpdater::ApplyOverride(const EnvPlayer& player) {
     nn::util::Float4 newColor = color;
     nn::util::Float3 newDirection = direction;
     f32 newIntensity = intensity;
-    const bool setsColor = pOverrides->HasFlag(indices.colorFlag);
+    const bool setsColor = pOverrides->GetFlag(indices.colorFlag);
     if (setsColor) {
-        const f32 yaw = pOverrides->Get(indices.yaw, 0);
-        const f32 pitch = pOverrides->Get(indices.pitch, 0);
+        const f32 yaw = pOverrides->GetValue(indices.yaw);
+        const f32 pitch = pOverrides->GetValue(indices.pitch);
         newDirection = {-(nn::util::math::cos(pitch) * nn::util::math::sin(yaw)), -nn::util::math::sin(pitch), -(nn::util::math::cos(pitch) * nn::util::math::cos(yaw))};
         newColor = pOverrides->GetColor(indices.color);
-        newIntensity = pOverrides->Get(indices.intensity, 0);
+        newIntensity = pOverrides->GetValue(indices.intensity);
     }
-    const bool setsIntensity = pOverrides->HasFlag(indices.intensityFlag);
+    const bool setsIntensity = pOverrides->GetFlag(indices.intensityFlag);
 
     if (pLight != nullptr) {
         pLight->intensity = setsIntensity ? CalcAutoExposureScale(*player.pScene) * newIntensity : 0.0f;

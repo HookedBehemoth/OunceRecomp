@@ -55,6 +55,10 @@ struct Value {
     ty: String,
     /// what a new object has, as C++ ({} without one)
     default: String,
+    /// `unindexed`: the game has no index for it
+    unindexed: bool,
+    /// `in <flag>`: the flag of the class that is asked before it when it is read by its index
+    outer: Option<String>,
     comment: String,
 }
 
@@ -65,6 +69,8 @@ struct Class {
     name: String,
     /// the class it extends, whole
     base: Option<String>,
+    /// `indexed as <struct>`: the struct that reads its values by name and by index, whole
+    reader: Option<String>,
     comment: Vec<String>,
     values: Vec<Value>,
 }
@@ -82,18 +88,19 @@ fn parse(text: &str) -> Result<Vec<Class>, (Line, String)> {
         let words: Vec<&str> = code.split_whitespace().collect();
         match (open, words.as_slice()) {
             (_, []) => {}
-            (false, ["class", name, rest @ .., "{"]) if matches!(rest, [] | [":", _]) => {
-                let base = rest.get(1).map(|b| whole_name(b, split_name(name).0));
-                classes.push(Class { line, name: name.to_string(), base, comment: std::mem::take(&mut comment), values: Vec::new() });
+            (false, ["class", name, rest @ .., "{"]) if matches!(rest, [] | [":", _] | ["indexed", "as", _]) => {
+                let base = (rest.len() == 2).then(|| whole_name(rest[1], split_name(name).0));
+                let reader = rest.get(2).map(|r| whole_name(r, split_name(name).0));
+                classes.push(Class { line, name: name.to_string(), base, reader, comment: std::mem::take(&mut comment), values: Vec::new() });
                 open = true;
             }
             (true, ["}"]) => open = false,
-            (true, [name, ty, default @ ..]) if matches!(default, [] | ["=", _]) => {
-                let default = default.get(1).map_or(String::new(), |d| if *ty == "f32" && d.contains('.') { format!("{d}f") } else { d.to_string() });
-                classes.last_mut().unwrap().values.push(Value { line, name: name.to_string(), ty: ty.to_string(), default, comment: note.to_string() });
+            (true, [name, ty, rest @ ..]) if matches!(rest, [] | ["=", _] | ["unindexed"] | ["in", _]) => {
+                let default = rest.get(1).filter(|_| rest[0] == "=").map_or(String::new(), |d| if *ty == "f32" && d.contains('.') { format!("{d}f") } else { d.to_string() });
+                classes.last_mut().unwrap().values.push(Value { line, name: name.to_string(), ty: ty.to_string(), default, unindexed: *rest == ["unindexed"], outer: rest.get(1).filter(|_| rest[0] == "in").map(|o| o.to_string()), comment: note.to_string() });
             }
-            (false, _) => return Err((line, format!("`{code}` is not `class <name> {{`, nor `class <name> : <class> {{`"))),
-            (true, _) => return Err((line, format!("`{code}` is not `<name> <type>`, nor `<name> <type> = <number>`, nor the class's `}}`"))),
+            (false, _) => return Err((line, format!("`{code}` is not `class <name> {{`, nor `class <name> : <class> {{`, nor `class <name> indexed as <struct> {{`"))),
+            (true, _) => return Err((line, format!("`{code}` is not `<name> <type>`, nor that with `= <number>`, `unindexed` or `in <flag>`, nor the class's `}}`"))),
         }
     }
     if open {
@@ -198,6 +205,15 @@ fn check(class: &Class) -> Vec<(Line, String)> {
         if !seen.insert(&v.name) {
             errors.push((v.line, format!("{} is here twice", v.name)));
         }
+        if (v.unindexed || v.outer.is_some()) && class.reader.is_none() {
+            errors.push((v.line, format!("{} is not `indexed as` a struct", class.name)));
+        }
+        if let Some(outer) = v.outer.as_ref().filter(|o| !class.values.iter().any(|f| f.name == **o && f.ty == "bool" && !f.unindexed)) {
+            errors.push((v.line, format!("{outer} is no indexed flag of {}", class.name)));
+        }
+        if class.reader.is_some() && !v.unindexed && reader_of(&v.ty).is_none() {
+            errors.push((v.line, format!("nothing reads a {} by an index", v.ty)));
+        }
         // (a class's name starts with a capital letter)
         let (element, shape) = shape(&v.ty);
         let is_class = split_name(element).1.starts_with(|c: char| c.is_ascii_uppercase());
@@ -285,6 +301,65 @@ fn render(class: &Class, bases: &[Class]) -> String {
     o
 }
 
+/// What reads the values of a type by their index: its name, what it returns, what for an index of another type
+const READERS: [(&str, &str, &str, &[&str]); 6] = [
+    ("GetFlag", "bool", "false", &["bool"]),
+    ("GetInt", "s32", "0", &["s32", "enum"]),
+    ("GetValue", "f32", "0.0f", &["f32", "Degree"]),
+    ("GetVector2", "nn::util::Float2", "{}", &["Float2"]),
+    ("GetVector", "nn::util::Float3", "{}", &["Float3"]),
+    ("GetColor", "nn::util::Float4", "{0.0f, 0.0f, 0.0f, 1.0f}", &["Color"]),
+];
+
+fn reader_of(ty: &str) -> Option<&'static str> {
+    READERS.iter().find(|r| r.3.contains(&ty)).map(|r| r.0)
+}
+
+/// A value's member of the baked settings: VFNearDensity1 is vfNearDensity1
+fn baked_name(name: &str) -> String {
+    let capitals = name.chars().take_while(char::is_ascii_uppercase).count();
+    // (the last of several capitals starts the next word)
+    let first = if capitals > 1 && capitals < name.len() { capitals - 1 } else { capitals };
+    name[..first].to_ascii_lowercase() + &name[first..]
+}
+
+/// The struct that reads the class's values, and their indices. It extends <struct>Source, which is written by hand: the
+/// baked settings or the class's object, whichever there is.
+fn render_reader(class: &Class, reader: &str) -> String {
+    let ((space, name), (class_space, param)) = (split_name(reader), split_name(&class.name));
+    let mut o = format!("namespace {space} {{\n\n/// The settings of {param} that have an index\nenum class {name}Index : s32 {{\n");
+    let indexed: Vec<&Value> = class.values.iter().filter(|v| !v.unindexed).collect();
+    for v in &indexed {
+        let _ = writeln!(o, "    {},", v.name);
+    }
+    let _ = write!(o, "}};\n\n/// The settings: each by its name, or by its index with the reader of its type\nstruct {name} : {name}Source {{\n    using Index = {name}Index;\n");
+    for v in &indexed {
+        let (cpp, n) = (cpp_type(&v.ty, class_space).0, &v.name);
+        let none = if v.ty == "Color" { "defaultColor".to_string() } else { format!("{cpp}{{}}") };
+        let _ = write!(
+            o,
+            "\n    {cpp} {n}() const {{\n        if (pBaked != nullptr) return pBaked->{};\n        const {}* pParam = GetParam();\n        return pParam != nullptr ? pParam->{n}() : {none};\n    }}\n",
+            baked_name(n),
+            class.name
+        );
+    }
+    for (function, returned, none, types) in READERS {
+        let _ = write!(o, "\n    {returned} {function}(Index index) const {{\n        switch (index) {{\n");
+        for v in indexed.iter().filter(|v| types.contains(&v.ty.as_str())) {
+            let n = &v.name;
+            let value = match &v.outer {
+                Some(outer) if v.ty == "bool" => format!("{outer}() && {n}()"),
+                Some(outer) => format!("{outer}() ? {returned}({n}()) : {returned}({none})"),
+                None => format!("{n}()"),
+            };
+            let _ = writeln!(o, "        case Index::{n}: return {value};");
+        }
+        let _ = write!(o, "        default: return {none};\n        }}\n    }}\n");
+    }
+    let _ = write!(o, "}};\n\n}}  // namespace {space}\n");
+    o
+}
+
 /// A description's classes, or its errors, each `<file>:<line>: <what>`
 fn read(path: &str, text: &str) -> Result<Vec<Class>, Vec<String>> {
     let at = |(line, what): (Line, String)| format!("{path}:{line}: {what}");
@@ -313,9 +388,17 @@ fn header(path: &Path, classes: &[Class]) -> Result<String, Vec<String>> {
     for base in classes.iter().filter_map(|c| c.base.as_ref()) {
         let _ = writeln!(o, "#include \"settings/{}.h\"", split_name(base).1);
     }
+    for reader in classes.iter().filter_map(|c| c.reader.as_ref()) {
+        let (space, name) = split_name(reader);
+        let _ = writeln!(o, "#include \"{space}/{space}_{name}Source.h\"");
+    }
     for class in classes {
         o.push('\n');
         o += &render(class, &bases(class, path.parent().unwrap_or(Path::new("")))?);
+        if let Some(reader) = &class.reader {
+            o.push('\n');
+            o += &render_reader(class, reader);
+        }
     }
     Ok(o)
 }
@@ -419,6 +502,26 @@ mod tests {
     }
 
     #[test]
+    fn an_indexed_class_has_a_function_a_value_and_a_switch_a_type() {
+        let text = "class a::Fog indexed as b::Mist {\n  IsFog bool\n  IsYFog bool unindexed\n  IsNear bool in IsFog\n  VFNear f32\n  Turn Degree in IsNear\n  Tint Color\n}\n";
+        let h = header(Path::new("Fog.settings"), &read("", text).unwrap()).unwrap();
+        for s in [
+            "#include \"b/b_MistSource.h\"\n",
+            "enum class MistIndex : s32 {\n    IsFog,\n    IsNear,\n    VFNear,\n    Turn,\n    Tint,\n};",
+            "    f32 VFNear() const {\n        if (pBaked != nullptr) return pBaked->vfNear;\n        const a::Fog* pParam = GetParam();\n        return pParam != nullptr ? pParam->VFNear() : f32{};\n",
+            "pParam->Tint() : defaultColor;",
+            "        case Index::IsNear: return IsFog() && IsNear();\n        default: return false;",
+            "        case Index::Turn: return IsNear() ? f32(Turn()) : f32(0.0f);\n",
+        ] {
+            assert!(h.contains(s), "{s}\nis not in\n{h}");
+        }
+        assert_eq!(["VFNearDensity1", "LDShadowFadeEndDist", "IsFog"].map(baked_name), ["vfNearDensity1", "ldShadowFadeEndDist", "isFog"]);
+        let errors = |text: &str| read("Fog.settings", text).unwrap_err();
+        assert_eq!(errors("class a::Fog {\n  On bool unindexed\n}\n"), ["Fog.settings:2: a::Fog is not `indexed as` a struct"]);
+        assert_eq!(errors("class a::Fog indexed as b::Mist {\n  On bool in Off\n}\n"), ["Fog.settings:2: Off is no indexed flag of a::Fog"]);
+    }
+
+    #[test]
     fn a_mistake_is_an_error_at_its_line() {
         let errors = |text: &str| read("Fog.settings", text).unwrap_err();
         assert_eq!(
@@ -428,7 +531,7 @@ mod tests {
                 "Fog.settings:4: Next is here twice",
             ]
         );
-        assert_eq!(errors("class a::Fog {\n  Kind an enum\n}\n"), ["Fog.settings:2: `Kind an enum` is not `<name> <type>`, nor `<name> <type> = <number>`, nor the class's `}`"]);
+        assert_eq!(errors("class a::Fog {\n  Kind an enum\n}\n"), ["Fog.settings:2: `Kind an enum` is not `<name> <type>`, nor that with `= <number>`, `unindexed` or `in <flag>`, nor the class's `}`"]);
         assert_eq!(errors("class a::Fog {\n"), ["Fog.settings:1: the class has no `}`"]);
         assert_eq!(errors("class Fog {\n}\n"), ["Fog.settings:1: Fog is named without its namespace"]);
     }

@@ -1,30 +1,30 @@
 /// What a demo has other than the palettes of the time of day. Is...: whether it has a group of values
-class game::wm::ResDemoPalette {
+class game::wm::ResDemoPalette indexed as gsys::DemoPalette {
     IsDirectSunAzimuth               bool
-    DirectSunAzimuth                 f32
+    DirectSunAzimuth                 Degree
     IsDirectSunElevation             bool
-    DirectSunElevation               f32
+    DirectSunElevation               Degree
     IsDirectSunElevationClamp        bool
-    DirectSunElevationClamp          f32
-    IsYFog                           bool
-    YFogDensity                      f32
+    DirectSunElevationClamp          Degree
+    IsYFog                           bool unindexed
+    YFogDensity                      f32 unindexed
     IsFog                            bool
     FogDensity                       f32
-    IsFogNear                        bool
+    IsFogNear                        bool in IsFog
     FogNear                          f32
-    IsFogFar                         bool
+    IsFogFar                         bool in IsFog
     FogFar                           f32
-    IsVolumeFog                      bool
-    VolumeFogIntensity               f32
+    IsVolumeFog                      bool unindexed
+    VolumeFogIntensity               f32 unindexed
     IsOverwriteVolumeFog             bool
-    VFIsOverwriteLightScale          bool
+    VFIsOverwriteLightScale          bool in IsOverwriteVolumeFog
     VFMainLightScale                 f32
     VFProbeBakeLightScale            f32
     VFProbeSkyLightScale             f32
     VFProbeBounceLightScale          f32
     VFDynamicLightScale              f32
     VFDensityScale1                  f32
-    VFIsOverwriteDistanceDensity1    bool
+    VFIsOverwriteDistanceDensity1    bool in IsOverwriteVolumeFog
     VFNearDensity1                   f32
     VFNearFadeStart1                 f32
     VFNearFadeEnd1                   f32
@@ -32,7 +32,7 @@ class game::wm::ResDemoPalette {
     VFFarFadeStart1                  f32
     VFFarFadeEnd1                    f32
     VFDensityScale2                  f32
-    VFIsOverwriteDistanceDensity2    bool
+    VFIsOverwriteDistanceDensity2    bool in IsOverwriteVolumeFog
     VFNearDensity2                   f32
     VFNearFadeStart2                 f32
     VFNearFadeEnd2                   f32
@@ -45,23 +45,23 @@ class game::wm::ResDemoPalette {
     IsOverwriteCharaLight            bool
     CharaLightIntensity              f32
     CharaLightColor                  Color
-    CharaLightAzimuth                f32
-    CharaLightElevation              f32
+    CharaLightAzimuth                Degree
+    CharaLightElevation              Degree
     CharaLightDampWidth              f32
     IsEnableCharaLightSpecular       bool
     IsEnableCharaLightSub            bool
     IsOverwriteCharaLightSub         bool
     CharaLightSubIntensity           f32
     CharaLightSubColor               Color
-    CharaLightSubAzimuth             f32
-    CharaLightSubElevation           f32
+    CharaLightSubAzimuth             Degree
+    CharaLightSubElevation           Degree
     IsEnableCharaLightSubSpecular    bool
     IsOverwriteAddSpecLight          bool
-    IsOverwriteAddSpecLightIntens    bool
+    IsOverwriteAddSpecLightIntens    bool in IsOverwriteAddSpecLight
     AddSpecLightIntensity            f32
-    IsOverwriteAddSpecLightDir       bool
+    IsOverwriteAddSpecLightDir       bool in IsOverwriteAddSpecLight
     AddSpecLightDir                  Float3
-    IsOverwriteAddSpecLightColor     bool
+    IsOverwriteAddSpecLightColor     bool in IsOverwriteAddSpecLight
     AddSpecLightColor                Color
     IsOverwriteBakeLight             bool
     BakeLightCharaMulColorTemp       f32
@@ -74,7 +74,7 @@ class game::wm::ResDemoPalette {
     IsLocalDepthShadowDir            bool
     LocalDepthShadowDir              Float3
     IsOverwriteLocalDepthShadowAO    bool
-    LocalDepthShadowAoModeRate       f32
+    LocalDepthShadowAoModeRate       f32 in IsOverwriteLocalDepthShadowAO
     IsOverLDShadowPolygonOffset      bool
     LDShadowPolyOffsetScale          f32
     LDShadowPolyOffsetOffset         f32
@@ -97,7 +97,7 @@ class game::wm::ResDemoPalette {
     VignettingBlur                   f32
     VignettingColor                  Color
     VignettingBlendType              s32
-    IsEnableAdvancedMode             bool
+    IsEnableAdvancedMode             bool unindexed
     IsOverWriteNaviLight             bool
     NaviLightIntensity               f32
     IsOverWriteBloom                 bool

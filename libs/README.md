@@ -121,6 +121,11 @@ class game::gfx::WaterFogParam {
   radians), or another class (an object of it). `<type>[]` is a list of any of them, `<type>[name]` values by name,
   `enum[0x82]` a number for each value of an enum. `Unknown[]`: a list of objects whose class nobody has looked up.
 - `class game::sound::DirectivityWithBackLobeParam : DirectivityParam` extends a class, which is in the file of its name.
+- `class game::wm::ResDemoPalette indexed as gsys::DemoPalette`: the game also reads the class's values by an index, their
+  place in the class without those marked `unindexed`. The header then has the indices (`DemoPaletteIndex`) and
+  `DemoPalette`: `settings.FogDensity()` a value and one switch a type (`GetFlag`, `GetValue`, `GetColor`...), both from
+  the baked settings or the object of its base `DemoPaletteSource`, which is written by hand. `IsFogNear bool in IsFog`:
+  read by its index it is only set when `IsFog` is.
 - `SubStep s32 = 6`: what the game's constructor sets, written where an object of libs' own needs it (0 without it).
 - Read a value with `#include "settings/WaterFogParam.h"` and `fog.FarDensity()`. The build makes the header
   (`ounce tool settings`), in `<build folder>/libs/settings/`.

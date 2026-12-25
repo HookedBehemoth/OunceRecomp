@@ -9,7 +9,7 @@ namespace gsys {
 /// A palette's resource in use
 struct EnvPaletteHandle {
     const void* pResult = nullptr;
-    EnvSettingsResource* pResource = nullptr;   // +0x8
+    DemoPaletteResource* pResource = nullptr;   // +0x8
 
     bool IsLoaded() const { return pResource != nullptr && pResource->pParam != nullptr; }
 };

@@ -7,7 +7,6 @@
 namespace gsys {
 
 namespace Palette = EnvPaletteValue;
-namespace Settings = EnvSettingsValue;
 
 namespace {
 
@@ -103,7 +102,7 @@ f32 EnvWorldParams::GetExposure(RmScene& scene) {
         }
         value = ValueOrOne(value);
     }
-    return ValueOrOne(overrideValues.Get(Settings::ExposureCompensation, 0)) + value;
+    return ValueOrOne(overrideValues.GetValue(DemoPaletteIndex::ExposureCompensation)) + value;
 }
 
 f32 EnvWorldParams::GetAdjusted(s32 index, RmScene& scene) {

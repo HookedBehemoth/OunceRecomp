@@ -768,10 +768,6 @@ void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity);
 void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity);
 /// Puts 1 - off and 1 - scale into the material parameters p_dynamic_depth_shadow_off and _scale (not ported)
 void SetDepthShadowWords(RmScene& scene, f32 off, f32 scale);
-/// The override settings' integer value (not ported)
-s32 GetEnvInt(const EnvOverrideValues& values, s32 index);
-/// The override settings' vector of two (not ported)
-nn::util::Float2 GetEnvVector2(const EnvOverrideValues& values, s32 index);
 /// The scene's light colour from a color temperature (nothing is done when these are the last ones)
 void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale);
 
