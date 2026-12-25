@@ -19,7 +19,5 @@ void hos_log_flush(void) { host::FlushLog(); }
 double hos_log_seconds(void) { return host::GetLogSeconds(); }
 
 void hos_crash_install(void) { host::InstallCrashReport(); }
-int hos_crash_begin(void) { return host::BeginCrashReport(); }
-void hos_crash_report(const char* what, uintptr_t pc) { host::WriteCrashReport(what, pc); }
 
 }  // extern "C"

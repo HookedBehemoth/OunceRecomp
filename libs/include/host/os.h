@@ -250,8 +250,6 @@ double hos_log_seconds(void);   /* since the process started */
 /* ---- the crash report (host_Crash.h) ----------------------------------------------------------------------------------- */
 /* A fault that no handler takes, and abort(), write a report */
 void hos_crash_install(void);
-int hos_crash_begin(void);
-void hos_crash_report(const char *what, uintptr_t pc);
 
 /* ---- the window (host/media/host_Window.h) ------------------------------------------------------------------------------ */
 void hos_sdl_message_box(const char *title, const char *text);   /* an error, on stderr and in a dialog */
