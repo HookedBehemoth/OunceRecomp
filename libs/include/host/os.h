@@ -340,18 +340,6 @@ void hos_sdl_mic_close(os_microphone *mic);
 /* ---- the pads (host/media/host_Gamepads.h) ------------------------------------------------------------------------------ */
 int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
 void hos_sdl_pad_first_name(char *out, size_t cap);
-void hos_sdl_rumble(float low, float high);
-void hos_sdl_rumble_hd(int side, const float value[4]);   /* (0 left, 1 right; {amp_low, freq_low, amp_high, freq_high}) */
-typedef struct {
-    float accel[3], gyro[3], rotation[3], direction[9];
-} HosMotionState;
-typedef struct {
-    HosMotionState st;
-    int64_t n, dt_ns;
-} HosMotionSample;
-#define HOS_MOTION_HISTORY 32
-#define HOS_MOTION_TAU 6.28318531f   /* (a turn in radians) */
-int hos_sdl_motion_history(HosMotionSample *out, int max);
 
 #ifdef __cplusplus
 }

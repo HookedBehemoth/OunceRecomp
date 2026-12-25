@@ -1,8 +1,6 @@
 // os.h's window, sound and pads, and the two the renderer asks of the window (libs/include/vk/host.h)
 #include "host/os.h"
 
-#include <algorithm>
-#include <iterator>
 #include <span>
 
 #include "host/media/host_Gamepads.h"
@@ -13,8 +11,6 @@
 using namespace host::media;
 
 namespace {
-
-static_assert(sizeof(HosMotionState) == sizeof(MotionState) && HOS_MOTION_HISTORY == kMotionHistory);
 
 /// A C caller's pull and its argument, for the process's life
 struct Pull {
@@ -80,23 +76,5 @@ int hos_sdl_pads(uint64_t* buttons, int32_t stick[4]) {
     return count;
 }
 void hos_sdl_pad_first_name(char* out, size_t cap) { GetGamepads().CopyFirstName(out, cap); }
-void hos_sdl_rumble(float low, float high) { GetGamepads().SetMotors(low, high); }
-void hos_sdl_rumble_hd(int side, const float value[4]) {
-    GetGamepads().SetVibration((side & 1) != 0 ? Gamepads::Side::Right : Gamepads::Side::Left, {value[0], value[1], value[2], value[3]});
-}
-int hos_sdl_motion_history(HosMotionSample* out, int max) {
-    MotionSample samples[kMotionHistory];
-    const int count = GetGamepads().ReadMotion(std::span(samples).first(static_cast<size_t>(max < 0 ? 0 : max < kMotionHistory ? max : kMotionHistory)));
-    for (int i = 0; i < count; ++i) {
-        const MotionState& state = samples[i].state;
-        std::copy(std::begin(state.accel), std::end(state.accel), out[i].st.accel);
-        std::copy(std::begin(state.gyro), std::end(state.gyro), out[i].st.gyro);
-        std::copy(std::begin(state.rotation), std::end(state.rotation), out[i].st.rotation);
-        std::copy(std::begin(state.direction), std::end(state.direction), out[i].st.direction);
-        out[i].n = samples[i].number;
-        out[i].dt_ns = samples[i].intervalNs;
-    }
-    return count;
-}
 
 }  // extern "C"
