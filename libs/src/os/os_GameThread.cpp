@@ -4,6 +4,7 @@
 #include "guest/guest_Trace.h"
 #include "host/host_Log.h"
 #include "nn/os/os_Thread.h"
+#include "os_ObjectState.h"
 
 namespace nn::os {
 
@@ -17,6 +18,12 @@ guest::Thread& Of(const ThreadType* pType) {
     return *pThread;
 }
 
+/// As the SDK's CleanupThread
+void EndThread(guest::Thread& thread) {
+    thread.SetEnded();
+    detail::NotifyHolders(reinterpret_cast<u64>(thread.GetType()), MultiWaitHolderType::Kind::Thread);
+}
+
 }  // namespace
 
 u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority) {
@@ -25,7 +32,7 @@ u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument,
 u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority, int idealCore) {
     guest::TraceCall("CreateThread", pThread, pFunction, pArgument, pStack);
     guest::Thread::Create({pThread, reinterpret_cast<u64>(pFunction), reinterpret_cast<u64>(pArgument), reinterpret_cast<u64>(pStack), stackSize, priority,
-                           idealCore});
+                           idealCore, EndThread});
     return 0;
 }
 void StartThread(ThreadType* pThread) {

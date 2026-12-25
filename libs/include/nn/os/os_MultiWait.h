@@ -23,7 +23,7 @@ struct MultiWaitHolderType {
     enum class Kind : u32 {
         Event,
         TimerEvent,
-        Thread,   ///< never ready: a thread's end is not an object
+        Thread,   ///< ready from the thread's end on
         Semaphore,
         QueueNotEmpty,
         QueueNotFull,

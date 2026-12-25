@@ -147,6 +147,7 @@ Thread* Thread::Create(const Start& start) {
     pThread->m_StackSize = start.stackSize;
     pThread->m_Priority = start.priority;
     pThread->m_Placement.idealCore = start.idealCore;
+    pThread->m_pOnEnd = start.pOnEnd;
     std::snprintf(pThread->m_Name, sizeof(pThread->m_Name), "Thread_%llx", static_cast<Hex>(start.entry));
     pThread->SetUp();   // (FPCR 0, as the kernel starts a thread; the game sets FZ itself)
     pThread->Track();
@@ -207,6 +208,7 @@ void Thread::Main(void* pThread) {
     pContext->x[0] = self.m_Argument;
     pContext->x[30] = 0;
     entry(pContext);
+    if (self.m_pOnEnd) self.m_pOnEnd(self);
     self.CallHook(hos_thread_exit_hook);
     if (IsTracing()) Log("thread exit");
 }

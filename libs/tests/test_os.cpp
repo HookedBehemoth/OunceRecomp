@@ -202,7 +202,7 @@ void TestIdleWakes() {
 /// A thread that waits takes the holder of what was signalled first, though the signal is gone before the thread runs
 void TestShortSignals() {
     EventType events[2];
-    MultiWaitHolderType holders[2];
+    MultiWaitHolderType holders[3];
     MultiWaitType multiWait;
     InitializeMultiWait(&multiWait);
     for (int i = 0; i < 2; ++i) {
@@ -210,6 +210,9 @@ void TestShortSignals() {
         InitializeMultiWaitHolder(&holders[i], &events[i]);
         LinkMultiWaitHolder(&multiWait, &holders[i]);
     }
+    ThreadType* pThread = reinterpret_cast<ThreadType*>(&multiWait);   // (an address: no thread is there)
+    InitializeMultiWaitHolder(&holders[2], pThread);
+    LinkMultiWaitHolder(&multiWait, &holders[2]);
     const auto expect = [&](MultiWaitHolderType* pExpected, auto&& signal) {
         std::atomic<MultiWaitHolderType*> pReturned{nullptr};
         std::thread waiter([&] { pReturned = WaitAny(&multiWait); });
@@ -222,6 +225,8 @@ void TestShortSignals() {
         SignalEvent(&events[1]), ClearEvent(&events[1]);
         SignalEvent(&events[0]), ClearEvent(&events[0]);
     });
+    // (as a thread's end does)
+    expect(&holders[2], [&] { detail::NotifyHolders(reinterpret_cast<u64>(pThread), MultiWaitHolderType::Kind::Thread); });
     UnlinkAllMultiWaitHolder(&multiWait);
     FinalizeMultiWait(&multiWait);
 }

@@ -40,6 +40,7 @@ public:
         uint64_t stackBase, stackSize;
         int priority;
         int idealCore;
+        void (*pOnEnd)(Thread& thread) = nullptr;   ///< on the thread, when its function has returned
     };
 
     /// The calling thread's; null on a thread of the PC's
@@ -62,6 +63,10 @@ public:
     /// It has ended, or was never run
     static void Destroy(Thread* pThread);
     static ThreadCounts GetCounts();
+
+    /// Its function has returned (nn::os says so, in pOnEnd)
+    bool HasEnded() const { return m_HasEnded.load(std::memory_order_acquire); }
+    void SetEnded() { m_HasEnded.store(true); }
 
     uint64_t GetId() const { return m_Id; }
     ThreadHandle GetHandle() const { return m_Handle; }
@@ -120,6 +125,8 @@ private:
     char m_Name[48] = {};
     host::ThreadRef m_HostThread;
     bool m_IsStarted = false;
+    std::atomic<bool> m_HasEnded{false};
+    void (*m_pOnEnd)(Thread& thread) = nullptr;
     host::Event m_Wake{host::EventReset::Auto};
 
     struct {

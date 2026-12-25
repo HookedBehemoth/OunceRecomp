@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <limits>
 
+#include "guest/guest_Thread.h"
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
@@ -35,10 +36,13 @@ bool IsReady(const Holder& holder) {
     switch (holder.kind) {
     case Kind::Event: return detail::IsSignaled(*reinterpret_cast<const EventType*>(holder.object));   // (a system event as well)
     case Kind::TimerEvent: return detail::IsReady(*reinterpret_cast<TimerEventType*>(holder.object));
+    case Kind::Thread: {
+        const guest::Thread* pThread = guest::Thread::Find(reinterpret_cast<const ThreadType*>(holder.object));
+        return pThread && pThread->HasEnded();
+    }
     case Kind::Semaphore: return detail::IsAvailable(*reinterpret_cast<const SemaphoreType*>(holder.object));
     case Kind::QueueNotEmpty: return !detail::IsEmpty(*reinterpret_cast<const MessageQueueType*>(holder.object));
     case Kind::QueueNotFull: return !detail::IsFull(*reinterpret_cast<const MessageQueueType*>(holder.object));
-    case Kind::Thread:
     case Kind::NativeHandle: break;
     }
     return false;

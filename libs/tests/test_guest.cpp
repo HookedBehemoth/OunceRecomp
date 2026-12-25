@@ -443,6 +443,25 @@ void TestFibers() {
     a64_fpcr_write(&context, 0);
 }
 
+/// A thread's end is told on the thread, after its function
+void TestThreadEnd() {
+    static std::atomic<int> s_Step;
+    s_Step = 0;
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    const Code entry = [](Context*) { NN_TEST_CHECK(s_Step == 0 && !Thread::Current()->HasEnded() && (s_Step = 1) == 1); };
+    const auto onEnd = [](Thread& thread) {
+        NN_TEST_CHECK(s_Step == 1 && &thread == Thread::Current());
+        thread.SetEnded();
+        s_Step = 2;
+    };
+    Thread* pThread = Thread::Create({pType, reinterpret_cast<uint64_t>(entry), 0, memory.AllocateSystem(kStackSize, 0x1000), kStackSize, 44, 1, onEnd});
+    pThread->Run();
+    pThread->Join();
+    NN_TEST_CHECK(s_Step == 2 && pThread->HasEnded());
+    Thread::Destroy(pThread);
+}
+
 /// Two threads of one name, the second made when the first is gone and its memory free again: each has windows of its own
 void TestRegionsOfRemadeThreads() {
     static uint64_t s_Regions[2][2];
@@ -683,6 +702,7 @@ int main() {
     TestMemory();
     Thread::BecomeMain(kStackSize);
     TestThreads();
+    TestThreadEnd();
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
     TestCalls();
