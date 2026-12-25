@@ -21,7 +21,7 @@ inline constexpr int kScenePartCount = 5;
 struct SceneState {
     unsigned settled = 0;   ///< a bit a ScenePart
     int64_t shaderJobs = 0;
-    int64_t waitingDraws = 0, fileReads = 0, resourceMessages = 0;   ///< since the last present
+    int64_t fileReads = 0, resourceMessages = 0;   ///< since the last present
 
     static constexpr unsigned kAll = (1u << kScenePartCount) - 1;
     static constexpr unsigned ToBit(ScenePart part) { return 1u << static_cast<int>(part); }
@@ -72,7 +72,7 @@ private:
 
     // OnPresent's thread's
     SceneState m_State;
-    int64_t m_WaitingDraws = 0, m_LastSceneReads = 0;
+    int64_t m_LastSceneReads = 0;
     int64_t m_Unpaced = 0, m_Held[kScenePartCount]{};
 };
 Scene& GetScene();

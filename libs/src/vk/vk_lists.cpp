@@ -71,7 +71,7 @@ std::atomic<int64_t> st_pkt_bytes{0}, st_pkt_lists{0};
 enum { PK_CALLS, PK_OPS, PK_NESTED, PK_UNENDED, PK_COUNT };
 struct PacketStats;
 ThreadCounters<PacketStats, PK_COUNT> st_pkt;   // (packets expanded at their calls)
-std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, st_live{0}, st_dropped{0}, st_bad_op{0}, st_uncalled{0};
+std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, st_live{0}, st_dropped{0}, st_uncalled{0};
 std::mutex jobs_mu;
 std::vector<List*> jobs_new, jobs_old;   // (job lists with draws, ended since the last present and the one before: lists_present)
 
@@ -102,7 +102,6 @@ bool list_cmd_timed() {
     return x % kEmitEvery == 0;
 }
 void list_cmd_ticks(uint32_t kind, uint64_t t) { st_ticks.add((int)kind, (int64_t)t * kEmitEvery); }
-void list_bad_op() { st_bad_op.fetch_add(1, std::memory_order_relaxed); }
 
 void list_ref(List* l) { l->refs.fetch_add(1, std::memory_order_relaxed); }
 void list_unref(List* l) {
@@ -228,10 +227,9 @@ void lists_stats(char* out, size_t cap, double frames) {
                        "%.1f called by packets (in place), %lld called before their end", (long long)st_pkt_lists.load(),
                        st_pkt_bytes.load() / 1048576.0, st_pkt.take(PK_CALLS) / frames, st_pkt.take(PK_OPS) / frames,
                        st_pkt.take(PK_NESTED) / frames, (long long)st_pkt.total(PK_UNENDED));
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", calls %.1f; %lld lists live, %lld dropped unended, %lld job lists with draws never called, %lld calls "
-                       "outside a list, %.1f packets submitted by themselves (drawn as immediate lists); cmds a frame:",
+    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", calls %.1f; %lld lists live, %lld dropped unended, %lld job lists with draws never called, "
+                       "%.1f packets submitted by themselves (drawn as immediate lists); cmds a frame:",
                        st_calls.exchange(0) / frames, (long long)st_live.load(), (long long)st_dropped.load(), (long long)st_uncalled.load(),
-                       (long long)st_bad_op.load(),
                        st_drawn_submitted.exchange(0) / frames);
     for (int i = 0; i < CMD_COUNT_; i++) {
         const int64_t n = st_ops[i].exchange(0);
@@ -277,7 +275,6 @@ extern "C" void* gpu_list_begin(const gpu_list_info* info) {
 
 extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
     List* l = (List*)list;
-    if (!l) return;
     const uint64_t t0 = __builtin_ia32_rdtsc();
     struct Timed {
         uint32_t kind;
@@ -321,7 +318,6 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
 
 extern "C" void gpu_list_end(void* list) {
     List* l = (List*)list;
-    if (!l) return;
     pass_list_end(l);
     if (!l->counted) {
         l->counted = sizeof(List) + l->pkt.capacity() + l->ops.capacity() * sizeof(FrameOp) + l->segs.capacity() * sizeof(Seg) +
@@ -403,7 +399,6 @@ extern "C" void gpu_list_counts(int64_t* begun, int64_t* called) {
 
 extern "C" void gpu_list_released(void* list) {
     List* l = (List*)list;
-    if (!l) return;
     if (!l->ended) st_dropped.fetch_add(1, std::memory_order_relaxed);
     list_unref(l);
 }

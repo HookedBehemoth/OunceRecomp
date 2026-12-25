@@ -20,9 +20,7 @@
 //!   off by DRAWS_LOW / DRAWS_HIGH of the golden runs' range fails) and libs' vfx totals ("vfx count: <what> <n>",
 //!   logged at each power of ten, so only the power of ten is compared: none where the golden runs have some, or more
 //!   than one power of ten outside their range, fails);
-//! - a draw left out because its program was not ready ("direct: a draw left out"): a draw made once, such as the pause
-//!   menu's background, is then missing for good, however little the pictures differ. How many draws waited for their
-//!   program is only told;
+//! - how many draws waited for their program is only told;
 //! - a scenario (input.scenario, libs/src/ounce/ounce_Scenario.h): its "scenario: FAIL" lines (an assert that did not hold, a game
 //!   command refused) and a run whose scenario did not reach its end ("scenario: done") fail;
 //! - warning and error groups: log lines that look like one, normalised (numbers and addresses masked), less the known
@@ -79,7 +77,6 @@ struct Patterns {
     glyphs: Regex,
     vfx: Regex,
     draws: Regex,
-    left_out: Regex,
     waited: Regex,
     build: Regex,
 }
@@ -104,7 +101,6 @@ impl Patterns {
             glyphs: r(r"assets: glyphs over the last (\d+) presents: \d+ cells, (\d+) uploads"),
             vfx: r(r"\] vfx count: (.+) (\d+)$"),
             draws: r(r"\] direct: draws a frame: ([\d.]+) drawn"),
-            left_out: r(r"\] direct: a draw left out: (.+)$"),
             waited: r(r"draws that waited for their variant (\d+ \([^)]*\))"),
             build: r(r"\] runtime (\S+)"),
         }
@@ -648,12 +644,7 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     let mut out = Vec::new();
     let scen = scenario(run);
     let log = lines(&run.join("log.txt"));
-    let left_out: Vec<&str> = log.iter().filter_map(|l| Some(p.left_out.captures(l)?.get(1)?.as_str())).collect();
     if record {
-        if let Some(why) = left_out.first() {
-            out.push(format!("golden NOT recorded: the run left out {} draws, the first: {why}", left_out.len()));
-            return Ok((out, false));
-        }
         if let Some((l, true)) = &scen {
             out.push(format!("golden NOT recorded: the run's scenario failed: {}", l.join(" ")));
             return Ok((out, false));
@@ -878,10 +869,6 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
             fails.push("glyph uploads");
         }
     }
-    if let Some(why) = left_out.first() {
-        out.push(format!("DRAWS LEFT OUT: {}, the first: {why}", left_out.len()));
-        fails.push("draws left out");
-    }
     if let Some(c) = log.iter().rev().find_map(|l| p.waited.captures(l)) {
         out.push(format!("programs: draws that waited for theirs: {}", &c[1]));
     }
@@ -1103,13 +1090,7 @@ mod tests {
         assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (stall (presents))" && l.iter().any(|x| x.starts_with("STALL:")), "{l:?}");
         let (l, ok) = verdict(&tmp.join("short"), &gd, span, true, false).unwrap();
         assert!(!ok && l[0].starts_with("golden NOT recorded: the run ended early"), "{l:?}");
-        // (a draw left out fails the run whatever the pictures show; one that waited is only told)
-        let skipped = format!("{fine}[hos 9 p615 direct sender] direct: a draw left out: variant being translated\n");
-        logged_run(&tmp.join("skipped"), &skipped, "run 'skipped': 40 s, ran to present 2340, peak RSS 1 MB");
-        let (l, ok) = verdict(&tmp.join("skipped"), &gd, span, false, false).unwrap();
-        assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (draws left out)", "{l:?}");
-        let (l, ok) = verdict(&tmp.join("skipped"), &gd, span, true, false).unwrap();
-        assert!(!ok && l[0].starts_with("golden NOT recorded: the run left out 1 draws"), "{l:?}");
+        // (a draw that waited for its program is only told)
         let waited = format!("{fine}[hos 9 p600 Presentation Thread] direct: programs: 3; draws that waited for their variant 12 (30.5 ms in all, the longest 9.1 ms)\n");
         logged_run(&tmp.join("waited"), &waited, "run 'waited': 40 s, ran to present 2340, peak RSS 1 MB");
         let (l, ok) = verdict(&tmp.join("waited"), &gd, span, false, false).unwrap();

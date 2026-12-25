@@ -476,11 +476,7 @@ void query_flush(List* l, CmdOf cmd) {
         uint8_t* map;
         VkDeviceAddress a;
         const uint32_t n = (uint32_t)(j - i);
-        if (!draw_arena(l->slot, 4 * n, map, a)) {
-            count(Q_NO_ROOM, n);
-            i = j;
-            continue;
-        }
+        draw_arena(l->slot, 4 * n, map, a);
         for (uint32_t k = 0; k < n; k++) std::memcpy(map + 4 * k, &x.pend[i + k].rec, 4);
         push.recs = q->addr, push.idx = a, push.occ = q->addr + QSlot::kOccAt, push.ts = q->addr + QSlot::kTsAt, push.n = n;
         push.outs = q->addr + QSlot::kOutAt;

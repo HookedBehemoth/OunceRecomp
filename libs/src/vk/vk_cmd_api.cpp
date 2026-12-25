@@ -224,7 +224,6 @@ struct CmdScope {
 
 #define CMD_ENTER(list_ptr, KIND)                     \
     List* l = open_list(list_ptr);                    \
-    if (!l) { list_bad_op(); return; }                \
     const CmdScope cmd_scope_(l, (KIND))
 
 /// The handles as the packets and the shaders' banks keep them

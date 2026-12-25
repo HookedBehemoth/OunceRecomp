@@ -85,7 +85,7 @@ int hos_bench_on(void);
 #define HOS_TRACE_CALL(name) do { if (hos_trace) hos_log("%s(%#llx, %#llx, %#llx, %#llx) lr %#llx", name, \
     (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2], \
     (unsigned long long)c->x[3], (unsigned long long)c->x[30]); } while (0)
-void hos_fatal(Ctx *c, const char *fmt, ...);
+void hos_fatal(Ctx *c, const char *fmt, ...) __attribute__((noreturn));
 /* (the same without a context: the guest address it reports, an SVC's or a caller's) */
 void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */

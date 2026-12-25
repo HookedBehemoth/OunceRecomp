@@ -140,8 +140,7 @@ struct Ev {
 };
 std::map<std::string, Ev> events;   // (under smu)
 std::atomic<bool> armed{false};
-std::atomic<uint64_t> armed_at{0}, last_miss{0};
-std::atomic<int64_t> misses_before{0};
+std::atomic<uint64_t> armed_at{0};
 thread_local int debug_objects = 0;
 thread_local const char* objects_for = nullptr;   // (ObjectsFor)
 
@@ -204,8 +203,8 @@ void validation_instance_made(VkInstance instance) {
     else
         logf("validation: off (the validation layer not enabled; installed: %s)", layer_available ? "yes" : "no");
     if (strict_on()) {
-        logf("strict: on: armed at the first present >= %llu that is %llu presents after the last program miss; known list %zu entries%s",
-             (unsigned long long)strict_from(), (unsigned long long)kStrictQuiet, kStrictKnownCount, kStrictKnownCount ? ":" : "");
+        logf("strict: on: armed at present %llu; known list %zu entries%s",
+             (unsigned long long)strict_from(), kStrictKnownCount, kStrictKnownCount ? ":" : "");
         for (size_t i = 0; i < kStrictKnownCount; i++) logf("strict: known: %s: %s", kStrictKnown[i].reason, kStrictKnown[i].why);
     }
     if (layer_mapped || strict_on()) std::atexit(summary_at_exit);
@@ -266,21 +265,12 @@ void strict_event(const char* reason, const char* where, ...) {
     stop(86);
 }
 
-void strict_program_miss(const char* where) {
-    if (!strict_enabled) return;
-    if (armed.load(std::memory_order_acquire)) return strict_event("program miss in play", "%s", where);
-    last_miss.store(present_count(), std::memory_order_relaxed);
-    misses_before.fetch_add(1, std::memory_order_relaxed);
-}
-
 void strict_present(uint64_t present) {
     if (!strict_enabled || armed.load(std::memory_order_relaxed)) return;
-    const uint64_t m = last_miss.load(std::memory_order_relaxed);
-    if (present >= strict_from() && present >= m + kStrictQuiet) {
+    if (present >= strict_from()) {
         armed_at.store(present);
         armed.store(true, std::memory_order_release);
-        logf("strict: armed at present %llu (from %llu; the last program miss at present %llu, %lld misses before)", (unsigned long long)present,
-             (unsigned long long)strict_from(), (unsigned long long)m, (long long)misses_before.load());
+        logf("strict: armed at present %llu (from %llu)", (unsigned long long)present, (unsigned long long)strict_from());
     }
 }
 

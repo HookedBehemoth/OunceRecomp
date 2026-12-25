@@ -78,7 +78,7 @@ public:
 private:
     /// Since the start
     struct Totals {
-        int64_t nowNs, draws, waitingDraws, fileReads, lists, listCalls;
+        int64_t nowNs, draws, fileReads, lists, listCalls;
         double clock;   ///< the game's, in 60ths
     };
     struct Frame {

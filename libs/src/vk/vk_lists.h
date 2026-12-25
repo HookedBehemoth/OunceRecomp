@@ -180,7 +180,7 @@ struct List {
     void* mem_last = nullptr;
     uint32_t sec_draws = 0;   // (a secondary's draw ops so far: its first is timed apart)
     uint64_t last_prog = 0;   // (its last drawn program, a job's: its caller's pass takes it at the call)
-    uint32_t n_drawn = 0, n_mesh = 0, n_step_a = 0;   // (its draws drawn, skipped as mesh draws, skipped by step A: per pass in the log)
+    uint32_t n_drawn = 0;   // (its draws: per pass in the log)
     Dep wait;                       // (barriers and transfers' dependencies waiting for the list's next command)
     bool after_dispatch = false;    // (kAfterDispatch waiting for the list's next command that is not a dispatch)
     enum : uint8_t { DIRTY_GFX = 1, DIRTY_COMPUTE = 2, DIRTY_XFER = 4, DIRTY_ALL = 7 };
@@ -222,9 +222,8 @@ List* list_for_submit(List* l);
 
 /// Replay a pre-recorded load-time packet's typed command stream into a recording list (vk_cmd_api.cpp)
 void cmd_replay_packet(List* l, const uint8_t* data, size_t size);
-/// Shared lightweight sampled timing & bad-op counter for vk_cmd_api.cpp (vk_lists.cpp)
+/// Shared lightweight sampled timing for vk_cmd_api.cpp (vk_lists.cpp)
 bool list_cmd_timed();
 void list_cmd_ticks(uint32_t kind, uint64_t ticks);
-void list_bad_op();
 
 }  // namespace hsd

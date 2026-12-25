@@ -62,12 +62,12 @@ void arena_reset(Arena* a);
 void draw_log(double frames);
 /// Since the start, all threads: draws recorded, and draws skipped because their program or variant was not ready yet (read or
 /// translated by the shader workers). Any thread; the counts of a thread drawing meanwhile may be a draw behind
-void draw_totals(int64_t* drawn, int64_t* waiting);
+int64_t draws_recorded();
 /// (vk_compute.cpp) bytes of the slot's frame arena; the BDA window table's address; 64 KB of zeros
 struct CmdSlot;
-bool draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr);
+void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr);
 /// the same, with the arena chunk's buffer and the offset in it (an indirect draw's arguments)
-bool draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off);
+void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off);
 VkDeviceAddress draw_window_table();
 VkDeviceAddress draw_zero_address();
 void draw_meshlog_after();

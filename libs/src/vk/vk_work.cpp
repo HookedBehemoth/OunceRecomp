@@ -111,7 +111,6 @@ void push(const TicketRef& t, Class c) {
 }
 
 bool bump(const TicketRef& t, Class to) {
-    if (!t) return false;
     {
         std::lock_guard lk(mu);
         if (t->cls == -2 && t->worker) {   // (running at the lower priority: raised to the game's)
@@ -129,7 +128,6 @@ bool bump(const TicketRef& t, Class to) {
 }
 
 bool run_here(const TicketRef& t) {
-    if (!t) return false;
     std::function<void()> f;
     {
         std::unique_lock lk(mu);
@@ -152,7 +150,6 @@ bool run_here(const TicketRef& t) {
 }
 
 bool wait(const TicketRef& t) {
-    if (!t) return false;
     bump(t, PW);
     std::unique_lock lk(mu);
     if (t->cls == -1) return false;

@@ -157,16 +157,16 @@ void Bench::Wait(int64_t present) {
         if (request.gpuFrames >= 0) gpu_measure(static_cast<uint32_t>(request.gpuFrames));
         m_IsMeasuring = true;
     } else if (m_Seen % 600 == 0) {
-        host::Log("bench: not ready at present %lld: in play %d, texture work %s, shader jobs %lld, draws waiting for a shader %lld, file reads %lld, resource messages %lld",
+        host::Log("bench: not ready at present %lld: in play %d, texture work %s, shader jobs %lld, file reads %lld, resource messages %lld",
                   static_cast<long long>(present), scene.Has(ScenePart::Play), scene.Has(ScenePart::Textures) ? "none" : "pending", static_cast<long long>(scene.shaderJobs),
-                  static_cast<long long>(scene.waitingDraws), static_cast<long long>(scene.fileReads), static_cast<long long>(scene.resourceMessages));
+                  static_cast<long long>(scene.fileReads), static_cast<long long>(scene.resourceMessages));
     }
 }
 
 void Bench::OnPresent(int64_t present, int64_t nowNs) {
     Totals now{};
     int64_t jobs;
-    renderer_stats(&now.draws, &now.waitingDraws, &jobs);
+    renderer_stats(&now.draws, &jobs);
     gpu_list_counts(&now.lists, &now.listCalls);
     now.nowNs = nowNs, now.fileReads = GetScene().GetFileReads(), now.clock = game_clock();
     ++m_Seen;
@@ -175,7 +175,6 @@ void Bench::OnPresent(int64_t present, int64_t nowNs) {
     } else {
         m_Frames.push_back({{.nowNs = now.nowNs - m_Last.nowNs,
                              .draws = now.draws - m_Last.draws,
-                             .waitingDraws = now.waitingDraws - m_Last.waitingDraws,
                              .fileReads = now.fileReads - m_Last.fileReads,
                              .lists = now.lists - m_Last.lists,
                              .listCalls = now.listCalls - m_Last.listCalls,
@@ -189,11 +188,11 @@ void Bench::OnPresent(int64_t present, int64_t nowNs) {
 bool Bench::WriteTable() const {
     std::FILE* pFile = std::fopen("bench.csv", "w");
     if (!pFile) return false;
-    std::fputs("frame,wall_ms,game_step,draws,draws_waiting,shader_jobs,fs_reads,lists_made,list_calls\n", pFile);
+    std::fputs("frame,wall_ms,game_step,draws,shader_jobs,fs_reads,lists_made,list_calls\n", pFile);
     for (size_t i = 0; i < m_Frames.size(); ++i) {
         const auto& [used, jobs] = m_Frames[i];
-        std::fprintf(pFile, "%zu,%.4f,%.4f,%lld,%lld,%lld,%lld,%lld,%lld\n", i, static_cast<double>(used.nowNs) / 1e6, used.clock, static_cast<long long>(used.draws),
-                     static_cast<long long>(used.waitingDraws), static_cast<long long>(jobs), static_cast<long long>(used.fileReads), static_cast<long long>(used.lists),
+        std::fprintf(pFile, "%zu,%.4f,%.4f,%lld,%lld,%lld,%lld,%lld\n", i, static_cast<double>(used.nowNs) / 1e6, used.clock, static_cast<long long>(used.draws),
+                     static_cast<long long>(jobs), static_cast<long long>(used.fileReads), static_cast<long long>(used.lists),
                      static_cast<long long>(used.listCalls));
     }
     const bool isWritten = std::ferror(pFile) == 0;

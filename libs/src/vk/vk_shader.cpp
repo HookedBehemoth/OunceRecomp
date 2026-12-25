@@ -459,14 +459,12 @@ std::mutex families_mu;
 std::unordered_map<uint64_t, Family*> families;   // (by pair_key of the stages' code keys)
 std::atomic<int64_t> st_families{0};
 
-/// A program with a task stage, its draws counted by its stages' code (drawn and skipped)
+/// A program with a task stage, its draws counted by its stages' code
 struct TaskMesh {
     std::atomic<uint64_t> id{0};
     uint64_t task = 0, mesh = 0, fs = 0;
-    std::atomic<int64_t> direct{0}, indirect{0}, programs{0};   // (direct, indirect: skipped)
-    std::atomic<int64_t> drawn_direct{0}, drawn_indirect{0};
-    const char* why = nullptr;   // (a program of these codes that cannot be drawn: why)
-    int64_t seen[4]{};
+    std::atomic<int64_t> direct{0}, indirect{0}, programs{0};
+    int64_t seen[2]{};
 };
 TaskMesh task_mesh[512];
 std::atomic<int64_t> st_task_mesh_full{0};
@@ -1029,7 +1027,7 @@ bool finish(Variant& v) {
         static std::unordered_set<std::string> told;
         std::lock_guard lk(mu);
         if (told.insert(d.skip).second || told.size() < 40)
-            logf("direct: program %016llx is drawn as step A cannot: %s (skipped, counted)", (unsigned long long)d.key, d.skip);
+            logf("direct: program %016llx is drawn as step A cannot: %s", (unsigned long long)d.key, d.skip);
     }
     return true;
 }
@@ -1321,7 +1319,7 @@ bool translate_task_mesh_variant(Variant& v, const Code& tc, const Code& mc, con
         v.stages.resize(at);
         static std::atomic<int> told{0};
         if (told++ < 30)
-            logf("direct: task+mesh program %016llx (task %016llx mesh %016llx) not translated: %s (its draws skipped, counted)",
+            logf("direct: task+mesh program %016llx (task %016llx mesh %016llx) not translated: %s",
                  (unsigned long long)v.d.key, (unsigned long long)tc.key, (unsigned long long)mc.key, e.what());
         return false;
     }
@@ -1581,34 +1579,25 @@ bool shader_uses(const vk::Program& p, std::vector<DlStageUse>& out) {
     return true;
 }
 
-void shader_task_mesh_draw(const DState& s, bool indirect, bool drawn) {
-    const Slot* slot = s.has_prog ? s.prog->graphics.load(std::memory_order_acquire) : nullptr;
-    if (!slot || !slot->tm) return;
-    TaskMesh& t = *slot->tm;
-    (drawn ? indirect ? t.drawn_indirect : t.drawn_direct : indirect ? t.indirect : t.direct).fetch_add(1, std::memory_order_relaxed);
-    if (!drawn && slot->state.load(std::memory_order_relaxed) == 4) t.why = slot->why;
-}
-bool shader_has_task(const DState& s) {
-    const Slot* slot = s.has_prog ? s.prog->graphics.load(std::memory_order_acquire) : nullptr;
-    return slot && slot->tm;
+void shader_task_mesh_draw(const DState& s, bool indirect) {
+    const Slot* slot = s.prog->graphics.load(std::memory_order_acquire);
+    if (!slot->tm) return;   // (its codes are past the table)
+    (indirect ? slot->tm->indirect : slot->tm->direct).fetch_add(1, std::memory_order_relaxed);
 }
 
 void shader_task_mesh_log(double frames) {
-    double all = 0, drawn = 0;
-    for (TaskMesh& t : task_mesh) {   // (a line each: task, mesh and fragment code, draws a frame drawn and skipped)
+    double all = 0;
+    for (TaskMesh& t : task_mesh) {   // (a line each: task, mesh and fragment code, draws a frame)
         if (!t.id.load(std::memory_order_acquire)) break;
-        const int64_t now[4] = {t.drawn_direct.load(std::memory_order_relaxed), t.drawn_indirect.load(std::memory_order_relaxed),
-                                t.direct.load(std::memory_order_relaxed), t.indirect.load(std::memory_order_relaxed)};
-        double a[4];
-        for (int k = 0; k < 4; k++) a[k] = (now[k] - t.seen[k]) / frames, t.seen[k] = now[k];
-        all += a[0] + a[1] + a[2] + a[3], drawn += a[0] + a[1];
-        if (a[0] || a[1] || a[2] || a[3])
-            logf("direct: task+mesh program: task %016llx mesh %016llx fragment %016llx: drawn %.2f direct and %.2f indirect, skipped %.2f direct "
-                 "and %.2f indirect draws a frame (%lld program objects)%s%s", (unsigned long long)t.task, (unsigned long long)t.mesh,
-                 (unsigned long long)t.fs, a[0], a[1], a[2], a[3], (long long)t.programs.load(std::memory_order_relaxed), t.why ? "; not drawable: " : "",
-                 t.why ? t.why : "");
+        const int64_t now[2] = {t.direct.load(std::memory_order_relaxed), t.indirect.load(std::memory_order_relaxed)};
+        double a[2];
+        for (int k = 0; k < 2; k++) a[k] = (now[k] - t.seen[k]) / frames, t.seen[k] = now[k];
+        all += a[0] + a[1];
+        if (a[0] || a[1])
+            logf("direct: task+mesh program: task %016llx mesh %016llx fragment %016llx: %.2f direct and %.2f indirect draws a frame (%lld program objects)",
+                 (unsigned long long)t.task, (unsigned long long)t.mesh, (unsigned long long)t.fs, a[0], a[1], (long long)t.programs.load(std::memory_order_relaxed));
     }
-    logf("direct: task+mesh draws a frame: %.2f recorded, %.2f drawn (task stage a compute step); programs past the table %lld", all, drawn,
+    logf("direct: task+mesh draws a frame: %.2f (task stage a compute step); programs past the table %lld", all,
          (long long)st_task_mesh_full.load());
 }
 

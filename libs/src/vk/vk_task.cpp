@@ -37,10 +37,10 @@ constexpr uint64_t kPoolFirst = 8ull << 20, kPoolMost = 512ull << 20;
 constexpr uint32_t kHeader = 64;
 
 enum {
-    T_DIRECT, T_INDIRECT, T_INLINE, T_JOB, T_EMPTY, T_CLIPPED, T_POOLS, T_GROWN, T_REFUSED, T_COUNT
+    T_DIRECT, T_INDIRECT, T_INLINE, T_JOB, T_CLIPPED, T_POOLS, T_GROWN, T_REFUSED, T_COUNT
 };
 const char* const kNames[T_COUNT] = {"direct draws' task steps", "indirect draws' task steps (with a prep step)", "of them inline (a rendering ended)",
-                                     "of them in a job's task step", "direct draws of no task workgroup", "draws with more task workgroups than a dispatch holds (held to it)",
+                                     "of them in a job's task step", "draws with more task workgroups than a dispatch holds (held to it)",
                                      "task pools made", "task pools grown", "indirect draws refused by a full pool (no task workgroup)"};
 std::atomic<int64_t> st[T_COUNT], st_task_groups{0}, st_pool_most{0};
 void count(int k, int64_t n = 1) { st[k].fetch_add(n, std::memory_order_relaxed); }
@@ -150,7 +150,6 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
     // (the header, and a direct draw's map and payload area after it)
     uint32_t tasks = 0, groups = 0;
     if (!indirect) {
-        if (!count_) return count(T_EMPTY), why = "no task workgroup", false;
         tasks = std::min(count_, max_tasks);
         if (tasks < count_) {
             count(T_CLIPPED);
@@ -162,7 +161,7 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
     if (bytes > (4u << 20)) return why = "its map and payloads past an arena chunk", false;
     uint8_t* map;
     VkDeviceAddress ha;
-    if (!draw_arena_buffer(l->slot, (uint32_t)bytes, map, ha, hb, ho)) return why = "no arena room", false;
+    draw_arena_buffer(l->slot, (uint32_t)bytes, map, ha, hb, ho);
     task_last_header = map;   // (debug.marks dumps it with its draw)
     uint32_t h[16]{};
     h[1] = h[2] = 1;

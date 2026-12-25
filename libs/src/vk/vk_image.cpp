@@ -330,6 +330,13 @@ void note_dead(Image* im) {
     im->in_dying = true;
     dying.push_back(im);
 }
+/// one holder of the image less (images_mu held exclusively)
+void give_back(Image* im, const vk::Texture* t) {
+    if (im->refs <= 0)
+        hos_fatal(nullptr, "image #%u (%ux%u vk %d at %#llx) is given back more often than it was taken, by texture %llu", im->id, im->width, im->height,
+                  (int)im->format, (unsigned long long)im->gpu, t ? (unsigned long long)t->GetSerial() : 0ull);
+    if (--im->refs == 0) note_dead(im);
+}
 /// a dead image's end (images_mu held exclusively; the GPU done with it): out of `dying` and the table, destroyed
 void drop_dead(Image* im) {
     dying.erase(std::remove(dying.begin(), dying.end(), im), dying.end());
@@ -710,7 +717,7 @@ void image_texture_released(const vk::Texture* t) {
     if (im || image_refs_on()) {
         std::unique_lock lk(images_mu);
         if (image_refs_on()) compare_ref(t, find_by_key(t), "its end");
-        if (im && im->refs > 0 && --im->refs == 0) note_dead(im);
+        if (im) give_back(im, t);
     }
     assets_released(t);
 }
@@ -723,7 +730,7 @@ void image_hold(Image* im) {
 void image_unhold(Image* im) {
     if (!im || im->placeholder) return;
     std::unique_lock lk(images_mu);
-    if (im->refs > 0 && --im->refs == 0) note_dead(im);
+    give_back(im, nullptr);
 }
 
 namespace {

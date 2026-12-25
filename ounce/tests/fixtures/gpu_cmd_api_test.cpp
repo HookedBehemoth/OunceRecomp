@@ -1,7 +1,6 @@
 /* Game-free check of the direct typed Vulkan commands (libs/include/vk/gpu_cmd_api.h + libs/src/vk/vk_cmd_api.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
-   - null list pointer is counted as a bad op without crashing;
    - a count no list has stops the game, and a texture is kept as one copy a content. */
 #include <cassert>
 #include <cstddef>
@@ -35,7 +34,7 @@ namespace hsd {
 void logf(const char* fmt, ...) { (void)fmt; }
 
 static DState g_state;
-static int g_draws, g_dispatches, g_barriers, g_cuts, g_rt_sets, g_bad_ops, g_ub_updates, g_buf_clears;
+static int g_draws, g_dispatches, g_barriers, g_cuts, g_rt_sets, g_ub_updates, g_buf_clears;
 static int g_last_prim, g_last_count;
 static uint64_t g_last_ibuf, g_last_ub_dst;
 static uint32_t g_last_ub_word;
@@ -43,7 +42,6 @@ static uint32_t g_last_ub_word;
 bool dbg_log(setting_id) { return false; }
 bool list_cmd_timed() { return false; }
 void list_cmd_ticks(uint32_t, uint64_t) {}
-void list_bad_op() { g_bad_ops++; }
 // (debug.dlist's records, vk_dlist.cpp: no list here is captured)
 void dlist_put(List*, uint32_t, const void*, size_t, const void*, size_t) {}
 void dlist_replay_at(List*, size_t) {}
@@ -138,10 +136,6 @@ using namespace nn::gfx;
 static NativeCommandList* name(hsd::List& list) { return reinterpret_cast<NativeCommandList*>(&list); }
 
 int main() {
-    /* Null list safely counted as bad op */
-    vk::Barrier(nullptr, 1);
-    assert(hsd::g_bad_ops == 1);
-
     /* Direct per-frame list: executes immediately with zero packet buffering */
     hsd::List direct{};
     direct.rec = true;

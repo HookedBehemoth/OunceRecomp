@@ -56,8 +56,8 @@ int renderer_precompile(void);
 int renderer_start(int window);
 /* the window's new size (noted; the next present makes the swapchain or image) */
 void renderer_resize(int width, int height);
-/* draws recorded and draws skipped for a shader not ready, since the start; shader jobs queued or running now */
-void renderer_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);
+/* draws recorded since the start; shader jobs queued or running now */
+void renderer_stats(int64_t *draws, int64_t *pipelines);
 /* waits until no shader job is queued or running; 0 when some still are after timeout_ns */
 int renderer_wait_jobs(int64_t timeout_ns);
 

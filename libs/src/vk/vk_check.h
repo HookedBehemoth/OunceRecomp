@@ -41,8 +41,6 @@ inline bool strict_on() { return strict_enabled; }
 /// A rule-2 event. reason: a fixed string, the event's kind (the known list matches it); where: what and where, as printf.
 /// Cheap when strict is off: one test (the callers count the event themselves, as before).
 void strict_event(const char* reason, const char* where, ...) __attribute__((format(printf, 2, 3)));
-/// A program miss (not read yet, variant being translated): the warm-up starts again (before arming); an event after
-void strict_program_miss(const char* where);
 /// Each present (the Presentation Thread): arming
 void strict_present(uint64_t present);
 bool strict_armed();
@@ -57,7 +55,6 @@ struct StrictKnown {
 };
 extern const StrictKnown kStrictKnown[];
 extern const size_t kStrictKnownCount;
-constexpr uint64_t kStrictQuiet = 600;   // (presents after the last program miss before strict arms: 10 s at 60 fps)
 
 /// Vulkan objects made (the st_objects counter); after arming, an event (what names it). The dump's own copies are a debug
 /// aid and are not events (DebugObjects in their scope).

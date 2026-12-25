@@ -63,12 +63,11 @@ namespace {
 constexpr uint64_t kChunk = 4ull << 20;
 std::atomic<int64_t> st_chunks{0};
 
-bool arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer* buf = nullptr, VkDeviceSize* off = nullptr) {
-    if (!slot) return false;
+void arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer* buf = nullptr, VkDeviceSize* off = nullptr) {
     if (!slot->arena) slot->arena = new Arena;
     Arena& a = *slot->arena;
     bytes = (bytes + 63) & ~63u;
-    if (bytes > kChunk) return false;
+    if (bytes > kChunk) hos_fatal(nullptr, "%u bytes of the frame arena, whose chunks have %llu", bytes, (unsigned long long)kChunk);
     while (a.cur < a.chunks.size() && a.used + bytes > a.chunks[a.cur].size) a.cur++, a.used = 0;
     if (a.cur == a.chunks.size()) {
         Arena::Chunk c;
@@ -77,7 +76,7 @@ bool arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& 
         if (!mapped_buffer(kChunk, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
                                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                            b, m, c.map, c.address, MO_ARENA))
-            return false;
+            hos_fatal(nullptr, "no memory for the frame arena, which has %zu chunks", a.chunks.size());
         c.size = kChunk, c.buffer = b;
         a.chunks.push_back(c);
         a.used = 0;
@@ -87,7 +86,6 @@ bool arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& 
     map = c.map + a.used, addr = c.address + a.used;
     if (buf) *buf = c.buffer, *off = a.used;
     a.used += bytes;
-    return true;
 }
 
 // ---- what a draw reads besides the arena: the window table (BDA), the zero buffer ----
@@ -100,25 +98,17 @@ VkBuffer zero_buffer = VK_NULL_HANDLE;
 constexpr uint32_t kTableShift = 16, kEntries = 1u << (39 - kTableShift), kSplitFirst = kEntries + 8, kSplits = 1u << 16;
 constexpr uint32_t kTableBytes = 8 * (kSplitFirst + 16 * kSplits) + 128;
 
-// ---- skips, by reason ----
+// ---- what becomes of a draw ----
+/// Drawn, or not recorded as the game asks or as its list stands. A draw that cannot be made for any other cause ends the run
+/// (refuse): a picture without it is wrong
 enum Reason {
-    R_DRAWN, R_MESH, R_TASK_MESH, R_NO_TARGETS, R_CONDITION, R_DISABLED, R_TOPOLOGY, R_QUADS, R_NO_PROGRAM, R_NOT_PARSED,
-    R_NOT_GRAPHICS, R_TRANSLATING, R_FAILED, R_STEP_A, R_VERTEX_MEM, R_INDEX_MEM, R_INDEX_U8, R_UBO_MEM, R_ARENA,
-    R_RESOLVED_JOB, R_RESOLVED_LOAD, R_RESOLVED_OTHER, R_DRAWN_INDIRECT, R_DRAWN_MESH, R_DRAWN_MESH_INDIRECT, R_KIND,
-    R_ARGS_MEM, R_MESH_STRIDE, R_TASK_STEP, R_TASK_MULTI, R_DRAWN_TASK, R_TASK_APART, R_COUNT
+    R_DRAWN, R_NO_TARGETS, R_DISABLED, R_EMPTY, R_RESOLVED_JOB, R_RESOLVED_LOAD, R_RESOLVED_OTHER,
+    R_DRAWN_INDIRECT, R_DRAWN_MESH, R_DRAWN_MESH_INDIRECT, R_DRAWN_TASK, R_TASK_APART, R_COUNT
 };
 const char* const kReasons[R_COUNT] = {
-    "drawn", "mesh draws without the device's mesh stage", "task+mesh programs that cannot be drawn", "no render targets set in the list", "under a render condition",
-    "rendering disabled", "a topology Vulkan lacks", "quads (indices made on the CPU)", "no program bound in the list",
-    "program not read yet", "program not vertex + fragment", "variant being translated", "variant does not translate",
-    "step A cannot draw the variant", "a vertex buffer not in a region", "the index buffer not in a region", "8-bit indices",
-    "a uniform buffer not in a region", "the frame arena full", "resolved in a job list (no command buffer)",
+    "drawn", "no render targets set in the list", "rendering disabled", "a task+mesh draw of no workgroup", "resolved in a job list (no command buffer)",
     "resolved in a load-time list", "resolved in an unclassified list", "of the drawn: indirect", "of the drawn: mesh, direct",
-    "of the drawn: mesh, indirect", "a draw kind its program has no stage for", "indirect arguments or count not in a region",
-    "mesh argument records closer than 12 bytes",
-    "task+mesh draws whose task step was not recorded", "task+mesh indirect draws of several records or with a count",
-    "of the drawn: task+mesh (a task step)",
-    "of the drawn: task+mesh, after a wait for the work before it"};
+    "of the drawn: mesh, indirect", "of the drawn: task+mesh (a task step)", "of the drawn: task+mesh, after a wait for the work before it"};
 // (the counters a draw bumps are the recording thread's own: a global atomic added to by every draw on every recording
 // thread was a shared cache line. draw_log sums them, each block's last sum kept to report the change)
 struct TStats {
@@ -162,23 +152,7 @@ struct UbUpdates;
 struct GatedDraws;
 ThreadCounters<UbUpdates, 1> st_ub_updates;
 ThreadCounters<GatedDraws, GPU_LIST_KINDS> st_gated;   // (gated draws drawn, by list kind)
-std::atomic<int64_t> st_fixups{0}, st_fixup_lists{0}, st_ssbo_unbound{0};// (the variants' step A reasons: static strings, a few)
-struct StepA {
-    std::atomic<const char*> why{nullptr};
-    std::atomic<int64_t> n[GPU_LIST_KINDS];
-};
-StepA step_a[16];
-void count_step_a(const char* why, uint32_t kind) {
-    for (StepA& s : step_a) {
-        const char* have = s.why.load(std::memory_order_acquire);
-        if (!have) {
-            const char* want = nullptr;
-            if (!s.why.compare_exchange_strong(want, why)) have = want;
-            else have = why;
-        }
-        if (have == why) return void(s.n[kind].fetch_add(1, std::memory_order_relaxed));
-    }
-}
+std::atomic<int64_t> st_fixups{0}, st_fixup_lists{0}, st_ssbo_unbound{0};
 struct Fixup {
     uint8_t* dst;
     uint64_t src;
@@ -622,13 +596,13 @@ void set_vertex_input(ListDraw& x, VkCommandBuffer cb, const DState& s, const Dr
 
 /// A graphics stage's driver bank (c0 / c2) or root table in the list's arena, made again when the stage's binds changed; its
 /// deferred words noted for the submit
-bool bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDeviceAddress& out) {
+void bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDeviceAddress& out) {
     BankCopy& c = x.bank[stage][bank == kRootBank ? 2 : bank == 2];
     const uint32_t area = bank == kRootBank && !(x.s.pushed >> stage & 1) ? x.area_gen : ~0u;
-    if (c.addr && c.gen == x.s.bank_gen[stage] && c.area == area && c.bytes >= bytes) return out = c.addr, true;
+    if (c.addr && c.gen == x.s.bank_gen[stage] && c.area == area && c.bytes >= bytes) return void(out = c.addr);
     uint8_t* map;
     VkDeviceAddress a;
-    if (!arena_alloc(l->slot, bytes, map, a)) return false;
+    arena_alloc(l->slot, bytes, map, a);
     bank_fill(x.s, bank, stage, map, bytes, x.area_w, x.area_h);
     if (bank == 2 && x.s.deferred[stage]) {   // (the handles the game's arrays hold at its submit: copied then)
         auto note = [&](uint32_t off, uint64_t src) {
@@ -645,7 +619,7 @@ bool bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDevi
     }
     c.gen = x.s.bank_gen[stage], c.area = area, c.bytes = bytes, c.addr = a;
     bump(me().banks);
-    return out = a, true;
+    out = a;
 }
 
 /// guest [addr, addr + size) in its region, through a span kept while it is the same
@@ -685,14 +659,21 @@ const uint8_t* shadow_of(ListDraw& x, uint64_t addr, uint64_t size, uint64_t n) 
     return sh->bytes.data();
 }
 
-/// The address a uniform buffer of the variant reads (0 and a reason: none)
-Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo& u, VkDeviceAddress& a) {
-    if (u.stage >= kBankStages) return R_STEP_A;
-    if (u.index == 0 || u.index == 2 || u.index == kRootBank) return bank_copy(l, x, u.stage, u.index, u.bytes, a) ? R_DRAWN : R_ARENA;
-    if (u.index == 1) return a = p.c1[u.stage] ? p.c1[u.stage] : zero_address, R_DRAWN;
-    if (u.index >= 3 + 16) return a = zero_address, R_DRAWN;
+/// A draw that cannot be made: the end
+[[noreturn]] void refuse(const List* l, const char* why) {
+    char where[512], prog[400] = "";
+    pass_where(l, where, sizeof where);
+    if (l->dctx) shader_describe(l->dctx->s, prog, sizeof prog);
+    hos_fatal(nullptr, "a draw cannot be made: %s; %s; %s", why, prog, where);
+}
+
+/// The address a uniform buffer of the variant reads
+void ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo& u, VkDeviceAddress& a) {
+    if (u.index == 0 || u.index == 2 || u.index == kRootBank) return bank_copy(l, x, u.stage, u.index, u.bytes, a);
+    if (u.index == 1) return void(a = p.c1[u.stage] ? p.c1[u.stage] : zero_address);
+    if (u.index >= 3 + 16) return void(a = zero_address);
     const BufBind& b = x.s.ubo[u.stage][u.index - 3];
-    if (!b.addr) return a = zero_address, R_DRAWN;
+    if (!b.addr) return void(a = zero_address);
     const uint64_t size = std::max<uint64_t>(b.size, 16);
     // (a program that may read past the bound range reads the guest memory after it through the address, where Maxwell reads
     // zeros; counted. Of 316 such bindings in Kokiri 314 are dynamically indexed
@@ -740,19 +721,19 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
     if (clamp && u.bytes > size && u.bytes < 0x10000) {   // (the bound range from guest memory now, zeros past it)
         const uint64_t total = ((uint64_t)u.bytes + 15) & ~15ull;
         uint8_t* map;
-        if (!arena_alloc(l->slot, (uint32_t)total, map, a)) return R_ARENA;
+        arena_alloc(l->slot, (uint32_t)total, map, a);
         std::memset(map, 0, total);
         if (!vk::ReadMemory(b.addr, map, size)) std::memset(map, 0, size);
-        return R_DRAWN;
+        return;
     }
     bool updated = false;
     for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + size && up.dst + up.size > b.addr;
     if (!updated) {
         ListDraw::UboAddr& c = x.ubo_addr[u.stage][u.index - 3];
-        if (c.dev && c.addr == b.addr && c.size == size) return a = c.dev, R_DRAWN;
-        if (!memory_address(l, MU_UNIFORM, b.addr, size, a)) return R_UBO_MEM;
+        if (c.dev && c.addr == b.addr && c.size == size) return void(a = c.dev);
+        if (!memory_address(l, MU_UNIFORM, b.addr, size, a)) refuse(l, "a uniform buffer is in no memory pool");
         c.addr = b.addr, c.size = size, c.dev = a;
-        return R_DRAWN;
+        return;
     }
     // (a copy with the list's updates so far: the bytes the program reads of it (at least the 16 of a row), zeros past the bound
     // range as Maxwell reads there)
@@ -760,19 +741,17 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
     // (a dynamically indexed one (Eden's used size 64 KB) gets its bound range only: zeros to 64 KB a copy are not worth it)
     const uint64_t n = std::min<uint64_t>(size, want), total = want >= (64u << 10) ? n : want;
     for (const ListDraw::UbCopy& c : x.ub_copies)   // (made for these updates already)
-        if (c.addr == b.addr && c.size >= total && c.nupdates == x.updates.size()) return a = c.copy, R_DRAWN;
-    if (n > (64u << 10)) return R_UBO_MEM;
+        if (c.addr == b.addr && c.size >= total && c.nupdates == x.updates.size()) return void(a = c.copy);
+    if (n > (64u << 10)) refuse(l, "a uniform buffer of more than 64 KB that the list updates");
     uint8_t* map;
-    if (!arena_alloc(l->slot, (uint32_t)std::max(n, total), map, a)) return R_ARENA;
+    arena_alloc(l->slot, (uint32_t)std::max(n, total), map, a);
     std::memcpy(map, shadow_of(x, b.addr, size, n), n);
     if (total > n) std::memset(map + n, 0, total - n);
     x.ub_copies.push_back({b.addr, std::max(n, total), x.updates.size(), a});
     bump(me().ub_copies);
     bump(me().ub_bytes, (int64_t)n);
-    return R_DRAWN;
 }
 
-/// The address table, and each stage's part's address pushed (from kTablePush); false: a reason
 /// a stored storage buffer's address and size (Maxwell's words: the address, then the size); false where they cannot be read
 /// the driver bank of the stage last read (stage -1: none yet)
 struct PtrBanks {
@@ -794,7 +773,8 @@ bool ptr_word(const ListDraw& x, const DrawProg::PtrWord& w, uint64_t& a, uint32
     a = v[0] | (uint64_t)v[1] << 32, size = v[2];
     return true;
 }
-Reason bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
+/// The address table, and each stage's part's address pushed (from kTablePush)
+void bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
     bool same = x.table_prog == &p && x.table_ubo_gen == x.s.ubo_gen &&
                 !std::memcmp(x.table_bank_gen, x.s.bank_gen, sizeof x.table_bank_gen);
     if (same && x.table_area_gen != x.area_gen)   // (a root table holding the blit block is made again for another render area)
@@ -820,13 +800,10 @@ Reason bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
                 st_ssbo_unbound.fetch_add(1, std::memory_order_relaxed);
         }
         x.table_entries.resize(p.ubos.size());
-        for (size_t i = 0; i < p.ubos.size(); i++) {
-            const Reason r = ubo_address(l, x, p, p.ubos[i], x.table_entries[i]);
-            if (r != R_DRAWN) return x.table_prog = nullptr, r;
-        }
+        for (size_t i = 0; i < p.ubos.size(); i++) ubo_address(l, x, p, p.ubos[i], x.table_entries[i]);
         uint8_t* map;
         VkDeviceAddress a;
-        if (!arena_alloc(l->slot, std::max<uint32_t>(8, 8 * (uint32_t)p.ubos.size()), map, a)) return x.table_prog = nullptr, R_ARENA;
+        arena_alloc(l->slot, std::max<uint32_t>(8, 8 * (uint32_t)p.ubos.size()), map, a);
         std::memcpy(map, x.table_entries.data(), 8 * p.ubos.size());
         x.table_addr = a, x.table_prog = &p, x.table_ubo_gen = x.s.ubo_gen, x.table_area_gen = x.area_gen;
         std::memcpy(x.table_bank_gen, x.s.bank_gen, sizeof x.table_bank_gen);
@@ -837,7 +814,6 @@ Reason bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
             const VkDeviceAddress a = x.table_addr + 8ull * p.table_first[slot];
             std::memcpy(push + kTablePush + 8 * slot, &a, 8);
         }
-    return R_DRAWN;
 }
 
 /// debug.drawlog=<present>: the recording lists' draws of the frame after that present, each with what it was drawn with
@@ -1378,16 +1354,10 @@ void count(List* l, Reason r) {
     if (r != R_DRAWN && strict_on()) strict_draw(l, r);
     if (r != R_DRAWN && l->dl) dlist_skip(l, kReasons[r]);   // (debug.dlist: beside the draw's record)
     if (r == R_DRAWN) l->n_drawn++;
-    else if (r == R_MESH || r == R_TASK_MESH) l->n_mesh++;
-    else if (r == R_STEP_A) l->n_step_a++;
     if (l->info.kind == GPU_LIST_JOB) {   // (the first job draw, the scene's first frame: the start time's end)
         if (!scene_seen.load(std::memory_order_relaxed) && !scene_seen.exchange(true))
             logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
                  (hos_now_ns() - t_device) / 1e9);
-    }
-    if (r == R_TRANSLATING || r == R_NOT_PARSED) {   // (none should: a draw waits for its program. ounce test fails on the line)
-        static std::atomic<int> told{0};
-        if (told.fetch_add(1, std::memory_order_relaxed) < 64) logf("direct: a draw left out: %s", kReasons[r]);
     }
     if (r != R_DRAWN && drawlog_on()) {   // (every list's skipped draws in the trace frame, with what was bound)
         char why[512];
@@ -1402,8 +1372,7 @@ void strict_draw(List* l, Reason r) {
     char where[512], prog[400] = "";
     pass_where(l, where, sizeof where);
     if (l->dctx) shader_describe(l->dctx->s, prog, sizeof prog);
-    if (r == R_TRANSLATING || r == R_NOT_PARSED) strict_program_miss((std::string("draw: ") + kReasons[r] + "; " + prog + "; " + where).c_str());
-    else strict_event(kReasons[r], "draw: %s; %s", prog, where);
+    strict_event(kReasons[r], "draw: %s; %s", prog, where);
 }
 /// a share of the drawn, counted beside them
 void sub(List* l, Reason r) { bump(me().by_kind[l->info.kind][r]); }
@@ -1565,7 +1534,6 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         uint64_t t0 = __builtin_ia32_rdtsc();
         ~Timer() { bump(me().ns, (int64_t)(__builtin_ia32_rdtsc() - t0)); }
     } timer;
-    if (!pool_on()) return count(l, R_NOT_GRAPHICS);
     ListDraw& x = ctx(l);
     const DState& s = x.s;
     const bool mesh = dc.kind == DrawCmd::Mesh, ind = dc.kind == DrawCmd::Indirect;
@@ -1573,7 +1541,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     const bool indexed = is_elements || (ind && dc.indexed);
     const bool mesh_ind = mesh && dc.mesh_kind != 0;
     mesh_log(l, dc);
-    if (mesh && !caps.mesh) return count(l, R_MESH);
+    if (mesh && !caps.mesh) refuse(l, "the device has no mesh stage");
     const int prim = mesh ? NVN_DRAW_PRIMITIVE_TRIANGLES : dc.prim;
     const int itype = dc.itype;
     const PassRec& p = l->pass;
@@ -1583,8 +1551,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     if (!s.render_enabled) return count(l, R_DISABLED);
     VkPrimitiveTopology topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;   // (a mesh draw: its program's own, none set)
     if (!mesh) {
-        if (prim == NVN_DRAW_PRIMITIVE_QUADS) return count(l, R_QUADS);
-        if (!topology(prim, topo)) return count(l, R_TOPOLOGY);
+        if (!topology(prim, topo)) refuse(l, "Vulkan has no such topology");
     }
     // (the targets' colour types (Shader::AttributeType); a list with none of its own: float, as every logged pass. A location
     // with no attachment is float: the fragment stage writes it all the same, and Vulkan discards the write)
@@ -1615,41 +1582,25 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         std::memcpy(x.pick_bank_gen, s.bank_gen, sizeof x.pick_bank_gen);
         std::memcpy(x.pick_at, at, sizeof at);
     }
-    // (a task+mesh program's draws counted by its stages' code, drawn or skipped (any reason): at the return)
-    struct TaskCount {
-        const DState* s = nullptr;
-        bool indirect = false, drawn = false;
-        ~TaskCount() {
-            if (s) shader_task_mesh_draw(*s, indirect, drawn);
-        }
-    } task_count;
-    if (prog ? prog->task : why == SM_TASK_MESH || (why != SM_NONE && mesh && shader_has_task(s))) task_count.s = &s, task_count.indirect = mesh_ind;
     if (!prog) {
-        if (why == SM_TASK_MESH) return count(l, mesh ? R_TASK_MESH : R_KIND);   // (not drawable: counted by program)
-        static const Reason map[SM_COUNT] = {R_DRAWN, R_NO_PROGRAM, R_NOT_PARSED, R_NOT_GRAPHICS, R_TRANSLATING, R_FAILED, R_STEP_A, R_TASK_MESH};
-        return count(l, map[why]);
+        static const char* const kMisses[SM_COUNT] = {"no reason", "no program is bound", "its program is not read", "its program has no vertex and fragment stage",
+                                                      "its variant is still translated", "its variant does not translate", "its variant is not drawable",
+                                                      "its task+mesh program is not drawable"};
+        refuse(l, kMisses[why]);
     }
-    if (prog->mesh != mesh) return count(l, R_KIND);
+    if (prog->mesh != mesh) refuse(l, mesh ? "a mesh draw of a program with a vertex stage" : "a vertex draw of a program with a mesh stage");
+    if (prog->task && !mesh_ind && dc.y <= 0) return count(l, R_EMPTY);
     // (a geometry stage is translated for triangle input)
     if (prog->gs && topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST && topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP &&
-        topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN) {
-        static std::atomic<int> told{0};
-        if (told.load(std::memory_order_relaxed) < 8 && told++ < 8)
-            logf("direct: program %016llx has a geometry stage translated for triangle input, drawn with topology %d: not drawn",
-                 (unsigned long long)prog->key, (int)topo);
-        return count(l, R_KIND);
-    }
-    if (prog->skip) {
-        count_step_a(prog->skip, l->info.kind);
-        return count(l, R_STEP_A);
-    }
-    if (indexed && itype == NVN_INDEX_TYPE_UNSIGNED_BYTE && !caps.index_uint8) return count(l, R_INDEX_U8);
+        topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN)
+        refuse(l, "a geometry stage, which is translated for triangles, with another topology");
+    if (prog->skip) refuse(l, prog->skip);
+    if (indexed && itype == NVN_INDEX_TYPE_UNSIGNED_BYTE && !caps.index_uint8) refuse(l, "the device has no 8-bit indices");
     if (!recording || !l->cur) {   // (resolved this far; no command buffer to record it in at this stage)
         return count(l, l->info.kind == GPU_LIST_JOB ? R_RESOLVED_JOB : l->info.kind == GPU_LIST_LOAD ? R_RESOLVED_LOAD : R_RESOLVED_OTHER);
     }
     VkCommandBuffer cb = l->cur;
     cb_fresh(x, cb);
-    // (the buffers first: a draw that cannot have them is skipped before anything is recorded)
     bool used[16]{};
     VkBuffer vb[16];
     VkDeviceSize vo[16];
@@ -1663,7 +1614,8 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         }
         for (int b = 0; b < 15; b++) {
             if (!used[b] || !s.vbuf[b].address) continue;
-            if (!span_of(l, MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b])) return count(l, R_VERTEX_MEM);
+            if (!span_of(l, MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b]))
+                refuse(l, "a vertex buffer is in no memory pool");
         }
     }
     VkBuffer ib = VK_NULL_HANDLE;
@@ -1673,7 +1625,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         // (an indirect draw's index count is the GPU's: the index buffer from its address to its window's end)
         const uint32_t unit = itype == 0 ? 1 : itype == 1 ? 2 : 4;
         const uint64_t at = dc.ibuf, bytes = ind ? unit : (uint64_t)std::max(dc.count, 1) * unit;
-        if (!span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io)) return count(l, R_INDEX_MEM);
+        if (!span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io)) refuse(l, "the index buffer is in no memory pool");
         it = itype == 0 ? VK_INDEX_TYPE_UINT8 : itype == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
     }
     // (the arguments the GPU wrote, read by the GPU where they are: their region)
@@ -1681,15 +1633,15 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     VkDeviceSize ao = 0, cnto = 0;
     uint32_t nargs = 1, stride = 16;
     const uint64_t count_addr = (ind || mesh_ind) ? dc.count_addr : 0;
-    if (mesh_ind && prog->task && (count_addr || std::max(dc.max_draws, 1) > 1)) return count(l, R_TASK_MULTI);   // (none seen)
+    if (mesh_ind && prog->task && (count_addr || std::max(dc.max_draws, 1) > 1)) refuse(l, "a task+mesh draw of several records or with a count");
     if (ind || mesh_ind) {
         const uint32_t rec = ind ? (dc.indexed ? 20u : 16u) : 12u;
         nargs = (uint32_t)std::clamp(dc.max_draws, 1, 1 << 16);
         stride = (uint32_t)dc.stride;
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);   // (one record: Vulkan does not read the stride)
-        if (stride < rec || (stride & 3)) return count(l, mesh ? R_MESH_STRIDE : R_ARGS_MEM);
-        if (!memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) return count(l, R_ARGS_MEM);
-        if (count_addr && !memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto)) return count(l, R_ARGS_MEM);
+        if (stride < rec || (stride & 3)) refuse(l, "indirect records closer than one of them is long");
+        if (!memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) refuse(l, "the indirect records are in no memory pool");
+        if (count_addr && !memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto)) refuse(l, "the indirect count is in no memory pool");
     }
     {   // (a storage buffer slot the program reads that nothing bound in this list: read as the null window, counted)
         bool unbound = false;
@@ -1710,7 +1662,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     uint8_t push[256];
     std::memset(push, 0, prog->push_bytes);
     if (p.w != x.area_w || p.h != x.area_h) x.area_w = p.w, x.area_h = p.h, x.area_gen++;
-    if (const Reason r = bind_data(l, x, *prog, push); r != R_DRAWN) return count(l, r);
+    bind_data(l, x, *prog, push);
     {   // (Eden's block: the render area, the down factor, the window table; a mesh draw's first workgroup)
         const float one = 1.0f;
         std::memcpy(push + 24, &one, 4);
@@ -1734,11 +1686,8 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     if (prog->task) {
         const char* twhy = nullptr;
         if (!task_step(l, *prog, mesh_ind, dc.indirect, mesh_ind ? 0u : (uint32_t)std::max(dc.x, 0), mesh_ind ? 0u : (uint32_t)std::max(dc.y, 0),
-                       push, task_hb, task_ho, twhy)) {
-            static std::atomic<int> told{0};
-            if (told++ < 20) logf("direct: task+mesh draw of %016llx not drawn: %s", (unsigned long long)prog->key, twhy ? twhy : "?");
-            return count(l, R_TASK_STEP);
-        }
+                       push, task_hb, task_ho, twhy))
+            refuse(l, twhy ? twhy : "its task step is not recorded");
         if (!l->secondary) x.push_valid = false;   // (the compute step pushed into this command buffer)
     }
     // (recorded)
@@ -1836,7 +1785,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         l->pass.last_prog = l->last_prog = prog->key;   // (the dump's pass identity)
         count(l, R_DRAWN);
         sub(l, mesh_ind ? R_DRAWN_MESH_INDIRECT : R_DRAWN_MESH);
-        if (prog->task) sub(l, R_DRAWN_TASK), task_count.drawn = true;
+        if (prog->task) sub(l, R_DRAWN_TASK), shader_task_mesh_draw(s, mesh_ind);
         if (gated) st_gated.add(l->info.kind);
         return;
     }
@@ -2056,21 +2005,19 @@ double ns_per_tick() {
     const int64_t dn = hos_now_ns() - t_device;
     return dt && dn > 0 ? (double)dn / (double)dt : 0.0;
 }
-void draw_totals(int64_t* drawn, int64_t* waiting) {
-    int64_t d = 0, w = 0;
+int64_t draws_recorded() {
+    int64_t d = 0;
     for (const TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next)
         for (int k = 0; k < GPU_LIST_KINDS; k++)
-            d += t->by_kind[k][R_DRAWN].load(std::memory_order_relaxed),
-                w += t->by_kind[k][R_NOT_PARSED].load(std::memory_order_relaxed) + t->by_kind[k][R_TRANSLATING].load(std::memory_order_relaxed);
-    *drawn = d, *waiting = w;
+            d += t->by_kind[k][R_DRAWN].load(std::memory_order_relaxed);
+    return d;
 }
 void draw_log(double frames) {
     static char out[8192];
     const size_t cap = sizeof out;
     // (the draws drawn since the last line)
     static int64_t drawn_before;
-    int64_t drawn = 0, waiting = 0;
-    draw_totals(&drawn, &waiting);
+    const int64_t drawn = draws_recorded();
     const double drawn_a_frame = drawn >= drawn_before ? (double)(drawn - drawn_before) / frames : 0.0;
     drawn_before = drawn;
     int k = std::snprintf(out, cap, "draws a frame: %.1f drawn (%.3f ms in the draw path, all threads; %.1f bank copies, %.1f address tables, %.1f "
@@ -2109,14 +2056,6 @@ void draw_log(double frames) {
                 k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; of the drawn under a render condition (on the GPU) %.2f", g / frames), any = true;
             if (any) logf("direct: %s", out);
         }
-        k = std::snprintf(out, cap, "draws a frame that step A cannot draw, by the variant's reason:");
-        for (StepA& s : step_a) {
-            const char* why = s.why.load();
-            if (!why) break;
-            for (int kind = 0; kind < GPU_LIST_KINDS; kind++)
-                if (const int64_t n = s.n[kind].exchange(0)) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " [%s] %s %.2f;", why, kinds[kind], n / frames);
-        }
-        logf("direct: %s", out);
     }
     shader_stats(out, cap, frames);
     logf("direct: %s", out);
@@ -2134,9 +2073,9 @@ void draw_log(double frames) {
 }
 
 // ---- what the dispatches share with the draws (vk_compute.cpp) ----
-bool draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr) { return arena_alloc(slot, bytes, map, addr); }
-bool draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off) {
-    return arena_alloc(slot, bytes, map, addr, &buf, &off);
+void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr) { arena_alloc(slot, bytes, map, addr); }
+void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off) {
+    arena_alloc(slot, bytes, map, addr, &buf, &off);
 }
 VkDeviceAddress draw_window_table() { return window_table_address; }
 VkDeviceAddress draw_zero_address() { return zero_address; }

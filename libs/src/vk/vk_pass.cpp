@@ -40,15 +40,15 @@ namespace hsd {
 namespace {
 
 enum {
-    S_SET_RT, S_EMPTY_RT, S_NO_IMAGE, S_BEGUN, S_LOAD_CLEARS, S_CLEARS_IN, S_MASKED, S_CLEAR_NO_TARGET, S_CLEAR_DISABLED,
-    S_DRAWS, S_DISPATCHES, S_BARRIERS, S_BARRIERS_NONE, S_DEPS, S_DEPS_DISPATCH, S_COPIES, S_COPY_SKIPPED, S_CLEAR_TEX, S_CLEAR_TEX_SKIPPED, S_BUF_OPS, S_UNRECORDED,
+    S_SET_RT, S_EMPTY_RT, S_BEGUN, S_LOAD_CLEARS, S_CLEARS_IN, S_CLEAR_NO_TARGET, S_CLEAR_DISABLED,
+    S_DRAWS, S_DISPATCHES, S_BARRIERS, S_BARRIERS_NONE, S_DEPS, S_DEPS_DISPATCH, S_COPIES, S_CLEAR_TEX, S_BUF_OPS, S_UNRECORDED,
     S_CUTS, S_OTHER_THREAD, S_JOB_OUTSIDE, S_EVENT_CUTS, S_TASK_JOB_STEPS, S_TASK_JOB_SPLITS, S_TASK_INLINE_SPLITS, S_TASK_JOB_AGAIN,
     S_COUNT
 };
 const char* const kNames[S_COUNT] = {
-    "SetRenderTargets", "with no target (drawn with no attachments)", "targets with no image", "renderings begun", "clears as load ops",
-    "clears in a rendering", "masked clears skipped", "clears with no target", "clears not rendered", "draws",
-    "dispatches", "barriers", "barriers that order nothing", "pipeline barriers recorded", "of them after a dispatch", "copies", "copies skipped", "texture clears", "texture clears skipped",
+    "SetRenderTargets", "with no target (drawn with no attachments)", "renderings begun", "clears as load ops",
+    "clears in a rendering", "clears with no target", "clears not rendered", "draws",
+    "dispatches", "barriers", "barriers that order nothing", "pipeline barriers recorded", "of them after a dispatch", "copies", "texture clears",
     "buffer ops in lists that record nothing", "ops of lists that record nothing (job, load, packet)", "calls that cut a rendering",
     "records on another thread", "ops a job's rendering cannot hold (skipped)", "command buffers cut at an event op",
     "jobs' task steps executed", "of them in a begun rendering (ended and begun again)", "renderings ended for an inline task step",
@@ -73,8 +73,7 @@ void strict_pass(int k) {
 void count(int k) {
     st.add(k);
     // (the counters of a skipped or dropped clear, copy or op are strict's events)
-    if (strict_on() && (k == S_NO_IMAGE || k == S_MASKED || k == S_CLEAR_NO_TARGET || k == S_CLEAR_DISABLED ||
-                        k == S_COPY_SKIPPED || k == S_CLEAR_TEX_SKIPPED || k == S_BUF_OPS || k == S_UNRECORDED || k == S_JOB_OUTSIDE))
+    if (strict_on() && (k == S_CLEAR_NO_TARGET || k == S_CLEAR_DISABLED || k == S_BUF_OPS || k == S_UNRECORDED || k == S_JOB_OUTSIDE))
         strict_pass(k);
 }
 
@@ -114,7 +113,7 @@ constexpr uint32_t kKeys = 1024, kSets = 256;
 struct KeySlot {
     std::atomic<uint64_t> key{0};
     std::atomic<uint32_t> set{0};   // (1 + its formats' index in sets; 0: not known)
-    std::atomic<int64_t> inl{0}, inl_all{0}, executed{0}, forgotten{0}, drawn{0}, mesh{0}, step_a{0};
+    std::atomic<int64_t> inl{0}, inl_all{0}, executed{0}, forgotten{0}, drawn{0};
     std::atomic<uint64_t> target{0};   // (the pass's first colour target, or its depth: the dump's name for it)
 };
 KeySlot keys[kKeys];
@@ -367,7 +366,12 @@ void set_rt(List* l, int n_in, const vk::Texture* const* colors, const vk::Textu
         Image* im = image_find(t);
         const uint32_t level = v ? v->GetFirstLevel() : 0, layer = v ? v->GetFirstLayer() : 0;
         out.view = im ? image_attachment_view(im, image_view_format(t, v), level, layer, &out.format) : VK_NULL_HANDLE;
-        if (!out.view) return out.format = VK_FORMAT_UNDEFINED, count(S_NO_IMAGE);
+        if (!out.view) {
+            char what[256];
+            image_key_describe(t, what, sizeof what);
+            hos_fatal(nullptr, "a render target has no image: texture %#llx %ux%u NVN format %#x, level %u, layer %u; %s", (unsigned long long)t->GetGpuAddress(),
+                      t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), level, layer, what);
+        }
         out.im = im, out.level = level, out.layer = layer, out.aspect = im->aspect;
         if (!any) p.samples = im->samples;
         out.w = std::max(1u, im->width >> level), out.h = std::max(1u, im->height >> level);
@@ -391,11 +395,8 @@ void set_rt(List* l, int n_in, const vk::Texture* const* colors, const vk::Textu
         logf("%s", b);
     }
     if (!any) {   // (no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
-                  // NVN draws it; a target set that has no image is counted apart, S_NO_IMAGE)
+                  // NVN draws it)
         count(S_EMPTY_RT);
-        bool named = depth != nullptr;
-        for (int i = 0; i < p.n; i++) named |= (colors && colors[i] != nullptr);
-        if (named) return;   // (targets named but none has an image: S_NO_IMAGE counted them)
         p.n = 0, p.bare = true;
         bare_area(p);
     }
@@ -484,6 +485,20 @@ void barrier_impl(List* l, int32_t bits) {
     l->wait |= d;
 }
 
+/// A copy or a clear that the renderer cannot make: the end, as a picture without it is wrong
+[[noreturn]] void copy_refused(const char* why, const vk::Texture* src, const vk::Texture* dst, const NVNcopyRegion& region, const Sub& s, const Sub& d) {
+    const auto describe = [](const vk::Texture* t, const Sub& part) {
+        char b[256] = "a buffer or a value";
+        if (t)
+            std::snprintf(b, sizeof b, "texture %#llx %ux%ux%u NVN format %#x vk %d, level %u layer %u, %ux%ux%u of it", (unsigned long long)t->GetGpuAddress(),
+                          t->GetShape().width, t->GetShape().height, t->GetShape().depth, (int)t->GetFormat(), part.im ? (int)part.im->format : -1, part.level,
+                          part.layer, part.w, part.h, part.d);
+        return std::string(b);
+    };
+    hos_fatal(nullptr, "a copy or clear cannot be made (%s): from %s to %s, region %d,%d,%d %dx%dx%d", why, describe(src, s).c_str(), describe(dst, d).c_str(),
+              region.xoffset, region.yoffset, region.zoffset, region.width, region.height, region.depth);
+}
+
 void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
@@ -496,19 +511,17 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
              im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
              im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0, im ? (int)im->placeholder : -1);
     }
-    if (!ok || (to_image && s.im->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)))
-        return count(S_COPY_SKIPPED);
-    if (nvn_astc(s.im->nvn_format)) {   // (the buffer's bytes are ASTC blocks, the image BC7)
-        strict_event("a buffer copy of an ASTC texture", "texture %#llx %ux%u NVN format %#x %s buffer %#llx: its image is the "
-                     "store's BC7", (unsigned long long)tex->GetGpuAddress(), s.w, s.h, s.im->nvn_format, to_image ? "from" : "to",
-                     (unsigned long long)buf_addr);
-        return count(S_COPY_SKIPPED);
-    }
+    const char* why = !ok ? "no image, the placeholder or outside it"
+                      : to_image && s.im->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ? "into depth and stencil"
+                      : nvn_astc(s.im->nvn_format) ? "the buffer's bytes are ASTC blocks, the image BC7" : nullptr;
+    if (why) copy_refused(why, to_image ? nullptr : tex, to_image ? tex : nullptr, region, s, s);
     const uint64_t wb = (s.w + s.bw - 1) / s.bw, hb = (s.h + s.bh - 1) / s.bh;
     const uint64_t size = wb * s.bpb * hb * s.layers * s.d;   // (rows and layers packed)
     VkBuffer buf;
     VkDeviceSize off;
-    if (!memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off)) return count(S_COPY_SKIPPED);
+    if (!memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off))
+        hos_fatal(nullptr, "a copy %s texture %#llx: its buffer %#llx + %#llx is in no memory pool", to_image ? "to" : "from", (unsigned long long)tex->GetGpuAddress(),
+                  (unsigned long long)buf_addr, (unsigned long long)size);
     suspend(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;
@@ -529,40 +542,23 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     count(S_COPIES);
 }
 
-/// a texture copy left out, named (the first 24): which images, why
-void copy_skipped(const char* why, const vk::Texture* src, const NVNcopyRegion& sr, const vk::Texture* dst, const NVNcopyRegion& dr,
-                  const Sub& s, const Sub& d) {
-    count(S_COPY_SKIPPED);
-    if ((src && nvn_astc((int)src->GetFormat())) || (dst && nvn_astc((int)dst->GetFormat())))
-        strict_event("a texture copy of an ASTC texture left out", "%s: %#llx NVN format %#x vk %d -> %#llx NVN format %#x vk %d", why,
-                     (unsigned long long)(src ? src->GetGpuAddress() : 0), src ? (int)src->GetFormat() : 0, s.im ? (int)s.im->format : -1,
-                     (unsigned long long)(dst ? dst->GetGpuAddress() : 0), dst ? (int)dst->GetFormat() : 0, d.im ? (int)d.im->format : -1);
-    static std::atomic<int> told{0};
-    if (told++ >= 24) return;
-    logf("direct: texture copy left out (%s): %#llx %ux%ux%u vk %d level %u layer %u (region %dx%dx%d) -> %#llx %ux%ux%u vk %d level %u "
-         "layer %u (region %dx%dx%d) at present %llu", why, (unsigned long long)(src ? src->GetGpuAddress() : 0), s.w, s.h, s.d,
-         s.im ? (int)s.im->format : -1, s.level, s.layer, sr.width, sr.height, sr.depth, (unsigned long long)(dst ? dst->GetGpuAddress() : 0),
-         d.w, d.h, d.d, d.im ? (int)d.im->format : -1, d.level, d.layer, dr.width, dr.height, dr.depth,
-         (unsigned long long)present_count());
-}
-
 void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion& sr,
              const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion& dr, int flags) {
     Sub s, d;
     if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d))
-        return copy_skipped("no image, the placeholder or outside it", src, sr, dst, dr, s, d);
-    if (s.im == d.im && s.level == d.level && s.layer == d.layer) return copy_skipped("onto itself", src, sr, dst, dr, s, d);
+        copy_refused("no image, the placeholder or outside it", src, dst, sr, s, d);
+    if (s.im == d.im && s.level == d.level && s.layer == d.layer) copy_refused("onto itself", src, dst, sr, s, d);
     const bool colour = s.aspect == VK_IMAGE_ASPECT_COLOR_BIT && d.aspect == VK_IMAGE_ASPECT_COLOR_BIT;
-    if (!colour && s.im->format != d.im->format) return copy_skipped("depth of another format", src, sr, dst, dr, s, d);
+    if (!colour && s.im->format != d.im->format) copy_refused("depth of another format", src, dst, sr, s, d);
     auto bc7 = [](VkFormat f) { return f == VK_FORMAT_BC7_UNORM_BLOCK || f == VK_FORMAT_BC7_SRGB_BLOCK; };
     if ((nvn_astc(s.im->nvn_format) || nvn_astc(d.im->nvn_format)) && s.im->format != d.im->format && !(bc7(s.im->format) && bc7(d.im->format)))
-        return copy_skipped("an ASTC texture's BC7 or BC5 and another format", src, sr, dst, dr, s, d);
+        copy_refused("an ASTC texture's BC7 or BC5 and another format", src, dst, sr, s, d);
     if (d.im->compressed) {
         auto fits = [](const Sub& u) {
             const uint32_t lw = std::max(1u, u.im->width >> u.level), lh = std::max(1u, u.im->height >> u.level);
             return u.x % 4 == 0 && u.y % 4 == 0 && (u.w % 4 == 0 || (uint32_t)u.x + u.w == lw) && (u.h % 4 == 0 || (uint32_t)u.y + u.h == lh);
         };
-        if (!fits(s) || !fits(d)) return copy_skipped("off the 4x4 blocks", src, sr, dst, dr, s, d);
+        if (!fits(s) || !fits(d)) copy_refused("off the 4x4 blocks", src, dst, sr, s, d);
     }
     s.layers = d.layers = std::min(s.layers, d.layers);
     const bool same = s.w == d.w && s.h == d.h && s.d == d.d;
@@ -583,7 +579,7 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
         vkCmdBlitImage(cb, s.im->image, VK_IMAGE_LAYOUT_GENERAL, d.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
                        flags & NVN_COPY_FLAGS_LINEAR_FILTER_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     } else {
-        return copy_skipped("sizes or block shapes differ, a compressed side", src, sr, dst, dr, s, d);
+        copy_refused("sizes or block shapes differ, a compressed side", src, dst, sr, s, d);
     }
     d.im->written.fetch_or(W_COPY, std::memory_order_relaxed);
     l->wait |= kAfterTransfer;
@@ -600,10 +596,10 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
 
 void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color) {
     Sub s;
-    if (!image_sub(tex, view, region, s) || !(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed)
-        return count(S_CLEAR_TEX_SKIPPED);
-    const uint32_t lw = std::max(1u, s.im->width >> s.level), lh = std::max(1u, s.im->height >> s.level);
-    if (s.x || s.y || s.w != lw || s.h != lh || s.im->type == VK_IMAGE_TYPE_3D) return count(S_CLEAR_TEX_SKIPPED);
+    const bool whole = image_sub(tex, view, region, s) && !s.x && !s.y && s.w == std::max(1u, s.im->width >> s.level) &&
+                       s.h == std::max(1u, s.im->height >> s.level) && s.im->type != VK_IMAGE_TYPE_3D;
+    if (!whole || !(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed)
+        copy_refused("a clear of anything but a whole level of a colour texture", nullptr, tex, region, s, s);
     suspend(l);
     VkClearColorValue c;
     std::memcpy(&c, color, 16);
@@ -715,7 +711,7 @@ void pass_clear_color(List* l, int index, const float rgba[4], int mask) {
     if (!(mask & 0xF)) return;
     PassRec& p = l->pass;
     if (!p.noted || index < 0 || index >= p.n || p.color[index].format == VK_FORMAT_UNDEFINED) return count(S_CLEAR_NO_TARGET);
-    if ((mask & 0xF) != 0xF) return count(S_MASKED);
+    if ((mask & 0xF) != 0xF) hos_fatal(nullptr, "a clear of colour target %d with the channel mask %#x", index, mask);
     VkClearValue v;
     std::memcpy(&v.color, rgba, 16);
     clear(l, 1u << index, VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)index, v);
@@ -731,7 +727,7 @@ void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil,
     if (depth_mask && (a & VK_IMAGE_ASPECT_DEPTH_BIT)) bits |= 1u << 8, aspect |= VK_IMAGE_ASPECT_DEPTH_BIT;
     if (stencil_mask && (a & VK_IMAGE_ASPECT_STENCIL_BIT)) bits |= 1u << 9, aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
     if (!bits) return;
-    if (bits & (1u << 9) && (stencil_mask & 0xFF) != 0xFF) count(S_MASKED);
+    if (bits & (1u << 9) && (stencil_mask & 0xFF) != 0xFF) hos_fatal(nullptr, "a stencil clear with the mask %#x", stencil_mask);
     VkClearValue v;
     v.depthStencil = {std::clamp(depth, 0.0f, 1.0f), (uint32_t)stencil & 0xFF};
     clear(l, bits, aspect, 0, v);
@@ -741,7 +737,7 @@ void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* 
     (void)mask;
     (void)is_uint;
     const Handling handling(l, CMD_CLEAR_TEXTURE);
-    if (!check_outside_op(l, CMD_CLEAR_TEXTURE) || !region || !color) return;
+    if (!check_outside_op(l, CMD_CLEAR_TEXTURE)) return;
     clear_tex(l, tex, view, *region, color);
 }
 void pass_barrier(List* l, uint32_t bits) {
@@ -753,20 +749,20 @@ void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, 
                                  const NVNcopyRegion* region, int flags) {
     (void)flags;
     const Handling handling(l, CMD_COPY_BUFFER_TO_TEXTURE);
-    if (!check_outside_op(l, CMD_COPY_BUFFER_TO_TEXTURE) || !region) return;
+    if (!check_outside_op(l, CMD_COPY_BUFFER_TO_TEXTURE)) return;
     copy_bt(l, buf, tex, view, *region, true);
 }
 void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, uint64_t buf, int flags) {
     (void)flags;
     const Handling handling(l, CMD_COPY_TEXTURE_TO_BUFFER);
-    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_BUFFER) || !region) return;
+    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_BUFFER)) return;
     copy_bt(l, buf, tex, view, *region, false);
 }
 void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
                                   const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
     const Handling handling(l, CMD_COPY_TEXTURE_TO_TEXTURE);
-    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_TEXTURE) || !sr || !dr) return;
+    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_TEXTURE)) return;
     copy_tt(l, src, sv, *sr, dst, dv, *dr, flags);
 }
 
@@ -854,8 +850,7 @@ void pass_call(List* l, const List* callee) {
                  (unsigned long long)callee->info.pass_key);
         if (ks) {
             ks->executed.fetch_add(1, std::memory_order_relaxed);
-            ks->drawn.fetch_add(callee->n_drawn, std::memory_order_relaxed), ks->mesh.fetch_add(callee->n_mesh, std::memory_order_relaxed);
-            ks->step_a.fetch_add(callee->n_step_a, std::memory_order_relaxed);
+            ks->drawn.fetch_add(callee->n_drawn, std::memory_order_relaxed);
             const Target& t = l->pass.n && l->pass.color[0].im ? l->pass.color[0] : l->pass.depth;
             if (t.im) ks->target.store(t.im->gpu, std::memory_order_relaxed);
         }
@@ -959,9 +954,8 @@ void jobs_stats(char* out, size_t cap, double frames) {
     static const bool log_pass = dbg_log(SET_DBG_LOGPASS);
     for (KeySlot& s : keys)   // (one line each: the line's length is bounded)
         if (const int64_t e = log_pass ? s.executed.exchange(0) : 0)
-            logf("direct: pass key %#llx (target %#llx): a frame %.2f jobs executed, their draws: drawn %.1f, mesh %.1f, step A %.1f",
-                 (unsigned long long)s.key.load(), (unsigned long long)s.target.load(), e / frames, s.drawn.exchange(0) / frames,
-                 s.mesh.exchange(0) / frames, s.step_a.exchange(0) / frames);
+            logf("direct: pass key %#llx (target %#llx): a frame %.2f jobs executed, their draws %.1f",
+                 (unsigned long long)s.key.load(), (unsigned long long)s.target.load(), e / frames, s.drawn.exchange(0) / frames);
     for (KeySlot& s : keys)
         if (const int64_t n = s.forgotten.exchange(0)) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; forgotten %#llx %lld", (unsigned long long)s.key.load(), (long long)n);
 }

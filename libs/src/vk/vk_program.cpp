@@ -73,7 +73,6 @@ Program* CreateProgram(s32 n, const nn::gfx::ShaderStageCode* stages) {
 }
 
 void ReleaseProgram(Program* p) {
-    if (!p) return;
     hsd::st_released.fetch_add(1, std::memory_order_relaxed);
     p->released.store(true, std::memory_order_release);
     hsd::program_unref(p);

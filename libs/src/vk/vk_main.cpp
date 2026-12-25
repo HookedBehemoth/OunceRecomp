@@ -269,10 +269,9 @@ int start(bool window) {
     dlview_init();   // (debug.dlist_view)
     return present_start(window);
 }
-// (the host's bench: draws recorded since the start, draws skipped since the start for a program not ready, shader jobs
-// queued or running now)
-void stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
-    draw_totals(draws, skipped);
+// (the host's bench: draws recorded since the start, shader jobs queued or running now)
+void stats(int64_t* draws, int64_t* pipelines) {
+    *draws = draws_recorded();
     *pipelines = (int64_t)work::pending();
 }
 void register_texture(int id, const vk::Texture* t, const vk::TextureView* v) {
@@ -352,10 +351,7 @@ extern "C" int renderer_init(void) {
 extern "C" {
 int renderer_start(int window) { return hsd::start(window != 0); }
 void renderer_resize(int width, int height) { hsd::present_resize(width, height); }
-void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
-    *draws = *skipped = *pipelines = 0;
-    hsd::stats(draws, skipped, pipelines);
-}
+void renderer_stats(int64_t* draws, int64_t* pipelines) { hsd::stats(draws, pipelines); }
 int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_ns); }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
 int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }

@@ -15,7 +15,7 @@ void hos_log_line(const char *line);
 void hos_log_flush(void);
 /* the run ends with the message and a crash report (libs/src/ounce/ounce_Log.cpp); c the guest's registers, or NULL */
 struct GuestContext;
-void hos_fatal(struct GuestContext *c, const char *fmt, ...);
+void hos_fatal(struct GuestContext *c, const char *fmt, ...) __attribute__((noreturn));
 /* clocks (libs/src/guest/guest_Clock.cpp): the guest tick (31.25 MHz from the start), host ns */
 uint64_t hos_ticks(void);
 int64_t hos_now_ns(void);

@@ -132,15 +132,15 @@ void Scene::CountPaced(int64_t present) {
 
 void Scene::OnPresent(int64_t present) {
     LogProgress();
-    int64_t draws, waiting, jobs;
-    renderer_stats(&draws, &waiting, &jobs);
+    int64_t draws, jobs;
+    renderer_stats(&draws, &jobs);
     const int64_t reads = GetFileReads() - m_SoundReads.load(std::memory_order_relaxed);
-    m_State = {.settled = 0, .shaderJobs = jobs, .waitingDraws = waiting - m_WaitingDraws, .fileReads = reads - m_LastSceneReads, .resourceMessages = TakeResourceMessages()};
-    m_WaitingDraws = waiting, m_LastSceneReads = reads;
+    m_State = {.settled = 0, .shaderJobs = jobs, .fileReads = reads - m_LastSceneReads, .resourceMessages = TakeResourceMessages()};
+    m_LastSceneReads = reads;
     const auto note = [&](ScenePart part, bool isSettled) { m_State.settled |= isSettled ? SceneState::ToBit(part) : 0; };
     note(ScenePart::Play, !Bench::NeedsPlay() || GetPlayer().IsInPlay(present));
     note(ScenePart::Textures, game_textures_settled() != 0);
-    note(ScenePart::Shaders, m_State.shaderJobs == 0 && m_State.waitingDraws == 0);
+    note(ScenePart::Shaders, m_State.shaderJobs == 0);
     note(ScenePart::Streaming, m_State.fileReads == 0);
     note(ScenePart::Resources, m_State.resourceMessages == 0);
     m_IsSettled.store(m_State.IsSettled(), std::memory_order_relaxed);

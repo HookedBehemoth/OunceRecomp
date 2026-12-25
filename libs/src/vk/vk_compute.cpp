@@ -150,19 +150,14 @@ struct ListComp {
 namespace {
 
 // ---- skips and counts ----
-enum Reason {
-    D_DRAWN, D_INDIRECT, D_NO_PROGRAM, D_NOT_READ, D_NOT_COMPUTE, D_TRANSLATING, D_FAILED, D_VARIANT, D_UBO_MEM, D_ARENA,
-    D_ARGS_MEM, D_EMPTY, D_COUNT
-};
-const char* const kReasons[D_COUNT] = {
-    "recorded", "of them indirect", "no compute program bound", "program not read yet", "program has no compute stage",
-    "variant being translated", "variant does not translate", "variant cannot be dispatched", "a uniform buffer not in a region",
-    "the frame arena full", "indirect arguments not in a region", "empty grid"};
+/// A dispatch that cannot be made for any other cause than its empty grid (or debug.skipcs) ends the run (refuse)
+enum Reason { D_DRAWN, D_INDIRECT, D_EMPTY, D_SKIPPED, D_COUNT };
+const char* const kReasons[D_COUNT] = {"recorded", "of them indirect", "empty grid", "left out by debug.skipcs"};
 struct TStats {   // (the recording thread's own, summed by compute_log: as vk_draw.cpp's)
     std::atomic<int64_t> by_kind[GPU_LIST_KINDS][D_COUNT];
-    std::atomic<int64_t> ticks, past_range, updated_ubo, buf_ops[4];
+    std::atomic<int64_t> ticks, past_range, updated_ubo, clears;
     int64_t seen_by_kind[GPU_LIST_KINDS][D_COUNT];
-    int64_t seen[8];
+    int64_t seen[4];
     TStats* next = nullptr;
 };
 std::atomic<TStats*> tstats_all{nullptr};
@@ -200,14 +195,6 @@ int64_t take_kind(int k, int r) {
     for (TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next) {
         const int64_t v = t->by_kind[k][r].load(std::memory_order_relaxed);
         n += v - t->seen_by_kind[k][r], t->seen_by_kind[k][r] = v;
-    }
-    return n;
-}
-int64_t take_buf(int i) {
-    int64_t n = 0;
-    for (TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next) {
-        const int64_t v = t->buf_ops[i].load(std::memory_order_relaxed);
-        n += v - t->seen[4 + i], t->seen[4 + i] = v;
     }
     return n;
 }
@@ -582,7 +569,7 @@ bool finish(Variant& v, const Layout& lay) {
     expects_of(v);
     if (kTablePush + 8 > caps.max_push) v.skip = v.skip ? v.skip : "push data over the device's limit";
     if (v.skip) {
-        logf("direct: compute program %016llx cannot be dispatched: %s (skipped, counted)", (unsigned long long)v.key, v.skip);
+        logf("direct: compute program %016llx cannot be dispatched: %s", (unsigned long long)v.key, v.skip);
         return true;
     }
     VkPipelineShaderStageRequiredSubgroupSizeCreateInfo sz{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
@@ -859,21 +846,11 @@ ListComp& ctx(List* l) {
     return *l->cctx;
 }
 
-void strict_dispatch(List* l, Reason r);
-void count(List* l, Reason r) {
-    bump(me().by_kind[l->info.kind][r]);
-    if (r == D_DRAWN || r == D_INDIRECT || r == D_EMPTY) return;   // (an empty grid is NVN's no-op too)
-    if (strict_on()) strict_dispatch(l, r);
-    if (l->dl) dlist_skip(l, kReasons[r]);
-}
+void count(List* l, Reason r) { bump(me().by_kind[l->info.kind][r]); }
 
-/// A dispatch not recorded, for strict mode: its program as the list's state names it and its list
-void strict_dispatch(List* l, Reason r) {
-    const uint64_t serial = l->cctx ? program_serial(l->cctx->prog) : 0;
-    char w[160];
-    std::snprintf(w, sizeof w, "dispatch: program serial %#llx; list kind %u", (unsigned long long)serial, l->info.kind);
-    if (r == D_NOT_READ || r == D_TRANSLATING) strict_program_miss((std::string(kReasons[r]) + "; " + w).c_str());
-    else strict_event(kReasons[r], "%s", w);
+[[noreturn]] void refuse(const List* l, const char* why) {
+    hos_fatal(nullptr, "a dispatch cannot be made: %s; program serial %#llx, list kind %u", why,
+              l->cctx ? (unsigned long long)program_serial(l->cctx->prog) : 0ull, l->info.kind);
 }
 
 /// The first dispatch of each variant, named (its grid, its list, what it binds; its images as bound)
@@ -1015,10 +992,10 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         grid[0] = (uint32_t)std::max(0, gx), grid[1] = (uint32_t)std::max(0, gy), grid[2] = (uint32_t)std::max(0, gz);
         if (!grid[0] || !grid[1] || !grid[2]) return count(l, D_EMPTY);
     }
-    if (!pool_on() || !l->cctx || !l->cctx->has_prog) return count(l, D_NO_PROGRAM);
+    if (!l->cctx || !l->cctx->has_prog) refuse(l, "no program is bound");
     ListComp& c = *l->cctx;
     Slot* slot = slot_of(*c.prog.get());
-    if (!slot) return count(l, D_NOT_READ);
+    if (!slot) refuse(l, "its program is not read");
     // (a miss waits, at the load as in play: the console runs every dispatch, and what one writes the next frames read (a
     // load list's LUT computed once, a particle step, the foliage's draw list, whose grass-cut variant's first dispatch
     // skipped emptied that frame's foliage). The slot's reading and its variants' making are run here when still queued,
@@ -1028,12 +1005,12 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     if (slot->state.load(std::memory_order_acquire) == 0 && work::run_here(slot->scan)) st_read_here.fetch_add(1, std::memory_order_relaxed);
     while (slot->state.load(std::memory_order_acquire) == 0 && clk::now() < wait_until) std::this_thread::yield();
     const int state = slot->state.load(std::memory_order_acquire);
-    if (state == 0) return count(l, D_NOT_READ);
-    if (state != 1) return count(l, D_NOT_COMPUTE);
+    if (state == 0) refuse(l, "its program is still not read");
+    if (state != 1) refuse(l, "its program has no compute stage");
     Family& fam = *slot->fam;
     VariantSet* set = fam.variants.load(std::memory_order_acquire);
     if (!set) {   // (its translation is still queued or running: needed now)
-        if (fam.failed.load(std::memory_order_acquire)) return count(l, D_FAILED);
+        if (fam.failed.load(std::memory_order_acquire)) refuse(l, "its program does not translate");
         st_misses.fetch_add(1, std::memory_order_relaxed);
         last_miss_s.store(seconds_since_device(), std::memory_order_relaxed);
         work::TicketRef t;
@@ -1046,19 +1023,17 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         while (!(set = fam.variants.load(std::memory_order_acquire)) && !fam.failed.load(std::memory_order_acquire) && clk::now() < wait_until)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         if (!set) set = fam.variants.load(std::memory_order_acquire);
-        if (!set) return count(l, fam.failed.load(std::memory_order_acquire) ? D_FAILED : D_TRANSLATING);
+        if (!set) refuse(l, fam.failed.load(std::memory_order_acquire) ? "its program does not translate" : "its program is still translated");
         st_waited.fetch_add(1, std::memory_order_relaxed);
     }
     Variant* v = pick(*set, c, fam.lay);
-    if (!v) return count(l, D_VARIANT);
-    if (v->skip || !v->cs) return count(l, D_VARIANT);
-    if (skipped_by_dbg(v->key)) return count(l, D_VARIANT);
+    if (!v || !v->cs || v->skip) refuse(l, v && v->skip ? v->skip : "its program has no variant for the state");
+    if (skipped_by_dbg(v->key)) return count(l, D_SKIPPED);
     VkCommandBuffer cb = cmd(l);   // (and the list's slot, whose arena the bank goes to)
     // (the uniform buffers' addresses: c0's copy in the arena, c1, the game's in its region)
     uint8_t* map;
     VkDeviceAddress bank_addr, table_addr;
-    if (!draw_arena(l->slot, v->bank_bytes, map, bank_addr)) return count(l, D_ARENA);
-    const size_t fix_at = c.fixups.size();
+    draw_arena(l->slot, v->bank_bytes, map, bank_addr);
     bank_fill(c, fam.lay, grid, map, v->bank_bytes, true);
     check_bound(*v, map, v->bank_bytes);
     VkDeviceAddress entries[32];
@@ -1081,7 +1056,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                     bump(me().updated_ubo);
                     break;
                 }
-            if (!memory_address(l, MU_UNIFORM, b.addr, bsize, entries[i])) return c.fixups.resize(fix_at), count(l, D_UBO_MEM);
+            if (!memory_address(l, MU_UNIFORM, b.addr, bsize, entries[i])) refuse(l, "a uniform buffer is in no memory pool");
         }
     }
     for (const auto& sb : v->info.storage_buffers_descriptors) {
@@ -1110,11 +1085,11 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         }
     }
     uint8_t* tmap;
-    if (!draw_arena(l->slot, std::max<uint32_t>(8, 8 * (uint32_t)nu), tmap, table_addr)) return c.fixups.resize(fix_at), count(l, D_ARENA);
+    draw_arena(l->slot, std::max<uint32_t>(8, 8 * (uint32_t)nu), tmap, table_addr);
     std::memcpy(tmap, entries, 8 * nu);
     VkBuffer abuf = VK_NULL_HANDLE;
     VkDeviceSize aoff = 0;
-    if (indirect && ((args & 3) || !memory_span(l, MU_INDIRECT, args, 12, abuf, aoff))) return c.fixups.resize(fix_at), count(l, D_ARGS_MEM);
+    if (indirect && ((args & 3) || !memory_span(l, MU_INDIRECT, args, 12, abuf, aoff))) refuse(l, "its indirect arguments are in no memory pool");
     uint8_t push[kTablePush + 8]{};
     {
         const float one = 1.0f;
@@ -1207,19 +1182,15 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     load_functions();
     VkBuffer db;
     VkDeviceSize dof;
-    if (!size || (dst & 3) || (size & 3) || !memory_span(l, MU_FILL, dst, size, db, dof)) {
-        if (size) {
-            strict_event("buffer clears skipped (unaligned or not in a region)", "clear %#llx (%#llx bytes), list kind %u",
-                         (unsigned long long)dst, (unsigned long long)size, l->info.kind);
-            if (l->dl) dlist_skip(l, "a buffer clear unaligned or not in a region");
-        }
-        return bump(me().buf_ops[3]);
-    }
+    if (!size) return;
+    if ((dst & 3) || (size & 3) || !memory_span(l, MU_FILL, dst, size, db, dof))
+        hos_fatal(nullptr, "a buffer clear of %#llx + %#llx is unaligned or in no memory pool, in a list of kind %u", (unsigned long long)dst,
+                  (unsigned long long)size, l->info.kind);
     VkCommandBuffer cb = cmd(l);
     pFillBuffer(cb, db, dof, size, value);
     l->wait |= kAfterTransfer;
     l->dirty |= List::DIRTY_XFER;
-    bump(me().buf_ops[2]);
+    bump(me().clears);
 }
 
 void compute_invalidate(List* l) {
@@ -1361,10 +1332,9 @@ void compute_log(double frames) {
     const size_t cap = sizeof out;
     static const char* const kinds[GPU_LIST_KINDS] = {"unclassified", "load", "job", "layer", "gate", "compute", "head", "immediate"};
     int k = std::snprintf(out, cap, "dispatches a frame (%.3f ms recording them, all threads; uniform buffers a program may read past their "
-                          "bound range %.1f, compute uniform buffers the list updates inline %.1f; buffer copies %.1f (%.1f skipped), clears %.1f "
-                          "(%.1f skipped))",
+                          "bound range %.1f, compute uniform buffers the list updates inline %.1f; buffer clears %.1f)",
                           take(&TStats::ticks, 0) / ticks_per_ns() / 1e6 / frames, take(&TStats::past_range, 1) / frames,
-                          take(&TStats::updated_ubo, 2) / frames, take_buf(0) / frames, take_buf(1) / frames, take_buf(2) / frames, take_buf(3) / frames);
+                          take(&TStats::updated_ubo, 2) / frames, take(&TStats::clears, 3) / frames);
     for (int kind = 0; kind < GPU_LIST_KINDS; kind++) {
         bool any = false;
         for (int r = 0; r < D_COUNT; r++) {
