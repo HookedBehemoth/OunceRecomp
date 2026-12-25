@@ -1,8 +1,8 @@
 //! `ounce lint`: the checks of libs' and hrhost's sources that no compiler makes, and the lists that keep the
 //! boundary between libs and the game written down (docs/boundary.md, docs/ports.md). Each error is a line on stderr;
 //! the exit code is 1 when there is one, else "lint: ok".
-//! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
-//!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include, the
+//! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources,
+//!   the GPU through nn::gfx, no heavy standard header in a header of libs/include, the
 //!   round-ups to an alignment through nn::util's (util_BitUtil.h) alone, no raw number made an NVN format, flag,
 //!   target or other NVN enum's value (a cast of a literal, a literal in an integer named for one);
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
@@ -157,8 +157,6 @@ const OFFSETOF_ALLOWED: [&str; 1] = ["include/nn/types.h"];
 const MEMBER_OFFSET_ALLOWED: [&str; 3] = ["include/sead/sead_OffsetList.h", "include/nn/util/util_ContainerOf.h", "include/nn/util/util_BinaryFormat.h"];
 const MEMBER_CALL_ALLOWED: [&str; 1] = ["include/sead/sead_MemberFunction.h"];
 const LIST_WALK_ALLOWED: [&str; 1] = ["include/sead/sead_OffsetList.h"];
-const NVN_PROCS_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"];
-const NVN_BACKEND_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"];
 // The standard headers that a header under include/ does not read: thousands of lines each, which every translation
 // unit including that header reads too. nn/util/util_MinMax.h, nn/util/util_Math.h and nn/os/os_Atomic.h stand in for
 // the first four; a .cpp that needs the rest reads them itself. The headers that still read one, until it moves into
@@ -276,8 +274,6 @@ fn lint_sources(root: &Path) -> Vec<String> {
         },
     ];
     let raw_addr = re!(r"\b0x8[0-9a-fA-F]{7}\b");
-    let nvn_procs = re!(r#"#include\s+"nvn/nvn_Procs\.h""#);
-    let nvn_backend = re!(r#"#include\s+"nn/gfx/gfx_NvnBackend\.h""#);
     let nvn_any = re!(r#"#include\s+"nvn/|\bnvn::"#);
     // (a function of its own that rounds: a return type, then its name, at the line's start; a statement has an =, a
     // return or a qualifier before such a name)
@@ -340,12 +336,6 @@ fn lint_sources(root: &Path) -> Vec<String> {
                     errors.push(format!(
                         "{rel}:{lineno}: [no-hand-list-walk] a list walked by its head: sead's list types' iterators and helpers (front, next, nth, reversed, robust, clear)"
                     ));
-                }
-                if !NVN_PROCS_ALLOWED.contains(&rel.as_str()) && nvn_procs.is_match(line) {
-                    errors.push(format!("{rel}:{lineno}: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h"));
-                }
-                if !NVN_BACKEND_ALLOWED.contains(&rel.as_str()) && nvn_backend.is_match(line) {
-                    errors.push(format!("{rel}:{lineno}: [no-nvn-backend-in-callers] use backend-agnostic nn::gfx::CommandBuffer"));
                 }
                 if !ALIGN_ALLOWED.contains(&rel.as_str()) && !is_below_nn(&rel) {
                     let code = line.split("//").next().unwrap_or("");
@@ -546,7 +536,7 @@ mod tests {
     #[test]
     fn libs_rules() {
         let t = TempDir::new("rules");
-        t.put("libs/src/a/a.cpp", "int x = 0x80123456; // 0x80000000 is fine\nauto y = a64::fcvtzs(1);\n#include \"nvn/nvn_Procs.h\"\n");
+        t.put("libs/src/a/a.cpp", "int x = 0x80123456; // 0x80000000 is fine\nauto y = a64::fcvtzs(1);\n#include \"nvn/nvn_Enum.h\"\n");
         t.put("libs/include/a/a.h", "#include <vector>\n#include <cstdint>\nstruct FooHooks;\n");
         t.put("libs/include/nn/vfx/vfx_GpuHeap.h", "#include <vector>\n#include <map>\n");
         let e = lint_sources(&t.0.join("libs"));
@@ -558,7 +548,6 @@ mod tests {
                 "include/nn/vfx/vfx_GpuHeap.h:2: [no-heavy-std-in-headers] <map> in a header: every file that includes it reads it (util_MinMax.h, util_Math.h, os_Atomic.h; or include it in the .cpp)",
                 "src/a/a.cpp:1: [no-raw-addr] raw guest address 0x80123456",
                 "src/a/a.cpp:2: [no-a64-shims] AArch64 shim not allowed",
-                "src/a/a.cpp:3: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h",
                 "src/a/a.cpp:3: [no-nvn-outside-gfx] use nn::gfx instead of nvn",
             ]
         );

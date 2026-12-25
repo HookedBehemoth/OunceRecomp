@@ -1,7 +1,6 @@
 /* Game patch: the translated frame (docs/graphics/seam/frame-spine.md). Each function below runs libs' code
    (hrhost) instead of the game's, on the game's objects and threads; the commands it records are the renderer's own calls,
-   its NVN calls about objects go to runtime/nvn_native.c, and what is not translated yet runs in the game
-   (engine_CallList.h) */
+   and what is not translated yet runs in the game (engine_CallList.h) */
 #include <stdio.h>
 #include <string.h>
 #include "hos.h"
@@ -13,45 +12,10 @@
 #include "ounce/ounce_TexturePlaces.h"
 #include "../../../hrhost/hr_host.h"
 #include "../../../libs/include/engine/engine_CallList.h"
-#include "../../../libs/include/nvn/nvn_ProcList.h"
 
-uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 uint64_t hos_tls_value(uint32_t slot);        /* libs/src/os/os_Thread.cpp */
 
-/* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
-   between */
-static uint64_t call_host(void (*f)(Ctx *), const uint64_t *args, size_t count) {
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    for (size_t i = 0; i < count; i++) c.x[i] = args[i];
-    f(&c);
-    return c.x[0];
-}
-static uint64_t call_nvn(uint64_t *proc, const char *name, const uint64_t *args, size_t count) {
-    uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
-    if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
-    return call_host((A64Fn)(uintptr_t)p, args, count);
-}
 #define ARG(a) (uint64_t)(uintptr_t)(a)
-#define ARGS_1(a) ARG(a)
-#define ARGS_2(a, ...) ARG(a), ARGS_1(__VA_ARGS__)
-#define ARGS_3(a, ...) ARG(a), ARGS_2(__VA_ARGS__)
-#define ARGS_4(a, ...) ARG(a), ARGS_3(__VA_ARGS__)
-#define ARGS_5(a, ...) ARG(a), ARGS_4(__VA_ARGS__)
-#define ARGS_6(a, ...) ARG(a), ARGS_5(__VA_ARGS__)
-#define ARGS_7(a, ...) ARG(a), ARGS_6(__VA_ARGS__)
-#define ARGS_8(a, ...) ARG(a), ARGS_7(__VA_ARGS__)
-#define ARGS_N(_1, _2, _3, _4, _5, _6, _7, _8, n, ...) ARGS_##n
-#define ARGS(...) ARGS_N(__VA_ARGS__, 8, 7, 6, 5, 4, 3, 2, 1)(__VA_ARGS__)
-#define NVN_STUB(result, name, parameters, ...)                                                              \
-    result hr_nvn_##name parameters {                                                                        \
-        static uint64_t proc;                                                                                \
-        const uint64_t args[] = {ARGS(__VA_ARGS__)};                                 \
-        return (result)call_nvn(&proc, "nvn" #name, args, sizeof args / sizeof *args);                       \
-    }
-NVN_PROC_LIST(NVN_STUB)
-/* nvnBootstrapLoader for libs: the proc of the name, as the runtime's import answers it (runtime/nvn_native.c) */
-uint64_t hr_nvn_BootstrapLoader(const char *name) { return nvn_native_proc(name); }
 
 float oot_sun_shadow_scale(void);   /* graphics.c */
 extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
@@ -401,7 +365,7 @@ void frame_spine_init(void) {
     a.pGpuTimesItemDraw = (void *)CODE_PTR(f_perf_item_draw), a.pEmptyItemMethod = (void *)CODE_PTR(f_layer_item_method_nothing);
     a.pGraphicsAllocate = (void *)CODE_PTR(f_nv_graphics_allocate), a.pGraphicsFree = (void *)CODE_PTR(f_nv_graphics_free), a.pGraphicsReallocate = (void *)CODE_PTR(f_nv_graphics_reallocate);
     a.pDevtoolsAllocate = (void *)CODE_PTR(f_nv_devtools_allocate), a.pDevtoolsFree = (void *)CODE_PTR(f_nv_devtools_free), a.pDevtoolsReallocate = (void *)CODE_PTR(f_nv_devtools_reallocate);
-    a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);
+    a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc);
     a.pModelTextureChanged = (void *)CODE_PTR(f_model_texture_changed);
     a.pGraphicsDeviceNoOp = (void *)CODE_PTR(f_gfx_device_delegate_nothing);
     a.pLayer3dDrawMethod = (void *)CODE_PTR(f_layer_3d_draw_method), a.pVfxNoCallback = (void *)CODE_PTR(f_vfx_callback_nothing);

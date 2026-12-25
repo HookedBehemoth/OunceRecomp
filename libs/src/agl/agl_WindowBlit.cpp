@@ -19,7 +19,6 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Queue.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Window.h"
 #include "nn/mem/mem_AlignedAllocate.h"

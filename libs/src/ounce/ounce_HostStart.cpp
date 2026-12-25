@@ -5,7 +5,6 @@
 #include "hos.h"
 #include "host/host_Crash.h"
 #include "host/host_Log.h"
-#include "ounce_CallStatistics.h"
 #include "ounce_PresentNumber.h"
 #include "ounce_Window.h"
 
@@ -22,7 +21,6 @@ void ounce::SetUpHost() {
     host::SetCrashSource({
         .explainAddress = guest::ExplainCrashAddress,
         .reportThread = guest::LogCrashedThread,
-        .afterReport = ReportCallStatistics,
     });
     host::SetFatalHandler(guest::EndByFatal);
     SetUpWindow();

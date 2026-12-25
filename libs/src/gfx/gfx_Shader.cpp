@@ -12,6 +12,7 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/util/util_ResDic.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_Device.h"
 
 namespace nn::gfx {
 namespace {
@@ -148,7 +149,6 @@ ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
 
 // gfx_shader_binary_pool_init
 void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset, std::size_t) {
-    ResourceBackend& backend = GetResourceBackend();
     ResShaderMemoryPoolData* pData = pMemoryPoolData;
     struct {
         MemoryPoolInfoData info;
@@ -199,14 +199,6 @@ struct ShaderBuilder {
     static constexpr u32 StageBits_Compute = 0x20;
     static constexpr u32 StageBits_Graphics = 0xdf;
     static constexpr u8 Flag_Clear = 1u << 2;   // cleared once the shader is made
-    // The device's integers the compile reads (NVN's device info): the GPU code versions GLSLC must lie between, a
-    // value for GLSLC's options, and the code pool's padding
-    static constexpr u32 DeviceInfo_GpuCodeMinMajor = 0x2f;
-    static constexpr u32 DeviceInfo_GpuCodeMaxMajor = 0x2e;
-    static constexpr u32 DeviceInfo_GpuCodeMinMinor = 0x31;
-    static constexpr u32 DeviceInfo_GpuCodeMaxMinor = 0x30;
-    static constexpr u32 DeviceInfo_GlslcOption = 0x7d;
-    static constexpr u32 DeviceInfo_CodePadding = 0x4e;
     // GLSLC's option flags as gfx_shader_initialize sets them: bit 0 the program's separation, 0x2214 always, bit 17
     // (f_812c5980: 1), bit 63 a separable program's stage-6 code
     static constexpr u64 OptionFlags_Kept = ~0x1ffffull;
@@ -236,7 +228,6 @@ struct ShaderBuilder {
     static s64 ReadHeaderWord(const u8* pHeader, u32 offset) { return Read<s32>(pHeader, offset); }
 
     static s32 Initialize(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
-        ResourceBackend& backend = GetResourceBackend();
         pShader->m_pProgram = &pShader->m_Program;
         // (no program until one is made: a set-up that fails is finalized all the same. What the room holds is not a program:
         // the game sets a shader up when its file is loaded, or once when it is first used, and g3d_shader_archive_setup, which
@@ -320,7 +311,6 @@ struct ShaderBuilder {
     // The source path: GLSLC compiles the stages under the compile's lock, the output's code goes into a pool of its own
     static s32 Compile(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
         using namespace detail;
-        ResourceBackend& backend = GetResourceBackend();
         NvnDeviceObject* pNvnDevice = pDevice->pNvnDevice;
         // (the lock, a function's static: its destructor registered once)
         const u8 guard = std::atomic_ref<u8>(*reinterpret_cast<u8*>(&s_ShaderCompileMutexGuard)).load(std::memory_order_acquire);
@@ -332,14 +322,10 @@ struct ShaderBuilder {
         // (f_812c5a30: the table is loaded when its first proc is set)
         if (GetGlslcProcs()->unk00 == engine::GuestCode{}) LoadGlslcProcs(GetGlslcProcs());
         const GlslcVersion version = CallGlslcGetVersion(GetGlslcProcs()->getVersion);
-        s32 minMajor = 0;
-        s32 maxMajor = 0;
-        s32 minMinor = 0;
-        s32 maxMinor = 0;
-        backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_GpuCodeMinMajor, &minMajor);
-        backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_GpuCodeMaxMajor, &maxMajor);
-        backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_GpuCodeMinMinor, &minMinor);
-        backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_GpuCodeMaxMinor, &maxMinor);
+        const s32 minMajor = vk::GetDeviceInteger(DeviceInfo::GlslcMinSupportedGpuCodeMajorVersion);
+        const s32 maxMajor = vk::GetDeviceInteger(DeviceInfo::GlslcMaxSupportedGpuCodeMajorVersion);
+        const s32 minMinor = vk::GetDeviceInteger(DeviceInfo::GlslcMinSupportedGpuCodeMinorVersion);
+        const s32 maxMinor = vk::GetDeviceInteger(DeviceInfo::GlslcMaxSupportedGpuCodeMinorVersion);
         const s32 major = static_cast<s32>(version.gpuCodeMajor);
         const s32 minor = static_cast<s32>(version.gpuCodeMinor);
         if (major < minMajor || (major == minMajor && minor < minMinor) || major > maxMajor ||
@@ -354,8 +340,7 @@ struct ShaderBuilder {
             os::UnlockMutex(&s_ShaderCompileMutex);
             return 3;
         }
-        s32 optionValue = 0;
-        backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_GlslcOption, &optionValue);
+        const s32 optionValue = vk::GetDeviceInteger(DeviceInfo::GlslcOption);
         const GlslcOptions defaults = CallGlslcGetDefaultOptions(GetGlslcProcs()->getDefaultOptions);
         std::memcpy(&object.options, &defaults, sizeof(defaults));
         object.options.flags =
@@ -435,7 +420,6 @@ struct ShaderBuilder {
     // its own (flags 0x64), each stage's code address and control section. 0, or 3 when memory ran out
     static s32 MakeCompiledCode(Shader* pShader, NvnDeviceObject* pNvnDevice, const detail::GlslcOutput* pSource) {
         using namespace detail;
-        ResourceBackend& backend = GetResourceBackend();
         auto* pCompiled = static_cast<OnlineCompiledShader*>(engine::heap_malloc(sizeof(OnlineCompiledShader)));
         pShader->m_pOnlineCompiled = pCompiled;
         pCompiled->pAlignedMemory = nullptr;
@@ -470,8 +454,7 @@ struct ShaderBuilder {
             }
             total = codeSize + 0xfff;
         }
-        s32 padding = 0;
-        backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_CodePadding, &padding);
+        const s32 padding = vk::GetDeviceInteger(DeviceInfo::ShaderCodeMemoryPoolPaddingSize);
         const u64 size = nn::util::AlignDown(total + static_cast<u64>(static_cast<s64>(padding)), 0x1000);
         void* pMemory = engine::heap_malloc(size + 0x1000);
         pCompiled->pMemory = pMemory;
@@ -514,7 +497,6 @@ s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProg
 
 // gfx_shader_finalize
 void FinalizeShader(Shader* pShader, const Device*) {
-    ResourceBackend& backend = GetResourceBackend();
     if (pShader->m_StageBits != Shader::StageBits_ShaderData) {
         if (pShader->m_pProgram != nullptr) const_cast<Program*>(pShader->m_pProgram)->Destroy();
         pShader->m_pProgram = nullptr;
@@ -558,14 +540,11 @@ u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* con
             }
         }
     }
-    constexpr u32 DeviceInfo_ScratchMemoryScaleFactorMinimum = 0x18;
-    constexpr u32 DeviceInfo_ScratchMemoryGranularity = 0x1a;
-    ResourceBackend& backend = GetResourceBackend();
     if (recommended == 0) {
         if (perWarp == 0) return 0;
-        recommended = backend.GetDeviceInteger(pDevice, DeviceInfo_ScratchMemoryScaleFactorMinimum) * perWarp;
+        recommended = static_cast<u32>(vk::GetDeviceInteger(DeviceInfo::ShaderScratchMemoryScaleFactorRecommended)) * perWarp;
     }
-    const u32 granularity = backend.GetDeviceInteger(pDevice, DeviceInfo_ScratchMemoryGranularity);
+    const u32 granularity = static_cast<u32>(vk::GetDeviceInteger(DeviceInfo::ShaderScratchMemoryGranularity));
     return granularity != 0 ? nn::util::AlignUpToMultiple(recommended, granularity) : 0;
 }
 

@@ -7,7 +7,6 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TextureTexels.h"
 #include "engine/engine_System.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
@@ -239,7 +238,6 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
     constexpr nn::gfx::NvnMemoryPoolFlags CodePoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuUncached |
                                                           nn::gfx::NvnMemoryPoolFlags::GpuCached |
                                                           nn::gfx::NvnMemoryPoolFlags::ShaderCode;
-    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
     const ShaderArchiveFlag firstFlags = pData->flags;
     if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
         SwapWords(reinterpret_cast<u8*>(pData), ResBinaryShaderArchiveData::BodyOffset / sizeof(u32));
@@ -318,7 +316,6 @@ void ShaderProgramArchive::Construct() {
 void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary, void*, u32 createFlags,
                                             sead::Heap* pHeap) {
     constexpr u64 StageSlotOffsets[2] = {0, 0x10};   // stages[0], stages[1]
-    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
     binary.pData = pBinary;
     flags = static_cast<u16>(((createFlags >> 1) & 4u) | ((createFlags >> 2) & 1u) | (flags & 0xfffau));
     if (pBinary != nullptr) {
@@ -426,7 +423,6 @@ void ShaderProgramArchive::Destroy() {
         programCount = 0;
     }
     if (binary.pData != nullptr) {
-        nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
         binary.pData->nativeBuffer.Finalize();
         binary.pData->nativePool.Finalize();
         binary.pData = nullptr;

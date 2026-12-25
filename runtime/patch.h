@@ -34,10 +34,10 @@
        own lifted body, GuestFn *orig, as guest_orig(orig, a0, ...): a0.. go to x0.. (an argument fn changes is passed
        so, never written into the context: fn has none), every other register is the call's own. fn may
        call any guest function through a typed call (GUEST_FN, below).
-     HLE(symbol, effect...) { body }     NV(name, effect...) { body }     HLE_EFFECTS(symbol, effect...);
+     HLE(symbol, effect...) { body }     HLE_EFFECTS(symbol, effect...);
        a function the image replaces: void imp_<symbol>(Ctx *c) (hooked where the game imports it and at the SDK's
-       definition); an NVN proc, static void n_<name>(Ctx *c) (a host function the game calls through the proc
-       table's pointer, runtime/nvn_native.c); the effects of a replaced function whose body is not declared here (a generated stub or dispatch). effects: reads(reg..., "why")
+       definition); the effects of a replaced function whose body is not declared here (a generated stub or dispatch).
+       effects: reads(reg..., "why")
        the registers a call reads beyond the AAPCS arguments, x8, v0-v7, sp and x30; clobbers("why") a call keeps no
        register; sdk(min) or sdk(min, max) (HLE, HLE_EFFECTS) the SDK majors the symbol exists in: on an image of another
        SDK (its sdk module's nnSdk-..._<major>_... string) the declaration is left out, on one of these a missing symbol
@@ -1005,18 +1005,6 @@ typedef struct hos_f4 { float s[4]; } hos_f4;
     HOS_PATCH_RECORD("PATCH_FUNC_SYM", #sym "," #abi "," #result "," #fn "," #__VA_ARGS__)                           \
     HOS_FUNC_(HOS_CAT(hos_func_sym_, sym), HOS_CAT(hos_orig_sym_, sym), result, fn, __VA_ARGS__)
 #define HLE(sym, ...) HOS_PATCH_RECORD("HLE", #sym "," #__VA_ARGS__) HOS_C_LINKAGE void imp_##sym(Ctx *c)
-/* (an NVN proc: n_<name>, a plain host function the game calls through the proc's pointer (A64Fn), and nc_<name>, the
-   same counted and traced (hostcall.stats, tracing: hos_proc_counted, libs/src/ounce/ounce_CallStatistics.cpp), which the proc table
-   hands out instead when those are on) */
-typedef struct HosProc { const char *name; volatile int32_t calls, listed; } HosProc;
-HOS_EXTERN_C int hos_proc_counted(HosProc *p, struct GuestContext *c);   /* (1: the call is not made) */
-HOS_EXTERN_C int (*hos_proc_hook)(HosProc *p, struct GuestContext *c);   /* (the same, for a patch; NULL: none) */
-#define NV(name, ...)                                                                                                 \
-    HOS_PATCH_RECORD("NV", #name "," #__VA_ARGS__)                                                                    \
-    static void n_##name(Ctx *A64_NOESC c);                                                                           \
-    static HosProc hp_##name = {#name, 0, 0};                                                                         \
-    static void nc_##name(Ctx *A64_NOESC c) { if (!hos_proc_counted(&hp_##name, c)) n_##name(c); }                   \
-    static void n_##name(Ctx *A64_NOESC c)
 #define HOS_SVC_PARAMS                                                                                                \
     uint64_t a0_, uint64_t a1_, uint64_t a2_, uint64_t a3_, uint64_t a4_, uint64_t a5_, uint64_t a6_, uint64_t a7_,  \
         uint64_t pc_

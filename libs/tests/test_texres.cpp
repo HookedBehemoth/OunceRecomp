@@ -2,7 +2,6 @@
 // agl_TexResMgr.cpp): name keys, the UnifyTex lookup, references and the cache, which texture a failed load gets, the
 // heap, making and evicting textures, and a Replace's steps
 #include <cstdlib>
-#include "test_resource_backend.h"
 #include <cstring>
 #include <set>
 
@@ -16,7 +15,6 @@
 #include "agl/agl_CompactibleHeap.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Device.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_Hash.h"
 #include "gpu_recorder.h"
 #include "test_harness.h"
@@ -302,12 +300,6 @@ namespace {
 
 // ---- the heap, and a manager over it ----
 
-struct MockResBackend final : nn::gfx::ResourceBackend {
-        TEST_RESOURCE_BACKEND_NVN_PROCS
-    u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-    u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override { return 1000000; }
-};
-
 /// A heap over [start, start + size) with a mover of no jobs: its records in the area
 struct TestHeapArea {
     alignas(8) u8 area[agl::CompactibleHeap::ObjectSize + 0x818 + 0x4110 + 0xd8 + 0x48 * 16 + 0x10] = {};
@@ -445,15 +437,13 @@ alignas(0x1000) u8 g_Pool[PoolSize];
 alignas(8) u8 g_ManagerNodes[sizeof(Node) * 16];
 agl::RegisteredTexture g_Registered[16];
 agl::FrameCounter& g_Frame = *agl::s_pFrameCounter;
-MockResBackend g_Backend;
 
 /// A manager over the pool, its textures put in a render manager's pool
 agl::TextureDataMgr& MakeManager() {
     agl::RenderManager& s_RenderManager = *agl::s_pRenderManager;
     static agl::GraphicsDevice s_Device{};
-    static nn::gfx::Device s_GfxDevice{};   // (the textures' objects are made through the mock back end)
+    static nn::gfx::Device s_GfxDevice{};   // (nothing of it is read)
     g_NoUnits = false;
-    nn::gfx::SetResourceBackend(&g_Backend);
     for (agl::RegisteredTexture& texture : g_Registered) texture.references = -1;
     s_RenderManager.pTextures = g_Registered;
     s_RenderManager.textureCount = 16;

@@ -16,6 +16,7 @@
 #include "vk_pstats.h"
 #include "vk_internal.h"
 #include "gpu_object_api.h"
+#include "guest/guest_Thread.h"
 #include "os.h"
 #include "vk_list_api.h"
 #include "vk_image.h"
@@ -393,7 +394,7 @@ void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, cons
         size_t nonZero = 0;
         for (u64 i = 0; i < std::min<u64>(size, 64u << 20); ++i) nonZero += pTexels[i] != 0;
         u64 frames[6] = {};
-        nvn_guest_frames(frames, 6);
+        guest::Thread::CopyCallFrames(frames, 6);
         hsd::logf("direct: texels written from %p (%zu of %llu bytes nonzero) by %llx < %llx < %llx < %llx < %llx < %llx", pTexels, nonZero, (unsigned long long)size,
                   (unsigned long long)frames[0], (unsigned long long)frames[1], (unsigned long long)frames[2], (unsigned long long)frames[3],
                   (unsigned long long)frames[4], (unsigned long long)frames[5]);
@@ -401,7 +402,6 @@ void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, cons
     hsd::count(hsd::R_WRITE_TEXELS);
     hsd::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
                             rowBytes, rowBytes * rows);
-    hsd::watch_texels_source(*pTexture, pTexels, size);
 }
 void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const NVNcopyRegion& region, u8*) {
     const TextureShape& d = pTexture->GetShape();

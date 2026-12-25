@@ -40,7 +40,6 @@
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
 #include "nn/gfx/gfx_Texture.h"
-#include "nvn/nvn_ProcList.h"
 #include "tera/tera_GroundDraw.h"
 
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
@@ -59,6 +58,7 @@ void DeviationRan(const char*) {}
 sead::Random* const s_pRandom = nullptr;
 
 u32 WorkerIndex() { return 0; }
+GuestCode GetNvnProc(const char*) { return GuestCode{}; }
 }  // namespace engine
 
 namespace nn::gfx {
@@ -203,13 +203,6 @@ extern "C" {
     result hr_engine_##name parameters { std::abort(); }
 ENGINE_SYSTEM_LIST(ENGINE_STUB)
 #undef ENGINE_STUB
-
-// (weak: a test that needs a proc to answer defines its own)
-#define NVN_STUB(result, name, parameters, ...) \
-    __attribute__((weak)) result hr_nvn_##name parameters { return (result)0; }
-NVN_PROC_LIST(NVN_STUB)
-#undef NVN_STUB
-__attribute__((weak)) uint64_t hr_nvn_BootstrapLoader(const char*) { return 0; }
 
 #define ENGINE_SLOT_STUB(name) void* hr_##name = nullptr;
 ENGINE_SLOT_LIST(ENGINE_SLOT_STUB)

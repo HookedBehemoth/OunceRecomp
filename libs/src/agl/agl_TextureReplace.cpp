@@ -8,7 +8,6 @@
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
 #include "engine/engine_System.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace agl {

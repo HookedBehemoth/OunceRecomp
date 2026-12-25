@@ -11,7 +11,7 @@ class Device {
 public:
     /// What the NVN device supports (Feature_*)
     static constexpr u32 Feature_AstcFormats = 1u << 0;   // NVN_DEVICE_INFO_SUPPORTS_ASTC_FORMATS
-    static constexpr u32 Feature_Info5a = 1u << 1;        // nvnDeviceGetInteger 0x5a
+    static constexpr u32 Feature_DebugLayer = 1u << 1;    // NVN_DEVICE_INFO_SUPPORTS_DEBUG_LAYER
 
     NvnDeviceObject* pNvnDevice;  // +0x0000
     u8 reserved0008[0x3000];

@@ -50,7 +50,6 @@
 #include "gsys/gsys_VfxSystemBind.h"
 #include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_ToneMapping.h"
-#include "nvn/nvn_Procs.h"
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_GroundSelect.h"
 #include "tera/tera_NormalMap.h"

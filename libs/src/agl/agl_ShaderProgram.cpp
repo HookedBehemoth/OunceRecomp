@@ -5,7 +5,6 @@
 #include "agl/agl_ShaderReflection.h"
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace agl {
 

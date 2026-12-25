@@ -96,7 +96,7 @@ fn dump_line(root: &Path, spec: &str) -> Result<String, String> {
     Ok(format!("{line} {size:#x}"))
 }
 
-/// NVN's GPU addresses (runtime/nvn_native.c NVN_GPU_BASE, VBASE and the virtual pools' terabyte)
+/// The renderer's GPU addresses (libs/src/vk/vk_address_map.cpp: NVN_GPU_BASE, VBASE and the virtual pools' terabyte)
 const GPU_VA: (u64, u64) = (0x4000_0000, 0x200_0000_0000);
 
 /// One call's dump (libs/src/ounce/ounce_StateCompare.cpp)

@@ -3,7 +3,6 @@
 #include <cstring>
 
 #include "engine/engine_System.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Device.h"
 
 // the game's two texture callbacks (the image's code: the networks' textures hold their pointers)

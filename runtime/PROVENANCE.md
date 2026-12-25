@@ -19,8 +19,8 @@ mkw-recomp's changes, kept here:
 - The boot takes the image base from the lift's generated `gen/hos_image.ll`; `guest_SupervisorCalls.cpp` reports the program ID
   from it.
 - `guest_Memory.cpp` gives the game a Switch 2 application's 9809 MB by default.
-- `nvn_native.c` is TOTKPort's native NVN layer extended to NVN2: the Switch 2 driver's device limits, GPU addresses
-  over the 64-bit window, program builders, native images and sparse tile layouts.
+- The native NVN layer (`nvn_native.c`) became libs' own classes over the renderer; the Switch 2 driver's device limits
+  are in `libs/src/vk/vk_Device.cpp`.
 
 OunceRecomp's changes since: the direct back end is the only renderer; every guest thread runs
 on its own host thread with no scheduler; patches are declarations (`patch.h`); a call of an import or NVN proc the

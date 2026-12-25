@@ -4,8 +4,8 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TextureRegistry.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "vk/vk_Device.h"
 
 namespace agl {
 
@@ -52,11 +52,7 @@ void RenderTargetDepth::UpdateView() { MakeTargetView(*this, 0); }
 
 // render_target_depth_texture_changed
 void RenderTargetDepth::MeasureZcull() {
-    constexpr u32 kDeviceInfo_ZcullStorageAlignment = 0x36;
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    s32 alignment;
-    gfx.NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice, kDeviceInfo_ZcullStorageAlignment, &alignment);
-    zcullAlignment = static_cast<u32>(alignment);
+    zcullAlignment = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::ZcullSaveRestoreAlignment));
     zcullSize = 0;   // (the renderer keeps no such storage)
 }
 

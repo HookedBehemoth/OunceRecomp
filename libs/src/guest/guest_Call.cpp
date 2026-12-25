@@ -147,8 +147,7 @@ void hos_issuer_pop(int depth) { t_Issuers.depth = depth; }
 int hos_issuer_get(const char** labels, int cap, uint64_t* frames, int* nframes) {
     const int kept = t_Issuers.depth < IssuerStack::kCapacity ? t_Issuers.depth : IssuerStack::kCapacity;
     for (int i = 0; i < cap; ++i) labels[i] = i < kept ? t_Issuers.pLabels[kept - 1 - i] : nullptr;
-    const Context* pContext = Thread::CurrentContext();
-    *nframes = pContext ? GetCallFrames(*pContext).Copy(frames, *nframes) : 0;
+    *nframes = Thread::CopyCallFrames(frames, *nframes);
     return t_Issuers.depth;
 }
 

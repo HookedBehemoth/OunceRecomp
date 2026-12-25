@@ -1,5 +1,4 @@
 #include <cmath>
-#include "test_resource_backend.h"
 #include "nn/gfx/gfx_Device.h"
 #include <cstddef>
 #include <memory>
@@ -19,7 +18,6 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_MemoryPool.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_BinaryFormat.h"
 #include "nn/vfx/vfx_ResourceFile.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
@@ -58,7 +56,6 @@ u64 gsys::GetVfxSystemTick() {
 nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(RenderInfo&, s32) {
     return {};
 }
-
 
 // The device the pools' builders read the NVN device from, as the game's do (nn::gfx::MemoryPool::Init)
 static nn::gfx::Device g_TestDevice{};
@@ -177,14 +174,6 @@ void TestGpuHeapAndValueSources() {
         u64 used = 0;
     };
 
-    struct MockResBackend final : nn::gfx::ResourceBackend {
-        TEST_RESOURCE_BACKEND_NVN_PROCS
-        u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-    };
-
-    MockResBackend resBackend;
-    nn::gfx::SetResourceBackend(&resBackend);
-
     TestAllocator allocator;
     {
         nn::vfx::DefaultMemoryPoolHeap gpuHeap;
@@ -204,7 +193,6 @@ void TestGpuHeapAndValueSources() {
         NN_TEST_CHECK(gpuHeap.GetUsedSize() == 0x400u);
         NN_TEST_CHECK(gpuHeap.Allocate(0x400, 0x100) == 0);
     }
-    nn::gfx::SetResourceBackend(nullptr);
 
     nn::vfx::EmitterOwner owner;
     owner.pName = "TestEmitter";
@@ -657,14 +645,6 @@ void TestResourceLoadAndRelease() {
         u64 used = 0;
     };
 
-    struct MockResBackend final : nn::gfx::ResourceBackend {
-        TEST_RESOURCE_BACKEND_NVN_PROCS
-        u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0x100; }
-
-    };
-
-    MockResBackend backend;
-    nn::gfx::SetResourceBackend(&backend);
     TestHeap heap;
     nn::test::gpu::Reset();
 
@@ -867,8 +847,6 @@ void TestResourceLoadAndRelease() {
     initSystem.Finalize();
     NN_TEST_CHECK(!initSystem.IsInitialized());
     NN_TEST_CHECK(initSystem.ContextRef().pGpuHeap == nullptr);
-
-    nn::gfx::SetResourceBackend(nullptr);
 }
 
 // gsys' blur module: without an emitter, or a link, it makes nothing

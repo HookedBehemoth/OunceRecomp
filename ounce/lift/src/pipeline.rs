@@ -205,7 +205,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let (c_plan, m_plan) = usage();
     let t_plan = tp.elapsed().as_secs_f64();
     let tm = base.times;
-    println!("patch scan: {} files, {} sites, {} functions, {} HLE / {} NV / {} effects, {} answers, {} words ({} of other SDKs left out: the image's is {}.{}.{}); {:.3} s", game.sources(&r.opts.root).map_or(0, |s| s.len()), ps.sites.len(), ps.funcs.len(), ps.hle.len(), ps.nv.len(), ps.declared.len(), ps.answers.len(), ps.words.len(), base.sdk.1, base.sdk.0 .0, base.sdk.0 .1, base.sdk.0 .2, tm.scan);
+    println!("patch scan: {} files, {} sites, {} functions, {} HLE / {} effects, {} answers, {} words ({} of other SDKs left out: the image's is {}.{}.{}); {:.3} s", game.sources(&r.opts.root).map_or(0, |s| s.len()), ps.sites.len(), ps.funcs.len(), ps.hle.len(), ps.declared.len(), ps.answers.len(), ps.words.len(), base.sdk.1, base.sdk.0 .0, base.sdk.0 .1, base.sdk.0 .2, tm.scan);
     println!(
         "image: exefs loaded in {:.2} s, built in {:.2} s; {} hooks ({} HLE, {} stubbed), {} entries, {} more from ADR / ADRP+ADD; {:.2} s wall",
         tm.load,
@@ -249,7 +249,6 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         ("gen/a64_data_slots.ll", gen::data_slots_ll(img, facts, &functions).into_bytes()),
         ("gen/a64_stubs.ll", stubs.into_bytes()),
         ("gen/hos_image.ll", gen::image_ll(img, facts, &base.npdm, &pa.names.data, &plan.entries)?.into_bytes()),
-        ("gen/nvn2_exports.ll", gen::nvn_exports_ll(&base.nvn).into_bytes()),
         ("gen/functions.txt", gen::functions_txt(&sizes).into_bytes()),
     ];
     let nfiles = files.len();

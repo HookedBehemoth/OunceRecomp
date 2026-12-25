@@ -1,4 +1,3 @@
 # The runtime's C files, relative to this folder, in the link's order. ounce build compiles them with the game's
 # patch files (its game.toml's `patches`), and the lift's patch scan reads both.
 texwatch.c
-nvn_native.c

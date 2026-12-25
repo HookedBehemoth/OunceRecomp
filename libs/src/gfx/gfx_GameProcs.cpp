@@ -1,6 +1,7 @@
 #include "nn/gfx/gfx_GameProcs.h"
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 
 namespace nn::gfx {
 
@@ -753,11 +754,8 @@ constexpr GameProc kGameProcs[] = {
 
 }  // namespace
 
-void LoadGameProcs(NvnDeviceObject* pDevice, engine::GuestCode getProcAddress) {
-    for (const GameProc& proc : kGameProcs) {
-        engine::pNvnProcSlots[proc.slot] =
-            static_cast<engine::GuestCode>(CallGetProcAddress(getProcAddress, pDevice, proc.pName));
-    }
+void LoadGameProcs() {
+    for (const GameProc& proc : kGameProcs) engine::pNvnProcSlots[proc.slot] = engine::GetNvnProc(proc.pName);
 }
 
 }  // namespace nn::gfx

@@ -55,8 +55,7 @@ the topic it belongs to. A new topic is a new file pair; a class too large for o
   `nn/util/util_Math.h` (`nn::util::math::fma`, `sqrt`, ...), `nn/os/os_Atomic.h` (`nn::os::Atomic`, `AtomicRef`,
   `MemoryOrder`). `.cpp` files may use the standard library. Built with `-fno-exceptions` and `-fno-rtti`.
 - **Not allowed** (`ounce lint` checks): raw guest addresses (`0x8xxxxxxx`), AArch64 arithmetic shims (`a64::`,
-  `fcvtzs`, `frecpe`, ...), hook or delegate structs (`*Hooks`, `*Delegate`), `nvn_Procs.h` outside
-  `gfx_NvnBackend.cpp`, and the untyped calls (`CallVirtual`, `CallCode`, `GetVirtual`, `RunCode`).
+  `fcvtzs`, `frecpe`, ...), hook or delegate structs (`*Hooks`, `*Delegate`), and the untyped calls (`CallVirtual`, `CallCode`, `GetVirtual`, `RunCode`).
 
 ## Accuracy
 

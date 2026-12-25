@@ -1,10 +1,10 @@
 //! The generated sources of a standalone lift, as IR (gen/*.ll), so the build needs no C compiler for them: the
 //! runtime's tables (a64_table: every function; a64_hooks: the hooked addresses; a64_code_slots: the relocated slots
-//! holding a function), the image's description (hos_image), the import stops (a64_stubs) and the NVN functions
-//! routed to runtime/nvn2.c (nvn2_exports); functions.txt; and the guest model rt64/a64.h, a64_rt.c (a64-kit's runtime
+//! holding a function), the image's description (hos_image), the import stops (a64_stubs, the SDK's
+//! NVN functions among them); functions.txt; and the guest model rt64/a64.h, a64_rt.c (a64-kit's runtime
 //! with the 64-bit guest window), which reads no dump.
 
-use crate::eden::{nvn_proc_name, Facts};
+use crate::eden::Facts;
 use crate::image::{Hook, Image};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
@@ -233,22 +233,6 @@ pub fn functions_txt(sizes: &[(u64, usize)]) -> String {
     s
 }
 
-/// nvn2_exports.ll: imp_<symbol> of each NVN function the SDK has, routed to runtime/nvn2.c's nvn2_dispatch
-pub fn nvn_exports_ll(names: &[String]) -> String {
-    let mut m = Ll::new();
-    let mut calls = Vec::new();
-    for n in names {
-        writeln!(m.s, "@imp_{n}.k = internal global [2 x ptr] zeroinitializer, align 16").unwrap();
-        calls.push((n, m.literal(nvn_proc_name(n).unwrap())));
-    }
-    for (n, lit) in calls {
-        writeln!(m.s, "define dso_local void @imp_{n}({CTX} %0) local_unnamed_addr #0 {{\n  tail call void @nvn2_dispatch(ptr noundef %0, ptr noundef nonnull @{lit}, ptr noundef nonnull @imp_{n}.k) #2\n  ret void\n}}").unwrap();
-    }
-    m.s.push_str("declare void @nvn2_dispatch(ptr noundef, ptr noundef, ptr noundef) local_unnamed_addr #1\n");
-    m.s.push_str(&fn_attrs(false));
-    m.s
-}
-
 /// a symbol's demangled form (cpp_demangle, a fixed version: the generated file does not depend on the toolchain),
 /// the symbol itself when it is no C++ name
 fn demangle(sym: &str) -> String {
@@ -256,10 +240,10 @@ fn demangle(sym: &str) -> String {
     cpp_demangle::Symbol::new(sym).ok().and_then(|d| d.demangle_with_options(&opts).ok()).unwrap_or_else(|| sym.to_string())
 }
 
-/// The hooks a64_stubs.ll stops in: those the host does not define, by symbol (each HLE / PATCH_ANSWER, and each NVN
-/// function hooked (nvn2_exports.ll); a hook's C name is its symbol made an identifier)
+/// The hooks a64_stubs.ll stops in: those the host does not define, by symbol (each HLE / PATCH_ANSWER; a hook's C name is
+/// its symbol made an identifier). Every NVN function of the SDK is one
 fn stub_hooks<'a>(hooks: &'a [Hook], implemented: &BTreeSet<String>) -> Vec<&'a Hook> {
-    hooks.iter().filter(|h| !implemented.contains(&h.sym) && nvn_proc_name(&h.sym).is_none()).collect()
+    hooks.iter().filter(|h| !implemented.contains(&h.sym)).collect()
 }
 
 /// a64_stubs.ll: each hook the host does not define stops the game, naming the import; and the number of stubs

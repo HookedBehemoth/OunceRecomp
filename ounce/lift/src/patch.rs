@@ -8,8 +8,8 @@ use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 18] = [
-    "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "NV", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
+pub const KINDS: [&str; 17] = [
+    "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
     "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "PATCH_REDIRECT",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
@@ -845,9 +845,6 @@ impl Replaced {
         if d.kind == "HLE_EFFECTS" && reads.is_empty() && clobbers.is_none() {
             return fail(at, "HLE_EFFECTS without an effect");
         }
-        if d.kind == "NV" && sdk != SdkRange::ANY {
-            return fail(at, "NV takes no sdk(...): a proc the image lacks is never asked for");
-        }
         Ok(Replaced { kind: d.kind, at: at.clone(), symbol, reads, clobbers, sdk })
     }
 }
@@ -1164,7 +1161,6 @@ pub struct PatchSet {
     pub sites: Vec<Site>,
     pub funcs: Vec<Func>,
     pub hle: BTreeMap<String, Replaced>,
-    pub nv: BTreeMap<String, Replaced>,
     pub declared: BTreeMap<String, Replaced>,
     pub answers: BTreeMap<String, Answer>,
     /// by number
@@ -1631,7 +1627,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     for r in replaced {
         let m = match r.kind {
             "HLE" => &mut ps.hle,
-            "NV" => &mut ps.nv,
             _ => &mut ps.declared,
         };
         m.insert(r.symbol.clone(), r);
@@ -1669,24 +1664,13 @@ impl PatchSet {
     pub fn hle_symbols(&self) -> BTreeSet<String> {
         self.hle.keys().chain(self.answers.keys()).cloned().collect()
     }
-    /// the declaration of a hooked symbol's effects: its HLE, its declared effects, or its NVN proc's (by the proc's
-    /// name: a C++-mangled NVN export is the same proc as the C one)
+    /// the declaration of a hooked symbol's effects: its HLE, or its declared effects
     fn effects_of(&self, symbol: &str) -> Option<&Replaced> {
-        self.hle
-            .get(symbol)
-            .or_else(|| self.declared.get(symbol))
-            .or_else(|| self.nv.get(crate::eden::nvn_proc_name(symbol).unwrap_or(symbol)))
+        self.hle.get(symbol).or_else(|| self.declared.get(symbol))
     }
     /// host_effects' facts of a hooked symbol (stops, answer, clobbers, hle_reads)
     pub fn hle_fact(&self, symbol: &str) -> HleFact {
-        let stops = if self.hle.contains_key(symbol) || self.answers.contains_key(symbol) || self.declared.contains_key(symbol) {
-            false
-        } else {
-            match crate::eden::nvn_proc_name(symbol) {
-                Some(p) => !self.nv.contains_key(p),
-                None => true,
-            }
-        };
+        let stops = !(self.hle.contains_key(symbol) || self.answers.contains_key(symbol) || self.declared.contains_key(symbol));
         let answer = self.answers.get(symbol).map(|a| (a.value & 0xFFFF_FFFF_FFFF_FFFF) as u64);
         let d = self.effects_of(symbol);
         // (host_effects.HLE_ARGS: x0-x8, v0-v7, SP, x30, and the declared reads)
@@ -2153,7 +2137,6 @@ mod tests {
         assert_eq!(ps.hle_symbols().into_iter().collect::<Vec<_>>(), vec!["b", "d"]);
         assert_eq!(err("HLE(a, sdk(22, 20)) { }"), "patch declarations: t.c:1: sdk(min) or sdk(min, max): the SDK majors the declaration belongs to");
         assert_eq!(err("PATCH_ANSWER(c, 1, \"why\", 22);"), "patch declarations: t.c:1: PATCH_ANSWER(symbol, value, \"why\", [sdk(...)])");
-        assert_eq!(err("NV(nvnFoo, sdk(22)) { }"), "patch declarations: t.c:1: NV takes no sdk(...): a proc the image lacks is never asked for");
     }
 
     #[test]
@@ -2294,15 +2277,6 @@ mod tests {
         assert_eq!((ps.hle["t_c"].reads.clone(), ps.hle["t_c"].clobbers.is_some()), (vec!["x29".to_string()], true));
         assert!(scan_texts(&[inv("guest_call\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1")]).unwrap_err().contains("no argument's register"));
         assert!(scan_texts(&[inv("svc\t0x01\t0\tnone\ts0\t0\ta\tb\tc:1")]).unwrap_err().contains("registers x0 to x7"));
-    }
-
-    #[test]
-    fn nv_effects_of_a_mangled_export() {
-        let ps = scan_texts(&[("t.c".into(), "NV(nvnFooBar, clobbers(\"why\")) { }".into())]).unwrap();
-        for s in ["nvnFooBar", "_Z9nvnFooBarP9NVNdevice"] {
-            let f = ps.hle_fact(s);
-            assert!(!f.1 && f.3, "{s}: an NV proc, clobbering");
-        }
     }
 
     #[test]

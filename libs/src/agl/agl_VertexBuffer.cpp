@@ -2,7 +2,6 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
 

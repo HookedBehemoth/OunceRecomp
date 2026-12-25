@@ -14,11 +14,11 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Device.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
 #include "sead/sead_SafeString.h"
 #include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_Device.h"
 
 namespace agl {
 
@@ -27,7 +27,6 @@ namespace {
 constexpr s32 kNoTexture = -1;
 constexpr s32 kFreeSlot = -1;
 constexpr u32 kFormatCount = 95;
-constexpr u32 kDeviceInfo_LinearAlignment = 0x39;
 constexpr u32 kDepthFormatCount = 5;   // NVN's Depth16 to Depth32fStencil8
 
 struct Lock {
@@ -50,7 +49,7 @@ u32 GetLinearStride(const DynamicTextureShape& shape) {
     const u32* pEnd = pNvnFormats + kFormatCount;
     const u32* pFound = std::find(pNvnFormats, pEnd, shape.nvnFormat);
     const u32 format = pFound != pEnd ? static_cast<u32>(pFound - pNvnFormats) : 0u;
-    const u32 alignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_LinearAlignment);
+    const u32 alignment = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::LinearRenderTargetStrideAlignment));
     const u32 size = pInfos[format].texelBytes * shape.width + alignment - 1;
     return nn::util::AlignDown(size, alignment);
 }
@@ -432,9 +431,6 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
 
 // desc_pools_create
 void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
-    constexpr u32 kDeviceInfo_ReservedTextureDescriptors = 0x11;
-    constexpr u32 kDeviceInfo_ReservedSamplerDescriptors = 0x12;
-
     auto* pDevice = static_cast<nn::gfx::Device*>(engine::heap_alloc(sizeof(nn::gfx::Device), pHeap, 8));
     std::memset(pDevice, 0, sizeof(nn::gfx::Device));
     pGfxDevice = pDevice;
@@ -442,12 +438,8 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     pDevice->isInitialized = true;
     pDevice->features = nn::gfx::GetDeviceFeatures(pNvnDevice);
 
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    s32 reservedTextures, reservedSamplers;
-    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedTextureDescriptors, &reservedTextures);
-    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedSamplerDescriptors, &reservedSamplers);
-    nextSamplerId = reservedSamplers;
-    nextTextureId = reservedTextures;
+    nextSamplerId = vk::GetDeviceInteger(nn::gfx::DeviceInfo::ReservedSamplerDescriptors);
+    nextTextureId = vk::GetDeviceInteger(nn::gfx::DeviceInfo::ReservedTextureDescriptors);
     // (the game reads the tick and keeps nothing of it)
     nn::os::GetSystemTick();
     defaultSampler.state = nn::gfx::SamplerState{.minFilter = nn::gfx::MinFilter::LinearMipmapNearest};

@@ -5,7 +5,6 @@
 #include "engine/engine_System.h"
 #include "gpu_cmd_api.h"
 #include "vk_list_api.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_BitUtil.h"
 #include "ounce/ounce_DrawTime.h"

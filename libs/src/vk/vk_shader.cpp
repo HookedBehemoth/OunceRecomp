@@ -53,6 +53,7 @@
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_compute.h"
+#include "vk_Device.h"
 #include "vk_dlist.h"
 #include "vk_shader.h"
 #include "vk_state.h"
@@ -70,6 +71,7 @@ static_assert(kMeshFirstPush == Shader::Backend::SPIRV::MESH_FIRST_PUSH_OFFSET, 
 double seconds_since_device();   // (vk_draw.cpp)
 
 namespace {
+bool is_depth_minus_w() { return vk::GetDepthMode() == nn::gfx::DepthMode::NearIsMinusW; }
 
 using clk = std::chrono::steady_clock;
 constexpr uint32_t kControlMagic = 0x98761234;
@@ -663,7 +665,7 @@ uint64_t disk_stamp() {
     const auto add = [&h](const void* d, size_t n) { h = hash_bytes(d, n, h); };
     const uint64_t translator[2] = {OUNCE_RENDERER_SHADER_STAMP, kDiskFormat};
     add(translator, sizeof translator);
-    const uint32_t depth = nvn_depth_minus_w() != 0;
+    const uint32_t depth = is_depth_minus_w();
     add(&depth, sizeof depth);
     using namespace Shader::Backend::SPIRV;
     const uint32_t flags = (position_invariant ? 1u : 0u) | (frag_nan_guard ? 2u : 0u) | (late_mesh() ? 4u : 0u) | (late_vertex() ? 8u : 0u);
@@ -1127,7 +1129,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
         if (!gsc && !vs->program.info.stores[Shader::IR::Attribute::PointSize]) vrt.fixed_state_point_size = 1.0f;
         for (int i = 0; i < 16; i++) vrt.generic_input_types[i] = static_cast<Shader::AttributeType>(attr_types[i]);
         vrt.previous_stage_stores.mask.set();
-        vrt.convert_depth_mode = !gsc && nvn_depth_minus_w() != 0;   // (in the last stage before the rasterizer)
+        vrt.convert_depth_mode = !gsc && is_depth_minus_w();   // (in the last stage before the rasterizer)
         VStage& vst = v.stages.emplace_back();
         vst.nvn_stage = 0, vst.vk_stage = VK_SHADER_STAGE_VERTEX_BIT;
         vst.spirv = emit_stage(VK_SHADER_STAGE_VERTEX_BIT, vrt, vs->program);
@@ -1165,7 +1167,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
             Shader::RuntimeInfo grt{};
             grt.previous_stage_stores = vs->program.info.stores;
             grt.input_topology = Shader::InputTopology::Triangles;
-            grt.convert_depth_mode = nvn_depth_minus_w() != 0;
+            grt.convert_depth_mode = is_depth_minus_w();
             VStage& gst = v.stages.emplace_back();
             gst.nvn_stage = 2, gst.vk_stage = VK_SHADER_STAGE_GEOMETRY_BIT;
             gst.spirv = emit_stage(VK_SHADER_STAGE_GEOMETRY_BIT, grt, gs->program);
@@ -1198,7 +1200,7 @@ bool translate_mesh_variant(Variant& v, const Code& mc, const Code* prim, const 
         auto ms = translate(menv, true);
         Shader::RuntimeInfo mrt{};
         mrt.previous_stage_stores.mask.set();
-        mrt.convert_depth_mode = nvn_depth_minus_w() != 0;
+        mrt.convert_depth_mode = is_depth_minus_w();
         mrt.mesh_without_task = true;
         VStage& mst = v.stages.emplace_back();
         mst.nvn_stage = 7, mst.vk_stage = VK_SHADER_STAGE_MESH_BIT_EXT;
@@ -1262,7 +1264,7 @@ bool translate_task_mesh_variant(Variant& v, const Code& tc, const Code& mc, con
         auto ms = translate(menv, true);
         Shader::RuntimeInfo mrt{};
         mrt.previous_stage_stores = ts->program.info.stores;
-        mrt.convert_depth_mode = nvn_depth_minus_w() != 0;
+        mrt.convert_depth_mode = is_depth_minus_w();
         mrt.mesh_without_task = true;
         mrt.task_buffer = true;
         VStage& mst = v.stages.emplace_back();

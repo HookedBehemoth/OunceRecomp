@@ -1,7 +1,10 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/gfx/gfx_CommandList.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_NvnObject.h"
+#include "nn/gfx/gfx_PoolRole.h"
 #include "nn/gfx/gfx_SamplerState.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"

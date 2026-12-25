@@ -254,7 +254,7 @@ pub fn scan(argv: Vec<String>) {
     };
     let answers: serde_json::Map<_, _> =
         ps.answers.values().map(|x| (x.symbol.clone(), json!({"where": [x.at.0, x.at.1], "value": x.value.to_string()}))).collect();
-    let out = json!({"rows": rows, "funcs": funcs, "hle": replaced(&ps.hle), "nv": replaced(&ps.nv),
+    let out = json!({"rows": rows, "funcs": funcs, "hle": replaced(&ps.hle),
                      "declared": replaced(&ps.declared), "answers": answers});
     let text = serde_json::to_string_pretty(&out).unwrap();
     match a.pos.first() {
@@ -540,7 +540,7 @@ fn without(texts: &[(String, String)], sdk: u32, w: &Where) -> PatchSet {
     ps.for_sdk(sdk);
     ps.sites.retain(|d| d.at != *w);
     ps.funcs.retain(|d| d.at != *w);
-    for m in [&mut ps.hle, &mut ps.nv, &mut ps.declared] {
+    for m in [&mut ps.hle, &mut ps.declared] {
         m.retain(|_, d| d.at != *w);
     }
     ps.answers.retain(|_, d| d.at != *w);
@@ -553,13 +553,13 @@ fn declared_at(ps: &PatchSet, w: &Where) -> Option<&'static str> {
         .find(|d| d.at == *w)
         .map(|d| d.kind)
         .or_else(|| ps.funcs.iter().find(|d| d.at == *w).map(|d| d.kind))
-        .or_else(|| [&ps.hle, &ps.nv, &ps.declared].iter().flat_map(|m| m.values()).find(|d| d.at == *w).map(|d| d.kind))
+        .or_else(|| [&ps.hle, &ps.declared].iter().flat_map(|m| m.values()).find(|d| d.at == *w).map(|d| d.kind))
         .or_else(|| ps.answers.values().find(|d| d.at == *w).map(|_| "PATCH_ANSWER"))
         .or_else(|| ps.words.iter().find(|d| d.at == *w).map(|d| d.kind))
 }
 
 fn count(ps: &PatchSet) -> usize {
-    ps.sites.len() + ps.funcs.len() + ps.hle.len() + ps.nv.len() + ps.declared.len() + ps.words.len()
+    ps.sites.len() + ps.funcs.len() + ps.hle.len() + ps.declared.len() + ps.words.len()
 }
 
 /// `ounce-lift check [<file:line> | - | --all] OPTS`
@@ -764,7 +764,7 @@ fn report_lines(b: &Base, lab: &BTreeMap<u64, String>) -> Result<Vec<Line>, Stri
             by_sym.entry(s).or_default().push(h.addr);
         }
     }
-    for r in ps.hle.values().chain(ps.nv.values()).chain(ps.declared.values()) {
+    for r in ps.hle.values().chain(ps.declared.values()) {
         if r.reads.is_empty() && r.clobbers.is_none() {
             continue;
         }

@@ -1,6 +1,6 @@
 /* NVN API types: the MIT-licensed header reconstructed by h1k421 from Darksiders II DWARF information, as adapted for
    TOTK by jhaizhou (d2r-mobile / MacNativeGames, MIT: NVNtexture 0x80, NVNtextureView 0x10). Vendored for the native
-   NVN layer (runtime/nvn_native.c). */
+   renderer. */
 /*
  * Copyright (c) 2020 h1k421
  *

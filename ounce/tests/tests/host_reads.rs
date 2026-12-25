@@ -167,31 +167,6 @@ fn reads_of(funcs: &HashMap<String, Traced>, name: &str) -> BTreeSet<String> {
     reads(funcs, name, 0, &mut HashSet::new())
 }
 
-/// {function: (its parameters' names, its lines)} (the last definition of a name: static ones recur)
-fn bodies(files: &[(String, String)]) -> HashMap<String, (Vec<Option<String>>, Vec<String>)> {
-    let def = re(r"^define [^@]*@([\w.$]+)\((.*)\)[^{]*\{");
-    let last = re(r"(%[\w.]+)\s*$");
-    let mut out = HashMap::new();
-    for (_, text) in files {
-        let mut cur: Option<String> = None;
-        for line in text.lines() {
-            if let Some(m) = def.captures(line) {
-                let params = split_args(&m[2]).iter().map(|p| last.captures(p.trim()).map(|c| c[1].to_string())).collect();
-                out.insert(m[1].to_string(), (params, vec![]));
-                cur = Some(m[1].to_string());
-                continue;
-            }
-            let Some(name) = &cur else { continue };
-            if line.starts_with('}') {
-                cur = None;
-                continue;
-            }
-            out.get_mut(name).unwrap().1.push(line.to_string());
-        }
-    }
-    out
-}
-
 // ---- the guest code host code enters: every call, with constant arguments followed through the host's own calls
 
 /// a function of the call graph: a global by its name, an internal one by (file, name), as the same static name recurs
@@ -354,7 +329,6 @@ fn guest_entries(funcs: &HashMap<Key, Node>, root: &Key) -> Vec<(String, Option<
 struct Host {
     funcs: HashMap<String, Traced>,
     graph: HashMap<Key, Node>,
-    bodies: HashMap<String, (Vec<Option<String>>, Vec<String>)>,
 }
 
 fn sources() -> Vec<PathBuf> {
@@ -433,7 +407,7 @@ fn host() -> &'static Host {
             .collect();
         let mut files = files;
         files.sort();
-        Host { funcs: trace(&files), graph: call_graph(&files), bodies: bodies(&files) }
+        Host { funcs: trace(&files), graph: call_graph(&files) }
     })
 }
 
@@ -550,25 +524,6 @@ fn guest_pointers_not_kept() {
         let kept: Vec<&str> = f.lines.iter().filter(|l| stored.is_match(l)).map(|l| l.trim()).collect();
         assert!(kept.is_empty(), "{name} keeps a guest function in a static: {:?}", &kept[..1]);
     }
-}
-
-/// An HLE'd function (HLE: imp_*, and the NVN procs NV: n_nvn*) reads x19-x29 or v8-v15 of its caller only where its
-/// declaration's reads(...) says so.
-#[test]
-fn hle() {
-    let h = host();
-    let cs: BTreeSet<String> = (19..30).map(|i| format!("x{i}")).chain((8..16).map(|i| format!("v{i}"))).collect();
-    let hle = re(r"^(?:imp_|n_)(\w+)$");
-    let mut n = 0;
-    for name in h.funcs.keys() {
-        let Some(m) = hle.captures(name) else { continue };
-        n += 1;
-        let got: BTreeSet<String> = reads_of(&h.funcs, name).intersection(&cs).cloned().collect();
-        let declared: BTreeSet<String> = scan().effects(&m[1]).map(|d| d.reads.iter().cloned().collect()).unwrap_or_default();
-        let beyond: Vec<&String> = got.difference(&declared).collect();
-        assert!(beyond.is_empty(), "{name} reads its caller's {beyond:?}");
-    }
-    assert!(n >= 20, "{n} HLE'd functions");   // (the device's procs of runtime/nvn_native.c: 23)
 }
 
 /// No host behaviour is keyed on a guest return address (the caller's patch is an At row at its call site): no

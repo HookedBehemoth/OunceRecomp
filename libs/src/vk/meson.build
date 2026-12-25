@@ -22,6 +22,7 @@ vk_sources = files(
   'vk_barrier_dep.cpp',
   'vk_check.cpp',
   'vk_cmd.cpp',
+  'vk_Device.cpp',
   'vk_draw.cpp',
   'vk_dump.cpp',
   'vk_fence.cpp',

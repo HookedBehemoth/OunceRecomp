@@ -59,7 +59,6 @@ libs/include/nn/gfx/gfx_CommandBuffer.h	SetShaderScratchMemory
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetTiledCacheAction
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetTiledCacheTileSize
 libs/include/nn/gfx/gfx_CommandBuffer.h	ShadingRateImagePalette
-libs/include/nn/gfx/gfx_ResourceBackend.h	DeviceGetTimestampInNanoseconds
 libs/include/nn/vfx/vfx_DrawModule.h	Check
 libs/include/nn/vfx/vfx_DrawModule.h	CheckCommand
 libs/include/nn/vfx/vfx_DrawModule.h	FindPrimitive

@@ -86,7 +86,6 @@ nn_sources = files(
     'src/gfx/gfx_Texture.cpp',
     'src/gfx/gfx_Memory.cpp',
     'src/gfx/gfx_GameProcs.cpp',
-    'src/gfx/gfx_NvnBackend.cpp',
     'src/gfx/gfx_Queue.cpp',
     'src/gfx/gfx_Window.cpp',
     'src/gfx/gfx_Shader.cpp',
@@ -579,7 +578,6 @@ ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-
 ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_Bench.cpp',
     'src/ounce/ounce_Boot.cpp',
-    'src/ounce/ounce_CallStatistics.cpp',
     'src/ounce/ounce_Controls.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
@@ -598,6 +596,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_MemoryReport.cpp',
     'src/ounce/ounce_Mods.cpp',
     'src/ounce/ounce_MouseStick.cpp',
+    'src/ounce/ounce_NvnProcs.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
@@ -611,6 +610,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_Scene.cpp',
     'src/ounce/ounce_Settings.cpp',
     'src/ounce/ounce_StateCompare.cpp',
+    'src/ounce/ounce_StatsAfter.cpp',
     'src/ounce/ounce_TextureEvents.cpp',
     'src/ounce/ounce_TexturePlaces.cpp',
     'src/ounce/ounce_TextureStore.cpp',
@@ -649,7 +649,7 @@ endif
 
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'effects', 'system', 'run', 'frames']
   test('test_' + t,
-    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
+    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Device.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
        'src/vk/vk_TextureLayout.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args + ['-Wl,--gc-sections'],

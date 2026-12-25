@@ -14,8 +14,8 @@
 #include "nn/util/util_Hash.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_Device.h"
 
 namespace agl {
 
@@ -234,15 +234,11 @@ bool DynamicTextureShape::IsSame(const DynamicTextureShape& other) const {
 // texdata_shape_linear_stride
 u32 DynamicTextureShape::GetLinearStride() const {
     constexpr u64 FormatCount = 0x5f;
-    constexpr u32 DeviceInfo_LinearTextureStrideAlignment = 0x39;
     u64 index = 0;
     while (index != FormatCount && engine::pNvnFormats[index] != nvnFormat) ++index;
     if (index == FormatCount) index = 0;
     const u32 texelBytes = s_TextureFormatInfos[index].texelBytes;
-    s32 alignment;
-    nn::gfx::GetResourceBackend().NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice,
-                                                      DeviceInfo_LinearTextureStrideAlignment, &alignment);
-    const u32 align = static_cast<u32>(alignment);
+    const u32 align = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::LinearRenderTargetStrideAlignment));
     return nn::util::AlignUp(texelBytes * width, align);
 }
 

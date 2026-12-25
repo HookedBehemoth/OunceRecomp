@@ -4,32 +4,19 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_Memory.h"
 
 namespace agl {
 
-namespace {
-
-bool RegisterColor(TextureFormat format, const f32* pColor) {
-    return nn::gfx::GetResourceBackend().NvnDeviceRegisterFastClearColor(
-        GetGraphicsDevice().pNvnDevice, pColor,
-        static_cast<nn::gfx::NvnFormat>(engine::pNvnFormats[static_cast<u32>(format)]));
-}
-
-}  // namespace
-
 GraphicsSettings& GetGraphicsSettings() { return *agl::s_pGraphicsSettings; }
 
-bool GraphicsSettings::RegisterFastClearColor(TextureFormat format, const f32* pColor) const {
-    return RegisterColor(format, pColor);
-}
+// (the renderer has no colours of a fast clear: none is registered, and the game clears as ever)
+bool GraphicsSettings::RegisterFastClearColor(TextureFormat, const f32*) const { return false; }   // (f_80b64b90)
 
 void GraphicsSettings::SetUpForTextureAllocator() {
-    constexpr f32 kBlack[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     constexpr u32 kCpuUncachedAttributes = 0x8f3;
     constexpr u32 kGpuUncachedAttributes = 0xa51;
-    RegisterColor(TextureFormat::R16_G16_B16_A16_Float, kBlack);
+    // (the game registers black as a fast clear here)
     cpuUncachedAttributes = kCpuUncachedAttributes;
     gpuUncachedAttributes = kGpuUncachedAttributes;
 }

@@ -1,6 +1,5 @@
 /* What the renderer calls in the game executable besides os.h's functions: the host's functions, declared here and
-   defined in runtime/ and libs/, and rx_nvn.h's service of the API layer
-   (nvn_depth_minus_w) and settings.h's setting_*. The renderer is linked statically
+   defined in runtime/ and libs/, and settings.h's setting_*. The renderer is linked statically
    into the executable, so these are plain calls. */
 #ifndef OUNCE_RENDERER_HOST_H
 #define OUNCE_RENDERER_HOST_H
@@ -26,11 +25,6 @@ int hos_mapped_range(const void *p, size_t n);
    heap, the address space regions, the system region (debug.dlist's frame header: an address in a uniform block is
    compared by its offset there, which does not change from run to run) */
 void hos_memory_regions(uint64_t out[8]);
-/* (runtime/nvn_native.c) the next CPU writes into [data, data + size) are logged with their call stacks */
-void hos_watch_guest_writes(const uint8_t *data, uint64_t size);
-/* (runtime/nvn_native.c, debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up
-   the x29 chain, at most n; the count written (0: no guest context) */
-int nvn_guest_frames(uint64_t *out, int n);
 /* debug.dlist's issuers (libs/src/guest/guest_Call.cpp): nonzero while the capture wants them (the generated patch entries
    then push their labels); this thread's: the labels innermost first
    (at most cap), the guest's frames (at most *nframes, set to the count); the count of labels */
@@ -47,7 +41,7 @@ void hos_window_pixel_size(int *width, int *height);
 /* The guest's memory and the host's ledger (libs/src/ounce/ounce_MemoryReport.cpp): resident bytes by mincore, so the main memory
    line can split the process's anonymous pages into the guest's and the host's */
 typedef struct hos_mem_figures {
-    uint64_t ours;          /* the host ledger's sum (hos_ledger.h) */
+    uint64_t ours;          /* the host's larger heap users' (the video pictures) */
     uint64_t handed_out;    /* address space handed to the guest: program, system region, heap, address regions */
     uint64_t pages;         /* pages AllocateMemoryPages / MapPhysicalMemory mapped (address regions, VAMM region) */
     uint64_t used_told;     /* the used memory the game is told (QueryMemoryInfo, svc GetInfo 7) */

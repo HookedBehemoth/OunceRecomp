@@ -10,7 +10,6 @@
 #include "engine/engine_Deviation.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_Device.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"

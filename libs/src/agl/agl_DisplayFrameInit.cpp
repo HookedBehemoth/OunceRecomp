@@ -7,7 +7,6 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GameProcs.h"
 #include "nn/gfx/gfx_NvnObject.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/os/os_Event.h"
 #include "nn/os/os_Thread.h"
@@ -25,16 +24,6 @@ namespace {
 constexpr s32 kAlignment = 8;
 /// NVN's device object, the game's room for it
 constexpr u64 kNvnDeviceSize = 0x3000;
-/// The NVN API version the game was made for: its major exactly, its minor at least
-constexpr s32 kApiMajorVersion = 0xe7;
-constexpr s32 kApiMinorVersion = 0x28;
-/// NVN's device flags of the debug levels 1 to 4 (another level: level 0)
-constexpr nn::gfx::DeviceFlag kDebugLevelFlags[] = {
-    nn::gfx::DeviceFlag::DebugEnableLevel1,
-    nn::gfx::DeviceFlag::DebugEnable,
-    nn::gfx::DeviceFlag::DebugDrawValidation,
-    nn::gfx::DeviceFlag::DebugDrawValidationHeavy,
-};
 constexpr u32 kPrimaryQueueRingCount = 2;
 constexpr const char* kFrameworkName = "sead::GameFrameworkOunce";
 /// A frame's longest time at a present interval: the interval's 60ths of a second and a third of a millisecond
@@ -85,40 +74,14 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     displaySize[0] = static_cast<f32>(width);
     displaySize[1] = static_cast<f32>(height);
 
-    // NVN's device: the bootstrap's procs, the game's proc slots of no device, the device's builder and the device
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    const u64 deviceInitialize = gfx.BootstrapLoader("nvnDeviceInitialize");
-    const u64 getProcAddress = gfx.BootstrapLoader("nvnDeviceGetProcAddress");
-    if (nvnDebug == 1) {
-        const u64 installGlobalDebugCallback = gfx.BootstrapLoader("nvnInstallGlobalDebugCallback");
-        if (deviceInitialize == 0 || getProcAddress == 0) return;
-        if (installGlobalDebugCallback != 0) gfx.InstallGlobalDebugCallback(CodeOf(engine::addresses.pNvnDebugCallback), 0);
-    } else if (deviceInitialize == 0 || getProcAddress == 0) {
-        return;
-    }
-    const auto getter = static_cast<engine::GuestCode>(getProcAddress);
-    nn::gfx::LoadGameProcs(nullptr, getter);
-    NvnDeviceBuilderObject builder;
-    gfx.DeviceBuilderSetDefaults(&builder);
-    nn::gfx::DeviceFlag flags = nn::gfx::DeviceFlag::None;
-    if (nvnDebug == 1) {
-        const u32 level = nvnDebugLevel - 1;
-        flags = level < 4 ? kDebugLevelFlags[level] : nn::gfx::DeviceFlag::DebugEnableLevel0;
-    }
-    gfx.DeviceBuilderSetFlags(&builder, flags);
+    // NVN's device, the game's room for it: the renderer keeps nothing there, and has no debug layer whose flags the
+    // builder would take. (The game leaves here when a proc or the API's version is not NVN's 231.40; vk_Device.cpp answers it)
+    nn::gfx::LoadGameProcs();
     auto* pNvnDevice = static_cast<NvnDeviceObject*>(detail::AllocHeapMemory(pHeap, kNvnDeviceSize, kAlignment));
-    if (!gfx.DeviceInitialize(pNvnDevice, &builder)) return;
-    nn::gfx::LoadGameProcs(pNvnDevice, getter);
-    s32 apiMajor = 0;
-    s32 apiMinor = 0;
-    gfx.NvnDeviceGetInteger(pNvnDevice, static_cast<u32>(nn::gfx::DeviceInfo::ApiMajorVersion), &apiMajor);
-    gfx.NvnDeviceGetInteger(pNvnDevice, static_cast<u32>(nn::gfx::DeviceInfo::ApiMinorVersion), &apiMinor);
-    if (apiMajor != kApiMajorVersion || apiMinor < kApiMinorVersion) return;
 
     // the graphics device over it
     GraphicsDeviceArg deviceArg;
     if ((nvnDebug & 1) != 0 || (nvnDebugCallback & 1) != 0) {
-        gfx.DeviceInstallDebugCallback(pNvnDevice, CodeOf(engine::addresses.pNvnDebugCallback), 0, true);
         deviceArg.debugCallback = nvnDebugCallback;
         deviceArg.debugEnabled = nvnDebug;
     }

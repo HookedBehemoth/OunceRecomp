@@ -5,6 +5,7 @@
 #include "nn/os/os_Thread.h"
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_FrameWhole.h"
+#include "ounce/ounce_NvnProcs.h"
 #include "ounce/ounce_Passes.h"
 #include "ounce/ounce_Picture.h"
 #include "ounce/ounce_TexturePlaces.h"
@@ -46,6 +47,7 @@ void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }
 bool KnowsPass(const gsys::RenderPassKey& key) { return ounce::KnowsPass(key); }
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
+GuestCode GetNvnProc(const char* pName) { return static_cast<GuestCode>(reinterpret_cast<uintptr_t>(ounce::GetNvnProc(pName))); }
 void Fatal(const char* pMessage) { CALL_HOST(hr_engine_fatal, pMessage); }
 
 void WaitForChange(nn::os::AtomicRef<u64> value, u64& place, u64 seen) {

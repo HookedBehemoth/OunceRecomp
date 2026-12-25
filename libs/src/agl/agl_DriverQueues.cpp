@@ -8,7 +8,6 @@
 #include "agl/agl_LayerList.h"
 #include "gsys/gsys_DynamicResolution.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 
 namespace agl {

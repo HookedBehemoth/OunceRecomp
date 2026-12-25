@@ -1,5 +1,5 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' vk_TextureLayout.cpp), compiled from
-//! the source as it is around authored memory. No game or GPU.
+//! The renderer's typed commands and texture layout, and the runtime's guest ranges, compiled from the source as it is
+//! around authored memory. No game or GPU.
 
 use ounce_tests::*;
 use std::path::PathBuf;
@@ -45,19 +45,13 @@ fn deswizzle() {
     run(&mut clean(&exe));
 }
 
-/// The native NVN layer checks guest ranges (nvn_native.c and hos.h's real functions): a range in the null page or one that
-/// wraps is refused.
+/// hos.h's check of a guest range: one in the null page or one that wraps is refused.
 #[test]
 fn guest_ranges() {
-    let nvn = read("runtime/nvn_native.c");
     let hos = read("runtime/hos.h");
-    let pieces = [
-        block(&hos, "static inline void *hos_guest_range("),
-        block(&nvn, "static void *gw("),
-    ]
-    .join("\n");
+    let pieces = block(&hos, "static inline void *hos_guest_range(");
     let t = Tmp::new("nvn-guest-ranges");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_guest_ranges_test.c").replace("@PIECES@", &pieces),
+    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_guest_ranges_test.c").replace("@PIECES@", pieces),
                     &["-std=gnu11", "-O1", "-fno-strict-aliasing", &inc("libs/include/vk"), &inc("runtime")], &[]);
     run(&mut clean(&exe));
 }

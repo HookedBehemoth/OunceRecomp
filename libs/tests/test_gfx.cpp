@@ -1,6 +1,5 @@
 #include <cstring>
 #include <utility>
-#include "test_resource_backend.h"
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -9,7 +8,6 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResTextureFile.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/gfx/gfx_StateInfo.h"
@@ -28,20 +26,6 @@ const u32 pNvnFormats[0x100] = {};
 }  // namespace engine
 
 namespace {
-
-class MockResourceBackend final : public nn::gfx::ResourceBackend {
-public:
-        TEST_RESOURCE_BACKEND_NVN_PROCS
-public:
-
-    u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 256; }
-
-
-
-
-
-
-};
 
 void TestEnumConversions() {
     NN_TEST_CHECK(nn::gfx::ToDrawPrimitive(nn::gfx::PrimitiveTopology_TriangleList) == nn::gfx::DrawPrimitive::Triangles);
@@ -339,10 +323,7 @@ void TestTextures() {
     NN_TEST_CHECK(MakeTextureDesc(info).target == NvnTextureTarget::Target1dArray && MakeTextureDesc(info).height == 3);
 }
 
-void TestResourceBackendAndQueue() {
-    MockResourceBackend res;
-    nn::gfx::SetResourceBackend(&res);
-
+void TestQueue() {
     // The ids in one number, as the SDK answers them: texture 0 is none whatever the sampler, and an id is signed (Castle
     // Town's guard house passes texture -1 with sampler 264)
     struct HandleCase { s32 texture, sampler; u64 handle; };
@@ -388,16 +369,12 @@ void TestResourceBackendAndQueue() {
     NN_TEST_CHECK(event.GetValue() == 0);
     event.Signal(3);
     NN_TEST_CHECK(event.GetValue() == 3);
-
-    nn::gfx::SetResourceBackend(nullptr);
 }
 
 // A texture file's relocation (ResTextureFile::ResCast): the table's two sections, the first based on the file, the
 // second on its own pointer; null offsets and padding stay; a second cast changes nothing
 // A stage-8 code's shader data lies where a program would: no finalize takes it for one, and a new set-up makes one there
 void TestShaderData() {
-    MockResourceBackend res;
-    nn::gfx::SetResourceBackend(&res);
     nn::gfx::Shader shader;
     nn::gfx::ResShaderCode code;
     code.codeAddress = 0x12345600;
@@ -416,7 +393,6 @@ void TestShaderData() {
     nn::gfx::FinalizeShader(&shader, nullptr);
     nn::gfx::FinalizeShader(&shader, nullptr);
     NN_TEST_CHECK(nn::test::gpu::GetProgramCount() == programs);
-    nn::gfx::SetResourceBackend(nullptr);
 }
 
 void TestResTextureFileRelocation() {
@@ -482,8 +458,6 @@ void TestResourceData() {
     desc.flags = 0x100;
     desc.load_flags = tera::Descriptor::Flag_GpuTexels;
     desc.cpu_size = 0x20880;
-    MockResourceBackend backend;
-    nn::gfx::SetResourceBackend(&backend);
     alignas(agl::GraphicsDevice) static u8 s_Device[sizeof(agl::GraphicsDevice)];
     agl::s_pGraphicsDevice = reinterpret_cast<agl::GraphicsDevice*>(s_Device);
     alignas(16) u8 memory[sizeof(tera::ResourceData)];
@@ -497,7 +471,6 @@ void TestResourceData() {
     NN_TEST_CHECK(pData->gfx_view.GetUserPtr() == &pData->texture);
     for (const u32 pointer : {0x0u, 0x68u, 0x88u, 0x90u, 0x2c8u}) std::memset(memory + pointer, 0, 8);
     agl::s_pGraphicsDevice = nullptr;
-    nn::gfx::SetResourceBackend(nullptr);
     NN_TEST_CHECK(nn::util::CalculateCrc32(static_cast<const void*>(memory), sizeof(memory)) == kGameHash);
 }
 
@@ -509,7 +482,7 @@ int main() {
     TestCommandBuffer();
     TestCommandListRef();
     TestTextures();
-    TestResourceBackendAndQueue();
+    TestQueue();
     TestResourceData();
     TestShaderData();
     TestResTextureFileRelocation();

@@ -7,7 +7,6 @@
 #include "engine/engine_System.h"
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
 

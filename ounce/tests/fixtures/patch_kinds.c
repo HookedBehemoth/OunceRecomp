@@ -35,7 +35,6 @@ PATCH_FUNC(0x80003300, word(0xd503233f), body(0x0123456789abcdec), aapcs, q0, fu
 PATCH_FUNC_SYM(strcmp, aapcs, w0, func_symbol, as(x0, a), as(x1, b)) { return a == b ? 0 : 1; }
 HLE(_ZN2nn2oe3GetEv) { RET(5); }
 HLE(_ZN2nn2oe3SetEv, reads(x9, "a reason"), clobbers("another"), sdk(19, 22)) { s_seen[2] = c->x[9]; }
-NV(nvnFixture, reads(x29, "a reason")) { RET(ARG(1) * 2); }
 HLE_EFFECTS(_ZN2nn2oe4FillEv, clobbers("a reason"));
 PATCH_ANSWER(_ZN2nn2oe6IsNoneEv, 0, "a reason", sdk(22));
 SVC(0x0E, GetThreadCoreMask, 3, 3) {
@@ -71,7 +70,6 @@ LINKAGE void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn,
     if (a->vs == 1 && !a->xs) memcpy(r->v[0], &d, sizeof d);
     else for (int i = 0; i < 4; i++) memcpy(r->v[i], &f, sizeof f), f += 1;
 }
-LINKAGE int hos_proc_counted(HosProc *p, struct GuestContext *c) { (void)c; p->calls = p->calls + 1; return p->calls > 1; }
 
 int main(void) {
     Ctx *c = &s_ctx;
@@ -110,12 +108,6 @@ int main(void) {
     c->x[9] = 1234;
     imp__ZN2nn2oe3SetEv(c);
     CHECK(c->x[0] == 5 && s_seen[2] == 1234);
-    c->x[1] = 21;
-    nc_nvnFixture(c);
-    CHECK(c->x[0] == 42);
-    c->x[1] = 1;
-    nc_nvnFixture(c);
-    CHECK(c->x[0] == 42);
 
     uint64_t more[6] = {1, 2, 3, 4, 5, 6};
     const unsigned __int128 r = hos_svc_0x0E(0, 0, 10, 0, 0, 0, 0, 0, 0x81234560, more);

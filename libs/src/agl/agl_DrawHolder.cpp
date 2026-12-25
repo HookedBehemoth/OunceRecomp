@@ -17,9 +17,9 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_NvnObject.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "agl/agl_WindowBlit.h"
 #include "sead/sead_Heap.h"
+#include "vk/vk_Device.h"
 
 namespace agl {
 
@@ -57,13 +57,6 @@ vk::MemoryPool* MakePool(nn::gfx::NvnMemoryPoolFlags flags, u64 size, sead::Heap
 }  // namespace
 
 void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const DescriptorPool*, const PrimaryQueueArg& arg, sead::Heap* pHeap) {
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    auto getInteger = [&](nn::gfx::DeviceInfo info) {
-        s32 value = 0;
-        gfx.NvnDeviceGetInteger(pDevice, static_cast<u32>(info), &value);
-        return value;
-    };
-
     pQueue = new (engine::heap_alloc(sizeof(nn::gfx::Queue), pHeap, 8)) nn::gfx::Queue();
 
     // the window's textures
@@ -100,9 +93,9 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const
     }
 
     // the shader scratch memory: the recommended factor times the argument's, to the alignment, the granularity, a page
-    const u32 alignment = static_cast<u32>(getInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryAlignment));
-    const u32 granularity = static_cast<u32>(getInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryGranularity));
-    const u32 factor = static_cast<u32>(getInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryScaleFactorRecommended));
+    const u32 alignment = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryAlignment));
+    const u32 granularity = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryGranularity));
+    const u32 factor = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryScaleFactorRecommended));
     // (in a word: each multiple's round-up saturating at the word's largest multiple, then whole pages)
     scratchSize = nn::util::AlignUpSaturated<u32>(
         nn::util::AlignUpToMultipleSaturated<u32>(
@@ -175,10 +168,9 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     device.pCallable = &device.delegate;
     device.isRecording = 0;
     device.debugEnabled = arg.debugEnabled;
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.NvnDeviceSetWindowOriginMode(device.pNvnDevice, nn::gfx::WindowOriginMode::UpperLeft);
+    // (the game sets NVN's window origin upper left too: the renderer has no other)
     s_GraphicsDepthMode = arg.depthMode;
-    gfx.NvnDeviceSetDepthMode(device.pNvnDevice, arg.depthMode != 0 ? nn::gfx::DepthMode::NearIsZero : nn::gfx::DepthMode::NearIsMinusW);
+    vk::SetDepthMode(arg.depthMode != 0 ? nn::gfx::DepthMode::NearIsZero : nn::gfx::DepthMode::NearIsMinusW);
 }
 
 void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap) {

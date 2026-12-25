@@ -406,19 +406,13 @@ constexpr ProgramStageBit ToProgramStageBits(u32 stageBits) {
     return static_cast<ProgramStageBit>(out);
 }
 
-/// Where the window's (0, 0) is (NVN's window origin mode)
-enum class WindowOriginMode : u32 {
-    LowerLeft = 0,
-    UpperLeft = 1,
-};
-
 /// The clip space's depth range (NVN's depth mode)
 enum class DepthMode : u32 {
     NearIsMinusW = 0,
     NearIsZero = 1,
 };
 
-/// What nvnDeviceGetInteger is asked (NVN's device info numbers, as libs/include/vk/nvn_api.h names them)
+/// What a device is asked (vk::GetDeviceInteger; NVN's device info numbers, as libs/include/vk/nvn_api.h names them)
 enum class DeviceInfo : u32 {
     ApiMajorVersion = 0x0,
     ApiMinorVersion = 0x1,
@@ -446,6 +440,7 @@ enum class DeviceInfo : u32 {
     QueueCommandMemoryMinSize = 0x51,      // agl's queue memory settings' command memory (gfx_queue_memory_defaults)
     QueueCommandMemoryDefaultSize = 0x52,  // sead's queue's command memory when its argument says -1
     QueueComputeMemoryDefaultSize = 0x55,  // its compute memory then, and the settings' compute memory
+    SupportsDebugLayer = 0x5a,
     QueueControlMemoryMinSize = 0x5b,      // the settings' control memory
     QueueControlMemoryDefaultSize = 0x5c,  // sead's queue's control memory when its argument says -1
     // (past libs/include/vk/nvn_api.h's list: named by what nn::gfx's buffer alignment asks them for)
@@ -454,19 +449,7 @@ enum class DeviceInfo : u32 {
     TransformFeedbackControlAlignment = 0x72,
     TransformFeedbackStrideAlignment = 0x73,
     ShaderBufferAlignment = 0x7c,
+    GlslcOption = 0x7d,   // (a value for GLSLC's options, as nn::gfx's compile asks for it)
 };
-
-/// An NVN device's flags (NVNdeviceFlagBits): its debug layer's levels 0 to 4 among them
-enum class DeviceFlag : u32 {
-    None = 0,
-    DebugEnable = 1u << 0,                // (debug level 2)
-    DebugSkipCallsOnError = 1u << 1,
-    DebugDrawValidation = 1u << 2,        // (level 3)
-    DeferredFinalize = 1u << 3,
-    DebugDrawValidationHeavy = 1u << 4,   // (level 4)
-    DebugEnableLevel0 = 1u << 5,
-    DebugEnableLevel1 = 1u << 6,
-};
-NN_UTIL_ENUM_FLAGS(DeviceFlag)
 
 }  // namespace nn::gfx

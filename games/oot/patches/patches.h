@@ -6,7 +6,7 @@
 
 /* determinism.c: MurmurHash3_x86_32 (also GameData's member hashes, seed 0) */
 uint32_t murmur3_32(const char *key, size_t len, uint32_t seed);
-/* patch_log.c: the game patches' counters, every 600 presents (nvn_native.c's present, direct mode) */
+/* patch_log.c: the game patches' counters, every 600 presents (direct mode) */
 void patches_frame(void);
 
 /* graphics.c: the local lights' shadow resolution scale (local_shadow_resolution: 0.5, 1, 2 or 4) */

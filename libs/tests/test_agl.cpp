@@ -1,5 +1,4 @@
 #include "agl/agl_CubeMap.h"
-#include "test_resource_backend.h"
 #include "agl/agl_DisplayFrame.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
@@ -10,15 +9,14 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/os/os_Tick.h"
 #include "gpu_recorder.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_Window.h"
+#include "vk/vk_Device.h"
 #include "test_harness.h"
 #include "test_process.h"
-
 
 // The engine functions the tested units declare (not called here)
 void agl::ShaderProgram::Activate(JobHolder&) const {}
@@ -156,26 +154,10 @@ void TestViewFrustumCluster() {
     agl::WriteViewFrustumClusterUbo(header, viewMtx, lanes, in.types, ubo);
     NN_TEST_NEAR(ubo.viewMatrix.m[0][0], 1.0f, 1e-6f);
     NN_TEST_CHECK(ubo.envObjNumArray[1] == 5u);
-
 }
 
 void TestDisplayFrameAndWindow() {
-    static struct {
-        u32 timestamps = 0;
-    } s_Log;
-
-    struct MockResBackend final : nn::gfx::ResourceBackend {
-        TEST_RESOURCE_BACKEND_NVN_PROCS
-        u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override {
-            ++s_Log.timestamps;
-            return 1000000;
-        }
-    };
-
-    MockResBackend resBackend;
     nn::test::gpu::Reset();
-    nn::gfx::SetResourceBackend(&resBackend);
 
     agl::GraphicsDevice device{};
     agl::s_pGraphicsDevice = &device;
@@ -184,7 +166,7 @@ void TestDisplayFrameAndWindow() {
     NvnCommandBufferObject cmdMem{};
     nn::gfx::Queue queue;
     vk::Buffer counterBuf{};
-    u8 counterData[0x20] = {};
+    vk::CounterData counterData[2] = {{0, 7}, {0, 1920}};   // (1920 of the GPU's ticks: 100 us)
     NvnDeviceObject* pNvnDev = reinterpret_cast<NvnDeviceObject*>(&nvnDev);
     NvnDeviceObject* pGfxDev = pNvnDev;
     device.pImmediateCommands = &cmdMem;
@@ -192,7 +174,7 @@ void TestDisplayFrameAndWindow() {
     device.pNvnDevice = pNvnDev;
     device.pGfxDevice = reinterpret_cast<nn::gfx::Device*>(&pGfxDev);
     device.pCounterBuffers[0] = &counterBuf;
-    device.pCounterData[0] = counterData;
+    device.pCounterData[0] = reinterpret_cast<u8*>(counterData);
     device.ringCount = 2;
 
     device.BeginPrimaryGate();
@@ -234,9 +216,7 @@ void TestDisplayFrameAndWindow() {
     NN_TEST_CHECK(window.lastPresentedTexture == 1 && window.formatDirty == 0 && turns.AcquireTexture() == 0);
 
     frame.ReadGpuTimestamps();
-    NN_TEST_CHECK(s_Log.timestamps == 2);
-
-    nn::gfx::SetResourceBackend(nullptr);
+    NN_TEST_CHECK(frame.gpuElapsedTicks == nn::os::GetSystemTickFrequency() / 10000 && frame.maxFrameTicks == frame.gpuElapsedTicks);
 }
 
 // A sampler's description and the sampler made of it say the same (sampler_desc_from_nvn)

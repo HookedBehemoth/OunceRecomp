@@ -13,11 +13,11 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_Window.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
 #include "nn/vi/vi_Display.h"
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_LoadHold.h"
+#include "vk/vk_Device.h"
 
 namespace agl {
 
@@ -126,11 +126,9 @@ void DisplayFrame::Present() {
 }
 
 void DisplayFrame::ReadGpuTimestamps() {
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    const GraphicsDevice& device = GetGraphicsDevice();
-    const u8* pData = device.GetWaitCounterData();
-    gfx.DeviceGetTimestampInNanoseconds(device.pGfxDevice, pData);
-    const u64 endNs = gfx.DeviceGetTimestampInNanoseconds(device.pGfxDevice, pData + 0x10);
+    // (the game asks for the first counter's time as well, and keeps nothing of it)
+    const auto* pCounters = reinterpret_cast<const vk::CounterData*>(GetGraphicsDevice().GetWaitCounterData());
+    const u64 endNs = pCounters[1].GetNanoseconds();
     const s64 endTick = static_cast<s64>((static_cast<__int128>(endNs) * nn::os::GetSystemTickFrequency()) / kNsPerSecond);
     const s64 elapsed = endTick - frameStartTick;
     gpuElapsedTicks = elapsed;

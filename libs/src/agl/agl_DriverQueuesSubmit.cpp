@@ -12,7 +12,6 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace agl {

@@ -75,7 +75,6 @@ pub struct Base {
     pub implemented: BTreeSet<String>,
     pub hle: BTreeSet<String>,
     pub stubbed: BTreeSet<String>,
-    pub nvn: Vec<String>,
     /// the image's SDK version, and how many declarations of other SDKs the scan's set left out
     pub sdk: ((u32, u32, u32), usize),
     /// the image, the word patches applied
@@ -133,7 +132,6 @@ impl Base {
         let sdk = (sdk, ps.for_sdk(sdk.0));
         let implemented: BTreeSet<String> = ps.hle_symbols();
         let (hle, stubbed) = eden::hle_set(&mods, &implemented, &horizon.os_namespaces)?;
-        let nvn = eden::nvn_exports(&mods, &implemented);
         times.load = t0.elapsed().as_secs_f64() - times.scan;
         let (mut img, facts) = eden::build(mods, &hle, &stubbed)?;
         let original = patch::apply_words(&mut img, &ps.words)?;
@@ -145,7 +143,7 @@ impl Base {
         times.image = t0.elapsed().as_secs_f64();
         let hot: HashSet<u64> = game.hot_list()?.into_iter().collect();
         let labels = game.labels()?;
-        let parts = Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, hot, labels };
+        let parts = Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, hot, labels };
         Ok(Base::of(parts, o, times))
     }
 
@@ -163,8 +161,8 @@ impl Base {
             plan.longjmp.dedup();
             (plan, found)
         };
-        let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, labels, .. } = i;
-        Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, nvn, sdk, img, original, facts, entries, plan, labels, found, times }
+        let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, labels, .. } = i;
+        Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, plan, labels, found, times }
     }
 
     /// a base of synthetic code: (entry, words) functions in one module, the declarations of texts, no hooks (the
@@ -231,7 +229,6 @@ impl Base {
             implemented,
             hle: BTreeSet::new(),
             stubbed: BTreeSet::new(),
-            nvn: Vec::new(),
             sdk: ((0, 0, 0), 0),
             img,
             original,
@@ -741,7 +738,6 @@ struct Inputs {
     implemented: BTreeSet<String>,
     hle: BTreeSet<String>,
     stubbed: BTreeSet<String>,
-    nvn: Vec<String>,
     sdk: ((u32, u32, u32), usize),
     img: Image,
     original: BTreeMap<u64, u32>,

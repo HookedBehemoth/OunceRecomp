@@ -240,7 +240,6 @@
     ENGINE_ADDRESS(pDevtoolsFree) \
     ENGINE_ADDRESS(pDevtoolsReallocate) \
     ENGINE_ADDRESS(pPresentThreadMethod) /* the Presentation Thread's member function (its delegate's) */ \
-    ENGINE_ADDRESS(pNvnDebugCallback) /* NVN's debug layer's callback */ \
     ENGINE_ADDRESS(pModelTextureChanged) /* model_texture_changed: translated here (gsys::OnModelTextureChanged) */ \
     ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
 

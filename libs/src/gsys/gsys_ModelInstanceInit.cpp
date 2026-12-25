@@ -5,7 +5,6 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "engine/engine_Calls.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"

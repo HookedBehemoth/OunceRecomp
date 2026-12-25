@@ -98,7 +98,6 @@ IMAGE_FN(0x8348c590, f_nv_devtools_free);   /* engine::addresses.pDevtoolsFree *
 IMAGE_FN(0x8348c5a0, f_nv_devtools_reallocate);   /* engine::addresses.pDevtoolsReallocate */
 IMAGE_FN(0x800ae150, f_frame_present_thread_proc);   /* engine::addresses.pPresentThreadMethod */
 IMAGE_ALIAS(0x84c16950, engine::pPresentDelegateVtable);
-IMAGE_FN(0x83490600, f_nvn_debug_callback);   /* engine::addresses.pNvnDebugCallback */
 IMAGE_ALIAS(0x84c1afe0, engine::pDriverQueuesVtable);   /* slot 0 driver_queues_destruct */
 IMAGE_ALIAS(0x84c1ae88, engine::pCopyListVtable);   /* the render manager's copy list */
 IMAGE_ALIAS(0x84c1ae50, engine::pOwnControlListVtable);   /* a command list with its own control memory (GOT slot 0x84cb4fe8) */

@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "guest/guest_Thread.h"
 #include "os.h"
 #include "vk_pass.h"
 #include "vk_check.h"
@@ -1518,7 +1519,7 @@ void dispatch_log_impl(const List* l, bool indirect, int gx, int gy, int gz, uin
 bool draw_log_frame() { return drawlog_on(); }
 int drawlog_bt(char* b, int k, int cap) {
     uint64_t f[12];
-    const int n = nvn_guest_frames(f, 12);
+    const int n = guest::Thread::CopyCallFrames(f, 12);
     if (k < cap - 1) k += std::snprintf(b + k, cap - k, " bt");
     for (int i = 0; i < n && k < cap - 20; i++) k += std::snprintf(b + k, cap - k, " %llx", (unsigned long long)f[i]);
     return std::min(k, cap - 1);

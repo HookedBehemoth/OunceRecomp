@@ -227,7 +227,7 @@ pub fn scan() -> &'static Scan {
         let ps = patch::scan_texts(&session::host_texts(root(), &game).unwrap()).unwrap();
         let (probes, at) = patch::rows(&ps.sites).unwrap().into_iter().partition(|r| r.value);
         let mut effects = BTreeMap::new();
-        for m in [&ps.nv, &ps.declared, &ps.hle] {
+        for m in [&ps.declared, &ps.hle] {
             for (_, r) in m.iter() {
                 effects.insert(r.symbol.clone(), r.clone());
             }

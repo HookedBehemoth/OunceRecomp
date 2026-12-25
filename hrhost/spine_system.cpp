@@ -13,7 +13,6 @@
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "gsys/gsys_Water.h"
-#include "nvn/nvn_Procs.h"
 
 namespace {
 

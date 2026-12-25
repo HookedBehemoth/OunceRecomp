@@ -3,7 +3,6 @@
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_TextureData.h"
 #include "nn/gfx/gfx_Buffer.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 
 namespace agl {

@@ -14,9 +14,9 @@
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_Device.h"
 
 namespace agl {
 __attribute__((weak)) extern const unsigned char s_RecordMemoryVirtuals[];   // (its GPU memory block's class)
@@ -144,8 +144,8 @@ u64 GpuTimestampReport::GetCpuBase() const {
 
 u64 GpuTimestampReport::ReadNanoseconds() const {
     const u64 base = GetCpuBase();
-    const void* pData = base != 0 ? reinterpret_cast<const void*>(memory.offset + base) : nullptr;
-    return nn::gfx::GetResourceBackend().DeviceGetTimestampInNanoseconds(agl::GetGraphicsDevice().pGfxDevice, pData);
+    const auto* pData = base != 0 ? reinterpret_cast<const vk::CounterData*>(memory.offset + base) : nullptr;
+    return pData->GetNanoseconds();
 }
 
 void GpuTimestampReport::Clear() const {

@@ -11,7 +11,6 @@
 #include "agl/agl_TextureFormat.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Heap.h"
 
@@ -159,7 +158,6 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
         storageClassListCapacity = kStorageClassListCapacity;
     }
     storageClassListCount = 0;
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     for (u32 s = 0; s < sizeof(kSampleCounts); ++s) {
         const u8 samples = kSampleCounts[s];
         const u16 type = s == 0 ? DynamicTextureShape::Type_2d : DynamicTextureShape::Type_2dMultisample;

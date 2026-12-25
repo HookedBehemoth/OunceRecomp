@@ -5,24 +5,17 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_MemoryPool.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
 #include "nvn/nvn_Enum.h"
+#include "vk/vk_Device.h"
 
 namespace nn::gfx {
-namespace {
 
-u32 GetInteger(const Device* pDevice, DeviceInfo info) {
-    return GetResourceBackend().GetDeviceInteger(pDevice, static_cast<u32>(info));
-}
-
-}  // namespace
-
-u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
+u32 GetBufferAlignment(const Device*, u32 usage) {
     u32 alignment = 8;
     const auto require = [&](u32 value) { alignment = nn::util::Max(alignment, value); };
-    const auto requireInfo = [&](DeviceInfo info) { require(GetInteger(pDevice, info)); };
+    const auto requireInfo = [&](DeviceInfo info) { require(static_cast<u32>(vk::GetDeviceInteger(info))); };
     if (usage & BufferUsage_Constant) requireInfo(DeviceInfo::UniformBufferAlignment);
     if (usage & BufferUsage_Indirect) {
         requireInfo(DeviceInfo::IndirectDrawAlignment);

@@ -960,7 +960,7 @@ fn build(args: &[String]) {
     let mut parts: Vec<&liftstamp::Module> = modules.iter().filter(|o| o.name.starts_with("lift_")).collect();
     parts.sort_by_key(|o| std::cmp::Reverse(o.ir));
     let mut objects: Vec<PathBuf> = parts.iter().map(|o| obj.join(format!("{}.o", o.name))).collect();
-    for g in ["a64_table", "a64_hooks", "a64_code_slots", "a64_data_slots", "a64_stubs", "hos_image", "nvn2_exports"] {
+    for g in ["a64_table", "a64_hooks", "a64_code_slots", "a64_data_slots", "a64_stubs", "hos_image"] {
         objects.push(obj.join(format!("{g}.o")));
     }
     objects.push(obj.join(&rt.obj));

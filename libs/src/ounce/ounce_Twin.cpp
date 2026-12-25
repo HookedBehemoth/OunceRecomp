@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "ounce/ounce_NvnProcs.h"
 #include "ounce/ounce_Settings.h"
 #include "guest/hos_guest.h"
 #include "nn/gfx/gfx_Buffer.h"
@@ -21,12 +22,6 @@ extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
 extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
 extern volatile int hos_code_game;   // (ounce_Scenario.cpp: this frame runs the game's bodies of debug.orig's functions)
-/// an NVN proc (runtime/patch.h): with debug.twin every proc is its counted entry, which asks hos_proc_hook first
-struct HosProc {
-    const char* name;
-    volatile int32_t calls, listed;
-};
-extern int (*hos_proc_hook)(HosProc* p, GuestContext* c);   // (1: the call is not made)
 }
 
 namespace ounce {
@@ -280,20 +275,20 @@ bool AnswerForTexture(const char* pName, GuestContext* pContext) {
     return true;
 }
 
-int RefuseProc(HosProc* p, GuestContext* c) {
-    if (!twin::InChild()) return 0;
-    if (AnswerForPool(p->name, c) || AnswerForBuffer(p->name, c) || AnswerForView(p->name, c) ||
-        AnswerForTextureBuilder(p->name, c) || AnswerForTexture(p->name, c)) {
-        return 1;
+bool RefuseProc(const char* pName, GuestContext* pContext) {
+    if (!twin::InChild()) return false;
+    if (AnswerForPool(pName, pContext) || AnswerForBuffer(pName, pContext) || AnswerForView(pName, pContext) ||
+        AnswerForTextureBuilder(pName, pContext) || AnswerForTexture(pName, pContext)) {
+        return true;
     }
-    if (RunsAsItIs(p->name)) return 0;
-    if (LeavesNothing(p->name)) return 1;
-    twin::RefuseGpu(p->name);
-    return 0;
+    if (RunsAsItIs(pName)) return false;
+    if (LeavesNothing(pName)) return true;
+    twin::RefuseGpu(pName);
+    return false;
 }
 
 void ChildStart() {
-    hos_proc_hook = RefuseProc;
+    SetNvnProcHook(RefuseProc);
     nn::gfx::g_pBeforeCommand = [] { twin::RefuseGpu("it records a command"); };
     vk::g_pBeforePoolWork = [] {
         twin::RefuseGpu("it makes or ends a memory pool");

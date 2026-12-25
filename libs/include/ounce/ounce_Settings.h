@@ -97,7 +97,7 @@ extern "C" {
     S(PRIO, "threads.prio", DEV, "", "<thread name>=<-2..2>,...: thread priorities")                                          \
     I(SPIN_US, "threads.spin_us", DEV, 5, 0, 100000, "microseconds a contended mutex spins before it sleeps") \
     S(FS_DELAY, "fs.delay_ms", DEV, "", "<ms>[,<after s>]: every file read takes that much longer")                           \
-    I(STATS_AFTER, "stats_after", DEV, 0, 0, 100000, "seconds: the threads, host calls and back end's memory logged then")      \
+    I(STATS_AFTER, "stats_after", DEV, 0, 0, 100000, "seconds: the threads and the back end's memory logged then")      \
     /* ---- logs and traces (a line each when on) */                                                                          \
     B(TRACE, "trace", DEV, 0, "trace the host calls, the TLS and the threads")                                               \
     B(LOG_TIME, "log.time", DEV, 1, "the log's lines carry the time")                                                         \
@@ -125,8 +125,6 @@ extern "C" {
     S(MUTEX_WATCH, "mutex.watch", DEV, "", "<hex>: that mutex's locks and unlocks")                                           \
     S(WAIT_WHO, "wait.who", DEV, "", "a thread name: who wakes its waits")                                                    \
     S(WAIT_WHO_LR, "wait.who_lr", DEV, "", "<hex>: only waits from that caller")                                              \
-    B(HOSTCALL_STATS, "hostcall.stats", DEV, 0, "at exit, how often each host call ran")                                      \
-    B(HOSTCALL_SLOW, "hostcall.slow", DEV, 0, "host calls that take long")                                                    \
     B(KEEP_FREED_PAGES, "mem.keep_freed", DEV, 0, "freed guest pages are kept, not released")                                 \
     B(ZERO_ALL_PAGES, "mem.zero_all", DEV, 0, "every page given to the guest zeroed")                                         \
     B(FIXED_ADDRESSES, "mem.fixed", DEV, 1, "the same addresses each run: no address randomization (Linux: the process executes itself again once) and the guest's memory at fixed addresses") \
@@ -138,14 +136,8 @@ extern "C" {
     B(NO_SDL, "no_sdl", DEV, 0, "no SDL controllers")                                                                         \
     /* ---- the NVN layer's diagnostics */                                                                                    \
     B(NVN_LOG_OBJECTS, "nvn.log_objects", DEV, 0, "every NVN object made")                                                    \
-    B(NVN_LOG_DEVINFO, "nvn.log_devinfo", DEV, 0, "the device's queries")                                                    \
     B(NVN_LOG_POOLS, "nvn.log_pools", DEV, 0, "who makes each memory pool")                                                   \
     S(NVN_LOG_TEX, "nvn.log_tex", DEV, "", "<w>x<h>: textures of that size")                                                  \
-    S(NVN_WATCH_TEX_SIZE, "nvn.watch_tex_size", DEV, "", "<w>x<h>: CPU writes into textures of that size")                    \
-    S(NVN_WATCH_TEX_AT, "nvn.watch_tex_at", DEV, "", "<hex>: only the texture at that address")                               \
-    I(NVN_WATCH_AFTER, "nvn.watch_after", DEV, 0, 0, 100000, "seconds: only writes after that")                               \
-    B(NVN_WATCH_ALL, "nvn.watch_all", DEV, 0, "the Resource Memory thread's writes too")                                      \
-    S(NVN_WATCH_TEXELS_SRC, "nvn.watch_texels", DEV, "", "<w>x<h>: uploads into textures of that size")                       \
     B(NVN_LOG_TEXELS, "nvn.log_texels", DEV, 0, "every texel upload")                                                         \
     S(SHADER_DUMP, "nvn.shader_dump", DEV, "", "a folder: the game's shaders as they are set")                                \
     /* ---- debug aids (renderer and patches) */                                                                              \

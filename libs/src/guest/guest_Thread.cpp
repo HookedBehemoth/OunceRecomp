@@ -164,6 +164,11 @@ Context* Thread::CurrentContext() {
     return pSelf ? pSelf->m_pContext.load(std::memory_order_relaxed) : nullptr;
 }
 
+int Thread::CopyCallFrames(uint64_t* pOut, int capacity) {
+    const Context* pContext = CurrentContext();
+    return pContext ? GetCallFrames(*pContext).Copy(pOut, capacity) : 0;
+}
+
 Thread* Thread::Find(const nn::os::ThreadType* pType) {
     return s_Threads.Find([&](const Thread& thread) { return thread.m_pType == pType; });
 }
