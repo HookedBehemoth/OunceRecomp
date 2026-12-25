@@ -94,14 +94,22 @@ bool BeginCrashReport() {
 }
 
 void WriteCrashReport(const char* pWhat, uintptr_t pc) {
+    // (no unwinding from an address in no module, a call through a bad pointer: the unwinder reads the code there and faults,
+    // which would end the report)
+    bool canUnwind = true;
     if (pc != 0) {
         const Place place(pc);
         Log("CRASH: %s at %s+%#llx", pWhat, place.pName, place.offset);
-        if (place.base == 0 && s_Source.explainAddress) s_Source.explainAddress(pc);
+        canUnwind = place.base != 0;
+        if (!canUnwind && s_Source.explainAddress) s_Source.explainAddress(pc);
     } else {
         Log("CRASH: %s", pWhat);
     }
-    LogBacktrace();
+    if (canUnwind) {
+        LogBacktrace();
+    } else {
+        Log("CRASH: host backtrace: ?+%#llx", static_cast<unsigned long long>(pc));
+    }
     if (s_Source.reportThread) s_Source.reportThread();
     Log("CRASH: end of the report (%d other threads crashed while it was written)", s_OtherCrashes.load(std::memory_order_acquire));
     FlushLog();

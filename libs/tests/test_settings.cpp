@@ -80,6 +80,7 @@ int RunCase(const char* pCase, int count, char** ppArguments) {
     }
     if (is("fatal")) Fatal("no %s", "good");
     if (is("fault")) *reinterpret_cast<volatile int*>(uintptr_t{24}) = 1;
+    if (is("jump")) reinterpret_cast<void (*)()>(uintptr_t{0x1230})();
     if (is("abort")) std::abort();
     if (is("threads")) {
         for (int i = 0; i < 3; ++i) ThreadRef::Start(CrashThread, nullptr, 0, "crash");
@@ -188,6 +189,9 @@ void TestCrash() {
     };
     Outcome run = Run("fault");
     NN_TEST_CHECK(run.status == -SIGSEGV && isWhole(run) && run.Has("CRASH: access violation (write 0x18) at libs_test_settings+0x"));
+    run = Run("jump");   // (a call through a bad pointer: nothing to unwind from, and the report goes on)
+    NN_TEST_CHECK(run.status == -SIGSEGV && isWhole(run) && run.Has("(read 0x1230) at ?+0x1230\n") && run.Has("CRASH: explained 0x1230") &&
+                  run.Has(" ?+0x1230\n"));
     run = Run("abort");
     NN_TEST_CHECK(run.status == -SIGABRT && isWhole(run) && run.Has("CRASH: abort (std::abort or abort() with no message before it"));
     run = Run("fatal");
