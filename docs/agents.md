@@ -204,11 +204,11 @@ The run slots are shared by every agent, so test as little as still catches a mi
   missing or stale or the change reaches beyond those (the runtime, the renderer, the patches), and says why.
 
 A smoke test with `input.fixed_step` ends soon after the last present its verdict needs, and presents as fast as the
-PC allows while the scene is settled (Link in play, no load or streaming); its `seconds` are only a time limit.
+PC allows while the scene is settled (Link in play, no load or streaming). It has no limit in seconds: a busy PC makes it
+later, not failed (a hang, 180 s without a present or a file read, ends it).
 `--set pacing=on` paces it throughout: a failure that goes away paced is the unpaced run's (report it).
 
-Known flakes, rerun once alone before you look further: `trail_warps` pictures (Navi's wander), `water_splash` and
-`sword_slash` load stalls, single `kokiri_menu` and `options_menu` picture misses, `market` load stalls. A flake that
+Known flakes, rerun once alone before you look further: `trail_warps` pictures (Navi's wander), single `kokiri_menu` and `options_menu` picture misses. A flake that
 repeats is a finding: report it. Whether a failure is your change's: `ounce test --repeat 3 --against <base>`. Hyrule
 Field's mist drifts, so only `hyrule_field_still` compares that scene's pictures closely.
 
@@ -225,11 +225,11 @@ whole. It writes the whole verdict to the run folder's `verdict.txt`; its last l
 | `crash` | A `CRASH:` report or a `FATAL:` line: the `CRASH` line's summary, then `crash.txt` |
 | `exit` | The game did not run to its end (the `EXIT` line says why) |
 | `fatal` | A fatal log line that is not a crash |
-| `stall (few shots)`, `stall (presents)` | The game stopped presenting, or did not reach its last present in its time |
+| `stall (few shots)`, `stall (presents)` | The game stopped presenting, or hung or was given up before its last present (the `STALL` line says which); a slow run is no stall |
 | `counts` | Draws a frame or the vfx totals out of the golden runs' range |
 | `pictures` | A screenshot differs from every golden run's |
 | `flicker` | Single-present glitches |
-| `frame cost` | CPU or GPU time a frame worse than the golden run's |
+| `glyph uploads` | More glyph uploads a frame than the test's `max_glyph_up` |
 | `new errors` | Warning groups not in the test's `known.txt` |
 
 ### Read a crash.txt

@@ -69,8 +69,9 @@ pub fn command(layout: &Layout, game: &Game, rest: &[String]) {
     let gd = layout.golden(&config).join(&name);
     let run_name = format!("debug-{name}");
     let mut o = crate::commands::test_options(game, &name, t, &gd, &set, run_name.clone(), false);
-    // (a stop and gdb's reading of the symbols take time the test does not have)
-    o.seconds = Some(seconds.unwrap_or(t.seconds * 3));
+    // (a stop and gdb's reading of the symbols are no progress of the game's: a longer time without any)
+    o.seconds = seconds;
+    o.hang = Some(ounce_core::run::HANG_SECONDS * 5);
     let file = std::env::temp_dir().join(format!("ounce-debug-{}.gdb", std::process::id()));
     let log = layout.run_dir(&run_name).join("debugger.txt");
     std::fs::write(&file, script(&log, &breaks, &commands, own.as_deref())).unwrap_or_else(|e| fail(format!("{}: {e}", file.display())));

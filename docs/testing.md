@@ -222,29 +222,30 @@ The numbers line also gives the frame cost, which the frame-rate cap hides. Ever
 
   These three come from the runtime's `cpu:` line, every 600 presents.
 - `gpu_ms`: the GPU's busy time a frame, from the `gputime:` timestamps.
-- `glyph_up`: OoT's glyph uploads a frame, from the `assets: glyphs` line every 10 s.
+- `glyph_up`: OoT's glyph uploads a frame, from the `assets: glyphs` line every 600 presents.
 
-Each is the median of the run's last four values, as fps is. A cost worse than the golden run's by more than 25% plus
-1 ms of CPU or 0.5 ms of GPU prints a `cost (warning)` line. In a test with `gate_cost = true` it is a failure
-instead, and such a test needs `alone = true`: it runs with no other game run beside it, which would share the CPU and
-the GPU (a run beside another measures about a third more CPU a frame, a warning in the other tests). `max_glyph_up` bounds the glyph uploads a frame. `cells_bad` is
+Each is the median of the run's last four values, as fps is. The times follow the PC's load, so they are only shown beside
+the golden run's and no verdict depends on them. To hold a build's cost against another's, run both side by side, so
+that a load meets both: `ounce test oot --name options_menu --repeat 5 --against <commit> --set pacing=on` prints each
+side's medians. `max_glyph_up` bounds the glyph uploads a frame, a count, the same on a busy PC (`GLYPHS`). `cells_bad` is
 how many of a shot's 144 cells off are a failure (8 without it): 1 in `hyrule_field_still`, whose world stands still, 30
-in the two tests of the same field with its mist drifting. OoT's `options_menu` test opens the Options screen, moves the
-focus so the help line changes, and stands idle; it gates on its frame cost. It is not a default test: run it with
+in the tests of the same field with its mist drifting. OoT's `options_menu` test opens the Options screen, moves the
+focus so the help line changes, and stands idle; it bounds its glyph uploads. It is not a default test: run it with
 `--name options_menu`.
 
-A test with `input.fixed_step` (game time a fixed 1/60 s a frame) and no `gate_cost` ends soon after the last
+A test steps game time a fixed 1/60 s a frame (`input.fixed_step`, which `tests.toml` must set) and ends soon after the last
 present its verdict needs: the latest of its last shot compared (`smoke_last`, from the shots' anchor for an anchored test),
 the flicker check's last present, its scenario's end and the golden runs' last counts line (the numbers and the draws'
 median are read from the lines up to it, the lines both have). The game stops there (`stop_at`, `stop_anchor`,
-`stop_scenario`, [Switches](switches.md)), and `seconds` is only its time limit: a run that has not reached its last
-present by then fails `stall (presents)`. It presents as fast as the PC allows while the scene is settled and at the
+`stop_scenario`, [Switches](switches.md)), however long the PC takes to get there: no test has
+a limit in seconds. A run ends sooner in two cases, both `stall (presents)`: it hung (no present and no file read for 180 s,
+from the log's `progress:` lines), or it reached the test's `max_presents` and what it ends on had not come (Link in play,
+its scenario's anchor or end). It presents as fast as the PC allows while the scene is settled and at the
 display's pace otherwise (`pacing=settled`: Link in play, no load, no texture, shader, file or resource work; the log
 says how many presents of each 600 were unpaced and what held the others), so the boot, a load and an event take the
 presents they take in a paced run, and the rest are the same frames, sooner. `--set pacing=on` paces the whole run.
 Its `fps` and frame cost are its own, not comparable with the paced golden runs'. A run that ends sooner than the
-golden runs may miss a vfx total's last power of ten, which the comparison allows. A test without a fixed step (an
-input script timed by the wall clock) or gated on its frame cost runs paced for `seconds`. The test compares the
+golden runs may miss a vfx total's last power of ten, which the comparison allows. The test compares the
 screenshots from `smoke_skip` through `smoke_last`, a present every run reaches, so every run compares the same shots;
 later shots are reported as not compared. Present N is not the same moment of the scene in two runs, because the load takes a
 different time, and things move while the player stands still (Navi flies about). `smoke_window` lets a shot match

@@ -63,8 +63,8 @@ struct Smoke {
     /// its run folder's name
     run: String,
     alone: bool,
-    /// how long its run is (the longest start first)
-    seconds: u64,
+    /// how long its run may be (the longest start first)
+    presents: u64,
 }
 
 fn step(name: impl Into<String>, cmd: Command) -> Step {
@@ -162,9 +162,9 @@ pub fn command(args: &[String]) {
     let mut cargo = Command::new("cargo");
     cargo.args(["test", "--no-fail-fast", "--manifest-path"]).arg(root.join("ounce/Cargo.toml")).current_dir(&root);
     steps.push(Step { kind: Kind::Cargo, ..step("ounce tests", cargo) });
-    let smoke = |t: &str, run: String, seconds: Option<u64>| {
+    let smoke = |t: &str, run: String, presents: Option<u64>| {
         let test = &game.tests[t];
-        Some(Smoke { run, alone: test.alone, seconds: seconds.unwrap_or(test.seconds) })
+        Some(Smoke { run, alone: test.alone, presents: presents.unwrap_or(test.max_presents) })
     };
     if level >= Level::Standard {
         for t in &game.default_tests {
@@ -197,8 +197,7 @@ pub fn command(args: &[String]) {
         if let Some(t) = game.default_tests.first() {
             let set = format!("debug.crash=segv@{CRASH_AT}");
             let cmd = ounce(&["test", name, "--name", t, "--set", &set, "--run", CRASH_RUN]);
-            // (it crashes at present CRASH_AT: a few seconds)
-            steps.push(Step { kind: Kind::Crash, smoke: smoke(t, CRASH_RUN.into(), Some(10)), ..step(format!("crash check ({t} with {set})"), cmd) });
+            steps.push(Step { kind: Kind::Crash, smoke: smoke(t, CRASH_RUN.into(), Some(CRASH_AT.into())), ..step(format!("crash check ({t} with {set})"), cmd) });
         }
     }
 
@@ -296,7 +295,7 @@ pub fn command(args: &[String]) {
     let width = crate::config().run_slots() as usize;
     if !stopped && first_smoke < steps.len() {
         let mut order: Vec<usize> = (first_smoke..steps.len()).collect();
-        let key = |i: &usize| steps[*i].smoke.as_ref().map_or((false, 0), |m| (m.alone, u64::MAX - m.seconds));
+        let key = |i: &usize| steps[*i].smoke.as_ref().map_or((false, 0), |m| (m.alone, u64::MAX - m.presents));
         order.sort_by_key(key);
         let mut queue: std::collections::VecDeque<usize> = order.into();
         struct Running {

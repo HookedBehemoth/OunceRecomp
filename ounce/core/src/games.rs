@@ -57,9 +57,9 @@ struct Raw {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Test {
-    /// how long the run is, paced throughout, for a test that does not end on presents (Test::ends_on_presents); else
-    /// its time limit (a run that has not reached its last present by then stalled)
-    pub seconds: u64,
+    /// the present at which the run is given up when what it ends on has not come (Link in play, its scenario's anchor or
+    /// end): about twice what a slow run needs. A run has no limit in seconds: how long it takes is the PC's load
+    pub max_presents: u64,
     /// the presents left out before pictures are compared (the load differs run to run)
     pub smoke_skip: u32,
     /// the last present whose picture is compared (none: the run's last; a run ends on wall time, so set it, below
@@ -73,9 +73,6 @@ pub struct Test {
     /// the run's settings, NAME=VALUE (as `ounce run --set`); `{golden}` is this test's golden folder
     #[serde(default)]
     pub set: Vec<String>,
-    /// a frame cost (CPU and GPU ms a frame) past the golden run's fails the test; without it, it is a warning
-    #[serde(default)]
-    pub gate_cost: bool,
     /// the most glyph uploads a frame the test allows (OoT's `assets: glyphs` line)
     #[serde(default)]
     pub max_glyph_up: Option<f64>,
@@ -84,8 +81,7 @@ pub struct Test {
     #[serde(default)]
     pub cells_bad: Option<usize>,
     /// the test runs alone on the machine, no other game run beside it (`--exclusive` takes the whole machine, and
-    /// `ounce verify` runs it by itself): its verdict compares timing that a run beside it would distort (`gate_cost`
-    /// needs it)
+    /// `ounce verify` runs it by itself): its scene needs more VRAM than a run beside it leaves
     #[serde(default)]
     pub alone: bool,
     /// a scenario of games/<game>/scenarios/ (input.scenario, runtime/scenario.c): what the player does and what must
@@ -102,18 +98,6 @@ pub struct Test {
     /// (shots_from=scenario), for a scenario whose last stand starts at another present each run (its loads)
     #[serde(default)]
     pub anchor: Option<Anchor>,
-}
-
-impl Test {
-    /// The run ends soon after the last present its verdict needs (ounce test: the shots', the flicker check's, the
-    /// scenario's end, the golden runs' last counts line), presenting as fast as the PC allows wherever the scene is
-    /// settled (pacing=settled: Link in play, no load, no texture, shader, file or resource work). That needs game
-    /// time stepped 1/60 s a frame (input.fixed_step), so that a present is the same game time however fast it comes,
-    /// and no frame cost gated (the golden runs' frames were paced). Else the run lasts `seconds`, paced throughout
-    /// (also an input script timed by the wall clock: its test has no fixed step)
-    pub fn ends_on_presents(&self) -> bool {
-        !self.gate_cost && self.set.iter().any(|s| s.starts_with("input.fixed_step="))
-    }
 }
 
 /// A test's anchor (Test::anchor)
@@ -207,9 +191,9 @@ impl Game {
             Ok(t) => toml::from_str(&t).map_err(|e| format!("{}: {e}", tf.display()))?,
             Err(_) => TestsFile::default(),
         };
-        // (a frame cost gated is a frame cost measured alone, and paced: the golden runs' frames were)
-        if let Some((t, _)) = tests.tests.iter().find(|(_, t)| t.gate_cost && !t.alone) {
-            return Err(format!("{}: test {t} gates on its frame cost: it needs alone = true", tf.display()));
+        // (every test ends on a present and compares presents, which are the same game time in every run only then)
+        if let Some((t, _)) = tests.tests.iter().find(|(_, t)| !t.set.iter().any(|s| s.starts_with("input.fixed_step="))) {
+            return Err(format!("{}: test {t} needs input.fixed_step in its set", tf.display()));
         }
         let pf = dir.join("profile.toml");
         let scenes = match std::fs::read_to_string(&pf) {

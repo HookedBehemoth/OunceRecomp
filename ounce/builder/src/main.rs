@@ -83,11 +83,13 @@ const HELP: &str = "ounce <command> ...
                                          work/<game>-statecmp/ (ounce statecmp)
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
-  run <game> [--headless] [--seconds N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
+  run <game> [--headless] [--seconds N] [--hang <seconds>] [--max-presents N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
             [--build <game folder>] [--like <run folder>] [--saves <folder>] [--set key=value]... [--superluminal <capture>] [--core] [--twin | --coverage]
                                          the game from its build (or a player's game folder, with its romfs/); runs
                                          write work/<game>/runs/<name>/; --set gives a setting for this run
                                          (e.g. fs.overlay=<folder>; the game's --list-settings lists them);
+                                         --hang: end it after so long without a present or a file read;
+                                         --max-presents: end it there when its --stop has not come
                                          --like: an earlier run's settings and frame size (from its log)
                                          --saves: a headless run starts from that folder's save/, temp/, cache/
                                          --superluminal: a Superluminal CPU capture of the run (paths.superluminal)
@@ -100,8 +102,8 @@ const HELP: &str = "ounce <command> ...
                                          bodies of the replaced functions (--only: labels, a trailing * a prefix;
                                          default all) against libs' ports at sampled calls; a line a function and
                                          the differences, in the run folder's twin.txt; exits 1 on a difference.
-                                         Three times the test's presents (--presents) within three times its
-                                         seconds (--seconds)
+                                         Three times the test's presents (--presents), without a limit in
+                                         seconds unless --seconds gives one
   statecmp <game> --label <label> --ref <commit> --test T [--only N] [--dump <root>[+<off>->]...:<size or class>]...
            [--follow D:S] [--set key=value]...
                                          what the label's calls leave, compared with a build of <commit>'s sources
@@ -130,11 +132,12 @@ const HELP: &str = "ounce <command> ...
                                          counts again (the tools/re export and libs' side of the boundary, joined with
                                          the coverage runs' NVN call sites of ounce coverage) and rewrites the TSV;
                                          --why: why a function is taken as libs' or not
-  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--full] [--set key=value]...
+  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--full] [--stress N] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict: a pass in
                                          three lines (--full: whole), a failure whole; all of it is in the run
-                                         folder's verdict.txt
+                                         folder's verdict.txt; --stress: N threads of the run spin
+                                         (debug.stress), a loaded PC: the verdict must be the same
   test <game> --repeat <n> [--against <game folder|checkout|commit>] [--name T] [--build <game folder>] [--set key=value]...
                                          the test n times, on this build and on another one beside it: a line a run
                                          (verdict, frame rate, times, memory, colours, validation messages), then

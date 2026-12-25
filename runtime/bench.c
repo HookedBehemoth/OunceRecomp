@@ -143,7 +143,20 @@ int hos_scene_watched(void) {
 }
 
 static int64_t fs_reads;   /* (the game's file reads, nn_fs.c) */
-void hos_scene_fs_read(void) { __atomic_add_fetch(&fs_reads, 1, __ATOMIC_RELAXED); }
+/* A line at a present or a file read, every 5 s at most: a test's run is hung when none has come for minutes, and only
+   then (ounce/core/src/run.rs), however slowly a busy PC takes it to its last present */
+static void progress(void) {
+    static int64_t next;
+    const int64_t now = hos_now_ns();
+    int64_t at = __atomic_load_n(&next, __ATOMIC_RELAXED);
+    if (now < at || !__atomic_compare_exchange_n(&next, &at, now + 5000000000LL, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    hos_log("progress: %lld file reads", (long long)__atomic_load_n(&fs_reads, __ATOMIC_RELAXED));
+    hos_log_flush();
+}
+void hos_scene_fs_read(void) {
+    __atomic_add_fetch(&fs_reads, 1, __ATOMIC_RELAXED);
+    progress();
+}
 
 /* A message the game's worker threads took from their queues (hos_scene_message, from the game's patches): counted by
    thread group (the name without its trailing digits) while the scene is watched */
@@ -225,6 +238,7 @@ static Scene scene;   /* (the Presentation Thread's) */
 static volatile int scene_all;   /* (every part settled at the last present: read by the frame's acquire) */
 void hos_scene_present(void) {
     static int64_t last_waiting, last_reads;
+    progress();
     int64_t draws, waiting, jobs;
     renderer_stats(&draws, &waiting, &jobs);
     const int64_t reads = __atomic_load_n(&fs_reads, __ATOMIC_RELAXED);
