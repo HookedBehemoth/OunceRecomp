@@ -11,8 +11,8 @@ namespace vk {
 /// Its addresses are the pool's, with its offset. A use of one whose pool has ended is fatal, its end is not
 class Buffer {
 public:
-    /// Whatever the object held is forgotten. The range lies in the pool (fatal when not). Without a pool (null, or an object
-    /// that holds none) it keeps its size alone: the game goes on so when a model's memory could not be had
+    /// Whatever the object held is forgotten. The range lies in the pool, which lives (fatal when not). Without a pool
+    /// (null) it keeps its size alone: the game goes on so when a model's memory could not be had
     void Initialize(const MemoryPool* pPool, s64 offset, u64 size);
     void Finalize() { *this = {}; }
 

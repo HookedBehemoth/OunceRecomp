@@ -321,7 +321,8 @@ void TestBuffer() {
     NN_TEST_CHECK(buffer.GetCpuAddress() == nullptr && buffer.GetGpuAddress() == pool.GetGpuAddress() + 0x100);
     pool.Finalize();
 
-    buffer.Initialize(&pool, 0, 0x3d0);   // (the pool has ended)
+    NN_TEST_CHECK(EndsProcess([&] { buffer.Initialize(&pool, 0, 0x3d0); }));   // (the pool has ended)
+    buffer.Initialize(nullptr, 0, 0x3d0);
     u8* const pSmall = buffer.GetCpuAddress();
     NN_TEST_CHECK(pSmall != nullptr && buffer.GetGpuAddress() == 0 && pSmall[0x3cf] == 0);
     pSmall[0x3cf] = 5;
