@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <span>
 
 #include "host/host_Mutex.h"
 #include "host/media/host_Keys.h"
@@ -53,6 +54,7 @@ struct WindowClient {
 class Window {
 public:
     enum class OpenResult { Ready, Headless, Failed };
+    static constexpr int kKeys = 256;   ///< (Key's numbers)
 
     constexpr Window() = default;
     Window(const Window&) = delete;
@@ -78,7 +80,12 @@ public:
 
     // The input's and the menus'
     bool IsKeyDown(Key key) const { return m_Keys[static_cast<uint8_t>(key)].load(std::memory_order_relaxed); }
+    /// The keys and mouse buttons that were pressed since the last call, also those let go again: a tap between two reads of the
+    /// game. Not the panel's, not another window's, and not the click that captures the mouse
+    void TakePresses(std::span<uint8_t, kKeys> out);
     bool IsFocused() const { return m_IsFocused.load(std::memory_order_relaxed); }
+    /// The panel over the picture: the game stands still
+    bool IsPanelOpen() const { return m_IsPanelOpen.load(std::memory_order_relaxed); }
     /// SDL's event queue is this window's thread's: nobody else may pump it
     bool OwnsSdl() const { return m_OwnsSdl; }
     /// The desktop's; 0 x 0 without a window
@@ -91,8 +98,6 @@ public:
     void ReturnMouse(int32_t x, int32_t y);
 
 private:
-    static constexpr int kKeys = 256;
-
     void Make();
     void WaitForRenderer();
     void Handle(const SDL_Event& event);
@@ -102,6 +107,8 @@ private:
     void SendPanel(PanelEvent::Kind kind, const SDL_Event& event);
     void UpdatePanel();
     void UpdateKeys();
+    void NotePress(Key key);
+    void ForgetPresses();
     void UpdateRefresh();
     void CaptureMouse(bool isCaptured);
     void SetFullscreen(bool isFullscreen);
@@ -111,13 +118,14 @@ private:
     SDL_Window* m_pWindow = nullptr;
     bool m_OwnsSdl = false;
     bool m_IsFullscreen = false;
-    bool m_IsPanelOpen = false;   ///< the text input on and the mouse free
+    std::atomic<bool> m_IsPanelOpen{false};   ///< the text input on and the mouse free
 
     std::atomic<bool> m_IsAskedFor{false};
     Event m_IsMade{EventReset::Manual};
     Event m_IsRendererUp{EventReset::Manual};
 
     std::atomic<uint8_t> m_Keys[kKeys]{};
+    std::atomic<uint8_t> m_Presses[kKeys]{};
     std::atomic<bool> m_IsFocused{false};
     std::atomic<int> m_ScreenWidth{0}, m_ScreenHeight{0};
     std::atomic<int> m_RefreshMhz{0};

@@ -42,6 +42,9 @@ constexpr KeyRun kKeyRuns[] = {
     {SDL_SCANCODE_F1, Key::F1, 12},
     {SDL_SCANCODE_KP_1, Next(Key::Pad0, 1), 9},
 };
+/// SDL's order from 1: left, middle, right, and the two at the side
+constexpr Key kMouseButtons[] = {Key::MouseLeft, Key::MouseMiddle, Key::MouseRight, Key::Mouse4, Key::Mouse5};
+constexpr int kMouseButtonCount = 5;
 constexpr KeyPlace kKeyPlaces[] = {
     {SDL_SCANCODE_0, Key::Digit0},
     {SDL_SCANCODE_RETURN, Key::Return},
@@ -92,6 +95,14 @@ constexpr KeyPlace kKeyPlaces[] = {
     {SDL_SCANCODE_LALT, Key::Alt},
     {SDL_SCANCODE_RALT, Key::Alt},
 };
+/// Every key by its place on the keyboard
+template <typename F>
+void ForEachKey(F&& call) {
+    for (const KeyRun& run : kKeyRuns) {
+        for (int i = 0; i < run.count; ++i) call(run.first + i, Next(run.key, i));
+    }
+    for (const KeyPlace& place : kKeyPlaces) call(static_cast<int>(place.scancode), place.key);
+}
 
 /// The window's title: title.txt's first line, the game's name
 void ReadTitle(char* pOut, size_t capacity, const char* pDefault) {
@@ -303,6 +314,7 @@ void Window::Handle(const SDL_Event& event) {
         case SDL_EVENT_WINDOW_FOCUS_GAINED: m_IsFocused.store(true, std::memory_order_relaxed); break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             m_IsFocused.store(false, std::memory_order_relaxed);
+            ForgetPresses();
             CaptureMouse(false);
             break;
         // (the capture goes with the focus, not with the pointer. Wayland: turning the relative mode on sends a leave in the same
@@ -313,10 +325,12 @@ void Window::Handle(const SDL_Event& event) {
         case SDL_EVENT_TEXT_INPUT: SendPanel(PanelEvent::Kind::Text, event); break;
         case SDL_EVENT_MOUSE_WHEEL: SendPanel(PanelEvent::Kind::Wheel, event); break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            if (m_IsPanelOpen) {
+            if (IsPanelOpen()) {
                 SendPanel(PanelEvent::Kind::Button, event);
-            } else {
+            } else if (!m_IsMouseCaptured.load(std::memory_order_relaxed)) {
                 CaptureMouse(true);
+            } else if (event.button.button >= 1 && event.button.button <= kMouseButtonCount) {
+                NotePress(kMouseButtons[event.button.button - 1]);
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP: SendPanel(PanelEvent::Kind::Button, event); break;
@@ -336,6 +350,11 @@ void Window::OnKeyDown(const SDL_Event& event) {
     constexpr SDL_Keymod kAnyModifier = SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI;
     const SDL_Scancode scancode = event.key.scancode;
     const bool isPlain = (event.key.mod & kAnyModifier) == 0, isFirst = !event.key.repeat;
+    if (isFirst) {
+        ForEachKey([&](int known, Key key) {   // (Enter with Alt is the window's)
+            if (known == scancode && !(key == Key::Return && (event.key.mod & SDL_KMOD_ALT) != 0)) NotePress(key);
+        });
+    }
     if (scancode == SDL_SCANCODE_ESCAPE) CaptureMouse(false);
     if (isFirst && ((scancode == SDL_SCANCODE_F11 && isPlain) || (scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0))) {
         SetFullscreen(!m_IsFullscreen);
@@ -362,7 +381,7 @@ void Window::OnMouseMotion(const SDL_Event& event) {
 
 /// While the panel is open (the game stands still) the mouse and the keys are its
 void Window::SendPanel(PanelEvent::Kind kind, const SDL_Event& event) {
-    if (!m_IsPanelOpen || !m_Client.sendPanel) return;
+    if (!IsPanelOpen() || !m_Client.sendPanel) return;
     PanelEvent out{};
     out.kind = kind;
     switch (event.type) {
@@ -401,8 +420,9 @@ void Window::SendPanel(PanelEvent::Kind kind, const SDL_Event& event) {
 /// The panel opened or closed: by F9, or by itself
 void Window::UpdatePanel() {
     const bool isOpen = m_Client.isPanelOpen && m_Client.isPanelOpen();
-    if (isOpen == m_IsPanelOpen) return;
-    m_IsPanelOpen = isOpen;
+    if (isOpen == IsPanelOpen()) return;
+    m_IsPanelOpen.store(isOpen, std::memory_order_relaxed);
+    ForgetPresses();
     if (isOpen) {
         CaptureMouse(false);
         SDL_StartTextInput(m_pWindow);
@@ -411,22 +431,26 @@ void Window::UpdatePanel() {
     }
 }
 
+void Window::NotePress(Key key) {
+    if (m_IsFocused.load(std::memory_order_relaxed) && !IsPanelOpen()) m_Presses[static_cast<uint8_t>(key)].store(1, std::memory_order_relaxed);
+}
+void Window::ForgetPresses() {
+    for (std::atomic<uint8_t>& press : m_Presses) press.store(0, std::memory_order_relaxed);
+}
+void Window::TakePresses(std::span<uint8_t, kKeys> out) {
+    for (size_t i = 0; i < out.size(); ++i) out[i] = m_Presses[i].load(std::memory_order_relaxed) != 0 ? m_Presses[i].exchange(0, std::memory_order_relaxed) : uint8_t{0};
+}
+
 void Window::UpdateKeys() {
     uint8_t held[kKeys] = {};
     int count = 0;
     const bool* pScancodes = SDL_GetKeyboardState(&count);
     if (pScancodes && m_IsFocused.load(std::memory_order_relaxed)) {
-        const auto hold = [&](int scancode, Key key) {
+        ForEachKey([&](int scancode, Key key) {
             if (scancode < count && pScancodes[scancode]) held[static_cast<uint8_t>(key)] = 1;
-        };
-        for (const KeyRun& run : kKeyRuns) {
-            for (int i = 0; i < run.count; ++i) hold(run.first + i, Next(run.key, i));
-        }
-        for (const KeyPlace& place : kKeyPlaces) hold(place.scancode, place.key);
+        });
         const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
-        held[static_cast<uint8_t>(Key::MouseLeft)] = (buttons & SDL_BUTTON_LMASK) != 0;
-        held[static_cast<uint8_t>(Key::MouseMiddle)] = (buttons & SDL_BUTTON_MMASK) != 0;
-        held[static_cast<uint8_t>(Key::MouseRight)] = (buttons & SDL_BUTTON_RMASK) != 0;
+        for (int i = 0; i < kMouseButtonCount; ++i) held[static_cast<uint8_t>(kMouseButtons[i])] = (buttons & SDL_BUTTON_MASK(i + 1)) != 0;
     }
     for (int i = 0; i < kKeys; ++i) m_Keys[i].store(held[i], std::memory_order_relaxed);
 }

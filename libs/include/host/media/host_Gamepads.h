@@ -57,16 +57,22 @@ public:
     /// The pads' inputs ORed into *pButtons (ToBit), the larger stick deflections kept: how many pads are open. The first call
     /// starts them
     int Read(uint64_t* pButtons, StickState* pSticks);
+    /// The inputs that were pressed since the last call, also those let go again: a tap between two reads of the game
+    uint64_t TakePresses() { return m_Presses.exchange(0, std::memory_order_relaxed); }
     /// The motion's last readings, newest first: how many; 0 without motion
     int ReadMotion(std::span<MotionSample> out) const;
     /// The first open pad's, "" with none
     void CopyFirstName(char* pOut, size_t capacity) const;
 
-    /// The game's vibration as two motors, 0 to 1
+    /// The game's vibration as two motors, 0 to 1. It plays while the game goes on sending (it does so all the time, silence too:
+    /// about 200 a second) and its window is in front
     void SetMotors(float heavy, float light);
     /// The same as it is, a side
     enum class Side { Left, Right };
     void SetVibration(Side side, const Vibration& vibration);
+
+    /// The process ends: every pad's motors stopped and the pads closed, by the thread that polls them; waits for it a short time
+    void Stop();
 
     /// The window's thread, between its events
     void Pump();
@@ -96,7 +102,9 @@ private:
 
     void Scan(int64_t nowNs);
     void OpenPad(Pad& pad, uint32_t id, int64_t nowNs);
+    bool MayRumble(int64_t nowNs);
     RumbleRequest GetRumbleRequest() const;
+    void ClosePads();
     void PollRumble(Pad& pad, const RumbleRequest& request, int64_t nowNs);
     bool PollHdRumble(Pad& pad, const RumbleRequest& request, int64_t nowNs);
     void PollMotion(int64_t nowNs);
@@ -113,12 +121,20 @@ private:
     uint32_t m_MotionSerial = 0;
     int64_t m_MotionNs = 0, m_ReadingNs = 0, m_MotionLogNs = 0, m_MotionStartNs = 0, m_Readings = 0;
     bool m_IsDriftReported = false;
+    uint32_t m_HeardVibrations = 0;   ///< m_Vibrations when it was last another
+    int64_t m_HeardNs = 0;
     enum class PumpState { NotStarted, Polling, Unavailable };
     PumpState m_Pump = PumpState::NotStarted;
 
+    std::atomic<uint64_t> m_Presses{0};
     std::atomic<bool> m_IsStarted{false};
     std::atomic<bool> m_IsPumpAsked{false};
     std::atomic<int32_t> m_Heavy{0}, m_Light{0};   ///< 0 to 65535
+    std::atomic<uint32_t> m_Vibrations{0};         ///< how many the game has sent
+
+    std::atomic<uint32_t> m_PollThread{0};   ///< 0: no pads
+    std::atomic<bool> m_IsStopping{false};
+    Event m_HasStopped{EventReset::Manual};
 
     mutable ReaderWriterLock m_VibrationLock;
     Vibration m_Vibration[2] = {kNoVibration, kNoVibration};

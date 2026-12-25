@@ -9,8 +9,9 @@ namespace host {
 [[noreturn]] void ExitProcess(int code);
 /// The same without what SetBeforeExit named: after an error
 [[noreturn]] void AbandonProcess(int code);
-/// Called once, on the thread that ends the process, while the others go on; another that ends it too waits for that
-void SetBeforeExit(void (*callback)());
+/// Called once, on the thread that ends the process, in this order, while the others go on; another that ends it too waits for that
+enum class ExitStep { Devices, Files };   ///< (the devices first: a save may take its time)
+void SetBeforeExit(ExitStep step, void (*callback)());
 uint32_t GetProcessId();
 /// The same without a flush, for when a lock of stdio's or the loader's may never be free. The text goes to stderr as it is
 [[noreturn]] void EndProcessNow(int code, const char* pText);

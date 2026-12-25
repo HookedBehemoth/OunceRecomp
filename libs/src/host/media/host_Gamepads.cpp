@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "host/host_Log.h"
+#include "host/host_Process.h"
 #include "host/host_Thread.h"
 #include "host/media/host_Sdl.h"
 #include "host/media/host_Window.h"
@@ -80,6 +81,7 @@ void RestGate::Filter(StickState& sticks) {
 }
 
 bool Gamepads::StartSdlPads() {
+    SetBeforeExit(ExitStep::Devices, [] { GetGamepads().Stop(); });
     // (polled whatever window is in front: the input decides when it counts)
     SetSdlHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!StartSdl(SDL_INIT_GAMEPAD)) {
@@ -96,6 +98,26 @@ void Gamepads::ThreadMain() {
         Poll(NowNs());
         SleepNs(kPollNs);
     }
+}
+
+void Gamepads::ClosePads() {
+    for (Pad& pad : m_Pads) {
+        if (!pad.pGamepad) continue;
+        const RumbleReport silence;
+        if (pad.hdRumble.GetState() == HdRumble::State::On) SDL_SendGamepadEffect(pad.pGamepad, &silence, sizeof(silence));
+        else SDL_RumbleGamepad(pad.pGamepad, 0, 0, 0);
+        SDL_CloseGamepad(pad.pGamepad);   // (it waits for what is on its way to the pad)
+        pad.pGamepad = nullptr;
+    }
+}
+
+void Gamepads::Stop() {
+    constexpr int64_t kMostNs = 200000000;
+    const uint32_t thread = m_PollThread.load(std::memory_order_seq_cst);
+    m_IsStopping.store(true, std::memory_order_seq_cst);
+    if (thread == 0) return;
+    if (thread == CurrentThreadId()) ClosePads();
+    else m_HasStopped.Wait(kMostNs);
 }
 
 void Gamepads::Pump() {
@@ -138,11 +160,13 @@ void Gamepads::CopyFirstName(char* pOut, size_t capacity) const {
 
 void Gamepads::SetMotors(float heavy, float light) {
     const auto toStrength = [](float value) { return static_cast<int32_t>((value < 0 ? 0 : value > 1 ? 1 : value) * 65535); };
+    m_Vibrations.fetch_add(1, std::memory_order_relaxed);
     m_Heavy.store(toStrength(heavy), std::memory_order_seq_cst);
     m_Light.store(toStrength(light), std::memory_order_seq_cst);
 }
 
 void Gamepads::SetVibration(Side side, const Vibration& vibration) {
+    m_Vibrations.fetch_add(1, std::memory_order_relaxed);
     const ScopedWriteLock lock(m_VibrationLock);
     m_Vibration[static_cast<int>(side)] = vibration;
 }
@@ -179,6 +203,15 @@ void Gamepads::Scan(int64_t nowNs) {
         if (!isOpen && pFree) OpenPad(*pFree, pIds[i], nowNs);
     }
     SDL_free(pIds);
+}
+
+/// Not behind another window, under the panel, or once the game has stopped: its last strength would go on for good
+bool Gamepads::MayRumble(int64_t nowNs) {
+    constexpr int64_t kSilentNs = 300000000;
+    const uint32_t vibrations = m_Vibrations.load(std::memory_order_relaxed);
+    if (vibrations != m_HeardVibrations) m_HeardVibrations = vibrations, m_HeardNs = nowNs;
+    const Window& window = GetWindow();
+    return nowNs - m_HeardNs < kSilentNs && !window.IsPanelOpen() && (window.IsFocused() || GetSettings().Get(GetMediaSettings().padsInBackground));
 }
 
 RumbleRequest Gamepads::GetRumbleRequest() const {
@@ -222,12 +255,18 @@ void Gamepads::PollRumble(Pad& pad, const RumbleRequest& request, int64_t nowNs)
 }
 
 void Gamepads::Poll(int64_t nowNs) {
+    if (m_PollThread.load(std::memory_order_relaxed) == 0) m_PollThread.store(CurrentThreadId(), std::memory_order_seq_cst);
+    if (m_IsStopping.load(std::memory_order_seq_cst)) {
+        ClosePads();
+        m_HasStopped.Set();
+        return;
+    }
     SDL_UpdateGamepads();
     if (nowNs >= m_NextScanNs) {
         m_NextScanNs = nowNs + kScanNs;
         Scan(nowNs);
     }
-    const RumbleRequest rumble = GetRumbleRequest();
+    const RumbleRequest rumble = MayRumble(nowNs) ? GetRumbleRequest() : RumbleRequest{};
     uint64_t buttons = 0;
     StickState sticks{};
     int count = 0;
@@ -254,6 +293,7 @@ void Gamepads::Poll(int64_t nowNs) {
         PollRumble(pad, rumble, nowNs);
     }
     PollMotion(nowNs);
+    if (!GetWindow().IsPanelOpen()) m_Presses.fetch_or(buttons & ~m_Buttons, std::memory_order_relaxed);   // (the panel's are not the game's)
     const ScopedWriteLock lock(m_StateLock);
     m_Buttons = buttons;
     m_Sticks = sticks;

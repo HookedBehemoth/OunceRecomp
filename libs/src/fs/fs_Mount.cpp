@@ -258,7 +258,7 @@ u32 MountUserFolder(const char* pName, const char* pSubfolder, bool isPlayers) {
         }
         host::Fatal("fs: %s", places[0]->GetProblem().c_str());
     }, true);
-    host::SetBeforeExit(WaitForSave);
+    host::SetBeforeExit(host::ExitStep::Files, WaitForSave);
     return Mount(pName, folder.text, std::move(pJournal));
 }
 

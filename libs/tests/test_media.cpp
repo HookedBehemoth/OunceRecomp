@@ -2,13 +2,16 @@
 // encoding against rows of the community's documented tables (dekuNukem's rumble_data_table.md, Switchbrew's HID "Rumble
 // data"), the motors, which axis steers, the setting each key names, a pad polled from its opening to its end, and the sound's whole sample frames.
 #include <SDL3/SDL.h>
+#include <unistd.h>
 
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "host/media/host_Gamepads.h"
@@ -25,7 +28,7 @@ using namespace host::media;
 struct SDL_Gamepad {
     SDL_JoystickID id = 0;
     SDL_GamepadType type = SDL_GAMEPAD_TYPE_STANDARD;
-    bool isConnected = true;
+    bool isConnected = true, isOpen = false;
     uint32_t buttons = 0;
     Sint16 axes[SDL_GAMEPAD_AXIS_COUNT] = {};
     bool hasSensors = false, areSensorsOn = false;
@@ -85,9 +88,10 @@ SDL_JoystickID* SDL_GetGamepads(int* count) {
 void SDL_free(void* p) { std::free(p); }
 SDL_Gamepad* SDL_OpenGamepad(SDL_JoystickID id) {
     g_Pads[id].id = id;
+    g_Pads[id].isOpen = true;
     return &g_Pads[id];
 }
-void SDL_CloseGamepad(SDL_Gamepad*) {}
+void SDL_CloseGamepad(SDL_Gamepad* pad) { pad->isOpen = false; }
 bool SDL_GamepadConnected(SDL_Gamepad* pad) { return pad->isConnected; }
 SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad* pad) { return pad->id; }
 const char* SDL_GetGamepadName(SDL_Gamepad* pad) { return pad->id == 1 ? "first" : "other"; }
@@ -142,7 +146,7 @@ namespace {
 
 // ---- the settings the pads read ----
 
-enum Row { Headless, NoPads, Rumble, Hd, Zone, InvertX, InvertY, Motion, PercentX, PercentY, MotionX, MotionY, Drift, LogMotion, Rows };
+enum Row { Headless, NoPads, Rumble, Hd, Zone, InvertX, InvertY, Motion, PercentX, PercentY, MotionX, MotionY, Drift, LogMotion, Background, Rows };
 constexpr SettingInfo Switch(const char* pKey, double value) {
     return {pKey, SettingType::Bool, SettingScope::User, value, 0, 1, nullptr, nullptr, ""};
 }
@@ -152,7 +156,7 @@ constexpr SettingInfo Number(const char* pKey, double value, double low, double 
 constexpr SettingInfo kInfos[Rows] = {
     Switch("headless", 0), Switch("no_pads", 0), Number("rumble", 100, 0, 150), Switch("hd", 1), Number("zone", 1, 0, 5),
     Switch("ix", 0), Switch("iy", 0), Switch("motion", 1), Number("px", 100, 10, 400), Number("py", 100, 10, 400),
-    Switch("mx", 0), Switch("my", 0), Number("drift", 1, 0, 2), Switch("log", 0),
+    Switch("mx", 0), Switch("my", 0), Number("drift", 1, 0, 2), Switch("log", 0), Switch("background", 1),
 };
 SettingValue g_Values[Rows];
 
@@ -161,6 +165,7 @@ void SetUpSettings() {
     MediaSettings keys{};
     keys.headless = {Headless};
     keys.noPads = {NoPads};
+    keys.padsInBackground = {Background};
     keys.rumblePercent = {Rumble};
     keys.hdRumble = {Hd};
     keys.stickDeadZone = {Zone};
@@ -184,10 +189,10 @@ void TestKeys() {
 #undef KEY_
     };
     const auto is = [](const auto& key, const char* pName) { return key.index >= 0 && std::strcmp(kKeys[key.index], pName) == 0; };
-    const auto& [headless, fullscreen, windowSize, displayHz, noPads, rumblePercent, hdRumble, stickDeadZone, stickInvertX, stickInvertY, motion,
+    const auto& [headless, fullscreen, windowSize, displayHz, noPads, padsInBackground, rumblePercent, hdRumble, stickDeadZone, stickInvertX, stickInvertY, motion,
                  motionPercentX, motionPercentY, motionInvertX, motionInvertY, motionDeadZone, logMotion] = ounce::kMediaSettings;
     NN_TEST_CHECK(is(headless, "headless") && is(fullscreen, "fullscreen") && is(windowSize, "window_size") && is(displayHz, "display_hz"));
-    NN_TEST_CHECK(is(noPads, "no_sdl") && is(rumblePercent, "rumble") && is(hdRumble, "hd_rumble") && is(stickDeadZone, "stick_dead_zone"));
+    NN_TEST_CHECK(is(noPads, "no_sdl") && is(padsInBackground, "pads_in_background") && is(rumblePercent, "rumble") && is(hdRumble, "hd_rumble") && is(stickDeadZone, "stick_dead_zone"));
     NN_TEST_CHECK(is(stickInvertX, "stick_invert_x") && is(stickInvertY, "stick_invert_y") && is(motion, "motion"));
     NN_TEST_CHECK(is(motionPercentX, "motion_sensitivity_x") && is(motionPercentY, "motion_sensitivity_y"));
     NN_TEST_CHECK(is(motionInvertX, "motion_invert_x") && is(motionInvertY, "motion_invert_y"));
@@ -413,6 +418,11 @@ void TestSticks() {
 
 constexpr int64_t kPollNs = 4000000, kSecond = 1000000000;
 int64_t g_Now = kSecond;
+bool g_IsGameSending = true;   ///< its vibration thread's silence and strengths, without a pause
+struct {
+    Vibration left = kNoVibration;
+    float heavy = 0, light = 0;
+} g_Vibration;
 
 struct Input {
     int count;
@@ -421,10 +431,47 @@ struct Input {
 };
 /// Polls for that long, then reads as the game does
 Input Run(Gamepads& pads, int64_t ns) {
-    for (const int64_t end = g_Now + ns; g_Now < end; g_Now += kPollNs) pads.Poll(g_Now);
+    for (const int64_t end = g_Now + ns; g_Now < end; g_Now += kPollNs) {
+        if (g_IsGameSending) {
+            pads.SetVibration(Gamepads::Side::Left, g_Vibration.left);
+            pads.SetMotors(g_Vibration.heavy, g_Vibration.light);
+        }
+        pads.Poll(g_Now);
+    }
     Input input{};
     input.count = pads.Read(&input.buttons, &input.sticks);
     return input;
+}
+
+void TestStop() {
+    for (const bool isPollThread : {true, false}) {
+        static Gamepads s_Two[2];
+        Gamepads& pads = s_Two[isPollThread ? 0 : 1];
+        g_Values[Headless].number = 1;   // (Read starts no thread: this test polls)
+        uint64_t none = 0;
+        StickState rest{};
+        pads.Read(&none, &rest);
+        g_Values[Headless].number = 0;
+        SDL_Gamepad& pad = g_Pads[4];
+        pad = {};
+        g_Vibration = {{0.5f, 120, 0.3f, 280}, 1.0f, 0.5f};
+        g_Now += 2 * kSecond;
+        std::atomic<bool> isPolled{false};
+        std::thread polling([&] {
+            Run(pads, kPollNs);
+            isPolled = true;
+            if (isPollThread) return pads.Stop();
+            for (int i = 0; i < 500 && pad.isOpen; ++i) Run(pads, kPollNs), usleep(1000);
+        });
+        while (!isPolled) usleep(100);
+        if (!isPollThread) pads.Stop();
+        else polling.join();
+        NN_TEST_CHECK(!pad.isOpen && pad.rumbles.size() == 2 && pad.rumbles[0].heavy == 65535 && pad.rumbles[1].heavy == 0);
+        if (polling.joinable()) polling.join();
+        NN_TEST_CHECK(pad.rumbles.size() == 2);
+        g_Vibration = {};
+        g_Pads.erase(4);
+    }
 }
 
 void TestPads() {
@@ -468,29 +515,52 @@ void TestPads() {
 
     // The vibration: HD rumble to the Switch pad, about every 40 ms while it goes on; the motors to the other, twice a second
     NN_TEST_CHECK(pro.effects.empty() && pro.rumbles.empty() && xbox.rumbles.empty());
-    s_Pads.SetVibration(Gamepads::Side::Left, {0.5f, 120, 0.3f, 280});
-    s_Pads.SetMotors(1.0f, 0.5f);
+    g_Vibration = {{0.5f, 120, 0.3f, 280}, 1.0f, 0.5f};
     Run(s_Pads, kSecond);
     NN_TEST_CHECK(pro.effects.size() >= 1000 / 41 && pro.effects.size() <= 1 + 1000 / 32 && pro.rumbles.empty());
     const RumbleReport expected = RumbleReport::Make(SwitchPad::Pro, Encode(ToFelt({0.5f, 120, 0.3f, 280}), 100), {});
     NN_TEST_CHECK(pro.effects[0].size() == sizeof(expected) && std::memcmp(pro.effects[0].data(), &expected, sizeof(expected)) == 0);
     NN_TEST_CHECK(xbox.effects.empty() && xbox.rumbles.size() == 2 && xbox.rumbles[0].heavy == 65535 && xbox.rumbles[0].light == 32767);
-    s_Pads.SetVibration(Gamepads::Side::Left, kNoVibration);
-    s_Pads.SetMotors(0, 0);
+    g_Vibration = {kNoVibration, 0, 0};
     const size_t before = pro.effects.size();
     Run(s_Pads, kSecond);
     NN_TEST_CHECK(pro.effects.size() == before + 1 && xbox.rumbles.size() == 3 && xbox.rumbles[2].heavy == 0 && xbox.rumbles[2].ms == 0);
 
+    // It ends behind another window, and when the game has stopped sending; and goes on after
+    const auto isSounding = [&] { return xbox.rumbles.back().heavy != 0; };
+    g_Vibration = {{0.5f, 120, 0.3f, 280}, 1.0f, 0.5f};
+    Run(s_Pads, kPollNs);
+    NN_TEST_CHECK(isSounding());
+    g_Values[Background].number = 0;
+    Run(s_Pads, kPollNs);
+    NN_TEST_CHECK(!isSounding());
+    g_Values[Background].number = 1;
+    Run(s_Pads, kPollNs);
+    NN_TEST_CHECK(isSounding());
+    g_IsGameSending = false;
+    Run(s_Pads, 280000000);
+    NN_TEST_CHECK(isSounding());
+    Run(s_Pads, 40000000);
+    const RumbleReport silence;
+    NN_TEST_CHECK(!isSounding() && std::memcmp(pro.effects.back().data(), &silence, sizeof(silence)) == 0);
+    const size_t stopped = xbox.rumbles.size();
+    Run(s_Pads, 2 * kSecond);
+    NN_TEST_CHECK(xbox.rumbles.size() == stopped);
+    g_IsGameSending = true;
+    Run(s_Pads, kPollNs);
+    NN_TEST_CHECK(isSounding());
+    g_Vibration = {};
+    Run(s_Pads, kSecond);
+    pro.effects.resize(before + 1), xbox.rumbles.resize(3);
+
     // The strength the player set: half of it to both kinds, from a pad's next poll
     g_Values[Rumble].number = 50;
-    s_Pads.SetVibration(Gamepads::Side::Left, {0.5f, 120, 0.3f, 280});
-    s_Pads.SetMotors(1.0f, 0.5f);
+    g_Vibration = {{0.5f, 120, 0.3f, 280}, 1.0f, 0.5f};
     Run(s_Pads, kPollNs);
     const RumbleReport half = RumbleReport::Make(SwitchPad::Pro, Encode(ToFelt({0.5f, 120, 0.3f, 280}), 50), {});
     NN_TEST_CHECK(!(half == expected) && pro.effects.size() == before + 2 && std::memcmp(pro.effects.back().data(), &half, sizeof(half)) == 0);
     NN_TEST_CHECK(xbox.rumbles.size() == 4 && xbox.rumbles[3].heavy == 32767 && xbox.rumbles[3].light == 16383);
-    s_Pads.SetVibration(Gamepads::Side::Left, kNoVibration);
-    s_Pads.SetMotors(0, 0);
+    g_Vibration = {kNoVibration, 0, 0};
     Run(s_Pads, kSecond);
     g_Values[Rumble].number = 100;
 
@@ -499,8 +569,7 @@ void TestPads() {
     joyCon.type = SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT;
     joyCon.takesEffects = false;
     Run(s_Pads, kSecond + kPollNs);
-    s_Pads.SetVibration(Gamepads::Side::Left, {0.5f, 120, 0.3f, 280});
-    s_Pads.SetMotors(1.0f, 0);
+    g_Vibration = {{0.5f, 120, 0.3f, 280}, 1.0f, 0};
     Run(s_Pads, kPollNs);
     NN_TEST_CHECK(joyCon.effects.size() == 1 && joyCon.rumbles.size() == 1 && joyCon.rumbles[0].heavy == 65535);
     // (a single Joy-Con plays both sides merged: the left's effect on a right one)
@@ -523,6 +592,24 @@ void TestPads() {
     g_Values[Motion].number = 0;
     Run(s_Pads, kPollNs);
     NN_TEST_CHECK(!pro.areSensorsOn && s_Pads.ReadMotion(samples) == 0);
+
+    // A tap between two reads is told once, a button that is held too
+    pro.buttons = xbox.buttons = 0;
+    Run(s_Pads, kPollNs);
+    s_Pads.TakePresses();
+    pro.buttons = 1u << SDL_GAMEPAD_BUTTON_EAST;
+    Run(s_Pads, 3 * kPollNs);
+    pro.buttons = 0;
+    input = Run(s_Pads, kPollNs);
+    NN_TEST_CHECK((input.buttons & ToBit(PadInput::East)) == 0 && s_Pads.TakePresses() == ToBit(PadInput::East) && s_Pads.TakePresses() == 0);
+    xbox.buttons = 1u << SDL_GAMEPAD_BUTTON_WEST;
+    Run(s_Pads, kPollNs);
+    NN_TEST_CHECK(s_Pads.TakePresses() == ToBit(PadInput::West));
+    Run(s_Pads, 4 * kPollNs);
+    NN_TEST_CHECK(s_Pads.TakePresses() == 0);
+
+    // The end of the program: silence to each, and closed. By the thread that polls, and by another
+    TestStop();
 
     // Unplugged
     pro.isConnected = xbox.isConnected = joyCon.isConnected = false;

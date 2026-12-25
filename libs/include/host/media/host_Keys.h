@@ -10,6 +10,8 @@ enum class Key : uint8_t {
     MouseLeft = 0x01,
     MouseRight = 0x02,
     MouseMiddle = 0x04,
+    Mouse4 = 0x05,   ///< at the side
+    Mouse5 = 0x06,
     Backspace = 0x08,
     Tab = 0x09,
     Return = 0x0d,

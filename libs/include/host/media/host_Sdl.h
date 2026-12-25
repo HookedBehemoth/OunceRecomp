@@ -16,6 +16,7 @@ struct MediaSettings {
     SettingKey<int64_t> displayHz;        ///< without a window: its refresh rate
 
     SettingKey<bool> noPads;
+    SettingKey<bool> padsInBackground;   ///< they count, and rumble, while another window is in front
     SettingKey<int64_t> rumblePercent;
     SettingKey<bool> hdRumble;
     SettingKey<int64_t> stickDeadZone;   ///< 0 to 5 (CutStickAxis)

@@ -12,6 +12,7 @@ inline constexpr host::media::MediaSettings kMediaSettings{
     .windowSize = setting::WINDOW_SIZE,
     .displayHz = setting::DISPLAY_HZ,
     .noPads = setting::NO_SDL,
+    .padsInBackground = setting::PADS_IN_BACKGROUND,
     .rumblePercent = setting::RUMBLE,
     .hdRumble = setting::HD_RUMBLE,
     .stickDeadZone = setting::STICK_DEAD_ZONE,
