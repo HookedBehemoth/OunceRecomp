@@ -59,6 +59,7 @@
 #include "vk_shader_parts.h"
 #include "vk_work.h"
 #include "vk_cache_file.h"
+#include "vk_address_map.h"
 
 #ifndef OUNCE_RENDERER_SHADER_STAMP
 #define OUNCE_RENDERER_SHADER_STAMP 0ull
@@ -124,7 +125,7 @@ bool read_package(const nn::gfx::ShaderStageCode& sd, uint8_t ctl[kControlSize],
     std::memcpy(ctl, sd.pControl, kControlSize);
     if (!control_end(ctl, &end)) return false;
     area.resize(end);
-    return nvn_gpu_read(sd.codeAddress, area.data(), end) != 0;
+    return vk::ReadMemory(sd.codeAddress, area.data(), end);
 }
 /// The stage's key, NVN stage and header (what a draw's key needs), without lowering it
 bool scan_code(const nn::gfx::ShaderStageCode& sd, Code& c) {

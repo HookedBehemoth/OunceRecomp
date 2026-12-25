@@ -140,7 +140,7 @@ static void ss_done_part(int t, uint32_t bit) {
 enum { kSsMaxRanges = 16384, kSsChunk = 2u << 20, kSsPage = 0x1000 };
 static uint64_t s_ss_ranges[kSsMaxRanges][3];
 static int s_ss_nranges;
-static uint64_t s_ss_gpu[65536][3];
+static nvn_address_range s_ss_gpu[65536];
 static size_t s_ss_ngpu;
 static uint8_t s_ss_buf[kSsChunk];
 static uint64_t s_ss_pm[kSsChunk / kSsPage];
@@ -418,7 +418,7 @@ static void ss_take(int t) {
     s_ss_ngpu = nvn_gpu_maps_list(s_ss_gpu, sizeof s_ss_gpu / sizeof s_ss_gpu[0]);
     if (s_ss_ngpu > sizeof s_ss_gpu / sizeof s_ss_gpu[0]) s_ss_ngpu = sizeof s_ss_gpu / sizeof s_ss_gpu[0];
     for (size_t i = 0; i < s_ss_ngpu && s_ss_nranges < kSsMaxRanges; i++) {
-        const uint64_t a = s_ss_gpu[i][1], n = s_ss_gpu[i][2];
+        const uint64_t a = s_ss_gpu[i].cpu, n = s_ss_gpu[i].size;
         int in = 0;
         for (int r = 0; r < nguest && !in; r++) in = a >= s_ss_ranges[r][0] && a + n <= s_ss_ranges[r][0] + s_ss_ranges[r][1];
         if (!in && a && n) s_ss_ranges[s_ss_nranges][0] = a, s_ss_ranges[s_ss_nranges][1] = n, s_ss_ranges[s_ss_nranges][2] = 5, s_ss_nranges++;
@@ -438,7 +438,7 @@ static void ss_take(int t) {
         snprintf(p, sizeof p, "%s/gpu_maps.txt", s_ss_dir);
         f = fopen(p, "w");
         for (size_t i = 0; f && i < s_ss_ngpu; i++)
-            fprintf(f, "%llx %llx %llx\n", (unsigned long long)s_ss_gpu[i][0], (unsigned long long)s_ss_gpu[i][1], (unsigned long long)s_ss_gpu[i][2]);
+            fprintf(f, "%llx %llx %llx\n", (unsigned long long)s_ss_gpu[i].gpu, (unsigned long long)s_ss_gpu[i].cpu, (unsigned long long)s_ss_gpu[i].size);
         if (f) fclose(f);
     }
     const int cp = !code_ptrs_written;   /* (the run's first snapshot: the base the others store their differences to) */

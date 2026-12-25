@@ -609,6 +609,17 @@ foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 
   endforeach
 endforeach
 
+# (a source of the renderer's that needs neither Vulkan nor a game)
+test('test_address_map',
+  executable('libs_test_address_map', ['tests/test_address_map.cpp', 'src/vk/vk_address_map.cpp'],
+    cpp_args: host_cpp_args,
+    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    dependencies: host_dep,
+    include_directories: [include_directories('tests', 'include'), renderer_api_inc],
+    implicit_include_directories: false,
+    build_by_default: false),
+  suite: 'libs')
+
 # (guest on a small image of the test's own, with functions of the test's in place of lifted ones; setjmp's owners without
 # optimisation too: what a jump lands in must hold for any code of the compiler's)
 foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}

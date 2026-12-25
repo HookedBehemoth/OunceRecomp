@@ -1,0 +1,109 @@
+// The GPU addresses of the game's memory (libs/src/vk/vk_address_map.cpp) against a plain list of ranges.
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <vector>
+
+#include "test_harness.h"
+#include "vk/vk_address_map.h"
+
+extern "C" void hos_fatal(struct GuestContext*, const char* fmt, ...) {
+    std::va_list args;
+    va_start(args, fmt);
+    std::vfprintf(stderr, fmt, args);
+    va_end(args);
+    std::abort();
+}
+
+namespace {
+
+/// Reads and writes that go through a range's memory, across its end, and after another memory took its place
+void TestMemory() {
+    static uint8_t s_Storage[0x20000], s_Mapping[0x20000];
+    const uint64_t gpu = vk::ReserveAddresses(reinterpret_cast<uint64_t>(s_Storage), sizeof(s_Storage));
+    const uint32_t value = 0x12345678;
+    uint32_t read = 0;
+    NN_TEST_CHECK(vk::WriteMemory(gpu + 0x100, &value, 4) && std::memcmp(s_Storage + 0x100, &value, 4) == 0);
+    NN_TEST_CHECK(vk::ReadMemory(gpu + 0x100, &read, 4) && read == value);
+    NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == s_Storage + 5);
+    NN_TEST_CHECK(vk::GetContiguousSize(gpu + 0x1fff0, 0x100) == 0x10);
+    // (the next pool's addresses follow without a gap: a copy goes on in it)
+    static uint8_t s_Next[0x10000];
+    const uint64_t next = vk::ReserveAddresses(reinterpret_cast<uint64_t>(s_Next), sizeof(s_Next));
+    NN_TEST_CHECK(next == gpu + sizeof(s_Storage));
+    uint8_t across[8];
+    s_Storage[0x1ffff] = 7, s_Next[0] = 9;
+    NN_TEST_CHECK(vk::ReadMemory(next - 4, across, 8) && across[3] == 7 && across[4] == 9);
+
+    NN_TEST_CHECK(vk::ListMappedRanges({}) == 0);
+    vk::RetargetAddresses(gpu, reinterpret_cast<uint64_t>(s_Mapping));
+    NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == s_Mapping + 5);
+    NN_TEST_CHECK(vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == gpu + 9);
+    NN_TEST_CHECK(vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Storage) + 9) == 0);
+    vk::AddressRange mapped[2];
+    NN_TEST_CHECK(vk::ListMappedRanges(mapped) == 1 && mapped[0].gpu == gpu && mapped[0].size == sizeof(s_Mapping));
+
+    vk::ReleaseAddresses(gpu);
+    NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && !vk::ReadMemory(gpu, &read, 4));
+    NN_TEST_CHECK(!vk::ReadMemory(next + sizeof(s_Next) - 2, &read, 4));   // (past the last pool)
+    vk::ReleaseAddresses(next);
+    NN_TEST_CHECK(vk::ListAddressRanges({}) == 0);
+}
+
+void TestVirtual() {
+    const uint64_t first = vk::ReserveVirtualAddresses(0x10000000);
+    NN_TEST_CHECK(first == vk::kVirtualBase && vk::ReserveVirtualAddresses(1) == first + 0x10000000 + vk::kVirtualTail);
+    NN_TEST_CHECK(vk::GetCpuPointer(first) == nullptr);
+}
+
+/// Pools made, moved to a mapping and ended in any order: every look-up as a walk of the list gives it
+void TestAgainstList() {
+    std::mt19937_64 random{5};
+    std::vector<vk::AddressRange> list;
+    uint64_t cpu = 0x100000;
+    for (int step = 0; step < 20000; ++step) {
+        const uint64_t what = random() % 8;
+        if (what < 3 || list.empty()) {
+            const uint64_t size = 1 + random() % 0x30000;
+            const uint64_t gpu = vk::ReserveAddresses(cpu, size);
+            NN_TEST_CHECK(gpu % 0x10000 == 0);
+            for (const vk::AddressRange& r : list) NN_TEST_CHECK(gpu + size <= r.gpu || r.gpu + r.size <= gpu);
+            list.push_back({gpu, cpu, size, false});
+            cpu += size + random() % 0x1000;
+        } else if (what < 5) {
+            const size_t i = random() % list.size();
+            vk::ReleaseAddresses(list[i].gpu);
+            list.erase(list.begin() + static_cast<ptrdiff_t>(i));
+        } else if (what == 5) {
+            vk::AddressRange& r = list[random() % list.size()];
+            vk::RetargetAddresses(r.gpu, cpu);
+            r.cpu = cpu, r.isMapped = true;
+            cpu += r.size;
+        }
+        if (list.empty()) continue;
+        const vk::AddressRange& r = list[random() % list.size()];
+        const uint64_t at = random() % (r.size + 0x20);
+        uint8_t* expected = nullptr;
+        uint64_t gpu = 0;
+        for (const vk::AddressRange& o : list) {
+            if (r.gpu + at >= o.gpu && r.gpu + at < o.gpu + o.size) expected = reinterpret_cast<uint8_t*>(o.cpu + (r.gpu + at - o.gpu));
+            if (r.cpu + at >= o.cpu && r.cpu + at < o.cpu + o.size) gpu = o.gpu + (r.cpu + at - o.cpu);
+        }
+        NN_TEST_CHECK(vk::GetCpuPointer(r.gpu + at) == expected);
+        NN_TEST_CHECK(vk::GetGpuAddress(r.cpu + at) == gpu);
+    }
+    NN_TEST_CHECK(vk::ListAddressRanges({}) == list.size());
+    for (const vk::AddressRange& r : list) vk::ReleaseAddresses(r.gpu);
+}
+
+}  // namespace
+
+int main() {
+    TestMemory();
+    TestVirtual();
+    TestAgainstList();
+    return nn::test::g_Failures == 0 ? 0 : 1;
+}

@@ -47,7 +47,7 @@ On the calling thread, synchronously, at the call:
 
    A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../libs/include/vk/nvn_pool_role.h)),
    which a fork shares with the parent and the GPU: what one side wrote there, the other would read, and the game would
-   see. The child makes it its own (`hos_gpu_mapped_ranges`, the runtime's list of them): each mapping is moved aside
+   see. The child makes it its own (`vk::ListMappedRanges`): each mapping is moved aside
    (`mremap`) and its place is private memory that no one may touch, until a page is first touched (by either side, in
    its own process). Then the handler puts the page's bytes in and makes the page read-only, as the guest's pages are. The
    bytes are those the game's body was given when it filled the page first, kept for the port in memory the two share, so

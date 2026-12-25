@@ -43,6 +43,7 @@
 #include "vk_pool.h"
 #include "vk_query.h"
 #include "vk_readback.h"
+#include "vk_address_map.h"
 
 namespace hsd {
 void draw_table_set(uint32_t index, uint64_t value);   // (vk_draw.cpp)
@@ -655,7 +656,7 @@ bool memory_init() {
     static std::mutex once;
     std::lock_guard lk(once);
     if (state.load(std::memory_order_relaxed) >= 0) return state.load(std::memory_order_relaxed) != 0;
-    guest_bytes = std::min<uint64_t>(nvn_gpu_address_limit(), kGuestLimit);
+    guest_bytes = std::min<uint64_t>(vk::kAddressLimit, kGuestLimit);
     if (!guest_bytes) fatal_mem("the host's nvn_address_limit is 0");
 
     VkMemoryRequirements req{};

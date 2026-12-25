@@ -114,7 +114,6 @@ void hos_host_start(void);
 void hos_stats_start(void);   /* (stats_after: a thread that logs what the game is doing at that time) */
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */
 
-int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap);   /* {cpu, size} of the pools mapped from Vulkan (nvn_native.c) */
 /* ---- for host-side devices: guest events (nn_os_sync.c) */
 void hos_event_signal(uint64_t guest_event);
 

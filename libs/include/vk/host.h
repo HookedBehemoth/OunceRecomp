@@ -1,6 +1,6 @@
 /* What the renderer calls in the game executable besides os.h's functions: the host's functions, declared here and
-   defined in runtime/ and libs/, and rx_nvn.h's services of the API layer (nvn_gpu_read, nvn_gpu_write,
-   nvn_gpu_address_limit, nvn_fmt_bpb, nvn_depth_minus_w) and settings.h's setting_*. The renderer is linked statically
+   defined in runtime/ and libs/, and rx_nvn.h's services of the API layer (nvn_fmt_bpb,
+   nvn_depth_minus_w) and settings.h's setting_*. The renderer is linked statically
    into the executable, so these are plain calls. */
 #ifndef OUNCE_RENDERER_HOST_H
 #define OUNCE_RENDERER_HOST_H

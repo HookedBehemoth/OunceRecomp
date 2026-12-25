@@ -9,6 +9,7 @@
 #include "vk_compute.h"
 #include "vk_internal.h"
 #include "vk_shader.h"
+#include "vk_address_map.h"
 
 extern "C" int hos_mapped_range(const void* p, size_t n);   // (runtime/hos.h)
 
@@ -27,8 +28,8 @@ void dump_stage(const nn::gfx::ShaderStageCode& st) {
     std::snprintf(path, sizeof path, "%s/%010llx.code", dir, (unsigned long long)st.codeAddress);
     if (os_path_kind(path) != OS_PATH_NONE) return;
     os_mkdir(dir);
-    const uint64_t n = nvn_gpu_contiguous(st.codeAddress, 0x10000);
-    const uint8_t* const code = n ? nvn_gpu_host(st.codeAddress) : nullptr;
+    const uint64_t n = vk::GetContiguousSize(st.codeAddress, 0x10000);
+    const uint8_t* const code = n ? vk::GetCpuPointer(st.codeAddress) : nullptr;
     if (FILE* f = std::fopen(path, "wb")) {
         if (code) std::fwrite(code, 1, (size_t)n, f);
         std::fclose(f);

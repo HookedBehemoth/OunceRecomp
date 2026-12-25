@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "os.h"
+#include "vk_address_map.h"
 
 namespace hsd {
 namespace {
@@ -30,7 +31,7 @@ void drain_locked() {
             Pending& p = queue[qi].front();
             for (const ReadbackItem& it : p.items) {
                 if (it.mem != last) mem_invalidate(it.mem), last = it.mem;
-                nvn_gpu_write(it.guest, it.src, it.size);
+                vk::WriteMemory(it.guest, it.src, it.size);
                 st_bytes += it.size;
             }
             st_items += (int64_t)p.items.size(), st_subs += !p.items.empty();

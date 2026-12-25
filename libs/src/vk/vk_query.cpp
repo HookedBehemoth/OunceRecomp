@@ -14,6 +14,7 @@
 #include "vk_draw.h"
 #include "vk_pool.h"
 #include "vk_query.h"
+#include "vk_address_map.h"
 #include <shaders/report_resolve_spv.h>
 
 namespace hsd {
@@ -188,7 +189,7 @@ void log_note(uint64_t addr, uint32_t kind) {
     std::vector<uint64_t> pools;
     for (const Seen& s : v) {
         uint64_t w[3]{};
-        nvn_gpu_read(s.addr, w, s.kind >= 100 ? 24 : 16);
+        vk::ReadMemory(s.addr, w, s.kind >= 100 ? 24 : 16);
         if (s.kind == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
             samples.push_back(w[0]);
             if (k < 360) k += std::snprintf(first + k, sizeof first - k, " %llu", (unsigned long long)w[0]);
@@ -355,7 +356,7 @@ void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
     static const bool check = dbg(SET_DBG_CONDCHECK);
     if (check) {
         uint64_t a[3]{};
-        nvn_gpu_read(addr, a, 24);
+        vk::ReadMemory(addr, a, 24);
         if (a[2]) count(Q_COND_Y);
         if (a[0] >> 32) count(Q_COND_HI);
     }
