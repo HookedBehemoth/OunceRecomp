@@ -100,10 +100,7 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
             (poolFlags & ~PoolFlagsOfMgr) | (static_cast<MemoryPoolCreateFlag>(static_cast<u32>(flags) >> PoolFlagsShift) & PoolFlagsOfMgr);
         const u32 made = pGroup->CreateBlock(block, poolSize, poolAlignment, size, alignment, poolMinimum, request, pName,
                                              createFlags);
-        using engine::res::HeapHeader;
-        if NN_UTIL_HAS_ANY(static_cast<const HeapHeader*>(pGroup->GetHeap())->flags, engine::res::HeapFlag::Locked) {
-            nn::os::UnlockMutex(pGroup->GetMutex());
-        }
+        pGroup->UnlockIfEnabled();
         return (made & 1) != 0;
     }
     // (the pool object right after the block's memory, in the same allocation)
@@ -139,7 +136,7 @@ void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size,
 
 // gpu_pool_heap_finalize
 void MemoryPoolHeap::Finalize() {
-    auto* pHeap = static_cast<sead::Heap*>(m_pGroup->GetHeap());
+    sead::Heap* pHeap = m_pGroup->GetHeap();
     if (static_cast<s32>(m_Blocks.count) > 0) {
         for (GPUMemBlockBase* pBlock : m_Blocks) pBlock->Reset();
         m_Blocks.clear();
@@ -151,9 +148,132 @@ void MemoryPoolHeap::Finalize() {
     m_pStorage = nullptr;
 }
 
+s32 MemoryPoolHeapMgr::FindGroup(const sead::Heap* pHeap) const {
+    s32 first = 0;
+    s32 end = groups.size();
+    while (first < end) {
+        const s32 middle = (first + end) / 2;
+        const sead::Heap* const pFound = groups[middle]->GetHeap();
+        if (pFound == pHeap) return middle;
+        if (pFound < pHeap) {
+            first = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    return -1;
+}
+
+void MemoryPoolHeapMgr::EraseGroup(s32 index) {
+    const s32 after = groups.mPtrNum - (index + 1);
+    if (after > 0) std::memmove(&groups.mPtrs[index], &groups.mPtrs[index + 1], static_cast<usize>(after) * sizeof(*groups.mPtrs));
+    --groups.mPtrNum;
+}
+
+// gpu_pool_group_lock (it ends a log filter's text first, with a log flag that nothing sets)
+MemoryPoolHeapGroup* MemoryPoolHeapMgr::LockGroup(sead::Heap* pHeap) {
+    nn::os::LockMutex(&mutex);
+    const s32 index = FindGroup(pHeap);
+    MemoryPoolHeapGroup* pGroup = index >= 0 ? groups[index] : nullptr;
+    if (pGroup == nullptr) {
+        // (as the game, without a look at whether it got memory)
+        pGroup = static_cast<MemoryPoolHeapGroup*>(AllocHeapMemory(pHeap, sizeof(MemoryPoolHeapGroup), 8));
+        pGroup->Construct(pHeap);
+        if (groups.pushBack(pGroup)) {
+            // to its place: the others are in order
+            for (s32 i = groups.size() - 1; i > 0 && groups[i]->GetHeap() < groups[i - 1]->GetHeap(); --i) {
+                MemoryPoolHeapGroup* const pLater = groups[i - 1];
+                groups[i - 1] = groups[i];
+                groups[i] = pLater;
+            }
+        }
+        pGroup->SetListed(true);
+    }
+    pGroup->LockIfEnabled();
+    nn::os::UnlockMutex(&mutex);
+    return pGroup;
+}
+
+// gpu_pool_group_remove_empty
+bool MemoryPoolHeapMgr::RemoveEmptyGroup(sead::Heap* pHeap) {
+    nn::os::LockMutex(&mutex);
+    const s32 index = FindGroup(pHeap);
+    MemoryPoolHeapGroup* pGroup = index >= 0 ? groups[index] : nullptr;
+    bool isRemoved = false;
+    if (pGroup != nullptr) {
+        pGroup->LockIfEnabled();
+        if (pGroup->IsEmpty()) {
+            // (its mutex ends locked, as the game has it: who else asks for the group waits at the owner's)
+            EraseGroup(index);
+            pGroup->SetListed(false);
+            pGroup->Destruct();
+            pHeap->Free(pGroup);
+            isRemoved = true;
+        } else {
+            pGroup->UnlockIfEnabled();
+        }
+    }
+    nn::os::UnlockMutex(&mutex);
+    return isRemoved;
+}
+
+// f_834bd600
+void MemoryPoolHeapMgr::RemoveGroup(const MemoryPoolHeapGroup& group) {
+    nn::os::LockMutex(&mutex);
+    const s32 index = FindGroup(group.GetHeap());
+    if (index >= 0) EraseGroup(index);
+    nn::os::UnlockMutex(&mutex);
+}
+
+void MemoryPoolHeapGroup::Construct(sead::Heap* pHeap) {
+    std::memset(static_cast<void*>(this), 0, sizeof(*this));
+    sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(this), pHeap, sead::DisposerNullHeap::HoldingHeap);
+    m_pVirtuals = engine::pPoolHeapGroupVirtuals;
+    m_Flags = Flag::SharesPools;
+    m_Pools.init(NN_OFFSETOF(MemoryPoolHeap, m_GroupNode));
+    m_PoolsWithRoom.init(NN_OFFSETOF(MemoryPoolHeap, m_RoomNode));
+    nn::os::InitializeMutex(&m_Mutex, true, 0);
+}
+
+// gpu_pool_group_destruct
+void MemoryPoolHeapGroup::Destruct() {
+    m_pVirtuals = engine::pPoolHeapGroupVirtuals;
+    while (MemoryPoolHeap* pPool = m_Pools.popBack()) {
+        pPool->Finalize();
+        pPool->Destruct();
+    }
+    if (NN_UTIL_HAS_ANY(m_Flags, Flag::Listed)) s_pMemoryPoolHeapMgr->RemoveGroup(*this);
+    nn::os::FinalizeMutex(&m_Mutex);
+    DestroyDisposer(this);
+}
+
+// gpu_pool_group_block_free
+bool MemoryPoolHeapGroup::FreeBlock(GPUMemBlockBase& block) {
+    MemoryPoolHeap* pPool = block.GetMemoryPool() != nullptr ? block.GetMemoryPool()->GetHeap() : nullptr;
+    nn::os::MutexType* pLocked = LockIfEnabled();
+    bool isGroupEmpty = false;
+    if (pPool->FreeBlock(block)) {
+        m_Pools.erase(pPool);
+        if (pPool->m_RoomNode.isLinked()) m_PoolsWithRoom.erase(pPool);
+        pPool->Finalize();
+        pPool->Destruct();
+        m_pHeap->Free(pPool);
+        isGroupEmpty = m_Pools.empty();
+    } else if (NN_UTIL_HAS_ANY(pPool->m_Flags, MemoryPoolHeapFlag::HasRoom) && !pPool->m_RoomNode.isLinked()) {
+        m_PoolsWithRoom.pushBack(pPool);
+    }
+    if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+    return isGroupEmpty;
+}
+
+void MemoryPoolHeapGroup::UnlockIfEnabled() {
+    using engine::res::HeapHeader;
+    if (NN_UTIL_HAS_ANY(reinterpret_cast<const HeapHeader*>(m_pHeap)->flags, engine::res::HeapFlag::Locked)) nn::os::UnlockMutex(&m_Mutex);
+}
+
 nn::os::MutexType* MemoryPoolHeapGroup::LockIfEnabled() {
     using engine::res::HeapHeader;
-    if (!NN_UTIL_HAS_ANY(static_cast<const HeapHeader*>(m_pHeap)->flags, engine::res::HeapFlag::Locked)) return nullptr;
+    if (!NN_UTIL_HAS_ANY(reinterpret_cast<const HeapHeader*>(m_pHeap)->flags, engine::res::HeapFlag::Locked)) return nullptr;
     nn::os::LockMutex(&m_Mutex);
     return &m_Mutex;
 }
@@ -177,7 +297,7 @@ u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 p
     constexpr u32 kMinimumBlockShift = 6;
     const u32 alignmentMagnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
     nn::os::MutexType* pLocked = LockIfEnabled();
-    const bool shares = (m_SharesPools & 1) != 0 && request.shares && !NN_UTIL_HAS_ANY(flags, MemoryPoolCreateFlag::Private);
+    const bool shares = NN_UTIL_HAS_ANY(m_Flags, Flag::SharesPools) && request.shares && !NN_UTIL_HAS_ANY(flags, MemoryPoolCreateFlag::Private);
     if (shares && !m_PoolsWithRoom.empty()) {
         // the fullest pool of the request's flags the block fits in (the ranged class's functions inlined by the game)
         u64 fewestUnits = ~u64{0};
@@ -198,7 +318,7 @@ u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 p
         }
     }
 
-    auto* pHeap = static_cast<sead::Heap*>(m_pHeap);
+    sead::Heap* pHeap = m_pHeap;
     const u64 pageMinimum = nn::util::AlignUp(minPoolSize, kPoolPage);
     const u64 storageSize = poolSize > pageMinimum ? poolSize : pageMinimum;
     void* pStorage = pHeap->TryAlloc(storageSize, poolAlignment);
@@ -388,7 +508,7 @@ void GPUMemBlockBase::Free() {
     if (pPool != nullptr && pPool->GetHeap() != nullptr) {
         detail::MemoryPoolHeapGroup* pGroup = pPool->GetHeap()->GetGroup();
         detail::MemoryPoolHeapMgr* pMgr = detail::s_pMemoryPoolHeapMgr;
-        if ((pGroup->FreeBlock(*this) & 1) != 0) pMgr->RemoveEmptyGroup(pGroup->GetHeap());
+        if (pGroup->FreeBlock(*this)) pMgr->RemoveEmptyGroup(pGroup->GetHeap());
     } else {
         // (a block with memory and no pool is not expected: the game reads the null pool's flags here)
         if (pPool->IsInitialized()) pPool->Finalize();

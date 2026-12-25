@@ -152,7 +152,8 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     constexpr s32 kSamplerCount = 0x1000;
     GraphicsDevice& device = *pDevice;
     // (gfx_device_base_construct: sead's disposer in the heap that holds the device)
-    sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(static_cast<GraphicsDeviceHead*>(pDevice)), nullptr, 0);
+    sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(static_cast<GraphicsDeviceHead*>(pDevice)), nullptr,
+                            sead::DisposerNullHeap::HoldingHeap);
     device.drawLockCallback = {};
     device.pDrawLock = nullptr;
     device.pVtable = GetVtable(engine::pGraphicsDeviceVtable);
