@@ -314,6 +314,13 @@ bool pool_image(const VkImageCreateInfo& ci, Image& im, const nvn_tex* t) {
 }
 
 void destroy(Image* im);
+/// an image's last reference went (images_mu held exclusively): the sweep destroys it unless a texture revives it
+void note_dead(Image* im) {
+    im->dead_present = present_count() + 1;
+    if (im->in_dying) return;
+    im->in_dying = true;
+    dying.push_back(im);
+}
 /// a dead image's end (images_mu held exclusively; the GPU done with it): out of `dying` and the table, destroyed
 void drop_dead(Image* im) {
     dying.erase(std::remove(dying.begin(), dying.end(), im), dying.end());
@@ -325,11 +332,11 @@ void drop_dead(Image* im) {
             return;
         }
 }
-/// the held images whose storage overlaps lo..hi go
+/// the held images whose storage overlaps lo..hi go (not one a texture has revived since the last sweep)
 void drop_held_over(uint64_t lo, uint64_t hi) {
     for (size_t i = 0; i < dying.size();) {
         Image* o = dying[i];
-        if (o->held && o->gpu < hi && lo < o->gpu + std::max<uint64_t>(o->span, 1)) drop_dead(o);
+        if (o->held && !o->refs && o->gpu < hi && lo < o->gpu + std::max<uint64_t>(o->span, 1)) drop_dead(o);
         else i++;
     }
 }
@@ -666,10 +673,7 @@ void image_texture_released(const nvn_tex* t) {
         auto it = images.find(k);
         if (it != images.end()) {
             Image* im = it->second.get();
-            if (im->refs > 0 && --im->refs == 0) {
-                im->dead_present = present_count() + 1;
-                dying.push_back(im);
-            }
+            if (im->refs > 0 && --im->refs == 0) note_dead(im);
         }
     }
     if (kind == K_ASSET || kind == K_ASSET_MISS || kind == K_LINKED_PLAIN) assets_released(t);
@@ -683,10 +687,7 @@ void image_hold(Image* im) {
 void image_unhold(Image* im) {
     if (!im || im->placeholder) return;
     std::unique_lock lk(images_mu);
-    if (im->refs > 0 && --im->refs == 0) {
-        im->dead_present = present_count() + 1;
-        dying.push_back(im);
-    }
+    if (im->refs > 0 && --im->refs == 0) note_dead(im);
 }
 
 VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
@@ -936,6 +937,7 @@ void image_sweep(uint64_t present) {
         bool gone = false;
         if (im->refs > 0 || !im->dead_present) {
             dying[i] = dying.back(), dying.pop_back();   // (revived)
+            im->in_dying = false;
             im->prune = false;
             if (im->held) held_bytes -= (int64_t)mem_size(im->mem), im->held = false;
             continue;

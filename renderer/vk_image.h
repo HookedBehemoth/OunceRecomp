@@ -72,6 +72,7 @@ struct Image {
     std::atomic<uint64_t> claimed{0};   // (the present of its last claim)
     bool prune = false;                 // (image_sweep: over the cache's bound, destroyed when the GPU is done with it)
     uint64_t dead_present = 0, dead_value = 0;
+    bool in_dying = false;   // (an entry of vk_image.cpp's `dying`: at most one, also when it is revived and dies again)
     std::mutex views_mu;
     std::unordered_map<uint64_t, VkImageView> views;   // (attachment views)
     /// (the pools' set) the sampled and storage views its texture ids' entries hold: made once each, destroyed with it
