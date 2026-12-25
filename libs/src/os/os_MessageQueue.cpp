@@ -1,6 +1,7 @@
 #include "nn/os/os_MessageQueue.h"
-#include "nn/os/os_SyncApi.h"
 #include "os_Futex.h"
+#include "os_ObjectState.h"
+#include "os_WaitLog.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -32,9 +33,9 @@ const FutexMessageQueue* AsFutex(const LightMessageQueueType* pQueue) {
     return reinterpret_cast<const FutexMessageQueue*>(pQueue->storage);
 }
 
-void InitImpl(FutexMessageQueue* q, s32 capacity) {
+void InitImpl(FutexMessageQueue* q, usize count) {
     std::memset(q, 0, sizeof(*q));
-    q->capacity = capacity > 0 ? capacity : 1;
+    q->capacity = static_cast<s32>(count) > 0 ? static_cast<s32>(count) : 1;
     q->pBuffer = static_cast<u64*>(std::calloc(static_cast<usize>(q->capacity), sizeof(u64)));
 }
 
@@ -44,6 +45,7 @@ void FiniImpl(FutexMessageQueue* q) {
 }
 
 bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, bool tryOnly) {
+    if (detail::GetWaitSettings().isQueueLogged) [[unlikely]] detail::LogQueuePut(jam ? "jam" : "send", reinterpret_cast<u64>(q), data);
     detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == q->capacity) {
         if (tryOnly) {
@@ -66,10 +68,12 @@ bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, bool tryOnly) {
     q->seq.fetch_add(1u, std::memory_order_release);
     detail::UnlockWord(&q->mutexState);
     detail::FutexWakeAll(&q->seq);
+    detail::WakeWaitAny(reinterpret_cast<u64>(q));
     return true;
 }
 
 bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
+    const s64 start = timeoutNs != 0 && detail::GetWaitSettings().isWakeLatencyLogged ? detail::NowNs() : 0;
     const s64 deadline = timeoutNs > 0 ? detail::NowNs() + timeoutNs : 0;
     detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == 0) {
@@ -101,18 +105,34 @@ bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
         q->seq.fetch_add(1u, std::memory_order_release);
     }
     detail::UnlockWord(&q->mutexState);
-    if (take) detail::FutexWakeAll(&q->seq);
+    if (take) {
+        detail::FutexWakeAll(&q->seq);
+        detail::WakeWaitAny(reinterpret_cast<u64>(q));
+    }
+    if (start != 0) [[unlikely]] detail::LogQueueWait(detail::NowNs() - start);
     return true;
 }
 
 }  // namespace
 
-void InitializeMessageQueue(MessageQueueType* pQueue, u64*, s32 count) { InitImpl(AsFutex(pQueue), count); }
+bool detail::IsEmpty(const MessageQueueType& queue) {
+    return reinterpret_cast<const FutexMessageQueue*>(queue.storage)->count.load(std::memory_order_acquire) == 0;
+}
+bool detail::IsFull(const MessageQueueType& queue) {
+    const FutexMessageQueue* q = reinterpret_cast<const FutexMessageQueue*>(queue.storage);
+    return q->count.load(std::memory_order_acquire) >= q->capacity;
+}
+
+void InitializeMessageQueue(MessageQueueType* pQueue, u64*, usize count) { InitImpl(AsFutex(pQueue), count); }
 void FinalizeMessageQueue(MessageQueueType* pQueue) { FiniImpl(AsFutex(pQueue)); }
 void SendMessageQueue(MessageQueueType* pQueue, u64 data) { PutImpl(AsFutex(pQueue), data, false, false); }
+bool TrySendMessageQueue(MessageQueueType* pQueue, u64 data) { return PutImpl(AsFutex(pQueue), data, false, true); }
+void JamMessageQueue(MessageQueueType* pQueue, u64 data) { PutImpl(AsFutex(pQueue), data, true, false); }
+bool TryJamMessageQueue(MessageQueueType* pQueue, u64 data) { return PutImpl(AsFutex(pQueue), data, true, true); }
 void ReceiveMessageQueue(u64* pOutData, MessageQueueType* pQueue) { GetImpl(AsFutex(pQueue), pOutData, true, -1); }
+bool TryReceiveMessageQueue(u64* pOutData, MessageQueueType* pQueue) { return GetImpl(AsFutex(pQueue), pOutData, true, 0); }
 
-void InitializeLightMessageQueue(LightMessageQueueType* pQueue, u64*, s32 count) { InitImpl(AsFutex(pQueue), count); }
+void InitializeLightMessageQueue(LightMessageQueueType* pQueue, u64*, usize count) { InitImpl(AsFutex(pQueue), count); }
 void FinalizeLightMessageQueue(LightMessageQueueType* pQueue) { FiniImpl(AsFutex(pQueue)); }
 void SendLightMessageQueue(LightMessageQueueType* pQueue, u64 data) { PutImpl(AsFutex(pQueue), data, false, false); }
 bool TrySendLightMessageQueue(LightMessageQueueType* pQueue, u64 data) {
@@ -136,33 +156,3 @@ bool TimedPeekLightMessageQueue(u64* pOutData, const LightMessageQueueType* pQue
 }
 
 }  // namespace nn::os
-
-extern "C" {
-
-void nn_os_queue_init(nn::os::MessageQueueType* queue, int capacity) {
-    nn::os::InitializeMessageQueue(queue, nullptr, capacity);
-}
-
-void nn_os_queue_fini(nn::os::MessageQueueType* queue) { nn::os::FinalizeMessageQueue(queue); }
-
-bool nn_os_queue_put(nn::os::MessageQueueType* queue, uint64_t data, bool jam, bool try_only) {
-    return nn::os::PutImpl(nn::os::AsFutex(queue), data, jam, try_only);
-}
-
-bool nn_os_queue_get(nn::os::MessageQueueType* queue, uint64_t* out_data, bool take, int64_t timeout_ns) {
-    return nn::os::GetImpl(nn::os::AsFutex(queue), out_data, take, timeout_ns);
-}
-
-bool nn_os_queue_is_empty(const nn::os::MessageQueueType* queue) {
-    const auto* q = reinterpret_cast<const nn::os::FutexMessageQueue*>(
-        queue->storage);
-    return q->count.load(std::memory_order_acquire) == 0;
-}
-
-bool nn_os_queue_is_full(const nn::os::MessageQueueType* queue) {
-    const auto* q = reinterpret_cast<const nn::os::FutexMessageQueue*>(
-        queue->storage);
-    return q->count.load(std::memory_order_acquire) >= q->capacity;
-}
-
-}  // extern "C"

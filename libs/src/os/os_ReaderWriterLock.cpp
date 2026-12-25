@@ -1,5 +1,4 @@
 #include "nn/os/os_ReaderWriterLock.h"
-#include "nn/os/os_SyncApi.h"
 #include "os_Futex.h"
 
 #include <atomic>
@@ -103,6 +102,8 @@ void AcquireReadLock(ReaderWriterLockType* pLock) {
     }
 }
 
+bool TryAcquireReadLock(ReaderWriterLockType* pLock) { return TryAcquireReadImpl(AsFutex(pLock)); }
+
 void ReleaseReadLock(ReaderWriterLockType* pLock) {
     FutexRwLock* rw = AsFutex(pLock);
     const u32 prev = rw->state.fetch_sub(1, std::memory_order_seq_cst);
@@ -128,31 +129,3 @@ void ReleaseWriteLock(ReaderWriterLockType* pLock) {
 }
 
 }  // namespace nn::os
-
-extern "C" {
-
-void nn_os_rwlock_init(nn::os::ReaderWriterLockType* lock) { nn::os::InitializeReaderWriterLock(lock); }
-
-void nn_os_rwlock_fini(nn::os::ReaderWriterLockType* lock) { nn::os::FinalizeReaderWriterLock(lock); }
-
-void nn_os_rwlock_acquire_read(nn::os::ReaderWriterLockType* lock) { nn::os::AcquireReadLock(lock); }
-
-bool nn_os_rwlock_try_acquire_read(nn::os::ReaderWriterLockType* lock) {
-    return nn::os::TryAcquireReadImpl(nn::os::AsFutex(lock));
-}
-
-void nn_os_rwlock_release_read(nn::os::ReaderWriterLockType* lock) { nn::os::ReleaseReadLock(lock); }
-
-void nn_os_rwlock_acquire_write(nn::os::ReaderWriterLockType* lock) { nn::os::AcquireWriteLock(lock); }
-
-bool nn_os_rwlock_try_acquire_write(nn::os::ReaderWriterLockType* lock) {
-    return nn::os::WriteLockImpl(nn::os::AsFutex(lock), true);
-}
-
-void nn_os_rwlock_release_write(nn::os::ReaderWriterLockType* lock) { nn::os::ReleaseWriteLock(lock); }
-
-bool nn_os_rwlock_is_write_lock_held_by_current_thread(const nn::os::ReaderWriterLockType* lock) {
-    return nn::os::IsWriteLockHeldByCurrentThread(lock);
-}
-
-}  // extern "C"

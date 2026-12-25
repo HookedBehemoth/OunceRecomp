@@ -32,12 +32,16 @@ nn_sources = files(
     'src/os/os_GameThread.cpp',
     'src/os/os_Memory.cpp',
     'src/os/os_MessageQueue.cpp',
+    'src/os/os_MultiWait.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_ReaderWriterLock.cpp',
+    'src/os/os_Random.cpp',
     'src/os/os_Semaphore.cpp',
+    'src/os/os_SyncApi.cpp',
     'src/os/os_Tick.cpp',
     'src/os/os_Thread.cpp',
     'src/os/os_TimerEvent.cpp',
+    'src/os/os_WaitLog.cpp',
     'src/fs/fs_Priority.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
@@ -579,7 +583,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,

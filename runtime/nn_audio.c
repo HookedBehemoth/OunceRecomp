@@ -21,8 +21,7 @@
 #include <string.h>
 #include "os.h"
 
-void hos_system_event_init(uint64_t key, int autoclear);
-void hos_system_event_signal(uint64_t key);
+#include "nn/os/os_SyncApi.h"
 
 #define FRAME 240            /* samples per audio frame (5 ms at 48 kHz) */
 #define RATE 48000

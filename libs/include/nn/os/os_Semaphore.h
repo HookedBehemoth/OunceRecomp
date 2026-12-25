@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace nn::os {
@@ -14,15 +15,17 @@ struct alignas(4) LightSemaphoreType {
 };
 static_assert(sizeof(LightSemaphoreType) == 0x18);
 
-void InitializeSemaphore(SemaphoreType* pSema, s32 initialCount, s32 maxCount);
-void FinalizeSemaphore(SemaphoreType* pSema);
-void AcquireSemaphore(SemaphoreType* pSema);
-void ReleaseSemaphore(SemaphoreType* pSema, s32 count);
+GUEST_REPLACE_SDK() void InitializeSemaphore(SemaphoreType* pSema, s32 initialCount, s32 maxCount);
+GUEST_REPLACE_SDK() void FinalizeSemaphore(SemaphoreType* pSema);
+GUEST_REPLACE_SDK() void AcquireSemaphore(SemaphoreType* pSema);
+GUEST_REPLACE_SDK() bool TryAcquireSemaphore(SemaphoreType* pSema);
+GUEST_REPLACE_SDK() void ReleaseSemaphore(SemaphoreType* pSema);
+GUEST_REPLACE_SDK() void ReleaseSemaphore(SemaphoreType* pSema, s32 count);
 
-void InitializeLightSemaphore(LightSemaphoreType* pSema, s32 initialCount, s32 maxCount);
-void FinalizeLightSemaphore(LightSemaphoreType* pSema);
-void AcquireLightSemaphore(LightSemaphoreType* pSema);
-void ReleaseLightSemaphore(LightSemaphoreType* pSema);
-void ReleaseLightSemaphore(LightSemaphoreType* pSema, s32 count);
+GUEST_REPLACE_SDK() void InitializeLightSemaphore(LightSemaphoreType* pSema, s32 initialCount, s32 maxCount);
+GUEST_REPLACE_SDK() void FinalizeLightSemaphore(LightSemaphoreType* pSema);
+GUEST_REPLACE_SDK() void AcquireLightSemaphore(LightSemaphoreType* pSema);
+GUEST_REPLACE_SDK() void ReleaseLightSemaphore(LightSemaphoreType* pSema);
+GUEST_REPLACE_SDK() void ReleaseLightSemaphore(LightSemaphoreType* pSema, s32 count);
 
 }  // namespace nn::os

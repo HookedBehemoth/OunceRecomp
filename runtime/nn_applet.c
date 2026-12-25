@@ -266,8 +266,7 @@ HLE(_ZN2nn5prepo10PlayReport4SaveERKNS_7account3UidE) { RET(0); }
 HLE(_ZN2nn5prepo10PlayReport4SendERKNS_7account3UidE) { RET(0); }
 /* (runtime) prepo::AsyncContext: the report "sent" at once. GetCompletionEvent(SystemEvent* out) gives an event
    already signaled (the SDK's own aborted on the context the empty IPC reply left), GetResult success. */
-void hos_system_event_init(uint64_t key, int autoclear);   /* nn_os_sync.c */
-void hos_system_event_signal(uint64_t key);
+#include "nn/os/os_SyncApi.h"
 HLE(_ZN2nn5prepo12AsyncContext18GetCompletionEventEPNS_2os11SystemEventE) {
     if (ARG(1)) {
         hos_system_event_init(ARG(1), 0);

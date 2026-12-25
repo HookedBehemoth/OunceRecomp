@@ -11,7 +11,7 @@ Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn
 | Directory | Namespace | What | Reference |
 |---|---|---|---|
 | `nn/util`, `util` | `nn::util` | vectors, matrices, arithmetic, bits; `util_MinMax.h`, `util_Math.h` | |
-| `nn/os`, `os` | `nn::os` | threads, locks, events, ticks; `os_Atomic.h` | |
+| `nn/os`, `os` | `nn::os` | threads, locks, events, queues, multi-waits, ticks, the memory the game asks for: in the place of the SDK's for the game and for libs alike; `os_Atomic.h` | |
 | `nn/mem`, `mem` | `nn::mem` | the standard allocator | |
 | `nn/gfx`, `gfx` | `nn::gfx` | command buffer, state, buffers, shaders: the layer over NVN | [gfx.md](docs/gfx.md) |
 | `nn/g3d`, `g3d` | `nn::g3d` | shapes, materials, skeletons, animation | [g3d.md](docs/g3d.md) |

@@ -1,0 +1,389 @@
+// nn::os' multi-waits, timers, queues and events, over real threads
+#include <atomic>
+#include <cstring>
+#include <memory>
+#include <thread>
+
+#include "nn/os/os_ConditionVariable.h"
+#include "nn/os/os_LightEvent.h"
+#include "nn/os/os_MultiWait.h"
+#include "nn/os/os_Random.h"
+#include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_Tick.h"
+#include "src/os/os_ObjectState.h"
+#include "src/os/os_WatchedObjects.h"
+#include "test_harness.h"
+
+using namespace nn::os;
+
+namespace {
+
+constexpr s64 kMillisecond = 1000000, kLong = 20000 * kMillisecond;
+
+void TestWatchedObjects() {
+    detail::WatchedObjects watched;
+    watched.Add(0);
+    NN_TEST_CHECK(!watched.Has(0));
+    watched.Add(1), watched.Add(1), watched.Add(2);
+    watched.Remove(1);
+    NN_TEST_CHECK(watched.Has(1) && watched.Has(2));
+    watched.Remove(1), watched.Remove(1), watched.Remove(3);
+    NN_TEST_CHECK(!watched.Has(1) && watched.Has(2));
+    watched.Remove(2);
+    NN_TEST_CHECK(!watched.Has(2));
+}
+
+/// The holders and the objects of a multi-wait of one of each kind
+struct Fixture {
+    enum Index { Normal, System, Timer, Thread, Sema, NotEmpty, NotFull, Native, Count };
+
+    EventType event;
+    SystemEventType systemEvent;
+    TimerEventType timer;
+    SemaphoreType semaphore;
+    MessageQueueType emptyQueue, fullQueue;
+    MultiWaitType multiWait;
+    MultiWaitHolderType holders[Count];
+
+    explicit Fixture(EventClearMode clearMode) {
+        InitializeEvent(&event, false, clearMode);
+        CreateSystemEvent(&systemEvent, clearMode, false);
+        InitializeTimerEvent(&timer, clearMode);
+        InitializeSemaphore(&semaphore, 0, 4);
+        InitializeMessageQueue(&emptyQueue, nullptr, 2);
+        InitializeMessageQueue(&fullQueue, nullptr, 1);
+        SendMessageQueue(&fullQueue, 7);
+        InitializeMultiWait(&multiWait);
+        InitializeMultiWaitHolder(&holders[Normal], &event);
+        InitializeMultiWaitHolder(&holders[System], &systemEvent);
+        InitializeMultiWaitHolder(&holders[Timer], &timer);
+        InitializeMultiWaitHolder(&holders[Thread], reinterpret_cast<ThreadType*>(this));
+        InitializeMultiWaitHolder(&holders[Sema], &semaphore);
+        InitializeMultiWaitHolder(&holders[NotEmpty], &emptyQueue, MessageQueueWaitType_ForNotEmpty);
+        InitializeMultiWaitHolder(&holders[NotFull], &fullQueue, MessageQueueWaitType_ForNotFull);
+        InitializeMultiWaitHolder(&holders[Native], 5u);
+        for (int i = 0; i < Count; ++i) {
+            SetMultiWaitHolderUserData(&holders[i], static_cast<u64>(i) + 100);
+            LinkMultiWaitHolder(&multiWait, &holders[i]);
+        }
+    }
+    ~Fixture() {
+        UnlinkAllMultiWaitHolder(&multiWait);
+        FinalizeMultiWait(&multiWait);
+        FinalizeMessageQueue(&emptyQueue);
+        FinalizeMessageQueue(&fullQueue);
+    }
+    /// The change that makes the holder ready, and the one that takes it back
+    void Set(int index) {
+        u64 value;
+        switch (index) {
+        case Normal: return SignalEvent(&event);
+        case System: return SignalSystemEvent(&systemEvent);
+        case Timer: return StartOneShotTimerEvent(&timer, 2 * kMillisecond);
+        case Sema: return ReleaseSemaphore(&semaphore);
+        case NotEmpty: return SendMessageQueue(&emptyQueue, 1);
+        case NotFull: return ReceiveMessageQueue(&value, &fullQueue);
+        default: return;
+        }
+    }
+    void Reset(int index) {
+        u64 value;
+        switch (index) {
+        case Normal: return ClearEvent(&event);
+        case System: return ClearSystemEvent(&systemEvent);
+        case Timer: return ClearTimerEvent(&timer);
+        case Sema: NN_TEST_CHECK(TryAcquireSemaphore(&semaphore)); return;
+        case NotEmpty: NN_TEST_CHECK(TryReceiveMessageQueue(&value, &emptyQueue) && value == 1); return;
+        case NotFull: NN_TEST_CHECK(TrySendMessageQueue(&fullQueue, 7)); return;
+        default: return;
+        }
+    }
+};
+
+/// Every kind of holder, set before the wait and while a thread sleeps in it
+void TestHolders(EventClearMode clearMode) {
+    auto pFixture = std::make_unique<Fixture>(clearMode);
+    Fixture& f = *pFixture;
+    NN_TEST_CHECK(TryWaitAny(&f.multiWait) == nullptr);
+    const Tick start = GetSystemTick();
+    NN_TEST_CHECK(TimedWaitAny(&f.multiWait, 3 * kMillisecond) == nullptr && ConvertToTimeSpan(GetSystemTick() - start) >= 3 * kMillisecond - 1000);
+    for (const int index : {Fixture::Normal, Fixture::System, Fixture::Timer, Fixture::Sema, Fixture::NotEmpty, Fixture::NotFull}) {
+        const bool isEvent = index == Fixture::Normal || index == Fixture::System;
+        for (const bool isAsleep : {false, true}) {
+            std::thread other;
+            if (isAsleep) {
+                other = std::thread([&] {
+                    SleepThread(5 * kMillisecond);
+                    f.Set(index);
+                });
+            } else {
+                f.Set(index);
+            }
+            MultiWaitHolderType* pReady = isAsleep ? WaitAny(&f.multiWait) : TimedWaitAny(&f.multiWait, kLong);
+            if (other.joinable()) other.join();
+            NN_TEST_CHECK(pReady == &f.holders[index] && GetMultiWaitHolderUserData(pReady) == static_cast<u64>(index) + 100);
+            // (an event that clears itself was taken by the wait; the others stay as they are)
+            NN_TEST_CHECK((TryWaitAny(&f.multiWait) == nullptr) == (isEvent && clearMode == EventClearMode_AutoClear));
+            f.Reset(index);
+            NN_TEST_CHECK(TryWaitAny(&f.multiWait) == nullptr);
+        }
+    }
+}
+
+void TestLinks() {
+    EventType events[12];
+    MultiWaitHolderType holders[12];
+    MultiWaitType a, b;
+    InitializeMultiWait(&a), InitializeMultiWait(&b);
+    for (int i = 0; i < 12; ++i) {
+        InitializeEvent(&events[i], false, EventClearMode_ManualClear);
+        InitializeMultiWaitHolder(&holders[i], &events[i]);
+        LinkMultiWaitHolder(&a, &holders[i]);
+    }
+    SignalEvent(&events[11]), SignalEvent(&events[4]);
+    NN_TEST_CHECK(WaitAny(&a) == &holders[4]);   // (the first in the order they were linked)
+    UnlinkMultiWaitHolder(&holders[4]);
+    UnlinkMultiWaitHolder(&holders[4]);
+    NN_TEST_CHECK(WaitAny(&a) == &holders[11]);
+    MoveAllMultiWaitHolder(&b, &a);
+    NN_TEST_CHECK(TryWaitAny(&a) == nullptr && WaitAny(&b) == &holders[11]);
+    UnlinkAllMultiWaitHolder(&a);
+    NN_TEST_CHECK(TryWaitAny(&b) == &holders[11]);
+    InitializeEvent(&events[11], false, EventClearMode_ManualClear);   // (made again under its holder: watched by its address)
+    std::thread other([&] {
+        SleepThread(5 * kMillisecond);
+        SignalEvent(&events[11]);
+    });
+    NN_TEST_CHECK(WaitAny(&b) == &holders[11]);
+    other.join();
+    UnlinkAllMultiWaitHolder(&b);
+    std::thread linker([&] {   // (a ready holder linked while a thread waits)
+        SleepThread(5 * kMillisecond);
+        LinkMultiWaitHolder(&b, &holders[4]);
+    });
+    NN_TEST_CHECK(WaitAny(&b) == &holders[4]);
+    linker.join();
+    UnlinkMultiWaitHolder(&holders[4]);
+    FinalizeMultiWaitHolder(&holders[4]);
+    FinalizeMultiWait(&a), FinalizeMultiWait(&b);
+}
+
+/// A wake that finds nothing ready: the wait goes on, and to its time and no further
+void TestIdleWakes() {
+    EventType event;
+    MultiWaitHolderType holder;
+    MultiWaitType multiWait;
+    InitializeEvent(&event, false, EventClearMode_ManualClear);
+    InitializeMultiWait(&multiWait);
+    InitializeMultiWaitHolder(&holder, &event);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    const auto wakeIdly = [&] {
+        for (int i = 0; i < 50; ++i) {
+            detail::WakeWaitAny(reinterpret_cast<u64>(&event));
+            SleepThread(kMillisecond / 5);
+        }
+    };
+
+    std::atomic<MultiWaitHolderType*> pReturned{nullptr};
+    std::atomic<bool> isBack{false};
+    std::thread waiter([&] {
+        pReturned = WaitAny(&multiWait);
+        isBack = true;
+    });
+    wakeIdly();
+    NN_TEST_CHECK(!isBack);
+    SignalEvent(&event);
+    waiter.join();
+    NN_TEST_CHECK(pReturned == &holder);
+
+    ClearEvent(&event);
+    const Tick start = GetSystemTick();
+    std::thread waker(wakeIdly);
+    NN_TEST_CHECK(TimedWaitAny(&multiWait, 5 * kMillisecond) == nullptr && ConvertToTimeSpan(GetSystemTick() - start) >= 5 * kMillisecond - 1000);
+    waker.join();
+    UnlinkMultiWaitHolder(&holder);
+    FinalizeMultiWait(&multiWait);
+}
+
+/// Signals from many threads against one that waits: none is lost
+void TestManySignals() {
+    constexpr int kThreads = 4, kEach = 5000;
+    SemaphoreType semaphores[kThreads];
+    MultiWaitHolderType holders[kThreads];
+    MultiWaitType multiWait;
+    InitializeMultiWait(&multiWait);
+    std::thread threads[kThreads];
+    for (int i = 0; i < kThreads; ++i) {
+        InitializeSemaphore(&semaphores[i], 0, 1 << 30);
+        InitializeMultiWaitHolder(&holders[i], &semaphores[i]);
+        LinkMultiWaitHolder(&multiWait, &holders[i]);
+    }
+    for (int i = 0; i < kThreads; ++i) {
+        threads[i] = std::thread([&, i] {
+            for (int k = 0; k < kEach; ++k) ReleaseSemaphore(&semaphores[i]);
+        });
+    }
+    int taken = 0;
+    while (taken < kThreads * kEach) {
+        MultiWaitHolderType* pReady = TimedWaitAny(&multiWait, kLong);
+        if (!pReady) break;
+        while (TryAcquireSemaphore(&semaphores[pReady - holders])) ++taken;
+    }
+    NN_TEST_CHECK(taken == kThreads * kEach);
+    for (std::thread& thread : threads) thread.join();
+    UnlinkAllMultiWaitHolder(&multiWait);
+    FinalizeMultiWait(&multiWait);
+}
+
+void TestMutex() {
+    // (threads count under shared mutexes, which half of the time they lock twice)
+    constexpr int kThreads = 8, kRounds = 50000, kMutexes = 4;
+    MutexType mutexes[kMutexes];
+    s64 counters[kMutexes] = {};
+    for (MutexType& mutex : mutexes) InitializeMutex(&mutex, true, 0);
+    std::thread threads[kThreads];
+    for (int t = 0; t < kThreads; ++t) {
+        threads[t] = std::thread([&, t] {
+            u32 random = static_cast<u32>(t + 1) * 2654435761u;
+            for (int i = 0; i < kRounds; ++i) {
+                random = random * 1103515245u + 12345u;
+                const u32 k = (random >> 8) % kMutexes;
+                const bool isTwice = (random & 0x10000) != 0;
+                LockMutex(&mutexes[k]);
+                if (isTwice) LockMutex(&mutexes[k]);
+                ++counters[k];
+                if (isTwice) UnlockMutex(&mutexes[k]);
+                UnlockMutex(&mutexes[k]);
+            }
+        });
+    }
+    for (std::thread& thread : threads) thread.join();
+    s64 total = 0;
+    for (const s64 counter : counters) total += counter;
+    NN_TEST_CHECK(total == s64{kThreads} * kRounds);
+    for (const MutexType& mutex : mutexes) NN_TEST_CHECK(detail::GetState(mutex).state == 0 && detail::GetState(mutex).owner == 0);
+
+    // (sleepers: the word says so, and one unlock after the other lets each in)
+    MutexType& mutex = mutexes[0];
+    LockMutex(&mutex);
+    int slept = 0;
+    std::thread sleepers[4];
+    for (std::thread& sleeper : sleepers) {
+        sleeper = std::thread([&] {
+            LockMutex(&mutex);
+            ++slept;
+            UnlockMutex(&mutex);
+        });
+    }
+    while (detail::GetState(mutex).state != 2) SleepThread(kMillisecond);
+    UnlockMutex(&mutex);
+    for (std::thread& sleeper : sleepers) sleeper.join();
+    NN_TEST_CHECK(slept == 4 && detail::GetState(mutex).state == 0);
+
+    // (a count past 11 bits; another thread can neither take it nor give it up)
+    const auto tryFromAnother = [&] {
+        bool isTaken = false;
+        std::thread([&] {
+            isTaken = TryLockMutex(&mutex);
+            if (isTaken) UnlockMutex(&mutex);
+            UnlockMutex(&mutex);
+        }).join();
+        return isTaken;
+    };
+    for (int i = 0; i < 3000; ++i) LockMutex(&mutex);
+    for (int i = 0; i < 2999; ++i) UnlockMutex(&mutex);
+    NN_TEST_CHECK(detail::GetState(mutex).count == 1 && !tryFromAnother() && IsMutexLockedByCurrentThread(&mutex));
+    UnlockMutex(&mutex);
+    NN_TEST_CHECK(detail::GetState(mutex).state == 0 && tryFromAnother());
+
+    for (int i = 0; i < 3; ++i) LockMutex(&mutex);
+    const u32 count = detail::ReleaseAll(&mutex);
+    NN_TEST_CHECK(count == 3 && tryFromAnother());
+    detail::Relock(&mutex, count);
+    for (int i = 0; i < 2; ++i) UnlockMutex(&mutex);
+    NN_TEST_CHECK(IsMutexLockedByCurrentThread(&mutex));
+    UnlockMutex(&mutex);
+    NN_TEST_CHECK(detail::GetState(mutex).state == 0);
+}
+
+void TestTimers() {
+    TimerEventType timer;
+    InitializeTimerEvent(&timer, EventClearMode_AutoClear);
+    NN_TEST_CHECK(!TryWaitTimerEvent(&timer));
+    StartOneShotTimerEvent(&timer, kLong);
+    NN_TEST_CHECK(!TryWaitTimerEvent(&timer));
+    SignalTimerEvent(&timer);
+    NN_TEST_CHECK(TryWaitTimerEvent(&timer) && !TryWaitTimerEvent(&timer));
+    const Tick start = GetSystemTick();
+    StartPeriodicTimerEvent(&timer, 2 * kMillisecond, 2 * kMillisecond);
+    WaitTimerEvent(&timer), WaitTimerEvent(&timer);
+    NN_TEST_CHECK(ConvertToTimeSpan(GetSystemTick() - start) >= 4 * kMillisecond - 1000);
+    ClearTimerEvent(&timer);
+    NN_TEST_CHECK(!TryWaitTimerEvent(&timer));
+    FinalizeTimerEvent(&timer);
+}
+
+void TestWaits() {
+    EventType event;
+    InitializeEvent(&event, false, EventClearMode_AutoClear);
+    NN_TEST_CHECK(!TimedWaitEvent(&event, 0) && !TimedWaitEvent(&event, -5) && !TimedWaitEvent(&event, kMillisecond));
+    SignalEvent(&event);
+    NN_TEST_CHECK(TimedWaitEvent(&event, 0) && !TryWaitEvent(&event));
+    LightEventType light;
+    InitializeLightEvent(&light, true, EventClearMode_ManualClear);
+    WaitLightEvent(&light);
+    NN_TEST_CHECK(TimedWaitLightEvent(&light, kMillisecond) && TryWaitLightEvent(&light));
+
+    MessageQueueType queue;
+    InitializeMessageQueue(&queue, nullptr, 2);
+    SendMessageQueue(&queue, 1), JamMessageQueue(&queue, 2);
+    NN_TEST_CHECK(!TryJamMessageQueue(&queue, 3) && !TrySendMessageQueue(&queue, 3));
+    u64 first = 0, second = 0, third = 9;
+    ReceiveMessageQueue(&first, &queue);
+    NN_TEST_CHECK(TryReceiveMessageQueue(&second, &queue) && !TryReceiveMessageQueue(&third, &queue) && first == 2 && second == 1 && third == 9);
+    FinalizeMessageQueue(&queue);
+
+    MutexType mutex;
+    ConditionVariableType condition;
+    InitializeMutex(&mutex, true, 0);
+    InitializeConditionVariable(&condition);
+    LockMutex(&mutex), LockMutex(&mutex);
+    NN_TEST_CHECK(TimedWaitConditionVariable(&condition, &mutex, kMillisecond) == ConditionVariableStatus_Timeout);
+    std::thread other([&] {   // (the wait gives up a mutex that is locked twice)
+        LockMutex(&mutex);
+        SignalConditionVariable(&condition);
+        UnlockMutex(&mutex);
+    });
+    NN_TEST_CHECK(TimedWaitConditionVariable(&condition, &mutex, kLong) == ConditionVariableStatus_NoTimeout);
+    other.join();
+    UnlockMutex(&mutex);
+    NN_TEST_CHECK(IsMutexLockedByCurrentThread(&mutex));
+    UnlockMutex(&mutex);
+    NN_TEST_CHECK(!IsMutexLockedByCurrentThread(&mutex));
+
+    ReaderWriterLockType lock;
+    InitializeReaderWriterLock(&lock);
+    NN_TEST_CHECK(TryAcquireReadLock(&lock) && TryAcquireReadLock(&lock) && !TryAcquireWriteLock(&lock));
+    ReleaseReadLock(&lock), ReleaseReadLock(&lock);
+    NN_TEST_CHECK(TryAcquireWriteLock(&lock));
+    ReleaseWriteLock(&lock);
+
+    u8 bytes[2][16] = {};
+    GenerateRandomBytes(bytes[0], 16), GenerateRandomBytes(bytes[1], 16);
+    NN_TEST_CHECK(std::memcmp(bytes[0], bytes[1], 16) != 0);
+}
+
+}  // namespace
+
+int main() {
+    TestWatchedObjects();
+    TestHolders(EventClearMode_ManualClear);
+    TestHolders(EventClearMode_AutoClear);
+    TestLinks();
+    TestIdleWakes();
+    TestManySignals();
+    TestMutex();
+    TestTimers();
+    TestWaits();
+    return nn::test::g_Failures == 0 ? 0 : 1;
+}

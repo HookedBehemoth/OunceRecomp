@@ -49,8 +49,7 @@ static int video_log(void) {   /* log.video: submissions and acquisitions */
     return on;
 }
 
-void hos_system_event_init(uint64_t key, int autoclear);   /* nn_os_sync.c */
-void hos_system_event_signal(uint64_t key);
+#include "nn/os/os_SyncApi.h"
 
 /* an image pool: its pictures, w x h, as RGBA and as NV12 (both kept: the reader asks for either) */
 typedef struct {

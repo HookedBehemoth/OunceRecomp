@@ -1,6 +1,7 @@
 #include "nn/os/os_ConditionVariable.h"
-#include "nn/os/os_SyncApi.h"
 #include "os_Futex.h"
+#include "os_ObjectState.h"
+#include "os_WaitLog.h"
 
 #include <atomic>
 #include <cstring>
@@ -29,33 +30,36 @@ void FinalizeConditionVariable(ConditionVariableType* pCond) {
 }
 
 void SignalConditionVariable(ConditionVariableType* pCond) {
+    if (detail::GetWaitSettings().pWatchedMutex) [[unlikely]] detail::LogWatchedCondition("signal", pCond);
     FutexCondVar* cv = AsFutex(pCond);
     cv->seq.fetch_add(1u, std::memory_order_seq_cst);
     if (cv->waiters.load(std::memory_order_seq_cst) > 0) detail::FutexWake(&cv->seq, 1);
 }
 
 void BroadcastConditionVariable(ConditionVariableType* pCond) {
+    if (detail::GetWaitSettings().pWatchedMutex) [[unlikely]] detail::LogWatchedCondition("broadcast", pCond);
     FutexCondVar* cv = AsFutex(pCond);
     cv->seq.fetch_add(1u, std::memory_order_seq_cst);
     if (cv->waiters.load(std::memory_order_seq_cst) > 0) detail::FutexWakeAll(&cv->seq);
 }
 
 void WaitConditionVariable(ConditionVariableType* pCond, MutexType* pMutex) {
+    if (detail::IsWatched(pMutex)) [[unlikely]] detail::WatchCondition(pCond);
     FutexCondVar* cv = AsFutex(pCond);
     cv->waiters.fetch_add(1u, std::memory_order_seq_cst);
     const u32 q = cv->seq.load(std::memory_order_seq_cst);
-    const int count = nn_os_mutex_release_all(pMutex);
+    const u32 count = detail::ReleaseAll(pMutex);
     while (cv->seq.load(std::memory_order_acquire) == q) detail::FutexWait(&cv->seq, q);
     cv->waiters.fetch_sub(1u, std::memory_order_relaxed);
-    nn_os_mutex_relock(pMutex, count);
+    detail::Relock(pMutex, count);
 }
 
-bool TimedWaitConditionVariableImpl(ConditionVariableType* pCond, MutexType* pMutex, s64 timeoutNs) {
+ConditionVariableStatus TimedWaitConditionVariable(ConditionVariableType* pCond, MutexType* pMutex, s64 timeoutNs) {
     FutexCondVar* cv = AsFutex(pCond);
     const s64 deadline = detail::NowNs() + (timeoutNs > 0 ? timeoutNs : 0);
     cv->waiters.fetch_add(1u, std::memory_order_seq_cst);
     const u32 q = cv->seq.load(std::memory_order_seq_cst);
-    const int count = nn_os_mutex_release_all(pMutex);
+    const u32 count = detail::ReleaseAll(pMutex);
     bool signaled = true;
     while (cv->seq.load(std::memory_order_acquire) == q) {
         const s64 rem = deadline - detail::NowNs();
@@ -66,32 +70,8 @@ bool TimedWaitConditionVariableImpl(ConditionVariableType* pCond, MutexType* pMu
         detail::FutexWaitTimeout(&cv->seq, q, rem);
     }
     cv->waiters.fetch_sub(1u, std::memory_order_relaxed);
-    nn_os_mutex_relock(pMutex, count);
-    return signaled;
+    detail::Relock(pMutex, count);
+    return signaled ? ConditionVariableStatus_NoTimeout : ConditionVariableStatus_Timeout;
 }
 
 }  // namespace nn::os
-
-extern "C" {
-
-void nn_os_cond_init(nn::os::ConditionVariableType* cond) { nn::os::InitializeConditionVariable(cond); }
-
-void nn_os_cond_fini(nn::os::ConditionVariableType* cond) { nn::os::FinalizeConditionVariable(cond); }
-
-void nn_os_cond_signal(nn::os::ConditionVariableType* cond) { nn::os::SignalConditionVariable(cond); }
-
-void nn_os_cond_broadcast(nn::os::ConditionVariableType* cond) {
-    nn::os::BroadcastConditionVariable(cond);
-}
-
-void nn_os_cond_wait(nn::os::ConditionVariableType* cond, nn::os::MutexType* mutex) {
-    nn::os::WaitConditionVariable(cond,
-                                  mutex);
-}
-
-bool nn_os_cond_timed_wait(nn::os::ConditionVariableType* cond, nn::os::MutexType* mutex, int64_t timeout_ns) {
-    return nn::os::TimedWaitConditionVariableImpl(cond,
-                                                  mutex, timeout_ns);
-}
-
-}  // extern "C"
