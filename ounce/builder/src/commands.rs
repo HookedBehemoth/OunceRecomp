@@ -56,8 +56,11 @@ fn logged(mut cmd: Command, what: &str, log: &Path) {
     }
 }
 
-/// A release's renderer, built with it (the AppImage's): used instead of the checkout's Meson build when it is there
-pub const PREBUILT_RENDERER: &str = "prebuilt/libounce_renderer.a";
+/// A release's archives of the Meson build (appdir.rs ships them): each at its path in the build folder, the boundary's
+/// inventory at its own, and the static libc++ in LIBCXX_FOLDER
+pub const PREBUILT_LINK: &str = "prebuilt/link";
+pub const LIBCXX_FOLDER: &str = "libcxx";
+const LIBCXX_ARCHIVES: [&str; 2] = ["lib/libc++.a", "lib/libc++abi.a"];
 /// The renderer's static library in a Meson build folder, and its Ninja target: its sources with the translator's and
 /// zstd's objects (renderer/meson.build), which the game's executable links
 pub const RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
@@ -186,34 +189,29 @@ struct Archives {
 /// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
 /// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Archives {
-    let module = match layout.kind {
-        Kind::Normal | Kind::Statecmp => MODULE_STATIC_TARGET,
-        Kind::Twin => MODULE_TWIN_TARGET,
-        Kind::Coverage => MODULE_COVERAGE_TARGET,
-    };
-    let nn = if layout.kind == Kind::Coverage { NN_COVERAGE_TARGET } else { "libs/libnn.a" };
     let spine = spine && !cfg!(windows);
     if layout.kind != Kind::Normal && !spine {
         fail("build: a twin or coverage build is of hrhost's libs: the game has no spine (game.toml), or this is Windows");
     }
-    // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
-    let prebuilt = layout.root.join(PREBUILT_RENDERER);
-    if prebuilt.is_file() {
-        println!("the renderer: {} (prebuilt)", prebuilt.display());
-        return Archives { libs: vec![prebuilt.to_string_lossy().into_owned()], libcxx: None };
+    // (a release ships them built: no Meson, Ninja or C++ compiler on a player's PC)
+    let prebuilt = layout.root.join(PREBUILT_LINK);
+    if prebuilt.is_dir() {
+        if matches!(layout.kind, Kind::Twin | Kind::Coverage) {
+            fail("build: a release has no twin or coverage build: it needs a checkout");
+        }
+        println!("the renderer and libs: {} (prebuilt)", prebuilt.display());
+        if spine {
+            crate::tables::take_inventory(layout, &prebuilt);
+        }
+        let cxx = prebuilt.join(LIBCXX_FOLDER);
+        return Archives { libs: linked(&prebuilt, layout.kind, spine, Some(&cxx)), libcxx: Some(cxx) };
     }
     let dir = layout.renderer_build();
     let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
-    let mut static_libs: Vec<String> = vec![dir.join(RENDERER_TARGET).to_string_lossy().into_owned()];
-    let mut ninja_targets: Vec<&str> = vec![RENDERER_TARGET, "libs/libounce.a", HOST_TARGET];
-    ninja_targets.push(nn);
+    let mut ninja_targets = link_archives(layout.kind, spine);
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
-    let inventory = spine && crate::tables::legacy(layout).is_none();
-    if spine {
-        ninja_targets.push(module);
-    }
-    if inventory {
+    if spine && crate::tables::legacy(layout).is_none() {
         ninja_targets.push(crate::tables::INVENTORY_TARGET);
     }
     let mut c = Command::new("ninja");
@@ -221,26 +219,69 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     logged(c, "the build of renderer and libs", log);
     // (the tables made from libs' declarations, in work/<game>/: the inventory's copy, then the ports map)
     if spine {
-        let inv = crate::tables::take_inventory(layout);
+        let inv = crate::tables::take_inventory(layout, &dir);
         crate::tables::write_ports(layout, &inv);
     }
-    if spine {
-        static_libs.push(dir.join(module).to_string_lossy().into_owned());
-    }
-    static_libs.push(dir.join("libs/libounce.a").to_string_lossy().into_owned());
-    static_libs.push(dir.join(nn).to_string_lossy().into_owned());
-    static_libs.push(dir.join(HOST_TARGET).to_string_lossy().into_owned());
+    let mut libs = linked(&dir, layout.kind, spine, cxx_dir.as_deref());
     if layout.kind == Kind::Coverage {
-        static_libs.push(profile_runtime().to_string_lossy().into_owned());
-        static_libs.push(format!("--undefined={COVERAGE_WRITER}"));
+        libs.push(profile_runtime().to_string_lossy().into_owned());
+        libs.push(format!("--undefined={COVERAGE_WRITER}"));
     }
-    if let Some(cxx) = &cxx_dir {
-        static_libs.push(cxx.join("lib/libc++.a").to_string_lossy().into_owned());
-        static_libs.push(cxx.join("lib/libc++abi.a").to_string_lossy().into_owned());
-    } else {
-        static_libs.push("-lstdc++".into());
+    Archives { libs, libcxx: cxx_dir }
+}
+
+/// The archives of the Meson build that a game's executable links, as Ninja names them, in the link's order. The one list
+/// of them: a build makes and links these, and a release ships these (ship_link)
+pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
+    let (module, nn) = match kind {
+        Kind::Normal | Kind::Statecmp => (MODULE_STATIC_TARGET, "libs/libnn.a"),
+        Kind::Twin => (MODULE_TWIN_TARGET, "libs/libnn.a"),
+        Kind::Coverage => (MODULE_COVERAGE_TARGET, NN_COVERAGE_TARGET),
+    };
+    let mut archives = vec![RENDERER_TARGET];
+    if spine {
+        archives.push(module);
     }
-    Archives { libs: static_libs, libcxx: cxx_dir }
+    archives.extend(["libs/libounce.a", nn, HOST_TARGET]);
+    archives
+}
+
+/// What the link takes of the build folder `dir` (or a release's), then the C++ library's archives
+fn linked(dir: &Path, kind: Kind, spine: bool, cxx: Option<&Path>) -> Vec<String> {
+    let mut libs: Vec<PathBuf> = link_archives(kind, spine).iter().map(|a| dir.join(a)).collect();
+    match cxx {
+        Some(cxx) => libs.extend(LIBCXX_ARCHIVES.iter().map(|a| cxx.join(a))),
+        None => libs.push("-lstdc++".into()),
+    }
+    libs.iter().map(|l| l.to_string_lossy().into_owned()).collect()
+}
+
+/// A release's PREBUILT_LINK folder `to`, from the build folder `dir` and the libc++ it was built with: what linked()
+/// names there, and what a build reads beside it (the inventory, libc++'s headers for the host's C++). Meson's archives are
+/// thin, an index of the object files' paths: each is written whole
+pub fn ship_link(dir: &Path, libcxx: &Path, to: &Path) -> Result<(), String> {
+    let folder_of = |p: &Path| p.parent().map_or(Ok(()), |d| std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display())));
+    for archive in link_archives(Kind::Normal, true) {
+        let out = to.join(archive);
+        folder_of(&out)?;
+        // (from the build folder: the paths in a thin archive are relative to it. `ar -M` reads a name up to a blank)
+        let script = format!("CREATE whole.a.tmp\nADDLIB {archive}\nSAVE\nEND\n");
+        let mut c = Command::new("ar").arg("-M").current_dir(dir).stdin(Stdio::piped()).spawn().map_err(|e| format!("ar (binutils): {e}"))?;
+        c.stdin.take().map_or(Ok(()), |mut i| i.write_all(script.as_bytes())).map_err(|e| format!("ar: {e}"))?;
+        let status = c.wait().map_err(|e| format!("ar: {e}"))?;
+        let whole = dir.join("whole.a.tmp");
+        if !status.success() || !whole.is_file() {
+            return Err(format!("ar -M: {archive} was not written whole ({status})"));
+        }
+        std::fs::copy(&whole, &out).and_then(|_| std::fs::remove_file(&whole)).map_err(|e| format!("{}: {e}", out.display()))?;
+    }
+    let inventory = to.join(crate::tables::INVENTORY_TARGET);
+    folder_of(&inventory)?;
+    std::fs::copy(dir.join(crate::tables::INVENTORY_TARGET), &inventory).map_err(|e| format!("{}: {e}", inventory.display()))?;
+    for part in LIBCXX_ARCHIVES.iter().copied().chain(["include"]) {
+        crate::appdir::copy(&libcxx.join(part), &to.join(LIBCXX_FOLDER).join(part), &|_| false)?;
+    }
+    Ok(())
 }
 
 /// `ounce build <game> [-j N] [--gen-parts]`, or `ounce build <game> --out <dir> --dump <src> [--quality q]`: the
@@ -748,6 +789,40 @@ pub fn config_cmd(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// A release ships every archive that a game's link names, whole: a build folder of thin archives, shipped, holds
+    /// each file linked() then asks of it
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn release_ships_the_link() {
+        let base = std::env::temp_dir().join(format!("ounce-ship-{}", std::process::id()));
+        let (dir, cxx, to) = (base.join("build"), base.join("cxx"), base.join("shipped"));
+        let write = |p: PathBuf| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "text").unwrap();
+        };
+        for (i, a) in link_archives(Kind::Normal, true).iter().enumerate() {
+            write(dir.join(format!("{i}.o")));
+            write(dir.join(a));
+            std::fs::remove_file(dir.join(a)).unwrap();
+            assert!(Command::new("ar").args(["cr", "--thin", a, &format!("{i}.o")]).current_dir(&dir).status().unwrap().success());
+            assert!(std::fs::read(dir.join(a)).unwrap().starts_with(b"!<thin>"));
+        }
+        write(dir.join(crate::tables::INVENTORY_TARGET));
+        for a in LIBCXX_ARCHIVES {
+            write(cxx.join(a));
+        }
+        write(cxx.join("include/c++/v1/vector"));
+        ship_link(&dir, &cxx, &to).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();   // (a player has no build folder)
+        for l in linked(&to, Kind::Normal, true, Some(&to.join(LIBCXX_FOLDER))) {
+            let text = std::fs::read(&l).unwrap_or_else(|e| panic!("{l}: {e}: the link names it and a release does not ship it"));
+            assert!(!text.starts_with(b"!<thin>"), "{l} is thin: its objects are not in it");
+        }
+        assert!(to.join(crate::tables::INVENTORY_TARGET).is_file() && to.join("libcxx/include/c++/v1/vector").is_file());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
     /// `{golden}` is the test's golden folder; `{golden}/..` the folder of all tests' goldens, not a path through the
     /// test's own (which a new test does not have yet)
     #[test]

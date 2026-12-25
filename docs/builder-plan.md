@@ -81,7 +81,8 @@ A rebuild with nothing changed takes 8 to 10 s, most of it the lift.
 
 `ounce build` links the renderer, `libs/` and `hrhost/` into the executable as static libraries (`--static-lib`,
 `commands.rs` `renderer`). The renderer is one archive, `libounce_renderer.a` (`renderer/meson.build`: its sources with
-the translator's and zstd's objects), which a release ships prebuilt (`appdir.rs`). Every reference must resolve (no `--allow-shlib-undefined`). The labels rename
+the translator's and zstd's objects), which a release ships prebuilt with every other archive the link
+names (`appdir.rs`; the one list is `commands.rs` `link_archives`). Every reference must resolve (no `--allow-shlib-undefined`). The labels rename
 `f_<address>` to `<label>.f_<address>` in the symbol table only.
 
 ## FFmpeg

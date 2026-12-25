@@ -40,9 +40,10 @@ fn write_if_changed(p: &Path, text: &[u8]) {
     std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, p)).unwrap_or_else(|e| fail(format!("{}: {e}", p.display())));
 }
 
-/// work/<game>/boundary.tsv brought up to date from the inventory the renderer's build wrote (its Ninja ran)
-pub fn take_inventory(layout: &Layout) -> PathBuf {
-    let from = legacy(layout).unwrap_or_else(|| layout.renderer_build().join(INVENTORY_TARGET));
+/// work/<game>/boundary.tsv brought up to date from the inventory in the renderer's build folder `build` (its Ninja ran), or
+/// a release's (commands.rs ship_link)
+pub fn take_inventory(layout: &Layout, build: &Path) -> PathBuf {
+    let from = legacy(layout).unwrap_or_else(|| build.join(INVENTORY_TARGET));
     let text = std::fs::read(&from).unwrap_or_else(|e| fail(format!("{}: {e} (the boundary's inventory: the renderer build's ounce tool boundary step writes it)", from.display())));
     let to = layout.table("boundary.tsv");
     write_if_changed(&to, &text);
@@ -79,7 +80,7 @@ pub fn boundary(layout: &Layout) -> PathBuf {
             ));
         }
     }
-    take_inventory(layout)
+    take_inventory(layout, &layout.renderer_build())
 }
 
 /// work/<game>/ports.tsv brought up to date from the sources and the inventory at `inventory`: harvested again only

@@ -3,10 +3,11 @@
 //!
 //! - `usr/bin/ounce` (LLVM, lld and clang linked statically, from `tool static-llvm`'s tree) and `usr/bin/ounce-gui`,
 //!   which is `AppRun`; `usr/lib/clang/<major>/include`, clang's resource headers, where the builder looks for them;
-//! - `usr/share/ounce`: the sources a build reads (`games/`, `runtime/`, `renderer/api`, the parts of `third_party/`
-//!   the host's C includes, `ounce/lift/data`), `VERSION`, and `prebuilt/`: `libounce_renderer.a`, the renderer's
-//!   static library (built with Meson against the sysroot, the static libc++ and pinned Vulkan headers), `ffmpeg/`,
-//!   `sdl/` and `sysroot/` (without its C++ library);
+//! - `usr/share/ounce`: the sources a build reads (`games/`, `runtime/`, `hrhost/` and `libs/include` with the
+//!   headers the patches include, `renderer/api`, the parts of `third_party/` the host's C includes, `ounce/lift/data`),
+//!   `VERSION`, and `prebuilt/`: `link/`, every archive of ours that the game's link names (the renderer, hrhost, libs, host
+//!   and libc++: commands.rs link_archives; built with Meson against the sysroot, the static libc++ and pinned Vulkan
+//!   headers), `ffmpeg/`, `sdl/` and `sysroot/` (without its C++ library);
 //! - the desktop file and the icon.
 //!
 //! No game data is in it. Vulkan is the system's loader (`libvulkan.so.1`, loaded at run time); SDL3 is the release's
@@ -26,7 +27,7 @@ const RUNTIME: Pinned = Pinned {
 };
 
 /// The sources a build reads, under the checkout and the AppDir's usr/share/ounce
-const SOURCES: &[&str] = &["games", "runtime", "libs/include", "libs/src/os", "libs/src/host", "renderer/api", "third_party/opus", "third_party/a64-kit", "third_party/zstd", "ounce/lift/data", "LICENSE"];
+const SOURCES: &[&str] = &["games", "runtime", "hrhost", "libs/include", "renderer/api", "third_party/opus", "third_party/a64-kit", "third_party/zstd", "ounce/lift/data", "LICENSE"];
 
 /// What a game's link and the host's C never read of the sysroot: its C++ library (the static builds' only)
 const SYSROOT_LEFT_OUT: &[&str] = &["usr/include/c++", "usr/include/x86_64-linux-gnu/c++", "usr/lib/gcc/x86_64-linux-gnu/12/include"];
@@ -43,7 +44,7 @@ Terminal=false
 ";
 
 /// `from` copied to `to` (folders whole, links as links), leaving out what `skip` says
-fn copy(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<(), String> {
+pub(crate) fn copy(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<(), String> {
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     let m = std::fs::symlink_metadata(from).map_err(|e| err(from, e))?;
     if skip(from) {
@@ -128,8 +129,8 @@ pub fn command(args: &[String]) {
     let s = |p: &Path| p.to_string_lossy().into_owned();
     let sr = format!("--sysroot={}", s(&sysroot));
 
-    // (the renderer: Meson against the sysroot, libc++ and the pinned Vulkan headers)
-    println!("appdir: the renderer (the log is {})", log.display());
+    // (the renderer and libs: Meson against the sysroot, libc++ and the pinned Vulkan headers)
+    println!("appdir: the renderer and libs (the log is {})", log.display());
     let dl = config.cache_dir().join("appimage");
     let vk = crate::commands::vulkan_headers(&config.cache_dir(), &log);
     let rdir = work.join("renderer");
@@ -143,9 +144,9 @@ pub fn command(args: &[String]) {
     c.arg(format!("-Dounce={}", s(&std::env::current_exe().unwrap_or_else(|e| fail(e)))));
     run(c, "the renderer's meson setup", &log);
     let mut c = Command::new("ninja");
-    c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string()).arg(crate::commands::RENDERER_TARGET);
+    c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string());
+    c.args(crate::commands::link_archives(ounce_core::layout::Kind::Normal, true)).arg(crate::tables::INVENTORY_TARGET);
     run(c, "the renderer's build", &log);
-    let renderer = rdir.join(crate::commands::RENDERER_TARGET);
 
     // (ounce and its window: the static LLVM, the sysroot's start files and libraries, no debug information)
     println!("appdir: ounce and ounce-gui");
@@ -192,7 +193,7 @@ pub fn command(args: &[String]) {
         copy(&root.join(src), &share.join(src), &none).unwrap_or_else(|e| fail(e));
     }
     let prebuilt = share.join("prebuilt");
-    copy(&renderer, &share.join(crate::commands::PREBUILT_RENDERER), &none).unwrap_or_else(|e| fail(e));
+    crate::commands::ship_link(&rdir, &libcxx, &share.join(crate::commands::PREBUILT_LINK)).unwrap_or_else(|e| fail(e));
     copy(&ffmpeg, &share.join(crate::ffmpeg::PREBUILT), &none).unwrap_or_else(|e| fail(e));
     copy(&sdl, &share.join(crate::sdl::PREBUILT), &none).unwrap_or_else(|e| fail(e));
     let cxx = |p: &Path| {
