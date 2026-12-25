@@ -23,7 +23,7 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     GraphicsDevice& device = GetGraphicsDevice();
     const DynamicTextureShape& shape = texture.shape;
     NvnBufferObject buffer = {};
-    nn::gfx::GetResourceBackend().BufferInit(&buffer, device.pGfxDevice, memory.pPool->GetNvnMemoryPool(), static_cast<s64>(memory.offset),
+    nn::gfx::GetResourceBackend().BufferInit(&buffer, device.pGfxDevice, memory.pPool->GetNativePool(), static_cast<s64>(memory.offset),
                                              shape.size);
     nn::os::AtomicRef<s32>(rm.copyBufferCount).fetch_add(1);
     nn::gfx::Buffer::FlushMappedRange(&buffer, 0, shape.size);

@@ -80,7 +80,7 @@ void MakeBlockMemory(ModelUnit& unit, nn::g3d::ModelObj& obj, SetupAllocContext&
                                           pPool != nullptr ? pPool->GetSerial() : 0u, pPool, pBlock);
     if (unit.blockPool.IsInitialized()) unit.blockPool.ClearInitialized();
     const agl::detail::MemoryPoolHeap* pHeap = pPool != nullptr ? pPool->GetHeap() : nullptr;
-    unit.blockPool.Attach(pPool != nullptr ? pPool->GetNvnMemoryPool() : nullptr,
+    unit.blockPool.Attach(pPool != nullptr ? pPool->GetNativePool() : nullptr,
                           pHeap != nullptr ? pHeap->GetStorage() : pBlock->GetMemory());
     obj.SetupBlockBuffer(pDevice, &unit.blockPool, static_cast<s64>(unit.blockMemory.offset), size);
 }

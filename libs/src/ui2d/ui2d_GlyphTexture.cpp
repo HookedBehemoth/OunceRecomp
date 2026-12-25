@@ -51,7 +51,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
         poolOffset = info.memory.pAllocator->Allocate(&pPool, kMemoryKind, size, align, info.memory.arguments[0], info.memory.arguments[1]);
         if (poolOffset < 0) return;
     }
-    nn::gfx::Texture::Init(texture.GetStorage(), info.pDevice, desc, *static_cast<NvnMemoryPoolObject**>(pPool), poolOffset);
+    nn::gfx::Texture::Init(texture.GetStorage(), info.pDevice, desc, *static_cast<vk::MemoryPool**>(pPool), poolOffset);
     texture.SetInitialized();
 
     nn::gfx::TextureView::SetDefaults(view.GetStorage());

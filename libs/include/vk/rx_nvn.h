@@ -51,20 +51,16 @@ uint32_t nvn_tex_linear_stride(const nvn_texdesc *d);
 typedef struct { uint32_t flags; } nvn_dev_builder;
 typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 
-/* a memory pool: mem = its storage (0: a virtual pool), gpu = its GPU address, cpu = the pointer nvnMemoryPoolMap returns
-   (libs/include/vk/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
-   and its class, fixed at its creation. */
-typedef struct { void *dev; uint64_t mem; uint64_t size; uint32_t flags; } nvn_pool_builder;   /* mem: guest address */
-typedef struct {
-    uint32_t magic, flags;
-    uint64_t mem;                         /* guest address of the storage (0 for a virtual pool) */
-    uint64_t size, gpu;                   /* GPU address: the guest address, or a virtual pool's range above 1 TB */
-    uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
-    int32_t role, cls;
-} nvn_pool;
-/* The builder's pool made in the object, by code that says its role (an nvn_pool_role) and its name (a static string, for
-   the log and the errors): its class, and its Vulkan memory for the classes that have it. Fatal when no rule covers it */
-void nvn_pool_make(nvn_pool *o, const nvn_pool_builder *b, int role, const char *by);
+/* a memory pool (vk_MemoryPool.h, where C++ has it), for the runtime's C; null is none */
+typedef struct nvn_pool nvn_pool;
+int nvn_pool_is_live(const nvn_pool *p);
+uint64_t nvn_pool_size(const nvn_pool *p);
+uint64_t nvn_pool_gpu(const nvn_pool *p);
+uint64_t nvn_pool_cpu(const nvn_pool *p);
+void nvn_pool_flush(const nvn_pool *p, int64_t offset, uint64_t size);
+void nvn_pool_invalidate(const nvn_pool *p, int64_t offset, uint64_t size);
+/* a file is read into [address, address + size): before it (done 0), and after it (vk::BeginFileRead, EndFileRead) */
+void nvn_pool_file_read(uint64_t address, uint64_t size, int done);
 
 typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
@@ -122,22 +118,6 @@ void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const
                         size_t row, size_t img);
 void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src,
                          size_t row, size_t img);
-/* the CPU is about to read memory the GPU may have written: GPU results there go to guest memory now */
-void rx_nvn_invalidate(uint64_t gpu, uint64_t size);
-void rx_nvn_pool_created(uint64_t gpu, uint64_t size);
-/* the memory pools (libs/src/vk/vk_memory.cpp, libs/include/vk/nvn_pool_role.h), not virtual ones:
-   - rx_nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
-     them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and
-     the CPU pointer nvnMemoryPoolMap returns from then on: the storage, a mapped class's Vulkan mapping (seeded from
-     the storage), or NULL (VRAM). *cls: the class;
-   - rx_nvn_pool_upload: [gpu, gpu + size) of an UPLOADED pool copied from its storage before the next submission's
-     work (a file read into it, the game's flush of it); ignored for the other classes;
-   - rx_nvn_pool_destroy, at nvnMemoryPoolFinalize: a mapped pool's bytes copied back into its storage, its memory
-     released once the GPU work that may use it completed. */
-void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls);
-void rx_nvn_pool_upload(uint64_t gpu, uint64_t size);
-void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size);
-
 #ifdef __cplusplus
 }
 #endif

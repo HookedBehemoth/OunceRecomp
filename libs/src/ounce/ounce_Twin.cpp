@@ -7,8 +7,10 @@
 #include "ounce/ounce_Settings.h"
 #include "guest/hos_guest.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk_MemoryPool.h"
 #include "vk_address_map.h"
 
 extern "C" {
@@ -58,10 +60,11 @@ constexpr HostFieldOf kHostFields[] = {
 bool RunsAsItIs(const char* pName) {
     if (std::strcmp(pName, "nvnBufferInitialize") == 0 || std::strcmp(pName, "nvnBufferFinalize") == 0) return true;
     if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
+    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0) return false;   // (gone: what is left of them AnswerForPool gives)
     static const char* const kParts[] = {"Builder", "Get", "Is", "nvnTextureView"};
     for (const char* pPart : kParts)
         if (std::strstr(pName, pPart)) return true;
-    return std::strcmp(pName, "nvnMemoryPoolMap") == 0 || std::strcmp(pName, "nvnBufferMap") == 0;
+    return std::strcmp(pName, "nvnBufferMap") == 0;
 }
 
 /// a proc that leaves nothing a twin compares, and gives no result: a debugger's (a label, a group, a marker), a mapped
@@ -70,8 +73,30 @@ bool LeavesNothing(const char* pName) {
     return std::strstr(pName, "MappedRange") || std::strstr(pName, "DebugLabel") || std::strstr(pName, "DebugGroup") || std::strstr(pName, "DebugMarker");
 }
 
-int RefuseProc(HosProc* p, GuestContext*) {
-    if (!twin::InChild() || RunsAsItIs(p->name)) return 0;
+/// What a memory pool answers the game's body, whose procs of it are gone (the port asks the pool itself): x0 the pool, x0 the
+/// answer
+bool AnswerForPool(const char* pName, GuestContext* pContext) {
+    // (the context's x0: HOS_CTX_X 0, libs/include/guest/hos_guest.h)
+    uint64_t& x0 = *reinterpret_cast<uint64_t*>(pContext);
+    const auto* pPool = reinterpret_cast<const vk::MemoryPool*>(x0);
+    if (std::strcmp(pName, "nvnMemoryPoolGetFlags") == 0) {
+        x0 = static_cast<uint32_t>(nn::gfx::MemoryPool::GetFlags(pPool));
+    } else if (std::strcmp(pName, "nvnMemoryPoolGetBufferAddress") == 0) {
+        x0 = nn::gfx::MemoryPool::GetGpuAddress(pPool);
+    } else if (std::strcmp(pName, "nvnMemoryPoolGetSize") == 0) {
+        x0 = pPool != nullptr ? pPool->GetSize() : 0;
+    } else if (std::strcmp(pName, "nvnMemoryPoolMap") == 0) {
+        x0 = pPool != nullptr ? reinterpret_cast<uint64_t>(pPool->GetCpuAddress()) : 0;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+int RefuseProc(HosProc* p, GuestContext* c) {
+    if (!twin::InChild()) return 0;
+    if (AnswerForPool(p->name, c)) return 1;
+    if (RunsAsItIs(p->name)) return 0;
     if (LeavesNothing(p->name)) return 1;
     twin::RefuseGpu(p->name);
     return 0;
@@ -80,6 +105,10 @@ int RefuseProc(HosProc* p, GuestContext*) {
 void ChildStart() {
     hos_proc_hook = RefuseProc;
     nn::gfx::g_pBeforeCommand = [] { twin::RefuseGpu("it records a command"); };
+    vk::g_pBeforePoolWork = [](vk::PoolWork work) {
+        if (work == vk::PoolWork::Make || work == vk::PoolWork::End) twin::RefuseGpu("it makes or ends a memory pool");
+        return false;   // (a flush leaves nothing a twin compares)
+    };
     nn::gfx::g_pBeforeSubmission = [] { twin::RefuseGpu("it submits, waits, signals or presents"); };
 }
 

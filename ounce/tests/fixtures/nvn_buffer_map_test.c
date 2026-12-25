@@ -4,19 +4,13 @@
 #include <string.h>
 
 typedef struct { uint64_t x[32]; } Ctx;
-typedef struct {
-    uint32_t magic, flags;
-    uint64_t mem;
-    uint64_t size, gpu;
-    uint64_t cpu;   /* what nvnMemoryPoolMap returns */
-    int32_t role, cls;
-} nvn_pool;
+typedef struct { uint64_t cpu; } nvn_pool;   /* where the CPU reads and writes it (vk::MemoryPool::GetCpuAddress) */
+static uint64_t nvn_pool_cpu(const nvn_pool *p) { return p->cpu; }
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
 #define GP(a) ((void *)(uintptr_t)(a))
 #define P(i) ((void *)(c->x[i] ? GP(c->x[i]) : NULL))
 #define RET(v) (c->x[0] = (uint64_t)(v))
 #define RETP(p) RET((uint64_t)(uintptr_t)(p))
-#define POOL(p) ((const nvn_pool *)(p))
 #define NV(name) static void n_##name(Ctx *c, void *u_)
 
 /* Single-threaded fixture: the host lock and allocator are stand-ins, not tested implementations. */
@@ -77,9 +71,7 @@ int main(int argc, char **argv) {
         unsigned before = allocation_count;
         uint8_t memory[32] = {0};
         nvn_pool pool = {0};
-        uint8_t storage[32] = {0};
-        pool.mem = (uint64_t)(uintptr_t)storage;
-        pool.cpu = (uint64_t)(uintptr_t)memory;   /* (a host-cached pool's mapping: buffers map through it, not the storage) */
+        pool.cpu = (uint64_t)(uintptr_t)memory;   
         buffer.pool = &pool;
         buffer.off = 7;
         buffer.size = 8;

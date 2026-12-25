@@ -102,7 +102,7 @@ public:
                           u64* pZCullSize = nullptr, u32* pFlags = nullptr) {
         GetResourceBackend().TextureCalcSizes(pDevice, desc, pSize, pAlign, pZCullSize, pFlags);
     }
-    static bool Init(NvnTextureObject* pNativeTexture, const Device* pDevice, const TextureDesc& desc, NvnMemoryPoolObject* pPool, s64 offset) {
+    static bool Init(NvnTextureObject* pNativeTexture, const Device* pDevice, const TextureDesc& desc, vk::MemoryPool* pPool, s64 offset) {
         return GetResourceBackend().TextureInit(pNativeTexture, pDevice, desc, pPool, offset);
     }
     static void Finalize(NvnTextureObject* pNativeTexture) { GetResourceBackend().TextureFinalize(pNativeTexture); }

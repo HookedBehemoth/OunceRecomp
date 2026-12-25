@@ -33,10 +33,6 @@ int main(void) {
     require(dies(gw, 0x80, 8), "gw accepted a null-page address");
     require(dies(gw, ~0ull - 8, 16), "gw accepted a wrapping range");
     require(!dies(gw, base + 0x2000, 8), "gw refused a valid pointer");
-    require(in_window(buf + 0x100, 8) == buf + 0x100, "in_window refused a valid pointer");
-    dying = 1;
-    if (!setjmp(died)) { in_window((void *)(uintptr_t)0x80, 8); require(0, "in_window accepted a null-page pointer"); }
-    dying = 0;
 
     /* ReadTexels / WriteTexels: the buffer span the strides reach */
     require(texels_extent(64, 4, 1, 64, 256) == 256, "a packed 64x4 region");

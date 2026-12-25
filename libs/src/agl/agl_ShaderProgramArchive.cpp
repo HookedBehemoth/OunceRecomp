@@ -244,17 +244,15 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
     if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
         SwapWords(reinterpret_cast<u8*>(pData), ResBinaryShaderArchiveData::BodyOffset / sizeof(u32));
     }
-    if (backend.MemoryPoolGetBufferAddress(&pData->nvnMemoryPool) == 0) {
+    if (pData->nativePool.GetGpuAddress() == 0) {
         ResBinaryShaderArchiveData* pFile = pData;
         const u32 codeOffset = pFile->codeOffset;
         NvnDeviceObject* pNvnDevice = GetGraphicsDevice().pNvnDevice;
-        NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> poolBuilder;
-        backend.MemoryPoolBuilderSet(&poolBuilder.object, pNvnDevice, CodePoolFlags, reinterpret_cast<u8*>(pFile) + codeOffset,
-                                     u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         // (the host reads the code)
-        backend.MemoryPoolInitialize(&pFile->nvnMemoryPool, &poolBuilder.object, {nn::gfx::PoolRole::Host, "shader_sharcb_load"});
+        pFile->nativePool.Initialize(reinterpret_cast<u8*>(pFile) + codeOffset, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)}, CodePoolFlags,
+                                        {nn::gfx::PoolRole::Host, "shader_sharcb_load"});
         NvnObjectStorage<NvnBufferBuilderObject, 0x100> bufferBuilder;
-        backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
+        backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nativePool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);
     }
     const ShaderArchiveFlag flags = pData->flags;
@@ -433,7 +431,7 @@ void ShaderProgramArchive::Destroy() {
     if (binary.pData != nullptr) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
         backend.BufferFinalize(&binary.pData->nvnBuffer);
-        backend.MemoryPoolFinalize(&binary.pData->nvnMemoryPool);
+        binary.pData->nativePool.Finalize();
         binary.pData = nullptr;
     }
     reserved44 = 0;

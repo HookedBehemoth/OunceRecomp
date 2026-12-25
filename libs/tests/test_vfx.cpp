@@ -177,18 +177,14 @@ void TestGpuHeapAndValueSources() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
-        nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
-        void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-        void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-        void BufferInit(NvnBufferObject*, const nn::gfx::Device*, NvnMemoryPoolObject*, s64, u64) override {}
+        void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override {}
         void BufferFinalize(NvnBufferObject*) override {}
         u64 BufferGetAddress(const NvnBufferObject*) override { return 0x8000; }
         void* BufferMap(const NvnBufferObject*) override { return nullptr; }
         void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
         void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
         void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
-        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, NvnMemoryPoolObject*, s64) override { return true; }
+        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
         void TextureFinalize(NvnTextureObject*) override {}
         void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
         nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
@@ -202,12 +198,7 @@ void TestGpuHeapAndValueSources() {
         void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
         void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
         void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-        void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, void*, u64,
-                                   nn::gfx::NvnMemoryPoolFlags) override {}
-        void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, nn::gfx::NvnMemoryPoolFlags, void*, u64) override {}
-        void* MemoryPoolMap(NvnMemoryPoolObject*) override { return nullptr; }
-        bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*, const nn::gfx::PoolMaker&) override { return true; }
-        void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, NvnMemoryPoolObject*, s64, u64) override {}
+        void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
         bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
         void TextureViewSetDefaults(NvnTextureViewObject*) override {}
         void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
@@ -219,10 +210,6 @@ void TestGpuHeapAndValueSources() {
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-        void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
-        void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
-        void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
-        void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
     };
 
     MockResBackend resBackend;
@@ -702,18 +689,14 @@ void TestResourceLoadAndRelease() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0x100; }
-        void MemoryPoolFinalize(NvnMemoryPoolObject*) override { ++poolFinalizeCount; }
-        nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::CpuCached | nn::gfx::NvnMemoryPoolFlags::GpuCached; }
-        void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-        void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-        void BufferInit(NvnBufferObject*, const nn::gfx::Device*, NvnMemoryPoolObject*, s64, u64) override { ++bufferInitCount; }
+        void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override { ++bufferInitCount; }
         void BufferFinalize(NvnBufferObject*) override { ++bufferFinalizeCount; }
         u64 BufferGetAddress(const NvnBufferObject*) override { return 0x12000; }
         void* BufferMap(const NvnBufferObject*) override { return mappedStaging; }
         void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
         void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
         void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
-        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, NvnMemoryPoolObject*, s64) override { return true; }
+        bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
         void TextureFinalize(NvnTextureObject*) override {}
         void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
         nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
@@ -727,15 +710,7 @@ void TestResourceLoadAndRelease() {
         void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
         void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
         void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-        void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, void*, u64,
-                                   nn::gfx::NvnMemoryPoolFlags) override {}
-        void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, nn::gfx::NvnMemoryPoolFlags, void*, u64) override {}
-        void* MemoryPoolMap(NvnMemoryPoolObject*) override { return nullptr; }
-        bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*, const nn::gfx::PoolMaker&) override {
-            ++poolInitCount;
-            return true;
-        }
-        void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, NvnMemoryPoolObject*, s64, u64) override {}
+        void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
         bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
         void TextureViewSetDefaults(NvnTextureViewObject*) override {}
         void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
@@ -747,13 +722,7 @@ void TestResourceLoadAndRelease() {
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-        void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
-        void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
-        void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
-        void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
 
-        s32 poolInitCount = 0;
-        s32 poolFinalizeCount = 0;
         s32 bufferInitCount = 0;
         s32 bufferFinalizeCount = 0;
         alignas(16) u8 mappedStaging[256] = {};
@@ -762,6 +731,7 @@ void TestResourceLoadAndRelease() {
     MockResBackend backend;
     nn::gfx::SetResourceBackend(&backend);
     TestHeap heap;
+    nn::test::gpu::Reset();
 
     // 1. ShaderFile::Init: rejects non-"nvn2"; a file without a container is relocated and fails (as the engine's);
     // without a shader file it succeeds
@@ -816,7 +786,7 @@ void TestResourceLoadAndRelease() {
     nn::gfx::ResTextureFile* pLoadedTex = nn::vfx::LoadTextureFile(&g_TestDevice, &fullTexFile.file);
     NN_TEST_CHECK(pLoadedTex == &fullTexFile.file);
     NN_TEST_CHECK(fullTexFile.file.fileHeader.IsRelocated());
-    NN_TEST_CHECK(backend.poolInitCount == 1);
+    NN_TEST_CHECK(nn::test::gpu::Count("PoolInitialize") == 1);
 
     // 3. MeshPrimitive::Init & Finalize
     // (the engine's layout: an attribute names its data's slot in the header, its buffer's and its record's formats)
