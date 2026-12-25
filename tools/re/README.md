@@ -15,7 +15,7 @@ games. The project skill `.claude/skills/re` says how to use it.
 | `field <offset> [--all]` | functions that load, store or add that offset |
 | `fieldname <offset> <name>` | a name `fn` shows at that offset |
 | `asm <addr> [n]` | raw instructions with their words, for patch sites |
-| `dec <fn>... [--raw]` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; `ghidra/ReDec.java`), typed from libs ([below](#typed-dec)): the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong. `--raw`: no libs types, every access a byte offset |
+| `dec <fn>... [--raw]` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; the SDK's functions from `work/ghidra-sdk`, made when it is missing; `ghidra/ReDec.java`), typed from libs ([below](#typed-dec)): the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong. `--raw`: no libs types, every access a byte offset |
 | `emu <fn> [argument]...` | the function run on its own, outside the game ([below](#a-function-on-its-own)): what it returns and every byte it writes |
 | `settings list\|show\|check` | the game's settings classes, as their own virtual functions describe them, and libs' descriptions of them against the image ([libs/README.md](../../libs/README.md#the-games-settings)) |
 | `export` | refresh the lifter's view |
