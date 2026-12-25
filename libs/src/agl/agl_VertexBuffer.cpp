@@ -70,11 +70,9 @@ void VertexArray::Construct() {
 }
 
 void IndexStream::Construct() {
-    constexpr u32 kUint16 = 1;
-    constexpr u32 kTriangles = 4;
     pVirtuals = engine::pIndexStreamVirtuals;
-    indexType = kUint16;
-    primitive = kTriangles;
+    indexType = nn::gfx::IndexType::UnsignedShort;
+    primitive = nn::gfx::DrawPrimitive::Triangles;
     memory.offset = 0;
     memory.poolSerial = 0;
     memory.pPool = nullptr;
