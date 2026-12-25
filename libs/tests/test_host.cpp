@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "host/host_Clock.h"
+#include "host/host_Crash.h"
 #include "host/host_Fault.h"
 #include "host/host_Fiber.h"
 #include "host/host_File.h"
@@ -18,6 +19,16 @@
 #include "host/host_Thread.h"
 
 using namespace host;
+
+#if defined(__GLIBC__)
+// ---- the allocations, counted ----
+std::atomic<int> g_AllocationCount{0};
+extern "C" void* __libc_malloc(size_t size);
+extern "C" void* malloc(size_t size) {
+    ++g_AllocationCount;
+    return __libc_malloc(size);
+}
+#endif
 
 namespace {
 
@@ -328,6 +339,22 @@ void TestPaths() {
     CHECK(pName && std::strcmp(pName, "/title.txt") == 0 && std::strncmp(game, executable, static_cast<size_t>(pName - game)) == 0);
 }
 
+#if defined(__GLIBC__)
+/// What a crash report calls allocates nothing: the thread that crashed may hold the allocator's lock
+void TestCrashReportAllocatesNothing() {
+    InstallCrashReport();
+    void* frames[48];
+    char path[kPathMax], line[256];
+    const int before = g_AllocationCount;
+    const int count = CaptureBacktrace(frames, 48);
+    CHECK(count > 1);
+    for (int i = 0; i < count; ++i) FindModule(frames[i], path, sizeof(path));
+    std::snprintf(line, sizeof(line), "%s+%#llx %.3f %d", path, 0x1234ull, 1.5, count);
+    std::fputs("", stderr);
+    CHECK(g_AllocationCount == before);
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -335,6 +362,9 @@ int main(int argc, char** argv) {
         const uint64_t all = GetProcessAffinity();
         CHECK(Thread::Current().SetAffinity(all & (~all + 1)) != 0);   // (a new thread has its starter's)
     }
+#if defined(__GLIBC__)
+    TestCrashReportAllocatesNothing();   // (first: nothing has asked for a backtrace yet)
+#endif
     TestMutex();
     TestReaderWriterLock();
     TestConditionVariable();

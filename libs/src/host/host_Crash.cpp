@@ -81,7 +81,13 @@ FaultAnswer ReportCrash(const Fault& fault, uintptr_t /*data*/) {
 
 void SetCrashSource(const CrashSource& source) { s_Source = source; }
 
-void InstallCrashReport() { SetLastFaultHandler(ReportCrash, 0); }
+void InstallCrashReport() {
+    // (the first backtrace allocates, to load the unwinder: in a report it would wait for ever for a crashed thread that holds
+    // the allocator's lock)
+    void* pFrame;
+    CaptureBacktrace(&pFrame, 1);
+    SetLastFaultHandler(ReportCrash, 0);
+}
 
 bool BeginCrashReport() {
     if (t_IsReporter) return false;
