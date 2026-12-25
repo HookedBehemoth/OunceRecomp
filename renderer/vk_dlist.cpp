@@ -284,7 +284,7 @@ static_assert(offsetof(PBindProg, stages) == 112 && offsetof(PBindProg, has_prog
 static_assert(sizeof(PBindBufsDef) == 24 && sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
 static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 24 &&
-              offsetof(PCond, addr) == 8 && offsetof(PEvent, mode) == 8);
+              offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
 static_assert(sizeof(nvn_blend_st) == 8 && sizeof(nvn_ds_st) == 8 && sizeof(nvn_color_st) == 4 && sizeof(nvn_poly_st) == 4 && sizeof(nvn_ms_st) == 10 &&
               sizeof(nvn_va_st) == 4 && sizeof(nvn_vs_st) == 8);
 
@@ -627,7 +627,7 @@ void read_ubos(Frame& f) {
     }
 }
 
-void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
+void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists) {
     const uint64_t n = present_count();
     if (!submitting(n)) return;
     std::lock_guard lk(frame_mu);

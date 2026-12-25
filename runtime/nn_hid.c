@@ -220,12 +220,6 @@ static void live_input(void) {
             if (!n || line[n - 1] != '\n') break;   /* a line still being written: read it next time */
             offset += (int64_t)n;
             const int64_t at = script_elapsed_ms(now);
-            if (line[0] == '!') {   /* commands: !synclog */
-                extern volatile int hos_nvn_sync_log_on;   /* nvn_native.c: "!synclog" */
-                if (!strncmp(line, "!synclog", 8)) hos_nvn_sync_log_on = 1;
-                hos_log("hid: live command at %.1f s: %.*s", at / 1000.0, (int)(n > 1 ? n - 1 : 0), line);
-                continue;
-            }
             const int got = parse_presses(line, at, 1);
             hos_log("hid: live input at %.1f s: %d presses (%.*s)", at / 1000.0, got, (int)(n > 1 ? n - 1 : 0), line);
         }

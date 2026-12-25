@@ -15,11 +15,7 @@ namespace agl::driver {
 
 namespace {
 
-// The rooms sead takes from the heap: for NVN's queue (larger than NVN's), a lock, the time stamps (the game's 0xc0)
-constexpr u64 kQueueRoom = 0x3000;
 constexpr u64 kMutexRoom = sizeof(nn::os::MutexType);
-constexpr s32 kPage = 0x1000;
-constexpr u32 kSyncEventWordSize = 4;
 constexpr s32 kMinSyncEvents = DriverQueues::QueueCount;
 constexpr u8 kSyncEventMade = 6;
 constexpr s32 kTimestampReports = 6;
@@ -36,12 +32,12 @@ void FreeList(sead::PtrArray<lyr::LayerList>& list) {
 
 // Each queue's own kind bits
 constexpr QueueSlotFlag kQueueKinds[DriverQueues::QueueCount] = {
-    QueueSlotFlag::NoFragmentInterlock,
+    QueueSlotFlag::Primary,
     QueueSlotFlag::WithPrimaryQueue,
     QueueSlotFlag::WithPrimaryQueue,
-    QueueSlotFlag::FlushFence | QueueSlotFlag::WithPrimaryQueue,
-    QueueSlotFlag::QueueFlag4,
-    QueueSlotFlag::FlushFence | QueueSlotFlag::QueueFlag4,
+    QueueSlotFlag::ForCpu | QueueSlotFlag::WithPrimaryQueue,
+    QueueSlotFlag::HeadSetsPools,
+    QueueSlotFlag::ForCpu | QueueSlotFlag::HeadSetsPools,
 };
 
 }  // namespace
@@ -67,7 +63,7 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
 
     // the first queue is the device's
     GraphicsDevice& device = GetGraphicsDevice();
-    queues[0].pQueue = static_cast<NvnQueueObject*>(device.pQueue);
+    queues[0].pQueue = device.pQueue;
     queues[0].pMutex = &device.queueMutex;
     for (s32 i = 0; i < QueueCount; ++i) {
         QueueSlot& slot = queues[i];
@@ -77,38 +73,12 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
                                        ? (old & ~QueueSlotFlag::Kinds) | QueueSlotFlag::Always | QueueSlotFlag::Made
                                        : (old | QueueSlotFlag::Always) & ~(QueueSlotFlag::Made | QueueSlotFlag::Kinds);
         slot.flags = kept | kQueueKinds[i];
-        slot.computeMemorySize = settings.queues[i].computeMemorySize;
-        slot.commandMemorySize = settings.queues[i].commandMemorySize;
-        slot.controlMemorySize = settings.queues[i].controlMemorySize;
     }
 
     // the queues of their own
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    auto* const pNvnDevice = static_cast<NvnDeviceObject*>(device.pNvnDevice);
-    for (s32 i = 0; i < QueueCount; ++i) {
-        QueueSlot& slot = queues[i];
+    for (QueueSlot& slot : queues) {
         if (!nn::util::HasAny(slot.flags, QueueSlotFlag::Made)) continue;
-        NvnQueueBuilderObject builder = {};
-        gfx.QueueBuilderSetDefaults(&builder);
-        gfx.QueueBuilderSetDevice(&builder, pNvnDevice);
-        nn::gfx::QueueFlags nvnFlags = nn::util::HasAny(slot.flags, QueueSlotFlag::NoFragmentInterlock)
-                                           ? nn::gfx::QueueFlags::NoFragmentInterlock
-                                           : nn::gfx::QueueFlags::None;
-        if (nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) {
-            nvnFlags |= nn::gfx::QueueFlags::Flag2;
-            gfx.QueueBuilderSetPrimaryQueue(&builder, queues[0].pQueue);
-        }
-        if (nn::util::HasAny(slot.flags, QueueSlotFlag::QueueFlag4)) nvnFlags |= nn::gfx::QueueFlags::Flag4;
-        gfx.QueueBuilderSetFlags(&builder, nvnFlags);
-        gfx.QueueBuilderSetComputeMemorySize(&builder, slot.computeMemorySize);
-        gfx.QueueBuilderSetCommandMemorySize(&builder, slot.commandMemorySize);
-        gfx.QueueBuilderSetControlMemorySize(&builder, slot.controlMemorySize);
-        slot.queueMemorySize = gfx.QueueBuilderGetQueueMemorySize(&builder);
-        slot.pQueueMemory = static_cast<u8*>(detail::AllocHeapMemory(pHeap, static_cast<u64>(slot.queueMemorySize), kPage));
-        gfx.QueueBuilderSetQueueMemory(&builder, slot.pQueueMemory, slot.queueMemorySize);
-        auto* pQueue = static_cast<NvnQueueObject*>(detail::AllocHeapMemory(pHeap, kQueueRoom, 8));
-        gfx.QueueInitialize(pQueue, &builder);
-        slot.pQueue = pQueue;
+        slot.pQueue = new (detail::AllocHeapMemory(pHeap, sizeof(nn::gfx::Queue), alignof(nn::gfx::Queue))) nn::gfx::Queue();
         auto* pMutex = static_cast<nn::os::MutexType*>(detail::AllocHeapMemory(pHeap, kMutexRoom, 8));
         nn::os::InitializeMutex(pMutex, true, 0);
         slot.pMutex = pMutex;
@@ -125,34 +95,13 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
         }
     }
     const s32 count = syncEvents > kMinSyncEvents ? syncEvents : kMinSyncEvents;
-    s32 madeCount = syncEventCount;
     if (void* pMemory = pHeap->TryAlloc(sizeof(SyncEvent) * static_cast<u32>(count), 8)) {
         auto* pEvents = static_cast<SyncEvent*>(pMemory);
-        for (s32 i = 0; i < count; ++i) pEvents[i].state = kSyncEventMade;
+        for (s32 i = 0; i < count; ++i) (new (&pEvents[i]) SyncEvent())->state = kSyncEventMade;
         syncEventCount = count;
         pSyncEvents = pEvents;
-        madeCount = count;
     }
-
-    // their words
-    GPUMemBlockDesc desc;
-    desc.size = static_cast<u64>(static_cast<s64>(madeCount));
-    desc.pHeap = pHeap;
-    desc.alignment = kSyncEventWordSize;
-    desc.kind = nn::util::ToUnderlying(detail::MemoryAttribute::SyncEvents);
-    desc.pName = "agl::driver::QueueArray(SyncEvent)";
-    AllocGPUMemBlockOfKind(syncEventMemory, desc, kSyncEventWordSize);
-    for (s32 i = 0; i < syncEventCount; ++i) {
-        NvnEventBuilderObject builder = {};
-        gfx.EventBuilderSetDefaults(&builder);
-        detail::MemoryPool* pPool = syncEventMemory.GetMemoryPool();
-        const u64 base = pPool != nullptr ? syncEventMemory.GetMemoryPoolOffset() : 0;
-        const auto* pNvnPool = static_cast<const NvnMemoryPoolObject*>(pPool != nullptr ? pPool->GetNvnMemoryPool() : nullptr);
-        gfx.EventBuilderSetStorage(&builder, pNvnPool, static_cast<s64>(base + kSyncEventWordSize * static_cast<u32>(i)));
-        gfx.EventInitialize(&pSyncEvents[i].event, &builder);
-    }
-
-    for (NvnSyncObject& fence : fences) gfx.NvnSyncInitialize(&fence, pNvnDevice);
+    for (nn::gfx::Sync& fence : fences) fence = nn::gfx::Sync();
 
     if (pTimestampHeap != nullptr) {
         auto* pSet = static_cast<gsys::GpuTimestampSet*>(detail::AllocHeapMemory(pTimestampHeap, sizeof(gsys::GpuTimestampSet), 8));
@@ -165,12 +114,9 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
 
 void DriverQueues::Destruct() {
     pVtable = engine::pDriverQueuesVtable + kVtableHeader;
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     for (QueueSlot& slot : queues) {
         if (slot.pQueue != nullptr && nn::util::HasAny(slot.flags, QueueSlotFlag::Made)) {
-            gfx.QueueFinalize(slot.pQueue);
-            if (slot.pQueue != nullptr) engine::heap_delete(slot.pQueue, kQueueRoom);
-            if (slot.pQueueMemory != nullptr) engine::heap_delete(slot.pQueueMemory, sizeof(u8));
+            engine::heap_delete(slot.pQueue, sizeof(nn::gfx::Queue));
             if (nn::os::MutexType* pMutex = slot.pMutex) {
                 nn::os::FinalizeMutex(pMutex);
                 engine::heap_delete(pMutex, kMutexRoom);
@@ -178,8 +124,6 @@ void DriverQueues::Destruct() {
         }
         for (sead::PtrArray<lyr::LayerList>& lists : slot.waiting) FreeList(lists);
     }
-    for (s32 i = 0; i < syncEventCount; ++i) gfx.EventFinalize(&pSyncEvents[i].event);
-    for (NvnSyncObject& fence : fences) gfx.NvnSyncFinalize(&fence);
     if (pSyncEvents != nullptr) {
         sead::FreeOnHeap(pSyncEvents, nullptr);
         pSyncEvents = nullptr;

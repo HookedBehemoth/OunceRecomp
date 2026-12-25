@@ -483,10 +483,10 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     GUEST_REPLACE(layer_list_record_post) static void Record(LayerDisplay& display, Layer& layer, s32 sortKey);
 
     /// The steps the profiler shows, each in a list of its own or all in one (layer_gpu_cull_graphics)
-    static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
+    GUEST_REPLACE(layer_gpu_cull_graphics) static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
 
     /// The steps left out of the layer's own recording, in one list before it (layer_list_begin_unused)
-    static void RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
+    GUEST_REPLACE(layer_list_begin_unused) static void RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
 
     /// Before the steps (pass_pause_texture)
     void PreDraw(LayerStep& step);

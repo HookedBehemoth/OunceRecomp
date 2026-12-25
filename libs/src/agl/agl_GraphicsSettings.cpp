@@ -38,21 +38,6 @@ void QueueMemorySettings::SetDefaults() {
     nn::util::FillMemory(this, 0, NN_OFFSETOF(QueueMemorySettings, makesQueue));
     overlapChoice = OverlapChoice::Off;
     dlBuffer.copyCount = 2;
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    NvnDeviceObject* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
-    auto getInteger = [&](nn::gfx::DeviceInfo info) {
-        s32 value;
-        gfx.NvnDeviceGetInteger(pNvnDevice, static_cast<u32>(info), &value);
-        return static_cast<s64>(value);
-    };
-    const s64 compute = getInteger(nn::gfx::DeviceInfo::QueueComputeMemoryDefaultSize);
-    const s64 command = getInteger(nn::gfx::DeviceInfo::QueueCommandMemoryMinSize);
-    const s64 control = getInteger(nn::gfx::DeviceInfo::QueueControlMemoryMinSize);
-    for (s32 i = 1; i < QueueCount; ++i) {
-        if (i <= 3) queues[i].computeMemorySize = compute;
-        queues[i].commandMemorySize = command;
-        queues[i].controlMemorySize = control;
-    }
     constexpr u8 kMade[QueueCount] = {0, 1, 0, 1, 1, 1};
     for (s32 i = 0; i < QueueCount; ++i) makesQueue[i] = kMade[i];
     dlBuffer.listCount = 0x18;

@@ -26,7 +26,6 @@ vt_scene_light_list_c	84baa980	8	-	-
 vt_scene_light_list_d	84baa9d0	8	-	-
 vt_scene_light_list_e	84baaa20	8	-	-
 vt_display_frame	84c83f80	39	-	-
-vt_frame_submit_delegate	84c36b48	3	0x10	f_836cfd80
 vt_render_buffer	84c1ff98	9	-	-
 vt_window_frame_buffer	84c17078	9	0x30	window_frame_buffer_create
 vt_uniform_block	84c201c0	11	0x88	agl_driver_mgr_dl,f_80c56600,f_80d032a0

@@ -318,56 +318,6 @@ public:
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
     }
 
-    void QueueSubmitCommands(NvnQueueObject* pQueue, s32 count, NativeCommandList* const* ppLists) override {
-        nvn::QueueSubmitCommands(pQueue, count, reinterpret_cast<const uint64_t*>(ppLists));   // (a list is its handle)
-    }
-    void QueueFlush(NvnQueueObject* pQueue) override { nvn::QueueFlush(pQueue); }
-    void QueueFinish(NvnQueueObject* pQueue) override { nvn::QueueFinish(pQueue); }
-    void QueueFenceSync(NvnQueueObject* pQueue, NvnSyncObject* pSync, u32 condition, u32 flags) override {
-        nvn::QueueFenceSync(pQueue, pSync, condition, flags);
-    }
-    void QueueWaitSync(NvnQueueObject* pQueue, const NvnSyncObject* pSync) override { nvn::QueueWaitSync(pQueue, pSync); }
-    void QueuePresentTexture(NvnQueueObject* pQueue, NvnWindowObject* pWindow, s32 textureIndex) override {
-        nvn::QueuePresentTexture(pQueue, pWindow, textureIndex);
-    }
-    bool SyncInit(NvnSyncObject* pSync, Device* pDevice) override { return nvn::SyncInitialize(pSync, GetNvnDevice(pDevice)) != 0; }
-    u32 SyncWait(const NvnSyncObject* pSync, u64 timeout) override { return nvn::SyncWait(pSync, timeout); }
-    bool NvnSyncInitialize(NvnSyncObject* pSync, NvnDeviceObject* pNvnDevice) override { return nvn::SyncInitialize(pSync, pNvnDevice) != 0; }
-    void QueueBuilderSetDevice(NvnQueueBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
-        nvn::QueueBuilderSetDevice(pBuilder, pNvnDevice);
-    }
-    void QueueBuilderSetDefaults(NvnQueueBuilderObject* pBuilder) override { nvn::QueueBuilderSetDefaults(pBuilder); }
-    void QueueBuilderSetFlags(NvnQueueBuilderObject* pBuilder, QueueFlags flags) override {
-        nvn::QueueBuilderSetFlags(pBuilder, static_cast<s32>(flags));
-    }
-    void QueueBuilderSetCommandMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) override {
-        nvn::QueueBuilderSetCommandMemorySize(pBuilder, size);
-    }
-    void QueueBuilderSetComputeMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) override {
-        nvn::QueueBuilderSetComputeMemorySize(pBuilder, size);
-    }
-    void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) override {
-        nvn::QueueBuilderSetControlMemorySize(pBuilder, size);
-    }
-    s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject* pBuilder) override {
-        return nvn::QueueBuilderGetQueueMemorySize(pBuilder);
-    }
-    void QueueBuilderSetQueueMemory(NvnQueueBuilderObject* pBuilder, u8* pMemory, s64 size) override {
-        nvn::QueueBuilderSetQueueMemory(pBuilder, pMemory, size);
-    }
-    void QueueBuilderSetPrimaryQueue(NvnQueueBuilderObject* pBuilder, NvnQueueObject* pQueue) override {
-        nvn::QueueBuilderSetPrimaryQueue(pBuilder, pQueue);
-    }
-    bool QueueInitialize(NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder) override {
-        return nvn::QueueInitialize(pQueue, pBuilder) != 0;
-    }
-    void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) override { nvn::EventBuilderSetDefaults(pBuilder); }
-    void EventBuilderSetStorage(NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, s64 offset) override {
-        nvn::EventBuilderSetStorage(pBuilder, pPool, offset);
-    }
-    bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) override {
-        return nvn::EventInitialize(pEvent, pBuilder) != 0;
-    }
     u64 BootstrapLoader(const char* pName) override { return nvn::BootstrapLoader(pName); }
     void DeviceBuilderSetDefaults(NvnDeviceBuilderObject* pBuilder) override { nvn::DeviceBuilderSetDefaults(pBuilder); }
     void DeviceBuilderSetFlags(NvnDeviceBuilderObject* pBuilder, DeviceFlag flags) override {
@@ -383,37 +333,8 @@ public:
     void InstallGlobalDebugCallback(engine::GuestCode callback, u64 userData) override {
         nvn::InstallGlobalDebugCallback(static_cast<u64>(callback), userData);
     }
-    void QueueFinalize(NvnQueueObject* pQueue) override { nvn::QueueFinalize(pQueue); }
-    void EventFinalize(NvnEventObject* pEvent) override { nvn::EventFinalize(pEvent); }
-    void NvnSyncFinalize(NvnSyncObject* pSync) override { nvn::SyncFinalize(pSync); }
-    void EventSignal(NvnEventObject* pEvent, u32 mode, u32 value) override { nvn::EventSignal(pEvent, mode, value); }
-    u32 EventGetValue(const NvnEventObject* pEvent) override { return nvn::EventGetValue(pEvent); }
     u64 DeviceGetTimestampInNanoseconds(const Device* pDevice, const void* pCounterData) override {
         return nvn::DeviceGetTimestampInNanoseconds(GetNvnDevice(pDevice), pCounterData);
-    }
-    bool WindowInit(NvnWindowObject* pWindow, const Device* pDevice, const WindowDesc& desc) override {
-        NvnObjectStorage<NvnWindowBuilderObject, 0x80> room = {};   // (the room the backend gives it)
-        NvnWindowBuilderObject& builder = room.object;
-        nvn::WindowBuilderSetDefaults(&builder);
-        nvn::WindowBuilderSetDevice(&builder, GetNvnDevice(pDevice));
-        nvn::WindowBuilderSetNativeWindow(&builder, desc.pNativeWindow);
-        nvn::WindowBuilderSetTextures(&builder, desc.numTextures, desc.ppTextures);
-        nvn::WindowBuilderSetNumActiveTextures(&builder, desc.numActiveTextures);
-        nvn::WindowBuilderSetPresentInterval(&builder, desc.presentInterval);
-        return nvn::WindowInitialize(pWindow, &builder) != 0;
-    }
-    void WindowFinalize(NvnWindowObject* pWindow) override { nvn::WindowFinalize(pWindow); }
-    u32 WindowAcquireTexture(NvnWindowObject* pWindow, NvnSyncObject* pSync, s32* pTextureIndex) override {
-        return nvn::WindowAcquireTexture(pWindow, pSync, pTextureIndex);
-    }
-    void WindowSetCrop(NvnWindowObject* pWindow, s32 x, s32 y, s32 width, s32 height) override {
-        nvn::WindowSetCrop(pWindow, x, y, width, height);
-    }
-    void WindowSetNumActiveTextures(NvnWindowObject* pWindow, s32 numActiveTextures) override {
-        nvn::WindowSetNumActiveTextures(pWindow, numActiveTextures);
-    }
-    void WindowSetPresentInterval(NvnWindowObject* pWindow, s32 presentInterval) override {
-        nvn::WindowSetPresentInterval(pWindow, presentInterval);
     }
 
 private:

@@ -28,7 +28,6 @@
 84baa9d0 vt_scene_light_list_d  # another (+0x20 for each f_80368a60): gsys::SceneLightList
 84baaa20 vt_scene_light_list_e  # another (+0x20 for each f_80367290): gsys::SceneLightList
 84c83f80 vt_display_frame             # the game's frame (sead's framework; +0 cast f_83b6ec10, +0xf8 f_805902b0 (frame_present_submit), +0x100 frame_queue_present, +0x108 f_8348ca50 (clears its frame buffer), +0x118 frame_timestamps_b): agl::DisplayFrame
-84c36b48 vt_frame_submit_delegate     # the frame's submit delegate (its +0x250; +0 invoke f_80527e70, +0x10 f_836cfdd0 true): agl::FrameSubmitDelegate
 84c1ff98 vt_render_buffer             # agl::RenderBuffer, a sead frame buffer (+0x20 pass_set_rt_b, +0x28 draw_target_end, +0x30 f_83539c70, +0x38 f_83539aa0 clear; the window blit's derives): agl::RenderBuffer
 84c17078 vt_window_frame_buffer       # sead's frame buffer of the window (the frame's +0x110; +0x20 f_8348fb00, +0x28 f_8348fb60, +0x30 f_8348fc10): agl::RenderBuffer
 84c201c0 vt_uniform_block             # agl::UniformBlock (+0x28 ubo_alignment_get, +0x50 uniform_block_bind): agl::UniformBlock

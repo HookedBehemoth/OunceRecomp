@@ -392,7 +392,7 @@ void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
     hsd::stats(draws, skipped, pipelines);
 }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
-void rx_nvn_present(const nvn_tex* t, const int crop[4]) { hsd::present(t, crop); }
+void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { hsd::present(queue, t, crop); }
 void rx_nvn_register_texture(int id, const nvn_tex* t, const nvn_view* v) { hsd::register_texture(id, t, v); }
 void rx_nvn_register_sampler(int id, const nvn_samp_par* p) { hsd::register_sampler(id, p); }
 void rx_nvn_set_texture_pool_size(int n) { hsd::set_texture_pool_size(n); }

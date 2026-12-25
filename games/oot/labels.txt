@@ -126,12 +126,12 @@
 80078b10 job_state_group_reset            # libs gsys::BindStateGroup: (job context) ends an open conditional draw (+0xc0 / +0xc8; nvnCommandBufferSetRenderEnable 1), the group's polygon offset, cull and polygon mode bytes from +0x59 | +0x3a (| 3 with flag 0x200), then the bound state forgotten (+0x58 = 8, +0x5a, +0x60 = 0xff, +0x78..+0x98 = ~0, +0xb2, +0xd0, +0xd8 = 0, flags &= ~0xb000)
 80078fc0 draw_occlusion_helper            # docs/direct/jobs.md: the recorder's occlusion helper
 8007a8f0 gpu_times_update                 # libs/src/gsys/gsys_DynamicResolution.cpp GpuTimes::Update: the GPU timer singleton [g_84ea1dd0]: reads the 3D's start and end timestamps of two frames back (microseconds, percent of a 60 fps frame), passes the report sets on, adds a sample (job_scheduler, node bit 0 with [[x27+0xd0]+8] bit 4); the share (times[0]) is read by libs' ResolutionControl and by the game's f_807f6960 (dynamic resolution's update)
-8007ad40 layer_list_record_b              # agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)
+8007ad40 layer_list_record_b              # libs/include/agl/agl_LayerList.h agl::lyr::ListRecorder::Begin (GUEST_REPLACE); agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)
 8007b3c0 ubo_view_m19_write               # work/re-scratch/p2: c3 m19 (0x160 B, c3 +0x7c0) of view [a0+0x18]: a1..a4 as floats, 16 colours /255 from 0x84ea2788, +0x150 (c3 +0x910) = w[a0+0x5d0] (pipeline flags; bit 2 the task's force-visible); from job_scheduler via f_8007b2d0 when [S+0x32f0] is set
-8007b520 layer_list_begin_unused          # docs/direct/jobs.md, begins a list for every layer job; never submitted
+8007b520 layer_list_begin_unused          # libs/include/agl/agl_Layer.h agl::lyr::Layer::RecordSkippedSteps (GUEST_REPLACE); docs/direct/jobs.md, begins a list for every layer job; never submitted
 8007c120 dynres_update                    # work/assets/native/engine-layers.md: dynamic resolution (reads GPU timestamps)
 8007d0d0 gsys_arenas_reset                # libs/include/gsys/gsys_Arena.h gsys::Arenas::Reset: (arenas, split) each arena over the memory again, the most used kept
-8007d2e0 layer_gpu_cull_graphics          # work/assets/native/engine-frame.md: layer #240: GPU culling's graphics side, sky/env
+8007d2e0 layer_gpu_cull_graphics          # libs/include/agl/agl_Layer.h agl::lyr::Layer::RecordProfiledSteps (GUEST_REPLACE); work/assets/native/engine-frame.md: layer #240: GPU culling's graphics side, sky/env
 8007da20 layer_list_end_b                 # work/assets/native/engine-frame.md, work/assets/native/engine-jobs.md: layer list end (0x8007dabc)
 8007de00 job_gpu_sync                     # work/assets/native/command-lists.md: a synchronous GPU job: record, submit, fence, wait
 8007f340 vfx_calc_job                     # work/assets/native/cpu-to-gpu.md, work/assets/native/engine-layers.md: Vfx3 particle calc job
@@ -869,8 +869,8 @@
 805229c0 actor_model_param_fade_frames    # (param) &frames of the fade toward a lower target (actor_model_fade_update)
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (GUEST_REPLACE): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
-80527e70 frame_submit_delegate_invoke      # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::InvokeFunction (GUEST_REPLACE): the frame's submit delegate's invoke (vt_frame_submit_delegate +0): its function (+8, submit_waiting_and_handle) with the queue and the handle, none without one
-80527e90 submit_waiting_and_handle         # replaced by libs' agl::driver::DriverQueues::SubmitWaitingAndFrame (GUEST_REPLACE)
+80527e70 frame_submit_delegate_invoke      # the frame's submit delegate's invoke: its function (+8) with the queue and the handle. Never runs: the submit is libs' (agl::DisplayFrame::SubmitPresent)
+80527e90 submit_waiting_and_handle         # the delegate's function: the waiting lists, then the frame's. Never runs: libs' agl::driver::DriverQueues::SubmitWaitingAndFrame does it
 80527f00 frame_submit_queues              # work/assets/native/command-lists.md, work/assets/native/engine-frame.md: Presentation thread: submits compute + heads
 805283d0 proj_shadow_items_update         # libs/docs/gsys-shadows.md: per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
 80528860 proj_shadow_bias_animate         # libs/docs/gsys-shadows.md: scroll / rotation / swing += dt, then proj_shadow_bias_rows
@@ -987,7 +987,7 @@
 80664620 vfx_compute_pass                 # hr/port/vfx/compute.cpp; the deleted claims-era patches/vfx_particles.c: records the GPU emitters' dispatches (vfx_compute_2x1) on x1's command buffer (+0xd0); also called by f_836d39c0
 80664830 pass_screen_space_shadow         # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "ScreenSpaceShadow"
 80664d00 pass_compute_242                 # work/assets/native/engine-frame.md: async compute #242
-806650d0 frame_compute_list_begin         # work/assets/native/engine-frame.md: an async-compute list's begin
+806650d0 frame_compute_list_begin         # libs/include/agl/agl_ComputeList.h agl::BeginComputeList (GUEST_REPLACE); work/assets/native/engine-frame.md: an async-compute list's begin
 80665980 frame_head_begin                 # work/assets/native/command-lists.md: a queue's head (frame primary) begin
 806668b0 frame_list_end_submit            # work/assets/native/command-lists.md: End, submit, FenceSync, SyncWait
 80666d20 pass_soft_edge_depth             # gsys::RenderBuffer::SoftEdgeDepth: libs/src/gsys/gsys_SceneDepth.cpp
@@ -3111,7 +3111,7 @@
 836cf230 perf_item_draw                   # libs/src/gsys/gsys_DynamicResolution.cpp DrawGpuTimesItem: the "Perf" layer item's method (dta_pool_config_read binds it): step 0 the tiled cache, a barrier, the default slots (f_8074b560, f_8074b820) and the start timestamps, step 1 the end timestamp; inlined in dynres_gpu_timestamps
 836cf4b0 gfx_graphics_init                # games/oot/patches/oot_probes.c: the graphics init
 836cfac0 layer_item_method_nothing        # libs/src/agl/agl_Layer.cpp (engine::addresses.pEmptyItemMethod): ret; a layer item's method that does nothing, which InvokeGpuTimesItem skips
-836cfdd0 sead_delegate_is_no_dummy         # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::IsNoDummyOwn (GUEST_REPLACE): true (vt_frame_submit_delegate +0x10, and 0x84c36b70's +0x10)
+836cfdd0 sead_delegate_is_no_dummy         # a sead delegate's isNoDummy: true (0x84c36b48's +0x10 and 0x84c36b70's)
 836d0880 gsys_system_settings_init        # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Initialize: (settings, heap) read from its parameters
 836d2bc0 gsys_display_settings_construct  # libs/include/gsys/gsys_SystemTask.h: gsys::DisplaySettings (0x5a8) constructed in place (the system task's +0xd8)
 836d35c0 vfx_shader_program_callback_nothing # libs/include/nn/vfx/vfx_System.h (CallShaderProgramCallback): the vfx system's shader program callback (+0x948) that gsys_vfx_mgr_init sets (f_8087ae40); returns at once

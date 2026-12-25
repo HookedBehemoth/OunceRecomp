@@ -20,10 +20,10 @@ static void textures_log(double frames) {
 
 /* how often each way of submitting ran so far (libs' agl::g_SubmitCounts: agl_DriverQueuesSubmit.cpp) */
 static void submits_log(void) {
-    uint32_t c[12];
+    uint32_t c[11];
     hr_host_spine_submit_counts(c);
-    hos_log("frame spine: submits so far: at once %u, fenced %u, fence waits %u, put on the waiting list %u, sorted submits %u (%u lists, %u at most, %u without the lock), layer lists %u, holder %u, flushes %u, finishes %u",
-            c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11]);
+    hos_log("frame spine: submits so far: at once %u, fenced %u, fence waits %u, put on the waiting list %u, sorted submits %u (%u lists, %u at most, %u without the lock), layer lists %u, holder %u, finishes %u",
+            c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
 }
 
 void patches_frame(void) {

@@ -7,6 +7,9 @@
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Framework.h"
 
+namespace nn::gfx {
+class Window;
+}
 namespace sead {
 class Heap;
 }
@@ -28,8 +31,8 @@ struct BlitWindow {
     u8 reserved28[0x68 - 0x28] = {};
     nn::gfx::NvnFormat format = nn::gfx::NvnFormat::None;   // +0x68: RGBA8, or HDR10's RGB10A2 / scRGB's RGBA16F
     u8 reserved6c[4] = {};
-    NvnWindowObject* pNvnWindow = nullptr;        // +0x70
-    NvnSyncObject* pAcquireSync = nullptr;        // +0x78
+    nn::gfx::Window* pTurns = nullptr;            // +0x70: the turns its textures take
+    u8 reserved78[8] = {};
     u32 texture = 0;                              // +0x80: this frame's
     u32 lastPresentedTexture = 0;                 // +0x84
     NvnTextureObject* pTextures[TextureCount] = {};   // +0x88
@@ -58,7 +61,7 @@ struct BlitWindow {
     void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);
     void ApplyCropIfDirty();
     GUEST_REPLACE(window_recreate) void RecreateIfDirty();
-    /// The window's textures, their pool, its sync and the NVN window (display_buffers_pool_init): the pool of the
+    /// The window's textures, their pool and their turns (display_buffers_pool_init): the pool of the
     /// largest texture of the formats times the textures, each texture an object of the heap in it, the first texture
     /// acquired; the crop the whole texture
     GUEST_REPLACE(display_buffers_pool_init) void InitBuffers(sead::Heap* pHeap);
@@ -67,8 +70,7 @@ static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);
 static_assert(NN_OFFSETOF(BlitWindow, formatCount) == 0x18);
 static_assert(NN_OFFSETOF(BlitWindow, ppFormats) == 0x20);
 static_assert(NN_OFFSETOF(BlitWindow, format) == 0x68);
-static_assert(NN_OFFSETOF(BlitWindow, pNvnWindow) == 0x70);
-static_assert(NN_OFFSETOF(BlitWindow, pAcquireSync) == 0x78);
+static_assert(NN_OFFSETOF(BlitWindow, pTurns) == 0x70);
 static_assert(NN_OFFSETOF(BlitWindow, texture) == 0x80);
 static_assert(NN_OFFSETOF(BlitWindow, pTextures) == 0x88);
 static_assert(NN_OFFSETOF(BlitWindow, pNativeWindow) == 0xa0);

@@ -328,11 +328,9 @@ IMAGE_ALIAS(0x84d611dc, gsys::s_FoliageLodBands);
 IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimes);
 IMAGE_FN(0x836cf230, f_perf_item_draw);   /* engine::addresses.pGpuTimesItemDraw */
 IMAGE_FN(0x836cfac0, f_layer_item_method_nothing);   /* engine::addresses.pEmptyItemMethod */
-IMAGE_FN(0x80527e90, f_submit_waiting_and_handle);   /* engine::addresses.pFrameSubmit: the frame's submit delegate's function */
 IMAGE_ALIAS(0x84c36b98, engine::pPerfItemDelegateVtable);   /* the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps) */
 IMAGE_ALIAS(0x84c226e0, engine::pLayerItemVtable);   /* agl::lyr::LayerItem's (GOT slot 0x84cac520 holds 0x84c226d0) */
 IMAGE_ALIAS(0x84c228c8, engine::pLayerRendererArgVtable);   /* agl::lyr::LayerRenderer::InitArg's (GOT slot 0x84cb5858 holds 0x84c228b8) */
-IMAGE_ALIAS(0x84c36b48, engine::pFrameSubmitDelegateVtable);   /* vt_frame_submit_delegate (the frame's +0x250) */
 IMAGE_ALIAS(0x84e9f680, engine::pControllerMgr);   /* sead::ControllerMgr's instance* (GOT slot 0x84ca1b48) */
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
 IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory block's table ([GOT 0x84ca9c98] + 0x10: gpu_mem_block_new, f_80521e20, gpu_calc_block_create) */

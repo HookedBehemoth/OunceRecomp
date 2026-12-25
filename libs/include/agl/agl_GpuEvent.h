@@ -23,11 +23,6 @@ struct GpuEventManager {
     static constexpr u16 Flag_NoEvents = 1u << 4;
     static constexpr s32 JobCount = 6;
 
-    /// An NVN event (its value is in GPU memory)
-    /// (the game gives each event 0x48 bytes)
-    using Event = NvnObjectStorage<NvnEventObject, 0x48>;
-    static_assert(sizeof(Event) == 0x48);
-
     /// A kind of work the GPU runs beside the graphics lists
     struct Job {
         void* pQueue = nullptr;   // null: the kind has none
@@ -46,7 +41,7 @@ struct GpuEventManager {
     u8 reserved2d4[4] = {};
     u32 eventCount = 0;           // +0x2d8: an index at or past it is event 0
     u8 reserved2dc[4] = {};
-    Event* pEvents = nullptr;     // +0x2e0
+    driver::SyncEvent* pEvents = nullptr;   // +0x2e0
 
     static GpuEventManager& Get() { return reinterpret_cast<GpuEventManager&>(GetRenderManager()); }
     /// The value the next event is signalled with

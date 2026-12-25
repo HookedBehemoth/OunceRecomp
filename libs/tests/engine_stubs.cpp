@@ -63,7 +63,6 @@ extern "C" int64_t os_now_ns(void) {
 extern "C" int64_t setting_int(int) { return 0; }
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
-extern "C" void rx_nvn_finish(void) {}
 
 namespace engine {
 

@@ -144,6 +144,19 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     return index;
 }
 
+s32 ListRecorder::Begin(DrawHolder& holder, const sead::SafeString& name, const sead::SafeString&, s32 sortKey, u64 setsLabel,
+                        GameListKind kind) {
+    const bool isCompute = kind == GameListKind::ComputeQueue || kind == GameListKind::OtherQueue;
+    return Begin(holder, {
+                             .pName = name.cstr(),
+                             .sortKey = sortKey,
+                             .setsLabel = setsLabel != 0,
+                             .isSubmitted = kind != GameListKind::Called,
+                             .isCompute = isCompute,
+                             .queue = kind == GameListKind::ComputeQueue ? 1u : kind == GameListKind::OtherQueue ? 4u : 0u,
+                         });
+}
+
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     LayerList& list = GetList(index);
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports) && list.pReports[2] != nullptr) {

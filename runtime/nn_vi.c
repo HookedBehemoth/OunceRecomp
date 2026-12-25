@@ -1,16 +1,20 @@
 /* nn::vi: the default display (SDR), one layer, and the display's vsync event, signaled by a host thread. A variable
    refresh is reported while the frame rate cap is above 60. Frames are paced at the
-   native NVN layer's window acquire (the end of this file); the game's own frame timing is its patches'
+   window's acquire (the end of this file); the game's own frame timing is its patches'
    (game_hooks.h game_frame_timing). */
 #include "hos.h"
 #include "game_hooks.h"
+#include "hos_window.h"
 #include "os.h"
+#include "renderer.h"   /* texwatch_frame */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 void hos_system_event_init(uint64_t key, int autoclear);   /* nn_os_sync.c */
 void hos_system_event_signal(uint64_t key);
+void hos_display_presented(void);                          /* display_sdl.c: a settled resize sizes the game's frame */
+extern volatile int64_t hos_present_count;                 /* display_sdl.c */
 
 static uint64_t display, layer;
 static uint64_t vsync_events[8];
@@ -110,7 +114,7 @@ HLE(_ZN2nn2vi15GetNativeWindowEPPvPNS0_5LayerE) {
     RET(0);
 }
 
-/* ---- frame pacing for the native NVN layer's window (nvn_native.c) ----
+/* ---- the window's turns and the frames' pacing (hos_window.h; nn::gfx::Window calls it) ----
    The game acquires a window texture before each frame and presents it after; on the console the acquire blocks
    while every texture waits for the display. Here the acquire waits for the frame's display time: the present
    interval's vsyncs (1: 60 fps, 2: 30) after the last present, so the game runs at the display's rate.
@@ -155,15 +159,13 @@ static int64_t frame_period(void) {
 static int64_t next_frame_at, window_start, frames_in_window;
 static volatile int64_t presents;
 long long hos_vi_present_number(void) { return __atomic_load_n(&presents, __ATOMIC_RELAXED); }
-int hos_vi_native_interval(Ctx *c, int requested) {
-    (void)c;
+void hos_window_interval(int requested) {
     /* (runtime) OoT's frame-rate controller asks for 2, 3 or 4 vsyncs a frame whenever one runs long (480 changes a minute
        in Kokiri): paced to them, frames snapped to 33, 50 and 67 ms, the stutter, and the frame rate sat far under what the
        PC managed. With game time following the clock (realtime_step), a frame is shown as soon as it is ready, at the cap at
-       most; the game still reads back its own interval. A benchmark steps a 60th a frame: paced to the game's interval */
+       most. A benchmark steps a 60th a frame: paced to the game's interval */
     const int clamped = requested < 1 ? 1 : requested > 4 ? 4 : requested;
     present_interval = hos_bench_on() ? clamped : 1;
-    return requested;
 }
 /* (runtime) The window's textures as the console's display queue has them: each present is shown at its display
    time, the later of its present and one interval after the frame shown before it, and a texture is free again once
@@ -175,7 +177,7 @@ int hos_vi_native_interval(Ctx *c, int requested) {
 static int64_t shown_at[16];
 static volatile int64_t shown_count;
 static volatile int unpaced_frame;   /* (the frame acquired last was not held: it is shown as it comes) */
-void hos_vi_native_acquire(int active) {
+void hos_window_acquire(int active) {
     static int pacing = -1;
     static int64_t stop_at = -1, stop_anchor, stop_scenario;
     if (pacing < 0) pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);   /* (bench: unpaced) */
@@ -279,7 +281,7 @@ void hos_cpu_line(long long presents_now, int frames) {
                             (d.g[i].ns < 0 ? 0 : d.g[i].ns) / 1e6 / frames);
     hos_log("cpu: %lld presents: %.2f ms a frame in all; by thread group:%s", presents_now, all / 1e6 / frames, len ? line : " none");
 }
-void hos_vi_native_presented(void) {
+static void window_presented(void) {
     static long long scan_n;
     ++scan_n;
     const int64_t period = frame_period(), now = hos_now_ns();
@@ -332,4 +334,11 @@ void hos_vi_native_presented(void) {
         memset(hist, 0, sizeof hist);
         window_start = now, frames_in_window = 0;
     }
+}
+void hos_window_presented(void) {
+    game_frame();
+    texwatch_frame();   /* (debug.texwatch= its line) */
+    os_atomic_inc(&hos_present_count);
+    window_presented();
+    hos_display_presented();
 }

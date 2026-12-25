@@ -15,7 +15,7 @@ constexpr u32 Overlap = 1u << 2;
 
 /// The holder records a job of the kind: into a list of its own, or on into the parent's (frame_compute_list_begin).
 /// sortKey -1: the list's number
-void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 options, s32 sortKey);
+GUEST_REPLACE(frame_compute_list_begin) void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 options, s32 sortKey);
 /// The holder's job ends (frame_list_end_submit)
 GUEST_REPLACE(frame_list_end_submit) void EndComputeList(DrawHolder& holder);
 
@@ -31,7 +31,6 @@ struct SubmitCounts {
     u32 lockMisses = 0;         // sorted submits without the lock
     u32 layerSubmits = 0;
     u32 holderSubmits = 0;
-    u32 flushes = 0;
     u32 finishes = 0;
 };
 extern SubmitCounts g_SubmitCounts;

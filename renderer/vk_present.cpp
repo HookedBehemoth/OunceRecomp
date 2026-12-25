@@ -515,7 +515,7 @@ void present_resize(int width, int height) {   // (the window's thread: noted; t
 
 uint64_t present_count() { return asked.load(std::memory_order_acquire); }
 
-void present(const nvn_tex* t, const int* crop) {   // (the guest's Presentation Thread)
+void present(gpu_queue* queue, const nvn_tex* t, const int* crop) {   // (the engine's Presentation Thread)
     const auto now = clk::now();
     if (presents) intervals_ms.push_back(std::chrono::duration<float, std::milli>(now - last_present).count());
     {   // (debug.frames= each present's interval in frames.csv; with gputime also the GPU's frame time, busy and idle as the
@@ -544,7 +544,7 @@ void present(const nvn_tex* t, const int* crop) {   // (the guest's Presentation
     passtime_present(n);
     lists_present(n);
     pool_samplers_present();
-    sync_present(t, crop);
+    sync_present(queue, t, crop);
     if (dlview_armed.load(std::memory_order_relaxed)) dlview_present(n, t, crop);   // (the display-list viewer: vk_dlview.h)
 }
 

@@ -13,8 +13,7 @@ namespace agl::JobWork {
 namespace {
 
 struct Wait {
-    NvnEventObject* pEvent;
-    u32 mode;
+    nn::gfx::Event* pEvent;
     u32 value;
 };
 
@@ -67,8 +66,8 @@ DropScope::DropScope() { t_Job.isDropped = true; }
 
 DropScope::~DropScope() { t_Job.isDropped = false; }
 
-bool KeepWait(const void* pCommands, NvnEventObject* pEvent, u32 mode, u32 value) {   // DEVIATION(job-work-kept)
-    return Keep(pCommands, [&](Work& work) { work.waits.push_back({pEvent, mode, value}); });
+bool KeepWait(const void* pCommands, nn::gfx::Event& event, u32 value) {   // DEVIATION(job-work-kept)
+    return Keep(pCommands, [&](Work& work) { work.waits.push_back({&event, value}); });
 }
 
 bool KeepBarrier(const void* pCommands, u32 bits) {   // DEVIATION(job-work-kept)
@@ -89,7 +88,7 @@ void Place(const void* pOwner, DrawHolder& holder) {
         s_Works.erase(entry);
     }
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    for (const Wait& wait : work.waits) cmd.WaitEvent(wait.pEvent, wait.mode, wait.value);
+    for (const Wait& wait : work.waits) cmd.WaitEvent(*wait.pEvent, wait.value);
     if (work.barrierBits != 0) cmd.Barrier(work.barrierBits);
     // Before the job, not after: the dispatch is to see the depth without the job's draws (after them it finds no change
     // and the CPU's culling is given a grid that hides almost nothing)

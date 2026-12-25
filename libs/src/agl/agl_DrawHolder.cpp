@@ -1,4 +1,7 @@
 #include "agl/agl_DrawHolder.h"
+
+#include <new>
+
 #include "nn/util/util_BitUtil.h"
 #include "nn/util/util_MinMax.h"
 
@@ -26,19 +29,16 @@ constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its fir
 
 void* GetVtable(void* pSymbol) { return static_cast<u8*>(pSymbol) + kVtableHeader; }
 
-// The rooms sead takes from the heap for NVN's objects (a queue's and a command buffer's larger than NVN's)
-constexpr u64 kQueueRoom = 0x3000;
+// The room sead takes from the heap for a command buffer (larger than NVN's)
 constexpr u64 kCommandBufferRoom = 0xc0;
 
-// The primary queue's pools: the events' words and the command memory the host reads; the scratch memory the GPU's
+// The primary queue's pools: the counter buffers, which the host reads; the scratch memory, the GPU's
 constexpr nn::gfx::NvnMemoryPoolFlags kHostPoolFlags =
     nn::gfx::NvnMemoryPoolFlags::CpuUncached | nn::gfx::NvnMemoryPoolFlags::GpuUncached;
 constexpr nn::gfx::NvnMemoryPoolFlags kScratchPoolFlags =
     nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached;
 constexpr u64 kPage = 0x1000;
-constexpr u32 kEventWordsSize = 0x1000;
-constexpr u32 kEventWordSize = 4;
-constexpr u32 kCounterSize = 0x20;   // a frame's counter buffer at the command memory's end
+constexpr u32 kCounterSize = 0x20;   // a frame's counter buffer
 
 static_assert(sizeof(BlitWindow) == 0xd0);
 
@@ -76,22 +76,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
         return value;
     };
 
-    // the queue
-    NvnQueueBuilderObject queueBuilder = {};
-    gfx.QueueBuilderSetDefaults(&queueBuilder);
-    gfx.QueueBuilderSetFlags(&queueBuilder, nn::gfx::QueueFlags::NoFragmentInterlock | nn::gfx::QueueFlags::Flag3);
-    gfx.QueueBuilderSetDevice(&queueBuilder, pDevice);
-    constexpr s32 kDeviceDefault = -1;
-    auto sizeOr = [&](s32 size, nn::gfx::DeviceInfo info) { return size != kDeviceDefault ? size : getInteger(info); };
-    gfx.QueueBuilderSetComputeMemorySize(&queueBuilder, sizeOr(arg.computeMemorySize, nn::gfx::DeviceInfo::QueueComputeMemoryDefaultSize));
-    gfx.QueueBuilderSetCommandMemorySize(&queueBuilder, sizeOr(arg.commandMemorySize, nn::gfx::DeviceInfo::QueueCommandMemoryDefaultSize));
-    gfx.QueueBuilderSetControlMemorySize(&queueBuilder, sizeOr(arg.controlMemorySize, nn::gfx::DeviceInfo::QueueControlMemoryDefaultSize));
-    const s64 queueMemorySize = gfx.QueueBuilderGetQueueMemorySize(&queueBuilder);
-    auto* pQueueMemory = static_cast<u8*>(pHeap->TryAlloc(static_cast<usize>(queueMemorySize), static_cast<s32>(kPage)));
-    gfx.QueueBuilderSetQueueMemory(&queueBuilder, pQueueMemory, queueMemorySize);
-    auto* pNewQueue = AllocStorage<NvnQueueObject>(pHeap, kQueueRoom);
-    pQueue = pNewQueue;
-    gfx.QueueInitialize(pNewQueue, &queueBuilder);
+    pQueue = new (engine::heap_alloc(sizeof(nn::gfx::Queue), pHeap, 8)) nn::gfx::Queue();
 
     // the window's textures
     if (arg.windowWidth > 0.0f && arg.windowHeight > 0.0f) {
@@ -109,34 +94,23 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
         pWindow->InitBuffers(pHeap);
     }
 
-    // the events, their words in a pool of their own
-    NvnMemoryPoolObject* pEventWords = MakePool(gfx, pDevice, kHostPoolFlags, kEventWordsSize, pHeap,
-                                                   engine::PoolRole::Host, "sead_device_queue_pools events");
-    pEventPool = pEventWords;
-    for (u32 i = 0; i < RingCount; ++i) {
-        NvnEventBuilderObject eventBuilder = {};
-        gfx.EventBuilderSetDefaults(&eventBuilder);
-        gfx.EventBuilderSetStorage(&eventBuilder, pEventWords, static_cast<s64>(kEventWordSize * i));
-        gfx.EventInitialize(&events[i], &eventBuilder);
-    }
+    for (nn::gfx::Event& event : events) event = nn::gfx::Event();
 
     ringCount = arg.ringCount;
     if (ringCount == 1) waitIndex = recordIndex;
 
     // the primary command buffer, and each frame's counter buffer in a pool
-    if (arg.primaryCommandSize != 0) {
-        pImmediateCommands = AllocStorage<NvnCommandBufferObject>(pHeap, kCommandBufferRoom);
-        nn::gfx::CommandBuffer(pImmediateCommands).InitializeNative();
-        pCounterPool = MakePool(gfx, pDevice, kHostPoolFlags, nn::util::AlignUp<u64>(kCounterSize * ringCount, kPage), pHeap,
-                                engine::PoolRole::Host, "sead_device_queue_pools counters");
-        for (u32 i = 0; i < ringCount; ++i) {
-            const u32 slot = i < RingCount ? i : 0;   // (the game's: past the ring's two, the first's again)
-            NvnBufferBuilderObject bufferBuilder = {};
-            gfx.BufferBuilderFill(&bufferBuilder, pDevice, pCounterPool, kCounterSize * i, kCounterSize);
-            pCounterBuffers[slot] = AllocStorage<NvnBufferObject>(pHeap);
-            gfx.BufferInitialize(pCounterBuffers[slot], &bufferBuilder);
-            pCounterData[slot] = static_cast<u8*>(gfx.BufferMap(pCounterBuffers[slot]));
-        }
+    pImmediateCommands = AllocStorage<NvnCommandBufferObject>(pHeap, kCommandBufferRoom);
+    nn::gfx::CommandBuffer(pImmediateCommands).InitializeNative();
+    pCounterPool = MakePool(gfx, pDevice, kHostPoolFlags, nn::util::AlignUp<u64>(kCounterSize * ringCount, kPage), pHeap,
+                            engine::PoolRole::Host, "sead_device_queue_pools counters");
+    for (u32 i = 0; i < ringCount; ++i) {
+        const u32 slot = i < RingCount ? i : 0;   // (the game's: past the ring's two, the first's again)
+        NvnBufferBuilderObject bufferBuilder = {};
+        gfx.BufferBuilderFill(&bufferBuilder, pDevice, pCounterPool, kCounterSize * i, kCounterSize);
+        pCounterBuffers[slot] = AllocStorage<NvnBufferObject>(pHeap);
+        gfx.BufferInitialize(pCounterBuffers[slot], &bufferBuilder);
+        pCounterData[slot] = static_cast<u8*>(gfx.BufferMap(pCounterBuffers[slot]));
     }
 
     // the shader scratch memory: the recommended factor times the argument's, to the alignment, the granularity, a page
@@ -154,9 +128,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
     // the ring's fences
     for (u32 i = 0; i < ringCount; ++i) {
         const u32 slot = i < RingCount ? i : 0;   // (the game's, as the counter buffers)
-        auto* pFence = AllocStorage<NvnSyncObject>(pHeap);
-        pFences[slot] = pFence;
-        gfx.NvnSyncInitialize(pFence, pDevice);
+        pFences[slot] = new (engine::heap_alloc(sizeof(nn::gfx::Sync), pHeap, 8)) nn::gfx::Sync();
     }
     s_pFrameworkName = arg.pName;
 }

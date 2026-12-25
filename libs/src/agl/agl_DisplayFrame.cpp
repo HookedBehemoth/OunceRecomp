@@ -1,5 +1,6 @@
 #include "agl/agl_DisplayFrame.h"
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_DriverQueues.h"
 #include "nn/util/util_MinMax.h"
 
 #include "engine/engine_Calls.h"
@@ -11,6 +12,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_Window.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
 #include "nn/vi/vi_Display.h"
@@ -20,11 +22,7 @@ namespace agl {
 
 namespace {
 
-constexpr u64 kForever = ~0ull;
 constexpr u32 kInvalidWaitIndex = ~0u;
-constexpr u32 kEventWaitEqual = 0;
-constexpr u32 kEventSignalCpu = 0;
-constexpr u32 kFenceAllCommands = 0;
 constexpr s32 kMaxClampedFps = 60;
 constexpr s64 kNsPerSecond = 1000000000;
 
@@ -92,21 +90,19 @@ void UpdateActiveTextureCount(DisplayFrame& frame) {
 }  // namespace
 
 void PrimaryQueue::BeginPrimaryGate() {
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     nn::gfx::CommandBuffer cmd(pImmediateCommands);
 
     cmd.BeginRecording({.kind = nn::gfx::CommandListKind::Gate});
 
-    NvnEventObject& event = GetRecordEvent();
-    gfx.EventSignal(&event, kEventSignalCpu, 0u);
-    cmd.WaitEvent(&event, kEventWaitEqual, 1u);
+    nn::gfx::Event& event = GetRecordEvent();
+    event.Signal(0);
+    cmd.WaitEvent(event, 1);
 
     const u64 counterAddress = nn::gfx::Buffer::GetAddress(GetRecordCounterBuffer());
     cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::TimestampTop), counterAddress);
 
     if ((submitPreviousGate & 1u) != 0) {
-        const nn::gfx::CommandListRef begin = cmd.EndRecording();
-        nn::gfx::Queue::SubmitCommands(pQueue, begin);
+        pQueue->Submit(cmd.EndRecording());
         cmd.ContinueRecording();
     }
 
@@ -115,15 +111,12 @@ void PrimaryQueue::BeginPrimaryGate() {
     cmd.SetShaderScratchMemory(pScratchPool, 0, scratchSize);
 }
 
-void PrimaryQueue::SignalPrimaryEvent() {
-    nn::gfx::GetResourceBackend().EventSignal(&GetRecordEvent(), kEventSignalCpu, 1u);
-}
+void PrimaryQueue::SignalPrimaryEvent() { GetRecordEvent().Signal(1); }
 
 void DisplayFrame::Present() {
     if (!CanPresentWindow()) return;
     if (presentCallback != engine::GuestCode{}) CallPresentCallback(presentCallback);
-    nn::gfx::GetResourceBackend().QueuePresentTexture(GetGraphicsDevice().pQueue, pWindow->pNvnWindow,
-                                                      static_cast<s32>(pWindow->texture));
+    pWindow->pTurns->Present(*GetGraphicsDevice().pQueue, static_cast<s32>(pWindow->texture));
     pWindow->lastPresentedTexture = pWindow->texture;
     pWindow->RecreateIfDirty();
 }
@@ -147,19 +140,15 @@ void DisplayFrame::SubmitPresent() {
     }
 
     GraphicsDevice& device = GetGraphicsDevice();
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     nn::os::LockMutex(&device.queueMutex);
-    gfx.QueueWaitSync(device.pQueue, pWindow->pAcquireSync);
     isPresented = 1;
 
-    if (submitter.IsNoDummy()) {
-        submitter.Invoke(device.pQueue, &device.lastCommands);
+    if (hasDriverQueues) {
+        driver::DriverQueues::SubmitWaitingAndFrame(device.pQueue, &device.lastCommands);
     } else {
-        nn::gfx::Queue::SubmitCommands(device.pQueue, device.lastCommands);
+        device.pQueue->Submit(device.lastCommands);
     }
-
-    nn::gfx::Queue::FenceSync(device.pQueue, device.GetRecordFence(), kFenceAllCommands, 0);
-    nn::gfx::Queue::Flush(device.pQueue);
+    device.pQueue->Fence(device.GetRecordFence());
 
     const bool isHdr = hdrEnabled == 1 && hdrAllowed != 0;
     UpdateWindowFormatForHdr(*pWindow, isHdr, hdrScrgb != 0);
@@ -172,7 +161,7 @@ void DisplayFrame::SubmitPresent() {
 
     if (waitsGpuEvent == 1) {
         const s64 sleepSpan = nn::os::ConvertToTimeSpan(nn::os::GetSystemTickFrequency() / 1000);
-        while (gfx.EventGetValue(&device.GetRecordEvent()) != 1) nn::os::SleepThread(sleepSpan);
+        while (device.GetRecordEvent().GetValue() != 1) nn::os::SleepThread(sleepSpan);
     }
 
     QueuePresent();
@@ -181,12 +170,6 @@ void DisplayFrame::SubmitPresent() {
 }
 
 void DisplayFrame::RunPresentThread(sead::Thread*, s64) { SubmitFrame(); }
-
-void FrameSubmitter::InvokeFunction(NvnQueueObject* pQueue, nn::gfx::CommandListRef* pCommands) {
-    if (function != engine::GuestCode{}) CallFunction(function, pQueue, pCommands);
-}
-
-bool FrameSubmitter::IsNoDummyOwn() const { return true; }   // (f_836cfdd0: mov w0, #1)
 
 void DisplayFrame::WaitVsync() {
     nn::os::WaitSystemEvent(reinterpret_cast<nn::os::SystemEventType*>(vsyncEvent));
@@ -221,20 +204,19 @@ void DisplayFrame::EndWaitAndGate() {
     }
 
     if (isFenceBeforeAcquire == 1) {
-        if (waitIdx != kInvalidWaitIndex) nn::gfx::Sync::Wait(device.GetWaitFence(), kForever);
+        if (waitIdx != kInvalidWaitIndex) device.GetWaitFence().Wait();
         gateEndTick = nn::os::GetSystemTick();
         if (CanPresentWindow()) {
             gpuTime = gateEndTick - acquireEndTick;
+            // (the console waits here for the window texture that AcquireTexture gave: it waits itself)
             acquireStartTick = nn::os::GetSystemTick();
-            nn::gfx::Sync::Wait(pWindow->pAcquireSync, kForever);
             acquireEndTick = nn::os::GetSystemTick();
         } else {
             WaitVsync();
         }
     } else {
-        if (CanPresentWindow()) nn::gfx::Sync::Wait(pWindow->pAcquireSync, kForever);
-        else WaitVsync();
-        if (waitIdx != kInvalidWaitIndex) nn::gfx::Sync::Wait(device.GetWaitFence(), kForever);
+        if (!CanPresentWindow()) WaitVsync();
+        if (waitIdx != kInvalidWaitIndex) device.GetWaitFence().Wait();
         if (activeTextureMode != ActiveTextureMode::Auto) {
             isFenceBeforeAcquire = 1;
             if (activeTextureMode == ActiveTextureMode::ForceDouble) activeTextureMode = ActiveTextureMode::Auto;

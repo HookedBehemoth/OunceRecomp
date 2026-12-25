@@ -7,9 +7,9 @@
 
 #include "hos.h"
 #include "settings.h"
+#include "vk_list_api.h"
 
 extern "C" int game_frozen_frames(void);   // (runtime/game_hooks.h: the game's, games/oot/patches/oot_probes.c)
-extern "C" void rx_nvn_finish(void);       // (renderer/api/rx_nvn.h)
 
 namespace ounce {
 
@@ -43,7 +43,7 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
 }
 
 bool WorldFrozen() { return game_frozen_frames() >= 0; }
-void FinishGpu() { rx_nvn_finish(); }
+void FinishGpu() { gpu_finish(); }
 void CountSceneMessage() { hos_scene_message(); }
 
 // Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through

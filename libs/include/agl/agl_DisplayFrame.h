@@ -16,25 +16,6 @@ namespace nn::vi { struct Display; struct Layer; }
 
 namespace agl {
 
-/// What submits the frame's commands, when it is one (a sead delegate held in the frame, its +0x250)
-struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
-    /// The commands submitted to the queue (+0x0)
-    GUEST_VIRTUAL(0x0) void Invoke(NvnQueueObject* pQueue, nn::gfx::CommandListRef* pCommands);
-    /// Whether it is one (+0x10: the engine's is)
-    GUEST_VIRTUAL(0x10) bool IsNoDummy() const;
-    /// The engine's class's (sead::Delegate2Func's invoke): its function called with the queue and the handle, none
-    GUEST_REPLACE(frame_submit_delegate_invoke) /// without one
-    void InvokeFunction(NvnQueueObject* pQueue, nn::gfx::CommandListRef* pCommands);
-    /// Its class's and another delegate's (sead's IsNoDummy of a delegate): true
-    GUEST_REPLACE(sead_delegate_is_no_dummy) bool IsNoDummyOwn() const;
-    /// The engine's function (driver::DriverQueues::SubmitWaitingAndFrame's)
-    GUEST_CODE(submit_waiting_and_handle) static void CallFunction(engine::GuestCode code, NvnQueueObject* pQueue,
-                                                                   nn::gfx::CommandListRef* pCommands);
-
-    const void* pVtable = nullptr;       // +0x00
-    engine::GuestCode function{};        // +0x08
-};
-
 /// The frame's suspension (DisplayFrame::suspendFlags): both bits set when it is suspended; the second flips after
 /// each frame body while suspended, so every other frame runs as a suspended one
 enum class DisplayFrameSuspendFlag : u8 {
@@ -182,15 +163,11 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     u8 nvnDebug = 0;                                        // +0x0ae: 1 = NVN's debug layer (its level nvnDebugLevel)
     u8 nvnDebugCallback = 0;                                // +0x0af: (bit 0) NVN's debug callback without the layer
     u8 reserved0b0[0x0bc - 0x0b0] = {};
-    u32 primaryCommandSize = 0;                             // +0x0bc: the queue argument's
-    u32 primaryControlSize = 0;                             // +0x0c0
+    u8 reserved0bc[0x0c4 - 0x0bc] = {};                     // (the primary command buffer's memory sizes on the console)
     u32 scratchMemoryScale = 0;                             // +0x0c4
     u8 reserved0c8[4] = {};
     u32 devtoolsMemorySize = 0;                             // +0x0cc: the developer tools' allocator's (0: none)
-    s32 computeMemorySize = 0;                              // +0x0d0: the queue argument's
-    s32 commandMemorySize = 0;                              // +0x0d4
-    s32 controlMemorySize = 0;                              // +0x0d8
-    u8 queueReserved0c[4] = {};                             // +0x0dc: the queue argument's +0x0c
+    u8 reserved0d0[0x0e0 - 0x0d0] = {};                     // (the queue's memory sizes on the console)
     u32 nvnDebugLevel = 0;                                  // +0x0e0: 1 to 4 (else 0)
     s32 textureCount = 0;                                   // +0x0e4: the device's texture pool's
     s32 presentThreadPriority = 0;                          // +0x0e8
@@ -249,8 +226,9 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     ActiveTextureMode activeTextureMode = ActiveTextureMode::Double;   // +0x24d
     SuspendRequest suspendRequest = SuspendRequest::None;   // +0x24e: taken at the end of the frame body
     DisplayFrameSuspendFlag suspendFlags = DisplayFrameSuspendFlag::None;   // +0x24f
-    FrameSubmitter submitter;                               // +0x250
-    u8 reserved260[0x270 - 0x260] = {};
+    bool hasDriverQueues = false;                           // +0x250: set once agl's systems are up: the lists that wait go before
+                                                            // the frame's (DriverQueues::SubmitWaitingAndFrame), else it goes alone
+    u8 reserved251[0x270 - 0x251] = {};                     // (the console's: a delegate that submits the frame's list)
     FrameRateController rateController;                    // +0x270: its rate is the game's (+0x2c8)
     u8 appMessages[0x38] = {};                              // +0x2f8: the system's messages' state (frame_app_messages; its known part)
 
@@ -332,9 +310,7 @@ static_assert(NN_OFFSETOF(DisplayFrame, width) == 0x09c);
 static_assert(NN_OFFSETOF(DisplayFrame, hdrMaxNitsDefault) == 0x0a8);
 static_assert(NN_OFFSETOF(DisplayFrame, lateFlag) == 0x0aa);
 static_assert(NN_OFFSETOF(DisplayFrame, nvnDebug) == 0x0ae);
-static_assert(NN_OFFSETOF(DisplayFrame, primaryCommandSize) == 0x0bc);
 static_assert(NN_OFFSETOF(DisplayFrame, devtoolsMemorySize) == 0x0cc);
-static_assert(NN_OFFSETOF(DisplayFrame, computeMemorySize) == 0x0d0);
 static_assert(NN_OFFSETOF(DisplayFrame, nvnDebugLevel) == 0x0e0);
 static_assert(NN_OFFSETOF(DisplayFrame, depthMode) == 0x0f8);
 static_assert(NN_OFFSETOF(DisplayFrame, virtualSize) == 0x120);
@@ -382,7 +358,7 @@ static_assert(NN_OFFSETOF(DisplayFrame, state) == 0x248);
 static_assert(NN_OFFSETOF(DisplayFrame, stateRequest) == 0x24c);
 static_assert(NN_OFFSETOF(DisplayFrame, activeTextureMode) == 0x24d);
 static_assert(NN_OFFSETOF(DisplayFrame, suspendFlags) == 0x24f);
-static_assert(NN_OFFSETOF(DisplayFrame, submitter) == 0x250);
+static_assert(NN_OFFSETOF(DisplayFrame, hasDriverQueues) == 0x250);
 static_assert(NN_OFFSETOF(DisplayFrame, rateController) == 0x270);
 static_assert(NN_OFFSETOF(DisplayFrame, appMessages) == 0x2f8);
 

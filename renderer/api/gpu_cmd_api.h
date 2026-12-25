@@ -13,8 +13,10 @@ extern "C" {
 #endif
 
 /* Events and barriers */
-void gpu_signal_event(void *list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value);
-void gpu_wait_event(void *list, uint64_t gpu, uint32_t mode, uint32_t value);
+struct gpu_event;   /* (vk_list_api.h) */
+/* event set to the value once the work before it is done; the work after it waits until event has the value */
+void gpu_signal_event(void *list, struct gpu_event *event, uint32_t value);
+void gpu_wait_event(void *list, struct gpu_event *event, uint32_t value);
 void gpu_barrier(void *list, uint32_t bits);
 
 /* Queries and conditional rendering */

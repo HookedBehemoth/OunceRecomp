@@ -103,8 +103,7 @@ void SystemTask::Prepare() {
             : nullptr);
     rendererArg.pDisplayBuffers[0] = pFrame->GetMethodFrameBuffer(kFrameBufferMethod);
     rendererArg.pDisplayBuffers[1] = &secondDisplayBuffer;
-    pFrame->submitter.function = static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(engine::addresses.pFrameSubmit));
-    pFrame->submitter.pVtable = engine::pFrameSubmitDelegateVtable;
+    pFrame->hasDriverQueues = true;
     agl::lyr::LayerRenderer* const pRenderer = detail::CreateLayerRenderer(pTaskHeap);
     pRenderer->Initialize(rendererArg, pTaskHeap, pDebugHeap);
     pRenderer->recordsLists = 1;

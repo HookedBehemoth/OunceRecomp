@@ -39,7 +39,7 @@ typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
 void hr_host_spine_texture_places_present(void);   /* (at each present) */
 void hr_host_spine_texture_places(hr_texture_places *out);
 /* (the submits: spine_submit.cpp) */
-void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
+void hr_host_spine_submit_counts(uint32_t counts[11]);   /* (agl::SubmitCounts) */
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
 
 /* ---- what hrhost/ calls in the game's patches (C; hrhost/game_call.h CALL_HOST counts each call). The settings, the log

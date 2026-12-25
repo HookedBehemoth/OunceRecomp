@@ -1,3 +1,4 @@
+#include <new>
 #include <utility>
 
 #include "agl/agl_WindowBlit.h"
@@ -20,6 +21,7 @@
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/gfx/gfx_Window.h"
 #include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -203,39 +205,33 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
 void BlitWindow::SetPresentInterval(u8 interval) {
     if (presentInterval == interval) return;
     presentInterval = interval;
-    if (pNvnWindow != nullptr) nn::gfx::GetResourceBackend().WindowSetPresentInterval(pNvnWindow, interval);
+    if (pTurns != nullptr) pTurns->SetPresentInterval(interval);
 }
 
 void BlitWindow::SetNumActiveTextures(u8 count) {
     numActiveTextures = count;
-    nn::gfx::GetResourceBackend().WindowSetNumActiveTextures(pNvnWindow, count);
+    pTurns->SetActiveTextureCount(count);
 }
 
 void BlitWindow::AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount) {
     waitIndex = recordIndex;
     recordIndex = ringCount != 0 ? (recordIndex + 1) % ringCount : 0u;
-    s32 index = static_cast<s32>(texture);
-    nn::gfx::GetResourceBackend().WindowAcquireTexture(pNvnWindow, pAcquireSync, &index);
-    texture = static_cast<u32>(index);
+    texture = static_cast<u32>(pTurns->AcquireTexture());
 }
 
 void BlitWindow::ApplyCropIfDirty() {
     if (cropDirty != 1) return;
-    nn::gfx::GetResourceBackend().WindowSetCrop(pNvnWindow, x0, y0, x1, y1);
+    pTurns->SetCrop(x0, y0, x1, y1);
     cropDirty = 0;
 }
 
 void BlitWindow::RecreateIfDirty() {
-    constexpr u64 kForever = ~0ull;
-
     if (formatDirty != 1) return;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    nn::gfx::Sync::Wait(pAcquireSync, kForever);
 
     GraphicsDevice& device = GetGraphicsDevice();
     nn::os::LockMutex(&device.queueMutex);
-    nn::gfx::Queue::Finish(device.pQueue);
-    gfx.WindowFinalize(pNvnWindow);
+    device.pQueue->Finish();
 
     const u32 count = nn::util::Min<u32>(numTextures, TextureCount);
     for (u32 i = 0; i < count; ++i) gfx.TextureFinalize(pTextures[i]);
@@ -259,15 +255,9 @@ void BlitWindow::RecreateIfDirty() {
         offset += aligned;
     }
 
-    nn::gfx::WindowDesc winDesc{};
-    winDesc.pNativeWindow = pNativeWindow;
-    winDesc.ppTextures = pTextures;
-    winDesc.numTextures = static_cast<s32>(numTextures);
-    winDesc.numActiveTextures = static_cast<s32>(numTextures);
-    winDesc.presentInterval = presentInterval;
-    gfx.WindowInit(pNvnWindow, device.pGfxDevice, winDesc);
-    gfx.WindowSetNumActiveTextures(pNvnWindow, numActiveTextures);
-    gfx.WindowSetCrop(pNvnWindow, x0, y0, x1, y1);
+    *pTurns = nn::gfx::Window(numTextures, pTextures);
+    pTurns->SetActiveTextureCount(numActiveTextures);
+    pTurns->SetCrop(x0, y0, x1, y1);
     formatDirty = 0;
     nn::os::UnlockMutex(&device.queueMutex);
 }
@@ -276,8 +266,7 @@ void BlitWindow::RecreateIfDirty() {
 void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     constexpr auto kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached;
     constexpr u64 kPage = 0x1000;
-    constexpr usize kWindowSize = 0x280;
-    constexpr usize kBuilderSize = 0x80;     // an NVNtextureBuilder, an NVNwindowBuilder
+    constexpr usize kBuilderSize = 0x80;     // an NVNtextureBuilder
 
     engine::BeginPoolRole(engine::PoolRole::Images, "display_buffers_pool_init");
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
@@ -333,19 +322,8 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
         gfx.TextureInitialize(pTextures[slot], &builders[i]);
     }
 
-    pAcquireSync = static_cast<NvnSyncObject*>(engine::heap_alloc(sizeof(NvnSyncObject), pHeap, 8));
-    // (the backend reads the NVN device at the pointer it is given: the device's, as the game passes it)
-    gfx.SyncInit(pAcquireSync, nn::gfx::AsDevice(&device.pNvnDevice));
-    pNvnWindow = static_cast<NvnWindowObject*>(engine::heap_alloc(kWindowSize, pHeap, 8));
-    nn::gfx::WindowDesc windowDesc{};
-    windowDesc.pNativeWindow = pNativeWindow;
-    windowDesc.ppTextures = pTextures;
-    windowDesc.numTextures = numTextures;
-    windowDesc.numActiveTextures = numTextures;
-    windowDesc.presentInterval = presentInterval;
-    // (its builder's defaults, device, native window, textures, active textures and interval, as the game sets them)
-    gfx.WindowInit(pNvnWindow, nn::gfx::AsDevice(&device.pNvnDevice), windowDesc);
-    gfx.WindowAcquireTexture(pNvnWindow, pAcquireSync, reinterpret_cast<s32*>(&texture));
+    pTurns = new (engine::heap_alloc(sizeof(nn::gfx::Window), pHeap, 8)) nn::gfx::Window(numTextures, pTextures);
+    texture = static_cast<u32>(pTurns->AcquireTexture());
 
     x0 = 0;
     y0 = 0;

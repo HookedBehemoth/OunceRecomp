@@ -40,13 +40,12 @@ enum CmdKind : uint8_t {
 
 enum class FrameOpKind : uint8_t { Call, SignalEvent, WaitEvent };
 
-/// One op the frame level needs: SignalEvent (addr, mode, location, flags, value) / WaitEvent (addr, mode, value), Call (callee)
+/// One op the frame level needs: SignalEvent / WaitEvent (event, value), Call (callee)
 struct FrameOp {
     FrameOpKind kind = FrameOpKind::Call;
-    uint32_t mode = 0, value = 0;
-    uint32_t location = 0, flags = 0;
+    uint32_t value = 0;
     uint32_t seg = 0;   // (its list's segments before it: where it is among the list's commands)
-    uint64_t addr = 0;
+    gpu_event* event = nullptr;
     List* callee = nullptr;
 };
 struct Image;
@@ -208,7 +207,7 @@ struct SubItem {
 };
 /// The command buffers and frame-level ops a submission of l runs, in their order, its callees' in place (l ended)
 void list_items(const List* l, std::vector<SubItem>& out, std::vector<CmdSlot*>& slots, std::vector<DumpItem*>* dumps);
-/// l handed to gpu_submit (counted by its return address)
+/// l handed to gpu_queue_submit (counted by its return address)
 void list_submitted(const List* l);
 /// The list a submission of l runs. A packet submitted by itself runs where it is submitted, as NVN runs a submitted
 /// command list: its ops recorded into an immediate list at its first submission, kept with it for the next ones

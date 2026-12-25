@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
     const int64_t times[] = {1000000000LL, 1016666667LL, 1066666667LL, 9066666667LL, 9083333334LL};
     for (int i = 0; i < 5; ++i) {
         clock_now = times[i];
-        hos_vi_native_presented();
+        window_presented();
         if (enabled && i == 3) {
             FILE *probe = fopen(argv[2], "rb");
             if (!probe) return 1; /* old source is red: no trace */

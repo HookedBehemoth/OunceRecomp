@@ -10,7 +10,7 @@ game's order. Anything not implemented stops the game (`hos_fatal`); nothing is 
   [the seam with the game](seam/README.md), [who owns what](responsibility.md)
 - **The old renderer:** hr and the zoo are deleted (last commit `526ab61ce`). Where a page says "the old renderer" or
   "hr" did something, that is how it filled a gap: the game's own code for it was not read or not ported then
-- **Memory and files:** [GPU memory](memory.md), [who holds a command list](list-lifetimes.md), [texture fallback](texture-fallback.md), [shader archives](sharcb.md), [the UI](ui.md)
+- **Memory and files:** [GPU memory](memory.md), [who holds a command list](list-lifetimes.md), [queues, fences, events and the window](submission.md), [texture fallback](texture-fallback.md), [shader archives](sharcb.md), [the UI](ui.md)
 - **Open work:** [open checks](open-work.md), [run requests](run-requests.md), [stand-in values](stand-in-values.md)
 - **Not in libs, by topic:** [shadows](shadows.md), [the post chain](post-chain.md), [frame passes](frame-passes.md),
   [pre-actor placements](pre-actor.md); the rest are beside this file

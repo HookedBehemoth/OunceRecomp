@@ -22,8 +22,6 @@ class MockResourceBackend final : public nn::gfx::ResourceBackend {
 public:
         TEST_RESOURCE_BACKEND_NVN_PROCS
 public:
-    s32 queueSubmits = 0;
-    s32 syncWaits = 0;
     s32 texRegistrations = 0;
 
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 256; }
@@ -98,15 +96,6 @@ public:
     void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
     void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
     void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
-
-    void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override { ++queueSubmits; }
-    void QueueFlush(NvnQueueObject*) override {}
-    void QueueFinish(NvnQueueObject*) override {}
-    void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
-    u32 SyncWait(const NvnSyncObject*, u64) override {
-        ++syncWaits;
-        return 1;
-    }
 };
 
 void TestEnumConversions() {
@@ -263,12 +252,22 @@ void TestResourceBackendAndQueue() {
     NN_TEST_CHECK(nn::gfx::GetTextureHandle(nullptr, 7, 3) == ((3ull << 32) | 7ull));
     NN_TEST_CHECK(nn::gfx::Buffer::GetAddress(nullptr) == 0x20000u);
 
-    nn::gfx::Queue queue(nullptr);
-    nn::gfx::NativeCommandList* pList = nullptr;
-    queue.SubmitCommands(1, &pList);
-    NN_TEST_CHECK(res.queueSubmits == 1);
-    NN_TEST_CHECK(nn::gfx::Sync::Wait(nullptr, ~0ull) == 1u);
-    NN_TEST_CHECK(res.syncWaits == 1);
+    nn::test::gpu::Reset();
+    nn::gfx::Queue queue;
+    int holders = 1;
+    const nn::gfx::CommandListRef list(reinterpret_cast<nn::gfx::NativeCommandList*>(&holders));
+    queue.Submit(list);
+    NN_TEST_CHECK(nn::test::gpu::Count("queue_submit") == 1 && nn::test::gpu::Last("queue_submit").args[0] == 1);
+    nn::gfx::Sync sync;
+    sync.Wait();   // (no queue has set it: nothing to wait for)
+    NN_TEST_CHECK(nn::test::gpu::Count("fence_wait") == 0);
+    queue.Fence(sync);
+    sync.Wait();
+    NN_TEST_CHECK(nn::test::gpu::Count("fence_wait") == 1);
+    nn::gfx::Event event;
+    NN_TEST_CHECK(event.GetValue() == 0);
+    event.Signal(3);
+    NN_TEST_CHECK(event.GetValue() == 3);
 
     nn::gfx::SetResourceBackend(nullptr);
 }

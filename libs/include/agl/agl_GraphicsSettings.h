@@ -35,14 +35,6 @@ GraphicsSettings& GetGraphicsSettings();
 /// The engine's graphics settings (the record options)
 __attribute__((weak)) extern GraphicsSettings* const s_pGraphicsSettings;
 
-/// A queue's memory sizes (compute, command, control)
-struct QueueMemorySizes {
-    s64 computeMemorySize = 0;
-    s64 commandMemorySize = 0;
-    s64 controlMemorySize = 0;
-};
-static_assert(sizeof(QueueMemorySizes) == 0x18);
-
 /// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument, lyr::ListRecorder's)
 struct RenderDLBufferArg {
     s64 reserved00[2] = {};   // (the lists' memory on the console)
@@ -65,16 +57,15 @@ NN_UTIL_ENUM_FLAGS(OverlapChoice)
 struct QueueMemorySettings {
     static constexpr s32 QueueCount = 6;
 
-    QueueMemorySizes queues[QueueCount];   // +0x00
-    u8 makesQueue[QueueCount] = {};        // +0x90: each queue made (an NVN queue of its own) when not 0; any: the DL buffer
+    u8 reserved00[0x90] = {};              // (each queue's compute, command and control memory on the console)
+    u8 makesQueue[QueueCount] = {};        // +0x90: each queue made (a queue of its own) when not 0; any: the DL buffer
     u8 reserved96[2] = {};
     OverlapChoice overlapChoice = OverlapChoice::None;   // +0x98
     u8 reserved9c[4] = {};
     RenderDLBufferArg dlBuffer;            // +0xa0
 
-    /// The defaults: everything before makesQueue cleared; the queues but the first the NVN device's least command and
-    /// control memory, the second to fourth its default compute memory; the second and the last three made; the DL
-    /// buffer's sizes (gfx_queue_memory_defaults)
+    /// The defaults: everything before makesQueue cleared; the second and the last three queues made; the DL buffer's
+    /// sizes (gfx_queue_memory_defaults)
     GUEST_REPLACE(gfx_queue_memory_defaults) void SetDefaults();
 };
 static_assert(NN_OFFSETOF(QueueMemorySettings, makesQueue) == 0x90);

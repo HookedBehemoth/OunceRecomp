@@ -15,7 +15,7 @@ struct PktHdr {
     uint32_t size;   // payload bytes following this header
 };
 
-struct PEvent { uint64_t gpu; uint32_t mode, value, location, flags; };
+struct PEvent { uint64_t event; uint32_t pad, value; };   // (event: a gpu_event's address)
 struct PCounter { uint64_t type, addr; };
 struct PCond { int mode; uint64_t addr; };
 struct PCopyBB { uint64_t src, dst, size; };

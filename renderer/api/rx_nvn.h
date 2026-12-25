@@ -49,8 +49,6 @@ uint32_t nvn_tex_linear_stride(const nvn_texdesc *d);
 
 typedef struct { uint32_t flags; } nvn_dev_builder;
 typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
-typedef struct { void *dev; uint32_t flags; uint64_t cmd_sz, comp_sz, ctl_sz, flush; uint64_t mem, mem_sz; } nvn_queue_builder;
-typedef struct { uint32_t magic; uint64_t submits; } nvn_queue;
 
 /* a memory pool: mem = its storage (0: a virtual pool), gpu = its GPU address, cpu = the pointer nvnMemoryPoolMap returns
    (renderer/api/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
@@ -99,17 +97,6 @@ typedef struct { uint32_t magic; nvn_samp_par p; } nvn_samp;
 typedef struct { uint64_t data, control; } nvn_stage_data;
 typedef struct { uint32_t magic, nstage; nvn_stage_data sd[6]; uint64_t serial; } nvn_prog;
 
-typedef struct { uint32_t magic, fenced; uint64_t fence; } nvn_sync;
-typedef struct { const nvn_pool *pool; int64_t off; } nvn_event_builder;
-typedef struct { uint32_t magic; uint64_t gpu; } nvn_event;   /* gpu: the 32-bit value's address */
-
-typedef struct { void *dev; uint64_t native; int32_t ntex, interval, active; uint64_t tex[4]; } nvn_win_builder;   /* tex: guest addresses */
-typedef struct {
-    uint32_t magic; int32_t ntex, interval, next, active, crop[4];
-    uint64_t tex[4];                      /* (renderer) guest addresses, checked at each use */
-    uint64_t presents;
-} nvn_win;
-
 /* state objects (the game copies them by value): packed in place */
 typedef struct { uint32_t blend_en : 8, logic_op : 4, alpha_func : 4; } nvn_color_st;
 typedef struct { uint32_t mask; } nvn_chmask_st;   /* 4 bits a target: r 1 g 2 b 4 a 8 (set: written) */
@@ -148,19 +135,9 @@ int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 int nvn_depth_minus_w(void);
 
 /* ---- the back end's (renderer/vk_main.cpp, vk_sync.cpp) ---- */
-/* fence value of everything submitted so far; waits until the GPU reached a fence (1: reached, 0: timed out) */
-uint64_t rx_nvn_fence(void);
-uint64_t rx_nvn_fence_q(uint64_t queue);   /* (renderer) a fence of one queue */
-/* submits and presents queued so far / replayed so far (recordings released after a submit stay until it replayed) */
-uint64_t rx_nvn_pushed(void);
-uint64_t rx_nvn_replayed(void);
-int rx_nvn_wait(uint64_t fence, uint64_t timeout_ns);
 /* (the threaded web build) waits while a render target writeback not in guest memory yet will write [p, p + n): the
    game's memcpy reads the targets it copies with the CPU through this, so fences need not wait for them */
 void rx_wait_writebacks_reading(const void *p, uint64_t n);
-void rx_nvn_finish(void);
-/* a window texture to the screen (crop: x, y, w, h; w = 0 whole) */
-void rx_nvn_present(const nvn_tex *t, const int crop[4]);
 /* texture / sampler descriptor registrations (copies are taken) */
 void rx_nvn_register_texture(int id, const nvn_tex *t, const nvn_view *v);
 void rx_nvn_register_sampler(int id, const nvn_samp_par *p);
@@ -179,8 +156,6 @@ void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, cons
 /* the CPU is about to read memory the GPU may have written: GPU results there go to guest memory now */
 void rx_nvn_invalidate(uint64_t gpu, uint64_t size);
 void rx_nvn_pool_created(uint64_t gpu, uint64_t size);
-/* the CPU set an event's value (nvnEventSignal): in order with the submits, for the GPU's waits on it */
-void rx_nvn_event_signal(uint64_t gpu, uint32_t value);
 /* the memory pools (renderer/vk_memory.cpp, renderer/api/nvn_pool_role.h), not virtual ones:
    - rx_nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
      them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and

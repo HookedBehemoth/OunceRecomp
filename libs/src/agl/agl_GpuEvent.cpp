@@ -23,24 +23,19 @@ s32 GpuEventManager::TakeValue() {
 s32 GpuEventManager::TakeEvent() { return nn::os::AtomicRef<s32>(eventsTaken).fetch_add(1, nn::os::MemoryOrder_Relaxed); }
 
 void GpuEventManager::Wait(DrawHolder& holder, u16 event, u32 value) const {
-    constexpr u32 kWaitEqual = 0;
     if ((flags & Flag_NoEvents) != 0) return;
     const Job& job = jobs[holder.jobKind];
     if (job.pQueue == nullptr || !NN_UTIL_HAS_ANY(job.flags, GpuEventJobFlag::UsesEvents)) return;
-    Event& waited = pEvents[event < eventCount ? event : 0u];
-    if (JobWork::KeepWait(holder.pCommands, &waited.object, kWaitEqual, value)) return;   // DEVIATION(job-work-kept)
-    nn::gfx::CommandBuffer(holder.pCommands).WaitEvent(&waited.object, kWaitEqual, value);
+    nn::gfx::Event& waited = pEvents[event < eventCount ? event : 0u].event;
+    if (JobWork::KeepWait(holder.pCommands, waited, value)) return;   // DEVIATION(job-work-kept)
+    nn::gfx::CommandBuffer(holder.pCommands).WaitEvent(waited, value);
 }
 
 void GpuEventManager::Signal(DrawHolder& holder, u16 event, u32 value) const {
-    constexpr u32 kSignalAll = 0;
-    constexpr u32 kAtBottom = 2;
-    constexpr u32 kNoFlush = 0;
     if ((flags & Flag_NoSignals) != 0) return;
     const Job& job = jobs[holder.jobKind];
     if (job.pQueue == nullptr || !NN_UTIL_HAS_ANY(job.flags, GpuEventJobFlag::SignalsEvents)) return;
-    nn::gfx::CommandBuffer(holder.pCommands).SignalEvent(&pEvents[event < eventCount ? event : 0u].object, kSignalAll,
-                                                            kAtBottom, kNoFlush, value);
+    nn::gfx::CommandBuffer(holder.pCommands).SignalEvent(pEvents[event < eventCount ? event : 0u].event, value);
 }
 
 void ListEvent::Begin() {

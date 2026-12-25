@@ -41,7 +41,7 @@ void* Record(NvnCommandBufferObject* pCmd) {
 const nvn_tex* ToRenderer(const NvnTextureObject* p) { return reinterpret_cast<const nvn_tex*>(p); }
 const nvn_view* ToRenderer(const NvnTextureViewObject* p) { return reinterpret_cast<const nvn_view*>(p); }
 const NVNcopyRegion* ToRenderer(const CopyRegion* p) { return reinterpret_cast<const NVNcopyRegion*>(p); }
-u64 AddressOf(const NvnEventObject* p) { return reinterpret_cast<const nvn_event*>(p)->gpu; }
+gpu_event* ToRenderer(Event& event) { return reinterpret_cast<gpu_event*>(&event); }
 
 constexpr s32 kComputeStage = 5;   // NVN_SHADER_STAGE_COMPUTE
 
@@ -506,13 +506,12 @@ void CommandBuffer::UpdateUniformBuffer(u64 address, u64, s64 offset, u64 dataSi
 
 void CommandBuffer::Barrier(u32 bits) const { gpu_barrier(Record(m_pNativeCommandBuffer), bits); }
 
-void CommandBuffer::SignalEvent(NvnEventObject* pEvent, u32 mode, u32 stages, u32 flags, u32 value) const {
-    gpu_signal_event(Record(m_pNativeCommandBuffer), AddressOf(pEvent), mode, stages, flags, value);
+void CommandBuffer::SignalEvent(Event& event, u32 value) const {
+    gpu_signal_event(Record(m_pNativeCommandBuffer), ToRenderer(event), value);
 }
 
-void CommandBuffer::WaitEvent(NvnEventObject* pEvent, u32 mode, u32 value) const {
-    if (!pEvent) return;
-    gpu_wait_event(Record(m_pNativeCommandBuffer), AddressOf(pEvent), mode, value);
+void CommandBuffer::WaitEvent(Event& event, u32 value) const {
+    gpu_wait_event(Record(m_pNativeCommandBuffer), ToRenderer(event), value);
 }
 
 void CommandBuffer::ResetCounter() const { ResetCounter(static_cast<u32>(CounterType::SamplesPassed)); }

@@ -1,8 +1,9 @@
 # nn::gfx and nvn
 
 `nn::gfx` is the Switch SDK's graphics layer. The engine records its draws through it. In libs, each command of a
-`CommandBuffer` is a call of the renderer's (`renderer/api/gpu_cmd_api.h`), which records it in Vulkan. Objects, memory,
-submission and a list's begin and end still go through NVN procs (`gfx_NvnBackend.cpp`; [the
+`CommandBuffer` is a call of the renderer's (`renderer/api/gpu_cmd_api.h`), which records it in Vulkan. Queues, syncs,
+events and the window are libs' classes over the renderer too ([submission.md](../../docs/graphics/submission.md)). Memory,
+buffers, textures, samplers and programs still go through NVN procs (`gfx_NvnBackend.cpp`; [the
 plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the renderer's place
 ([gpu_recorder.h](../tests/gpu_recorder.h)).
 

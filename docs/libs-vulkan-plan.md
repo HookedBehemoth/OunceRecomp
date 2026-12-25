@@ -51,15 +51,10 @@ a recorder of those functions (`libs/tests/gpu_recorder.h`). Of what the layer d
 (`nn::gfx::CommandListInfo`), and who keeps one holds a `CommandListRef`: [list-lifetimes.md](graphics/list-lifetimes.md).
 Command and control memory, their callbacks, the byte counts and the recordings that only measured are gone.
 
-**Queues, syncs, events and the window** become libs' classes over the renderer's timeline. What the lists' half found
-out for it:
-
-- `nvnQueueSubmitCommands` takes the renderer's lists where NVN takes handles (`NvnBackend::QueueSubmitCommands`).
-- The frame's list goes through a delegate of the game (`agl::FrameSubmitter`) to
-  `DriverQueues::SubmitWaitingAndFrame`, as a pointer to `PrimaryQueue::lastCommands`.
-- libs reads an event's GPU address straight out of `nvn_event` (`AddressOf` in `gfx_CommandBuffer.cpp`).
-- The queue builders still get compute, command and control memory sizes, and each queue its memory from the heap
-  (`agl_DriverQueues.cpp`, `agl_DrawHolder.cpp`). The renderer uses none of it.
+**Queues, syncs, events and the window (done).** `nn::gfx::Queue`, `Sync`, `Event` and `Window` are libs' classes over
+the renderer's timelines: [submission.md](graphics/submission.md). The NVN procs for them are gone, and with them the queue
+builders, the queues' memory, the events' words, the window's acquire sync and the flushes. `DisplayFrame` calls
+`DriverQueues::SubmitWaitingAndFrame` itself, without the game's delegate.
 
 ### 3. Programs, samplers, descriptors, fixed state
 

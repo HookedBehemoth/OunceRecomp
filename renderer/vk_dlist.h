@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "rx_nvn.h"
+#include "vk_list_api.h"
 
 namespace hsd {
 
@@ -53,7 +54,7 @@ enum : uint32_t {
 /// hashes at the submission, in record order
 struct DlFrame {
     uint64_t present = 0;
-    std::vector<std::pair<uint64_t, std::vector<List*>>> subs;
+    std::vector<std::pair<gpu_queue*, std::vector<List*>>> subs;
     std::vector<std::vector<uint32_t>> ubo_hashes;
     // (per submission, the uniform blocks' bytes in record order: an index in blobs, UINT32_MAX unreadable; each block
     // kept once a frame)
@@ -80,8 +81,8 @@ void dlist_replay_at(List* l, size_t k);
 void dlist_skip(List* l, const char* why);
 /// (list_unref) l is freed
 void dlist_free(List* l);
-/// (gpu_submit) lists submitted on a queue
-void dlist_submit(uint64_t queue, const std::vector<List*>& lists);
+/// (gpu_queue_submit) lists submitted on a queue
+void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists);
 /// (present) present n asked: the frames before it are written
 void dlist_present(uint64_t n);
 

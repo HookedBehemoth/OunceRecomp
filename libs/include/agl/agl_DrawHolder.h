@@ -4,6 +4,7 @@
 #include "agl/agl_DriverQueues.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
+#include "nn/gfx/gfx_Queue.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
@@ -49,7 +50,7 @@ struct PrimaryQueue {
     NvnCommandBufferObject* pImmediateCommands = nullptr;   // +0x040: the NVN command buffer of a holder that records no list
     u8 reserved048[0x60 - 0x48] = {};
     nn::gfx::CommandListRef lastCommands;   // +0x060: the last recorded frame's
-    NvnQueueObject* pQueue = nullptr;       // +0x068: the main NVN queue
+    nn::gfx::Queue* pQueue = nullptr;       // +0x068: the main queue
     NvnTexturePoolObject* pPrimaryTexturePool = nullptr;   // +0x070
     NvnSamplerPoolObject* pPrimarySamplerPool = nullptr;   // +0x078
     BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
@@ -58,12 +59,13 @@ struct PrimaryQueue {
     NvnMemoryPoolObject* pScratchPool = nullptr;   // +0x0a8
     u32 scratchSize = 0;                    // +0x0b0
     u8 reserved0b4[4] = {};
-    NvnSyncObject* pFences[RingCount] = {};   // +0x0b8
+    nn::gfx::Sync* pFences[RingCount] = {};   // +0x0b8: each frame's submission
     u8 reserved0c8[8] = {};
     u8 submitPreviousGate = 0;              // +0x0d0
     u8 reserved0d1[7] = {};
-    NvnMemoryPoolObject* pEventPool = nullptr;   // +0x0d8: the pool of the events' words (4 KB)
-    NvnEventObject events[RingCount] = {};   // +0x0e0
+    u8 reserved0d8[8] = {};
+    nn::gfx::Event events[RingCount] = {};   // +0x0e0: 1 once the CPU lets the frame's gate go
+    u8 reserved100[0x160 - 0x100] = {};
     u32 ringCount = 0;                      // +0x160
     u32 recordIndex = 0;                    // +0x164
     u32 waitIndex = 0;                      // +0x168
@@ -89,10 +91,9 @@ struct PrimaryQueue {
     u8 debugEnabled = 0;                    // +0x2a9: GraphicsDeviceArg::debugEnabled
     u8 reserved2aa[6] = {};
 
-    /// The queue (its builder's sizes the argument's, -1: the NVN device's defaults), the window's textures when the
-    /// argument's size is positive, the events' pool and two events, the primary command buffer's memory (the ring's
-    /// commands and a 32-byte mapped counter buffer each), the shader scratch memory and the ring's fences, from the heap
-    /// (sead_device_queue_pools)
+    /// The queue, the window's textures when the argument's size is positive, the ring's two events, the primary
+    /// command buffer and a 32-byte mapped counter buffer a frame, the shader scratch memory and the ring's fences, from
+    /// the heap (sead_device_queue_pools)
     GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTexturePool,
                                                         NvnSamplerPoolObject* pSamplerPool, const PrimaryQueueArg& arg,
                                                         sead::Heap* pHeap);
@@ -100,9 +101,9 @@ struct PrimaryQueue {
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
     NvnBufferObject* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
     u8* GetWaitCounterData() const { return pCounterData[waitIndex < RingCount ? waitIndex : 0u]; }
-    NvnSyncObject* GetRecordFence() const { return pFences[recordIndex < RingCount ? recordIndex : 0u]; }
-    NvnSyncObject* GetWaitFence() const { return pFences[waitIndex < RingCount ? waitIndex : 0u]; }
-    NvnEventObject& GetRecordEvent() { return events[recordIndex]; }
+    nn::gfx::Sync& GetRecordFence() const { return *pFences[recordIndex < RingCount ? recordIndex : 0u]; }
+    const nn::gfx::Sync& GetWaitFence() const { return *pFences[waitIndex < RingCount ? waitIndex : 0u]; }
+    nn::gfx::Event& GetRecordEvent() { return events[recordIndex]; }
 };
 static_assert(NN_OFFSETOF(PrimaryQueue, pCounterPool) == 0x30 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pImmediateCommands) == 0x40 - 0x30);
@@ -113,7 +114,6 @@ static_assert(NN_OFFSETOF(PrimaryQueue, pScratchPool) == 0xa8 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pFences) == 0xb8 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, submitPreviousGate) == 0xd0 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pWindow) == 0x80 - 0x30);
-static_assert(NN_OFFSETOF(PrimaryQueue, pEventPool) == 0xd8 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, events) == 0xe0 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, ringCount) == 0x160 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, recordIndex) == 0x164 - 0x30);
@@ -164,12 +164,7 @@ __attribute__((weak)) extern GraphicsDevice* s_pGraphicsDevice;
 
 /// The primary queue's making's argument (sead_framework_graphics_init's: sead_device_queue_pools)
 struct PrimaryQueueArg {
-    s32 computeMemorySize = 0;     // +0x00: the queue's; -1: the NVN device's default
-    s32 commandMemorySize = 0;     // +0x04
-    s32 controlMemorySize = 0;     // +0x08
-    u8 reserved0c[4] = {};
-    u32 primaryCommandSize = 0;    // +0x10: of the console's primary command buffer (0: none is made)
-    u32 primaryControlSize = 0;    // +0x14
+    u8 reserved00[0x18] = {};      // (the queue's and the primary command buffer's memory sizes on the console)
     u32 scratchMemoryScale = 0;    // +0x18: the shader scratch memory, times the NVN device's recommended factor
     u32 ringCount = 0;             // +0x1c
     f32 windowWidth = 0.0f;        // +0x20

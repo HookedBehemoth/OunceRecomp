@@ -19,26 +19,10 @@
 /* the NVN device (the game makes it; only pointed to) */
 typedef struct NvnDeviceObject NvnDeviceObject;
 
-typedef struct NvnQueueObject {
-    NVN_OBJECT_ALIGN(0x2000) uint8_t reserved[0x2000];
-} NvnQueueObject;
-NVN_OBJECT_SIZE(NvnQueueObject, 0x2000);
-typedef struct NvnQueueBuilderObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];
-} NvnQueueBuilderObject;
-NVN_OBJECT_SIZE(NvnQueueBuilderObject, 0x40);
 typedef struct NvnCommandBufferObject {
     NVN_OBJECT_ALIGN(0xa0) uint8_t reserved[0xa0];
 } NvnCommandBufferObject;
 NVN_OBJECT_SIZE(NvnCommandBufferObject, 0xa0);
-typedef struct NvnWindowObject {
-    NVN_OBJECT_ALIGN(0x180) uint8_t reserved[0x180];
-} NvnWindowObject;
-NVN_OBJECT_SIZE(NvnWindowObject, 0x180);
-typedef struct NvnWindowBuilderObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];
-} NvnWindowBuilderObject;
-NVN_OBJECT_SIZE(NvnWindowBuilderObject, 0x40);
 typedef struct NvnTextureObject {
     NVN_OBJECT_ALIGN(0x80) uint8_t reserved[0x80];
 } NvnTextureObject;
@@ -98,18 +82,6 @@ typedef struct NvnProgramBuilderObject {
     NVN_OBJECT_ALIGN(0x80) uint8_t reserved[0x80];
 } NvnProgramBuilderObject;
 NVN_OBJECT_SIZE(NvnProgramBuilderObject, 0x80);
-typedef struct NvnSyncObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];
-} NvnSyncObject;
-NVN_OBJECT_SIZE(NvnSyncObject, 0x40);
-typedef struct NvnEventObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];
-} NvnEventObject;
-NVN_OBJECT_SIZE(NvnEventObject, 0x40);
-typedef struct NvnEventBuilderObject {
-    NVN_OBJECT_ALIGN(0x20) uint8_t reserved[0x20];
-} NvnEventBuilderObject;
-NVN_OBJECT_SIZE(NvnEventBuilderObject, 0x20);
 typedef struct NvnBlendStateObject {
     NVN_OBJECT_ALIGN(0x8) uint8_t reserved[0x8];
 } NvnBlendStateObject;

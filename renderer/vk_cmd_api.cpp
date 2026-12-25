@@ -26,17 +26,17 @@ namespace {
 
 // ---- Direct execution helpers (called directly on per-frame lists, and on packet replay) ----
 
-void exec_signal_event(List* l, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
+void exec_signal_event(List* l, gpu_event* event, uint32_t value) {
     pass_cut(l);
     FrameOp o;
-    o.kind = FrameOpKind::SignalEvent, o.addr = gpu, o.mode = mode, o.location = location, o.flags = flags, o.value = value, o.seg = (uint32_t)l->segs.size();
+    o.kind = FrameOpKind::SignalEvent, o.event = event, o.value = value, o.seg = (uint32_t)l->segs.size();
     l->ops.push_back(o);
 }
 
-void exec_wait_event(List* l, uint64_t gpu, uint32_t mode, uint32_t value) {
+void exec_wait_event(List* l, gpu_event* event, uint32_t value) {
     pass_cut(l);
     FrameOp o;
-    o.kind = FrameOpKind::WaitEvent, o.addr = gpu, o.mode = mode, o.value = value, o.seg = (uint32_t)l->segs.size();
+    o.kind = FrameOpKind::WaitEvent, o.event = event, o.value = value, o.seg = (uint32_t)l->segs.size();
     l->ops.push_back(o);
 }
 
@@ -293,26 +293,23 @@ using namespace hsd;
 
 // ---- the commands (renderer/api/gpu_cmd_api.h), one function each ----
 
-void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
+void gpu_signal_event(void* list, gpu_event* event, uint32_t value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
     static std::atomic<int64_t> calls;
     int64_t n;
-    if (log_now(calls, 40, 5000, n)) logf("nvn: SignalEvent #%lld: event %#llx mode %u value %u", (long long)n, (unsigned long long)gpu, mode, value);
-    if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{gpu, mode, value, location, flags}); if (l->packet) return; }
-    exec_signal_event(l, gpu, mode, location, flags, value);
+    if (log_now(calls, 40, 5000, n)) logf("direct: event signal #%lld: event %p value %u", (long long)n, (void*)event, value);
+    if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{(uint64_t)(uintptr_t)event, 0, value}); if (l->packet) return; }
+    exec_signal_event(l, event, value);
 }
 
-void gpu_wait_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
+void gpu_wait_event(void* list, gpu_event* event, uint32_t value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
     static std::atomic<int64_t> calls;
     int64_t n;
-    if (log_now(calls, 40, 5000, n)) {
-        uint32_t now = 0;
-        nvn_gpu_read(gpu, &now, 4);
-        logf("nvn: WaitEvent #%lld: event %#llx mode %u value %u (now %u)", (long long)n, (unsigned long long)gpu, mode, value, now);
-    }
-    if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{gpu, mode, value, 0, 0}); if (l->packet) return; }
-    exec_wait_event(l, gpu, mode, value);
+    if (log_now(calls, 40, 5000, n))
+        logf("direct: event wait #%lld: event %p value %u (now %u)", (long long)n, (void*)event, value, gpu_event_value(event));
+    if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{(uint64_t)(uintptr_t)event, 0, value}); if (l->packet) return; }
+    exec_wait_event(l, event, value);
 }
 
 void gpu_barrier(void* list, uint32_t bits) {
@@ -757,8 +754,8 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         at += step;
         if (l->dl) dlist_replay_at(l, k);   // (debug.dlist: the record a skip is noted at)
         switch ((CmdKind)h.kind) {
-        case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, r.gpu, r.mode, r.location, r.flags, r.value); break; }
-        case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, r.gpu, r.mode, r.value); break; }
+        case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, (gpu_event*)(uintptr_t)r.event, r.value); break; }
+        case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, (gpu_event*)(uintptr_t)r.event, r.value); break; }
         case CMD_BARRIER: exec_barrier(l, pkt_get<uint32_t>(p)); break;
         case CMD_REPORT_COUNTER: { const auto r = pkt_get<PCounter>(p); exec_report_counter(l, r.type, r.addr); break; }
         case CMD_RESET_COUNTER: exec_reset_counter(l, pkt_get<uint64_t>(p)); break;

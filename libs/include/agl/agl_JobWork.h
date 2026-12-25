@@ -29,7 +29,7 @@ public:
 };
 
 /// Each true when the commands are those of this thread's job: kept, the caller does nothing more
-bool KeepWait(const void* pCommands, NvnEventObject* pEvent, u32 mode, u32 value);
+bool KeepWait(const void* pCommands, nn::gfx::Event& event, u32 value);
 bool KeepBarrier(const void* pCommands, u32 bits);
 bool KeepGridDispatch(const void* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable);
 

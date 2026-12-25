@@ -5,6 +5,6 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "hr_host.h"
 
-static_assert(sizeof(agl::SubmitCounts) == 12 * sizeof(uint32_t));
-void hr_host_spine_submit_counts(uint32_t counts[12]) { __builtin_memcpy(counts, &agl::g_SubmitCounts, sizeof agl::g_SubmitCounts); }
+static_assert(sizeof(agl::SubmitCounts) == 11 * sizeof(uint32_t));
+void hr_host_spine_submit_counts(uint32_t counts[11]) { __builtin_memcpy(counts, &agl::g_SubmitCounts, sizeof agl::g_SubmitCounts); }
 

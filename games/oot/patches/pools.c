@@ -64,7 +64,7 @@ PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { n
 /* NDVE's programs' pool (0x64, ndve_programs_init_b 0x82105ec8) */
 PATCH_AT(0x82105ed4, word(0xd63f0100), before, none, pools_ndve_programs) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "ndve_programs_init_b"); }
 PATCH_AT(0x82105ed4, word(0xd63f0100), after, none, pools_ndve_programs_end) { nvn_pool_role_end(); }
-/* sead_device_queue_pools' pools (the events' words and the counter buffers: Host; the shader scratch memory: Shared) are
+/* sead_device_queue_pools' pools (the counter buffers: Host; the shader scratch memory: Shared) are
    libs' (agl::PrimaryQueue::Create): it declares their roles */
 /* the texture and sampler descriptor pools' memory (0x22): libs' (agl::GraphicsDevice::CreateDescriptorPools) declares
    its role, Host: the host translates the descriptors */

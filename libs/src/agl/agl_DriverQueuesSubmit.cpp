@@ -74,43 +74,31 @@ void EndComputeList(DrawHolder& holder) {
 
 namespace driver {
 
-void QueueSlot::Submit(s32 count, nn::gfx::NativeCommandList* const* ppLists, bool flushes, bool finishes) const {
-    nn::gfx::Queue queue(pQueue);
+void QueueSlot::Submit(s32 count, nn::gfx::NativeCommandList* const* ppLists, bool finishes) const {
     nn::os::LockMutex(pMutex);
-    queue.SubmitCommands(count, ppLists);
+    pQueue->Submit(count, ppLists);
     if (finishes) {
         Count(g_SubmitCounts.finishes);
-        queue.Finish();
-    } else if (flushes) {
-        Count(g_SubmitCounts.flushes);
-        queue.Flush();
+        pQueue->Finish();
     }
     nn::os::UnlockMutex(pMutex);
 }
 
-void QueueSlot::Submit(const nn::gfx::CommandListRef& list, bool flushes, bool finishes) const {
-    nn::gfx::NativeCommandList* pList = list.Get();
-    Submit(1, &pList, flushes, finishes);
-}
-
 void DriverQueues::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 queue) {
-    constexpr u32 kFenceAllCommands = 0;
-    constexpr u64 kForever = ~0ull;
     if (NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands) && queues[queue].CanSubmit()) {
         Count(g_SubmitCounts.submittedNow);
-        queues[queue].Submit(list.recorded, true, false);
+        nn::gfx::NativeCommandList* const pList = list.recorded.Get();
+        queues[queue].Submit(1, &pList, false);
     }
     if (nn::util::HasAny(submitFlags, SubmitFlag::NoFence)) return;
     const QueueSlot& fenced = queues[holder.jobKind];
     if (fenced.pQueue == nullptr || !nn::util::HasAny(fenced.flags, QueueSlotFlag::Fences)) return;
-    NvnSyncObject* pFence = &fences[holder.jobKind];
+    nn::gfx::Sync& fence = fences[holder.jobKind];
     Count(g_SubmitCounts.fenced);
-    nn::gfx::Queue nvnQueue(fenced.pQueue);
-    nvnQueue.FenceSync(pFence, kFenceAllCommands, nn::util::HasAny(fenced.flags, QueueSlotFlag::FlushFence) ? 1u : 0u);
-    nvnQueue.Flush();
+    fenced.pQueue->Fence(fence);
     if (!nn::util::HasAny(submitFlags, SubmitFlag::WaitFence)) return;
     Count(g_SubmitCounts.fenceWaits);
-    nn::gfx::Sync::Wait(pFence, kForever);
+    fence.Wait();
 }
 
 void DriverQueues::EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool submitsNow) {
@@ -126,10 +114,12 @@ void DriverQueues::EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool su
     if (place < waiting.capacity()) waiting[place] = &list;
 }
 
-void DriverQueues::Submit(DrawHolder& holder, bool flushes, bool finishes) {
+void DriverQueues::Submit(DrawHolder& holder, bool, bool finishes) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     Count(g_SubmitCounts.holderSubmits);
-    queues[holder.jobKind].Submit(cmd.EndRecording(), flushes, finishes);
+    const nn::gfx::CommandListRef list = cmd.EndRecording();
+    nn::gfx::NativeCommandList* const pList = list.Get();
+    queues[holder.jobKind].Submit(1, &pList, finishes);
     holder.pCommands->reserved[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
     cmd.ContinueRecording();
 }
@@ -148,7 +138,7 @@ void DriverQueues::SubmitWaiting() {
                 Count(g_SubmitCounts.sortedSubmits);
                 Count(g_SubmitCounts.sortedLists, static_cast<u32>(lists.count));
                 if (static_cast<u32>(lists.count) > g_SubmitCounts.mostSortedLists) g_SubmitCounts.mostSortedLists = static_cast<u32>(lists.count);
-                queue.Submit(lists.count, lists.values, true, false);
+                queue.Submit(lists.count, lists.values, false);
             }
         }
         waiting.clear();
@@ -156,19 +146,19 @@ void DriverQueues::SubmitWaiting() {
     if (isLocked) nn::os::UnlockMutex(&submitMutex);
 }
 
-void DriverQueues::SubmitWaitingAndFrame(NvnQueueObject* pQueue, const nn::gfx::CommandListRef* pFrame) {
+void DriverQueues::SubmitWaitingAndFrame(nn::gfx::Queue* pQueue, const nn::gfx::CommandListRef* pFrame) {
     GetDriverQueues().SubmitWaiting();
-    nn::gfx::Queue::SubmitCommands(pQueue, *pFrame);
+    pQueue->Submit(*pFrame);
 }
 
-void DriverQueues::SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes) {
+void DriverQueues::SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count, bool, bool finishes) {
     QueueSlot& slot = GetDriverQueues().queues[queue];
     if (count <= 0 || !slot.CanSubmit()) return;
     RecordedLists lists;
     for (s32 i = 0; i < count; ++i) lists.Add(*ppLists[i]);
     if (lists.count <= 0) return;
     Count(g_SubmitCounts.layerSubmits);
-    slot.Submit(lists.count, lists.values, flushes, finishes);
+    slot.Submit(lists.count, lists.values, finishes);
 }
 
 void DriverQueues::BeginHead(DrawHolder* pHolder) {
@@ -187,7 +177,7 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
 
     for (u32 i = 0; i < QueueCount; ++i) {
         QueueSlot& slot = queues[i];
-        if (nn::util::HasAny(slot.flags, QueueSlotFlag::NoFragmentInterlock)) {
+        if (nn::util::HasAny(slot.flags, QueueSlotFlag::Primary)) {
             if (pLastReport != nullptr) lastTimestamp = pLastReport->ReadNanoseconds();
             pLastReport = pCurrentReport;
             if (pTimestamps != nullptr) {
@@ -233,7 +223,7 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
                 headEvent.Wait(headHolder);
             }
             if ((nn::util::HasAny(flags, DriverFlag::HeadInitPools) && nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) ||
-                (nn::util::HasAny(flags, DriverFlag::HeadInitScratch) && nn::util::HasAny(slot.flags, QueueSlotFlag::QueueFlag4))) {
+                (nn::util::HasAny(flags, DriverFlag::HeadInitScratch) && nn::util::HasAny(slot.flags, QueueSlotFlag::HeadSetsPools))) {
                 nn::gfx::CommandBuffer cmd(headHolder.pCommands);
                 cmd.SetSamplerPool(&device.samplerPool);
                 cmd.SetTexturePool(&device.texturePool);

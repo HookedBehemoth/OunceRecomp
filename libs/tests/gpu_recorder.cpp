@@ -3,6 +3,7 @@
 #include <type_traits>
 
 #include "gpu_cmd_api.h"
+#include "hos_window.h"
 #include "vk_list_api.h"
 
 namespace nn::test::gpu {
@@ -74,10 +75,30 @@ void gpu_list_call(void* list, void* const* ppLists, uint32_t count) { Keep("lis
 void gpu_list_hold(void* list) { ++*static_cast<int*>(list); }
 void gpu_list_released(void* list) { --*static_cast<int*>(list); }
 
-void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
-    Keep("signal_event", list, gpu, mode, location, flags, value);
+// (a queue is its submissions' count, which is its fence too)
+gpu_queue* gpu_queue_create(void) { return reinterpret_cast<gpu_queue*>(new u64(0)); }
+void gpu_queue_submit(gpu_queue* queue, void* const*, uint32_t count) {
+    Keep("queue_submit", nullptr, count);
+    ++*reinterpret_cast<u64*>(queue);
 }
-void gpu_wait_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) { Keep("wait_event", list, gpu, mode, value); }
+uint64_t gpu_queue_fence(gpu_queue* queue) { return *reinterpret_cast<u64*>(queue); }
+int gpu_fence_wait(uint64_t fence, uint64_t) {
+    Keep("fence_wait", nullptr, fence);
+    return 1;
+}
+void gpu_finish(void) { Keep("finish", nullptr); }
+void gpu_queue_present(gpu_queue*, const nvn_tex* tex, const int*) { Keep("queue_present", nullptr, tex); }
+void gpu_event_signal(gpu_event* event, uint32_t value) {
+    Keep("event_signal", nullptr, value);
+    event->value = value;
+}
+uint32_t gpu_event_value(const gpu_event* event) { return event->value; }
+void hos_window_acquire(int active) { Keep("window_acquire", nullptr, active); }
+void hos_window_interval(int vsyncs) { Keep("window_interval", nullptr, vsyncs); }
+void hos_window_presented(void) { Keep("window_presented", nullptr); }
+
+void gpu_signal_event(void* list, gpu_event* event, uint32_t value) { Keep("signal_event", list, event, value); }
+void gpu_wait_event(void* list, gpu_event* event, uint32_t value) { Keep("wait_event", list, event, value); }
 void gpu_barrier(void* list, uint32_t bits) { Keep("barrier", list, bits); }
 void gpu_report_counter(void* list, uint64_t type, uint64_t addr) { Keep("report_counter", list, type, addr); }
 void gpu_reset_counter(void* list, uint64_t type) { Keep("reset_counter", list, type); }

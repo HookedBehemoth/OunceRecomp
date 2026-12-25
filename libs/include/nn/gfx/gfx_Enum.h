@@ -334,14 +334,6 @@ struct SamplerDesc {
     u32 reductionFilter = 0;
 };
 
-struct WindowDesc {
-    void* pNativeWindow = nullptr;
-    NvnTextureObject* const* ppTextures = nullptr;
-    s32 numTextures = 0;
-    s32 numActiveTextures = 0;
-    s32 presentInterval = 0;
-};
-
 struct BlendTargetDesc {
     u8 srcColor = 0;
     u8 dstColor = 0;
@@ -654,16 +646,5 @@ enum class DeviceFlag : u32 {
     DebugEnableLevel1 = 1u << 6,
 };
 NN_UTIL_ENUM_FLAGS(DeviceFlag)
-
-/// A queue's builder flags (NVN's: renderer/api/nvn_api.h names the first two)
-enum class QueueFlags : u32 {
-    None = 0,
-    NoFragmentInterlock = 1u << 0,
-    NoZcull = 1u << 1,
-    Flag2 = 1u << 2,   // (not in renderer/api/nvn_api.h: agl's queues made with a primary queue set it)
-    Flag3 = 1u << 3,   // (not in renderer/api/nvn_api.h; sead's queue sets it)
-    Flag4 = 1u << 4,   // (not in renderer/api/nvn_api.h)
-};
-NN_UTIL_ENUM_FLAGS(QueueFlags)
 
 }  // namespace nn::gfx

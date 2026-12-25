@@ -1,9 +1,25 @@
 # Submission, syncs, events, the window: what they are and who holds them
 
-What stage 2's second half ([the plan](../libs-vulkan-plan.md)) replaces. The list was made from libs' calls of the NVN
-backend, from `ounce nvn` (which game function calls which NVN proc) and from the callers of each function (`re callers`).
+What [stage 2 of the plan](../libs-vulkan-plan.md) replaced, and what stands in its place. The list of the old objects was
+made from libs' calls of the NVN backend, from `ounce nvn` (which game function calls which NVN proc) and from the callers of
+each function (`re callers`).
 
-## The inventory
+## Now
+
+libs has four classes over the renderer's timelines ([gfx_Queue.h](../../libs/include/nn/gfx/gfx_Queue.h),
+[gfx_Window.h](../../libs/include/nn/gfx/gfx_Window.h); the renderer's side is `renderer/api/vk_list_api.h`):
+
+- **`Queue`:** runs lists in order. Nothing is held back until a flush, so there is none.
+- **`Sync`:** a number, the point a queue had reached. One never set is not waited for.
+- **`Event`:** its value is in the object. A list's signal and wait name the event, not an address.
+- **`Window`:** says which texture is next, and gives the host the crop, the interval and the present
+  (`renderer/api/hos_window.h`, `runtime/nn_vi.c`). `AcquireTexture` itself waits for the display.
+
+`DisplayFrame::SubmitPresent` calls the driver queues itself. The delegate the game had for it is a flag now, set once agl's
+systems are up (`DisplayFrame::hasDriverQueues`). The renderer has no use for a layer renderer's `commandSize`, but
+the game tests it, so it stays non-zero. An NVN proc of these objects that is asked for now stops the game when called.
+
+## Before
 
 | Object | Made by (thread) | Used by (thread) | Freed by |
 |---|---|---|---|
@@ -28,7 +44,7 @@ of these objects either. It does test the pointers (a queue slot without a queue
 
 | Function | Who may call it | So |
 |---|---|---|
-| `frame_compute_list_begin` | 7 passes, each replaced itself or called only from replaced functions; two of them (`pass_vegetation_compute`, `pass_vrs_bilateral`) are the callbacks libs' scene dispatch runs as its own | never runs |
+| `frame_compute_list_begin` | 7 passes, each replaced itself or called only from replaced functions; two of them (`pass_vegetation_compute`, `pass_vrs_bilateral`) are the callbacks libs' scene dispatch runs as its own | never runs; replaced all the same |
 | `layer_list_begin_unused`, `layer_gpu_cull_graphics` | a layer job's run, which is libs' (`LayerJob::Run`), and the copies of it inlined in `job_scheduler` and `job_scheduler_virtual` | replaced |
 | `layer_list_record_b` | the same copies, for a display's begin and end | replaced |
 | `job_scheduler_virtual` | the run of a node of the job graph (slot +0x10 of the class at 0x84c36c88). `job_scheduler` compares the slot with it and runs its own inlined copy (0x80080850) | nothing else runs a node; if it ran, its lists would be libs' |

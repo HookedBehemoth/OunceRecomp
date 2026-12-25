@@ -132,13 +132,8 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     SetupGraphicsDevice(pDevice, pHeap);
 
     // its primary queue, the window's
+    hasDriverQueues = false;
     PrimaryQueueArg queueArg;
-    queueArg.computeMemorySize = computeMemorySize;
-    queueArg.commandMemorySize = commandMemorySize;
-    queueArg.controlMemorySize = controlMemorySize;
-    for (u32 i = 0; i < sizeof(queueArg.reserved0c); ++i) queueArg.reserved0c[i] = queueReserved0c[i];
-    queueArg.primaryCommandSize = primaryCommandSize;
-    queueArg.primaryControlSize = primaryControlSize;
     queueArg.scratchMemoryScale = scratchMemoryScale;
     queueArg.ringCount = kPrimaryQueueRingCount;
     queueArg.windowWidth = static_cast<f32>(width);

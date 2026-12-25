@@ -1,6 +1,6 @@
 /* bench=<frames>[,<ready frames>[,<GPU frames>[,noplay]]]: a benchmark run, for numbers that compare between runs. The game steps exactly 1/60 s of
    game time a frame whatever the wall time (games' frame_rate.c: a 60th a frame) and presents unpaced
-   (hos_vi_native_acquire waits for nothing). Once the scene is ready, every part of it settled for <ready frames> presents in a
+   (hos_window_acquire waits for nothing). Once the scene is ready, every part of it settled for <ready frames> presents in a
    row (60 by default), it runs <frames> more presents, writes bench.csv in the working folder (the run's), logs a summary
    and exits with code 0. The parts: in play (Link updated in the last presents, no map load, no event playing: games/oot/patches/oot_probes.c hos_oot_player_update),
    no texture work (agl::TextureDataMgr's "work pending", docs/direct/texture-streaming.md), no shader work (the back end's
@@ -210,7 +210,7 @@ static void msg_log(const char *when) {
     hos_log("bench: messages %s:%s", when, len ? line : " none");
 }
 
-/* ---- the scene at each present (nn_vi.c hos_vi_native_presented, the Presentation Thread, while watched): its parts
+/* ---- the scene at each present (nn_vi.c hos_window_presented, the Presentation Thread, while watched): its parts
    settled, one bit each (bench.h): Link in play (updated within the last presents, no map load, no event playing:
    the game's patches' hos_player_update; noplay leaves it out), no texture work, no shader work (no shader job queued
    or running, no draw skipped for a shader not ready since the last present), no file read since the last present,
@@ -340,7 +340,7 @@ static void bench_finish(const BenchRow *rows, int n, double ready_at, const Cpu
     }
 }
 
-/* At each present (nn_vi.c hos_vi_native_presented, the Presentation Thread), while on */
+/* At each present (nn_vi.c hos_window_presented, the Presentation Thread), while on */
 void hos_bench_present(int64_t now) {
     static enum { WAIT, RUN, DONE } state;
     static BenchReady ready;

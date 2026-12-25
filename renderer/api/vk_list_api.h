@@ -1,12 +1,12 @@
-/* The direct back end's list calls: what runtime/nvn_native.c hands it as the game records, besides the object layer,
-   sync and present of renderer/api/rx_nvn.h's rx_nvn_*, which it answers too. C, included by the host, which calls these
-   directly (the renderer is linked into the executable).
+/* The direct back end's lists, queues, events and present, which libs' nn::gfx classes call directly (the renderer is
+   linked into the executable). The object layer is renderer/api/rx_nvn.h's rx_nvn_*.
 
    A list is begun, filled and ended on one recording thread at a time (game workers, concurrently with other lists),
-   held and released from any thread, and submitted from the guest's submitting threads (the Presentation Thread, Main). */
+   held and released from any thread, and submitted from any thread. */
 #ifndef OUNCE_DIRECT_API_H
 #define OUNCE_DIRECT_API_H
 #include <stdint.h>
+#include "rx_nvn.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,11 +30,33 @@ void  gpu_list_end(void *list);                                           /* com
    and a submission hold it themselves */
 void  gpu_list_hold(void *list);
 void  gpu_list_released(void *list);
-void  gpu_submit(uint64_t queue, void *const *lists, uint32_t n);         /* the guest's submit, in the lists' order */
 /* the lists begun and the calls of lists since the start (a benchmark's rows) */
 void  gpu_list_counts(int64_t *begun, int64_t *called);
-void  gpu_queue_wait_fence(uint64_t queue, uint64_t fence);               /* nvnQueueWaitSync, instead of fw_record's side record */
-void  gpu_present_queue(uint64_t queue);   /* the queue of the present that follows on this thread (nvnQueuePresentTexture) */
+
+/* The engine's queues: what is submitted to one runs in the order submitted, what is on two only as events order it. A
+   queue lives until the process ends. Any thread, each call */
+typedef struct gpu_queue gpu_queue;
+gpu_queue *gpu_queue_create(void);
+void gpu_queue_submit(gpu_queue *queue, void *const *lists, uint32_t n);   /* in the lists' order */
+/* A present in its queue's order: t to the screen (crop: x, y, w, h; w = 0 whole) */
+void gpu_queue_present(gpu_queue *queue, const nvn_tex *t, const int crop[4]);
+/* A fence: everything submitted to the queue so far (never 0). Waited for: 1 reached, 0 timed out */
+uint64_t gpu_queue_fence(gpu_queue *queue);
+int gpu_fence_wait(uint64_t fence, uint64_t timeout_ns);
+/* everything submitted so far to every queue done, its reports in memory */
+void gpu_finish(void);
+
+/* An event: a value that a list or the CPU sets and a list waits for (gpu_cmd_api.h's gpu_signal_event, gpu_wait_event). It
+   lies in the engine's object, zero when made, and outlives the lists that name it */
+enum { GPU_EVENT_UNSIGNALLED, GPU_EVENT_BY_CPU, GPU_EVENT_BY_GRAPHICS, GPU_EVENT_BY_COMPUTE };
+typedef struct gpu_event {
+    uint32_t value;
+    uint32_t by;            /* GPU_EVENT_*: who set it last */
+    uint64_t timeline;      /* BY_GRAPHICS, BY_COMPUTE: that queue's timeline value the setter's work ends at */
+} gpu_event;
+/* set by the CPU, in order with the submits */
+void gpu_event_signal(gpu_event *event, uint32_t value);
+uint32_t gpu_event_value(const gpu_event *event);
 
 /* Prepared assets. The host's loader hooks name each texture load's BNTX texture;
    the back end makes that texture's image from the prepared store (ounce tool textures) when it is initialized,

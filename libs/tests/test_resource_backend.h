@@ -9,29 +9,12 @@
     bool NvnDeviceRegisterFastClearColor(NvnDeviceObject*, const f32*, nn::gfx::NvnFormat) override { return false; } \
     void NvnDeviceSetWindowOriginMode(NvnDeviceObject*, nn::gfx::WindowOriginMode) override {} \
     void NvnDeviceSetDepthMode(NvnDeviceObject*, nn::gfx::DepthMode) override {} \
-    bool NvnSyncInitialize(NvnSyncObject*, NvnDeviceObject*) override { return true; } \
-    void QueueBuilderSetDevice(NvnQueueBuilderObject*, NvnDeviceObject*) override {} \
-    void QueueBuilderSetDefaults(NvnQueueBuilderObject*) override {} \
-    void QueueBuilderSetFlags(NvnQueueBuilderObject*, nn::gfx::QueueFlags) override {} \
-    void QueueBuilderSetCommandMemorySize(NvnQueueBuilderObject*, s64) override {} \
-    void QueueBuilderSetComputeMemorySize(NvnQueueBuilderObject*, s64) override {} \
-    void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject*, s64) override {} \
-    s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject*) override { return 0; } \
-    void QueueBuilderSetQueueMemory(NvnQueueBuilderObject*, u8*, s64) override {} \
-    void QueueBuilderSetPrimaryQueue(NvnQueueBuilderObject*, NvnQueueObject*) override {} \
-    bool QueueInitialize(NvnQueueObject*, const NvnQueueBuilderObject*) override { return true; } \
-    void EventBuilderSetDefaults(NvnEventBuilderObject*) override {} \
-    void EventBuilderSetStorage(NvnEventBuilderObject*, const NvnMemoryPoolObject*, s64) override {} \
-    bool EventInitialize(NvnEventObject*, const NvnEventBuilderObject*) override { return true; } \
     u64 BootstrapLoader(const char*) override { return 0; } \
     void DeviceBuilderSetDefaults(NvnDeviceBuilderObject*) override {} \
     void DeviceBuilderSetFlags(NvnDeviceBuilderObject*, nn::gfx::DeviceFlag) override {} \
     bool DeviceInitialize(NvnDeviceObject*, const NvnDeviceBuilderObject*) override { return true; } \
     void DeviceInstallDebugCallback(NvnDeviceObject*, engine::GuestCode, u64, bool) override {} \
     void InstallGlobalDebugCallback(engine::GuestCode, u64) override {} \
-    void QueueFinalize(NvnQueueObject*) override {} \
-    void EventFinalize(NvnEventObject*) override {} \
-    void NvnSyncFinalize(NvnSyncObject*) override {} \
     u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
     s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject*) override { return 0; } \
     void TextureBuilderSetDevice(NvnTextureBuilderObject*, NvnDeviceObject*) override {} \

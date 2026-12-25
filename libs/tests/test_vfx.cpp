@@ -237,13 +237,6 @@ void TestGpuHeapAndValueSources() {
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
         void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
-        void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override {}
-        void QueueFlush(NvnQueueObject*) override {}
-        void QueueFinish(NvnQueueObject*) override {}
-        void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
-        void QueuePresentTexture(NvnQueueObject*, NvnWindowObject*, s32) override {}
-        u32 SyncWait(const NvnSyncObject*, u64) override { return 1; }
-        void EventSignal(NvnEventObject*, u32, u32) override {}
     };
 
     MockResBackend resBackend;
@@ -786,13 +779,6 @@ void TestResourceLoadAndRelease() {
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
         void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
-        void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override {}
-        void QueueFlush(NvnQueueObject*) override {}
-        void QueueFinish(NvnQueueObject*) override {}
-        void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
-        void QueuePresentTexture(NvnQueueObject*, NvnWindowObject*, s32) override {}
-        u32 SyncWait(const NvnSyncObject*, u64) override { return 1; }
-        void EventSignal(NvnEventObject*, u32, u32) override {}
 
         s32 poolInitCount = 0;
         s32 poolFinalizeCount = 0;

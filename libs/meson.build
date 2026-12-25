@@ -53,6 +53,8 @@ nn_sources = files(
     'src/gfx/gfx_Memory.cpp',
     'src/gfx/gfx_GameProcs.cpp',
     'src/gfx/gfx_NvnBackend.cpp',
+    'src/gfx/gfx_Queue.cpp',
+    'src/gfx/gfx_Window.cpp',
     'src/gfx/gfx_Shader.cpp',
     'src/gfx/gfx_ResTextureFile.cpp',
     'src/engine/engine_Factory.cpp',

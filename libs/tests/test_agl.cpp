@@ -14,6 +14,8 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/os/os_Tick.h"
 #include "gpu_recorder.h"
+#include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_Window.h"
 #include "test_harness.h"
 
 
@@ -158,14 +160,7 @@ void TestViewFrustumCluster() {
 
 void TestDisplayFrameAndWindow() {
     static struct {
-        u32 eventSignals = 0;
-        u32 acquires = 0;
-        u32 presents = 0;
-        u32 crops = 0;
-        u32 intervals = 0;
-        u32 activeTexs = 0;
         u32 timestamps = 0;
-        u32 windowInits = 0;
     } s_Log;
 
     struct MockResBackend final : nn::gfx::ResourceBackend {
@@ -234,29 +229,10 @@ void TestDisplayFrameAndWindow() {
         void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
         void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
         void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
-        void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override {}
-        void QueueFlush(NvnQueueObject*) override {}
-        void QueueFinish(NvnQueueObject*) override {}
-        void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
-        void QueuePresentTexture(NvnQueueObject*, NvnWindowObject*, s32) override { ++s_Log.presents; }
-        u32 SyncWait(const NvnSyncObject*, u64) override { return 1; }
-        void EventSignal(NvnEventObject*, u32, u32) override { ++s_Log.eventSignals; }
         u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override {
             ++s_Log.timestamps;
             return 1000000;
         }
-        bool WindowInit(NvnWindowObject*, const nn::gfx::Device*, const nn::gfx::WindowDesc&) override {
-            ++s_Log.windowInits;
-            return true;
-        }
-        u32 WindowAcquireTexture(NvnWindowObject*, NvnSyncObject*, s32* pIdx) override {
-            ++s_Log.acquires;
-            *pIdx = 2;
-            return 0;
-        }
-        void WindowSetCrop(NvnWindowObject*, s32, s32, s32, s32) override { ++s_Log.crops; }
-        void WindowSetNumActiveTextures(NvnWindowObject*, s32) override { ++s_Log.activeTexs; }
-        void WindowSetPresentInterval(NvnWindowObject*, s32) override { ++s_Log.intervals; }
     };
 
     MockResBackend resBackend;
@@ -268,13 +244,13 @@ void TestDisplayFrameAndWindow() {
 
     u8 nvnDev = 0;
     NvnCommandBufferObject cmdMem{};
-    NvnQueueObject queueMem{};
+    nn::gfx::Queue queue;
     NvnBufferObject counterBuf{};
     u8 counterData[0x20] = {};
     NvnDeviceObject* pNvnDev = reinterpret_cast<NvnDeviceObject*>(&nvnDev);
     NvnDeviceObject* pGfxDev = pNvnDev;
     device.pImmediateCommands = &cmdMem;
-    device.pQueue = &queueMem;
+    device.pQueue = &queue;
     device.pNvnDevice = pNvnDev;
     device.pGfxDevice = nn::gfx::AsDevice(&pGfxDev);
     device.pCounterBuffers[0] = &counterBuf;
@@ -283,19 +259,20 @@ void TestDisplayFrameAndWindow() {
 
     device.BeginPrimaryGate();
     device.SignalPrimaryEvent();
-    NN_TEST_CHECK(s_Log.eventSignals == 2 && nn::test::gpu::Count("wait_event") == 1);
+    using nn::test::gpu::Count;
+    using nn::test::gpu::Last;
+    NN_TEST_CHECK(Count("event_signal") == 2 && Count("wait_event") == 1 && device.GetRecordEvent().GetValue() == 1);
 
-    NvnWindowObject winObj{};
-    NvnSyncObject syncObj{};
     NvnTextureObject tex0{}, tex1{};
     agl::BlitWindow window{};
     window.width = 1920.0f;
     window.height = 1080.0f;
     window.isDrawn = 1;
-    window.pNvnWindow = &winObj;
-    window.pAcquireSync = &syncObj;
     window.pTextures[0] = &tex0;
     window.pTextures[1] = &tex1;
+    nn::gfx::Window turns(2, window.pTextures);
+    turns.AcquireTexture();
+    window.pTurns = &turns;
     window.numTextures = 2;
     window.numActiveTextures = 2;
     window.cropDirty = 1;
@@ -303,18 +280,20 @@ void TestDisplayFrameAndWindow() {
 
     window.SetPresentInterval(1);
     window.SetPresentInterval(1);
-    NN_TEST_CHECK(s_Log.intervals == 1);
+    NN_TEST_CHECK(Count("window_interval") == 1);
     window.SetNumActiveTextures(2);
     window.AcquireTexture(device.waitIndex, device.recordIndex, device.ringCount);
-    NN_TEST_CHECK(window.texture == 2 && device.waitIndex == 0 && device.recordIndex == 1 && s_Log.acquires == 1);
+    NN_TEST_CHECK(window.texture == 1 && device.waitIndex == 0 && device.recordIndex == 1 && Count("window_acquire") == 2);
     window.ApplyCropIfDirty();
-    NN_TEST_CHECK(window.cropDirty == 0 && s_Log.crops == 1);
+    NN_TEST_CHECK(window.cropDirty == 0);
 
     agl::DisplayFrame frame{};
     frame.presentMode = agl::DisplayFrame::PresentMode::Window;
     frame.pWindow = &window;
     frame.Present();
-    NN_TEST_CHECK(s_Log.presents == 1 && window.lastPresentedTexture == 2 && window.formatDirty == 0 && s_Log.windowInits == 1);
+    NN_TEST_CHECK(Count("queue_present") == 1 && Last("queue_present").args[0] == reinterpret_cast<u64>(&tex1) && Count("window_presented") == 1);
+    // (its format is another: made again, its turns from the first texture)
+    NN_TEST_CHECK(window.lastPresentedTexture == 1 && window.formatDirty == 0 && turns.AcquireTexture() == 0);
 
     frame.ReadGpuTimestamps();
     NN_TEST_CHECK(s_Log.timestamps == 2);

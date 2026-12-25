@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "sead/sead_SafeString.h"
 
 namespace sead {
 class Heap;
@@ -153,8 +154,13 @@ struct ListRecorder {
         u32 queue = 0;            // isCompute: of DriverQueues::queues
         bool isHead = false;      // a head list of the queues (GPU_LIST_HEAD)
     };
-    /// The frame's next list, recorded by the holder (layer_list_record_b); its index
+    /// The frame's next list, recorded by the holder; its index
     s32 Begin(DrawHolder& holder, const BeginInfo& info);
+    /// What a list of the game's is (Begin's below)
+    enum class GameListKind : u32 { Called = 0, Submitted = 1, ComputeQueue = 2, OtherQueue = 3 };
+    /// The game's, as job_scheduler's inlined copies call it. The part's name ("begin", "end") goes nowhere, as in the game
+    GUEST_REPLACE(layer_list_record_b) s32 Begin(DrawHolder& holder, const sead::SafeString& name, const sead::SafeString& partName,
+                                                 s32 sortKey, u64 setsLabel, GameListKind kind);
     /// Ends the list (layer_list_end_b)
     GUEST_REPLACE(layer_list_end_b) LayerList& End(DrawHolder& holder, s32 index);
 

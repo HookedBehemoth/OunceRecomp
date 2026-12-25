@@ -1,53 +1,65 @@
 #pragma once
 
 #include "nn/gfx/gfx_CommandList.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
+
+// The queues the engine submits its lists to, and what orders the work: fences the CPU waits for, events that lists and
+// the CPU set and lists wait for. The renderer's (renderer/api/vk_list_api.h)
+
+struct NvnTextureObject;
 
 namespace nn::gfx {
 
+/// The renderer's queue
+struct NativeQueue;
+
+/// A point in a queue's work: what was submitted to it before (Queue::Fence)
 class Sync {
 public:
-    explicit Sync(const NvnSyncObject* pNative = nullptr) : m_pNative(pNative) {}
-
-    const NvnSyncObject* GetNative() const { return m_pNative; }
-    void SetNative(const NvnSyncObject* pNative) { m_pNative = pNative; }
-
-    u32 Wait(u64 timeout) const { return GetResourceBackend().SyncWait(m_pNative, timeout); }
-    static u32 Wait(const NvnSyncObject* pNativeSync, u64 timeout) { return GetResourceBackend().SyncWait(pNativeSync, timeout); }
+    /// Waits until the GPU is there; at once when no queue has set it
+    void Wait() const;
 
 private:
-    const NvnSyncObject* m_pNative = nullptr;
+    friend class Queue;
+    u64 m_Fence = 0;   // the renderer's; 0: none
 };
 
-class Queue {
+/// A value that a list or the CPU sets and lists wait for (CommandBuffer::SignalEvent, WaitEvent), 0 when made. It
+/// outlives the lists that name it
+class alignas(8) Event {
 public:
-    explicit Queue(NvnQueueObject* pNative = nullptr) : m_pNative(pNative) {}
-
-    NvnQueueObject* GetNative() const { return m_pNative; }
-    void SetNative(NvnQueueObject* pNative) { m_pNative = pNative; }
-
-    void SubmitCommands(s32 count, NativeCommandList* const* ppLists) const {
-        GetResourceBackend().QueueSubmitCommands(m_pNative, count, ppLists);
-    }
-    void Flush() const { GetResourceBackend().QueueFlush(m_pNative); }
-    void Finish() const { GetResourceBackend().QueueFinish(m_pNative); }
-    void FenceSync(NvnSyncObject* pNativeSync, u32 condition, u32 flags) const {
-        GetResourceBackend().QueueFenceSync(m_pNative, pNativeSync, condition, flags);
-    }
-
-    static void SubmitCommands(NvnQueueObject* pNativeQueue, const CommandListRef& list) {
-        NativeCommandList* pList = list.Get();
-        GetResourceBackend().QueueSubmitCommands(pNativeQueue, 1, &pList);
-    }
-    static void Flush(NvnQueueObject* pNativeQueue) { GetResourceBackend().QueueFlush(pNativeQueue); }
-    static void Finish(NvnQueueObject* pNativeQueue) { GetResourceBackend().QueueFinish(pNativeQueue); }
-    static void FenceSync(NvnQueueObject* pNativeQueue, NvnSyncObject* pNativeSync, u32 condition, u32 flags) {
-        GetResourceBackend().QueueFenceSync(pNativeQueue, pNativeSync, condition, flags);
-    }
+    /// Set by the CPU, in order with what is submitted
+    void Signal(u32 value);
+    u32 GetValue() const;
 
 private:
-    NvnQueueObject* m_pNative = nullptr;
+    u32 m_Value = 0;
+    u32 m_SetBy = 0;       // (the renderer's: who set it last, and where its work ends)
+    u64 m_Timeline = 0;
+};
+static_assert(sizeof(Event) == 0x10);
+
+/// Runs what is submitted to it in order. It lives until the process ends
+class Queue {
+public:
+    Queue();
+    Queue(const Queue&) = delete;
+    Queue& operator=(const Queue&) = delete;
+
+    void Submit(s32 count, NativeCommandList* const* ppLists);
+    void Submit(const CommandListRef& list) {
+        NativeCommandList* pList = list.Get();
+        Submit(1, &pList);
+    }
+    /// The sync is what was submitted so far
+    void Fence(Sync& sync);
+    /// Waits until everything submitted to every queue is done and its reports are in memory
+    void Finish();
+    /// The texture to the screen once what was submitted before is done; crop: x, y, width, height
+    void Present(const NvnTextureObject* pTexture, const s32 (&crop)[4]);
+
+private:
+    NativeQueue* m_pNative;
 };
 
 }  // namespace nn::gfx

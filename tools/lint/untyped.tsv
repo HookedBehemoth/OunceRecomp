@@ -177,7 +177,7 @@ libs/include/nn/vfx/vfx_ResourceFile.h	7	2	0
 libs/include/nn/vfx/vfx_StandardHeap.h	0	2	0
 libs/include/nn/vfx/vfx_System.h	26	18	0
 libs/include/nn/vfx/vfx_TemporaryBuffer.h	0	3	0
-libs/include/nvn/nvn_ProcList.h	0	9	0
+libs/include/nvn/nvn_ProcList.h	0	8	0
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0

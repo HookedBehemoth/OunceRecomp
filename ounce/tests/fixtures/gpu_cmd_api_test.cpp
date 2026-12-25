@@ -112,6 +112,7 @@ void pass_set_copy_row_stride(List*, int64_t) {}
 struct Fatal {};
 extern "C" void hos_fatal(struct GuestContext*, const char*, ...) { throw Fatal{}; }
 extern "C" int nvn_gpu_read(uint64_t, void*, uint64_t) { return 0; }
+extern "C" uint32_t gpu_event_value(const gpu_event* e) { return e->value; }
 template <class F>
 static bool stops(F&& call) {
     try {
@@ -135,13 +136,15 @@ int main() {
     gpu_set_scissor(&direct, 10, 20, 300, 400);
     gpu_bind_uniform_buffer(&direct, 0, 2, 0x50000000ull, 256);
     gpu_draw_elements(&direct, 4, 1, 36, 0, 0, 1, 0x60000000ull);
-    gpu_signal_event(&direct, 0x70000000ull, 0, 0, 0, 42);
+    gpu_event event{};
+    gpu_signal_event(&direct, &event, 42);
     gpu_dispatch_compute(&direct, 8, 4, 1);
     gpu_barrier(&direct, 0xff);
     assert(direct.pkt.empty());
     assert(hsd::g_rt_sets == 1);
     assert(hsd::g_draws == 1 && hsd::g_last_prim == 4 && hsd::g_last_count == 36 && hsd::g_last_ibuf == 0x60000000ull);
-    assert(hsd::g_cuts == 1 && direct.ops.size() == 1 && direct.ops[0].kind == hsd::FrameOpKind::SignalEvent && direct.ops[0].value == 42);
+    assert(hsd::g_cuts == 1 && direct.ops.size() == 1 && direct.ops[0].kind == hsd::FrameOpKind::SignalEvent && direct.ops[0].event == &event &&
+           direct.ops[0].value == 42);
     assert(hsd::g_dispatches == 1 && hsd::g_barriers == 1);
     assert(hsd::g_state.scissor[0] == 10 && hsd::g_state.scissor[3] == 400);
     assert(hsd::g_state.ubo[0][2].addr == 0x50000000ull && hsd::g_state.ubo[0][2].size == 256);

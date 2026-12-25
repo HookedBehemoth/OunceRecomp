@@ -198,32 +198,7 @@ public:
     virtual void VertexAttribStateSetFormat(NvnVertexAttribStateObject* , u32, s64) {}
     virtual void VertexAttribStateSetStreamIndex(NvnVertexAttribStateObject* , s32) {}
 
-    // Queue & Sync & Event & Window
-    virtual void QueueSubmitCommands(NvnQueueObject* pQueue, s32 count, NativeCommandList* const* ppLists) = 0;
-    virtual void QueueFlush(NvnQueueObject* pQueue) = 0;
-    virtual void QueueFinish(NvnQueueObject* pQueue) = 0;
-    virtual void QueueFenceSync(NvnQueueObject* pQueue, NvnSyncObject* pSync, u32 condition, u32 flags) = 0;
-    virtual void QueueWaitSync(NvnQueueObject* pQueue, const NvnSyncObject* pSync) {}
-    virtual void QueuePresentTexture(NvnQueueObject* pQueue, NvnWindowObject* pWindow, s32 textureIndex) {}
-    virtual bool SyncInit(NvnSyncObject* pSync, Device* pDevice) { return true; }
-    virtual u32 SyncWait(const NvnSyncObject* pSync, u64 timeout) = 0;
-    /// nvnSyncInitialize on an NVN device
-    virtual bool NvnSyncInitialize(NvnSyncObject* pSync, NvnDeviceObject* pNvnDevice) = 0;
-    /// A queue's builder and nvnQueueInitialize
-    virtual void QueueBuilderSetDevice(NvnQueueBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
-    virtual void QueueBuilderSetDefaults(NvnQueueBuilderObject* pBuilder) = 0;
-    virtual void QueueBuilderSetFlags(NvnQueueBuilderObject* pBuilder, QueueFlags flags) = 0;
-    virtual void QueueBuilderSetCommandMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
-    virtual void QueueBuilderSetComputeMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
-    virtual void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
-    virtual s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject* pBuilder) = 0;
-    virtual void QueueBuilderSetQueueMemory(NvnQueueBuilderObject* pBuilder, u8* pMemory, s64 size) = 0;
-    virtual void QueueBuilderSetPrimaryQueue(NvnQueueBuilderObject* pBuilder, NvnQueueObject* pQueue) = 0;
-    virtual bool QueueInitialize(NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder) = 0;
-    /// An event's builder: its word at the offset of the pool; nvnEventInitialize
-    virtual void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) = 0;
-    virtual void EventBuilderSetStorage(NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, s64 offset) = 0;
-    virtual bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) = 0;
+    // Device
     /// nvnBootstrapLoader: the NVN proc of the name (0: none)
     virtual u64 BootstrapLoader(const char* pName) = 0;
     /// An NVN device's builder, its flags, and the device made of it (nvnDeviceInitialize: whether it was)
@@ -234,19 +209,7 @@ public:
     virtual void DeviceInstallDebugCallback(NvnDeviceObject* pDevice, engine::GuestCode callback, u64 userData,
                                             bool enable) = 0;
     virtual void InstallGlobalDebugCallback(engine::GuestCode callback, u64 userData) = 0;
-    /// nvnQueueFinalize, nvnEventFinalize and nvnSyncFinalize
-    virtual void QueueFinalize(NvnQueueObject* pQueue) = 0;
-    virtual void EventFinalize(NvnEventObject* pEvent) = 0;
-    virtual void NvnSyncFinalize(NvnSyncObject* pSync) = 0;
-    virtual void EventSignal(NvnEventObject* pEvent, u32 mode, u32 value) {}
-    virtual u32 EventGetValue(const NvnEventObject* pEvent) { return 0; }
     virtual u64 DeviceGetTimestampInNanoseconds(const Device* pDevice, const void* pCounterData) { return 0; }
-    virtual bool WindowInit(NvnWindowObject* pWindow, const Device* pDevice, const WindowDesc& desc) { return true; }
-    virtual void WindowFinalize(NvnWindowObject* pWindow) {}
-    virtual u32 WindowAcquireTexture(NvnWindowObject* pWindow, NvnSyncObject* pSync, s32* pTextureIndex) { return 0; }
-    virtual void WindowSetCrop(NvnWindowObject* pWindow, s32 x, s32 y, s32 width, s32 height) {}
-    virtual void WindowSetNumActiveTextures(NvnWindowObject* pWindow, s32 numActiveTextures) {}
-    virtual void WindowSetPresentInterval(NvnWindowObject* pWindow, s32 presentInterval) {}
 };
 
 ResourceBackend& GetResourceBackend();

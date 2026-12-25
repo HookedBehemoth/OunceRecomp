@@ -1,10 +1,10 @@
 /* The native NVN layer's API: the game's NVN calls are answered here, in place of the console's driver. See
    renderer/api/rx_nvn.h for the design.
 
-   - Objects with semantics (device, memory pools, buffers, textures, samplers, descriptor pools, queue, window, sync,
-     events) are implemented as NVN defines them, in place in the game's object memory.
-   - Command buffers are not here: libs records the renderer's lists itself (libs/src/gfx/gfx_CommandBuffer.cpp), and
-     gives them to nvnQueueSubmitCommands. A command buffer's proc the game calls by pointer is one not implemented.
+   - Objects with semantics (device, memory pools, buffers, textures, samplers, descriptor pools)
+     are implemented as NVN defines them, in place in the game's object memory.
+   - Command buffers, queues, syncs, events and the window are not here: libs has its own over the renderer (nn::gfx:
+     CommandBuffer, Queue, Sync, Event, Window). A proc of theirs the game calls by pointer is one not implemented.
    - A function no game has been seen calling stops the game with its name when called (no silent wrong result).
 
    Calls come from lifted code: arguments are in the guest registers (x0-x7, floats in v0-v7), pointers are guest
@@ -1405,143 +1405,6 @@ NV(nvnProgramSetShaders) { RET(set_shaders((nvn_prog *)P(0), I(1), (const uint8_
 NV(nvnProgramSetShadersExt) { RET(set_shaders((nvn_prog *)P(0), I(1), (const uint8_t *)P(2), 0x18)); }
 NV(nvnProgramSetDebugLabel) {}
 
-/* ---- sync, events ---- */
-NV(nvnSyncInitialize) { nvn_sync *s = (nvn_sync *)P(0); s->magic = NVN_MAGIC('S', 'Y', 'N', 'C'); s->fenced = 0; s->fence = 0; RET(1); }
-NV(nvnSyncFinalize) { ((nvn_sync *)P(0))->magic = 0; }
-NV(nvnSyncSetDebugLabel) {}
-/* a fence: everything submitted to the queue so far is done */
-/* nvn.sync_log or the live "!synclog" (debugging): fences, sync waits and event reads, with the caller */
-volatile int hos_nvn_sync_log_on;   /* (also the live input file's "!synclog": nn_hid.c) */
-static int sync_log(void) {   /* (the first 30000 calls; nvn.sync_log=<n>: from the n-th present on, 400 calls) */
-    static int v = -1;
-    static long long from;
-    static volatile int32_t n;
-    extern volatile int64_t hos_present_count;
-    if (v < 0) v = setting_given(SET_NVN_SYNC_LOG), from = atoll(setting_str(SET_NVN_SYNC_LOG));
-    if (v && from > 1) return hos_present_count >= from && os_atomic_inc(&n) <= 400;
-    return (v || hos_nvn_sync_log_on) && os_atomic_inc(&n) <= 30000;
-}
-/* (runtime) A submission is handed to the back end at the submit, not held until the queue is flushed: a game writes some of a
-   frame's data in place right after its submit, as the console's GPU has read it by then, and holding made
-   terrain flash */
-NV(nvnQueueFenceSync) {
-    nvn_sync *s = (nvn_sync *)P(1); s->fenced = 1;
-    /* (runtime) the queue's own work: its last submission (a wait for it no longer waits for another queue's work stopped at
-       an event wait) */
-    s->fence = rx_nvn_fence_q((uint64_t)(uintptr_t)P(0));
-    if (sync_log()) hos_log("nvn: FenceSync %p -> %llu (lr %#llx)", (void *)s, (unsigned long long)s->fence, (unsigned long long)c->x[30]);
-}
-/* (the GPU waits the game makes: count and time by kind, logged every 5 s) */
-static volatile int64_t wait_ns[3], wait_n[3];   /* sync waits that blocked, sync polls that timed out, queue finishes */
-static void wait_note(int kind, int64_t t0) {
-    os_atomic_add(&wait_ns[kind], hos_now_ns() - t0);
-    os_atomic_inc(&wait_n[kind]);
-    static volatile int64_t last;
-    const int64_t now = hos_now_ns(), l = last;
-    if (now - l >= 5000000000LL && os_atomic_cas(&last, l, now) == l && l) {
-        hos_log("nvn: GPU waits in 5 s: %lld sync waits (%.0f ms), %lld polls timed out (%.0f ms), %lld queue finishes (%.0f ms)",
-                (long long)os_atomic_xchg(&wait_n[0], 0), os_atomic_xchg(&wait_ns[0], 0) / 1e6,
-                (long long)os_atomic_xchg(&wait_n[1], 0), os_atomic_xchg(&wait_ns[1], 0) / 1e6,
-                (long long)os_atomic_xchg(&wait_n[2], 0), os_atomic_xchg(&wait_ns[2], 0) / 1e6);
-    } else if (!l) {
-        os_atomic_cas(&last, 0, now);
-    }
-}
-/* never fenced: times out, as on the console; fenced: released once the GPU reached the fence */
-NV(nvnSyncWait) {
-    const nvn_sync *s = (const nvn_sync *)P(0);
-    if (sync_log()) hos_log("nvn: SyncWait %p fence %llu timeout %llu (lr %#llx); latest %llu, done %llu", (void *)s,
-                            (unsigned long long)s->fence, (unsigned long long)U64(1), (unsigned long long)c->x[30],
-                            (unsigned long long)rx_nvn_fence(), (unsigned long long)rx_nvn_replayed());
-    if (!s->fenced) { RET(NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED); return; }
-    if (rx_nvn_wait(s->fence, 0)) { RET(NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED); return; }
-    const int64_t t0 = hos_now_ns();
-    const int ok = rx_nvn_wait(s->fence, U64(1));
-    wait_note(ok ? 0 : 1, t0);
-    RET(ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
-}
-NV(nvnEventBuilderSetDefaults) { memset(P(0), 0, sizeof(nvn_event_builder)); }
-NV(nvnEventBuilderSetStorage) { nvn_event_builder *b = (nvn_event_builder *)P(0); b->pool = (const nvn_pool *)P(1); b->off = (int64_t)U64(2); }
-NV(nvnEventInitialize) {
-    const nvn_event_builder *b = (const nvn_event_builder *)P(1);
-    if (!b->pool) { RET(0); return; }
-    nvn_event *e = (nvn_event *)P(0);
-    e->magic = NVN_MAGIC('E', 'V', 'N', 'T');
-    e->gpu = POOL(b->pool)->gpu + (uint64_t)b->off;
-    RET(1);
-}
-NV(nvnEventFinalize) { ((nvn_event *)P(0))->magic = 0; }
-/* (runtime) an NVN event's value from the host (hos_thread.c's present poll): 0 when it is no event */
-int hos_nvn_event_value(uint64_t guest_event, uint32_t *v) {
-    const nvn_event *e = hos_mapped_range(GP(guest_event), sizeof(nvn_event)) ? (const nvn_event *)GP(guest_event) : NULL;
-    if (!guest_event || !e || e->magic != NVN_MAGIC('E', 'V', 'N', 'T')) return 0;
-    *v = 0;
-    nvn_gpu_read(e->gpu, v, 4);
-    return 1;
-}
-NV(nvnEventGetValue) {
-    uint32_t v = 0; nvn_gpu_read(((const nvn_event *)P(0))->gpu, &v, 4); RET(v);
-    if (sync_log()) hos_log("nvn: EventGetValue %p = %u (lr %#llx)", P(0), v, (unsigned long long)c->x[30]);
-}
-/* The call traces below: debug.lognvn */
-static int lognvn(void) {
-    static int on = -1;
-    if (on < 0) on = hos_log_switch(SET_DBG_LOGNVN);
-    return on;
-}
-NV(nvnEventSignal) {
-    const nvn_event *e = (const nvn_event *)P(0);
-    {   /* (the CPU's signals, 40 then every 5000: what the GPU's waits above wait for) */
-        static volatile int32_t n;
-        const int32_t k = os_atomic_inc(&n);
-        if (lognvn() && (k <= 40 || k % 5000 == 0))
-            hos_log("nvn: EventSignal (CPU) #%ld: event %#llx mode %u value %u (lr %#llx)", (long)k,
-                    (unsigned long long)(e ? e->gpu : 0), U32(1), U32(2), (unsigned long long)c->x[30]);
-    }
-    uint32_t v = 0;
-    if (U32(1) == NVN_EVENT_SIGNAL_MODE_ADD) nvn_gpu_read(e->gpu, &v, 4);
-    v = U32(1) == NVN_EVENT_SIGNAL_MODE_ADD ? v + U32(2) : U32(2);
-    nvn_gpu_write(e->gpu, &v, 4);
-    rx_nvn_event_signal(e->gpu, v);
-}
-
-/* ---- queue ---- */
-#define QB(p) ((nvn_queue_builder *)(p))
-NV(nvnQueueBuilderSetDefaults) {
-    nvn_queue_builder *b = QB(P(0));
-    void *dev = b->dev;
-    memset(b, 0, sizeof *b);
-    b->dev = dev;
-    b->cmd_sz = 65536, b->comp_sz = 262144, b->ctl_sz = 16384, b->flush = 4096;   /* the device's defaults */
-}
-NV(nvnQueueBuilderSetDevice) { QB(P(0))->dev = P(1); }
-NV(nvnQueueBuilderSetFlags) { QB(P(0))->flags = U32(1); }
-NV(nvnQueueBuilderSetCommandMemorySize) { QB(P(0))->cmd_sz = U64(1); }
-NV(nvnQueueBuilderSetComputeMemorySize) { QB(P(0))->comp_sz = U64(1); }
-NV(nvnQueueBuilderSetControlMemorySize) { QB(P(0))->ctl_sz = U64(1); }
-NV(nvnQueueBuilderSetCommandFlushThreshold) { QB(P(0))->flush = U64(1); }
-/* the game allocates this much (we do not use it): the three blocks, rounded to 4 KiB */
-NV(nvnQueueBuilderGetQueueMemorySize) { const nvn_queue_builder *b = QB(P(0)); RET((b->cmd_sz + b->comp_sz + b->ctl_sz + 4095) & ~4095ull); }
-NV(nvnQueueBuilderSetQueueMemory) { QB(P(0))->mem = U64(1); QB(P(0))->mem_sz = U64(2); }
-NV(nvnQueueInitialize) { nvn_queue *q = (nvn_queue *)P(0); q->magic = NVN_MAGIC('Q', 'U', 'E', 'U'); q->submits = 0; RET(1); }
-NV(nvnQueueFinalize) { ((nvn_queue *)P(0))->magic = 0; }
-NV(nvnQueueGetError) { if (P(1)) memset(P(1), 0, sizeof(NVNqueueErrorInfo)); RET(NVN_QUEUE_GET_ERROR_RESULT_GPU_NO_ERROR); }
-NV(nvnQueueFlush) {}
-NV(nvnQueueFinish) {
-    const int64_t t0 = hos_now_ns();
-    rx_nvn_finish();
-    wait_note(2, t0);
-}
-NV(nvnQueueSetDebugLabel) {}
-
-NV(nvnQueueWaitSync) {
-    const nvn_sync *s = (const nvn_sync *)P(1);
-    static volatile int32_t n;
-    if (s && !s->fenced && os_atomic_inc(&n) <= 8)
-        hos_log("nvn: QueueWaitSync on a sync not fenced yet (%p, lr %#llx): not waited for", (void *)s,
-                (unsigned long long)c->x[30]);
-    if (s && s->fenced == 1 && s->fence) gpu_queue_wait_fence((uint64_t)(uintptr_t)P(0), s->fence);
-}
 /* ---- state objects: packed in place ---- */
 #define ST(T, p) ((T *)(p))
 NV(nvnBlendStateSetDefaults) {
@@ -1638,127 +1501,6 @@ NV(nvnVertexAttribStateSetStreamIndex) { ST(nvn_va_st, P(0))->stream = U32(1); }
 NV(nvnVertexStreamStateSetDefaults) { memset(P(0), 0, sizeof(nvn_vs_st)); }
 NV(nvnVertexStreamStateSetStride) { ST(nvn_vs_st, P(0))->stride = (uint32_t)U64(1); }
 NV(nvnVertexStreamStateSetDivisor) { ST(nvn_vs_st, P(0))->divisor = U32(1); }
-
-/* ---- submit ---- */
-NV(nvnQueueSubmitCommands) {
-    nvn_queue *q = (nvn_queue *)P(0);
-    int n = I(1);
-    if (n < 0 || n > 64) die("submit of %d lists", n);
-    q->submits++;
-    {   /* (which queues submit, 60 lines then every 20000: the game's queues are replayed on one, in arrival order) */
-        static volatile int32_t k;
-        const int32_t i = os_atomic_inc(&k);
-        if (lognvn() && (i <= 60 || i % 20000 == 0))
-            hos_log("nvn: QueueSubmitCommands #%ld: queue %p (its #%llu), %d lists (lr %#llx)", (long)i, (void *)q,
-                    (unsigned long long)q->submits, n, (unsigned long long)c->x[30]);
-    }
-    void *const *lists = (void *const *)PN(2, 8 * (size_t)n);
-    for (int i = 0; i < n; i++)
-        if (!lists[i]) die("a submit of no list");
-    gpu_submit((uint64_t)(uintptr_t)q, lists, (uint32_t)n);
-}
-
-/* ---- window ---- */
-#define WB(p) ((nvn_win_builder *)(p))
-/* (runtime) a window texture: a guest address, checked at each use (the window object is guest memory) */
-static const nvn_tex *win_tex(const nvn_win *o, int i) {
-    if (i < 0 || i >= 4 || !o->tex[i]) die("window texture %d", i);
-    return (const nvn_tex *)gw(o->tex[i], sizeof(nvn_tex));
-}
-void hos_vi_native_acquire(int active);
-void hos_vi_native_presented(void);
-NV(nvnWindowBuilderSetDefaults) {
-    nvn_win_builder *b = WB(P(0));
-    void *dev = b->dev;
-    memset(b, 0, sizeof *b);
-    b->dev = dev;
-    b->interval = 1;
-}
-NV(nvnWindowBuilderSetDevice) { WB(P(0))->dev = P(1); }
-NV(nvnWindowBuilderSetNativeWindow) { WB(P(0))->native = U64(1); }
-NV(nvnWindowBuilderSetTextures) {
-    nvn_win_builder *b = WB(P(0));
-    int n = I(1);
-    if (n < 0 || n > 4) die("window with %d textures", n);
-    b->ntex = n;
-    memcpy(b->tex, PN(2, 8 * (size_t)n), 8 * (size_t)n);
-}
-NV(nvnWindowBuilderSetNumActiveTextures) { if (I(1) < 2 || I(1) > 4) die("%d active window textures", I(1)); WB(P(0))->active = I(1); }
-NV(nvnWindowBuilderSetPresentInterval) { WB(P(0))->interval = I(1); }
-NV(nvnWindowBuilderGetNativeWindow) { RET(WB(P(0))->native); }
-NV(nvnWindowBuilderGetPresentInterval) { RET((uint32_t)WB(P(0))->interval); }
-NV(nvnWindowInitialize) {
-    const nvn_win_builder *b = WB(P(1));
-    nvn_win *o = (nvn_win *)P(0);
-    memset(o, 0, sizeof *o);
-    o->magic = NVN_MAGIC('W', 'I', 'N', 'D');
-    o->ntex = b->ntex;
-    o->interval = b->interval;
-    o->active = b->active ? b->active : b->ntex;
-    if (o->ntex < 2 || o->ntex > 4 || o->active < 2 || o->active > o->ntex) { RET(0); return; }
-    for (int i = 0; i < o->ntex; i++) o->tex[i] = b->tex[i];
-    const nvn_tex *t0 = win_tex(o, 0);
-    hos_log("nvn: window of %d textures (%d active), %dx%d format %#x", o->ntex, o->active, (int)t0->d.width,
-            (int)t0->d.height, t0->d.format);
-    RET(1);
-}
-NV(nvnWindowFinalize) {}
-NV(nvnWindowSetDebugLabel) {}
-NV(nvnWindowSetNumActiveTextures) { nvn_win *o = (nvn_win *)P(0); if (I(1) < 2 || I(1) > o->ntex) die("%d active window textures", I(1)); o->active = I(1); }
-NV(nvnWindowGetNumActiveTextures) { const nvn_win *o = (const nvn_win *)P(0); RET((uint32_t)(o->active ? o->active : o->ntex)); }
-NV(nvnWindowGetPresentInterval) { RET((uint32_t)((const nvn_win *)P(0))->interval); }
-/* the game picks its interval from its frame time; in real-time mode (nn_vi.c) frames are paced by our limiter */
-NV(nvnWindowSetPresentInterval) {
-    nvn_win *o = (nvn_win *)P(0);
-    {   /* (OoT changes it several times a second: logged with a backtrace only the first times, it was a syscall-heavy cost) */
-        static int told;
-        if (o->interval != I(1) && told++ < 6) hos_log("nvn: the game sets present interval %d -> %d", o->interval, I(1)), hos_backtrace();
-    }
-    int hos_vi_native_interval(Ctx *c, int requested);
-    o->interval = hos_vi_native_interval(c, I(1));
-}
-NV(nvnWindowSetCrop) {
-    nvn_win *o = (nvn_win *)P(0);
-    const int v[4] = {I(1), I(2), I(3), I(4)};
-    if (memcmp(o->crop, v, sizeof v)) hos_log("nvn: window crop %d,%d %dx%d", v[0], v[1], v[2], v[3]);
-    memcpy(o->crop, v, sizeof v);
-}
-NV(nvnWindowGetCrop) {
-    const nvn_win *o = (const nvn_win *)P(0);
-    NVNrectangle *r = (NVNrectangle *)P(1);
-    if (!o->crop[2] && !o->crop[3] && o->ntex) {
-        const nvn_tex *t0 = win_tex(o, 0);
-        r->x = r->y = 0, r->width = (int)t0->d.width, r->height = (int)t0->d.height;
-        return;
-    }
-    r->x = o->crop[0], r->y = o->crop[1], r->width = o->crop[2], r->height = o->crop[3];
-}
-/* frames are paced here (the console blocks here when every window texture waits for display), not in the present:
-   the game presents with locks held */
-NV(nvnWindowAcquireTexture) {
-    nvn_win *o = (nvn_win *)P(0);
-    nvn_sync *s = (nvn_sync *)P(1);
-    *(int *)P(2) = o->active ? o->next++ % o->active : 0;
-    hos_vi_native_acquire(o->active ? o->active : o->ntex);
-    /* the acquire sync: this texture is no longer read by the display path (presents copy it in GPU order) */
-    if (s) s->fenced = 3, s->fence = 0;
-    RET(NVN_WINDOW_ACQUIRE_TEXTURE_RESULT_SUCCESS);
-}
-NV(nvnQueuePresentTexture) {
-    nvn_win *o = (nvn_win *)P(1);
-    const int i = I(2);
-    if (i < 0 || i >= o->ntex) die("present of window texture %d", i);
-    gpu_present_queue((uint64_t)(uintptr_t)P(0));   /* (direct mode: the present runs in its queue's order) */
-    rx_nvn_present(win_tex(o, i), o->crop);
-    o->presents++;
-    game_frame();
-    texwatch_frame();   /* (debug.texwatch= its line) */
-    extern volatile int64_t hos_present_count;
-    os_atomic_inc(&hos_present_count);
-    hos_vi_native_presented();
-    void hos_display_presented(void);   /* (display_sdl.c: a settled resize sizes the game's frame) */
-    hos_display_presented();
-}
 
 /* ---- NVN2: what the Switch 2's NVN adds ---- */
 
@@ -1865,13 +1607,6 @@ NV(nvnTextureInitializeFromNativeImage) {
     rx_nvn_texture_created(o);
     RET(img->magic == NVN_MAGIC('N', 'I', 'M', 'G'));
 }
-/* nvnSyncInitializeFromNativeSyncHandle(NVNsync*, NVNdevice*, nn::gs::NativeSyncHandle): signaled */
-NV(nvnSyncInitializeFromNativeSyncHandle) {
-    nvn_sync *s = (nvn_sync *)P(0);
-    s->magic = NVN_MAGIC('S', 'Y', 'N', 'C'), s->fenced = 3, s->fence = 0;
-    RET(1);
-}
-
 /* nvnTextureGetSparseTileLayout(NVNtexture const*, NVNtextureSparseTileLayout* {int numTiledLevels, tileWidth,
    tileHeight, tileDepth, reserved[4]}): 64 KiB tiles, shaped by the format's bytes per block (128 x 128 texels at
    4 bytes); the levels at least one tile in size are tiled, the rest live in the mip tail. With nothing written the
@@ -1896,10 +1631,6 @@ NV(nvnTextureGetSparseTileLayout) {
     out[0] = levels, out[1] = tw, out[2] = th, out[3] = 1;
 }
 
-/* queue settings with no effect on the replay */
-NV(nvnQueueBuilderSetPrimaryQueue) {}
-NV(nvnQueueBuilderSetQueuePriority) {}
-
 NV(nvnTextureGetMemoryPool) { RETP(CTX(P(0))->pool); }
 NV(nvnTextureBuilderGetMemoryPool) { RETP(CTB(P(0))->pool); }
 NV(nvnBufferBuilderGetMemoryPool) { RETP(((const nvn_buffer_builder *)P(0))->pool); }
@@ -1911,7 +1642,6 @@ NV(nvnTexturePoolGetSize) { RET((uint32_t)((const nvn_dpool *)P(0))->n); }
 NV(nvnSamplerPoolGetMemoryPool) { RETP(((const nvn_dpool *)P(0))->pool); }
 NV(nvnSamplerPoolGetMemoryOffset) { RET((uint64_t)((const nvn_dpool *)P(0))->off); }
 NV(nvnSamplerPoolGetSize) { RET((uint32_t)((const nvn_dpool *)P(0))->n); }
-NV(nvnWindowGetNumTextures) { RET((uint32_t)((const nvn_win *)P(0))->ntex); }
 
 /* images share the texture pool's ids: the replay finds an image's texture as it finds a texture's */
 NV(nvnTexturePoolRegisterImage) { os_atomic_inc(&nvn_texture_registrations); rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
@@ -2087,33 +1817,6 @@ static const nvn_impl impls[] = {
     NVE(nvnProgramSetShaders),
     NVE(nvnProgramSetShadersExt),
     NVE(nvnProgramSetDebugLabel),
-    NVE(nvnSyncInitialize),
-    NVE(nvnSyncFinalize),
-    NVE(nvnSyncSetDebugLabel),
-    NVE(nvnQueueFenceSync),
-    NVE(nvnSyncWait),
-    NVE(nvnEventBuilderSetDefaults),
-    NVE(nvnEventBuilderSetStorage),
-    NVE(nvnEventInitialize),
-    NVE(nvnEventFinalize),
-    NVE(nvnEventGetValue),
-    NVE(nvnEventSignal),
-    NVE(nvnQueueBuilderSetDefaults),
-    NVE(nvnQueueBuilderSetDevice),
-    NVE(nvnQueueBuilderSetFlags),
-    NVE(nvnQueueBuilderSetCommandMemorySize),
-    NVE(nvnQueueBuilderSetComputeMemorySize),
-    NVE(nvnQueueBuilderSetControlMemorySize),
-    NVE(nvnQueueBuilderSetCommandFlushThreshold),
-    NVE(nvnQueueBuilderGetQueueMemorySize),
-    NVE(nvnQueueBuilderSetQueueMemory),
-    NVE(nvnQueueInitialize),
-    NVE(nvnQueueFinalize),
-    NVE(nvnQueueGetError),
-    NVE(nvnQueueFlush),
-    NVE(nvnQueueFinish),
-    NVE(nvnQueueSetDebugLabel),
-    NVE(nvnQueueWaitSync),
     NVE(nvnBlendStateSetDefaults),
     NVE(nvnBlendStateSetBlendTarget),
     NVE(nvnBlendStateSetBlendFunc),
@@ -2154,26 +1857,6 @@ static const nvn_impl impls[] = {
     NVE(nvnVertexStreamStateSetDefaults),
     NVE(nvnVertexStreamStateSetStride),
     NVE(nvnVertexStreamStateSetDivisor),
-    NVE(nvnQueueSubmitCommands),
-    NVE(nvnWindowBuilderSetDefaults),
-    NVE(nvnWindowBuilderSetDevice),
-    NVE(nvnWindowBuilderSetNativeWindow),
-    NVE(nvnWindowBuilderSetTextures),
-    NVE(nvnWindowBuilderSetNumActiveTextures),
-    NVE(nvnWindowBuilderSetPresentInterval),
-    NVE(nvnWindowBuilderGetNativeWindow),
-    NVE(nvnWindowBuilderGetPresentInterval),
-    NVE(nvnWindowInitialize),
-    NVE(nvnWindowFinalize),
-    NVE(nvnWindowSetDebugLabel),
-    NVE(nvnWindowSetNumActiveTextures),
-    NVE(nvnWindowGetNumActiveTextures),
-    NVE(nvnWindowGetPresentInterval),
-    NVE(nvnWindowSetPresentInterval),
-    NVE(nvnWindowSetCrop),
-    NVE(nvnWindowGetCrop),
-    NVE(nvnWindowAcquireTexture),
-    NVE(nvnQueuePresentTexture),
     NVE(nvnProgramBuilderSetDefaults),
     NVE(nvnProgramBuilderSetDevice),
     NVE(nvnProgramBuilderSetShaders),
@@ -2190,10 +1873,7 @@ static const nvn_impl impls[] = {
     NVE(nvnNativeImageInitialize),
     NVE(nvnNativeImageFinalize),
     NVE(nvnTextureInitializeFromNativeImage),
-    NVE(nvnSyncInitializeFromNativeSyncHandle),
     NVE(nvnTextureGetSparseTileLayout),
-    NVE(nvnQueueBuilderSetPrimaryQueue),
-    NVE(nvnQueueBuilderSetQueuePriority),
     NVE(nvnTextureGetMemoryPool),
     NVE(nvnTextureBuilderGetMemoryPool),
     NVE(nvnBufferBuilderGetMemoryPool),
@@ -2205,7 +1885,6 @@ static const nvn_impl impls[] = {
     NVE(nvnSamplerPoolGetMemoryPool),
     NVE(nvnSamplerPoolGetMemoryOffset),
     NVE(nvnSamplerPoolGetSize),
-    NVE(nvnWindowGetNumTextures),
     NVE(nvnTexturePoolRegisterImage),
 /* end of table */
 };

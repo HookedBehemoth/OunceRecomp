@@ -4,6 +4,7 @@
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/types.h"
@@ -138,8 +139,10 @@ public:
 
     // Barriers, events and counters
     void Barrier(u32 bits) const;
-    void SignalEvent(NvnEventObject* pEvent, u32 mode, u32 stages, u32 flags, u32 value) const;
-    void WaitEvent(NvnEventObject* pEvent, u32 mode, u32 value) const;
+    /// The event is set to the value once the work before it is done
+    void SignalEvent(Event& event, u32 value) const;
+    /// The work after it waits until the event has the value
+    void WaitEvent(Event& event, u32 value) const;
     void ResetCounter() const;
     void ResetCounter(u32 type) const;
     void ReportCounter(u64 address) const;

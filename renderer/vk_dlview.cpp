@@ -282,7 +282,7 @@ void keep_writes(const DlFrame& f) {
 
 /// The frame recorded again and submitted on one queue (the present's), in its order, no event from cut on run (an
 /// action, or a list not captured: DlNode::ev); the actions not run (their count, as ranges) and the step's colour target
-const nvn_tex* replay(const DlFrame& f, uint64_t queue, const DlCtl& c, int64_t cut, int64_t& skipped, std::string& runs) {
+const nvn_tex* replay(const DlFrame& f, gpu_queue* queue, const DlCtl& c, int64_t cut, int64_t& skipped, std::string& runs) {
     Replay r{c, cut};
     for (const auto& [q, lists] : f.subs) {
         std::vector<void*> out;
@@ -297,7 +297,7 @@ const nvn_tex* replay(const DlFrame& f, uint64_t queue, const DlCtl& c, int64_t 
             gpu_list_end(d);
             out.push_back(d), made.push_back(d);
         }
-        gpu_submit(queue, out.data(), (uint32_t)out.size());
+        gpu_queue_submit(queue, out.data(), (uint32_t)out.size());
         for (List* d : made) gpu_list_released(d);
     }
     skipped = r.skipped;
@@ -1125,7 +1125,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
     const nvn_tex tex = *t;
     int c[4]{};
     if (crop) std::memcpy(c, crop, sizeof c);
-    const uint64_t queue = held.subs.back().first;
+    gpu_queue* const queue = held.subs.back().first;
     {
         auto mm = std::make_shared<DlModel>();
         Builder{*mm}.build(held);
@@ -1168,7 +1168,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
         }
         if (apply_after) logf("dlist view: the step, highlight and mutes apply from the %lld-th present held on", (long long)apply_after);
     }
-    rx_nvn_finish();   // (the frame ran: what it wrote is what each replay starts from)
+    gpu_finish();   // (the frame ran: what it wrote is what each replay starts from)
     keep_writes(held);
     state.store(Frozen);
     uint64_t fence = 0;
@@ -1184,8 +1184,8 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
         int64_t sk = 0;
         std::string runs;
         replay(held, queue, plain, cut, sk, runs);
-        fence = rx_nvn_fence_q(queue);
-        rx_nvn_wait(fence, 2000000000ull);
+        fence = gpu_queue_fence(queue);
+        gpu_fence_wait(fence, 2000000000ull);
     };
     auto next = clk::now();
     while (!close_asked.load()) {
@@ -1296,11 +1296,10 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
         // (the panel's view reads any image the frame writes in the present's command buffer, on the graphics queue, and
         // the next replay's compute lists write them on theirs: neither is ordered against the other queue, so each is
         // waited for here)
-        fence = rx_nvn_fence_q(queue);
-        rx_nvn_wait(fence, 2000000000ull);
-        gpu_present_queue(queue);
+        fence = gpu_queue_fence(queue);
+        gpu_fence_wait(fence, 2000000000ull);
         static const int whole[4] = {0, 0, 0, 0};
-        present(shown ? shown : &tex, shown ? whole : c);
+        present(queue, shown ? shown : &tex, shown ? whole : c);
         sync_wait_value(sync_send(0), 2000000000ull);
         frames++;
         if (close_after && frames >= close_after) close_asked.store(true);

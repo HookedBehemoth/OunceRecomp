@@ -48,7 +48,7 @@ void draw_invalidate(List* l);
 void draw_push_invalidate(List* l);
 /// The list's draw state goes with it
 void draw_list_free(List* l);
-/// (gpu_submit, the guest's submit) the deferred binds' bank words of l and its callees copied from the game's arrays now
+/// (gpu_queue_submit) the deferred binds' bank words of l and its callees copied from the game's arrays now
 void draw_list_submitted(const List* l);
 /// The address table's entries for a region's guest range
 void draw_table_set(uint32_t index, uint64_t value);   // (a granule's entry, or a split granule's page entry: bda_emit.h)

@@ -44,9 +44,9 @@ fn bench_fixed_step_and_unpaced() {
     assert!(branch.contains("uint32_t bits = 0;") && branch.contains("if (fixed > 60) {"), "no frame seconds up to 60");
     assert!(branch.contains("__atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);"), "the frame seconds");
     assert!(branch.contains("*slot = fixed > 60 ? 60 : fixed;"), "the nominal rate: a whole 1/60 s step");
-    assert!(body(&vi, "void hos_vi_native_acquire(int active) {").contains("pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);"));
-    assert!(body(&vi, "void hos_vi_native_presented(void) {").contains("if (hos_bench_on()) hos_bench_present(now);"));
-    assert!(body(&vi, "int hos_vi_native_interval(Ctx *c, int requested) {").contains("present_interval = hos_bench_on() ? clamped : 1;"));
+    assert!(body(&vi, "void hos_window_acquire(int active) {").contains("pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);"));
+    assert!(body(&vi, "static void window_presented(void) {").contains("if (hos_bench_on()) hos_bench_present(now);"));
+    assert!(body(&vi, "void hos_window_interval(int requested) {").contains("present_interval = hos_bench_on() ? clamped : 1;"));
 }
 
 /// Frame-time jitter does not make the real-time game clock run fast (realtime_rate: the debt kept and bounded, high
@@ -68,7 +68,7 @@ fn present_trace() {
     let vi = read("runtime/nn_vi.c");
     let src = fixture("present_trace.cpp")
         .replace("@HELPER@", block_top(&vi, "static void present_trace("))
-        .replace("@PRESENTED@", block_top(&vi, "void hos_vi_native_presented("));
+        .replace("@PRESENTED@", block_top(&vi, "static void window_presented("));
     let t = Tmp::new("present-trace");
     let exe = build(&t, "fixture.cpp", &src, &["-std=c++17", "-Wall", "-Wextra", "-Werror"]);
     let times: [i64; 5] = [1000000000, 1016666667, 1066666667, 9066666667, 9083333334];

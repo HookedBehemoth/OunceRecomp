@@ -342,22 +342,7 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
     void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
     void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
-    void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override {}
-    void QueueFlush(NvnQueueObject*) override {}
-    void QueueFinish(NvnQueueObject*) override {}
-    void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
-    void QueuePresentTexture(NvnQueueObject*, NvnWindowObject*, s32) override {}
-    u32 SyncWait(const NvnSyncObject*, u64) override { return 1; }
-    void EventSignal(NvnEventObject*, u32, u32) override {}
     u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override { return 1000000; }
-    bool WindowInit(NvnWindowObject*, const nn::gfx::Device*, const nn::gfx::WindowDesc&) override { return true; }
-    u32 WindowAcquireTexture(NvnWindowObject*, NvnSyncObject*, s32* pIdx) override {
-        *pIdx = 2;
-        return 0;
-    }
-    void WindowSetCrop(NvnWindowObject*, s32, s32, s32, s32) override {}
-    void WindowSetNumActiveTextures(NvnWindowObject*, s32) override {}
-    void WindowSetPresentInterval(NvnWindowObject*, s32) override {}
 };
 
 /// A heap over [start, start + size) with a mover of no jobs: its records in the area
