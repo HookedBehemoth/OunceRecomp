@@ -29,7 +29,7 @@ const Neighbours* GetNeighbours(int channelCount) {
 }  // namespace
 
 DelayEffect::DelayEffect(int onMix, int channelCount, s64 mostTime) : MixEffect(kTag, onMix, channelCount) {
-    for (int i = 0; i < std::min(channelCount, kMostInputs); ++i) m_Lines[i] = DelayLine(GetSamples(mostTime));
+    for (int i = 0; i < std::min(channelCount, kMostInputs); ++i) m_Lines[i] = DelayLine<s32>(GetSamples(mostTime));
 }
 
 void DelayEffect::Start() {

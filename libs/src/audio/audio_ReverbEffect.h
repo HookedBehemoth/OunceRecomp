@@ -25,7 +25,7 @@ public:
 private:
     static constexpr int kTaps = 10, kLines = 4;
     struct Line {
-        DelayLine delay, allPass;
+        DelayLine<s32> delay, allPass;
         s32 allPassGain = 0, gain = 0, damping = 0, last = 0;
     };
 
@@ -37,7 +37,7 @@ private:
 
     Parameters m_Parameters;
     bool m_IsNew = true, m_IsChanged = true;
-    DelayLine m_Early, m_Centre;
+    DelayLine<s32> m_Early, m_Centre;
     int m_TapDelays[kTaps] = {}, m_LateDelay = 0;
     s32 m_TapGains[kTaps] = {};
     Line m_Lines[kLines];

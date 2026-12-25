@@ -25,4 +25,13 @@ constexpr s32 Divide(s32 a, s32 b) {
     return static_cast<s32>((a < 0) != (b < 0) ? -result : result);
 }
 
+
+/// 10^x for x below 0 (from about -5.3 on 0), 1 from 0 on
+s32 PowerOf10(s32 x);
+/// Of an angle of which 256 make a turn
+s32 Sine(s32 angle);
+constexpr s32 kQuarterTurn = 64 << 14;
+/// Newton's, seven steps at most; of values below 4
+s32 SquareRoot(s32 value);
+
 }  // namespace nn::audio::detail::q14

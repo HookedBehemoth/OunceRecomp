@@ -58,6 +58,7 @@ nn_sources = files(
     'src/audio/audio_DelayEffect.cpp',
     'src/audio/audio_Device.cpp',
     'src/audio/audio_Effect.cpp',
+    'src/audio/audio_FixedPoint.cpp',
     'src/audio/audio_Graph.cpp',
     'src/audio/audio_I3dl2Effect.cpp',
     'src/audio/audio_InputStream.cpp',

@@ -33,7 +33,7 @@ private:
     Parameters m_Parameters;
     s64 m_Time = 0;
     bool m_IsNew = true;
-    DelayLine m_Lines[kMostInputs];
+    DelayLine<s32> m_Lines[kMostInputs];
     s32 m_Last[kMostInputs] = {};   ///< behind the low pass
 };
 

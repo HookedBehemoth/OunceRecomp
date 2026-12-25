@@ -488,9 +488,9 @@ void TestReverb() {
     NN_TEST_CHECK(IsI3dl2ReverbRemovable(&other));
     RemoveI3dl2Reverb(nullptr, &other, &mix);
     NN_TEST_CHECK(!IsI3dl2ReverbRemovable(&other));
-    NN_TEST_CHECK(GetI3dl2ReverbRoomGain(&reverb) == -1000 && GetI3dl2ReverbLateReverbDecayTime(&reverb) == 1490000000);
+    NN_TEST_CHECK(GetI3dl2ReverbRoomGain(&reverb) == -1045 && GetI3dl2ReverbLateReverbDecayTime(&reverb) == 1000000000);
     SetI3dl2ReverbRoomGain(&reverb, 0), SetI3dl2ReverbReflectionsGain(&reverb, 0), SetI3dl2ReverbDryGain(&reverb, 0.5f);
-    SetI3dl2ReverbReflectionDelayTime(&reverb, 0), SetI3dl2ReverbEnabled(&reverb, true);
+    SetI3dl2ReverbRoomHfGain(&reverb, 0), SetI3dl2ReverbReflectionDelayTime(&reverb, 0), SetI3dl2ReverbEnabled(&reverb, true);
     const s8 inputs[2] = {0, 1}, outputs[2] = {0, 1};
     s8 in[4] = {}, out[4] = {};
     s32 count = 0;
@@ -499,10 +499,10 @@ void TestReverb() {
     NN_TEST_CHECK(count == 2 && in[1] == 1 && out[1] == 1 && GetI3dl2ReverbDryGain(&reverb) == 0.5f);
     Update();
     Render(300);
-    // The dry sound, the first reflection 113 samples later, and a tail that falls
+    // The dry sound, the first reflection on the left 27 samples later, and a tail that falls
     f32 early = 0, late = 0;
     for (size_t i = 2000; i < 6000; ++i) early += std::fabs(g_Heard[0][i]), late += std::fabs(g_Heard[0][i + 60000]);
-    NN_TEST_CHECK(Heard(0, 0, 0.5f) && Heard(0, 50, 0) && Heard(0, 113, 0.5f * 0.4f * 0.84f) && early > 0.1f && late < early / 10);
+    NN_TEST_CHECK(Heard(0, 0, 0.5f) && Heard(0, 26, 0) && Heard(0, 27, 0.670958f) && early > 0.1f && late < early / 10);
     RemoveI3dl2Reverb(nullptr, &reverb, &mix);
     Update();
     Clear();

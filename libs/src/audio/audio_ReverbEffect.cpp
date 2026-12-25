@@ -1,8 +1,5 @@
 #include "audio_ReverbEffect.h"
 
-#include <array>
-#include <cmath>
-
 #include "audio_FixedPoint.h"
 
 namespace nn::audio::detail {
@@ -11,6 +8,8 @@ namespace {
 
 using q14::Divide;
 using q14::Multiply;
+using q14::PowerOf10;
+using q14::SquareRoot;
 constexpr s32 kOne = q14::kOne;
 
 /// q14 ms, by mode: the tables that the SDK's UpdateReverbEffectParameter reads
@@ -37,48 +36,13 @@ constexpr int kMostPredelay = 350, kCentreDelay = 5;   ///< ms
 /// Of a time in q14 ms
 constexpr int GetSamples(s64 time) { return q14::Round((time * ((kSampleRate / 1000) << 14)) >> 14); }
 
-/// 10^x, from a table with what is between its points on a line
-s32 PowerOf10(s32 x) {
-    constexpr s32 kLeast = -0x15332;
-    static const std::array<s32, 257> s_Table = [] {
-        std::array<s32, 257> table;
-        for (int i = 0; i < 257; ++i) table[static_cast<size_t>(i)] = static_cast<s32>(1073741824.0 * std::pow(10.0, -5.3 * i / 255));
-        return table;
-    }();
-    if (x >= 0) return kOne;
-    if (x < kLeast) return 0;
-    const s64 at = static_cast<s64>(x) * -791378;   // (the table's points for each 1 of x, q14)
-    const size_t index = static_cast<size_t>(at >> 28);
-    const s32 part = static_cast<s32>(at >> 14) & (kOne - 1), from = s_Table[index], step = s_Table[index + 1] - from;
-    return (from + Multiply(step, part)) >> 16;
-}
-
-/// Newton's, seven steps at most
-s32 SquareRoot(s32 value) {
-    if (value == 0) return 0;
-    s32 root = value;
-    if (value >= 2 * kOne) root = value >> 1;
-    else if (value <= 0x10) root = value << 6;
-    else if (value <= 0x40) root = value << 5;
-    else if (value <= 0x100) root = value << 4;
-    else if (value <= 0x400) root = value << 3;
-    else if (value <= 0x1000) root = value << 2;
-    else if (value <= 0x2000) root = value << 1;
-    for (int i = 0; i < 7; ++i) {
-        const s32 next = (Divide(value, root) + root) >> 1;
-        if (next == root) break;
-        root = next;
-    }
-    return root;
-}
-
 }  // namespace
 
 ReverbEffect::ReverbEffect(int onMix, int channelCount) : MixEffect(kTag, onMix, channelCount), m_Early(GetSamples(kMostPredelay << 14)), m_Centre(GetSamples(kCentreDelay << 14)) {
     constexpr int kLongest = 1;   // (the late mode with the longest lines)
     for (int i = 0; i < kLines; ++i) {
-        m_Lines[i].delay = DelayLine(GetSamples(kLateDelays[kLongest][i]));
-        m_Lines[i].allPass = DelayLine(GetSamples(kAllPassDelays[kLongest][i]));
+        m_Lines[i].delay = DelayLine<s32>(GetSamples(kLateDelays[kLongest][i]));
+        m_Lines[i].allPass = DelayLine<s32>(GetSamples(kAllPassDelays[kLongest][i]));
     }
 }
 

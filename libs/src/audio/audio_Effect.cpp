@@ -166,6 +166,9 @@ template <typename T>
 void Set(const I3dl2ReverbType* pReverb, T I3dl2ReverbEffect::Parameters::*pMember, T value) {
     SetParameter<I3dl2ReverbEffect>(pReverb, pMember, value);
 }
+/// Whole microseconds, as the SDK keeps them
+f32 ToSeconds(s64 time) { return static_cast<f32>(time / 1000) / 1e6f; }
+s64 ToTime(f32 seconds) { return static_cast<s64>(seconds * 1e6f) * 1000; }
 template <typename T>
 T Get(const I3dl2ReverbType* pReverb, T I3dl2ReverbEffect::Parameters::*pMember) {
     return ReadEffect<I3dl2ReverbEffect>(pReverb, [&](const I3dl2ReverbEffect& reverb) -> T { return reverb.askedParameters.*pMember; });
@@ -317,11 +320,11 @@ void SetI3dl2ReverbHfReference(I3dl2ReverbType* pReverb, f32 value) { Set(pRever
 f32 GetI3dl2ReverbHfReference(const I3dl2ReverbType* pReverb) { return Get(pReverb, &Parameters::hfReference); }
 void SetI3dl2ReverbDryGain(I3dl2ReverbType* pReverb, f32 value) { Set(pReverb, &Parameters::dry, value); }
 f32 GetI3dl2ReverbDryGain(const I3dl2ReverbType* pReverb) { return Get(pReverb, &Parameters::dry); }
-void SetI3dl2ReverbLateReverbDecayTime(I3dl2ReverbType* pReverb, s64 time) { Set(pReverb, &Parameters::decayNs, time); }
-s64 GetI3dl2ReverbLateReverbDecayTime(const I3dl2ReverbType* pReverb) { return Get(pReverb, &Parameters::decayNs); }
-void SetI3dl2ReverbReflectionDelayTime(I3dl2ReverbType* pReverb, s64 time) { Set(pReverb, &Parameters::reflectionDelayNs, time); }
-s64 GetI3dl2ReverbReflectionDelayTime(const I3dl2ReverbType* pReverb) { return Get(pReverb, &Parameters::reflectionDelayNs); }
-void SetI3dl2ReverbLateReverbDelayTime(I3dl2ReverbType* pReverb, s64 time) { Set(pReverb, &Parameters::lateDelayNs, time); }
-s64 GetI3dl2ReverbLateReverbDelayTime(const I3dl2ReverbType* pReverb) { return Get(pReverb, &Parameters::lateDelayNs); }
+void SetI3dl2ReverbLateReverbDecayTime(I3dl2ReverbType* pReverb, s64 time) { Set(pReverb, &Parameters::decay, ToSeconds(time)); }
+s64 GetI3dl2ReverbLateReverbDecayTime(const I3dl2ReverbType* pReverb) { return ToTime(Get(pReverb, &Parameters::decay)); }
+void SetI3dl2ReverbReflectionDelayTime(I3dl2ReverbType* pReverb, s64 time) { Set(pReverb, &Parameters::reflectionDelay, ToSeconds(time)); }
+s64 GetI3dl2ReverbReflectionDelayTime(const I3dl2ReverbType* pReverb) { return ToTime(Get(pReverb, &Parameters::reflectionDelay)); }
+void SetI3dl2ReverbLateReverbDelayTime(I3dl2ReverbType* pReverb, s64 time) { Set(pReverb, &Parameters::lateDelay, ToSeconds(time)); }
+s64 GetI3dl2ReverbLateReverbDelayTime(const I3dl2ReverbType* pReverb) { return ToTime(Get(pReverb, &Parameters::lateDelay)); }
 
 }  // namespace nn::audio
