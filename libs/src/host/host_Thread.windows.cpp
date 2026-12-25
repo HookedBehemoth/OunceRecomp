@@ -107,6 +107,7 @@ Thread& Thread::Current() {
 void Thread::Finish() {
     Thread* pSelf = std::exchange(t_pSelf, nullptr);
     if (!pSelf) return;
+    NoteEnd(pSelf->m_Name, CurrentThreadCpuNs(), -1);
     pSelf->m_Ended.Set();
     pSelf->Release();
 }
@@ -163,7 +164,7 @@ int VisitThreads(void (*visit)(void* pContext, const ThreadUse& use), void* pCon
         CopySystemName(thread.Get(), name, sizeof(name));
         const int64_t used = GetCpuNs(thread.Get());
         if (used < 0) continue;
-        visit(pContext, {static_cast<uint32_t>(entry.th32ThreadID), name, used});
+        visit(pContext, {static_cast<uint32_t>(entry.th32ThreadID), name, used, -1});
         ++count;
     }
     return count;

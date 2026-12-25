@@ -16,17 +16,21 @@ namespace {
 
 constexpr int64_t kSecond = 1000000000;
 
-/// The CPU time of the process's threads by group: a thread's name without its trailing digits
+/// The CPU time of the process's threads by group, those that ended too: a thread's name without its trailing digits
 class CpuGroups {
 public:
     struct Group {
         char name[20];
         int64_t ns;
+        int64_t readyNs;   ///< ready to run, without a core
+        bool hasReady;     ///< (the system says)
     };
 
     static CpuGroups Read() {
         CpuGroups groups;
-        host::VisitThreads([](void* pGroups, const host::ThreadUse& use) { static_cast<CpuGroups*>(pGroups)->Add(use); }, &groups);
+        const auto add = [](void* pGroups, const host::ThreadUse& use) { static_cast<CpuGroups*>(pGroups)->Add(use); };
+        host::VisitEndedThreads(add, &groups);
+        host::VisitThreads(add, &groups);
         return groups;
     }
     Group* begin() { return m_Groups; }
@@ -39,47 +43,59 @@ public:
 private:
     void Add(const host::ThreadUse& use) {
         char name[sizeof(Group::name)];
-        std::snprintf(name, sizeof(name), "%s", use.pName);
-        for (size_t length = std::strlen(name); length != 0 && std::strchr("0123456789 _-", name[length - 1]); --length) name[length - 1] = 0;
+        std::snprintf(name, sizeof(name), "%.15s", use.pName);   // (as Linux keeps it, also for a thread that ended)
+        name[host::GetGroupNameLength(name)] = 0;
         Group* pGroup = Find(name);
         if (!pGroup) {
             if (m_Count == static_cast<int>(std::size(m_Groups))) return;
             pGroup = &m_Groups[m_Count++];
             std::memcpy(pGroup->name, name, sizeof(name));
-            pGroup->ns = 0;
+            pGroup->ns = pGroup->readyNs = 0;
+            pGroup->hasReady = false;
         }
         pGroup->ns += use.cpuNs;
+        if (use.readyNs < 0) return;
+        pGroup->readyNs += use.readyNs;
+        pGroup->hasReady = true;
     }
 
     Group m_Groups[64];
     int m_Count = 0;
 };
 
-/// "cpu: <n> presents: <x> ms a frame in all; by thread group: <name> <ms>, ...": the busiest ten and the renderer's sender
-/// (ounce test's frame cost reads it)
+/// "cpu: <n> presents: <x> ms a frame in all, <y> ready without a core; by thread group: <name> <x> (<y>), ...": the busiest ten,
+/// those that waited 0.5 ms for a core, and the renderer's sender (ounce test's frame cost reads it). A slow stretch with a high
+/// <y>: other programs had the cores; with one near 0: the game waited for something of its own, or for the GPU
 void ReportCpu(int64_t present, int frames) {
     static CpuGroups s_Before;
     const CpuGroups now = CpuGroups::Read();
     CpuGroups used = now;
-    int64_t all = 0;
+    int64_t all = 0, allReady = 0;
+    bool hasReady = false;
     for (CpuGroups::Group& group : used) {
-        if (const CpuGroups::Group* pBefore = s_Before.Find(group.name)) group.ns = std::max<int64_t>(group.ns - pBefore->ns, 0);
-        all += group.ns;
+        if (const CpuGroups::Group* pBefore = s_Before.Find(group.name)) {
+            group.ns = std::max<int64_t>(group.ns - pBefore->ns, 0), group.readyNs = std::max<int64_t>(group.readyNs - pBefore->readyNs, 0);
+        }
+        all += group.ns, allReady += group.readyNs;
+        hasReady |= group.hasReady;
     }
     s_Before = now;
     std::stable_sort(used.begin(), used.end(), [](const auto& a, const auto& b) { return a.ns > b.ns; });
+    const auto toMs = [&](int64_t ns) { return static_cast<double>(ns) / 1e6 / frames; };
+    constexpr double kLongReadyMs = 0.5;
     char line[1024] = "";
     size_t length = 0;
     int shown = 0;
     for (const CpuGroups::Group& group : used) {
-        const bool isListed = shown < 10 && group.ns > 0;
+        const bool isListed = (shown < 10 && group.ns > 0) || toMs(group.readyNs) >= kLongReadyMs;
         if ((!isListed && std::strcmp(group.name, "direct sender") != 0) || length >= sizeof(line)) continue;
-        length += static_cast<size_t>(std::snprintf(line + length, sizeof(line) - length, "%s %s %.2f", length != 0 ? "," : "", group.name,
-                                                    static_cast<double>(group.ns) / 1e6 / frames));
+        length += static_cast<size_t>(std::snprintf(line + length, sizeof(line) - length, "%s %s %.2f", length != 0 ? "," : "", group.name, toMs(group.ns)));
+        if (group.hasReady && length < sizeof(line)) length += static_cast<size_t>(std::snprintf(line + length, sizeof(line) - length, " (%.2f)", toMs(group.readyNs)));
         ++shown;
     }
-    host::Log("cpu: %lld presents: %.2f ms a frame in all; by thread group:%s", static_cast<long long>(present), static_cast<double>(all) / 1e6 / frames,
-              shown != 0 ? line : " none");
+    char ready[48] = "";
+    if (hasReady) std::snprintf(ready, sizeof(ready), ", %.2f ready without a core", toMs(allReady));
+    host::Log("cpu: %lld presents: %.2f ms a frame in all%s; by thread group:%s", static_cast<long long>(present), toMs(all), ready, shown != 0 ? line : " none");
 }
 
 /// How far apart the presents of the last seconds came, in buckets: which frames missed their vsync

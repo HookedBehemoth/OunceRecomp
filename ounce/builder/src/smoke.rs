@@ -93,7 +93,7 @@ impl Patterns {
             num: r(r"\d+(\.\d+)?"),
             presents: r(r"vk: (\d+) presents, ([\d.]+) fps"),
             replay: r(r"replay time \(ms\): submit ([\d.]+).*?draw ([\d.]+)"),
-            cpu: r(r"cpu: \d+ presents: ([\d.]+) ms a frame in all; by thread group: ([^,]+?) ([\d.]+)(?:,|$)"),
+            cpu: r(r"cpu: \d+ presents: ([\d.]+) ms a frame in all(?:, [\d.]+ ready without a core)?; by thread group: ([^,]+?) ([\d.]+)(?:,| \(|$)"),
             sender: r(r"direct sender ([\d.]+)"),
             gpu: r(r"gputime: \d+ GPU frames: busy ([\d.]+) ms a frame"),
             glyphs: r(r"assets: glyphs over the last (\d+) presents: \d+ cells, (\d+) uploads"),

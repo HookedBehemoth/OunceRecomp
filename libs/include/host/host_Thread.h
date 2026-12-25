@@ -61,6 +61,8 @@ private:
 
     /// Tells the joiners and gives the thread's own reference back
     static void Finish();
+    /// Keeps what the calling thread has used, for VisitEndedThreads
+    static void NoteEnd(const char* pName, int64_t cpuNs, int64_t readyNs);
     void Destroy();
 
     uintptr_t m_Handle = 0;   ///< pthread_t; Windows: a HANDLE of its own
@@ -119,9 +121,14 @@ struct ThreadUse {
     uint32_t id;
     const char* pName;
     int64_t cpuNs;
+    int64_t readyNs;   ///< it was ready to run and had no core; below 0: the system does not say (Windows)
 };
 /// Calls visit(pContext, use) for every thread of the process, also those not started here: how many
 int VisitThreads(void (*visit)(void* pContext, const ThreadUse& use), void* pContext);
+/// The same for the threads started here that have ended, those of a name (without its trailing digits) together, their id 0
+int VisitEndedThreads(void (*visit)(void* pContext, const ThreadUse& use), void* pContext);
+/// A name's length without its trailing digits, spaces, '_' and '-'
+size_t GetGroupNameLength(const char* pName);
 
 /// Logical processors online
 int GetProcessorCount();
