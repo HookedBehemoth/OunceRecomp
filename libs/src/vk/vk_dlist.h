@@ -50,6 +50,21 @@ enum : uint32_t {
     DLU_TEX_BUF = 32,       // (a texture handle from a game uniform block or a storage buffer: its bytes name it, no slot)
 };
 
+/// Memory a captured frame's draws and dispatches read besides the uniform blocks: indices, vertices, storage buffers,
+/// indirect arguments
+struct DlMemory {
+    /// Why a range has no bytes
+    enum class Missing : uint32_t {
+        None = 0,
+        GpuOnly = 1,       // graphics memory the CPU has no address of
+        Unreadable = 2,    // in no memory pool
+        FrameLimit = 3,    // past what is kept of a frame
+    };
+    uint64_t addr = 0, size = 0;
+    uint32_t blob = UINT32_MAX;   // (DlFrame::blobs)
+    Missing missing = Missing::None;
+};
+
 /// A captured frame: its submissions in order (each list held by a reference), and per submission its uniform blocks'
 /// hashes at the submission, in record order
 struct DlFrame {
@@ -63,6 +78,7 @@ struct DlFrame {
     std::unordered_map<uint64_t, uint32_t> blob_ids;   // (by the bytes' hash)
     // (per submission, the handles of its deferred handle binds as the game's arrays held them then, in record order)
     std::vector<std::vector<uint64_t>> handles;
+    std::vector<DlMemory> memory;   // (by address, no two overlap)
 };
 
 /// debug.dlist is given, or the viewer asked for a frame

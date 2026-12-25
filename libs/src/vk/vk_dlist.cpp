@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,7 @@
 #include "vk_pool.h"
 #include "vk_shader.h"
 #include "vk_address_map.h"
+#include "vk_PoolClass.h"
 
 namespace hsd {
 
@@ -254,13 +256,15 @@ enum : uint32_t {
     DLF_UBO,          // {u64 addr, size; u32 blob, pad}: after a uniform bind, each block's bytes at the submission
     DLF_HANDLES,      // u64[n]: after a deferred handle bind, the handles the game's array held at the submission
     DLF_TEXOBJ,       // {u32 slot, pad; u64 serial}: a texture object the next command names (the capture's DL_TEX)
-    DLF_BLOB,         // {u32 index, pad}, bytes: a uniform block's bytes
+    DLF_BLOB,         // {u32 index, pad}, bytes: a uniform block's bytes, or a DLF_MEMORY range's
     DLF_ISSUER,       // {u32 id, libs (1: every command is libs'; 0 in older captures), nlabels, nframes, nhost, pad}, u64 frames[], u64 host[], labels NUL-terminated
     DLF_OBJ,          // DlObj: a texture object named
     DLF_POOLTEX,      // {u32 id, pad}, text: a texture of the pool, as pool_brief gives it
     DLF_PROG,         // {u64 serial, key; u32 nstages, kind (0 unknown, 1 graphics, 2 compute)}, DlStageUse[n], text
+    DLF_MEMORY,       // DlMemory: indices, vertices, storage buffers and indirect arguments the frame's commands read
 };
-constexpr uint32_t kFileVersion = 4;
+constexpr uint32_t kFileVersion = 5;
+static_assert(sizeof(DlMemory) == 24 && offsetof(DlMemory, blob) == 16 && offsetof(DlMemory, missing) == 20);
 struct DlList { uint32_t serial, kind, load_kind, captured; uint64_t pass_key; };
 struct DlUbo { uint64_t addr, size; uint32_t blob, pad; };
 struct DlObj { uint64_t serial, gpu; uint32_t width, height, depth, format; int32_t target; uint32_t levels; int32_t samples, pad; };
@@ -484,6 +488,7 @@ void write_frame(Frame f) {
         const uint64_t ix = i;
         w.put(DLF_BLOB, &ix, sizeof ix, f.blobs[i].data(), f.blobs[i].size());
     }
+    for (const DlMemory& m : f.memory) w.put(DLF_MEMORY, &m, sizeof m);
     for (size_t i = 0; i < f.subs.size(); i++) {
         w.put(DLF_SUB, &f.subs[i].first, sizeof f.subs[i].first);
         w.blobs = i < f.ubo_blobs.size() ? &f.ubo_blobs[i] : nullptr, w.blob_at = 0;
@@ -496,9 +501,9 @@ void write_frame(Frame f) {
     if (o) std::fclose(o);
     if (ok)
         logf("dlist: present %llu: %zu submissions, %llu lists (%llu not captured), %llu draws, %llu dispatches, %llu commands "
-             "not run, %zu uniform blocks, written to %s",
+             "not run, %zu contents of uniform blocks and other memory, written to %s (%.1f MB)",
              (unsigned long long)f.present, f.subs.size(), (unsigned long long)w.lists, (unsigned long long)w.uncaptured,
-             (unsigned long long)w.draws, (unsigned long long)w.dispatches, (unsigned long long)w.not_run, f.blobs.size(), path);
+             (unsigned long long)w.draws, (unsigned long long)w.dispatches, (unsigned long long)w.not_run, f.blobs.size(), path, (double)w.out.size() / 1048576.0);
     else
         logf("dlist: %s could not be written", path);
     for (auto& [q, ls] : f.subs)
@@ -577,6 +582,27 @@ void dlist_free(List* l) {
     l->dl = nullptr;
 }
 
+namespace {
+
+/// The place of these bytes in the frame's blobs, each distinct content once
+uint32_t blob_of(Frame& f, const std::vector<uint8_t>& b) {
+    uint64_t key = 14695981039346656037ull;
+    size_t i = 0;
+    for (; i + 8 <= b.size(); i += 8) {
+        uint64_t w;
+        std::memcpy(&w, b.data() + i, 8);
+        key = (key ^ w) * 1099511628211ull;
+        key ^= key >> 32;
+    }
+    for (; i < b.size(); i++) key = (key ^ b[i]) * 1099511628211ull;
+    key ^= b.size() * 0x9E3779B97F4A7C15ull;
+    auto [it, made] = f.blob_ids.try_emplace(key, (uint32_t)f.blobs.size());
+    if (made) f.blobs.push_back(b);
+    return it->second;
+}
+
+}  // namespace
+
 /// The uniform blocks a frame's submissions bind, read once the frame is done (at the present after it): a list is
 /// submitted while the game still runs later steps of the same frame, which can write a block it binds (e.g.
 /// ubo_view_camera_write's c3 m21 in layer step 1), and the GPU reads the block after those; the copy is not written again
@@ -594,23 +620,245 @@ void read_ubos(Frame& f) {
                 if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
                 if (!ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
                 h.push_back(fnv_bytes(b.data(), b.size()));
-                // (each block's bytes kept once a frame: the same block is bound by many draws)
-                uint64_t key = 14695981039346656037ull;
-                for (uint8_t c : b) key = (key ^ c) * 1099511628211ull;
-                key ^= b.size() * 0x9E3779B97F4A7C15ull;
-                auto [it, made] = f.blob_ids.try_emplace(key, (uint32_t)f.blobs.size());
-                if (made) f.blobs.push_back(b);
-                ix.push_back(it->second);
-                read.emplace(at, std::make_pair(h.back(), it->second));
+                ix.push_back(blob_of(f, b));   // (the same block is bound by many draws)
+                read.emplace(at, std::make_pair(h.back(), ix.back()));
             }, 0);
     }
 }
+
+namespace {
+
+/// What a frame's draws and dispatches read besides the uniform blocks, found from the state their records leave
+struct MemoryReads {
+    static constexpr uint64_t kStorageMax = 64 * 1024;          // (kept of a storage buffer, from its start)
+    static constexpr uint64_t kRangeMax = 8ull << 20;           // (of one draw's indices, or of one vertex stream)
+    static constexpr uint64_t kFrameMax = 96ull << 20;          // (of a frame)
+    static constexpr int kIndirectDraws = 256;                  // (the draws of an indirect one whose vertices are looked for)
+    struct Range { uint64_t addr, end; };
+    struct IndexKey {
+        uint64_t addr;
+        int count, type, restart;
+        bool operator==(const IndexKey&) const = default;
+    };
+    struct IndexHash {
+        size_t operator()(const IndexKey& k) const {
+            return (size_t)((k.addr ^ (uint64_t)(uint32_t)k.count << 40 ^ (uint64_t)k.type << 38 ^ (uint64_t)k.restart << 37) * 0x9E3779B97F4A7C15ull);
+        }
+    };
+    struct Span { uint32_t lo = UINT32_MAX, hi = 0; };   // (the least and greatest index; none: lo > hi)
+    struct Uses {
+        bool known = false;
+        std::vector<DlStageUse> stages;
+    };
+
+    std::vector<Range> ranges;
+    std::unordered_map<IndexKey, Span, IndexHash> spans;
+    std::unordered_map<const vk::Program*, Uses> uses;
+    std::vector<uint8_t> scratch;
+
+    // (the state)
+    nn::gfx::VertexAttribState attribs[16]{};
+    nn::gfx::VertexStreamState streams[16]{};
+    NVNbufferRange buffers[16]{};
+    PBindBuf storage[8][16]{};
+    const vk::Program* graphics = nullptr;
+    const vk::Program* compute = nullptr;
+    bool restart = false;
+
+    const Uses& uses_of(const vk::Program* p) {
+        auto [it, made] = uses.try_emplace(p);
+        if (made && p) {
+            DlStageUse one;
+            uint64_t key = 0;
+            if (shader_uses(*p, it->second.stages)) it->second.known = true;
+            else if (compute_uses(*p, one, key)) it->second.known = true, it->second.stages.push_back(one);
+        }
+        return it->second;
+    }
+    static bool readable(uint64_t addr) {
+        uint64_t base, size;
+        uint32_t flags;
+        vk::PoolClass cls;
+        return memory_pool_class(addr, base, size, flags, cls) && cls != vk::PoolClass::Vram;
+    }
+    void add(uint64_t addr, uint64_t size, uint64_t most = kRangeMax) {
+        if (addr && size) ranges.push_back({addr, addr + std::min(size, most)});
+    }
+
+    /// The storage buffers the program's stages read or write (its slots unknown: every one bound)
+    void add_storage(const vk::Program* p, bool is_compute) {
+        const Uses& u = uses_of(p);
+        for (int stage = 0; stage < 8; stage++) {
+            uint32_t slots = !u.known && (stage == 5) == is_compute ? 0xffffu : 0u;
+            for (const DlStageUse& s : u.stages)
+                if (s.stage == stage) slots |= s.ssbo;
+            for (int i = 0; i < 16; i++)
+                if (slots >> i & 1) add(storage[stage][i].addr, storage[stage][i].size, kStorageMax);
+        }
+    }
+    Span span_of(uint64_t addr, int count, int type) {
+        const auto [it, made] = spans.try_emplace(IndexKey{addr, count, type, restart});
+        Span& s = it->second;
+        const uint32_t unit = type == 0 ? 1 : type == 1 ? 2 : 4;
+        const uint64_t bytes = std::min<uint64_t>((uint64_t)count * unit, kRangeMax);
+        if (!made || !readable(addr)) return s;
+        scratch.resize(bytes);
+        if (!vk::ReadMemory(addr, scratch.data(), bytes)) return s;
+        const uint32_t none = unit == 1 ? 0xffu : unit == 2 ? 0xffffu : UINT32_MAX;
+        for (uint64_t i = 0; i + unit <= bytes; i += unit) {
+            uint32_t v = 0;
+            std::memcpy(&v, scratch.data() + i, unit);
+            if (restart && v == none) continue;
+            s.lo = std::min(s.lo, v), s.hi = std::max(s.hi, v);
+        }
+        return s;
+    }
+    /// The vertices lo to hi (from base on) of the streams the vertex stage's attributes are in, and the instances' values
+    void add_vertices(Span s, int64_t base, int64_t base_instance, int64_t instances) {
+        if (s.lo > s.hi) return;
+        const Uses& u = uses_of(graphics);
+        uint32_t loaded = u.known ? 0u : 0xffffu;
+        for (const DlStageUse& stage : u.stages)
+            if (stage.stage == 0) loaded |= stage.attrs;
+        uint32_t reach[16]{};   // (of a stream: the end of its last attribute in a vertex, the widest format's 16 bytes)
+        for (int i = 0; i < 16; i++)
+            if ((loaded >> i & 1) && attribs[i].format && attribs[i].stream < 16)
+                reach[attribs[i].stream] = std::max(reach[attribs[i].stream], attribs[i].offset + 16u);
+        for (int i = 0; i < 16; i++) {
+            const uint64_t stride = streams[i].stride, addr = buffers[i].address, size = buffers[i].size;
+            if (!reach[i] || !addr) continue;
+            int64_t first = base + s.lo, last = base + s.hi;
+            if (streams[i].divisor) first = base_instance, last = base_instance + (std::max<int64_t>(instances, 1) - 1) / streams[i].divisor;
+            if (first < 0 || last < first) continue;
+            const uint64_t from = (uint64_t)first * stride, to = std::min<uint64_t>((uint64_t)last * stride + std::max<uint64_t>(stride, reach[i]), size);
+            if (from < to) add(addr + from, to - from);
+        }
+    }
+    void add_indexed(uint64_t indices, int type, int count, int64_t base, int64_t base_instance, int64_t instances) {
+        if (!indices || count <= 0) return;
+        add(indices, (uint64_t)count * (type == 0 ? 1 : type == 1 ? 2 : 4));
+        add_vertices(span_of(indices, count, type), base, base_instance, instances);
+    }
+    void add_indirect(const PDrawIndirect& r) {
+        const uint32_t words = r.indexed ? 5 : 4;
+        const uint64_t stride = r.stride > 0 ? (uint64_t)r.stride : words * 4;
+        const int draws = std::clamp(r.max_draws, 1, kIndirectDraws);
+        add(r.indirect, stride * (uint64_t)(draws - 1) + words * 4);
+        add(r.count_addr, 4);
+        for (int i = 0; i < draws; i++) {
+            uint32_t a[5]{};
+            const uint64_t at = r.indirect + stride * (uint64_t)i;
+            if (!r.indirect || !readable(at) || !vk::ReadMemory(at, a, words * 4)) return;
+            if (!a[0] || !a[1] || a[0] > INT32_MAX) continue;
+            if (r.indexed) add_indexed(r.ibuf + (uint64_t)a[2] * (r.itype == 0 ? 1 : r.itype == 1 ? 2 : 4), r.itype, (int)a[0], (int32_t)a[3], a[4], a[1]);
+            else add_vertices({a[2], a[2] + a[0] - 1}, 0, a[3], a[1]);
+        }
+    }
+
+    void record(uint32_t kind, const uint8_t* p) {
+        const auto slice = [&](auto& to, bool whole) {
+            const auto s = pkt_get<PSlice>(p);
+            if (whole) std::fill(std::begin(to), std::end(to), std::decay_t<decltype(to[0])>{});
+            for (int i = 0; i < std::clamp(s.n, 0, 16); i++)
+                if (s.first + i >= 0 && s.first + i < 16) std::memcpy(&to[s.first + i], p + sizeof s + sizeof to[0] * (size_t)i, sizeof to[0]);
+        };
+        switch (kind) {
+        case CMD_BIND_VERTEX_ATTRIBS: slice(attribs, true); break;
+        case CMD_BIND_VERTEX_STREAMS: slice(streams, true); break;
+        case CMD_BIND_VERTEX_BUFFERS: slice(buffers, false); break;
+        case CMD_SET_PRIMITIVE_RESTART: restart = pkt_get<PRestart>(p).enable != 0; break;
+        case CMD_BIND_STORAGE_BUFFER: {
+            const auto r = pkt_get<PBindBuf>(p);
+            if (r.stage >= 0 && r.stage < 8 && r.slot >= 0 && r.slot < 16) storage[r.stage][r.slot] = r;
+            break;
+        }
+        case CMD_BIND_PROGRAM: {
+            constexpr int kComputeStage = 1 << 5;
+            const auto r = pkt_get<PBindProg>(p);
+            if (r.stages & kComputeStage) compute = r.prog;
+            if (r.stages & ~kComputeStage) graphics = r.prog;
+            break;
+        }
+        case CMD_DRAW_ARRAYS: {
+            const auto r = pkt_get<PDrawArrays>(p);
+            add_storage(graphics, false);
+            if (r.count > 0 && r.first >= 0) add_vertices({(uint32_t)r.first, (uint32_t)(r.first + r.count - 1)}, 0, r.base_instance, r.instances);
+            break;
+        }
+        case CMD_DRAW_ELEMENTS: {
+            const auto r = pkt_get<PDrawElements>(p);
+            add_storage(graphics, false);
+            add_indexed(r.ibuf, r.itype, r.count, r.base_vertex, r.base_instance, r.instances);
+            break;
+        }
+        case CMD_DRAW_INDIRECT:
+            add_storage(graphics, false);
+            add_indirect(pkt_get<PDrawIndirect>(p));
+            break;
+        case CMD_DRAW_MESH: {
+            const auto r = pkt_get<PDrawMesh>(p);
+            add_storage(graphics, false);
+            add(r.indirect, 12);
+            add(r.count_addr, 4);
+            break;
+        }
+        case CMD_DISPATCH_COMPUTE: add_storage(compute, true); break;
+        case CMD_DISPATCH_COMPUTE_INDIRECT:
+            add_storage(compute, true);
+            add(pkt_get<uint64_t>(p), 12);
+            break;
+        default: break;
+        }
+    }
+
+    /// The ranges put together where they meet, and their bytes
+    void read(Frame& f) {
+        std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.addr < b.addr; });
+        uint64_t kept = 0;
+        for (size_t i = 0; i < ranges.size();) {
+            Range r = ranges[i++];
+            while (i < ranges.size() && ranges[i].addr <= r.end) r.end = std::max(r.end, ranges[i++].end);
+            DlMemory m{r.addr, r.end - r.addr};
+            uint64_t base, size;
+            uint32_t flags;
+            vk::PoolClass cls;
+            if (!memory_pool_class(r.addr, base, size, flags, cls)) m.missing = DlMemory::Missing::Unreadable;
+            else if (cls == vk::PoolClass::Vram) m.missing = DlMemory::Missing::GpuOnly;
+            else if (kept + m.size > kFrameMax) m.missing = DlMemory::Missing::FrameLimit;
+            else {
+                m.size = std::min(m.size, base + size - r.addr);
+                scratch.resize(m.size);
+                if (vk::ReadMemory(m.addr, scratch.data(), m.size)) m.blob = blob_of(f, scratch), kept += m.size;
+                else m.missing = DlMemory::Missing::Unreadable;
+            }
+            f.memory.push_back(m);
+        }
+    }
+};
+
+/// The memory a frame's commands read, once the frame is done (as read_ubos)
+void read_memory(Frame& f) {
+    const auto t0 = std::chrono::steady_clock::now();
+    MemoryReads reads;
+    for (const auto& sub : f.subs)
+        for (const List* l : sub.second) each_record(l, [&](uint32_t kind, const uint8_t* p) { reads.record(kind, p); }, 0);
+    const auto t1 = std::chrono::steady_clock::now();
+    reads.read(f);
+    uint64_t bytes = 0, without = 0;
+    for (const DlMemory& m : f.memory) (m.blob != UINT32_MAX ? bytes : without) += m.size;
+    const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+    logf("dlist: present %llu: %zu ranges of vertices, indices and storage buffers: %.1f MB kept, %.1f MB not (graphics memory, or past the frame's %.0f MB); %.1f ms to find, %.1f ms to read",
+         (unsigned long long)f.present, f.memory.size(), (double)bytes / 1048576.0, (double)without / 1048576.0, (double)MemoryReads::kFrameMax / 1048576.0, ms(t1 - t0),
+         ms(std::chrono::steady_clock::now() - t1));
+}
+
+}  // namespace
 
 void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists) {
     const uint64_t n = present_count();
     if (!submitting(n)) return;
     std::lock_guard lk(frame_mu);
-    if (frames_open.empty() || frames_open.back().present != n) frames_open.push_back(Frame{n, {}, {}, {}, {}, {}, {}});
+    if (frames_open.empty() || frames_open.back().present != n) frames_open.emplace_back().present = n;
     for (List* l : lists) list_ref(l);
     Frame& f = frames_open.back();
     f.subs.emplace_back(queue, lists);
@@ -647,6 +895,7 @@ void dlist_present(uint64_t n) {
     // (written beside the game: the lists are held until then; the viewer's frame is handed to it too, with its own references)
     for (Frame& f : done) {
         read_ubos(f);
+        read_memory(f);
         if ((int64_t)f.present == view_from.load(std::memory_order_relaxed)) {
             view_from.store(-1, std::memory_order_relaxed);
             dlview_frame(f);

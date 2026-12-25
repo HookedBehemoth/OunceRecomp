@@ -6,6 +6,8 @@ use crate::dlist_bin::{self, Item, StageUse, TableRec};
 mod dlist_state;
 #[path = "dlist_syms.rs"]
 mod dlist_syms;
+#[path = "dlist_draw.rs"]
+mod dlist_draw;
 use dlist_state::{KeyMeta, Row, Staged, Table, View};
 use crate::fail;
 use ounce_core::games::{self, Game};
@@ -20,6 +22,12 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
            or <game>/<run> for work/<game>/runs/<run>
   show <frame> [--depth N] [--state]     the tree: 1 submissions, 2 command lists, 3 passes (render targets),
                                          4 issuers, 5 commands (default 3); --state: state commands too
+  show <frame> <n> [--rows N] [--vertices N] [--matrix M[,M...]] [--position K]
+                                         command #n whole: its state, the uniform blocks, pushed constants and storage
+                                         buffers its stages read as numbers (32 rows of 16 bytes each; 0: all), and a
+                                         draw's vertices by attribute (16; 0: all); --matrix <stage>:<slot>@<offset>[:3]:
+                                         a matrix of a uniform block (its rows, 4 or 3), applied to attribute K (the
+                                         first) in turn: the clip position and the pixel, as if the stage did no more
   find <frame> [--prog S] [--tex S] [--issuer S] [--rt S] [--op S] [--region x,y[,w,h]] [--skipped] [--max N]
                                          the commands that match all of them, one line each (S: a substring);
                                          --skipped: those the renderer did not run (`!not run: <why>`)
@@ -158,6 +166,9 @@ struct Node {
 pub struct Frame {
     pub path: PathBuf,
     present: u64,
+    version: u32,
+    /// The memory the commands read besides the uniform blocks, by address
+    memory: Vec<dlist_bin::Memory>,
     /// The guest memory's host ranges in the run (the file's `mem` line: base and size each)
     mem: Vec<(u64, u64)>,
     issuers: HashMap<u32, Issuer>,
@@ -192,7 +203,9 @@ fn is_hexish(s: &str) -> bool {
 
 impl Frame {
     pub fn read(path: &Path, names: Option<Arc<Names>>) -> Frame {
-        Frame::of(path, &read_capture(path), names)
+        let mut c = read_capture(path);
+        let memory = std::mem::take(&mut c.memory);
+        Frame { memory, ..Frame::of(path, &c, names) }
     }
 
     #[cfg(test)]
@@ -205,6 +218,8 @@ impl Frame {
         let mut f = Frame {
             path: path.to_path_buf(),
             present: c.present,
+            version: c.version,
+            memory: Vec::new(),
             mem: c.mem.clone().unwrap_or_default(),
             issuers: HashMap::new(),
             objs: HashMap::new(),
@@ -1173,10 +1188,22 @@ pub fn command(argv: &[String]) {
     let load = |p: &Path| Frame::read(p, namer(p).map(Arc::new));
     match cmd.as_str() {
         "show" => {
-            let [a] = pos[..] else { fail(HELP) };
+            let (a, n) = match pos[..] {
+                [a] => (a, None),
+                [a, n] => (a, Some(n.trim_start_matches('#').parse::<usize>().unwrap_or_else(|_| fail("show <frame> <n>: a command's number")))),
+                _ => fail(HELP),
+            };
             let (files, _) = frames_of(a);
             let f = load(&files[0]);
             println!("{}", f.path.display());
+            if let Some(n) = n {
+                let matrices = opts.get("matrix").map_or(Vec::new(), |v| {
+                    v.split(',').map(|m| dlist_draw::MatrixAt::parse(m).unwrap_or_else(|| fail("--matrix <stage>:<slot>@<offset>[:3][,...]"))).collect()
+                });
+                let want = dlist_draw::Want { rows: num("rows", 32), vertices: num("vertices", 16), matrices, position: opts.contains_key("position").then(|| num("position", 0)) };
+                print!("{}", f.whole(n, &want).unwrap_or_else(|e| fail(e)));
+                return;
+            }
             show(&f, num("depth", 3));
         }
         "find" => {

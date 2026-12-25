@@ -824,6 +824,14 @@ bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& fla
     return true;
 }
 
+bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls) {
+    std::lock_guard lk(mu);
+    const PoolRec* p = pool_holding(addr);
+    if (!p) return false;
+    base = p->gpu, size = p->size, flags = p->flags, cls = p->cls;
+    return true;
+}
+
 bool memory_one_copy(uint64_t gpu, uint64_t size) {
     std::lock_guard lk(mu);
     const PoolRec* p = pool_holding(gpu);

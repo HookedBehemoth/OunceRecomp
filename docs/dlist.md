@@ -15,6 +15,7 @@ different times capture the same time after it. The log line `dlist: ... seen at
 ounce run oot --headless --seconds 32 --exclusive --name hf --set fs.overlay=<field overlay> --set debug.dlist=1000+2
 ounce dlist show oot/hf --depth 3          # frame 1000: submissions, lists, passes
 ounce dlist find oot/hf@1001 --tex Water   # the commands that sample a texture named *Water*
+ounce dlist show oot/hf 665                 # command #665 whole: state, uniform blocks, storage buffers, vertices
 ounce dlist diff oot/hf --ignore ubo,pc    # 1000 against 1001: what is drawn differently
 ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 ```
@@ -33,6 +34,13 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
   after them, and so are the handles of each deferred texture, sampler and image bind (the game's array
   as it holds it at the submission, `DlFrame::handles`). At the present after the frame, a detached thread writes the
   file and releases the lists.
+- **Other memory.** At the same time (`read_memory`), what the draws and dispatches read besides uniform blocks: a draw's
+  indices, of each vertex stream the vertices those indices reach (the attributes its vertex stage loads, the stride, the
+  base vertex, the divisor), the storage buffers its stages use (the first 64 KB of each), and indirect arguments. The
+  ranges are put together where they meet and kept by address, each content once. The CPU has no address of some
+  graphics memory (pool class `Vram`): such a range has a note and no bytes. At most 96 MB a frame. A frame in
+  Kokiri (782 draws, 96 dispatches) takes 10.0 MB, 2.3 MB without this, and the present after it 7.5 ms longer. What the GPU writes in
+  the frame is there as it is after it, not as each command read it.
 - **Programs' interfaces.** For each program bound, the file carries what each stage reads (`DlStageUse`, from the
   translated shader's descriptors: `shader_uses` in vk_shader.cpp, `compute_uses` in vk_compute.cpp): texture,
   sampler and image slots (images written apart), uniform slots with the bytes read (a 16-byte mask), storage slots
@@ -63,11 +71,12 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 ## The file
 
 Binary (`libs/src/vk/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
-version (4; the reader takes 1 to 4), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
+version (5; the reader takes 1 to 5), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
 Command records are the captured packet records as they are (kinds of `vk_lists.h`, pinned by `static_assert`s
 beside the Rust that reads them); the file's own kinds (`DLF_*`, 96 on) carry the frame, submissions, lists and their
 ends, the renderer's skips, a uniform block's bytes after each bind (`DLF_UBO`, an index into the blobs written once:
-`DLF_BLOB`), deferred handles (`DLF_HANDLES`), texture objects (`DLF_TEXOBJ`), and the tables of issuers, objects,
+`DLF_BLOB`), the other memory by address (`DLF_MEMORY`, from version 5 on: an index into the same blobs, or why there are
+none), deferred handles (`DLF_HANDLES`), texture objects (`DLF_TEXOBJ`), and the tables of issuers, objects,
 pool textures and programs with their interfaces (`DLF_PROG`). Writing is a copy: the capture costs no formatting. `ounce dlist` builds
 its frames from the binary records as it reads them (no text in between); the text below is what
 `ounce dlist text <frame>` prints from them; a `.txt` of an
@@ -79,6 +88,7 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
 |---|---|
 | `dlist 1 present P` | header |
 | `mem <base>+<size> ...` | the guest memory's host ranges in the run: the static image, the heap, the address regions, the system region (`hos_memory_regions`) |
+| `m <addr>+<size> #<hash>\|!gpu\|!unreadable\|!limit` | memory the commands read besides uniform blocks (the bytes are in the binary file alone) |
 | `s <i> q<queue>` | a submission |
 | `l <serial> <kind>[/<load>] [key=<hex>]` ... `e` | a command list (kinds: packet load job layer gate compute head immediate); `- not captured` when it began before the window |
 | `k <serial> <kind>/<load>` ... `e` | a packet expanded into the list |
@@ -100,6 +110,7 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
 - **show** `[--depth N] [--state]` prints the tree: frame, submissions (1), lists (2), passes (3, a render-target set),
   issuer groups (4) and commands (5). Each node gives its draws, dispatches, other commands, `not-run=N` when the
   renderer did not run some, and the `#first-#last` command numbers. `--state` lists state commands too.
+- **show** `<frame> <n>` prints command #n whole ([One command](#one-command)).
 - **find** `--prog --tex --issuer --rt --op` (substrings) and `--region x,y[,w,h]` (the first viewport within the
   scissor) prints one line per command:
   `#n s<sub> <list path> p<pass> <command> prog=... tex=<stage>:<slot>=<name>,... rt=... [!not run: <why>] | @<id> <issuer>`.
@@ -146,6 +157,31 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
     each after a line `pair k: <A's frame> <B's frame>` (`ounce check`'s comparison).
   - The alignment gives up past 2048 edits (its trace is at most 16.8 MB). It then prints the first differing command
     and its pass. Compare smaller parts with `find`.
+
+### One command
+
+`ounce dlist show <frame> <n>` gives a draw or dispatch from the file alone: the state it ran with, then what its stages
+read of the uniform blocks, the pushed constants and the storage buffers, as rows of four words (a float where the word
+reads as one, `27u` a small integer, else hex; 32 rows each, `--rows N`, 0: all), and a draw's vertices (`ounce/builder/src/dlist_draw.rs`):
+each attribute's format and stream, the least and greatest value over the draw, and the first 16 vertices in the order of
+the indices (`--vertices N`, 0: all). A storage buffer the GPU writes in the frame is named with its writers.
+
+`--matrix <stage>:<slot>@<offset>[:3]` applies a matrix of a uniform block (four rows, or three) to the position, several
+in turn, and gives each vertex's clip position and pixel. It is that product and nothing more: whether the vertex stage
+does just this is yours to know. In a gsys view block (13568 bytes) the view's projection is at 0x30; `--position K` names
+another attribute than the first.
+
+```sh
+ounce dlist show oot/tomb 665 --matrix 0:3@0:3,0:0@0x30     # the model's matrix, then the view's projection
+```
+
+### What a fragment stage receives
+
+The file holds what a draw reads, not what its stages compute. For that, `debug.spvdump=<folder>` writes a stage's
+values as `<key>.ir`, and `debug.fsprobe=<key>:<N>=<opcode>[,...]` makes that fragment stage write up to three of them to
+colour target 0 ([pass-manifest.md](graphics/pass-manifest.md)). `show <frame> <n>` gives the key (`prog = ... 1:<key>`). An input of
+the fragment stage that is wrong where the vertices are right is the rasterizer's: that is how the red tomb was found
+(a screen position read with `noperspective` on a triangle that reaches behind the camera).
 
 ## Example: Hyrule Field, presents 1000 and 1001
 

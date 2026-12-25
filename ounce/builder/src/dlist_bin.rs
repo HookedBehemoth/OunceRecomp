@@ -78,9 +78,11 @@ const DLF_ISSUER: u32 = 104;
 const DLF_OBJ: u32 = 105;
 const DLF_POOLTEX: u32 = 106;
 const DLF_PROG: u32 = 107;
-/// The versions read: 4, and those of the builds before it (ounce check's references): 3, whose program bind holds NVN's object; 2, whose fixed state is packed in NVN's
+const DLF_MEMORY: u32 = 108;
+/// The versions read: 5, and those of the builds before it (ounce check's references): 4, without the memory the commands
+/// read besides the uniform blocks; 3, whose program bind holds NVN's object; 2, whose fixed state is packed in NVN's
 /// bits, and 1, whose lists and packets have 8 bytes more besides
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 
 const KINDS: [&str; 8] = ["packet", "load", "job", "layer", "gate", "compute", "head", "immediate"];
 const PRIMS: [&str; 15] =
@@ -90,10 +92,31 @@ const PRIMS: [&str; 15] =
 /// A frame read: its present, the guest memory's host ranges, its records in order as items (a line of the text each)
 /// and its tables (issuers, objects, the pool's textures, programs) in the file's order
 pub struct Capture {
+    /// The file's (0: read from text)
+    pub version: u32,
     pub present: u64,
     pub mem: Option<Vec<(u64, u64)>>,
     pub items: Vec<Item>,
     pub tables: Vec<TableRec>,
+    /// The indices, vertices, storage buffers and indirect arguments the commands read, by address
+    pub memory: Vec<Memory>,
+}
+
+/// Why a range of memory has no bytes in the file (libs/src/vk/vk_dlist.h DlMemory::Missing)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Missing {
+    None,
+    GpuOnly,
+    Unreadable,
+    FrameLimit,
+}
+
+/// A range of the GPU's addresses, and its bytes after the frame
+pub struct Memory {
+    pub addr: u64,
+    pub size: u64,
+    pub bytes: Option<Arc<[u8]>>,
+    pub missing: Missing,
 }
 
 /// A record of the frame's stream: its op ("s", "l", "tex", "draw", ...), what follows it on its line, and the bytes
@@ -151,6 +174,15 @@ impl Capture {
             }
             s.push('\n');
         }
+        for m in &self.memory {
+            let what = match (&m.bytes, m.missing) {
+                (Some(b), _) => format!("#{:08x}", fnv(b)),
+                (None, Missing::GpuOnly) => "!gpu".into(),
+                (None, Missing::FrameLimit) => "!limit".into(),
+                (None, _) => "!unreadable".into(),
+            };
+            let _ = writeln!(s, "m {:x}+{} {what}", m.addr, m.size);
+        }
         let hexes = |v: &[u64]| if v.is_empty() { "-".to_string() } else { v.iter().map(|a| format!("{a:x}")).collect::<Vec<_>>().join(",") };
         let mut uses = String::new();
         for t in &self.tables {
@@ -181,7 +213,7 @@ impl Capture {
 
     /// Read back from text() (a frame written as text by an older ounce)
     pub fn parse(text: &str) -> Capture {
-        let mut c = Capture { present: 0, mem: None, items: Vec::new(), tables: Vec::new() };
+        let mut c = Capture { version: 0, present: 0, mem: None, items: Vec::new(), tables: Vec::new(), memory: Vec::new() };
         let mut progs: HashMap<u64, usize> = HashMap::new();
         for l in text.lines() {
             let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
@@ -191,6 +223,7 @@ impl Capture {
                     let range = |t: &str| t.split_once('+').and_then(|(b, s)| Some((u64::from_str_radix(b, 16).ok()?, u64::from_str_radix(s, 16).ok()?)));
                     c.mem = Some(rest.split(' ').filter_map(range).collect());
                 }
+                "m" => {}   // (its bytes are in the binary file alone)
                 "i" => {
                     let w: Vec<&str> = rest.splitn(5, ' ').collect();
                     let Some(id) = w.first().and_then(|i| i.parse().ok()).filter(|_| w.len() >= 4) else { continue };
@@ -467,7 +500,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
         }
     }
     let mut hashes: Vec<Option<u32>> = vec![None; blobs.len()];
-    let mut c = Capture { present: 0, mem: None, items: Vec::new(), tables: Vec::new() };
+    let mut c = Capture { version: 0, present: 0, mem: None, items: Vec::new(), tables: Vec::new(), memory: Vec::new() };
     let mut o = Out { items: Vec::with_capacity(recs.len()) };
     let mut slot = [0u64; 9];
     let mut sub = 0usize;
@@ -483,6 +516,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
                 if !(1..=VERSION).contains(&version) {
                     return Err(format!("frame file version {} (ounce reads {VERSION}): rebuild ounce or capture again", r.u32(0)));
                 }
+                c.version = version;
                 c.present = r.u64(8);
                 // (the guest memory's host ranges, base+size: the static image, the heap, the regions, the system's)
                 if p.len() >= 80 {
@@ -490,6 +524,17 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
                 }
             }
             DLF_BLOB => {}
+            DLF_MEMORY => c.memory.push(Memory {
+                addr: r.u64(0),
+                size: r.u64(8),
+                bytes: blobs.get(r.u32(16) as usize).cloned(),
+                missing: match r.u32(20) {
+                    0 => Missing::None,
+                    1 => Missing::GpuOnly,
+                    3 => Missing::FrameLimit,
+                    _ => Missing::Unreadable,
+                },
+            }),
             DLF_SUB => {
                 o.line(&format!("s {sub} q{:x}", r.u64(0)));
                 sub += 1;
@@ -801,6 +846,10 @@ mod tests {
         let mut b = b"HSDLIST\0".to_vec();
         rec(&mut b, DLF_FRAME, &[version.to_le_bytes(), 0u32.to_le_bytes(), 7u32.to_le_bytes(), 0u32.to_le_bytes()].concat());
         rec(&mut b, DLF_BLOB, &[0u64.to_le_bytes().to_vec(), vec![1, 2, 3, 4]].concat());
+        if version >= 5 {
+            rec(&mut b, DLF_MEMORY, &[0x2000u64.to_le_bytes(), 4u64.to_le_bytes(), 0u64.to_le_bytes()].concat());
+            rec(&mut b, DLF_MEMORY, &[0x3000u64.to_le_bytes(), 8u64.to_le_bytes(), (u32::MAX as u64 | 1 << 32).to_le_bytes()].concat());
+        }
         rec(&mut b, DLF_SUB, &0x10u64.to_le_bytes());
         let list = [5u32.to_le_bytes(), 2u32.to_le_bytes(), 0u32.to_le_bytes(), 1u32.to_le_bytes()].concat();
         rec(&mut b, DLF_LIST, &[list, if version == 1 { 0u64.to_le_bytes().to_vec() } else { vec![] }, 0x77u64.to_le_bytes().to_vec()].concat());
@@ -853,9 +902,11 @@ mod tests {
         rec(&mut b, DLF_PROG, &prog);
         let c = read(&b).unwrap();
         let t = c.text();
+        let memory = if version >= 5 { "m 2000+4 #5734a87d\nm 3000+8 !gpu\n" } else { "" };
         let want = "dlist 1 present 7\ns 0 q10\nl 5 job key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\nprog 9 0xdf\nblend 2 5,6,2,1 1,5\nds t1 w0 f7 s1 8,5 1,1,1 1,3,2\nva 0 41:12:3\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
                     i 3 libs gsys::Draw - 1234\np 9 4:00ff\npu 9 4 tex=0,2 smp=- img=- imgw=- ubo=3:64 ssbo=- ssbow=- pc=0 va=- any=tex\n";
-        assert_eq!(t, want);
+        assert_eq!(t.replacen(memory, "", 1), want);
+        assert!(t.contains(memory));
         assert_eq!(Capture::parse(&t).text(), want);
         assert_eq!((&*c.items[4].op, &*c.items[4].bytes[0]), ("ubo", &[1u8, 2, 3, 4][..]));
         assert_eq!(fnv(&[1, 2, 3, 4]), 0x5734a87d);
