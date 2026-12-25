@@ -17,7 +17,6 @@ namespace {
 constexpr nn::gfx::NvnMemoryPoolFlags kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuCached |
                                                    nn::gfx::NvnMemoryPoolFlags::GpuCached |
                                                    nn::gfx::NvnMemoryPoolFlags::ShaderCode;
-constexpr usize kBuilderSize = 0x80;
 
 /// The pack's header: its sections, each where it is (from the pack's start) and its size (from bit 4 on)
 struct PackHeader {
@@ -128,7 +127,6 @@ void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCall
 SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source) {
     constexpr s32 kComputeSections = 18;    // the texture, the five programs, the four group sizes, the argument buffer
     constexpr s32 kLayerSections = 12;      // three parts of four: the parameter, the weights, the control, the code
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     std::memset(pMemory, 0, NN_OFFSETOF(SmaaNetwork, pool));
     auto& network = *static_cast<SmaaNetwork*>(pMemory);
     network.kind = 7;
@@ -139,13 +137,8 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
 
     // the pool of the pack's memory (0x64, 0.5 MB): the programs and the weights the CPU writes here; the network program
     // binds the weights as a written storage buffer, so the pool is shared
-    NvnObjectStorage<NvnMemoryPoolBuilderObject, kBuilderSize> builder = {};
-    gfx.MemoryPoolBuilderSetDefaults(&builder.object);
-    gfx.MemoryPoolBuilderSetDevice(&builder.object, source.pNvnDevice);
-    gfx.MemoryPoolBuilderSetFlags(&builder.object, kPoolFlags);
-    gfx.MemoryPoolBuilderSetStorage(&builder.object, source.pMemory, source.size);
-    if (!gfx.MemoryPoolInitialize(&network.pool, &builder.object, {nn::gfx::PoolRole::Shared, "ndsr_network_setup"})) engine::Fatal("the game aborted: an NDSR network's pool was not made");
-    const auto& header = *static_cast<const PackHeader*>(gfx.MemoryPoolMap(&network.pool));
+    network.pool.Initialize(static_cast<u8*>(source.pMemory), source.size, kPoolFlags, {nn::gfx::PoolRole::Shared, "ndsr_network_setup"});
+    const auto& header = *reinterpret_cast<const PackHeader*>(network.pool.GetCpuAddress());
     const u8 kind = header.kind;
 
     // the samplers: linear, nearest, then the same with the border
@@ -165,7 +158,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     callbacks.registerTexture = reinterpret_cast<u64>(&f_ndsr_texture_register_cb);
     callbacks.releaseTexture = reinterpret_cast<u64>(&f_ndsr_texture_release_cb);
     callbacks.pUser = source.pDescriptors;
-    const auto address = [&](s32 section) { return gfx.MemoryPoolGetBufferAddress(&network.pool) + header.GetSection(section).offset; };
+    const auto address = [&](s32 section) { return network.pool.GetGpuAddress() + header.GetSection(section).offset; };
     const auto shader = [&](s32 control, s32 code) {
         SmaaPrograms::Source::Shader result;
         result.pControl = header.At(control);
@@ -216,7 +209,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
         }
     }
     InitializeLayers(network, source.pNvnDevice, parts, static_cast<u64>(layerCount) * SmaaNetworkLayer::PartCount);
-    gfx.MemoryPoolFlushMappedRange(&network.pool, 0, gfx.MemoryPoolGetSize(&network.pool));
+    network.pool.Flush(0, network.pool.GetSize());
     network.kind = kind;
     network.pDescriptors = source.pDescriptors;
     network.pDevice = source.pNvnDevice;

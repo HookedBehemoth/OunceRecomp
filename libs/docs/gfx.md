@@ -47,9 +47,8 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
   game gives NVN a third word then, the code's +0x30: 0 in every file seen. A stage-6 code makes no program: its words stand in the program's place. A source
   program goes through GLSLC (`detail::GlslcProcs`, the executable's imports, null in the retail image) under a static
   mutex; its output's GPU code sections get a 0x64 pool of their own (Host role) in the record at `+0xd8`.
-- `nn::gfx::MemoryPool::Init` (`gfx_memory_pool_init`): a zeroed builder is given the device first, then the defaults,
-  the info's flags without bit 16 (nn::gfx's own) and its memory with the large size when there is one
-  (`gfx_memory_pool_builder_set_info`); the pool is not mapped. Its pool role is GpuInput unless a caller's holds.
+- `nn::gfx::MemoryPool::Init` (`gfx_memory_pool_init`): the info's flags without bit 16 (nn::gfx's own) and its memory, with the large size
+  when there is one; the pool is not mapped. Its role is GpuInput for the game's own calls, else the caller's.
 - `nn::gfx::MemoryPool::Attach` (`gfx_memory_pool_attach`) makes a pool a view of an NVN pool made elsewhere (agl's
   pools): the handle is the other pool, flag bit 0 (+0x111) set, which `Init` clears.
 - The fixed-function state the game sets in Hyrule Field was compared with hr's
@@ -57,6 +56,6 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 
 ## Still engine code
 
-The driver and the pools. `nvnMemoryPool...` calls bind to the game's procs, or to nothing in tests. The device and the
+The driver and the pools. `nativePool...` calls bind to the game's procs, or to nothing in tests. The device and the
 boot: `nvn_procs_load`, `sead_framework_graphics_init`, `sead_device_queue_pools`, `agl_driver_mgr_dl` and
 `gfx_device_queues_events_init`. They go last, once no game function holds an NVN object.

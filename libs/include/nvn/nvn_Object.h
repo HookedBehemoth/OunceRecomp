@@ -39,14 +39,8 @@ typedef struct NvnTextureViewObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x10];   /* (4-aligned: the game's code keeps a view in words on its stack) */
 } NvnTextureViewObject;
 NVN_OBJECT_SIZE(NvnTextureViewObject, 0x10);
-typedef struct NvnMemoryPoolObject {
-    NVN_OBJECT_ALIGN(0x100) uint8_t reserved[0x100];
-} NvnMemoryPoolObject;
-NVN_OBJECT_SIZE(NvnMemoryPoolObject, 0x100);
-typedef struct NvnMemoryPoolBuilderObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];
-} NvnMemoryPoolBuilderObject;
-NVN_OBJECT_SIZE(NvnMemoryPoolBuilderObject, 0x40);
+/* a memory pool (vk/vk_MemoryPool.h) */
+typedef struct nvn_pool nvn_pool;
 typedef struct NvnBufferObject {
     NVN_OBJECT_ALIGN(0x30) uint8_t reserved[0x30];
 } NvnBufferObject;

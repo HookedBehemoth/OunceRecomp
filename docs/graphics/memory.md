@@ -1,7 +1,8 @@
 # GPU memory
 
 This page says how the game's GPU memory is backed on a PC, and why that is safe. The classes, roles and rules are in
-`libs/include/vk/nvn_pool_role.h`; the code is `libs/src/vk/vk_memory.cpp`.
+`libs/include/vk/vk_PoolClass.h`; a pool is a `vk::MemoryPool`
+(`libs/include/vk/vk_MemoryPool.h`), and the Vulkan memory behind it is `libs/src/vk/vk_memory.cpp`.
 
 ## Decisions
 

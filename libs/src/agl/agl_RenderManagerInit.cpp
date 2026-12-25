@@ -275,7 +275,7 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
                                          &useMemory);
     useAddressInPool.FlushCpuCache(useMemory.GetSize());
     NvnBufferBuilderObject builder = {};
-    gfx.BufferBuilderFill(&builder, device.pNvnDevice, pUsePool != nullptr ? pUsePool->GetNvnMemoryPool() : nullptr,
+    gfx.BufferBuilderFill(&builder, device.pNvnDevice, pUsePool != nullptr ? pUsePool->GetNativePool() : nullptr,
                           static_cast<s64>(useOffset), useMemory.GetSize());
     gfx.BufferInitialize(&useBuffer, &builder);
     useAddress = gfx.BufferGetAddress(&useBuffer);

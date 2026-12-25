@@ -33,12 +33,12 @@ static_assert(sizeof(CameraAlphaResult) == 0x20);
 void InvalidateCurrentResults(const agl::ShaderStorageBlock& results) {
     constexpr u64 kCacheLine = 0x40;
     agl::detail::MemoryPool* pPool = results.GetMemoryPool();
-    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()),
+    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()),
                                             nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 offset = results.GetElementOffset(results.GetCurrentCopy(), 0);
     const u64 first = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(results.GetSize() + offset, kCacheLine);
-    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
 }
 
 /// An item's coverage from its result

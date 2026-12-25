@@ -639,13 +639,22 @@ crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
   build_by_default: false)
 blocking_library = shared_module('libs_test_blocking', 'tests/blocking_library.c', build_by_default: false)
 test('test_crash', crash_test, args: [blocking_library], timeout: 60, suite: 'libs')
-# (a source of the renderer's that needs neither Vulkan nor a game)
+# (sources of the renderer's that need neither Vulkan nor a game)
 test('test_address_map',
   executable('libs_test_address_map', ['tests/test_address_map.cpp', 'src/vk/vk_address_map.cpp'],
     cpp_args: host_cpp_args,
     link_args: cxx_link_args + ['-Wl,--gc-sections'],
     dependencies: host_dep,
     include_directories: [include_directories('tests', 'include'), renderer_api_inc],
+    implicit_include_directories: false,
+    build_by_default: false),
+  suite: 'libs')
+test('test_memory_pool',
+  executable('libs_test_memory_pool', ['tests/test_memory_pool.cpp', 'src/vk/vk_MemoryPool.cpp', 'src/vk/vk_UploadGuard.cpp', 'src/vk/vk_address_map.cpp'],
+    cpp_args: host_cpp_args,
+    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    dependencies: host_dep,
+    include_directories: [include_directories('tests', 'include', 'src/vk'), renderer_api_inc],
     implicit_include_directories: false,
     build_by_default: false),
   suite: 'libs')

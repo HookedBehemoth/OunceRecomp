@@ -49,7 +49,7 @@ struct DescriptorPool;
 struct PrimaryQueue {
     static constexpr u32 RingCount = 2;
 
-    NvnMemoryPoolObject* pCounterPool = nullptr;   // +0x030: the counter buffers' (the engine's primary commands lay in it too)
+    vk::MemoryPool* pCounterPool = nullptr;   // +0x030: the counter buffers' (the engine's primary commands lay in it too)
     u8 reserved038[8] = {};
     NvnCommandBufferObject* pImmediateCommands = nullptr;   // +0x040: the NVN command buffer of a holder that records no list
     u8 reserved048[0x60 - 0x48] = {};
@@ -59,7 +59,7 @@ struct PrimaryQueue {
     BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
     NvnBufferObject* pCounterBuffers[RingCount] = {};   // +0x088
     u8* pCounterData[RingCount] = {};       // +0x098
-    NvnMemoryPoolObject* pScratchPool = nullptr;   // +0x0a8
+    vk::MemoryPool* pScratchPool = nullptr;   // +0x0a8
     u32 scratchSize = 0;                    // +0x0b0
     u8 reserved0b4[4] = {};
     nn::gfx::Sync* pFences[RingCount] = {};   // +0x0b8: each frame's submission

@@ -56,7 +56,6 @@ void Fatal(const char* pMessage) {
 void CountVfx(VfxCount, s64, const char*) {}
 void DeviationRan(const char*) {}
 sead::Random* const s_pRandom = nullptr;
-void MakeMemoryPool(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*, const nn::gfx::PoolMaker&) {}
 
 }  // namespace engine
 

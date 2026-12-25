@@ -24,6 +24,7 @@
 #include "nn/gfx/gfx_Window.h"
 #include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_MemoryPool.h"
 
 namespace agl {
 
@@ -301,15 +302,10 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     for (u32 i = 0; i < builderCount; ++i) setUpBuilder(&builders[i], format);
 
     // one pool for every texture of the window (all of numTextures), in whole pages
-    pMemoryPool = static_cast<NvnMemoryPoolObject*>(engine::heap_alloc(sizeof(NvnMemoryPoolObject), pHeap, 8));
+    pMemoryPool = static_cast<vk::MemoryPool*>(engine::heap_alloc(sizeof(vk::MemoryPool), pHeap, 8));
     const u64 total = largest * numTextures;
     const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
-    NvnObjectStorage<NvnMemoryPoolBuilderObject, kBuilderSize> builder;
-    gfx.MemoryPoolBuilderSetDefaults(&builder.object);
-    gfx.MemoryPoolBuilderSetDevice(&builder.object, device.pNvnDevice);
-    gfx.MemoryPoolBuilderSetFlags(&builder.object, kPoolFlags);
-    gfx.MemoryPoolBuilderSetStorage(&builder.object, storage.pMemory, storage.size);
-    gfx.MemoryPoolInitialize(pMemoryPool, &builder.object, {nn::gfx::PoolRole::Images, "display_buffers_pool_init"});
+    pMemoryPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "display_buffers_pool_init"});
 
     u64 offset = 0;
     for (u32 i = 0; i < builderCount; ++i) {
@@ -391,7 +387,7 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
     nn::util::CopyMemory(&depthBuilder, &colorBuilder, sizeof depthBuilder);
     gfx.TextureBuilderSetFormat(&depthBuilder, nn::gfx::NvnFormat::Depth24Stencil8);
 
-    auto* pPool = static_cast<NvnMemoryPoolObject*>(engine::heap_alloc(sizeof(NvnMemoryPoolObject), pHeap, 8));
+    auto* pPool = static_cast<vk::MemoryPool*>(engine::heap_alloc(sizeof(vk::MemoryPool), pHeap, 8));
     auto* pColorTexture = static_cast<NvnTextureObject*>(engine::heap_alloc(sizeof(NvnTextureObject), pHeap, 8));
     auto* pDepthTexture = static_cast<NvnTextureObject*>(engine::heap_alloc(sizeof(NvnTextureObject), pHeap, 8));
     // (the colour texture's size rounded to the depth texture's alignment, a signed word widened)
@@ -403,12 +399,7 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
     const u64 colorBytes = colorSize();
     const u64 total = gfx.TextureBuilderGetStorageSize(&depthBuilder) + colorBytes;
     const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
-    NvnObjectStorage<NvnMemoryPoolBuilderObject, kBuilderSize> poolBuilder;
-    gfx.MemoryPoolBuilderSetDefaults(&poolBuilder.object);
-    gfx.MemoryPoolBuilderSetDevice(&poolBuilder.object, pNvnDevice);
-    gfx.MemoryPoolBuilderSetFlags(&poolBuilder.object, kPoolFlags);
-    gfx.MemoryPoolBuilderSetStorage(&poolBuilder.object, storage.pMemory, storage.size);
-    gfx.MemoryPoolInitialize(pPool, &poolBuilder.object, {nn::gfx::PoolRole::Images, "window_frame_buffer_create"});
+    pPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "window_frame_buffer_create"});
 
     auto registerTexture = [&](const NvnTextureObject* pTexture) {
         GraphicsDevice& device = GetGraphicsDevice();

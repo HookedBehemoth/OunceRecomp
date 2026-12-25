@@ -32,13 +32,10 @@ GUEST_CALL(std_cxx_atomic_notify_all) void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
-// The builder's memory pool made in the object, for the maker's role (nvn_pool_role.h)
-void MakeMemoryPool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder, const nn::gfx::PoolMaker& maker);
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 ParkFrames();   // the settings of the transient textures' places
 u32 ParkFill();   // in percent
 u64 TransientRangeSize(u64 poolSize);
-u64 VirtualPoolRange(const void* pNvnPool, u64* pSize);   // its GPU address, 0: not a virtual pool
 u32 TransientPool(u64 begin, u64 end);   // the renderer's (vk_list_api.h); 0: not made
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment);
 void TransientSlot(u64 address, u64 size);   // size 0: no slot any more

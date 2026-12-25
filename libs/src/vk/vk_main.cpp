@@ -255,7 +255,7 @@ bool create_device() {
 }
 
 // ---- the object layer: registrations accepted and counted (nothing reads them) ----
-enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_POOL, R_POOL_NATIVE, R_WRITE_TEXELS,
+enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_WRITE_TEXELS,
        R_READ_TEXELS, R_COUNT };
 std::atomic<int64_t> regs[R_COUNT];
 void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
@@ -324,18 +324,7 @@ void write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNco
     count(R_WRITE_TEXELS);
     image_write_texels(t, level, layer0, r, src, row, img);
 }
-void invalidate(uint64_t gpu, uint64_t size) { memory_invalidate(gpu, size); }
 void wait_writebacks_reading(const void*, uint64_t) {}
-void pool_created(uint64_t, uint64_t) { count(R_POOL); }
-void* pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls) {
-    count(R_POOL_NATIVE);
-    return memory_pool_create(gpu, storage, size, flags, role, by, cls);
-}
-void pool_upload(uint64_t gpu, uint64_t size) { memory_upload(gpu, size); }
-void pool_destroy(uint64_t gpu, uint64_t size) {
-    count(R_POOL_NATIVE);
-    memory_pool_destroy(gpu, size);
-}
 
 }  // namespace
 
@@ -344,10 +333,10 @@ void regs_stats(char* out, size_t cap) {
     int64_t programs, released, freed;
     program_counts(&programs, &released, &freed);
     std::snprintf(out, cap, "registrations: %lld textures, %lld samplers, %lld textures made, %lld finalized, %lld programs made, "
-                  "%lld released (%lld freed), %lld pools (%lld native calls), %lld texel writes, %lld texel reads (answered with nothing)",
+                  "%lld released (%lld freed), %lld texel writes, %lld texel reads (answered with nothing)",
                   (long long)regs[R_TEX].load(), (long long)regs[R_SAMP].load(), (long long)regs[R_TEX_MADE].load(),
                   (long long)regs[R_TEX_GONE].load(), (long long)programs, (long long)released, (long long)freed,
-                  (long long)regs[R_POOL].load(), (long long)regs[R_POOL_NATIVE].load(), (long long)regs[R_WRITE_TEXELS].load(),
+                  (long long)regs[R_WRITE_TEXELS].load(),
                   (long long)regs[R_READ_TEXELS].load());
 }
 
@@ -401,13 +390,6 @@ void rx_nvn_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, cons
                          size_t row, size_t img) {
     hsd::write_texels(t, level, layer0, r, src, row, img);
 }
-void rx_nvn_invalidate(uint64_t gpu, uint64_t size) { hsd::invalidate(gpu, size); }
-void rx_nvn_pool_created(uint64_t gpu, uint64_t size) { hsd::pool_created(gpu, size); }
-void* rx_nvn_pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls) {
-    return hsd::pool_create(gpu, storage, size, flags, role, by, cls);
-}
-void rx_nvn_pool_upload(uint64_t gpu, uint64_t size) { hsd::pool_upload(gpu, size); }
-void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size) { hsd::pool_destroy(gpu, size); }
 }
 
 void vk::RegisterTexture(s32 id, const nvn_tex* pTexture, const nvn_view* pView) { hsd::register_texture(id, pTexture, pView); }
