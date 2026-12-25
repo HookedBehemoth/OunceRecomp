@@ -322,9 +322,14 @@ static void load(void) {
 }
 
 /* whether a game command of the scenario starts with the text, before its turn (OoT's freeze early holds the clocks
-   from the run's start): 0 until the file is read, at the first controller read */
+   from the run's start, its first frame among them, which starts before the first controller read: the file is read here
+   then) */
 int hos_scenario_has(const char *text) {
-    if (!os_atomic_load(&loaded)) return 0;
+    if (!os_atomic_load(&loaded)) {
+        os_mutex_lock(&lock);
+        if (nsteps < 0) load();
+        os_mutex_unlock(&lock);
+    }
     for (int i = 0; i < nsteps; i++)
         if (steps[i].op == OP_GAME && !strncmp(steps[i].text, text, strlen(text))) return 1;
     return 0;
