@@ -517,6 +517,38 @@ void TestGameThreadEnd() {
     FreeTlsSlot(s_Slot);
 }
 
+/// A thousand threads that call the guest and have a TLS destructor, one after another: none leaves memory behind
+void TestThreadsLeaveNothing() {
+    using namespace nn::os;
+    static TlsSlot s_Slot;
+    static int s_Destroyed;
+    static bool s_IsOnStack;
+    s_Destroyed = 0, s_IsOnStack = true;
+    const Code destructor = [](Context* pContext) {
+        const Thread& self = *Thread::Current();
+        s_IsOnStack &= pContext->x[31] == self.GetStackBase() + self.GetStackSize();
+        ++s_Destroyed;
+    };
+    NN_TEST_CHECK(AllocateTlsSlot(&s_Slot, reinterpret_cast<void (*)(u64)>(reinterpret_cast<uint64_t>(destructor))) == 0);
+    const Code entry = [](Context*) {
+        CallArguments arguments{};
+        CallResults results;
+        Call("echo", reinterpret_cast<uint64_t>(&Echo), arguments, nullptr, 0, &results);
+        SetTlsValue(s_Slot, 1);
+    };
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    void* pStack = reinterpret_cast<void*>(memory.AllocateSystem(kStackSize, 0x1000));
+    const uint64_t before = memory.GetFigures().handedOut;
+    for (int i = 0; i < 1000; ++i) {
+        CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 44);
+        StartThread(pType);
+        DestroyThread(pType);
+    }
+    NN_TEST_CHECK(s_Destroyed == 1000 && s_IsOnStack && memory.GetFigures().handedOut == before);
+    FreeTlsSlot(s_Slot);
+}
+
 /// Two threads of one name, the second made when the first is gone and its memory free again: each has windows of its own
 void TestRegionsOfRemadeThreads() {
     static uint64_t s_Regions[2][2];
@@ -760,6 +792,7 @@ int main() {
     TestThreadsThatNameThemselves();
     TestThreadEnd();
     TestGameThreadEnd();
+    TestThreadsLeaveNothing();
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
     TestCalls();

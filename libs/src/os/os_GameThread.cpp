@@ -25,7 +25,9 @@ void EndThread(guest::Thread& thread) {
         guest::CallArguments arguments{};
         arguments.x[0] = value, arguments.xs = 1;
         guest::CallResults results;
-        guest::Call("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, nullptr, 0, &results);
+        const guest::Thread& self = *guest::Thread::Current();
+        const u64 stackTop = (self.GetStackBase() + self.GetStackSize()) & ~u64{15};
+        guest::CallOnStack("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, stackTop, &results);
     });
     thread.SetEnded();
     detail::NotifyHolders(reinterpret_cast<u64>(thread.GetType()), MultiWaitHolderType::Kind::Thread);
