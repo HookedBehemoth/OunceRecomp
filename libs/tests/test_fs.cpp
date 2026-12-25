@@ -138,7 +138,7 @@ void TestMods() {
     DirectoryHandle folder;
     DirectoryEntry entry;
     s64 count = 0;
-    NN_TEST_CHECK(OpenDirectory(&folder, "rom:/Modded", 3) == 0 && ReadDirectory(&count, &entry, folder, 1) == 0 && count == 1);
+    NN_TEST_CHECK(OpenDirectory(&folder, "rom:/Modded", 3) == 0 && ReadDirectory(&count, &entry, folder, 1) == 0 && count == 1 && entry.fileSize == 3);   // (the mod's file)
     CloseDirectory(folder);
     NN_TEST_CHECK(List("rom:/UI", 3, 1) == (Names{"a.bin", "mod.bin"}) && List("rom:/OnlyMods", 3, 8) == Names{"m.bin"});
     DirectoryEntryType type;
@@ -219,6 +219,7 @@ int hos_mods_dir_extras(const char* pPath, const char*, void (*add)(void*, const
     const char* pName = std::strcmp(pPath, "UI") == 0 ? "mod.bin" : std::strcmp(pPath, "OnlyMods") == 0 ? "m.bin" : nullptr;
     if (!pName) return 0;
     add(pArgument, pName, 0, 3);
+    if (std::strcmp(pPath, "UI") == 0) add(pArgument, "A.BIN", 0, 5);   // (a folder of a mod's in other letters)
     return 1;
 }
 int hos_scene_watched() { return 0; }

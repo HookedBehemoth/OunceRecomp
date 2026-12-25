@@ -38,7 +38,9 @@ struct Listing {
     bool AddMods(const char* pPath, const char* pFolder) {
         const auto add = [](void* pSelf, const char* pName, int isFolder, uint64_t size) {
             Listing& self = *static_cast<Listing*>(pSelf);
-            self.Add(pName, isFolder != 0, size);
+            // (the game's own in other letters is the same one)
+            const auto isSame = [&](const DirectoryEntry& entry) { return strcasecmp(entry.name, pName) == 0; };
+            if (std::ranges::none_of(self.entries, isSame)) self.Add(pName, isFolder != 0, size);
         };
         return hos_mods_dir_extras(pPath, pFolder, add, this) != 0;
     }
@@ -47,6 +49,10 @@ struct Listing {
         host::Result<host::Folder> folder = host::Folder::Open(resolved.path.text);
         for (host::FolderEntry entry; folder && folder->Next(&entry);) {
             const bool isFolder = entry.kind.type == host::PathKind::Type::Folder;
+            HostPath name, mod;
+            if (!isFolder && name.Set(path.GetRest(), entry.name) && hos_mods_romfs(name.text + std::strspn(name.text, "/"), mod.text, sizeof(mod.text)) != 0) {
+                if (host::Result<host::File> file = host::File::Open(mod.text, host::OpenMode::Read)) entry.size = static_cast<u64>(std::max<int64_t>(file->GetSize(), 0));
+            }
             Add(entry.name, isFolder, entry.size);
         }
         return AddMods(path.GetRest(), resolved.path.text) || folder;
