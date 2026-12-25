@@ -131,6 +131,8 @@ private:
     u64 TakeNumber(host::File& moves);
 
     host::Error OpenLocked();
+    bool IsStagingLost() const;
+    host::Error Begin();
     host::Error FinishMarked();
     host::Error CommitLocked();
     host::Error FlushStaged();

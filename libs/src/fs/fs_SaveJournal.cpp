@@ -540,6 +540,7 @@ void SaveJournal::NoteWrite(std::string_view path, u64 offset, u64 size, Error e
     const host::ScopedLock lock(m_Mutex);
     Touch();
     const auto hole = m_Holes.find(path);
+    if (error == Error::None && !m_Changes.contains(path)) error = Error::Failed, size = 0;   // (its staged file is gone, and the write with it)
     if (error != Error::None) {
         if (hole == m_Holes.end()) m_Holes.insert({std::string(path), {error, offset, offset + size}});
         else hole->second = {error, std::min(hole->second.start, offset), std::max(hole->second.end, offset + size)};
@@ -564,11 +565,44 @@ void SaveJournal::AddOpenFiles(int count) {
 }
 
 /// The place for a new file, and the folders above it, which the game sees too
+/// The staging's troubles are no answers to the game: "not there" would be the save's
+static Error ToRefusal(Error error) { return error == Error::NotFound || error == Error::Exists || error == Error::NotEmpty ? Error::Failed : error; }
+
+/// Whether something removed what is staged, while the game runs
+bool SaveJournal::IsStagingLost() const {
+    if (m_Slot.empty()) return false;
+    const auto isGone = [](const std::string& path) {
+        Error error;
+        return !host::GetPathKind(path.c_str(), &error) && error == Error::NotFound;
+    };
+    if (isGone(m_Slot + "/lock")) return true;
+    return !m_IsMarked && std::ranges::any_of(m_Changes, [&](const auto& change) { return change.second.kind == Kind::File && isGone(GetStaged(change.first)); });
+}
+
+/// Before each change: the rest of a commit that failed half way, and a staging folder that is there
+Error SaveJournal::Begin() {
+    constexpr s64 kShownNs = 30000000000;
+    if (IsStagingLost()) {
+        host::Log("fs: %s was removed while the game runs: what was not saved yet, %d changes, is lost", m_Slot.c_str(), static_cast<int>(m_Changes.size()));
+        const bool hasLost = !m_Changes.empty();
+        if (hasLost && m_IsPlayers) host::SetNotice(("Something removed " + m_Staging + ": the game's last save is lost. Please save again.").c_str(), kShownNs);
+        m_Slot.clear();
+        m_Lock = {};
+        m_Changes.clear();
+        m_Holes.clear();
+        m_Marker = {};
+        m_IsMarked = false;
+        m_ChangedNs.store(0, std::memory_order_release);
+        if (hasLost) return Error::Failed;   // (the game tries again, from its file's start)
+    }
+    return ToRefusal(FinishMarked());
+}
+
 Error SaveJournal::Stage(std::string_view path) {
-    if (const Error error = OpenLocked(); error != Error::None) return error;
+    if (const Error error = OpenLocked(); error != Error::None) return ToRefusal(error);
     const std::string parent = GetParent(path);
-    if (const Error error = MakeIfMissing(m_Slot + "/files"); error != Error::None) return error;
-    if (const Error error = MakeFolders(m_Slot + "/files", parent); error != Error::None) return error;
+    if (const Error error = MakeIfMissing(m_Slot + "/files"); error != Error::None) return ToRefusal(error);
+    if (const Error error = MakeFolders(m_Slot + "/files", parent); error != Error::None) return ToRefusal(error);
     for (std::string above = parent; !above.empty(); above = GetParent(above)) {
         std::string place;
         Error error;
@@ -582,7 +616,7 @@ Error SaveJournal::Stage(std::string_view path) {
 
 Error SaveJournal::CreateFile(std::string_view path, u64 size) {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error unfinished = FinishMarked(); unfinished != Error::None) return unfinished;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
     std::string place;
     Error error;
     if (FindLocked(path, &place, &error) != Type::None) return Error::Exists;
@@ -591,53 +625,56 @@ Error SaveJournal::CreateFile(std::string_view path, u64 size) {
     const std::string staged = GetStaged(path);
     {
         host::Result<host::File> file = host::File::Open(staged.c_str(), OpenMode::Write | OpenMode::Create | OpenMode::Truncate);
-        if (!file) return file.GetError();
+        if (!file) return ToRefusal(file.GetError());
         error = file->Resize(size);
     }
     if (error == Error::None) Mark(path, Kind::File);
     else host::RemoveFile(staged.c_str());
-    return error;
+    return ToRefusal(error);
 }
 
 host::Result<host::File> SaveJournal::ChangeFile(std::string_view path, u64 keptSize) {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error unfinished = FinishMarked(); unfinished != Error::None) return unfinished;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
     std::string place;
     Error error;
     const Type type = FindLocked(path, &place, &error);
     if (type != Type::File) return type == Type::None ? error : Error::Access;
-    const std::string staged = GetStaged(path);
     if (!m_Changes.contains(path)) {
         if ((error = Stage(path)) != Error::None) return error;
+        const std::string staged = GetStaged(path);
         std::string content;
         if (keptSize != 0) error = ReadAll(place, &content);
         if (error == Error::None) error = WriteAll(staged, std::string_view(content).substr(0, keptSize));
         if (error != Error::None) {
             host::RemoveFile(staged.c_str());
+            error = ToRefusal(error);
             m_Holes.insert_or_assign(std::string(path), Hole{error, 0, 0});   // (any write that succeeds closes it)
             return error;
         }
         Mark(path, Kind::File);
     }
-    return host::File::Open(staged.c_str(), OpenMode::Read | OpenMode::Write);
+    host::Result<host::File> file = host::File::Open(GetStaged(path).c_str(), OpenMode::Read | OpenMode::Write);
+    if (!file) return ToRefusal(file.GetError());
+    return file;
 }
 
 Error SaveJournal::DeleteFile(std::string_view path) {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error unfinished = FinishMarked(); unfinished != Error::None) return unfinished;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
     std::string place;
     Error error;
     const Type type = FindLocked(path, &place, &error);
     if (type != Type::File) return type == Type::None ? error : Error::Access;
     if ((error = Stage(path)) != Error::None) return error;
-    if (error = IgnoreMissing(host::RemoveFile(GetStaged(path).c_str())); error != Error::None) return error;
+    if (error = IgnoreMissing(host::RemoveFile(GetStaged(path).c_str())); error != Error::None) return ToRefusal(error);
     Mark(path, Kind::Removed);
     return Error::None;
 }
 
 Error SaveJournal::RenameFile(std::string_view path, std::string_view newPath) {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error unfinished = FinishMarked(); unfinished != Error::None) return unfinished;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
     std::string place, other;
     Error error;
     const Type type = FindLocked(path, &place, &error);
@@ -654,7 +691,7 @@ Error SaveJournal::RenameFile(std::string_view path, std::string_view newPath) {
         if (error == Error::None) error = WriteAll(staged, content);
         if (error != Error::None) host::RemoveFile(staged.c_str());
     }
-    if (error != Error::None) return error;
+    if (error != Error::None) return ToRefusal(error);
     const auto hole = m_Holes.find(path);
     const Hole moved = hole != m_Holes.end() ? hole->second : Hole{};
     Mark(newPath, Kind::File);
@@ -665,7 +702,7 @@ Error SaveJournal::RenameFile(std::string_view path, std::string_view newPath) {
 
 Error SaveJournal::MakeFolder(std::string_view path) {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error unfinished = FinishMarked(); unfinished != Error::None) return unfinished;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
     std::string place;
     Error error;
     if (FindLocked(path, &place, &error) != Type::None) return Error::Exists;
@@ -677,13 +714,13 @@ Error SaveJournal::MakeFolder(std::string_view path) {
 
 Error SaveJournal::DeleteFolder(std::string_view path) {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error unfinished = FinishMarked(); unfinished != Error::None) return unfinished;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
     std::string place;
     Error error;
     const Type type = path.empty() ? Type::File : FindLocked(path, &place, &error);   // (not the mount's own)
     if (type != Type::Folder) return type == Type::None ? error : Error::Access;
     if ((error = Stage(path)) != Error::None) return error;
-    if ((error = DeleteAny(GetStaged(path))) != Error::None) return error;
+    if ((error = DeleteAny(GetStaged(path))) != Error::None) return ToRefusal(error);
     std::erase_if(m_Changes, [&](const auto& change) { return IsBelow(change.first, path); });
     std::erase_if(m_Holes, [&](const auto& hole) { return IsBelow(hole.first, path); });
     Mark(path, Kind::Removed);
@@ -783,10 +820,11 @@ Error SaveJournal::FinishMarked() {
 Error SaveJournal::Commit(bool* pHasOpenFiles) {
     const host::ScopedLock lock(m_Mutex);
     *pHasOpenFiles = m_OpenCount.load(std::memory_order_acquire) != 0;
-    return *pHasOpenFiles ? Error::None : CommitLocked();
+    if (*pHasOpenFiles) return Error::None;
+    if (const Error refused = Begin(); refused != Error::None) return refused;
+    return ToRefusal(CommitLocked());
 }
 Error SaveJournal::CommitLocked() {
-    if (m_IsMarked) return FinishMarked();
     if (!m_Holes.empty()) return m_Holes.begin()->second.error;
     if (m_Changes.empty()) return Error::None;
     if (const Error error = FlushStaged(); error != Error::None) return error;

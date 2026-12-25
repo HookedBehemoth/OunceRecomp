@@ -682,6 +682,49 @@ void TestLostLinks() {
     NN_TEST_CHECK(Load() == kNew);
 }
 
+/// Something removes the staging folder while the game runs: the player is told, and the next save works
+void TestStagingRemoved() {
+    const std::string staging = g_Save + ".staging";
+    const auto told = [](const char* pWhat) {
+        char text[1200];
+        return host::GetNotice(text, sizeof(text)) && std::strstr(text, pWhat);
+    };
+    // Between two saves, before a commit, while a file is open, and only a file of it
+    for (int when = 0; when < 4; ++when) {
+        Reset(kOld);
+        const ChildEnd end = RunInChild([&] {
+            Mount();
+            if (Write("save:/caption.sav", "first") != 0 || Commit("save") != 0) _exit(1);
+            if (when == 0) stdfs::remove_all(staging);
+            FileHandle file;
+            if (OpenFile(&file, "save:/progress.sav", OpenMode_Write) != 0 || SetFileSize(file, 0) != 0) _exit(2);
+            if (when == 2) stdfs::remove_all(staging);
+            if (WriteFile(file, 0, "second", 6, {0}) != 0) _exit(3);
+            CloseFile(file);
+            if (when == 1) stdfs::remove_all(staging);
+            if (when == 3) stdfs::remove(staging + "/1/files/progress.sav");
+            if ((Commit("save") == 0) != (when == 0) || told("the game's last save is lost") != (when != 0)) _exit(4);
+            _exit(Write("save:/progress.sav", "third") == 0 && Commit("save") == 0 && Read("save:/progress.sav") == "third" ? 0 : 5);
+        });
+        NN_TEST_CHECK(end.HasExited(0) && Get(g_Save + "/progress.sav") == "third" && Get(g_Save + "/caption.sav") == "first");
+    }
+    // It cannot be made again: refused with a pause and a line, and never "not there"
+    if (geteuid() == 0) return;
+    Reset(kOld);
+    const ChildEnd end = RunInChild([&] {
+        Mount();
+        stdfs::remove_all(staging);
+        const stdfs::path above = stdfs::path(g_Save).parent_path();
+        stdfs::permissions(above, stdfs::perms::owner_read | stdfs::perms::owner_exec);
+        const Clock::time_point start = Clock::now();
+        const bool isRefused = Write("save:/progress.sav", "x") != 0 && CreateFile("save:/new", 1) != 0 && Clock::now() - start >= std::chrono::seconds(2) && told("Saving failed: not allowed");
+        stdfs::permissions(above, stdfs::perms::owner_all);
+        _exit(isRefused && Write("save:/progress.sav", "third") == 0 && Commit("save") == 0 ? 0 : 1);
+    });
+    stdfs::permissions(stdfs::path(g_Save).parent_path(), stdfs::perms::owner_all);
+    NN_TEST_CHECK(end.HasExited(0) && Get(g_Save + "/progress.sav") == "third");
+}
+
 /// The folders that a save needs: the end of the program says which one is missing
 void TestFolders() {
     if (geteuid() == 0) return;
@@ -861,6 +904,7 @@ int main() {
     TestOtherDisk();
     TestUnreadable();
     TestLostLinks();
+    TestStagingRemoved();
     TestFolders();
     TestNoLocks();
     TestTwoMarkers();
