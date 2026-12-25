@@ -62,12 +62,12 @@ static_assert(sizeof(LightProbeFreePlaces) == 0x38);
 
 /// A cell of a level (meaning of the words U)
 struct LightProbeCell {
-    u32 unk00 = 0;
+    u32 reserved00 = 0;
     u32 unk04 = 1;
     u32 unk08[2] = {0, 0};
     s32 unk10[2] = {-1, -1};
     u32 unk18[2] = {0, 0};
-    u8 unk20 = 0;
+    u8 reserved20 = 0;
 };
 static_assert(sizeof(LightProbeCell) == 0x24);
 
@@ -106,7 +106,7 @@ struct LightProbeNodeData {
 static_assert(sizeof(LightProbeNodeData) == 0x20);
 
 struct LightProbeData {
-    u8 unk00[0x80];
+    u8 reserved00[0x80];
 };
 
 /// A node as a cell's file holds it
@@ -121,7 +121,7 @@ static_assert(sizeof(LightProbeFileNode) == 0x30);
 /// A cell's file (bkprb) as it is parsed
 struct LightProbeFile {
     u8 reserved00[0x1c];
-    u32 unk1c;                          // +0x1c
+    u32 reserved1c;                     // +0x1c
     s32 nodeCount;                      // +0x20
     u8 reserved24[4];
     const LightProbeFileNode* pNodes;   // +0x28
@@ -137,23 +137,23 @@ struct LightProbeRequest {
     s32 level;        // +0x04
     s32 firstProbe;   // +0x08
     s32 firstNode;    // +0x0c
-    u64 unk10;
+    u64 reserved10;
 };
 static_assert(sizeof(LightProbeRequest) == 0x18);
 
 /// The header the shaders read, from the probes' file
 struct LightProbeHeader {
-    u8 unk00[0x20];
+    u8 reserved00[0x20];
     s32 cellCounts[3];                // +0x20
-    u8 unk2c[0x14];
+    u8 reserved2c[0x14];
 };
 static_assert(sizeof(LightProbeHeader) == 0x40);
 
 /// The probes' file (meta.bkprmb) as it is parsed
 struct LightProbeMeta {
-    u8 unk000[4];
+    u8 reserved000[4];
     s32 levelCount;                   // +0x004
-    u8 unk008[0x150 - 8];
+    u8 reserved008[0x150 - 8];
     LightProbeHeader header;          // +0x150
 };
 static_assert(NN_OFFSETOF(LightProbeMeta, header) == 0x150);

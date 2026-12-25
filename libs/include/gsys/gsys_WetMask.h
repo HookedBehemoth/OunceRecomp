@@ -22,14 +22,14 @@ struct WetMask {
     struct Volume {
         static constexpr u32 Kind_None = 2;
 
-        u8 unk00[0xc] = {};
+        u8 reserved00[0xc] = {};
         u32 kind = 0;                               // +0x0c: an option of the program
-        u8 unk10[4] = {};
+        u8 reserved10[4] = {};
         f32 size[3] = {};                           // +0x14
         f32 strength = 0.0f;                        // +0x20
         nn::util::MatrixRowMajor4x3f transform{};   // +0x24
         f32 fadeSize[3] = {};                       // +0x54
-        u8 unk60[4] = {};
+        u8 reserved60[4] = {};
         f32 scale = 0.0f;                           // +0x64
         f32 unk68 = 0.0f;
         f32 unk6c = 0.0f;                           // below 0: another option
@@ -39,11 +39,11 @@ struct WetMask {
 
     /// What a view's pass leaves, and the volumes in the view
     struct View {
-        u8 unk000[0x208] = {};
+        u8 reserved000[0x208] = {};
         agl::TextureSamplerData sampler;    // +0x208: shows the mask
         void* pTexture = nullptr;           // +0x300: a dynamic texture
         s32 volumeCount = 0;                // +0x308
-        u32 unk30c = 0;
+        u32 reserved30c = 0;
         Volume* const* ppVolumes = nullptr;   // +0x310
     };
     static_assert(NN_OFFSETOF(View, sampler) == 0x208);
@@ -55,17 +55,17 @@ struct WetMask {
         RmViewRecord* pView = nullptr;                 // +0x08
         agl::TextureSamplerData* pTexture = nullptr;   // +0x10: what the second draw reads
         u8 hasSecondDraw = 0;                          // +0x18
-        u8 unk19[7] = {};
+        u8 reserved19[7] = {};
     };
     static_assert(NN_OFFSETOF(Input, hasSecondDraw) == 0x18);
 
     void Draw(agl::DrawHolder& holder, u32 viewSlot, const Input& input);
 
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     u32 viewCount = 0;                                    // +0x08
-    u32 unk0c = 0;
+    u32 reserved0c = 0;
     View* pViews = nullptr;                               // +0x10
-    u8 unk18[8] = {};
+    u8 reserved18[8] = {};
     const agl::ShaderProgram* pVolumeProgram = nullptr;   // +0x20
     const agl::ShaderProgram* pSecondProgram = nullptr;   // +0x28
     WetMaskFlag flags = WetMaskFlag::None;                // +0x30

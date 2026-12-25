@@ -201,7 +201,7 @@ void EffectStep::DrawReducedLayers() {
     CallJobs(kPass_ReducedA);
     CallJobs(kPass_ReducedB);
     EndReducedTarget(config, holder, view.viewSlot);
-    if (entry.depthBuffer.pReducedLevelPool != nullptr) {
+    if (entry.depthBuffer.pReducedLinearDepth != nullptr) {
         DrawReducedDepth(config, holder, view.viewSlot, DepthSizeFlag::LinearHalf, false, false, false);
     }
     const u32 depthA = options.waterDrawBackReducedLinearDepth;
@@ -237,8 +237,8 @@ void EffectStep::DrawShadowMaskTemp() {
     const bool isReduced = NN_UTIL_HAS_ANY(flags, ShadowMaskFlag::Reduced);
     const bool hasReducedTextureB = isReduced && !NN_UTIL_HAS_ANY(flags, ShadowMaskFlag::WholeTextureB);
     auto& target = *static_cast<agl::RenderBuffer*>(GetViewTarget());
-    shadow.pShadowMask->Draw(holder, view.viewSlot, target, isReduced ? depth.reducedTextureC : depth.textureC,
-                             hasReducedTextureB ? depth.reducedTextureB[0] : depth.textureB[0]);
+    shadow.pShadowMask->Draw(holder, view.viewSlot, target, isReduced ? depth.reducedDepthTarget : depth.depthTarget,
+                             hasReducedTextureB ? depth.reducedLinearDepth[0] : depth.linearDepth[0]);
 }
 
 void EffectStep::FreeLightTexture() {
@@ -295,7 +295,7 @@ void EffectStep::DrawDepthOfField() {
     agl::RenderTarget* pDepth = view.pViewport->GetRenderTargetDepth();
     if (!hasTexture && pDepth == nullptr) return;
     const agl::TextureData& depth =
-        hasTexture ? static_cast<const agl::TextureData&>(entry.depthBuffer.textureB[0]) : agl::record::GetShown(*pDepth);
+        hasTexture ? static_cast<const agl::TextureData&>(entry.depthBuffer.linearDepth[0]) : agl::record::GetShown(*pDepth);
     reinterpret_cast<DofStage&>(*helper.pDof)
         .Draw(holder, view.viewSlot, *view.pViewport, depth, hasTexture, (camera.flags & 1) != 0, (camera.flags & 2) != 0, camera.nearZ,
               camera.farZ);
@@ -350,11 +350,11 @@ void EffectStep::DrawVfxMethod(u32 method) {
 void* EffectStep::GetBloomDepth() {
     RenderPassConfigEntry& entry = pipeline.pPassConfig->GetEntry(static_cast<u32>(viewIndex));
     agl::DepthBufferEx& depth = entry.depthBuffer;
-    if (!NN_UTIL_HAS_ANY(pipeline.depthFlags, PipelineDepthFlag::BloomDepth)) return &depth.linearDepth;
-    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearHalf)) return &depth.reducedTextureB[0];
-    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearFull)) return &depth.textureB[0];
-    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf)) return &depth.reducedLinearDepth;
-    return &depth.linearDepth;
+    if (!NN_UTIL_HAS_ANY(pipeline.depthFlags, PipelineDepthFlag::BloomDepth)) return &depth.rawDepth;
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearHalf)) return &depth.reducedLinearDepth[0];
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::LinearFull)) return &depth.linearDepth[0];
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf)) return &depth.reducedRawDepth;
+    return &depth.rawDepth;
 }
 
 /// Whether the translucent models' depth was drawn
@@ -482,10 +482,10 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     SmaaInput input;
     input.pView = &view;
     input.pColor = &entry.blurTextureA;
-    input.pLinearDepth = &entry.depthBuffer.linearDepth;
+    input.pLinearDepth = &entry.depthBuffer.rawDepth;
     const bool hasReducedDepth = NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf);
-    input.pReducedDepth = hasReducedDepth ? &entry.depthBuffer.reducedLinearDepth : nullptr;
-    input.pTextureB = &entry.depthBuffer.textureB[0];
+    input.pReducedDepth = hasReducedDepth ? &entry.depthBuffer.reducedRawDepth : nullptr;
+    input.pTextureB = &entry.depthBuffer.linearDepth[0];
     input.pBuffer = pBuffer;
     input.pViewport = pViewport;
     if (NN_UTIL_HAS_ANY(settings.flags, SmaaSettingsFlag::History)) input.pHistory = record.pHistory;

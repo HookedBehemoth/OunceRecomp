@@ -94,7 +94,7 @@ static_assert(sizeof(BakeRecordSlot) == 0x78);
 
 struct BakeRecordConfig {
     sead::Heap* pHeap = nullptr;   // +0x00
-    u64 unk08 = 0;
+    u64 reserved08 = 0;
     s32 slotCount = 0;             // +0x10
     s32 recordsPerSlot = 0;        // +0x14: of one data element
     u32 elementCount = 0;          // +0x18: at most 2

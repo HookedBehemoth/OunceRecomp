@@ -26,7 +26,6 @@ namespace {
 using agl::record::ShownTexture;
 using engine::TexturePlace;
 
-constexpr u32 kTextureOption = 2;      // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kTextureOptionOld = 1;   // (DynamicTextureDesc::unk28, meaning unknown)
 constexpr u8 kNearest = 0;
 constexpr u8 kLinear = 1;
@@ -270,7 +269,7 @@ void ScreenSpaceOcclusion::Recorder::AllocateTextures() {
     SetSize(view.buffer, width, height);
     agl::DynamicTextureDesc desc = MakeDesc("ao_buffer", agl::TextureFormat::R8_Unorm, arg.width, arg.height);
     desc.mipLevels = static_cast<u32>(GetLevelCount());
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     Allocate(view.pTexture, desc, TexturePlace::SsOcclusion);
     if (view.pSearched != nullptr) return;
     agl::DynamicTextureDesc searched =
@@ -291,7 +290,7 @@ void ScreenSpaceOcclusion::Recorder::MakeOwnDepthLevels() {
     const ShownTexture& depth = *arg.pDepth;
     agl::DynamicTextureDesc desc = MakeDesc("ssao_reduced_depth", depth.format, GetShownWidth(depth), GetShownHeight(depth));
     desc.mipLevels = static_cast<u32>(occlusion.scalableNumMipDepth.ref());
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     Allocate(view.pReducedDepth, desc, TexturePlace::SsOcclusionDepth);
     view.reducedSampler.Show(GetTexture(view.pReducedDepth));
     SetFilter(view.reducedSampler, kLinear, kMip_Linear);
@@ -482,7 +481,7 @@ void ScreenSpaceOcclusion::Recorder::BlurBell() {
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&values, sizeof values);
 
     agl::DynamicTextureDesc desc = MakeDesc("bilateral(tmp)", agl::TextureFormat::R16_G16_Float, arg.width, arg.height);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     void* pTemporary = &agl::record::AllocateTexture(holder, desc, TexturePlace::SsOcclusionBell);
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoBilateral);
     BlurBellOnce(*variations.pDefault, block, view.pSearched, pTemporary);
@@ -656,15 +655,15 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     if (!NN_UTIL_HAS_ANY(entry.flags8, isFull ? DepthSizeFlag::LinearFull : DepthSizeFlag::RawHalf)) return;
 
     agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
-    const agl::TextureData& depth = isFull ? depthBuffer.textureB[0] : depthBuffer.reducedTextureB[0];
+    const agl::TextureData& depth = isFull ? depthBuffer.linearDepth[0] : depthBuffer.reducedLinearDepth[0];
     ScreenSpaceOcclusion& occlusion = *shadow.pSsOcclusion;
     const agl::ViewCamera& camera = *view.pCameras;
     ScreenSpaceOcclusionRecord& record = occlusion.GetView(view.viewSlot);
-    record.pDepthTarget = &(isFull ? depthBuffer.textureC : depthBuffer.reducedTextureC);
+    record.pDepthTarget = &(isFull ? depthBuffer.depthTarget : depthBuffer.reducedDepthTarget);
     record.isDepthReversed = NN_UTIL_HAS_ANY(camera.flags, agl::ViewCameraFlag::ProjectionSign) ? 1 : 0;
     record.pGivenBuffer = nullptr;
     const bool hasGuide = NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::BlurAdjust);
-    record.pGuide = hasGuide ? &depthBuffer.unk1f68 : nullptr;
+    record.pGuide = hasGuide ? &depthBuffer.blurAdjust : nullptr;
     if (occlusion.isEnable.ref() == 0) return;
 
     ScreenSpaceOcclusion::DrawArg arg;

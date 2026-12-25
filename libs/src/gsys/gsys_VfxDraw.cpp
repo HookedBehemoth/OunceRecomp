@@ -179,7 +179,7 @@ void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& vi
     nn::vfx::CameraBlock cb;
     CopyCameraToVfxBlock(view.pCameras[0], cb);
     ComputeEyeFused(cb.view, cb.eye);
-    const agl::TextureData& depth = config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
+    const agl::TextureData& depth = config.GetEntry(view.viewSlot).depthBuffer.rawDepth;
     cb.width = static_cast<f32>(depth.GetWidth());
     cb.height = static_cast<f32>(depth.GetHeight());
     cb.method = VfxDrawMethod_None;

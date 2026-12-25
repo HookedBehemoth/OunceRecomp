@@ -26,13 +26,13 @@ f32* GetSlotFloat(ParticleAttributeSource source, ParticleLifeSlot* pLife, Parti
     switch (source) {
     case ParticleAttributeSource_LifeSlot:
         return &pLife->birthTime;
-    case ParticleAttributeSource_CpuSlot18:
+    case ParticleAttributeSource_Random0:
         return &pCpu->random0;
-    case ParticleAttributeSource_CpuSlot1c:
+    case ParticleAttributeSource_Random1:
         return &pCpu->random1;
-    case ParticleAttributeSource_CpuSlot20:
+    case ParticleAttributeSource_Random2:
         return &pCpu->random2;
-    case ParticleAttributeSource_CpuSlot24:
+    case ParticleAttributeSource_Random3:
         return &pCpu->random3;
     default:
         return nullptr;
@@ -130,16 +130,16 @@ s32 Emitter::FindDeadRecord(s32 start) const {
         case ParticleAttributeSource_LifeSlot:
             birthTime = m_pLifeSlots[record].birthTime;
             break;
-        case ParticleAttributeSource_CpuSlot18:
+        case ParticleAttributeSource_Random0:
             birthTime = m_pCpuSlots[record].random0;
             break;
-        case ParticleAttributeSource_CpuSlot1c:
+        case ParticleAttributeSource_Random1:
             birthTime = m_pCpuSlots[record].random1;
             break;
-        case ParticleAttributeSource_CpuSlot20:
+        case ParticleAttributeSource_Random2:
             birthTime = m_pCpuSlots[record].random2;
             break;
-        case ParticleAttributeSource_CpuSlot24:
+        case ParticleAttributeSource_Random3:
             birthTime = m_pCpuSlots[record].random3;
             break;
         default:

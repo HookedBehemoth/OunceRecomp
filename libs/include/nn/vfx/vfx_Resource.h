@@ -347,7 +347,7 @@ struct DrawModuleInitInfo {
     SystemGpuInfo* pGpuInfo = nullptr;
     EmitterOwner* pOwner = nullptr;
     RendererResource* pRenderer = nullptr;
-    u64 unk20 = 0;
+    u64 reserved20 = 0;
 };
 
 // What a renderer's module is given back with (f_8087fa20)

@@ -9,19 +9,19 @@
 namespace gsys {
 
 void PipelineObject38::SetState(bool isOn) {
-    if (((pWords->flags & Words::Flag_State) != 0) == isOn) return;
-    pWords->flags = (pWords->flags & ~Words::Flag_State) | (isOn ? Words::Flag_State : 0);
-    flags21 |= Flag21_Changed;
-    pWords->changed |= Words::Changed_State;
+    if (((pMaterials->state & Material::StateZPrePassSelectable) != 0) == isOn) return;
+    pMaterials->state = (pMaterials->state & ~Material::StateZPrePassSelectable) | (isOn ? Material::StateZPrePassSelectable : 0);
+    flags |= MaterialSetRebuildFlag;
+    pMaterials->flags |= MaterialFlag::Rebuild;
 }
 
 void PipelineObject3300::Request() {
-    if (NN_UTIL_HAS_ANY(flags241, PipelineObject3300Flag::Off | PipelineObject3300Flag::Listed) || unk20 < 1) return;
+    if (NN_UTIL_HAS_ANY(frameFlags, PipelineObject3300Flag::Off | PipelineObject3300Flag::Listed) || headCount < 1) return;
     if (!NN_UTIL_HAS_ANY(pQueue->flags, PipelineRequestQueueFlag::TakesGroups)) return;
-    PipelineRequestList& list = pQueue->lists[listIndex];
+    PipelineRequestList& list = pQueue->lists[headKind];
     const s32 index = nn::os::AtomicRef<s32>(list.count).fetch_add(1);
     if (index < list.capacity) list.ppItems[index] = this;
-    flags241 = flags241 | PipelineObject3300Flag::Listed;
+    frameFlags = frameFlags | PipelineObject3300Flag::Listed;
 }
 
 void RenderPipeline::RegisterEffects() {

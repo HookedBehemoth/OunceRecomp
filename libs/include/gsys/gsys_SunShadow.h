@@ -242,15 +242,15 @@ struct ShadowTextureInfo {
     u16 width = 0;             // +0x00
     u16 height = 0;            // +0x02
     u16 depth = 0;             // +0x04: the depth of a volume, the layers of an array
-    u16 unk06 = 0;
-    u8 unk08 = 0;
+    u16 reserved06 = 0;
+    u8 reserved08 = 0;
     u8 mipCount = 0;           // +0x09
     u16 dimension = 0;         // +0x0a: ShadowTextureDimension
-    u32 unk0C = 0;
+    u32 reserved0C = 0;
     u64 memorySize = 0;        // +0x10
     s32 memoryAlignment = 0;   // +0x18
     u32 mipMemorySize = 0;     // +0x1c: a texture with mip levels: added to the memory
-    u8 unk20[8] = {};
+    u8 reserved20[8] = {};
 };
 static_assert(sizeof(ShadowTextureInfo) == 0x28);
 static_assert(NN_OFFSETOF(ShadowTextureInfo, mipCount) == 0x09);
@@ -1029,17 +1029,17 @@ struct ShadowEntry {
     u32 shadowCount = 0;                        // +0x00: a view at or past it takes shadow 0
     u8 reserved04[4] = {};
     SunShadow* pShadows = nullptr;              // +0x08
-    u32 unk10 = 0;                              // +0x10
+    u32 reserved10 = 0;                         // +0x10
     u8 reserved14[4] = {};
-    u64 unk18 = 0;                              // +0x18
-    u32 unk20 = 0;                              // +0x20
+    u64 reserved18 = 0;                         // +0x18
+    u32 reserved20 = 0;                         // +0x20
     u8 reserved24[4] = {};
-    u64 unk28 = 0;                              // +0x28
+    u64 reserved28 = 0;                         // +0x28
     ShadowEntryObject* pObject = nullptr;       // +0x30: null: skipped
-    u8 unk38 = 0;                               // +0x38
+    u8 reserved38 = 0;                          // +0x38
     u8 reserved39[3] = {};
-    u32 unk3C[6] = {};                          // +0x3c
-    u8 unk54 = 0;                               // +0x54
+    u32 reserved3C[6] = {};                     // +0x3c
+    u8 reserved54 = 0;                          // +0x54
     u8 reserved55[3] = {};
     f32 unk58 = 1.0f;                           // +0x58
     f32 unk5C = 100.0f;                         // +0x5c

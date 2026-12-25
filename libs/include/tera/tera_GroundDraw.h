@@ -226,8 +226,8 @@ struct MaterialTextureSlots {
     s32 ground_second;   // a seam's second patch's node
     s32 extra0;
     s32 extra1;
-    s32 unk4;
-    s32 unk5;
+    s32 reserved4;
+    s32 reserved5;
     s32 extra2;
     s32 extra3;
     s32 extra4;

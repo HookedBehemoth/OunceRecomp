@@ -112,19 +112,18 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
     agl::record::LocalDepthTarget depthTarget;
     void* pDepth = nullptr;
     if (size.isHalf) {
-        buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedTextureC);
+        buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedDepthTarget);
     } else {
         const auto& picture = entry.targetBuffer;
         const f32* pPicture = picture.GetPhysicalArea();
         buffer.SetPhysicalArea(pPicture[0], pPicture[1], pPicture[2], pPicture[3]);
         buffer.SetVirtualSize(picture.GetVirtualWidth(), picture.GetVirtualHeight());
-        constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
         agl::DynamicTextureDesc desc;
         desc.pName = "Ext::BeforeWater::FullDepthCopy";
         desc.format = static_cast<agl::TextureFormat>(depths.fullFormat);
         desc.width = static_cast<u32>(static_cast<s32>(pPicture[2] - pPicture[0]));
         desc.height = static_cast<u32>(static_cast<s32>(pPicture[3] - pPicture[1]));
-        desc.unk30 = kTextureOption;
+        desc.flags = agl::DynamicTextureDescFlag::Unk2;
         agl::DynamicTexture& depth = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::BeforeWaterDepth);
         pDepth = &depth;
         depthTarget.SetTexture(&depth);
@@ -167,7 +166,6 @@ void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u
 /// The models of the navigation arrow, into two textures of their own
 void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfigEntry& entry,
                u32 item) {
-    constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTargets = 1u << 0 | 1u << 8;   // the first color and the depth
     const f32* pArea = entry.targetBuffer.GetPhysicalArea();
     const auto index = static_cast<s32>(view.viewSlot);
@@ -177,7 +175,7 @@ void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmVi
     desc.format = entry.blurTextureA.format;
     desc.width = static_cast<u32>(pArea[2] - pArea[0]);
     desc.height = static_cast<u32>(pArea[3] - pArea[1]);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& color = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::NavigationColor);
     pair.pTextures[0] = &color;
     desc.pName = "NavigationDepth";
@@ -231,7 +229,7 @@ void DrawHalfColorEffectsAfterWater(const BeforeWaterEvent& event, RenderPassCon
     constexpr u32 kMethods[] = {VfxDrawMethod_SceneTranslucent, VfxDrawMethod_FogPrePass, VfxDrawMethod_AfterDof};
     agl::DrawHolder& holder = *event.pHolder;
     agl::RenderBuffer& buffer = GetBuffer(entry);
-    buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedTextureC);
+    buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedDepthTarget);
     SetViewport(holder, buffer);
     agl::record::BeginTargets(buffer, holder, 0);
     auto* pManager = s_pVfxManager;

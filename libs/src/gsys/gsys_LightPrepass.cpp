@@ -58,7 +58,6 @@ void Replace(agl::DrawHolder& holder, const agl::DynamicTextureDesc& desc, engin
 
 /// (pass_shadow_prepass)
 void AllocateMain(const ReceiverWithMode& receiver, PrepassRecord& record, agl::DrawHolder& holder, u32 width, u32 height) {
-    constexpr u32 kTextureOption = 6;
     using agl::TextureSwizzle;
     const auto toByte = [](TextureSwizzle s) { return nn::util::ToUnderlying(s); };
     if (record.pTexture != nullptr) {
@@ -69,7 +68,7 @@ void AllocateMain(const ReceiverWithMode& receiver, PrepassRecord& record, agl::
     SetSize(record.buffer, width, height);
     agl::DynamicTextureDesc desc = MakeDesc(receiver, "shadow_prepass_light_buffer", width, height);
     desc.mipLevels = receiver.useMipLevelBlur != 0 ? 2 : 1;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image | agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LightPrepass);
     record.pTexture = &texture;
     record.sampler.Show(texture);

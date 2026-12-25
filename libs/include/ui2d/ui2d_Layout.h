@@ -28,7 +28,7 @@ struct LayoutWrapper {
 struct EmbeddedPart {
     struct Entry {
         const LayoutWrapper* pWrapper = nullptr;
-        u64 unk08 = 0;
+        u64 reserved08 = 0;
     };
 
     u8 reserved000[0x198] = {};
@@ -60,8 +60,8 @@ public:
     struct TreeNode {
         u16 end = 0;      // the index after the last pane under it; 0xffff: none
         u16 parent = 0;   // 0xffff: none
-        u16 unk4 = 0;
-        u16 unk6 = 0;
+        u16 reserved4 = 0;
+        u16 reserved6 = 0;
     };
     static constexpr u16 NoIndex = 0xffff;
 

@@ -52,11 +52,11 @@ struct DeferredLighting {
 
     void Draw(agl::DrawHolder& holder, const Input& input) const;
 
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     const agl::ShaderProgram* pProgram = nullptr;       // +0x08
     const agl::ShaderProgram* pBlurProgram = nullptr;   // +0x10
     DeferredLightingFlag flags = DeferredLightingFlag::None;  // +0x18
-    u8 unk1c = 0;
+    u8 reserved1c = 0;
     BlurKind blurKind = BlurKind::Kernel;               // +0x1d
     u8 blurReduction = 0;                               // +0x1e: 1, 2: the blur is in half, quarter the size
     u8 blurWidth = 0;                                   // +0x1f

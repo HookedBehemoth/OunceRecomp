@@ -84,9 +84,9 @@ struct ScreenSpaceOcclusion : agl::utl::ParameterList {
 
     /// A sample of the volume method
     struct Sample {
-        f32 unk00[2] = {};
+        f32 reserved00[2] = {};
         f32 scale = 0.0f;   // 1 / half its size
-        f32 unk0c = 0.0f;
+        f32 reserved0c = 0.0f;
     };
     static constexpr s32 MaxSamples = 9;
 

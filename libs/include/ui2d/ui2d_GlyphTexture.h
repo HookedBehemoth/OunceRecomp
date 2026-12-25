@@ -108,7 +108,7 @@ struct GlyphTexture {
     };
     struct MakeInfo {
         const nn::gfx::Device* pDevice = nullptr;
-        u64 unk08 = 0;
+        u64 reserved08 = 0;
         Memory memory;                // +0x10
         s64 poolOffset = -1;          // +0x30: with pPool, memory that is there already
         void* pPool = nullptr;        // +0x38

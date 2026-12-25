@@ -28,7 +28,6 @@ using engine::TexturePlace;
 
 namespace {
 
-constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kColorAndDepth = 0x101;
 constexpr u32 kAlphaReduction = 3;  // an eighth of the size
 constexpr s32 kTexture_Picture = 22;
@@ -40,7 +39,7 @@ agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, agl::T
     desc.format = format;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     return agl::record::AllocateTexture(holder, desc, place);
 }
 

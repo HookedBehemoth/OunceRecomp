@@ -132,9 +132,9 @@ static_assert(sizeof(LightSumBlock) == 0x1010);
 
 /// The tint for the shaders
 struct SceneTintBlock {
-    nn::util::Float4 unk00{};
+    nn::util::Float4 reserved00{};
     nn::util::Float4 tints[2]{};     // +0x10: the same
-    nn::util::Float4 unk30[6]{};
+    nn::util::Float4 reserved30[6]{};
 };
 static_assert(sizeof(SceneTintBlock) == 0x90);
 
@@ -143,7 +143,7 @@ struct SceneLightBlock {
     nn::util::Float3 direction{};    // +0x00: away from the sun
     f32 zenithAngleScale = 0.0f;     // +0x0c: RmSkyGround::zenithAngleScale
     f32 unk10 = 0.0f;                // +0x10: SceneShadingAnalyzer::unk37c
-    f32 unk14[3] = {};
+    f32 reserved14[3] = {};
     f32 adhocFogAttenuationGround = 0.0f;  // +0x20: RmSkyGround's
     f32 adhocFogAttenuationSky = 0.0f;  // +0x24: the same
     f32 adhocFogAttenuationSkyMinScale = 0.0f;  // +0x28: the same

@@ -23,18 +23,18 @@ GUEST_REPLACE(sky_lut_copy) bool CopySkyTables(RmSkyGround& sky, const void* pPa
 
 /// What draws a sky model: its program
 struct SkyModelDraw {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     const agl::ShaderProgram* pProgram = nullptr;   // +0x08
 };
 static_assert(NN_OFFSETOF(SkyModelDraw, pProgram) == 0x8);
 
 /// A sky model's two colours and their intensity (the rest U)
 struct SkyModel {
-    u8 unk000[0x128] = {};
+    u8 reserved000[0x128] = {};
     nn::util::Float4 colorA = {};   // +0x128
-    u8 unk138[0x150 - 0x138] = {};
+    u8 reserved138[0x150 - 0x138] = {};
     nn::util::Float4 colorB = {};   // +0x150
-    u8 unk160[0x178 - 0x160] = {};
+    u8 reserved160[0x178 - 0x160] = {};
     f32 intensity = 0.0f;           // +0x178
 };
 static_assert(NN_OFFSETOF(SkyModel, colorB) == 0x150);

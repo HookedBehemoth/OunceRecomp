@@ -164,13 +164,13 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     if (pQueue != nullptr && pQueue->recordCount > 0 && (pQueue->presentMask & kItemSumC) != 0 && (pTexturePart->flags & 1) != 0) {
         const TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
         const auto shown = [](const void* pTexture) { return static_cast<const agl::TextureData*>(pTexture); };
-        const SceneShadingAnalyzer::InputC input = {{&depth.quarterLinearDepth, shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
+        const SceneShadingAnalyzer::InputC input = {{&depth.quarterRawDepth, shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
         SceneShadingAnalyzer& sum = *s_pEnvPlayer->pScene->pShadingAnalyzer;
         sum.SumC(UsesCompute(ColorCopyListOption::SumC) ? compute : holder, input);
     }
     {
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
-        const SceneShadingAnalyzer::InputB input = {&depth.textureB[1], &viewBlock, &GetEnvBlock(view)};
+        const SceneShadingAnalyzer::InputB input = {&depth.linearDepth[1], &viewBlock, &GetEnvBlock(view)};
         pExposure->SumB(UsesCompute(ColorCopyListOption::SumB) ? compute : holder, input);
     }
     lightEvent.Wait(compute);
@@ -180,7 +180,7 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     {
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
         const void* pSunLight = NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::OwnLight) ? pLight : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
-        const SceneShadingAnalyzer::InputA input = {&depth.textureB[1],
+        const SceneShadingAnalyzer::InputA input = {&depth.linearDepth[1],
                                              AsSampler(GetShadowTexture(pipeline, viewSlot)),
                                              AsSampler(const_cast<void*>(pSunLight)),
                                              AsSampler(const_cast<void*>(GetProjectionTexture(pipeline))),
@@ -205,7 +205,7 @@ void ColorCopyPass::DrawLightPrepass(const ColorCopyEvent& event) {
     auto& receiver = *static_cast<ReceiverWithMode*>(pFogPipeline->shadowModule.pLightReceiver);
     receiver.flags = 1;
     agl::DepthBufferEx& depth = GetDepth(event);
-    agl::RenderTargetDepth& depthTarget = receiver.resolutionMode == ShadowPrepassResolution::Half ? depth.reducedTextureC : depth.textureC;
+    agl::RenderTargetDepth& depthTarget = receiver.resolutionMode == ShadowPrepassResolution::Half ? depth.reducedDepthTarget : depth.depthTarget;
     const agl::record::ShownTexture& shown = AsShown(&depthTarget.texture);
     receiver.AllocateTextures(holder, viewSlot, shown.GetWidth(), shown.GetHeight());
 
@@ -308,14 +308,14 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
         input.valueB = GetShadowValue();
     }
     if (pSsao != nullptr && pSsao->isOn == 1) input.pTexture6 = &pSsao->GetView(viewSlot).sampler;
-    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::EdgeAdjust)) input.pTexture7 = AsSampler(depth.unk1850 + kTexture7);
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::EdgeAdjust)) input.pTexture7 = AsSampler(depth.quarterLinearDepth + kTexture7);
     if (isDebug && pLightSwitch->isOff != 1) input.pLight = AsSampler(GetShadowTexture(pipeline, viewSlot));
     if (isDebug && NN_UTIL_HAS_ANY(captureFlags, ColorCopyCaptureFlag::OwnLights)) {
         input.pReflection = AsSampler(GetLightTexture(pipeline));
         input.pReflectionB = AsSampler(pLocalShadows->reflection);
     }
-    input.pTexture0 = &depth.textureB[1];
-    input.pTexture1 = &depth.reducedTextureB[1];
+    input.pTexture0 = &depth.linearDepth[1];
+    input.pTexture1 = &depth.reducedLinearDepth[1];
     input.pUniform0 = &GetViewBlock(view);
     input.pUniform1 = &GetEnvBlock(view);
     input.pStorage0 = static_cast<const agl::UniformBlock*>(view.pBlocks538[0]);
@@ -377,7 +377,7 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    const agl::record::ShownTexture& shown = AsShown(&GetDepth(event).linearDepth);
+    const agl::record::ShownTexture& shown = AsShown(&GetDepth(event).rawDepth);
     AllocateShadingRateImage(*pOptional, holder, shown.GetWidth(), shown.GetHeight(), viewSlot);
     const void* pDefault = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     const void* pTextureB = pDefault;

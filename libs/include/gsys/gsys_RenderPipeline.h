@@ -137,11 +137,11 @@ static_assert(sizeof(GBufferSet) == 0x598);
 /// What a view's pass setup gives the G-buffer merge (f_80675400: the render size's ratios and the like; the names
 /// are guesses)
 struct MergeViewParams {
-    f32 unk00[2] = {};
+    f32 reserved00[2] = {};
     s32 tileCounts[2] = {};                       // +0x08: the material ID depth draws one instance for each tile
-    f32 unk10[2] = {};
-    f32 unk18 = 0.0f;
-    f32 unk1c = 0.0f;
+    f32 reserved10[2] = {};
+    f32 reserved18 = 0.0f;
+    f32 reserved1c = 0.0f;
 };
 static_assert(sizeof(MergeViewParams) == 0x20);
 
@@ -590,7 +590,7 @@ struct RenderOptions {
     u8 reserved13ec[0x1408 - 0x13ec] = {};
     u32 viewFrustumClusterCubemapSizeZ = 0;   // +0x1408
     u8 reserved140c[0x1548 - 0x140c] = {};
-    u8 forwardSoftEdgeForceBlend = 0;   // +0x1548: the views' Flag_Unk8
+    u8 forwardSoftEdgeForceBlend = 0;   // +0x1548: the views' flag of that name
     u8 reserved1549[0x1588 - 0x1549] = {};
     u8 waterResolutionHalf = 0;   // +0x1588: != 0: the water keys take the B blocks
     u8 reserved1589[0x15e8 - 0x1589] = {};
@@ -966,26 +966,24 @@ static_assert(sizeof(PipelineShapeSlot) == 0x40);
 /// The block that stands for the environment objects' without one (a word of the graphics system; not ported)
 const agl::ShaderStorageBlock* GetDefaultEnvObjectBlock();
 
-/// The pipeline's object +0x38 (meaning U): its words, and whether it changed
+/// The pipeline's own set of materials (a PassMaterialSet): its first one's state
 struct PipelineObject38 {
-    static constexpr u8 Flag21_Changed = 1u << 0;
+    /// The start of a MaterialSetEntry
+    struct Material {
+        static constexpr u32 StateZPrePassSelectable = 1u << 13;   // on with zPrePass and zPrePassSelectable
 
-    struct Words {
-        static constexpr u32 Flag_State = 1u << 13;
-        static constexpr u32 Changed_State = 1u << 1;
-
-        u32 flags = 0;      // +0x0
-        u32 changed = 0;    // +0x4
+        u32 state = 0;   // +0x0
+        u32 flags = 0;   // +0x4: MaterialFlag
     };
 
     u8 reserved00[8] = {};
-    Words* pWords = nullptr;   // +0x08
+    Material* pMaterials = nullptr;   // +0x08
     u8 reserved10[0x11] = {};
-    u8 flags21 = 0;            // +0x21
+    u8 flags = 0;        // +0x21: MaterialSetRebuildFlag
 
     void SetState(bool isOn);
 };
-static_assert(NN_OFFSETOF(PipelineObject38, flags21) == 0x21);
+static_assert(NN_OFFSETOF(PipelineObject38, flags) == 0x21);
 
 struct PipelineObject3300;
 
@@ -1008,11 +1006,11 @@ struct PipelineRequestQueue {
     u8 reserved0000[0x3200] = {};
     PipelineRequestQueueFlag flags = PipelineRequestQueueFlag::None;  // +0x3200
     u8 reserved3201[0x3f] = {};
-    PipelineRequestList lists[2];   // +0x3240: by listIndex (the number of lists is not known)
+    PipelineRequestList lists[2];                             // +0x3240: by headKind (the number of lists is not known)
 };
 static_assert(NN_OFFSETOF(PipelineRequestQueue, lists) == 0x3240);
 
-/// PipelineObject3300::flags241
+/// PipelineObject3300::frameFlags
 enum class PipelineObject3300Flag : u8 {
     None = 0,
     Off = 1u << 0,
@@ -1020,21 +1018,21 @@ enum class PipelineObject3300Flag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(PipelineObject3300Flag)
 
-/// The pipeline's object +0x3300 (meaning U): it asks for its work once
+/// A model group (ModelGroup) as its pipeline sees it: it asks for its work once
 struct PipelineObject3300 {
     u8 reserved000[0x20] = {};
-    s32 unk20 = 0;                          // +0x20: >= 1: it has work
+    s32 headCount = 0;                      // +0x20: >= 1: it has work
     u8 reserved024[0x3c] = {};
     PipelineRequestQueue* pQueue = nullptr; // +0x60
     u8 reserved068[0x1d9] = {};
-    PipelineObject3300Flag flags241 = PipelineObject3300Flag::None;  // +0x241
+    PipelineObject3300Flag frameFlags = PipelineObject3300Flag::None;  // +0x241
     u8 reserved242[8] = {};
-    u8 listIndex = 0;                       // +0x24a
+    u8 headKind = 0;                        // +0x24a
 
     void Request();
 };
-static_assert(NN_OFFSETOF(PipelineObject3300, flags241) == 0x241);
-static_assert(NN_OFFSETOF(PipelineObject3300, listIndex) == 0x24a);
+static_assert(NN_OFFSETOF(PipelineObject3300, frameFlags) == 0x241);
+static_assert(NN_OFFSETOF(PipelineObject3300, headKind) == 0x24a);
 
 /// The pipeline's object +0x3b68: a camera (meaning U)
 struct PipelineObject3b68 {
@@ -1375,9 +1373,9 @@ struct FrameFilterSettings {
     u32 preset = 0;           // +0x00
     s32 quality = 0;          // +0x04
     f32 subpixel = 0.0f;      // +0x08
-    u32 value7e8 = 0;         // +0x0c
-    f32 edgeSpan = 0.0f;      // +0x10
-    f32 edgeScale = 0.0f;     // +0x14
+    u32 maxSpan = 0;          // +0x0c
+    f32 spanMultiply = 0.0f;  // +0x10
+    f32 spanMinimum = 0.0f;   // +0x14
     u8 reprojects = 0;        // +0x18
     u8 reserved19[3] = {};
     f32 reprojectScale = 0.0f;   // +0x1c
@@ -1477,17 +1475,17 @@ struct GpuDebugLine {
     u32 begin = 0;             // the low half the depth, the high half the place
     u32 end = 0xffffffff;      // the same
     u32 value = 0;
-    u32 unk0c = 0;
+    u32 reserved0c = 0;
 };
 struct GpuDebugBlock {
     static constexpr s32 LineCount = 16;
 
     u32 sampleCount = 0;       // +0x000
-    u32 depthEnd = 0xffffffff; // +0x004
-    u32 unk08 = 0;             // +0x008
+    u32 nearestDepth = 0xffffffff; // +0x004
+    u32 farthestDepth = 0;     // +0x008
     u32 total = 0;             // +0x00c
     GpuDebugLine lines[LineCount];   // +0x010
-    u32 unk110[3] = {};        // +0x110
+    u32 reserved110[3] = {};   // +0x110
     u32 unk11c = 0xffffffff;   // +0x11c
     u8 reserved120[0x60] = {};
 };
@@ -1501,14 +1499,14 @@ struct GpuDebugEvent {
     u64 line = 0;                   // +0x18: the line's of the request
     f32 begin[2] = {};              // +0x20: place (of 16), depth
     f32 end[2] = {};                // +0x28
-    f32 depthA = 0.0f;              // +0x30
-    f32 depthB = 0.0f;              // +0x34
+    f32 nearestDepth = 0.0f;        // +0x30
+    f32 farthestDepth = 0.0f;       // +0x34
     f32 value = 0.0f;               // +0x38: the line's mean, of 16
     f32 meanDepth = 0.0f;           // +0x3c
     s32 sampleCount = 0;            // +0x40
     u32 pad44 = 0;
     const struct GpuDebugTarget* pTarget = nullptr;   // +0x48
-    u32 unk50[3] = {};              // +0x50: the target's
+    u32 viewInfo[3] = {};           // +0x50: the target's
     u32 pad5c = 0;
 };
 static_assert(sizeof(GpuDebugEvent) == 0x60);
@@ -2281,19 +2279,19 @@ struct RenderPipelineManager {
     agl::TextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
     u8 reserved1a9[0x1d0 - 0x1a9] = {};
     PipelineSingleStep singleSteps = PipelineSingleStep::None;  // +0x1d0: the claimed ones
-    u32 unk1d4 = 0;
+    u32 reserved1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
     u32 frameStarted = 0;                         // +0x1dc
     u32 frameDone = 0;                            // +0x1e0
-    u32 unk1e4 = 0;
+    u32 reserved1e4 = 0;
     u32 viewsDone = 0;                            // +0x1e8
-    u32 unk1ec = 0;
+    u32 reserved1ec = 0;
     u32 viewsBegun = 0;                           // +0x1f0
     u32 biasStarted = 0;                          // +0x1f4
     u32 biasDone = 0;                             // +0x1f8
     u32 groupSortStarted = 0;                     // +0x1fc
     u32 groupSortDone = 0;                        // +0x200
-    u32 unk204 = 0;
+    u32 reserved204 = 0;
     u32 visibleHeadsDone = 0;                     // +0x208
     u32 setupStarted = 0;                         // +0x20c: bit i: pipeline i's setup claimed
     u32 setupDone = 0;                            // +0x210: bit i: pipeline i's setup done

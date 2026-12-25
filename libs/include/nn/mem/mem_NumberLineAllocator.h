@@ -19,12 +19,12 @@ private:
     struct Range {
         s32 begin;        // +0x00
         s32 end;          // +0x04
-        u8 unk08[0x10];
+        u8 reserved08[0x10];
         Range* pNext;     // +0x18
     };
     struct FreeList {
         Range head;       // +0x00
-        u8 unk20[0x10];
+        u8 reserved20[0x10];
     };
     static_assert(sizeof(FreeList) == 0x30);
 
@@ -33,13 +33,13 @@ private:
     static constexpr u8 LastList = 0xff;
 
     struct State {
-        u8 unk000[0x820];
+        u8 reserved000[0x820];
         u8 nextList[ListCount];       // +0x820: the list after each in the chain
         FreeList lists[ListCount];    // +0x920
     };
 
     State* m_pState;                    // +0x00
-    u8 unk08[0x10];
+    u8 reserved08[0x10];
     mutable nn::os::MutexType m_Mutex;  // +0x18
     u8 m_IsThreadSafe;                  // +0x38: 1 when the mutex is taken (the game compares it with 1)
 

@@ -23,18 +23,18 @@ enum CurveType : u8 {
 /// What a curve is
 struct CurveInfo {
     u8 type = 0;       // CurveType_*
-    u8 unk1 = 0;
-    u8 unk2 = 0;
+    u8 reserved1 = 0;
+    u8 reserved2 = 0;
     u8 count = 0;      // numbers in the data
 };
 
 struct Curve {
     f32 Calc(f32 t) const;
 
-    u64 unk00 = 0;
+    u64 reserved00 = 0;
     const f32* pData = nullptr;   // +0x08
     CurveInfo info;               // +0x10
-    u32 unk14 = 0;
+    u32 reserved14 = 0;
 };
 static_assert(sizeof(Curve) == 0x18);
 static_assert(NN_OFFSETOF(Curve, pData) == 0x08);

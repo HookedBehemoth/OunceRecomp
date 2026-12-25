@@ -33,7 +33,7 @@ struct CubeFilter {
     u32 levelCount = 0x20;         // +0x08: at most so many
     u32 sampleCount = 0x20;        // +0x0c: of a level from 2 on
     u32 firstSampleCount = 0x20;   // +0x10: of level 1
-    u32 unk14 = 0;
+    u32 reserved14 = 0;
     Curve curve;                   // +0x18
 
     /// Every level from the one before it (pass_cubemap_filter_mips)

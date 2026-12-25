@@ -108,7 +108,7 @@ static_assert(NN_OFFSETOF(EnvAf8, width) == 0x124);
 /// The GPU culling's camera (the scene's +0xc80)
 /// What the game's update of a cull camera is given: the view's camera at +0x18
 struct CullCameraEvent {
-    u8 unk00[0x18] = {};
+    u8 reserved00[0x18] = {};
     const agl::ViewCamera* pCamera = nullptr;   // +0x18
 };
 static_assert(NN_OFFSETOF(CullCameraEvent, pCamera) == 0x18);

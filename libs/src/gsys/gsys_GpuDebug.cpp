@@ -97,13 +97,13 @@ void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
             event.line = request.lines[j < GpuDebugBlock::LineCount ? j : 0];
             SetPlace(event.begin, target, line.begin);
             SetPlace(event.end, target, line.end);
-            event.depthA = GetDepth(target, block.depthEnd);
-            event.depthB = GetDepth(target, block.unk08);
+            event.nearestDepth = GetDepth(target, block.nearestDepth);
+            event.farthestDepth = GetDepth(target, block.farthestDepth);
             event.value = samples >= 1 ? static_cast<f32>(line.value) / 255.0f * kPlaces / static_cast<f32>(samples) : 0.0f;
             event.meanDepth = -target.frustum.nearZ - range * mean;
             event.sampleCount = samples;
             event.pTarget = &target;
-            for (s32 k = 0; k < 3; ++k) event.unk50[k] = target.viewInfo[k];
+            for (s32 k = 0; k < 3; ++k) event.viewInfo[k] = target.viewInfo[k];
             lineCallback.invoke(event);
         }
     }

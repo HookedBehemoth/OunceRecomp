@@ -32,7 +32,7 @@ struct UniformLocations {
 };
 struct StorageLocations {
     u32 table = 0;           // +0x00
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     u32 set[8] = {};         // +0x08: DrawBlockSet::pStorages
     u32 pass[2] = {};        // +0x28
     u32 meshIndices = 0;     // +0x30
@@ -55,10 +55,10 @@ struct DrawProgram {
     const UniformLocations* pUniforms = nullptr;   // +0x00
     const StorageLocations* pStorages = nullptr;   // +0x08
     const TextureLocations* pTextures = nullptr;   // +0x10
-    u64 unk18 = 0;
+    u64 reserved18 = 0;
     const NvnProgramObject* pNvnProgram = nullptr; // +0x20
     u32 stages = 0;                                // +0x28
-    u32 unk2c = 0;
+    u32 reserved2c = 0;
     u16 flags = 0;                                 // +0x30
 };
 static_assert(NN_OFFSETOF(DrawProgram, flags) == 0x30);

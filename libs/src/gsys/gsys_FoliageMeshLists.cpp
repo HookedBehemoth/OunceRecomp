@@ -137,12 +137,12 @@ void FoliageMeshObjects::ResetLists() {
 
     meshPlacement1.Reset();
     meshPlacement4.Reset();
-    ResetLeafList(leaf, &leafCount, &unk064, leafMax);
+    ResetLeafList(leaf, &leafCount, &leafDrawn, leafMax);
     ResetLeafTemp(meshTempUndergrowth4);
     ResetLeafTemp(meshTempUndergrowth8);
     ResetLeafTemp(meshTempLowTree);
-    ResetBladeList(blade, &bladeCount, &unk13c, bladeMax);
-    ResetBladeList(stalk, &stalkCount, &unk174, stalkMax);
+    ResetBladeList(blade, &bladeCount, &bladeDrawn, bladeMax);
+    ResetBladeList(stalk, &stalkCount, &stalkDrawn, stalkMax);
     for (FoliageMeshPlacementSet& set : placements) {
         set.shootLeafOrnament.ReadBack();
         set.shootLeafLowTree.ReadBack();

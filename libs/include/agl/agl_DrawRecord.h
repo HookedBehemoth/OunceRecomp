@@ -52,13 +52,13 @@ GUEST_REPLACE(agl_block_range_bind) bool BindBlockRange(const UniformBlock& bloc
 struct DepthGridBlocks {
     static constexpr s32 AllViews = -1;
 
-    u8 unk0000[0x2a98] = {};
+    u8 reserved0000[0x2a98] = {};
     UniformBlock constants;   // +0x2a98: at uniform slot 0
     UniformBlock grid;        // +0x2b20: at storage slot 0
-    u8 unk2ba8[8] = {};
+    u8 reserved2ba8[8] = {};
     struct View {
         UniformBlock block;
-        u8 unk88[8] = {};
+        u8 reserved88[8] = {};
     } views[1];               // +0x2bb0: by the view (how many is not known), at storage slot 1
 
     GUEST_REPLACE(depth_grid_pass_bind) void Bind(DrawHolder& holder, const ShaderProgram& program, s32 view) const;
@@ -151,15 +151,15 @@ GUEST_REPLACE(pass_rt_setup) void SetUpTargets(RenderBuffer& buffer, DrawHolder&
 /// What drawing a view needs of it: its viewport and its targets
 struct ViewTargets {
     struct Options {
-        u8 unk000[0x46a] = {};
+        u8 reserved000[0x46a] = {};
         u8 flags = 0;   // +0x46a
         static constexpr u8 Flag_ClearDepthToZero = 1u << 2;
     };
     static_assert(NN_OFFSETOF(Options, flags) == 0x46a);
 
-    u8 unk000[0x18] = {};
+    u8 reserved000[0x18] = {};
     const Options* pOptions = nullptr;     // +0x018
-    u8 unk020[0x500] = {};
+    u8 reserved020[0x500] = {};
     RenderBuffer* pBuffer = nullptr;       // +0x520: null: nothing to do
     const Viewport* pViewport = nullptr;   // +0x528
 };
@@ -174,9 +174,9 @@ GUEST_REPLACE(vertex_states_bind) void BindVertexStates(const VertexArray& array
 
 /// The constants of the whole system, which a program may ask for (its class is not known)
 struct SystemConstants {
-    u8 unk00[0x38] = {};
+    u8 reserved00[0x38] = {};
     u64 size = 0;      // +0x38
-    u8 unk40[0x38] = {};
+    u8 reserved40[0x38] = {};
     u64 address = 0;   // +0x78
 };
 static_assert(NN_OFFSETOF(SystemConstants, size) == 0x38);

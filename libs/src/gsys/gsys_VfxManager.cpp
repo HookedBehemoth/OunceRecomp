@@ -51,7 +51,7 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     unk1024[0] = 0;
     unk1024[1] = 0;
     pSystem = nullptr;
-    unk1038 = 0;
+    effectModelHeap = 0;
     names.Init();
     for (nn::gfx::BlendState& state : blendStates) state = nn::gfx::BlendState{};   // (f_8087cbe0)
     for (VfxBlendTargetMemory& memory : blendTargetMemory) {

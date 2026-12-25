@@ -37,7 +37,7 @@ struct FileHandle {
     FileDevice* pOriginalDevice = nullptr; // +0x10: the device asked (it closes the file)
     u8 handleBuffer[0x20] = {};            // +0x18: the device's
     u32 divSize = 0;                       // +0x38: the largest read at once (0: no limit)
-    u8 unk3c[4];
+    u8 reserved3c[4];
 };
 static_assert(NN_OFFSETOF(FileHandle, pOriginalDevice) == 0x10);
 static_assert(NN_OFFSETOF(FileHandle, divSize) == 0x38);
@@ -113,7 +113,7 @@ struct FileDeviceMgr {
 
     ListNode deviceList;        // +0x00: the devices (FileDevice::listNode)
     s32 deviceCount;            // +0x10
-    u8 unk14[4];
+    u8 reserved14[4];
     FileDevice* pDefaultDevice;  // +0x18: a path's without a drive
 };
 static_assert(NN_OFFSETOF(FileDeviceMgr, pDefaultDevice) == 0x18);

@@ -189,7 +189,7 @@ static_assert(sizeof(BakeFileSlot) == 0x158);
 /// Which config is loaded
 struct BakeConfigRequest {
     u8 unk00 = 2;
-    u8 unk01 = 0;
+    u8 reserved01 = 0;
     u8 pad02[6] = {};
     const char* pPath = nullptr;   // +0x08
     const char* pType = nullptr;   // +0x10
@@ -241,14 +241,14 @@ struct ProbeStreamState {
     u8 pad14[4] = {};
     s32* pCellLevels = nullptr;         // +0x18: the level each cell wants
     nn::util::Float3 position{};   // +0x20
-    u32 unk2c = 0;
-    u64 unk30 = 0;
+    u32 reserved2c = 0;
+    u64 reserved30 = 0;
     u8 unk38 = 1;
-    u8 unk39 = 0;
+    u8 hasLargeProbeLevels = 0;
     u8 pad3a[6] = {};
 };
 static_assert(NN_OFFSETOF(ProbeStreamState, position) == 0x20);
-static_assert(NN_OFFSETOF(ProbeStreamState, unk39) == 0x39);
+static_assert(NN_OFFSETOF(ProbeStreamState, hasLargeProbeLevels) == 0x39);
 static_assert(sizeof(ProbeStreamState) == 0x40);
 
 struct ProbeCellTarget;
@@ -364,7 +364,7 @@ struct ProbeSceneRequest {
     u8 unk34 = 1;
     u8 unk35 = 1;
     u8 pad36[2] = {};
-    u64 unk38 = 0;
+    u64 reserved38 = 0;
 };
 static_assert(NN_OFFSETOF(ProbeSceneRequest, unk30) == 0x30);
 static_assert(sizeof(ProbeSceneRequest) == 0x40);
@@ -476,7 +476,7 @@ struct BakeStream {
     sead::FixedSafeString<256> extraPath;           // +0x2d8
     sead::Heap* pHeap = nullptr;                    // +0x3e8
     ProbeStreamState* pProbeState = nullptr;        // +0x3f0
-    u8 unk3f8 = 0;                                  // +0x3f8
+    u8 hasLargeProbeLevels = 0;                     // +0x3f8
 
     /// bake_scene_stream_update
     void Update();

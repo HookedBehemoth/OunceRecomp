@@ -15,11 +15,11 @@ struct ModelResource;
 
 /// The picture settings: the model resources are listed in it
 struct PictureSettings {
-    u8 unk00[8];
+    u8 reserved00[8];
     u16 changes;                                 // +0x08: a bit per setting changed
     u8 reserved0a[0x18 - 0xa];
     sead::OffsetList<ModelResource> resources;   // +0x18
-    u8 unk30[0x50 - 0x30];
+    u8 reserved30[0x50 - 0x30];
     nn::os::MutexType mutex;                     // +0x50
     u8 reserved70[0xb0 - 0x70];
     u8 antiAliasing;                             // +0xb0 (the name is a guess)
@@ -74,7 +74,7 @@ static_assert(sizeof(ModelResourceModel) == 0x430);
 
 /// One of its parts (0x38 bytes)
 struct ModelResourcePart : ModelResourceObject {
-    u8 unk08[0x38 - 0x8];
+    u8 reserved08[0x38 - 0x8];
 };
 static_assert(sizeof(ModelResourcePart) == 0x38);
 
@@ -88,29 +88,29 @@ struct ModelResource {
     const void* pSecondVirtuals;           // +0x008: engine::pModelResourceSecondVirtuals
     const agl::ResFileTex* pResFile;       // +0x010
     ModelResourceModel* pModels;           // +0x018
-    u8 unk020[0x78 - 0x20];
+    u8 reserved020[0x78 - 0x20];
     s32 partCount;                         // +0x078
-    u8 unk07c[4];
+    u8 reserved07c[4];
     ModelResourcePart* pParts;             // +0x080
     u64 unk088;
     void* pUnk090;                         // +0x090: freed with +0x88 cleared
     ModelResourceObserver* pObserver;      // +0x098
     const void* pUnk0a0Virtuals;           // +0x0a0
     void* pUnk0a8;                         // +0x0a8: deleted with the size 1
-    u8 unk0b0[0xc0 - 0xb0];
+    u8 reserved0b0[0xc0 - 0xb0];
     const void* pUnk0c0Virtuals;           // +0x0c0
     void* pUnk0c8;                         // +0x0c8: deleted with the size 1
-    u8 unk0d0[0xe0 - 0xd0];
+    u8 reserved0d0[0xe0 - 0xd0];
     agl::GPUMemBlockBase memory;           // +0x0e0
     agl::GPUMemBlockBase secondMemory;     // +0x120
     u8 unk160[0x280 - 0x160];              // +0x160: its destructor (f_8021d670) is empty
     const void* pUnk280Virtuals;           // +0x280
     const void* pUnk288Virtuals;           // +0x288
-    u8 unk290[0x2ac - 0x290];
+    u8 reserved290[0x2ac - 0x290];
     u8 flags2ac;                           // +0x2ac: Flag_*
-    u8 unk2ad[0x2b8 - 0x2ad];
+    u8 reserved2ad[0x2b8 - 0x2ad];
     nn::os::MutexType mutex;               // +0x2b8
-    u8 unk2d8[0x2e0 - 0x2d8];
+    u8 reserved2d8[0x2e0 - 0x2d8];
 
     /// The resource's end (model_resource_destruct): taken out of the list, its textures given back to the texture
     /// manager, the listener told, its objects and memory ended

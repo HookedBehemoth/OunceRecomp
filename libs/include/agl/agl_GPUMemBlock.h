@@ -158,14 +158,14 @@ private:
 
     u8 m_Vtable[8];                // +0x00
     void* m_pHeap;                 // +0x08
-    u8 unk10[0x10];
+    u8 reserved10[0x10];
     u8 m_SharesPools;              // +0x20: bit 0: its pools may take several blocks
-    u8 unk21[7];
+    u8 reserved21[7];
     sead::OffsetList<MemoryPoolHeap> m_Pools;          // +0x28: every pool (node +0x158)
     sead::OffsetList<MemoryPoolHeap> m_PoolsWithRoom;  // +0x40: the pools a block may still go in (node +0x168)
     nn::os::MutexType m_Mutex;     // +0x58
     u64 m_PeakUsed;                // +0x78: the most bytes its pools gave out (MemoryPoolCreateFlag::TrackPeak)
-    u8 unk80[0x10];
+    u8 reserved80[0x10];
 
     friend struct GPUMemLayoutAssert;
 };
@@ -199,10 +199,10 @@ struct MemoryPoolHeapMgr {
     /// whether it was
     GUEST_CALL(gpu_pool_group_remove_empty) u32 RemoveEmptyGroup(void* pHeap);
 
-    u8 unk0[0x38];
+    u8 reserved0[0x38];
     u64 minPoolSize;  // +0x38: a new heap pool's least size where the block gives none
     Flag flags;       // +0x40
-    u8 unk41[7];
+    u8 reserved41[7];
     u32 poolSerial;   // +0x48
 };
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, minPoolSize) == 0x38);
@@ -272,7 +272,7 @@ protected:
 
     const void* m_pVirtuals = nullptr;   // +0x00
     Flag m_Flags = Flag::None;           // +0x08
-    u32 unk0c = 0;
+    u32 reserved0c = 0;
     MemoryPoolHeapGroup* m_pGroup = nullptr;    // +0x10: the group that made it
     void* m_pStorage = nullptr;          // +0x18
     sead::OffsetList<GPUMemBlockBase> m_Blocks{};   // +0x20: its blocks (count +0x30, node offset +0x34 = 0x20)
@@ -292,7 +292,7 @@ class MemoryPoolHeapFixed : public MemoryPoolHeap {
 
     u64 m_Used = 0;           // +0x180: the bytes given out
     u32 m_AllocCount = 0;     // +0x188
-    u32 unk18c = 0;
+    u32 reserved18c = 0;
 };
 
 /// A ranged heap pool's heap of offsets in its range (a sead heap of the game's class vt_gpu_pool_range_heap,
@@ -324,7 +324,7 @@ class MemoryPoolHeapRanged : public MemoryPoolHeap {
     u32 m_MaxAllocatable = 0;             // +0x188: the largest block at m_Alignment
     u32 m_FreeUnits = 0;                  // +0x18c: m_MaxAllocatable in the range heap's records
     s32 m_Alignment = 0;                  // +0x190: the alignment those were found for (-1: none)
-    u32 unk194 = 0;
+    u32 reserved194 = 0;
 };
 
 }  // namespace agl::detail
@@ -529,7 +529,7 @@ static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
 struct NewGPUMemBlockResult {
     u64 offset;
     u32 poolSerial;
-    u32 unk0c;
+    u32 reserved0c;
     detail::MemoryPool* pPool;
     const GPUMemBlockBase* pBlock;
 };

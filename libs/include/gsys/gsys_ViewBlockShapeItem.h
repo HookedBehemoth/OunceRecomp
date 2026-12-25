@@ -9,13 +9,13 @@ namespace gsys {
 
 /// One of the owner's parts, a block each: whether its block is written
 struct ViewBlockPart {
-    u8 unk000[0x140];
+    u8 reserved000[0x140];
     bool enabled;                      // +0x140
 };
 
 /// The item's owner as its run-time cast finds it (the type object engine::pViewBlockOwnerType)
 struct ViewBlockOwner {
-    u8 unk000[0x2d8];
+    u8 reserved000[0x2d8];
     ViewBlockPart* const* ppParts;     // +0x2d8: by block
 };
 static_assert(NN_OFFSETOF(ViewBlockOwner, ppParts) == 0x2d8);
@@ -49,7 +49,7 @@ static_assert(NN_OFFSETOF(ViewBlockSet, records) == 0x10);
 
 /// What the write is given beside the view (its class is not known)
 struct ViewBlockContext {
-    u8 unk000[0x28c];
+    u8 reserved000[0x28c];
     u32 value4;                        // +0x28c: every block's member 4
 };
 static_assert(NN_OFFSETOF(ViewBlockContext, value4) == 0x28c);
@@ -57,11 +57,11 @@ static_assert(NN_OFFSETOF(ViewBlockContext, value4) == 0x28c);
 /// A shape item (0xe90 bytes, made by f_80c4c7f0; four tables of virtual functions name this write, games/oot/labels.txt
 /// lists them; its draw at +0x58 as a shape item's) with uniform blocks per view
 struct ViewBlockShapeItem {
-    u8 unk000[0x118];
+    u8 reserved000[0x118];
     ViewBlockOwnerBase* pOwner;        // +0x118
-    u8 unk120[0x6d0 - 0x120];
+    u8 reserved120[0x6d0 - 0x120];
     ViewBlockSet* const* ppViewBlocks; // +0x6d0: by view
-    u8 unk6d8[0xe88 - 0x6d8];
+    u8 reserved6d8[0xe88 - 0x6d8];
     u32 value10;                       // +0xe88: every block's member 10
 
     /// Its virtual function +0x130: each of the view's blocks whose part is on gets its eleven members in the current

@@ -6,7 +6,7 @@ namespace game {
 
 struct ActorSaveEntry {
     u64 hash = 0;
-    u32 unk08 = 0;
+    u32 reserved08 = 0;
     u8 isHidden = 0;   // +0x0c
 };
 static_assert(sizeof(ActorSaveEntry) == 0x10);
@@ -79,7 +79,7 @@ struct GameDataNameTable {
     };
 
     const Entry* pEntries = nullptr;
-    u32 unk08 = 0;
+    u32 reserved08 = 0;
     u32 capacity = 0;   // +0x0c
 
     const Entry* Find(u32 nameHash) const;

@@ -11,12 +11,12 @@ struct TextureData;
 /// The engine's scratch heap for texture work (texel copies' buffers, decoded pictures, made textures' texels): a heap
 /// and the most it has had given out
 struct ScratchHeap {
-    u8 unk00[8];
+    u8 reserved00[8];
     sead::Heap* pHeap;   // +0x08
     void* pSourceCompile;   // +0x10: when set, the shader archives set up their source archive too (agl's source compile)
-    u8 unk18[0x80 - 0x18];
+    u8 reserved18[0x80 - 0x18];
     void* pDebugHeap;    // +0x80: an allocation context's debug heap when it has none (gsys::SetupAllocContext's +0x18)
-    u8 unk88[8];
+    u8 reserved88[8];
     u64 peakAllocated;   // +0x90
 
     void* Alloc(u64 size, s32 alignment);

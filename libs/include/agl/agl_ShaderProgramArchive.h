@@ -85,11 +85,11 @@ public:
         return index >= 0 && static_cast<u32>(index) < programCount ? &pPrograms[index] : nullptr;
     }
 
-    u8 unk00[0x20];
+    u8 reserved00[0x20];
     ResBinaryShaderArchive binary;   // +0x20
     void* pSource;                   // +0x28: the source archive (sharcb_source_archive_setup)
     u32 programCount;                // +0x30
-    u8 unk34[4];
+    u8 reserved34[4];
     ShaderProgram* pPrograms;        // +0x38: programCount, 0x170 each
     u32 variationCount;              // +0x40: the programs' own and their variations', added up
     u16 unk44;                       // +0x44

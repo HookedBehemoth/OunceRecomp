@@ -13,7 +13,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kOcclusionTextureOption = 2;
 
 /// A light w this close to 0 is taken as it: the place on the screen is then this far out
 constexpr f32 kMinLightW = 2.0e-6f;
@@ -111,7 +110,7 @@ void ScreenSpaceShadow::AllocateTexture(agl::DrawHolder& holder, u32 width, u32 
     desc.format = agl::TextureFormat::R8_Unorm;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kOcclusionTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::ScreenSpaceShadow);
     pTexture = &texture;
     sampler.Show(texture);

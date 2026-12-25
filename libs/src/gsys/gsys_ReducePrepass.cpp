@@ -22,7 +22,6 @@ bool HasFogEmitters(const VfxManager& manager) {
 }  // namespace
 
 void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) {
-    constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTargetColor0 = 1u << 0;
     if (!IsOn()) return;
     VfxManager& manager = *s_pVfxManager;
@@ -35,7 +34,7 @@ void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlo
     desc.format = agl::TextureFormat::R16_G16_B16_A16_Float;
     desc.width = static_cast<u32>(pArea[2] - pArea[0]);
     desc.height = static_cast<u32>(pArea[3] - pArea[1]);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::ReducePrepass);
 
     View& fogView = GetView(viewSlot);

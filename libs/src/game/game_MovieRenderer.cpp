@@ -23,7 +23,7 @@ agl::DynamicTexture& AllocatePlane(agl::DrawHolder& holder, agl::TextureFormat f
     desc.format = format;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = 4;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     return agl::record::AllocateTexture(holder, desc, place);
 }
 

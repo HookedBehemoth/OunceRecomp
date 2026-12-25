@@ -81,11 +81,11 @@ SystemTexture MakeSystemTexture(const SystemTextureArg& arg) {
         info.height = static_cast<s32>(height) > static_cast<s32>(pSource->height) ? height : pSource->height;
         constexpr u32 LayeredDimensions = 0x350;
         const u32 depth = pSource->dimension <= 9 && ((1u << pSource->dimension) & LayeredDimensions) != 0 ? pSource->depth : 1;
-        info.depth = static_cast<s32>(depth) > static_cast<s32>(pSource->depth) ? depth : pSource->depth;
+        info.arrayLength = static_cast<s32>(depth) > static_cast<s32>(pSource->depth) ? depth : pSource->depth;
         info.mipCount = pSource->mipCount;
         info.alignment = static_cast<u32>(pSource->alignment);
         info.imageSize = pSource->imageSize;
-        info.unk30 = pSource->format;
+        info.format = pSource->format;
         info.dimension = pSource->dimension;
         for (s32 i = 0; i < 4; ++i) info.channelMapping[i] = pSource->swizzle[i];
         info.pTexels = reinterpret_cast<const void*>(PoolAddress(pSource->texelsBase, pSource->pPool));

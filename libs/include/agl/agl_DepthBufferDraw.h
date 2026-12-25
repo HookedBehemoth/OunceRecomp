@@ -30,7 +30,7 @@ struct DepthLevel {
         void* pSavedTexture = nullptr;               // +0x3e8
         TextureFormat format = TextureFormat::Invalid;   // +0x3f0: agl's
         u8 reserved3f1[3] = {};
-        u32 unk3f4 = 0;
+        u32 reserved3f4 = 0;
     };
     static_assert(NN_OFFSETOF(Kind, pTexture) == 0x3e0);
     static_assert(NN_OFFSETOF(Kind, format) == 0x3f0);
@@ -47,7 +47,7 @@ struct DepthLevel {
     void* pRange = nullptr;      // +0xa08: the nearest and farthest linear depth, a dynamic texture
     f32 scale = 0.0f;            // +0xa10: (meaning U)
     u8 flags = 0;                // +0xa14: Flag_*
-    u8 unka15[3] = {};
+    u8 reserveda15[3] = {};
 
     RenderTargetColor& GetColorTarget() { return colorTarget; }
     RenderTargetDepth& GetDepthTarget() { return depthTarget; }
@@ -69,7 +69,7 @@ struct DepthPyramid {
     u32 width = 0;                     // +0x0f8
     u32 height = 0;                    // +0x0fc
     u8 flags = 0;                      // +0x100: bit 0: it begins at half the source's size
-    u8 unk101[3] = {};
+    u8 reserved101[3] = {};
     u32 state = 0;                     // +0x104: State_*
     void* pTexture = nullptr;          // +0x108: a dynamic texture
     TextureImage images[MaxLevels];    // +0x110
@@ -130,10 +130,10 @@ struct DepthBufferDraw {
     u32 flags = 0;                        // +0x0008: Flag_*
     u32 options = 0;                      // +0x000c: Options_*
     u16 gridFlags = 0;                    // +0x0010: GridFlag_*
-    u8 unk0012 = 0;
+    u8 reserved0012 = 0;
     u8 currentSlot = 0;                   // +0x0013
     u8 previousSlot = 0;                  // +0x0014
-    u8 unk0015[0xb] = {};
+    u8 reserved0015[0xb] = {};
     DepthLevel levels[DepthLevel::Count];   // +0x0020
     TextureSamplerData edgeAdjust;        // +0x1e68
     void* pEdgeAdjust = nullptr;          // +0x1f60
@@ -143,15 +143,15 @@ struct DepthBufferDraw {
     u8 rest[0x34a0 - 0x2a98] = {};        // +0x2a98: the blocks (DepthBufferEx)
     u64* pHandleTables[2] = {};           // +0x34a0: by the view block's current copy
     u32 handleCount = 0;                  // +0x34b0
-    u32 unk34b4 = 0;
+    u32 reserved34b4 = 0;
     const u32* pHandleLocations = nullptr;   // +0x34b8
-    u8 unk34c0[0x3568 - 0x34c0] = {};
+    u8 reserved34c0[0x3568 - 0x34c0] = {};
     u8 endList[0x37b0 - 0x3568] = {};     // +0x3568: a DrawHolder: the compute list of DispatchEnd
     u8 gridKind = 0;                      // +0x37b0: not 0: the grid's second programs
     u8 gridOnCompute = 0;                 // +0x37b1: 1: the grid is made by the compute queue
     u8 gridLevel = 0;                     // +0x37b2: the size of depth the grid is made with (0: none)
     u8 rangeLevel = 0;                    // +0x37b3: RangeLevel_*
-    u8 unk37b4[8] = {};
+    u8 reserved37b4[8] = {};
     u32 gridX = 0;                        // +0x37bc
     u32 gridY = 0;                        // +0x37c0
     u32 endGroups[2] = {};                // +0x37c4: of DispatchEnd

@@ -344,7 +344,7 @@ struct SceneActorBucket {
     u32 capacity = 0;                // +0x00
     u8 pad04[4] = {};
     SceneActor* pActors = nullptr;   // +0x08
-    u32 unk10 = 0;                   // +0x10
+    u32 reserved10 = 0;              // +0x10
     s32 count = 0;                   // +0x14
     u8 reserved18[0x40] = {};
 };

@@ -157,7 +157,7 @@ static_assert(sizeof(DepthGridView) == 0x240);
 
 // A cell of the depth grid: its depth as a fraction of the camera's range (negative: flagged)
 struct DepthGridSample {
-    f32 unk00 = 0.0f;
+    f32 reserved00 = 0.0f;
     f32 depth = 0.0f;
 };
 static_assert(sizeof(DepthGridSample) == 8);
@@ -167,7 +167,7 @@ struct OcclusionDepthData {
     DepthGridView view;                     // +0x0000
     DepthGridSample samples[0x260] = {};    // +0x0240
     u32 frame = 0;                          // +0x1540: the frame that wrote it
-    u8 unk1544[0xc] = {};
+    u8 reserved1544[0xc] = {};
     u8 occluderGrid[0x2420] = {};           // +0x1550: gsys::DepthGridStaging
 };
 static_assert(NN_OFFSETOF(OcclusionDepthData, samples) == 0x240);
@@ -179,18 +179,18 @@ static_assert(sizeof(OcclusionDepthData) == 0x3970);
 struct DepthWorkData {
     struct Cell {
         f32 depths[3];
-        f32 unk0c;
+        f32 reserved0c;
     };
-    u8 unk0000[0x5600] = {};
+    u8 reserved0000[0x5600] = {};
     Cell cells[0x2d] = {};                  // +0x5600
     f32 depths[3] = {};                     // +0x58d0: of the whole picture
-    f32 unk58dc = 0.0f;
+    f32 reserved58dc = 0.0f;
     u32 rangeCount = 0;                     // +0x58e0
     u32 frame = 0;                          // +0x58e4: the frame that wrote it
-    u8 unk58e8[8] = {};
+    u8 reserved58e8[8] = {};
     f32 nearDepth = 0.0f;                   // +0x58f0
     f32 farDepth = 0.0f;                    // +0x58f4
-    u8 unk58f8[0x5b30 - 0x58f8] = {};
+    u8 reserved58f8[0x5b30 - 0x58f8] = {};
     f32 ranges[4] = {};                     // +0x5b30
 };
 static_assert(NN_OFFSETOF(DepthWorkData, cells) == 0x5600);
@@ -209,7 +209,7 @@ struct DepthBufferEx;
 struct DepthWorkEvent {
     DepthBufferEx* pBuffer;
     u32 view;
-    u32 unk0c;
+    u32 reserved0c;
     const f32* pNearDepth;                  // +0x10: the data's nearDepth and what follows
 };
 static_assert(NN_OFFSETOF(DepthWorkEvent, pNearDepth) == 0x10);
@@ -230,7 +230,7 @@ static_assert(sizeof(DepthWorkListener) == 0xb0);
 struct DepthGridRange {
     f32 position[2] = {};   // +0x00: a place in the picture (0..1): the shader's mAnalyzeDepthFetchCoord
     u8 unk08 = 0;           // +0x08: given to the shader as the coordinate's third (meaning unknown)
-    u8 unk09[3] = {};
+    u8 reserved09[3] = {};
 };
 static_assert(sizeof(DepthGridRange) == 0xc);
 
@@ -294,50 +294,50 @@ struct DepthBufferEx {
     using CameraChange = DepthBufferExCameraChange;
     static constexpr s32 MaxRanges = 4;
 
-    u8 unk0000[8] = {};
+    u8 reserved0000[8] = {};
     Flag flags08 = Flag::None;                   // +0x0008
     Setting flags0c = Setting::None;             // +0x000c
     TargetFlag flags0d = TargetFlag::None;       // +0x000d
-    u8 unk000e[2] = {};
+    u8 reserved000e[2] = {};
     ReadFlag flags10 = ReadFlag::None;           // +0x0010
     CameraChange cameraChange = CameraChange::None;   // +0x0012
     u8 currentSlot = 0;                          // +0x0013: the occlusion data written this frame
     u8 previousSlot = 0;                         // +0x0014: the one the occluders read
-    u8 unk0015[3] = {};
+    u8 reserved0015[3] = {};
     u32 frame = 0;                               // +0x0018
-    u8 unk001c[0x120 - 0x1c] = {};
-    TextureSamplerData linearDepth;              // +0x0120: a texture sampler; linearDepth, textureB, textureC: whole size
+    u8 reserved001c[0x120 - 0x1c] = {};
+    TextureSamplerData rawDepth;                 // +0x0120: the levels as DepthLevel's: the whole size's
     u8 reserved0218[0x408 - 0x120 - sizeof(TextureSamplerData)] = {};
     const TextureData* pDepth = nullptr;   // +0x0408: the depth it is made from
     const TextureData* pSavedDepth = nullptr;   // +0x0410: the one to go back to
-    u8 unk0418[0x420 - 0x418] = {};
-    TextureSamplerData textureB[2];              // +0x0420: a texture sampler (meaning U)
+    u8 reserved0418[0x420 - 0x418] = {};
+    TextureSamplerData linearDepth[2];           // +0x0420
     u8 reserved0610[0x920 - 0x420 - 2 * sizeof(TextureSamplerData)] = {};
-    RenderTargetDepth textureC;                  // +0x0920
+    RenderTargetDepth depthTarget;               // +0x0920
     u8 reserved0a28[0xb38 - 0x920 - sizeof(RenderTargetDepth)] = {};
-    TextureSamplerData reducedLinearDepth;       // +0x0b38: the same three of the reduced depth
+    TextureSamplerData reducedRawDepth;    // +0x0b38: the half size's
     u8 reserved0c30[0xe38 - 0xb38 - sizeof(TextureSamplerData)] = {};
-    TextureSamplerData reducedTextureB[2];       // +0x0e38
+    TextureSamplerData reducedLinearDepth[2];  // +0x0e38
     u8 reserved1028[0x1218 - 0xe38 - 2 * sizeof(TextureSamplerData)] = {};
-    const void* pReducedLevelPool = nullptr;     // +0x1218: null: there is no such level (meaning U)
+    const void* pReducedLinearDepth = nullptr;  // +0x1218: null: it is not made
     u8 reserved1220[0x1338 - 0x1220] = {};
-    RenderTargetDepth reducedTextureC;           // +0x1338
+    RenderTargetDepth reducedDepthTarget;        // +0x1338
     u8 reserved1440[0x1550 - 0x1338 - sizeof(RenderTargetDepth)] = {};
-    TextureSamplerData quarterLinearDepth;       // +0x1550: a texture sampler (the name is a guess)
+    TextureSamplerData quarterRawDepth;          // +0x1550: the quarter size's
     u8 reserved1648[0x1850 - 0x1550 - sizeof(TextureSamplerData)] = {};
-    TextureSamplerData unk1850[2];               // +0x1850: [1]: what the SSAO reads at a quarter of the depth's size
+    TextureSamplerData quarterLinearDepth[2];    // +0x1850
     u8 reserved1a40[0x1f68 - 0x1850 - 2 * sizeof(TextureSamplerData)] = {};
-    TextureSamplerData unk1f68;                  // +0x1f68: a texture sampler the occlusion's blur reads (meaning U)
+    TextureSamplerData blurAdjust;               // +0x1f68: the occlusion's blur reads it
     u8 reserved2060[0x2a98 - 0x1f68 - sizeof(TextureSamplerData)] = {};
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
     ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
     ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData
     u32 gridSampleCount = 0;                     // +0x2cd0
-    u32 unk2cd4 = 0;
+    u32 reserved2cd4 = 0;
     DepthGridSample* pGridSamples = nullptr;     // +0x2cd8: the depth grid read back
     DepthGridView gridView;                      // +0x2ce0: its camera
     u32 workCellCount = 0;                       // +0x2f20
-    u32 unk2f24 = 0;
+    u32 reserved2f24 = 0;
     DepthWorkCell* pWorkCells = nullptr;         // +0x2f28: the depth analysis read back
     f32 workDepths[3] = {};                      // +0x2f30
     f32 workRanges[4] = {};                      // +0x2f3c
@@ -352,11 +352,11 @@ struct DepthBufferEx {
     f32 turned = 0.0f;                           // +0x3470
     f32 fovyChanged = 0.0f;                      // +0x3474
     f32 limitScale = 0.0f;                       // +0x3478
-    u8 unk347c[0x3480 - 0x347c] = {};
+    u8 reserved347c[0x3480 - 0x347c] = {};
     DepthWorkListener workListener;              // +0x3480
     DepthGridRange ranges[MaxRanges] = {};       // +0x3530
     u8 rangeCount = 0;                           // +0x3560
-    u8 unk3561[0x37b4 - 0x3561] = {};
+    u8 reserved3561[0x37b4 - 0x3561] = {};
     f32 ownRange = 0.0f;                         // +0x37b4: with Flag08_OwnRange
     f32 ownNear = 0.0f;                          // +0x37b8: with Flag08_OwnNear
     u32 gridX = 0;                               // +0x37bc
@@ -393,13 +393,13 @@ private:
 };
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
 static_assert(NN_OFFSETOF(DepthBufferEx, pDepth) == 0x408);
-static_assert(NN_OFFSETOF(DepthBufferEx, linearDepth) == 0x120);
-static_assert(NN_OFFSETOF(DepthBufferEx, textureB) == 0x420);
-static_assert(NN_OFFSETOF(DepthBufferEx, textureC) == 0x920);
-static_assert(NN_OFFSETOF(DepthBufferEx, reducedLinearDepth) == 0xb38);
-static_assert(NN_OFFSETOF(DepthBufferEx, reducedTextureB) == 0xe38);
-static_assert(NN_OFFSETOF(DepthBufferEx, reducedTextureC) == 0x1338);
-static_assert(NN_OFFSETOF(DepthBufferEx, unk1f68) == 0x1f68);
+static_assert(NN_OFFSETOF(DepthBufferEx, rawDepth) == 0x120);
+static_assert(NN_OFFSETOF(DepthBufferEx, linearDepth) == 0x420);
+static_assert(NN_OFFSETOF(DepthBufferEx, depthTarget) == 0x920);
+static_assert(NN_OFFSETOF(DepthBufferEx, reducedRawDepth) == 0xb38);
+static_assert(NN_OFFSETOF(DepthBufferEx, reducedLinearDepth) == 0xe38);
+static_assert(NN_OFFSETOF(DepthBufferEx, reducedDepthTarget) == 0x1338);
+static_assert(NN_OFFSETOF(DepthBufferEx, blurAdjust) == 0x1f68);
 static_assert(NN_OFFSETOF(DepthBufferEx, viewBlock) == 0x2a98);
 static_assert(NN_OFFSETOF(DepthBufferEx, workBlock) == 0x2b20);
 static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);

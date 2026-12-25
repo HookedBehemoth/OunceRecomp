@@ -91,12 +91,12 @@ struct FluidTextureBlock {
     f32 intensity = 0.0f;           // +0x00
     f32 weight = 0.0f;              // +0x04: 0 at the period's ends, 1 in its middle
     f32 standard = 0.0f;            // +0x08
-    f32 unk0c = 0.0f;
+    f32 reserved0c = 0.0f;
     nn::util::Float2 scroll{};      // +0x10
     nn::util::Float2 scale{};       // +0x18
     f32 phaseA = 0.0f;              // +0x20
     f32 phaseB = 0.0f;              // +0x24
-    f32 unk28[2] = {};
+    f32 reserved28[2] = {};
 };
 static_assert(sizeof(FluidTextureBlock) == 0x30);
 
@@ -155,7 +155,7 @@ struct FluidBlock {
     f32 debugOverwriteSpeed = 0.0f;             // +0x290: written as cells per unit times the time step
     u32 debugOverwriteAngle = 0;                // +0x294
     u32 heightMapRenderType = 0;                // +0x298
-    u32 unk29c = 0;
+    u32 reserved29c = 0;
     u32 isEnableHeatmap = 0;                    // +0x2a0: EnvFluidFlag::Heatmap
     f32 debugMaxValue = 0.0f;                   // +0x2a4: 1
     f32 heightMapYOffset = 0.0f;                // +0x2a8: 0.04

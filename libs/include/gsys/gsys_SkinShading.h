@@ -39,7 +39,7 @@ struct SkinShading {
 
     /// What a view's pass leaves
     struct View {
-        u8 unk00[0x88] = {};
+        u8 reserved00[0x88] = {};
         agl::TextureSamplerData sampler;   // +0x88: shows the result
         void* pTexture = nullptr;          // +0x180: a dynamic texture
     };
@@ -51,13 +51,13 @@ struct SkinShading {
 
     View& GetView(u32 viewSlot) { return pViews[viewSlot < viewCount ? viewSlot : 0]; }
 
-    u8 unk00[0x10] = {};
+    u8 reserved00[0x10] = {};
     SkinShadingFlag flags = SkinShadingFlag::None;  // +0x10
-    u32 unk14 = 0;
+    u32 reserved14 = 0;
     u32 viewCount = 0;          // +0x18
-    u32 unk1c = 0;
+    u32 reserved1c = 0;
     View* pViews = nullptr;     // +0x20
-    u8 unk28[0x1c] = {};
+    u8 reserved28[0x1c] = {};
     Level levels[LevelCount];   // +0x44
     f32 clearColor[4] = {};     // +0x48
 };

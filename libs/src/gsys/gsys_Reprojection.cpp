@@ -16,13 +16,12 @@ using engine::TexturePlace;
 constexpr u32 kDepthBit = 1u << 8;   // of a buffer's targets to clear
 
 agl::DynamicTextureDesc MakeDesc(const char* pName, const SampledViews::View& view, agl::TextureFormat format) {
-    constexpr u32 kTextureOption = 4;   // (meaning U)
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
     desc.width = view.width;
     desc.height = view.height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     return desc;
 }
 

@@ -107,9 +107,9 @@ struct PaneConstants {
         f32 alpha = 0.0f;          // +0x20
         f32 unk24 = 0.0f;
         u32 flags28 = 0;
-        u32 unk2c = 0;
+        u32 reserved2c = 0;
         u32 combiner[2] = {};      // +0x30
-        u64 unk38 = 0;
+        u64 reserved38 = 0;
     };
     static_assert(sizeof(Uniform) == 0x40);
     // the storage block
@@ -117,7 +117,7 @@ struct PaneConstants {
         f32 matrix[3][4] = {};        // +0x00
         f32 cornerColors[4][4] = {};  // +0x30
         f32 size[2] = {};             // +0x70
-        f32 unk78[2] = {};
+        f32 reserved78[2] = {};
     };
     static_assert(sizeof(Base) == 0x80);
     struct Text {

@@ -256,7 +256,7 @@ struct MaterialDirty {
     u32* pCopies = nullptr;  // +0x08
     s32 copyCount = 0;       // +0x10
     s32 words = 0;           // +0x14
-    s32 unk18 = 0;           // +0x18
+    s32 reserved18 = 0;      // +0x18
     u8 flags = 0;            // +0x1c
     u8 copyDirty = 0;        // +0x1d
     u8 pad1e[2] = {};        // +0x1e
@@ -803,7 +803,7 @@ constexpr u16 FarModelMaterial = FarMaterial | ModelShading;
 /// What the info keeps per material (0xc bytes)
 struct ModelInfoRecord {
     f32 unk00 = 1.0f;     // +0x00
-    u32 unk04 = 0;        // +0x04
+    u32 reserved04 = 0;   // +0x04
     u16 flags = 0;        // +0x08: MaterialShadowOption and the bits below
     u8 pad0a[2] = {};     // +0x0a
     static constexpr u32 CastShift = 12;               // two bits: view 0's cast flags before ApplyEnvRecord
@@ -1420,11 +1420,11 @@ void AllocShapeItemViewLists(SetupShapeItem& item, sead::Heap* pAllocator);
 
 /// One of the occlusion queries of a shape (f_83608670 makes them empty)
 struct ShapeOcclusionQueryView {
-    u64 unk00 = 0;
-    u64 unk08 = 0;
-    u64 unk10 = 0;
-    u32 unk18 = 0;
-    u32 unk1c;
+    u64 reserved00 = 0;
+    u64 reserved08 = 0;
+    u64 reserved10 = 0;
+    u32 reserved18 = 0;
+    u32 reserved1c;
 };
 static_assert(sizeof(ShapeOcclusionQueryView) == 0x20);
 
@@ -1521,8 +1521,8 @@ struct SetupShapeItem {
     u8 addressHash = 0;                       // +0x20: of the item's own address
     u8 reserved21 = 0;                        // +0x21
     u16 kindFlags = ShapeKindMain;            // +0x22: bits 14..15 the shape's kind
-    u32 unk24 = 0;                            // +0x24
-    u32 unk28 = 0;                            // +0x28
+    u32 reserved24 = 0;                       // +0x24
+    u32 reserved28 = 0;                       // +0x28
     u8 passSlots[ItemPassSlots] = {};         // +0x2c (not set by the constructor)
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x3b: each program slot's binding entry, or NoEntry
     u8 reserved52[2] = {};                    // +0x52
@@ -1703,7 +1703,7 @@ struct SetupUnit {
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
     ModelInstanceSet* pInstanceSet = nullptr; // +0x048
     ModelUnitParams* pParams = nullptr;       // +0x078
-    u32 unk0b0 = 0;                           // +0x0b0: the scene's number at +0x3c00
+    u32 sceneChangeHash = 0;                  // +0x0b0: the scene's number at +0x3c00
     const ModelFile* pFile = nullptr;         // [[+0x0d8]+0x60]+0x10
     const char* pFileName = nullptr;          // [[+0x0d8]+0x60]+0x3d0
     const u32* pBoneVisibility = nullptr;     // +0x0e0: a bit per bone
@@ -2014,7 +2014,7 @@ struct SceneTextures {
     SceneTexturePool* pPool = nullptr;        // +0x3108
     s32 listCount = 0;                        // +0x3af0
     SceneTexture* const* ppList = nullptr;    // +0x3af8: only their names
-    u32 unk3c00 = 0;                          // +0x3c00
+    u32 sceneChangeHash = 0;                  // +0x3c00
 };
 
 /// The materials' textures of the scene's pool, for the shapes whose programs read them (gsys_ModelTextures.cpp)

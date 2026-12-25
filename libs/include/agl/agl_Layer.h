@@ -275,7 +275,7 @@ static_assert(NN_OFFSETOF(LayerDisplay, pBeginItem) == 0x858);
 
 /// Begins a draw's target the first time it is asked for (pass_ui_layer_b)
 struct TargetBegin {
-    u64 unk00 = 0;
+    u64 reserved00 = 0;
     DrawHolder* pHolder = nullptr;   // +0x08
     RenderBuffer* pBuffer = nullptr; // +0x10
     u8 isBegun = 0;                  // +0x18

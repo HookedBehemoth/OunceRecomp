@@ -31,8 +31,8 @@ inline const ShadowViewSource& GetTargetTexture(const agl::RenderTarget& target)
 /// What DrawTexture takes
 struct TextureDrawArg {
     u32 type = 0;                        // +0x00: 1: another variation of the program
-    u32 unk04 = 0;
-    u32 unk08 = 0;
+    u32 reserved04 = 0;
+    u32 reserved08 = 0;
 };
 /// The texture over the whole target (full_texture_draw)
 void DrawFullTexture(agl::DrawHolder& holder, agl::TextureSamplerData& texture, const TextureDrawArg& arg);
@@ -133,8 +133,8 @@ struct DofContext {
     u8 reserved544[4] = {};
     const void* pIndirectTexture = nullptr;             // +0x548
     nn::util::Float4 indirectUniform{};                 // +0x550: a pixel's size, the size's ratio, the scale
-    f32 unk560[4] = {};
-    f32 unk570[4] = {};
+    f32 indirectTexMtx0[4] = {};
+    f32 indirectTexMtx1[4] = {};
     u8 useBlurWeight = 0;                               // +0x580
     u8 reserved581[3] = {};
     u32 unk584 = 0;
@@ -246,7 +246,7 @@ struct DofLensUniform {
     f32 unk08 = 0.0f;                    // +0x08: the view's unk538
     f32 unk0c = 0.0f;                    // +0x0c: the view's unk558
     f32 invMaxCoc = 0.0f;                // +0x10
-    f32 unk14[3] = {};
+    f32 reserved14[3] = {};
     f32 size[2] = {};                    // +0x20: the color target's (the map: its reciprocal)
     f32 firstZ = 0.0f;                   // +0x28
     f32 zRatio = 0.0f;                   // +0x2c

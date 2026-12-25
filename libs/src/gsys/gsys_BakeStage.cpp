@@ -126,7 +126,7 @@ void BakeStream::SetUpProbes(sead::BufferedSafeString& folder) {
         request.levelSizes[1] = 129;
         request.levelSizes[2] = 347;
     }
-    unk3f8 = isLarge ? 1 : 0;
+    hasLargeProbeLevels = isLarge ? 1 : 0;
     s_pProbeManager->LoadScene(request);
 }
 

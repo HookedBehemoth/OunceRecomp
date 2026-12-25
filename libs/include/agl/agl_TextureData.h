@@ -100,7 +100,7 @@ static_assert(sizeof(TexContainer) == 0x38);
 struct TexturePoolContext {
     u8 gfxPool[0x120] = {};         // +0x000: nn::gfx::MemoryPool
     u8 aglPool[0x128] = {};         // +0x120: agl's memory pool (+0x08 its offset base, +0x10 the NVN pool)
-    u8 unk248[0x38] = {};
+    u8 reserved248[0x38] = {};
     u64 base = 0;                   // +0x280: the pool's first byte
     u64 end = 0;                    // +0x288
 
@@ -134,11 +134,11 @@ struct TextureDataUnit {
 
     u16 references = 0;                          // +0x00
     nn::os::Atomic<u8> flags{0};                    // +0x02: Flag
-    u8 unk03 = 0;
+    u8 reserved03 = 0;
     nn::os::Atomic<s32> pins{0};                    // +0x04: while the texels are written: the memory is locked
     nn::os::Atomic<void*> pPinOwner{nullptr};       // +0x08: the thread changing the lock
     s32 pinDepth = 0;                            // +0x10
-    u8 unk14[4] = {};
+    u8 reserved14[4] = {};
     TextureMemory memory;                        // +0x18
     sead::OffsetList<TextureListener> listeners{};   // +0x30
     sead::ListNode cacheLink{};                  // +0x48: while no one has a reference
@@ -149,14 +149,14 @@ struct TextureDataUnit {
     u64 resourceSize = 0;                        // +0x180
     sead::ListNode shareLink{};                  // +0x188: the textures of one memory; a chain, not a ring (prev: to its owner)
     ReplaceRequest* pReplace = nullptr;          // +0x198
-    void* pUnk1a0 = nullptr;                     // +0x1a0: &unk1b8
+    void* pUnk1a0 = nullptr;                     // +0x1a0: &reserved1b8
     u64 unk1a8 = 0;                              // +0x1a8: 4
-    u32 unk1b0 = 0;
-    u8 unk1b4[0x24] = {};
+    u32 reserved1b0 = 0;
+    u8 reserved1b4[0x24] = {};
     TexData* pTextureArray = nullptr;            // +0x1d8: the container's one texture
     nn::util::ResDic dic{};                      // +0x1e0: the container's dictionary: the root, then the name
     nn::util::ResDic::Entry nameEntry{};         // +0x1f8
-    u8 unk208[8] = {};
+    u8 reserved208[8] = {};
 
     bool SharesMemory() const { return shareLink.isLinked(); }
     /// The first texture of its memory's chain (which owns the memory)
@@ -208,7 +208,7 @@ struct ReplaceRequest {
     sead::Heap* pHeap = nullptr;                 // +0x2b8
     sead::ListNode link{};                       // +0x2c0
     s8 frames = 0;                               // +0x2d0: frames to wait before the next step
-    u8 unk2d1[7] = {};
+    u8 reserved2d1[7] = {};
     TextureDataUnit* pData = nullptr;                // +0x2d8
     ReplaceOwner* pOwner = nullptr;              // +0x2e0: told when it is done
     TexFileData description;                     // +0x2e8
@@ -227,7 +227,7 @@ struct DelayedFree {
     sead::ListNode link{};       // +0x00
     TextureMemory memory;        // +0x10
     s8 frames = 0;               // +0x28
-    u8 unk29[7] = {};
+    u8 reserved29[7] = {};
 };
 static_assert(sizeof(DelayedFree) == 0x30);
 
@@ -236,27 +236,27 @@ struct TextureInfoArg {
     const char* pName = nullptr;   // +0x00
     u32 width = 0;                 // +0x08
     u32 height = 0;                // +0x0c
-    u32 volumeDepth = 1;           // +0x10: to the file's depth
-    u32 depth = 0;                 // +0x14: to the file's array length
+    u32 volumeDepth = 1;           // +0x10: to the file's arrayLength
+    u32 arrayLength = 0;           // +0x14: to the file's array length
     u32 mipCount = 0;              // +0x18
-    u8 unk1c[4] = {};
+    u8 reserved1c[4] = {};
     u32 alignment = 0;             // +0x20
-    u8 unk24[4] = {};
+    u8 reserved24[4] = {};
     u64 imageSize = 0;             // +0x28
-    u32 unk30 = 0;                 // +0x30: the format, an agl TextureFormat
+    u32 format = 0;                // +0x30: the format, an agl TextureFormat
     u32 dimension = 0;             // +0x34
     u32 channelMapping[4] = {};    // +0x38: what each channel reads (above 5: 0)
     const void* pTexels = nullptr; // +0x48: mip 0, then the others' (+0x48 + 8 i)
     const void* pTexels2 = nullptr;   // +0x50
-    u8 unk58[0x68] = {};
+    u8 reserved58[0x68] = {};
     u32 sampleCount = 1;              // +0xc0
-    u8 unkC4[4] = {};
+    u8 reservedC4[4] = {};
     const void* pUserData = nullptr;  // +0xc8
     s32 userDataCount = 0;         // +0xd0
     u8 isLinear = 0;               // +0xd4: the file's tile mode
-    u8 unkD5[0xb] = {};
+    u8 reservedD5[0xb] = {};
 };
-static_assert(NN_OFFSETOF(TextureInfoArg, depth) == 0x14);
+static_assert(NN_OFFSETOF(TextureInfoArg, arrayLength) == 0x14);
 static_assert(NN_OFFSETOF(TextureInfoArg, mipCount) == 0x18);
 static_assert(NN_OFFSETOF(TextureInfoArg, alignment) == 0x20);
 static_assert(NN_OFFSETOF(TextureInfoArg, imageSize) == 0x28);
@@ -272,7 +272,7 @@ struct TextureDataMgrArg {
     sead::Heap* pHeap = nullptr;   // +0x00
     sead::Heap* pDebugHeap = nullptr;   // +0x08: for the engine's heap view (not made: DEVIATION(texture-debug-heap-view))
     s32 textureCount = 0;          // +0x10
-    u8 unk14[4] = {};
+    u8 reserved14[4] = {};
     u64 heapSize = 0;              // +0x18: the texture heap's bytes
     u64 compactionSize = 0;        // +0x20: the compaction's work area, after the heap
     s32 compactionJobs = 0;        // +0x28: the mover's jobs (texheap_compaction_job_num)
@@ -333,7 +333,7 @@ struct TextureDataMgr {
     ThreadCall compactionCall{};                // +0x2e0
     sead::Thread* pCompactionThread = nullptr;          // +0x300: a sead::DelegateThread
     u32 compactionRequested = 0;                        // +0x308
-    u8 unk30c[4] = {};
+    u8 reserved30c[4] = {};
     ThreadCall replaceCall{};                   // +0x310
     sead::Thread* pReplaceThread = nullptr;             // +0x330: a sead::DelegateThread, or none: the update does the work
     nn::os::Atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.c reads it)
@@ -348,7 +348,7 @@ struct TextureDataMgr {
     sead::OffsetList<DelayedFree> delayedFrees{};       // +0x3a0
     sead::Heap* pManagerHeap = nullptr;                 // +0x3b8
     Flag mgrFlags = Flag::None;                         // +0x3c0
-    u8 unk3c4[4] = {};
+    u8 reserved3c4[4] = {};
     void* pDebugView = nullptr;                         // +0x3c8: (the engine's heap view; none)
     nn::os::MutexType mutex;                            // +0x3d0
     nn::os::MutexType delayedFreeMutex;                 // +0x3f0

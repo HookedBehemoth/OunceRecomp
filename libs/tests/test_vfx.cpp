@@ -1110,7 +1110,7 @@ void TestParticleCurves() {
     pick.values[0] = {1.0f, 0.0f, 0.0f, 0.0f};
     pick.values[1] = {0.0f, 2.0f, 0.0f, 0.0f};
     pick.values[2] = {0.0f, 0.0f, 3.0f, 0.0f};
-    pick.random.source = nn::vfx::ParticleAttributeSource_CpuSlot18;
+    pick.random.source = nn::vfx::ParticleAttributeSource_Random0;
     nn::vfx::ChannelAnimation animation{};
     animation.pState = &pick;
     animation.kind = nn::vfx::AnimationKind_Float3Pick + 3 - nn::vfx::MinCurveKeyCount;

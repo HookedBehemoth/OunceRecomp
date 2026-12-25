@@ -18,7 +18,7 @@ struct ModelInstancing {
 struct ModelInstanceParams {
     s32 viewCount = 0;    // +0x00
     u32 copyCount = 1;    // +0x04
-    u8 unk08 = 0;         // +0x08
+    u8 reserved08 = 0;    // +0x08
     u8 ownQueries = 0;    // +0x09: 1: every instance gets an occlusion query of its own
     u8 unk0a = 0;         // +0x0a: ModelInstancing::unk06
 };

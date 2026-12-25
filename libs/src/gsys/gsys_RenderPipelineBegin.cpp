@@ -72,9 +72,9 @@ void RenderPipeline::GetFrameFilterSettings(FrameFilterSettings& settings) const
     settings.preset = frameFilter.preset;
     settings.quality = frameFilter.quality;
     settings.subpixel = frameFilter.subpixel;
-    settings.value7e8 = frameFilter.maxSpan;
-    settings.edgeSpan = frameFilter.spanMultiply;
-    settings.edgeScale = frameFilter.spanMinimum;
+    settings.maxSpan = frameFilter.maxSpan;
+    settings.spanMultiply = frameFilter.spanMultiply;
+    settings.spanMinimum = frameFilter.spanMinimum;
     settings.reprojects = frameFilter.reprojects;
     settings.reprojectScale = frameFilter.reprojectScale;
     settings.depthMode = frameFilter.depthMode;
@@ -85,9 +85,9 @@ void RenderPipeline::SetFrameFilterSettings(const FrameFilterSettings& settings)
     frameFilter.preset = settings.preset;
     frameFilter.quality = settings.quality;
     frameFilter.subpixel = settings.subpixel;
-    frameFilter.maxSpan = settings.value7e8;
-    frameFilter.spanMultiply = settings.edgeSpan;
-    frameFilter.spanMinimum = settings.edgeScale;
+    frameFilter.maxSpan = settings.maxSpan;
+    frameFilter.spanMultiply = settings.spanMultiply;
+    frameFilter.spanMinimum = settings.spanMinimum;
     frameFilter.reprojects = settings.reprojects;
     frameFilter.reprojectScale = settings.reprojectScale;
     frameFilter.depthMode = settings.depthMode;

@@ -15,7 +15,7 @@ inline u32 CalcTextureNameHash(const char* pStr) {
 /// A texture's name with its hash; ordered by hash, then by text
 struct TexNameKey {
     u32 hash = 0;
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     const char* pName = nullptr;
 
     static TexNameKey Make(const char* pName);

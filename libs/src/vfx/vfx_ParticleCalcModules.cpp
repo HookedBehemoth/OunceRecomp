@@ -28,13 +28,13 @@ const T* ReadSlotPtr(const ParticleAccessor& particle, const ParticleAttributeRe
             return reinterpret_cast<const T*>(particle.pLifeSlot);
         case ParticleAttributeSource_Position:
             return reinterpret_cast<const T*>(particle.pCpuSlot);
-        case ParticleAttributeSource_CpuSlot18:
+        case ParticleAttributeSource_Random0:
             return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(particle.pCpuSlot) + 0x18);
-        case ParticleAttributeSource_CpuSlot1c:
+        case ParticleAttributeSource_Random1:
             return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(particle.pCpuSlot) + 0x1c);
-        case ParticleAttributeSource_CpuSlot20:
+        case ParticleAttributeSource_Random2:
             return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(particle.pCpuSlot) + 0x20);
-        case ParticleAttributeSource_CpuSlot24:
+        case ParticleAttributeSource_Random3:
             return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(particle.pCpuSlot) + 0x24);
         default: {
             const auto* pBuf = particle.pAttributes;

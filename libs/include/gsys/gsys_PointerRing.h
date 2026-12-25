@@ -18,11 +18,11 @@ struct PointerRing {
     static constexpr u64 Sequence_Taking = 1ull << 63;
 
     s32 capacity = 0;         // +0x00: a power of two (0: the first slot alone)
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     Slot* pSlots = nullptr;   // +0x08
     u64 readPosition = 0;     // +0x10
     u64 writePosition = 0;    // +0x18
-    u8 unk20[0x8] = {};
+    u8 reserved20[0x8] = {};
 
     /// The oldest item; null when there is none, or waits for one
     T* TakeOldest(bool waitsForItem = false) {

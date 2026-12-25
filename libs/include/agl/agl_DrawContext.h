@@ -124,7 +124,7 @@ struct DrawContext {
     s8 stateGroup = -1;
     u32 flags = 0;
     u8 reserved60 = 0;
-    u8 unk61 = 0;
+    u8 reserved61 = 0;
     u8 slotOverride = 0xff;
     u8 viewIndex = 0xff;
     u8 cascadeIndex = 0;   // +0x64: the shadow cascade a shadow pass draws
@@ -152,7 +152,7 @@ static_assert(NN_OFFSETOF(DrawContext, occluderIndexThreshold) == 0x54);
 static_assert(NN_OFFSETOF(DrawContext, stateClass) == 0x5a);
 static_assert(NN_OFFSETOF(DrawContext, stateGroup) == 0x5b);
 static_assert(NN_OFFSETOF(DrawContext, flags) == 0x5c);
-static_assert(NN_OFFSETOF(DrawContext, unk61) == 0x61);
+static_assert(NN_OFFSETOF(DrawContext, reserved61) == 0x61);
 static_assert(NN_OFFSETOF(DrawContext, slotOverride) == 0x62);
 static_assert(NN_OFFSETOF(DrawContext, viewIndex) == 0x63);
 static_assert(NN_OFFSETOF(DrawContext, cascadeIndex) == 0x64);
@@ -204,7 +204,7 @@ struct UniformBlockMember {
     u32 offset = 0;         // +0x04
     u16 elementWords = 0;   // +0x08: one element's words
     u8 type = 0;            // +0x0a
-    u8 unk0b = 0;
+    u8 reserved0b = 0;
 };
 static_assert(NN_OFFSETOF(UniformBlockMember, offset) == 0x04);
 static_assert(NN_OFFSETOF(UniformBlockMember, type) == 0x0a);

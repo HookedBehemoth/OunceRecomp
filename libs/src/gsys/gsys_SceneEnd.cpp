@@ -106,7 +106,6 @@ void ColorCopyPass::EndTargets::FreeTexture(View& view) {
 
 void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureData& picture) {
     constexpr f32 kPi = 3.14159274f;
-    constexpr u32 kOption = 4;   // (meaning U)
     constexpr u8 kWrap = 6;
     View& view = *ppViews[viewSlot];
     if (view.isWanted != 1) return;
@@ -124,7 +123,7 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
     desc.format = picture.format;
     desc.width = static_cast<u32>(small.width);
     desc.height = static_cast<u32>(small.height);
-    desc.unk30 = kOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     view.pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::RadialBlurPicture);
     const agl::record::ShownTexture& texture = agl::record::GetShown(view.pTexture);
     {

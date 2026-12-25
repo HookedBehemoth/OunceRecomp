@@ -46,10 +46,10 @@ f32 ReadParticleFloat(const nn::vfx::ParticleAccessor& particle, const nn::vfx::
     const u8* pCpu = reinterpret_cast<const u8*>(particle.pCpuSlot);
     switch (attr.source) {
         case nn::vfx::ParticleAttributeSource_LifeSlot: return *reinterpret_cast<const f32*>(particle.pLifeSlot);
-        case nn::vfx::ParticleAttributeSource_CpuSlot18: return *reinterpret_cast<const f32*>(pCpu + 0x18);
-        case nn::vfx::ParticleAttributeSource_CpuSlot1c: return *reinterpret_cast<const f32*>(pCpu + 0x1c);
-        case nn::vfx::ParticleAttributeSource_CpuSlot20: return *reinterpret_cast<const f32*>(pCpu + 0x20);
-        case nn::vfx::ParticleAttributeSource_CpuSlot24: return *reinterpret_cast<const f32*>(pCpu + 0x24);
+        case nn::vfx::ParticleAttributeSource_Random0: return *reinterpret_cast<const f32*>(pCpu + 0x18);
+        case nn::vfx::ParticleAttributeSource_Random1: return *reinterpret_cast<const f32*>(pCpu + 0x1c);
+        case nn::vfx::ParticleAttributeSource_Random2: return *reinterpret_cast<const f32*>(pCpu + 0x20);
+        case nn::vfx::ParticleAttributeSource_Random3: return *reinterpret_cast<const f32*>(pCpu + 0x24);
         default: return *reinterpret_cast<const f32*>(RecordOf(particle, attr));
     }
 }

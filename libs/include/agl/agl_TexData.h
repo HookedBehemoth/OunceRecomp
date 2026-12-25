@@ -11,15 +11,15 @@ struct TexContainer;
 
 /// nn::gfx::ResTexture's data
 struct TexData {
-    u8 unk00[0x10] = {};
+    u8 reserved00[0x10] = {};
     u8 info[0x6] = {};                        // +0x10: the nn::gfx::TextureInfo (to +0x50)
     u16 mipCount = 0;                         // +0x16
-    u8 unk18[0xc] = {};
+    u8 reserved18[0xc] = {};
     u32 width = 0;                            // +0x24
-    u8 unk28[0x28] = {};
+    u8 reserved28[0x28] = {};
     u32 imageSize = 0;                        // +0x50: the texels' bytes
     u32 alignment = 0;                        // +0x54
-    u8 unk58[0x8] = {};
+    u8 reserved58[0x8] = {};
     const u8* pName = nullptr;                // +0x60: a ResString (its length's u16, then its text)
     struct TexContainer* pContainer = nullptr;   // +0x68: the resource container
     const u8* const* ppMips = nullptr;        // +0x70: the mip levels' texels

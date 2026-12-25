@@ -15,10 +15,10 @@ inline const u8* GetParticleValue(const nn::vfx::ParticleAccessor& particle, con
         case nn::vfx::ParticleAttributeSource_Position: return pCpu;
         case nn::vfx::ParticleAttributeSource_Velocity: return pCpu + 0x0c;
         case nn::vfx::ParticleAttributeSource_LastDelta: return pCpu + 0x28;
-        case nn::vfx::ParticleAttributeSource_CpuSlot18: return pCpu + 0x18;
-        case nn::vfx::ParticleAttributeSource_CpuSlot1c: return pCpu + 0x1c;
-        case nn::vfx::ParticleAttributeSource_CpuSlot20: return pCpu + 0x20;
-        case nn::vfx::ParticleAttributeSource_CpuSlot24: return pCpu + 0x24;
+        case nn::vfx::ParticleAttributeSource_Random0: return pCpu + 0x18;
+        case nn::vfx::ParticleAttributeSource_Random1: return pCpu + 0x1c;
+        case nn::vfx::ParticleAttributeSource_Random2: return pCpu + 0x20;
+        case nn::vfx::ParticleAttributeSource_Random3: return pCpu + 0x24;
         default:
             return particle.pAttributes->pData + static_cast<s64>(particle.index) * particle.pAttributes->stride +
                    attr.offset;

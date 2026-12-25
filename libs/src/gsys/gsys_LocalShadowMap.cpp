@@ -29,7 +29,6 @@ namespace gsys {
 namespace {
 
 constexpr u32 kDepthTarget = 0x100;   // (SetUpTargets' targets)
-constexpr u32 kTextureOption = 4;     // (DynamicTextureDesc::unk30, meaning unknown)
 
 /// A member function of the game's as a pass key's delegate
 struct GameMemberCall {
@@ -188,7 +187,7 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
         desc.pName = "local_shadow_depth";
         desc.format = static_cast<agl::TextureFormat>(format);
         desc.width = desc.height = GetTextureSize(*this, static_cast<u32>(size));
-        desc.unk30 = kTextureOption;
+        desc.flags = agl::DynamicTextureDescFlag::Unk2;
         agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LocalShadowDepth);
         pDynamicTexture = &texture;
         pShown = &agl::record::GetShown(texture);

@@ -145,9 +145,9 @@ struct PaneConstantsInfo {
         s32 bufferIndex = 0;
         f32 values[2] = {};
         u8 isAtDraw = 1;
-        u8 unk3d = 0;
+        u8 reserved3d = 0;
         u8 unk3e = 1;
-        u8 unk3f = 0;
+        u8 reserved3f = 0;
     };
     static_assert(sizeof(Arguments) == 0x40);
 

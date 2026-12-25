@@ -21,7 +21,6 @@ namespace {
 using MiddleTexturePart = ColorCopyPass::MiddleTexturePart;
 
 constexpr u32 kType_3d = 2;
-constexpr u32 kTextureOption = 2;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kGroupSize = 8;
 constexpr u32 kMakeOption_Post = 0;
 
@@ -93,7 +92,7 @@ void MiddleTexturePart::MakeTexture(agl::DrawHolder& holder, const agl::TextureD
     desc.width = GetCells(picture.GetWidth(), cellSize);
     desc.height = GetCells(picture.GetHeight(), cellSize);
     desc.depth = gridDepth;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     agl::record::FreeTexture(view.pTexture);
     view.pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::BilateralGrid);
     agl::record::SetSamplerTexture(view.sampler, agl::record::GetShown(view.pTexture));
@@ -112,7 +111,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
     desc.width = gridData.GetWidth();
     desc.height = gridData.GetHeight();
     desc.depth = GetDepth(gridData);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     agl::DynamicTexture& temporary = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::BilateralGridTemporary);
     const agl::TextureData& size = temporary;
 

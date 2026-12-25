@@ -15,10 +15,10 @@ struct GUEST_CLASS() FoliageParamArray {
     GUEST_VIRTUAL(0x78) const void* GetOwnElement(s32 index) const;
 
     const void* pVtable = nullptr;               // +0x00
-    u8 unk08[8] = {};
+    u8 reserved08[8] = {};
     const FoliageParamArray* pParent = nullptr;  // +0x10
     const void* pElements = nullptr;             // +0x18
-    u8 unk20[4] = {};
+    u8 reserved20[4] = {};
     s32 ownCount = 0;                            // +0x24
 
     s32 GetCount() const { return ownCount + (pParent != nullptr ? pParent->GetCount() : 0); }
@@ -43,7 +43,7 @@ struct FoliagePointArray : FoliageParamArray {
 
 // The foliage parameter classes' common head: the parameter object's header, then bytes these functions do not read
 struct FoliageParamObj : agl::utl::ParameterObjHeader {
-    u8 unk28[0x38 - 0x28] = {};
+    u8 reserved28[0x38 - 0x28] = {};
 };
 static_assert(sizeof(FoliageParamObj) == 0x38);
 
@@ -105,7 +105,7 @@ struct FoliageResShootBranch : agl::utl::InheritedParameterObj<FoliageResShootBr
 
     const char* boneTexName = nullptr;            // +0x38: BoneTexName
     const char* resNodeTree = nullptr;            // +0x40: ResNodeTree
-    u8 unk48[0x50 - 0x48] = {};
+    u8 reserved48[0x50 - 0x48] = {};
     FoliageNameArray shootLeafList;               // +0x50: ShootLeafList
     f32 boneBendScale = 0.0f;                     // +0x78: BoneBendScale
     f32 boneLengthScale = 0.0f;                   // +0x7c: BoneLengthScale
@@ -116,17 +116,17 @@ struct FoliageResShootBranch : agl::utl::InheritedParameterObj<FoliageResShootBr
     f32 boneWidthLeafClamp = 0.0f;                // +0x90: BoneWidthLeafClamp
     f32 boneWidthScale = 0.0f;                    // +0x94: BoneWidthScale
     f32 boneWindScale = 0.0f;                     // +0x98: BoneWindScale
-    u8 unk9c[0xa4 - 0x9c] = {};
+    u8 reserved9c[0xa4 - 0x9c] = {};
     f32 rootSizeScale = 0.0f;                     // +0xa4: RootSizeScale
     f32 sizeScale = 0.0f;                         // +0xa8: SizeScale
     u8 disableDepthShadow = 0;                    // +0xac: DisableDepthShadow
-    u8 unkad[0xae - 0xad] = {};
+    u8 reservedad[0xae - 0xad] = {};
     u8 disableTrunkExtend = 0;                    // +0xae: DisableTrunkExtend
     u8 enableGrassCut = 0;                        // +0xaf: EnableGrassCut
     u8 enableImpostor = 0;                        // +0xb0: EnableImpostor
     u8 extendBounding = 0;                        // +0xb1: ExtendBounding
     u8 frost = 0;                                 // +0xb2: Frost
-    u8 unkb3[0xb4 - 0xb3] = {};
+    u8 reservedb3[0xb4 - 0xb3] = {};
     u8 isDekuTree2 = 0;                           // +0xb4: IsDekuTree2
     u8 isNotGrounded = 0;                         // +0xb5: IsNotGrounded
     u8 shootLeafCorrectOrient = 0;                // +0xb6: ShootLeaf_CorrectOrient
@@ -134,7 +134,7 @@ struct FoliageResShootBranch : agl::utl::InheritedParameterObj<FoliageResShootBr
     u8 ownDisableDepthShadow = 0;                 // +0xb8
     u8 ownDisableTrunkExtend = 0;                 // +0xb9
     u8 ownIsNotGrounded = 0;                      // +0xba
-    u8 unkbb[0xbc - 0xbb] = {};
+    u8 reservedbb[0xbc - 0xbb] = {};
     u8 ownIsDekuTree2 = 0;                        // +0xbc
     u8 ownFrost = 0;                              // +0xbd
     u8 ownExtendBounding = 0;                     // +0xbe
@@ -225,7 +225,7 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     const char* leafTexName = nullptr;            // +0x60: LeafTexName
     const FoliageResModColor* leafWitherColor = nullptr; // +0x68: LeafWitherColor
     const char* resNodeTree = nullptr;            // +0x70: ResNodeTree
-    u8 unk78[0x80 - 0x78] = {};
+    u8 reserved78[0x80 - 0x78] = {};
     f32 boneBendScale = 0.0f;                     // +0x80: BoneBendScale
     f32 boneLengthScale = 0.0f;                   // +0x84: BoneLengthScale
     f32 boneLieScale = 0.0f;                      // +0x88: BoneLieScale
@@ -239,9 +239,9 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     f32 flowerScale = 0.0f;                       // +0xa8: FlowerScale
     f32 flowerWind = 0.0f;                        // +0xac: FlowerWind
     f32 grassCutEffectEmitRate = 0.0f;            // +0xb0: GrassCutEffectEmitRate
-    u8 unkb4[0xb8 - 0xb4] = {};
+    u8 reservedb4[0xb8 - 0xb4] = {};
     f32 impostorShadowOfs = 0.0f;                 // +0xb8: ImpostorShadowOfs
-    u8 unkbc[0xc0 - 0xbc] = {};
+    u8 reservedbc[0xc0 - 0xbc] = {};
     f32 impostorWindDetail = 0.0f;                // +0xc0: ImpostorWindDetail
     f32 leafAgeRandRange = 0.0f;                  // +0xc4: LeafAgeRandRange
     f32 leafAspect = 0.0f;                        // +0xc8: LeafAspect
@@ -254,7 +254,7 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     f32 minGrowth = 0.0f;                         // +0xec: MinGrowth
     f32 rootSizeScale = 0.0f;                     // +0xf0: RootSizeScale
     s32 soundType = 0;                            // +0xf4: SoundType
-    u8 unkf8[0x104 - 0xf8] = {};
+    u8 reservedf8[0x104 - 0xf8] = {};
     s32 windType = 0;                             // +0x104: WindType
     u8 boneModColorEnable = 0;                    // +0x108: BoneModColorEnable
     u8 boneWitherColorEnable = 0;                 // +0x109: BoneWitherColorEnable
@@ -262,7 +262,7 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     u8 disableStalk = 0;                          // +0x10b: DisableStalk
     u8 enableGrassCut = 0;                        // +0x10c: EnableGrassCut
     u8 enableImpostor = 0;                        // +0x10d: EnableImpostor
-    u8 unk10e[0x10f - 0x10e] = {};
+    u8 reserved10e[0x10f - 0x10e] = {};
     u8 extendBounding = 0;                        // +0x10f: ExtendBounding
     u8 extendDrawDist = 0;                        // +0x110: ExtendDrawDist
     u8 extendShadow = 0;                          // +0x111: ExtendShadow
@@ -272,7 +272,7 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     u8 ignoreCamera = 0;                          // +0x115: IgnoreCamera
     u8 ignoreVfocForShadow = 0;                   // +0x116: IgnoreVfocForShadow
     u8 impostorBend = 0;                          // +0x117: ImpostorBend
-    u8 unk118[0x119 - 0x118] = {};
+    u8 reserved118[0x119 - 0x118] = {};
     u8 isDekuTree = 0;                            // +0x119: IsDekuTree
     u8 isDekuTree2 = 0;                           // +0x11a: IsDekuTree2
     u8 isLeafBlade = 0;                           // +0x11b: IsLeafBlade
@@ -339,13 +339,13 @@ struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf
     u8 ownLeafWitherColorEnable = 0;              // +0x158
     u8 ownLeafWitherColor = 0;                    // +0x159
     u8 ownEnableImpostor = 0;                     // +0x15a
-    u8 unk15b[0x15f - 0x15b] = {};
+    u8 reserved15b[0x15f - 0x15b] = {};
     u8 ownFlipUpsideDown = 0;                     // +0x15f
     u8 ownImpostorShadowOfs = 0;                  // +0x160
     u8 ownImpostorBend = 0;                       // +0x161
     u8 ownImpostorWindDetail = 0;                 // +0x162
     u8 ownSoundType = 0;                          // +0x163
-    u8 unk164[0x166 - 0x164] = {};
+    u8 reserved164[0x166 - 0x164] = {};
     u8 ownExtendDrawDist = 0;                     // +0x166
     u8 ownExtendShadow = 0;                       // +0x167
     u8 ownIgnoreVfocForShadow = 0;                // +0x168
@@ -576,11 +576,11 @@ InheritedValues(const FoliageResTexture*) { return {}; }
 
 // A texture set's textures: its own after the `$parent` list's
 struct FoliageTexSetList {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     s32 ownCount = 0;                               // +0x08
     const FoliageResTexture* const* ppTextures = nullptr;   // +0x10
     const FoliageTexSetList* pParent = nullptr;     // +0x18
-    u8 unk20[8] = {};
+    u8 reserved20[8] = {};
 
     s32 GetCount() const { return ownCount + (pParent != nullptr ? pParent->GetCount() : 0); }
     const FoliageResTexture& At(s32 index) const;
@@ -609,7 +609,7 @@ struct FoliageResStone : agl::utl::InheritedParameterObj<FoliageResStone, Foliag
 
     const char* stoneTexName = nullptr;           // +0x38: StoneTexName
     nn::util::Float3 colorAdjust;                 // +0x40: ColorAdjust
-    u8 unk4c[4] = {};
+    u8 reserved4c[4] = {};
     f32 colorDiffMinus = 0.0f;                    // +0x50: ColorDiffMinus
     f32 colorDiffPlus = 0.0f;                     // +0x54: ColorDiffPlus
     f32 colorScale = 0.0f;                        // +0x58: ColorScale
@@ -766,7 +766,7 @@ struct FoliageShootBranchRecord {
     f32 boundingRadius = 0.0f;        // +0x10
     nn::util::Float3 boundingCenter;  // +0x14
     f32 boneTransRate = 0.0f;         // +0x20
-    u8 unk24[0xc] = {};
+    u8 reserved24[0xc] = {};
 };
 static_assert(NN_OFFSETOF(FoliageShootBranchRecord, shootLeaf) == 0x0c);
 static_assert(NN_OFFSETOF(FoliageShootBranchRecord, boneTransRate) == 0x20);
@@ -827,12 +827,12 @@ static_assert(sizeof(FoliageModColorRecord) == 0x1c);
 // The leaves' second record: what their drawing reads
 struct FoliageShootLeafDrawRecord {
     u8 flags = 0;                     // +0x00
-    u8 unk01[3] = {};
+    u8 reserved01[3] = {};
     u8 boneTexture = 0;               // +0x04: an index
     u8 leafTexture = 0;               // +0x05: an index
     u8 leafFeature = 0;               // +0x06
     u8 leafDangleScale = 0;           // +0x07: from -1 to 1
-    u8 unk08[8] = {};
+    u8 reserved08[8] = {};
     nn::util::Float3 leafRootOffset;  // +0x10
     f32 boneTransRate = 0.0f;         // +0x1c
     FoliageModColorRecord leafModColor;      // +0x20
@@ -863,7 +863,7 @@ struct FoliageFlowerRecord {
     f32 rootOffsetY = 0.0f;           // +0x10
     f32 rootOffsetX = 0.0f;           // +0x14
     u32 isWheatField = 0;             // +0x18
-    u32 unk1c = 0;
+    u32 reserved1c = 0;
     FoliagePoint points[4];           // +0x20
 };
 static_assert(NN_OFFSETOF(FoliageFlowerRecord, points) == 0x20);
@@ -883,7 +883,7 @@ static_assert(sizeof(FoliageTexSetRecord) == 0x50);
 struct FoliageStoneRecord {
     u32 texture = 0;                  // +0x00: in the stone textures' table
     f32 vtxTransRange = 0.0f;         // +0x04
-    u8 unk08[8] = {};
+    u8 reserved08[8] = {};
     f32 heightRate = 0.0f;            // +0x10
     f32 heightRateRange = 0.0f;       // +0x14
     f32 widthRate = 0.0f;             // +0x18
@@ -912,7 +912,7 @@ struct FoliageMossRecord {
     FoliageMossFlag flags = FoliageMossFlag::None;   // +0x00
     u32 count = 0;                    // +0x04: of its textures, at most 4
     u32 textures = 0;                 // +0x08: a byte each, in the moss textures' table
-    u8 unk0c[0x20 - 0xc] = {};
+    u8 reserved0c[0x20 - 0xc] = {};
 };
 static_assert(sizeof(FoliageMossRecord) == 0x20);
 

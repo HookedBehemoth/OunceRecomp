@@ -212,7 +212,7 @@ class ResourceMgr;
 
 /// What the engine reads of a source's heap (ResourceSource::pHeap): its name
 struct ResourceSourceInfo {
-    u8 unk00[0x20];
+    u8 reserved00[0x20];
     const char* pName;   // +0x20: "Audio...", "Sound..." mark failures by kind
 };
 static_assert(NN_OFFSETOF(ResourceSourceInfo, pName) == 0x20);
@@ -238,7 +238,7 @@ struct GUEST_CLASS(vt_res_root, vt_res_binary, vt_res_binary_b, vt_res_pack) Res
     const void* pVirtuals;
     void* pData;           // +0x08: the file
     u32 size;              // +0x10
-    u8 unk14[0x20 - 0x14];
+    u8 reserved14[0x20 - 0x14];
     UnitHeap* pHeap;       // +0x20: set while the resource is made or set up
 
     /// The resource as the class of the type object (a guarded static of the game's: the cast compares its address),
@@ -271,7 +271,7 @@ struct GUEST_CLASS(vt_res_pack) PackResource : Resource {
     /// The name of its file of the index (false: no such file)
     GUEST_VIRTUAL(0x40) bool GetFileName(sead::SafeString* pName, s32 index) const;
 
-    u8 unk28[0x38 - 0x28];
+    u8 reserved28[0x38 - 0x28];
     s32 fileCount;         // +0x38
 };
 static_assert(NN_OFFSETOF(PackResource, fileCount) == 0x38);
@@ -279,7 +279,7 @@ static_assert(NN_OFFSETOF(PackResource, fileCount) == 0x38);
 /// What the engine reads and sets of a heap of its own (a sead heap: a unit's allocator, a paged heap): its lock and
 /// flags
 struct HeapHeader {
-    u8 unk00[0x88];
+    u8 reserved00[0x88];
     nn::os::MutexType mutex;     // +0x88: taken when HeapFlag::Locked
     HeapFlag flags;              // +0xa8
 };
@@ -292,13 +292,13 @@ struct PagedHeap : sead::Heap {
     struct Block {
         const Block* pLeft;
         const Block* pRight;     // +0x08
-        u8 unk10[8];
+        u8 reserved10[8];
         uintptr_t address;       // +0x18
         u64 size;                // +0x20
     };
     /// What the engine reads of a page
     struct Page {
-        u8 unk00[0x18];
+        u8 reserved00[0x18];
         u64 freeSize;            // +0x18
     };
 
@@ -306,12 +306,12 @@ struct PagedHeap : sead::Heap {
     /// else the tree's block, which is there
     u64 GetBlockSize(uintptr_t address);
 
-    u8 unk00[0x88];
+    u8 reserved00[0x88];
     nn::os::MutexType mutex;     // +0x88: taken when HeapFlag::Locked
     HeapFlag flags;              // +0xa8
-    u8 unkac[0xb0 - 0xac];
+    u8 reservedac[0xb0 - 0xac];
     sead::OffsetList<Page> pages;   // +0xb0: its pages (the engine reads them from the last)
-    u8 unkc8[0xf8 - 0xc8];
+    u8 reservedc8[0xf8 - 0xc8];
     const Block* pBlocks;        // +0xf8
 };
 static_assert(NN_OFFSETOF(PagedHeap, mutex) == 0x88);
@@ -345,20 +345,20 @@ struct ResourceSource {
     /// What the engine reads of its heap: its name
     const ResourceSourceInfo* GetHeapInfo() const { return reinterpret_cast<const ResourceSourceInfo*>(pHeap); }
 
-    u8 unk00[0x10];
+    u8 reserved00[0x10];
     ResourceSourceFlag flags;           // +0x10
-    u8 unk12[6];
+    u8 reserved12[6];
     sead::Heap* pHeap;                  // +0x18
     u64 wantedFree;                     // +0x20: a clear of no count lets units go until the heap has this (0: none)
     u64 highFree;                       // +0x28
-    u8 unk30[8];
+    u8 reserved30[8];
     sead::OffsetList<ResourceUnit> units;    // +0x38: the units whose allocator its heap holds
     sead::OffsetList<ResourceUnit> unheld;   // +0x50: those of them no handle holds (its cache), the oldest first
     s32 hasFailed;                      // +0x68: set once (0 to 1)
-    u8 unk6c[4];
+    u8 reserved6c[4];
     nn::os::MutexType mutex;            // +0x70
     u64 freeSize;                       // +0x90: what the heap answered when a unit's allocator was last given back
-    u8 unk98[8];
+    u8 reserved98[8];
     u64 countedSizes[2];                // +0xa0: its units' allocators' memory (ResourceUnit::CountMemory)
 };
 static_assert(NN_OFFSETOF(ResourceSource, flags) == 0x10);
@@ -380,7 +380,7 @@ struct LoadArg {
     LoadArgKind kind = LoadArgKind::File;   // +0x08
     u8 priority = 1;                   // +0x09: the load job's
     u8 unk0a = 1;                      // +0x0a: 1 in every argument made (no reader known)
-    u8 unk0b[5] = {};
+    u8 reserved0b[5] = {};
 };
 static_assert(sizeof(LoadArg) == 0x10);
 
@@ -471,7 +471,7 @@ struct UnitTable {
     /// allocated (7: none), put in the tree and its load job queued (4); 5: the file is not in the pack (f_801bb8e0)
     GUEST_REPLACE(resource_unit_find_or_allocate) HandleStatus FindOrAllocate(UnitRequest& request);
 
-    u8 unk00[8];
+    u8 reserved00[8];
     UnitTree tree;   // +0x08
 };
 static_assert(NN_OFFSETOF(UnitTable, tree) == 0x08);
@@ -569,7 +569,7 @@ struct ResourceUnit {
     UnitCacheFlag cacheFlags;   // +0x06
     UnitKind kind;              // +0x07
     u8 unk08;                   // +0x08: 0 (no reader known)
-    u8 unk09[3];
+    u8 reserved09[3];
     UnitFlag unitFlags;           // +0x0c: bits 7..15 why it failed (Handle::TakeFailure)
     UnitStatus status;          // +0x10
     s32 alignment;              // +0x14: the request's, else the factory's, else its heap's
@@ -588,22 +588,22 @@ struct ResourceUnit {
     s32 holders;                // +0x90: the handles given it by a shared load argument
     s32 users;                  // +0x94: the handles that hold it, less one
     s32 sizeExtra;              // +0x98: the request's: what a looked-up size adds (its magnitude at least 32)
-    u8 unk9c[0xb0 - 0x9c];
+    u8 reserved9c[0xb0 - 0x9c];
     sead::ListNode unheldNode;  // +0xb0: unlinked: its owner's unheld list may take it (PrepareUnitLoad)
     sead::ListNode cacheNode;   // +0xc0: in the manager's cache (+0x4b8)
     engine::Job loadJob;        // +0xd0: reads the file
     engine::Job secondJob;      // +0x158
     engine::Job releaseJob;     // +0x1e0
-    u8 unk268[0x270 - 0x268];
+    u8 reserved268[0x270 - 0x268];
     UnitTreeNode treeNode;      // +0x270
     s32 finishers;              // +0x2a8: the handles that finished it (the first makes the resource)
     s32 secondJobUsers;         // +0x2ac: less the allocation's isUnheld; the first queues the second job
     u8 unk2b0[0x2d0 - 0x2b0];
     nn::os::LightEventType madeEvent;   // +0x2d0: the first finisher is done
-    u8 unk2dc[0x2e0 - 0x2dc];
+    u8 reserved2dc[0x2e0 - 0x2dc];
     char* pPath;                // +0x2e0
     s32 pathCapacity;           // +0x2e8
-    u8 unk2ec[0x390 - 0x2ec];
+    u8 reserved2ec[0x390 - 0x2ec];
     sead::Heap* pAllocator;     // +0x390: the resource's
 };
 static_assert(NN_OFFSETOF(ResourceUnit, loadFlags) == 0x04);
@@ -660,7 +660,7 @@ struct FileLoadSettings {
     u8 countsLater = 1;             // +0x20: UnitFlag::CountLater
     u8 holds = 1;                   // +0x21: UnitFlag::Holds; kept only on a thread of the manager's list
     u8 prefersAlt = 0;              // +0x22: UnitFlag::PrefersAlt
-    u8 unk23 = 0;
+    u8 reserved23 = 0;
     s32 sizeExtra = 0;              // +0x24: what a looked-up size adds (0: the factory's)
     u64 fileSize = 0;               // +0x28: the file's size (0: looked up when it is read)
     const Factory* pFactory = nullptr;   // +0x30: what makes the resource (null: the manager's table's, by the path)
@@ -703,7 +703,7 @@ struct GUEST_CLASS(vt_res_handle_job) HandleJob : engine::PoolJob {
     /// Whether a pool's job is of this class (a class test, as the engine's code makes it on any pool job)
     GUEST_VIRTUAL_IS(0x50, job_release_handle) bool ReleasesHandle() const;
 
-    u8 unk98[0xa0 - 0x98];
+    u8 reserved98[0xa0 - 0x98];
     Handle handle;   // +0xa0
 
     /// Its own part of the run (PoolJob::OnRun's default): the handle's unit let go, as Handle::Unload does, on the
@@ -740,21 +740,21 @@ static_assert(NN_OFFSETOF(ThreadContextTable, pRoot) == 0x30);
 
 /// The manager's per-thread context that raises a load's priority while depth > 0
 struct PriorityContext {
-    u8 unk00[0x28];
+    u8 reserved00[0x28];
     s32 depth;   // +0x28
 };
 
 /// The manager's per-thread context that makes a load wait for the manager's holds when state is 1
 struct HoldContext {
-    u8 unk00[0x2c];
+    u8 reserved00[0x2c];
     s32 state;   // +0x2c
 };
 
 /// The load job's data (job +0x98): what f_801bb8e0 finds or allocates the unit for
 struct UnitRequest {
-    u8 unk00[0x30];
+    u8 reserved00[0x30];
     Handle* pHandle;       // +0x30: null: the unit holds itself
-    u8 unk38[0xe8 - 0x38];
+    u8 reserved38[0xe8 - 0x38];
     FileLoadArg request;   // +0xe8: its label (+0x148) the path
     u8 priority;           // +0x150: 0..4
     u8 isOwned;            // +0x151: an OwnedLoadArg's: only a unit already there
@@ -770,7 +770,7 @@ struct UnitDesc {
     u8 settlesSecond;      // +0x01: UnitLoadFlag::SecondState
     u8 secondPairsThread;  // +0x02: UnitFlag::SecondPairsThread (the factory's)
     u8 isUnlisted;         // +0x03: UnitLoadFlag::Unlisted
-    u8 unk04[2];
+    u8 reserved04[2];
     u8 isKept;             // +0x06: with holds clear: UnitHoldFlag::Kept, UnitCacheFlag::KeepsResource, UnitFlag::KeptUnheld
     u8 holds;              // +0x07: UnitFlag::Holds
     u8 isUnheld;           // +0x08
@@ -779,7 +779,7 @@ struct UnitDesc {
     u8 heapKind;           // +0x0b: 1, 2: UnitLoadFlag::HeapKindA, B
     s32 compression;       // +0x0c: the extension's entry's (0..3: UnitLoadFlag::CompressionMask)
     s32 alignment;         // +0x10: 0: the request heap's
-    u8 unk14[4];
+    u8 reserved14[4];
     Handle* pHandle;       // +0x18
     UnitTable* pTable;     // +0x20
     void* unk28;
@@ -788,8 +788,8 @@ struct UnitDesc {
     ResourceSource* pSource;   // +0x40: the request's
     u64 fileSize;          // +0x48: the request's
     const char* pPath;     // +0x50
-    u8 unk58;
-    u8 unk59[7];
+    u8 reserved58;
+    u8 reserved59[7];
     const char* pName;     // +0x60
 };
 static_assert(NN_OFFSETOF(UnitDesc, compression) == 0x0c);
@@ -854,7 +854,7 @@ struct UnitPool {
     IndexList freeList;      // +0x00
     s32 capacity;            // +0x10
     UnitRing recycled;       // +0x18: its released units (index + 1), once their release job ran
-    u8 unk38[8];
+    u8 reserved38[8];
     s32 count;               // +0x40
     ResourceUnit* pUnits;    // +0x48
 
@@ -869,7 +869,7 @@ static_assert(NN_OFFSETOF(UnitPool, pUnits) == 0x48);
 /// The manager's pool of request heaps (+0x20): fixed-size objects
 struct HeapPool {
     IndexList freeList;     // +0x00
-    u8 unk10[8];
+    u8 reserved10[8];
     s32 count;              // +0x18
     s32 stride;             // +0x1c
     u8* pObjects;           // +0x20
@@ -889,7 +889,7 @@ struct GUEST_CLASS(vt_res_factory) Factory {
     /// class or one derived from it, else null (+0x10; Factory::CastTo)
     GUEST_VIRTUAL(0x10) const void* Cast(const void* pType) const;
 
-    u8 unk00[0x40];
+    u8 reserved00[0x40];
     sead::BufferedSafeString name;  // +0x40: the extension it makes resources of (no dot)
 };
 static_assert(NN_OFFSETOF(Factory, name) == 0x40);
@@ -899,7 +899,7 @@ static_assert(sizeof(Factory) == 0x50);
 struct ResourceFactory : Factory {
     ResourceFactory() = delete;
 
-    u8 unk50[0x7c - 0x50];
+    u8 reserved50[0x7c - 0x50];
     s32 sizeExtra;      // +0x7c: the request's when it has none
     s32 alignment;      // +0x80
     u8 heapKind;        // +0x84: UnitDesc::heapKind
@@ -919,7 +919,7 @@ struct FactoryEntry {
     u8 heapKind;        // +0x10: ResourceFactory's
     u8 secondPairsThread;   // +0x11: ResourceFactory's
     u8 noSetUp;         // +0x12
-    u8 unk13[5];
+    u8 reserved13[5];
 };
 static_assert(NN_OFFSETOF(FactoryEntry, noSetUp) == 0x12);
 static_assert(sizeof(FactoryEntry) == 0x18);
@@ -929,7 +929,7 @@ struct FactoryHashEntry {
     u32 hash;         // +0x00: murmur3 of the factory's extension
     u8 index;         // +0x04: its entry's (0xff: none)
     u8 isCollided;    // +0x05: 1: other factories have the hash (they are in the names' index)
-    u8 unk06[2];
+    u8 reserved06[2];
 };
 static_assert(sizeof(FactoryHashEntry) == 8);
 
@@ -937,7 +937,7 @@ static_assert(sizeof(FactoryHashEntry) == 8);
 struct FactoryNameEntry {
     sead::FixedSafeString<32> name;  // +0x00
     u8 index;                        // +0x30: its entry's (0xff: none)
-    u8 unk31[7];
+    u8 reserved31[7];
 };
 static_assert(NN_OFFSETOF(FactoryNameEntry, index) == 0x30);
 static_assert(sizeof(FactoryNameEntry) == 0x38);
@@ -958,12 +958,12 @@ static_assert(NN_OFFSETOF(FactoryRegistry, version) == 0x48);
 /// The manager's factories by extension (+0x000), rebuilt when its registry's version moved
 struct FactoryTable {
     s32 version;                              // +0x00: the registry's when it was built
-    u8 unk04[4];
+    u8 reserved04[4];
     s32 entryCount;                           // +0x08
     s32 entryCapacity;                        // +0x0c
     FactoryEntry** ppEntries;                 // +0x10: the entries in the registry's order
     FactoryEntry* pFreeEntries;               // +0x18: the pool's free ones
-    u8 unk20[8];
+    u8 reserved20[8];
     u32 lastHash;                             // +0x28: the last lookup's (-1: none)
     FactoryEntry* pLastEntry;                 // +0x30: its entry
     u8 hashCount;                             // +0x38
@@ -1015,7 +1015,7 @@ static_assert(sizeof(ExtensionGroup) == 0x30);
 struct ExtensionTable {
     sead::Buffer<const char*> tableNames;  // +0x00: the extensions with a unit table of their own, ordered (table i + 1)
     sead::Buffer<ExtensionGroup> groups;   // +0x10
-    u8 unk20[0x10];
+    u8 reserved20[0x10];
     ExtensionGroup* pDefault;              // +0x30
 };
 static_assert(NN_OFFSETOF(ExtensionTable, tableNames) == 0x00);
@@ -1033,7 +1033,7 @@ struct PathBuffer {
 /// Whether a file is left out of the pack (f_836decd0)
 struct PackSkip {
     u8 isSkipped;
-    s32 unk04;
+    s32 reserved04;
 };
 
 /// The threads of the manager's list (+0x160)
@@ -1094,7 +1094,7 @@ static_assert(NN_OFFSETOF(UnitPathCall, ppDevice) == 0x18);
 
 /// The manager's pack device (+0x598): a unit's pack resource read as a device
 struct PackDevice {
-    u8 unk00[0x60];
+    u8 reserved00[0x60];
     PackResource* pPackResource;   // +0x60: the reading unit's pack's
 };
 static_assert(sizeof(PackDevice) == 0x68);
@@ -1114,7 +1114,7 @@ struct FileSizeTable {
     /// 0 when neither has it (f_836e3d30)
     GUEST_REPLACE(resource_file_size_table_find) s32 Find(const char* const* ppPath) const;
 
-    u8 unk00[8];
+    u8 reserved00[8];
     s32 hashCount;               // +0x08
     const HashEntry* pHashes;    // +0x10
     s32 nameCount;               // +0x18
@@ -1126,13 +1126,13 @@ static_assert(sizeof(FileSizeTable::NameEntry) == 0xa4);
 
 /// The manager's size tables' entry (+0x760)
 struct FileSizeTableEntry {
-    u8 unk00[0x10];
+    u8 reserved00[0x10];
     const FileSizeTable* pTable;   // +0x10
 };
 
 /// The manager's devices' path prefixes' entry (+0x7a8)
 struct DevicePrefixEntry {
-    u8 unk00[0x10];
+    u8 reserved00[0x10];
     const sead::FileDevice* pDevice;   // +0x10
     const char* pPrefix;   // +0x18
 };
@@ -1152,7 +1152,7 @@ struct FileSizeHit {
 /// What a unit's allocator is made for (ResourceMgr::AllocateUnitMemory)
 struct UnitMemoryDesc {
     u8 countsMemory = 0;               // +0x00: 1: the source's counts grow by the allocator's size
-    u8 unk01 = 0;
+    u8 reserved01 = 0;
     u8 prefersAlt = 0;                 // +0x02: SourceQuery::prefersAlt
     u8 heapKind = 0;                   // +0x03: ResourceUnit::GetHeapKind
     u32 size = 0;                      // +0x04
@@ -1179,7 +1179,7 @@ class ResourceListener;
 /// it calls on
 template <typename Base>
 struct MgrJobObject : Base {
-    u8 unk08[8];
+    u8 reserved08[8];
 };
 
 /// The resource system's manager (one, s_pResourceMgr)
@@ -1253,79 +1253,79 @@ public:
     GUEST_REPLACE(resource_mgr_allocate_unit_memory) sead::Heap* AllocateUnitMemory(const UnitMemoryDesc& desc);
 
     FactoryTable* pFactories;                        // +0x000
-    u8 unk008[8];
+    u8 reserved008[8];
     ThreadContextTable* const* ppPriorityContexts;   // +0x010: PriorityContext
     ThreadContextTable* const* ppHoldContexts;       // +0x018: HoldContext
     HeapPool* pHeapPool;                             // +0x020
-    u8 unk028[0x30 - 0x28];
+    u8 reserved028[0x30 - 0x28];
     FailedKind failedKinds;   // +0x030
-    u8 unk034[0x40 - 0x34];
+    u8 reserved034[0x40 - 0x34];
     ResourceListener* pListener;   // +0x040
     ExtensionTable* pExtensions;   // +0x048
-    u8 unk050[0x70 - 0x50];
+    u8 reserved050[0x70 - 0x50];
     s32 threadCount;                         // +0x070
     engine::JobThread* const* ppThreads;     // +0x078: a paused one holds the requests back
     engine::JobThread* pMainThread;   // +0x080: its loads fill the manager's own job (+0x1a0)
     engine::JobThread* pLoadThread;   // +0x088: runs the units' load jobs
-    u8 unk090[0x98 - 0x90];
+    u8 reserved090[0x98 - 0x90];
     const gsys::ThreadObject* pLoaderThreadsBegin;   // +0x098: the loader threads lie in [begin, end]
     const gsys::ThreadObject* pLoaderThreadsEnd;     // +0x0a0
     engine::JobQueue* pSecondQueue;    // +0x0a8: the units' second jobs (null: none settles with it)
-    u8 unk0b0[0x160 - 0xb0];
+    u8 reserved0b0[0x160 - 0xb0];
     const ThreadList* pListedThreads;  // +0x160
     nn::os::MutexType listedThreadsMutex;   // +0x168
     u8 checksListedThreads;        // +0x188: 1: a request keeps its +0x21 only on a listed thread
-    u8 unk189[7];
+    u8 reserved189[7];
     engine::JobPool* pJobPool;     // +0x190: the load jobs
-    u8 unk198[8];
+    u8 reserved198[8];
     engine::Job* pMainThreadJob;   // +0x1a0
-    u8 unk1a8[0x1c0 - 0x1a8];
+    u8 reserved1a8[0x1c0 - 0x1a8];
     engine::Job* pClearCachesJob;  // +0x1c0
-    u8 unk1c8[0x1e0 - 0x1c8];
+    u8 reserved1c8[0x1e0 - 0x1c8];
     s32 unitTableCount;            // +0x1e0
     UnitTable** ppUnitTables;      // +0x1e8: [0] for a path of no table's extension (ExtensionTable::tableNames)
     MgrJobObject<engine::JobGroup> unitLoadGroup; // +0x1f0: the units' load jobs' group and listeners
     MgrJobObject<engine::JobRunListener> unitLoadRunListener; // +0x200
     MgrJobObject<engine::JobDoneListener> unitLoadDoneListener; // +0x210
-    u8 unk220[0x240 - 0x220];
+    u8 reserved220[0x240 - 0x220];
     MgrJobObject<engine::JobGroup> secondJobGroup; // +0x240
-    u8 unk250[0x260 - 0x250];
+    u8 reserved250[0x260 - 0x250];
     MgrJobObject<engine::JobGroup> unloadGroup;  // +0x260: the "Unload(ForSync)" jobs' group and done listener
     MgrJobObject<engine::JobDoneListener> unloadDoneListener; // +0x270
     MgrJobObject<engine::JobGroup> unitUnloadGroup; // +0x280: the "Unload" jobs' (a unit's release job, SubmitUnloads) group
     MgrJobObject<engine::JobDoneListener> unloadUnitDoneListener; // +0x290
-    u8 unk2a0[0x2c0 - 0x2a0];
+    u8 reserved2a0[0x2c0 - 0x2a0];
     MgrJobObject<engine::JobGroup> releaseGroup; // +0x2c0: the units' release jobs'
     MgrJobObject<engine::JobDoneListener> releaseDoneListener; // +0x2d0
-    u8 unk2e0[0x320 - 0x2e0];
+    u8 reserved2e0[0x320 - 0x2e0];
     MgrJobObject<engine::JobGroup> clearCachesGroup; // +0x320
-    u8 unk330[0x360 - 0x330];
+    u8 reserved330[0x360 - 0x330];
     engine::JobGroup loadJobGroup; // +0x360: the load jobs' group (its size not read)
-    u8 unk368[0x3f8 - 0x368];
+    u8 reserved368[0x3f8 - 0x368];
     UnitPool units;           // +0x3f8
     UnitRing countUnits;      // +0x448: units whose memory is to be counted
-    u8 unk468[0x498 - 0x468];
+    u8 reserved468[0x498 - 0x468];
     nn::os::MutexType cacheMutex;   // +0x498
     sead::OffsetList<ResourceUnit> cache;   // +0x4b8: units no handle holds (their cacheNode)
     UnitRing freeUnits;       // +0x4d0
-    u8 unk4f0[8];
+    u8 reserved4f0[8];
     UnitRing unloadUnits;     // +0x4f8: units whose release job is to be queued (SubmitUnloads)
-    u8 unk518[0x520 - 0x518];
+    u8 reserved518[0x520 - 0x518];
     nn::os::MutexType takenMutex;   // +0x520
     u32 takenCount;           // +0x540: the bits of takenBits
-    u8 unk544[4];
+    u8 reserved544[4];
     u32* pTakenBits;          // +0x548: the units taken back (TakeBack), a bit each
-    u8 unk550[0x558 - 0x550];
+    u8 reserved550[0x558 - 0x550];
     ThreadContextTable* const* ppPackContexts;   // +0x558: a thread's pack (Handle)
     Handle packHandle;             // +0x560: the manager's pack
     s32 packUsers;                 // +0x588: the requests that use it; 0: none may
-    u8 unk58c[4];
+    u8 reserved58c[4];
     sead::FileDevice* pDevice;     // +0x590: the device a unit with none of its own and no pack is read from
     PackDevice packDevice;         // +0x598: a unit's pack read as a device (its resource set for each read)
-    u8 unk600[0x6f0 - 0x600];
+    u8 reserved600[0x6f0 - 0x600];
     sead::OffsetList<ResourceSource> sources;   // +0x6f0: the units' sources (ClearCaches)
     nn::os::MutexType sourcesMutex;             // +0x708
-    u8 unk728[8];
+    u8 reserved728[8];
     nn::os::ReaderWriterLockType sizeTablesLock;   // +0x730
     sead::OffsetList<FileSizeTableEntry> sizeTables;   // +0x760
     nn::os::ReaderWriterLockType prefixesLock;     // +0x778
@@ -1393,7 +1393,7 @@ public:
     /// After the manager's request (the game's listener's records the path's hash for the thread)
     GUEST_VIRTUAL(0xb0) void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
 
-    u8 unk00[0x20];
+    u8 reserved00[0x20];
     ResourceSource* pSource;          // +0x20
     ResourceSource* pSmallSource;     // +0x28
     ResourceSource* pLargeSource;     // +0x30

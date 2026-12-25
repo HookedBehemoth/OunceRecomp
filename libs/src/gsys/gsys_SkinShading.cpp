@@ -21,10 +21,10 @@ namespace gsys {
 
 namespace {
 
+constexpr agl::DynamicTextureDescFlag kTextureFlags = agl::DynamicTextureDescFlag::Unk2;
 using agl::record::ShownTexture;
 using engine::TexturePlace;
 
-constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kTargetBarrier = 0x12;
 constexpr u32 kL2Cache = 0x100;
 constexpr u32 kUsedTarget0 = 1;
@@ -130,7 +130,7 @@ private:
         if (m_Entry.pDepthCopy != nullptr) m_pDepth = &GetShown(m_Entry.pDepthCopy);
     }
 
-    void* AllocateTexture(const char* pName, TexturePlace place, u32 width, u32 height, u32 levels, u32 option) {
+    void* AllocateTexture(const char* pName, TexturePlace place, u32 width, u32 height, u32 levels, agl::DynamicTextureDescFlag flags) {
         agl::DynamicTextureDesc desc;
         desc.pName = pName;
         const bool isOther = HasFlag(SkinShadingFlag::OtherFormat) && !HasFlag(SkinShadingFlag::OtherFormatOff);
@@ -138,7 +138,7 @@ private:
         desc.width = width;
         desc.height = height;
         desc.mipLevels = levels;
-        desc.unk30 = option;
+        desc.flags = flags;
         return &agl::record::AllocateTexture(m_Holder, desc, place);
     }
 
@@ -159,14 +159,16 @@ private:
 
         m_pFull = nullptr;
         if (isOneTexture) {
-            m_pFull = AllocateTexture("skin_shading", TexturePlace::SkinShadingLevels, width, height, m_LevelCount + 1, 0);
+            m_pFull = AllocateTexture("skin_shading", TexturePlace::SkinShadingLevels, width, height, m_LevelCount + 1,
+                                  agl::DynamicTextureDescFlag::None);
             m_Result.pTexture = m_pFull;
         }
-        m_pBlur0 = AllocateTexture("Blur0", TexturePlace::SkinBlur0, width >> shift, height >> shift, m_LevelCount, kTextureOption);
-        m_pBlur1 = AllocateTexture("Blur1", TexturePlace::SkinBlur1, width >> shift, height >> shift, m_LevelCount, kTextureOption);
-        m_pReduced = AllocateTexture("Reduce", TexturePlace::SkinReduce, width >> shift, height >> shift, m_LevelCount, kTextureOption);
+        m_pBlur0 = AllocateTexture("Blur0", TexturePlace::SkinBlur0, width >> shift, height >> shift, m_LevelCount, kTextureFlags);
+        m_pBlur1 = AllocateTexture("Blur1", TexturePlace::SkinBlur1, width >> shift, height >> shift, m_LevelCount, kTextureFlags);
+        m_pReduced = AllocateTexture("Reduce", TexturePlace::SkinReduce, width >> shift, height >> shift, m_LevelCount, kTextureFlags);
         if (m_pFull == nullptr) {
-            m_pFull = AllocateTexture("skin_shading", TexturePlace::SkinShading, width, height, 1, 0);
+            m_pFull = AllocateTexture("skin_shading", TexturePlace::SkinShading, width, height, 1,
+                                  agl::DynamicTextureDescFlag::None);
             m_Result.pTexture = m_pBlur0;
         }
     }

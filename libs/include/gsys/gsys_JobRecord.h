@@ -64,7 +64,7 @@ struct JobContext {
     u32 itemMask = 0;                 // +0x008
     u32 instanceMask = 0;             // +0x00c: the key's, the instance loops' mask (0: 1)
     u32 unk10 = 0;                    // +0x010
-    u32 unk14 = 0;                    // +0x014
+    u32 reserved14 = 0;               // +0x014
     const JobPass* pPass = nullptr;   // +0x018
     const void* const* ppPassTextures = nullptr;   // +0x020: JobPass::pTextures
     agl::DrawHolder* job = nullptr;   // +0x028
@@ -87,7 +87,7 @@ struct JobContext {
     u8 slotOverride = 0xff;           // +0x062
     u8 viewIndex = 0xff;              // +0x063
     u8 cascade = 0;                   // +0x064
-    u8 unk65[3] = {};                 // +0x065
+    u8 reserved65[3] = {};            // +0x065
     u32 stateClassMask = 0;           // +0x068
     u32 markedRecordMask = 0;         // +0x06c: a record whose mask meets it draws with the marked draw flag
     u32 channelMask = 0;              // +0x070
@@ -104,11 +104,11 @@ struct JobContext {
     u32 blendColorSource[4] = {};     // +0x0a0
     u16 passBlockMask = 0;            // +0x0b0: JobPass::blocks' blocks
     u16 boundPassBlocks = 0;          // +0x0b2
-    u32 unkB4 = 0;                    // +0x0b4
+    u32 reservedB4 = 0;               // +0x0b4
     u64 tableItem = 0;                // +0x0b8
     const QueryBlock* pConditionalBlock = nullptr;   // +0x0c0: the open conditional draw's query block
     s32 conditionalIndex = -1;        // +0x0c8: its slot (-1: none open)
-    u32 unkCc = 0;                    // +0x0cc
+    u32 reservedCc = 0;               // +0x0cc
     u64 vertexState = 0;              // +0x0d0
     const void* pBoundProgram = nullptr;   // +0x0d8
     u64 unke0 = 0;                    // +0x0e0
@@ -135,9 +135,9 @@ struct JobContext {
     u8 polygonModeLast = 2;           // +0x15c
     u8 polygonOffsetEnables = 0;      // +0x15d
     u8 depthClamp = 0;                // +0x15e
-    u8 unk15f = 0;                    // +0x15f
+    u8 reserved15f = 0;               // +0x15f
     s32 unk160 = -1;                  // +0x160
-    u32 unk164 = 0;                   // +0x164
+    u32 reserved164 = 0;              // +0x164
     u64 scratch = 0;                  // +0x168
     u32 scratchSize = 0;              // +0x170
     u32 unk174 = 0xffffffffu;         // +0x174
@@ -217,7 +217,7 @@ struct JobShapeItem;
 struct JobQueueRecord {
     u64 sortKey = 0;
     u32 passMask = 0;
-    u16 unk0c = 0;
+    u16 reserved0c = 0;
     u16 state = 0;
     const JobShapeItem* pItem = nullptr;
 };
@@ -259,7 +259,7 @@ struct JobOcclusionQuery {
 struct JobRenderPass {
     virtual ~JobRenderPass() = default;
     u8 viewSlot = 0;
-    u8 unk09 = 0;
+    u8 reserved09 = 0;
     u8 queueFlags = 0;
     s8 mainViewIndex = 0;
     u16 flags = 0;
@@ -322,8 +322,8 @@ static_assert(NN_OFFSETOF(JobShapeResource, meshTaskCount) == 0x6a4);
 
 struct JobViewBlockList {
     virtual ~JobViewBlockList() = default;
-    u16 unk0c = 0;
-    u8 unk0f = 0;
+    u16 slotsPerRow = 0;
+    u8 row = 0;
     u32 dirtyCount = 0;
     u8* pDirty = nullptr;
     u32 slotTotal = 0;   // (as QueryBlock's +0x28)
@@ -339,7 +339,7 @@ struct JobDrawModel {
     u64 unk48 = 0;
     const ModelInstanceSet* pInstanceSet = nullptr;
     u16 blocksPerView = 0;
-    u32 unkC8 = 0;
+    u32 reservedC8 = 0;
     const u32* pViewBlockBases = nullptr;
     const nn::g3d::ShapeObj* pShapeEntries = nullptr;
 
@@ -490,7 +490,7 @@ struct JobStateBindContext {
     u64 unkD8 = 0;
     u8 depthTest = 0;
     u8 depthWrite = 0;
-    u8 unkF2 = 0;
+    u8 reservedF2 = 0;
     u8 stencilTest = 0;
     u32 blendTargets = 0;
     f32 blendColor[4] = {};
@@ -503,7 +503,7 @@ struct JobStateBindContext {
     f32 offsetClamp = 0.0f;
     u8 depthFunc = 4;
     u8 cullFace = 0;
-    u8 unk156 = 0;
+    u8 reserved156 = 0;
     u8 stencilFail = 0;
     u8 stencilDepthFail = 0;
     u8 stencilDepthPass = 0;

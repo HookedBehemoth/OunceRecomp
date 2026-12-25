@@ -19,7 +19,7 @@ namespace gsys {
 struct ShapeSphere {
     f32 center[4] = {};
     f32 radius = 0.0f;
-    u32 unk14[3] = {};
+    u32 reserved14[3] = {};
 };
 static_assert(sizeof(ShapeSphere) == 0x20);
 static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);

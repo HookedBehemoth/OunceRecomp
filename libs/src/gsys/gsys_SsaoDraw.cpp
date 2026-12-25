@@ -11,7 +11,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kTextureOption = 2;
 constexpr u8 kNearest = 0;
 constexpr u8 kLinear = 1;
 constexpr u8 kMip_None = 0;
@@ -28,7 +27,7 @@ agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u
     desc.format = format;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     return desc;
 }
 

@@ -89,9 +89,9 @@ public:
     u32 unk08 = 0;
     u32 bufferCount = 0;                         // +0x0c: the double buffering swaps the index when 2 or more
     u32 currentIndex = 0;                        // +0x10
-    u32 unk14 = 0;
+    u32 reserved14 = 0;
     u32 blockCount = 0;                          // +0x18
-    u32 unk1c = 0;
+    u32 reserved1c = 0;
     agl::ShaderStorageBlock* pBlocks = nullptr;  // +0x20
 };
 static_assert(NN_OFFSETOF(StorageBlockList, bufferCount) == 0x0c);
@@ -111,9 +111,9 @@ enum class FoliageProgram : u32 {
 
 // The foliage system's shader table
 struct FoliageShaderTable {
-    u8 unk00[0x10] = {};
+    u8 reserved00[0x10] = {};
     u32 programCount = 0;                                   // +0x10
-    u32 unk14 = 0;
+    u32 reserved14 = 0;
     const agl::ShaderProgram* const* ppPrograms = nullptr;  // +0x18: FoliageProgram order
 
     // The program (the first when the table is shorter)
@@ -150,10 +150,10 @@ struct FoliageParamList {
     s32 fileCount = 0;                                  // +0x30
     u32 pad34 = 0;
     FoliageResFileRef* pFiles = nullptr;                // +0x38: the pack's files of the list, during the load
-    u8 unk40[8] = {};
+    u8 reserved40[8] = {};
     const char* pSuffix = nullptr;                      // +0x48: the end of the list's file names in the pack
     const char* pPrefix = nullptr;                      // +0x50: their start (a folder)
-    u8 unk58[8] = {};
+    u8 reserved58[8] = {};
 };
 static_assert(NN_OFFSETOF(FoliageParamList<void>, pFiles) == 0x38);
 static_assert(NN_OFFSETOF(FoliageParamList<void>, pPrefix) == 0x50);
@@ -168,7 +168,7 @@ struct FoliageTexTable {
     GUEST_CALL(vegetation_tex_table_bind) void Bind();
 
     u32 kind = 0;                                                       // +0x00: 0..5, the table's list file
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     FoliageParamIdMap ids;                                              // +0x08
     u32 handleCount = 0;                                                // +0x18
     FoliageResHandle<FoliageResTexArray>* const* ppHandles = nullptr;   // +0x20
@@ -259,9 +259,9 @@ struct VegetationManager {
     GUEST_REPLACE(vegetation_moss_params) void UpdateMossParams(u32 flags);
     GUEST_REPLACE(vegetation_turf_params) void UpdateTurfParams(u32 flags);
 
-    u8 unk000[4] = {};
+    u8 reserved000[4] = {};
     u32 drawnMeshes = 0;                         // +0x004: which impostors are drawn (VegetationDrawnMesh: their info read)
-    u8 unk008[0x18 - 8] = {};
+    u8 reserved008[0x18 - 8] = {};
     agl::ShaderStorageBlock nodeTree;            // +0x018: SsboNodeTree
     agl::UniformBlock shootBranchParam;          // +0x0a8: UboShootBranchParam
     agl::UniformBlock shootLeafParam;            // +0x130: UboShootLeafParam
@@ -269,7 +269,7 @@ struct VegetationManager {
     u32 shootLeafFirst = 0;                      // +0x240: the first leaf parameter's slot
     u32 shootLeafCount = 0;                      // +0x244
     u32 shootLeafEnd = 0;                        // +0x248: the slot after the default four-leaf ones
-    u32 unk24c = 0;
+    u32 reserved24c = 0;
     agl::UniformBlock shootTexParam;             // +0x250: the shoot textures' records
     agl::UniformBlock flowerParam;               // +0x2d8
     agl::UniformBlock stoneParam;                // +0x360: cStoneParam
@@ -298,10 +298,10 @@ struct VegetationManager {
     FoliageResList<FoliageResTurf> turfs;                        // +0xb80: ResTurfList/Default
     FoliageResList<FoliageResTexSet> texSets;                    // +0xbb0: ResForestList/Default
     u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
-    u32 unkbe4 = 0;
+    u32 reservedbe4 = 0;
     FoliageUnitKind* pUnitKinds = nullptr;                        // +0xbe8
     u32 shootKindCount = 0;                                       // +0xbf0
-    u32 unkbf4 = 0;
+    u32 reservedbf4 = 0;
     FoliageShootKind* pShootKinds = nullptr;                      // +0xbf8
     FoliageLeafSlots leafSlots;                                   // +0xc00: one a shoot leaf parameter (f_80cb3150)
     FoliageLeafSlots branchSlots;                                 // +0xc10: one a shoot branch parameter
@@ -380,7 +380,7 @@ struct FoliageCtxArg {
     u8 forceFarBands = 0;                        // +0x00: the LOD overrides of the system's flags 22 / 24 on
     u8 dispatchOff = 0;                          // +0x01: bit 0: the dispatches return at once
     u8 forestOff = 0;                            // +0x02: bit 0
-    u8 unk03 = 0;
+    u8 reserved03 = 0;
     u32 globalParam14 = FoliageCtxArgUnset;      // +0x04: the global parameters' +0x14
     u32 specialMode = FoliageCtxArgUnset;         // +0x08: sets the flags word's bit 0; the global parameters' +0x15c
     u32 turfStart = FoliageCtxArgUnset;          // +0x0c: the turf band's start (TurfStart)
@@ -389,7 +389,7 @@ struct FoliageCtxArg {
     u32 turfFarPow = FoliageCtxArgUnset;         // +0x18: TurfFarPow
     u8 flags1c = 0;                              // +0x1c: the flags word's bits 18..
     u8 overrideDistances = 0;                    // +0x1d: bit 0 the distances below
-    u8 unk1e[2] = {};
+    u8 reserved1e[2] = {};
     f32 distOrnament = 0.0f;                     // +0x20
     f32 distLowTreeShootLeaf = 0.0f;             // +0x24
     f32 distLowTree = 0.0f;                      // +0x28
@@ -419,22 +419,22 @@ enum class FoliageSystemFlag30 : u8 {
 NN_UTIL_ENUM_FLAGS(FoliageSystemFlag30)
 
 struct FoliageSystem {
-    u8 unk000[0x30] = {};
+    u8 reserved000[0x30] = {};
 
     FoliageSystemFlag30 flags30 = FoliageSystemFlag30::None;  // +0x030
     FoliageSystemFlag31 flags31 = FoliageSystemFlag31::None;  // +0x031
-    u8 unk032[0xb8 - 0x32] = {};
+    u8 reserved032[0xb8 - 0x32] = {};
     sead::OffsetList<FoliageCullContext> contexts;      // +0x0b8
     nn::os::MutexType contextMutex;              // +0x0d0: for the contexts
     const FoliageCullContext* pCullContext = nullptr;   // +0x0f0
     const FoliageShaderTable* pShaderTable = nullptr;   // +0x0f8
-    u8 unk100[0x120 - 0x100] = {};
+    u8 reserved100[0x120 - 0x100] = {};
     VegetationManager* pManager = nullptr;       // +0x120
-    u8 unk128[0x140 - 0x128] = {};
+    u8 reserved128[0x140 - 0x128] = {};
     FoliageCtxArg ctxArg;                        // +0x140: the contexts' argument of the frame
-    u8 unk174[0x178 - 0x174] = {};
+    u8 reserved174[0x178 - 0x174] = {};
     engine::res::Handle pack;                    // +0x178: the foliage's pack (its parameter files)
-    u8 unk1a0[0x2b0 - 0x1a0] = {};
+    u8 reserved1a0[0x2b0 - 0x1a0] = {};
     FoliageSystemFlag flags = FoliageSystemFlag::None;  // +0x2b0
     FoliageSystemLodFlag lodFlags = FoliageSystemLodFlag::None;  // +0x2b8
 
@@ -467,9 +467,9 @@ static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
 // A dynamic unit as the GPU reads it (SsboUnitPlacement)
 struct FoliageTaskRecord {
     nn::util::Float3 position{};                 // +0x00
-    u8 unk0c[0x30 - 0x0c] = {};
+    u8 reserved0c[0x30 - 0x0c] = {};
     u16 kind = 0;                                // +0x30
-    u8 unk32[0x40 - 0x32] = {};
+    u8 reserved32[0x40 - 0x32] = {};
 };
 static_assert(NN_OFFSETOF(FoliageTaskRecord, kind) == 0x30);
 static_assert(sizeof(FoliageTaskRecord) == 0x40);
@@ -487,9 +487,9 @@ struct FoliageCutRecord {
     nn::util::Float3 position{};                 // +0x00
     u32 kind = 0;                                // +0x0c
     FoliageCutRecordFlag flags = FoliageCutRecordFlag::None;  // +0x10
-    u32 unk14 = 0;
-    u32 unk18 = 0;
-    u32 unk1c = 0;
+    u32 reserved14 = 0;
+    u32 reserved18 = 0;
+    u32 reserved1c = 0;
 };
 static_assert(sizeof(FoliageCutRecord) == 0x20);
 
@@ -508,7 +508,7 @@ struct FoliageGrassCutQuery {
     f32 radius = 0.0f;                           // +0x0c
     f32 unk10 = 0.0f;
     FoliageGrassCutQueryFlag flags = FoliageGrassCutQueryFlag::None;  // +0x14
-    u8 unk15[0x24 - 0x15] = {};
+    u8 reserved15[0x24 - 0x15] = {};
     // The swept cut's directions, from the middle both ways (none when the x is the default not-a-number)
     // +0x24: FoliageGrassCutQueryFlag::Swept's, scaled by 0.35 (FoliageGrassCutQueryFlag::SweptByRadius too) or 0.75
     nn::util::Float3 sweep{};
@@ -564,9 +564,9 @@ struct FoliageMessagePool {
 
 // Who hears of the cuts
 struct FoliageCutReceiver {
-    u8 unk000[0x80] = {};
+    u8 reserved000[0x80] = {};
     FoliageMessagePool<FoliageCutRecord> cuts;   // +0x080
-    u8 unk0b8[0x1b8 - 0xb8] = {};
+    u8 reserved0b8[0x1b8 - 0xb8] = {};
     u8 hasCutItems = 0;                          // +0x1b8: the gather list has cut plants
 };
 static_assert(NN_OFFSETOF(FoliageCutReceiver, cuts) == 0x80);
@@ -581,10 +581,10 @@ NN_UTIL_ENUM_FLAGS(FoliageTaskFlag)
 
 // A unit the game placed
 struct FoliageTask {
-    u8 unk00[0xc] = {};
+    u8 reserved00[0xc] = {};
     FoliageTaskFlag flags = FoliageTaskFlag::None;  // +0x0c
     FoliageTaskRecord record;                    // +0x10
-    u8 unk50[0x60 - 0x50] = {};
+    u8 reserved50[0x60 - 0x50] = {};
     void* pOwner = nullptr;                      // +0x60: told of the cut
 
     // grass_cut_task_notify
@@ -597,13 +597,13 @@ static_assert(NN_OFFSETOF(FoliageTask, pOwner) == 0x60);
 
 // A kind's units the game placed (0x98 bytes)
 struct FoliageTaskList {
-    u8 unk00[0x28] = {};
+    u8 reserved00[0x28] = {};
     nn::os::MutexType mutex;                     // +0x28
-    u8 unk48[0x70 - 0x48] = {};
+    u8 reserved48[0x70 - 0x48] = {};
     s32 taskCount = 0;                           // +0x70
-    u32 unk74 = 0;
+    u32 reserved74 = 0;
     FoliageTask** ppTasks = nullptr;             // +0x78
-    u8 unk80[0x98 - 0x80] = {};
+    u8 reserved80[0x98 - 0x80] = {};
 
     // grass_cut_task_match: the units a cut is of are told; whether one of them was not cut yet
     bool NotifyCut(const FoliageCutRecord& cut);
@@ -615,7 +615,7 @@ static_assert(sizeof(FoliageTaskList) == 0x98);
 // A unit placement record (0x48 bytes): the units of one kind (0 LowTree, 1 Ornament) of a set (0 the dynamic units,
 // 1 the placement files)
 struct FoliageUnitRecord {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     u32 flags = 0;                               // +0x08: bit 0 filled (the file loader clears it in the word)
     u32 kind = 0;                                // +0x0c: 0 LowTree, 1 Ornament (its placement file's name)
     u32 enabled = 0;                             // +0x10
@@ -623,12 +623,12 @@ struct FoliageUnitRecord {
     u32 blockSetCount = 0;                       // +0x18: 2 for the dynamic units (double buffered), else 1
     u32 currentIndex = 0;                        // +0x1c: the headers' and lists' index
     u32 unitCount = 0;                           // +0x20
-    u32 unk24 = 0;
+    u32 reserved24 = 0;
     u32 headerCount = 0;                         // +0x28
-    u32 unk2c = 0;
+    u32 reserved2c = 0;
     agl::ShaderStorageBlock* pHeaders = nullptr; // +0x30: SsboUnitPlacement
     u32 listCount = 0;                           // +0x38
-    u32 unk3c = 0;
+    u32 reserved3c = 0;
     StorageBlockList* pLists = nullptr;          // +0x40: SsboUnitPlacementForWrite
 
     // cull_veg_task_records_write: a dynamic record's units into the current blocks
@@ -667,9 +667,9 @@ static_assert(sizeof(FoliageUnitRecord) == 0x48);
 struct FoliageCounterList {
     static constexpr u32 ArgumentCount = 3;
 
-    u8 unk00[0x9] = {};
+    u8 reserved00[0x9] = {};
     u8 argument = 0;                             // +0x09: into the block's indirect arguments
-    u8 unk0a[0x2] = {};
+    u8 reserved0a[0x2] = {};
     u32 counts[3] = {};                          // +0x0c: the counters read back (0, 1 and 3)
     StorageBlockList blocks;                     // +0x18
 
@@ -684,19 +684,19 @@ static_assert(NN_OFFSETOF(FoliageCounterList, blocks) == 0x18);
 
 // A grid placement record (0x130 bytes): placement types 4..9
 struct FoliageGridRecord {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     u8 loaded = 0;                               // +0x08: 1 when the file is loaded
-    u8 unk09[0x0c - 0x09] = {};
+    u8 reserved09[0x0c - 0x09] = {};
     s32 unk0c = 0;                               // +0x0c: above 0: the blocks are given back before a file fills them
-    u8 unk10 = 0;
+    u8 reserved10 = 0;
     u8 tooLarge = 0;                             // +0x11: the file's words did not fit in the heap
-    u8 unk12[2] = {};
+    u8 reserved12[2] = {};
     u32 cellCount = 0;                           // +0x14
     // +0x18: the placement file's words 2..7 (version 3 on): placement type 7's (and 8's) band values the UboCtx reads
     // (type 9's: words)
     f32 fileValues[6] = {};
     u32 type = 0;                                // +0x30: which of the six (0 Undergrowth4 ..; its placement file's name)
-    u8 unk34[0x38 - 0x34] = {};
+    u8 reserved34[0x38 - 0x34] = {};
     agl::ShaderStorageBlock unitPlacement;       // +0x38: SsboUnitPlacement (the GPU address of the cells' block)
     StorageBlockList cells;                      // +0x0c8: the file's words
     FoliageCounterList drawList;                 // +0x0f0: SsboUnitPlacement_DrawList (the indirect arguments)
@@ -787,7 +787,7 @@ struct FoliageRecordPool {
     s32 capacity = 0;
     T** ppItems = nullptr;           // +0x08
     T* pFree = nullptr;              // +0x10
-    u64 unk18 = 0;
+    u64 reserved18 = 0;
 
     void FreeAll() {
         for (s32 i = 0; i < count; i++) {
@@ -825,7 +825,7 @@ static_assert(sizeof(FoliageKeyTable) == 0x10);
 
 struct FoliageCutItemBuffer {
     u32 capacity = 0;
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     FoliageCutItem* pItems = nullptr;
 };
 static_assert(sizeof(FoliageCutItemBuffer) == 0x10);
@@ -833,23 +833,23 @@ static_assert(sizeof(FoliageCutItemBuffer) == 0x10);
 // A gather list (0x128 bytes): the GPU's gather counters and records, double buffered
 struct FoliageGatherList {
     u8 kind = 0;                                 // +0x00: 1 counts members 1 and 4 too
-    u8 unk01[7] = {};
+    u8 reserved01[7] = {};
     StorageBlockList blocks;                     // +0x08: FoliageSsboGather
     u32 actorCount = 0;                          // +0x30: the counters read back (members 0, 2, 3, 6..11, 1 and 4)
     u32 actorBuffer = 0;                         // +0x34: actors[]'s current one
     u32 pointBuffer = 0;                         // +0x38: points[]'s
     u32 cutItemCount = 0;                        // +0x3c: the items taken
     u32 cutCount = 0;                            // +0x40
-    u32 unk44 = 0;
-    u32 unk48 = 0;
+    u32 unk44 = 0;                               // member 2's (libs reads neither this nor the next ones)
+    u32 unk48 = 0;                               // member 3's
     u32 pointCount = 0;                          // +0x4c
-    u32 unk50[2] = {};
+    u32 unk50[2] = {};                           // members 6 and 7's
     u32 triangleCounts[4] = {};                  // +0x58: what a moss, frost, stone or forest draw adds
     FoliageRecordPool<FoliageActorRecord> actors[2];   // +0x68
     FoliageKeyTable actorKeys;                   // +0xa8: of the current actors
     u32 cutItemBuffer = 0;                       // +0xb8
     u32 cutItemCounts[2] = {};                   // +0xbc
-    u32 unkc4 = 0;
+    u32 reservedc4 = 0;
     FoliageCutItemBuffer cutItems[2];            // +0xc8
     FoliageRecordPool<FoliageGatherPoint> points[2];   // +0xe8
 
@@ -891,7 +891,7 @@ struct FoliageSceneLoadArg {
     struct Name {
         char* pBuffer = nullptr;                 // +0x00
         s32 bufferSize = 0;                      // +0x08
-        u8 unk0c[0x110 - 0x0c] = {};
+        u8 reserved0c[0x110 - 0x0c] = {};
 
         // The name, cut at the buffer's end (the engine writes the last byte each time it reads one)
         const char* Get() const {
@@ -901,7 +901,7 @@ struct FoliageSceneLoadArg {
     };
 
     sead::Heap* pHeap = nullptr;                 // +0x000: the blocks' heap
-    u8 unk008[0x18 - 0x08] = {};
+    u8 reserved008[0x18 - 0x08] = {};
     FoliageStage* pStage = nullptr;              // +0x018: the stage object (null: none)
     Name folder;                                 // +0x020: the placement folder
     Name banc;                                   // +0x130: the banc
@@ -916,11 +916,11 @@ extern const agl::utl::ParameterTypeId FoliageStageParamTypeId;
 
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
-    u8 unk000[8] = {};
+    u8 reserved000[8] = {};
     u32 state = 0;                               // +0x008: FoliageSceneState (read with acquire)
     u32 unk00c = 0;
     s32 grassCutOff = 0;                         // +0x010: the frames since the last cut; ENABLE_GRASS_CUT when 0
-    u32 unk014 = 0;
+    u32 reserved014 = 0;
     FoliageCutReceiver* pCutReceiver = nullptr;  // +0x018
     FoliageMessagePool<FoliageGrassCutQuery> grassCutQueries;   // +0x020
     StorageBlockList grassCut;                   // +0x058: SsboGrassCut (FoliageGrassCutMember)
@@ -928,9 +928,9 @@ struct FoliageScene {
     FoliageGatherList gridGather;                // +0x1a8: the grid leaf meshes' FoliageSsboGather
     FoliageGatherList drawGather;                // +0x2d0: the gather draws' list
     FoliageTaskList tasks[2];                    // +0x3f8: the dynamic units' (LowTree, Ornament)
-    u8 unk528[0x580 - 0x528] = {};
+    u8 reserved528[0x580 - 0x528] = {};
     u32 unk580 = 0;                              // +0x580: the Ornament lie states have 64 more for each
-    u8 unk584[0x598 - 0x584] = {};
+    u8 reserved584[0x598 - 0x584] = {};
     FoliageUnitRecord units[2][2];               // +0x598: [set][kind]
     FoliageCounterList drawListLowTree;          // +0x6b8: SsboUnitPlacement_DrawList of LowTree
     FoliageCounterList drawListOrnament;         // +0x6f8: of Ornament
@@ -1006,7 +1006,7 @@ static_assert(sizeof(FoliageMeshPlacementSet) == 0x210);
 
 // A list of mesh placements with the two counts the CPU reads back (0x38 bytes)
 struct FoliageCountedList {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     StorageBlockList list;                       // +0x08
     u32 count = 0;                               // +0x30: member 1, the elements the GPU listed
     u32 drawn = 0;                               // +0x34: member 0's first word
@@ -1023,23 +1023,23 @@ struct FoliageMeshObjects {
     FoliageCountedList flower;                   // +0x000: FoliageSsboFlower (its drawn count is not read)
     StorageBlockList leaf;                       // +0x038: SsboMeshPlacement_Leaf
     u32 leafCount = 0;                           // +0x060
-    u32 unk064 = 0;                              // +0x064
+    u32 leafDrawn = 0;                           // +0x064
     u32 leafMax = 0;                             // +0x068: into the list's member 10
-    u32 unk06c = 0;
+    u32 reserved06c = 0;
     StorageBlockList meshTempUndergrowth4;       // +0x070: SsboMeshTemp of the leaf groups
     StorageBlockList meshTempUndergrowth8;       // +0x098
     StorageBlockList meshTempOrnament;           // +0x0c0 (not bound)
     StorageBlockList meshTempLowTree;            // +0x0e8
     StorageBlockList blade;                      // +0x110: SsboMeshPlacement_Blade
     u32 bladeCount = 0;                          // +0x138
-    u32 unk13c = 0;                              // +0x13c
+    u32 bladeDrawn = 0;                          // +0x13c
     u32 bladeMax = 0;                            // +0x140: into the list's member 6
-    u32 unk144 = 0;
+    u32 reserved144 = 0;
     StorageBlockList stalk;                      // +0x148: SsboMeshPlacement_Stalk
     u32 stalkCount = 0;                          // +0x170
-    u32 unk174 = 0;                              // +0x174
+    u32 stalkDrawn = 0;                          // +0x174
     u32 stalkMax = 0;                            // +0x178: into the list's member 6
-    u32 unk17c = 0;
+    u32 reserved17c = 0;
     // +0x180: SsboMeshPlacement1, the gather draws' indirect arguments (count: the triangles a gather draw adds)
     FoliageCountedList meshPlacement1;
     FoliageCountedList meshPlacement4;           // +0x1b8: SsboMeshPlacement4 (count: a turf draw's)
@@ -1067,39 +1067,39 @@ static_assert(NN_OFFSETOF(FoliageMeshObjects, turfTemp) == 0x610);
 struct FoliageCullView {
     u32 index = 0;                               // +0x000: the context objects' update argument
     s32 cullViewId = -1;                         // +0x004: the cull's view (below 0: none)
-    u8 unk008[0x10 - 0x8] = {};
+    u8 reserved008[0x10 - 0x8] = {};
     nn::util::Float3 eye{};                      // +0x010
     nn::util::Float3 unk01c{};                   // +0x01c: UboCtx member 2
     nn::util::Float3 direction{};                // +0x028
     f32 unk034 = 0.0f;                           // +0x034
     f32 fovyScale = 0.0f;                        // +0x038: the bands' view scale
-    u8 unk03c[0x48 - 0x3c] = {};
+    u8 reserved03c[0x48 - 0x3c] = {};
     nn::util::Float4 lightPlanes[4]{};           // +0x048: the light test's planes, in view space
-    u8 unk088[0x148 - 0x88] = {};
+    u8 reserved088[0x148 - 0x88] = {};
     nn::util::MatrixColumnMajor4x3f viewMatrix{};   // +0x148: world to view (the light test's)
-    u8 unk188[0x208 - 0x188] = {};
+    u8 reserved188[0x208 - 0x188] = {};
     f32 nearDistance = 0.0f;                     // +0x208
     f32 farDistance = 0.0f;                      // +0x20c
-    u8 unk210[0x230 - 0x210] = {};
+    u8 reserved210[0x230 - 0x210] = {};
     nn::util::Float4 planes[6]{};                // +0x230: UboCtx member 9
-    u8 unk290[0x2bc - 0x290] = {};
+    u8 reserved290[0x2bc - 0x290] = {};
     nn::util::Float4 cascadePlanes[18]{};        // +0x2bc: UboCtx member 10
     nn::util::Float3 sunDirection{};             // +0x3dc
-    u8 unk3e8 = 0;
+    u8 reserved3e8 = 0;
     u8 projShadowCulling = 0;                    // +0x3e9: ORed into UPDATE_PROJ_SHADOW_CULLING
-    u8 unk3ea[2] = {};
+    u8 reserved3ea[2] = {};
     nn::util::Float4 unk3ec[6]{};                // +0x3ec: the global parameters' +0x1a0.. (with unk44c)
     nn::util::Float3 unk44c{};                   // +0x44c
     nn::util::Float3 unk458{};                   // +0x458
     f32 unk464 = 0.0f;                           // +0x464
     f32 unk468 = 0.0f;                           // +0x468
-    u32 unk46c = 0;
+    u32 reserved46c = 0;
     const nn::util::MatrixRowMajor4x3f* pViewMatrix = nullptr;         // +0x470
     const nn::util::MatrixRowMajor4x4f* pProjectionMatrix = nullptr;   // +0x478
     s32 ctxBlockCount = 0;                       // +0x480
-    u32 unk484 = 0;
+    u32 reserved484 = 0;
     agl::UniformBlock* pCtxBlocks = nullptr;     // +0x488: UboCtx, one per cascade slot
-    u8 unk490[0x498 - 0x490] = {};
+    u8 reserved490[0x498 - 0x490] = {};
 };
 static_assert(NN_OFFSETOF(FoliageCullView, eye) == 0x10);
 static_assert(NN_OFFSETOF(FoliageCullView, direction) == 0x28);
@@ -1135,7 +1135,7 @@ struct FoliageLodSetting : agl::utl::InheritedParameterObj<FoliageLodSetting> {
         turf1PolyLen = 0.3f;
     }
 
-    u8 unk28[0x38 - 0x28] = {};
+    u8 reserved28[0x38 - 0x28] = {};
     f32 distLowTree = 0.0f;                      // +0x38: Dist_LowTree
     f32 distLowTreeShadow = 0.0f;                // +0x3c: Dist_LowTreeShadow
     f32 distLowTreeShootLeaf = 0.0f;             // +0x40: Dist_LowTreeShootLeaf
@@ -1154,7 +1154,7 @@ struct FoliageLodSetting : agl::utl::InheritedParameterObj<FoliageLodSetting> {
     u8 ownRangeLowTree01 = 0;                    // +0x62
     u8 ownRangeLowTree12 = 0;                    // +0x63
     u8 ownTurf1PolyLen = 0;                      // +0x64
-    u8 unk65[3] = {};
+    u8 reserved65[3] = {};
 };
 static_assert(NN_OFFSETOF(FoliageLodSetting, distLowTree) == 0x38);
 static_assert(NN_OFFSETOF(FoliageLodSetting, turf1PolyLen) == 0x58);
@@ -1334,9 +1334,9 @@ InheritedValues(const FoliageStageParam*) { return {}; }
 // The stage object the culling context holds while a stage is loaded: the engine's referenced parameter resource
 // (laid out as GameBancParamResource, released the same way), whose object is the stage's foliage parameters
 struct FoliageStage {
-    u8 unk000[0x150] = {};
+    u8 reserved000[0x150] = {};
     const FoliageStageParam* pParam = nullptr;   // +0x150
-    u8 unk158[0x164 - 0x158] = {};
+    u8 reserved158[0x164 - 0x158] = {};
     u32 refCount = 0;                            // +0x164
 
     GameBancParamResource* AsParamResource() { return reinterpret_cast<GameBancParamResource*>(this); }
@@ -1360,15 +1360,15 @@ struct FoliageGatherQuery {
     static constexpr u32 State_Queued = 1;
     static constexpr u32 State_Done = 2;
 
-    u8 unk00[0x8] = {};
+    u8 reserved00[0x8] = {};
     u32 state = State_Free;                      // +0x08
-    u8 unk0c[0x18 - 0xc] = {};
+    u8 reserved0c[0x18 - 0xc] = {};
     u32 unk18 = 0;                               // +0x18
     u32 bufferCount = 0;                         // +0x1c
     u32 currentIndex = 0;                        // +0x20
-    u32 unk24 = 0;
+    u32 reserved24 = 0;
     u32 blockCount = 0;                          // +0x28
-    u32 unk2c = 0;
+    u32 reserved2c = 0;
     agl::ShaderStorageBlock* pBlocks = nullptr;  // +0x30
     s32 resultCount = 0;                         // +0x38
 
@@ -1400,33 +1400,33 @@ static_assert(sizeof(FoliageGatherQueryQueue) == 0x28);
 
 // A projection shadow's texture (0x5d8 bytes)
 struct ProjectionShadowTexture {
-    u8 unk000[0x1c0] = {};
+    u8 reserved000[0x1c0] = {};
     agl::TextureSampler sampler;                 // +0x1c0
-    u8 unk2b8[0x5d8 - 0x2b8] = {};
+    u8 reserved2b8[0x5d8 - 0x2b8] = {};
 };
 static_assert(NN_OFFSETOF(ProjectionShadowTexture, sampler) == 0x1c0);
 static_assert(sizeof(ProjectionShadowTexture) == 0x5d8);
 
 // The occlusion depth's owner: its DepthBufferEx (whose current slot's occlusion data the culling reads)
 struct OcclusionDepthOwner {
-    u8 unk000[0x1c0] = {};
+    u8 reserved000[0x1c0] = {};
     agl::DepthBufferEx depthBuffer;              // +0x1c0
 };
 static_assert(NN_OFFSETOF(OcclusionDepthOwner, depthBuffer) == 0x1c0);
 
 struct OcclusionDepthHolder {
-    u8 unk00[0x10] = {};
+    u8 reserved00[0x10] = {};
     OcclusionDepthOwner* pOwner = nullptr;       // +0x10
 };
 static_assert(NN_OFFSETOF(OcclusionDepthHolder, pOwner) == 0x10);
 
 // The scene's depth resources: the projection shadows' textures and the occlusion depth
 struct SceneDepthResources {
-    u8 unk0000[0x19b8] = {};
+    u8 reserved0000[0x19b8] = {};
     u32 projectionShadowCount = 0;               // +0x19b8
-    u32 unk19bc = 0;
+    u32 reserved19bc = 0;
     const ProjectionShadowTexture* pProjectionShadows = nullptr;   // +0x19c0
-    u8 unk19c8[0x1b70 - 0x19c8] = {};
+    u8 reserved19c8[0x1b70 - 0x19c8] = {};
     const OcclusionDepthHolder* pOcclusionDepth = nullptr;         // +0x1b70
 
     const agl::ShaderStorageBlock& GetOcclusionDepthData() const {
@@ -1463,7 +1463,7 @@ static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 // An object of the culling context's list: a FoliageDrawer (the update for a view does nothing in any of the classes).
 struct GUEST_CLASS(vt_foliage_drawer) FoliageCtxObject {
     const void* pVtable = nullptr;               // +0x00
-    u32 unk08 = 0;
+    u32 reserved08 = 0;
     u32 flags = 0;                               // +0x0c: both bits 0 and 1: in use
 
     /// Whether its dispatch (+0x60) is the drawers' empty one, which every drawer class keeps
@@ -1479,7 +1479,7 @@ struct FoliagePointLight {
     u8 flag0 = 0;                                // +0x14
     u8 flag1 = 0;                                // +0x15
     u8 flag2 = 0;                                // +0x16
-    u8 unk17 = 0;
+    u8 reserved17 = 0;
     sead::ListNode node{};                       // +0x18
 };
 static_assert(NN_OFFSETOF(FoliagePointLight, distanceSq) == 0x10);
@@ -1494,7 +1494,7 @@ struct FoliageLineLight {
     f32 distanceSq = 0.0f;                       // +0x1c: of the start to the view's eye, written by the update
     u8 negateLength = 0;                         // +0x20: bit 0
     u8 maskBit = 0;                              // +0x21: bit 0
-    u8 unk22[6] = {};
+    u8 reserved22[6] = {};
     sead::ListNode node{};                       // +0x28
 };
 static_assert(NN_OFFSETOF(FoliageLineLight, radius) == 0x18);
@@ -1546,15 +1546,15 @@ struct FoliageGlobalParam {
     f32 stepFade = 0.0f;                         // +0x018: 1 - 0.866^step
     f32 stepFade2 = 0.0f;                        // +0x01c: 0.99^step
     f32 unk020 = 0.0f;                           // +0x020: the view's +0x34
-    u32 unk024 = 0;
+    u32 reserved024 = 0;
     f32 unk028 = 0.0f;                           // +0x028
     f32 unk02c = 0.0f;                           // +0x02c
     nn::util::Float3 bendPoint{};                // +0x030: impostors and leaves bend away from it (up to 0.85 above)
-    u32 unk03c = 0;
+    u32 reserved03c = 0;
     nn::util::Float3 bendSegment0Middle{};       // +0x040: the leaves bend away from the segments' middles
-    u32 unk04c = 0;
+    u32 reserved04c = 0;
     nn::util::Float3 bendSegment1Middle{};       // +0x050
-    u32 unk05c = 0;
+    u32 reserved05c = 0;
     nn::util::Float3 bendSegment0Start{};        // +0x060: turf bends away from these two segments
     f32 unk06c = 0.0f;                           // +0x06c
     nn::util::Float3 bendSegment1Start{};        // +0x070
@@ -1563,7 +1563,7 @@ struct FoliageGlobalParam {
     f32 undergrowthEndScale = 0.0f;              // +0x08c: Undergrowth cells past twice it are not drawn
     nn::util::Float3 bendSegment1End{};          // +0x090
     f32 mossDrawDistance = 0.0f;                 // +0x09c: Moss cells farther are not drawn (30 or 22)
-    u32 unk0a0 = 0;
+    u32 reserved0a0 = 0;
     f32 turfDensity = 0.0f;                      // +0x0a4
     f32 turfLeanMin = 0.0f;                      // +0x0a8: the Turf file's words 2..7: a blade's lean
     f32 turfLeanMax = 0.0f;                      // +0x0ac
@@ -1587,7 +1587,7 @@ struct FoliageGlobalParam {
     nn::util::Float3 unk110{};                   // +0x110: the context's +0x384
     f32 unk11c = 0.0f;                           // +0x11c
     nn::util::Float3 unk120{};                   // +0x120: +0x390
-    u32 unk12c = 0;
+    u32 reserved12c = 0;
     f32 leafDetailSizeScale = 0.0f;              // +0x130: a leaf this large per distance is marked 64
     f32 leafMinSizeScale = 0.0f;                 // +0x134: smaller leaves are scaled up to it (at most 10x)
     u32 undergrowth8DistCoef = 0;                // +0x138
@@ -1612,7 +1612,7 @@ struct FoliageGlobalParam {
     u32 pointLightCount = 0;                     // +0x2a0
     u32 lineLightCount = 0;                      // +0x2a4
     u32 lineLightMask = 0;                       // +0x2a8
-    u32 unk2ac = 0;
+    u32 reserved2ac = 0;
     FoliageLineLightEntry lineLights[FoliageLineLightMax]{};      // +0x2b0
 };
 static_assert(NN_OFFSETOF(FoliageGlobalParam, bendPoint) == 0x30);
@@ -1634,7 +1634,7 @@ struct FoliageLodBand {
     f32 start = 0.0f;                            // +0x0
     f32 end = 0.0f;                              // +0x4
     u8 enabled = 0;                              // +0x8: 1
-    u8 unk9[3] = {};
+    u8 reserved9[3] = {};
 
     // {(s * end / fovyScale)^2 * r, r} with r = a / (end^2 - a), a the start (at most end - 0.01) squared; {0, -1} off
     nn::util::Float2 CalcFade(const FoliageCullView& view) const;
@@ -1644,7 +1644,7 @@ static_assert(sizeof(FoliageLodBand) == 0xc);
 // The near band (the turf's first polygons)
 struct FoliageNearBand {
     u8 enabled = 0;                              // +0x0: 1
-    u8 unk1[3] = {};
+    u8 reserved1[3] = {};
     f32 start = 0.0f;                            // +0x4
     f32 end = 0.0f;                              // +0x8
 
@@ -1662,16 +1662,16 @@ static_assert(sizeof(FoliageLodBands) == 0x24);
 
 // The context's turf state (0x48 bytes, the context's +0x2a48)
 struct FoliageTurfState {
-    u8 unk00[0x18] = {};
+    u8 reserved00[0x18] = {};
     s32 localShadowIndex = -1;                   // +0x18: the local shadow entry TurfShadowAlpha goes to (-1 none)
-    u8 unk1c[0x2c - 0x1c] = {};
+    u8 reserved1c[0x2c - 0x1c] = {};
     f32 turfShadowAlpha = 0.0f;                  // +0x2c: the last TurfShadowAlpha
-    u32 unk30 = 0;
+    u32 reserved30 = 0;
     f32 unk34 = 0.0f;                            // +0x34
-    u32 unk38 = 0;
+    u32 reserved38 = 0;
     f32 unk3c = 0.0f;                            // +0x3c: scaled by the scene's +0xef4 and rounded
     f32 unk40 = 0.0f;                            // +0x40
-    u32 unk44 = 0;
+    u32 reserved44 = 0;
 
     // {round(unk3c * the scene's +0xef4), unk40, 0, unk34}
     nn::util::Float4 CalcUnk160() const;
@@ -1689,38 +1689,38 @@ struct GUEST_CLASS(vt_wind_source) FoliageWindSource {
     GUEST_VIRTUAL(0x148) const nn::util::Float4& GetWind(s32 index) const;
 
     const void* pVtable = nullptr;               // +0x0000
-    u8 unk0008[0x12bc - 0x8] = {};
+    u8 reserved0008[0x12bc - 0x8] = {};
     nn::util::Float4 wind[WindCount]{};          // +0x12bc
 };
 static_assert(NN_OFFSETOF(FoliageWindSource, wind) == 0x12bc);
 
 // The wind manager (the engine's singleton; gsys_Env.h's EnvE898)
 struct FoliageWindManager {
-    u8 unk000[0x578] = {};
+    u8 reserved000[0x578] = {};
     const FoliageWindSource* pSource = nullptr;  // +0x578
 };
 static_assert(NN_OFFSETOF(FoliageWindManager, pSource) == 0x578);
 
 // The environment values (the engine's singleton): entries sorted by key; an entry's object holds the value
 struct FoliageEnvValueObject {
-    u8 unk000[0x150] = {};
+    u8 reserved000[0x150] = {};
     const void* pValue = nullptr;                // +0x150: what GetEnvValue reads
 };
 static_assert(NN_OFFSETOF(FoliageEnvValueObject, pValue) == 0x150);
 
 struct FoliageEnvValueEntry {
     u32 key = 0;                                 // +0x0
-    u32 unk4 = 0;
+    u32 reserved4 = 0;
     const FoliageEnvValueObject* pObject = nullptr;   // +0x8
 };
 static_assert(NN_OFFSETOF(FoliageEnvValueEntry, pObject) == 0x8);
 
 struct FoliageEnvValues {
-    u8 unk00[0x28] = {};
+    u8 reserved00[0x28] = {};
     const FoliageEnvValueObject* pOwner = nullptr;    // +0x28: none (or no value): the fallback lookup
-    u8 unk30[0x40 - 0x30] = {};
+    u8 reserved30[0x40 - 0x30] = {};
     s32 entryCount = 0;                          // +0x40
-    u32 unk44 = 0;
+    u32 reserved44 = 0;
     const FoliageEnvValueEntry* const* ppEntries = nullptr;   // +0x48
 };
 static_assert(NN_OFFSETOF(FoliageEnvValues, pOwner) == 0x28);
@@ -1739,7 +1739,7 @@ bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash);
 // The UboBindless block's data (0x180 bytes): the GPU addresses of the scene's placement blocks
 struct FoliageBindlessAddress {
     u64 address = 0;
-    u64 unk08 = 0;
+    u64 reserved08 = 0;
 };
 struct FoliageBindlessData {
     FoliageBindlessAddress unitHeaders[2][2];    // +0x000: [set][kind]
@@ -1803,31 +1803,31 @@ NN_UTIL_ENUM_FLAGS(FoliageCullFlag)
 // The foliage culling context C
 // What a view slot draws of the foliage
 struct FoliageDrawView {
-    u32 unk0 = 0;
+    u32 reserved0 = 0;
     s32 viewIndex = 0;                           // +0x4: the culling view; below 0 none
     u8 enabled = 0;                              // +0x8
-    u8 unk9[3] = {};
+    u8 reserved9[3] = {};
 };
 static_assert(sizeof(FoliageDrawView) == 0xc);
 
 struct FoliageCullContext {
-    u8 unk0000[0x118] = {};
+    u8 reserved0000[0x118] = {};
     u32 ctxFlags = 0;                            // +0x0118: the UboCtx flags word's base (bit 0 replaced)
     f32 unk011c = 0.0f;                          // +0x011c
-    u8 unk0120[0x138 - 0x120] = {};
+    u8 reserved0120[0x138 - 0x120] = {};
     FoliageCullFlag flags = FoliageCullFlag::None;  // +0x0138
-    u8 unk013c[0x278 - 0x13c] = {};
+    u8 reserved013c[0x278 - 0x13c] = {};
     u32 objectCount = 0;                         // +0x0278
-    u32 unk027c = 0;
+    u32 reserved027c = 0;
     FoliageCtxObject** ppObjects = nullptr;      // +0x0280: the drawers
     s32 drawViewCount = 0;                       // +0x0288
-    u32 unk028c = 0;
+    u32 reserved028c = 0;
     const FoliageDrawView* pDrawViews = nullptr; // +0x0290: by the draw context's view slot
     u32 viewCount = 0;                           // +0x0298
-    u32 unk029c = 0;
+    u32 reserved029c = 0;
     FoliageCullView* pViews = nullptr;           // +0x02a0
     agl::UniformBlock bindlessBlock;             // +0x02a8: UboBindless
-    u8 unk0330[0x338 - 0x330] = {};
+    u8 reserved0330[0x338 - 0x330] = {};
     FoliageScene* pScene = nullptr;              // +0x0338
     FoliageMeshObjects* pMeshObjects = nullptr;  // +0x0340
     nn::util::Float3 bendPoint{};                // +0x0348: the global parameters' bendPoint
@@ -1838,23 +1838,23 @@ struct FoliageCullContext {
     nn::util::Float3 unk0384{};                  // +0x0384
     nn::util::Float3 unk0390{};                  // +0x0390
     f32 unk039c = 0.0f;                          // +0x039c
-    u8 unk03a0[0x3a8 - 0x3a0] = {};
+    u8 reserved03a0[0x3a8 - 0x3a0] = {};
     nn::os::MutexType pointLightMutex;           // +0x03a8
     u32 pointLightListIndex = 0;                 // +0x03c8: the current list (the first when past 1)
-    u32 unk03cc = 0;
+    u32 reserved03cc = 0;
     FoliagePointLightList pointLights[2];        // +0x03d0
     nn::os::MutexType lineLightMutex;            // +0x13d0
     u32 lineLightListIndex = 0;                  // +0x13f0
-    u32 unk13f4 = 0;
+    u32 reserved13f4 = 0;
     FoliageLineLightList lineLights[2];          // +0x13f8
-    u32 unk2a38 = 0;
+    u32 reserved2a38 = 0;
     f32 stepRate = 0.0f;                         // +0x2a3c
     u32 frameCount = 0;                          // +0x2a40
-    u32 unk2a44 = 0;
+    u32 reserved2a44 = 0;
     FoliageTurfState turfState;                  // +0x2a48
     const FoliageStage* pStage = nullptr;        // +0x2a90
     FoliageCtxArg ctxArg;                        // +0x2a98: the system's, taken at the frame's start
-    u8 unk2acc[0x2ad0 - 0x2acc] = {};
+    u8 reserved2acc[0x2ad0 - 0x2acc] = {};
     FoliageGatherQueryQueue gatherQueries;       // +0x2ad0
     FoliageGatherQueryQueue gatherQueriesTaken;  // +0x2af8
 
@@ -1924,7 +1924,7 @@ struct MeshBlockLocations {
     u32 GetStorageLocation(s32 name) const { return pStorage[name + 1]; }
 };
 struct MeshDrawProgram {
-    u64 unk00 = 0;
+    u64 reserved00 = 0;
     const MeshBlockLocations* pLocations = nullptr;   // +0x08
 };
 static_assert(NN_OFFSETOF(MeshDrawProgram, pLocations) == 0x08);
@@ -1938,9 +1938,9 @@ NN_UTIL_ENUM_FLAGS(FoliageMeshDrawSettingsFlag)
 
 // The draw's mesh settings (the drawer's +0x20)
 struct FoliageMeshDrawSettings {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     FoliageMeshDrawSettingsFlag flags = FoliageMeshDrawSettingsFlag::None;  // +0x08
-    u8 unk09[0x50 - 9] = {};
+    u8 reserved09[0x50 - 9] = {};
     const JobShapeResource* pShape = nullptr;    // +0x50: the shape the drawer draws
 };
 static_assert(NN_OFFSETOF(FoliageMeshDrawSettings, flags) == 0x08);

@@ -72,7 +72,7 @@ struct BakeModelObject {
 
 /// A model's entry in the bake data
 struct BakeModelEntry {
-    s32 unk00 = 0;
+    s32 reserved00 = 0;
     u8 reserved04[0x20] = {};
     s32 materialCount = 0;   // +0x24: negative: any
 };

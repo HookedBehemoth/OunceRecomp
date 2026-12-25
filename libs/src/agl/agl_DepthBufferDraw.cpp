@@ -19,7 +19,6 @@ namespace agl {
 
 namespace {
 
-constexpr u32 kTextureOption = 4;     // of the depth's textures (DynamicTextureDesc::unk30, meaning U)
 constexpr u32 kColor0 = nn::gfx::ChannelMask_Rgba;
 constexpr u32 kColor0And1 = nn::gfx::ChannelMask_Rgba | (nn::gfx::ChannelMask_Rgba << 4);
 constexpr u32 kColor2 = nn::gfx::ChannelMask_Rgba << 8;
@@ -107,7 +106,7 @@ DynamicTextureDesc MakeDesc(const char* pName, TextureFormat format, u32 width, 
     desc.format = format;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kTextureOption;
+    desc.flags = DynamicTextureDescFlag::Unk2;
     return desc;
 }
 

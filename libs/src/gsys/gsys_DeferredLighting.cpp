@@ -18,7 +18,6 @@ using engine::TexturePlace;
 
 constexpr u32 kTargetBarrier = 0x12;
 constexpr u32 kL2Cache = 0x100;
-constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kUsedTarget0 = 1;
 constexpr u32 kClearTarget0 = 1;
 constexpr u8 kBlendFactorOne = 2;
@@ -190,7 +189,7 @@ private:
         desc.format = static_cast<agl::TextureFormat>(m_Color.format);
         desc.width = m_Width;
         desc.height = m_Height;
-        desc.unk30 = kTextureOption;
+        desc.flags = agl::DynamicTextureDescFlag::Unk2;
         return agl::record::AllocateTexture(m_Holder, desc, place);
     }
 

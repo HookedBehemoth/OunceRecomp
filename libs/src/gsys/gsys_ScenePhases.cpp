@@ -161,18 +161,18 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
     agl::BeginComputeList(compute, &holder, shadowInCompute || ssaoInCompute ? 1u : 0u, 0, kAnySortKey);
     shadowEvent.Wait(compute);
 
-    agl::TextureSamplerData* pTexture = GetPrepassResolution(*event.pPipeline) == ShadowPrepassResolution::Half ? &depth.reducedLinearDepth : &depth.linearDepth;
+    agl::TextureSamplerData* pTexture = GetPrepassResolution(*event.pPipeline) == ShadowPrepassResolution::Half ? &depth.reducedRawDepth : &depth.rawDepth;
     const agl::record::ShownTexture& shown = AsShown(pTexture);
     pScreenSpaceShadow->AllocateTexture(holder, shown.GetWidth(), shown.GetHeight());
     pScreenSpaceShadow->Dispatch(shadowInCompute ? compute : holder, pTexture);
 
     if (pSsao != nullptr) {
         agl::DrawHolder& ssaoHolder = ssaoInCompute ? compute : holder;
-        agl::TextureSamplerData* pReduced = &depth.reducedTextureB[1];
+        agl::TextureSamplerData* pReduced = &depth.reducedLinearDepth[1];
         const agl::record::ShownTexture& reduced = AsShown(pReduced);
         pSsao->AllocateTexture(holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
         pSsao->AllocateWork(holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
-        agl::TextureSamplerData* pSource = (switches & kQuarterDepth) != 0 ? &depth.unk1850[1] : pReduced;
+        agl::TextureSamplerData* pSource = (switches & kQuarterDepth) != 0 ? &depth.quarterLinearDepth[1] : pReduced;
         pSsao->Dispatch(ssaoHolder, AsShown(pSource), viewSlot);
         ssaoEvent.Signal(ssaoHolder);
     }

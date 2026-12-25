@@ -15,7 +15,7 @@ struct ReflectionChannels {
 
     u8 colors[8] = {};
     u8 depth = 0;
-    u8 unk09 = 0;
+    u8 reserved09 = 0;
 };
 inline ReflectionChannels::~ReflectionChannels() = default;
 static_assert(sizeof(ReflectionChannels) == 0xa);
@@ -25,9 +25,9 @@ struct Reflection : ReflectionTarget {
     void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RenderBuffer& viewBuffer);   // pass_reflection
     GUEST_REPLACE(pass_reflection_channels) ReflectionChannels GetChannels() const;
 
-    u8 unk338[0x350 - sizeof(ReflectionTarget)] = {};
+    u8 reserved338[0x350 - sizeof(ReflectionTarget)] = {};
     f32 reduction[2] = {};         // +0x350
-    u8 unk358[0x3a8 - 0x358] = {};
+    u8 reserved358[0x3a8 - 0x358] = {};
     const void* pVirtuals = nullptr;   // +0x3a8: of the callback that draws the models (an object in here)
     RenderPipeline* pDrawPipeline = nullptr;   // +0x3b0: the callback's pipeline and member function
     u64 drawFunction = 0;              // +0x3b8

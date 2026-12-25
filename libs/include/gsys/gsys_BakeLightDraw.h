@@ -24,7 +24,7 @@ struct BakeLightLists {
         f32 color[3] = {};       // +0x18
         f32 innerAngle = 0.0f;   // +0x24: in degrees
         f32 edgeAngle = 0.0f;    // +0x28: what the outer one is wider
-        f32 unk2c = 0.0f;
+        f32 reserved2c = 0.0f;
         f32 radius = 0.0f;       // +0x30
     };
     struct Area {
@@ -39,7 +39,7 @@ struct BakeLightLists {
     template <typename T>
     struct List {
         s32 count = 0;
-        u32 unk04 = 0;
+        u32 reserved04 = 0;
         const T* pItems = nullptr;
     };
 
@@ -108,7 +108,7 @@ struct BakeLightDraw {
     struct Views {
         u8 reserved00[0x10] = {};
         u32 count = 0;
-        u32 unk14 = 0;
+        u32 reserved14 = 0;
         agl::ViewCamera* pViews = nullptr;   // +0x18
     };
     /// Holds the settings the sizes and the strength come from (its class is not known)

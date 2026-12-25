@@ -122,7 +122,7 @@ void UpdateUnitFromScene(SetupUnit& unit, const SceneTextures& scene) {
         if (param != NoMaterialParam) unit.SetMaterialParamFloat4(m, param, value);
     }
     UpdateMaterialTextures(unit, scene);
-    unit.unk0b0 = scene.unk3c00;
+    unit.sceneChangeHash = scene.sceneChangeHash;
     unit.state |= SetupUnitState::SceneUpdated;
 }
 

@@ -353,12 +353,12 @@ void MakeDescriptionOfInfo(TextureDataUnit& data, const TextureInfoArg& info) {
     const auto* pInfo = reinterpret_cast<const u8*>(&info);
     WriteAt<u64>(description, 0x00, 0x49545242);   // 'BRTI'
     WriteAt<u64>(description, 0x08, 0);
-    const u32 format = info.unk30 - 1 < 0x5e ? InfoFormats[info.unk30 - 1] : 0;
+    const u32 format = info.format - 1 < 0x5e ? InfoFormats[info.format - 1] : 0;
     WriteAt<u32>(description, 0x1c, format);
     WriteAt<u32>(description, 0x24, info.width);
     WriteAt<u32>(description, 0x28, info.height);
     WriteAt<u32>(description, 0x2c, info.volumeDepth);
-    WriteAt<u32>(description, 0x30, info.depth);
+    WriteAt<u32>(description, 0x30, info.arrayLength);
     description.mipCount = static_cast<u16>(info.mipCount);
     WriteAt<u16>(description, 0x18, static_cast<u16>(info.sampleCount));
     WriteAt<u8>(description, 0x11, info.dimension < 10 ? InfoStorageDimensions[info.dimension] : 0);

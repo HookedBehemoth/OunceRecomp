@@ -18,7 +18,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kItem_OpaqueWater = 1u << 8;
 constexpr u32 kItem_TranslucentWater = 1u << 10;
 constexpr u32 kItem_Indirect = 1u << 20;
@@ -42,14 +41,14 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     if (!NN_UTIL_HAS_ANY(entry.flags6, PassEntryEffectFlag::HalfColor)) return;
 
     View& fogView = GetView(viewSlot);
-    auto& depth = entry.depthBuffer.textureC;
+    auto& depth = entry.depthBuffer.depthTarget;
     const agl::DynamicTextureShape& shape = agl::record::GetShown(depth).shape;
     agl::DynamicTextureDesc desc;
     desc.pName = " Depth For FogPrePass ";
     desc.format = agl::TextureFormat::D32_Float;
     desc.width = nn::util::Max<u32>(shape.width, 1);
     desc.height = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogWaterDepth);
     fogView.pTextureB = &texture;
     fogView.samplerC.Show(texture);
@@ -83,7 +82,7 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const agl::RenderBuffer& reduced = entry.reducedBuffer;
-    const agl::TextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
+    const agl::TextureData& reducedDepth = entry.depthBuffer.reducedRawDepth;
     const f32* pArea = reduced.GetPhysicalArea();
 
     agl::DynamicTextureDesc desc;
@@ -91,7 +90,7 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
     desc.format = reducedDepth.format;
     desc.width = static_cast<u32>(pArea[2] - pArea[0]);
     desc.height = static_cast<u32>(pArea[3] - pArea[1]);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogHalfDepth);
     fogView.pTextureE = &texture;
     auto& buffer = fogView.buffer;
@@ -133,7 +132,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const agl::RenderBuffer& reduced = entry.reducedBuffer;
-    const agl::TextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
+    const agl::TextureData& reducedDepth = entry.depthBuffer.reducedRawDepth;
     const f32* pArea = reduced.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]);
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]);
@@ -149,7 +148,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     desc.format = agl::TextureFormat::R16_G16_B16_A16_Float;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     desc.pName = "FogPrePass AfterWater";
     agl::DynamicTexture& after = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogAfterWater);
     desc.pName = "FogPrePass BeforeWataer";

@@ -17,7 +17,7 @@ struct VfxViewBlock {
     nn::util::Float3 velocity{};                          // +0x020
     f32 speed = 0.0f;                                     // +0x02c
     nn::util::Float3 unk30{};                             // +0x030
-    f32 unk3c = 0.0f;                                     // +0x03c
+    f32 reserved3c = 0.0f;                                // +0x03c
     nn::util::Float4 lightColor{0.0f, 0.0f, 0.0f, 1.0f};  // +0x040
     nn::util::Float4 unk50{0.0f, 0.0f, 0.0f, 1.0f};       // +0x050: the light set's unk10
     nn::util::Float2 unk60{};                             // +0x060: not set without a light set

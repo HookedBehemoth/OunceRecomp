@@ -182,7 +182,7 @@ void CameraAlphaRenderer::Draw(agl::DrawHolder& holder, u32 viewIndex) {
         desc.height = view.height;
         desc.depth = 1;
         desc.mipLevels = 1;
-        desc.unk30 = 4;
+        desc.flags = agl::DynamicTextureDescFlag::Unk2;
         return static_cast<void*>(&agl::record::AllocateTexture(holder, desc, place));
     };
     void* pColorTexture = allocate("Color", agl::TextureFormat::R8_G8_B8_A8_Unorm, engine::TexturePlace::CameraAlphaColor);

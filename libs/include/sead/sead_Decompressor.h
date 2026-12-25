@@ -28,7 +28,7 @@ class Heap;
 struct GUEST_CLASS(vt_decomp_job_sender) DecompJobSender {
     const void* pVirtuals;
     void* pThread;      // +0x08
-    u8 unk10[0x10];
+    u8 reserved10[0x10];
 
     /// The job given to the decoding thread
     GUEST_VIRTUAL(0x0) void Send(void* pJob);
@@ -45,19 +45,19 @@ NN_UTIL_ENUM_FLAGS(ResourceLoadArgFlag)
 /// sead::ResourceMgr::LoadArg: what the decompressors read of a load's request
 struct ResourceLoadArg {
     SafeString path;               // +0x00
-    u8 unk08[8];
+    u8 reserved08[8];
     Heap* pLoadDataHeap;           // +0x10: null: the thread's current heap
     s32 instanceAlignment;         // +0x18
     s32 loadDataAlignment;         // +0x1c: 0: the resource's; negative: from the heap's end
     u8* pLoadDataBuffer;           // +0x20: null: allocated
     u32 loadDataBufferSize;        // +0x28: 0: any size
     u32 loadDataSizeMultiple;      // +0x2c: the buffer's size is a multiple of it (itself one of 32); 0: of 32
-    u8 unk30[8];
+    u8 reserved30[8];
     FileDevice* pDevice;           // +0x38: null: the file device manager's for the path
     u32 divSize;                   // +0x40: the largest read at once (0: no limit)
-    u8 unk44;
+    u8 reserved44;
     ResourceLoadArgFlag flags;                      // +0x45
-    u8 unk46[0x50 - 0x46];
+    u8 reserved46[0x50 - 0x46];
     s32* pStatus;                  // +0x50: null: not reported
 
     /// The status, unless there is no place for it
@@ -108,7 +108,7 @@ struct ZstdFrameHeader {
     u32 headerSize;
     u32 dictID;             // +0x1c: 0: none
     u32 checksumFlag;
-    u8 unk24[4];
+    u8 reserved24[4];
 };
 static_assert(NN_OFFSETOF(ZstdFrameHeader, frameType) == 0x14);
 static_assert(NN_OFFSETOF(ZstdFrameHeader, dictID) == 0x1c);
@@ -120,9 +120,9 @@ struct ZstdDecompJob {
     static constexpr u8 State_Decoding = 2;   // (when the file has ended: it ended inside the frame)
     static constexpr u8 State_Done = 4;
 
-    u8 unk00[0x10];
+    u8 reserved00[0x10];
     u8 state;                          // +0x10: the decoder's (also 3: failed)
-    u8 unk11[7];
+    u8 reserved11[7];
     u8* pOutput;                       // +0x18: where the decoded bytes go next
     s32 outputRoom;                    // +0x20
     u32 unk24;
@@ -130,11 +130,11 @@ struct ZstdDecompJob {
     u8* pStreamBuffer;                 // +0x30: after the context
     u64 streamBufferSize;              // +0x38
     void* pDCtx;                       // +0x40: made by the decoder
-    u8 unk48[0x68 - 0x48];
+    u8 reserved48[0x68 - 0x48];
     nn::os::LightEventType idleEvent;  // +0x68: signalled while the job is free
-    u8 unk74[0x98 - 0x74];
+    u8 reserved74[0x98 - 0x74];
     nn::os::LightEventType stepEvent;  // +0x98: signalled when a chunk is decoded
-    u8 unka4[4];
+    u8 reserveda4[4];
     const u8* pInput;                  // +0xa8
     u32 chunkSize;                     // +0xb0
     u32 unkb4;
@@ -157,10 +157,10 @@ struct ZstdDecompressor : DecompressorStatus {
     GUEST_REPLACE(fs_ares_load_zstd) u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
                             bool* pOutAllocated);
 
-    u8 unk000[0x70];
+    u8 reserved000[0x70];
     u8 dictionaries[0x590 - 0x70];   // +0x70: the dictionaries by their ID (a tree)
     u32 chunkSize;                   // +0x590
-    u8 unk594[4];
+    u8 reserved594[4];
     u8* pWorkspace;                  // +0x598: null: one for each load
     ZstdDecompJob job;               // +0x5a0
     DecompJobSender jobSender;       // +0x668: gives the job to the decoding thread
@@ -187,11 +187,11 @@ struct SzsDecompContext {
     u8 flagMask;         // +0x10
     u8 flags;            // +0x11
     u8 packHigh;         // +0x12
-    u8 unk13;
+    u8 reserved13;
     u32 unk14;
     u16 unk18;
     u8 headerSize;       // +0x1a: the header's bytes still to skip
-    u8 unk1b[5];
+    u8 reserved1b[5];
 };
 static_assert(NN_OFFSETOF(SzsDecompContext, forceDestCount) == 0xc);
 static_assert(NN_OFFSETOF(SzsDecompContext, headerSize) == 0x1a);
@@ -199,13 +199,13 @@ static_assert(sizeof(SzsDecompContext) == 0x20);
 
 /// The SZS decompressor's job for its decoding thread: the chunk of the step decoded with the context
 struct SzsDecompJob {
-    u8 unk00[0x10];
+    u8 reserved00[0x10];
     SzsDecompContext context;          // +0x10
-    u8 unk30[0x50 - 0x30];
+    u8 reserved30[0x50 - 0x30];
     nn::os::LightEventType idleEvent;  // +0x50: signalled while the job is free
-    u8 unk5c[0x80 - 0x5c];
+    u8 reserved5c[0x80 - 0x5c];
     nn::os::LightEventType stepEvent;  // +0x80: signalled when a step is decoded
-    u8 unk8c[4];
+    u8 reserved8c[4];
     u8* pInput;                        // +0x90: two chunks: even steps' first, odd steps' second
     u32 fileSize;                      // +0x98
     u32 chunkSize;                     // +0x9c
@@ -231,9 +231,9 @@ struct SzsDecompressor : DecompressorStatus {
     /// The Yaz0 decoding: what is left of the header's size, 0 when it ended on it, negative past it (f_815044e0)
     static s32 Decode(u8* pOutput, const u8* pSource);
 
-    u8 unk00[0x70];
+    u8 reserved00[0x70];
     u32 chunkSize;         // +0x70: the workspace holds two
-    u8 unk74[4];
+    u8 reserved74[4];
     u8* pWorkspace;        // +0x78: null: one for each load
     SzsDecompJob job;      // +0x80
     DecompJobSender jobSender;   // +0x128: gives the job to the decoding thread

@@ -20,12 +20,12 @@ struct StarRecord {
 static_assert(sizeof(StarRecord) == 0x20);
 
 struct StarField {
-    u8 unk000[0x708];
+    u8 reserved000[0x708];
     engine::res::Handle handle;          // +0x708: the file's
     bool isLoaded;                       // +0x730
-    u8 unk731[7];
+    u8 reserved731[7];
     agl::UniformBlock block;             // +0x738: the records
-    u8 unk7c0[8];
+    u8 reserved7c0[8];
     s32 starCount;                       // +0x7c8
     nn::util::Float3 defaultColor;       // +0x7cc: of a file without colors
 

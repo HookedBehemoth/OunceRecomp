@@ -14,7 +14,7 @@ struct IDisposer;
 
 /// sead::HeapMgr, as its instance's pointer holds it
 struct HeapMgr {
-    u8 unk00[8];
+    u8 reserved00[8];
     Heap* pUnk08;   // +0x08: the current heap of a thread that is not one of sead's
 };
 static_assert(NN_OFFSETOF(HeapMgr, pUnk08) == 0x08);

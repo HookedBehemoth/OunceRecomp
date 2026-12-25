@@ -34,9 +34,9 @@ struct TextureSamplerData : TextureData {
     u8 viewSwizzle[4] = {};      // +0xe8
     u32 dirty = 0;               // +0xec
     u8 flags = 0;                // +0xf0: Flag_*
-    u8 unkf1 = 0;
+    u8 reservedf1 = 0;
     s16 samplerId = NoSampler;   // +0xf2
-    u8 unkf4[4] = {};
+    u8 reservedf4[4] = {};
 
     /// A sampler's first state, on memory that holds nothing yet
     void InitializeState();
@@ -102,9 +102,9 @@ struct TextureImage : TextureData {
     u32 dirty = 0;      // +0xc0
     u16 layer = 0;      // +0xc4
     u8 level = 0;       // +0xc6
-    u8 unkc7 = 0;
+    u8 reservedc7 = 0;
     s32 imageId = -1;   // +0xc8
-    u32 unkcc = 0;
+    u32 reservedcc = 0;
 
     static constexpr u32 Dirty_Level = 1u << 0;
     static constexpr u32 Dirty_Layer = 1u << 1;
@@ -137,29 +137,29 @@ struct SystemTextureTable {
     static constexpr s32 TextureCount = 30;
 
     struct Slot {
-        u8 unk00[8] = {};
+        u8 reserved00[8] = {};
         SystemTextureSlotFlag flags = SystemTextureSlotFlag::None;        // +0x08: Flag_*
         s8 index = -1;       // +0x09: of the handle
-        u8 unk0a[6] = {};
+        u8 reserved0a[6] = {};
     };
     struct Table {
         u32 copyCount = 0;
-        u32 unk04 = 0;
+        u32 reserved04 = 0;
         u64** ppCopies = nullptr;   // +0x08
         u8 currentCopy = 0;         // +0x10
         SystemTextureTableFlag flags = SystemTextureTableFlag::None;               // +0x11: Flag_*
-        u8 unk12[6] = {};
+        u8 reserved12[6] = {};
     };
     static_assert(sizeof(Slot) == 0x10);
     static_assert(sizeof(Table) == 0x18);
 
-    u8 unk000[0x20] = {};
+    u8 reserved000[0x20] = {};
     TextureSamplerData* pSamplers[TextureCount] = {};   // +0x020
-    u8 unk110[0x180 - 0x110] = {};
+    u8 reserved110[0x180 - 0x110] = {};
     Slot slots[TextureCount];                           // +0x180
-    u8 unk360[0x448 - 0x360] = {};
+    u8 reserved360[0x448 - 0x360] = {};
     u32 tableCount = 0;                                 // +0x448
-    u32 unk44c = 0;
+    u32 reserved44c = 0;
     Table* pTables = nullptr;                           // +0x450
 
     GUEST_REPLACE(system_texture_table_write) void Write(u32 table);

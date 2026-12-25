@@ -160,8 +160,8 @@ struct GraphicsResource {
     nn::gfx::PrimitiveTopology topology{};                   // +0x900
     u8 reserved904[4] = {};
     GraphicsBuffer emptyMask;                                // +0x908: the mask's block of panes without a mask
-    GraphicsBuffer unk978;
-    GraphicsBuffer unk9e8;
+    GraphicsBuffer reserved978;
+    GraphicsBuffer reserved9e8;
     void* unka58 = nullptr;
     void* unka60 = nullptr;
     nn::gfx::VertexState vertexState;                        // +0xa68

@@ -70,13 +70,12 @@ void AllocateColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
 }
 
 void AllocateMotion(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
-    constexpr u32 kTextureOption = 2;   // (meaning U)
     constexpr s32 kMotionChannel = 2;
     agl::DynamicTextureDesc desc = MakeDesc(
         entry, "gsys::RenderBuffer::motion_buffer",
         NN_UTIL_HAS_ANY(config.flags, RenderPassConfigFlag::MotionFormat) ? agl::TextureFormat::R16_G16_B16_A16_Float
                                                                   : agl::TextureFormat::R16_G16_Float);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Image;
     agl::record::FreeTexture(entry.pMotionTexture);
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, TexturePlace::MotionBuffer);
     entry.pMotionTexture = &texture;
@@ -176,11 +175,10 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
 }  // namespace
 
 void CopySoftEdgeDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, bool staysInList, bool movesFormat) {
-    constexpr u32 kTextureOption = 4;   // (meaning U)
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     agl::DepthLevel::Kind& raw = agl::DepthBufferDraw::Get(entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw];
     agl::DynamicTextureDesc desc = MakeDesc(entry, "gsys::RenderBuffer::SoftEdgeDepth", raw.format);
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& copy = agl::record::AllocateTexture(holder, desc, TexturePlace::SoftEdgeDepth);
     entry.pDepthCopy = &copy;
     agl::record::CopySampler(GetSampler(entry.softEdgeDepth), raw.samplers[agl::DepthLevel::Sampler_A]);

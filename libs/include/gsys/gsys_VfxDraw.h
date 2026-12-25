@@ -229,7 +229,7 @@ struct VfxManagerConfig {
 };
 static_assert(sizeof(VfxManagerConfig) == 0x48);
 
-// f_8087c530: names of 0x100 and 0x80 characters, and numbers
+// f_8087c530: names of 0x100 and 0x80 characters, and numbers, which nothing in libs reads
 struct VfxManagerNames {
     s32 unk00 = 0x10000;
     u8 unk04 = 0;
@@ -317,6 +317,7 @@ enum class VfxProfileSlot : s32 {
     Compute = 4,
 };
 
+/// The unk fields hold what the constructor writes, and nothing else in libs reads them (but unk1a68)
 struct VfxManager {
     static constexpr s32 GroupCount = 16;
     static constexpr s32 MaxCores = 6;
@@ -331,7 +332,7 @@ struct VfxManager {
     u32 unk1024[2] = {};
     u8 reserved102c[4] = {};
     nn::vfx::System* pSystem = nullptr;           // +0x1030
-    u64 unk1038 = 0;
+    u64 effectModelHeap = 0;                      // +0x1038: a sead heap, "EffectModel"
     VfxManagerNames names{};                      // +0x1040
     nn::gfx::BlendState blendStates[3] = {};                 // +0x1288: alpha, additive, max/min (InitBlendStates)
     VfxBlendTargetMemory blendTargetMemory[3] = {};          // +0x1300: their target states

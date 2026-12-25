@@ -97,12 +97,12 @@ void QueryReportWrite(const JobDrawContext& ctx, JobViewBlockList* pBlocks, cons
                       u32 view, u32 shapeIndex, u32 base) {
     if (pBlocks == nullptr || model.unk48 != 0) return;
     const u32 index = perView * view + shapeIndex + base;
-    u32 dirty = static_cast<u32>(pBlocks->unk0c) * pBlocks->unk0f + index;
+    u32 dirty = static_cast<u32>(pBlocks->slotsPerRow) * pBlocks->row + index;
     if (!(dirty < pBlocks->dirtyCount)) dirty = 0;
     pBlocks->pDirty[static_cast<s64>(static_cast<s32>(dirty))] |= JobViewBlockList::kDirty;
     nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
     const u64 addr = pBlocks->GetBufferAddress();
-    const u32 slot = static_cast<u32>(pBlocks->unk0c) * pBlocks->unk0f + index;
+    const u32 slot = static_cast<u32>(pBlocks->slotsPerRow) * pBlocks->row + index;
     if (pCmd) pCmd->ReportCounter(addr + (static_cast<u64>(slot) << kReportSlotShift));
 }
 
@@ -911,7 +911,7 @@ void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppReco
             s32 conditional = JobDrawContext::kNoConditionalIndex;
             if (pBlocks != nullptr) {
                 const u64 addr = pBlocks->GetBufferAddress();
-                const u32 slot = static_cast<u32>(pBlocks->unk0c) * pBlocks->unk0f + index;
+                const u32 slot = static_cast<u32>(pBlocks->slotsPerRow) * pBlocks->row + index;
                 if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) {
                     pCmd->SetRenderEnableConditional(1u, addr + (static_cast<u64>(slot) << kReportSlotShift));
                 }

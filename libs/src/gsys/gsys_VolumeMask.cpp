@@ -138,9 +138,9 @@ constexpr nn::util::MatrixRowMajor4x4f kClipToTexture = {{
 }};
 
 const agl::TextureSamplerData& GetDepth(const RenderPassConfigEntry& entry) {
-    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawQuarter)) return entry.depthBuffer.quarterLinearDepth;
-    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf)) return entry.depthBuffer.reducedLinearDepth;
-    return entry.depthBuffer.linearDepth;
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawQuarter)) return entry.depthBuffer.quarterRawDepth;
+    if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::RawHalf)) return entry.depthBuffer.reducedRawDepth;
+    return entry.depthBuffer.rawDepth;
 }
 
 }  // namespace

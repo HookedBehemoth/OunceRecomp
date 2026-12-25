@@ -43,7 +43,7 @@ static_assert(NN_OFFSETOF(CubeTextureHeader, format) == 0xb8);
 
 // A bake light's light: its position
 struct CubeBakeLightSource {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     const f32* pPosition = nullptr;   // +0x08 (x, y, z)
 };
 static_assert(NN_OFFSETOF(CubeBakeLightSource, pPosition) == 0x08);
@@ -51,7 +51,7 @@ static_assert(NN_OFFSETOF(CubeBakeLightSource, pPosition) == 0x08);
 struct CubeBakeTexture;
 
 struct CubeBakeTextureState {
-    u8 unk00[4] = {};
+    u8 reserved00[4] = {};
 
     // The engine's (f_834c1070): brings the state up to date for the texture
     void Update(CubeBakeTexture& texture);
@@ -59,14 +59,14 @@ struct CubeBakeTextureState {
 
 // The texture a bake light's program samples
 struct CubeBakeTexture {
-    u8 unk00[0x68] = {};
+    u8 reserved00[0x68] = {};
     s32 textureId = -1;             // +0x68
-    u8 unk6c[0x80] = {};
+    u8 reserved6c[0x80] = {};
     CubeBakeTextureState state{};   // +0xec
     u8 flags = 0;                   // +0xf0 (bit 0: the program's flag uniform)
-    u8 unkF1 = 0;
+    u8 reservedF1 = 0;
     s16 samplerId = -1;             // +0xf2
-    u8 unkf4[4] = {};
+    u8 reservedf4[4] = {};
 };
 static_assert(NN_OFFSETOF(CubeBakeTexture, textureId) == 0x68);
 static_assert(NN_OFFSETOF(CubeBakeTexture, state) == 0xec);
@@ -74,7 +74,7 @@ static_assert(NN_OFFSETOF(CubeBakeTexture, flags) == 0xf0);
 static_assert(NN_OFFSETOF(CubeBakeTexture, samplerId) == 0xf2);
 
 struct CubeBakeTextureRef {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     CubeBakeTexture* pTexture = nullptr;   // +0x08
 };
 static_assert(NN_OFFSETOF(CubeBakeTextureRef, pTexture) == 0x08);
@@ -84,15 +84,15 @@ struct CubeBakeLight {
     static constexpr u8 kEnabled = 1;
 
     u8 state = 0;                                // +0x00 (kEnabled: drawn)
-    u8 unk01[0xf] = {};
+    u8 reserved01[0xf] = {};
     const CubeBakeLightSource* pLight = nullptr; // +0x10
-    u8 unk18[8] = {};
+    u8 reserved18[8] = {};
     const CubeBakeTextureRef* pTexture = nullptr; // +0x20 (null: the default texture and program)
     f32 intensity = 0.0f;                        // +0x28
     f32 scale = 0.0f;                            // +0x2c
     f32 color[4] = {};                           // +0x30
     f32 radius = 0.0f;                           // +0x40
-    u32 unk44 = 0;
+    u32 reserved44 = 0;
     u64 blendMode = 0;                           // +0x48 (0: blend 2, 1: blend 6, else the state's)
 };
 static_assert(NN_OFFSETOF(CubeBakeLight, pLight) == 0x10);
@@ -103,42 +103,42 @@ static_assert(NN_OFFSETOF(CubeBakeLight, blendMode) == 0x48);
 static_assert(sizeof(CubeBakeLight) == 0x50);
 
 struct CubeUnit {
-    u8 unk000[0x10] = {};
+    u8 reserved000[0x10] = {};
     const CubeTextureHeader* pTexture = nullptr;   // +0x10 (the raw cube)
     TextureData reduced;                 // +0x18 (one pixel, made of the captured cube when hdrEncodeKind is set)
-    u8 unk0d8[0x12c - 0xd8] = {};
+    u8 reserved0d8[0x12c - 0xd8] = {};
     u32 unk12c = 0;                                // +0x12c (made -1; 2: the scene draws one sky model only into its faces; writer not known)
     u32 arrayIndex = 0;                            // +0x130 (the unit's layer in an array cube)
-    u8 unk134[0x180 - 0x134] = {};
+    u8 reserved134[0x180 - 0x134] = {};
     u64 unitLinkPrev = 0;                          // +0x180: its node in the pool's units (both 0: in no pool)
     u64 unitLinkNext = 0;                          // +0x188
     u64 requestLinkPrev = 0;                       // +0x190: its node in the pool's requests (both 0: not asked for)
     u64 requestLinkNext = 0;                       // +0x198
-    u8 unk1a0[0x278 - 0x1a0] = {};
+    u8 reserved1a0[0x278 - 0x1a0] = {};
     f32 eye[3] = {};
-    u8 unk284[0x2a0 - 0x284] = {};
+    u8 reserved284[0x2a0 - 0x284] = {};
     f32 nearZ = 0.0f;
-    u8 unk2a4[0x2c0 - 0x2a4] = {};
+    u8 reserved2a4[0x2c0 - 0x2a4] = {};
     f32 farZ = 0.0f;
-    u8 unk2c4[4] = {};
+    u8 reserved2c4[4] = {};
     OutputObject output;                           // +0x2c8
     u32 gaussianRepetitions = 0;                   // +0x2998 (the parameter gaussian_repetition_num): how often the captured cube is blurred first
-    u8 unk299c[0x29c0 - 0x299c] = {};
+    u8 reserved299c[0x29c0 - 0x299c] = {};
     u32 renderingRepetitions = 0;                  // +0x29c0 (the parameter rendering_repetition_num): how often a request captures the cube
-    u32 unk29c4 = 0;
+    u32 reserved29c4 = 0;
     u32 repetitionsLeft = 0;                       // +0x29c8: the captures left of the request (0: none runs)
-    u32 unk29cc = 0;
+    u32 reserved29cc = 0;
     u32 hdrEncodeKind = 0;                         // +0x29d0: 0: the colours as they are, else CubemapHdrEncode's variation (1: the default one)
     f32 hdrDynamicRange = 0.0f;                    // +0x29d4
     f32 hdrDecodePower = 0.0f;                     // +0x29d8
-    u8 unk29dc[4] = {};
+    u8 reserved29dc[4] = {};
     char* pName = nullptr;                         // +0x29e0
     s32 nameSize = 0;
-    u8 unk29ec[0x2af0 - 0x29ec] = {};
+    u8 reserved29ec[0x2af0 - 0x29ec] = {};
     CubeBakeLight bakeLights[8] = {};              // +0x2af0
     u64 entry = 0;
     u32 flags = 0;
-    u32 unk2d7c = 0;
+    u32 reserved2d7c = 0;
 };
 static_assert(NN_OFFSETOF(CubeUnit, pTexture) == 0x10);
 static_assert(NN_OFFSETOF(CubeUnit, reduced) == 0x18);
@@ -173,7 +173,7 @@ struct CubeFrameConstants;
 
 // The pool's mutex
 struct CubeUnitPoolMutex {
-    u8 unk00[0x20] = {};
+    u8 reserved00[0x20] = {};
 
     // The engine's (not ported)
     void Lock();
@@ -184,33 +184,33 @@ static_assert(sizeof(CubeUnitPoolMutex) == 0x20);
 struct CubeUnitPool {
     static constexpr u32 Mode_Array = 1u << 16;   // CubeMode::kArray: without a probe the views' slot 22 takes the black cube array
 
-    u8 unk000[0x228] = {};
+    u8 reserved000[0x228] = {};
     sead::OffsetList<CubeUnit> units{};      // +0x228
     sead::OffsetList<CubeUnit> requests{};   // +0x240: the units asked for
     u32 targetCount = 0;
-    u32 unk25c = 0;
+    u32 reserved25c = 0;
     u8* pTargets = nullptr;
     u32 target2Count = 0;
-    u32 unk26c = 0;
+    u32 reserved26c = 0;
     u8* pTargets2 = nullptr;
-    u8 unk278[0x2dc - 0x278] = {};
+    u8 reserved278[0x2dc - 0x278] = {};
     u32 faceFormat = 0;             // +0x2dc (a TextureFormat: of the texture the faces are drawn in when it is not the raw cube)
     TextureFormat filterFormat = TextureFormat::Invalid;   // +0x2e0 (of the texture a cube that can not be drawn to is filtered in)
     u8 reserved2e1[3] = {};
-    u8 unk2e4[4] = {};
+    u8 reserved2e4[4] = {};
     u32 filterLevelCount = 0;       // +0x2e8 (a filter's)
     u32 sumsLevel = 0;              // +0x2ec (the level the light sums are gathered from)
-    u8 unk2f0[0x440 - 0x2f0] = {};
+    u8 reserved2f0[0x440 - 0x2f0] = {};
     u32 depthKind = 0;              // +0x440 (the entries' depth texture kind: 3 with one face a frame, else 0)
     u32 hdrEncodeKind = 0;          // +0x444: these three are given to a unit with its request
     f32 hdrDynamicRange = 0.0f;     // +0x448
     f32 hdrDecodePower = 0.0f;      // +0x44c
     f32 defaultEye[3] = {};         // +0x450
-    u32 unk45c = 0;
+    u32 reserved45c = 0;
     CubeFaceEndListener* pFaceEndListener = nullptr;   // +0x460
     CubeFilterListener* pFilterListener = nullptr;     // +0x468
     u32 mode = 0;                   // +0x470 (CubeMode)
-    u8 unk474[0x660 - 0x474] = {};
+    u8 reserved474[0x660 - 0x474] = {};
     CubeUnitPoolMutex mutex{};      // +0x660
 
     bool LinkRequest(CubeUnit& unit);
@@ -252,9 +252,9 @@ struct CubeProbeCopy {
     u8 sourceIndex = 0;
     s8 burstFrames = 0;             // +0x3c: < 0: a burst of all faces each frame is asked for; > 0: its frames left
     s8 delay = 0;
-    u8 unk3e[2] = {};
+    u8 reserved3e[2] = {};
     u32 flags = 0;
-    u8 unk44[0x0c] = {};
+    u8 reserved44[0x0c] = {};
 
     bool UpdateUnitPosition();
     /// The frame's step: the cube's place, the capture's restart, the blend of the two units
@@ -287,10 +287,10 @@ constexpr u32 kDisabled = 1u << 7;
 }  // namespace CubeCopyFlag
 
 struct CubeSurface {
-    u8 unk00[0xc0] = {};
-    u8 unkC0 = 0;
+    u8 reserved00[0xc0] = {};
+    u8 reservedC0 = 0;
 };
-static_assert(NN_OFFSETOF(CubeSurface, unkC0) == 0xc0);
+static_assert(NN_OFFSETOF(CubeSurface, reservedC0) == 0xc0);
 
 using CubeRenderBuffer = agl::RenderBuffer;
 
@@ -359,11 +359,11 @@ struct CubeTarget {
     CubeRenderBuffer renderBuffer{};          // +0x3b8
     TargetData colorTarget;                   // +0x420
     TargetData depthTarget;                   // +0x528
-    u8 unk630[0x710 - 0x630] = {};
+    u8 reserved630[0x710 - 0x630] = {};
     s32 computeId = NoFace;                   // +0x710: not NoFace: the filter begins a dispatch for the cube
     s32 sumsKind = 0;                         // +0x714
     UniformBlock sums;                        // +0x718: the light sums a dispatch writes
-    u8 unk7a0[8] = {};
+    u8 reserved7a0[8] = {};
     CubeTargetFlag flags = CubeTargetFlag::None;                             // +0x7a8
 
     RenderBuffer& GetBuffer() { return renderBuffer; }
@@ -412,9 +412,9 @@ GUEST_REPLACE(cube_array_face_blur_draw) void DrawBlurredArrayFace(f32 amount, D
                                                                    u32 level, u32 face, s32 direction);
 
 struct GUEST_CLASS(vt_cube_target_ref) CubeTargetRef {
-    u8 unk00[0x10] = {};
+    u8 reserved00[0x10] = {};
     CubeTarget* pTarget = nullptr;            // +0x10
-    u8 unk18[0x138 - 0x18] = {};
+    u8 reserved18[0x138 - 0x18] = {};
     TextureSamplerData drawn;                 // +0x138: what was drawn last
     TextureSamplerData reduced;               // +0x230: a unit's
     TextureSamplerData faces;                 // +0x328: the six faces, a layer each
@@ -456,24 +456,24 @@ struct CubeEntry {
     CubeTargetRef* pTarget2 = nullptr;        // +0x158: what the filter writes
     CubeUnit* pUnit = nullptr;                // +0x160
     u32 depthKind = 0;                        // +0x168
-    u32 unk16c = 0;
+    u32 reserved16c = 0;
     CubeTextureHeader* pDepthTexture = nullptr;   // +0x170
     f32 eye[3] = {};                          // +0x178
     f32 nearZ = 0.0f;                         // +0x184
     f32 farZ = 0.0f;                          // +0x188
     s32 face = 0;                             // +0x18c (the face being captured)
     s32 cameraFace = 0;                       // +0x190 (the face the camera is set up for; -1: none)
-    u8 unk194[4] = {};
+    u8 reserved194[4] = {};
     u8 filterWhenDone = 0;                    // +0x198 (bit 0: filtered after the sixth face)
-    u8 unk199[3] = {};
+    u8 reserved199[3] = {};
     s32 shPending = 0;                        // +0x19c
     u8 cancelled = 0;                         // +0x1a0 (1: the unit went away; released)
-    u8 unk1a1[7] = {};
+    u8 reserved1a1[7] = {};
     CubeUnitPool* pPool = nullptr;            // +0x1a8
     CubeFilter* pFilter = nullptr;            // +0x1b0: null: a Gaussian blur
     s8 faceBegin = 0;                         // +0x1b8
     s8 faceEnd = 0;                           // +0x1b9
-    u8 unk1ba[6] = {};
+    u8 reserved1ba[6] = {};
 
     // The engine's (not ported): the SH update of the finished cube
     void UpdateSh();
@@ -517,17 +517,17 @@ static_assert(sizeof(CubeViewScreen) == 0x20);
 constexpr s32 kCubeViewMemberScreen = 2;
 
 struct CubeViewArray {
-    u8 unk000[0x0a] = {};
+    u8 reserved000[0x0a] = {};
     u8 flags = 0;
-    u8 unk00b[5] = {};
+    u8 reserved00b[5] = {};
     u32 viewCount = 0;
-    u32 unk14 = 0;
+    u32 reserved14 = 0;
     ViewCamera* pViews = nullptr;
     u64 systemTextures[44] = {};
-    u8 unk180[8] = {};
+    u8 reserved180[8] = {};
     struct Slot {
         u8 flags = 0;
-        u8 unk01[15] = {};
+        u8 reserved01[15] = {};
     } slots[44]{};
 
     // The engine's (not ported)
@@ -544,40 +544,40 @@ static_assert(NN_OFFSETOF(CubeViewArray, systemTextures) == 0x20);
 static_assert(NN_OFFSETOF(CubeViewArray, slots) == 0x188);
 
 struct CubeManager {
-    u8 unk000[8] = {};
+    u8 reserved000[8] = {};
     u16 flags = 0;                   // +0x08 (CubeManagerFlag)
     u8 lod = 0;
     u8 facesPerFrame = 0;
     s8 faceCount = 0;
-    u8 unk00d[3] = {};
+    u8 reserved00d[3] = {};
     f32 cullNear = 0.0f;
     f32 cullFar = 0.0f;
     u32 recordCount = 0;             // +0x18: the shape records taken for the faces this frame (cull_cube_record_add)
     f32 clearColor[4] = {};          // +0x1c (the faces' clear colour)
-    u32 unk02c = 0;
+    u32 reserved02c = 0;
     u8 recordBuffer[0x48 - 0x30] = {};   // +0x30: the records: their count at +0x08, 0x18 bytes each at +0x10
     gsys::RenderQueue queues[2];     // +0x48: the records of the faces' first and second keys
     u32 keyCount = 0;                // +0x248
-    u32 unk24c = 0;
+    u32 reserved24c = 0;
     gsys::RenderPassKey* pKeys = nullptr;   // +0x250: two a face (an index past the count takes key 0)
     CubeViewArray views{};
-    u8 unk6a0[0x790 - 0x6a0] = {};
+    u8 reserved6a0[0x790 - 0x6a0] = {};
     const ShaderStorageBlock* pEnvObjectBlock = nullptr;   // +0x790: (in the views) the environment objects' block
     const ShaderStorageBlock* pClusterData = nullptr;   // +0x798: (in the views) the light clusters' data block
-    u8 unk7a0[0x7e0 - 0x7a0] = {};
+    u8 reserved7a0[0x7e0 - 0x7a0] = {};
     const void* pSceneMaterialUnit = nullptr;   // +0x7e0: (with the probes' jobs) the scene's material unit
-    u8 unk7e8[0x848 - 0x7e8] = {};
+    u8 reserved7e8[0x848 - 0x7e8] = {};
     CubeUnitPool pool{};
-    u8 unkEc8[0xee8 - 0xec8] = {};
+    u8 reservedEc8[0xee8 - 0xec8] = {};
     s32 entryCount = 0;
-    u32 unkEec = 0;
+    u32 reservedEec = 0;
     CubeEntry* pEntries = nullptr;
     CubeFilter* pFilter = nullptr;   // +0xef8: the entries'
     u32 listLimit = 0;               // +0xf00: a list entry at or past it goes to entry 0
-    u32 unkF04 = 0;
+    u32 reservedF04 = 0;
     s32* pList = nullptr;            // +0xf08: the frame's face indices
     s32 listCount = 0;               // +0xf10
-    u32 unkF14 = 0;
+    u32 reservedF14 = 0;
     s32 cameraCount = 0;
     u32 cameraLod = 0;
     const void* cameraFrustums[64] = {};   // the faces' views' frustums (ViewCamera::frustum)
@@ -588,7 +588,7 @@ struct CubeManager {
     CubeCaptureListener* pListener = nullptr;   // +0x1140
     u64 systemTextureSources[44] = {};
     u32 clusterCount = 0;            // +0x12a8
-    u32 unk12ac = 0;
+    u32 reserved12ac = 0;
     ViewFrustumCluster* pClusters = nullptr;   // +0x12b0 (one a face)
 
     void SetupFrame(const CubeFrameConstants& constants);
@@ -649,17 +649,17 @@ const CubeFrameConstants& GetCubeFrameConstants();
 struct CubeDepthTextureDesc {
     u64 format = 0;     // +0x00 (by the entry's depth kind)
     u32 unk08 = 0;      // +0x08 (the pool's +0x2dc)
-    u32 unk0c = 0;
+    u32 reserved0c = 0;
     u32 width = 0;      // +0x10
     u32 height = 0;     // +0x14
-    u32 unk18 = 0;
-    u32 unk1c = 0;
-    u32 unk20 = 0;
-    u32 unk24 = 0;
+    u32 reserved18 = 0;
+    u32 reserved1c = 0;
+    u32 reserved20 = 0;
+    u32 reserved24 = 0;
     u32 unk28 = 0;      // +0x28 (the kind is neither 0 nor 2)
-    u32 unk2c = 0;
-    u32 unk30 = 0;
-    u8 unk34[8] = {};
+    u32 reserved2c = 0;
+    u32 reserved30 = 0;
+    u8 reserved34[8] = {};
 };
 static_assert(NN_OFFSETOF(CubeDepthTextureDesc, width) == 0x10);
 static_assert(NN_OFFSETOF(CubeDepthTextureDesc, unk28) == 0x28);

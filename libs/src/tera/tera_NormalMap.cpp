@@ -46,7 +46,7 @@ agl::DynamicTexture& AllocateUncompressed(agl::DrawHolder& holder, u32 size) {
     desc.format = agl::TextureFormat::R8_G8_Unorm;
     desc.width = desc.height = size;
     desc.mipLevels = 0xf;
-    desc.unk30 = 4;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     return agl::record::AllocateTexture(holder, desc, engine::TexturePlace::TerrainNormalMap);
 }
 

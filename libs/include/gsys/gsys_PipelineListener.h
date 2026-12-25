@@ -58,7 +58,7 @@ PipelineListener* GetPipelineListener(RenderPipeline& pipeline);
 
 /// Who listens to a call: called with the mutex held
 struct CallListenerSlot {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     PipelineCallback callback;   // +0x08
 };
 
@@ -66,7 +66,7 @@ struct CallListenerSlot {
 struct CallListeners {
     sead::OffsetList<CallListenerSlot> slots{};   // +0x00
     nn::os::MutexType mutex;      // +0x18
-    u8 unk38[0x18] = {};
+    u8 reserved38[0x18] = {};
 
     template <typename Function>
     void ForEach(Function function) {

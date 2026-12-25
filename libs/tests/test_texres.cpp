@@ -528,11 +528,11 @@ agl::TextureDataUnit* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u
     info.pName = pName;
     info.width = 16;
     info.height = 16;
-    info.depth = 1;
+    info.arrayLength = 1;
     info.mipCount = 1;
     info.alignment = 0x200;
     info.imageSize = size;
-    info.unk30 = 1;
+    info.format = 1;
     info.dimension = 1;
     info.pTexels = g_Texels[fill & 3];
     agl::TextureDataUnit* pData = mgr.AllocateData(agl::TextureDataUnit::ResourceSize);

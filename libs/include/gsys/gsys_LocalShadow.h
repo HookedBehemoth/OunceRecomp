@@ -301,7 +301,7 @@ struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
 /// What a light is made from (0x20 bytes)
 struct LocalShadowLightArg {
     const void* unk00 = nullptr;
-    u32 unk08 = 0;
+    u32 reserved08 = 0;
     s32 type = 0;                        // +0x0c
     const void* unk10 = nullptr;
     LocalShadowManager* pManager = nullptr;   // +0x18

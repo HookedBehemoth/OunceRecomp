@@ -30,7 +30,7 @@ enum class CameraAlphaShape : u32 {
 
 // A view element (0xa0 bytes)
 struct CameraAlphaView {
-    u8 unk00[0x10] = {};
+    u8 reserved00[0x10] = {};
     agl::UniformBlock block;            // +0x10: uniform "View"
     u32 width = 0;                      // +0x98: the targets' size
     u32 height = 0;                     // +0x9c
@@ -39,7 +39,7 @@ static_assert(sizeof(CameraAlphaView) == 0xa0);
 
 // An item: a shape drawn with its block (0xb0 bytes)
 struct CameraAlphaItem {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     u32 mode = 0;                       // +0x08: 0 for a colour item (with a3: the lines after the triangles)
     CameraAlphaShape shape = CameraAlphaShape::kCylinder;  // +0x0c
     agl::UniformBlock block;            // +0x10: the item's matrix rows, +0x30 its alpha
@@ -65,20 +65,20 @@ NN_UTIL_ENUM_FLAGS(CameraAlphaFlag)
 
 // The renderer (0x128 bytes)
 struct CameraAlphaRenderer {
-    u8 unk00[0x28] = {};
+    u8 reserved00[0x28] = {};
     CameraAlphaFlag flags = CameraAlphaFlag::None;         // +0x28
-    u32 unk2c = 0;
+    u32 reserved2c = 0;
     sead::Buffer<CameraAlphaView> views{};                 // +0x30
     sead::OffsetList<CameraAlphaItem> entries{};           // +0x40: this frame's, sorted into the lists below
     sead::PtrArray<CameraAlphaItem> depthItems{};          // +0x58
     sead::PtrArray<CameraAlphaItem> colorItems{};          // +0x68
-    u8 unk78[8] = {};
+    u8 reserved78[8] = {};
     const agl::ShaderProgram* pDrawProgram = nullptr;      // +0x80: its variations hold the programs
     const agl::ShaderProgram* pComputeProgram = nullptr;   // +0x88
     agl::ShaderStorageBlock results;                       // +0x90: the pixels counted, read back
-    u8 unk120[2] = {};
+    u8 reserved120[2] = {};
     u8 resultCopy = 0;                                     // +0x122: the copy of the results read, the other one written
-    u8 unk123[5] = {};
+    u8 reserved123[5] = {};
 
     /// The results of two frames back: each colour item's coverage (dynres_gpu_timing_read, a misnamed label)
     GUEST_REPLACE(dynres_gpu_timing_read) void ReadResults();

@@ -27,14 +27,14 @@ struct ResString {
 };
 
 struct ResMaterialTex {
-    u8 unk00[0x18] = {};
+    u8 reserved00[0x18] = {};
     const nn::gfx::TextureView** ppViews = nullptr;
     const ResString* const* ppTextureNames = nullptr;
-    u8 unk28[0x70] = {};
+    u8 reserved28[0x70] = {};
     nn::gfx::DescriptorSlot* pSlots = nullptr;
-    u8 unkA0[2] = {};
+    u8 reservedA0[2] = {};
     u8 textureCount = 0;
-    u8 unkA3[0x0d] = {};
+    u8 reservedA3[0x0d] = {};
 };
 static_assert(NN_OFFSETOF(ResMaterialTex, ppViews) == 0x18);
 static_assert(NN_OFFSETOF(ResMaterialTex, ppTextureNames) == 0x20);
@@ -43,11 +43,11 @@ static_assert(NN_OFFSETOF(ResMaterialTex, textureCount) == 0xa2);
 static_assert(sizeof(ResMaterialTex) == 0xb0);
 
 struct ResModelTex {
-    u8 unk00[0x38] = {};
+    u8 reserved00[0x38] = {};
     ResMaterialTex* pMaterials = nullptr;
-    u8 unk40[0x2c] = {};
+    u8 reserved40[0x2c] = {};
     u16 materialCount = 0;
-    u8 unk6e[0x0a] = {};
+    u8 reserved6e[0x0a] = {};
 };
 static_assert(NN_OFFSETOF(ResModelTex, pMaterials) == 0x38);
 static_assert(NN_OFFSETOF(ResModelTex, materialCount) == 0x6c);
@@ -59,7 +59,7 @@ struct ResPatternInfo {
     u16 curveIndex = 0;
     u16 constantIndex = 0;
     s8 samplerIndex = -1;                      // +0x0c: the sampler in the model the file was made for, or -1
-    u8 unk0d[3] = {};
+    u8 reserved0d[3] = {};
 };
 static_assert(NN_OFFSETOF(ResPatternInfo, curveIndex) == 0x08);
 static_assert(NN_OFFSETOF(ResPatternInfo, constantIndex) == 0x0a);
@@ -145,7 +145,7 @@ struct ResParamAnim {
     u16 firstConstant = 0;              // +0x0e
     u16 constantCount = 0;              // +0x10
     u16 paramIndex = 0;                 // +0x12: the parameter in the model the file was made for, or 0xffff
-    u8 unk14[4] = {};
+    u8 reserved14[4] = {};
 };
 static_assert(sizeof(ResParamAnim) == 0x18);
 static_assert(NN_OFFSETOF(ResParamAnim, paramIndex) == 0x12);
@@ -164,7 +164,7 @@ struct ResPerMaterialAnim {
     u16 visibilityConstant = 0;                // +0x30: or kNone
     u16 paramCount = 0;                        // +0x32
     u16 patternCount = 0;
-    u8 unk36[0x0a] = {};
+    u8 reserved36[0x0a] = {};
 };
 static_assert(NN_OFFSETOF(ResPerMaterialAnim, pPatternInfos) == 0x10);
 static_assert(NN_OFFSETOF(ResPerMaterialAnim, pCurves) == 0x18);
@@ -174,19 +174,19 @@ static_assert(NN_OFFSETOF(ResPerMaterialAnim, patternCount) == 0x34);
 static_assert(sizeof(ResPerMaterialAnim) == 0x40);
 
 struct ResMaterialAnim {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     const ResString* pName = nullptr;
-    u8 unk10[0x18] = {};
+    u8 reserved10[0x18] = {};
     const ResPerMaterialAnim* pPerMaterial = nullptr;
     const nn::gfx::TextureView** ppViews = nullptr;     // +0x30
     const ResString* const* ppTextureNames = nullptr;   // +0x38
-    u8 unk40[0x10] = {};
+    u8 reserved40[0x10] = {};
     nn::gfx::DescriptorSlot* pSlots = nullptr;          // +0x50
-    u8 unk58[0xa] = {};
+    u8 reserved58[0xa] = {};
     u16 perMaterialCount = 0;
-    u8 unk64[8] = {};
+    u8 reserved64[8] = {};
     u16 textureCount = 0;
-    u8 unk6e[2] = {};
+    u8 reserved6e[2] = {};
 
     static constexpr s32 kMaxUnique = 0x44;   // (the engine's array; it has no check)
     s32 CollectTextures(s32 (&textures)[kMaxUnique], f32 frame) const;
@@ -201,20 +201,20 @@ static_assert(NN_OFFSETOF(ResMaterialAnim, textureCount) == 0x6c);
 static_assert(sizeof(ResMaterialAnim) == 0x70);
 
 struct ResFileTex {
-    u8 unk00[0x20] = {};
+    u8 reserved00[0x20] = {};
     const ResString* pName = nullptr;
     ResModelTex* pModels = nullptr;
     const nn::util::ResDic* pModelDic = nullptr;     // +0x30: the models' names
-    u8 unk38[0x20] = {};
+    u8 reserved38[0x20] = {};
     u8* pSkeletalAnims = nullptr;                    // +0x58: 0x50 bytes each (nn::g3d's ResSkeletalAnim)
-    u8 unk60[8] = {};
+    u8 reserved60[8] = {};
     const ResMaterialAnim* pMaterialAnims = nullptr;
-    u8 unk70[0x6c] = {};
+    u8 reserved70[0x6c] = {};
     u16 modelCount = 0;
-    u8 unkDe[4] = {};
+    u8 reservedDe[4] = {};
     u16 skeletalAnimCount = 0;                       // +0xe2
     u16 materialAnimCount = 0;
-    u8 unkE6[2] = {};
+    u8 reservedE6[2] = {};
 };
 static_assert(NN_OFFSETOF(ResFileTex, pName) == 0x20);
 static_assert(NN_OFFSETOF(ResFileTex, pModels) == 0x28);
@@ -234,7 +234,7 @@ struct TexRequest {
     const char* pName = nullptr;            // +0x08
     TextureListener* pListener = nullptr;   // +0x10
     u8 second = 0;                          // +0x18: bit 0: not one in memory, its file; 1: a Replace of the one in memory
-    u8 unk19[7] = {};
+    u8 reserved19[7] = {};
     u64 arg40 = 0;                          // +0x20: who asks; the manager's own owner (TexResMgr::selfOwner) counts the replaced bytes
     u64 dummyOwner = 0;                     // +0x28
 };
@@ -315,25 +315,25 @@ struct GUEST_CLASS(vt_texres_owner_base, vt_texres_owner) TexResOwner : ReplaceO
 /// A texture a system texture is made of without a file (an engine texture's info)
 struct SystemTextureSource {
     u64 texelsBase = 0;              // +0x00: with the first pool's offset
-    u8 unk08[0x10] = {};
+    u8 reserved08[0x10] = {};
     const void* pPool = nullptr;     // +0x18: its +0x10, then that's +0x100: the offset
     u64 texelsBase2 = 0;             // +0x20
-    u8 unk28[0x10] = {};
+    u8 reserved28[0x10] = {};
     const void* pPool2 = nullptr;    // +0x38
     u16 width = 0;                   // +0x40
     u16 height = 0;                  // +0x42
     u16 depth = 0;                   // +0x44
-    u8 unk46[2] = {};
+    u8 reserved46[2] = {};
     u8 sampleCount = 0;              // +0x48
     u8 mipCount = 0;                 // +0x49
     u16 dimension = 0;               // +0x4a
-    u8 unk4c[4] = {};
+    u8 reserved4c[4] = {};
     u64 imageSize = 0;               // +0x50
     u32 alignment = 0;               // +0x58
-    u8 unk5c[4] = {};
+    u8 reserved5c[4] = {};
     u8 swizzle[4] = {};              // +0x60
     u8 flags64 = 0;                  // +0x64: bit 0: linear
-    u8 unk65[0x53] = {};
+    u8 reserved65[0x53] = {};
     u8 format = 0;                   // +0xb8: an agl TextureFormat
 };
 static_assert(NN_OFFSETOF(SystemTextureSource, width) == 0x40);
@@ -358,7 +358,7 @@ struct TexResMgrArg {
     SystemTextureArg errorTexture;                // +0x20
     SystemTextureArg defaultTexture;              // +0x30
     SystemTextureArg fallbackTexture;             // +0x40
-    u8 unk50[4] = {};
+    u8 reserved50[4] = {};
     s32 nameLockCount = 0;                        // +0x54
     s32 missingNameCount = 0;                     // +0x58: the ring's entries (develop)
     s32 retryThreadPriority = 0;                  // +0x5c
@@ -378,7 +378,7 @@ struct UnifyTexTable {
     };
     u32 bucketCount = 0;               // +0x00
     Node** ppBuckets = nullptr;        // +0x08: the node before a bucket's first, or null
-    u8 unk10[0x20] = {};
+    u8 reserved10[0x20] = {};
     u32 hashCount = 0;                 // +0x30: a power of two
 
     /// The texture a name stands for; null for itself
@@ -388,11 +388,11 @@ static_assert(NN_OFFSETOF(UnifyTexTable, hashCount) == 0x30);
 
 /// A texture as a bound view names it
 struct BoundTexture {
-    u8 unk00[0x60] = {};
+    u8 reserved00[0x60] = {};
     const ResString* pName = nullptr;
 };
 struct BoundTextureView {
-    u8 unk00[0x40] = {};
+    u8 reserved00[0x40] = {};
     const BoundTexture* pTexture = nullptr;
 };
 
@@ -404,7 +404,7 @@ struct TexResMgr {
     char* pPath = nullptr;                        // +0x10: the folder of a request without one
     s32 pathCap = 0;                              // +0x18
     u32 reserved1c = 0;
-    u8 unk20[0x100] = {};
+    u8 reserved20[0x100] = {};
     TexNameLocks nameLocks{};                     // +0x120
     const UnifyTexTable* pUnifyTable = nullptr;   // +0x190
     TextureRetryCall retryCall;                   // +0x198
@@ -417,20 +417,20 @@ struct TexResMgr {
     s32 missingNamesCap = 0;                      // +0x248: 0 without the ring
     s32 missingNamesStart = 0;                    // +0x24c
     s32 missingNamesCount = 0;                    // +0x250
-    u8 unk254[4] = {};
+    u8 reserved254[4] = {};
     TextureMemberCall retryThreadCall;            // +0x258: the retry thread's member function (develop)
     sead::Thread* pRetryThread = nullptr;         // +0x278: the retry thread, told of each missing name
     nn::os::Atomic<u32> retryBusy{0};                // +0x280: the retry thread's request runs (left set when it made one)
-    u8 unk284[4] = {};
+    u8 reserved284[4] = {};
     TexResOwner selfOwner;                        // +0x288
-    u8 unk298[0x10] = {};
+    u8 reserved298[0x10] = {};
     u8 isInitialized = 0;                         // +0x2a8
     u8 useUnifyTable = 0;                         // +0x2a9: 1
     u8 retryNoWait = 0;                           // +0x2aa: bit 0: the retry thread does not wait for the Replaces
-    u8 unk2ab = 0;
+    u8 reserved2ab = 0;
     u32 retryByteLimit = 0;                       // +0x2ac: the bytes of Replaces the retry thread waits under
     nn::os::Atomic<u32> replacedBytes{0};            // +0x2b0: what the Replaces of selfOwner's requests brought
-    u8 unk2b4[4] = {};
+    u8 reserved2b4[4] = {};
 
     /// A texture by name: one in memory, or its file, loaded and registered. With the flag a failure is not the last
     /// word: the retry call makes the request.
@@ -510,7 +510,7 @@ struct CurveCache {
     f32 value;       // +0x0c: the key's value, when valid
     f32 change[3];   // +0x10: to the next key: the cubic's factors of t, t^2, t^3; the linear one's of t
     u8 valid;        // +0x1c
-    u8 unk1d[3];
+    u8 reserved1d[3];
 };
 static_assert(sizeof(CurveCache) == 0x20);
 
@@ -535,15 +535,15 @@ struct BindTexturesArg {
     u8 bindMaterials = 0;
     u8 bindAnims = 0;
     u8 listedOnly = 0;
-    u8 unk0b[5] = {};
+    u8 reserved0b[5] = {};
     const char* const* ppAnimNames = nullptr;
     const f32* pAnimFrames = nullptr;
     s32 animCount = 0;
-    u8 unk24[4] = {};
+    u8 reserved24[4] = {};
     TextureListener* pListener = nullptr;
     u64 arg30 = 0;
     u8 secondRequest = 0;
-    u8 unk39[7] = {};
+    u8 reserved39[7] = {};
     u64 arg40 = 0;
     u64 dummyOwner = 0;
 };
@@ -559,7 +559,7 @@ u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg);
 
 /// What holds the graphics system's texture manager (an object of 0xa0 bytes that f_83ad4580 deletes)
 struct TexResMgrHolder {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     TexResMgr* pMgr = nullptr;   // +0x08
 };
 static_assert(NN_OFFSETOF(TexResMgrHolder, pMgr) == 0x08);

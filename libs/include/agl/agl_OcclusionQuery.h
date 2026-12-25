@@ -18,9 +18,9 @@ namespace agl {
 
 // A view of the query set (0xa0 bytes)
 struct OcclusionQueryView {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     nn::util::Float3 position;    // +0x08: the camera's
-    u8 unk14[4] = {};
+    u8 reserved14[4] = {};
     UniformBlock block;           // +0x18: uniform "View"
 };
 static_assert(NN_OFFSETOF(OcclusionQueryView, position) == 0x08);
@@ -114,9 +114,9 @@ struct VisibilityQuery {
     static constexpr u64 NoResult = ~0ull;
     enum class SlotState : u8 { Free, Posted, Waiting, Ready };
 
-    u64 unk00 = 0;
+    u64 reserved00 = 0;
     const OcclusionQuery* pQuery = nullptr;       // +0x08
-    u64 unk10 = 0;
+    u64 reserved10 = 0;
     u64 sampleCount = NoResult;                   // +0x18
     Flag flags = Flag::None;                      // +0x20
     u8 viewIndex = 0;                             // +0x21
@@ -146,13 +146,13 @@ struct OcclusionQuerySet {
     using Flag = OcclusionQuerySetFlag;
 
     Flag flags = Flag::None;                     // +0x00
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     sead::PtrArray<OcclusionQuery> queries{};    // +0x08
     UniformBlock objectsBlock;                   // +0x18: uniform, an element a query
     sead::Buffer<OcclusionQueryView> views{};    // +0xa0
     f32 pointSize = 0.0f;                        // +0xb0
     u8 blockCopy = 0;                            // +0xb4: of the views' blocks
-    u8 unkb5[3] = {};
+    u8 reservedb5[3] = {};
 
     // The block's other copy, every shape written into it
     GUEST_REPLACE(blocks_shape_block) void UpdateObjects();
@@ -170,7 +170,7 @@ static_assert(sizeof(OcclusionQuerySet) == 0xb8);
 
 // The depth pass's view element as the queries read it
 struct OcclusionDepthView {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     u8 index = 0;                     // +0x08: the view's index in the query set
 };
 
@@ -187,11 +187,11 @@ NN_UTIL_ENUM_FLAGS(OcclusionQueryStatus)
 struct OcclusionQueryContext {
     using Status = OcclusionQueryStatus;
 
-    u8 unk00[0x48] = {};
+    u8 reserved00[0x48] = {};
     OcclusionQuerySet* pQuerySet = nullptr;   // +0x48
-    u8 unk50[0x68 - 0x50] = {};
+    u8 reserved50[0x68 - 0x50] = {};
     s32 eventKind = 0;                        // +0x68: the kind of the events its calls send
-    u8 unk6c[4] = {};
+    u8 reserved6c[4] = {};
     Status status = Status::None;             // +0x70
 
     // f_80684a40: the queries' draw state and the queries of the view, reported

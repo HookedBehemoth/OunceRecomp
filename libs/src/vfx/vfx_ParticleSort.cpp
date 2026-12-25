@@ -28,13 +28,13 @@ f32 GetParticleValue(const Emitter* pEmitter, const ParticleAttributeRef& attr, 
     switch (attr.source) {
     case ParticleAttributeSource_LifeSlot:
         return pEmitter->GetLifeSlots()[record].birthTime;
-    case ParticleAttributeSource_CpuSlot18:
+    case ParticleAttributeSource_Random0:
         return pEmitter->GetCpuSlots()[record].random0;
-    case ParticleAttributeSource_CpuSlot1c:
+    case ParticleAttributeSource_Random1:
         return pEmitter->GetCpuSlots()[record].random1;
-    case ParticleAttributeSource_CpuSlot20:
+    case ParticleAttributeSource_Random2:
         return pEmitter->GetCpuSlots()[record].random2;
-    case ParticleAttributeSource_CpuSlot24:
+    case ParticleAttributeSource_Random3:
         return pEmitter->GetCpuSlots()[record].random3;
     default:
         return *reinterpret_cast<const f32*>(GetAttributeRecord(pEmitter, attr, record));

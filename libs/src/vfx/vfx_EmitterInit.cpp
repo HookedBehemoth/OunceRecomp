@@ -890,13 +890,13 @@ void Emitter::BindAttributes() {
     attributes.FindChannel(&m_RecordSlot28, owner.deltaId, AttributeType::Float3, 1);
     SetSlotAttribute(&m_DeltaAttribute, attributes, ParticleAttributeSource_LastDelta);
     attributes.FindChannel(&m_RecordSlot18, owner.randomValueIds[0], AttributeType::Float, 1);
-    SetSlotAttribute(&m_Random0Attribute, attributes, ParticleAttributeSource_CpuSlot18);
+    SetSlotAttribute(&m_Random0Attribute, attributes, ParticleAttributeSource_Random0);
     attributes.FindChannel(&m_RecordSlot1c, owner.randomValueIds[1], AttributeType::Float, 1);
-    SetSlotAttribute(&m_Random1Attribute, attributes, ParticleAttributeSource_CpuSlot1c);
+    SetSlotAttribute(&m_Random1Attribute, attributes, ParticleAttributeSource_Random1);
     attributes.FindChannel(&m_RecordSlot20, owner.randomValueIds[2], AttributeType::Float, 1);
-    SetSlotAttribute(&m_Random2Attribute, attributes, ParticleAttributeSource_CpuSlot20);
+    SetSlotAttribute(&m_Random2Attribute, attributes, ParticleAttributeSource_Random2);
     attributes.FindChannel(&m_RecordSlot24, owner.randomValueIds[3], AttributeType::Float, 1);
-    SetSlotAttribute(&m_Random3Attribute, attributes, ParticleAttributeSource_CpuSlot24);
+    SetSlotAttribute(&m_Random3Attribute, attributes, ParticleAttributeSource_Random3);
     attributes.FindChannel(&m_EmitterMatrixRow0Attribute, owner.emitterMatrixRowIds[0], AttributeType::Float4, 1);
     attributes.FindChannel(&m_EmitterMatrixRow1Attribute, owner.emitterMatrixRowIds[1], AttributeType::Float4, 1);
     attributes.FindChannel(&m_EmitterMatrixRow2Attribute, owner.emitterMatrixRowIds[2], AttributeType::Float4, 1);

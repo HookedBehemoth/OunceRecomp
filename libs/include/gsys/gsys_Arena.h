@@ -11,7 +11,7 @@ struct ArenaSlot {
     u32 unk00 = 0;        // +0x00: read from the next slot: added to the scratch size
     u32 unk04 = 0;        // +0x04
     u32 unk08 = 0;        // +0x08
-    u32 unk0c = 0;        // +0x0c
+    u32 reserved0c = 0;   // +0x0c
     u64 cursor = 0;       // +0x10
 };
 static_assert(sizeof(ArenaSlot) == 0x18);

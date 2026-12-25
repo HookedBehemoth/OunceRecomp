@@ -33,8 +33,8 @@ struct ProcLink {
     ProcLinkHolder* pHolder = nullptr;   // +0x08
     u32 id = NoId;                       // +0x10
     u8 unk14 = 1;
-    u8 unk15 = 0;
-    u16 unk16 = 0;
+    u8 reserved15 = 0;
+    u16 reserved16 = 0;
 
     bool IsSet() const { return id != NoId; }
     /// Set, its holder still holds it and the proc is alive; under the holder's lock unless IsProcThread

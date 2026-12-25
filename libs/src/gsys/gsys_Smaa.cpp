@@ -22,8 +22,6 @@ constexpr u32 kStageCompute = 5;
 constexpr u32 kStageBitCompute = 0x20;
 constexpr u32 kBarrierToIndirect = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderIndirectData;
 constexpr u32 kBarrierShader = nn::gfx::BarrierBit_OrderPrimitives;
-constexpr u32 kDescBuffer = 0x10;           // DynamicTextureDesc::unk30: memory for a buffer
-constexpr u32 kDescStencil = 8;
 constexpr u32 kListWidth = 0x800;
 constexpr s32 kListPixelsPerWord = 8;
 constexpr u64 kListRowSize = 0x2000;
@@ -178,13 +176,13 @@ void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments,
 }
 
 agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, TexturePlace place, agl::TextureFormat format,
-                              SmaaRenderer::Size size, u32 unk30 = 0) {
+                              SmaaRenderer::Size size, agl::DynamicTextureDescFlag flags = agl::DynamicTextureDescFlag::None) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
     desc.width = static_cast<u32>(size.width);
     desc.height = static_cast<u32>(size.height);
-    desc.unk30 = unk30;
+    desc.flags = flags;
     return agl::record::AllocateTexture(holder, desc, place);
 }
 
@@ -315,7 +313,8 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
 
     arguments.list.size = static_cast<u64>(static_cast<s64>(size.width * size.height / kListPixelsPerWord) * 4);
     const Size listSize = {static_cast<s32>(kListWidth), static_cast<s32>((arguments.list.size + kListRowSize - 1) / kListRowSize)};
-    agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, agl::TextureFormat::R8_G8_B8_A8_Unorm, listSize, kDescBuffer);
+    agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, agl::TextureFormat::R8_G8_B8_A8_Unorm, listSize,
+                                         agl::DynamicTextureDescFlag::NotVirtual);
     arguments.list.address = nn::gfx::Texture::GetAddress(GetTexture(list).pNvn);
 
     RunCompute(holder.pCommands, arguments, GetNetwork());
@@ -329,7 +328,8 @@ void SmaaRenderer::DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& co
                                 Size offset, u32 drawFlags) {
     agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaEdge, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
     agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaWeights, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
-    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, agl::TextureFormat::D24_Unorm_S8_Uint, size, kDescStencil);
+    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, agl::TextureFormat::D24_Unorm_S8_Uint, size,
+                                            agl::DynamicTextureDescFlag::ZcullSupportStencil);
     SmaaGraphicsArguments arguments;
     arguments.size = size;
     arguments.offset = offset;

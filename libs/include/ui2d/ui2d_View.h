@@ -19,7 +19,7 @@ struct View {
     Block block;                   // +0x08: what the shaders read
     nn::gfx::GpuAddress address;   // +0x98: where it is in the frame's buffer
     u16 blockAlignment = 0;        // +0xa8
-    u8 unkaa = 0;
+    u8 reservedaa = 0;
     u8 reservedab[5] = {};
 
     GUEST_REPLACE(ui_view_constants) void WriteConstants(ConstantRing& ring);

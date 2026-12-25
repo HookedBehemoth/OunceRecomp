@@ -11,17 +11,17 @@ namespace gsys {
 /// Values of unknown use, one per entry of ActorInfoValues::animationResources
 struct ActorInfoBoundsEntry {
     u16 unk00 = 1;
-    u32 unk04[9] = {};
+    u32 reserved04[9] = {};
 };
 static_assert(sizeof(ActorInfoBoundsEntry) == 0x28);
 
 struct ActorInfoBoundsBlock {
-    u64 unk00 = 0;
+    u64 reserved00 = 0;
     u16 unk08 = 1;
-    u32 unk0c[9] = {};
+    u32 reserved0c[9] = {};
     u32 entryCount = 0;                         // +0x30
     ActorInfoBoundsEntry* pEntries = nullptr;   // +0x38
-    u64 unk40[2] = {};
+    u64 reserved40[2] = {};
 };
 static_assert(sizeof(ActorInfoBoundsBlock) == 0x50);
 static_assert(NN_OFFSETOF(ActorInfoBoundsBlock, pEntries) == 0x38);
@@ -110,9 +110,9 @@ static_assert(NN_OFFSETOF(TagList, ppNames) == 0x18);
 
 /// The files that have tags (the module's object at +0x40)
 struct TaggedFiles {
-    u8 unk00[0x20] = {};
+    u8 reserved00[0x20] = {};
     TaggedFileList files;                         // +0x20
-    u8 unk40[0x10] = {};
+    u8 reserved40[0x10] = {};
     TagList tags;                                 // +0x50
     const u8* pBits = nullptr;                    // +0x70: a bit per tag, for each file
 
@@ -132,17 +132,17 @@ struct ActorInfoRows {
 struct ParamNameNode {
     const ParamNameNode* pLess = nullptr;      // +0x00
     const ParamNameNode* pGreater = nullptr;   // +0x08
-    u8 unk10[8] = {};
+    u8 reserved10[8] = {};
     u64 hash = 0;                              // +0x18
-    u8 unk20[8] = {};
+    u8 reserved20[8] = {};
     const char* pValue = nullptr;              // +0x28
 };
 static_assert(NN_OFFSETOF(ParamNameNode, pValue) == 0x28);
 
 struct ParamNameMap {
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     const ParamNameNode* pRoot = nullptr;      // +0x08
-    u8 unk10[0x20] = {};
+    u8 reserved10[0x20] = {};
     const ParamNameMap* pNext = nullptr;       // +0x30
 
     const char* const* Find(u64 hash) const;
@@ -154,9 +154,9 @@ extern const agl::utl::ParameterTypeId ActorSystemSettingTypeId;
 
 /// An actor's parameter files, by kind (engine__actor__ActorParam)
 struct ActorParam : agl::utl::InheritedParameterObj<ActorParam> {
-    u8 unk28[0x18] = {};
+    u8 reserved28[0x18] = {};
     ParamNameMap components;                   // +0x40
-    u8 unk78[0xa] = {};
+    u8 reserved78[0xa] = {};
     u8 ownComponents = 0;                      // +0x82
 };
 static_assert(NN_OFFSETOF(ActorParam, components) == 0x40);

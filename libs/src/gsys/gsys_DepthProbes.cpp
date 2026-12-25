@@ -44,13 +44,12 @@ PassCallKey MakeCall(const ColorCopyPass::TexturePart& part, RenderQueue& queue,
 
 agl::DynamicTexture& Allocate(const ColorCopyPass::TexturePart& part, agl::DrawHolder& holder, const char* pName,
                               agl::TextureFormat format, engine::TexturePlace place) {
-    constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
     desc.width = part.width;
     desc.height = part.height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     return agl::record::AllocateTexture(holder, desc, place);
 }
 

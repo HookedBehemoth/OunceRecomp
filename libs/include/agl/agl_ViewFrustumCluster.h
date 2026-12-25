@@ -122,18 +122,18 @@ struct ViewFrustumCluster {
     s32 indexVectorCount = 0;                       // +0x01c
     u32 objectMask = 0;                             // +0x020: which objects are added (EnvObject::GetClusterMask)
     u8 types = 0;                                   // +0x024
-    u8 unk025[3] = {};
+    u8 reserved025[3] = {};
     s32 elementCount = 0;                           // +0x028
-    u8 unk02c[8] = {};
+    u8 reserved02c[8] = {};
     f32 nearLimit = 0.0f;                           // +0x034: the clusters' depth range
     f32 farLimit = 0.0f;                            // +0x038
     u32 flags3c = 0;                                // +0x03c: in the header
-    u8 unk040[4] = {};
+    u8 reserved040[4] = {};
     u32 depthMinMm = 0;                             // +0x044: the nearest and farthest object depth, in thousandths
     u32 depthMaxMm = 0;                             // +0x048
-    u8 unk04c[0x70 - 0x4c] = {};
+    u8 reserved04c[0x70 - 0x4c] = {};
     sead::Frustum frustum{};                        // +0x070 (the frame's, view_frustum_cluster_frame_begin's copy)
-    u8 unk2e0[0x390 - 0x2e0] = {};
+    u8 reserved2e0[0x390 - 0x2e0] = {};
     ViewFrustumClusterHeader header{};              // +0x390
     ShaderStorageBlock* pClusterData = nullptr;     // +0x420: storage slot 0 AglViewFrustumClusterDataSSBO (the output)
     ShaderStorageBlock* pBoundingData = nullptr;    // +0x428: slot 1 AglEnvObjBoundingDataSSBO
@@ -143,7 +143,7 @@ struct ViewFrustumCluster {
     u32 counterCount = 0;                           // +0x5d8
     u32* pCounters = nullptr;                       // +0x5e0: by list type
     DepthBufferEx* pOcclusion = nullptr;            // +0x5e8: its current occlusion data is slot 4 AglOcclusionDepthData
-    u8 unk5f0[8] = {};
+    u8 reserved5f0[8] = {};
     s64 heapSize = 0;                               // +0x5f8: what the creation took of the heap
 
     /// The most objects of one list type

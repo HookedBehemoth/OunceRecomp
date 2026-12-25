@@ -25,9 +25,9 @@ struct FoliageNameArray;   // gsys_FoliageParam.h
 // parameter resource is one (GameBancParamResource), released the same way
 template <typename T>
 struct FoliageResHandle {
-    u8 unk000[0x150] = {};
+    u8 reserved000[0x150] = {};
     const T* pResource = nullptr;   // +0x150
-    u8 unk158[0x164 - 0x158] = {};
+    u8 reserved158[0x164 - 0x158] = {};
     u32 refCount = 0;               // +0x164
 };
 static_assert(NN_OFFSETOF(FoliageResHandle<void>, pResource) == 0x150);
@@ -41,7 +41,7 @@ struct FoliageResPath {
     static constexpr u8 Kind_Path = 1;
 
     u8 kind = Kind_Path;            // +0x0
-    u8 unk01 = 0;
+    u8 reserved01 = 0;
     u8 pad02[6] = {};
     const char* pPath = nullptr;    // +0x8
 };
@@ -55,9 +55,9 @@ struct FoliageResBinder {
     GUEST_CALL(res_binder_wait) void Wait();
 
     u32 state = 0;                                // +0x00
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     void* pTicket = nullptr;                      // +0x08
-    u64 unk10 = 0;
+    u64 reserved10 = 0;
     FoliageResHandle<void>* pHandle = nullptr;    // +0x18: the resource, once loaded
 };
 static_assert(NN_OFFSETOF(FoliageResBinder, pHandle) == 0x18);
@@ -66,7 +66,7 @@ static_assert(sizeof(FoliageResBinder) == 0x20);
 // An entry of the batch (0x30 bytes): the nodes that hold it, and its binder
 struct FoliageResBindEntry {
     s32 refCount = 0;           // +0x00
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     u64 unk08 = 0;              // +0x08: cleared when the first node takes the entry
     FoliageResBinder binder;    // +0x10
 };
@@ -113,10 +113,10 @@ struct FoliageResBatch {
     u32 entryCount = 0;                         // +0x18
     u32 pad1c = 0;
     FoliageResBindEntry* pEntries = nullptr;    // +0x20
-    u64 unk28 = 0;
+    u64 reserved28 = 0;
     u8* pItems = nullptr;                       // +0x30
     u8* pFreeItem = nullptr;                    // +0x38: the first free item (ItemSize bytes, each the next's address)
-    u32 unk40 = 0;
+    u32 reserved40 = 0;
     u32 itemCount = 0;                          // +0x44
     u16* pFreeEntries = nullptr;                // +0x48: a ring of the free entries' indices
     s32 freeCapacity = 0;                       // +0x50

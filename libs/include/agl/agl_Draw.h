@@ -68,7 +68,7 @@ struct DrawState {
     u8 polygonModeBack = 0;               // +0x6c: the back faces' (agl's front and back modes; the record applies polygonMode)
     u8 polygonOffset = 0;                 // +0x6d
     u8 depthClamp = 0;                    // +0x6e
-    u8 unk6f = 0;
+    u8 reserved6f = 0;
     u32 unk70 = 0;                        // +0x70 (all ones from the constructor; no reader known)
 
     // The engine's (f_802a2bf0)
@@ -151,26 +151,26 @@ enum class ShaderProgramKind : u8 {
 // A program's stage record
 struct ShaderProgramStage {
     const ShaderStageReflection* pReflection = nullptr;
-    u64 unk08 = 0;
+    u64 reserved08 = 0;
 };
 static_assert(sizeof(ShaderProgramStage) == 0x10);
 
 // A program's location word entry (16 bytes; the word first)
 struct ShaderLocationEntry {
     u32 location = 0;
-    u32 unk04 = 0;
+    u32 reserved04 = 0;
     const char* pName = nullptr;
 };
 
 // A program option (a macro the variations vary): its weight in the variation index
 struct ShaderProgramOption {
     const char* pName = nullptr;                // +0x00
-    u8 unk08[8] = {};
+    u8 reserved08[8] = {};
     u32 valueCount = 0;                         // +0x10
-    u8 unk14[4] = {};
+    u8 reserved14[4] = {};
     const char* const* ppValues = nullptr;      // +0x18
     u16 stride = 0;                             // +0x20
-    u8 unk22[6] = {};
+    u8 reserved22[6] = {};
 };
 static_assert(NN_OFFSETOF(ShaderProgramOption, stride) == 0x20);
 static_assert(sizeof(ShaderProgramOption) == 0x28);
@@ -181,10 +181,10 @@ struct ShaderProgramVariations {
     u8 reserved08[8] = {};
     const ShaderProgram* pDefault = nullptr;    // +0x10
     u32 count = 0;                              // +0x18
-    u32 unk1c = 0;
+    u32 reserved1c = 0;
     const ShaderProgram* pPrograms = nullptr;   // +0x20: count programs
     u32 optionCount = 0;                        // +0x28
-    u32 unk2c = 0;
+    u32 reserved2c = 0;
     const ShaderProgramOption* pOptions = nullptr;   // +0x30
 
     // The option's stride (option 0's past the count; inlined at every variation choice)
@@ -234,7 +234,7 @@ struct ShaderProgram {
     using Flag = ShaderProgramFlag;
     using Dirty = ShaderProgramDirty;
 
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     const ShaderProgramVariations* pVariations = nullptr;   // +0x08
     mutable ShaderProgramState createState{};     // +0x10
     mutable ShaderProgramState state{};           // +0x14
@@ -243,31 +243,31 @@ struct ShaderProgram {
     Flag flags = Flag::None;                      // +0x20
     ShaderProgramKind kind = ShaderProgramKind::kGraphics;   // +0x21
     u16 variation = 0;                                     // +0x22: its index in the variations
-    u32 unk24 = 0;
+    u32 reserved24 = 0;
     u32 attributeCount = 0;                                // +0x28
-    u32 unk2c = 0;
+    u32 reserved2c = 0;
     const ShaderLocationEntry* pAttributeLocations = nullptr;   // +0x30
     u32 constantCount = 0;                                 // +0x38
-    u32 unk3c = 0;
+    u32 reserved3c = 0;
     const ShaderLocationEntry* pConstantOffsets = nullptr; // +0x40
     u32 uniformCount = 0;                                  // +0x48
-    u32 unk4c = 0;
+    u32 reserved4c = 0;
     const ShaderLocationEntry* pUniformLocations = nullptr;   // +0x50: the uniform blocks' locations, by slot
     u32 storageCount = 0;                                  // +0x58
-    u32 unk5c = 0;
+    u32 reserved5c = 0;
     const ShaderLocationEntry* pStorageLocations = nullptr;   // +0x60: the storage blocks' locations, by slot
     u32 textureCount = 0;                                  // +0x68
-    u32 unk6c = 0;
+    u32 reserved6c = 0;
     const ShaderLocationEntry* pTextureLocations = nullptr;   // +0x70: the textures' locations, by slot (-1: no texture)
     u32 imageCount = 0;                                    // +0x78
-    u32 unk7c = 0;
+    u32 reserved7c = 0;
     const ShaderLocationEntry* pImageLocations = nullptr;  // +0x80
     ShaderProgramStage stages[3];             // +0x88: vertex, task, compute or stage 8; geometry or mesh; fragment
     u8 unkb8[8] = {};
     NvnProgramObject nvnProgram = {};         // +0xc0
     u64 codeAddress = 0;                      // +0x160
     u16 stageMask = 0;                        // +0x168: the stages the program has, nvn's stage bits
-    u8 unk16a[6] = {};
+    u8 reserved16a[6] = {};
 
     // The location of uniform / storage slot index (slot 0's past the program's count)
     u32 GetUniformBlockLocation(u32 index) const {
@@ -691,10 +691,10 @@ struct VertexArray {
     const void* pVirtuals = nullptr;          // +0x000
     Attribute attributes[AttributeCount] = {};   // +0x008
     s32 bufferCount = 0;                      // +0x108
-    u8 unk10c[4] = {};
+    u8 reserved10c[4] = {};
     const VertexBuffer* const* ppBuffers = nullptr;   // +0x110: null: the binding keeps its buffer
     Flag flags = Flag::None;                  // +0x118
-    u8 unk119[3] = {};
+    u8 reserved119[3] = {};
     NvnVertexAttribStateObject attributeStates[AttributeCount] = {};   // +0x11c
     u8 padding15c[4] = {};   // (the stream states are 8-aligned)
     NvnVertexStreamStateObject streamStates[AttributeCount] = {};      // +0x160
@@ -733,7 +733,7 @@ static_assert(NN_OFFSETOF(VertexArray, streamStates) == 0x160);
 static_assert(sizeof(VertexArray) == 0x1e0);
 
 struct IndexMesh {
-    u8 unk00[0xc] = {};
+    u8 reserved00[0xc] = {};
     u32 indexCount = 0;                       // +0x0c
 
     // The engine's (agl_index_mesh_draw)
@@ -789,8 +789,8 @@ struct VertexBufferSet {
     u8 unk128[0x170 - 0x128];                 // +0x128: (its destructor, f_8093e6c0, is empty)
     VertexArray array;                        // +0x170
     GPUMemBlockBase memory;                   // +0x350
-    u32 unk390;                               // +0x390
-    u8 unk394[4];
+    u32 reserved390;                          // +0x390
+    u8 reserved394[4];
 
     /// Its end: the memory's, the array's, the buffer's
     void Destruct();
@@ -804,8 +804,8 @@ static_assert(sizeof(VertexBufferSet) == 0x398);
 struct IndexStreamSet {
     IndexStream stream;                       // +0x00
     GPUMemBlockBase memory;                   // +0x68
-    u32 unka8;                                // +0xa8
-    u8 unkac[4];
+    u32 reserveda8;                           // +0xa8
+    u8 reservedac[4];
 
     /// Its end: the memory's, the stream's
     void Destruct();
@@ -870,7 +870,7 @@ static_assert(sizeof(PrimitiveSolidMeshes) == 0x558);
 /// The primitive shapes' meshes and their memory (agl::PrimitiveShape describes the shapes), an engine singleton
 /// (detail::InitializePrimitiveMeshes fills it)
 struct PrimitiveShapeMeshes {
-    u8 unk0000[8] = {};
+    u8 reserved0000[8] = {};
     PrimitiveFlatMeshes quad;                 // +0x0008
     PrimitiveFlatMeshes screenQuad;           // +0x02c0
     PrimitiveFlatMeshes box;                  // +0x0578
@@ -894,7 +894,7 @@ static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, icosphere) == 0x3908);
 static_assert(sizeof(PrimitiveShapeMeshes) == 0x4078);
 
 struct PrimitiveShapeVertexArrays {
-    u8 unk000[8] = {};
+    u8 reserved000[8] = {};
     VertexArray box;                          // +0x008
     VertexArray boxMeshVertices;              // +0x1e8: the vertices of the box's triangles and lines
     VertexArray cone;                         // +0x3c8

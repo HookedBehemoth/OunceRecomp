@@ -280,7 +280,7 @@ void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
         RenderViewCamera& camera = *view.pCameras;
         camera.flags = camera.flags | agl::ViewCameraFlag::Used;
         ResultInput input;
-        input.pLinearDepth = &config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
+        input.pLinearDepth = &config.GetEntry(view.viewSlot).depthBuffer.rawDepth;
         input.pViewBlock = &camera.viewBlock;
         input.viewMatrix = camera.viewMatrix;
         pValues->Draw(*event.pHolder, view.viewSlot, input);
@@ -359,7 +359,7 @@ void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
         desc.height = picture.shape.type == agl::DynamicTextureShape::Type_1dArray ? picture.shape.height
                       : picture.shape.height > 1                                    ? picture.shape.height
                                                                                      : 1u;
-        desc.unk30 = 4;
+        desc.flags = agl::DynamicTextureDescFlag::Unk2;
         pCaptureTexture = agl::record::AllocateKeptTexture(desc, engine::TexturePlace::ColorCopyCapture);
         if (pCaptureTexture != nullptr) {
             CopyTexture(picture, holder, *pCaptureTexture);

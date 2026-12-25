@@ -520,7 +520,7 @@ void DofStage::BindIndirect(agl::DrawHolder& holder, const agl::ShaderProgram& p
     drawContext.indirectUniform.z = 1.0f / (pixelWidth * static_cast<f32>(draw.height));
     drawContext.indirectUniform.w = drawContext.indirectScale.ref();
     SetUniform(holder, program, agl::DofConstant::IndirectTexParam, drawContext.indirectUniform);
-    SetUniform(holder, program, agl::DofConstant::IndirectTexMtx1, drawContext.unk570);
+    SetUniform(holder, program, agl::DofConstant::IndirectTexMtx1, drawContext.indirectTexMtx1);
 }
 
 void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
@@ -546,7 +546,7 @@ void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& prog
     BindSampler(holder, program, kTextureDepth, param.texture);
     if (drawContext.IsIndirectUsed()) BindIndirect(holder, program, draw);
     if (drawContext.IsIndirectUsed() || context.unk584 != 0) {
-        const f32 values[4] = {drawContext.unk560[0], drawContext.unk560[1], drawContext.unk560[2], unk8d8};
+        const f32 values[4] = {drawContext.indirectTexMtx0[0], drawContext.indirectTexMtx0[1], drawContext.indirectTexMtx0[2], unk8d8};
         SetUniform(holder, program, agl::DofConstant::IndirectTexMtx0, values);
     }
     if (drawContext.enableVignettingBlur.ref() == 1) BindVignetting(holder, draw, program);

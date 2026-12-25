@@ -11,10 +11,10 @@ enum ParticleAttributeSource : s32 {
     ParticleAttributeSource_Position = 3,      // ParticleCpuSlot::position
     ParticleAttributeSource_Velocity = 4,      // ParticleCpuSlot::velocity
     ParticleAttributeSource_LastDelta = 5,     // ParticleCpuSlot::lastDelta
-    ParticleAttributeSource_CpuSlot18 = 6,     // ParticleCpuSlot::random0
-    ParticleAttributeSource_CpuSlot1c = 7,     // ParticleCpuSlot::random1
-    ParticleAttributeSource_CpuSlot20 = 8,     // ParticleCpuSlot::random2
-    ParticleAttributeSource_CpuSlot24 = 9,     // ParticleCpuSlot::random3
+    ParticleAttributeSource_Random0 = 6,       // ParticleCpuSlot::random0
+    ParticleAttributeSource_Random1 = 7,       // ParticleCpuSlot::random1
+    ParticleAttributeSource_Random2 = 8,       // ParticleCpuSlot::random2
+    ParticleAttributeSource_Random3 = 9,       // ParticleCpuSlot::random3
 };
 
 struct ParticleAttributeBuffer;

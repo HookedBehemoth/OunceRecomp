@@ -52,7 +52,7 @@ struct HeapBlock {
     s32 prev;               // +0x08
     s32 tableNext;          // +0x0c: the ring of its bucket in the heap's address table
     s32 tablePrev;          // +0x10
-    u32 unk14;
+    u32 reserved14;
     u64 address;            // +0x18
     u64 size;               // +0x20
     union {
@@ -62,7 +62,7 @@ struct HeapBlock {
     Flag flags;             // +0x30
     u8 job;                 // +0x31: the mover's job that moves it, + 1 (0: none)
     u16 headPad;            // +0x32: the allocation is at address + headPad
-    u32 unk34;
+    u32 reserved34;
     sead::ListNode link;    // +0x38: the heap's list of its records
 
     bool IsUsed() const { return magic == Magic::Used; }
@@ -83,7 +83,7 @@ static_assert(sizeof(HeapBlock) == 0x48);
 struct HeapBlockTable {
     u32 bucketBits;                // +0x0000
     u32 slotBits[32];              // +0x0004
-    u32 unk84;
+    u32 reserved84;
     HeapBlock* pSlots[32][32];     // +0x0088
 };
 static_assert(NN_OFFSETOF(HeapBlockTable, pSlots) == 0x88);
@@ -111,7 +111,7 @@ struct HeapMoveRecord {
     u8 state;              // +0x1e
     Flag flags;            // +0x1f
     u32 owner;             // +0x20
-    u32 unk24;
+    u32 reserved24;
     HeapMoveJob* pJob;     // +0x28
 };
 static_assert(sizeof(HeapMoveRecord) == 0x30);
@@ -150,19 +150,19 @@ struct HeapMoveJob {
 
     State state;                // +0x00
     State lockedState;          // +0x01: the state when its texture was locked
-    u8 unk02[6];
+    u8 reserved02[6];
     HeapBlock* pSource;         // +0x08
     HeapBlock* pTarget;         // +0x10
     Flag flags;                 // +0x18
     u8 index;                   // +0x19: its place, + 1
-    u16 unk1a;
+    u16 reserved1a;
     s32 alignment;              // +0x1c: negative: placed from the end
     u16 headerSize;             // +0x20
     u16 headPad;                // +0x22
-    u32 unk24;
+    u32 reserved24;
     u64 size;                   // +0x28
     u32 owner;                  // +0x30
-    u32 unk34;
+    u32 reserved34;
     u64 newAddress;             // +0x38
     u64 workAddress;            // +0x40: the allocation's copy in the work area while it moves
     HeapMoveRecord* pRecord;    // +0x48
@@ -185,10 +185,10 @@ struct HeapMover {
     nn::os::MutexType mutex;            // +0x00
     nn::os::MutexType recordMutex;      // +0x20
     s32 jobCapacity;                    // +0x40
-    u32 unk44;
+    u32 reserved44;
     HeapMoveJob* pJobs;                 // +0x48
     s32 jobCount;                       // +0x50
-    u32 unk54;
+    u32 reserved54;
     sead::PtrArray<void> sortBuffer;    // +0x58
     HeapMoveComparator* pComparator;    // +0x68: with one, the moves are placed in its order (the tera manager's movers
                                         //  have one, agl_memory_pool_create_b; the texture heap's has none)
@@ -202,7 +202,7 @@ struct HeapMover {
     u8 readyAtStart;                    // +0xa4: bit 0: a started compaction's records ready at once
     u8 minFrames;                       // +0xa5
     u8 movesReady;                      // +0xa6: the frame update has moves to apply
-    u8 unkA7;
+    u8 reservedA7;
     CompactibleHeap* pHeap;             // +0xa8: the heap it compacts now
 
     /// The job of a place (null past the capacity, as the engine computes it)
@@ -236,7 +236,7 @@ struct HeapCompaction {
     u32 frames;               // +0x00c
     u64 history[256];         // +0x010
     s32 historyIndex;         // +0x810
-    u32 unk814;
+    u32 reserved814;
 };
 static_assert(NN_OFFSETOF(HeapCompaction, historyIndex) == 0x810);
 static_assert(sizeof(HeapCompaction) == 0x818);
@@ -365,10 +365,10 @@ private:
     nn::os::ReaderWriterLockType m_Lock;        // +0x0008
     Mode m_Mode;                                // +0x0038
     u8 m_SizeBits;                              // +0x0039: the size's bit count
-    u8 unk3a[6];
+    u8 reserved3a[6];
     u32 m_ClassBits;                            // +0x0040: the size classes' first level
     u32 m_SubclassBits[30];                     // +0x0044
-    u32 unkBc;
+    u32 reservedBc;
     HeapBlock* m_pClasses[30][32];              // +0x00c0: the free blocks by size
     HeapBlockTable* m_pFreeTable;               // +0x1ec0
     HeapBlockTable* m_pUsedTable;               // +0x1ec8
@@ -380,12 +380,12 @@ private:
     HeapBlock* m_pFreeRecords;                  // +0x1f08
     HeapBlock* m_pRecordArray;                  // +0x1f10
     s32 m_RecordCapacity;                       // +0x1f18
-    u32 unk1f1c;
+    u32 reserved1f1c;
     bool m_IsInitialized;                       // +0x1f20
     bool m_IsGpuOnly;                           // +0x1f21: the memory pool is GPU-only (1: the compaction's movers copy
                                                 //  each moved block's bytes, without a copier: CopyMovedBytes; the
                                                 //  texture manager's heap has it: docs/direct/texture-streaming.md)
-    u8 unk1f22[6];
+    u8 reserved1f22[6];
     u64 m_Start;                                // +0x1f28
     u64 m_Size;                                 // +0x1f30
     HeapCompaction* m_pCompaction;              // +0x1f38

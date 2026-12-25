@@ -21,7 +21,6 @@ namespace {
 
 using Matrix34 = nn::util::MatrixRowMajor4x3f;
 
-constexpr u32 kTextureOption = 4;     // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kHalfSize = 1;
 constexpr u32 kQuarterSize = 2;
 constexpr u32 kVfxMethod = 0xf;
@@ -199,7 +198,7 @@ private:
         desc.format = agl::TextureFormat::R8_G8_B8_A8_Unorm;
         desc.width = nn::util::Max<u32>(shape.width, 1);
         desc.height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
-        desc.unk30 = kTextureOption;
+        desc.flags = agl::DynamicTextureDescFlag::Unk2;
         return &agl::record::AllocateTexture(m_Holder, desc, engine::TexturePlace::WetMask);
     }
 

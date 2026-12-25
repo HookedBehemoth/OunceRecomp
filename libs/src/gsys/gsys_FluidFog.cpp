@@ -76,7 +76,6 @@ void DrawVolume(agl::DrawHolder& holder, const EnvFluid& fluid) {
 }  // namespace
 
 void DrawFluidDepth(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord& view, u32 width, u32 height) {
-    constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTarget_Depth = 1u << 8;
     const FluidArea& area = fluid.GetActiveArea();
     if (!NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::DrawsDepth) || !IsDrawn(fluid) ||
@@ -88,7 +87,7 @@ void DrawFluidDepth(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord
     desc.format = agl::TextureFormat::D32_Float;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FluidDepth);
     fluidView.pDepthTexture = &texture;
     fluidView.depthSampler.Show(texture);

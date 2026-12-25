@@ -39,7 +39,7 @@ struct FoliageDrawer {
     const void* pVirtuals = nullptr;
     FoliageDrawerKind kind{};                    // +0x08
     u8 flags = 0;                                // +0x0c: FoliageMeshDrawerFlag
-    u8 unk0d[0x18 - 0x0d] = {};
+    u8 reserved0d[0x18 - 0x0d] = {};
     FoliageCullContext* pCullContext = nullptr;  // +0x18
     const FoliageMeshDrawSettings* pSettings = nullptr;   // +0x20
 
@@ -72,9 +72,9 @@ static_assert(NN_OFFSETOF(FoliageDrawer, pCullContext) == 0x18);
 static_assert(NN_OFFSETOF(FoliageDrawer, pSettings) == 0x20);
 
 struct FoliageTurfDrawer : FoliageDrawer {
-    u8 unk28[0xa0 - 0x28] = {};
+    u8 reserved28[0xa0 - 0x28] = {};
     u32 tiledCache = 0;                          // +0xa0: the main pass draws with the tiled cache
-    u32 unka4 = 0;
+    u32 reserveda4 = 0;
     u32 tileWidth = 0;                           // +0xa8
     u32 tileHeight = 0;                          // +0xac
 

@@ -164,13 +164,12 @@ void SetColorMask(agl::DrawState& state, u32 targets, u32 mask) { state.colorMas
 
 agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, agl::TextureFormat format, u32 width, u32 height,
                               engine::TexturePlace place) {
-    constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
     desc.width = width;
     desc.height = height;
-    desc.unk30 = kTextureOption;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     return agl::record::AllocateTexture(holder, desc, place);
 }
 

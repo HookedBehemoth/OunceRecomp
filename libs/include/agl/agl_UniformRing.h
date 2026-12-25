@@ -24,9 +24,9 @@ struct UniformRing {
     void* pVirtuals = nullptr;
     GPUMemBlockBase memory;        // +0x08
     u32 blockCount = 0;            // +0x48
-    u32 unk4c = 0;
+    u32 reserved4c = 0;
     Block* pBlocks = nullptr;      // +0x50
-    u8 unk58[0x10] = {};
+    u8 reserved58[0x10] = {};
     u32 blockCursor = 0;           // +0x68
     u32 offset = 0;                // +0x6c: where the next piece begins
     s32 allocationCount = 0;       // +0x70

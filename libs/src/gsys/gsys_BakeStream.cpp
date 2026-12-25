@@ -90,7 +90,7 @@ void BakeStream::UpdateProbes() {
     if (pProbeState == nullptr) {
         pProbeState = new (pHeap, HeapAlignment) ProbeStreamState;
         pProbeState->Initialize(*scene.pGrid, pHeap);
-        pProbeState->unk39 = unk3f8;
+        pProbeState->hasLargeProbeLevels = hasLargeProbeLevels;
     }
     const nn::util::Float3 position = s_pBakeFocus->GetPosition();
     if (!IsPosition(position) || pProbeState == nullptr) return;

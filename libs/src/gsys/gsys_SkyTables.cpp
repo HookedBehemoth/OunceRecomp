@@ -295,7 +295,7 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     desc.type = agl::DynamicTextureShape::Type_2d;
     desc.width = sky.irradianceWidth;
     desc.height = sky.irradianceHeight;
-    desc.unk30 = 4;
+    desc.flags = agl::DynamicTextureDescFlag::Unk2;
     agl::DynamicTexture* pIrradiance = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SkyBakeIrradiance);
     desc.type = agl::DynamicTextureShape::Type_3d;
     desc.width = sky.sunZenithAngleSamples * sky.sunViewAngleSamples;

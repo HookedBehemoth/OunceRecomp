@@ -283,7 +283,7 @@ struct RendererInitInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    u64 unk20 = 0;
+    u64 reserved20 = 0;
     u64 userData = 0;
 };
 static_assert(sizeof(RendererInitInfo) == 0x30);

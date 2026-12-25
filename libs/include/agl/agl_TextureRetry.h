@@ -10,9 +10,9 @@ namespace agl {
 /// The graphics system, as the texture manager's last resort uses it
 struct TextureRetry {
     static constexpr u32 Flag_LoadFailed = 1u << 0;
-    u8 unk00[0x210] = {};
+    u8 reserved00[0x210] = {};
     TexResMgr* pTexResMgr = nullptr;          // +0x210
-    u8 unk218[0x294 - 0x218] = {};
+    u8 reserved218[0x294 - 0x218] = {};
     nn::os::Atomic<u32> flags{0};                // +0x294
 
     /// For a texture whose request failed: asks again a few times, then takes the dummy texture

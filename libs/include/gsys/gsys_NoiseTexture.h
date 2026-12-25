@@ -169,7 +169,7 @@ struct NoiseTextureSet {
     /// Draws the noises that changed, and compresses those that are kept compressed (noise_gen_holder_render)
     void Draw(agl::DrawHolder& holder);
 
-    u8 unk00[8] = {};
+    u8 reserved00[8] = {};
     sead::Buffer<NoiseTextureEntry> entries{};            // +0x08
 };
 static_assert(sizeof(NoiseTextureSet) == 0x18);
