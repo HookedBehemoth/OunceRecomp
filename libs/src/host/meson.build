@@ -16,6 +16,7 @@ host_sources = files(
   'host_Log.cpp',
   'host_LogApi.cpp',
   'host_Mutex.cpp',
+  'host_Notice.cpp',
   'host_OsApi.cpp',
   'host_Process.cpp',
   'host_Settings.cpp',

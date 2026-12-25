@@ -2,7 +2,8 @@
 // holds a frame. The frame's tree (submissions, lists, packets, passes, commands) with a filter, the selected node's
 // state and the images it writes and reads, the step, the mutes and the highlight, which go to the viewer as its DlCtl
 // (vk_dlview.h); and the view: a texture the frame writes or reads, as it is at the step, scaled for the eye
-// (shaders/dlist_view.glsl), with the diff of the step's command, the pixel under the pointer and the pixel history.
+// (shaders/dlist_view.glsl), with the diff of the step's command, the pixel under the pointer and the pixel history. And the
+// host's line for the player (host_Notice.h), with or without the viewer.
 #include "vk_overlay.h"
 
 #include <imgui.h>
@@ -24,6 +25,7 @@
 #include <shaders/dlist_view_i_spv.h>
 #include <shaders/dlist_view_u_spv.h>
 
+#include "host/host_Notice.h"
 #include "vk_api.h"
 #include "vk_dlview.h"
 #include "vk_image.h"
@@ -164,7 +166,7 @@ bool start(VkFormat format) {
     }
     made_for = format;
     ready = true, failed = false;
-    logf("dlist view: the panel (Dear ImGui %s) is drawn over the presents", ImGui::GetVersion());
+    logf("overlay: Dear ImGui %s is drawn over the presents", ImGui::GetVersion());
     return true;
 }
 
@@ -1098,7 +1100,26 @@ struct Panel {
 };
 Panel panel;
 
+/// The host's line for the player, at the top of the picture
+void draw_notice(const char* text, VkExtent2D extent) {
+    const float width = (float)extent.width * 0.8f;
+    ImGui::SetNextWindowPos(ImVec2((float)extent.width * 0.5f, (float)extent.height * 0.04f), ImGuiCond_Always, ImVec2(0.5f, 0));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(width, FLT_MAX));
+    ImGui::Begin("##notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.6f);
+    ImGui::PushTextWrapPos(width * 0.95f);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::PopFont();
+    ImGui::End();
+}
+
 }  // namespace
+
+bool overlay_wanted() {
+    char text[4];
+    return dlview_frozen() || host::GetNotice(text, sizeof text);
+}
 
 void overlay_draw(VkCommandBuffer cb, VkImage image, VkFormat format, VkExtent2D extent, uint32_t slot) {
     if (!start(format) || slot >= 3) return;
@@ -1118,11 +1139,13 @@ void overlay_draw(VkCommandBuffer cb, VkImage image, VkFormat format, VkExtent2D
         st.FontScaleMain = scale;
         style_scale = scale;
     }
-    const bool shown = vis_start(extent);   // (the view's images: or the panel without them)
+    const bool held = dlview_frozen();
+    const bool shown = held && vis_start(extent);   // (the view's images: or the panel without them)
     if (shown) panel.take(slot, vis_readout(slot));
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
-    panel.draw(extent, slot);
+    if (held) panel.draw(extent, slot);
+    if (char text[1200]; host::GetNotice(text, sizeof text)) draw_notice(text, extent);
     ImGui::Render();
     if (shown) vis_record(cb, slot, panel.jobs);
     barrier(cb, image, true);
