@@ -49,20 +49,27 @@ bool IsModFolder(const GuestPath& path, const Resolved& resolved) {
     return resolved.isRom && Listing(0).AddMods(path.GetRest(), "<");   // (no such folder: every entry counts)
 }
 
-void DeleteLink(const char* pPath) {
-    if (host::RemoveFile(pPath) != host::Error::None) host::RemoveFolder(pPath);   // (Windows: a link to a folder is one)
+host::Error DeleteLink(const char* pPath) {
+    const host::Error error = host::RemoveFile(pPath);
+    return error == host::Error::None ? error : host::RemoveFolder(pPath);   // (Windows: a link to a folder is one)
 }
-void DeleteTree(const char* pFolder) {
+/// Why the folder is still there: the first entry's reason that stayed
+host::Error DeleteTree(const char* pFolder) {
+    host::Error first = host::Error::None;
     if (host::Result<host::Folder> folder = host::Folder::Open(pFolder)) {
         for (host::FolderEntry entry; folder->Next(&entry);) {
             HostPath path;
-            if (!path.Set(pFolder, entry.name)) continue;
-            if (entry.kind.isLink) DeleteLink(path.text);
-            else if (entry.kind.type == host::PathKind::Type::Folder) DeleteTree(path.text);
-            else host::RemoveFile(path.text);
+            host::Error error = host::Error::Invalid;
+            if (path.Set(pFolder, entry.name)) {
+                error = entry.kind.isLink ? DeleteLink(path.text)
+                        : entry.kind.type == host::PathKind::Type::Folder ? DeleteTree(path.text)
+                                                                          : host::RemoveFile(path.text);
+            }
+            if (first == host::Error::None) first = error;
         }
     }
-    host::RemoveFolder(pFolder);
+    const host::Error error = host::RemoveFolder(pFolder);
+    return first != host::Error::None ? first : error;
 }
 
 }  // namespace
@@ -123,9 +130,8 @@ u32 CreateDirectory(const char* pPath) {
 u32 DeleteDirectoryRecursively(const char* pPath) {
     Resolved resolved;
     if (!ResolveWritable(GuestPath(pPath), &resolved)) return kResultPathNotFound;
-    if (host::GetPathKind(resolved.path.text).isLink) DeleteLink(resolved.path.text);
-    else DeleteTree(resolved.path.text);
-    return 0;
+    const bool isLink = host::GetPathKind(resolved.path.text).isLink;
+    return ToResult(isLink ? DeleteLink(resolved.path.text) : DeleteTree(resolved.path.text), resolved.path);
 }
 
 }  // namespace nn::fs

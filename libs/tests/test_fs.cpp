@@ -121,7 +121,7 @@ void TestFolders() {
     NN_TEST_CHECK(stdfs::is_directory(save + "/a"));
     stdfs::create_symlink(g_Folder + "/victim", save + "/a/link");
     stdfs::create_symlink(g_Folder + "/victim/keep.txt", save + "/a/b/file");
-    NN_TEST_CHECK(DeleteDirectoryRecursively("save:/a") == 0 && !Exists("save:/a") && Get(g_Folder + "/victim/keep.txt") == "x");
+    NN_TEST_CHECK(DeleteDirectoryRecursively("save:/none") == kNotFound && DeleteDirectoryRecursively("save:/a") == 0 && !Exists("save:/a") && Get(g_Folder + "/victim/keep.txt") == "x");
     stdfs::create_symlink(g_Folder + "/victim", save + "/link");
     NN_TEST_CHECK(DeleteDirectoryRecursively("save:/link") == 0 && !stdfs::is_symlink(save + "/link") && Get(g_Folder + "/victim/keep.txt") == "x");
 }

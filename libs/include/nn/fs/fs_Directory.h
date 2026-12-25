@@ -39,7 +39,8 @@ GUEST_REPLACE_SDK() u32 ReadDirectory(s64* pOutCount, DirectoryEntry* pEntries, 
 GUEST_REPLACE_SDK() u32 GetDirectoryEntryCount(s64* pOutCount, DirectoryHandle handle);
 
 GUEST_REPLACE_SDK() u32 CreateDirectory(const char* pPath);
-/// A link inside, or in its place, goes itself: what it points to stays
+/// A link inside, or in its place, goes itself: what it points to stays. An error when there is no such folder, or something
+/// of it stays
 GUEST_REPLACE_SDK() u32 DeleteDirectoryRecursively(const char* pPath);
 
 }  // namespace nn::fs
