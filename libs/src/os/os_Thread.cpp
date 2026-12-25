@@ -50,7 +50,7 @@ void ListValues() {
     t_Slots.isListed = true;
 }
 
-void NoDestructor(u64) {}
+void NoDestructor(u64) {}   // engine: empty (f_8510abf0)
 
 u32 Allocate(TlsSlot* pOutSlot, TlsDestructor pDestructor, bool isForSdk) {
     const host::ScopedLock lock(s_SlotMutex);

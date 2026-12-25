@@ -76,7 +76,7 @@ replace	ui2d	13
 replace	vfx	20
 sdk	guest	4
 sdk	nv	1
-sdk	os	137
+sdk	os	139
 svc	guest	31
 virtual	agl	39
 virtual	engine	34
