@@ -190,16 +190,16 @@ struct PrimitiveTextures {
     const void* pVirtuals = nullptr;   // +0x000: the image's
     TextureSamplerData* pTextures[static_cast<s32>(PrimitiveTexture::Count)] = {};   // +0x008
     const MaterialTexture* pMaterialTextures[MaterialTextureCount] = {};            // +0x108
-    u64 reserved1c0[(0x208 - 0x1c0) / sizeof(u64)] = {};
+    u64 reserved1c0[(0x208 - 0x1c0) / sizeof(u64)] = {};   // (cleared when made; no reader in the game)
     u8 reserved208[2] = {};
-    u16 reserved20a = 0;   // (4 when made)
+    u16 textureSize = 0;   // +0x20a: the primitive textures' width and height
     u8 reserved20c[4] = {};
 
     TextureSamplerData* Get(PrimitiveTexture texture) const { return pTextures[static_cast<s32>(texture)]; }
 };
 static_assert(NN_OFFSETOF(PrimitiveTextures, pTextures) == 0x8);
 static_assert(NN_OFFSETOF(PrimitiveTextures, pMaterialTextures) == 0x108);
-static_assert(NN_OFFSETOF(PrimitiveTextures, reserved20a) == 0x20a);
+static_assert(NN_OFFSETOF(PrimitiveTextures, textureSize) == 0x20a);
 static_assert(sizeof(PrimitiveTextures) == 0x210);
 static_assert(NN_OFFSETOF(PrimitiveTextures::MaterialTexture, viewId) == 0x98);
 __attribute__((weak)) extern PrimitiveTextures* s_pPrimitiveTextures;

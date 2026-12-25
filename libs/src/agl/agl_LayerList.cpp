@@ -220,15 +220,15 @@ void ListRecorder::Construct() {
     for (GPUMemBlockBase& memory : memories) memory.Construct(s_ListMemoryVirtuals, nullptr);
     for (void*& pReserved : pReserved0a8) pReserved = nullptr;
     nextList = 0;
-    reserved0c0 = 0;
-    pReserved0c8 = nullptr;
+    workerMemoryCount = 0;
+    pWorkerMemories = nullptr;
     listCount = 0;
     pLists = nullptr;
     bankCount = 0;
     bank = 0;
     for (u8& byte : reserved0e2) byte = 0;
     lastListCount = 0;
-    reserved0e8 = 1;
+    usesWorkerMemory = 1;
     options = Option::None;
     listsPerFrame = 0;
     reserved0ec[0] = reserved0ec[1] = 0;

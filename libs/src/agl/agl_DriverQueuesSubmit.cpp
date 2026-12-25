@@ -186,7 +186,7 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
             } else {
                 pCurrentReport = nullptr;
             }
-            if (nn::util::HasAny(flags, DriverFlag::RestoreOverlap)) {
+            if (nn::util::HasAny(flags, DriverFlag::HeadRestoreOverlap)) {
                 nn::gfx::CommandBuffer(pHolder->pCommands).SetComputeOverlapMode(overlapMode);
                 pHolder->flags &= ~HolderFlag::OverlapSet;
             }
