@@ -232,7 +232,6 @@ void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
             block.WriteMemberVectors(ViewMember::Tiles, entry.view->tiles, static_cast<s32>(entry.view->tile_count));
         }
         if (view_block_writer != nullptr) view_block_writer->Write(*this, copy, block);
-        block.FlushCurrentCopy();
     }
     if (allCopies) block.SetCurrentCopy(block_copy);
 }
@@ -305,7 +304,6 @@ void Scene::WriteViewFrame(u32 viewIndex) {
     block.WriteMember(ViewMember::SystemParam, {system.unk_0a8, system.unk_0ac, 0.0f, 0.0f});
     block.WriteMember(ViewMember::Override, {shift, shift, isUnk25, updating});
     if (view_block_writer != nullptr) view_block_writer->Write(*this, viewIndex, block);
-    block.FlushCurrentCopy();
     nn::os::ReleaseReadLock(&views_lock);
 }
 

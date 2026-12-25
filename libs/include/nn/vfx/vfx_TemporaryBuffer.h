@@ -30,7 +30,6 @@ public:
         return nn::gfx::GpuAddress(m_BaseAddress.GetValue() + m_Stride * static_cast<u64>(static_cast<s64>(copy)),
                                    m_BaseAddress.GetExtra());
     }
-    void Flush() const;
 
     void BindConstantBuffer(nn::gfx::CommandBuffer* pCmd, s32 slot, nn::gfx::ShaderStage stage, s32 copy) const;
     void BindStorageBuffer(nn::gfx::CommandBuffer* pCmd, s32 slot, nn::gfx::ShaderStage stage, s32 copy) const;
@@ -43,7 +42,7 @@ public:
     nn::gfx::Buffer& GetBuffer() { return m_Buffer; }
     const nn::gfx::Buffer& GetBuffer() const { return m_Buffer; }
     u64 GetSize() const { return m_Size; }
-    u64 GetTotalSize() const { return m_FlushSize; }
+    u64 GetTotalSize() const { return m_TotalSize; }
     s64 GetPoolOffset() const { return m_PoolOffset; }
 
 private:
@@ -59,7 +58,7 @@ private:
     s64 m_PoolOffset = 0;
     u32 m_PoolType = 0;                           // +0x80
     u32 m_Reserved84 = 0;
-    u64 m_FlushSize = 0;                          // +0x88
+    u64 m_TotalSize = 0;                          // +0x88
 
     friend struct TemporaryBufferLayoutAssert;
 };
@@ -70,7 +69,7 @@ struct TemporaryBufferLayoutAssert {
     static_assert(NN_OFFSETOF(TemporaryBuffer, m_BaseAddress) == 0x10);
     static_assert(NN_OFFSETOF(TemporaryBuffer, m_Buffer) == 0x20);
     static_assert(NN_OFFSETOF(TemporaryBuffer, m_Size) == 0x68);
-    static_assert(NN_OFFSETOF(TemporaryBuffer, m_FlushSize) == 0x88);
+    static_assert(NN_OFFSETOF(TemporaryBuffer, m_TotalSize) == 0x88);
 };
 
 /// f_8087b860: a pool's size for a buffer of copies (the buffer's size rounded to the pool's granularity)

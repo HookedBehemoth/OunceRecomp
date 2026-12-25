@@ -46,7 +46,6 @@ class Buffer {
 public:
     static constexpr u8 Flag_CpuCached = 1u << 1;
 
-    bool IsCpuCached() const { return (m_Flags & Flag_CpuCached) != 0; }
     vk::Buffer* GetHandle() const { return m_pHandle; }
     /// A part of the memory pool
     GUEST_REPLACE(gfx_buffer_init) void Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pPool, s64 poolOffset);
@@ -62,9 +61,8 @@ public:
 
     /// The buffer's CPU mapping
     GUEST_REPLACE(gfx_buffer_map) void* Map() const;
-    /// The range written by the CPU made visible to the GPU, when the buffer's pool is CPU-cached
+    // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
     GUEST_REPLACE(gfx_buffer_flush_cached) void FlushMappedRange(isize offset, usize size) const;
-    /// The CPU's cached copy of the range dropped before it reads what the GPU wrote, when the pool is CPU-cached
     GUEST_REPLACE(gfx_buffer_invalidate_cached) void InvalidateMappedRange(isize offset, usize size) const;
 
     // Of a buffer by itself, null none (the game's classes hold null after Finalize)

@@ -78,7 +78,6 @@ void InitEnvLights(agl::UniformBlock& block) {
         pLights[i].unk10 = {0.0f, 0.0f, 0.0f};
         pLights[i].unk1c = {1.0f, 0.0f, 1.0f};
     }
-    block.FlushCurrentCopy();
     block.SetCurrentCopy(0);
 }
 
@@ -127,7 +126,6 @@ void InitCameraCopy(agl::UniformBlock& block, u32 copy) {
     block.SetCurrentCopy(copy);
     nn::util::FillMemory(block.GetCpuAddress(), 0, block.GetSize() & ~3u);
     block.WriteMember(kViewMemberOnes, {1.0f, 1.0f, 1.0f, 1.0f});
-    block.FlushCurrentCopy();
 }
 
 void CreateCameras(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap) {

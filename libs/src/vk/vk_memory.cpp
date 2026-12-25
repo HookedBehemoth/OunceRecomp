@@ -6,8 +6,7 @@
 //   - VRAM (CPU_NO_ACCESS): DEVICE_LOCAL memory, made with the pool (shaders may reach it through a stored address only).
 //   - UPLOADED: DEVICE_LOCAL memory made with the pool; the game's storage stays the CPU's copy and is read-only
 //     (vk_UploadGuard.cpp): copied whole at the next submission (pages that are zero skipped), then only the ranges named by
-//     memory_upload (a file read into it, the game's flush of it). The GPU must never write it: a write use, or an
-//     invalidate, is fatal (the pool's class is wrong).
+//     memory_upload (a file read into it). The GPU must never write it: a write use is fatal (the pool's class is wrong).
 //   - HOST_CACHED: HOST_VISIBLE | HOST_COHERENT | HOST_CACHED memory, mapped once and given to the game as the pool's CPU
 //     address: one copy, as on the console. Seeded from the storage at creation and copied back at the pool's finalize
 //     (vk::MemoryPool seals the storage in between).
@@ -256,7 +255,7 @@ std::vector<Staging> staging;
 std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[kPoolClassCount]{}, st_class_bytes[kPoolClassCount]{};
 std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
-std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_invalidates{0}, st_image_uses{0}, st_lock_ns{0};
+std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_image_uses{0}, st_lock_ns{0};
 std::atomic<int64_t> st_pool_buffer_uses{0};   // (buffer uses of the transient pool's range its sparse buffer serves)
 std::atomic<uint64_t> assign_gen{1};
 
@@ -630,8 +629,7 @@ struct CopySpan {
     uint64_t off, len;
 };
 
-/// Each byte once: the game may flush a range again before the submission (model_bounds_get flushes a model's whole buffer
-/// at each call), and copies with no barrier between them must not write the same bytes twice. Every copy reads the
+/// Each byte once: files may be read into a range again before the submission, and copies with no barrier between them must not write the same bytes twice. Every copy reads the
 /// storage as it is now, so the ranges' union holds the last write's bytes.
 void merge_copies(std::vector<CopySpan>& copies) {
     std::sort(copies.begin(), copies.end(), [](const CopySpan& a, const CopySpan& b) {
@@ -777,19 +775,6 @@ void memory_pool_destroy(uint64_t gpu, uint64_t size) {
     st_pools_destroyed.fetch_add(1, std::memory_order_relaxed);
     // (an in-flight prepare may still be copying from the storage, which the game frees once this returns)
     if (r) upload_cv.wait(lk, [r] { return r->uploading == 0; });
-}
-
-void memory_invalidate(uint64_t gpu, uint64_t size) {
-    if (!size) return;
-    st_invalidates.fetch_add(1, std::memory_order_relaxed);
-    std::lock_guard lk(mu);
-    const PoolRec* p = pool_holding(gpu);
-    if (!p) fatal_mem("invalidate of %#llx+%#llx, in no memory pool", (unsigned long long)gpu, (unsigned long long)size);
-    if (p->cls == PoolClass::HostOnly || IsOneCopy(p->cls)) return;   // (the CPU's and the GPU's bytes are the same)
-    fatal_mem("invalidate of %#llx+%#llx in pool %#llx+%#llx (flags %#x, role %s by %s, class %s): the CPU reads what the GPU "
-              "wrote in memory that class keeps from it (its role is wrong)", (unsigned long long)gpu, (unsigned long long)size,
-              (unsigned long long)p->gpu, (unsigned long long)p->size, p->flags, role_name(p->role), p->by ? p->by : "?",
-              class_name(p->cls));
 }
 
 bool memory_in_region(uint64_t gpu) { return state.load(std::memory_order_acquire) == 1 && region_at(gpu) != nullptr; }
@@ -1035,7 +1020,7 @@ void memory_stats(char* out, size_t cap) {
                   "host-cached %lld, mapped %lld; regions made: vram %lld, uploaded %lld, host-cached %lld, mapped %lld, freed %lld "
                   "(%zu retiring); arenas: DEVICE_LOCAL %lld MB in use of %lld, HOST_CACHED %lld of %lld, BAR %lld of %lld; sync: "
                   "%lld submits (%lld with copies), %lld uploads, %lld MB copied (%lld MB first copies, %lld zero pages skipped), "
-                  "%.1f ms (%.1f ms waiting for the pools' lock); staging %lld chunks (%lld at most); %lld invalidates; %lld "
+                  "%.1f ms (%.1f ms waiting for the pools' lock); staging %lld chunks (%lld at most); %lld "
                   "buffer uses of render-target storage not served, %lld served by the transient pool's buffer; finalized one-copy ranges poisoned and checked %lld, written after their "
                   "finalize %lld, quarantined now %zu",
                   (long long)st_pools_created.load(), (long long)st_pools_destroyed.load(), pools.size(),
@@ -1049,7 +1034,7 @@ void memory_stats(char* out, size_t cap) {
                   (long long)st_submits_synced.load(), (long long)st_submits_copied.load(), (long long)st_uploads.load(),
                   mb(st_upload_bytes.load()), mb(st_initial_bytes.load()), (long long)st_zero_pages.load(), st_sync_ns.load() / 1e6,
                   st_lock_ns.load() / 1e6, (long long)st_chunks.load(), (long long)st_chunks_peak.load(),
-                  (long long)st_invalidates.load(), (long long)st_image_uses.load(), (long long)st_pool_buffer_uses.load(), (long long)st_poison_checked.load(),
+                  (long long)st_image_uses.load(), (long long)st_pool_buffer_uses.load(), (long long)st_poison_checked.load(),
                   (long long)st_poison_hit.load(), quarantine.size());
 }
 

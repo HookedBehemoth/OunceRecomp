@@ -17,6 +17,7 @@
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_Window.h"
 #include "test_harness.h"
+#include "test_process.h"
 
 
 // The engine functions the tested units declare (not called here)
@@ -284,6 +285,15 @@ void TestSamplerDesc() {
     }
 }
 
+/// A place whose pool has ended, or whose object holds a later pool, is refused
+void TestNativePoolOfPlace() {
+    agl::detail::MemoryPool pool;
+    pool.InitializeMapped(nullptr, 0);
+    NN_TEST_CHECK(agl::detail::GetNativePool(nullptr, 5) == nullptr);
+    NN_TEST_CHECK(agl::detail::GetNativePool(&pool, pool.GetSerial()) == pool.GetNativePool());
+    NN_TEST_CHECK(nn::test::EndsProcess([&] { static_cast<void>(agl::detail::GetNativePool(&pool, pool.GetSerial() + 1)); }));
+}
+
 }  // namespace
 
 int main() {
@@ -292,5 +302,6 @@ int main() {
     TestPrimitiveShapes();
     TestViewFrustumCluster();
     TestDisplayFrameAndWindow();
+    TestNativePoolOfPlace();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

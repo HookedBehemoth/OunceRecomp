@@ -73,7 +73,6 @@ void ShaderParams::Update(s32 bufferIndex) {
         }
     }
     if (changedWordCount > 0) std::memset(pBufferWords, 0, static_cast<usize>(changedWordCount) * sizeof(u32));
-    buffer.FlushMappedRange(0, bufferSize);
 }
 
 Effects* Material::GetEffects() const {

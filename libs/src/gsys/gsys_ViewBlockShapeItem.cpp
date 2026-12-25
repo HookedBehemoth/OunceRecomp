@@ -50,7 +50,6 @@ void ViewBlockShapeItem::WriteViewBlocks(s32 view, const ViewBlockContext& conte
                              record.value8[1], sizeof(record.value8[1]));
         WriteBytes(block, Member::Value9, record.value9, sizeof(record.value9));
         WriteBytes(block, Member::Value10, &value10, sizeof(value10));
-        block.FlushCurrentCopy();
     }
 }
 

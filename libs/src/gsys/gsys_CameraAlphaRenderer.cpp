@@ -7,9 +7,7 @@
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_Math.h"
-#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -28,18 +26,6 @@ struct CameraAlphaResult {
     u32 coveredCount = 0;   // +0x1c
 };
 static_assert(sizeof(CameraAlphaResult) == 0x20);
-
-/// Drops the CPU cache's lines of the results' current copy when its pool is cached on the CPU
-void InvalidateCurrentResults(const agl::ShaderStorageBlock& results) {
-    constexpr u64 kCacheLine = 0x40;
-    agl::detail::MemoryPool* pPool = results.GetMemoryPool();
-    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()),
-                                            nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
-    const u64 offset = results.GetElementOffset(results.GetCurrentCopy(), 0);
-    const u64 first = nn::util::AlignDown(offset, kCacheLine);
-    const u64 end = nn::util::AlignUp(results.GetSize() + offset, kCacheLine);
-    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
-}
 
 /// An item's coverage from its result
 f32 CalcCoverage(const CameraAlphaItem& item, const u8* pResults, const CameraAlphaResult& result, f32 perPixel) {
@@ -242,7 +228,6 @@ void CameraAlphaRenderer::ReadResults() {
     for (s32 i = 0; i < views.size(); i++) views[i].block.SetCurrentCopy(resultCopy);
     const CameraAlphaView& firstView = *views.data();
     const u32 pixels = firstView.height * firstView.width;
-    InvalidateCurrentResults(results);
     const u8* pResults = results.GetMemberData(0);
     results.AskCpuRead(kResultsReadSize);
     if (colorItems.size() != 0) {
@@ -257,7 +242,6 @@ void CameraAlphaRenderer::ReadResults() {
             pItem->listIndex[readCopy] = -1;
         }
     }
-    InvalidateCurrentResults(results);
 }
 
 }  // namespace gsys

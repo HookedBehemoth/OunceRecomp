@@ -12,7 +12,7 @@ namespace vk {
 /// All zero, as the game clears it, it is no pool. Its class, so what is behind it, is fixed when it is made
 /// (vk_PoolClass.h).
 ///
-/// Any thread may make one, end one or flush one; what a list may still use of it is the renderer's to keep.
+/// Any thread may make or end one; what a list may still use of it is the renderer's to keep.
 class MemoryPool {
 public:
     /// The pool over whole pages of storage, for its maker (named in the log and in errors). Whatever the object held is
@@ -35,12 +35,6 @@ public:
     /// Where the CPU reads and writes it; null: it does not
     u8* GetCpuAddress() const { return m_pCpuAddress; }
 
-    /// The CPU wrote the range: an uploaded pool's goes to the GPU before the next submission's work, of any other the GPU
-    /// has the CPU's bytes
-    void Flush(s64 offset, u64 size) const;
-    /// The CPU is about to read what the GPU wrote there: fatal for a class that keeps that from it
-    void Invalidate(s64 offset, u64 size) const;
-
 private:
     friend struct MemoryPoolLayoutAssert;
     static constexpr u32 kMagic = 0x4c4f4f50;   // "POOL"
@@ -55,7 +49,7 @@ private:
     u8 m_Reserved[0xd4];
 };
 static_assert(sizeof(MemoryPool) == 0x100 && alignof(MemoryPool) == 8);
-/// (snap_load.py answers from a snapshot's pools by these)
+/// (nothing outside the class goes by them: snap_load.py, which serves old snapshots, finds a pool by the procs' symbols)
 struct MemoryPoolLayoutAssert {
     static_assert(NN_OFFSETOF(MemoryPool, m_Magic) == 0x00);
     static_assert(NN_OFFSETOF(MemoryPool, m_Flags) == 0x04);
@@ -69,8 +63,7 @@ struct MemoryPoolLayoutAssert {
 void BeginFileRead(u64 address, u64 size);
 void EndFileRead(u64 address, u64 size);
 
-enum class PoolWork : u32 { Make, End, Flush, Invalidate };
-/// Asked before each (null: nobody): false, it is not done. For ounce's twin, whose processes share the GPU
-extern bool (*g_pBeforePoolWork)(PoolWork work);
+/// Asked before a pool is made or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
+extern bool (*g_pBeforePoolWork)();
 
 }  // namespace vk

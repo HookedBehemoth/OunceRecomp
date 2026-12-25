@@ -141,7 +141,6 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
         nn::gfx::Texture::ReadTexels(GetNvnTexture(texture), &view.object, &copyRegion, pOut);
         return;
     }
-    if (path == TexelPath_CopyCoherent) texture.memory.FlushCpuCache(texture.shape.size);
 
     const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
     NvnTextureView view;
@@ -156,7 +155,6 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
             .CopyTextureToBuffer(GetNvnTexture(texture), &view.object, &copyRegion, address, 0);
         EndCopyList(holder, pCopyList);
     }
-    staging.buffer.Invalidate(0, staging.poolSize);
     std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), static_cast<usize>(size));
     staging.Release();
 }
@@ -176,7 +174,6 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
     staging.Make(static_cast<u64>(size), "terrain_write_texels");
     const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
     std::memcpy(nn::gfx::Buffer::Map(&staging.buffer), pTexels, static_cast<usize>(size));
-    staging.buffer.Flush(0, staging.poolSize);
     {
         NvnTextureView view;
         SetUpView(view, region);
@@ -187,7 +184,6 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
         EndCopyList(holder, pCopyList);
     }
     staging.Release();
-    if (path == TexelPath_CopyCoherent) texture.memory.InvalidateCpuCache(texture.shape.size);
 }
 
 void WriteLevelTexels(const void* /*pUnused*/, const TextureData& texture, const void* pTexels, u32 level) {

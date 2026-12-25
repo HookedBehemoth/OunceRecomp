@@ -73,18 +73,23 @@ uint64_t FindGap(uint64_t span) {
     return at < kAddressLimit && kAddressLimit - at >= span ? at : 0;
 }
 
-/// The range that holds a GPU address
-bool FindByGpu(uint64_t gpu, AddressRange& out) {
-    if (gpu < kBase || gpu >= kVirtualBase) return false;
-    Cache& cache = t_Cache;
-    if (cache.generation == s_Generation.load(std::memory_order_acquire)) {
-        for (const AddressRange& range : cache.ranges) {
-            if (!Holds(range.gpu, range.size, gpu)) continue;
-            out = range;
-            return true;
-        }
+/// The range that holds a GPU address, if the thread found it since the last change
+bool FindInCache(uint64_t gpu, AddressRange& out) {
+    const Cache& cache = t_Cache;
+    if (cache.generation != s_Generation.load(std::memory_order_acquire)) return false;
+    for (const AddressRange& range : cache.ranges) {
+        if (!Holds(range.gpu, range.size, gpu)) continue;
+        out = range;
+        return true;
     }
-    host::ScopedReadLock lock(s_Lock);
+    return false;
+}
+
+/// The range that holds a GPU address (s_Lock held)
+bool FindByGpuLocked(uint64_t gpu, AddressRange& out) {
+    if (gpu < kBase || gpu >= kVirtualBase) return false;
+    if (FindInCache(gpu, out)) return true;
+    Cache& cache = t_Cache;
     const uint32_t generation = s_Generation.load(std::memory_order_acquire);
     const Iterator after = FirstByGpu(gpu + 1);
     if (after == s_ByGpu.begin() || after[-1].cpu == 0 || !Holds(after[-1].gpu, after[-1].size, gpu)) return false;
@@ -97,12 +102,20 @@ bool FindByGpu(uint64_t gpu, AddressRange& out) {
     return true;
 }
 
-/// One call of copy for each part of the bytes that lies in one pool
+bool FindByGpu(uint64_t gpu, AddressRange& out) {
+    if (FindInCache(gpu, out)) return true;
+    host::ScopedReadLock lock(s_Lock);
+    return FindByGpuLocked(gpu, out);
+}
+
+/// One call of copy for each part of the bytes that lies in one pool. A pool that ends meanwhile waits for it, before its
+/// memory is another's (ForgetCpuMemory)
 template <typename Copy>
 bool ForParts(uint64_t gpu, uint64_t size, Copy copy) {
+    host::ScopedReadLock lock(s_Lock);
     for (uint64_t done = 0; done != size;) {
         AddressRange range;
-        if (!FindByGpu(gpu + done, range)) return false;
+        if (!FindByGpuLocked(gpu + done, range)) return false;
         const uint64_t offset = gpu + done - range.gpu;
         const uint64_t part = std::min(size - done, range.size - offset);
         copy(reinterpret_cast<uint8_t*>(range.cpu + offset), done, part);
@@ -242,9 +255,7 @@ static_assert(sizeof(nvn_address_range) == sizeof(vk::AddressRange) &&
 
 extern "C" {
 uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size) { return vk::ReserveAddresses(cpu, size); }
-uint64_t nvn_address_reserve_virtual(uint64_t size) { return vk::ReserveVirtualAddresses(size); }
 void nvn_address_release(uint64_t gpu) { vk::ReleaseAddresses(gpu); }
-void nvn_address_retarget(uint64_t gpu, uint64_t cpu) { vk::RetargetAddresses(gpu, cpu); }
 uint8_t* nvn_gpu_host(uint64_t gpu) { return vk::GetCpuPointer(gpu); }
 uint64_t nvn_cpu_to_gpu(uint64_t cpu) { return vk::GetGpuAddress(cpu); }
 size_t nvn_gpu_maps_list(nvn_address_range* out, size_t cap) {

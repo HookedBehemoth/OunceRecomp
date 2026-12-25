@@ -463,11 +463,10 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
 }
 
-// (Place and the flush are inlined in the game; the second memory is set as f_8353d3e0 sets it)
+// (Place is inlined in the game; the second memory is set as f_8353d3e0 sets it)
 void CubeTarget::ShowCube() {
     cube.Place(GPUMemAddress(cubeMemory), 0);
     if (cubeSecondMemory.pPool != nullptr) cube.secondMemory = GPUMemAddress(cubeSecondMemory);
-    cube.FlushCpuCache(0, cube.shape.size);
     sampler.Show(cube);
     flags = flags | CubeTargetFlag::CubeShown;
 }

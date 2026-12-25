@@ -82,7 +82,7 @@ FileRead s_Reads[kReadCount];
 
 Entry& GetEntry(u32 index) { return s_Chunks[index / kChunkSize].load(std::memory_order_acquire)[index % kChunkSize]; }
 
-bool IsFileReadInto(uintptr_t page) {
+bool IsPageReadInto(uintptr_t page) {
     for (const FileRead& read : s_Reads) {
         const u64 size = read.size.load(std::memory_order_acquire);
         if (size != 0 && PagesOf(read.address.load(std::memory_order_relaxed), size).Holds(page)) return true;
@@ -125,7 +125,7 @@ void UpdateProtection(Pages pages) {
     for (size_t i = 0; i + 1 < edges.size(); ++i) {
         const Pages part{edges[i], edges[i + 1]};
         if (std::none_of(storages.begin(), storages.end(), [&](const Pages& s) { return s.Holds(part.begin); })) continue;
-        Protect(part, IsFileReadInto(part.begin) ? host::Protection::ReadWrite : host::Protection::Read);
+        Protect(part, IsPageReadInto(part.begin) ? host::Protection::ReadWrite : host::Protection::Read);
     }
 }
 
@@ -136,7 +136,7 @@ host::FaultAnswer OnFault(const host::Fault& fault, uintptr_t) {
         const UploadedStorage s = GetEntry(i).Get();
         const uintptr_t begin = reinterpret_cast<uintptr_t>(s.pStorage);
         if (fault.address < begin || fault.address - begin >= s.size) continue;
-        if (IsFileReadInto(fault.address)) return host::FaultAnswer::Resume;   // (writable meanwhile)
+        if (IsPageReadInto(fault.address)) return host::FaultAnswer::Resume;   // (writable meanwhile)
         host::Fatal("a CPU write to %#llx in uploaded pool %#llx+%#llx (flags %#x, role %s by %s), storage %p, at host pc exe+%#llx: the "
                     "GPU's copy would not see it. Upload the range at that site, or give the pool's maker another role "
                     "(nn::gfx::PoolMaker)",
@@ -157,6 +157,18 @@ Entry& TakeEntry() {
     if (count % kChunkSize == 0) s_Chunks[count / kChunkSize].store(new Entry[kChunkSize], std::memory_order_release);
     s_Count.store(count + 1, std::memory_order_release);
     return GetEntry(count);
+}
+
+/// The bytes' part of each uploaded pool goes to the GPU (s_Mutex held)
+void Upload(u64 address, u64 size) {
+    const u32 count = s_Count.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < count; ++i) {
+        const UploadedStorage storage = GetEntry(i).Get();
+        const u64 poolBegin = reinterpret_cast<u64>(storage.pStorage);
+        const u64 begin = std::max(address, poolBegin);
+        const u64 end = std::min(address + size, poolBegin + storage.size);
+        if (storage.size != 0 && begin < end) hsd::memory_upload(storage.gpuAddress + (begin - poolBegin), end - begin);
+    }
 }
 
 }  // namespace
@@ -184,6 +196,22 @@ void ReleaseStorage(u64 gpuAddress) {
     }
 }
 
+bool IsFileReadInto(const u8* pMemory, u64 size) {
+    const u64 begin = reinterpret_cast<u64>(pMemory);
+    const std::lock_guard lock(s_Mutex);
+    return std::any_of(std::begin(s_Reads), std::end(s_Reads), [&](const FileRead& read) {
+        const u64 readBegin = read.address.load(std::memory_order_relaxed);
+        const u64 readSize = read.size.load(std::memory_order_relaxed);
+        return readSize != 0 && readBegin < begin + size && begin < readBegin + readSize;
+    });
+}
+
+void EndStorageWrite(const u8* pMemory, u64 size) {
+    const std::lock_guard lock(s_Mutex);
+    UpdateProtection(PagesOf(reinterpret_cast<uintptr_t>(pMemory), size));
+    Upload(reinterpret_cast<u64>(pMemory), size);
+}
+
 // (kept whether or not a pool is there: one may be made over the range before the read ends. A write of the CPU's to the same
 // pages meanwhile is not seen: the game does not write a buffer that it reads a file into)
 void BeginFileRead(u64 address, u64 size) {
@@ -209,15 +237,7 @@ void EndFileRead(u64 address, u64 size) {
     if (pRead == std::end(s_Reads)) host::Fatal("the end of a file read into %#llx+%#llx that did not begin", static_cast<unsigned long long>(address), static_cast<unsigned long long>(size));
     pRead->size.store(0, std::memory_order_release);
     UpdateProtection(PagesOf(address, size));
-
-    const u32 count = s_Count.load(std::memory_order_relaxed);
-    for (u32 i = 0; i < count; ++i) {
-        const UploadedStorage storage = GetEntry(i).Get();
-        const u64 poolBegin = reinterpret_cast<u64>(storage.pStorage);
-        const u64 begin = std::max(address, poolBegin);
-        const u64 end = std::min(address + size, poolBegin + storage.size);
-        if (storage.size != 0 && begin < end) hsd::memory_upload(storage.gpuAddress + (begin - poolBegin), end - begin);
-    }
+    Upload(address, size);
 }
 
 }  // namespace vk

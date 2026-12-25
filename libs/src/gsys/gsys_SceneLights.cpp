@@ -20,10 +20,8 @@
 #include "gsys/gsys_VolumeFogDraw.h"
 #include "gsys/gsys_SkyTables.h"
 #include "gsys/gsys_WetMask.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/util/util_BitUtil.h"
 #include "settings/ModelSceneEnvParam.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
@@ -78,16 +76,6 @@ void* GetDirectionTexture(const LightDirectionReceiver& receiver, u32 viewSlot) 
     constexpr usize kTexture = 0xe50;
     static_assert(kTexture < sizeof(LightDirectionRecord));
     return reinterpret_cast<u8*>(&receiver.pRecords[viewSlot < receiver.recordCount ? viewSlot : 0]) + kTexture;
-}
-
-void FlushBlock(const agl::UniformBlock& block) {
-    constexpr u64 kCacheLine = 0x40;
-    agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
-    const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
-    const u64 first = nn::util::AlignDown(offset, kCacheLine);
-    const u64 end = nn::util::AlignUp(offset + block.GetSize(), kCacheLine);
-    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
 }
 
 }  // namespace
@@ -236,7 +224,6 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     const LocalShadowView& camera = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
     shadows.Draw(holder, view, *event.pPipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection},
                  !NN_UTIL_HAS_ANY(debugFlags, ColorCopyDebugFlag::DebugFog));
-    FlushBlock(reinterpret_cast<const agl::UniformBlock&>(pLights->elementBlock));
 }
 
 void ColorCopyPass::DrawSecondPhase(const ColorCopyEvent& event) {
@@ -248,7 +235,6 @@ void ColorCopyPass::DrawSecondPhase(const ColorCopyEvent& event) {
         RenderPassConfig& config = *pipeline.pPassConfig;
         const SecondLocalShadowView& camera = pSecondLocalShadowViews[viewSlot < secondLocalShadowViewCount ? viewSlot : 0u];
         pSecondLocalShadows->Draw(holder, view, pipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection}, false);
-        FlushBlock(reinterpret_cast<const agl::UniformBlock&>(pSecondLights->elementBlock));
         pFogSource->DrawHalfDepth(holder, viewSlot, view, config);
         pFogSource->DrawReducePrepass(holder, viewSlot, view, config);
         return;

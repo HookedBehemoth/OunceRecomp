@@ -332,7 +332,6 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
                            static_cast<f32>(isRebased ? fluidView.originZ : move.oldOriginZ)};
     block.currentHeight = isRebased ? height : move.oldHeight;
     nn::util::CopyMemory(fluidView.block.GetMemberAddress(0), &block, sizeof(block));
-    fluidView.block.FlushCurrentCopy();
 
     const f32 gridScale = 1.0f / static_cast<f32>(gridSize);
     fluid.gridWords[0] = gridScale * static_cast<f32>(move.oldOriginX);

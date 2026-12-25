@@ -95,7 +95,6 @@ void EnvC10::Update(u32 viewIndex) {
     block.entry = object.pEntries[entryIndex < entryCount ? entryIndex : 0];
     block.unk40 = unk2c;
     nn::util::CopyMemory(object.block.GetMemberAddress(0), &block, sizeof(block));
-    object.block.FlushCurrentCopy();
 }
 
 // ---- Phase 0's end ----------------------------------------------------------------------------------------------------
@@ -108,7 +107,6 @@ void UpdateToneCurve(EnvCa8View& object, u32 viewIndex) {
     const f32 exposure = nn::util::math::exp2(record.unk380);
     record.exposureBlock.FlipCopy();
     nn::util::CopyMemory(record.exposureBlock.GetMemberAddress(0), &exposure, sizeof(exposure));
-    record.exposureBlock.FlushCurrentCopy();
 
     const f32 halfRange = object.bilateralEdgeKernel * static_cast<f32>(object.bilateralSlice) * 0.5f;
     EnvToneCurveBlock block;
@@ -130,7 +128,6 @@ void UpdateToneCurve(EnvCa8View& object, u32 viewIndex) {
     block.adaptationMarginMax = high < 0.0f ? 0.0f : high;
     record.toneCurveBlock.FlipCopy();
     nn::util::CopyMemory(record.toneCurveBlock.GetMemberAddress(0), &block, sizeof(block));
-    record.toneCurveBlock.FlushCurrentCopy();
 }
 
 }  // namespace gsys

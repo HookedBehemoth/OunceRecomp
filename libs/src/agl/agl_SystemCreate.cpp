@@ -668,7 +668,6 @@ void InitializeQueryPool(gsys::QueryPool* pPool, const QueryPoolArg& arg) {
     const GPUMemBlockBase& memory = pool.reportMemory;
     nn::util::FillMemory(static_cast<u8*>(memory.GetMemoryPool()->GetCpuAddress()) + memory.GetMemoryPoolOffset(), 0,
                          memory.GetSize());
-    GetGPUMemAddress(memory, 0).FlushCpuCache(memory.GetSize());
     SetUpRing(pool.capacity, pool.frameCursor, slotCount);
 
     AllocQueries(pool.boxes, arg.pHeap, static_cast<s32>(arg.counts[0]), engine::pBoxQueryVtable);

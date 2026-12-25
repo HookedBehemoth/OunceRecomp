@@ -48,8 +48,6 @@ struct BakeRecordBuffer {
     /// The records' CPU address (null without a mapped pool)
     void* GetRecords() const;
     void Allocate(sead::Heap* pHeap, s32 recordCount);
-    /// Flushes the first bytes when the pool is CPU-cached
-    void Flush(u64 size) const;
 };
 static_assert(NN_OFFSETOF(BakeRecordBuffer, block) == 0x40);
 static_assert(sizeof(BakeRecordBuffer) == 0xd0);

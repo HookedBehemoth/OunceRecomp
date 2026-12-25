@@ -37,7 +37,6 @@ void ViewFrustumCluster::UpdateHeader(bool anyLights) {
 void ViewFrustumCluster::WriteBlock() {
     if ((flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled) return;
     flags &= ~ViewFrustumClusterFlag::kFrameMask;
-    indexBlock.FlushCurrentCopy();
     headerBlock.FlipCopy();
 
     nn::util::Float4 counters[kCounterVectors] = {};
@@ -48,7 +47,6 @@ void ViewFrustumCluster::WriteBlock() {
     *reinterpret_cast<ViewFrustumClusterHeader*>(headerBlock.GetMemberData(kMemberHeader)) = header;
     headerBlock.WriteMemberVectors(kMemberView, reinterpret_cast<const nn::util::Float4*>(&frustum.view), 3);
     headerBlock.WriteMemberVectors(kMemberCounters, counters, (types + kCountersPerVector - 1) / kCountersPerVector);
-    headerBlock.FlushCurrentCopy();
 }
 
 }  // namespace agl
