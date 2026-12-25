@@ -342,6 +342,9 @@ cap slows the game down instead of taking a larger step, because the real-time s
 can match. Every input is keyed by the game frame it is read in (the game's clock), not counting the frames of a map
 load, and the game gets one state a frame: a load that takes longer in the replay does not shift the input.
 
+The title and its menus are part of the first map load for the game, so what is pressed there is recorded but not replayed: the
+replay stays at the title. Start the recorded game in a scene (a mod or `fs.overlay` with the scene's `Sequence/` files).
+
 To replay it headless, run `ounce run oot --replay <name> --headless --seconds <n> --exclusive [--set <switch>=1]`.
 The replay takes the recording's settings and window size. Every 60 frames the recording keeps the player camera's
 yaw and pitch, and the replay compares its own: `grep "hid: replay" work/oot/runs/headless/log.txt` shows the checks
