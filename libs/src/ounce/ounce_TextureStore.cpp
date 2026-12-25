@@ -15,6 +15,7 @@
 #include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/util/util_ContainerOf.h"
 #include "nvn_texels.h"
+#include "ounce/ounce_Texels.h"
 #include "os.h"
 #include "rx_nvn.h"
 #include "settings.h"
@@ -70,6 +71,9 @@ void Report(void*) {
                 static_cast<long long>(s_InPlace), static_cast<long long>(s_Rebinds),
                 IsTextureStoreOn() ? "" : " (debug.noassets: the store is off)");
         if (!IsTextureStoreOn()) continue;
+        const TileCounts tiles = GetTileCounts();
+        hos_log("assets: terrain tiles: %lld loaded, %lld moved (%lld MB, %.1f ms), %lld not handed over", (long long)tiles.loaded,
+                (long long)tiles.moved, Megabytes(static_cast<u64>(tiles.bytes)), tiles.milliseconds, (long long)tiles.refused);
         const TextureEventCounts events = GetTextureEventCounts();
         const HeapCopyCounts copies = GetHeapCopyCounts();
         hos_log("assets: texture events: created %lld, aliases %lld, moved %lld, released to the cache %lld, taken back %lld, "

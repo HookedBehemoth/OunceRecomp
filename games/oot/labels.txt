@@ -558,7 +558,8 @@
 802f1380 ui_menu_screen_update            # (found for the menus' mouse, since removed): every menu screen's update, each frame
 802f2ba0 ui_view_constants                 # libs (replaced): ui_spine
 802f3ae0 ui_layout_draw                    # libs (replaced): ui_spine
-802fa070 tera_resource_data_setup         # hr/port/terrain/height_bounds.h: a resource data object's set-up: +0x4c0 / +0x4c8 / +0x4d0, the type's vfunc +0x30 header copied to +0x4d8 (h +0), +0x4da (h +2), +0x4e0..+0x6c0 # ?: the rest not read
+802f9e20 tera_resource_data_construct     # libs/src/tera/tera_TileUpload.cpp ResourceData::Construct: (memory, descriptor, GPUMemAddress, CPU texels, extra, load flags)
+802fa070 tera_resource_data_setup         # libs/src/tera/tera_TileUpload.cpp ResourceData::Setup: the two samplers over the memory, the CPU's copy and its image (+0x4d8, the resource type's vfunc +0x30)
 802fa780 tera_cpu_image_header            # hr/port/terrain/height_bounds.cpp: (x0, header, data, desc): the 0x1e8 header's level 0 (data +0x4c0 texels, (n + 2b)^2 x stride), byte +0 the layer count; returns the size
 802fa900 tera_height_bounds_header        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x30: tera_cpu_image_header, then the pyramid levels (data +0x4c8 + offsets, format 0x15) with the level count / mask
 802fd650 vfx_render_state_bind            # hr/port/vfx/renderer_state.cpp: the resource's blend, depth / stencil and polygon state objects (+0x80 / +0xa8 / +0xc4)
@@ -1140,13 +1141,13 @@
 80795090 ui_screen_set_focus_caller       # (found for the menus' mouse, since removed): how the screens call the focus setter
 80796e00 ui2d_textures_init               # work/assets/native/asset-loading.md: 921 ui2d textures in GPU-only pools
 80796e40 g3d_shader_archive_setup         # work/assets/formats.md (FSHA): G3d2 ("NintendoWare_G3d2-22_2_8") shader archive set-up: stores g3d_shader_program_setup_cb at +0x28; per shading model (0x100 each) the BNSH's code pool (gfx_shader_binary_pool_init) and bit 0 of every program's (0x40 each, +0x88, count +0xe8) flags +0x34; also from ui2d_textures_init_b
-80797240 texdata_cache_reject_per_frame   # docs/direct/texture-streaming.md, games/oot/patches/texdata.c: evicts while the heap has < TextureCacheRejectionThreshold free (M6f: patched by free VRAM)
+80797240 texdata_cache_reject_per_frame   # docs/direct/texture-streaming.md, libs agl::GetTextureEvictionThreshold: evicts while the heap has < TextureCacheRejectionThreshold free (M6f: patched by free VRAM)
 807974f0 texdata_make_alias               # docs/direct/texture-streaming.md: a no-data load: shares its target's slot, joins its chain
 807978c0 ui2d_textures_init_b             # work/assets/native/asset-path.md: (agl-called ResTextureFile path)
 80797da0 texdata_frame_update             # docs/direct/texture-streaming.md: per frame: rebinds what compaction moved, and its aliases
 807981f0 texdata_rebind_copy              # docs/direct/texture-streaming.md: td + new block: copies into the second CPU mapping, rebinds
 807982f0 texdata_rebind                   # docs/direct/texture-streaming.md: a moved texture under the same descriptor id
-80798690 texdata_copy_texels              # docs/direct/texture-streaming.md, games/oot/patches/assets.c: agl::TextureData::loadImage_, the memcpy of the whole image (hooked)
+80798690 texdata_copy_texels              # docs/direct/texture-streaming.md, libs/src/agl/agl_TextureData.cpp LoadTexels: agl::TextureData::loadImage_, the memcpy of the whole image (hooked)
 807987d0 texdata_init_nvn_texture         # docs/direct/texture-streaming.md: nvnTextureInitialize, view, pool registration
 807988f0 texview_info_default             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": nn::gfx texture view info defaults, channel mapping (R, G, B, A) at +8
 80798920 gfx_texture_initialize           # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::Texture::Initialize): (texture, device, info, pool, offset, size) a zeroed builder: the device, gfx_texture_builder_set_info, the storage, then nvnTextureInitialize of +0x10 (also the in-place paths)
@@ -1571,7 +1572,7 @@
 80bd22b0 texdata_copy_to_buffer           # libs/src/agl/agl_TextureSerializer.cpp utl::CopyTextureToBuffer: (serializer, GPUMemAddress, TextureData) the serializers' read: a buffer on the memory, the texture copied into it in the immediate list, submitted and finished
 80bd2690 gfx_immediate_end                # ends the immediate command buffer (EndRecording, memory used, pool flush) and unlocks it
 80bfedf0 pcc_bbox_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses Boxes.bbox (version 2, count, 44-byte records) into boxes id, min = centre - half-extent, max = centre + half-extent; adds 12 to the x half-extent of box 0x939c55348b5b2455
-80c17040 terrain_tile_load                # docs/direct/terrain-texels.md: its memcpy at +0x544 is an At row (games/oot/patches/assets.c direct_assets_tile)
+80c17040 terrain_tile_load                # libs/src/tera/tera_TileLoad.cpp StreamManager::LoadTile (docs/direct/terrain-texels.md)
 80c176ac terrain_tile_upload # inside the tile load: makes the GPU texture and writes its texels: tera::UploadTexels (tera_TileUpload.cpp)
 80c17c20 pipeline_env_files_create        # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x38e0, &setup, &set, heap) the environment files' object: 0x308-byte files
 80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
@@ -3202,6 +3203,7 @@
 83ab6580 tera_height_sample              # libs/src/tera/tera_Height.cpp: (view, sampler, u, v) one patch corner height: bounds level 0's four texels bilinear (float or u16 / 65535), view +0x20 + (+0x24 - +0x20) * h; called 4x by tera_ground_node_test in mode 3D
 83ab97e0 stream_index_range_draw          # libs/include/agl/agl_PrimitiveDraw.h agl::record::StreamIndexRange::Draw (GUEST_REPLACE): (range, holder, baseInstance) its virtual +0x30 (stream_index_range_draw_part) on all of it (0, count, 1 instance, 0), inlined when the slot is its own; the count back (the tail call's result: summary::result_must)
 83ab9960 stream_index_range_draw_part     # libs/include/agl/agl_PrimitiveDraw.h agl::record::StreamIndexRange::DrawPartOwn (GUEST_REPLACE): (range, holder, firstOffset, count, instances, baseVertexOffset, baseInstance) DrawElementsInstanced / BaseVertex / plain of [+0x10] from +0x24 + firstOffset; the count back
+83ac5cd0 tera_resource_data_moved         # libs/src/tera/tera_TileUpload.cpp OnTextureMoved: (owner, StreamNotice): tera_resource_data_setup over the new memory
 83ac6650 stream_released_destroy          # libs/include/tera/tera_System.h (tera::StreamManager::DestroyReleased): (manager, group, notify) under +0x50 the released textures (+0x30d0) in the group's heaps (all for null) told (notify) and destroyed
 83ac67a0 tera_reset_layout_misses         # libs/src/tera/tera_SceneMaterials.cpp StreamManager::ResetLayoutMisses
 83ac6dd0 stream_find_texture              # (manager, 256 lists, name, crc32)

@@ -552,4 +552,5 @@ IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture man
 /* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
 IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
 IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */
+IMAGE_ALIAS(0x84c22988, tera::s_ResourceDataVirtuals);        /* tera's resource data (tera_resource_data_construct) */
 IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl_texture_heap_create, texdata_replace_start) */

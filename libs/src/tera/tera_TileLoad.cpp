@@ -4,6 +4,7 @@
 #include "agl/agl_TextureFormat.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
+#include "sead/sead_Decompressor.h"
 #include "tera/tera_System.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -17,6 +18,12 @@ constexpr u64 kPointerMask = 7;
 bool Decode(u8* out, const u8* file, u32 fileSize, const Descriptor& desc) {
     if (desc.resource_type != nullptr) return desc.resource_type->DecodeTexels(out, file, fileSize, fileSize, &desc);
     return DecodeTexels(out, file, desc);
+}
+
+u8* GetCpuAddress(const agl::GPUMemAddress& memory) {
+    const agl::detail::MemoryPool* pPool = memory.pBlock != nullptr ? memory.pBlock->GetMemoryPool() : nullptr;
+    if (pPool == nullptr || pPool->GetCpuAddress() == nullptr) return nullptr;
+    return static_cast<u8*>(pPool->GetCpuAddress()) + memory.offset;
 }
 
 /// A descriptor of its own, with a resource type of its own
@@ -46,15 +53,15 @@ bool IsCurrent(const StreamManager& manager, const TerrainTextureKey& key) {
 
 const TileContent* StreamManager::Unpack(const TileFile& file) {
     const u8* content = reinterpret_cast<const u8*>(&file) + file.content_offset;
-    const u64 offset = unpack_block->pool != nullptr ? unpack_address - unpack_block->pool->address : 0;
-    u8* out = unpack_block->cpu_address + offset;
+    u8* out = static_cast<u8*>(unpack_memory.GetMemoryPool()->GetCpuAddress()) + unpack_memory.GetMemoryPoolOffset();
     if ((reinterpret_cast<u64>(unpack_workspace) & kPointerMask) == 0) {
-        DecompressFrames(unpack_workspace, out, unpack_size, content, file.packed_size);
+        sead::InitZstdDCtx(unpack_workspace);
+        sead::DecompressZstdFrames(unpack_workspace, out, unpack_size, content, file.packed_size, nullptr, 0, nullptr);
     }
     return reinterpret_cast<const TileContent*>(out);
 }
 
-bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
+bool StreamManager::LoadTile(StreamLoad& load, const char* const& /*path*/, const u8* fileData) {
     const TerrainTextureKey& key = *load.key;
     DescriptorCopy desc;
     nn::os::LockMutex(&mutex);
@@ -121,7 +128,8 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
                                   static_cast<u32>(desc.format - kFirstAstcFormat) < kAstcFormatCount;
         if (content->gpu_texels.size != 0 && (desc.load_flags & Descriptor::Flag_GpuTexels) != 0 && !isEditedAstc) {
             if (content->layout_version[0] == layout_version[0] && content->layout_version[1] == layout_version[1]) {
-                std::memcpy(load.gpu_memory->GetCpuAddress(), content->gpu_texels.Get(), content->gpu_texels.size);
+                // (the tile's own memory keeps them: each texture made over it takes them from there, ResourceData)
+                std::memcpy(GetCpuAddress(*load.gpu_memory), content->gpu_texels.Get(), content->gpu_texels.size);
                 data.load_flags = data.load_flags | ResourceLoadFlag::GpuTexels;
                 needsUpload = false;
             } else {

@@ -113,40 +113,6 @@ inline void SetBits(E& value, E bits) { nn::os::AtomicRef<E>(value).fetch_or(bit
 template <typename E>
 inline void ClearBits(E& value, E bits) { nn::os::AtomicRef<E>(value).fetch_and(~bits); }
 
-// A part of a memory block
-struct StreamMemoryPool {
-    u8 unk_00[0x18];
-    u64 address;   // +0x18
-};
-
-struct StreamMemoryBlock {
-    u8 unk_000[0x100];
-    u8* cpu_address;                // +0x100
-    u8 unk_108[0x4];
-    u32 unk_10c;
-    const StreamMemoryPool* pool;   // +0x110
-};
-static_assert(NN_OFFSETOF(StreamMemoryBlock, pool) == 0x110);
-
-// Where a texture's GPU memory is
-struct StreamGpuMemory {
-    struct Block {
-        u8 unk_00[0x8];
-        u64 address;                       // +0x08
-        const StreamMemoryBlock* memory;   // +0x10
-    };
-    u64 offset;           // +0x00
-    u32 unk_08;
-    u32 unk_0c;
-    const StreamMemoryBlock* memory;   // +0x10
-    const Block* block;   // +0x18
-
-    u8* GetCpuAddress() const {
-        if (block == nullptr || block->memory == nullptr || block->memory->cpu_address == nullptr) return nullptr;
-        return block->memory->cpu_address + offset;
-    }
-};
-
 // The memory of a texture of the stream manager
 struct StreamHeap;
 
@@ -190,7 +156,7 @@ struct StreamNotice {
     u64 data_size;            // +0x20
     void* cpu_memory;         // +0x28
     s64 cpu_size;             // +0x30
-    const StreamGpuMemory* gpu_memory;   // +0x38
+    const agl::GPUMemAddress* gpu_memory;   // +0x38
     s64 gpu_size;             // +0x40
 };
 static_assert(NN_OFFSETOF(StreamNotice, gpu_size) == 0x40);
@@ -271,17 +237,17 @@ struct StreamTexture {
     u8 unk_068[0x88 - 0x68];
     sead::ListNode locked_node;   // +0x088: in the manager's locked textures
     const char* file;          // +0x098
-    const StreamGpuMemory* gpu_memory;   // +0x0a0: where its GPU memory is, null when it has none any more
+    const agl::GPUMemAddress* gpu_memory;   // +0x0a0: where its GPU memory is, null when it has none any more
     StreamListener* listeners[5];   // +0x0a8: the request's
     StreamOwner* owner;        // +0x0d0
     TerrainTextureKey key;     // +0x0d8: (the owner's; terrain textures')
-    StreamGpuMemory gpu_place;   // +0x118
+    agl::GPUMemAddress gpu_place;   // +0x118
 
     bool IsLocked() const { return locked_node.isLinked(); }
     // Which of two textures goes first
     bool IsBefore(const StreamTexture& other) const;
     StreamNotice MakeNotice(StreamNoticeFlag flags) const;
-    StreamGpuMemory FindGpuMemory() const;
+    agl::GPUMemAddress FindGpuMemory() const;
     // (null without an alignment)
     u8* GetData() const;
     void ClearMemory();
@@ -359,11 +325,6 @@ struct StreamHeaps {
     StreamHeap* cpu;      // +0x2a8
     StreamHeap* gpu;      // +0x2b0
     u8 unk_2b8[0x2d0 - 0x2b8];
-
-    // The block as the textures' GPU memory names it (the game reads the block's memory and pool through this view)
-    const StreamGpuMemory::Block& GetGpuBlock() const {
-        return *reinterpret_cast<const StreamGpuMemory::Block*>(&memory.block);
-    }
 };
 static_assert(NN_OFFSETOF(StreamHeaps, whole) == 0x298);
 static_assert(sizeof(StreamHeaps) == 0x2d0);
@@ -501,7 +462,7 @@ struct StreamLoad {
     u64 data_size;                        // +0x20
     u8* cpu_memory;                       // +0x28
     s64 cpu_memory_size;                  // +0x30
-    const StreamGpuMemory* gpu_memory;    // +0x38
+    const agl::GPUMemAddress* gpu_memory;    // +0x38
     s64 gpu_memory_size;                  // +0x40
     u32 cpu_align;                        // +0x48
     u32 cpu_size;                         // +0x4c: 0: the first call
@@ -524,10 +485,10 @@ struct TileFile {
 };
 static_assert(NN_OFFSETOF(TileFile, packed_size) == 0x10);
 
-// Makes the texture and copies the texels to the GPU (the end of f_80c17040)
+// Makes the texture and copies the texels to the GPU (the end of terrain_tile_load)
 void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texels);
-// The engine's (not ported): zstd (f_8010b380)
-u64 DecompressFrames(void* workspace, void* out, u64 outSize, const void* in, u64 inSize);
+/// A resource's stream texture was moved: its data over the new memory (tera_resource_data_moved; the owner is not read)
+GUEST_REPLACE(tera_resource_data_moved) void OnTextureMoved(void* owner, const StreamNotice& notice);
 
 // Decodes a texture's texels; false for a format without a decoder
 bool DecodeTexels(u8* out, const u8* file, const Descriptor& desc);
@@ -647,10 +608,7 @@ struct StreamManager {
     u32 clock;                               // +0x79c0
     u32 job_clock;                           // +0x79c4: the clock at the last made job
     nn::os::MutexType unpack_mutex;          // +0x79c8
-    u8 unk_79e8[0x8];
-    u64 unpack_address;                      // +0x79f0: where files are unpacked
-    const StreamMemoryBlock* unpack_block;   // +0x79f8
-    u8 unk_7a00[0x28];
+    agl::GPUMemBlockBase unpack_memory;      // +0x79e8: where files are unpacked
     u32 unpack_size;                         // +0x7a28
     u8 unk_7a2c[0x4];
     u8 layout_version[2];                    // +0x7a30: the files' GPU texels must have the same
@@ -719,8 +677,8 @@ struct StreamManager {
     // Takes a texture out of use: it is in the released ones then
     void RetireTexture(StreamTexture* texture, StreamNoticeFlag noticeFlags);
 
-    // Loads a terrain texture from its file; false when its node is gone or the file is bad
-    bool LoadTile(StreamLoad& load, const u8* file);
+    // Loads a terrain texture from its file (of the path, which is not read); false when its node is gone or the file is bad
+    GUEST_REPLACE(terrain_tile_load) bool LoadTile(StreamLoad& load, const char* const& path, const u8* file);
 
     // A group of heaps taken away (stream_heaps_remove): after the drop lock (polled), the timing of the group closed, a
     // compaction of its heaps finished, its textures dropped and destroyed, the group unlinked, its heaps and memory

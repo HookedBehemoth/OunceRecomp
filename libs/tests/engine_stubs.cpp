@@ -6,6 +6,7 @@
 #include <ctime>
 
 #include "agl/agl_TextureData.h"
+#include "ounce/ounce_Texels.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
@@ -63,6 +64,9 @@ extern "C" int64_t os_now_ns(void) {
 
 /// the settings (runtime/settings.c in the game): the tests run with none given, each its default of 0 (debug.rand off)
 extern "C" int64_t setting_int(int) { return 0; }
+/// the host's log (ounce_Log.cpp in the game): the tests have none
+extern "C" void hos_log(const char*, ...) {}
+extern "C" int hos_log_switch(int) { return 0; }
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
 
@@ -103,6 +107,12 @@ __attribute__((weak)) void CopyMovedBytes(u64 to, u64 from, u64 size) {
 }
 
 }  // namespace agl
+
+namespace ounce {
+__attribute__((weak)) bool HandOverStorageTexels(const agl::TextureData&, const void*, u64) { return true; }
+__attribute__((weak)) void HandOverWrittenStorage(const agl::TextureData&) {}
+__attribute__((weak)) void HandOverTile(const agl::TextureData&, TileEvent) {}
+}  // namespace ounce
 
 namespace sead {
 RuntimeTypeInfo s_MethodTreeMgrType;

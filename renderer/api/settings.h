@@ -226,7 +226,6 @@ extern "C" {
     S(DBG_ASSETCHECK, "debug.assetcheck", DEV, "", "prepared textures compared with the game's")                              \
     B(DBG_ASSETDUMP, "debug.assetdump", DEV, 0, "prepared textures dumped")                                                   \
     B(DBG_NOASSETS, "debug.noassets", DEV, 0, "the texture store not used")                                                   \
-    B(DBG_TILELOG, "debug.tilelog", DEV, 0, "OoT: terrain tiles logged")                                                      \
     B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
     S(DBG_MEMWATCH, "debug.memwatch", DEV, "", "guest addresses whose writes are reported")                                   \
     S(DBG_MEMFIND, "debug.memfind", DEV, "", "<values>[@<present>]: where in guest memory those values are")                  \

@@ -6,13 +6,6 @@
 
 /* determinism.c: MurmurHash3_x86_32 (also GameData's member hashes, seed 0) */
 uint32_t murmur3_32(const char *key, size_t len, uint32_t seed);
-#include "nvn_texels.h"
-/* nvn_native.c nvnTextureInitialize, after the back end made its image: terrain tiles given for its storage before it */
-extern volatile long assets_tiles_pending;
-extern volatile long assets_tilelog;   /* (debug.tilelog, a diagnosis) */
-void assets_texture_init(const void *nvn_texture);   /* (an nvn_tex) */
-void assets_pool_finalized(uint64_t gpu, uint64_t size);
-void assets_tiles_log(void);
 /* patch_log.c: the game patches' counters, every 600 presents (nvn_native.c's present, direct mode) */
 void patches_frame(void);
 

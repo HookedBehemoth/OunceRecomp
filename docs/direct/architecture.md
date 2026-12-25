@@ -152,8 +152,8 @@ example) sets its slot aside, and the thread gets one slot more (`renderer/vk_cm
 ## Engine code above NVN
 
 The frame above NVN is libs' code, run by `hrhost/` ([the frame spine](../graphics/seam/frame-spine.md)). Texture
-loading is libs' too, and leaves the texels out of the game's texture heap ([texture streaming](texture-streaming.md)); only
-the terrain's tiles are a hook on the game (`games/oot/patches/assets.c`).
+loading is libs' too, and leaves the texels out of the game's texture heap ([texture streaming](texture-streaming.md)).
+The terrain's tiles keep theirs in their own memory ([terrain tiles](terrain-texels.md)).
 
 The game patches the back end relies on are declared in `games/oot/patches`. To list every patch and the site it
 applies to, run `ounce/target/release/ounce-lift scan --game games/oot`.

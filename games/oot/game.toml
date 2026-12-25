@@ -20,7 +20,7 @@ spine = true
 # the game's patch files (C, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order
 patches = [
-    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/frame_spine_blocks.c", "patches/assets.c", "patches/diag_env.c", "patches/diag_trace.c",
+    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/frame_spine_blocks.c", "patches/diag_env.c", "patches/diag_trace.c",
     "patches/cull_lists.c",
  "patches/ndsr.c", "patches/patch_log.c",
     "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",

@@ -9,6 +9,7 @@
 #include "renderer.h"
 #include "rx_nvn.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -114,6 +115,30 @@ bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels,
                 texture.shape.height, texture.shape.nvnFormat, pNvnTexture != nullptr ? "a layout not made into rows" : "it is not registered");
     }
     return false;
+}
+
+namespace {
+bl_stats s_LoadedTiles, s_MovedTiles;
+std::atomic<s64> s_RefusedTiles;
+}  // namespace
+
+TileCounts GetTileCounts() {
+    return {s_LoadedTiles.uploads, s_MovedTiles.uploads, s_LoadedTiles.bytes + s_MovedTiles.bytes, s_RefusedTiles,
+            static_cast<f64>(s_LoadedTiles.ns + s_MovedTiles.ns) / 1e6};
+}
+
+void HandOverTile(const agl::TextureData& tile, TileEvent event) {
+    if (!IsTextureStoreOn()) return;
+    const bool isLoaded = event == TileEvent::Loaded;
+    const nvn_tex* pNvnTexture = GetRegistered(tile);
+    const auto* pTexels = tile.GetCpuAddress();
+    if (pNvnTexture != nullptr && pTexels != nullptr &&
+        nvn_texels_storage(isLoaded ? GPU_TEXELS_TERRAIN : GPU_TEXELS_TERRAIN_KEPT, pNvnTexture, pTexels, tile.shape.size,
+                           isLoaded ? &s_LoadedTiles : &s_MovedTiles)) {
+        return;
+    }
+    ++s_RefusedTiles;
+    nvn_texels_not_handed("a terrain tile", reinterpret_cast<uintptr_t>(pTexels), tile.shape.size, pNvnTexture);
 }
 
 void HandOverWrittenStorage(const agl::TextureData& texture) {

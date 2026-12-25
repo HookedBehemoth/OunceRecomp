@@ -40,7 +40,6 @@ void patches_frame(void) {
     diag_walk_frame();
     static long long presents;
     if (++presents % 600) return;
-    assets_tiles_log();
     glyphs_log();
     static int on = -1;
     if (on < 0) on = hos_log_switch(SET_DBG_LOGPATCH);

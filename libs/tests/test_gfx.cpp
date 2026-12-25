@@ -13,8 +13,17 @@
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "agl/agl_TextureRegistry.h"
+#include "engine/engine_Calls.h"
+#include "nn/util/util_Hash.h"
+#include "tera/tera_Node.h"
 #include "gpu_recorder.h"
 #include "test_harness.h"
+
+namespace engine {
+extern const u32 pNvnFormats[];
+const u32 pNvnFormats[0x100] = {};
+}  // namespace engine
 
 namespace {
 
@@ -324,6 +333,38 @@ void TestResTextureFileRelocation() {
     NN_TEST_CHECK(get64(0x58) == otherBase + 0x8);
 }
 
+/// A resource's data without a GPU memory: the bytes the game's tera_resource_data_construct writes under `re emu` (its
+/// pointers into itself and the table apart)
+void TestResourceData() {
+    constexpr u32 kGameHash = 0x6ddfdb22;
+    tera::Descriptor desc{};
+    desc.id = 1;
+    desc.slot = 2;
+    desc.texels = 256;
+    desc.border = 2;
+    desc.format = 0x0b;
+    desc.flags = 0x100;
+    desc.load_flags = tera::Descriptor::Flag_GpuTexels;
+    desc.cpu_size = 0x20880;
+    MockResourceBackend backend;
+    nn::gfx::SetResourceBackend(&backend);
+    alignas(agl::GraphicsDevice) static u8 s_Device[sizeof(agl::GraphicsDevice)];
+    agl::s_pGraphicsDevice = reinterpret_cast<agl::GraphicsDevice*>(s_Device);
+    alignas(16) u8 memory[sizeof(tera::ResourceData)];
+    std::memset(memory, 0xcc, sizeof(memory));
+    tera::ResourceData* pData =
+        tera::ResourceData::Construct(memory, desc, {}, reinterpret_cast<const u8*>(0x1111000), reinterpret_cast<u8*>(0x2222000),
+                                      tera::ResourceLoadFlag::GpuTexels);
+    NN_TEST_CHECK(reinterpret_cast<u8*>(pData) == memory);
+    NN_TEST_CHECK(reinterpret_cast<const u8*>(pData->texture.pName) == memory + 0xa8);
+    NN_TEST_CHECK(pData->texture.pTexture == &pData->gfx_texture && pData->texture.pView == &pData->gfx_view);
+    NN_TEST_CHECK(pData->gfx_view.GetUserPtr() == &pData->texture);
+    for (const u32 pointer : {0x0u, 0x68u, 0x88u, 0x90u, 0x2c8u}) std::memset(memory + pointer, 0, 8);
+    agl::s_pGraphicsDevice = nullptr;
+    nn::gfx::SetResourceBackend(nullptr);
+    NN_TEST_CHECK(nn::util::CalculateCrc32(static_cast<const void*>(memory), sizeof(memory)) == kGameHash);
+}
+
 }  // namespace
 
 int main() {
@@ -331,6 +372,7 @@ int main() {
     TestCommandBuffer();
     TestCommandListRef();
     TestResourceBackendAndQueue();
+    TestResourceData();
     TestResTextureFileRelocation();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

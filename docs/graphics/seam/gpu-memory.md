@@ -163,7 +163,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `texdata_init_jpg` 0x809ea090 | jpg decoded into a texture | write | once each | game | port | 549 |
 | `agl_primitive_texture` 0x809e9300 | agl's primitive textures | write | once | game | port; libs has `PrimitiveTexture` (not proven whole) | 657 |
 | `terrain_tera_polish` 0x80d7e090 | terrain polish: writes tiles back | write | tool (guess) | game | leave or port | 421 |
-| `terrain_tile_load` 0x80c17040 | terrain tile's texels | write | per tile | libs, not connected | tera_TileUpload.h; assets.c patches the copy. Hook it | 758 |
+| `terrain_tile_load` 0x80c17040 | terrain tile's texels | write | per tile | libs | none | 758 |
 | `terrain_write_texels` 0x83a6d8f0 | terrain texels by NVN or buffer copy | write | per tile | game | declared "not ported" in tera_TileUpload.h | 234 |
 | `texdata_cpu_copy_region` 0x8353d560 | region of a texture read and written (bake atlas; f_83b10e30, f_83b11030, f_83b11290) | read, write | per bake load | game | port | 245 |
 | `sky_lut_copy` 0x80846070 | sky tables' texels from the file | write | per scene load | libs | `gsys::CopySkyTables` hands the three parts to the host's images (`ounce::HandOverStorageTexels`) | 159 |

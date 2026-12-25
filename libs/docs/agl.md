@@ -97,8 +97,7 @@ What the game still owns of them, and where libs stands.
   compaction, replacements, aliases: `agl_TextureData.cpp`, `agl_HeapCompaction.cpp`), the textures made from memory
   (`agl_TextureDataInitializer.cpp`) and the texture files used in place (`nn::gfx::ResTextureFile`,
   `agl_TextureFileResource.cpp`). Their images come from the host's store (ounce_TextureStore.cpp;
-  [texture streaming](../../docs/direct/texture-streaming.md)). The terrain's tiles are still the game's load
-  (`assets.c`). Test: Market, fast travel, the texture budget.
+  [texture streaming](../../docs/direct/texture-streaming.md)). The terrain's tiles are tera's. Test: Market, fast travel, the texture budget.
 
 ## Still engine code
 

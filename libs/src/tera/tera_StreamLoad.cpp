@@ -11,17 +11,13 @@ constexpr u32 ToStatus(StreamLoadResult result) { return static_cast<u32>(result
 // (1 and 3)
 bool IsGood(u32 status) { return (status & 0xfdu) == 1; }
 
-void Place(StreamGpuMemory* out, const StreamTexture& texture) {
-    *out = {};
-    if (texture.gpu.memory == nullptr) return;
-    const StreamHeaps& heaps = *texture.gpu_heaps;
+/// Where the texture's GPU memory is
+agl::GPUMemAddress GetGpuPlace(const StreamTexture& texture) {
+    if (texture.gpu.memory == nullptr) return {};
+    const agl::ResourceHeapMemory& memory = texture.gpu_heaps->memory;
     // (the difference's low 32 bits)
-    out->offset = static_cast<s64>(static_cast<s32>(reinterpret_cast<u64>(texture.gpu.memory) - heaps.memory.start));
-    out->block = &heaps.GetGpuBlock();
-    out->memory = heaps.GetGpuBlock().memory;
-    if (out->memory == nullptr) return;
-    if (out->memory->pool != nullptr) out->offset += heaps.GetGpuBlock().address - out->memory->pool->address;
-    out->unk_08 = out->memory->unk_10c;
+    const s64 offset = static_cast<s32>(reinterpret_cast<u64>(texture.gpu.memory) - memory.start);
+    return agl::GetGPUMemAddress(memory.block, static_cast<u64>(offset));
 }
 
 bool ReadFile(StreamManager& streams, StreamFile* out, const StreamJobInfo& info, const char* path, u32* status) {
@@ -157,8 +153,7 @@ u32 StreamManager::FillTexture(StreamJobInfo& info, StreamAllocation* allocation
         return ToStatus(*path != '\0' ? StreamLoadResult::Blank : StreamLoadResult::Loaded);
     }
 
-    StreamGpuMemory place;
-    Place(&place, *texture);
+    const agl::GPUMemAddress place = GetGpuPlace(*texture);
     load.cpu_memory = static_cast<u8*>(texture->cpu.memory);
     load.cpu_memory_size = texture->cpu.size;
     load.gpu_memory = &place;
@@ -200,7 +195,7 @@ void StreamManager::AddPresent(StreamJobInfo& info, StreamTexture* texture, bool
 
     nn::os::LockMutex(&mutex);
     if (isNew) {
-        Place(&texture->gpu_place, *texture);
+        texture->gpu_place = GetGpuPlace(*texture);
         texture->gpu_memory = &texture->gpu_place;
     }
     present_textures[texture->name_hash & 0xffu].pushBack(texture);

@@ -1,11 +1,11 @@
 # Texture streaming
 
 This page explains how the game loads, caches, moves and frees its asset textures, and how the host and the back end
-follow those events without keeping a CPU copy of any texel. Read it before you change `games/oot/patches/assets.c`,
-`games/oot/patches/texdata.c`, `games/oot/patches/tex_dedup.c` or the back end's image lifetime (`renderer/vk_image.cpp`).
+follow those events without keeping a CPU copy of any texel. Read it before you change `libs/src/ounce/ounce_Texture*.cpp`,
+`libs/src/agl/agl_TextureData.cpp` or the back end's image lifetime (`renderer/vk_image.cpp`).
 
 The game's texture code is agl's `TextureDataMgr`. Its functions carry the prefixes `texdata_`, `texheap_`, `texres_`
-and `gfx_texture_` in `games/oot/labels.txt`. It is still the game's code; libs has its types
+and `gfx_texture_` in `games/oot/labels.txt`. It is libs' code; libs has its types
 (`libs/include/agl/agl_TextureData.h`).
 
 ## How the game streams textures

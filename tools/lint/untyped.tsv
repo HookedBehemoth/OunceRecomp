@@ -188,7 +188,7 @@ libs/include/ounce/ounce_TextureStore.h	1	1	0
 libs/include/ounce/ounce_TransientPool.h	0	2	0
 libs/include/ounce/ounce_Upscale.h	0	2	0
 libs/include/sead/sead_Camera.h	0	1	0
-libs/include/sead/sead_Decompressor.h	5	7	15
+libs/include/sead/sead_Decompressor.h	5	8	15
 libs/include/sead/sead_FileDevice.h	0	1	0
 libs/include/sead/sead_Framework.h	0	3	0
 libs/include/sead/sead_FreeList.h	0	2	0
@@ -200,13 +200,12 @@ libs/include/tera/tera_DrawTargets.h	3	0	0
 libs/include/tera/tera_GridMesh.h	8	0	0
 libs/include/tera/tera_GroundDraw.h	40	0	1
 libs/include/tera/tera_Height.h	38	0	0
-libs/include/tera/tera_Node.h	83	10	13
+libs/include/tera/tera_Node.h	73	11	13
 libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
 libs/include/tera/tera_SceneList.h	7	0	0
 libs/include/tera/tera_SceneSetup.h	8	0	0
-libs/include/tera/tera_System.h	85	9	2
-libs/include/tera/tera_TileUpload.h	15	0	2
+libs/include/tera/tera_System.h	76	7	2
 libs/include/ui2d/ui2d_Capture.h	0	0	4
 libs/include/ui2d/ui2d_Constants.h	1	2	4
 libs/include/ui2d/ui2d_Effects.h	0	0	5
@@ -473,7 +472,7 @@ libs/src/ounce/ounce_TransientPool.cpp	0	2	0
 libs/src/ounce/ounce_Upscale.cpp	3	2	0
 libs/src/sead/sead_Heap.cpp	1	0	0
 libs/src/sead/sead_SzsDecompressor.cpp	3	0	2
-libs/src/sead/sead_ZstdDecompressor.cpp	5	0	1
+libs/src/sead/sead_ZstdDecompressor.cpp	5	1	1
 libs/src/tera/tera_DescriptorCopy.cpp	6	0	0
 libs/src/tera/tera_GraphicsFrame.cpp	6	0	0
 libs/src/tera/tera_GridMesh.cpp	1	0	0
@@ -494,9 +493,9 @@ libs/src/tera/tera_SceneUnload.cpp	1	0	0
 libs/src/tera/tera_Stream.cpp	1	0	0
 libs/src/tera/tera_StreamAlloc.cpp	12	0	0
 libs/src/tera/tera_StreamJobs.cpp	4	0	0
-libs/src/tera/tera_StreamLoad.cpp	6	0	0
+libs/src/tera/tera_StreamLoad.cpp	4	0	0
 libs/src/tera/tera_StreamQueue.cpp	4	0	0
-libs/src/tera/tera_TileUpload.cpp	3	0	0
+libs/src/tera/tera_TileUpload.cpp	0	2	0
 libs/src/tera/tera_View.cpp	30	0	0
 libs/src/ui2d/ui2d_Constants.cpp	1	4	0
 libs/src/ui2d/ui2d_Effects.cpp	0	0	1
