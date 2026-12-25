@@ -26,7 +26,7 @@ int hr_host_spine_ui_glyphs_end_plots(void *texture);
 int32_t hr_host_spine_vfx_system_entry_resource(void *system, const void *data, int32_t id, const char *name, uint64_t name_len,
                                                   uint64_t user_data);
 uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
-void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
+void hr_host_spine_frame(int64_t present);   /* (each present: guest_CallCounts.cpp) */
 /* (the drawing helpers: spine_draw.cpp) */
 /* (the resource system: game_resource.cpp) */
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */

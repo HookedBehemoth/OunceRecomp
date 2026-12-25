@@ -534,7 +534,7 @@ fn guest_calls_declared() {
 }
 
 /// No host function keeps a guest function's host pointer (f_<addr>) in a static, and a64_fn_of is called
-/// only by the boot and the thread start: so an indirect call elsewhere is of host code (or of a replaced function's
+/// only by the boot: so an indirect call elsewhere is of host code (or of a replaced function's
 /// orig, the body its record counts), and guest_calls_declared sees every way into guest code.
 #[test]
 fn guest_pointers_not_kept() {
@@ -546,7 +546,7 @@ fn guest_pointers_not_kept() {
             Key::Local(file, n) => format!("{file} {n}"),
         };
         let looks = f.calls.iter().any(|(c, _)| c == "a64_fn_of");
-        assert!(!looks || f.file == "hos_main.ll" || f.file == "hos_thread.ll", "{name} resolves a guest code address");
+        assert!(!looks || f.file == "hos_main.ll", "{name} resolves a guest code address");
         let kept: Vec<&str> = f.lines.iter().filter(|l| stored.is_match(l)).map(|l| l.trim()).collect();
         assert!(kept.is_empty(), "{name} keeps a guest function in a static: {:?}", &kept[..1]);
     }
@@ -569,35 +569,6 @@ fn hle() {
         assert!(beyond.is_empty(), "{name} reads its caller's {beyond:?}");
     }
     assert!(n > 300, "{n} HLE'd functions");
-}
-
-/// An SVC (runtime/patch.h) reads no register beyond its declared inputs: the lift passes poison there (a result it
-/// leaves unwritten is the input it was, so such a register is an input too).
-#[test]
-fn svc_inputs() {
-    let h = host();
-    let src = read("runtime/hos_svc.c");
-    let decls: Vec<(String, String, usize)> = re(r"(?m)^SVC\((0x[0-9A-F]{2}), (\w+), (\d+), (\d+)\)")
-        .captures_iter(&src)
-        .map(|c| (c[1].to_string(), c[2].to_string(), c[3].parse().unwrap()))
-        .collect();
-    assert!(decls.len() > 25, "{} SVCs", decls.len());
-    let mut bad = vec![];
-    for (num, name, ins) in decls {
-        let (params, lines) = h.bodies.get(&format!("hos_svc_{num}")).unwrap_or_else(|| panic!("no hos_svc_{num}"));
-        assert_eq!(params.len(), 10, "{name}");
-        let used: Vec<usize> = (0..8)
-            .filter(|&k| {
-                let p = re(&format!(r"{}\b", regex::escape(params[k].as_deref().expect("a parameter without a name"))));
-                lines.iter().any(|l| p.is_match(l))
-            })
-            .collect();
-        let beyond: Vec<usize> = used.into_iter().filter(|&k| k >= ins).collect();
-        if !beyond.is_empty() {
-            bad.push(format!("SVC {num} {name} reads x{beyond:?} beyond its {ins} inputs"));
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// No host behaviour is keyed on a guest return address (the caller's patch is an At row at its call site): no

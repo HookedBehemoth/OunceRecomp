@@ -21,6 +21,7 @@ extern "C" {   /* (a64_rt.c is C) */
 }
 #endif
 #include "os.h"
+#include "guest/hos_guest.h"   /* (the guest's memory, threads and time) */
 #include "ounce/ounce_Settings.h"   /* (the settings: libs/include/ounce/ounce_Settings.h) */
 #include <stdarg.h>
 
@@ -58,12 +59,10 @@ static inline uint64_t hos_img_addr(uint64_t orig) {
 #define IMG64(orig) (*(uint64_t *)IMG_PTR(orig))
 #define IMG32(orig) (*(uint32_t *)IMG_PTR(orig))
 
-void hos_commit(uint64_t addr, uint64_t size);         /* (hos_process.c) commit pages in an OS mapping */
 /* Null/wraparound guard only — no software guest-window range validation; bad pointers fault via the OS MMU. */
 static inline void *hos_guest_range(uint64_t a, uint64_t n) {
     return a >= 0x10000ULL && n <= UINT64_MAX - a ? GP(a) : (void *)0;
 }
-#define HOS_TICK_HZ 31250000ULL   /* (mkw-recomp: the Switch 2 counter; the SDK checks it at init) */
 
 /* ---- logging: trace logs every HLE call that uses HOS_TRACE_CALL */
 extern int hos_trace;
@@ -110,65 +109,12 @@ void hos_fatal(Ctx *c, const char *fmt, ...);
 /* (the same without a context: the guest address it reports, an SVC's or a caller's) */
 void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
 /* (libs/src/ounce/ounce_HostStart.cpp) main's first call: host's log, crash report and errors get what they ask of the
-   runtime: hos_process.c's part of a crash report, hos_hostcall.c's counts */
+   runtime: the guest's part of a crash report, the counts of NVN's procs */
 void hos_host_start(void);
-void hos_crash_explain(uintptr_t pc);
-void hos_crash_thread(void);
-void hos_hostcall_stats(void);
-void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present) */
+void hos_stats_start(void);   /* (stats_after: a thread that logs what the game is doing at that time) */
+void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */
 
-/* ---- guest memory (hos_mem.c) */
-uint64_t hos_sys_alloc(uint64_t size, uint64_t align);     /* zeroed, from the system region, never freed */
-uint64_t hos_region_alloc(uint64_t size, uint64_t align);  /* independent OS mapping */
-void hos_region_free(uint64_t addr);
-void hos_mem_init(uint64_t image_end);
-int hos_mem_commit(uint64_t addr, uint64_t size);
-void hos_mem_discard(uint64_t addr, uint64_t size);
-int hos_heap_resize(uint64_t size);
-int hos_mapped_range(const void *p, size_t n);             /* for crash peek and speculative BNTX header probing only */
-uint64_t hos_mem_resident(void);
-void hos_pages_mapped(uint64_t addr, uint64_t size, int set);   /* AllocateMemoryPages / MapPhysicalMemory's count */
-uint64_t hos_mem_used_told(int svc);                       /* the used memory the game is told (mem.real_used) */
-int hos_mem_query(uint64_t addr, uint64_t *base, uint64_t *size, uint32_t *state, uint32_t *perm);
-int hos_mem_ranges(uint64_t (*out)[3], int cap);   /* {base, size, kind} of the guest memory (hos_mem.c) */
 int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap);   /* {cpu, size} of the pools mapped from Vulkan (nvn_native.c) */
-extern uint64_t hos_heap_base, hos_heap_cap, hos_heap_size, hos_heap_used, hos_total_memory, hos_program_size;
-extern uint64_t hos_sys_base, hos_sys_size, hos_vamm_base, hos_vamm_size;
-
-/* ---- threads (hos_thread.c) */
-typedef struct HosThread HosThread;
-HosThread *hos_self(void);
-Ctx *hos_ctx(void);
-uint64_t hos_thread_guest(HosThread *t);                   /* its nn::os::ThreadType in guest memory */
-uint64_t hos_thread_id(HosThread *t);
-HosThread *hos_thread_of(uint64_t guest_thread_type);      /* NULL if unknown */
-HosThread *hos_thread_create(uint64_t guest_tt, uint64_t entry, uint64_t arg, uint64_t stack, uint64_t stack_size,
-                             int priority, int core);
-void hos_thread_start(HosThread *t);
-void hos_thread_join(HosThread *t);
-void hos_thread_destroy(HosThread *t);
-void hos_thread_set_name(HosThread *t, const char *name);
-void hos_thread_pin(os_thread *h, const char *name);   /* threads.pin: host CPU affinity by thread name */
-const char *hos_thread_name(HosThread *t);
-void hos_thread_affinity(HosThread *t, int ideal, uint64_t mask);
-uint64_t hos_thread_mask(HosThread *t);
-int hos_thread_priority(HosThread *t, int set, int value);
-int hos_thread_core(HosThread *t);
-int hos_cores(void);
-void hos_thread_fp_log(long long present);   /* (hos_thread.c) log.fp: FPCR and MXCSR of the presenting thread */
-int hos_current_core(uint64_t lr);   /* (hos_thread.c) GetCurrentCoreNumber for the running thread */
-int hos_cv_sleep(os_cond *cv, os_mutex *lk, int64_t timeout_ns);   /* os_cond_wait for guest threads: 0 or OS_ETIMEDOUT */
-void hos_thread_stack(HosThread *t, uint64_t *addr, uint64_t *size);
-uint64_t hos_thread_tlr(HosThread *t);   /* its TPIDRRO_EL0: the thread local region */
-#define HOS_TLS_SLOTS 32
-Ctx *hos_boot_main_thread(uint64_t stack_size);           /* the calling host thread becomes the guest main thread */
-/* the kernel side: Horizon handles and blocking for hos_svc.c's arbitration */
-uint32_t hos_thread_handle(HosThread *t);
-HosThread *hos_thread_by_handle(uint32_t h);
-int hos_thread_prio(HosThread *t);
-void hos_thread_wait(HosThread *t, int64_t timeout_ns, int *timed_out);   /* < 0: forever */
-void hos_thread_wake(HosThread *t);
-
 /* ---- for host-side devices: guest events (nn_os_sync.c) */
 void hos_event_signal(uint64_t guest_event);
 
@@ -183,10 +129,6 @@ int movie_reader_frame(MovieReader *r, uint8_t *dst, int64_t *time_us);
 void movie_reader_close(MovieReader *r);
 uint32_t movie_reader_codec(MovieReader *r);   /* the stream's FourCC: 'VP90', 'VP80', 'H264', ... */
 
-/* ---- time */
-uint64_t hos_ticks(void);
-void hos_sleep_ns(int64_t ns);
-int64_t hos_now_ns(void);
 int64_t hos_spin_ns(void);   /* how long a sync wait spins before it sleeps: threads.spin_us, default 5 us (nn_os_sync.c) */
 #include "patch.h"   /* (the patch declarations: PATCH_AT, PATCH_FUNC, HLE, NV, ...) */
 #ifdef __cplusplus

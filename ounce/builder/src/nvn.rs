@@ -2,7 +2,7 @@
 //! them did so in the tests (docs/graphics/seam/nvn-ownership.md). The plain command and `--section` only read the table
 //! (docs/graphics/seam/nvn-ownership.tsv): each section's totals, or one section's rows. `--write` and `--why` count: Read from the tools/re export of the game (work/re/oot/export: the image,
 //! the lift's function bodies, PLT stubs and symbols) and libs' side of the boundary, then joined with the coverage
-//! runs' call sites (hrhost/coverage.cpp's nvn_calls.tsv, `ounce coverage <game>`).
+//! runs' call sites (libs/src/ounce/ounce_Coverage.cpp's nvn_calls.tsv, `ounce coverage <game>`).
 //!
 //! - **The procs.** The game looks every NVN function up by its name and keeps it in a slot (nvn_procs_load): a
 //!   function that loads a name string's address and stores the result of the call after it to a fixed address

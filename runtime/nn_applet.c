@@ -331,7 +331,7 @@ HLE(_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE) {
 /* nn::camera::sdk::CreateCameraContext(gsdrv::UniqueNativeHandle*) -> Result: no camera (GameChat's video), so the
    game does not open the camera service through a handle it never got */
 HLE(_ZN2nn6camera3sdk19CreateCameraContextEPNS_5gsdrv18UniqueNativeHandleE) {
-    /* the game aborts unless this succeeds: a session handle that hos_svc.c's SendSyncRequest answers generically */
+    /* the game aborts unless this succeeds: a session handle that guest::svc::SendSyncRequest answers generically */
     if (ARG(0)) G32(ARG(0)) = 0xC0FE0001u;
     RET(0);
 }

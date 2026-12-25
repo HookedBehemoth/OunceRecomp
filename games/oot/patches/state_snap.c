@@ -398,7 +398,7 @@ static void ss_take(int t) {
             Ctx *c = hos_ctx();
             fprintf(f, "{\n  \"name\": \"%s\", \"call\": %u, \"present\": %lld, \"pc\": \"%#x\",\n", kSs[t].name, k, (long long)hos_present_count, kSs[t].pc);
             fprintf(f, "  \"image_base\": \"%#llx\", \"image_mem\": \"%#llx\", \"image_size\": \"%#llx\",\n", (unsigned long long)hos_image_base,
-                    (unsigned long long)(uintptr_t)hos_image_mem, (unsigned long long)hos_program_size);
+                    (unsigned long long)(uintptr_t)hos_image_mem, (unsigned long long)hos_program_size());
             fprintf(f, "  \"x\": [");
             for (int i = 0; i < 31; i++) fprintf(f, "%s\"%#llx\"", i ? ", " : "", (unsigned long long)s_ss_regs.x[i]);
             fprintf(f, "],\n  \"sp\": \"%#llx\",\n  \"q\": [", (unsigned long long)s_ss_regs.x[31]);

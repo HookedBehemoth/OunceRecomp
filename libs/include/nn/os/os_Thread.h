@@ -1,28 +1,54 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "guest/guest_Context.h"
 #include "nn/types.h"
 
 namespace nn::os {
 
-/// A thread the game made (its SDK object, the runtime's)
+/// A thread the game made: the SDK's object for it, in the game's memory (the host's: guest::Thread)
 struct ThreadType;
-/// That thread's ideal core (-1: kept) and the cores it may run on (the import's stub: runtime/hos_thread.c)
-GUEST_CALL(sys_os_set_thread_core_mask) void SetThreadCoreMask(ThreadType* pThread, s32 idealCore, u64 affinityMask);
-/// That thread's id (the import's stub)
-GUEST_CALL(sys_os_get_thread_id) u64 GetThreadIdOfGame(const ThreadType* pThread);
-/// A thread-local storage slot of the SDK
+
+// ---- the threads of the game ----
+
+GUEST_REPLACE_SDK() u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority);
+/// The same with an ideal core (OoT's Porter thread pool)
+GUEST_REPLACE_SDK()
+u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority, int idealCore);
+GUEST_REPLACE_SDK() void StartThread(ThreadType* pThread);
+GUEST_REPLACE_SDK() void WaitThread(ThreadType* pThread);
+GUEST_REPLACE_SDK() void DestroyThread(ThreadType* pThread);
+GUEST_REPLACE_SDK() void SetThreadName(ThreadType* pThread, const char* pName);
+GUEST_REPLACE_SDK() ThreadType* GetCurrentThread();
+GUEST_REPLACE_SDK() u64 GetThreadId(const ThreadType* pThread);
+/// Lower is better
+GUEST_REPLACE_SDK() int GetThreadPriority(const ThreadType* pThread);
+/// The one it had
+GUEST_REPLACE_SDK() int ChangeThreadPriority(ThreadType* pThread, int priority);
+/// An ideal core of -1 and a mask of 0 keep what was
+GUEST_REPLACE_SDK() void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask);
+GUEST_REPLACE_SDK() void GetCurrentStackInfo(u64* pOutAddress, u64* pOutSize);
+
+// ---- the calling thread ----
+
+GUEST_REPLACE_SDK() void YieldThread();
+/// The core the calling thread is told it runs on
+s32 GetCurrentCoreNumber();
+/// The same, asked by the game: its asks are counted by caller (guest::Thread::AskCurrentCore)
+GUEST_REPLACE_SDK(_ZN2nn2os20GetCurrentCoreNumberEv) s32 GetCurrentCoreNumberForGame(guest::ReturnAddress caller);
+GUEST_REPLACE_SDK() u64 GetThreadAvailableCoreMask();
+/// nn::os::SleepThread(nn::TimeSpan), asked by the game
+GUEST_REPLACE_SDK(_ZN2nn2os11SleepThreadENS_8TimeSpanE) void SleepThreadForGame(s64 ns, guest::ReturnAddress caller);
+
+// ---- thread-local storage ----
+
 struct TlsSlot {
     u32 innerValue = 0;
 };
-
-/// The SDK's thread operations.
-void YieldThread();
-s32 GetCurrentCoreNumber();
-u64 GetThreadAvailableCoreMask();
-u32 AllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64));
-void FreeTlsSlot(TlsSlot slot);
-u64 GetTlsValue(TlsSlot slot);
-void SetTlsValue(TlsSlot slot, u64 value);
+/// 0, or os::ResultOutOfResource. The destructor is never called
+GUEST_REPLACE_SDK() u32 AllocateTlsSlot(TlsSlot* pOutSlot, void (*pDestructor)(u64));
+GUEST_REPLACE_SDK() void FreeTlsSlot(TlsSlot slot);
+GUEST_REPLACE_SDK() u64 GetTlsValue(TlsSlot slot);
+GUEST_REPLACE_SDK() void SetTlsValue(TlsSlot slot, u64 value);
 
 }  // namespace nn::os

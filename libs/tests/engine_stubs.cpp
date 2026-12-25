@@ -43,18 +43,6 @@
 #include "nvn/nvn_ProcList.h"
 #include "tera/tera_GroundDraw.h"
 
-/// the program's ticks (runtime/hos_process.c in the game): 31.25 MHz from the first call
-extern "C" uint64_t hos_ticks(void) {
-    static const uint64_t s_Base = [] {
-        timespec ts{};
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        return uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
-    }();
-    timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec) - s_Base) / 32;
-}
-
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
 

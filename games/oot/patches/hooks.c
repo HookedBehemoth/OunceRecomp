@@ -18,7 +18,7 @@ void game_boot(void) {
 void game_frame(void) {
     dta_frame();
     patches_frame();   /* (the patches' lines) */
-    hr_host_spine_frame(hos_present_count);   /* (hrhost/spine_calls.cpp: the spine's calls back into the game counted) */
+    hr_host_spine_frame(hos_present_count);   /* (libs/src/guest/guest_CallCounts.cpp: the spine's calls back into the game counted) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
     rand_present(hos_vi_present_number());   /* (debug.rand=actor: the actor streams seeded again at the anchor) */
 }

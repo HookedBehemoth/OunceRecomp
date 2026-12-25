@@ -15,17 +15,17 @@ leaves alone. Two things differ:
   the bodies of the replaced functions, since nothing calls them (`--gc-sections`). The twin build's entries call
   them, so they stay.
 - hrhost is `libhrhost_twin.a`: the same sources, with the generated entries of `ounce tool boundary --twin`
-  (`guest_calls_twin_<shard>.cpp`) and `hrhost/twin.cpp`. A replace entry is then
+  (`guest_calls_twin_<shard>.cpp`) and `libs/src/ounce/ounce_Twin.cpp`. A replace entry is then
 
   ~~~cpp
   static void hos_port_<label>(GuestContext* pContext) { /* the normal entry: libs' function */ }
   extern "C" void hos_replace_<label>(GuestContext* pContext) {
-      static hrhost::TwinSite s_Site{"<label>", <the result's register and bytes>};
-      hrhost::Twin(s_Site, pContext, hos_orig_<label>, hos_port_<label>);
+      static ounce::TwinSite s_Site{"<label>", <the result's register and bytes>};
+      ounce::Twin(s_Site, pContext, hos_orig_<label>, hos_port_<label>);
   }
   ~~~
 
-  `hrhost::Twin` runs the port, and before it, on a sampled call, the twin. Hooks and wraps are not twinned (yet).
+  `ounce::Twin` runs the port, and before it, on a sampled call, the twin. Hooks and wraps are not twinned (yet).
 
 The twin run is switched on per run: `--set debug.twin=<label>[,<label>...][@<samples>]`, a label ending in `*` a
 prefix (`debug.twin=ui_*,blocks_*@4`, or `*` for every replaced function). Each function is sampled at its calls 1, 2, 5,
@@ -85,7 +85,7 @@ alone:
 blocks_bind call 1: failed: the game's body reaches the GPU (nvnCommandBufferBindUniformBuffer): ounce twin compares no function that records or submits GPU work (docs/twin.md)
 ~~~
 
-In the child (`hrhost/twin.cpp`):
+In the child (`libs/src/ounce/ounce_Twin.cpp`):
 
 - `nn::gfx::g_pBeforeCommand` (`libs/src/gfx/gfx_CommandBuffer.cpp`) refuses each command that libs records or list that it calls.
 - `nn::gfx::g_pBeforeSubmission` (`libs/src/gfx/gfx_Queue.cpp`) refuses what libs' queues, syncs, events and windows ask of the
@@ -117,7 +117,7 @@ that computes is comparable when it is a function of its own.
 ### Host-side fields
 
 A few fields hold a value of the host's in libs where the game keeps another, by design: libs' texels where the game
-maps the texture's memory, say. `kHostFields` in `hrhost/twin.cpp` lists each as the function's label, the argument
+maps the texture's memory, say. `kHostFields` in `libs/src/ounce/ounce_Twin.cpp` lists each as the function's label, the argument
 register, the offset and the size, with why. Such a field is left out of the compare, and when the two leave it different
 the report names it (`host-side x0+0xf0: 8 bytes (...): not compared`) without counting it as a difference. A field
 belongs there only when no function of the game's that libs leaves to the game reads it (the readers are all libs'),

@@ -5,8 +5,8 @@
 #include <cstring>
 
 #include "boundary_fixture.h"
-#include "hos_guest.h"
-#include "spine_calls.h"
+#include "guest/hos_guest.h"
+#include "guest/guest_CallCounts.h"
 #include "test_harness.h"
 
 using namespace boundary_test;
@@ -51,12 +51,12 @@ void SetS(int reg, f32 f) { std::memcpy(g_Ret.v[reg], &f, sizeof f); }
 void SetD(int reg, f64 d) { std::memcpy(g_Ret.v[reg], &d, sizeof d); }
 }  // namespace
 
-namespace hrhost {
+namespace guest {
 void CountCall(CallKind, const char*, uint64_t) {}
-}  // namespace hrhost
+}  // namespace guest
 
 extern "C" {
-// (debug.dlist's issuers, runtime/hos_hostcall.c: the generated patch entries' hrhost::Issued; never armed here)
+// (debug.dlist's issuers, libs/src/guest/guest_Call.cpp: the generated patch entries' guest::Issued; never armed here)
 volatile int32_t hos_issuer_armed;
 int hos_issuer_push(const char*) { return 0; }
 void hos_issuer_pop(int) {}
@@ -97,6 +97,8 @@ void hos_replace_test_virtual(GuestContext*);
 void imp__ZNK13boundary_test3Sdk4OpenEPKcmlf(GuestContext*);
 void imp_test_c_function(GuestContext*);
 void imp__ZN13boundary_test7ManySdkEmmmmmmmmj(GuestContext*);
+void imp_test_c_caller(GuestContext*);
+void hos_replace_test_caller(GuestContext*);
 unsigned __int128 hos_svc_0x0E(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
 unsigned __int128 hos_svc_0x2A(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
 // (libs' own functions by the same symbols: a wrong one does not link)
@@ -176,6 +178,8 @@ Handle Sdk::Open(const char* pName, u64 size, s64 offset, f32 scale) const {
 }
 u32 g_Closed = 0;
 void Sdk::Close(Handle handle) { g_Closed = handle.value; }
+u64 Sdk::Trace(u32 a, guest::CallFrames frames) { return a + frames.returnAddress * 2 + frames.framePointer * 3; }
+u64 ReplacedForCaller(u32 a, guest::ReturnAddress caller) { return a + static_cast<u64>(caller) * 2; }
 u64 ManySdk(u64 a0, u64, u64, u64, u64, u64, u64, u64 a7, u32 s0) { return a0 << 32 | a7 << 16 | s0; }
 u64 g_SvcAddress = 0;
 Handle CoreMask(engine::SvcOut<s32>& core, engine::SvcOut<u64>& mask, Handle thread, engine::SvcAddress address) {
@@ -468,6 +472,12 @@ int main() {
         c.SetX(0, 0xffffffff00000007);
         imp_test_c_function(c.Get());
         NN_TEST_CHECK(g_Closed == 7 && c.GetX(0) == 0xffffffff00000007);
+        c.SetX(0, 5), c.SetX(29, 100), c.SetX(30, 0x80001000);
+        imp_test_c_caller(c.Get());
+        NN_TEST_CHECK(c.GetX(0) == 5 + 2ull * 0x80001000 + 300);
+        c.SetX(0, 5);
+        hos_replace_test_caller(c.Get());
+        NN_TEST_CHECK(c.GetX(0) == 5 + 2ull * 0x80001000);
         const u64 stack[2] = {0xffffffff00000003, 0};
         for (int i = 0; i < 8; i++) c.SetX(i, i + 1);
         c.SetX(31, reinterpret_cast<u64>(stack));

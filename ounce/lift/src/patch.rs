@@ -1198,7 +1198,7 @@ pub struct PatchSet {
 /// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
 /// slot with (named and checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) is an HLE of the symbol its label starts
 /// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) a PATCH_ANSWER, each with sdk(...) and clobbers after a space
-/// when declared; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
+/// when declared, an sdk row reads(x29) too when it walks its callers' frames; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
 /// signature, declared
 pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut out: Vec<GuestFnDecl> = Vec::new();
@@ -1235,17 +1235,18 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             let mut w = label.split(' ');
             let first = w.next().unwrap();
             let (symbol, value) = first.split_once('=').map_or((first, None), |(s, v)| (s, py_int(v)));
-            let (mut sdk, mut clobbers) = (SdkRange::ANY, None);
+            let (mut sdk, mut clobbers, mut reads) = (SdkRange::ANY, None, Vec::new());
             for x in w {
                 match (x, sdk_range(&tokens(x, rel)?, &at)) {
                     (_, Some(r)) => sdk = r?,
                     ("clobbers", _) => clobbers = Some(String::new()),
-                    _ => return fail(&at, format!("{label}: a symbol, then sdk(...) and clobbers")),
+                    ("reads(x29)", _) => reads.push("x29".to_string()),
+                    _ => return fail(&at, format!("{label}: a symbol, then sdk(...), clobbers and reads(x29)")),
                 }
             }
             let symbol = symbol.to_string();
             match (c[0], value) {
-                ("sdk", None) => hle.push(Replaced { kind: "HLE", at, symbol, reads: Vec::new(), clobbers, sdk }),
+                ("sdk", None) => hle.push(Replaced { kind: "HLE", at, symbol, reads, clobbers, sdk }),
                 ("answer", Some(value)) => answers.push(Answer { at, symbol, value, sdk }),
                 _ => return fail(&at, format!("{label}: an answer row's label is <symbol>=0x<value>, an sdk row's a symbol")),
             }
@@ -1277,7 +1278,13 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             return fail(&at, format!("{label}: the result {result}"));
         }
         let mut ops: Vec<GuestOp> = Vec::new();
-        for reg in c[4].split(',').filter(|r| *r != "-") {
+        // (x30, last: the entry reads its caller's address, which no argument of the function is)
+        let is_patch = matches!(c[0], "replace" | "hook" | "wrap");
+        let (registers, caller) = match c[4].strip_suffix("x30") {
+            Some(r) if is_patch => (r.trim_end_matches(','), true),
+            _ => (c[4], false),
+        };
+        for reg in registers.split(',').filter(|r| !matches!(*r, "-" | "")) {
             if !is_guest_reg(reg) || ops.iter().any(|o| var(&o.reg) == var(reg)) {
                 return fail(&at, format!("{label}: {reg}: no argument's register, or given twice"));
             }
@@ -1324,6 +1331,9 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             let mut args: Vec<String> = ops.iter().map(|o| o.reg.clone()).collect();
             if stack > 0 {
                 args.push("sp".into());
+            }
+            if caller {
+                args.push("x30".into());
             }
             let func = Func {
                 kind,
@@ -2278,6 +2288,11 @@ mod tests {
         assert!(scan_texts(&[inv(text), ("t.c".into(), "SVC(0x2A, F, 0, 0) {}".into())]).unwrap_err().contains("svc 0x2A declared again"));
         assert!(scan_texts(&[inv("sdk\ta=0x1\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("an answer row's label"));
         assert!(scan_texts(&[inv("sdk\ta other\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("a symbol, then"));
+        // (a caller's address: x30 after the arguments of a patch; an SDK function that walks the frames reads x29)
+        let ps = scan_texts(&[inv("replace\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1\nreplace\tt_b\t0x80000020\tw0\tx30\t16\tb\tint()\tc.h:2\nsdk\tt_c clobbers reads(x29)\t0\tnone\t-\t0\tc\tvoid()\tc.h:3\n")]).unwrap();
+        assert_eq!(ps.funcs.iter().map(|f| f.args.join(",")).collect::<Vec<_>>(), ["x1,x30", "sp,x30"]);
+        assert_eq!((ps.hle["t_c"].reads.clone(), ps.hle["t_c"].clobbers.is_some()), (vec!["x29".to_string()], true));
+        assert!(scan_texts(&[inv("guest_call\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1")]).unwrap_err().contains("no argument's register"));
         assert!(scan_texts(&[inv("svc\t0x01\t0\tnone\ts0\t0\ta\tb\tc:1")]).unwrap_err().contains("registers x0 to x7"));
     }
 
