@@ -392,6 +392,15 @@ void hsd::lists_present(uint64_t n) {
     logf("%s", b);
 }
 
+extern "C" void gpu_list_hold(void* list) { list_ref((List*)list); }
+
+extern "C" void gpu_list_counts(int64_t* begun, int64_t* called) {
+    *begun = 0;
+    for (const Site& s : sites) *begun += s.n.load(std::memory_order_relaxed);
+    *called = 0;
+    for (int i = 0; i < kSites * GPU_LIST_KINDS; i++) *called += site_calls.total(i);
+}
+
 extern "C" void gpu_list_released(void* list) {
     List* l = (List*)list;
     if (!l) return;

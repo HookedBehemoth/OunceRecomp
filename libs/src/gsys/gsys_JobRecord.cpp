@@ -44,7 +44,7 @@ s32 DrawWholeMesh(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod) 
     if (!(count > 1u)) {
         const JobLodDrawList& list = shape.pLodDrawLists[lod];
         if ((list.flags & JobLodDrawList::kValid) != 0 && ((ctx.flags >> ContextFlag::kPrecompiledListsBit) & 1u) != 0) {
-            if (pCmd) pCmd->CallCommands(&list.commandList);
+            if (pCmd) pCmd->CallCommands(list.commandList);
             listed = true;
         }
     }

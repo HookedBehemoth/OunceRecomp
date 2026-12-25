@@ -19,17 +19,17 @@ namespace agl {
 /// What submits the frame's commands, when it is one (a sead delegate held in the frame, its +0x250)
 struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
     /// The commands submitted to the queue (+0x0)
-    GUEST_VIRTUAL(0x0) void Invoke(NvnQueueObject* pQueue, u64* pCommandHandle);
+    GUEST_VIRTUAL(0x0) void Invoke(NvnQueueObject* pQueue, nn::gfx::CommandListRef* pCommands);
     /// Whether it is one (+0x10: the engine's is)
     GUEST_VIRTUAL(0x10) bool IsNoDummy() const;
     /// The engine's class's (sead::Delegate2Func's invoke): its function called with the queue and the handle, none
     GUEST_REPLACE(frame_submit_delegate_invoke) /// without one
-    void InvokeFunction(NvnQueueObject* pQueue, u64* pCommandHandle);
+    void InvokeFunction(NvnQueueObject* pQueue, nn::gfx::CommandListRef* pCommands);
     /// Its class's and another delegate's (sead's IsNoDummy of a delegate): true
     GUEST_REPLACE(sead_delegate_is_no_dummy) bool IsNoDummyOwn() const;
-    /// The engine's function (driver::DriverQueues::SubmitWaitingAndHandle's)
+    /// The engine's function (driver::DriverQueues::SubmitWaitingAndFrame's)
     GUEST_CODE(submit_waiting_and_handle) static void CallFunction(engine::GuestCode code, NvnQueueObject* pQueue,
-                                                                   u64* pCommandHandle);
+                                                                   nn::gfx::CommandListRef* pCommands);
 
     const void* pVtable = nullptr;       // +0x00
     engine::GuestCode function{};        // +0x08

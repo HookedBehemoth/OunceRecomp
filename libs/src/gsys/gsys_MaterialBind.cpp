@@ -300,35 +300,6 @@ void BindEnv(JobContext& ctx, const SetupShapeItem& item) {
 
 // ---- The shape's inputs, textures and blocks ------------------------------------------
 
-/// A shape's vertex input: the states and the buffers
-struct VertexInput {
-    struct Buffer {
-        const nn::gfx::Buffer* pBuffer = nullptr;   // +0x00
-        s32 stride = 0;                             // +0x08
-        u32 size = 0;                               // +0x0c
-        u8 bufferIndex = 0;                         // +0x10: among the shape's vertex buffers
-        u8 reserved11[7] = {};
-    };
-    struct State {
-        u32 unk00 = 0;
-        s32 streamCount = 0;                        // +0x04
-        s32 attributeCount = 0;                     // +0x08
-        u32 unk0c = 0;
-        const NvnVertexStreamStateObject* pStreams = nullptr;      // +0x10
-        const NvnVertexAttribStateObject* pAttributes = nullptr;   // +0x18
-    };
-
-    Buffer buffers[16];          // +0x000
-    State state;                 // +0x180
-    u8 reserved1a0[0x80] = {};
-    u8 bufferCount = 0;          // +0x220
-    u8 reserved221[4] = {};
-    u8 isSet = 0;                // +0x225
-};
-static_assert(NN_OFFSETOF(VertexInput, state) == 0x180);
-static_assert(NN_OFFSETOF(VertexInput, bufferCount) == 0x220);
-static_assert(NN_OFFSETOF(VertexInput, isSet) == 0x225);
-
 /// The block that a program slot brings itself
 struct SlotObject {
     struct BlockRow {
@@ -370,8 +341,8 @@ struct MeshletMesh {
 };
 static_assert(sizeof(MeshletMesh) == sizeof(LodMesh));
 
-const VertexInput& GetVertexInput(const ShapeResource& shape, s32 slot) {
-    return *static_cast<const VertexInput*>(shape.ppVertexInputs[shape.slots[slot].vertexInput]);
+const ShapeVertexInput& GetVertexInput(const ShapeResource& shape, s32 slot) {
+    return *shape.ppVertexInputs[shape.slots[slot].vertexInput];
 }
 
 void BindVertexBuffer(NvnCommandBufferObject* pCmd, s32 index, const nn::gfx::Buffer& buffer, u32 size) {
@@ -494,7 +465,7 @@ void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 s
 }
 
 void BindVertexInput(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s32 slot) {
-    const VertexInput& input = GetVertexInput(shape, slot);
+    const ShapeVertexInput& input = GetVertexInput(shape, slot);
     if (input.isSet == 0) return;
     nn::gfx::CommandBuffer cmd(pCmd);
     cmd.BindVertexAttribState(input.state.attributeCount, input.state.pAttributes);
@@ -535,7 +506,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const ShapeBindingCache& cache = const_cast<ShapeBindingEntry&>(entry).GetCaches()[copy];
     if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.flags & ShapeBindingCache::Flag_Valid) != 0) {
         if ((cache.flags & ShapeBindingCache::Flag_HasCommands) != 0) {
-            nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &cache.commandHandle);
+            nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(cache.recorded);
         }
         if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::PerViewShapeBlocks) != 0) {
             BindViewShapeBlocks(item, pCmd, program, ctx.viewSlot, copy);
@@ -545,7 +516,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
         if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pVertexList != nullptr &&
             (item.bindingFlags & ItemBindingFlag::VertexListEnded) != 0) {
             if (NN_UTIL_HAS_ANY(programSlot.pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
-                nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &programSlot.pVertexList->commandHandle);
+                nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(programSlot.pVertexList->recorded);
             }
         } else {
             BindShapeInputs(*item.pShape, pCmd, slot);
@@ -610,9 +581,9 @@ void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx) {
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     constexpr u32 kBlended = 6;
     if ((shape.GetFlags() & kBlended) != kBlended) return;
-    const VertexInput& input = GetVertexInput(*item.pShape, GetProgramSlot(ctx, item));
+    const ShapeVertexInput& input = GetVertexInput(*item.pShape, GetProgramSlot(ctx, item));
     for (s32 i = 0; i < input.bufferCount; ++i) {
-        const VertexInput::Buffer& buffer = input.buffers[i];
+        const ShapeVertexInput::Buffer& buffer = input.buffers[i];
         const nn::gfx::Buffer* pBlended = shape.GetBlendShapeBuffer(buffer.bufferIndex, static_cast<s32>(GetCopy(unit)));
         if (pBlended != nullptr) BindVertexBuffer(HolderOf(ctx).pCommands, i, *pBlended, buffer.size);
     }

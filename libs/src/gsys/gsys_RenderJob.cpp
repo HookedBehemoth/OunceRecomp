@@ -493,7 +493,7 @@ s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const
     const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
     if (item.instanceCount < 2 && NN_UTIL_HAS_ANY(commands.flags, agl::lyr::CommandListFlag::HasCommands) &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
-        nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.commandHandle);
+        nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(commands.recorded);
     } else {
         DrawShapeLod(shape, *ctx.job, static_cast<s32>(lod), instances);
     }
@@ -1115,7 +1115,7 @@ private:
 
         const ShapeLodCommands& commands = shape.pLodDrawLists[entry.lod];
         if (m_Drawing.lodList) {
-            nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(1, &commands.commandHandle);
+            nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(commands.recorded);
         } else {
             DrawShapeLod(shape, *m_Ctx.job, entry.lod, 1);
         }

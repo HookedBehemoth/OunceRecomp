@@ -76,6 +76,7 @@
 84c2ec88 vt_view_work_item_e    # another (+0x48 f_836122d0): gsys::ViewWorkItem
 84c2ede0 vt_view_work_item_f    # another (+0x48 f_836229c0): gsys::ViewWorkItem
 84c227d0 vt_layer_job           # a layer to record (+0x10 its run, job_scheduler_sibling): gsys::LayerJob
+84c2a1a8 vt_shape_occlusion_query # a shape's occlusion query (+0x8 its deleting destructor): gsys::ShapeOcclusionQueryOfGame
 84c2a130 vt_shape_item          # a model's shape item (+0x58 its draw, draw_occlusion_helper): gsys::ShapeItemOfModel
 84c324d0 vt_instanced_shape_item  # an instanced model's (+0x58 draw_occlusion_gated_b): gsys::ShapeItemOfInstances
 84c29760 vt_delegate_shape_item # a delegate's item (+0x58 draw_shape): gsys::ShapeItemOfCallback

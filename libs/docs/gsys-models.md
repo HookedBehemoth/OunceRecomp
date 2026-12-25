@@ -76,7 +76,7 @@ must be copied.
 **The shapes' vertex lists.** A shape resource's program slot +0x18 is an `agl::lyr::LayerList`: the slot's vertex
 input recorded ahead (`shape_vertex_list_record`), by `ShapeResource::BuildVertexLists` into the resource's memory at
 +0x648 (a `GPUMemAddress`, its size +0x668), only for a slot that owns its list (slot +0x2e is its own index). An item
-takes `ItemBindingFlag::VertexListEnded` from the list's `Flag_Ended` and binds the list's command handle (+0x50)
+takes `ItemBindingFlag::VertexListEnded` from the list's `Flag_Ended` and calls what the list recorded (+0x50)
 when it has commands. `ShapeResource::BuildDrawLists` (`shape_list_build_draw`) records each LOD's whole draw
 (`draw_shape_lod`, one instance) into the LOD's record at +0x638 first and gives the vertex lists the rest of its
 memory. A record is 0x270 bytes: an `agl::lyr::OwnControlList` (a command list with its own 0x200 bytes of control
@@ -102,7 +102,7 @@ moving on by `cacheCount` x `cacheDataSize` per slot recorded). It holds the slo
 The cache takes the handle and `Flag_HasCommands` | `Flag_Valid` when the list has commands, else it is zeroed.
 A slot's `cacheListSize` and the shape's `cacheDataSize` come from `ShapeResource::CalcBindingCacheSize`
 (`shape_list_build_material`, from `shape_material_list_driver`): the same binds measured once with stand-ins in the
-render manager's immediate memory, as `CalcDrawListSize` measures. The scene layout's `unk168` list is called in
+render manager's immediate memory, as `CalcDrawListSize` measures. The scene layout's `standInList` is called in
 place of the vertex list, the primitive White2D is bound at every texture location, the render manager's slot block at
 every uniform location and its default block at the storage locations, so a cache's size depends on the program's
 locations only. It returns two sizes, x0 and x1 (a `GUEST_REPLACE`'s 16-byte result).

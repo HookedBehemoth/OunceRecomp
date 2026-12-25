@@ -342,7 +342,7 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
     void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
     void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
-    void QueueSubmitCommands(NvnQueueObject*, s32, const u64*) override {}
+    void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override {}
     void QueueFlush(NvnQueueObject*) override {}
     void QueueFinish(NvnQueueObject*) override {}
     void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}

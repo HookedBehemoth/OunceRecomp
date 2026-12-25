@@ -43,8 +43,8 @@ enum class CommandListFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(CommandListFlag)
 
-/// A command list: its command memory in a pool, its control memory, its holder while it records, the handle of what it
-/// recorded (0x60 bytes)
+/// A command list: its command memory in a pool, its control memory, its holder while it records, what it recorded
+/// (0x60 bytes)
 struct CommandList {
     using Flag = CommandListFlag;
 
@@ -75,7 +75,7 @@ struct CommandList {
     u8* pControlMemory = nullptr;  // +0x40
     u32 controlSize = 0;           // +0x48
     u32 controlUsed = 0;           // +0x4c
-    u64 commandHandle = 0;         // +0x50: of the list's command buffer
+    nn::gfx::CommandListRef recorded;   // +0x50: what was recorded (none: nothing yet)
     Flag flags = Flag::None;       // +0x58
     u8 reserved59[7] = {};
 };
@@ -84,7 +84,7 @@ static_assert(NN_OFFSETOF(CommandList, pCommandPool) == 0x18);
 static_assert(NN_OFFSETOF(CommandList, commandSize) == 0x28);
 static_assert(NN_OFFSETOF(CommandList, pName) == 0x30);
 static_assert(NN_OFFSETOF(CommandList, pControlMemory) == 0x40);
-static_assert(NN_OFFSETOF(CommandList, commandHandle) == 0x50);
+static_assert(NN_OFFSETOF(CommandList, recorded) == 0x50);
 static_assert(NN_OFFSETOF(CommandList, flags) == 0x58);
 static_assert(sizeof(CommandList) == 0x60);
 
@@ -207,19 +207,26 @@ struct ListRecorder {
     LayerList* pLists = nullptr;         // +0x0d8
     u8 commandBankCount = 0;             // +0x0e0: of each memory (the lists' copies)
     u8 commandBank = 0;                  // +0x0e1: this frame's
-    u8 reserved0e2 = 0;
+    u8 lastCommandBank = 0;              // +0x0e2: the last frame's
     u8 controlBankCount = 0;             // +0x0e3: of each memory
     u8 controlBank = 0;                  // +0x0e4
-    u8 reserved0e5[3] = {};
+    u8 lastControlBank = 0;              // +0x0e5
+    u16 lastListCount = 0;               // +0x0e6: the last frame's lists
     Flag flags = Flag::None;             // +0x0e8
     Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea
-    u8 reserved0ec[4] = {};
+    u16 mostLists = 0;                   // +0x0ec: the most of a frame
+    u8 reserved0ee[2] = {};
     u64 commandSize = 0;                 // +0x0f0: a bank's (a multiple of 4)
     u64 controlSize = 0;                 // +0x0f8: a bank's (a multiple of 8)
     u64 commandMemorySize = 0;           // +0x100: all the memories' banks'
     u64 controlMemorySize = 0;           // +0x108
-    u8 reserved110[0x140 - 0x110] = {};
+    u64 commandUsed = 0;                 // +0x110: the last frame's banks'
+    u64 controlUsed = 0;                 // +0x118
+    u64 mostCommandUsed = 0;             // +0x120: the most of a frame
+    u64 mostControlUsed = 0;             // +0x128
+    u64 mostBankCommandUsed = 0;         // +0x130: the most of a bank
+    u64 mostBankControlUsed = 0;         // +0x138
     gsys::GpuTimestampSet* pReports = nullptr;   // +0x140: the lists' time stamps, with a time stamp heap
     s32 timestampListCount = 0;          // +0x148: listsPerFrame, with a time stamp heap
     u8 reserved14c[4] = {};
@@ -232,6 +239,10 @@ struct ListRecorder {
     /// turn; listsPerFrame times the copies lists; with a time stamp heap, listsPerFrame lists more and the time stamps
     /// of all on it (agl_render_dl_buffer)
     GUEST_REPLACE(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
+    /// Before a frame's lists: the banks' statistics, the next bank when it turns, the time stamp lists' copies of the
+    /// lists of the bank turned to, the lists and the bank's memory taken from their starts. What the bank turned to recorded two frames
+    /// ago is let go of: a frame may record fewer lists than it holds
+    GUEST_REPLACE(list_recorder_reset) void Reset(bool turns);
     /// Ended and given back (render_dl_buffer_delete, its table's slot 1)
     GUEST_CALL(render_dl_buffer_delete) void Delete();
 
@@ -267,8 +278,11 @@ static_assert(NN_OFFSETOF(ListRecorder, pMemories) == 0xc8);
 static_assert(NN_OFFSETOF(ListRecorder, pLists) == 0xd8);
 static_assert(NN_OFFSETOF(ListRecorder, commandBank) == 0xe1);
 static_assert(NN_OFFSETOF(ListRecorder, controlBank) == 0xe4);
+static_assert(NN_OFFSETOF(ListRecorder, lastListCount) == 0xe6);
 static_assert(NN_OFFSETOF(ListRecorder, flags) == 0xe8);
 static_assert(NN_OFFSETOF(ListRecorder, listsPerFrame) == 0xea);
+static_assert(NN_OFFSETOF(ListRecorder, mostLists) == 0xec);
+static_assert(NN_OFFSETOF(ListRecorder, commandUsed) == 0x110);
 static_assert(NN_OFFSETOF(ListRecorder, pReports) == 0x140);
 static_assert(sizeof(ListRecorder) == 0x158);
 

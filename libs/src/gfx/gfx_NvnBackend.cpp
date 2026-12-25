@@ -319,8 +319,8 @@ public:
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
     }
 
-    void QueueSubmitCommands(NvnQueueObject* pQueue, s32 count, const u64* pHandles) override {
-        nvn::QueueSubmitCommands(pQueue, count, pHandles);
+    void QueueSubmitCommands(NvnQueueObject* pQueue, s32 count, NativeCommandList* const* ppLists) override {
+        nvn::QueueSubmitCommands(pQueue, count, reinterpret_cast<const uint64_t*>(ppLists));   // (a list is its handle)
     }
     void QueueFlush(NvnQueueObject* pQueue) override { nvn::QueueFlush(pQueue); }
     void QueueFinish(NvnQueueObject* pQueue) override { nvn::QueueFinish(pQueue); }
@@ -458,8 +458,8 @@ void SetResourceBackend(ResourceBackend* pBackend) {
     g_pResourceBackend = pBackend ? pBackend : &g_NvnResourceBackend;
 }
 
-// The command buffer's life and memory, and its lists: the runtime keeps the open list behind the object
-// (runtime/nvn_native.c), and a list's handle lives as long as the control memory it was recorded in
+// The command buffer's life and memory, and its lists: the runtime's (runtime/nvn_native.c), whose handle of a list is the
+// renderer's list
 bool CommandBuffer::InitializeNative(NvnDeviceObject* pNvnDevice) const {
     return nvn::CommandBufferInitialize(m_pNativeCommandBuffer, pNvnDevice) != 0;
 }
@@ -480,7 +480,9 @@ void CommandBuffer::BeginRecording(const CommandListInfo& info) const {
     nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer, &list);
 }
 void CommandBuffer::ContinueRecording() const { nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer, nullptr); }
-u64 CommandBuffer::EndRecording() const { return nvn::CommandBufferEndRecording(m_pNativeCommandBuffer); }
+CommandListRef CommandBuffer::EndRecording() const {
+    return CommandListRef(reinterpret_cast<NativeCommandList*>(nvn::CommandBufferEndRecording(m_pNativeCommandBuffer)));
+}
 u64 CommandBuffer::GetControlMemoryUsed() const { return nvn::CommandBufferGetControlMemoryUsed(m_pNativeCommandBuffer); }
 u64 CommandBuffer::GetCommandMemoryUsed() const { return nvn::CommandBufferGetCommandMemoryUsed(m_pNativeCommandBuffer); }
 void CommandBuffer::SetMemoryCallback(const void* pCallback) const {

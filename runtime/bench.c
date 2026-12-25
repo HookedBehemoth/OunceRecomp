@@ -11,7 +11,6 @@
 #include "hos.h"
 #include "game_hooks.h"
 #include "bench.h"
-#include "nvn_handles.h"
 #include "os.h"
 #include "renderer.h"
 #include <stdio.h>
@@ -357,8 +356,8 @@ void hos_bench_present(int64_t now) {
     if (state == DONE) return;
     int64_t draws, waiting, jobs;
     renderer_stats(&draws, &waiting, &jobs);
-    nvn_handle_stats ls;
-    nvn_handle_get_stats(&ls);
+    int64_t lists, calls;
+    gpu_list_counts(&lists, &calls);
     const int64_t reads = __atomic_load_n(&fs_reads, __ATOMIC_RELAXED);
     const double clock = game_clock();
     frames_seen++;
@@ -397,7 +396,7 @@ void hos_bench_present(int64_t now) {
         r->wall_ms = (now - last_now) / 1e6;
         r->game_step = clock - last_clock;
         r->draws = draws - last_draws, r->waiting = waiting - last_waiting, r->shader_jobs = jobs, r->fs_reads = reads - last_reads;
-        r->lists = (int64_t)ls.made - last_lists, r->list_calls = (int64_t)ls.calls - last_calls;
+        r->lists = lists - last_lists, r->list_calls = calls - last_calls;
         if (nrows == frames_wanted) {
             state = DONE;
             bench_finish(rows, nrows, ready_at, cpu0, ncpu0, part0, npart0);
@@ -405,6 +404,6 @@ void hos_bench_present(int64_t now) {
             os_exit(0);
         }
     }
-    last_now = now, last_draws = draws, last_waiting = waiting, last_reads = reads, last_lists = (int64_t)ls.made;
-    last_calls = (int64_t)ls.calls, last_clock = clock;
+    last_now = now, last_draws = draws, last_waiting = waiting, last_reads = reads, last_lists = lists;
+    last_calls = calls, last_clock = clock;
 }

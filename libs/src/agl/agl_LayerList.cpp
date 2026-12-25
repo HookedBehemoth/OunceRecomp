@@ -108,7 +108,7 @@ void RestoreState(DrawHolder& holder) {
 
 void EndCommands(CommandList& list) {
     nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
-    list.commandHandle = cmd.EndRecording();
+    list.recorded = cmd.EndRecording();
     list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
     const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);
@@ -150,6 +150,52 @@ u32 ListRecorder::FindMostFreeMemory() const {
         mostFree = free;
     }
     return best;
+}
+
+void ListRecorder::Reset(bool turns) {
+    commandUsed = 0;
+    controlUsed = 0;
+    for (s32 i = 0; i < memoryCount; ++i) {
+        const ListMemory& memory = pMemories[i];
+        if (memory.commandBankCount == 0) continue;
+        const u64 bankCommandUsed = static_cast<u64>(static_cast<s64>(At(memory.pCommandBanks, memory.commandBankCount, commandBank).used));
+        const u64 bankControlUsed = static_cast<u64>(static_cast<s64>(At(memory.pControlBanks, memory.controlBankCount, controlBank).used));
+        commandUsed += bankCommandUsed;
+        controlUsed += bankControlUsed;
+        mostBankCommandUsed = nn::util::Max(mostBankCommandUsed, bankCommandUsed);
+        mostBankControlUsed = nn::util::Max(mostBankControlUsed, bankControlUsed);
+    }
+    mostCommandUsed = nn::util::Max(mostCommandUsed, commandUsed);
+    mostControlUsed = nn::util::Max(mostControlUsed, controlUsed);
+
+    if (turns && commandBankCount != 0) {
+        lastCommandBank = commandBank;
+        commandBank = static_cast<u8>((commandBank + 1) % commandBankCount);
+        lastControlBank = controlBank;
+        controlBank = controlBankCount != 0 ? static_cast<u8>((controlBank + 1) % controlBankCount) : static_cast<u8>(controlBank + 1);
+    }
+
+    mostLists = static_cast<u16>(nn::util::Max<u32>(mostLists, nextList));
+    if (timestampListCount > 0) {
+        for (u32 i = 0; i < lastListCount; ++i) {
+            At(pTimestampLists, static_cast<u32>(timestampListCount), i).CopyRecorded(GetList(static_cast<s32>(i)));
+        }
+    }
+    if (turns && commandBankCount != 0) {
+        for (s32 i = 0; i < listsPerFrame; ++i) GetList(i).recorded.Reset();
+    }
+    lastListCount = static_cast<u16>(nextList);
+    nextList = 0;
+    for (s32 i = 0; i < memoryCount; ++i) {
+        ListMemory& memory = pMemories[i];
+        if (memory.commandBankCount == 0) continue;
+        ListMemory::CommandBank& commands = At(memory.pCommandBanks, memory.commandBankCount, commandBank);
+        ListMemory::ControlBank& control = At(memory.pControlBanks, memory.controlBankCount, controlBank);
+        control.used = 0;
+        commands.used = 0;
+        commands.free = memory.commandSize;
+        control.free = memory.controlSize;
+    }
 }
 
 s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
@@ -446,7 +492,7 @@ void LayerList::CopyRecorded(const LayerList& list) {
     commandSize = list.commandSize;
     commandUsed = list.commandUsed;
     flags = (flags & ~kCopied) | (list.flags & kCopied);
-    commandHandle = list.commandHandle;
+    recorded = list.recorded;
     ticks[0] = list.ticks[0];
     ticks[1] = list.ticks[1];
     sortKey = list.sortKey;
@@ -456,21 +502,21 @@ void LayerList::CopyRecorded(const LayerList& list) {
 }
 
 void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 count) {
-    u64 handles[kMaxLists];
-    s32 handleCount = 0;
+    nn::gfx::NativeCommandList* lists[kMaxLists];
+    s32 listCount = 0;
     for (s32 i = 0; i < count; ++i) {
         if (!NN_UTIL_HAS_ANY(ppLists[i]->flags, CommandListFlag::HasCommands)) continue;
-        if (handleCount == kMaxLists) {
+        if (listCount == kMaxLists) {
             engine::Fatal("agl::lyr::CallLayerLists: more lists than the engine's array holds");
         }
-        handles[handleCount++] = ppLists[i]->commandHandle;
+        lists[listCount++] = ppLists[i]->recorded.Get();
     }
-    if (handleCount <= 0) return;
+    if (listCount <= 0) return;
     NvnCommandBufferObject* pCmd = holder.commandBuffer.GetNativeCommandBuffer();
     MarkCallsLists(pCmd);
     // (the engine's other branch writes the call into the command memory itself: an inlined copy of the NVN function, for
     // the console's driver)
-    nn::gfx::CommandBuffer(pCmd).CallCommands(handleCount, handles);
+    nn::gfx::CommandBuffer(pCmd).CallCommands(listCount, lists);
 }
 
 }  // namespace agl::lyr

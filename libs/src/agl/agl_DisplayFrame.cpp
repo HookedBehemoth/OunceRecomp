@@ -108,12 +108,12 @@ void PrimaryQueue::BeginPrimaryGate() {
     cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::TimestampTop), counterAddress);
 
     if ((submitPreviousGate & 1u) != 0) {
-        const u64 handle = cmd.EndRecording();
+        const nn::gfx::CommandListRef begin = cmd.EndRecording();
         const u64 cmdUsed = cmd.GetCommandMemoryUsed();
         const u64 ctrlUsed = cmd.GetControlMemoryUsed();
         cmd.AddCommandMemory(pPrimaryCommandPool, cmdOffset + cmdUsed, primaryCommandSize - cmdUsed);
         cmd.AddControlMemory(static_cast<u8*>(pPrimaryControlMemory) + ctrlUsed, primaryControlSize - ctrlUsed);
-        nn::gfx::Queue::SubmitCommands(pQueue, 1, &handle);
+        nn::gfx::Queue::SubmitCommands(pQueue, begin);
         cmd.ContinueRecording();
     }
 
@@ -160,9 +160,9 @@ void DisplayFrame::SubmitPresent() {
     isPresented = 1;
 
     if (submitter.IsNoDummy()) {
-        submitter.Invoke(device.pQueue, &device.lastCommandHandle);
+        submitter.Invoke(device.pQueue, &device.lastCommands);
     } else {
-        nn::gfx::Queue::SubmitCommands(device.pQueue, 1, &device.lastCommandHandle);
+        nn::gfx::Queue::SubmitCommands(device.pQueue, device.lastCommands);
     }
 
     nn::gfx::Queue::FenceSync(device.pQueue, device.GetRecordFence(), kFenceAllCommands, 0);
@@ -189,8 +189,8 @@ void DisplayFrame::SubmitPresent() {
 
 void DisplayFrame::RunPresentThread(sead::Thread*, s64) { SubmitFrame(); }
 
-void FrameSubmitter::InvokeFunction(NvnQueueObject* pQueue, u64* pCommandHandle) {
-    if (function != engine::GuestCode{}) CallFunction(function, pQueue, pCommandHandle);
+void FrameSubmitter::InvokeFunction(NvnQueueObject* pQueue, nn::gfx::CommandListRef* pCommands) {
+    if (function != engine::GuestCode{}) CallFunction(function, pQueue, pCommands);
 }
 
 bool FrameSubmitter::IsNoDummyOwn() const { return true; }   // (f_836cfdd0: mov w0, #1)
@@ -326,7 +326,7 @@ void DisplayFrame::ProcDraw() {
         const u64 counterAddr = nn::gfx::Buffer::GetAddress(device.GetRecordCounterBuffer());
         nn::gfx::CommandBuffer cmd(device.pImmediateCommands);
         cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::Timestamp), counterAddr + 0x10);
-        device.lastCommandHandle = cmd.EndRecording();
+        device.lastCommands = cmd.EndRecording();
         device.maxCommandUsed = nn::util::Max(device.maxCommandUsed, cmd.GetCommandMemoryUsed());
         device.maxControlUsed = nn::util::Max(device.maxControlUsed, cmd.GetControlMemoryUsed());
         device.isRecording = 0;

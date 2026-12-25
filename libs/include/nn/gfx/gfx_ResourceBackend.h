@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nvn/nvn_Object.h"
@@ -198,7 +199,7 @@ public:
     virtual void VertexAttribStateSetStreamIndex(NvnVertexAttribStateObject* , s32) {}
 
     // Queue & Sync & Event & Window
-    virtual void QueueSubmitCommands(NvnQueueObject* pQueue, s32 count, const u64* pHandles) = 0;
+    virtual void QueueSubmitCommands(NvnQueueObject* pQueue, s32 count, NativeCommandList* const* ppLists) = 0;
     virtual void QueueFlush(NvnQueueObject* pQueue) = 0;
     virtual void QueueFinish(NvnQueueObject* pQueue) = 0;
     virtual void QueueFenceSync(NvnQueueObject* pQueue, NvnSyncObject* pSync, u32 condition, u32 flags) = 0;

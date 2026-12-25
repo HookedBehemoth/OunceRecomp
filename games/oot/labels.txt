@@ -870,7 +870,7 @@
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (GUEST_REPLACE): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
 80527e70 frame_submit_delegate_invoke      # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::InvokeFunction (GUEST_REPLACE): the frame's submit delegate's invoke (vt_frame_submit_delegate +0): its function (+8, submit_waiting_and_handle) with the queue and the handle, none without one
-80527e90 submit_waiting_and_handle         # replaced by libs' agl::driver::DriverQueues::SubmitWaitingAndHandle (GUEST_REPLACE)
+80527e90 submit_waiting_and_handle         # replaced by libs' agl::driver::DriverQueues::SubmitWaitingAndFrame (GUEST_REPLACE)
 80527f00 frame_submit_queues              # work/assets/native/command-lists.md, work/assets/native/engine-frame.md: Presentation thread: submits compute + heads
 805283d0 proj_shadow_items_update         # libs/docs/gsys-shadows.md: per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
 80528860 proj_shadow_bias_animate         # libs/docs/gsys-shadows.md: scroll / rotation / swing += dt, then proj_shadow_bias_rows
@@ -1617,7 +1617,7 @@
 80c4fc00 agl_gpu_timestamp_set_construct  # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Construct (GUEST_CALL): its class (0x84c229a8), the arrays empty
 80c4fd10 agl_gpu_timestamp_array          # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Create (GUEST_REPLACE): work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
 80c51190 gfx_device_queues_events_init    # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Initialize (GUEST_REPLACE): (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
-80c51980 driver_queues_reset              # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Reset (GUEST_CALL): the frame's lists by turns (+0x280), the counts cleared, the DL buffer's (f_80670840)
+80c51980 driver_queues_reset              # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Reset (GUEST_CALL): the frame's lists by turns (+0x280), the counts cleared, the DL buffer's (list_recorder_reset)
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
 80c51ac0 pipeline_object3b70_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0xb8-byte object +0x3b70's constructor
 80c51b20 pipeline_object3b70_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, options +0x2258, heap)

@@ -61,12 +61,12 @@ is_engine_object	gsys	4
 patch_at	patches	139
 patch_at_site	patches	64
 patch_func	patches	25
-replace	agl	345
+replace	agl	346
 replace	engine	105
 replace	g3d	5
 replace	game	35
 replace	gfx	48
-replace	gsys	276
+replace	gsys	279
 replace	hrhost	4
 replace	mem	1
 replace	sead	19
@@ -76,7 +76,7 @@ replace	vfx	19
 virtual	agl	38
 virtual	engine	34
 virtual	game	5
-virtual	gsys	95
+virtual	gsys	96
 virtual	sead	44
 virtual	tera	5
 virtual	ui2d	9

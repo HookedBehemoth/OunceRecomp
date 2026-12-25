@@ -134,7 +134,7 @@ struct Seg {
     const List* callee = nullptr;
 };
 struct List {
-    std::atomic<int32_t> refs{1};   // (its handle, each caller that calls it, each submission not run yet)
+    std::atomic<int32_t> refs{1};   // (each holder of it, each caller that calls it, each submission not run yet)
     gpu_list_info info{};
     int32_t site = 0;   // (its kind's entry in the table of the 600-present line)
     uint32_t serial = 0;   // (its number among the run's lists: the verify capture's join of drawlog, blockdump and dump)

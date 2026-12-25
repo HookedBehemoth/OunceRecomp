@@ -254,7 +254,7 @@ struct JobRenderPass {
 };
 
 struct JobLodDrawList {
-    u64 commandList = 0;
+    nn::gfx::CommandListRef commandList;
     u8 flags = 0;
     s32 triangleCount = 0;
     static constexpr u8 kValid = 1u << 0;

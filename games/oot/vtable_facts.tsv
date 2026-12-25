@@ -74,6 +74,7 @@ vt_view_work_item_d	84c2ea98	14	-	-
 vt_view_work_item_e	84c2ec88	13	-	-
 vt_view_work_item_f	84c2ede0	15	-	-
 vt_layer_job	84c227d0	3	-	-
+vt_shape_occlusion_query	84c2a1a8	2	0x38	shape_item_init
 vt_shape_item	84c2a130	13	-	-
 vt_instanced_shape_item	84c324d0	13	-	-
 vt_delegate_shape_item	84c29760	13	-	-

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
@@ -26,8 +27,8 @@ public:
     NvnQueueObject* GetNative() const { return m_pNative; }
     void SetNative(NvnQueueObject* pNative) { m_pNative = pNative; }
 
-    void SubmitCommands(s32 count, const u64* pHandles) const {
-        GetResourceBackend().QueueSubmitCommands(m_pNative, count, pHandles);
+    void SubmitCommands(s32 count, NativeCommandList* const* ppLists) const {
+        GetResourceBackend().QueueSubmitCommands(m_pNative, count, ppLists);
     }
     void Flush() const { GetResourceBackend().QueueFlush(m_pNative); }
     void Finish() const { GetResourceBackend().QueueFinish(m_pNative); }
@@ -35,8 +36,9 @@ public:
         GetResourceBackend().QueueFenceSync(m_pNative, pNativeSync, condition, flags);
     }
 
-    static void SubmitCommands(NvnQueueObject* pNativeQueue, s32 count, const u64* pHandles) {
-        GetResourceBackend().QueueSubmitCommands(pNativeQueue, count, pHandles);
+    static void SubmitCommands(NvnQueueObject* pNativeQueue, const CommandListRef& list) {
+        NativeCommandList* pList = list.Get();
+        GetResourceBackend().QueueSubmitCommands(pNativeQueue, 1, &pList);
     }
     static void Flush(NvnQueueObject* pNativeQueue) { GetResourceBackend().QueueFlush(pNativeQueue); }
     static void Finish(NvnQueueObject* pNativeQueue) { GetResourceBackend().QueueFinish(pNativeQueue); }

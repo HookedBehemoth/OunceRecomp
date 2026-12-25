@@ -68,7 +68,11 @@ void* nvn_cmd_record(nvn_cmd* pCmd, uint64_t bytes) {
     nn::test::gpu::s_CommandBytes += bytes;
     return pCmd;
 }
-void nvn_cmd_call(nvn_cmd* pCmd, int count, const uint64_t* pHandles) { Keep("call_commands", pCmd, count, pHandles); }
+void nvn_cmd_call(nvn_cmd* pCmd, int count, void* const* ppLists) { Keep("call_commands", pCmd, count, ppLists); }
+
+// (a list's holders, counted in its first word: a test's list is an int)
+void gpu_list_hold(void* list) { ++*static_cast<int*>(list); }
+void gpu_list_released(void* list) { --*static_cast<int*>(list); }
 
 void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value) {
     Keep("signal_event", list, gpu, mode, location, flags, value);

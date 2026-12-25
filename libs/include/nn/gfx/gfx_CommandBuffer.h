@@ -117,8 +117,8 @@ public:
     void DrawMeshTasksIndirect(u64 indirectAddress) const;
     void Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ) const;
     void DispatchIndirect(u64 indirectAddress) const;
-    void CallCommands(const u64* pList) const;
-    void CallCommands(s32 count, const u64* pHandles) const;
+    void CallCommands(const CommandListRef& list) const;
+    void CallCommands(s32 count, NativeCommandList* const* ppLists) const;
 
     // Copies and clears
     void CopyTextureToTexture(const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion,
@@ -175,7 +175,8 @@ public:
     void BeginRecording(const CommandListInfo& info) const;
     /// Begins a list of the last one's kind: what follows a part submitted on its own
     void ContinueRecording() const;
-    u64 EndRecording() const;
+    /// Ends the list: the caller's from here
+    CommandListRef EndRecording() const;
     u64 GetControlMemoryUsed() const;
     u64 GetCommandMemoryUsed() const;
     void SetMemoryCallback(const void* pCallback) const;

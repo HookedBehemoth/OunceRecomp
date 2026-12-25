@@ -157,7 +157,7 @@ void InstanceDrawTemplate(const JobShapeItem& item, agl::JobHolder* pJob, JobDra
 
     if constexpr (Key::kList) {
         if (nn::gfx::CommandBuffer* pCmd = CmdOf(pJob)) {
-            pCmd->CallCommands(&shape.pLodDrawLists[static_cast<s64>(call.lod)].commandList);
+            pCmd->CallCommands(shape.pLodDrawLists[static_cast<s64>(call.lod)].commandList);
         }
     } else {
         DrawShapeLod(shape, pJob, call.lod, 1);
@@ -413,11 +413,11 @@ void ModelInstanceSet::DrawVisibleListQueried(JobDrawContext& ctx, const JobShap
         if (lod < shape.lodCount) {
             const JobLodDrawList& lodList = shape.pLodDrawLists[lod];
             if (pBlock == nullptr) {
-                if (pCmd) pCmd->CallCommands(&lodList.commandList);
+                if (pCmd) pCmd->CallCommands(lodList.commandList);
             } else {
                 if (pCmd) {
                     pCmd->ResetCounter();
-                    pCmd->CallCommands(&lodList.commandList);
+                    pCmd->CallCommands(lodList.commandList);
                 }
                 QueryReport(pCmd, *pBlock, perView * view + shapeIndex);
             }
@@ -481,7 +481,7 @@ void ModelInstanceSet::DrawVisibleListGated(JobDrawContext& ctx, const JobShapeI
                     ctx.conditionalIndex = JobDrawContext::kNoConditionalIndex;
                 }
             }
-            if (pCmd) pCmd->CallCommands(&pLists[lod].commandList);
+            if (pCmd) pCmd->CallCommands(pLists[lod].commandList);
             if (pBlock != nullptr) QueryReport(pCmd, *pBlock, index + slotCount);
             ctx.triangleCount = AddTriangles(ctx.triangleCount, shape.pLodDrawLists[lod].triangleCount);
         }
@@ -515,7 +515,7 @@ void ModelInstanceSet::DrawVisibleListLoop(JobDrawContext& ctx, const JobShapeIt
         // (I: the engine asks for the count and drops it; with its own getter the call is folded away)
         (void)model.GetBlocksPerView();
         if (lod < shape.lodCount) {
-            if (pCmd) pCmd->CallCommands(&shape.pLodDrawLists[lod].commandList);
+            if (pCmd) pCmd->CallCommands(shape.pLodDrawLists[lod].commandList);
             ctx.triangleCount = AddTriangles(ctx.triangleCount, shape.pLodDrawLists[lod].triangleCount);
         }
         drawn = drawn + 1;
@@ -573,7 +573,7 @@ void DrawInstanceLodList(const JobShapeItem& item, agl::JobHolder* pJob, JobDraw
     if (item.pModel) (void)item.pModel->GetBlocksPerView();
     if (lod >= static_cast<s32>(shape.lodCount)) return;
     if (nn::gfx::CommandBuffer* pCmd = CmdOf(pJob)) {
-        pCmd->CallCommands(&shape.pLodDrawLists[static_cast<s64>(lod)].commandList);
+        pCmd->CallCommands(shape.pLodDrawLists[static_cast<s64>(lod)].commandList);
     }
     ctx.triangleCount = AddTriangles(ctx.triangleCount, shape.pLodDrawLists[static_cast<s64>(lod)].triangleCount);
 }

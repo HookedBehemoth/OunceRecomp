@@ -1,4 +1,5 @@
 #include <cstring>
+#include <utility>
 #include "test_resource_backend.h"
 
 #include "nn/gfx/gfx_Buffer.h"
@@ -98,7 +99,7 @@ public:
     void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
     void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
 
-    void QueueSubmitCommands(NvnQueueObject*, s32, const u64*) override { ++queueSubmits; }
+    void QueueSubmitCommands(NvnQueueObject*, s32, nn::gfx::NativeCommandList* const*) override { ++queueSubmits; }
     void QueueFlush(NvnQueueObject*) override {}
     void QueueFinish(NvnQueueObject*) override {}
     void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
@@ -199,7 +200,10 @@ void TestCommandBuffer() {
     NN_TEST_CHECK(Last("bind_textures").args[3] == reinterpret_cast<u64>(handles));   // (read at the submission)
     cmd.Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
     NN_TEST_CHECK(Last("barrier").args[0] == (nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture));
-    cmd.CallCommands(2, handles);
+    int holders[2] = {1, 1};
+    nn::gfx::NativeCommandList* const lists[2] = {reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[0]),
+                                                  reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[1])};
+    cmd.CallCommands(2, lists);
     NN_TEST_CHECK(Count("call_commands") == 1 && Last("call_commands").args[0] == 2);
 
     cmd.BeginQuery(nn::gfx::QueryTarget::SamplesPassed);
@@ -214,6 +218,24 @@ void TestCommandBuffer() {
     NN_TEST_CHECK(Count("report_counter") == 1);
     cmd.WriteTimestamp(nn::gfx::GpuAddress(0x3010u));
     NN_TEST_CHECK(Last("report_counter").args[0] == 0 && Last("report_counter").args[1] == 0x3010u);
+}
+
+// A recorded list is let go of once by each that holds it
+void TestCommandListRef() {
+    int holders[2] = {1, 1};   // (who recorded each)
+    {
+        nn::gfx::CommandListRef first(reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[0]));
+        nn::gfx::CommandListRef copy = first;
+        NN_TEST_CHECK(holders[0] == 2 && copy.Get() == first.Get());
+        const nn::gfx::CommandListRef moved = std::move(first);
+        NN_TEST_CHECK(holders[0] == 2 && first.Get() == nullptr);
+        copy = nn::gfx::CommandListRef(reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[1]));   // (recorded again)
+        NN_TEST_CHECK(holders[0] == 1 && holders[1] == 1);
+        copy.Reset();
+        copy.Reset();
+        NN_TEST_CHECK(holders[1] == 0);
+    }
+    NN_TEST_CHECK(holders[0] == 0);
 }
 
 // The bytes the console's driver writes for a command, which agl sizes its command memory by
@@ -255,9 +277,9 @@ void TestResourceBackendAndQueue() {
     NN_TEST_CHECK(nn::gfx::GetTextureHandle(nullptr, 7, 3) == ((3ull << 32) | 7ull));
     NN_TEST_CHECK(nn::gfx::Buffer::GetAddress(nullptr) == 0x20000u);
 
-    const u64 cmdHandle = 0x1234;
     nn::gfx::Queue queue(nullptr);
-    queue.SubmitCommands(1, &cmdHandle);
+    nn::gfx::NativeCommandList* pList = nullptr;
+    queue.SubmitCommands(1, &pList);
     NN_TEST_CHECK(res.queueSubmits == 1);
     NN_TEST_CHECK(nn::gfx::Sync::Wait(nullptr, ~0ull) == 1u);
     NN_TEST_CHECK(res.syncWaits == 1);
@@ -322,6 +344,7 @@ void TestResTextureFileRelocation() {
 int main() {
     TestEnumConversions();
     TestCommandBuffer();
+    TestCommandListRef();
     TestCommandBytes();
     TestResourceBackendAndQueue();
     TestResTextureFileRelocation();

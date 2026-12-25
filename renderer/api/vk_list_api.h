@@ -3,7 +3,7 @@
    directly (the renderer is linked into the executable).
 
    A list is begun, filled and ended on one recording thread at a time (game workers, concurrently with other lists),
-   released from any thread, and submitted from the guest's submitting threads (the Presentation Thread, Main). */
+   held and released from any thread, and submitted from the guest's submitting threads (the Presentation Thread, Main). */
 #ifndef OUNCE_DIRECT_API_H
 #define OUNCE_DIRECT_API_H
 #include <stdint.h>
@@ -26,8 +26,13 @@ typedef struct gpu_list_info {
 void *gpu_list_begin(const gpu_list_info *info);                         /* recording thread */
 void  gpu_list_call(void *list, void *const *callees, uint32_t n);       /* CallCommands / CopyCommands, in order */
 void  gpu_list_end(void *list);                                           /* complete; valid until released */
-void  gpu_list_released(void *list);                                      /* the handle is gone (any thread) */
-void  gpu_submit(uint64_t queue, void *const *lists, uint32_t n);         /* the guest's submit, in handle order */
+/* A list's holders are counted: who began it is the first; each lets go of it once (any thread). A list called by another
+   and a submission hold it themselves */
+void  gpu_list_hold(void *list);
+void  gpu_list_released(void *list);
+void  gpu_submit(uint64_t queue, void *const *lists, uint32_t n);         /* the guest's submit, in the lists' order */
+/* the lists begun and the calls of lists since the start (a benchmark's rows) */
+void  gpu_list_counts(int64_t *begun, int64_t *called);
 void  gpu_queue_wait_fence(uint64_t queue, uint64_t fence);               /* nvnQueueWaitSync, instead of fw_record's side record */
 void  gpu_present_queue(uint64_t queue);   /* the queue of the present that follows on this thread (nvnQueuePresentTexture) */
 

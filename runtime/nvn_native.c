@@ -17,7 +17,6 @@
    same functions as the proc table (nvn2_dispatch). */
 #include "hos.h"
 #include "rx_nvn.h"
-#include "nvn_handles.h"
 #include "hos_ledger.h"
 #include "game_hooks.h"
 #include "nvn_pool_role.h"
@@ -597,7 +596,7 @@ NV(nvnDeviceSetDepthMode) {
     if (was != (int32_t)(depth_minus_w != 0))
         hos_log("nvn: the depth mode is not the one the prepared shaders were made for: their vertex stages draw wrong");
 }
-NV(nvnDeviceFinalizeCommandHandle) { nvn_handle_finalize(U64(1), release_list_cb); }
+NV(nvnDeviceFinalizeCommandHandle) {}   /* (libs' owners hold the lists: docs/graphics/list-lifetimes.md) */
 /* GPU time on the CPU's tick clock (31.25 MHz: 32 ns a tick), as on the console: a game's frame pacer
    takes a timestamp report, ConvertToTick's it and subtracts its own GetSystemTick of the frame's start.
    From hos_now_ns (since boot, where the ticks count from the start) that came to the PC's uptime: always late, the
@@ -1539,129 +1538,28 @@ NV(nvnQueueSetDebugLabel) {}
 /* ---- command buffers ---- */
 #define CB(p) ((nvn_cmd *)(p))
 
-/* Each recording's command handle maps to the renderer's List* (runtime/nvn_handles.h) */
-static void release_list_cb(void *list) { gpu_list_released(list); }
-static void list_log(const char *why) {
-    nvn_handle_stats t;
-    nvn_handle_get_stats(&t);
-    hos_log("nvn: handles (%s): %llu recordings made, %llu live, %llu released, %llu calls",
-            why, (unsigned long long)t.made, (unsigned long long)t.live, (unsigned long long)t.released,
-            (unsigned long long)t.calls);
-}
-
-/* (runtime) A command buffer's open renderer list lives in this host table, not in guest memory. The guest object
-   holds only its slot number; a slot names its owner so a stale slot number gets a fresh slot. Slots live in
-   never-freed chunks for lock-free lookups. */
-typedef struct {
-    uint64_t owner;
-    void *volatile dl;   /* the open recording's List* in the renderer (NULL: none open) */
-} cmd_rec;
-#define CMD_CHUNK_BITS 10
-#define CMD_CHUNKS 4096u                     /* (4M command buffers at once) */
-static cmd_rec *volatile cmd_chunks[CMD_CHUNKS];
-static os_mutex cmd_lock = OS_MUTEX_INIT;
-static uint32_t cmd_next = 1, *cmd_free;     /* (slot 0: none) */
-static size_t ncmd_free, cap_cmd_free;
-static cmd_rec *cmd_slot(uint32_t s) {
-    if (!s || (s >> CMD_CHUNK_BITS) >= CMD_CHUNKS) return NULL;
-    cmd_rec *k = cmd_chunks[s >> CMD_CHUNK_BITS];
-    return k ? &k[s & ((1u << CMD_CHUNK_BITS) - 1)] : NULL;
-}
-/* a free slot, its chunk made (cmd_lock held) */
-static uint32_t cmd_slot_new_locked(void) {
-    const uint32_t s = ncmd_free ? cmd_free[--ncmd_free] : cmd_next++;
-    if ((s >> CMD_CHUNK_BITS) >= CMD_CHUNKS) die("too many command buffers");
-    if (!cmd_chunks[s >> CMD_CHUNK_BITS]) {
-        cmd_rec *k = (cmd_rec *)calloc((size_t)1 << CMD_CHUNK_BITS, sizeof *k);
-        if (!k) die("command buffer table");
-        cmd_chunks[s >> CMD_CHUNK_BITS] = k;
-    }
-    return s;
-}
-/* free slots kept per thread: the job workers' Initialize / Finalize pairs take no lock but once in 32 */
-static _Thread_local uint32_t cmd_tl_free[64];
-static _Thread_local uint32_t cmd_tl_n;
-static uint32_t cmd_slot_take(void) {
-    if (!cmd_tl_n) {
-        os_mutex_lock(&cmd_lock);
-        while (cmd_tl_n < 32) cmd_tl_free[cmd_tl_n++] = cmd_slot_new_locked();
-        os_mutex_unlock(&cmd_lock);
-    }
-    return cmd_tl_free[--cmd_tl_n];
-}
-static void cmd_slot_give(uint32_t s) {
-    if (cmd_tl_n == 64) {
-        os_mutex_lock(&cmd_lock);
-        while (cmd_tl_n > 32) {
-            if (ncmd_free == cap_cmd_free) {
-                cap_cmd_free = cap_cmd_free ? cap_cmd_free * 2 : 256;
-                cmd_free = (uint32_t *)realloc(cmd_free, cap_cmd_free * sizeof *cmd_free);
-                if (!cmd_free) die("command buffer table");
-            }
-            cmd_free[ncmd_free++] = cmd_tl_free[--cmd_tl_n];
-        }
-        os_mutex_unlock(&cmd_lock);
-    }
-    cmd_tl_free[cmd_tl_n++] = s;
-}
-static cmd_rec *cmd_adopt(nvn_cmd *o) {
-    const uint64_t me = h2g(o);
-    const uint32_t s = cmd_slot_take();   /* (the slot is this object's alone from here: no lock for the rest) */
-    cmd_rec *r = cmd_slot(s);
-    memset(r, 0, sizeof *r);
-    __atomic_store_n(&r->owner, me, __ATOMIC_RELEASE);
-    o->slot = s;
-    return r;
-}
-static cmd_rec *cmd_host(nvn_cmd *o) {
-    cmd_rec *r = cmd_slot(o->slot);
-    if (r && r->owner == h2g(o)) return r;
-    static volatile int32_t told;
-    if (o->slot && os_atomic_inc(&told) <= 4)
-        hos_log("nvn: command buffer %#llx names slot %u, which is not its own: a new one", (unsigned long long)h2g(o), o->slot);
-    return cmd_adopt(o);
-}
-static void cmd_release(nvn_cmd *o) {   /* the object's slot back */
-    cmd_rec *r = cmd_slot(o->slot);
-    if (!r || r->owner != h2g(o)) {
-        o->slot = 0;
-        return;
-    }
-    memset(r, 0, sizeof *r);
-    cmd_slot_give(o->slot);
-    o->slot = 0;
+/* a command buffer of the game's: NULL, or no command buffer's bytes, none */
+static nvn_cmd *cmd_at(uint64_t cmd) {
+    nvn_cmd *o = cmd ? (nvn_cmd *)g2h(cmd) : NULL;
+    return o && o->magic == NVN_MAGIC('C', 'M', 'D', 'B') ? o : NULL;
 }
 /* (for the game patches) the back end's open list of the guest command buffer at cmd */
 void *cmd_list(uint64_t cmd) {
-    if (!cmd) return NULL;
-    nvn_cmd *o = (nvn_cmd *)g2h(cmd);
-    if (!o || o->magic != NVN_MAGIC('C', 'M', 'D', 'B')) return NULL;
-    cmd_rec *r = cmd_slot(o->slot);
-    return r && r->owner == cmd ? r->dl : NULL;
+    const nvn_cmd *o = cmd_at(cmd);
+    return o ? o->open : NULL;
 }
-/* a command buffer finalized or initialized again: its open unended list dropped (before cmd_release) */
-static void list_drop(nvn_cmd *o) {
-    cmd_rec *r = cmd_slot(o->slot);
-    if (!r || r->owner != h2g(o) || !r->dl) return;
-    void *dl = r->dl;
-    r->dl = NULL;
-    gpu_list_released(dl);
-}
-NV(nvnCommandBufferInitialize) {
+NV(nvnCommandBufferInitialize) {   /* (over any bytes: a holder on the stack) */
     nvn_cmd *o = CB(P(0));
-    list_drop(o);
-    cmd_release(o);
     memset(o, 0, sizeof *o);
     o->magic = NVN_MAGIC('C', 'M', 'D', 'B');
     o->inline_cur = ~0ull;
     o->inline_end = 0;
-    cmd_adopt(o);
     RET(1);
 }
 NV(nvnCommandBufferFinalize) {
     nvn_cmd *o = CB(P(0));
-    list_drop(o);
-    cmd_release(o);
+    if (o->open) gpu_list_released(o->open);   /* (begun and not ended) */
+    o->open = NULL;
     o->magic = 0;
 }
 NV(nvnCommandBufferSetMemoryCallback) { CB(P(0))->cb = U64(1); }
@@ -1675,7 +1573,7 @@ void (*nvn_cmd_hook)(void);
 void *nvn_cmd_record(nvn_cmd *o, uint64_t hw_bytes) {
     if (__builtin_expect(nvn_cmd_hook != NULL, 0)) nvn_cmd_hook();
     o->hw_used += hw_bytes;
-    return cmd_host(o)->dl;
+    return o->open;
 }
 
 NV(nvnCommandBufferAddCommandMemory) {
@@ -1686,8 +1584,6 @@ NV(nvnCommandBufferAddCommandMemory) {
 
 NV(nvnCommandBufferAddControlMemory) {
     nvn_cmd *o = CB(P(0));
-    nvn_handle_release_range(U64(1), U64(1) + U64(2), release_list_cb);
-    o->ctl = U64(1);
     o->ctl_size = U64(2);
     o->ctl_used = 0;
 }
@@ -1697,58 +1593,30 @@ NV(nvnCommandBufferGetCommandMemoryUsed) { const nvn_cmd *o = CB(P(0)); RET(o->h
 /* (libs' second argument: what the list is, a gpu_list_info; NULL: as the last one of this command buffer) */
 NV(nvnCommandBufferBeginRecording) {
     nvn_cmd *o = CB(P(0));
-    if (o->recording) hos_log("nvn: BeginRecording while recording");
-    o->recording = 1;
     if (hos_bench_on()) hos_bench_recording(1);
-    cmd_rec *r = cmd_host(o);
-    if (r->dl) {   /* begun again unended: drop previous open list */
-        void *dl = r->dl;
-        r->dl = NULL;
-        gpu_list_released(dl);
+    if (o->open) {
+        hos_log("nvn: BeginRecording while recording");
+        gpu_list_released(o->open);
     }
     if (c->x[1]) memcpy(&o->list, P(1), sizeof o->list);
-    r->dl = gpu_list_begin(&o->list);
-    o->hw_start = o->hw_used;
+    o->open = gpu_list_begin(&o->list);
 }
-static uint64_t end_recording_direct(nvn_cmd *o) {
-    cmd_rec *r = cmd_host(o);
-    o->recording = 0;
-    void *dl = r->dl;
-    r->dl = NULL;
-    if (dl) gpu_list_end(dl);
-    if (hos_bench_on()) hos_bench_recording(0);
-    const uint64_t at = o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
-    o->ctl_used += 64;
-    const uint64_t hw_bytes = o->hw_used - o->hw_start;
-    const uint64_t h = nvn_handle_publish(dl, hw_bytes, o->ctl ? at : ~0ull);
-    static volatile int64_t made;
-    const int64_t k = os_atomic_inc(&made);
-    if (k % 50000 == 0) list_log("every 50000 recordings");
-    return h;
-}
+/* the handle: the renderer's list, which the caller holds from here (gpu_list_released) */
 NV(nvnCommandBufferEndRecording) {
     nvn_cmd *o = CB(P(0));
-    RET(end_recording_direct(o));
+    void *list = o->open;
+    o->open = NULL;
+    if (list) gpu_list_end(list);
+    if (hos_bench_on()) hos_bench_recording(0);
+    o->ctl_used += 64;
+    RET(h2g(list));
 }
-/* the lists of n handles called by the open list; their console bytes counted */
-void nvn_cmd_call(nvn_cmd *o, int n, const uint64_t *h) {
-    void *users[64];
+/* the n lists called by the open list */
+void nvn_cmd_call(nvn_cmd *o, int n, void *const *lists) {
     if (__builtin_expect(nvn_cmd_hook != NULL, 0)) nvn_cmd_hook();
-    cmd_rec *r = cmd_host(o);
-    for (int i = 0; i < n; i += 64) {
-        uint32_t k = 0;
-        for (int j = i; j < n && j < i + 64; j++) {
-            uint64_t hw_bytes = 0;
-            void *list = nvn_handle_lookup(h[j], &hw_bytes);
-            if (!list) die("command handle %#llx is not a live recording", (unsigned long long)h[j]);
-            o->hw_used += hw_bytes;
-            users[k++] = list;
-        }
-        if (k) {
-            nvn_handle_note_calls(k);
-            if (r->dl) gpu_list_call(r->dl, users, k);
-        }
-    }
+    for (int i = 0; i < n; i++)
+        if (!lists[i]) die("a call of no list");
+    if (o->open && n > 0) gpu_list_call(o->open, lists, (uint32_t)n);
 }
 
 NV(nvnQueueWaitSync) {
@@ -1860,23 +1728,18 @@ NV(nvnVertexStreamStateSetDivisor) { ST(nvn_vs_st, P(0))->divisor = U32(1); }
 NV(nvnQueueSubmitCommands) {
     nvn_queue *q = (nvn_queue *)P(0);
     int n = I(1);
-    uint64_t h[64];
-    if (n < 0 || n > 64) die("submit of %d handles", n);
-    memcpy(h, PN(2, 8 * (size_t)n), 8 * (size_t)n);
+    if (n < 0 || n > 64) die("submit of %d lists", n);
     q->submits++;
     {   /* (which queues submit, 60 lines then every 20000: the game's queues are replayed on one, in arrival order) */
         static volatile int32_t k;
         const int32_t i = os_atomic_inc(&k);
         if (lognvn() && (i <= 60 || i % 20000 == 0))
-            hos_log("nvn: QueueSubmitCommands #%ld: queue %p (its #%llu), %d handles (lr %#llx)", (long)i, (void *)q,
+            hos_log("nvn: QueueSubmitCommands #%ld: queue %p (its #%llu), %d lists (lr %#llx)", (long)i, (void *)q,
                     (unsigned long long)q->submits, n, (unsigned long long)c->x[30]);
     }
-    void *lists[64];
-    for (int i = 0; i < n; i++) {
-        void *list = nvn_handle_lookup(h[i], NULL);
-        if (!list) die("command handle %#llx is not a live recording", (unsigned long long)h[i]);
-        lists[i] = list;
-    }
+    void *const *lists = (void *const *)PN(2, 8 * (size_t)n);
+    for (int i = 0; i < n; i++)
+        if (!lists[i]) die("a submit of no list");
     gpu_submit((uint64_t)(uintptr_t)q, lists, (uint32_t)n);
 }
 

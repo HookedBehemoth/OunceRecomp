@@ -24,8 +24,8 @@ struct SceneViewLayout {
     /// nn::g3d::ShapeMemberTable's numbers (the LOD nibbles, ModelInstance::lodNibbles, are member 8's)
     agl::UniformBlock shapeBlock;
     u8 reserved118[0x168 - 0x118] = {};
-    u64 unk168 = 0;                          // +0x168: a command handle, which a binding cache's measure calls in place
-                                             // of the vertex list (ShapeResource::CalcBindingCacheSize)
+    nn::gfx::CommandListRef standInList;     // +0x168: what a binding cache's measure calls in place of the vertex list
+                                             // (ShapeResource::CalcBindingCacheSize)
     u8 reserved170[0x380 - 0x170] = {};
     sead::Buffer<s32> textureIds{};          // +0x380: a texture handle each
     s32 unk390 = 0;                          // two words each
@@ -34,7 +34,7 @@ struct SceneViewLayout {
 };
 static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, shapeBlock) == 0x90);
-static_assert(NN_OFFSETOF(SceneViewLayout, unk168) == 0x168);
+static_assert(NN_OFFSETOF(SceneViewLayout, standInList) == 0x168);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 

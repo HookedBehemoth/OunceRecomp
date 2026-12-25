@@ -111,12 +111,10 @@ typedef struct {
     uint64_t presents;
 } nvn_win;
 
-/* a command buffer: records go to a growable host buffer (never into the game's command memory) */
-/* (renderer) The object is guest memory: the recording buffer's pointers (seg, cur, end) are kept in a host table
-   (runtime/nvn_native.c cmd_rec), and the object holds only its slot there, which names the object it belongs to. */
+/* a command buffer: what is recorded goes to its open list (never into the game's command memory) */
 typedef struct {
-    uint32_t magic, recording;
-    uint32_t slot, slot_pad;              /* the host table's slot (0: none yet) */
+    uint32_t magic, pad_04;
+    void *open;                           /* the list being recorded (NULL: none) */
     uint64_t guest_flags;                 /* +0x10: NVN 55 inline code writes a dirty flag here */
     uint64_t reserved_18;
     /* NVN 55 headers inline fast paths that read the write pointer at +0x20 and its end at +0x28 (main+0x70644c) and
@@ -124,11 +122,11 @@ typedef struct {
     uint64_t inline_cur, inline_end;
     uint64_t cb, cb_data;                 /* the memory callback (guest), never called: records live in host memory */
     uint64_t reserved_40;
-    uint64_t ctl, ctl_size;               /* control memory the game gave (guest): a handle lives as long as it */
+    uint64_t reserved_48, ctl_size;       /* control memory the game gave (accounting only) */
     uint64_t game_size;                   /* command memory the game gave (accounting only) */
     uint64_t cmd_used, ctl_used;
     gpu_list_info list;                   /* what the open list is, or the last one was */
-    uint64_t hw_used, hw_start;           /* what the real driver would have used (the game sizes heaps from it) */
+    uint64_t hw_used;                     /* what the real driver would have used (the game sizes heaps from it) */
 } nvn_cmd;
 _Static_assert(offsetof(nvn_cmd, guest_flags) == 0x10, "NVN inline dirty flag");
 _Static_assert(offsetof(nvn_cmd, inline_cur) == 0x20 && offsetof(nvn_cmd, inline_end) == 0x28, "NVN inline fast path");
@@ -170,8 +168,8 @@ int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 /* a command recorded into the command buffer: the bytes the console's driver writes for it counted (the command memory
    used), and its open list for the gpu_* call (gpu_cmd_api.h; NULL: none is open) */
 void *nvn_cmd_record(nvn_cmd *o, uint64_t hw_bytes);
-/* the lists of n command handles called from the command buffer's open list; their bytes counted */
-void nvn_cmd_call(nvn_cmd *o, int n, const uint64_t *handles);
+/* n lists called from the command buffer's open list */
+void nvn_cmd_call(nvn_cmd *o, int n, void *const *lists);
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
 

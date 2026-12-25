@@ -33,4 +33,32 @@ struct CommandListInfo {
     const void* pPassKey = nullptr;   // Job: the pass's key, whose address is the pass's identity (docs/direct/jobs.md)
 };
 
+/// A recorded list, the renderer's
+struct NativeCommandList;
+
+/// Holds a recorded list (or none): a copy holds it too, and its end or Reset lets go. It lies where the engine's classes
+/// keep an NVN command handle, whose 0 is none. Who may hold one and until when: docs/graphics/list-lifetimes.md
+class CommandListRef {
+public:
+    CommandListRef() = default;
+    /// Takes over a hold the caller has (CommandBuffer::EndRecording's)
+    explicit CommandListRef(NativeCommandList* pList) : m_pList(pList) {}
+    CommandListRef(const CommandListRef& other);
+    CommandListRef(CommandListRef&& other) noexcept : m_pList(other.m_pList) { other.m_pList = nullptr; }
+    ~CommandListRef() { Reset(); }
+    CommandListRef& operator=(CommandListRef other) noexcept {
+        NativeCommandList* pList = m_pList;
+        m_pList = other.m_pList;
+        other.m_pList = pList;
+        return *this;
+    }
+
+    NativeCommandList* Get() const { return m_pList; }
+    void Reset();
+
+private:
+    NativeCommandList* m_pList = nullptr;
+};
+static_assert(sizeof(CommandListRef) == 0x8);
+
 }  // namespace nn::gfx

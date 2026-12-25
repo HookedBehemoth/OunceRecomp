@@ -1119,6 +1119,12 @@ struct ProgramObject {
     const ProgramSamplers* pSamplers = nullptr;   // +0x10
 };
 
+enum class ShapeSlotFlag : u8 {
+    None = 0,
+    OwnsTextures = 1u << 1,   // pTextures goes with the shape
+};
+NN_UTIL_ENUM_FLAGS(ShapeSlotFlag)
+
 struct ShapeProgramSlot {
     u64 unk00 = 0;                            // +0x00
     const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
@@ -1126,7 +1132,7 @@ struct ShapeProgramSlot {
     agl::lyr::OwnControlList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
     const void* pTextures = nullptr;          // +0x20: the textures the program reads (gsys_MaterialBind.cpp)
     u32 passWord = 0;                         // +0x28: the sort key's pass word of the slot (shape_item_pass_word)
-    u8 reserved2c = 0;                        // +0x2c
+    ShapeSlotFlag flags = ShapeSlotFlag::None;   // +0x2c
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
     u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
     u8 reserved2f = 0;                        // +0x2f
@@ -1139,6 +1145,7 @@ struct ShapeProgramSlot {
 };
 static_assert(sizeof(ShapeProgramSlot) == 0x40);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, pVertexList) == 0x18);
+static_assert(NN_OFFSETOF(ShapeProgramSlot, flags) == 0x2c);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, vertexListOwner) == 0x2e);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, cacheListSize) == 0x30);
@@ -1168,13 +1175,46 @@ struct ShapeLink {
     const ShapeLink* pNext = nullptr;             // +0x08
 };
 
+/// A vertex input of a shape (a program's: gsys_MaterialBind.cpp)
+struct ShapeVertexInput {
+    struct Buffer {
+        const nn::gfx::Buffer* pBuffer = nullptr;   // +0x00
+        s32 stride = 0;                             // +0x08
+        u32 size = 0;                               // +0x0c
+        u8 bufferIndex = 0;                         // +0x10: among the shape's vertex buffers
+        u8 reserved11[7] = {};
+    };
+    struct State {
+        u8 isMade = 0;                              // +0x00
+        u8 reserved01[3] = {};
+        s32 streamCount = 0;                        // +0x04
+        s32 attributeCount = 0;                     // +0x08
+        u32 reserved0c = 0;
+        const NvnVertexStreamStateObject* pStreams = nullptr;      // +0x10
+        const NvnVertexAttribStateObject* pAttributes = nullptr;   // +0x18
+    };
+
+    Buffer buffers[16];          // +0x000
+    State state;                 // +0x180
+    u8 reserved1a0[0x80] = {};
+    u8 bufferCount = 0;          // +0x220
+    u8 reserved221[3] = {};
+    u8 reserved224 = 0;          // +0x224: cleared with isSet
+    u8 isSet = 0;                // +0x225
+};
+static_assert(NN_OFFSETOF(ShapeVertexInput, state) == 0x180);
+static_assert(NN_OFFSETOF(ShapeVertexInput, bufferCount) == 0x220);
+static_assert(NN_OFFSETOF(ShapeVertexInput, isSet) == 0x225);
+
 struct ShapeResource {
     u8 reserved00[8] = {};                    // +0x000
     const nn::g3d::ResShape* pFile = nullptr; // +0x008: the file that owns it
     ShapeProgramSlot slots[ShapeProgramSlots];   // +0x010
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
-    u8 reserved5e7[9] = {};                   // +0x5e7
-    const void* const* ppVertexInputs = nullptr;   // +0x5f0
+    u8 reserved5e7 = 0;                       // +0x5e7
+    s32 vertexInputCount = 0;                 // +0x5e8
+    u8 reserved5ec[4] = {};                   // +0x5ec
+    ShapeVertexInput* const* ppVertexInputs = nullptr;   // +0x5f0
     u8 reserved5f8[0x638 - 0x5f8] = {};       // +0x5f8
     ShapeLodCommands* pLodDrawLists = nullptr;   // +0x638: one for each LOD (lodLimit)
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
@@ -1188,7 +1228,9 @@ struct ShapeResource {
     u8 vertexListCount = 0;                   // +0x678: the slots that own a vertex list (SetupVertexLists)
     u8 reserved679[7] = {};                   // +0x679
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
-    u8 reserved688[0x14] = {};                // +0x688
+    u8 reserved688[8] = {};                   // +0x688
+    void* pOwnedByte = nullptr;               // +0x690
+    u8 reserved698[4] = {};                   // +0x698
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
     u8 listFlags = 0;                         // +0x69d: ListFlag_*
     u8 geometryMode = 0;                      // +0x69e
@@ -1197,6 +1239,10 @@ struct ShapeResource {
     u32 meshTaskCount = 0;                    // +0x6a4
     u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
 
+    /// Its destructor (its table's slot 0): the LODs' lists emptied, its vertex inputs' states cleared, the byte it owns
+    /// given back, each slot's textures and the vertex lists of the slots that own one deleted, the file's pointer to it
+    /// cleared
+    GUEST_REPLACE(shape_resource_destruct) void Destruct();
     /// The vertex lists of the slots that record their own (a program, a list, and the slot its own vertex list
     /// owner), one after another in the resource's memory, each from a 4-aligned start: on a holder of its own, the
     /// list begun, the slot's vertex input recorded, the list ended
@@ -1231,7 +1277,9 @@ struct ShapeResource {
     GUEST_CALL(shape_vertex_list_record) void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
 };
 static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
+static_assert(NN_OFFSETOF(ShapeResource, vertexInputCount) == 0x5e8);
 static_assert(NN_OFFSETOF(ShapeResource, ppVertexInputs) == 0x5f0);
+static_assert(NN_OFFSETOF(ShapeResource, pOwnedByte) == 0x690);
 static_assert(NN_OFFSETOF(ShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
 static_assert(NN_OFFSETOF(ShapeResource, vertexListMemory) == 0x648);
@@ -1355,9 +1403,9 @@ static_assert(sizeof(ShapeOcclusionQueryView) == 0x20);
 /// (SetupShapeItem::RecordBindingCaches)
 struct ShapeBindingCache {
     static constexpr u8 Flag_Valid = 1u << 0;         // recorded, and ended
-    static constexpr u8 Flag_HasCommands = 1u << 1;   // commandHandle calls them
+    static constexpr u8 Flag_HasCommands = 1u << 1;   // recorded has them
 
-    u64 commandHandle = 0;   // +0x00
+    nn::gfx::CommandListRef recorded;   // +0x00
     u8 flags = 0;            // +0x08: Flag_*
     u8 pad09[7];
 };
@@ -1392,6 +1440,12 @@ static_assert(sizeof(ShapeOcclusionQuery) == 0x38);
 static_assert(NN_OFFSETOF(ShapeOcclusionQuery, lodIndexBufferSizes) == 0x18);
 static_assert(NN_OFFSETOF(ShapeOcclusionQuery, indexStreamLocation) == 0x2c);
 
+/// ... as the engine's class
+struct GUEST_CLASS(vt_shape_occlusion_query) ShapeOcclusionQueryOfGame {
+    /// The deleting destructor
+    GUEST_VIRTUAL(0x8) void Delete();
+};
+
 constexpr s32 ItemPassSlots = 15;
 
 /// The runs a shape's item takes in a view's run buffer (and one more), see gsys_ModelSetup.cpp
@@ -1416,8 +1470,12 @@ struct SetupShapeItem {
     /// LOD lod's submesh count (1 when the shape has no LODs; the default shape_item_submesh_count)
     virtual s32 GetSubmeshCount(s32 lod) const;
 
-    /// The item's program bindings, from its resource and material as they are now (draw_binding_entries_init)
-    virtual void InitBindings(SetupAllocContext* pCtx);
+    /// The item's program bindings, from its resource and material as they are now: the entries made the first time, their
+    /// caches emptied the next, each program slot's program taken; its pass slots, layer and order
+    GUEST_REPLACE(draw_binding_entries_init) void InitBindings(SetupAllocContext* pCtx);
+    /// The items' destructor (its table's slot 0, which the other classes' end in): the entries with their caches' lists
+    /// (but fixed ones), the view lists, the occlusion query
+    GUEST_REPLACE(shape_item_destruct) void Destruct();
 
     /// What each program slot binds of the item's copy recorded ahead into its entry's cache of the copy, for a slot
     /// that owns its entry and has a program and room in the entry block: a list (named after the item) of the slot's

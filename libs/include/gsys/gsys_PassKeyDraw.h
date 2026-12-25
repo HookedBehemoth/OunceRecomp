@@ -18,7 +18,7 @@ NN_UTIL_ENUM_FLAGS(PassKeyJobFlag)
 // A job recorded into a pass queue (the job scheduler's)
 struct PassKeyJob {
     u8 reserved00[0x50] = {};
-    u64 commandList = 0;          // +0x50 (its command list handle)
+    nn::gfx::CommandListRef commandList;   // +0x50: what was recorded
     PassKeyJobFlag flags = PassKeyJobFlag::None;   // +0x58
     u8 reserved59[0x68 - 0x59] = {};
     s32 order = 0;                // +0x68 (the call order: the job's range start)

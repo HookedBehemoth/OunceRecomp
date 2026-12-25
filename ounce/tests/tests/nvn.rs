@@ -1,4 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp and ounce_NvnHandles.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -33,22 +33,6 @@ fn ounce_object(t: &Tmp, rel: &str) -> String {
         &obj,
     );
     obj.display().to_string()
-}
-
-/// Direct host command-handle table (runtime/nvn_handles.h, libs/src/ounce/ounce_NvnHandles.cpp): publish, lock-free
-/// lookup, control-memory range retirement, ABA-safe generation bumps, and explicit handle finalization.
-#[test]
-fn command_handles() {
-    let t = Tmp::new("nvn-handles");
-    let handles = ounce_object(&t, "libs/src/ounce/ounce_NvnHandles.cpp");
-    let exe = compile(
-        &cc(),
-        &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
-          &inc("runtime"), &inc("runtime/os"),
-          fixture_path("nvn_handles_test.c").to_str().unwrap(), &handles],
-        &t.join("fixture"),
-    );
-    run(&mut clean(&exe));
 }
 
 /// writes text as name into t and compiles it: flags, the source, then tail (more sources, libraries)
@@ -153,35 +137,21 @@ fn buffer_map() {
     run(clean(&exe).arg("zero-size"));
 }
 
-/// The native NVN layer keeps its host pointers in host tables and checks guest ranges against the guest window
-/// (nvn_native.c and hos.h's real functions, rx_nvn.h's layouts, a small window of test memory): a guest range is
-/// accepted only inside the window, wrapping ranges too; a command buffer's recording buffer is found through its own
-/// slot only (another object's slot number gets a new slot), through each thread's free slots, and Finalize gives the
-/// slot back; ReadTexels / WriteTexels' extent covers every row and image, and strides that wrap give 0.
+/// The native NVN layer checks guest ranges (nvn_native.c and hos.h's real functions): a range in the null page or one that
+/// wraps is refused; ReadTexels / WriteTexels' extent covers every row and image, and strides that wrap give 0.
 #[test]
-fn host_tables() {
+fn guest_ranges() {
     let nvn = read("runtime/nvn_native.c");
     let hos = read("runtime/hos.h");
-    let start = nvn[..find(&nvn, "} cmd_rec;")].rfind("typedef struct {").expect("cmd_rec's typedef");
-    let table_decls = &nvn[start..start + find(&nvn[start..], "static cmd_rec *cmd_slot(")];
     let pieces = [
         block(&hos, "static inline void *hos_guest_range("),
         block(&nvn, "static void *gw("),
         block(&nvn, "static const void *in_window("),
-        table_decls,
-        block(&nvn, "static cmd_rec *cmd_slot("),
-        block(&nvn, "static uint32_t cmd_slot_new_locked("),
-        "static _Thread_local uint32_t cmd_tl_free[64];\nstatic _Thread_local uint32_t cmd_tl_n;",
-        block(&nvn, "static uint32_t cmd_slot_take("),
-        block(&nvn, "static void cmd_slot_give("),
-        block(&nvn, "static cmd_rec *cmd_adopt("),
-        block(&nvn, "static cmd_rec *cmd_host("),
-        block(&nvn, "static void cmd_release("),
         block(&nvn, "static uint64_t texels_extent("),
     ]
     .join("\n");
-    let t = Tmp::new("nvn-host-tables");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_host_tables_test.c").replace("@PIECES@", &pieces),
+    let t = Tmp::new("nvn-guest-ranges");
+    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_guest_ranges_test.c").replace("@PIECES@", &pieces),
                     &["-std=gnu11", "-O1", "-fno-strict-aliasing", &inc("renderer/api"), &inc("runtime")], &[]);
     run(&mut clean(&exe));
 }

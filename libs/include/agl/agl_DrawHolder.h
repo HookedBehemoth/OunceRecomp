@@ -51,7 +51,7 @@ struct PrimaryQueue {
     u32 primaryControlSize = 0;             // +0x04c
     u64 maxCommandUsed = 0;                 // +0x050
     u64 maxControlUsed = 0;                 // +0x058
-    u64 lastCommandHandle = 0;              // +0x060
+    nn::gfx::CommandListRef lastCommands;   // +0x060: the last recorded frame's
     NvnQueueObject* pQueue = nullptr;       // +0x068: the main NVN queue
     NvnTexturePoolObject* pPrimaryTexturePool = nullptr;   // +0x070
     NvnSamplerPoolObject* pPrimarySamplerPool = nullptr;   // +0x078

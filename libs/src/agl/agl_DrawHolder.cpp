@@ -294,7 +294,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     }
 
     nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
-    list.commandHandle = cmd.EndRecording();
+    list.recorded = cmd.EndRecording();
     list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
     const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);

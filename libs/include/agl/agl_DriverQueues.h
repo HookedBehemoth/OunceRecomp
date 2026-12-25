@@ -96,7 +96,8 @@ struct QueueSlot {
 
     bool CanSubmit() const { return pQueue != nullptr && nn::util::HasAny(flags, QueueSlotFlag::Submits); }
     /// The handles submitted under the queue's lock, then the queue flushed or finished
-    void Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const;
+    void Submit(s32 count, nn::gfx::NativeCommandList* const* ppLists, bool flushes, bool finishes) const;
+    void Submit(const nn::gfx::CommandListRef& list, bool flushes, bool finishes) const;
 };
 static_assert(NN_OFFSETOF(QueueSlot, pQueueMemory) == 0x30);
 static_assert(NN_OFFSETOF(QueueSlot, flags) == 0x58);
@@ -164,7 +165,7 @@ struct DriverQueues {
     /// All queues' waiting lists, by their sort keys
     GUEST_REPLACE(frame_submit_queues) void SubmitWaiting();
     /// Flushes waiting lists, then submits one handle to the queue (the device's queues: GetDriverQueues())
-    GUEST_REPLACE(submit_waiting_and_handle) static void SubmitWaitingAndHandle(NvnQueueObject* pQueue, const u64* pHandle);
+    GUEST_REPLACE(submit_waiting_and_handle) static void SubmitWaitingAndFrame(NvnQueueObject* pQueue, const nn::gfx::CommandListRef* pFrame);
     /// The lists that have commands (the device's queues: GetDriverQueues())
     GUEST_REPLACE(layer_lists_submit) static void SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count,
                                                               bool flushes, bool finishes);

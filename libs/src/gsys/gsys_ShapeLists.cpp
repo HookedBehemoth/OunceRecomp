@@ -2,6 +2,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LayerList.h"
+#include "agl/agl_TextureData.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_MaterialBind.h"
@@ -15,12 +16,14 @@
 
 #include <cstdint>
 #include <new>
+#include <utility>
 
 // The shape lists recorded ahead: what a shape's draw calls instead of recording it again
 namespace gsys {
 
 namespace {
 
+constexpr u64 kProgramTexturesSize = 0x310;   // (a slot's textures, as the game deletes them)
 constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSize)
 
 /// Where the render manager's immediate list records
@@ -50,6 +53,36 @@ bool BindsLike(const DrawProgram& program, const DrawProgram& other) {
 }
 
 }  // namespace
+
+void ShapeResource::Destruct() {
+    if (pLodDrawLists != nullptr) {
+        for (u32 lod = 0; lod < lodLimit; ++lod) {
+            ShapeLodCommands& list = pLodDrawLists[lod];
+            list.recorded.Reset();
+            list.flags = list.flags & ~(agl::lyr::CommandListFlag::HasCommands | agl::lyr::CommandListFlag::Ended);
+        }
+    }
+    for (s32 i = 0; i < vertexInputCount; ++i) {
+        ShapeVertexInput& input = *ppVertexInputs[i];
+        input.reserved224 = 0;
+        input.isSet = 0;
+        input.state.isMade = 0;
+    }
+    vertexInputCount = 0;
+    if (pOwnedByte != nullptr) agl::DeleteObject(pOwnedByte, 1);
+    pOwnedByte = nullptr;
+    for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+        const ShapeProgramSlot& programSlot = slots[slot];
+        if (NN_UTIL_HAS_ANY(programSlot.flags, ShapeSlotFlag::OwnsTextures) && programSlot.pTextures != nullptr) {
+            agl::DeleteObject(const_cast<void*>(programSlot.pTextures), kProgramTexturesSize);
+        }
+        if (programSlot.vertexListOwner == slot && programSlot.pVertexList != nullptr) {
+            programSlot.pVertexList->recorded.Reset();
+            agl::DeleteObject(programSlot.pVertexList, sizeof(agl::lyr::OwnControlList));
+        }
+    }
+    const_cast<nn::g3d::ResShape*>(pFile)->pUserPtr = nullptr;
+}
 
 void ShapeResource::BuildVertexLists() {
     if (vertexListSize == 0) return;
@@ -227,7 +260,7 @@ ShapeResource::BindingCacheSize ShapeResource::CalcBindingCacheSize(s32 slot) co
     list.SetMemory(GetImmediateMemory(immediate), immediate.commandSize, true);
     list.BeginImmediate({.loadKind = nn::gfx::LoadListKind::BindingCacheMeasure});
     MarkCallsLists(holder.pCommands);
-    nn::gfx::CommandBuffer(holder.pCommands).CallCommands(1, &layout.unk168);
+    nn::gfx::CommandBuffer(holder.pCommands).CallCommands(layout.standInList);
 
     const auto bindWhite = [&](u32 location) {
         if (location == agl::LocationWord::kNone) return;
@@ -312,7 +345,7 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
         const agl::lyr::OwnControlList* pVertexList = pShape->slots[slot].pVertexList;
         if (pVertexList != nullptr && NN_UTIL_HAS_ANY(pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
             MarkCallsLists(holder.pCommands);
-            nn::gfx::CommandBuffer(holder.pCommands).CallCommands(1, &pVertexList->commandHandle);
+            nn::gfx::CommandBuffer(holder.pCommands).CallCommands(pVertexList->recorded);
         }
         BindItemResources(*this, holder, static_cast<const DrawProgram*>(programSlot.pProgramObject),
                           static_cast<const ProgramTextures*>(programSlot.pTextures), 0, static_cast<u32>(copy), false);
@@ -327,10 +360,10 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
             } else {
                 cache.flags &= static_cast<u8>(~ShapeBindingCache::Flag_Valid);
             }
-            cache.commandHandle = list.commandHandle;
+            cache.recorded = std::move(list.recorded);
         } else {
             cache.flags = 0;
-            cache.commandHandle = 0;
+            cache.recorded.Reset();
         }
         pControl += static_cast<u64>(shape.cacheCount) * dataSize;
     }

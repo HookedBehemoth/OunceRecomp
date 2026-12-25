@@ -403,12 +403,13 @@ void CommandBuffer::DispatchIndirect(u64 indirectAddress) const {
     gpu_dispatch_compute_indirect(Record(m_pNativeCommandBuffer, 16), indirectAddress);
 }
 
-void CommandBuffer::CallCommands(const u64* pList) const {
-    if (pList) CallCommands(1, pList);
+void CommandBuffer::CallCommands(const CommandListRef& list) const {
+    NativeCommandList* pList = list.Get();
+    CallCommands(1, &pList);
 }
 
-void CommandBuffer::CallCommands(s32 count, const u64* pHandles) const {
-    nvn_cmd_call(reinterpret_cast<nvn_cmd*>(m_pNativeCommandBuffer), count, pHandles);
+void CommandBuffer::CallCommands(s32 count, NativeCommandList* const* ppLists) const {
+    nvn_cmd_call(reinterpret_cast<nvn_cmd*>(m_pNativeCommandBuffer), count, reinterpret_cast<void* const*>(ppLists));
 }
 
 // ---- Copies and clears

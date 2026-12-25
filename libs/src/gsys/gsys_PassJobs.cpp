@@ -41,12 +41,12 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
     PassKeyJob** ppJobs = record.ppJobs;
     const s32 jobCount = record.jobCount;
     std::stable_sort(ppJobs, ppJobs + jobCount, [](const PassKeyJob* pA, const PassKeyJob* pB) { return pA->order < pB->order; });
-    u64 commandLists[kMaxJobs];
+    nn::gfx::NativeCommandList* commandLists[kMaxJobs];
     s32 count = 0;
     for (s32 i = 0; i < jobCount; ++i) {
         if (!NN_UTIL_HAS_ANY(ppJobs[i]->flags, PassKeyJobFlag::Recorded)) continue;
         if (count == kMaxJobs) engine::Fatal("gsys: a pass has more jobs than the engine's array holds");
-        commandLists[count++] = ppJobs[i]->commandList;
+        commandLists[count++] = ppJobs[i]->commandList.Get();
     }
     if (count == 0) return;
     NvnCommandBufferObject* pCmd = holder.GetCommands();
