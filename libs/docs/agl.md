@@ -67,7 +67,7 @@ What the game still owns of them, and where libs stands.
   set-up, memory, free and end; a heap group's blocks (`gpu_pool_create`) and a heap pool's end; the
   DynamicTextureAllocator's virtual pools (`dta_virtual_pool_create`) and the terrain resource heaps' pool
   (`agl_res_memory_pool_create`). The block classes' destructors are `agl_memory_pool_destruct`'s code (they store agl::GPUMemBlockBase's vtable),
-  so one libs function replaces them. The heap groups' lock, free and removal and `gpu_mem_block_new` are the game's.
+  so one libs function replaces them. The heap groups' lock, free and removal are the game's.
   The display's buffers (`display_buffers_pool_init`, `agl::BlitWindow::InitBuffers`): one 0x21 pool of the largest
   texture of the window's formats times its textures, sizes rounded up with a cap at 2^64's last multiple.
 - **Heap pools.** A group shares a pool between blocks only when its byte +0x20, the request and the caller's flags
@@ -77,8 +77,8 @@ What the game still owns of them, and where libs stands.
   on a heap whose blocks cannot be freed alone (sead heap +0xb0): bumped (`vt_gpu_pool_heap_fixed`); else a sead
   heap of offsets from 0x100000 with a 0x20-byte record a block (`vt_gpu_pool_heap_ranged`).
 - **Blocks.** libs' block helpers (`agl_UniformBlock`, `agl_UniformRing`, `agl_MappedRange`, `gfx_Memory`) serve the
-  game's blocks too. libs' own `UniformBlock::AllocateMemory` is gone: its callers use the game's
-  `ubo_object_pool_alloc`. Many functions call the block and pool helpers: the bottom function is easy to replace early,
+  game's blocks too. The blocks themselves (`NewGPUMemBlock`, `NewTextureBlock`) and a uniform
+  block's layout and memory (`UniformBlock::Declare`, `AddMember`, `AllocateMemory`) are libs' too, for the game's callers and libs'. Many functions call the block and pool helpers: the bottom function is easy to replace early,
   with the same arguments; the state (who holds which block) moves with each user. Test: scene changes over an hour,
   memory numbers in the log, unloads.
 - **Vertex and index data.** The primitive shapes are libs' whole: `PrimitiveShapeMeshes` (12 shapes, their 80 memory
@@ -93,11 +93,11 @@ What the game still owns of them, and where libs stands.
   libs' (`agl_ShaderProgramArchive.cpp`), as is a program's destructor; the variations' build, the byte-order helpers,
   the stage relocation and the source archive's set-up are the game's. Each shader file's memory is the game's;
   a shader's set-up (`gfx_shader_initialize`) is libs' (`gfx_Shader.cpp`). The files stay the game's.
-- **Textures.** libs has names, requests, retries and rollback (`agl_Tex*.cpp`), no load. The texture heap's contents
-  (loads, compaction, replacements, aliases, CPU-made tables) are the game's: `texdata_create`, `texdata_destroy`,
-  `texdata_frame_update`; game logic asks through `texres_request`. The patches `assets.c`, `texdata.c`,
-  `tex_dedup.c` and `tex_cpu.c` feed our texture store, and their work is to move into libs. Test: Market,
-  fast travel, the texture budget, `debug.nodata`.
+- **Textures.** libs has names, requests, retries and rollback (`agl_Tex*.cpp`), the texture heap's contents (loads,
+  compaction, replacements, aliases: `agl_TextureData.cpp`, `agl_HeapCompaction.cpp`), the textures made from memory
+  (`agl_TextureDataInitializer.cpp`) and the texture files used in place (`nn::gfx::ResTextureFile`,
+  `agl_TextureFileResource.cpp`). Their images come from the host's store (ounce_TextureStore.cpp;
+  [texture streaming](../../docs/direct/texture-streaming.md)). The terrain's tiles are tera's. Test: Market, fast travel, the texture budget.
 
 ## Still engine code
 

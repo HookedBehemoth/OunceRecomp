@@ -84,7 +84,7 @@ fn plumbing(f: &str) -> bool {
     // (runtime/nvn_native.c's helpers (draw_idx, ...) and libs' nn::gfx, a thin layer over the procs, too: the function
     // past them names the issuer, where "draw_idx<nn::gfx::" named most of a frame's draws alike)
     const P: &[&str] = &[
-        "hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "{anon}::call", "std::", "__", "draw_idx",
+        "hsd::", "vk::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "{anon}::call", "std::", "__", "draw_idx",
         "draw_indirect", "draw_mesh", "push_const", "bind_bufs_deferred", "clear_tex", "watch_", "nn::gfx::",
     ];
     P.iter().any(|p| f.starts_with(p))
@@ -986,10 +986,14 @@ fn note_state(state: &mut Tracked, op: &str, rest: &str) {
             state.insert("vp".into(), rest.to_string());
         }
         "sig" | "wait" | "bar" | "rep" | "rst" | "stride" => {}
-        // (a render condition holds for the draws until rendering is enabled again)
+        // (a render condition holds for the draws until rendering is enabled again. A list begins enabled, so that is no
+        // state: else the draw after the first condition had it and the one before had not, whichever two they were)
         "ren" => {
             state.remove("cond");
-            state.insert(op.to_string(), rest.to_string());
+            state.remove("ren");
+            if rest != "1" {
+                state.insert(op.to_string(), rest.to_string());
+            }
         }
         _ => {
             state.insert(op.to_string(), rest.to_string());
@@ -2445,6 +2449,20 @@ mod tests {
         assert_eq!(traded, ((0, 0, 0), 2));
         assert_eq!(word, ((0, 0, 1), 1));
         assert_eq!(decides, ((0, 0, 2), 0));
+    }
+
+    /// Rendering enabled again after a condition is how a list begins: a draw after it has the state of the draw before it,
+    /// so two that trade places around it are no difference; rendering off is a state
+    #[test]
+    fn rendering_enabled_again_is_the_state_a_list_begins_with() {
+        let text = "dlist 1 present 1\ns 0 q1\nl 1 job key=0\nrt 1 c0=x42:0.0 d=-\ndraw tris 0 3 i1 b0\ncond 1 a0\nren 1\ndraw tris 0 4 i1 b0\n\
+                    cond 1 b0\ndraw tris 0 5 i1 b0\nren 0\ndraw tris 0 6 i1 b0\ne\n";
+        let f = Frame::parse(Path::new("f"), text, None);
+        let of = |i: usize, k: &str| f.st(&f.actions[i]).get(k).map(str::to_string);
+        assert_eq!((of(0, "ren"), of(0, "cond")), (None, None));
+        assert_eq!((of(1, "ren"), of(1, "cond")), (None, None));
+        assert_eq!((of(2, "ren"), of(2, "cond").as_deref()), (None, Some("1 b0")));
+        assert_eq!((of(3, "ren").as_deref(), of(3, "cond")), (Some("0"), None));
     }
 
     #[test]

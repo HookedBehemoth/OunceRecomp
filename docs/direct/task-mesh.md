@@ -1,7 +1,7 @@
 # Task and mesh shaders
 
 This page explains how the back end draws the game's task+mesh and mesh-only programs and what to check before you
-change anything in that path. Read it before you touch `renderer/vk_task.cpp` or the translator's handling of
+change anything in that path. Read it before you touch `libs/src/vk/vk_task.cpp` or the translator's handling of
 mesh stages. Every mesh stage is drawn as the translator emits it.
 
 ## How a task+mesh draw runs
@@ -18,7 +18,7 @@ pieces of work:
 A compute step cannot run inside a rendering. In a job, the step is recorded into two plain secondaries that the layer
 list executes at the job's call, before the job; in a layer list, the rendering is ended before the step and begun
 again after it. For an indirect draw the task count is known only on the GPU, so a one-invocation compute step
-(`renderer/shaders/task_prep.comp`) reads the game's record first.
+(`libs/src/vk/shaders/task_prep.comp`) reads the game's record first.
 
 Folding the task stage into the mesh stage is not possible: one task workgroup feeds up to 32 mesh workgroups of up to
 126 vertices each, past the mesh output limits.

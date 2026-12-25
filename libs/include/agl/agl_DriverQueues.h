@@ -58,13 +58,14 @@ NN_UTIL_ENUM_FLAGS(QueueSlotFlag)
 enum class DriverFlag : u16 {
     None = 0,
     AsyncCompute = 1u << 0,      // a compute list of its own, else the work goes into the parent's list
+    HeadRestoreOverlap = 1u << 1,   // the primary list's head sets the usual overlap mode
     RestoreOverlap = 1u << 2,
     AlwaysSetOverlap = 1u << 3,
     HeadSignalEvent = 1u << 4,
     HeadWaitEvent = 1u << 5,
     HeadInitPools = 1u << 6,
     HeadInitScratch = 1u << 7,
-    Made = 0x77,                 // (as the queues are made: the bits above but AlwaysSetOverlap and HeadInitScratch, and bit 1)
+    Made = AsyncCompute | HeadRestoreOverlap | RestoreOverlap | HeadSignalEvent | HeadWaitEvent | HeadInitPools,
     HeadAny = HeadWaitEvent | HeadInitPools | HeadInitScratch,
 };
 NN_UTIL_ENUM_FLAGS(DriverFlag)
@@ -128,7 +129,7 @@ struct DriverQueues {
     u8 submitBank = 0;                             // +0x281
     u8 reserved282[6] = {};
     nn::os::MutexType submitMutex;                 // +0x288
-    u32 reserved2a8 = 0;                           // (cleared with each reset; no reader known)
+    u32 nextSyncEvent = 0;                         // +0x2a8: the sync events given out since the reset (counted up atomically)
     u8 reserved2ac[4] = {};
     s32 syncEventCount = 0;                        // +0x2b0
     u8 reserved2b4[4] = {};

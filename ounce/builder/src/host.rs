@@ -51,7 +51,10 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     fl.extend([format!("-I{}", s(&host)), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt))]);
     // (a tree from before libs' host was C++, an older commit's reference build: ounce check, statecmp)
     fl.extend(["runtime/os", "runtime/media", "libs/include/host/media"].iter().map(|d| root.join(d)).filter(|d| d.join("hos_sdl.h").is_file() || d.join("os.h").is_file()).map(|d| format!("-I{}", s(&d))));
-    fl.extend([format!("-I{}", s(&root.join("libs/include"))), format!("-I{}", s(&root.join("renderer/api"))), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
+    // (the renderer's interface; at the tree's top in an older commit's reference build)
+    let old_api = root.join("renderer/api");
+    let renderer_api = if old_api.is_dir() { old_api } else { root.join("libs/include/vk") };
+    fl.extend([format!("-I{}", s(&root.join("libs/include"))), format!("-I{}", s(&renderer_api)), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
     // (line tables: a crash report's frames in the runtime and the patches get their file:line, crash.rs)
     fl.extend(["-Wno-everything", "-O2", "-gline-tables-only", "-mcx16", "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types"].map(String::from));
     if cfg!(windows) {

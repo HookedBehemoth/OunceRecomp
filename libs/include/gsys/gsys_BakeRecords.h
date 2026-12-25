@@ -27,7 +27,7 @@ struct GUEST_CLASS(vt_bake_data_element) BakeDataElement {
     GUEST_VIRTUAL(0x70) s32 GetRecordCount() const;
     /// bake_records_fill: its records written at *ppCursor, which it moves past them, with the textures' handles;
     /// whether it could
-    GUEST_VIRTUAL(0x88) bool FillRecords(u8** ppCursor, const u64* pHandles, s32 handleCount) const;
+    GUEST_VIRTUAL(0x88) bool FillRecords(u8** ppCursor, const nn::gfx::DescriptorHandle* pHandles, s32 handleCount) const;
 };
 
 /// The bake-records manager's second base (at its +0x08): what a slot's ranges reach the buffer by
@@ -71,7 +71,7 @@ struct BakeRecordRange {
 
     const BakeDataElement* pElement = nullptr;   // +0x08
     const BakeRecordBuffer* pBuffer = nullptr;   // +0x10
-    u64 handles[HandleCount] = {};               // +0x18: the element's textures'
+    nn::gfx::DescriptorHandle handles[HandleCount] = {};   // +0x18: the element's textures'
     s32 firstRecord = 0;                         // +0x28
     u8 isPlaced = 0;                             // +0x2c
     u8 hasHandles = 0;                           // +0x2d: bit 0: bake_records_textures_request made them

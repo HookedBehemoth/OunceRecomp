@@ -62,8 +62,8 @@ pub const PREBUILT_LINK: &str = "prebuilt/link";
 pub const LIBCXX_FOLDER: &str = "libcxx";
 const LIBCXX_ARCHIVES: [&str; 2] = ["lib/libc++.a", "lib/libc++abi.a"];
 /// The renderer's static library in a Meson build folder, and its Ninja target: its sources with the translator's and
-/// zstd's objects (renderer/meson.build), which the game's executable links
-pub const RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
+/// zstd's objects (libs/src/vk/meson.build), which the game's executable links
+pub const RENDERER_TARGET: &str = "libs/src/vk/libounce_renderer.a";
 /// The PC below the runtime, the renderer and libs (libs/src/host/meson.build): on every system
 pub const HOST_TARGET: &str = "libs/src/host/libhost.a";
 /// What runs the game's program on it (libs/src/guest/meson.build)
@@ -80,7 +80,7 @@ pub const NN_COVERAGE_TARGET: &str = "libs/libnn_cov.a";
 const COVERAGE_WRITER: &str = "hos_coverage";
 
 /// clang's profile runtime (compiler-rt's), whose buffer writer libs/src/ounce/ounce_Coverage.cpp calls: from the clang that compiles
-/// libs (renderer/meson/clang.ini), so that its counters' format is the runtime's
+/// libs (libs/src/vk/meson/clang.ini), so that its counters' format is the runtime's
 fn profile_runtime() -> PathBuf {
     let out = Command::new("clang++").arg("-print-runtime-dir").output().unwrap_or_else(|e| fail(format!("clang++ -print-runtime-dir: {e}")));
     let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
@@ -158,16 +158,19 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
     let want = options.join("\n");
     if !dir.join("build.ninja").is_file() || have.as_deref() != Some(want.as_str()) {
         // (asked only when Meson sets the folder up: a build that only runs Ninja names a missing ninja itself, logged)
-        for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (renderer/meson/clang.ini)")] {
+        for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (libs/src/vk/meson/clang.ini)")] {
             if Command::new(tool).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_err() {
                 fail(format!("{tool} is not installed: {why} needs it"));
             }
         }
         let mut c = Command::new("meson");
-        c.current_dir(&layout.root).arg("setup").arg("--native-file").arg("renderer/meson/clang.ini").arg(&dir);
+        c.current_dir(&layout.root).arg("setup").arg("--native-file").arg(renderer_folder(&layout.root).to_string() + "/meson/clang.ini").arg(&dir);
         if dir.join("build.ninja").is_file() {
-            println!("the renderer: its options changed, meson setup --reconfigure (a whole rebuild)");
-            c.arg("--reconfigure");
+            // (Meson checks a reconfigure's options against those the folder was set up with: a new one needs a fresh folder)
+            let names = |text: &str| text.lines().map(|l| l.split('=').next().unwrap_or(l).to_string()).collect::<Vec<_>>();
+            let how = if names(have.as_deref().unwrap_or("")) == names(&want) { "--reconfigure" } else { "--wipe" };
+            println!("the renderer: its options changed, meson setup {how} (a whole rebuild)");
+            c.arg(how);
         }
         c.args(&options);
         logged(c, "meson setup", log);
@@ -216,6 +219,9 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let mut archives = link_archives(layout.kind, spine);
     // (an older commit's reference build (ounce check, statecmp) has not every one)
     archives.retain(|a| ![HOST_TARGET, GUEST_TARGET].contains(a) || layout.root.join(a).with_file_name("meson.build").is_file());
+    if renderer_folder(&layout.root) == OLD_RENDERER_FOLDER {
+        archives.iter_mut().filter(|a| **a == RENDERER_TARGET).for_each(|a| *a = OLD_RENDERER_TARGET);
+    }
     let mut ninja_targets = archives.clone();
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
@@ -252,6 +258,15 @@ pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
     }
     archives.extend(["libs/libounce.a", nn, GUEST_TARGET, HOST_TARGET]);
     archives
+}
+
+/// The renderer's folder before it moved to libs, and its archive there
+const OLD_RENDERER_FOLDER: &str = "renderer";
+const OLD_RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
+
+/// The renderer's folder: an older commit's reference build (ounce check, statecmp) has it at the tree's top
+fn renderer_folder(root: &Path) -> &'static str {
+    if root.join(OLD_RENDERER_FOLDER).join("meson.build").is_file() { OLD_RENDERER_FOLDER } else { "libs/src/vk" }
 }
 
 /// What the link takes of the build folder `dir` (or a release's), then the C++ library's archives
@@ -573,7 +588,11 @@ pub fn test(args: &[String]) {
                 println!("{l}");
             }
         }
-        if !keep && !golden {
+        // (a run whose pictures fail keeps them: one that fails once in many runs shows what was wrong)
+        let pictures_failed = !ok && crate::smoke::last_line(&lines).contains("pictures");
+        if pictures_failed {
+            println!("its pictures are kept: {}", r.dir.join("shots").display());
+        } else if !keep && !golden {
             let _ = std::fs::remove_dir_all(r.dir.join("shots"));
         }
         pass &= ok;

@@ -160,6 +160,7 @@ goes to the game, which takes it while it updates Link (`games/oot/patches/oot_s
 | `where` | Logs Link's position |
 | `teleport <x> <y> <z>` | Moves Link there. A map's actor positions are in its banc (`Banc/<area>/<map>_{Static,Dynamic}.bcett.byml.zs`, `tools/dump/byml.py`). The camera stays where it was and follows him only slowly: follow a teleport with `press ZL` to put it behind him, or what he does may be out of view (and its effects culled) |
 | `time <h>[:<mm>]` | Sets the time of day |
+| `terrain_free <share>` | (test-only) The share of the terrain stream's memory under which the game frees the tiles it has released (0.1): near 1, the stream's heap is compacted all the time, and the tiles in view move ([terrain tiles](direct/terrain-texels.md)) |
 | `equip <slot> <item>` | Puts the item on an equipment slot, e.g. `equip Weapon Weapon_Sword_Kokiri`. It does not check that the save owns it |
 | `warp <map> [<start>]` | Changes the map as an entrance does, e.g. `warp InsideTheDekuTree Entrance` (the start is a StartPos's `Name` in the banc; without one Link can land out of bounds). Follow it with `wait_until in_play` |
 | `effect <set> [<x> <y> <z>]` | Makes an emitter set by name, at Link or at that place |

@@ -12,6 +12,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_LayerList.h"
 #include "agl/agl_OcclusionQuery.h"
+#include "agl/agl_SystemPrograms.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_TextureTexels.h"
 #include "agl/agl_UniformRing.h"
@@ -36,6 +37,7 @@ SEAD_SINGLETON_IMAGE(PrimitiveVertexArrays);
 SEAD_SINGLETON_IMAGE(PrimitiveTextures);
 SEAD_SINGLETON_IMAGE(SystemConstants);
 SEAD_SINGLETON_IMAGE(ScratchHeap);
+SEAD_SINGLETON_IMAGE(SystemPrograms);
 
 // GPU memory blocks' tables, a class for each use
 __attribute__((weak)) extern const unsigned char s_RecordMemoryVirtuals[];
@@ -193,8 +195,7 @@ void RenderManager::Construct() {
     storageClassListCapacity = 0;
     pStorageClassList = nullptr;
     storageClassListCount = 0;
-    constexpr u8 kNewBarrierFlags = 1u << 3;   // (its meaning is unknown)
-    barrierFlags = kNewBarrierFlags;
+    barrierFlags = BarrierFlags_Made;
     reserved9cd[0] = reserved9cd[1] = reserved9cd[2] = 0;
 
     nn::os::InitializeMutex(&textureMutex, true, 0);
@@ -227,17 +228,18 @@ void RenderManager::Construct() {
     firstSamplerId = 0;
     samplerCursor = 0;
     usedSamplerCount = 0;
-    for (nn::os::MutexType& mutex : reservedMutexes) nn::os::InitializeMutex(&mutex, true, 0);
-    for (sead::ListImpl& list : reservedLists) list.init();
-    reservedc90 = 0;
+    nn::os::InitializeMutex(&reservedc20, true, 0);
+    nn::os::InitializeMutex(&deletedMutex, true, 0);
+    for (sead::ListImpl& list : deletedObjects) list.init();
+    peakDeletedCount = 0;
     clearFlags = ManagerClearFlag::Made;
     memoryFlags = ManagerMemoryFlag::Made;
     useFlags = ManagerUseFlag::Made;
     flags = ManagerFlag::Made;
     reservedc98 = -1;
     useReport = UseReport::Counter16;
-    reservedc9d[0] = 0;
-    reservedc9d[1] = 0;
+    deletedList = 0;
+    otherDeletedList = 0;
     useMemory.Construct(s_RecordMemoryVirtuals, nullptr);
     useAddress = 0;
 
@@ -251,8 +253,7 @@ void RenderManager::Construct() {
     device.drawLockCallback = static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(engine::addresses.pGraphicsDeviceNoOp));
     reserveda70.copy("Default");
 
-    constexpr u32 kNewOptionFlags = 0x80;   // (its meaning is unknown)
-    optionFlags = kNewOptionFlags;
+    optionFlags = ManagerOptionFlag::Made;
     openCommandBuffers = 0;
     textureObjectCount = 0;
     samplerObjectCount = 0;
@@ -273,14 +274,17 @@ void ScratchHeap::Construct() {
     pFrameHeaps[0] = nullptr;
     pFrameHeaps[1] = nullptr;
     reserved60 = 0;
-    for (u64& value : reserved68) value = 0;
+    reserved68 = 0;
+    pArchiveDevice = nullptr;
+    pArchive = nullptr;
     pDebugHeap = nullptr;
-    reserved88 = 0;
+    pNdsrNetworks = nullptr;
     peakAllocated = 0;
-    reserved98 = 0;
-    reserveda0 = 0;
+    peakFrameAllocated = 0;
+    frameHeapIndex = 0;
+    lastFrameHeapIndex = 0;
+    pMouseCursorRoom = nullptr;
     pMouseCursor = nullptr;
-    reservedb0 = 0;
     mouseCursorMemory.Construct(engine::pGpuMemBlockVirtuals, nullptr);
     // (an empty function, as the render manager's)
     pCallback = engine::addresses.pGraphicsDeviceNoOp;
@@ -297,10 +301,10 @@ void ScratchHeap::Initialize(sead::Heap* pParent, sead::Heap* pNewDebugHeap, u64
     }
     if (!withCursor) return;
 
-    constexpr usize kCursorObjectSize = 0xf8;
     constexpr u32 kCursorSize = 0x20;
     constexpr u32 kMemoryKind = 8;
-    pMouseCursor = ::operator new(kCursorObjectSize, pParent, 8);
+    // (its constructor runs with the picture, agl_resource_init)
+    pMouseCursorRoom = static_cast<TextureSamplerData*>(::operator new(sizeof(TextureSamplerData), pParent, 8));
     TextureData texture;   // (only measured)
     texture.format = TextureFormat::R8_G8_B8_A8_Unorm;
     texture.SetUpShape(DynamicTextureShape::Type_2d, kCursorSize, kCursorSize, 1, 1, DynamicTextureShapeFlag::None, 0);
@@ -311,6 +315,12 @@ void ScratchHeap::Initialize(sead::Heap* pParent, sead::Heap* pNewDebugHeap, u64
     desc.kind = kMemoryKind;
     desc.pName = "agl::PrivateResource(MouseCursor)";
     AllocGPUMemBlockOfKind(mouseCursorMemory, desc, 1);
+}
+
+void SystemPrograms::Construct() {
+    pVirtuals = s_SystemProgramsVirtuals;
+    programs.setBuffer(ProgramCount, programPlaces);
+    for (ShaderProgramArchive& archive : archives) archive.Construct();
 }
 
 namespace detail {
@@ -352,8 +362,8 @@ GraphicsSettings* CreateGraphicsSettings(sead::Heap* pHeap) {
     pSettings->gpuUncachedAttributes = 0;
     pSettings->tileWidth = kTileSize;
     pSettings->tileHeight = kTileSize;
-    pSettings->reserved18 = 0;
-    pSettings->reserved20 = 0;
+    for (u16& threshold : pSettings->colorReductionThresholds) threshold = 0;
+    for (u32& value : pSettings->reserved1c) value = 0;
     s_pGraphicsSettings = pSettings;
     return pSettings;
 }
@@ -381,11 +391,20 @@ FrameCounter* CreateFrameCounter(sead::Heap* pHeap) {
     auto* const pCounter = static_cast<FrameCounter*>(
         sead::NewSingleton(pHeap, sizeof(FrameCounter), s_FrameCounterDisposerVirtuals, s_pFrameCounterDisposer));
     pCounter->pVirtuals = s_FrameCounterVirtuals;
-    pCounter->reserved08 = 1;
+    pCounter->flags = FrameCounterFlag::Advances;
     pCounter->frame = 1;
     pCounter->eventValues = 0;
     s_pFrameCounter = pCounter;
     return pCounter;
+}
+
+SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap) {
+    if (s_pSystemPrograms != nullptr) return s_pSystemPrograms;
+    auto* const pPrograms = static_cast<SystemPrograms*>(
+        sead::NewSingleton(pHeap, sizeof(SystemPrograms), s_SystemProgramsDisposerVirtuals, s_pSystemProgramsDisposer));
+    pPrograms->Construct();
+    s_pSystemPrograms = pPrograms;
+    return pPrograms;
 }
 
 DrawFilter* CreateDrawFilter(sead::Heap* pHeap) {
@@ -422,8 +441,9 @@ UniformRing* CreateUniformRing(sead::Heap* pHeap) {
     pRing->offset = 0;
     pRing->allocationCount = 0;
     pRing->allocatedSize = 0;
-    pRing->reserved78 = 0;
-    pRing->reserved80 = 0;
+    pRing->peakAllocationCount = 0;
+    pRing->peakAllocatedSize = 0;
+    pRing->frameBank = 0;
     s_pUniformRing = pRing;
     return pRing;
 }
@@ -436,9 +456,14 @@ DynamicBlockAllocator* CreateDynamicBlockAllocator(sead::Heap* pHeap) {
     pBlocks->memory.Construct(engine::pGpuMemBlockVirtuals, nullptr);
     pBlocks->blockCount = 0;
     pBlocks->pBlocks = nullptr;
-    for (u64& value : pBlocks->reserved58) value = 0;
-    for (u64& value : pBlocks->reserved70) value = 0;
-    pBlocks->reserved80 = 0;
+    for (UniformRing::FrameEnd& end : pBlocks->frameEnds) end = {};
+    pBlocks->blockCursor = 0;
+    pBlocks->offset = 0;
+    pBlocks->allocationCount = 0;
+    pBlocks->allocatedSize = 0;
+    pBlocks->peakAllocationCount = 0;
+    pBlocks->peakAllocatedSize = 0;
+    pBlocks->frameBank = 0;
     s_pDynamicBlockAllocator = pBlocks;
     return pBlocks;
 }
@@ -451,7 +476,7 @@ gsys::QueryPool* CreateQueryPool(sead::Heap* pHeap) {
     pPool->cursor = 0;
     pPool->reserved1c = 0;
     pPool->allocatedSlots = 0;
-    pPool->reserved24 = 0;
+    pPool->peakAllocatedSlots = 0;
     pPool->reportMemory.Construct(engine::pOcclusionQueryMemoryVirtuals, nullptr);
     pPool->flagCapacity = 0;
     pPool->pFlags = nullptr;
@@ -463,7 +488,7 @@ gsys::QueryPool* CreateQueryPool(sead::Heap* pHeap) {
     pPool->blockIndex = 0;
     pPool->status = 0;
     pPool->allocationCount = 0;
-    pPool->reservedf4 = 0;
+    pPool->peakAllocationCount = 0;
     pPool->boxes.setBuffer(0, nullptr);
     pPool->spheres.setBuffer(0, nullptr);
     pPool->cylinders.setBuffer(0, nullptr);
@@ -489,7 +514,8 @@ gsys::SystemTextures* CreateSystemTextures(sead::Heap* pHeap) {
         for (TextureSamplerData*& pTexture : pTextures->pTextures) pTexture = nullptr;
         for (const PrimitiveTextures::MaterialTexture*& pTexture : pTextures->pMaterialTextures) pTexture = nullptr;
         for (u64& value : pTextures->reserved1c0) value = 0;
-        pTextures->reserved20a = 4;
+        constexpr u16 kTextureSize = 4;
+        pTextures->textureSize = kTextureSize;
         s_pPrimitiveTextures = pTextures;
     }
     return reinterpret_cast<gsys::SystemTextures*>(s_pPrimitiveTextures);
@@ -551,9 +577,9 @@ HostPc* CreateHostPc(sead::Heap* pHeap) {
     auto* const pHostPc =
         static_cast<HostPc*>(sead::NewSingleton(pHeap, sizeof(HostPc), s_HostPcDisposerVirtuals, s_pHostPcDisposer));
     pHostPc->pVirtuals = s_HostPcVirtuals;
-    pHostPc->pReserved08 = nullptr;
-    pHostPc->reserved10 = 0;
-    pHostPc->pReserved18 = nullptr;
+    pHostPc->pFileDevice = nullptr;
+    pHostPc->fileCount = 0;
+    pHostPc->pFiles = nullptr;
     nn::os::InitializeMutex(&pHostPc->mutex, true, 0);
     pHostPc->flags = 0;
     ConstructString(pHostPc->command);
@@ -598,8 +624,7 @@ void InitializeUniformRing(UniformRing* pRing, const BlockAllocatorArg& arg) {
         desc.pName = "agl::utl::DynamicUniformBlockAllocator";
         AllocGPUMemBlockOfKind(pRing->memory, desc, 1);
     }
-    pRing->lastPlaces[0] = pRing->lastPlaces[2] = arg.blockCount - 1;
-    pRing->lastPlaces[1] = pRing->lastPlaces[3] = static_cast<u32>(arg.size) - 1;
+    for (UniformRing::FrameEnd& end : pRing->frameEnds) end = {arg.blockCount - 1, static_cast<u32>(arg.size) - 1};
 }
 
 // agl_dynamic_block_alloc_b

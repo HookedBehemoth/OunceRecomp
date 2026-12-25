@@ -141,7 +141,7 @@ struct DepthBufferDraw {
     void* pBlurAdjust = nullptr;          // +0x2060
     DepthPyramid pyramid;                 // +0x2068
     u8 rest[0x34a0 - 0x2a98] = {};        // +0x2a98: the blocks (DepthBufferEx)
-    u64* pHandleTables[2] = {};           // +0x34a0: by the view block's current copy
+    nn::gfx::DescriptorHandle* pHandleTables[2] = {};   // +0x34a0: by the view block's current copy
     u32 handleCount = 0;                  // +0x34b0
     u32 reserved34b4 = 0;
     const u32* pHandleLocations = nullptr;   // +0x34b8

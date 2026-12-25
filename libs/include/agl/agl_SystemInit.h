@@ -6,6 +6,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_GraphicsSettings.h"
+#include "agl/agl_UniformRing.h"
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
@@ -30,7 +31,6 @@ struct PrimitiveShapeVertexArrays;
 struct RenderManager;
 struct ScratchHeap;
 struct SystemPrograms;
-struct UniformRing;
 
 /// A string's buffer as agl's set-up arguments hold it (its start and size; the text after it)
 struct SetupStringBuffer {
@@ -57,12 +57,12 @@ struct InitArg {
     u32 queryPoolCounts[4];            // +0x06c: the occlusion queries' pool (agl_dynamic_block_alloc_c's)
     u8 reserved07c[4];
     u64 minPoolSize;                   // +0x080: the GPU heap's least pool (MemoryPoolHeapMgr::minPoolSize)
-    u32 reserved088;                   // (0x10)
-    u32 reserved08c;                   // (0x80)
+    u32 reserved088;                   // (0x10 by default; no reader in the game)
+    u32 reserved08c;                   // (0x80 by default; no reader in the game)
     SetupStringBuffer drawFilter;      // +0x090: the draw filter's text ("Filter = designer")
     u8 reserved0a0[0x19c - 0xa0];      // (+0x09c: the text's 0x100 bytes)
     u8 reserved19c[4];
-    u8 reserved1a0;                    // (1)
+    u8 reserved1a0;                    // (1 by default; no reader in the game)
     u8 hostPcEnabled;                  // +0x1a1: the host PC link's argument
     u8 fromSystemTask;                 // +0x1a2: 1 when the system task fills them (0 by default; the set-up reads it not)
     u8 reserved1a3[5];
@@ -139,13 +139,20 @@ struct DynamicBlockAllocator {
     u32 blockCount;              // +0x48
     u8 reserved4c[4];
     ShaderStorageBlock* pBlocks; // +0x50 (their table of virtual functions is the game's)
-    u64 reserved58[3];
-    u64 reserved70[2];
-    u8 reserved80;
+    UniformRing::FrameEnd frameEnds[2];   // +0x58: the uniform ring's fields again
+    u32 blockCursor;             // +0x68
+    u32 offset;                  // +0x6c
+    s32 allocationCount;         // +0x70
+    s32 allocatedSize;           // +0x74
+    s32 peakAllocationCount;     // +0x78
+    s32 peakAllocatedSize;       // +0x7c
+    u8 frameBank;                // +0x80
 
     /// Its blocks' objects and its memory from the heap (agl_dynamic_block_alloc_b)
     void Initialize(const BlockAllocatorArg& arg);
 };
+static_assert(NN_OFFSETOF(DynamicBlockAllocator, blockCursor) == 0x68);
+static_assert(NN_OFFSETOF(DynamicBlockAllocator, frameBank) == 0x80);
 static_assert(sizeof(DynamicBlockAllocator) == 0x88);
 /// The instance
 __attribute__((weak)) extern DynamicBlockAllocator* s_pDynamicBlockAllocator;
@@ -182,10 +189,10 @@ struct HostPc {
     void Initialize(const HostPcArg& arg, sead::Heap* pDebugHeap);
 
     const void* pVirtuals;                      // +0x00: the image's
-    void* pReserved08;                          // (made on the debug heap)
-    s32 reserved10;
+    void* pFileDevice;                          // +0x08: what it loads files with (made on the debug heap)
+    s32 fileCount;                              // +0x10
     u8 reserved14[4];
-    void* pReserved18;                          // (made on the debug heap)
+    void* pFiles;                               // +0x18: of 0x20 bytes each: the files that are loaded (on the debug heap)
     nn::os::MutexType mutex;                    // +0x20
     u32 flags;                                  // +0x40: bit 0 the argument's
     u8 reserved44[4];
@@ -203,7 +210,7 @@ RenderManager* CreateRenderManager(sead::Heap* pHeap);
 ScratchHeap* CreateScratchHeap(sead::Heap* pHeap);   // (agl::detail::PrivateResource, the engine's name)
 FrameCounter* CreateFrameCounter(sead::Heap* pHeap);
 DrawFilter* CreateDrawFilter(sead::Heap* pHeap);
-GUEST_CALL(agl_programs_create) SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap);
+SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap);
 GUEST_CALL(dta_instance_create) DynamicTextureAllocator* CreateDynamicTextureAllocator(sead::Heap* pHeap);
 DynamicUniformBlock* CreateSystemConstants(sead::Heap* pHeap);
 UniformRing* CreateUniformRing(sead::Heap* pHeap);

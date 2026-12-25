@@ -384,20 +384,8 @@ void GroundWorkDestroy(WorkParts work) {
     delete work.buckets;
 }
 
-namespace {
-
-void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
-    if (pool == nullptr || (pool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 alignedLo = nn::util::AlignDown(offset, 0x40);
-    const u64 alignedHi = nn::util::AlignUp(offset + size, 0x40);
-    agl::detail::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
-}
-
-}  // namespace
-
 void Resource::InvalidateMemory() {
-    InvalidatePoolRange(data->map0_pool, data->map0_offset, data->map0_size);
-    InvalidatePoolRange(data->map1_pool, data->map1_offset, data->map1_size);
+    data->sampler.InvalidateCpuCache(0, data->sampler.shape.size);
 
     u32 expected = flags;
     const u32 clearMask = ~static_cast<u32>(ResourceFlag::kInvalidate);

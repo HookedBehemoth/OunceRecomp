@@ -70,7 +70,7 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
 
 /// agl's program for the spread, among the system's
 const agl::ShaderProgram& GetSpreadProgram() {
-    return s_pSystemPrograms->pList->spread;
+    return GetSystemProgram(SystemProgram::Spread);
 }
 
 }  // namespace

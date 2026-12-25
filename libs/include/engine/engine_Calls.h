@@ -127,7 +127,7 @@ __attribute__((weak)) extern unsigned char pEmptyReflectionModels[];
 __attribute__((weak)) extern unsigned char pEmptyDepthListener[];
 __attribute__((weak)) extern unsigned char pEmptySmaaOutput[];
 __attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
-__attribute__((weak)) extern gsys::GpuTimes* const pGpuTimes;
+__attribute__((weak)) extern gsys::GpuTimes* pGpuTimes;
 __attribute__((weak)) extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps)
 __attribute__((weak)) extern unsigned char pLayerItemVtable[];            // agl::lyr::LayerItem's
 __attribute__((weak)) extern unsigned char pLayerRendererArgVtable[];     // agl::lyr::LayerRenderer::InitArg's
@@ -180,6 +180,7 @@ __attribute__((weak)) extern const f32 pGfxBorderColors[];         // nn::gfx's 
 // one's (8), the source one's (0)
 __attribute__((weak)) extern const s64 pGfxVariationProgramOffsets[];
 __attribute__((weak)) extern const unsigned char pShaderProgramVirtuals[];   // agl::ShaderProgram's, its address point
+__attribute__((weak)) extern const unsigned char pShaderVariationsVirtuals[];   // agl::ShaderProgramVariations' (+0x08)
 __attribute__((weak)) extern const s32 pSampleClassOffsets[];
 __attribute__((weak)) extern unsigned char pLayer3DVirtuals[];
 __attribute__((weak)) extern unsigned char pWindowBufferVirtuals[];

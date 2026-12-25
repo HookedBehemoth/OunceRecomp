@@ -35,7 +35,7 @@ PATCH_AT(0x837a1aec, word(0x4b0902a9), instead, w9, ui_constants_swap, as(x20, r
 }
 
 /* ---- The text boxes' glyph textures ---- */
-volatile int64_t ui_glyph_cells, ui_glyph_uploads;   /* (assets.c's line) */
+volatile int64_t ui_glyph_cells, ui_glyph_uploads;   /* (patch_log.c's line) */
 
 PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, ui_glyphs_unmap, as(x0, texture)) {
     if (hr_host_spine_ui_glyphs_end_plots(GP(texture))) os_atomic_inc(&ui_glyph_uploads);

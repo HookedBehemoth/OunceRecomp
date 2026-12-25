@@ -36,8 +36,6 @@ namespace {
 using QueueRecord = ShapeListRecord;
 using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 
-constexpr u32 kCounterSamplesPassed = 1;
-constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
 
 using PerShapeDraw = sead::AnyDelegate1<const PassShapeDraw&>;
@@ -138,40 +136,29 @@ void WriteDrawState(const JobContext& ctx) {
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     nn::gfx::CommandBuffer cmd(pCmd);
 
-    nn::gfx::BlendDesc blend;
-    blend.blendEnableMask = ctx.blendTargets;
-    blend.logicOp = Value(nn::gfx::LogicOp::Copy);
-    for (s32 i = 0; i < 8; ++i) {
-        const u8* pTarget = ctx.blend[i];
-        blend.targets[i] = {pTarget[0], pTarget[2], pTarget[1], pTarget[3], pTarget[4], pTarget[5]};
+    nn::gfx::BlendTargetState targets[8];
+    for (u8 i = 0; i < 8; ++i) {
+        const u8* pTarget = ctx.blend[i];   // (the source's colour and alpha, the destination's, the equations)
+        targets[i] = {i, static_cast<nn::gfx::BlendFunc>(pTarget[0]), static_cast<nn::gfx::BlendFunc>(pTarget[2]),
+                      static_cast<nn::gfx::BlendFunc>(pTarget[1]), static_cast<nn::gfx::BlendFunc>(pTarget[3]),
+                      static_cast<nn::gfx::BlendEquation>(pTarget[4]), static_cast<nn::gfx::BlendEquation>(pTarget[5])};
     }
-    cmd.BindBlendDesc(blend);
+    cmd.BindBlend({static_cast<u8>(ctx.blendTargets), nn::gfx::LogicOp::Copy}, targets);
     cmd.SetBlendColor(reinterpret_cast<const f32*>(ctx.blendColor));
     cmd.BindChannelMasks(static_cast<u32>(ctx.boundChannelMask));
 
-    nn::gfx::DepthStencilDesc depth;
-    depth.depthTest = ctx.depthTest;
-    depth.depthWrite = ctx.depthWrite;
-    depth.depthFunc = ctx.depthFunc;
-    depth.stencilTest = ctx.stencilTest;
-    depth.stencilFunc = ctx.stencil[3];
-    depth.stencilFail = ctx.stencil[0];
-    depth.stencilDepthFail = ctx.stencil[1];
-    depth.stencilDepthPass = ctx.stencil[2];
-    cmd.BindDepthStencilDesc(depth);
+    const nn::gfx::StencilFaceState face = {static_cast<nn::gfx::CompareFunc>(ctx.stencil[3]), static_cast<nn::gfx::StencilOp>(ctx.stencil[0]),
+                                            static_cast<nn::gfx::StencilOp>(ctx.stencil[1]), static_cast<nn::gfx::StencilOp>(ctx.stencil[2])};
+    cmd.BindDepthStencilTest({ctx.depthTest != 0, ctx.depthWrite != 0, static_cast<nn::gfx::CompareFunc>(ctx.depthFunc), ctx.stencilTest != 0, face, face});
     if (ctx.stencilTest == 1) {
-        const u32 bothFaces = Value(nn::gfx::Face::FrontAndBack);
+        constexpr nn::gfx::Face bothFaces = nn::gfx::Face::FrontAndBack;
         cmd.SetStencilValueMask(bothFaces, static_cast<u32>(ctx.stencilValueMask));
         cmd.SetStencilMask(bothFaces, 0xff);
         cmd.SetStencilRef(bothFaces, static_cast<u32>(ctx.stencilRef));
     }
 
-    nn::gfx::PolygonDesc polygon;
-    polygon.cullMode = ctx.cullFace;
-    polygon.frontFace = Value(nn::gfx::FrontFace::Cw);
-    polygon.polygonMode = ctx.polygonMode;
-    polygon.offsetEnables = (ctx.polygonOffsetEnables & 1u) != 0 ? 7u : 0u;
-    cmd.BindPolygonDesc(polygon);
+    cmd.BindPolygon({static_cast<nn::gfx::Face>(ctx.cullFace), nn::gfx::FrontFace::Ccw, static_cast<nn::gfx::PolygonMode>(ctx.polygonMode),
+                     (ctx.polygonOffsetEnables & 1u) != 0 ? nn::gfx::PolygonOffset::All : nn::gfx::PolygonOffset::None});
     f32 offset[3];
     const u32 offsetWords[3] = {ctx.offsetFactor, ctx.offsetUnits, ctx.offsetClamp};
     std::memcpy(offset, offsetWords, sizeof(offset));
@@ -203,7 +190,7 @@ void BeginConditionalRender(JobContext& ctx, const QueryBlock* pBlock, s32 slot)
     s32 index = -1;
     if (pBlock != nullptr) {
         const u64 address = GetReportAddress(*pBlock, static_cast<u32>(slot));
-        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(kRenderEnableNotEqual, address);
+        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(nn::gfx::ConditionalRenderMode::RenderIfNotEqual, address);
         index = slot;
     }
     ctx.pConditionalBlock = pBlock;
@@ -218,7 +205,7 @@ void BeginUnitConditionalRender(JobContext& ctx, const QueryBlock* pBlock) {
     if (pBlock != nullptr) {
         if (((pBlock->nearViews >> ctx.viewSlot) & 1u) == 0) return;
         nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(
-            kRenderEnableNotEqual, GetReportAddress(*pBlock, 0));
+            nn::gfx::ConditionalRenderMode::RenderIfNotEqual, GetReportAddress(*pBlock, 0));
         index = 0;
     }
     ctx.pConditionalBlock = pBlock;
@@ -230,11 +217,11 @@ void ReportSamples(const JobContext& ctx, QueryBlock& block, u32 slot) {
     if (index >= block.flagCount) index = 0;
     block.pSlotFlags[static_cast<s32>(index)] |= kQuerySlotIssued;
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
-    nn::gfx::CommandBuffer(pCmd).ReportCounter(kCounterSamplesPassed, GetReportAddress(block, slot));
+    nn::gfx::CommandBuffer(pCmd).ReportCounter(nn::gfx::CounterType::SamplesPassed, GetReportAddress(block, slot));
 }
 
 void ResetSamples(const JobContext& ctx) {
-    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).ResetCounter(kCounterSamplesPassed);
+    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).ResetCounter(nn::gfx::CounterType::SamplesPassed);
 }
 
 /// The item's own draw
@@ -683,22 +670,22 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
     if (!NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite)) ctx.flags |= JobContextFlag::DefaultDepthWrite;
 
     const bool reverse = NN_UTIL_HAS_ANY(word, PassWord::ReverseDepth);
-    const nn::gfx::DepthFunc orEqual = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
-    const nn::gfx::DepthFunc strict = reverse ? nn::gfx::DepthFunc::Greater : nn::gfx::DepthFunc::Less;
-    nn::gfx::DepthFunc func = equalDepth ? nn::gfx::DepthFunc::Equal : orEqual;
+    const nn::gfx::CompareFunc orEqual = reverse ? nn::gfx::CompareFunc::Gequal : nn::gfx::CompareFunc::Lequal;
+    const nn::gfx::CompareFunc strict = reverse ? nn::gfx::CompareFunc::Greater : nn::gfx::CompareFunc::Less;
+    nn::gfx::CompareFunc func = equalDepth ? nn::gfx::CompareFunc::Equal : orEqual;
     bool write = !blendClass && !equalDepth;
     if (ctx.passByte == kPassByteDepthOnly) {
         func = ctx.channelMask != 0 ? orEqual : strict;
         write = true;
     } else {
         if (ctx.passByte == kPassByteEqualOnly) {
-            func = nn::gfx::DepthFunc::Notequal;
+            func = nn::gfx::CompareFunc::Notequal;
             write = false;
         }
         if (ctx.channelMask == 0) func = strict;
     }
     const bool test = !NN_UTIL_HAS_ANY(word, PassWord::NoDepthTest);
-    if (!test) func = nn::gfx::DepthFunc::Always;
+    if (!test) func = nn::gfx::CompareFunc::Always;
     write = (test && write) || NN_UTIL_HAS_ANY(word, PassWord::DepthWrite);
     if (NN_UTIL_HAS_ANY(word, PassWord::NoDepthWrite)) write = false;
 

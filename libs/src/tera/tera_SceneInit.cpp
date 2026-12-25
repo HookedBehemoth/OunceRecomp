@@ -56,7 +56,7 @@ void ConstructEntry(DrawViewEntry& entry) {
 
 /// The first view's block: its members, inlined as the engine declares them
 void DeclareViewBlock(agl::UniformBlock& block, sead::Heap* pHeap, u64 extraSize) {
-    block.DeclareOfGame(kViewBlockMembers, pHeap);
+    block.Declare(kViewBlockMembers, pHeap);
     for (u32 i = 0; i < kSingleMembers; i++) block.AddMember(1, kVec4Words, kVec4Type, kVec4Alignment);
     for (u32 i = 0; i < kMaterialMembers; i++) block.AddMember(Scene::kMaterialCount, kVec4Words, kVec4Type, kVec4Alignment);
     block.AddMember(kTileMemberCount, kVec4Words, kVec4Type, kVec4Alignment);
@@ -103,7 +103,7 @@ void Scene::Init(const SceneInitArgs& args) {
         } else {
             block.ShareLayout(views[0].view_block);
         }
-        block.AllocateMemoryOfGame(own_heap, kViewBlockCopies, kViewBlockElements);
+        block.AllocateMemory(own_heap, kViewBlockCopies, kViewBlockElements);
         FlushViewBlockCopies(block);
     }
     own_heap->GetFreeSize();

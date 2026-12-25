@@ -7,6 +7,7 @@
 
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -39,7 +40,9 @@ ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSi
     pRequest->pool.base = base;
     pRequest->pTexels = base - TextureMemory::HeaderSize;
     pRequest->pool.end = base + storageSize;
+    engine::BeginPoolRole(engine::PoolRole::Images, "agl::TextureDataMgr's replace request");
     InitializePoolContext(pRequest->pool, storageSize, reinterpret_cast<void*>(base));
+    engine::EndPoolRole();
     return pRequest;
 }
 
@@ -48,8 +51,8 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
     const u32 size = description.imageSize;
     const nn::gfx::DescriptorSlot slot = request.description.slot;
     detail::CopyDescription(request.description, description, request.GetResource());
-    if (description.mipCount != 0) detail::PlaceMips(request.description, description.ppMips, description.mipCount, request.pTexels);
-    request.description.pContainer->pMemory = reinterpret_cast<void*>(request.pTexels);
+    if (description.info.mipCount != 0) detail::PlaceMips(request.description, description.ppMips, description.info.mipCount, request.pTexels);
+    request.description.pContainer->pTextureData = reinterpret_cast<nn::util::BinaryBlockHeader*>(request.pTexels);
     void* pTo = reinterpret_cast<void*>(request.pTexels + TextureMemory::HeaderSize);
     std::memcpy(pTo, description.ppMips[0], size);
     if (NvnMemoryPoolObject* pNvnPool = request.pool.GetNvnPool()) {
@@ -151,11 +154,11 @@ bool TextureDataMgr::PutRequestsInPlace() {
             continue;
         }
         if (detail::IsLocked(data.memory)) continue;
+        // (the host's: the new content, before the texture's objects end and are made again over it) DEVIATION(texture-host-events)
+        OnTextureRebind(data, *request.pDescription);
         detail::Unregister(data.texture, false);
         data.Clear(TextureDataUnit::Flag::Registered);
         TakeDescription(data, *request.pDescription);
-        // (the host's: the new content, before the texture's objects are made over it) DEVIATION(texture-host-events)
-        OnTextureRebind(data, *request.pDescription);
         detail::Rebind(data, request.pTexels, *request.pDescription, request.pool);
         replaceRequests.erase(&request);
         replacing.pushBack(&request);

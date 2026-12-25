@@ -141,7 +141,6 @@ extern "C" {
     B(NVN_LOG_DEVINFO, "nvn.log_devinfo", DEV, 0, "the device's queries")                                                    \
     B(NVN_LOG_POOLS, "nvn.log_pools", DEV, 0, "who makes each memory pool")                                                   \
     B(NVN_LOG_SIZES, "nvn.log_sizes", DEV, 0, "texture and buffer sizes asked for")                                           \
-    B(NVN_LOG_CHMASK, "nvn.log_chmask", DEV, 0, "channel mask changes")                                                       \
     S(NVN_LOG_TEX, "nvn.log_tex", DEV, "", "<w>x<h>: textures of that size")                                                  \
     S(NVN_WATCH_TEX_SIZE, "nvn.watch_tex_size", DEV, "", "<w>x<h>: CPU writes into textures of that size")                    \
     S(NVN_WATCH_TEX_AT, "nvn.watch_tex_at", DEV, "", "<hex>: only the texture at that address")                               \
@@ -224,7 +223,6 @@ extern "C" {
     S(DBG_ASSETCHECK, "debug.assetcheck", DEV, "", "prepared textures compared with the game's")                              \
     B(DBG_ASSETDUMP, "debug.assetdump", DEV, 0, "prepared textures dumped")                                                   \
     B(DBG_NOASSETS, "debug.noassets", DEV, 0, "the texture store not used")                                                   \
-    B(DBG_TILELOG, "debug.tilelog", DEV, 0, "OoT: terrain tiles logged")                                                      \
     B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
     S(DBG_MEMWATCH, "debug.memwatch", DEV, "", "guest addresses whose writes are reported")                                   \
     S(DBG_MEMFIND, "debug.memfind", DEV, "", "<values>[@<present>]: where in guest memory those values are")                  \
@@ -232,7 +230,6 @@ extern "C" {
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     S(DBG_TRACE, "debug.trace", DEV, "", "OoT: <pc>[:<item>;...],...: entries of guest functions with registers, memory and lr frames (games/oot/patches/diag_trace.c's sites)") \
     B(DBG_MODELWALK, "debug.modelwalk", DEV, 0, "OoT: the render job lists' models and their shapes' cull spheres at the dump's present") \
-    S(DBG_NODATA, "debug.nodata", DEV, "", "OoT: loads with no data (a value: that name)")                                    \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
     B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
@@ -249,7 +246,7 @@ extern "C" {
     B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
-    S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
+    S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (libs/src/vk/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
     S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")
 

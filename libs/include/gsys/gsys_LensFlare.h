@@ -7,6 +7,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
+#include "sead/sead_Frustum.h"
 
 namespace gsys {
 
@@ -14,25 +15,27 @@ struct ViewItemRenderer;
 
 /// How much of each light can be seen: points drawn into small textures, against the depth
 struct LensFlareOcclusion {
-    /// A texture drawn to, and the one the flares read it from
+    /// A texel drawn to, and its copy in linear memory, which the flares sample (its fields, and a view's, made in heap
+    /// memory by Construct)
     struct Result {
-        const agl::DynamicTexture* pShown = nullptr;   // +0x000
-        u8 reserved008[0x48] = {};
-        agl::TextureSamplerData sampler;   // +0x050
-        u8 reserved148[8] = {};
-        agl::TextureData drawn;  // +0x150
-        u8 reserved210[0x40] = {};
+        agl::TextureData* pShown = nullptr;   // +0x000
+        agl::TextureData* pDrawn = nullptr;   // +0x008
+        agl::GPUMemAddress shownMemory;       // +0x010
+        agl::GPUMemAddress drawnMemory;       // +0x030
+        agl::TextureSamplerData sampler;      // +0x050: of pShown
+        agl::TargetData target;               // +0x148: pDrawn
+
+        void Construct();
     };
     static_assert(NN_OFFSETOF(Result, sampler) == 0x50);
-    static_assert(NN_OFFSETOF(Result, drawn) == 0x150);
+    static_assert(NN_OFFSETOF(Result, target) == 0x148);
+    static_assert(NN_OFFSETOF(Result, target.texture) == 0x150);
     static_assert(sizeof(Result) == 0x250);
 
     struct View {
-        static constexpr u8 Flag_DepthIsReversed = 1u << 1;
-
         /// Its block's members, in order (WriteBlock)
         enum Member : s32 {
-            Member_Rows0, Member_Rows1, Member_Rows2, Member_Unk128, Member_Unk338, Member_Range, Member_Unk344,
+            Member_Rows0, Member_Rows1, Member_Rows2, Member_Unk128, Member_Near, Member_Range, Member_Aspect,
             Member_Unka4, Member_Unkac, Member_Unk138, Member_Unk13c, Member_Unk140, Member_Unk144, Member_Unk14c,
             Member_Unk150, Member_Unk148,
         };
@@ -49,32 +52,75 @@ struct LensFlareOcclusion {
         f32 unk148 = 0.0f;               // +0x148
         f32 unk14c = 0.0f;               // +0x14c
         f32 unk150 = 0.0f;               // +0x150
-        u8 reserved154[0x338 - 0x154] = {};
-        f32 unk338 = 0.0f;               // +0x338
-        f32 unk33c = 0.0f;               // +0x33c
-        u8 reserved340[4] = {};
-        f32 unk344 = 0.0f;               // +0x344
-        u8 reserved348[0x3d8 - 0x348] = {};
-        u8 flags = 0;                    // +0x3d8
-        u8 reserved3d9[7] = {};
+        u8 cleared154[0x18] = {};        // +0x154: by Initialize
+        u8 reserved16c[4] = {};
+        sead::Frustum frustum;           // +0x170: the view's
         agl::TextureSamplerData depth;   // +0x3e0
         agl::Viewport viewport;          // +0x4d8
         agl::RenderBuffer buffer;        // +0x500
         s32 resultCount = 0;             // +0x568
         u8 reserved56c[4] = {};
         Result* pResults = nullptr;      // +0x570
+
+        void Construct();
+        /// Its block (the other views' share the first one's layout), the depth's sampler, the results and their targets
+        void Initialize(const agl::UniformBlock* pFirstBlock, sead::Heap* pHeap);
+
+    private:
+        void ClearTargets();
+        void AllocateResults(sead::Heap* pHeap);
+        void MakeDrawnTexture(Result& result, sead::Heap* pHeap);
+        void MakeShownTexture(Result& result, sead::Heap* pHeap);
     };
     static_assert(NN_OFFSETOF(View, rows2) == 0xe8);
     static_assert(NN_OFFSETOF(View, unk128) == 0x128);
     static_assert(NN_OFFSETOF(View, unk150) == 0x150);
-    static_assert(NN_OFFSETOF(View, unk344) == 0x344);
-    static_assert(NN_OFFSETOF(View, flags) == 0x3d8);
+    static_assert(NN_OFFSETOF(View, frustum) == 0x170);
+    static_assert(NN_OFFSETOF(View, frustum.nearZ) == 0x338);
+    static_assert(NN_OFFSETOF(View, frustum.aspect) == 0x344);
+    static_assert(NN_OFFSETOF(View, frustum.flags) == 0x3d8);
     static_assert(NN_OFFSETOF(View, depth) == 0x3e0);
     static_assert(NN_OFFSETOF(View, viewport) == 0x4d8);
     static_assert(NN_OFFSETOF(View, buffer) == 0x500);
     static_assert(NN_OFFSETOF(View, resultCount) == 0x568);
     static_assert(NN_OFFSETOF(View, pResults) == 0x570);
     static_assert(sizeof(View) == 0x578);
+
+    /// What is drawn for a light: points in a spiral over a disc
+    struct Points {
+        /// A point as the shader reads it: how far out it lies, and its angle
+        struct Vertex {
+            f32 radius;
+            f32 sine;
+            f32 cosine;
+        };
+        static constexpr s32 Capacity = 0x100;
+
+        s32 capacity = 0;                    // +0x000
+        f32 weightScale = 0.0f;              // +0x004: 1 / the sum of the points' weights
+        agl::VertexArray vertices;           // +0x008
+        agl::GPUMemBlockBase vertexMemory;   // +0x1e8
+        agl::VertexBuffer vertexBuffer;      // +0x228
+        agl::GPUMemBlockBase indexMemory;    // +0x350
+        agl::IndexStream indices;            // +0x390
+
+        /// Memory for Capacity points from the heap, filled for 8 turns
+        void Initialize(f32 angle, sead::Heap* pHeap);
+        /// The points in turns, the angle from one point of a turn to the next, and the buffers over them
+        void Write(f32 angle, s32 count, s32 turns);
+
+        /// One point in turns of count
+        static Vertex MakePoint(f32 angle, s32 index, s32 count, s32 turns);
+        /// What the shader's weights sum to over so many points, one of each angle in turn
+        static f32 SumWeights(f32 angle, s32 weightCount);
+    };
+    static_assert(sizeof(Points::Vertex) == 0xc);
+    static_assert(NN_OFFSETOF(Points, vertexMemory) == 0x1e8);
+    static_assert(NN_OFFSETOF(Points, vertexBuffer) == 0x228);
+    static_assert(NN_OFFSETOF(Points, indexMemory) == 0x350);
+    static_assert(NN_OFFSETOF(Points, vertices) == 0x08);
+    static_assert(NN_OFFSETOF(Points, indices) == 0x390);
+    static_assert(sizeof(Points) == 0x3f8);
 
     static constexpr u8 Flag_On = 1u << 0;
     static constexpr u8 Flag_OtherBorder = 1u << 1;
@@ -88,25 +134,31 @@ struct LensFlareOcclusion {
     u8 flags = 0;                        // +0x08d: Flag_*; bits 2 and 3: the program
     u8 reserved08e[0xa4 - 0x8e] = {};
     f32 unka4 = 0.0f;                    // +0x0a4
-    u8 reserveda8[4] = {};
+    s32 pointTurns = 0;                  // +0x0a8
     f32 unkac = 0.0f;                    // +0x0ac: negated for a view whose depth is not reversed
-    u8 reservedb0[0xc0 - 0xb0] = {};
-    agl::VertexArray vertices;           // +0x0c0
-    u8 reserved2a0[0x448 - 0x2a0] = {};
-    agl::IndexStream points;             // +0x448
+    f32 pointAngle = 0.0f;               // +0x0b0: in half turns
+    s32 pointCount = 0;                  // +0x0b4
+    Points points;                       // +0x0b8
 
     View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
+    /// The views and the points (lens_flare_occlusion_init)
+    GUEST_REPLACE(lens_flare_occlusion_init) void Initialize(u32 newViewCount, sead::Heap* pHeap);
     /// (f_809ed4d0)
     void Draw(agl::DrawHolder& holder, u32 view, agl::RenderTarget& depth);
     /// The view's block: its rows and values, then flushed, when the occlusion is on
     GUEST_REPLACE(lens_flare_occlusion_block_write) void WriteBlock(u32 view);
+
+private:
+    void AllocateViews(s32 count, sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(LensFlareOcclusion, state) == 0x18);
 static_assert(NN_OFFSETOF(LensFlareOcclusion, flags) == 0x8d);
 static_assert(NN_OFFSETOF(LensFlareOcclusion, unka4) == 0xa4);
 static_assert(NN_OFFSETOF(LensFlareOcclusion, unkac) == 0xac);
-static_assert(NN_OFFSETOF(LensFlareOcclusion, vertices) == 0xc0);
-static_assert(NN_OFFSETOF(LensFlareOcclusion, points) == 0x448);
+static_assert(NN_OFFSETOF(LensFlareOcclusion, points) == 0xb8);
+static_assert(NN_OFFSETOF(LensFlareOcclusion, points.vertices) == 0xc0);
+static_assert(NN_OFFSETOF(LensFlareOcclusion, points.indices) == 0x448);
+static_assert(sizeof(LensFlareOcclusion) == 0x4b0);
 
 /// A lens flare: shapes drawn over the picture
 struct LensFlare {

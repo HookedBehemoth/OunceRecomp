@@ -115,7 +115,7 @@ bool NormalMapResource::Draw(agl::DrawHolder& holder, const agl::TextureData& ta
         const Resource& resource = **resources;
         if (resource.kind != kHeightKind) continue;
         if ((resource.flags & static_cast<u32>(ResourceFlag::kUnk13)) == 0) return false;
-        DrawNormalMap(holder, target, reinterpret_cast<const agl::TextureData&>(resource.data->map0_offset), m_HeightScale);
+        DrawNormalMap(holder, target, resource.data->GetGpuTexture(), m_HeightScale);
         return true;
     }
     return false;

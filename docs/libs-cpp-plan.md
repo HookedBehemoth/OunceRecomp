@@ -75,7 +75,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 |---|---|---|
 | 1 | The build and the lifter's patch scan read `.cpp`; `patch.h` works in C++ (done) | |
 | 2 | `host`: `runtime/os`, settings, log, `media` (done) | 1 |
-| 3 | `vk`: `renderer/` moves as it is; then its interface is typed with the stages | stage 3 landed |
+| 3 | `vk`: `renderer/` moved as it was, to `libs/src/vk` and `libs/include/vk` (done); then its interface is typed with the stages | stage 3 landed |
 | 4 | `guest`: memory, threads, calls; `hrhost/`'s boundary (done, but `hr_host.h`, which goes with the patches of step 6) | 2 |
 | 5 | `nn::*`: one part a commit | 4 |
 | 6 | the patches, into `agl`, `gsys`, `ui2d`, `game`, `ounce` | 1; their functions ported |

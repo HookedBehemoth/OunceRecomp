@@ -126,9 +126,9 @@ private:
     void BindTexture(const void* pSampler, TextureSlot slot) {
         auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pSampler));
         sampler.Refresh();
-        const u64 handle = sampler.GetHandle();
+        const nn::gfx::DescriptorHandle handle = sampler.GetHandle();
         const auto bind = [&](agl::ShaderStage stage) {
-            nn::gfx::CommandBuffer(Commands()).BindTexture(static_cast<u32>(stage), static_cast<s32>(slot), handle);
+            nn::gfx::CommandBuffer(Commands()).BindTexture(stage, static_cast<s32>(slot), handle);
         };
         if (IsCompute()) {
             bind(agl::ShaderStage::Compute);
@@ -153,10 +153,10 @@ private:
             BindTexture(pass.pTextures[texture.texture], static_cast<TextureSlot>(texture.slot));
             return;
         }
-        const u64* pHandle = std::bit_cast<const u64*>(m_Camera.texture) +
+        const auto* pHandle = std::bit_cast<const nn::gfx::DescriptorHandle*>(m_Camera.texture) +
                              static_cast<s8>(pass.textureStates[texture.texture].tableIndex);
         agl::ForEachLocationStage(AtSlot(LocationMode::kAllStages, static_cast<u32>(texture.slot)), [&](agl::ShaderStage stage, s32 slot) {
-            nn::gfx::CommandBuffer(Commands()).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
+            nn::gfx::CommandBuffer(Commands()).BindTexturesDeferred(stage, slot, 1, pHandle);
         });
     }
 

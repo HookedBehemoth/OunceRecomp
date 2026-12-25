@@ -7,7 +7,7 @@
    shader jobs queued or running, and no draw skipped for a shader not ready), no streaming (no file read by the game since
    the last present), the resource system quiet (resource_work); noplay leaves out "in play" (a game whose patches name no
    player, or a scene with none). <GPU frames>: the back end measures the first of the measured frames by pass
-   (renderer/vk_passtime.h; 0: only debug.pstats=bench's present). Unset: off, and nothing here runs but the checks of hos_bench_on. */
+   (libs/src/vk/vk_passtime.h; 0: only debug.pstats=bench's present). Unset: off, and nothing here runs but the checks of hos_bench_on. */
 #include "hos.h"
 #include "game_hooks.h"
 #include "bench.h"
@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void renderer_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);   /* (the back end's: renderer/api/vk_api.h) */
+void renderer_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);   /* (the back end's: libs/include/vk/vk_api.h) */
 double hos_log_seconds(void);   /* (the log's seconds since the process started) */
 #include "game_hooks.h"   /* (game_clock: the game's clock in 1/60 s) */
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// The renderer's command functions (renderer/api/gpu_cmd_api.h) as the unit tests link them: each call is kept with its
+// The renderer's command functions (libs/include/vk/gpu_cmd_api.h) as the unit tests link them: each call is kept with its
 // arguments, so a test reads what a CommandBuffer asked of the renderer
 
 #include <cstring>
@@ -11,7 +11,7 @@ namespace nn::test::gpu {
 
 struct Call {
     static constexpr s32 MaxArgs = 10;
-    const char* pName;       // without gpu_: "bind_program"
+    const char* pName;       // the function's: "BindProgram"; without gpu_ of the lists' and queues': "list_begin"
     const void* pList;       // the open list it was recorded into
     u64 args[MaxArgs];       // after the list: an integer sign-extended, a pointer's address, a float's bits
     f32 Float(s32 i) const {
@@ -23,6 +23,10 @@ struct Call {
 
 /// Forgets every call
 void Reset();
+/// How many textures were registered since the start (Reset keeps it)
+s32 GetTextureRegistrations();
+/// How many programs are there now
+s32 GetProgramCount();
 s32 Count(const char* pName);
 /// The last call of the name; one with a null name if there is none
 const Call& Last(const char* pName);

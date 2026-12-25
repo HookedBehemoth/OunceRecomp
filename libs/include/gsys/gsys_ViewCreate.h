@@ -38,20 +38,22 @@ struct SceneViewLayout {
     /// list the engine records to measure with)
     void Initialize(const SetupAllocContext& context);
 
-    u8 reserved000[8] = {};
+    const void* pVirtuals = nullptr;         // +0x000: the image's
     agl::UniformBlock viewBlock;             // +0x008: a layout without memory
     /// +0x090: the instances' and shapes' block (gsys_shape), a layout without memory: its members by
     /// nn::g3d::ShapeMemberTable's numbers (the LOD nibbles, ModelInstance::lodNibbles, are member 8's)
     agl::UniformBlock shapeBlock;
-    u8 reserved118[0x380 - 0x118] = {};       // (the engine's list to measure with)
+    agl::lyr::OwnControlList measureList;    // +0x118: the engine's list to measure with (its console memory unused)
     TextureIdLists textureIds;               // +0x380: the system textures'
 };
 static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, shapeBlock) == 0x90);
+static_assert(NN_OFFSETOF(SceneViewLayout, measureList) == 0x118);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
+static_assert(sizeof(SceneViewLayout) == 0x3b0);
 
 /// The engine's globals: the shared layout, the ids of the system textures, the default block
-__attribute__((weak)) extern const SceneViewLayout* const s_pSceneViewLayout;
+__attribute__((weak)) extern const SceneViewLayout* s_pSceneViewLayout;
 __attribute__((weak)) extern const s32 s_SystemTextureIds[];
 inline const SceneViewLayout& GetSceneViewLayout() { return *s_pSceneViewLayout; }
 /// The members' offsets of the instances' uniform block, from the scene layout

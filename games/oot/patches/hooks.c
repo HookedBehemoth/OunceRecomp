@@ -31,15 +31,6 @@ void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uin
     if (dta_caller(lr)) os_atomic_inc(&nvn_texture_inits_dta);
 }
 
-void game_texture_initialized(const void *nvn_texture) {
-    /* (assets.c: a terrain tile given before its texture) */
-    if (assets_tiles_pending || assets_tilelog) assets_texture_init(nvn_texture);
-}
-
-void game_pool_finalized(uint64_t gpu, uint64_t size) {
-    assets_pool_finalized(gpu, size);   /* (assets.c: terrain tile bytes kept for that storage) */
-}
-
 /* ---- the scene's state (runtime/bench.c: a benchmark's ready test, pacing=settled) ---- */
 /* (the messages the engine's worker threads take: libs' sead::MessageQueue::Pop counts them) */
 int game_textures_settled(void) {

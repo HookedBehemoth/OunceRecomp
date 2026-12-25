@@ -59,6 +59,6 @@ function called thousands of times a frame: gdb stops the game to check it each 
 libs' unit tests can be built with the address and the undefined behavior sanitizer:
 
 ```sh
-meson setup build/zoo-san --native-file renderer/meson/clang.ini -Db_sanitize=address,undefined -Db_lundef=false
+meson setup build/zoo-san --native-file libs/src/vk/meson/clang.ini -Db_sanitize=address,undefined -Db_lundef=false
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 meson test -C build/zoo-san --suite libs --print-errorlogs
 ```

@@ -5,6 +5,7 @@
 #include "agl/agl_TexData.h"
 #include "agl/agl_TexNameLock.h"
 #include "agl/agl_CompactibleHeap.h"
+#include "agl/agl_TextureFormat.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_EnumFlags.h"
@@ -81,20 +82,6 @@ struct TextureListener {
 };
 static_assert(sizeof(TextureListener) == 0x20);
 
-/// A texture's resource container, as a BNTX file's (the ResTextureFile's 'NX' header) holds one: the texture's
-/// description points at it
-struct TexContainer {
-    u32 signature = 0;                        // +0x00
-    s32 count = 0;                            // +0x04: 1
-    TexData* const* ppTextures = nullptr;     // +0x08
-    void* pMemory = nullptr;                  // +0x10: the texture's block
-    nn::util::ResDic* pDic = nullptr;         // +0x18
-    struct TexturePoolContext* pPool = nullptr;      // +0x20
-    struct TexturePoolContext* pCurrentPool = nullptr;   // +0x28: the pool the texture is initialized in
-    s64 offset = 0;                           // +0x30: the texels' offset in it
-};
-static_assert(sizeof(TexContainer) == 0x38);
-
 /// The memory pool a texture's texels are in: an nn::gfx memory pool, then agl's around it (the manager's, and a
 /// Replace's own)
 struct TexturePoolContext {
@@ -106,6 +93,7 @@ struct TexturePoolContext {
 
     NvnMemoryPoolObject* GetNvnPool() const { return *reinterpret_cast<NvnMemoryPoolObject* const*>(aglPool + 0x10); }
     u64 GetOffsetBase() const { return *reinterpret_cast<const u64*>(aglPool + 0x08); }
+    nn::gfx::MemoryPool* GetGfxPool() { return reinterpret_cast<nn::gfx::MemoryPool*>(gfxPool); }
     bool IsGpuOnly() const { return (aglPool[0x3a] >> 3 & 1) != 0; }
 };
 static_assert(NN_OFFSETOF(TexturePoolContext, aglPool) == 0x120);
@@ -497,6 +485,12 @@ __attribute__((weak)) extern const u8 s_ThreadCallVirtuals[];
 const void* GetCompactionThreadFunction();
 const void* GetReplaceThreadFunction();
 
+/// agl's number of an nn::gfx image format, Invalid for one it has none for
+GUEST_REPLACE(agl_format_of_image_format) TextureFormat ToTextureFormat(u32 imageFormat);
+/// A file's texture and its view made and registered by its name; its slot is none and the two are ended when there is
+/// no id left
+GUEST_REPLACE(texdata_init_nvn_texture) void InitializeFileTexture(nn::gfx::ResTexture& texture);
+
 // ---- the host's texture events (the back end) ----
 
 /// A texture's texels: true when the back end has them, and nothing is copied into the heap
@@ -512,9 +506,6 @@ void OnTextureCached(TextureDataUnit& data, bool cached);
 void OnTextureDestroyed(TextureDataUnit& data);
 /// The heap's free bytes the cache is evicted down to this frame (the threshold, or more when VRAM is short)
 u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold);
-/// The manager's pools hold texture storage only (none on the GPU): around their making
-void BeginTexturePools();
-void EndTexturePools();
 
 // ---- the manager's parts the other sources use (agl_TextureData.cpp) ----
 namespace detail {
@@ -536,8 +527,8 @@ void CopyDescription(TexFileData& to, const TexFileData& from, u8* pResource);
 void SetDescription(TextureDataUnit& data, TexFileData& description);
 /// The mips' pointers over a block (its texels after the block's header)
 void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block);
-/// texdata_unregister: the id released and the objects finalized; forget: the id and view forgotten too
-void Unregister(TexData& texture, bool forget);
+/// The id released and the objects finalized; forget: the id and view forgotten too
+GUEST_REPLACE(texdata_unregister) void Unregister(TexData& texture, bool forget);
 /// texdata_rebind: the objects over a block of a pool, and the listeners told
 void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool);
 /// texdata_rebind_copy: a moved texture's texels flushed where the pool maps them (the pool's mapping is the heap's

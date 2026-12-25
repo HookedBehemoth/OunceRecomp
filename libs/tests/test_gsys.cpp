@@ -2,6 +2,9 @@
 #include <cstring>
 
 #include "agl/agl_OcclusionDepth.h"
+#include <bit>
+#include "gsys/gsys_LensFlare.h"
+#include "nn/util/util_Hash.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
@@ -98,6 +101,13 @@ void agl::RenderBuffer::End(agl::JobHolder&) const {}
 void agl::VertexArray::Bind(agl::JobHolder&) const {}
 void agl::IndexStream::Draw(agl::JobHolder&) const {}
 void agl::IndexStream::DrawInstanced(agl::JobHolder&, s32, s32, u32) const {}
+
+namespace sead {
+// (no heap manager in the tests: detail::AllocHeapMemory asks AlignedAlloc)
+extern HeapMgr* const s_pHeapMgr;
+HeapMgr* const s_pHeapMgr = nullptr;
+void* AlignedAlloc(s64 alignment, usize size) { return std::aligned_alloc(static_cast<usize>(alignment), (size + 15) / 16 * 16); }
+}  // namespace sead
 
 namespace {
 
@@ -414,8 +424,8 @@ void TestInstanceDrawHelpers() {
     nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
     nn::test::gpu::Reset();
     ubo.Bind(&cmd, 0xffffff05u, 2);
-    NN_TEST_CHECK(nn::test::gpu::Count("bind_uniform_buffer") == 1);
-    const nn::test::gpu::Call& bind = nn::test::gpu::Last("bind_uniform_buffer");   // (stage, slot, address, size)
+    NN_TEST_CHECK(nn::test::gpu::Count("BindUniformBuffer") == 1);
+    const nn::test::gpu::Call& bind = nn::test::gpu::Last("BindUniformBuffer");   // (stage, slot, address, size)
     NN_TEST_CHECK(bind.args[1] == 5 && bind.args[2] == 0x10200u && bind.args[3] == 0x80u);
 }
 
@@ -549,9 +559,52 @@ void TestSettingsParents() {
     NN_TEST_CHECK(own.Fog().FarDensity() == 1.0f);
 }
 
+/// The points of the lens flares' occlusion, and a uniform block's layout of every member type: the bytes the game's
+/// functions (lens_flare_points_write, ubo_object_init, ubo_object_add_member) write under `re emu`
+void TestLensFlarePoints() {
+    using Points = gsys::LensFlareOcclusion::Points;
+    struct Case {
+        f32 angle;
+        s32 count, turns;
+        u32 scaleBits, hash;
+    };
+    constexpr Case kCases[] = {{2.35619449f, 0x100, 8, 0x3b53f0f8, 0x9332d06d}, {0.1f, 16, 4, 0x3db7e9e3, 0x5780a852},
+                               {2.399963f, 0x100, 8, 0x3b49326e, 0x78d6b1fb}};
+    for (const Case& test : kCases) {
+        Points::Vertex points[0x100];
+        for (s32 i = 0; i < test.count; ++i) points[i] = Points::MakePoint(test.angle, i, test.count, test.turns);
+        NN_TEST_CHECK(nn::util::CalculateCrc32(points, static_cast<usize>(test.count) * sizeof(points[0])) == test.hash);
+        const f32 scale = 1.0f / Points::SumWeights(test.angle, test.count * test.turns);
+        NN_TEST_CHECK(std::bit_cast<u32>(scale) == test.scaleBits);
+    }
+}
+
+void TestUniformBlockLayout() {
+    using MemberType = agl::UniformBlockMemberType;
+    for (const bool isPacked : {false, true}) {
+        agl::UniformBlock block;
+        block.SetLayoutFlags(isPacked ? agl::UniformBlock::LayoutFlag_Std430 : 0);
+        block.Declare(44, nullptr);
+        auto* pMembers = const_cast<agl::UniformBlockMember*>(block.GetLayout()->pMembers);
+        std::memset(static_cast<void*>(pMembers), 0, 44 * sizeof(agl::UniformBlockMember));
+        for (u8 type = 0; type < 20; ++type) {
+            block.AddMember(static_cast<MemberType>(type), 1);
+            block.AddMember(static_cast<MemberType>(type), 3);
+        }
+        block.AddMember(MemberType::Raw, 1, 0x30, 4);
+        block.AddMember(MemberType::Raw, 5, 0x24, 0x10);
+        block.AddMember(MemberType::Raw, 2, 0x1c, 0x100);
+        block.AddMember(MemberType::Raw, 1, 8, 2);
+        NN_TEST_CHECK(block.GetLayout()->memberCount == 44 && block.GetSize() == 0x40);
+        NN_TEST_CHECK(nn::util::CalculateCrc32(pMembers, 44 * sizeof(agl::UniformBlockMember)) == (isPacked ? 0x43c2b75du : 0xc9da8e8eu));
+    }
+}
+
 }  // namespace
 
 int main() {
+    TestLensFlarePoints();
+    TestUniformBlockLayout();
     TestDegree();
     TestSettingsParents();
     TestRunListAndParamSize();

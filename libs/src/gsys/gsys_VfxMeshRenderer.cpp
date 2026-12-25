@@ -162,11 +162,11 @@ void BindBlurTexture(void* pTexture, VfxGfxContext& context) {
     data.desc.wrap[1] = data.desc.wrap[2] = kClamp;
     data.dirty |= ShadowTextureSampler::Dirty_Filter | ShadowTextureSampler::Dirty_Wrap;
     data.Refresh();
-    const u64 handle = data.GetHandle();
+    const nn::gfx::DescriptorHandle handle = data.GetHandle();
     NvnCommandBufferObject* pCmd = context.commandBuffer.GetNativeCommandBuffer();
     nn::gfx::CommandBuffer cmd(pCmd);
     for (const agl::ShaderStage stage : {agl::ShaderStage::Vertex, agl::ShaderStage::Fragment, agl::ShaderStage::Compute}) {
-        cmd.BindTexture(static_cast<u32>(stage), kSlot, handle);
+        cmd.BindTexture(stage, kSlot, handle);
     }
 }
 

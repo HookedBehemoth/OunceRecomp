@@ -277,7 +277,6 @@ const VfxGroupSet& GetGroups(const nn::vfx::CameraBlock& camera) { return *stati
 // vfx_gsys_renderer_polygon_state
 void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlock& camera) {
     constexpr s32 kFirstCascade = 4;
-    constexpr u32 kOffsetFill = 4;
     constexpr nn::gfx::Face kCullFaces[] = {nn::gfx::Face::None, nn::gfx::Face::Back, nn::gfx::Face::Front};
     const auto& pass = *static_cast<const RmViewRecord*>(GetGroups(camera).pCullView);
     const nn::vfx::ShaderResourceBase* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
@@ -285,12 +284,8 @@ void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraB
 
     NvnCommandBufferObject* pCmd = GetContext(camera).commandBuffer.GetNativeCommandBuffer();
     nn::gfx::CommandBuffer cmd(pCmd);
-    nn::gfx::PolygonDesc polygon;
-    if (static_cast<u32>(surface) < std::size(kCullFaces)) polygon.cullMode = static_cast<u8>(kCullFaces[surface]);
-    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Cw);
-    polygon.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Fill);
-    polygon.offsetEnables = kOffsetFill;
-    cmd.BindPolygonDesc(polygon);
+    const nn::gfx::Face cullFace = static_cast<u32>(surface) < std::size(kCullFaces) ? kCullFaces[surface] : nn::gfx::Face::None;
+    cmd.BindPolygon({cullFace, nn::gfx::FrontFace::Ccw, nn::gfx::PolygonMode::Fill, nn::gfx::PolygonOffset::Fill});
     f32 units = 0.0f;
     f32 factor = 0.0f;
     pass.GetPolygonOffset(kFirstCascade + camera.cullPlaneSetIndex, units, factor);

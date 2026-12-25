@@ -55,7 +55,7 @@ struct SmaaTextureSet {
         NvnTextureObject object = {};
         s32 id = 0;             // +0x80
         u32 reserved84 = 0;
-        u64 handle = 0;         // +0x88
+        nn::gfx::DescriptorHandle handle{};   // +0x88
     };
     static_assert(sizeof(Texture) == 0x90);
     static constexpr s32 TextureCount = 2;
@@ -75,7 +75,7 @@ static_assert(sizeof(SmaaTextureSet) == 0x140);
 struct GUEST_CLASS(vt_smaa_descriptors) SmaaDescriptors {
     GUEST_VIRTUAL(0x10) s32 RegisterTexture(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView);
     /// (the game registers a sampler of its own settings, not this one)
-    GUEST_VIRTUAL(0x20) s32 RegisterSampler(const NvnSamplerObject* pSampler);
+    GUEST_VIRTUAL(0x20) s32 RegisterSampler(const nn::gfx::SamplerState* pSampler);
 };
 
 /// The programs of the compute passes and the memory they share
@@ -85,11 +85,11 @@ struct SmaaPrograms {
         u16 y = 1;
     };
 
-    NvnProgramObject edge = {};               // +0x000
-    NvnProgramObject weights = {};            // +0x0a0
-    NvnProgramObject blend = {};              // +0x140
-    NvnProgramObject blendFlagged = {};       // +0x1e0
-    NvnProgramObject blendFlaggedRgb9e5f = {};   // +0x280: for RGB9E5F
+    nn::gfx::Program edge;   // +0x000
+    nn::gfx::Program weights;   // +0x0a0
+    nn::gfx::Program blend;   // +0x140
+    nn::gfx::Program blendFlagged;   // +0x1e0
+    nn::gfx::Program blendFlaggedRgb9e5f;   // +0x280: for RGB9E5F
     GroupSize edgeGroup;                     // +0x320
     GroupSize blendGroup;                    // +0x324
     GroupSize blendFlaggedGroup;             // +0x328
@@ -116,7 +116,7 @@ struct SmaaPrograms {
 
     /// The five programs, the group sizes, the lookup texture and the argument buffer (ndsr_compute_programs_init)
     void Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& callbacks, const Source& source);
-    u64 GetLookupTexture() const { return textures.textures[0].handle; }
+    nn::gfx::DescriptorHandle GetLookupTexture() const { return textures.textures[0].handle; }
 };
 static_assert(NN_OFFSETOF(SmaaPrograms, blendFlaggedRgb9e5f) == 0x280);
 static_assert(NN_OFFSETOF(SmaaPrograms, edgeGroup) == 0x320);
@@ -126,7 +126,7 @@ static_assert(NN_OFFSETOF(SmaaPrograms, argumentAddress) == 0x470);
 /// One layer configuration of a network: three programs, each with its weights
 struct SmaaNetworkLayer {
     struct Part {
-        NvnProgramObject program = {};
+        nn::gfx::Program program;
         u64 weights = 0;          // +0xa0: their GPU address
         u32 weightSize = 0;       // +0xa8
         u32 parameter = 0;        // +0xac: the pack's first word of the part
@@ -164,7 +164,7 @@ struct SmaaNetwork {
     static constexpr u32 Sampler_NearestBorder = 3;    // the edges' and the weights'
 
     struct Sampler {
-        NvnSamplerObject object = {};
+        nn::gfx::SamplerStorage storage;
         s32 id = -1;            // +0x40
         u32 reserved44 = 0;
     };

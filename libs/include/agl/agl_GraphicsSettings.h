@@ -21,8 +21,8 @@ struct GraphicsSettings {
     u32 gpuUncachedAttributes = 0;       // +0x10: those the GPU does not cache
     u16 tileWidth = 0;                   // +0x14
     u16 tileHeight = 0;                  // +0x16
-    u64 reserved18 = 0;
-    u32 reserved20 = 0;
+    u16 colorReductionThresholds[2] = {};   // +0x18: of each group of formats (NVN's thresholds: the second comes first)
+    u32 reserved1c[2] = {};              // (cleared when made; no reader in the game)
 
     /// A fast clear colour registered with the NVN device for the format: whether it was
     GUEST_REPLACE(gfx_fast_clear_color_register) bool RegisterFastClearColor(TextureFormat format, const f32* pColor) const;
@@ -79,7 +79,7 @@ static_assert(sizeof(QueueMemorySettings) == 0xc0);
 /// The render manager's init parameters (the texture allocator's at +0x1a8, agl_driver_mgr_dl's): the queues' memory
 /// settings, and the textures for each handle
 struct RenderManagerArg : QueueMemorySettings {
-    s64 reserved0c0 = 0;         // (the immediate list's memory on the console)
+    s64 reserved0c0 = 0;         // (0x400000 by default; no reader in the game)
     u32 texturesPerHandle = 0;   // +0xc8: the handles are the textures' count over it (none for 0)
     u8 reservedcc[4] = {};
 };

@@ -20,8 +20,8 @@ use std::time::Instant;
 /// (freeze early: still from Link's 10th update in play; wait_until frozen: the capture at one count of frozen frames in
 /// every run, since some of the game's values still move a share a frame while frozen: docs/dlist.md "ounce check")
 const SCENES: &[(&str, &str, &str)] = &[
-    ("kokiri", "kokiri", "freeze early\nwait_until settled 60\nwait_until frozen 600\nanchor\n"),
-    ("kokiri_outdoor", "kokiri_outdoor", "freeze early\nwait_until settled 60\nwait_until frozen 600\nanchor\n"),
+    ("kokiri", "kokiri", "freeze early\nwait_until settled 60\nwait_until frozen 1200\nanchor\n"),
+    ("kokiri_outdoor", "kokiri_outdoor", "freeze early\nwait_until settled 60\nwait_until frozen 1200\nanchor\n"),
 ];
 
 /// The sources two runs of one build still differ by, not yet held (docs/dlist.md "Frozen early"): each a name, why,
@@ -181,7 +181,8 @@ pub fn command(args: &[String]) {
             println!("check: waiting for {} (another check or statecmp builds or runs this reference)", lock_path.display());
             lock.lock().unwrap_or_else(|e| fail(format!("{}: {e}", lock_path.display())));
         }
-        let want = format!("frames {frames}\nscenario {}", file.display());
+        // (the first line says what a kept capture must have been taken with)
+        let want = format!("frames {frames}; {}\nscenario {}", scenario.trim_end().replace('\n', "; "), file.display());
         let current = std::fs::read_to_string(ref_run.join("check.txt")).ok().is_some_and(|s| s.lines().next() == want.lines().next()) && frame_files(&ref_run).len() as u64 >= frames;
         if current {
             println!("check: {scene}: the reference's capture ({}) is kept", ref_run.display());

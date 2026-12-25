@@ -154,23 +154,23 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `texdata_copy_texels` 0x80798690 | texture's bytes into the heap | write | per load | game, with a patch | assets.c gives the texels from the store, no copy. Port the load itself | 78 |
-| `texdata_rebind_copy` 0x807981f0 | texture moved by compaction | write | per move | game, with a patch | texdata.c replaces it | 64 |
-| `texdata_rebind` 0x807982f0 | texture registered again after a move | descriptor | per move | game, with a patch | assets.c row inside; the rest is the game's | 229 |
+| `texdata_copy_texels` 0x80798690 | texture's bytes into the heap | write | per load | libs | none: the texels come from the store, no copy | 78 |
+| `texdata_rebind_copy` 0x807981f0 | texture moved by compaction | write | per move | libs | none | 64 |
+| `texdata_rebind` 0x807982f0 | texture registered again after a move | descriptor | per move | libs | none | 229 |
 | `texdata_write_texels` 0x809e9d60 | texels written by NVN (CPU textures: lut, primitive, noise, jpg) | write | once each | game | port (92); callers below | 92 |
 | `f_809e7100` | a lut's texels | write | once | game | port | 44 |
 | `f_809e9ed0` | a texture made from CPU texels | write | once | game | port | 112 |
 | `texdata_init_jpg` 0x809ea090 | jpg decoded into a texture | write | once each | game | port | 549 |
 | `agl_primitive_texture` 0x809e9300 | agl's primitive textures | write | once | game | port; libs has `PrimitiveTexture` (not proven whole) | 657 |
 | `terrain_tera_polish` 0x80d7e090 | terrain polish: writes tiles back | write | tool (guess) | game | leave or port | 421 |
-| `terrain_tile_load` 0x80c17040 | terrain tile's texels | write | per tile | libs, not connected | tera_TileUpload.h; assets.c patches the copy. Hook it | 758 |
+| `terrain_tile_load` 0x80c17040 | terrain tile's texels | write | per tile | libs | none | 758 |
 | `terrain_write_texels` 0x83a6d8f0 | terrain texels by NVN or buffer copy | write | per tile | game | declared "not ported" in tera_TileUpload.h | 234 |
 | `texdata_cpu_copy_region` 0x8353d560 | region of a texture read and written (bake atlas; f_83b10e30, f_83b11030, f_83b11290) | read, write | per bake load | game | port | 245 |
 | `sky_lut_copy` 0x80846070 | sky tables' texels from the file | write | per scene load | libs | `gsys::CopySkyTables` hands the three parts to the host's images (`ounce::HandOverStorageTexels`) | 159 |
 | `f_8086ee30` | a texture's bytes (f_8086ee30, "countup") | write | not traced | game | trace it | 175 |
 | `f_8093b340` | a texture with data (f_8093b340) | write | once (sky tables) | game | port | 345 |
-| `tera_unit_textures_init` 0x8093e7c0 | 1x1 terrain textures cleared by the CPU | write | once | game, with a patch | tex_cpu.c replaces the fill | 260 |
-| `rgba32f_targets_init` 0x80c553b0 | 1x1 targets cleared by the CPU | write | once | game, with a patch | tex_cpu.c replaces the fill | 396 |
+| `texdata_create_2d` 0x8093e7c0 | a 2D texture of its own memory, cleared by the CPU (1x1 terrain textures) | write | once | libs | `agl::utl::CreateTexture2D`; the zeros also go to the host's image (`ounce::HandOverWrittenStorage`) | 260 |
+| `lens_flare_occlusion_init` 0x80c553b0 | the lens flares' 1x1 results cleared by the CPU | write | once | libs | `gsys::LensFlareOcclusion::Initialize`, the same | 396 |
 | `texdata_water_volume_dummy` 0x80c5f1e0 | water volume's dummy texture | write | once | game | port | 252 |
 | `f_80ddecc0` | star data (f_80ddecc0) | write | once | game | port | 335 |
 | `movie_renderer_copy_frame` 0x83b82250 | movie frame copied into textures | GPU copy | every movie frame | game | movie player: port last | 121 |

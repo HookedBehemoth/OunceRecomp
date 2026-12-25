@@ -182,7 +182,7 @@ void BindMaterialTextures(ModelUnit& unit, s32 m, agl::TextureDataMgr* pManager)
         if (pEntry == nullptr) continue;
         ref.pTexture = pEntry->GetTexture();
         if (pManager == nullptr || ref.pTexture == nullptr || !pManager->pUnitHeap->IsInside(ref.pTexture)) continue;
-        const char* pName = reinterpret_cast<const char*>(ref.pTexture->pName + sizeof(u16));
+        const char* pName = ref.pTexture->pName->text;
         pManager->Acquire(*ref.pTexture, agl::TexNameKey::Make(pName), &ref, nullptr);
     }
 }
@@ -314,6 +314,17 @@ void InitModelUnit(ModelUnit* pUnit, const ModelInitRecord* pRecord, SetupAllocC
     nn::os::LockMutex(&model.mutex);
     model.units.pushBack(&unit);
     nn::os::UnlockMutex(&model.mutex);
+}
+
+void OnModelTextureChanged(RenderPipelineManager*, const agl::TexData&, const MaterialTextures& textures) {
+    ModelUnit& unit = *textures.pModel;
+    const s32 count = static_cast<s32>(unit.GetShapeItemCount());
+    for (s32 k = 0; k < count; ++k) {
+        if (unit.pShapeEntries[k].GetResource()->materialIndex != textures.material) continue;
+        const u32 copies = GetAllCopiesMask(unit.ring);
+        unit.ring = static_cast<u16>((unit.ring & ~SetupUnit::RingCopyMaskField) | (copies << SetupUnit::RingCopyMaskShift));
+        unit.pShapeRecords[k].copyMask = static_cast<u8>(copies);
+    }
 }
 
 }  // namespace gsys

@@ -35,8 +35,7 @@ void WaitForTexture(agl::DrawHolder& holder, const agl::GPUMemAddress& memory) {
 }
 
 void DrawTriangle(agl::DrawHolder& holder) {
-    constexpr u32 kTriangles = 4;
-    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(kTriangles, 0, 3);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
 }
 
 agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }

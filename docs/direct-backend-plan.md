@@ -1,7 +1,7 @@
 # The direct back end: rules and open work
 
 This page states what the direct back end is, the rules every change to it keeps, and the work that is still open. Read
-it before you change anything under `renderer`, `renderer/api` or a game's patches. For how the back end
+it before you change anything under `renderer`, `libs/include/vk` or a game's patches. For how the back end
 works, see [the back end's architecture](direct/architecture.md); for what is known about the game itself, see the
 [renderer pages index](direct/README.md).
 
@@ -10,7 +10,7 @@ works, see [the back end's architecture](direct/architecture.md); for what is kn
 The direct back end is the only renderer in the tree. It records the game's NVN commands as Vulkan commands. NVN is the
 console's graphics API; the back end replaces it on a PC with Vulkan.
 
-- It lives in `renderer`. It shares its interface with the host through `renderer/api` (`vk_api.h`, `rx_nvn.h`,
+- It lives in `renderer`. It shares its interface with the host through `libs/include/vk` (`vk_api.h`, `rx_nvn.h`,
   `vk_list_api.h`); the host's side of `vk_api.h` is `libs/src/ounce/ounce_RxBackend.cpp`.
 - The engine code above NVN is libs' (`libs/`), run in the game by `hrhost/` ([the module in the game's
   process](graphics/hr-in-process.md)).
@@ -46,14 +46,14 @@ Each item is open at the time of writing. Remove an item when you close it.
 
 - **Pictures.** The per-pass picture checks (`tools/direct_picture_check.py`) do not pass
   on every scene yet. Work through the failing pass states, earliest pass first.
-- **Eviction destroys textures still drawn.** The VRAM eviction patch (`games/oot/patches/texdata.c`, a 1.5 GB margin) can
+- **Eviction destroys textures still drawn.** The VRAM eviction (`agl::GetTextureEvictionThreshold`, a 1.5 GB margin) can
   destroy a texture that the game released in the same present while recorded draws still sample it ("texture with no
   image sampled"). Fix the patch so it does not, or lower the margin.
 - **The SMAA edge list.** libs' SMAA pass (`SmaaRenderer::DrawCompute`, `libs/src/gsys/gsys_Smaa.cpp`) allocates
   `ndsr::smaa_edge_list` as a transient texture and uses its storage address as a buffer, as the game does. Give it a
   buffer of its own.
 - **The dump's three damaged terrain files** draw a placeholder and stop strict mode in the market. Give them a
-  neutral record at the tile patch (`games/oot/patches/assets.c`).
+  neutral content where the tile is loaded (`tera::StreamManager::LoadTile`).
 
 ### Stability
 
@@ -67,7 +67,7 @@ Each item is open at the time of writing. Remove an item when you close it.
 
 - **A hitch when a command slot is added in play.** In the market benchmark, after a frame with a double game step,
   three recording threads each create a fourth command slot, with new command buffers and query pools. The frame that
-  does it costs about 17-18 ms. Create the slots up front so no slot is made in play (`renderer/vk_cmd.cpp`).
+  does it costs about 17-18 ms. Create the slots up front so no slot is made in play (`libs/src/vk/vk_cmd.cpp`).
 - **Shader cost.** Work through the [shader census](direct/shader-costs.md)'s ranking: per-command overhead first,
   then translator-wide costs. Don't rewrite stages one by one.
 - **Native task shaders** are not used: RADV runs a task stage on an async-compute ring gang-submitted with the graphics

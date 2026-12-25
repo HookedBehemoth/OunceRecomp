@@ -95,14 +95,14 @@ bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
                     }
                 } else if (result.pTexture != nullptr) {
                     agl::TexNameKey textureKey;
-                    textureKey.pName = reinterpret_cast<const char*>(result.pTexture->pName + 2);
+                    textureKey.pName = result.pTexture->pName->text;
                     textureKey.hash = agl::CalcTextureNameHash(textureKey.pName);
                     const char* pHolderName = pBakeTextureHolderName;
                     agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);
                     const s32 textureId = static_cast<s32>(result.pTexture->slot.GetIndex());
                     sampler.Refresh();
-                    const u64 handle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&agl::GetGraphicsDevice().pNvnDevice), textureId, sampler.samplerId);
-                    if (handle == 0) {
+                    const nn::gfx::DescriptorHandle handle = nn::gfx::GetTextureHandle(textureId, sampler.samplerId);
+                    if (handle == nn::gfx::DescriptorHandle{}) {
                         ReleaseTextures(i + 1);
                         return false;
                     }

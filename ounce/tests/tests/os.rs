@@ -1,4 +1,4 @@
-//! libs/src/host and the threads' host code (hos_fp.c, hos_setjmp.c, hos_thread.c, nn_os_sync.c, the file system's link
+//! libs/src/host and the threads' host code (nn_os_sync.c, the file system's link
 //! rules), compiled from the source as it is around authored inputs.
 
 use ounce_tests::*;

@@ -13,7 +13,7 @@ Marks: C = read in the code or the data; I = inferred.
 - **Lookup:** `texres_request` `f_805c5ca0`, when the manager's flag `+0x2a9` is 1 and its table `+0x190` exists:
   murmur3-32 of the requested name, a bucket walk comparing the entry's name `+0x10`, and on a hit the file
   `Tex/<entry+0x18>.bntx`. The requested name stays the key: the texture is an alias sharing its target's heap slot
-  (`texdata_make_alias`; docs/direct/texture-streaming.md, games/oot/patches/tex_dedup.c).
+  (`texdata_make_alias`; docs/direct/texture-streaming.md).
 
 In a census of all models (made with the deleted zoo) UnifyTex resolves 457 of the 458 missing names; the leftover is
 `Mt_Body_Item_Navigation_DestinationPoint_Rgh`.

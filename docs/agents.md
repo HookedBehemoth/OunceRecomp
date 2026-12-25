@@ -6,8 +6,9 @@ you read early stays in your context for the whole task.
 
 ## Rules
 
-- Build, run and test with `--exclusive`: `ounce build <game> --exclusive`, `ounce run <game> --headless --seconds N
-  --exclusive`, `ounce test <game> --exclusive`. It waits for its turn, first come, first served, and says who holds the
+- Build, run and test through `ounce` only: `ounce build <game>`, `ounce run <game> --headless --seconds N`, `ounce test
+  <game>`. In a checkout each takes the PC's lock by itself (`--exclusive`; never `--no-exclusive`: three games at once
+  took all the memory and ended a session). A bare `ninja` or `cargo` over the whole tree takes no lock: `-j 4`. It waits for its turn, first come, first served, and says who holds the
   PC and who is ahead when it starts to wait, then every 5 minutes.
 - Never sleep or poll. Start a long command once with the Bash tool's `run_in_background`; the harness wakes you when it
   exits. Until then do other work, or end your turn. No `sleep`, no `pgrep` loop, no reading its output again and again;

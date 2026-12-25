@@ -23,8 +23,6 @@ public:
     virtual bool NvnDeviceRegisterFastClearColor(NvnDeviceObject* pNvnDevice, const f32* pColor, nvn::Format format) = 0;
     virtual void NvnDeviceSetWindowOriginMode(NvnDeviceObject* pNvnDevice, WindowOriginMode mode) = 0;
     virtual void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) = 0;
-    virtual u64 GetTextureHandle(const Device* pDevice, s32 textureId, s32 samplerId) = 0;
-    virtual u64 GetImageHandle(const Device* pDevice, s32 textureId) = 0;
 
     // Memory pool
     virtual void MemoryPoolFinalize(NvnMemoryPoolObject* pPool) = 0;
@@ -94,49 +92,9 @@ public:
     virtual bool TextureViewGetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) = 0;
     virtual bool TextureViewGetTarget(const NvnTextureViewObject* pView, nvn::TextureTarget* pTarget) = 0;
 
-    // Sampler & descriptor pools
-    virtual bool SamplerInit(NvnSamplerObject* pSampler, const Device* pDevice, const SamplerDesc& desc) = 0;
-    virtual void SamplerFinalize(NvnSamplerObject* pSampler) = 0;
-    virtual void RegisterTexture(NvnTexturePoolObject* pPool, s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) = 0;
-    virtual void RegisterSampler(NvnSamplerPoolObject* pPool, s32 id, const NvnSamplerObject* pSampler) = 0;
-    /// An NVN sampler builder's procs, one each (nn::gfx's SamplerImpl fills it with them), and an NVN sampler's getters
-    virtual void SamplerBuilderSetDevice(NvnSamplerBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
-    virtual void SamplerBuilderSetDefaults(NvnSamplerBuilderObject* pBuilder) = 0;
-    virtual void SamplerBuilderSetMinMagFilter(NvnSamplerBuilderObject* pBuilder, u32 minFilter, u32 magFilter) = 0;
-    virtual void SamplerBuilderSetWrapMode(NvnSamplerBuilderObject* pBuilder, u32 s, u32 t, u32 r) = 0;
-    virtual void SamplerBuilderSetLodClamp(NvnSamplerBuilderObject* pBuilder, f32 minLod, f32 maxLod) = 0;
-    virtual void SamplerBuilderSetLodBias(NvnSamplerBuilderObject* pBuilder, f32 bias) = 0;
-    virtual void SamplerBuilderSetCompare(NvnSamplerBuilderObject* pBuilder, u32 mode, u32 func) = 0;
-    virtual void SamplerBuilderSetBorderColor(NvnSamplerBuilderObject* pBuilder, const f32* pColor) = 0;
-    virtual void SamplerBuilderSetMaxAnisotropy(NvnSamplerBuilderObject* pBuilder, f32 maxAnisotropy) = 0;
-    virtual void SamplerBuilderSetReductionFilter(NvnSamplerBuilderObject* pBuilder, u32 filter) = 0;
-    virtual bool SamplerInitialize(NvnSamplerObject* pSampler, const NvnSamplerBuilderObject* pBuilder) = 0;
-    virtual void SamplerGetMinMagFilter(const NvnSamplerObject* pSampler, u32* pMin, u32* pMag) = 0;
-    virtual void SamplerGetWrapMode(const NvnSamplerObject* pSampler, u32* pS, u32* pT, u32* pR) = 0;
-    virtual void SamplerGetLodClamp(const NvnSamplerObject* pSampler, f32* pMin, f32* pMax) = 0;
-    virtual f32 SamplerGetLodBias(const NvnSamplerObject* pSampler) = 0;
-    virtual void SamplerGetCompare(const NvnSamplerObject* pSampler, u32* pMode, u32* pFunc) = 0;
-    virtual void SamplerGetBorderColor(const NvnSamplerObject* pSampler, f32* pColor) = 0;
-    virtual f32 SamplerGetMaxAnisotropy(const NvnSamplerObject* pSampler) = 0;
-    virtual u32 SamplerGetReductionFilter(const NvnSamplerObject* pSampler) = 0;
-    /// The pools' descriptors in a memory pool, from the offset on
-    virtual bool SamplerPoolInitialize(NvnSamplerPoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) = 0;
-    virtual bool TexturePoolInitialize(NvnTexturePoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) = 0;
-    /// A sampler of the filters alone, its builder filled as the engine's descriptor pools fill it (desc_pools_create): the
-    /// defaults, the filters, the NVN device
-    virtual bool SamplerInitFiltered(NvnSamplerObject* pSampler, NvnDeviceObject* pNvnDevice, u32 minFilter, u32 magFilter) = 0;
 
     // Shader program
-    virtual bool ProgramInit(NvnProgramObject* pProgram, const Device* pDevice) = 0;
-    virtual void ProgramFinalize(NvnProgramObject* pProgram) = 0;
-    virtual bool ProgramSetShaders(NvnProgramObject* pProgram, s32 count, const NvnShaderData* pShaders) = 0;
-    /// nvnProgramSetShadersExt: 0x18-byte stage records (code address, control, a third word)
-    virtual bool ProgramSetShadersExt(NvnProgramObject* pProgram, s32 count, const void* pShaders) = 0;
     /// An NVN program builder's procs, one each, and the program made of it (its NVNboolean as NVN gives it)
-    virtual void ProgramBuilderSetDefaults(NvnProgramBuilderObject* pBuilder) = 0;
-    virtual void ProgramBuilderSetDevice(NvnProgramBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
-    virtual void ProgramBuilderSetShaders(NvnProgramBuilderObject* pBuilder, s32 count, const NvnShaderData* pShaders) = 0;
-    virtual u8 ProgramInitializeFromBuilder(NvnProgramObject* pProgram, const NvnProgramBuilderObject* pBuilder) = 0;
     /// An NVN memory pool builder's procs, one each, for a caller whose order no fill above has
     virtual void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
     virtual void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject* pBuilder) = 0;
@@ -164,39 +122,6 @@ public:
     virtual void TextureBuilderSetPackagedTextureLayout(NvnTextureBuilderObject* pBuilder, const NvnPackagedTextureLayoutObject* pLayout) = 0;
     virtual void TextureBuilderSetSwizzle(NvnTextureBuilderObject* pBuilder, u32 r, u32 g, u32 b, u32 a) = 0;
     virtual void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject* pBuilder, u32 mode) = 0;
-
-    // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
-    virtual void BlendStateSetDefaults(NvnBlendStateObject* ) {}
-    virtual void BlendStateSetBlendTarget(NvnBlendStateObject* , s32) {}
-    virtual void BlendStateSetBlendFunc(NvnBlendStateObject* , u32, u32, u32, u32) {}
-    virtual void BlendStateSetBlendEquation(NvnBlendStateObject* , u32, u32) {}
-    virtual void ColorStateSetDefaults(NvnColorStateObject* ) {}
-    virtual void ColorStateSetBlendEnable(NvnColorStateObject* , s32, u32) {}
-    virtual void ColorStateSetLogicOp(NvnColorStateObject* , u32) {}
-    virtual void ChannelMaskStateSetDefaults(NvnChannelMaskStateObject* ) {}
-    virtual void ChannelMaskStateSetChannelMask(NvnChannelMaskStateObject* , s32, u32, u32, u32, u32) {}
-    virtual void DepthStencilStateSetDefaults(NvnDepthStencilStateObject* ) {}
-    virtual void DepthStencilStateSetDepthTestEnable(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetDepthWriteEnable(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetDepthFunc(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetStencilTestEnable(NvnDepthStencilStateObject* , u32) {}
-    virtual void DepthStencilStateSetStencilFunc(NvnDepthStencilStateObject* , u32, u32) {}
-    virtual void DepthStencilStateSetStencilOp(NvnDepthStencilStateObject* , u32, u32, u32, u32) {}
-    virtual void PolygonStateSetDefaults(NvnPolygonStateObject* ) {}
-    virtual void PolygonStateSetCullFace(NvnPolygonStateObject* , u32) {}
-    virtual void PolygonStateSetFrontFace(NvnPolygonStateObject* , u32) {}
-    virtual void PolygonStateSetPolygonMode(NvnPolygonStateObject* , u32) {}
-    virtual void PolygonStateSetPolygonOffsetEnables(NvnPolygonStateObject* , u32) {}
-    virtual void MultisampleStateSetDefaults(NvnMultisampleStateObject* ) {}
-    virtual void MultisampleStateSetMultisampleEnable(NvnMultisampleStateObject* , u32) {}
-    virtual void MultisampleStateSetSamples(NvnMultisampleStateObject* , s32) {}
-    virtual void MultisampleStateSetAlphaToCoverageEnable(NvnMultisampleStateObject* , u32) {}
-    virtual void VertexStreamStateSetDefaults(NvnVertexStreamStateObject* ) {}
-    virtual void VertexStreamStateSetStride(NvnVertexStreamStateObject* , s64) {}
-    virtual void VertexStreamStateSetDivisor(NvnVertexStreamStateObject* , s32) {}
-    virtual void VertexAttribStateSetDefaults(NvnVertexAttribStateObject* ) {}
-    virtual void VertexAttribStateSetFormat(NvnVertexAttribStateObject* , u32, s64) {}
-    virtual void VertexAttribStateSetStreamIndex(NvnVertexAttribStateObject* , s32) {}
 
     // Device
     /// nvnBootstrapLoader: the NVN proc of the name (0: none)

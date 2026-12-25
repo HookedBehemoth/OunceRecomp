@@ -33,26 +33,4 @@ void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {
     hrhost::guest::ConstructDisposer(pDisposer, pHeap, DisposerKind);
 }
 
-// ---- the host's texture events (the game's patches: games/oot/patches/texdata.c, assets.c) ----
-bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) {
-    return CALL_HOST(hr_host_texture_load, &data, pTexels, static_cast<u32>(madeByGame)) != 0;
-}
-void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame) {
-    CALL_HOST(hr_host_texture_initialized, &data, pTexels, static_cast<u32>(madeByGame));
-}
-void OnTextureRebind(TextureDataUnit& data, const TexData& description) { CALL_HOST(hr_host_texture_rebind, &data, &description); }
-void SetTextureMoving(const void* pNvnTexture) { CALL_HOST(hr_host_texture_moving, pNvnTexture); }
-void OnTextureCached(TextureDataUnit& data, bool cached) { CALL_HOST(hr_host_texture_cached, &data, static_cast<u32>(cached)); }
-void OnTextureDestroyed(TextureDataUnit& data) { CALL_HOST(hr_host_texture_destroyed, &data); }
-u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) { return CALL_HOST(hr_host_texture_eviction_threshold, heapFree, threshold); }
-void BeginTexturePools() { CALL_HOST(hr_host_texture_pools_begin); }
-void EndTexturePools() { CALL_HOST(hr_host_texture_pools_end); }
-void CopyMovedBytes(u64 to, u64 from, u64 size) { CALL_HOST(hr_host_texheap_copy, to, from, size); }
-
 }  // namespace agl
-
-namespace nn::gfx {
-void OnTextureInitialize(const Texture* pTexture, const TextureInfoData& info) {
-    CALL_HOST(hr_host_texture_object_init, const_cast<Texture*>(pTexture), &info);
-}
-}  // namespace nn::gfx

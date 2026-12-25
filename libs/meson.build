@@ -17,7 +17,7 @@ nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DND
 subdir('settings')
 nn_inc = include_directories('include', '.')
 # (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
-renderer_api_inc = include_directories('../renderer/api', is_system: true)
+renderer_api_inc = include_directories('../libs/include/vk', is_system: true)
 
 nn_sources = files(
     'src/util/util_Arithmetic.cpp',
@@ -106,6 +106,7 @@ nn_sources = files(
     'src/sead/sead_StringUtil.cpp',
     'src/sead/sead_TreeMap.cpp',
     'src/sead/sead_Heap.cpp',
+    'src/sead/sead_JobQueue.cpp',
     'src/sead/sead_Singleton.cpp',
     'src/sead/sead_Thread.cpp',
     'src/sead/sead_Math.cpp',
@@ -154,10 +155,11 @@ nn_sources = files(
     'src/agl/agl_DrawContext.cpp',
     'src/agl/agl_DrawHolder.cpp', 'src/agl/agl_DrawState.cpp', 'src/gsys/gsys_PushQueues.cpp',
     'src/agl/agl_Layer.cpp',
+    'src/agl/agl_LayerCreate.cpp',
     'src/agl/agl_LayerList.cpp', 'src/agl/agl_MappedRange.cpp', 'src/agl/agl_GPUMemBlock.cpp', 'src/agl/agl_GraphicsSettings.cpp', 'src/agl/agl_DriverQueues.cpp', 'src/agl/agl_RenderManagerInit.cpp', 'src/agl/agl_LayerDisplay.cpp',
     'src/agl/agl_DrawRecord.cpp', 'src/agl/agl_FilterAA.cpp',
     'src/gsys/gsys_FrameRecording.cpp',
-    'src/ui2d/ui2d_Capture.cpp', 'src/ui2d/ui2d_Constants.cpp', 'src/ui2d/ui2d_DrawState.cpp', 'src/ui2d/ui2d_Effects.cpp', 'src/ui2d/ui2d_GlyphTexture.cpp', 'src/ui2d/ui2d_LayerDraw.cpp',
+    'src/ui2d/ui2d_Capture.cpp', 'src/ui2d/ui2d_Constants.cpp', 'src/ui2d/ui2d_DrawState.cpp', 'src/ui2d/ui2d_Effects.cpp', 'src/ui2d/ui2d_GlyphTexture.cpp', 'src/ui2d/ui2d_TextureFile.cpp', 'src/font/font_ResFont.cpp', 'src/ui2d/ui2d_LayerDraw.cpp',
     'src/ui2d/ui2d_LayoutDrawer.cpp', 'src/ui2d/ui2d_Material.cpp', 'src/ui2d/ui2d_Pane.cpp', 'src/ui2d/ui2d_PaneDraw.cpp',
     'src/ui2d/ui2d_PaneIterator.cpp',
     'src/agl/agl_DynamicTextureAllocator.cpp',
@@ -218,6 +220,7 @@ nn_sources = files(
     'src/agl/agl_TextureTexels.cpp',
     'src/agl/agl_TextureDataMgrInit.cpp',
     'src/agl/agl_TextureFile.cpp',
+    'src/agl/agl_TextureFileResource.cpp',
     'src/agl/agl_CompactibleHeap.cpp',
     'src/agl/agl_HeapCompaction.cpp',
     'src/agl/agl_TextureReplace.cpp',
@@ -351,7 +354,6 @@ nn_sources = files(
     'src/gsys/gsys_Occluder.cpp',
     'src/gsys/gsys_OccluderRect.cpp',
     'src/game/game_ActorJudge.cpp',
-    'src/game/game_MovieUpscaler.cpp',
     'src/game/game_ActorModelCalc.cpp',
     'src/game/game_ActorModelFade.cpp',
     'src/game/game_ActorModelUnits.cpp',
@@ -456,7 +458,8 @@ nn_sources = files(
     'src/gsys/gsys_InstanceDraw.cpp',
     'src/gsys/gsys_ShapeCull.cpp',
     'src/gsys/gsys_ShapeLists.cpp',
-    'src/gsys/gsys_SystemTask.cpp',
+    'src/gsys/gsys_SystemCreate.cpp',
+  'src/gsys/gsys_SystemTask.cpp',
     'src/tera/tera_GraphicsFrame.cpp',
     'src/tera/tera_Node.cpp',
     'src/tera/tera_NodeIds.cpp',
@@ -519,7 +522,7 @@ nn_cov_lib = static_library('nn_cov', nn_sources,
   pic: true,
   build_by_default: false)
 
-ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
+ounce_inc = include_directories('include', '../libs/include/vk', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
 ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
   '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']
@@ -529,15 +532,19 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
+    'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
     'src/ounce/ounce_Log.cpp',
     'src/ounce/ounce_MemoryReport.cpp',
     'src/ounce/ounce_NvnLayout.cpp',
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
+    'src/ounce/ounce_Picture.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_Settings.cpp',
+    'src/ounce/ounce_TextureEvents.cpp',
     'src/ounce/ounce_TexturePlaces.cpp',
+    'src/ounce/ounce_TextureStore.cpp',
     'src/ounce/ounce_TransientPool.cpp',
     'src/ounce/ounce_Upscale.cpp',
     'src/ounce/ounce_Window.cpp',

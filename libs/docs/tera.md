@@ -79,7 +79,6 @@ tiles' texels on the CPU, after an invalidate. Tests: Hyrule Field, Death Mounta
 
 - The stage set and the module (vtables 0x84bfbd90, 0x84bfba18), the meshes' GPU streams (`terrain_streams_create`), the
   normal map's passes, the heaps and threads of the loader.
-- `Scene::Init`'s view blocks are still made by the game's `ubo_object_init` and `ubo_object_pool_alloc`.
 - `terrain_tera_polish` 0x80d7e090 and the other polish functions (they look like tools, I).
 
 ## Addresses

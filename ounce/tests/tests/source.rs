@@ -15,13 +15,13 @@ fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// Paths are UTF-8: runtime/ and renderer/ convert no text with an ANSI code page (CP_ACP and the like), as the game's
+/// Paths are UTF-8: runtime/ and libs/src/vk/ convert no text with an ANSI code page (CP_ACP and the like), as the game's
 /// char strings are UTF-8 and a folder named outside a legacy code page (Japanese, an emoji) must work.
 #[test]
 fn utf8_paths() {
     let ansi = Regex::new(r"\b(CP_ACP|CP_OEMCP|CP_THREAD_ACP|CP_MACCP|SetFileApisToOEM|SetFileApisToANSI)\b").unwrap();
     let mut files = vec![];
-    for top in ["runtime", "renderer", "libs/include/host", "libs/src/host"] {
+    for top in ["runtime", "libs/include/vk", "libs/src/vk", "libs/include/host", "libs/src/host"] {
         walk(&path(top), &mut files);
     }
     files.sort();

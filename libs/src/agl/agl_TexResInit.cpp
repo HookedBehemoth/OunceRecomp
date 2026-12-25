@@ -64,7 +64,7 @@ u32 CalcHash(const char* pName) {
 
 /// The ResString's text
 const char* NameOf(const TexData& texture) {
-    return reinterpret_cast<const char*>(texture.pName + 2);
+    return texture.pName->text;
 }
 
 }  // namespace

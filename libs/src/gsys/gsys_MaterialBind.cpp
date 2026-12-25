@@ -42,15 +42,15 @@ const ModelUnit& GetModel(const SetupShapeItem& item) {
 // ---- The material's state ---------------------------------------------------------
 
 u8 ReverseDepthFunc(u8 func) {
-    switch (static_cast<nn::gfx::DepthFunc>(func)) {
-        case nn::gfx::DepthFunc::Less:
-            return static_cast<u8>(nn::gfx::DepthFunc::Greater);
-        case nn::gfx::DepthFunc::Lequal:
-            return static_cast<u8>(nn::gfx::DepthFunc::Gequal);
-        case nn::gfx::DepthFunc::Greater:
-            return static_cast<u8>(nn::gfx::DepthFunc::Less);
-        case nn::gfx::DepthFunc::Gequal:
-            return static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    switch (static_cast<nn::gfx::CompareFunc>(func)) {
+        case nn::gfx::CompareFunc::Less:
+            return static_cast<u8>(nn::gfx::CompareFunc::Greater);
+        case nn::gfx::CompareFunc::Lequal:
+            return static_cast<u8>(nn::gfx::CompareFunc::Gequal);
+        case nn::gfx::CompareFunc::Greater:
+            return static_cast<u8>(nn::gfx::CompareFunc::Less);
+        case nn::gfx::CompareFunc::Gequal:
+            return static_cast<u8>(nn::gfx::CompareFunc::Lequal);
         default:
             return func;
     }
@@ -96,7 +96,7 @@ bool SetMaterialDepth(JobContext& ctx, const MaterialResource& material) {
             ctx.depthWrite = 0;
             changed = true;
         }
-        const nn::gfx::DepthFunc func = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
+        const nn::gfx::CompareFunc func = reverse ? nn::gfx::CompareFunc::Gequal : nn::gfx::CompareFunc::Lequal;
         return Change(ctx.depthFunc, static_cast<u8>(func)) || changed;
     }
     changed = Change(ctx.depthTest, material.depthTest);
@@ -214,17 +214,17 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
             BindSampler(pCmd, location, ctx.ppPassTextures[i]);
             continue;
         }
-        const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureStates[i].tableIndex;
+        const auto* pHandle = reinterpret_cast<const nn::gfx::DescriptorHandle*>(ctx.tableItem) + ctx.pPass->textureStates[i].tableIndex;
         nn::gfx::CommandBuffer cmd(pCmd);
         agl::ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-            cmd.BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
+            cmd.BindTexturesDeferred(stage, slot, 1, pHandle);
         });
     }
 }
 
 void BindProgram(JobContext& ctx, const DrawProgram& program) {
     if (ctx.pBoundProgram == &program) return;
-    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).BindProgram(program.pNvnProgram, program.stages);
+    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).BindProgram(program.pProgram, program.stages);
     ctx.vertexState = 0;
     ctx.pBoundProgram = &program;
     const bool uniformsChanged = BindPassUniforms(ctx, program);
@@ -545,7 +545,7 @@ void DrawIndexStreamLod(const ShapeOcclusionQuery& query, NvnCommandBufferObject
     const IndexStreamView& stream = GetStreamView(query, view);
     const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset + stream.lodSize * static_cast<u64>(static_cast<s64>(lod));
     nn::gfx::CommandBuffer(pNvnCommands).DrawElementsIndirect(
-        static_cast<u32>(nn::gfx::DrawPrimitive::Triangles), static_cast<u32>(query.indexFormat),
+        nn::gfx::DrawPrimitive::Triangles, static_cast<nn::gfx::IndexType>(query.indexFormat),
         arguments + kIndirectArgumentBytes, arguments);
 }
 

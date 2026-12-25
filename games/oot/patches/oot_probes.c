@@ -21,8 +21,8 @@
      player), a cutscene places its narration, rumble and end by that count, and the movie itself follows the clock; the
      count grows by the frames' time instead (hos_movie_frames, runtime/nn_vi.c).
    - Output size (runtime/nn_applet.c hos_output_size: the output_res setting, 2560 x 1440 as shipped): nnMain
-     (f_81222ce0) puts the display size in the framework's create arg (the window textures); f_810a7b70 sets up the
-     display-size object from a config whose docked size list (+8, first 2560 x 1440) is the frame's base; f_80ea2f30
+     (f_81222ce0) puts the display size in the framework's create arg (the window textures); gsys::
+     DisplaySettings::Initialize takes it in place of the docked 2560 x 1440 of the display's configuration; f_80ea2f30
      takes the 3D's largest size, ResolutionParam's BaseResolution (or 1920 x 1080 as constants), 3/4 of 2560 x 1440, above
      which the game takes a smaller upscale network. Each follows the output.
    - The render targets' GPU pool: 0x13100000 bytes (the graphics config's +1464, read in f_836ce9d0, which libs'
@@ -61,13 +61,6 @@ typedef struct __attribute__((may_alias)) {
     OotScaleTable profile1;   /* +1244 */
 } OotScaleConfig;
 _Static_assert(offsetof(OotScaleConfig, profile0) == 724 && offsetof(OotScaleConfig, profile1) == 724 + 520, "profiles");
-
-/* display_size_setup's config (f_810a7b70, x1): the docked size list's first entry */
-typedef struct __attribute__((may_alias)) {
-    uint8_t _0[8];
-    uint32_t docked_width, docked_height;   /* +8, +12: 2560 x 1440 as shipped */
-} OotDisplaySizeConfig;
-_Static_assert(offsetof(OotDisplaySizeConfig, docked_width) == 8 && offsetof(OotDisplaySizeConfig, docked_height) == 12, "size");
 
 /* the graphics configuration dta_pool_config_read reads (f_836ce9d0, x19) */
 typedef struct __attribute__((may_alias)) {
@@ -359,15 +352,6 @@ uint64_t oot_window_frame_size(void) { return frame_size; }
 
 /* nnMain's display size for the framework's create arg (width | height << 32, the pair the game stores at +20) */
 PATCH_AT(0x81222ee4, word(0xf2c0b408), after, x8, hos_oot_output_size) { return hos_output_size(0) | (uint64_t)hos_output_size(1) << 32; }
-
-/* f_810a7b70 (config: x20): the docked size list's first entry, 2560 x 1440, is the output size */
-PATCH_AT(0x810a7b8c, word(0xaa0103f4), after, none, hos_oot_output_config, as(x20, config)) {   /* mov x20, x1 */
-    OotDisplaySizeConfig *c = GUEST(OotDisplaySizeConfig, config);
-    extern volatile uint64_t hos_wide_out;
-    const uint64_t pic = hos_wide_out;
-    const uint32_t pw = pic ? (uint32_t)pic : hos_output_size(0), ph = pic ? (uint32_t)(pic >> 32) : hos_output_size(1);
-    if (pw != 2560 && c->docked_width == 2560) c->docked_width = pw, c->docked_height = ph;
-}
 
 /* ---- the render targets' pool */
 

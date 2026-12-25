@@ -387,7 +387,7 @@ fn host() -> &'static Host {
             .map(|s| s.to_string())
             .collect();
         // (the builder's host include folders, ounce/builder/src/host.rs host_jobs; FFmpeg's and Opus's are left out)
-        let dirs = ["libs/include/host", "runtime", "libs/include", "renderer/api", "third_party"];
+        let dirs = ["libs/include/host", "runtime", "libs/include", "libs/include/vk", "third_party"];
         flags.extend(dirs.iter().map(|d| inc(d)));
         flags.push(format!("-I{}", rt.display()));
         let srcs = sources();

@@ -17,8 +17,8 @@ Marks: C = read in the listing; I = inferred.
   `g3d_shading_model_write_invalid_dynamic_key` 0x814f25c0 (0xff: forces the next update).
 - Per shape and slot: `g3d_shader_selector_reset_dynamic_key` 0x80444ae0, `_write_dynamic_key` 0x80444a50,
   `_update_variation` 0x80442f00 → `g3d_shader_program_update` 0x814f1f50 → the callback `[archive+0x28]` =
-  `g3d_shader_program_setup_cb` 0x814f26c0. It runs only with the program's flag +0x34 bit 0, so an `nvnProgram` exists
-  only for chosen programs.
+  `g3d_shader_program_setup_cb` 0x814f26c0. It runs only with the program's flag +0x34 bit 0, so a program is made
+  only for chosen ones.
 - The meshlet-override bits: table 0x83f4acd8 `{4, 8, 16}`, by render state +0x8e − 1.
 
 **Render state from render infos** (`model_render_state_from_render_info`, not in libs). The mode byte (+0x89 & 7):

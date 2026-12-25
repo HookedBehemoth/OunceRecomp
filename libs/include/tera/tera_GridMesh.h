@@ -11,8 +11,8 @@ namespace tera {
 // The index stream the grid meshes lie on: an NVN buffer with its index type and primitive.
 struct IndexBuffer {
     u8 unk_00[0x8];
-    u32 index_type;   // +0x08: NVNindexType
-    u32 mode;         // +0x0c: NVNdrawPrimitive
+    nn::gfx::IndexType index_type;   // +0x08
+    nn::gfx::DrawPrimitive mode;     // +0x0c
     u8 unk_10[0x24];
     u32 index_size;   // +0x34: bytes
     NvnBufferObject buffer;   // +0x38

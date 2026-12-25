@@ -57,7 +57,7 @@ void ConstructEnvBlock(EnvUniformBlock& env) {
 }
 
 void DeclareEnvBlock(agl::UniformBlock& block, u32 userDataSize, sead::Heap* pHeap) {
-    block.DeclareOfGame(kEnvMemberCount, pHeap);
+    block.Declare(kEnvMemberCount, pHeap);
     block.AddMember(1, 4, kTypeWords, kMemberAlignment);
     block.AddMember(1, 12, kTypeWords, kMemberAlignment);
     block.AddMember(2, 12, kTypeWords, kMemberAlignment);
@@ -97,7 +97,7 @@ void CreateEnvBlocks(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHea
         } else {
             block.ShareLayout(view.envBlocks.mBuffer[0].block);
         }
-        block.AllocateMemoryOfGame(pHeap, copies, 1);
+        block.AllocateMemory(pHeap, copies, 1);
         InitEnvLights(block);
 
         EnvUniformBlock& env = view.envBlocks[i];
@@ -143,7 +143,7 @@ void CreateCameras(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap)
     for (u32 i = 0; i < view.cameraCount; ++i) {
         agl::ViewCamera& camera = view.pCameras[i];
         camera.viewBlock.ShareLayout(GetSceneViewLayout().viewBlock);
-        camera.viewBlock.AllocateMemoryOfGame(pHeap, copies, 1);
+        camera.viewBlock.AllocateMemory(pHeap, copies, 1);
         for (s32 copy = 0; copy < copies; ++copy) InitCameraCopy(camera.viewBlock, static_cast<u32>(copy));
         camera.id = ~nn::util::UpdateCrc32(viewHash, reinterpret_cast<u64>(&camera));
         camera.viewFlags = kNewCameraFlags;
@@ -181,14 +181,16 @@ void CreateTextureTables(RmViewRecord& view, s32 count, s32 copies, sead::Heap* 
     }
     for (ViewTextureTable& table : view.textureTables) {
         if (copies > 0) {
-            if (auto** ppWords = static_cast<u64**>(AllocateArray(static_cast<usize>(copies) * sizeof(u64*), pHeap, kAlignment))) {
-                table.copies.setBuffer(copies, ppWords);
+            constexpr usize kPointerSize = sizeof(nn::gfx::DescriptorHandle*);
+            if (void* const pMemory = AllocateArray(static_cast<usize>(copies) * kPointerSize, pHeap, kAlignment)) {
+                table.copies.setBuffer(copies, static_cast<nn::gfx::DescriptorHandle**>(pMemory));
             }
         }
         table.written = 0;
-        for (u64*& pWords : table.copies) {
+        for (nn::gfx::DescriptorHandle*& pHandles : table.copies) {
             const s32 words = layout.textureIds.ids.size() + (layout.textureIds.unk20.size() + layout.textureIds.unk10.size()) * 2;
-            pWords = TakeTableWords(view.pTextureTableWords, static_cast<u64>(static_cast<s64>(words)));
+            u64* const pWords = TakeTableWords(view.pTextureTableWords, static_cast<u64>(static_cast<s64>(words)));
+            pHandles = reinterpret_cast<nn::gfx::DescriptorHandle*>(pWords);
         }
     }
 }

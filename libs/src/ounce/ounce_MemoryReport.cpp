@@ -1,4 +1,4 @@
-// The memory figures of the renderer's report (renderer/api/host.h): the guest's, and the host's larger heap users
+// The memory figures of the renderer's report (libs/include/vk/host.h): the guest's, and the host's larger heap users
 #include <atomic>
 #include <cstdio>
 
@@ -7,7 +7,7 @@
 #include "hos_ledger.h"
 
 extern "C" size_t hos_mem_ledger(char* out, size_t cap, hos_mem_figures* f) {
-    static constexpr const char* kOwners[HL_N] = {"nvn recordings", "nvn command memory", "terrain tiles kept", "video pictures"};
+    static constexpr const char* kOwners[HL_N] = {"nvn recordings", "nvn command memory", "video pictures"};
     size_t length = 0;
     int64_t sum = 0;
     for (int i = 0; i < HL_N; ++i) {

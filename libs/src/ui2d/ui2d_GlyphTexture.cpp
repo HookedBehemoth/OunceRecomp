@@ -77,7 +77,7 @@ void GlyphTexture::End(const EndInfo& info) {
     width = 0;
     height = 0;
     info.memory.pRegistrar->Unregister(&slot, &view);
-    view.Finalize();
+    view.Finalize(nullptr);   // (the device is not read)
     if (texture.IsInitialized()) {
         nn::gfx::Texture::Finalize(texture.GetNvnTexture());
         texture.SetFinalized();

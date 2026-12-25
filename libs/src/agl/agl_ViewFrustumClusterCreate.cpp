@@ -23,19 +23,19 @@ constexpr s32 kIndicesPerCluster = 2;
 }  // namespace
 
 void ViewFrustumCluster::CreateBlocks(sead::Heap* pHeap) {
-    headerBlock.DeclareOfGame(3, pHeap);
+    headerBlock.Declare(3, pHeap);
     headerBlock.AddMember(1, kHeaderWords, kTypeStruct, 16);
     headerBlock.AddMember(3, 4, kTypeVec4, 16);    // the view matrix
     headerBlock.AddMember(4, 4, kTypeUvec4, 16);   // the counters
-    headerBlock.AllocateMemoryOfGame(pHeap, kCopies, 1);
+    headerBlock.AllocateMemory(pHeap, kCopies, 1);
 
-    indexBlock.DeclareOfGame(1, pHeap);
+    indexBlock.Declare(1, pHeap);
     indexBlock.AddMember(types * kIndicesPerType, 4, kTypeStruct, 16);
-    indexBlock.AllocateMemoryOfGame(pHeap, kCopies, 1);
+    indexBlock.AllocateMemory(pHeap, kCopies, 1);
 
-    tempBlock.DeclareOfGame(1, pHeap);
+    tempBlock.Declare(1, pHeap);
     tempBlock.AddMember(1, 1, kTypeUint, 4);
-    tempBlock.AllocateMemoryOfGame(pHeap, 1, 1);
+    tempBlock.AllocateMemory(pHeap, 1, 1);
     *reinterpret_cast<u32*>(tempBlock.GetMemberAddress(0)) = 0;
     tempBlock.FlushCurrentCopy();
 }

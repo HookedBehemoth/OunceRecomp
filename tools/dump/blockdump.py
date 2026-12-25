@@ -1,4 +1,4 @@
-"""A run's block dump (debug.blockdump=<present>: blockdump.tsv and blockdump.bin, renderer/vk_draw.cpp): its rows, and the
+"""A run's block dump (debug.blockdump=<present>: blockdump.tsv and blockdump.bin, libs/src/vk/vk_draw.cpp): its rows, and the
 bytes a row names. A run is a folder of work/oot/runs/, by its name."""
 import csv, os
 

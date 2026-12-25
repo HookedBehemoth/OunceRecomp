@@ -411,7 +411,7 @@ struct CompactibleHeapLayout {
 };
 
 /// The host's copy of a moved block's bytes (the movers' memcpy): the bytes at to end up those at from, exactly; the host
-/// may leave pages that were never written unbacked instead of copying their zeros (games/oot/patches/texdata.c)
+/// may leave pages that were never written unbacked instead of copying their zeros (ounce_HeapCopy.cpp)
 void CopyMovedBytes(u64 to, u64 from, u64 size);
 
 /// The heap's virtual function tables: the compactible heap's, and its base's (left when it is destroyed)

@@ -15,7 +15,6 @@ constexpr u32 kDirty_Wrap = 1u << 1;
 constexpr u32 kDirty_Filter = 1u << 2;
 constexpr u8 kMipFilter = 1;
 constexpr u8 kWrapMode1 = 1;
-constexpr u32 kPrimitive_Points = 0;   // (NVN's)
 // The program's options from the first texture's type: 2 (an array), 4 (a cube), else
 constexpr u32 kOption_Texture0Type2 = 8;
 constexpr u32 kOption_Texture0Type4 = 0xc;
@@ -107,7 +106,7 @@ void EndViewPoints::Draw(agl::DrawHolder& holder, const Inputs& inputs, u32 view
             const u8 element = point.elements[view.elementIndex];
             agl::record::ResolveProgram(program.state.lock, program);
             agl::record::BindBlock(view.storage, holder, program.pStorageLocations[0].location, element);
-            nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(kPrimitive_Points, 0, 1);
+            nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Points, 0, 1);
         }
     }
     agl::record::PopTarget(holder);

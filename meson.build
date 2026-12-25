@@ -1,4 +1,4 @@
-# The renderer, libounce_renderer.a: renderer/ with the shader translator (third_party/eden, third_party/sirit), built
+# The renderer, libounce_renderer.a: libs/src/vk/ with the shader translator (third_party/eden, third_party/sirit), built
 # with clang and lld. The game's
 # executable is built by the builder (ounce/builder), not here.
 project('ounce-renderer', 'c', 'cpp',
@@ -8,7 +8,7 @@ project('ounce-renderer', 'c', 'cpp',
 
 foreach lang : ['c', 'cpp']
   if meson.get_compiler(lang).get_id() != 'clang'
-    error('the renderer is built with clang: meson setup --native-file renderer/meson/clang.ini <build dir>')
+    error('the renderer is built with clang: meson setup --native-file libs/src/vk/meson/clang.ini <build dir>')
   endif
 endforeach
 
@@ -73,7 +73,7 @@ subdir('third_party/imgui')
 # (what the renderer and libs call of the PC: threads, files, memory)
 subdir('libs/src/host')
 subdir('libs/src/guest')
-subdir('renderer')
+subdir('libs/src/vk')
 # (the translated frame: the engine libraries (libs/) and hrhost/, archives the game's executable links)
 if not windows
   # (ounce tool boundary: the bodies of the GUEST_CALL declarations, in this process's clang; docs/boundary.md)

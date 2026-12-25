@@ -1,7 +1,7 @@
 # GPU memory
 
 This page says how the game's GPU memory is backed on a PC, and why that is safe. The classes, roles and rules are in
-`renderer/api/nvn_pool_role.h`; the code is `renderer/vk_memory.cpp`.
+`libs/include/vk/nvn_pool_role.h`; the code is `libs/src/vk/vk_memory.cpp`.
 
 ## Decisions
 
@@ -51,14 +51,14 @@ dynamic-resolution path; who calls `f_800ac5d0`; what the `nvnBufferFlushMappedR
 ## Memory budget
 
 - **Read it:** every 600 presents the log has `direct: vram (MB)`, `direct: main memory (MB)` and `direct: memory counts`
-  (`renderer/vk_vma.cpp` `mem_owner_stats`).
+  (`libs/src/vk/vk_vma.cpp` `mem_owner_stats`).
 - **What the game is told** (`mem.real_used`, `libs/src/guest/guest_Memory.cpp`): used = program + 16 MB + heap + mapped pages. `sys_nninit_startup`
   0x8262bb10 sizes the heap as total − used − 2,802 MB. agl's address heap (`f_809e2130`, `f_8080f010`, `f_8080f090`) answers total − used as its free
   size. Its growth (`f_8080d440`) maps pages and never checks. Nothing in the game evicts on these figures (C).
 - **What our patches add** comes on top (`game_memory_extra`: the render-target pool's growth).
 - **The picture** is the screen's size, 1920 x 1080 to 4K. The [transient pool](../direct/transient-pool.md) takes memory in 128 MB blocks.
 - **Textures:** [eviction by a budget](../direct/texture-streaming.md#eviction-by-a-texture-budget-and-by-free-vram).
-- **Command buffers** grow to each thread's need and are trimmed after a burst (`renderer/vk_cmd.cpp`).
+- **Command buffers** grow to each thread's need and are trimmed after a burst (`libs/src/vk/vk_cmd.cpp`).
 
 ## Open
 

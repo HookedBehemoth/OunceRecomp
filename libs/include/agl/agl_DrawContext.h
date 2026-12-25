@@ -164,17 +164,7 @@ static_assert(sizeof(DrawContext) == 0x178);
 
 bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape);
 
-enum class ShaderStage : u32 {
-    Vertex = 0,
-    Fragment = 1,
-    Geometry = 2,
-    TessControl = 3,
-    TessEvaluation = 4,
-    Compute = 5,
-    Task = 6,
-    Mesh = 7,
-    Stage8 = 8,
-};
+using ShaderStage = nn::gfx::ProgramStage;
 
 nn::gfx::ShaderStage ToGfxShaderStage(ShaderStage stage);
 
@@ -197,6 +187,16 @@ enum class LocationMode : u8 {
 };
 
 constexpr u32 kUniformBlockAlignment = 0x100;
+
+/// UniformBlockMember::type
+enum class UniformBlockMemberType : u8 {
+    Uint = 1,
+    Int = 2,
+    Float = 3,
+    Vec3 = 7,
+    Vec4 = 8,
+    Raw = 0x14,   // words, an element's size and alignment given
+};
 
 // A member of a uniform / storage block's layout (12 bytes): its byte offset in a copy and its type
 struct UniformBlockMember {
@@ -249,7 +249,7 @@ public:
     GUEST_REPLACE(ubo_object_set_buffer) void SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements);
     /// The game's bind of a range of the block to a stage's slot (the command buffer an NVN one, the stage NVN's; its
     /// table's +0x50)
-    GUEST_REPLACE(uniform_block_bind) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
+    GUEST_REPLACE(uniform_block_bind) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, nn::gfx::ProgramStage stage, s32 slot, u64 address,
                                                            u64 size) const;
     /// Without memory yet
     void InitLayout(const UniformBlockLayout* pLayout, u32 size) {
@@ -296,10 +296,15 @@ public:
     void PlaceInRing(const GPUMemAddress& address, u32 size);
     /// The NVN buffer over the block's memory, the one it had finalized, and its GPU address (agl_UniformBlockAlloc.cpp)
     void MakeBuffer();
-    /// Starts the block's layout (its members follow)
-    void Declare(u32 memberCapacity, sead::Heap* pHeap);
+    /// Starts the block's layout: room for that many members, from the heap (they follow; none is cleared)
+    GUEST_REPLACE(ubo_object_init) void Declare(s32 memberCapacity, sead::Heap* pHeap);
     /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up
     void AddMember(u32 count, u32 elementWords, u8 type, u32 alignment);
+    /// The next member of the type: an element's words and alignment are the type's, or a raw array's (Raw) in bytes
+    GUEST_REPLACE(ubo_object_add_member) void AddMember(UniformBlockMemberType type, u32 count, u64 rawElementSize, u64 rawAlignment);
+    void AddMember(UniformBlockMemberType type, u32 count) { AddMember(type, count, 0, 1); }
+    /// The copies' memory, from the heap's GPU memory: the size, alignment, kind and name are the block's own
+    GUEST_REPLACE(ubo_object_pool_alloc) void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
     /// Takes another block's layout and size
     void ShareLayout(const UniformBlock& block) {
         m_pLayout = block.m_pLayout;
@@ -313,14 +318,6 @@ public:
     /// The engine's block made in place, as its inlined constructor makes it: the game's table of virtual functions
     /// and its fields (the NVN buffer +0x50 left as it was), for a block of the game's that libs makes
     void ConstructOfGame();
-    /// The engine's own: the layout's table for that many members, from the heap (the members are not cleared)
-    GUEST_CALL(ubo_object_init) void DeclareOfGame(u32 memberCapacity, sead::Heap* pHeap);
-    /// The engine's own: the layout's next member of the type, the count of elements; a raw array's (type 0x14) element
-    /// size and alignment in bytes, the other types' from the type's table
-    GUEST_CALL(ubo_object_add_member) void AddMemberOfGame(u8 type, u32 count, u64 rawElementSize, u64 rawAlignment);
-    /// The engine's own: the copies' memory from the heap's GPU memory (its alignment, kind and name by the block's own
-    /// virtual functions), every block's, libs' and the game's
-    GUEST_CALL(ubo_object_pool_alloc) void AllocateMemoryOfGame(sead::Heap* pHeap, s32 copies, s32 elements);
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
@@ -354,6 +351,9 @@ public:
     }
     /// GetAlignment, for a block the game made too
     u32 AskAlignment() const;
+    /// What an engine block says of itself, by its class's table: its type's name, the kind of memory it asks for
+    GUEST_VIRTUAL(0x18) const char* AskTypeName() const;
+    GUEST_VIRTUAL(0x38) u32 AskMemoryKind() const;
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
     /// An engine block's class, by the functions in its slots (the classes libs knows: AskAlignment, BindBlockStage;
     /// ShaderStorageBlock's own)
@@ -470,7 +470,7 @@ public:
     /// The size bytes of the range are the block's one copy of one element; its NVN buffer is made over them
     GUEST_REPLACE(agl_ssb_set_storage) void SetStorage(const GPUMemAddress& address, u32 size);
     /// The game's bind of a range of the block to a stage's slot (its table's +0x50)
-    GUEST_REPLACE(ssb_bind_stage) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
+    GUEST_REPLACE(ssb_bind_stage) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, nn::gfx::ProgramStage stage, s32 slot, u64 address,
                                                        u64 size) const;
     /// The game's barrier after a dispatch that wrote the block, when the GPU writes it (its table's +0x58), and the
     /// indirect-data barrier before a read of it (+0x10: the barrier through +0x58)

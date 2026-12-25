@@ -198,7 +198,7 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]) / kDivisor;
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]) / kDivisor;
     using Place = engine::TexturePlace;
-    agl::DynamicTexture& merge = Allocate(holder, "merge", agl::TextureFormat::R16_G16_B16_A16_Snorm, width, height, Place::WaterVolumeMerge);
+    agl::DynamicTexture& merge = Allocate(holder, "merge", agl::TextureFormat::R32_G32_B32_A32_Float, width, height, Place::WaterVolumeMerge);
     pTexture = &merge;
     shown.Show(merge);
     void* pDepth = &Allocate(holder, "depth", agl::TextureFormat::D32_Float, width, height, Place::WaterVolumeDepth);

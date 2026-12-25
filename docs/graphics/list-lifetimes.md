@@ -26,7 +26,7 @@ beside its flags). On the console a list ended with the control memory it was re
 | `RenderManager::pOwnList`, the texture allocator's 7 lists, the terrain manager's 2 | nobody | nobody | - | never recorded (the terrain's only while nothing sets its stream's open bit: no setter is known) |
 
 A list on the GPU needs none of these: a submission, and a list that calls a job, take references
-(`renderer/vk_lists.cpp`). A load-time list is a packet and is copied into its caller at the call.
+(`libs/src/vk/vk_lists.cpp`). A load-time list is a packet and is copied into its caller at the call.
 
 ## The game's own code
 

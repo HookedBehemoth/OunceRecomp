@@ -24,7 +24,7 @@ view+0x3e0 (views at pipeline `[+0x18]`, 0x480 bytes each): +0x3f0 the member ta
 **Captures and the frame's c3.** The back end may replay a list before the game finished that frame's copy:
 `job_scheduler` (m3, m15) and `ubo_view_camera_write` (m21, layer step 1) run after it. The copy is reused every second
 frame, so a read at the replay shows two presents earlier. hr.compare reads the blocks when their list is submitted
-(`renderer/vk_fence.cpp` fence_claim), after those writers. Kokiri p1100 (run m21lag0b): the drawn c3 equals the
+(`libs/src/vk/vk_fence.cpp` fence_claim), after those writers. Kokiri p1100 (run m21lag0b): the drawn c3 equals the
 engine's block word for word.
 
 **Other writers of c3** (C): `ubo_target_size_write` 0x8360e0a0 and `f_8035d6a0` m2; `ubo_view_pool_write` 0x80354ac0 m0

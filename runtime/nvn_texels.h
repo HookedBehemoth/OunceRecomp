@@ -16,10 +16,7 @@ int nvn_texels_storage(uint32_t source, const void *tex, const uint8_t *src, uin
    uploaded to its image (GPU_TEXELS_CPU) after its load initialized it. One it cannot hand over (no data, more than one
    level, a layout not deswizzled) is a logged error and a strict event */
 void nvn_texels_cpu_made(const void *tex, uint64_t src);
-/* (game patches at a CPU fill of a texture's storage: memset(dst, c, n)) the fill uploaded to the texture's image instead
-   of written; dst not a live texture's whole storage: an error (nvn_texels_not_handed) and the fill done in memory */
-void nvn_texels_fill(const char *site, uint64_t dst, int c, uint64_t n);
-/* a CPU texel write a patch could not hand over (tex: the texture there, or NULL): a logged error and a strict event */
+/* a CPU texel write that could not be handed over (tex: the texture there, or NULL): a logged error and a strict event */
 void nvn_texels_not_handed(const char *site, uint64_t dst, uint64_t n, const void *tex);
 
 #ifdef __cplusplus

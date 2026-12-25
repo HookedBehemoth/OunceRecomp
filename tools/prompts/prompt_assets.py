@@ -6,7 +6,7 @@ and Kenney's Input Prompts (CC0, third_party/kenney_input).
 Writes <out>/<face>/External.bfotf for each face (switch, xbox, ps4, ps5, steamdeck). Every text in the game draws its button icons
 from Font2/Scalable/External.*.bfotf (dialogue, the control hints, menus): A B X Y at U+E040..E043, L R ZL ZR at E044..E047, Plus
 and Minus at E04B and E04C, the stick presses at E056 and E057, the d-pad at E060..E063. Each written font has one icon per pad
-input at U+F700 + HOS_PAD_* (renderer/api/vk_api.h), and each of those Switch buttons' code points in a cmap segment of its own: the
+input at U+F700 + HOS_PAD_* (libs/include/vk/vk_api.h), and each of those Switch buttons' code points in a cmap segment of its own: the
 game (games/oot/patches/prompts.c) points each one at the icon of the pad input bound to that button when it serves the font, so the icons
 follow the controls, changed ones too.
 
@@ -41,7 +41,7 @@ FONT = "Font2/Scalable/External.Nin_Ounce_NVN2.bfotf.zs"
 MAGIC = 0x18029A7F
 PAD_BASE = 0xF700
 WIDE = 1.6   # (how much wider than the game's icon a wide Kenney icon may be)
-# the HOS_PAD_* inputs (renderer/api/vk_api.h), in order
+# the HOS_PAD_* inputs (libs/include/vk/vk_api.h), in order
 PADS = ["south", "east", "west", "north", "back", "guide", "start", "lstick", "rstick", "lshoulder", "rshoulder", "up", "down", "left",
         "right", "ltrigger", "rtrigger"]
 # the Switch buttons' code points, in HOS_SW_* order (A B X Y LS RS L R ZL ZR Plus Minus Left Up Right Down), and the runtime's

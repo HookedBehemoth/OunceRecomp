@@ -162,7 +162,7 @@ pub fn normal_fallback(p: &Plan, rule: u8) -> Plan {
 }
 
 /// The VkFormat of an ASTC format's texture the game makes, and of every ASTC texture but the normal maps
-/// (renderer/vk_formats.cpp holds the same): BC7, the one BC format with ASTC's four channels at 8 bits.
+/// (libs/src/vk/vk_formats.cpp holds the same): BC7, the one BC format with ASTC's four channels at 8 bits.
 pub fn astc_target(srgb: bool) -> u32 {
     if srgb {
         VK_BC7_SRGB

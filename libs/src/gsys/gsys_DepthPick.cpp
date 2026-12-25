@@ -90,9 +90,9 @@ void DepthPicks::Create(sead::Heap* pHeap, s32 viewCount, s32 capacity) {
         AllocateItems(pView->items, itemCapacity, pHeap);
 
         agl::ShaderStorageBlock& block = pView->results;
-        block.DeclareOfGame(kResultMembers, pHeap);
+        block.Declare(kResultMembers, pHeap);
         block.AddMember(1, sizeof(DepthPickRecord) / sizeof(u32), kTypeWords, kResultAlignment);
-        block.AllocateMemoryOfGame(pHeap, kResultCopies, slotCount);
+        block.AllocateMemory(pHeap, kResultCopies, slotCount);
         for (s32 element = 0; element < slotCount; ++element) {
             const u32 size = block.GetSize();
             u8* pData = block.GetCpuAddress();

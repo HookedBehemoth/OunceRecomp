@@ -389,7 +389,7 @@ int main(int argc, char **argv) {
     game_argc = settings_init(argc, argv), game_argv = argv;   /* (the settings first: --options and --set taken out) */
     no_aslr = args && setting_bool(SET_FIXED_ADDRESSES) && os_no_aslr(args);   /* (mem.fixed: before any thread starts) */
     /* --precompile: the builder's last step, the shader pack beside the executable into its shader caches
-       (renderer/vk_precompile.cpp); no window, nothing of the game runs */
+       (libs/src/vk/vk_precompile.cpp); no window, nothing of the game runs */
     if (game_argc == 2 && !strcmp(argv[1], "--precompile")) {
         int renderer_precompile(void);
         return renderer_precompile();

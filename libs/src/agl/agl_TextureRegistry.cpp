@@ -1,4 +1,5 @@
 #include "agl/agl_TextureRegistry.h"
+#include "agl/agl_TextureData.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Device.h"
@@ -207,6 +209,12 @@ u32 TextureData::GetHeight() const {
     return nn::util::Max<u32>(shape.height, least);
 }
 
+u8* TextureData::GetCpuAddress() const {
+    const detail::MemoryPool* pPool = memory.pBlock != nullptr ? memory.pBlock->GetMemoryPool() : nullptr;
+    u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
+    return pBase != nullptr ? pBase + memory.offset : nullptr;
+}
+
 // (the second memory through a copy of its place, as the game passes it)
 void TextureData::InvalidateCpuCache(u64 offset, u64 size) const {
     detail::InvalidateCpuCache(memory.pPool, memory.offset + offset, size);
@@ -218,8 +226,47 @@ void TextureData::FlushCpuCache(u64 offset, u64 size) const {
     if (secondMemory.pPool != nullptr) secondMemory.FlushCpuCache(shape.secondSize);
 }
 
-void TextureData::Show(const TextureData& texture) {
+void TextureData::AddReference() {
+    if (textureId == NoTexture) return;
     RenderManager& manager = GetRenderManager();
+    nn::os::AtomicRef<s32> references(manager.GetTexture(textureId).references);
+    if (references.fetch_add(1) != 0) return;
+    references.store(0);   // (it was given up: registered again)
+    textureId = RegisterTextureView(manager, registeredMemory, registeredShape, nullptr, "countup");
+}
+
+void TextureData::Show(const nn::gfx::ResTexture& texture) {
+    using Shape = DynamicTextureShape;
+    constexpr u32 kCubeFaces = 6;
+    const nn::gfx::TextureInfoData& info = texture.info;
+    const auto setUp = [&](u16 type, s32 height, s32 depth) {
+        format = ToTextureFormat(info.format);
+        SetUpShape(type, static_cast<u32>(info.width), static_cast<u32>(height), static_cast<u32>(depth), info.mipCount,
+                   DynamicTextureShapeFlag::FileTexture, 0);
+    };
+    switch (texture.imageDimension) {
+        case nn::gfx::ImageDimension_1d: setUp(Shape::Type_1d, 1, 1); break;
+        case nn::gfx::ImageDimension_2d: setUp(Shape::Type_2d, info.height, 1); break;
+        case nn::gfx::ImageDimension_3d: setUp(Shape::Type_3d, info.height, info.depth); break;
+        case nn::gfx::ImageDimension_CubeMap: setUp(Shape::Type_Cube, info.height, kCubeFaces); break;
+        case nn::gfx::ImageDimension_1dArray: setUp(Shape::Type_1dArray, info.arrayLength, 1); break;
+        case nn::gfx::ImageDimension_2dArray: setUp(Shape::Type_2dArray, info.height, info.arrayLength); break;
+        case nn::gfx::ImageDimension_CubeMapArray:
+            setUp(Shape::Type_CubeArray, info.height, info.arrayLength / static_cast<s32>(kCubeFaces) * static_cast<s32>(kCubeFaces));
+            break;
+        default: break;   // (a multisampled one: the shape and the format stay)
+    }
+    const nn::gfx::ResTextureContainerData& container = *texture.pContainer;
+    memory.offset = static_cast<u64>(texture.GetMemoryPoolOffset());
+    memory.poolSerial = 0;
+    memory.pPool = reinterpret_cast<detail::MemoryPool*>(container.pCurrentMemoryPool->GetHandle());   // (agl's begins with NVN's)
+    memory.pBlock = nullptr;
+    if (textureId != NoTexture) Unregister();
+    textureId = static_cast<s32>(texture.slot.GetIndex());
+    AddReference();
+}
+
+void TextureData::Show(const TextureData& texture) {
     memory = texture.memory;
     secondMemory = texture.secondMemory;
     shape = texture.shape;
@@ -227,13 +274,7 @@ void TextureData::Show(const TextureData& texture) {
     textureId = texture.textureId;
     registeredMemory = texture.registeredMemory;
     registeredShape = texture.registeredShape;
-    if (textureId != NoTexture) {
-        nn::os::AtomicRef<s32> references(manager.GetTexture(textureId).references);
-        if (references.fetch_add(1) == 0) {   // (it was given up: registered again)
-            references.store(0);
-            textureId = RegisterTextureView(manager, registeredMemory, registeredShape, nullptr, "countup");
-        }
-    }
+    AddReference();
     format = texture.format;
     maxLevels = texture.maxLevels;
     state = texture.state;
@@ -271,7 +312,7 @@ nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape) {
     if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::ZcullSupportStencil)) flags = flags | TextureFlags::ZcullSupportStencil;
     const bool isDepth = shape.nvnFormat - nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth16) < kDepthFormatCount;
     if (isDepth || NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Compressible)) flags = flags | TextureFlags::Compressible;
-    if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_AdaptiveZcull) != 0) flags = flags | TextureFlags::AdaptiveZcull;
+    if (isDepth && NN_UTIL_HAS_ANY(GetRenderManager().optionFlags, ManagerOptionFlag::AdaptiveZcull)) flags = flags | TextureFlags::AdaptiveZcull;
     desc.flags = flags;
     return desc;
 }
@@ -287,6 +328,16 @@ void MeasureTexture(DynamicTextureShape& shape) {
     shape.size = size;
     shape.alignment = static_cast<s32>(align);
     if (NN_UTIL_HAS_ANY(shape.flags, DynamicTextureShapeFlag::Linear)) shape.stride = static_cast<u16>(GetLinearStride(shape));
+}
+
+GPUMemBlockDesc MakeBlockDesc(const DynamicTextureShape& shape, detail::MemoryAttribute attribute, sead::Heap* pHeap) {
+    GPUMemBlockDesc desc;
+    desc.size = shape.size;
+    desc.pHeap = pHeap;
+    desc.alignment = static_cast<u32>(shape.alignment);
+    desc.kind = nn::util::ToUnderlying(attribute);
+    desc.pName = engine::pUnknownName;
+    return desc;
 }
 
 void LogTextureObjects(RenderManager& manager, bool isFiltered) {
@@ -388,7 +439,7 @@ s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture,
     GraphicsDevice& device = GetGraphicsDevice();
     {
         const Lock lock(device.texturePoolMutex);
-        nn::gfx::RegisterTexture(&device.texturePool, id, pNvnTexture, pView);
+        nn::gfx::RegisterTexture(id, pNvnTexture, pView);
     }
     texture.pNvnTexture = pNvnTexture;
     texture.flags = NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pNvnTexture), nn::gfx::NvnTextureFlags::Compressible) ? RegisteredTexture::Flag_ClearAtUse : 0u;
@@ -413,15 +464,8 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
 
 // desc_pools_create
 void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
-    constexpr u32 kDeviceInfo_TextureDescriptorSize = 0xf;
-    constexpr u32 kDeviceInfo_SamplerDescriptorSize = 0x10;
     constexpr u32 kDeviceInfo_ReservedTextureDescriptors = 0x11;
     constexpr u32 kDeviceInfo_ReservedSamplerDescriptors = 0x12;
-    constexpr nn::gfx::NvnMemoryPoolFlags kDescriptorPoolFlags =
-        nn::gfx::NvnMemoryPoolFlags::CpuUncached | nn::gfx::NvnMemoryPoolFlags::GpuCached;
-    constexpr u32 kPage = 0x1000;
-    constexpr u32 kMinFilter_LinearMipmapNearest = 3;
-    constexpr u32 kMagFilter_Linear = 1;
 
     auto* pDevice = static_cast<nn::gfx::Device*>(engine::heap_alloc(sizeof(nn::gfx::Device), pHeap, 8));
     std::memset(pDevice, 0, sizeof(nn::gfx::Device));
@@ -431,31 +475,17 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     pDevice->features = nn::gfx::GetDeviceFeatures(pNvnDevice);
 
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    s32 textureSize, samplerSize, reservedTextures, reservedSamplers;
-    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_TextureDescriptorSize, &textureSize);
-    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_SamplerDescriptorSize, &samplerSize);
+    s32 reservedTextures, reservedSamplers;
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedTextureDescriptors, &reservedTextures);
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedSamplerDescriptors, &reservedSamplers);
-    pDescriptorPool = static_cast<NvnMemoryPoolObject*>(engine::heap_alloc(sizeof(NvnMemoryPoolObject), pHeap, 8));
-    // (whole pages, rounded up in 32 bits; the last page's start where that would wrap)
-    const u32 size = static_cast<u32>(samplerSize) * static_cast<u32>(samplerCount) +
-               static_cast<u32>(textureSize) * static_cast<u32>(textureCount);
-    const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, size, kPage);
-    NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> builder;   // (its defaults fill it)
-    gfx.MemoryPoolBuilderSet(&builder.object, pNvnDevice, kDescriptorPoolFlags, storage.pMemory, storage.size);
-    engine::BeginPoolRole(engine::PoolRole::Host, "desc_pools_create");
-    gfx.MemoryPoolInitialize(pDescriptorPool, &builder.object);
-    engine::EndPoolRole();
-    gfx.SamplerPoolInitialize(&samplerPool, pDescriptorPool, 0, samplerCount);
-    gfx.TexturePoolInitialize(&texturePool, pDescriptorPool, static_cast<s64>(samplerSize) * samplerCount, textureCount);
     nextSamplerId = reservedSamplers;
     nextTextureId = reservedTextures;
     // (the game reads the tick and keeps nothing of it)
     nn::os::GetSystemTick();
-    gfx.SamplerInitFiltered(&defaultSampler, pNvnDevice, kMinFilter_LinearMipmapNearest, kMagFilter_Linear);
+    defaultSampler.state = nn::gfx::SamplerState{.minFilter = nn::gfx::MinFilter::LinearMipmapNearest};
     nn::os::LockMutex(&samplerPoolMutex);
     defaultSamplerId = nn::os::AtomicRef<s32>(nextSamplerId).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-    gfx.RegisterSampler(&samplerPool, defaultSamplerId, &defaultSampler);
+    nn::gfx::RegisterSampler(defaultSamplerId, defaultSampler.state);
     nn::os::UnlockMutex(&samplerPoolMutex);
 }
 

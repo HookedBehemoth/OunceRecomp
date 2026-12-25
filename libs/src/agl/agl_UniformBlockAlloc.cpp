@@ -30,6 +30,55 @@ void GPUMemBlockBase::Construct(const void* pVirtuals, void* pHeap) {
     m_Flags = Flag::None;
 }
 
+GameGPUMemBlock* GameGPUMemBlock::New(void* pHeap) {
+    constexpr s32 kObjectAlignment = 8;
+    auto* pBlock = static_cast<GameGPUMemBlock*>(detail::AllocHeapMemory(pHeap, sizeof(GameGPUMemBlock), kObjectAlignment));
+    pBlock->Construct(engine::pGpuMemBlockVirtuals, pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
+    return pBlock;
+}
+
+GPUMemAddress::GPUMemAddress(const GPUMemBlockBase& block) : pPool(block.GetMemoryPool()), pBlock(&block) {
+    if (pPool == nullptr) return;
+    offset = block.GetMemoryPoolOffset();
+    poolSerial = pPool->GetSerial();
+}
+
+void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies) {
+    block.Allocate(desc, copies);
+    block.SetKind(static_cast<u16>(desc.kind));
+}
+
+GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc) {
+    GameGPUMemBlock& block = *GameGPUMemBlock::New(desc.pHeap);
+    AllocGPUMemBlockOfKind(block, desc, 1);
+    return GPUMemAddress(block);
+}
+
+GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc) {
+    GameGPUMemBlock& block = *GameGPUMemBlock::New(desc.pHeap);
+    if (!block.Allocate(desc, 1)) {
+        block.Delete();
+        return GPUMemAddress();
+    }
+    // (a request of size 0 gets no pool: the block goes, its place still names it, as the game leaves it)
+    const GPUMemAddress place(block);
+    if (place.pPool == nullptr) block.Delete();
+    return place;
+}
+
+void UniformBlock::AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements) {
+    GPUMemBlockDesc desc;
+    const u32 elementSize = GetAlignedSize();
+    desc.size = static_cast<u64>(static_cast<s64>(static_cast<s32>(elementSize + static_cast<u32>(elements * copies - 1) * elementSize)));
+    desc.pHeap = pHeap;
+    desc.alignment = AskAlignment();
+    desc.kind = AskMemoryKind();
+    desc.pName = AskTypeName();
+    const GPUMemAddress memory = NewGPUMemBlock(desc);
+    m_LayoutFlags |= LayoutFlag_OwnsMemory;
+    SetBuffer(memory, copies, elements);
+}
+
 void UniformBlock::SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements) {
     m_Copies = static_cast<u8>(copies);
     m_ElementCount = static_cast<u16>(elements);
@@ -99,15 +148,15 @@ void UniformBlock::MakeBuffer() {
     m_LayoutFlags |= LayoutFlag_HasBuffer;
 }
 
-void UniformBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
+void UniformBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size) const {
     // (the game writes the command itself where g_84ca2dd8 is set, and the start check stops a game that sets it)
     nn::gfx::CommandBuffer cmd(pNvnCommands);
-    cmd.BindUniformBuffer(nvnStage, slot, address, size);
+    cmd.BindUniformBuffer(stage, slot, address, size);
 }
 
-void ShaderStorageBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
+void ShaderStorageBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size) const {
     nn::gfx::CommandBuffer cmd(pNvnCommands);
-    cmd.BindStorageBuffer(nvnStage, slot, address, size);
+    cmd.BindStorageBuffer(stage, slot, address, size);
 }
 
 void ShaderStorageBlock::RecordBarrier(DrawHolder& holder, const BarrierOption& option) const {

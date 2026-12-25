@@ -23,7 +23,6 @@ namespace agl {
 namespace {
 
 // The blocks' one member: 16 vectors
-constexpr u8 kTypeVec4 = 0x08;
 constexpr u32 kSlotVectors = 16;
 
 // The storage classes are found for 128x128 textures of each format but none, at each sample count (0: one sample)
@@ -56,9 +55,9 @@ void AllocateList(UnusedList<T>& list, s32 capacity, sead::Heap* pHeap) {
 
 /// A block of the game's class made with one member of 16 vectors, its memory one copy of one element
 void MakeSlotBlock(UniformBlock& block, sead::Heap* pHeap) {
-    block.DeclareOfGame(1, pHeap);
-    block.AddMemberOfGame(kTypeVec4, kSlotVectors, 0, 1);
-    block.AllocateMemoryOfGame(pHeap, 1, 1);
+    block.Declare(1, pHeap);
+    block.AddMember(UniformBlockMemberType::Vec4, kSlotVectors);
+    block.AllocateMemory(pHeap, 1, 1);
 }
 
 /// A vector of the block's member zero
@@ -101,6 +100,39 @@ void AddStorageClass(RenderManager& manager, s16 storageClass) {
 }
 
 }  // namespace
+
+SamplerDesc SamplerDesc::MakeDefault() {
+    SamplerDesc desc;
+    desc.borderColor[3] = 1.0f;
+    desc.maxLod = 15.0f;
+    desc.magFilter = nn::util::ToUnderlying(nn::gfx::MagFilter::Linear);
+    desc.minFilter = 1;   // (linear)
+    desc.mipFilter = 2;   // (between levels)
+    for (u8& wrap : desc.wrap) wrap = nn::util::ToUnderlying(nn::gfx::WrapMode::ClampToEdge);
+    desc.maxAnisotropy = 1;
+    desc.compareFunc = nn::util::ToUnderlying(nn::gfx::CompareFunc::Never);
+    return desc;
+}
+
+// agl_rm_samplers_alloc
+void RegisteredSamplerArray::Allocate(s32 newCount, sead::Heap* pHeap) {
+    if (newCount <= 0) return;
+    void* const pMemory = detail::AllocHeapMemory(pHeap, sizeof(RegisteredSampler) * static_cast<u64>(newCount), 8);
+    if (pMemory == nullptr) return;
+    auto* const pNew = static_cast<RegisteredSampler*>(pMemory);
+    for (s32 i = 0; i < newCount; ++i) {
+        // (the sampler's room is left as the heap gave it)
+        RegisteredSampler& sampler = pNew[i];
+        sampler.desc = SamplerDesc::MakeDefault();
+        sampler.pName = nullptr;
+        sampler.lastFrame = 0;
+        sampler.hash = 0;
+        sampler.references = 0;
+        sampler.flags = 0;
+    }
+    count = static_cast<u32>(newCount);
+    pItems = pNew;
+}
 
 void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap) {
     pOwnList = new (detail::AllocHeapMemory(pHeap, sizeof(lyr::OwnControlList), 8)) lyr::OwnControlList();

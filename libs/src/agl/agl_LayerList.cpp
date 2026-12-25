@@ -30,8 +30,6 @@ namespace {
 
 constexpr s32 kMaxLists = 0x40;
 
-constexpr u32 kCounterTimestamp = 0x10;
-constexpr u32 kCounterTimestampEnd = 0;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
 
 u32 NextOf(u32& counter) { return __atomic_fetch_add(&counter, 1u, __ATOMIC_ACQ_REL); }
@@ -152,8 +150,8 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
                                                 : DrawHolder::RecordingMode_2;
     }
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports)) {
-        if (list.pReports[0] != nullptr) cmd.ReportCounter(kCounterTimestamp, *list.pReports[0]);
-        if (list.pReports[1] != nullptr) cmd.ReportCounter(kCounterTimestampEnd, *list.pReports[1]);
+        if (list.pReports[0] != nullptr) cmd.ReportCounter(nn::gfx::CounterType::TimestampTop, *list.pReports[0]);
+        if (list.pReports[1] != nullptr) cmd.ReportCounter(nn::gfx::CounterType::Timestamp, *list.pReports[1]);
     }
     return index;
 }
@@ -174,7 +172,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const sead::SafeString& name, const 
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     LayerList& list = GetList(index);
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports) && list.pReports[2] != nullptr) {
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampEnd, *list.pReports[2]);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(nn::gfx::CounterType::Timestamp, *list.pReports[2]);
     }
     list.EndRecordedCommands();
 
@@ -220,15 +218,15 @@ void ListRecorder::Construct() {
     for (GPUMemBlockBase& memory : memories) memory.Construct(s_ListMemoryVirtuals, nullptr);
     for (void*& pReserved : pReserved0a8) pReserved = nullptr;
     nextList = 0;
-    reserved0c0 = 0;
-    pReserved0c8 = nullptr;
+    workerMemoryCount = 0;
+    pWorkerMemories = nullptr;
     listCount = 0;
     pLists = nullptr;
     bankCount = 0;
     bank = 0;
     for (u8& byte : reserved0e2) byte = 0;
     lastListCount = 0;
-    reserved0e8 = 1;
+    usesWorkerMemory = 1;
     options = Option::None;
     listsPerFrame = 0;
     reserved0ec[0] = reserved0ec[1] = 0;
@@ -276,14 +274,12 @@ void ListRecorder::Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, s
         }
     }
 
-    // (with a debug heap, the game formats "Icon = DRAW" and the draw filter's text into a string on its stack that it
-    // does not use; the filter's text is ended at its buffer's end first)
-    if (detail::DrawFilter* pFilter = detail::s_pDrawFilter; pFilter != nullptr && s_pScratchHeap->pDebugHeap != nullptr) {
-        pFilter->text.terminate();
-        sead::FixedSafeString<0x400> icon;
-        icon.format("%s%s", "Icon = DRAW", pFilter->text.cstr());
-        icon.terminate();
-    }
+    FormatFilterIcon();
+}
+
+void FormatFilterIcon() {
+    detail::DrawFilter* const pFilter = detail::s_pDrawFilter;
+    if (pFilter != nullptr && s_pScratchHeap->pDebugHeap != nullptr) pFilter->text.terminate();
 }
 
 CopyList::CopyList() {

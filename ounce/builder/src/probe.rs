@@ -1,5 +1,5 @@
 //! `ounce probe`: whether this PC's GPU runs the direct back end. Loads libvulkan, picks the device the
-//! back end picks (renderer/vk_main.cpp: the first discrete GPU of Vulkan 1.3, else the first of 1.3) and checks
+//! back end picks (libs/src/vk/vk_main.cpp: the first discrete GPU of Vulkan 1.3, else the first of 1.3) and checks
 //! what it needs. An item fails only when the back end refuses to start without it, or starts and draws nothing;
 //! what it starts without and works around is a warning. One line per item, for a front end:
 //!
@@ -123,7 +123,7 @@ unsafe fn lib_sym(lib: *mut c_void, name: &CStr) -> *mut c_void {
     windows_sys::Win32::System::LibraryLoader::GetProcAddress(lib as _, name.as_ptr() as *const u8).map_or(null_mut(), |f| f as *mut c_void)
 }
 
-/// The Vulkan loader's name (the one the back end opens, renderer/vk_main.cpp)
+/// The Vulkan loader's name (the one the back end opens, libs/src/vk/vk_main.cpp)
 #[cfg(unix)]
 const VULKAN: &CStr = c"libvulkan.so.1";
 #[cfg(windows)]
@@ -253,7 +253,7 @@ unsafe fn device_checks(vk: &mut Vk, out: &mut Vec<Item>) {
             state: if vram < RECOMMENDED_VRAM - GB / 2 { "warn" } else { "pass" },
             value: format!("{gb} ({}10 to 12 GB recommended)", if vram < MIN_VRAM - GB / 2 { "under 8 GB the textures may not fit; " } else { "" }),
         });
-        // resizable BAR: a DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT type in a heap of 1 GiB or more (renderer/vk_memory.cpp's
+        // resizable BAR: a DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT type in a heap of 1 GiB or more (libs/src/vk/vk_memory.cpp's
         // memory_init: the CPU-written pools live there; a UMA GPU, whose heaps are all of it, passes)
         let types = u32::from_le_bytes(m[0..4].try_into().unwrap()) as usize;
         let bar = (0..types.min(32))

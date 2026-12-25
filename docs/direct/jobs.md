@@ -26,7 +26,7 @@ its pass even allocates its targets. Everything on this page follows from that.
   ever recorded against a guessed format.
 
 Code: `gsys::RecordRenderJob` (`libs/src/gsys/gsys_RenderJob.cpp`) is the recorder and gives its list the key's address;
-`libs/src/ounce/ounce_Passes.cpp` has the miss (`KnowsPass`) and the inline path, and `renderer/vk_pass.cpp` the format
+`libs/src/ounce/ounce_Passes.cpp` has the miss (`KnowsPass`) and the inline path, and `libs/src/vk/vk_pass.cpp` the format
 table (`key_put`). Log lines: "direct patch passes" and
 the back end's "jobs a frame" line.
 

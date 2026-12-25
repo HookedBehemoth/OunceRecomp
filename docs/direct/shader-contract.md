@@ -2,16 +2,16 @@
 
 This page describes what a program translated by the back end expects at a draw, and what the back end provides: how
 programs are identified, how buffers, textures and state reach the shader, and where the caches live. Read it before
-you change `renderer/vk_shader.cpp`, `renderer/vk_draw.cpp`, `renderer/vk_compute.cpp` or the
+you change `libs/src/vk/vk_shader.cpp`, `libs/src/vk/vk_draw.cpp`, `libs/src/vk/vk_compute.cpp` or the
 translator fork in `third_party/eden`.
 
-The authoritative definitions are `renderer/vk_shader.h` (the program variant a draw reads, `DrawProg`) and the
+The authoritative definitions are `libs/src/vk/vk_shader.h` (the program variant a draw reads, `DrawProg`) and the
 translator's push-data layout in `third_party/eden/shader_recompiler/backend/spirv/emit_spirv.h`.
 
 ## Programs and variants
 
-- A program is a slot found by its NVN serial in a table read without a lock. Its stages are read when the game sets
-  them (`nvnProgramSetShaders`), on a worker, and translated from their native Ampere instructions by the direct front
+- A program is `vk::Program` (`libs/src/vk/vk_program.h`), counted by its owner, lists, packets and jobs; its slots hold what
+  the translators keep of it. Its stages are read when it is made (`vk::CreateProgram`), on a worker, and translated from their native Ampere instructions by the direct front
   (`third_party/eden/shader_recompiler/frontend/ampere`).
 - A program has a vertex stage, optionally a geometry stage after it, and a fragment stage; or a mesh stage, optionally
   after a task stage. A geometry stage is translated for triangle input, so a draw of such a program with another
@@ -35,7 +35,7 @@ translator's push-data layout in `third_party/eden/shader_recompiler/backend/spi
   - **A color location with no attachment** is written as a float output, and Vulkan discards the write.
 - A draw with no ready variant is skipped and counted, and the translation is queued. Workers run four classes of jobs,
   most urgent first: what a load waits for, what a draw misses now, programs the game set at load, and speculative
-  variants (`renderer/vk_work.h`).
+  variants (`libs/src/vk/vk_work.h`).
 - Variants are only ever added, and shader objects are never destroyed.
 
 ## What a draw provides
@@ -106,7 +106,7 @@ The caches hold no SPIR-V. A kept variant whose driver binary is missing or refu
 translated again from its code, which is at hand when the game sets the program. Each file keeps an index beside it
 (`<file>.idx`), so a start reads the index instead of every record's head.
 
-The build computes the stamps (`renderer/meson/shader_stamp.py`) by hashing the compiler's name, version and flags,
+The build computes the stamps (`libs/src/vk/meson/shader_stamp.py`) by hashing the compiler's name, version and flags,
 the translator's files (its `meson.build` files excepted) and the regions marked `// <stamp graphics>`,
 `// <stamp shared>` and `// <stamp compute>`. Code that decides a translation's output belongs inside a stamped region;
 editing code outside them keeps the caches. Markers that don't pair stop the build. A change to a record's layout

@@ -74,7 +74,7 @@ fn bound_keys() {
     let c = t.write("t.c", &fixture("bound_keys.c").replace("@CODE@", &code));
     let exe = compile(
         &cc(),
-        &["-std=gnu11".to_string(), "-Wall".into(), "-Wno-unused-function".into(), inc("renderer/api"), inc("renderer"),
+        &["-std=gnu11".to_string(), "-Wall".into(), "-Wno-unused-function".into(), inc("libs/include/vk"), inc("libs/src/vk"),
           inc("libs/include/host"), inc("runtime"), c.display().to_string()],
         &t.join("t"),
     );

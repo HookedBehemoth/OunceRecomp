@@ -14,7 +14,7 @@ namespace nn::gfx {
 /// Called before each command recorded and each list called (a twin's child refuses them: libs/src/ounce/ounce_Twin.cpp); null: nothing
 extern void (*g_pBeforeCommand)();
 
-/// Records the renderer's lists: each command is a call of the renderer's (renderer/api/gpu_cmd_api.h), which records it in
+/// Records the renderer's lists: each command is a call of the renderer's (libs/include/vk/gpu_cmd_api.h), which records it in
 /// Vulkan as it comes. What it is lies in the room the engine's classes have for an NVN command buffer
 class CommandBuffer {
 public:
@@ -60,37 +60,37 @@ public:
     GUEST_REPLACE(gfx_write_timestamp) void WriteTimestamp(const GpuAddress& address) const;
 
     // State
-    void BindBlendDesc(const BlendDesc& desc) const;
+    /// The blend of the targets that do (color.blendTargets), then which they are
+    void BindBlend(const ColorState& color, const BlendTargetState (&targets)[8]) const;
     /// The channel masks of the 8 targets, 4 bits each
     GUEST_REPLACE(gfx_bind_colour_write_mask) void BindChannelMasks(u32 colorMask) const;
-    void BindDepthStencilDesc(const DepthStencilDesc& desc) const;
-    void BindPolygonDesc(const PolygonDesc& desc) const;
+    void BindDepthStencilTest(const DepthStencilTestState& state) const;
+    void BindPolygon(const PolygonState& state) const;
     void SetBlendColor(const f32 rgba[4]) const;
-    void SetStencilValueMask(u32 faces, u32 mask) const;
-    void SetStencilMask(u32 faces, u32 mask) const;
-    void SetStencilRef(u32 faces, u32 ref) const;
+    void SetStencilValueMask(Face faces, u32 mask) const;
+    void SetStencilMask(Face faces, u32 mask) const;
+    void SetStencilRef(Face faces, u32 ref) const;
     void SetPolygonOffsetClamp(f32 factor, f32 units, f32 clamp) const;
     void SetDepthClamp(bool enable) const;
     void SetPrimitiveRestart(bool enable, u32 index) const;
     void SetRenderEnable(bool enable) const;
-    void SetRenderEnableConditional(u32 mode, u64 address) const;
+    void SetRenderEnableConditional(ConditionalRenderMode mode, u64 address) const;
 
-    // Programs, vertices and resources, by NVN's stages
-    void BindProgram(const NvnProgramObject* pProgram, u32 nvnStageBits) const;
-    void BindVertexAttribState(s32 count, const NvnVertexAttribStateObject* pAttribs) const;
-    void BindVertexStreamState(s32 count, const NvnVertexStreamStateObject* pStreams) const;
-    void BindUniformBuffer(u32 nvnStage, s32 slot, u64 address, usize size) const;
-    void BindStorageBuffer(u32 nvnStage, s32 slot, u64 address, usize size) const;
-    void BindStorageBuffers(u32 nvnStage, s32 first, s32 count, const BufferRange* pRanges) const;
-    void BindTexture(u32 nvnStage, s32 slot, u64 handle) const;
-    void BindTextures(u32 nvnStage, s32 first, s32 count, const u64* pHandles) const;
+    // Programs, vertices and resources
+    /// (Stage8: what stands in place of a program there is not one, and none is bound)
+    void BindProgram(const Program* pProgram, ProgramStageBit stages) const;
+    void BindVertexAttribState(s32 count, const VertexAttribState* pAttribs) const;
+    void BindVertexStreamState(s32 count, const VertexStreamState* pStreams) const;
+    void BindUniformBuffer(ProgramStage stage, s32 slot, u64 address, usize size) const;
+    void BindStorageBuffer(ProgramStage stage, s32 slot, u64 address, usize size) const;
+    void BindStorageBuffers(ProgramStage stage, s32 first, s32 count, const BufferRange* pRanges) const;
+    void BindTexture(ProgramStage stage, s32 slot, DescriptorHandle handle) const;
+    void BindTextures(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const;
     /// Handles read from the array when the list is submitted, not now
-    void BindTexturesDeferred(u32 nvnStage, s32 first, s32 count, const u64* pHandles) const;
+    void BindTexturesDeferred(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const;
     void BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot) const;
-    void BindImage(u32 nvnStage, s32 slot, u64 handle) const;
-    void BindImages(u32 nvnStage, s32 first, s32 count, const u64* pHandles) const;
-    void SetTexturePool(const NvnTexturePoolObject* pPool) const;
-    void SetSamplerPool(const NvnSamplerPoolObject* pPool) const;
+    void BindImage(ProgramStage stage, s32 slot, DescriptorHandle handle) const;
+    void BindImages(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const;
     void PushComputeConstants(s32 offset, u32 size, const void* pData) const;
 
     // Targets, viewports, scissors
@@ -106,14 +106,13 @@ public:
     void SetScissors(s32 first, s32 count, const s32* pRects) const;
 
     // Draws, dispatches and called lists
-    void DrawArrays(u32 nvnPrimitive, s32 first, s32 count) const;
-    void DrawArrays(DrawPrimitive primitive, s32 first, s32 count) const { DrawArrays(static_cast<u32>(primitive), first, count); }
-    void DrawArraysInstanced(u32 nvnPrimitive, s32 first, s32 count, s32 instanceCount, s32 baseInstance) const;
-    void DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount, s32 instanceCount, s32 baseVertex,
+    void DrawArrays(DrawPrimitive primitive, s32 first, s32 count) const;
+    void DrawArraysInstanced(DrawPrimitive primitive, s32 first, s32 count, s32 instanceCount, s32 baseInstance) const;
+    void DrawElements(DrawPrimitive primitive, IndexType indexType, u64 indexAddress, s32 indexCount, s32 instanceCount, s32 baseVertex,
                       s32 baseInstance) const;
     /// One instance (NVN's plain call: other command bytes than the instanced one)
-    void DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount) const;
-    void DrawElementsIndirect(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, u64 indirectAddress) const;
+    void DrawElements(DrawPrimitive primitive, IndexType indexType, u64 indexAddress, s32 indexCount) const;
+    void DrawElementsIndirect(DrawPrimitive primitive, IndexType indexType, u64 indexAddress, u64 indirectAddress) const;
     void DrawElementsIndirect(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexAddress,
                               const GpuAddress& indirectAddress) const;
     void DrawMeshTasks(u32 first, u32 count) const;
@@ -144,10 +143,9 @@ public:
     /// The work after it waits until the event has the value
     void WaitEvent(Event& event, u32 value) const;
     void ResetCounter() const;
-    void ResetCounter(u32 type) const;
+    void ResetCounter(CounterType type) const;
     void ReportCounter(u64 address) const;
-    void ReportCounter(u32 type, u64 address) const;
-    void ReportCounter(CounterType type, u64 address) const { ReportCounter(static_cast<u32>(type), address); }
+    void ReportCounter(CounterType type, u64 address) const;
 
     // What the game sets and the renderer has no use for: points and line widths come out of the shaders, the tiled cache,
     // the scratch memory and the recording modes are the console's, and there is no conservative raster or variable rate shading
@@ -181,7 +179,7 @@ public:
     /// Ends the list: the caller's from here
     CommandListRef EndRecording() const;
     /// The renderer's list being recorded, or null
-    void* GetOpenList() const;
+    NativeCommandList* GetOpenList() const;
 
     void SetNativeCommandBuffer(NvnCommandBufferObject* pNative) { m_pNativeCommandBuffer = pNative; }
     NvnCommandBufferObject* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }

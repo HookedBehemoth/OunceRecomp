@@ -778,7 +778,9 @@ struct ShadingRecord {
     ShadingRecordTexture flags0 = ShadingRecordTexture::None;  // +0x000
     ShadingRecordFlag flags = ShadingRecordFlag::None;  // +0x001
     u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
-    u8 reserved00c[0x180 - 0xc] = {};
+    u8 reserved00c[4] = {};
+    agl::RenderBuffer target;                     // +0x010: what the shading is drawn into
+    u8 reservedTarget[0x180 - 0x10 - sizeof(agl::RenderBuffer)] = {};
     agl::RenderTargetDepth materialIdTarget;      // +0x180: shows the material ID depth (BindPreDeferred)
     LightPrePass* pLightPrePass = nullptr;        // +0x288: its view ended with texture 0 (null: none)
     u8 lightPrePassSlot = 0;                      // +0x290: the view slot of it
@@ -789,6 +791,7 @@ struct ShadingRecord {
                                                     // models' target)
 };
 static_assert(NN_OFFSETOF(ShadingRecord, channels) == 0x2);
+static_assert(NN_OFFSETOF(ShadingRecord, target) == 0x10);
 static_assert(NN_OFFSETOF(ShadingRecord, materialIdTarget) == 0x180);
 static_assert(NN_OFFSETOF(ShadingRecord, queueWord) == 0x294);
 static_assert(NN_OFFSETOF(ShadingRecord, pLightPrePass) == 0x288);
@@ -824,6 +827,8 @@ struct ShadingSet {
 
     ShadingRecord& GetRecord(u32 viewSlot) const { return pRecords[viewSlot < recordCount ? viewSlot : 0]; }
     bool IsPreDeferred() const { return NN_UTIL_HAS_ANY(flags, ShadingSetFlag::PreDeferred); }   // (pass_shading_set_flag)
+    /// The view's record's target begun, with its whole area as the viewport
+    void Bind(agl::DrawHolder& holder, u32 viewSlot) const;
     /// The record's texture is given back (texture 0: the light pre-pass's view ended too), its nibble of the queue
     /// word cleared (atEnd: only a texture given back at the shading end)
     void FreeTexture(u32 viewSlot, u32 index, bool atEnd);
@@ -2257,10 +2262,30 @@ enum class PipelineSingleStep : u32 {
 };
 NN_UTIL_ENUM_FLAGS(PipelineSingleStep)
 
+/// The texture user of every model's samplers: the manager's method told of the texture (OnModelTextureChanged)
+struct ModelTextureUser : agl::TextureUser {
+    agl::DelegateOfGame delegate;
+};
+static_assert(sizeof(ModelTextureUser) == 0x20);
+
 /// The render pipelines' manager: the draw queue build every scheduler thread runs first, claiming work with the
-/// pipelines' counters (0x220 bytes)
+/// pipelines' counters
 struct RenderPipelineManager {
-    u8 reserved000[0x30] = {};
+    /// What a model group is recorded as for the debug menu (agl's, deleted with the group)
+    struct GroupRecord;
+    /// An object to delete some frames later (f_80671760)
+    struct Deletion {
+        s32 kind = 0;            // +0x00: 0: a model group (f_80809730), 1: by its table's slot 1
+        u32 frame = 0;           // +0x04: the frame it was given up in
+        void* pObject = nullptr; // +0x08
+    };
+    static_assert(sizeof(Deletion) == 0x10);
+
+    const void* pVirtuals = nullptr;              // +0x00: the image's
+    u32 flags = 0;                                // +0x08: (0x3f when made) bit 7: the groups' order or list changed
+    u8 reserved00c[4] = {};
+    sead::PtrArray<RenderPipeline> allPipelines{};   // +0x10
+    sead::PtrArray<RenderPipeline> newPipelines{};   // +0x20: into allPipelines at the next frame (f_806729d0)
     s32 pipelineCount = 0;                        // +0x30
     u8 reserved034[4] = {};
     RenderPipeline* const* ppPipelines = nullptr; // +0x38
@@ -2268,16 +2293,28 @@ struct RenderPipelineManager {
     u8 reserved048[8] = {};
     ModelInstanceListener* pInstanceListener = nullptr;   // +0x50: who hears of new instance sets and units, or null
     DynamicResolution dynamicResolution;          // +0x058
-    u8 reserved088[0x98 - 0x88] = {};
+    f32 reserved088[3] = {};                      // (2, 0.03, 0.05: the dynamic resolution's; no reader in the game)
+    u8 reserved094[4] = {};
     u32 nextGroupId = 0;                          // +0x98: the material groups' id counter (ModelGroup::AddNode)
     u32 instanceSerial = 0;                       // +0x9c: the next model instance's serial (shape block member 6)
-    u8 reserved0a0[0xc0 - 0xa0] = {};
+    nn::os::MutexType pipelinesMutex;             // +0xa0: for newPipelines
     nn::os::MutexType groupsMutex;                // +0xc0
     sead::OffsetList<ModelGroup> groups{};        // +0xe0: every model group (ModelGroup::managerNode)
-    u8 reserved0f8[0x1a4 - 0xf8] = {};
+    sead::OffsetList<ModelGroup> endedGroups{};   // +0xf8: deleted at the next frame (f_80671640)
+    sead::OffsetList<ModelGroup> endingGroups{};  // +0x110: those that follow a frame later
+    sead::OffsetList<ModelGroup>* pEndList = nullptr;   // +0x128: the list a group goes to now (f_835b3130)
+    const void* pGroupRecordsVirtuals = nullptr;  // +0x130: the image's, of the records' array
+    sead::PtrArray<GroupRecord> groupRecords{};   // +0x138: (none without a debug heap)
+    nn::os::MutexType deletionsMutex;             // +0x148
+    sead::Buffer<Deletion> deletions{};           // +0x168
+    sead::PtrArray<Deletion> freeDeletions{};     // +0x178
+    sead::PtrArray<Deletion> queuedDeletions{};   // +0x188
+    f32 reserved198 = 0.0f;                       // (100 when made; no reader in the game)
+    u32 groupOrder = 0;                           // +0x19c: what the groups are sorted by (1: their resource, 2: their time)
+    u32 groupFilter = 0;                          // +0x1a0: which groups the menu's list has, bits
     u32 groupSerial = 0;                          // +0x1a4: the groups made (ModelGroup::serial)
-    agl::TextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
-    u8 reserved1a9[0x1d0 - 0x1a9] = {};
+    ModelTextureUser textureUser;                 // +0x1a8: told of a model's texture made anew (the models' samplers' listener)
+    u64 reserved1c8 = 0;
     PipelineSingleStep singleSteps = PipelineSingleStep::None;  // +0x1d0: the claimed ones
     u32 reserved1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
@@ -2295,10 +2332,18 @@ struct RenderPipelineManager {
     u32 visibleHeadsDone = 0;                     // +0x208
     u32 setupStarted = 0;                         // +0x20c: bit i: pipeline i's setup claimed
     u32 setupDone = 0;                            // +0x210: bit i: pipeline i's setup done
-    u8 reserved214[4] = {};
+    u32 reserved214 = 0;
     u32 gatherDone = 0;                           // +0x218: bit i: pipeline i's queue sets gathered
-    u8 reserved21c[4] = {};
+    u32 reserved21c = 0;
+    u32 stepsDone = 0;                            // +0x220: bit i: pipeline i's steps (its counter +0x3c7c) all taken (f_8007e200)
+    u32 reserved224 = 0;
+    u32 reserved228 = 0;
+    u8 changeCountdown = 0;                       // +0x22c: 30 when the groups' order changed, then one less a frame (f_806729d0;
+                                                  // nothing else reads it)
+    u8 reserved22d[3] = {};
 
+    /// Made in its memory: no pipelines, no groups
+    void Construct();
 
     /// One thread's run of the calc: the pipelines' frame and view starts, then the model groups and the cull. coreSlot:
     /// the core index's TLS slot.
@@ -2328,10 +2373,11 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, visibleHeadsDone) == 0x208);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupStarted) == 0x20c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupDone) == 0x210);
 static_assert(NN_OFFSETOF(RenderPipelineManager, gatherDone) == 0x218);
-static_assert(sizeof(RenderPipelineManager) == 0x220);
+static_assert(NN_OFFSETOF(RenderPipelineManager, stepsDone) == 0x220);
+static_assert(sizeof(RenderPipelineManager) == 0x230);
 
 /// The engine's manager
-__attribute__((weak)) extern RenderPipelineManager* const s_pPipelineManager;
+__attribute__((weak)) extern RenderPipelineManager* s_pPipelineManager;
 inline RenderPipelineManager& GetPipelineManager() { return *s_pPipelineManager; }
 
 /// The queue of pass `index` in a view's queue set (by the view's Flag54dc_Queue5)

@@ -11,6 +11,7 @@ IMAGE_FN(0x8002a580, f_ubo_alignment_get);
 
 /* ---- data */
 IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (games/oot/patches/oot_probes.c; its GOT slot 0x84c9e180) */
+IMAGE_DATA(0x84eb0cf8, uint64_t, g_oot_terrain);        /* tera::s_pSystem: +0x80 its stream manager (oot_scenario.c) */
 IMAGE_DATA(0x84e9eab0, uint64_t, g_oot_world);          /* the world manager: +0x510 its clock (oot_scenario.c; its GOT slot 0x84c9e898) */
 IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerStatus manager (oot_scenario.c; its GOT slot 0x84c9e0d0) */
 IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (oot_scenario.c) */
@@ -84,6 +85,7 @@ IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU he
 IMAGE_ALIAS(0x84c17248, engine::pHolderBaseVtable);
 IMAGE_ALIAS(0x84c17108, engine::pGraphicsDeviceVtable);
 IMAGE_ALIAS(0x84c171f8, engine::pGraphicsDelegateVtable);
+IMAGE_FN(0x8055a250, f_model_texture_changed);          /* engine::addresses.pModelTextureChanged */
 IMAGE_FN(0x834905e0, f_gfx_device_delegate_nothing);   /* engine::addresses.pGraphicsDeviceNoOp */
 IMAGE_ALIAS(0x84e9f380, agl::s_pFrameworkName);   /* the framework's name sead_device_queue_pools keeps */
 IMAGE_ALIAS(0x84c17068, engine::pWindowFrameBufferVtable);
@@ -395,6 +397,7 @@ IMAGE_FN(0x812c5670, f_gfx_shader_compile_mutex_finalize);   /* engine::addresse
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
+IMAGE_ALIAS(0x84c200b0, engine::pShaderVariationsVirtuals);
 IMAGE_ALIAS(0x83f47b44, agl::s_TextureFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);
@@ -471,6 +474,63 @@ IMAGE_ALIAS(0x84ea1ab8, engine::pEnvIndexFog);
 IMAGE_ALIAS(0x84ea2678, engine::pShadowEntryKind);
 IMAGE_ALIAS(0x84ea2848, gsys::s_SharedLocations);
 IMAGE_ALIAS(0x84ea2de0, gsys::s_pSystemTask);
+/* gsys's singletons made at boot (libs/src/gsys/gsys_SystemCreate.cpp): each class's disposer's table, its own, the disposer */
+IMAGE_ALIAS(0x84c25220, gsys::s_GpuTimesDisposerVirtuals);
+IMAGE_ALIAS(0x84c25240, gsys::s_GpuTimesVirtuals);
+IMAGE_ALIAS(0x84ea1dc8, gsys::s_pGpuTimesDisposer);
+IMAGE_ALIAS(0x84c28c88, gsys::s_SystemProgramsDisposerVirtuals);
+IMAGE_ALIAS(0x84c28ca8, gsys::s_SystemProgramsVirtuals);
+IMAGE_ALIAS(0x84ea2838, gsys::s_pSystemProgramsDisposer);
+IMAGE_ALIAS(0x84c28c00, gsys::s_Singleton84ea2830DisposerVirtuals);
+IMAGE_ALIAS(0x84c28c20, gsys::s_Singleton84ea2830Virtuals);
+IMAGE_ALIAS(0x84ea2828, gsys::s_pSingleton84ea2830Disposer);
+IMAGE_ALIAS(0x84ea2830, gsys::s_pSingleton84ea2830);
+IMAGE_ALIAS(0x84c271f8, gsys::s_MinimumProgramsDisposerVirtuals);
+IMAGE_ALIAS(0x84c27218, gsys::s_MinimumProgramsVirtuals);
+IMAGE_ALIAS(0x84ea2628, gsys::s_pMinimumProgramsDisposer);
+IMAGE_ALIAS(0x84ea2660, gsys::s_pMinimumPrograms);
+IMAGE_ALIAS(0x84c2a088, gsys::s_ArenasDisposerVirtuals);
+IMAGE_ALIAS(0x84c2a0a8, gsys::s_ArenasVirtuals);
+IMAGE_ALIAS(0x84ea2990, gsys::s_pArenasDisposer);
+IMAGE_ALIAS(0x84c27060, gsys::s_SceneViewLayoutDisposerVirtuals);
+IMAGE_ALIAS(0x84c27080, gsys::s_SceneViewLayoutVirtuals);
+IMAGE_ALIAS(0x84ea25e8, gsys::s_pSceneViewLayoutDisposer);
+IMAGE_ALIAS(0x84c2a250, gsys::s_PictureSettingsDisposerVirtuals);
+IMAGE_ALIAS(0x84c2a270, gsys::s_PictureSettingsVirtuals);
+IMAGE_ALIAS(0x84ea2a60, gsys::s_pPictureSettingsDisposer);
+IMAGE_ALIAS(0x84c339f0, gsys::s_BinaryCheckModelDisposerVirtuals);
+IMAGE_ALIAS(0x84c33a10, gsys::s_BinaryCheckModelVirtuals);
+IMAGE_ALIAS(0x84ea2d58, gsys::s_pBinaryCheckModelDisposer);
+IMAGE_ALIAS(0x84ea2d60, gsys::s_pBinaryCheckModel);
+IMAGE_ALIAS(0x84c228a8, agl::lyr::s_LayerRendererDisposerVirtuals);
+IMAGE_ALIAS(0x84c228e8, agl::lyr::s_LayerRendererVirtuals);
+IMAGE_ALIAS(0x84ea1ce8, agl::lyr::s_pLayerRendererDisposer);
+IMAGE_ALIAS(0x84c227b0, agl::lyr::s_LayerDisplayVirtuals);
+IMAGE_ALIAS(0x84c227d0, agl::lyr::s_LayerJobVirtuals);
+IMAGE_ALIAS(0x84c1ff40, agl::lyr::s_WindowBlitVirtuals);
+IMAGE_ALIAS(0x84c21d88, agl::lyr::s_LayerSystemDisposerVirtuals);
+IMAGE_ALIAS(0x84c21da8, agl::lyr::s_LayerSystemVirtuals);
+IMAGE_ALIAS(0x84ea1b68, agl::lyr::s_pLayerSystemDisposer);
+IMAGE_ALIAS(0x84c338f8, agl::lyr::s_LayerProfilerDisposerVirtuals);
+IMAGE_ALIAS(0x84c33918, agl::lyr::s_LayerProfilerVirtuals);
+IMAGE_ALIAS(0x84ea2d48, agl::lyr::s_pLayerProfilerDisposer);
+IMAGE_ALIAS(0x84c28a68, gsys::s_PipelineManagerDisposerVirtuals);
+IMAGE_ALIAS(0x84c28a88, gsys::s_PipelineManagerVirtuals);
+IMAGE_ALIAS(0x84ea2778, gsys::s_pPipelineManagerDisposer);
+IMAGE_ALIAS(0x84c28ac8, gsys::s_GroupRecordsVirtuals);
+IMAGE_ALIAS(0x84c28ae8, gsys::s_ModelTextureUserVirtuals);
+IMAGE_ALIAS(0x84c28b38, gsys::s_DynamicResolutionVirtuals);
+IMAGE_ALIAS(0x84c36c68, gsys::s_SystemSettingsVirtuals);
+IMAGE_ALIAS(0x84c36c88, gsys::s_FrameJobVirtuals);
+IMAGE_ALIAS(0x84c18770, sead::s_EventVirtuals);
+IMAGE_ALIAS(0x84c22938, sead::s_JobQueueVirtuals);
+/* the dynamic resolution's actions' tables (f_81136680), the display settings' and its listeners' (gsys_display_settings_construct) */
+IMAGE_ALIAS(0x84c28b58, gsys::s_GpuTimeResolutionVirtuals);
+IMAGE_ALIAS(0x84c28b90, gsys::s_GpuTimeValueActionVirtuals);
+IMAGE_ALIAS(0x84c28bc8, gsys::s_GpuTimeFeatureActionVirtuals);
+IMAGE_ALIAS(0x84c36cb0, gsys::s_DisplaySettingsVirtuals);
+IMAGE_ALIAS(0x84c36cd0, gsys::s_FrameSizeListenerVirtuals);
+IMAGE_ALIAS(0x84c36d20, gsys::s_ModeListenerVirtuals);
 IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);    /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
 IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);
@@ -533,6 +593,10 @@ IMAGE_ALIAS(0x84c224b8, agl::s_PrimitiveTexturesVirtuals);
 IMAGE_ALIAS(0x84ea1880, agl::s_pSystemConstantsDisposer);
 IMAGE_ALIAS(0x84c20050, agl::s_SystemConstantsDisposerVirtuals);
 IMAGE_ALIAS(0x84c20070, agl::s_SystemConstantsVirtuals);
+IMAGE_ALIAS(0x84ea1db8, agl::s_pSystemProgramsDisposer);
+IMAGE_ALIAS(0x84c23ae8, agl::s_SystemProgramsDisposerVirtuals);
+IMAGE_ALIAS(0x84c23b08, agl::s_SystemProgramsVirtuals);
+IMAGE_ALIAS(0x84c200f0, agl::s_ShaderProgramArchiveVirtuals);
 IMAGE_ALIAS(0x84ea1d88, agl::s_pScratchHeapDisposer);
 IMAGE_ALIAS(0x84c23930, agl::s_ScratchHeapDisposerVirtuals);
 IMAGE_ALIAS(0x84c23950, agl::s_ScratchHeapVirtuals);
@@ -613,4 +677,5 @@ IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture man
 /* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
 IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
 IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */
+IMAGE_ALIAS(0x84c22988, tera::s_ResourceDataVirtuals);        /* tera's resource data (tera_resource_data_construct) */
 IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl_texture_heap_create, texdata_replace_start) */

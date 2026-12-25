@@ -2,8 +2,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
+#include "agl/agl_TextureData.h"
+#include "ounce/ounce_Texels.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
@@ -60,10 +63,34 @@ void EndPoolRole() {}
 
 namespace nn::gfx {
 
-/// the host's texture event (games/oot/patches/assets.c in the game): the tests have no back end
-void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
+/// the host's texture events (ounce_TextureStore.cpp and its neighbours in the game): the tests have no back end. Weak:
+/// a test may count them (test_texres.cpp)
+void OnFileTextureInitialize(const ResTexture&) {}
 
 }  // namespace nn::gfx
+
+namespace agl {
+
+__attribute__((weak)) bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
+__attribute__((weak)) void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
+__attribute__((weak)) void OnTextureRebind(TextureDataUnit&, const TexData&) {}
+__attribute__((weak)) void SetTextureMoving(const void*) {}
+__attribute__((weak)) void OnTextureCached(TextureDataUnit&, bool) {}
+__attribute__((weak)) void OnTextureDestroyed(TextureDataUnit&) {}
+__attribute__((weak)) u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
+__attribute__((weak)) void CopyMovedBytes(u64 to, u64 from, u64 size) {
+    std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size);
+}
+
+}  // namespace agl
+
+namespace ounce {
+__attribute__((weak)) bool HandOverStorageTexels(const agl::TextureData&, const void*, u64) { return true; }
+__attribute__((weak)) void HandOverWrittenStorage(const agl::TextureData&) {}
+__attribute__((weak)) void HandOverTile(const agl::TextureData&, TileEvent) {}
+__attribute__((weak)) void MarkTileWritten(const tera::ResourceData*) {}
+__attribute__((weak)) bool TakeTileWritten(const tera::ResourceData*) { return false; }
+}  // namespace ounce
 
 namespace sead {
 RuntimeTypeInfo s_MethodTreeMgrType;
@@ -100,13 +127,13 @@ FrameCounter* s_pFrameCounter = &s_StubFrameCounter;
 DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
-LayerProfiler* const s_pLayerProfiler = nullptr;
-LayerRenderer* const s_pLayerRenderer = nullptr;
-LayerSystem* const s_pLayerSystem = nullptr;
+LayerProfiler* s_pLayerProfiler = nullptr;
+LayerRenderer* s_pLayerRenderer = nullptr;
+LayerSystem* s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};
 RenderManager* s_pRenderManager = &s_StubRenderManager;
-const SystemPrograms* const s_pSystemPrograms = nullptr;
+SystemPrograms* s_pSystemPrograms = nullptr;
 PrimitiveTextures* s_pPrimitiveTextures = nullptr;
 record::SystemConstants* record::s_pSystemConstants = nullptr;
 
@@ -140,7 +167,7 @@ const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;
 VfxManager* const s_pVfxManager = nullptr;
 ProbeManager* const s_pProbeManager = nullptr;
-PictureSettings* const s_pPictureSettings = nullptr;
+PictureSettings* s_pPictureSettings = nullptr;
 SystemTask* const s_pSystemTask = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
@@ -160,7 +187,7 @@ const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
 QueryPool* s_pQueryPool = nullptr;
 const FrameTimer* const s_pFrameTimer = nullptr;
-const SystemPrograms* const s_pSystemPrograms = nullptr;
+SystemPrograms* s_pSystemPrograms = nullptr;
 ArenaSlot* s_pArenaSlots = nullptr;
 
 }  // namespace gsys
@@ -184,15 +211,6 @@ ENGINE_SYSTEM_LIST(ENGINE_STUB)
 NVN_PROC_LIST(NVN_STUB)
 #undef NVN_STUB
 __attribute__((weak)) uint64_t hr_nvn_BootstrapLoader(const char*) { return 0; }
-
-#define NVN_FLOAT_STUB(name, parameters, ...) \
-    void hr_nvn_##name parameters {}
-NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
-#undef NVN_FLOAT_STUB
-#define NVN_FLOAT_RESULT_STUB(name, parameters, ...) \
-    float hr_nvn_##name parameters { return 0.0f; }
-NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_STUB)
-#undef NVN_FLOAT_RESULT_STUB
 
 #define ENGINE_SLOT_STUB(name) void* hr_##name = nullptr;
 ENGINE_SLOT_LIST(ENGINE_SLOT_STUB)

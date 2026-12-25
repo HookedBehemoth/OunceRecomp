@@ -33,7 +33,7 @@ static_assert(NN_OFFSETOF(ShaderFileData, pPlatform) == 0x38);
 
 /// Textures in an effect file
 struct TextureFileData {
-    const void* pFile = nullptr;
+    void* pFile = nullptr;
     u8 reserved08[8] = {};
     NameTable textures{};     // the textures' numbers, as text: their indices in the file
     u64 fileId = 0;
@@ -109,22 +109,8 @@ struct ShaderFile {
 };
 static_assert(sizeof(ShaderFile) == 0x20);
 
-/// A texture file in use
-struct TextureFile {
-    nn::util::BinaryFileHeader header{};
-    u8 reserved20[8] = {};
-    const TextureResource* const* ppTextures = nullptr;
-    const nn::util::BinaryBlockHeader* pTextureDataBlock = nullptr;
-    const void* pTextureDic = nullptr;
-    nn::gfx::MemoryPool* pMemoryPool = nullptr;
-    nn::gfx::MemoryPool* pOwnedMemoryPool = nullptr;
-    u64 memoryPoolOffset = 0;
-};
-static_assert(NN_OFFSETOF(TextureFile, ppTextures) == 0x28);
-static_assert(NN_OFFSETOF(TextureFile, pMemoryPool) == 0x40);
-
 /// Puts a file's textures in GPU memory and makes their views
-TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile);
+nn::gfx::ResTextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, void* pData);
 /// A set's owner
 constexpr u64 EmitterSetOwnerSize = 0x220;
 EmitterSetOwner* ConstructEmitterSetOwner(void* pMemory);
@@ -192,7 +178,7 @@ private:
     };
     struct TextureFileEntry {
         u64 fileId = 0;
-        TextureFile* pFile = nullptr;
+        nn::gfx::ResTextureFile* pFile = nullptr;
     };
     using ShaderMap = std::unordered_map<u64, ShaderIndex>;
 

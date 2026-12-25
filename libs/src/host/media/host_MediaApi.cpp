@@ -1,4 +1,4 @@
-// os.h's window, sound and pads, and the two the renderer asks of the window (renderer/api/host.h)
+// os.h's window, sound and pads, and the two the renderer asks of the window (libs/include/vk/host.h)
 #include "host/os.h"
 
 #include <algorithm>
