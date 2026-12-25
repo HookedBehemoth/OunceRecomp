@@ -5,6 +5,9 @@
 namespace agl {
 struct TextureData;
 }
+namespace tera {
+struct ResourceData;
+}
 
 namespace ounce {
 
@@ -20,11 +23,11 @@ enum class TileEvent {
     Loaded,   // its file's texels were written into its memory since the last texture over it
     Kept,     // a new texture over memory that was there before: the tile was moved, or taken back after its release
 };
-/// A file's texels were written into a tile's memory (pTile: what the tile is known by): until the tile's next texture is
+/// A file's texels were written into a tile's memory (pTile: its data, by address alone): until the tile's next texture is
 /// made, which takes the mark
-void MarkTileWritten(const void* pTile);
+void MarkTileWritten(const tera::ResourceData* pTile);
 /// Whether they were since the tile's last texture; the mark goes
-bool TakeTileWritten(const void* pTile);
+bool TakeTileWritten(const tera::ResourceData* pTile);
 /// A terrain tile's texture over its memory. Of a loaded one the memory's bytes go into its image, whatever that held; of a
 /// kept one only when nothing is in the image yet: what the GPU drew into a tile is in its image and never in its memory
 void HandOverTile(const agl::TextureData& tile, TileEvent event);

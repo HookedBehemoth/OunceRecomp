@@ -115,7 +115,7 @@ ResourceData* ResourceData::Construct(void* memory, const Descriptor& desc, cons
     data.load_flags = flags;
     data.Setup(desc, gpu_memory, texels, extra);
     // DEVIATION(texture-storage-handed-over)
-    const bool isWritten = ounce::TakeTileWritten(memory);
+    const bool isWritten = ounce::TakeTileWritten(&data);
     if (gpu_memory.pPool != nullptr && MayHoldFileTexels(data)) {
         ounce::HandOverTile(data.sampler, isWritten ? ounce::TileEvent::Loaded : ounce::TileEvent::Kept);
         OUNCE_DEVIATION(texture-storage-handed-over);

@@ -123,15 +123,15 @@ namespace {
 bl_stats s_LoadedTiles, s_KeptTiles;
 std::atomic<s64> s_RefusedTiles;
 std::mutex s_WrittenMutex;
-std::unordered_set<const void*> s_WrittenTiles;   // (under s_WrittenMutex)
+std::unordered_set<const tera::ResourceData*> s_WrittenTiles;   // (under s_WrittenMutex)
 }  // namespace
 
-void MarkTileWritten(const void* pTile) {
+void MarkTileWritten(const tera::ResourceData* pTile) {
     const std::lock_guard lock(s_WrittenMutex);
     s_WrittenTiles.insert(pTile);
 }
 
-bool TakeTileWritten(const void* pTile) {
+bool TakeTileWritten(const tera::ResourceData* pTile) {
     const std::lock_guard lock(s_WrittenMutex);
     return s_WrittenTiles.erase(pTile) != 0;
 }
