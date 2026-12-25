@@ -324,7 +324,7 @@ the game into a known state and compares its frames with a known, stored capture
    is kept there, in the run folder `check-<scene>` with a `check.txt` stamp, and reused by every worktree; its
    issuers are named by its own build.
 3. **Run** each scene once from this build: the smoke test's overlay, saves and settings (`kokiri`: the kokiri test's),
-   with the check's scenario (`freeze early`, `wait_until settled 60`, `wait_until frozen 600`, `anchor`),
+   with the check's scenario (`freeze early`, `wait_until settled 60`, `wait_until frozen 1200`, `anchor`),
    `debug.seed=1`, `debug.rand=actor`, `debug.dlist=@0+N` (N = 4); the run ends itself after the capture (`ounce run
    --stop`).
 4. **Compare** frame k with the reference's frame k (one `dlist diff --pairs N --rules --words` for all N pairs: the
