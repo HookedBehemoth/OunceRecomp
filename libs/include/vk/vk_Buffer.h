@@ -28,6 +28,7 @@ public:
     void Invalidate(s64 offset, u64 size) const;
 
 private:
+    friend struct BufferLayoutAssert;
     /// Whether it has a pool, which lives
     bool HasPool() const {
         if (m_pPool == nullptr) return false;
@@ -43,5 +44,12 @@ private:
     u8 m_Reserved[0x10];
 };
 static_assert(sizeof(Buffer) == 0x30 && alignof(Buffer) == 8);
+/// (as MemoryPool's)
+struct BufferLayoutAssert {
+    static_assert(NN_OFFSETOF(Buffer, m_pPool) == 0x00);
+    static_assert(NN_OFFSETOF(Buffer, m_Offset) == 0x08);
+    static_assert(NN_OFFSETOF(Buffer, m_Size) == 0x10);
+    static_assert(NN_OFFSETOF(Buffer, m_PoolAddress) == 0x18);
+};
 
 }  // namespace vk

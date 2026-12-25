@@ -42,6 +42,7 @@ public:
     void Invalidate(s64 offset, u64 size) const;
 
 private:
+    friend struct MemoryPoolLayoutAssert;
     static constexpr u32 kMagic = 0x4c4f4f50;   // "POOL"
 
     u32 m_Magic;
@@ -54,6 +55,14 @@ private:
     u8 m_Reserved[0xd4];
 };
 static_assert(sizeof(MemoryPool) == 0x100 && alignof(MemoryPool) == 8);
+/// (snap_load.py answers from a snapshot's pools by these)
+struct MemoryPoolLayoutAssert {
+    static_assert(NN_OFFSETOF(MemoryPool, m_Magic) == 0x00);
+    static_assert(NN_OFFSETOF(MemoryPool, m_Flags) == 0x04);
+    static_assert(NN_OFFSETOF(MemoryPool, m_Size) == 0x10);
+    static_assert(NN_OFFSETOF(MemoryPool, m_GpuAddress) == 0x18);
+    static_assert(NN_OFFSETOF(MemoryPool, m_pCpuAddress) == 0x20);
+};
 
 /// A file is read into [address, address + size): before it, and after it. The uploaded pools it touches take the write, and
 /// their part goes to the GPU
