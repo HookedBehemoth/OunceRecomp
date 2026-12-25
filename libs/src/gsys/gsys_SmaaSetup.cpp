@@ -127,7 +127,6 @@ void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCall
 
 SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source) {
     constexpr s32 kComputeSections = 18;    // the texture, the five programs, the four group sizes, the argument buffer
-    constexpr s32 kGraphicsSections = 24;
     constexpr s32 kLayerSections = 12;      // three parts of four: the parameter, the weights, the control, the code
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     // the pool (0x64, 0.5 MB): the programs and the weights the CPU writes here; the network program binds the weights as
@@ -138,12 +137,6 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     network.kind = 7;
     network.programs.textures.textures[0].id = -1;
     network.programs.textures.textures[1].id = -1;
-    // (the other kinds' two textures, at the same place in theirs)
-    constexpr usize kGraphicsTextureIds[] = {0x3a8, 0x438};
-    for (const usize offset : kGraphicsTextureIds) {
-        const s32 none = -1;
-        std::memcpy(network.graphicsPrograms + offset - NN_OFFSETOF(SmaaNetwork, graphicsPrograms), &none, sizeof none);
-    }
     for (Sampler& sampler : network.samplers) sampler.id = -1;
     std::memset(&network.pool, 0, 0x118);
 
@@ -181,53 +174,30 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
         result.code = address(code);
         return result;
     };
-    s32 next = 0;
-    if (static_cast<u32>(kind - Kind_FirstCompute) < ComputeKinds) {
-        SmaaPrograms::Source programs;
-        std::memset(reinterpret_cast<u8*>(&programs) + NN_OFFSETOF(SmaaPrograms::Source, groups), 0,
-                    NN_OFFSETOF(SmaaPrograms::Source, samplerId) - NN_OFFSETOF(SmaaPrograms::Source, groups));
-        programs.lookupTexture.offset = header.GetSection(1).offset;
-        programs.lookupTexture.size = header.GetSection(1).GetSize();
-        ReadTextureDesc(&programs.lookupTexture, header.At(0));
-        programs.lookupTexture.pPool = &network.pool;
-        // the programs at sections 2, 5, 8, 11, 14 (control) and the next (code); the group sizes after the first four
-        constexpr s32 kShaderSections[5] = {2, 5, 8, 11, 14};
-        constexpr s32 kGroupSections[5] = {4, 0, 10, 13, 16};   // (after programs 0, 2, 3, 4)
-        for (u32 i = 0; i < 5; i++) {
-            const s32 at = kShaderSections[i];
-            programs.shaders[i] = shader(at, at + 1);
-            if (i == 1) continue;
-            const PackHeader::Section& group = header.GetSection(kGroupSections[i]);
-            std::memcpy(reinterpret_cast<u8*>(&programs.groups[i == 0 ? 0 : i - 1]), header.At(kGroupSections[i]), group.GetSize());
-        }
-        programs.argumentAddress = address(17);
-        programs.argumentSize = header.GetSection(17).GetSize();
-        programs.samplerId = network.samplers[Sampler_Linear].id;
-        network.programs.Initialize(source.pNvnDevice, callbacks, programs);
-        next = kComputeSections;
-    } else {
-        // the other kinds: ten programs and two textures, made by the game
-        struct GraphicsSource {
-            SmaaPrograms::Source::Shader shaders[10];   // +0x00: sections 4 .. 23
-            SmaaTextureDesc textures[2];                // +0xa0: sections 0, 1 and 2, 3
-            s32 samplerId;                              // +0x110
-            u32 reserved114;
-        } graphics;
-        static_assert(NN_OFFSETOF(GraphicsSource, textures) == 0xa0);
-        static_assert(NN_OFFSETOF(GraphicsSource, samplerId) == 0x110);
-        std::memset(reinterpret_cast<u8*>(&graphics) + 0xd0, 0, sizeof graphics - 0xd0);
-        for (s32 t = 0; t < 2; t++) {
-            SmaaTextureDesc& desc = graphics.textures[t];
-            desc.offset = header.GetSection(2 * t + 1).offset;
-            desc.size = header.GetSection(2 * t + 1).GetSize();
-            ReadTextureDesc(&desc, header.At(2 * t));
-            desc.pPool = &network.pool;
-        }
-        for (s32 i = 0; i < 10; i++) graphics.shaders[i] = shader(4 + 2 * i, 5 + 2 * i);
-        graphics.samplerId = network.samplers[Sampler_Linear].id;
-        InitializeGraphics(network.graphicsPrograms, source.pNvnDevice, callbacks, &graphics);
-        next = kGraphicsSections;
+    // (the kind whose passes are draws: agl_ndsr.pck, which the game does not load)
+    if (static_cast<u32>(kind - Kind_FirstCompute) >= ComputeKinds) engine::Fatal("an NDSR network whose passes are draws");   // DEVIATION(no-smaa-graphics)
+    SmaaPrograms::Source programs;
+    std::memset(reinterpret_cast<u8*>(&programs) + NN_OFFSETOF(SmaaPrograms::Source, groups), 0,
+                NN_OFFSETOF(SmaaPrograms::Source, samplerId) - NN_OFFSETOF(SmaaPrograms::Source, groups));
+    programs.lookupTexture.offset = header.GetSection(1).offset;
+    programs.lookupTexture.size = header.GetSection(1).GetSize();
+    ReadTextureDesc(&programs.lookupTexture, header.At(0));
+    programs.lookupTexture.pPool = &network.pool;
+    // the programs at sections 2, 5, 8, 11, 14 (control) and the next (code); the group sizes after the first four
+    constexpr s32 kShaderSections[5] = {2, 5, 8, 11, 14};
+    constexpr s32 kGroupSections[5] = {4, 0, 10, 13, 16};   // (after programs 0, 2, 3, 4)
+    for (u32 i = 0; i < 5; i++) {
+        const s32 at = kShaderSections[i];
+        programs.shaders[i] = shader(at, at + 1);
+        if (i == 1) continue;
+        const PackHeader::Section& group = header.GetSection(kGroupSections[i]);
+        std::memcpy(reinterpret_cast<u8*>(&programs.groups[i == 0 ? 0 : i - 1]), header.At(kGroupSections[i]), group.GetSize());
     }
+    programs.argumentAddress = address(17);
+    programs.argumentSize = header.GetSection(17).GetSize();
+    programs.samplerId = network.samplers[Sampler_Linear].id;
+    network.programs.Initialize(source.pNvnDevice, callbacks, programs);
+    s32 next = kComputeSections;
 
     // the layers: what sections are left, twelve each
     const s32 left = header.sectionCount - next;

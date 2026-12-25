@@ -17,7 +17,6 @@ class RenderBuffer;
 namespace gsys {
 
 struct RmViewRecord;
-struct SmaaGraphicsArguments;
 struct UpscaleArguments;
 
 /// Where a network's lookup texture lies, as its pack describes it
@@ -154,7 +153,7 @@ struct SmaaNetworkSource {
     u64 size = 0;
 };
 
-/// One quality's networks and programs
+/// A network and its programs
 struct SmaaNetwork {
     static constexpr u32 Kind_FirstCompute = 5;   // kinds 5 and 6 run the compute passes
     static constexpr u32 ComputeKinds = 2;
@@ -172,7 +171,7 @@ struct SmaaNetwork {
 
     u32 kind = 0;                    // +0x0000
     u8 reserved0004[4] = {};
-    u8 graphicsPrograms[0x460] = {}; // +0x0008: (the other kinds': ndsr_graphics_programs_init's)
+    u8 graphicsPrograms[0x460] = {}; // +0x0008: (the other kinds': none, no-smaa-graphics)
     SmaaPrograms programs;           // +0x0468
     SmaaNetworkLayer layers[LayerCount];   // +0x08e8
     u64 layerCount = 0;              // +0x29e8
@@ -184,14 +183,6 @@ struct SmaaNetwork {
     /// The network of the pack: its pool, samplers, programs, lookup texture and layers (ndsr_network_setup). unused:
     /// what the game passes in x1, not read
     GUEST_REPLACE(ndsr_network_setup) static SmaaNetwork* Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source);
-    /// The other kinds' programs: the game's
-    GUEST_CALL(ndsr_graphics_programs_init) static void InitializeGraphics(void* pPrograms, NvnDeviceObject* pNvnDevice,
-                                                                          const SmaaTextureCallbacks& callbacks,
-                                                                          const void* pSource);
-
-    /// The version with draws (smaa_graphics)
-    GUEST_CALL(smaa_graphics) void DrawGraphics(NvnCommandBufferObject* pCommands, const SmaaGraphicsArguments& arguments);
-    bool HasCompute() const { return kind - Kind_FirstCompute < ComputeKinds; }
 };
 static_assert(NN_OFFSETOF(SmaaNetwork, programs) == 0x468);
 static_assert(NN_OFFSETOF(SmaaNetwork, layers) == 0x8e8);
@@ -217,30 +208,56 @@ struct UpscaleNetwork {
 };
 static_assert(NN_OFFSETOF(UpscaleNetwork, kindBits) == 0x997);
 
-/// Texture ids for the passes' own views, given out in turn
-struct SmaaTextureIds {
+static constexpr u32 UpscaleNetworkCount = 3;
+
+/// The ratios of the output to the picture that a network can enlarge by, from the smallest
+struct UpscaleRatios {
+    static constexpr u32 MaxCount = 16;
+
+    f32 ratios[MaxCount] = {};
+    u32 count = 0;   // +0x40
+
+    /// The largest ratio of them that is at most the wanted one; the smallest when none is (ndsr_ratio_index, ndsr_ratio_get)
+    f32 GetNearest(f32 wanted) const;
+};
+static_assert(sizeof(UpscaleRatios) == 0x44);
+
+/// What the networks share: their ratios, and texture ids for the passes' own views, given out in turn
+struct SmaaShared {
     static constexpr s32 Count = 12;
 
-    u8 reserved00[0xe0] = {};
+    UpscaleRatios ratios[UpscaleNetworkCount];   // +0x00
+    u8 reservedcc[0xe0 - 0xcc] = {};
     s32 ids[Count] = {};   // +0xe0
     u32 next = 0;          // +0x110
 
     s32 Take();
 };
-static_assert(NN_OFFSETOF(SmaaTextureIds, next) == 0x110);
+static_assert(NN_OFFSETOF(SmaaShared, ids) == 0xe0);
+static_assert(NN_OFFSETOF(SmaaShared, next) == 0x110);
+
+/// Which network the scene asks for
+enum class UpscaleRequest : u32 {
+    Fixed = 0,           // (and every other value)
+    Variable = 1,
+    VariableLight = 2,   // the game's own
+};
 
 struct SmaaRenderer {
-    static constexpr u32 NetworkCount = 3;
+    static constexpr u32 NetworkCount = UpscaleNetworkCount;
+    static constexpr u32 NoNetwork = ~0u;
 
     struct Table {
         SmaaNetwork* pNetworks[NetworkCount] = {};
-        SmaaTextureIds* pTextureIds = nullptr;   // +0x18
+        SmaaShared* pShared = nullptr;   // +0x18
     };
 
-    u8 reserved00[8] = {};
+    u8 isEnabled = 0;
+    u8 reserved01[7] = {};
     /// What is set for a network
     struct Entry {
-        u8 reserved00[8] = {};
+        f32 ratio = 0.0f;        // +0x00: the output's size to the picture's, one the network has
+        f32 wantedRatio = 0.0f;  // +0x04
         u8 isDithered = 0;       // +0x08: of the variable kind (the name is a guess)
         f32 sharpening = 0.0f;   // +0x0c: (the name is a guess)
         s32 config = 0;          // +0x10: the network's configuration
@@ -250,13 +267,19 @@ struct SmaaRenderer {
     static_assert(sizeof(Entry) == 0x1c);
 
     Table* pTable = nullptr;         // +0x08
-    u32 quality = 0;                 // +0x10
+    u32 networkIndex = 0;            // +0x10: the network that runs (NoNetwork, as anything past the last: the first)
     Entry entries[NetworkCount] = {};   // +0x14
 
     struct Size {
         s32 width;
         s32 height;
     };
+    /// The first network of the requested kind runs, or none (ndsr_stage_pick_network)
+    void PickNetwork(UpscaleRequest request);
+    /// The ratio wanted of the network that runs, and the nearest it has (ndsr_stage_ratio_refresh, ndsr_stage_ratio_set)
+    void SetRatio(f32 ratio);
+    Entry& GetEntry() { return entries[networkIndex < NetworkCount ? networkIndex : 0u]; }
+
     /// The anti-aliased picture of the colour texture (pass_smaa_edge).
     void Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
               u32 drawFlags);
@@ -275,15 +298,11 @@ struct SmaaRenderer {
 private:
     void DrawTo(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size outputSize,
                 Size offset);
-    const Entry& GetEntry() const { return entries[quality < NetworkCount ? quality : 0u]; }
-    SmaaNetwork& GetNetwork() const { return *pTable->pNetworks[quality < NetworkCount ? quality : 0u]; }
-    void DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
-                     u32 drawFlags);
-    void DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
-                      u32 drawFlags);
+    const Entry& GetEntry() const { return entries[networkIndex < NetworkCount ? networkIndex : 0u]; }
+    SmaaNetwork& GetNetwork() const { return *pTable->pNetworks[networkIndex < NetworkCount ? networkIndex : 0u]; }
 };
 static_assert(NN_OFFSETOF(SmaaRenderer, pTable) == 0x8);
-static_assert(NN_OFFSETOF(SmaaRenderer, quality) == 0x10);
+static_assert(NN_OFFSETOF(SmaaRenderer, networkIndex) == 0x10);
 static_assert(NN_OFFSETOF(SmaaRenderer, entries) == 0x14);
 
 /// The layer's anti-aliasing: the colour texture into the buffer's, over the viewport (ndsr_layer_draw)

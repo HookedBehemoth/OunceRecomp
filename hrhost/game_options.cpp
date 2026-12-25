@@ -6,6 +6,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "ounce/ounce_RendererOptions.h"
 #include "ounce/ounce_Settings.h"
 #include "game_call.h"
 #include "upscale.h"
@@ -152,6 +153,7 @@ void SetSettingsRowText(ChoiceRow* pRow, engine::Original<void(ChoiceRow*)> orig
     const int v = s_offered[i].value[pRow->index];
     if (CALL_HOST(setting_int, setting.id) != v) {
         CALL_HOST(setting_write_int, setting.id, v);
+        CALL_HOST(ounce::UpdatePictureOptions);
         if (i == RowRenderScale) {   // (the Upscaler row's choices follow the scale: the game's network up to 100%)
             Offer(RowUpscaler);
             if (CALL_HOST(hos_upscaler_allows, CALL_HOST(hos_upscaler_get), CALL_HOST(hos_render_scale_chosen)) == 0)

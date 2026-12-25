@@ -15,8 +15,13 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub struct Options {
     pub headless: bool,
-    /// stop the game after this long (with `stop`: its time limit)
+    /// stop the game after this long, by the clock
     pub seconds: Option<u64>,
+    /// the run is hung, and ended, after this many seconds without a present or a file read of the game's (its
+    /// `progress:` lines). A slow run is not: it goes on to its `stop`
+    pub hang: Option<u64>,
+    /// end the run at this present when its `stop` has not come by then (an anchor or a scenario's end that never comes)
+    pub max_presents: Option<u64>,
     /// end the run at a present: the game stops before the next frame (stop_at) and logs it, and the run ends it
     pub stop: Option<Stop>,
     /// record the input into the data folder's rec/<name>
@@ -82,11 +87,30 @@ pub struct Stop {
     pub scenario: u64,
 }
 
+/// Options::hang of the tests and the checks: long enough for a PC so busy that a load takes many times its length
+pub const HANG_SECONDS: u64 = 180;
+
+/// What the game's log said since the last look: the last line's present ("[hos <seconds> p<present> <thread>] ..."),
+/// and whether it went on, by a present further or by its line about its presents and file reads (runtime/bench.c)
+#[derive(Default)]
+struct Progress {
+    present: u64,
+    moved: bool,
+}
+
+impl Progress {
+    fn line(&mut self, l: &str) {
+        let n = l.strip_prefix("[hos ").and_then(|r| r.split(' ').nth(1)?.strip_prefix('p')?.parse().ok()).unwrap_or(0);
+        self.moved |= n > self.present || l.contains("] progress: ");
+        self.present = self.present.max(n);
+    }
+}
+
 /// The game's line at the present it stops at (runtime/nn_vi.c), after which it waits for the run to end it
 const STOP_LINE: &str = "] stop_at: present ";
 
 /// The last "] vk: <n> presents" in the log's text since `pos`; Some(the present) when the text holds the stop_at line.
-fn presents_since(log: &Path, pos: &mut u64, last: &mut u64) -> Option<u64> {
+fn presents_since(log: &Path, pos: &mut u64, last: &mut u64, progress: &mut Progress) -> Option<u64> {
     let Ok(mut f) = std::fs::File::open(log) else { return None };
     if f.seek(std::io::SeekFrom::Start(*pos)).is_err() {
         return None;
@@ -98,6 +122,7 @@ fn presents_since(log: &Path, pos: &mut u64, last: &mut u64) -> Option<u64> {
     *pos += end as u64;
     let mut stopped = None;
     for line in String::from_utf8_lossy(&buf[..end]).lines() {
+        progress.line(line);
         if let Some(Ok(n)) = line.split("] vk: ").nth(1).and_then(|r| r.split_once(" presents")).map(|(n, _)| n.parse()) {
             *last = n;
         }
@@ -132,7 +157,7 @@ fn gpu_resets(since: u64) -> Vec<String> {
     String::from_utf8_lossy(&o.stdout).lines().filter(|l| l.contains("GPU reset(") || (l.contains("ring ") && l.contains("timeout"))).map(String::from).collect()
 }
 
-/// Runs the game until it ends, or until `seconds`.
+/// Runs the game until it ends, its `stop` or `seconds`, or until it hangs.
 pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result<Outcome, String> {
     let folder = o.build.clone().unwrap_or_else(|| layout.game_dir());
     let exe = folder.join(&game.exe);
@@ -270,6 +295,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     let (mut timeline, mut mem) = (file("timeline.txt")?, file("mem.txt")?);
     let (mut pos, mut presents, mut peak) = (0u64, 0u64, 0u64);
     let (mut how, mut reached) = (None, None);
+    let (mut progress, mut moved_at, mut given_up) = (Progress::default(), Instant::now(), None::<String>);
     // (the log looked at every 100 ms, for the stop_at line; the timeline and memory sampled once a second, counted
     // from the start)
     let mut sampled = 0u64;
@@ -285,12 +311,23 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
         if o.seconds.is_some_and(|n| t >= n) {
             break;
         }
-        reached = presents_since(&dir.join("log.txt"), &mut pos, &mut presents).filter(|_| o.stop.is_some());
+        reached = presents_since(&dir.join("log.txt"), &mut pos, &mut presents, &mut progress).filter(|_| o.stop.is_some());
         if reached.is_some() {
             // (a coverage build writes its profile every two seconds: one more of them, of the stopped game)
             if layout.kind == crate::layout::Kind::Coverage {
                 std::thread::sleep(Duration::from_millis(2500));
             }
+            break;
+        }
+        if std::mem::take(&mut progress.moved) {
+            moved_at = Instant::now();
+        }
+        if let Some(n) = o.hang.filter(|n| moved_at.elapsed().as_secs() >= *n) {
+            given_up = Some(format!("hung: no present and no file read for {n} s after present {}", progress.present));
+            break;
+        }
+        if o.max_presents.is_some_and(|n| progress.present >= n) {
+            given_up = Some(format!("given up at present {}", progress.present));
             break;
         }
         if t >= sampled {
@@ -319,6 +356,9 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
             }
             match (o.stop, reached) {
                 (_, Some(n)) => format!("ran to present {n}"),
+                (s, None) if given_up.is_some() => {
+                    format!("{}, before present {}", given_up.unwrap(), s.map_or(0, |s| s.at))
+                }
                 (Some(s), None) => format!("stopped after {} s, before present {}", o.seconds.unwrap_or(0), s.at),
                 (None, None) => format!("stopped after {} s", o.seconds.unwrap_or(0)),
             }
@@ -450,6 +490,24 @@ fn like_settings(log: &str) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_goes_on_by_presents_and_file_reads() {
+        let mut p = Progress::default();
+        let mut moved = |l: &str| {
+            p.line(l);
+            (std::mem::take(&mut p.moved), p.present)
+        };
+        // (the load before the first present)
+        assert_eq!(moved("[hos 3.1 p0 Game] progress: 210 file reads"), (true, 0));
+        assert_eq!(moved("[hos 3.2 p0 assets mem] assets: 12 MB"), (false, 0));
+        assert_eq!(moved("[hos 9.0 p31 Game] a line"), (true, 31));
+        // (a hung game's other threads still log)
+        assert_eq!(moved("[hos 19.0 p31 assets mem] assets: 12 MB"), (false, 31));
+        assert_eq!(moved("no line of the game's log"), (false, 31));
+        // (the file reads go on while no present comes)
+        assert_eq!(moved("[hos 20.0 p31 Game] progress: 900 file reads"), (true, 31));
+    }
 
     #[test]
     fn record_format_3() {

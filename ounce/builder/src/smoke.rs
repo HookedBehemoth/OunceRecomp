@@ -2,8 +2,9 @@
 //!
 //! Against the test's golden folder (the data folder's `<game>/golden/<test>/`: golden.json, known.txt) it checks:
 //! - a crash: the runtime's CRASH: report or a FATAL: line in log.txt (the run's crash.txt, crash.rs, is printed), and a
-//!   run that did not run to its end (run.out: it exited or a signal ended it before --seconds or its last present),
-//!   and one that did not reach its last present within its seconds (`stall (presents)`);
+//!   run that did not run to its end (run.out: it exited or a signal ended it before its last present),
+//!   and one that hung or was given up before its last present (`stall (presents)`). How long a run took is no part of
+//!   the verdict;
 //! - fatal signs in log.txt (device lost, Vulkan errors, traps) and a run that stopped presenting;
 //! - pictures from present `skip` through `last` (Span): a 64-bit DCT perceptual hash of each screenshot against the
 //!   golden runs' shots near the same present (Hamming distance; two near-black shots are equal, one black and one not
@@ -12,9 +13,9 @@
 //!   shared memory; shown beside the golden run's;
 //! - the frame cost, which a frame-rate cap hides: CPU ms a frame in all, the busiest thread group's and the
 //!   renderer's sender's (the runtime's `cpu:` line), the GPU's busy ms a frame (`gputime:`, the timestamps
-//!   debug.gputime takes; every test runs with it), and OoT's glyph uploads a frame (`assets: glyphs`). Past the
-//!   golden run's by COST_RATIO and a slack it is a warning, or a failure in a test with `gate_cost`; a test's
-//!   `max_glyph_up` bounds the uploads;
+//!   debug.gputime takes; every test runs with it). They follow the PC's load, so they are only shown: two builds' are
+//!   compared by runs side by side (`ounce test --repeat <n> --against <build>`);
+//! - OoT's glyph uploads a frame (`assets: glyphs`), a count: more than a test's `max_glyph_up` fails;
 //! - counts against the golden runs': the renderer's draws a frame ("draws a frame: <n> drawn", every 600 presents;
 //!   off by DRAWS_LOW / DRAWS_HIGH of the golden runs' range fails) and libs' vfx totals ("vfx count: <what> <n>",
 //!   logged at each power of ten, so only the power of ten is compared: none where the golden runs have some, or more
@@ -328,11 +329,6 @@ fn tail(v: &[f64]) -> Value {
 
 const COLS: [&str; 12] =
     ["presents", "fps", "submit_ms", "draw_ms", "rss_mb", "min_avail_mb", "max_shmem_mb", "cpu_ms", "cpu_top_ms", "sender_ms", "gpu_ms", "glyph_up"];
-/// the frame cost against the golden run's: worse than golden * COST_RATIO + the column's slack (ms) is a regression.
-/// Golden runs of one scene differ by about 10% in these (the PC's other work, the clock), so 25% and the slack keep
-/// the suite quiet; the options menu's glyph uploads were 7-9 ms of CPU a frame
-const COST_RATIO: f64 = 1.25;
-const COST: [(&str, f64); 3] = [("cpu_ms", 1.0), ("cpu_top_ms", 1.0), ("gpu_ms", 0.5)];
 
 /// `upto`: only the log's lines before this present count (golden_presents)
 fn numbers(p: &Patterns, run: &Path, upto: Option<u64>) -> Map<String, Value> {
@@ -553,7 +549,7 @@ pub fn golden_peak_rss_mb(gd: &Path) -> Option<u64> {
 
 /// The golden runs' last counts line: the most presents they logged ("vk: <n> presents", every 600). A run's numbers
 /// and counts are read from its lines up to it, the lines both have (a run that goes on adds none to its medians), and
-/// a run that ends on presents runs to it (commands.rs test_stop)
+/// a test's run goes on to it (commands.rs test_stop)
 pub fn golden_presents(gd: &Path) -> Option<u64> {
     golden_runs(gd).iter().filter_map(|r| r.get("numbers")?.get("presents")?.as_u64()).filter(|&n| n > 0).max()
 }
@@ -571,25 +567,23 @@ fn show(v: Option<&Value>) -> String {
 }
 
 /// Which shots a verdict compares: those from present `skip` through `last` (None: the run's last), each against the
-/// golden runs' shots (from `skip` on) within `window` presents of its own. How many presents a run reaches varies (one
-/// on wall time; one to its last present, from an anchor that varies), and `last` keeps the compared shots the same in
+/// golden runs' shots (from `skip` on) within `window` presents of its own. How many presents a run reaches varies
+/// (its anchor does), and `last` keeps the compared shots the same in
 /// every run. Present N is not the same game
 /// time in two runs (the load's length varies), so a scene that moves while the player stands still (OoT's Navi) needs
-/// a window. `gate_cost`: a frame cost past the golden run's fails the test (else it is a warning); `max_glyph_up`: the
-/// most glyph uploads a frame the test allows; `cells_bad`: the cells off that make a shot bad.
+/// a window. `max_glyph_up`: the most glyph uploads a frame the test allows; `cells_bad`: the cells off that make a shot bad.
 #[derive(Clone, Copy)]
 pub struct Span {
     pub skip: u64,
     pub last: Option<u64>,
     pub window: u64,
-    pub gate_cost: bool,
     pub max_glyph_up: Option<f64>,
     pub cells_bad: usize,
 }
 
 impl Default for Span {
     fn default() -> Span {
-        Span { skip: 0, last: None, window: 0, gate_cost: false, max_glyph_up: None, cells_bad: CELLS_BAD }
+        Span { skip: 0, last: None, window: 0, max_glyph_up: None, cells_bad: CELLS_BAD }
     }
 }
 
@@ -640,9 +634,9 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     let sh = shots(run);
     let Groups { g, ex, fatal, crash, crash_lines } = groups(&p, run);
     let build = lines(&run.join("log.txt")).iter().find_map(|l| p.build.captures(l).map(|c| c[1].to_string()));
-    // (how the run ended, from run.out: a test's run must run to its time, or to its last present within its time)
+    // (how the run ended, from run.out: a test's run must run to its last present)
     let status = lines(&run.join("run.out")).pop();
-    let early = status.as_deref().filter(|s| !s.contains("stopped after") && !s.contains("ran to present"));
+    let early = status.as_deref().filter(|s| !s.contains("stopped after") && !s.contains("ran to present") && !s.contains(", before present "));
     let short = status.as_deref().filter(|s| s.contains(", before present "));
     let mut out = Vec::new();
     let scen = scenario(run);
@@ -708,11 +702,11 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     out.push(format!("run: {}", status.clone().unwrap_or_else(|| run.file_name().unwrap_or_default().to_string_lossy().into_owned())));
     if let Some(e) = early {
         fails.push("exit");
-        out.push(format!("EXIT: the run did not run to its time ({e})"));
+        out.push(format!("EXIT: the run did not run to its end ({e})"));
     }
     if let Some(s) = short {
         fails.push("stall (presents)");
-        out.push(format!("STALL: the run did not reach its last present within its time ({s})"));
+        out.push(format!("STALL: the run did not reach its last present ({s})"));
     }
     if !crash.is_empty() {
         fails.push("crash");
@@ -865,23 +859,10 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         if gb.is_empty() { "of unknown builds (recorded before the build stamp)".to_string() } else { format!("of {}", gb.join(", ")) },
         build.as_deref().unwrap_or("-")
     ));
-    // (the frame cost: worse than the golden run's, a warning, or a failure with gate_cost)
-    let mut cost = Vec::new();
-    for (c, slack) in COST {
-        let (Some(v), Some(g)) = (num.get(c).and_then(Value::as_f64), gn.and_then(|g| g.get(c)).and_then(Value::as_f64)) else { continue };
-        if v > g * COST_RATIO + slack {
-            cost.push(format!("{c} {v} against the golden {g} (allowed {:.2})", g * COST_RATIO + slack));
-        }
-    }
     if let (Some(v), Some(m)) = (num.get("glyph_up").and_then(Value::as_f64), span.max_glyph_up) {
         if v > m {
-            cost.push(format!("glyph_up {v} uploads a frame, at most {m}"));
-        }
-    }
-    if !cost.is_empty() {
-        out.push(format!("{}: {}", if span.gate_cost { "COST" } else { "cost (warning)" }, cost.join("; ")));
-        if span.gate_cost {
-            fails.push("frame cost");
+            out.push(format!("GLYPHS: {v} uploads a frame, at most {m}"));
+            fails.push("glyph uploads");
         }
     }
     let gp = gn.and_then(|g| g.get("presents")).and_then(Value::as_u64).unwrap_or(0);
@@ -1093,9 +1074,9 @@ mod tests {
         assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (exit, crash)", "{l:?}");
         let (l, ok) = verdict(&tmp.join("abort"), &gd, span, false, false).unwrap();
         assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (exit)", "{l:?}");
-        // (a run to its last present: reaching it is running to its time; its time limit first is a stall)
-        logged_run(&tmp.join("ran"), fine, "run 'ran': 21 s, ran to present 2340, peak RSS 1 MB");
-        logged_run(&tmp.join("short"), fine, "run 'short': 80 s, stopped after 80 s, before present 2340, peak RSS 1 MB");
+        // (a run to its last present: reaching it is running to its end, however long it took; a hang before it is a stall)
+        logged_run(&tmp.join("ran"), fine, "run 'ran': 2100 s, ran to present 2340, peak RSS 1 MB");
+        logged_run(&tmp.join("short"), fine, "run 'short': 260 s, hung: no present and no file read for 180 s after present 900, before present 2340, peak RSS 1 MB");
         let (l, ok) = verdict(&tmp.join("ran"), &gd, span, false, false).unwrap();
         assert!(ok, "{l:?}");
         let (l, ok) = verdict(&tmp.join("short"), &gd, span, false, false).unwrap();

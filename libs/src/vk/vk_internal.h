@@ -55,7 +55,7 @@ void logf_changed(const char* key, const char* text);
 /// A line longer than logf's buffer, in pieces: the first as it is, the rest each "<prefix>+ ..."
 void log_long(const char* line, const char* prefix);
 /// A debug aid (a debug.* setting, libs/include/ounce/ounce_Settings.h) is on: a bool set, or a string given
-bool dbg(setting_id id);
+bool dbg(setting_id id);   // (a diagnosis; what the host asks for is in vk_Options.h)
 extern bool deferred_check;   // (debug.deferredcheck, vk_draw.cpp; set by renderer_init)
 /// A debug log: its setting or debug.logall. Read it once into a static
 bool dbg_log(setting_id id);
@@ -198,6 +198,7 @@ void regs_stats(char* out, size_t cap);
 
 // ---- vk_present.cpp ----
 int present_start(bool window);
+void shots_init();   // (vk_Options.h ShotOptions; before the swapchain is made)
 void stats_after_start();   // (stats_after: the back end's lines at that time)
 void present_resize(int width, int height);
 void present(gpu_queue* queue, const nvn_tex* t, const int crop[4]);   // (gpu_queue_present: noted, run in the queue's order)

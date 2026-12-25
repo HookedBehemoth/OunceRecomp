@@ -98,6 +98,8 @@ const ISSUER_ALIASES: &[(&str, &str)] = &[
     ("gsys::LightExposure::", "gsys::SceneShadingAnalyzer::"),
     // (the boundary's code moved to guest: the frame of a patch's entry)
     ("hrhost::Issued", "guest::Issued"),
+    // (Draw called it, and takes its place)
+    ("gsys::SmaaRenderer::DrawCompute", "gsys::SmaaRenderer::Draw"),
 ];
 
 /// A host function's name as an issuer's key has it: its current name when ISSUER_ALIASES renames it

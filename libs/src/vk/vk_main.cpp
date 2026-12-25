@@ -358,6 +358,7 @@ extern "C" int renderer_init(void) {
     {   // (the settings read once)
         strict_enabled = dbg(SET_DBG_STRICT);
         deferred_check = dbg(SET_DBG_DEFERREDCHECK);
+        shots_init();
     }
     if (!load_global()) {
         logf("direct: %s not found", OS_LIB("libvulkan.so.1", "vulkan-1.dll"));
