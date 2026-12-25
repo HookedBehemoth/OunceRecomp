@@ -7,29 +7,98 @@
 #include "agl/agl_TexResMgr.h"
 #include "gsys/gsys_ModelAnims.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_EnumFlags.h"
+#include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_SafeString.h"
 
 namespace gsys {
 
 struct ModelResource;
 
+/// PictureSettings::options
+enum class PictureSettingsOption : u16 {
+    None = 0,
+    AntiAliasingEachFrame = 1u << 4,   // the resources' samplers take antiAliasing in each frame, not after a change only
+    Made = 7,
+};
+NN_UTIL_ENUM_FLAGS(PictureSettingsOption)
+
+/// PictureSettings::listChanges: what of the debug menu's list of the resources is to be done again (f_809404d0)
+enum class PictureSettingsListChange : u32 {
+    None = 0,
+    Order = 1u << 1,
+    Names = 1u << 2,
+    Delayed = 1u << 4,   // thirty frames later (listDelay)
+};
+NN_UTIL_ENUM_FLAGS(PictureSettingsListChange)
+
 /// The picture settings: the model resources are listed in it
 struct PictureSettings {
-    u8 reserved00[8];
+    /// A part of a name the debug menu's list looks for
+    struct NameFilter {
+        u8 isChanged;                  // +0x00
+        sead::FixedSafeString<0x20> name;   // +0x08
+    };
+    static_assert(sizeof(NameFilter) == 0x38);
+
+    const void* pVirtuals;                       // +0x00: the image's
     u16 changes;                                 // +0x08: a bit per setting changed
-    u8 reserved0a[0x18 - 0xa];
+    PictureSettingsOption options;               // +0x0a
+    u16 listChoices;                             // +0x0c: which of the values below the menu's list gives the resources
+    u8 reserved0e[2];
+    s32 listOrder;                               // +0x10: what the resources are sorted by (0..5)
+    s32 nextResourceId;                          // +0x14: ModelResource's +0x2d8
     sead::OffsetList<ModelResource> resources;   // +0x18
-    u8 reserved30[0x50 - 0x30];
+    sead::OffsetList<ModelResource> newResources;   // +0x30: those whose set-up is not finished
+    u8 listDelay;                                // +0x48: the frames until the menu's list changes
+    u8 reserved49[3];
+    PictureSettingsListChange listChanges;       // +0x4c
     nn::os::MutexType mutex;                     // +0x50
-    u8 reserved70[0xb0 - 0x70];
+    sead::Heap* pDebugHeap;                      // +0x70
+    sead::Heap* pMemoryHeap;                     // +0x78: the models' memory pools' (f_80f5b720), null without
+    sead::Buffer<agl::GPUMemBlockBase> memories; // +0x80: the pools', a MiB each
+    u64 reserved90;                              // (from here to antiAliasing: cleared when made; no reader in the game)
+    u32 reserved98;
+    u8 reserved9c[4];
+    u64 reserveda0[2];
     u8 antiAliasing;                             // +0xb0 (the name is a guess)
+    u8 reservedb1[7];
+    nn::os::MutexType reservedb8;                // (from here to the filters: as made; no reader in the game)
+    u32 reservedd8;
+    u8 reserveddc[4];
+    u64 reservede0;
+    u32 reservede8;
+    u32 reservedec;
+    u64 reservedf0;
+    nn::os::MutexType reservedf8;
+    u32 reserved118;
+    u8 reserved11c[4];
+    u64 reserved120[3];
+    agl::GPUMemBlockBase reserved138;
+    NameFilter nameFilters[8];                   // +0x178
+    s32 minCount;                                // +0x338: the menu's list's values, by listChoices
+    f32 distances[2];                            // +0x33c
+    s32 listValue;                               // +0x344
+
+    /// Made in its memory: no resources, no pools (f_80d31c60)
+    void Construct();
 };
+static_assert(sizeof(PictureSettings) == 0x348);
+static_assert(NN_OFFSETOF(PictureSettings, options) == 0x0a);
+static_assert(NN_OFFSETOF(PictureSettings, newResources) == 0x30);
+static_assert(NN_OFFSETOF(PictureSettings, listChanges) == 0x4c);
+static_assert(NN_OFFSETOF(PictureSettings, pDebugHeap) == 0x70);
+static_assert(NN_OFFSETOF(PictureSettings, memories) == 0x80);
+static_assert(NN_OFFSETOF(PictureSettings, reserved138) == 0x138);
+static_assert(NN_OFFSETOF(PictureSettings, nameFilters) == 0x178);
+static_assert(NN_OFFSETOF(PictureSettings, minCount) == 0x338);
 static_assert(NN_OFFSETOF(PictureSettings, changes) == 0x08);
 static_assert(NN_OFFSETOF(PictureSettings, resources) == 0x18);
 static_assert(NN_OFFSETOF(PictureSettings, mutex) == 0x50);
 static_assert(NN_OFFSETOF(PictureSettings, antiAliasing) == 0xb0);
 /// The engine's
-__attribute__((weak)) extern PictureSettings* const s_pPictureSettings;
+__attribute__((weak)) extern PictureSettings* s_pPictureSettings;
 
 /// What the resource's end tells the observer at +0x98
 struct ModelResourceEndArg {

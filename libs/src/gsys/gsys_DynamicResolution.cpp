@@ -495,7 +495,7 @@ void DynamicResolution::Update(s32 pipelineCount, RenderPipeline* const* ppPipel
 
     for (s32 index = 0; index < frameCount && static_cast<u32>(index) < gpuTimes.frameCount; ++index) {
         DynamicResolutionFrame& frame = pFrames[index];
-        const bool isOn = (flags & Flag_On) != 0;
+        const bool isOn = NN_UTIL_HAS_ANY(flags, DynamicResolutionFlag::On);
         for (s32 i = 0; i < frame.actionCount; ++i) {
             for (s32 k = 0; k < pipelineCount; ++k) frame.ppActions[i]->Begin(k, *ppPipelines[k], isOn);
         }
