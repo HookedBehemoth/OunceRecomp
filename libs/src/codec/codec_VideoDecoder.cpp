@@ -111,7 +111,7 @@ void VideoDecoder::Register(u32 index, const std::shared_ptr<ImagePool>& pPool) 
 void VideoDecoder::Work() {
     m_Mutex.Lock();
     for (;;) {
-        while (!m_IsStopping && (m_Inputs.empty() || m_Outputs.size() >= kDecodeAhead)) m_Changed.Wait(m_Mutex);
+        while (!m_IsStopping && (m_Flushing != 0 || m_Inputs.empty() || m_Outputs.size() >= kDecodeAhead)) m_Changed.Wait(m_Mutex);
         if (m_IsStopping) break;
         Packet pPacket = std::move(m_Inputs.front());
         m_Inputs.pop_front();
@@ -234,6 +234,7 @@ int VideoDecoder::Acquire(gs::NativeSyncHandle* pOutSync) {
     if (m_Waiting.empty() && !m_Outputs.empty()) {
         Deliver(index);
     } else {
+        pBuffer->isEnd = false;   // (what was in it last)
         *pOutSync = gs::GetVideoFences().Give();
         m_Waiting.push_back({index, *pOutSync});
         if (IsLogged()) host::Log("video: acquire %ld: buffer %d waits for the next picture", m_AcquireCount, index);
@@ -256,13 +257,14 @@ void VideoDecoder::Flush(const char* pWhat) {
                   m_Inputs.size());
     }
     m_SubmitsToLog = 8;
-    while (m_IsDecoding) m_Changed.Wait(m_Mutex);
     ++m_FlushCount;
-    avcodec_flush_buffers(m_pContext.get());
     m_Inputs.clear();
     m_InputCount = 0;
     m_Outputs.clear();
-    for (Buffer& buffer : m_Buffers) buffer.isEnd = false;
+    ++m_Flushing;
+    while (m_IsDecoding) m_Changed.Wait(m_Mutex);
+    --m_Flushing;
+    avcodec_flush_buffers(m_pContext.get());
     Update();
 }
 
