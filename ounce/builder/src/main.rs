@@ -230,6 +230,8 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
                                        merge=ounce-table, docs/agents.md): rows, counts or cells merged
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
+  objeq --libs [<commit>]              libs' and hrhost's objects have the commit's code (default HEAD), whatever their
+                                       debug information says: for a change of names or comments (objeq.rs)
   weak-check <libs.a> <link-gc.txt> <link-extracted.tsv> <allowed.txt> [--name <what>] [--undefined <linked file> <undefined_allowed.txt>]
                                        the weak check ounce build runs after the game's link, on its report (its
                                        --print-gc-sections and --why-extract files: weakcheck.rs; needs c++filt)
@@ -451,6 +453,9 @@ fn tool(argv: &[String]) {
         Some("weak-check") => weak_check(&argv[1..]),
         Some("merge-table") => regen::merge_driver(&argv[1..]),
         Some("tables") => tables::command(&argv[1..]),
+        Some("objeq") if argv.get(1).is_some_and(|a| a == "--libs") => {
+            std::process::exit(if objeq::libs(argv.get(2).map(String::as_str)) { 0 } else { 1 });
+        }
         Some("objeq") => {
             let [a, b] = &argv[1..] else { fail("objeq <a.o> <b.o>") };
             let read = |p: &String| std::fs::read(p).unwrap_or_else(|e| fail(format!("{p}: {e}")));

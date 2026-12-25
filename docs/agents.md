@@ -248,6 +248,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Which ports run where | `ounce build oot --coverage`; `ounce coverage oot` → `work/oot-coverage/coverage.tsv` |
 | What the GPU was asked to draw | `--set debug.dlist=<present>[+n]`; `ounce dlist show`, `find`, `diff`; `debug.dlist_view`, F9 |
 | Who still calls NVN | `ounce nvn oot` (each section's totals), `--section <letter>` (its functions), `--why <label>` |
+| Show that a change of names or comments left libs' code alone | `ounce tool objeq --libs [<commit>] --exclusive` |
 | Lint, census | `ounce lint`, `--write-counts` |
 | The boundary's inventory and the ports map without a build | `ounce tool tables oot` (`work/oot/boundary.tsv`, `ports.tsv`) |
 
