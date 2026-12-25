@@ -269,6 +269,25 @@ void TestThreadLocal() {
     for (const TlsSlot used : {another, sdk, other, last}) FreeTlsSlot(used);
 }
 
+/// The SDK's own code reads a holder's user data at its place, and the objects are no larger than the SDK's
+void TestLayouts() {
+    struct {
+        MultiWaitType multiWait;
+        MultiWaitHolderType holder;
+        u64 after = 0x55;
+    } objects;
+    EventType event;
+    InitializeMultiWait(&objects.multiWait);
+    InitializeMultiWaitHolder(&objects.holder, &event);
+    SetMultiWaitHolderUserData(&objects.holder, 0x1234);
+    LinkMultiWaitHolder(&objects.multiWait, &objects.holder);
+    u64 words[8];
+    std::memcpy(words, &objects.holder, sizeof(words));
+    NN_TEST_CHECK(words[6] == reinterpret_cast<u64>(&event) && words[7] == 0x1234 && GetMultiWaitHolderUserData(&objects.holder) == 0x1234 && objects.after == 0x55);
+    UnlinkMultiWaitHolder(&objects.holder);
+    FinalizeMultiWait(&objects.multiWait);
+}
+
 /// Signals from many threads against one that waits: none is lost
 void TestManySignals() {
     constexpr int kThreads = 4, kEach = 5000;
@@ -472,6 +491,7 @@ int main() {
     TestIdleWakes();
     TestShortSignals();
     TestThreadLocal();
+    TestLayouts();
     TestManySignals();
     TestMutex();
     TestTimers();

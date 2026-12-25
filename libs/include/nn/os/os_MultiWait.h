@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Event.h"
 #include "nn/os/os_MessageQueue.h"
@@ -16,7 +18,9 @@ struct MultiWaitHolderType;
 struct MultiWaitType {
     MultiWaitHolderType** ppHolders;   ///< the host's
     s32 count, capacity;
+    u64 reserved[4];
 };
+static_assert(sizeof(MultiWaitType) == 0x30);
 
 /// One of them
 struct MultiWaitHolderType {
@@ -29,11 +33,14 @@ struct MultiWaitHolderType {
         QueueNotFull,
         NativeHandle,   ///< never ready: there is no kernel behind it
     };
-    u64 object;   ///< its address; 0: a native handle
-    u64 userData;
     MultiWaitType* pMultiWait;   ///< null: linked to none
     Kind kind;
+    u32 reserved0;
+    u64 reserved1[4];
+    u64 object;     ///< its address; 0: a native handle
+    u64 userData;   ///< (the SDK's own code reads it here)
 };
+static_assert(offsetof(MultiWaitHolderType, object) == 0x30 && offsetof(MultiWaitHolderType, userData) == 0x38 && sizeof(MultiWaitHolderType) == 0x40);
 
 enum MessageQueueWaitType {
     MessageQueueWaitType_ForNotFull = 1,

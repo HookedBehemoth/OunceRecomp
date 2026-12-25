@@ -50,7 +50,9 @@ bool IsReady(const Holder& holder) {
 
 template <typename T>
 void Initialize(Holder* pHolder, Kind kind, T* pObject) {
-    *pHolder = {reinterpret_cast<u64>(pObject), 0, nullptr, kind};
+    *pHolder = {};
+    pHolder->kind = kind;
+    pHolder->object = reinterpret_cast<u64>(pObject);
 }
 
 void Append(MultiWaitType* pMultiWait, Holder* pHolder) {
