@@ -295,7 +295,7 @@ mod tests {
         assert!(g.boundary_written.iter().any(|w| w.pc == 0x8043D720 && w.regs == ((1u128 << 68) - (1u128 << 52))), "{:?}", g.boundary_written);
         let s = g.sources(&repo()).unwrap();
         assert!(s.iter().all(|p| p.is_file()), "{s:?}");
-        assert!(s[0].starts_with(repo().join("runtime")));
+        assert!(s[0].starts_with(repo().join("games/oot/patches")), "{s:?}");
         assert_eq!(s.len(), s.iter().map(|p| p.file_stem()).collect::<std::collections::BTreeSet<_>>().len(), "two sources of one name");
     }
 
