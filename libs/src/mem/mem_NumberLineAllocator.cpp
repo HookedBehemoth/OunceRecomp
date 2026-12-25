@@ -164,7 +164,7 @@ void NumberLineAllocator::Initialize(MallocCallback mallocFunc, CallbackParam* p
     pOutside->state = RangeState::Outside;
     pOutside->pBefore = &pLine->ends;
     pOutside->pAfter = &pLine->ends;
-    pLine->ends.pBefore = pOutside;
+    pLine->ends.pBefore = &pLine->ends;   // (the SDK's own, until a range is put before it)
     pLine->ends.pAfter = pOutside;
     m_FreeFunc = freeFunc;
     m_pFreeParam = pFreeParam;
