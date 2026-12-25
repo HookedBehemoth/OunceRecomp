@@ -658,6 +658,19 @@ test('test_memory_pool',
     build_by_default: false),
   suite: 'libs')
 
+# (a test run's hold of the loads, with the test's threads as the game's)
+load_hold_test = executable('libs_test_load_hold', ['tests/test_load_hold.cpp', 'src/ounce/ounce_LoadHold.cpp'],
+  cpp_args: ounce_cpp_args,
+  link_args: cxx_link_args + ['-Wl,--gc-sections'],
+  dependencies: host_dep,
+  link_with: [nn_lib, guest_lib, host_lib],
+  include_directories: [ounce_inc, include_directories('tests')],
+  implicit_include_directories: false,
+  build_by_default: false)
+foreach mode : [[], ['one-core']]
+  test('test_' + '_'.join(['load_hold'] + mode), load_hold_test, args: mode, timeout: 120, suite: 'libs')
+endforeach
+
 # (guest on a small image of the test's own, with functions of the test's in place of lifted ones; setjmp's owners without
 # optimisation too: what a jump lands in must hold for any code of the compiler's)
 foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
