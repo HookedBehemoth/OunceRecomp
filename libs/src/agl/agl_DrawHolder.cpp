@@ -141,8 +141,7 @@ void ClearPrimaryQueue(PrimaryQueue& queue) {
     for (u8& byte : queue.reserved048) byte = 0;
     ::new (&queue.lastCommands) nn::gfx::CommandListRef();
     queue.pQueue = nullptr;
-    queue.pPrimaryTexturePool = nullptr;
-    queue.pPrimarySamplerPool = nullptr;
+    for (u8& byte : queue.reserved070) byte = 0;
     queue.pWindow = nullptr;
     queue.pScratchPool = nullptr;
     queue.scratchSize = 0;
