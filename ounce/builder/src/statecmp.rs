@@ -42,7 +42,8 @@ fn type_size(root: &Path, name: &str) -> Result<u64, String> {
     let (ns, last) = name.rsplit_once("::").map_or(("", name), |(a, b)| (a.split("::").next().unwrap_or(""), b));
     let re = regex::Regex::new(&format!(r"static_assert\(\s*sizeof\(\s*(?:[A-Za-z_:]*::)?{}\s*\)\s*==\s*(0x[0-9a-fA-F]+|[0-9]+)\s*[,)]", regex::escape(last))).unwrap();
     let mut found: Vec<(bool, u64, String)> = Vec::new();
-    let mut stack = vec![root.join("libs/include")];
+    // (the settings classes' headers are made in the renderer's build folder)
+    let mut stack = vec![root.join("libs/include"), root.join("work/renderer/libs/settings")];
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let p = e.path();

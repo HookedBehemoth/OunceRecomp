@@ -1,0 +1,16 @@
+/// The fog of one water type
+class game::gfx::WaterFogParam {
+    WaterFogType                     enum   // its slot in the light slots and the fog records
+    MulColor                         Color  // rgb and the exponent a (the scale 10^(8a - 7))
+    Color                            Color  // rgb and the exponent a (the scale 10^(8a - 7))
+    MieAnisotropy                    f32
+    EmissionColor                    Color  // rgb and the exponent a (the scale 10^(8a - 7))
+    NearDensity                      f32
+    NearFadeStart                    f32
+    NearFadeEnd                      f32
+    FarDensity                       f32
+    FarFadeStart                     f32
+    FarFadeEnd                       f32
+    MainLightAttenuationStrength     f32
+    AmbientLightAttenuationStrength  f32
+}

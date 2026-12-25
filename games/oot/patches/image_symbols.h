@@ -221,8 +221,8 @@ IMAGE_ALIAS(0x84c234f0, engine::pViewBlockOwnerTypeVtable);   /* its table (the 
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
 IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);
 IMAGE_ALIAS(0x84e5dcf0, engine::pSceneShadingAnalyzerParamType);
-IMAGE_ALIAS(0x84e5da08, engine::pSettingsType);
-IMAGE_ALIAS(0x84994a68, engine::pSettingsTypeVtable);
+IMAGE_ALIAS(0x84e5da08, game::gfx::ModelSceneEnvParam::s_pType);
+IMAGE_ALIAS(0x84e5da18, game::gfx::WaterFogParam::s_pType);
 IMAGE_ALIAS(0x84e5d030, engine::pBakeLightParamType);
 IMAGE_ALIAS(0x84e5e1b0, engine::pWaterSurfaceType);
 IMAGE_ALIAS(0x84e4ca70, engine::pLayer3DType);

@@ -18,6 +18,10 @@ namespace agl {
 struct OcclusionQueryContext;
 }
 
+namespace game::gfx {
+struct ModelSceneEnvParam;
+}  // namespace game::gfx
+
 namespace gsys {
 
 struct EnvLightScene;
@@ -593,28 +597,9 @@ struct ColorCopyPass {
     struct Sky : RmSkyGround {
         static constexpr RmSkyGroundFlag Flags_Drawn = RmSkyGroundFlag::Copy | RmSkyGroundFlag::Unk5;
     };
-    /// Settings that take what they do not have themselves from another
-    struct SettingsNode {
-        struct Link {
-            void* pTarget = nullptr;
-            u8 reserved08[4] = {};
-            u32 id = 0;                      // +0x0c
-        };
-
-        u8 reserved000[0x10] = {};
-        const void* pParent = nullptr;       // +0x010
-        const Link* pLink = nullptr;         // +0x018
-        u32 linkId = 0;                      // +0x020
-        u8 reserved024[0x184 - 0x24] = {};
-        f32 value = 0.0f;                    // +0x184
-        u8 reserved188[0x55] = {};
-        u8 flags = 0;                        // +0x1dd: bit 0: its own
-    };
-    static_assert(NN_OFFSETOF(SettingsNode, value) == 0x184);
-    static_assert(NN_OFFSETOF(SettingsNode, flags) == 0x1dd);
     struct Settings {
         u8 reserved000[0x150] = {};
-        const SettingsNode* pNode = nullptr; // +0x150
+        const game::gfx::ModelSceneEnvParam* pParam = nullptr;   // +0x150
     };
     struct Fluid {
         struct View {
@@ -835,7 +820,6 @@ private:
     void DrawLocalShadows(const ColorCopyEvent& event);
     void DrawSky(const ColorCopyEvent& event);
     void DrawLighting(const ColorCopyEvent& event);
-    f32 GetShadowValue() const;
     void SetLitTextures(RmViewRecord& view);
     void DrawFog(const ColorCopyEvent& event);
     void DrawShadingRates(const ColorCopyEvent& event);

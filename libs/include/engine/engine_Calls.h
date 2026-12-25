@@ -43,8 +43,6 @@ __attribute__((weak)) extern const void* const pViewBlockOwnerTypeVtable[];
 __attribute__((weak)) extern const void* const pTeraDrawerUnitTypeVtable[];
 __attribute__((weak)) extern const void* pSceneShadingAnalyzerParamType;
 __attribute__((weak)) extern const void* pRenderBufferType;
-__attribute__((weak)) extern const void* pSettingsType;
-__attribute__((weak)) extern const void* const pSettingsTypeVtable[];
 __attribute__((weak)) extern const void* pWaterSurfaceType;
 __attribute__((weak)) extern const void* pHeightMapParamType;
 __attribute__((weak)) extern const void* pWaterSurfaceParamType;

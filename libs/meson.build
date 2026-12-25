@@ -12,7 +12,10 @@ nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DND
     '-Wno-unused-but-set-variable',
 ])
 
-nn_inc = include_directories('include')
+# (the game's settings classes: "settings/WaterFogParam.h" is made from settings/WaterFogParam.settings, in this folder's
+# build folder; README.md, "The game's settings")
+subdir('settings')
+nn_inc = include_directories('include', '.')
 # (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
 renderer_api_inc = include_directories('../renderer/api', is_system: true)
 
@@ -498,7 +501,7 @@ nn_sources = files(
     'src/tera/tera_StreamAlloc.cpp',
     'src/tera/tera_StreamLoad.cpp',
     'src/tera/tera_TileUpload.cpp',
-  ) + nn_os_platform_sources
+  ) + nn_os_platform_sources + settings_headers
 
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
@@ -545,6 +548,7 @@ ounce_lib = static_library('ounce', files(
 
 nn_dep = declare_dependency(
   link_with: [nn_lib, ounce_lib],
+  sources: settings_headers,
   include_directories: nn_inc)
 
 # (the boundary's declarations of libs, each body a stop: the tests have no game; docs/boundary.md)
@@ -557,6 +561,7 @@ if is_variable('ounce_prog')
   endforeach
   libs_boundary_stubs = custom_target('libs_boundary_stubs',
     output: libs_stub_outputs,
+    depends: settings_headers,
     depfile: 'libs_boundary_stubs.d',
     command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
               '--flags-of', meson.current_source_dir() / 'tests/engine_stubs.cpp', '--scan', meson.current_source_dir() / 'include',

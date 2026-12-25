@@ -26,6 +26,8 @@ const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
     static const nn::util::MatrixRowMajor4x4f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
     return kIdentity;
 }
+// The run-time cast of an object whose table is not the class's: it is another class's
+const void* agl::utl::CastParameterObject(const void*, const ParameterTypeId&) { return nullptr; }
 // The engine functions the sun shadow's update calls: fakes
 gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
 void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
@@ -490,9 +492,58 @@ void TestShapeCullHelpers() {
     NN_TEST_CHECK(si.GetPassWordOwn(2) == 0x12345678u);
 }
 
+/// A WaterFogParam as the game's loader leaves it: its values and own bytes written at their places
+struct FogBytes {
+    alignas(8) u8 bytes[sizeof(game::gfx::WaterFogParam)] = {};
+    agl::utl::ParameterNodeLink link;
+
+    template <typename T>
+    void Write(usize at, T value) { std::memcpy(bytes + at, &value, sizeof(value)); }
+    void SetParent(const FogBytes& parent) {
+        link = {.pObject = &parent, .generation = 7};
+        Write<u64>(0x10, 1);
+        Write(0x18, &link);
+        Write<u32>(0x20, 7);
+    }
+    void SetsFarDensity(u8 own) { Write(0x98, own); }
+    const game::gfx::WaterFogParam& Fog() const { return *reinterpret_cast<const game::gfx::WaterFogParam*>(bytes); }
+};
+
+/// A settings value is that of the first object of the chain that sets it, else the last's: what the game's getter
+/// (f_831d9500) gives for the same objects under `re emu`.
+void TestSettingsParents() {
+    FogBytes own, parent, root;
+    f32 density = 1.0f;
+    for (FogBytes* pObject : {&own, &parent, &root}) {
+        pObject->Write<const void*>(0x00, &density);   // (one class: one table of virtual functions)
+        pObject->Write(0x5c, density++);
+    }
+    NN_TEST_CHECK(own.Fog().FarDensity() == 1.0f);   // no parent, set nowhere
+    own.SetParent(parent);
+    parent.SetParent(root);
+    NN_TEST_CHECK(own.Fog().FarDensity() == 3.0f);   // set nowhere: the last's
+    root.SetsFarDensity(1);
+    NN_TEST_CHECK(own.Fog().FarDensity() == 3.0f);
+    parent.SetsFarDensity(1);
+    NN_TEST_CHECK(own.Fog().FarDensity() == 2.0f);
+    NN_TEST_CHECK(own.Fog().NearDensity() == 0.0f);
+    own.SetsFarDensity(2);   // (another bit)
+    NN_TEST_CHECK(own.Fog().FarDensity() == 2.0f);
+    own.SetsFarDensity(1);
+    NN_TEST_CHECK(own.Fog().FarDensity() == 1.0f);
+    own.SetsFarDensity(0);
+    NN_TEST_CHECK(own.Fog().FarDensity() == 2.0f);
+    own.link.generation = 6;   // an old link is none
+    NN_TEST_CHECK(own.Fog().FarDensity() == 1.0f);
+    own.link.generation = 7;
+    parent.Write<const void*>(0x00, &parent);   // nor is an object of another class
+    NN_TEST_CHECK(own.Fog().FarDensity() == 1.0f);
+}
+
 }  // namespace
 
 int main() {
+    TestSettingsParents();
     TestRunListAndParamSize();
     TestSmoothViewFocus();
     TestShadowCascadeWordsAndClip();

@@ -17,6 +17,7 @@ vtable pointer. re dec (recmd.py cmd_dec, ghidra/ReDec.java) applies them.
   python -I tools/re/retypes.py --game games/oot      build the archive of the current tree (re dec does it itself)
 """
 import fcntl
+import glob
 import hashlib
 import os
 import re as regex
@@ -26,7 +27,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-INCLUDES = ["libs/include", "renderer/api", "runtime", "runtime/os", "third_party/a64-kit/rt"]
+# (work/renderer/libs: the settings classes' headers, which the build that tables() runs makes)
+INCLUDES = ["libs/include", "work/renderer/libs", "renderer/api", "runtime", "runtime/os", "third_party/a64-kit/rt"]
 FLAGS = ["-std=c++20", "-fno-exceptions", "-fno-rtti", "-O0", "-w", "-ferror-limit=0",
          # (every type the headers declare, used or not, each class whole)
          "-g", "-fno-eliminate-unused-debug-types", "-fstandalone-debug",
@@ -100,7 +102,8 @@ def key(game):
         h.update(f.encode() + b"\0")
         h.update(open(os.path.join(base, f), "rb").read())
     inventory = table(game, "boundary")
-    for f in inputs(game):
+    settings = sorted(glob.glob(os.path.join(ROOT, "libs", "settings", "*")))
+    for f in inputs(game) + settings:
         if f and os.path.exists(f):
             data = open(f, "rb").read()
             if f == inventory:

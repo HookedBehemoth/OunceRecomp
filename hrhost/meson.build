@@ -21,6 +21,7 @@ foreach s : boundary_shards
 endforeach
 guest_calls = custom_target('guest_calls',
   output: guest_call_outputs + ['boundary.tsv'],
+  depends: settings_headers,
   depfile: 'guest_calls.d',
   command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
             '--flags-of', meson.current_source_dir() / 'spine.cpp', '--scan', root / 'libs/include', '--scan', meson.current_source_dir(),
@@ -49,6 +50,7 @@ foreach s : boundary_shards
 endforeach
 guest_calls_twin = custom_target('guest_calls_twin',
   output: guest_call_twin_outputs,
+  depends: settings_headers,
   depfile: 'guest_calls_twin.d',
   command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
             '--flags-of', meson.current_source_dir() / 'spine.cpp', '--scan', root / 'libs/include', '--scan', meson.current_source_dir(),

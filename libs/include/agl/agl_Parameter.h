@@ -209,6 +209,17 @@ struct InheritedParameterObj : Base {
     }
 };
 
+/// A list of parameter objects: groups of objects, each group pointing at the next.
+template <typename T>
+struct ParamObjGroup {
+    u8 reserved00[8] = {};
+    u32 count = 0;                          // +0x08
+    u8 pad0c[4] = {};
+    const T* const* ppObjs = nullptr;       // +0x10
+    const ParamObjGroup* pNext = nullptr;   // +0x18
+};
+static_assert(sizeof(ParamObjGroup<u8>) == 0x20);
+
 struct BymlIter {
     const u8* pFile = nullptr;
     u32 nodeOffset = 0;

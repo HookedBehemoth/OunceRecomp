@@ -945,6 +945,7 @@
 80625940 player_height_write_a             # slice 57 (implementer): one of the two player height writers
 80628a10 gamedata_struct_set_bool         # agent/gameui game-ui.md, not re-read
 806372e0 resource_path_skip_root          # libs/include/gsys/gsys_StarField.h (gsys::SkipResourceRoot): (path) the path past a root or device prefix (a leading '/' or '?', "wo..." checked case-blind; the name is a guess)
+80637720 settings_text_visit              # tools/re/settings.py: a virtual function every settings class shares (hands a text that is not empty to the object's vtable +0xa0): the tool finds the classes' vtables by it # ? its use
 80644c80 camera_player_update             # games/oot/patches/mouse_native.c: the player camera's update (patched: mouse look)
 80649c10 camera_stick_yaw                 # games/oot/patches/mouse_native.c: turns yaw by the right stick
 8064b770 camera_stick_pitch               # games/oot/patches/mouse_native.c: turns pitch by the right stick

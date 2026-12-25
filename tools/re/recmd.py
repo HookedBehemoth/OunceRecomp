@@ -21,6 +21,8 @@ budget (cut with a note). Run through tools/re/re (work/venv's python -I).
                                       every byte it writes. An argument: an int, f:<float>, or memory made for it,
                                       buf:<size> (zeroes), hex:<bytes>, str:<text>, f32:, u32:, u8:...:<a>,<b>,...
                                       --stub: a callee that only returns (x0, or f:<float>), such as an allocation
+    settings list|show|table|check    the game's settings classes as they describe themselves, and their layout table
+                                      for libs (settings.py)
     export                            refresh the lifter's view (work/re/<game>/export, ounce-lift re-export)
 
 fn, tree, callers, callees and field take several functions (or offsets) in one call.
@@ -1262,6 +1264,11 @@ def cmd_emu(g, args):
     o.done()
 
 
+def cmd_settings(g, args):
+    import settings
+    settings.command(g, args)
+
+
 SEVERAL = ("fn", "tree", "callers", "callees", "field")     # (the commands that take several functions or offsets)
 VALUED = ("--lines", "--depth")                             # (their options that have a value)
 
@@ -1319,7 +1326,7 @@ def main(argv):
     g = Game(gamedir, exefs)
     cmds = {"fn": cmd_fn, "tree": cmd_tree,
             "fieldname": cmd_fieldname, "callers": cmd_callers, "callees": cmd_callees, "xref": cmd_xref, "field": cmd_field,
-            "asm": cmd_asm, "dec": cmd_dec, "emu": cmd_emu}
+            "asm": cmd_asm, "dec": cmd_dec, "emu": cmd_emu, "settings": cmd_settings}
     if cmd not in cmds or not args:
         sys.exit(__doc__)
     if cmd in SEVERAL:

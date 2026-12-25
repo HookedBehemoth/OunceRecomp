@@ -23,6 +23,8 @@
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_PtrArray.h"
+#include "settings/ModelSceneEnvParam.h"
+#include "settings/WaterFogParam.h"
 #include "nn/util/util_EnumFlags.h"
 
 namespace agl {
@@ -63,237 +65,19 @@ struct WaterObject878;
 // The game's reflected parameter objects (agl::utl::InheritedParameterObj): each value has an own byte, a value not set
 // in an object is its $parent's. Each class's InheritedValues pairs its values with their own bytes; a value is read
 // with Inherited<&Class::value>() (the engine's getters of a value are noted at its entry); the parent casts take the
-// type ids below.
+// type ids below. The classes made from libs/settings/*.settings say all of this themselves.
 
-/// The type ids of the parameter classes (the type statics the engine's casts take): the env parameter classes
-/// (ModelSceneEnvParam, its WaterFogParam entries, the ModelLodParam: one type, three statics g_84ca99b8 / g_84ca99e0 /
-/// g_84ca99f0), the stage's GameBancParam (g_84c9e838), the stage's SceneShadowSetting and ShadowBoxParam objects (one
-/// type, statics g_84ca9a58 / g_84ca9b08) and the shadow caster (g_84c9fea0).
+/// The type ids of the parameter classes (the type statics the engine's casts take): the ModelLodParam's, the
+/// stage's GameBancParam (g_84c9e838), the stage's SceneShadowSetting and ShadowBoxParam objects (one type, statics
+/// g_84ca9a58 / g_84ca9b08) and the shadow caster (g_84c9fea0).
 extern const agl::utl::ParameterTypeId EnvParamTypeId;
 extern const agl::utl::ParameterTypeId GameBancParamTypeId;
 extern const agl::utl::ParameterTypeId SceneShadowParamTypeId;
 extern const agl::utl::ParameterTypeId ShadowCasterTypeId;
 
-/// A list of parameter objects: groups of objects, each group pointing at the next.
-template <typename T>
-struct ParamObjGroup {
-    u8 reserved00[8] = {};
-    u32 count = 0;                          // +0x08
-    u8 pad0c[4] = {};
-    const T* const* ppObjs = nullptr;       // +0x10
-    const ParamObjGroup* pNext = nullptr;   // +0x18
-};
-
-/// A WaterFogParam: the fog of one water type (its slot in the light slots and the fog records). The names are its
-/// field visitor's.
-struct WaterFogParam : agl::utl::InheritedParameterObj<WaterFogParam> {
-    u8 reserved28[0x10] = {};
-    f32 ambientLightAttenuationStrength = 0.0f; // +0x38
-    nn::util::Float4 color{};                   // +0x3c: rgb and the exponent a (the scale 10^(8a - 7))
-    nn::util::Float4 emissionColor{};           // +0x4c: rgb and the exponent a
-    f32 farDensity = 0.0f;                      // +0x5c
-    f32 farFadeEnd = 0.0f;                      // +0x60
-    f32 farFadeStart = 0.0f;                    // +0x64
-    f32 mainLightAttenuationStrength = 0.0f;    // +0x68
-    f32 mieAnisotropy = 0.0f;                   // +0x6c
-    nn::util::Float4 mulColor{};                // +0x70: rgb and the exponent a
-    f32 nearDensity = 0.0f;                     // +0x80
-    f32 nearFadeEnd = 0.0f;                     // +0x84
-    f32 nearFadeStart = 0.0f;                   // +0x88
-    s32 type = 0;                               // +0x8c: WaterFogType, the slot / record index
-    u8 ownType = 0;                             // +0x90
-    u8 ownMulColor = 0;                         // +0x91
-    u8 ownColor = 0;                            // +0x92
-    u8 ownMieAnisotropy = 0;                    // +0x93
-    u8 ownEmissionColor = 0;                    // +0x94
-    u8 ownNearDensity = 0;                      // +0x95
-    u8 ownNearFadeStart = 0;                    // +0x96
-    u8 ownNearFadeEnd = 0;                      // +0x97
-    u8 ownFarDensity = 0;                       // +0x98
-    u8 ownFarFadeStart = 0;                     // +0x99
-    u8 ownFarFadeEnd = 0;                       // +0x9a
-    u8 ownMainLightAttenuationStrength = 0;     // +0x9b
-    u8 ownAmbientLightAttenuationStrength = 0;  // +0x9c
-};
-static_assert(NN_OFFSETOF(WaterFogParam, ambientLightAttenuationStrength) == 0x38);
-static_assert(NN_OFFSETOF(WaterFogParam, color) == 0x3c);
-static_assert(NN_OFFSETOF(WaterFogParam, mainLightAttenuationStrength) == 0x68);
-static_assert(NN_OFFSETOF(WaterFogParam, mulColor) == 0x70);
-static_assert(NN_OFFSETOF(WaterFogParam, type) == 0x8c);
-static_assert(NN_OFFSETOF(WaterFogParam, ownType) == 0x90);
-static_assert(NN_OFFSETOF(WaterFogParam, ownAmbientLightAttenuationStrength) == 0x9c);
-/// WaterFogParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&EnvParamTypeId,
-                                 agl::utl::Inherit<&WaterFogParam::type, &WaterFogParam::ownType>,
-                                 agl::utl::Inherit<&WaterFogParam::mulColor, &WaterFogParam::ownMulColor>,
-                                 agl::utl::Inherit<&WaterFogParam::color, &WaterFogParam::ownColor>,
-                                 agl::utl::Inherit<&WaterFogParam::mieAnisotropy, &WaterFogParam::ownMieAnisotropy>,
-                                 agl::utl::Inherit<&WaterFogParam::emissionColor, &WaterFogParam::ownEmissionColor>,
-                                 agl::utl::Inherit<&WaterFogParam::nearDensity, &WaterFogParam::ownNearDensity>,
-                                 agl::utl::Inherit<&WaterFogParam::nearFadeStart, &WaterFogParam::ownNearFadeStart>,
-                                 agl::utl::Inherit<&WaterFogParam::nearFadeEnd, &WaterFogParam::ownNearFadeEnd>,
-                                 agl::utl::Inherit<&WaterFogParam::farDensity, &WaterFogParam::ownFarDensity>,
-                                 agl::utl::Inherit<&WaterFogParam::farFadeStart, &WaterFogParam::ownFarFadeStart>,
-                                 agl::utl::Inherit<&WaterFogParam::farFadeEnd, &WaterFogParam::ownFarFadeEnd>,
-                                 agl::utl::Inherit<&WaterFogParam::mainLightAttenuationStrength,
-                                                   &WaterFogParam::ownMainLightAttenuationStrength>,
-                                 agl::utl::Inherit<&WaterFogParam::ambientLightAttenuationStrength,
-                                                   &WaterFogParam::ownAmbientLightAttenuationStrength>>
-InheritedValues(const WaterFogParam*) { return {}; }
-
-/// The scene's ModelSceneEnvParam ([[scene+0xd28]+0x150]). The names are its field visitor's (f_831c3660).
-struct ModelSceneEnvParam : agl::utl::InheritedParameterObj<ModelSceneEnvParam> {
-    u8 reserved28[0x10] = {};
-    const WaterFogParam* pWaterFog = nullptr;     // +0x38: the water fog the item's fog words move toward
-    u8 reserved40[8] = {};
-    ParamObjGroup<WaterFogParam> waterFogs;       // +0x48: one per water type
-    u8 reserved68[0x38] = {};
-    f32 bakeShadowStartDist = 0.0f;               // +0xa0
-    nn::util::Float4 causticsColor{};             // +0xa4
-    u8 reservedB4[8] = {};
-    nn::util::Float3 causticsDir{};               // +0xbc
-    f32 causticsFrameCycle = 0.0f;                // +0xc8
-    nn::util::Float3 causticsReflectionDir{};     // +0xcc
-    f32 causticsReflectionFrameCycle = 0.0f;      // +0xd8
-    f32 causticsReflectionUvScale = 0.0f;         // +0xdc
-    f32 causticsUvScale = 0.0f;                   // +0xe0
-    u8 reservedE4[0xc] = {};
-    f32 dynamicDepthShadowFadeOutDist = 0.0f;     // +0xf0
-    u8 reservedF4[0x2c] = {};
-    f32 localShadowOffsetDepthNrmWeight = 0.0f;   // +0x120
-    f32 localShadowOffsetLight = 0.0f;            // +0x124
-    f32 localShadowOffsetLightV = 0.0f;           // +0x128
-    f32 localShadowOffsetPowNL = 0.0f;            // +0x12c
-    u8 reserved130[4] = {};
-    f32 mainCharaLightDampWidth = 0.0f;           // +0x134
-    u8 reserved138[0x24] = {};
-    f32 rainFallIntensity = 0.0f;                 // +0x15c
-    f32 shadowOffsetDepthNrmWeight = 0.0f;        // +0x160
-    f32 shadowOffsetLight = 0.0f;                 // +0x164
-    f32 shadowOffsetLightV = 0.0f;                // +0x168
-    f32 shadowOffsetPowNL = 0.0f;                 // +0x16c
-    f32 shadowOffsetSkinScale = 0.0f;             // +0x170
-    f32 shadowOffsetViewzScale = 0.0f;            // +0x174
-    u8 reserved178[8] = {};
-    f32 ssaoDistDampWidth = 0.0f;                 // +0x180
-    u8 reserved184[4] = {};
-    nn::util::Float4 starColor{};                 // +0x188
-    f32 starYRotation = 0.0f;                     // +0x198
-    f32 staticShadowEndDist = 0.0f;               // +0x19c: StaticDepthShadowEndDist
-    u8 reserved1a0[0x10] = {};
-    u8 ownMainCharaLightDampWidth = 0;            // +0x1b0
-    u8 reserved1b1[2] = {};
-    u8 ownCausticsColor = 0;                      // +0x1b3
-    u8 reserved1b4[2] = {};
-    u8 ownCausticsUvScale = 0;                    // +0x1b6
-    u8 ownCausticsReflectionUvScale = 0;          // +0x1b7
-    u8 ownCausticsFrameCycle = 0;                 // +0x1b8
-    u8 ownCausticsDir = 0;                        // +0x1b9
-    u8 ownCausticsReflectionFrameCycle = 0;       // +0x1ba
-    u8 ownCausticsReflectionDir = 0;              // +0x1bb
-    u8 ownWaterFogs = 0;                          // +0x1bc
-    u8 reserved1bd[0x15] = {};
-    u8 ownSsaoDistDampWidth = 0;                  // +0x1d2
-    u8 reserved1d3[3] = {};
-    u8 ownWaterFog = 0;                           // +0x1d6
-    u8 reserved1d7[4] = {};
-    u8 ownStaticShadowEndDist = 0;                // +0x1db
-    u8 ownBakeShadowStartDist = 0;                // +0x1dc
-    u8 reserved1dd[5] = {};
-    u8 ownStarColor = 0;                          // +0x1e2
-    u8 ownStarYRotation = 0;                      // +0x1e3
-    u8 reserved1e4[2] = {};
-    u8 ownShadowOffsetLightV = 0;                 // +0x1e6
-    u8 ownShadowOffsetLight = 0;                  // +0x1e7
-    u8 ownShadowOffsetPowNL = 0;                  // +0x1e8
-    u8 ownShadowOffsetDepthNrmWeight = 0;         // +0x1e9
-    u8 ownShadowOffsetViewzScale = 0;             // +0x1ea
-    u8 ownShadowOffsetSkinScale = 0;              // +0x1eb
-    u8 ownLocalShadowOffsetLightV = 0;            // +0x1ec
-    u8 ownLocalShadowOffsetLight = 0;             // +0x1ed
-    u8 ownLocalShadowOffsetPowNL = 0;             // +0x1ee
-    u8 ownLocalShadowOffsetDepthNrmWeight = 0;    // +0x1ef
-    u8 ownDynamicDepthShadowFadeOutDist = 0;      // +0x1f0
-    u8 ownRainFallIntensity = 0;                  // +0x1f1
-};
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, pWaterFog) == 0x38);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, waterFogs) == 0x48);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, bakeShadowStartDist) == 0xa0);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, causticsDir) == 0xbc);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, dynamicDepthShadowFadeOutDist) == 0xf0);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, mainCharaLightDampWidth) == 0x134);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, rainFallIntensity) == 0x15c);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, shadowOffsetViewzScale) == 0x174);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, staticShadowEndDist) == 0x19c);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownMainCharaLightDampWidth) == 0x1b0);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFogs) == 0x1bc);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownSsaoDistDampWidth) == 0x1d2);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFog) == 0x1d6);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownStaticShadowEndDist) == 0x1db);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownShadowOffsetLightV) == 0x1e6);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownRainFallIntensity) == 0x1f1);
-/// ModelSceneEnvParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
-/// comment: the engine's getter of the value)
-constexpr agl::utl::InheritTable<&EnvParamTypeId,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::mainCharaLightDampWidth,
-                                                   &ModelSceneEnvParam::ownMainCharaLightDampWidth>,   // f_80494300
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsColor,
-                                                   &ModelSceneEnvParam::ownCausticsColor>,   // f_80499790
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsUvScale,
-                                                   &ModelSceneEnvParam::ownCausticsUvScale>,   // f_804997f0
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsReflectionUvScale,
-                                                   &ModelSceneEnvParam::ownCausticsReflectionUvScale>,   // f_80499850
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsFrameCycle,
-                                                   &ModelSceneEnvParam::ownCausticsFrameCycle>,   // f_8049a730
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsDir,
-                                                   &ModelSceneEnvParam::ownCausticsDir>,   // f_8049aed0
-                                 // f_8049af90:
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsReflectionFrameCycle,
-                                                   &ModelSceneEnvParam::ownCausticsReflectionFrameCycle>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::causticsReflectionDir,
-                                                   &ModelSceneEnvParam::ownCausticsReflectionDir>,   // f_8049af30
-                                 // scene_env_param_node_list:
-                                 agl::utl::Inherit<&ModelSceneEnvParam::waterFogs, &ModelSceneEnvParam::ownWaterFogs>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::ssaoDistDampWidth,
-                                                   &ModelSceneEnvParam::ownSsaoDistDampWidth>,   // f_804998b0
-                                 agl::utl::Inherit<&ModelSceneEnvParam::pWaterFog, &ModelSceneEnvParam::ownWaterFog>,
-                                 // gfx_msep_static_shadow_end_dist:
-                                 agl::utl::Inherit<&ModelSceneEnvParam::staticShadowEndDist,
-                                                   &ModelSceneEnvParam::ownStaticShadowEndDist>,
-                                 // gfx_msep_bake_shadow_start_dist:
-                                 agl::utl::Inherit<&ModelSceneEnvParam::bakeShadowStartDist,
-                                                   &ModelSceneEnvParam::ownBakeShadowStartDist>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::starColor, &ModelSceneEnvParam::ownStarColor>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::starYRotation,
-                                                   &ModelSceneEnvParam::ownStarYRotation>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::shadowOffsetLightV,
-                                                   &ModelSceneEnvParam::ownShadowOffsetLightV>,   // f_804942a0
-                                 agl::utl::Inherit<&ModelSceneEnvParam::shadowOffsetLight,
-                                                   &ModelSceneEnvParam::ownShadowOffsetLight>,   // f_80499bb0
-                                 agl::utl::Inherit<&ModelSceneEnvParam::shadowOffsetPowNL,
-                                                   &ModelSceneEnvParam::ownShadowOffsetPowNL>,   // f_80494240
-                                 agl::utl::Inherit<&ModelSceneEnvParam::shadowOffsetDepthNrmWeight,
-                                                   &ModelSceneEnvParam::ownShadowOffsetDepthNrmWeight>,   // f_80499c10
-                                 // gfx_msep_shadow_offset_viewz_scale:
-                                 agl::utl::Inherit<&ModelSceneEnvParam::shadowOffsetViewzScale,
-                                                   &ModelSceneEnvParam::ownShadowOffsetViewzScale>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::shadowOffsetSkinScale,
-                                                   &ModelSceneEnvParam::ownShadowOffsetSkinScale>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::localShadowOffsetLightV,
-                                                   &ModelSceneEnvParam::ownLocalShadowOffsetLightV>,   // f_80499970
-                                 agl::utl::Inherit<&ModelSceneEnvParam::localShadowOffsetLight,
-                                                   &ModelSceneEnvParam::ownLocalShadowOffsetLight>,   // f_804999d0
-                                 agl::utl::Inherit<&ModelSceneEnvParam::localShadowOffsetPowNL,
-                                                   &ModelSceneEnvParam::ownLocalShadowOffsetPowNL>,   // f_80499a30
-                                 // f_80499a90:
-                                 agl::utl::Inherit<&ModelSceneEnvParam::localShadowOffsetDepthNrmWeight,
-                                                   &ModelSceneEnvParam::ownLocalShadowOffsetDepthNrmWeight>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::dynamicDepthShadowFadeOutDist,
-                                                   &ModelSceneEnvParam::ownDynamicDepthShadowFadeOutDist>,
-                                 agl::utl::Inherit<&ModelSceneEnvParam::rainFallIntensity,
-                                                   &ModelSceneEnvParam::ownRainFallIntensity>>
-InheritedValues(const ModelSceneEnvParam*) { return {}; }
+using agl::utl::ParamObjGroup;
+using game::gfx::ModelSceneEnvParam;
+using game::gfx::WaterFogParam;
 
 struct SceneShadingAnalyzerParam;
 struct SceneShadingAnalyzer;   // gsys_SceneShadingAnalyzer.h

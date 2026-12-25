@@ -221,7 +221,7 @@ private:
 const BakeLightParam* BakeLightParam::GetParent() const {
     if (pParent == nullptr || pLink == nullptr || pLink->id != linkId || pLink->pTarget == nullptr) return nullptr;
     return static_cast<const BakeLightParam*>(
-        agl::utl::ParameterObjHeader::Of(pLink->pTarget).Cast(engine::MakeTypeObject(engine::pBakeLightParamType, engine::pSettingsTypeVtable)));
+        agl::utl::ParameterObjHeader::Of(pLink->pTarget).Cast(engine::MakeTypeObject(engine::pBakeLightParamType, engine::pParamTypeVtable)));
 }
 
 f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags) const {

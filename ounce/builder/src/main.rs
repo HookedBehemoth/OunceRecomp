@@ -37,6 +37,7 @@ mod llvm;
 mod nvn;
 mod objeq;
 mod probe;
+mod settings;
 mod shaders;
 mod profile;
 mod progress;
@@ -226,6 +227,9 @@ const TOOL_HELP: &str = "ounce tool <command> ...
   tables <game>                        the tables made from libs' declarations brought up to date in work/<game>/
                                        (the boundary's inventory, the ports map; tables.rs): their paths, a line each
                                        (boundary<TAB>path, ports<TAB>path); tools/re reads them so
+  settings <file.settings> --layout <layout.tsv> --image-names <image_symbols.h> --out <file.h>
+                                       a settings class's C++ from its description (libs/README.md: the game's
+                                       settings; libs/meson.build runs it)
   merge-table <base> <ours> <theirs> <path>
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
                                        merge=ounce-table, docs/agents.md): rows, counts or cells merged
@@ -456,6 +460,7 @@ fn tool(argv: &[String]) {
         Some("objeq") if argv.get(1).is_some_and(|a| a == "--libs") => {
             std::process::exit(if objeq::libs(argv.get(2).map(String::as_str)) { 0 } else { 1 });
         }
+        Some("settings") => settings::command(&argv[1..]).unwrap_or_else(|e| fail(e)),
         Some("objeq") => {
             let [a, b] = &argv[1..] else { fail("objeq <a.o> <b.o>") };
             let read = |p: &String| std::fs::read(p).unwrap_or_else(|e| fail(format!("{p}: {e}")));

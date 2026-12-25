@@ -49,7 +49,7 @@ s32 GetSubStep(const WaterSurfaceParam& first) {
     while ((pParam->ownSubStep & 1) == 0 && pParam->hasParent != 0 && pParam->pParentLink != nullptr &&
            pParam->pParentLink->generation == pParam->linkGeneration && pParam->pParentLink->pObject != nullptr) {
         const void* pNext = agl::utl::ParameterObjHeader::Of(pParam->pParentLink->pObject)
-                                .Cast(engine::MakeTypeObject(engine::pWaterSurfaceType, engine::pSettingsTypeVtable));
+                                .Cast(engine::MakeTypeObject(engine::pWaterSurfaceType, engine::pParamTypeVtable));
         if (pNext == nullptr) break;
         pParam = static_cast<const WaterSurfaceParam*>(pNext);
     }

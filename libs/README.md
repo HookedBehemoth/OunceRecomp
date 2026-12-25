@@ -100,6 +100,30 @@ GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::Emit
   function libs only partly owns; prefer a whole `GUEST_REPLACE`.
 - A libs function that calls another libs function calls it in C++, never through the game.
 
+## The game's settings
+
+The game's settings are a tree of objects: a value that is not set in an object is its parent object's. A class of them
+is described in `settings/<Class>.settings`, and that is all of it:
+
+```
+/// The fog of one water type
+class game::gfx::WaterFogParam {
+    WaterFogType  enum   // its slot in the light slots and the fog records
+    Color         Color  // rgb and the exponent a (the scale 10^(8a - 7))
+    FarDensity    f32
+}
+```
+
+- A line is a name, a type and maybe a comment. The names are the game's: its loader finds the values of a file by them.
+- The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba), another
+  class (an object of it) and `<class>[]` (a list of them).
+- Read a value with `#include "settings/WaterFogParam.h"` and `fog.FarDensity()`. The build makes the header
+  (`ounce tool settings`), in `<build folder>/libs/settings/`.
+- Where the values are in the game's memory is in `settings/layout.tsv`, which nobody writes: `re settings` reads it out
+  of the game's image. A name or a type the game does not have is an error at its line.
+- **Add a class:** `tools/re/re --game oot settings show game::gfx::PolygonOffset` prints it (`settings list <text>` finds
+  its name). Put it in its file and in `settings/meson.build`, then `tools/re/re --game oot settings table`.
+
 ## Build and test
 
 The libraries build with the game (`ounce build`). Their unit tests:

@@ -24,6 +24,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_BitUtil.h"
+#include "settings/ModelSceneEnvParam.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
 
@@ -276,21 +277,6 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
     scene::EndView(holder, view);
 }
 
-/// The value of the settings, of the first of the chain that has its own
-f32 ColorCopyPass::GetShadowValue() const {
-    const SettingsNode* pNode = pSettings->pNode;
-    for (;;) {
-        if ((pNode->flags & 1) != 0 || pNode->pParent == nullptr || pNode->pLink == nullptr || pNode->pLink->id != pNode->linkId ||
-            pNode->pLink->pTarget == nullptr) {
-            return pNode->value;
-        }
-        const void* pNext = agl::utl::ParameterObjHeader::Of(pNode->pLink->pTarget)
-                                .Cast(engine::MakeTypeObject(engine::pSettingsType, engine::pSettingsTypeVtable));
-        if (pNext == nullptr) return pNode->value;
-        pNode = static_cast<const SettingsNode*>(pNext);
-    }
-}
-
 void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     constexpr usize kTexture7 = 0x1e68 - 0x1850;
     agl::DrawHolder& holder = *event.pHolder;
@@ -305,7 +291,7 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     if (NN_UTIL_HAS_ANY(pScreenSpaceShadow->flags, ScreenSpaceShadowFlag::Enabled)) {
         input.pTexture5 = &pScreenSpaceShadow->sampler;
         input.valueA = pScreenSpaceShadow->nearDistance;
-        input.valueB = GetShadowValue();
+        input.valueB = pSettings->pParam->SSShadowFadeDist();
     }
     if (pSsao != nullptr && pSsao->isOn == 1) input.pTexture6 = &pSsao->GetView(viewSlot).sampler;
     if (NN_UTIL_HAS_ANY(entry.flags8, DepthSizeFlag::EdgeAdjust)) input.pTexture7 = AsSampler(depth.quarterLinearDepth + kTexture7);

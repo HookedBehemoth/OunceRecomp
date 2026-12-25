@@ -585,10 +585,10 @@ void ForEachWaterFog(const ParamObjGroup<WaterFogParam>& groups, F&& fn) {
 /// ambient light attenuation strengths
 void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs) {
     ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
-        const s32 type = fog.Inherited<&WaterFogParam::type>();
-        const nn::util::Float4& color = fog.Inherited<&WaterFogParam::color>();
+        const s32 type = fog.WaterFogType();
+        const nn::util::Float4& color = fog.Color();
         const f32 colorScale = ColorScale(color.w);
-        const nn::util::Float4& mulColor = fog.Inherited<&WaterFogParam::mulColor>();
+        const nn::util::Float4& mulColor = fog.MulColor();
         const f32 mulColorScale = ColorScale(mulColor.w);
         // (the type from the file is not range checked)
         nn::util::Float4& slot = pItem->lightSlots[2 * type];
@@ -599,8 +599,8 @@ void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs)
         nn::util::Float4& slot2 = pItem->lightSlots[2 * type + 1];
         slot2.z = 0.0f;
         slot2.w = 0.0f;
-        slot2.x = fog.Inherited<&WaterFogParam::mainLightAttenuationStrength>();
-        slot2.y = fog.Inherited<&WaterFogParam::ambientLightAttenuationStrength>();
+        slot2.x = fog.MainLightAttenuationStrength();
+        slot2.y = fog.AmbientLightAttenuationStrength();
     });
 }
 
@@ -608,21 +608,21 @@ void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs)
 /// its scalars
 void SetFogRecords(EnvFogRecord records[5], const ParamObjGroup<WaterFogParam>& waterFogs) {
     ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
-        const u32 type = static_cast<u32>(fog.Inherited<&WaterFogParam::type>());
+        const u32 type = static_cast<u32>(fog.WaterFogType());
         EnvFogRecord& record = records[type < 5 ? type : 0];
-        record.mulColor = fog.Inherited<&WaterFogParam::mulColor>();
+        record.mulColor = fog.MulColor();
         record.mulColorDensity = 7.0f - record.mulColor.w * 8.0f;
-        record.color = fog.Inherited<&WaterFogParam::color>();
+        record.color = fog.Color();
         record.colorDensity = 7.0f - record.color.w * 8.0f;
-        record.mieAnisotropy = fog.Inherited<&WaterFogParam::mieAnisotropy>();
-        record.emissionColor = fog.Inherited<&WaterFogParam::emissionColor>();
+        record.mieAnisotropy = fog.MieAnisotropy();
+        record.emissionColor = fog.EmissionColor();
         record.emissionDensity = 7.0f - record.emissionColor.w * 8.0f;
-        record.nearDensity = fog.Inherited<&WaterFogParam::nearDensity>();
-        record.nearFadeStart = fog.Inherited<&WaterFogParam::nearFadeStart>();
-        record.nearFadeEnd = fog.Inherited<&WaterFogParam::nearFadeEnd>();
-        record.farDensity = fog.Inherited<&WaterFogParam::farDensity>();
-        record.farFadeStart = fog.Inherited<&WaterFogParam::farFadeStart>();
-        record.farFadeEnd = fog.Inherited<&WaterFogParam::farFadeEnd>();
+        record.nearDensity = fog.NearDensity();
+        record.nearFadeStart = fog.NearFadeStart();
+        record.nearFadeEnd = fog.NearFadeEnd();
+        record.farDensity = fog.FarDensity();
+        record.farFadeStart = fog.FarFadeStart();
+        record.farFadeEnd = fog.FarFadeEnd();
     });
 }
 
@@ -862,7 +862,7 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     pItem->unk3d0 = pScene->unkD94;
     const f32 dampWidth = pScene->overridesCharaLightDampWidth == 1
                               ? pScene->charaLightDampWidth
-                              : param.Inherited<&ModelSceneEnvParam::mainCharaLightDampWidth>();
+                              : param.MainCharaLightDampWidth();
     pItem->mainCharaLightDampWidth = dampWidth;
     pItem->mainCharaLightDampInverse4 = 1.0f / nn::util::math::pow(dampWidth, 4.0f);
     pItem->localShadowAoRatioToSubChara = pScene->localShadowAoRatioToSubChara;
@@ -884,7 +884,7 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     pItem->rainExposureRate = pScene->rainExposureRate;
     pItem->humidityWetRatio = pScene->humidityWetRatio;
     pItem->wetOffset = 0.0f;
-    pItem->rainFallIntensity = param.Inherited<&ModelSceneEnvParam::rainFallIntensity>() * rainScale;
+    pItem->rainFallIntensity = param.RainFallIntensity() * rainScale;
 }
 
 /// The stage section: the light slots of the stage's water fogs, its EnableWaterFogOffset (returned), the height map
@@ -929,10 +929,10 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
 
 /// The water fog words move toward the env parameter's water fog by the blend weight; the last two toward 0
 void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
-    const WaterFogParam& fog = *GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::pWaterFog>();
-    const nn::util::Float4& color = fog.Inherited<&WaterFogParam::color>();
+    const WaterFogParam& fog = *GetEnvParam(pScene).FishingWatermTurbidityParam();
+    const nn::util::Float4& color = fog.Color();
     const f32 colorScale = ColorScale(color.w);
-    const nn::util::Float4& mulColor = fog.Inherited<&WaterFogParam::mulColor>();
+    const nn::util::Float4& mulColor = fog.MulColor();
     const f32 mulColorScale = ColorScale(mulColor.w);
     const f32 weight = pScene->blendWeight;
     nn::util::Float4& waterFogColor = pItem->waterFogColor;
@@ -942,8 +942,8 @@ void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
     waterFogColor.y = Lerp(waterFogColor.y, (1.0f - mulColor.y) * mulColorScale + color.y * colorScale, weight);
     waterFogColor.z = Lerp(waterFogColor.z, (1.0f - mulColor.z) * mulColorScale + color.z * colorScale, weight);
     waterFogColor.w = waterFogColor.w - waterFogColor.w * weight;
-    const f32 mainLight = fog.Inherited<&WaterFogParam::mainLightAttenuationStrength>();
-    const f32 ambientLight = fog.Inherited<&WaterFogParam::ambientLightAttenuationStrength>();
+    const f32 mainLight = fog.MainLightAttenuationStrength();
+    const f32 ambientLight = fog.AmbientLightAttenuationStrength();
     pItem->unk178 = pItem->unk178 - pItem->unk178 * pScene->blendWeight;
     pItem->unk17c = pItem->unk17c - pItem->unk17c * pScene->blendWeight;
     pItem->waterFogMainLightAttenuation = Lerp(pItem->waterFogMainLightAttenuation, mainLight, pScene->blendWeight);
@@ -954,17 +954,17 @@ void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
 /// Record 4 moves toward the env parameter's water fog: the colours by the weight clamped to [0, 1], the densities
 /// in the 10^x domain, the scalars by the weight
 void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
-    const WaterFogParam& fog = *GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::pWaterFog>();
-    const nn::util::Float4& mulColor = fog.Inherited<&WaterFogParam::mulColor>();
-    const nn::util::Float4& color = fog.Inherited<&WaterFogParam::color>();
-    const f32 mieAnisotropy = fog.Inherited<&WaterFogParam::mieAnisotropy>();
-    const nn::util::Float4& emissionColor = fog.Inherited<&WaterFogParam::emissionColor>();
-    const f32 nearDensity = fog.Inherited<&WaterFogParam::nearDensity>();
-    const f32 nearFadeStart = fog.Inherited<&WaterFogParam::nearFadeStart>();
-    const f32 nearFadeEnd = fog.Inherited<&WaterFogParam::nearFadeEnd>();
-    const f32 farDensity = fog.Inherited<&WaterFogParam::farDensity>();
-    const f32 farFadeStart = fog.Inherited<&WaterFogParam::farFadeStart>();
-    const f32 farFadeEnd = fog.Inherited<&WaterFogParam::farFadeEnd>();
+    const WaterFogParam& fog = *GetEnvParam(pScene).FishingWatermTurbidityParam();
+    const nn::util::Float4& mulColor = fog.MulColor();
+    const nn::util::Float4& color = fog.Color();
+    const f32 mieAnisotropy = fog.MieAnisotropy();
+    const nn::util::Float4& emissionColor = fog.EmissionColor();
+    const f32 nearDensity = fog.NearDensity();
+    const f32 nearFadeStart = fog.NearFadeStart();
+    const f32 nearFadeEnd = fog.NearFadeEnd();
+    const f32 farDensity = fog.FarDensity();
+    const f32 farFadeStart = fog.FarFadeStart();
+    const f32 farFadeEnd = fog.FarFadeEnd();
     const f32 weight = pScene->blendWeight;
     record.mulColor = BlendColor(record.mulColor, mulColor, Clamp01(weight));
     record.mulColorDensity = BlendDensity(record.mulColorDensity, mulColor.w, weight);
@@ -1011,16 +1011,16 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 waterFogOffsetO
     pItem->ambientSwitches.w = 0.0f;
     pItem->ambientSwitches.z = pScene->unk14f8;
 
-    nn::util::Float3 causticsDir = param.Inherited<&ModelSceneEnvParam::causticsDir>();
+    nn::util::Float3 causticsDir = param.CausticsDir();
     f32 frameCycle;
-    const f32& paramFrameCycle = param.Inherited<&ModelSceneEnvParam::causticsFrameCycle>();
+    const f32& paramFrameCycle = param.CausticsFrameCycle();
     if (pScene->causticsOverride == 1) {
         causticsDir = pScene->causticsDirOverride;
         frameCycle = static_cast<f32>(pScene->causticsFrameCycleOverride);
     } else {
         frameCycle = paramFrameCycle;
     }
-    const nn::util::Float4& causticsColor = param.Inherited<&ModelSceneEnvParam::causticsColor>();
+    const nn::util::Float4& causticsColor = param.CausticsColor();
     pItem->causticsColor.x = causticsColor.x * pScene->causticsIntensity;
     pItem->causticsColor.y = causticsColor.y * pScene->causticsIntensity;
     pItem->causticsColor.z = causticsColor.z * pScene->causticsIntensity;
@@ -1034,13 +1034,13 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 waterFogOffsetO
     pItem->causticsDir.x = phase * causticsDir.x;
     pItem->causticsDir.y = phase * causticsDir.y;
     pItem->causticsDir.z = phase * causticsDir.z;
-    pItem->causticsDir.w = param.Inherited<&ModelSceneEnvParam::causticsUvScale>();
-    const f32 reflectionPhase = pScene->causticsClock / param.Inherited<&ModelSceneEnvParam::causticsReflectionFrameCycle>();
-    const nn::util::Float3& reflectionDir = param.Inherited<&ModelSceneEnvParam::causticsReflectionDir>();
+    pItem->causticsDir.w = param.CausticsUVScale();
+    const f32 reflectionPhase = pScene->causticsClock / param.CausticsReflectionFrameCycle();
+    const nn::util::Float3& reflectionDir = param.CausticsReflectionDir();
     pItem->causticsReflectionDir.x = reflectionDir.x * reflectionPhase;
     pItem->causticsReflectionDir.y = reflectionDir.y * reflectionPhase;
     pItem->causticsReflectionDir.z = reflectionDir.z * reflectionPhase;
-    pItem->causticsReflectionDir.w = param.Inherited<&ModelSceneEnvParam::causticsReflectionUvScale>();
+    pItem->causticsReflectionDir.w = param.CausticsReflectionUVScale();
 }
 
 /// The wind, the time and the player: the wind clock advances by speed / 120 per frame step, wrapped at 10000
@@ -1070,24 +1070,24 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->staticDepthShadowClampMin = pScene->staticDepthShadowClampMin;
     pItem->staticDepthShadowClampMax = pScene->staticDepthShadowClampMax;
     if (const EnvCf8* pCf8 = pModelScene->pCf8) {
-        const f32 fadeStart = pCf8->ssaoDistance - param.Inherited<&ModelSceneEnvParam::ssaoDistDampWidth>();
+        const f32 fadeStart = pCf8->ssaoDistance - param.SsaoDistDampWidth();
         pItem->ssaoFadeStart = fadeStart < 0.0f ? 0.0f : fadeStart;
         pItem->ssaoFadeEnd = pCf8->ssaoDistance < 0.01f ? 0.01f : pCf8->ssaoDistance;
     }
     pItem->unk218 = !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::Item218) ? 0.0f : 1.0f;
     pItem->unk21c = !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::Item21c) ? 0.0f : 1.0f;
     pItem->shadowOffsetViewz = pScene->shadowOffsetViewzFactor
-        * param.Inherited<&ModelSceneEnvParam::shadowOffsetViewzScale>();
-    pItem->shadowOffsetSkinScale = param.Inherited<&ModelSceneEnvParam::shadowOffsetSkinScale>();
-    pItem->localShadowOffset.x = param.Inherited<&ModelSceneEnvParam::localShadowOffsetLightV>();
-    pItem->localShadowOffset.y = param.Inherited<&ModelSceneEnvParam::localShadowOffsetLight>();
-    pItem->localShadowOffset.z = param.Inherited<&ModelSceneEnvParam::localShadowOffsetPowNL>();
-    pItem->localShadowOffset.w = param.Inherited<&ModelSceneEnvParam::localShadowOffsetDepthNrmWeight>();
+        * param.ShadowOffsetViewZScale();
+    pItem->shadowOffsetSkinScale = param.ShadowOffsetSkinScale();
+    pItem->localShadowOffset.x = param.LocalShadowOffsetLightV();
+    pItem->localShadowOffset.y = param.LocalShadowOffsetLight();
+    pItem->localShadowOffset.z = param.LocalShadowOffsetPowNL();
+    pItem->localShadowOffset.w = param.LocalShadowOffsetDepthNrmWeight();
     const f32* pMargins = ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pMargins;
     pItem->cascadeMargins = {pMargins[0], pMargins[1], pMargins[2]};
 
-    const f32 endDist = param.Inherited<&ModelSceneEnvParam::staticShadowEndDist>();
-    const f32& startDist = param.Inherited<&ModelSceneEnvParam::bakeShadowStartDist>();
+    const f32 endDist = param.StaticDepthShadowEndDist();
+    const f32& startDist = param.BakeShadowStartDist();
     f32 start, end;
     if (pScene->staticDepthShadowOn == 1 && !NN_UTIL_HAS_ANY(pScene->envFlags, EnvFlag::NoStaticShadow)) {
         start = nn::util::math::fmax(startDist, 0.0f);
@@ -1131,7 +1131,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->cameraPosition = {world.m[0][3], world.m[1][3], world.m[2][3], 1.0f};
 
     RmShadowQuality* pSun = pScene->pQuality;
-    const f32 fadeOutDist = param.Inherited<&ModelSceneEnvParam::dynamicDepthShadowFadeOutDist>();
+    const f32 fadeOutDist = param.DynamicDepthShadowFadeOutDist();
     const f32 fadeRange =
         nn::util::math::fmax(fadeOutDist + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart), 1.0f);
     pItem->depthShadowFadeScale = 1.0f / fadeRange;
@@ -1158,10 +1158,10 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->skyFogCopy[15] = pItem->adhocFogSkyFade;
     pItem->skyFogCopy[16] = pItem->adhocFogColor.x;
     pItem->skyFogCopy[17] = pItem->adhocFogColor.y;
-    pItem->shadowOffset.x = param.Inherited<&ModelSceneEnvParam::shadowOffsetLightV>();
-    pItem->shadowOffset.y = param.Inherited<&ModelSceneEnvParam::shadowOffsetLight>();
-    pItem->shadowOffset.z = param.Inherited<&ModelSceneEnvParam::shadowOffsetPowNL>();
-    pItem->shadowOffset.w = param.Inherited<&ModelSceneEnvParam::shadowOffsetDepthNrmWeight>();
+    pItem->shadowOffset.x = param.ShadowOffsetLightV();
+    pItem->shadowOffset.y = param.ShadowOffsetLight();
+    pItem->shadowOffset.z = param.ShadowOffsetPowNL();
+    pItem->shadowOffset.w = param.ShadowOffsetDepthNrmWeight();
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
     if (pFog->clearsAdhocFog == 1) pItem->adhocFogDensityCopy = 0.0f;
     if (pFog->clearsScatterFog == 1) pItem->skyFogCopy[10] = 0.0f;
@@ -1262,13 +1262,13 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     const f32 playerUnk2ac = pPlayer->unk2ac;
     SetScalarInputs(pScene, pItem);
 
-    SetLightSlots(pItem, GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::waterFogs>());
+    SetLightSlots(pItem, GetEnvParam(pScene).WaterFogParam());
     const f32 waterFogOffsetOn = UpdateStage(pScene, pItem);
 
     BlendWaterFog(pScene, pItem);
     EnvFogRecord records[5];
     for (EnvFogRecord& record : records) record.SetDefaults();
-    SetFogRecords(records, GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::waterFogs>());
+    SetFogRecords(records, GetEnvParam(pScene).WaterFogParam());
     if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
         if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->Inherited<&GameBancParam::waterFogs>());
         ReleaseStageResource(pResource, s_pReleaseQueue);

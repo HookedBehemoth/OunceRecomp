@@ -12,6 +12,7 @@
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
 //! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
 //! - the ports map (ports.rs): the labels cited, the addresses cited (the map itself, work/oot/ports.tsv, is the build's);
+//! - the settings classes' layout table, libs/settings/layout.tsv, against the image (`re settings check`);
 //! - the vtables (vtables.rs): games/oot/vtables.txt, vtable_facts.tsv and the classes' sizes against the image;
 //! - the unchecked slots (slots.rs): each GUEST_VIRTUAL of a GUEST_CLASS() cites a game call's ldr of its slot,
 //!   tools/boundary/unchecked-slots.tsv.
@@ -391,6 +392,18 @@ fn image_names(repo: &Path) -> Vec<String> {
     errors
 }
 
+/// The settings classes' layout table against the game's image, where tools/re has it (CI has none: there the table's
+/// readers hold, crate::settings)
+fn settings_layout(repo: &Path) -> Option<String> {
+    ports::export_dir(repo)?;
+    let run = std::process::Command::new(repo.join("tools/re/re")).args(["--game", "oot", "settings", "check"]).current_dir(repo).output();
+    match run {
+        Ok(out) if out.status.success() => None,
+        Ok(out) => Some(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        Err(e) => Some(format!("tools/re/re settings check: {e}")),
+    }
+}
+
 /// Every check's errors, in the order they are printed.
 pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<String> {
     let mut errors = lint_sources(&repo.join("libs"));
@@ -408,6 +421,7 @@ pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<Str
     errors.extend(ports::check(repo, inventory, None));
     errors.extend(vtables::check(repo, None));
     errors.extend(slots::check(repo, inventory));
+    errors.extend(settings_layout(repo));
     errors
 }
 
