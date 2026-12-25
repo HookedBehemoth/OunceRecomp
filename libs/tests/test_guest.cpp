@@ -882,6 +882,35 @@ void TestSupervisorCalls() {
     NN_TEST_CHECK(words[0] == 0 && words[1] == 16 && words[4] == 0x4F434653);
 }
 
+/// More threads one after another than the system region has blocks for: the addresses are fresh ones while there are any,
+/// then those of ended threads, which are clean
+void TestMoreThreadsThanTheRegionHolds() {
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    const uint64_t stack = memory.AllocateSystem(kStackSize, 0x1000);
+    constexpr uint64_t kFresh = 100, kThreads = 1000, kBlocks = 0x2000, kKept = 1 << 20;
+    memory.AllocateSystem((memory.GetSystemLeft() & ~uint64_t{0xfff}) - kKept - kFresh * kBlocks, 0x1000);
+    static int s_Clean, s_Ran;
+    const Code entry = [](Context*) {
+        ++s_Ran;
+        uint8_t* pRegion = Thread::Current()->GetLocalRegion();
+        uint8_t* pTls = pRegion - 0x1000;   // (allocated just before it)
+        s_Clean += pRegion[0] == 0 && pRegion[0x100] == 0 && pTls[0] == 0 && pTls[0xfff] == 0;
+        pRegion[0] = pRegion[0x100] = pTls[0] = pTls[0xfff] = 1;
+    };
+    uint64_t last = 0, fresh = 0;
+    for (uint64_t i = 0; i < kThreads; ++i) {
+        Thread* pThread = Thread::Create({pType, reinterpret_cast<uint64_t>(entry), 0, stack, kStackSize, 44, 1});
+        const uint64_t region = ToWord(pThread->GetLocalRegion());
+        fresh += region > last;
+        last = std::max(last, region);
+        pThread->Run();
+        pThread->Join();
+        Thread::Destroy(pThread);
+    }
+    NN_TEST_CHECK(s_Ran == kThreads && s_Clean == kThreads && fresh >= kFresh && fresh <= kFresh + 2 && memory.GetSystemLeft() >= kKept - kBlocks);
+}
+
 }  // namespace
 
 int main() {
@@ -912,5 +941,6 @@ int main() {
     TestArbitration();
     TestAddressArbiter();
     TestSupervisorCalls();
+    TestMoreThreadsThanTheRegionHolds();   // (last: the region is used up)
     return nn::test::g_Failures != 0;
 }

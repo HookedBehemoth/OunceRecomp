@@ -61,6 +61,7 @@ public:
 
     /// Zeroed and never freed; ends the process when the system's part is full
     uint64_t AllocateSystem(uint64_t size, uint64_t alignment);
+    uint64_t GetSystemLeft();
     /// A mapping of its own, zeroed; ends the process when there is none
     uint64_t AllocateRegion(uint64_t size, uint64_t alignment);
     void FreeRegion(uint64_t base);

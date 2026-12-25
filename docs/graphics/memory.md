@@ -58,7 +58,8 @@ dynamic-resolution path; who calls `f_800ac5d0`; what the `nvnBufferFlushMappedR
 
 - **Read it:** every 600 presents the log has `direct: vram (MB)`, `direct: main memory (MB)` and `direct: memory counts`
   (`libs/src/vk/vk_vma.cpp` `mem_owner_stats`). The main memory line also has the game's threads, made so far and alive, and what is
-  used of the system region: 96 MB, from which each thread takes its thread-local blocks and gives none back.
+  used of the system region: 96 MB, from which each thread takes its thread-local
+  blocks. Those of ended threads are used again once less than 1 MB is fresh.
 - **What the game is told** (`mem.real_used`, `libs/src/guest/guest_Memory.cpp`): used = program + 16 MB + heap + mapped pages. `sys_nninit_startup`
   0x8262bb10 sizes the heap as total − used − 2,802 MB. agl's address heap (`f_809e2130`, `f_8080f010`, `f_8080f090`) answers total − used as its free
   size. Its growth (`f_8080d440`) maps pages and never checks. Nothing in the game evicts on these figures (C).

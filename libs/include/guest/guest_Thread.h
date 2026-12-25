@@ -123,7 +123,7 @@ private:
     nn::os::ThreadType* m_pType = nullptr;
     uint64_t m_Entry = 0, m_Argument = 0;
     uint64_t m_StackBase = 0, m_StackSize = 0;
-    uint64_t m_LocalRegion = 0;
+    uint64_t m_TlsBlock = 0, m_LocalRegion = 0;
     uint64_t m_Id = 0;
     ThreadHandle m_Handle = ThreadHandle::None;
     int m_Priority = 0;

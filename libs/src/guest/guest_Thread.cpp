@@ -94,6 +94,48 @@ private:
 };
 constinit ThreadList s_Threads;
 
+/// The TLS blocks and local regions of the threads. Those of ended threads are given out again only once the system region's
+/// fresh part is nearly used up: until then an address does not depend on which threads have ended
+class ThreadBlocks {
+public:
+    struct Blocks {
+        uint64_t tlsBlock, localRegion;
+    };
+
+    Blocks Take() {
+        Memory& memory = GetMemory();
+        Blocks blocks{};
+        {
+            const host::ScopedLock lock(m_Mutex);
+            if (m_FirstFree != 0 && memory.GetSystemLeft() < kKeptForOthers) {
+                blocks = {m_FirstFree, At<FreeBlock>(m_FirstFree).localRegion};
+                m_FirstFree = At<FreeBlock>(m_FirstFree).next;
+            }
+        }
+        if (blocks.tlsBlock == 0) return {memory.AllocateSystem(kTlsBlockSize, kTlsBlockSize), memory.AllocateSystem(sizeof(LocalRegion), sizeof(LocalRegion))};
+        std::memset(reinterpret_cast<void*>(blocks.tlsBlock), 0, kTlsBlockSize);
+        std::memset(reinterpret_cast<void*>(blocks.localRegion), 0, sizeof(LocalRegion));
+        return blocks;
+    }
+    void GiveBack(const Blocks& blocks) {
+        const host::ScopedLock lock(m_Mutex);
+        At<FreeBlock>(blocks.tlsBlock) = {m_FirstFree, blocks.localRegion};
+        m_FirstFree = blocks.tlsBlock;
+    }
+
+private:
+    static constexpr uint64_t kKeptForOthers = 1 << 20;   ///< (what else is allocated there is small, and stays)
+
+    /// What a free TLS block holds
+    struct FreeBlock {
+        uint64_t next, localRegion;
+    };
+
+    host::Mutex m_Mutex;
+    uint64_t m_FirstFree = 0;   ///< a TLS block's address
+};
+constinit ThreadBlocks s_Blocks;
+
 constinit thread_local Thread* t_pCurrent = nullptr;
 constinit std::atomic<uint32_t> s_NextHandle{0x10001};
 constexpr uint64_t kFirstId = 0x51;
@@ -129,18 +171,18 @@ Thread* Thread::FindHostThread(uint32_t id) {
 }
 
 void Thread::SetUp() {
-    Memory& memory = GetMemory();
     m_pOwnContext = new Context{};
     m_pContext.store(m_pOwnContext, std::memory_order_relaxed);
     m_Id = s_NextId.fetch_add(1, std::memory_order_relaxed);
     m_Handle = static_cast<ThreadHandle>(s_NextHandle.fetch_add(1, std::memory_order_relaxed));
-    const uint64_t tlsBlock = memory.AllocateSystem(kTlsBlockSize, kTlsBlockSize);
-    m_LocalRegion = memory.AllocateSystem(sizeof(LocalRegion), sizeof(LocalRegion));
+    const ThreadBlocks::Blocks blocks = s_Blocks.Take();
+    m_TlsBlock = blocks.tlsBlock;
+    m_LocalRegion = blocks.localRegion;
     LocalRegion& region = At<LocalRegion>(m_LocalRegion);
     region.pType = m_pType;
     region.handle = static_cast<uint32_t>(m_Handle);
     HandleOf(m_pType) = static_cast<uint32_t>(m_Handle);
-    m_pOwnContext->tpidr_el0 = tlsBlock + kThreadPointerOffset;
+    m_pOwnContext->tpidr_el0 = m_TlsBlock + kThreadPointerOffset;
     m_pOwnContext->tpidrro_el0 = m_LocalRegion;
     m_pOwnContext->thread = this;
 }
@@ -249,6 +291,7 @@ void Thread::Join() {
 void Thread::Destroy(Thread* pThread) {
     s_Threads.Remove(pThread);
     GetMemory().ForgetThread(pThread->m_Id);
+    s_Blocks.GiveBack({pThread->m_TlsBlock, pThread->m_LocalRegion});
     delete pThread->m_pOwnContext;
     delete pThread;
 }

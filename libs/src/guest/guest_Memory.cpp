@@ -211,6 +211,11 @@ uint64_t Memory::AllocateSystem(uint64_t size, uint64_t alignment) {
     return m_SystemRange.base + offset;
 }
 
+uint64_t Memory::GetSystemLeft() {
+    const host::ScopedLock lock(m_Mutex);
+    return m_SystemRange.size - m_SystemUsed;
+}
+
 uint64_t Memory::AllocateRegion(uint64_t size, uint64_t alignment) {
     alignment = std::max(alignment, kPageSize);
     size = (size + kPageSize - 1) & ~(kPageSize - 1);
