@@ -15,6 +15,8 @@
 #include "nn/os/os_MessageQueue.h"
 #include "ounce/ounce_LoadHold.h"
 #include "ounce/ounce_Settings.h"
+#include "src/ounce/ounce_PresentNumber.h"
+#include "src/ounce/ounce_Scene.h"
 
 namespace {
 
@@ -42,6 +44,10 @@ int renderer_wait_jobs(int64_t) { return 1; }
 }
 namespace ounce {
 void DeviationRan(const char*) {}
+bool Scene::IsWatched() { return false; }
+void Scene::OnPresent(int64_t) {}
+Scene& GetScene() { std::abort(); }
+int64_t GetPresentNumber() { return 0; }
 }  // namespace ounce
 
 namespace {

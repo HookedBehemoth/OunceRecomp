@@ -228,8 +228,7 @@ Each is the median of the run's last four values, as fps is. The times follow th
 the golden run's and no verdict depends on them. To hold a build's cost against another's, run both side by side, so
 that a load meets both: `ounce test oot --name options_menu --repeat 5 --against <commit> --set pacing=on` prints each
 side's medians. `max_glyph_up` bounds the glyph uploads a frame, a count, the same on a busy PC (`GLYPHS`). `cells_bad` is
-how many of a shot's 144 cells off are a failure (8 without it): 1 in `hyrule_field_still`, whose world stands still, 30
-in the tests of the same field with its mist drifting. OoT's `options_menu` test opens the Options screen, moves the
+how many of a shot's 144 cells off are a failure (8 without it): 1 in `hyrule_field_still`, whose world stands still. OoT's `options_menu` test opens the Options screen, moves the
 focus so the help line changes, and stands idle; it bounds its glyph uploads. It is not a default test: run it with
 `--name options_menu`.
 

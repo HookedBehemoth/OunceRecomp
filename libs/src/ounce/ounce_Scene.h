@@ -13,7 +13,7 @@ enum class ScenePart {
     Play,        ///< the player is in play: updated in the last presents, with no map loading and no event playing
     Textures,    ///< the game streams no textures (docs/direct/texture-streaming.md)
     Shaders,     ///< no shader job is queued or runs, and no draw was skipped for a shader that is not ready
-    Streaming,   ///< the game read no file since the last present
+    Streaming,   ///< the game read no file since the last present, but for its sound
     Resources,   ///< the resource system's threads were given no work
 };
 inline constexpr int kScenePartCount = 5;
@@ -39,7 +39,8 @@ public:
     void OnFileRead();
     void OnMessage();
 
-    /// The Presentation Thread, at each present
+    /// The Presentation Thread, at each present; in a run whose loads are held the main thread, at each frame's end once the
+    /// loaders are idle (HoldForLoads)
     void OnPresent(int64_t present);
     const SceneState& GetState() const { return m_State; }
     int64_t GetFileReads() const { return m_FileReads.load(std::memory_order_relaxed); }
@@ -63,15 +64,15 @@ private:
     int64_t TakeResourceMessages();
     void CountPaced(int64_t present);
 
-    std::atomic<int64_t> m_FileReads{0}, m_NextProgressNs{0};
+    std::atomic<int64_t> m_FileReads{0}, m_SoundReads{0}, m_NextProgressNs{0};
     host::Mutex m_GroupsMutex;
     MessageGroup m_Groups[kGroupsMost]{};
     std::atomic<int> m_GroupCount{0};
     std::atomic<bool> m_IsSettled{false};
 
-    // The Presentation Thread's
+    // OnPresent's thread's
     SceneState m_State;
-    int64_t m_WaitingDraws = 0, m_LastFileReads = 0;
+    int64_t m_WaitingDraws = 0, m_LastSceneReads = 0;
     int64_t m_Unpaced = 0, m_Held[kScenePartCount]{};
 };
 Scene& GetScene();

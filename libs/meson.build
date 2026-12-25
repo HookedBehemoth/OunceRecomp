@@ -742,7 +742,7 @@ load_hold_test = executable('libs_test_load_hold', ['tests/test_load_hold.cpp', 
   link_args: cxx_link_args + ['-Wl,--gc-sections'],
   dependencies: host_dep,
   link_with: [nn_lib, guest_lib, host_lib],
-  include_directories: [ounce_inc, include_directories('tests')],
+  include_directories: [ounce_inc, include_directories('tests', '.')],
   implicit_include_directories: false,
   build_by_default: false)
 foreach mode : [[], ['one-core']]

@@ -51,6 +51,13 @@ void Scene::LogProgress() {
 void Scene::OnFileRead() {
     if (!IsWatched()) return;
     m_FileReads.fetch_add(1, std::memory_order_relaxed);
+    // (the sound's threads stream the music all the time, by the PC's clock, and nothing that the scene shows waits for it)
+    static constinit thread_local int t_IsSound = -1;
+    if (t_IsSound < 0) {
+        const guest::Thread* pSelf = guest::Thread::Current();
+        t_IsSound = pSelf != nullptr && std::strncmp(pSelf->GetName(), "Audio", 5) == 0;
+    }
+    if (t_IsSound != 0) m_SoundReads.fetch_add(1, std::memory_order_relaxed);
     LogProgress();
 }
 
@@ -127,9 +134,9 @@ void Scene::OnPresent(int64_t present) {
     LogProgress();
     int64_t draws, waiting, jobs;
     renderer_stats(&draws, &waiting, &jobs);
-    const int64_t reads = GetFileReads();
-    m_State = {.settled = 0, .shaderJobs = jobs, .waitingDraws = waiting - m_WaitingDraws, .fileReads = reads - m_LastFileReads, .resourceMessages = TakeResourceMessages()};
-    m_WaitingDraws = waiting, m_LastFileReads = reads;
+    const int64_t reads = GetFileReads() - m_SoundReads.load(std::memory_order_relaxed);
+    m_State = {.settled = 0, .shaderJobs = jobs, .waitingDraws = waiting - m_WaitingDraws, .fileReads = reads - m_LastSceneReads, .resourceMessages = TakeResourceMessages()};
+    m_WaitingDraws = waiting, m_LastSceneReads = reads;
     const auto note = [&](ScenePart part, bool isSettled) { m_State.settled |= isSettled ? SceneState::ToBit(part) : 0; };
     note(ScenePart::Play, !Bench::NeedsPlay() || GetPlayer().IsInPlay(present));
     note(ScenePart::Textures, game_textures_settled() != 0);

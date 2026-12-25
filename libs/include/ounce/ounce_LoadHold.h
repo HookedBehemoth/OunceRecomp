@@ -16,6 +16,8 @@ u64 ReceiveThreadMessage(nn::os::LightMessageQueueType& queue);
 /// for its work, a sleep between, sleeps until the others have come to rest and looks again, until its looks give them
 /// nothing more to do. A loader that works on for a minute ends the run with an error that names it
 void HoldForLoads();
+/// Whether this is a run whose loads are held
+bool AreLoadsHeld();
 
 /// The main thread waits for the present, the GPU or the display, as long as it lives: that wait ends without a load, so
 /// it does not count as logic that waits for one

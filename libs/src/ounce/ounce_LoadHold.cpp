@@ -15,6 +15,8 @@
 #include "host/host_Thread.h"
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_Settings.h"
+#include "ounce_PresentNumber.h"
+#include "ounce_Scene.h"
 #include "vk_api.h"
 
 // How it knows that the loaders are idle: each thread it follows makes its waits here (host::WaitListener) and counts itself
@@ -409,7 +411,11 @@ void HoldForLoads() {
     // (the programs' making, which the frames since the load asked for, on the renderer's own threads: whether a scene has
     // settled (wait_until settled) counts it, and so came at a present that followed the PC)
     if (!renderer_wait_jobs(kShaderJobsStuckNs)) hos_fatal(nullptr, "load hold: shader jobs still at work after ten minutes");
+    // (whether the scene has settled, looked at here: the loaders' work that this frame asked for is counted whole)
+    if (Scene::IsWatched()) GetScene().OnPresent(GetPresentNumber());
 }
+
+bool AreLoadsHeld() { return IsOn(); }
 
 void WaitForRound() {
     if (!IsOn()) return;

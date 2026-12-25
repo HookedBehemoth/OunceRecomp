@@ -10,6 +10,7 @@
 #include "host/host_Log.h"
 #include "host/media/host_Window.h"
 #include "nn/vi/vi_Display.h"
+#include "ounce/ounce_LoadHold.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Bench.h"
 #include "ounce_FramePacer.h"
@@ -86,7 +87,7 @@ void OnPresented() {
     const int64_t periodNs = GetPeriodNs(), now = host::NowNs();
     game_frame_timing(now);   // (the game's patches: its step and its limiter)
     const int64_t shown = GetPresentNumber();
-    if (Scene::IsWatched()) GetScene().OnPresent(shown);
+    if (Scene::IsWatched() && !AreLoadsHeld()) GetScene().OnPresent(shown);   // (held: HoldForLoads tells)
     if (Bench::IsOn()) GetBench().OnPresent(shown, now);
     s_Pacer.Present(now, periodNs, s_IsHeld.load(std::memory_order_relaxed));
     const int64_t present = AddPresent();
