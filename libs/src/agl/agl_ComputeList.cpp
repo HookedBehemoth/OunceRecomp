@@ -28,11 +28,10 @@ void SetOverlap(const driver::DriverQueues& queues, DrawHolder& parent, u32 opti
     if (nn::util::HasAny(queues.submitFlags, SubmitFlag::OverlapOff)) mode = 0;
 
     const bool isSet = mode != queues.overlapMode || nn::util::HasAny(queues.flags, DriverFlag::AlwaysSetOverlap);
-    const bool wasSet = (parent.flags187 & DrawHolder::Flag187_OverlapSet) != 0;
+    const bool wasSet = NN_UTIL_HAS_ANY(parent.flags, HolderFlag::OverlapSet);
     if (!isSet && (!nn::util::HasAny(queues.flags, DriverFlag::RestoreOverlap) || !wasSet)) return;
     nn::gfx::CommandBuffer(parent.pCommands).SetComputeOverlapMode(mode);
-    parent.flags187 = static_cast<u8>((parent.flags187 & ~DrawHolder::Flag187_OverlapSet) |
-                                      (isSet ? DrawHolder::Flag187_OverlapSet : 0));
+    parent.flags = nn::util::WithFlags(parent.flags, HolderFlag::OverlapSet, isSet);
 }
 
 }  // namespace
@@ -55,7 +54,7 @@ void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 opt
             SetOverlap(queues, *pParent, options);
         }
     }
-    holder.flags187 |= DrawHolder::Flag187_Submit;
+    holder.flags |= HolderFlag::Submit;
 }
 
 namespace driver {
@@ -66,7 +65,7 @@ s32 DriverQueues::BeginList(DrawHolder& holder, u32 queue, s32 sortKey, bool isH
     __atomic_fetch_add(&queues[queue].listCount, 1, __ATOMIC_ACQ_REL);
     const auto* const* ppNames = engine::pComputeListNames;
     const s32 index =
-        pRecorder->Begin(holder, {.pName = ppNames[queue], .sortKey = sortKey, .kind = queue, .isCompute = true, .isHead = isHead});
+        pRecorder->Begin(holder, {.pName = ppNames[queue], .sortKey = sortKey, .isCompute = true, .queue = queue, .isHead = isHead});
     holder.pLastList->sortKey = sortKey != kOwnNumber ? sortKey : index;
     return index;
 }

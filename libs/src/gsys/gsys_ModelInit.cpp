@@ -139,11 +139,11 @@ void InitShapeItems(ModelUnit& unit, const ModelInitRecord& record, SetupAllocCo
             if (pItem->pModel != nullptr && pItem->pModel->pMaterialSet != nullptr) pItem->pModel->pMaterialSet->RebuildViewCaches();
             if (shape.meshCount != 0 && pItem->GetPartCount(0) >= 2) {
                 unit.placementFlags |= SetupUnitFlag::SubmeshPaths;
-                pItem->drawFlags |= ItemPathFlag::SubmeshesA;
-                if (viewLists) pItem->drawFlags |= ItemPathFlag::ViewList;
+                pItem->drawFlags |= nn::util::ToUnderlying(ItemPathFlag::SubmeshesA);
+                if (viewLists) pItem->drawFlags |= nn::util::ToUnderlying(ItemPathFlag::ViewList);
             }
             if (pItem->pSlotObject != nullptr) queries = true;
-            if (record.previousBlocks == 1) pItem->drawFlags |= ItemPathFlag::PreviousShapeBlock;
+            if (record.previousBlocks == 1) pItem->drawFlags |= nn::util::ToUnderlying(ItemPathFlag::PreviousShapeBlock);
         }
         if (queries) unit.cullFlags |= SetupQueryFlag::OcclusionQuery;
     }

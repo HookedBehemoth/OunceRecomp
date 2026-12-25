@@ -203,7 +203,7 @@ DrawHolder::DrawHolder() {
     ppTargets = targets;
     for (const void*& label : labels) label = engine::pEmptyString;
     rasterBits = Raster_Off;
-    flags187 = Flag187_OverlapSet;
+    flags = HolderFlag::OverlapSet;
     worker = static_cast<u8>(engine::WorkerIndex());
     Detach();
 }
@@ -211,14 +211,14 @@ DrawHolder::DrawHolder() {
 DrawHolder::~DrawHolder() {
     pVtable = GetVtable(engine::pHolderVtable);
     if (rasterMode != 0 || rasterBits != Raster_Off) {
-        if ((GetRenderManager().flags & RenderManager::Flag_ConservativeRaster) != 0) {
+        if (NN_UTIL_HAS_ANY(GetRenderManager().flags, ManagerFlag::ConservativeRaster)) {
             nn::gfx::CommandBuffer(pCommands).SetConservativeRasterEnable(false);
         }
         rasterMode = 0;
         rasterBits = Raster_Off;
     }
-    if ((flags187 & Flag187_Finish) != 0) FinishHolder(this);
-    if ((flags187 & Flag187_Submit) != 0) EndComputeList(*this);
+    if (NN_UTIL_HAS_ANY(flags, HolderFlag::Finish)) FinishHolder(this);
+    if (NN_UTIL_HAS_ANY(flags, HolderFlag::Submit)) EndComputeList(*this);
     stateKind = 0;
     pVtable = GetVtable(engine::pHolderBaseVtable);
 }
@@ -244,7 +244,7 @@ void RenderManager::BeginImmediate(DrawHolder& holder) {
     lyr::LayerList& list = GetImmediateList();
     holder.SetList(&list);
     list.BeginImmediate({.kind = nn::gfx::CommandListKind::Immediate});
-    holder.flags187 |= DrawHolder::Flag187_Finish;
+    holder.flags |= HolderFlag::Finish;
 }
 
 void BeginImmediateList(DrawHolder& holder) { GetRenderManager().BeginImmediate(holder); }
@@ -275,10 +275,10 @@ void DrawHolder::SetRecordingMode(u8 mode) {
 void DrawHolder::EndImmediate(u64*, u64*, bool) {
     lyr::CommandList& list = *pList;
     DrawHolder& listHolder = *list.pHolder;
-    const u8 saved = listHolder.savedFlags;
-    if ((saved & (SavedFlag_Label | SavedFlag_State)) != 0) {
-        listHolder.savedFlags = static_cast<u8>(saved & ~SavedFlag_State);
-        listHolder.stateFlags = static_cast<u8>((listHolder.stateFlags & ~StateFlag_Saved) | ((saved & SavedFlag_Label) << 1));
+    const HolderSavedFlag saved = listHolder.savedFlags;
+    if (NN_UTIL_HAS_ANY(saved, HolderSavedFlag::Label | HolderSavedFlag::State)) {
+        listHolder.savedFlags = saved & ~HolderSavedFlag::State;
+        listHolder.stateFlags = nn::util::WithFlags(listHolder.stateFlags, HolderStateFlag::Saved, NN_UTIL_HAS_ANY(saved, HolderSavedFlag::Label));
     }
 
     const nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
@@ -288,14 +288,14 @@ void DrawHolder::EndImmediate(u64*, u64*, bool) {
     RenderManager& rm = GetRenderManager();
     __atomic_fetch_sub(&rm.openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     list.flags = (list.flags & ~lyr::CommandListFlag::Recording) | lyr::CommandListFlag::Ended;
-    if ((flags187 & Flag187_Finish) != 0) {
-        flags187 &= ~Flag187_Finish;
+    if (NN_UTIL_HAS_ANY(flags, HolderFlag::Finish)) {
+        flags &= ~HolderFlag::Finish;
         nn::os::UnlockMutex(&rm.immediateMutex);
     }
 }
 
 void RenderManager::SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const {
-    if ((flags & Flag_ConservativeRaster) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, ManagerFlag::ConservativeRaster)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     if (mode == 0) {
         cmd.SetConservativeRasterEnable(false);

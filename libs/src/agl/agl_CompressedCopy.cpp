@@ -157,14 +157,14 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     SetViewport(buffer.viewport, holder, buffer.buffer);
 
     holder.labels[0] = engine::pEmptyString;
-    holder.savedFlags |= DrawHolder::SavedFlag_State;
-    holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    holder.savedFlags |= HolderSavedFlag::State;
+    holder.stateFlags |= HolderStateFlag::Saved;
     DrawSource(holder, programIndex, source, from.shape, fromLevel, fromLayer, format.encoding);
     cmd.EndRendering();
-    const u8 saved = holder.savedFlags;
-    holder.savedFlags = static_cast<u8>(saved & ~DrawHolder::SavedFlag_State);
-    holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
-    if ((saved & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    const HolderSavedFlag saved = holder.savedFlags;
+    holder.savedFlags = saved & ~HolderSavedFlag::State;
+    holder.stateFlags &= ~HolderStateFlag::Saved;
+    if (NN_UTIL_HAS_ANY(saved, HolderSavedFlag::Label)) holder.stateFlags |= HolderStateFlag::Saved;
     Barrier(from, holder, {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 

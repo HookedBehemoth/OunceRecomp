@@ -139,7 +139,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     // The filters of agl's capture, then their result into the second texture
     auto* pCapture = static_cast<AglCapture*>(pane.pCapture);
     if (pane.GetKind() != PaneKind::Capture || pCapture == nullptr) return;
-    const bool hasTarget = (holder.savedFlags & (agl::DrawHolder::SavedFlag_Label | agl::DrawHolder::SavedFlag_State)) != 0;
+    const bool hasTarget = NN_UTIL_HAS_ANY(holder.savedFlags, agl::HolderSavedFlag::Label | agl::HolderSavedFlag::State);
     if (hasTarget) agl::record::PopTarget(holder);
     constexpr u32 kFragments = agl::record::BarrierStages::Fragments;
     agl::record::Barrier(holder, kFragments);
@@ -162,7 +162,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     gsys::DrawFullTexture(holder, shown.Get(), {});
     agl::record::PopTarget(holder);
     agl::record::FreeTexture(pCapture->pResult);
-    if ((holder.savedFlags & (agl::DrawHolder::SavedFlag_Label | agl::DrawHolder::SavedFlag_State)) != 0) {
+    if (NN_UTIL_HAS_ANY(holder.savedFlags, agl::HolderSavedFlag::Label | agl::HolderSavedFlag::State)) {
         agl::record::PopTarget(holder);
     }
 }

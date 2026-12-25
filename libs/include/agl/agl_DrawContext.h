@@ -37,6 +37,14 @@ constexpr u32 kMaskSel80 = 1u << 18;
 constexpr u32 kMaskSels = kMaskSel40 | kMaskSel20 | kMaskSel80;
 }  // namespace ContextFlag
 
+/// DrawHolder::savedFlags: what is set on the holder and put back later
+enum class HolderSavedFlag : u8 {
+    None = 0,
+    Label = 1u << 0,   // a target is pushed: cleared when it is popped
+    State = 1u << 1,   // a list has a label (or a debug group is open): cleared when it ends
+};
+NN_UTIL_ENUM_FLAGS(HolderSavedFlag)
+
 struct DrawState;       // agl_Draw.h
 class RenderTarget;   // agl_RenderTarget.h: the job holder's target stack holds them
 
@@ -50,7 +58,7 @@ struct JobHolder {
     u8 reserved11C[4] = {};
     RenderTarget* const* ppTargets = nullptr;      // +0x120: the target stack
     u8 reserved128[0x40] = {};
-    u8 savedFlags = 0;                             // +0x168: bit 0 cleared when a target is popped; bit 1 restored
+    HolderSavedFlag savedFlags = HolderSavedFlag::None;   // +0x168
                                                    // into the command buffer's state flags
     u8 reserved169[0x182 - 0x169] = {};
     union {

@@ -107,7 +107,7 @@ void Apply(const DrawState& state, DrawHolder& holder) {
 void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     ResolveWhenDirty(program.createState.lock, program);
     if (!NN_UTIL_HAS_ANY(program.flags, ShaderProgram::Flag::Ready)) return;
-    const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
+    const u32 stages = holder.recordingMode == DrawHolder::RecordingMode_Compute ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.BindProgram(&program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
@@ -283,9 +283,9 @@ void PopTarget(DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
     if (holder.targetDepth > 0) holder.targetDepth--;
     holder.boundState = nullptr;
-    const u8 savedFlags = holder.savedFlags;
-    holder.savedFlags = static_cast<u8>(savedFlags & ~DrawHolder::SavedFlag_Label);
-    holder.stateFlags = static_cast<u8>((holder.stateFlags & ~DrawHolder::StateFlag_Saved) | (savedFlags & DrawHolder::SavedFlag_State));
+    const HolderSavedFlag savedFlags = holder.savedFlags;
+    holder.savedFlags = savedFlags & ~HolderSavedFlag::Label;
+    holder.stateFlags = nn::util::WithFlags(holder.stateFlags, HolderStateFlag::Saved, NN_UTIL_HAS_ANY(savedFlags, HolderSavedFlag::State));
     if (holder.targetDepth <= 0) return;
     // (the one under it is pushed again as it begins)
     holder.targetDepth--;
@@ -309,14 +309,14 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
         if (holder.targetDepth < holder.targetCapacity) holder.ppTargets[holder.targetDepth++] = pTarget;
     };
     void* pCurrent = holder.boundState;
-    if ((holder.savedFlags & (DrawHolder::SavedFlag_Label | DrawHolder::SavedFlag_State)) != 0 && pCurrent != nullptr) {
+    if (NN_UTIL_HAS_ANY(holder.savedFlags, HolderSavedFlag::Label | HolderSavedFlag::State) && pCurrent != nullptr) {
         PopTarget(holder);
         push(pCurrent);
     }
     if (holder.targetDepth < DrawHolder::MaxTargets) holder.labels[holder.targetDepth] = pName;
     holder.boundState = &target;
-    holder.savedFlags |= DrawHolder::SavedFlag_Label;
-    holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    holder.savedFlags |= HolderSavedFlag::Label;
+    holder.stateFlags |= HolderStateFlag::Saved;
     push(&target);
 }
 
@@ -374,12 +374,12 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
         if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) != 0) texture.flags |= RegisteredTexture::Flag_Used;
         return false;
     }
-    if ((manager.clearFlags & RenderManager::ClearFlag_AtUse) == 0) return false;
+    if (!NN_UTIL_HAS_ANY(manager.clearFlags, ManagerClearFlag::AtUse)) return false;
     if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) == 0) return false;
     if ((texture.flags & RegisteredTexture::Flag_Used) != 0) return false;
 
     const u32 useIndex = texture.pHandle->pObject->useIndex;
-    const bool isConditional = (manager.useFlags & RenderManager::UseFlag_Conditional) != 0;
+    const bool isConditional = NN_UTIL_HAS_ANY(manager.useFlags, ManagerUseFlag::Conditional);
     if (!isConditional) {
         texture.flags |= RegisteredTexture::Flag_Used;
     } else if (GetUseValue(manager, useIndex) == 0) {
@@ -389,7 +389,7 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
 
     NvnCommandBufferObject* pCmd = holder.pCommands;
     const u64 address = manager.useAddress + useIndex * sizeof(UseRecord);
-    const bool reportsFirst = (manager.useFlags & RenderManager::UseFlag_ReportFirst) != 0;
+    const bool reportsFirst = NN_UTIL_HAS_ANY(manager.useFlags, ManagerUseFlag::ReportFirst);
     nn::gfx::CommandBuffer cmd(pCmd);
     if (isConditional) {
         cmd.SetRenderEnableConditional(1, address);
@@ -398,7 +398,7 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
     clear(pCmd);
     if (isConditional) {
         if (!reportsFirst) ReportUse(pCmd, manager.useReport, address);
-        if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) cmd.SetRenderEnable(true);
+        if (NN_UTIL_HAS_ANY(manager.useFlags, ManagerUseFlag::EnableEach)) cmd.SetRenderEnable(true);
     }
     return true;
 }
@@ -449,8 +449,8 @@ void SetTargets(const RenderBuffer& buffer, DrawHolder& holder, u32 flags, u32 k
         });
     }
     if (!isCleared) return;
-    if ((manager.useFlags & RenderManager::UseFlag_Conditional) == 0) return;
-    if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) return;
+    if (!NN_UTIL_HAS_ANY(manager.useFlags, ManagerUseFlag::Conditional)) return;
+    if (NN_UTIL_HAS_ANY(manager.useFlags, ManagerUseFlag::EnableEach)) return;
     cmd.SetRenderEnable(true);
 }
 

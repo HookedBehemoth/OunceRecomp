@@ -25,6 +25,40 @@ using JobPassTextureHandle = RmViewTextureState;
 using JobEnvBlock = EnvUniformBlock;
 using JobPass = RmViewRecord;
 
+/// A material's and an item's polygon state (JobContext::groupBits)
+namespace GroupBits {
+constexpr u32 Cull = 3u << 0;           // 0: both faces, 1: back, 2: front, 3: none
+constexpr u32 PolygonOffset = 1u << 2;
+constexpr u32 FlipCull = 1u << 3;       // the other face of Cull's
+constexpr u32 PolygonModeShift = 4;     // two bits: 1: lines, 2: points, else filled
+}  // namespace GroupBits
+
+/// JobContext::flags: what the job's draws bind and draw from, and what is bound already
+enum class JobContextFlag : u32 {
+    None = 0,
+    BlendClass = 1u << 0,          // the state class has a blend state of the materials' own
+    DefaultDepthWrite = 1u << 1,   // the materials' depth state counts (the pass's word sets none)
+    EntryCaches = 1u << 3,         // an item's binds are called from its entry's cache
+    RecordedInputs = 1u << 4,      // a shape's vertex input is called from its slot's list
+    PrecompiledLists = 1u << 5,    // a LOD's draw is called from its list
+    PrecompiledInstances = 1u << 6,   // ... and an instanced item's (ComputeDrawerIndex)
+    Recorded = 0x7c,               // the lists recorded ahead are called: the four above, and bit 2, which nothing here reads
+    TextureHandles = 1u << 7,      // the pass's textures are read through its table of handles
+    VisibleList = 1u << 8,         // the instances come from the visible list
+    NoCull = 1u << 9,
+    SharedUniforms = 1u << 12,     // the locations all programs share are bound: uniform blocks
+    SharedStorages = 1u << 13,     // ... storage blocks
+    GeometryMode1 = 1u << 14,      // geometry mode 1 is set: the shapes have mesh shaders
+    NoPassTextures = 1u << 15,     // the pass's textures are left as they are bound (libs never sets it)
+    BoundOnce = SharedUniforms | SharedStorages | NoPassTextures,   // forgotten with each state group
+    CountFirst = 1u << 16,         // the draws are counted (PassWord::JobMaskSel40)
+    QueryCondition = 1u << 17,     // ... are conditional on the instances' queries (JobMaskSel20)
+    CountSecond = 1u << 18,        // ... are counted a second way (JobMaskSel80)
+    MaskSelects = CountFirst | QueryCondition | CountSecond,
+    ClassAdjust = 1u << 19,        // a record whose state asks for it gets StateClass::kAdjust
+};
+NN_UTIL_ENUM_FLAGS(JobContextFlag)
+
 struct JobContext {
     PassWord passWord = PassWord::None;   // +0x000
     u32 itemMask = 0;                 // +0x008
@@ -44,10 +78,10 @@ struct JobContext {
     s32 triangleCount = 0;            // +0x050
     s32 occluderIndexThreshold = 0;   // +0x054
     u8 polygonOffsetMode = 0;         // +0x058
-    u8 groupBits = 0;                 // +0x059
+    u8 groupBits = 0;                 // +0x059: GroupBits: the bound item's
     u8 stateClass = 0xff;             // +0x05a
     u8 stateGroup = 0xff;             // +0x05b
-    u32 flags = 0;                    // +0x05c
+    JobContextFlag flags = JobContextFlag::None;   // +0x05c
     u8 boundEnv = 0xff;               // +0x060
     u8 keyBlendTargets = 0;           // +0x061: the key's blend targets (RenderPassKey::unk28's low byte)
     u8 slotOverride = 0xff;           // +0x062
@@ -151,7 +185,6 @@ constexpr s32 kClassAdjustBit = 10;
 
 namespace StateClass {
 constexpr u32 kAdjust = 0x40;
-constexpr s32 kAdjustShift = 13;
 constexpr u32 kUnadjusted = 0xffffff80u;
 }  // namespace StateClass
 
@@ -168,15 +201,6 @@ constexpr s32 kMaskSelect80Bit = 7;
 namespace PassQueueFlag {
 constexpr u8 kForceMaskQueue = 1u << 0;
 }  // namespace PassQueueFlag
-
-namespace ContextFlag {
-constexpr s32 kPrecompiledListsBit = 5;
-constexpr u32 kGeometryMode1 = 1u << 14;
-constexpr u32 kMaskSel40 = 1u << 16;
-constexpr u32 kMaskSel20 = 1u << 17;
-constexpr u32 kMaskSel80 = 1u << 18;
-constexpr u32 kMaskSels = kMaskSel40 | kMaskSel20 | kMaskSel80;
-}  // namespace ContextFlag
 
 namespace GeometryMode {
 constexpr u8 kMode1 = 1;
@@ -255,9 +279,8 @@ struct JobRenderPass {
 
 struct JobLodDrawList {
     nn::gfx::CommandListRef commandList;
-    u8 flags = 0;
+    agl::lyr::CommandListFlag flags = agl::lyr::CommandListFlag::None;
     s32 triangleCount = 0;
-    static constexpr u8 kValid = 1u << 0;
 };
 
 using JobShapeFshp = nn::g3d::ResShape;
@@ -376,7 +399,7 @@ struct JobDrawContext {
     s32 occluderIndexThreshold = 0;
     u8 stateClass = 0xff;
     s8 stateGroup = -1;
-    u32 flags = 0;
+    JobContextFlag flags = JobContextFlag::None;
     u8 keyBlendTargets = 0;
     u8 slotOverride = 0xff;
     u8 viewIndex = 0xff;

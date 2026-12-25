@@ -40,7 +40,8 @@ A list on the GPU needs none of these: a submission, and a list that calls a job
 - **Sizes command and control memory:** the model resource's set-up takes the sum of `CalcDrawListSize` and records no
   draw list when it is 0; `shape_material_list_driver` takes `CalcBindingCacheSize` (a slot of size 0 records no cache);
   the layer renderer makes its recorder when its command size is not 0. The lists have no such memory now, so the first two
-  return a count, and the third size stays as the game gives it. No other code of the game reads a command count.
+  return a count, and the third size stays as the game gives it. The end of a tera stream (`f_8093be10` by `f_83aca1d0`)
+  takes what `list_end_commands` returns off its list's memory: 0.
 
 ## What does not follow the frame
 

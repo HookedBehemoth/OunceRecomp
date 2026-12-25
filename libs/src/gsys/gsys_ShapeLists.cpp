@@ -37,13 +37,13 @@ void ShapeResource::Destruct() {
     }
     for (s32 i = 0; i < vertexInputCount; ++i) {
         ShapeVertexInput& input = *ppVertexInputs[i];
-        input.reserved224 = 0;
-        input.isSet = 0;
+        input.programAttributeCount = 0;
+        input.attributeCount = 0;
         input.state.isMade = 0;
     }
     vertexInputCount = 0;
-    if (pOwnedByte != nullptr) agl::DeleteObject(pOwnedByte, 1);
-    pOwnedByte = nullptr;
+    if (pVertexInputMemory != nullptr) agl::DeleteObject(pVertexInputMemory, 1);   // (the size that the game gives: a byte array's)
+    pVertexInputMemory = nullptr;
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         const ShapeProgramSlot& programSlot = slots[slot];
         if (NN_UTIL_HAS_ANY(programSlot.flags, ShapeSlotFlag::OwnsTextures) && programSlot.pTextures != nullptr) {
@@ -74,7 +74,7 @@ void ShapeResource::BuildVertexLists() {
 }
 
 u64 ShapeResource::BuildDrawLists(const agl::GPUMemAddress&, u64) {
-    if ((listFlags & ListFlag_NoLodLists) == 0) {
+    if (!NN_UTIL_HAS_ANY(listFlags, ShapeListFlag::NoLodLists)) {
         for (u32 lod = 0; lod < lodLimit; ++lod) {
             agl::DrawHolder holder;
             ShapeLodCommands& list = pLodDrawLists[lod];
@@ -89,7 +89,7 @@ u64 ShapeResource::BuildDrawLists(const agl::GPUMemAddress&, u64) {
 }
 
 u64 ShapeResource::CalcDrawListSize() const {
-    if ((listFlags & ListFlag_NoLodLists) != 0) return 0;
+    if (NN_UTIL_HAS_ANY(listFlags, ShapeListFlag::NoLodLists)) return 0;
     return static_cast<u64>(lodLimit) + recordedVertexLists;
 }
 
@@ -98,7 +98,7 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
     u32 ownerCount = 0;
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         ShapeProgramSlot& programSlot = slots[slot];
-        const bool records = (listFlags & ListFlag_NoLodLists) == 0 && slot != NoVertexListSlot;
+        const bool records = !NN_UTIL_HAS_ANY(listFlags, ShapeListFlag::NoLodLists) && slot != NoVertexListSlot;
         u8 owner = programSlot.vertexListOwner;
         if (owner == 0xff) {
             owner = static_cast<u8>(slot);
@@ -152,12 +152,12 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
 }
 
 ShapeResource::BindingCacheSize ShapeResource::CalcBindingCacheSize(s32 slot) const {
-    const bool records = slots[slot].pProgramObject != nullptr && slot != NoVertexListSlot && (listFlags & ListFlag_NoLodLists) == 0;
+    const bool records = slots[slot].pProgramObject != nullptr && slot != NoVertexListSlot && !NN_UTIL_HAS_ANY(listFlags, ShapeListFlag::NoLodLists);
     return {records ? 1u : 0u, 0};
 }
 
 void SetupShapeItem::RecordBindingCaches(s32 copy) {
-    if ((bindingFlags & ItemBindingFlag::FixedEntries) != 0 || pEntries == nullptr) return;
+    if (NN_UTIL_HAS_ANY(bindingFlags, ItemBindingFlag::FixedEntries) || pEntries == nullptr) return;
     const ShapeResource& shape = *pShape;
     agl::lyr::OwnControlList list;
     list.pName = *reinterpret_cast<const ShapeItemOfGame*>(this)->GetName();
@@ -180,9 +180,7 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
                           static_cast<const ProgramTextures*>(programSlot.pTextures), 0, static_cast<u32>(copy), false);
         list.EndRecordedCommands();
 
-        ShapeBindingCache& cache = entry.GetCaches()[copy];
-        cache.flags |= ShapeBindingCache::Flag_HasCommands | ShapeBindingCache::Flag_Valid;
-        cache.recorded = std::move(list.recorded);
+        entry.GetCaches()[copy].recorded = std::move(list.recorded);
     }
 }
 

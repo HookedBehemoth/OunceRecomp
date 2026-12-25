@@ -66,7 +66,7 @@ void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
     const bool isSplit = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SplitLists);
     for (s32 i = 0, count = calledCount; i < count; ++i) {
         LayerList* pList = ppCalled[i];
-        if (NN_UTIL_HAS_ANY(pList->flags, agl::lyr::CommandListFlag::Kind)) {
+        if (NN_UTIL_HAS_ANY(pList->flags, agl::lyr::CommandListFlag::Submitted)) {
             const bool isLast = isSplit && (split == calledCount || split == i);
             SubmitLayerList(pList, holder.jobKind, isLast, false);
         } else {
@@ -82,7 +82,7 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
     LayerList* pLists[kMaxListsTogether];
     if (count > kMaxListsTogether) engine::Fatal("agl::lyr::LayerDisplay::CallTogether: more lists than the engine's array holds");
     for (s32 i = 0; i < count; ++i) pLists[i] = ppCalled[i];
-    if (!NN_UTIL_HAS_ANY(ppCalled[0]->flags, agl::lyr::CommandListFlag::Kind)) {
+    if (!NN_UTIL_HAS_ANY(ppCalled[0]->flags, agl::lyr::CommandListFlag::Submitted)) {
         CallLayerLists(holder.GetJobHolder(), pLists, count);
         return;
     }
@@ -94,7 +94,7 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
 
 void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     if (sorts) CopySorted();
-    constexpr LayerDisplayFlag kSubmit = LayerDisplayFlag::ListKind | LayerDisplayFlag::SubmitBefore;
+    constexpr LayerDisplayFlag kSubmit = LayerDisplayFlag::SubmitsLists | LayerDisplayFlag::SubmitBefore;
     if (NN_UTIL_HAS_ALL(flags, kSubmit) || NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SubmitAlways)) {
         GetDriverQueues().Submit(holder, false, false);
     }

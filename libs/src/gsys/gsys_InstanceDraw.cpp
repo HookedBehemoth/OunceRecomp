@@ -32,9 +32,8 @@ void SetContextGeometryMode(JobDrawContext& ctx, const JobShapeResource& shape) 
     if (mode != ctx.geometryMode) {
         ctx.geometryMode = mode;
         if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->SetGeometryMode(mode);
-        if (mode == GeometryMode::kMode1 || (ctx.flags & ContextFlag::kGeometryMode1)) {
-            ctx.flags = (ctx.flags & ~ContextFlag::kGeometryMode1) |
-                        (mode == GeometryMode::kMode1 ? ContextFlag::kGeometryMode1 : 0u);
+        if (mode == GeometryMode::kMode1 || NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::GeometryMode1)) {
+            ctx.flags = nn::util::WithFlags(ctx.flags, JobContextFlag::GeometryMode1, mode == GeometryMode::kMode1);
         }
     }
 }
@@ -524,10 +523,10 @@ void ModelInstanceSet::DrawVisibleListLoop(JobDrawContext& ctx, const JobShapeIt
 
 u32 ComputeDrawerIndex(const JobShapeItem& item, const JobDrawContext& ctx, u32 drawFlags) {
     const u32 queueFlags = ctx.pPass->queueFlags;
-    const u32 flags = ctx.flags;
+    const u32 flags = nn::util::ToUnderlying(ctx.flags);
     u64 precompiled = 0;
-    if ((flags >> InstanceContextFlag::kPrecompiledBit) & 1u) {
-        precompiled = static_cast<u64>(item.pShape->pLodDrawLists[0].flags & JobLodDrawList::kValid)
+    if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::PrecompiledInstances)) {
+        precompiled = static_cast<u64>(nn::util::ToUnderlying(item.pShape->pLodDrawLists[0].flags & agl::lyr::CommandListFlag::HasCommands))
                       << DrawerIndex::kPrecompiledShift;
     }
     const u32 path = drawFlags & item.pathFlags;

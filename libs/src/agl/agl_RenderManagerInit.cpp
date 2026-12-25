@@ -225,7 +225,7 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
 
     pCopyList = new (detail::AllocHeapMemory(pHeap, sizeof(lyr::CopyList), 8)) lyr::CopyList();
     pCopyList->pName = "CopyDisplayList";
-    pCopyList->flags = pCopyList->flags | lyr::CommandListFlag::Kind;
+    pCopyList->flags = pCopyList->flags | lyr::CommandListFlag::Submitted;
 
     // the uses' records, zero, and the buffer over them
     GPUMemBlockDesc useDesc;

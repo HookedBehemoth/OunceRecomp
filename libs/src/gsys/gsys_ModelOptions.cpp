@@ -169,7 +169,7 @@ void SetupOccluderMaterial(MaterialSetup& material, const ModelSetupEnv& env, co
             }
         }
     }
-    if ((info.flags & ModelInfoFlag::FarActor) || resource.unk15b == MaterialResource::kFar) {
+    if ((info.flags & ModelInfoFlag::FarActor) || resource.orderKind == MaterialResource::kFar) {
         record.flags |= ModelInfoRecord::OccluderAllowed;
     }
     if (resource.flags160 & ResourcePassFlag6) material.SetPassFlag(MaterialPassFlag::Unk6);

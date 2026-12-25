@@ -75,15 +75,15 @@ must be copied.
 
 **The shapes' vertex lists.** A shape resource's program slot +0x18 is an `agl::lyr::OwnControlList`: the slot's vertex
 input recorded ahead (`shape_vertex_list_record`), by `ShapeResource::BuildVertexLists`, only for a slot that owns its
-list (slot +0x2e is its own index). An item takes `ItemBindingFlag::VertexListEnded` from the list's `Flag_Ended` and
+list (slot +0x2e is its own index). An item takes `ItemBindingFlag::VertexListEnded` from the list's `CommandListFlag::Ended` and
 calls what the list recorded (+0x50) when it has commands. `ShapeResource::BuildDrawLists` (`shape_list_build_draw`)
 records each LOD's whole draw (`draw_shape_lod`, one instance) into the LOD's record at +0x638, then the vertex lists. A
 record is 0x270 bytes: an `agl::lyr::OwnControlList` (named "untitled", vtable 0x84c1ae60; `shape_resource_init_from_fshp`
 makes them) and the LOD's triangles at +0x268. `ShapeResource::SetupVertexLists` (`shape_list_vertex_scratch_driver`)
 picks each slot's vertex list owner: a later slot shares an earlier one's list when both programs bind the object block
-and the mesh indices at the same locations (slot 10 and a resource with `ListFlag_NoLodLists` share none, and slot 10
+and the mesh indices at the same locations (slot 10 and a resource with `ShapeListFlag::NoLodLists` share none, and slot 10
 records none). Each owner without a list gets an `OwnControlList` on the set-up's heap, named after the shape. The first
-call counts the lists to record (+0x668), a later one records them, or clears their `Flag_HasCommands` and `Flag_Ended`
+call counts the lists to record (+0x668), a later one records them, or clears their `HasCommands` and `Ended`
 when no slot records one, so no item calls them. +0x678 counts the owners.
 
 **The binding caches.** An item's entry (one per program slot that owns it, `ShapeBindingEntry`) keeps a cache per copy

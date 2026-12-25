@@ -107,13 +107,13 @@ lyr::CommandList* BeginCopyList(DrawHolder& holder, bool mayTakeCopyList) {
         }
     }
     if (pCopyList == nullptr) manager.BeginImmediate(holder);
-    holder.SetRecordingMode(2);
+    holder.SetRecordingMode(DrawHolder::RecordingMode_2);
     return pCopyList;
 }
 
 // It is submitted, waited for and ended (f_83a6d420, but the holder's destructor)
 void EndCopyList(DrawHolder& holder, const lyr::CommandList* pCopyList) {
-    holder.SetRecordingMode(0);
+    holder.SetRecordingMode(DrawHolder::RecordingMode_All);
     GraphicsDevice& device = GetGraphicsDevice();
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();
     GetDriverQueues().Submit(holder, true, true);

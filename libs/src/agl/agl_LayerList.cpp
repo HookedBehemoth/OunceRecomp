@@ -1,5 +1,4 @@
 #include "agl/agl_LayerList.h"
-#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
@@ -60,16 +59,16 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
 void SetLabel(CommandList& list) {
     DrawHolder& holder = *list.pHolder;
     holder.labels[0] = list.pName;
-    holder.savedFlags |= DrawHolder::SavedFlag_State;
-    holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    holder.savedFlags |= HolderSavedFlag::State;
+    holder.stateFlags |= HolderStateFlag::Saved;
 }
 
 /// The holder's saved state flag back into its state
 void RestoreState(DrawHolder& holder) {
-    const u8 saved = holder.savedFlags;
-    if ((saved & (DrawHolder::SavedFlag_Label | DrawHolder::SavedFlag_State)) == 0) return;
-    SetFlag(holder.savedFlags, DrawHolder::SavedFlag_State, false);
-    SetFlag(holder.stateFlags, DrawHolder::StateFlag_Saved, (saved & DrawHolder::SavedFlag_Label) != 0);
+    const HolderSavedFlag saved = holder.savedFlags;
+    if (!NN_UTIL_HAS_ANY(saved, HolderSavedFlag::Label | HolderSavedFlag::State)) return;
+    SetFlag(holder.savedFlags, HolderSavedFlag::State, false);
+    SetFlag(holder.stateFlags, HolderStateFlag::Saved, NN_UTIL_HAS_ANY(saved, HolderSavedFlag::Label));
 }
 
 void EndCommands(CommandList& list) {
@@ -94,11 +93,7 @@ T* NewArray(sead::Heap* pHeap, u64 count) {
 }  // namespace
 
 void ListRecorder::Reset(bool turns) {
-    if (turns && bankCount != 0) {
-        lastBank = bank;
-        bank = static_cast<u8>((bank + 1) % bankCount);
-    }
-    mostLists = static_cast<u16>(nn::util::Max<u32>(mostLists, nextList));
+    if (turns && bankCount != 0) bank = static_cast<u8>((bank + 1) % bankCount);
     if (timestampListCount > 0) {
         for (u32 i = 0; i < lastListCount; ++i) {
             At(pTimestampLists, static_cast<u32>(timestampListCount), i).CopyRecorded(GetList(static_cast<s32>(i)));
@@ -118,7 +113,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     list.pName = info.pName;
     list.sortKey = info.sortKey;
     list.pLayer = nullptr;
-    SetFlag(list.flags, CommandListFlag::Kind, info.isCompute || info.kind != 0);
+    SetFlag(list.flags, CommandListFlag::Submitted, info.isCompute || info.isSubmitted);
     TakeReports(list, pReports);
 
     if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
@@ -132,16 +127,11 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
 
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     if (!NN_UTIL_HAS_ANY(options, Option::KeepRecordingMode)) {
-        u32 mode = info.kind == 2 ? 1u : info.kind == 3 ? 2u : 0u;
-        if (info.isCompute) mode = info.kind >= 1 && info.kind <= 3 ? 1u : 2u;
-        if (mode != 0) {
-            nn::gfx::SecondaryInheritanceInfo sec;
-            sec.recordingMode = mode;
-            cmd.BeginSecondary(sec);
-        } else {
-            cmd.SetRecordingMode(mode);
-        }
-        holder.recordingMode = static_cast<u8>(mode);
+        // (the queues 1 to 3: QueueSlotFlag::WithPrimaryQueue)
+        const bool isComputeQueue = info.queue >= 1 && info.queue <= 3;
+        holder.recordingMode = !info.isCompute ? DrawHolder::RecordingMode_All
+                               : isComputeQueue ? DrawHolder::RecordingMode_Compute
+                                                : DrawHolder::RecordingMode_2;
     }
     if (!NN_UTIL_HAS_ANY(options, Option::NoReports)) {
         if (list.pReports[0] != nullptr) cmd.ReportCounter(kCounterTimestamp, *list.pReports[0]);
@@ -236,7 +226,7 @@ CopyList::CopyList() {
 }
 
 void LayerList::CopyRecorded(const LayerList& list) {
-    constexpr Flag kCopied = Flag::HasCommands | Flag::Ended | Flag::Kind;
+    constexpr Flag kCopied = Flag::HasCommands | Flag::Ended | Flag::Submitted;
     flags = (flags & ~kCopied) | (list.flags & kCopied);
     recorded = list.recorded;
     ticks[0] = list.ticks[0];

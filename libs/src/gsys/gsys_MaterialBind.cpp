@@ -23,19 +23,6 @@ namespace {
 agl::DrawHolder& HolderOf(const JobContext& ctx) {
     return *ctx.job;
 }
-namespace ContextBits {
-constexpr u32 BlendClass = 1u << 0;
-constexpr u32 DefaultDepthWrite = 1u << 1;
-constexpr u32 EntryCaches = 1u << 3;
-constexpr u32 RecordedInputs = 1u << 4;
-constexpr u32 TextureHandles = 1u << 7;
-constexpr u32 NoCull = 1u << 9;
-constexpr u32 SharedUniforms = 1u << 12;
-constexpr u32 SharedStorages = 1u << 13;
-constexpr u32 NoPassTextures = 1u << 15;
-}  // namespace ContextBits
-
-constexpr u32 kCullBoth = 3;
 constexpr u8 kOverriddenTextures = 1u << 2;   // JobPass::queueFlags
 constexpr u32 kShapeBlockSize = 0x100;
 constexpr s32 kSystemTexture = 0x16;
@@ -121,18 +108,18 @@ bool SetMaterialDepth(JobContext& ctx, const MaterialResource& material) {
 /// The item's polygon state and the material's blend and depth state, where they differ from the bound ones
 void BindMaterialState(JobContext& ctx, const SetupShapeItem& item) {
     bool changed = false;
-    if (Change(ctx.groupBits, item.stateFlags)) {
-        u32 bits = item.stateFlags;
-        if ((ctx.flags & ContextBits::NoCull) != 0) bits |= kCullBoth;
+    if (Change(ctx.groupBits, item.polygonState)) {
+        u32 bits = item.polygonState;
+        if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::NoCull)) bits |= GroupBits::Cull;
         changed = SetGroupBits(ctx, bits | ctx.passGroupBits);
     }
-    if ((ctx.flags & ContextBits::BlendClass) != 0) {
+    if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::BlendClass)) {
         const MaterialResource& material = *item.pMaterialResource;
         if (Change(ctx.materialState, material.stateId)) {
             const u8 mode = material.stateMode & MaterialStateMode::Mask;
             if (mode == MaterialStateMode::Translucent || mode == MaterialStateMode::Custom) {
                 changed = SetMaterialBlend(ctx, material) || changed;
-                if ((ctx.flags & ContextBits::DefaultDepthWrite) != 0) changed = SetMaterialDepth(ctx, material) || changed;
+                if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::DefaultDepthWrite)) changed = SetMaterialDepth(ctx, material) || changed;
             }
         }
     }
@@ -151,7 +138,7 @@ void BindMaterialBlock(NvnCommandBufferObject* pCmd, const ModelUnit& unit, u16 
 /// Returns whether the program's table of uniform locations is another one than the last program's
 bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
     const bool shared = (program.flags & DrawProgram::Flag_SharedUniforms) != 0;
-    if (shared && (ctx.flags & ContextBits::SharedUniforms) != 0) return false;
+    if (shared && NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::SharedUniforms)) return false;
 
     const bool changed = Change(ctx.uniformTable, program.pUniforms->table);
     const auto& sharedLocations = s_SharedLocations;
@@ -159,12 +146,12 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
     u32 sceneMaterial = program.pUniforms->sceneMaterial;
     u32 env = program.pUniforms->env;
     if (shared) {
-        ctx.flags |= ContextBits::SharedUniforms;
+        ctx.flags |= JobContextFlag::SharedUniforms;
         view = sharedLocations.view;
         sceneMaterial = sharedLocations.sceneMaterial;
         env = sharedLocations.env;
     } else {
-        ctx.flags &= ~ContextBits::SharedUniforms;
+        ctx.flags &= ~JobContextFlag::SharedUniforms;
     }
     if (!changed) return false;
 
@@ -186,14 +173,14 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
 void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniformsChanged) {
     const bool shared = (program.flags & DrawProgram::Flag_SharedStorages) != 0;
     bool tableChanged = false;
-    if (!shared || (ctx.flags & ContextBits::SharedStorages) == 0) {
+    if (!shared || !NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::SharedStorages)) {
         const auto& sharedLocations = s_SharedLocations;
         const u32* pLocations = program.pStorages->pass;
         if (shared) {
-            ctx.flags |= ContextBits::SharedStorages;
+            ctx.flags |= JobContextFlag::SharedStorages;
             pLocations = sharedLocations.pass;
         } else {
-            ctx.flags &= ~ContextBits::SharedStorages;
+            ctx.flags &= ~JobContextFlag::SharedStorages;
         }
         if (Change(ctx.storageTable, program.pStorages->table)) {
             NvnCommandBufferObject* pCmd = HolderOf(ctx).pCommands;
@@ -215,7 +202,7 @@ void BindSampler(NvnCommandBufferObject* pCmd, u32 location, const void* pSample
 }
 
 void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
-    if ((ctx.flags & ContextBits::NoPassTextures) != 0) return;
+    if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::NoPassTextures)) return;
     const TextureLocations& textures = *program.pTextures;
     if (!Change(ctx.textureTable, textures.table)) return;
 
@@ -223,7 +210,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
     for (s32 i = 0; i < TextureLocations::Count; ++i) {
         const u32 location = textures.locations[i];
         if (((textures.mask >> i) & 1u) == 0 || location == agl::LocationWord::kNone) continue;
-        if ((ctx.flags & ContextBits::TextureHandles) == 0) {
+        if (!NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::TextureHandles)) {
             BindSampler(pCmd, location, ctx.ppPassTextures[i]);
             continue;
         }
@@ -417,7 +404,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     agl::BindUniformRange(pCmd, locations.shape, GetBufferAddress(*shape.GetShapeBlockSlot(static_cast<s32>(copy))),
                           kShapeBlockSize);
-    if ((item.pathFlags & ItemPathFlag::PreviousShapeBlock) != 0) {
+    if (NN_UTIL_HAS_ANY(item.pathFlags, ItemPathFlag::PreviousShapeBlock)) {
         agl::BindUniformRange(pCmd, locations.shapeBefore, GetBufferAddress(*shape.GetShapeBlockSlot(before)), kShapeBlockSize);
     }
     for (const ShapeLink* pLink = item.pShape->pLinks; pLink != nullptr; pLink = pLink->pNext) {
@@ -436,7 +423,7 @@ void BindViewShapeBlocks(const SetupShapeItem& item, NvnCommandBufferObject* pCm
     const ModelUnit& unit = GetModel(item);
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     BindShapeBlock(pCmd, shape, program.pUniforms->shape, view, static_cast<s32>(copy));
-    if ((item.pathFlags & ItemPathFlag::PreviousShapeBlock) != 0) {
+    if (NN_UTIL_HAS_ANY(item.pathFlags, ItemPathFlag::PreviousShapeBlock)) {
         BindShapeBlock(pCmd, shape, program.pUniforms->shapeBefore, view, GetCopyBefore(unit, copy));
     }
 }
@@ -461,7 +448,7 @@ void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 s
 
 void BindVertexInput(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s32 slot) {
     const ShapeVertexInput& input = GetVertexInput(shape, slot);
-    if (input.isSet == 0) return;
+    if (input.attributeCount == 0) return;
     nn::gfx::CommandBuffer cmd(pCmd);
     cmd.BindVertexAttribState(input.state.attributeCount, input.state.pAttributes);
     cmd.BindVertexStreamState(input.state.streamCount, input.state.pStreams);
@@ -499,17 +486,15 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const u32 copy = GetCopy(unit);
     const auto& program = *static_cast<const DrawProgram*>(ctx.pBoundProgram);
     const ShapeBindingCache& cache = const_cast<ShapeBindingEntry&>(entry).GetCaches()[copy];
-    if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.flags & ShapeBindingCache::Flag_Valid) != 0) {
-        if ((cache.flags & ShapeBindingCache::Flag_HasCommands) != 0) {
-            nn::gfx::CommandBuffer(pCmd).CallCommands(cache.recorded);
-        }
-        if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::PerViewShapeBlocks) != 0) {
+    if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::EntryCaches) && cache.recorded.Get() != nullptr) {
+        nn::gfx::CommandBuffer(pCmd).CallCommands(cache.recorded);
+        if (ctx.viewSlot != 0 && NN_UTIL_HAS_ANY(item.pathFlags, ItemPathFlag::PerViewShapeBlocks)) {
             BindViewShapeBlocks(item, pCmd, program, ctx.viewSlot, copy);
         }
     } else {
         const ShapeProgramSlot& programSlot = item.pShape->slots[slot];
-        if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pVertexList != nullptr &&
-            (item.bindingFlags & ItemBindingFlag::VertexListEnded) != 0) {
+        if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::RecordedInputs) && programSlot.pVertexList != nullptr &&
+            NN_UTIL_HAS_ANY(item.bindingFlags, ItemBindingFlag::VertexListEnded)) {
             if (NN_UTIL_HAS_ANY(programSlot.pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
                 nn::gfx::CommandBuffer(pCmd).CallCommands(programSlot.pVertexList->recorded);
             }

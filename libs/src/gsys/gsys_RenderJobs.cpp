@@ -23,7 +23,7 @@ u32 CalcJobHint(u32 mode, s32 count) {
 }  // namespace
 
 void RenderPipeline::CutQueueJobs(const void* pPass, RenderQueue* pQueue, const RenderPassKey* pKey) {
-    if (pJobRecorder == nullptr || (jobFlags3b19 & JobFlags3b19_Jobs) == 0) return;
+    if (pJobRecorder == nullptr || !NN_UTIL_HAS_ANY(recordFlags, PipelineRecordFlag::Jobs)) return;
     if ((pKey->itemMask & ~pQueue->requiredMask) != 0) return;
     if (recordsPerJob == 0) return;
     u32 jobs = static_cast<u32>(pQueue->recordCount) / recordsPerJob;

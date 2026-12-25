@@ -52,7 +52,7 @@ void StopForColorReduction() {
 
 /// Binds the default sampler's texture at every texture slot of the stages (f_8074b560)
 void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
-    if ((manager.useFlags & agl::RenderManager::UseFlag_SlotTextures) == 0) return;
+    if (!NN_UTIL_HAS_ANY(manager.useFlags, agl::ManagerUseFlag::SlotTextures)) return;
     // (the system textures' +0x18, a sampler of the default texture)
     auto& sampler = *agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D);
     for (s32 slot = 0; slot < kSlotTextureCount; slot++) {
@@ -67,7 +67,7 @@ void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
 
 /// Binds the render manager's slot block at every block slot of the stages (f_8074b820)
 void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
-    if ((manager.useFlags & agl::RenderManager::UseFlag_SlotBlocks) == 0) return;
+    if (!NN_UTIL_HAS_ANY(manager.useFlags, agl::ManagerUseFlag::SlotBlocks)) return;
     for (s32 slot = 0; slot < kSlotBlockCount; slot++) {
         const agl::UniformBlock& block = *manager.pSlotBlock;
         const u64 address = agl::GetBlockAddress(block, 0);
@@ -301,8 +301,8 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
         cmd.SetTiledCacheTileSize(tiled.tileWidth, tiled.tileHeight);
     }
     BeginColorReduction(tiled);
-    if ((manager.flags & agl::RenderManager::Flag_StartBarrier) != 0) {
-        const bool isAll = (manager.barrierExtent & agl::RenderManager::BarrierExtent_All) != 0;
+    if (NN_UTIL_HAS_ANY(manager.flags, agl::ManagerFlag::StartBarrier)) {
+        const bool isAll = NN_UTIL_HAS_ANY(manager.memoryFlags, agl::ManagerMemoryFlag::WholeBarrier);
         NvnCommandBufferObject* pCmd = holder.pCommands;
         nn::gfx::CommandBuffer(pCmd).Barrier(isAll ? kBarrierBitsAll : kBarrierBits);   // f_834c00f0
     }

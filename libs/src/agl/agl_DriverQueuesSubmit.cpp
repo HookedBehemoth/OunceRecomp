@@ -65,10 +65,10 @@ void EndComputeList(DrawHolder& holder) {
         holder.pCommands = GetGraphicsDevice().pImmediateCommands;
     }
     if (isWaited) {
-        holder.flags187 |= DrawHolder::Flag187_WaitedJob;
+        holder.flags |= HolderFlag::WaitedJob;
     } else {
         holder.jobKind = 0;
-        holder.flags187 &= static_cast<u8>(~DrawHolder::Flag187_Submit);
+        holder.flags &= ~HolderFlag::Submit;
     }
 }
 
@@ -198,7 +198,7 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
             }
             if (nn::util::HasAny(flags, DriverFlag::RestoreOverlap)) {
                 nn::gfx::CommandBuffer(pHolder->pCommands).SetComputeOverlapMode(overlapMode);
-                pHolder->flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
+                pHolder->flags &= ~HolderFlag::OverlapSet;
             }
             if (nn::util::HasAny(flags, DriverFlag::HeadSignalEvent)) {
                 headEvent.Signal(*pHolder);
@@ -218,17 +218,17 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
                 if ((eventMgr.flags & (1u << 5)) != 0) mode = 0;
                 // (the overlap mode is the caller's holder's: set on its commands, and its flag says so)
                 const bool overlapChanged = mode != overlapMode || (eventMgrFlags & (1u << 3)) != 0;
-                if (overlapChanged || ((eventMgrFlags & (1u << 2)) != 0 && (pHolder->flags187 & DrawHolder::Flag187_OverlapSet) != 0)) {
+                if (overlapChanged || ((eventMgrFlags & (1u << 2)) != 0 && NN_UTIL_HAS_ANY(pHolder->flags, HolderFlag::OverlapSet))) {
                     nn::gfx::CommandBuffer(pHolder->pCommands).SetComputeOverlapMode(mode);
-                    if (overlapChanged) pHolder->flags187 |= DrawHolder::Flag187_OverlapSet;
-                    else pHolder->flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
+                    if (overlapChanged) pHolder->flags |= HolderFlag::OverlapSet;
+                    else pHolder->flags &= ~HolderFlag::OverlapSet;
                 }
             } else if (pHolder != nullptr) {
                 headHolder.pList = pHolder->pList;
                 headHolder.pCommands = pHolder->pCommands;
             }
 
-            headHolder.flags187 |= DrawHolder::Flag187_Submit;
+            headHolder.flags |= HolderFlag::Submit;
             if (nn::util::HasAny(flags, DriverFlag::HeadWaitEvent) && !nn::util::HasAny(slot.flags, QueueSlotFlag::NoHeadWait)) {
                 headEvent.Wait(headHolder);
             }
@@ -250,8 +250,8 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
                 headHolder.rasterMode = 0;
                 headHolder.rasterBits = DrawHolder::Raster_Off;
             }
-            if ((headHolder.flags187 & DrawHolder::Flag187_Finish) != 0) FinishHolder(&headHolder);
-            if ((headHolder.flags187 & DrawHolder::Flag187_Submit) != 0) {
+            if (NN_UTIL_HAS_ANY(headHolder.flags, HolderFlag::Finish)) FinishHolder(&headHolder);
+            if (NN_UTIL_HAS_ANY(headHolder.flags, HolderFlag::Submit)) {
                 const bool isWaited = headHolder.jobKind == DrawHolder::Job_WaitedA || headHolder.jobKind == DrawHolder::Job_WaitedB;
                 if (headHolder.pLastList != nullptr) {
                     EndList(headHolder, headHolder.jobKind, headHolder.listIndex, isWaited);
@@ -260,10 +260,10 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
                     headHolder.pList = nullptr;
                 }
                 if (isWaited) {
-                    headHolder.flags187 |= DrawHolder::Flag187_WaitedJob;
+                    headHolder.flags |= HolderFlag::WaitedJob;
                 } else {
                     headHolder.jobKind = 0;
-                    headHolder.flags187 &= static_cast<u8>(~DrawHolder::Flag187_Submit);
+                    headHolder.flags &= ~HolderFlag::Submit;
                 }
             }
         }

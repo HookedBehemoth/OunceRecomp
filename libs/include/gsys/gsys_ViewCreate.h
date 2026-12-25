@@ -16,16 +16,16 @@ struct ViewBlocksSetup {
 };
 static_assert(sizeof(ViewBlocksSetup) == 0x18);
 
-/// The texture ids a texture table holds
+/// The ids of what a table of bindless handles holds, each kind in its order. The engine fills the three from lists with
+/// room for 32, 14 and 16 ids: the numbers of textures, uniform buffers and storage buffers a console shader stage binds
 struct TextureIdLists {
     /// The system textures' (s_SystemTextureIds), each once
     GUEST_CALL(system_texture_id_lists_init) void InitializeForSystem(sead::Heap* pHeap);
 
-    sead::Buffer<s32> ids{};                 // +0x00: a texture handle each
-    s32 unk10 = 0;                           // +0x10: two words each
-    u8 reserved14[0xc] = {};
-    s32 unk20 = 0;                           // +0x20: two words each
-    u8 reserved24[4] = {};
+    sead::Buffer<s32> ids{};                 // +0x00: textures, a word of the table each: its handle
+    // (two words of the table each; no list the engine makes has any, so what they are is only the guess above)
+    sead::Buffer<s32> unk10{};               // +0x10
+    sead::Buffer<s32> unk20{};               // +0x20
 };
 static_assert(NN_OFFSETOF(TextureIdLists, unk20) == 0x20);
 

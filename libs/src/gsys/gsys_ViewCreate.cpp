@@ -33,7 +33,7 @@ nn::gfx::DescriptorSlot SlotOf(const agl::TextureSamplerData& texture) {
     return nn::gfx::DescriptorSlot(static_cast<u64>(static_cast<s64>(texture.textureId)));
 }
 
-// The members of a block, by the engine's types
+// The members' types, by the engine's numbers (agl::GetMemberTypeStride)
 constexpr u8 kTypeUint = 1;
 constexpr u8 kTypeInt = 2;
 constexpr u8 kTypeFloat = 3;
@@ -50,7 +50,7 @@ constexpr ShapeMember kShapeMembers[nn::g3d::ShapeMemberTable::MemberCount] = {
     {kTypeVec3, 1},  {kTypeInt, 1},   {kTypeVec3, 1},  {kTypeInt, 1},   {kTypeFloat, 1},
     {kTypeFloat, 1}, {kTypeFloat, 1}, {kTypeFloat, 1}, {kTypeVec4, 1},  {kTypeVec4, 8},
 };
-constexpr u32 kShapeMemberCapacity = 22;
+constexpr u32 kShapeMemberCapacity = 22;   // (what the engine makes room for; it has 15)
 
 }  // namespace
 

@@ -14,7 +14,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kJobFlag_TextureHandles = 1u << 7;
 constexpr u8 kViewFlag_QueriesDrawn = 1u << 0;
 
 /// JobContext::passByte: when the grid's dispatch is made
@@ -40,7 +39,7 @@ void DispatchDepthGrid(RenderPipeline& pipeline, const JobContext& ctx) {
     if (!isNow) return;
     agl::DrawHolder& holder = HolderOf(ctx);
     agl::DepthBufferDraw& depth = agl::DepthBufferDraw::Get(entry.depthBuffer);
-    const bool readsTable = (ctx.flags & kJobFlag_TextureHandles) != 0;
+    const bool readsTable = NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::TextureHandles);
     // A render job cannot dispatch: the list that calls it does
     if (agl::JobWork::KeepGridDispatch(holder.pCommands, depth, !isDepthOnly, readsTable)) return;   // DEVIATION(job-work-kept)
     depth.DispatchNearest(holder, !isDepthOnly, readsTable);
@@ -55,7 +54,7 @@ void DrawXluDepth(RenderPipeline& pipeline, RmViewRecord& view, const JobContext
     const auto& groups = reinterpret_cast<const XluZPrePassGroups&>(models.materialGroups);
     const auto hasItems = [](const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kPresent) != 0; };
     if (!hasItems(*groups.list.pFirst) && !hasItems(*groups.list.pSecond)) return;
-    DrawXluZPrePass(groups, HolderOf(ctx), view, kItems, (ctx.flags & kJobFlag_TextureHandles) != 0,
+    DrawXluZPrePass(groups, HolderOf(ctx), view, kItems, NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::TextureHandles),
                     ctx.pInlineArg, XluZPrePassCamera::First);
 }
 
@@ -79,7 +78,7 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
                     : &depth.levels[0].kinds[agl::DepthLevel::Raw].samplers[agl::DepthLevel::Sampler_A];
     s32 handle = kNoHandle;
     u64 handles = 0;
-    if (pJob != nullptr && (pJob->flags & kJobFlag_TextureHandles) != 0) {
+    if (pJob != nullptr && NN_UTIL_HAS_ANY(pJob->flags, JobContextFlag::TextureHandles)) {
         const u32 slot = !readsLinear ? kTexture_RawDepth : isHalf ? kTexture_HalfLinearDepth : kTexture_LinearDepth;
         pTexture = static_cast<const agl::TextureData*>(pJob->pPass->pTextures[slot]);
         handle = static_cast<s8>(pJob->pPass->textureStates[slot].tableIndex);

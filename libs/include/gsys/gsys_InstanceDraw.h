@@ -36,11 +36,6 @@ constexpr u32 kListLoopQueried = kListLoop | kMaskSel40;
 constexpr u32 kListLoopGated = kListLoop | kMaskSel20 | kMaskSel80;
 }  // namespace DrawerIndex
 
-namespace InstanceContextFlag {
-constexpr s32 kPrecompiledBit = 6;
-constexpr s32 kIndexBit2Bit = 8;
-}  // namespace InstanceContextFlag
-
 constexpr u32 kInstanceDrawKeys = 64;
 
 constexpr u32 ComputeInstanceDrawKey(u32 index) {

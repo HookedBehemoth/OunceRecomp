@@ -155,8 +155,8 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     sampler.Set(GetTextureData(*pSource));
     SetTarget(holder.pCommands, window, GetConversion() == WindowBlitMode::SrgbView && window.format == nn::gfx::NvnFormat::Rgba8);
     holder.labels[0] = engine::pEmptyString;
-    holder.savedFlags |= DrawHolder::SavedFlag_State;
-    holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    holder.savedFlags |= HolderSavedFlag::State;
+    holder.stateFlags |= HolderStateFlag::Saved;
 
     record::TextureDraw draw;
     draw.pSampler = reinterpret_cast<TextureSamplerData*>(&sampler.Get());
@@ -193,9 +193,9 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     }
     default: break;
     }
-    holder.savedFlags &= static_cast<u8>(~DrawHolder::SavedFlag_State);
-    holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
-    if ((holder.savedFlags & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    holder.savedFlags &= ~HolderSavedFlag::State;
+    holder.stateFlags &= ~HolderStateFlag::Saved;
+    if (NN_UTIL_HAS_ANY(holder.savedFlags, HolderSavedFlag::Label)) holder.stateFlags |= HolderStateFlag::Saved;
     if (BlitOverlay* pOverlay = s_pBlitOverlay) DrawBlitOverlay(pOverlay, holder, &window);
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
 }

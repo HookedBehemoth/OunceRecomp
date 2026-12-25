@@ -19,7 +19,6 @@ namespace detail {
 namespace {
 
 /// The render manager's +0xc95 bit 5: a compressible pool is CPU-cached, else the CPU has no access
-constexpr u8 kCompressibleCpuCached = 1u << 5;
 
 constexpr u32 kPhysicalPoolFlags = 0x18c;   // physical, compressible, no GPU access, CPU-cached
 
@@ -43,7 +42,7 @@ u32 MemoryPoolFlagsOf(u32 attributes) {
     if ((attributes & ~settings.gpuUncachedAttributes) != 0) flags = MemoryPoolProperty_CpuCached | MemoryPoolProperty_GpuCached;
     if ((settings.cpuUncachedAttributes & attributes) != 0) flags = (flags & kGpuCaching) | MemoryPoolProperty_CpuUncached;
     if ((attributes & nn::util::ToUnderlying(MemoryAttribute::Compressible)) != 0) {
-        const u32 cpu = (GetRenderManager().barrierExtent & kCompressibleCpuCached) != 0 ? MemoryPoolProperty_CpuCached
+        const u32 cpu = NN_UTIL_HAS_ANY(GetRenderManager().memoryFlags, ManagerMemoryFlag::CompressibleCpuCached) ? MemoryPoolProperty_CpuCached
                                                                                        : MemoryPoolProperty_CpuInvisible;
         flags = (flags & kGpuCaching) | cpu | MemoryPoolProperty_Compressible;
     }

@@ -397,7 +397,7 @@ s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture,
 }
 
 void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const DynamicTexture& texture, const f32 (&color)[4]) {
-    if ((manager.clearFlags & RenderManager::ClearFlag_AtUse) == 0) return;
+    if (!NN_UTIL_HAS_ANY(manager.clearFlags, ManagerClearFlag::AtUse)) return;
     RegisteredTexture& registered = manager.GetTexture(texture.textureId);
     if ((registered.flags & RegisteredTexture::Flag_ClearAtUse) != 0) registered.flags |= RegisteredTexture::Flag_Used;
 

@@ -826,29 +826,35 @@ u32 GetReflectionTargetFormat(const ReflectionTarget& target);
 
 class RenderPipeline;
 
+/// RenderPipelineListener::jobFlags
+enum class ListenerJobFlag : u8 {
+    None = 0,
+    Notify = 1u << 0,   // the core's handlers are told of each job
+};
+NN_UTIL_ENUM_FLAGS(ListenerJobFlag)
+
 /// The pipeline's listener: told when a view's passes are created, and given the view phases' listener jobs
 struct GUEST_CLASS(vt_render_pipeline_listener) RenderPipelineListener {
     static constexpr u32 Event_FrameBegin = 0;
     static constexpr u32 Event_ViewBegin = 0;
     static constexpr u32 Event_BiasesSet = 1;
     static constexpr u32 Event_ViewPassesCreated = 3;
-    static constexpr u8 JobFlag_Notify = 1u << 0;
 
     // The game's object (the 3D layer's hooks, its slots lyr_hook_*): its slots called through the boundary, as the game
     // calls them
 
-    /// A frame's job `index` (+0x30): by default (lyr_hook_30_gpu_timing), with JobFlag_Notify, the core's handlers told
+    /// A frame's job `index` (+0x30): by default (lyr_hook_30_gpu_timing), with ListenerJobFlag::Notify, the core's handlers told
     GUEST_VIRTUAL_DEFAULT(0x30, lyr_hook_30_gpu_timing, OnFrameJobOwn) void OnFrameJob(u32 stage, RenderPipeline& pipeline,
                                                                                        s32 index);
     void OnFrameJobOwn(u32 stage, RenderPipeline& pipeline, s32 index) {
-        if ((jobFlags & JobFlag_Notify) != 0) NotifyFrameJob(stage, pipeline, index);
+        if (NN_UTIL_HAS_ANY(jobFlags, ListenerJobFlag::Notify)) NotifyFrameJob(stage, pipeline, index);
     }
-    /// A view phase's listener job `index` (0..0x1f) (+0x38): by default (lyr_hook_38), with JobFlag_Notify, the core's
+    /// A view phase's listener job `index` (0..0x1f) (+0x38): by default (lyr_hook_38), with ListenerJobFlag::Notify, the core's
     /// handlers told
     GUEST_VIRTUAL_DEFAULT(0x38, lyr_hook_38, OnViewJobOwn) void OnViewJob(u32 stage, RenderPipeline& pipeline,
                                                                           RmViewRecord& view, u32 index);
     void OnViewJobOwn(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
-        if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(stage, pipeline, view, index);
+        if (NN_UTIL_HAS_ANY(jobFlags, ListenerJobFlag::Notify)) NotifyViewJob(stage, pipeline, view, index);
     }
     GUEST_VIRTUAL(0x40) void OnFrameEvent(u32 event, RenderPipeline& pipeline);
     GUEST_VIRTUAL(0x48) void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view);
@@ -861,7 +867,7 @@ struct GUEST_CLASS(vt_render_pipeline_listener) RenderPipelineListener {
     u8 reserved08[0x60] = {};
     u32 id = 0;                   // +0x68
     u8 reserved6c[4] = {};
-    u8 jobFlags = 0;              // +0x70: JobFlag_*
+    ListenerJobFlag jobFlags = ListenerJobFlag::None;   // +0x70
 };
 static_assert(NN_OFFSETOF(RenderPipelineListener, id) == 0x68);
 static_assert(NN_OFFSETOF(RenderPipelineListener, jobFlags) == 0x70);
@@ -1219,10 +1225,16 @@ struct FrameOverrideEntry {
 static_assert(NN_OFFSETOF(FrameOverrideEntry, toneGateValue) == 0x48);
 static_assert(sizeof(FrameOverrideEntry) == 0x588);
 
+/// FrameOverride::valueFlags: which of the entry's values are used
+enum class FrameOverrideValue : u32 {
+    None = 0,
+    ToneGate = 1u << 1,   // toneGateValue
+};
+NN_UTIL_ENUM_FLAGS(FrameOverrideValue)
+
 /// An object that gives the frame's first step its override of the tone settings
 struct FrameOverride {
     static constexpr u8 Flag_On = 1u << 0;
-    static constexpr u32 Flag20_ToneGateValue = 1u << 1;   // the entry's toneGateValue is used
 
     u8 reserved00[8] = {};
     u32 entryCount = 0;                           // +0x08
@@ -1231,14 +1243,14 @@ struct FrameOverride {
     u32 entryIndex = 0;                           // +0x18: at or past entryCount: entry 0
     u8 flags = 0;                                 // +0x1c: Flag_*
     u8 reserved1d[3] = {};
-    u32 flags20 = 0;                              // +0x20: Flag20_*
+    FrameOverrideValue valueFlags = FrameOverrideValue::None;   // +0x20
 
-    bool HasToneGateValue() const { return (flags & Flag_On) != 0 && (flags20 & Flag20_ToneGateValue) != 0; }
+    bool HasToneGateValue() const { return (flags & Flag_On) != 0 && NN_UTIL_HAS_ANY(valueFlags, FrameOverrideValue::ToneGate); }
     const FrameOverrideEntry& GetEntry() const { return pEntries[entryIndex < entryCount ? entryIndex : 0u]; }
 };
 static_assert(NN_OFFSETOF(FrameOverride, pEntries) == 0x10);
 static_assert(NN_OFFSETOF(FrameOverride, flags) == 0x1c);
-static_assert(NN_OFFSETOF(FrameOverride, flags20) == 0x20);
+static_assert(NN_OFFSETOF(FrameOverride, valueFlags) == 0x20);
 
 /// A view's turn in the views' alternation (0x278 bytes): with a period, the view has its turn every period-th frame
 struct ViewTurn {
@@ -1529,14 +1541,20 @@ enum class PipelineDepthFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(PipelineDepthFlag)
 
+/// RenderPipeline::recordFlags: what the pipeline records ahead of the layers
+enum class PipelineRecordFlag : u8 {
+    None = 0,
+    ProfiledStep2 = 1u << 0,   // the 3D layer's step 2 is recorded with the profiled steps
+    Jobs = 1u << 1,            // the render jobs' lists are recorded
+};
+NN_UTIL_ENUM_FLAGS(PipelineRecordFlag)
+
 /// The pipeline L
 class RenderPipeline {
 public:
     static constexpr u8 PassEnable_Register = 1u << 0;
     static constexpr u8 PassEnable_Jobs = 1u << 1;
     static constexpr u8 JobFlags3b15_Jobs = 1u << 6;   // render_pass_desc_init's extra gate
-    static constexpr u8 JobFlags3b19_ProfiledStep2 = 1u << 0;   // the 3D layer's step 2 is recorded with the profiled steps
-    static constexpr u8 JobFlags3b19_Jobs = 1u << 1;
     static constexpr u32 Flag3200_GatherPending = 1u << 12;   // cleared once the queue sets are gathered
     static constexpr u8 Flag2ee2_HalfColor = 1u << 0;         // passed on to the half color, inverted (the early one)
     static constexpr u8 Flag2ee2_LateHalfColor = 1u << 1;     // (the late one)
@@ -1742,7 +1760,7 @@ public:
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
     u8 reserved3b17 = 0;
     u8 flags3b18 = 0;                             // +0x3b18: Flag3b18_*
-    u8 jobFlags3b19 = 0;                          // +0x3b19
+    PipelineRecordFlag recordFlags = PipelineRecordFlag::None;   // +0x3b19
     u8 reserved3b1a[2] = {};
     u32 flags3b1c = 0;                            // +0x3b1c: bit 2 set each frame
     u8 flags3b20 = 0;                             // +0x3b20: bit 0: the environment objects are updated
@@ -2011,7 +2029,7 @@ static_assert(NN_OFFSETOF(RenderPipeline, gatherClaims) == 0x32e0);
 static_assert(NN_OFFSETOF(RenderPipeline, finishesDone) == 0x32ec);
 static_assert(NN_OFFSETOF(RenderPipeline, pQueueSets) == 0x3280);
 static_assert(NN_OFFSETOF(RenderPipeline, jobFlags3b15) == 0x3b15);
-static_assert(NN_OFFSETOF(RenderPipeline, jobFlags3b19) == 0x3b19);
+static_assert(NN_OFFSETOF(RenderPipeline, recordFlags) == 0x3b19);
 static_assert(NN_OFFSETOF(RenderPipeline, pJobRecorder) == 0x3c08);
 static_assert(NN_OFFSETOF(RenderPipeline, entryLimit) == 0x3c10);
 static_assert(NN_OFFSETOF(RenderPipeline, pEntries) == 0x3c18);

@@ -34,7 +34,7 @@ enum class PassWord : u64 {
     PassGroupSelect1 = 1ull << 21,  // the pass group's selector 1 (0x10) whatever the pass says
     PassGroupUnk4 = 1ull << 22,     // JobContext::passGroupBits 4
     JobMaskQueue = 1ull << 23,      // the job mask's queue bit for a mask queue
-    JobMaskSel40 = 1ull << 24,      // with the pass's mask select: JobMask::kSel40, ContextFlag::kMaskSel40
+    JobMaskSel40 = 1ull << 24,      // with the pass's mask select: JobMask::kSel40, JobContextFlag::CountFirst
     JobMaskSel20 = 1ull << 25,
     JobMaskSel80 = 1ull << 26,      // with the pass's mask select 80
     Unk28 = 1ull << 28,             // the view's ViewCameraViewFlag::Unk4 not taken; the terrain's mask cache not searched

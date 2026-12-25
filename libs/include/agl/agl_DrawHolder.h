@@ -336,17 +336,42 @@ struct TextureStorageClasses {
 };
 static_assert(sizeof(TextureStorageClasses) == 6);
 
+/// RenderManager::clearFlags
+enum class ManagerClearFlag : u8 {
+    None = 0,
+    ShareSamplers = 1u << 0,   // equal samplers share an id
+    AtUse = 1u << 5,           // textures are cleared at their first use
+};
+NN_UTIL_ENUM_FLAGS(ManagerClearFlag)
+
+/// RenderManager::useFlags: how the frame starts, and how textures are cleared at their first use
+enum class ManagerUseFlag : u8 {
+    None = 0,
+    SlotTextures = 1u << 1,   // the frame starts with a texture bound at every slot
+    SlotBlocks = 1u << 2,     // and a block at every block slot
+    Conditional = 1u << 4,    // cleared only when the GPU finds the record not used
+    EnableEach = 1u << 5,     // rendering goes on after each clear, else after the last
+    ReportFirst = 1u << 6,    // the use is recorded before the clear, else after
+};
+NN_UTIL_ENUM_FLAGS(ManagerUseFlag)
+
+/// RenderManager::memoryFlags
+enum class ManagerMemoryFlag : u8 {
+    None = 0,
+    WholeBarrier = 1u << 2,            // the frame's first barrier (ManagerFlag::StartBarrier) takes bit 8 too
+    CompressibleCpuCached = 1u << 5,   // the CPU's caches hold a compressible pool's memory, else the CPU does not see it
+};
+NN_UTIL_ENUM_FLAGS(ManagerMemoryFlag)
+
+/// RenderManager::flags
+enum class ManagerFlag : u8 {
+    None = 0,
+    StartBarrier = 1u << 1,         // the frame starts with a barrier
+    ConservativeRaster = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(ManagerFlag)
+
 struct RenderManager {
-    static constexpr u8 ClearFlag_ShareSamplers = 1u << 0;   // equal samplers share an id
-    static constexpr u8 ClearFlag_AtUse = 1u << 5;           // textures are cleared at their first use
-    static constexpr u8 UseFlag_SlotTextures = 1u << 1;      // the frame starts with a texture bound at every slot
-    static constexpr u8 UseFlag_SlotBlocks = 1u << 2;        // and a block at every block slot
-    static constexpr u8 UseFlag_Conditional = 1u << 4;       // only when the GPU finds the record not used
-    static constexpr u8 UseFlag_EnableEach = 1u << 5;        // rendering goes on after each clear, else after the last
-    static constexpr u8 UseFlag_ReportFirst = 1u << 6;       // the use is recorded before the clear, else after
-    static constexpr u8 Flag_StartBarrier = 1u << 1;        // the frame starts with a barrier
-    static constexpr u8 BarrierExtent_All = 1u << 2;         // that barrier takes bit 8 too
-    static constexpr u8 Flag_ConservativeRaster = 1u << 4;
     static constexpr u32 OptionFlag_DepthUnk10 = 1u << 10;
     static constexpr u8 BarrierFlag_ReadBuilderFlags = 1u << 0;
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
@@ -362,7 +387,7 @@ struct RenderManager {
     nn::os::MutexType copyListMutex;    // +0x970: for the copy list
     lyr::CopyList* pCopyList = nullptr;    // +0x990: a second immediate list, which texel copies may take (none: they take
                                            // the immediate one)
-    const UniformBlock* pSlotBlock = nullptr;      // +0x998: bound at every block slot when the frame starts (UseFlag_SlotBlocks)
+    const UniformBlock* pSlotBlock = nullptr;      // +0x998: bound at every block slot when the frame starts (ManagerUseFlag::SlotBlocks)
     const UniformBlock* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
@@ -402,10 +427,10 @@ struct RenderManager {
     u16 samplerCursor = 0;        // +0xc1a: the last one taken
     s16 usedSamplerCount = 0;     // +0xc1c
     u8 reservedc1e[0xc94 - 0xc1e] = {};
-    u8 clearFlags = 0;            // +0xc94: ClearFlag_*
-    u8 barrierExtent = 0;         // +0xc95: BarrierExtent_*
-    u8 useFlags = 0;              // +0xc96: UseFlag_*
-    u8 flags = 0;                 // +0xc97: Flag_*
+    ManagerClearFlag clearFlags = ManagerClearFlag::None;            // +0xc94
+    ManagerMemoryFlag memoryFlags = ManagerMemoryFlag::None;         // +0xc95
+    ManagerUseFlag useFlags = ManagerUseFlag::None;                  // +0xc96
+    ManagerFlag flags = ManagerFlag::None;                           // +0xc97
     u8 reservedc98[4] = {};
     UseReport useReport = UseReport::None;   // +0xc9c
     u8 reservedc9d[3] = {};
@@ -504,14 +529,24 @@ static_assert(NN_OFFSETOF(RenderManager, pCopyList) == 0x990);
 GraphicsDevice& GetGraphicsDevice();
 RenderManager& GetRenderManager();
 
+/// DrawHolder::stateFlags
+enum class HolderStateFlag : u8 {
+    None = 0,
+    Saved = 1u << 1,   // savedFlags has a flag
+};
+NN_UTIL_ENUM_FLAGS(HolderStateFlag)
+
+/// DrawHolder::flags
+enum class HolderFlag : u8 {
+    None = 0,
+    Finish = 1u << 0,       // it has the render manager's immediate list and its lock: both let go at its end
+    Submit = 1u << 1,       // it records a compute list of its own: ended and submitted at its end
+    OverlapSet = 1u << 2,   // the compute overlap mode on its commands is not the queues' (SetOverlap)
+    WaitedJob = 1u << 3,    // its list was submitted from a job that the queues wait for
+};
+NN_UTIL_ENUM_FLAGS(HolderFlag)
+
 struct DrawHolder {
-    static constexpr u8 StateFlag_Saved = 1u << 1;
-    static constexpr u8 SavedFlag_Label = 1u << 0;
-    static constexpr u8 SavedFlag_State = 1u << 1;
-    static constexpr u8 Flag187_Finish = 1u << 0;
-    static constexpr u8 Flag187_Submit = 1u << 1;
-    static constexpr u8 Flag187_OverlapSet = 1u << 2;
-    static constexpr u8 Flag187_WaitedJob = 1u << 3;
     static constexpr u8 Raster_Off = 3;
     static constexpr u8 Job_WaitedA = 3;
     static constexpr u8 Job_WaitedB = 5;
@@ -522,6 +557,12 @@ struct DrawHolder {
     ~DrawHolder();
     DrawHolder(const DrawHolder&) = delete;
     DrawHolder& operator=(const DrawHolder&) = delete;
+
+    /// What the list records: any work; compute work (its barriers are the compute stage's alone); 2: the other queues'
+    /// own lists, and texel copies (what the console's driver makes of it: unknown; the renderer has no such mode)
+    static constexpr u8 RecordingMode_All = 0;
+    static constexpr u8 RecordingMode_Compute = 1;
+    static constexpr u8 RecordingMode_2 = 2;
 
     NvnCommandBufferObject* GetCommands() { return &nvnCommands; }
     /// Records no list any more: what comes goes to the device's own command buffer
@@ -535,7 +576,7 @@ struct DrawHolder {
 
     void* pVtable = nullptr;              // +0x000
     u8 stateKind = 0;                     // +0x008: 2: live
-    u8 stateFlags = 0;                    // +0x009: StateFlag_*
+    HolderStateFlag stateFlags = HolderStateFlag::None;   // +0x009
     u8 reserved00a[6] = {};
     void* pGfxDevice = nullptr;           // +0x010
     u8 reserved018[0xd8 - 0x18] = {};
@@ -548,17 +589,17 @@ struct DrawHolder {
     void** ppTargets = nullptr;           // +0x120
     void* targets[MaxTargets] = {};       // +0x128
     const void* labels[4] = {};           // +0x148
-    u8 savedFlags = 0;                    // +0x168: SavedFlag_*
+    HolderSavedFlag savedFlags = HolderSavedFlag::None;   // +0x168
     u8 reserved169[7] = {};
     lyr::CommandList* pList = nullptr;    // +0x170: the list recorded
     lyr::LayerList* pLastList = nullptr;  // +0x178
     s16 listIndex = 0;                    // +0x180: -1: none
     u8 jobKind = 0;                       // +0x182
-    u8 recordingMode = 0;                 // +0x183
+    u8 recordingMode = 0;                 // +0x183: RecordingMode_*
     u8 rasterMode = 0;                    // +0x184: not 0: conservative raster was set
     u8 rasterBits = 0;                    // +0x185
     u8 worker = 0;                        // +0x186
-    u8 flags187 = 0;                      // +0x187: Flag187_*
+    HolderFlag flags = HolderFlag::None;  // +0x187
     NvnCommandBufferObject nvnCommands = {};   // +0x188: the holder's own command buffer
 
     JobHolder& GetJobHolder() { return reinterpret_cast<JobHolder&>(*this); }
@@ -573,7 +614,7 @@ static_assert(NN_OFFSETOF(DrawHolder, savedFlags) == 0x168);
 static_assert(NN_OFFSETOF(DrawHolder, pList) == 0x170);
 static_assert(NN_OFFSETOF(DrawHolder, listIndex) == 0x180);
 static_assert(NN_OFFSETOF(DrawHolder, rasterMode) == 0x184);
-static_assert(NN_OFFSETOF(DrawHolder, flags187) == 0x187);
+static_assert(NN_OFFSETOF(DrawHolder, flags) == 0x187);
 static_assert(NN_OFFSETOF(DrawHolder, nvnCommands) == 0x188);
 
 /// RenderManager::BeginImmediate as the game calls it

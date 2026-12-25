@@ -203,8 +203,8 @@ struct MaterialResource {
     s32 stateId = 0;                                   // +0x154: the same for the same state
     u8 flags158 = 0;                                   // +0x158: bits 0..2 the blend mode: 2 turns the order around
     u8 stateMode = 0;                                  // +0x159: bits 0..2: MaterialStateMode
-    u8 unk15a = 0;                                     // +0x15a: into the items' stateFlags (meaning unknown)
-    u8 unk15b = 0;                                     // +0x15b: the order in the layer; 3 counts as a far material
+    u8 polygonState = 0;                               // +0x15a: GroupBits (gsys_JobRecord.h), into the items'
+    u8 orderKind = 0;                                  // +0x15b: 0..5: its place in the layer (gsys_ShapeItemBindings.cpp); kFar: a far one
     s8 layer = 0;                                      // +0x15c: from -32
     u8 flags15d = 0;                                   // +0x15d
     u8 reserved15e[2] = {};                            // +0x15e
@@ -227,7 +227,7 @@ static_assert(NN_OFFSETOF(MaterialResource, pShadingName) == 0xc0);
 static_assert(NN_OFFSETOF(MaterialResource, blend) == 0x108);
 static_assert(NN_OFFSETOF(MaterialResource, stateId) == 0x154);
 static_assert(NN_OFFSETOF(MaterialResource, pBlockSource) == 0x1a8);
-static_assert(NN_OFFSETOF(MaterialResource, unk15b) == 0x15b);
+static_assert(NN_OFFSETOF(MaterialResource, orderKind) == 0x15b);
 static_assert(NN_OFFSETOF(MaterialResource, flags15d) == 0x15d);
 static_assert(NN_OFFSETOF(MaterialResource, flags160) == 0x160);
 static_assert(NN_OFFSETOF(MaterialResource, flags208) == 0x208);
@@ -1119,9 +1119,10 @@ struct ProgramObject {
     const ProgramSamplers* pSamplers = nullptr;   // +0x10
 };
 
+/// ShapeProgramSlot::flags
 enum class ShapeSlotFlag : u8 {
     None = 0,
-    OwnsTextures = 1u << 1,   // pTextures goes with the shape
+    OwnsTextures = 1u << 1,   // pTextures was made for this slot, and is deleted with the shape; else it is an earlier slot's
 };
 NN_UTIL_ENUM_FLAGS(ShapeSlotFlag)
 
@@ -1138,7 +1139,7 @@ struct ShapeProgramSlot {
     u8 reserved2f = 0;                        // +0x2f
     u16 cacheListSize = 0;                    // +0x30: not 0: its binds are recorded ahead (SetupShapeItem::RecordBindingCaches)
     u8 reserved32[2] = {};                    // +0x32
-    u32 reserved34 = 0;                       // +0x34
+    u32 reserved34 = 0;                       // +0x34: (the game writes here what the slots before took)
     u8 vertexInput = 0;                       // +0x38: among ShapeResource::ppVertexInputs
     u8 reserved39[7] = {};                    // +0x39
 };
@@ -1197,12 +1198,19 @@ struct ShapeVertexInput {
     u8 reserved1a0[0x80] = {};
     u8 bufferCount = 0;          // +0x220
     u8 reserved221[3] = {};
-    u8 reserved224 = 0;          // +0x224: cleared with isSet
-    u8 isSet = 0;                // +0x225
+    u8 programAttributeCount = 0;   // +0x224: the attributes that its program names
+    u8 attributeCount = 0;       // +0x225: those of them that the shape has; 0: nothing is bound
 };
 static_assert(NN_OFFSETOF(ShapeVertexInput, state) == 0x180);
 static_assert(NN_OFFSETOF(ShapeVertexInput, bufferCount) == 0x220);
-static_assert(NN_OFFSETOF(ShapeVertexInput, isSet) == 0x225);
+static_assert(NN_OFFSETOF(ShapeVertexInput, attributeCount) == 0x225);
+
+/// ShapeResource::listFlags
+enum class ShapeListFlag : u8 {
+    None = 0,
+    NoLodLists = 1u << 0,   // no LOD draw is recorded ahead
+};
+NN_UTIL_ENUM_FLAGS(ShapeListFlag)
 
 struct ShapeResource {
     u8 reserved00[8] = {};                    // +0x000
@@ -1218,7 +1226,8 @@ struct ShapeResource {
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
     u8 reserved648[0x20] = {};                // +0x648
     u32 recordedVertexLists = 0;              // +0x668: the slots' vertex lists that are recorded (the engine's: their bytes)
-    u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)
+    u32 passTextures = 0;                     // +0x66c: the pass's textures that its programs read (TextureLocations::mask),
+                                              // but NoVertexListSlot's
     u32 reserved670 = 0;                      // +0x670
     u16 reserved674 = 0;                      // +0x674
     u8 entryCount = 0;                        // +0x676
@@ -1227,17 +1236,19 @@ struct ShapeResource {
     u8 reserved679[7] = {};                   // +0x679
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
     u8 reserved688[8] = {};                   // +0x688
-    void* pOwnedByte = nullptr;               // +0x690
+    void* pVertexInputMemory = nullptr;       // +0x690: ppVertexInputs' objects and behind them their states' data, one
+                                              // allocation of bytes
     u8 reserved698[4] = {};                   // +0x698
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
-    u8 listFlags = 0;                         // +0x69d: ListFlag_*
+    ShapeListFlag listFlags = ShapeListFlag::None;   // +0x69d
     u8 geometryMode = 0;                      // +0x69e
     u8 meshKind = 0;                          // +0x69f
     u32 reserved6a0 = 0;                      // +0x6a0
     u32 meshTaskCount = 0;                    // +0x6a4
-    u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
+    u32 unk6a8 = 0;                           // +0x6a8: an id given back to a registry whose function does nothing; the game
+                                              // only ever writes -1 (meaning unknown)
 
-    /// Its destructor (its table's slot 0): the LODs' lists emptied, its vertex inputs' states cleared, the byte it owns
+    /// Its destructor (its table's slot 0): the LODs' lists emptied, its vertex inputs' states cleared and their memory
     /// given back, each slot's textures and the vertex lists of the slots that own one deleted, the file's pointer to it
     /// cleared
     GUEST_REPLACE(shape_resource_destruct) void Destruct();
@@ -1256,25 +1267,24 @@ struct ShapeResource {
     /// has one
     GUEST_REPLACE(shape_list_vertex_scratch_driver) void SetupVertexLists(const ShapeSetupArg& arg);
     /// The bytes of a slot's binding cache (SetupShapeItem::RecordBindingCaches) as the game keeps them: the first the slot's
-    /// cacheListSize, 1 when it records one (not without a program, for NoVertexListSlot or with ListFlag_NoLodLists)
+    /// cacheListSize, 1 when it records one (not without a program, for NoVertexListSlot or with ShapeListFlag::NoLodLists)
     struct BindingCacheSize {
         u64 commandSize;
         u64 controlSize;
     };
     GUEST_REPLACE(shape_list_build_material) BindingCacheSize CalcBindingCacheSize(s32 slot) const;
     static constexpr s32 NoVertexListSlot = 10;   // a slot that records no vertex list (meaning unknown)
-    static constexpr u8 ListFlag_NoLodLists = 1u << 0;   // no LOD draw is recorded ahead
     /// What a slot's vertex list holds: its vertex input and buffers, its blocks
     GUEST_CALL(shape_vertex_list_record) void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
 };
 static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
 static_assert(NN_OFFSETOF(ShapeResource, vertexInputCount) == 0x5e8);
 static_assert(NN_OFFSETOF(ShapeResource, ppVertexInputs) == 0x5f0);
-static_assert(NN_OFFSETOF(ShapeResource, pOwnedByte) == 0x690);
+static_assert(NN_OFFSETOF(ShapeResource, pVertexInputMemory) == 0x690);
 static_assert(NN_OFFSETOF(ShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
 static_assert(NN_OFFSETOF(ShapeResource, recordedVertexLists) == 0x668);
-static_assert(NN_OFFSETOF(ShapeResource, unk66c) == 0x66c);
+static_assert(NN_OFFSETOF(ShapeResource, passTextures) == 0x66c);
 static_assert(NN_OFFSETOF(ShapeResource, vertexListCount) == 0x678);
 static_assert(NN_OFFSETOF(ShapeResource, pName) == 0x680);
 static_assert(NN_OFFSETOF(ShapeResource, listFlags) == 0x69d);
@@ -1361,16 +1371,18 @@ constexpr u16 OcclusionQuery = 1u << 8;   // some item has an occlusion query
 }  // namespace SetupQueryFlag
 
 /// The shape items' path flags (+0x54) the setup writes
-namespace ItemPathFlag {
-constexpr u32 SubmeshesA = 1u << 0;
-constexpr u32 ViewList = 1u << 1;
-constexpr u32 PerViewShapeBlocks = 1u << 2;   // the shape's blocks are per view (nn::g3d::ShapeObj::IsPerView)
-constexpr u32 IndexStream = 3u << 3;      // drawn from the indices its occlusion query's culling leaves
-constexpr u32 SubmeshesB = 1u << 6;
-constexpr u32 Occluder = 1u << 7;
-constexpr u32 PreviousShapeBlock = 1u << 9;   // the shape block of the copy before bound too (as shapeBefore)
-constexpr u32 OccluderSubmeshes = SubmeshesA | SubmeshesB | Occluder;
-}  // namespace ItemPathFlag
+enum class ItemPathFlag : u32 {
+    None = 0,
+    SubmeshesA = 1u << 0,
+    ViewList = 1u << 1,
+    PerViewShapeBlocks = 1u << 2,   // the shape's blocks are per view (nn::g3d::ShapeObj::IsPerView)
+    IndexStream = 3u << 3,          // drawn from the indices its occlusion query's culling leaves (both bits)
+    SubmeshesB = 1u << 6,
+    Occluder = 1u << 7,
+    PreviousShapeBlock = 1u << 9,   // the shape block of the copy before bound too (as shapeBefore)
+    OccluderSubmeshes = SubmeshesA | SubmeshesB | Occluder,
+};
+NN_UTIL_ENUM_FLAGS(ItemPathFlag)
 
 struct ItemSubmeshRuns;
 struct SubmeshRun;
@@ -1392,12 +1404,8 @@ static_assert(sizeof(ShapeOcclusionQueryView) == 0x20);
 /// ShapeResource::cacheCount: each the binds of one copy of the item's blocks, recorded ahead
 /// (SetupShapeItem::RecordBindingCaches)
 struct ShapeBindingCache {
-    static constexpr u8 Flag_Valid = 1u << 0;         // recorded, and ended
-    static constexpr u8 Flag_HasCommands = 1u << 1;   // recorded has them
-
-    nn::gfx::CommandListRef recorded;   // +0x00
-    u8 flags = 0;            // +0x08: Flag_*
-    u8 pad09[7];
+    nn::gfx::CommandListRef recorded;   // +0x00: none: the item's binds are not recorded for the copy
+    u8 reserved08[8] = {};              // (the engine's flags of the same)
 };
 static_assert(sizeof(ShapeBindingCache) == 0x10);
 
@@ -1442,11 +1450,13 @@ constexpr s32 ItemPassSlots = 15;
 u32 GetShapeRunCount(const nn::g3d::ResShape& shape);
 
 /// SetupShapeItem::bindingFlags
-namespace ItemBindingFlag {
-constexpr u8 HasEntries = 1u << 0;     // the entries are allocated
-constexpr u8 FixedEntries = 1u << 1;   // the entries are not touched
-constexpr u8 VertexListEnded = 1u << 2;   // a program slot's vertex list was recorded (agl::lyr::CommandListFlag::Ended)
-}  // namespace ItemBindingFlag
+enum class ItemBindingFlag : u8 {
+    None = 0,
+    HasEntries = 1u << 0,        // the entries are allocated
+    FixedEntries = 1u << 1,      // the entries are not touched
+    VertexListEnded = 1u << 2,   // a program slot's vertex list was recorded (agl::lyr::CommandListFlag::Ended)
+};
+NN_UTIL_ENUM_FLAGS(ItemBindingFlag)
 
 /// The shape item as the setup sees it
 struct SetupShapeItem {
@@ -1473,7 +1483,7 @@ struct SetupShapeItem {
     GUEST_REPLACE(shape_list_build_instance) void RecordBindingCaches(s32 copy);
 
     SetupUnit* pModel = nullptr;              // +0x08
-    u32 unk10 = 0;                            // +0x10
+    u32 passTextures = 0;                     // +0x10: ShapeResource::passTextures
     u16 viewParamMask = 0;                    // +0x14: view 0's ModelLodBlock::viewParamMask
     u16 viewParamMaskAny = 0;                 // +0x16: any view's, with two views or more
     u16 shapeIndex = 0;                       // +0x18
@@ -1488,9 +1498,9 @@ struct SetupShapeItem {
     u8 passSlots[ItemPassSlots] = {};         // +0x2c (not set by the constructor)
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x3b: each program slot's binding entry, or NoEntry
     u8 reserved52[2] = {};                    // +0x52
-    u32 pathFlags = 0;                        // +0x54: see ItemPathFlag
-    u8 stateFlags = 0;                        // +0x58: the material's unk15a, bit 3 its own
-    u8 bindingFlags = 0;                      // +0x59: see ItemBindingFlag
+    ItemPathFlag pathFlags = ItemPathFlag::None;   // +0x54
+    u8 polygonState = 0;                      // +0x58: GroupBits: the material's, but FlipCull, which is the item's own
+    ItemBindingFlag bindingFlags = ItemBindingFlag::None;   // +0x59
     u8 textureListIndex = 0;                  // +0x5a: of the scene's list the material's textureListInfo names
     u8 reserved5b = 0;                        // +0x5b
     u16 instanceCount = 1;                    // +0x5c

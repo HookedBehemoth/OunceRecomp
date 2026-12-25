@@ -27,10 +27,12 @@ struct Layer;
 /// A command list's flags
 enum class CommandListFlag : u8 {
     None = 0,
-    HasCommands = 1u << 0,
-    Ended = 1u << 1,
+    HasCommands = 1u << 0,       // to be called or submitted: ended and not begun again. (CommandList::recorded alone does not
+                                 // say so: while the list records again it still holds what was recorded before; the
+                                 // game's code reads the flag too)
+    Ended = 1u << 1,             // ended and not begun again
     Recording = 1u << 2,
-    Kind = 1u << 4,              // a compute list, or one of a kind other than 0
+    Submitted = 1u << 4,         // submitted to a queue itself; else another list calls it
 };
 NN_UTIL_ENUM_FLAGS(CommandListFlag)
 
@@ -118,14 +120,12 @@ struct ListRecorder {
     LayerList* pLists = nullptr;         // +0x0d8
     u8 bankCount = 0;                    // +0x0e0: the banks of lists that the frames take in turn
     u8 bank = 0;                         // +0x0e1: this frame's
-    u8 lastBank = 0;                     // +0x0e2: the last frame's
-    u8 reserved0e3[3] = {};
+    u8 reserved0e2[4] = {};
     u16 lastListCount = 0;               // +0x0e6: the last frame's lists
     u8 reserved0e8 = 0;
     Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea: of a bank
-    u16 mostLists = 0;                   // +0x0ec: the most of a frame
-    u8 reserved0ee[0x140 - 0xee] = {};
+    u8 reserved0ec[0x140 - 0xec] = {};   // (the engine's counts of the lists and of their memory; nothing reads them)
     gsys::GpuTimestampSet* pReports = nullptr;   // +0x140: the lists' time stamps, with a time stamp heap
     s32 timestampListCount = 0;          // +0x148: listsPerFrame, with a time stamp heap
     u8 reserved14c[4] = {};
@@ -148,8 +148,9 @@ struct ListRecorder {
         s32 sortKey = 0;
         bool setsLabel = false;   // the list's name becomes the holder's label
         const void* pPassKey = nullptr;   // a render job's list: its pass's key
-        u32 kind = 0;             // not 0: CommandListFlag::Kind; 2, 3: the recording mode 1, 2
-        bool isCompute = false;   // a compute list (DriverQueues::BeginList): no profiler name, other recording modes
+        bool isSubmitted = false;   // CommandListFlag::Submitted
+        bool isCompute = false;   // a queue's own list (DriverQueues::BeginList): submitted too
+        u32 queue = 0;            // isCompute: of DriverQueues::queues
         bool isHead = false;      // a head list of the queues (GPU_LIST_HEAD)
     };
     /// The frame's next list, recorded by the holder (layer_list_record_b); its index
@@ -169,7 +170,6 @@ static_assert(NN_OFFSETOF(ListRecorder, bank) == 0xe1);
 static_assert(NN_OFFSETOF(ListRecorder, lastListCount) == 0xe6);
 static_assert(NN_OFFSETOF(ListRecorder, options) == 0xe9);
 static_assert(NN_OFFSETOF(ListRecorder, listsPerFrame) == 0xea);
-static_assert(NN_OFFSETOF(ListRecorder, mostLists) == 0xec);
 static_assert(NN_OFFSETOF(ListRecorder, pReports) == 0x140);
 static_assert(sizeof(ListRecorder) == 0x158);
 

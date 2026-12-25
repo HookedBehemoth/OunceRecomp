@@ -4,18 +4,20 @@
 
 namespace nn::gfx {
 
-/// What a recorded list becomes in the renderer (its GPU_LIST_*; docs/direct/architecture.md, "What a command list becomes")
+/// What a recorded list becomes in the renderer (its GPU_LIST_*; docs/direct/architecture.md, "What a command list
+/// becomes"): Load is kept as calls that each list that calls it records again, Job a secondary command buffer inside its
+/// pass's rendering, the others primary command buffers
 enum class CommandListKind : u32 {
     Load = 1,    // recorded once at load and called often (LoadListKind)
-    Job,         // a render job's, called inside its pass
+    Job,         // a render job's, called inside its pass: the pass's formats are looked up by CommandListInfo::pPassKey
     Layer,       // a layer's, or a step of one
-    Gate,        // the primary queue's
-    Compute,     // an async compute list
-    Head,        // a queue's head list of the frame
-    Immediate,   // submitted by who records it, and waited for
+    Gate,        // the primary queue's (as Layer; only the renderer's logs tell it apart)
+    Compute,     // a compute list, on the device's compute queue when it has one
+    Head,        // a queue's head list of the frame (as Layer, named apart in the statistics)
+    Immediate,   // submitted by who records it, and waited for (as Layer, named apart in the statistics)
 };
 
-/// The load-time lists by what they hold (the renderer's log and statistics name them)
+/// The load-time lists by what they hold: the renderer does the same for each, its log and statistics name them
 enum class LoadListKind : u32 {
     None = 0,
     VertexList,          // a shape slot's vertex list (gsys::ShapeResource::BuildVertexLists)

@@ -197,15 +197,15 @@ void LayerDisplay::EndList(DrawHolder& holder, s32 listIndex) {
 }
 
 void LayerDisplay::RecordBeginEnd() {
-    const u32 kind = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::ListKind) ? 1u : 0u;
+    const bool isSubmitted = NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::SubmitsLists);
     {
         DrawHolder holder;
-        const s32 list = pRecorder->Begin(holder, {.pName = kRendererName, .sortKey = SortKey_Begin, .kind = kind});
+        const s32 list = pRecorder->Begin(holder, {.pName = kRendererName, .sortKey = SortKey_Begin, .isSubmitted = isSubmitted});
         DrawBegin(holder);
         EndList(holder, list);
     }
     DrawHolder holder;
-    const s32 list = pRecorder->Begin(holder, {.pName = kRendererName, .sortKey = SortKey_End, .kind = kind});
+    const s32 list = pRecorder->Begin(holder, {.pName = kRendererName, .sortKey = SortKey_End, .isSubmitted = isSubmitted});
     LayerStep step = MakeItemStep(holder, 1);
     DrawItem(pEndItem, step);
     EndList(holder, list);
@@ -227,7 +227,7 @@ bool Layer::IsStepSkipped(s32 step) const { return Is3D() && step == kLayer3DSki
 
 bool Layer::IsStepProfiled(s32 step) const {
     if (!Is3D() || step != kLayer3DProfiledStep || !NN_UTIL_HAS_ANY(layer3DFlags, Layer3DFlag::OptionalStep2)) return false;
-    return pPipeline == nullptr || (pPipeline->jobFlags3b19 & gsys::RenderPipeline::JobFlags3b19_ProfiledStep2) != 0;
+    return pPipeline == nullptr || NN_UTIL_HAS_ANY(pPipeline->recordFlags, gsys::PipelineRecordFlag::ProfiledStep2);
 }
 
 LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
@@ -298,7 +298,7 @@ void Layer::ClearTarget(LayerStep& step) {
 }
 
 void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, LayerDisplayFlag flagsAtStart) {
-    const u32 kind = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListKind) ? 1u : 0u;
+    const bool isSubmitted = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::SubmitsLists);
     const bool listPerStep = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ListPerStepOrProfiled);
     const s32 count = GetStepCount();
     for (s32 i = 0; i < count; ++i) {
@@ -310,7 +310,7 @@ void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s3
             if (listPerStep && list == kNoList) {
                 // (the engine asks for the step's name here and does not use it)
                 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString,
-                                                         .sortKey = sortKey + i, .kind = kind});
+                                                         .sortKey = sortKey + i, .isSubmitted = isSubmitted});
             }
             LayerStep step = MakeStep(display, holder, i);
             DrawStep(step);
@@ -449,8 +449,8 @@ void Layer::PostDraw(LayerStep& step) {
 void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
     DrawHolder holder;
     const LayerDisplayFlag flagsAtStart = display.flags;
-    const u32 kind = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ListKind) ? 1u : 0u;
-    s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .kind = kind});
+    const bool isSubmitted = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::SubmitsLists);
+    s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .isSubmitted = isSubmitted});
 
     LayerStep before = layer.MakeStep(display, holder, LayerStep::Step_None);
     layer.PreDraw(before);
@@ -462,7 +462,7 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
     layer.RecordSteps(display, holder, list, sortKey + 1, flagsAtStart);
 
     if (list == kNoList && NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListPerStep)) {
-        list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey + 1 + layer.GetStepCount(), .kind = kind});
+        list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey + 1 + layer.GetStepCount(), .isSubmitted = isSubmitted});
     }
     LayerStep after = layer.MakeStep(display, holder, LayerStep::Step_None);
     if (NN_UTIL_HAS_ALL(display.flags, LayerDisplayFlag::DebugDraw)) DrawLayerDebug(&layer, &after);
@@ -471,9 +471,9 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
 }
 
 void Layer::RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
-    const u32 kind = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListKind) ? 1u : 0u;
+    const bool isSubmitted = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::SubmitsLists);
     DrawHolder holder;
-    const s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .kind = kind});
+    const s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .isSubmitted = isSubmitted});
     LayerStep step = layer.MakeStep(display, holder, 0);   // (one for all the steps)
     for (s32 count = layer.GetStepCount(); step.step < count; ++step.step) {
         if (layer.IsStepSkipped(step.step)) layer.DrawStep(step);
@@ -484,7 +484,7 @@ void Layer::RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey)
 void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
     const LayerDisplayFlag flagsAtStart = display.flags;
     if (!NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ProfiledSteps)) return;
-    const u32 kind = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::ListKind) ? 1u : 0u;
+    const bool isSubmitted = NN_UTIL_HAS_ANY(flagsAtStart, LayerDisplayFlag::SubmitsLists);
     DrawHolder holder;
     s32 list = kNoList;
     for (s32 i = 0, count = layer.GetStepCount(); i < count; ++i) {
@@ -495,7 +495,7 @@ void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey
             endsList = NN_UTIL_HAS_ANY(display.flags, LayerDisplayFlag::ListPerStep);
             if (list == kNoList) {
                 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString,
-                                                         .sortKey = sortKey + 1 + i, .kind = kind});
+                                                         .sortKey = sortKey + 1 + i, .isSubmitted = isSubmitted});
             }
             LayerStep step = layer.MakeStep(display, holder, i);
             layer.DrawStep(step);

@@ -212,7 +212,7 @@ void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit) {
             (void)GetMaterialOptionBool(pRes, FarMaterialOption);
             MarkFarShape(*pShape);
         } else {
-            const u8 kind = pRes->unk15b;   // (read before the option)
+            const u8 kind = pRes->orderKind;   // (read before the option)
             if ((GetMaterialOptionBool(pRes, FarMaterialOption) & 1u) || kind == MaterialResource::kFar) {
                 MarkFarShape(*pShape);
             }

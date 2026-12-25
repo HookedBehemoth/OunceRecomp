@@ -37,7 +37,7 @@ Who begins a list says its kind (`nn::gfx::CommandListKind`, the renderer's `GPU
 | layer list, gate primary | 10 | primary command buffers, cut at cross-queue event waits; it begins and ends rendering and executes its jobs |
 | async-compute list, queue head | 12 | primary command buffers |
 | immediate list (a one-shot list the game submits and waits for, such as the save picture's copy) | 0, a few at a save | primary command buffers |
-| load-time list (vertex, draw, shape, material) | tens of thousands live, hundreds of calls a frame | a packet: a compact op array, expanded into the caller's command buffer where it is called |
+| load-time list (vertex list, draw list, binding cache) | tens of thousands live, hundreds of calls a frame | a packet: a compact op array, expanded into the caller's command buffer where it is called |
 | a list not classified | 0 in OoT | a packet, counted |
 
 A packet runs where a list calls it. A packet the game submits by itself runs where it is submitted, as NVN runs a

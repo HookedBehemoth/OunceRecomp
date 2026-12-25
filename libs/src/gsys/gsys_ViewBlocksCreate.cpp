@@ -187,7 +187,7 @@ void CreateTextureTables(RmViewRecord& view, s32 count, s32 copies, sead::Heap* 
         }
         table.written = 0;
         for (u64*& pWords : table.copies) {
-            const s32 words = layout.textureIds.ids.size() + (layout.textureIds.unk20 + layout.textureIds.unk10) * 2;
+            const s32 words = layout.textureIds.ids.size() + (layout.textureIds.unk20.size() + layout.textureIds.unk10.size()) * 2;
             pWords = TakeTableWords(view.pTextureTableWords, static_cast<u64>(static_cast<s64>(words)));
         }
     }

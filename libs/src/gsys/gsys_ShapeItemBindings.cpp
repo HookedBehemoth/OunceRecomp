@@ -5,6 +5,7 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderPipeline.h"
 
@@ -13,12 +14,11 @@ namespace gsys {
 namespace {
 
 constexpr s32 EntryAlignment = 8;
-constexpr u8 MaterialBlendMode = 7u;
-constexpr u8 MaterialBlendMode2 = 2;
-constexpr u8 ItemStateBit = 1u << 3;
+constexpr u8 BlendModeField = 7u;      // (of MaterialResource::flags158)
+constexpr u8 BlendModeReversed = 2;    // the mode that turns the order around (what it blends: unknown)
 constexpr s32 FirstLayer = -32;
 constexpr s32 MiddleOrder = 8;
-/// A material's place in its layer, by its unk15b
+/// A material's place in its layer, by its orderKind
 constexpr s32 MaterialOrders[6] = {0, 6, 5, 7, 2, 3};
 
 const ModelUnit& GetModel(const SetupShapeItem& item) { return *reinterpret_cast<const ModelUnit*>(item.pModel); }
@@ -32,10 +32,7 @@ struct ShapeBindingEntries {
 /// The entry's caches emptied: as many as the item's entries were made with (its shape may be another now, or gone)
 void ClearCaches(const SetupShapeItem& item, ShapeBindingEntry& entry) {
     const s32 count = (item.entryStride - static_cast<s32>(sizeof(ShapeBindingEntry))) / static_cast<s32>(sizeof(ShapeBindingCache));
-    for (s32 i = 0; i < count; ++i) {
-        entry.GetCaches()[i].recorded.Reset();
-        entry.GetCaches()[i].flags = 0;
-    }
+    for (s32 i = 0; i < count; ++i) entry.GetCaches()[i].recorded.Reset();
 }
 
 /// The entry in its place, with its caches (one at least)
@@ -85,7 +82,7 @@ void SetItemOrder(SetupShapeItem& item, s32 order) {
 /// The item's entries: allocated the first time, cleared the next
 void PrepareEntries(SetupShapeItem& item, SetupAllocContext* pCtx) {
     const ShapeResource& resource = *item.pShape;
-    if (!(item.bindingFlags & ItemBindingFlag::HasEntries)) {
+    if (!NN_UTIL_HAS_ANY(item.bindingFlags, ItemBindingFlag::HasEntries)) {
         item.bindingFlags |= ItemBindingFlag::HasEntries;
         const ShapeBindingEntries entries = AllocShapeBindingEntries(resource, pCtx);
         item.pEntries = entries.pEntries;
@@ -98,7 +95,7 @@ void PrepareEntries(SetupShapeItem& item, SetupAllocContext* pCtx) {
         ShapeBindingEntry& entry = item.GetEntry(i);
         if (entry.pProgram) ClearCaches(item, entry);
     }
-    item.bindingFlags &= static_cast<u8>(~ItemBindingFlag::VertexListEnded);
+    item.bindingFlags &= ~ItemBindingFlag::VertexListEnded;
     item.pathFlags &= ~ItemPathFlag::IndexStream;
 }
 
@@ -123,29 +120,29 @@ void SetupShapeItem::InitBindings(SetupAllocContext* pCtx) {
     const ModelUnit& model = GetModel(*this);
     pShape = model.pShapeEntries[shapeIndex].GetResource()->pUserPtr;
     pMaterialResource = &model.GetMaterialResource(materialIndex);
-    if (!(bindingFlags & ItemBindingFlag::FixedEntries)) {
+    if (!NN_UTIL_HAS_ANY(bindingFlags, ItemBindingFlag::FixedEntries)) {
         PrepareEntries(*this, pCtx);
         FillEntries(*this);
     }
     for (u8 i = 0; i < ItemPassSlots; ++i) passSlots[i] = i;
 
     const MaterialResource& material = *pMaterialResource;
-    stateFlags = static_cast<u8>((material.unk15a & ~ItemStateBit) | (stateFlags & ItemStateBit));
-    unk10 = pShape->unk66c;
+    polygonState = static_cast<u8>((material.polygonState & ~GroupBits::FlipCull) | (polygonState & GroupBits::FlipCull));
+    passTextures = pShape->passTextures;
     SetItemLayer(*this, material.layer);
-    const s32 order = MaterialOrders[material.unk15b];
-    SetItemOrder(*this, (material.flags158 & MaterialBlendMode) == MaterialBlendMode2 ? -order : order);
+    const s32 order = MaterialOrders[material.orderKind];
+    SetItemOrder(*this, (material.flags158 & BlendModeField) == BlendModeReversed ? -order : order);
 }
 
 void SetupShapeItem::Destruct() {
-    if ((bindingFlags & ItemBindingFlag::HasEntries) != 0) {
-        if ((bindingFlags & ItemBindingFlag::FixedEntries) == 0 && entryCount != 0 && pEntries != nullptr) {
+    if (NN_UTIL_HAS_ANY(bindingFlags, ItemBindingFlag::HasEntries)) {
+        if (!NN_UTIL_HAS_ANY(bindingFlags, ItemBindingFlag::FixedEntries) && entryCount != 0 && pEntries != nullptr) {
             for (s32 i = 0; i < entryCount; ++i) ClearCaches(*this, GetEntry(i));
             // (the block they were allocated with lies right before them)
             static_cast<agl::GameGPUMemBlock*>(reinterpret_cast<agl::GPUMemBlockBase*>(pEntries) - 1)->Delete();
             pEntries = nullptr;
         }
-        bindingFlags &= static_cast<u8>(~ItemBindingFlag::HasEntries);
+        bindingFlags &= ~ItemBindingFlag::HasEntries;
     }
     if (pViewLists != nullptr) {
         // (the runs are one buffer of the model's, which its first shape's lists begin: AllocModelViewRunBuffer)

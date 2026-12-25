@@ -169,7 +169,7 @@ bool SamplerDesc::IsSame(const SamplerDesc& other) const {
 u16 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName) {
     const u16 hash = desc.GetHash();
     const Lock lock(manager.samplerMutex);
-    if ((manager.clearFlags & RenderManager::ClearFlag_ShareSamplers) != 0) {
+    if (NN_UTIL_HAS_ANY(manager.clearFlags, ManagerClearFlag::ShareSamplers)) {
         const s32 id = ShareSampler(manager, desc, hash);
         if (id != kNoSampler) return static_cast<u16>(id);
     }

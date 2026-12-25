@@ -115,25 +115,6 @@ constexpr u8 BlendSource = 0x46;
 constexpr u8 EqualDepth = 0x80;
 }  // namespace ClassBits
 
-namespace ContextBits {
-constexpr u32 BlendClass = 1u << 0;
-constexpr u32 DefaultDepthWrite = 1u << 1;
-constexpr u32 PrecompiledLists = 1u << 5;
-constexpr u32 NoCull = 1u << 9;
-constexpr u32 GroupCleared = 0xb000;
-constexpr u32 MeshShaders = 1u << 14;
-constexpr u32 VisibleList = 1u << 8;           // the instances come from the visible list
-constexpr u32 Counted = 1u << 16;
-constexpr u32 QueryCondition = 1u << 17;
-constexpr u32 CountedSecond = 1u << 18;
-}  // namespace ContextBits
-
-namespace GroupBits {
-constexpr u32 Cull = 0x3;
-constexpr u32 PolygonOffset = 0x4;
-constexpr u32 FlipCull = 0x8;
-}  // namespace GroupBits
-
 constexpr u8 kPassByteEqualOnly = 4;
 constexpr u8 kPassByteDepthOnly = 5;
 constexpr u8 kPassByteShadow = 8;
@@ -209,7 +190,7 @@ u8 GetStateClass(const JobContext& ctx, const QueueRecord& record) {
         if (((record.state >> RecordState::kClassAdjustBit) & 1u) == 0) {
             stateClass |= StateClass::kUnadjusted;
         } else {
-            stateClass |= (ctx.flags >> StateClass::kAdjustShift) & StateClass::kAdjust;
+            stateClass |= NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::ClassAdjust) ? StateClass::kAdjust : 0u;
         }
     }
     return static_cast<u8>(stateClass);
@@ -407,22 +388,22 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
     }
     if (NN_UTIL_HAS_ANY(word, PassWord::Unk33)) draw.mask |= JobMask::kPassBit33;
 
-    u32 selected = 0;
+    JobContextFlag selected = JobContextFlag::None;
     if ((pass.flags & RmViewRecord::Flag_Option6a0) != 0) {
         if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel40)) {
             draw.mask |= JobMask::kSel40;
-            selected |= ContextFlag::kMaskSel40;
+            selected |= JobContextFlag::CountFirst;
         }
         if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel20)) {
             draw.mask |= JobMask::kSel20;
-            selected |= ContextFlag::kMaskSel20;
+            selected |= JobContextFlag::QueryCondition;
         }
     }
     if ((pass.flags & RmViewRecord::Flag_Option6c0) != 0 && NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel80)) {
         draw.mask |= JobMask::kSel80;
-        selected |= ContextFlag::kMaskSel80;
+        selected |= JobContextFlag::CountSecond;
     }
-    ctx.flags = (ctx.flags & ~ContextFlag::kMaskSels) | selected;
+    ctx.flags = (ctx.flags & ~JobContextFlag::MaskSelects) | selected;
 
     if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskQueue)) {
         if ((pass.queueFlags & PassQueueFlag::kForceMaskQueue) != 0 || (queue.flags & QueueFlag::kMaskQueue) != 0) {
@@ -470,9 +451,9 @@ void SetGeometryMode(JobContext& ctx, u8 mode) {
     ctx.geometryMode = mode;
     nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(mode);
     if (mode == GeometryMode::kMode1) {
-        ctx.flags |= ContextBits::MeshShaders;
+        ctx.flags |= JobContextFlag::GeometryMode1;
     } else {
-        ctx.flags &= ~ContextBits::MeshShaders;
+        ctx.flags &= ~JobContextFlag::GeometryMode1;
     }
 }
 
@@ -485,7 +466,7 @@ s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const
     const ShapeLodCommands& commands = shape.pLodDrawLists[lod];
     const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
     if (item.instanceCount < 2 && NN_UTIL_HAS_ANY(commands.flags, agl::lyr::CommandListFlag::HasCommands) &&
-        (ctx.flags & ContextBits::PrecompiledLists) != 0) {
+        NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::PrecompiledLists)) {
         nn::gfx::CommandBuffer(pCmd).CallCommands(commands.recorded);
     } else {
         DrawShapeLod(shape, *ctx.job, static_cast<s32>(lod), instances);
@@ -661,7 +642,7 @@ bool SetGroupBits(JobContext& ctx, u32 bits) {
     if (ctx.cullFace != static_cast<u8>(cull)) changed = true;
     ctx.cullFace = static_cast<u8>(cull);
 
-    const u32 polygon = (bits >> 4) & 3u;
+    const u32 polygon = (bits >> GroupBits::PolygonModeShift) & 3u;
     const u8 mode = polygon == 2 ? 0 : polygon == 1 ? 1 : 2;
     if (ctx.polygonMode != mode || ctx.polygonModeLast != mode) changed = true;
     ctx.polygonMode = mode;
@@ -673,7 +654,7 @@ void BindStateGroup(JobContext& ctx) {
     EndConditionalRender(ctx);
 
     u32 bits = ctx.groupBits;
-    if ((ctx.flags & ContextBits::NoCull) != 0) bits |= GroupBits::Cull;
+    if (NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::NoCull)) bits |= GroupBits::Cull;
     bits |= ctx.passGroupBits;
 
     SetGroupBits(ctx, bits);
@@ -688,7 +669,7 @@ void BindStateGroup(JobContext& ctx) {
     ctx.passLocations[0] = ctx.passLocations[1] = ~0u;
     ctx.textureTable = ctx.uniformTable = ctx.storageTable = ~0u;
     ctx.materialState = -1;
-    ctx.flags &= ~ContextBits::GroupCleared;
+    ctx.flags &= ~JobContextFlag::BoundOnce;
 }
 
 void BindStateClass(JobContext& ctx, u8 stateClass) {
@@ -697,9 +678,9 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
     const bool blendClass = (stateClass & ClassBits::Blend) != 0;
     const bool equalDepth = (stateClass & ClassBits::EqualDepth) != 0;
 
-    ctx.flags &= ~(ContextBits::BlendClass | ContextBits::DefaultDepthWrite);
-    if (!NN_UTIL_HAS_ANY(word, PassWord::NoBlendClass) && blendClass) ctx.flags |= ContextBits::BlendClass;
-    if (!NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite)) ctx.flags |= ContextBits::DefaultDepthWrite;
+    ctx.flags &= ~(JobContextFlag::BlendClass | JobContextFlag::DefaultDepthWrite);
+    if (!NN_UTIL_HAS_ANY(word, PassWord::NoBlendClass) && blendClass) ctx.flags |= JobContextFlag::BlendClass;
+    if (!NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite)) ctx.flags |= JobContextFlag::DefaultDepthWrite;
 
     const bool reverse = NN_UTIL_HAS_ANY(word, PassWord::ReverseDepth);
     const nn::gfx::DepthFunc orEqual = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
@@ -759,12 +740,13 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     if (!BindMaterial(ctx, item)) return;
 
-    if ((drawFlags & item.pathFlags & SubmeshPathFlag::kGateA) != 0) {
+    const u32 itemPath = nn::util::ToUnderlying(item.pathFlags);
+    if ((drawFlags & itemPath & SubmeshPathFlag::kGateA) != 0) {
         if (!BindIndexStream(*item.pOcclusionQuery, pCmd, ctx.viewSlot, 0)) return;
     }
-    if ((item.pathFlags & SubmeshPathFlag::kGateB) != 0) BindBlendShapeBuffers(item, ctx);
+    if ((itemPath & SubmeshPathFlag::kGateB) != 0) BindBlendShapeBuffers(item, ctx);
 
-    const u32 path = item.pathFlags & drawFlags;
+    const u32 path = itemPath & drawFlags;
     const nn::g3d::ResShape& resource = *shape.pFile;
     s32 triangles = 0;
     if ((path & SubmeshPathFlag::kNotWholeMesh) == 0) {
@@ -945,7 +927,7 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
     if (ctx.geometryMode != 0) {
         ctx.geometryMode = 0;
         nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(0);
-        ctx.flags &= ~ContextBits::MeshShaders;
+        ctx.flags &= ~JobContextFlag::GeometryMode1;
     }
     // (the game asks for the item's name here, and drops it)
     if (nn::util::HasAny(item.flags, OwnerItemFlag::AsksName)) reinterpret_cast<const ShapeItemOfGame&>(shapeItem).GetName();
@@ -970,17 +952,17 @@ struct InstanceDrawing {
 
     InstanceDrawing(const SetupShapeItem& item, const JobContext& ctx, u32 drawFlags) {
         const ShapeResource& shape = *item.pShape;
-        const u32 path = drawFlags & item.pathFlags;
+        const u32 path = drawFlags & nn::util::ToUnderlying(item.pathFlags);
         storedList = ((path >> SubmeshPathFlag::kStoredListBit) & 1u) != 0;
         gate = (path & SubmeshPathFlag::kGateA) != 0;
         secondBind = (path & kPathBit9) != 0;
-        visibleList = (ctx.flags & ContextBits::VisibleList) != 0;
-        lodList = (ctx.flags & ContextBits::PrecompiledLists) != 0 &&
+        visibleList = NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::VisibleList);
+        lodList = NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::PrecompiledLists) &&
                   NN_UTIL_HAS_ANY(shape.pLodDrawLists->flags, agl::lyr::CommandListFlag::HasCommands);
-        queryCondition = (ctx.flags & ContextBits::QueryCondition) != 0;
+        queryCondition = NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::QueryCondition);
         modelCondition = !queryCondition && (ctx.pPass->queueFlags & 1u) != 0;
-        counted = (ctx.flags & ContextBits::Counted) != 0;
-        countedSecond = (ctx.flags & ContextBits::CountedSecond) != 0;
+        counted = NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::CountFirst);
+        countedSecond = NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::CountSecond);
     }
 };
 

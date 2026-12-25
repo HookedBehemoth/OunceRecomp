@@ -43,7 +43,7 @@ s32 DrawWholeMesh(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod) 
     bool listed = false;
     if (!(count > 1u)) {
         const JobLodDrawList& list = shape.pLodDrawLists[lod];
-        if ((list.flags & JobLodDrawList::kValid) != 0 && ((ctx.flags >> ContextFlag::kPrecompiledListsBit) & 1u) != 0) {
+        if (NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands) && NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::PrecompiledLists)) {
             if (pCmd) pCmd->CallCommands(list.commandList);
             listed = true;
         }
@@ -110,23 +110,14 @@ void QueryReportWrite(const JobDrawContext& ctx, JobViewBlockList* pBlocks, cons
 
 /// Bits of JobPass::flags SetupJobContext reads (named by their use)
 namespace SetupPassFlag {
-constexpr s32 kViewFlag100Bit = 1;        // the view's ViewCameraViewFlag::Unk4 gives JobContext::flags 0x100
-constexpr s32 kContextFlag200Bit = 2;     // JobContext::flags gets 0x200
+constexpr s32 kViewFlag100Bit = 1;        // the view's ViewCameraViewFlag::Unk4 gives JobContextFlag::VisibleList
+constexpr s32 kContextFlag200Bit = 2;     // JobContextFlag::NoCull
 constexpr s32 kBlendDefaultsBit = 3;      // the pass word gets 0x50000 (kAlphaSourceZeroBit and bit 18)
 constexpr s32 kOccluderBit = 4;           // the context takes the view's occluder
-constexpr s32 kContextFlag80000Bit = 8;   // JobContext::flags gets 0x80000
+constexpr s32 kContextFlag80000Bit = 8;   // JobContextFlag::ClassAdjust
 }  // namespace SetupPassFlag
 
-/// JobContext::flags bits SetupJobContext sets (meanings unknown beyond their use)
-namespace SetupContextFlag {
-constexpr u32 kFlags7c = 0x7c;
-constexpr u32 kFlag80 = 0x80;
-constexpr u32 kFlag100 = 0x100;
-constexpr u32 kFlag200 = 0x200;
-constexpr u32 kFlag80000 = 0x80000;
-}  // namespace SetupContextFlag
-
-/// JobPass::queueFlags bit 2: JobContext::flags stays without 0x7c
+/// JobPass::queueFlags bit 2: no list recorded ahead is called (JobContextFlag::Recorded)
 constexpr s32 kQueueNoFlags7cBit = 2;
 
 template <typename E>
@@ -146,14 +137,6 @@ constexpr u32 kBlendSources = 0x46;
 constexpr s32 kOffsetMode3Bit = 3;
 constexpr s32 kEqualDepthBit = 31;
 }  // namespace ClassBit
-
-namespace BindFlag {
-constexpr u32 kClassBit0 = 1u << 0;
-constexpr u32 kClassBit1 = 1u << 1;
-constexpr u32 kClassBits = kClassBit0 | kClassBit1;
-constexpr s32 kNoCullBit = 9;
-constexpr u32 kGroupCleared = 0xb000;
-}  // namespace BindFlag
 
 namespace GroupBit {
 constexpr u32 kCullBits = 0x3;
@@ -193,8 +176,8 @@ void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group
         sb.unkC8 = -1;
     }
     u32 bits = sb.groupBits;
-    const u32 flags = ctx.flags;
-    if (((flags >> BindFlag::kNoCullBit) & 1u) != 0) bits |= GroupBit::kCullBits;
+    const JobContextFlag flags = ctx.flags;
+    if (NN_UTIL_HAS_ANY(flags, JobContextFlag::NoCull)) bits |= GroupBit::kCullBits;
     bits |= sb.unk3a;
     const u32 offset = bits & GroupBit::kOffset;
     const u32 enables = sb.polygonOffsetEnables;
@@ -232,7 +215,7 @@ void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group
     sb.unk88[0] = ~0ull;
     sb.unk88[1] = ~0ull;
     sb.unk98 = -1;
-    ctx.flags = flags & ~BindFlag::kGroupCleared;
+    ctx.flags = flags & ~JobContextFlag::BoundOnce;
 }
 
 /// The state class's blend, colour, depth, stencil and polygon state, written to the command buffer
@@ -281,10 +264,10 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
     const PassWord word = ctx.passWord;
     const u32 bit0Source = stateClass & ClassBit::kClassBit0Source;
     ctx.stateClass = static_cast<u8>(stateClass);
-    u32 bit0 = bit0Source != 0 ? 1u : 0u;
-    if (NN_UTIL_HAS_ANY(word, PassWord::NoBlendClass)) bit0 = 0;
-    const u32 bit1 = NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite) ? 0u : BindFlag::kClassBit1;
-    ctx.flags = (bit1 | (ctx.flags & ~BindFlag::kClassBits)) | bit0;
+    const bool blendClass = bit0Source != 0 && !NN_UTIL_HAS_ANY(word, PassWord::NoBlendClass);
+    const bool depthWrite = !NN_UTIL_HAS_ANY(word, PassWord::DepthWrite | PassWord::NoDepthWrite);
+    ctx.flags = nn::util::WithFlags(nn::util::WithFlags(ctx.flags, JobContextFlag::BlendClass, blendClass),
+                                    JobContextFlag::DefaultDepthWrite, depthWrite);
 
     const bool reverseDepth = NN_UTIL_HAS_ANY(word, PassWord::ReverseDepth);
     nn::gfx::DepthFunc func = reverseDepth ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
@@ -392,7 +375,7 @@ PassWord SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k
     c.groupBits = 0;
     c.stateClass = 0;
     c.viewSlot = p.viewSlot;
-    c.flags = 0;
+    c.flags = JobContextFlag::None;
     c.boundEnv = 0xff;
     c.keyBlendTargets = 0;
     c.slotOverride = 0xff;
@@ -496,14 +479,14 @@ PassWord SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k
     c.channelMask = static_cast<u32>(channel);
     c.unk74 = 1;
 
-    u32 f = c.flags;
+    JobContextFlag f = c.flags;
     if (!NN_UTIL_HAS_ANY(word, PassWord::NoContextUnk7c) && ((p.queueFlags >> kQueueNoFlags7cBit) & 1u) == 0)
-        f |= SetupContextFlag::kFlags7c;
-    u32 g = in.flag80 ? f | SetupContextFlag::kFlag80 : f;
+        f |= JobContextFlag::Recorded;
+    JobContextFlag g = in.flag80 ? f | JobContextFlag::TextureHandles : f;
     c.flags = g;
     if (NN_UTIL_HAS_ANY(word, PassWord::ContextUnk200) || ((p.flags >> SetupPassFlag::kContextFlag200Bit) & 1u) != 0)
-        c.flags = g = g | SetupContextFlag::kFlag200;
-    if (((p.flags >> SetupPassFlag::kContextFlag80000Bit) & 1u) != 0) c.flags = g | SetupContextFlag::kFlag80000;
+        c.flags = g = g | JobContextFlag::NoCull;
+    if (((p.flags >> SetupPassFlag::kContextFlag80000Bit) & 1u) != 0) c.flags = g | JobContextFlag::ClassAdjust;
 
     c.stateClass = 0xff;
     if (k.viewIndex != c.viewIndex) {
@@ -518,7 +501,7 @@ PassWord SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k
             bit = NN_UTIL_HAS_ANY(keyView.viewFlags, agl::ViewCameraViewFlag::Unk4) &&
                   !NN_UTIL_HAS_ANY(word, PassWord::Unk28);
         }
-        c.flags = bit ? (c.flags | SetupContextFlag::kFlag100) : (c.flags & ~SetupContextFlag::kFlag100);
+        c.flags = bit ? (c.flags | JobContextFlag::VisibleList) : (c.flags & ~JobContextFlag::VisibleList);
         c.pOccluder = ((p.flags >> SetupPassFlag::kOccluderBit) & 1u) != 0 ? view.pOccluder : nullptr;
         c.occluderIndexThreshold = view.occluderIndexThreshold;
     }
@@ -612,8 +595,9 @@ JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const Ren
     const u32 sel20 = select & (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel20) ? 1u : 0u);
     const u32 sel80 = (NN_UTIL_HAS_ANY(word, PassWord::JobMaskSel80) ? 1u : 0u) &
                       (static_cast<u32>(pass.flags) >> PassFlag::kMaskSelect80Bit);
-    ctx.flags = (ctx.flags & ~ContextFlag::kMaskSels) | (sel40 ? ContextFlag::kMaskSel40 : 0u) |
-                (sel20 ? ContextFlag::kMaskSel20 : 0u) | (sel80 ? ContextFlag::kMaskSel80 : 0u);
+    ctx.flags = (ctx.flags & ~JobContextFlag::MaskSelects) | (sel40 ? JobContextFlag::CountFirst : JobContextFlag::None) |
+                (sel20 ? JobContextFlag::QueryCondition : JobContextFlag::None) |
+                (sel80 ? JobContextFlag::CountSecond : JobContextFlag::None);
 
     u64 queueBit = 0;
     if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskQueue)) {
@@ -711,9 +695,8 @@ static void SetShapeGeometryMode(JobDrawContext& ctx, const JobShapeResource& sh
     if (mode == ctx.geometryMode) return;
     ctx.geometryMode = mode;
     if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->SetGeometryMode(mode);
-    if (mode == GeometryMode::kMode1 || (ctx.flags & ContextFlag::kGeometryMode1) != 0) {
-        ctx.flags = (ctx.flags & ~ContextFlag::kGeometryMode1) |
-                    (mode == GeometryMode::kMode1 ? ContextFlag::kGeometryMode1 : 0u);
+    if (mode == GeometryMode::kMode1 || NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::GeometryMode1)) {
+        ctx.flags = nn::util::WithFlags(ctx.flags, JobContextFlag::GeometryMode1, mode == GeometryMode::kMode1);
     }
 }
 
@@ -760,7 +743,7 @@ void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         u32 stateClass = state & RecordState::kClassMask;
         if ((ctx.stateClassMask & record.passMask) != 0) {
             if (((state >> RecordState::kClassAdjustBit) & 1u) != 0) {
-                stateClass |= (ctx.flags >> StateClass::kAdjustShift) & StateClass::kAdjust;
+                stateClass |= NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::ClassAdjust) ? StateClass::kAdjust : 0u;
             } else {
                 stateClass |= StateClass::kUnadjusted;
             }
@@ -807,7 +790,7 @@ void RunPlainRecordLoop(JobDrawContext& ctx, JobStateBindContext& sb, const JobP
         u32 stateClass = state & RecordState::kClassMask;
         if ((ctx.stateClassMask & passMask) != 0) {
             if (((state >> RecordState::kClassAdjustBit) & 1u) != 0) {
-                stateClass |= (ctx.flags >> StateClass::kAdjustShift) & StateClass::kAdjust;
+                stateClass |= NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::ClassAdjust) ? StateClass::kAdjust : 0u;
             } else {
                 stateClass |= StateClass::kUnadjusted;
             }
@@ -844,7 +827,7 @@ void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         u32 stateClass = state & RecordState::kClassMask;
         if ((ctx.stateClassMask & record.passMask) != 0) {
             if (((state >> RecordState::kClassAdjustBit) & 1u) != 0) {
-                stateClass |= (ctx.flags >> StateClass::kAdjustShift) & StateClass::kAdjust;
+                stateClass |= NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::ClassAdjust) ? StateClass::kAdjust : 0u;
             } else {
                 stateClass |= StateClass::kUnadjusted;
             }
@@ -898,7 +881,7 @@ void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppReco
         u32 stateClass = state & RecordState::kClassMask;
         if ((ctx.stateClassMask & record.passMask) != 0) {
             if (((state >> RecordState::kClassAdjustBit) & 1u) != 0) {
-                stateClass |= (ctx.flags >> StateClass::kAdjustShift) & StateClass::kAdjust;
+                stateClass |= NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::ClassAdjust) ? StateClass::kAdjust : 0u;
             } else {
                 stateClass |= StateClass::kUnadjusted;
             }

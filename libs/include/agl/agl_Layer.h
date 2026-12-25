@@ -192,10 +192,10 @@ enum class LayerDisplayFlag : u32 {
     ListPerStepOrProfiled = ListPerStep | ProfiledSteps,
     FinishEachList = 1u << 12,
     FinishLists = 1u << 13,
-    ListKind = 1u << 15,
+    SubmitsLists = 1u << 15,             // its lists are submitted (CommandListFlag::Submitted), not called
     CallTogether = 1u << 16,
     SplitLists = 1u << 17,
-    SubmitBefore = 1u << 18,             // with ListKind
+    SubmitBefore = 1u << 18,             // with SubmitsLists
     SubmitAlways = 1u << 19,
     SplitAtLateList = 1u << 21,
 };
