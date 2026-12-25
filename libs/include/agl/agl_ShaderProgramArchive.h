@@ -5,6 +5,8 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
+#include "vk/vk_Buffer.h"
+#include "vk/vk_MemoryPool.h"
 
 namespace sead {
 class Heap;
@@ -34,15 +36,15 @@ struct ResBinaryShaderArchiveData {
     u32 programsOffset;        // +0x14: the stage records' table, from the body
     u32 codeSize;              // +0x18
     u32 codeOffset;            // +0x1c: from the file
-    NvnMemoryPoolObject nvnMemoryPool;   // +0x20: the code's pool (its buffer address 0: not made yet)
-    NvnBufferObject nvnBuffer;           // +0x120: a buffer over the code
+    vk::MemoryPool nativePool;   // +0x20: the code's pool (its buffer address 0: not made yet)
+    vk::Buffer nativeBuffer;           // +0x120: a buffer over the code
 
     u8* GetBody() { return reinterpret_cast<u8*>(this) + BodyOffset; }
     u8* GetTable() { return GetBody() + programsOffset; }
 };
 static_assert(NN_OFFSETOF(ResBinaryShaderArchiveData, flags) == 0x0c);
 static_assert(NN_OFFSETOF(ResBinaryShaderArchiveData, codeOffset) == 0x1c);
-static_assert(NN_OFFSETOF(ResBinaryShaderArchiveData, nvnBuffer) == 0x120);
+static_assert(NN_OFFSETOF(ResBinaryShaderArchiveData, nativeBuffer) == 0x120);
 static_assert(sizeof(ResBinaryShaderArchiveData) == ResBinaryShaderArchiveData::BodyOffset);
 
 class ResBinaryShaderArchive {

@@ -9,16 +9,8 @@
 // of that name. Read as C and as C++
 
 #define NVN_PROC_LIST(NVN_PROC) \
-    NVN_PROC(void*, BufferMap, (const NvnBufferObject* pBuffer), pBuffer) \
-    NVN_PROC(void, BufferFlushMappedRange, (const NvnBufferObject* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
-    NVN_PROC(void, BufferBuilderSetDevice, (NvnBufferBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
-    NVN_PROC(void, BufferBuilderSetDefaults, (NvnBufferBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(void, BufferBuilderSetStorage, (NvnBufferBuilderObject* pBuilder, NvnMemoryPoolObject* pPool, int64_t offset, uint64_t size), pBuilder, pPool, offset, size) \
-    NVN_PROC(uint32_t, BufferInitialize, (NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder), pBuffer, pBuilder) \
-    NVN_PROC(void, BufferFinalize, (NvnBufferObject* pBuffer), pBuffer) \
     NVN_PROC(uint64_t, TextureBuilderGetZCullStorageSize, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(int32_t, TextureBuilderGetStorageClass, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(uint64_t, BufferGetAddress, (const NvnBufferObject* pBuffer), pBuffer) \
     NVN_PROC(void, TextureBuilderSetDevice, (NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, TextureBuilderSetDefaults, (NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, TextureBuilderSetTarget, (NvnTextureBuilderObject* pBuilder, uint32_t value), pBuilder, value) \
@@ -40,11 +32,10 @@
     NVN_PROC(void, DeviceSetWindowOriginMode, (NvnDeviceObject* pDevice, uint32_t mode), pDevice, mode) \
     NVN_PROC(void, DeviceSetDepthMode, (NvnDeviceObject* pDevice, uint32_t mode), pDevice, mode) \
     NVN_PROC(uint32_t, DeviceRegisterFastClearColor, (NvnDeviceObject* pDevice, const float* pColor, uint32_t format), pDevice, pColor, format) \
-    NVN_PROC(void, TextureBuilderSetStorage, (NvnTextureBuilderObject* pBuilder, NvnMemoryPoolObject* pPool, int64_t offset), pBuilder, pPool, offset) \
+    NVN_PROC(void, TextureBuilderSetStorage, (NvnTextureBuilderObject* pBuilder, nvn_pool* pPool, int64_t offset), pBuilder, pPool, offset) \
     NVN_PROC(uint64_t, TextureBuilderGetStorageSize, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, TextureBuilderSetPackagedTextureLayout, (NvnTextureBuilderObject* pBuilder, const NvnPackagedTextureLayoutObject* pLayout), pBuilder, pLayout) \
     NVN_PROC(uint32_t, TextureInitialize, (NvnTextureObject* pTexture, const NvnTextureBuilderObject* pBuilder), pTexture, pBuilder) \
-    NVN_PROC(void, MemoryPoolInvalidateMappedRange, (NvnMemoryPoolObject* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
     NVN_PROC(void, DeviceBuilderSetDefaults, (NvnDeviceBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, DeviceBuilderSetFlags, (NvnDeviceBuilderObject* pBuilder, uint32_t flags), pBuilder, flags) \
     NVN_PROC(uint32_t, DeviceInitialize, (NvnDeviceObject* pDevice, const NvnDeviceBuilderObject* pBuilder), pDevice, pBuilder) \
@@ -70,19 +61,6 @@
     NVN_PROC(void, TextureFlushTexels, (const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const NvnCopyRegion* pRegion), pTexture, pView, pRegion) \
     NVN_PROC(void, TextureInvalidateTexels, (const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const NvnCopyRegion* pRegion), pTexture, pView, pRegion) \
     NVN_PROC(void, TextureViewSetFormat, (NvnTextureViewObject* pView, uint32_t format), pView, format) \
-    NVN_PROC(void, MemoryPoolBuilderSetDefaults, (NvnMemoryPoolBuilderObject* pBuilder), pBuilder) \
-    NVN_PROC(void, MemoryPoolBuilderSetDevice, (NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
-    NVN_PROC(void, MemoryPoolBuilderSetFlags, (NvnMemoryPoolBuilderObject* pBuilder, uint32_t flags), pBuilder, flags) \
-    NVN_PROC(void, MemoryPoolBuilderSetStorage, (NvnMemoryPoolBuilderObject* pBuilder, void* pMemory, uint64_t size), pBuilder, pMemory, size) \
-    NVN_PROC(void, MemoryPoolFinalize, (NvnMemoryPoolObject* pPool), pPool) \
-    NVN_PROC(uint32_t, MemoryPoolGetFlags, (NvnMemoryPoolObject* pPool), pPool) \
-    NVN_PROC(void*, MemoryPoolMap, (const NvnMemoryPoolObject* pPool), pPool) \
-    NVN_PROC(uint64_t, MemoryPoolGetBufferAddress, (const NvnMemoryPoolObject* pPool), pPool) \
-    NVN_PROC(uint64_t, MemoryPoolGetSize, (const NvnMemoryPoolObject* pPool), pPool) \
-    NVN_PROC(void, MemoryPoolFlushMappedRange, (NvnMemoryPoolObject* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
-    NVN_PROC(void, MemoryPoolSetDebugLabel, (NvnMemoryPoolObject* pPool, const char* pLabel), pPool, pLabel) \
-    NVN_PROC(uint32_t, MemoryPoolMapVirtual, (NvnMemoryPoolObject* pPool, int32_t count, const void* pRequests), pPool, count, pRequests) \
-    NVN_PROC(void, BufferInvalidateMappedRange, (const NvnBufferObject* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
     NVN_PROC(uint64_t, DeviceGetTimestampInNanoseconds, (const NvnDeviceObject* pDevice, const void* pCounterData), pDevice, pCounterData) \
     NVN_PROC(void, TextureBuilderSetSize2D, (NvnTextureBuilderObject* pBuilder, int32_t width, int32_t height), pBuilder, width, height)
 

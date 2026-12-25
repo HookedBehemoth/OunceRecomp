@@ -1,12 +1,14 @@
 #include "nn/gfx/gfx_NvnBackend.h"
 
-#include "engine/engine_System.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 
 namespace nn::gfx {
 namespace {
+
+// (a pool as the runtime's textures take it)
+nvn_pool* ToNvn(vk::MemoryPool* pPool) { return reinterpret_cast<nvn_pool*>(pPool); }
 
 class NvnResourceBackend final : public ResourceBackend {
 public:
@@ -29,66 +31,6 @@ public:
         nvn::DeviceSetDepthMode(pNvnDevice, static_cast<u32>(mode));
     }
 
-    void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, nvn::MemoryPoolFlags flags) override {
-        nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
-        nvn::MemoryPoolBuilderSetDefaults(pBuilder);
-        nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
-        nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
-    }
-    bool MemoryPoolInitialize(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder, const PoolMaker& maker) override {
-        engine::MakeMemoryPool(pPool, pBuilder, maker);
-        return true;   // (one that cannot be made is fatal)
-    }
-    void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice,
-                              nvn::MemoryPoolFlags flags, void* pMemory, u64 size) override {
-        nvn::MemoryPoolBuilderSetDefaults(pBuilder);
-        nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
-        nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
-        nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
-    }
-    void* MemoryPoolMap(NvnMemoryPoolObject* pPool) override { return nvn::MemoryPoolMap(pPool); }
-    void MemoryPoolFinalize(NvnMemoryPoolObject* pPool) override { nvn::MemoryPoolFinalize(pPool); }
-    u64 MemoryPoolGetBufferAddress(const NvnMemoryPoolObject* pPool) override { return nvn::MemoryPoolGetBufferAddress(pPool); }
-    u64 MemoryPoolGetSize(const NvnMemoryPoolObject* pPool) override { return nvn::MemoryPoolGetSize(pPool); }
-    void MemoryPoolSetDebugLabel(NvnMemoryPoolObject* pPool, const char* pLabel) override { nvn::MemoryPoolSetDebugLabel(pPool, pLabel); }
-    void MemoryPoolMapVirtual(NvnMemoryPoolObject* pPool, s32 count, const void* pRequests) override {
-        // (the result not looked at, as the game does not)
-        nvn::MemoryPoolMapVirtual(pPool, count, pRequests);
-    }
-    nvn::MemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject* pPool) override { return static_cast<nvn::MemoryPoolFlags>(nvn::MemoryPoolGetFlags(pPool)); }
-    void MemoryPoolFlushMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) override {
-        nvn::MemoryPoolFlushMappedRange(pPool, offset, size);
-    }
-    void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) override {
-        nvn::MemoryPoolInvalidateMappedRange(pPool, offset, size);
-    }
-
-    void BufferInit(NvnBufferObject* pBuffer, const Device* pDevice, NvnMemoryPoolObject* pPool, s64 offset, u64 size) override {
-        NvnObjectStorage<NvnBufferBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnBufferBuilderObject& builder = room.object;
-        nvn::BufferBuilderSetDefaults(&builder);
-        nvn::BufferBuilderSetDevice(&builder, GetNvnDevice(pDevice));
-        nvn::BufferBuilderSetStorage(&builder, pPool, offset, size);
-        nvn::BufferInitialize(pBuffer, &builder);
-    }
-    void BufferBuilderFill(NvnBufferBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, NvnMemoryPoolObject* pPool, s64 offset, u64 size) override {
-        nvn::BufferBuilderSetDevice(pBuilder, pNvnDevice);
-        nvn::BufferBuilderSetDefaults(pBuilder);
-        nvn::BufferBuilderSetStorage(pBuilder, pPool, offset, size);
-    }
-    bool BufferInitialize(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder) override {
-        return nvn::BufferInitialize(pBuffer, pBuilder) != 0;
-    }
-    void BufferFinalize(NvnBufferObject* pBuffer) override { nvn::BufferFinalize(pBuffer); }
-    u64 BufferGetAddress(const NvnBufferObject* pBuffer) override { return nvn::BufferGetAddress(pBuffer); }
-    void* BufferMap(const NvnBufferObject* pBuffer) override { return nvn::BufferMap(pBuffer); }
-    void BufferFlushMappedRange(const NvnBufferObject* pBuffer, s64 offset, u64 size) override {
-        nvn::BufferFlushMappedRange(pBuffer, offset, size);
-    }
-    void BufferInvalidateMappedRange(const NvnBufferObject* pBuffer, s64 offset, u64 size) override {
-        nvn::BufferInvalidateMappedRange(pBuffer, offset, size);
-    }
-
     void TextureCalcSizes(const Device* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign, u64* pZCullSize, u32* pFlags) override {
         NvnObjectStorage<NvnTextureBuilderObject, 0x100> room = {};   // (the room the backend gives it)
         NvnTextureBuilderObject& builder = room.object;
@@ -103,11 +45,11 @@ public:
     }
     u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetZCullStorageSize(pBuilder); }
     s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetStorageClass(pBuilder); }
-    bool TextureInit(NvnTextureObject* pTexture, const Device* pDevice, const TextureDesc& desc, NvnMemoryPoolObject* pPool, s64 offset) override {
+    bool TextureInit(NvnTextureObject* pTexture, const Device* pDevice, const TextureDesc& desc, vk::MemoryPool* pPool, s64 offset) override {
         NvnObjectStorage<NvnTextureBuilderObject, 0x100> room = {};   // (the room the backend gives it)
         NvnTextureBuilderObject& builder = room.object;
         FillTextureBuilder(&builder, pDevice, desc);
-        nvn::TextureBuilderSetStorage(&builder, pPool, offset);
+        nvn::TextureBuilderSetStorage(&builder, ToNvn(pPool), offset);
         return nvn::TextureInitialize(pTexture, &builder) != 0;
     }
     void TextureFinalize(NvnTextureObject* pTexture) override { nvn::TextureFinalize(pTexture); }
@@ -160,10 +102,6 @@ public:
     }
 
 
-    void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
-        nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
-    }
-    void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject* pBuilder) override { nvn::MemoryPoolBuilderSetDefaults(pBuilder); }
     void TextureBuilderSetDevice(NvnTextureBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override { nvn::TextureBuilderSetDevice(pBuilder, pNvnDevice); }
     void TextureBuilderSetDefaults(NvnTextureBuilderObject* pBuilder) override { nvn::TextureBuilderSetDefaults(pBuilder); }
     void TextureBuilderSetSize2D(NvnTextureBuilderObject* pBuilder, s32 width, s32 height) override {
@@ -172,8 +110,8 @@ public:
     void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) override { nvn::TextureBuilderSetTarget(pBuilder, target); }
     void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) override { nvn::TextureBuilderSetFormat(pBuilder, nn::util::ToUnderlying(format)); }
     void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) override { nvn::TextureBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags)); }
-    void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, NvnMemoryPoolObject* pNvnPool, s64 offset) override {
-        nvn::TextureBuilderSetStorage(pBuilder, pNvnPool, offset);
+    void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNativePool, s64 offset) override {
+        nvn::TextureBuilderSetStorage(pBuilder, ToNvn(pNativePool), offset);
     }
     u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetStorageSize(pBuilder); }
     u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject* pBuilder) override {
@@ -197,10 +135,6 @@ public:
         nvn::TextureBuilderSetSwizzle(pBuilder, r, g, b, a);
     }
     void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject* pBuilder, u32 mode) override { nvn::TextureBuilderSetDepthStencilMode(pBuilder, mode); }
-    void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject* pBuilder, nvn::MemoryPoolFlags flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags)); }
-    void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject* pBuilder, void* pMemory, u64 size) override {
-        nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
-    }
 
     u64 BootstrapLoader(const char* pName) override { return nvn::BootstrapLoader(pName); }
     void DeviceBuilderSetDefaults(NvnDeviceBuilderObject* pBuilder) override { nvn::DeviceBuilderSetDefaults(pBuilder); }

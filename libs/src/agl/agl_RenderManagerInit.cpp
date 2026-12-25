@@ -274,11 +274,8 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
     const GPUMemAddress useAddressInPool(useOffset, pUsePool != nullptr ? pUsePool->GetSerial() : 0u, pUsePool,
                                          &useMemory);
     useAddressInPool.FlushCpuCache(useMemory.GetSize());
-    NvnBufferBuilderObject builder = {};
-    gfx.BufferBuilderFill(&builder, device.pNvnDevice, pUsePool != nullptr ? pUsePool->GetNvnMemoryPool() : nullptr,
-                          static_cast<s64>(useOffset), useMemory.GetSize());
-    gfx.BufferInitialize(&useBuffer, &builder);
-    useAddress = gfx.BufferGetAddress(&useBuffer);
+    useBuffer.Initialize(pUsePool != nullptr ? pUsePool->GetNativePool() : nullptr, static_cast<s64>(useOffset), useMemory.GetSize());
+    useAddress = useBuffer.GetGpuAddress();
 
     driverQueues.Initialize(arg, pHeap, pTimestampHeap);
 }

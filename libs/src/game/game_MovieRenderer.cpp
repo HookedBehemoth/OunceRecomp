@@ -27,7 +27,7 @@ agl::DynamicTexture& AllocatePlane(agl::DrawHolder& holder, agl::TextureFormat f
     return agl::record::AllocateTexture(holder, desc, place);
 }
 
-void CopyPlane(agl::DrawHolder& holder, const NvnBufferObject& buffer, const agl::DynamicTexture& texture,
+void CopyPlane(agl::DrawHolder& holder, const vk::Buffer& buffer, const agl::DynamicTexture& texture,
                const nn::gfx::CopyRegion& region) {
     const NvnTextureObject* pTexture = agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
     nn::gfx::CommandBuffer(holder.pCommands)
@@ -43,7 +43,6 @@ void MovieRenderer::Init(f32 newValue, void* pHeap, void* pNewOwner, u32 newWidt
     value = newValue;
     const u64 lumaSize = static_cast<u64>(newHeight * newWidth);
     const u64 chromaSize = static_cast<u64>((newHeight >> 1) * (newWidth & ~1u));
-    const nn::gfx::Device* pDevice = agl::GetGraphicsDevice().pGfxDevice;
     for (s32 i = 0; i < CopyCount; i++) {
         agl::GPUMemBlockDesc desc;
         desc.size = lumaSize + chromaSize;
@@ -52,10 +51,9 @@ void MovieRenderer::Init(f32 newValue, void* pHeap, void* pNewOwner, u32 newWidt
         desc.kind = kMemoryKind;
         desc.pName = "Unknown";
         agl::AllocGPUMemBlockOfKind(memory[i], desc, 1);
-        NvnMemoryPoolObject* pPool = memory[i].GetMemoryPool()->GetNvnMemoryPool();
-        nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-        gfx.BufferInit(&lumaBuffers[i], pDevice, pPool, 0, lumaSize);
-        gfx.BufferInit(&chromaBuffers[i], pDevice, pPool, static_cast<s64>(lumaSize), chromaSize);
+        vk::MemoryPool* pPool = memory[i].GetMemoryPool()->GetNativePool();
+        lumaBuffers[i].Initialize(pPool, 0, lumaSize);
+        chromaBuffers[i].Initialize(pPool, static_cast<s64>(lumaSize), chromaSize);
     }
 }
 

@@ -3,6 +3,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "nn/types.h"
 #include "tera/tera_Height.h"
+#include "vk/vk_Buffer.h"
 
 namespace tera {
 
@@ -15,7 +16,7 @@ struct IndexBuffer {
     nn::gfx::DrawPrimitive mode;     // +0x0c
     u8 unk_10[0x24];
     u32 index_size;   // +0x34: bytes
-    NvnBufferObject buffer;   // +0x38
+    vk::Buffer buffer;   // +0x38
 
     u64 GetBufferAddress() const;
 };

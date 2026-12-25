@@ -25,7 +25,7 @@ public:
     s64 Allocate(u64 size, u64 alignment) override;
     void Free(s64 offset) override;
     void Swap() override;
-    void* GetMemoryPool() override { return &m_MemoryPool; }
+    nn::gfx::MemoryPool* GetMemoryPool() override { return &m_MemoryPool; }
     u32 GetMemoryPoolType() override { return m_MemoryPoolType; }
 
     u64 GetTotalSize() const { return m_PoolSize; }

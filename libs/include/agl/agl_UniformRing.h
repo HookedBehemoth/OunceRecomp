@@ -4,6 +4,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "nn/gfx/gfx_Buffer.h"
+#include "vk/vk_Buffer.h"
 
 namespace agl {
 
@@ -70,7 +71,7 @@ struct DynamicUniformBlock {
 
     const void* pVirtuals = nullptr;    // +0x00: the image's
     GPUMemBlockBase memory;             // +0x08
-    NvnBufferObject buffer{};     // +0x48
+    vk::Buffer buffer{};     // +0x48
     u64 address = 0;                    // +0x78: the buffer's GPU address
 
     /// Its memory from the heap (null: the thread's), and the buffer over it (counted as the render manager's)

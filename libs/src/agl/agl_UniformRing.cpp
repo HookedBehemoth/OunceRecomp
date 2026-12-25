@@ -89,8 +89,7 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
             nn::gfx::Buffer::Finalize(&m_Buffer);
             buffers.fetch_sub(1);
         }
-        nn::gfx::GetResourceBackend().BufferInit(&m_Buffer, GetGraphicsDevice().pGfxDevice, pPool->GetNvnMemoryPool(),
-                                                 static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
+        m_Buffer.Initialize(pPool->GetNativePool(), static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
         buffers.fetch_add(1);
         m_BaseAddress = nn::gfx::Buffer::GetAddress(&m_Buffer);
         m_LayoutFlags |= LayoutFlag_HasBuffer;
@@ -112,10 +111,7 @@ void DynamicUniformBlock::Init(sead::Heap* pHeap) {
     if (!memory.Allocate(desc, 1) && pHeap == nullptr) sead::GetCurrentHeap();
     memory.SetKind(static_cast<u16>(MemoryKind));
     detail::MemoryPool* pPool = memory.GetMemoryPool();
-    NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
-    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder.object, GetGraphicsDevice().pNvnDevice, pPool->GetNvnMemoryPool(),
-                                                    static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
-    GetRenderManager().InitializeBuffer(&buffer, &builder.object, RenderManager::ObjectKind_Buffer);
+    GetRenderManager().InitializeBuffer(&buffer, pPool->GetNativePool(), static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize(), RenderManager::ObjectKind_Buffer);
     address = nn::gfx::Buffer::GetAddress(&buffer);
 }
 

@@ -207,7 +207,7 @@ void present_run(const nvn_tex& t, const int crop[4]);
 bool shots_anchor_seen();   // (the shots' anchor was reached: gpu_shots_anchor)
 uint64_t present_count();   // (presents the host asked for so far: the frame number)
 
-// ---- vk_memory.cpp: the memory pools' Vulkan backing by class (libs/include/vk/nvn_pool_role.h, docs/graphics/memory.md) ----
+// ---- vk_memory.cpp: the memory pools' Vulkan backing by class (libs/include/vk/vk_PoolClass.h, docs/graphics/memory.md) ----
 /// What a list's command does with a pool range it binds or names (a write use of an uploaded pool is fatal)
 enum MemUse : uint8_t {
     MU_UNIFORM, MU_VERTEX, MU_INDEX, MU_INDIRECT, MU_STORAGE, MU_STORAGE_WRITTEN, MU_COPY_SRC, MU_COPY_DST, MU_FILL, MU_TEXELS, MU_CONDITION,
@@ -215,12 +215,6 @@ enum MemUse : uint8_t {
 };
 struct List;
 bool memory_init();
-/// nvnMemoryPoolInitialize: the pool's class (fatal for a combination no rule covers) and the pointer nvnMemoryPoolMap returns
-void* memory_pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls);
-/// nvnMemoryPoolFinalize (a host-cached pool's bytes copied back into its storage first)
-void memory_pool_destroy(uint64_t gpu, uint64_t size);
-/// nvn*InvalidateMappedRange: nothing for memory the CPU shares with the GPU, fatal for a pool the GPU must not write
-void memory_invalidate(uint64_t gpu, uint64_t size);
 bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
 /// [gpu, gpu + size) is in one pool the GPU can use (made now if it was not yet): for candidates a program picks among at
 /// run time (descriptor tables, report addresses), which may name memory no GPU work uses. No error when not
@@ -237,7 +231,6 @@ bool memory_one_copy(uint64_t gpu, uint64_t size);
 /// (sender thread): VK_NULL_HANDLE when nothing is due; its staging is released once timeline_value completes
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);
 bool memory_uploads_due();
-void memory_upload(uint64_t gpu, uint64_t size);   // (an UPLOADED pool's range, from its storage, before the next submission)
 void memory_stats(char* out, size_t cap);
 /// The storage (in the guest's memory) of the live uploaded and host-only pools: [0] uploaded, [1] host-only; their bytes,
 /// and of them the pages resident (the main memory line's split of the guest's pages)

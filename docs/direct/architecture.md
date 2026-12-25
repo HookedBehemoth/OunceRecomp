@@ -6,7 +6,7 @@ The rules the back end keeps and the open work are in [the direct back end plan]
 
 ## The seam
 
-The host's NVN layer, `runtime/nvn_native.c`, keeps the NVN objects: device, memory pools, buffers, textures, samplers,
+The host's NVN layer, `runtime/nvn_native.c`, keeps the NVN objects: device, buffers, textures, samplers,
 syncs and events, and a command buffer's open list. Commands are not its: libs (`libs/src/gfx/gfx_CommandBuffer.cpp`)
 calls the back end's function for each, on the calling thread (`libs/include/vk/gpu_cmd_api.h`), with the open list that
 `nvn_cmd_record` gives. A command proc that the game's own code would call is not implemented and stops the game. The
@@ -85,8 +85,8 @@ What a translated program expects at a draw is in [the shader contract](shader-c
 
 ## Guest memory on the GPU
 
-Every memory pool the game makes gets its class when it is made, from its NVN flags and the role of the code that makes
-it ([memory](../graphics/memory.md), `libs/include/vk/nvn_pool_role.h`). A pool the GPU uses has a region: a buffer over the
+Every memory pool (`vk::MemoryPool`, made by libs) gets its class when it is made, from its NVN flags and the role of the code that makes
+it ([memory](../graphics/memory.md), `libs/include/vk/vk_PoolClass.h`). A pool the GPU uses has a region: a buffer over the
 pool's NVN address range, in an arena of its memory type: device-local for VRAM, uploaded and mapped
 pools, host-cached for pools that the CPU reads back. For the last two the game's pointer is the Vulkan mapping. Shaders, vertex and index buffers, copies and reports find a region by its NVN address. A use outside every
 region stops the game.
@@ -121,8 +121,8 @@ the store has no record of, and a texture with packaged data that is not the sto
 naming the game's call, and a strict event. There is no texture cache keyed by guest bytes and no page tracking.
 
 Virtual and physical memory pools exist only where a game patch claims them as render-target storage
-(the images role, `libs/include/vk/nvn_pool_role.h`): their GPU range has no memory behind it, and `nvnMemoryPoolMapVirtual` does nothing. Any
-other virtual or physical pool, and any other mapping, is an error. Sparse textures are not supported.
+(the images role, `libs/include/vk/vk_PoolClass.h`): their GPU range has no memory behind it, and nothing is mapped into it. Any
+other virtual or physical pool is an error. Sparse textures are not supported.
 
 ## Task and mesh shaders
 

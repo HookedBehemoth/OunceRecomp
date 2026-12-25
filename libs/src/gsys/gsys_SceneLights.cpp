@@ -83,11 +83,11 @@ void* GetDirectionTexture(const LightDirectionReceiver& receiver, u32 viewSlot) 
 void FlushBlock(const agl::UniformBlock& block) {
     constexpr u64 kCacheLine = 0x40;
     agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
+    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
     const u64 first = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(offset + block.GetSize(), kCacheLine);
-    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
 }
 
 }  // namespace

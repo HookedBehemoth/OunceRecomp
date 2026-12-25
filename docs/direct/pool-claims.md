@@ -1,7 +1,7 @@
 # Pool facts from the claims census
 
 The claims system was deleted. Each pool now gets its class when it is made: see [memory](../graphics/memory.md) and
-`libs/include/vk/nvn_pool_role.h`. This page keeps what the old census found about the games' pools and is written nowhere else.
+`libs/include/vk/vk_PoolClass.h`. This page keeps what the old census found about the games' pools and is written nowhere else.
 
 ## OoT: what the GPU writes and the CPU reads
 

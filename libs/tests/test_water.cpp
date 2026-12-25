@@ -7,7 +7,7 @@
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nvn/nvn_Enum.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 
 namespace {
@@ -30,19 +30,7 @@ sead::Frustum MakeUnitViewFrustum() {
     return f;
 }
 
-s32 g_FlushCalls = 0;
-u64 g_LastFlushOffset = 0;
-u64 g_LastFlushSize = 0;
-
 }  // namespace
-
-// (the NVN stand-in's: every pool CPU-cached, its flushes counted)
-extern "C" uint32_t hr_nvn_MemoryPoolGetFlags(void*) { return nn::util::ToUnderlying(nn::gfx::NvnMemoryPoolFlags::CpuCached); }
-extern "C" void hr_nvn_MemoryPoolFlushMappedRange(void*, int64_t offset, uint64_t size) {
-    ++g_FlushCalls;
-    g_LastFlushOffset = static_cast<u64>(offset);
-    g_LastFlushSize = size;
-}
 
 // (the environment update's, which the test does not run)
 void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster&, const sead::Frustum&) {}
@@ -86,6 +74,7 @@ struct TestBlockMemory {
 
     void SetUp(agl::UniformBlock& block, u32 size) {
         pool.InitializeMapped(bytes, nn::gfx::MemoryPoolProperty_CpuCached);
+        pool.GetNativePool()->Initialize(bytes, Size, nn::gfx::NvnMemoryPoolFlags::CpuCached, {});
         memBlock.SetUpMapped(bytes, Size, &pool);
         block.SetLayout(&layout);
         block.SetMemBlock(&memBlock);
@@ -121,7 +110,7 @@ void TestScaledInstanceMatrix() {
 }
 
 void TestWaterVolumeViewList() {
-    g_FlushCalls = 0;
+    nn::test::gpu::Reset();
     const sead::Frustum frustum = MakeUnitViewFrustum();
 
     static TestBlockMemory<0x200> memory0, memory64;
@@ -179,7 +168,7 @@ void TestWaterVolumeViewList() {
     NN_TEST_CHECK(list.hasModelVolume == 1);
     NN_TEST_CHECK(listed[0] == &visible);
     NN_TEST_CHECK(listed[1] == &modelVisible);
-    NN_TEST_CHECK(g_FlushCalls == 3);  // the two blocks and the table
+    NN_TEST_CHECK(nn::test::gpu::Count("PoolFlush") == 3);  // the two blocks and the table
 
     // The actor's surface: half the volume's height (2) above its centre (3)
     gsys::WaterVolumeBlock out;

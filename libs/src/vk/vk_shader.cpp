@@ -449,7 +449,7 @@ struct Family {
     std::atomic<Variant*> variants{nullptr};
     std::atomic<bool> loaded{false};   // (its variants kept in the cache file are made)
     std::mutex mu;   // (pending, waiting, and loaded's change)
-    std::unordered_set<uint64_t> pending;   // (translations queued, by key)
+    std::unordered_map<uint64_t, work::TicketRef> pending;   // (translations queued or running, by key)
     std::unordered_set<uint64_t> failed;    // (translations that failed)
     std::vector<ProgramRef> waiting;  // (other programs of the code, made drawable when its kept variants are)
 };
@@ -512,7 +512,8 @@ using Slot = GraphicsSlot;
 std::mutex slots_mu;   // (a slot made)
 std::atomic<double> last_miss_s{0};
 std::atomic<int64_t> st_object_ns{0}, st_disk_ns{0}, st_ubos_max{0}, st_ubos_sum{0}, st_ubos_variants{0}, st_game_words{0}, st_multi_inputs{0}, st_contradicted{0}, st_slots{0}, st_gone{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_objects_made{0}, st_late_stages{0}, st_late_changed{0}, st_late_moved{0}, st_late_ns{0},
-    st_object_failed{0}, st_translate_ns{0}, st_queued{0}, st_misses{0}, st_scan_failed{0}, st_bumped{0}, st_read_here{0};
+    st_object_failed{0}, st_translate_ns{0}, st_queued{0}, st_misses{0}, st_scan_failed{0}, st_bumped{0}, st_read_here{0},
+    st_waits{0}, st_wait_ns{0}, st_wait_max_ns{0};   // (draws that waited for their variant)
 
 // ---- the program cache file (ounce_renderer_programs.bin, vk_cache_file.h): a record by pair (pair_key_of), each a
 // variant's key and stages: their interface (Info), c1 and the key of each shader object's driver binary. No SPIR-V: a
@@ -1604,8 +1605,8 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
     if (state == 0) {   // (still queued with the load's programs: this draw needs it now. Read here, or waited for: a draw
                         // the game makes once, such as the pause picture's, has no later frame to be drawn in)
         if (work::run_here(slot->scan)) st_read_here.fetch_add(1, std::memory_order_relaxed);
-        state = slot->state.load(std::memory_order_acquire);
-        if (state == 0) return why = SM_NOT_PARSED, nullptr;   // (another slot of its code still reads the family's variants)
+        // (another slot of its code may still read the family's variants)
+        while ((state = slot->state.load(std::memory_order_acquire)) == 0) std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     if (state == 4) return why = SM_TASK_MESH, nullptr;
     if (state != 1) return why = SM_NOT_GRAPHICS, nullptr;
@@ -1616,14 +1617,11 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
                                             (slot->has_gs ? hash_bytes("geom", 4, slot->gs.key) : 0);
     for (const Variant* v = slot->fam->variants.load(std::memory_order_acquire); v; v = v->next)
         if (v->d.key == key) return check_textures(s, v->d), why = SM_NONE, &v->d;
-    // (none: translated on a worker, once for these colour and vertex attribute types)
+    // (none: translated on a worker, once for these colour and vertex attribute types, and waited for. The console draws
+    // every draw, and a draw left out is not always made up for in the next frame: the scene behind the pause menu and the
+    // interface's kept pictures are drawn once)
     st_misses.fetch_add(1, std::memory_order_relaxed);
     last_miss_s.store(seconds_since_device(), std::memory_order_relaxed);
-    {
-        std::lock_guard lk(slot->fam->mu);
-        if (slot->fam->failed.count(key)) return why = SM_FAILED, nullptr;
-        if (!slot->fam->pending.insert(key).second) return why = SM_TRANSLATING, nullptr;
-    }
     struct Job {
         ProgramRef program;
         uint64_t key;
@@ -1634,8 +1632,7 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
     job->program = s.prog, job->key = key;
     std::memcpy(job->ct, color_types, 8);
     std::memcpy(job->at, attr_types, 16);
-    st_queued.fetch_add(1, std::memory_order_relaxed);
-    work::run(work::P0, [job] {
+    work::TicketRef ticket = work::make([job] {
         const auto t0 = clk::now();
         Slot& sl = *job->program->graphics.load(std::memory_order_acquire);
         Code vsc, fsc;
@@ -1681,7 +1678,36 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
         sl.fam->pending.erase(job->key);
         if (!ok && !gone) sl.fam->failed.insert(job->key);
     });
-    return why = SM_TRANSLATING, nullptr;
+    const auto find = [&]() -> const DrawProg* {
+        for (const Variant* v = slot->fam->variants.load(std::memory_order_acquire); v; v = v->next)
+            if (v->d.key == key) return &v->d;
+        return nullptr;
+    };
+    const DrawProg* found = nullptr;
+    bool is_new = false;
+    {
+        std::lock_guard lk(slot->fam->mu);
+        if (slot->fam->failed.count(key)) return why = SM_FAILED, nullptr;
+        // (made between the look above and this lock: a translation leaves pending after its variant is published)
+        found = find();
+        if (!found) {
+            const auto [it, made] = slot->fam->pending.try_emplace(key, ticket);
+            ticket = it->second, is_new = made;
+        }
+    }
+    if (!found) {
+        const auto t0 = clk::now();
+        if (is_new) st_queued.fetch_add(1, std::memory_order_relaxed), work::push(ticket, work::PW);
+        // (another thread's, put in pending a moment ago, may not be queued yet)
+        while (!work::wait(ticket)) std::this_thread::yield();
+        const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
+        st_waits.fetch_add(1, std::memory_order_relaxed), st_wait_ns.fetch_add(ns, std::memory_order_relaxed);
+        for (int64_t most = st_wait_max_ns.load(std::memory_order_relaxed); ns > most && !st_wait_max_ns.compare_exchange_weak(most, ns, std::memory_order_relaxed);) {}
+        found = find();
+    }
+    if (found) return check_textures(s, *found), why = SM_NONE, found;
+    std::lock_guard lk(slot->fam->mu);
+    return why = slot->fam->failed.count(key) ? SM_FAILED : SM_TRANSLATING, nullptr;   // (the latter: released meanwhile)
 }
 
 // ---- ahead of the draws: a program from its stages' bytes (shader_warm, the game's --precompile) ----
@@ -1782,7 +1808,7 @@ void shader_stats(char* out, size_t cap, double frames) {
     std::snprintf(out, cap, "programs (since the start): %lld set (%lld distinct codes), %lld variants translated (%.1f s on the workers), %lld failed, %lld "
                   "from the cache (%.1f s read), %lld shader objects made (%.1f s, %lld failed; %lld from binaries, %lld binaries saved, %lld refused), %lld stages unreadable, %lld released before they were read; misses %.1f a frame, "
                   "%zu jobs waiting; variants past a program's first (other colour target types): %lld; bound textures that contradict the translation: %lld; game buffer words "
-                  "asked at translation %lld; uniform buffers a variant reads: %.1f on average, %lld at most; the last miss %.2f s after the device; stages through the register-pressure pass at translation %lld, changed %lld (%lld instructions moved, %.1f ms in all); shader workers: %s; programs a draw moved ahead of the load's %lld, read at their first draw %lld", (long long)st_slots.load(), (long long)st_families.load(), (long long)st_translated.load(), st_translate_ns.load() / 1e9,
+                  "asked at translation %lld; uniform buffers a variant reads: %.1f on average, %lld at most; the last miss %.2f s after the device; stages through the register-pressure pass at translation %lld, changed %lld (%lld instructions moved, %.1f ms in all); shader workers: %s; programs a draw moved ahead of the load's %lld, read at their first draw %lld; draws that waited for their variant %lld (%.1f ms in all, the longest %.1f ms)", (long long)st_slots.load(), (long long)st_families.load(), (long long)st_translated.load(), st_translate_ns.load() / 1e9,
                   (long long)st_failed.load(), (long long)st_from_disk.load(), st_disk_ns.load() / 1e9, (long long)st_objects_made.load(),
                   st_object_ns.load() / 1e9,
                   (long long)st_object_failed.load(), (long long)sobin::st_hits.load(), (long long)sobin::st_saved.load(),
@@ -1790,7 +1816,8 @@ void shader_stats(char* out, size_t cap, double frames) {
                   st_misses.exchange(0) / frames, queued, (long long)st_multi_inputs.load(), (long long)st_contradicted.load(),
                   (long long)st_game_words.load(), st_ubos_variants.load() ? (double)st_ubos_sum.load() / st_ubos_variants.load() : 0.0,
                   (long long)st_ubos_max.load(), last_miss_s.load(), (long long)st_late_stages.load(), (long long)st_late_changed.load(),
-                  (long long)st_late_moved.load(), st_late_ns.load() / 1e6, pool, (long long)st_bumped.load(), (long long)st_read_here.load());
+                  (long long)st_late_moved.load(), st_late_ns.load() / 1e6, pool, (long long)st_bumped.load(), (long long)st_read_here.load(), (long long)st_waits.load(),
+                  st_wait_ns.load() / 1e6, st_wait_max_ns.load() / 1e6);
 }
 
 }  // namespace hsd

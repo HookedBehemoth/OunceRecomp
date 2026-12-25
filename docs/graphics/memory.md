@@ -1,14 +1,17 @@
 # GPU memory
 
 This page says how the game's GPU memory is backed on a PC, and why that is safe. The classes, roles and rules are in
-`libs/include/vk/nvn_pool_role.h`; the code is `libs/src/vk/vk_memory.cpp`.
+`libs/include/vk/vk_PoolClass.h`; a pool is a `vk::MemoryPool`
+(`libs/include/vk/vk_MemoryPool.h`), and the Vulkan memory behind it is `libs/src/vk/vk_memory.cpp`.
+A buffer is a `vk::Buffer` (`libs/include/vk/vk_Buffer.h`): a range of a pool, with no memory of its own.
 
 ## Decisions
 
 - **No memory is watched.** A pool the CPU writes is one copy that both sides use, or it is copied at named points. The old
   page watch cost 1.4 ms of the sender thread per submission; the old claims broke on any path their census had not met.
 - **A pool's class never changes.** It comes from its NVN flags and from the role that its maker, a function of libs, gives.
-- **Every gap stops the game:** a pool with no role, a use outside every pool, a CPU write into an uploaded pool.
+- **Every gap stops the game:** a pool with no role, a use outside every pool, a CPU write into an uploaded pool, a
+  buffer used after the end of its pool.
 - **Resizable BAR is required** (graphics memory the CPU can write directly). Without it the first pool stops the game, and
   `ounce probe` fails `rebar`. There is no copy path.
 - NVN addresses are separate from CPU pointers. Bad CPU pointers fault; nothing checks them in software.

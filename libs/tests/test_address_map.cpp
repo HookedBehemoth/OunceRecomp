@@ -46,6 +46,9 @@ void TestMemory() {
     vk::AddressRange mapped[2];
     NN_TEST_CHECK(vk::ListMappedRanges(mapped) == 1 && mapped[0].gpu == gpu && mapped[0].size == sizeof(s_Mapping));
 
+    vk::ForgetCpuMemory(gpu);
+    NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == 0);
+    NN_TEST_CHECK(vk::ListMappedRanges({}) == 0 && vk::ListAddressRanges({}) == 1);
     vk::ReleaseAddresses(gpu);
     NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && !vk::ReadMemory(gpu, &read, 4));
     NN_TEST_CHECK(!vk::ReadMemory(next + sizeof(s_Next) - 2, &read, 4));   // (past the last pool)

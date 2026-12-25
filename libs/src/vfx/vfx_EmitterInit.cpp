@@ -708,7 +708,7 @@ bool Emitter::AllocateGpuMemory(const EmitterInitInfo& info, EmitterGpuMemory* p
     GpuHeap& heap = *context.pGpuHeap;
     const s64 offset = heap.Allocate(total.size, total.alignment);
     if (offset < 0) return false;
-    void* pPool = heap.GetMemoryPool();
+    nn::gfx::MemoryPool* pPool = heap.GetMemoryPool();
     const u32 poolType = heap.GetMemoryPoolType();
     m_OwnGpuBuffer.Init(pDevice, pPool, poolType, offset, total.size, 1, EmitterBufferUsage);
     pOut->pMapped = static_cast<u8*>(m_OwnGpuBuffer.GetBuffer().Map());

@@ -2105,7 +2105,7 @@
 812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]
-812c35f0 gfx_memory_pool_builder_set_info # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::SetUpMemoryPoolBuilder): (builder, MemoryPoolInfo) nvnMemoryPoolBuilderSetDefaults, SetFlags (info +0 without bit 16), SetStorage (info +8, the size +0x10, or +4 when that is 0); gfx_memory_pool_init's
+812c35f0 gfx_memory_pool_builder_set_info # (builder, MemoryPoolInfo), in nn::gfx::MemoryPool::Init in libs: nvnMemoryPoolBuilderSetDefaults, SetFlags (info +0 without bit 16), SetStorage (info +8, the size +0x10, or +4 when that is 0); gfx_memory_pool_init's
 812c3680 gfx_texture_builder_set_info     # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::SetUpTextureBuilder): (NVN texture builder, nn::gfx::TextureInfo) the defaults, width, height (a 1D array: its layers), depth (a 2D array: its layers), levels, samples when more than 1, target (f_812be1d0, g_83e79b34), format (f_812c3320's table), a linear texture's stride (f_812be130, aligned 0x20 or 0x80), flags, the packaged layout (info flag 1)
 812c3900 gfx_sampler_builder_fill         # libs/src/gfx/gfx_Sampler.cpp (nn::gfx::FillSamplerBuilder): an NVN sampler builder of nn::gfx's SamplerInfo (defaults, filters, wraps, LODs, compare, border colour, anisotropy, reduction)
 812c3ae0 gfx_glslc_procs_get              # libs/include/nn/gfx/gfx_Shader.h (nn::gfx::detail::GetGlslcProcs): nn::gfx's table of GLSLC's eight procs, a guarded static at 0x84d68600 that f_812c3b50 clears

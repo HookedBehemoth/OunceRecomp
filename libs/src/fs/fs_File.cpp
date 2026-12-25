@@ -20,7 +20,7 @@ extern "C" {
 int hos_scene_watched(void);   // (bench.c: a benchmark's scene has settled once nothing streams)
 void hos_scene_fs_read(void);
 // A read writes the game's memory without a fault, so who watches or uploads that memory is told before and after
-void nvn_pool_file_read(uint64_t address, uint64_t size, int isDone);             // (nvn_native.c)
+void nvn_pool_file_read(uint64_t address, uint64_t size, int isDone);             // (vk_MemoryPool.cpp)
 void texwatch_kernel_write(uint64_t address, uint64_t size, const char* pWhat);   // (texwatch.c)
 void texwatch_kernel_write_done(void);
 }

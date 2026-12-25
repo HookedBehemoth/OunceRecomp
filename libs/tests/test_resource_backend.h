@@ -23,7 +23,7 @@
     void TextureBuilderSetTarget(NvnTextureBuilderObject*, u32) override {} \
     void TextureBuilderSetFormat(NvnTextureBuilderObject*, nn::gfx::NvnFormat) override {} \
     void TextureBuilderSetFlags(NvnTextureBuilderObject*, nn::gfx::NvnTextureFlags) override {} \
-    void TextureBuilderSetStorage(NvnTextureBuilderObject*, NvnMemoryPoolObject*, s64) override {} \
+    void TextureBuilderSetStorage(NvnTextureBuilderObject*, vk::MemoryPool*, s64) override {} \
     u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
     u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject*) override { return 0; } \
     bool TextureInitialize(NvnTextureObject*, const NvnTextureBuilderObject*) override { return true; } \
@@ -34,9 +34,5 @@
     void TextureBuilderSetSamples(NvnTextureBuilderObject*, s32) override {} \
     void TextureBuilderSetStride(NvnTextureBuilderObject*, s64) override {} \
     void TextureBuilderSetPackagedTextureLayout(NvnTextureBuilderObject*, const NvnPackagedTextureLayoutObject*) override {} \
-    u64 MemoryPoolGetBufferAddress(const NvnMemoryPoolObject*) override { return 0; } \
-    u64 MemoryPoolGetSize(const NvnMemoryPoolObject*) override { return 0; } \
     void TextureBuilderSetSwizzle(NvnTextureBuilderObject*, u32, u32, u32, u32) override {} \
     void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject*, u32) override {} \
-    void MemoryPoolSetDebugLabel(NvnMemoryPoolObject*, const char*) override {} \
-    void MemoryPoolMapVirtual(NvnMemoryPoolObject*, s32, const void*) override {} \

@@ -27,6 +27,9 @@ struct AddressRange {
 
 /// Addresses for size bytes at a CPU address, 64 KB apart from any other's. Fatal when there are none left
 uint64_t ReserveAddresses(uint64_t cpu, uint64_t size);
+/// No CPU memory is behind the range that begins there any more: neither address leads to the other. The GPU addresses stay
+/// taken until ReleaseAddresses
+void ForgetCpuMemory(uint64_t gpu);
 /// The range that begins there forgotten
 void ReleaseAddresses(uint64_t gpu);
 /// The CPU memory behind the range that begins there is a Vulkan mapping from now on, for every read and write by GPU

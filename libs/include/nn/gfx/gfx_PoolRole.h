@@ -4,8 +4,7 @@
 
 namespace nn::gfx {
 
-/// What a memory pool is for: with its flags, it picks what the host backs the pool with (docs/graphics/memory.md; the
-/// numbers are nvn_pool_role's)
+/// What a memory pool is for: with its flags, it picks what the host backs the pool with (vk/vk_PoolClass.h)
 enum class PoolRole : s32 {
     None = 0,       // a pool made with none is fatal
     Heap = 1,       // the gsys GPU heap's: the flags alone decide
