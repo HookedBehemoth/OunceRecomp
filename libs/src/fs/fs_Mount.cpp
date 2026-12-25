@@ -1,5 +1,6 @@
 #include "nn/fs/fs_Mount.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -82,6 +83,23 @@ u32 Mount(const char* pName, const char* pFolder, bool isWritable) {
     return 0;
 }
 
+/// Whether something can be made in the folder: a folder is, and removed again
+bool IsWritable(const HostPath& folder) {
+    HostPath probe;
+    if (!probe.Set(folder.text, ".write_test")) return false;
+    const host::Error error = host::MakeFolder(probe.text);
+    if (error != host::Error::None && error != host::Error::Exists) return false;
+    return host::RemoveFolder(probe.text) == host::Error::None;
+}
+
+/// Refused changes: a path is said once in a row, as the game tries a save again without a pause
+constinit std::atomic<u64> s_LastRefused{0};
+bool IsNewRefusal(const char* pPath) {
+    u64 hash = 0xCBF29CE484222325;
+    for (; *pPath != 0; ++pPath) hash = (hash ^ static_cast<u8>(*pPath)) * 0x100000001B3;
+    return s_LastRefused.exchange(hash, std::memory_order_relaxed) != hash;
+}
+
 u32 MountUserFolder(const char* pName, const char* pSubfolder) {
     HostPath folder;
     if (!folder.Set(hos_user_dir, pSubfolder)) return detail::kResultNotMounted;
@@ -91,6 +109,8 @@ u32 MountUserFolder(const char* pName, const char* pSubfolder) {
         host::Log("fs: %s cannot be made: nothing of %s: is kept", folder.text, pName);
         return detail::kResultNotMounted;
     }
+    // (the game would wait for its first save for ever)
+    if (!IsWritable(folder)) host::Fatal("fs: the folder %s cannot be written: the game does not run without it", folder.text);
     return Mount(pName, folder.text, true);
 }
 
@@ -144,7 +164,9 @@ u32 detail::ToResult(host::Error error, const HostPath& path) {
     case host::Error::NotFound: return kResultPathNotFound;
     default: break;
     }
-    host::Log("fs: %s cannot be changed (%s)", path.text, error == host::Error::Access ? "not allowed" : "the PC's file system refused it");
+    if (IsNewRefusal(path.text)) {
+        host::Log("fs: %s cannot be changed (%s)", path.text, error == host::Error::Access ? "not allowed" : "the PC's file system refused it");
+    }
     return kResultPathNotFound;
 }
 

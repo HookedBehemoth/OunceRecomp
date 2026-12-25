@@ -168,8 +168,17 @@ void TestReadOnlyFolder() {
         _exit(isRefused ? 0 : 1);
     });
     NN_TEST_CHECK(geteuid() == 0 || (end.HasExited(0) && end.HasSaid("/new cannot be changed (not allowed)") && end.HasSaid("/folder cannot be changed")));
+    // (tried again without a pause: said once)
+    const ChildEnd again = RunInChild([] {
+        for (int i = 0; i < 1000; ++i) CreateFile("save:/new", 4);
+    });
+    const size_t first = again.said.find("cannot be changed");
+    NN_TEST_CHECK(geteuid() == 0 || (first != std::string::npos && again.said.find("cannot be changed", first + 1) == std::string::npos));
+    // (from the start: the game would only wait for its save)
+    const ChildEnd mounted = RunInChild([] { MountSaveData("other", {1, 2}); });
+    NN_TEST_CHECK(geteuid() == 0 || (!mounted.HasExited(0) && mounted.HasSaid("00000000000000020000000000000001 cannot be written")));
     stdfs::permissions(save, stdfs::perms::owner_all);
-    NN_TEST_CHECK(DeleteFile("save:/kept") == 0);
+    NN_TEST_CHECK(DeleteFile("save:/kept") == 0 && MountSaveData("save", {1, 2}) == 0 && !stdfs::exists(save + "/.write_test"));
     // (a file where the folder has to be)
     Put(g_Folder + "/user/temp", "x");
     NN_TEST_CHECK(MountTemporaryStorage("temp") != 0);
