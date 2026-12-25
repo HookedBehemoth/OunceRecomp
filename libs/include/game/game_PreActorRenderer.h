@@ -64,8 +64,8 @@ struct PreActorSlotObserver {
     /// Once a frame, before the placements
     void BeginFrame();
 
-    u32 unk00 = 0;
-    u32 unk04 = 0;
+    u32 unk00 = 0;       // unk04 below it: the frames count, else it stops (no writer known)
+    u32 unk04 = 0;       // (no writer known)
     u32 frame = 0;       // +0x08
     u8 isStopped = 0;    // +0x0c: 1 once unk04 reaches unk00
 };

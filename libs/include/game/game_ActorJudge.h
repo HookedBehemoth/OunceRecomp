@@ -39,9 +39,9 @@ enum class ActorDistanceType : u32 {
 /// An ActorInfo row
 struct ActorInfoRow {
     u8 reserved00[0x58] = {};
-    const char* pUnk58 = nullptr;                                            // +0x58
+    const char* pElinkUserName = nullptr;                                    // +0x58
     u8 reserved60[0x78 - 0x60] = {};
-    const char* pUnk78 = nullptr;                                            // +0x78
+    const char* pSlinkUserName = nullptr;                                    // +0x78
     ActorScaleType applyScaleType = ActorScaleType::kMultiplyMax100;         // +0x80
     u32 reserved84 = 0;
     f32 calcRadius = 0.0f;                                                   // +0x88
@@ -57,7 +57,7 @@ struct ActorInfoRow {
     nn::util::Float3 boxMax = {};                                            // +0xbc: the model's box
     nn::util::Float3 boxMin = {};                                            // +0xc8
 };
-static_assert(NN_OFFSETOF(ActorInfoRow, pUnk58) == 0x58);
+static_assert(NN_OFFSETOF(ActorInfoRow, pElinkUserName) == 0x58);
 static_assert(NN_OFFSETOF(ActorInfoRow, applyScaleType) == 0x80);
 static_assert(NN_OFFSETOF(ActorInfoRow, createRadiusOffset) == 0x94);
 static_assert(NN_OFFSETOF(ActorInfoRow, displayRadius) == 0xa8);
@@ -79,9 +79,9 @@ struct ActorInfo {
         Flag_RangeBelow = 1u << 7,           // the vertical range reaches further down than up
         Flag_RangeAbove = 1u << 8,
         Flag_UsePreActorRenderer = 1u << 15,
-        Flag_StackedOnReference = 1u << 17,
+        Flag_FarActor = 1u << 17,   // the row's IsFarActor: it stands on what refers to it
         Flag_PreActorAlways = 1u << 18,      // a pre-actor whatever its render info
-        Flag_Unk20 = 1u << 20,
+        Flag_NotTurnToActor = 1u << 20,   // the row's IsNotTurnToActor
         Flag_LoadByReference = 1u << 23,     // the placement it refers to decides its load
         Flag_LoadFirst = 1u << 24,
         Flag_LoadEarly = 1u << 25,           // before the types without this flag
@@ -91,17 +91,17 @@ struct ActorInfo {
     u8 reserved08[8] = {};
     u32 typeIndex = 0;                        // +0x10
     u8 reserved14[0xa0 - 0x14] = {};
-    const char* pUnkA0 = nullptr;             // +0xa0
+    const char* pModelProjectName = nullptr;   // +0xa0
     u8 reservedA8[0xb0 - 0xa8] = {};
     nn::util::Float3 modelScale = {};         // +0xb0
     u32 flags = 0;                            // +0xbc: Flag
-    u16 unkC0 = 0;                            // +0xc0
+    u16 hasLoadRadius = 0;                    // +0xc0: 0 when the row's loadRadius is 0
     u8 reservedC2[6] = {};
     const ActorInfoRow* pRow = nullptr;       // +0xc8
     u8 reservedd0[8] = {};
 };
 static_assert(sizeof(ActorInfo) == 0xd8);
-static_assert(NN_OFFSETOF(ActorInfo, pUnkA0) == 0xa0);
+static_assert(NN_OFFSETOF(ActorInfo, pModelProjectName) == 0xa0);
 static_assert(NN_OFFSETOF(ActorInfo, flags) == 0xbc);
 static_assert(NN_OFFSETOF(ActorInfo, pRow) == 0xc8);
 
@@ -112,7 +112,7 @@ struct PreActorRenderInfo {
         Flag_LoadQueued = 1u << 9,
         Flag_FinishQueued = 1u << 10,
         Flag_Loaded = 1u << 11,       // not queued for a load
-        Flag_Unk14 = 1u << 14,        // not queued for its finish
+        Flag_Unk14 = 1u << 14,        // not queued for its finish (its types count as pending while it is set)
         Flag_HidesReference = 1u << 16,
     };
 
@@ -154,25 +154,25 @@ struct ActorSlot {
         Flag_HasCondition = 1u << 2,
         Flag_InSaveTable = 1u << 3,
         Flag_NoStackLink = 1u << 7,
-        Flag_Unk8 = 1u << 8,
+        Flag_Unk8 = 1u << 8,   // what is stacked on it is not present
     };
     /// Its state: what hides it, how it is drawn (set atomically)
     enum StateFlag : u32 {
         State_SaveHidden = 1u << 0,        // the save table hides it
         State_ConditionHidden = 1u << 1,   // its condition hides it
-        State_Unk2 = 1u << 2,
-        State_Unk7 = 1u << 7,
+        State_Unk2 = 1u << 2,   // present at any distance
+        State_Unk7 = 1u << 7,   // a reset of mode 0 clears it; in mode 2 it keeps the state
         State_Placed = 1u << 11,
         State_PreActor = 1u << 13,         // a pre-actor draws it
-        State_Unk14 = 1u << 14,
-        State_Unk15 = 1u << 15,
-        State_Unk18 = 1u << 18,
-        State_Unk19 = 1u << 19,
-        State_Unk21 = 1u << 21,
-        State_Unk22 = 1u << 22,
-        State_Unk23 = 1u << 23,
+        State_HiddenByReference = 1u << 14,   // the placement that refers to it hides its pre-actor
+        State_Unk15 = 1u << 15,   // displayed at any distance
+        State_Unk18 = 1u << 18,   // its state cannot be reset now (kBusy)
+        State_Unk19 = 1u << 19,   // the same when it has an actor; not placed, it ignores the stack links
+        State_NotTurnToActor = 1u << 21,   // its info's Flag_NotTurnToActor
+        State_Unk22 = 1u << 22,   // no stack links and no area test
+        State_Unk23 = 1u << 23,   // present at any distance, but not displayed or collected
         State_Baked = 1u << 28,            // it has baked lighting
-        State_Unk31 = 1u << 31,
+        State_Unk31 = 1u << 31,   // not present either (IsHidden)
         State_HiddenMask = 0x800783,       // any: not present
         State_DisplayMask = 0x800f83,      // displayed: State_DisplayValue
         State_DisplayValue = 0x800,
@@ -208,7 +208,7 @@ struct ActorSlot {
     ActorSlotListener* pListener = nullptr;        // +0x80
     u64 hash = 0;                                  // +0x88
     u8 reserved90[4] = {};
-    u16 flags94 = 0;                               // +0x94: bits 0, 1 the info's unkC0
+    u16 flags94 = 0;                               // +0x94: bits 0, 1 the info's hasLoadRadius
     u16 bakeIndex = NoBakeIndex;                   // +0x96: its place in PreActorBakes
     u32 stateFlags = 0;                            // +0x98: StateFlag
     u16 radiusFlags = 0;                           // +0x9c: RadiusFlag

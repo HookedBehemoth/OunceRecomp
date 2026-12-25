@@ -96,9 +96,9 @@ StreamTexture* StreamManager::MakeTexture(const StreamAllocation& allocation, co
     texture->data_size = info.data_size;
     texture->data_align = info.data_align;
     if (info.listeners[4] == nullptr) {
-        SetBits(texture->state, StreamTextureState::Unk0);
+        SetBits(texture->state, StreamTextureState::Movable);
     } else {
-        ClearBits(texture->state, StreamTextureState::Unk0);
+        ClearBits(texture->state, StreamTextureState::Movable);
     }
     ClearBits(texture->state, StreamTextureState::Moving);
     texture->unk_017 = 0;
@@ -218,7 +218,7 @@ u32 StreamManager::LoadTexture(StreamJobInfo& info) {
     StreamTexture* texture = ReuseTexture(info);
     nn::os::UnlockMutex(&mutex);
     if (texture != nullptr) {
-        if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Unk0)) {
+        if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Movable)) {
             texture->cpu.LockIfUnlocked();
             texture->gpu.LockIfUnlocked();
         }

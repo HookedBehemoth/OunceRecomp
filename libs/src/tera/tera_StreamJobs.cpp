@@ -57,10 +57,10 @@ StreamPost StreamManager::Post(const StreamRequest& request, bool limited) {
         if (queued == StreamResult::Unchanged3 || queued == StreamResult::Present) {
             // The texture was to be dropped: it stays
             StreamTexture* texture = FindTexture(present_textures, job->info.name, job->info.name_hash);
-            if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Unk0) && !texture->IsLocked()) {
+            if (!NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Movable) && !texture->IsLocked()) {
                 const s32 answer =
                     texture->owner != nullptr ? texture->owner->Notify(texture->MakeNotice(GetToldFlag(*texture)), 0) : 0;
-                if (answer == 0) SetBits(texture->state, StreamTextureState::Unk0);
+                if (answer == 0) SetBits(texture->state, StreamTextureState::Movable);
                 if (answer == 1) {
                     nn::os::LockMutex(&resource_mutex);
                     nn::os::LockMutex(&heap_mutex);
@@ -68,7 +68,7 @@ StreamPost StreamManager::Post(const StreamRequest& request, bool limited) {
                     texture->gpu.Lock();
                     locked_textures.pushBack(texture);
                     texture->unk_017 = 0;
-                    ClearBits(texture->state, StreamTextureState::Unk0);
+                    ClearBits(texture->state, StreamTextureState::Movable);
                     nn::os::UnlockMutex(&heap_mutex);
                     nn::os::UnlockMutex(&resource_mutex);
                 }
@@ -86,14 +86,14 @@ void StreamManager::TellLoaded(StreamJobInfo& info, bool isChanged) {
     if (texture == nullptr || NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Loaded)) return;
     if (StreamListener* listener = texture->listeners[1]) {
         StreamNoticeFlag flags = GetToldFlag(*texture);
-        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::LoadedNow) && NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::Unk1)) {
+        if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::LoadedNow) && NN_UTIL_HAS_ANY(texture->told, StreamTextureTold::LoadedBefore)) {
             flags = flags | StreamNoticeFlag::LoadedNow;
         }
         if (NN_UTIL_HAS_ANY(info.flags, StreamJobFlag::Running)) flags = flags | StreamNoticeFlag::Running;
         if (isChanged) flags = flags | StreamNoticeFlag::Changed;
         if (!listener->Notify(texture->MakeNotice(flags))) RetireTexture(texture, StreamNoticeFlag::None);
     }
-    SetBits(texture->told, StreamTextureTold::Unk1);
+    SetBits(texture->told, StreamTextureTold::LoadedBefore);
     SetBits(texture->told, StreamTextureTold::Loaded);
 }
 
@@ -111,19 +111,19 @@ void StreamManager::TellPosted(StreamJobInfo& info) {
     if (isRefused) {
         ClearBits(texture->told, StreamTextureTold::Posted);
     } else {
-        if (answer == 0) SetBits(texture->state, StreamTextureState::Unk0);
+        if (answer == 0) SetBits(texture->state, StreamTextureState::Movable);
         if (answer == 1) {
             nn::os::LockMutex(&resource_mutex);
             nn::os::LockMutex(&heap_mutex);
             locked_textures.pushBack(texture);
             texture->unk_017 = 0;
-            ClearBits(texture->state, StreamTextureState::Unk0);
+            ClearBits(texture->state, StreamTextureState::Movable);
             nn::os::UnlockMutex(&heap_mutex);
             nn::os::UnlockMutex(&resource_mutex);
         }
         SetBits(texture->told, StreamTextureTold::Posted);
     }
-    if (NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Unk0) && texture->listeners[3] != nullptr) {
+    if (NN_UTIL_HAS_ANY(texture->state, StreamTextureState::Movable) && texture->listeners[3] != nullptr) {
         nn::os::LockMutex(&heap_mutex);
         texture->cpu.UnlockIfLocked();
         texture->gpu.UnlockIfLocked();
@@ -241,7 +241,7 @@ void StreamManager::RetireTexture(StreamTexture* texture, StreamNoticeFlag notic
         nn::os::LockMutex(&resource_mutex);
         if (texture->IsLocked()) {
             ClearBits(texture->state, StreamTextureState::Moving);
-            ClearBits(texture->state, StreamTextureState::Unk0);
+            ClearBits(texture->state, StreamTextureState::Movable);
             locked_textures.erase(texture);
             nn::os::LockMutex(&heap_mutex);
             texture->cpu.Unlock();

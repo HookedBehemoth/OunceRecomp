@@ -212,9 +212,9 @@ const game::ProcLink* FindNamedProc(u32 nameHash) {
 nn::util::Float3 ReadParticleFloat3(const nn::vfx::ParticleAccessor& particle, const nn::vfx::ParticleAttributeRef& attr) {
     const u8* pCpu = reinterpret_cast<const u8*>(particle.pCpuSlot);
     switch (attr.source) {
-        case nn::vfx::ParticleAttributeSource_CpuSlot00: return *reinterpret_cast<const nn::util::Float3*>(pCpu);
-        case nn::vfx::ParticleAttributeSource_CpuSlot0c: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0xc);
-        case nn::vfx::ParticleAttributeSource_CpuSlot28: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0x28);
+        case nn::vfx::ParticleAttributeSource_Position: return *reinterpret_cast<const nn::util::Float3*>(pCpu);
+        case nn::vfx::ParticleAttributeSource_Velocity: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0xc);
+        case nn::vfx::ParticleAttributeSource_LastDelta: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0x28);
         default: {
             const nn::vfx::ParticleAttributeBuffer* pBuffer = particle.pAttributes;
             const u8* pRecord = pBuffer->pData + pBuffer->stride * static_cast<s64>(particle.index) + attr.offset;

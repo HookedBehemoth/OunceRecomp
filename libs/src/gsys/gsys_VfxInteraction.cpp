@@ -33,9 +33,9 @@ const u8* RecordOf(const nn::vfx::ParticleAccessor& particle, const nn::vfx::Par
 nn::util::Float3 ReadParticleFloat3(const nn::vfx::ParticleAccessor& particle, const nn::vfx::ParticleAttributeRef& attr) {
     const u8* pCpu = reinterpret_cast<const u8*>(particle.pCpuSlot);
     switch (attr.source) {
-        case nn::vfx::ParticleAttributeSource_CpuSlot00: return *reinterpret_cast<const nn::util::Float3*>(pCpu);
-        case nn::vfx::ParticleAttributeSource_CpuSlot0c: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0xc);
-        case nn::vfx::ParticleAttributeSource_CpuSlot28: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0x28);
+        case nn::vfx::ParticleAttributeSource_Position: return *reinterpret_cast<const nn::util::Float3*>(pCpu);
+        case nn::vfx::ParticleAttributeSource_Velocity: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0xc);
+        case nn::vfx::ParticleAttributeSource_LastDelta: return *reinterpret_cast<const nn::util::Float3*>(pCpu + 0x28);
         default: return *reinterpret_cast<const nn::util::Float3*>(RecordOf(particle, attr));
     }
 }
@@ -152,7 +152,7 @@ void InteractionModule::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle,
 
     // the scale: the base, less up to its randomness in percent, times its animation
     const nn::vfx::ChannelParticle channelParticle{&emitter, particle.index};
-    const f32 random = ReadParticleFloat(particle, emitter.GetSlot18Attribute());
+    const f32 random = ReadParticleFloat(particle, emitter.GetRandom0Attribute());
     const f32 randomness = m_pScaleRandomness != nullptr ? m_pScaleRandomness->x : 0.0f;
     const f32 animation = m_ScaleAnimation.pAnimation != nullptr ? m_ScaleAnimation.Evaluate(channelParticle).x : 1.0f;
     const f32 scale = (randomness * -0.01f * random + 1.0f) * m_pScaleBase->x * animation;   // g_83e6042c

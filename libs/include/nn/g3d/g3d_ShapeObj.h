@@ -255,11 +255,11 @@ struct ShapeMemberTable {
     static constexpr s32 Member_SkinCount = 1;
     static constexpr s32 Member_Seed = 2;
     static constexpr s32 Member_Index = 3;    // the instance's number
-    static constexpr s32 Member_Unk4 = 4;
+    static constexpr s32 Member_Unk4 = 4;     // an f32, 0
     static constexpr s32 Member_Offset = 5;
     static constexpr s32 Member_Serial = 6;   // counts up with every instance made
     static constexpr s32 Member_Translation = 7;
-    static constexpr s32 Member_Unk8 = 8;
+    static constexpr s32 Member_Unk8 = 8;     // gsys::ModelInstance::lodNibbles
     static constexpr s32 Member_Opacity = 9;
     static constexpr s32 Member_Rows = 14;
     static constexpr s32 MemberCount = 15;    // the ones used here
@@ -341,8 +341,8 @@ struct GeometryModeBytes {
     static constexpr u8 None = 0xffu;
 
     u8 reserved00[0x06] = {};  // +0x00
-    u8 unk06 = None;           // +0x06
-    u8 unk07 = None;           // +0x07
+    u8 unk06 = None;           // +0x06: not None: ShapeGeometryMode_FromByte6
+    u8 unk07 = None;           // +0x07: not None (and unk06 None): ShapeGeometryMode_FromByte7
 };
 static_assert(sizeof(GeometryModeBytes) == 0x08);
 static_assert(NN_OFFSETOF(GeometryModeBytes, unk06) == 0x06);
@@ -380,9 +380,9 @@ struct ResShapeMaterial {
     u8 pad24[4] = {};                                       // +0x024
     const ResMaterialProgram* const* ppPrograms = nullptr;  // +0x028
     u8 reserved30[0x128] = {};                              // +0x030
-    u8 unk158 = 0;                                          // +0x158
+    u8 unk158 = 0;                                          // +0x158: its low 3 bits 1: ShapeStateKey::Material158
     u8 reserved159 = 0;                                     // +0x159
-    u8 unk15a = 0;                                          // +0x15a
+    u8 unk15a = 0;                                          // +0x15a: its low 2 bits not 1: ShapeStateKey::Material15a
     u8 pad15b[5] = {};                                      // +0x15b
 };
 static_assert(sizeof(ResShapeMaterial) == 0x160);

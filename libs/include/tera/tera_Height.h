@@ -13,8 +13,8 @@ namespace tera {
 
 struct HeightSampler {
     const CpuImage* image;
-    u8 unk_08;
-    u8 unk_09;
+    u8 unk_08;   // +0x08: 0 from the seams (no reader known)
+    u8 unk_09;   // +0x09: 1 from the seams (no reader known)
     u8 texel_info;
 };
 static_assert(NN_OFFSETOF(HeightSampler, texel_info) == 0x0a);

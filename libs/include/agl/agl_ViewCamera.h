@@ -20,7 +20,7 @@ enum class ViewCameraViewFlag : u16 {
     Unk0 = 1u << 0,   // set for a new view's cameras 5..22
     Unk4 = 1u << 4,   // set for its cameras 0..9 (a job's context flag 0x100)
     Unk6 = 1u << 6,   // a new camera's
-    Unk8 = 1u << 8,   // set with a depth grid
+    HasDepthGrid = 1u << 8,   // the view reads a depth grid
 };
 NN_UTIL_ENUM_FLAGS(ViewCameraViewFlag)
 

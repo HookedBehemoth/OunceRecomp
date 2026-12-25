@@ -44,11 +44,11 @@ f32 GetParticleValue(const Emitter* pEmitter, const ParticleAttributeRef& attr, 
 // A particle's vector attribute (the depth sort's position)
 nn::util::Float3 GetParticleVector(const Emitter* pEmitter, const ParticleAttributeRef& attr, s32 record) {
     switch (attr.source) {
-    case ParticleAttributeSource_CpuSlot00:
+    case ParticleAttributeSource_Position:
         return pEmitter->GetCpuSlots()[record].position;
-    case ParticleAttributeSource_CpuSlot0c:
+    case ParticleAttributeSource_Velocity:
         return pEmitter->GetCpuSlots()[record].velocity;
-    case ParticleAttributeSource_CpuSlot28:
+    case ParticleAttributeSource_LastDelta:
         return pEmitter->GetCpuSlots()[record].lastDelta;
     default:
         return *reinterpret_cast<const nn::util::Float3*>(GetAttributeRecord(pEmitter, attr, record));

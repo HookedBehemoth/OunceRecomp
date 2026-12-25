@@ -253,7 +253,7 @@ enum class DepthBufferExSetting : u8 {
     None = 0,
     AlwaysCut = 1u << 2,
     NeverCut = 1u << 3,        // no camera change counts
-    Unk5 = 1u << 5,            // the depth grid is off
+    NoDepthGrid = 1u << 5,     // the depth grid is off
 };
 NN_UTIL_ENUM_FLAGS(DepthBufferExSetting)
 
@@ -325,7 +325,7 @@ struct DepthBufferEx {
     u8 reserved1440[0x1550 - 0x1338 - sizeof(RenderTargetDepth)] = {};
     TextureSamplerData quarterLinearDepth;       // +0x1550: a texture sampler (the name is a guess)
     u8 reserved1648[0x1850 - 0x1550 - sizeof(TextureSamplerData)] = {};
-    TextureSamplerData unk1850[2];               // +0x1850
+    TextureSamplerData unk1850[2];               // +0x1850: [1]: what the SSAO reads at a quarter of the depth's size
     u8 reserved1a40[0x1f68 - 0x1850 - 2 * sizeof(TextureSamplerData)] = {};
     TextureSamplerData unk1f68;                  // +0x1f68: a texture sampler the occlusion's blur reads (meaning U)
     u8 reserved2060[0x2a98 - 0x1f68 - sizeof(TextureSamplerData)] = {};

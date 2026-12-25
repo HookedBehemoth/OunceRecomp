@@ -84,11 +84,11 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     nn::vfx::CameraBlock cb{};
     cb.nearPlane = 0.1f;
     cb.farPlane = 1.0f;
-    cb.value8c = 1.0f;
-    cb.value90 = 1.0f;
-    cb.value94 = 1.0f;
-    cb.value98 = 0.0f;
-    cb.value9c = 0.0f;
+    cb.aspect = 1.0f;
+    cb.fovy = 1.0f;
+    cb.tanHalfFovy = 1.0f;
+    cb.offsetX = 0.0f;
+    cb.offsetY = 0.0f;
     cb.method = VfxDrawMethod_None;
     cb.viewIndex = view.viewSlot;
     cb.targetD0 = -1;
@@ -129,11 +129,11 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     if (pCamera) {
         cb.nearPlane = pCamera->nearZ;
         cb.farPlane = pCamera->farZ;
-        cb.value8c = pCamera->value8c;
-        cb.value90 = pCamera->value90;
-        cb.value94 = pCamera->value94;
-        cb.value98 = pCamera->value98;
-        cb.value9c = pCamera->value9c;
+        cb.aspect = pCamera->value8c;
+        cb.fovy = pCamera->value90;
+        cb.tanHalfFovy = pCamera->value94;
+        cb.offsetX = pCamera->value98;
+        cb.offsetY = pCamera->value9c;
     }
     cb.pGfxContext = pGfx;
     const bool includeLastGroup = (view.vfxFlags & RmViewRecord::Flag_IncludeLastGroup) != 0;

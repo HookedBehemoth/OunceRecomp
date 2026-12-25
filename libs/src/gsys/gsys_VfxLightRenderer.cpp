@@ -656,9 +656,9 @@ nn::util::Float3 LightRenderer::CalcParticleRotation(const nn::vfx::ParticleAcce
         return *reinterpret_cast<const f32*>(GetParticleValue(particle, attr));
     };
     const f32 age = emitter.GetTime() - particleFloat(emitter.GetSortValueAttribute());
-    const f32 random18 = particleFloat(emitter.GetSlot18Attribute());
-    const f32 random1c = particleFloat(emitter.GetSlot1cAttribute());
-    const f32 random20 = particleFloat(emitter.GetSlot20Attribute());
+    const f32 random18 = particleFloat(emitter.GetRandom0Attribute());
+    const f32 random1c = particleFloat(emitter.GetRandom1Attribute());
+    const f32 random20 = particleFloat(emitter.GetRandom2Attribute());
     const f32 attenuation = Float(LightValue_RotationAttenuation);
     const f32 power = attenuation != 0.0f ? nn::util::Pow(attenuation, age) : 1.0f;
     const f32 elapsed = attenuation != 1.0f ? (1.0f - power) / (1.0f - attenuation) : age;
@@ -695,9 +695,9 @@ nn::util::Float3 LightRenderer::CalcLightScale(const nn::vfx::ParticleAccessor& 
     };
     constexpr f32 kSame = 1.1920929e-07f;
     const nn::util::Float3& randomness = Float3Value(LightValue_ParticleScaleRandomness);
-    const f32 random18 = particleFloat(emitter.GetSlot18Attribute());
-    const f32 random1c = particleFloat(emitter.GetSlot1cAttribute());
-    const f32 random20 = particleFloat(emitter.GetSlot20Attribute());
+    const f32 random18 = particleFloat(emitter.GetRandom0Attribute());
+    const f32 random1c = particleFloat(emitter.GetRandom1Attribute());
+    const f32 random20 = particleFloat(emitter.GetRandom2Attribute());
     f32 spread[3];
     if (nn::util::math::fabs(randomness.x - randomness.y) < kSame && nn::util::math::fabs(randomness.x - randomness.z) < kSame) {
         spread[0] = spread[1] = spread[2] = randomness.x * 0.01f * random18;
@@ -728,7 +728,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     if (info.pEmitter == nullptr || info.pEmitterSet == nullptr || !AreLightsOn()) return;
     nn::vfx::Emitter& emitter = *info.pEmitter;
     nn::vfx::EmitterSet& set = *info.pEmitterSet;
-    const f32 random = *reinterpret_cast<const f32*>(GetParticleValue(particle, emitter.GetSlot18Attribute()));
+    const f32 random = *reinterpret_cast<const f32*>(GetParticleValue(particle, emitter.GetRandom0Attribute()));
     auto* pLight = reinterpret_cast<VfxLight*>(info.userData);
     if (pLight == nullptr) return;
     const u8 lightFlags = pLight->flags132;

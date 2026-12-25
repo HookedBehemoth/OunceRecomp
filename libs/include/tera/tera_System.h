@@ -76,9 +76,9 @@ struct StreamRequest {
     const char* file;             // +0x08: "" without one
     u32 owner_type;               // +0x10
     u32 priority;                 // +0x14
-    u8 unk_18;                    // +0x18: 1
-    u8 unk_19;                    // +0x19: 1
-    u8 unk_1a;                    // +0x1a: 1
+    u8 replaces_same;             // +0x18: StreamJobFlag::ReplaceSame (1)
+    u8 replaces_other;            // +0x19: StreamJobFlag::ReplaceOther (1)
+    u8 unk_1a;                    // +0x1a: StreamJobFlag::Unk3 (1)
     u8 no_variant;                // +0x1b
     u32 cpu_align;                // +0x1c
     u32 cpu_size;                 // +0x20
@@ -99,8 +99,8 @@ static_assert(sizeof(StreamRequest) == 0xb0);
 struct StreamDrop {
     const char* name;           // +0x00
     u32 owner_type;             // +0x08
-    u8 unk_0c;                  // +0x0c: 1
-    u8 unk_0d;                  // +0x0d: 1
+    u8 replaces_same;           // +0x0c: StreamJobFlag::ReplaceSame (1)
+    u8 replaces_other;          // +0x0d: StreamJobFlag::ReplaceOther (1)
     TerrainTextureKey key;      // +0x10
     StreamListener* listener;   // +0x50
 };
@@ -176,7 +176,7 @@ enum class StreamNoticeFlag : u32 {
     Running = 1u << 1,
     Changed = 1u << 2,
     Moving = 1u << 3,
-    Unk4 = 1u << 4,
+    Unk4 = 1u << 4,   // (the texture's StreamTextureTold::Unk6)
     Blank = 1u << 5,   // (the texture's)
 };
 NN_UTIL_ENUM_FLAGS(StreamNoticeFlag)
@@ -219,14 +219,14 @@ enum class StreamTextureFlag : u8 {
     ReplaceOther = 1u << 1,
     NoVariant = 1u << 2,
     Blank = 1u << 3,   // its load failed: its memory is zero
-    Unk4 = 1u << 4,
+    Unk4 = 1u << 4,   // (the request's unk_1a; no reader known)
 };
 NN_UTIL_ENUM_FLAGS(StreamTextureFlag)
 
 /// StreamTexture::state
 enum class StreamTextureState : u8 {
     None = 0,
-    Unk0 = 1u << 0,
+    Movable = 1u << 0,   // its owner has not locked it: its memory is not locked
     Moving = 1u << 1,   // its memory is being moved
     Present = 1u << 2,   // in the list of the present ones
     Released = 1u << 3,   // in the list of the released ones
@@ -238,12 +238,12 @@ NN_UTIL_ENUM_FLAGS(StreamTextureState)
 enum class StreamTextureTold : u8 {
     None = 0,
     Unk0 = 1u << 0,   // (into the notice of a running job)
-    Unk1 = 1u << 1,
+    LoadedBefore = 1u << 1,   // (kept when its load is told anew)
     Loaded = 1u << 2,   // the events its listeners were told of
     Posted = 1u << 3,
     Dropped = 1u << 4,
     Retired = 1u << 5,
-    Unk6 = 1u << 6,
+    Unk6 = 1u << 6,   // told on as StreamNoticeFlag::Unk4 (no writer known)
 };
 NN_UTIL_ENUM_FLAGS(StreamTextureTold)
 
@@ -371,7 +371,7 @@ static_assert(sizeof(StreamHeaps) == 0x2d0);
 // The time a group of heaps took, kept by the stream manager (+0x7fc8; its meaning is a guess)
 struct StreamHeapsTiming {
     const StreamHeaps* heaps;   // +0x00: whose
-    u64 unk_08;
+    u64 unk_08;                 // +0x08: cleared with start and end
     u64 start;                  // +0x10
     u64 end;                    // +0x18
     u64 unk_20;
@@ -408,7 +408,7 @@ enum class StreamJobFlag : u16 {
     Drop = 1u << 0,   // it drops a texture (else it loads one)
     ReplaceSame = 1u << 1,   // a waiting job of the same kind is taken away
     ReplaceOther = 1u << 2,
-    Unk3 = 1u << 3,
+    Unk3 = 1u << 3,   // the request's unk_1a, into StreamTextureFlag::Unk4
     Waiting = 1u << 5,
     LoadedNow = 1u << 6,
     Running = 1u << 7,
@@ -428,7 +428,7 @@ struct StreamJobInfo {
     const char* file = nullptr;           // +0x10
     u32 owner_type = 0;                   // +0x18
     u32 priority = 0;                     // +0x1c: high first
-    u32 unk_20 = 0;
+    u32 unk_20 = 0;                       // +0x20: 0 (no reader known)
     u16 data_align = 0;                   // +0x24
     u16 data_size = 0;                    // +0x26
     u32 cpu_align = 0;                    // +0x28: (the four are 0 until the file tells them)
@@ -819,12 +819,12 @@ struct System {
     u8 unk_098[0xa0 - 0x98];
     f32 unk_0a0;                    // +0x0a0: (these are for the view blocks)
     u8 unk_0a4[0x4];
-    f32 unk_0a8;                    // +0x0a8
-    f32 unk_0ac;
-    f32 unk_0b0;
+    f32 unk_0a8;                    // +0x0a8: the view block's member 8, x
+    f32 unk_0ac;                    // +0x0ac: its y
+    f32 unk_0b0;                    // +0x0b0: twice it: the view block's member 6, y
     f32 unk_0b4;                    // +0x0b4: how fast the phase runs
-    f32 unk_0b8;
-    f32 unk_0bc;
+    f32 unk_0b8;                    // +0x0b8: half of it: its x
+    f32 unk_0bc;                    // +0x0bc: twice it: its z
     u8 unk_0c0[0x1c0 - 0xc0];
     u32 target_set_count;           // +0x1c0
     u8 reserved1c4[0x4];

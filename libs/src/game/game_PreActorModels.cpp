@@ -23,7 +23,7 @@ void PreActorRenderer::RegisterModels(PreActorList& list) {
         list.pGroup->AddNode(*pModel, false, &context);
 
         const ActorInfo& info = s_pPlacementManager->infos.get(group.range.typeIndex);
-        if ((info.flags & ActorInfo::Flag_Unk20) == 0) continue;
+        if ((info.flags & ActorInfo::Flag_NotTurnToActor) == 0) continue;
         if (pModel->pAnim == nullptr || pModel->pAnim->list1Count < 1) continue;
         if (list.animatedCount >= PreActorList::AnimatedMax) continue;
         const u16 head = list.animatedCount++;

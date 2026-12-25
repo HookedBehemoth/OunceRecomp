@@ -143,9 +143,9 @@ static_assert(sizeof(RendererResourceInitInfo) == 0x28);
 /// A kind of module
 struct ModuleDesc {
     u8 reserved00[0x18] = {};
-    u64 unk18 = 0;                                     // 33 bits, 24 bits: the order
+    u64 packedOrder = 0;                               // +0x18: from bit 33, 24 bits: the order (the rest unknown)
 
-    u32 GetOrder() const { return static_cast<u32>(unk18 >> 33 & 0xffffff); }
+    u32 GetOrder() const { return static_cast<u32>(packedOrder >> 33 & 0xffffff); }
 };
 
 /// Makes the modules and renderers an effect file names
@@ -336,8 +336,8 @@ static_assert(sizeof(AttributeBindInfo) == 0x30);
 
 /// What modules and renderers list for the emitter's owner (?)
 struct EmitterListEntry {
-    u64 unk00 = 0;
-    u64 unk08 = 0;
+    u64 offset = 0;   // in the attribute buffer's record
+    u64 size = 0;     // bytes
 };
 
 /// An emitter's GPU memory: part after part

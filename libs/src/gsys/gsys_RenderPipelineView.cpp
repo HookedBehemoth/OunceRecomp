@@ -48,7 +48,7 @@ void RenderPipeline::BeginViewDepth(RmViewRecord& view) {
         agl::ViewCamera& camera = view.GetCamera(i);
         camera.pOccluder = hasDepthGrid ? &view.occluder : nullptr;
         camera.pDepthGrid = hasDepthGrid ? &view.depthGrid : nullptr;
-        if (hasDepthGrid) camera.viewFlags = camera.viewFlags | agl::ViewCameraViewFlag::Unk8;
+        if (hasDepthGrid) camera.viewFlags = camera.viewFlags | agl::ViewCameraViewFlag::HasDepthGrid;
     }
 
     agl::DepthBufferEx& depthBuffer = pPassConfig->GetEntry(view.viewSlot).depthBuffer;
@@ -59,8 +59,8 @@ void RenderPipeline::BeginViewDepth(RmViewRecord& view) {
     depthBuffer.SetCamera(1.0f, view.pCameras[0].frustum);
     BuildGridOccluder(depthBuffer, pViews[view.viewSlot < static_cast<u32>(viewCount) ? view.viewSlot : 0].occluder);
     view.flags54dc &= static_cast<u16>(~RmViewRecord::Flag54dc_Unk8);
-    depthBuffer.flags0c = depthBuffer.flags0c & ~agl::DepthBufferExSetting::Unk5;
-    if (isCut) depthBuffer.flags0c = depthBuffer.flags0c | agl::DepthBufferExSetting::Unk5;
+    depthBuffer.flags0c = depthBuffer.flags0c & ~agl::DepthBufferExSetting::NoDepthGrid;
+    if (isCut) depthBuffer.flags0c = depthBuffer.flags0c | agl::DepthBufferExSetting::NoDepthGrid;
 
     depthBuffer.BeginFrame(GetViewMatrix(*view.pCameraHolder), GetProjectionMatrix(*view.pCameraHolder));
     StageDepthGrid(view.occluder, view.depthGrid);

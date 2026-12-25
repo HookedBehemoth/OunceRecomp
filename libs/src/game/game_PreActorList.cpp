@@ -89,9 +89,9 @@ void PreActorRenderer::SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) 
     const bool isHidden = isDisplayed && IsHiddenByReference(slot);
     nn::os::AtomicRef<u32> flags(slot.stateFlags);
     if (isHidden) {
-        flags.fetch_or(ActorSlot::State_Unk14, nn::os::MemoryOrder_Relaxed);
+        flags.fetch_or(ActorSlot::State_HiddenByReference, nn::os::MemoryOrder_Relaxed);
     } else {
-        flags.fetch_and(~ActorSlot::State_Unk14, nn::os::MemoryOrder_Relaxed);
+        flags.fetch_and(~ActorSlot::State_HiddenByReference, nn::os::MemoryOrder_Relaxed);
     }
     instance.flags = static_cast<u16>((instance.flags & ~gsys::ModelInstanceFlag::kDraw) |
                                       (isDisplayed && !isHidden ? gsys::ModelInstanceFlag::kDraw : 0));

@@ -155,8 +155,8 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
         if (resource == nullptr || (resource->flags & static_cast<u32>(ResourceFlag::kNoFile)) == 0) out->file = file.top;
     }
     out->priority = priority;
-    out->unk_18 = 1;
-    out->unk_19 = 1;
+    out->replaces_same = 1;
+    out->replaces_other = 1;
     out->unk_1a = 1;
     out->no_variant = (desc.load_flags & Descriptor::Flag_NoVariant) != 0;
     for (u32 i = 0; i < 6; i++) out->listeners[i] = GetRequestListener(i);
@@ -172,8 +172,8 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
 void StreamManager::MakeDrop(StreamDrop* out, const char* name, Scene& scene, Node& node, const Descriptor& desc) {
     out->name = name;
     out->owner_type = StreamJobInfo::kOwnerTera;
-    out->unk_0c = 1;
-    out->unk_0d = 1;
+    out->replaces_same = 1;
+    out->replaces_other = 1;
     out->key = MakeKey(*this, scene, node, desc);
     out->listener = GetRequestListener(2);
 }

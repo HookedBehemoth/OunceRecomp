@@ -160,7 +160,7 @@ bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
         const ParticleCpuSlot cpu = *particle.pCpuSlot;
         particle.SetFloat(m_RecordBirthTime, life.birthTime);
         particle.SetInt(m_RecordLifespan, life.lifespan);
-        particle.SetFloat3(m_RecordSlot00, cpu.position);
+        particle.SetFloat3(m_RecordPosition, cpu.position);
         particle.SetFloat3(m_RecordSlot0c, cpu.velocity);
         particle.SetFloat3(m_RecordSlot28, cpu.lastDelta);
         particle.SetFloat(m_RecordSlot18, cpu.random0);

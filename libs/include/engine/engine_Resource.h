@@ -379,7 +379,7 @@ struct LoadArg {
     const void* pVirtuals = nullptr;   // +0x00: the engine's class
     LoadArgKind kind = LoadArgKind::File;   // +0x08
     u8 priority = 1;                   // +0x09: the load job's
-    u8 unk0a = 1;
+    u8 unk0a = 1;                      // +0x0a: 1 in every argument made (no reader known)
     u8 unk0b[5] = {};
 };
 static_assert(sizeof(LoadArg) == 0x10);
@@ -568,7 +568,7 @@ struct ResourceUnit {
     UnitHoldFlag holdFlags;         // +0x05
     UnitCacheFlag cacheFlags;   // +0x06
     UnitKind kind;              // +0x07
-    u8 unk08;
+    u8 unk08;                   // +0x08: 0 (no reader known)
     u8 unk09[3];
     UnitFlag unitFlags;           // +0x0c: bits 7..15 why it failed (Handle::TakeFailure)
     UnitStatus status;          // +0x10
@@ -649,7 +649,7 @@ static_assert(NN_OFFSETOF(OwnedLoadArg, pHeap) == 0x20);
 
 /// A file load's settings (FileLoadArg's; a request copies them whole)
 struct FileLoadSettings {
-    u8 unk18 = 0;                   // +0x18
+    u8 unk18 = 0;                   // +0x18: agl's texture requests set it for their second request (no reader known)
     u8 unk19[2] = {1, 1};
     u8 skipsPackCheck = 1;          // +0x1b: clear: a file not in the pack fails before a unit is allocated (NotFound)
     u8 unk1c = 0;                   // +0x1c: UnitFlag::Unk6

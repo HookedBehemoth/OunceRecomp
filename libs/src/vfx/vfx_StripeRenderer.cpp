@@ -893,9 +893,9 @@ u32 ReadParticleLifespan(const Emitter& emitter, const ParticleAttributeRef& ref
 Float3 ReadParticleVector(const Emitter& emitter, const ParticleAttributeRef& ref, s32 slot) {
     const ParticleCpuSlot* pCpu = emitter.GetCpuSlots();
     switch (ref.source) {
-    case ParticleAttributeSource_CpuSlot28: return pCpu[slot].lastDelta;
-    case ParticleAttributeSource_CpuSlot0c: return pCpu[slot].velocity;
-    case ParticleAttributeSource_CpuSlot00: return pCpu[slot].position;
+    case ParticleAttributeSource_LastDelta: return pCpu[slot].lastDelta;
+    case ParticleAttributeSource_Velocity: return pCpu[slot].velocity;
+    case ParticleAttributeSource_Position: return pCpu[slot].position;
     default: break;
     }
     const ParticleAttributeBuffer& buffer = emitter.GetAttributeBuffer();

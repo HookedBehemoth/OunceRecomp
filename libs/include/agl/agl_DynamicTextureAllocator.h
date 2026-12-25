@@ -9,6 +9,17 @@
 #include "sead/sead_OffsetList.h"
 
 namespace agl {
+
+/// DynamicTextureDesc::unk30: what is asked of the texture (bit 2, which most callers set, is not read)
+enum class DynamicTextureDescFlag : u32 {
+    None = 0,
+    Linear = 1u << 0,
+    Image = 1u << 1,
+    ZcullSupportStencil = 1u << 3,
+    NotVirtual = 1u << 4,   // not in a virtual pool: not compressed
+};
+NN_UTIL_ENUM_FLAGS(DynamicTextureDescFlag)
+
 // A dynamic texture's description (0x38 bytes)
 struct DynamicTextureDesc {
     const char* pName = nullptr;                            // +0x00
@@ -22,7 +33,7 @@ struct DynamicTextureDesc {
     GPUMemAddress* pExtra = nullptr;   // +0x20: gets the memory of the texture's extra part
     u32 unk28 = 0;                  // +0x28 (1, or a luma's format, from the callers; the allocator does not read it)
     u32 samples = 0;                // +0x2c
-    u32 unk30 = 0;                  // +0x30: flags (MakeKey's kDesc_ bits; bit 2, which most callers set, is not read)
+    u32 unk30 = 0;                  // +0x30: DynamicTextureDescFlag
     u32 unk34 = 0;                  // +0x34
 };
 static_assert(sizeof(DynamicTextureDesc) == 0x38);

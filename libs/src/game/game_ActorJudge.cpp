@@ -80,7 +80,7 @@ f32 GetPlacementRadiusOffset(const ActorSlot& slot) {
 /// The slots the stack links do not hide
 bool IgnoresStackLinks(const ActorSlot& slot) {
     if ((slot.flags & ActorSlot::Flag_NoStackLink) != 0) return true;
-    if ((slot.pInfo->flags & (ActorInfo::Flag_StackedOnReference | ActorInfo::Flag_Unk20)) != 0) return true;
+    if ((slot.pInfo->flags & (ActorInfo::Flag_FarActor | ActorInfo::Flag_NotTurnToActor)) != 0) return true;
     if ((slot.stateFlags & ActorSlot::State_CollectMask) == ActorSlot::State_CollectValue) return true;
     if ((slot.stateFlags & ActorSlot::State_Unk19) != 0 && (slot.stateFlags & ActorSlot::State_Placed) == 0) return true;
     return (slot.stateFlags & ActorSlot::State_Unk22) != 0;
@@ -98,7 +98,7 @@ bool AreStackTargetsPresent(ActorSlot& slot) {
             hasStackLink = true;
             const ActorSlot* pTarget = link.pTarget;
             if (pTarget != nullptr &&
-                ((pTarget->stateFlags & (ActorSlot::State_HiddenMask | ActorSlot::State_Unk21)) != 0 ||
+                ((pTarget->stateFlags & (ActorSlot::State_HiddenMask | ActorSlot::State_NotTurnToActor)) != 0 ||
                  (pTarget->flags & ActorSlot::Flag_Unk8) != 0)) {
                 isPresent = false;
             }
@@ -209,7 +209,7 @@ void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* p
     slot.pRenderInfo = pRenderInfo;
     nn::os::AtomicRef<u16> flags94(slot.flags94);
     u16 old = flags94.load();
-    while (!flags94.compare_exchange_weak(old, static_cast<u16>((old & 0xfffc) | pInfo->unkC0))) {
+    while (!flags94.compare_exchange_weak(old, static_cast<u16>((old & 0xfffc) | pInfo->hasLoadRadius))) {
     }
 
     bool isPreActor;
@@ -217,7 +217,7 @@ void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* p
         isPreActor = (pInfo->flags & ActorInfo::Flag_UsePreActorRenderer) != 0;
     } else {
         const ActorInfoRow* pRow = pInfo->pRow;
-        const bool hasModel = *pInfo->pUnkA0 != '\0' || (pRow != nullptr && (*pRow->pUnk58 != '\0' || *pRow->pUnk78 != '\0'));
+        const bool hasModel = *pInfo->pModelProjectName != '\0' || (pRow != nullptr && (*pRow->pElinkUserName != '\0' || *pRow->pSlinkUserName != '\0'));
         isPreActor = (pInfo->flags & ActorInfo::Flag_UsePreActorRenderer) != 0 && hasModel &&
                      (pRenderInfo->flags & PreActorRenderInfo::Flag_Drawable) != 0;
     }
@@ -226,10 +226,10 @@ void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* p
     } else {
         ClearFlags(slot.stateFlags, ActorSlot::State_PreActor);
     }
-    if ((pInfo->flags & ActorInfo::Flag_Unk20) != 0) {
-        SetFlags(slot.stateFlags, ActorSlot::State_Unk21);
+    if ((pInfo->flags & ActorInfo::Flag_NotTurnToActor) != 0) {
+        SetFlags(slot.stateFlags, ActorSlot::State_NotTurnToActor);
     } else {
-        ClearFlags(slot.stateFlags, ActorSlot::State_Unk21);
+        ClearFlags(slot.stateFlags, ActorSlot::State_NotTurnToActor);
     }
     if ((slot.stateFlags & ActorSlot::State_PreActor) != 0) SetFlags(slot.stateFlags, ActorSlot::State_Placed);
 }
@@ -365,8 +365,8 @@ bool ActorJudge::JudgePresence(ActorSlot& slot) {
     }
     if (isDisabled == 1) {
         const u32 infoFlags = slot.pInfo->flags;
-        if ((infoFlags & ActorInfo::Flag_StackedOnReference) != 0) return false;
-        return (infoFlags & (ActorInfo::Flag_Unk20 | ActorInfo::Flag_UsePreActorRenderer)) != ActorInfo::Flag_Unk20;
+        if ((infoFlags & ActorInfo::Flag_FarActor) != 0) return false;
+        return (infoFlags & (ActorInfo::Flag_NotTurnToActor | ActorInfo::Flag_UsePreActorRenderer)) != ActorInfo::Flag_NotTurnToActor;
     }
     if ((slot.stateFlags & (ActorSlot::State_Unk23 | ActorSlot::State_Unk2)) != 0) return true;
     return JudgePresenceDistance(slot, slot.position, false, 0.0f);
@@ -419,8 +419,8 @@ bool ActorJudge::JudgeDisplay(ActorSlot& slot) {
     if ((slot.stateFlags & ActorSlot::State_Unk15) != 0) {
         return IgnoresStackLinks(slot) || AreStackTargetsPresent(slot);
     }
-    if ((slot.stateFlags & ActorSlot::State_Unk14) != 0 &&
-        (slot.pInfo->flags & ActorInfo::Flag_StackedOnReference) != 0) {
+    if ((slot.stateFlags & ActorSlot::State_HiddenByReference) != 0 &&
+        (slot.pInfo->flags & ActorInfo::Flag_FarActor) != 0) {
         UpdateReferringCondition(slot);
     }
     if (pHideBoxes != nullptr && !IsEventRunning() &&

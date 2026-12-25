@@ -382,11 +382,7 @@ void TextureData::SetMemory(const GPUMemAddress& newMemory, bool isForced) {
 }
 
 DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& desc) const {
-    constexpr u32 kDesc_Linear = 1u << 0;
-    constexpr u32 kDesc_Image = 1u << 1;
-    constexpr u32 kDesc_ZcullSupportStencil = 1u << 3;
-    constexpr u32 kDesc_NotVirtual = 1u << 4;
-
+    const auto descFlags = static_cast<DynamicTextureDescFlag>(desc.unk30);
     DynamicTextureKey key;
     key.format = desc.format;
     key.type = desc.type;
@@ -395,12 +391,12 @@ DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& des
     key.samples = desc.samples;
     key.depth = static_cast<u16>(desc.depth);
     key.mipLevels = static_cast<u16>(desc.mipLevels);
-    if ((desc.unk30 & kDesc_Linear) != 0 || NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::Linear)) key.flags = key.flags | DynamicTextureKeyFlag::Linear;
+    if (NN_UTIL_HAS_ANY(descFlags, DynamicTextureDescFlag::Linear) || NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::Linear)) key.flags = key.flags | DynamicTextureKeyFlag::Linear;
     if (desc.pExtra != nullptr) key.flags = key.flags | DynamicTextureKeyFlag::Extra;
-    if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::VirtualPools) && (desc.unk30 & kDesc_NotVirtual) == 0) key.flags = key.flags | DynamicTextureKeyFlag::Virtual;
+    if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::VirtualPools) && !NN_UTIL_HAS_ANY(descFlags, DynamicTextureDescFlag::NotVirtual)) key.flags = key.flags | DynamicTextureKeyFlag::Virtual;
     if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::MinimalLayout)) key.flags = key.flags | DynamicTextureKeyFlag::MinimalLayout;
-    if ((desc.unk30 & kDesc_Image) != 0) key.flags = key.flags | DynamicTextureKeyFlag::Image;
-    if ((desc.unk30 & kDesc_ZcullSupportStencil) != 0) key.flags = key.flags | DynamicTextureKeyFlag::ZcullSupportStencil;
+    if (NN_UTIL_HAS_ANY(descFlags, DynamicTextureDescFlag::Image)) key.flags = key.flags | DynamicTextureKeyFlag::Image;
+    if (NN_UTIL_HAS_ANY(descFlags, DynamicTextureDescFlag::ZcullSupportStencil)) key.flags = key.flags | DynamicTextureKeyFlag::ZcullSupportStencil;
 
     const auto hashWords = [](u32 crc, u32 low, u32 high) { return nn::util::UpdateCrc32c(crc, static_cast<u64>(high) << 32 | low); };
     u32 crc = hashWords(nn::util::Crc32InitialValue, static_cast<u32>(key.format), key.type);

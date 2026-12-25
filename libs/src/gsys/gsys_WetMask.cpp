@@ -289,11 +289,11 @@ private:
         block.height = size.height;
         block.nearPlane = camera.nearFar[0];
         block.farPlane = camera.nearFar[1];
-        block.value8c = camera.value8c;
-        block.value90 = camera.value90;
-        block.value94 = camera.value94;
-        block.value98 = camera.value98;
-        block.value9c = camera.value9c;
+        block.aspect = camera.value8c;
+        block.fovy = camera.value90;
+        block.tanHalfFovy = camera.value94;
+        block.offsetX = camera.value98;
+        block.offsetY = camera.value9c;
         block.pCameraExtra = &camera.unk060[0];
         block.pGfxContext = &m_Holder;
         block.viewIndex = m_ViewSlot;

@@ -102,7 +102,7 @@ void Emitter::CalcCpuParticles(f32 step, EmitterCalcInfo& info) {
         ++liveCount;
 
         particle.SetFloat3(m_DeltaAttribute, delta);
-        particle.SetFloat3(m_RecordSlot00, position);
+        particle.SetFloat3(m_RecordPosition, position);
         particle.SetFloat3(m_RecordSlot0c, velocity);
         particle.SetFloat3(m_RecordSlot28, delta);
         particle.SetInt(m_RecordLifespan, lifespan);

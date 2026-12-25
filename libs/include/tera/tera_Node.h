@@ -241,7 +241,7 @@ struct Descriptor;
 
 struct Node {
     u8 bits;
-    u8 unk_01;
+    u8 unk_01;   // +0x01: 0 (no reader known)
     u16 id;
     u32 serial;
     u32 path;
@@ -253,7 +253,7 @@ struct Node {
     u8 name_end;
     u8 name_length;
     u32 name_hash;
-    u64 unk_50;
+    u64 unk_50;   // +0x50: 0 (no reader known)
 
     u32 GetLevel() const { return bits & static_cast<u8>(NodeBits::kLevelMask); }
     u32 GetChildIndex() const { return (bits >> 4) & 7u; }
@@ -335,8 +335,8 @@ struct Descriptor {
     u32 extra_align;                    // +0x020
     u32 extra_size;                     // +0x024
     u64 unk_28;                         // +0x028: the file's
-    u32 unk_30;
-    u32 unk_34;
+    u32 unk_30;                         // (as unk_28)
+    u32 unk_34;                         // (as unk_28)
     ResourceType* resource_type;        // +0x038
     InlineString<char, 0x10> name;      // +0x040
     InlineString<char, 0x10> type_name; // +0x060
@@ -526,12 +526,12 @@ static_assert(NN_OFFSETOF(SceneSettings, distance_scale) == 0x24);
 // A terrain material's shader values.
 struct MaterialParams {
     u32 texture_layer;  // +0x00
-    f32 unk_04;
-    f32 unk_08;
-    f32 unk_0c;
-    f32 unk_10;
-    f32 unk_14;
-    f32 unk_18;
+    f32 unk_04;         // +0x04: the view block's material x (System::material_default without a file)
+    f32 unk_08;         // +0x08: its y, likewise
+    f32 unk_0c;         // +0x0c: the fraction of its w (below 1)
+    f32 unk_10;         // +0x10: the integer part of its w, times 4096
+    f32 unk_14;         // +0x14: the larger of unk_04 and unk_08 times the material texture's width
+    f32 unk_18;         // +0x18: the file's unk_2c (no reader known)
 };
 static_assert(sizeof(MaterialParams) == 0x1c);
 
@@ -1049,7 +1049,7 @@ struct ResidencyContext {
     f32 eye[3];
     s32 span;
     s32 span_second;
-    s32 unk_3c;
+    s32 unk_3c;   // +0x3c: the view's level offset + 1, at least 0
     f32 distance_bias;
     u8 vertical_clamp;
 };

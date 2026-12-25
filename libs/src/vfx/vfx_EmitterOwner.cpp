@@ -434,7 +434,7 @@ bool EmitterOwner::InitValues(const EmitterOwnerInitInfo& info, LinearAllocator&
         AttributeBufferInitInfo init;
         init.pOwner = this;
         init.pCurveFunctions = info.pCurveFunctions;
-        init.unk10 = info.pContext->unk28;
+        init.userData = info.pContext->userData;
         init.pResource = info.pResource;
         if (!attributes.InitRecords(allocator, pValueMemory, valueMemorySize, pState->ownerLayout, size, init, 1, name)) {
             return false;

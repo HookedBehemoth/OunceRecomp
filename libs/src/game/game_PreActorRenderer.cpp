@@ -63,7 +63,7 @@ ActorSlot& GetLoadSlot(ActorSlot& slot) {
     u32 index = slot.firstLink;
     while (index != ActorLink::None) {
         const ActorLink& link = table.pLinks[static_cast<s32>(index)];
-        if (link.pTarget != nullptr && (link.pTarget->pInfo->flags & ActorInfo::Flag_StackedOnReference) != 0 &&
+        if (link.pTarget != nullptr && (link.pTarget->pInfo->flags & ActorInfo::Flag_FarActor) != 0 &&
             std::strcmp(link.pName, "Reference") == 0) {
             return *link.pTarget;
         }
@@ -167,7 +167,7 @@ void PreActorRenderer::CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, 
 }
 
 bool PreActorRenderer::IsHiddenByReference(const ActorSlot& slot) const {
-    if ((slot.pInfo->flags & ActorInfo::Flag_StackedOnReference) == 0) return false;
+    if ((slot.pInfo->flags & ActorInfo::Flag_FarActor) == 0) return false;
     const ActorSlot* pReferring = GetReferringSlot(slot);
     if (pReferring == nullptr) return false;
     if (!IsDisplayed(*pReferring)) return true;

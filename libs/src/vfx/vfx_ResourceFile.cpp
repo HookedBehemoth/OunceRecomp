@@ -512,7 +512,7 @@ bool InitEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetData& data, co
         AttributeBufferInitInfo init;
         init.pOwner = pOwner;
         init.pCurveFunctions = info.pCurveFunctions;
-        init.unk10 = context.unk28;
+        init.userData = context.userData;
         init.pResource = info.pResource;
         if (!pOwner->attributes.InitRecords(allocator, pOwner->pValueMemory, pOwner->valueMemorySize, data.ownerLayout,
                                             size, init, 1, name)) {

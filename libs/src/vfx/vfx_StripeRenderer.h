@@ -114,7 +114,7 @@ static_assert(NN_OFFSETOF(StripeARenderer, pFollowType) == 0x3f8);
 /// A StripeB's or StripeC's points: a ring of the particle's last places
 struct StripeBPoint {
     nn::util::Float3 position;
-    f32 unk0c = 0.0f;                    // 1.0f
+    f32 unk0c = 0.0f;                    // +0x0c: 1, into the vertex
     nn::util::Float3 velocity;           // +0x10: it drifts by it (the history's wave, then its acceleration)
     nn::util::Float3 direction;          // +0x1c
     nn::util::Float3 secondDirection;    // +0x28
@@ -127,7 +127,7 @@ static_assert(NN_OFFSETOF(StripeBPoint, birthTime) == 0x34);
 
 struct StripeCPoint {
     nn::util::Float3 position;
-    f32 unk0c = 0.0f;                    // 1.0f
+    f32 unk0c = 0.0f;                    // +0x0c: 1, into the vertex
     nn::util::Float3 direction;          // +0x10
     nn::util::Float3 secondDirection;    // +0x1c
     f32 birthTime = 0.0f;                // +0x28: the emitter's time it was added at
@@ -164,7 +164,7 @@ static_assert(NN_OFFSETOF(ParticleStripe<StripeBPoint>, pPoints) == 0x38);
 /// A vertex of a StripeB or StripeC in the buffer
 struct StripeVertex {
     nn::util::Float3 position;
-    f32 unk0c;
+    f32 unk0c;              // the point's: 1
     nn::util::Float3 direction;
     f32 birthTime;          // the point's
     nn::util::Float3 secondDirection;

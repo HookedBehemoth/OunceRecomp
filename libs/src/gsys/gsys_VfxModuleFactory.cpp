@@ -70,8 +70,8 @@ public:
         s32 count = 0;
         for (const nn::vfx::ParticleAttributeRef* pRef : {&m_Param0Particle, &m_Param1Particle}) {
             if (pRef->pBuffer == nullptr) continue;
-            pOut[count].unk00 = pRef->offset;
-            pOut[count].unk08 = sizeof(nn::util::Float4);
+            pOut[count].offset = pRef->offset;
+            pOut[count].size = sizeof(nn::util::Float4);
             ++count;
         }
         return count;

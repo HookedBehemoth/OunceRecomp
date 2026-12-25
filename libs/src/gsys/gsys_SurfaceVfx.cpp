@@ -80,8 +80,8 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     block.height = area.pixels;
     block.nearPlane = projection.GetNear();
     block.farPlane = projection.GetFar();
-    block.value8c = projection.GetAspect();
-    block.value94 = 1.0f;
+    block.aspect = projection.GetAspect();
+    block.tanHalfFovy = 1.0f;
     block.pGfxContext = &holder;
     block.viewIndex = viewSlot;
     block.method = area.method;

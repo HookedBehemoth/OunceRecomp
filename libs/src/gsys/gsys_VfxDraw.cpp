@@ -67,7 +67,7 @@ void BuildViewParam(nn::vfx::ViewParam& viewParam, const nn::vfx::CameraBlock& c
     const s32 w = static_cast<s32>(cb.width);
     const s32 h = static_cast<s32>(cb.height);
     viewParam.Build(nn::util::Max(w, 1), nn::util::Max(h, 1), viewMatrix, projectionMatrix, cb.nearPlane, cb.farPlane);
-    viewParam.Finish(finishScale, cb.value90);
+    viewParam.Finish(finishScale, cb.fovy);
     viewParam.viewIndex = cb.viewIndex;
     viewParam.reserved01c = 0;
 }
@@ -90,11 +90,11 @@ void CopyCameraToVfxBlock(const agl::ViewCamera& cam, nn::vfx::CameraBlock& cb) 
     ComputeCameraEye(cb.view, cb.eye);
     cb.nearPlane = cam.frustum.nearZ;
     cb.farPlane = cam.frustum.farZ;
-    cb.value8c = cam.frustum.aspect;
-    cb.value90 = cam.frustum.fovy;
-    cb.value94 = cam.frustum.tanHalfFovy;
-    cb.value98 = cam.frustum.offset.x;
-    cb.value9c = cam.frustum.offset.y;
+    cb.aspect = cam.frustum.aspect;
+    cb.fovy = cam.frustum.fovy;
+    cb.tanHalfFovy = cam.frustum.tanHalfFovy;
+    cb.offsetX = cam.frustum.offset.x;
+    cb.offsetY = cam.frustum.offset.y;
     cb.pCameraExtra = &cam.frustum;
 }
 

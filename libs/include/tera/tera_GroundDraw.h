@@ -352,8 +352,8 @@ static_assert(NN_OFFSETOF(GraphicsConfig, flags) == 0x25c);
 /// DrawOverride::flags
 enum class DrawOverrideFlag : u32 {
     None = 0,
-    Unk24 = 1u << 24,
-    Unk25 = 1u << 25,
+    Unk24 = 1u << 24,   // the view block's member 9: x and y are -1, else 0
+    Unk25 = 1u << 25,   // its z is 1, else 0
 };
 NN_UTIL_ENUM_FLAGS(DrawOverrideFlag)
 

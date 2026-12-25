@@ -26,7 +26,7 @@ const T* ReadSlotPtr(const ParticleAccessor& particle, const ParticleAttributeRe
     switch (attr.source) {
         case ParticleAttributeSource_LifeSlot:
             return reinterpret_cast<const T*>(particle.pLifeSlot);
-        case ParticleAttributeSource_CpuSlot00:
+        case ParticleAttributeSource_Position:
             return reinterpret_cast<const T*>(particle.pCpuSlot);
         case ParticleAttributeSource_CpuSlot18:
             return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(particle.pCpuSlot) + 0x18);

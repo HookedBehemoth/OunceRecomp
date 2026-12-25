@@ -102,7 +102,7 @@ class CurveFunctionSource;   // vfx_Curve.h
 // What a core's calc jobs add up
 struct CoreCalcResult {
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk08 = 0;
+    u64 userData = 0;
     u64 reserved10 = 0;
     s32 emitterSetCount = 0;
     s32 emitterCount = 0;
@@ -566,7 +566,7 @@ u32 CalcRecordSize(AttributeType type);
 struct AttributeBufferInitInfo {
     ValueSource* pOwner = nullptr;   // an emitter owner, an emitter or a set
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk10 = 0;
+    u64 userData = 0;
     const Resource* pResource = nullptr;
 };
 
@@ -718,7 +718,8 @@ static_assert(NN_OFFSETOF(EmitterSetOwner, pDrawOrder) == 0x1e0);
 static_assert(NN_OFFSETOF(EmitterSetOwner, pEmitterOwnerMemory) == 0x1f8);
 static_assert(NN_OFFSETOF(EmitterSetOwner, recordIndices) == 0x208);
 
-// The slots of one compute program's binds
+// The slots of one compute program's binds. The six pairs of a slot and a number from +0x0c stay as their reset
+// leaves them (-1, 9): the channels' slots are the owner's computeSetOwnerSlots and on
 struct ComputeVariation {
     const nn::gfx::Shader* pShader = nullptr;
     s8 viewSlot = -1;
@@ -1074,10 +1075,10 @@ public:
     bool IsFadingIn() const { return m_IsFadingIn != 0; }   // f_81262850
     bool IsStopping() const { return m_IsStopping != 0; }   // f_81260450
     bool IsEmissionStopped() const { return m_IsEmissionStopped != 0; }   // f_81262860
-    ParticleAttributeRef GetSlot18Attribute() const { return m_Slot18Attribute; }         // f_805e9f90
-    ParticleAttributeRef GetSlot1cAttribute() const { return m_Slot1cAttribute; }         // f_805ea930
-    ParticleAttributeRef GetSlot20Attribute() const { return m_Slot20Attribute; }         // f_805e9f70
-    ParticleAttributeRef GetSlot24Attribute() const { return m_Slot24Attribute; }         // f_812627b0
+    ParticleAttributeRef GetRandom0Attribute() const { return m_Random0Attribute; }        // f_805e9f90
+    ParticleAttributeRef GetRandom1Attribute() const { return m_Random1Attribute; }        // f_805ea930
+    ParticleAttributeRef GetRandom2Attribute() const { return m_Random2Attribute; }        // f_805e9f70
+    ParticleAttributeRef GetRandom3Attribute() const { return m_Random3Attribute; }        // f_812627b0
 
     // The attribute rows of the emitter matrix a particle keeps (rows 0 / 1 / 2 of a row-major 4x3 matrix;
     // f_812627d0 / f_812627f0 / f_81262810)
@@ -1295,10 +1296,10 @@ private:
     ParticleAttributeRef m_PositionAttribute{};    // the particle position (vfx_particle_world_pos)
     ParticleAttributeRef m_DirectionAttribute{};   // +0x788: the emission direction, then the velocity (?)
     ParticleAttributeRef m_DeltaAttribute{};       // +0x7a0: the particle's last move
-    ParticleAttributeRef m_Slot18Attribute{};      // +0x7b8
-    ParticleAttributeRef m_Slot1cAttribute{};
-    ParticleAttributeRef m_Slot20Attribute{};
-    ParticleAttributeRef m_Slot24Attribute{};
+    ParticleAttributeRef m_Random0Attribute{};     // +0x7b8
+    ParticleAttributeRef m_Random1Attribute{};
+    ParticleAttributeRef m_Random2Attribute{};
+    ParticleAttributeRef m_Random3Attribute{};
     ParticleAttributeRef m_EmitterMatrixRow0Attribute{};   // the emitter matrix a particle keeps (EmitterFollowType_None)
     ParticleAttributeRef m_EmitterMatrixRow1Attribute{};
     ParticleAttributeRef m_EmitterMatrixRow2Attribute{};
@@ -1306,7 +1307,7 @@ private:
     // Where the slots' values are copied once the particle is set up (the record the shaders read)
     ParticleAttributeRef m_RecordLifespan{};       // +0x878
     ParticleAttributeRef m_RecordBirthTime{};      // +0x890
-    ParticleAttributeRef m_RecordSlot00{};         // +0x8a8: ParticleCpuSlot::unk00
+    ParticleAttributeRef m_RecordPosition{};       // +0x8a8: a copy of ParticleCpuSlot::position in the attribute buffer
     ParticleAttributeRef m_RecordSlot0c{};
     ParticleAttributeRef m_RecordSlot28{};
     ParticleAttributeRef m_RecordSlot18{};
@@ -1677,7 +1678,7 @@ GUEST_CODE(vfx_shader_program_callback_nothing) void CallShaderProgramCallback(e
 struct InitContext {
     const nn::gfx::Device* pDevice = nullptr;
     Random random{};                                   // +0x08 (f_81277640)
-    u64 unk28 = 0;                                     // f_81277630
+    u64 userData = 0;                                  // f_81277630
     // The heaps as the engine sees them (the game reads them back: f_8087d9e0, f_80ba11b0). Libs allocates through
     // GetHostHeap / GetHostSetHeap, never through these
     Heap* pHeap = nullptr;                             // the files and what is made from them
@@ -2268,7 +2269,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_pListEntries) == 0x950);
     static_assert(NN_OFFSETOF(Emitter, m_OwnGpuBuffer) == 0x9a0);
     static_assert(NN_OFFSETOF(Emitter, m_pEmitterValueMemory) == 0xa48);
-    static_assert(NN_OFFSETOF(Emitter, m_Slot18Attribute) == 0x7b8);
+    static_assert(NN_OFFSETOF(Emitter, m_Random0Attribute) == 0x7b8);
     static_assert(NN_OFFSETOF(Emitter, m_IsFirstCalc) == 0x80);
     static_assert(NN_OFFSETOF(Emitter, m_RendererMaskA0) == 0xa0);
     static_assert(NN_OFFSETOF(Emitter, m_EndTime) == 0xc0);

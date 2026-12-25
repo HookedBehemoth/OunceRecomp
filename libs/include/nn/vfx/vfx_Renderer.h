@@ -41,11 +41,11 @@ struct CameraBlock {
     f32 height = 0.0f;
     f32 nearPlane = 0.0f;
     f32 farPlane = 0.0f;
-    f32 value8c = 0.0f;
-    f32 value90 = 0.0f;
-    f32 value94 = 0.0f;
-    f32 value98 = 0.0f;
-    f32 value9c = 0.0f;
+    f32 aspect = 0.0f;
+    f32 fovy = 0.0f;
+    f32 tanHalfFovy = 0.0f;
+    f32 offsetX = 0.0f;
+    f32 offsetY = 0.0f;
     const void* pCameraExtra = nullptr;
     s32 cullPlaneSetIndex = -1;   // the view record's plane set the gsys eset cull tests (-1: none)
     u32 reservedAc = 0;

@@ -422,7 +422,7 @@ nn::gfx::TextureDesc MakeCurlNoiseDesc() {
 // f_812abb60: the counts and the group masks cleared
 void ResetCoreCalcResult(CoreCalcResult& result, s32 groupCount) {
     result.pCurveFunctions = nullptr;
-    result.unk08 = 0;
+    result.userData = 0;
     result.reserved10 = 0;
     result.emitterSetCount = result.emitterCount = 0;
     result.cpuParticleCount = result.computeParticleCount = result.gpuParticleCount = 0;

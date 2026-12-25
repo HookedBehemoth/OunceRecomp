@@ -363,7 +363,7 @@ bool Renderer::Init(RendererResource& resource, RendererCreateInfo& info) {
     create.pEmitterSet = info.pEmitterSet;
     create.pEmitter = info.pEmitter;
     create.pRenderer = this;
-    create.unk38 = info.userData;
+    create.userData = info.userData;
 
     const s32 count = resource.GetModuleCount();
     DrawModule** ppModules = nullptr;

@@ -39,7 +39,7 @@ struct DrawModuleCreateInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     Renderer* pRenderer = nullptr;   // +0x30
-    u64 unk38 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(DrawModuleCreateInfo) == 0x40);
 

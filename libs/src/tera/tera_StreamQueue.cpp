@@ -163,8 +163,8 @@ void StreamManager::MakeInfo(StreamJobInfo* out, const StreamRequest& request) {
     out->data_size = static_cast<u16>(request.data_size);
     StreamJobFlag flags = out->flags & ~StreamJobInfo::kMadeFlagsClear;
     flags = flags | StreamJobFlag::Waiting;
-    if ((request.unk_18 & 1) != 0) flags = flags | StreamJobFlag::ReplaceSame;
-    if ((request.unk_19 & 1) != 0) flags = flags | StreamJobFlag::ReplaceOther;
+    if ((request.replaces_same & 1) != 0) flags = flags | StreamJobFlag::ReplaceSame;
+    if ((request.replaces_other & 1) != 0) flags = flags | StreamJobFlag::ReplaceOther;
     if ((request.unk_1a & 1) != 0) flags = flags | StreamJobFlag::Unk3;
     if (request.no_variant != 0) flags = flags | StreamJobFlag::NoVariant;
     out->flags = flags;
@@ -187,8 +187,8 @@ void StreamManager::MakeInfo(StreamJobInfo* out, const StreamDrop& drop) {
     out->data_size = 0;
     StreamJobFlag flags = out->flags & ~StreamJobInfo::kMadeFlagsClear;
     flags = flags | StreamJobFlag::Drop | StreamJobFlag::Waiting | StreamJobFlag::NoVariant;
-    if ((drop.unk_0c & 1) != 0) flags = flags | StreamJobFlag::ReplaceSame;
-    if ((drop.unk_0d & 1) != 0) flags = flags | StreamJobFlag::ReplaceOther;
+    if ((drop.replaces_same & 1) != 0) flags = flags | StreamJobFlag::ReplaceSame;
+    if ((drop.replaces_other & 1) != 0) flags = flags | StreamJobFlag::ReplaceOther;
     out->flags = flags;
     out->now = &job_clock;
     out->texture = nullptr;

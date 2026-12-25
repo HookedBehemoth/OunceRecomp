@@ -42,7 +42,7 @@ bool EmitterSet::InitValues(LinearAllocator& allocator, const EmitterSetInitInfo
         AttributeBufferInitInfo info;
         info.pOwner = this;
         info.pCurveFunctions = init.pCurveFunctions;
-        info.unk10 = init.pContext->unk28;
+        info.userData = init.pContext->userData;
         info.pResource = init.pResource;
         if (!m_Attributes.InitRecords(allocator, m_pValueMemory, m_ValueMemorySize, m_pOwner->pState->layout, size, info,
                                       1, name)) {

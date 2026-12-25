@@ -233,10 +233,10 @@ bool RandomnessModule::OnStart(ModuleStartInfo& info) {
 
 void RandomnessModule::OnAttributeBind(AttributeBindInfo& info) {
     const Emitter& emitter = *info.pEmitter;
-    m_ValueAttributes[0] = emitter.GetSlot18Attribute();
-    m_ValueAttributes[1] = emitter.GetSlot1cAttribute();
-    m_ValueAttributes[2] = emitter.GetSlot20Attribute();
-    m_ValueAttributes[3] = emitter.GetSlot24Attribute();
+    m_ValueAttributes[0] = emitter.GetRandom0Attribute();
+    m_ValueAttributes[1] = emitter.GetRandom1Attribute();
+    m_ValueAttributes[2] = emitter.GetRandom2Attribute();
+    m_ValueAttributes[3] = emitter.GetRandom3Attribute();
 }
 
 namespace {

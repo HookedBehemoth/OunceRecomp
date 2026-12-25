@@ -66,7 +66,7 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
 }
 
 void DepthBufferEx::DrawOccluderBoxes(DrawHolder& holder) const {
-    if (!NN_UTIL_HAS_ANY(flags10, ReadFlag::GridValid) || !NN_UTIL_HAS_ANY(flags0c, Setting::Unk5)) return;
+    if (!NN_UTIL_HAS_ANY(flags10, ReadFlag::GridValid) || !NN_UTIL_HAS_ANY(flags0c, Setting::NoDepthGrid)) return;
     DrawState state;
     record::Initialize(state);
     state.depthTest = 1;

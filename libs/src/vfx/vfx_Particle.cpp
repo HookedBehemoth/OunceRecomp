@@ -65,13 +65,13 @@ void ParticleAccessor::SetInt(const ParticleAttributeRef& attr, s32 value) {
 
 void ParticleAccessor::SetFloat3(const ParticleAttributeRef& attr, const nn::util::Float3& value) {
     switch (attr.source) {
-    case ParticleAttributeSource_CpuSlot00:
+    case ParticleAttributeSource_Position:
         pCpuSlot->position = value;
         return;
-    case ParticleAttributeSource_CpuSlot0c:
+    case ParticleAttributeSource_Velocity:
         pCpuSlot->velocity = value;
         return;
-    case ParticleAttributeSource_CpuSlot28:
+    case ParticleAttributeSource_LastDelta:
         pCpuSlot->lastDelta = value;
         return;
     default:

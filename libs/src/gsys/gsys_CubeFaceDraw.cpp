@@ -57,11 +57,11 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     block.height = pArea[3] - pArea[1];
     block.nearPlane = frustum.nearZ;
     block.farPlane = frustum.farZ;
-    block.value8c = frustum.aspect;
-    block.value90 = frustum.fovy;
-    block.value94 = frustum.tanHalfFovy;
-    block.value98 = frustum.offset.x;
-    block.value9c = frustum.offset.y;
+    block.aspect = frustum.aspect;
+    block.fovy = frustum.fovy;
+    block.tanHalfFovy = frustum.tanHalfFovy;
+    block.offsetX = frustum.offset.x;
+    block.offsetY = frustum.offset.y;
     block.pCameraExtra = &frustum;
     block.pGfxContext = &holder;
     block.method = kMethod;

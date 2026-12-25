@@ -12,9 +12,9 @@ inline const u8* GetParticleValue(const nn::vfx::ParticleAccessor& particle, con
     const auto* pCpu = reinterpret_cast<const u8*>(particle.pCpuSlot);
     switch (attr.source) {
         case nn::vfx::ParticleAttributeSource_LifeSlot: return reinterpret_cast<const u8*>(particle.pLifeSlot);
-        case nn::vfx::ParticleAttributeSource_CpuSlot00: return pCpu;
-        case nn::vfx::ParticleAttributeSource_CpuSlot0c: return pCpu + 0x0c;
-        case nn::vfx::ParticleAttributeSource_CpuSlot28: return pCpu + 0x28;
+        case nn::vfx::ParticleAttributeSource_Position: return pCpu;
+        case nn::vfx::ParticleAttributeSource_Velocity: return pCpu + 0x0c;
+        case nn::vfx::ParticleAttributeSource_LastDelta: return pCpu + 0x28;
         case nn::vfx::ParticleAttributeSource_CpuSlot18: return pCpu + 0x18;
         case nn::vfx::ParticleAttributeSource_CpuSlot1c: return pCpu + 0x1c;
         case nn::vfx::ParticleAttributeSource_CpuSlot20: return pCpu + 0x20;

@@ -293,7 +293,7 @@ enum class LayerRendererFlag : u32 {
     Bit4 = 1u << 4,
     Bit5 = 1u << 5,       // set: Bit4 in its place, at the system task's prepare (meanings of both unknown)
     Restart = 1u << 6,
-    Unk7 = 1u << 7,
+    Unk7 = 1u << 7,   // cleared after the displays are drawn (no other use known)
     SortLists = 1u << 8,
 };
 NN_UTIL_ENUM_FLAGS(LayerRendererFlag)
@@ -382,8 +382,8 @@ static_assert(NN_OFFSETOF(LayerDisplay, ppSorted) == 0x830);
 enum class LayerState : u16 {
     None = 0,
     Enabled = 1u << 0,      // (layer_enable_set, under the renderer's mutex)
-    Unk1 = 1u << 1,         // (a made 2D layer sets it with bit 5; with Enabled: the scene's probes and focus follow the view)
-    Unk2 = 1u << 2,
+    Unk1 = 1u << 1,         // with Enabled: the display lists the layer, and the scene's probes and focus follow its view
+    Unk2 = 1u << 2,   // (with Unk15 it takes back LayerStep::flag50)
     Sorted = 1u << 10,
     Unk15 = 1u << 15,       // (copied from the display)
 };
@@ -392,9 +392,9 @@ NN_UTIL_ENUM_FLAGS(LayerState)
 /// A layer's flags at +0x8a (Layer::flags)
 enum class LayerFlag : u16 {
     None = 0,
-    Unk0 = 1u << 0,
+    Unk0 = 1u << 0,   // this or Unk5: the attachment is used
     AttachmentOn = 1u << 1,
-    Unk5 = 1u << 5,
+    Unk5 = 1u << 5,   // (as Unk0)
 };
 NN_UTIL_ENUM_FLAGS(LayerFlag)
 
@@ -456,7 +456,7 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     u8 hasOwnTarget = 0;                             // +0x1fa
     u8 reserved1fb[0xd] = {};
     u8* pCapture = nullptr;                          // +0x208 (meaning of the object unknown: on with its +0x878, +0x879)
-    void* pUnk210 = nullptr;                         // +0x210
+    void* pUnk210 = nullptr;                         // +0x210: null: the layer draws into its own target, else into pTargetLayer's
     Layer* pTargetLayer = nullptr;                   // +0x218: whose own target it draws into
     u8 reserved220[8] = {};
     void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (LayerTargetFlag::StartTexture)
