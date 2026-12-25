@@ -97,7 +97,9 @@ void InputRecording::Replay::ReadLine(const char* pLine) {
     case 'm': {
         int64_t play, newest;
         int k, isLoading, count;
-        if (std::sscanf(pLine, "m %" SCNd64 " %d %d %d %" SCNd64, &play, &k, &isLoading, &count, &newest) != 5 || isLoading != 0) return;
+        if (std::sscanf(pLine, "m %" SCNd64 " %d %d %d %" SCNd64, &play, &k, &isLoading, &count, &newest) != 5) return;
+        isDefining = isLoading == 0;
+        if (!isDefining) return;
         motions.push_back({play, newest, k, count, samples.size()});
         return;
     }
@@ -114,6 +116,7 @@ void InputRecording::Replay::ReadLine(const char* pLine) {
         }
         std::memcpy(&sample.state, words, sizeof(words));
         samples.push_back(sample);
+        if (isDefining) motions.back().defined = samples.size();
         return;
     }
     case 'c': {

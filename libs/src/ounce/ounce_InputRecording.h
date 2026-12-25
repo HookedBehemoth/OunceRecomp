@@ -25,7 +25,7 @@ namespace ounce {
 /// - "<frame> <present> <ms> <buttons hex> <lx> <ly> <rx> <ry> <play> <loading>": the pad, when it changes, once a second and
 ///   when a load begins or ends. `play`: the frames so far that were not in a load.
 /// - "m <play> <k> <loading> <n> <newest>": the frame's six-axis readings (k 0): n live ones, the newest numbered <newest>; n 0:
-///   a pad lying still. "M <number> <interval ns> <18 floats' bits, hex>" defines a reading before its first use
+///   a pad lying still. "M <number> <interval ns> <18 floats' bits, hex>" after it: each reading that no line had before
 ///   (acceleration, angular velocity, angle, direction).
 /// - "c <play> <k> <dx> <dy>": the mouse's motion that the frame's k-th mouse camera update took.
 /// - "r <present> <w> <h>": the window's new size; a replay resizes at that present (debug.resize).
@@ -54,7 +54,7 @@ private:
     struct MotionLine {
         int64_t play, newest;
         int k, count;
-        size_t defined;   ///< the readings defined up to it
+        size_t defined;   ///< the readings up to it, its own too
     };
     struct MouseLine {
         int64_t play;
@@ -73,6 +73,7 @@ private:
         std::vector<host::media::MotionSample> samples;
         std::vector<MouseLine> mouse;
         std::vector<StateLine> states;
+        bool isDefining = false;   ///< the last motion line was kept: the readings that follow are its own
         // Where it is
         size_t nextPad = 0, nextMotion = 0, nextMouse = 0, nextState = 0;
         int64_t checked = 0, different = 0;

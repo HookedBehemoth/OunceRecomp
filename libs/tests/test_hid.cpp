@@ -190,7 +190,7 @@ std::string Play(bool isLive, int loadStart) {
         NN_TEST_CHECK(first == second);
         host::media::MotionSample samples[2]{};
         samples[0].number = played + 2, samples[1].number = played + 1, samples[0].state.gyro[1] = static_cast<float>(played) / 3;
-        recording.PassMotion(samples, isLive ? 2 : 0);
+        const int count = recording.PassMotion(samples, isLive ? 2 : 0);
         int32_t x = 0, y = 0;
         recording.PassMouse(&x, &y, [](int32_t* pX, int32_t* pY) {
             *pX = static_cast<int32_t>(g_Clock) % 3, *pY = -1;
@@ -199,7 +199,8 @@ std::string Play(bool isLive, int loadStart) {
         if (g_IsLoading) continue;
         ++played;
         char line[160];
-        std::snprintf(line, sizeof(line), "%llx %d %d %d\n", static_cast<unsigned long long>(first.buttons), first.sticks[0], x, y);
+        std::snprintf(line, sizeof(line), "%llx %d %d %lld %a %d %d\n", static_cast<unsigned long long>(first.buttons), first.sticks[0], count,
+                      count != 0 ? static_cast<long long>(samples[0].number) : 0, count != 0 ? static_cast<double>(samples[0].state.gyro[1]) : 0, x, y);
         given += line;
         if (played == 100) recording.NoteResize(800, 600);
     }
