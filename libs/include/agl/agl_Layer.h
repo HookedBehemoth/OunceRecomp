@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_LayerList.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_TextureFormat.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
@@ -306,8 +307,8 @@ static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
 enum class LayerRendererFlag : u32 {
     None = 0,
     Draw = 1u << 1,       // the cameras' layers are drawn (the color copy's views)
-    Bit4 = 1u << 4,
-    Bit5 = 1u << 5,       // set: Bit4 in its place, at the system task's prepare (meanings of both unknown)
+    Bit4 = 1u << 4,       // set with a new colorFormat (what it asks of the displays' update unknown)
+    Bit5 = 1u << 5,       // set: Bit4 in its place, at the system task's prepare (meaning unknown)
     Restart = 1u << 6,
     Unk7 = 1u << 7,   // cleared after the displays are drawn (no other use known)
     SortLists = 1u << 8,
@@ -351,7 +352,9 @@ struct LayerRenderer {
     u32 layerCount = 0;                  // +0x020: the layers' slots
     u8 reserved024[4] = {};
     Layer* const* ppLayers = nullptr;    // +0x028: by id (layer_register; null: a free slot)
-    u8 reserved030[0x1d4 - 0x30] = {};
+    u8 reserved030[0x1b8 - 0x30] = {};
+    TextureFormat colorFormat = TextureFormat::Invalid;   // +0x1b8: the displays' pictures' (a word in the game)
+    u8 reserved1b9[0x1d4 - 0x1b9] = {};
     LayerRendererFlag flags = LayerRendererFlag::None;   // +0x1d4
     u8 recordsLists = 0;                 // +0x1d8: 1 (else the 3D views keep their cameras' flags)
     u8 reserved1d9[0x4b4 - 0x1d9] = {};
@@ -372,6 +375,7 @@ struct LayerRenderer {
 };
 static_assert(NN_OFFSETOF(LayerRenderer, displayCount) == 0x10);
 static_assert(NN_OFFSETOF(LayerRenderer, ppLayers) == 0x28);
+static_assert(NN_OFFSETOF(LayerRenderer, colorFormat) == 0x1b8);
 static_assert(NN_OFFSETOF(LayerRenderer, flags) == 0x1d4);
 static_assert(NN_OFFSETOF(LayerRenderer, recordsLists) == 0x1d8);
 static_assert(NN_OFFSETOF(LayerRenderer, count4b4) == 0x4b4);

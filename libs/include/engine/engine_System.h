@@ -16,6 +16,7 @@ namespace engine {
 f32 FixedRenderScale();   // the player's setting, 0: the game still chooses
 void DynamicResolutionRan();
 u64 PictureSize();   // the settings' picture: the width, and the height above it
+u64 BootPictureSize();   // the same as the boot chose it, whatever the window did since (ounce::BootPictureSize)
 u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
 void ScaleRenderTargetPool(gsys::SystemTask* pTask);   // the system task's render targets' pool (+0x5b8) scaled with the output, before its prepare reads it

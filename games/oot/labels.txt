@@ -888,6 +888,7 @@
 80555e40 pass_key_static_depth_shadow     # hr/port/render/pass_setup.cpp: (A, key, E) index 0's key "Model(StaticDepthShadow/ZOnly)", the size A+0xe14
 80555f00 pass_key_base_static             # hr/port/render/pass_setup.cpp: (key, name, w2..w7, [sp]) a key's fields over the defaults (f_80555e40's base)
 80557420 desc_deferred_free_drain         # docs/direct/texture-streaming.md: returns freed descriptor ids after the flip
+8055a250 model_texture_changed            # libs/include/gsys/gsys_ModelInit.h gsys::OnModelTextureChanged: (manager, texture, material textures) a model's texture made anew: the copies of its shapes' blocks out of date
 80582be0 cull_grass_cut_dispatch          # hr/port/foliage/cull_dispatch.cpp: the foliage_draw_list_unified dispatch (the default path of cull_pass_calls_a): VFC_TYPE, ENABLE_GRASS_CUT (scn+0x10 == 0), UPDATE_PROJ_SHADOW_CULLING, IS_OUTPUT_GATHER_QUERY; the kinds' params and SsboVegeBehaviour_LowTree / _Ornament, arg3: the grid records' counts; binds SsboGather (+0x88) and SsboGrassCut (+0x58), one group per 4 subgroups of 32: the only GPU writer of the grass-cut count
 80583170 cull_ubo_bind_named              # libs gsys::BindUniformBlockByName: (cmd, prog, name, slot hint, ubo, 0): a uniform block by resource name, used by every foliage culling dispatch # ?
 80583d90 cull_pass_calls_c                # games/oot/patches/cull_lists.c: pass_vegetation_compute's third culling call: f_80583e70
@@ -1919,7 +1920,7 @@
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
 81038b90 resource_handle_take_failure     # libs/src/engine/engine_Resource.cpp Handle::TakeFailure (GUEST_REPLACE): the status from the failed unit's flags (+0xc bits 7..15), reported, then resource_handle_unload
-810a7b70 display_size_setup               # games/oot/patches/oot_probes.c: sets up the display-size object from a config
+810a7b70 display_size_setup               # gsys::DisplaySettings::Initialize: sets up the display-size object from a config
 810a7f40 display_frame_size_set           # games/oot/patches/oot_probes.c: the frame size display_scale_mode_select computed (its argument at sp + 16) # ? role from the call site only
 810aaab0 vegetation_leaf_slots_create      # libs/include/gsys/gsys_Foliage.h FoliageLeafSlots::Create (GUEST_CALL): (slots, count, heap) count x 8 bytes from the heap (sead_heap_try_alloc), each {u32 0, u16 0}
 810bff70 ui_arc_resource_open             # agent/gameui game-ui.md, not re-read: eui::ArcResourceMgr: UI/Layout2Archive/<category>.<version>...blarc and its bntx

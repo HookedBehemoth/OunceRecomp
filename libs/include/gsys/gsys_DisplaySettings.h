@@ -4,7 +4,13 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 
+namespace sead {
+struct Framework;
+}
+
 namespace gsys {
+
+struct DisplayConfig;   // gsys_SystemTask.h
 
 struct DisplaySize {
     s32 width = 0;
@@ -36,18 +42,25 @@ static_assert(sizeof(KindedDisplaySize) == 0xc);
 /// DisplaySettings::state
 enum class DisplaySettingsState : u32 {
     None = 0,
+    TenBit = 1u << 0,          // a picture that is not float has ten bits a channel
+    Float = 1u << 1,           // the picture is float
+    Float16 = 1u << 3,         // of 16 bits a channel, with an alpha
     RequestedSize = 1u << 4,   // requestedSize is to be used
+    Unread5 = 1u << 5,         // (the configuration's option28a: nothing in the game reads it)
     ExactSize = 1u << 6,
     ProfileChanged = 1u << 7,   // in this frame, the next two, too
     OutputChanged = 1u << 8,
     ModeChanged = 1u << 9,
+    WindowHdr = 1u << 10,      // the window's at boot (agl::DisplayFrame::hdrEnabled)
+    WindowScrgb = 1u << 11,    // and its scRGB
     TargetOption = 1u << 12,   // the display target's option
+    TargetOption2 = 1u << 13,
     OwnValues = 1u << 16,
     ModeNotified = 1u << 17,
     NotifyMode = 1u << 19,
     CropsToLast = 1u << 20,   // to the profile's last size
     FrameSized = 1u << 21,
-    Unk22 = 1u << 22,
+    IgnoresTargetOption = 1u << 22,   // the target's option does not make the picture float or keep its values
     KeepsValues = 1u << 23,
     SizesFrame = 3u << 17,
 };
@@ -66,8 +79,8 @@ NN_UTIL_ENUM_FLAGS(DisplaySettingsSelect)
 /// Output::flags
 enum class DisplayOutputFlag : u32 {
     None = 0,
-    Unk0 = 1u << 0,
-    Unk1 = 1u << 1,
+    OwnGamut = 1u << 0,   // the display target's hdrGamutChoice 0
+    Scrgb = 1u << 1,      // the display target's hdrScrgb
 };
 NN_UTIL_ENUM_FLAGS(DisplayOutputFlag)
 
@@ -103,9 +116,9 @@ struct DisplaySettings {
     u8 frameSizeKind = 0;                       // +0x018
     u8 reserved019[0x70 - 0x19] = {};
     DisplaySize baseSize;                       // +0x070
-    u8 reserved078[0xf0 - 0x78] = {};
+    DisplaySize otherBaseSizes[15];             // +0x078: (the same; no reader in the game)
     Profile profiles[2];                        // +0x0f0
-    DisplaySize reserved500;                    // (the window's, from display_size_setup; no reader in the game)
+    DisplaySize windowSize;                     // +0x500: at boot (no reader in the game)
     DisplaySize cropSize;                       // +0x508
     u8 reserved510[8] = {};
     DisplaySize requestedSize;                  // +0x518
@@ -145,6 +158,9 @@ struct DisplaySettings {
 
     /// Made in its memory: every size 1920x1080, every scale 1, its listeners functions that do nothing
     void Construct();
+    /// Set up from the display's configuration and the framework's window (display_size_setup). The configuration's first
+    /// size is the host's picture's from here on
+    void Initialize(DisplayConfig& config, sead::Framework& framework);
 
     /// A profile's list of an output's sizes, one for each display (behind the profile's flags)
     KindedDisplaySize* GetSizes(s32 profileIndex, s32 outputIndex) {
@@ -153,6 +169,8 @@ struct DisplaySettings {
 private:
     void SetMode(s8 newMode);
     void SetFrameSize();
+    void ApplyFrameSize(const DisplaySize& size);
+    void UpdateColorFormat();
     DisplaySize GetLargestFrame() const;
     void UpdateTarget(void* pTarget);
 };

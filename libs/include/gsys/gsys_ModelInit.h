@@ -14,6 +14,8 @@
 
 namespace gsys {
 
+struct RenderPipelineManager;
+
 // ---- Making a model unit (model_unit_init) ----------------------------------
 
 /// The one piece of memory a unit's parts are cut from, in order (the game's class: model_unit_init makes it)
@@ -84,6 +86,11 @@ GUEST_REPLACE(model_unit_init) void InitModelUnit(ModelUnit* pUnit, const ModelI
 /// The engine's model unit constructor's work on the memory (inlined where a unit is made: model_group_setup, the
 /// pipeline's build): its tables, its sphere its own, its serial, everything else zero
 void ConstructModelUnit(ModelUnit* pUnit);
+
+/// A texture of the model made anew: every copy of its blocks out of date, and of its shapes' of the material
+/// (RenderPipelineManager::textureUser's method)
+GUEST_REPLACE(model_texture_changed) void OnModelTextureChanged(RenderPipelineManager* pManager, const agl::TexData& texture,
+                                                                const MaterialTextures& textures);
 
 /// The model's animations made, put on the unit and shown at their first frame (the game's)
 GUEST_CALL(model_autoplay_anim_bind) void BindModelAutoAnimsOfGame(AnimController* pController, const ModelAutoAnims* pAnims,

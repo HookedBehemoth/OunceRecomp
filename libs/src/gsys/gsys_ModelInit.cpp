@@ -316,4 +316,15 @@ void InitModelUnit(ModelUnit* pUnit, const ModelInitRecord* pRecord, SetupAllocC
     nn::os::UnlockMutex(&model.mutex);
 }
 
+void OnModelTextureChanged(RenderPipelineManager*, const agl::TexData&, const MaterialTextures& textures) {
+    ModelUnit& unit = *textures.pModel;
+    const s32 count = static_cast<s32>(unit.GetShapeItemCount());
+    for (s32 k = 0; k < count; ++k) {
+        if (unit.pShapeEntries[k].GetResource()->materialIndex != textures.material) continue;
+        const u32 copies = GetAllCopiesMask(unit.ring);
+        unit.ring = static_cast<u16>((unit.ring & ~SetupUnit::RingCopyMaskField) | (copies << SetupUnit::RingCopyMaskShift));
+        unit.pShapeRecords[k].copyMask = static_cast<u8>(copies);
+    }
+}
+
 }  // namespace gsys

@@ -90,7 +90,7 @@ void SystemTask::Prepare() {
     rendererArg.commandSize = layerCommandSize;
     rendererArg.controlSize = layerControlSize;
     for (s32 i = 0; i < rendererArg.displayCount; ++i) {
-        rendererArg.DisplaySize(i) = {displayConfig.displaySizes[i].width, displayConfig.displaySizes[i].height};
+        rendererArg.DisplaySize(i) = {displayConfig.displaySizes[0][i].width, displayConfig.displaySizes[0][i].height};
         rendererArg.VirtualSize(i) = {displayConfig.virtualSizes[i].width, displayConfig.virtualSizes[i].height};
     }
     rendererArg.listCount = layerListCount;
@@ -141,13 +141,13 @@ void SystemTask::Prepare() {
     pSettings->lateLayerWorker = lateLayerWorker;
     pSettings->flags &= ~SystemSettingsFlag::Bit6;
     auto* const pNewDisplay = static_cast<DisplaySettings*>(agl::detail::AllocHeapMemory(pHeap, sizeof(DisplaySettings), kAlignment));
-    detail::ConstructDisplaySettings(pNewDisplay);
+    pNewDisplay->Construct();
     pDisplaySettings = pNewDisplay;
-    detail::InitializeDisplaySettings(pNewDisplay, &displayConfig, pTaskMgr->pFramework, pHeap, pDebugHeap);
+    pNewDisplay->Initialize(displayConfig, *pTaskMgr->pFramework);
 
     detail::CreateGpuTimes(pHeap);
     detail::InitializeGpuTimes(engine::pGpuTimes, pHeap);
-    detail::CreateEmptySystem(nullptr);
+    detail::CreateSingleton84ea2830(nullptr);
 
     // The scene's singletons
     if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) {
@@ -160,7 +160,7 @@ void SystemTask::Prepare() {
         if (context.pDebugHeap == nullptr && agl::s_pScratchHeap != nullptr) context.pDebugHeap = agl::s_pScratchHeap->pDebugHeap;
         sead::Heap* const pSceneHeap = pHeap != nullptr ? pHeap : sead::GetCurrentHeap();
         pSceneHeap->GetFreeSize();
-        detail::CreateResourcePrograms(pSceneHeap);
+        detail::CreateMinimumPrograms(pSceneHeap);
         const u32 size = arenaSize;
         pArenaMemory = agl::detail::AllocHeapMemory(pSceneHeap, size, kArenaAlignment);
         detail::CreateArenas(pSceneHeap);
@@ -179,7 +179,7 @@ void SystemTask::Prepare() {
         detail::CreateSystemPrograms(pSceneHeap);
     }
     detail::CreateLayerSystem(pHeap);
-    if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) detail::CreatePreviewModel(pHeap);
+    if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) detail::CreateBinaryCheckModel(pHeap);
     sead::Heap* const pProfilerDebugHeap = pDebugHeap;
     detail::CreateLayerProfiler(pHeap);
     detail::InitializeLayerProfiler(agl::lyr::s_pLayerProfiler, pHeap, pProfilerDebugHeap,
