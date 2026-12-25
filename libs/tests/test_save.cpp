@@ -277,19 +277,21 @@ public:
             if (result < 0) break;
             m_Files[static_cast<int>(result)] = m_Path;
             if ((m_Call.rdx & O_CREAT) != 0 && m_IsNew) m_Unflushed.insert(GetParent(m_Path));
+            if ((m_Call.rdx & (O_CREAT | O_TRUNC)) != 0) CheckGone(m_Path);
             if ((m_Call.rdx & O_TRUNC) != 0) m_Unflushed.insert(m_Path), m_Lost.erase(m_Path);
             break;
         case SYS_pwrite64:
         case SYS_ftruncate:
             if (m_Call.orig_rax == SYS_ftruncate && m_Call.rsi == 0) m_Lost.erase(file);
             m_Unflushed.insert(file);
+            CheckGone(file);
             break;
         case SYS_fsync:
         case SYS_fdatasync:
             // (told once: the data is gone, and the next flush succeeds)
             if (result < 0 && m_Call.orig_rax == SYS_fdatasync) m_Lost.insert(file);
             m_Unflushed.erase(file);
-            if (file == g_Save + ".staging/1") m_IsNamed = m_HasMarker;
+            if (file == g_Save + ".staging/1") m_IsNamed = m_HasMarker, m_IsGoing = false;
             break;
         case SYS_mkdir:
         case SYS_rmdir:
@@ -299,7 +301,7 @@ public:
             break;
         case SYS_unlink:
             if (result < 0) break;
-            if (m_Path.ends_with(".staging/1/commit")) Check(false), ++m_Ends, m_HasMarker = m_IsNamed = false;
+            if (m_Path.ends_with(".staging/1/commit")) Check(false), ++m_Ends, m_HasMarker = m_IsNamed = false, m_IsGoing = true;
             m_Unflushed.erase(m_Path), m_Unflushed.insert(GetParent(m_Path));
             CheckNamed(m_Path);
             break;
@@ -330,6 +332,12 @@ private:
         if (!isRight) std::printf("changed before the marker's name was flushed: %s\n", path.c_str());
         NN_TEST_CHECK(isRight);
     }
+    /// Before the staging of the next save, the marker of the last one is gone for good
+    void CheckGone(const std::string& path) const {
+        const bool isRight = !m_IsGoing || !path.starts_with(g_Save + ".staging/1/");
+        if (!isRight) std::printf("staged before the marker's end was flushed: %s\n", path.c_str());
+        NN_TEST_CHECK(isRight);
+    }
     void Check(bool isMarker) const {
         for (const std::set<std::string>* pPaths : {&m_Unflushed, &m_Lost}) {
             for (const std::string& path : *pPaths) {
@@ -347,7 +355,7 @@ private:
     std::map<int, std::string> m_Files;
     std::set<std::string> m_Unflushed, m_Lost;
     int m_Markers = 0, m_Ends = 0;
-    bool m_HasMarker = false, m_IsNamed = false, m_IsNew = false;
+    bool m_HasMarker = false, m_IsNamed = false, m_IsGoing = false, m_IsNew = false;
 };
 
 void FirstSave() {
@@ -437,6 +445,29 @@ void TestEachFailure() {
     }
     NN_TEST_CHECK(count > 150);
     std::printf("%d system calls failed once\n", count - 1);
+}
+
+/// A power cut brings the marker of a save back that was done, while the next one is staged half way: the done one stays
+void TestMarkerBack() {
+    for (int writes = 0; writes <= 5; ++writes) {
+        Reset(kOld);
+        std::string marker;
+        int left = writes;
+        const int status = RunTraced([] {
+            Save();
+            for (const char* pPath : {"save:/progress.sav", "save:/caption.sav", "save:/slot/c"}) Write(pPath, "the next save");
+            _exit(1);
+        }, [&](pid_t child, bool isBefore, user_regs_struct& regs) {
+            const std::string path = g_Save + ".staging/1/commit";
+            if (marker.empty() && isBefore && stdfs::exists(path)) marker = Get(path);
+            if (marker.empty() || !isBefore || stdfs::exists(path) || (regs.orig_rax != SYS_pwrite64 && regs.orig_rax != SYS_ftruncate)) return false;
+            if (left-- == 0) kill(child, SIGKILL);
+            return false;
+        });
+        NN_TEST_CHECK(WIFSIGNALED(status) && !marker.empty() && stdfs::exists(g_Save + ".staging/1/files/progress.sav"));
+        std::ofstream(g_Save + ".staging/1/commit") << marker;
+        NN_TEST_CHECK(Load() == kNew && !stdfs::exists(g_Save + ".staging/superseded.1"));
+    }
 }
 
 /// Something else changed the save between the cut and the next start: it stays as it is, and the unfinished save is kept
@@ -750,7 +781,7 @@ void TestEnd() {
     if (geteuid() == 0) return;
     const ChildEnd refused = RunInChild([&] {
         Mount();
-        if (Write("save:/progress.sav", "late") != 0) _exit(1);
+        if (Write("save:/progress.sav", "later") != 0) _exit(1);
         stdfs::permissions(g_Save, stdfs::perms::owner_read | stdfs::perms::owner_exec);
         test_clock::Thread([] { for (;; test_clock::SleepMs(1)) Commit("save"); }).Detach();
         test_clock::SleepMs(200);
@@ -781,6 +812,7 @@ int main() {
     TestFlushOrder();
     TestEachFailure();
     TestKilled();
+    TestMarkerBack();
     TestChangedBetween();
     TestFirstSave();
     TestCommit();

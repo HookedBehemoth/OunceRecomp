@@ -101,20 +101,20 @@ Error Replaced(const std::string& path, std::string_view content) {
     return error;
 }
 
-/// Moves a staged file over the one in the save folder. A link to a file stays one (a program that keeps saves in step has made
-/// it), and a folder that is a link may be on another disk: a copy beside the real file first then. `*pFolder`: which one changed
-Error MoveFile(const std::string& from, const std::string& to, std::string* pFolder) {
-    std::string target = to;
+/// The file that a path of the save folder stands for. A link to a file stays one (a program that keeps saves in step has made it)
+Error GetTarget(const std::string& own, std::string* pOut) {
+    *pOut = own;
     Error looked;
-    const PathKind kind = host::GetPathKind(to.c_str(), &looked);
-    if (IgnoreMissing(looked) != Error::None) return looked;
-    if (kind.isLink && kind.type == Type::File) {
-        char path[4096];
-        if (const Error error = host::GetRealPath(to.c_str(), path, sizeof(path)); error != Error::None) return error;
-        target = path;
-    }
-    *pFolder = GetParent(target);
-    Error error = target == to ? host::Rename(from.c_str(), to.c_str(), Replace::Yes) : Error::Failed;
+    const PathKind kind = host::GetPathKind(own.c_str(), &looked);
+    if (IgnoreMissing(looked) != Error::None || !kind.isLink || kind.type != Type::File) return IgnoreMissing(looked);
+    char path[4096];
+    const Error error = host::GetRealPath(own.c_str(), path, sizeof(path));
+    if (error == Error::None) *pOut = path;
+    return error;
+}
+/// Moves a staged file over the target. That may be on another disk, by a link: a copy beside it first then
+Error MoveFile(const std::string& from, const std::string& own, const std::string& target) {
+    Error error = target == own ? host::Rename(from.c_str(), own.c_str(), Replace::Yes) : Error::Failed;
     if (error != Error::Failed) return error;
     std::string content;
     if ((error = ReadAll(from, &content)) != Error::None) return error;
@@ -261,20 +261,26 @@ Error SaveJournal::DoMarker(const std::string& slot, const Marker& marker) {
             if (above.empty()) break;
         }
         if (entry.after.kind == Digest::Kind::Folder) continue;
-        std::string changed;
-        Error error = MoveFile(slot + "/files/" + path, own, &changed);
-        if (error == Error::NotFound) {   // (moved already, by the try before)
-            Digest now;
-            if ((error = ReadDigest(own, &now)) == Error::None && now != entry.after) error = Error::Failed;
-        }
+        std::string target;
+        Error error = GetTarget(own, &target);
         if (error != Error::None) return error;
-        touched.insert(changed.empty() ? GetParent(own) : changed);
+        touched.insert(GetParent(target));
+        // (moved by a try before. Or the save is long done, and a power cut brought its marker back: the staged file is the next one's
+        // then, and may be half written)
+        Digest now, staged;
+        if ((error = ReadDigest(own, &now)) != Error::None) return error;
+        if (now == entry.after) continue;
+        const std::string from = slot + "/files/" + path;
+        if ((error = ReadDigest(from, &staged)) != Error::None) return error;
+        if (staged != entry.after) return Error::Failed;
+        if ((error = MoveFile(from, own, target)) != Error::None) return error;
     }
     for (const std::string& folder : touched) {
         if (const Error error = IgnoreMissing(host::FlushFolder(folder.c_str())); error != Error::None) return error;
     }
-    // (the save is whole now. If the marker comes back with a power cut, there is nothing left to do for it)
-    return IgnoreMissing(host::RemoveFile((slot + "/commit").c_str()));
+    if (const Error error = IgnoreMissing(host::RemoveFile((slot + "/commit").c_str())); error != Error::None) return error;
+    host::FlushFolder(slot.c_str());   // (the save is whole now, whatever this says: a marker that comes back finds nothing to do)
+    return Error::None;
 }
 
 // ---- the staging folder ----
