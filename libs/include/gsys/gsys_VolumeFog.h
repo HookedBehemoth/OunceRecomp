@@ -10,8 +10,8 @@ namespace gsys {
 
 /// A fog set for the shaders
 struct VolumeFogSetBlock {
-    u32 flags = 0;                       // +0x00: bits 0 to 6: the record's unk00, enableHeightDecreasingDensity,
-                                         // useHeightMap and unk06
+    u32 flags = 0;                       // +0x00: bits 0 to 6: the record's bytes from isEnabled to
+                                         // cutoffAtHeightMapMin
     u32 reserved04[3] = {};
     f32 mieAnisotropy = 0.0f;            // +0x10: -0.99 to 0.99
     f32 rayleighScale = 0.0f;            // +0x14: 10^-rayleighDensity
@@ -27,7 +27,7 @@ struct VolumeFogSetBlock {
     f32 farDensity = 0.0f;               // +0x60
     f32 farFadeStart = 0.0f;             // +0x64
     f32 farFadeEnd = 0.0f;               // +0x68
-    f32 unk6c = 0.0f;                    // +0x6c: the record's unk70
+    f32 densityScale = 0.0f;             // +0x6c
 };
 static_assert(NN_OFFSETOF(VolumeFogSetBlock, color) == 0x30);
 static_assert(NN_OFFSETOF(VolumeFogSetBlock, noiseStrength) == 0x5c);
@@ -40,19 +40,19 @@ struct VolumeFogNoiseBlock {
 
 /// A fog record for the shaders
 struct VolumeFogRecordBlock {
-    u32 flags = 0;                         // +0x00: bits 0, 1: usesNoise, bit 2: unk72
-    u32 unk04 = 0;                         // +0x04: unk64
+    u32 flags = 0;                         // +0x00: bits 0, 1: usesNoise, bit 2: isBlendTypeMix
+    u32 shapeType = 0;                     // +0x04
     u64 reserved08 = 0;
     nn::util::Float4 matrix[3]{};          // +0x10
     nn::util::Float4 inverseMatrix[3]{};   // +0x40
-    f32 unk70 = 0.0f;                      // +0x70: the cube root of unk60
-    f32 unk74 = 0.0f;                      // +0x74: unk68
+    f32 meanSize = 0.0f;                   // +0x70: the cube root of volume
+    f32 shapeGradientWidth = 0.0f;         // +0x74
     f32 windScale = 0.0f;                  // +0x78
-    f32 unk7c = 0.0f;                      // +0x7c: unk6c
+    f32 mainLightScale = 0.0f;             // +0x7c
     VolumeFogNoiseBlock noises[VolumeFogRecord::NoiseCount];   // +0x80: not written without a noise
     VolumeFogSetBlock sets[VolumeFogRecord::SetCount];         // +0xc0
 };
-static_assert(NN_OFFSETOF(VolumeFogRecordBlock, unk70) == 0x70);
+static_assert(NN_OFFSETOF(VolumeFogRecordBlock, meanSize) == 0x70);
 static_assert(NN_OFFSETOF(VolumeFogRecordBlock, sets) == 0xc0);
 static_assert(sizeof(VolumeFogRecordBlock) == 0x1a0);
 

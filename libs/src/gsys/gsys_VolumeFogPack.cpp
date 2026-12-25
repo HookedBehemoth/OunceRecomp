@@ -25,11 +25,11 @@ f32 OneMinus(f32 value) {
 }  // namespace
 
 void PackVolumeFogSet(const EnvFogRecord& record, VolumeFogSetBlock* pBlock) {
-    u32 flags = record.unk00[0] | record.unk00[1] << 1 | record.unk00[2] << 2 | record.unk00[3] << 3;
+    u32 flags = record.isEnabled | record.unk01 << 1 | record.enableProjectionShadow << 2 | record.unk03 << 3;
     flags &= 0xf;
     if ((record.enableHeightDecreasingDensity & 1) != 0) flags |= 1u << 4;
     if (record.useHeightMap != 0) flags |= 1u << 5;
-    flags |= record.unk06 << 6;
+    flags |= record.cutoffAtHeightMapMin << 6;
     pBlock->flags = flags;
     for (u32& word : pBlock->reserved04) word = 0;
 
@@ -52,19 +52,19 @@ void PackVolumeFogSet(const EnvFogRecord& record, VolumeFogSetBlock* pBlock) {
     pBlock->farDensity = record.farDensity;
     pBlock->farFadeStart = record.farFadeStart;
     pBlock->farFadeEnd = record.farFadeEnd;
-    pBlock->unk6c = record.unk70;
+    pBlock->densityScale = record.densityScale;
 }
 
 void PackVolumeFogRecord(const VolumeFogRecord& record, VolumeFogRecordBlock* pBlock) {
-    pBlock->flags = record.usesNoise[0] | record.usesNoise[1] << 1 | record.unk72 << 2;
-    pBlock->unk04 = record.unk64;
+    pBlock->flags = record.usesNoise[0] | record.usesNoise[1] << 1 | record.isBlendTypeMix << 2;
+    pBlock->shapeType = record.shapeType;
     pBlock->reserved08 = 0;
     std::copy(std::begin(record.matrix), std::end(record.matrix), pBlock->matrix);
     std::copy(std::begin(record.inverseMatrix), std::end(record.inverseMatrix), pBlock->inverseMatrix);
-    pBlock->unk70 = nn::util::math::pow(record.unk60, 1.0f / 3.0f);
-    pBlock->unk74 = record.unk68;
+    pBlock->meanSize = nn::util::math::pow(record.volume, 1.0f / 3.0f);
+    pBlock->shapeGradientWidth = record.shapeGradientWidth;
     pBlock->windScale = record.windScale;
-    pBlock->unk7c = record.unk6c;
+    pBlock->mainLightScale = record.mainLightScale;
 
     if ((record.usesNoise[0] & 1) != 0 || (record.usesNoise[1] & 1) != 0) {
         for (s32 i = 0; i < VolumeFogRecord::NoiseCount; ++i) {

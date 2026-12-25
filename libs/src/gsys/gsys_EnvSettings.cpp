@@ -8,50 +8,50 @@ bool EnvSettings::HasValue(s32 index) const {
     using Param = EnvSettingsParam;
     using Result = EnvSettingsResult;
     switch (index) {
-    case 0x27:
-    case 0x29:
-    case 0x2a:
-    case 0x2b:
-        return HasGroup<&Param::sets26>(Result::Sets26);
-    case 0x2f:
-    case 0x31:
-    case 0x32:
-        return HasGroup<&Param::sets2e>(Result::Sets2e);
-    case 0x36:
-        return HasGroup<&Param::sets34>(Result::Sets34) &&
-               HasGroup<&Param::sets35>(Result::Sets35);
-    case 0x3c:
-    case 0x3d:
-    case 0x3e:
-        return HasGroup<&Param::sets3b>(Result::Sets3b);
-    case 0x41:
-    case 0x42:
-    case 0x4d:
-        return HasGroup<&Param::sets3f>(Result::Sets3f);
-    case 0x46:
-        return HasGroup<&Param::sets45>(Result::Sets45);
-    case 0x48:
-    case 0x49:
-        return HasGroup<&Param::sets47>(Result::Sets47);
-    case 0x4b:
-    case 0x4c:
-        return HasGroup<&Param::sets4a>(Result::Sets4a);
-    case 0x56:
-    case 0x57:
-    case 0x5a:
-        return HasGroup<&Param::sets52>(Result::Sets52);
-    case 0x5e:
-        return HasGroup<&Param::sets5d>(Result::Sets5d);
-    case 0x60:
-    case 0x61:
-    case 0x62:
-        return HasGroup<&Param::sets5f>(Result::Sets5f);
+    case EnvSettingsValue::CharaLightIntensity:
+    case EnvSettingsValue::CharaLightAzimuth:
+    case EnvSettingsValue::CharaLightElevation:
+    case EnvSettingsValue::CharaLightDampWidth:
+        return HasGroup<&Param::isOverwriteCharaLight>(Result::IsOverwriteCharaLight);
+    case EnvSettingsValue::CharaLightSubIntensity:
+    case EnvSettingsValue::CharaLightSubAzimuth:
+    case EnvSettingsValue::CharaLightSubElevation:
+        return HasGroup<&Param::isOverwriteCharaLightSub>(Result::IsOverwriteCharaLightSub);
+    case EnvSettingsValue::AddSpecLightIntensity:
+        return HasGroup<&Param::isOverwriteAddSpecLight>(Result::IsOverwriteAddSpecLight) &&
+               HasGroup<&Param::isOverwriteAddSpecLightIntens>(Result::IsOverwriteAddSpecLightIntens);
+    case EnvSettingsValue::BakeLightCharaMulColorTemp:
+    case EnvSettingsValue::BakeLightCharaMulColorTint:
+    case EnvSettingsValue::BakeLightCharaMulColorScale:
+        return HasGroup<&Param::isOverwriteBakeLight>(Result::IsOverwriteBakeLight);
+    case EnvSettingsValue::LocalDepthShadowBlurWidth:
+    case EnvSettingsValue::LocalDepthShadowDensity:
+    case EnvSettingsValue::LDShadowAOAffectRatioToSubChara:
+        return HasGroup<&Param::isLocalDepthShadow>(Result::IsLocalDepthShadow);
+    case EnvSettingsValue::LocalDepthShadowAoModeRate:
+        return HasGroup<&Param::isOverwriteLocalDepthShadowAO>(Result::IsOverwriteLocalDepthShadowAO);
+    case EnvSettingsValue::LDShadowPolyOffsetScale:
+    case EnvSettingsValue::LDShadowPolyOffsetOffset:
+        return HasGroup<&Param::isOverLDShadowPolygonOffset>(Result::IsOverLDShadowPolygonOffset);
+    case EnvSettingsValue::LDShadowFadeStartDist:
+    case EnvSettingsValue::LDShadowFadeEndDist:
+        return HasGroup<&Param::isOverLDShadowFadeDist>(Result::IsOverLDShadowFadeDist);
+    case EnvSettingsValue::VignettingRange:
+    case EnvSettingsValue::VignettingGradationRange:
+    case EnvSettingsValue::VignettingBlur:
+        return HasGroup<&Param::isEnableOverwriteVignetting>(Result::IsEnableOverwriteVignetting);
+    case EnvSettingsValue::NaviLightIntensity:
+        return HasGroup<&Param::isOverWriteNaviLight>(Result::IsOverWriteNaviLight);
+    case EnvSettingsValue::BloomThresholdOffset:
+    case EnvSettingsValue::BloomIntensityScale:
+    case EnvSettingsValue::BloomClampedLuminanceOffset:
+        return HasGroup<&Param::isOverWriteBloom>(Result::IsOverWriteBloom);
     default:
         return pResult != nullptr || (pResource != nullptr && pResource->pParam != nullptr);
     }
 }
 
-f32 EnvValues448::Get(s32 index, u32) const {
+f32 EnvOverrideValues::Get(s32 index, u32) const {
     const bool hasNext = next.HasValue(index);
     const bool hasPrevious = previous.HasValue(index);
     if (!hasNext) return hasPrevious ? previous.GetValue(index) : 0.0f;

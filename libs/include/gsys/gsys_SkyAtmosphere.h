@@ -62,7 +62,7 @@ struct SkyAtmosphereBlock {
     f32 inverseDepthRangeKm = 0.0f;      // +0x5c
     nn::util::Float3 groundColor{};      // +0x60
     f32 groundTransparency = 0.0f;       // +0x6c
-    f32 fade = 0.0f;                     // +0x70: colorKeys[6].unk10
+    f32 fade = 0.0f;                     // +0x70: colorKeys[6].sunMoonSwitch
     u32 effectiveBelowHorizon = 0;       // +0x74: the view record's unk03
     u32 modifySunColor = 0;              // +0x78
     u32 pad7c = 0;

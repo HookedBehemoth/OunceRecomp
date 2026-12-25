@@ -327,8 +327,8 @@ struct GameBancParamResource;
 // procedural part is c6 gsys_environment's tail, docs/graphics/blocks-environment.md) and the scene / model scene state
 // around it, by phase: 0 the item (the sky copy and fog, the scalar inputs, the light slots, the stage section, the
 // water fog and the fog sets, the caustics, the player and wind words, the shadow / camera / view tail), 1 the lights
-// and the view record's light set and split distances, 2 frame and view record flags, 3 and 4 engine calls. Most
-// words' meaning is unknown (unkXX, named by offset).
+// and the view record's light set and split distances, 2 frame and view record flags, 3 and 4 engine calls. A word
+// whose meaning is unknown is unkXX, by its offset.
 
 namespace EnvRenderFlag {   // RmScene::renderFlags
 constexpr u64 Lights = 1ull << 1;              // the effects can make lights (f_82bea580), and the GPU culling runs
@@ -348,13 +348,13 @@ constexpr u32 LocalShadowKeep = 1u << 2;       // ... unless this
 namespace EnvFlag {         // RmScene::envFlags
 constexpr u32 C10FromEnv = 1u << 5;            // EnvC10::unk2c is bit C10ValueBit
 constexpr s32 C10ValueBit = 6;
-constexpr u32 OverrideD78 = 1u << 9;           // unk3e0 / unk3e4 from D78On / D7cOn
-constexpr u32 D78On = 1u << 10;
-constexpr u32 D7cOn = 1u << 11;
+constexpr u32 OverrideCharaLightSpecular = 1u << 9;   // the next two in place of the scene's values
+constexpr u32 CharaLightSpecularOn = 1u << 10;
+constexpr u32 CharaLightSubSpecularOn = 1u << 11;
 constexpr u32 ClearUnk80 = 1u << 12;           // EnvProcedural::unk80 = 0
 constexpr u32 NoStaticShadow = 3u << 13;       // the static depth shadow is off
-constexpr u32 KeepsUnkEd0 = 1u << 18;          // the world leaves the scene's unkEd0
-constexpr u32 SkyFog628Off = 1u << 17;         // EnvProcedural::unk628 = 0
+constexpr u32 KeepsNoseShadowDeformRatio = 1u << 18;   // the world leaves the scene's value
+constexpr u32 SkyFogOff = 1u << 17;   // the item's skyFogOn is 0
 }  // namespace EnvFlag
 
 namespace EnvFrameFlag {    // RmModelScene::flags2ee2
@@ -446,7 +446,7 @@ struct EnvLightState {
     nn::util::Float3 color{};        // +0x128 (times intensity)
     f32 colorW = 0.0f;               // +0x134: (times intensity too)
     u8 reserved138[0x18] = {};
-    nn::util::Float4 unk150{};       // +0x150
+    nn::util::Float4 secondColor{};  // +0x150
     u8 reserved160[0x18] = {};
     f32 intensity = 0.0f;            // +0x178
     u8 reserved17c[0x1c] = {};
@@ -473,15 +473,15 @@ static_assert(NN_OFFSETOF(EnvLight, enabled) == 0x60);
 static_assert(NN_OFFSETOF(EnvLight, viewCount) == 0x1c8);
 static_assert(NN_OFFSETOF(EnvLight, pViewDirections) == 0x1d0);
 
-/// The scene's object at +0xa18 (two vectors the world may replace)
-struct EnvA18 {
+/// The leaves' shadow projector ([scene+0xa18], a ProjectorParam object)
+struct EnvProjector {
     u8 reserved000[0x138] = {};
-    nn::util::Float3 unk138{};       // +0x138
+    nn::util::Float3 viewPos{};      // +0x138
     u8 reserved144[0x1c] = {};
-    nn::util::Float3 unk160{};       // +0x160
+    nn::util::Float3 viewAt{};       // +0x160
 };
-static_assert(NN_OFFSETOF(EnvA18, unk138) == 0x138);
-static_assert(NN_OFFSETOF(EnvA18, unk160) == 0x160);
+static_assert(NN_OFFSETOF(EnvProjector, viewPos) == 0x138);
+static_assert(NN_OFFSETOF(EnvProjector, viewAt) == 0x160);
 
 /// The sky's distance fog ([scene+0x9f0])
 struct EnvSkyFog {
@@ -496,17 +496,19 @@ static_assert(NN_OFFSETOF(EnvSkyFog, start) == 0x118);
 static_assert(NN_OFFSETOF(EnvSkyFog, end) == 0x138);
 static_assert(NN_OFFSETOF(EnvSkyFog, color) == 0x178);
 
-/// The scene's light slots ([scene+0x9a8]). Only the main light's use is known.
+/// The scene's light slots ([scene+0x9a8]), named by the lights of EnvObjMgrParam's list (dir_main, dir_chara, ...)
+/// that env_light_set_fill puts there: the character lights by the palette's values, the rest by the list's order
+/// (inferred).
 struct EnvLights {
     const EnvLightState* pMain = nullptr;    // +0x0 (an EnvLight)
-    const EnvLight* pUnk08 = nullptr;        // +0x8
-    const EnvLight* pUnk10 = nullptr;        // +0x10
-    const EnvLight* pUnk18 = nullptr;        // +0x18
-    const EnvLight* pUnk20 = nullptr;        // +0x20
-    const EnvLight* pUnk28 = nullptr;        // +0x28
-    const EnvLight* pUnk30 = nullptr;        // +0x30
-    const EnvLight* pUnk38 = nullptr;        // +0x38
-    const EnvLight* pBlended = nullptr;      // +0x40: its direction is blended with the main light's
+    const EnvLight* pChara = nullptr;  // +0x8
+    const EnvLight* pCharaSub = nullptr;     // +0x10
+    const EnvLight* pCharaFieldObj = nullptr;  // +0x18
+    const EnvLight* pCharaItem = nullptr;    // +0x20
+    const EnvLight* pCharaItemSub = nullptr;  // +0x28
+    const EnvLight* pCloudProjector = nullptr;  // +0x30
+    const EnvLight* pStaticShadow = nullptr;  // +0x38
+    const EnvLight* pAddSpec = nullptr;  // +0x40: its direction is blended with the main light's
 };
 static_assert(sizeof(EnvLights) == 0x48);
 
@@ -806,7 +808,7 @@ struct EnvVolumeFogContext {
     f32 mainLightScale = 0.0f;           // +0x19c: EnvVolumeFog::mainLightScale
     nn::util::Float3 lightDirection{};   // +0x1a0
     f32 previousZPower = 0.0f;           // +0x1ac
-    nn::util::Float4 unk1b0{};           // +0x1b0: EnvVolumeFog::unk128c
+    nn::util::Float4 probeLightScales{};  // +0x1b0: EnvVolumeFog's
     u32 areaCount = 0;                   // +0x1c0
     u32 frame = 0;                       // +0x1c4
     u32 usesHistory = 0;                 // +0x1c8
@@ -902,15 +904,16 @@ struct EnvVolumeFog {
     u8 usesFixedZPower = 0;                    // +0x1268
     u8 reserved1269[3] = {};
     f32 fixedZPower = 0.0f;                    // +0x126c
-    f32 unk1270 = 0.0f;                        // +0x1270
-    u8 clearUnk49c = 0;                        // +0x1274: 1: EnvProcedural::unk49c = 0
-    u8 clearSkyFogCopy10 = 0;                  // +0x1275: 1: EnvProcedural::skyFogCopy[10] = 0
+    f32 modelVisibilityScale = 0.0f;           // +0x1270
+    // +0x1274: 1: the item's adhocFogDensityCopy is 0 (the volume fog is on)
+    u8 clearsAdhocFog = 0;
+    u8 clearsScatterFog = 0;                   // +0x1275: 1: skyFogCopy's scatterFogDensity is 0
     u8 unk1276 = 0;                            // +0x1276
     u8 usesOwnLightColor = 0;                  // +0x1277
     nn::util::Float3 ownLightColor{};          // +0x1278
     f32 unk1284 = 0.0f;                        // +0x1284
     f32 mainLightScale = 0.0f;                 // +0x1288: the main light's scale in the fog (the world's)
-    nn::util::Float4 unk128c{};                // +0x128c
+    nn::util::Float4 probeLightScales{};       // +0x128c
     u8 reserved129c[0x64] = {};
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // volume_fog_update
@@ -931,7 +934,7 @@ static_assert(NN_OFFSETOF(EnvVolumeFog, ownLightColor) == 0x1278);
 static_assert(NN_OFFSETOF(EnvVolumeFog, resScale) == 0x1168);
 static_assert(NN_OFFSETOF(EnvVolumeFog, zPower) == 0x11a8);
 static_assert(NN_OFFSETOF(EnvVolumeFog, pContext) == 0x1250);
-static_assert(NN_OFFSETOF(EnvVolumeFog, clearUnk49c) == 0x1274);
+static_assert(NN_OFFSETOF(EnvVolumeFog, clearsAdhocFog) == 0x1274);
 static_assert(sizeof(EnvVolumeFog) == 0x1300);
 
 struct WaterSurfaceRecord;       // gsys_Water.h
@@ -1073,9 +1076,9 @@ struct EnvShadowCaster {
 
 struct EnvCf8 {
     u8 reserved00[0x528] = {};
-    f32 unk528 = 0.0f;               // +0x528
+    f32 ssaoDistance = 0.0f;         // +0x528: where the ambient occlusion ends (25 in the captures)
 };
-static_assert(NN_OFFSETOF(EnvCf8, unk528) == 0x528);
+static_assert(NN_OFFSETOF(EnvCf8, ssaoDistance) == 0x528);
 
 /// [model scene+0x1a58] (game logic).
 struct EnvA58 {
@@ -1312,9 +1315,9 @@ static_assert(NN_OFFSETOF(ResourceReleaseQueue, head) == 0x70);
 struct EnvSunViewRecord {
     static constexpr u8 Flag_Unk1 = 1u << 1;   // EnvA58::unk148 is 1
 
-    f32 unk00 = 0.0f;                // +0x0: EnvB78Record::unk00
+    f32 focus = 0.0f;                                 // +0x0: the focus set's
     u8 reserved04[4] = {};
-    f32 unk08 = 0.0f;                // +0x8: set to 1
+    f32 shadowRatio = 0.0f;                    // +0x8: set to 1
     u8 reserved0c[2] = {};
     u8 flags = 0;                    // +0xe
     u8 reserved0f = 0;
@@ -1383,10 +1386,10 @@ static_assert(sizeof(RmShadowParams) == 0x1100);
 
 struct RmL19c0 {
     u8 reserved00[0x5c4] = {};
-    f32 unk5c4 = 0.0f;  // +0x5c4
+    f32 densityScale = 0.0f;     // +0x5c4
     f32 unk5c8 = 0.0f;  // +0x5c8
 };
-static_assert(NN_OFFSETOF(RmL19c0, unk5c4) == 0x5c4);
+static_assert(NN_OFFSETOF(RmL19c0, densityScale) == 0x5c4);
 
 struct RmL1a70 {
     static constexpr s32 Flag_Ca8Bit = 12;   // EnvCa8's flags bit 0
@@ -1961,17 +1964,17 @@ struct RmShadowQuality {
     f32 unk70 = 0.0f;             // +0x70
     f32 unk74 = 0.0f;             // +0x74
     u8 reserved78[0x12] = {};
-    u8 unk8a = 0;                 // +0x8a
+    u8 isIncludeFarActorToShadow = 0;  // +0x8a
     u8 reserved8b = 0;
     nn::util::Float3 lightDirection{};   // +0x8c: the light state's direction
     u8 reserved98[0x18] = {};
     f32 depthShadowFadeOutEnd = 0.0f;    // +0xb0 (env 0x420 / 0x424)
     f32 depthShadowFadeOutStart = 0.0f;  // +0xb4 (env 0x420)
-    f32 unkB8 = 0.0f;             // +0xb8
+    f32 farStartHalf = 0.0f;      // +0xb8
     u8 reservedBc[4] = {};
-    f32 unkC0 = 0.0f;             // +0xc0
+    f32 farMargin = 0.0f;                // +0xc0
     u8 reservedC4[0x18] = {};
-    f32 unkDc = 0.0f;             // +0xdc
+    f32 midSplit = 0.0f;                 // +0xdc
     u8 reservedE0[0x20] = {};
 
     /// sun_shadow_split_update (the engine's here)
@@ -1987,11 +1990,11 @@ static_assert(NN_OFFSETOF(RmShadowQuality, cascadeMargin2) == 0x58);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk60) == 0x60);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk6c) == 0x6c);
 static_assert(NN_OFFSETOF(RmShadowQuality, unk74) == 0x74);
-static_assert(NN_OFFSETOF(RmShadowQuality, unk8a) == 0x8a);
+static_assert(NN_OFFSETOF(RmShadowQuality, isIncludeFarActorToShadow) == 0x8a);
 static_assert(NN_OFFSETOF(RmShadowQuality, lightDirection) == 0x8c);
 static_assert(NN_OFFSETOF(RmShadowQuality, depthShadowFadeOutEnd) == 0xb0);
-static_assert(NN_OFFSETOF(RmShadowQuality, unkC0) == 0xc0);
-static_assert(NN_OFFSETOF(RmShadowQuality, unkDc) == 0xdc);
+static_assert(NN_OFFSETOF(RmShadowQuality, farMargin) == 0xc0);
+static_assert(NN_OFFSETOF(RmShadowQuality, midSplit) == 0xdc);
 static_assert(sizeof(RmShadowQuality) == 0x100);
 
 struct RmCascadeRecord {
@@ -2159,7 +2162,7 @@ struct RmSkyGround {
 
     struct ColorKey {                           // (0x28 bytes)
         nn::util::Float4 color{};               // +0x0
-        f32 unk10 = 0.0f;                       // +0x10
+        f32 sunMoonSwitch = 0.0f;               // +0x10
         u8 reserved14[0x14] = {};
     };
 
@@ -2209,7 +2212,7 @@ struct RmSkyGround {
     nn::util::Float3 sunDirection{};     // +0x6c0: normalised in the copy
     u8 reserved6cc[0x24] = {};
     nn::util::Float3 sunColor{};         // +0x6f0: times sunColorScale in the copy
-    f32 unk6fc = 0.0f;                   // +0x6fc: the copy's is 1 (the source's moves to sunColorScale)
+    f32 sunColorW = 0.0f;                // +0x6fc: the copy's is 1 (the source's moves to sunColorScale)
     u8 reserved700[0x18] = {};
     f32 sunColorScale = 0.0f;            // +0x718
     u8 reserved71c[0x24] = {};
@@ -2217,27 +2220,27 @@ struct RmSkyGround {
     u8 reserved741[0x1f] = {};
     ColorKey colorKeys[7] = {};          // +0x760
     u8 reserved878[8] = {};
-    f32 fogStart = 0.0f;                 // +0x880
+    f32 scatterFogNear = 0.0f;           // +0x880
     u8 reserved884[0x1c] = {};
-    f32 fogEnd = 0.0f;                   // +0x8a0
+    f32 scatterFogFar = 0.0f;            // +0x8a0
     u8 reserved8a4[0x1c] = {};
-    f32 unk8c0 = 0.0f;                   // +0x8c0
+    f32 scatterFogDensity = 0.0f;        // +0x8c0
     u8 reserved8c4[0x1c] = {};
-    f32 unk8e0 = 0.0f;                   // +0x8e0
+    f32 scatterFogAttenuation = 0.0f;    // +0x8e0
     u8 reserved8e4[0x1c] = {};
-    f32 unk900 = 0.0f;                   // +0x900
+    f32 scatterFogHorizontal = 0.0f;     // +0x900
     u8 reserved904[0x1c] = {};
-    f32 unk920 = 0.0f;                   // +0x920
+    f32 adhocFogNear = 0.0f;   // +0x920
     u8 reserved924[0x1c] = {};
-    f32 unk940 = 0.0f;                   // +0x940
+    f32 adhocFogFar = 0.0f;              // +0x940
     u8 reserved944[0x1c] = {};
-    f32 unk960 = 0.0f;                   // +0x960
+    f32 adhocFogAttenuationGround = 0.0f;  // +0x960
     u8 reserved964[0x1c] = {};
-    f32 unk980 = 0.0f;                   // +0x980
+    f32 adhocFogAttenuationSky = 0.0f;   // +0x980
     u8 reserved984[0x1c] = {};
-    f32 unk9a0 = 0.0f;                   // +0x9a0
+    f32 adhocFogAttenuationSkyMinScale = 0.0f;  // +0x9a0
     u8 reserved9a4[0x1c] = {};
-    nn::util::Float4 unk9c0{};           // +0x9c0
+    nn::util::Float4 adhocFogColor{};    // +0x9c0
     u8 reserved9d0[0x18] = {};
     f32 sunIntensity = 0.0f;             // +0x9e8
     u8 reserved9ec[0x1c] = {};
@@ -2290,9 +2293,9 @@ static_assert(NN_OFFSETOF(RmSkyGround, sunDirection) == 0x6c0);
 static_assert(NN_OFFSETOF(RmSkyGround, sunColor) == 0x6f0);
 static_assert(NN_OFFSETOF(RmSkyGround, sunColorScale) == 0x718);
 static_assert(NN_OFFSETOF(RmSkyGround, colorKeys) == 0x760);
-static_assert(NN_OFFSETOF(RmSkyGround, fogStart) == 0x880);
-static_assert(NN_OFFSETOF(RmSkyGround, unk9a0) == 0x9a0);
-static_assert(NN_OFFSETOF(RmSkyGround, unk9c0) == 0x9c0);
+static_assert(NN_OFFSETOF(RmSkyGround, scatterFogNear) == 0x880);
+static_assert(NN_OFFSETOF(RmSkyGround, adhocFogAttenuationSkyMinScale) == 0x9a0);
+static_assert(NN_OFFSETOF(RmSkyGround, adhocFogColor) == 0x9c0);
 static_assert(NN_OFFSETOF(RmSkyGround, pOwnProgram) == 0x1d0);
 static_assert(NN_OFFSETOF(RmSkyGround, sunIntensity) == 0x9e8);
 static_assert(NN_OFFSETOF(RmSkyGround, sunSize) == 0xa08);
@@ -2347,25 +2350,25 @@ struct RmItem {
     const void* pUnk10 = nullptr;                // +0x10: phase 4's fourth argument
     EnvItemCamera* pCamera = nullptr;            // +0x18
     nn::util::Float4 cameraPosition{};       // +0x20: the procedural part's start; w = 1 (env 0x210)
-    f32 unk30 = 0.0f;                        // +0x30
-    f32 unk34 = 0.0f;                        // +0x34
-    f32 unk38 = 0.0f;                        // +0x38
-    f32 unk3c = 0.0f;                        // +0x3c: the stage's unk346 != 0
+    f32 directionalLightBounceScale = 0.0f;  // +0x30
+    f32 skyLightBounceScale = 0.0f;          // +0x34
+    f32 noseShadowDeformRatio = 0.0f;        // +0x38
+    f32 waterFogOffsetOn = 0.0f;             // +0x3c: the stage's EnableWaterFogOffset
     nn::util::Float3 playerPosition{};       // +0x40 (env 0x230)
     f32 playerHeight = 0.0f;                 // +0x4c
     f32 fluidGrid[8] = {};                   // +0x50: the fluid's grid words (env 0x240)
     f32 windSpeed = 0.0f;                    // +0x70 (env 0x260)
     nn::util::Float3 windDirection{};        // +0x74
     nn::util::Float4 unk80{};                // +0x80
-    f32 unk90 = 0.0f;                        // +0x90 (env 0x280)
+    f32 unk90 = 0.0f;                        // +0x90: env 0x280: EnvB90's product (0 in the captures)
     f32 unk94 = 0.0f;                        // +0x94: 1 / unk90, or 1e6
     u8 reserved98[8] = {};
     nn::util::Float4 waterSurface{};         // +0xa0
     f32 timeHours = 0.0f;                    // +0xb0 (env 0x2a0)
     f32 timeDays = 0.0f;                     // +0xb4
     f32 windClock = 0.0f;                    // +0xb8
-    f32 unkBc = 0.0f;                        // +0xbc
-    EnvItemLight unkC0;                      // +0xc0
+    f32 unkBc = 0.0f;                        // +0xbc: EnvPlayer's unk2ac
+    EnvItemLight cloudProjectorLight;        // +0xc0
     nn::util::Float4 lightSlots[8] = {};     // +0xe0: two per water type (env 0x2d0)
     nn::util::Float4 waterFogColor{};        // +0x160 (env 0x350)
     f32 waterFogMainLightAttenuation = 0.0f; // +0x170: the water fog's MainLightAttenuationStrength
@@ -2375,7 +2378,7 @@ struct RmItem {
     f32 rainExposureRate = 0.0f;             // +0x180 (env 0x370)
     f32 humidityWetRatio = 0.0f;             // +0x184
     f32 rainFallIntensity = 0.0f;            // +0x188
-    f32 unk18c = 0.0f;                       // +0x18c
+    f32 wetOffset = 0.0f;                    // +0x18c: added to the wet ratio by the shaders; 0
     f32 exposure[4] = {};                    // +0x190: env 0x380..0x38c, the scene's +0xdb0, +0xdac, their ratio, the EV
     nn::util::Float4 heightMapParam0{};      // +0x1a0 (env 0x390)
     nn::util::Float4 heightMapParam1{};      // +0x1b0
@@ -2383,8 +2386,8 @@ struct RmItem {
     u8 reserved1c4[0xc] = {};
     f32 staticDepthShadowClampMin = 0.0f;    // +0x1d0 (env 0x3c0)
     f32 staticDepthShadowClampMax = 0.0f;    // +0x1d4
-    f32 unk1d8 = 0.0f;                       // +0x1d8
-    f32 unk1dc = 0.0f;                       // +0x1dc
+    f32 ssaoFadeStart = 0.0f;                // +0x1d8: env 0x3c8: SsaoDistDampWidth before the end
+    f32 ssaoFadeEnd = 0.0f;                  // +0x1dc: env 0x3cc
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1e0 (env 0x3d0)
     f32 cloudShadowFadeInRangeInverse = 0.0f;  // +0x1e4
     u8 reserved1e8[8] = {};
@@ -2392,14 +2395,15 @@ struct RmItem {
     f32 localShadow[6] = {};                 // +0x200: the local depth shadow's words (env 0x3f0..0x404)
     f32 unk218 = 0.0f;                       // +0x218
     f32 unk21c = 0.0f;                       // +0x21c
-    nn::util::Float3 unk220{};               // +0x220
+    nn::util::Float3 cascadeMargins{};       // +0x220: env 0x410: cDynamicDepthShadowMarginParam
     u8 reserved22c[4] = {};
     f32 depthShadowFadeScale = 0.0f;         // +0x230: 1 / the fade's range
     f32 depthShadowFadeOffset = 0.0f;        // +0x234: where it ends over its range, less 1
     f32 shadowOffsetViewz = 0.0f;            // +0x238
     f32 shadowOffsetSkinScale = 0.0f;        // +0x23c: the env parameter's
     nn::util::Float4 localShadowOffset{};    // +0x240: LocalShadowOffsetLightV, Light, PowNL, DepthNrmWeight
-    nn::util::Float4 unk250{};               // +0x250 (env 0x440)
+    // +0x250: env 0x440: x: RmScene::shAmbient; y: 1 in Volume0 but not in Volume2; z: unk14f8; w: 0
+    nn::util::Float4 ambientSwitches{};
     f32 unk260 = 0.0f;                       // +0x260
     f32 unk264 = 0.0f;                       // +0x264: 0.2 in rendering mode MainField, else 0.5
     u8 reserved268[8] = {};
@@ -2415,12 +2419,12 @@ struct RmItem {
     u8 reserved308[8] = {};
     RmItemC20Values c20Values;               // +0x310
     EnvItemLight lights[4];                  // +0x350
-    f32 unk3d0 = 0.0f;                       // +0x3d0 (env 0x5c0)
-    f32 unk3d4 = 0.0f;                       // +0x3d4
-    f32 unk3d8 = 0.0f;                       // +0x3d8: 1 / unk3d4^4
-    f32 unk3dc = 0.0f;                       // +0x3dc
-    f32 unk3e0 = 0.0f;                       // +0x3e0
-    f32 unk3e4 = 0.0f;                       // +0x3e4
+    f32 unk3d0 = 0.0f;                       // +0x3d0: env 0x5c0: RmScene::unkD94
+    f32 mainCharaLightDampWidth = 0.0f;      // +0x3d4
+    f32 mainCharaLightDampInverse4 = 0.0f;   // +0x3d8: 1 / mainCharaLightDampWidth^4
+    f32 localShadowAoRatioToSubChara = 0.0f;  // +0x3dc
+    f32 enableCharaLightSpecular = 0.0f;     // +0x3e0
+    f32 enableCharaLightSubSpecular = 0.0f;  // +0x3e4
     u8 reserved3e8[8] = {};
     nn::util::Float4 skySunDirection{};      // +0x3f0 (env 0x5e0)
     f32 volumeFogWords[8] = {};              // +0x400
@@ -2428,36 +2432,36 @@ struct RmItem {
     u8 reserved424[0xc] = {};
     f32 unk430[8] = {};                      // +0x430
     f32 skyFogCopy[18] = {};                 // +0x450: the sky fog words' pairs, copied
-    f32 unk498 = 0.0f;                       // +0x498
-    f32 unk49c = 0.0f;                       // +0x49c
+    f32 adhocFogColorBCopy = 0.0f;           // +0x498
+    f32 adhocFogDensityCopy = 0.0f;          // +0x49c
     u8 reserved4a0[0x70] = {};
     nn::util::Float4 shadowOffset{};         // +0x510: ShadowOffsetLightV, Light, PowNL, DepthNrmWeight
     u8 reserved520[0x10] = {};
     f32 unk530[20] = {};                     // +0x530
     f32 dayFraction = 0.0f;                  // +0x580: the time of day, 0 to 1
     u8 reserved584[0xc] = {};
-    nn::util::Float3 unk590{};               // +0x590
+    nn::util::Float3 dayParts{};             // +0x590
     u8 reserved59c[4] = {};
     nn::util::Float4 unk5a0[2] = {};         // +0x5a0
     u8 reserved5c0[0x30] = {};
     nn::util::Float4 unk5f0{};               // +0x5f0: the sky fog words (env 0x7e0..) from here on
-    f32 skyFogScale = 0.0f;                  // +0x600: 1 / (fog end - fog start)
-    f32 skyFogOffset = 0.0f;                 // +0x604: fog start x the scale
-    f32 unk608 = 0.0f;                       // +0x608
-    f32 unk60c = 0.0f;                       // +0x60c
-    f32 unk610 = 0.0f;                       // +0x610
-    f32 unk614 = 0.0f;                       // +0x614
-    f32 unk618 = 0.0f;                       // +0x618
-    f32 unk61c = 0.0f;                       // +0x61c
-    f32 unk620 = 0.0f;                       // +0x620
-    f32 unk624 = 0.0f;                       // +0x624
-    f32 unk628 = 0.0f;                       // +0x628
-    f32 unk62c = 0.0f;                       // +0x62c
-    f32 unk630 = 0.0f;                       // +0x630
-    f32 unk634 = 0.0f;                       // +0x634
-    f32 unk638 = 0.0f;                       // +0x638
-    f32 unk63c = 0.0f;                       // +0x63c
-    nn::util::Float4 unk640{};               // +0x640
+    f32 scatterFogScale = 0.0f;              // +0x600: 1 / (fog end - fog start)
+    f32 scatterFogOffset = 0.0f;             // +0x604: fog start x the scale
+    f32 sunMoonSwitch = 0.0f;                // +0x608
+    f32 scatterFogOppositionScale = 0.0f;    // +0x60c
+    f32 scatterFogAttenuation = 0.0f;        // +0x610
+    f32 scatterFogHorizontal = 0.0f;         // +0x614
+    f32 scatterFogDensity = 0.0f;            // +0x618
+    f32 horizonCosine = 0.0f;                // +0x61c
+    f32 adhocFogScale = 0.0f;                // +0x620
+    f32 adhocFogOffset = 0.0f;               // +0x624
+    f32 skyFogOn = 0.0f;                     // +0x628: 0 with EnvFlag::SkyFogOff
+    f32 unk62c = 0.0f;                       // +0x62c: 1 with the sky fog, else 0
+    f32 adhocFogAttenuationGround = 0.0f;    // +0x630
+    f32 unk634 = 0.0f;                       // +0x634: 0 without the sky fog, else not written
+    f32 adhocFogAttenuationSky = 0.0f;       // +0x638
+    f32 adhocFogSkyFade = 0.0f;              // +0x63c: 1 - adhocFogAttenuationSkyMinScale
+    nn::util::Float4 adhocFogColor{};        // +0x640
     u8 reserved650[0x8c8 - 0x650] = {};
     s32 count8c8 = 0;                        // +0x8c8: both are costs of the choice of the 3D's scale
     s32 count8cc = 0;                        // +0x8cc
@@ -2472,7 +2476,7 @@ static_assert(NN_OFFSETOF(RmItem, exposure) == 0x190);
 static_assert(NN_OFFSETOF(RmItem, staticShadow) == 0x1f0);
 static_assert(NN_OFFSETOF(RmItem, localShadow) == 0x200);
 static_assert(NN_OFFSETOF(RmItem, localShadowOffset) == 0x240);
-static_assert(NN_OFFSETOF(RmItem, unkC0) == 0xc0);
+static_assert(NN_OFFSETOF(RmItem, cloudProjectorLight) == 0xc0);
 static_assert(NN_OFFSETOF(RmItem, blendedLight) == 0x280);
 static_assert(NN_OFFSETOF(RmItem, lights) == 0x350);
 static_assert(NN_OFFSETOF(RmItem, hemisphereColors) == 0x2a0);
@@ -2481,8 +2485,8 @@ static_assert(NN_OFFSETOF(RmItem, unk3d0) == 0x3d0);
 static_assert(NN_OFFSETOF(RmItem, skySunDirection) == 0x3f0);
 static_assert(NN_OFFSETOF(RmItem, skyFogCopy) == 0x450);
 static_assert(NN_OFFSETOF(RmItem, shadowOffset) == 0x510);
-static_assert(NN_OFFSETOF(RmItem, skyFogScale) == 0x600);
-static_assert(NN_OFFSETOF(RmItem, unk640) == 0x640);
+static_assert(NN_OFFSETOF(RmItem, scatterFogScale) == 0x600);
+static_assert(NN_OFFSETOF(RmItem, adhocFogColor) == 0x640);
 static_assert(NN_OFFSETOF(RmItem, count8c8) == 0x8c8);
 static_assert(sizeof(RmItem) == 0x8d0);
 
@@ -2504,7 +2508,7 @@ struct RmScene {
     static constexpr u64 RenderFlag_Bit20 = 1ull << 20;
     static constexpr u64 RenderFlag_Bits20And21 = 3ull << 20;
     static constexpr u8 Flag1178_OwnDepthShadow = 3u << 2;   // the world leaves the depth shadow words
-    static constexpr u8 Flag1178_Unk14f0 = 1u << 5;
+    static constexpr u8 Flag1178_ShAmbient = 1u << 5;
 
     u8 reserved00[0x968] = {};
     RmGate968* pGate968 = nullptr;           // +0x968
@@ -2520,10 +2524,10 @@ struct RmScene {
     EnvLights lights;                        // +0x9a8
     EnvSkyFog* pSkyFog = nullptr;            // +0x9f0
     u8 reserved9f8[0x20] = {};
-    EnvA18* pA18 = nullptr;                  // +0xa18
-    const EnvLightState* pUnkA20 = nullptr;  // +0xa20: a light whose changes the probes are told
+    EnvProjector* pLeavesProjector = nullptr;  // +0xa18
+    const EnvLightState* pProbeLight = nullptr;  // +0xa20: a light whose changes the probes are told
     nn::util::Float4 knownColor{};           // +0xa28: what they were told last
-    nn::util::Float4 knownUnk150{};          // +0xa38
+    nn::util::Float4 knownSecondColor{};     // +0xa38
     f32 knownIntensity = 0.0f;               // +0xa48
     u8 reservedA4c[4] = {};
     const EnvLightState* pSecondLight = nullptr;   // +0xa50: the second scene's
@@ -2591,35 +2595,39 @@ struct RmScene {
     u8 reservedD30[0x20] = {};
     const ParamResource<LodParam>* pLodParamResource = nullptr;                  // +0xd50: the ModelLodParam's
     nn::util::Float4 hemisphereColors[2] = {};   // +0xd58 (env 0x490)
-    f32 unkD78 = 0.0f;                       // +0xd78
-    f32 unkD7c = 0.0f;                       // +0xd7c
+    f32 enableCharaLightSpecular = 0.0f;     // +0xd78
+    f32 enableCharaLightSubSpecular = 0.0f;  // +0xd7c
     f32 causticsClock = 0.0f;                // +0xd80
     f32 lodDistanceOffset = 0.0f;            // +0xd84
     f32 lodFovy = 0.0f;                      // +0xd88
     f32 lodDistanceLimit = 0.0f;             // +0xd8c: phase 1 writes it
     f32 unkD90 = 0.0f;                       // +0xd90
-    f32 unkD94 = 0.0f;                       // +0xd94
-    f32 unkD98 = 0.0f;                       // +0xd98
-    f32 unkD9c = 0.0f;                       // +0xd9c
+    // +0xd94: 0: the override settings mask the character light, or there are none and the mode is off
+    f32 unkD94 = 0.0f;
+    // +0xd98: by how much the view's size moves the LOD split distances 0 and 2
+    f32 lodSplitOffsetScale = 0.0f;
+    f32 lodSplitMarginScale = 0.0f;          // +0xd9c: the same for 1 and 3
     u8 reservedDa0[4] = {};
-    f32 unkDa4 = 0.0f;                       // +0xda4
+    // +0xda4: the lightning's shadow fade and the main light's darkness, at most 1
+    f32 lightDarkness = 0.0f;
     f32 ev = 0.0f;                           // +0xda8
-    f32 exposureDac = 0.0f;                  // +0xdac
-    f32 exposureDb0 = 0.0f;                  // +0xdb0
-    f32 unkDb4 = 0.0f;                       // +0xdb4
+    f32 exposureScale = 0.0f;                // +0xdac: 2^-EV'
+    f32 baseExposureScale = 0.0f;            // +0xdb0: 2^-EV, or 2^-EV' with RenderFlag_UseExposureScale
+    // +0xdb4: 1 in rendering mode MainField, or the world's override (its reader is not known)
+    f32 unkDb4 = 0.0f;
     u8 reservedDb8[4] = {};
-    f32 unkDbc = 0.0f;                       // +0xdbc
+    f32 cubeMapFogDensityScale = 0.0f;       // +0xdbc
     u8 reservedDc0[4] = {};
-    f32 unkDc4 = 0.0f;                       // +0xdc4
-    f32 unkDc8 = 0.0f;                       // +0xdc8 (env 0x4cc = min(+0xdc4, +0xdc8))
+    f32 causticsShadowAffectedRatio = 0.0f;  // +0xdc4
+    f32 causticsShadowAffectedRatioMax = 0.0f; // +0xdc8: 0 in rendering mode Dungeon, else 1
     f32 rainExposureRate = 0.0f;             // +0xdcc
     f32 humidityWetRatio = 0.0f;             // +0xdd0
     f32 blendWeight = 0.0f;                  // +0xdd4: the fog blend weight
     s32 occluderThreshold = 0;               // +0xdd8: a third of the cameras' occluderIndexThreshold
-    f32 unkDdc = 0.0f;                       // +0xddc
-    f32 unkDe0 = 0.0f;                       // +0xde0
-    f32 unkDe4 = 0.0f;                       // +0xde4
-    f32 unkDe8 = 0.0f;                       // +0xde8
+    f32 directionalLightBounceScale = 0.0f;  // +0xddc
+    f32 skyLightBounceScale = 0.0f;          // +0xde0
+    f32 skyLightAdhocScale = 0.0f;           // +0xde4
+    f32 scatterFogOppositionScale = 0.0f;    // +0xde8
     nn::util::Float3 windDirection{};        // +0xdec
     f32 windSpeed = 0.0f;                    // +0xdf8
     u8 reservedDfc[0x24] = {};
@@ -2642,9 +2650,10 @@ struct RmScene {
     u8 reservedE65[1] = {};
     s8 resolutionHoldFrames = 0;             // +0xe66
     u8 reservedE67[1] = {};
-    f32 unkE68 = 0.0f;                       // +0xe68
+    f32 shadowOffsetViewzFactor = 0.0f;      // +0xe68: times the parameter's ShadowOffsetViewZScale
     u8 reservedE6c[8] = {};
-    f32 unkE74 = 0.0f;                       // +0xe74
+    // +0xe74: the sky's in the environment cube: SkyCubeMapCoef times 2^-EV / 2^-EV'
+    f32 cubeSkyScale = 0.0f;
     f32 causticsIntensity = 0.0f;            // +0xe78
     f32 causticsReflectionIntensity = 0.0f;  // +0xe7c
     u8 causticsOverride = 0;                 // +0xe80: 1: the next two replace the parameters
@@ -2655,14 +2664,15 @@ struct RmScene {
     f32 ssrIntensityScale = 0.0f;            // +0xeb0
     f32 timeHours = 0.0f;                    // +0xeb4: the world clock in hours
     f32 windClock = 0.0f;                    // +0xeb8: advanced by the update
-    nn::util::Float4 unkEbc{};               // +0xebc
+    // +0xebc: env 0x270, 0 with EnvFlag::ClearUnk80; its writer and use are not known
+    nn::util::Float4 unkEbc{};
     f32 depthFloorOffset = 0.0f;             // +0xecc: added to the views' depth floors
-    f32 unkEd0 = 0.0f;                       // +0xed0
+    f32 noseShadowDeformRatio = 0.0f;        // +0xed0
     nn::util::Float4 lightColor{};           // +0xed4: the light temperature's colour times its scale
     f32 lightKelvin = 0.0f;                  // +0xee4
     f32 lightTint = 0.0f;                    // +0xee8
     f32 lightScale = 0.0f;                   // +0xeec
-    f32 unkEf0 = 0.0f;                       // +0xef0
+    f32 localShadowAoRatioToSubChara = 0.0f;  // +0xef0
     f32 unkEf4 = 0.0f;                       // +0xef4
     EnvEf8* pEf8 = nullptr;                  // +0xef8
     u8 reservedF00[8] = {};
@@ -2688,10 +2698,10 @@ struct RmScene {
     u8 reserved1184[4] = {};
     void* const* ppLightActors = nullptr;    // +0x1188
     u8 reserved1190[0x10] = {};
-    u8 unk11a0 = 0;                          // +0x11a0
-    u8 unk11a1 = 0;                          // +0x11a1
-    u8 unk11a2 = 0;                          // +0x11a2
-    u8 unk11a3 = 0;                          // +0x11a3
+    u8 inVolume0 = 0;                        // +0x11a0: the flags Volume0 to 3 of the graphics volume the camera is in
+    u8 inVolume1 = 0;                        // +0x11a1
+    u8 inVolume2 = 0;                        // +0x11a2
+    u8 inVolume3 = 0;                        // +0x11a3
     u8 reserved11a4[1] = {};
     u8 volumeFogAreaStorages = 0;            // +0x11a5: 1: the volume fog reads the views' storage blocks
     u8 holdsResolution = 0;                  // +0x11a6: bit 0: the 3D's scale stays
@@ -2708,9 +2718,10 @@ struct RmScene {
     u8 reserved11d6[0x14e8 - 0x11d6] = {};
     s32 antiAliasing = 0;                    // +0x14e8 (the name is a guess)
     f32 dofFovyBlend = 0.0f;                 // +0x14ec: 1: the camera's angle
-    f32 unk14f0 = 0.0f;                      // +0x14f0
+    // +0x14f0: 1: the ambient comes from the spherical harmonics, not the cube (Volume3: 0, Volume1 or the flag: 1)
+    f32 shAmbient = 0.0f;
     u8 reserved14f4[4] = {};
-    f32 unk14f8 = 0.0f;                      // +0x14f8
+    f32 unk14f8 = 0.0f;                      // +0x14f8: env 0x448: 0 in every capture
     u8 reserved14fc[8] = {};
     f32 staticDepthShadowGaussianNum = 0.0f; // +0x1504: the world's
     f32 staticDepthShadowClampMin = 0.0f;    // +0x1508
@@ -2719,23 +2730,23 @@ struct RmScene {
     u8 reserved1514[0x14] = {};
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1528
     f32 cloudShadowFadeInRange = 0.0f;       // +0x152c
-    f32 lightDirectionBlend = 0.0f;          // +0x1530: the main light's direction to EnvLights::pBlended's
-    f32 unk1534 = 0.0f;                      // +0x1534
+    f32 lightDirectionBlend = 0.0f;          // +0x1530: the main light's direction to EnvLights::pAddSpec's
+    f32 unk1534 = 0.0f;                      // +0x1534: env 0x450: 1 in every capture; its writer is not known
     u8 reserved1538[4] = {};
     StageMode stageMode = StageMode::Mode1;  // +0x153c
-    f32 unk1540 = 0.0f;                      // +0x1540: replaces the env parameter's unk134 when unk1544 is 1
-    u8 unk1544 = 0;                          // +0x1544
+    f32 charaLightDampWidth = 0.0f;          // +0x1540: the override settings'
+    u8 overridesCharaLightDampWidth = 0;     // +0x1544
     u8 reserved1545[3] = {};
     nn::util::Float3 lightDirectionOverride{};   // +0x1548
     u8 overrideLightDirection = 0;           // +0x1554: 1: in place of the blended direction
     u8 isDungeon = 0;                        // +0x1555: 1 in rendering mode Dungeon
     u8 reserved1556[0x12] = {};
-    nn::util::Float4 overrideColor66{};      // +0x1568: the world's override settings' values
-    nn::util::Float2 override64{};           // +0x1578
-    nn::util::Float2 override65{};           // +0x1580
-    u8 hasOverride63 = 0;                    // +0x1588
+    nn::util::Float4 paraFilterColor{};      // +0x1568: the world's override settings' values
+    nn::util::Float2 paraFilterFadeStartPos{};  // +0x1578
+    nn::util::Float2 paraFilterFadeEndPos{};  // +0x1580
+    u8 enableParaFilter = 0;                 // +0x1588
     u8 reserved1589[0x14] = {};
-    u8 hasOverride67 = 0;                    // +0x159d
+    u8 enableSsaoMacroMode = 0;              // +0x159d
     u8 reserved159e[0x53] = {};
     u8 unk15f1 = 0;                          // +0x15f1
     u8 unk15f2 = 0;                          // +0x15f2
@@ -2776,7 +2787,7 @@ static_assert(NN_OFFSETOF(RmScene, hemisphereColors) == 0xd58);
 static_assert(NN_OFFSETOF(RmScene, lodDistanceLimit) == 0xd8c);
 static_assert(NN_OFFSETOF(RmScene, ev) == 0xda8);
 static_assert(NN_OFFSETOF(RmScene, unkDb4) == 0xdb4);
-static_assert(NN_OFFSETOF(RmScene, unkDc8) == 0xdc8);
+static_assert(NN_OFFSETOF(RmScene, causticsShadowAffectedRatioMax) == 0xdc8);
 static_assert(NN_OFFSETOF(RmScene, blendWeight) == 0xdd4);
 static_assert(NN_OFFSETOF(RmScene, windSpeed) == 0xdf8);
 static_assert(NN_OFFSETOF(RmScene, renderFlags) == 0xe20);
@@ -2798,7 +2809,7 @@ static_assert(NN_OFFSETOF(RmScene, pSizeParamResource) == 0xd18);
 static_assert(NN_OFFSETOF(RmScene, outputSize) == 0xe50);
 static_assert(NN_OFFSETOF(RmScene, upscales) == 0x11a9);
 static_assert(NN_OFFSETOF(RmScene, paramContext) == 0xe64);
-static_assert(NN_OFFSETOF(RmScene, unkE68) == 0xe68);
+static_assert(NN_OFFSETOF(RmScene, shadowOffsetViewzFactor) == 0xe68);
 static_assert(NN_OFFSETOF(RmScene, causticsOverride) == 0xe80);
 static_assert(NN_OFFSETOF(RmScene, causticsDirOverride) == 0xe88);
 static_assert(NN_OFFSETOF(RmScene, ssrIntensityScale) == 0xeb0);
@@ -2809,15 +2820,15 @@ static_assert(NN_OFFSETOF(RmScene, cameraViewRows) == 0xfa8);
 static_assert(NN_OFFSETOF(RmScene, cameraNearDistance) == 0x10c8);
 static_assert(NN_OFFSETOF(RmScene, cameraWorldBounds) == 0x10f0);
 static_assert(NN_OFFSETOF(RmScene, flags1178) == 0x1178);
-static_assert(NN_OFFSETOF(RmScene, unk11a0) == 0x11a0);
+static_assert(NN_OFFSETOF(RmScene, inVolume0) == 0x11a0);
 static_assert(NN_OFFSETOF(RmScene, volumeFogAreaStorages) == 0x11a5);
 static_assert(NN_OFFSETOF(RmScene, manualStaticDepthShadowAabbMin) == 0x11bc);
 static_assert(NN_OFFSETOF(RmScene, staticDepthShadowOn) == 0x11d5);
-static_assert(NN_OFFSETOF(RmScene, unk14f0) == 0x14f0);
+static_assert(NN_OFFSETOF(RmScene, shAmbient) == 0x14f0);
 static_assert(NN_OFFSETOF(RmScene, staticDepthShadowClampMin) == 0x1508);
 static_assert(NN_OFFSETOF(RmScene, cloudShadowFadeInStart) == 0x1528);
 static_assert(NN_OFFSETOF(RmScene, stageMode) == 0x153c);
-static_assert(NN_OFFSETOF(RmScene, unk1544) == 0x1544);
+static_assert(NN_OFFSETOF(RmScene, overridesCharaLightDampWidth) == 0x1544);
 static_assert(NN_OFFSETOF(RmScene, isDungeon) == 0x1555);
 static_assert(NN_OFFSETOF(RmScene, unk15f1) == 0x15f1);
 static_assert(sizeof(RmScene) == 0x1600);
@@ -3003,7 +3014,8 @@ struct GUEST_CLASS(vt_game_banc_param) GameBancParam : agl::utl::InheritedParame
     StageMode mode = StageMode::Mode1;                        // +0x334: the mode StageMode::FromParam takes
     f32 wetAreaFadeTime = 0.0f;                                            // +0x338
     u8 reserved33c[0xa] = {};
-    u8 enableWaterFogOffset = 0;                                            // +0x346: non-zero: the item's unk3c is 1
+    // +0x346: non-zero: the item's waterFogOffsetOn is 1
+    u8 enableWaterFogOffset = 0;
     u8 indirectResolutionFull = 0;                                           // +0x347: the scene's unk15f1
     u8 reserved348[5] = {};
     u8 isEnableBakeAO = 0;                                            // +0x34d
@@ -3224,7 +3236,7 @@ u64 CalcMurmurHash64A(const char* pString, u64 seed);
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass);
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);
-void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0);
+void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureScale, f32 baseExposureScale);
 void ApplySceneBancShadowSetting(RmScene* pScene);
 void ApplySceneRenderingMode(RmScene* pScene);
 

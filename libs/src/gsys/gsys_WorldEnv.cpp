@@ -13,6 +13,9 @@
 
 namespace gsys {
 
+namespace Palette = EnvPaletteValue;
+namespace Settings = EnvSettingsValue;
+
 const agl::utl::ParameterTypeId VolumeFogNoiseParamTypeId{};
 const agl::utl::ParameterTypeId WorldParamTypeId{};
 
@@ -55,7 +58,7 @@ bool WorldEnv::HasOverrides() const {
     const auto isSet = [](const EnvSettings& settings) {
         return settings.pResult != nullptr || (settings.pResource != nullptr && settings.pResource->pParam != nullptr);
     };
-    return isSet(values448.next) || isSet(values448.previous);
+    return isSet(overrideValues.next) || isSet(overrideValues.previous);
 }
 
 void WorldEnv::ApplyExposure() {
@@ -64,9 +67,9 @@ void WorldEnv::ApplyExposure() {
     SetSceneExposure(*pScene, adjustedExposure, exposureScale, baseExposureScale, false);
 
     WorldCa8& object = *static_cast<WorldCa8*>(pScene->pCa8);
-    const f32 value = values.Get(0x7c, 0);
-    object.unk248 = values.Get(0x7d, 0);
-    object.unk208 = value;
+    const f32 value = values.Get(Palette::HighlightsContrast, 0);
+    object.highlightsThreshold = values.Get(Palette::HighlightsThreshold, 0);
+    object.highlightsContrast = value;
     object.flags = !(nn::util::math::fabs(value - 1.0f) <= 1.1920929e-07f);
 }
 
@@ -107,21 +110,23 @@ void WorldEnv::ApplyCharaLightFlags(RmScene& scene, const RmRoot& root) {
     case LightMode::On:
         break;
     default:
-        isOff = !HasOverrides() || (values448.HasFlag(0x24) && values448.HasFlag(0x25));
+        isOff = !HasOverrides() || (overrideValues.HasFlag(Settings::IsEnableCharaLight) &&
+                                    overrideValues.HasFlag(Settings::IsEnableCharaLightMask));
         break;
     }
     if (*root.ppMainScene != nullptr) scene.unkD94 = isOff ? 0.0f : 1.0f;
 
     if (!HasOverrides()) {
-        scene.unkD78 = 0.0f;
-        scene.unkD7c = 1.0f;
-        scene.unk1544 = 0;
+        scene.enableCharaLightSpecular = 0.0f;
+        scene.enableCharaLightSubSpecular = 1.0f;
+        scene.overridesCharaLightDampWidth = 0;
         return;
     }
-    scene.unkD78 = values448.HasFlag(0x2c) ? 1.0f : 0.0f;
-    scene.unkD7c = values448.HasFlag(0x33) ? 1.0f : 0.0f;
-    scene.unk1544 = values448.HasFlag(0x26);
-    if (scene.unk1544) scene.unk1540 = values448.Get(0x2b, 0);
+    scene.enableCharaLightSpecular = overrideValues.HasFlag(Settings::IsEnableCharaLightSpecular) ? 1.0f : 0.0f;
+    scene.enableCharaLightSubSpecular = overrideValues.HasFlag(Settings::IsEnableCharaLightSubSpecular) ? 1.0f : 0.0f;
+    scene.overridesCharaLightDampWidth = overrideValues.HasFlag(Settings::IsOverwriteCharaLight);
+    if (scene.overridesCharaLightDampWidth)
+        scene.charaLightDampWidth = overrideValues.Get(Settings::CharaLightDampWidth, 0);
 }
 
 void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale) {
@@ -134,8 +139,10 @@ void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale) {
 }
 
 void WorldEnv::ApplyLightColor(RmScene& scene) {
-    if (HasOverrides() && values448.HasFlag(0x3b)) {
-        SetSceneLightTemperature(scene, values448.Get(0x3c, 0), values448.Get(0x3d, 0), values448.Get(0x3e, 0));
+    if (HasOverrides() && overrideValues.HasFlag(Settings::IsOverwriteBakeLight)) {
+        SetSceneLightTemperature(scene, overrideValues.Get(Settings::BakeLightCharaMulColorTemp, 0),
+                                 overrideValues.Get(Settings::BakeLightCharaMulColorTint, 0),
+                                 overrideValues.Get(Settings::BakeLightCharaMulColorScale, 0));
     } else {
         SetSceneLightTemperature(scene, DefaultKelvin, 0.0f, 1.0f);
     }
@@ -143,38 +150,43 @@ void WorldEnv::ApplyLightColor(RmScene& scene) {
 
 void WorldEnv::ApplyAmbient(RmScene& scene) {
     const f32 exposureRatio = exposureScale / baseExposureScale;
-    const f32 diffuse = (flagsCf8 & Flag_OwnDiffuseAmbient ? ownDiffuseAmbient : values.Get(0x51, 0)) * exposureRatio;
+    const f32 diffuse =
+        (flagsCf8 & Flag_OwnDiffuseAmbient ? ownDiffuseAmbient : values.Get(Palette::AmbientIntensity, 0)) *
+        exposureRatio;
     if (UpdateApplied(appliedDiffuseAmbient, diffuse)) SetDiffuseAmbientIntensity(scene, diffuse);
-    const f32 specular = values.Get(0xb, 0) * exposureRatio;
+    const f32 specular = values.Get(Palette::SpecularIntensity, 0) * exposureRatio;
     if (UpdateApplied(appliedSpecularAmbient, specular)) SetSpecularAmbientIntensity(scene, specular);
 
-    const nn::util::Float4 tint = values.GetColor(0x52, 0);
+    const nn::util::Float4 tint = values.GetColor(Palette::CubeMapAmbientColor, 0);
     scene.pShadingAnalyzer->tintColor = {tint.x * tint.w, tint.y * tint.w, tint.z * tint.w, 1.0f};
 }
 
 void WorldEnv::ApplyHemisphere(RmScene& scene) {
-    scene.unkDdc = values.Get(0xc, 0);
-    scene.unkDe0 = values.Get(0xd, 0);
-    scene.unkDe4 = values.Get(0xe, 0);
+    scene.directionalLightBounceScale = values.Get(Palette::DirectionalLightBounceScale, 0);
+    scene.skyLightBounceScale = values.Get(Palette::SkyLightBounceScale, 0);
+    scene.skyLightAdhocScale = values.Get(Palette::SkyLightAdhocScale, 0);
 
-    const nn::util::Float4 colors[2] = {values.GetColor(0x72, 0), values.GetColor(0x73, 0)};
-    f32 scale = values.Get(0x74, 0);
-    if (values.GetFlag(0x75, 0)) scale *= exposureScale;
+    const nn::util::Float4 colors[2] = {values.GetColor(Palette::HemiLightColorTop, 0),
+                                        values.GetColor(Palette::HemiLightColorBottom, 0)};
+    f32 scale = values.Get(Palette::HemiLightIntensity, 0);
+    if (values.GetFlag(Palette::HemiLightIsEnableExposureLink, 0)) scale *= exposureScale;
     for (s32 i = 0; i < 2; i++) {
         scene.hemisphereColors[i] = {colors[i].x * scale, colors[i].y * scale, colors[i].z * scale, colors[i].w * scale};
     }
 }
 
 void WorldEnv::ApplyBlendedLight(RmScene& scene, EnvLight& light) {
-    f32 intensity = values.Get(0xa, 0);
+    f32 intensity = values.Get(Palette::AddSpecLightIntensity, 0);
     nn::util::Float4 color{1.0f, 1.0f, 1.0f, 1.0f};
     nn::util::Float3 direction{0.0f, 0.0f, 1.0f};
     bool hasDirection = false;
     if (HasOverrides()) {
-        if (values448.HasFlag(0x35)) intensity = values448.Get(0x36, 0);
-        if (values448.HasFlag(0x39)) color = values448.GetColor(0x3a);
-        hasDirection = values448.HasFlag(0x37);
-        if (hasDirection) direction = values448.GetVector(0x38);
+        if (overrideValues.HasFlag(Settings::IsOverwriteAddSpecLightIntens))
+            intensity = overrideValues.Get(Settings::AddSpecLightIntensity, 0);
+        if (overrideValues.HasFlag(Settings::IsOverwriteAddSpecLightColor))
+            color = overrideValues.GetColor(Settings::AddSpecLightColor);
+        hasDirection = overrideValues.HasFlag(Settings::IsOverwriteAddSpecLightDir);
+        if (hasDirection) direction = overrideValues.GetVector(Settings::AddSpecLightDir);
     }
     light.intensity = intensity;
     light.color = {color.x, color.y, color.z};
@@ -195,8 +207,10 @@ void WorldEnv::ApplyLights() {
     ApplyAmbient(*pScene);
     ApplyHemisphere(*pScene);
 
-    *s_pRainRate = values448.HasFlag(0x5d) ? values448.Get(0x5e, 0) : 1.0f;
-    if (auto* pLight = const_cast<EnvLight*>(pScene->lights.pBlended)) ApplyBlendedLight(*pScene, *pLight);
+    *s_pRainRate = overrideValues.HasFlag(Settings::IsOverWriteNaviLight)
+                       ? overrideValues.Get(Settings::NaviLightIntensity, 0)
+                       : 1.0f;
+    if (auto* pLight = const_cast<EnvLight*>(pScene->lights.pAddSpec)) ApplyBlendedLight(*pScene, *pLight);
 }
 
 void WorldEnv::ApplySkyFog() {
@@ -207,28 +221,28 @@ void WorldEnv::ApplySkyFog() {
     const auto limit = [this](f32 value, f32 limited) {
         if (skyFogLimit <= 0.0f) return value;
         if (skyFogLimit >= 1.0f) return limited;
-        return BlendEnvValues(GetEnvBlendType(0x4c), value, limited, skyFogLimit);
+        return BlendEnvValues(GetEnvBlendType(Palette::FogColor), value, limited, skyFogLimit);
     };
 
-    nn::util::Float4 color = values.GetColor(0x4c, 0);
+    nn::util::Float4 color = values.GetColor(Palette::FogColor, 0);
     if (skyFogOverride > 0.0f) {
         const f32 t = nn::util::Min(skyFogOverride, 1.0f);
         color = {Lerp(color.x, 0.499f, t), Lerp(color.y, 0.935f, t), Lerp(color.z, 0.792f, t), Lerp(color.w, 0.3f, t)};
     }
     f32 density = limit(color.w, nn::util::Min(color.w, skyFogMaxDensity));
-    if (values448.HasFlag(6)) density = values448.Get(7, 0);
+    if (overrideValues.HasFlag(Settings::IsFog)) density = overrideValues.Get(Settings::FogDensity, 0);
     if (flagsCf8 & Flag_NoFog) density = 0.0f;
     fog.color = {color.x, color.y, color.z, density};
 
-    f32 start = values.Get(0x4d, 0);
+    f32 start = values.Get(Palette::FogStart, 0);
     if (skyFogOverride > 0.0f) start = Lerp(start, -25.0f, skyFogOverride);
     fog.start = limit(start, nn::util::Max(start, skyFogMinStart));
 
-    f32 end = values.Get(0x4e, 0);
+    f32 end = values.Get(Palette::FogEnd, 0);
     if (skyFogOverride > 0.0f) end = Lerp(end, 600.0f, skyFogOverride);
     fog.end = limit(end, nn::util::Max(end, skyFogMinEnd));
 
-    pScene->unkDbc = nn::util::math::fmax(values.Get(0x53, 0), 0.001f);
+    pScene->cubeMapFogDensityScale = nn::util::math::fmax(values.Get(Palette::CubeMapFogDensityScale, 0), 0.001f);
 }
 
 void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
@@ -249,27 +263,29 @@ void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
 }
 
 void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {
-    constexpr s32 EnableFog[] = {0x18, 0x19};
+    constexpr s32 EnableFog[] = {Palette::VolumeFogEnableFog1, Palette::VolumeFogEnableFog2};
     for (s32 i = 0; i < VolumeFogRecord::SetCount; i++) {
-        record.sets[i].unk00[0] = values.GetFlag(EnableFog[i], 0);
-        if (record.sets[i].unk00[0]) FillVolumeFogSet(&record.sets[i], *this, i);
+        record.sets[i].isEnabled = values.GetFlag(EnableFog[i], 0);
+        if (record.sets[i].isEnabled) FillVolumeFogSet(&record.sets[i], *this, i);
     }
 
     // (the override settings' values, from the first one's index on)
     const auto setDistances = [this](EnvFogRecord& set, s32 first) {
-        set.nearDensity = values448.Get(first, 0);
-        set.nearFadeStart = values448.Get(first + 1, 0);
-        set.nearFadeEnd = values448.Get(first + 2, 0);
-        set.farDensity = values448.Get(first + 3, 0);
-        set.farFadeStart = values448.Get(first + 4, 0);
-        set.farFadeEnd = values448.Get(first + 5, 0);
+        set.nearDensity = overrideValues.Get(first, 0);
+        set.nearFadeStart = overrideValues.Get(first + 1, 0);
+        set.nearFadeEnd = overrideValues.Get(first + 2, 0);
+        set.farDensity = overrideValues.Get(first + 3, 0);
+        set.farFadeStart = overrideValues.Get(first + 4, 0);
+        set.farFadeEnd = overrideValues.Get(first + 5, 0);
     };
-    if (values448.HasFlag(0xd)) {
-        record.sets[0].unk70 = values448.Get(0x13, 0);
-        record.sets[1].unk70 = values448.Get(0x1b, 0);
+    if (overrideValues.HasFlag(Settings::VFIsOverwriteLightScale)) {
+        record.sets[0].densityScale = overrideValues.Get(Settings::VFDensityScale1, 0);
+        record.sets[1].densityScale = overrideValues.Get(Settings::VFDensityScale2, 0);
     }
-    if (values448.HasFlag(0x14)) setDistances(record.sets[0], 0x15);
-    if (values448.HasFlag(0x1c)) setDistances(record.sets[1], 0x1d);
+    if (overrideValues.HasFlag(Settings::VFIsOverwriteDistanceDensity1))
+        setDistances(record.sets[0], Settings::VFNearDensity1);
+    if (overrideValues.HasFlag(Settings::VFIsOverwriteDistanceDensity2))
+        setDistances(record.sets[1], Settings::VFNearDensity2);
 }
 
 void WorldEnv::ApplyVolumeFog() {
@@ -277,10 +293,10 @@ void WorldEnv::ApplyVolumeFog() {
     if (pScene == nullptr) return;
     EnvVolumeFog& fog = *pScene->pVolumeFog;
 
-    const bool isOn = values.GetFlag(0x10, 0) && (flagsCf8 & Flag_NoVolumeFog) == 0;
+    const bool isOn = values.GetFlag(Palette::VolumeFogIsEnabled, 0) && (flagsCf8 & Flag_NoVolumeFog) == 0;
     if (isOn) {
         fog.flags &= ~EnvVolumeFog::Flag_Off;
-        fog.clearSkyFogCopy10 = values.GetFlag(0x11, 0);
+        fog.clearsScatterFog = values.GetFlag(Palette::VolumeFogDisableScatterFog, 0);
         fog.startDistance = pParamResource->pParam->Inherited<&WorldParam::volumeFogStartDistance>();
         fog.endDistance = pParamResource->pParam->Inherited<&WorldParam::volumeFogEndDistance>();
         fog.usesFixedZPower =
@@ -288,29 +304,32 @@ void WorldEnv::ApplyVolumeFog() {
         fog.fixedZPower = pParamResource->pParam->Inherited<&WorldParam::volumeFogConstantZPow>();
 
         // the lights' scales: the main light, the probes' baked, sky and bounced light, the dynamic lights
-        const bool isOverridden = values448.HasFlag(0xd);
+        const bool isOverridden = overrideValues.HasFlag(Settings::VFIsOverwriteLightScale);
         const auto getScale = [&](s32 index, s32 overrideIndex) {
-            return isOverridden ? values448.Get(overrideIndex, 0) : values.Get(index, 0);
+            return isOverridden ? overrideValues.Get(overrideIndex, 0) : values.Get(index, 0);
         };
-        fog.mainLightScale = getScale(0x12, 0xe);
-        fog.unk128c = {getScale(0x13, 0xf), getScale(0x14, 0x10), getScale(0x15, 0x11), getScale(0x16, 0x12)};
-        fog.unk1270 = values.Get(0x17, 0);
+        fog.mainLightScale = getScale(Palette::VolumeFogMainLightScale, Settings::VFMainLightScale);
+        fog.probeLightScales = {getScale(Palette::VolumeFogProbeBakeLightScale, Settings::VFProbeBakeLightScale),
+                       getScale(Palette::VolumeFogProbeSkyLightScale, Settings::VFProbeSkyLightScale),
+                       getScale(Palette::VolumeFogProbeBounceLightScale, Settings::VFProbeBounceLightScale),
+                       getScale(Palette::VolumeFogDynamicLightScale, Settings::VFDynamicLightScale)};
+        fog.modelVisibilityScale = values.Get(Palette::VolumeFogModelVisibilityScale, 0);
 
         fog.sceneRecord.SetDefaults();
         SetVolumeFogNoise(fog.sceneRecord);
         SetVolumeFogSets(fog.sceneRecord);
     } else {
         fog.flags |= EnvVolumeFog::Flag_Off;
-        fog.clearSkyFogCopy10 = 0;
+        fog.clearsScatterFog = 0;
         fog.startDistance = 1.0f;
         fog.endDistance = 200.0f;
         fog.usesFixedZPower = 0;
         fog.fixedZPower = 1.0f;
         fog.mainLightScale = 1.0f;
-        fog.unk128c = {1.0f, 1.0f, 1.0f, 1.0f};
-        fog.unk1270 = 1.0f;
+        fog.probeLightScales = {1.0f, 1.0f, 1.0f, 1.0f};
+        fog.modelVisibilityScale = 1.0f;
     }
-    fog.clearUnk49c = isOn;
+    fog.clearsAdhocFog = isOn;
     fog.unk1276 = isOn;
     fog.usesOwnLightColor = 0;
     fog.nearRatioThreshold = 0.4f;
@@ -322,32 +341,34 @@ void WorldEnv::ApplyVolumeFog() {
 }
 
 void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
-    const nn::util::Float4 sun = values.GetColor(0x3b, 0);
+    const nn::util::Float4 sun = values.GetColor(Palette::SkySunColor, 0);
     sky.sunColor = {sun.x, sun.y, sun.z};
-    sky.unk6fc = 1.0f;
+    sky.sunColorW = 1.0f;
     sky.sunColorScale = sun.w * exposureScale;
-    for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
+    for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(Palette::SkyArbitraryColors + i, 0);
 
     sky.worldAltitude = pParamResource->pParam->Inherited<&WorldParam::altitudeOffset>();
     sky.viewDirYOffset = pParamResource->pParam->Inherited<&WorldParam::postfxViewDirYOffset>();
     sky.zenithAngleScale = pParamResource->pParam->Inherited<&WorldParam::postfxZenithAngleScale>();
-    sky.colorKeys[6].unk10 = skyB5c;
+    sky.colorKeys[6].sunMoonSwitch = sunMoonSwitch;
 }
 
 void WorldEnv::ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog) {
-    sky.fogStart = values.Get(0x43, 0);
-    sky.fogEnd = values.Get(0x44, 0);
-    sky.unk8c0 = flagsCf8 & Flag_NoFog ? 0.0f : nn::util::Max(values.Get(0x45, 0), 0.0f);
-    sky.unk8e0 = nn::util::Max(values.Get(0x46, 0), 0.0f);
-    sky.unk900 = nn::util::Max(values.Get(0x47, 0), 0.0f);
+    sky.scatterFogNear = values.Get(Palette::ScatterFogNear, 0);
+    sky.scatterFogFar = values.Get(Palette::ScatterFogFar, 0);
+    sky.scatterFogDensity = flagsCf8 & Flag_NoFog ? 0.0f
+        : nn::util::Max(values.Get(Palette::ScatterFogDensity, 0), 0.0f);
+    sky.scatterFogAttenuation = nn::util::Max(values.Get(Palette::ScatterFogAttenuation, 0), 0.0f);
+    sky.scatterFogHorizontal = nn::util::Max(values.Get(Palette::ScatterFogHorizontal, 0), 0.0f);
     if (pFog == nullptr) return;
 
-    sky.unk920 = values448.HasFlag(8) ? values448.Get(9, 0) : pFog->start;
-    sky.unk940 = values448.HasFlag(0xa) ? values448.Get(0xb, 0) : pFog->end;
-    sky.unk960 = nn::util::Max(values.Get(0x4f, 0), 0.0f);
-    sky.unk980 = nn::util::Max(values.Get(0x50, 0), 0.5f);
-    sky.unk9a0 = 0.3f;
-    sky.unk9c0 = pFog->color;
+    sky.adhocFogNear = overrideValues.HasFlag(Settings::IsFogNear) ? overrideValues.Get(Settings::FogNear, 0)
+        : pFog->start;
+    sky.adhocFogFar = overrideValues.HasFlag(Settings::IsFogFar) ? overrideValues.Get(Settings::FogFar, 0) : pFog->end;
+    sky.adhocFogAttenuationGround = nn::util::Max(values.Get(Palette::FogAttenuationForGround, 0), 0.0f);
+    sky.adhocFogAttenuationSky = nn::util::Max(values.Get(Palette::FogAttenuationForSky, 0), 0.5f);
+    sky.adhocFogAttenuationSkyMinScale = 0.3f;
+    sky.adhocFogColor = pFog->color;
 }
 
 void WorldEnv::ApplySky(const WorldEnvOverride& override) {
@@ -363,13 +384,14 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
     ApplySkyDistanceFog(sky, pScene->pSkyFog);
 
     const auto pick = [](f32 set, f32 value) { return nn::util::math::isnan(set) ? value : set; };
-    sky.amplifierRayleigh = nn::util::Max(values.Get(0x3c, 0), 0.0f);
-    sky.symmetricalPropertyMie = nn::util::Clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
-    sky.amplifierMie = nn::util::Max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
+    sky.amplifierRayleigh = nn::util::Max(values.Get(Palette::SkyRayleighAmplifier, 0), 0.0f);
+    sky.symmetricalPropertyMie =
+        nn::util::Clamp(pick(override.skyMieSymmetrical, values.Get(Palette::SkyMieSymmetrical, 0)), 0.0f, 1.0f);
+    sky.amplifierMie = nn::util::Max(pick(override.skyMieAmplifier, values.Get(Palette::SkyMieAmplifier, 0)), 0.0f);
 
-    const f32 value = values.Get(0xf, 0);
-    if (*s_pRmRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
-    pScene->unkDe8 = values.Get(0x81, 0);
+    const f32 value = values.Get(Palette::SkyCubeMapCoef, 0);
+    if (*s_pRmRoot->ppMainScene != nullptr) pScene->cubeSkyScale = value * baseExposureScale / exposureScale;
+    pScene->scatterFogOppositionScale = values.Get(Palette::ScatterFogOppositionScale, 0);
     if (pScene->pSunOcclusion != nullptr) {
         pScene->pSunOcclusion->altitude =
             pParamResource->pParam->Inherited<&WorldParam::postfxViewDirYOffset>();
@@ -378,7 +400,7 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
 
 void WorldEnv::ApplyPost() {
     if (WorldGsys* pGsys = s_pWorldGsys) {
-        for (s32 i = 0; i < 4; i++) pGsys->colors[i] = values.GetColor(0x76 + i, 0);
+        for (s32 i = 0; i < 4; i++) pGsys->colors[i] = values.GetColor(Palette::EffectCloudColors + i, 0);
     }
     const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene;
     if (pMainScene == nullptr || pMainScene->pPost1a48 == nullptr) return;
@@ -387,20 +409,20 @@ void WorldEnv::ApplyPost() {
     f32 unk48Offset = 0.0f;
     f32 unk88Scale = 1.0f;
     f32 unk560Offset = 0.0f;
-    if (values448.HasFlag(0x5f)) {
-        unk48Offset = values448.Get(0x60, 0);
-        unk88Scale = values448.Get(0x61, 0);
-        unk560Offset = values448.Get(0x62, 0);
+    if (overrideValues.HasFlag(Settings::IsOverWriteBloom)) {
+        unk48Offset = overrideValues.Get(Settings::BloomThresholdOffset, 0);
+        unk88Scale = overrideValues.Get(Settings::BloomIntensityScale, 0);
+        unk560Offset = overrideValues.Get(Settings::BloomClampedLuminanceOffset, 0);
     }
-    post.unk560 = nn::util::Max(values.Get(0x30, 0) + unk560Offset, 0.0f);
-    post.unk48 = values.Get(0x31, 0) + unk48Offset;
-    post.unk88 = values.Get(0x32, 0) * unk88Scale;
+    post.clampedLuminance = nn::util::Max(values.Get(Palette::BloomClampedLuminance, 0) + unk560Offset, 0.0f);
+    post.threshold = values.Get(Palette::BloomThreshold, 0) + unk48Offset;
+    post.intensity = values.Get(Palette::BloomIntensity, 0) * unk88Scale;
     for (s32 i = 0; i < EnvPost1a48::LayerCount; i++) {
-        const bool usesMainLight = values.GetFlag(0x34, i);
-        post.layers[i].color = usesMainLight ? mainLight.color : values.GetColor(0x35, i);
+        const bool usesMainLight = values.GetFlag(Palette::BloomLayerUsesMainLightColor, i);
+        post.layers[i].color = usesMainLight ? mainLight.color : values.GetColor(Palette::BloomLayerColor, i);
     }
-    post.unk5a0 = values.Get(0x33, 0);
-    post.unkA8 = values.GetColor(0x36, 0);
+    post.composePower = values.Get(Palette::BloomComposePower, 0);
+    post.composeColor = values.GetColor(Palette::BloomComposeColor, 0);
 }
 
 void* SkyObjectRegistry::Find(s16 id) const {
@@ -452,9 +474,10 @@ void WorldEnv::PlaceSkyObject(SkyObject& object, const NamedCamera& camera) cons
 f32 WorldEnv::CalcSkyObjectIntensity(const RmScene* pScene) {
     f32 intensity = 1.0f;
     if (pScene != nullptr && pScene->pSkySource != nullptr) {
-        intensity -= nn::util::Clamp(nn::util::Max(pScene->pSkySource->unk980, 0.5f) * (1.0f / 3.0f), 0.0f, 1.0f);
+        intensity -= nn::util::Clamp(nn::util::Max(pScene->pSkySource->adhocFogAttenuationSky, 0.5f) * (1.0f / 3.0f),
+                                     0.0f, 1.0f);
     }
-    intensity *= (1.0f - values.Get(0x60, 0)) * (1.0f - values.Get(0x61, 0));
+    intensity *= (1.0f - values.Get(Palette::CloudyRatio, 0)) * (1.0f - values.Get(Palette::RainEffect, 0));
 
     const WmGlobalParam& param = WmParamSet::GetGlobalParam();
     const s32 end = sunTime.begin + sunTime.length + 60 * param.Inherited<&WmGlobalParam::skyObjectFadeEndMinutes>();
@@ -487,7 +510,7 @@ void WorldEnv::ApplySkyObject() {
     if (pScene != nullptr) {
         if (const RmSkyGround* pSky = pScene->pSkySource) {
             color = {pSky->sunColor.x * pSky->sunColorScale, pSky->sunColor.y * pSky->sunColorScale, pSky->sunColor.z * pSky->sunColorScale};
-            colorScale = pSky->unk6fc;
+            colorScale = pSky->sunColorW;
         }
         if (pScene->lights.pMain != nullptr) color = pScene->lights.pMain->color;
     }
@@ -497,18 +520,18 @@ void WorldEnv::ApplySkyObject() {
 }
 
 void WorldEnv::ApplyShadowFade(const RmRoot& root) {
-    const f32 value = shadowFade > 0.0f ? (1.0f - shadowFade) * unkB70 : unkB70;
-    if (!UpdateApplied(applied5c4, value)) return;
+    const f32 value = shadowFade > 0.0f ? (1.0f - shadowFade) * cloudShadowRate : cloudShadowRate;
+    if (!UpdateApplied(appliedCloudShadowRate, value)) return;
     if (const RmModelScene* pMainScene = *root.ppMainScene) {
-        pMainScene->pObj19c0->unk5c4 = value;
+        pMainScene->pObj19c0->densityScale = value;
         pMainScene->pObj19c0->unk5c8 = value;
     }
 }
 
 void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override) {
-    f32 off = values.Get(0x49, 0);
+    f32 off = values.Get(Palette::DepthShadowStrength, 0);
     f32 scale = depthShadowScale;
-    f32 value = unkB78;
+    f32 value = softShadowRate;
     if (shadowFade > 0.0f) {
         const WmGlobalParam* pParam = &WmParamSet::GetGlobalParam();
         const f32 limit = pParam->Inherited<&WmGlobalParam::lightningShadowCurve>()
@@ -538,70 +561,79 @@ void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override
     if ((isNewOff || isNewScale) && (scene.flags1178 & RmScene::Flag1178_OwnDepthShadow) == 0) {
         SetDepthShadowWords(scene, off, scale);
     }
-    UpdateApplied(appliedUnkB78, value);
+    UpdateApplied(appliedSoftShadowRate, value);
 }
 
 void WorldEnv::ApplyLocalShadowOverrides(LocalShadowManager& shadow) const {
-    shadow.unkAb8 = GetEnvInt(values448, 0x40);
-    shadow.unkAbc = values448.Get(0x41, 0);
-    shadow.unkAc0 = values448.Get(0x42, 0);
+    shadow.unkAb8 = GetEnvInt(overrideValues, Settings::LocalDepthShadowQuality);
+    shadow.unkAbc = overrideValues.Get(Settings::LocalDepthShadowBlurWidth, 0);
+    shadow.unkAc0 = overrideValues.Get(Settings::LocalDepthShadowDensity, 0);
 
-    shadow.dirOverrideEnabled = values448.HasFlag(0x43);
+    shadow.dirOverrideEnabled = overrideValues.HasFlag(Settings::IsLocalDepthShadowDir);
     shadow.overrideDirection = {-0.0f, -1.0f, -0.0f};
-    if (shadow.dirOverrideEnabled) shadow.overrideDirection = CalcDirection(values448.GetVector(0x44));
+    if (shadow.dirOverrideEnabled)
+        shadow.overrideDirection = CalcDirection(overrideValues.GetVector(Settings::LocalDepthShadowDir));
 
-    shadow.windOn = values448.HasFlag(0x47);
+    shadow.windOn = overrideValues.HasFlag(Settings::IsOverLDShadowPolygonOffset);
     shadow.windBias = {0.0f, 0.0f};
-    if (shadow.windOn) shadow.windBias = {values448.Get(0x48, 0), values448.Get(0x49, 0)};
+    if (shadow.windOn)
+        shadow.windBias = {overrideValues.Get(Settings::LDShadowPolyOffsetScale, 0),
+                           overrideValues.Get(Settings::LDShadowPolyOffsetOffset, 0)};
 
-    shadow.windIntensityPath = values448.HasFlag(0x45);
+    shadow.windIntensityPath = overrideValues.HasFlag(Settings::IsOverwriteLocalDepthShadowAO);
     shadow.downwardLight = 0;
-    shadow.directionBlendUp = shadow.windIntensityPath ? values448.Get(0x46, 0) : 0.0f;
+    shadow.directionBlendUp =
+        shadow.windIntensityPath ? overrideValues.Get(Settings::LocalDepthShadowAoModeRate, 0) : 0.0f;
 
-    shadow.fadeRangeOverride = values448.HasFlag(0x4a);
-    shadow.overrideFadeStart = shadow.fadeRangeOverride ? values448.Get(0x4b, 0) : 50.0f;
-    shadow.overrideFadeEnd = shadow.fadeRangeOverride ? values448.Get(0x4c, 0) : 80.0f;
+    shadow.fadeRangeOverride = overrideValues.HasFlag(Settings::IsOverLDShadowFadeDist);
+    shadow.overrideFadeStart =
+        shadow.fadeRangeOverride ? overrideValues.Get(Settings::LDShadowFadeStartDist, 0) : 50.0f;
+    shadow.overrideFadeEnd = shadow.fadeRangeOverride ? overrideValues.Get(Settings::LDShadowFadeEndDist, 0) : 80.0f;
 }
 
 void WorldEnv::ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow) {
     constexpr u32 Flag_Palette = 1u << 5;
-    shadow.flags = values.GetFlag(0x4a, 0) ? shadow.flags | Flag_Palette : shadow.flags & ~Flag_Palette;
-    shadow.unkB7c = values.Get(0x4b, 0);
-    shadow.intensityBlend = values.Get(0x7f, 0);
-    shadow.unkC38 = values.Get(0x80, 0);
+    shadow.flags = values.GetFlag(Palette::LocalDepthShadowOverwrite, 0) ? shadow.flags | Flag_Palette
+                                                                         : shadow.flags & ~Flag_Palette;
+    shadow.unkB7c = values.Get(Palette::LocalDepthShadowBlurWidth, 0);
+    shadow.intensityBlend = values.Get(Palette::LocalDepthShadowDgnAoRatio, 0);
+    shadow.unkC38 = values.Get(Palette::LocalDepthShadowPlayerAoScale, 0);
 
-    const bool isOverridden = values448.HasFlag(0x3f);
+    const bool isOverridden = overrideValues.HasFlag(Settings::IsLocalDepthShadow);
     if (isOverridden) ApplyLocalShadowOverrides(shadow);
     shadow.windMode = isOverridden;
-    scene.unkEf0 = isOverridden ? values448.Get(0x4d, 0) : 0.0f;
+    scene.localShadowAoRatioToSubChara = isOverridden
+        ? overrideValues.Get(Settings::LDShadowAOAffectRatioToSubChara, 0) : 0.0f;
 }
 
-void WorldEnv::ApplyA18(RmScene& scene) {
-    EnvA18* pObject = scene.pA18;
-    const bool isOverridden = pObject != nullptr && values448.HasFlag(0x4f);
-    const bool isReplaced = isOverridden || (pObject != nullptr && values.GetFlag(0x58, 0));
+void WorldEnv::ApplyLeavesProjector(RmScene& scene) {
+    EnvProjector* pObject = scene.pLeavesProjector;
+    const bool isOverridden = pObject != nullptr && overrideValues.HasFlag(Settings::IsDemoLeavesShadowOverWrite);
+    const bool isReplaced = isOverridden || (pObject != nullptr && values.GetFlag(Palette::LeavesShadowOverwrite, 0));
     if (!isReplaced) {
-        if (flags & Flag_A18Replaced) {
-            pObject->unk138 = savedA18Unk138;
-            pObject->unk160 = savedA18Unk160;
+        if (flags & Flag_LeavesProjectorReplaced) {
+            pObject->viewPos = savedLeavesViewPos;
+            pObject->viewAt = savedLeavesViewAt;
         }
-        flags &= ~Flag_A18Replaced;
+        flags &= ~Flag_LeavesProjectorReplaced;
         return;
     }
-    if ((flags & Flag_A18Replaced) == 0) {
-        savedA18Unk138 = pObject->unk138;
-        savedA18Unk160 = pObject->unk160;
+    if ((flags & Flag_LeavesProjectorReplaced) == 0) {
+        savedLeavesViewPos = pObject->viewPos;
+        savedLeavesViewAt = pObject->viewAt;
     }
-    flags |= Flag_A18Replaced;
-    pObject->unk138 = isOverridden ? values448.GetVector(0x50) : values.GetVector(0x59, 0);
-    pObject->unk160 = isOverridden ? values448.GetVector(0x51) : values.GetVector(0x5a, 0);
+    flags |= Flag_LeavesProjectorReplaced;
+    pObject->viewPos = isOverridden ? overrideValues.GetVector(Settings::DemoLeavesShadowViewPos)
+                                    : values.GetVector(Palette::LeavesShadowViewPos, 0);
+    pObject->viewAt = isOverridden ? overrideValues.GetVector(Settings::DemoLeavesShadowViewAt)
+                                    : values.GetVector(Palette::LeavesShadowViewAt, 0);
 }
 
 void WorldEnv::ApplyShadows(const WorldEnvOverride& override) {
     if (const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene) {
         if (auto* pObject = reinterpret_cast<World19c0*>(pMainScene->pObj19c0)) {
-            pObject->unk3a0 = {0.0f, 0.0f};
-            pObject->unk420 = clouds.translation;
+            pObject->animTransVel = {0.0f, 0.0f};
+            pObject->biasTrans = clouds.translation;
         }
     }
     RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
@@ -611,9 +643,9 @@ void WorldEnv::ApplyShadows(const WorldEnvOverride& override) {
     if (pScene->pLocalShadow != nullptr) {
         ApplyLocalShadow(*pScene, *pScene->pLocalShadow);
     }
-    const f32 value = HasOverrides() ? values448.Get(0x4e, 0) : 0.0f;
-    if ((pScene->envFlags & EnvFlag::KeepsUnkEd0) == 0) pScene->unkEd0 = value;
-    ApplyA18(*pScene);
+    const f32 value = HasOverrides() ? overrideValues.Get(Settings::NoseShadowDeformRatio, 0) : 0.0f;
+    if ((pScene->envFlags & EnvFlag::KeepsNoseShadowDeformRatio) == 0) pScene->noseShadowDeformRatio = value;
+    ApplyLeavesProjector(*pScene);
 
     pScene->staticDepthShadowGaussianNum =
         pParamResource->pParam->Inherited<&WorldParam::staticDepthShadowGaussianNum>();
@@ -629,7 +661,7 @@ void WorldEnv::ApplyViews(const WorldEnvOverride& override) {
     if (const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene) {
         const s32 viewCount = pMainScene->GetViewCount();
         for (s32 i = 0; i < viewCount; i++) {
-            pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0].unk590 = unkB7c;
+            pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0].dayParts = dayParts;
         }
     }
     const f32 value = nn::util::math::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
@@ -657,7 +689,8 @@ void WorldEnv::ApplyStars() {
     if (pScene == nullptr || pScene->pStars == nullptr) return;
     EnvStars& stars = *pScene->pStars;
 
-    const f32 clear = nn::util::Clamp(1.0f - values.Get(0x60, 0), 0.0f, 1.0f);   // (the clouds hide them)
+    // (the clouds hide them)
+    const f32 clear = nn::util::Clamp(1.0f - values.Get(Palette::CloudyRatio, 0), 0.0f, 1.0f);
     const f32 brightness = clear * CalcStarBrightness();
     stars.isOn = brightness > 0.0f;
     if (!stars.isOn) return;
@@ -669,17 +702,17 @@ void WorldEnv::ApplyStars() {
 void WorldEnv::SetDofOverrides(DofSettings& dof) const {
     constexpr u32 Slot = 3;
     DofVignetting settings;
-    settings.color = values448.GetColor(0x5b);
-    settings.shapeParam58 = GetEnvVector2(values448, 0x58);
-    settings.shapeParam78 = GetEnvVector2(values448, 0x59);
-    settings.shapeParam38.x = values448.Get(0x56, 0);
-    settings.shapeParam38.y = values448.Get(0x57, 0);
-    settings.blur = values448.Get(0x5a, 0);
-    settings.shapeType = GetEnvInt(values448, 0x55);
-    settings.blend = GetEnvInt(values448, 0x5c);
+    settings.color = overrideValues.GetColor(Settings::VignettingColor);
+    settings.shapeParam58 = GetEnvVector2(overrideValues, Settings::VignettingShapeScale);
+    settings.shapeParam78 = GetEnvVector2(overrideValues, Settings::VignettingShapeOffset);
+    settings.shapeParam38.x = overrideValues.Get(Settings::VignettingRange, 0);
+    settings.shapeParam38.y = overrideValues.Get(Settings::VignettingGradationRange, 0);
+    settings.blur = overrideValues.Get(Settings::VignettingBlur, 0);
+    settings.shapeType = GetEnvInt(overrideValues, Settings::VignettingShapeType);
+    settings.blend = GetEnvInt(overrideValues, Settings::VignettingBlendType);
     settings.isOn = 1;
-    settings.useColor = values448.HasFlag(0x54);
-    settings.useBlur = values448.HasFlag(0x53);
+    settings.useColor = overrideValues.HasFlag(Settings::IsEnableVignettingColor);
+    settings.useBlur = overrideValues.HasFlag(Settings::IsEnableVignettingBlur);
     dof.SetSettings(settings, Slot, -1);
 }
 
@@ -705,7 +738,7 @@ void WorldEnv::ApplyDofSettings() {
         wind.y = dofFocus.distance;
     }
 
-    if (HasOverrides() && values448.HasFlag(0x52)) {
+    if (HasOverrides() && overrideValues.HasFlag(Settings::IsEnableOverwriteVignetting)) {
         SetDofOverrides(dof);
     } else if (hasDofVignetting == 1 && dofVignetting.isOn == 1) {
         const u32 slot = nn::util::Max(dofSlot, 2u);
@@ -738,8 +771,8 @@ void WorldEnv::ApplyViewWords(RmScene& scene, const RmModelScene& mainScene) con
 }
 
 void WorldEnv::ApplyRain(RmScene& scene) {
-    const f32 rainExposure = values.Get(0x5e, 0);
-    const f32 doubled = values.Get(0x65, 0) * 2.0f;
+    const f32 rainExposure = values.Get(Palette::RainExposureRate, 0);
+    const f32 doubled = values.Get(Palette::RainRatio, 0) * 2.0f;
     const f32 weight = doubled > 1.0f ? 1.0f : doubled;
     const bool isNewExposure = UpdateApplied(appliedRainExposure, rainExposure);
     const bool isNewUnused = UpdateApplied(appliedRainUnused, 0.0f);
@@ -748,7 +781,7 @@ void WorldEnv::ApplyRain(RmScene& scene) {
         scene.rainExposureRate = rainExposure;
         scene.blendWeight = weight;
     }
-    scene.humidityWetRatio = values.Get(0x7e, 0);
+    scene.humidityWetRatio = values.Get(Palette::HumidityWetRatio, 0);
 }
 
 void WorldEnv::ApplyModelPart(WorldManager& manager) const {
@@ -763,7 +796,7 @@ void WorldEnv::ApplyModelPart(WorldManager& manager) const {
 }
 
 void WorldEnv::ApplyCloudRatio(RmScene& scene) {
-    const f32 ratio = values.Get(0x60, 0);
+    const f32 ratio = values.Get(Palette::CloudyRatio, 0);
     if (!UpdateApplied(appliedCloudRatio, ratio)) return;
     RmParamSet& params = *scene.pParams978;
     scene.paramMutex.Lock();
@@ -773,17 +806,17 @@ void WorldEnv::ApplyCloudRatio(RmScene& scene) {
 }
 
 void WorldEnv::ApplyOverrideWords(RmScene& scene) const {
-    scene.hasOverride63 = values448.HasFlag(0x63);
-    if (scene.hasOverride63) {
-        scene.override64 = GetEnvVector2(values448, 0x64);
-        scene.override65 = GetEnvVector2(values448, 0x65);
-        scene.overrideColor66 = values448.GetColor(0x66);
+    scene.enableParaFilter = overrideValues.HasFlag(Settings::IsEnableParaFilter);
+    if (scene.enableParaFilter) {
+        scene.paraFilterFadeStartPos = GetEnvVector2(overrideValues, Settings::ParaFilterFadeStartPos);
+        scene.paraFilterFadeEndPos = GetEnvVector2(overrideValues, Settings::ParaFilterFadeEndPos);
+        scene.paraFilterColor = overrideValues.GetColor(Settings::ParaFilterColor);
     } else {
-        scene.override64 = {0.0f, 0.0f};
-        scene.override65 = {1.0f, 1.0f};
-        scene.overrideColor66 = {1.0f, 1.0f, 1.0f, 1.0f};
+        scene.paraFilterFadeStartPos = {0.0f, 0.0f};
+        scene.paraFilterFadeEndPos = {1.0f, 1.0f};
+        scene.paraFilterColor = {1.0f, 1.0f, 1.0f, 1.0f};
     }
-    scene.hasOverride67 = values448.HasFlag(0x67);
+    scene.enableSsaoMacroMode = overrideValues.HasFlag(Settings::IsEnableSsaoMacroMode);
 }
 
 void WorldEnv::ApplyWeather() {
@@ -797,18 +830,18 @@ void WorldEnv::ApplyWeather() {
 
     const f32 sum = shadowFade + mainLight.darkness;
     const f32 value = sum > 1.0f ? 1.0f : sum;
-    if (UpdateApplied(appliedDa4, value)) pScene->unkDa4 = value;
+    if (UpdateApplied(appliedLightDarkness, value)) pScene->lightDarkness = value;
     ApplyRain(*pScene);
     ApplyModelPart(*s_pWorldManager);
     ApplyCloudRatio(*pScene);
     if (EnvWhiteBalance* pWhiteBalance = pScene->pWhiteBalance) {
-        pWhiteBalance->temperature = values.Get(0x2e, 0);
-        pWhiteBalance->tint = values.Get(0x2f, 0);
+        pWhiteBalance->temperature = values.Get(Palette::WhiteBalanceTemperature, 0);
+        pWhiteBalance->tint = values.Get(Palette::WhiteBalanceTint, 0);
     }
-    pScene->causticsIntensity = values.Get(0x37, 0);
-    pScene->causticsReflectionIntensity = values.Get(0x38, 0);
-    pScene->unkDc4 = values.Get(0x39, 0);
-    pScene->ssrIntensityScale = values.Get(0x3a, 0);
+    pScene->causticsIntensity = values.Get(Palette::CausticsIntensity, 0);
+    pScene->causticsReflectionIntensity = values.Get(Palette::CausticsReflectionIntensity, 0);
+    pScene->causticsShadowAffectedRatio = values.Get(Palette::CausticsShadowAffectedRatio, 0);
+    pScene->ssrIntensityScale = values.Get(Palette::SsrIntensityScale, 0);
     pScene->timeHours = static_cast<f32>(state.timeOfDay) * (1.0f / 3600.0f);
     ApplyOverrideWords(*pScene);
 }

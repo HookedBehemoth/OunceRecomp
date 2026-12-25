@@ -174,7 +174,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         if (scene.pSsao != nullptr) scene.pSsao->UpdateView(camera.frustum, viewIndex);
         break;
     case ViewJob::LocalShadowCasters:
-        scene.pLocalShadow->UpdateCasterView(view, viewIndex == 0, scene.lights.pUnk38->direction);
+        scene.pLocalShadow->UpdateCasterView(view, viewIndex == 0, scene.lights.pStaticShadow->direction);
         break;
     case ViewJob::ItemValues:
         if (scene.pC20 != nullptr) scene.pC20->WriteValues(&GetItem(scene, viewIndex).c20Values);

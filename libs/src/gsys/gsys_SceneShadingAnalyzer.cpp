@@ -72,7 +72,7 @@ void SceneShadingAnalyzer::UpdateA(bool restarts) {
     }
     if (restarts && !isFixed) return;
 
-    averageA.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::frameCountA>());
+    averageA.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::shadowRatioSmoothingFrameNum>());
     fixedFlags &= static_cast<u8>(~Fixed_A);
 }
 
@@ -88,7 +88,8 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
         }
     }
     if (isFixed || !skips) {
-        averageB.Add(1.0f - value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::frameCountB>());
+        averageB.Add(1.0f - value,
+                     pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::probeRatioSmoothingFrameNum>());
         fixedFlags &= static_cast<u8>(~Fixed_B);
     }
     sums.sum = 0.0f;
@@ -100,7 +101,7 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
 
 void SceneShadingAnalyzer::UpdateTint(const RmScene& scene) {
     auto& block = BeginRead<SceneTintBlock>(tint);
-    const f32 scale = scene.exposureDb0;
+    const f32 scale = scene.baseExposureScale;
     const Float4 color{tintColor.x * scale, tintColor.y * scale, tintColor.z * scale, tintColor.w * scale};
     block = {};
     for (Float4& blockTint : block.tints) blockTint = color;
@@ -114,21 +115,22 @@ void SceneShadingAnalyzer::UpdateC() {
     fixedFlags &= static_cast<u8>(~Fixed_C);
     sums.sum = 0.0f;
     sumsC.FlushCurrentCopy();
-    averageC.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::frameCountC>());
+    averageC.Add(value,
+                 pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::innerMaskRatioSmoothingFrameNum>());
 }
 
 void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {
     const RmSkyGround& sky = *scene.pSkySource;
     SceneLightBlock block;
     block.direction = NormalizeNegative(sky.sunDirection);
-    block.unk0c = sky.zenithAngleScale;
+    block.zenithAngleScale = sky.zenithAngleScale;
     block.unk10 = unk37c;
-    block.scale = scene.exposureDac * sky.unk9c0.w;
-    const bool isLit = block.scale > 0.0f;
-    block.unk20 = isLit ? AtLeast(sky.unk960, 0.0f) : 0.0f;
-    block.unk24 = isLit ? AtLeast(sky.unk980, 0.5f) : 1.0f;
-    block.unk28 = isLit ? AtLeast(sky.unk9a0, 0.0f) : 1.0f;
-    block.color = {sky.unk9c0.x, sky.unk9c0.y, sky.unk9c0.z, 1.0f};
+    block.adhocFogDensity = scene.exposureScale * sky.adhocFogColor.w;
+    const bool isLit = block.adhocFogDensity > 0.0f;
+    block.adhocFogAttenuationGround = isLit ? AtLeast(sky.adhocFogAttenuationGround, 0.0f) : 0.0f;
+    block.adhocFogAttenuationSky = isLit ? AtLeast(sky.adhocFogAttenuationSky, 0.5f) : 1.0f;
+    block.adhocFogAttenuationSkyMinScale = isLit ? AtLeast(sky.adhocFogAttenuationSkyMinScale, 0.0f) : 1.0f;
+    block.adhocFogColor = {sky.adhocFogColor.x, sky.adhocFogColor.y, sky.adhocFogColor.z, 1.0f};
 
     light.FlipCopy();
     *reinterpret_cast<SceneLightBlock*>(light.GetMemberAddress(0)) = block;

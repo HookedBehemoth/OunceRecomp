@@ -55,14 +55,14 @@ f32 Lerp(f32 a, f32 b, f32 t) {
 
 void UpdateProceduralLights(const RmScene* pScene, const EnvLights& lights, RmItem& item, u32 viewIndex,
                             const EnvPlayer* pGraphics) {
-    item.lights[1] = GetItemLight(lights.pUnk10, viewIndex);
-    item.lights[0] = GetItemLight(lights.pUnk18, viewIndex);
-    item.lights[2] = GetItemLight(lights.pUnk20, viewIndex);
-    item.lights[3] = GetItemLight(lights.pUnk28, viewIndex);
-    item.unkC0 = GetItemLight(lights.pUnk30, viewIndex);
-    if (lights.pBlended == nullptr) return;
+    item.lights[1] = GetItemLight(lights.pCharaSub, viewIndex);
+    item.lights[0] = GetItemLight(lights.pCharaFieldObj, viewIndex);
+    item.lights[2] = GetItemLight(lights.pCharaItem, viewIndex);
+    item.lights[3] = GetItemLight(lights.pCharaItemSub, viewIndex);
+    item.cloudProjectorLight = GetItemLight(lights.pCloudProjector, viewIndex);
+    if (lights.pAddSpec == nullptr) return;
 
-    EnvItemLight blended = GetItemLight(lights.pBlended, viewIndex);
+    EnvItemLight blended = GetItemLight(lights.pAddSpec, viewIndex);
     if (pScene->overrideLightDirection == 1) {
         const nn::util::Float3& direction = pScene->lightDirectionOverride;
         blended.direction = Normalize({direction.x, direction.y, direction.z, 0.0f});
@@ -112,9 +112,9 @@ void UpdateToneCurve(EnvCa8View& object, u32 viewIndex) {
 
     const f32 halfRange = object.stepLog2 * static_cast<f32>(object.stepCount) * 0.5f;
     EnvToneCurveBlock block;
-    block.unk00 = object.unk208;
+    block.highlightsContrast = object.highlightsContrast;
     block.unk04 = object.unk228;
-    block.unk08 = object.unk248;
+    block.highlightsThreshold = object.highlightsThreshold;
     block.unk0c = object.unk268;
     block.unk10 = object.unk2a8;
     block.minLog2 = kMiddleGreyLog2 - halfRange;

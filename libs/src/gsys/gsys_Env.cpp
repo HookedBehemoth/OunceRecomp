@@ -230,13 +230,13 @@ void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass quality
     pQuality->unk54 = 1.0f;
     pQuality->unk70 = 1.0f;
     pQuality->unk74 = 0.0f;
-    pQuality->unk6c = pQuality->unkC0 + 0.5f;
-    pQuality->unkDc = 0.15f;
+    pQuality->unk6c = pQuality->farMargin + 0.5f;
+    pQuality->midSplit = 0.15f;
     pQuality->unk64 = 50.0f;
     pQuality->unk68 = 0.16f;
     pQuality->depthShadowFadeOutEnd = 160.0f;
     pQuality->depthShadowFadeOutStart = 160.0f;
-    pQuality->unkB8 = 100.0f;
+    pQuality->farStartHalf = 100.0f;
 }
 
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles) {
@@ -258,12 +258,13 @@ void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3
     out.m[2][3] = 0.0f;
 }
 
-void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0) {
+void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureScale, f32 baseExposureScale) {
     RmModelScene* pMain = GetMainScene();
     if (pMain) {
         pScene->ev = ev;
-        pScene->exposureDac = exposureDac;
-        pScene->exposureDb0 = (pScene->renderFlags & RmScene::RenderFlag_UseExposureScale) ? exposureDac : exposureDb0;
+        pScene->exposureScale = exposureScale;
+        pScene->baseExposureScale =
+            (pScene->renderFlags & RmScene::RenderFlag_UseExposureScale) ? exposureScale : baseExposureScale;
         SceneShadingAnalyzer& analyzer = *pScene->pShadingAnalyzer;
         analyzer.ev = ev;
         if (!(analyzer.fixedFlags & SceneShadingAnalyzer::Fixed_Ev)) analyzer.fixedEv = ev;
@@ -272,9 +273,9 @@ void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0) {
     const s32 viewCount = pMain->GetViewCount();
     for (s32 i = 0; i < viewCount; ++i) {
         RmItem& item = pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0];
-        item.exposure[0] = pScene->exposureDb0;
-        item.exposure[1] = pScene->exposureDac;
-        item.exposure[2] = pScene->exposureDb0 / pScene->exposureDac;
+        item.exposure[0] = pScene->baseExposureScale;
+        item.exposure[1] = pScene->exposureScale;
+        item.exposure[2] = pScene->baseExposureScale / pScene->exposureScale;
         item.exposure[3] = pScene->ev;
     }
 }
@@ -290,7 +291,8 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
         pScene->pScreenSpaceShadow->flags =
             (pScene->pScreenSpaceShadow->flags & ~ScreenSpaceShadowFlag::Enabled) |
             static_cast<ScreenSpaceShadowFlag>(setting.Inherited<&SceneShadowSetting::isEnableScreenSpaceShadow>());
-        pScene->pQuality->unk8a = setting.Inherited<&SceneShadowSetting::isIncludeFarActorToShadow>();
+        pScene->pQuality->isIncludeFarActorToShadow =
+            setting.Inherited<&SceneShadowSetting::isIncludeFarActorToShadow>();
         pScene->cloudShadowFadeInStart = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInStart>();
         pScene->cloudShadowFadeInRange = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInRange>();
         if (setting.Inherited<&SceneShadowSetting::isEnableStaticDepthShadow>() == 1) {
@@ -384,11 +386,11 @@ void ApplySceneRenderingMode(RmScene* pScene) {
         if (RmL2ed8* pObj = pMain->pObj2ed8) pObj->flags |= 2u;
         if (mode == RenderingMode::Unnamed3) pGate->value = 0;
     }
-    const f32 unkDb4 = mode == RenderingMode::MainField ? 1.0f : 0.0f;
-    pScene->unkDb4 = unkDb4;
+    const f32 isMainField = mode == RenderingMode::MainField ? 1.0f : 0.0f;
+    pScene->unkDb4 = isMainField;
     if (RmModelScene* pScene2 = GetMainScene()) {
-        pScene2->pObj19c0->unk5c4 = unkDb4;
-        pScene2->pObj19c0->unk5c8 = unkDb4;
+        pScene2->pObj19c0->densityScale = isMainField;
+        pScene2->pObj19c0->unk5c8 = isMainField;
     }
 
     if (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) {
@@ -408,7 +410,7 @@ void ApplySceneRenderingMode(RmScene* pScene) {
         pScene->pShadingAnalyzer->mode = SceneShadingAnalyzer::Mode::Read;
         pMain->pShadowParams->cascadesOn = 1;
     }
-    pScene->unkDc8 = mode == RenderingMode::Dungeon ? 0.0f : 1.0f;
+    pScene->causticsShadowAffectedRatioMax = mode == RenderingMode::Dungeon ? 0.0f : 1.0f;
     pScene->pWaterVolumes->flags |= WaterVolumeObject::Flag_Enabled;
     pScene->isDungeon = mode == RenderingMode::Dungeon ? 1 : 0;
 
@@ -757,8 +759,8 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
         pSky->sunDirection.z = direction.z * inverse;
     }
 
-    pSky->unk6fc = 1.0f;
-    pSky->sunColorScale = pSource->unk6fc;
+    pSky->sunColorW = 1.0f;
+    pSky->sunColorScale = pSource->sunColorW;
     pSky->sunColor.x = pSource->sunColorScale * pSource->sunColor.x;
     pSky->sunColor.y = pSource->sunColorScale * pSource->sunColor.y;
     pSky->sunColor.z = pSource->sunColorScale * pSource->sunColor.z;
@@ -766,21 +768,21 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
     pSky->worldAltitude = pSource->worldAltitude;
     pSky->viewDirYOffset = pSource->viewDirYOffset;
     pSky->zenithAngleScale = pSource->zenithAngleScale;
-    pSky->colorKeys[6].unk10 = pSource->colorKeys[6].unk10;
-    pSky->fogStart = pSource->fogStart;
-    pSky->fogEnd = pSource->fogEnd;
-    pSky->unk8c0 = ClampNegativeToZero(pSource->unk8c0);
-    pSky->unk8e0 = ClampNegativeToZero(pSource->unk8e0);
-    pSky->unk900 = ClampNegativeToZero(pSource->unk900);
-    pSky->unk9c0.x = pSource->unk9c0.x;
-    pSky->unk9c0.y = pSource->unk9c0.y;
-    pSky->unk9c0.z = pSource->unk9c0.z;
-    pSky->unk920 = pSource->unk920;
-    pSky->unk940 = pSource->unk940;
-    pSky->unk960 = ClampNegativeToZero(pSource->unk960);
-    pSky->unk9c0.w = pScene->exposureDb0 * pScene->unkDbc * pSource->unk9c0.w;
-    pSky->unk980 = pSource->unk980 < 0.5f ? 0.5f : pSource->unk980;
-    pSky->unk9a0 = ClampNegativeToZero(pSource->unk9a0);
+    pSky->colorKeys[6].sunMoonSwitch = pSource->colorKeys[6].sunMoonSwitch;
+    pSky->scatterFogNear = pSource->scatterFogNear;
+    pSky->scatterFogFar = pSource->scatterFogFar;
+    pSky->scatterFogDensity = ClampNegativeToZero(pSource->scatterFogDensity);
+    pSky->scatterFogAttenuation = ClampNegativeToZero(pSource->scatterFogAttenuation);
+    pSky->scatterFogHorizontal = ClampNegativeToZero(pSource->scatterFogHorizontal);
+    pSky->adhocFogColor.x = pSource->adhocFogColor.x;
+    pSky->adhocFogColor.y = pSource->adhocFogColor.y;
+    pSky->adhocFogColor.z = pSource->adhocFogColor.z;
+    pSky->adhocFogNear = pSource->adhocFogNear;
+    pSky->adhocFogFar = pSource->adhocFogFar;
+    pSky->adhocFogAttenuationGround = ClampNegativeToZero(pSource->adhocFogAttenuationGround);
+    pSky->adhocFogColor.w = pScene->baseExposureScale * pScene->cubeMapFogDensityScale * pSource->adhocFogColor.w;
+    pSky->adhocFogAttenuationSky = pSource->adhocFogAttenuationSky < 0.5f ? 0.5f : pSource->adhocFogAttenuationSky;
+    pSky->adhocFogAttenuationSkyMinScale = ClampNegativeToZero(pSource->adhocFogAttenuationSkyMinScale);
     pSky->amplifierRayleigh = ClampNegativeToZero(pSource->amplifierRayleigh);
     pSky->amplifierMie = ClampNegativeToZero(pSource->amplifierMie);
     const f32 symmetricalPropertyMie = pSource->symmetricalPropertyMie > 1.0f ? 1.0f : pSource->symmetricalPropertyMie;
@@ -800,44 +802,47 @@ void SetSkyFog(RmScene* pScene, EnvView* pView, RmItem* pItem, u32 viewIndex, u3
     if ((skyFlags & FogFlags) == FogFlags && pSource->pFogSettings->enabledA == 1 &&
         pSource->pFogSettings->enabledB == 1) {
         constexpr f32 Epsilon = 1.1920929e-6f;
-        const f32 scale = 1.0f / (pSource->fogEnd - pSource->fogStart);
-        pItem->skyFogScale = scale;
-        pItem->skyFogOffset = scale * pSource->fogStart;
-        pItem->unk608 = pScene->pSkySource->colorKeys[6].unk10;
-        pItem->unk614 = ClampNegativeToZero(pSource->unk900);
-        pItem->unk618 = ClampNegativeToZero(pSource->unk8c0);
-        pItem->unk61c = pSource->pFogSettings->horizonCosine;
-        pItem->unk60c = pScene->unkDe8;
-        pItem->unk610 = nn::util::math::fmax(ClampNegativeToZero(pSource->unk8e0), Epsilon);
-        const f32 scale2 = 1.0f / (pSource->unk940 - pSource->unk920);
-        pItem->unk620 = scale2;
-        pItem->unk624 = scale2 * pSource->unk920;
+        const f32 scale = 1.0f / (pSource->scatterFogFar - pSource->scatterFogNear);
+        pItem->scatterFogScale = scale;
+        pItem->scatterFogOffset = scale * pSource->scatterFogNear;
+        pItem->sunMoonSwitch = pScene->pSkySource->colorKeys[6].sunMoonSwitch;
+        pItem->scatterFogHorizontal = ClampNegativeToZero(pSource->scatterFogHorizontal);
+        pItem->scatterFogDensity = ClampNegativeToZero(pSource->scatterFogDensity);
+        pItem->horizonCosine = pSource->pFogSettings->horizonCosine;
+        pItem->scatterFogOppositionScale = pScene->scatterFogOppositionScale;
+        pItem->scatterFogAttenuation =
+            nn::util::math::fmax(ClampNegativeToZero(pSource->scatterFogAttenuation), Epsilon);
+        const f32 scale2 = 1.0f / (pSource->adhocFogFar - pSource->adhocFogNear);
+        pItem->adhocFogScale = scale2;
+        pItem->adhocFogOffset = scale2 * pSource->adhocFogNear;
         pItem->unk62c = 1.0f;
-        pItem->unk628 = (pScene->envFlags & EnvFlag::SkyFog628Off) == 0 ? 1.0f : 0.0f;
-        pItem->unk638 = nn::util::math::fmax(pSource->unk980 < 0.5f ? 0.5f : pSource->unk980, Epsilon);
-        pItem->unk630 = nn::util::math::fmax(ClampNegativeToZero(pSource->unk960), Epsilon);
-        const f32 unk9a0 = ClampNegativeToZero(pSource->unk9a0);
-        pItem->unk63c = 1.0f - (unk9a0 > kSkyFogMax ? kSkyFogMax : unk9a0);
-        pItem->unk640 = pSource->unk9c0;
+        pItem->skyFogOn = (pScene->envFlags & EnvFlag::SkyFogOff) == 0 ? 1.0f : 0.0f;
+        pItem->adhocFogAttenuationSky = nn::util::math::fmax(pSource->adhocFogAttenuationSky < 0.5f ? 0.5f
+                                                             : pSource->adhocFogAttenuationSky, Epsilon);
+        pItem->adhocFogAttenuationGround =
+            nn::util::math::fmax(ClampNegativeToZero(pSource->adhocFogAttenuationGround), Epsilon);
+        const f32 minScale = ClampNegativeToZero(pSource->adhocFogAttenuationSkyMinScale);
+        pItem->adhocFogSkyFade = 1.0f - (minScale > kSkyFogMax ? kSkyFogMax : minScale);
+        pItem->adhocFogColor = pSource->adhocFogColor;
     } else {
-        pItem->unk608 = 0.0f;
-        pItem->unk60c = 0.0f;
-        pItem->unk618 = 0.0f;
-        pItem->unk61c = 0.0f;
-        pItem->unk628 = 0.0f;
+        pItem->sunMoonSwitch = 0.0f;
+        pItem->scatterFogOppositionScale = 0.0f;
+        pItem->scatterFogDensity = 0.0f;
+        pItem->horizonCosine = 0.0f;
+        pItem->skyFogOn = 0.0f;
         pItem->unk62c = 0.0f;
         pItem->unk5f0 = {0.0f, 0.0f, 0.0f, 0.0f};
-        pItem->skyFogScale = 5e-4f;
-        pItem->skyFogOffset = 5e-5f;
-        pItem->unk610 = 1.0f;
-        pItem->unk614 = 1.0f;
-        pItem->unk620 = 1.0f;
-        pItem->unk624 = 0.0f;
-        pItem->unk630 = 1.0f;
+        pItem->scatterFogScale = 5e-4f;
+        pItem->scatterFogOffset = 5e-5f;
+        pItem->scatterFogAttenuation = 1.0f;
+        pItem->scatterFogHorizontal = 1.0f;
+        pItem->adhocFogScale = 1.0f;
+        pItem->adhocFogOffset = 0.0f;
+        pItem->adhocFogAttenuationGround = 1.0f;
         pItem->unk634 = 0.0f;
-        pItem->unk638 = 1.0f;
-        pItem->unk63c = 0.0f;
-        pItem->unk640 = {1.0f, 0.0f, 1.0f, 0.0f};
+        pItem->adhocFogAttenuationSky = 1.0f;
+        pItem->adhocFogSkyFade = 0.0f;
+        pItem->adhocFogColor = {1.0f, 0.0f, 1.0f, 0.0f};
     }
     const EnvCameraRecord& camera = pView->pCameras[0];
     pScene->pSkySource->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex],
@@ -853,15 +858,17 @@ const ModelSceneEnvParam& GetEnvParam(const RmScene* pScene) {
 void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
     pItem->unk3d0 = pScene->unkD94;
-    const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.Inherited<&ModelSceneEnvParam::mainCharaLightDampWidth>();
-    pItem->unk3d4 = unk3d4;
-    pItem->unk3d8 = 1.0f / nn::util::math::pow(unk3d4, 4.0f);
-    pItem->unk3dc = pScene->unkEf0;
-    pItem->unk3e0 = pScene->unkD78;
-    pItem->unk3e4 = pScene->unkD7c;
-    if (pScene->envFlags & EnvFlag::OverrideD78) {
-        pItem->unk3e0 = (pScene->envFlags & EnvFlag::D78On) == 0 ? 0.0f : 1.0f;
-        pItem->unk3e4 = (pScene->envFlags & EnvFlag::D7cOn) == 0 ? 0.0f : 1.0f;
+    const f32 dampWidth = pScene->overridesCharaLightDampWidth == 1
+                              ? pScene->charaLightDampWidth
+                              : param.Inherited<&ModelSceneEnvParam::mainCharaLightDampWidth>();
+    pItem->mainCharaLightDampWidth = dampWidth;
+    pItem->mainCharaLightDampInverse4 = 1.0f / nn::util::math::pow(dampWidth, 4.0f);
+    pItem->localShadowAoRatioToSubChara = pScene->localShadowAoRatioToSubChara;
+    pItem->enableCharaLightSpecular = pScene->enableCharaLightSpecular;
+    pItem->enableCharaLightSubSpecular = pScene->enableCharaLightSubSpecular;
+    if (pScene->envFlags & EnvFlag::OverrideCharaLightSpecular) {
+        pItem->enableCharaLightSpecular = (pScene->envFlags & EnvFlag::CharaLightSpecularOn) == 0 ? 0.0f : 1.0f;
+        pItem->enableCharaLightSubSpecular = (pScene->envFlags & EnvFlag::CharaLightSubSpecularOn) == 0 ? 0.0f : 1.0f;
     }
     pItem->waterSurface = pScene->pWaterSurface->words;
     for (s32 i = 0; i < 8; ++i) pItem->fluidGrid[i] = pScene->pFluid->gridWords[i];
@@ -872,19 +879,19 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     const f32 rainScale = frameScale < 0.5f ? 0.5f : (frameScale > 1.0f ? 1.0f : frameScale);
     pItem->rainExposureRate = pScene->rainExposureRate;
     pItem->humidityWetRatio = pScene->humidityWetRatio;
-    pItem->unk18c = 0.0f;
+    pItem->wetOffset = 0.0f;
     pItem->rainFallIntensity = param.Inherited<&ModelSceneEnvParam::rainFallIntensity>() * rainScale;
 }
 
-/// The stage section: the light slots of the stage's water fogs, its unk346 flag (returned), the height map words at
-/// the player's height, and the c10 object's mode bytes from the scene's stage mode
+/// The stage section: the light slots of the stage's water fogs, its EnableWaterFogOffset (returned), the height map
+/// words at the player's height, and the c10 object's mode bytes from the scene's stage mode
 f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
-    f32 stageFlag = 0.0f;
+    f32 waterFogOffsetOn = 0.0f;
     GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner);
-    if (!pResource) return stageFlag;
+    if (!pResource) return waterFogOffsetOn;
     if (const GameBancParam* pStage = pResource->pParam) {
         SetLightSlots(pItem, pStage->Inherited<&GameBancParam::waterFogs>());
-        stageFlag = pStage->Inherited<&GameBancParam::enableWaterFogOffset>() != 0 ? 1.0f : 0.0f;
+        waterFogOffsetOn = pStage->Inherited<&GameBancParam::enableWaterFogOffset>() != 0 ? 1.0f : 0.0f;
         const void* pHeightMapParam = pStage->Inherited<&GameBancParam::pHeightMapParam>();
         u16 layer = 0;
         if (pScene->pFluid) nn::util::CopyMemory(&layer, pScene->pFluid->heightMapLayer, sizeof(layer));
@@ -913,7 +920,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
         }
     }
     ReleaseStageResource(pResource, s_pReleaseQueue);
-    return stageFlag;
+    return waterFogOffsetOn;
 }
 
 /// The water fog words move toward the env parameter's water fog by the blend weight; the last two toward 0
@@ -970,12 +977,12 @@ void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
     record.farFadeEnd = Lerp(record.farFadeEnd, farFadeEnd, weight);
 }
 
-/// The volume fog words, the scene's unk14f0, and the caustics: the env parameter's colour times the intensities, its
+/// The volume fog words, the ambient switches, and the caustics: the env parameter's colour times the intensities, its
 /// directions times the caustics clock over its cycles (the scene can override the direction and cycle)
-void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
+void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 waterFogOffsetOn) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
     pItem->unk300 = pScene->pWaterVolumes->unk29c;
-    pItem->unk3c = stageFlag;
+    pItem->waterFogOffsetOn = waterFogOffsetOn;
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
     pItem->volumeFogWords[0] = pFog->startDistance;
     pItem->volumeFogWords[1] = pFog->endDistance;
@@ -986,19 +993,19 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     pItem->volumeFogWords[6] = pFog->resScale.z;
     pItem->volumeFogWords[7] = 0.0f;
 
-    f32 unk14f0;
-    if (pScene->unk11a3 == 1) {
-        unk14f0 = 0.0f;
-    } else if (pScene->unk11a1 == 1 || (pScene->flags1178 & RmScene::Flag1178_Unk14f0)) {
-        unk14f0 = 1.0f;
+    f32 shAmbient;
+    if (pScene->inVolume3 == 1) {
+        shAmbient = 0.0f;
+    } else if (pScene->inVolume1 == 1 || (pScene->flags1178 & RmScene::Flag1178_ShAmbient)) {
+        shAmbient = 1.0f;
     } else {
-        unk14f0 = 0.0f;
+        shAmbient = 0.0f;
     }
-    pScene->unk14f0 = unk14f0;
-    pItem->unk250.x = unk14f0;
-    pItem->unk250.y = pScene->unk11a0 != 0 && pScene->unk11a2 == 0 ? 1.0f : 0.0f;
-    pItem->unk250.w = 0.0f;
-    pItem->unk250.z = pScene->unk14f8;
+    pScene->shAmbient = shAmbient;
+    pItem->ambientSwitches.x = shAmbient;
+    pItem->ambientSwitches.y = pScene->inVolume0 != 0 && pScene->inVolume2 == 0 ? 1.0f : 0.0f;
+    pItem->ambientSwitches.w = 0.0f;
+    pItem->ambientSwitches.z = pScene->unk14f8;
 
     nn::util::Float3 causticsDir = param.Inherited<&ModelSceneEnvParam::causticsDir>();
     f32 frameCycle;
@@ -1013,7 +1020,8 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     pItem->causticsColor.x = causticsColor.x * pScene->causticsIntensity;
     pItem->causticsColor.y = causticsColor.y * pScene->causticsIntensity;
     pItem->causticsColor.z = causticsColor.z * pScene->causticsIntensity;
-    pItem->causticsColor.w = pScene->unkDc4 < pScene->unkDc8 ? pScene->unkDc4 : pScene->unkDc8;
+    pItem->causticsColor.w = pScene->causticsShadowAffectedRatio < pScene->causticsShadowAffectedRatioMax
+        ? pScene->causticsShadowAffectedRatio : pScene->causticsShadowAffectedRatioMax;
     pItem->causticsReflectionColor.x = causticsColor.x * pScene->causticsReflectionIntensity;
     pItem->causticsReflectionColor.y = causticsColor.y * pScene->causticsReflectionIntensity;
     pItem->causticsReflectionColor.z = causticsColor.z * pScene->causticsReflectionIntensity;
@@ -1034,8 +1042,8 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
 /// The wind, the time and the player: the wind clock advances by speed / 120 per frame step, wrapped at 10000
 void SetPlayerAndWind(RmScene* pScene, const RmModelScene* pModelScene, RmItem* pItem, const EnvPlayer* pPlayer,
                       f32 playerHeight, f32 playerUnk2ac) {
-    pItem->unk30 = pScene->unkDdc;
-    pItem->unk34 = pScene->unkDe0;
+    pItem->directionalLightBounceScale = pScene->directionalLightBounceScale;
+    pItem->skyLightBounceScale = pScene->skyLightBounceScale;
     pItem->windSpeed = pScene->windSpeed;
     pItem->windDirection = pScene->windDirection;
     pItem->ssrIntensityScale = pScene->ssrIntensityScale;
@@ -1058,20 +1066,21 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->staticDepthShadowClampMin = pScene->staticDepthShadowClampMin;
     pItem->staticDepthShadowClampMax = pScene->staticDepthShadowClampMax;
     if (const EnvCf8* pCf8 = pModelScene->pCf8) {
-        const f32 unk1d8 = pCf8->unk528 - param.Inherited<&ModelSceneEnvParam::ssaoDistDampWidth>();
-        pItem->unk1d8 = unk1d8 < 0.0f ? 0.0f : unk1d8;
-        pItem->unk1dc = pCf8->unk528 < 0.01f ? 0.01f : pCf8->unk528;
+        const f32 fadeStart = pCf8->ssaoDistance - param.Inherited<&ModelSceneEnvParam::ssaoDistDampWidth>();
+        pItem->ssaoFadeStart = fadeStart < 0.0f ? 0.0f : fadeStart;
+        pItem->ssaoFadeEnd = pCf8->ssaoDistance < 0.01f ? 0.01f : pCf8->ssaoDistance;
     }
     pItem->unk218 = (pScene->renderFlags & EnvRenderFlag::Item218) == 0 ? 0.0f : 1.0f;
     pItem->unk21c = (pScene->renderFlags & EnvRenderFlag::Item21c) == 0 ? 0.0f : 1.0f;
-    pItem->shadowOffsetViewz = pScene->unkE68 * param.Inherited<&ModelSceneEnvParam::shadowOffsetViewzScale>();
+    pItem->shadowOffsetViewz = pScene->shadowOffsetViewzFactor
+        * param.Inherited<&ModelSceneEnvParam::shadowOffsetViewzScale>();
     pItem->shadowOffsetSkinScale = param.Inherited<&ModelSceneEnvParam::shadowOffsetSkinScale>();
     pItem->localShadowOffset.x = param.Inherited<&ModelSceneEnvParam::localShadowOffsetLightV>();
     pItem->localShadowOffset.y = param.Inherited<&ModelSceneEnvParam::localShadowOffsetLight>();
     pItem->localShadowOffset.z = param.Inherited<&ModelSceneEnvParam::localShadowOffsetPowNL>();
     pItem->localShadowOffset.w = param.Inherited<&ModelSceneEnvParam::localShadowOffsetDepthNrmWeight>();
     const f32* pMargins = ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pMargins;
-    pItem->unk220 = {pMargins[0], pMargins[1], pMargins[2]};
+    pItem->cascadeMargins = {pMargins[0], pMargins[1], pMargins[2]};
 
     const f32 endDist = param.Inherited<&ModelSceneEnvParam::staticShadowEndDist>();
     const f32& startDist = param.Inherited<&ModelSceneEnvParam::bakeShadowStartDist>();
@@ -1111,7 +1120,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->unk260 = pScene->unk1534;
     pItem->unk264 = s_pEnvPlayer->renderingMode == RenderingMode::MainField ? 0.2f : 0.5f;
     pItem->lightColor = pScene->lightColor;
-    pItem->unk38 = pScene->unkEd0;
+    pItem->noseShadowDeformRatio = pScene->noseShadowDeformRatio;
     const nn::util::Float3& sunDirection = pScene->pSkySource->sunDirection;
     pItem->skySunDirection = {sunDirection.x, sunDirection.y, sunDirection.z, 0.0f};
     const nn::util::MatrixRowMajor4x3f& world = pView->pCameras[0].worldMatrix;
@@ -1123,42 +1132,42 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
         nn::util::math::fmax(fadeOutDist + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart), 1.0f);
     pItem->depthShadowFadeScale = 1.0f / fadeRange;
     pItem->depthShadowFadeOffset = (pSun->depthShadowFadeOutEnd - fadeRange) * (1.0f / fadeRange);
-    pItem->unk498 = pItem->unk640.z;
-    pItem->unk49c = pItem->unk640.w;
+    pItem->adhocFogColorBCopy = pItem->adhocFogColor.z;
+    pItem->adhocFogDensityCopy = pItem->adhocFogColor.w;
     for (s32 i = 0; i < 8; ++i) pItem->unk430[i] = 0.0f;
     pItem->lastCubeIndex = static_cast<f32>(pModelScene->pCubeCull->count - 1);
-    pItem->skyFogCopy[0] = pItem->skyFogScale;
-    pItem->skyFogCopy[1] = pItem->skyFogOffset;
-    pItem->skyFogCopy[2] = pItem->unk608;
-    pItem->skyFogCopy[3] = pItem->unk60c;
-    pItem->skyFogCopy[4] = pItem->unk620;
-    pItem->skyFogCopy[5] = pItem->unk624;
-    pItem->skyFogCopy[6] = pItem->unk628;
+    pItem->skyFogCopy[0] = pItem->scatterFogScale;
+    pItem->skyFogCopy[1] = pItem->scatterFogOffset;
+    pItem->skyFogCopy[2] = pItem->sunMoonSwitch;
+    pItem->skyFogCopy[3] = pItem->scatterFogOppositionScale;
+    pItem->skyFogCopy[4] = pItem->adhocFogScale;
+    pItem->skyFogCopy[5] = pItem->adhocFogOffset;
+    pItem->skyFogCopy[6] = pItem->skyFogOn;
     pItem->skyFogCopy[7] = pItem->unk62c;
-    pItem->skyFogCopy[8] = pItem->unk610;
-    pItem->skyFogCopy[9] = pItem->unk614;
-    pItem->skyFogCopy[10] = pItem->unk618;
-    pItem->skyFogCopy[11] = pItem->unk61c;
-    pItem->skyFogCopy[12] = pItem->unk630;
+    pItem->skyFogCopy[8] = pItem->scatterFogAttenuation;
+    pItem->skyFogCopy[9] = pItem->scatterFogHorizontal;
+    pItem->skyFogCopy[10] = pItem->scatterFogDensity;
+    pItem->skyFogCopy[11] = pItem->horizonCosine;
+    pItem->skyFogCopy[12] = pItem->adhocFogAttenuationGround;
     pItem->skyFogCopy[13] = pItem->unk634;
-    pItem->skyFogCopy[14] = pItem->unk638;
-    pItem->skyFogCopy[15] = pItem->unk63c;
-    pItem->skyFogCopy[16] = pItem->unk640.x;
-    pItem->skyFogCopy[17] = pItem->unk640.y;
+    pItem->skyFogCopy[14] = pItem->adhocFogAttenuationSky;
+    pItem->skyFogCopy[15] = pItem->adhocFogSkyFade;
+    pItem->skyFogCopy[16] = pItem->adhocFogColor.x;
+    pItem->skyFogCopy[17] = pItem->adhocFogColor.y;
     pItem->shadowOffset.x = param.Inherited<&ModelSceneEnvParam::shadowOffsetLightV>();
     pItem->shadowOffset.y = param.Inherited<&ModelSceneEnvParam::shadowOffsetLight>();
     pItem->shadowOffset.z = param.Inherited<&ModelSceneEnvParam::shadowOffsetPowNL>();
     pItem->shadowOffset.w = param.Inherited<&ModelSceneEnvParam::shadowOffsetDepthNrmWeight>();
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
-    if (pFog->clearUnk49c == 1) pItem->unk49c = 0.0f;
-    if (pFog->clearSkyFogCopy10 == 1) pItem->skyFogCopy[10] = 0.0f;
+    if (pFog->clearsAdhocFog == 1) pItem->adhocFogDensityCopy = 0.0f;
+    if (pFog->clearsScatterFog == 1) pItem->skyFogCopy[10] = 0.0f;
     if (EnvB28* pB28 = pModelScene->pB28) pB28->unk2b0 = pFog->unk1276 ^ 1;
 
     // the sun's view record
     pSun->lightDirection = pScene->lights.pMain->direction;
     EnvSunViewRecord& sunView = ViewRecord(pSun->pViews, pSun->viewCount, viewIndex);
-    sunView.unk00 = ViewRecord(pScene->pB78->pViews, pScene->pB78->viewCount, viewIndex).focus;
-    sunView.unk08 = 1.0f;
+    sunView.focus = ViewRecord(pScene->pB78->pViews, pScene->pB78->viewCount, viewIndex).focus;
+    sunView.shadowRatio = 1.0f;
     if (pModelScene->pA58->unk148 == 1) {
         sunView.flags |= EnvSunViewRecord::Flag_Unk1;
     } else {
@@ -1250,7 +1259,7 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     SetScalarInputs(pScene, pItem);
 
     SetLightSlots(pItem, GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::waterFogs>());
-    const f32 stageFlag = UpdateStage(pScene, pItem);
+    const f32 waterFogOffsetOn = UpdateStage(pScene, pItem);
 
     BlendWaterFog(pScene, pItem);
     EnvFogRecord records[5];
@@ -1263,7 +1272,7 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     BlendFogRecord(pScene, records[4]);
     for (s32 i = 0; i < 5; ++i) pScene->pVolumeFog->fogSets[i] = records[i];
 
-    SetVolumeFogAndCaustics(pScene, pItem, stageFlag);
+    SetVolumeFogAndCaustics(pScene, pItem, waterFogOffsetOn);
     SetPlayerAndWind(pScene, pModelScene, pItem, pPlayer, playerHeight, playerUnk2ac);
     UpdateShadowsAndView(pScene, pModelScene, pView, pItem, viewIndex);
 }
@@ -1347,8 +1356,8 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     }
     const f32 splitLevel = ClampNegativeToZero(cascade.unk7358 / divisor + -1.0f);
     const f32 level = nn::util::math::fmin(splitLevel, 4.0f);
-    const f32 margin = pScene->unkD9c * level;
-    const f32 offset = level * (nn::util::math::fmin(scale, 1.0f) * pScene->unkD98);
+    const f32 margin = pScene->lodSplitMarginScale * level;
+    const f32 offset = level * (nn::util::math::fmin(scale, 1.0f) * pScene->lodSplitOffsetScale);
     const RmShadowParams* pParams = pModelScene->pShadowParams;
     record.splitDistances[1] = pParams->splits[1].distance - margin;
     record.splitDistances[0] = pParams->splits[0].distance - offset;

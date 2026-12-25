@@ -62,9 +62,9 @@ static_assert(NN_OFFSETOF(EnvEf8, pRecords) == 0x188);
 
 /// The tone curve's block (a record of EnvCa8View)
 struct EnvToneCurveBlock {
-    f32 unk00 = 0.0f;                // +0x00: EnvCa8View::unk208
+    f32 highlightsContrast = 0.0f;   // +0x00: EnvCa8View's
     f32 unk04 = 0.0f;                // +0x04: unk228
-    f32 unk08 = 0.0f;                // +0x08: unk248
+    f32 highlightsThreshold = 0.0f;  // +0x08: the same
     f32 unk0c = 0.0f;                // +0x0c: unk268
     f32 unk10 = 0.0f;                // +0x10: unk2a8
     f32 minLog2 = 0.0f;              // +0x14
@@ -96,11 +96,11 @@ struct EnvCa8View : EnvCa8 {
     static constexpr u8 Flags_On = 1;    // (the whole byte: no other bit set)
 
     u8 reserved1e9[0x1f] = {};
-    f32 unk208 = 0.0f;               // +0x208
+    f32 highlightsContrast = 0.0f;   // +0x208
     u8 reserved20c[0x1c] = {};
     f32 unk228 = 0.0f;               // +0x228
     u8 reserved22c[0x1c] = {};
-    f32 unk248 = 0.0f;               // +0x248
+    f32 highlightsThreshold = 0.0f;  // +0x248
     u8 reserved24c[0x1c] = {};
     f32 unk268 = 0.0f;               // +0x268
     u8 reserved26c[0x1c] = {};
@@ -116,7 +116,7 @@ struct EnvCa8View : EnvCa8 {
     u32 stepCount = 0;               // +0x348: its steps
     u8 reserved34c[4] = {};
 };
-static_assert(NN_OFFSETOF(EnvCa8View, unk208) == 0x208);
+static_assert(NN_OFFSETOF(EnvCa8View, highlightsContrast) == 0x208);
 static_assert(NN_OFFSETOF(EnvCa8View, unk2c8) == 0x2c8);
 static_assert(NN_OFFSETOF(EnvCa8View, stepLog2) == 0x328);
 static_assert(NN_OFFSETOF(EnvCa8View, stepCount) == 0x348);

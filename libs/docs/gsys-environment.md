@@ -14,9 +14,9 @@ Marks are explained in the [index](README.md#marks-and-addresses). "env 0x..." i
 - `ModelSceneEnvParam`, `GameBancParam`, `SceneShadowSetting`: the parameter files it reads.
 - `ApplySceneRenderingMode`, `ApplySceneBancShadowSetting`: the stage's settings ([shadows](gsys-shadows.md)).
 - `SetExposureEnv`: stores the exposure and the words made from it.
-- `SceneEnvValues`, `EnvValues448`, `EnvWorldParams` ([gsys_EnvValues.h](../include/gsys/gsys_EnvValues.h)): reads one
+- `SceneEnvValues`, `EnvOverrideValues`, `EnvWorldParams` ([gsys_EnvValues.h](../include/gsys/gsys_EnvValues.h)): reads one
   palette value by its index and blends two palettes.
-- `SceneEnvValues::GetColor` and `GetVector`, `EnvValues448` (the override settings), `FillVolumeFogSet`,
+- `SceneEnvValues::GetColor` and `GetVector`, `EnvOverrideValues` (the override settings), `FillVolumeFogSet`,
   `CalcColorTemperature` and `CharaLightUpdater` ([gsys_EnvPalette.h](../include/gsys/gsys_EnvPalette.h)): what the
   scene takes from its palette.
 - `SceneShadingAnalyzer` ([gsys_SceneShadingAnalyzer.h](../include/gsys/gsys_SceneShadingAnalyzer.h)): reads back the
@@ -52,8 +52,8 @@ their ratio and EV'. The light is scaled by 2^−EV'. The ratio is fed back into
 to settle.
 
 **What the three sums measure.** Each is 16 × 16 samples of the screen. A: how much of the picture the sun reaches.
-B: the brightness of the baked light. C: how many samples a depth mask marks. The average lengths are `frameCountA`,
-`B` and `C` of `SceneShadingAnalyzerParam` (15 frames in the file).
+B: the brightness of the baked light. C: how many samples a depth mask marks. The average lengths are the three
+`...RatioSmoothingFrameNum` of `SceneShadingAnalyzerParam` (15 frames in the file).
 
 **Scale of sum A.** `scaleA` is min(main light intensity, 1), written by `UpdateSceneEnv`. While lightning flickers,
 the main light's intensity gets a random term (game code).

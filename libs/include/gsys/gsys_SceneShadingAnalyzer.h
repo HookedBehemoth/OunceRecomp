@@ -17,74 +17,86 @@ extern const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId;
 struct SceneShadingAnalyzerParam : agl::utl::InheritedParameterObj<SceneShadingAnalyzerParam> {
     u8 reserved28[0x10] = {};
     agl::utl::ParameterCurve charaLightAutoExposureCurve;   // +0x38
-    f32 lastC = 0.0f;           // +0x58
-    s32 frameCountC = 0;        // +0x5c
-    f32 secondC[2] = {};        // +0x60
-    f32 firstC[2] = {};         // +0x68
-    f32 valueC = 0.0f;          // +0x70
+    f32 innerMaskDepthLimit = 0.0f;                         // +0x58
+    s32 innerMaskRatioSmoothingFrameNum = 0;                // +0x5c
+    f32 innerMaskSamplingRangeOffset[2] = {};               // +0x60
+    f32 innerMaskSamplingRangeScale[2] = {};                // +0x68
+    f32 innerMaskSamplingViewDepthOffset = 0.0f;            // +0x70
     u8 reserved74[4] = {};
-    f32 lastB = 0.0f;           // +0x78
-    s32 frameCountB = 0;        // +0x7c
-    f32 secondB[2] = {};        // +0x80
-    f32 firstB[2] = {};         // +0x88
-    f32 valueB = 0.0f;          // +0x90
-    f32 lastA = 0.0f;           // +0x94
-    s32 frameCountA = 0;        // +0x98
-    f32 secondA[2] = {};        // +0x9c
-    f32 firstA[2] = {};         // +0xa4
-    f32 valueA = 0.0f;          // +0xac
-    u8 ownFirstA = 0;           // +0xb0
-    u8 ownSecondA = 0;          // +0xb1
-    u8 ownValueA = 0;           // +0xb2
-    u8 ownLastA = 0;            // +0xb3
-    u8 ownFrameCountA = 0;      // +0xb4
-    u8 ownFirstB = 0;           // +0xb5
-    u8 ownSecondB = 0;          // +0xb6
-    u8 ownValueB = 0;           // +0xb7
-    u8 ownLastB = 0;            // +0xb8
-    u8 ownFrameCountB = 0;      // +0xb9
-    u8 ownFirstC = 0;           // +0xba
-    u8 ownSecondC = 0;          // +0xbb
-    u8 ownValueC = 0;           // +0xbc
-    u8 ownLastC = 0;            // +0xbd
-    u8 ownFrameCountC = 0;      // +0xbe
+    f32 probeDepthLimit = 0.0f;                             // +0x78
+    s32 probeRatioSmoothingFrameNum = 0;                    // +0x7c
+    f32 probeSamplingRangeOffset[2] = {};                   // +0x80
+    f32 probeSamplingRangeScale[2] = {};                    // +0x88
+    f32 probeSamplingViewDepthOffset = 0.0f;   // +0x90
+    f32 shadowDepthLimit = 0.0f;   // +0x94
+    s32 shadowRatioSmoothingFrameNum = 0;   // +0x98
+    f32 shadowSamplingRangeOffset[2] = {};   // +0x9c
+    f32 shadowSamplingRangeScale[2] = {};   // +0xa4
+    f32 shadowSamplingViewDepthOffset = 0.0f;   // +0xac
+    u8 ownShadowSamplingRangeScale = 0;   // +0xb0
+    u8 ownShadowSamplingRangeOffset = 0;   // +0xb1
+    u8 ownShadowSamplingViewDepthOffset = 0;   // +0xb2
+    u8 ownShadowDepthLimit = 0;   // +0xb3
+    u8 ownShadowRatioSmoothingFrameNum = 0;   // +0xb4
+    u8 ownProbeSamplingRangeScale = 0;   // +0xb5
+    u8 ownProbeSamplingRangeOffset = 0;      // +0xb6
+    u8 ownProbeSamplingViewDepthOffset = 0;  // +0xb7
+    u8 ownProbeDepthLimit = 0;               // +0xb8
+    u8 ownProbeRatioSmoothingFrameNum = 0;   // +0xb9
+    u8 ownInnerMaskSamplingRangeScale = 0;   // +0xba
+    u8 ownInnerMaskSamplingRangeOffset = 0;  // +0xbb
+    u8 ownInnerMaskSamplingViewDepthOffset = 0;  // +0xbc
+    u8 ownInnerMaskDepthLimit = 0;           // +0xbd
+    u8 ownInnerMaskRatioSmoothingFrameNum = 0;  // +0xbe
     u8 reservedbf = 0;
     u8 ownCharaLightAutoExposureCurve = 0;   // +0xc0
 };
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, charaLightAutoExposureCurve) == 0x38);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownCharaLightAutoExposureCurve) == 0xc0);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountC) == 0x5c);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountB) == 0x7c);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountA) == 0x98);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownFrameCountA) == 0xb4);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownFrameCountC) == 0xbe);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, lastC) == 0x58);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, lastA) == 0x94);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, valueA) == 0xac);
-static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownLastC) == 0xbd);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, innerMaskRatioSmoothingFrameNum) == 0x5c);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, probeRatioSmoothingFrameNum) == 0x7c);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, shadowRatioSmoothingFrameNum) == 0x98);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownShadowRatioSmoothingFrameNum) == 0xb4);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownInnerMaskRatioSmoothingFrameNum) == 0xbe);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, innerMaskDepthLimit) == 0x58);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, shadowDepthLimit) == 0x94);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, shadowSamplingViewDepthOffset) == 0xac);
+static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownInnerMaskDepthLimit) == 0xbd);
 /// SceneShadingAnalyzerParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
 /// comment: the engine's getter of the value)
 constexpr agl::utl::InheritTable<&SceneShadingAnalyzerParamTypeId,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountA,
-                                                   &SceneShadingAnalyzerParam::ownFrameCountA>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountB,
-                                                   &SceneShadingAnalyzerParam::ownFrameCountB>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountC,
-                                                   &SceneShadingAnalyzerParam::ownFrameCountC>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowRatioSmoothingFrameNum,
+                                                   &SceneShadingAnalyzerParam::ownShadowRatioSmoothingFrameNum>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeRatioSmoothingFrameNum,
+                                                   &SceneShadingAnalyzerParam::ownProbeRatioSmoothingFrameNum>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskRatioSmoothingFrameNum,
+                                                   &SceneShadingAnalyzerParam::ownInnerMaskRatioSmoothingFrameNum>,
                                  agl::utl::Inherit<&SceneShadingAnalyzerParam::charaLightAutoExposureCurve,
                                                    &SceneShadingAnalyzerParam::ownCharaLightAutoExposureCurve>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::firstA, &SceneShadingAnalyzerParam::ownFirstA>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::secondA, &SceneShadingAnalyzerParam::ownSecondA>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::valueA, &SceneShadingAnalyzerParam::ownValueA>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::lastA, &SceneShadingAnalyzerParam::ownLastA>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::firstB, &SceneShadingAnalyzerParam::ownFirstB>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::secondB, &SceneShadingAnalyzerParam::ownSecondB>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::valueB, &SceneShadingAnalyzerParam::ownValueB>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::lastB, &SceneShadingAnalyzerParam::ownLastB>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::firstC, &SceneShadingAnalyzerParam::ownFirstC>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::secondC, &SceneShadingAnalyzerParam::ownSecondC>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::valueC, &SceneShadingAnalyzerParam::ownValueC>,
-                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::lastC, &SceneShadingAnalyzerParam::ownLastC>>
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowSamplingRangeScale,
+                                                   &SceneShadingAnalyzerParam::ownShadowSamplingRangeScale>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowSamplingRangeOffset,
+                                                   &SceneShadingAnalyzerParam::ownShadowSamplingRangeOffset>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowSamplingViewDepthOffset,
+                                                   &SceneShadingAnalyzerParam::ownShadowSamplingViewDepthOffset>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::shadowDepthLimit,
+                                                   &SceneShadingAnalyzerParam::ownShadowDepthLimit>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeSamplingRangeScale,
+                                                   &SceneShadingAnalyzerParam::ownProbeSamplingRangeScale>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeSamplingRangeOffset,
+                                                   &SceneShadingAnalyzerParam::ownProbeSamplingRangeOffset>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeSamplingViewDepthOffset,
+                                                   &SceneShadingAnalyzerParam::ownProbeSamplingViewDepthOffset>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::probeDepthLimit,
+                                                   &SceneShadingAnalyzerParam::ownProbeDepthLimit>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskSamplingRangeScale,
+                                                   &SceneShadingAnalyzerParam::ownInnerMaskSamplingRangeScale>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskSamplingRangeOffset,
+                                                   &SceneShadingAnalyzerParam::ownInnerMaskSamplingRangeOffset>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskSamplingViewDepthOffset,
+                                                   &SceneShadingAnalyzerParam::ownInnerMaskSamplingViewDepthOffset>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::innerMaskDepthLimit,
+                                                   &SceneShadingAnalyzerParam::ownInnerMaskDepthLimit>>
 InheritedValues(const SceneShadingAnalyzerParam*) { return {}; }
 
 /// The mean of a value over the last frames
@@ -128,16 +140,16 @@ static_assert(sizeof(SceneTintBlock) == 0x90);
 /// The sky's light for the shaders
 struct SceneLightBlock {
     nn::util::Float3 direction{};    // +0x00: away from the sun
-    f32 unk0c = 0.0f;                // +0x0c: RmSkyGround::zenithAngleScale
+    f32 zenithAngleScale = 0.0f;     // +0x0c: RmSkyGround::zenithAngleScale
     f32 unk10 = 0.0f;                // +0x10: SceneShadingAnalyzer::unk37c
     f32 unk14[3] = {};
-    f32 unk20 = 0.0f;                // +0x20: RmSkyGround::unk960
-    f32 unk24 = 0.0f;                // +0x24: unk980
-    f32 unk28 = 0.0f;                // +0x28: unk9a0
-    f32 scale = 0.0f;                // +0x2c: unk9c0.w times the scene's exposureDac
-    nn::util::Float4 color{};        // +0x30: unk9c0, 1
+    f32 adhocFogAttenuationGround = 0.0f;  // +0x20: RmSkyGround's
+    f32 adhocFogAttenuationSky = 0.0f;  // +0x24: the same
+    f32 adhocFogAttenuationSkyMinScale = 0.0f;  // +0x28: the same
+    f32 adhocFogDensity = 0.0f;      // +0x2c: the adhocFogColor's w times the scene's exposureScale
+    nn::util::Float4 adhocFogColor{};  // +0x30: w: 1
 };
-static_assert(NN_OFFSETOF(SceneLightBlock, unk20) == 0x20);
+static_assert(NN_OFFSETOF(SceneLightBlock, adhocFogAttenuationGround) == 0x20);
 static_assert(sizeof(SceneLightBlock) == 0x40);
 
 struct SceneShadingAnalyzer {

@@ -4,6 +4,9 @@
 
 namespace gsys {
 
+namespace Palette = EnvPaletteValue;
+namespace Settings = EnvSettingsValue;
+
 namespace {
 
 using nn::util::Float3;
@@ -15,7 +18,7 @@ constexpr f32 MinTangent = 9.0949470e-14f;
 constexpr f32 TintScale = 0.05f;
 constexpr f64 MinDenominator = 1e-6;
 
-constexpr s32 NextOnlyColor = 0x35;
+constexpr s32 NextOnlyColor = Palette::BloomLayerColor;
 
 f32 Lerp(f32 from, f32 to, f32 t) {
     return from + (to - from) * t;
@@ -127,19 +130,19 @@ bool SceneEnvValues::GetFlag(s32 index, u32 kind) {
     return flag;
 }
 
-Float4 EnvValues448::GetColor(s32 index) const {
+Float4 EnvOverrideValues::GetColor(s32 index) const {
     const auto getFlagIndex = [index] {
         switch (index) {
-        case 0x28:
-            return 0x26;
-        case 0x30:
-            return 0x2e;
-        case 0x3a:
-            return 0x39;
-        case 0x5b:
-            return 0x52;
-        case 0x66:
-            return 0x63;
+        case Settings::CharaLightColor:
+            return Settings::IsOverwriteCharaLight;
+        case Settings::CharaLightSubColor:
+            return Settings::IsOverwriteCharaLightSub;
+        case Settings::AddSpecLightColor:
+            return Settings::IsOverwriteAddSpecLightColor;
+        case Settings::VignettingColor:
+            return Settings::IsEnableOverwriteVignetting;
+        case Settings::ParaFilterColor:
+            return Settings::IsEnableParaFilter;
         default:
             return index;
         }
@@ -157,20 +160,20 @@ Float4 EnvValues448::GetColor(s32 index) const {
     return BlendEnvColors(GetEnvSettingsBlendType(index), from, to, blend);
 }
 
-Float3 EnvValues448::GetVector(s32 index) const {
+Float3 EnvOverrideValues::GetVector(s32 index) const {
     bool hasNext = true;
     bool hasPrevious = true;
     switch (index) {
-    case 0x38:
-        hasNext = next.HasFlag(0x37);
-        hasPrevious = previous.HasFlag(0x37);
+    case Settings::AddSpecLightDir:
+        hasNext = next.HasFlag(Settings::IsOverwriteAddSpecLightDir);
+        hasPrevious = previous.HasFlag(Settings::IsOverwriteAddSpecLightDir);
         break;
-    case 0x44:
-        hasNext = next.HasFlag(0x3f);
-        hasPrevious = previous.HasFlag(0x3f);
+    case Settings::LocalDepthShadowDir:
+        hasNext = next.HasFlag(Settings::IsLocalDepthShadow);
+        hasPrevious = previous.HasFlag(Settings::IsLocalDepthShadow);
         break;
-    case 0x50:
-    case 0x51:
+    case Settings::DemoLeavesShadowViewPos:
+    case Settings::DemoLeavesShadowViewAt:
         break;
     default:
         return {};
@@ -222,28 +225,28 @@ Float4 CalcColorTemperature(f32 kelvin, f32 tint) {
 
 void FillVolumeFogSet(EnvFogRecord* pSet, EnvWorldParams& world, u32 kind) {
     SceneEnvValues& values = world.values;
-    pSet->unk00[2] = values.GetFlag(0x1a, kind);
+    pSet->enableProjectionShadow = values.GetFlag(Palette::FogEnableProjectionShadow, kind);
     pSet->enableHeightDecreasingDensity = 1;
-    pSet->useHeightMap = values.GetFlag(0x1d, kind);
-    pSet->unk06 = values.GetFlag(0x1e, 0);   // (the same for both sets)
-    pSet->heightAndNoise.x = values.Get(0x1b, kind);
-    pSet->heightAndNoise.y = values.Get(0x1c, kind);
-    pSet->heightAndNoise.z = values.Get(0x1f, kind);
-    pSet->nearDensity = values.Get(0x20, kind);
-    pSet->nearFadeStart = values.Get(0x21, kind);
-    pSet->nearFadeEnd = values.Get(0x22, kind);
-    pSet->farDensity = values.Get(0x23, kind);
-    pSet->farFadeStart = values.Get(0x24, kind);
-    pSet->farFadeEnd = values.Get(0x25, kind);
-    pSet->unk70 = values.Get(0x7b, kind);
-    pSet->colorDensity = values.Get(0x26, kind);
-    pSet->color = values.GetColor(0x28, kind);
-    pSet->mieAnisotropy = values.Get(0x27, kind);
-    pSet->rayleighDensity = values.Get(0x29, kind);
-    pSet->mulColorDensity = values.Get(0x2c, kind);
-    pSet->mulColor = values.GetColor(0x2d, kind);
-    pSet->emissionDensity = values.Get(0x2a, kind);
-    pSet->emissionColor = values.GetColor(0x2b, kind);
+    pSet->useHeightMap = values.GetFlag(Palette::FogUseHeightMap, kind);
+    pSet->cutoffAtHeightMapMin = values.GetFlag(Palette::FogCutoffAtHeightMapMin, 0);   // (the same for both sets)
+    pSet->heightAndNoise.x = values.Get(Palette::FogHeightFalloff, kind);
+    pSet->heightAndNoise.y = values.Get(Palette::FogHeightYOffset, kind);
+    pSet->heightAndNoise.z = values.Get(Palette::FogNoiseStrength, kind);
+    pSet->nearDensity = values.Get(Palette::FogNearDensity, kind);
+    pSet->nearFadeStart = values.Get(Palette::FogNearFadeStart, kind);
+    pSet->nearFadeEnd = values.Get(Palette::FogNearFadeEnd, kind);
+    pSet->farDensity = values.Get(Palette::FogFarDensity, kind);
+    pSet->farFadeStart = values.Get(Palette::FogFarFadeStart, kind);
+    pSet->farFadeEnd = values.Get(Palette::FogFarFadeEnd, kind);
+    pSet->densityScale = values.Get(Palette::FogDensityScale, kind);
+    pSet->colorDensity = values.Get(Palette::FogMieDensity, kind);
+    pSet->color = values.GetColor(Palette::FogMieColor, kind);
+    pSet->mieAnisotropy = values.Get(Palette::FogMieAnisotropy, kind);
+    pSet->rayleighDensity = values.Get(Palette::FogRayleighDensity, kind);
+    pSet->mulColorDensity = values.Get(Palette::FogAbsorptionDensity, kind);
+    pSet->mulColor = values.GetColor(Palette::FogAbsorptionColor, kind);
+    pSet->emissionDensity = values.Get(Palette::FogEmissionDensity, kind);
+    pSet->emissionColor = values.GetColor(Palette::FogEmissionColor, kind);
 }
 
 }  // namespace gsys

@@ -69,7 +69,7 @@ bool AddAreas(EnvVolumeFog& fog) {
 }
 
 bool IsBefore(const VolumeFogRecord* pA, const VolumeFogRecord* pB) {
-    if (pA->unk60 != pB->unk60) return pA->unk60 > pB->unk60;
+    if (pA->volume != pB->volume) return pA->volume > pB->volume;
     if (pA->matrix[0].w != pB->matrix[0].w) return pA->matrix[0].w > pB->matrix[0].w;
     if (pA->matrix[1].w != pB->matrix[1].w) return pA->matrix[1].w > pB->matrix[1].w;
     return pA->matrix[2].w > pB->matrix[2].w;
@@ -179,7 +179,7 @@ void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightS
     context.lightDirection = Normalize(light.direction);
     context.previousZPower = fog.previousZPower;
     fog.previousZPower = fog.zPower;
-    context.unk1b0 = fog.unk128c;
+    context.probeLightScales = fog.probeLightScales;
 }
 
 /// Whether the mode's values changed

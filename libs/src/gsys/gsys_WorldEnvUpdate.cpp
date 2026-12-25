@@ -8,6 +8,8 @@
 
 namespace gsys {
 
+namespace Palette = EnvPaletteValue;
+
 namespace {
 
 constexpr f32 LeastExposure = 0.0001f;
@@ -41,7 +43,7 @@ void WorldEnv::SetInput(const WorldEnvInput& input) {
 }
 
 void WorldEnv::UpdateExposure(RmScene& scene) {
-    exposure = values.Get(0, 0);
+    exposure = values.Get(Palette::ExposureValue, 0);
     baseExposureScale = CalcExposureScale(exposure);
     const f32 adjusted = GetAdjusted(Adjusted_Exposure, scene);
     if (adjusted == appliedExposure) return;
@@ -69,18 +71,18 @@ bool WorldEnv::UpdateSettings(const EnvSettingsRequest& request) {
     f32 weight = 0.0f;
     if (!(request.frames >= 0.0f)) {
         weight = request.weight;
-    } else if (values448.next.IsSet() && values448.next.name.isEqual(request.name)) {
-        weight = nn::util::Clamp(state.frame.frames / request.frames + values448.blend, 0.0f, 1.0f);
+    } else if (overrideValues.next.IsSet() && overrideValues.next.name.isEqual(request.name)) {
+        weight = nn::util::Clamp(state.frame.frames / request.frames + overrideValues.blend, 0.0f, 1.0f);
     }
-    values448.Set(request.previousName, request.name, weight, (flagsCf8 & Flag_SettingsFromFile) != 0);
+    overrideValues.Set(request.previousName, request.name, weight, (flagsCf8 & Flag_SettingsFromFile) != 0);
     return true;
 }
 
 void WorldEnv::UpdateSettings(const WorldEnvOverride& override) {
     if (state.pEvent != nullptr && UpdateSettings(state.pEvent->settings)) return;
     if (UpdateSettings(override.settings)) return;
-    values448.next.Clear();
-    values448.previous.Clear();
+    overrideValues.next.Clear();
+    overrideValues.previous.Clear();
 }
 
 void WorldEnv::UpdateLightning(const WorldEnvLightning& strike) {
@@ -128,10 +130,10 @@ void WorldEnv::UpdateClouds(const WorldEnvInput& input, const WorldEnvOverride& 
 void WorldEnv::UpdateSunAndMoonFlags(const WorldEnvOverride& override) {
     unkB6c = 1.0f;
     const bool hasShadow = pParamResource->pParam->Inherited<&WorldParam::hasCloudShadow>() != 0;
-    const f32 shadow = values.Get(0x48, 0);
+    const f32 shadow = values.Get(Palette::CloudShadowRate, 0);
     const bool isOff =
         (flagsCf8 & Flag_NoCloudShadow) != 0 || (override.flags & WorldEnvOverride::Flag_NoCloudShadow) != 0;
-    unkB70 = isOff || !hasShadow ? 0.0f : shadow;
+    cloudShadowRate = isOff || !hasShadow ? 0.0f : shadow;
 
     constexpr u32 Shown = Flag_ShowsSun | Flag_ShowsMoon;
     constexpr u32 InClouds = Flag_SunInClouds | Flag_MoonInClouds;
@@ -152,7 +154,7 @@ void WorldEnv::UpdateFades() {
         return EaseTowards(value, target, 0.99f, frames, 0.001f, 0.0001f);
     };
     depthShadowScale = calc(depthShadowScale, 0.0f);
-    unkB78 = calc(unkB78, values.Get(0x5f, 0));
+    softShadowRate = calc(softShadowRate, values.Get(Palette::SoftShadowRate, 0));
 }
 
 void WorldEnv::UpdateDayParts() {
@@ -164,20 +166,20 @@ void WorldEnv::UpdateDayParts() {
     const s32 time = state.timeOfDay;
     const auto set = [this](const DayWindow& window, s32 seconds) {
         const f32 value = window.GetProgress(seconds) * 2.0f - 1.0f;
-        unkB7c.x = nn::util::Max(-value, 0.0f);
-        unkB7c.z = nn::util::Max(value, 0.0f);
-        unkB7c.y = 1.0f - (unkB7c.x + unkB7c.z);
+        dayParts.x = nn::util::Max(-value, 0.0f);
+        dayParts.z = nn::util::Max(value, 0.0f);
+        dayParts.y = 1.0f - (dayParts.x + dayParts.z);
     };
     if (Day.Contains(time)) {
         set(Day, time);
     } else if (Evening.Contains(time)) {
-        unkB7c = {0.0f, 0.0f, 1.0f};
+        dayParts = {0.0f, 0.0f, 1.0f};
     } else if (Night.Contains(time)) {
         set(Night, time);
     } else if (LateNight.Contains(time)) {
-        unkB7c = {0.0f, 0.0f, 1.0f};
+        dayParts = {0.0f, 0.0f, 1.0f};
     } else if (Morning.Contains(time)) {
-        unkB7c = {1.0f, 0.0f, 0.0f};
+        dayParts = {1.0f, 0.0f, 0.0f};
     }
 }
 

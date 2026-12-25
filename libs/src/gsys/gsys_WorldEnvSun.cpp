@@ -9,6 +9,9 @@
 
 namespace gsys {
 
+namespace Palette = EnvPaletteValue;
+namespace Settings = EnvSettingsValue;
+
 namespace {
 
 using nn::util::Float3;
@@ -223,16 +226,16 @@ Float3 WorldEnv::CalcLightDirection() const {
 WorldEnv::LightMotion WorldEnv::UpdateFixedDirection() {
     LightMotion motion{true, state.isReset != 0};
     Float3 direction = state.frame.direction;
-    if (values.GetFlag(0x55, 0)) {
-        const f32 yaw = values.Get(0x57, 0) * DegreesToRadians;
-        const f32 pitch = values.Get(0x56, 0) * DegreesToRadians;
+    if (values.GetFlag(Palette::HasSunAngles, 0)) {
+        const f32 yaw = values.Get(Palette::SunAzimuth, 0) * DegreesToRadians;
+        const f32 pitch = values.Get(Palette::SunElevation, 0) * DegreesToRadians;
         direction = FromAngles(pitch, yaw);
         motion.jumps = values.jumps != 0 || state.isReset != 0;
     }
     sunDirection = direction;
     lightDirection = Negate(direction);
-    skyB5c = 0.0f;
-    skyB60 = 1.0f;
+    sunMoonSwitch = 0.0f;
+    sunMoonSwitchRest = 1.0f;
     twilight = 0.0f;
 
     flags &= ~(Flag_SunIsUp | Flag_MoonIsUp | Flag_ShowsSun | Flag_ShowsMoon);
@@ -256,8 +259,8 @@ void WorldEnv::UpdateTwilight() {
                                   {DayWindow::Between(moonTime.begin, moonTime.begin + half), true},
                                   {DayWindow::Between(moonset - half, moonset), false},
                                   {DayWindow::Between(sunTime.begin, sunTime.begin + half), true}};
-    skyB5c = CalcTwilight(parts, time);
-    skyB60 = 1.0f - skyB5c;
+    sunMoonSwitch = CalcTwilight(parts, time);
+    sunMoonSwitchRest = 1.0f - sunMoonSwitch;
 
     const s32 whole = length * 60;
     const TwilightPart moonParts[] = {{DayWindow::Between(moonTime.begin - whole, moonTime.begin), false},
@@ -283,13 +286,13 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
     UpdateTwilight();
 
     flags &= ~(Flag_ShowsSun | Flag_ShowsMoon);
-    if (!values.GetFlag(0x55, 0)) {
+    if (!values.GetFlag(Palette::HasSunAngles, 0)) {
         if (!isMoonTime) flags |= Flag_ShowsSun;
         if (!isSunTime) flags |= Flag_ShowsMoon;
         return motion;
     }
-    const f32 pitch = values.Get(0x56, 0) * DegreesToRadians;
-    const f32 yaw = values.Get(0x57, 0) * DegreesToRadians;
+    const f32 pitch = values.Get(Palette::SunElevation, 0) * DegreesToRadians;
+    const f32 yaw = values.Get(Palette::SunAzimuth, 0) * DegreesToRadians;
     sunVisibleDirection = FromAngles(pitch, yaw);
     Float3 direction = sunVisibleDirection;
     direction.y = nn::util::Max(direction.y, nn::util::math::sin(state.frame.sunMotion.minLightElevation));
@@ -297,8 +300,8 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
     sunDirection = sunVisibleDirection;
     moonVisibleDirection = Negate(sunVisibleDirection);
     skyObjectTarget = sunVisibleDirection;
-    skyB5c = 0.0f;
-    skyB60 = 1.0f;
+    sunMoonSwitch = 0.0f;
+    sunMoonSwitchRest = 1.0f;
     twilight = 0.0f;
     flags |= Flag_ShowsSun;
     motion.isFixed = true;
@@ -310,7 +313,7 @@ void WorldEnv::SetOverrideDirection() {
     f32 yaw = nn::util::math::atan2(sunDirection.x, sunDirection.z);
     f32 pitch = nn::util::math::atan2(sunDirection.y,
                            nn::util::math::sqrt(sunDirection.x * sunDirection.x + sunDirection.z * sunDirection.z));
-    if (values448.HasFlag(0)) yaw = values448.Get(1, 0);
+    if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth)) yaw = overrideValues.Get(Settings::DirectSunAzimuth, 0);
     if (flagsCf8 & Flag_OwnLightYaw) yaw = ownLightYaw * DegreesToRadians;
     if (flagsCf8 & Flag_TurnsLight) {
         f32 turn = ownLightTurn + ownLightYawStep * state.frame.frames;
@@ -319,13 +322,16 @@ void WorldEnv::SetOverrideDirection() {
         yaw = turn * DegreesToRadians;
         ownLightTurn = turn;
     }
-    if (values448.HasFlag(2)) pitch = values448.Get(3, 0);
+    if (overrideValues.HasFlag(Settings::IsDirectSunElevation))
+        pitch = overrideValues.Get(Settings::DirectSunElevation, 0);
     if (flagsCf8 & Flag_OwnLightPitch) pitch = ownLightPitch * DegreesToRadians;
     sunDirection = FromAngles(pitch, yaw);
     lightDirection = Negate(sunDirection);
     SetOverrideSkyDirections();
-    if (values448.HasFlag(4)) {
-        lightDirection.y = nn::util::Min(lightDirection.y, -nn::util::math::sin(values448.Get(5, 0)));
+    if (overrideValues.HasFlag(Settings::IsDirectSunElevationClamp)) {
+        lightDirection.y =
+            nn::util::Min(lightDirection.y,
+                          -nn::util::math::sin(overrideValues.Get(Settings::DirectSunElevationClamp, 0)));
         lightDirection = sead::NormalizeVector(lightDirection);
     }
 }
@@ -335,8 +341,8 @@ void WorldEnv::SetOverrideSkyDirections() {
     skyObjectTarget = sunVisibleDirection;
     moonVisibleDirection = Negate(sunVisibleDirection);
     moonDirection = Negate(skyObjectTarget);
-    skyB5c = 0.0f;
-    skyB60 = 1.0f;
+    sunMoonSwitch = 0.0f;
+    sunMoonSwitchRest = 1.0f;
     twilight = 0.0f;
 }
 
@@ -355,7 +361,8 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
 
     const bool wasOverridden = (flags & Flag_LightOverridden) != 0;
     flags &= ~Flag_LightOverridden;
-    if (values448.HasFlag(0) || values448.HasFlag(2) ||
+    if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth) ||
+        overrideValues.HasFlag(Settings::IsDirectSunElevation) ||
         (flagsCf8 & (Flag_OwnLightYaw | Flag_OwnLightPitch | Flag_TurnsLight)) != 0) {
         SetOverrideDirection();
         flags |= Flag_LightOverridden;
@@ -375,8 +382,8 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
 
     MainLightState::Target target;
     target.direction = lightDirection;
-    target.color = values.GetColor(5, 0);
-    target.intensity = values.Get(6, 0) * exposureScale;
+    target.color = values.GetColor(Palette::BgDifColor, 0);
+    target.intensity = values.Get(Palette::BgDifIntensity, 0) * exposureScale;
     mainLight.Update(target, state.frame.frames, state.frame.directLightStep, motion.isFixed, motion.jumps,
                      (state.isSkipped & 1) != 0);
 }

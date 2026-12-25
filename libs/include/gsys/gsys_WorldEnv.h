@@ -21,12 +21,12 @@ struct SceneShadingAnalyzer;
 /// The scene's object at +0xca8, with the values the world sets
 struct WorldCa8 : EnvCa8 {
     u8 reserved1e9[0x1f] = {};
-    f32 unk208 = 0.0f;                  // +0x208: 1: not active
+    f32 highlightsContrast = 0.0f;   // +0x208: 1: not active
     u8 reserved20c[0x3c] = {};
-    f32 unk248 = 0.0f;                  // +0x248
+    f32 highlightsThreshold = 0.0f;   // +0x248
 };
-static_assert(NN_OFFSETOF(WorldCa8, unk208) == 0x208);
-static_assert(NN_OFFSETOF(WorldCa8, unk248) == 0x248);
+static_assert(NN_OFFSETOF(WorldCa8, highlightsContrast) == 0x208);
+static_assert(NN_OFFSETOF(WorldCa8, highlightsThreshold) == 0x248);
 
 extern const agl::utl::ParameterTypeId VolumeFogNoiseParamTypeId;
 extern const agl::utl::ParameterTypeId WorldParamTypeId;
@@ -183,17 +183,17 @@ struct EnvPost1a48 {
     u8 reserved000[8] = {};
     u32 viewMask = 0;                           // +0x08: the views it is for
     u8 reserved00c[0x3c] = {};
-    f32 unk48 = 0.0f;                           // +0x48
+    f32 threshold = 0.0f;                       // +0x48
     u8 reserved04c[0x3c] = {};
-    f32 unk88 = 0.0f;                           // +0x88
+    f32 intensity = 0.0f;                       // +0x88
     u8 reserved08c[0x1c] = {};
-    nn::util::Float4 unkA8{};                   // +0xa8
+    nn::util::Float4 composeColor{};            // +0xa8
     u8 reserved0b8[0x2c0] = {};
     Layer layers[LayerCount];                   // +0x378
     u8 reserved418[0x148] = {};
-    f32 unk560 = 0.0f;                          // +0x560
+    f32 clampedLuminance = 0.0f;                // +0x560
     u8 reserved564[0x3c] = {};
-    f32 unk5a0 = 0.0f;                          // +0x5a0
+    f32 composePower = 0.0f;                    // +0x5a0
     u8 reserved5a4[0x5c] = {};
     struct View {
         static constexpr s32 TextureCount = 5;
@@ -217,10 +217,10 @@ struct EnvPost1a48 {
 };
 static_assert(NN_OFFSETOF(EnvPost1a48, isOn) == 0x808);
 static_assert(NN_OFFSETOF(EnvPost1a48, viewCount) == 0x600);
-static_assert(NN_OFFSETOF(EnvPost1a48, unkA8) == 0xa8);
+static_assert(NN_OFFSETOF(EnvPost1a48, composeColor) == 0xa8);
 static_assert(NN_OFFSETOF(EnvPost1a48, layers) == 0x378);
-static_assert(NN_OFFSETOF(EnvPost1a48, unk560) == 0x560);
-static_assert(NN_OFFSETOF(EnvPost1a48, unk5a0) == 0x5a0);
+static_assert(NN_OFFSETOF(EnvPost1a48, clampedLuminance) == 0x560);
+static_assert(NN_OFFSETOF(EnvPost1a48, composePower) == 0x5a0);
 
 /// The shared state with the colors the world sets
 struct WorldGsys : RmGsys {
@@ -416,11 +416,11 @@ __attribute__((weak)) extern const char* const s_pJobPalettePath;
 /// The model scene's object at +0x19c0, with the values the world sets
 struct World19c0 {
     u8 reserved000[0x3a0] = {};
-    nn::util::Float2 unk3a0{};          // +0x3a0
+    nn::util::Float2 animTransVel{};             // +0x3a0
     u8 reserved3a8[0x78] = {};
-    nn::util::Float2 unk420{};          // +0x420
+    nn::util::Float2 biasTrans{};                // +0x420
 };
-static_assert(NN_OFFSETOF(World19c0, unk420) == 0x420);
+static_assert(NN_OFFSETOF(World19c0, biasTrans) == 0x420);
 
 /// Two override settings and how far it is from the one to the other
 struct EnvSettingsRequest {
@@ -509,8 +509,8 @@ struct WorldEnvOverride {
     EnvPaletteSpeed actorLayerSpeed{};  // +0x0fb0
     u8 reserved0fb4[4] = {};
     EnvLayerName actorLayer;            // +0x0fb8
-    f32 sky698 = 0.0f;                  // +0x10d8
-    f32 sky6b8 = 0.0f;                  // +0x10dc
+    f32 skyMieSymmetrical = 0.0f;       // +0x10d8
+    f32 skyMieAmplifier = 0.0f;         // +0x10dc
     u8 reserved10e0[0x40] = {};
     f32 depthShadowScale = 0.0f;        // +0x1120
     f32 depthShadowOff = 0.0f;          // +0x1124
@@ -531,7 +531,7 @@ static_assert(NN_OFFSETOF(WorldEnvOverride, regionPalette) == 0xa10);
 static_assert(NN_OFFSETOF(WorldEnvOverride, paletteSpeed) == 0xc50);
 static_assert(NN_OFFSETOF(WorldEnvOverride, regionWeight) == 0xd78);
 static_assert(NN_OFFSETOF(WorldEnvOverride, actorLayer) == 0xfb8);
-static_assert(NN_OFFSETOF(WorldEnvOverride, sky6b8) == 0x10dc);
+static_assert(NN_OFFSETOF(WorldEnvOverride, skyMieAmplifier) == 0x10dc);
 static_assert(NN_OFFSETOF(WorldEnvOverride, actorVignetting) == 0x1160);
 static_assert(sizeof(WorldEnvOverride) == 0x11a0);
 
@@ -732,17 +732,18 @@ struct WorldEnv : EnvWorldParams {
     nn::util::Float3 moonVisibleDirection{};   // +0xb20
     nn::util::Float3 sunDirection{};           // +0xb2c: to the one of the two that is up
     nn::util::Float3 lightDirection{};         // +0xb38: the main light's
-    nn::util::Float3 savedA18Unk138{};         // +0xb44: while Flag_A18Replaced is set
-    nn::util::Float3 savedA18Unk160{};         // +0xb50
-    f32 skyB5c = 0.0f;                         // +0xb5c
-    f32 skyB60 = 0.0f;                         // +0xb60: 1 - skyB5c
+    nn::util::Float3 savedLeavesViewPos{};     // +0xb44: while EnvWorldParams::Flag_LeavesProjectorReplaced is set
+    nn::util::Float3 savedLeavesViewAt{};      // +0xb50
+    // +0xb5c: 0 to 1 and back to 0 around the moment the light goes from the sun to the moon, or back
+    f32 sunMoonSwitch = 0.0f;
+    f32 sunMoonSwitchRest = 0.0f;              // +0xb60: 1 - sunMoonSwitch
     f32 twilight = 0.0f;                       // +0xb64: 1 when the sun or the moon goes down
     f32 shade = 0.0f;                          // +0xb68: to 1 while isShaded
-    f32 unkB6c = 0.0f;                         // +0xb6c: 1
-    f32 unkB70 = 0.0f;                         // +0xb70: the cloud shadow
+    f32 unkB6c = 0.0f;                         // +0xb6c: always 1; its reader is not known
+    f32 cloudShadowRate = 0.0f;                // +0xb70: the cloud shadow
     f32 depthShadowScale = 0.0f;               // +0xb74: to 0
-    f32 unkB78 = 0.0f;                         // +0xb78: to the palette's
-    nn::util::Float3 unkB7c{};                 // +0xb7c: the parts of the morning, the day and the evening
+    f32 softShadowRate = 0.0f;                 // +0xb78: eased towards the weather setting's
+    nn::util::Float3 dayParts{};               // +0xb7c: the parts of the morning, the day and the evening
     f32 dofHeat = 0.0f;                        // +0xb88: the indirect texture's translation
     EnvPaletteSpeed paletteSpeeds[4] = {};     // +0xb8c: kept: the palette's, the area's, the local and event layers'
     DofFocus::Lens dofFocus{};                 // +0xb9c
@@ -763,7 +764,7 @@ struct WorldEnv : EnvWorldParams {
     f32 skyFogUnk8c = 0.0f;                    // +0xc8c
     f32 skyFogMinStart = 0.0f;                 // +0xc90
     f32 skyFogMinEnd = 0.0f;                   // +0xc94
-    f32 appliedDa4 = 0.0f;                     // +0xc98
+    f32 appliedLightDarkness = 0.0f;           // +0xc98
     f32 appliedDiffuseAmbient = 0.0f;          // +0xc9c: NaN: none yet
     f32 appliedSpecularAmbient = 0.0f;         // +0xca0
     u8 reservedCa4[4] = {};
@@ -772,10 +773,10 @@ struct WorldEnv : EnvWorldParams {
     f32 appliedRainUnused = 0.0f;              // +0xcb0: always 0
     f32 appliedBlendWeight = 0.0f;             // +0xcb4
     f32 appliedCloudRatio = 0.0f;              // +0xcb8
-    f32 applied5c4 = 0.0f;                     // +0xcbc
+    f32 appliedCloudShadowRate = 0.0f;         // +0xcbc
     f32 appliedDepthShadowOff = 0.0f;          // +0xcc0
     f32 appliedDepthShadowScale = 0.0f;        // +0xcc4
-    f32 appliedUnkB78 = 0.0f;                  // +0xcc8
+    f32 appliedSoftShadowRate = 0.0f;          // +0xcc8
     f32 appliedDb4 = 0.0f;                     // +0xccc
     DayWindow sunTime;                         // +0xcd0
     DayWindow moonTime;                        // +0xcd8
@@ -873,7 +874,7 @@ private:
     void ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override);
     void ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow);
     void ApplyLocalShadowOverrides(LocalShadowManager& shadow) const;
-    void ApplyA18(RmScene& scene);
+    void ApplyLeavesProjector(RmScene& scene);
     f32 CalcStarBrightness() const;
     void SetDofOverrides(DofSettings& dof) const;
     void ApplyViewWords(RmScene& scene, const RmModelScene& mainScene) const;
@@ -911,9 +912,9 @@ void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity);
 /// Puts 1 - off and 1 - scale into the material parameters p_dynamic_depth_shadow_off and _scale (not ported)
 void SetDepthShadowWords(RmScene& scene, f32 off, f32 scale);
 /// The override settings' integer value (not ported)
-s32 GetEnvInt(const EnvValues448& values, s32 index);
+s32 GetEnvInt(const EnvOverrideValues& values, s32 index);
 /// The override settings' vector of two (not ported)
-nn::util::Float2 GetEnvVector2(const EnvValues448& values, s32 index);
+nn::util::Float2 GetEnvVector2(const EnvOverrideValues& values, s32 index);
 /// The scene's light colour from a color temperature (nothing is done when these are the last ones)
 void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale);
 

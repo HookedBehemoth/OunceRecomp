@@ -8,7 +8,7 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 IntensityValueIndex = 7;   // the first light's
+constexpr s32 IntensityValueIndex = EnvPaletteValue::CharaLightIntensity;   // the first light's
 
 /// A light's indices in the override settings
 struct OverrideIndices {
@@ -20,15 +20,19 @@ struct OverrideIndices {
     s32 pitch;
 };
 constexpr OverrideIndices LightOverrideIndices[CharaLightUpdater::LightCount] = {
-    {0x24, 0x26, 0x27, 0x28, 0x29, 0x2a},
-    {0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32},
+    {EnvSettingsValue::IsEnableCharaLight, EnvSettingsValue::IsOverwriteCharaLight,
+     EnvSettingsValue::CharaLightIntensity, EnvSettingsValue::CharaLightColor, EnvSettingsValue::CharaLightAzimuth,
+         EnvSettingsValue::CharaLightElevation},
+    {EnvSettingsValue::IsEnableCharaLightSub, EnvSettingsValue::IsOverwriteCharaLightSub,
+     EnvSettingsValue::CharaLightSubIntensity, EnvSettingsValue::CharaLightSubColor,
+         EnvSettingsValue::CharaLightSubAzimuth, EnvSettingsValue::CharaLightSubElevation},
     {0, 0, 0, 0, 0, 0},
 };
 
 EnvLight* FindLight(const EnvPlayer& player, u32 lightIndex) {
     const RmScene* pScene = player.pScene;
     if (pScene == nullptr || (pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return nullptr;
-    const EnvLight* const lights[] = {pScene->lights.pUnk08, pScene->lights.pUnk10, pScene->lights.pUnk18};
+    const EnvLight* const lights[] = {pScene->lights.pChara, pScene->lights.pCharaSub, pScene->lights.pCharaFieldObj};
     if (lightIndex >= CharaLightUpdater::LightCount) return nullptr;
     return const_cast<EnvLight*>(lights[lightIndex]);
 }

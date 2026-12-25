@@ -6,6 +6,9 @@
 
 namespace gsys {
 
+namespace Palette = EnvPaletteValue;
+namespace Settings = EnvSettingsValue;
+
 namespace {
 
 constexpr f32 MinValue = 1.1920929e-07f;
@@ -66,10 +69,11 @@ f32 SceneEnvValues::Get(s32 index, u32 kind) {
     f32 value = 1.0f;
     if (pBase != nullptr) {
         // (these never blend)
-        const bool isNextOnly = index == 0x56 || index == 0x57 || index == 0x65 || index == 0x66;
+        const bool isNextOnly = index == Palette::SunElevation || index == Palette::SunAzimuth ||
+                                index == Palette::RainRatio || index == Palette::SnowRatio;
         if (isNextOnly) {
             value = (pNext != nullptr ? pNext : pBase)->GetValue(index, kind);
-        } else if (index == 0x5b) {
+        } else if (index == Palette::CloudAlphaMulRate) {
             value = pBase->GetValue(index, kind);
         } else {
             value = Blend(index, kind);
@@ -84,10 +88,10 @@ f32 EnvWorldParams::GetExposure(RmScene& scene) {
     if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) {
         SceneShadingAnalyzer& light = *scene.pShadingAnalyzer;
         light.baseEv = exposure;
-        light.weightA = values.Get(1, 0);
-        light.weightB = values.Get(2, 0);
-        const f32 lowB = values.Get(3, 0);
-        const f32 highB = values.Get(4, 0);
+        light.weightA = values.Get(Palette::ExposureShadowCorrect, 0);
+        light.weightB = values.Get(Palette::ExposureBakeLightCorrect, 0);
+        const f32 lowB = values.Get(Palette::ExposureBakeLightMinLuminance, 0);
+        const f32 highB = values.Get(Palette::ExposureBakeLightMaxLuminance, 0);
         light.lowB = lowB;
         light.highB = highB;
         if (light.fixedFlags & SceneShadingAnalyzer::Fixed_Ev) {
@@ -99,23 +103,23 @@ f32 EnvWorldParams::GetExposure(RmScene& scene) {
         }
         value = ValueOrOne(value);
     }
-    return ValueOrOne(values448.Get(0x23, 0)) + value;
+    return ValueOrOne(overrideValues.Get(Settings::ExposureCompensation, 0)) + value;
 }
 
 f32 EnvWorldParams::GetAdjusted(s32 index, RmScene& scene) {
     switch (index) {
-    case Adjusted_1:
-        return values.Get(0x5c, 0);
-    case Adjusted_2:
-        return values.Get(0x5d, 0);
+    case Adjusted_MaxWindPower:
+        return values.Get(Palette::MaxWindPower, 0);
+    case Adjusted_MinWindPower:
+        return values.Get(Palette::MinWindPower, 0);
     case Adjusted_Exposure:
         return GetExposure(scene);
-    case Adjusted_11:
-        return values.Get(0x65, 0);
-    case Adjusted_12:
-        return values.Get(0x66, 0);
-    case Adjusted_13:
-        return values.Get(0x60, 0);
+    case Adjusted_RainRatio:
+        return values.Get(Palette::RainRatio, 0);
+    case Adjusted_SnowRatio:
+        return values.Get(Palette::SnowRatio, 0);
+    case Adjusted_CloudyRatio:
+        return values.Get(Palette::CloudyRatio, 0);
     }
     return 0.0f;
 }

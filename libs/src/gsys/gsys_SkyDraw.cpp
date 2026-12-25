@@ -128,27 +128,27 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.inverseView[7] += sky.worldAltitude;
 
     const f32 depth = camera.farDistance - camera.nearDistance;
-    const f32 range = sky.fogEnd - sky.fogStart;
-    const f32 secondRange = sky.unk940 - sky.unk920;
+    const f32 range = sky.scatterFogFar - sky.scatterFogNear;
+    const f32 secondRange = sky.adhocFogFar - sky.adhocFogNear;
     made.fogScale = 1.0f / range;
-    made.fogOffset = sky.fogStart * made.fogScale;
-    made.fogNear = sky.fogStart / depth;
+    made.fogOffset = sky.scatterFogNear * made.fogScale;
+    made.fogNear = sky.scatterFogNear / depth;
     made.fogRange = depth / range;
-    made.scatterFogCoeff[0] = sky.unk8e0;
-    made.scatterFogCoeff[1] = sky.unk900;
-    made.scatterFogCoeff[2] = sky.unk8c0;
+    made.scatterFogCoeff[0] = sky.scatterFogAttenuation;
+    made.scatterFogCoeff[1] = sky.scatterFogHorizontal;
+    made.scatterFogCoeff[2] = sky.scatterFogDensity;
     made.normalFogDistance[0] = 1.0f / secondRange;
-    made.normalFogDistance[1] = sky.unk920 * made.normalFogDistance[0];
-    made.normalFogDistance[2] = sky.unk920 / depth;
+    made.normalFogDistance[1] = sky.adhocFogNear * made.normalFogDistance[0];
+    made.normalFogDistance[2] = sky.adhocFogNear / depth;
     made.normalFogDistance[3] = depth / secondRange;
-    const bool hasFog = sky.unk9c0.w > 0.0f;
-    made.normalFogCoeff[0] = hasFog ? sky.unk960 : 0.0f;
-    made.normalFogCoeff[1] = hasFog ? sky.unk980 : 0.0f;
-    made.normalFogCoeff[2] = hasFog ? sky.unk9a0 : 1.0f;
-    made.normalFogCoeff[3] = sky.unk9c0.w;
-    made.fogColor[0] = sky.unk9c0.x;
-    made.fogColor[1] = sky.unk9c0.y;
-    made.fogColor[2] = sky.unk9c0.z;
+    const bool hasFog = sky.adhocFogColor.w > 0.0f;
+    made.normalFogCoeff[0] = hasFog ? sky.adhocFogAttenuationGround : 0.0f;
+    made.normalFogCoeff[1] = hasFog ? sky.adhocFogAttenuationSky : 0.0f;
+    made.normalFogCoeff[2] = hasFog ? sky.adhocFogAttenuationSkyMinScale : 1.0f;
+    made.normalFogCoeff[3] = sky.adhocFogColor.w;
+    made.fogColor[0] = sky.adhocFogColor.x;
+    made.fogColor[1] = sky.adhocFogColor.y;
+    made.fogColor[2] = sky.adhocFogColor.z;
     made.fogColor[3] = 1.0f;
 
     const f32 sunSize = nn::util::math::fmax(sky.sunSize, kLeast);
@@ -174,7 +174,8 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
 const agl::ShaderProgram& GetSkyProgram(const RmSkyGround& sky, const EnvSkyFogSettings& view) {
     const agl::ShaderProgram& base = sky.pOwnProgram != nullptr ? *sky.pOwnProgram : sky.GetProgram(RmSkyGround::Program_Sky);
     const agl::ShaderProgramVariations& variations = *base.pVariations;
-    const bool options[] = {(sky.flags & RmSkyGround::Flag_TableOption1) != 0, sky.unk980 > 0.0f && sky.unk9c0.w > 0.0f,
+    const bool options[] = {(sky.flags & RmSkyGround::Flag_TableOption1) != 0, sky.adhocFogAttenuationSky > 0.0f &&
+                            sky.adhocFogColor.w > 0.0f,
                             (sky.flags & RmSkyGround::Flag_SkyOption7) != 0, view.pTexture9 != nullptr,
                             (sky.flags & RmSkyGround::Flag_SkyOption4) != 0};
     u32 index = 0;

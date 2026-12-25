@@ -140,14 +140,14 @@ bool IsSame(const nn::util::Float4& a, const nn::util::Float4& b) {
 
 /// The probe is captured again when the light changed
 void TellLightChanges(RmScene& scene) {
-    const EnvLightState* pLight = scene.pUnkA20;
+    const EnvLightState* pLight = scene.pProbeLight;
     if (pLight == nullptr) return;
     const nn::util::Float4 color = {pLight->color.x, pLight->color.y, pLight->color.z, pLight->colorW};
-    const bool isSame = IsSame(scene.knownColor, color) && IsSame(scene.knownUnk150, pLight->unk150) &&
+    const bool isSame = IsSame(scene.knownColor, color) && IsSame(scene.knownSecondColor, pLight->secondColor) &&
                         scene.knownIntensity == pLight->intensity;
     if (isSame) return;
     scene.knownColor = color;
-    scene.knownUnk150 = pLight->unk150;
+    scene.knownSecondColor = pLight->secondColor;
     scene.knownIntensity = pLight->intensity;
     scene.pViewBlocks->refresh = 1;
 }
@@ -246,7 +246,7 @@ void UpdateShading(RmScene& scene, const RenderPipeline& pipeline) {
     const agl::lyr::Layer* pHolder = pipeline.pViews->pCameraHolder;
     const u32 flags = pHolder != nullptr ? nn::util::ToUnderlying(pHolder->state & agl::lyr::LayerState::Enabled) : 0u;
     SceneShadingAnalyzer& analyzer = *scene.pShadingAnalyzer;
-    analyzer.unk37c = scene.unkDe4;
+    analyzer.unk37c = scene.skyLightAdhocScale;
     analyzer.Update(flags);
     scene.lightDirectionBlend = analyzer.averageC.mean;
 }

@@ -36,7 +36,7 @@ struct CharaLightUpdater {
     nn::util::Float3 direction{};                // +0x10
     f32 intensity = 0.0f;                        // +0x1c
     SceneEnvValues* pValues = nullptr;           // +0x20
-    const EnvValues448* pOverrides = nullptr;    // +0x28
+    const EnvOverrideValues* pOverrides = nullptr;  // +0x28
     u8 reserved30[8] = {};
     u32 lightIndex = 0;                          // +0x38
     u8 isOverridden = 0;                         // +0x3c
