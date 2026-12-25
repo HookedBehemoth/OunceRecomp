@@ -15,6 +15,7 @@
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 #include "vk_internal.h"
+#include "gpu_object_api.h"
 #include "os.h"
 #include "vk_list_api.h"
 #include "vk_image.h"
@@ -254,7 +255,7 @@ bool create_device() {
 }
 
 // ---- the object layer: registrations accepted and counted (nothing reads them) ----
-enum { R_TEX, R_SAMP, R_TEX_POOL, R_TEX_MADE, R_TEX_GONE, R_PROG_SET, R_PROG_GONE, R_POOL, R_POOL_NATIVE, R_WRITE_TEXELS,
+enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_PROG_SET, R_PROG_GONE, R_POOL, R_POOL_NATIVE, R_WRITE_TEXELS,
        R_READ_TEXELS, R_COUNT };
 std::atomic<int64_t> regs[R_COUNT];
 void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
@@ -278,11 +279,10 @@ void register_texture(int id, const nvn_tex* t, const nvn_view* v) {
     image_texture_registered(t);
     pool_texture_registered(id, t, v);
 }
-void register_sampler(int id, const nvn_samp_par* p) {
+void register_sampler(int id, const nn::gfx::SamplerState* p) {
     count(R_SAMP);
     pool_sampler_registered(id, p);
 }
-void set_texture_pool_size(int) { count(R_TEX_POOL); }
 void texture_released(const nvn_tex* t) {
     count(R_TEX_GONE);
     image_texture_released(t);
@@ -393,9 +393,9 @@ void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
 }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
 void gpu_queue_present(gpu_queue* queue, const nvn_tex* t, const int crop[4]) { hsd::present(queue, t, crop); }
-void rx_nvn_register_texture(int id, const nvn_tex* t, const nvn_view* v) { hsd::register_texture(id, t, v); }
-void rx_nvn_register_sampler(int id, const nvn_samp_par* p) { hsd::register_sampler(id, p); }
-void rx_nvn_set_texture_pool_size(int n) { hsd::set_texture_pool_size(n); }
+void gpu_register_texture(int id, const nvn_tex* t, const nvn_view* v) { hsd::register_texture(id, t, v); }
+void gpu_register_sampler(int id, const nn::gfx::SamplerState* p) { hsd::register_sampler(id, p); }
+int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }
 void rx_nvn_texture_released(const nvn_tex* t) { hsd::texture_released(t); }
 void rx_nvn_texture_created(const nvn_tex* t) { hsd::texture_created(t); }
 void rx_nvn_program_released(const nvn_prog* p) { hsd::program_released(p); }

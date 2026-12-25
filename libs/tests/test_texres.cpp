@@ -15,6 +15,7 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_Hash.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 
 namespace {
@@ -22,7 +23,6 @@ namespace {
 agl::TextureDataMgr g_Textures;
 s32 g_Evicted = 0;        // OnTextureDestroyed
 s32 g_Messages = 0;
-s32 g_Registrations = 0;  // textures put in the pool
 s32 g_Rebinds = 0;
 s32 g_Moving = 0;
 s32 g_Notified[2] = {};   // a Replace's owner told: dropped, finished
@@ -279,8 +279,6 @@ namespace {
 struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-    u64 GetTextureHandle(const nn::gfx::Device*, s32, s32) override { return 0; }
-    u64 GetImageHandle(const nn::gfx::Device*, s32) override { return 0; }
     void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
     nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
     void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
@@ -326,10 +324,6 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
     bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
     bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-    bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
-    void SamplerFinalize(NvnSamplerObject*) override {}
-    void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override { ++g_Registrations; }
-    void RegisterSampler(NvnSamplerPoolObject*, s32, const NvnSamplerObject*) override {}
     bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
     void ProgramFinalize(NvnProgramObject*) override {}
     bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
@@ -531,14 +525,14 @@ const u8* TexelsOf(const agl::TextureDataUnit& data) { return static_cast<const 
 void TestMakeAndEvict() {
     agl::TextureDataMgr& mgr = MakeManager();
     const u64 free = mgr.pHeap->GetFreeSize();
-    const s32 registrations = g_Registrations;
+    const s32 registrations = nn::test::gpu::GetTextureRegistrations();
     agl::TextureDataUnit* pA = MakeTexture(mgr, "Tex_A", 0x1000, 0xa1);
     agl::TextureDataUnit* pB = MakeTexture(mgr, "Tex_B", 0x1000, 0xb2);
     NN_TEST_CHECK(pA != nullptr && pB != nullptr);
     if (pA == nullptr || pB == nullptr) return;
     // in the heap's pool with their texels, registered, ready and taken once
     NN_TEST_CHECK(mgr.pHeap->Contains(pA->memory.GetAddress()) && TexelsOf(*pA)[0] == 0xa1 && TexelsOf(*pA)[0xfff] == 0xa1);
-    NN_TEST_CHECK(TexelsOf(*pB)[0] == 0xb2 && g_Registrations == registrations + 2);
+    NN_TEST_CHECK(TexelsOf(*pB)[0] == 0xb2 && nn::test::gpu::GetTextureRegistrations() == registrations + 2);
     NN_TEST_CHECK(pA->references == 1 && pA->Has(agl::TextureDataUnit::Flag::Ready) && pA->Has(agl::TextureDataUnit::Flag::Registered));
     NN_TEST_CHECK(pA->pins == 0 && !agl::detail::IsLocked(pA->memory));
     NN_TEST_CHECK(mgr.Find(agl::TexNameKey::Make("Tex_A")) == &pA->texture);

@@ -63,27 +63,22 @@ s32 ShareSampler(RenderManager& manager, const SamplerDesc& desc, u16 hash) {
 }
 
 void MakeSampler(RenderManager& manager, RegisteredSampler& sampler, s32 id) {
-    GraphicsDevice& device = GetGraphicsDevice();
-    const SamplerDesc& src = sampler.desc;
-    nn::gfx::SamplerDesc desc;
-    desc.minFilter = src.minFilter + src.mipFilter * 2u;
-    desc.magFilter = src.magFilter;
-    desc.wrapS = src.wrap[0];
-    desc.wrapT = src.wrap[1];
-    desc.wrapR = src.wrap[2];
-    desc.minLod = src.minLod;
-    desc.maxLod = src.maxLod;
-    desc.lodBias = src.lodBias;
-    desc.compareMode = src.flags & SamplerDesc::Flag_Compare;
-    desc.compareFunc = src.compareFunc;
-    for (s32 i = 0; i < 4; ++i) desc.borderColor[i] = src.borderColor[i];
-    desc.maxAnisotropy = static_cast<f32>(src.maxAnisotropy);
-    desc.reductionFilter = src.reductionFilter;
-    std::memset(&sampler.nvnSampler, 0, sizeof(sampler.nvnSampler));
-    nn::gfx::Sampler::Init(&sampler.nvnSampler, device.pGfxDevice, desc);
+    const SamplerDesc& desc = sampler.desc;
+    nn::gfx::SamplerState& state = sampler.sampler.state;
+    state.minFilter = static_cast<nn::gfx::MinFilter>(desc.minFilter + desc.mipFilter * 2u);
+    state.magFilter = static_cast<nn::gfx::MagFilter>(desc.magFilter);
+    for (s32 i = 0; i < 3; ++i) state.wrap[i] = static_cast<nn::gfx::WrapMode>(desc.wrap[i]);
+    state.minLod = desc.minLod;
+    state.maxLod = desc.maxLod;
+    state.lodBias = desc.lodBias;
+    state.isComparing = (desc.flags & SamplerDesc::Flag_Compare) != 0;
+    state.compareFunc = static_cast<nn::gfx::CompareFunc>(desc.compareFunc);
+    for (s32 i = 0; i < 4; ++i) state.borderColor[i] = desc.borderColor[i];
+    state.maxAnisotropy = static_cast<f32>(desc.maxAnisotropy);
+    state.reduction = static_cast<nn::gfx::SamplerReduction>(desc.reductionFilter);
     nn::os::AtomicRef<s32>(manager.samplerObjectCount).fetch_add(1);
-    const Lock lock(device.samplerPoolMutex);
-    nn::gfx::RegisterSampler(&device.samplerPool, id, &sampler.nvnSampler);
+    const Lock lock(GetGraphicsDevice().samplerPoolMutex);
+    nn::gfx::RegisterSampler(id, state);
 }
 
 void SortByHash(UnusedList<RegisteredSampler>& samplers) {
@@ -106,7 +101,6 @@ s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc
     sampler.pName = pName;
     sampler.lastFrame = GetFrame();
     if ((sampler.flags & RegisteredSampler::Flag_Made) != 0) {
-        nn::gfx::Sampler::Finalize(&sampler.nvnSampler);
         nn::os::AtomicRef<s32>(manager.samplerObjectCount).fetch_sub(1);
     }
     MakeSampler(manager, sampler, id);
@@ -130,33 +124,22 @@ u16 SamplerDesc::GetHash() const {
 }
 
 // sampler_desc_from_nvn
-void SamplerDesc::SetFromNvnSampler(const NvnSamplerObject* pNvnSampler) {
-    using MinFilter = nn::gfx::NvnMinFilter;
-    constexpr u32 kNearestMipmapNearest = nn::util::ToUnderlying(MinFilter::NearestMipmapNearest);   // from here on with mipmaps
-    constexpr u32 kNearestMipmapLinear = nn::util::ToUnderlying(MinFilter::NearestMipmapLinear);
-    constexpr u32 kCompareRToTexture = nn::util::ToUnderlying(nn::gfx::NvnCompareMode::CompareRToTexture);
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    u32 nvnMin, nvnMag;
-    gfx.SamplerGetMinMagFilter(pNvnSampler, &nvnMin, &nvnMag);
-    // (linear: NVN's 1, 3 and 5; the nearest ones are 0, 2 and 4)
-    minFilter = (nvnMin & ~kNearestMipmapNearest) != 0 && nvnMin != kNearestMipmapLinear;
-    magFilter = static_cast<u8>(nvnMag);
+void SamplerDesc::SetFromSampler(const nn::gfx::SamplerState* pSampler) {
+    using nn::gfx::MinFilter;
+    const nn::gfx::SamplerState& state = *pSampler;
+    minFilter = state.minFilter == MinFilter::Linear || state.minFilter == MinFilter::LinearMipmapNearest || state.minFilter == MinFilter::LinearMipmapLinear;
+    magFilter = nn::util::ToUnderlying(state.magFilter);
     // (0: no mipmaps; 1: the nearest level; 2: between levels)
-    mipFilter = nvnMin < kNearestMipmapNearest ? 0 : (nvnMin & ~1u) == kNearestMipmapNearest ? 1 : 2;
-    u32 wrapS, wrapT, wrapR;
-    gfx.SamplerGetWrapMode(pNvnSampler, &wrapS, &wrapT, &wrapR);
-    wrap[0] = static_cast<u8>(wrapS);
-    wrap[1] = static_cast<u8>(wrapT);
-    wrap[2] = static_cast<u8>(wrapR);
-    gfx.SamplerGetLodClamp(pNvnSampler, &minLod, &maxLod);
-    lodBias = gfx.SamplerGetLodBias(pNvnSampler);
-    u32 compareMode, compareFunction;
-    gfx.SamplerGetCompare(pNvnSampler, &compareMode, &compareFunction);
-    flags = compareMode == kCompareRToTexture ? Flag_Compare : 0;
-    compareFunc = static_cast<u8>(compareFunction);
-    gfx.SamplerGetBorderColor(pNvnSampler, borderColor);
-    maxAnisotropy = static_cast<u8>(static_cast<s32>(gfx.SamplerGetMaxAnisotropy(pNvnSampler)));
-    reductionFilter = static_cast<u8>(gfx.SamplerGetReductionFilter(pNvnSampler));
+    mipFilter = state.minFilter < MinFilter::NearestMipmapNearest ? 0 : state.minFilter < MinFilter::NearestMipmapLinear ? 1 : 2;
+    for (s32 i = 0; i < 3; ++i) wrap[i] = nn::util::ToUnderlying(state.wrap[i]);
+    minLod = state.minLod;
+    maxLod = state.maxLod;
+    lodBias = state.lodBias;
+    flags = state.isComparing ? Flag_Compare : 0;
+    compareFunc = nn::util::ToUnderlying(state.compareFunc);
+    for (s32 i = 0; i < 4; ++i) borderColor[i] = state.borderColor[i];
+    maxAnisotropy = static_cast<u8>(static_cast<s32>(state.maxAnisotropy));
+    reductionFilter = nn::util::ToUnderlying(state.reduction);
 }
 
 bool SamplerDesc::IsSame(const SamplerDesc& other) const {
@@ -231,7 +214,7 @@ bool TextureSamplerData::Refresh(u32& dirtyWord, TextureSamplerData& sampler) {
 }
 
 u64 TextureSamplerData::GetHandle() const {
-    return nn::gfx::GetTextureHandle(GetGraphicsDevice().pGfxDevice, textureId, samplerId);
+    return nn::gfx::GetTextureHandle(textureId, samplerId);
 }
 
 void TextureSamplerData::InitializeState() {
@@ -412,7 +395,7 @@ bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstS
         image.imageId = image.textureId;
     });
     if (image.textureId == TextureData::NoTexture) return false;
-    const u64 handle = nn::gfx::GetImageHandle(GetGraphicsDevice().pGfxDevice, image.imageId);
+    const u64 handle = nn::gfx::GetImageHandle(image.imageId);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     ForEachStage(location, [&](agl::ShaderStage stage, s32 slot) {
         cmd.BindImage(static_cast<u32>(stage), firstSlot + slot, handle);

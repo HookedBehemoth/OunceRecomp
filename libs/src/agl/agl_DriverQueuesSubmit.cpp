@@ -222,15 +222,12 @@ void DriverQueues::BeginHead(DrawHolder* pHolder) {
             if (nn::util::HasAny(flags, DriverFlag::HeadWaitEvent) && !nn::util::HasAny(slot.flags, QueueSlotFlag::NoHeadWait)) {
                 headEvent.Wait(headHolder);
             }
-            if ((nn::util::HasAny(flags, DriverFlag::HeadInitPools) && nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) ||
-                (nn::util::HasAny(flags, DriverFlag::HeadInitScratch) && nn::util::HasAny(slot.flags, QueueSlotFlag::HeadSetsPools))) {
+            const bool isInitialized = nn::util::HasAny(flags, DriverFlag::HeadInitPools) ||
+                                       (nn::util::HasAny(flags, DriverFlag::HeadInitScratch) && nn::util::HasAny(slot.flags, QueueSlotFlag::HeadSetsPools));
+            if (isInitialized && nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) {
                 nn::gfx::CommandBuffer cmd(headHolder.pCommands);
-                cmd.SetSamplerPool(&device.samplerPool);
-                cmd.SetTexturePool(&device.texturePool);
-                if (nn::util::HasAny(slot.flags, QueueSlotFlag::WithPrimaryQueue)) {
-                    if (device.scratchSize != 0) cmd.SetShaderScratchMemory(device.pScratchPool, 0, device.scratchSize);
-                    cmd.SetComputeWorkloadPriority(nn::util::HasAny(slot.flags, QueueSlotFlag::ComputeHighPriority) ? kPriorityHigh : kPriorityNormal);
-                }
+                if (device.scratchSize != 0) cmd.SetShaderScratchMemory(device.pScratchPool, 0, device.scratchSize);
+                cmd.SetComputeWorkloadPriority(nn::util::HasAny(slot.flags, QueueSlotFlag::ComputeHighPriority) ? kPriorityHigh : kPriorityNormal);
             }
 
             EndComputeList(headHolder);

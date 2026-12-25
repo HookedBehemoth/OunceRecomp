@@ -418,7 +418,7 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
         GraphicsDevice& device = GetGraphicsDevice();
         nn::os::LockMutex(&device.texturePoolMutex);
         const s32 id = __atomic_fetch_add(&device.nextTextureId, 1, __ATOMIC_SEQ_CST);
-        gfx.RegisterTexture(&device.texturePool, id, pTexture, nullptr);
+        nn::gfx::RegisterTexture(id, pTexture, nullptr);
         nn::os::UnlockMutex(&device.texturePoolMutex);
     };
     gfx.TextureBuilderSetStorage(&colorBuilder, pPool, 0);

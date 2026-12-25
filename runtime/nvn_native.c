@@ -571,15 +571,7 @@ NV(nvnDeviceRegisterFastClearColor) { RET(0); }   /* "not registered": the game 
 NV(nvnDeviceRegisterFastClearColori) { RET(0); }
 NV(nvnDeviceRegisterFastClearColorui) { RET(0); }
 NV(nvnDeviceRegisterFastClearDepth) { RET(0); }
-NV(nvnDeviceGetImageHandle) { RET((uint64_t)I(1)); }
 /* combined handle = texture id (20 bits) | sampler id << 20: the Maxwell layout, which the shaders' handle reads expect */
-NV(nvnDeviceGetTextureHandle) {
-    const int t = I(1), s = I(2);
-    /* The SDK sign-extends both ids before combining them, and texture 0 always means no handle.
-       A missing texture can have id -1 (Castle Town's guard house): it stays the all-ones sentinel,
-       rather than stopping the game here. Keep the signed ids, including their upper bits. */
-    RET(t ? (uint64_t)t | (uint64_t)s << 20 : 0);
-}
 NV(nvnDeviceGetTexelFetchHandle) { RET((uint64_t)I(1)); }
 NV(nvnDeviceGetSeparateTextureHandle) { RET((uint64_t)I(1)); }
 NV(nvnDeviceGetSeparateSamplerHandle) { RET((uint64_t)I(1) << 20); }
@@ -812,29 +804,6 @@ NV(nvnBufferInvalidateMappedRange) {
 NV(nvnBufferSetDebugLabel) {}
 
 /* ---- descriptor pools ---- */
-NV(nvnTexturePoolInitialize) {
-    nvn_dpool *o = (nvn_dpool *)P(0);
-    o->pool = (const nvn_pool *)P(1);
-    o->off = (int64_t)U64(2);
-    o->n = I(3);
-    rx_nvn_set_texture_pool_size(o->n);
-    hos_log("nvn: texture pool of %d descriptors", o->n);
-    RET(1);
-}
-NV(nvnTexturePoolFinalize) {}
-NV(nvnTexturePoolSetDebugLabel) {}
-volatile int64_t nvn_texture_registrations;   /* (texture and image ids registered, for the patches' logs) */
-NV(nvnTexturePoolRegisterTexture) { os_atomic_inc(&nvn_texture_registrations); rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
-NV(nvnSamplerPoolInitialize) {
-    nvn_dpool *o = (nvn_dpool *)P(0);
-    o->pool = (const nvn_pool *)P(1);
-    o->off = (int64_t)U64(2);
-    o->n = I(3);
-    RET(1);
-}
-NV(nvnSamplerPoolFinalize) {}
-NV(nvnSamplerPoolSetDebugLabel) {}
-NV(nvnSamplerPoolRegisterSampler) { rx_nvn_register_sampler(I(1), &((const nvn_samp *)P(2))->p); }
 
 /* ---- textures ---- */
 /* (runtime) A texture builder of no address: a scratch one instead, said once. The game passed 0 after a long freeze (the
@@ -1303,56 +1272,6 @@ NV(nvnTextureWriteTexelsStrided,
 NV(nvnTextureFlushTexels) {}
 NV(nvnTextureInvalidateTexels) {}
 
-/* ---- samplers ---- */
-#define SB(x) (&((nvn_samp_builder *)(x))->p)
-#define CSB(x) (&((const nvn_samp_builder *)(x))->p)
-#define CSP(x) (&((const nvn_samp *)(x))->p)
-NV(nvnSamplerBuilderSetDefaults) {
-    nvn_samp_builder *b = (nvn_samp_builder *)P(0);
-    void *dev = b->dev;
-    memset(b, 0, sizeof *b);
-    b->dev = dev;
-    b->p.minf = NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR;
-    b->p.magf = NVN_MAG_FILTER_LINEAR;
-    b->p.ws = b->p.wt = b->p.wr = NVN_WRAP_MODE_REPEAT;
-    b->p.cmp_func = NVN_COMPARE_FUNC_LESS;
-    b->p.lod_min = -1000.f, b->p.lod_max = 1000.f, b->p.aniso = 1.f;
-}
-NV(nvnSamplerBuilderSetDevice) { ((nvn_samp_builder *)P(0))->dev = P(1); }
-NV(nvnSamplerBuilderSetMinMagFilter) { SB(P(0))->minf = (uint8_t)U32(1); SB(P(0))->magf = (uint8_t)U32(2); }
-NV(nvnSamplerBuilderSetWrapMode) { nvn_samp_par *p = SB(P(0)); p->ws = (uint8_t)U32(1), p->wt = (uint8_t)U32(2), p->wr = (uint8_t)U32(3); }
-NV(nvnSamplerBuilderSetLodClamp) { SB(P(0))->lod_min = F(0); SB(P(0))->lod_max = F(1); }
-NV(nvnSamplerBuilderSetLodBias) { SB(P(0))->lod_bias = F(0); }
-NV(nvnSamplerBuilderSetCompare) { SB(P(0))->cmp_mode = (uint8_t)U32(1); SB(P(0))->cmp_func = (uint8_t)U32(2); }
-NV(nvnSamplerBuilderSetBorderColor) { memcpy(SB(P(0))->border, PN(1, 16), 16); }
-NV(nvnSamplerBuilderSetBorderColori) { const int32_t *v = (const int32_t *)P(1); for (int i = 0; i < 4; i++) SB(P(0))->border[i] = (float)v[i]; }
-NV(nvnSamplerBuilderSetBorderColorui) { const uint32_t *v = (const uint32_t *)P(1); for (int i = 0; i < 4; i++) SB(P(0))->border[i] = (float)v[i]; }
-NV(nvnSamplerBuilderSetMaxAnisotropy) { SB(P(0))->aniso = F(0); }
-NV(nvnSamplerBuilderSetLodSnap) { SB(P(0))->lod_snap = F(0); }
-NV(nvnSamplerBuilderSetReductionFilter) {
-    if (U32(1) > 2) die("sampler reduction %u", U32(1));
-    SB(P(0))->reduction = (uint8_t)U32(1);
-}
-NV(nvnSamplerBuilderGetMinMagFilter) { *(int *)P(1) = CSB(P(0))->minf; *(int *)P(2) = CSB(P(0))->magf; }
-NV(nvnSamplerBuilderGetWrapMode) { const nvn_samp_par *p = CSB(P(0)); *(int *)P(1) = p->ws; *(int *)P(2) = p->wt; *(int *)P(3) = p->wr; }
-NV(nvnSamplerBuilderGetReductionFilter) { RET(CSB(P(0))->reduction); }
-NV(nvnSamplerInitialize) {
-    nvn_samp *o = (nvn_samp *)P(0);
-    o->magic = NVN_MAGIC('S', 'M', 'P', 0);
-    o->p = *CSB(P(1));
-    RET(1);
-}
-NV(nvnSamplerFinalize) { ((nvn_samp *)P(0))->magic = 0; }
-NV(nvnSamplerSetDebugLabel) {}
-NV(nvnSamplerGetMinMagFilter) { *(int *)P(1) = CSP(P(0))->minf; *(int *)P(2) = CSP(P(0))->magf; }
-NV(nvnSamplerGetWrapMode) { const nvn_samp_par *p = CSP(P(0)); *(int *)P(1) = p->ws; *(int *)P(2) = p->wt; *(int *)P(3) = p->wr; }
-NV(nvnSamplerGetLodClamp) { *(float *)P(1) = CSP(P(0))->lod_min; *(float *)P(2) = CSP(P(0))->lod_max; }
-NV(nvnSamplerGetLodBias) { retf(c, CSP(P(0))->lod_bias); }
-NV(nvnSamplerGetCompare) { *(int *)P(1) = CSP(P(0))->cmp_mode; *(int *)P(2) = CSP(P(0))->cmp_func; }
-NV(nvnSamplerGetBorderColor) { memcpy(PN(1, 16), CSP(P(0))->border, 16); }
-NV(nvnSamplerGetMaxAnisotropy) { retf(c, CSP(P(0))->aniso); }
-NV(nvnSamplerGetReductionFilter) { RET(CSP(P(0))->reduction); }
-NV(nvnSamplerGetDebugID) { RET(U64(0)); }
 
 /* ---- programs: the stages' code addresses and control sections (translated by the replay) ---- */
 NV(nvnProgramInitialize) {
@@ -1539,15 +1458,8 @@ NV(nvnTextureBuilderGetMemoryPool) { RETP(CTB(P(0))->pool); }
 NV(nvnBufferBuilderGetMemoryPool) { RETP(((const nvn_buffer_builder *)P(0))->pool); }
 NV(nvnBufferBuilderGetMemoryOffset) { RET((uint64_t)((const nvn_buffer_builder *)P(0))->off); }
 NV(nvnBufferBuilderGetSize) { RET(((const nvn_buffer_builder *)P(0))->size); }
-NV(nvnTexturePoolGetMemoryPool) { RETP(((const nvn_dpool *)P(0))->pool); }
-NV(nvnTexturePoolGetMemoryOffset) { RET((uint64_t)((const nvn_dpool *)P(0))->off); }
-NV(nvnTexturePoolGetSize) { RET((uint32_t)((const nvn_dpool *)P(0))->n); }
-NV(nvnSamplerPoolGetMemoryPool) { RETP(((const nvn_dpool *)P(0))->pool); }
-NV(nvnSamplerPoolGetMemoryOffset) { RET((uint64_t)((const nvn_dpool *)P(0))->off); }
-NV(nvnSamplerPoolGetSize) { RET((uint32_t)((const nvn_dpool *)P(0))->n); }
 
 /* images share the texture pool's ids: the replay finds an image's texture as it finds a texture's */
-NV(nvnTexturePoolRegisterImage) { os_atomic_inc(&nvn_texture_registrations); rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
 
 /* ---- the procs ---- */
 typedef struct { const char *name; A64Fn fn, counted; HosProc *proc; } nvn_impl;
@@ -1564,8 +1476,6 @@ static const nvn_impl impls[] = {
     NVE(nvnDeviceRegisterFastClearColori),
     NVE(nvnDeviceRegisterFastClearColorui),
     NVE(nvnDeviceRegisterFastClearDepth),
-    NVE(nvnDeviceGetImageHandle),
-    NVE(nvnDeviceGetTextureHandle),
     NVE(nvnDeviceGetTexelFetchHandle),
     NVE(nvnDeviceGetSeparateTextureHandle),
     NVE(nvnDeviceGetSeparateSamplerHandle),
@@ -1605,14 +1515,6 @@ static const nvn_impl impls[] = {
     NVE(nvnBufferFlushMappedRange),
     NVE(nvnBufferInvalidateMappedRange),
     NVE(nvnBufferSetDebugLabel),
-    NVE(nvnTexturePoolInitialize),
-    NVE(nvnTexturePoolFinalize),
-    NVE(nvnTexturePoolSetDebugLabel),
-    NVE(nvnTexturePoolRegisterTexture),
-    NVE(nvnSamplerPoolInitialize),
-    NVE(nvnSamplerPoolFinalize),
-    NVE(nvnSamplerPoolSetDebugLabel),
-    NVE(nvnSamplerPoolRegisterSampler),
     NVE(nvnTextureBuilderSetDefaults),
     NVE(nvnTextureBuilderSetDevice),
     NVE(nvnTextureBuilderSetFlags),
@@ -1687,34 +1589,6 @@ static const nvn_impl impls[] = {
     NVE(nvnTextureWriteTexelsStrided),
     NVE(nvnTextureFlushTexels),
     NVE(nvnTextureInvalidateTexels),
-    NVE(nvnSamplerBuilderSetDefaults),
-    NVE(nvnSamplerBuilderSetDevice),
-    NVE(nvnSamplerBuilderSetMinMagFilter),
-    NVE(nvnSamplerBuilderSetWrapMode),
-    NVE(nvnSamplerBuilderSetLodClamp),
-    NVE(nvnSamplerBuilderSetLodBias),
-    NVE(nvnSamplerBuilderSetCompare),
-    NVE(nvnSamplerBuilderSetBorderColor),
-    NVE(nvnSamplerBuilderSetBorderColori),
-    NVE(nvnSamplerBuilderSetBorderColorui),
-    NVE(nvnSamplerBuilderSetMaxAnisotropy),
-    NVE(nvnSamplerBuilderSetLodSnap),
-    NVE(nvnSamplerBuilderSetReductionFilter),
-    NVE(nvnSamplerBuilderGetMinMagFilter),
-    NVE(nvnSamplerBuilderGetWrapMode),
-    NVE(nvnSamplerBuilderGetReductionFilter),
-    NVE(nvnSamplerInitialize),
-    NVE(nvnSamplerFinalize),
-    NVE(nvnSamplerSetDebugLabel),
-    NVE(nvnSamplerGetMinMagFilter),
-    NVE(nvnSamplerGetWrapMode),
-    NVE(nvnSamplerGetLodClamp),
-    NVE(nvnSamplerGetLodBias),
-    NVE(nvnSamplerGetCompare),
-    NVE(nvnSamplerGetBorderColor),
-    NVE(nvnSamplerGetMaxAnisotropy),
-    NVE(nvnSamplerGetReductionFilter),
-    NVE(nvnSamplerGetDebugID),
     NVE(nvnProgramInitialize),
     NVE(nvnProgramFinalize),
     NVE(nvnProgramSetShaders),
@@ -1742,13 +1616,6 @@ static const nvn_impl impls[] = {
     NVE(nvnBufferBuilderGetMemoryPool),
     NVE(nvnBufferBuilderGetMemoryOffset),
     NVE(nvnBufferBuilderGetSize),
-    NVE(nvnTexturePoolGetMemoryPool),
-    NVE(nvnTexturePoolGetMemoryOffset),
-    NVE(nvnTexturePoolGetSize),
-    NVE(nvnSamplerPoolGetMemoryPool),
-    NVE(nvnSamplerPoolGetMemoryOffset),
-    NVE(nvnSamplerPoolGetSize),
-    NVE(nvnTexturePoolRegisterImage),
 /* end of table */
 };
 

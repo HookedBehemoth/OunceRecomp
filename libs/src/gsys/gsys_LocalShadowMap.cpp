@@ -172,7 +172,7 @@ u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
 void LocalShadowMap::WriteTextureHandle() {
     if (pTextureHandle == nullptr) return;
     sampler.Refresh();
-    *pTextureHandle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&agl::GetGraphicsDevice().pNvnDevice), sampler.textureId, sampler.samplerId);
+    *pTextureHandle = nn::gfx::GetTextureHandle(sampler.textureId, sampler.samplerId);
 }
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {

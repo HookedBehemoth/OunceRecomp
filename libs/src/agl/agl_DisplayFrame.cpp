@@ -106,8 +106,6 @@ void PrimaryQueue::BeginPrimaryGate() {
         cmd.ContinueRecording();
     }
 
-    cmd.SetSamplerPool(pPrimarySamplerPool);
-    cmd.SetTexturePool(pPrimaryTexturePool);
     cmd.SetShaderScratchMemory(pScratchPool, 0, scratchSize);
 }
 

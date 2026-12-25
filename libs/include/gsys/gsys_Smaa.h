@@ -75,7 +75,7 @@ static_assert(sizeof(SmaaTextureSet) == 0x140);
 struct GUEST_CLASS(vt_smaa_descriptors) SmaaDescriptors {
     GUEST_VIRTUAL(0x10) s32 RegisterTexture(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView);
     /// (the game registers a sampler of its own settings, not this one)
-    GUEST_VIRTUAL(0x20) s32 RegisterSampler(const NvnSamplerObject* pSampler);
+    GUEST_VIRTUAL(0x20) s32 RegisterSampler(const nn::gfx::SamplerState* pSampler);
 };
 
 /// The programs of the compute passes and the memory they share
@@ -164,7 +164,7 @@ struct SmaaNetwork {
     static constexpr u32 Sampler_NearestBorder = 3;    // the edges' and the weights'
 
     struct Sampler {
-        NvnSamplerObject object = {};
+        nn::gfx::SamplerStorage storage;
         s32 id = -1;            // +0x40
         u32 reserved44 = 0;
     };

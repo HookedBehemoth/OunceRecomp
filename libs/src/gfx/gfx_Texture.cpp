@@ -5,6 +5,7 @@
 
 #include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
+#include "gpu_object_api.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -204,5 +205,11 @@ void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoDat
     m_Flags = static_cast<u8>(m_Flags & ~1u);
     m_State = 1;
 }
+
+void RegisterTexture(s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) {
+    gpu_register_texture(id, reinterpret_cast<const nvn_tex*>(pTexture), reinterpret_cast<const nvn_view*>(pView));
+}
+
+void RegisterSampler(s32 id, const SamplerState& sampler) { gpu_register_sampler(id, &sampler); }
 
 }  // namespace nn::gfx

@@ -152,7 +152,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     queueArg.pLayer = pLayer;
     queueArg.pName = kFrameworkName;
     GraphicsDevice& device = *agl::s_pGraphicsDevice;
-    static_cast<PrimaryQueue&>(device).Create(device.pNvnDevice, &device.texturePool, &device.samplerPool, queueArg, pHeap);
+    static_cast<PrimaryQueue&>(device).Create(device.pNvnDevice, nullptr, nullptr, queueArg, pHeap);
     hdrMaxNitsLimit = hdrMaxNitsDefault;
     hdrEnabled = hdrRequested;
     hdrScrgb = prefersRgba16f;

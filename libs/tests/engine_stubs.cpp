@@ -206,15 +206,6 @@ NVN_PROC_LIST(NVN_STUB)
 #undef NVN_STUB
 __attribute__((weak)) uint64_t hr_nvn_BootstrapLoader(const char*) { return 0; }
 
-#define NVN_FLOAT_STUB(name, parameters, ...) \
-    void hr_nvn_##name parameters {}
-NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
-#undef NVN_FLOAT_STUB
-#define NVN_FLOAT_RESULT_STUB(name, parameters, ...) \
-    float hr_nvn_##name parameters { return 0.0f; }
-NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_STUB)
-#undef NVN_FLOAT_RESULT_STUB
-
 #define ENGINE_SLOT_STUB(name) void* hr_##name = nullptr;
 ENGINE_SLOT_LIST(ENGINE_SLOT_STUB)
 #undef ENGINE_SLOT_STUB

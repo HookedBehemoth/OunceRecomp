@@ -319,22 +319,6 @@ struct TextureDesc {
     bool hasSwizzle = false;
 };
 
-struct SamplerDesc {
-    u32 minFilter = 0;
-    u32 magFilter = 0;
-    u32 wrapS = 0;
-    u32 wrapT = 0;
-    u32 wrapR = 0;
-    f32 minLod = 0.0f;
-    f32 maxLod = 1000.0f;
-    f32 lodBias = 0.0f;
-    u32 compareMode = 0;
-    u32 compareFunc = 0;
-    f32 borderColor[4] = {};
-    f32 maxAnisotropy = 1.0f;
-    u32 reductionFilter = 0;
-};
-
 enum ChannelMask : u32 {
     ChannelMask_R = 1u << 0,
     ChannelMask_G = 1u << 1,

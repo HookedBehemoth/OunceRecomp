@@ -73,8 +73,6 @@ void gpu_bind_buffers_deferred(void *list, int ssbo, int stage, int first, int n
 void gpu_bind_textures(void *list, int stage, int first, int n, uint64_t src, const uint64_t *handles);
 void gpu_bind_samplers(void *list, int stage, int first, int n, uint64_t src, const uint64_t *handles);
 void gpu_bind_images(void *list, int stage, int first, int n, uint64_t src, const uint64_t *handles);
-void gpu_set_texture_pool(void *list, const nvn_dpool *pool);
-void gpu_set_sampler_pool(void *list, const nvn_dpool *pool);
 void gpu_push_constants(void *list, uint32_t stage, uint32_t offset, uint32_t size, const void *data);
 
 /* Draws and dispatches */

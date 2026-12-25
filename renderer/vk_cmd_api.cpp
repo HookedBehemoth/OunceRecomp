@@ -673,16 +673,6 @@ void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, cons
     exec_bind_images(l, stage, first, n, src, handles);
 }
 
-void gpu_set_texture_pool(void* list, const nvn_dpool* pool) {
-    (void)pool;
-    CMD_ENTER(list, CMD_SET_TEXTURE_POOL);
-}
-
-void gpu_set_sampler_pool(void* list, const nvn_dpool* pool) {
-    (void)pool;
-    CMD_ENTER(list, CMD_SET_SAMPLER_POOL);
-}
-
 void gpu_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
     CMD_ENTER(list, CMD_PUSH_CONSTANTS);
     if (l->packet || l->dl) { pkt_put_var(l, CMD_PUSH_CONSTANTS, PPushConst{stage, offset, size}, data, size); if (l->packet) return; }
@@ -892,9 +882,6 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
             exec_bind_images(l, r.stage, r.first, cnt, r.src, cnt ? hs : nullptr);
             break;
         }
-        case CMD_SET_TEXTURE_POOL:
-        case CMD_SET_SAMPLER_POOL:
-            break;
         case CMD_PUSH_CONSTANTS: {
             const auto r = pkt_get<PPushConst>(p);
             exec_push_constants(l, r.stage, r.offset, r.size, p + sizeof r);

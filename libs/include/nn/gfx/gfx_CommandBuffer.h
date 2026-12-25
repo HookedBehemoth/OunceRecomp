@@ -90,8 +90,6 @@ public:
     void BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot) const;
     void BindImage(u32 nvnStage, s32 slot, u64 handle) const;
     void BindImages(u32 nvnStage, s32 first, s32 count, const u64* pHandles) const;
-    void SetTexturePool(const NvnTexturePoolObject* pPool) const;
-    void SetSamplerPool(const NvnSamplerPoolObject* pPool) const;
     void PushComputeConstants(s32 offset, u32 size, const void* pData) const;
 
     // Targets, viewports, scissors

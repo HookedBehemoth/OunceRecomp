@@ -27,12 +27,6 @@ public:
     void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) override {
         nvn::DeviceSetDepthMode(pNvnDevice, static_cast<u32>(mode));
     }
-    u64 GetTextureHandle(const Device* pDevice, s32 textureId, s32 samplerId) override {
-        return nvn::DeviceGetTextureHandle(GetNvnDevice(pDevice), textureId, samplerId);
-    }
-    u64 GetImageHandle(const Device* pDevice, s32 textureId) override {
-        return nvn::DeviceGetImageHandle(GetNvnDevice(pDevice), textureId);
-    }
 
     void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice, void* pMemory, u64 size, nvn::MemoryPoolFlags flags) override {
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
@@ -163,67 +157,6 @@ public:
         return nvn::TextureViewGetTarget(pView, reinterpret_cast<uint32_t*>(pTarget)) != 0;
     }
 
-    bool SamplerInit(NvnSamplerObject* pSampler, const Device* pDevice, const SamplerDesc& desc) override {
-        NvnObjectStorage<NvnSamplerBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnSamplerBuilderObject& builder = room.object;
-        nvn::SamplerBuilderSetDevice(&builder, GetNvnDevice(pDevice));
-        nvn::SamplerBuilderSetDefaults(&builder);
-        nvn::SamplerBuilderSetMinMagFilter(&builder, desc.minFilter, desc.magFilter);
-        nvn::SamplerBuilderSetWrapMode(&builder, desc.wrapS, desc.wrapT, desc.wrapR);
-        nvn::SamplerBuilderSetLodClamp(&builder, desc.minLod, desc.maxLod);
-        nvn::SamplerBuilderSetLodBias(&builder, desc.lodBias);
-        nvn::SamplerBuilderSetCompare(&builder, desc.compareMode, desc.compareFunc);
-        nvn::SamplerBuilderSetBorderColor(&builder, desc.borderColor);
-        nvn::SamplerBuilderSetMaxAnisotropy(&builder, desc.maxAnisotropy);
-        nvn::SamplerBuilderSetReductionFilter(&builder, desc.reductionFilter);
-        return nvn::SamplerInitialize(pSampler, &builder) != 0;
-    }
-    void SamplerFinalize(NvnSamplerObject* pSampler) override { nvn::SamplerFinalize(pSampler); }
-    void RegisterTexture(NvnTexturePoolObject* pPool, s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) override {
-        nvn::TexturePoolRegisterTexture(pPool, id, pTexture, pView);
-    }
-    void RegisterSampler(NvnSamplerPoolObject* pPool, s32 id, const NvnSamplerObject* pSampler) override {
-        nvn::SamplerPoolRegisterSampler(pPool, id, pSampler);
-    }
-    void SamplerBuilderSetDevice(NvnSamplerBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override { nvn::SamplerBuilderSetDevice(pBuilder, pNvnDevice); }
-    void SamplerBuilderSetDefaults(NvnSamplerBuilderObject* pBuilder) override { nvn::SamplerBuilderSetDefaults(pBuilder); }
-    void SamplerBuilderSetMinMagFilter(NvnSamplerBuilderObject* pBuilder, u32 minFilter, u32 magFilter) override {
-        nvn::SamplerBuilderSetMinMagFilter(pBuilder, minFilter, magFilter);
-    }
-    void SamplerBuilderSetWrapMode(NvnSamplerBuilderObject* pBuilder, u32 s, u32 t, u32 r) override { nvn::SamplerBuilderSetWrapMode(pBuilder, s, t, r); }
-    void SamplerBuilderSetLodClamp(NvnSamplerBuilderObject* pBuilder, f32 minLod, f32 maxLod) override {
-        nvn::SamplerBuilderSetLodClamp(pBuilder, minLod, maxLod);
-    }
-    void SamplerBuilderSetLodBias(NvnSamplerBuilderObject* pBuilder, f32 bias) override { nvn::SamplerBuilderSetLodBias(pBuilder, bias); }
-    void SamplerBuilderSetCompare(NvnSamplerBuilderObject* pBuilder, u32 mode, u32 func) override { nvn::SamplerBuilderSetCompare(pBuilder, mode, func); }
-    void SamplerBuilderSetBorderColor(NvnSamplerBuilderObject* pBuilder, const f32* pColor) override { nvn::SamplerBuilderSetBorderColor(pBuilder, pColor); }
-    void SamplerBuilderSetMaxAnisotropy(NvnSamplerBuilderObject* pBuilder, f32 maxAnisotropy) override {
-        nvn::SamplerBuilderSetMaxAnisotropy(pBuilder, maxAnisotropy);
-    }
-    void SamplerBuilderSetReductionFilter(NvnSamplerBuilderObject* pBuilder, u32 filter) override { nvn::SamplerBuilderSetReductionFilter(pBuilder, filter); }
-    bool SamplerInitialize(NvnSamplerObject* pSampler, const NvnSamplerBuilderObject* pBuilder) override { return nvn::SamplerInitialize(pSampler, pBuilder) != 0; }
-    void SamplerGetMinMagFilter(const NvnSamplerObject* pSampler, u32* pMin, u32* pMag) override { nvn::SamplerGetMinMagFilter(pSampler, pMin, pMag); }
-    void SamplerGetWrapMode(const NvnSamplerObject* pSampler, u32* pS, u32* pT, u32* pR) override { nvn::SamplerGetWrapMode(pSampler, pS, pT, pR); }
-    void SamplerGetLodClamp(const NvnSamplerObject* pSampler, f32* pMin, f32* pMax) override { nvn::SamplerGetLodClamp(pSampler, pMin, pMax); }
-    f32 SamplerGetLodBias(const NvnSamplerObject* pSampler) override { return nvn::SamplerGetLodBias(pSampler); }
-    void SamplerGetCompare(const NvnSamplerObject* pSampler, u32* pMode, u32* pFunc) override { nvn::SamplerGetCompare(pSampler, pMode, pFunc); }
-    void SamplerGetBorderColor(const NvnSamplerObject* pSampler, f32* pColor) override { nvn::SamplerGetBorderColor(pSampler, pColor); }
-    f32 SamplerGetMaxAnisotropy(const NvnSamplerObject* pSampler) override { return nvn::SamplerGetMaxAnisotropy(pSampler); }
-    u32 SamplerGetReductionFilter(const NvnSamplerObject* pSampler) override { return nvn::SamplerGetReductionFilter(pSampler); }
-    bool SamplerPoolInitialize(NvnSamplerPoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) override {
-        return nvn::SamplerPoolInitialize(pPool, pMemoryPool, offset, count) != 0;
-    }
-    bool TexturePoolInitialize(NvnTexturePoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) override {
-        return nvn::TexturePoolInitialize(pPool, pMemoryPool, offset, count) != 0;
-    }
-    bool SamplerInitFiltered(NvnSamplerObject* pSampler, NvnDeviceObject* pNvnDevice, u32 minFilter, u32 magFilter) override {
-        NvnObjectStorage<NvnSamplerBuilderObject, 0x100> room = {};   // (the room the backend gives it)
-        NvnSamplerBuilderObject& builder = room.object;
-        nvn::SamplerBuilderSetDefaults(&builder);
-        nvn::SamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
-        nvn::SamplerBuilderSetDevice(&builder, pNvnDevice);
-        return nvn::SamplerInitialize(pSampler, &builder) != 0;
-    }
 
     bool ProgramInit(NvnProgramObject* pProgram, const Device* pDevice) override {
         return nvn::ProgramInitialize(pProgram, GetNvnDevice(pDevice)) != 0;

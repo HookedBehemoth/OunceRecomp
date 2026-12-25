@@ -3,6 +3,7 @@
 #include <type_traits>
 
 #include "gpu_cmd_api.h"
+#include "gpu_object_api.h"
 #include "hos_window.h"
 #include "vk_list_api.h"
 
@@ -12,6 +13,7 @@ namespace {
 constexpr s32 kMaxCalls = 256;
 Call s_Calls[kMaxCalls];
 s32 s_CallCount = 0;
+s32 s_TextureRegistrations = 0;
 constexpr Call s_None = {};
 
 template <typename T>
@@ -34,6 +36,8 @@ void Keep(const char* pName, const void* pList, Args... args) {
 }
 
 }  // namespace
+
+s32 GetTextureRegistrations() { return s_TextureRegistrations; }
 
 void Reset() {
     s_CallCount = 0;
@@ -168,8 +172,8 @@ void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, co
 void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     Keep("bind_images", list, stage, first, n, src, handles);
 }
-void gpu_set_texture_pool(void* list, const nvn_dpool* pool) { Keep("set_texture_pool", list, pool); }
-void gpu_set_sampler_pool(void* list, const nvn_dpool* pool) { Keep("set_sampler_pool", list, pool); }
+void gpu_register_texture(int, const nvn_tex*, const nvn_view*) { nn::test::gpu::s_TextureRegistrations++; }
+void gpu_register_sampler(int, const nn::gfx::SamplerState*) {}
 void gpu_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
     Keep("push_constants", list, stage, offset, size, data);
 }

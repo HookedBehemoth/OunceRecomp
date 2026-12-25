@@ -23,8 +23,6 @@ public:
     virtual bool NvnDeviceRegisterFastClearColor(NvnDeviceObject* pNvnDevice, const f32* pColor, nvn::Format format) = 0;
     virtual void NvnDeviceSetWindowOriginMode(NvnDeviceObject* pNvnDevice, WindowOriginMode mode) = 0;
     virtual void NvnDeviceSetDepthMode(NvnDeviceObject* pNvnDevice, DepthMode mode) = 0;
-    virtual u64 GetTextureHandle(const Device* pDevice, s32 textureId, s32 samplerId) = 0;
-    virtual u64 GetImageHandle(const Device* pDevice, s32 textureId) = 0;
 
     // Memory pool
     virtual void MemoryPoolFinalize(NvnMemoryPoolObject* pPool) = 0;
@@ -94,37 +92,6 @@ public:
     virtual bool TextureViewGetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) = 0;
     virtual bool TextureViewGetTarget(const NvnTextureViewObject* pView, nvn::TextureTarget* pTarget) = 0;
 
-    // Sampler & descriptor pools
-    virtual bool SamplerInit(NvnSamplerObject* pSampler, const Device* pDevice, const SamplerDesc& desc) = 0;
-    virtual void SamplerFinalize(NvnSamplerObject* pSampler) = 0;
-    virtual void RegisterTexture(NvnTexturePoolObject* pPool, s32 id, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView) = 0;
-    virtual void RegisterSampler(NvnSamplerPoolObject* pPool, s32 id, const NvnSamplerObject* pSampler) = 0;
-    /// An NVN sampler builder's procs, one each (nn::gfx's SamplerImpl fills it with them), and an NVN sampler's getters
-    virtual void SamplerBuilderSetDevice(NvnSamplerBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
-    virtual void SamplerBuilderSetDefaults(NvnSamplerBuilderObject* pBuilder) = 0;
-    virtual void SamplerBuilderSetMinMagFilter(NvnSamplerBuilderObject* pBuilder, u32 minFilter, u32 magFilter) = 0;
-    virtual void SamplerBuilderSetWrapMode(NvnSamplerBuilderObject* pBuilder, u32 s, u32 t, u32 r) = 0;
-    virtual void SamplerBuilderSetLodClamp(NvnSamplerBuilderObject* pBuilder, f32 minLod, f32 maxLod) = 0;
-    virtual void SamplerBuilderSetLodBias(NvnSamplerBuilderObject* pBuilder, f32 bias) = 0;
-    virtual void SamplerBuilderSetCompare(NvnSamplerBuilderObject* pBuilder, u32 mode, u32 func) = 0;
-    virtual void SamplerBuilderSetBorderColor(NvnSamplerBuilderObject* pBuilder, const f32* pColor) = 0;
-    virtual void SamplerBuilderSetMaxAnisotropy(NvnSamplerBuilderObject* pBuilder, f32 maxAnisotropy) = 0;
-    virtual void SamplerBuilderSetReductionFilter(NvnSamplerBuilderObject* pBuilder, u32 filter) = 0;
-    virtual bool SamplerInitialize(NvnSamplerObject* pSampler, const NvnSamplerBuilderObject* pBuilder) = 0;
-    virtual void SamplerGetMinMagFilter(const NvnSamplerObject* pSampler, u32* pMin, u32* pMag) = 0;
-    virtual void SamplerGetWrapMode(const NvnSamplerObject* pSampler, u32* pS, u32* pT, u32* pR) = 0;
-    virtual void SamplerGetLodClamp(const NvnSamplerObject* pSampler, f32* pMin, f32* pMax) = 0;
-    virtual f32 SamplerGetLodBias(const NvnSamplerObject* pSampler) = 0;
-    virtual void SamplerGetCompare(const NvnSamplerObject* pSampler, u32* pMode, u32* pFunc) = 0;
-    virtual void SamplerGetBorderColor(const NvnSamplerObject* pSampler, f32* pColor) = 0;
-    virtual f32 SamplerGetMaxAnisotropy(const NvnSamplerObject* pSampler) = 0;
-    virtual u32 SamplerGetReductionFilter(const NvnSamplerObject* pSampler) = 0;
-    /// The pools' descriptors in a memory pool, from the offset on
-    virtual bool SamplerPoolInitialize(NvnSamplerPoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) = 0;
-    virtual bool TexturePoolInitialize(NvnTexturePoolObject* pPool, NvnMemoryPoolObject* pMemoryPool, s64 offset, s32 count) = 0;
-    /// A sampler of the filters alone, its builder filled as the engine's descriptor pools fill it (desc_pools_create): the
-    /// defaults, the filters, the NVN device
-    virtual bool SamplerInitFiltered(NvnSamplerObject* pSampler, NvnDeviceObject* pNvnDevice, u32 minFilter, u32 magFilter) = 0;
 
     // Shader program
     virtual bool ProgramInit(NvnProgramObject* pProgram, const Device* pDevice) = 0;

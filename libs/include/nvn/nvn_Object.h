@@ -39,22 +39,6 @@ typedef struct NvnTextureViewObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x10];   /* (4-aligned: the game's code keeps a view in words on its stack) */
 } NvnTextureViewObject;
 NVN_OBJECT_SIZE(NvnTextureViewObject, 0x10);
-typedef struct NvnTexturePoolObject {
-    NVN_OBJECT_ALIGN(0x20) uint8_t reserved[0x20];
-} NvnTexturePoolObject;
-NVN_OBJECT_SIZE(NvnTexturePoolObject, 0x20);
-typedef struct NvnSamplerObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];   /* (the game's objects keep 0x40 bytes for it: nn::gfx's sampler, agl's) */
-} NvnSamplerObject;
-NVN_OBJECT_SIZE(NvnSamplerObject, 0x40);
-typedef struct NvnSamplerBuilderObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];   /* (the game's sampler set-up gives it 0x40 bytes, gfx_sampler_initialize) */
-} NvnSamplerBuilderObject;
-NVN_OBJECT_SIZE(NvnSamplerBuilderObject, 0x40);
-typedef struct NvnSamplerPoolObject {
-    NVN_OBJECT_ALIGN(0x20) uint8_t reserved[0x20];
-} NvnSamplerPoolObject;
-NVN_OBJECT_SIZE(NvnSamplerPoolObject, 0x20);
 typedef struct NvnMemoryPoolObject {
     NVN_OBJECT_ALIGN(0x100) uint8_t reserved[0x100];
 } NvnMemoryPoolObject;

@@ -61,7 +61,7 @@ void BindStorageRange(NvnCommandBufferObject* pNvnCommands, u32 location, u64 ad
 
 bool BindTextureIds(NvnCommandBufferObject* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
     if (textureId == kNoTexture || samplerId == kNoSampler) return false;
-    const u64 handle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&GetGraphicsDevice().pNvnDevice), textureId, samplerId);
+    const u64 handle = nn::gfx::GetTextureHandle(textureId, samplerId);
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
         cmd.BindTexture(static_cast<u32>(stage), slot, handle);

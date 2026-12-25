@@ -61,7 +61,6 @@ typedef struct {
     uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
     int32_t role, cls;
 } nvn_pool;
-typedef struct { const nvn_pool *pool; int64_t off; int32_t n; } nvn_dpool;   /* texture / sampler descriptor pool */
 
 typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
@@ -86,12 +85,6 @@ typedef struct {
 } nvn_view;
 _Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 
-typedef struct {
-    uint8_t minf, magf, ws, wt, wr, cmp_mode, cmp_func, reduction;
-    float lod_min, lod_max, lod_bias, aniso, border[4], lod_snap;
-} nvn_samp_par;
-typedef struct { void *dev; nvn_samp_par p; } nvn_samp_builder;
-typedef struct { uint32_t magic; nvn_samp_par p; } nvn_samp;
 
 /* a program: up to 6 stages, each the shader's code address (GPU) and its control section (guest address) */
 typedef struct { uint64_t data, control; } nvn_stage_data;
@@ -126,9 +119,6 @@ int nvn_depth_minus_w(void);
    game's memcpy reads the targets it copies with the CPU through this, so fences need not wait for them */
 void rx_wait_writebacks_reading(const void *p, uint64_t n);
 /* texture / sampler descriptor registrations (copies are taken) */
-void rx_nvn_register_texture(int id, const nvn_tex *t, const nvn_view *v);
-void rx_nvn_register_sampler(int id, const nvn_samp_par *p);
-void rx_nvn_set_texture_pool_size(int n);
 /* objects that went away: what the replay made for them can go */
 void rx_nvn_texture_released(const nvn_tex *t);
 void rx_nvn_texture_created(const nvn_tex *t);

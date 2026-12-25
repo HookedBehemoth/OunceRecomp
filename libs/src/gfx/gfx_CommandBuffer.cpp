@@ -239,7 +239,7 @@ void CommandBuffer::BindStorageBuffers(u32 nvnStage, s32 first, s32 count, const
 void CommandBuffer::SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
                                          const DescriptorSlot& samplerSlot) const {
     BindTexture(ToNvnShaderStage(stage), slot,
-                GetTextureHandle(m_pDevice, static_cast<s32>(textureSlot.GetIndex()), static_cast<s32>(samplerSlot.GetIndex())));
+                GetTextureHandle(static_cast<s32>(textureSlot.GetIndex()), static_cast<s32>(samplerSlot.GetIndex())));
 }
 
 void CommandBuffer::BindTexture(u32 nvnStage, s32 slot, u64 handle) const { BindTextures(nvnStage, slot, 1, &handle); }
@@ -254,21 +254,13 @@ void CommandBuffer::BindTexturesDeferred(u32 nvnStage, s32 first, s32 count, con
 }
 
 void CommandBuffer::BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot) const {
-    BindImage(ToNvnShaderStage(stage), slot, GetImageHandle(m_pDevice, static_cast<s32>(imageSlot.GetIndex())));
+    BindImage(ToNvnShaderStage(stage), slot, GetImageHandle(static_cast<s32>(imageSlot.GetIndex())));
 }
 
 void CommandBuffer::BindImage(u32 nvnStage, s32 slot, u64 handle) const { BindImages(nvnStage, slot, 1, &handle); }
 
 void CommandBuffer::BindImages(u32 nvnStage, s32 first, s32 count, const u64* pHandles) const {
     gpu_bind_images(Record(m_pNativeCommandBuffer), static_cast<s32>(nvnStage), first, count, 0, pHandles);
-}
-
-void CommandBuffer::SetTexturePool(const NvnTexturePoolObject* pPool) const {
-    gpu_set_texture_pool(Record(m_pNativeCommandBuffer), reinterpret_cast<const nvn_dpool*>(pPool));
-}
-
-void CommandBuffer::SetSamplerPool(const NvnSamplerPoolObject* pPool) const {
-    gpu_set_sampler_pool(Record(m_pNativeCommandBuffer), reinterpret_cast<const nvn_dpool*>(pPool));
 }
 
 void CommandBuffer::PushComputeConstants(s32 offset, u32 size, const void* pData) const {

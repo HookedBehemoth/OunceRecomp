@@ -27,13 +27,14 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 - NVN values: depth function 2 LESS, 4 LEQUAL, 5 GREATER, 6 NOTEQUAL, 7 GEQUAL, 8 ALWAYS. Swizzle: 2 R, 3 G, 4 B, 5 A.
 - The engine's pass flags pick the functions (`BindStateClassPlain`, [frame](gsys-frame.md)).
 - Offsets of NVN structs are fixed by the game, so `static_assert` checks them.
-- The descriptor pools (`agl::GraphicsDevice::CreateDescriptorPools`, `desc_pools_create`): one 0x22 memory pool from the
-  heap holds the sampler descriptors first, then the texture descriptors, its size rounded up to pages. Ids start at NVN's
-  reserved counts (device info 0x11, 0x12; `nextTextureId`, `nextSamplerId` at the device's +0x214 and +0x210), and the
-  first sampler id is the default sampler's (min filter 3, mag 1). The 0x3018-byte `nn::gfx::Device` is made here too.
-- `nn::gfx::SamplerImpl` (state byte, flag byte, pointer to the NVN sampler it holds at +0x10): `FillSamplerBuilder`
-  converts a `SamplerInfo` through the game's tables (`engine::pGfxAddressModes`, `pGfxComparisonFunctions`,
-  `pGfxBorderColors`, `pGfxReductionFilters`: image aliases, so NVN gets the image's border colour address).
+- Descriptors: `RegisterTexture` and `RegisterSampler` say what an id means, and a handle is the ids in one number
+  (`GetTextureHandle`); there is no pool to bind. Ids start at the device's reserved counts (device info 0x11, 0x12;
+  `nextTextureId`, `nextSamplerId` at the graphics device's +0x214 and +0x210), and the first sampler id is the default
+  sampler's (`agl::GraphicsDevice::CreateDescriptorPools`, `desc_pools_create`, which makes the 0x3018-byte
+  `nn::gfx::Device` too).
+- A sampler is a value (`SamplerState`, [gfx_SamplerState.h](../include/nn/gfx/gfx_SamplerState.h)). `SamplerImpl` (state
+  byte, flag byte, pointer to the sampler it holds at +0x10) makes it of a `SamplerInfo` through the game's tables
+  (`engine::pGfxAddressModes`, `pGfxComparisonFunctions`, `pGfxBorderColors`, `pGfxReductionFilters`).
 - A shader file's code (`ResShaderContainer::Initialize`): the file's own pool takes flags 0x64 (nn::gfx's shader code
   pool, a host pool) from the file's pool info, else the code lies in a given pool at an offset. Each variation's binary
   program (the first of `engine::pGfxVariationProgramOffsets`, the game's preference: binary, intermediate, source) gets
@@ -50,7 +51,6 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
   (`gfx_memory_pool_builder_set_info`); the pool is not mapped. Its pool role is GpuInput unless a caller's holds.
 - `nn::gfx::MemoryPool::Attach` (`gfx_memory_pool_attach`) makes a pool a view of an NVN pool made elsewhere (agl's
   pools): the handle is the other pool, flag bit 0 (+0x111) set, which `Init` clears.
-- An NVN getter with a float result is a `NVN_FLOAT_RESULT_PROC_LIST` line (`nvn_ProcList.h`): the renderer answers in `v0`.
 - The fixed-function state the game sets in Hyrule Field was compared with hr's
   ([state-audit](../../docs/graphics/state-audit.md)).
 

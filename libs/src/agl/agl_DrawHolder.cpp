@@ -65,10 +65,7 @@ NvnMemoryPoolObject* MakePool(nn::gfx::ResourceBackend& gfx, NvnDeviceObject* pN
 
 }  // namespace
 
-void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTexturePool,
-                          NvnSamplerPoolObject* pSamplerPool, const PrimaryQueueArg& arg, sead::Heap* pHeap) {
-    pPrimaryTexturePool = pTexturePool;
-    pPrimarySamplerPool = pSamplerPool;
+void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const DescriptorPool*, const PrimaryQueueArg& arg, sead::Heap* pHeap) {
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     auto getInteger = [&](nn::gfx::DeviceInfo info) {
         s32 value = 0;
@@ -140,7 +137,6 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     device.pVtable = GetVtable(engine::pGraphicsDeviceVtable);
     ResetPrimaryQueue(pDevice);
     device.defaultSamplerId = 0;
-    device.pDescriptorPool = nullptr;
     device.nextSamplerId = 0;
     device.nextTextureId = 0;
     device.pNvnDevice = arg.pNvnDevice;

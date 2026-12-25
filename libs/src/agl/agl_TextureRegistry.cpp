@@ -388,7 +388,7 @@ s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture,
     GraphicsDevice& device = GetGraphicsDevice();
     {
         const Lock lock(device.texturePoolMutex);
-        nn::gfx::RegisterTexture(&device.texturePool, id, pNvnTexture, pView);
+        nn::gfx::RegisterTexture(id, pNvnTexture, pView);
     }
     texture.pNvnTexture = pNvnTexture;
     texture.flags = NN_UTIL_HAS_ANY(nn::gfx::Texture::GetFlags(pNvnTexture), nn::gfx::NvnTextureFlags::Compressible) ? RegisteredTexture::Flag_ClearAtUse : 0u;
@@ -413,15 +413,8 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
 
 // desc_pools_create
 void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
-    constexpr u32 kDeviceInfo_TextureDescriptorSize = 0xf;
-    constexpr u32 kDeviceInfo_SamplerDescriptorSize = 0x10;
     constexpr u32 kDeviceInfo_ReservedTextureDescriptors = 0x11;
     constexpr u32 kDeviceInfo_ReservedSamplerDescriptors = 0x12;
-    constexpr nn::gfx::NvnMemoryPoolFlags kDescriptorPoolFlags =
-        nn::gfx::NvnMemoryPoolFlags::CpuUncached | nn::gfx::NvnMemoryPoolFlags::GpuCached;
-    constexpr u32 kPage = 0x1000;
-    constexpr u32 kMinFilter_LinearMipmapNearest = 3;
-    constexpr u32 kMagFilter_Linear = 1;
 
     auto* pDevice = static_cast<nn::gfx::Device*>(engine::heap_alloc(sizeof(nn::gfx::Device), pHeap, 8));
     std::memset(pDevice, 0, sizeof(nn::gfx::Device));
@@ -431,31 +424,17 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     pDevice->features = nn::gfx::GetDeviceFeatures(pNvnDevice);
 
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    s32 textureSize, samplerSize, reservedTextures, reservedSamplers;
-    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_TextureDescriptorSize, &textureSize);
-    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_SamplerDescriptorSize, &samplerSize);
+    s32 reservedTextures, reservedSamplers;
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedTextureDescriptors, &reservedTextures);
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedSamplerDescriptors, &reservedSamplers);
-    pDescriptorPool = static_cast<NvnMemoryPoolObject*>(engine::heap_alloc(sizeof(NvnMemoryPoolObject), pHeap, 8));
-    // (whole pages, rounded up in 32 bits; the last page's start where that would wrap)
-    const u32 size = static_cast<u32>(samplerSize) * static_cast<u32>(samplerCount) +
-               static_cast<u32>(textureSize) * static_cast<u32>(textureCount);
-    const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, size, kPage);
-    NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> builder;   // (its defaults fill it)
-    gfx.MemoryPoolBuilderSet(&builder.object, pNvnDevice, kDescriptorPoolFlags, storage.pMemory, storage.size);
-    engine::BeginPoolRole(engine::PoolRole::Host, "desc_pools_create");
-    gfx.MemoryPoolInitialize(pDescriptorPool, &builder.object);
-    engine::EndPoolRole();
-    gfx.SamplerPoolInitialize(&samplerPool, pDescriptorPool, 0, samplerCount);
-    gfx.TexturePoolInitialize(&texturePool, pDescriptorPool, static_cast<s64>(samplerSize) * samplerCount, textureCount);
     nextSamplerId = reservedSamplers;
     nextTextureId = reservedTextures;
     // (the game reads the tick and keeps nothing of it)
     nn::os::GetSystemTick();
-    gfx.SamplerInitFiltered(&defaultSampler, pNvnDevice, kMinFilter_LinearMipmapNearest, kMagFilter_Linear);
+    defaultSampler.state = nn::gfx::SamplerState{.minFilter = nn::gfx::MinFilter::LinearMipmapNearest};
     nn::os::LockMutex(&samplerPoolMutex);
     defaultSamplerId = nn::os::AtomicRef<s32>(nextSamplerId).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-    gfx.RegisterSampler(&samplerPool, defaultSamplerId, &defaultSampler);
+    nn::gfx::RegisterSampler(defaultSamplerId, defaultSampler.state);
     nn::os::UnlockMutex(&samplerPoolMutex);
 }
 

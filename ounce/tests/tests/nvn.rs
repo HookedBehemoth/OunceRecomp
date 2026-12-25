@@ -170,23 +170,6 @@ fn tex_builder_guard() {
     run(&mut clean(&exe));
 }
 
-/// nvnDeviceGetTextureHandle with SDK-observed boundary values: Castle Town's guard house passes texture -1 and sampler
-/// 264, which the SDK answers with UINT64_MAX; texture 0 gives 0 whatever the sampler; signed ids and 32-bit
-/// arguments; no other register changes. 13 cases, one process each.
-#[test]
-fn texture_handle() {
-    let body = block(&read("runtime/nvn_native.c"), "NV(nvnDeviceGetTextureHandle)").to_string();
-    let t = Tmp::new("nvn-texture-handle");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_texture_handle_test.c").replace("@BODY@", &body), &["-std=c11", "-O2"], &[]);
-    let failed: Vec<String> = (0..13)
-        .filter_map(|case| {
-            let out = output(clean(&exe).arg(case.to_string()));
-            (!out.status.success()).then(|| format!("case {case}: {} {}", out.status, text(&out.stderr).trim()))
-        })
-        .collect();
-    assert!(failed.is_empty(), "{failed:?}");
-}
-
 /// The render-target pool's size (nn_applet.c hos_rt_pool_size): a 512 MiB floor (the 305 MiB default crashed in
 /// Castle Town's guard house), growth for 4K and ultrawide pictures up to 3840 x 2160 of room, the game's own larger
 /// size, and rt_pool_mb overrides, below the floor too. 12 cases.

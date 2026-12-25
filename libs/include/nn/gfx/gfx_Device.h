@@ -24,11 +24,6 @@ static_assert(NN_OFFSETOF(Device, isInitialized) == 0x3008);
 static_assert(NN_OFFSETOF(Device, features) == 0x300c);
 static_assert(sizeof(Device) == 0x3018);
 
-/// nn::gfx's device as the game reaches one through a field that holds an NVN device: a device begins with its NVN
-/// device, so the field's address serves (sead's graphics device and the NDSR library pass their field's)
-inline const Device* AsDevice(const NvnDeviceObject* const* ppNvnDevice) { return reinterpret_cast<const Device*>(ppNvnDevice); }
-inline Device* AsDevice(NvnDeviceObject** ppNvnDevice) { return reinterpret_cast<Device*>(ppNvnDevice); }
-
 /// The NVN device's features (Device::Feature_*) (gfx_device_features)
 GUEST_REPLACE(gfx_device_features) u32 GetDeviceFeatures(const NvnDeviceObject* pNvnDevice);
 

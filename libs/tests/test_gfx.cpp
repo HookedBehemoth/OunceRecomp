@@ -23,13 +23,8 @@ class MockResourceBackend final : public nn::gfx::ResourceBackend {
 public:
         TEST_RESOURCE_BACKEND_NVN_PROCS
 public:
-    s32 texRegistrations = 0;
 
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 256; }
-    u64 GetTextureHandle(const nn::gfx::Device*, s32 tex, s32 samp) override {
-        return (static_cast<u64>(samp) << 32) | static_cast<u32>(tex);
-    }
-    u64 GetImageHandle(const nn::gfx::Device*, s32 tex) override { return static_cast<u64>(tex); }
 
     void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
     nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
@@ -80,10 +75,6 @@ public:
     bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return true; }
     bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return true; }
 
-    bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
-    void SamplerFinalize(NvnSamplerObject*) override {}
-    void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override { ++texRegistrations; }
-    void RegisterSampler(NvnSamplerPoolObject*, s32, const NvnSamplerObject*) override {}
 
     bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
     void ProgramFinalize(NvnProgramObject*) override {}
@@ -319,9 +310,16 @@ void TestResourceBackendAndQueue() {
     NN_TEST_CHECK(size == 4096u);
     NN_TEST_CHECK(align == 256u);
 
-    nn::gfx::RegisterTexture(nullptr, 7, nullptr, nullptr);
-    NN_TEST_CHECK(res.texRegistrations == 1);
-    NN_TEST_CHECK(nn::gfx::GetTextureHandle(nullptr, 7, 3) == ((3ull << 32) | 7ull));
+    // The ids in one number, as the SDK answers them: texture 0 is none whatever the sampler, and an id is signed (Castle
+    // Town's guard house passes texture -1 with sampler 264)
+    struct HandleCase { s32 texture, sampler; u64 handle; };
+    constexpr s32 Lowest = -0x7fffffff - 1;
+    constexpr HandleCase Handles[] = {
+        {-1, 264, ~0ull}, {0, 264, 0}, {0, -1, 0}, {1, 264, 0x10800001}, {0xfffff, 0xfff, 0xffffffff}, {0x100000, 264, 0x10900000},
+        {-2, 264, ~0ull - 1}, {1, -1, 0xfffffffffff00001}, {Lowest, 0, 0xffffffff80000000}, {1, Lowest, 0xfff8000000000001},
+    };
+    for (const HandleCase& test : Handles) NN_TEST_CHECK(nn::gfx::GetTextureHandle(test.texture, test.sampler) == test.handle);
+    NN_TEST_CHECK(nn::gfx::GetImageHandle(7) == 7);
     NN_TEST_CHECK(nn::gfx::Buffer::GetAddress(nullptr) == 0x20000u);
 
     nn::test::gpu::Reset();

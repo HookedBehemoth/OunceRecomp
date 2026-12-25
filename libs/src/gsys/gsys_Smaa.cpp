@@ -140,12 +140,12 @@ void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, cons
 void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaNetwork& network) {
     nn::gfx::CommandBuffer cmd(pCmd);
     const SmaaPrograms& programs = network.programs;
-    const u64 colorTexture = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&network.pDevice), arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
-    const u64 edgeImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.edge.id);
-    const u64 edgeTexture = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&network.pDevice), arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
-    const u64 weightsImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.weightsImage);
-    const u64 weightsTexture = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&network.pDevice), arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
-    const u64 outputImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.outputImage);
+    const u64 colorTexture = nn::gfx::GetTextureHandle(arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
+    const u64 edgeImage = nn::gfx::GetImageHandle(arguments.edge.id);
+    const u64 edgeTexture = nn::gfx::GetTextureHandle(arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
+    const u64 weightsImage = nn::gfx::GetImageHandle(arguments.weightsImage);
+    const u64 weightsTexture = nn::gfx::GetTextureHandle(arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
+    const u64 outputImage = nn::gfx::GetImageHandle(arguments.outputImage);
 
     ClearTextures(pCmd, arguments);
     const nn::gfx::NvnFormat outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
@@ -197,7 +197,7 @@ s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaTextureIds& ids) {
     TextureViewStorage view = {};
     nn::gfx::TextureView::SetDefaults(&view.object);
     nn::gfx::TextureView::SetFormat(&view.object, nn::gfx::NvnFormat::R32ui);
-    nn::gfx::RegisterTexture(&agl::GetGraphicsDevice().texturePool, id, pNvnTexture, &view.object);
+    nn::gfx::RegisterTexture(id, pNvnTexture, &view.object);
     return id;
 }
 

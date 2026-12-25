@@ -143,7 +143,7 @@ void BindRectangleTexture(Part& part, agl::DrawHolder& holder, const agl::Shader
     agl::record::ResolveProgram(program.state.lock, program);
     const u32 location = static_cast<u32>(program.GetTextureLocation(0));
     part.sampler.Refresh();
-    const u64 handle = nn::gfx::GetTextureHandle(agl::GetGraphicsDevice().pGfxDevice, static_cast<s32>(*part.pTextureId), part.sampler.samplerId);
+    const u64 handle = nn::gfx::GetTextureHandle(static_cast<s32>(*part.pTextureId), part.sampler.samplerId);
     s32 slot = -1;
     if (static_cast<agl::LocationMode>(location >> agl::LocationWord::kModeShift) == agl::LocationMode::kAllStages) {
         slot = static_cast<s8>(location);

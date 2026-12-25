@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_SamplerState.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
@@ -38,6 +39,9 @@ struct DelegateOfGame {
 };
 static_assert(sizeof(DelegateOfGame) == 0x20);
 
+/// The game's pools of texture and sampler descriptors, which hold nothing: the ids alone say which descriptor is meant
+struct DescriptorPool;
+
 /// The graphics device's fields the recording and submits read
 /// The device's part from +0x30, an object of the game's own: its gate functions take it (frame_gate_primary,
 /// f_83490800). The queue, the primary command buffer, the frame ring's counters, fences and events, the
@@ -51,8 +55,7 @@ struct PrimaryQueue {
     u8 reserved048[0x60 - 0x48] = {};
     nn::gfx::CommandListRef lastCommands;   // +0x060: the last recorded frame's
     nn::gfx::Queue* pQueue = nullptr;       // +0x068: the main queue
-    NvnTexturePoolObject* pPrimaryTexturePool = nullptr;   // +0x070
-    NvnSamplerPoolObject* pPrimarySamplerPool = nullptr;   // +0x078
+    u8 reserved070[0x80 - 0x70] = {};
     BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
     NvnBufferObject* pCounterBuffers[RingCount] = {};   // +0x088
     u8* pCounterData[RingCount] = {};       // +0x098
@@ -72,16 +75,15 @@ struct PrimaryQueue {
     u32 reserved16c = 0;
     NvnDeviceObject* pNvnDevice = nullptr;   // +0x170
     nn::gfx::Device* pGfxDevice = nullptr;   // +0x178
-    NvnTexturePoolObject texturePool = {};   // +0x180
-    NvnSamplerPoolObject samplerPool = {};   // +0x1a0
-    NvnSamplerObject defaultSampler = {};    // +0x1c0: the sampler registered first
+    u8 reserved180[0x1c0 - 0x180] = {};
+    nn::gfx::SamplerStorage defaultSampler;  // +0x1c0: the sampler registered first
     s32 defaultSamplerId = 0;               // +0x200
     u8 reserved204[4] = {};
-    NvnMemoryPoolObject* pDescriptorPool = nullptr;   // +0x208: the pool both pools' descriptors lie in (samplers first)
-    s32 nextSamplerId = 0;                  // +0x210: from NVN's reserved ones on
+    u8 reserved208[8] = {};
+    s32 nextSamplerId = 0;                  // +0x210: from the reserved ones on
     s32 nextTextureId = 0;                  // +0x214
-    s32 textureCount = 0;                   // +0x218: the texture pool's descriptors
-    s32 samplerCount = 0;                   // +0x21c: the sampler pool's
+    s32 textureCount = 0;                   // +0x218: how many ids textures have
+    s32 samplerCount = 0;                   // +0x21c: samplers
     nn::os::MutexType queueMutex;           // +0x220
     nn::os::MutexType texturePoolMutex;     // +0x240
     nn::os::MutexType samplerPoolMutex;     // +0x260
@@ -94,8 +96,8 @@ struct PrimaryQueue {
     /// The queue, the window's textures when the argument's size is positive, the ring's two events, the primary
     /// command buffer and a 32-byte mapped counter buffer a frame, the shader scratch memory and the ring's fences, from
     /// the heap (sead_device_queue_pools)
-    GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTexturePool,
-                                                        NvnSamplerPoolObject* pSamplerPool, const PrimaryQueueArg& arg,
+    GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, const DescriptorPool* pTexturePool,
+                                                        const DescriptorPool* pSamplerPool, const PrimaryQueueArg& arg,
                                                         sead::Heap* pHeap);
     GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
@@ -119,9 +121,8 @@ static_assert(NN_OFFSETOF(PrimaryQueue, ringCount) == 0x160 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, recordIndex) == 0x164 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, waitIndex) == 0x168 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pNvnDevice) == 0x170 - 0x30);
-static_assert(NN_OFFSETOF(PrimaryQueue, samplerPool) == 0x1a0 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, defaultSampler) == 0x1c0 - 0x30);
-static_assert(NN_OFFSETOF(PrimaryQueue, pDescriptorPool) == 0x208 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, nextSamplerId) == 0x210 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, samplerCount) == 0x21c - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, queueMutex) == 0x220 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, texturePoolMutex) == 0x240 - 0x30);
@@ -289,18 +290,18 @@ struct SamplerDesc {
 
     static constexpr u16 Flag_Compare = 1u << 0;
     u16 GetHash() const;
-    /// The description an NVN sampler's getters give back; the flags only Flag_Compare (sampler_desc_from_nvn)
-    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromNvnSampler(const NvnSamplerObject* pNvnSampler);
+    /// The description of a sampler; the flags only Flag_Compare (sampler_desc_from_nvn)
+    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromSampler(const nn::gfx::SamplerState* pSampler);
     bool IsSame(const SamplerDesc& other) const;
 };
 static_assert(NN_OFFSETOF(SamplerDesc, maxAnisotropy) == 0x22);
 static_assert(sizeof(SamplerDesc) == 0x28);
 
 struct RegisteredSampler {
-    static constexpr u8 Flag_Made = 1u << 0;   // its NVN sampler is, and it is in the sorted list
+    static constexpr u8 Flag_Made = 1u << 0;   // its sampler is, and it is in the sorted list
 
     SamplerDesc desc;
-    NvnSamplerObject nvnSampler = {};   // +0x28
+    nn::gfx::SamplerStorage sampler;   // +0x28
     const char* pName = nullptr;   // +0x68
     u32 lastFrame = 0;             // +0x70
     u16 hash = 0;                  // +0x74

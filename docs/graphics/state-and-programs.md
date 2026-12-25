@@ -10,7 +10,15 @@ of the NVN backend, from `ounce nvn` (which game function calls which NVN proc),
 state, channel masks, depth and stencil test, polygon, multisample, vertex attributes and streams. The renderer's commands
 take them as they are (`renderer/api/gpu_cmd_api.h`). They hold no reference, so a copy needs no rule.
 
-Samplers, descriptors and programs are still NVN's objects, as in the table.
+**Samplers** are values too ([gfx_SamplerState.h](../../libs/include/nn/gfx/gfx_SamplerState.h)), 0x28 bytes in the 0x40
+that the engine's classes have for one (`SamplerStorage`). Nothing has to be freed.
+
+**Descriptors** are the renderer's. `nn::gfx::RegisterTexture` and `RegisterSampler` say what an id means
+(`renderer/api/gpu_object_api.h`), and a handle is the two ids in one number. The pools, their memory and the commands that
+bound them are gone. The mutexes stay: they order two registrations of one id. A texture is still NVN's object, handed to
+that one call.
+
+Programs are still NVN's objects, as in the table.
 
 ## Before
 
@@ -21,8 +29,8 @@ Samplers, descriptors and programs are still NVN's objects, as in the table.
 | vertex attribute and stream states | `VertexArray::SetUpStates`, `InitializeState` | the vertex state's bind | nobody |
 | agl's registered samplers (`RegisteredSampler`, room 0x40) | `RegisterSampler` under `samplerMutex` (main, loaders) | the registration | `ReleaseSampler`'s last user |
 | the default sampler (`GraphicsDevice` +0x1c0) | `CreateDescriptorPools` (main, boot) | the registration | nobody |
-| nn::gfx's samplers (`SamplerImpl` +0x10; g3d's material samplers, 0x78 apart) | `gfx_sampler_initialize`, called by the game's 0x814ec060 | `SamplerDesc::SetFromNvnSampler`, through the pointer at +0x08 | `gfx_sampler_finalize`, called by the game's 0x814ec100 |
-| SMAA's 4 samplers | `SmaaNetwork::Setup` (a loader) | `SetFromNvnSampler` | nobody |
+| nn::gfx's samplers (`SamplerImpl` +0x10; g3d's material samplers, 0x78 apart) | `gfx_sampler_initialize`, called by the game's 0x814ec060 | `SamplerDesc::SetFromSampler`, through the pointer at +0x08 | `gfx_sampler_finalize`, called by the game's 0x814ec100 |
+| SMAA's 4 samplers | `SmaaNetwork::Setup` (a loader) | `SamplerDesc::SetFromSampler` | nobody |
 | the texture pool and the sampler pool (`GraphicsDevice` +0x180, +0x1a0), their descriptors in a memory pool of their own | `CreateDescriptorPools` | registrations (under `texturePoolMutex`, `samplerPoolMutex`), each gate and head list | nobody |
 | texture and sampler handles | `GetTextureHandle`, `GetImageHandle`: numbers made of the ids | binds, constant blocks | nobody: values |
 | agl's programs (`ShaderProgram` +0xc0, room 0xa0) | `ShaderProgram::Create` (loaders) | binds (job workers) | `ShaderProgram::Destroy` |
@@ -36,7 +44,7 @@ Samplers, descriptors and programs are still NVN's objects, as in the table.
   that already stop the game when called.
 - **Handle procs:** `ndsr_network_run_kind3`, of a network kind that OoT does not load.
 - **Pointers only:** 0x834bf4a0 (called by `res_inplace_pool`) and 0x80eb3380 hand a sampler's address to
-  `SetFromNvnSampler`, which is libs'. `SamplerImpl`'s pointer at +0x08 stays for them.
+  `SamplerDesc::SetFromSampler`, which is libs'. `SamplerImpl`'s pointer at +0x08 stays for them.
 - **The pools:** twelve game functions take their addresses from the graphics device. Nine are replaced or called only from
   replaced ones; `blit_overlay`'s and the movie upscaler's (0x83b831a0, 0x83b83250) are cut (`nvn-cuts.tsv`). No function was
   found that reads a word of the pool objects.

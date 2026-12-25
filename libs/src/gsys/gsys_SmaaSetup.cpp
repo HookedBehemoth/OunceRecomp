@@ -108,8 +108,7 @@ void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
     if (!gfx.TextureInitialize(&texture.object, &builder)) engine::Fatal("the game aborted: an NDSR network's texture was not made");
     // (the register callback: the user's +0x10)
     texture.id = static_cast<SmaaDescriptors*>(callbacks.pUser)->RegisterTexture(&texture.object, nullptr);
-    const NvnDeviceObject* pDevice = source.pDevice;
-    texture.handle = gfx.GetTextureHandle(nn::gfx::AsDevice(&pDevice), texture.id, source.samplerId);
+    texture.handle = nn::gfx::GetTextureHandle(texture.id, source.samplerId);
 }
 
 void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& textureCallbacks, const Source& source) {
@@ -165,22 +164,15 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
 
     // the samplers: linear, nearest, then the same with the border
     for (u32 i = 0; i < SamplerCount; i++) {
-        NvnObjectStorage<NvnSamplerBuilderObject, kBuilderSize> samplerStorage = {};
-        NvnSamplerBuilderObject* const samplerBuilder = &samplerStorage.object;
-        gfx.SamplerBuilderSetDefaults(samplerBuilder);
-        gfx.SamplerBuilderSetDevice(samplerBuilder, source.pNvnDevice);
-        const u32 filter = (i == 0 || i == 2) ? 1 : 0;
-        gfx.SamplerBuilderSetMinMagFilter(samplerBuilder, filter, filter);
-        if (i < 2) {
-            gfx.SamplerBuilderSetWrapMode(samplerBuilder, 7, 7, 7);
-        } else {
-            gfx.SamplerBuilderSetWrapMode(samplerBuilder, 5, 5, 5);
-            const f32 border[4] = {};
-            gfx.SamplerBuilderSetBorderColor(samplerBuilder, border);
-        }
+        const bool isLinear = i == 0 || i == 2;
+        const nn::gfx::WrapMode wrap = i < 2 ? nn::gfx::WrapMode::ClampToEdge : nn::gfx::WrapMode::ClampToBorder;
         Sampler& sampler = network.samplers[i];
-        if (!gfx.SamplerInitialize(&sampler.object, samplerBuilder)) engine::Fatal("the game aborted: an NDSR network's sampler was not made");
-        sampler.id = source.pDescriptors->RegisterSampler(&sampler.object);
+        sampler.storage.state = nn::gfx::SamplerState{
+            .minFilter = isLinear ? nn::gfx::MinFilter::Linear : nn::gfx::MinFilter::Nearest,
+            .magFilter = isLinear ? nn::gfx::MagFilter::Linear : nn::gfx::MagFilter::Nearest,
+            .wrap = {wrap, wrap, wrap},
+        };
+        sampler.id = source.pDescriptors->RegisterSampler(&sampler.storage.state);
     }
 
     SmaaTextureCallbacks callbacks;
