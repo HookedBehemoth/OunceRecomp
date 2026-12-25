@@ -55,7 +55,6 @@ nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(Re
     return {};
 }
 
-NN_TEST_BUFFER_MAP()
 
 // The device the pools' builders read the NVN device from, as the game's do (nn::gfx::MemoryPool::Init)
 static nn::gfx::Device g_TestDevice{};
@@ -64,14 +63,14 @@ namespace {
 
 void TestTemporaryBufferUpload() {
     u8 backing[0x1000] = {};
-    nn::test::TestNativeBuffer bufHandle;
-    bufHandle.pMapped = backing;
+    nn::test::gpu::BufferOver bufHandle;
+    bufHandle.SetUp(backing, sizeof(backing));
 
     alignas(8) u8 bufStorage[sizeof(nn::vfx::TemporaryBuffer)] = {};
     u64 stride = 0x400;
     nn::gfx::GpuAddress baseAddr(0x10000u, 0x77u);
     u8 gfxFlags = nn::gfx::Buffer::Flag_CpuCached;
-    void* pHandle = &bufHandle;
+    void* pHandle = &bufHandle.buffer;
     u64 size = 0x400;
     u64 flushSize = 0x400;
 
@@ -177,12 +176,6 @@ void TestGpuHeapAndValueSources() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-        void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override {}
-        void BufferFinalize(NvnBufferObject*) override {}
-        u64 BufferGetAddress(const NvnBufferObject*) override { return 0x8000; }
-        void* BufferMap(const NvnBufferObject*) override { return nullptr; }
-        void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
-        void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
         void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
         bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
         void TextureFinalize(NvnTextureObject*) override {}
@@ -198,8 +191,6 @@ void TestGpuHeapAndValueSources() {
         void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
         void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
         void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-        void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
-        bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
         void TextureViewSetDefaults(NvnTextureViewObject*) override {}
         void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
         void TextureViewSetFormat(NvnTextureViewObject*, nn::gfx::NvnFormat) override {}
@@ -689,12 +680,6 @@ void TestResourceLoadAndRelease() {
     struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0x100; }
-        void BufferInit(NvnBufferObject*, const nn::gfx::Device*, vk::MemoryPool*, s64, u64) override { ++bufferInitCount; }
-        void BufferFinalize(NvnBufferObject*) override { ++bufferFinalizeCount; }
-        u64 BufferGetAddress(const NvnBufferObject*) override { return 0x12000; }
-        void* BufferMap(const NvnBufferObject*) override { return mappedStaging; }
-        void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
-        void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
         void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
         bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
         void TextureFinalize(NvnTextureObject*) override {}
@@ -710,8 +695,6 @@ void TestResourceLoadAndRelease() {
         void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
         void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
         void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-        void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, vk::MemoryPool*, s64, u64) override {}
-        bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
         void TextureViewSetDefaults(NvnTextureViewObject*) override {}
         void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
         void TextureViewSetFormat(NvnTextureViewObject*, nn::gfx::NvnFormat) override {}
@@ -723,9 +706,6 @@ void TestResourceLoadAndRelease() {
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
 
-        s32 bufferInitCount = 0;
-        s32 bufferFinalizeCount = 0;
-        alignas(16) u8 mappedStaging[256] = {};
     };
 
     MockResBackend backend;
@@ -826,16 +806,21 @@ void TestResourceLoadAndRelease() {
     NN_TEST_CHECK(mesh.Init(&g_TestDevice, &heap, reinterpret_cast<const nn::vfx::MeshFileHeader*>(&meshData), "TriMesh",
                             "TriMesh"));
     NN_TEST_CHECK(mesh.GetVertexBufferCount() == 3);
-    NN_TEST_CHECK(backend.bufferInitCount == 3);
+    const s32 buffers = nn::test::gpu::Count("PoolInitialize") - 1;   // (one was the texture file's)
+    NN_TEST_CHECK(buffers == 3);
     const nn::vfx::VertexBufferRecord* pRecords = mesh.GetVertexBufferRecords();
     NN_TEST_CHECK(mesh.GetPosition(1).x == 1.0f && mesh.GetUv0(2).y == 1.0f && mesh.GetColor0(0).w == 1.0f);
     NN_TEST_CHECK(mesh.GetNormal(0).z == 1.0f && mesh.GetTangent(0).x == 1.0f && mesh.GetBinormal(0).y == 1.0f);
     NN_TEST_CHECK(pRecords[0].size == sizeof(positions) && pRecords[0].stride == 12 && pRecords[0].format == 0x1805);
     NN_TEST_CHECK(pRecords[1].size == sizeof(uvs) && pRecords[1].stride == 8 && pRecords[1].format == 0x1705);
     NN_TEST_CHECK(pRecords[2].size == 0 && pRecords[2].stride == 16 && pRecords[2].format == 0x1905);
+    // (the data copied to where the binds and the draw point the GPU)
+    NN_TEST_CHECK(std::memcmp(reinterpret_cast<const void*>(pRecords[0].address.GetValue()), positions, sizeof(positions)) == 0);
+    NN_TEST_CHECK(std::memcmp(reinterpret_cast<const void*>(pRecords[1].address.GetValue()), uvs, sizeof(uvs)) == 0);
+    const s32 ended = nn::test::gpu::Count("PoolFinalize");
     mesh.Finalize(nullptr, &heap);
     NN_TEST_CHECK(mesh.GetVertexBufferCount() == 0);
-    NN_TEST_CHECK(backend.bufferFinalizeCount == 3);
+    NN_TEST_CHECK(nn::test::gpu::Count("PoolFinalize") == ended + buffers);
 
     // 4. Resource::Load & Resource::Release end-to-end
     const char* emitterName = "SparkSet";

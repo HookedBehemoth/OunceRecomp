@@ -94,16 +94,7 @@ void MemoryPool::Invalidate(s64 offset, u64 size) const {
 
 }  // namespace vk
 
-// ---- for runtime/nvn_native.c's buffers and textures, and runtime/nn_fs.c ----
+// ---- for runtime/nvn_native.c's textures, and runtime/nn_fs.c ----
 
-namespace {
-const vk::MemoryPool& ToPool(const nvn_pool* p) { return *reinterpret_cast<const vk::MemoryPool*>(p); }
-}  // namespace
-
-int nvn_pool_is_live(const nvn_pool* p) { return p != nullptr && ToPool(p).IsInitialized(); }
-uint64_t nvn_pool_size(const nvn_pool* p) { return ToPool(p).GetSize(); }
-uint64_t nvn_pool_gpu(const nvn_pool* p) { return ToPool(p).GetGpuAddress(); }
-uint64_t nvn_pool_cpu(const nvn_pool* p) { return reinterpret_cast<uint64_t>(ToPool(p).GetCpuAddress()); }
-void nvn_pool_flush(const nvn_pool* p, int64_t offset, uint64_t size) { ToPool(p).Flush(offset, size); }
-void nvn_pool_invalidate(const nvn_pool* p, int64_t offset, uint64_t size) { ToPool(p).Invalidate(offset, size); }
+uint64_t nvn_pool_gpu(const nvn_pool* p) { return reinterpret_cast<const vk::MemoryPool*>(p)->GetGpuAddress(); }
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done) { done ? vk::EndFileRead(address, size) : vk::BeginFileRead(address, size); }

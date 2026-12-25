@@ -251,9 +251,7 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
         // (the host reads the code)
         pFile->nativePool.Initialize(reinterpret_cast<u8*>(pFile) + codeOffset, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)}, CodePoolFlags,
                                         {nn::gfx::PoolRole::Host, "shader_sharcb_load"});
-        NvnObjectStorage<NvnBufferBuilderObject, 0x100> bufferBuilder;
-        backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nativePool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
-        backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);
+        pData->nativeBuffer.Initialize(&pFile->nativePool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
     }
     const ShaderArchiveFlag flags = pData->flags;
     u8* const pTable = pData->GetTable();
@@ -349,7 +347,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
             if (static_cast<s32>(program.pVariations->count) >= 0) {
                 for (u32 variation = 0;; ++variation) {
                     auto& target = const_cast<ShaderProgram&>(*program.pVariations->GetVariation(variation));
-                    target.codeAddress = backend.BufferGetAddress(&binary.pData->nvnBuffer);
+                    target.codeAddress = binary.pData->nativeBuffer.GetGpuAddress();
                     for (u32 stage = 0; stage != 7; ++stage) {
                         const u32 kind = ReadWord(pRecord + ProgramRecord::KindOffset);
                         if (((kind >> stage) & 1u) == 0) continue;
@@ -430,7 +428,7 @@ void ShaderProgramArchive::Destroy() {
     }
     if (binary.pData != nullptr) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-        backend.BufferFinalize(&binary.pData->nvnBuffer);
+        binary.pData->nativeBuffer.Finalize();
         binary.pData->nativePool.Finalize();
         binary.pData = nullptr;
     }

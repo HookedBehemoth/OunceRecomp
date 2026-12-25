@@ -1,4 +1,4 @@
-// Buffers, made through nn::gfx::ResourceBackend, and memory pools, the renderer's (vk/vk_MemoryPool.h).
+// Buffers and memory pools: the renderer's (vk/vk_Buffer.h, vk/vk_MemoryPool.h).
 
 #include "engine/engine_System.h"
 #include "host/host_Log.h"
@@ -42,10 +42,10 @@ u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
     return alignment;
 }
 
-void Buffer::Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pMemoryPool, s64 poolOffset) {
+void Buffer::Init(const Device*, const BufferInfoData& info, const MemoryPool* pMemoryPool, s64 poolOffset) {
     vk::MemoryPool* pPool = pMemoryPool->GetHandle();
     m_pHandle = &m_Buffer;
-    GetResourceBackend().BufferInit(m_pHandle, pDevice, pPool, poolOffset, info.size);
+    m_Buffer.Initialize(pPool, poolOffset, info.size);
     const bool isCpuCached =
         NN_UTIL_HAS_ANY(MemoryPool::GetFlags(pPool), nvn::MemoryPoolFlags::CpuCached);
     m_Flags = static_cast<u8>((m_Flags & ~3u) | (isCpuCached ? Flag_CpuCached : 0));
@@ -53,27 +53,27 @@ void Buffer::Init(const Device* pDevice, const BufferInfoData& info, const Memor
 }
 
 void Buffer::Finalize() {
-    GetResourceBackend().BufferFinalize(m_pHandle);
+    Finalize(m_pHandle);
     m_pHandle = nullptr;
     m_IsInitialized = 0;
 }
 
-u64 Buffer::GetGpuAddress() const { return GetResourceBackend().BufferGetAddress(m_pHandle); }
+u64 Buffer::GetGpuAddress() const { return GetAddress(m_pHandle); }
 
-void Buffer::GetGpuAddress(GpuAddress* pOut) const { *pOut = GpuAddress(GetResourceBackend().BufferGetAddress(m_pHandle), 0); }
+void Buffer::GetGpuAddress(GpuAddress* pOut) const { *pOut = GpuAddress(GetAddress(m_pHandle), 0); }
 
 u32 Buffer::GetBufferAlignment(const Device* pDevice, const BufferInfoData& info) {
     return nn::gfx::GetBufferAlignment(pDevice, info.gpuAccessFlags);
 }
 
-void* Buffer::Map() const { return GetResourceBackend().BufferMap(m_pHandle); }
+void* Buffer::Map() const { return Map(m_pHandle); }
 
 void Buffer::FlushMappedRange(isize offset, usize size) const {
-    if (IsCpuCached()) GetResourceBackend().BufferFlushMappedRange(m_pHandle, offset, size);
+    if (IsCpuCached()) m_pHandle->Flush(offset, size);
 }
 
 void Buffer::InvalidateMappedRange(isize offset, usize size) const {
-    if (IsCpuCached()) GetResourceBackend().BufferInvalidateMappedRange(m_pHandle, offset, size);
+    if (IsCpuCached()) m_pHandle->Invalidate(offset, size);
 }
 
 namespace {

@@ -5,6 +5,7 @@
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
+#include "gpu_recorder.h"
 #include "test_harness.h"
 
 #include <cstring>
@@ -13,7 +14,6 @@ namespace nn::g3d {
 void ReleaseShapeHandle(s32*) {}
 }  // namespace nn::g3d
 
-NN_TEST_BUFFER_MAP()
 
 namespace {
 
@@ -202,9 +202,9 @@ nn::g3d::ShapeObj MakeShapeObj(const ShapeObjImage& image) {
     return shape;
 }
 
-nn::gfx::Buffer MakeBuffer(nn::test::TestNativeBuffer* pHandle) {
+nn::gfx::Buffer MakeBuffer(nn::test::gpu::BufferOver* pOver) {
     nn::gfx::Buffer buffer;
-    buffer.SetHandle(reinterpret_cast<NvnBufferObject*>(pHandle));
+    buffer.SetHandle(&pOver->buffer);
     return buffer;
 }
 
@@ -250,10 +250,10 @@ void TestShapeBlendShape() {
     }
     outVertices[1].normal.w = 1;
 
-    nn::test::TestNativeBuffer outHandle;
-    outHandle.pMapped = outVertices;
-    nn::test::TestNativeBuffer keyHandle;
-    keyHandle.pMapped = keyVertices;
+    nn::test::gpu::BufferOver outHandle;
+    outHandle.SetUp(outVertices, sizeof(outVertices));
+    nn::test::gpu::BufferOver keyHandle;
+    keyHandle.SetUp(keyVertices, sizeof(keyVertices));
     const Buffer outBuffer = MakeBuffer(&outHandle);
     const Buffer keyBuffer = MakeBuffer(&keyHandle);
 
@@ -338,10 +338,10 @@ void TestShapeBlock() {
     res.vertexSkinCount = 4;
     const u32 userArea[3] = {7u, 8u, 9u};
     nn::g3d::ShapeBlock blocks[2];
-    nn::test::TestNativeBuffer handles[2];
+    nn::test::gpu::BufferOver handles[2];
     nn::gfx::Buffer buffers[2];
     for (s32 i = 0; i < 2; ++i) {
-        handles[i].pMapped = &blocks[i];
+        handles[i].SetUp(&blocks[i], sizeof(blocks[i]));
         buffers[i] = MakeBuffer(&handles[i]);
     }
 

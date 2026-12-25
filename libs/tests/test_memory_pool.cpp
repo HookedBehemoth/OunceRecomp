@@ -1,4 +1,4 @@
-// The memory pools (libs/src/vk/vk_MemoryPool.cpp, vk_UploadGuard.cpp, vk_address_map.cpp) over a stand-in for the Vulkan
+// The memory pools and buffers (libs/src/vk/vk_MemoryPool.cpp, vk_Buffer.cpp, vk_UploadGuard.cpp, vk_address_map.cpp) over a stand-in for the Vulkan
 // memory behind them (vk_memory.cpp): what the CPU can reach while a pool lives, and what is copied when. Linux: the writes
 // that must fault are made in a process of their own.
 #include <sys/mman.h>
@@ -14,6 +14,7 @@
 #include "ounce/ounce_Settings.h"
 #include "rx_nvn.h"
 #include "test_harness.h"
+#include "vk_Buffer.h"
 #include "vk_MemoryPool.h"
 #include "vk_address_map.h"
 #include "vk_pool_memory.h"
@@ -290,7 +291,62 @@ void TestOthers() {
     NN_TEST_CHECK(EndsProcess([&] { pool.Initialize(pStorage, kSize, kCached, {}); }));   // (no role)
     NN_TEST_CHECK(EndsProcess([&] { pool.Initialize(nullptr, kSize, kCached, {PoolRole::Host, "test"}); }));
     NN_TEST_CHECK(EndsProcess([&] { pool.InitializeVirtual(0x1000, NvnMemoryPoolFlags::None, {PoolRole::Images, "test"}); }));
-    NN_TEST_CHECK(nvn_pool_is_live(nullptr) == 0);
+}
+
+/// A buffer reads and writes its pool's memory at its offset; without a pool it has room for its size, which stays valid
+void TestBuffer() {
+    s_Uploads.clear(), s_Invalidations.clear();
+    vk::MemoryPool pool;
+    pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::Heap, "test"});
+    vk::Buffer buffer;
+    std::memset(&buffer, 0xcc, sizeof buffer);
+    buffer.Initialize(&pool, 0x100, 0x40);
+    NN_TEST_CHECK(buffer.GetGpuAddress() == pool.GetGpuAddress() + 0x100 && buffer.GetCpuAddress() == pool.GetCpuAddress() + 0x100 && buffer.GetSize() == 0x40);
+    buffer.Invalidate(8, 4);
+    buffer.Flush(8, 4);
+    NN_TEST_CHECK(s_Uploads.empty() && s_Invalidations.size() == 1 && s_Invalidations[0].gpu == pool.GetGpuAddress() + 0x108);
+    buffer.Initialize(&pool, kSize - 0x40, 0x40);
+    NN_TEST_CHECK(EndsProcess([&] { buffer.Initialize(&pool, kSize - 0x3f, 0x40); }) && EndsProcess([&] { buffer.Initialize(&pool, -1, 1); }));
+    buffer.Finalize();
+    NN_TEST_CHECK(buffer.GetGpuAddress() == 0 && buffer.GetSize() == 0);
+    pool.Finalize();
+
+    // (one that outlives its pool, also when the object holds another pool since: its use ends the program, its end does not)
+    pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::Heap, "test"});
+    buffer.Initialize(&pool, 0x100, 0x40);
+    const auto isUnusable = [&] {
+        return EndsProcess([&] { static_cast<void>(buffer.GetGpuAddress()); }) && EndsProcess([&] { static_cast<void>(buffer.GetCpuAddress()); }) &&
+               EndsProcess([&] { buffer.Flush(0, 4); }) && EndsProcess([&] { buffer.Invalidate(0, 4); });
+    };
+    NN_TEST_CHECK(!isUnusable());
+    pool.Finalize();
+    NN_TEST_CHECK(isUnusable());
+    pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::Heap, "test"});
+    NN_TEST_CHECK(isUnusable());
+    buffer.Finalize();
+    pool.Finalize();
+
+    pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::GpuInput, "test"});
+    buffer.Initialize(&pool, 0x100, 0x40);
+    buffer.Flush(0x10, 0x20);
+    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() + 0x110 && s_Uploads[0].size == 0x20);
+    pool.Finalize();
+    pool.Initialize(AllocatePages(kSize), kSize, NvnMemoryPoolFlags::CpuNoAccess | NvnMemoryPoolFlags::GpuCached, {PoolRole::Heap, "test"});
+    buffer.Initialize(&pool, 0x100, 0x40);
+    NN_TEST_CHECK(buffer.GetCpuAddress() == nullptr && buffer.GetGpuAddress() == pool.GetGpuAddress() + 0x100);
+    pool.Finalize();
+
+    buffer.Initialize(&pool, 0, 0x3d0);   // (the pool has ended)
+    u8* const pSmall = buffer.GetCpuAddress();
+    NN_TEST_CHECK(pSmall != nullptr && buffer.GetGpuAddress() == 0 && pSmall[0x3cf] == 0);
+    pSmall[0x3cf] = 5;
+    buffer.Flush(0, 0x3d0);
+    buffer.Invalidate(0, 0x3d0);
+    vk::Buffer large;
+    large.Initialize(nullptr, 0, 0x20001);
+    u8* const pLarge = large.GetCpuAddress();
+    std::memset(pLarge, 1, 0x20001);
+    NN_TEST_CHECK(pSmall[0x3cf] == 5 && large.GetCpuAddress() == pLarge);
 }
 
 /// Refused by who is asked before: nothing is made, ended or copied
@@ -316,6 +372,7 @@ int main() {
     TestUploaded();
     TestFileReadsAndNestedPools();
     TestOthers();
+    TestBuffer();
     TestRefused();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

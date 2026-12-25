@@ -66,22 +66,6 @@ fn pool_file_read() {
     assert!(find(&s, "nvn_pool_file_read(buf, size, 0)") < at && at < find(&s, "nvn_pool_file_read(buf, size, 1)"));
 }
 
-/// nvnBufferMap: a pool-less buffer gets zeroed writable scratch large enough for it (a zero-size one too, in a fresh
-/// process), a repeated map keeps its pointer and contents, growing keeps the earlier map; pooled maps go through the
-/// pool's class pointer (a host-cached pool's mapping, not its storage) at their offset, a pool without CPU memory and a
-/// null buffer stay unmapped and allocate nothing.
-#[test]
-fn buffer_map() {
-    let s = read("runtime/nvn_native.c");
-    let fx = fixture("nvn_buffer_map_test.c")
-        .replace("@SCRATCH@", block(&s, "static uint64_t scratch_map("))
-        .replace("@MAPPING@", block(&s, "NV(nvnBufferMap)"));
-    let t = Tmp::new("nvn-buffer-map");
-    let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-fno-strict-aliasing"], &[]);
-    run(&mut clean(&exe));
-    run(clean(&exe).arg("zero-size"));
-}
-
 /// The native NVN layer checks guest ranges (nvn_native.c and hos.h's real functions): a range in the null page or one that
 /// wraps is refused; ReadTexels / WriteTexels' extent covers every row and image, and strides that wrap give 0.
 #[test]

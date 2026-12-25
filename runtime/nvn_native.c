@@ -160,77 +160,6 @@ NV(nvnDeviceSetDebugLabel) {}
 NV(nvnDeviceIsExternalDebuggerAttached) { RET(0); }
 NV(nvnDeviceSetIntermediateShaderCache) {}
 
-/* ---- buffers (a range of a pool) ---- */
-NV(nvnBufferBuilderSetDevice) { ((nvn_buffer_builder *)P(0))->dev = P(1); }
-NV(nvnBufferBuilderSetDefaults) {
-    nvn_buffer_builder *b = (nvn_buffer_builder *)P(0);
-    void *d = b->dev;
-    memset(b, 0, sizeof *b);
-    b->dev = d;
-}
-NV(nvnBufferBuilderSetStorage) {
-    nvn_buffer_builder *b = (nvn_buffer_builder *)P(0);
-    b->pool = (nvn_pool *)P(1);
-    b->off = (int64_t)U64(2);
-    b->size = U64(3);
-}
-NV(nvnBufferInitialize) {
-    const nvn_buffer_builder *b = (const nvn_buffer_builder *)P(1);
-    const uint64_t room = nvn_pool_is_live(b->pool) ? nvn_pool_size(b->pool) : 0;
-    if (!room || b->off < 0 || (uint64_t)b->off > room || b->size > room - (uint64_t)b->off) { RET(0); return; }
-    nvn_buffer *o = (nvn_buffer *)P(0);
-    o->magic = NVN_MAGIC('B', 'U', 'F', 0);
-    o->pool = b->pool;
-    o->off = b->off;
-    o->size = b->size;
-    RET(1);
-}
-NV(nvnBufferFinalize) { memset(P(0), 0, sizeof(nvn_buffer)); }
-/* (runtime, issue 287) A buffer with no memory pool, mapped: the game filled 0x3d0 bytes at what it got back, 0, and crashed
-   on a scene change (Hyrule Castle / Castle Town / Hyrule Field, Kakariko day to night; thread OptimizeChangeBanc, right after
-   "flags of no memory pool"). Zeroed scratch memory in the game's address space instead, as large as the biggest asked for
-   (never freed: it comes rarely), and who asked, once. */
-static uint64_t scratch_map(uint64_t size, uint64_t lr) {
-    static os_mutex lock = OS_MUTEX_INIT;
-    static uint64_t at, have;
-    static int told;
-    os_mutex_lock(&lock);
-    if (size > have) {
-        have = (size + 0xffff) & ~0xffffull;
-        at = hos_sys_alloc(have, 0x1000);
-    }
-    const uint64_t r = at;
-    if (told++ < 4) hos_log("nvn: a buffer of no memory pool mapped (lr %#llx): %#llx bytes of scratch", (unsigned long long)lr,
-                            (unsigned long long)size);
-    os_mutex_unlock(&lock);
-    return r;
-}
-NV(nvnBufferMap) {
-    const nvn_buffer *o = (const nvn_buffer *)P(0);
-    if (!o) { RET(0); return; }
-    if (!o->pool) { RET(scratch_map(o->size ? o->size : 0x1000, c->x[30])); return; }
-    const uint64_t cpu = nvn_pool_cpu(o->pool);
-    RET(cpu ? cpu + (uint64_t)o->off : 0);
-}
-NV(nvnBufferGetAddress) {
-    const nvn_buffer *o = (const nvn_buffer *)P(0);
-    RET(o->pool ? nvn_pool_gpu(o->pool) + (uint64_t)o->off : 0);
-}
-NV(nvnBufferGetMemoryPool) { RETP(((const nvn_buffer *)P(0))->pool); }
-NV(nvnBufferGetMemoryOffset) { RET((uint64_t)((const nvn_buffer *)P(0))->off); }
-NV(nvnBufferGetSize) { RET(((const nvn_buffer *)P(0))->size); }
-NV(nvnBufferFlushMappedRange) {
-    const nvn_buffer *o = (const nvn_buffer *)P(0);
-    if (o->pool) nvn_pool_flush(o->pool, o->off + (int64_t)U64(1), U64(2));
-}
-NV(nvnBufferInvalidateMappedRange) {
-    const nvn_buffer *o = (const nvn_buffer *)P(0);
-    if (o->pool) nvn_pool_invalidate(o->pool, o->off + (int64_t)U64(1), U64(2));
-}
-NV(nvnBufferSetDebugLabel) {}
-
-/* ---- descriptor pools ---- */
-
 /* ---- textures ---- */
 /* (runtime) A texture builder of no address: a scratch one instead, said once. The game passed 0 after a long freeze (the
    ocarina note sheet's first build, combat in Hyrule Field) and nvnTextureBuilderSetSwizzle read A64_MEM + 0x5c (issue 500);
@@ -813,9 +742,6 @@ NV(nvnTextureGetSparseTileLayout) {
 
 NV(nvnTextureGetMemoryPool) { RETP(CTX(P(0))->pool); }
 NV(nvnTextureBuilderGetMemoryPool) { RETP(CTB(P(0))->pool); }
-NV(nvnBufferBuilderGetMemoryPool) { RETP(((const nvn_buffer_builder *)P(0))->pool); }
-NV(nvnBufferBuilderGetMemoryOffset) { RET((uint64_t)((const nvn_buffer_builder *)P(0))->off); }
-NV(nvnBufferBuilderGetSize) { RET(((const nvn_buffer_builder *)P(0))->size); }
 
 /* images share the texture pool's ids: the replay finds an image's texture as it finds a texture's */
 
@@ -846,19 +772,6 @@ static const nvn_impl impls[] = {
     NVE(nvnDeviceSetDebugLabel),
     NVE(nvnDeviceIsExternalDebuggerAttached),
     NVE(nvnDeviceSetIntermediateShaderCache),
-    NVE(nvnBufferBuilderSetDevice),
-    NVE(nvnBufferBuilderSetDefaults),
-    NVE(nvnBufferBuilderSetStorage),
-    NVE(nvnBufferInitialize),
-    NVE(nvnBufferFinalize),
-    NVE(nvnBufferMap),
-    NVE(nvnBufferGetAddress),
-    NVE(nvnBufferGetMemoryPool),
-    NVE(nvnBufferGetMemoryOffset),
-    NVE(nvnBufferGetSize),
-    NVE(nvnBufferFlushMappedRange),
-    NVE(nvnBufferInvalidateMappedRange),
-    NVE(nvnBufferSetDebugLabel),
     NVE(nvnTextureBuilderSetDefaults),
     NVE(nvnTextureBuilderSetDevice),
     NVE(nvnTextureBuilderSetFlags),
@@ -948,9 +861,6 @@ static const nvn_impl impls[] = {
     NVE(nvnTextureGetSparseTileLayout),
     NVE(nvnTextureGetMemoryPool),
     NVE(nvnTextureBuilderGetMemoryPool),
-    NVE(nvnBufferBuilderGetMemoryPool),
-    NVE(nvnBufferBuilderGetMemoryOffset),
-    NVE(nvnBufferBuilderGetSize),
 /* end of table */
 };
 

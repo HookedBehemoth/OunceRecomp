@@ -71,11 +71,11 @@ nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) { return Mak
 /// A vertex or index buffer: its NVN buffer
 struct GfxBuffer {
     u64 reserved00 = 0;
-    const NvnBufferObject* pNvnBuffer = nullptr;   // +0x08
+    const vk::Buffer* pNativeBuffer = nullptr;   // +0x08
 };
 
 nn::gfx::GpuAddress GetIndexAddress(const LodMesh& mesh) {
-    return nn::gfx::GpuAddress{nn::gfx::Buffer::GetAddress(static_cast<const GfxBuffer*>(mesh.pIndexBuffer)->pNvnBuffer)};
+    return nn::gfx::GpuAddress{nn::gfx::Buffer::GetAddress(static_cast<const GfxBuffer*>(mesh.pIndexBuffer)->pNativeBuffer)};
 }
 
 u64 GetReportAddress(const QueryBlock& block, u32 slot) {

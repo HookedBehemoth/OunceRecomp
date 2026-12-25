@@ -41,14 +41,6 @@ typedef struct NvnTextureViewObject {
 NVN_OBJECT_SIZE(NvnTextureViewObject, 0x10);
 /* a memory pool (vk/vk_MemoryPool.h) */
 typedef struct nvn_pool nvn_pool;
-typedef struct NvnBufferObject {
-    NVN_OBJECT_ALIGN(0x30) uint8_t reserved[0x30];
-} NvnBufferObject;
-NVN_OBJECT_SIZE(NvnBufferObject, 0x30);
-typedef struct NvnBufferBuilderObject {
-    NVN_OBJECT_ALIGN(0x40) uint8_t reserved[0x40];
-} NvnBufferBuilderObject;
-NVN_OBJECT_SIZE(NvnBufferBuilderObject, 0x40);
 /* (0xa0: agl's and the NDSR library's programs keep their own fields right after it; nn::gfx's shader gives it 0xc0) */
 typedef struct NvnPackagedTextureLayoutObject {
     NVN_OBJECT_ALIGN(0x4) uint8_t reserved[0x8];   /* (4-aligned: nn::gfx's texture info keeps it at +0x24) */

@@ -15,6 +15,7 @@
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Hash.h"
 #include "sead/sead_SafeString.h"
+#include "vk/vk_Buffer.h"
 
 namespace sead {
 class Heap;
@@ -439,7 +440,7 @@ protected:
     u8 m_Copies = 1;                                  // +0x4a: the count, and above it the current one
     u8 m_LayoutFlags = 0;                             // +0x4b
     u8 m_Reserved4c[4] = {};
-    NvnBufferObject m_Buffer = {};                    // +0x50
+    vk::Buffer m_Buffer = {};                    // +0x50
     u64 m_BaseAddress = 0;
 
     friend struct UniformBlockLayoutAssert;

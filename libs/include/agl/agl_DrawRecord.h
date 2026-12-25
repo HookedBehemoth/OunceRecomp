@@ -9,6 +9,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_SystemPrograms.h"
 #include "engine/engine_Calls.h"
+#include "vk/vk_Buffer.h"
 
 // agl's drawing calls recorded into the holder's NVN command buffer. The same calls declared with their classes are what
 // hr's own drawing takes instead
@@ -242,7 +243,7 @@ struct GUEST_CLASS() DebugFont : DebugFontBase {
     nn::gfx::DescriptorHandle textureHandle{};    // +0x128: the glyphs' texture, the fragment block's after the colour
     u8 reserved_0x130[0x460 - 0x130] = {};
     const char16_t* pGlyphCodes = nullptr;        // +0x460: glyph i's character, sorted from glyph 0x5e on
-    NvnBufferObject nvnBuffer = {};               // +0x468: the buffer of the prints' blocks
+    vk::Buffer nativeBuffer = {};               // +0x468: the buffer of the prints' blocks
     u8* pBufferMemory = nullptr;                  // +0x498: its mapping
     DebugFontFlag flags = {};                     // +0x4a0
     u8 reserved_0x4a1[3] = {};
