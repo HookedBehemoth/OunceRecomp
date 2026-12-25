@@ -3237,6 +3237,8 @@
 83ad7e30 bake_data_model_index            # docs/graphics/light-probes.md "Open questions": DataElement vtable +0x20: the ModelElement index for a Guid key
 83ad7ec0 bake_data_material_st            # docs/graphics/light-probes.md "Open questions": DataElement vtable +0x28: a MaterialElement's texcoord scale/offset by material name # ?
 83ad7f40 bake_records_fill                # hr/bake.cpp: per ModelElement, per material slot < OriginalMaterialCount: {TexcoordScale, TexcoordOffset, handle[TextureIndex], handle[TextureIndex1]} or {1, 1, 0, 0, 0, 0} when no MaterialElement has that OriginalMaterialIndex
+83ad8050 bake_file_element_textures_take  # libs/include/gsys/gsys_BakeFile.h (gsys::BakeFileElement::TakeTextures): (element, texture file) the names of the element (+0x70, +0x78) looked up in the file, each registered (texdata_init_nvn_texture) and kept (+0x60)
+83ad8450 bake_file_textures_take          # libs/include/gsys/gsys_BakeFile.h (gsys::BakeFile::TakeTextures): (bake file, pack) "textures.bntx" of the pack (+0x50), its pool made, its textures to the elements (+0x38, +0x40); from f_8069c900
 83ae19b0 controller_params_default    # libs/src/gsys/gsys_WaterVolumeItem.cpp GetDefaultControllerParams: every list empty
 83af0640 actor_model_list  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 83af59c0 actor_calc_late_one_b            # games/oot/patches/oot_probes.c (ring owner): the same per-core ring push and pop as actor_calc_late_one (role)

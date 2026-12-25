@@ -43,10 +43,7 @@ PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, po
    their role, Images */
 /* sead_framework_graphics_init's window frame buffer (window_frame_buffer_create, 0xa1) is libs'
    (agl::CreateWindowFrameBuffer): it declares its role, Images */
-/* texture files used in place are libs' (nn::gfx::ResTextureFile::Initialize declares their role, Images), but for
-   f_83ad8450's */
-PATCH_AT(0x83ad8528, word(0x9732ea42), before, none, pools_texfile_b) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_83ad8450 texture file"); }
-PATCH_AT(0x83ad8528, word(0x9732ea42), after, none, pools_texfile_b_end) { nvn_pool_role_end(); }
+/* texture files used in place are libs' (nn::gfx::ResTextureFile::Initialize declares their role, Images) */
 
 /* ---- read by the host only: shader code, command memory, event words, descriptors, CPU tables ---- */
 /* the shader archives' code (0x62): libs' (agl::ResBinaryShaderArchive::SetUp) declares its role, Host */
