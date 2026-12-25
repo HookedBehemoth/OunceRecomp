@@ -317,7 +317,8 @@ environment block's +0x264, the foliage block's +0x80) and the main camera block
 `ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] [--no-issuers] --exclusive` (ounce/builder/src/check.rs) brings
 the game into a known state and compares its frames with a known, stored capture of a reference build:
 
-1. **Build** this checkout (`ounce build`).
+1. **Build** this checkout (`ounce build`), unless the last build was of the same commit and files (`build current` in
+   the phases). A phase that waited for the PC, held by another build or run, says for how long.
 2. **The reference**: the sources of `<commit>` (default the merge base with renderer-rewrite, so every commit of a
    branch reuses one reference; a commit whose runtime/scenario.c has no `wait_until frozen` is refused), checked out
    and built once in statecmp's cache, the main checkout's `work/statecmp/<commit>/`, under its lock. Its run (below)
@@ -356,29 +357,20 @@ frame of each 0 only in one and 0 changed (665 or 666 commands; the rules rename
 0 or 197 serial and 9 or 18 volume words, and re-paired 0 to 6 swapped commands; the end view's point did not come).
 Each run 22 s, the comparison of its 4 frames 18 s; the reference's build 77 s and run 25 s, once.
 
-**Not every check passes.** Later, b34603c60 against its own capture, 6 checks in a row: 5
-passed with 0, one failed with 52. Its 4 frames each had 12 draws more, `gsys::{anon}::InstanceLoop::Draw` (9: three each of
-36, 60 and 117 indices) and `gsys::DrawShapeItem` (two of 54, one of 48), and `gsys::GpuCull::Dispatch`'s block changed
-(256 +0x0). A branch whose lifted code and objects are b34603c60's gave 0, 0 and the same 52 in
-4 checks, and once 400: the camera block's +0x140 (its clocks, as under load, below) wherever it is bound, and
-`tera::GridMesh::Draw`, 15 changed and 54 more of its draws in frame 0. The cause of neither is known, so neither is a known exception: a
-check that fails so runs again, and a difference that comes back in most runs is the change's.
-
 **Under load.** `--stress N` gives the run N threads of its own that spin from its start (`debug.stress`), a load like
-another game run's in the other run slot (a build takes the whole PC, so never runs beside a check). Kokiri at
-`--stress 8` (93ace1058's capture): the load takes 50 to 160 presents more, so what counts frames from it reached the
-freeze in another state. Held since: the pre-actor display set's timer (it ran out 3 frames before the freeze in a slow
-load, and the frozen frames drew the other display set: 132 to 779 new differences, the instance draws' shape blocks).
-Still differing in about one stressed check of three, not held: Link's pose at the freeze (his local shadow's light,
-256 +0x8, about 4e-6; the light view's camera block in `RunRecords<5u>`, 13568 +0x1c..+0x9c) and the camera block's depth
-grid as the next frame reads it (+0x11ec..+0x1524), 55 new differences. The steps of the system
-task, the vfx groups and the terrain's time around the freeze's two edges were the same in a passing and a failing run.
-Held since: the scene clocks (the camera block's +0x140) counted 5 frames for 4 (5/600 for 4/600, 5/120 for 4/120), under
-load or not. The run's first frame started before the scenario's file was read, so `freeze early` did not hold its step,
-and the scene clocks took it in the runs whose scene was drawn in that frame (in others it is first drawn about frame 18).
+another game run's in the other run slot (a build takes the whole PC, so never runs beside a check). The game's loads
+take the same presents either way (`debug.hold_loads`, [testing.md](testing.md)), so the freeze meets the world in the
+same state: f90db9eec against its own capture passed without load and at `--stress 8`, each frame with 0 commands only
+in one and 0 changed. Link is in play at the same presents in both, and the world freezes at the same one. A boot
+that takes one present more or less moves both by one.
+
+A difference in a check is thus the change's, or one of our own faults: look for its cause, rather than run the check
+again until it passes. Frames drawn after another number of frozen frames do differ (13 to 17 commands between 300, 1200
+and 2400: the depth grid in the camera block, 13568 +0x1024..+0x14a8, the bounds of Link's shadow casters, the end
+view's point), which is why the check counts the frozen frames.
 
 kokiri_outdoor (`--scenes kokiri_outdoor`, the same scenario; not a default scene yet). Two runs of one build
-(27f96493e), 16 frames paired: each pair failed, 62 to 92 changed a frame and 1 to 34 only in one. Gone since: the
+before the loads were held (27f96493e), 16 frames paired: each pair failed, 62 to 92 changed a frame and 1 to 34 only in one. Gone since: the
 camera block's depth grid as the next frame reads it and what follows from it (+0x10b8, +0x1308, InstanceLoop's
 instance rows, Link's local shadow), since a frozen frame's end waits for its present and GPU work
 (agl::DisplayFrame::WaitFrameDone); gsys::SimulateFluid's 1600 blocks, since a frozen frame zeroes the pushes past
