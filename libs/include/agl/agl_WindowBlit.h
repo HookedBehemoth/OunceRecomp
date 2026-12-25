@@ -46,7 +46,7 @@ struct BlitWindow {
     s32 x1 = 0;
     s32 y1 = 0;
     u8 reservedbc[4] = {};
-    NvnMemoryPoolObject* pMemoryPool = nullptr;   // +0xc0
+    vk::MemoryPool* pMemoryPool = nullptr;   // +0xc0
     u8 formatDirty = 0;                           // +0xc8
 
     const NvnTextureObject* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }

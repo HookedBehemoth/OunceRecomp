@@ -105,12 +105,12 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
     constexpr u64 kUsedSize = 0x10;
     const u64 begin = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(offset + kUsedSize, kCacheLine);
-    const auto isCached = [&] { return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pool.GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached); };
-    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
+    const auto isCached = [&] { return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pool.GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached); };
+    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pool.GetNativePool(), static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
     record.value = 1;
     record.timestamp = 0;
-    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
+    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pool.GetNativePool(), static_cast<s64>(begin), end - begin);
 }
 
 /// A texture object made over the memory, and its id; -1: none is left
@@ -122,7 +122,7 @@ s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, cons
     TextureObject& object = *pHandle->pObject;
     std::memset(&object.nvnTexture, 0, sizeof(object.nvnTexture));
     nn::gfx::Texture::Init(&object.nvnTexture, GetGraphicsDevice().pGfxDevice, desc,
-                           const_cast<detail::MemoryPool*>(memory.pPool)->GetNvnMemoryPool(), static_cast<s64>(memory.offset));
+                           const_cast<detail::MemoryPool*>(memory.pPool)->GetNativePool(), static_cast<s64>(memory.offset));
     nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_add(1);
 
     const s32 id = RegisterTexture(manager, &object.nvnTexture, pView, pName);

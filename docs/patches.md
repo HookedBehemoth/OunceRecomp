@@ -29,7 +29,6 @@ A few real declarations, one per kind:
 
 ```c
 PATCH_AT(0x8009a474, word(0x94ef225b), instead, none, hos_oot_calc_sleep, as(x0, ns), as(k(0x8009a478), lr)) { ... }
-PATCH_AT(0x8005e9a4, word(0x94d17fa7), before, none, pools_heap_block) { nvn_pool_role_begin(NVN_POOL_ROLE_HEAP, "..."); }
 PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, spine_dta_alloc,
            orig, as(x0, dta), as(x2, desc), as(x3, flags), as(x30, lr)) { ... }
 PATCH_FUNC_SYM(strlen, aapcs, x0, hos_strlen, as(x0, s)) { return strlen((const char *)GP(s)); }

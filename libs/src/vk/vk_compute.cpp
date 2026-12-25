@@ -50,6 +50,7 @@
 #include "vk_work.h"
 #include "vk_cache_file.h"
 #include "vk_dump.h"
+#include "vk_address_map.h"
 
 namespace Shader::Optimization {   // (collect_shader_info_pass.cpp: NVN2 compute's storage buffer table, this thread's program)
 extern thread_local u32 g_nvn2_compute_ssbo_base;
@@ -924,7 +925,7 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
             k += std::snprintf(b + k, sizeof b - k, " s%d=%#llx+%#llx", i, (unsigned long long)c.ssbo[i].addr, (unsigned long long)c.ssbo[i].size);
             if (v.info.uses_global_memory && c.ssbo[i].size && c.ssbo[i].size <= 0x40) {   // (a table of pointers: each in a region or not)
                 uint64_t w[8]{};
-                nvn_gpu_read(c.ssbo[i].addr, w, std::min<uint64_t>(c.ssbo[i].size, sizeof w));
+                vk::ReadMemory(c.ssbo[i].addr, w, std::min<uint64_t>(c.ssbo[i].size, sizeof w));
                 for (int j = 0; j < 8 && k < 4000; j++) {
                     if (!w[j]) continue;
                     k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
@@ -1099,7 +1100,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                 std::memcpy(w, map + off, 12);
             } else if (sb.cbuf_index >= 3 && sb.cbuf_index < 3 + 16) {
                 const BufBind& b = c.ubo[sb.cbuf_index - 3];
-                if (!b.addr || !nvn_gpu_read(b.addr + off, w, 12)) break;
+                if (!b.addr || !vk::ReadMemory(b.addr + off, w, 12)) break;
             } else {
                 break;
             }
@@ -1350,7 +1351,7 @@ void compute_log(double frames) {
     if (const char* pk = dbg_value(SET_DBG_PEEK)) {   // (debug.peek=<guest address>: 64 KB there, nonzero bytes and a checksum)
         const uint64_t at = strtoull(pk, nullptr, 16);
         static std::vector<uint8_t> b(64 << 10);
-        const bool ok = nvn_gpu_read(at, b.data(), b.size()) != 0;
+        const bool ok = vk::ReadMemory(at, b.data(), b.size());
         uint64_t nz = 0, sum = 0;
         for (uint8_t x : b) nz += x != 0, sum = sum * 31 + x;
         logf("direct: peek %#llx: %s %llu of %zu bytes nonzero, sum %016llx", (unsigned long long)at, ok ? "read," : "unreadable,",

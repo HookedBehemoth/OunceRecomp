@@ -85,7 +85,7 @@ guaranteed. First step: the leaf subset, on/off.
 - **NEON gaps.** The saturating shifts by register on 8-bit and 16-bit lanes need widening; SHA-256 needs a
   per-function `+sha` feature with a CPUID check. First step: whether the sites are hot.
 - **STLR as a release store**: see the constraints table for its experiment.
-- **The null-call skip before every BLR and BR** (`hos_null_call`, `hos_null_jump`, `runtime/hos_hostcall.c`) exists for a
+- **The null-call skip before every BLR and BR** (`hos_null_call`, `hos_null_jump`, `libs/src/guest/guest_Stops.cpp`) exists for a
   game site nobody has identified. Find the site and patch it there, then drop the test.
 - **Split the renderer's host side out of `runtime/`** (`nvn_native.c` and its helpers). The OS layer is already
   `libs/src/host`, and each game's code is in `games/<game>/patches`.

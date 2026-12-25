@@ -44,8 +44,7 @@
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 
-void nn_os_mutex_lock(void *mutex);   /* (libs/include/nn/os/os_SyncApi.h: a guest nn::os::MutexType) */
-void nn_os_mutex_unlock(void *mutex);
+#include "nn/os/os_SyncApi.h"
 
 /* (the game's functions, which libs replaces: nn::vfx::System::CreateEmitterSet and EmitterSet::SetMatrix) */
 GUEST_FN(0x812ac220, none, vfx_system_eset_create_id, as(x8, void *, out), as(x0, uint64_t, system), as(w1, int32_t, res_id),
@@ -186,11 +185,11 @@ static int effect(uint64_t actor, const char *args) {
     }
     uint8_t handle[0x18] = {0};
     const float matrix[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 0};   /* (four columns) */
-    nn_os_mutex_lock(GP(system + 0x2290));
+    nn_os_mutex_lock(system + 0x2290);
     vfx_system_eset_create_id(handle, system, res, id, 0, 0);
     const int alive = hr_host_spine_vfx_handle_is_alive(handle) & 1;
     if (alive) vfx_eset_set_matrix(*(uint64_t *)handle, matrix);
-    nn_os_mutex_unlock(GP(system + 0x2290));
+    nn_os_mutex_unlock(system + 0x2290);
     if (alive) hos_scenario_answer(1, "effect: %s (resource %d, set %d) at %.2f %.2f %.2f", name, res, id, (double)at[0], (double)at[1], (double)at[2]);
     else hos_scenario_answer(0, "effect: %s (resource %d, set %d) was not made", name, res, id);
     return 1;

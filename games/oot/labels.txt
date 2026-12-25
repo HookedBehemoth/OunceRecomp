@@ -151,7 +151,7 @@
 80099050 depth_grid_frame_begin            # the deleted claims-era patches/depth_grid.c: DepthBufferEx's frame start (calc job): keeps the view matrices at +0x37cc.., flips the constants copy and the slot index (+0x14 = old +0x13, +0x13 = 1 - it)
 80099350 scene_population_sort           # docs/graphics/injection.md "What makes a model draw": (L+0x31f8) heap-sorts [L+0x3258] by w[g+0x20] when +8 bit 3
 800995a0 cull_population_worker          # docs/graphics/injection.md "What makes a model draw": a copy of job_calc_runner's node test (node+0x1e bits 3/5, [mu+8] & V+0x3b2c, [[mu+0x38]+0x31] & V+0x3b39), then cull_cpu_shapes
-800998a0 job_calc_runner                  # work/assets/native/engine-jobs.md, docs/direct/frame-loop.md: calc jobs runner on main and ModuleSystemWorker1-5: sub-stages claimed by bit masks, polled with SleepThread(20 us) (runtime/hos_thread.c calc_poll_nap: the three calls replaced by At rows, hos_oot_calc_sleep): the grid occluder, then the shape culler f_8009bb80 over ~290 items # ? work/assets/native/engine-layers.md says the model scene job
+800998a0 job_calc_runner                  # work/assets/native/engine-jobs.md, docs/direct/frame-loop.md: calc jobs runner on main and ModuleSystemWorker1-5: sub-stages claimed by bit masks, polled with SleepThread(20 us) (libs/src/guest/hos_thread.c calc_poll_nap: the three calls replaced by At rows, hos_oot_calc_sleep): the grid occluder, then the shape culler f_8009bb80 over ~290 items # ? work/assets/native/engine-layers.md says the model scene job
 8009b7b0 ubo_material_copy_write          # docs/graphics/memory.md: writes copy w1 of a material's per-copy NVNbuffers (+0x40 + 0x48 x copy, mapped by f_800a8df0): the parameters dirty in that copy's mask (+0x18) or the shared one, through ubo_param_dirty_write, then clears that copy's mask
 8009b8a0 shape_world_write_billboard      # hr/port/shape_block.h: (model, view, V, copy) per view, shapes with b[item+0xd]: the bone world, or shape_billboard_matrix (parent bone: times the bone world)
 8009ba60 shape_world_write_units          # libs/src/gsys/gsys_ModelUnit.cpp CalculateModelShapes: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
@@ -1396,6 +1396,7 @@
 809df710 sead_exp_heap_create_b           # games/oot/patches/oot_probes.c: the module heaps' create (patched for the Graphics heap)
 809e00a0 sead_frame_heap_create           # work/assets/native/engine-layers.md: FrameHeap::create
 809e00b0 sead_frame_heap_create_b          # sead::FrameHeap::create (size, name, parent, alignment, direction, lock): the units' frame heaps (resource_source_make_allocator)
+809e12d0 sead_standard_allocator_heap_create # libs/include/sead/sead_Heap.h sead::CreateStandardAllocatorHeap (GUEST_CALL): (size, &name, parent, thread cache) a heap over nn::mem::StandardAllocator (vtable 0x84c41fe0)
 809e2670 ui_game_module_init              # agent/gameui game-ui.md, not re-read: game::ui::UIModule
 809e3350 terrain_tera_mgr_init            # docs/direct/terrain-texels.md, docs/direct/texture-streaming.md: the tera manager: device bytes, its own pools
 809e58d0 water_surface_sim_init           # docs/graphics/water.md "The object": finds the "water_surface_simulation" program; per view 0x8b8: RG16F pair +0x8/+0xc8 (select +0x208), R16F pair +0x218/+0x2d8 (+0x418), RGBA16F +0x428 (view +0x718), views +0x528/+0x620, cUBO +0x810 (0x80 B); ubo objects +0x38/+0x100 and their 128 x 0x3c lists; sets +8 bits 0 and 5
@@ -1509,7 +1510,7 @@
 80a78b80 texheap_compaction_job_num       # docs/direct/texture-streaming.md: getter of TextureCompactionJobNum
 80a86f70 ui_msg_ref_clear                 # agent/gameui game-ui.md, not re-read: a message reference {text, bytes, attribute} emptied
 80a87d30 ui_layout_set_bound_text         # agent/gameui game-ui.md, not re-read: (layout, name, ref, 1, 0)
-80a87e50 frame_counter_whole_step         # runtime/nn_vi.c: a virtual update that turns the frame step into whole frames for its counter at x19+864 (fcvtzs at 0x80a88300, hos_frame_whole)
+80a87e50 frame_counter_whole_step         # libs/src/ounce/ounce_FrameWhole.cpp: a virtual update that turns the frame step into whole frames for its counter at x19+864 (fcvtzs at 0x80a88300, hos_frame_whole)
 80a8ae50 ui_msg_ref_guide_key_icon        # agent/gameui game-ui.md, not re-read: a button icon's text from StaticMsg/GuideKeyIcon
 80a8afe0 ui_msg_ref_from_label            # agent/gameui game-ui.md, not re-read: (ref, &file name, &label, 1)
 80a8b060 ui_msg_find_label                # agent/gameui game-ui.md, not re-read: the archives' file by name + ".msbt", then the label
@@ -1880,14 +1881,14 @@
 80f69970 window_interval                   # replaced by libs' agl::BlitWindow::SetPresentInterval (GUEST_REPLACE)
 80f699a0 blit_window_add_format           # libs/include/agl/agl_WindowBlit.h agl::BlitWindow::AddFormat (GUEST_CALL): the NVN format added to the list unless it is there
 80f69a30 blit_window_construct            # libs/include/agl/agl_WindowBlit.h agl::BlitWindow::Construct (GUEST_CALL): its class (0x84c17050), the format list (f_80f69af0) with RGBA8, interval 1, 2 textures
-80f6a7e0 memory_pool_allocator_heap_init  # games/oot/patches/pools.c survey: "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
+80f6a7e0 memory_pool_allocator_heap_init  # libs/include/agl/agl_MemoryPoolAllocatorMgr.h (agl::MemoryPoolAllocatorMgr::Initialize): "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
 80f6ab00 gfx_buffer_info_alignment_get    # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::GetBufferAlignment): (device, BufferInfo) gfx_buffer_alignment_get of the info's GPU access flags (+4)
 80f6b850 gsys_vfx_system_ctor             # libs/include/nn/vfx/vfx_System.h: the game's vfx System (0x22e0 bytes, from gsys_vfx_mgr_init): memset of the first 0xeb0 bytes, base ctor f_80f6beb0, vtable 0x84c1fd38 at +0; then System::Initialize is f_81236160
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
 80f6c9d0 agl_memory_pool_create           # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::CreateOwnPool): agl's generic pool wrapper, five callers: (block, size, memory, place, attributes) the block's own pool given back, the block cleared, and with a size a pool at the place (next multiple of 8) over the memory, its flags from the attributes and the settings at [0x84e9fcb8]; flags 9; the pool role Shared unless a caller's (docs/direct/texture-streaming.md)
 80f6cbb0 gpu_mem_block_own_pool_free      # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::FreeOwnPool): a block's own pool (+0x3a bit 1) finalized when made (+0x108 bit 31; serial and the bit cleared) and given back (0x118 bytes); +0x10 cleared with the bit
-80f6cf50 agl_memory_pool_create_b         # docs/direct/texture-streaming.md: pool wrapper used by the tera manager
+80f6cf50 stream_manager_init              # libs/src/tera/tera_StreamInit.cpp tera::StreamManager::Initialize (GUEST_REPLACE): (manager, &arg) "tera::FileResourceMgr": its heap, jobs, names, thread, movers and their pool
 80f6dcf0 texheap_compactible_create       # docs/direct/texture-streaming.md: aglTextureDataMgr::CompactibleHeap
 80f6ecf0 thread_navmesh_worker_a          # work/assets/native/engine-layers.md: NavMeshCAStepDepWorker / NavMeshDepWorker
 80f700d0 zstd_decompress_wrapper          # work/assets/zstd.md: (src, size, dst, cap, workspace, DDict)
@@ -2104,7 +2105,7 @@
 812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]
-812c35f0 gfx_memory_pool_builder_set_info # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::SetUpMemoryPoolBuilder): (builder, MemoryPoolInfo) nvnMemoryPoolBuilderSetDefaults, SetFlags (info +0 without bit 16), SetStorage (info +8, the size +0x10, or +4 when that is 0); gfx_memory_pool_init's
+812c35f0 gfx_memory_pool_builder_set_info # (builder, MemoryPoolInfo), in nn::gfx::MemoryPool::Init in libs: nvnMemoryPoolBuilderSetDefaults, SetFlags (info +0 without bit 16), SetStorage (info +8, the size +0x10, or +4 when that is 0); gfx_memory_pool_init's
 812c3680 gfx_texture_builder_set_info     # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::SetUpTextureBuilder): (NVN texture builder, nn::gfx::TextureInfo) the defaults, width, height (a 1D array: its layers), depth (a 2D array: its layers), levels, samples when more than 1, target (f_812be1d0, g_83e79b34), format (f_812c3320's table), a linear texture's stride (f_812be130, aligned 0x20 or 0x80), flags, the packaged layout (info flag 1)
 812c3900 gfx_sampler_builder_fill         # libs/src/gfx/gfx_Sampler.cpp (nn::gfx::FillSamplerBuilder): an NVN sampler builder of nn::gfx's SamplerInfo (defaults, filters, wraps, LODs, compare, border colour, anisotropy, reduction)
 812c3ae0 gfx_glslc_procs_get              # libs/include/nn/gfx/gfx_Shader.h (nn::gfx::detail::GetGlslcProcs): nn::gfx's table of GLSLC's eight procs, a guarded static at 0x84d68600 that f_812c3b50 clears
@@ -2271,8 +2272,8 @@
 8156cfb0 font_res_texture_init            # libs/include/nn/font/font_ResFont.h (nn::font::ResFont::InitializeTexture): (font, device, file) the BNTX in a font file: the pool, the texture and its view, once
 8156d110 font_res_finalize                # libs/include/nn/font/font_ResFont.h (nn::font::ResFont::Finalize): (font, arg) the slot given back, the texture and the pool ended, the font without its file
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md
-81681670 sys_setjmp_wrapper               # runtime/hos_setjmp.c: returns setjmp's result
-81681690 ui_text_box_texture_thread       # runtime/hos_setjmp.c: UpdateTextBoxTextureThread (setjmp)
+81681670 sys_setjmp_wrapper               # libs/src/guest/guest_Jump.cpp: returns setjmp's result
+81681690 ui_text_box_texture_thread       # libs/src/guest/guest_Jump.cpp: UpdateTextBoxTextureThread (setjmp)
 8170a4e0 phys_vertices_aabb_b             # docs/direct/havok.md: the same loop shape as phys_vertices_aabb (role)
 81730760 phys_hknp_np_convex_kernel       # docs/direct/havok.md: the largest narrowphase kernel under phys_hknp_collide_body_pairs (role)
 81738700 phys_gsk_driver                  # docs/direct/havok.md: Common/Base geometry: calls the GSK steps under phys_hknp_np_convex_kernel (role)
@@ -3180,6 +3181,8 @@
 8370bbc0 thread_aal_worker_calc           # aal::PathFindingThread and aal::LowPrioWorkerThread's calc_
 83756800 vfx_eset_find_by_name            # games/oot/patches/scenario.c: (unused, vfx system, name, &resource, &eset): the first loaded resource with an emitter set of that exact name (f_812ac200 per resource); 1 when found, both -1 else
 83794810 ui_button_set_enabled            # agent/gameui game-ui.md, not re-read: button +0x89 and its animation # ?
+8379a800 pool_allocator_range_malloc      # libs/include/agl/agl_MemoryPoolAllocatorMgr.h: (size, heap) the heap's tryAlloc, aligned to 8: a NumberLineAllocator's callback
+8379a820 pool_allocator_range_free        # (memory, heap) the heap's free: the other callback
 839f4b50 block_holder_job_run             # libs gsys::BlockHolderJob::Run: virtual +0x0 of the job table 0x84c70598 (queued by f_80377500): [[job+8]+0x20]+0x1b8's block flushed (block_holder_flush inlined)
 83a6a4e0 tera_node_attach                 # hr/port/terrain/node_init.cpp: (parent, index, child): links the child when the slot is free
 83a6a850 tera_visit_nodes_breadth_first   # libs/src/tera/tera_SceneFolders.cpp (in MarkSecondFolder)
@@ -3279,7 +3282,7 @@
 83b525b0 module_stage_a_last_job_b        # the other job that ends stage A; reads the system tick, light events (role)
 83b5e5c0 event_movie_component_start    # docs/direct/movie-player.md: takes the movie's path and its NDVE resource (component +0x228) and calls movie_module_play
 83b6b870 event_settings                   # work/assets/native/engine-layers.md: event settings
-83b6e300 frame_seconds_from_ratio         # runtime/nn_vi.c, nx2/step_readers.py: seconds = ratio / 60; fills the frame-time object (**0x84c9e890): +16 ratio, +24, +28 an integer cut of the step (INFERRED: a whole-frame count)
+83b6e300 frame_seconds_from_ratio         # nx2/step_readers.py: seconds = ratio / 60; fills the frame-time object (**0x84c9e890): +16 ratio, +24, +28 an integer cut of the step (INFERRED: a whole-frame count)
 83b6e7b0 frame_step_getter_a              # nx2/step_readers.py: returns a step of the frame-time object in s0
 83b6e9c0 frame_step_getter_b              # nx2/step_readers.py: returns a step of the frame-time object in s0 (compares it)
 83b6ea90 frame_global_step                # games/oot/patches/oot_probes.c: the global step the engine reads
@@ -3319,7 +3322,7 @@
 83b81ea0 movie_frame_queue_pop            # docs/direct/movie-player.md: pops n decoded frames, memcpy's the last one's NV12 planes into the plane buffers, keeps its time stamp
 83b82250 movie_renderer_copy_frame        # work/assets/native/block-linear.md: NV12 planes to two targets
 83b82450 movie_renderer_draw_plain        # docs/direct/movie-player.md: renderer vtable +0x18 without NDVE: draws the two plane textures
-83b827e0 movie_media_source_client_open   # docs/direct/movie-player.md (MovieMediaSourceClient), runtime/nn_video.c: opens the movie file (nn::fs OpenFile, GetFileSize) and asks nn::movie::MediaExtractor for its media-source-mode events
+83b827e0 movie_media_source_client_open   # docs/direct/movie-player.md (MovieMediaSourceClient), libs/src/codec/codec_VideoDecoder.cpp: opens the movie file (nn::fs OpenFile, GetFileSize) and asks nn::movie::MediaExtractor for its media-source-mode events
 83b82cd0 movie_ndve_renderer_ctor         # docs/graphics/seam/nvn-cuts.tsv: the NDVE renderer's constructor (0x2f0 bytes), stores its vtable 0x84c85b20 (+0x10 f_83b82dc0, the release that calls ndve_destroy; +0x18 movie_renderer_draw_ndve); its one caller is movie_player_renderer_init's network branch (+0x3c)
 83b82ea0 movie_ndve_renderer_setup        # docs/direct/movie-player.md: the second place the NDVE object is made; sets the disable byte 0x84eb5f61 when the sizes differ # ?
 83b83360 movie_renderer_draw_ndve         # docs/direct/movie-player.md: renderer vtable +0x18 with NDVE: "NDVE_Output", runs ndve_output_view
@@ -3344,20 +3347,18 @@
 83c62a20 sys_nv_initialize_graphics       # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::InitializeGraphics(void*, size_t)'s import stub, which sead_framework_graphics_init calls
 83c62a30 sys_mem_standard_allocator_construct # libs/include/nn/mem/mem_StandardAllocator.h (GUEST_CALL): nn::mem::StandardAllocator::StandardAllocator(void*, size_t)'s import stub, which sead_framework_graphics_init calls
 83c62a40 sys_nv_set_graphics_devtools_allocator # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::SetGraphicsDevtoolsAllocator's import stub, which sead_framework_graphics_init calls
-83c62a50 sys_vi_initialize                # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::Initialize's import stub, which sead_framework_graphics_init calls
-83c62a60 sys_vi_open_default_display      # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::OpenDefaultDisplay's import stub, which sead_framework_graphics_init calls
-83c62a70 sys_vi_create_layer              # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::CreateLayer's import stub, which sead_framework_graphics_init calls
-83c62a80 sys_vi_get_display_vsync_event   # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetDisplayVsyncEvent's import stub, which sead_framework_graphics_init calls
-83c62aa0 sys_vi_get_native_window         # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetNativeWindow's import stub, which sead_framework_graphics_init calls
-83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrStatus's import stub, which frame_body calls; the runtime answers it (runtime/nn_vi.c)
-83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrPaperWhite's import stub (runtime/nn_vi.c)
-83c62af0 sys_vi_set_layer_hdr_standard_luminance # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata's import stub, which frame_present_submit calls
-83c62b00 sys_vi_set_layer_hdr_extended_luminance # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata's import stub, which frame_present_submit calls
-83c62b10 sys_vi_set_layer_hdr_gamut        # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrContentGamutMetadata's import stub, which frame_present_submit calls
-83c62b20 sys_vi_set_layer_hdr_tone_mapping # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrToSdrToneMappingMetadata's import stub, which frame_present_submit calls
-83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetDisplay120HzRefreshRateCapability's import stub, which sead_framework_graphics_init calls
-83c62e10 sys_os_get_thread_id              # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::GetThreadId's import stub, which thread_sead_entry calls
-83c62e40 sys_os_set_thread_core_mask      # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::SetThreadCoreMask's import stub, which sead_framework_graphics_init calls
+83c62a50 sys_vi_initialize                # libs/include/nn/vi/vi_Display.h: nn::vi::Initialize's import stub
+83c62a60 sys_vi_open_default_display      # libs/include/nn/vi/vi_Display.h: nn::vi::OpenDefaultDisplay's import stub
+83c62a70 sys_vi_create_layer              # libs/include/nn/vi/vi_Display.h: nn::vi::CreateLayer's import stub
+83c62a80 sys_vi_get_display_vsync_event   # libs/include/nn/vi/vi_Display.h: nn::vi::GetDisplayVsyncEvent's import stub
+83c62aa0 sys_vi_get_native_window         # libs/include/nn/vi/vi_Display.h: nn::vi::GetNativeWindow's import stub
+83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h: nn::vi::QueryDisplayHdrStatus's import stub
+83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h: nn::vi::QueryDisplayHdrPaperWhite's import stub
+83c62af0 sys_vi_set_layer_hdr_standard_luminance # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata's import stub
+83c62b00 sys_vi_set_layer_hdr_extended_luminance # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata's import stub
+83c62b10 sys_vi_set_layer_hdr_gamut        # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrContentGamutMetadata's import stub
+83c62b20 sys_vi_set_layer_hdr_tone_mapping # libs/include/nn/vi/vi_Display.h: nn::vi::SetLayerNextHdrToSdrToneMappingMetadata's import stub
+83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h: nn::vi::SetDisplay120HzRefreshRateCapability's import stub
 83c62f30 sys_image_jpeg_decoder_ctor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::JpegDecoder's import stub, which texdata_init_jpg calls
 83c62f40 sys_image_jpeg_set_image_data    # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetImageData's import stub, which texdata_init_jpg calls
 83c62f50 sys_image_jpeg_set_resolution_denominator # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetResolutionDenominator's import stub, which texdata_init_jpg calls
@@ -3394,15 +3395,19 @@
 8504ec40 libc_setjmp                      # tools/re/image.py exports (sdk): setjmp
 8504ed50 libc_longjmp                     # tools/re/image.py exports (sdk): longjmp
 85056160 module_nnmusl_init_dso           # docs/lifter-output.md, "Indirect calls and jumps": __nnmusl_init_dso (sdk export), from each module's DT_INIT: tests whether nnMain's address lies in the module's range (cmp/ccmp/b.hi at 0x850565b4); an At row gives it nnMain's guest address
+850fdc80 mem_number_line_allocator_initialize # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::Initialize, sdk export): an empty line of 0x1000000 numbers in 0x3988 bytes of the callback's
+850fe000 mem_number_line_allocator_initialize_b # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::Initialize, sdk export): the same after whether it takes its mutex (+0x38)
+850fe050 mem_number_line_allocator_add_range # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::AddRange, sdk export): f_850fe0e0 under the mutex
 85100720 mem_number_line_allocator_get_total_free_size # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::GetTotalFreeSize, sdk export): under the mutex +0x18 when byte +0x38 is 1, the ranges (end +4 - begin +0) of the state's ([+0]) free lists (0x30 bytes each from +0x920, next +0x18, the head the end) summed in 32 bits, list 0 first, then the chain of next indices at +0x820 to list 0xff
+85100960 mem_number_line_allocator_set_allocation_mode # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::SetAllocationMode, sdk export): the state's +0x3980 under the mutex
 85100f60 os_lock_busy_mutex               # tools/re/image.py exports (sdk): nn::os::LockBusyMutex
 85101010 os_try_lock_busy_mutex           # tools/re/image.py exports (sdk): nn::os::TryLockBusyMutex
 85101080 os_unlock_busy_mutex             # tools/re/image.py exports (sdk): nn::os::UnlockBusyMutex
 85101180 os_broadcast_condition_variable  # tools/re/image.py exports (sdk): nn::os::BroadcastConditionVariable
 85101c60 os_signal_timer_event            # tools/re/image.py exports (sdk): nn::os::SignalTimerEvent
 85101d20 os_clear_timer_event             # tools/re/image.py exports (sdk): nn::os::ClearTimerEvent
-851047f0 os_lock_mutex                    # runtime/nn_os_sync.c (HLE import stub): nn::os::LockMutex; f_80364080 calls it once per instance slot
-851048a0 os_unlock_mutex                  # runtime/nn_os_sync.c (HLE import stub): nn::os::UnlockMutex
+851047f0 os_lock_mutex                    # libs/src/os/os_Mutex.cpp (the import stub): nn::os::LockMutex; f_80364080 calls it once per instance slot
+851048a0 os_unlock_mutex                  # libs/src/os/os_Mutex.cpp (the import stub): nn::os::UnlockMutex
 85104ea0 os_sdk_recursive_mutex_type_lock # tools/re/image.py exports (sdk): nn::os::SdkRecursiveMutexType::Lock
 85104f50 os_sdk_recursive_mutex_type_unlock # tools/re/image.py exports (sdk): nn::os::SdkRecursiveMutexType::Unlock
 851052e0 os_signal_slim_condition_variable # tools/re/image.py exports (sdk): nn::os::SignalSlimConditionVariable

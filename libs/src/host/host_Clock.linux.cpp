@@ -27,9 +27,9 @@ void SleepNs(int64_t ns) {
         sched_yield();
         return;
     }
-    const int64_t deadline = NowNs() + ns;
-    const timespec until{static_cast<time_t>(deadline / 1000000000LL), static_cast<long>(deadline % 1000000000LL)};
-    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, nullptr) == EINTR) {}
+    // (relative: a deadline read here could be past at the call, which would then keep the core)
+    timespec left{static_cast<time_t>(ns / 1000000000LL), static_cast<long>(ns % 1000000000LL)};
+    while (clock_nanosleep(CLOCK_MONOTONIC, 0, &left, &left) == EINTR) {}
 }
 
 void Yield() { sched_yield(); }

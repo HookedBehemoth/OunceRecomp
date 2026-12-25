@@ -22,7 +22,6 @@
 #endif
 
 extern volatile int64_t hos_present_count;
-uint64_t nvn_gpu_guest(uint64_t gpu);
 
 /* debug.memwatch=<hex>[+<hex>...] (diagnosis): the pages of those guest addresses watched the same way from the first
    texture on, every write to the 64-byte line of the address named with its writer (at most 40 lines a watch);
@@ -198,7 +197,7 @@ void texwatch_created(const void *texture, uint64_t init_lr) {
     if (!textures_on()) return;
     const nvn_tex *o = (const nvn_tex *)texture;
     if (!o->gpu || o->gpu >= 0x10000000000ull || o->d.target == NVN_TEXTURE_TARGET_BUFFER) return;   /* (virtual pools: not watched) */
-    const uint64_t g = nvn_gpu_guest(o->gpu);
+    const uint64_t g = (uint64_t)(uintptr_t)nvn_gpu_host(o->gpu);
     if (!g || !o->L.size || !hos_guest_range(g, o->L.size)) return;
     start();
     os_rwlock_lock(&tex_lock);
@@ -268,7 +267,9 @@ void texwatch_kernel_write_done(void) {
 }
 
 static void mem_find(void) {
-    const uint64_t lo = hos_heap_base, hi = lo + hos_heap_size;
+    uint64_t lo, hi;
+    hos_heap_range(&lo, &hi);
+    hi += lo;
     const long pg = 4096;
     uint8_t v[256];
     int found = 0;
@@ -334,7 +335,7 @@ static const char *gl_expr(const char *s, uint64_t *out, int *ok) {
         char *e;
         const uint64_t gpu = strtoull(s + 1, &e, 16);
         if (e == s + 1) *ok = 0;
-        v = nvn_gpu_guest(gpu);
+        v = (uint64_t)(uintptr_t)nvn_gpu_host(gpu);
         if (!v) *ok = 0;
         s = e;
     } else if (*s == '[') {

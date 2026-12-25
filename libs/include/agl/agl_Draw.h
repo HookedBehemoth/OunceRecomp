@@ -9,6 +9,7 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
+#include "vk/vk_Buffer.h"
 
 namespace sead {
 class Heap;
@@ -620,7 +621,7 @@ struct VertexBuffer {
     static constexpr s32 ElementCount = 16;
 
     const void* pVirtuals = nullptr;          // +0x00
-    NvnBufferObject buffer{};           // +0x08: over the memory, while it has memory
+    vk::Buffer buffer{};           // +0x08: over the memory, while it has memory
     Element elements[ElementCount] = {};      // +0x38
     GPUMemAddress memory;                     // +0xf8: where the vertices lie (no pool: none)
     u32 stride = 0;                           // +0x118: a vertex's bytes
@@ -748,7 +749,7 @@ struct IndexStream {
     GPUMemAddress memory;                     // +0x10: where the indices lie (no pool: none)
     u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
     u32 indexSize = 0;                        // +0x34: an index's bytes, of its type
-    NvnBufferObject buffer{};           // +0x38: the index buffer, while it has memory
+    vk::Buffer buffer{};           // +0x38: the index buffer, while it has memory
 
     /// Made in its memory: its table, 16-bit indices of triangles, no memory (the NVN buffer left as it was)
     void Construct();

@@ -24,7 +24,7 @@ namespace {
 
 std::mutex mu;
 std::condition_variable cv_now, cv_bg;   // (the workers that take only P0; the background ones)
-std::condition_variable cv_done;         // (a job finished: run_here's wait for one a worker had taken)
+std::condition_variable cv_done;         // (a job finished: run_here's wait for one a worker had taken, and wait's)
 std::deque<TicketRef> q[kClasses];   // (newest at the front; a bumped ticket leaves a stale entry behind, skipped)
 size_t live[kClasses]{};             // (tickets queued in each class, stale entries not counted)
 int running = 0;
@@ -147,6 +147,15 @@ bool run_here(const TicketRef& t) {
     std::lock_guard lk(mu);
     t->cls = -3;
     cv_done.notify_all();
+    return true;
+}
+
+bool wait(const TicketRef& t) {
+    if (!t) return false;
+    bump(t, PW);
+    std::unique_lock lk(mu);
+    if (t->cls == -1) return false;
+    cv_done.wait(lk, [&] { return t->cls == -3; });
     return true;
 }
 

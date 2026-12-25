@@ -19,7 +19,7 @@
      it the game clock for its log (log.fps).
    - A movie's frame count above a 60 cap (issue 1742): the movie player counts its updates (f_83b7c710, +760 of the
      player), a cutscene places its narration, rumble and end by that count, and the movie itself follows the clock; the
-     count grows by the frames' time instead (hos_movie_frames, runtime/nn_vi.c).
+     count grows by the frames' time instead (hos_movie_frames, frame_rate.c).
    - Output size (runtime/nn_applet.c hos_output_size: the output_res setting, 2560 x 1440 as shipped): nnMain
      (f_81222ce0) puts the display size in the framework's create arg (the window textures); gsys::
      DisplaySettings::Initialize takes it in place of the docked 2560 x 1440 of the display's configuration; f_80ea2f30
@@ -135,7 +135,7 @@ static void hold_stars(void) {
 }
 
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
-   (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
+   (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, libs/src/ounce/ounce_Twin.cpp) */
 static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
     enum { WM_RESET_FRAMES = 30 };   /* (past the shading analyzer's 15 frames of averages and their readback) */
@@ -411,7 +411,7 @@ static uint64_t pool_growth(void) { return pool_size() - 0x13100000ULL; }
 
 /* (game_hooks.h) the pool's whole growth over the shipped one comes on top of the console's memory: nninitStartup sizes the
    heap as total - used - 2802 MB (sys_nninit_startup), so the heap, which holds the grown Graphics heap, grows by as much,
-   and the virtual-address heap's free figure (total - used, used counting the heap: runtime/hos_mem.c) stays the console's.
+   and the virtual-address heap's free figure (total - used, used counting the heap: libs/src/guest/guest_Memory.cpp) stays the console's.
    (Before, only the part a 3D scale above 1.0 and the shadow resolutions add came on top, and the output's part came out
    of the heap's room: a 3D scale of 2.0 at a 2560 x 1440 frame did not fit) */
 uint64_t game_memory_extra(void) { return pool_growth(); }
@@ -913,7 +913,7 @@ PATCH_AT_SITE(0x83af5d9c, word(0xb900210a), after, none, hos_oot_ring_write, x8,
 
 /* (a bench run's end: who owns each ring, and its pushes and pops per present so far) */
 void game_bench_report(void) {
-    extern volatile int64_t hos_present_count;   /* (runtime/nn_vi.c) */
+    extern volatile int64_t hos_present_count;   /* (libs/src/ounce/ounce_Presents.cpp) */
     const double frames = hos_present_count > 0 ? (double)hos_present_count : 1.0;
     char line[1024];
     int n = snprintf(line, sizeof line, "rings: second writers %lld;", (long long)ring_conflicts);

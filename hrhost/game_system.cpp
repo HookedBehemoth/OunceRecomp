@@ -25,13 +25,10 @@ s64 FrameEndTick(void* pGraphicsModule) { return static_cast<s64>(CALL_HOST(hr_h
 u32 WorkerIndex() { return CALL_HOST(hr_engine_worker_index); }
 void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
-void BeginPoolRole(const nn::gfx::PoolMaker& maker) { ounce::BeginPoolRole(maker); }
-void EndPoolRole() { ounce::EndPoolRole(); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(hr_host_adjust_viewport, pX, pY, pWidth, pHeight); }
 u32 ParkFrames() { return CALL_HOST(hr_host_park_frames); }
 u32 ParkFill() { return CALL_HOST(hr_host_park_fill); }
 u64 TransientRangeSize(u64 poolSize) { return ounce::TransientRangeSize(poolSize); }
-u64 VirtualPoolRange(const void* pNvnPool, u64* pSize) { return ounce::VirtualPoolRange(pNvnPool, pSize); }
 u32 TransientPool(u64 begin, u64 end) { return ounce::TransientPool(begin, end); }
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) {
     return ounce::TransientImageNeed(target, format, samples, width, height, depth, levels, pAlignment);

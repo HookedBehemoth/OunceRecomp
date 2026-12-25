@@ -5,6 +5,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "vk/vk_MemoryPool.h"
 
 // The compute version of the anti-aliasing (SMAA): edges, blend weights, blending
 
@@ -21,7 +22,7 @@ struct UpscaleArguments;
 
 /// Where a network's lookup texture lies, as its pack describes it
 struct SmaaTextureDesc {
-    NvnMemoryPoolObject* pPool = nullptr;   // +0x00
+    vk::MemoryPool* pPool = nullptr;   // +0x00
     u64 offset = 0;          // +0x08: in the pool
     u64 size = 0;            // +0x10
     u32 width = 0;           // +0x18
@@ -176,7 +177,7 @@ struct SmaaNetwork {
     SmaaNetworkLayer layers[LayerCount];   // +0x08e8
     u64 layerCount = 0;              // +0x29e8
     Sampler samplers[SamplerCount];  // +0x29f0
-    NvnMemoryPoolObject pool = {};   // +0x2b10: the pool of the pack
+    vk::MemoryPool pool = {};   // +0x2b10: the pool of the pack
     SmaaDescriptors* pDescriptors = nullptr;   // +0x2c10
     const NvnDeviceObject* pDevice = nullptr;   // +0x2c18
 

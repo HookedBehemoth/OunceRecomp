@@ -35,6 +35,7 @@
 #include "vk_shader.h"
 #include "gpu_cmd_api.h"
 #include "vk_list_api.h"
+#include "vk_address_map.h"
 
 namespace hsd {
 
@@ -259,7 +260,7 @@ void keep_writes(const DlFrame& f) {
             continue;
         }
         Kept k{a, std::vector<uint8_t>(n)};
-        if (!nvn_gpu_read(a, k.bytes.data(), n)) {
+        if (!vk::ReadMemory(a, k.bytes.data(), n)) {
             skipped += n;
             continue;
         }
@@ -1170,7 +1171,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
     auto cut_replay = [&](const DlCtl& c, int64_t cut) {
         DlCtl plain = c;
         plain.hl = -1;
-        for (const Kept& k : kept) nvn_gpu_write(k.addr, k.bytes.data(), k.bytes.size());
+        for (const Kept& k : kept) vk::WriteMemory(k.addr, k.bytes.data(), k.bytes.size());
         int64_t sk = 0;
         std::string runs;
         replay(held, queue, plain, cut, sk, runs);
@@ -1276,7 +1277,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
                     logf("dlist view: pixel %d,%d of %s: no command up to the step changed it (%zu events tried)", search.x, search.y, d.name.c_str(), report.probed);
             }
         }
-        for (const Kept& k : kept) nvn_gpu_write(k.addr, k.bytes.data(), k.bytes.size());
+        for (const Kept& k : kept) vk::WriteMemory(k.addr, k.bytes.data(), k.bytes.size());
         int64_t skipped = 0;
         std::string runs;
         const nvn_tex* shown = replay(held, queue, cc, cut_now, skipped, runs);

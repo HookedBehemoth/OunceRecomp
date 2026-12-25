@@ -130,6 +130,10 @@ public class ReDec extends GhidraScript {
             if (t == null || t.getLength() <= 0) {
                 continue;
             }
+            // (the game's main and the SDK are programs of their own: the other one's variables are not in this one)
+            if (!currentProgram.getMemory().contains(toAddr(al[0]))) {
+                continue;
+            }
             glob.add("ALIAS " + al[0] + " " + al[1] + " " + t.getDisplayName());
             if (!done.add(al[0])) {
                 continue;

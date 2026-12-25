@@ -10,6 +10,7 @@
    memory) gets GPU addresses above 4 GB, which no guest pointer can reach, and a page table (64 KiB pages) to the
    physical pools' guest addresses; nvn_gpu_* resolve both. Host pointers in the objects below are only read by us. */
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "nvn_api.h"
@@ -50,20 +51,11 @@ uint32_t nvn_tex_linear_stride(const nvn_texdesc *d);
 typedef struct { uint32_t flags; } nvn_dev_builder;
 typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 
-/* a memory pool: mem = its storage (0: a virtual pool), gpu = its GPU address, cpu = the pointer nvnMemoryPoolMap returns
-   (libs/include/vk/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
-   and its class, fixed at its creation. */
-typedef struct { void *dev; uint64_t mem; uint64_t size; uint32_t flags; } nvn_pool_builder;   /* mem: guest address */
-typedef struct {
-    uint32_t magic, flags;
-    uint64_t mem;                         /* guest address of the storage (0 for a virtual pool) */
-    uint64_t size, gpu;                   /* GPU address: the guest address, or a virtual pool's range above 1 TB */
-    uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
-    int32_t role, cls;
-} nvn_pool;
-
-typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
-typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
+/* a memory pool (vk_MemoryPool.h, where C++ has it), for the runtime's C */
+typedef struct nvn_pool nvn_pool;
+uint64_t nvn_pool_gpu(const nvn_pool *p);
+/* a file is read into [address, address + size): before it (done 0), and after it (vk::BeginFileRead, EndFileRead) */
+void nvn_pool_file_read(uint64_t address, uint64_t size, int done);
 
 typedef struct {
     void *dev; nvn_texdesc d; nvn_pool *pool; int64_t off;
@@ -87,24 +79,18 @@ _Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
 
 
 
-/* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
-/* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
+/* ---- the GPU addresses, for the runtime's C (vk_address_map.h, where C++ has them) ---- */
+typedef struct { uint64_t gpu, cpu, size; bool is_mapped; } nvn_address_range;   /* (vk::AddressRange) */
+uint64_t nvn_address_reserve(uint64_t cpu, uint64_t size);
+uint64_t nvn_address_reserve_virtual(uint64_t size);
+void nvn_address_release(uint64_t gpu);
+void nvn_address_retarget(uint64_t gpu, uint64_t cpu);
 uint8_t *nvn_gpu_host(uint64_t gpu);
-/* how many bytes from gpu on are contiguous in host memory (at most n) */
-uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n);
-/* the native CPU address of a GPU address (0: not mapped) */
-uint64_t nvn_gpu_guest(uint64_t gpu);
-/* the GPU address map: up to cap {gpu, cpu, size} entries into out (sorted by gpu); returns the count there is */
-size_t nvn_gpu_maps_list(uint64_t (*out)[3], size_t cap);
-/* the NVN GPU address of a native CPU address inside an active memory pool (0: none) */
 uint64_t nvn_cpu_to_gpu(uint64_t cpu);
-/* the pool holding native CPU address cpu (1 if found, setting gpu_lo, cpu_lo, size) */
-int nvn_pool_range_of_cpu(uint64_t cpu, uint64_t *gpu_lo, uint64_t *cpu_lo, uint64_t *size);
-/* upper limit of NVN non-virtual logical GPU addresses (512 GiB) */
-uint64_t nvn_gpu_address_limit(void);
-/* copies n bytes at a GPU address (page by page for virtual pools); 0 when part of it is not mapped */
-int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
-int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
+size_t nvn_gpu_maps_list(nvn_address_range *out, size_t cap);
+size_t nvn_gpu_mapped_list(nvn_address_range *out, size_t cap);
+
+/* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
 /* the texture currently living at a storage address (the game re-initialises transient targets every frame at the
    same memory without registering them again): 1 and *out when there is one */
 int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
@@ -124,22 +110,6 @@ void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const
                         size_t row, size_t img);
 void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src,
                          size_t row, size_t img);
-/* the CPU is about to read memory the GPU may have written: GPU results there go to guest memory now */
-void rx_nvn_invalidate(uint64_t gpu, uint64_t size);
-void rx_nvn_pool_created(uint64_t gpu, uint64_t size);
-/* the memory pools (libs/src/vk/vk_memory.cpp, libs/include/vk/nvn_pool_role.h), not virtual ones:
-   - rx_nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
-     them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and
-     the CPU pointer nvnMemoryPoolMap returns from then on: the storage, a mapped class's Vulkan mapping (seeded from
-     the storage), or NULL (VRAM). *cls: the class;
-   - rx_nvn_pool_upload: [gpu, gpu + size) of an UPLOADED pool copied from its storage before the next submission's
-     work (a file read into it, the game's flush of it); ignored for the other classes;
-   - rx_nvn_pool_destroy, at nvnMemoryPoolFinalize: a mapped pool's bytes copied back into its storage, its memory
-     released once the GPU work that may use it completed. */
-void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls);
-void rx_nvn_pool_upload(uint64_t gpu, uint64_t size);
-void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size);
-
 #ifdef __cplusplus
 }
 #endif

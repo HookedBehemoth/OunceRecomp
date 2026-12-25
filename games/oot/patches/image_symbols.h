@@ -667,12 +667,15 @@ IMAGE_ALIAS(0x84ea3048, engine::res::s_UnitHeapMutex);             /* the lock o
 IMAGE_ALIAS(0x84c797e0, agl::s_RetryThreadCallVirtuals);   /* texres_init's +0x258 member call table */
 IMAGE_ALIAS(0x84c188d0, agl::s_DelegateThreadVirtuals);    /* sead::DelegateThread's table (f_8069db80) */
 IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owner (+0x288) */
+IMAGE_ALIAS(0x84c78010, tera::s_MoveOrderVirtuals);        /* the terrain's compactions' order's table (vt_tera_move_comparator) */
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureDataMgrInit.cpp, agl_TextureReplace.cpp) */
 IMAGE_ALIAS(0x84ea17d8, agl::s_pTextureDataMgrHolder);        /* the manager's holder (a sead::IDisposer at its +0x430) */
 IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80d322a0, f_83536e30) */
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
 IMAGE_FN(0x83537580, f_texdata_replace_thread);               /* the Replace thread's call (+0x310): libs' OnReplaceMessage */
 IMAGE_FN(0x807da3f0, f_texheap_compaction_thread);            /* the Compaction thread's call (+0x2e0) */
+IMAGE_FN(0x8379a800, f_pool_allocator_range_malloc);          /* agl::MemoryPoolAllocatorMgr's callbacks, held in its NumberLineAllocator */
+IMAGE_FN(0x8379a820, f_pool_allocator_range_free);
 IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture manager's retry thread's call (+0x258): libs' OnRetryMessage */
 /* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
 IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */

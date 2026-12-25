@@ -19,13 +19,11 @@ void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uin
 void game_texture_initialized(const void *nvn_texture);
 /* the texture (an nvn_tex) this thread is moving for the game, whose Finalize and Initialize are one move; NULL */
 const void *game_texture_moving(void);
-/* a memory pool at gpu of size bytes finalized (its storage is free for other use) */
-void game_pool_finalized(uint64_t gpu, uint64_t size);
 
 /* ---- the frame and the window ---- */
 void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */
-void game_frame(void);                                        /* each present (nn_vi.c) */
-/* each present (nn_vi.c), now the present's time in ns: the patches' frame timing (time step, limiter) */
+void game_frame(void);                                        /* each present (ounce_Presents.cpp) */
+/* each present (ounce_Presents.cpp), now the present's time in ns: the patches' frame timing (time step, limiter) */
 void game_frame_timing(int64_t now);
 /* the game's clock in 1/60 s of game time (a benchmark's game step, a speed check); 0 when not known */
 double game_clock(void);

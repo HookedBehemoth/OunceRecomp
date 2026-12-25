@@ -15,6 +15,7 @@
 #include "rx_nvn.h"
 #include "ounce/ounce_Settings.h"
 #include "vk_storage.h"
+#include "vk_address_map.h"
 
 namespace ounce {
 
@@ -106,7 +107,7 @@ void CopyMovedBytes(u64 to, u64 from, u64 size) {
     if (size == 0) return;
     // DEVIATION(texture-storage-handed-over)
     OUNCE_DEVIATION(texture-storage-handed-over);
-    vk::MoveStorage(nvn_cpu_to_gpu(to), nvn_cpu_to_gpu(from), size);
+    vk::MoveStorage(vk::GetGpuAddress(to), vk::GetGpuAddress(from), size);
     ++s_Blocks;
     s_Bytes += static_cast<s64>(size);
     auto* pTo = reinterpret_cast<u8*>(to);

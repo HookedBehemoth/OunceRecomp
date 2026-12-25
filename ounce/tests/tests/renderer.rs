@@ -37,7 +37,7 @@ fn memory_regions() {
     for gone in ["mem_written", "mem_watch", "clusters", "dirty"] {
         assert!(!c.contains(gone), "vk_memory.cpp still has {gone}: nothing is watched");
     }
-    assert!(block(&c, "void memory_upload(").contains("NVN_POOL_CLASS_UPLOADED"));
+    assert!(block(&c, "void memory_upload(").contains("PoolClass::Uploaded"));
     let init = block(&c, "bool memory_init(");
     assert!(init.contains("VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT") && init.contains("Resizable BAR"),
             "no resizable BAR is fatal, with a message");
@@ -46,17 +46,16 @@ fn memory_regions() {
         assert!(resolve.contains(why), "resolve_use: {why}");
     }
     let inv = block(&c, "void memory_invalidate(");
-    assert!(inv.contains("nvn_pool_class_one_copy(p->cls)) return") && inv.contains("fatal_mem("));
-    let create = block(&c, "void* memory_pool_create(");
-    assert!(create.contains("nvn_pool_classify(") && create.contains("NVN_POOL_CLASS_INVALID"));
+    assert!(inv.contains("IsOneCopy(p->cls)) return") && inv.contains("fatal_mem("));
+    let create = block(&c, "uint8_t* memory_pool_create(");
+    assert!(create.contains("ClassifyPool(") && create.contains("PoolClass::Invalid"));
     assert!(create.contains("return r->map + r->gpu_off"), "a host-cached pool's mapping is what the game gets");
-    assert!(find(create, "if (!memory_init())") < find(create, "nvn_pool_classify("), "a pool made before the device is fatal, not dropped");
+    assert!(find(create, "if (!memory_init())") < find(create, "ClassifyPool("), "a pool made before the device is fatal, not dropped");
     assert!(block(&c, "void memory_pool_destroy(").contains("std::memcpy(r->storage, r->map + r->gpu_off"));
     let retire = block(&c, "void retire_if_unused(");
     assert!(retire.contains("r->pages") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
     assert!(block(&c, "void memory_list_free(").contains("retire_if_unused("));
     assert!(block(&read("libs/src/vk/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
-    assert!(block(&read("libs/src/vk/vk_main.cpp"), "void invalidate(").contains("memory_invalidate("));
 }
 
 // ---- strict mode (libs/src/vk/vk_check.{h,cpp}), read from the source

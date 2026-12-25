@@ -34,7 +34,6 @@ not a drawing pass.
 | File | What it does |
 |---|---|
 | `frame_spine*.c`, `terrain_spine.c`, `ui_spine.c` | Our hooks ([hooks](hooks.md)). Rows go one by one as their callers become libs |
-| `pools.c` | Says what each memory pool is for (NVN side; [GPU memory](gpu-memory.md)) |
 | `ndsr.c`, 3 of 8 | Leaves out two network files; logs the third |
 | `nn_zstd.c`, `mouse_native.c`, `prompts.c` | Fast unpacking, mouse, button icons (the Options rows: `hrhost/game_options.cpp`) |
 | `frame_rate.c`, `frame_sleep.c`, `frame_counters.c` | Frame rate and waits |

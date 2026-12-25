@@ -110,7 +110,6 @@ void pass_set_viewports(List*, int, int, const float (*)[4]) {}
 /* (the host's: a fatal error ends the call, as an exception here) */
 struct Fatal {};
 extern "C" void hos_fatal(struct GuestContext*, const char*, ...) { throw Fatal{}; }
-extern "C" int nvn_gpu_read(uint64_t, void*, uint64_t) { return 0; }
 extern "C" uint32_t gpu_event_value(const gpu_event* e) { return e->value; }
 template <class F>
 static bool stops(F&& call) {

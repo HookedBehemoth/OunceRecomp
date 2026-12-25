@@ -1,6 +1,6 @@
 #include "nn/os/os_Semaphore.h"
-#include "nn/os/os_SyncApi.h"
 #include "os_Futex.h"
+#include "os_ObjectState.h"
 
 #include <atomic>
 #include <cstring>
@@ -30,18 +30,30 @@ void InitImpl(FutexSemaphore* s, s32 initialCount, s32 maxCount) {
     s->waiters.store(0, std::memory_order_release);
 }
 
-void AcquireImpl(FutexSemaphore* s) {
-    for (;;) {
-        s32 c = s->count.load(std::memory_order_relaxed);
-        while (c > 0) {
-            if (s->count.compare_exchange_weak(c, c - 1, std::memory_order_acquire, std::memory_order_relaxed)) return;
-        }
+bool TryAcquireImpl(FutexSemaphore* s) {
+    s32 c = s->count.load(std::memory_order_relaxed);
+    while (c > 0) {
+        if (s->count.compare_exchange_weak(c, c - 1, std::memory_order_acquire, std::memory_order_relaxed)) return true;
+    }
+    return false;
+}
+
+/// A negative timeout: for ever; 0: only looks
+bool AcquireImpl(FutexSemaphore* s, s64 timeoutNs) {
+    if (TryAcquireImpl(s)) return true;
+    if (timeoutNs == 0) return false;
+    const s64 deadline = detail::GetDeadline(timeoutNs);
+    while (!TryAcquireImpl(s)) {
+        if (detail::NowNs() >= deadline) return false;
         s->waiters.fetch_add(1u, std::memory_order_seq_cst);
         const u32 q = s->seq.load(std::memory_order_seq_cst);
-        if (s->count.load(std::memory_order_seq_cst) <= 0) detail::FutexWait(&s->seq, q);
+        if (s->count.load(std::memory_order_seq_cst) <= 0) detail::FutexSleep(&s->seq, q, deadline);
         s->waiters.fetch_sub(1u, std::memory_order_relaxed);
     }
+    return true;
 }
+
+s32 GetCount(const u8* pStorage) { return reinterpret_cast<const FutexSemaphore*>(pStorage)->count.load(std::memory_order_acquire); }
 
 void ReleaseImpl(FutexSemaphore* s, s32 count) {
     s32 cur = s->count.load(std::memory_order_relaxed);
@@ -52,53 +64,35 @@ void ReleaseImpl(FutexSemaphore* s, s32 count) {
     }
     s->seq.fetch_add(1u, std::memory_order_seq_cst);
     if (s->waiters.load(std::memory_order_seq_cst) > 0) detail::FutexWakeAll(&s->seq);
+    detail::NotifyHolders(reinterpret_cast<u64>(s), MultiWaitHolderType::Kind::Semaphore);
 }
 
 }  // namespace
+
+bool detail::IsAvailable(const SemaphoreType& semaphore) {
+    return GetCount(semaphore.storage) > 0;
+}
 
 void InitializeSemaphore(SemaphoreType* pSema, s32 initialCount, s32 maxCount) {
     InitImpl(AsFutex(pSema), initialCount, maxCount);
 }
 void FinalizeSemaphore(SemaphoreType* pSema) { std::memset(pSema->storage, 0, sizeof(pSema->storage)); }
-void AcquireSemaphore(SemaphoreType* pSema) { AcquireImpl(AsFutex(pSema)); }
+void AcquireSemaphore(SemaphoreType* pSema) { AcquireImpl(AsFutex(pSema), -1); }
+bool TimedAcquireSemaphore(SemaphoreType* pSema, s64 timeout) { return AcquireImpl(AsFutex(pSema), detail::AtLeastZero(timeout)); }
+s32 GetCurrentSemaphoreCount(const SemaphoreType* pSema) { return GetCount(pSema->storage); }
+bool TryAcquireSemaphore(SemaphoreType* pSema) { return TryAcquireImpl(AsFutex(pSema)); }
+void ReleaseSemaphore(SemaphoreType* pSema) { ReleaseImpl(AsFutex(pSema), 1); }
 void ReleaseSemaphore(SemaphoreType* pSema, s32 count) { ReleaseImpl(AsFutex(pSema), count); }
 
 void InitializeLightSemaphore(LightSemaphoreType* pSema, s32 initialCount, s32 maxCount) {
     InitImpl(AsFutex(pSema), initialCount, maxCount);
 }
 void FinalizeLightSemaphore(LightSemaphoreType* pSema) { std::memset(pSema->storage, 0, sizeof(pSema->storage)); }
-void AcquireLightSemaphore(LightSemaphoreType* pSema) { AcquireImpl(AsFutex(pSema)); }
+void AcquireLightSemaphore(LightSemaphoreType* pSema) { AcquireImpl(AsFutex(pSema), -1); }
+bool TryAcquireLightSemaphore(LightSemaphoreType* pSema) { return TryAcquireImpl(AsFutex(pSema)); }
+bool TimedAcquireLightSemaphore(LightSemaphoreType* pSema, s64 timeout) { return AcquireImpl(AsFutex(pSema), detail::AtLeastZero(timeout)); }
+s32 GetCurrentLightSemaphoreCount(const LightSemaphoreType* pSema) { return GetCount(pSema->storage); }
 void ReleaseLightSemaphore(LightSemaphoreType* pSema) { ReleaseImpl(AsFutex(pSema), 1); }
 void ReleaseLightSemaphore(LightSemaphoreType* pSema, s32 count) { ReleaseImpl(AsFutex(pSema), count); }
 
 }  // namespace nn::os
-
-extern "C" {
-
-void nn_os_sema_init(nn::os::SemaphoreType* sema, int initial, int max_count) {
-    nn::os::InitializeSemaphore(sema, initial, max_count);
-}
-
-void nn_os_sema_fini(nn::os::SemaphoreType* sema) { nn::os::FinalizeSemaphore(sema); }
-
-void nn_os_sema_acquire(nn::os::SemaphoreType* sema) { nn::os::AcquireSemaphore(sema); }
-
-bool nn_os_sema_try_acquire(nn::os::SemaphoreType* sema) {
-    auto* s = nn::os::AsFutex(sema);
-    s32 c = s->count.load(std::memory_order_relaxed);
-    while (c > 0) {
-        if (s->count.compare_exchange_weak(c, c - 1, std::memory_order_acquire, std::memory_order_relaxed)) return true;
-    }
-    return false;
-}
-
-void nn_os_sema_release(nn::os::SemaphoreType* sema, int count) {
-    nn::os::ReleaseSemaphore(sema, count);
-}
-
-bool nn_os_sema_is_available(const nn::os::SemaphoreType* sema) {
-    const auto* s = reinterpret_cast<const nn::os::FutexSemaphore*>(sema->storage);
-    return s->count.load(std::memory_order_acquire) > 0;
-}
-
-}  // extern "C"

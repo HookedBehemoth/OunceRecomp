@@ -45,7 +45,7 @@ vt_texres_retry_call	84ba9af8	5	-	-
 vt_texres_owner_base	84ba9740	5	-	-
 vt_texres_owner	84c79830	5	-	-
 vt_texture_user_delegate	84c28ae8	3	0x20	f_835b3260
-vt_sead_delegate_thread	84c188d0	16	0xe0	agl_memory_pool_create_b,agl_texture_heap_create,f_809dd2f0,f_80b15d80,f_80e1f010,f_80ed6a60,f_80ed6f00,f_80ed7a70,f_80ed7dc0,f_80ed86d0,f_80ed87d0,f_80ed8880,f_80ed8a60,f_80ed8ee0,f_80f84710,f_83b7e4d0,f_83b809d0,movie_media_source_client_open,movie_player_init,probe_bake_load,texres_init
+vt_sead_delegate_thread	84c188d0	16	0xe0	agl_texture_heap_create,f_809dd2f0,f_80b15d80,f_80e1f010,f_80ed6a60,f_80ed6f00,f_80ed7a70,f_80ed7dc0,f_80ed86d0,f_80ed87d0,f_80ed8880,f_80ed8a60,f_80ed8ee0,f_80f84710,f_83b7e4d0,f_83b809d0,movie_media_source_client_open,movie_player_init,probe_bake_load,stream_manager_init,texres_init
 vt_ui_texture_allocator	84c421e0	6	-	-
 vt_ui_texture_registrar	84c41fb0	4	-	-
 vt_ui_font	8489b260	31	-	-

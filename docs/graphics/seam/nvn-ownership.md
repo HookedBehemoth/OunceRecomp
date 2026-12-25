@@ -45,7 +45,7 @@ A **section**: an object or class with its memory, update, upload, recording and
 | T | 2d | layouts, text, HUD, the nn::gfx wrappers the pane draws call | [ui2d](../../../libs/docs/ui2d.md) |
 | U | leftover draws | draws of no other section (cube filter, lines, colour copies, noise, stars, debug and sead primitives) and shared helpers; most go with their last caller | labels' notes |
 | V | upscaler | the NDSR network objects and their pools; `patches/ndsr.c` replaces the network run | [gsys-post](../../../libs/docs/gsys-post.md) |
-| W | movie | the movie's renderers; the decoder is the runtime's (`runtime/nn_video.c`) | `game_MovieRenderer.cpp` |
+| W | movie | the movie's renderers; the decoder is libs' (`libs/src/codec/codec_VideoDecoder.cpp`) | `game_MovieRenderer.cpp` |
 | X | captures | the save picture and the serializers' texture copies | [agl](../../../libs/docs/agl.md) |
 | Y | boot | the device, queues, events, the proc table; last, once no game function holds an NVN object | [gfx](../../../libs/docs/gfx.md) |
 
@@ -62,7 +62,7 @@ before P, K and R; their state goes last. E, F, G, T, W, X depend on no other se
 3. **What is libs'.** A replace row of the inventory (`work/oot/boundary.tsv`), a `PATCH_FUNC` without `orig`, a cut ([nvn-cuts.tsv](nvn-cuts.tsv):
    libs keeps it from running where no replace row says so). What may run is what is reached from the roots (what libs
    calls or hooks, functions nothing names, tables no code names) by calls, addresses taken and named tables.
-4. **What ran.** A coverage build counts each proc call's guest return address (`hrhost/coverage.cpp`; libs' carry none).
+4. **What ran.** A coverage build counts each proc call's guest return address (`libs/src/ounce/ounce_Coverage.cpp`; libs' carry none).
    A call from a function taken as libs' is printed (`ran, though libs'`: a wrong cut or replace).
 
 ## What it cannot see

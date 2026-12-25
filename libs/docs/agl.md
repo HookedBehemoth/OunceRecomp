@@ -61,7 +61,7 @@ at the end the class default. `GetInheritedValue` does the walk.
 
 What the game still owns of them, and where libs stands.
 
-- **Pools.** The game's heaps own the address ranges; `games/oot/patches/pools.c` gives the other pools their roles. The
+- **Pools.** The game's heaps own the address ranges; each pool's maker in libs says its role (`nn::gfx::PoolMaker`). The
   heap's pools (`gpu_pool_create`), the texture heap (2,400 MB, and a 32 MB compaction work heap), the transient targets (305 MB on the
   console, at least 512 MB here) and agl's allocator (8 MB). libs has `agl_GPUMemBlock`: a pool's making, a block's
   set-up, memory, free and end; a heap group's blocks (`gpu_pool_create`) and a heap pool's end; the

@@ -15,17 +15,17 @@ leaves alone. Two things differ:
   the bodies of the replaced functions, since nothing calls them (`--gc-sections`). The twin build's entries call
   them, so they stay.
 - hrhost is `libhrhost_twin.a`: the same sources, with the generated entries of `ounce tool boundary --twin`
-  (`guest_calls_twin_<shard>.cpp`) and `hrhost/twin.cpp`. A replace entry is then
+  (`guest_calls_twin_<shard>.cpp`) and `libs/src/ounce/ounce_Twin.cpp`. A replace entry is then
 
   ~~~cpp
   static void hos_port_<label>(GuestContext* pContext) { /* the normal entry: libs' function */ }
   extern "C" void hos_replace_<label>(GuestContext* pContext) {
-      static hrhost::TwinSite s_Site{"<label>", <the result's register and bytes>};
-      hrhost::Twin(s_Site, pContext, hos_orig_<label>, hos_port_<label>);
+      static ounce::TwinSite s_Site{"<label>", <the result's register and bytes>};
+      ounce::Twin(s_Site, pContext, hos_orig_<label>, hos_port_<label>);
   }
   ~~~
 
-  `hrhost::Twin` runs the port, and before it, on a sampled call, the twin. Hooks and wraps are not twinned (yet).
+  `ounce::Twin` runs the port, and before it, on a sampled call, the twin. Hooks and wraps are not twinned (yet).
 
 The twin run is switched on per run: `--set debug.twin=<label>[,<label>...][@<samples>]`, a label ending in `*` a
 prefix (`debug.twin=ui_*,blocks_*@4`, or `*` for every replaced function). Each function is sampled at its calls 1, 2, 5,
@@ -45,9 +45,9 @@ On the calling thread, synchronously, at the call:
    page faults once: the handler keeps the page's bytes as they were (its pre-image), makes it writable, and the write
    goes on.
 
-   A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../libs/include/vk/nvn_pool_role.h)),
+   A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../libs/include/vk/vk_PoolClass.h)),
    which a fork shares with the parent and the GPU: what one side wrote there, the other would read, and the game would
-   see. The child makes it its own (`hos_gpu_mapped_ranges`, the runtime's list of them): each mapping is moved aside
+   see. The child makes it its own (`vk::ListMappedRanges`): each mapping is moved aside
    (`mremap`) and its place is private memory that no one may touch, until a page is first touched (by either side, in
    its own process). Then the handler puts the page's bytes in and makes the page read-only, as the guest's pages are. The
    bytes are those the game's body was given when it filled the page first, kept for the port in memory the two share, so
@@ -85,18 +85,22 @@ alone:
 blocks_bind call 1: failed: the game's body reaches the GPU (nvnCommandBufferBindUniformBuffer): ounce twin compares no function that records or submits GPU work (docs/twin.md)
 ~~~
 
-In the child (`hrhost/twin.cpp`):
+In the child (`libs/src/ounce/ounce_Twin.cpp`):
 
 - `nn::gfx::g_pBeforeCommand` (`libs/src/gfx/gfx_CommandBuffer.cpp`) refuses each command that libs records or list that it calls.
 - `nn::gfx::g_pBeforeSubmission` (`libs/src/gfx/gfx_Queue.cpp`) refuses what libs' queues, syncs, events and windows ask of the
   renderer and the host: a submit, a wait, a signal, a present. They take the renderer's locks, which another thread may
   have held at the fork. An event's value is only read.
+- `vk::g_pBeforePoolWork` (`libs/src/vk/vk_MemoryPool.cpp`) refuses to make or end a memory pool, and leaves out a flush or an
+  invalidation of one.
 - `hos_proc_hook` (`runtime/patch.h`: with `debug.twin` set, the proc table hands out each proc's counted entry, which
   asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
   submitting, uploading, creating.
 - A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
-  builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like),
-  `nvnMemoryPoolMap` and `nvnBufferMap`, a buffer's `Initialize` and `Finalize`. No other `Initialize` or `Finalize` does.
+  builders' procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like).
+  No `Initialize` or `Finalize` does.
+- The procs of memory pools and buffers are gone. What the game's body asks a pool (its flags, size and addresses) the child
+  answers from libs' pool, and it makes, asks and ends a buffer as libs does.
 - A proc that leaves nothing to compare is not made, on either side: a debugger's (`...DebugLabel`, `...DebugGroup...`,
   `...DebugMarker...`), and a mapped range's flush or invalidation, so **a flush the port forgets is not found**.
 
@@ -117,7 +121,7 @@ that computes is comparable when it is a function of its own.
 ### Host-side fields
 
 A few fields hold a value of the host's in libs where the game keeps another, by design: libs' texels where the game
-maps the texture's memory, say. `kHostFields` in `hrhost/twin.cpp` lists each as the function's label, the argument
+maps the texture's memory, say. `kHostFields` in `libs/src/ounce/ounce_Twin.cpp` lists each as the function's label, the argument
 register, the offset and the size, with why. Such a field is left out of the compare, and when the two leave it different
 the report names it (`host-side x0+0xf0: 8 bytes (...): not compared`) without counting it as a difference. A field
 belongs there only when no function of the game's that libs leaves to the game reads it (the readers are all libs'),

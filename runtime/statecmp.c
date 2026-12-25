@@ -20,6 +20,7 @@
    guest address; it differs between builds). ounce statecmp rewrites the pointers relative to their region or to an
    object of the same call and compares the calls of two builds. The lines are written under a lock, a call whole. */
 #include "hos.h"
+#include "rx_nvn.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,12 +111,12 @@ static uint64_t rg[RANGES][3];
 static int nrg;
 static const char *const KIND[] = {"image", "heap", "sys", "vamm", "region", "gpu"};
 static void ranges(void) {
-    static uint64_t g[RANGES][2];   /* (under sc_lock, as rg) */
+    static nvn_address_range g[RANGES];   /* (under sc_lock, as rg) */
     nrg = hos_mem_ranges(rg, RANGES);
-    const int ng = hos_gpu_mapped_ranges(g, RANGES);
+    const int ng = (int)nvn_gpu_mapped_list(g, RANGES);
     /* (a range left out would leave its objects out of the comparison, unseen) */
     if (nrg + ng > RANGES) hos_fatal(NULL, "statecmp: %d memory ranges and %d mapped pools, more than RANGES (%d)", nrg, ng, RANGES);
-    for (int i = 0; i < ng; i++) rg[nrg][0] = g[i][0], rg[nrg][1] = g[i][1], rg[nrg][2] = 5, nrg++;
+    for (int i = 0; i < ng; i++) rg[nrg][0] = g[i].cpu, rg[nrg][1] = g[i].size, rg[nrg][2] = 5, nrg++;
 }
 /* the range that holds [a, a + n), -1 none (a gpu mapping first: it may lie in a region) */
 static int range_of(uint64_t a, uint64_t n) {

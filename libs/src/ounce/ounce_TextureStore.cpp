@@ -20,6 +20,7 @@
 #include "rx_nvn.h"
 #include "ounce/ounce_Settings.h"
 #include "vk_list_api.h"
+#include "vk_address_map.h"
 
 namespace ounce {
 
@@ -102,14 +103,14 @@ bool OpenStore() {
 void FindHeap(u64 block) {
     static std::once_flag s_Once;
     std::call_once(s_Once, [block] {
-        u64 address = 0, begin = 0, size = 0;
-        if (!nvn_pool_range_of_cpu(block, &address, &begin, &size)) {
+        vk::AddressRange pool;
+        if (!vk::FindAddressRange(block, &pool)) {
             hos_log("assets: the asset heap's pool not found (block %#llx)", static_cast<unsigned long long>(block));
             return;
         }
-        s_HeapBegin = begin;
-        s_HeapEnd = begin + size;
-        if (IsTextureStoreOn()) gpu_asset_pool(address, address + size);
+        s_HeapBegin = pool.cpu;
+        s_HeapEnd = pool.cpu + pool.size;
+        if (IsTextureStoreOn()) gpu_asset_pool(pool.gpu, pool.gpu + pool.size);
     });
 }
 

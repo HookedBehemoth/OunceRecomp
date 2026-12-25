@@ -107,9 +107,6 @@ void ConstructPoolContext(TexturePoolContext&) {}
 void InitializePoolContext(TexturePoolContext&, u64, void*, const nn::gfx::PoolMaker&) {}
 void FinalizePoolContext(TexturePoolContext&) {}
 void DestroyPoolContext(TexturePoolContext&) {}
-void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
-void SetHeapMoverWork(HeapMover&, u64, u64) {}
-void DestroyHeapMover(HeapMover&) {}
 void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
 void DeleteObject(void*, u64) {}
 const void* GetCompactionThreadFunction() { return nullptr; }
@@ -132,6 +129,16 @@ void Heap::Free(void* pMemory) {
 }
 void Heap::Destroy() {}
 u64 Heap::Adjust() { return 0; }
+// (no heap manager: detail::AllocHeapMemory asks AlignedAlloc)
+extern HeapMgr* const s_pHeapMgr;
+HeapMgr* const s_pHeapMgr = nullptr;
+void* AlignedAlloc(s64 alignment, usize size) { return Allocate(size, static_cast<s32>(alignment)); }
+void AllocPtrArrayBuffer(PtrArray<void>* pArray, s32 count, Heap*, s32 alignment) {
+    pArray->setBuffer(count, static_cast<void**>(Allocate(static_cast<u64>(count) * sizeof(void*), alignment)));
+}
+void FreeOnHeap(void* pMemory, Heap*) {
+    if (g_Allocated.erase(pMemory) != 0) std::free(pMemory);
+}
 bool Thread::SendMessage(s64, MessageQueue::BlockType) {
     ++g_Messages;
     return true;
@@ -279,21 +286,11 @@ namespace {
 struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
     u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
-    void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
-    nn::gfx::NvnMemoryPoolFlags MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return nn::gfx::NvnMemoryPoolFlags::None; }
-    void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-    void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
-    void BufferInit(NvnBufferObject*, const nn::gfx::Device*, NvnMemoryPoolObject*, s64, u64) override {}
-    void BufferFinalize(NvnBufferObject*) override {}
-    u64 BufferGetAddress(const NvnBufferObject*) override { return 0x8000; }
-    void* BufferMap(const NvnBufferObject*) override { return nullptr; }
-    void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
-    void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
     void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
         if (pSize) *pSize = 0x1000;
         if (pAlign) *pAlign = 0x100;
     }
-    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, NvnMemoryPoolObject*, s64) override { return true; }
+    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, vk::MemoryPool*, s64) override { return true; }
     void TextureFinalize(NvnTextureObject*) override {}
     void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
     nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
@@ -307,13 +304,6 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
     void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
     void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
-    void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, void*, u64,
-                               nn::gfx::NvnMemoryPoolFlags) override {}
-    void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, nn::gfx::NvnMemoryPoolFlags, void*, u64) override {}
-    void* MemoryPoolMap(NvnMemoryPoolObject*) override { return nullptr; }
-    bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*, const nn::gfx::PoolMaker&) override { return true; }
-    void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, NvnMemoryPoolObject*, s64, u64) override {}
-    bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
     void TextureViewSetDefaults(NvnTextureViewObject*) override {}
     void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
     void TextureViewSetFormat(NvnTextureViewObject*, nn::gfx::NvnFormat) override {}
@@ -324,10 +314,6 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
     bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
     bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
-    void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
-    void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
-    void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, nn::gfx::NvnMemoryPoolFlags) override {}
-    void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
     u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override { return 1000000; }
 };
 
@@ -362,25 +348,11 @@ void TestCompaction() {
     constexpr agl::CompactibleHeap::Search BySize = agl::CompactibleHeap::Search::BySize;
     alignas(0x1000) static u8 s_Memory[Size + WorkSize];
     static TestHeapArea s_Area;
-    static agl::HeapMoveJob s_Jobs[4];
-    static agl::HeapMoveRecord s_Records[4];
-    static agl::HeapMoveRecord* s_RecordPtrs[4];
-    static void* s_SortPtrs[4];
     agl::CompactibleHeap& heap = s_Area.Make(reinterpret_cast<u64>(s_Memory), Size, 8, true);
     agl::HeapMover& mover = s_Area.mover;
-    std::memset(static_cast<void*>(s_Jobs), 0, sizeof(s_Jobs));
-    for (agl::HeapMoveJob& job : s_Jobs) nn::os::InitializeMutex(&job.mutex, false, 0);
-    mover.pJobs = s_Jobs;
-    mover.jobCapacity = 4;
-    mover.sortBuffer.setBuffer(4, s_SortPtrs);
-    mover.records.setBuffer(4, s_RecordPtrs);
-    mover.pFreeRecords = nullptr;
-    for (agl::HeapMoveRecord& record : s_Records) {
-        *reinterpret_cast<agl::HeapMoveRecord**>(&record) = mover.pFreeRecords;
-        mover.pFreeRecords = &record;
-    }
-    mover.workAddress = reinterpret_cast<u64>(s_Memory) + Size;
-    mover.workSize = WorkSize;
+    mover.Construct(nullptr, 4);
+    NN_TEST_CHECK(mover.jobCapacity == 4 && mover.jobCount == 0 && mover.records.mPtrNum == 0 && mover.records.mPtrNumMax == 4 && mover.pFreeRecords == mover.pRecordStorage);
+    mover.SetWork(reinterpret_cast<u64>(s_Memory) + Size, WorkSize);
     heap.GetCompaction()->state = agl::HeapCompaction::State::Idle;
     // three blocks, the middle one freed: the last one's bytes (a written page, then zeros) move down into its room
     const u64 a = heap.Allocate(0x1000, 0x1000, Header, BySize, false);
@@ -408,6 +380,8 @@ void TestCompaction() {
     // the largest free parts, by size
     u64 usable = 0;
     NN_TEST_CHECK(heap.FindFree(1, &usable, 0) != nullptr && usable == heap.GetFreeSize() && heap.FindFree(1, nullptr, 1) == nullptr);
+    mover.Destruct();
+    NN_TEST_CHECK(mover.pJobs == nullptr && mover.jobCapacity == 0 && mover.records.mPtrs == nullptr && mover.pRecordStorage == nullptr);
 }
 
 void TestHeap() {

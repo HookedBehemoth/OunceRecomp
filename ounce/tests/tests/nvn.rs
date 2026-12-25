@@ -1,4 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -58,83 +58,12 @@ fn deswizzle() {
     run(&mut clean(&exe));
 }
 
-/// Every guarded memory-pool accessor (flags, size, map, buffer address, invalidate mapped range) called with no pool
-/// answers 0 or returns without touching anything, built at -O2 where a check after the dereference is folded away
-/// (nvnMemoryPoolGetFlags(NULL) from the day-to-night change read guest 0x4); a real pool still answers, its map with the
-/// pointer its class gave it (not its storage), and its invalidate reaches the renderer.
+/// A file read into an uploaded pool's storage opens it and uploads what was read (libs/tests/test_memory_pool.cpp has the pools).
 #[test]
-fn null_pool() {
-    let s = read("runtime/nvn_native.c");
-    let fx = fixture("nvn_null_pool_test.c")
-        .replace("@GUARD@", block(&s, "static int no_pool(Ctx *c, const char *what)"))
-        .replace("@FLAGS@", block(&s, "NV(nvnMemoryPoolGetFlags)"))
-        .replace("@SIZE@", block(&s, "NV(nvnMemoryPoolGetSize)"))
-        .replace("@MAP@", block(&s, "NV(nvnMemoryPoolMap)"))
-        .replace("@ADDRESS@", block(&s, "NV(nvnMemoryPoolGetBufferAddress)"))
-        .replace("@INVALIDATE@", block(&s, "NV(nvnMemoryPoolInvalidateMappedRange)"));
-    let t = Tmp::new("nvn-null-pool");
-    let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-fno-strict-aliasing"], &[]);
-    run(&mut clean(&exe));
-}
-
-/// The memory pools' class decision table (libs/include/vk/nvn_pool_role.h nvn_pool_classify): the flags x role combinations
-/// OoT makes, each to its class, the ones no rule covers to none (fatal), and every one of the 2048 flags words
-/// under every role against the rules written out apart (fixtures/nvn_pool_class_test.c).
-#[test]
-fn pool_classes() {
-    let t = Tmp::new("nvn-pool-class");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("nvn_pool_class_test.c"),
-                    &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-const-variable", &inc("libs/include/vk")], &[]);
-    run(&mut clean(&exe));
-}
-
-/// The pools' runtime side (runtime/nvn_native.c), read from the source: nvnMemoryPoolMap and nvnBufferMap return the
-/// pointer the class gave the pool at its creation; a host-cached pool's NVN address is retargeted to its mapping and its
-/// storage sealed until its finalize, unsealed there before the back end copies the pool's bytes back;
-/// an uploaded pool's storage is read-only while it lives (a CPU write is fatal, a file read into it and the game's
-/// flushes upload the range); a heap scope holds over the scopes around it, else the outermost.
-#[test]
-fn pool_runtime() {
-    let s = read("runtime/nvn_native.c");
-    assert!(block(&s, "NV(nvnMemoryPoolMap)").contains("RET(o->cpu)"));
-    assert!(block(&s, "NV(nvnBufferMap)").contains("pool->cpu + (uint64_t)o->off"));
-    let init = block(&s, "NV(nvnMemoryPoolInitialize,");
-    assert!(find(init, "rx_nvn_pool_create(") < find(init, "gpu_address_retarget(o->gpu, o->cpu)"));
-    assert!(find(init, "gpu_address_retarget(o->gpu, o->cpu)") < find(init, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK"));
-    assert!(init.contains("NVN_POOL_ROLE_NONE") && init.contains("die("), "a pool no role covers stops the game");
-    let fin = block(&s, "NV(nvnMemoryPoolFinalize)");
-    assert!(find(fin, "os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_READ_WRITE) != OS_OK") < find(fin, "rx_nvn_pool_destroy("));
-    assert!(init.contains("upool_add(o, by)"), "an uploaded pool's storage is read-only from its creation");
-    assert!(find(fin, "upool_remove(o)") < find(fin, "rx_nvn_pool_destroy("));
-    assert!(block(&s, "static int upool_fault(").contains("die("), "a CPU write into an uploaded pool stops the game");
-    let fr = block(&s, "void nvn_pool_file_read(");
-    assert!(fr.contains("rx_nvn_pool_upload(") && fr.contains("OS_CPU_READ_WRITE") && fr.contains("OS_CPU_READ)"));
-    assert!(read("runtime/nn_fs.c").contains("nvn_pool_file_read(buf, size, 1)"), "a file read into an uploaded pool is uploaded");
-    for f in ["NV(nvnMemoryPoolFlushMappedRange)", "NV(nvnBufferFlushMappedRange)"] {
-        let b = block(&s, f);
-        assert!(b.contains("NVN_POOL_CLASS_UPLOADED") && b.contains("rx_nvn_pool_upload("), "{f}: an uploaded pool's range uploaded");
-    }
-    let role = block(&s, "static int role_now(const char **by)");
-    assert!(role.contains("NVN_POOL_ROLE_HEAP ? top : 0"));
-    for gone in ["nvn_claim", "claim_now", "poolcensus"] {
-        assert!(!s.contains(gone), "nvn_native.c still has {gone}");
-    }
-}
-
-/// nvnBufferMap: a pool-less buffer gets zeroed writable scratch large enough for it (a zero-size one too, in a fresh
-/// process), a repeated map keeps its pointer and contents, growing keeps the earlier map; pooled maps go through the
-/// pool's class pointer (a host-cached pool's mapping, not its storage) at their offset, a pool without CPU memory and a
-/// null buffer stay unmapped and allocate nothing.
-#[test]
-fn buffer_map() {
-    let s = read("runtime/nvn_native.c");
-    let fx = fixture("nvn_buffer_map_test.c")
-        .replace("@SCRATCH@", block(&s, "static uint64_t scratch_map("))
-        .replace("@MAPPING@", block(&s, "NV(nvnBufferMap)"));
-    let t = Tmp::new("nvn-buffer-map");
-    let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-fno-strict-aliasing"], &[]);
-    run(&mut clean(&exe));
-    run(clean(&exe).arg("zero-size"));
+fn pool_file_read() {
+    let s = read("runtime/nn_fs.c");
+    let at = find(&s, "os_file_read_at(fh->f, GP(buf)");
+    assert!(find(&s, "nvn_pool_file_read(buf, size, 0)") < at && at < find(&s, "nvn_pool_file_read(buf, size, 1)"));
 }
 
 /// The native NVN layer checks guest ranges (nvn_native.c and hos.h's real functions): a range in the null page or one that
@@ -146,7 +75,6 @@ fn guest_ranges() {
     let pieces = [
         block(&hos, "static inline void *hos_guest_range("),
         block(&nvn, "static void *gw("),
-        block(&nvn, "static const void *in_window("),
         block(&nvn, "static uint64_t texels_extent("),
     ]
     .join("\n");
@@ -181,9 +109,7 @@ fn rt_pool_minimum() {
     run(&mut clean(&exe));
 }
 
-/// nn::fs reads and writes take guest buffers only, GetFileSize answers 0 for a handle with no size, and
-/// ReadDecoderOutputImageNv12 reads nothing when the pool's NV12 allocation failed (its NULL plus an offset was any
-/// host address).
+/// nn::fs reads and writes take guest buffers only, GetFileSize answers 0 for a handle with no size
 #[test]
 fn guest_buffers_checked() {
     let fs = read("runtime/nn_fs.c");
@@ -193,9 +119,6 @@ fn guest_buffers_checked() {
             "WriteFile reads a buffer it did not check");
     assert!(block(&fs, "HLE(_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE)").contains("sz > 0 ? (uint64_t)sz : 0"),
             "GetFileSize can answer with the host stack's bytes");
-    let video = read("runtime/nn_video.c");
-    assert!(block(&video, "HLE(_ZN2nn5codec26ReadDecoderOutputImageNv12E").contains("!o->nv12"),
-            "ReadDecoderOutputImageNv12 reads a pool whose NV12 was not allocated");
 }
 
 /// The memcpy, memmove and memset replacements (nn_libc.c's PATCH_FUNC_SYM, with patch.h as it is) copy/move/set

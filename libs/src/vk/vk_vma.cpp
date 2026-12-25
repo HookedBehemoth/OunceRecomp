@@ -7,7 +7,7 @@
 #include "vk_internal.h"
 #include "vk_fault.h"
 #include "os.h"
-#include "host.h"   // (hos_mem_ledger: runtime/hos_mem.c)
+#include "host.h"   // (hos_mem_ledger: libs/src/ounce/ounce_MemoryReport.cpp)
 #include "vk_list_api.h"    // (GPU_TRANSIENT_BLOCK)
 #include <vk_mem_alloc.h>
 
@@ -350,7 +350,7 @@ void mem_stats(char* out, size_t cap) {
 // VRAM: VMA's blocks count whole with the driver, so their free room is added to the owners' sum; what is left as
 // "unaccounted" is the driver's own (command buffers, shader objects, descriptor state, the swapchain) or an owner missing.
 // Main memory: os_mem_use_get, whose counters cost nothing to read. The guest's memory is anonymous (native host mappings,
-// runtime/hos_mem.c), so the anonymous pages are split three ways: the guest's (hos_mem_ledger's resident figures, by mincore:
+// libs/src/guest/guest_Memory.cpp), so the anonymous pages are split three ways: the guest's (hos_mem_ledger's resident figures, by mincore:
 // program, system region, heap, address regions, VAMM region), ours (the owners' counters and the host's ledger) and the rest.
 // The Vulkan host heaps are system memory the driver maps without it counting as resident, so they are printed apart.
 void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {

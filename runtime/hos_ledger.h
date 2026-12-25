@@ -1,5 +1,5 @@
 /* Main memory by owner, the host's part: the host's larger heap users count their bytes here (pools count what they hold
-   from the heap, in use or free). hos_mem_ledger (hos_mem.c) reports it. */
+   from the heap, in use or free). hos_mem_ledger (libs/src/ounce/ounce_MemoryReport.cpp) reports it. */
 #pragma once
 #include <stdint.h>
 #include <stdlib.h>
@@ -8,7 +8,6 @@
 enum {
     HL_NVN_LISTS,   /* (nvn_list.c: the recordings' blocks, live or cached) */
     HL_NVN_CMD,     /* (nvn_native.c: the command buffers' recording memory, in use or pooled) */
-    HL_VIDEO,       /* (nn_video.c: the decoder's image pools and pictures waiting) */
     HL_N
 };
 /* (weak: a test that builds one of these files alone still links; COFF merges one definition per file as selectany) */

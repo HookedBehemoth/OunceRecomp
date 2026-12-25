@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <poll.h>
 #include <sys/personality.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -12,6 +13,12 @@ namespace host {
 
 void ExitProcess(int code) {
     std::fflush(nullptr);
+    _exit(code);
+}
+
+void EndProcessNow(int code, const char* pText) {
+    pollfd error{STDERR_FILENO, POLLOUT, 0};   // (a pipe that nobody reads would hold it)
+    if (poll(&error, 1, 0) == 1 && (error.revents & POLLOUT) != 0) (void)!write(STDERR_FILENO, pText, std::strlen(pText));
     _exit(code);
 }
 

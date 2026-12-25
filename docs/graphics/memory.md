@@ -1,14 +1,17 @@
 # GPU memory
 
 This page says how the game's GPU memory is backed on a PC, and why that is safe. The classes, roles and rules are in
-`libs/include/vk/nvn_pool_role.h`; the code is `libs/src/vk/vk_memory.cpp`.
+`libs/include/vk/vk_PoolClass.h`; a pool is a `vk::MemoryPool`
+(`libs/include/vk/vk_MemoryPool.h`), and the Vulkan memory behind it is `libs/src/vk/vk_memory.cpp`.
+A buffer is a `vk::Buffer` (`libs/include/vk/vk_Buffer.h`): a range of a pool, with no memory of its own.
 
 ## Decisions
 
 - **No memory is watched.** A pool the CPU writes is one copy that both sides use, or it is copied at named points. The old
   page watch cost 1.4 ms of the sender thread per submission; the old claims broke on any path their census had not met.
-- **A pool's class never changes.** It comes from its NVN flags and from the role of the code that makes it.
-- **Every gap stops the game:** a pool with no role, a use outside every pool, a CPU write into an uploaded pool.
+- **A pool's class never changes.** It comes from its NVN flags and from the role that its maker, a function of libs, gives.
+- **Every gap stops the game:** a pool with no role, a use outside every pool, a CPU write into an uploaded pool, a
+  buffer used after the end of its pool.
 - **Resizable BAR is required** (graphics memory the CPU can write directly). Without it the first pool stops the game, and
   `ounce probe` fails `rebar`. There is no copy path.
 - NVN addresses are separate from CPU pointers. Bad CPU pointers fault; nothing checks them in software.
@@ -51,8 +54,9 @@ dynamic-resolution path; who calls `f_800ac5d0`; what the `nvnBufferFlushMappedR
 ## Memory budget
 
 - **Read it:** every 600 presents the log has `direct: vram (MB)`, `direct: main memory (MB)` and `direct: memory counts`
-  (`libs/src/vk/vk_vma.cpp` `mem_owner_stats`).
-- **What the game is told** (`mem.real_used`, `runtime/hos_mem.c`): used = program + 16 MB + heap + mapped pages. `sys_nninit_startup`
+  (`libs/src/vk/vk_vma.cpp` `mem_owner_stats`). The main memory line also has the game's threads, made so far and alive, and what is
+  used of the system region: 96 MB, from which each thread takes its thread-local blocks and gives none back.
+- **What the game is told** (`mem.real_used`, `libs/src/guest/guest_Memory.cpp`): used = program + 16 MB + heap + mapped pages. `sys_nninit_startup`
   0x8262bb10 sizes the heap as total − used − 2,802 MB. agl's address heap (`f_809e2130`, `f_8080f010`, `f_8080f090`) answers total − used as its free
   size. Its growth (`f_8080d440`) maps pages and never checks. Nothing in the game evicts on these figures (C).
 - **What our patches add** comes on top (`game_memory_extra`: the render-target pool's growth).

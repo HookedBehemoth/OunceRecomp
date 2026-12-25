@@ -40,19 +40,27 @@ fn todo_classes(repo: &Path) -> Vec<(String, usize)> {
     rows_of(repo, TODO).into_iter().map(|r| (r[0].clone(), r.get(1).and_then(|n| n.parse().ok()).unwrap_or(0))).collect()
 }
 
-/// The calls' rows (file, line, class, function), or a note why there are none
+/// Why there are no rows
+pub(crate) enum NoCalls {
+    /// Nothing to look at yet, or no clang to look with: a note
+    NotChecked(String),
+    /// A source did not parse, so none is checked: an error, or a lint that looked at nothing would say ok
+    Failed(String),
+}
+
+/// The calls' rows (file, line, class, function)
 #[cfg(feature = "clang")]
-pub(crate) fn calls(repo: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn calls(repo: &Path) -> Result<Vec<String>, NoCalls> {
     let compdb = repo.join(COMPDB);
     if !compdb.is_file() {
-        return Err(format!("virtual calls: not checked ({COMPDB} is missing: ounce build first)"));
+        return Err(NoCalls::NotChecked(format!("virtual calls: not checked ({COMPDB} is missing: ounce build first)")));
     }
-    crate::boundary::virtual_calls(&compdb, repo, &FOLDERS, &crate::resource_dir()).map_err(|e| format!("virtual calls: {e}"))
+    crate::boundary::virtual_calls(&compdb, repo, &FOLDERS, &crate::resource_dir()).map_err(|e| NoCalls::Failed(format!("virtual calls: {e}")))
 }
 
 #[cfg(not(feature = "clang"))]
-pub(crate) fn calls(_repo: &Path) -> Result<Vec<String>, String> {
-    Err("virtual calls: not checked (this ounce is built without clang)".into())
+pub(crate) fn calls(_repo: &Path) -> Result<Vec<String>, NoCalls> {
+    Err(NoCalls::NotChecked("virtual calls: not checked (this ounce is built without clang)".into()))
 }
 
 /// The functions the boundary's entries reach: the roots (a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP; hrhost's
@@ -134,13 +142,32 @@ pub fn check(repo: &Path) -> (Vec<String>, Option<String>) {
             let note = (dormant > 0).then(|| format!("virtual calls: {dormant} more on classes libs makes no object of, in functions no GUEST_REPLACE reaches yet (an error once one does)"));
             (errors, note)
         }
-        Err(note) => (Vec::new(), Some(note)),
+        Err(NoCalls::NotChecked(note)) => (Vec::new(), Some(note)),
+        Err(NoCalls::Failed(error)) => (vec![error], None),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "clang")]
+    #[test]
+    fn a_source_that_does_not_parse_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("ounce-virtuals-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("libs/src")).unwrap();
+        // (nothing built yet: a note)
+        assert!(matches!(check(&dir), (e, Some(_)) if e.is_empty()));
+        let source = dir.join("libs/src/a.cpp");
+        std::fs::write(&source, "#include \"not_there.h\"\n").unwrap();
+        let db = dir.join(COMPDB);
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let entry = serde_json::json!([{ "directory": dir, "file": source, "command": format!("clang++ -c {}", source.display()) }]);
+        std::fs::write(&db, entry.to_string()).unwrap();
+        let (errors, note) = check(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(errors.len() == 1 && errors[0].contains("a.cpp") && note.is_none(), "{errors:?} {note:?}");
+    }
 
     #[test]
     fn listed_classes_pass() {

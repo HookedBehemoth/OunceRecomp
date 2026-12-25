@@ -91,7 +91,7 @@ struct TexturePoolContext {
     u64 base = 0;                   // +0x280: the pool's first byte
     u64 end = 0;                    // +0x288
 
-    NvnMemoryPoolObject* GetNvnPool() const { return *reinterpret_cast<NvnMemoryPoolObject* const*>(aglPool + 0x10); }
+    vk::MemoryPool* GetNativePool() const { return *reinterpret_cast<vk::MemoryPool* const*>(aglPool + 0x10); }
     u64 GetOffsetBase() const { return *reinterpret_cast<const u64*>(aglPool + 0x08); }
     nn::gfx::MemoryPool* GetGfxPool() { return reinterpret_cast<nn::gfx::MemoryPool*>(gfxPool); }
     bool IsGpuOnly() const { return (aglPool[0x3a] >> 3 & 1) != 0; }
@@ -463,9 +463,6 @@ void ConstructPoolContext(TexturePoolContext& pool);
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, const nn::gfx::PoolMaker& maker);
 void FinalizePoolContext(TexturePoolContext& pool);
 /// The compaction's mover made (f_80f6cc40), its work area given (f_80f6d4f0), and its destruction (f_80941b40)
-GUEST_CALL(texheap_mover_construct) void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount);
-GUEST_CALL(texheap_mover_set_work) void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size);
-GUEST_CALL(texheap_mover_destruct) void DestroyHeapMover(HeapMover& mover);
 /// The game's operator delete (of an object made in a sead heap)
 GUEST_CALL(heap_operator_delete_size) void DeleteObject(void* pObject, u64 size);
 /// The memory pools' page: the granularity of a pool's size and of a Replace's alignment

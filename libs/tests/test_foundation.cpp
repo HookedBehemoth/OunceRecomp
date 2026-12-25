@@ -1,12 +1,14 @@
 // Tests of the shared foundations: formats and NVN enums, Float16, hashes, matrix and vector helpers, sead strings,
 // cameras and the nn::gfx memory pool type.
 #include <cstring>
+#include <new>
 
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_ParameterIO.h"
 #include "agl/agl_RenderTarget.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/mem/mem_NumberLineAllocator.h"
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_Float16.h"
@@ -307,9 +309,37 @@ void TestGpuMemoryAndTargets() {
     NN_TEST_CHECK(texture.textureId == agl::TextureData::NoTexture);
 }
 
+// Ranges added to a line of numbers: each part free once, and what is there already refused
+void TestNumberLineAllocator() {
+    alignas(nn::mem::NumberLineAllocator) u8 storage[sizeof(nn::mem::NumberLineAllocator)] = {};
+    auto& allocator = *reinterpret_cast<nn::mem::NumberLineAllocator*>(storage);
+    allocator.Initialize({}, nullptr, {}, nullptr, true);
+    NN_TEST_CHECK(allocator.GetTotalFreeSize() == 0);
+    NN_TEST_CHECK(allocator.AddRange(100, 200));    // out of the middle
+    NN_TEST_CHECK(allocator.GetTotalFreeSize() == 100);
+    NN_TEST_CHECK(!allocator.AddRange(150, 160));
+    NN_TEST_CHECK(!allocator.AddRange(50, 150));
+    NN_TEST_CHECK(allocator.AddRange(0, 50));       // from the start
+    NN_TEST_CHECK(allocator.AddRange(60, 100));     // up to the end of a part
+    NN_TEST_CHECK(allocator.AddRange(50, 60));      // all of a part
+    NN_TEST_CHECK(allocator.GetTotalFreeSize() == 200);
+    NN_TEST_CHECK(allocator.AddRange(300, 301));    // (one number: the first list)
+    NN_TEST_CHECK(allocator.GetTotalFreeSize() == 201);
+    NN_TEST_CHECK(allocator.AddRange(200, 300));    // (then 0 to 301 joined: more than 256)
+    NN_TEST_CHECK(allocator.AddRange(0x8000, 0x1000000));
+    NN_TEST_CHECK(!allocator.AddRange(0, 301));
+    NN_TEST_CHECK(allocator.GetTotalFreeSize() == 301 + 0x1000000 - 0x8000);
+    allocator.SetAllocationMode(nn::mem::NumberLineAllocator::AllocationMode::CoalesceAdjacentArea);
+}
+
 }  // namespace
 
+// (the game's callbacks)
+void* nn::mem::NumberLineAllocator::CallMalloc(engine::GuestCode, u64 size, CallbackParam*) { return ::operator new(size); }
+void nn::mem::NumberLineAllocator::CallFree(engine::GuestCode, u8* pMemory, CallbackParam*) { ::operator delete(pMemory); }
+
 int main() {
+    TestNumberLineAllocator();
     TestGpuMemoryAndTargets();
     TestParameters();
     TestFormats();

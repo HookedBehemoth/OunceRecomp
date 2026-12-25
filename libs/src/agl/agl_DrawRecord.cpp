@@ -728,12 +728,12 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     std::memcpy(pBlock, &matrix, sizeof matrix);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.BindUniformBuffer(nn::gfx::ProgramStage::Vertex, 0,
-                          nn::gfx::Buffer::GetAddress(&nvnBuffer) + offset, blockSize);
+                          nn::gfx::Buffer::GetAddress(&nativeBuffer) + offset, blockSize);
     const s32 fragmentOffset = static_cast<s32>(offset + blockSize);
     const FragmentBlock fragment = {color, textureHandle};
     std::memcpy(pBufferMemory + fragmentOffset, &fragment, sizeof fragment);
     cmd.BindUniformBuffer(nn::gfx::ProgramStage::Fragment, 0,
-                          nn::gfx::Buffer::GetAddress(&nvnBuffer) + fragmentOffset, sizeof fragment);
+                          nn::gfx::Buffer::GetAddress(&nativeBuffer) + fragmentOffset, sizeof fragment);
     cmd.DrawArrays(nn::gfx::DrawPrimitive::Quads, 0, glyphCount * 4);
 }
 

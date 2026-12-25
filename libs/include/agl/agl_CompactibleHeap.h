@@ -182,6 +182,14 @@ struct GUEST_CLASS(vt_tera_move_comparator) HeapMoveComparator {
 
 /// The compaction's mover: its jobs, the moves made, and the work area the moves copy through
 struct HeapMover {
+    /// With room for the count's jobs, their records and the sort buffer, from the heap (null: the current one); what gets
+    /// no memory stays empty
+    GUEST_REPLACE(texheap_mover_construct) void Construct(sead::Heap* pParent, s32 count);
+    /// The work area of its compactions, unless one runs
+    GUEST_REPLACE(texheap_mover_set_work) void SetWork(u64 address, u64 size);
+    /// Its memory given back, before its own
+    GUEST_REPLACE(texheap_mover_destruct) void Destruct();
+
     nn::os::MutexType mutex;            // +0x00
     nn::os::MutexType recordMutex;      // +0x20
     s32 jobCapacity;                    // +0x40
@@ -191,7 +199,7 @@ struct HeapMover {
     u32 reserved54;
     sead::PtrArray<void> sortBuffer;    // +0x58
     HeapMoveComparator* pComparator;    // +0x68: with one, the moves are placed in its order (the tera manager's movers
-                                        //  have one, agl_memory_pool_create_b; the texture heap's has none)
+                                        //  have one, stream_manager_init; the texture heap's has none)
     sead::PtrArray<HeapMoveRecord> records;   // +0x70
     HeapMoveRecord* pFreeRecords;       // +0x80
     HeapMoveRecord* pRecordStorage;     // +0x88

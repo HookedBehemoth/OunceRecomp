@@ -18,7 +18,7 @@ public:
     static constexpr u64 ViewBlockSize = 0x210;
 
     /// copyCount copies in a part of a memory pool (the game's also takes a name, which it does not use)
-    GUEST_REPLACE(vfx_buffer_init) void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
+    GUEST_REPLACE(vfx_buffer_init) void Init(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
               u32 usage);
     /// f_812bcca0
     GUEST_REPLACE(vfx_temporary_buffer_finalize) void Finalize();

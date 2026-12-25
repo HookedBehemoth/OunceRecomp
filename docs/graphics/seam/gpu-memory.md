@@ -12,7 +12,8 @@ work are in [nvn-ownership.md](nvn-ownership.md).
   `model_world_matrix_set_full`, shape, palette and material writes, the instance entries; `f_835b8550` and the pre-actors
   go with it), then the effects' set-ups, the terrain, then the once-a-scene and once-per-unit rows (they create the blocks,
   so they come before the pools).
-- **Pools:** the game makes every memory pool. Patches only say what kind of memory each is (`pools.c`).
+- **Pools:** libs makes every memory pool; its maker says what kind of memory it is (`nn::gfx::PoolMaker`). The rows below are
+  older.
 - **Reads that game logic waits for:** the depth picks and the save picture have no libs code ([answers](answers.md)).
 
 ## How it was made

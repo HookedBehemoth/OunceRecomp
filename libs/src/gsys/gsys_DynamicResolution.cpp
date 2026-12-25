@@ -107,11 +107,7 @@ void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
     memory.Allocate(desc, kCopies);
     memory.SetKind(nn::util::ToUnderlying(agl::detail::MemoryAttribute::GpuTimestamps));
     agl::detail::MemoryPool* pPool = memory.GetMemoryPool();
-    NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.BufferBuilderFill(&builder.object, agl::GetGraphicsDevice().pNvnDevice, pPool != nullptr ? pPool->GetNvnMemoryPool() : nullptr,
-                          static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
-    gfx.BufferInitialize(&buffer, &builder.object);
+    buffer.Initialize(pPool != nullptr ? pPool->GetNativePool() : nullptr, static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
 
     // each report at its 16 bytes, the index running on through the three arrays
     u64 index = 0;
@@ -123,7 +119,7 @@ void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
             report.memory.poolSerial = pReportPool != nullptr ? pReportPool->GetSerial() : 0;
             report.memory.pPool = pReportPool;
             report.memory.pBlock = &memory;
-            report.gpuAddress = gfx.BufferGetAddress(&buffer) + offset;
+            report.gpuAddress = buffer.GetGpuAddress() + offset;
             report.memory.offset = (pReportPool != nullptr ? memory.GetMemoryPoolOffset() : 0) + offset;
         }
     };
@@ -150,11 +146,11 @@ u64 GpuTimestampReport::GetCpuBase() const {
 void GpuTimestampReport::Invalidate() const {
     constexpr u64 kCacheLine = 0x40;
     agl::detail::MemoryPool* pPool = memory.pPool;
-    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()),
+    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()),
                                             nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
     const u64 end = nn::util::AlignUp(memory.offset + 0x10, kCacheLine);
-    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
 }
 
 u64 GpuTimestampReport::ReadNanoseconds() const {

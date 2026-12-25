@@ -1,4 +1,4 @@
-/* The host's side of the engine's window (nn_vi.c), which nn::gfx::Window calls: the frames' pace, and what the host does
+/* The host's side of the engine's window (ounce_Presents.cpp), which nn::gfx::Window calls: the frames' pace, and what the host does
    at each present. C and C++ */
 #ifndef HOS_WINDOW_H
 #define HOS_WINDOW_H

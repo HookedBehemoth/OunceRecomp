@@ -5,6 +5,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "vk/vk_Buffer.h"
 
 namespace agl::lyr {
 struct LayerStep;
@@ -111,7 +112,7 @@ struct GpuTimestampSet {
     GpuTimestampArray start;   // +0x20
     GpuTimestampArray end;     // +0x38
     agl::GPUMemBlockBase memory;        // +0x50: the reports' GPU memory
-    NvnBufferObject buffer{};     // +0x90: over it
+    vk::Buffer buffer{};     // +0x90: over it
 
     /// The reports of one index zeroed (f_80c4fc60)
     void Clear(u32 index);

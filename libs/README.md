@@ -11,8 +11,11 @@ Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn
 | Directory | Namespace | What | Reference |
 |---|---|---|---|
 | `nn/util`, `util` | `nn::util` | vectors, matrices, arithmetic, bits; `util_MinMax.h`, `util_Math.h` | |
-| `nn/os`, `os` | `nn::os` | threads, locks, events, ticks; `os_Atomic.h` | |
+| `nn/os`, `os` | `nn::os` | threads, locks, events, queues, multi-waits, ticks, the memory the game asks for: in the place of the SDK's for the game and for libs alike; `os_Atomic.h` | |
 | `nn/mem`, `mem` | `nn::mem` | the standard allocator | |
+| `nn/codec`, `codec` | `nn::codec` | the hardware decoders' interfaces: Opus over libopus, video over FFmpeg and dav1d | |
+| `nn/gs`, `gs`; `nn/syncpt`, `syncpt` | `nn::gs`, `nn::syncpt` | the graphics system's and the GPU's syncs: reached, but the video decoders' fences | |
+| `nn/diag`, `diag` | `nn::diag` | the SDK's log and its aborts | |
 | `nn/gfx`, `gfx` | `nn::gfx` | command buffer, state, buffers, shaders: the layer over NVN | [gfx.md](docs/gfx.md) |
 | `nn/g3d`, `g3d` | `nn::g3d` | shapes, materials, skeletons, animation | [g3d.md](docs/g3d.md) |
 | `nn/vfx`, `vfx` | `nn::vfx` | the effects system: sets, emitters, particles, compute, renderers | [vfx.md](docs/vfx.md) |
@@ -25,6 +28,7 @@ Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn
 | `game` | `game` | the game's own code the renderer depends on: placements, culling lists, the movie renderer | |
 | `fs` | `fs` | file priorities | |
 | `host` | `host` | the PC: threads, locks, clocks, memory, faults, files, modules; an archive of its own (`libhost.a`) that knows nothing of the game or the runtime. `os.h` is its C interface | |
+| `guest` | `guest` | the game's program as the lifter translated it: its memory, threads, fibers and contexts, the calls into it, the supervisor calls; an archive of its own (`libguest.a`) that calls only `host`. `hos_guest.h` is its C interface | |
 | `ounce` | `ounce` | our side: logging, diagnostics, the NVN handle and texel layer the renderer reads | |
 
 Where a function goes: in the class whose object it works on (its first argument), in the file of that class or of

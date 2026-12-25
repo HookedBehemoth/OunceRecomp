@@ -163,7 +163,7 @@ const NVN_BACKEND_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/n
 // unit including that header reads too. nn/util/util_MinMax.h, nn/util/util_Math.h and nn/os/os_Atomic.h stand in for
 // the first four; a .cpp that needs the rest reads them itself. The headers that still read one, until it moves into
 // their .cpp files:
-const HEAVY_STD_ALLOWED: [(&str, &[&str]); 12] = [
+const HEAVY_STD_ALLOWED: [(&str, &[&str]); 13] = [
     ("include/agl/agl_DynamicTexturePlaces.h", &["mutex", "vector"]),
     ("include/gsys/gsys_VfxModuleFactory.h", &["string_view"]),
     ("include/nn/vfx/vfx_DrawModule.h", &["string_view"]),
@@ -176,6 +176,7 @@ const HEAVY_STD_ALLOWED: [(&str, &[&str]); 12] = [
     ("include/nn/vfx/vfx_System.h", &["string_view"]),
     ("include/nn/vfx/vfx_TemporaryBuffer.h", &["string_view"]),
     ("include/nn/vfx/vfx_ValueSource.h", &["string_view"]),
+    ("include/ounce/ounce_Twin.h", &["atomic"]),   // (read by a twin build's generated entries alone)
 ];
 
 /// The NVN enums' names libs writes: nvn_Enum.h's enum classes (as nvn::X) and gfx_NvnObject.h's aliases of them (as
@@ -250,12 +251,13 @@ impl NvnRawNumbers {
     }
 }
 
-/// libs' `host` and `vk`: the PC's and the renderer's own code, which has no function of the game's behind it (docs/libs-cpp-plan.md), so the rules
+/// libs' `host`, `guest` and `vk`: the PC's own code, what runs the game on it, and the renderer, with no function of the game's
+/// behind them (docs/libs-cpp-plan.md), so the rules
 /// that ask for one (an empty body's citation, a deviation's tag, a label beside a symbol) pass it by, and so do those
-/// that send to a header of nn:: (util_BitUtil.h, os_Atomic.h), as it includes nothing above it
-pub(crate) fn is_host(rel: &str) -> bool {
+/// that send to a header of nn:: (util_BitUtil.h, os_Atomic.h, NN_OFFSETOF), as they include nothing above them
+pub(crate) fn is_below_nn(rel: &str) -> bool {
     let rel = rel.strip_prefix("libs/").unwrap_or(rel);
-    ["include/host/", "src/host/", "include/vk/", "src/vk/"].iter().any(|d| rel.starts_with(d))
+    ["include/host/", "src/host/", "include/guest/", "src/guest/", "include/vk/", "src/vk/"].iter().any(|d| rel.starts_with(d))
 }
 
 /// libs' own rules on libs/include and libs/src (paths relative to libs/)
@@ -321,7 +323,7 @@ fn lint_sources(root: &Path) -> Vec<String> {
                     }
                 }
                 let code = line.split("//").next().unwrap_or("");
-                if !OFFSETOF_ALLOWED.contains(&rel.as_str()) && offsetof.is_match(code) {
+                if !OFFSETOF_ALLOWED.contains(&rel.as_str()) && !is_below_nn(&rel) && offsetof.is_match(code) {
                     errors.push(format!("{rel}:{lineno}: [nn-offsetof] NN_OFFSETOF (nn/types.h), not offsetof or __builtin_offsetof"));
                 }
                 if !MEMBER_OFFSET_ALLOWED.contains(&rel.as_str()) && member_offset.is_match(code) {
@@ -345,7 +347,7 @@ fn lint_sources(root: &Path) -> Vec<String> {
                 if !NVN_BACKEND_ALLOWED.contains(&rel.as_str()) && nvn_backend.is_match(line) {
                     errors.push(format!("{rel}:{lineno}: [no-nvn-backend-in-callers] use backend-agnostic nn::gfx::CommandBuffer"));
                 }
-                if !ALIGN_ALLOWED.contains(&rel.as_str()) && !is_host(&rel) {
+                if !ALIGN_ALLOWED.contains(&rel.as_str()) && !is_below_nn(&rel) {
                     let code = line.split("//").next().unwrap_or("");
                     if let Some(c) = align_fn.captures(code) {
                         // (an allocator's aligned allocation is no round-up)
@@ -363,7 +365,7 @@ fn lint_sources(root: &Path) -> Vec<String> {
                 if parts[0] == "include" {
                     if let Some(c) = heavy_std.captures(line) {
                         let h = &c[1];
-                        if !allowed_std.contains(&h) && !is_host(&rel) {
+                        if !allowed_std.contains(&h) && !is_below_nn(&rel) {
                             errors.push(format!(
                                 "{rel}:{lineno}: [no-heavy-std-in-headers] <{h}> in a header: every file that includes it reads it (util_MinMax.h, util_Math.h, os_Atomic.h; or include it in the .cpp)"
                             ));

@@ -1,16 +1,16 @@
-// The memory pools' Vulkan backing (docs/graphics/memory.md, libs/include/vk/nvn_pool_role.h).
+// The memory pools' Vulkan backing (docs/graphics/memory.md, libs/include/vk/vk_PoolClass.h).
 //
-// A pool's class is fixed when it is made, from its NVN flags and the role its maker declares (nvn_pool_classify); so is
+// A pool's class is fixed when it is made, from its NVN flags and the role its maker declares (ClassifyPool); so is
 // the CPU pointer nvnMemoryPoolMap returns:
 //   - HOST_ONLY: no Vulkan memory. A GPU buffer use of it is fatal.
 //   - VRAM (CPU_NO_ACCESS): DEVICE_LOCAL memory, made with the pool (shaders may reach it through a stored address only).
 //   - UPLOADED: DEVICE_LOCAL memory made with the pool; the game's storage stays the CPU's copy and is read-only
-//     (nvn_native.c): copied whole at the next submission (pages that are zero skipped), then only the ranges named by
+//     (vk_UploadGuard.cpp): copied whole at the next submission (pages that are zero skipped), then only the ranges named by
 //     memory_upload (a file read into it, the game's flush of it). The GPU must never write it: a write use, or an
 //     invalidate, is fatal (the pool's class is wrong).
 //   - HOST_CACHED: HOST_VISIBLE | HOST_COHERENT | HOST_CACHED memory, mapped once and given to the game as the pool's CPU
 //     address: one copy, as on the console. Seeded from the storage at creation and copied back at the pool's finalize
-//     (the runtime seals the storage in between).
+//     (vk::MemoryPool seals the storage in between).
 //   - MAPPED: the same, in DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT memory (resizable BAR: required, memory_init).
 // Nothing is watched: no submission scans or copies what the CPU may have written.
 // A region (the Vulkan buffer of a pool) is entered into the shader address table (bda_emit.h) by 64 KiB granule, or by
@@ -33,7 +33,6 @@
 #include <utility>
 #include <vector>
 
-#include "nvn_pool_role.h"
 #include "os.h"
 #include "vk_barrier.h"
 #include "vk_check.h"
@@ -41,8 +40,10 @@
 #include "vk_internal.h"
 #include "vk_lists.h"
 #include "vk_pool.h"
+#include "vk_pool_memory.h"
 #include "vk_query.h"
 #include "vk_readback.h"
+#include "vk_address_map.h"
 
 namespace hsd {
 void draw_table_set(uint32_t index, uint64_t value);   // (vk_draw.cpp)
@@ -51,6 +52,14 @@ uint64_t draw_table_null(uint64_t guest);
 
 namespace hsd {
 namespace {
+
+using nn::gfx::NvnMemoryPoolFlags;
+using nn::gfx::PoolRole;
+using vk::IsOneCopy;
+using vk::kPoolClassCount;
+using vk::PoolClass;
+
+constexpr uint32_t index_of(PoolClass cls) { return static_cast<uint32_t>(cls); }
 
 using clk = std::chrono::steady_clock;
 
@@ -168,8 +177,8 @@ struct Region {
     uint8_t* storage = nullptr;   // the game's storage (an uploaded pool's CPU copy)
     uint64_t size = 0;
     uint32_t flags = 0;
-    int cls = NVN_POOL_CLASS_INVALID;
-    int role = NVN_POOL_ROLE_NONE;
+    PoolClass cls = PoolClass::Invalid;
+    PoolRole role = PoolRole::None;
     const char* by = nullptr;
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceAddress address = 0;
@@ -192,8 +201,8 @@ struct PoolRec {
     uint8_t* storage = nullptr;
     uint64_t size = 0;
     uint32_t flags = 0;
-    int cls = NVN_POOL_CLASS_INVALID;
-    int role = NVN_POOL_ROLE_NONE;
+    PoolClass cls = PoolClass::Invalid;
+    PoolRole role = PoolRole::None;
     const char* by = nullptr;
     Region* region = nullptr;
 };
@@ -244,19 +253,19 @@ VkCommandPool upload_pool = VK_NULL_HANDLE;
 std::vector<VkCommandBuffer> upload_cbs_free;
 std::vector<Staging> staging;
 
-std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[NVN_POOL_CLASSES]{}, st_class_bytes[NVN_POOL_CLASSES]{};
+std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[kPoolClassCount]{}, st_class_bytes[kPoolClassCount]{};
 std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
 std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_invalidates{0}, st_image_uses{0}, st_lock_ns{0};
 std::atomic<int64_t> st_pool_buffer_uses{0};   // (buffer uses of the transient pool's range its sparse buffer serves)
 std::atomic<uint64_t> assign_gen{1};
 
-Arena& arena_of(int cls) {
-    return cls == NVN_POOL_CLASS_HOST_CACHED ? arena_host_cached : cls == NVN_POOL_CLASS_MAPPED ? arena_bar : arena_vram;
+Arena& arena_of(PoolClass cls) {
+    return cls == PoolClass::HostCached ? arena_host_cached : cls == PoolClass::Mapped ? arena_bar : arena_vram;
 }
 
-const char* role_name(int role) { return role >= 0 && role < NVN_POOL_ROLES ? nvn_pool_role_names[role] : "?"; }
-const char* class_name(int cls) { return cls >= 0 && cls < NVN_POOL_CLASSES ? nvn_pool_class_names[cls] : "?"; }
+const char* role_name(PoolRole role) { return vk::GetPoolRoleName(role); }
+const char* class_name(PoolClass cls) { return vk::GetPoolClassName(cls); }
 
 Region* region_at(uint64_t g) {
     if (g >= guest_bytes) return nullptr;
@@ -338,7 +347,7 @@ void retired_sweep() {   // (mu held)
             continue;
         }
         if (r->buffer) vkDestroyBuffer(dev.device, r->buffer, nullptr), r->buffer = VK_NULL_HANDLE;
-        const bool one_copy = nvn_pool_class_one_copy(r->cls) && r->block != UINT32_MAX;
+        const bool one_copy = IsOneCopy(r->cls) && r->block != UINT32_MAX;
         if (one_copy && noreuse) {
             // (kept: its range stays taken and its block stays mapped)
         } else if (one_copy && poison) {
@@ -464,7 +473,7 @@ Region* alloc_region(const PoolRec& p) {   // (mu held)
     r->block = bi, r->block_off = off, r->block_size = req.size;
     r->pages = span >> kPageShift;
     region_assign(r, lo, hi);
-    st_class_made[p.cls].fetch_add(1, std::memory_order_relaxed);
+    st_class_made[index_of(p.cls)].fetch_add(1, std::memory_order_relaxed);
     return r;
 }
 
@@ -479,7 +488,7 @@ Region* materialize_locked(PoolRec& p) {   // (mu held)
     if (!r)
         fatal_mem("out of %s memory for pool %#llx+%#llx (flags %#x, role %s by %s)", class_name(p.cls),
                   (unsigned long long)p.gpu, (unsigned long long)p.size, p.flags, role_name(p.role), p.by ? p.by : "?");
-    if (p.cls == NVN_POOL_CLASS_UPLOADED) {   // (its storage is read-only from now on: nvn_native.c)
+    if (p.cls == PoolClass::Uploaded) {   // (its storage is read-only from now on: vk_UploadGuard.cpp)
         r->pending = true;
         pending.push_back(r);
         copies_due.store(true, std::memory_order_release);
@@ -543,7 +552,7 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
         PoolRec* p = pool_holding(gpu);
         if (!p) fatal_use("a GPU use of memory no pool holds", nullptr, l, use, gpu, size);
         if (hi > p->gpu + p->size) fatal_use("a GPU use past its pool's end", p, l, use, gpu, size);
-        if (p->cls == NVN_POOL_CLASS_HOST_ONLY) fatal_use("a GPU use of a host-only pool", p, l, use, gpu, size);
+        if (p->cls == PoolClass::HostOnly) fatal_use("a GPU use of a host-only pool", p, l, use, gpu, size);
         r = materialize_locked(*p);
         // (a use the region it resolved to does not hold whole: its buffer range would end past the region's buffer, into
         // the block's next region or an alignment gap. Skipped, the first 8 logged)
@@ -557,7 +566,7 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
             return nullptr;
         }
     }
-    if (r->cls == NVN_POOL_CLASS_UPLOADED && ((1u << use) & kGpuWriteUses)) {
+    if (r->cls == PoolClass::Uploaded && ((1u << use) & kGpuWriteUses)) {
         PoolRec p{r->gpu, r->storage, r->size, r->flags, r->cls, r->role, r->by, r};
         fatal_use("a GPU write of an uploaded pool (CPU-written memory the GPU only reads: its role is wrong)", &p, l, use, gpu, size);
     }
@@ -655,7 +664,7 @@ bool memory_init() {
     static std::mutex once;
     std::lock_guard lk(once);
     if (state.load(std::memory_order_relaxed) >= 0) return state.load(std::memory_order_relaxed) != 0;
-    guest_bytes = std::min<uint64_t>(nvn_gpu_address_limit(), kGuestLimit);
+    guest_bytes = std::min<uint64_t>(vk::kAddressLimit, kGuestLimit);
     if (!guest_bytes) fatal_mem("the host's nvn_address_limit is 0");
 
     VkMemoryRequirements req{};
@@ -713,19 +722,20 @@ bool memory_init() {
     return true;
 }
 
-void* memory_pool_create(uint64_t gpu, void* storage_in, uint64_t size, uint32_t flags, int role, const char* by, int* cls_out) {
+uint8_t* memory_pool_create(uint64_t gpu, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags pool_flags, const nn::gfx::PoolMaker& maker, PoolClass& cls_out) {
+    const uint32_t flags = nn::util::ToUnderlying(pool_flags);
+    const PoolRole role = maker.role;
+    const char* const by = maker.pName;
     if (!memory_init()) fatal_mem("a memory pool made before the device (pool %#llx+%#llx flags %#x)", (unsigned long long)gpu,
                                   (unsigned long long)size, flags);
-    uint8_t* const storage = (uint8_t*)storage_in;
-    const char* why = "";
-    const int cls = nvn_pool_classify(flags, role, &why);
-    if (cls == NVN_POOL_CLASS_INVALID)
+    const auto [cls, why] = vk::ClassifyPool(pool_flags, role);
+    if (cls == PoolClass::Invalid)
         fatal_mem("no class for pool %#llx+%#llx (storage %p, flags %#x, role %s by %s): %s", (unsigned long long)gpu,
                   (unsigned long long)size, (void*)storage, flags, role_name(role), by ? by : "?", why);
     if (!size || gpu >= guest_bytes || size > guest_bytes - gpu)
         fatal_mem("pool %#llx+%#llx outside the NVN address space (%#llx)", (unsigned long long)gpu, (unsigned long long)size,
                   (unsigned long long)guest_bytes);
-    if ((cls == NVN_POOL_CLASS_UPLOADED || nvn_pool_class_one_copy(cls)) &&
+    if ((cls == PoolClass::Uploaded || IsOneCopy(cls)) &&
         (!storage || ((uintptr_t)storage | size) & (kPage - 1)))
         fatal_mem("pool %#llx (storage %p, %#llx bytes, flags %#x, role %s by %s): a %s pool needs page-aligned storage",
                   (unsigned long long)gpu, (void*)storage, (unsigned long long)size, flags, role_name(role), by ? by : "?",
@@ -736,12 +746,12 @@ void* memory_pool_create(uint64_t gpu, void* storage_in, uint64_t size, uint32_t
     PoolRec& p = pools[gpu];
     p = PoolRec{gpu, storage, size, flags, cls, role, by, nullptr};
     st_pools_created.fetch_add(1, std::memory_order_relaxed);
-    st_class_bytes[cls].fetch_add((int64_t)size, std::memory_order_relaxed);
-    if (cls_out) *cls_out = cls;
+    st_class_bytes[index_of(cls)].fetch_add((int64_t)size, std::memory_order_relaxed);
+    cls_out = cls;
     switch (cls) {
-    case NVN_POOL_CLASS_HOST_ONLY: return storage;
-    case NVN_POOL_CLASS_VRAM: materialize_locked(p); return nullptr;   // (shaders may reach it by a stored address only)
-    case NVN_POOL_CLASS_UPLOADED: materialize_locked(p); return storage;
+    case PoolClass::HostOnly: return storage;
+    case PoolClass::Vram: materialize_locked(p); return nullptr;   // (shaders may reach it by a stored address only)
+    case PoolClass::Uploaded: materialize_locked(p); return storage;
     default: {
         Region* r = materialize_locked(p);
         std::memcpy(r->map + r->gpu_off, storage, (size_t)size);   // (the CPU's bytes until now: the storage is retired next)
@@ -757,9 +767,9 @@ void memory_pool_destroy(uint64_t gpu, uint64_t size) {
     auto it = pools.find(gpu);
     if (it == pools.end()) fatal_mem("finalize of pool %#llx+%#llx, which is not registered", (unsigned long long)gpu, (unsigned long long)size);
     Region* const r = it->second.region;
-    st_class_bytes[it->second.cls].fetch_sub((int64_t)it->second.size, std::memory_order_relaxed);
+    st_class_bytes[index_of(it->second.cls)].fetch_sub((int64_t)it->second.size, std::memory_order_relaxed);
     if (r) {
-        if (nvn_pool_class_one_copy(r->cls)) std::memcpy(r->storage, r->map + r->gpu_off, (size_t)r->size);
+        if (IsOneCopy(r->cls)) std::memcpy(r->storage, r->map + r->gpu_off, (size_t)r->size);
         pending_remove(r);
         region_assign(nullptr, r->lo, r->hi);
     }
@@ -775,7 +785,7 @@ void memory_invalidate(uint64_t gpu, uint64_t size) {
     std::lock_guard lk(mu);
     const PoolRec* p = pool_holding(gpu);
     if (!p) fatal_mem("invalidate of %#llx+%#llx, in no memory pool", (unsigned long long)gpu, (unsigned long long)size);
-    if (p->cls == NVN_POOL_CLASS_HOST_ONLY || nvn_pool_class_one_copy(p->cls)) return;   // (the CPU's and the GPU's bytes are the same)
+    if (p->cls == PoolClass::HostOnly || IsOneCopy(p->cls)) return;   // (the CPU's and the GPU's bytes are the same)
     fatal_mem("invalidate of %#llx+%#llx in pool %#llx+%#llx (flags %#x, role %s by %s, class %s): the CPU reads what the GPU "
               "wrote in memory that class keeps from it (its role is wrong)", (unsigned long long)gpu, (unsigned long long)size,
               (unsigned long long)p->gpu, (unsigned long long)p->size, p->flags, role_name(p->role), p->by ? p->by : "?",
@@ -790,7 +800,7 @@ bool memory_holds(uint64_t gpu, uint64_t size) {
     if (Region* r = region_at(gpu); r && hi <= r->hi && region_at(hi - 1) == r) return true;
     std::lock_guard lk(mu);
     PoolRec* p = pool_holding(gpu);
-    if (!p || hi > p->gpu + p->size || p->cls == NVN_POOL_CLASS_HOST_ONLY) return false;
+    if (!p || hi > p->gpu + p->size || p->cls == PoolClass::HostOnly) return false;
     materialize_locked(*p);
     return true;
 }
@@ -825,14 +835,14 @@ bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& fla
     const PoolRec* p = pool_holding(addr);
     if (!p) return false;
     base = p->gpu, size = p->size, flags = p->flags;
-    in_vram = p->cls == NVN_POOL_CLASS_VRAM || p->cls == NVN_POOL_CLASS_UPLOADED || p->cls == NVN_POOL_CLASS_MAPPED;
+    in_vram = p->cls == PoolClass::Vram || p->cls == PoolClass::Uploaded || p->cls == PoolClass::Mapped;
     return true;
 }
 
 bool memory_one_copy(uint64_t gpu, uint64_t size) {
     std::lock_guard lk(mu);
     const PoolRec* p = pool_holding(gpu);
-    return p && nvn_pool_class_one_copy(p->cls) && gpu - p->gpu + size <= p->size;
+    return p && IsOneCopy(p->cls) && gpu - p->gpu + size <= p->size;
 }
 
 bool memory_uploads_due() {
@@ -981,7 +991,7 @@ void memory_upload(uint64_t gpu, uint64_t size) {
     if (!size || state.load(std::memory_order_acquire) != 1) return;
     std::lock_guard lk(mu);
     PoolRec* p = pool_holding(gpu);
-    if (!p || p->cls != NVN_POOL_CLASS_UPLOADED || !p->region) return;   // (the other classes: one copy, or no GPU copy)
+    if (!p || p->cls != PoolClass::Uploaded || !p->region) return;   // (the other classes: one copy, or no GPU copy)
     const uint64_t off = gpu - p->gpu, len = std::min(size, p->size - off);
     if (p->region->pending) return;   // (a first copy due reads it all anyway)
     uploads.push_back({p->region, off, len});
@@ -995,7 +1005,7 @@ void memory_storage_bytes(int64_t live[2], int64_t resident[2]) {
     {
         std::lock_guard lk(mu);
         for (const auto& [gpu, p] : pools) {
-            const int k = p.cls == NVN_POOL_CLASS_UPLOADED ? 0 : p.cls == NVN_POOL_CLASS_HOST_ONLY ? 1 : -1;
+            const int k = p.cls == PoolClass::Uploaded ? 0 : p.cls == PoolClass::HostOnly ? 1 : -1;
             if (k < 0 || !p.storage) continue;
             live[k] += (int64_t)p.size;
             spans[k].push_back({p.storage, p.size});
@@ -1029,11 +1039,11 @@ void memory_stats(char* out, size_t cap) {
                   "buffer uses of render-target storage not served, %lld served by the transient pool's buffer; finalized one-copy ranges poisoned and checked %lld, written after their "
                   "finalize %lld, quarantined now %zu",
                   (long long)st_pools_created.load(), (long long)st_pools_destroyed.load(), pools.size(),
-                  mb(st_class_bytes[NVN_POOL_CLASS_HOST_ONLY].load()), mb(st_class_bytes[NVN_POOL_CLASS_VRAM].load()),
-                  mb(st_class_bytes[NVN_POOL_CLASS_UPLOADED].load()), mb(st_class_bytes[NVN_POOL_CLASS_HOST_CACHED].load()),
-                  mb(st_class_bytes[NVN_POOL_CLASS_MAPPED].load()), (long long)st_class_made[NVN_POOL_CLASS_VRAM].load(),
-                  (long long)st_class_made[NVN_POOL_CLASS_UPLOADED].load(), (long long)st_class_made[NVN_POOL_CLASS_HOST_CACHED].load(),
-                  (long long)st_class_made[NVN_POOL_CLASS_MAPPED].load(), (long long)st_regions_freed.load(), retired.size(),
+                  mb(st_class_bytes[index_of(PoolClass::HostOnly)].load()), mb(st_class_bytes[index_of(PoolClass::Vram)].load()),
+                  mb(st_class_bytes[index_of(PoolClass::Uploaded)].load()), mb(st_class_bytes[index_of(PoolClass::HostCached)].load()),
+                  mb(st_class_bytes[index_of(PoolClass::Mapped)].load()), (long long)st_class_made[index_of(PoolClass::Vram)].load(),
+                  (long long)st_class_made[index_of(PoolClass::Uploaded)].load(), (long long)st_class_made[index_of(PoolClass::HostCached)].load(),
+                  (long long)st_class_made[index_of(PoolClass::Mapped)].load(), (long long)st_regions_freed.load(), retired.size(),
                   mb((int64_t)arena_vram.live_bytes), mb((int64_t)arena_vram.block_bytes), mb((int64_t)arena_host_cached.live_bytes),
                   mb((int64_t)arena_host_cached.block_bytes), mb((int64_t)arena_bar.live_bytes), mb((int64_t)arena_bar.block_bytes),
                   (long long)st_submits_synced.load(), (long long)st_submits_copied.load(), (long long)st_uploads.load(),

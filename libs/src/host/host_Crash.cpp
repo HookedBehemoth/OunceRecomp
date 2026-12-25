@@ -9,7 +9,9 @@
 #include "host/host_File.h"
 #include "host/host_Log.h"
 #include "host/host_Module.h"
+#include "host/host_Mutex.h"
 #include "host/host_Process.h"
+#include "host/host_Thread.h"
 
 namespace host {
 
@@ -19,6 +21,37 @@ constinit CrashSource s_Source{};
 constinit std::atomic<bool> s_IsReporting{false};
 constinit std::atomic<int> s_OtherCrashes{0};
 constinit thread_local bool t_IsReporter = false;
+
+/// Ends a process whose report does not come to its end. Its thread is made beforehand and takes no lock
+class Deadline {
+public:
+    void Start(int64_t deadlineNs) {
+        m_DeadlineNs = deadlineNs;
+        if (!m_IsStarted.exchange(true)) ThreadRef::StartMethod<&Deadline::Run>(this, size_t{64} << 10, "crash deadline");
+    }
+    /// A report begins: what it is about, for the line that says it was cut
+    void Begin(const char* pWhat, uintptr_t pc) {
+        std::snprintf(m_What, sizeof(m_What), "%s", pWhat);
+        m_Pc = pc;
+        m_Begin.Set();
+    }
+
+private:
+    void Run() {
+        m_Begin.Wait();
+        SleepNs(m_DeadlineNs);
+        char line[320];
+        std::snprintf(line, sizeof(line), "\n[hos host] CRASH: %s at %#llx: the report hung and was cut\n", m_What, static_cast<unsigned long long>(m_Pc));
+        EndProcessNow(3, line);
+    }
+
+    std::atomic<bool> m_IsStarted{false};
+    int64_t m_DeadlineNs = 0;
+    Event m_Begin;
+    char m_What[200] = "";
+    uintptr_t m_Pc = 0;
+};
+constinit Deadline s_Deadline;
 
 /// An address as its module's file name and the offset in it ("?" and the address itself in no module)
 struct Place {
@@ -64,7 +97,6 @@ const char* GetName(FaultKind kind) {
 
 /// The last fault handler: ounce debug stops here (ounce/builder/src/debug.rs)
 FaultAnswer ReportCrash(const Fault& fault, uintptr_t /*data*/) {
-    if (!BeginCrashReport()) return FaultAnswer::Pass;
     char what[160];
     if (fault.kind == FaultKind::Access) {
         std::snprintf(what, sizeof(what), "%s (%s %#llx)", GetName(fault.kind), fault.isWrite ? "write" : "read",
@@ -75,21 +107,29 @@ FaultAnswer ReportCrash(const Fault& fault, uintptr_t /*data*/) {
     } else {
         std::snprintf(what, sizeof(what), "%s", GetName(fault.kind));
     }
-    WriteCrashReport(what, fault.pc);
+    if (BeginCrashReport(what, fault.pc)) WriteCrashReport(what, fault.pc);
     return FaultAnswer::Pass;
 }
 
 void SetCrashSource(const CrashSource& source) { s_Source = source; }
 
-void InstallCrashReport() { SetLastFaultHandler(ReportCrash, 0); }
+void InstallCrashReport(int64_t deadlineNs) {
+    s_Deadline.Start(deadlineNs);
+    // (the first backtrace allocates, to load the unwinder: in a report it would wait for ever for a crashed thread that holds
+    // the allocator's lock)
+    void* pFrame;
+    CaptureBacktrace(&pFrame, 1);
+    SetLastFaultHandler(ReportCrash, 0);
+}
 
-bool BeginCrashReport() {
+bool BeginCrashReport(const char* pWhat, uintptr_t pc) {
     if (t_IsReporter) return false;
     if (s_IsReporting.exchange(true, std::memory_order_acq_rel)) {
         s_OtherCrashes.fetch_add(1, std::memory_order_seq_cst);
         for (;;) SleepNs(1000000000);
     }
     t_IsReporter = true;
+    s_Deadline.Begin(pWhat, pc);
     return true;
 }
 
@@ -117,7 +157,7 @@ void WriteCrashReport(const char* pWhat, uintptr_t pc) {
 }
 
 void ReportFatal(const char* pWhy, const char* pDetail) {
-    if (!BeginCrashReport()) ExitProcess(3);
+    if (!BeginCrashReport(pWhy, 0)) EndProcessNow(3, "");
     char head[160];
     char line[1400];
     FlushLog();

@@ -67,9 +67,10 @@ public:
         Initialized = 0x80000000u,
     };
 
-    NvnMemoryPoolObject* GetNvnMemoryPool() { return &m_NvnMemoryPool; }
+    vk::MemoryPool* GetNativePool() { return &m_NativePool; }
+    const vk::MemoryPool* GetNativePool() const { return &m_NativePool; }
     /// Whether the NVN pool object was made (a mirror of a pool has none)
-    bool HasNvnMemoryPool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
+    bool HasNativePool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
     void* GetCpuAddress() const { return m_pCpuAddress; }
     /// nn::gfx::MemoryPoolProperty the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
@@ -94,9 +95,8 @@ public:
     void Finalize();
 
     /// A virtual pool of the size (dta_virtual_pool_create): no storage, the flags' kinds beyond the CPU's with Virtual and
-    /// CPU no access (0x201), not mapped, the flags with Flag::Initialized, the next serial; then the physical pool's start
-    /// mapped into it, in the storage class
-    void MakeVirtual(u64 size, u32 flags, MemoryPool* pPhysical, u32 storageClass);
+    /// CPU no access (0x201), the flags with Flag::Initialized, the next serial
+    void MakeVirtual(u64 size, u32 flags);
     /// The flags word as it is (the NVN flags and Flag::Initialized)
     u32 GetFlags() const { return m_Flags; }
     void SetHeap(MemoryPoolHeap* pHeap) { m_pHeap = pHeap; }
@@ -110,7 +110,7 @@ public:
     }
 
 private:
-    NvnMemoryPoolObject m_NvnMemoryPool = {};   // +0x000
+    vk::MemoryPool m_NativePool = {};   // +0x000
     void* m_pCpuAddress = nullptr;     // +0x100: nvnMemoryPoolMap
     u32 m_Flags = 0;                   // +0x108: the NVN flags | Flag::Initialized
     u32 m_Serial = 0;                  // +0x10c: a global counter at creation
@@ -417,6 +417,9 @@ public:
     /// (occlusion_query_memory_destruct)
     GUEST_REPLACE(agl_memory_pool_destruct) GUEST_REPLACE(gpu_mem_block_destruct)
     GUEST_REPLACE(occlusion_query_memory_destruct) void Destruct();
+    /// The nn::gfx view of its pool (agl_memory_pool_bind_context): the NVN pool, and the memory of the pool's heap or the
+    /// block's
+    void AttachPoolTo(nn::gfx::MemoryPool& view) const;
     /// The pool it owns finalized when made and its object given back, the block's fields left as they are
     /// (FreeOwnPool's work, which a deleting destructor ends with before the object goes)
     void DeleteOwnPool();

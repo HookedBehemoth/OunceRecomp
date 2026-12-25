@@ -438,7 +438,7 @@ bool StripeARenderer::OnStart(RendererStartInfo& info) {
     else emitter.FindInt(&pFollowType, "ParticleFollowType/ParticleFollowType");
 
     const InitContext& context = *info.pContext;
-    void* pPool = context.pGpuHeap->GetMemoryPool();
+    nn::gfx::MemoryPool* pPool = context.pGpuHeap->GetMemoryPool();
     const u32 poolType = context.pGpuHeap->GetMemoryPoolType();
     const nn::gfx::Device* pDevice = context.pDevice;
     const s32 bufferCount = info.pSystem->GetBufferCount();

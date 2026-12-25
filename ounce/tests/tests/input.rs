@@ -92,12 +92,11 @@ fn mouse_native() {
     t.write("hos.h", &fixture("mouse_native_hos.h"));
     t.write("mouse_native.c", &read("games/oot/patches/mouse_native.c"));
     t.write("patch.h", &read("runtime/patch.h"));
-    t.write("hos_guest.h", &read("runtime/hos_guest.h"));
     let c = t.write("t.c", &fixture("mouse_native.c"));
     let exe = compile(
         &cc(),
         &["-std=gnu11".to_string(), "-Wall".into(), "-O1".into(), "-g".into(), format!("-I{}", t.path().display()),
-          inc("libs/include/host"), c.display().to_string(), t.join("mouse_native.c").display().to_string(), "-lm".into()],
+          inc("libs/include"), inc("libs/include/host"), c.display().to_string(), t.join("mouse_native.c").display().to_string(), "-lm".into()],
         &t.join("t"),
     );
     run(&mut clean(&exe));

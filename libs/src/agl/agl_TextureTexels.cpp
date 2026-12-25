@@ -33,12 +33,6 @@ union alignas(8) NvnTextureView {
     u8 bytes[0x30];
     NvnTextureViewObject object;
 };
-/// The room the copy gives its staging pool's builder and then its buffer's, on its stack
-union NvnBuilder {
-    u8 bytes[0x100];
-    NvnMemoryPoolBuilderObject pool;
-    NvnBufferBuilderObject buffer;
-};
 
 nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
     nn::gfx::CopyRegion copy;
@@ -65,27 +59,22 @@ const NvnTextureObject* GetNvnTexture(const TextureData& texture) {
 struct StagingBuffer {
     u64 poolSize = 0;
     void* pMemory = nullptr;
-    NvnMemoryPoolObject pool;
-    NvnBufferObject buffer = {};
+    vk::MemoryPool pool;
+    vk::Buffer buffer = {};
 
     void Make(u64 size, const char* pMaker) {
         const nn::mem::AlignedAllocation storage = nn::mem::AlignedAllocate(*s_pScratchHeap, size, kPageSize);
         poolSize = storage.size;
         pMemory = storage.pMemory;
         RenderManager& manager = GetRenderManager();
-        NvnDeviceObject* pNvnDevice = GetGraphicsDevice().pNvnDevice;
-        nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-        NvnBuilder builder;
-        gfx.MemoryPoolBuilderFill(&builder.pool, pNvnDevice, pMemory, poolSize, kStagingPoolFlags);
-        gfx.MemoryPoolInitialize(&pool, &builder.pool, {nn::gfx::PoolRole::Shared, pMaker});   // (agl_rm_pool_initialize: not counted)
-        gfx.BufferBuilderFill(&builder.buffer, pNvnDevice, &pool, 0, poolSize);
-        manager.InitializeBuffer(&buffer, &builder.buffer, RenderManager::ObjectKind_CopyBuffer);
+        pool.Initialize(static_cast<u8*>(pMemory), poolSize, kStagingPoolFlags, {nn::gfx::PoolRole::Shared, pMaker});   // (agl_rm_pool_initialize: not counted)
+        manager.InitializeBuffer(&buffer, &pool, 0, poolSize, RenderManager::ObjectKind_CopyBuffer);
     }
 
     // (the buffer stays counted: the engine finalizes it without its count)
     void Release() {
         nn::gfx::Buffer::Finalize(&buffer);
-        nn::gfx::MemoryPool::Finalize(&pool);
+        pool.Finalize();
         s_pScratchHeap->Free(pMemory);
     }
 };
@@ -167,7 +156,7 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
             .CopyTextureToBuffer(GetNvnTexture(texture), &view.object, &copyRegion, address, 0);
         EndCopyList(holder, pCopyList);
     }
-    nn::gfx::Buffer::InvalidateMappedRange(&staging.buffer, 0, staging.poolSize);
+    staging.buffer.Invalidate(0, staging.poolSize);
     std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), static_cast<usize>(size));
     staging.Release();
 }
@@ -187,7 +176,7 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
     staging.Make(static_cast<u64>(size), "terrain_write_texels");
     const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
     std::memcpy(nn::gfx::Buffer::Map(&staging.buffer), pTexels, static_cast<usize>(size));
-    nn::gfx::Buffer::FlushMappedRange(&staging.buffer, 0, staging.poolSize);
+    staging.buffer.Flush(0, staging.poolSize);
     {
         NvnTextureView view;
         SetUpView(view, region);

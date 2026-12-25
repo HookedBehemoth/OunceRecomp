@@ -163,7 +163,7 @@
 84c36cd0 vt_delegate_b           # a member function delegate (+0 f_80eba8a0 its call, +0x10 f_836d3130 true): engine::FunctionObject
 84c36d20 vt_delegate_c           # a member function delegate (+0 f_836d3190 its call, +0x10 f_836d3110 true): engine::FunctionObject
 84c780a0 vt_delegate_d           # a member function delegate of the effects (+0 f_83ac9690 its call, +0x10 f_82c01780 true): engine::FunctionObject
-84c78010 vt_tera_move_comparator  # the tera manager's compaction movers' comparator (agl_memory_pool_create_b sets it at a mover's +0x68; +0 f_83ac8f70 compares the u32 at +0x10 of two jobs' work): agl::HeapMoveComparator
+84c78010 vt_tera_move_comparator  # the tera manager's compaction movers' comparator (stream_manager_init sets it at a mover's +0x68; +0 f_83ac8f70 compares the u32 at +0x10 of two jobs' work): agl::HeapMoveComparator
 84baa028 vt_gpu_mem_block       # agl's GPU memory block as the engine makes it in place (+0 f_8093f380 its destructor, +8 f_8093f430 the deleting one): agl::GameGPUMemBlock
 84c85aa0 vt_movie_renderer      # the movie player's plain renderer (+0 movie_renderer_destruct, +0x10 movie_renderer_finalize, +0x18 movie_renderer_draw_plain): game::MovieRenderer
 84c30448 vt_model_event_handler  # the model unit's own event handler at its +0x90 (model_unit_construct; +0 f_8366cb20 drops the event, +0x10 cull_cube_query_gate_off: none listens): gsys::ModelEventHandler

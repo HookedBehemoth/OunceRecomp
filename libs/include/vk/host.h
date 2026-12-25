@@ -1,6 +1,6 @@
 /* What the renderer calls in the game executable besides os.h's functions: the host's functions, declared here and
-   defined in runtime/ and libs/, and rx_nvn.h's services of the API layer (nvn_gpu_read, nvn_gpu_write,
-   nvn_gpu_address_limit, nvn_fmt_bpb, nvn_depth_minus_w) and settings.h's setting_*. The renderer is linked statically
+   defined in runtime/ and libs/, and rx_nvn.h's services of the API layer (nvn_fmt_bpb,
+   nvn_depth_minus_w) and settings.h's setting_*. The renderer is linked statically
    into the executable, so these are plain calls. */
 #ifndef OUNCE_RENDERER_HOST_H
 #define OUNCE_RENDERER_HOST_H
@@ -14,15 +14,15 @@ extern "C" {
    the process itself (replay_fatal), so a device lost's report is not lost with it */
 void hos_log_line(const char *line);
 void hos_log_flush(void);
-/* the run ends with the message and a crash report (runtime/hos_process.c); c the guest's registers, or NULL */
+/* the run ends with the message and a crash report (libs/src/ounce/ounce_Log.cpp); c the guest's registers, or NULL */
 struct GuestContext;
 void hos_fatal(struct GuestContext *c, const char *fmt, ...);
-/* clocks (runtime/hos_thread.c): the guest tick (31.25 MHz from the start), host ns */
+/* clocks (libs/src/guest/guest_Clock.cpp): the guest tick (31.25 MHz from the start), host ns */
 uint64_t hos_ticks(void);
 int64_t hos_now_ns(void);
-/* [p, p + n) is mapped host memory (runtime/hos_mem.c) */
+/* [p, p + n) is mapped host memory (libs/src/guest/guest_Memory.cpp) */
 int hos_mapped_range(const void *p, size_t n);
-/* (runtime/hos_mem.c) the host ranges the guest's memory is mapped at, as base and size pairs: the static image, the
+/* (libs/src/guest/guest_Memory.cpp) the host ranges the guest's memory is mapped at, as base and size pairs: the static image, the
    heap, the address space regions, the system region (debug.dlist's frame header: an address in a uniform block is
    compared by its offset there, which does not change from run to run) */
 void hos_memory_regions(uint64_t out[8]);
@@ -32,7 +32,7 @@ void nvn_texture_site(uint64_t out[2]);
 /* (runtime/nvn_native.c, debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up
    the x29 chain, at most n; the count written (0: no guest context) */
 int nvn_guest_frames(uint64_t *out, int n);
-/* debug.dlist's issuers (runtime/hos_hostcall.c): nonzero while the capture wants them (the generated patch entries
+/* debug.dlist's issuers (libs/src/guest/guest_Call.cpp): nonzero while the capture wants them (the generated patch entries
    then push their labels); this thread's: the labels innermost first
    (at most cap), the guest's frames (at most *nframes, set to the count); the count of labels */
 extern volatile int32_t hos_issuer_armed;
@@ -45,7 +45,7 @@ long long hos_first_in_play(void);
 int hos_window_vulkan_surface(void *instance, void *surface_out);
 void hos_window_pixel_size(int *width, int *height);
 
-/* The guest's memory and the host's ledger (runtime/hos_mem.c hos_mem_ledger): resident bytes by mincore, so the main memory
+/* The guest's memory and the host's ledger (libs/src/ounce/ounce_MemoryReport.cpp): resident bytes by mincore, so the main memory
    line can split the process's anonymous pages into the guest's and the host's */
 typedef struct hos_mem_figures {
     uint64_t ours;          /* the host ledger's sum (hos_ledger.h) */
