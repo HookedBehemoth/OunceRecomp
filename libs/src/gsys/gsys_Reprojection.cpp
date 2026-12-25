@@ -110,7 +110,7 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
     draw.pSampler = pSource;
     draw.pViewport = &buffer.viewport;
     draw.pScale = scale;
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     agl::record::DrawPlainTexture(holder, draw);
     agl::record::PopTarget(holder);
     WaitForTargets(holder);

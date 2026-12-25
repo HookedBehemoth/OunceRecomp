@@ -113,7 +113,7 @@ void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport&
     draw.pSampler = &sampler;
     draw.pViewport = &area;
     draw.pScale = scale;
-    draw.pPosition = engine::pBlitUnkB;
+    draw.pPosition = engine::pZeroPosition;
     record::CopyTexture(holder, draw);
 }
 

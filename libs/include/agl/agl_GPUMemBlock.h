@@ -480,7 +480,7 @@ struct GPUMemBlockDesc {
     u32 kind = 0;                // +0x14: the block's kind, and the attributes its pool's flags come from
     u64 minPoolSize = 0;         // +0x18: a new heap pool's least size (0: the heap manager's)
     const char* pName = nullptr; // +0x20
-    u64 unk28 = 0;               // +0x28: its bit 0 the pool flags' bit 0 (the low word read)
+    u64 poolFlags = 0;           // +0x28: a detail::MemoryPoolCreateFlag in its low word; only Private counts
 };
 static_assert(NN_OFFSETOF(GPUMemBlockDesc, pName) == 0x20);
 

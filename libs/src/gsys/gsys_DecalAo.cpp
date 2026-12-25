@@ -71,8 +71,8 @@ public:
         agl::record::TextureDraw draw;
         draw.pSampler = &m_Sampler.Get();
         draw.pViewport = &m_Buffer.viewport;
-        draw.pScale = engine::pBlitUnkA;      // 1, 1
-        draw.pPosition = engine::pBlitUnkB;   // 0, 0
+        draw.pScale = engine::pUnitScale;      // 1, 1
+        draw.pPosition = engine::pZeroPosition;   // 0, 0
         agl::record::DrawBlur(m_Holder, draw, width, isFirst);
         End();
     }

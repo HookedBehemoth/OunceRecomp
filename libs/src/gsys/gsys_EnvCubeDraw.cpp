@@ -102,9 +102,9 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
         const f32* pPosition = light.pLight->pPosition;
         const f32 center[4] = {-(pPosition[0] * light.radius), -(pPosition[1] * light.radius), -(pPosition[2] * light.radius), 1.0f};
         set(agl::CubemapDrawIlluminantConstant::CenterPos, center);
-        set(agl::CubemapDrawIlluminantConstant::Scale, light.unk2c);
-        set(agl::CubemapDrawIlluminantConstant::Color, light.unk30);
-        set(agl::CubemapDrawIlluminantConstant::Intensity, light.unk28);
+        set(agl::CubemapDrawIlluminantConstant::Scale, light.scale);
+        set(agl::CubemapDrawIlluminantConstant::Color, light.color);
+        set(agl::CubemapDrawIlluminantConstant::Intensity, light.intensity);
 
         agl::TextureSamplerData* pTexture = agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::White2D);
         if (light.pTexture != nullptr) {
@@ -125,10 +125,10 @@ void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
     const CubeUnit& unit = *entry.pUnit;
     const agl::env::CubeUnitPool& pool = *entry.pPool;
     const agl::TextureData* pTexture = reinterpret_cast<const agl::TextureData*>(unit.pTexture);
-    if (IsBlockCompressed(*unit.pTexture) || (pool.mode & agl::env::CubeMode::kRenderToCube) == 0 || unit.unk2998 != 0) {
+    if (IsBlockCompressed(*unit.pTexture) || (pool.mode & agl::env::CubeMode::kRenderToCube) == 0 || unit.gaussianRepetitions != 0) {
         const u32 kind = entry.depthKind;
         agl::DynamicTextureDesc desc;
-        desc.format = static_cast<agl::TextureFormat>(pool.unk2dc);
+        desc.format = static_cast<agl::TextureFormat>(pool.faceFormat);
         desc.type = kCube;
         desc.width = desc.height = nn::util::Max<u32>(unit.pTexture->width, 1);
         desc.unk28 = (kind & ~2u) != 0 ? 1u : 0u;
@@ -191,7 +191,7 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
     if (entry.face == 0) {
         SetFaceTexture(entry, holder);
         const CubeUnit& unit = *entry.pUnit;
-        if (unit.unk29c0 == unit.unk29c8 && (unit.flags & agl::env::CubeUnitFlag::kClearOnCapture) != 0) ClearCube(entry, holder);
+        if (unit.renderingRepetitions == unit.repetitionsLeft && (unit.flags & agl::env::CubeUnitFlag::kClearOnCapture) != 0) ClearCube(entry, holder);
     }
     if (entry.cameraFace != entry.face) SetFaceCamera(entry);
 
@@ -255,7 +255,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
     }
     entry.pTarget2->SetTexture(needsOwn ? static_cast<const agl::DynamicTexture*>(pOwn) : reinterpret_cast<const agl::TextureData*>(unit.pTexture));
     CubeTarget& target = *entry.pTarget2->pTarget;
-    if (needsOwn || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.unk2998);
+    if (needsOwn || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.gaussianRepetitions);
     MakeLevels(entry, holder, entry.pDepthTexture == nullptr && isArray ? unit.arrayIndex : 0u);
 
     if (!isInPlace) {
@@ -275,7 +275,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
 
 /// pass_cubemap_filter_caller
 void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
-    if ((entry.pUnit->unk180 | entry.pUnit->unk188) == 0) return;
+    if ((entry.pUnit->unitLinkPrev | entry.pUnit->unitLinkNext) == 0) return;
     if (!IsFilterTranslated(entry)) {
         FilterCubeMap(&entry, holder);
         return;
@@ -291,7 +291,7 @@ void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
     }
     if (event.isFiltered == 1) FilterCube(entry, holder);
     agl::record::FreeTexture(reinterpret_cast<void*&>(entry.pDepthTexture));
-    entry.pUnit->unk29c8--;
+    entry.pUnit->repetitionsLeft--;
     entry.cancelled = 1;
 }
 
@@ -304,7 +304,7 @@ void EndFace(CubeEntry& entry, agl::DrawHolder& holder) {
     if (entry.pPool->pFaceEndListener != nullptr) entry.pPool->pFaceEndListener->OnFaceEnd(holder, event);
     target.EndFace(holder);
     target.EndDrawing(holder);
-    if ((entry.pUnit->unk180 | entry.pUnit->unk188) == 0) {
+    if ((entry.pUnit->unitLinkPrev | entry.pUnit->unitLinkNext) == 0) {
         entry.cancelled = 1;
         return;
     }

@@ -264,11 +264,11 @@ nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape) {
         desc.stride = static_cast<s64>(stride);
         flags = flags | TextureFlags::LinearRenderTarget;
     }
-    if ((shape.flags & DynamicTextureShape::Flag_Unk2) != 0) flags = flags | TextureFlags::MinimalLayout;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk3) != 0) flags = flags | TextureFlags::VideoDecode;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk4) != 0) flags = flags | TextureFlags::Sparse;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk5) != 0) flags = flags | TextureFlags::Image;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk7) != 0) flags = flags | TextureFlags::ZcullSupportStencil;
+    if ((shape.flags & DynamicTextureShape::Flag_MinimalLayout) != 0) flags = flags | TextureFlags::MinimalLayout;
+    if ((shape.flags & DynamicTextureShape::Flag_VideoDecode) != 0) flags = flags | TextureFlags::VideoDecode;
+    if ((shape.flags & DynamicTextureShape::Flag_Sparse) != 0) flags = flags | TextureFlags::Sparse;
+    if ((shape.flags & DynamicTextureShape::Flag_Image) != 0) flags = flags | TextureFlags::Image;
+    if ((shape.flags & DynamicTextureShape::Flag_ZcullSupportStencil) != 0) flags = flags | TextureFlags::ZcullSupportStencil;
     const bool isDepth = shape.nvnFormat - nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth16) < kDepthFormatCount;
     if (isDepth || (shape.flags & DynamicTextureShape::Flag_Compressible) != 0) flags = flags | TextureFlags::Compressible;
     if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_DepthUnk10) != 0) flags = flags | TextureFlags::AdaptiveZcull;

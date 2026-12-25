@@ -449,7 +449,7 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     if (sumsKind == kTurnedOn) variation += variations.GetOptionStride(Option_Kind);
     const ShaderProgram& program = *variations.GetVariation(variation);
 
-    const auto* pDegrees = engine::pBlitUnkA;   // 1, 1
+    const auto* pDegrees = engine::pUnitScale;   // 1, 1
     SumsBlock block = MakeSumsBlock(sumsKind, GetSizeAt(source.shape, sourceLevel), pDegrees);
     block.level = static_cast<f32>(sourceLevel);
 
@@ -594,14 +594,14 @@ void SetFaceConstants(DrawHolder& holder, const ShaderProgram& program, u32 face
 void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerData& source, TextureSamplerData& reduced, u32 face, u32 level,
                      f32 size) {
     const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::CubemapHdrEncode);
-    const s32 kind = static_cast<s32>(unit.unk29d0);
+    const s32 kind = static_cast<s32>(unit.hdrEncodeKind);
     const ShaderProgram& program = kind <= 1 ? *variations.pDefault : *variations.GetVariation(static_cast<u32>(kind - 2));
     record::BindProgram(program, holder);
     record::BindTexture(program, holder, 0, source);
     record::BindTexture(program, holder, 1, reduced);
     SetFaceConstants(holder, program, face, static_cast<f32>(level), size);
-    record::SetConstant(holder, program, CubemapHdrEncodeConstant::DynamicRange, unit.unk29d4);
-    record::SetConstant(holder, program, CubemapHdrEncodeConstant::HDRDecodePower, unit.unk29d8);
+    record::SetConstant(holder, program, CubemapHdrEncodeConstant::DynamicRange, unit.hdrDynamicRange);
+    record::SetConstant(holder, program, CubemapHdrEncodeConstant::HDRDecodePower, unit.hdrDecodePower);
     DrawRectangle(holder);
 }
 
@@ -669,7 +669,7 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const TextureData& to) {
 
 void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUnit& unit) {
     TextureSamplerData& source = pTarget->sampler;
-    if (unit.unk29d0 != 0) {
+    if (unit.hdrEncodeKind != 0) {
         DynamicTextureDesc desc;
         desc.format = TextureFormat::R16_Float;
         desc.type = DynamicTextureShape::Type_2dArray;
@@ -699,7 +699,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
         for (u32 face = 0; face < kFaceCount; face++) {
             BeginWhole(holder, buffer, target.Get());
             ApplyBlurState(holder);
-            if (unit.unk29d0 == 0) {
+            if (unit.hdrEncodeKind == 0) {
                 DrawWholeCubeFace(holder, source, face, level);
             } else {
                 DrawChangedFace(holder, unit, source, reduced, face, level, static_cast<f32>(size));

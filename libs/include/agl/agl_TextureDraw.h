@@ -18,8 +18,8 @@ struct TextureDraw {
     const f32* pScale = nullptr;           // +0x10: x, y, of the texture's size
     const f32* pPosition = nullptr;        // +0x18: x, y
     s32 isOtherVariation = 0;              // +0x20: 1: CopyTexture's program in its other variation
-    s32 unk24 = 0;
-    s32 unk28 = 0;
+    s32 unk24 = 0;                         // +0x24: the window blit's x1 (DrawTexture and CopyTexture do not read it)
+    s32 unk28 = 0;                         // +0x28: its y1
     s32 level = Level_First;               // +0x2c: whose size it is
 };
 static_assert(NN_OFFSETOF(TextureDraw, level) == 0x2c);

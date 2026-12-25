@@ -66,8 +66,8 @@ void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
     constexpr s32 Member_Detect = 0;
     if (isOn != 1) return;
     SsaoDetectUniform uniform;
-    uniform.view.unk03c = 1.0f;
-    uniform.view.unk1f0 = 0.5625f;
+    uniform.view.defaultFovy = 1.0f;
+    uniform.view.invAspect = 0.5625f;
     uniform.view.Set(frustum);
     const f32 tangent = frustum.tanHalfFovy;
     uniform.screenToViewScale = {-(tangent * frustum.aspect), -tangent};

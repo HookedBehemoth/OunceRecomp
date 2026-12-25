@@ -13,13 +13,13 @@ namespace agl {
 namespace {
 
 struct TableBlock {
-    f32 unk00 = 0.0f;
-    f32 unk04 = 0.0f;
+    f32 coordScale = 0.0f;
+    f32 coordOffset = 0.0f;
     f32 layer = 0.0f;
-    f32 unk0c = 0.0f;
+    f32 reserved0c = 0.0f;
     f32 size = 0.0f;
     f32 step = 0.0f;
-    f32 unk18[2] = {};
+    f32 reserved18[2] = {};
 };
 static_assert(sizeof(TableBlock) == 0x20);
 
@@ -168,8 +168,8 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
 
     const u32 size = nn::util::Max<u32>(table.shape.width, 1);
     TableBlock block;
-    block.unk00 = unk1c0c;
-    block.unk04 = unk1c10;
+    block.coordScale = tableCoordScale;
+    block.coordOffset = tableCoordOffset;
     block.size = static_cast<f32>(size);
     block.step = 1.0f / static_cast<f32>(size - 1);
     const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ColorCorrection);

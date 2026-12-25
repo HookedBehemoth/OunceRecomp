@@ -152,13 +152,13 @@ struct FilterAA {
     u8 reserved78c[0x1c] = {};
     s32 quality = 0;                   // +0x7a8
     u8 reserved7ac[0x1c] = {};
-    f32 subpixel = 0.0f;               // +0x7c8 (the names of these four are guesses)
+    f32 subpixel = 0.0f;               // +0x7c8: subpix_param
     u8 reserved7cc[0x1c] = {};
-    u32 value7e8 = 0;                  // +0x7e8: passed on as its bits
+    u32 maxSpan = 0;                   // +0x7e8: max_span, the blur's largest radius (its bits: 3.0)
     u8 reserved7ec[0x1c] = {};
-    f32 edgeSpan = 0.0f;               // +0x808: the constant is 1 / (8 x it)
+    f32 spanMultiply = 0.0f;           // +0x808: span_multiply; the constant is 1 / (8 x it)
     u8 reserved80c[0x1c] = {};
-    f32 edgeScale = 0.0f;              // +0x828: the constant is 0.1 x it
+    f32 spanMinimum = 0.0f;            // +0x828: span_minimum, the blur's least radius; the constant is 0.1 x it
     u8 reserved82c[0x1c] = {};
     u8 reprojects = 0;                 // +0x848: with both of the reprojection's textures
     u8 reserved849[0x1f] = {};
@@ -176,14 +176,14 @@ struct FilterAA {
     u8 reserved90c[0x1c] = {};
     s32 lineWeightPreset = 0;          // +0x928: above 3 means 0
     u8 reserved92c[0x1c] = {};
-    u32 lineValue948 = 0;              // +0x948: the constant 5's third (its bits)
+    u32 lineVelocityPenaltyScale = 0;   // +0x948: smaa_velocity_penalty_scale, the constant 5's third (its bits)
     u8 reserved94c[0x1c] = {};
     u32 depthMode = DepthMode_None;    // +0x968: below 7, the depth test's function - 1
     u8 reserved96c[0x1c] = {};
     f32 depthValue = 0.0f;             // +0x988: the constant 11's with a depth test
     u8 reserved98c[4] = {};
-    f32 values990[2] = {};             // +0x990: the constant 3's
-    u32 value998 = 0;                  // +0x998
+    f32 lumaCoeffs[2] = {};            // +0x990: red's and green's part of the luma
+    u32 lumaCoeffBlue = 0;             // +0x998: blue's (its bits)
     u8 reserved99c[4] = {};
     f32 amount = 0.0f;                 // +0x9a0: 0 or less: the picture is copied
     u8 reserved9a4[0xa28 - 0x9a4] = {};
@@ -240,7 +240,7 @@ static_assert(NN_OFFSETOF(FilterAA, quality) == 0x7a8);
 static_assert(NN_OFFSETOF(FilterAA, reprojects) == 0x848);
 static_assert(NN_OFFSETOF(FilterAA, reprojectScale) == 0x868);
 static_assert(NN_OFFSETOF(FilterAA, depthMode) == 0x968);
-static_assert(NN_OFFSETOF(FilterAA, values990) == 0x990);
+static_assert(NN_OFFSETOF(FilterAA, lumaCoeffs) == 0x990);
 static_assert(NN_OFFSETOF(FilterAA, amount) == 0x9a0);
 static_assert(NN_OFFSETOF(FilterAA, pCustom) == 0xa28);
 static_assert(NN_OFFSETOF(FilterAA, hasLuma) == 0xa3b);
@@ -249,7 +249,7 @@ static_assert(NN_OFFSETOF(FilterAA, pLineWeightPrograms) == 0x5e0);
 static_assert(NN_OFFSETOF(FilterAA, pLineResolveProgram) == 0x620);
 static_assert(NN_OFFSETOF(FilterAA, pLineArgumentsProgram) == 0x6d0);
 static_assert(NN_OFFSETOF(FilterAA, lineHistory) == 0x888);
-static_assert(NN_OFFSETOF(FilterAA, lineValue948) == 0x948);
+static_assert(NN_OFFSETOF(FilterAA, lineVelocityPenaltyScale) == 0x948);
 static_assert(NN_OFFSETOF(FilterAA, lineStencilFromDepth) == 0xa41);
 static_assert(NN_OFFSETOF(FilterAA, areaSampler) == 0xbd8);
 static_assert(NN_OFFSETOF(FilterAA, searchSampler) == 0xcd0);

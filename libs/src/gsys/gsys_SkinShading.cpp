@@ -66,8 +66,8 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
     agl::record::TextureDraw draw;
     draw.pSampler = &GetData(sampler);
     draw.pViewport = &viewport;
-    draw.pScale = engine::pBlitUnkA;      // 1, 1
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pUnitScale;      // 1, 1
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     draw.level = static_cast<s32>(level);
     return draw;
 }

@@ -357,21 +357,21 @@ void MakeDescriptionOfInfo(TextureDataUnit& data, const TextureInfoArg& info) {
     WriteAt<u32>(description, 0x1c, format);
     WriteAt<u32>(description, 0x24, info.width);
     WriteAt<u32>(description, 0x28, info.height);
-    WriteAt<u32>(description, 0x2c, info.unk10);
+    WriteAt<u32>(description, 0x2c, info.volumeDepth);
     WriteAt<u32>(description, 0x30, info.depth);
     description.mipCount = static_cast<u16>(info.mipCount);
-    WriteAt<u16>(description, 0x18, static_cast<u16>(info.unkC0));
+    WriteAt<u16>(description, 0x18, static_cast<u16>(info.sampleCount));
     WriteAt<u8>(description, 0x11, info.dimension < 10 ? InfoStorageDimensions[info.dimension] : 0);
-    WriteAt<u16>(description, 0x12, info.unkD4);
+    WriteAt<u16>(description, 0x12, info.isLinear);
     WriteAt<u32>(description, 0x20, 0x21);
     WriteAt<u8>(description, 0x10, pInfo[0xd5]);
-    u64 unkD6;
-    std::memcpy(&unkD6, pInfo + 0xd6, sizeof(unkD6));
-    WriteAt<u64>(description, 0x34, unkD6);
+    u64 textureLayout;
+    std::memcpy(&textureLayout, pInfo + 0xd6, sizeof(textureLayout));
+    WriteAt<u64>(description, 0x34, textureLayout);
     description.imageSize = static_cast<u32>(info.imageSize);
     description.alignment = info.alignment;
     WriteAt<u8>(description, 0x5c, info.dimension < 10 ? InfoViewDimensions[info.dimension] : 1);
-    for (u64 i = 0; i < 4; ++i) WriteAt<u8>(description, 0x58 + i, static_cast<u8>(info.unk38[i] > 5 ? 0 : info.unk38[i]));
+    for (u64 i = 0; i < 4; ++i) WriteAt<u8>(description, 0x58 + i, static_cast<u8>(info.channelMapping[i] > 5 ? 0 : info.channelMapping[i]));
     reinterpret_cast<u8*>(&description)[0x10] |= 8;
     SetDescription(data, description);
 }

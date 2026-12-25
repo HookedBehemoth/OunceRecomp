@@ -62,8 +62,8 @@ struct OutputObject {
     Value values[ValueCount];              // +0xb58
     CurveSet curveSets[CurveSetCount];     // +0x1198
     u8 unk1b98[0x1c0c - 0x1b98] = {};
-    f32 unk1c0c = 0.0f;
-    f32 unk1c10 = 0.0f;
+    f32 tableCoordScale = 0.0f;            // +0x1c0c: 1 - 1 / the table's size
+    f32 tableCoordOffset = 0.0f;           // +0x1c10: 0.5 / the size: a colour of 0..1 to its texels' centers
     u32 unk1c14 = 0;
     RenderBuffer buffer;                   // +0x1c18: the table's
     TargetData targets[TargetCount];       // +0x1c80: eight slices of the table
@@ -100,7 +100,7 @@ static_assert(NN_OFFSETOF(OutputObject, buffer) == 0x1c18);
 static_assert(NN_OFFSETOF(OutputObject, targets) == 0x1c80);
 static_assert(NN_OFFSETOF(OutputObject, tableTexture) == 0x24c0);
 static_assert(NN_OFFSETOF(OutputObject, flags) == 0x26b0);
-static_assert(NN_OFFSETOF(OutputObject, unk1c0c) == 0x1c0c);
+static_assert(NN_OFFSETOF(OutputObject, tableCoordScale) == 0x1c0c);
 static_assert(NN_OFFSETOF(OutputObject, table) == 0x2580);
 static_assert(NN_OFFSETOF(OutputObject, inputCount) == 0x2698);
 static_assert(NN_OFFSETOF(OutputObject, pInputs) == 0x26a0);

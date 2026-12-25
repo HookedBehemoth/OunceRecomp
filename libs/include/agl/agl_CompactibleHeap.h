@@ -18,8 +18,8 @@ enum class HeapBlockFlag : u8 {
     None = 0,
     Locked = 1 << 0,      // its texture is being written: it may not move
     Evictable = 1 << 1,   // its texture is in the cache
-    Unk2 = 1 << 2,        // (the same bit as a texture memory's Unk2 and a move job's Unk3, carried along)
-    Unk3 = 1 << 3,        // (carried into its move job's Freed and back)
+    Unk2 = 1 << 2,        // a texture memory's Unk2, carried along (nothing in the port sets it first)
+    Freed = 1 << 3,       // freed while a job moves it (the job's Freed)
 };
 NN_UTIL_ENUM_FLAGS(HeapBlockFlag)
 
@@ -122,7 +122,7 @@ enum class HeapMoveJobFlag : u8 {
     Active = 1 << 0,
     Locked = 1 << 1,
     Evictable = 1 << 2,
-    Unk3 = 1 << 3,
+    Unk3 = 1 << 3,    // its block's Unk2
     Freed = 1 << 4,   // its block was freed while it moved
 };
 NN_UTIL_ENUM_FLAGS(HeapMoveJobFlag)
@@ -199,7 +199,7 @@ struct HeapMover {
                                         //  movers' constructor leaves it), so the movers copy themselves
     u64 workAddress;                    // +0x98
     u32 workSize;                       // +0xa0
-    u8 unkA4;                           // +0xa4: bit 0: a started compaction's records ready at once
+    u8 readyAtStart;                    // +0xa4: bit 0: a started compaction's records ready at once
     u8 minFrames;                       // +0xa5
     u8 movesReady;                      // +0xa6: the frame update has moves to apply
     u8 unkA7;

@@ -17,8 +17,8 @@ bool GreaterThanZero(f32 v) {
 }
 
 bool IsLinkable(const CubeUnit& unit) {
-    if ((unit.unk188 | unit.unk180) == 0) return false;
-    if ((unit.unk198 | unit.unk190) != 0) return false;
+    if ((unit.unitLinkNext | unit.unitLinkPrev) == 0) return false;
+    if ((unit.requestLinkNext | unit.requestLinkPrev) != 0) return false;
     return true;
 }
 
@@ -66,21 +66,21 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
     CubeUnit* const pUnit = requests.popFront();
 
     if (pUnit) {
-        const u32 c8 = pUnit->unk29c8;
-        const u32 c0 = pUnit->unk29c0;
+        const u32 left = pUnit->repetitionsLeft;
+        const u32 repetitions = pUnit->renderingRepetitions;
         bool same = false;
-        if (c8 == 0) {
-            pUnit->unk29c8 = c0;
+        if (left == 0) {
+            pUnit->repetitionsLeft = repetitions;
             same = true;
         } else {
-            same = (c0 == c8);
+            same = (repetitions == left);
         }
         if (same && (pUnit->flags & CubeUnitFlag::kPoolEye) != 0) {
             nn::util::CopyMemory(pUnit->eye, defaultEye, sizeof(pUnit->eye));
         }
-        pUnit->unk29d0 = unk444;
-        pUnit->unk29d4 = unk448;
-        pUnit->unk29d8 = unk44c;
+        pUnit->hdrEncodeKind = hdrEncodeKind;
+        pUnit->hdrDynamicRange = hdrDynamicRange;
+        pUnit->hdrDecodePower = hdrDecodePower;
 
         u8* const pT1 = pTargets + static_cast<s64>(static_cast<s32>(index)) * 0x420;
         u8* const pT2 = pTargets2 + static_cast<s64>(static_cast<s32>(index)) * 0x420;
@@ -107,7 +107,7 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
         pUnit->entry = reinterpret_cast<u64>(&entry);
 
         CubeUnit* const pUnit2 = entry.pUnit;
-        if (pUnit2->unk29c0 == pUnit2->unk29c8) {
+        if (pUnit2->renderingRepetitions == pUnit2->repetitionsLeft) {
             nn::util::CopyMemory(entry.eye, pUnit->eye, sizeof(entry.eye));
             entry.nearZ = pUnit->nearZ;
             entry.farZ = pUnit->farZ;
@@ -136,7 +136,7 @@ bool CubeProbeCopy::UpdateUnitPosition() {
     CubeUnit* const pUnit = &pPool->GetUnit(sourceIndex);
     const u32 uFlags = pUnit->flags;
     if ((uFlags & CubeUnitFlag::kEnabled) == 0) return false;
-    if ((pUnit->unk198 | pUnit->unk190) != 0) return false;
+    if ((pUnit->requestLinkNext | pUnit->requestLinkPrev) != 0) return false;
 
     const s32 nextDelay = static_cast<s32>(delay) - 1;
     if (nextDelay >= 0) {
@@ -326,16 +326,16 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
         }
     }
 
-    unk018 = 0;
+    recordCount = 0;
     cameraCount = faceCount;
     for (s32 i = 0; i < cameraCount; ++i) {
         cameraFrustums[i] = &views.pViews[i].frustum;
     }
     cameraLod = lod;
-    pUnk018 = &unk018;
+    pRecordCount = &recordCount;
     pQueue = &queues[0];
     pQueue2 = &queues[1];
-    pUnk030 = unk030;
+    pRecordBuffer = recordBuffer;
 }
 
 }  // namespace agl::env

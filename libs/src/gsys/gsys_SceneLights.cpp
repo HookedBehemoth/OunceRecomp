@@ -414,7 +414,7 @@ void ColorCopyPass::DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolde
         input.pDepth = AsSampler(const_cast<void*>(static_cast<const void*>(cube.pTexture)));
     } else if (const agl::env::CubeManager* pManager = event.pPipeline->pProbes) {
         const agl::PrimitiveTextures& textures = *agl::s_pPrimitiveTextures;
-        const bool isSecond = (pManager->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0;
+        const bool isSecond = (pManager->pool.mode & agl::env::CubeUnitPool::Mode_Array) != 0;
         input.pDepth = isSecond ? textures.Get(agl::PrimitiveTexture::BlackCubeArray) : textures.Get(agl::PrimitiveTexture::BlackCube);
     }
     input.pViewBlock = &GetViewBlock(*event.pView);

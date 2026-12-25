@@ -19,9 +19,9 @@ struct DynamicTextureDesc {
     u32 depth = 1;                  // +0x18
     u32 mipLevels = 1;              // +0x1c
     GPUMemAddress* pExtra = nullptr;   // +0x20: gets the memory of the texture's extra part
-    u32 unk28 = 0;                  // +0x28
+    u32 unk28 = 0;                  // +0x28 (1, or a luma's format, from the callers; the allocator does not read it)
     u32 samples = 0;                // +0x2c
-    u32 unk30 = 0;                  // +0x30
+    u32 unk30 = 0;                  // +0x30: flags (MakeKey's kDesc_ bits; bit 2, which most callers set, is not read)
     u32 unk34 = 0;                  // +0x34
 };
 static_assert(sizeof(DynamicTextureDesc) == 0x38);
@@ -66,7 +66,7 @@ __attribute__((weak)) extern const FormatSwizzle s_FormatSwizzles[];
 
 /// What a texture needs of memory
 struct TextureStorage {
-    u32 unk00 = 0;
+    u32 format = 0;          // +0x00: the key's TextureFormat
     s16 storageClass = 0;    // +0x04: which virtual pool
     u16 kind = 0;            // +0x06
     s32 alignment = 0;       // +0x08
@@ -90,7 +90,7 @@ struct DynamicTextureBlock {
     GPUMemAddress ownMemory{};      // +0x78: not the arena's; released with the block
     s16 storageClass = 0;           // +0x98
     u16 kind = 0;                   // +0x9a
-    u32 unk9c = 0;
+    u32 format = 0;                 // +0x9c
     u8 isReusedOtherwise = 0;       // +0xa0: the memory was a texture of another class
     u8 isReusedAsOtherKind = 0;     // +0xa1
     const char* pName = nullptr;    // +0xa8
@@ -107,7 +107,7 @@ struct DynamicTextureUse {
     u64 end = 0;             // +0x18
     s16 storageClass = 0;    // +0x20
     u16 kind = 0;            // +0x22
-    u32 unk24 = 0;
+    u32 format = 0;          // +0x24
 };
 static_assert(sizeof(DynamicTextureUse) == 0x28);
 
@@ -208,11 +208,11 @@ struct DynamicTextureShape {
 
     static constexpr u8 Flag_Linear = 1u << 0;
     static constexpr u8 Flag_Compressible = 1u << 1;
-    static constexpr u8 Flag_Unk2 = 1u << 2;
-    static constexpr u8 Flag_Unk3 = 1u << 3;
-    static constexpr u8 Flag_Unk4 = 1u << 4;
-    static constexpr u8 Flag_Unk5 = 1u << 5;
-    static constexpr u8 Flag_Unk7 = 1u << 7;
+    static constexpr u8 Flag_MinimalLayout = 1u << 2;
+    static constexpr u8 Flag_VideoDecode = 1u << 3;
+    static constexpr u8 Flag_Sparse = 1u << 4;
+    static constexpr u8 Flag_Image = 1u << 5;
+    static constexpr u8 Flag_ZcullSupportStencil = 1u << 7;
 
     static constexpr u16 Type_1d = 0;
     static constexpr u16 Type_2d = 1;
@@ -268,9 +268,9 @@ struct DynamicTextureKey {
     static constexpr u32 Flag_Linear = 1u << 0;
     static constexpr u32 Flag_Extra = 1u << 1;
     static constexpr u32 Flag_Virtual = 1u << 2;
-    static constexpr u32 Flag_Unk3 = 1u << 3;
-    static constexpr u32 Flag_Unk4 = 1u << 4;
-    static constexpr u32 Flag_Unk5 = 1u << 5;
+    static constexpr u32 Flag_MinimalLayout = 1u << 3;
+    static constexpr u32 Flag_Image = 1u << 4;
+    static constexpr u32 Flag_ZcullSupportStencil = 1u << 5;
 
     bool IsSame(const DynamicTextureKey& other) const;
 };
@@ -346,10 +346,10 @@ struct DynamicTexture : TextureData {
     u8 unk100[8] = {};
     DynamicTextureLane* pLane = nullptr; // +0x108
     u8 unk110[0x139 - 0x110] = {};
-    u8 unk139 = 0;
+    u8 unk139 = 0;                       // +0x139 (cleared when it is given out; no reader known)
     u8 recordIndex = 0;                  // +0x13a
     u8 unk13b = 0;
-    u8 unk13c = 0;
+    u8 unk13c = 0;                       // +0x13c (bit 0 set by Initialize; no reader known)
     u8 unk13d = 0;
     u8 references = 0;                   // +0x13e
     u8 unk13f = 0;
@@ -382,7 +382,7 @@ struct DynamicTextureAllocator {
     static constexpr u32 Flag_Linear = 1u << 4;
     static constexpr u32 Flag_KeepFreed = 1u << 6;
     static constexpr u32 Flag_VirtualPools = 1u << 7;
-    static constexpr u32 Flag_Key3 = 1u << 8;
+    static constexpr u32 Flag_MinimalLayout = 1u << 8;
     static constexpr u32 Flag_BarrierOnReuse = 1u << 9;
     static constexpr u32 Flag_RegisterOnReuse = 1u << 10;
     static constexpr u32 Flag_ReuseAlways = 1u << 13;

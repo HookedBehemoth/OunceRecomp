@@ -63,8 +63,8 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
     agl::record::TextureDraw draw;
     draw.pSampler = &GetData(sampler);
     draw.pViewport = &viewport;
-    draw.pScale = engine::pBlitUnkA;      // 1, 1
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pUnitScale;      // 1, 1
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     return draw;
 }
 
@@ -112,9 +112,9 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     // the picture itself over it: its color, the alpha stays
     constexpr u8 kZero = 1;
     constexpr u8 kOne = 2;
-    state.unk02 = 1;
-    state.unk66 = 3;
-    reinterpret_cast<f32&>(state.unk18) = 1.0f;
+    state.alphaTest = 1;
+    state.alphaFunc = 3;
+    reinterpret_cast<f32&>(state.alphaRef) = 1.0f;
     state.blend[0].srcColor = kOne;
     state.blend[0].srcAlpha = kZero;
     state.blend[0].dstColor = kZero;

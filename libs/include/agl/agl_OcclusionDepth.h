@@ -104,23 +104,24 @@ inline sead::DepthMode GetGraphicsDepthMode() {
 struct OcclusionDepthView;
 struct OcclusionQueryContext;
 
-// The camera a depth grid was made with (the first 0x240 bytes of the AglDepthBufferExView block)
+// The camera a depth grid was made with (the first 0x240 bytes of the AglDepthBufferExView block, whose
+// shader names its members: mOneMinusNearDivFar, mRangeDivFar, mInvOneMinusNearDivFar, ...)
 struct DepthGridView {
     f32 nearZ = 0.0f;                                   // +0x000
     f32 farZ = 0.0f;                                    // +0x004
     f32 aspect = 0.0f;                                  // +0x008
-    f32 unk00c = 0.0f;                                  // +0x00c: 1 - near / far
+    f32 oneMinusNearDivFar = 0.0f;                      // +0x00c: 1 - near / far
     nn::util::Float2 offset = {};                       // +0x010: the projection's
     f32 range = 0.0f;                                   // +0x018: far - near
     f32 nearDivRange = 0.0f;                            // +0x01c: near / range (mNearDivRange)
-    f32 unk020 = 0.0f;                                  // +0x020: 1 - near / far
-    f32 unk024 = 0.0f;                                  // +0x024: far / near - 1
+    f32 rangeDivFar = 0.0f;                             // +0x020: 1 - near / far
+    f32 rangeDivNear = 0.0f;                            // +0x024: far / near - 1
     f32 invRange = 0.0f;                                // +0x028
-    f32 unk02c = 0.0f;                                  // +0x02c: 1 / (1 - near / far)
+    f32 invOneMinusNearDivFar = 0.0f;                   // +0x02c: 1 / (1 - near / far)
     f32 tanHalfFovx = 0.0f;                             // +0x030
     f32 tanHalfFovy = 0.0f;                             // +0x034
     f32 fovy = 0.0f;                                    // +0x038
-    f32 unk03c = 0.0f;                                  // +0x03c
+    f32 defaultFovy = 0.0f;                             // +0x03c: 1 (Set leaves it)
     nn::util::MatrixRowMajor4x3f view = {};             // +0x040
     nn::util::MatrixRowMajor4x3f inverseView = {};      // +0x070
     nn::util::MatrixRowMajor4x4f projection = {};       // +0x0a0
@@ -130,21 +131,21 @@ struct DepthGridView {
     nn::util::Float4 sidePlanes[4] = {};                // +0x1a0
     nn::util::Float2 screenToViewScale = {};            // +0x1e0: from a screen position (0..1) to the view's at depth 1
     nn::util::Float2 screenToViewOffset = {};           // +0x1e8
-    f32 unk1f0 = 0.0f;                                  // +0x1f0
+    f32 invAspect = 0.0f;                               // +0x1f0: 9 / 16 (Set leaves it)
     f32 invTanHalfFovx = 0.0f;                          // +0x1f4
     f32 invTanHalfFovy = 0.0f;                          // +0x1f8
     f32 depthSign = 0.0f;                               // +0x1fc: 1, or -1 when the near plane has the larger depth
-    f32 unk200 = 0.0f;                                  // +0x200: the far distance (the near one when depthSign is -1)
-    f32 unk204 = 0.0f;                                  // +0x204: -range (range)
+    f32 viewZCoeffX = 0.0f;                             // +0x200: the far distance (the near one when depthSign is -1)
+    f32 viewZCoeffY = 0.0f;                             // +0x204: -range (range)
     f32 depthNearDistance = 0.0f;                       // +0x208: the near distance (the far one); a distance's depth is
     f32 depthScale = 0.0f;                              // +0x20c: far / range (-near / range) * (1 - this near / distance)
-    f32 unk210 = 0.0f;                                  // +0x210: the near plane's depth, and the far one's
-    f32 unk214 = 0.0f;                                  // +0x214
-    f32 unk218[2] = {};                                 // +0x218
+    f32 ndcNearValue = 0.0f;                            // +0x210: the near plane's depth
+    f32 ndcFarValue = 0.0f;                             // +0x214: the far plane's
+    f32 reserved218[2] = {};                            // +0x218 (the shaders' mVfdReserved1, 2)
     f32 nearTimesFar = 0.0f;                            // +0x220
-    f32 unk224[7] = {};                                 // +0x224
+    f32 reserved224[7] = {};                            // +0x224 (their mVfdReserved4 to 10)
 
-    /// All of it from a frustum, but unk03c, unk1f0 and the two unknown spans
+    /// All of it from a frustum, but defaultFovy, invAspect and the two reserved spans
     void Set(const sead::Frustum& frustum);
 };
 static_assert(NN_OFFSETOF(DepthGridView, nearCorners) == 0x120);
@@ -225,10 +226,10 @@ struct GUEST_CLASS(vt_depth_work_listener_none) DepthWorkListener {
 };
 static_assert(sizeof(DepthWorkListener) == 0xb0);
 
-/// What the grid's block is told of a range (meaning U)
+/// A place whose depth the analysis reads (mAnalyzeFetchDepthNum of them)
 struct DepthGridRange {
-    f32 unk00[2] = {};
-    u8 unk08 = 0;
+    f32 position[2] = {};   // +0x00: a place in the picture (0..1): the shader's mAnalyzeDepthFetchCoord
+    u8 unk08 = 0;           // +0x08: given to the shader as the coordinate's third (meaning unknown)
     u8 unk09[3] = {};
 };
 static_assert(sizeof(DepthGridRange) == 0xc);

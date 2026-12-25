@@ -92,7 +92,7 @@ bool DynamicTextureArena::Take(DynamicTextureBlock& block, const TextureStorage&
     block.ownMemory.pBlock = nullptr;
     block.pName = pName;
     PlaceTexture(block, storage, pExtra, isFromEnd);
-    block.unk9c = storage.unk00;
+    block.format = storage.format;
 
     free.erase(&block);
     used.pushBack(&block);
@@ -155,7 +155,7 @@ void DynamicTextureArena::FindReuse(DynamicTextureBlock& block) const {
         const bool isOverlap = (pUse->begin <= begin && begin < pUse->end) || (pUse->begin < end && end <= pUse->end) ||
                                (begin <= pUse->begin && pUse->end <= end);
         if (!isOverlap) continue;
-        if (pUse->storageClass != block.storageClass || pUse->unk24 != block.unk9c) block.isReusedOtherwise = 1;
+        if (pUse->storageClass != block.storageClass || pUse->format != block.format) block.isReusedOtherwise = 1;
         if (pUse->kind != block.kind) block.isReusedAsOtherKind = 1;
     }
 }
@@ -172,7 +172,7 @@ void DynamicTextureArena::RecordUse(const DynamicTextureBlock& block) {
     pUse->end = block.address.offset + block.size;
     pUse->storageClass = block.storageClass;
     pUse->kind = block.kind;
-    pUse->unk24 = block.unk9c;
+    pUse->format = block.format;
 
     DynamicTextureUse* pNext = uses.first();
     while (pNext != nullptr && pNext->begin < pUse->begin) pNext = uses.next(pNext);
@@ -305,7 +305,7 @@ void DynamicTexture::SetUpStorage() {
     const u32 classIndex = static_cast<u32>(static_cast<u8>(format) + sampleOffset - 1);
     const TextureStorageClasses& classes = manager.pStorageClasses[classIndex < manager.storageClassCount ? classIndex : 0u];
 
-    storage.unk00 = static_cast<u32>(key.format);
+    storage.format = static_cast<u32>(key.format);
     storage.kind = 0;
     storage.storageClass = (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 ? classes.compressible
                            : (shape.flags & DynamicTextureShape::Flag_Linear) != 0     ? classes.linear
@@ -337,9 +337,9 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
     u8 shapeFlags = 0;
     if ((key.flags & DynamicTextureKey::Flag_Linear) != 0) shapeFlags |= Shape::Flag_Linear;
     if (isVirtual || pInfos[keyFormat].isBlockCompressed == 1) shapeFlags |= Shape::Flag_Compressible;
-    if ((key.flags & DynamicTextureKey::Flag_Unk3) != 0) shapeFlags |= Shape::Flag_Unk2;
-    if ((key.flags & DynamicTextureKey::Flag_Unk4) != 0) shapeFlags |= Shape::Flag_Unk5;
-    if ((key.flags & DynamicTextureKey::Flag_Unk5) != 0) shapeFlags |= Shape::Flag_Unk7;
+    if ((key.flags & DynamicTextureKey::Flag_MinimalLayout) != 0) shapeFlags |= Shape::Flag_MinimalLayout;
+    if ((key.flags & DynamicTextureKey::Flag_Image) != 0) shapeFlags |= Shape::Flag_Image;
+    if ((key.flags & DynamicTextureKey::Flag_ZcullSupportStencil) != 0) shapeFlags |= Shape::Flag_ZcullSupportStencil;
 
     const auto setUp = [&](u16 type, u32 height, u32 depth, u32 mipLevels, u8 samples) {
         format = key.format;
@@ -382,8 +382,8 @@ void TextureData::SetMemory(const GPUMemAddress& newMemory, bool isForced) {
 
 DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& desc) const {
     constexpr u32 kDesc_Linear = 1u << 0;
-    constexpr u32 kDesc_Unk4 = 1u << 1;
-    constexpr u32 kDesc_Unk5 = 1u << 3;
+    constexpr u32 kDesc_Image = 1u << 1;
+    constexpr u32 kDesc_ZcullSupportStencil = 1u << 3;
     constexpr u32 kDesc_NotVirtual = 1u << 4;
 
     DynamicTextureKey key;
@@ -397,9 +397,9 @@ DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& des
     if ((desc.unk30 & kDesc_Linear) != 0 || (flags & Flag_Linear) != 0) key.flags |= DynamicTextureKey::Flag_Linear;
     if (desc.pExtra != nullptr) key.flags |= DynamicTextureKey::Flag_Extra;
     if ((flags & Flag_VirtualPools) != 0 && (desc.unk30 & kDesc_NotVirtual) == 0) key.flags |= DynamicTextureKey::Flag_Virtual;
-    if ((flags & Flag_Key3) != 0) key.flags |= DynamicTextureKey::Flag_Unk3;
-    if ((desc.unk30 & kDesc_Unk4) != 0) key.flags |= DynamicTextureKey::Flag_Unk4;
-    if ((desc.unk30 & kDesc_Unk5) != 0) key.flags |= DynamicTextureKey::Flag_Unk5;
+    if ((flags & Flag_MinimalLayout) != 0) key.flags |= DynamicTextureKey::Flag_MinimalLayout;
+    if ((desc.unk30 & kDesc_Image) != 0) key.flags |= DynamicTextureKey::Flag_Image;
+    if ((desc.unk30 & kDesc_ZcullSupportStencil) != 0) key.flags |= DynamicTextureKey::Flag_ZcullSupportStencil;
 
     const auto hashWords = [](u32 crc, u32 low, u32 high) { return nn::util::UpdateCrc32c(crc, static_cast<u64>(high) << 32 | low); };
     u32 crc = hashWords(nn::util::Crc32InitialValue, static_cast<u32>(key.format), key.type);

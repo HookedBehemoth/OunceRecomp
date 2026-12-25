@@ -170,7 +170,7 @@ const agl::TextureSamplerData* GetSlot22Texture(const RmScene& scene, const agl:
     if ((scene.pCubeProbe->flags & agl::env::CubeCopyFlag::kEnabled) != 0) return scene.pCubeProbe->pTexture;
     if (pProbes == nullptr) return nullptr;
     // (BlackCubeArray follows BlackCube)
-    const s32 second = (pProbes->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0 ? 1 : 0;
+    const s32 second = (pProbes->pool.mode & agl::env::CubeUnitPool::Mode_Array) != 0 ? 1 : 0;
     return systemTextures.pTextures[static_cast<s32>(agl::PrimitiveTexture::BlackCube) + second];
 }
 

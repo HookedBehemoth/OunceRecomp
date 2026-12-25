@@ -29,8 +29,8 @@ static_assert(sizeof(OcclusionQueryView) == 0xa0);
 
 // A query's shape in the objects block
 struct OcclusionQueryUniform {
-    nn::util::Float4 unk00{};     // +0x00: the place (and a sphere's diameter)
-    nn::util::Float4 unk10{};     // +0x10: the size (a sphere has none)
+    nn::util::Float4 place{};     // +0x00: the center; w a sphere's diameter, a cylinder's height
+    nn::util::Float4 size{};      // +0x10: a box's size; x a cylinder's diameter
 };
 
 // A query object (0x80 bytes, and then its shape's data). The game makes three kinds and the draw asks for the kind
@@ -71,8 +71,8 @@ static_assert(sizeof(OcclusionQuery) == 0x80);
 class CylinderQuery : public OcclusionQuery {
 public:
     nn::util::Float3 position;    // +0x80
-    f32 unk8c;                    // +0x8c: half of the first size
-    f32 unk90;                    // +0x90
+    f32 radius;                   // +0x8c
+    f32 height;                   // +0x90
 
     GUEST_REPLACE(occl_query_cylinder_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
     GUEST_REPLACE(occl_query_cylinder_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;

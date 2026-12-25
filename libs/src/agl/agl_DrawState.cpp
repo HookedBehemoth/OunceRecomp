@@ -9,11 +9,11 @@ DrawState::DrawState() { record::Initialize(*this); }
 void record::Initialize(DrawState& state) {
     state.depthTest = 1;
     state.depthWrite = 1;
-    state.unk02 = 0;
+    state.alphaTest = 0;
     state.stencilTest = 0;
     state.flags = nn::util::ToUnderlying(DrawState::BlendTarget::All);
     for (f32& channel : state.blendColor) channel = 1.0f;
-    state.unk18 = 0;
+    state.alphaRef = 0;
     state.colorMask = 0xffffffffu;
     state.stencilRef = 0;
     state.stencilValueMask = 0xffffffffu;
@@ -27,7 +27,7 @@ void record::Initialize(DrawState& state) {
     state.polygonOffsetClamp = 0.0f;
     state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Lequal);
     state.cullMode = static_cast<u8>(nn::gfx::Face::Back);
-    state.unk66 = 5;
+    state.alphaFunc = 5;
     state.stencilFail = 1;
     state.stencilDepthFail = 1;
     state.stencilDepthPass = 1;

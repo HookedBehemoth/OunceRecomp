@@ -274,7 +274,7 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
         blend.colorEquation = blend.alphaEquation = static_cast<u8>(nn::gfx::BlendEquation::Add);
         blend.srcColor = blend.srcAlpha = blend.dstColor = blend.dstAlpha = static_cast<u8>(nn::gfx::BlendFunc::One);
     }
-    state.unk02 = 0;
+    state.alphaTest = 0;
     state.depthTest = 0;
     state.depthWrite = 0;
 

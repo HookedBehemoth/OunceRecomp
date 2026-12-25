@@ -797,7 +797,7 @@ void CompactibleHeap::Free(u64 address) {
         return;
     }
     HeapBlock* pBlock = FindBlock(address);
-    if (!NN_UTIL_HAS_ANY(pBlock->flags, HeapBlockFlag::Unk3) && pBlock->job != 0) {
+    if (!NN_UTIL_HAS_ANY(pBlock->flags, HeapBlockFlag::Freed) && pBlock->job != 0) {
         const u8 index = pBlock->job;
         HeapMoveJob* pJob = GetMover().GetJob(index - 1u);
         nn::os::LockMutex(&pJob->mutex);

@@ -97,7 +97,7 @@ void DepthBufferDraw::WriteConstants() {
     }
 
     const f32 invTan = 1.0f / camera.tanHalfFovy;
-    const f32 depthScale = (flags & nn::util::ToUnderlying(DepthBufferExFlag::FarOverNear)) != 0 ? camera.unk024 : 1.0f;
+    const f32 depthScale = (flags & nn::util::ToUnderlying(DepthBufferExFlag::FarOverNear)) != 0 ? camera.rangeDivNear : 1.0f;
     constants.scaleHalf = levels[1].scale * invTan * depthScale;
     constants.scaleQuarter = invTan * levels[2].scale * depthScale;
     constants.frame = buffer.frame;
@@ -106,7 +106,7 @@ void DepthBufferDraw::WriteConstants() {
     constants.rangeCount = buffer.rangeCount;
     for (u32 i = 0; i < buffer.rangeCount; ++i) {
         const DepthGridRange& range = buffer.ranges[i];
-        constants.ranges[i] = nn::util::Float4{range.unk00[0], range.unk00[1], static_cast<f32>(range.unk08), 0.0f};
+        constants.ranges[i] = nn::util::Float4{range.position[0], range.position[1], static_cast<f32>(range.unk08), 0.0f};
     }
 
     nn::util::CopyMemory(buffer.viewBlock.GetMemberData(0), &constants, sizeof(constants));

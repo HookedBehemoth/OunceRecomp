@@ -45,7 +45,7 @@ void WriteMember(const UniformBlock& block, u32 element, s32 member, const nn::u
 
 OcclusionQueryUniform GetUniform(const CylinderQuery& query) {
     const nn::util::Float3& p = query.position;
-    return {{p.x, p.y, p.z, query.unk90}, {query.unk8c + query.unk8c, 0.0f, 0.0f, 0.0f}};
+    return {{p.x, p.y, p.z, query.height}, {query.radius + query.radius, 0.0f, 0.0f, 0.0f}};
 }
 
 OcclusionQueryUniform GetUniform(const BoxQuery& query) {
@@ -106,8 +106,8 @@ void OcclusionQuery::WriteElement(const UniformBlock& block, u32 element) const 
         return;
     }
     }
-    WriteMember(block, element, kMember_Place, uniform.unk00);
-    WriteMember(block, element, kMember_Size, uniform.unk10);
+    WriteMember(block, element, kMember_Place, uniform.place);
+    WriteMember(block, element, kMember_Size, uniform.size);
 }
 
 const ShaderProgram* OcclusionQuery::GetProgram() const {

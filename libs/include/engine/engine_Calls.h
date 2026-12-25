@@ -75,8 +75,8 @@ __attribute__((weak)) extern const void* pVfxLightVolumeType;   // LightType 7
 __attribute__((weak)) extern const void* const pVfxLightTypeVtable[];
 __attribute__((weak)) extern const void* pWindowOwnerType;
 __attribute__((weak)) extern const void* const pWindowOwnerTypeVtable[];
-__attribute__((weak)) extern const f32 pBlitUnkA[];
-__attribute__((weak)) extern const f32 pBlitUnkB[];
+__attribute__((weak)) extern const f32 pUnitScale[];      // 1, 1
+__attribute__((weak)) extern const f32 pZeroPosition[];   // 0, 0
 __attribute__((weak)) extern const f32 pSkyTableFill[];
 __attribute__((weak)) extern const s8 pCurlNoiseTable[];   // 32 x 32 x 32 cells of 3 (CurlNoise)
 __attribute__((weak)) extern const f32 pDivide32Vertices[];   // the tables of 2, 3, 4, 6, 8, 12, 20, 32 xyz (EmitterDivide32)

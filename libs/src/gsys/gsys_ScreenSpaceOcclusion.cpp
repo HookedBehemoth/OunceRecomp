@@ -605,8 +605,8 @@ void ScreenSpaceOcclusion::Recorder::CopySearched() {
     agl::record::TextureDraw draw;
     draw.pSampler = &view.sampler;
     draw.pViewport = &viewport;
-    draw.pScale = engine::pBlitUnkA;      // 1, 1
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pUnitScale;      // 1, 1
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     agl::record::CopyTexture(holder, draw);
     EndAndWait();
     view.sampler.Show(GetTexture(view.pTexture));

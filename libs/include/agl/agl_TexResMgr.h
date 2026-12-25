@@ -324,23 +324,23 @@ struct SystemTextureSource {
     u16 height = 0;                  // +0x42
     u16 depth = 0;                   // +0x44
     u8 unk46[2] = {};
-    u8 unk48 = 0;
+    u8 sampleCount = 0;              // +0x48
     u8 mipCount = 0;                 // +0x49
     u16 dimension = 0;               // +0x4a
     u8 unk4c[4] = {};
     u64 imageSize = 0;               // +0x50
     u32 alignment = 0;               // +0x58
     u8 unk5c[4] = {};
-    u8 unk60[4] = {};
-    u8 flags64 = 0;                  // +0x64: bit 0
+    u8 swizzle[4] = {};              // +0x60
+    u8 flags64 = 0;                  // +0x64: bit 0: linear
     u8 unk65[0x53] = {};
-    u8 unkB8 = 0;
+    u8 format = 0;                   // +0xb8: an agl TextureFormat
 };
 static_assert(NN_OFFSETOF(SystemTextureSource, width) == 0x40);
 static_assert(NN_OFFSETOF(SystemTextureSource, dimension) == 0x4a);
 static_assert(NN_OFFSETOF(SystemTextureSource, alignment) == 0x58);
 static_assert(NN_OFFSETOF(SystemTextureSource, flags64) == 0x64);
-static_assert(NN_OFFSETOF(SystemTextureSource, unkB8) == 0xb8);
+static_assert(NN_OFFSETOF(SystemTextureSource, format) == 0xb8);
 
 /// What texres_init makes a system texture of (texres_make_system_texture's argument)
 struct SystemTextureArg {

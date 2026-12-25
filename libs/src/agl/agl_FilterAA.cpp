@@ -51,8 +51,8 @@ void CopyPicture(DrawHolder& holder, const FilterAADrawArg& arg) {
     record::TextureDraw draw;
     draw.pSampler = arg.pColor;
     draw.pViewport = arg.pViewport;
-    draw.pScale = engine::pBlitUnkA;      // 1, 1
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pUnitScale;      // 1, 1
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     record::CopyTexture(holder, draw);
 }
 
@@ -149,8 +149,8 @@ void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawAr
     record::TextureDraw draw;
     draw.pSampler = &color;
     draw.pViewport = &viewport;
-    draw.pScale = engine::pBlitUnkA;      // 1, 1
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pUnitScale;      // 1, 1
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     record::CopyTexture(holder, draw);
     record::PopTarget(view.buffer, holder);
     record::BarrierStages stages;
@@ -240,7 +240,7 @@ void FilterAA::DrawLumaOfPreset(DrawHolder& holder, TextureSamplerData& color, c
         u32 value7e8;
         f32 rcpSpan;
         f32 scale;
-    } settings = {subpixel, value7e8, 1.0f / (edgeSpan * 8.0f), edgeScale * kEdgeScaleFactor};
+    } settings = {subpixel, maxSpan, 1.0f / (spanMultiply * 8.0f), spanMinimum * kEdgeScaleFactor};
     DrawLuma(holder, color, pSize, kLumaQuality, 1, edge, reinterpret_cast<const nn::util::Float4&>(settings));
 }
 
@@ -295,7 +295,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         constants[3] = {scale, scale, scale, 0.0f};
     }
     constants[4] = {arg.historyScale, 1.0f / arg.historyScale, 0.0f, 0.0f};
-    constants[5] = {0.001f, 0.0f, std::bit_cast<f32>(lineValue948), 0.0f};
+    constants[5] = {0.001f, 0.0f, std::bit_cast<f32>(lineVelocityPenaltyScale), 0.0f};
     // the edge storage's rows: the pixels in 1024s, the rows rounded up to 64
     const u32 pixelCount = colorHeight * colorWidth;
     u32 storageRows = (pixelCount >> 10) + ((pixelCount & 0x3ff) != 0 ? 1 : 0);
@@ -628,7 +628,7 @@ void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32
         f32 values[2];
         u32 value998;
         u32 zero;
-    } values = {{values990[0], values990[1]}, value998, 0};
+    } values = {{lumaCoeffs[0], lumaCoeffs[1]}, lumaCoeffBlue, 0};
     const ShaderProgram& program = *pLumaPrograms[((quality > 4 ? 1u : 0u) | isAsked) & 1];
     record::BindProgram(program, holder);
     record::SetConstantVec4(program, holder, FxaaConstant::FrameRCP1H, rcpFrameFull);
@@ -755,13 +755,13 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
         f32 values[2];
         u32 value998;
         u32 zero;
-    } values = {{values990[0], values990[1]}, value998, 0};
+    } values = {{lumaCoeffs[0], lumaCoeffs[1]}, lumaCoeffBlue, 0};
     struct {
         f32 subpixel;
         u32 value7e8;
         f32 rcpSpan;
         f32 scale;
-    } settings = {subpixel, value7e8, 1.0f / (edgeSpan * 8.0f), edgeScale * kEdgeScaleFactor};
+    } settings = {subpixel, maxSpan, 1.0f / (spanMultiply * 8.0f), spanMinimum * kEdgeScaleFactor};
 
     view.colorSampler.Show(color);
     DynamicTexture* pOwnLuma = nullptr;

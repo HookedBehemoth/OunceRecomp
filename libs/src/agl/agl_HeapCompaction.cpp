@@ -146,7 +146,7 @@ HeapMoveJobFlag JobFlagsOf(HeapMoveJobFlag jobFlags, HeapBlockFlag blockFlags) {
     JobFlag flags = (jobFlags & ~(JobFlag::Active | JobFlag::Locked)) | JobFlag::Active;
     flags = WithFlags(flags, JobFlag::Evictable, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Evictable));
     flags = WithFlags(flags, JobFlag::Unk3, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Unk2));
-    flags = WithFlags(flags, JobFlag::Freed, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Unk3));
+    flags = WithFlags(flags, JobFlag::Freed, NN_UTIL_HAS_ANY(blockFlags, HeapBlockFlag::Freed));
     return flags;
 }
 
@@ -154,7 +154,7 @@ HeapMoveJobFlag JobFlagsOf(HeapMoveJobFlag jobFlags, HeapBlockFlag blockFlags) {
 void GiveTarget(HeapBlock& target, const HeapMoveJob& job) {
     target.info.use.owner = job.owner;
     using nn::util::WithFlags;
-    target.flags = WithFlags(target.flags, HeapBlockFlag::Unk3, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Freed));
+    target.flags = WithFlags(target.flags, HeapBlockFlag::Freed, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Freed));
     target.flags = WithFlags(target.flags, HeapBlockFlag::Evictable, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Evictable));
     target.flags = WithFlags(target.flags, HeapBlockFlag::Unk2, NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Unk3));
     target.job = job.index;
@@ -456,7 +456,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
         }
         nn::os::UnlockMutex(&job.mutex);
     }
-    if ((mover.unkA4 & 1) != 0) {
+    if ((mover.readyAtStart & 1) != 0) {
         for (u32 i = 0; i < static_cast<u32>(mover.jobCount); ++i) {
             HeapMoveJob& job = *mover.GetJob(i);
             if (!NN_UTIL_HAS_ANY(job.flags, HeapMoveJobFlag::Active)) continue;

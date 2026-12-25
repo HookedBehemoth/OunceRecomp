@@ -164,7 +164,7 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
         agl::record::Initialize(state);
         state.depthTest = 0;
         state.depthWrite = 0;
-        state.unk02 = 0;
+        state.alphaTest = 0;
         state.flags &= ~1u;
         agl::record::Apply(state, holder);
         agl::record::BindProgram(*pProgram, holder);

@@ -394,7 +394,7 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     if (desc.size == 0) return true;
     auto* pHeap = desc.pHeap != nullptr ? static_cast<sead::Heap*>(desc.pHeap) : sead::GetCurrentHeap();
     const detail::MemoryPoolCreateFlag poolFlags =
-        static_cast<detail::MemoryPoolCreateFlag>(static_cast<u32>(desc.unk28) & nn::util::ToUnderlying(detail::MemoryPoolCreateFlag::Private));
+        static_cast<detail::MemoryPoolCreateFlag>(static_cast<u32>(desc.poolFlags) & nn::util::ToUnderlying(detail::MemoryPoolCreateFlag::Private));
     if (!detail::s_pMemoryPoolHeapMgr->AllocBlock(*this, pHeap, desc.size * static_cast<u64>(copies),
                                                   static_cast<s32>(desc.alignment), desc.kind,
                                                   desc.minPoolSize, desc.pName, poolFlags)) {

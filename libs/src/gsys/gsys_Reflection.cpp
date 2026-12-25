@@ -78,8 +78,8 @@ private:
 
     void MakeValues() {
         agl::DepthGridView& view = m_Values.view;
-        view.unk03c = 1.0f;
-        view.unk1f0 = 0.5625f;
+        view.defaultFovy = 1.0f;
+        view.invAspect = 0.5625f;
         view.Set(m_Record.frustum);
     }
 
@@ -205,7 +205,7 @@ private:
         draw.pSampler = &m_Sampler;
         draw.pViewport = &m_Buffer.viewport;
         draw.pScale = m_Target.reduction;
-        draw.pPosition = engine::pBlitUnkB;   // 0, 0
+        draw.pPosition = engine::pZeroPosition;   // 0, 0
         agl::record::CopyTexture(m_Holder, draw);
         End();
         SetResult(pReduced);

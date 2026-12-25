@@ -45,11 +45,11 @@ struct DrawState {
 
     u8 depthTest = 0;                     // +0x00
     u8 depthWrite = 0;                    // +0x01
-    u8 unk02 = 0;
+    u8 alphaTest = 0;                     // +0x02 (NVN has no such state: Apply reads none of the three alpha test members)
     u8 stencilTest = 0;                   // +0x03
     u32 flags = 0;                        // +0x04 (bit t: target t blends, as blend[t] says)
     f32 blendColor[4] = {};               // +0x08
-    u32 unk18 = 0;
+    u32 alphaRef = 0;                     // +0x18: an f32
     u32 colorMask = 0;                    // +0x1c (four bits for each target)
     s32 stencilRef = 0;                   // +0x20
     u32 stencilValueMask = 0;             // +0x24
@@ -59,7 +59,7 @@ struct DrawState {
     f32 polygonOffsetClamp = 0.0f;        // +0x60
     u8 depthFunc = 0;                     // +0x64
     u8 cullMode = 0;                      // +0x65
-    u8 unk66 = 0;
+    u8 alphaFunc = 0;                     // +0x66 (5: greater)
     u8 stencilFail = 0;                   // +0x67
     u8 stencilDepthFail = 0;              // +0x68
     u8 stencilDepthPass = 0;              // +0x69
@@ -69,7 +69,7 @@ struct DrawState {
     u8 polygonOffset = 0;                 // +0x6d
     u8 depthClamp = 0;                    // +0x6e
     u8 unk6f = 0;
-    u32 unk70 = 0;
+    u32 unk70 = 0;                        // +0x70 (all ones from the constructor; no reader known)
 
     // The engine's (f_802a2bf0)
     DrawState();

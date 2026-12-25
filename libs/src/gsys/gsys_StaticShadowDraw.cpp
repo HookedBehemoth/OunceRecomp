@@ -120,7 +120,7 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format,
 void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex) {
     const u32 mipLevels = modeIndex == Mode::Exponential ? module.staticShadowMipCount : 1u;
     SetUpTexture(module.staticShadowBlurFormat, module.staticShadowBlurSize, mipLevels,
-                 agl::DynamicTextureShape::Flag_Unk5);
+                 agl::DynamicTextureShape::Flag_Image);
     blurTargetB.Show(texture, blurTargetB.level, blurTargetB.layer);
 
     const f32 side = static_cast<f32>(texture.GetWidth());

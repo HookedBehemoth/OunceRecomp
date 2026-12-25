@@ -85,13 +85,13 @@ SystemTexture MakeSystemTexture(const SystemTextureArg& arg) {
         info.mipCount = pSource->mipCount;
         info.alignment = static_cast<u32>(pSource->alignment);
         info.imageSize = pSource->imageSize;
-        info.unk30 = pSource->unkB8;
+        info.unk30 = pSource->format;
         info.dimension = pSource->dimension;
-        for (s32 i = 0; i < 4; ++i) info.unk38[i] = pSource->unk60[i];
+        for (s32 i = 0; i < 4; ++i) info.channelMapping[i] = pSource->swizzle[i];
         info.pTexels = reinterpret_cast<const void*>(PoolAddress(pSource->texelsBase, pSource->pPool));
         info.pTexels2 = reinterpret_cast<const void*>(PoolAddress(pSource->texelsBase2, pSource->pPool2));
-        info.unkC0 = pSource->unk48;
-        info.unkD4 = pSource->flags64 & 1;
+        info.sampleCount = pSource->sampleCount;
+        info.isLinear = pSource->flags64 & 1;
         TexNameKey key;
         key.hash = CalcHash(arg.pName);
         key.pName = arg.pName;

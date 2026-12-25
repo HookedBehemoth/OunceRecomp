@@ -161,8 +161,8 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     record::TextureDraw draw;
     draw.pSampler = reinterpret_cast<TextureSamplerData*>(&sampler.Get());
     draw.pViewport = &viewport;
-    draw.pScale = engine::pBlitUnkA;      // 1, 1
-    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pUnitScale;      // 1, 1
+    draw.pPosition = engine::pZeroPosition;   // 0, 0
     draw.isOtherVariation = isFlipped == 1 ? 1 : 0;
     draw.unk24 = window.x1;
     draw.unk28 = window.y1;

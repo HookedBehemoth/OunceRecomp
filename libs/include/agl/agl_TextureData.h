@@ -236,24 +236,24 @@ struct TextureInfoArg {
     const char* pName = nullptr;   // +0x00
     u32 width = 0;                 // +0x08
     u32 height = 0;                // +0x0c
-    u32 unk10 = 1;
-    u32 depth = 0;                 // +0x14
+    u32 volumeDepth = 1;           // +0x10: to the file's depth
+    u32 depth = 0;                 // +0x14: to the file's array length
     u32 mipCount = 0;              // +0x18
     u8 unk1c[4] = {};
     u32 alignment = 0;             // +0x20
     u8 unk24[4] = {};
     u64 imageSize = 0;             // +0x28
-    u32 unk30 = 0;
+    u32 unk30 = 0;                 // +0x30: the format, an agl TextureFormat
     u32 dimension = 0;             // +0x34
-    u32 unk38[4] = {};
+    u32 channelMapping[4] = {};    // +0x38: what each channel reads (above 5: 0)
     const void* pTexels = nullptr; // +0x48: mip 0, then the others' (+0x48 + 8 i)
     const void* pTexels2 = nullptr;   // +0x50
     u8 unk58[0x68] = {};
-    u32 unkC0 = 1;
+    u32 sampleCount = 1;              // +0xc0
     u8 unkC4[4] = {};
     const void* pUserData = nullptr;  // +0xc8
     s32 userDataCount = 0;         // +0xd0
-    u8 unkD4 = 0;
+    u8 isLinear = 0;               // +0xd4: the file's tile mode
     u8 unkD5[0xb] = {};
 };
 static_assert(NN_OFFSETOF(TextureInfoArg, depth) == 0x14);
@@ -262,9 +262,9 @@ static_assert(NN_OFFSETOF(TextureInfoArg, alignment) == 0x20);
 static_assert(NN_OFFSETOF(TextureInfoArg, imageSize) == 0x28);
 static_assert(NN_OFFSETOF(TextureInfoArg, dimension) == 0x34);
 static_assert(NN_OFFSETOF(TextureInfoArg, pTexels) == 0x48);
-static_assert(NN_OFFSETOF(TextureInfoArg, unkC0) == 0xc0);
+static_assert(NN_OFFSETOF(TextureInfoArg, sampleCount) == 0xc0);
 static_assert(NN_OFFSETOF(TextureInfoArg, pUserData) == 0xc8);
-static_assert(NN_OFFSETOF(TextureInfoArg, unkD4) == 0xd4);
+static_assert(NN_OFFSETOF(TextureInfoArg, isLinear) == 0xd4);
 static_assert(sizeof(TextureInfoArg) == 0xe0);
 
 /// agl_texture_heap_create's argument

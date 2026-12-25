@@ -87,16 +87,16 @@ struct CubeBakeLight {
     const CubeBakeLightSource* pLight = nullptr; // +0x10
     u8 unk18[8] = {};
     const CubeBakeTextureRef* pTexture = nullptr; // +0x20 (null: the default texture and program)
-    f32 unk28 = 0.0f;                            // +0x28 (uniform 6)
-    f32 unk2c = 0.0f;                            // +0x2c (uniform 4)
-    f32 unk30[4] = {};                           // +0x30 (uniform 5)
+    f32 intensity = 0.0f;                        // +0x28
+    f32 scale = 0.0f;                            // +0x2c
+    f32 color[4] = {};                           // +0x30
     f32 radius = 0.0f;                           // +0x40
     u32 unk44 = 0;
     u64 blendMode = 0;                           // +0x48 (0: blend 2, 1: blend 6, else the state's)
 };
 static_assert(NN_OFFSETOF(CubeBakeLight, pLight) == 0x10);
 static_assert(NN_OFFSETOF(CubeBakeLight, pTexture) == 0x20);
-static_assert(NN_OFFSETOF(CubeBakeLight, unk30) == 0x30);
+static_assert(NN_OFFSETOF(CubeBakeLight, color) == 0x30);
 static_assert(NN_OFFSETOF(CubeBakeLight, radius) == 0x40);
 static_assert(NN_OFFSETOF(CubeBakeLight, blendMode) == 0x48);
 static_assert(sizeof(CubeBakeLight) == 0x50);
@@ -104,15 +104,15 @@ static_assert(sizeof(CubeBakeLight) == 0x50);
 struct CubeUnit {
     u8 unk000[0x10] = {};
     const CubeTextureHeader* pTexture = nullptr;   // +0x10 (the raw cube)
-    TextureData reduced;                 // +0x18 (one pixel, made of the captured cube when unk29d0 is set)
+    TextureData reduced;                 // +0x18 (one pixel, made of the captured cube when hdrEncodeKind is set)
     u8 unk0d8[0x12c - 0xd8] = {};
-    u32 unk12c = 0;                                // +0x12c (2: the scene adds one model only)
+    u32 unk12c = 0;                                // +0x12c (made -1; 2: the scene draws one sky model only into its faces; writer not known)
     u32 arrayIndex = 0;                            // +0x130 (the unit's layer in an array cube)
     u8 unk134[0x180 - 0x134] = {};
-    u64 unk180 = 0;
-    u64 unk188 = 0;
-    u64 unk190 = 0;
-    u64 unk198 = 0;
+    u64 unitLinkPrev = 0;                          // +0x180: its node in the pool's units (both 0: in no pool)
+    u64 unitLinkNext = 0;                          // +0x188
+    u64 requestLinkPrev = 0;                       // +0x190: its node in the pool's requests (both 0: not asked for)
+    u64 requestLinkNext = 0;                       // +0x198
     u8 unk1a0[0x278 - 0x1a0] = {};
     f32 eye[3] = {};
     u8 unk284[0x2a0 - 0x284] = {};
@@ -121,15 +121,15 @@ struct CubeUnit {
     f32 farZ = 0.0f;
     u8 unk2c4[4] = {};
     OutputObject output;                           // +0x2c8
-    u32 unk2998 = 0;
+    u32 gaussianRepetitions = 0;                   // +0x2998 (the parameter gaussian_repetition_num): how often the captured cube is blurred first
     u8 unk299c[0x29c0 - 0x299c] = {};
-    u32 unk29c0 = 0;
+    u32 renderingRepetitions = 0;                  // +0x29c0 (the parameter rendering_repetition_num): how often a request captures the cube
     u32 unk29c4 = 0;
-    u32 unk29c8 = 0;
+    u32 repetitionsLeft = 0;                       // +0x29c8: the captures left of the request (0: none runs)
     u32 unk29cc = 0;
-    u32 unk29d0 = 0;
-    f32 unk29d4 = 0.0f;
-    f32 unk29d8 = 0.0f;
+    u32 hdrEncodeKind = 0;                         // +0x29d0: 0: the colours as they are, else CubemapHdrEncode's variation (1: the default one)
+    f32 hdrDynamicRange = 0.0f;                    // +0x29d4
+    f32 hdrDecodePower = 0.0f;                     // +0x29d8
     u8 unk29dc[4] = {};
     char* pName = nullptr;                         // +0x29e0
     s32 nameSize = 0;
@@ -141,15 +141,15 @@ struct CubeUnit {
 };
 static_assert(NN_OFFSETOF(CubeUnit, pTexture) == 0x10);
 static_assert(NN_OFFSETOF(CubeUnit, reduced) == 0x18);
-static_assert(NN_OFFSETOF(CubeUnit, unk180) == 0x180);
+static_assert(NN_OFFSETOF(CubeUnit, unitLinkPrev) == 0x180);
 static_assert(NN_OFFSETOF(CubeUnit, output) == 0x2c8);
 static_assert(NN_OFFSETOF(CubeUnit, eye) == 0x278);
 static_assert(NN_OFFSETOF(CubeUnit, nearZ) == 0x2a0);
 static_assert(NN_OFFSETOF(CubeUnit, farZ) == 0x2c0);
-static_assert(NN_OFFSETOF(CubeUnit, unk29c0) == 0x29c0);
+static_assert(NN_OFFSETOF(CubeUnit, renderingRepetitions) == 0x29c0);
 static_assert(NN_OFFSETOF(CubeUnit, arrayIndex) == 0x130);
-static_assert(NN_OFFSETOF(CubeUnit, unk2998) == 0x2998);
-static_assert(NN_OFFSETOF(CubeUnit, unk29d0) == 0x29d0);
+static_assert(NN_OFFSETOF(CubeUnit, gaussianRepetitions) == 0x2998);
+static_assert(NN_OFFSETOF(CubeUnit, hdrEncodeKind) == 0x29d0);
 static_assert(NN_OFFSETOF(CubeUnit, pName) == 0x29e0);
 static_assert(NN_OFFSETOF(CubeUnit, bakeLights) == 0x2af0);
 static_assert(NN_OFFSETOF(CubeUnit, entry) == 0x2d70);
@@ -181,7 +181,7 @@ struct CubeUnitPoolMutex {
 static_assert(sizeof(CubeUnitPoolMutex) == 0x20);
 
 struct CubeUnitPool {
-    static constexpr u32 Mode_SecondSlot22 = 1u << 16;   // the views' slot 22 is the second default
+    static constexpr u32 Mode_Array = 1u << 16;   // CubeMode::kArray: without a probe the views' slot 22 takes the black cube array
 
     u8 unk000[0x228] = {};
     sead::OffsetList<CubeUnit> units{};      // +0x228
@@ -193,7 +193,7 @@ struct CubeUnitPool {
     u32 unk26c = 0;
     u8* pTargets2 = nullptr;
     u8 unk278[0x2dc - 0x278] = {};
-    u32 unk2dc = 0;                 // +0x2dc (a depth texture's +0x08)
+    u32 faceFormat = 0;             // +0x2dc (a TextureFormat: of the texture the faces are drawn in when it is not the raw cube)
     TextureFormat filterFormat = TextureFormat::Invalid;   // +0x2e0 (of the texture a cube that can not be drawn to is filtered in)
     u8 reserved2e1[3] = {};
     u8 unk2e4[4] = {};
@@ -201,9 +201,9 @@ struct CubeUnitPool {
     u32 sumsLevel = 0;              // +0x2ec (the level the light sums are gathered from)
     u8 unk2f0[0x440 - 0x2f0] = {};
     u32 depthKind = 0;              // +0x440 (the entries' depth texture kind: 3 with one face a frame, else 0)
-    u32 unk444 = 0;
-    f32 unk448 = 0.0f;
-    f32 unk44c = 0.0f;
+    u32 hdrEncodeKind = 0;          // +0x444: these three are given to a unit with its request
+    f32 hdrDynamicRange = 0.0f;     // +0x448
+    f32 hdrDecodePower = 0.0f;      // +0x44c
     f32 defaultEye[3] = {};         // +0x450
     u32 unk45c = 0;
     CubeFaceEndListener* pFaceEndListener = nullptr;   // +0x460
@@ -223,7 +223,7 @@ static_assert(NN_OFFSETOF(CubeUnitPool, units) == 0x228);
 static_assert(NN_OFFSETOF(CubeUnitPool, requests) == 0x240);
 static_assert(NN_OFFSETOF(CubeUnitPool, pTargets) == 0x260);
 static_assert(NN_OFFSETOF(CubeUnitPool, pTargets2) == 0x270);
-static_assert(NN_OFFSETOF(CubeUnitPool, unk2dc) == 0x2dc);
+static_assert(NN_OFFSETOF(CubeUnitPool, faceFormat) == 0x2dc);
 static_assert(NN_OFFSETOF(CubeUnitPool, filterLevelCount) == 0x2e8);
 static_assert(NN_OFFSETOF(CubeUnitPool, pFilterListener) == 0x468);
 static_assert(NN_OFFSETOF(CubeUnitPool, depthKind) == 0x440);
@@ -545,10 +545,10 @@ struct CubeManager {
     u8 unk00d[3] = {};
     f32 cullNear = 0.0f;
     f32 cullFar = 0.0f;
-    u32 unk018 = 0;
+    u32 recordCount = 0;             // +0x18: the shape records taken for the faces this frame (cull_cube_record_add)
     f32 clearColor[4] = {};          // +0x1c (the faces' clear colour)
     u32 unk02c = 0;
-    u8 unk030[0x48 - 0x30] = {};
+    u8 recordBuffer[0x48 - 0x30] = {};   // +0x30: the records: their count at +0x08, 0x18 bytes each at +0x10
     gsys::RenderQueue queues[2];     // +0x48: the records of the faces' first and second keys
     u32 keyCount = 0;                // +0x248
     u32 unk24c = 0;
@@ -574,8 +574,8 @@ struct CubeManager {
     s32 cameraCount = 0;
     u32 cameraLod = 0;
     const void* cameraFrustums[64] = {};   // the faces' views' frustums (ViewCamera::frustum)
-    const u32* pUnk018 = nullptr;           // +0x1120: &unk018
-    const u8* pUnk030 = nullptr;            // +0x1128: unk030
+    const u32* pRecordCount = nullptr;      // +0x1120: &recordCount
+    const u8* pRecordBuffer = nullptr;      // +0x1128: recordBuffer
     const gsys::RenderQueue* pQueue = nullptr;    // +0x1130: &queues[0]
     const gsys::RenderQueue* pQueue2 = nullptr;   // +0x1138: &queues[1]
     CubeCaptureListener* pListener = nullptr;   // +0x1140
@@ -603,7 +603,7 @@ static_assert(NN_OFFSETOF(CubeManager, pList) == 0xf08);
 static_assert(NN_OFFSETOF(CubeManager, listCount) == 0xf10);
 static_assert(NN_OFFSETOF(CubeManager, cameraCount) == 0xf18);
 static_assert(NN_OFFSETOF(CubeManager, cameraFrustums) == 0xf20);
-static_assert(NN_OFFSETOF(CubeManager, pUnk018) == 0x1120);
+static_assert(NN_OFFSETOF(CubeManager, pRecordCount) == 0x1120);
 static_assert(NN_OFFSETOF(CubeManager, pQueue2) == 0x1138);
 static_assert(NN_OFFSETOF(CubeManager, systemTextureSources) == 0x1148);
 static_assert(NN_OFFSETOF(CubeManager, clearColor) == 0x1c);

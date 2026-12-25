@@ -81,7 +81,7 @@ void ApplyState(agl::DrawHolder& holder) {
     agl::record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 0;
-    state.unk02 = 0;
+    state.alphaTest = 0;
     state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
     state.depthClamp = 0;
     state.flags |= 1u;
