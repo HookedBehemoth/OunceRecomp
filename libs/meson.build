@@ -527,6 +527,7 @@ ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-
 
 ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_Diagnostics.cpp',
+    'src/ounce/ounce_LoadHold.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',

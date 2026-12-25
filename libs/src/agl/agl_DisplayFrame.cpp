@@ -17,6 +17,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/vi/vi_Display.h"
 #include "ounce/ounce_Diagnostics.h"
+#include "ounce/ounce_LoadHold.h"
 
 namespace agl {
 
@@ -25,6 +26,11 @@ namespace {
 constexpr u32 kInvalidWaitIndex = ~0u;
 constexpr s32 kMaxClampedFps = 60;
 constexpr s64 kNsPerSecond = 1000000000;
+
+void WaitForGpu(const nn::gfx::Sync& fence) {
+    const ounce::FrameWait wait;
+    fence.Wait();
+}
 
 void UpdateWindowFormatForHdr(BlitWindow& window, bool enableHdr, bool useScrgb) {
     if (enableHdr) {
@@ -170,6 +176,7 @@ void DisplayFrame::SubmitPresent() {
 void DisplayFrame::RunPresentThread(sead::Thread*, s64) { SubmitFrame(); }
 
 void DisplayFrame::WaitVsync() {
+    const ounce::FrameWait wait;
     nn::os::WaitSystemEvent(reinterpret_cast<nn::os::SystemEventType*>(vsyncEvent));
     if (vsyncFreeRun != 0 || targetFps >= kMaxClampedFps || targetFps <= 0) return;
     const s64 minTicks = (nn::os::GetSystemTickFrequency() * 9) / (10 * targetFps);
@@ -202,7 +209,7 @@ void DisplayFrame::EndWaitAndGate() {
     }
 
     if (isFenceBeforeAcquire == 1) {
-        if (waitIdx != kInvalidWaitIndex) device.GetWaitFence().Wait();
+        if (waitIdx != kInvalidWaitIndex) WaitForGpu(device.GetWaitFence());
         gateEndTick = nn::os::GetSystemTick();
         if (CanPresentWindow()) {
             gpuTime = gateEndTick - acquireEndTick;
@@ -214,13 +221,14 @@ void DisplayFrame::EndWaitAndGate() {
         }
     } else {
         if (!CanPresentWindow()) WaitVsync();
-        if (waitIdx != kInvalidWaitIndex) device.GetWaitFence().Wait();
+        if (waitIdx != kInvalidWaitIndex) WaitForGpu(device.GetWaitFence());
         if (activeTextureMode != ActiveTextureMode::Auto) {
             isFenceBeforeAcquire = 1;
             if (activeTextureMode == ActiveTextureMode::ForceDouble) activeTextureMode = ActiveTextureMode::Auto;
         }
     }
 
+    ounce::HoldForLoads();
     if (waitIdx != kInvalidWaitIndex) {
         s64 t0 = 0;
         if (syncCallback != engine::GuestCode{}) {
@@ -241,6 +249,7 @@ void DisplayFrame::EndWaitAndGate() {
 // reports) is the last frame's in every frame of every run, not the frame's before as the GPU's pace gives it
 void DisplayFrame::WaitFrameDone() {
     OUNCE_DEVIATION(world-freeze);
+    const ounce::FrameWait wait;
     GraphicsDevice& device = GetGraphicsDevice();
     const s64 sleepSpan = nn::os::ConvertToTimeSpan(nn::os::GetSystemTickFrequency() / 10000);
     const s64 limit = nn::os::GetSystemTick() + nn::os::GetSystemTickFrequency() * 2;
@@ -254,7 +263,10 @@ void DisplayFrame::WaitFrameDone() {
 }
 
 void DisplayFrame::WaitPresentAcquire() {
-    nn::os::WaitEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
+    {
+        const ounce::FrameWait wait;
+        nn::os::WaitEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
+    }
     if (!IsSuspended()) StepDisplayState(*this);
     if (IsRunning() && CanPresentWindow()) {
         UpdateActiveTextureCount(*this);

@@ -1,10 +1,22 @@
 #include "host/host_Thread.h"
 
+#include <atomic>
 #include <cstdio>
 
 namespace host {
 
 constinit thread_local uint32_t detail::t_ThreadId = 0;
+
+namespace {
+constinit std::atomic<ThreadStartListener> s_StartListener{nullptr};
+}  // namespace
+
+void SetThreadStartListener(ThreadStartListener listener) { s_StartListener.store(listener, std::memory_order_seq_cst); }
+
+void Thread::Run() {
+    if (const ThreadStartListener listener = s_StartListener.load(std::memory_order_seq_cst)) listener(m_Name);
+    m_Entry(m_pArgument);
+}
 
 void Thread::Retain() { m_References.fetch_add(1, std::memory_order_seq_cst); }
 

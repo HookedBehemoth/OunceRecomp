@@ -5,16 +5,16 @@
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "ounce/ounce_Diagnostics.h"
+#include "ounce/ounce_LoadHold.h"
 
 namespace sead {
 
 s64 MessageQueue::Pop(BlockType blockType) {
-    u64 message = 0;
     if (blockType == BlockType::Block) {
         ounce::CountSceneMessage();
-        nn::os::ReceiveLightMessageQueue(&message, &queue);
-        return static_cast<s64>(message);
+        return static_cast<s64>(ounce::ReceiveThreadMessage(queue));
     }
+    u64 message = 0;
     return nn::os::TryReceiveLightMessageQueue(&message, &queue) ? static_cast<s64>(message) : 0;
 }
 
