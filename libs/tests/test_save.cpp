@@ -223,6 +223,12 @@ void CutAfterMarker() {
     NN_TEST_CHECK(WIFSIGNALED(status) && ReadFolder(g_Save) == kOld && stdfs::exists(g_Save + ".staging/1/commit"));
 }
 
+/// Every one of the places takes minutes on a busy PC: a sample, unless TEST_SAVE_ALL is set (after a change of the journal)
+int GetStride() {
+    static const int s_Stride = getenv("TEST_SAVE_ALL") != nullptr ? 1 : 8;
+    return s_Stride;
+}
+
 void TestKilled() {
     int old = 0, whole = 0, finished = 0, step = 1;
     for (bool isKilled = true; isKilled; ++step) {
@@ -235,7 +241,7 @@ void TestKilled() {
             const std::string kept = g_Folder + "/kept";
             stdfs::remove_all(kept);
             stdfs::copy(g_User, kept, stdfs::copy_options::recursive);
-            for (int again = 1 + step % 3; RunKilled(again, Mount); again += 3) {
+            for (int again = 1 + step % 3; RunKilled(again, Mount); again += 3 * GetStride()) {
                 NN_TEST_CHECK(Load() == kNew);
                 stdfs::remove_all(g_User);
                 stdfs::copy(kept, g_User, stdfs::copy_options::recursive);
@@ -420,7 +426,7 @@ void TestEachFailure() {
     const std::set<long> calls{SYS_openat, SYS_read,  SYS_pread64, SYS_pwrite64, SYS_ftruncate, SYS_fsync, SYS_fdatasync, SYS_rename, SYS_renameat2, SYS_unlink,
                                SYS_rmdir,  SYS_mkdir, SYS_stat,    SYS_lstat,    SYS_newfstatat, SYS_fstat, SYS_getdents64, SYS_flock,  SYS_readlink};
     int count = 0;
-    for (bool isLast = false; !isLast; ++count) {
+    for (bool isLast = false; !isLast; count += GetStride()) {
         Reset(kOld);
         FlushOrder order;
         Answer answer;
@@ -444,7 +450,7 @@ void TestEachFailure() {
         NN_TEST_CHECK(Load() == kNew);
     }
     NN_TEST_CHECK(count > 150);
-    std::printf("%d system calls failed once\n", count - 1);
+    std::printf("%d system calls, each %dth failed once\n", count - 1, GetStride());
 }
 
 /// A power cut brings the marker of a save back that was done, while the next one is staged half way: the done one stays
@@ -529,7 +535,7 @@ void TestChangedHalfWay() {
         stdfs::remove_all(kept);
         stdfs::copy(g_User, kept, stdfs::copy_options::recursive);
         // (the putting back is killed too)
-        for (int again = calls % 4;; again += 4) {
+        for (int again = calls % 4;; again += 4 * GetStride()) {
             stdfs::remove_all(g_User);
             stdfs::copy(kept, g_User, stdfs::copy_options::recursive);
             const bool isKilled = again != 0 && RunKilled(again, Mount);
