@@ -123,7 +123,7 @@ void MemoryPool::InitializeVirtual(u64 size, nn::gfx::NvnMemoryPoolFlags flags, 
 }
 void MemoryPool::Finalize() {
     Keep("PoolFinalize", this);
-    m_Magic = 0;
+    *this = {};
 }
 void MemoryPool::Flush(s64 offset, u64 size) const { Keep("PoolFlush", this, offset, size); }
 void MemoryPool::Invalidate(s64 offset, u64 size) const { Keep("PoolInvalidate", this, offset, size); }

@@ -22,7 +22,8 @@ public:
     void Initialize(u8* pStorage, u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker);
     /// A virtual pool: addresses of textures that the renderer has images for, which nothing reads or writes through
     void InitializeVirtual(u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker);
-    /// The end of the pool, if the object holds one: a one-copy pool's bytes are in its storage again
+    /// The end of the pool, if the object holds one: a one-copy pool's bytes are in its storage again. The object is no pool
+    /// then: a program archive that is set up again asks for the address, and makes one where it is 0
     void Finalize();
 
     bool IsInitialized() const { return m_Magic == kMagic; }

@@ -87,7 +87,7 @@ void MemoryPool::Finalize() {
         hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
         ReleaseAddresses(m_GpuAddress);
     }
-    m_Magic = 0;
+    *this = {};
 }
 
 bool MemoryPool::IsUploaded() const { return m_Class == NVN_POOL_CLASS_UPLOADED; }

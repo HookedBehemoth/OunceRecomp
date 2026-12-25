@@ -114,6 +114,7 @@ void TestOneCopy() {
     NN_TEST_CHECK(s_Invalidations.size() == 1 && s_Invalidations[0].gpu == pool.GetGpuAddress() + 0x10 && s_Invalidations[0].size == 0x20);
     const u64 gpu = pool.GetGpuAddress();
     pool.Finalize();
+    NN_TEST_CHECK(pool.GetGpuAddress() == 0 && pool.GetCpuAddress() == nullptr && pool.GetFlags() == NvnMemoryPoolFlags::None);
     NN_TEST_CHECK(!pool.IsInitialized() && s_Live == 0 && pStorage[5] == 7 && pStorage[6] == 9 && vk::GetCpuPointer(gpu) == nullptr);
     pool.Finalize();   // (a second end does nothing)
     NN_TEST_CHECK(s_Live == 0);
