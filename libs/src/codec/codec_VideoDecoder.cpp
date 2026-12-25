@@ -83,7 +83,7 @@ VideoDecoder::VideoDecoder(VideoCodec codec, int width, int height) {
     if (s_LogCount.fetch_add(1, std::memory_order_relaxed) < 4) {
         host::Log("video: %s decoder %s ready (%dx%d)", GetName(codec), pCodec->name, width, height);
     }
-    m_Worker = host::ThreadRef::Start(RunWorker, this, 0, "video");
+    m_Worker = host::ThreadRef::StartMethod<&VideoDecoder::Work>(this, 0, "video");
     if (!m_Worker) host::Fatal("video: the decoder's thread did not start");
 }
 
@@ -107,8 +107,6 @@ void VideoDecoder::Register(u32 index, const std::shared_ptr<ImagePool>& pPool) 
 }
 
 // ---- the worker ----
-
-void VideoDecoder::RunWorker(void* pDecoder) { static_cast<VideoDecoder*>(pDecoder)->Work(); }
 
 void VideoDecoder::Work() {
     m_Mutex.Lock();

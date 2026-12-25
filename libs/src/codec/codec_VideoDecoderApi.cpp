@@ -8,6 +8,7 @@
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
 #include "nn/codec/codec_VideoDecoder.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::codec {
 
@@ -167,7 +168,7 @@ VideoDecoderImagePreference MakeDecodeImagePreference(u16 width, u16 height, Vid
 }
 u32 CalculateDecoderImagePoolBuffer(u64* pOutSize, u64* pOutAlignment, const VideoDecoderImagePreference& preference, u32 count) {
     const u64 imageSize = preference.tag == kPreferenceTag ? u64{preference.width} * preference.height * 4 : 0x400000;
-    if (pOutSize) *pOutSize = (imageSize * count + kPageSize - 1) & ~(kPageSize - 1);
+    if (pOutSize) *pOutSize = util::AlignUp(imageSize * count, kPageSize);
     if (pOutAlignment) *pOutAlignment = kPageSize;
     return 0;
 }

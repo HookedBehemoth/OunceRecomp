@@ -91,7 +91,6 @@ private:
         gs::NativeSyncHandle fence;
     };
 
-    static void RunWorker(void* pDecoder);
     void Work();
     void Decode(AVPacket* pPacket);
     void TakePictures();
