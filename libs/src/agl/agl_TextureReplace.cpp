@@ -40,9 +40,7 @@ ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSi
     pRequest->pool.base = base;
     pRequest->pTexels = base - TextureMemory::HeaderSize;
     pRequest->pool.end = base + storageSize;
-    engine::BeginPoolRole(engine::PoolRole::Images, "agl::TextureDataMgr's replace request");
-    InitializePoolContext(pRequest->pool, storageSize, reinterpret_cast<void*>(base));
-    engine::EndPoolRole();
+    InitializePoolContext(pRequest->pool, storageSize, reinterpret_cast<void*>(base), {nn::gfx::PoolRole::Images, "agl::TextureDataMgr's replace request"});
     return pRequest;
 }
 

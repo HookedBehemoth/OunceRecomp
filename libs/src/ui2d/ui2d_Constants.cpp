@@ -118,7 +118,8 @@ void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
     const auto* pDevice = static_cast<const nn::gfx::Device*>(agl::GetGraphicsDevice().pGfxDevice);
     scratch = {allocate(sizes.scratch, kScratchAlignment), sizes.scratch, 0};
     const u64 poolSize = sizes.frame * FrameCount;
-    pool.Init(pDevice, {.flags = kPoolFlags, .size = static_cast<u32>(poolSize), .pMemory = allocate(poolSize, kPoolAlignment), .largeSize = poolSize});
+    pool.Init(pDevice, {.flags = kPoolFlags, .size = static_cast<u32>(poolSize), .pMemory = allocate(poolSize, kPoolAlignment), .largeSize = poolSize},
+              {nn::gfx::PoolRole::Dynamic, "ui2d::ConstantMemory"});
     for (u32 i = 0; i < FrameCount; ++i) {
         nn::gfx::Buffer& buffer = buffers[i];
         buffer.Init(pDevice, {.size = static_cast<u32>(sizes.frame)}, &pool, static_cast<s64>(sizes.frame * i));

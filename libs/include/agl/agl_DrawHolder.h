@@ -501,13 +501,11 @@ struct RenderManager {
     /// Made in its memory: its queues without a queue, no object of any kind, its flags; it is the device's delegate's
     /// object and gives the device its draw lock callback, both functions that do nothing
     void Construct();
-    /// nvnMemoryPoolInitialize of the builder (the manager counts no pool)
     /// The manager's objects (agl_driver_mgr_dl): an untitled list of its own, the slot and default blocks (16 vectors
     /// each, zero), the storage classes of each format and sample count and the list of the different ones, the samplers,
     /// the textures, their handles and objects from the device's next ids on, the immediate list's and the copy list's
     /// command memory, the uses' records and their buffer; then the driver's queues
     GUEST_REPLACE(agl_driver_mgr_dl) void Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
-    GUEST_REPLACE(agl_rm_pool_initialize) void InitializePool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder);
     /// nvnBufferInitialize of the builder, counted as an object of the kind
     GUEST_REPLACE(agl_rm_buffer_initialize) void InitializeBuffer(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder, s32 kind);
     /// nvnBufferFinalize, the buffer no longer counted as an object of the kind

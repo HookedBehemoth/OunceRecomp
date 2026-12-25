@@ -460,7 +460,7 @@ GUEST_REPLACE(texdata_mgr_holder_destruct) void DestroyTextureDataMgrHolder(void
 
 /// The pool context's objects made, and its pool over the memory (f_80450a30, agl's memory pool and f_80f6cf10)
 void ConstructPoolContext(TexturePoolContext& pool);
-void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory);
+void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, const nn::gfx::PoolMaker& maker);
 void FinalizePoolContext(TexturePoolContext& pool);
 /// The compaction's mover made (f_80f6cc40), its work area given (f_80f6d4f0), and its destruction (f_80941b40)
 GUEST_CALL(texheap_mover_construct) void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount);

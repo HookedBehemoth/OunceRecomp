@@ -29,7 +29,8 @@ bool DefaultMemoryPoolHeap::Init(const nn::gfx::Device* pDevice, Allocator& allo
     poolInfo.size = static_cast<u32>(alignedSize);
     poolInfo.pMemory = pMemory;
     poolInfo.largeSize = alignedSize;
-    m_MemoryPool.Init(pDevice, poolInfo);
+    // (the particles' records, which the CPU's setters and the compute programs write)
+    m_MemoryPool.Init(pDevice, poolInfo, {nn::gfx::PoolRole::Shared, "nn::vfx::DefaultMemoryPoolHeap"});
 
     m_pPoolMemory = pMemory;
     m_pCpuAllocator = &allocator;
