@@ -15,7 +15,6 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_JobWork.h"
 #include "gsys/gsys_FoliageDraws.h"
-#include "gsys/gsys_InstanceDraw.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
@@ -36,6 +35,7 @@ namespace {
 using QueueRecord = ShapeListRecord;
 using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 
+constexpr u32 kPathBit9 = 1u << 9;   // of a shape item's path flags: its instances bind a second block
 constexpr u32 kReportBytes = 0x20;
 
 using PerShapeDraw = sead::AnyDelegate1<const PassShapeDraw&>;

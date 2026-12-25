@@ -10,7 +10,6 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 - [gsys_ShapeCull.h](../include/gsys/gsys_ShapeCull.h): shapes: world spheres and boxes, cascade tests, records.
 - [gsys_Occluder.h](../include/gsys/gsys_Occluder.h): `GridOccluder`, a small depth picture for hidden objects.
 - [gsys_DrawList.h](../include/gsys/gsys_DrawList.h): `NextVisibleSubmeshRun`.
-- [gsys_InstanceDraw.h](../include/gsys/gsys_InstanceDraw.h): the 512 instance drawers.
 - [sead_Frustum.h](../include/sead/sead_Frustum.h): `sead::Frustum`, the camera volume class.
 
 ## What runs in a frame

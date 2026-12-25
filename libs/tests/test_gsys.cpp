@@ -8,7 +8,6 @@
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
-#include "gsys/gsys_InstanceDraw.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ModelUnit.h"
@@ -368,52 +367,10 @@ void TestJobRecordHelpers() {
     NN_TEST_CHECK(ctx.passByte == 4u);
     NN_TEST_CHECK(ctx.rectArea == 1280u * 720u);
     NN_TEST_CHECK(ctx.occluderIndexThreshold == 12);
-
-    gsys::JobDrawContext dctx{};
-    gsys::CopyDrawContextValues(dctx, ctx);
-    NN_TEST_CHECK(dctx.viewIndex == 0u);
-    NN_TEST_CHECK(dctx.passByte == 4u);
-    NN_TEST_CHECK(dctx.occluderIndexThreshold == 12);
-
-    // SelectMaterialBindEntry returns nullptr when item has no entry for pass slot
-    u32 viewBases[2] = {0, 0};
-    gsys::JobViewBlockList* blockLists[2] = {nullptr, nullptr};
-    gsys::JobDrawModel model{};
-    model.pViewBlockBases = viewBases;
-    model.ppViewBlockLists = blockLists;
-    struct CountingItem final : gsys::JobShapeItem {
-        mutable int drawCalls = 0;
-        void Draw(gsys::JobDrawContext&, u32, u32) const override { drawCalls += 1; }
-    } item{};
-    item.pModel = &model;
-    item.slotEntry[4] = -1;
-    NN_TEST_CHECK(gsys::SelectMaterialBindEntry(dctx, item) == nullptr);
-
-    // RunInlineRecordLoop filters by itemMask and draws the matching records' items
-    gsys::JobQueueRecord r0{};
-    r0.passMask = 0x2u;
-    r0.pItem = &item;
-    gsys::JobQueueRecord r1{};
-    r1.passMask = 0x4u;
-    r1.pItem = &item;
-    const gsys::JobQueueRecord* recs[2] = {&r0, &r1};
-    gsys::RunInlineRecordLoop(dctx, recs, 0, 2, 0x4u, 0u);
-    NN_TEST_CHECK(item.drawCalls == 1);
 }
 
-void TestInstanceDrawHelpers() {
-    gsys::JobShapeItem item{};
-    item.pathFlags = 0x3u;
-    gsys::JobRenderPass rpass{};
-    gsys::JobDrawContext dctx{};
-    dctx.pPass = &rpass;
-    dctx.viewIndex = 0;
-    const u32 idx0 = gsys::ComputeDrawerIndex(item, dctx, 0u);
-    const u32 idx1 = gsys::ComputeDrawerIndex(item, dctx, 0x100u);
-    NN_TEST_CHECK(idx0 < 512u);
-    NN_TEST_CHECK(idx1 < 512u);
-
-    // an instance's uniform block binds its element: SetConstantBuffer with the expected address and size
+/// A uniform block binds its element: SetConstantBuffer with the expected address and size
+void TestUniformBlockBind() {
     struct TestBlock final : agl::UniformBlock {};
     TestBlock ubo{};
     ubo.SetSize(0x80u);
@@ -613,7 +570,7 @@ int main() {
     TestSunShadowSliceAndPlanes();
     TestSubmeshRunsAndWorldBoxes();
     TestJobRecordHelpers();
-    TestInstanceDrawHelpers();
+    TestUniformBlockBind();
     TestModelViewsHelpers();
     TestShapeCullHelpers();
     return nn::test::g_Failures == 0 ? 0 : 1;
