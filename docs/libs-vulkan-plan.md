@@ -23,9 +23,8 @@ game's memory in NVN's sizes, and the renderer reads some of those structs (`nvn
 
 ## Decided
 
-1. **`renderer/` stays, and the NVN layer goes completely.** libs calls the renderer directly, and the renderer's
-   interface takes libs' types instead of NVN's. If a stage shows that the layer cannot go this way, the renderer moves
-   into `libs/` and is overhauled there instead.
+1. **The renderer moves into `libs/` (`vk`), and the NVN layer goes completely.** Its interface takes libs' types instead
+   of NVN's, so the two are one library: [libs-cpp-plan.md](libs-cpp-plan.md).
 2. **Donkey Kong Bananza is dropped.** It was the only game whose own code still called NVN.
 3. **`ounce twin` is given up for functions that make GPU calls.** It compares a port with the game's body by their NVN
    calls, and libs makes none after stage 1. Their ports are checked with `ounce check`, `ounce statecmp` and the
@@ -34,7 +33,7 @@ game's memory in NVN's sizes, and the renderer reads some of those structs (`nvn
 4. **The renderer's interface becomes typed C++.** It is C today (`extern "C"`, `void *list`, NVN's structs and integers
    for enums) because its first caller was the NVN layer, which is C. Each stage gives the functions it touches libs'
    types: a list is a `nn::gfx::NativeCommandList`, a state libs' struct, an enum an enum. Only what the C runtime calls
-   (the window, settings, logs: `host.h`, `settings.h`, `hos_window.h`) stays C.
+   (the window, settings, logs: `host.h`, `settings.h`, `hos_window.h`) stays C until the runtime is C++ too.
 
 ## Stages
 
