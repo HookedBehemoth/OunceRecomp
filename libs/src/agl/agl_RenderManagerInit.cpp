@@ -23,7 +23,6 @@ namespace agl {
 namespace {
 
 // The blocks' one member: 16 vectors
-constexpr u8 kTypeVec4 = 0x08;
 constexpr u32 kSlotVectors = 16;
 
 // The storage classes are found for 128x128 textures of each format but none, at each sample count (0: one sample)
@@ -56,9 +55,9 @@ void AllocateList(UnusedList<T>& list, s32 capacity, sead::Heap* pHeap) {
 
 /// A block of the game's class made with one member of 16 vectors, its memory one copy of one element
 void MakeSlotBlock(UniformBlock& block, sead::Heap* pHeap) {
-    block.DeclareOfGame(1, pHeap);
-    block.AddMemberOfGame(kTypeVec4, kSlotVectors, 0, 1);
-    block.AllocateMemoryOfGame(pHeap, 1, 1);
+    block.Declare(1, pHeap);
+    block.AddMember(UniformBlockMemberType::Vec4, kSlotVectors);
+    block.AllocateMemory(pHeap, 1, 1);
 }
 
 /// A vector of the block's member zero

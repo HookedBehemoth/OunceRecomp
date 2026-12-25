@@ -300,6 +300,9 @@ pub fn check(repo: &Path, write_stubs: bool) -> Vec<String> {
     let engine_note = re!(r"\bengine:\s");
     let mut seen_stubs: BTreeSet<(String, String)> = BTreeSet::new();
     for (rel, path) in files(repo, &RULE_DIRS) {
+        if super::is_host(&rel) {
+            continue;
+        }
         let text = read_lossy(&path);
         let lines = splitlines(&text);
         let tagged: HashSet<usize> = lines.iter().enumerate().filter(|(_, l)| !tags(l).is_empty()).map(|(k, _)| k + 1).collect();

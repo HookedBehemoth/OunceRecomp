@@ -211,6 +211,16 @@ enum ImageDimension : u32 {
     ImageDimension_CubeMapArray = 8,
 };
 
+/// What a channel of a texture view shows.
+enum ChannelMapping : u8 {
+    ChannelMapping_Zero = 0,
+    ChannelMapping_One = 1,
+    ChannelMapping_Red = 2,
+    ChannelMapping_Green = 3,
+    ChannelMapping_Blue = 4,
+    ChannelMapping_Alpha = 5,
+};
+
 /// The memory pool properties (MemoryPoolInfo::SetMemoryPoolProperty): CPU and GPU access bits.
 enum MemoryPoolProperty : u32 {
     MemoryPoolProperty_CpuInvisible = 1u << 0,
@@ -405,7 +415,7 @@ enum class DepthMode : u32 {
     NearIsZero = 1,
 };
 
-/// What nvnDeviceGetInteger is asked (NVN's device info numbers, as renderer/api/nvn_api.h names them)
+/// What nvnDeviceGetInteger is asked (NVN's device info numbers, as libs/include/vk/nvn_api.h names them)
 enum class DeviceInfo : u32 {
     ApiMajorVersion = 0x0,
     ApiMinorVersion = 0x1,
@@ -435,7 +445,7 @@ enum class DeviceInfo : u32 {
     QueueComputeMemoryDefaultSize = 0x55,  // its compute memory then, and the settings' compute memory
     QueueControlMemoryMinSize = 0x5b,      // the settings' control memory
     QueueControlMemoryDefaultSize = 0x5c,  // sead's queue's control memory when its argument says -1
-    // (past renderer/api/nvn_api.h's list: named by what nn::gfx's buffer alignment asks them for)
+    // (past libs/include/vk/nvn_api.h's list: named by what nn::gfx's buffer alignment asks them for)
     ConditionalRenderAlignment = 0x6f,
     TransformFeedbackAlignment = 0x71,
     TransformFeedbackControlAlignment = 0x72,

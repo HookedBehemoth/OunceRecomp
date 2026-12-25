@@ -6,10 +6,9 @@
    then the module's constructors), then nninitStartup and nnMain.
 
    Usage: <the game's exe> [image.bin] [--romfs <dir>] [--user <dir>] [--options <file>] [--set <key>=<value>]...
-   (the settings: runtime/settings.c) */
+   (the settings: libs/include/ounce/ounce_Settings.h) */
 #include "hos.h"
 #include "game_hooks.h"
-#include "hos_paths.h"
 #include "vk_api.h"
 #include <math.h>
 #include <stdio.h>
@@ -20,8 +19,6 @@
 #endif
 const char *hos_version(void) { return OUNCE_VERSION; }
 #include "os.h"
-#include "os_guest.h"
-#include "hos_sdl.h"
 
 static int no_aslr;   /* (mem.fixed: the process runs without address randomization: main) */
 /* (linux) the separator of the paths the executable's folder is joined with */
@@ -262,7 +259,7 @@ static int game_main(int argc, char **argv) {
     hos_data_ptrs_init();   /* code_ptrs.c */
     {   /* (runtime) The game's frame follows the window (games/oot/patches/oot_probes.c's rows): its pixels are the window's (at most
            3840 x 2160's count, the shape kept) and the main camera, HUD and movies take its shape; a resize, once settled,
-           sizes the frame again (runtime/media/display_sdl.c). The game draws its frame into a corner of its picture (the window
+           sizes the frame again (libs/src/host/media/host_Window.cpp). The game draws its frame into a corner of its picture (the window
            textures), so the picture is made once as large as any frame: the screen's size (below). With
            an aspect setting or an explicit Output resolution (output_res) the frame is the game's instead:
            its picture takes that shape (or the window's) at the output's height, and a resize letterboxes it.
@@ -273,7 +270,7 @@ static int game_main(int argc, char **argv) {
         if (!dw && sscanf(setting_str(SET_SCREEN_SIZE), "%dx%d", &dw, &dh) != 2) dw = dh = 0;   /* (a window session's, headless) */
         if (sscanf(setting_str(SET_WINDOW_SIZE), "%dx%d", &ww, &wh) == 2 && ww >= 64 && wh >= 64) {
         } else if (dh > 0) {
-            wh = 720, ww = (int)(720.0 * dw / dh + 0.5);   /* (the window display_sdl.c opens) */
+            wh = 720, ww = (int)(720.0 * dw / dh + 0.5);   /* (the window host_Window.cpp opens) */
         } else {
             ww = 1920, wh = 1080;   /* (the headless image's) */
         }
@@ -346,7 +343,6 @@ static int game_main(int argc, char **argv) {
 
     Ctx *c = hos_boot_main_thread(hos_main_stack_size);
     uint64_t sp = c->x[31];
-    void hos_display_start(void);
     hos_display_start();  /* the back end started, in the game's window or (headless) without one, before any guest code */
     game_boot();          /* (game_hooks.h) */
     /* nn::init::Start's order (sdk+0xfa060), with rtld's three callbacks done here: f1 only marks rtld initialized,
@@ -373,7 +369,7 @@ static int game_main(int argc, char **argv) {
 }
 
 /* (linux) The window belongs on the process's main thread (SDL), so the game runs on a thread of its own, with the
-   stack the guest main thread's lifted code needs (the main thread has the system's 8 MB): runtime/media/display_sdl.c */
+   stack the guest main thread's lifted code needs (the main thread has the system's 8 MB): libs/src/host/media/host_Window.cpp */
 static int game_argc;
 static char **game_argv;
 /* debug.stress (test-only): a thread that spins until the process ends, a load like another program's: what of a run
@@ -388,15 +384,14 @@ static void game_thread(void *p) {
     os_exit(game_main(game_argc, game_argv));
 }
 int main(int argc, char **argv) {
-    int hos_display_init(void);
-    void hos_display_loop(void);
+    hos_host_start();
     argv = os_args(&argc, argv);
     char **const args = (char **)calloc((size_t)argc + 1, sizeof *args);   /* (as given: settings_init takes some out) */
     if (args) memcpy(args, argv, (size_t)argc * sizeof *args);
     game_argc = settings_init(argc, argv), game_argv = argv;   /* (the settings first: --options and --set taken out) */
     no_aslr = args && setting_bool(SET_FIXED_ADDRESSES) && os_no_aslr(args);   /* (mem.fixed: before any thread starts) */
     /* --precompile: the builder's last step, the shader pack beside the executable into its shader caches
-       (renderer/vk_precompile.cpp); no window, nothing of the game runs */
+       (libs/src/vk/vk_precompile.cpp); no window, nothing of the game runs */
     if (game_argc == 2 && !strcmp(argv[1], "--precompile")) {
         int renderer_precompile(void);
         return renderer_precompile();

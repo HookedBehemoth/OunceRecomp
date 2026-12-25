@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include <string_view>
 
+#include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
@@ -30,7 +31,7 @@ struct EmitterOwner;
 struct InitContext;
 struct SystemGpuInfo;
 struct RendererResourceInitInfo;
-struct TextureResource;
+using TextureResource = nn::gfx::ResTexture;
 class DrawModuleResource;
 
 // The slots of one name in the vertex and the pixel shader. < 0: none
@@ -43,10 +44,10 @@ static_assert(sizeof(SlotPair) == 0x02);
 /// A texture of a texture file: its view (+0x88) and the descriptor slot the system's register gives the view (+0x90,
 /// Resource::RegisterTextureViews). The renderers' texture lists take the slot from there
 inline const void* GetTextureView(const TextureResource& texture) {
-    return *reinterpret_cast<const void* const*>(reinterpret_cast<const u8*>(&texture) + 0x88);
+    return texture.pView;
 }
 inline nn::gfx::DescriptorSlot& TextureSlotRef(TextureResource& texture) {
-    return *reinterpret_cast<nn::gfx::DescriptorSlot*>(reinterpret_cast<u8*>(&texture) + 0x90);
+    return texture.slot;
 }
 
 struct TextureListEntry {

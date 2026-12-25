@@ -14,7 +14,7 @@ void hos_log(const char* pFormat, ...);
 void hos_bench_recording(int begin);
 }
 
-// The commands are the renderer's calls (renderer/api/gpu_cmd_api.h), on the open list of the command buffer
+// The commands are the renderer's calls (libs/include/vk/gpu_cmd_api.h), on the open list of the command buffer
 
 namespace nn::gfx {
 namespace {

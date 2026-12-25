@@ -503,22 +503,13 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
 
 namespace {
 
-/// The texture's storage as the CPU sees it: null without a block, its pool or the pool's mapping
-u8* GetStorage(const agl::TextureData& texture) {
-    const agl::GPUMemBlockBase* pBlock = texture.memory.pBlock;
-    if (pBlock == nullptr || pBlock->GetMemoryPool() == nullptr) return nullptr;
-    u8* pBase = static_cast<u8*>(pBlock->GetMemoryPool()->GetCpuAddress());
-    return pBase != nullptr ? pBase + texture.memory.offset : nullptr;
-}
-
 void CopyTablePart(const agl::TextureData& texture, const void* pPart, u64 size) {
-    u8* pStorage = GetStorage(texture);
     // DEVIATION(sky-tables-host-texels): the part goes to the host's image of the texture, and the storage stays unwritten
-    if (ounce::HandOverStorageTexels(pStorage, pPart, size)) {
+    if (ounce::HandOverStorageTexels(texture, pPart, size)) {
         OUNCE_DEVIATION(sky-tables-host-texels);
         return;
     }
-    std::memcpy(pStorage, pPart, size);
+    std::memcpy(texture.GetCpuAddress(), pPart, size);
 }
 
 /// The CPU's cache of the texture's storage written back, where its pool is CPU-cached, and of its second memory

@@ -6,6 +6,7 @@
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_FrameWhole.h"
 #include "ounce/ounce_Passes.h"
+#include "ounce/ounce_Picture.h"
 #include "ounce/ounce_TexturePlaces.h"
 #include "ounce/ounce_TransientPool.h"
 
@@ -14,6 +15,7 @@ namespace engine {
 f32 FixedRenderScale() { return CALL_HOST(hr_host_fixed_render_scale); }
 void DynamicResolutionRan() { CALL_HOST(hr_host_dynamic_resolution_ran); }
 u64 PictureSize() { return CALL_HOST(hr_host_picture_size); }
+u64 BootPictureSize() { return ounce::BootPictureSize(); }
 u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(hr_host_display_refresh_wanted, pSettings); }
 u64 WindowFrameSize() { return CALL_HOST(hr_host_window_frame_size); }
 void ScaleRenderTargetPool(gsys::SystemTask* pTask) { CALL_HOST(hr_host_scale_rt_pool, pTask); }

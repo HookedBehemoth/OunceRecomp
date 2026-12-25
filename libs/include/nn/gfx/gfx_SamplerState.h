@@ -4,7 +4,7 @@
 #include "nn/types.h"
 
 // How a texture is sampled, as a plain value: what the engine's samplers hold and what the renderer's descriptors are
-// registered with (renderer/api/gpu_object_api.h). The enums' numbers are those of the engine's tables and descriptions
+// registered with (libs/include/vk/gpu_object_api.h). The enums' numbers are those of the engine's tables and descriptions
 
 namespace nn::gfx {
 

@@ -5,7 +5,7 @@
 #include "hos.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "renderer.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 
 static_assert(HOS_UPSCALER_GAME == 0 && HOS_UPSCALER_BILINEAR == 1 && HOS_UPSCALER_CATMULL_ROM == 2,
               "the upscaler setting's choices");

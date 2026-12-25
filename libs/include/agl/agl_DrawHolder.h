@@ -270,6 +270,29 @@ enum class UseReport : u8 {
 };
 
 /// How a texture is sampled
+/// SamplerDesc::wrap (NVN's numbers)
+enum class SamplerWrap : u8 {
+    Clamp = 0,
+    Repeat = 1,
+    MirrorClamp = 2,
+    MirrorClampToEdge = 3,
+    MirrorClampToBorder = 4,
+    ClampToBorder = 5,
+    MirroredRepeat = 6,
+    ClampToEdge = 7,
+};
+/// SamplerDesc::minFilter, magFilter
+enum class SamplerFilter : u8 {
+    Nearest = 0,
+    Linear = 1,
+};
+/// SamplerDesc::mipFilter
+enum class SamplerMipFilter : u8 {
+    None = 0,
+    Nearest = 1,
+    Linear = 2,
+};
+
 struct SamplerDesc {
     f32 borderColor[4] = {};
     f32 minLod = 0.0f;         // +0x10

@@ -5,6 +5,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_TexData.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_TextureSampling.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
@@ -180,32 +181,45 @@ enum class ResourceLoadFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(ResourceLoadFlag)
 
+struct Descriptor;
+
+/// What a resource's texture is: the textures it is drawn with, over the memory its stream texture has, and the CPU's
+/// copy. It lies behind the stream texture (StreamTexture::GetData), which owns the memory
 struct ResourceData {
-    u8 unk_000[0x8];
-    agl::TexData texture;        // +0x008
-    u8 unk_0a0[0x2d0 - 0xa0];
-    u64 map0_offset;   // (the height texture begins here)
-    u8 unk_2d8[0x8];
-    agl::detail::MemoryPool* map0_pool;
-    u8 unk_2e8[0x8];
-    u64 map1_offset;
-    u8 unk_2f8[0x8];
-    agl::detail::MemoryPool* map1_pool;
-    u8 unk_308[0x18];
-    u64 map0_size;
-    u8 unk_328[0x4];
-    u32 map1_size;
-    u8 unk_330[0x4c0 - 0x330];
+    const void* virtuals;                 // +0x000: the game's (its two destructors)
+    agl::TexData texture;                 // +0x008: a description that shares the sampler's descriptor
+    struct {
+        u16 length;
+        char text[0x106];
+    } texture_name;                       // +0x0a8: its name (a ResString), empty
+    nn::gfx::TextureObject gfx_texture;         // +0x1b0: its objects, not initialized
+    nn::gfx::TextureViewObject gfx_view;  // +0x288
+    agl::TextureSampler sampler;          // +0x2d0: the texture, filtered
+    agl::TextureSampler point_sampler;    // +0x3c8: the same, not filtered
 
     const u8* height_texels;     // +0x4c0: the height texture's CPU copy
     u8* height_bounds;           // +0x4c8: its bounds pyramid (HeightBoundsTexel levels)
-    u32 unk_4d0;
+    u32 height_texels_size;      // +0x4d0
     ResourceLoadFlag load_flags;              // +0x4d4
     CpuImage height_image;       // +0x4d8
 
-    // +0x2d0: the GPU texture (the map fields lie in it)
-    const agl::TextureData& GetGpuTexture() const { return reinterpret_cast<const agl::TextureData&>(map0_offset); }
+    const agl::TextureData& GetGpuTexture() const { return sampler; }
+
+    /// Made on memory that holds nothing yet, by a load that has filled the texture's memory (tera_resource_data_construct)
+    GUEST_REPLACE(tera_resource_data_construct)
+    static ResourceData* Construct(void* memory, const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels,
+                                   u8* extra, ResourceLoadFlag flags);
+    /// The textures over the memory (without a pool: as they are), and the CPU's copy (tera_resource_data_setup)
+    GUEST_REPLACE(tera_resource_data_setup)
+    void Setup(const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels, u8* extra);
 };
+static_assert(NN_OFFSETOF(ResourceData, texture_name) == 0xa8);
+static_assert(NN_OFFSETOF(ResourceData, gfx_texture) == 0x1b0);
+static_assert(NN_OFFSETOF(ResourceData, gfx_view) == 0x288);
+static_assert(NN_OFFSETOF(ResourceData, sampler) == 0x2d0);
+static_assert(NN_OFFSETOF(ResourceData, point_sampler) == 0x3c8);
+static_assert(sizeof(ResourceData) == 0x6c0);
+__attribute__((weak)) extern const u8 s_ResourceDataVirtuals[];
 static_assert(NN_OFFSETOF(ResourceData, texture) == 0x08);
 static_assert(NN_OFFSETOF(ResourceData, height_texels) == 0x4c0);
 static_assert(NN_OFFSETOF(ResourceData, height_bounds) == 0x4c8);
@@ -290,6 +304,8 @@ struct Descriptor;
 struct GUEST_CLASS() ResourceType {
     GUEST_VIRTUAL(0x10) void Destroy();
     GUEST_VIRTUAL(0x28) ResourceType* Clone(void* buffer, u32 size);
+    // +0x30: the image of the CPU's copy
+    GUEST_VIRTUAL(0x30) void MakeImage(CpuImage* image, const ResourceData* data, const Descriptor* desc);
     // +0x40: the polish of a resource with dependencies (the GPU texture drawn from the node's resources, a null ends
     // them; NormalMapResource::Draw for the normal maps); false: not yet
     GUEST_VIRTUAL(0x40) bool Polish(agl::DrawHolder& holder, const agl::TextureData& texture, Resource** resources);
@@ -314,7 +330,7 @@ struct Descriptor {
     static constexpr u16 Flag_GpuTexels = 1u << 0;                // load_flags: the GPU has the texels
     static constexpr u16 Flag_CpuCopy = 1u << 7;                  // load_flags: the CPU has them too
     static constexpr u16 Flag_CpuTexels = 1u << 15;               // flags: the CPU has them
-    static constexpr u16 Flag_Unk6 = 1u << 6;                     // load_flags: into the GPU texture's flags
+    static constexpr u16 Flag_MinimalLayout = 1u << 6;            // load_flags: the GPU texture's layout is the smallest
     static constexpr u16 Flag_Edited = 1u << 10;                  // load_flags: its format can change
     static constexpr u16 Flag_NoVariant = 1u << 11;               // load_flags: its files have no variant
     static constexpr u32 kDependencyCountShift = 12;              // load_flags: bits 12 and 13

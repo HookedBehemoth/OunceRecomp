@@ -3,7 +3,7 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 
-// What a command's arguments choose from, as the renderer takes them (renderer/api/gpu_cmd_api.h). The numbers are those the
+// What a command's arguments choose from, as the renderer takes them (libs/include/vk/gpu_cmd_api.h). The numbers are those the
 // engine's tables and its files hold
 
 namespace nn::gfx {

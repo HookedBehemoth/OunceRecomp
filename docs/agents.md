@@ -6,8 +6,9 @@ you read early stays in your context for the whole task.
 
 ## Rules
 
-- Build, run and test with `--exclusive`: `ounce build <game> --exclusive`, `ounce run <game> --headless --seconds N
-  --exclusive`, `ounce test <game> --exclusive`. It waits for its turn, first come, first served, and says who holds the
+- Build, run and test through `ounce` only: `ounce build <game>`, `ounce run <game> --headless --seconds N`, `ounce test
+  <game>`. In a checkout each takes the PC's lock by itself (`--exclusive`; never `--no-exclusive`: three games at once
+  took all the memory and ended a session). A bare `ninja` or `cargo` over the whole tree takes no lock: `-j 4`. It waits for its turn, first come, first served, and says who holds the
   PC and who is ahead when it starts to wait, then every 5 minutes.
 - Never sleep or poll. Start a long command once with the Bash tool's `run_in_background`; the harness wakes you when it
   exits. Until then do other work, or end your turn. No `sleep`, no `pgrep` loop, no reading its output again and again;
@@ -184,9 +185,10 @@ The run slots are shared by every agent, so test as little as still catches a mi
   once, about 2 more). It freezes kokiri early, lets the world stand still for 600 frames, captures 4 frames and
   compares them with a stored capture of a reference build: by default the branch's base (`git merge-base HEAD
   renderer-rewrite`), so the whole branch is checked; `--ref <commit>` another (`HEAD`: what is not committed). Two
-  runs of one build give the same frames: kokiri against its own commit's stored capture, 5 checks of 5 with not one
-  command changed in their 4 frames (every command's arguments and state, its uniform blocks and push constants; not
-  the contents of storage buffers or textures). So a difference is the change's: the check gives each one a verdict,
+  runs of one build mostly give the same frames: kokiri against its own commit's stored capture, 5 checks of 6 with not
+  one command changed in their 4 frames (every command's arguments and state, its uniform blocks and push constants; not
+  the contents of storage buffers or textures), one with 52 differences ([dlist.md](dlist.md#ounce-check)). So run a check
+  that fails twice more; a difference that comes back is the change's: the check gives each one a verdict,
   `known <name>` (a source two runs of one build still differ by, named in its report: today only
   `DrawEndViewImages`' point, the game's own) or `NEW`, and ends with `CHECK: PASS` or `CHECK: FAIL` and the report
   `work/oot/check/check.txt`; a `NEW` line names the command, the issuer and the block's offsets to chase

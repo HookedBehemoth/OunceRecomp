@@ -255,6 +255,8 @@ GUEST_CALL(zstd_ddict_lookup) const void* FindZstdDictionary(ZstdDecompressor* p
 /// ZSTD_decompressMultiFrame: the decoded size or an error code
 GUEST_CALL(zstd_decompress_multi_frame) usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
                            const void* pDict, usize dictSize, const void* pDDict);
+/// zstd's context made in the workspace (ZSTD_initStaticDCtx, inlined in the game)
+void InitZstdDCtx(void* pWorkspace);
 /// ZSTD_getErrorCode
 GUEST_CALL(zstd_get_error_code) s32 GetZstdErrorCode(usize result);
 

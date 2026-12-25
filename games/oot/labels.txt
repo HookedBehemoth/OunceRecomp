@@ -558,7 +558,8 @@
 802f1380 ui_menu_screen_update            # (found for the menus' mouse, since removed): every menu screen's update, each frame
 802f2ba0 ui_view_constants                 # libs (replaced): ui_spine
 802f3ae0 ui_layout_draw                    # libs (replaced): ui_spine
-802fa070 tera_resource_data_setup         # hr/port/terrain/height_bounds.h: a resource data object's set-up: +0x4c0 / +0x4c8 / +0x4d0, the type's vfunc +0x30 header copied to +0x4d8 (h +0), +0x4da (h +2), +0x4e0..+0x6c0 # ?: the rest not read
+802f9e20 tera_resource_data_construct     # libs/src/tera/tera_TileUpload.cpp ResourceData::Construct: (memory, descriptor, GPUMemAddress, CPU texels, extra, load flags)
+802fa070 tera_resource_data_setup         # libs/src/tera/tera_TileUpload.cpp ResourceData::Setup: the two samplers over the memory, the CPU's copy and its image (+0x4d8, the resource type's vfunc +0x30)
 802fa780 tera_cpu_image_header            # hr/port/terrain/height_bounds.cpp: (x0, header, data, desc): the 0x1e8 header's level 0 (data +0x4c0 texels, (n + 2b)^2 x stride), byte +0 the layer count; returns the size
 802fa900 tera_height_bounds_header        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x30: tera_cpu_image_header, then the pyramid levels (data +0x4c8 + offsets, format 0x15) with the level count / mask
 802fd650 vfx_render_state_bind            # hr/port/vfx/renderer_state.cpp: the resource's blend, depth / stencil and polygon state objects (+0x80 / +0xa8 / +0xc4)
@@ -857,15 +858,15 @@
 80520520 model_view_alpha_set             # libs/include/gsys/gsys_ModelUnit.h SetModelViewAlpha (GUEST_REPLACE): (set, unit, material or -1, view or -1, alpha s0) through the unit's +0x198
 80520880 model_unit_view_param_set        # libs/include/gsys/gsys_ModelUnit.h ModelUnit::SetViewParamOwn (GUEST_REPLACE, SetUnitViewParamDefault): the ModelUnit's +0x198
 80521420 model_lds_casters_add_a          # libs/src/gsys/gsys_LocalShadowCasters.cpp LocalShadowManager::AddCastersByModeA: the material bit a2 shapes into the LocalDepthShadow's casters' list +0xb28 (pool +0xb40, < 0x2000) and the model into +0xb38; gate b+0xbfc / +0xbfd bit 0
-805215b0 ubo_object_pool_alloc            # docs/direct/uniform-rings.md, work/assets/native/uniform-buffers.md, work/assets/native/second-map.md: a ubo object's block (object, heap, copies, elements), copies x elements aligned members through ubo_object_block_alloc; +0x4a holds the copy count (low nibble) and the current copy (high nibble), which writers flip before they write (copy = 1 - copy at f_80366e00, f_80493950; f_8034cea0); per-object uniform pool (28 KB per render view)
+805215b0 ubo_object_pool_alloc            # libs/include/agl/agl_DrawContext.h (agl::UniformBlock::AllocateMemory): (block, heap, copies, elements) copies x elements aligned sizes by gpu_mem_block_new, inlined; +0x4a holds the copy count
 80521830 ubo_object_name                  # docs/direct/engine-classes.md: agl::UniformBlock's getName virtual ("agl::UniformBlock")
 80521840 ubo_object_set_buffer            # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::UniformBlock::SetBuffer): gives a UniformBlock its memory (x1: offset +0x20, size +0x28, pool +0x30, block +0x38; x2 the copies into +0x4a, x3 the elements into +0x48), the total size +0x44, the NVNbuffer at +0x50 and its GPU address +0x80, the CPU address +0x18
 80521a70 draw_binding_entries_init        # docs/graphics/program-selection.md "Parts the zoo does not model": a draw binding: copies the shape resource's 23 slot -> entry bytes (+0x5d0) to +0x3b, the entries' program and locations from the pass descriptors, pass -> slot identity map at +0x2c
 80521e20 shape_binding_entries_alloc      # libs/src/gsys/gsys_ModelItems.cpp: (resource, &entries, &count, &stride, ctx) the shape item's binding entries behind their GPU memory block
 80522050 ubo_object_block_alloc           # work/assets/native/uniform-buffers.md; games/oot/patches/pools.c: claimed per call site (the allocation table)
-805221a0 gpu_mem_block_new                # libs/include/agl/agl_GPUMemBlock.h (agl::NewGPUMemBlockOfGame, the game's): (desc) -> GPUMemAddress in x8: a GPUMemBlockBase object (0x40 bytes, vtable 0x84baa028, from the request's heap or the thread's, or heap_aligned_alloc before sead's heap manager) given memory by ubo_object_block_alloc (one copy) and the request's kind; its pool, offset from the heap's storage and serial, and the block; 34 callers, agl_driver_mgr_dl's lists among them
+805221a0 gpu_mem_block_new                # libs/include/agl/agl_GPUMemBlock.h (agl::NewGPUMemBlock): (desc) -> GPUMemAddress in x8: a GPUMemBlockBase object (0x40 bytes) of the heap with memory for one copy; without memory the block stays, its place has no pool
 805224d0 occlusion_query_alloc           # libs/src/gsys/gsys_ModelInstanceInit.cpp QueryBlock::Allocate: (query, heap, rows, slots) its own report memory
-80522910 ubo_object_block_alloc_b         # docs/direct/pool-users.md: ubo_object_block_alloc, then the block's alignment into +0x38
+80522910 ubo_object_block_alloc_b         # libs/include/agl/agl_GPUMemBlock.h (agl::AllocGPUMemBlockOfKind): ubo_object_block_alloc, then the block takes the request's kind (+0x38)
 805229c0 actor_model_param_fade_frames    # (param) &frames of the fade toward a lower target (actor_model_fade_update)
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (GUEST_REPLACE): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
@@ -888,6 +889,7 @@
 80555e40 pass_key_static_depth_shadow     # hr/port/render/pass_setup.cpp: (A, key, E) index 0's key "Model(StaticDepthShadow/ZOnly)", the size A+0xe14
 80555f00 pass_key_base_static             # hr/port/render/pass_setup.cpp: (key, name, w2..w7, [sp]) a key's fields over the defaults (f_80555e40's base)
 80557420 desc_deferred_free_drain         # docs/direct/texture-streaming.md: returns freed descriptor ids after the flip
+8055a250 model_texture_changed            # libs/include/gsys/gsys_ModelInit.h gsys::OnModelTextureChanged: (manager, texture, material textures) a model's texture made anew: the copies of its shapes' blocks out of date
 80582be0 cull_grass_cut_dispatch          # hr/port/foliage/cull_dispatch.cpp: the foliage_draw_list_unified dispatch (the default path of cull_pass_calls_a): VFC_TYPE, ENABLE_GRASS_CUT (scn+0x10 == 0), UPDATE_PROJ_SHADOW_CULLING, IS_OUTPUT_GATHER_QUERY; the kinds' params and SsboVegeBehaviour_LowTree / _Ornament, arg3: the grid records' counts; binds SsboGather (+0x88) and SsboGrassCut (+0x58), one group per 4 subgroups of 32: the only GPU writer of the grass-cut count
 80583170 cull_ubo_bind_named              # libs gsys::BindUniformBlockByName: (cmd, prog, name, slot hint, ubo, 0): a uniform block by resource name, used by every foliage culling dispatch # ?
 80583d90 cull_pass_calls_c                # games/oot/patches/cull_lists.c: pass_vegetation_compute's third culling call: f_80583e70
@@ -1011,6 +1013,7 @@
 80671d00 job_list_command_pool            # work/assets/native/engine-jobs.md: the list's command pool
 80671eb0 scene_group_lists_prune         # docs/graphics/injection.md "What makes a model draw": (L+0x31f8, ...) removes groups with g+0x240 bit 3 / g+0x241 bit 0 from the lists +0x3240 / +0x3250 / +0x3260
 806731c0 layer_display_update             # docs/graphics/injection.md "Retiring the engine's frame": rebuilds each display's layer array (+0x7e0) from layers with (h+0x88 & 3) == 3; calls their vfunc +0x38
+806749d0 layer_display_size_set           # libs/include/agl/agl_Layer.h agl::lyr::LayerDisplay::SetSize: (display, size, virtual size) its buffer's area and virtual size, the viewport after them
 80674ca0 view_render_size_update          # games/oot/patches/ndsr.c: calls ndsr_view_render_size for a view # ?
 80674e70 ndsr_view_render_size            # games/oot/patches/ndsr.c: a view's render size from its 3D scale (+0x5328/+0x532c of its 0x53d8 entry); with the NDSR stage on, ndsr_stage_ratio_update gives it (patched: above 1.0 the full size times the scale)
 80675040 ndsr_stage_ratio_update          # games/oot/patches/ndsr.c: the current entry's ratio (+0x10), scale (+0x14) and network flag (+0x18: kinds 2, 3 always, kind 1 above ratio 1.0)
@@ -1131,26 +1134,28 @@
 80791f70 ui_part_layout_clone             # agent/gameui game-ui.md, not re-read: (new 0x98, parent, template name, 0, 0) # ?
 80792270 ui_pane_capture_alloc            # docs/direct/render-targets.md: "SaveLoadIcon_00" (a UI pane captured to a small R8 target) # ?
 807923a0 ui_screen_name                   # (found for the menus' mouse, since removed): a screen's name (obj+128 -> +248 -> +24)
-80792bd0 texdata_load_in_place_b          # docs/direct/texture-streaming.md, games/oot/patches/assets.c: BNTX in place (in-place files)
+807923b0 agl_format_of_image_format       # libs/include/agl/agl_TextureData.h (agl::ToTextureFormat): agl's number of an nn::gfx image format, 0: none
+80792bd0 texdata_load_in_place_b          # libs/include/agl/agl_TextureFileResource.h (agl::TextureFileResource::Create): the engine's resource of a one-texture BNTX, in place (its table 0x84c94810: +0x40)
 80792df0 gfx_res_texture_file             # libs/src/gfx/gfx_ResTextureFile.cpp nn::gfx::ResTextureFile::ResCast (GUEST_REPLACE): the BNTX relocated on its first use
 80792e30 gfx_memory_pool_init             # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::MemoryPool::Init): (pool, device, info) nn::gfx MemoryPool init (in-place pools: bfsha, BNSH, BFRES): handle +0 = +0x10, memory +8, a zeroed builder given the device [x1] and gfx_memory_pool_builder_set_info, nvnMemoryPoolInitialize, +0x111 bit 0 cleared, +0x110 = 1
+80793250 texdata_show_res_texture         # libs/include/agl/agl_DynamicTextureAllocator.h (agl::TextureData::Show): (texture data, BRTI) the 0xc0-byte description of a file's texture, registered as it is
 80794330 ui2d_canvas_setup                # games/oot/patches/oot_probes.c hos_oot_wide_hud: the 2D canvas setup, the layout's projection rows (HUD site 0x80794368); runs when a screen is made, not each frame; stores projection x view at canvas + 8 and its y-negated copy at + 72
 80794b00 ui_text_skip                     # games/oot/patches/oot_probes.c (text speed): the game's own skip on A
 80795090 ui_screen_set_focus_caller       # (found for the menus' mouse, since removed): how the screens call the focus setter
 80796e00 ui2d_textures_init               # work/assets/native/asset-loading.md: 921 ui2d textures in GPU-only pools
 80796e40 g3d_shader_archive_setup         # work/assets/formats.md (FSHA): G3d2 ("NintendoWare_G3d2-22_2_8") shader archive set-up: stores g3d_shader_program_setup_cb at +0x28; per shading model (0x100 each) the BNSH's code pool (gfx_shader_binary_pool_init) and bit 0 of every program's (0x40 each, +0x88, count +0xe8) flags +0x34; also from ui2d_textures_init_b
-80797240 texdata_cache_reject_per_frame   # docs/direct/texture-streaming.md, games/oot/patches/texdata.c: evicts while the heap has < TextureCacheRejectionThreshold free (M6f: patched by free VRAM)
+80797240 texdata_cache_reject_per_frame   # docs/direct/texture-streaming.md, libs agl::GetTextureEvictionThreshold: evicts while the heap has < TextureCacheRejectionThreshold free (M6f: patched by free VRAM)
 807974f0 texdata_make_alias               # docs/direct/texture-streaming.md: a no-data load: shares its target's slot, joins its chain
 807978c0 ui2d_textures_init_b             # work/assets/native/asset-path.md: (agl-called ResTextureFile path)
 80797da0 texdata_frame_update             # docs/direct/texture-streaming.md: per frame: rebinds what compaction moved, and its aliases
 807981f0 texdata_rebind_copy              # docs/direct/texture-streaming.md: td + new block: copies into the second CPU mapping, rebinds
 807982f0 texdata_rebind                   # docs/direct/texture-streaming.md: a moved texture under the same descriptor id
-80798690 texdata_copy_texels              # docs/direct/texture-streaming.md, games/oot/patches/assets.c: agl::TextureData::loadImage_, the memcpy of the whole image (hooked)
+80798690 texdata_copy_texels              # docs/direct/texture-streaming.md, libs/src/agl/agl_TextureData.cpp LoadTexels: agl::TextureData::loadImage_, the memcpy of the whole image (hooked)
 807987d0 texdata_init_nvn_texture         # docs/direct/texture-streaming.md: nvnTextureInitialize, view, pool registration
 807988f0 texview_info_default             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": nn::gfx texture view info defaults, channel mapping (R, G, B, A) at +8
 80798920 gfx_texture_initialize           # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::Texture::Initialize): (texture, device, info, pool, offset, size) a zeroed builder: the device, gfx_texture_builder_set_info, the storage, then nvnTextureInitialize of +0x10 (also the in-place paths)
 80798a20 gfx_texture_view_initialize      # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::TextureView::Initialize): (view, device, info) the view at +0x18: defaults, levels, layers (not 3D), format, swizzle, depth-stencil mode, target
-80798b60 texdata_load_in_place_a          # docs/direct/texture-streaming.md: ui2d in-place files
+80798b60 texdata_load_in_place_a          # libs/include/ui2d/ui2d_TextureFile.h (ui2d::LoadTextureFile): a file of the 2D library's textures in place: its pool, every texture and view, their slots ("ui2d")
 80798d00 texdata_create                   # docs/direct/texture-streaming.md: slot in the compactible heap, BRTI copied to td+0x58
 80799630 texheap_alloc_slot               # docs/direct/texture-streaming.md: (td, heap, size, align): slot in the CompactibleHeap
 807998c0 texheap_block_lock               # docs/direct/texture-streaming.md
@@ -1163,6 +1168,7 @@
 8079c360 texdata_unregister               # docs/direct/texture-streaming.md: releases the descriptor, finalizes the texture
 8079c470 texdata_finalize_view            # docs/direct/texture-streaming.md
 8079c480 texdata_finalize_texture         # libs/include/nn/gfx/gfx_Texture.h (nn::gfx::Texture::Finalize): nvnTextureFinalize, +0x08 and the state cleared
+8079cb30 texdata_unload_in_place_b        # libs/include/agl/agl_TextureFileResource.h (agl::TextureFileResource::Destroy): the texture unregistered, the file's pool ended
 8079cb90 gfx_memory_pool_finalize          # libs nn::gfx::MemoryPool::Finalize (replaced)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
 807b47b0 model_unit_calculator_bind       # docs/graphics/injection.md "Where a pose crosses the seam": per unit of a group: mu+0x170 = {0x84c58a80, game object}, mu+0x180 = {g_84cd81d8}, then the calculator set (inlined) with the object's bone; from Player_cct, ChmObj, Flamethrower and f_82e98700 code
@@ -1284,6 +1290,8 @@
 80905430 agl_primitive_shapes_init        # libs/src/agl/agl_SystemInit.cpp (agl::detail::InitializePrimitiveVertexArrays): the primitive shapes' vertex arrays over the meshes' vertex buffers ([g_84ca9c30] = agl::s_pPrimitiveMeshes), and "agl::VertexAttributeHolder" (+0x1e08: every attribute from one zeroed Rgba32f vertex)
 80905a80 agl_vertex_array_set_attribute   # libs/include/agl/agl_Draw.h (agl::VertexArray::SetAttribute): (array, index, buffer, element) the old buffer out of the list when unread, the new one's stream its place in the list
 80905cc0 agl_vertex_array_setup_states    # libs/include/agl/agl_Draw.h (agl::VertexArray::SetUpStates): the 16 attribute (+0x11c) and stream (+0x160) states' defaults, each source's (+0x8, 16 bytes: buffer, element, stream) format, offset and stream, divisor 1 when instanced, the buffers' (+0x110, count +0x108) strides; +0x118 |= 1
+80905fc0 lens_flare_points_init           # libs/include/gsys/gsys_LensFlare.h (LensFlareOcclusion::Points::Initialize; the game no longer reaches it): (angle, points, heap) memory for 256 points of 3 floats and their indices, the vertex array, then lens_flare_points_write
+80906090 lens_flare_points_write          # libs/include/gsys/gsys_LensFlare.h (LensFlareOcclusion::Points::Write; the game no longer reaches it): (angle, points, count, turns) each point a radius, a sine and a cosine; the vertex and index buffers over them
 80906340 agl_vertex_buffer_set_element    # libs/include/agl/agl_Draw.h (agl::VertexBuffer::SetElement): (buffer, index, format, offset, per instance) the element at +0x38 + index*0xc, used
 80906bd0 agl_vertex_buffer_setup          # libs/include/agl/agl_Draw.h (agl::VertexBuffer::SetUp): (buffer, GPUMemAddress, stride, size) the old buffer released, the place (+0xf8), stride +0x118, whole vertices +0x11c, bytes +0x120, the NVN buffer at +0x8 (render manager count +0xd28) and its cache lines flushed
 80906dd0 agl_primitive_vertex_init        # libs/include/agl/agl_SystemInit.h: (object, heap) "agl::PrimitiveVertex": its GPU memory and vertex buffer
@@ -1318,7 +1326,7 @@
 8093e030 agl_index_stream_sets_free       # libs/include/agl/agl_Draw.h (agl::FreeIndexStreamSets): (sead::Buffer of 0xb0-byte sets) each set ended, the last first: its GPUMemBlockBase +0x68, then its index stream (agl_index_stream_destruct inlined); the memory freed and the list emptied; called by f_8093d320 for its +0x3068
 8093e230 gpu_calc_block_finalize          # libs/include/gsys/gsys_LightProbeStorage.h (gsys::LightProbeStorage::Finalize): undoes gpu_calc_block_create: frees each level's cells and its two free-place queues (under their locks), the requests (under +0x378), the GPU memory (gpu_memory_release) and the cells; clears the made flag +0xc
 8093e420 agl_vertex_buffer_sets_free      # libs/include/agl/agl_Draw.h (agl::FreeVertexBufferSets): (sead::Buffer of 0x398-byte sets) each set ended, the last first: its GPUMemBlockBase +0x350 (agl_memory_pool_destruct inlined), its vertex array +0x170 (agl_vertex_array_destruct inlined), the empty f_8093e6c0 of +0x128, its vertex buffer (agl_vertex_buffer_destruct inlined); the memory freed (heap_free_found) and the list emptied; called by f_8093d320 for its +0x3058
-8093e7c0 tera_unit_textures_init          # games/oot/patches/tex_cpu.c: 1x1 format 0x25 textures by dta_alloc_b, cleared with memset at 0x8093ea3c # ?
+8093e7c0 texdata_create_2d                # libs/include/agl/agl_TextureDataInitializer.h (agl::utl::CreateTexture2D): (texture, heap, alignment, format, width, height, levels, shape flags, cleared, linear memory) a 2D texture with memory of its own, its second memory after the first when it has several levels
 8093ef40 gpu_pool_group_remove_empty     # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapMgr::RemoveEmptyGroup): (mgr, heap) under the mgr's lock +0x08, the heap's group found in the sorted list; with no pool left (+0x38 = 0) it is taken out of the list, its +0x20 bit 1 cleared, destroyed (virtual +0x00) and freed on the heap (heap virtual +0x38): 1; else 0 (the group's lock taken and given back)
 8093f200 agl_occlusion_query_delete       # libs/src/agl/agl_OcclusionQuery.cpp (agl::OcclusionQuery::DestructAndDelete): agl_occlusion_query_destruct with gpu_memory_release inlined, then the object's 0x98 bytes given back
 8093f2d0 occlusion_query_memory_destruct  # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::Destruct): the occlusion queries' report block class's destructor (slot 0 of its vtable 0x84c22d28, occlusion_query_alloc's), agl_memory_pool_destruct's code: its own vtable's store dropped, agl::GPUMemBlockBase's 0x84c1aa90 stored (the GOT word g_84cb4f88 + 0x10)
@@ -1567,7 +1575,7 @@
 80bd22b0 texdata_copy_to_buffer           # libs/src/agl/agl_TextureSerializer.cpp utl::CopyTextureToBuffer: (serializer, GPUMemAddress, TextureData) the serializers' read: a buffer on the memory, the texture copied into it in the immediate list, submitted and finished
 80bd2690 gfx_immediate_end                # ends the immediate command buffer (EndRecording, memory used, pool flush) and unlocks it
 80bfedf0 pcc_bbox_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses Boxes.bbox (version 2, count, 44-byte records) into boxes id, min = centre - half-extent, max = centre + half-extent; adds 12 to the x half-extent of box 0x939c55348b5b2455
-80c17040 terrain_tile_load                # docs/direct/terrain-texels.md: its memcpy at +0x544 is an At row (games/oot/patches/assets.c direct_assets_tile)
+80c17040 terrain_tile_load                # libs/src/tera/tera_TileLoad.cpp StreamManager::LoadTile (docs/direct/terrain-texels.md)
 80c176ac terrain_tile_upload # inside the tile load: makes the GPU texture and writes its texels: tera::UploadTexels (tera_TileUpload.cpp)
 80c17c20 pipeline_env_files_create        # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x38e0, &setup, &set, heap) the environment files' object: 0x308-byte files
 80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
@@ -1631,9 +1639,9 @@
 80c54a20 dynres_timing_block_create        # games/oot/patches/pools.c: dynamic resolution's GPU timing object (texdata_model_procedural, kept at +0xaf8): a 0x2000 x2 block at +0x90 the GPU writes (f_80291fc0's dispatch binds it) and dynres_gpu_timing_read invalidates and reads; per-item 0x90 blocks at [+0x38]+0x10; Readback
 80c55070 ubo_object_set_copy               # docs/direct/pool-users.md: a ubo object's current copy (w1 into the high nibble of +0x4a) and its CPU address (+0x18)
 80c55150 model_view_param_set             # hr/port/model/view_param_set.cpp: (unit, slot, value, view) per-view word [unit+0x40]+0x100v+0xb8+8slot, its bit slot+4 at +0xf8, every shape item's +0x14 / +0x16 mask copies, then vfunc +0x2e0
-80c553b0 rgba32f_targets_init             # games/oot/patches/tex_cpu.c: makes 1x1 NVN format 0x2e targets by dta_alloc_b and clears them with memset at 0x80c558bc
+80c553b0 lens_flare_occlusion_init        # libs/include/gsys/gsys_LensFlare.h (gsys::LensFlareOcclusion::Initialize): (occlusion, views, heap) per view its block, the depth sampler and two 1x1 RGBA32F results, each drawn to and copied to a linear one the flares sample; then the points
 80c56160 ubo_view_block_templates_init    # docs/graphics/blocks-camera.md: from dta_pool_config_read: the shape block's layout (+0x90, 15 members, 256 B), ubo_context_layout_init (+0x8), f_80c5b010 (+0x380)
-80c56e10 ubo_object_add_member            # docs/direct/pool-users.md: adds a member to a ubo object's layout (type, count, element size, alignment); type 0x14 is a raw array
+80c56e10 ubo_object_add_member            # libs/include/agl/agl_DrawContext.h (agl::UniformBlock::AddMember): the layout's next member (type, count, element size, alignment); type 0x14 is a raw array
 80c56f50 cull_list_blade_create           # hr/foliage.cpp: culling object a's blade instance list (+0x110, SsboMeshPlacement_Blade): [list+0x30] = 0x5000 (mov 0x80c56f68, str 0x80c56f80; set member 12), three records
 80c571b0 cull_list_stalk_create          # hr/foliage.cpp: culling object a's stalk instance list (+0x148, SsboMeshPlacement_Stalk): [list+0x30] = 0xa000 (set member 6), members 3 x (mesh record, count), counts, 0xa000-entry arrays, the 0x30-byte instances
 80c57410 ubo_context_layout_init          # docs/graphics/blocks-camera.md: gsys_context's member list: ubo_object_init(26) and 26 ubo_object_add_member calls, ending at 0x34f0 (13,552)
@@ -1653,7 +1661,7 @@
 80c5da90 cull_task_block_create           # libs/src/gsys/gsys_FoliageTaskBlock.cpp FoliageUnitRecord::CreateTaskBlocks (GUEST_REPLACE): (record, heap, n, words, bytes) the record's headers and rings of task blocks (two sets of 0x400 units for the dynamic record), each block's ten members, cull_task_block_init, the header holding the block's GPU address; from cull_gpu_object_b_create and cull_task_block_fill
 80c5e790 env_cube_manager_init            # libs/include/agl/agl_CubeMap.h CubeView::pCluster: (M, params, ...) the cube manager's entries (+0xee8), key queues (+0x48 / +0x148), views (ubo_view_env_blocks_create at +0x258), unit pool (+0x848), clusters (+0x12a8: view_frustum_cluster_init each; view k's +0x2d8 = cluster k when the cluster params' +0x18 byte is 1, 0x80c5ea2c..0x80c5ea70)
 80c5ea90 view_frustum_cluster_init         # (obj, params, heap): the cluster object (view + 0x3160): grid sizes, list types +0x24, the UBO +0x430 (3 members: 0x24 words, 3 vec4, 4 vec4), EnvObjIndex +0x4b8 (types << 7 x 16 bytes), temp +0x548; from the view constructor f_80dd71a0 (0x80dd7768)
-80c5f080 ubo_object_init                  # docs/direct/pool-users.md: a ubo object's layout table for n members (+0x10)
+80c5f080 ubo_object_init                  # libs/include/agl/agl_DrawContext.h (agl::UniformBlock::Declare): a block's layout, a table for n members (+0x10)
 80c5f1e0 texdata_water_volume_dummy       # work/assets/native/block-linear.md: WaterVolumeDataDummy; docs/graphics/texture-fallback.md: 4x4 RGBA32F, every texel (50000, 50000, 0, 0): the system-texture dummy E ; hr/renderer.cpp: the water_volume object ctor (program "water_volume" at +0xc8, per-view 0x3600 UBO pools), makes the dummy
 80c5f870 cull_records_block_create        # games/oot/patches/pools.c: two CPU-written record blocks (+0x2c4, +0x318) that actor_records_read_b writes and binds read: Upload
 80c612a0 cull_gpu_results_create          # libs/src/gsys/gsys_FoliageTaskBlock.cpp FoliageMeshPlacement::Create (GUEST_REPLACE): (placement, kind, index, heap) a mesh placement's block (6 members, two copies; records by index from {5120, 65536, 4096}), both copies' counts cleared and flushed; the CPU reads them every frame (FoliageMeshPlacement::ReadBack)
@@ -1749,7 +1757,7 @@
 80dd71a0 view_record_create               # libs/src/gsys/gsys_ViewCreate.cpp (RmViewRecord::Create, GUEST_REPLACE): (view, slot, &ViewSetup, heaps) the view's shadow holder, blocks, draw lists, cameras' flags, occluder and cluster
 80dd77e0 vfx_default_textures_bind        # libs/src/gsys/gsys_ViewCreate.cpp BindVfxDefaultTextures: (white texture, depth texture) their ids into the vfx system's current-core slot and texture
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
-80dd8280 texdata_block_alloc              # docs/direct/pool-users.md: a texture-storage block by ubo_object_block_alloc (texdata_storage_block, the PNG and TGA serializers, tera_unit_textures_init)
+80dd8280 texdata_block_alloc              # libs/include/agl/agl_GPUMemBlock.h (agl::NewTextureBlock): gpu_mem_block_new for a texture's storage (texdata_storage_block, the PNG and TGA serializers, texdata_create_2d): without memory the block is deleted and the place empty; without a pool (size 0) it is deleted and still named
 80dd9020 ubo_env_user_data_set            # docs/graphics/blocks-environment.md: (pipeline, index, ptr, size) into environment block [+0x598]+index*0xc8 at +0x90/+0x98; ubo_env_block_write copies it into the last member
 80dd9060 ubo_env_user_data_set_all        # docs/graphics/blocks-environment.md: ubo_env_user_data_set for every pipeline of the list at [+0xb18] (count +0xb10)
 80dd9190 scene_clocks_periods_set         # hr/port/view_clocks.cpp: pipeline hook listener (event 0x1ca659b9, gfx_module_init_register): scene ([E+8]) clock periods +0x3bd8/+0x3be0/+0x3be8 = 600, 3600, 216000 (c3 m3), then f_80dd91f0 (kind 1) or texdata_model_procedural (kind 0)
@@ -1830,6 +1838,7 @@
 80ec6bc0 fluid_ctor                       # docs/graphics/fluid.md 1: the 0x28a8-byte fluid object (vtable g_84baa238), made by texdata_model_procedural and kept at scene+0xb68; +0x2888 = 0x200 (N), +0x288c = 1 (projection loops)
 80ec7530 fluid_views_create               # docs/graphics/fluid.md 5b: from fluid_init 0x809e739c: allocates count x 0x1600 view records and runs fluid_view_ctor on each
 80ec75e0 fluid_view_ctor                  # docs/graphics/fluid.md 5b: one fluid view record; zeroes +0x15c0..+0x15fc (0x80ec78d4..0x80ec78f8), so T (+0x15e8), the grid ints and the previous centre start at 0
+80ec9180 lens_flare_results_alloc         # libs/include/gsys/gsys_LensFlare.h (LensFlareOcclusion::View::AllocateResults; the game no longer reaches it): (list, heap) the view's two results of 0x250 bytes: the count, then the pointer
 80ecbe30 gsys_scene_view_layout_create    # libs/include/gsys/gsys_SystemTask.h: the scene views' shared layout's createInstance (gsys::s_pSceneViewLayout)
 80ecc030 euler_rotation_rows              # hr/port/env/rendering_mode.cpp: 3x4 rotation rows from three angles (math_sincosf), w lanes 0
 80ecc2f0 vegetation_manager_ctor             # hr/foliage.cpp: the vegetation manager (mgr = [[g_84c9f2c8]]+0x120): ubo objects at +0xa8 .. +0x4f8, +0x18 / +0x580 / +0x610, the Res sets (0x60 bytes) and list objects (+0xac0 ..)
@@ -1842,6 +1851,7 @@
 80ece4a0 depth_picks_create                # the three depth pick objects of an owner (+8, +0x10, +0x18: f_80d336b0, then gpu_result_block_b_create for 4, 0xc0 and 0x80 items)
 80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
 80ecee50 view_records_create              # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (&pipeline +0x130, count, heap) the 0x5548-byte view records
+80ecf6a0 lens_flare_views_alloc           # libs/include/gsys/gsys_LensFlare.h (LensFlareOcclusion::AllocateViews; the game no longer reaches it): (list, count, heap) the views of 0x578 bytes: the count, then the pointer
 80ed0780 probe_capture_arg_init           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the probes' capture's arguments' constructor
 80ed7770 instance_array_alloc             # libs/docs/gsys-culling.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
 80ed84a0 sead_thread_set_affinity         # (thread, &cores): +0xb0, nn::os::SetThreadCoreMask
@@ -1913,14 +1923,14 @@
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
-81028410 agl_layer_renderer_create        # libs/include/gsys/gsys_SystemTask.h: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
+81028410 agl_layer_renderer_create        # libs/include/agl/agl_Layer.h agl::lyr::CreateLayerRenderer: the layer renderer's createInstance (agl::lyr::s_pLayerRenderer)
 81028640 gsys_system_settings_construct   # libs/include/gsys/gsys_SystemTask.h gsys::SystemSettings::Construct: the 0x518 settings constructed in place (the system task's +0xd0)
 8102d690 g3d_material_obj_block_buffer_size # libs/src/g3d/g3d_MaterialObj.cpp MaterialObj::CalculateBlockBufferSize
 8102d910 model_unit_list_append           # appends a unit list to another
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
 81038b90 resource_handle_take_failure     # libs/src/engine/engine_Resource.cpp Handle::TakeFailure (GUEST_REPLACE): the status from the failed unit's flags (+0xc bits 7..15), reported, then resource_handle_unload
-810a7b70 display_size_setup               # games/oot/patches/oot_probes.c: sets up the display-size object from a config
+810a7b70 display_size_setup               # gsys::DisplaySettings::Initialize: sets up the display-size object from a config
 810a7f40 display_frame_size_set           # games/oot/patches/oot_probes.c: the frame size display_scale_mode_select computed (its argument at sp + 16) # ? role from the call site only
 810aaab0 vegetation_leaf_slots_create      # libs/include/gsys/gsys_Foliage.h FoliageLeafSlots::Create (GUEST_CALL): (slots, count, heap) count x 8 bytes from the heap (sead_heap_try_alloc), each {u32 0, u16 0}
 810bff70 ui_arc_resource_open             # agent/gameui game-ui.md, not re-read: eui::ArcResourceMgr: UI/Layout2Archive/<category>.<version>...blarc and its bntx
@@ -2257,6 +2267,8 @@
 8156abc0 ui_ring_empty                     # libs (replaced): ui_spine
 8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
 8156ca60 font_plot_caller_a               # docs/direct/terrain-texels.md: reaches the glyph writer
+8156cfb0 font_res_texture_init            # libs/include/nn/font/font_ResFont.h (nn::font::ResFont::InitializeTexture): (font, device, file) the BNTX in a font file: the pool, the texture and its view, once
+8156d110 font_res_finalize                # libs/include/nn/font/font_ResFont.h (nn::font::ResFont::Finalize): (font, arg) the slot given back, the texture and the pool ended, the font without its file
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md
 81681670 sys_setjmp_wrapper               # runtime/hos_setjmp.c: returns setjmp's result
 81681690 ui_text_box_texture_thread       # runtime/hos_setjmp.c: UpdateTextBoxTextureThread (setjmp)
@@ -3194,6 +3206,7 @@
 83ab6580 tera_height_sample              # libs/src/tera/tera_Height.cpp: (view, sampler, u, v) one patch corner height: bounds level 0's four texels bilinear (float or u16 / 65535), view +0x20 + (+0x24 - +0x20) * h; called 4x by tera_ground_node_test in mode 3D
 83ab97e0 stream_index_range_draw          # libs/include/agl/agl_PrimitiveDraw.h agl::record::StreamIndexRange::Draw (GUEST_REPLACE): (range, holder, baseInstance) its virtual +0x30 (stream_index_range_draw_part) on all of it (0, count, 1 instance, 0), inlined when the slot is its own; the count back (the tail call's result: summary::result_must)
 83ab9960 stream_index_range_draw_part     # libs/include/agl/agl_PrimitiveDraw.h agl::record::StreamIndexRange::DrawPartOwn (GUEST_REPLACE): (range, holder, firstOffset, count, instances, baseVertexOffset, baseInstance) DrawElementsInstanced / BaseVertex / plain of [+0x10] from +0x24 + firstOffset; the count back
+83ac5cd0 tera_resource_data_moved         # libs/src/tera/tera_TileUpload.cpp OnTextureMoved: (owner, StreamNotice): tera_resource_data_setup over the new memory
 83ac6650 stream_released_destroy          # libs/include/tera/tera_System.h (tera::StreamManager::DestroyReleased): (manager, group, notify) under +0x50 the released textures (+0x30d0) in the group's heaps (all for null) told (notify) and destroyed
 83ac67a0 tera_reset_layout_misses         # libs/src/tera/tera_SceneMaterials.cpp StreamManager::ResetLayoutMisses
 83ac6dd0 stream_find_texture              # (manager, 256 lists, name, crc32)

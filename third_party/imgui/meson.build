@@ -1,4 +1,4 @@
-# Dear ImGui (PROVENANCE.md): the display-list viewer's panel (renderer/vk_overlay.cpp), drawn by its Vulkan backend with
+# Dear ImGui (PROVENANCE.md): the display-list viewer's panel (libs/src/vk/vk_overlay.cpp), drawn by its Vulkan backend with
 # the renderer's functions (IMGUI_IMPL_VULKAN_NO_PROTOTYPES: ImGui_ImplVulkan_LoadFunctions). A static library, imgui_lib,
 # and imgui_dep: its headers and the defines both sides compile with. No files, no shell, no clipboard of its own.
 imgui_args = ['-DIMGUI_IMPL_VULKAN_NO_PROTOTYPES', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS',

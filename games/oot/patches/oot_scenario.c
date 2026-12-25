@@ -22,6 +22,9 @@
                                   NextBanc, NextStartPos, BootEventName Dm_SY_BancChangeArrive and IsCheckAir false
                                   (docs/parked-patches.md "teleport and age"). Refused while a map loads or an event plays;
                                   answered once the request is made (wait_until in_play waits for the new map)
+     terrain_free <share>         (test-only) the share of the terrain stream's memory under which the game frees released
+                                  tiles (its stream manager's +0x7ebc, 0.1): near 1, each release leaves a hole, and the
+                                  worker compacts the heap all the time (docs/direct/terrain-texels.md)
      freeze [early], unfreeze     (test-only) the world's two steps 0 from the next frame on, or the game's again: game
                                   logic runs but advances nothing, rendering goes on (oot_probes.c frame_step;
                                   deviations.tsv world-freeze); early [<n>]: from the frame after Link's n-th update in
@@ -104,6 +107,19 @@ static int clock_to(const char *text, unsigned *h, unsigned *m) {
     const uint64_t world = g_oot_world;
     if (!world || !hos_guest_range(world + 0x510, 8) || !G64(world + 0x510)) return 0;
     world_set_time(world, *h * 3600 + *m * 60);
+    return 1;
+}
+
+static int terrain_free(const char *args) {
+    float share;
+    if (sscanf(args, "%f", &share) != 1 || !(share >= 0 && share <= 1)) return 0;
+    const uint64_t streams = g_oot_terrain && hos_guest_range(g_oot_terrain + 0x80, 8) ? G64(g_oot_terrain + 0x80) : 0;
+    if (!streams || !hos_guest_range(streams + 0x7ebc, 4)) {
+        hos_scenario_answer(0, "terrain_free: no terrain stream");
+        return 1;
+    }
+    memcpy((void *)(uintptr_t)(streams + 0x7ebc), &share, sizeof share);
+    hos_scenario_answer(1, "terrain_free: %.3f", (double)share);
     return 1;
 }
 
@@ -309,6 +325,7 @@ void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
     if (!strcmp(word, "where")) ok = where(actor);
     else if (!strcmp(word, "teleport")) ok = teleport(actor, args);
     else if (!strcmp(word, "time")) ok = set_time(args);
+    else if (!strcmp(word, "terrain_free")) ok = terrain_free(args);
     else if (!strcmp(word, "equip")) ok = equip(args);
     else if (!strcmp(word, "warp")) ok = warp(actor, sp, args);
     else if (!strcmp(word, "effect")) ok = effect(actor, args);

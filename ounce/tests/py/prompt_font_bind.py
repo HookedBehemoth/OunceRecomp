@@ -1,6 +1,6 @@
 """Game-free: the button prompts' font patch at run time (games/oot/patches/prompts.c cmap4_glyph, cmap4_bind) on a cmap made the way the
 build makes it (tools/prompts/prompt_assets.py cmap4): a bound Switch button's code point gets its pad input's icon, an unbound one keeps
-its own, and the pad icons stay. Also the faces' order: games/oot/patches/prompts.c faces[], renderer/api/vk_api.h HOS_PROMPT_* and
+its own, and the pad icons stay. Also the faces' order: games/oot/patches/prompts.c faces[], libs/include/vk/vk_api.h HOS_PROMPT_* and
 tools/prompts/prompt_faces.py FACES (after the Switch).
 
 python -I -B ounce/tests/py/prompt_font_bind.py [--cc clang]
@@ -41,14 +41,14 @@ def main():
     p.add_argument("--cc", default="clang")
     a = p.parse_args()
     src = (ROOT / "games/oot/patches/prompts.c").read_text(encoding="utf-8")
-    api = (ROOT / "renderer/api/vk_api.h").read_text(encoding="utf-8")
+    api = (ROOT / "libs/include/vk/vk_api.h").read_text(encoding="utf-8")
 
     faces = re.search(r"faces\[HOS_PROMPT_N\] = \{([^}]*)\}", src)
     check(faces is not None, "games/oot/patches/prompts.c has no faces[HOS_PROMPT_N]")
     names = re.findall(r'"([a-z0-9]+)"', faces.group(1))
     check(names == ["switch"] + list(prompt_faces.FACES), "faces[] %s is not the Switch then prompt_faces.FACES" % names)
     enum = re.search(r"enum \{ (HOS_PROMPT_SWITCH[^}]*)\}", api)
-    check(enum is not None, "renderer/api/vk_api.h has no HOS_PROMPT_* enum")
+    check(enum is not None, "libs/include/vk/vk_api.h has no HOS_PROMPT_* enum")
     ids = [e.strip() for e in enum.group(1).split(",") if e.strip()]
     check(ids == ["HOS_PROMPT_" + n.upper() for n in names] + ["HOS_PROMPT_N"], "HOS_PROMPT_* %s is not faces[]" % ids)
 
@@ -60,7 +60,7 @@ def main():
     codes = list(prompt_assets.SWITCH) + [prompt_assets.PAD_BASE + i for i in range(len(prompt_assets.PADS))]
 
     harness = "\n".join([
-        "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>", '#include "renderer/api/vk_api.h"',
+        "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>", '#include "libs/include/vk/vk_api.h"',
         "#define PAD_BASE 0xF700",
         "static int hos_binding(int set, int button, int slot) {",
         "    (void)slot;",

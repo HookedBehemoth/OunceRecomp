@@ -53,8 +53,29 @@ fn add(main: &Path, name: &str, base: Option<&str>) {
         }
     };
     step("its ounce", Command::new("cargo").args(["build", "--release", "--quiet", "-p", "ounce", "--manifest-path", "ounce/Cargo.toml"]));
-    step("libs' unit tests", Command::new("meson").args(["setup", "build/zoo", "--native-file", "renderer/meson/clang.ini"]));
+    step("libs' unit tests", &mut zoo_setup(&dir));
     println!("{} (branch wt/{name}, from {base})", dir.display());
+}
+
+/// `meson setup build/zoo` in the checkout at root, with the SDL the builder links: the system's may have no headers
+pub fn zoo_setup(root: &Path) -> Command {
+    let mut c = Command::new("meson");
+    c.current_dir(root).args(["setup", "build/zoo", "--native-file", "libs/src/vk/meson/clang.ini"]);
+    // (the reference checkout of an older commit may not know the option)
+    if std::fs::read_to_string(root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
+        c.arg(format!("-Dsdl_headers={}", sdl(root).display()));
+    }
+    c
+}
+#[cfg(not(windows))]
+fn sdl(root: &Path) -> std::path::PathBuf {
+    let cache = crate::config().cache_dir();
+    let jobs = std::thread::available_parallelism().map_or(1, |n| n.get());
+    crate::sdl::find(root, &cache, jobs, &crate::sysroot::find(root, &cache))
+}
+#[cfg(windows)]
+fn sdl(_root: &Path) -> std::path::PathBuf {
+    crate::windows::sdl(&crate::config().cache_dir())
 }
 
 /// Why a worktree is not to be deleted: changes not committed, or commits that `trunk` has neither as they are nor as

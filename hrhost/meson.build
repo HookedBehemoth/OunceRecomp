@@ -8,7 +8,7 @@ hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
 hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp', 'game_movie.cpp', 'game_options.cpp')
-hrhost_incs = include_directories('.', '../runtime', '../runtime/os', '../renderer/api', '../third_party/a64-kit/rt', '../games/oot/patches')
+hrhost_incs = include_directories('.', '../runtime', '../libs/include/host', '../libs/include/vk', '../third_party/a64-kit/rt', '../games/oot/patches')
 # The bodies of the GUEST_CALL declarations of libs and hrhost (guest_call.h; docs/boundary.md), and the boundary's
 # inventory, boundary.tsv in this build folder: ounce build copies it to work/oot/boundary.tsv when it changed, where the
 # lift reads it (ounce/builder/src/tables.rs; never committed)

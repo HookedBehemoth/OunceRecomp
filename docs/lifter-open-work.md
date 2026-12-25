@@ -88,7 +88,7 @@ guaranteed. First step: the leaf subset, on/off.
 - **The null-call skip before every BLR and BR** (`hos_null_call`, `hos_null_jump`, `runtime/hos_hostcall.c`) exists for a
   game site nobody has identified. Find the site and patch it there, then drop the test.
 - **Split the renderer's host side out of `runtime/`** (`nvn_native.c` and its helpers). The OS layer is already
-  `runtime/os`, and each game's code is in `games/<game>/patches`.
+  `libs/src/host`, and each game's code is in `games/<game>/patches`.
 - **Build.** `-fsplit-machine-functions` with a profile, hot and cold wrappers, and 2 MB text pages for the lifted code.
   None measured.
 

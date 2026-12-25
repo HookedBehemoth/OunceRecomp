@@ -1,0 +1,203 @@
+#include "host/host_File.h"
+
+#include <cstring>
+#include <cwchar>
+#include <new>
+
+#include "host_SystemError.h"
+#include "host_Windows.h"
+
+// A path is UTF-8 with '/' (Win32 takes either separator) and becomes UTF-16 at each call.
+namespace host {
+
+namespace {
+
+constexpr DWORD kShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+constexpr DWORD kMostAtOnce = 0x40000000;
+
+HANDLE ToHandle(intptr_t handle) { return reinterpret_cast<HANDLE>(handle); }
+
+Error Check(BOOL isDone) { return isDone ? Error::None : GetLastSystemError(); }
+
+OVERLAPPED ToOverlapped(uint64_t offset) {
+    OVERLAPPED overlapped{};
+    overlapped.Offset = static_cast<DWORD>(offset);
+    overlapped.OffsetHigh = static_cast<DWORD>(offset >> 32);
+    return overlapped;
+}
+
+DWORD ToLength(size_t size) { return size > kMostAtOnce ? kMostAtOnce : static_cast<DWORD>(size); }
+
+PathKind::Type ToType(DWORD attributes) {
+    return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ? PathKind::Type::Folder : PathKind::Type::File;
+}
+
+DWORD ToDisposition(OpenMode mode) {
+    if (Has(mode, OpenMode::Exclusive)) return CREATE_NEW;
+    if (Has(mode, OpenMode::Create)) return Has(mode, OpenMode::Truncate) ? CREATE_ALWAYS : OPEN_ALWAYS;
+    return Has(mode, OpenMode::Truncate) ? TRUNCATE_EXISTING : OPEN_EXISTING;
+}
+
+}  // namespace
+
+Result<File> File::Open(const char* pPath, OpenMode mode) {
+    const WidePath path(pPath);
+    if (!path.isValid) return Error::NotFound;
+    const DWORD access = (Has(mode, OpenMode::Read) ? GENERIC_READ : 0) | (Has(mode, OpenMode::Write) ? GENERIC_WRITE : 0);
+    const HANDLE handle =
+        CreateFileW(path.text, access != 0 ? access : GENERIC_READ, kShareAll, nullptr, ToDisposition(mode), FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) return File(reinterpret_cast<intptr_t>(handle));
+    const Error error = GetLastSystemError();
+    // (CreateFile refuses a folder with access denied, as Linux' open of one for writing)
+    const DWORD attributes = GetFileAttributesW(path.text);
+    return attributes != INVALID_FILE_ATTRIBUTES && ToType(attributes) == PathKind::Type::Folder ? Error::Access : error;
+}
+
+File::~File() {
+    if (m_Handle != kNone) CloseHandle(ToHandle(m_Handle));
+}
+
+int64_t File::ReadAt(std::span<std::byte> buffer, uint64_t offset) {
+    size_t done = 0;
+    while (done < buffer.size()) {
+        OVERLAPPED at = ToOverlapped(offset + done);
+        DWORD length = 0;
+        if (!ReadFile(ToHandle(m_Handle), buffer.data() + done, ToLength(buffer.size() - done), &length, &at)) {
+            if (GetLastError() == ERROR_HANDLE_EOF) break;
+            return done != 0 ? static_cast<int64_t>(done) : static_cast<int64_t>(GetLastSystemError());
+        }
+        if (length == 0) break;
+        done += length;
+    }
+    return static_cast<int64_t>(done);
+}
+
+int64_t File::WriteAt(std::span<const std::byte> bytes, uint64_t offset) {
+    size_t done = 0;
+    while (done < bytes.size()) {
+        OVERLAPPED at = ToOverlapped(offset + done);
+        DWORD length = 0;
+        if (!WriteFile(ToHandle(m_Handle), bytes.data() + done, ToLength(bytes.size() - done), &length, &at)) {
+            return static_cast<int64_t>(GetLastSystemError());
+        }
+        if (length == 0) return static_cast<int64_t>(Error::Failed);
+        done += length;
+    }
+    return static_cast<int64_t>(done);
+}
+
+int64_t File::GetSize() const {
+    LARGE_INTEGER size;
+    return GetFileSizeEx(ToHandle(m_Handle), &size) ? static_cast<int64_t>(size.QuadPart) : static_cast<int64_t>(GetLastSystemError());
+}
+
+Error File::Resize(uint64_t size) {
+    FILE_END_OF_FILE_INFO info;
+    info.EndOfFile.QuadPart = static_cast<LONGLONG>(size);
+    return Check(SetFileInformationByHandle(ToHandle(m_Handle), FileEndOfFileInfo, &info, sizeof(info)));
+}
+
+Error File::Flush() {
+    return FlushFileBuffers(ToHandle(m_Handle)) || GetLastError() == ERROR_INVALID_HANDLE ? Error::None : GetLastSystemError();
+}
+
+bool File::TryLock() {
+    OVERLAPPED at{};
+    return LockFileEx(ToHandle(m_Handle), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD, MAXDWORD, &at) != 0;
+}
+
+void File::ExpectRandomReads() {}   // (a hint only: Windows takes it at the open, FILE_FLAG_RANDOM_ACCESS)
+
+std::span<const std::byte> File::MapForever() {
+    const int64_t size = GetSize();
+    if (size <= 0) return {};
+    const ScopedHandle mapping(CreateFileMappingW(ToHandle(m_Handle), nullptr, PAGE_READONLY, 0, 0, nullptr));
+    if (!mapping) return {};
+    const void* pBytes = MapViewOfFile(mapping.Get(), FILE_MAP_READ, 0, 0, 0);   // (the view keeps the mapping)
+    if (!pBytes) return {};
+    return {static_cast<const std::byte*>(pBytes), static_cast<size_t>(size)};
+}
+
+PathKind GetPathKind(const char* pPath) {
+    const WidePath path(pPath);
+    const DWORD attributes = path.isValid ? GetFileAttributesW(path.text) : INVALID_FILE_ATTRIBUTES;
+    if (attributes == INVALID_FILE_ATTRIBUTES) return {};
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) return {ToType(attributes), false};
+    // (followed: a link to nothing is nothing, as stat's answer on Linux)
+    const ScopedHandle target(CreateFileW(path.text, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    if (!target) return {};
+    BY_HANDLE_FILE_INFORMATION info;
+    return {ToType(GetFileInformationByHandle(target.Get(), &info) ? info.dwFileAttributes : attributes), true};
+}
+
+Error MakeFolder(const char* pPath) {
+    const WidePath path(pPath);
+    return path.isValid ? Check(CreateDirectoryW(path.text, nullptr)) : Error::NotFound;
+}
+Error RemoveFolder(const char* pPath) {
+    const WidePath path(pPath);
+    return path.isValid ? Check(RemoveDirectoryW(path.text)) : Error::NotFound;
+}
+Error RemoveFile(const char* pPath) {
+    const WidePath path(pPath);
+    return path.isValid ? Check(DeleteFileW(path.text)) : Error::NotFound;
+}
+Error Rename(const char* pFrom, const char* pTo, Replace replace) {
+    const WidePath from(pFrom), to(pTo);
+    if (!from.isValid || !to.isValid) return Error::NotFound;
+    return Check(MoveFileExW(from.text, to.text, replace == Replace::Yes ? MOVEFILE_REPLACE_EXISTING : 0));
+}
+Error ChangeFolder(const char* pPath) {
+    const WidePath path(pPath);
+    return path.isValid ? Check(SetCurrentDirectoryW(path.text)) : Error::NotFound;
+}
+
+struct Folder::State {
+    HANDLE search;
+    WIN32_FIND_DATAW found;
+    bool isFirst;   ///< `found` holds an entry that Next has not given yet
+};
+
+Result<Folder> Folder::Open(const char* pPath) {
+    char pattern[kPathMax];
+    size_t length = std::strlen(pPath);
+    while (length > 1 && (pPath[length - 1] == '/' || pPath[length - 1] == '\\')) --length;
+    if (length + 3 > sizeof(pattern)) return Error::Invalid;
+    std::memcpy(pattern, pPath, length);
+    std::memcpy(pattern + length, "/*", 3);
+    const WidePath path(pattern);
+    if (!path.isValid) return Error::NotFound;
+    State* pState = new (std::nothrow) State{};
+    if (!pState) return Error::NoMemory;
+    pState->search = FindFirstFileExW(path.text, FindExInfoBasic, &pState->found, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+    if (pState->search == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        delete pState;
+        return error == ERROR_DIRECTORY ? Error::Access : ToError(error);
+    }
+    pState->isFirst = true;
+    return Folder(pState);
+}
+
+Folder::~Folder() {
+    if (!m_pState) return;
+    FindClose(m_pState->search);
+    delete m_pState;
+}
+
+bool Folder::Next(FolderEntry* pOut) {
+    const WIN32_FIND_DATAW& found = m_pState->found;
+    while (std::exchange(m_pState->isFirst, false) || FindNextFileW(m_pState->search, &m_pState->found)) {
+        if (std::wcscmp(found.cFileName, L".") == 0 || std::wcscmp(found.cFileName, L"..") == 0) continue;
+        *pOut = {};
+        ToNarrow(found.cFileName, pOut->name, sizeof(pOut->name));
+        pOut->kind.type = ToType(found.dwFileAttributes);
+        if (pOut->kind.type == PathKind::Type::File) pOut->size = static_cast<uint64_t>(found.nFileSizeHigh) << 32 | found.nFileSizeLow;
+        pOut->kind.isLink = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                            (found.dwReserved0 == IO_REPARSE_TAG_SYMLINK || found.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
+        return true;
+    }
+    return false;
+}
+
+}  // namespace host

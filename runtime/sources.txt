@@ -1,6 +1,5 @@
 # The runtime's C files, relative to this folder, in the link's order. ounce build compiles them with the game's
 # patch files (its game.toml's `patches`), and the lift's patch scan reads both.
-settings.c
 bench.c
 scenario.c
 game_hooks.c
@@ -13,7 +12,6 @@ hos_hostcall.c
 hos_main.c
 hos_mem.c
 hos_process.c
-media/hos_sdl.c
 hos_setjmp.c
 hos_svc.c
 hos_thread.c
@@ -34,9 +32,3 @@ nn_vi.c
 nn_video.c
 nvdrv.c
 nvn_native.c
-media/pad_sdl.c
-media/display_sdl.c
-os/os_linux.c
-os/os_guest_linux.c
-os/os_windows.c
-os/os_guest_windows.c

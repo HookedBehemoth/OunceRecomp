@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// NVN's objects as storage of their sizes (renderer/api/nvn_api.h's, here once): what nn::gfx's backend makes and uses
+// NVN's objects as storage of their sizes (libs/include/vk/nvn_api.h's, here once): what nn::gfx's backend makes and uses
 // through the procs (nvn_ProcList.h). Their insides are NVN's. Read as C and as C++; callers outside gfx name them
 // through nn/gfx/gfx_NvnObject.h
 

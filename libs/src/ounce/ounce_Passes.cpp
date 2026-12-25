@@ -7,7 +7,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "renderer.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 
 extern volatile int64_t hos_present_count;
 

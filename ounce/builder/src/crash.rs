@@ -3,7 +3,7 @@
 //! its guest registers and x29 chain), one report at a time. After the run ounce writes them into the run folder's
 //! crash.txt:
 //! - host frames through llvm-symbolizer: function, then file:line (paths from the checkout's root: libs/, runtime/,
-//!   renderer/ ...), inlined frames under the frame they are inlined into; the report's own frames left out;
+//!   libs/src/vk/ ...), inlined frames under the frame they are inlined into; the report's own frames left out;
 //! - guest addresses (the lr chain, code pointers in registers) as the lifted function holding them (the executable's
 //!   f_<address> symbols), its label and note from games/<game>/labels.txt, and whether a patch replaces it
 //!   (PATCH_FUNC in games/<game>/patches);
@@ -232,9 +232,12 @@ impl Guest {
 
 /// the report's own frames (the fault's handler, hos_fatal): left out of the frames shown
 fn machinery(f: &str) -> bool {
-    ["hos_crash_report", "report_crash", "on_signal_body", "on_signal", "hos_fatal", "hos_fatal_lr", "(anonymous namespace)::Fatal", "__restore_rt"]
+    ["host::CaptureBacktrace", "host::(anonymous namespace)::LogBacktrace", "host::WriteCrashReport", "host::ReportCrash", "host::ReportFatal",
+     "host::Fatal", "host::(anonymous namespace)::OnSignal", "hos_fatal", "hos_fatal_lr",
+     "(anonymous namespace)::Fatal", "__restore_rt"]
         .iter()
         .any(|m| f == *m || f.starts_with(&format!("{m}(")))
+        || f.starts_with("host::FaultHandlers::")
 }
 
 /// The host backtrace's words as (module, offset): module names may hold spaces ("Ocarina of Time+0x10" is three words)
@@ -412,7 +415,7 @@ mod tests {
         assert_eq!(bt, vec![("Ocarina of Time".into(), 0x10), ("libc.so.6".into(), 0x44e70), ("Ocarina of Time".into(), 0xa54f4bf)]);
         assert_eq!(tidy("/r/work/renderer/../../libs/src/a.cpp", "/r/"), "libs/src/a.cpp");
         assert_eq!(tidy("/usr/src/glibc/signal/../sysdeps/raise.c", "/r/"), "/usr/src/glibc/sysdeps/raise.c");
-        assert!(machinery("report_crash") && machinery("hos_fatal") && !machinery("engine::Fatal(char const*)"));
+        assert!(machinery("host::ReportCrash(host::Fault const&, unsigned long)") && machinery("hos_fatal") && machinery("host::FaultHandlers::AskLast(host::Fault const&) const") && !machinery("engine::Fatal(char const*)"));
     }
 
     #[test]

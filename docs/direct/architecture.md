@@ -8,9 +8,9 @@ The rules the back end keeps and the open work are in [the direct back end plan]
 
 The host's NVN layer, `runtime/nvn_native.c`, keeps the NVN objects: device, memory pools, buffers, textures, samplers,
 syncs and events, and a command buffer's open list. Commands are not its: libs (`libs/src/gfx/gfx_CommandBuffer.cpp`)
-calls the back end's function for each, on the calling thread (`renderer/api/gpu_cmd_api.h`), with the open list that
+calls the back end's function for each, on the calling thread (`libs/include/vk/gpu_cmd_api.h`), with the open list that
 `nvn_cmd_record` gives. A command proc that the game's own code would call is not implemented and stops the game. The
-lists' interface is `renderer/api/vk_list_api.h`, the objects' formats are in `renderer/api/rx_nvn.h`, and the host's side
+lists' interface is `libs/include/vk/vk_list_api.h`, the objects' formats are in `libs/include/vk/rx_nvn.h`, and the host's side
 is `runtime/renderer.h`. What is still NVN, and how it goes, is in [the plan](../libs-vulkan-plan.md).
 
 NVN alone does not say everything the back end needs. For example, a render job's command list is anonymous. Each
@@ -19,7 +19,7 @@ missing fact comes from the engine code that has it: libs' code, or a hook on th
 | NVN lacks | Taken from |
 |---|---|
 | which pass a render job belongs to | the job recorder's pass key ([render jobs](jobs.md)) |
-| the job's target formats | a table keyed by the pass key, filled where the layer lists call their jobs (`renderer/vk_pass.cpp`) |
+| the job's target formats | a table keyed by the pass key, filled where the layer lists call their jobs (`libs/src/vk/vk_pass.cpp`) |
 | what kind of list a recording is | libs, where it begins the recording (`nn::gfx::CommandListInfo`) |
 | final deferred texture handles | a copy at the guest's submit |
 | whether a texture's image exists | the texture loader hooks and libs' render-target allocator, at registration |
@@ -86,7 +86,7 @@ What a translated program expects at a draw is in [the shader contract](shader-c
 ## Guest memory on the GPU
 
 Every memory pool the game makes gets its class when it is made, from its NVN flags and the role of the code that makes
-it ([memory](../graphics/memory.md), `renderer/api/nvn_pool_role.h`). A pool the GPU uses has a region: a buffer over the
+it ([memory](../graphics/memory.md), `libs/include/vk/nvn_pool_role.h`). A pool the GPU uses has a region: a buffer over the
 pool's NVN address range, in an arena of its memory type: device-local for VRAM, uploaded and mapped
 pools, host-cached for pools that the CPU reads back. For the last two the game's pointer is the Vulkan mapping. Shaders, vertex and index buffers, copies and reports find a region by its NVN address. A use outside every
 region stops the game.
@@ -121,7 +121,7 @@ the store has no record of, and a texture with packaged data that is not the sto
 naming the game's call, and a strict event. There is no texture cache keyed by guest bytes and no page tracking.
 
 Virtual and physical memory pools exist only where a game patch claims them as render-target storage
-(the images role, `renderer/api/nvn_pool_role.h`): their GPU range has no memory behind it, and `nvnMemoryPoolMapVirtual` does nothing. Any
+(the images role, `libs/include/vk/nvn_pool_role.h`): their GPU range has no memory behind it, and `nvnMemoryPoolMapVirtual` does nothing. Any
 other virtual or physical pool, and any other mapping, is an error. Sparse textures are not supported.
 
 ## Task and mesh shaders
@@ -135,7 +135,7 @@ Occlusion queries are real Vulkan queries. At the end of the rendering they were
 and one compute step writes each report's 16 bytes (counter and timestamp) at its guest address. The game's CPU readers
 then read plain memory. A render condition is Vulkan conditional rendering on the low word of the report's first
 counter; `debug.condcheck` counts conditions that need more than that (none seen). The details are in
-`renderer/vk_query.h`.
+`libs/src/vk/vk_query.h`.
 
 ## Submission
 
@@ -147,13 +147,13 @@ is held on the host. An NVN sync is the timeline value of its submission's last 
 
 Each recording thread has a command pool, a frame arena, query pools and a task pool per command slot, three slots in
 rotation. A slot is reset as a whole once the GPU is past its last submission. A list kept alive longer (a pause, for
-example) sets its slot aside, and the thread gets one slot more (`renderer/vk_cmd.h`).
+example) sets its slot aside, and the thread gets one slot more (`libs/src/vk/vk_cmd.h`).
 
 ## Engine code above NVN
 
 The frame above NVN is libs' code, run by `hrhost/` ([the frame spine](../graphics/seam/frame-spine.md)). Texture
-loading stays a hook on the game (`games/oot/patches/assets.c`), because the game's loader keeps a resident CPU copy of
-every texel.
+loading is libs' too, and leaves the texels out of the game's texture heap ([texture streaming](texture-streaming.md)).
+The terrain's tiles keep theirs in their own memory ([terrain tiles](terrain-texels.md)).
 
 The game patches the back end relies on are declared in `games/oot/patches`. To list every patch and the site it
 applies to, run `ounce/target/release/ounce-lift scan --game games/oot`.

@@ -46,7 +46,7 @@ function called thousands of times a frame: gdb stops the game to check it each 
 ## What to know
 
 - The runtime and the renderer answer some memory faults themselves (their write watches), so `ounce debug` lets
-  SIGSEGV, SIGBUS, SIGILL and SIGFPE pass. A real crash stops in `report_crash` (`runtime/hos_process.c`); the faulting
+  SIGSEGV, SIGBUS, SIGILL and SIGFPE pass. A real crash stops in `host::ReportCrash` (`libs/src/host/host_Crash.cpp`); the faulting
   frame is below the signal handler in the backtrace.
 - libs is built with `-O2 -g`: some locals print `<optimized out>`. Print the argument one frame up, or a field through
   `this`. The runtime has line tables only: functions and lines, no locals.
@@ -59,6 +59,6 @@ function called thousands of times a frame: gdb stops the game to check it each 
 libs' unit tests can be built with the address and the undefined behavior sanitizer:
 
 ```sh
-meson setup build/zoo-san --native-file renderer/meson/clang.ini -Db_sanitize=address,undefined -Db_lundef=false
+meson setup build/zoo-san --native-file libs/src/vk/meson/clang.ini -Db_sanitize=address,undefined -Db_lundef=false
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 meson test -C build/zoo-san --suite libs --print-errorlogs
 ```

@@ -4,7 +4,7 @@
 #include "nn/types.h"
 
 // The queues the engine submits its lists to, and what orders the work: fences the CPU waits for, events that lists and
-// the CPU set and lists wait for. The renderer's (renderer/api/vk_list_api.h)
+// the CPU set and lists wait for. The renderer's (libs/include/vk/vk_list_api.h)
 
 struct NvnTextureObject;
 

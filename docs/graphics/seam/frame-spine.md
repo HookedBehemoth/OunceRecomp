@@ -88,7 +88,7 @@ A layer is recorded only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h
 - A `PATCH_FUNC` in `games/oot/patches/frame_spine*.c` runs the translated function in place of the game's, on the
   game's own objects and threads. Addresses are the same on both sides, so nothing is copied. The entries it calls are
   in `hrhost/hr_host.h` (`hrhost/spine*.cpp`).
-- **Commands:** libs calls the renderer (`renderer/api/gpu_cmd_api.h`, from `libs/src/gfx/gfx_CommandBuffer.cpp`).
+- **Commands:** libs calls the renderer (`libs/include/vk/gpu_cmd_api.h`, from `libs/src/gfx/gfx_CommandBuffer.cpp`).
 - **NVN, for all else** (objects, memory, submission): `libs/include/nvn/nvn_ProcList.h`, one line per entry (`NVN_FLOAT_PROC_LIST` for those with floats, `NVN_FLOAT_RESULT_PROC_LIST` for a float result). Each
   entry fills a register block and calls the renderer's function (`hr_nvn_*` in `frame_spine.c`). No game code is in
   between.
@@ -98,7 +98,7 @@ A layer is recorded only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h
   result comes back through `x8`, a class a `GUEST_CALL` cannot return).
 - **Start check:** when g_84ca2dd8 is not 0, the game writes NVN command memory itself, which libs does not do: the game
   stops (`frame_spine_init`).
-- The game's flag at command buffer +0x10 is not written: the renderer does not read it (`renderer/api/rx_nvn.h`).
+- The game's flag at command buffer +0x10 is not written: the renderer does not read it (`libs/include/vk/rx_nvn.h`).
 - The wide-screen save picture: `SetViewport` asks the game's executable (`adjust_viewport`, `oot_probes.c`), as its
   own At row does not run.
 

@@ -30,8 +30,8 @@
 #include <string.h>
 #include "os.h"
 
-int hos_mouse_take(int32_t *dx, int32_t *dy);                                   /* runtime/media/display_sdl.c */
-void hos_mouse_give_back(int32_t dx, int32_t dy);                               /* runtime/media/display_sdl.c */
+int hos_mouse_take(int32_t *dx, int32_t *dy);                                   /* libs/src/host/media/host_MediaApi.cpp */
+void hos_mouse_give_back(int32_t dx, int32_t dy);                               /* libs/src/host/media/host_MediaApi.cpp */
 int hos_input_mouse_camera(int32_t *dx, int32_t *dy);                           /* runtime/nn_hid.c: recorded, replayed */
 extern double hos_mouse_sens;
 

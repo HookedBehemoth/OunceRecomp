@@ -576,7 +576,7 @@ void TestReplace() {
     std::memset(s_New, 0x77, sizeof(s_New));
     const u8* pMips[1] = {s_New};
     agl::TexFileData description;
-    std::memcpy(static_cast<agl::TexData*>(&description), &pData->texture, sizeof(agl::TexData));
+    std::memcpy(&description, &pData->texture, sizeof(description));
     description.ppMips = pMips;
     description.pUserDataDic = nullptr;
     agl::ReplaceOwner owner;

@@ -1,11 +1,11 @@
-/* (every fixture, force-included by compile(): lib.rs) The settings' accessors (renderer/api/settings.h) for code cut out of
+/* (every fixture, force-included by compile(): lib.rs) The settings' accessors (libs/include/ounce/ounce_Settings.h) for code cut out of
    the runtime: each setting its default, or the value FIXTURE_SET="key=value;key=value" gives (the store's own reader is
-   runtime/settings.c, which a fixture does not link). Weak, so a fixture of several files has them once. */
+   libs/src/ounce/ounce_Settings.cpp, which a fixture does not link). Weak, so a fixture of several files has them once. */
 #pragma once
 #ifndef _GNU_SOURCE   /* (before any system header: the runtime files a fixture compiles define it first themselves) */
 #define _GNU_SOURCE
 #endif
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

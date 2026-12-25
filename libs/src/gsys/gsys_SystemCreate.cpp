@@ -15,6 +15,8 @@
 #include "engine/engine_System.h"
 #include "gsys/gsys_Arena.h"
 #include "gsys/gsys_DynamicResolution.h"
+#include "gsys/gsys_FrameRecording.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -22,6 +24,10 @@
 #include "gsys/gsys_ViewCreate.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_Singleton.h"
+
+namespace engine::res {
+__attribute__((weak)) extern const char s_EmptyPath[];
+}
 
 namespace agl::lyr {
 SEAD_SINGLETON_IMAGE(LayerSystem);
@@ -31,13 +37,19 @@ SEAD_SINGLETON_IMAGE(LayerProfiler);
 namespace gsys {
 
 SEAD_SINGLETON_IMAGE(GpuTimes);
-SEAD_SINGLETON_IMAGE(EmptySystem);
+SEAD_SINGLETON_IMAGE(Singleton84ea2830);
+SEAD_SINGLETON_IMAGE(MinimumPrograms);
 SEAD_SINGLETON_IMAGE(SystemPrograms);
-SEAD_SINGLETON_IMAGE(ResourcePrograms);
 SEAD_SINGLETON_IMAGE(Arenas);
 SEAD_SINGLETON_IMAGE(SceneViewLayout);
 SEAD_SINGLETON_IMAGE(PictureSettings);
-SEAD_SINGLETON_IMAGE(PreviewModel);
+SEAD_SINGLETON_IMAGE(BinaryCheckModel);
+SEAD_SINGLETON_IMAGE(PipelineManager);
+__attribute__((weak)) extern const unsigned char s_DynamicResolutionVirtuals[];
+__attribute__((weak)) extern const unsigned char s_GroupRecordsVirtuals[];
+__attribute__((weak)) extern const unsigned char s_ModelTextureUserVirtuals[];
+__attribute__((weak)) extern const unsigned char s_SystemSettingsVirtuals[];
+__attribute__((weak)) extern const unsigned char s_FrameJobVirtuals[];
 
 // The dynamic resolution's actions' tables, a class each
 __attribute__((weak)) extern const unsigned char s_GpuTimeResolutionVirtuals[];
@@ -157,6 +169,174 @@ void DynamicResolution::Initialize(sead::Heap* pHeap) {
     budget = kBudget;
 }
 
+// f_80d31e90
+void RenderPipelineManager::Construct() {
+    constexpr u32 kFlags = 0x3f;
+    pVirtuals = s_PipelineManagerVirtuals;
+    flags = kFlags;
+    allPipelines.setBuffer(0, nullptr);
+    newPipelines.setBuffer(0, nullptr);
+    pipelineCount = 0;
+    for (u8& byte : reserved034) byte = 0;
+    ppPipelines = nullptr;
+    pMaterialListener = nullptr;
+    for (u8& byte : reserved048) byte = 0;
+    pInstanceListener = nullptr;
+    dynamicResolution.pVirtuals = s_DynamicResolutionVirtuals;
+    dynamicResolution.frameCount = 0;
+    dynamicResolution.pFrames = nullptr;
+    dynamicResolution.currentFrame = 0;
+    dynamicResolution.flags = DynamicResolutionFlag::None;
+    dynamicResolution.flags1d = DynamicResolutionFlag1d::None;
+    dynamicResolution.reserved1e[0] = dynamicResolution.reserved1e[1] = 0;
+    dynamicResolution.actionMask = 0;
+    dynamicResolution.budget = 92.0f;
+    dynamicResolution.deadZone = 2.0f;
+    dynamicResolution.costMargin = 2.0f;
+    reserved088[0] = 2.0f;
+    reserved088[1] = 0.03f;
+    reserved088[2] = 0.05f;
+    nextGroupId = 0;
+    instanceSerial = 0;
+    nn::os::InitializeMutex(&pipelinesMutex, true, 0);
+    nn::os::InitializeMutex(&groupsMutex, true, 0);
+    groups.init(NN_OFFSETOF(ModelGroup, managerNode));
+    endedGroups.init(NN_OFFSETOF(ModelGroup, sublistNode));
+    endingGroups.init(NN_OFFSETOF(ModelGroup, sublistNode));
+    pEndList = nullptr;
+    pGroupRecordsVirtuals = s_GroupRecordsVirtuals;
+    groupRecords.setBuffer(0, nullptr);
+    nn::os::InitializeMutex(&deletionsMutex, true, 0);
+    deletions.setBuffer(0, nullptr);
+    freeDeletions.setBuffer(0, nullptr);
+    queuedDeletions.setBuffer(0, nullptr);
+    reserved198 = 100.0f;
+    groupOrder = 1;
+    groupFilter = 0;
+    groupSerial = 0;
+    textureUser.delegate = {s_ModelTextureUserVirtuals, this, engine::addresses.pModelTextureChanged, 0};
+    reserved1c8 = 0;
+    singleSteps = PipelineSingleStep::None;
+    reserved1d4 = 0;
+    resolutionDone = 0;
+    frameStarted = 0;
+    frameDone = 0;
+    reserved1e4 = 0;
+    viewsDone = 0;
+    reserved1ec = 0;
+    viewsBegun = 0;
+    biasStarted = 0;
+    biasDone = 0;
+    groupSortStarted = 0;
+    groupSortDone = 0;
+    reserved204 = 0;
+    visibleHeadsDone = 0;
+    setupStarted = 0;
+    setupDone = 0;
+    reserved214 = 0;
+    gatherDone = 0;
+    reserved21c = 0;
+    stepsDone = 0;
+    reserved224 = 0;
+    reserved228 = 0;
+    changeCountdown = 0;
+}
+
+// gsys_system_settings_construct
+void SystemSettings::Construct() {
+    constexpr JobSlot kNoJob = {nullptr, -1, 0, {}};
+    const auto clear = [&kNoJob](JobSlot& slot) {
+        slot.pJob = kNoJob.pJob;
+        slot.thread = kNoJob.thread;
+        slot.isRecording = kNoJob.isRecording;
+    };
+    pVirtuals = s_SystemSettingsVirtuals;
+    flags = SystemSettingsFlag::TellsPhases | SystemSettingsFlag::ListsOwnJobs;
+    pWorkers = nullptr;
+    pPhaseListener = nullptr;
+    for (auto& phase : threadJobs) {
+        for (JobSlot& slot : phase) clear(slot);
+    }
+    for (auto& phase : endJobs) {
+        for (JobSlot& slot : phase) clear(slot);
+    }
+    queue.Construct();
+    lateLayerWorker = -1;
+    firstLayersTaken = 0;
+    secondLayersTaken = 0;
+    for (u8& byte : reserved4e4) byte = 0;
+    firstLayerCount = firstLayerCapacity = 0;
+    ppFirstLayers = nullptr;
+    secondLayerCount = secondLayerCapacity = 0;
+    ppSecondLayers = nullptr;
+    thirdLayerCount = thirdLayerCapacity = 0;
+    ppThirdLayers = nullptr;
+}
+
+// gsys_system_settings_init
+void SystemSettings::Initialize(sead::Heap* pHeap) {
+    constexpr s32 kFirstLayerCapacity = 5;
+    constexpr s32 kListsPerLayer = 3;
+    constexpr s32 kQueueCapacity = PhaseCount * ThreadCount;
+    constexpr s32 kRecordingPhase = 6;
+    // The parts a phase's jobs do: the first thread's, and the others'
+    constexpr u32 kFirstPhaseParts[ThreadCount] = {1u << 0 | 1u << 1, 1u << 2, 0, 0, 0, 0};
+    struct PhaseParts {
+        u32 first;
+        u32 others;
+    };
+    constexpr PhaseParts kParts[PhaseCount] = {
+        {},   // (kFirstPhaseParts)
+        {1u << 3, 1u << 3},
+        {1u << 4 | 1u << 5, 1u << 5},
+        {1u << 6 | 1u << 7, 1u << 6},
+        {1u << 8, 1u << 8},
+        {FramePart::RenderJobs, FramePart::RenderJobs},
+        {1u << 11 | FramePart::Layers, 1u << 11 | FramePart::Layers},
+        {1u << 12 | 1u << 13 | 1u << 14, 1u << 12 | 1u << 13},
+    };
+    constexpr u32 kPhaseBegin = 1u << 16;
+    constexpr u32 kPhaseEnd = 1u << 17;
+    constexpr s32 kSortPhase = 4;   // its end sorts the render jobs
+
+    // The layers' lists, on the thread's current heap
+    const auto allocList = [](s32& capacity, LayerJob**& ppJobs, s32& count, s32 newCapacity) {
+        if (newCapacity < 1) return;
+        if (LayerJob** const ppNew = AllocElements<LayerJob*>(nullptr, newCapacity)) {
+            ppJobs = ppNew;
+            count = 0;
+            capacity = newCapacity;
+        }
+    };
+    const s32 layerCount = static_cast<s32>(agl::lyr::s_pLayerRenderer->layerCount);
+    allocList(firstLayerCapacity, ppFirstLayers, firstLayerCount, kFirstLayerCapacity);
+    allocList(secondLayerCapacity, ppSecondLayers, secondLayerCount, layerCount * kListsPerLayer);
+    allocList(thirdLayerCapacity, ppThirdLayers, thirdLayerCount, layerCount);
+
+    queue.Initialize(kQueueCapacity, pHeap);
+    queue.Clear();
+    queue.SetGranularity(1);
+
+    const auto makeJob = [pHeap](u32 parts) {
+        auto* const pJob = AllocElements<FrameJob>(pHeap, 1);
+        pJob->pVirtuals = s_FrameJobVirtuals;
+        pJob->pName = engine::res::s_EmptyPath;
+        pJob->parts = parts;
+        return pJob;
+    };
+    for (s32 phase = 0; phase < PhaseCount; ++phase) {
+        endJobs[phase][0].pJob = makeJob(kPhaseBegin);
+        endJobs[phase][1].pJob = makeJob(phase == kSortPhase ? kPhaseEnd | FramePart::SortRenderJobs : kPhaseEnd);
+    }
+    for (s32 phase = 0; phase < PhaseCount; ++phase) {
+        for (s32 thread = 0; thread < ThreadCount; ++thread) {
+            JobSlot& slot = threadJobs[phase][thread];
+            slot.pJob = makeJob(phase == 0 ? kFirstPhaseParts[thread] : thread == 0 ? kParts[phase].first : kParts[phase].others);
+            if (phase == kRecordingPhase) slot.isRecording = 1;
+        }
+    }
+}
+
 // gsys_arenas_reset
 void Arenas::Reset(bool split) {
     constexpr u32 kSplitAlignment = 0x40;
@@ -208,12 +388,12 @@ void InitializeGpuTimes(GpuTimes* pTimes, sead::Heap* pHeap) {
     for (GpuTime& time : pTimes->times) SetUpGpuTime(time, pHeap);
 }
 
-void CreateEmptySystem(sead::Heap* pHeap) {
-    if (s_pEmptySystem != nullptr) return;
-    auto* const pSystem = static_cast<EmptySystem*>(
-        sead::NewSingleton(pHeap, sizeof(EmptySystem), s_EmptySystemDisposerVirtuals, s_pEmptySystemDisposer));
-    pSystem->pVirtuals = s_EmptySystemVirtuals;
-    s_pEmptySystem = pSystem;
+void CreateSingleton84ea2830(sead::Heap* pHeap) {
+    if (s_pSingleton84ea2830 != nullptr) return;
+    auto* const pSystem = static_cast<Singleton84ea2830*>(
+        sead::NewSingleton(pHeap, sizeof(Singleton84ea2830), s_Singleton84ea2830DisposerVirtuals, s_pSingleton84ea2830Disposer));
+    pSystem->pVirtuals = s_Singleton84ea2830Virtuals;
+    s_pSingleton84ea2830 = pSystem;
 }
 
 void CreateSystemPrograms(sead::Heap* pHeap) {
@@ -225,14 +405,14 @@ void CreateSystemPrograms(sead::Heap* pHeap) {
     s_pSystemPrograms = pPrograms;
 }
 
-void CreateResourcePrograms(sead::Heap* pHeap) {
-    if (s_pResourcePrograms != nullptr) return;
-    auto* const pPrograms = static_cast<ResourcePrograms*>(sead::NewSingleton(
-        pHeap, sizeof(ResourcePrograms), s_ResourceProgramsDisposerVirtuals, s_pResourceProgramsDisposer));
-    pPrograms->pVirtuals = s_ResourceProgramsVirtuals;
+void CreateMinimumPrograms(sead::Heap* pHeap) {
+    if (s_pMinimumPrograms != nullptr) return;
+    auto* const pPrograms = static_cast<MinimumPrograms*>(sead::NewSingleton(
+        pHeap, sizeof(MinimumPrograms), s_MinimumProgramsDisposerVirtuals, s_pMinimumProgramsDisposer));
+    pPrograms->pVirtuals = s_MinimumProgramsVirtuals;
     pPrograms->pPrograms = nullptr;
-    pPrograms->pSource = nullptr;
-    s_pResourcePrograms = pPrograms;
+    pPrograms->pArchive = nullptr;
+    s_pMinimumPrograms = pPrograms;
 }
 
 void CreateArenas(sead::Heap* pHeap) {
@@ -280,11 +460,11 @@ void InitializePictureSettings(PictureSettings* pSettings, const PictureSettings
     // none, gfx_system_init has them made)
 }
 
-void CreatePreviewModel(sead::Heap* pHeap) {
-    if (s_pPreviewModel != nullptr) return;
-    auto* const pPreview = static_cast<PreviewModel*>(sead::NewSingleton(
-        pHeap, sizeof(PreviewModel), s_PreviewModelDisposerVirtuals, s_pPreviewModelDisposer));
-    pPreview->pVirtuals = s_PreviewModelVirtuals;
+void CreateBinaryCheckModel(sead::Heap* pHeap) {
+    if (s_pBinaryCheckModel != nullptr) return;
+    auto* const pPreview = static_cast<BinaryCheckModel*>(sead::NewSingleton(
+        pHeap, sizeof(BinaryCheckModel), s_BinaryCheckModelDisposerVirtuals, s_pBinaryCheckModelDisposer));
+    pPreview->pVirtuals = s_BinaryCheckModelVirtuals;
     pPreview->pPipeline = nullptr;
     pPreview->isOn = 0;
     pPreview->pChoiceNames[0] = "0:off";
@@ -294,7 +474,15 @@ void CreatePreviewModel(sead::Heap* pHeap) {
     pPreview->items.init(8);
     pPreview->pNewResource = nullptr;
     pPreview->pGroup = nullptr;
-    s_pPreviewModel = pPreview;
+    s_pBinaryCheckModel = pPreview;
+}
+
+void CreatePipelineManager(sead::Heap* pHeap) {
+    if (s_pPipelineManager != nullptr) return;
+    auto* const pManager = static_cast<RenderPipelineManager*>(sead::NewSingleton(
+        pHeap, sizeof(RenderPipelineManager), s_PipelineManagerDisposerVirtuals, s_pPipelineManagerDisposer));
+    pManager->Construct();
+    s_pPipelineManager = pManager;
 }
 
 void InitializePipelineManager(RenderPipelineManager* pManager, const SetupAllocContext* pContext) {

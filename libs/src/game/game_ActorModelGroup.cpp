@@ -66,9 +66,9 @@ void ReadParams(ActorModelGroupOwner& owner, const DestructionBehaviorParam* pPa
 /// The bones' block: one member of a word 1, 1, 1, 1 per bone, flushed; the group's units bound to it
 void MakeBoneBlock(ActorModelGroupOwner& owner, s32 boneCount) {
     agl::UniformBlock& block = owner.block;
-    block.DeclareOfGame(1, owner.pHeap);
+    block.Declare(1, owner.pHeap);
     block.AddMember(static_cast<u32>(boneCount), 4, 8, 0x10);
-    block.AllocateMemoryOfGame(owner.pHeap, 2, 1);
+    block.AllocateMemory(owner.pHeap, 2, 1);
     const nn::util::Float4 one = {1.0f, 1.0f, 1.0f, 1.0f};
     u8* pData = block.GetMemberData(0);
     for (s32 i = 0; i < boneCount; ++i) {

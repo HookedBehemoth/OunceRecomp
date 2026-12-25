@@ -19,12 +19,12 @@ ounce dlist diff oot/hf --ignore ubo,pc    # 1000 against 1001: what is drawn di
 ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 ```
 
-## The capture (renderer/vk_dlist.cpp)
+## The capture (libs/src/vk/vk_dlist.cpp)
 
-- **Where.** The renderer's typed command seam (`renderer/api/gpu_cmd_api.h`). A list begun in the window (from two
+- **Where.** The renderer's typed command seam (`libs/include/vk/gpu_cmd_api.h`). A list begun in the window (from two
   presents before the first frame, since a frame's lists are recorded while the one before is presented) gets a
   `DlCap` (`List::dl`). Each command then keeps a record besides running: the same compact records as load-time
-  packets (`renderer/vk_packet.h`). A packet expanded into a captured list is kept whole (`k`). A job list it calls
+  packets (`libs/src/vk/vk_packet.h`). A packet expanded into a captured list is kept whole (`k`). A job list it calls
   is kept as a call (a nested `l`). Texture objects are copied when named, because the game's objects change later.
 - **Submissions.** Each submission while `present_count()` is in the window holds its lists (`dlist_submit`). The
   uniform blocks they bind are copied at the present after the frame (`read_ubos`), once a frame each (kept once per
@@ -62,7 +62,7 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 
 ## The file
 
-Binary (`renderer/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
+Binary (`libs/src/vk/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
 version (4; the reader takes 1 to 4), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
 Command records are the captured packet records as they are (kinds of `vk_lists.h`, pinned by `static_assert`s
 beside the Rust that reads them); the file's own kinds (`DLF_*`, 96 on) carry the frame, submissions, lists and their
@@ -324,7 +324,7 @@ the game into a known state and compares its frames with a known, stored capture
    is kept there, in the run folder `check-<scene>` with a `check.txt` stamp, and reused by every worktree; its
    issuers are named by its own build.
 3. **Run** each scene once from this build: the smoke test's overlay, saves and settings (`kokiri`: the kokiri test's),
-   with the check's scenario (`freeze early`, `wait_until settled 60`, `wait_until frozen 600`, `anchor`),
+   with the check's scenario (`freeze early`, `wait_until settled 60`, `wait_until frozen 1200`, `anchor`),
    `debug.seed=1`, `debug.rand=actor`, `debug.dlist=@0+N` (N = 4); the run ends itself after the capture (`ounce run
    --stop`).
 4. **Compare** frame k with the reference's frame k (one `dlist diff --pairs N --rules --words` for all N pairs: the
@@ -355,6 +355,14 @@ Kokiri, nothing changed, against a stored capture of the same commit (b6c5da780)
 frame of each 0 only in one and 0 changed (665 or 666 commands; the rules renamed 209 frame-counter words, 21 rowid,
 0 or 197 serial and 9 or 18 volume words, and re-paired 0 to 6 swapped commands; the end view's point did not come).
 Each run 22 s, the comparison of its 4 frames 18 s; the reference's build 77 s and run 25 s, once.
+
+**Not every check passes.** Later, b34603c60 against its own capture, 6 checks in a row: 5
+passed with 0, one failed with 52. Its 4 frames each had 12 draws more, `gsys::{anon}::InstanceLoop::Draw` (9: three each of
+36, 60 and 117 indices) and `gsys::DrawShapeItem` (two of 54, one of 48), and `gsys::GpuCull::Dispatch`'s block changed
+(256 +0x0). A branch whose lifted code and objects are b34603c60's gave 0, 0 and the same 52 in
+4 checks, and once 400: the camera block's +0x140 (its clocks, as under load, below) wherever it is bound, and
+`tera::GridMesh::Draw`, 15 changed and 54 more of its draws in frame 0. The cause of neither is known, so neither is a known exception: a
+check that fails so runs again, and a difference that comes back in most runs is the change's.
 
 **Under load.** `--stress N` gives the run N threads of its own that spin from its start (`debug.stress`), a load like
 another game run's in the other run slot (a build takes the whole PC, so never runs beside a check). Kokiri at
@@ -459,7 +467,7 @@ none held yet:
 - the fluid's block (704 +0x18, +0x250), for some 300 frames after the freeze;
 - `DrawEndViewImages`' point (0 or 1 a frame: the game's own code).
 
-## The viewer (renderer/vk_dlview.cpp)
+## The viewer (libs/src/vk/vk_dlview.cpp)
 
 `debug.dlist_view=<present>[+<k>][x<n>]`, or F9 in a window (the frame three presents on), captures one frame as
 `debug.dlist` does, then holds it: the game's Presentation Thread stays in `present()` and records the frame again
@@ -494,7 +502,7 @@ each present while the game's other threads wait on it. The frame's file is writ
 - **Off** costs one relaxed load a present (`dlview_armed`) and one in `present_run` (`dlview_frozen`); the capture
   costs what `debug.dlist` does, for one frame. Closing the viewer frees the view's images and copies.
 
-### The panel (renderer/vk_overlay.cpp)
+### The panel (libs/src/vk/vk_overlay.cpp)
 
 While the viewer holds its frame, a Dear ImGui panel (`third_party/imgui`, 1.93.1) is drawn over the left of each
 present: into the swapchain image after the blit (the swapchain gets `COLOR_ATTACHMENT` usage where the surface allows
@@ -510,7 +518,7 @@ it; the offscreen image only when `debug.dlist_view` is set), so headless shots 
   highlights it); mute or unmute the selected node's range (a command, a pass, a list, a submission); unmute all.
 - **Keys** (when the filter does not take them): Left/Right a draw back or on (Shift: 10), Home the whole frame, H the
   highlight, M mute. Double-click a command to step to it. F9 closes the viewer.
-- **Input**: `runtime/media/display_sdl.c` sends the window's mouse, keys and typed text (`renderer_overlay_event`,
+- **Input**: `libs/src/host/media/host_Window.cpp` sends the window's mouse, keys and typed text (`renderer_overlay_event`,
   in pixels) while the viewer is open, and does not capture the mouse then. The game stands still meanwhile.
 - The backend's texture uploads (the font) submit on the queue at once: under `dev.queue_mu`.
 

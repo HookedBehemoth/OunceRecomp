@@ -1,6 +1,6 @@
-//! The binary frames debug.dlist writes (renderer/vk_dlist.cpp write_frame; docs/dlist.md "The file"): "HSDLIST\0", then
+//! The binary frames debug.dlist writes (libs/src/vk/vk_dlist.cpp write_frame; docs/dlist.md "The file"): "HSDLIST\0", then
 //! records framed as the capture's (a u32 kind, a u32 payload size, the payload 8-byte aligned). The command records are
-//! renderer/vk_packet.h's as the capture holds them (their layouts are asserted in vk_dlist.cpp); the rest are the file's
+//! libs/src/vk/vk_packet.h's as the capture holds them (their layouts are asserted in vk_dlist.cpp); the rest are the file's
 //! own (DLF_*). Read here as a Capture: the stream's records as items (an op and the words ounce dlist prints after it,
 //! with the bytes the text only hashes: uniform blocks, pushed and updated constants) and the tables as records, which
 //! Frame builds from directly; Capture::text is the text `ounce dlist text` prints, Capture::parse reads it back.
@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-// (renderer/vk_lists.h CmdKind)
+// (libs/src/vk/vk_lists.h CmdKind)
 const CMD_SIGNAL_EVENT: u32 = 1;
 const CMD_WAIT_EVENT: u32 = 2;
 const CMD_BARRIER: u32 = 3;
@@ -61,11 +61,11 @@ const CMD_DRAW_INDIRECT: u32 = 49;
 const CMD_DRAW_MESH: u32 = 50;
 const CMD_DISPATCH_COMPUTE: u32 = 51;
 const CMD_DISPATCH_COMPUTE_INDIRECT: u32 = 52;
-// (renderer/vk_dlist.h: the capture's own)
+// (libs/src/vk/vk_dlist.h: the capture's own)
 const DL_ISSUER: u32 = 64;
 const DL_PACKET: u32 = 65;
 const DL_END: u32 = 66;
-// (renderer/vk_dlist.cpp: the file's)
+// (libs/src/vk/vk_dlist.cpp: the file's)
 const DLF_FRAME: u32 = 96;
 const DLF_SUB: u32 = 97;
 const DLF_LIST: u32 = 98;
@@ -290,7 +290,7 @@ fn hx(v: u64) -> String {
     if v == 0 { "0".into() } else { format!("{v:#x}") }
 }
 
-/// A program's interface as the file's program table gives it (renderer/vk_dlist.h DlStageUse)
+/// A program's interface as the file's program table gives it (libs/src/vk/vk_dlist.h DlStageUse)
 #[derive(Clone, Default, Debug)]
 pub struct StageUse {
     pub stage: i32,
@@ -582,7 +582,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
     Ok(c)
 }
 
-/// A command record's line (renderer/vk_packet.h's layouts)
+/// A command record's line (libs/src/vk/vk_packet.h's layouts)
 fn command(o: &mut Out, version: u32, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Arc<[u8]>>, u32)], handles: Option<&[u8]>) {
     let obj = |s: usize| if slot[s] != 0 { format!("x{}", slot[s]) } else { "-".into() };
     let ubo_hash = |k: usize| ubos.get(k).map_or(0, |u| u.3);

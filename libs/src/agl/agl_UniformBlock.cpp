@@ -14,14 +14,31 @@ constexpr u32 kStorageBlockAlignment = 0x40;   // the engine's storage block's
 
 }  // namespace
 
-void UniformBlock::Declare(u32 memberCapacity, sead::Heap* pHeap) {
-    auto* pLayout = new (pHeap, kHeapAlignment) UniformBlockLayout;
+void UniformBlock::Declare(s32 memberCapacity, sead::Heap* pHeap) {
+    auto* pLayout = static_cast<UniformBlockLayout*>(detail::AllocHeapMemory(pHeap, sizeof(UniformBlockLayout), kHeapAlignment));
     m_pLayout = pLayout;
-    pLayout->pMembers = new (pHeap, kHeapAlignment, std::nothrow) UniformBlockMember[memberCapacity];
+    const u64 size = static_cast<u64>(static_cast<s64>(memberCapacity)) * sizeof(UniformBlockMember);
+    pLayout->pMembers = static_cast<UniformBlockMember*>(detail::AllocHeapMemory(pHeap, size, kHeapAlignment));
     pLayout->memberCapacity = static_cast<u16>(memberCapacity);
     pLayout->memberCount = 0;
     m_Size = 0;
     m_LayoutFlags |= LayoutFlag_OwnsLayout;
+}
+
+void UniformBlock::AddMember(UniformBlockMemberType type, u32 count, u64 rawElementSize, u64 rawAlignment) {
+    const u8 number = nn::util::ToUnderlying(type);
+    u32 elementWords = 0;
+    u32 alignmentWords = 0;
+    if (type == UniformBlockMemberType::Raw) {
+        elementWords = static_cast<u32>(rawElementSize / sizeof(u32));
+        alignmentWords = static_cast<u32>(rawAlignment / sizeof(u32));
+    } else if (count == 1) {
+        elementWords = kMemberStrides[number * 4u];
+        alignmentWords = kMemberStrides[number * 4u + 1u];
+    } else {   // (an array: each element at its stride)
+        elementWords = alignmentWords = GetMemberTypeStride(number, (m_LayoutFlags & LayoutFlag_Std430) != 0);
+    }
+    AddMember(count, elementWords, number, alignmentWords * sizeof(u32));
 }
 
 void UniformBlock::AddMember(u32 count, u32 elementWords, u8 type, u32 alignment) {

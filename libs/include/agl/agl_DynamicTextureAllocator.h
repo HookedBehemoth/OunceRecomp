@@ -8,6 +8,10 @@
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 
+namespace nn::gfx {
+struct ResTexture;
+}
+
 namespace agl {
 
 /// DynamicTextureDesc::flags: what is asked of the texture
@@ -224,6 +228,7 @@ enum class DynamicTextureShapeFlag : u8 {
     VideoDecode = 1u << 3,
     Sparse = 1u << 4,
     Image = 1u << 5,
+    FileTexture = 1u << 6,   // of a file's texture (TextureData::Show of one)
     ZcullSupportStencil = 1u << 7,
 };
 NN_UTIL_ENUM_FLAGS(DynamicTextureShapeFlag)
@@ -351,6 +356,8 @@ struct TextureData {
     GUEST_REPLACE(desc_reregister) void Reregister(const NvnTextureViewObject* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
+    /// The memory as the CPU sees it: null without a block, its pool or the pool's mapping (inlined in the game)
+    u8* GetCpuAddress() const;
     /// The CPU's cache of a range of the memory (from its start), and of all the second memory, made stale, where their
     /// pools are CPU-cached: what the CPU reads next comes from the memory
     GUEST_REPLACE(texture_cpu_invalidate) void InvalidateCpuCache(u64 offset, u64 size) const;
@@ -365,12 +372,17 @@ struct TextureData {
     static constexpr u32 Place_NotForced = 1u << 1;
     /// The texture over the memory, as Place_* say (dta_alloc_b)
     GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
+    /// Another texture's description, registered as it is: a file's (its memory without a block)
+    GUEST_REPLACE(texdata_show_res_texture) void Show(const nn::gfx::ResTexture& texture);
+    /// A reference of its registration given back
+    void Unregister();
     /// A texture of the format it has, without memory (gfx_texture_info_init)
     void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, DynamicTextureShapeFlag shapeFlags, u8 samples);
 
 protected:
     void SetFormatSwizzle();
-    void Unregister();
+    /// A reference of its registration, made again when that was given up
+    void AddReference();
     bool IsRegistered(const GPUMemAddress& withMemory) const;
     bool IsCompressible() const;
 };

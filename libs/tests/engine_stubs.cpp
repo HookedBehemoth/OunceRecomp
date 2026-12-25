@@ -2,8 +2,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
+#include "agl/agl_TextureData.h"
+#include "ounce/ounce_Texels.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
@@ -52,15 +55,6 @@ extern "C" uint64_t hos_ticks(void) {
     return (uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec) - s_Base) / 32;
 }
 
-/// the monotonic clock in ns (runtime/os_*.c in the game; ounce_Log.cpp's times)
-extern "C" int64_t os_now_ns(void) {
-    timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return int64_t(ts.tv_sec) * 1000000000ll + int64_t(ts.tv_nsec);
-}
-
-/// the settings (runtime/settings.c in the game): the tests run with none given, each its default of 0 (debug.rand off)
-extern "C" int64_t setting_int(int) { return 0; }
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
 
@@ -81,10 +75,34 @@ void EndPoolRole() {}
 
 namespace nn::gfx {
 
-/// the host's texture event (games/oot/patches/assets.c in the game): the tests have no back end
-void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
+/// the host's texture events (ounce_TextureStore.cpp and its neighbours in the game): the tests have no back end. Weak:
+/// a test may count them (test_texres.cpp)
+void OnFileTextureInitialize(const ResTexture&) {}
 
 }  // namespace nn::gfx
+
+namespace agl {
+
+__attribute__((weak)) bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
+__attribute__((weak)) void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
+__attribute__((weak)) void OnTextureRebind(TextureDataUnit&, const TexData&) {}
+__attribute__((weak)) void SetTextureMoving(const void*) {}
+__attribute__((weak)) void OnTextureCached(TextureDataUnit&, bool) {}
+__attribute__((weak)) void OnTextureDestroyed(TextureDataUnit&) {}
+__attribute__((weak)) u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
+__attribute__((weak)) void CopyMovedBytes(u64 to, u64 from, u64 size) {
+    std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size);
+}
+
+}  // namespace agl
+
+namespace ounce {
+__attribute__((weak)) bool HandOverStorageTexels(const agl::TextureData&, const void*, u64) { return true; }
+__attribute__((weak)) void HandOverWrittenStorage(const agl::TextureData&) {}
+__attribute__((weak)) void HandOverTile(const agl::TextureData&, TileEvent) {}
+__attribute__((weak)) void MarkTileWritten(const tera::ResourceData*) {}
+__attribute__((weak)) bool TakeTileWritten(const tera::ResourceData*) { return false; }
+}  // namespace ounce
 
 namespace sead {
 RuntimeTypeInfo s_MethodTreeMgrType;
@@ -122,7 +140,7 @@ DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
 BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
 LayerProfiler* s_pLayerProfiler = nullptr;
-LayerRenderer* const s_pLayerRenderer = nullptr;
+LayerRenderer* s_pLayerRenderer = nullptr;
 LayerSystem* s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};

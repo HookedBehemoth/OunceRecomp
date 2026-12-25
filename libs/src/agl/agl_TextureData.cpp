@@ -1,11 +1,13 @@
 #include "agl/agl_TextureData.h"
 
 #include <cstring>
+#include <iterator>
 #include <new>
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRegistry.h"
+#include "engine/engine_Deviation.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -29,7 +31,6 @@ constexpr u64 ContainerTexturesOffset = 0x38;    // the resource: the container,
 constexpr u64 ContainerTextureOffset = 0xb0;     // the nn::gfx::Texture,
 constexpr u64 ContainerViewOffset = 0x188;       // the nn::gfx::TextureView,
 constexpr u64 ContainerUserDataOffset = 0x1d0;   // then the user data
-constexpr u64 ViewOwnerOffset = 0x40;            // the view's texture description
 
 // the dictionaries' root key: an empty ResString
 const u64 s_EmptyName = 0;
@@ -45,12 +46,7 @@ TextureDataUnit* DataOfShareLink(sead::ListNode* pLink) { return nn::util::Conta
 
 /// The key of a texture's own name (its hash, its text)
 TexNameKey KeyOf(const TextureDataUnit& data) {
-    const char* pText = reinterpret_cast<const char*>(data.texture.pName) + 2;
-    return TexNameKey::Make(pText);
-}
-
-TexData*& ViewOwner(const TexData& texture) {
-    return *reinterpret_cast<TexData**>(reinterpret_cast<u8*>(const_cast<nn::gfx::TextureView*>(texture.pView)) + ViewOwnerOffset);
+    return TexNameKey::Make(data.texture.pName->text);
 }
 
 /// A ResString's copy, 8-byte aligned: its length, its text and its end; the bytes it took
@@ -152,40 +148,10 @@ void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block) 
 /// The container's memory and pool: the texels' offset in the pool
 void PlaceContainer(TexData& texture, u64 block, TexturePoolContext& pool) {
     TexContainer& container = *texture.pContainer;
-    container.pMemory = reinterpret_cast<void*>(block);
-    container.pPool = &pool;
-    container.pCurrentPool = &pool;
-    container.offset = static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0]) - pool.base);
-}
-
-/// The view's description of its texture: all its levels and layers (texview_info_default, then the texture's)
-struct ViewInfo {
-    u8 dimension = 1;          // +0x00
-    u8 unk01 = 0;
-    u8 unk02[2] = {};
-    u32 format = 0;            // +0x04
-    u8 swizzle[4] = {2, 3, 4, 5};   // +0x08
-    u32 unk0c = 0;
-    u16 firstLevel = 0;        // +0x10
-    u16 levels = 1;            // +0x12
-    u8 unk14[0xc] = {};
-    u32 firstLayer = 0;        // +0x20
-    u32 layers = 1;            // +0x24
-    u8 unk28[8] = {};
-    nn::gfx::Texture* pTexture = nullptr;   // +0x30
-};
-static_assert(sizeof(ViewInfo) == sizeof(nn::gfx::TextureViewInfoData));
-
-/// The nn::gfx pool of a texture pool context
-const nn::gfx::MemoryPool* GetGfxPool(const TexturePoolContext& pool) {
-    return reinterpret_cast<const nn::gfx::MemoryPool*>(pool.gfxPool);
-}
-
-template <typename T>
-T ReadAt(const TexData& texture, u64 offset) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const u8*>(&texture) + offset, sizeof(T));
-    return value;
+    container.pTextureData = reinterpret_cast<nn::util::BinaryBlockHeader*>(block);
+    container.pTextureMemoryPool = pool.GetGfxPool();
+    container.pCurrentMemoryPool = pool.GetGfxPool();
+    container.memoryPoolOffsetBase = static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0]) - pool.base);
 }
 
 void FinalizeTexture(nn::gfx::Texture& texture) {
@@ -193,45 +159,26 @@ void FinalizeTexture(nn::gfx::Texture& texture) {
     static_cast<nn::gfx::TextureObject&>(texture).SetFinalized();
 }
 
-/// texdata_finalize_texture, texdata_finalize_view
-void FinalizeObjects(TexData& texture) {
-    FinalizeTexture(*texture.pTexture);
-    static_cast<nn::gfx::TextureViewObject*>(const_cast<nn::gfx::TextureView*>(texture.pView))->Finalize();
-}
+const nn::gfx::Device* GetDevice() { return static_cast<const nn::gfx::Device*>(GetRenderManager().pDevice); }
 
-/// texdata_init_nvn_texture: the texture's objects over its memory, registered by its name
+/// The texture's objects over its memory, registered by its name
 void InitializeObjects(TexData& texture) {
-    ViewOwner(texture) = &texture;
-    RenderManager& manager = GetRenderManager();
-    TexContainer& container = *texture.pContainer;
-    const s64 offset = container.offset - static_cast<s64>(reinterpret_cast<u64>(container.pMemory)) +
-                       static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0])) - static_cast<s64>(TextureMemory::HeaderSize);
-    texture.pTexture->Initialize(static_cast<const nn::gfx::Device*>(manager.pDevice), texture.GetInfo(),
-                                 GetGfxPool(*container.pCurrentPool), offset, texture.imageSize);
-    ViewInfo info;
-    info.dimension = ReadAt<u8>(texture, 0x5c);
-    info.format = ReadAt<u32>(texture, 0x1c);
-    std::memcpy(info.swizzle, reinterpret_cast<const u8*>(&texture) + 0x58, 4);
-    info.levels = texture.mipCount;
-    info.layers = ReadAt<u32>(texture, 0x30);
-    info.pTexture = texture.pTexture;
-    auto& view = *const_cast<nn::gfx::TextureView*>(texture.pView);
-    view.Initialize(static_cast<const nn::gfx::Device*>(manager.pDevice),
-                    *reinterpret_cast<const nn::gfx::TextureViewInfoData*>(&info));
-    const char* pName = reinterpret_cast<const char*>(texture.pName) + 2;
-    const s32 id = RegisterTexture(manager, view.GetNvnTexture(), view.GetNvnTextureView(), pName);
-    if (id == -1) FinalizeObjects(texture);
+    texture.GetView().SetUserPtr(&texture);
+    texture.Initialize(GetDevice());
+    const nn::gfx::TextureView& view = *texture.pView;
+    const s32 id = RegisterTexture(GetRenderManager(), view.GetNvnTexture(), view.GetNvnTextureView(), texture.pName->text);
+    if (id == -1) texture.Finalize(GetDevice());
     texture.slot = nn::gfx::DescriptorSlot{static_cast<u64>(static_cast<s64>(id))};
 }
 
 bool IsRegisteredSlot(const TexData& texture) { return texture.slot.IsValid(); }
 
-/// texdata_unregister: the texture's id released and its objects finalized; forget: the id and view forgotten too
+/// The texture's id released and its objects finalized; forget: the id and view forgotten too
 void Unregister(TexData& texture, bool forget) {
-    if (forget) ViewOwner(texture) = nullptr;
+    if (forget) texture.GetView().SetUserPtr(nullptr);
     if (IsRegisteredSlot(texture)) {
         UnregisterTexture(GetRenderManager(), static_cast<s32>(texture.slot.GetIndex()));
-        FinalizeObjects(texture);
+        texture.Finalize(GetDevice());
     }
     if (forget) texture.slot = nn::gfx::DescriptorSlot{~u64{0}};
 }
@@ -268,7 +215,7 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
 /// texdata_rebind: the texture's objects over a block of a pool (its mips' pointers from the description), and its
 /// listeners told
 void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool) {
-    PlaceMips(data.texture, description.ppMips, description.mipCount, block);
+    PlaceMips(data.texture, description.ppMips, description.info.mipCount, block);
     PlaceContainer(data.texture, block, pool);
     if (!data.Has(TextureDataUnit::Flag::Registered)) {
         InitializeObjects(data.texture);
@@ -280,9 +227,8 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         SetTextureMoving(view.GetNvnTexture());   // DEVIATION(texture-host-events)
         nn::os::LockMutex(&device.texturePoolMutex);
         FinalizeTexture(*data.texture.pTexture);
-        data.texture.pTexture->Initialize(static_cast<const nn::gfx::Device*>(GetRenderManager().pDevice),
-                                          data.texture.GetInfo(), GetGfxPool(pool), data.texture.pContainer->offset,
-                                          data.texture.imageSize);
+        data.texture.pTexture->Initialize(GetDevice(), data.texture.info, pool.GetGfxPool(),
+                                          data.texture.pContainer->memoryPoolOffsetBase, data.texture.imageSize);
         nn::gfx::RegisterTexture(static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
                                  view.GetNvnTextureView());
         nn::os::UnlockMutex(&device.texturePoolMutex);
@@ -309,13 +255,13 @@ void SetName(TextureDataUnit& data, const char* pName) {
 
 /// The container's one texture, its dictionary built, the view's owner, and the description in place: the slot kept
 void SetDescription(TextureDataUnit& data, TexFileData& description) {
-    description.pName = reinterpret_cast<const u8*>(&data.nameLength);
+    description.pName = reinterpret_cast<const nn::util::ResString*>(&data.nameLength);
     TexContainer& container = *description.pContainer;
-    container.pDic = &data.dic;
-    container.count = 1;
+    container.pTextureDic = &data.dic;
+    container.textureCount = 1;
     container.ppTextures = &data.pTextureArray;
     data.dic.Build();
-    *reinterpret_cast<TexData**>(reinterpret_cast<u8*>(const_cast<nn::gfx::TextureView*>(description.pView)) + ViewOwnerOffset) = &data.texture;
+    description.GetView().SetUserPtr(&data.texture);
     description.slot = data.texture.slot;
     std::memcpy(&data.texture, &description, sizeof(TexFileData));
 }
@@ -359,7 +305,7 @@ void MakeDescriptionOfInfo(TextureDataUnit& data, const TextureInfoArg& info) {
     WriteAt<u32>(description, 0x28, info.height);
     WriteAt<u32>(description, 0x2c, info.volumeDepth);
     WriteAt<u32>(description, 0x30, info.arrayLength);
-    description.mipCount = static_cast<u16>(info.mipCount);
+    description.info.mipCount = static_cast<u16>(info.mipCount);
     WriteAt<u16>(description, 0x18, static_cast<u16>(info.sampleCount));
     WriteAt<u8>(description, 0x11, info.dimension < 10 ? InfoStorageDimensions[info.dimension] : 0);
     WriteAt<u16>(description, 0x12, info.isLinear);
@@ -379,6 +325,20 @@ void MakeDescriptionOfInfo(TextureDataUnit& data, const TextureInfoArg& info) {
 }  // namespace detail
 
 using namespace detail;
+
+TextureFormat ToTextureFormat(u32 imageFormat) {
+    if (imageFormat == 0) return TextureFormat::Invalid;
+    for (u32 i = 0; i < std::size(InfoFormats); ++i) {
+        if (InfoFormats[i] == imageFormat) return static_cast<TextureFormat>(i + 1);
+    }
+    return TextureFormat::Invalid;
+}
+
+void InitializeFileTexture(nn::gfx::ResTexture& texture) {
+    nn::gfx::OnFileTextureInitialize(texture);   // DEVIATION(texture-host-events)
+    OUNCE_DEVIATION(texture-host-events);
+    InitializeObjects(texture);
+}
 
 bool detail::IsLocked(const TextureMemory& memory) {
     if (CompactibleHeap* pHeap = memory.GetHeap()) return pHeap->IsLocked(memory.GetAddress());
@@ -831,7 +791,7 @@ TextureDataMgr::Result TextureDataMgr::Create(TextureDataUnit*& pData, const Tex
     data.texture.imageSize = description.imageSize;
     data.texture.alignment = description.alignment;
     const u64 block = data.memory.GetAddress();
-    if (description.mipCount != 0) PlaceMips(data.texture, description.ppMips, description.mipCount, block);
+    if (description.info.mipCount != 0) PlaceMips(data.texture, description.ppMips, description.info.mipCount, block);
     PlaceContainer(data.texture, block, pool);
     LoadTexels(data, pool, pTexels, false);
 

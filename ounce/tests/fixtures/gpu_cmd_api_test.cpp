@@ -1,4 +1,4 @@
-/* Game-free check of the direct typed Vulkan commands (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp):
+/* Game-free check of the direct typed Vulkan commands (libs/include/vk/gpu_cmd_api.h + libs/src/vk/vk_cmd_api.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
    - null list pointer is counted as a bad op without crashing;

@@ -1,4 +1,4 @@
-/* Game patch: the graphics settings the game itself draws by (renderer/api/settings.h): the sun's shadow resolution
+/* Game patch: the graphics settings the game itself draws by (libs/include/ounce/ounce_Settings.h): the sun's shadow resolution
    (shadow_resolution), the local lights' (local_shadow_resolution, applied in libs), the field of view, bloom and
    depth of field. Each is read from the store where it is used, so a change from the Options screen applies at
    the next frame; a shadow resolution above the boot one waits for the next start (below). The defaults are the game's

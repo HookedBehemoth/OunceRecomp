@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 // (fork, native-vk) Storage buffers read through device addresses. The back end shows the game's GPU-read pools to the GPU
-// as regions, one buffer per pool (renderer/vk_memory.cpp), so guest address g is at table[g >> 16] + g whatever pool it is
+// as regions, one buffer per pool (libs/src/vk/vk_memory.cpp), so guest address g is at table[g >> 16] + g whatever pool it is
 // in: an entry per 64 KB granule of the 512 GB guest window, the distance from its guest addresses to their device
 // addresses, which run on contiguously through the granule's region. A granule that regions share (pools a page apart) is
 // split: its entry is (i << 1) | 1, and table[i + (g >> 12 & 15)] holds the distance for g's 4 KB page. A stage's storage

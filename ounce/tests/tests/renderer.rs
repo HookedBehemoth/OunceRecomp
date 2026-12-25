@@ -1,4 +1,4 @@
-//! The direct back end (renderer/) without a game or a GPU: the memory pools' regions, strict mode, the register-pressure
+//! The direct back end (libs/src/vk/) without a game or a GPU: the memory pools' regions, strict mode, the register-pressure
 //! pass on SPIR-V (vk_spv_late.cpp), the Sirit parts the translator relies on (DrawParameters, struct identity), and IR
 //! programs through the translator itself (its subgroup operations).
 
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-// ---- the memory pools' regions (renderer/vk_memory.cpp)
+// ---- the memory pools' regions (libs/src/vk/vk_memory.cpp)
 
 /// vk_memory.cpp reads no environment; writes a region's table entries before it publishes the region as a granule's owner
 /// (a reader that finds the owner finds its entries); sub-allocates regions from its arenas (one device allocation per
@@ -21,8 +21,8 @@ use std::sync::OnceLock;
 /// value sent by then.
 #[test]
 fn memory_regions() {
-    let c = read("renderer/vk_memory.cpp");
-    assert!(!c.contains("getenv"), "vk_memory.cpp reads the environment (settings come from the host: renderer/api/settings.h)");
+    let c = read("libs/src/vk/vk_memory.cpp");
+    assert!(!c.contains("getenv"), "vk_memory.cpp reads the environment (settings come from the host: libs/include/ounce/ounce_Settings.h)");
     for gone in ["shadow", "diff_and_enqueue", "kDirectMapMaxBytes", "DirectBar", "seconds(1)"] {
         assert!(!c.contains(gone), "vk_memory.cpp still has {gone}");
     }
@@ -55,11 +55,11 @@ fn memory_regions() {
     let retire = block(&c, "void retire_if_unused(");
     assert!(retire.contains("r->pages") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
     assert!(block(&c, "void memory_list_free(").contains("retire_if_unused("));
-    assert!(block(&read("renderer/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
-    assert!(block(&read("renderer/vk_main.cpp"), "void invalidate(").contains("memory_invalidate("));
+    assert!(block(&read("libs/src/vk/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
+    assert!(block(&read("libs/src/vk/vk_main.cpp"), "void invalidate(").contains("memory_invalidate("));
 }
 
-// ---- strict mode (renderer/vk_check.{h,cpp}), read from the source
+// ---- strict mode (libs/src/vk/vk_check.{h,cpp}), read from the source
 
 struct Strict {
     check: String,
@@ -71,13 +71,13 @@ fn strict() -> &'static Strict {
     static S: OnceLock<Strict> = OnceLock::new();
     S.get_or_init(|| {
         let mut sources = BTreeMap::new();
-        for e in std::fs::read_dir(path("renderer")).unwrap() {
+        for e in std::fs::read_dir(path("libs/src/vk")).unwrap() {
             let p = e.unwrap().path();
             if p.extension().is_some_and(|x| x == "cpp") {
                 sources.insert(p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&p).unwrap());
             }
         }
-        Strict { check: read("renderer/vk_check.cpp"), header: read("renderer/vk_check.h"), sources }
+        Strict { check: read("libs/src/vk/vk_check.cpp"), header: read("libs/src/vk/vk_check.h"), sources }
     })
 }
 
@@ -142,12 +142,12 @@ fn strict_stops_and_logs() {
     assert!(s.sources["vk_present.cpp"].contains("strict_present(n)"));
 }
 
-/// The settings have one reader (runtime/settings.c): no getenv in the runtime, the renderer or the game patches but the
+/// The settings have one reader (libs/src/host/host_Settings.cpp): no getenv in the runtime, the renderer or the game patches but the
 /// system's and the libraries' own variables (XDG_*, HOME, SDL_*, the Vulkan loader's), and strict is a setting.
 #[test]
 fn settings_one_reader() {
     let s = strict();
-    assert!(s.check.contains("bool strict_enabled;") && read("renderer/vk_main.cpp").contains("strict_enabled = dbg(SET_DBG_STRICT);"));
+    assert!(s.check.contains("bool strict_enabled;") && read("libs/src/vk/vk_main.cpp").contains("strict_enabled = dbg(SET_DBG_STRICT);"));
     let getenv = Regex::new(r#"\bgetenv\(\s*("?)([A-Za-z0-9_]*)"#).unwrap();
     let mut files = Vec::new();
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -160,20 +160,17 @@ fn settings_one_reader() {
             }
         }
     }
-    for d in ["runtime", "renderer", "games"] {
+    for d in ["runtime", "libs/include/vk", "libs/src/vk", "games", "libs/include/host", "libs/src/host"] {
         walk(&path(d), &mut files);
     }
     for f in &files {
         let rel = f.strip_prefix(root()).unwrap().display().to_string();
-        if rel == "runtime/settings.c" {
-            continue;
-        }
         let text = std::fs::read_to_string(f).unwrap();
         for m in getenv.captures_iter(&text) {
             let name = &m[2];
             let system = name.starts_with("XDG_") || name.starts_with("SDL_") || name == "HOME"
-                || (rel == "renderer/vk_main.cpp" && &m[1] == "" && name == "v");   // (the Vulkan loader's layer variables)
-            assert!(system, "{rel} reads the environment ({name}): settings go through renderer/api/settings.h");
+                || (rel == "libs/src/vk/vk_main.cpp" && &m[1] == "" && name == "v");   // (the Vulkan loader's layer variables)
+            assert!(system, "{rel} reads the environment ({name}): settings go through libs/include/ounce/ounce_Settings.h");
         }
     }
 }
@@ -218,7 +215,7 @@ fn strict_every_skip_is_an_event() {
     assert!(s.sources["vk_task.cpp"].contains("strict_event(kNames[T_REFUSED]"));
 }
 
-// ---- the register-pressure pass (renderer/vk_spv_late.cpp through tools/shaders/spvlate.cpp)
+// ---- the register-pressure pass (libs/src/vk/vk_spv_late.cpp through tools/shaders/spvlate.cpp)
 
 fn spv_text(s: &str) -> Vec<u32> {
     let mut b = s.as_bytes().to_vec();
@@ -740,7 +737,7 @@ fn eden_flags() -> Vec<String> {
     for h in ["algorithm", "cstdio", "cstdlib", "cstring", "functional", "string", "vector"] {
         f.extend(["-include".to_string(), h.to_string()]);
     }
-    f.extend([inc("third_party/eden/compat"), inc("third_party/eden"), inc("runtime/os")]);
+    f.extend([inc("third_party/eden/compat"), inc("third_party/eden"), inc("libs/include/host")]);
     f.extend(sirit_includes());
     f.push(format!("-I{}", spirv_headers().join("spirv/unified1").display()));
     f
@@ -760,7 +757,7 @@ fn eden_objects() -> &'static [PathBuf] {
             files.extend(listed.captures_iter(&text).map(|c| m.parent().unwrap().join(&c[1])));
         }
         assert!(files.len() > 100, "the translator's meson.build files list {} sources", files.len());
-        cached_objects("eden", &eden, files, &[eden.clone(), path("third_party/sirit"), path("runtime/os")], &eden_flags())
+        cached_objects("eden", &eden, files, &[eden.clone(), path("third_party/sirit"), path("libs/include/host")], &eden_flags())
     })
 }
 

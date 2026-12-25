@@ -180,7 +180,8 @@ const HELP: &str = "ounce <command> ...
                                          limits.run_slots, limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
 build, run, test, debug, twin, statecmp, coverage, verify, profile and tool also take:
-  --exclusive                            the PC's lock: a build, a benchmark, a profile or a test that must run alone
+  --exclusive, --no-exclusive            the PC's lock, on by default in a checkout but for tool, profile and a run in a
+                                         window: a build, a benchmark, a profile or a test that must run alone
                                          takes the whole PC; a game run (run, test, debug, twin, coverage) one of
                                          limits.run_slots (2) slots; each waits for it (a child ounce of the one
                                          holding it goes on); never wrap ounce in flock
@@ -298,6 +299,28 @@ fn stage(key: &str, what: &str) {
     }
 }
 
+/// Whether a command takes the PC's lock without being told: in a checkout, where agents and builds share the PC (three
+/// games at once took all of its memory), every one that builds or plays without a window. A player's build, from a
+/// release, has nothing beside it.
+fn locks_by_default(argv: &[String], checkout: bool) -> bool {
+    checkout
+        && match argv.first().map(String::as_str) {
+            Some("build" | "test" | "debug" | "twin" | "statecmp" | "coverage" | "verify" | "check") => true,
+            Some("run") => argv.iter().any(|a| a == "--headless"),
+            _ => false,
+        }
+}
+
+/// `--exclusive` put in where a command takes the lock by default, `--no-exclusive` taken out
+fn default_exclusive(argv: &mut Vec<String>, checkout: bool) {
+    let refused = argv.iter().any(|a| a == "--no-exclusive");
+    argv.retain(|a| a != "--no-exclusive");
+    let asks_help = argv.iter().any(|a| a == "--help" || a == "-h");
+    if !refused && !asks_help && argv.len() > 1 && locks_by_default(argv, checkout) && !argv.iter().any(|a| a == "--exclusive") {
+        argv.push("--exclusive".into());
+    }
+}
+
 /// `--exclusive` and `--mem <size>` of build, run and test, taken out of the arguments: the memory-capped scope (ounce
 /// runs again inside it), then the lock, before the command runs (exclusive.rs).
 fn exclusive_flags(argv: &mut Vec<String>) {
@@ -369,6 +392,7 @@ fn need_of(argv: &[String]) -> exclusive::Need {
 
 fn main() {
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    default_exclusive(&mut argv, ounce_core::games::root().is_ok_and(|r| r.join(".git").exists()));
     exclusive_flags(&mut argv);
     match argv.first().map(String::as_str) {
         #[cfg(feature = "clang")]
@@ -1051,6 +1075,7 @@ fn build(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
+    use super::default_exclusive;
     use std::io::{Read, Seek};
 
     #[test]
@@ -1072,5 +1097,22 @@ mod tests {
         assert!(!new.exists(), "a move takes its source");
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary file left");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    fn after(words: &str, checkout: bool) -> String {
+        let mut argv: Vec<String> = words.split(' ').map(str::to_string).collect();
+        default_exclusive(&mut argv, checkout);
+        argv.join(" ")
+    }
+
+    #[test]
+    fn a_checkout_takes_the_lock_unless_told_not_to() {
+        assert_eq!(after("test oot --repeat 3 --against abc", true), "test oot --repeat 3 --against abc --exclusive");
+        assert_eq!(after("run oot --headless", true), "run oot --headless --exclusive");
+        assert_eq!(after("build oot --exclusive", true), "build oot --exclusive");
+        assert_eq!(after("build oot --no-exclusive", true), "build oot");
+        assert_eq!(after("run oot", true), "run oot");
+        assert_eq!(after("tool portable x", true), "tool portable x");
+        assert_eq!(after("build oot", false), "build oot");
     }
 }

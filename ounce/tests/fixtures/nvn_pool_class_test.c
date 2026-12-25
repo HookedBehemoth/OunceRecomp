@@ -1,4 +1,4 @@
-/* renderer/api/nvn_pool_role.h's nvn_pool_classify: the class every NVN flags x role combination the games make gets, and
+/* libs/include/vk/nvn_pool_role.h's nvn_pool_classify: the class every NVN flags x role combination the games make gets, and
    the combinations no rule covers (fatal in the back end). Every flags word of the 10 NVN bits is run under every role:
    a class comes out exactly when the rules below say so. */
 #include "nvn_pool_role.h"

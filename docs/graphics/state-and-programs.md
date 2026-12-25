@@ -8,19 +8,19 @@ of the NVN backend, from `ounce nvn` (which game function calls which NVN proc),
 
 **Fixed state** is plain values ([gfx_FixedState.h](../../libs/include/nn/gfx/gfx_FixedState.h)): blend targets, colour
 state, channel masks, depth and stencil test, polygon, multisample, vertex attributes and streams. The renderer's commands
-take them as they are (`renderer/api/gpu_cmd_api.h`). They hold no reference, so a copy needs no rule.
+take them as they are (`libs/include/vk/gpu_cmd_api.h`). They hold no reference, so a copy needs no rule.
 
 **Samplers** are values too ([gfx_SamplerState.h](../../libs/include/nn/gfx/gfx_SamplerState.h)), 0x28 bytes in the 0x40
 that the engine's classes have for one (`SamplerStorage`). Nothing has to be freed.
 
 **Descriptors** are the renderer's. `nn::gfx::RegisterTexture` and `RegisterSampler` say what an id means
-(`renderer/api/gpu_object_api.h`), and a handle is the two ids in one number. The pools, their memory and the commands that
+(`libs/include/vk/gpu_object_api.h`), and a handle is the two ids in one number. The pools, their memory and the commands that
 bound them are gone. The mutexes stay: they order two registrations of one id. A texture is still NVN's object, handed to
 that one call.
 
 **Programs** are the renderer's, made and released through `vk::CreateProgram` and `vk::ReleaseProgram`. `nn::gfx::Program`
 ([gfx_Program.h](../../libs/include/nn/gfx/gfx_Program.h)) is the owner's end, in the room of the NVN object: the class
-whose room it is makes it and ends it, and nothing copies it. The renderer's end is counted (`renderer/vk_program.h`): a
+whose room it is makes it and ends it, and nothing copies it. The renderer's end is counted (`libs/src/vk/vk_program.h`): a
 list state that has a program bound, a packet or capture that names it and a job that reads its code hold it too, so
 a release while a list still has it is harmless. The stages' code and control sections are not counted: they are the
 game's memory and stay until the release. A job that finds its program released does not read them.

@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include <string_view>
 
+#include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Shader.h"
@@ -1643,7 +1644,7 @@ struct CalcResource {
 };
 
 struct SystemInfo;
-struct TextureResource;
+using TextureResource = nn::gfx::ResTexture;
 
 /// Where GPU memory comes from
 /// GPU memory: places in a memory pool. The engine's interface (DefaultMemoryPoolHeap's vtable), the slots libs calls;

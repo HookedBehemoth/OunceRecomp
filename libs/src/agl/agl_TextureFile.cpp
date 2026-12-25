@@ -13,7 +13,7 @@ const TexFileData* TextureFile::Load(const sead::SafeString& path, engine::res::
     const engine::res::BinaryResource* pBinary = engine::res::CastBinaryResource(static_cast<engine::res::Resource*>(pResource));
     if (pBinary == nullptr) return nullptr;
     const nn::gfx::ResTextureFile* pFile = nn::gfx::ResTextureFile::ResCast(pBinary->pData);
-    return static_cast<const TexFileData*>(pFile->GetTextureInfo(0));
+    return pFile->GetResTexture(0);
 }
 
 }  // namespace agl

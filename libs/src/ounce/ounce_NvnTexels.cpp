@@ -1,17 +1,20 @@
-/* nvn_texels.h: a game patch's storage-layout bytes to a texture's image. */
+/* nvn_texels.h, ounce_Texels.h: bytes in a texture's storage layout to its image. */
 #include "nvn_texels.h"
+#include "agl/agl_TextureRegistry.h"
 #include "ounce/ounce_Texels.h"
-#include "settings.h"
+#include "ounce/ounce_Settings.h"
+#include "ounce/ounce_TextureStore.h"
 #include "hos.h"
 #include "os.h"
 #include "renderer.h"
 #include "rx_nvn.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-
-extern "C" int nvn_tex_live_at(uint64_t gpu, nvn_tex* out);
+#include <mutex>
+#include <unordered_set>
 
 extern "C" {
 
@@ -88,42 +91,76 @@ void nvn_texels_not_handed(const char* site, uint64_t dst, uint64_t n, const voi
     gpu_host_event("a CPU texel write not handed over", line);
 }
 
-void nvn_texels_fill(const char* site, uint64_t dst, int c, uint64_t n) {
-    static bl_stats st;
-    nvn_tex t;
-    const int live = nvn_tex_live_at(dst, &t);
-    auto* b = live && n == t.L.size ? static_cast<uint8_t*>(std::malloc(n)) : nullptr;
-    if (b) std::memset(b, c, n);
-    if (!b || !nvn_texels_storage(GPU_TEXELS_CPU, &t, b, n, &st)) {
-        std::free(b);
-        nvn_texels_not_handed(site, dst, n, live ? &t : nullptr);
-        std::memset(reinterpret_cast<void*>(static_cast<uintptr_t>(dst)), c, n);
-        return;
-    }
-    std::free(b);
-}
-
 }  // extern "C"
 
 namespace ounce {
 
-bool HandOverStorageTexels(const void* pStorage, const void* pTexels, u64 size) {
+namespace {
+
+const nvn_tex* GetRegistered(const agl::TextureData& texture) {
+    if (texture.textureId == agl::TextureData::NoTexture) return nullptr;
+    return reinterpret_cast<const nvn_tex*>(agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture);
+}
+
+}  // namespace
+
+bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels, u64 size) {
     static bl_stats s_Stats;
     static volatile int64_t s_Refused = 0;
     if (setting_bool(SET_DBG_NOASSETS)) return false;
-    const auto storage = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pStorage));
-    const auto texels = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pTexels));
-    nvn_tex texture;
-    const bool isLive = storage != 0 && nvn_tex_live_at(storage, &texture);
-    if (isLive && nvn_texels_storage(GPU_TEXELS_FILE, &texture, static_cast<const uint8_t*>(pTexels), size, &s_Stats)) {
+    const nvn_tex* pNvnTexture = GetRegistered(texture);
+    if (pNvnTexture != nullptr && nvn_texels_storage(GPU_TEXELS_CPU, pNvnTexture, static_cast<const uint8_t*>(pTexels), size, &s_Stats)) {
         return true;
     }
     if (os_atomic_inc(&s_Refused) <= 5) {
-        hos_log("texels: %llu bytes from %#llx for the storage at %#llx: %s, written there", static_cast<unsigned long long>(size),
-                static_cast<unsigned long long>(texels), static_cast<unsigned long long>(storage),
-                isLive ? "a layout not made into rows" : "no live texture's storage");
+        hos_log("texels: %llu bytes for a texture %ux%u, format %#x: %s", static_cast<unsigned long long>(size), texture.shape.width,
+                texture.shape.height, texture.shape.nvnFormat, pNvnTexture != nullptr ? "a layout not made into rows" : "it is not registered");
     }
     return false;
+}
+
+namespace {
+bl_stats s_LoadedTiles, s_KeptTiles;
+std::atomic<s64> s_RefusedTiles;
+std::mutex s_WrittenMutex;
+std::unordered_set<const tera::ResourceData*> s_WrittenTiles;   // (under s_WrittenMutex)
+}  // namespace
+
+void MarkTileWritten(const tera::ResourceData* pTile) {
+    const std::lock_guard lock(s_WrittenMutex);
+    s_WrittenTiles.insert(pTile);
+}
+
+bool TakeTileWritten(const tera::ResourceData* pTile) {
+    const std::lock_guard lock(s_WrittenMutex);
+    return s_WrittenTiles.erase(pTile) != 0;
+}
+
+TileCounts GetTileCounts() {
+    return {s_LoadedTiles.uploads, s_KeptTiles.uploads, s_LoadedTiles.bytes + s_KeptTiles.bytes, s_RefusedTiles,
+            static_cast<f64>(s_LoadedTiles.ns + s_KeptTiles.ns) / 1e6};
+}
+
+void HandOverTile(const agl::TextureData& tile, TileEvent event) {
+    if (!IsTextureStoreOn()) return;
+    const bool isLoaded = event == TileEvent::Loaded;
+    const nvn_tex* pNvnTexture = GetRegistered(tile);
+    const auto* pTexels = tile.GetCpuAddress();
+    if (pNvnTexture != nullptr && pTexels != nullptr &&
+        nvn_texels_storage(isLoaded ? GPU_TEXELS_TERRAIN : GPU_TEXELS_TERRAIN_KEPT, pNvnTexture, pTexels, tile.shape.size,
+                           isLoaded ? &s_LoadedTiles : &s_KeptTiles)) {
+        return;
+    }
+    ++s_RefusedTiles;
+    nvn_texels_not_handed("a terrain tile", reinterpret_cast<uintptr_t>(pTexels), tile.shape.size, pNvnTexture);
+}
+
+void HandOverWrittenStorage(const agl::TextureData& texture) {
+    if (setting_bool(SET_DBG_NOASSETS)) return;
+    const void* pStorage = texture.GetCpuAddress();
+    if (pStorage == nullptr || HandOverStorageTexels(texture, pStorage, texture.shape.size)) return;
+    nvn_texels_not_handed("a texture's written storage", static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pStorage)), texture.shape.size,
+                          GetRegistered(texture));
 }
 
 }  // namespace ounce

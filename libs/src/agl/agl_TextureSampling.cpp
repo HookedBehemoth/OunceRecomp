@@ -263,7 +263,6 @@ void TextureSamplerData::Show(const TextureData& texture) {
 void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height) {
     constexpr u8 kSwizzle_Rgba[4] = {static_cast<u8>(nn::gfx::NvnTextureSwizzle::R), static_cast<u8>(nn::gfx::NvnTextureSwizzle::G),
                                      static_cast<u8>(nn::gfx::NvnTextureSwizzle::B), static_cast<u8>(nn::gfx::NvnTextureSwizzle::A)};
-    constexpr u32 kMemoryKind = 8;
     TextureData texture;
     texture.shape.depth = 1;
     texture.shape.nvnFormat = static_cast<u16>(nn::gfx::NvnFormat::Rgba16f);
@@ -279,13 +278,7 @@ void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 hei
     texture.shape.height = height;
     MeasureTexture(texture.shape);
 
-    GPUMemBlockDesc desc;
-    desc.size = texture.shape.size;
-    desc.pHeap = pHeap;
-    desc.alignment = static_cast<u32>(texture.shape.alignment);
-    desc.kind = kMemoryKind;
-    desc.pName = engine::pUnknownName;
-    texture.Place(NewGPUMemBlock(desc), 0);
+    texture.Place(NewGPUMemBlock(MakeBlockDesc(texture.shape, detail::MemoryAttribute::CpuCached, pHeap)), 0);
     texture.FlushCpuCache(0, texture.shape.size);
     Show(texture);
     if (texture.textureId != NoTexture) UnregisterTexture(GetRenderManager(), texture.textureId);

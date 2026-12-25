@@ -131,14 +131,6 @@ void ReleaseWriteLock(ReaderWriterLockType* pLock) {
 
 extern "C" {
 
-void os_rwlock_lock_shared(void* l) { nn::os::AcquireReadLock(static_cast<nn::os::ReaderWriterLockType*>(l)); }
-
-void os_rwlock_unlock_shared(void* l) { nn::os::ReleaseReadLock(static_cast<nn::os::ReaderWriterLockType*>(l)); }
-
-void os_rwlock_lock(void* l) { nn::os::AcquireWriteLock(static_cast<nn::os::ReaderWriterLockType*>(l)); }
-
-void os_rwlock_unlock(void* l) { nn::os::ReleaseWriteLock(static_cast<nn::os::ReaderWriterLockType*>(l)); }
-
 void nn_os_rwlock_init(nn::os::ReaderWriterLockType* lock) { nn::os::InitializeReaderWriterLock(lock); }
 
 void nn_os_rwlock_fini(nn::os::ReaderWriterLockType* lock) { nn::os::FinalizeReaderWriterLock(lock); }

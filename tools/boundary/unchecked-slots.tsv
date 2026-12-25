@@ -54,6 +54,7 @@ tera::ResourceType::Destroy	0x10	tera_scene_load_tscb+0x258,terrain_tile_load+0x
 tera::ResourceType::GetExtraSize	0x48	tera_descriptor_size_update+0x254
 tera::ResourceType::GetExtraVersion	0x58	terrain_tile_load+0x5b8
 tera::ResourceType::MakeExtra	0x50	terrain_tile_load+0x650
+tera::ResourceType::MakeImage	0x30	tera_resource_data_setup+0x664
 tera::ResourceType::Polish	0x40	terrain_tera_polish+0x5a4
 tera::ResourceType::ReadRecord	0xa0	tera_area_file_resource+0x130
 tera::StreamFrameHeap::Alloc	0x38	stream_allocate_from+0xc8	# the manager's +0x2a0

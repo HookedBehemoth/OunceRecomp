@@ -169,7 +169,7 @@ const LIBS: [&str; 2] = ["libs/libnn.a", "hrhost/libhrhost.a"];
 fn build_libs(root: &Path) {
     let zoo = root.join("build/zoo");
     if !zoo.join("build.ninja").is_file() {
-        run(Command::new("meson").current_dir(root).args(["setup", "build/zoo", "--native-file", "renderer/meson/clang.ini"]));
+        run(&mut crate::worktree::zoo_setup(root));
     }
     run(Command::new("ninja").arg("-C").arg(&zoo).args(LIBS));
 }

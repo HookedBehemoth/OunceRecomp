@@ -1,0 +1,145 @@
+/* The native NVN layer: the games' graphics API implemented directly, with no Switch GPU in between.
+   runtime/nvn_native.c is the API: objects live in place in the memory the game gives NVN objects, state-only and GPU work
+   is recorded as commands in host memory, and the recordings go to the back end (renderer). This header is shared by
+   both (C and C++).
+
+   The design follows the MIT-licensed NVN layer of d2r-mobile / MacNativeGames (jhaizhou) on Metal: object layouts, command records, deferred texture binds, recording copies, the driver constant
+   buffers' layout.
+
+   Addresses: a GPU address is a guest address for ordinary memory pools (identity map). A virtual pool (NVN sparse
+   memory) gets GPU addresses above 4 GB, which no guest pointer can reach, and a page table (64 KiB pages) to the
+   physical pools' guest addresses; nvn_gpu_* resolve both. Host pointers in the objects below are only read by us. */
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include "nvn_api.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define NVN_MAGIC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
+
+/* ---- texture storage layout (Tegra X1 block linear; from deko3d) ---- */
+typedef struct {
+    int target, format, flags, samples;   /* NVNtextureTarget / NVNformat / NVNtextureFlags / samples (0 or 1: one) */
+    uint32_t width, height, depth, levels, stride;
+    signed int pkg_block_h : 8;           /* packaged layout byte 0 (log2 block height) + 1; 0: the automatic choice */
+    unsigned int swizzle_r : 3, swizzle_g : 3, swizzle_b : 3, swizzle_a : 3, swizzle_pad : 12;
+} nvn_texdesc;
+typedef struct {
+    uint64_t size, layer_size;            /* storage bytes, bytes per layer */
+    uint32_t align, layers, bpb;          /* alignment, layers, bytes per block */
+    unsigned tileH, tileD;                /* block height / depth (log2 GOBs) */
+} nvn_texlayout;
+void nvn_tex_layout(const nvn_texdesc *d, nvn_texlayout *o);
+uint64_t nvn_tex_level_offset(const nvn_texdesc *d, unsigned level);
+int nvn_fmt_bpb(int format, int *bw, int *bh);   /* bytes per block (0: unknown format), block width / height */
+void nvn_tex_level_tiles(const nvn_texdesc *d, unsigned level, unsigned *tileH, unsigned *tileD);
+/* Level 0 of a block-linear texture, every layer and slice, as packed rows into dst (its linear size): src holds the
+   storage from its start (n bytes). Returns the bytes written; 0 for a pitch-linear, multisampled or unknown format, or
+   when n is short */
+uint64_t nvn_tex_level0_linear(const nvn_texdesc *d, const uint8_t *src, uint64_t n, uint8_t *dst);
+/* LINEAR_RENDER_TARGET (0x40) is pitch storage even without LINEAR (0x10) */
+static inline int nvn_tex_is_linear(const nvn_texdesc *d) { return (d->flags & 0x50) != 0; }
+uint32_t nvn_tex_linear_stride(const nvn_texdesc *d);
+
+/* ---- objects (in place in the game's NVN object memory; each fits the reserved size of its type) ---- */
+#define NVN_FITS(T, H) _Static_assert(sizeof(T) <= sizeof(H), #T " is larger than " #H)
+
+typedef struct { uint32_t flags; } nvn_dev_builder;
+typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
+
+/* a memory pool: mem = its storage (0: a virtual pool), gpu = its GPU address, cpu = the pointer nvnMemoryPoolMap returns
+   (libs/include/vk/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
+   and its class, fixed at its creation. */
+typedef struct { void *dev; uint64_t mem; uint64_t size; uint32_t flags; } nvn_pool_builder;   /* mem: guest address */
+typedef struct {
+    uint32_t magic, flags;
+    uint64_t mem;                         /* guest address of the storage (0 for a virtual pool) */
+    uint64_t size, gpu;                   /* GPU address: the guest address, or a virtual pool's range above 1 TB */
+    uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
+    int32_t role, cls;
+} nvn_pool;
+
+typedef struct { void *dev; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer_builder;
+typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
+
+typedef struct {
+    void *dev; nvn_texdesc d; nvn_pool *pool; int64_t off;
+    uint8_t has_layout, layout[8];
+    uint64_t pkg_data;                    /* SetPackagedTextureData (guest address): never copied (nvn_tex.packaged) */
+} nvn_tex_builder;
+typedef struct {
+    uint32_t magic; nvn_texdesc d; uint8_t has_layout, layout[8];
+    uint8_t packaged;                     /* initialized with packaged texture data: its texels are the store's or nothing */
+    nvn_texlayout L;
+    uint64_t gpu;                         /* GPU address of the storage (pool gpu + offset) */
+    const nvn_pool *pool; int64_t off;
+    uint64_t serial;                      /* one per initialization: the game copies texture objects by value */
+} nvn_tex;
+/* games reserve 16 bytes for a view on their stack: packed */
+typedef struct {
+    uint8_t set_levels : 1, set_layers : 1, set_format : 1, set_target : 1, set_swizzle : 1, pad0 : 3;
+    uint8_t base_level, nlevels, target; uint16_t min_layer, nlayers; uint16_t format; uint8_t swz[4]; uint8_t pad1[2];
+} nvn_view;
+_Static_assert(sizeof(nvn_view) == 16, "NVNtextureView is 16 bytes");
+
+
+
+/* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
+/* host pointer of a GPU address (virtual pools resolved through their page table); null when not mapped */
+uint8_t *nvn_gpu_host(uint64_t gpu);
+/* how many bytes from gpu on are contiguous in host memory (at most n) */
+uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n);
+/* the native CPU address of a GPU address (0: not mapped) */
+uint64_t nvn_gpu_guest(uint64_t gpu);
+/* the GPU address map: up to cap {gpu, cpu, size} entries into out (sorted by gpu); returns the count there is */
+size_t nvn_gpu_maps_list(uint64_t (*out)[3], size_t cap);
+/* the NVN GPU address of a native CPU address inside an active memory pool (0: none) */
+uint64_t nvn_cpu_to_gpu(uint64_t cpu);
+/* the pool holding native CPU address cpu (1 if found, setting gpu_lo, cpu_lo, size) */
+int nvn_pool_range_of_cpu(uint64_t cpu, uint64_t *gpu_lo, uint64_t *cpu_lo, uint64_t *size);
+/* upper limit of NVN non-virtual logical GPU addresses (512 GiB) */
+uint64_t nvn_gpu_address_limit(void);
+/* copies n bytes at a GPU address (page by page for virtual pools); 0 when part of it is not mapped */
+int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
+int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
+/* the texture currently living at a storage address (the game re-initialises transient targets every frame at the
+   same memory without registering them again): 1 and *out when there is one */
+int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
+/* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
+int nvn_depth_minus_w(void);
+
+/* ---- the back end's (libs/src/vk/vk_main.cpp, vk_sync.cpp) ---- */
+/* (the threaded web build) waits while a render target writeback not in guest memory yet will write [p, p + n): the
+   game's memcpy reads the targets it copies with the CPU through this, so fences need not wait for them */
+void rx_wait_writebacks_reading(const void *p, uint64_t n);
+/* texture / sampler descriptor registrations (copies are taken) */
+/* objects that went away: what the replay made for them can go */
+void rx_nvn_texture_released(const nvn_tex *t);
+void rx_nvn_texture_created(const nvn_tex *t);
+/* CPU reads / writes of a texture (ReadTexels / WriteTexels) */
+void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
+                        size_t row, size_t img);
+void rx_nvn_write_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src,
+                         size_t row, size_t img);
+/* the CPU is about to read memory the GPU may have written: GPU results there go to guest memory now */
+void rx_nvn_invalidate(uint64_t gpu, uint64_t size);
+void rx_nvn_pool_created(uint64_t gpu, uint64_t size);
+/* the memory pools (libs/src/vk/vk_memory.cpp, libs/include/vk/nvn_pool_role.h), not virtual ones:
+   - rx_nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
+     them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and
+     the CPU pointer nvnMemoryPoolMap returns from then on: the storage, a mapped class's Vulkan mapping (seeded from
+     the storage), or NULL (VRAM). *cls: the class;
+   - rx_nvn_pool_upload: [gpu, gpu + size) of an UPLOADED pool copied from its storage before the next submission's
+     work (a file read into it, the game's flush of it); ignored for the other classes;
+   - rx_nvn_pool_destroy, at nvnMemoryPoolFinalize: a mapped pool's bytes copied back into its storage, its memory
+     released once the GPU work that may use it completed. */
+void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls);
+void rx_nvn_pool_upload(uint64_t gpu, uint64_t size);
+void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size);
+
+#ifdef __cplusplus
+}
+#endif

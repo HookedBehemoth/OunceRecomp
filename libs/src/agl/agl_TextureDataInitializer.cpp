@@ -1,12 +1,17 @@
 #include "agl/agl_TextureDataInitializer.h"
 
 #include <bit>
+#include <cstring>
 
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_TextureRegistry.h"
 #include "agl/agl_TextureTexels.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "nn/image/image_JpegDecoder.h"
+#include "nn/util/util_BitUtil.h"
+#include "nn/util/util_MinMax.h"
+#include "ounce/ounce_Texels.h"
 
 namespace agl {
 
@@ -14,7 +19,6 @@ namespace utl {
 
 namespace {
 
-constexpr u32 kMemoryKind = 8;
 constexpr u32 kBlockAlignment = 0x2000;
 constexpr u8 kSwizzle_Rgba[4] = {static_cast<u8>(nn::gfx::NvnTextureSwizzle::R), static_cast<u8>(nn::gfx::NvnTextureSwizzle::G),
                                  static_cast<u8>(nn::gfx::NvnTextureSwizzle::B), static_cast<u8>(nn::gfx::NvnTextureSwizzle::A)};
@@ -42,7 +46,7 @@ GPUMemAddress NewBlock(u64 size, sead::Heap* pHeap) {
     desc.size = size;
     desc.pHeap = pHeap;
     desc.alignment = kBlockAlignment;
-    desc.kind = kMemoryKind;
+    desc.kind = nn::util::ToUnderlying(detail::MemoryAttribute::CpuCached);
     desc.pName = engine::pTextureJpgInitializerName;
     return NewGPUMemBlock(desc);
 }
@@ -121,6 +125,8 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
     } else {
         texture.SetUpShape(DynamicTextureShape::Type_2d, width, height, 1, 1, DynamicTextureShapeFlag::Linear, 0);
         texture.Place(decoded, 0);
+        ounce::HandOverWrittenStorage(texture);   // DEVIATION(texture-storage-handed-over)
+        OUNCE_DEVIATION(texture-storage-handed-over);
     }
     texture.FlushCpuCache(0, texture.shape.size);
 }
@@ -138,6 +144,38 @@ void InitializeTextureFromJpg(TextureData& texture, sead::Heap* pHeap, const voi
     nn::image::SetJpegResolutionDenominator(&decoder, 1);
     if (nn::image::AnalyzeJpeg(&decoder) == 0) Decode(decoder, texture, pHeap, isConverted, pWorkHeap, isSrgb);
     nn::image::DestructJpegDecoder(&decoder);
+}
+
+// (gfx_texture_info_init is inlined in the game, and for one level texdata_block_alloc)
+bool CreateTexture2D(TextureData& texture, sead::Heap* pHeap, u32 alignment, TextureFormat format, u16 width, u16 height, s32 levels,
+                     DynamicTextureShapeFlag flags, bool isCleared, bool isLinear) {
+    texture.format = format;
+    texture.SetUpShape(DynamicTextureShape::Type_2d, width, height, 1, static_cast<u32>(levels), flags, 0);
+    const u32 blockAlignment = nn::util::Max(alignment, static_cast<u32>(texture.shape.alignment));
+    const bool hasOneLevel = levels == 1;
+    u64 secondOffset = 0;
+    const bool isCpuCached = isLinear || NN_UTIL_HAS_ANY(flags, DynamicTextureShapeFlag::Linear);
+    GPUMemBlockDesc desc = MakeBlockDesc(texture.shape, isCpuCached ? detail::MemoryAttribute::CpuCached : detail::MemoryAttribute::Compressible, pHeap);
+    desc.alignment = blockAlignment;
+    if (!hasOneLevel) {
+        secondOffset = nn::util::AlignUpToMultipleSaturated<u32>(static_cast<u32>(texture.shape.size), blockAlignment);
+        desc.size = static_cast<u32>(secondOffset) + texture.shape.secondSize;
+    }
+    GPUMemAddress place = NewTextureBlock(desc);
+    if (place.pPool == nullptr) return false;
+    texture.Place(place, 0);
+    if (!hasOneLevel) {
+        place.offset += secondOffset;
+        texture.secondMemory = place;
+    }
+    if (!isCleared) return true;
+    u8* pStorage = texture.GetCpuAddress();
+    if (pStorage == nullptr) return true;
+    std::memset(pStorage, 0, desc.size);
+    ounce::HandOverWrittenStorage(texture);   // DEVIATION(texture-storage-handed-over)
+    OUNCE_DEVIATION(texture-storage-handed-over);
+    texture.FlushCpuCache(0, texture.shape.size);
+    return true;
 }
 
 }  // namespace utl

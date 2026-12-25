@@ -63,6 +63,9 @@ struct TextureViewInfoData {
     s32 layerCount;            // +0x24
     u8 reserved28[8];
     const Texture* pTexture;   // +0x30
+
+    /// A 2D view of one level and one layer, its channels as they are (texview_info_default)
+    static TextureViewInfoData MakeDefault();
 };
 
 /// An NVN texture builder given the info (gfx_texture_builder_set_info): the defaults, the size, the levels, the samples
@@ -142,6 +145,8 @@ public:
     /// The NVN view of the info's texture (gfx_texture_view_initialize): the defaults, the levels, the layers unless the
     /// dimension is 3D, the format, the channels, the depth or stencil mode and the target, each as NVN's; initialized
     GUEST_REPLACE(gfx_texture_view_initialize) void Initialize(const Device* pDevice, const TextureViewInfoData& info);
+    /// The view no longer initialized (NVN's needs no end; texdata_finalize_view; the device is not read)
+    GUEST_REPLACE(texdata_finalize_view) void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }
     const NvnTextureObject* GetNvnTexture() const { return m_pNvnTexture; }
     NvnTextureViewObject* GetNvnTextureView() const { return m_pNvnTextureView; }
@@ -217,18 +222,17 @@ public:
         m_Flags = static_cast<u8>(m_Flags & ~1u);
         m_State = 1;
     }
-    void Finalize() {
-        m_State = 0;
-        m_pNvnTexture = nullptr;
-        m_pNvnTextureView = nullptr;
-    }
+    /// The caller's own pointer, which nothing here reads (nn::gfx's user pointer)
+    void* GetUserPtr() const { return m_pUserPtr; }
+    void SetUserPtr(void* pUserPtr) { m_pUserPtr = pUserPtr; }
 
 private:
-    /// NVN's texture view in the game's 0x30 bytes
+    /// NVN's texture view in the game's 0x28 bytes
     union Storage {
         NvnTextureViewObject object;
-        u8 bytes[0x30] = {};
-    } m_Storage;   // +0x18
+        u8 bytes[0x28] = {};
+    } m_Storage;                    // +0x18
+    void* m_pUserPtr = nullptr;     // +0x40
 };
 static_assert(sizeof(TextureViewObject) == 0x48);
 
@@ -275,16 +279,6 @@ constexpr DescriptorHandle GetImageHandle(s32 textureId) { return static_cast<De
 // ---- the game's nn::gfx (not ported) ----
 
 class Device;
-
-// ---- the host's texture event (the back end: games/oot/patches/assets.c) ----
-
-/// Before a texture's object is built (an in-place file's texture is tied to its record in the host's store)
-void OnTextureInitialize(const Texture* pTexture, const TextureInfoData& info);
-
-/// texview_info_default: a texture view info's defaults (0x48 bytes; its channel mapping R, G, B, A at +8)
-GUEST_CALL(texview_info_default) void SetTextureViewInfoDefault(void* pInfo);
-/// texdata_finalize_view: the game's TextureView::Finalize
-GUEST_CALL(texdata_finalize_view) void FinalizeTextureView(TextureView* pView, const Device* pDevice);
 
 struct TextureLayoutAssert {
     static_assert(NN_OFFSETOF(Texture, m_Flags) == 0x01);

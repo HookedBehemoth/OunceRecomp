@@ -103,7 +103,7 @@ void AllocateOtherBlocks(const StorageBlockList& list, sead::Heap* pHeap) {
     for (u32 i = 1; i < list.bufferCount; i++) {
         agl::ShaderStorageBlock& block = list.pBlocks[i < list.blockCount ? i : 0u];
         block.ShareLayout(list.pBlocks[0]);
-        block.AllocateMemoryOfGame(pHeap, 1, 1);
+        block.AllocateMemory(pHeap, 1, 1);
     }
 }
 
@@ -201,7 +201,7 @@ void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s
         MakeOneBlockList(list, pHeap);
         if (list.bufferCount != 0) {
             agl::ShaderStorageBlock& block = list.pBlocks[0];
-            block.DeclareOfGame(TaskMember::MemberCount, pHeap);
+            block.Declare(TaskMember::MemberCount, pHeap);
             for (s32 k = 0; k < 4; k++) AddWordMember(block, 1);
             AddWordMember(block, 4);
             AddWordMember(block, kKindCapacity);
@@ -210,15 +210,15 @@ void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s
             AddWordMember(block, round4(static_cast<u32>(n)));
             AddWordMember(block, round4(static_cast<u32>(sWords)));
             AddWordMember(block, round4((static_cast<u32>(bBytes) + 3u) >> 2));
-            block.AllocateMemoryOfGame(pHeap, 1, 1);
+            block.AllocateMemory(pHeap, 1, 1);
             AllocateOtherBlocks(list, pHeap);
         }
 
         // The header: the GPU address of the ring's current block
         agl::ShaderStorageBlock& header = pHeaders[i < headerCount ? i : 0u];
-        header.DeclareOfGame(1, pHeap);
+        header.Declare(1, pHeap);
         header.AddMember(1, kAddressWords, kRawType, kAddressWords * sizeof(u32));
-        header.AllocateMemoryOfGame(pHeap, 1, 1);
+        header.AllocateMemory(pHeap, 1, 1);
 
         StorageBlockList& ring = pLists[i < listCount ? i : 0u];
         InitTaskBlock(ring.GetCurrentBlock(), static_cast<u32>(n), sWords, bBytes, dynamic);
@@ -354,14 +354,14 @@ s32 FoliageGridRecord::CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraC
         agl::ShaderStorageBlock& block = *cells.pBlocks;
         DeclareOneMember(block, pHeap);
         AddWordMember(block, static_cast<u32>(words));
-        block.AllocateMemoryOfGame(pHeap, 1, 1);
+        block.AllocateMemory(pHeap, 1, 1);
         AllocateOtherBlocks(cells, pHeap);
     }
 
     // The header: the GPU address of the cells' block
     DeclareOneMember(unitPlacement, pHeap);
     unitPlacement.AddMember(1, kAddressWords, kRawType, kAddressWords * sizeof(u32));
-    unitPlacement.AllocateMemoryOfGame(pHeap, 1, 1);
+    unitPlacement.AllocateMemory(pHeap, 1, 1);
     const u64 address = cells.GetCurrentBlock().GetBaseAddress();
     nn::util::CopyMemory(unitPlacement.GetCpuAddress(), &address, sizeof(address));
     unitPlacement.FlushCurrentCopy();
@@ -386,12 +386,12 @@ void FoliageMeshPlacement::Create(u32 kindValue, u32 index, sead::Heap* pHeap) {
     kind = kindValue;
     unk04 = index;
     recordCount = engine::pMeshPlacementRecordCounts[index];
-    block.DeclareOfGame(6, pHeap);
+    block.Declare(6, pHeap);
     block.AddMember(1, 4, kRawType, sizeof(u32));
     block.AddMember(kPlacementCountMembers, 4, kRawType, sizeof(u32));
     for (u32 i = 0; i < 3; i++) AddWordMember(block, kPlacementListCapacity);
     block.AddMember(static_cast<u32>(recordCount), 0x10, kRawType, sizeof(u32));
-    block.AllocateMemoryOfGame(pHeap, 2, 1);
+    block.AllocateMemory(pHeap, 2, 1);
 
     // Each copy's counts cleared: the dispatch's and the three arguments'
     const auto clear = [this] {
@@ -458,13 +458,13 @@ void CreateStateList(const FoliageScene& scene, StorageBlockList& list, u32 coun
     MakeOneBlockList(list, pHeap);
     if (list.bufferCount != 0) {
         agl::ShaderStorageBlock& block = list.pBlocks[0];
-        block.DeclareOfGame(1, pHeap);
+        block.Declare(1, pHeap);
         if (isTrans) {
             block.AddMember(count, kStateWords, kRawType, kTransStateAlignment);
         } else {
             block.AddMember(count, kStateWords, kLieStateType, kLieStateAlignment);
         }
-        block.AllocateMemoryOfGame(pHeap, 1, 1);
+        block.AllocateMemory(pHeap, 1, 1);
         AllocateOtherBlocks(list, pHeap);
     }
     if (arg.pStage != nullptr) ReleaseStageResource(arg.pStage->AsParamResource(), s_pReleaseQueue);

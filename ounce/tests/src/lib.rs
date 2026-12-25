@@ -190,7 +190,7 @@ pub fn text(b: &[u8]) -> String {
 /// compiles with compiler and args (sources, flags) into exe, panicking with the compiler's messages; exe. Every fixture
 /// gets the settings' accessors (fixtures/settings_fixture.h: the defaults, or FIXTURE_SET's values)
 pub fn compile<S: AsRef<std::ffi::OsStr>>(compiler: &str, args: &[S], exe: &Path) -> PathBuf {
-    let settings = [inc("renderer/api"), "-include".into(), fixture_path("settings_fixture.h").display().to_string()];
+    let settings = [inc("libs/include/vk"), inc("libs/include"), "-include".into(), fixture_path("settings_fixture.h").display().to_string()];
     run(Command::new(compiler).args(settings).args(args).arg("-o").arg(exe));
     exe.to_path_buf()
 }

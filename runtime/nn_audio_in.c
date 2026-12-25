@@ -8,13 +8,12 @@
    stream, and the ocarina never heard anything.
 
    Here there is always one device of each kind (as on the console, whose microphone is always there). The started streams
-   of one format share a source: the system's default microphone opened once, through SDL3 (runtime/media/hos_sdl.c),
+   of one format share a source: the system's default microphone opened once, through SDL3 (libs/src/host/media/host_Sound.cpp),
    converted to that format; what it records goes to each stream's own buffer, the newest capacity's worth kept. One that
    is not there, does not open or stops sending: silence, and it is tried again after 3 s, then twice as long each time up
    to a minute; once it gives sound again the waits start over. No SDL: silence at the stream's rate, so the game's reads
    go on as they would. log.mic: a line a second while a stream runs (its frames and level). */
 #include "hos.h"
-#include "hos_sdl.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
