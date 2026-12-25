@@ -43,6 +43,7 @@ class Heap;
 namespace gsys {
 
 struct GameBancParamResource;
+struct FoliageSceneLoadArg;
 struct FoliageStage;
 
 struct RmViewRecord;   // gsys_Env.h
@@ -381,7 +382,7 @@ NN_UTIL_ENUM_FLAGS(FoliageSystemLodFlag)
 enum class FoliageSystemFlag31 : u8 {
     None = 0,
     FrostDraw = 1u << 0,
-    GatherDraw = 1u << 1,
+    GatherDraw = 1u << 1,   // (the turf)
     StoneDraw = 1u << 2,
     ForestDraw = 1u << 3,
 };
@@ -429,6 +430,8 @@ enum class FoliageSystemFlag30 : u8 {
     None = 0,
     NoShaderTable = 1u << 0,
     Running = 1u << 3,
+    Undergrowth4Draw = 1u << 5,
+    Undergrowth8Draw = 1u << 6,
     MossDraw = 1u << 7,
 };
 NN_UTIL_ENUM_FLAGS(FoliageSystemFlag30)
@@ -438,10 +441,11 @@ struct FoliageSystem {
 
     FoliageSystemFlag30 flags30 = FoliageSystemFlag30::None;  // +0x030
     FoliageSystemFlag31 flags31 = FoliageSystemFlag31::None;  // +0x031
-    u8 reserved032[0xb8 - 0x32] = {};
+    u8 reserved032[0xb0 - 0x32] = {};
+    sead::Heap* pHeap = nullptr;                 // +0x0b0: the scenes' blocks'
     sead::OffsetList<FoliageCullContext> contexts;      // +0x0b8
     nn::os::MutexType contextMutex;              // +0x0d0: for the contexts
-    const FoliageCullContext* pCullContext = nullptr;   // +0x0f0
+    FoliageCullContext* pCullContext = nullptr;  // +0x0f0
     const FoliageShaderTable* pShaderTable = nullptr;   // +0x0f8
     u8 reserved100[0x120 - 0x100] = {};
     VegetationManager* pManager = nullptr;       // +0x120
@@ -449,11 +453,15 @@ struct FoliageSystem {
     FoliageCtxArg ctxArg;                        // +0x140: the contexts' argument of the frame
     u8 reserved174[0x178 - 0x174] = {};
     engine::res::Handle pack;                    // +0x178: the foliage's pack (its parameter files)
-    u8 reserved1a0[0x2b0 - 0x1a0] = {};
+    sead::FixedSafeString<0x100> areaName;       // +0x1a0: the scene's
     FoliageSystemFlag flags = FoliageSystemFlag::None;  // +0x2b0
     FoliageSystemLodFlag lodFlags = FoliageSystemLodFlag::None;  // +0x2b8
 
     static FoliageSystem* s_pInstance;
+
+    // Loads a stage's scene: keeps its area's name and which kinds of plants it has, and gives the culling context a
+    // copy of the argument, with a reference to the stage object of its own and the foliage's heap
+    GUEST_REPLACE(foliage_scene_setup) void SetUpScene(FoliageSceneLoadArg& arg);
 
     // Queues a query in the first culling context
     FoliageGatherSubmit PostGatherQuery(FoliageGatherQuery* pQuery);
@@ -476,6 +484,8 @@ static_assert(NN_OFFSETOF(FoliageSystem, pShaderTable) == 0xf8);
 static_assert(NN_OFFSETOF(FoliageSystem, pManager) == 0x120);
 static_assert(NN_OFFSETOF(FoliageSystem, ctxArg) == 0x140);
 static_assert(NN_OFFSETOF(FoliageSystem, pack) == 0x178);
+static_assert(NN_OFFSETOF(FoliageSystem, pHeap) == 0xb0);
+static_assert(NN_OFFSETOF(FoliageSystem, areaName) == 0x1a0);
 static_assert(NN_OFFSETOF(FoliageSystem, flags) == 0x2b0);
 static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
 
@@ -902,30 +912,20 @@ constexpr u32 Ready = 1u << 1;
 
 // The scene load's argument (foliage_scene_setup's, 0x350 bytes)
 struct FoliageSceneLoadArg {
-    // A name in its own buffer (0x110 bytes)
-    struct Name {
-        char* pBuffer = nullptr;                 // +0x00
-        s32 bufferSize = 0;                      // +0x08
-        u8 reserved0c[0x110 - 0x0c] = {};
-
-        // The name, cut at the buffer's end (the engine writes the last byte each time it reads one)
-        const char* Get() const {
-            pBuffer[bufferSize - 1] = '\0';
-            return pBuffer;
-        }
-    };
-
     sead::Heap* pHeap = nullptr;                 // +0x000: the blocks' heap
     u8 reserved008[0x18 - 0x08] = {};
     FoliageStage* pStage = nullptr;              // +0x018: the stage object (null: none)
-    Name folder;                                 // +0x020: the placement folder
-    Name banc;                                   // +0x130: the banc
-    Name area;                                   // +0x240: the grid files' third part
+    sead::FixedSafeString<0x100> folder;         // +0x020: the placement folder
+    sead::FixedSafeString<0x100> banc;           // +0x130: the banc
+    sead::FixedSafeString<0x100> area;           // +0x240: the grid files' third part
 };
 static_assert(NN_OFFSETOF(FoliageSceneLoadArg, pStage) == 0x18);
 static_assert(NN_OFFSETOF(FoliageSceneLoadArg, banc) == 0x130);
 static_assert(NN_OFFSETOF(FoliageSceneLoadArg, area) == 0x240);
 static_assert(sizeof(FoliageSceneLoadArg) == 0x350);
+
+/// The context takes the stage object and loads its scene (FoliageScene::Load)
+GUEST_CALL(foliage_ctx_scene_setup) void SetUpContextScene(FoliageCullContext* pContext, FoliageSceneLoadArg& arg);
 
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
@@ -1134,18 +1134,6 @@ static_assert(sizeof(FoliageCullView) == 0x498);
 
 using game::foliage::ResLodSetting;
 using game::foliage::ResFoliageScene;
-
-/// The stage's switches, where the object or a parent of it holds them
-GUEST_REPLACE(foliage_stage_grid0_flag) const bool* GetIsEnableUndergrowth4(const ResFoliageScene& param);
-GUEST_REPLACE(foliage_stage_grid1_flag) const bool* GetIsEnableUndergrowth8(const ResFoliageScene& param);
-GUEST_REPLACE(foliage_stage_grid2_flag) const bool* GetIsEnableMoss(const ResFoliageScene& param);
-GUEST_REPLACE(foliage_stage_grid3_flag) const bool* GetIsEnableTurf(const ResFoliageScene& param);
-GUEST_REPLACE(foliage_stage_grid4_flag) const bool* GetIsEnableStone(const ResFoliageScene& param);
-GUEST_REPLACE(foliage_stage_grid5_flag) const bool* GetIsEnableForest(const ResFoliageScene& param);
-/// The flag foliage_scene_setup keeps as the foliage system's flag bit 8 (F+0x30), between grid types 2 and 3
-GUEST_REPLACE(foliage_stage_flag8b) const bool* GetIsEnableFrost(const ResFoliageScene& param);
-/// The object's `$parent` (null: none, or of another class); the game passes the object's hasParent field
-GUEST_REPLACE(foliage_stage_param_parent) const ResFoliageScene* GetStageParentOf(const u64* pHasParent);
 
 // The stage object the culling context holds while a stage is loaded: the engine's referenced parameter resource
 // (laid out as GameBancParamResource, released the same way), whose object is the stage's foliage parameters

@@ -127,8 +127,8 @@ pub fn command(args: &[String]) {
         reference = git(&layout.root, &["merge-base", "HEAD", "renderer-rewrite"]).unwrap_or_else(|e| fail(format!("check: the merge base with renderer-rewrite: {e} (give --ref)")));
     }
     let commit = git(&layout.root, &["rev-parse", &format!("{reference}^{{commit}}")]).unwrap_or_else(|e| fail(format!("check: --ref: {e}")));
-    if git(&layout.root, &["grep", "-q", "wait_until frozen", &commit, "--", "runtime/scenario.c"]).is_err() {
-        fail(format!("check: the reference {} has no wait_until frozen (runtime/scenario.c), which the check's scenario needs: give --ref <a commit with it>", &commit[..12]));
+    if git(&layout.root, &["grep", "-q", "wait_until frozen", &commit, "--", "runtime", "libs"]).is_err() {
+        fail(format!("check: the reference {} has no wait_until frozen (its scenarios' code), which the check's scenario needs: give --ref <a commit with it>", &commit[..12]));
     }
     let out = layout.work().join("check");
     std::fs::create_dir_all(&out).unwrap_or_else(|e| fail(format!("{}: {e}", out.display())));

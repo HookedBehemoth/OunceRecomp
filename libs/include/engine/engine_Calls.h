@@ -127,7 +127,7 @@ __attribute__((weak)) extern unsigned char pEmptyReflectionModels[];
 __attribute__((weak)) extern unsigned char pEmptyDepthListener[];
 __attribute__((weak)) extern unsigned char pEmptySmaaOutput[];
 __attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
-__attribute__((weak)) extern gsys::GpuTimes* const pGpuTimes;
+__attribute__((weak)) extern gsys::GpuTimes* pGpuTimes;
 __attribute__((weak)) extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps)
 __attribute__((weak)) extern unsigned char pLayerItemVtable[];            // agl::lyr::LayerItem's
 __attribute__((weak)) extern unsigned char pLayerRendererArgVtable[];     // agl::lyr::LayerRenderer::InitArg's

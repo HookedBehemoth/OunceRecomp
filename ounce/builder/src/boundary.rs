@@ -16,6 +16,8 @@
 //!   arguments where AAPCS64 puts them, calls the libs function and writes its result where AAPCS64 returns it
 //!   (hrhost::PatchEntry); a hook runs the game's function after it, hos_orig_<label>, unless it replaced it; a wrap gets
 //!   an engine::Original that calls hos_orig_<label> as a body calls a function (hos_original_<label>);
+//! - the entries of the SDK's functions (GUEST_REPLACE_SDK, imp_<symbol>, which the lifted code calls for the image's import)
+//!   and of the supervisor calls (GUEST_SVC, hos_svc_<number>); an answered SDK function's body (GUEST_ANSWER_SDK);
 //! - the inventory (--inventory): a row a declaration, its label, address, registers and C++ signature, and where it is
 //!   declared (file:line, which nothing compares). ounce build copies it to work/<game>/ (tables.rs), where the lift
 //!   reads it (game.toml `boundary`): a call's row names f_<label> at the label's address, a patch's replaces the function as a
@@ -34,10 +36,13 @@ extern "C" {
     fn hk_free(p: *mut c_void);
 }
 
-/// the annotations' kinds (hookshot.<kind>:<label>): a call of the game's function, and the two patches
-const KINDS: [&str; 7] = ["guest_call", "replace", "hook", "wrap", "guest_virtual", "guest_virtual_is", "guest_code"];
+/// the annotations' kinds (hookshot.<kind>:<label>): a call of the game's function, the patches of the game's functions,
+/// of the SDK's (sdk, answer: by their symbols) and of the kernel's calls (svc)
+const KINDS: [&str; 10] = ["guest_call", "replace", "hook", "wrap", "guest_virtual", "guest_virtual_is", "guest_code", "sdk", "answer", "svc"];
 /// a GUEST_CODE's first parameter: the code it calls
 const CODE: &str = "engine::GuestCode";
+/// a GUEST_SVC's last parameter, when it wants it: the svc's address
+const SVC_ADDRESS: &str = "engine::SvcAddress";
 /// a GUEST_HOOK's result type, and its result parameter's template (engine_Boundary.h)
 const PATCH_RESULT: &str = "engine::PatchResult";
 /// a GUEST_WRAP's last parameter's template: the game's function it wraps (engine_Boundary.h)
@@ -237,6 +242,116 @@ pub struct Decl {
     pub code: Option<Vec<(String, u64)>>,
     /// a wrap's (GUEST_WRAP) engine::Original<F> parameter, last: its type as C++ spells it
     pub original: Option<String>,
+    /// an SDK function's (GUEST_REPLACE_SDK, GUEST_ANSWER_SDK), whose label is its symbol
+    pub sdk: Option<Sdk>,
+    /// a supervisor call's (GUEST_SVC), whose label is its number (0x and two hex digits)
+    pub svc: Option<Svc>,
+}
+
+/// What an SDK function's declaration says beyond its type
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sdk {
+    /// the symbol given in place of the declaration's own
+    pub symbol: Option<String>,
+    /// the SDK majors that have the function, as declared: sdk(min) or sdk(min,max)
+    pub range: Option<String>,
+    /// a call of it keeps no register
+    pub clobbers: bool,
+    /// an answer's value
+    pub value: Option<u64>,
+}
+
+/// A supervisor call's results after x0 (an engine::SvcOut<T>& each: its place among the parameters, T, its class) and
+/// whether its last parameter is the svc's address
+#[derive(Clone, Debug, Default)]
+pub struct Svc {
+    pub outs: Vec<(usize, String, Shape)>,
+    pub address: bool,
+}
+
+/// a macro's arguments: split at the commas outside parentheses and strings, trimmed
+fn macro_arguments(text: &str) -> Vec<String> {
+    let (mut out, mut cur, mut depth, mut quoted, mut escaped) = (Vec::new(), String::new(), 0, false, false);
+    for c in text.chars() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                out.push(std::mem::take(&mut cur).trim().to_string());
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(c);
+    }
+    if !cur.trim().is_empty() || !out.is_empty() {
+        out.push(cur.trim().to_string());
+    }
+    out
+}
+
+/// the arguments of GUEST_REPLACE_SDK (answer: of GUEST_ANSWER_SDK)
+fn sdk_arguments(text: &str, answer: bool) -> Result<Sdk, String> {
+    let mut args = macro_arguments(text);
+    let mut s = Sdk::default();
+    let is_text = |a: &str| a.len() > 2 && a.starts_with('"') && a.ends_with('"');
+    if answer {
+        let value = args.first().and_then(|v| v.strip_prefix("0x").map_or_else(|| v.parse().ok(), |h| u64::from_str_radix(h, 16).ok()));
+        let (Some(v), Some(why)) = (value, args.get(1)) else { return Err("GUEST_ANSWER_SDK(value, \"why\", option...): the value a number".into()) };
+        if !is_text(why) {
+            return Err(format!("GUEST_ANSWER_SDK(value, \"why\", option...): the reason as a string, not {why}"));
+        }
+        s.value = Some(v);
+        args.drain(..2);
+    }
+    for a in args {
+        let inside = |name: &str| a.strip_prefix(name).and_then(|r| r.trim().strip_prefix('(')).and_then(|r| r.strip_suffix(')'));
+        if let Some(r) = inside("sdk") {
+            let majors: Option<Vec<u32>> = r.split(',').map(|m| m.trim().parse().ok().filter(|m| (1..1000).contains(m))).collect();
+            let Some(m) = majors.filter(|m| m.len() <= 2 && m[0] <= m[m.len() - 1] && s.range.is_none()) else { return Err(format!("{a}: sdk(min) or sdk(min, max), once")) };
+            s.range = Some(format!("sdk({})", m.iter().map(u32::to_string).collect::<Vec<_>>().join(",")));
+        } else if let Some(why) = inside("clobbers") {
+            if answer || s.clobbers || !is_text(why) {
+                return Err(format!("{a}: clobbers(\"why\"), once, of a function the host runs"));
+            }
+            s.clobbers = true;
+        } else if s.symbol.is_none() && !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !a.starts_with(|c: char| c.is_ascii_digit()) {
+            s.symbol = Some(a);
+        } else {
+            return Err(format!("{a:?}: a symbol, sdk(min[, max]){}", if answer { "" } else { " or clobbers(\"why\")" }));
+        }
+    }
+    Ok(s)
+}
+
+/// An Itanium symbol made where long is 4 bytes (Windows: u64 is unsigned long long there), as the console's compiler
+/// makes it, whose u64 and s64 are unsigned long and long: y -> m and x -> l wherever they are a type (outside the names
+/// of the source, <length><name>; ix is operator[])
+fn console_symbol(symbol: &str) -> String {
+    let b = symbol.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        // (a substitution's or a template parameter's number, S0_ and T1_, is no length)
+        let number = b[i].is_ascii_digit() && !(i > 0 && (b[i - 1] == b'S' || b[i - 1] == b'T'));
+        if symbol.starts_with("_Z") && number {
+            let digits = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+            let end = (i + digits + symbol[i..i + digits].parse::<usize>().unwrap_or(0)).min(b.len());
+            out.push_str(&symbol[i..end]);
+            i = end;
+            continue;
+        }
+        out.push(match b[i] {
+            b'y' if symbol.starts_with("_Z") => 'm',
+            b'x' if symbol.starts_with("_Z") && b[i - 1] != b'i' => 'l',
+            c => c as char,
+        });
+        i += 1;
+    }
+    out
 }
 
 #[derive(Clone, Debug, Default)]
@@ -257,12 +372,29 @@ impl Decl {
         }
         // (a hook's own result is its engine::PatchResult: the game function's is none unless a HookResult<T>& sets it)
         let (result_regs, indirect) = result_registers(if kind == "hook" { None } else { result.as_ref().map(|r| &r.1) });
-        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None, original: None }
+        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None, original: None, sdk: None, svc: None }
     }
 
-    /// a patch (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP), not a call
+    /// a function of libs' that runs in the game's or the console's place (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP,
+    /// GUEST_REPLACE_SDK, GUEST_SVC), not a call
     pub fn is_patch(&self) -> bool {
-        self.kind == "replace" || self.kind == "hook" || self.kind == "wrap"
+        matches!(self.kind.as_str(), "replace" | "hook" | "wrap" | "sdk" | "svc")
+    }
+
+    /// the supervisor call's parameters as declared, its results among them: Ok(k) the k-th of params, Err(k) of outs
+    fn svc_places(&self) -> Vec<Result<usize, usize>> {
+        let outs = &self.svc.as_ref().unwrap().outs;
+        let (mut next, mut out) = (0, Vec::new());
+        for at in 0..self.params.len() + outs.len() {
+            out.push(match outs.iter().position(|o| o.0 == at) {
+                Some(k) => Err(k),
+                None => {
+                    next += 1;
+                    Ok(next - 1)
+                }
+            });
+        }
+        out
     }
 
     /// a hook's result parameter: the game function's result is its T, not the hook's own
@@ -282,7 +414,28 @@ impl Decl {
 
     /// the entry the lifted function calls (a patch's)
     pub fn entry(&self) -> String {
-        format!("hos_{}_{}", self.kind, self.label)
+        match self.kind.as_str() {
+            // (the lift's names: Image's hooks, the svc's host function)
+            "sdk" => format!("imp_{}", self.label),
+            "svc" => format!("hos_svc_{}", self.label),
+            k => format!("hos_{k}_{}", self.label),
+        }
+    }
+
+    /// the label's column of the inventory: an SDK function's symbol with what its declaration says of it
+    fn row_label(&self) -> String {
+        let Some(s) = &self.sdk else { return self.label.clone() };
+        let mut l = self.label.clone();
+        if let Some(v) = s.value {
+            let _ = write!(l, "={v:#x}");
+        }
+        if let Some(r) = &s.range {
+            let _ = write!(l, " {r}");
+        }
+        if s.clobbers {
+            l.push_str(" clobbers");
+        }
+        l
     }
 
     /// the argument registers in order, x8 last when the result is returned in memory
@@ -299,7 +452,14 @@ impl Decl {
 
     pub fn signature(&self) -> String {
         let hook = self.hook_result.as_ref().map(|r| format!("engine::HookResult<{}> &", r.0));
-        let ps: Vec<&str> = self.params.iter().map(|p| p.0.as_str()).chain(hook.as_deref()).chain(self.original.as_deref()).collect();
+        let outs: Vec<String> = self.svc.iter().flat_map(|s| s.outs.iter().map(|o| format!("engine::SvcOut<{}> &", o.1))).collect();
+        let mut ps: Vec<&str> = match &self.svc {
+            Some(_) => self.svc_places().into_iter().map(|p| p.map_or_else(|k| outs[k].as_str(), |k| self.params[k].0.as_str())).collect(),
+            None => self.params.iter().map(|p| p.0.as_str()).chain(hook.as_deref()).chain(self.original.as_deref()).collect(),
+        };
+        if self.svc.as_ref().is_some_and(|s| s.address) {
+            ps.push(SVC_ADDRESS);
+        }
         format!("{}({}){}", self.result.as_ref().map_or("void", |r| r.0.as_str()), ps.join(", "), if self.method == Method::Const { " const" } else { "" })
     }
 
@@ -353,13 +513,20 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         hook_result: Option<(String, Shape)>,
         classes: Option<Vec<String>>,
         original: Option<String>,
+        /// an SDK function's own symbol
+        symbol: Option<String>,
+        outs: Vec<(usize, String, Shape)>,
     }
     let mut raws: Vec<Raw> = Vec::new();
     let mut errs = Vec::new();
     for line in text.lines() {
         let cols: Vec<&str> = line.split('\t').collect();
         match cols[0] {
-            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None, classes: None, original: None }),
+            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None, classes: None, original: None, symbol: None, outs: Vec::new() }),
+            "symbol" if cols.len() == 3 => {
+                let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
+                r.symbol = Some(if cols[2] == "llp64" { console_symbol(cols[1]) } else { cols[1].to_string() });
+            }
             "class" if cols.len() == 2 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
                 // ("-": no GUEST_CLASS; an empty column: GUEST_CLASS(), a class of no known vtable)
@@ -369,7 +536,7 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
                 r.original = Some(cols[1].to_string());
             }
-            "param" | "result" | "hookresult" if cols.len() >= 3 => {
+            "param" | "result" | "hookresult" | "svcout" if cols.len() >= 3 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
                 let what = format!(
                     "{}:{}: {}: {}",
@@ -377,7 +544,7 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                     r.cols[4],
                     r.cols[2],
                     match cols[0] {
-                        "param" => format!("parameter {}", r.params.len() + 1),
+                        "param" | "svcout" => format!("parameter {}", r.params.len() + r.outs.len() + 1),
                         "hookresult" => "the hook's result".into(),
                         _ => "the result".into(),
                     }
@@ -402,6 +569,10 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                         errs.push(format!("{what}: a class passed by a hidden reference (not trivially copyable): pass a pointer"))
                     }
                     Ok(s) if cols[0] == "param" => r.params.push((cols[1].to_string(), s)),
+                    Ok(s) if cols[0] == "svcout" && (s.kind != Kind::Int && s.kind != Kind::Composite || s.size > 8) => {
+                        errs.push(format!("{what}: an engine::SvcOut<T> is one register, T a whole number, a pointer or a class of 8 bytes or fewer"))
+                    }
+                    Ok(s) if cols[0] == "svcout" => r.outs.push((r.params.len() + r.outs.len(), cols[1].to_string(), s)),
                     Ok(s) if cols[0] == "hookresult" => r.hook_result = Some((cols[1].to_string(), s)),
                     Ok(s) => r.result = Some((cols[1].to_string(), s)),
                     Err(e) => errs.push(e),
@@ -424,6 +595,7 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         let is_label = |l: &str| !l.is_empty() && l.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_');
         let mut virt = None;
         let mut code = None;
+        let mut sdk = None;
         if kind == "guest_virtual" || kind == "guest_virtual_is" {
             // (<slot>, <slot>:<the default's label>:<libs' port>, or for _is <slot>:<the function's label>)
             let parts: Vec<&str> = label.split(':').collect();
@@ -476,10 +648,28 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                 continue;
             }
             code = Some(targets);
+        } else if kind == "sdk" || kind == "answer" {
+            match sdk_arguments(label, kind == "answer") {
+                Ok(s) => sdk = Some(s),
+                Err(e) => {
+                    errs.push(format!("{what}: {e}"));
+                    continue;
+                }
+            }
+        } else if kind == "svc" {
+            if label.len() != 4 || !label.starts_with("0x") || !label[2..].chars().all(|ch| ch.is_ascii_digit() || ('A'..='F').contains(&ch)) {
+                errs.push(format!("{what}: GUEST_SVC({label}): the svc's number, 0x and two upper-case hex digits"));
+                continue;
+            }
         } else if !is_label(label) {
             errs.push(format!("{what}: {kind}'s label {label:?}: a label of the label file, or f_<address>"));
             continue;
         }
+        // (an SDK function is known by its symbol: the declaration's own, or the one its annotation gives)
+        let label = match &sdk {
+            Some(s) => s.symbol.clone().or(r.symbol.clone()).unwrap_or_default(),
+            None => label.to_string(),
+        };
         if !matches!(file.extension().and_then(|e| e.to_str()), Some("h" | "hpp")) {
             errs.push(format!("{what}: stands in a header: its body is defined in another file"));
             continue;
@@ -509,7 +699,24 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         if code.is_some() {
             params.remove(0);
         }
-        let mut d = Decl::new(kind, label, c[2], at, file, method, params, r.result);
+        let address = kind == "svc" && params.last().is_some_and(|p| p.0 == SVC_ADDRESS);
+        if address {
+            params.pop();
+        }
+        let mut d = Decl::new(kind, &label, c[2], at, file, method, params, r.result);
+        d.sdk = sdk;
+        if kind == "svc" {
+            // (a result's own place is a register too, the wrapper's pointer: the parameters after it are past it)
+            let outs = r.outs.iter().map(|o| (o.0, o.1.clone(), o.2)).collect();
+            d.svc = Some(Svc { outs, address });
+            let shapes: Vec<Shape> = d.svc_places().into_iter().map(|p| p.map_or(Shape::int(8), |k| d.params[k].1)).collect();
+            let (places, stack) = place_arguments(&shapes);
+            d.places = d.svc_places().into_iter().zip(places).filter(|(p, _)| p.is_ok()).map(|(_, x)| x).collect();
+            d.stack = stack;
+        } else if !r.outs.is_empty() {
+            errs.push(format!("{what}: an engine::SvcOut<T>& parameter is a GUEST_SVC's"));
+            continue;
+        }
         d.noexcept = c[7] == "1";
         d.virt = virt;
         d.code = code;
@@ -548,15 +755,37 @@ pub fn patch_error(d: &Decl) -> Option<String> {
         (_, Some(_)) => return Some(format!("an {ORIGINAL}<F> parameter is a GUEST_WRAP's")),
         _ => {}
     }
+    if let Some(s) = &d.svc {
+        let whole = |s: &Shape| s.size <= 8 && matches!(s.kind, Kind::Int | Kind::Composite);
+        if d.method != Method::None {
+            return Some("a GUEST_SVC is a function, or a static member".into());
+        }
+        if d.stack > 0 || d.params.iter().map(|p| &p.1).chain(d.result.iter().map(|r| &r.1)).any(|s| !whole(s)) {
+            return Some("a GUEST_SVC's parameters and result are whole numbers, pointers and classes of 8 bytes or fewer, in x0 to x7".into());
+        }
+        if s.outs.len() > 7 || (d.result.is_none() && !s.outs.is_empty()) {
+            return Some("a GUEST_SVC's engine::SvcOut<T> results are x1 to x7, after its result in x0".into());
+        }
+        return None;
+    }
+    if d.kind == "answer" {
+        return match &d.result {
+            None if d.sdk.as_ref().is_some_and(|s| s.value != Some(0)) => Some("a GUEST_ANSWER_SDK of a function without a result: its value is 0".into()),
+            Some((_, s)) if s.size > 8 || !s.size.is_power_of_two() || !matches!(s.kind, Kind::Int | Kind::Composite) => {
+                Some("a GUEST_ANSWER_SDK's result is x0: a whole number, a pointer or a class of 1, 2, 4 or 8 bytes".into())
+            }
+            _ => None,
+        };
+    }
     // (a class the C++ ABI returns in memory: a patch's entry makes it at x8; a body, which would take over the game's
     // object, and a wrap's original, refuse it)
-    if d.game_result().is_some_and(|r| r.1.kind == Kind::Memory) && !matches!(d.kind.as_str(), "replace" | "hook") {
+    if d.game_result().is_some_and(|r| r.1.kind == Kind::Memory) && !matches!(d.kind.as_str(), "replace" | "hook" | "sdk") {
         return Some("the result is a class that is not trivially copyable (returned in memory at x8): only a GUEST_REPLACE's or a GUEST_HOOK's".into());
     }
     if !d.is_patch() {
         return None;
     }
-    let pair = |s: &Shape| d.kind == "replace" && s.kind == Kind::Composite && s.size <= 16;
+    let pair = |s: &Shape| matches!(d.kind.as_str(), "replace" | "sdk") && s.kind == Kind::Composite && s.size <= 16;
     if d.game_result().is_some_and(|r| (r.1.kind == Kind::Hfa || (r.1.kind == Kind::Composite && r.1.size > 8 && !pair(&r.1))) && !d.indirect) {
         return Some(format!(
             "the result in {}: a patch's result is one register (x0, w0, s0, d0), a GUEST_REPLACE's composite of 16 bytes or fewer (x0 and x1) or the memory at x8",
@@ -597,6 +826,10 @@ pub fn resolve(decls: &mut [Decl], labels: Option<&std::collections::HashMap<Str
                     None => {}
                 }
             }
+            continue;
+        }
+        // (the SDK's functions and the supervisor calls: the lift finds the symbols in the image)
+        if d.sdk.is_some() || d.svc.is_some() {
             continue;
         }
         if is_address_label(&d.label) {
@@ -662,6 +895,56 @@ fn head(d: &Decl) -> String {
     }
     let quals = format!("{}{}", if d.method == Method::Const { " const" } else { "" }, if d.noexcept { " noexcept" } else { "" });
     format!("auto {}({}){quals} -> {} {{", d.symbol, params.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())))
+}
+
+/// An answered SDK function's definition: the answer, for libs' own calls of it (the game's never reach the host)
+fn answer(d: &Decl) -> String {
+    let v = d.sdk.as_ref().and_then(|s| s.value).unwrap_or(0);
+    let ret = match &d.result {
+        None => String::new(),
+        Some((t, s)) => format!(" return std::bit_cast<std::type_identity_t<{t}>>(static_cast<std::uint{}_t>({v:#x}u)); ", s.size * 8),
+    };
+    format!("{}{ret}}}\n", head(d))
+}
+
+/// A supervisor call's entry, hos_svc_<number>: the registers as values, x0 and x1 returned, the results after them
+/// written to pMore (runtime/patch.h SVC)
+fn svc_entry(d: &Decl) -> String {
+    let svc = d.svc.as_ref().unwrap();
+    let ti = |t: &str| format!("std::type_identity_t<{t}>");
+    let mut s = format!("// svc {}: {} -> x0..x{} ({})\n", d.label, if d.places.is_empty() { "no registers".into() } else { d.registers().join(", ") }, svc.outs.len(), d.at);
+    let _ = writeln!(
+        s,
+        "extern \"C\" unsigned __int128 {}(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7, uint64_t address, uint64_t* pMore) {{",
+        d.entry()
+    );
+    let _ = writeln!(s, "    hrhost::SvcEntry entry({{x0, x1, x2, x3, x4, x5, x6, x7}}, pMore);");
+    for (k, o) in svc.outs.iter().enumerate() {
+        let _ = writeln!(s, "    engine::SvcOut<{}> out{};", o.1, k + 1);
+    }
+    let mut args: Vec<String> = Vec::new();
+    for p in d.svc_places() {
+        args.push(match p {
+            Err(k) => format!("out{}", k + 1),
+            Ok(k) => {
+                let (Place::X(r) | Place::Words(r, _)) = d.places[k] else { unreachable!("refused by patch_error") };
+                format!("entry.Get<{}>({r})", ti(&d.params[k].0))
+            }
+        });
+    }
+    if svc.address {
+        args.push(format!("{SVC_ADDRESS}{{address}}"));
+    }
+    let call = format!("{}({})", d.symbol, args.join(", "));
+    let _ = match &d.result {
+        None => writeln!(s, "    {call};"),
+        Some((t, _)) => writeln!(s, "    entry.Set<{}>(0, {call});", ti(t)),
+    };
+    for (k, o) in svc.outs.iter().enumerate() {
+        let _ = writeln!(s, "    entry.Set<{}>({}, out{}.value);", ti(&o.1), k + 1, k + 1);
+    }
+    s.push_str("    return entry.Take();\n}\n");
+    s
 }
 
 /// A declaration's definition in a program without the game (the libs tests: --stubs): a call stops it, a test's own
@@ -858,7 +1141,10 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     // (the body: a twin's port; else hos_body_<label>, inlined into the entry, which runs it through hrhost::Issued
     // while debug.dlist records: the label on the thread's issuer stack, docs/dlist.md. Off, the entry tests one global
     // before the body, which keeps its own code: no frame or cleanup of its own for the label)
-    if twin {
+    if d.kind == "sdk" {
+        // (the lifted code calls the entry itself, as an import)
+        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+    } else if twin {
         let _ = writeln!(s, "static void hos_port_{}(GuestContext* pContext) {{", d.label);
     } else {
         let _ = writeln!(s, "[[gnu::always_inline]] static inline void hos_body_{}(GuestContext* pContext) {{", d.label);
@@ -954,6 +1240,9 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
         }
     }
     s.push_str("}\n");
+    if d.kind == "sdk" {
+        return s;
+    }
     if !twin {
         let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
         let _ = writeln!(s, "    if (__builtin_expect(hos_issuer_armed != 0, 0)) return hrhost::Issued(\"{0}\", hos_body_{0}, pContext);", d.label);
@@ -976,7 +1265,7 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
     heads.dedup();
     if stubs {
         // (the libs tests: each declaration's body stops the program; the patches are libs' own functions)
-        let mut s = String::from("// Written by ounce tool boundary --stubs (ounce/builder/src/boundary.rs): the libs tests have no game, so a call of\n// it stops them. Do not edit\n#include <cstdio>\n#include <cstdlib>\n#include <type_traits>\n\n");
+        let mut s = String::from("// Written by ounce tool boundary --stubs (ounce/builder/src/boundary.rs): the libs tests have no game, so a call of\n// it stops them. Do not edit\n#include <bit>\n#include <cstdint>\n#include <cstdio>\n#include <cstdlib>\n#include <type_traits>\n\n");
         for h in &heads {
             let _ = writeln!(s, "#include \"{h}\"");
         }
@@ -984,7 +1273,7 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
         sorted.sort_by(|a, b| (&a.symbol, &a.at).cmp(&(&b.symbol, &b.at)));
         for d in sorted {
             s.push('\n');
-            s.push_str(&stub(d));
+            s.push_str(&if d.kind == "answer" { answer(d) } else { stub(d) });
         }
         return s;
     }
@@ -1011,7 +1300,12 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
     sorted.sort_by(|a, b| (a.is_patch(), &a.symbol, &a.at).cmp(&(b.is_patch(), &b.symbol, &b.at)));
     for d in sorted {
         s.push('\n');
-        s.push_str(&if d.is_patch() { patch_entry(d, twin) } else { body(d) });
+        s.push_str(&match d.kind.as_str() {
+            "svc" => svc_entry(d),
+            "answer" => answer(d),
+            _ if d.is_patch() => patch_entry(d, twin),
+            _ => body(d),
+        });
     }
     s
 }
@@ -1035,7 +1329,7 @@ pub fn inventory(decls: &[Decl]) -> String {
                     rows.push(("code".into(), l.clone(), *a, d));
                 }
             }
-            None => rows.push((d.kind.clone(), d.label.clone(), d.address, d)),
+            None => rows.push((d.kind.clone(), d.row_label(), d.address, d)),
             Some(v) if d.kind == "guest_virtual_is" => {
                 // (the function the slot is compared with: in a vtable of the class, and named)
                 let (l, a, _) = v.default.as_ref().unwrap();
@@ -1068,7 +1362,11 @@ pub fn inventory(decls: &[Decl]) -> String {
             kind,
             label,
             address,
-            d.result_regs,
+            // (a supervisor call's results: x0 up)
+            match &d.svc {
+                Some(s) if !s.outs.is_empty() => format!("x0_x{}", s.outs.len()),
+                _ => d.result_regs.clone(),
+            },
             if d.indirect { " x8" } else { "" },
             if regs.is_empty() { "-".into() } else { regs.join(",") },
             d.stack,
@@ -1251,7 +1549,7 @@ fn annotated_headers(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
                 walk(&p, out);
             } else if matches!(p.extension().and_then(|e| e.to_str()), Some("h" | "hpp"))
                 && p.file_name().is_some_and(|n| n != "engine_Boundary.h")
-                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_WRAP(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT(", "GUEST_VIRTUAL_IS(", "GUEST_CODE("].iter().any(|a| t.contains(a)))
+                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_WRAP(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT(", "GUEST_VIRTUAL_IS(", "GUEST_CODE(", "GUEST_REPLACE_SDK(", "GUEST_ANSWER_SDK(", "GUEST_SVC("].iter().any(|a| t.contains(a)))
             {
                 out.push(p);
             }
@@ -1642,6 +1940,64 @@ mod tests {
         let mut called = parse_scan(&format!("{text}{}", text.replace("replace:", "guest_call:").replace("gsys::Layer::Draw", "gsys::DrawIt")), root).unwrap();
         resolve(&mut called, None, None).unwrap();
     }
+    #[test]
+    fn functions_of_the_sdk_by_their_symbols() {
+        let root = Path::new("/r");
+        let text = "decl\thookshot.sdk:\tnn::oe::SetName\t/r/libs/include/nn/oe.h\t3\t-\t0\t0\t0\nsymbol\t_ZN2nn2oe7SetNameEPKcm\tlp64\nparam\tconst char *\tint\t8\t8\t0\t0\nparam\tunsigned long\tint\t8\t8\t0\t0\nresult\tnn::Result\tcomposite\t4\t4\t0\t0\n";
+        let mut d = parse_scan(text, root).unwrap();
+        // (no label file has it: the lift finds the symbol)
+        resolve(&mut d, Some(&read_labels("")), None).unwrap();
+        let e = cpp(&d, false, true);
+        assert!(e.contains("extern \"C\" void imp__ZN2nn2oe7SetNameEPKcm(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);\n"), "{e}");
+        assert!(e.contains("entry.SetWords<std::type_identity_t<nn::Result>>(nn::oe::SetName(entry.Whole<std::type_identity_t<const char *>>(0), entry.Whole<std::type_identity_t<unsigned long>>(1)));\n}\n"), "{e}");
+        assert!(!e.contains("hos_orig_") && !e.contains("Issued") && !e.contains("TwinSite"), "{e}");
+        assert!(inventory(&d).contains("sdk\t_ZN2nn2oe7SetNameEPKcm\t0x00000000\tx0\tx0,x1\t0\tnn::oe::SetName\tnn::Result(const char *, unsigned long)\tlibs/include/nn/oe.h:3"), "{}", inventory(&d));
+        let row = |args: &str| inventory(&parse_scan(&text.replace("sdk:", &format!("sdk:{args}")), root).unwrap()).lines().last().unwrap().split('\t').nth(1).unwrap().to_string();
+        assert_eq!(row("sdk(19, 20), clobbers(\"a, (reason\")"), "_ZN2nn2oe7SetNameEPKcm sdk(19,20) clobbers");
+        assert_eq!(row("_ZN2nn2oe5OtherEv"), "_ZN2nn2oe5OtherEv");
+        // (an answer: no entry, its row the value; libs' own call of it gets it)
+        let answer = text.replace("sdk:", "answer:0x1, \"nothing (yet) reads it\", sdk(22)");
+        let d = parse_scan(&answer, root).unwrap();
+        assert!(inventory(&d).contains("answer\t_ZN2nn2oe7SetNameEPKcm=0x1 sdk(22)\t"));
+        for stubs in [false, true] {
+            let c = cpp(&d, stubs, false);
+            assert!(c.contains("-> std::type_identity_t<nn::Result> { return std::bit_cast<std::type_identity_t<nn::Result>>(static_cast<std::uint32_t>(0x1u)); }") && !c.contains("imp_"), "{c}");
+        }
+        let err = |t: &str| parse_scan(t, root).unwrap_err();
+        assert!(err(&text.replace("sdk:", "sdk:sdk(20, 19)")).contains("sdk(min) or sdk(min, max)"));
+        assert!(err(&text.replace("sdk:", "sdk:reads(x9)")).contains("a symbol, sdk(min[, max])"));
+        assert!(err(&text.replace("sdk:", "answer:Zero, \"why\"")).contains("the value a number"));
+        assert!(err(&text.replace("sdk:", "answer:0, 22")).contains("the reason as a string"));
+        assert!(err(&answer.replace("result\tnn::Result\tcomposite\t4\t4\t0\t0", "result\tfloat\tfp\t4\t4\t0\t0")).contains("result is x0"));
+        assert!(err(&answer.replace("result\tnn::Result\tcomposite\t4\t4\t0\t0", "result\tvoid\tvoid\t0\t0\t0\t0")).contains("its value is 0"));
+        // (the console's symbol where long has 4 bytes: names, substitutions and operator[] stay)
+        assert_eq!(console_symbol("_ZN2yx3axyEPKcyxNS0_2xyES0_"), "_ZN2yx3axyEPKcmlNS0_2xyES0_");
+        assert_eq!(console_symbol("_ZN2nn1AixEy"), "_ZN2nn1AixEm");
+        assert_eq!(console_symbol("xyz"), "xyz");
+        let d = parse_scan(&text.replace("PKcm\tlp64", "PKcy\tllp64"), root).unwrap();
+        assert_eq!(d[0].label, "_ZN2nn2oe7SetNameEPKcm");
+    }
+
+    #[test]
+    fn supervisor_calls_as_the_consoles_wrappers() {
+        let root = Path::new("/r");
+        // (a result's own place is the wrapper's pointer: the handle is in w2)
+        let text = "decl\thookshot.svc:0x0E\tguest::GetThreadCoreMask\t/r/libs/include/guest/svc.h\t3\t-\t0\t0\t0\nsvcout\tint\tint\t4\t4\t0\t0\nsvcout\tunsigned long\tint\t8\t8\t0\t0\nparam\tguest::Handle\tint\t4\t4\t0\t0\nparam\tengine::SvcAddress\tint\t8\t8\t0\t0\nresult\tunsigned int\tint\t4\t4\t0\t0\n";
+        let mut d = parse_scan(text, root).unwrap();
+        resolve(&mut d, Some(&read_labels("")), None).unwrap();
+        let e = cpp(&d, false, true);
+        assert!(e.contains("extern \"C\" unsigned __int128 hos_svc_0x0E(uint64_t x0,"), "{e}");
+        assert!(e.contains("entry.Set<std::type_identity_t<unsigned int>>(0, guest::GetThreadCoreMask(out1, out2, entry.Get<std::type_identity_t<guest::Handle>>(2), engine::SvcAddress{address}));\n    entry.Set<std::type_identity_t<int>>(1, out1.value);\n    entry.Set<std::type_identity_t<unsigned long>>(2, out2.value);\n    return entry.Take();"), "{e}");
+        let inv = inventory(&d);
+        assert!(inv.contains("svc\t0x0E\t0x00000000\tx0_x2\tw2\t0\tguest::GetThreadCoreMask\tunsigned int(engine::SvcOut<int> &, engine::SvcOut<unsigned long> &, guest::Handle, engine::SvcAddress)\t"), "{inv}");
+        let err = |t: &str| parse_scan(t, root).unwrap_err();
+        assert!(err(&text.replace("0x0E", "0x0e")).contains("two upper-case hex digits"));
+        assert!(err(&text.replace("svc:0x0E", "replace:t_x")).contains("is a GUEST_SVC's"));
+        assert!(err(&text.replace("unsigned int\tint\t4\t4\t0\t0", "void\tvoid\t0\t0\t0\t0")).contains("after its result in x0"));
+        assert!(err(&text.replace("guest::Handle\tint", "guest::Handle\tfp")).contains("whole numbers"));
+        assert!(err(&text.replace("svcout\tint\tint\t4", "svcout\tint\tcomposite\t12")).contains("is one register"));
+    }
+
     #[test]
     fn wraps_and_results_in_memory() {
         let root = Path::new("/r");

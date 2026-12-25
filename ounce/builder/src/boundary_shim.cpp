@@ -8,6 +8,7 @@
 #include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
+#include "clang/AST/Mangle.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Driver/CreateInvocationFromArgs.h"
@@ -124,13 +125,24 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
         return t.getCanonicalType().getAsString(pp);
     }
 
-    // T of an engine::HookResult<T>& (engine_Boundary.h), else a null type
-    static QualType hook_result(QualType t) {
+    // T of an <name><T>& (engine_Boundary.h: engine::HookResult, engine::SvcOut), else a null type
+    static QualType result_of(QualType t, llvm::StringRef name) {
         const auto *ref = t.getCanonicalType()->getAs<LValueReferenceType>();
         if (!ref) return {};
         const auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(ref->getPointeeType()->getAsCXXRecordDecl());
-        if (!spec || spec->getQualifiedNameAsString() != "engine::HookResult" || spec->getTemplateArgs().size() != 1) return {};
+        if (!spec || spec->getQualifiedNameAsString() != name || spec->getTemplateArgs().size() != 1) return {};
         return spec->getTemplateArgs()[0].getAsType();
+    }
+
+    // the function's symbol as the console's linker has it (the Itanium C++ ABI's mangling, whatever the target's is)
+    std::string symbol(const FunctionDecl *fd) {
+        if (isa<CXXConstructorDecl>(fd) || isa<CXXDestructorDecl>(fd)) return "";   // (refused: several symbols)
+        std::unique_ptr<ItaniumMangleContext> mc(ItaniumMangleContext::create(ctx, ctx.getDiagnostics()));
+        if (!mc->shouldMangleDeclName(fd)) return fd->getNameAsString();
+        std::string s;
+        llvm::raw_string_ostream os(s);
+        mc->mangleName(GlobalDecl(fd), os);
+        return s;
     }
 
     // whether the type is an engine::Original<F> (engine_Boundary.h): a GUEST_WRAP's way to the game's function
@@ -151,6 +163,8 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
             if (const auto *md = dyn_cast<CXXMethodDecl>(first); md && !md->isStatic()) {
                 method = md->isVirtual() ? (md->isConst() ? "virtualconst" : "virtual") : md->isConst() ? "const" : "plain";
                 if (md->getRefQualifier() != RQ_None) method = "refqualified";
+                if (isa<CXXConstructorDecl>(md)) method = "constructor";
+                if (isa<CXXDestructorDecl>(md)) method = "destructor";
             }
             const auto *proto = first->getType()->getAs<FunctionProtoType>();
             out += "decl\t" + s.str() + "\t" + first->getQualifiedNameAsString() + "\t" + (at.isValid() ? at.getFilename() : "?") +
@@ -172,9 +186,17 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
                             }
                 out += "class\t" + (annotated ? labels : std::string("-")) + "\n";
             }
+            // (a function of the SDK, replaced or answered: its symbol, and whether long is 4 bytes here, 8 on the console)
+            if (s.starts_with("hookshot.sdk:") || s.starts_with("hookshot.answer:"))
+                out += "symbol\t" + symbol(first) + "\t" + (ctx.getTypeSize(ctx.LongTy) == 32 ? "llp64" : "lp64") + "\n";
             for (const ParmVarDecl *p : first->parameters()) {
+                // (a supervisor call's engine::SvcOut<T>&: a register it writes)
+                if (const QualType v = result_of(p->getType(), "engine::SvcOut"); !v.isNull()) {
+                    out += "svcout\t" + type(v) + "\t" + shape(ctx, v) + "\n";
+                    continue;
+                }
                 // (a hook's engine::HookResult<T>&: the game function's result is T)
-                if (const QualType v = hook_result(p->getType()); !v.isNull()) {
+                if (const QualType v = result_of(p->getType(), "engine::HookResult"); !v.isNull()) {
                     out += "hookresult\t" + type(v) + "\t" + shape(ctx, v) + "\n";
                     continue;
                 }
@@ -283,7 +305,8 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         if (d->doesThisDeclarationHaveABody() && under(d->getLocation(), "hrhost/")) emit("root\t" + key(d) + "\n");
         for (const AnnotateAttr *a : d->specific_attrs<AnnotateAttr>()) {
             llvm::StringRef s = a->getAnnotation();
-            if (s.starts_with("hookshot.replace:") || s.starts_with("hookshot.hook:") || s.starts_with("hookshot.wrap:"))
+            if (s.starts_with("hookshot.replace:") || s.starts_with("hookshot.hook:") || s.starts_with("hookshot.wrap:") ||
+                s.starts_with("hookshot.sdk:") || s.starts_with("hookshot.svc:"))
                 emit("root\t" + key(d) + "\n");
             if (s.consume_front("hookshot.guest_virtual:")) {
                 llvm::SmallVector<llvm::StringRef, 3> parts;

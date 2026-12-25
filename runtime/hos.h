@@ -10,7 +10,16 @@
    and the system region, heap, VAMM region, and address regions are independent OS mappings. */
 #ifndef HOS_H
 #define HOS_H
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#ifdef __cplusplus
+extern "C" {   /* (a64_rt.c is C) */
+#endif
 #include "a64.h"
+#ifdef __cplusplus
+}
+#endif
 #include "os.h"
 #include "settings.h"   /* (the settings: renderer/api/settings.h) */
 #include <stdarg.h>
@@ -19,13 +28,13 @@
    hands the host (thread entries, fiber functions, the TLS hooks) goes through these: a64_fn_of the function a code
    pointer names (NULL: none), a64_call_received a call of it (one that is no host function stops the thread);
    a64_guest_of the guest address of a code pointer (the functions code pointers name), for logs */
+#ifdef __cplusplus
+extern "C" {
+#endif
 A64Fn a64_fn_of(uint64_t v);
 void a64_call_received(Ctx *A64_NOESC c, uint64_t v);
 uint64_t a64_guest_of(uint64_t v);
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
 /* At rows and replaced functions (PATCH_AT, PATCH_FUNC, runtime/patch.h): host functions of plain values; a 16-byte vector
    register ("qN") is a hos_q. They call guest code through the typed

@@ -15,6 +15,12 @@
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
 
+namespace agl {
+class BoxQuery;
+class CylinderQuery;
+class SphereQuery;
+}  // namespace agl
+
 namespace nn::g3d {
 struct ShapeMemberTable;
 }
@@ -190,25 +196,41 @@ static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x50);
 constexpr u8 kQuerySlotIssued = 1u << 0;
 constexpr u32 kQueryReadbackLatency = 2;
 
+/// What gives a frame its queries of a kind: a ring of them (the query blocks' ring has the same fields, below)
+struct QueryRing {
+    u32 size = 0;               // +0x00
+    u32 marks[3] = {};          // +0x04
+    u32 index = 0;              // +0x10
+    u32 status = 0;             // +0x14
+    u32 allocationCount = 0;    // +0x18
+    u32 peakAllocationCount = 0;   // +0x1c: the most of a frame (f_80670180)
+};
+static_assert(sizeof(QueryRing) == 0x20);
+
 struct QueryPool {
-    u8 reserved00[0x08] = {};       // +0x00
+    const void* pVirtuals = nullptr;   // +0x00: the image's
     u32 capacity = 0;               // +0x08
     u32 frameCursor[3] = {};        // +0x0c
     u32 cursor = 0;                 // +0x18
-    u32 reserved1c = 0;             // +0x1c
+    u32 reserved1c = 0;             // +0x1c (cleared when made; no reader in the game)
     u32 allocatedSlots = 0;         // +0x20
-    u8 reserved24[0x04] = {};       // +0x24
+    u32 peakAllocatedSlots = 0;     // +0x24: the most of a frame (f_80670180)
     agl::GPUMemBlockBase reportMemory;  // +0x28: the reports' GPU memory (I: a block; its +0x08 / +0x10 are read)
     u32 flagCapacity = 0;           // +0x68
     u32 reserved6c = 0;             // +0x6c
     u8* pFlags = nullptr;           // +0x70
-    u8 reserved78[0x60] = {};       // +0x78
+    QueryRing boxRing;              // +0x78
+    QueryRing sphereRing;           // +0x98
+    QueryRing cylinderRing;         // +0xb8
     u32 blockRingSize = 0;          // +0xd8
     u32 blockMark[3] = {};          // +0xdc
     u32 blockIndex = 0;             // +0xe8
     u32 status = 0;                 // +0xec
     u32 allocationCount = 0;        // +0xf0
-    u8 reservedf4[0x34] = {};       // +0xf4
+    u32 peakAllocationCount = 0;    // +0xf4
+    sead::Buffer<agl::BoxQuery> boxes{};            // +0xf8
+    sead::Buffer<agl::SphereQuery> spheres{};       // +0x108
+    sead::Buffer<agl::CylinderQuery> cylinders{};   // +0x118
     u32 blockCount = 0;             // +0x128
     u32 reserved12c = 0;            // +0x12c
     QueryBlock* pBlocks = nullptr;  // +0x130
@@ -223,6 +245,8 @@ static_assert(NN_OFFSETOF(QueryPool, allocatedSlots) == 0x20);
 static_assert(NN_OFFSETOF(QueryPool, reportMemory) == 0x28);
 static_assert(NN_OFFSETOF(QueryPool, flagCapacity) == 0x68);
 static_assert(NN_OFFSETOF(QueryPool, pFlags) == 0x70);
+static_assert(NN_OFFSETOF(QueryPool, boxRing) == 0x78);
+static_assert(NN_OFFSETOF(QueryPool, boxes) == 0xf8);
 static_assert(NN_OFFSETOF(QueryPool, blockRingSize) == 0xd8);
 static_assert(NN_OFFSETOF(QueryPool, blockMark) == 0xdc);
 static_assert(NN_OFFSETOF(QueryPool, blockIndex) == 0xe8);
@@ -385,7 +409,7 @@ using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const Job
                                                   u32 mask) const;
 
 /// The occlusion queries' pool, which the cull's query blocks come from
-__attribute__((weak)) extern QueryPool* const s_pQueryPool;
+__attribute__((weak)) extern QueryPool* s_pQueryPool;
 
 // ---- Cascades & readback ----------------------------------------------------
 

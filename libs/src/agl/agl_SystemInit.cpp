@@ -4,6 +4,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_TextureTexels.h"
 #include "agl/agl_UniformRing.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "sead/sead_Heap.h"
@@ -108,7 +109,7 @@ void InitializeSystems(InitArg& arg) {
 
     sead::Heap* pHeap = StepHeap(pArgHeap);
     MemoryPoolHeapMgr* pPoolMgr = CreateMemoryPoolHeapMgr(pHeap);
-    InitializeMemoryPoolHeapMgr(pPoolMgr, pHeap, arg.pDebugHeap);
+    InitializeMemoryPoolHeapMgr(pPoolMgr, pHeap);
     pPoolMgr->minPoolSize = arg.minPoolSize;
 
     pHeap = StepHeap(pArgHeap);
@@ -117,15 +118,14 @@ void InitializeSystems(InitArg& arg) {
     // (agl_setup_nop, an empty function, is called here)
 
     pHeap = StepHeap(pArgHeap);
-    CreatePrivateResource(pHeap)->Initialize(pHeap, arg.pDebugHeap, arg.workHeapSize, arg.privateHeapSize,
-                                             arg.frameHeapSize, true);
+    CreateScratchHeap(pHeap)->Initialize(pHeap, arg.pDebugHeap, arg.workHeapSize, arg.frameHeapSize, true);
 
     CreateFrameCounter(StepHeap(pArgHeap));
 
     pHeap = StepHeap(pArgHeap);
     DrawFilter* pFilter = CreateDrawFilter(pHeap);
     arg.drawFilter.pTop[arg.drawFilter.size - 1] = '\0';   // (the buffer's text ended, as reading it does)
-    pFilter->Initialize(pHeap, &arg.drawFilter);
+    pFilter->Initialize(arg.drawFilter);
 
     CreateSystemPrograms(StepHeap(pArgHeap));
 
@@ -180,7 +180,7 @@ void InitializeSystems(InitArg& arg) {
 
     HostPcArg hostPcArg;
     hostPcArg.enabled = arg.hostPcEnabled;
-    CreateHostPc(pArgHeap)->Initialize(&hostPcArg, arg.pDebugHeap);   // (on the arguments' heap as it is, null or not)
+    CreateHostPc(pArgHeap)->Initialize(hostPcArg, arg.pDebugHeap);   // (on the arguments' heap as it is, null or not)
 }
 
 }  // namespace agl

@@ -8,6 +8,7 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Framework.h"
+#include "sead/sead_OffsetList.h"
 
 namespace agl::lyr {
 struct LayerProfiler;
@@ -17,8 +18,10 @@ struct LayerRenderer;
 namespace gsys {
 
 struct GpuTimes;
+struct ModelGroup;
 struct LayerJob;
 struct PictureSettings;
+class RenderPipeline;
 struct RenderPipelineManager;
 struct SceneViewLayout;
 struct SetupAllocContext;
@@ -151,6 +154,42 @@ static_assert(NN_OFFSETOF(SystemTask, secondDisplayBuffer) == 0xaa8);
 /// The engine's (the task's singleton)
 __attribute__((weak)) extern SystemTask* const s_pSystemTask;
 
+/// A singleton of nothing but its table (its class unknown)
+struct EmptySystem {
+    const void* pVirtuals = nullptr;   // +0x00: the image's
+};
+__attribute__((weak)) extern EmptySystem* s_pEmptySystem;
+
+/// The models' shaders' programs, by name (the name a guess)
+struct ResourcePrograms {
+    const void* pVirtuals = nullptr;   // +0x00: the image's
+    void* pPrograms = nullptr;         // +0x08: 0x901d8 bytes, made from an archive (f_80c75b70)
+    void* pSource = nullptr;           // +0x10: gfx_graphics_init's, passed to their making
+};
+static_assert(sizeof(ResourcePrograms) == 0x18);
+__attribute__((weak)) extern ResourcePrograms* s_pResourcePrograms;
+
+/// A model on its own in the first pipeline, for a tool (f_8007a490, each frame; nothing in the game gives it a resource)
+struct PreviewModel {
+    struct Item;
+
+    const void* pVirtuals = nullptr;       // +0x000: the image's
+    RenderPipeline* pPipeline = nullptr;   // +0x008
+    u8 isOn = 0;                           // +0x010
+    u8 reserved011[7] = {};
+    const char* pChoiceNames[2] = {};      // +0x018
+    u8 reserved028[0x810 - 0x28] = {};
+    u32 reserved810 = 0;
+    u8 reserved814[4] = {};
+    void* reserved818 = nullptr;           // (no reader in the game)
+    sead::OffsetList<Item> items{};        // +0x820 (f_81003be0)
+    void* pNewResource = nullptr;          // +0x838: made a group of at the next frame
+    ModelGroup* pGroup = nullptr;          // +0x840
+};
+static_assert(NN_OFFSETOF(PreviewModel, items) == 0x820);
+static_assert(sizeof(PreviewModel) == 0x848);
+__attribute__((weak)) extern PreviewModel* s_pPreviewModel;
+
 namespace detail {
 
 /// The picture settings' set-up arguments: the allocation context
@@ -163,39 +202,36 @@ struct PictureSettingsArg {
 /// The layer renderer (agl::lyr::s_pLayerRenderer)
 GUEST_CALL(agl_layer_renderer_create) agl::lyr::LayerRenderer* CreateLayerRenderer(sead::Heap* pHeap);
 /// The display settings constructed in place
-GUEST_CALL(gsys_display_settings_construct) void ConstructDisplaySettings(DisplaySettings* pSettings);
+void ConstructDisplaySettings(DisplaySettings* pSettings);
 /// And set up from the display's configuration, with the framework's window
 GUEST_CALL(display_size_setup) void InitializeDisplaySettings(DisplaySettings* pSettings, const DisplayConfig* pConfig,
                                                               sead::Framework* pFramework, sead::Heap* pHeap,
                                                               sead::Heap* pDebugHeap);
 /// The GPU's timer (engine::pGpuTimes) and its timestamps on the heap
-GUEST_CALL(gsys_gpu_times_create) void CreateGpuTimes(sead::Heap* pHeap);
-GUEST_CALL(gsys_gpu_times_init) void InitializeGpuTimes(GpuTimes* pTimes, sead::Heap* pHeap);
-/// Two singletons of nothing but their table and their disposer (0x28 and 0x38 bytes; their classes unknown)
-GUEST_CALL(gsys_singleton_28_create) void CreateSingleton28(sead::Heap* pHeap);
-GUEST_CALL(gsys_singleton_38_create) void CreateSingleton38(sead::Heap* pHeap);
+void CreateGpuTimes(sead::Heap* pHeap);
+void InitializeGpuTimes(GpuTimes* pTimes, sead::Heap* pHeap);
+/// s_pEmptySystem and s_pResourcePrograms (gsys_singleton_28_create, gsys_singleton_38_create)
+void CreateEmptySystem(sead::Heap* pHeap);
+void CreateResourcePrograms(sead::Heap* pHeap);
 /// The arenas (s_pArenaSlots)
-GUEST_CALL(gsys_arenas_create) void CreateArenas(sead::Heap* pHeap);
+void CreateArenas(sead::Heap* pHeap);
 /// The scene views' shared layout (s_pSceneViewLayout), empty
-GUEST_CALL(gsys_scene_view_layout_create) void CreateSceneViewLayout(sead::Heap* pHeap);
+void CreateSceneViewLayout(sead::Heap* pHeap);
 /// The picture settings (s_pPictureSettings)
-GUEST_CALL(gsys_picture_settings_create) void CreatePictureSettings(sead::Heap* pHeap);
-GUEST_CALL(gsys_picture_settings_init) void InitializePictureSettings(PictureSettings* pSettings,
-                                                                    const PictureSettingsArg* pArg);
+void CreatePictureSettings(sead::Heap* pHeap);
+void InitializePictureSettings(PictureSettings* pSettings, const PictureSettingsArg* pArg);
 /// The render pipelines' manager (s_pPipelineManager)
 GUEST_CALL(gsys_pipeline_manager_create) void CreatePipelineManager(sead::Heap* pHeap);
-GUEST_CALL(gsys_pipeline_manager_init) void InitializePipelineManager(RenderPipelineManager* pManager,
-                                                                     const SetupAllocContext* pContext);
+void InitializePipelineManager(RenderPipelineManager* pManager, const SetupAllocContext* pContext);
 /// gsys's system programs (hr_pSystemPrograms)
 GUEST_CALL(gsys_system_programs_create) void CreateSystemPrograms(sead::Heap* pHeap);
 /// The layer system (agl::lyr::s_pLayerSystem)
-GUEST_CALL(agl_layer_system_create) void CreateLayerSystem(sead::Heap* pHeap);
-/// A set of on / off switches ("0:off", "1:on"; 0x868 bytes)
-GUEST_CALL(gsys_switch_set_create) void CreateSwitchSet(sead::Heap* pHeap);
+void CreateLayerSystem(sead::Heap* pHeap);
+/// s_pPreviewModel (gsys_switch_set_create)
+void CreatePreviewModel(sead::Heap* pHeap);
 /// The layer profiler (agl::lyr::s_pLayerProfiler) and its set-up ("GSys(%d)")
-GUEST_CALL(agl_layer_profiler_create) void CreateLayerProfiler(sead::Heap* pHeap);
-GUEST_CALL(agl_layer_profiler_init) void InitializeLayerProfiler(agl::lyr::LayerProfiler* pProfiler, sead::Heap* pHeap,
-                                                                 sead::Heap* pDebugHeap, bool option);
+void CreateLayerProfiler(sead::Heap* pHeap);
+void InitializeLayerProfiler(agl::lyr::LayerProfiler* pProfiler, sead::Heap* pHeap, sead::Heap* pDebugHeap, bool perCore);
 
 }  // namespace detail
 

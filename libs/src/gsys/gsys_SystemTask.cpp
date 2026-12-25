@@ -147,7 +147,7 @@ void SystemTask::Prepare() {
 
     detail::CreateGpuTimes(pHeap);
     detail::InitializeGpuTimes(engine::pGpuTimes, pHeap);
-    detail::CreateSingleton28(nullptr);
+    detail::CreateEmptySystem(nullptr);
 
     // The scene's singletons
     if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) {
@@ -160,7 +160,7 @@ void SystemTask::Prepare() {
         if (context.pDebugHeap == nullptr && agl::s_pScratchHeap != nullptr) context.pDebugHeap = agl::s_pScratchHeap->pDebugHeap;
         sead::Heap* const pSceneHeap = pHeap != nullptr ? pHeap : sead::GetCurrentHeap();
         pSceneHeap->GetFreeSize();
-        detail::CreateSingleton38(pSceneHeap);
+        detail::CreateResourcePrograms(pSceneHeap);
         const u32 size = arenaSize;
         pArenaMemory = agl::detail::AllocHeapMemory(pSceneHeap, size, kArenaAlignment);
         detail::CreateArenas(pSceneHeap);
@@ -179,7 +179,7 @@ void SystemTask::Prepare() {
         detail::CreateSystemPrograms(pSceneHeap);
     }
     detail::CreateLayerSystem(pHeap);
-    if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) detail::CreateSwitchSet(pHeap);
+    if (nn::util::HasAny(flags, SystemTaskFlag::SceneSystems)) detail::CreatePreviewModel(pHeap);
     sead::Heap* const pProfilerDebugHeap = pDebugHeap;
     detail::CreateLayerProfiler(pHeap);
     detail::InitializeLayerProfiler(agl::lyr::s_pLayerProfiler, pHeap, pProfilerDebugHeap,

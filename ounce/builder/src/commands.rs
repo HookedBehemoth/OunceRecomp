@@ -162,6 +162,13 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
     cxx_dir
 }
 
+/// What the executable links of the Meson build, and the C++ library it was built with, whose headers the host's own C++
+/// files take too (host.rs; None: the system's)
+struct Archives {
+    libs: Vec<String>,
+    libcxx: Option<PathBuf>,
+}
+
 /// The renderer: a release's prebuilt one, else Meson and Ninja in the checkout's work/renderer: the same build for
 /// every game. On Linux it is built as the release's is, against the sysroot (`sysroot`), libc++ (static_llvm.rs
 /// `libcxx`) and the pinned Vulkan headers, so it needs no symbol version the sysroot lacks; the game's link resolves
@@ -171,7 +178,7 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
 /// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs', and
 /// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
 /// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
-fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Vec<String> {
+fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Archives {
     let module = match layout.kind {
         Kind::Normal | Kind::Statecmp => MODULE_STATIC_TARGET,
         Kind::Twin => MODULE_TWIN_TARGET,
@@ -186,7 +193,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
     if prebuilt.is_file() {
         println!("the renderer: {} (prebuilt)", prebuilt.display());
-        return vec![prebuilt.to_string_lossy().into_owned()];
+        return Archives { libs: vec![prebuilt.to_string_lossy().into_owned()], libcxx: None };
     }
     let dir = layout.renderer_build();
     let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
@@ -219,13 +226,13 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         static_libs.push(profile_runtime().to_string_lossy().into_owned());
         static_libs.push(format!("--undefined={COVERAGE_WRITER}"));
     }
-    if let Some(cxx) = cxx_dir {
+    if let Some(cxx) = &cxx_dir {
         static_libs.push(cxx.join("lib/libc++.a").to_string_lossy().into_owned());
         static_libs.push(cxx.join("lib/libc++abi.a").to_string_lossy().into_owned());
     } else {
         static_libs.push("-lstdc++".into());
     }
-    static_libs
+    Archives { libs: static_libs, libcxx: cxx_dir }
 }
 
 /// `ounce build <game> [-j N] [--gen-parts]`, or `ounce build <game> --out <dir> --dump <src> [--quality q]`: the
@@ -273,7 +280,7 @@ pub fn build(args: &[String]) {
     #[cfg(not(windows))]
     let sysroot = Some(crate::sysroot::find(&layout.root, &config.cache_dir()));
     let threads = jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
-    let static_libs = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
+    let Archives { libs: static_libs, libcxx } = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
     #[cfg(windows)]
     let ffmpeg = crate::windows::ffmpeg(&config.cache_dir());
     #[cfg(not(windows))]
@@ -291,6 +298,9 @@ pub fn build(args: &[String]) {
     }
     if let Some(r) = &sysroot {
         a.extend(["--sysroot".into(), s(r)]);
+    }
+    if let Some(c) = &libcxx {
+        a.extend(["--libcxx".into(), s(c)]);
     }
     // (the SDL the executable links: Linux the pinned recipe's static library (sdl.rs), Windows the pinned build's import
     // library, windows.rs)

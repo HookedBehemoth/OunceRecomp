@@ -27,4 +27,13 @@ GUEST_CALL(sys_nv_set_graphics_devtools_allocator) void SetGraphicsDevtoolsAlloc
     engine::GuestCode allocate, engine::GuestCode free, engine::GuestCode reallocate,
     nn::mem::SdkStandardAllocator* pUser);
 
+/// The GPU driver's memory statistics (its members are not looked up: nothing here fills them)
+struct MemoryInfo {
+    u8 statistics[0x40];
+};
+static_assert(sizeof(MemoryInfo) == 0x40);
+/// The statistics from the driver's service, which there is none of here (its lock is never set up): zeros, as the SDK
+/// reports with no driver attached
+GUEST_REPLACE_SDK() void GetGraphicsMemoryInfo(MemoryInfo* pInfo);
+
 }  // namespace nv

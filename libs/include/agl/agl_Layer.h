@@ -161,8 +161,26 @@ NN_UTIL_ENUM_FLAGS(LayerProfilerFlag)
 /// What shows how long the layers take
 struct LayerProfiler {
     static constexpr u32 State_Stopped = 1;
+    static constexpr s32 LogCount = 8;
 
-    u8 reserved00[0x70] = {};
+    /// A thread's sections in the order they end, by name (nothing in the game writes one)
+    struct Log {
+        const char* pName;
+        u8 reserved08[0x1400];
+    };
+    struct LongLog {
+        const char* pName;
+        u8 reserved08[0x140000];   // (its name's text after it)
+    };
+    static_assert(sizeof(Log) == 0x1408);
+    static_assert(sizeof(LongLog) == 0x140008);
+
+    const void* pVirtuals = nullptr;     // +0x00: the image's
+    Log* pLogs[LogCount] = {};           // +0x08: (only made)
+    sead::Buffer<const char*> sections;      // +0x48: the frame's sections' names, with a debug heap
+    sead::Buffer<const char*> lastSections;  // +0x58: the last frame's
+    u32 sectionCount = 0;                // +0x68
+    u32 lastSectionCount = 0;            // +0x6c
     const char* pFocus = nullptr;        // +0x70: the section picked out, the others drawn faded (null: none)
     u8 shades[8] = {};                   // +0x78: each core's colour row, turned at each section's begin
     u32 state = 0;                       // +0x80
@@ -180,7 +198,7 @@ static_assert(NN_OFFSETOF(LayerProfiler, shades) == 0x78);
 static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
 /// The engine's (gsys's system task sets it up)
-__attribute__((weak)) extern LayerProfiler* const s_pLayerProfiler;
+__attribute__((weak)) extern LayerProfiler* s_pLayerProfiler;
 
 /// A display's flags (LayerDisplay::flags)
 enum class LayerDisplayFlag : u32 {
@@ -364,8 +382,11 @@ static_assert(NN_OFFSETOF(LayerRenderer::InitArg, pDisplayBuffers) == 0xb8);
 static_assert(sizeof(LayerRenderer::InitArg) == 0xf8);
 static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
 /// The layer system (the engine's object, which the system task makes; null: none yet)
-struct LayerSystem;
-__attribute__((weak)) extern LayerSystem* const s_pLayerSystem;
+/// agl::lyr's own singleton: nothing but its table
+struct LayerSystem {
+    const void* pVirtuals = nullptr;   // +0x00: the image's
+};
+__attribute__((weak)) extern LayerSystem* s_pLayerSystem;
 /// The engine's (the system task makes it; the cameras' layers are bound into it)
 __attribute__((weak)) extern LayerRenderer* const s_pLayerRenderer;
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);

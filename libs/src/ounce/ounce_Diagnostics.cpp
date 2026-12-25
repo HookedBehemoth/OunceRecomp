@@ -42,6 +42,10 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
     if (before + amount >= next) hos_log("vfx count: %s %lld", kNames[count], static_cast<long long>(before + amount));
 }
 
+bool EnvironmentStandsStill() {
+    static const bool on = setting_bool(SET_DBG_STILL_ENV);
+    return on;
+}
 bool WorldFrozen() { return game_frozen_frames() >= 0; }
 void FinishGpu() { gpu_finish(); }
 void CountSceneMessage() { hos_scene_message(); }

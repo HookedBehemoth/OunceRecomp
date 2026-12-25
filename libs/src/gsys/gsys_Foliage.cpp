@@ -165,21 +165,6 @@ void FoliageGatherList::ClearCounters() {
 
 // ---- The compute dispatches ----
 
-// ---- The stage's foliage parameter ----
-
-const ResFoliageScene* GetStageParentOf(const u64* pHasParent) {
-    static_assert(NN_OFFSETOF(ResFoliageScene, hasParent) == 0x10);   // (what the game passes)
-    return nn::util::ContainerOf<ResFoliageScene>(pHasParent, &ResFoliageScene::hasParent)->GetParent();
-}
-
-const bool* GetIsEnableUndergrowth4(const ResFoliageScene& param) { return &param.IsEnableUndergrowth4(); }
-const bool* GetIsEnableUndergrowth8(const ResFoliageScene& param) { return &param.IsEnableUndergrowth8(); }
-const bool* GetIsEnableMoss(const ResFoliageScene& param) { return &param.IsEnableMoss(); }
-const bool* GetIsEnableTurf(const ResFoliageScene& param) { return &param.IsEnableTurf(); }
-const bool* GetIsEnableStone(const ResFoliageScene& param) { return &param.IsEnableStone(); }
-const bool* GetIsEnableForest(const ResFoliageScene& param) { return &param.IsEnableForest(); }
-const bool* GetIsEnableFrost(const ResFoliageScene& param) { return &param.IsEnableFrost(); }
-
 namespace {
 
 constexpr s32 HeightMapTexture = 26;   // in the view's texture table: the impostor texture 1
