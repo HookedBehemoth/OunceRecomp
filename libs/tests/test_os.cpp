@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "nn/gs/gs_VideoFences.h"
+#include "child_process.h"
 #include "nn/os/os_ConditionVariable.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MultiWait.h"
@@ -280,6 +281,11 @@ void TestThreadLocal() {
         least = std::min(least, slot.innerValue);
     }
     NN_TEST_CHECK(least == 17);
+    const ChildEnd end = RunInChild([] {
+        TlsSlot slot;
+        SdkAllocateTlsSlot(&slot, nullptr);
+    });
+    NN_TEST_CHECK(!end.HasExited(0) && end.HasSaid("all of the SDK's slots are taken"));
     for (const TlsSlot slot : sdkSlots) FreeTlsSlot(slot);
     for (const TlsSlot used : {another, sdk, other, last}) FreeTlsSlot(used);
 }
