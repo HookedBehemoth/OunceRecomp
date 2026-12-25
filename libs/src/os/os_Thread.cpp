@@ -65,7 +65,7 @@ void Take(u32 slot, TlsSlot* pOutSlot, TlsDestructor pDestructor) {
 
 void YieldThread() { host::Yield(); }
 
-s32 GetCurrentCoreNumber() { return guest::t_CorePlacement.GetCore(); }
+s32 GetCurrentCoreNumber() { return guest::GetCurrentCore(); }
 
 u64 GetThreadAvailableCoreMask() { return guest::kCoreMask; }
 

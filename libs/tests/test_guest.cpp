@@ -346,7 +346,7 @@ void TestPlacement() {
         NN_TEST_CHECK(placement.GetIdealCore() == row.expectedIdeal && placement.GetMask() == row.expectedMask && placement.GetCore() == row.core);
     }
     CorePlacement none(2);   // (no ideal core to keep)
-    NN_TEST_CHECK(none.Set(-1, 0x3f) == Success && none.Set(-3, 0x3f) == InvalidCombination && none.GetIdealCore() == -1);
+    NN_TEST_CHECK(none.Set(-1, 0x3f) == Success && none.Set(-3, 0x6) == Success && none.GetIdealCore() == -1 && none.GetMask() == 0x6);
 }
 
 /// A thread of the guest that runs a function of the test's
@@ -393,7 +393,7 @@ void TestThreads() {
         const Context& own = *Thread::CurrentContext();
         seen = {Thread::Current(), own.x[31], own.tpidr_el0, _mm_getcsr(), Thread::AskCurrentCore(ReturnAddress{1}), 0};
         Thread::Current()->SetPlacement(-1, 0x20);
-        seen.placedCore = t_CorePlacement.GetCore();
+        seen.placedCore = GetCurrentCore();
     };
     _mm_setcsr(ToMxcsr(kFlushToZero));   // (which a new thread of the PC's takes over: the guest's starts with FPCR 0)
     {
@@ -564,6 +564,7 @@ void TestThreadQueries() {
     static MutexType s_Mutex;
     static ReaderWriterLockType s_Lock;
     static EventType s_IsHeld, s_IsAsked;
+    static int s_CoreSeen;
     InitializeMutex(&s_Mutex, false, 0);
     InitializeReaderWriterLock(&s_Lock);
     InitializeEvent(&s_IsHeld, false, EventClearMode_ManualClear);
@@ -571,6 +572,7 @@ void TestThreadQueries() {
     const Code entry = [](Context*) {
         LockMutex(&s_Mutex), AcquireWriteLock(&s_Lock);
         SignalEvent(&s_IsHeld), WaitEvent(&s_IsAsked);
+        s_CoreSeen = GetCurrentCoreNumber();
         ReleaseWriteLock(&s_Lock), UnlockMutex(&s_Mutex);
     };
     auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
@@ -601,8 +603,11 @@ void TestThreadQueries() {
     ThreadType *pMutexOwner = nullptr, *pLockOwner = nullptr;
     NN_TEST_CHECK(!TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) == 0 && GetReaderWriterLockOwnerThread(&pLockOwner, &s_Lock) == 0);
     NN_TEST_CHECK(pMutexOwner == pType && pLockOwner == pType);
+    // (the running thread sees where another one places it)
+    SetThreadCoreMask(pType, -1, 0x20);
     SignalEvent(&s_IsAsked);
     WaitThread(pType);
+    NN_TEST_CHECK(s_CoreSeen == 5);
     NN_TEST_CHECK(TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) != 0);
     DestroyThread(pType);
 }

@@ -76,7 +76,7 @@ void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask) {
     host::Fatal("nn::os::SetThreadCoreMask(%s): ideal core %d with mask %#llx", Of(pThread).GetName(), idealCore, static_cast<unsigned long long>(affinityMask));
 }
 void GetThreadCoreMask(int* pOutIdealCore, u64* pOutAffinityMask, const ThreadType* pThread) {
-    const guest::CorePlacement& placement = Of(pThread).GetPlacement();
+    const guest::CorePlacement placement = Of(pThread).GetPlacement();
     if (pOutIdealCore) *pOutIdealCore = placement.GetIdealCore();
     if (pOutAffinityMask) *pOutAffinityMask = placement.GetMask();
 }

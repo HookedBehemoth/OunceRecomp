@@ -2,6 +2,12 @@
 
 namespace guest {
 
-constinit thread_local CorePlacement t_CorePlacement;
+namespace {
+
+constinit std::atomic<CorePlacement> s_Default{};
+
+}  // namespace
+
+constinit thread_local const std::atomic<CorePlacement>* t_pCorePlacement = &s_Default;
 
 }  // namespace guest

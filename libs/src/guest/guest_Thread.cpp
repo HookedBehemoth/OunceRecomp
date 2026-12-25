@@ -181,7 +181,7 @@ Thread* Thread::BecomeMain(uint64_t stackSize) {
     pThread->m_pOwnContext->x[31] = pThread->GetStackTop();
     t_pCurrent = pThread;
     pThread->m_HostThreadId = host::CurrentThreadId();
-    t_CorePlacement = pThread->m_Placement;
+    t_pCorePlacement = &pThread->m_Placement;
     pThread->Track();
     return pThread;
 }
@@ -201,7 +201,7 @@ void Thread::Main(void* pThread) {
     self.m_IsPlaced.Wait();   // (what it runs may name the thread, or have another join it)
     t_pCurrent = &self;
     self.m_HostThreadId = host::CurrentThreadId();
-    t_CorePlacement = self.m_Placement;
+    t_pCorePlacement = &self.m_Placement;
     Context* pContext = self.m_pOwnContext;
     pContext->x[31] = self.GetStackTop();
     const Code entry = a64_fn_of(self.m_Entry);
@@ -213,8 +213,8 @@ void Thread::Main(void* pThread) {
     if (hos_thread_start_hook != 0 && region.threadPointer != 0) pContext->tpidr_el0 = region.threadPointer;
     if (IsTracing() || GetSettings().Get(setting::LOG_TLS)) {
         Log("thread %s: TLS hook gave TP %#llx, DTV %#llx; ideal core %d mask %#llx priority %d", self.m_Name,
-            static_cast<Hex>(pContext->tpidr_el0), static_cast<Hex>(At<uint64_t>(pContext->tpidr_el0 + 8)), self.m_Placement.GetIdealCore(),
-            static_cast<Hex>(self.m_Placement.GetMask()), self.m_Priority);
+            static_cast<Hex>(pContext->tpidr_el0), static_cast<Hex>(At<uint64_t>(pContext->tpidr_el0 + 8)), self.GetPlacement().GetIdealCore(),
+            static_cast<Hex>(self.GetPlacement().GetMask()), self.m_Priority);
     }
     pContext->x[31] = self.GetStackTop();
     pContext->x[0] = self.m_Argument;
@@ -284,12 +284,16 @@ int Thread::SetPriority(int priority) {
 
 KernelResult Thread::SetPlacement(int idealCore, uint64_t mask) {
     if (IsTracing()) {
-        Log("SetThreadCoreMask %s: ideal %d mask %#llx (was %d, %#llx)", m_Name, idealCore, static_cast<Hex>(mask), m_Placement.GetIdealCore(),
-            static_cast<Hex>(m_Placement.GetMask()));
+        Log("SetThreadCoreMask %s: ideal %d mask %#llx (was %d, %#llx)", m_Name, idealCore, static_cast<Hex>(mask), GetPlacement().GetIdealCore(),
+            static_cast<Hex>(GetPlacement().GetMask()));
     }
-    const KernelResult result = m_Placement.Set(idealCore, mask);
-    if (this == t_pCurrent) t_CorePlacement = m_Placement;
-    return result;
+    CorePlacement old = m_Placement.load(std::memory_order_relaxed), placement;
+    do {
+        placement = old;
+        const KernelResult result = placement.Set(idealCore, mask);
+        if (result != KernelResult::Success) return result;
+    } while (!m_Placement.compare_exchange_weak(old, placement, std::memory_order_relaxed));
+    return KernelResult::Success;
 }
 
 int Thread::AskCurrentCore(ReturnAddress caller) {
@@ -297,14 +301,14 @@ int Thread::AskCurrentCore(ReturnAddress caller) {
     if (!pSelf) return 0;
     if (pSelf->m_CoreAsks.count++ == 0) pSelf->m_CoreAsks.first = caller;
     pSelf->m_CoreAsks.last = caller;
-    return pSelf->m_Placement.GetCore();
+    return pSelf->GetPlacement().GetCore();
 }
 
 // ---- the reports ----
 
 void Thread::LogPlacement() const {
     Log("thread %s: priority %d, ideal %d, mask %#llx, core %d; asked its core %lld times (first lr %#llx, last %#llx)", m_Name, m_Priority,
-        m_Placement.GetIdealCore(), static_cast<Hex>(m_Placement.GetMask()), m_Placement.GetCore(), static_cast<long long>(m_CoreAsks.count),
+        GetPlacement().GetIdealCore(), static_cast<Hex>(GetPlacement().GetMask()), GetPlacement().GetCore(), static_cast<long long>(m_CoreAsks.count),
         static_cast<Hex>(m_CoreAsks.first), static_cast<Hex>(m_CoreAsks.last));
 }
 
