@@ -11,7 +11,7 @@
 
 namespace nn::gfx {
 
-/// Called before each command recorded and each list called (a twin's child refuses them: hrhost/twin.cpp); null: nothing
+/// Called before each command recorded and each list called (a twin's child refuses them: libs/src/ounce/ounce_Twin.cpp); null: nothing
 extern void (*g_pBeforeCommand)();
 
 /// Records the renderer's lists: each command is a call of the renderer's (renderer/api/gpu_cmd_api.h), which records it in

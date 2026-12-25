@@ -13,7 +13,7 @@ struct GuestContext;
    HOS_CTX_X, eight bytes each; v0-v31 from HOS_CTX_V, sixteen each. hos_hostcall.c asserts them against a64.h) */
 #define HOS_CTX_X 0
 #define HOS_CTX_V 0x110
-/* (the whole context's size: a twin run puts it back as it was between the game's body and libs' port, hrhost/twin.cpp) */
+/* (the whole context's size: a twin run puts it back as it was between the game's body and libs' port, libs/src/ounce/ounce_Twin.cpp) */
 #define HOS_CTX_SIZE 0x358
 /* (the registers the caller sets (xs, vs: x0-x8, v0-v7 by bit), and the callee's x0, v0-v3 and x1) */
 typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; } HosGuestArgs;
@@ -26,7 +26,7 @@ void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const H
 /* the same on a stack of the call's own, with stack_size bytes of stack arguments (a multiple of 16) at its SP */
 void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const void *stack, uint32_t stack_size, HosGuestRet *r);
 /* the call stacks the thread keeps for its next calls ({base, bytes below the first frame} each, up to cap): a twin run
-   leaves out what a guest call writes there (hrhost/twin.cpp) */
+   leaves out what a guest call writes there (libs/src/ounce/ounce_Twin.cpp) */
 int hos_call_stacks(uint64_t (*out)[2], int cap);
 
 /* The issuers of a display-list capture (debug.dlist, docs/dlist.md): while one records (hos_issuer_armed), each patch's

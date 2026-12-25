@@ -358,7 +358,7 @@ static void gpu_address_retarget(uint64_t gpu, uint64_t cpu) {
     os_rwlock_unlock(&gpu_maps_lock);
 }
 
-/* (the twin, hrhost/twin.cpp) the CPU ranges {cpu, size} of the pools whose CPU address is a Vulkan mapping (a host-cached
+/* (the twin, libs/src/ounce/ounce_Twin.cpp) the CPU ranges {cpu, size} of the pools whose CPU address is a Vulkan mapping (a host-cached
    or mapped pool's: gpu_address_retarget), which a fork of the process shares with it and with the GPU, in the order of
    their addresses; up to cap into out, returns how many there are */
 int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap) {
@@ -1893,7 +1893,7 @@ static const nvn_impl impls[] = {
 enum { UNIMPL_MAX = 0x800 };
 static const char *unimpl_name[UNIMPL_MAX];
 __attribute__((noreturn)) static void unimplemented(Ctx *c, int i) {
-    /* (a twin's child says that a game's body reaches the GPU: hrhost/twin.cpp) */
+    /* (a twin's child says that a game's body reaches the GPU: libs/src/ounce/ounce_Twin.cpp) */
     static HosProc proc;
     proc.name = unimpl_name[i];
     if (hos_proc_hook) hos_proc_hook(&proc, c);
@@ -1915,7 +1915,7 @@ static const A64Fn unimpl_fn[UNIMPL_MAX] = {UNIMPL_ALL(UNIMPL_PTR)};
 
 /* (hostcall.stats, tracing, hostcall.slow or debug.twin: every proc through its counted entry, nc_<name>; a twin's
    child refuses the GPU's through hos_proc_hook: docs/twin.md. A coverage build sets the hook before the game
-   starts, to count the procs' call sites: hrhost/coverage.cpp) */
+   starts, to count the procs' call sites: libs/src/ounce/ounce_Coverage.cpp) */
 static int procs_counted(void) {
     static int on = -1;
     if (on < 0) on = setting_bool(SET_HOSTCALL_STATS) || hos_trace || setting_bool(SET_HOSTCALL_SLOW) || setting_str(SET_DBG_TWIN)[0] || hos_proc_hook;

@@ -1,14 +1,14 @@
 #pragma once
 // A twin build's patch entries (ounce tool boundary --twin, docs/twin.md): a replaced function's entry runs libs' port,
 // and at a sampled call first the twin: the game's body and the port from the same state, in a child process
-// (twin_core.h), what they wrote compared and logged (twin: lines). Only the twin build links this
+// (ounce_TwinCore.h), what they wrote compared and logged (twin: lines). Only the twin build links this
 
 #include <atomic>
 #include <cstdint>
 
-#include "twin_core.h"
+#include "ounce/ounce_TwinCore.h"
 
-namespace hrhost {
+namespace ounce {
 
 /// One replaced function: its label, its result, and its calls and samples so far
 struct TwinSite {
@@ -30,4 +30,4 @@ struct TwinSite {
 /// (hos_code_game, a scenario's code game) the game's body instead, for a function debug.orig names
 void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*));
 
-}  // namespace hrhost
+}  // namespace ounce

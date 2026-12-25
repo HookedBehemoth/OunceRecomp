@@ -105,7 +105,7 @@ ounce coverage oot --exclusive
 build, which it leaves alone. Its libs and hrhost are `libnn_cov.a` and `libhrhost_cov.a`: the same sources, compiled
 with clang's profile counters (`-fprofile-instr-generate`, a byte a region that its first run sets). The compiler's front
 end places the counters before inlining, so a function inlined into every caller is still counted under its own name.
-`hrhost/coverage.cpp` writes them into the run folder as `coverage.profraw` every two seconds and at exit (`ounce run`
+`libs/src/ounce/ounce_Coverage.cpp` writes them into the run folder as `coverage.profraw` every two seconds and at exit (`ounce run`
 ends a run with a signal, so clang's own writer at exit would never run). The counters cost no frame time that a test
 shows: kokiri reaches the same presents in its 40 s as the normal build does.
 

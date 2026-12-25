@@ -1,4 +1,4 @@
-//! The twin harness (hrhost/twin_core.cpp, docs/twin.md) without the game: a fixture forks, runs a "game's body" and a
+//! The twin harness (libs/src/ounce/ounce_TwinCore.cpp, docs/twin.md) without the game: a fixture forks, runs a "game's body" and a
 //! port over a buffer that stands for guest memory, and the report must name what a wrong port did differently
 
 use ounce_tests::*;
@@ -7,7 +7,7 @@ fn reports() -> std::collections::BTreeMap<String, String> {
     let t = Tmp::new("twin");
     let exe = compile(
         &cxx(),
-        &["-std=c++20".to_string(), "-O1".into(), "-g".into(), inc("runtime"), inc("hrhost"), path("hrhost/twin_core.cpp").display().to_string(), fixture_path("twin_test.cpp").display().to_string()],
+        &["-std=c++20".to_string(), "-O1".into(), "-g".into(), inc("runtime"), inc("libs/include"), path("libs/src/ounce/ounce_TwinCore.cpp").display().to_string(), fixture_path("twin_test.cpp").display().to_string()],
         &t.join("twin_test"),
     );
     let o = run(&mut clean(&exe));

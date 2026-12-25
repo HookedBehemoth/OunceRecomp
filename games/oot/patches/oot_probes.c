@@ -142,7 +142,7 @@ static void hold_stars(void) {
 }
 
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
-   (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
+   (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, libs/src/ounce/ounce_Twin.cpp) */
 static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
     enum { WM_RESET_FRAMES = 30 };   /* (past the shading analyzer's 15 frames of averages and their readback) */

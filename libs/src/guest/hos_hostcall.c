@@ -76,7 +76,7 @@ __attribute__((noinline)) static uint64_t call_stack_take(void) {
     return hos_region_alloc(CALL_STACK_SIZE, 0x1000) + CALL_STACK_SIZE - CALL_STACK_ROOM;
 }
 /* (the call stacks this thread keeps for its next calls, each as {base, bytes below its first frame}: a twin run
-   (hrhost/twin.cpp) leaves out what a guest call writes there) */
+   (libs/src/ounce/ounce_Twin.cpp) leaves out what a guest call writes there) */
 int hos_call_stacks(uint64_t (*out)[2], int cap) {
     int n = 0;
     for (int i = 0; i < call_stacks.n && n < cap; i++, n++)

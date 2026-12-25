@@ -1,5 +1,5 @@
-// The game's side of a twin run (twin.h, docs/twin.md): which calls are sampled (debug.twin), the guest's memory, the log
-#include "twin.h"
+// The game's side of a twin run (ounce_Twin.h, docs/twin.md): which calls are sampled (debug.twin), the guest's memory, the log
+#include "ounce/ounce_Twin.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -8,6 +8,7 @@
 #include "guest/hos_guest.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "nn/util/util_BitUtil.h"
 
 extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
@@ -23,9 +24,13 @@ struct HosProc {
 extern int (*hos_proc_hook)(HosProc* p, GuestContext* c);   // (1: the call is not made)
 }
 
-namespace hrhost {
+namespace ounce {
 namespace {
 
+using nn::util::AlignDown;
+using nn::util::AlignUp;
+
+constexpr uint64_t kPage = 4096;
 constexpr int kPatterns = 32;
 constexpr int kRanges = 1024;
 
@@ -182,7 +187,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     twin::Call call = {};
     for (int i = 0; i < n && i < kRanges; i++) {
         // (whole pages: the image's last page is shared with the executable's own data, which is not the guest's)
-        const uint64_t lo = (s_Raw[i][0] + 0xfff) & ~0xfffull, hi = (s_Raw[i][0] + s_Raw[i][1]) & ~0xfffull;
+        const uint64_t lo = AlignUp(s_Raw[i][0], kPage), hi = AlignDown(s_Raw[i][0] + s_Raw[i][1], kPage);
         if (hi > lo) s_Ranges[count++] = {lo, hi - lo};
         if (s_Raw[i][2] == 0) call.imageHost = s_Raw[i][0], call.imageSize = s_Raw[i][1];
     }
@@ -206,7 +211,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     if (mapped > kPools) hos_log("twin: %d pools mapped from Vulkan, the first %d kept apart (docs/twin.md)", mapped, kPools);
     int shared = 0;
     for (int i = 0; i < mapped && i < kPools; i++) {
-        const uint64_t lo = s_RawShared[i][0] & ~0xfffull, hi = (s_RawShared[i][0] + s_RawShared[i][1] + 0xfff) & ~0xfffull;
+        const uint64_t lo = AlignDown(s_RawShared[i][0], kPage), hi = AlignUp(s_RawShared[i][0] + s_RawShared[i][1], kPage);
         if (shared && lo <= s_Shared[shared - 1].base + s_Shared[shared - 1].size) {
             const uint64_t end = s_Shared[shared - 1].base + s_Shared[shared - 1].size;
             if (hi > end) s_Shared[shared - 1].size = hi - s_Shared[shared - 1].base;
@@ -283,4 +288,4 @@ void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), 
     pPort(pContext);
 }
 
-}  // namespace hrhost
+}  // namespace ounce

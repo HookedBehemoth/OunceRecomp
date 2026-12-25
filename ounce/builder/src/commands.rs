@@ -74,10 +74,10 @@ pub const MODULE_TWIN_TARGET: &str = "hrhost/libhrhost_twin.a";
 /// a coverage build's (docs/ports.md#coverage): libs and hrhost with clang's profile counters, and hrhost's writer of them
 pub const MODULE_COVERAGE_TARGET: &str = "hrhost/libhrhost_cov.a";
 pub const NN_COVERAGE_TARGET: &str = "libs/libnn_cov.a";
-/// the symbol of hrhost/coverage.cpp that a coverage build's link asks for, so that its writer is linked
+/// the symbol of libs/src/ounce/ounce_Coverage.cpp that a coverage build's link asks for, so that its writer is linked
 const COVERAGE_WRITER: &str = "hos_coverage";
 
-/// clang's profile runtime (compiler-rt's), whose buffer writer hrhost/coverage.cpp calls: from the clang that compiles
+/// clang's profile runtime (compiler-rt's), whose buffer writer libs/src/ounce/ounce_Coverage.cpp calls: from the clang that compiles
 /// libs (renderer/meson/clang.ini), so that its counters' format is the runtime's
 fn profile_runtime() -> PathBuf {
     let out = Command::new("clang++").arg("-print-runtime-dir").output().unwrap_or_else(|e| fail(format!("clang++ -print-runtime-dir: {e}")));

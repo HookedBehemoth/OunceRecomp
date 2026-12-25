@@ -490,6 +490,7 @@ libs/src/ounce/ounce_NvnTexels.cpp	0	5	0
 libs/src/ounce/ounce_Passes.cpp	0	2	0
 libs/src/ounce/ounce_TexturePlaces.cpp	0	6	0
 libs/src/ounce/ounce_TransientPool.cpp	0	2	0
+libs/src/ounce/ounce_TwinCore.cpp	0	2	0
 libs/src/ounce/ounce_Upscale.cpp	3	2	0
 libs/src/sead/sead_Heap.cpp	1	0	0
 libs/src/sead/sead_SzsDecompressor.cpp	3	0	2

@@ -25,7 +25,7 @@
      effects                       from now on, each emitter set name the first time a set of it is made (to find the
                                    names an action makes: "scenario: effect <name> made at present P")
      code game|ports               (test-only, a twin build) the frames from the next one on run the game's bodies of the
-                                   replaced functions debug.orig names, or libs' ports again (hrhost/twin.cpp)
+                                   replaced functions debug.orig names, or libs' ports again (libs/src/ounce/ounce_Twin.cpp)
      anchor                        the shots' anchor (shots_from=scenario: a smoke test's anchor = "scenario"): the
                                    shots count their presents from the next present, and stop_anchor from here; the
                                    first anchor a run reaches counts
@@ -51,7 +51,7 @@ int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, 
 /* ---- the player's state, from the game's patches each time Link is updated */
 
 /* code game | ports: whether the frames from the next one on run the game's bodies of debug.orig's functions (a twin
-   build's replace entries, hrhost/twin.cpp) or libs' ports. The game's patches take the asked value at a frame's start
+   build's replace entries, libs/src/ounce/ounce_Twin.cpp) or libs' ports. The game's patches take the asked value at a frame's start
    (OoT: oot_probes.c, the global step), so a frame never runs both */
 volatile int hos_code_game_asked;
 volatile int hos_code_game;

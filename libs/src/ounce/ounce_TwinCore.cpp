@@ -1,5 +1,5 @@
-// The twin run's core (twin_core.h, docs/twin.md)
-#include "twin_core.h"
+// The twin run's core (ounce_TwinCore.h, docs/twin.md)
+#include "ounce/ounce_TwinCore.h"
 
 #include <cerrno>
 #include <csignal>
@@ -22,8 +22,10 @@
 #include <unistd.h>
 
 #include "guest/hos_guest.h"
+#include "nn/types.h"
+#include "nn/util/util_BitUtil.h"
 
-namespace hrhost::twin {
+namespace ounce::twin {
 namespace {
 
 constexpr uint64_t kPage = 4096;
@@ -301,10 +303,10 @@ void Filter() {
     static const uint32_t kWrites[] = {SYS_write, SYS_writev, SYS_pwrite64, SYS_pwritev};
     sock_filter f[64];
     unsigned n = 0;
-    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch));
+    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, NN_OFFSETOF(seccomp_data, arch));
     f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, kArch, 1, 0);
     f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS);
-    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr));
+    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, NN_OFFSETOF(seccomp_data, nr));
     for (uint32_t nr : kAllowed) {
         f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1);
         f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
@@ -314,7 +316,7 @@ void Filter() {
         f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EBADF);
     }
     f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_futex, 0, 4);
-    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args) + 8);
+    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, NN_OFFSETOF(seccomp_data, args) + 8);
     f[n++] = BPF_STMT(BPF_ALU | BPF_AND | BPF_K, uint32_t(FUTEX_CMD_MASK));
     f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, FUTEX_WAKE, 0, 1);
     f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
@@ -506,7 +508,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     for (int i = 0; i < c.sharedCount; i++) MakeOwn(c.pShared[i].base, c.pShared[i].size);
     if (s_LazyCount) {
         const uint64_t pages = s_Lazy[s_LazyCount - 1].first + s_Lazy[s_LazyCount - 1].size / kPage;
-        const size_t fillsSize = (sizeof(FillStore) + kPage - 1) & ~(kPage - 1);
+        const size_t fillsSize = nn::util::AlignUp(sizeof(FillStore), kPage);
         void* pFills = mmap(nullptr, fillsSize + size_t(kMaxFills) * kPage, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
         void* pFilled = mmap(nullptr, size_t(pages + 7) / 8, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
         if (pFills == MAP_FAILED || pFilled == MAP_FAILED) Fail("mmap", uint64_t(errno));
@@ -738,4 +740,4 @@ Outcome Run(const Call& call, char* pOut, size_t outSize) {
     return outcome;
 }
 
-}  // namespace hrhost::twin
+}  // namespace ounce::twin

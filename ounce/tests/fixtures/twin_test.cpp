@@ -1,4 +1,4 @@
-// The twin harness without the game (ounce/tests/tests/twin.rs; hrhost/twin_core.cpp, docs/twin.md): a "game's
+// The twin harness without the game (ounce/tests/tests/twin.rs; libs/src/ounce/ounce_TwinCore.cpp, docs/twin.md): a "game's
 // body" and ports, right and wrong, over a protected buffer that stands for guest memory
 #include <cstdio>
 #include <cstring>
@@ -6,7 +6,7 @@
 #include <unistd.h>
 
 #include "guest/hos_guest.h"
-#include "twin_core.h"
+#include "ounce/ounce_TwinCore.h"
 
 namespace {
 struct Context {
@@ -81,11 +81,11 @@ void HostField(GuestContext* p) {   // (d: a field libs keeps a host value in)
 // (the GPU: a side that reaches it fails, before anything it would have done)
 void ReachesTheGpu(GuestContext* p) {
     Right(p);
-    hrhost::twin::RefuseGpu("nvnDraw");
+    ounce::twin::RefuseGpu("nvnDraw");
 }
 void GameReachesTheGpu(GuestContext* p) {
     Game(p);
-    hrhost::twin::RefuseGpu("nvnDraw");
+    ounce::twin::RefuseGpu("nvnDraw");
 }
 void CallsTheOs(GuestContext* p) {
     Right(p);
@@ -160,7 +160,7 @@ void PortKeeps(GuestContext* p) {
 int main() {
     s_pGuest = static_cast<unsigned char*>(mmap(nullptr, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     const uint64_t base = reinterpret_cast<uint64_t>(s_pGuest);
-    const hrhost::twin::Range ranges[] = {{base, 0x10000}};
+    const ounce::twin::Range ranges[] = {{base, 0x10000}};
     struct Case {
         const char* pName;
         void (*pPort)(GuestContext*);
@@ -172,11 +172,11 @@ int main() {
                  {"stale_sp", PortReadsArg, GameReadsArg}, {"stack_args", PortReadsStack, GameReadsStack}, {"shared_right", PortReadsBack, GameReadsBack},
                  {"shared_wrong", PortReadsBackWrong, GameReadsBack}};
     s_pPool = static_cast<unsigned char*>(mmap(nullptr, 0x2000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
-    const hrhost::twin::Range pool = {reinterpret_cast<uint64_t>(s_pPool), 0x2000};
+    const ounce::twin::Range pool = {reinterpret_cast<uint64_t>(s_pPool), 0x2000};
     // (unmapped_range: a range of three pages whose middle one was unmapped after the ranges were read)
     unsigned char* pHoley = static_cast<unsigned char*>(mmap(nullptr, 0x3000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     munmap(pHoley + 0x1000, 0x1000);
-    const hrhost::twin::Range holey[] = {{base, 0x10000}, {reinterpret_cast<uint64_t>(pHoley), 0x3000}};
+    const ounce::twin::Range holey[] = {{base, 0x10000}, {reinterpret_cast<uint64_t>(pHoley), 0x3000}};
     static char out[64 << 10];
     for (const Case& k : cases) {
         std::memset(s_pGuest, 0, 0x10000);
@@ -195,7 +195,7 @@ int main() {
             reinterpret_cast<unsigned*>(s_Context.x[31])[0] = 41;
             reinterpret_cast<unsigned*>(s_Context.x[31])[2] = 42;
         }
-        hrhost::twin::Call call = {};
+        ounce::twin::Call call = {};
         call.pLabel = k.pName;
         call.number = 1;
         call.pContext = reinterpret_cast<GuestContext*>(&s_Context);
@@ -207,21 +207,21 @@ int main() {
         const bool hole = std::strcmp(k.pName, "unmapped_range") == 0;
         call.pRanges = hole ? holey : ranges;
         call.rangeCount = hole ? 2 : 1;
-        const hrhost::twin::Range stack = {s_Context.x[31] - 0x1000, 0x1000};
+        const ounce::twin::Range stack = {s_Context.x[31] - 0x1000, 0x1000};
         if (shared) call.pShared = &pool, call.sharedCount = 1;
         call.pSkips = &stack;
         call.skipCount = 1;
         // (host_field*: Object::d is host-side; a wrong c next to it still differs)
-        const hrhost::twin::HostField host = {s_Context.x[0] + offsetof(Object, d), 4, "d: the host's"};
+        const ounce::twin::HostField host = {s_Context.x[0] + offsetof(Object, d), 4, "d: the host's"};
         if (std::strncmp(k.pName, "host_field", 10) == 0) call.pHosts = &host, call.hostCount = 1;
         call.imageHost = base;
         call.imageGuest = 0x80000000;
         call.imageSize = kImage;
-        const hrhost::twin::Outcome outcome = hrhost::twin::Run(call, out, sizeof out);
+        const ounce::twin::Outcome outcome = ounce::twin::Run(call, out, sizeof out);
         // (the parent's memory is the child's business only: nothing it wrote is here)
         const bool untouched = s_pGuest[0x20] == 0 && reinterpret_cast<Object*>(s_pGuest + kImage + 0x100)->c == 0 &&
                                s_pPool[0x10] == 42 && s_pPool[0x1008] == 0;
-        std::printf("== %s %s%s\n%s", k.pName, hrhost::twin::OutcomeName(outcome), untouched ? "" : " (the parent's memory changed)", out);
+        std::printf("== %s %s%s\n%s", k.pName, ounce::twin::OutcomeName(outcome), untouched ? "" : " (the parent's memory changed)", out);
     }
     return 0;
 }

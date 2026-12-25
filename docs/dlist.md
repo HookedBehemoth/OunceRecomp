@@ -403,7 +403,7 @@ load's length (`debug.rand=actor`, above).
 
 A frozen world (the scenario's `freeze`, [testing.md](testing.md)) draws the same frame again and again, so frames of
 one run can be compared with the game's code and with libs' ports. In a twin build (`ounce build oot --twin`) every
-replaced function's entry is hrhost::Twin (hrhost/twin.cpp); `debug.orig=<label>[,<label>...]` (a trailing `*` a
+replaced function's entry is ounce::Twin (libs/src/ounce/ounce_Twin.cpp); `debug.orig=<label>[,<label>...]` (a trailing `*` a
 prefix, a leading `-` an exception: `*,-vfx_*`) names those whose game body (hos_orig_<label>) runs instead of the port
 in the frames the scenario's `code game` asks for, until `code ports`. The game's patches take the asked code at a
 frame's start (OoT: oot_probes.c, the global step), so no frame runs both; the log says

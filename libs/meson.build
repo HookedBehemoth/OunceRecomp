@@ -505,7 +505,7 @@ nn_lib = static_library('nn', nn_sources,
 
 # A coverage build's libs (ounce build --coverage links it instead of libnn.a; docs/ports.md#coverage): the same
 # sources with clang's profile counters, a byte a region that its first run sets. The front end places them before
-# inlining, so a function inlined into every caller is still counted under its own name. hrhost/coverage.cpp writes
+# inlining, so a function inlined into every caller is still counted under its own name. libs/src/ounce/ounce_Coverage.cpp writes
 # them out
 coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-coverage=true',
                  '-mllvm', '-enable-value-profiling=false']

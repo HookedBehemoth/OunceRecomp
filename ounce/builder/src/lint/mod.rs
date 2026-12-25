@@ -163,7 +163,7 @@ const NVN_BACKEND_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/n
 // unit including that header reads too. nn/util/util_MinMax.h, nn/util/util_Math.h and nn/os/os_Atomic.h stand in for
 // the first four; a .cpp that needs the rest reads them itself. The headers that still read one, until it moves into
 // their .cpp files:
-const HEAVY_STD_ALLOWED: [(&str, &[&str]); 12] = [
+const HEAVY_STD_ALLOWED: [(&str, &[&str]); 13] = [
     ("include/agl/agl_DynamicTexturePlaces.h", &["mutex", "vector"]),
     ("include/gsys/gsys_VfxModuleFactory.h", &["string_view"]),
     ("include/nn/vfx/vfx_DrawModule.h", &["string_view"]),
@@ -176,6 +176,7 @@ const HEAVY_STD_ALLOWED: [(&str, &[&str]); 12] = [
     ("include/nn/vfx/vfx_System.h", &["string_view"]),
     ("include/nn/vfx/vfx_TemporaryBuffer.h", &["string_view"]),
     ("include/nn/vfx/vfx_ValueSource.h", &["string_view"]),
+    ("include/ounce/ounce_Twin.h", &["atomic"]),   // (read by a twin build's generated entries alone)
 ];
 
 /// The NVN enums' names libs writes: nvn_Enum.h's enum classes (as nvn::X) and gfx_NvnObject.h's aliases of them (as

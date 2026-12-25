@@ -1147,7 +1147,7 @@ fn original(d: &Decl) -> String {
     s
 }
 
-/// A twin build's result of a replaced function, as hrhost::twin::ResultSpec: the register and the bytes of it the
+/// A twin build's result of a replaced function, as ounce::twin::ResultSpec: the register and the bytes of it the
 /// result is ({0, 0}: none, or in memory at x8)
 fn twin_result(d: &Decl) -> String {
     let (reg, bytes) = match &d.result {
@@ -1166,7 +1166,7 @@ fn twin_result(d: &Decl) -> String {
 }
 
 /// A patch's entry: the function the lifted f_<label> tail-calls with the call's context (PATCH_FUNC's adapter). In a
-/// twin build (docs/twin.md) a replace entry is hos_port_<label>, and the entry runs it through hrhost::Twin with the
+/// twin build (docs/twin.md) a replace entry is hos_port_<label>, and the entry runs it through ounce::Twin with the
 /// game's body, hos_orig_<label>
 pub fn patch_entry(d: &Decl, twin: bool) -> String {
     let twin = twin && d.kind == "replace";
@@ -1306,8 +1306,8 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     if twin {
         let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
         let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
-        let _ = writeln!(s, "    static hrhost::TwinSite s_Site{{\"{}\", {}, {}}};", d.label, twin_result(d), d.stack);
-        let _ = writeln!(s, "    hrhost::Twin(s_Site, pContext, hos_orig_{0}, hos_port_{0});\n}}", d.label);
+        let _ = writeln!(s, "    static ounce::TwinSite s_Site{{\"{}\", {}, {}}};", d.label, twin_result(d), d.stack);
+        let _ = writeln!(s, "    ounce::Twin(s_Site, pContext, hos_orig_{0}, hos_port_{0});\n}}", d.label);
     }
     s
 }
@@ -1342,7 +1342,7 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
         "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL, GUEST_REPLACE, GUEST_HOOK and\n// GUEST_WRAP declarations: do not edit\n#include \"guest/guest_BoundaryCode.h\"\n\n#include <type_traits>\n\n",
     );
     if twin {
-        s.push_str("// (a twin build's: docs/twin.md)\n#include \"twin.h\"\n\n");
+        s.push_str("// (a twin build's: docs/twin.md)\n#include \"ounce/ounce_Twin.h\"\n\n");
     }
     for h in &heads {
         let _ = writeln!(s, "#include \"{h}\"");
@@ -1958,9 +1958,9 @@ mod tests {
         // result's bytes: a bool's one in x0)
         let t = patch_entry(&d[0], true);
         assert!(t.contains("static void hos_port_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{t}");
-        assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static hrhost::TwinSite s_Site{\"t_draw\", {'x', 1}, 0};\n    hrhost::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
+        assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static ounce::TwinSite s_Site{\"t_draw\", {'x', 1}, 0};\n    ounce::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
         let tc = cpp(&d, false, true);
-        assert!(tc.contains("#include \"twin.h\"") && tc.contains("extern \"C\" void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
+        assert!(tc.contains("#include \"ounce/ounce_Twin.h\"") && tc.contains("extern \"C\" void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
         assert!(!cpp(&d, false, false).contains("hos_orig_t_draw") && !cpp(&d, false, false).contains("twin"));
         // (a hook: its result in an engine::HookResult<T>&, the game's body after it unless it replaced it)
         let hook = "decl\thookshot.hook:t_view\thrhost::View\t/r/hrhost/p.h\t4\t-\t0\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nhookresult\tint\tint\t4\t4\t0\t0\nresult\tengine::PatchResult\tint\t4\t4\t0\t0\n";
@@ -1989,7 +1989,7 @@ mod tests {
         assert!(e.contains("// t_many: x0, x1, x2, x3, x4, x5, x6, x7, s0, s1, s2, s3, s4, s5, s6, s7, 48 bytes of stack at SP -> none"), "{e}");
         assert!(e.contains("entry.Whole<std::type_identity_t<unsigned long>>(7), entry.StackWhole<std::type_identity_t<unsigned long>>(0), entry.Fraction<std::type_identity_t<float>>(0)"), "{e}");
         assert!(e.contains("entry.StackBytes<std::type_identity_t<float>>(8), entry.StackBytes<std::type_identity_t<gsys::P>>(16), entry.StackWhole<const std::type_identity_t<std::remove_cvref_t<gsys::B>>&>(32))"), "{e}");
-        assert!(patch_entry(&m[0], true).contains("static hrhost::TwinSite s_Site{\"t_many\", {0, 0}, 48};"));
+        assert!(patch_entry(&m[0], true).contains("static ounce::TwinSite s_Site{\"t_many\", {0, 0}, 48};"));
         assert!(inventory(&m).contains("replace\tt_many\t0x00000000\tnone\tx0,x1,x2,x3,x4,x5,x6,x7,s0,s1,s2,s3,s4,s5,s6,s7\t48\t"), "{}", inventory(&m));
         assert!(err(&text.replace("result\tbool\tint\t1\t1\t0\t0", "result\tV\thfa\t12\t4\t4\t3")).contains("the result in s0_s2"));
         // (two patches of one label; a call and a patch of one agree)

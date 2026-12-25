@@ -88,7 +88,7 @@ void WriteNvnCalls() {
     if (pFile == nullptr) {
         return;
     }
-    std::fprintf(pFile, "# lr\tproc\tcalls (hrhost/coverage.cpp); dropped %llu\n",
+    std::fprintf(pFile, "# lr\tproc\tcalls (libs/src/ounce/ounce_Coverage.cpp); dropped %llu\n",
                  static_cast<unsigned long long>(__atomic_load_n(&g_NvnDropped, __ATOMIC_RELAXED)));
     for (const NvnSite& site : g_NvnSites) {
         const HosProc* pProc = __atomic_load_n(&site.pProc, __ATOMIC_ACQUIRE);
