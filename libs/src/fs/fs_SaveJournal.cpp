@@ -310,6 +310,18 @@ std::string SaveJournal::GetProblem() {
     return m_Problem;
 }
 
+/// The save folder's file system has no locks: one process at a time then, from before it touches anything there
+Error SaveJournal::LockElsewhere() {
+    if (m_OtherLock) return Error::None;
+    char folder[1024];
+    if (!host::GetTemporaryFolder(folder, sizeof(folder))) return Fail(Error::Failed, "the save folder's file system has no locks, and there is no other place for one");
+    const std::string path = std::string(folder) + "/ounce-save-" + ToHex(GetHash(m_Folder)) + ".lock";
+    host::Result<host::File> other = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
+    if (!other) return Fail(other.GetError(), "the save folder's file system has no locks, and " + path + " cannot be opened");
+    if (other->TryLock() == Lock::Held) return Fail(Error::TimedOut, "OunceRecomp runs already with this save folder, whose file system has no locks: only one can");
+    m_OtherLock = std::move(*other);
+    return Error::None;
+}
 /// One process at a time moves files into a save folder
 host::Result<host::File> SaveJournal::LockMoves() {
     constexpr int kTries = 100;
@@ -319,7 +331,12 @@ host::Result<host::File> SaveJournal::LockMoves() {
         if (i != 0) host::SleepNs(kPauseNs);
         host::Result<host::File> file = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
         if (!file) return Fail(file.GetError(), path + " cannot be opened");
-        if (file->TryLock() != Lock::Held) return file;
+        const Lock state = file->TryLock();
+        if (state == Lock::Held) continue;
+        if (state == Lock::NotSupported) {
+            if (const Error error = LockElsewhere(); error != Error::None) return error;
+        }
+        return file;
     }
     return Fail(Error::TimedOut, "another program holds " + path);
 }
@@ -430,17 +447,7 @@ Error SaveJournal::OpenLocked() {
         if (error != Error::None) return Fail(error, slot + " cannot be made");
         host::Result<host::File> lock = host::File::Open((slot + "/lock").c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
         if (!lock) return Fail(lock.GetError(), slot + "/lock cannot be opened");
-        const Lock state = lock->TryLock();
-        if (state == Lock::Held) continue;   // (another process's)
-        if (state == Lock::NotSupported) {   // (then one process at a time, by a lock elsewhere)
-            char folder[1024];
-            if (!host::GetTemporaryFolder(folder, sizeof(folder))) return Fail(Error::Failed, "the save folder's file system has no locks, and there is no other place for one");
-            const std::string path = std::string(folder) + "/ounce-save-" + ToHex(GetHash(m_Folder)) + ".lock";
-            host::Result<host::File> other = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
-            if (!other) return Fail(other.GetError(), "the save folder's file system has no locks, and " + path + " cannot be opened");
-            if (other->TryLock() == Lock::Held) return Fail(Error::TimedOut, "OunceRecomp runs already with this save folder, whose file system has no locks: only one can");
-            m_OtherLock = std::move(*other);
-        }
+        if (lock->TryLock() == Lock::Held) continue;   // (another process's)
         if ((error = DropUncommitted(slot)) != Error::None) return error;
         m_Lock = std::move(*lock);
         m_Slot = slot;

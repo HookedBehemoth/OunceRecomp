@@ -128,6 +128,7 @@ private:
     host::Error SetAside(const std::string& slot, const char* pWhy);
     host::Error DropUncommitted(const std::string& slot);
     host::Result<host::File> LockMoves();
+    host::Error LockElsewhere();
     u64 TakeNumber(host::File& moves);
 
     host::Error OpenLocked();

@@ -765,7 +765,12 @@ void TestNoLocks() {
     };
     std::thread first([&] { NN_TEST_CHECK(run(true) == 0); });
     char byte = 0;
-    NN_TEST_CHECK(read(mounted[0], &byte, 1) == 1 && run(false) != 0 && write(done[1], &byte, 1) == 1);
+    NN_TEST_CHECK(read(mounted[0], &byte, 1) == 1);
+    // (the first is in the middle of a commit: the second leaves it alone)
+    WriteFolder(g_Save + ".staging/2", {{"commit", "ounce save commit 2\nnumber 1\n"}});
+    NN_TEST_CHECK(run(false) != 0 && stdfs::exists(g_Save + ".staging/2/commit") && !stdfs::exists(g_Save + ".staging/superseded.1"));
+    stdfs::remove(g_Save + ".staging/2/commit");
+    NN_TEST_CHECK(write(done[1], &byte, 1) == 1);
     first.join();
     NN_TEST_CHECK(run(false) == 0);
     for (const int end : {mounted[0], mounted[1], done[0], done[1]}) close(end);
