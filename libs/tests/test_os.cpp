@@ -91,7 +91,7 @@ struct Fixture {
         switch (index) {
         case Normal: return ClearEvent(&event);
         case System: return ClearSystemEvent(&systemEvent);
-        case Timer: return ClearTimerEvent(&timer);
+        case Timer: return StopTimerEvent(&timer), ClearTimerEvent(&timer);
         case Sema: NN_TEST_CHECK(TryAcquireSemaphore(&semaphore)); return;
         case NotEmpty: NN_TEST_CHECK(TryReceiveMessageQueue(&value, &emptyQueue) && value == 1); return;
         case NotFull: NN_TEST_CHECK(TrySendMessageQueue(&fullQueue, 7)); return;
@@ -318,7 +318,33 @@ void TestTimers() {
     StartPeriodicTimerEvent(&timer, 2 * kMillisecond, 2 * kMillisecond);
     WaitTimerEvent(&timer), WaitTimerEvent(&timer);
     NN_TEST_CHECK(ConvertToTimeSpan(GetSystemTick() - start) >= 4 * kMillisecond - 1000);
+    // (a clear and a signal are the signal's: the timer goes on)
     ClearTimerEvent(&timer);
+    WaitTimerEvent(&timer);
+    SignalTimerEvent(&timer);
+    WaitTimerEvent(&timer), WaitTimerEvent(&timer);
+    NN_TEST_CHECK(ConvertToTimeSpan(GetSystemTick() - start) >= 8 * kMillisecond - 1000);
+    StopTimerEvent(&timer), ClearTimerEvent(&timer);
+    SleepThread(3 * kMillisecond);
+    NN_TEST_CHECK(!TryWaitTimerEvent(&timer));
+
+    // (one that keeps its signal: until it is cleared, then again a period later)
+    InitializeTimerEvent(&timer, EventClearMode_ManualClear);
+    StartPeriodicTimerEvent(&timer, kMillisecond, 100 * kMillisecond);
+    WaitTimerEvent(&timer), WaitTimerEvent(&timer);
+    NN_TEST_CHECK(TryWaitTimerEvent(&timer) && TryWaitTimerEvent(&timer));
+    ClearTimerEvent(&timer);
+    WaitTimerEvent(&timer);
+    NN_TEST_CHECK(TryWaitTimerEvent(&timer));
+
+    // (started while a thread waits on it)
+    InitializeTimerEvent(&timer, EventClearMode_AutoClear);
+    std::thread starter([&] {
+        SleepThread(2 * kMillisecond);
+        StartOneShotTimerEvent(&timer, 2 * kMillisecond);
+    });
+    WaitTimerEvent(&timer);
+    starter.join();
     NN_TEST_CHECK(!TryWaitTimerEvent(&timer));
     FinalizeTimerEvent(&timer);
 }

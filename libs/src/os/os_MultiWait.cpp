@@ -30,7 +30,7 @@ u64 GetWatched(const Holder& holder) {
 bool IsReady(const Holder& holder) {
     switch (holder.kind) {
     case Holder::Kind::Event: return TryWaitEvent(reinterpret_cast<EventType*>(holder.object));   // (a system event as well: the same futex event)
-    case Holder::Kind::TimerEvent: return detail::IsReady(*reinterpret_cast<const TimerEventType*>(holder.object));
+    case Holder::Kind::TimerEvent: return detail::IsReady(*reinterpret_cast<TimerEventType*>(holder.object));
     case Holder::Kind::Semaphore: return detail::IsAvailable(*reinterpret_cast<const SemaphoreType*>(holder.object));
     case Holder::Kind::QueueNotEmpty: return !detail::IsEmpty(*reinterpret_cast<const MessageQueueType*>(holder.object));
     case Holder::Kind::QueueNotFull: return !detail::IsFull(*reinterpret_cast<const MessageQueueType*>(holder.object));
@@ -69,7 +69,7 @@ Holder* Wait(MultiWaitType* pMultiWait, s64 timeoutNs) {
             if (IsReady(*pHolder)) {
                 pReady = pHolder;
             } else if (pHolder->kind == Holder::Kind::TimerEvent) {
-                const s64 due = detail::GetDueNs(*reinterpret_cast<const TimerEventType*>(pHolder->object));
+                const s64 due = detail::GetDueNs(*reinterpret_cast<TimerEventType*>(pHolder->object));
                 if (due != 0) wake = std::min(wake, due);
             }
         }

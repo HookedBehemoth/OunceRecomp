@@ -18,9 +18,10 @@ MutexState GetState(const MutexType& mutex);
 u32 ReleaseAll(MutexType* pMutex);
 void Relock(MutexType* pMutex, u32 count);
 
-bool IsReady(const TimerEventType& timer);
-/// 0: not started
-s64 GetDueNs(const TimerEventType& timer);
+/// Whether it is signalled, once it is if it is due
+bool IsReady(TimerEventType& timer);
+/// 0: stopped
+s64 GetDueNs(TimerEventType& timer);
 bool IsAvailable(const SemaphoreType& semaphore);
 bool IsEmpty(const MessageQueueType& queue);
 bool IsFull(const MessageQueueType& queue);
