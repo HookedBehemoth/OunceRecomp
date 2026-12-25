@@ -11,8 +11,6 @@ namespace nn::os {
 
 namespace {
 
-constexpr int kNoIdealCore = -2;
-
 guest::Thread& Of(const ThreadType* pType) {
     guest::Thread* pThread = guest::Thread::Find(pType);
     if (!pThread) host::Fatal("unknown nn::os::ThreadType %p", static_cast<const void*>(pType));
@@ -36,7 +34,7 @@ void EndThread(guest::Thread& thread) {
 }  // namespace
 
 u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority) {
-    return CreateThread(pThread, pFunction, pArgument, pStack, stackSize, priority, kNoIdealCore);
+    return CreateThread(pThread, pFunction, pArgument, pStack, stackSize, priority, guest::kDefaultIdealCore);
 }
 u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority, int idealCore) {
     guest::TraceCall("CreateThread", pThread, pFunction, pArgument, pStack);
@@ -73,11 +71,14 @@ u64 GetThreadId(const ThreadType* pThread) { return Of(pThread).GetId(); }
 int GetThreadPriority(const ThreadType* pThread) { return Of(pThread).GetPriority(); }
 int GetThreadCurrentPriority(const ThreadType* pThread) { return GetThreadPriority(pThread); }
 int ChangeThreadPriority(ThreadType* pThread, int priority) { return Of(pThread).SetPriority(priority); }
-void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask) { Of(pThread).SetPlacement(idealCore, affinityMask); }
+void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask) {
+    if (Of(pThread).SetPlacement(idealCore, affinityMask)) return;
+    host::Fatal("nn::os::SetThreadCoreMask(%s): ideal core %d with mask %#llx", Of(pThread).GetName(), idealCore, static_cast<unsigned long long>(affinityMask));
+}
 void GetThreadCoreMask(int* pOutIdealCore, u64* pOutAffinityMask, const ThreadType* pThread) {
     const guest::CorePlacement& placement = Of(pThread).GetPlacement();
-    if (pOutIdealCore) *pOutIdealCore = placement.idealCore;
-    if (pOutAffinityMask) *pOutAffinityMask = placement.mask != 0 ? placement.mask : u64{1} << placement.GetCore();
+    if (pOutIdealCore) *pOutIdealCore = placement.GetIdealCore();
+    if (pOutAffinityMask) *pOutAffinityMask = placement.GetMask();
 }
 void GetThreadStackInfo(u64* pOutAddress, u64* pOutSize, const ThreadType* pThread) {
     const guest::Thread& thread = Of(pThread);

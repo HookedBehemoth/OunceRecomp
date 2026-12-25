@@ -114,7 +114,6 @@ void hos_host_start(void);
 void hos_stats_start(void);   /* (stats_after: a thread that logs what the game is doing at that time) */
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */
 
-
 /* ---- videos: a video file read as compressed samples or as decoded NV12 frames */
 typedef struct MovieReader MovieReader;
 MovieReader *movie_reader_open(const char *host_path, int decoded, int *width, int *height, int64_t *duration_us);

@@ -11,18 +11,43 @@ namespace guest {
 inline constexpr int kCoreCount = 6;
 inline constexpr uint64_t kCoreMask = (uint64_t{1} << kCoreCount) - 1;
 
-/// Where the game put a thread. Most have no ideal core and a mask of one core, so the mask decides; the engine keys
-/// per-core resources on the core number, so threads pinned to different cores must be told different ones
-struct CorePlacement {
-    int idealCore = -2;   ///< negative: none ("use the default")
-    uint64_t mask = 0;    ///< 0: none set
+/// The process's default core (main.npdm): a thread made without one of its own runs there and nowhere else
+inline constexpr int kDefaultCore = 0;
 
-    /// The core the thread is told it runs on
-    constexpr int GetCore() const {
-        const bool isOneCore = mask != 0 && (mask & (mask - 1)) == 0;
-        if (!isOneCore && idealCore >= 0 && (mask == 0 || ((mask >> idealCore) & 1) != 0)) return idealCore % kCoreCount;
-        return mask != 0 ? std::countr_zero(mask) % kCoreCount : 0;
+/// What an ideal core of less than 0 means to the kernel
+inline constexpr int kNoIdealCore = -1, kDefaultIdealCore = -2, kSameIdealCore = -3;
+
+/// Where the game put a thread, as the kernel keeps it. Most have no ideal core and a mask of one core, so the mask decides;
+/// the engine keys per-core resources on the core number, so threads pinned to different cores must be told different ones
+class CorePlacement {
+public:
+    constexpr CorePlacement() = default;
+    /// A new thread's: its ideal core alone, or the default one
+    explicit constexpr CorePlacement(int idealCore) { Set(idealCore, idealCore >= 0 ? uint64_t{1} << idealCore : 0); }
+
+    /// False, and nothing changes: no core or one the program may not use, or an ideal core that the mask leaves out
+    constexpr bool Set(int idealCore, uint64_t mask) {
+        if (idealCore == kSameIdealCore) idealCore = m_IdealCore;
+        if (idealCore == kDefaultIdealCore) idealCore = kDefaultCore, mask = uint64_t{1} << kDefaultCore;
+        if (mask == 0 || (mask & ~kCoreMask) != 0 || idealCore < kNoIdealCore || (idealCore >= 0 && !Has(mask, idealCore))) return false;
+        m_IdealCore = idealCore, m_Mask = mask;
+        // (the kernel's scheduler moves a thread of several cores about: this one is told one core until it is placed anew)
+        if (idealCore >= 0) m_Core = idealCore;
+        else if (!Has(mask, m_Core)) m_Core = std::countr_zero(mask);
+        return true;
     }
+    /// -1: none
+    constexpr int GetIdealCore() const { return m_IdealCore; }
+    constexpr uint64_t GetMask() const { return m_Mask; }
+    /// The core the thread is told it runs on
+    constexpr int GetCore() const { return m_Core; }
+
+private:
+    static constexpr bool Has(uint64_t mask, int core) { return (mask >> core & 1) != 0; }
+
+    int m_IdealCore = kDefaultCore;
+    uint64_t m_Mask = uint64_t{1} << kDefaultCore;
+    int m_Core = kDefaultCore;
 };
 
 /// The calling thread's, as it last set it itself; a thread of the PC's: none, core 0
