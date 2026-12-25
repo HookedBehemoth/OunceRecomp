@@ -244,15 +244,15 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
     if (!NN_UTIL_HAS_ANY(firstFlags, ShaderArchiveFlag::Swapped)) {
         SwapWords(reinterpret_cast<u8*>(pData), ResBinaryShaderArchiveData::BodyOffset / sizeof(u32));
     }
-    if (pData->nvnMemoryPool.GetGpuAddress() == 0) {
+    if (pData->nativePool.GetGpuAddress() == 0) {
         ResBinaryShaderArchiveData* pFile = pData;
         const u32 codeOffset = pFile->codeOffset;
         NvnDeviceObject* pNvnDevice = GetGraphicsDevice().pNvnDevice;
         // (the host reads the code)
-        pFile->nvnMemoryPool.Initialize(reinterpret_cast<u8*>(pFile) + codeOffset, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)}, CodePoolFlags,
+        pFile->nativePool.Initialize(reinterpret_cast<u8*>(pFile) + codeOffset, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)}, CodePoolFlags,
                                         {nn::gfx::PoolRole::Host, "shader_sharcb_load"});
         NvnObjectStorage<NvnBufferBuilderObject, 0x100> bufferBuilder;
-        backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
+        backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nativePool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);
     }
     const ShaderArchiveFlag flags = pData->flags;
@@ -431,7 +431,7 @@ void ShaderProgramArchive::Destroy() {
     if (binary.pData != nullptr) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
         backend.BufferFinalize(&binary.pData->nvnBuffer);
-        binary.pData->nvnMemoryPool.Finalize();
+        binary.pData->nativePool.Finalize();
         binary.pData = nullptr;
     }
     reserved44 = 0;

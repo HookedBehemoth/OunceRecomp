@@ -20,10 +20,10 @@ constexpr u32 IndexSizes[] = {1, 2, 4};
 
 /// The cache lines of a pool's bytes [offset, offset + size) flushed when the pool is CPU-cached
 void FlushPoolRange(detail::MemoryPool* pPool, u64 offset, u64 size) {
-    if (!NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
+    if (!NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
     const u64 begin = nn::util::AlignDown(offset, CacheLine);
     const u64 end = nn::util::AlignUp(size + offset, CacheLine);
-    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
+    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNativePool(), static_cast<s64>(begin), end - begin);
 }
 
 }  // namespace
@@ -98,7 +98,7 @@ void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCo
     vertexCount = hasStride ? static_cast<u32>(wholeVertices) : 1;
     size = static_cast<s32>(hasStride ? wholeVertices * newStride : byteCount);
     NvnBufferBuilderObject builder = {};
-    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNvnMemoryPool(),
+    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNativePool(),
                                                     static_cast<s64>(memory.offset), static_cast<u32>(size));
     GetRenderManager().InitializeBuffer(&buffer, &builder, RenderManager::ObjectKind_VertexBuffer);
     if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, static_cast<u32>(size));
@@ -225,7 +225,7 @@ void IndexStream::SetUp(const GPUMemAddress& address, nn::gfx::IndexType newInde
     const u32 type = nn::util::ToUnderlying(newIndexType);
     if (type < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[type];
     NvnBufferBuilderObject builder = {};
-    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNvnMemoryPool(),
+    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNativePool(),
                                                     static_cast<s64>(memory.offset), indexCount * indexSize);
     GetRenderManager().InitializeBuffer(&buffer, &builder, RenderManager::ObjectKind_IndexBuffer);
     if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, indexSize * count);

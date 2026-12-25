@@ -136,8 +136,8 @@ public:
     void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) override { nvn::TextureBuilderSetTarget(pBuilder, target); }
     void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) override { nvn::TextureBuilderSetFormat(pBuilder, nn::util::ToUnderlying(format)); }
     void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) override { nvn::TextureBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags)); }
-    void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNvnPool, s64 offset) override {
-        nvn::TextureBuilderSetStorage(pBuilder, ToNvn(pNvnPool), offset);
+    void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNativePool, s64 offset) override {
+        nvn::TextureBuilderSetStorage(pBuilder, ToNvn(pNativePool), offset);
     }
     u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetStorageSize(pBuilder); }
     u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject* pBuilder) override {

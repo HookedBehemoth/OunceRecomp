@@ -199,10 +199,10 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
         const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
         const u32 size = data.texture.imageSize;
         std::memcpy(pTo, pTexels, size);
-        if (vk::MemoryPool* pNvnPool = pool.GetNvnPool()) {
-            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
+        if (vk::MemoryPool* pNativePool = pool.GetNativePool()) {
+            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
                 const u64 first = nn::util::AlignDown(offset, 0x40);
-                nn::gfx::MemoryPool::FlushMappedRange(pNvnPool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
+                nn::gfx::MemoryPool::FlushMappedRange(pNativePool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
             }
         }
     }
@@ -1045,13 +1045,13 @@ bool TextureDataMgr::ApplyMoves() {
 
 void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
     if (data.shareLink.prev == nullptr) {
-        if (vk::MemoryPool* pNvnPool = pool.GetNvnPool()) {
+        if (vk::MemoryPool* pNativePool = pool.GetNativePool()) {
             const u64 texels = data.memory.GetAddress() + TextureMemory::HeaderSize;
             const u64 offset = texels - pool.base;
             const u32 size = data.texture.imageSize;
-            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNvnPool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
+            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
                 const u64 first = nn::util::AlignDown(offset, 0x40);
-                nn::gfx::MemoryPool::FlushMappedRange(pNvnPool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
+                nn::gfx::MemoryPool::FlushMappedRange(pNativePool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
             }
         }
     }

@@ -485,9 +485,9 @@ struct ShaderBuilder {
                                                  ~std::uintptr_t{0xff});
         }
         // (the host reads the code)
-        pCompiled->nvnMemoryPool.Initialize(pAligned, size, static_cast<nvn::MemoryPoolFlags>(ShaderCodePoolFlags),
+        pCompiled->nativePool.Initialize(pAligned, size, static_cast<nvn::MemoryPoolFlags>(ShaderCodePoolFlags),
                                             {PoolRole::Host, "gfx_shader_initialize"});
-        const u64 address = pCompiled->nvnMemoryPool.GetGpuAddress();
+        const u64 address = pCompiled->nativePool.GetGpuAddress();
         u64 offset = 0;
         for (s64 i = 0; i < pCompiled->stageCount; ++i) {
             pCompiled->stages[i].codeAddress = offset + address;
@@ -525,7 +525,7 @@ void FinalizeShader(Shader* pShader, const Device*) {
     pShader->m_StageBits = 0;
     if (pCompiled != nullptr) {
         if (pCompiled->pMemory != nullptr) {
-            pCompiled->nvnMemoryPool.Finalize();
+            pCompiled->nativePool.Finalize();
             engine::heap_free(pCompiled->pMemory);
             pCompiled->pMemory = nullptr;
             pCompiled->pAlignedMemory = nullptr;

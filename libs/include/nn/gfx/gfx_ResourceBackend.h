@@ -85,7 +85,7 @@ public:
     virtual void TextureBuilderSetTarget(NvnTextureBuilderObject* pBuilder, u32 target) = 0;
     virtual void TextureBuilderSetFormat(NvnTextureBuilderObject* pBuilder, nvn::Format format) = 0;
     virtual void TextureBuilderSetFlags(NvnTextureBuilderObject* pBuilder, nvn::TextureFlags flags) = 0;
-    virtual void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNvnPool, s64 offset) = 0;
+    virtual void TextureBuilderSetStorage(NvnTextureBuilderObject* pBuilder, vk::MemoryPool* pNativePool, s64 offset) = 0;
     virtual u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject* pBuilder) = 0;
     virtual u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject* pBuilder) = 0;
     virtual bool TextureInitialize(NvnTextureObject* pTexture, const NvnTextureBuilderObject* pBuilder) = 0;

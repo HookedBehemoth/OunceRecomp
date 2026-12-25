@@ -131,8 +131,8 @@ void MemoryPool::InvalidateMappedRange(const vk::MemoryPool* pPool, s64 offset, 
 }
 
 // gfx_memory_pool_attach
-void MemoryPool::Attach(vk::MemoryPool* pNvnPool, void* pMemory) {
-    m_pHandle = pNvnPool;
+void MemoryPool::Attach(vk::MemoryPool* pNativePool, void* pMemory) {
+    m_pHandle = pNativePool;
     m_pMemory = pMemory;
     m_IsInitialized = 1;
     m_Flags = m_Flags | MemoryPoolFlag::Attached;

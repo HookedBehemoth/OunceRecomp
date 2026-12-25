@@ -43,7 +43,7 @@ public:
     GUEST_REPLACE(gfx_memory_pool_set_debug_label) void SetDebugLabel(const Device* pDevice, const char* pLabel);
     /// The pool as a view of an NVN pool made elsewhere (gfx_memory_pool_attach: agl's pools, a model unit's): the NVN pool
     /// as its handle, the memory, initialized and MemoryPoolFlag::Attached
-    GUEST_REPLACE(gfx_memory_pool_attach) void Attach(vk::MemoryPool* pNvnPool, void* pMemory);
+    GUEST_REPLACE(gfx_memory_pool_attach) void Attach(vk::MemoryPool* pNativePool, void* pMemory);
     bool IsInitialized() const { return m_IsInitialized != 0; }
     /// No longer initialized (only the flag: as agl clears a pool before it attaches it again)
     void ClearInitialized() { m_IsInitialized = 0; }

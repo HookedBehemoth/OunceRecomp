@@ -53,8 +53,8 @@ u32 MemoryPoolFlagsOf(u32 attributes) {
 
 void MemoryPool::Make(void* pStorage, u64 size, u32 builderFlags, u32 flags, const nn::gfx::PoolMaker& maker) {
     // (the low bits of agl's flag word are NVN's)
-    m_NvnMemoryPool.Initialize(static_cast<u8*>(pStorage), size, static_cast<nn::gfx::NvnMemoryPoolFlags>(builderFlags), maker);
-    m_pCpuAddress = m_NvnMemoryPool.GetCpuAddress();
+    m_NativePool.Initialize(static_cast<u8*>(pStorage), size, static_cast<nn::gfx::NvnMemoryPoolFlags>(builderFlags), maker);
+    m_pCpuAddress = m_NativePool.GetCpuAddress();
     m_Flags = flags | nn::util::ToUnderlying(Flag::Initialized);
     m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
 }
@@ -67,14 +67,14 @@ void MemoryPool::Initialize(void* pStorage, u64 size, const MemoryPoolRequest& r
 
 void MemoryPool::MakeVirtual(u64 size, u32 flags) {
     constexpr u32 kKeptFlags = 0x1f8;            // the GPU's, compressible, physical
-    m_NvnMemoryPool.InitializeVirtual(size, static_cast<nn::gfx::NvnMemoryPoolFlags>(flags & kKeptFlags) | nn::gfx::NvnMemoryPoolFlags::CpuNoAccess,
+    m_NativePool.InitializeVirtual(size, static_cast<nn::gfx::NvnMemoryPoolFlags>(flags & kKeptFlags) | nn::gfx::NvnMemoryPoolFlags::CpuNoAccess,
                                       {nn::gfx::PoolRole::Images, "dta_virtual_pool_create"});
     m_Flags = flags | nn::util::ToUnderlying(Flag::Initialized);
     m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
 }
 
 void MemoryPool::Finalize() {
-    m_NvnMemoryPool.Finalize();
+    m_NativePool.Finalize();
     m_Serial = 0;
     m_Flags &= ~nn::util::ToUnderlying(Flag::Initialized);
 }
@@ -289,7 +289,7 @@ void GPUMemBlockBase::SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemory
     m_Flags = m_Flags | Flag::HasPool;
     const detail::MemoryPoolHeap* pOwner = pMemoryPool->GetHeap();
     const s64 offset = pOwner != nullptr ? static_cast<u8*>(pMemory) - static_cast<const u8*>(pOwner->GetStorage()) : 0;
-    pMemoryPool->GetNvnMemoryPool()->Flush(offset, size);
+    pMemoryPool->GetNativePool()->Flush(offset, size);
     // (the heap read again from the block's pool, as the game reads it)
     detail::MemoryPoolHeap* pHeap = m_pMemoryPool->GetHeap();
     if (pHeap != nullptr) pHeap->LinkBlock(*this);
@@ -320,7 +320,7 @@ void GPUMemBlockBase::AttachPoolTo(nn::gfx::MemoryPool& view) const {
     if (view.IsInitialized()) view.ClearInitialized();
     detail::MemoryPool* pPool = m_pMemoryPool;
     void* pBase = pPool != nullptr && pPool->GetHeap() != nullptr ? pPool->GetHeap()->GetStorage() : m_pMemory;
-    view.Attach(pPool->GetNvnMemoryPool(), pBase);
+    view.Attach(pPool->GetNativePool(), pBase);
 }
 
 // agl_res_memory_pool_create

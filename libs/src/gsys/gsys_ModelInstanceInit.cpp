@@ -139,7 +139,7 @@ void QueryBlock::MakeBuffer() {
     if (NN_UTIL_HAS_ANY(state, agl::cull::OcclusionQueryReportsState::BufferLive)) manager.FinalizeBuffer(&buffer, agl::RenderManager::ObjectKind_QueryBuffer);
     NvnObjectStorage<NvnBufferBuilderObject, BufferBuilderSize> builder;
     nn::gfx::GetResourceBackend().BufferBuilderFill(&builder.object, agl::GetGraphicsDevice().pNvnDevice,
-                                                    const_cast<agl::detail::MemoryPool*>(pMemory)->GetNvnMemoryPool(),
+                                                    const_cast<agl::detail::MemoryPool*>(pMemory)->GetNativePool(),
                                                     static_cast<s64>(reportOffset), reportBytes);
     manager.InitializeBuffer(&buffer, &builder.object, agl::RenderManager::ObjectKind_QueryBuffer);
     state = state | agl::cull::OcclusionQueryReportsState::BufferLive;

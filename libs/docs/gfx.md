@@ -56,6 +56,6 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 
 ## Still engine code
 
-The driver and the pools. `nvnMemoryPool...` calls bind to the game's procs, or to nothing in tests. The device and the
+The driver and the pools. `nativePool...` calls bind to the game's procs, or to nothing in tests. The device and the
 boot: `nvn_procs_load`, `sead_framework_graphics_init`, `sead_device_queue_pools`, `agl_driver_mgr_dl` and
 `gfx_device_queues_events_init`. They go last, once no game function holds an NVN object.

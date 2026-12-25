@@ -67,10 +67,10 @@ public:
         Initialized = 0x80000000u,
     };
 
-    vk::MemoryPool* GetNvnMemoryPool() { return &m_NvnMemoryPool; }
-    const vk::MemoryPool* GetNvnMemoryPool() const { return &m_NvnMemoryPool; }
+    vk::MemoryPool* GetNativePool() { return &m_NativePool; }
+    const vk::MemoryPool* GetNativePool() const { return &m_NativePool; }
     /// Whether the NVN pool object was made (a mirror of a pool has none)
-    bool HasNvnMemoryPool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
+    bool HasNativePool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
     void* GetCpuAddress() const { return m_pCpuAddress; }
     /// nn::gfx::MemoryPoolProperty the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
@@ -110,7 +110,7 @@ public:
     }
 
 private:
-    vk::MemoryPool m_NvnMemoryPool = {};   // +0x000
+    vk::MemoryPool m_NativePool = {};   // +0x000
     void* m_pCpuAddress = nullptr;     // +0x100: nvnMemoryPoolMap
     u32 m_Flags = 0;                   // +0x108: the NVN flags | Flag::Initialized
     u32 m_Serial = 0;                  // +0x10c: a global counter at creation
