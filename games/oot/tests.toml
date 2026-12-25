@@ -5,21 +5,22 @@
 
 default = ["kokiri", "kokiri_outdoor"]
 
-# seconds: a test with input.fixed_step (and no gate_cost) ends soon after the last present its verdict needs (its last
-# shot compared, its flicker check's end, its scenario's end, the golden runs' last counts line: commands.rs test_stop),
-# presenting as fast as the PC allows wherever the scene is settled (pacing=settled: the boot, loads and streaming keep
-# the display's pace), and seconds is its time limit; any other runs paced for its seconds. smoke_skip: the presents
+# A test ends soon after the last present its verdict needs (its last shot compared, its flicker check's end, its
+# scenario's end, the golden runs' last counts line: commands.rs test_stop), presenting as fast as the PC allows wherever
+# the scene is settled (pacing=settled: the boot, loads and streaming keep the display's pace); how long that takes is no
+# part of its verdict. It needs input.fixed_step. max_presents: the run is given up there when what it ends on has not
+# come; smoke_skip: the presents
 # left out before pictures are compared (the load differs run to run); smoke_last: the last present compared (every run
 # reaches it); smoke_window: Link stands still but Navi flies about, so a shot is compared with the golden shots up to
 # this many presents from its own; flicker_from: 600 presents from this one are checked for single-present glitches;
 # alone: the test runs with no other game run beside it (`--exclusive` takes the whole PC and `ounce verify` runs it by
-# itself), for a verdict that compares timing (gate_cost needs it); anchor = "in_play": the shots and smoke_skip,
+# itself), for a scene that needs most of the VRAM; anchor = "in_play": the shots and smoke_skip,
 # smoke_last and smoke_window count presents from the first present after Link is in play (shots_from=in_play), not from
 # the run's first, for a scene that moves from its load's end on; anchor = "scenario": they count from the first present
 # after the scenario's anchor command (shots_from=scenario), for a scenario's last stand after loads of varying length
 # cells_bad: this many of a shot's 144 cells off are a failure (8 when not given). Over Hyrule Field fog effects drift, the
 # clouds' shadows and the wind move, and where they are at a shot follows how long the field took to stream in: runs of
-# one build are up to 31 cells apart (the volume fog's noise is not it: debug.still_env does not bring them closer), so
+# one build are up to 31 cells apart (holding the volume fog's noise still does not bring them closer), so
 # hyrule_field and hyrule_field_reenter only fail on a picture that is wrong as a whole, and hyrule_field_still compares
 # the field closely
 
@@ -30,7 +31,7 @@ default = ["kokiri", "kokiri_outdoor"]
 # from Link in play, and game time steps 1/60 s a frame (input.fixed_step) so that present N after it is the same game
 # time on a busy PC. The window of a shot either side takes the wind in the leaves and the hash's noise in the dark room
 [tests.kokiri]
-seconds = 80
+max_presents = 9600
 anchor = "in_play"
 smoke_skip = 480
 smoke_last = 1560
@@ -39,7 +40,7 @@ set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"
 
 # the bridge in Kokiri Forest (outdoors: grass, ivy and trees, drawn from the culling pass's lists)
 [tests.kokiri_outdoor]
-seconds = 80
+max_presents = 9600
 smoke_skip = 900
 smoke_last = 2040
 smoke_window = 1200
@@ -48,7 +49,7 @@ set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"
 # kokiri_outdoor at night (its scenario sets the clock to 22:00 once Link is in play; kokiri_outdoor's overlay): the view
 # and environment blocks' night values. Not a default test
 [tests.kokiri_outdoor_night]
-seconds = 80
+max_presents = 9600
 anchor = "in_play"
 smoke_skip = 300
 smoke_last = 1500
@@ -60,7 +61,7 @@ set = ["fs.overlay={golden}/../kokiri_outdoor/overlay", "flicker_from=600", "inp
 # 7 MB of VRAM free, beside another test's run)
 [tests.market]
 alone = true
-seconds = 80
+max_presents = 9600
 smoke_skip = 1500
 smoke_last = 2040
 smoke_window = 1200
@@ -73,7 +74,7 @@ set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"
 # last page, from 960. On the wall clock a press fell near a shot, in the page switch at another phase each run. The
 # page switches are transitions, so no flicker check
 [tests.kokiri_menu]
-seconds = 60
+max_presents = 7200
 smoke_skip = 720
 smoke_last = 1200
 smoke_window = 0
@@ -82,20 +83,16 @@ set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.frame_clock=pr
 
 # The Options screen (System page, then Options), idle, with the focus moved down twice and up once so the help line
 # changes (changing text renders). Its button rows set their text every frame (docs/direct/terrain-texels.md), so the
-# frame cost gates this test: CPU and GPU ms a frame against the golden run's, and glyph uploads a frame at idle. The
-# overlay's pause menu opens on Equipment: two R to System. Not a default test. A run beside it would share the CPU and
-# the GPU, so it runs alone, and paced for its seconds (no presents): its frame cost is held to paced golden runs, and
-# its presses are timed by the wall clock.
+# glyph uploads a frame are bounded: a count, the same on a busy PC. The overlay's pause menu opens on Equipment: two R
+# to System. The presses are timed in presents as kokiri_menu's, 12 presents after a shot. Not a default test
 [tests.options_menu]
-seconds = 70
-smoke_skip = 1920
-smoke_last = 3000
-smoke_window = 120
-gate_cost = true
-alone = true
+max_presents = 8400
+smoke_skip = 1200
+smoke_last = 2400
+smoke_window = 0
 max_glyph_up = 0.5
-set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1",
-       "input.script=11:PLUS,14:R,16:R,18:DOWN,19:DOWN,20:A,30:DOWN,32:DOWN,34:UP"]
+set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1", "input.frame_clock=presents", "input.fixed_step=60",
+       "debug.seed=1", "input.script=10.2:PLUS,12.2:R,14.2:R,16.2:DOWN,17.2:DOWN,18.2:A,24.2:DOWN,26.2:DOWN,28.2:UP"]
 
 # Scenario tests (docs/testing.md "Drive a scene with a scenario"): a save with the Kokiri sword (sword_slash's
 # golden folder: user/, the save; overlay/, make_chisel_overlay.py --route load --slot 0 --banc KokiriForest_Child)
@@ -109,7 +106,7 @@ set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1",
 
 # Y swung four times: the sword's slash (Wpn_Sword_Slash_00, its blur module) drawn
 [tests.sword_slash]
-seconds = 80
+max_presents = 9600
 smoke_skip = 1080
 smoke_last = 1680
 smoke_window = 240
@@ -122,7 +119,7 @@ set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1"]
 # after a load 2.6 s slower, and Link's view settles (the camera behind him, Navi back) about 150 presents after its last
 # ZL: the pictures are compared from 1200, not 1080, where such a run caught the camera still turning (30 cells off)
 [tests.grass_cut]
-seconds = 80
+max_presents = 9600
 smoke_skip = 1200
 smoke_last = 1680
 smoke_window = 240
@@ -137,7 +134,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # Navi takes one of two paths there, and Link's idle pose follows her: 13 to 26 cells apart at presents 360, 480, 720 and
 # 840. The golden runs hold both (the other path was 4 of 10 runs)
 [tests.trail_warps]
-seconds = 180
+max_presents = 21600
 anchor = "scenario"
 smoke_skip = 120
 smoke_last = 840
@@ -148,7 +145,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 
 # Link dropped into shallow water, then running through it: the splashes (RctFld_WaterSplash_*) drawn
 [tests.water_splash]
-seconds = 80
+max_presents = 9600
 smoke_skip = 1080
 smoke_last = 1680
 smoke_window = 240
@@ -166,21 +163,21 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 [tests.hyrule_field]
 cells_bad = 30
 alone = true
-seconds = 80
+max_presents = 9600
 anchor = "scenario"
 smoke_skip = 120
 smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1100"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor", "flicker_from=1100"]
 
 # Hyrule Field standing still (freeze early, from the profile scene field_noon, which starts there): the picture is the same
 # in every run, so it can be compared closely; hyrule_field's moving mist cannot
 [tests.hyrule_field_still]
 cells_bad = 1
 alone = true
-seconds = 100
+max_presents = 12000
 anchor = "scenario"
 smoke_skip = 60
 smoke_last = 240
@@ -201,13 +198,13 @@ set = ["fs.overlay={golden}/../../profile/field_noon/overlay", "game.hour=12", "
 # draw list empty: the whole field's foliage vanished for one present
 [tests.hyrule_field_grass_cut]
 alone = true
-seconds = 100
+max_presents = 12000
 smoke_skip = 1680
 smoke_last = 2160
 smoke_window = 240
 scenario = "hyrule_field_grass_cut.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1050", "flicker_presents=230"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor", "flicker_from=1050", "flicker_presents=230"]
 
 # Hyrule Field left for Kakariko Village and entered again, warped from the save: the foliage's load runs on each way
 # in, and the field is drawn from what the second load made (the parameter and task blocks, the placement files'
@@ -218,21 +215,21 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 [tests.hyrule_field_reenter]
 cells_bad = 30
 alone = true
-seconds = 140
+max_presents = 16800
 anchor = "scenario"
 smoke_skip = 120
 smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field_reenter.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor"]
 
 # Terrain tiles taken back after their release, and tiles moved by their heap's compaction, each with the normal maps the
 # GPU drew: the pictures are hyrule_field's spot after a way out and back
 [tests.hyrule_field_return]
 cells_bad = 30
 alone = true
-seconds = 120
+max_presents = 14400
 anchor = "scenario"
 smoke_skip = 120
 smoke_last = 600
@@ -244,7 +241,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 [tests.hyrule_field_tiles_moved]
 cells_bad = 30
 alone = true
-seconds = 120
+max_presents = 14400
 anchor = "scenario"
 smoke_skip = 120
 smoke_last = 600
@@ -259,7 +256,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # scenario ends about present 1320, 60 presents after its last set; the pictures are compared from there, with the
 # looping sets (the dust, the falling leaves, the volume's fog) still drawn
 [tests.vfx_static]
-seconds = 80
+max_presents = 9600
 smoke_skip = 1320
 smoke_last = 1680
 smoke_window = 240

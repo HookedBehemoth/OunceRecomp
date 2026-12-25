@@ -96,6 +96,8 @@ fn plumbing(f: &str) -> bool {
 const ISSUER_ALIASES: &[(&str, &str)] = &[
     // (LightExposure was the scene's SceneShadingAnalyzer under another name: its passes AddCube, SumA, SumB and SumC)
     ("gsys::LightExposure::", "gsys::SceneShadingAnalyzer::"),
+    // (Draw called it, and takes its place)
+    ("gsys::SmaaRenderer::DrawCompute", "gsys::SmaaRenderer::Draw"),
 ];
 
 /// A host function's name as an issuer's key has it: its current name when ISSUER_ALIASES renames it

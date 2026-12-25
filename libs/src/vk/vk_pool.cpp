@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 
+#include "vk_Options.h"
 #include "vk_fault.h"
 #include "vk_marks.h"
 #include "vk_pstats.h"
@@ -684,11 +685,10 @@ void pool_sampler_registered(int id, const SamplerState* p) {
     st_samp.fetch_add(1, std::memory_order_relaxed);
 }
 
-/// The texture filtering the settings ask for now
+/// The texture filtering asked for now
 std::pair<float, float> filtering_wanted() {
-    static const float aniso[] = {1, 2, 4, 8, 16}, bias[] = {-1, -0.5f, 0, 0.5f, 1};
-    return {aniso[std::clamp<int64_t>(setting_int(SET_ANISOTROPIC_FILTERING), 0, 4)],
-            bias[std::clamp<int64_t>(setting_int(SET_TEXTURE_LOD_BIAS), 0, 4)]};
+    const vk::PictureOptions options = vk::GetPictureOptions();
+    return {options.minAnisotropy, options.mipBias};
 }
 
 void pool_samplers_present() {

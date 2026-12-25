@@ -19,7 +19,7 @@ nothing stopped the game, the last line says so: pick a test that runs the funct
 
 - `--break` takes what gdb's `break` does, a condition included: `--break 'gsys::SmaaRenderer::Draw if drawFlags != 0'`.
   Quote it.
-- `--seconds N` is the time limit (default three times the test's).
+- `--seconds N` is a time limit (default none; a run without a present or a file read for 15 minutes ends).
 - `--set key=value` sets a setting, as for `ounce run`.
 
 ## Find who writes a value
