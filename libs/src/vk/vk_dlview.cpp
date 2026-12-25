@@ -902,7 +902,7 @@ int32_t parse_target(const char* v, const DlModel& m) {
 }
 
 // ---- the viewer's own GPU work between replays: a copy of an image as a cut replay left it, read by the view (the diff's
-// before image) or by the CPU (a pixel, for the pixel history). Its command buffer is sent after the replay's work and
+// before image, the view's image without the highlight) or by the CPU (a pixel, for the pixel history). Its command buffer is sent after the replay's work and
 // waited for
 struct Gpu {
     VkCommandPool pool = VK_NULL_HANDLE;
@@ -960,7 +960,7 @@ struct Gpu {
     }
 } gpu;
 
-/// The images the diff's before copies go into (kept by format and size until the viewer closes: a present may still read one)
+/// The images the copies the view reads go into (kept by format and size until the viewer closes: a present may still read one)
 struct BeforeImage {
     VkImage image = VK_NULL_HANDLE;
     Mem* mem = nullptr;
@@ -1166,6 +1166,8 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
     int64_t frames = 0, last_skipped = -1;
     int32_t last_view = -2;
     std::vector<std::pair<int64_t, int64_t>> before_mute;   // (the mutes the before image was copied under)
+    int64_t plain_cut = -1;                                 // (the cut and the mutes the copy without the highlight is of)
+    std::vector<std::pair<int64_t, int64_t>> plain_mute;
     const std::shared_ptr<const DlModel> mdl = dlview_model();
     /// A replay cut short (no action from #cut on, no highlight, nothing presented), waited for: what the view's copies read
     auto cut_replay = [&](const DlCtl& c, int64_t cut) {
@@ -1206,9 +1208,24 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
                 std::lock_guard lk(mu);
                 report.before = b ? b->view : VK_NULL_HANDLE, report.before_stencil = b ? b->sview : VK_NULL_HANDLE;
                 report.before_img = view, report.before_at = at;
+                report.plain_img = -1;   // (its copy may have been in the same image)
                 before_mute = cc.mute;
                 logf("dlist view: %s as it was before #%lld copied for the diff%s", mdl->images[view].name.c_str(), (long long)at, b ? "" : ": not made");
             }
+        }
+        // (the highlight is drawn into the frame's own images: the view reads its image from a replay without it)
+        const bool highlighted = cc.hl >= 0 && cc.hl < (int64_t)mdl->action_node.size() && ev_of(cc.hl) < cut_now;
+        if (highlighted && view >= 0 && mdl->images[view].shown && (report.plain_img != view || plain_cut != cut_now || plain_mute != cc.mute)) {
+            cut_replay(cc, cut_now);
+            const BeforeImage* b = copy_before(mdl->images[view]);
+            std::lock_guard lk(mu);
+            report.plain = b ? b->view : VK_NULL_HANDLE, report.plain_stencil = b ? b->sview : VK_NULL_HANDLE;
+            report.plain_img = view, report.before_img = -1;   // (the before copy may have been in the same image)
+            plain_cut = cut_now, plain_mute = cc.mute;
+        }
+        {
+            std::lock_guard lk(mu);
+            report.highlighted = highlighted;
         }
         // (the pixel history: a new request starts it, then each present tries its writers for up to 50 ms)
         if (cc.pick != report.pick) {

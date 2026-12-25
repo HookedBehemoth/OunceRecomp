@@ -101,6 +101,11 @@ struct DlReport {
     VkImageView before = VK_NULL_HANDLE, before_stencil = VK_NULL_HANDLE;   // (sampled views: colour or depth, stencil)
     int32_t before_img = -1;   // (the image it is a copy of, and the command it is from before)
     int64_t before_at = -1;
+    // (the present's replay drew the highlight into its images: the view then reads a copy of its image from a replay
+    // without it, plain_img; -1 while there is none)
+    bool highlighted = false;
+    VkImageView plain = VK_NULL_HANDLE, plain_stencil = VK_NULL_HANDLE;
+    int32_t plain_img = -1;
     uint32_t pick = 0;         // (the pixel history: the request it answers)
     int32_t pick_img = -1, pick_x = -1, pick_y = -1;
     int32_t found = -1;        // (the node of the last command that changed the pixel (an action, or a list not captured);

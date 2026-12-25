@@ -482,7 +482,8 @@ each present while the game's other threads wait on it. The frame's file is writ
 - **Mute** (`debug.dlist_mute`): the draws and dispatches in the ranges do not run; everything else does.
 - **Highlight** (`debug.dlist_hl`): after the draw runs it is drawn again with its vertex (and geometry) stage and a
   flat magenta fragment stage (`shaders/dlist_flat.frag`): no blend, depth or stencil test, colour target 0 only, no
-  culling (`draw_flat` in vk_draw.cpp). Mesh draws and integer targets are not highlighted.
+  culling (`draw_flat` in vk_draw.cpp). Mesh draws and integer targets are not highlighted. The screen and the thumbnails show
+  it; the view and the pixel it reads do not (a copy of the image from a replay without it).
 - **Picks.** A frame's numbers differ between runs (the game's loading timing), so the settings also take a pick:
   `?<text>[+k|-k]` is the first draw whose row or state (program, textures by name, render targets, viewport,
   issuer) holds the text, lowercased, k commands on or back. Mutes add `?<text>` (every such draw), `<pick>..<pick>`

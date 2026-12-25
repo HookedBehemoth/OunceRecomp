@@ -847,6 +847,9 @@ struct Panel {
                 const ImVec2 uv0(area.x / vis.main.ext.width, area.y / vis.main.ext.height), uv1(a1.x / vis.main.ext.width, a1.y / vis.main.ext.height);
                 dl->AddImage(ImTextureRef((ImTextureID)(uint64_t)vis.main.tex), a0, a1, uv0, uv1);
                 Job j = job_of(v);
+                // (the present's images have the highlight in them: the copy without it; none yet: nothing drawn or read)
+                if (rep.highlighted)
+                    j.src = rep.plain_img != v ? VK_NULL_HANDLE : d.stencil && s.stencil && rep.plain_stencil ? rep.plain_stencil : rep.plain;
                 j.p.rect[0] = (int32_t)area.x, j.p.rect[1] = (int32_t)area.y, j.p.rect[2] = (int32_t)area.w, j.p.rect[3] = (int32_t)area.h;
                 j.p.map[0] = s.ox, j.p.map[1] = s.oy, j.p.map[2] = j.p.map[3] = 1 / zz;
                 const int px = hover_x >= 0 ? hover_x : (c.pick && rep.pick_img == v ? c.px : -1), py = hover_x >= 0 ? hover_y : (c.pick && rep.pick_img == v ? c.py : -1);
@@ -863,6 +866,7 @@ struct Panel {
                 jobs.push_back(j), jobs.push_back(st);
                 Slot& sl = slots[cur_slot];
                 sl.img = v, sl.at = at, sl.diff = c.diff == 1 && before_ok, sl.pick = px >= 0, sl.px = px, sl.py = py;
+                if (!j.src) sl = Slot{};
                 // (the picked pixel: a cross)
                 if (c.pick && rep.pick_img == v && c.px >= 0) {
                     const float sx = area.x + (c.px + 0.5f - s.ox) * zz, sy = area.y + (c.py + 0.5f - s.oy) * zz;
