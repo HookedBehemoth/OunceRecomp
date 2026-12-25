@@ -154,11 +154,11 @@ bool TextureDataMgr::PutRequestsInPlace() {
             continue;
         }
         if (detail::IsLocked(data.memory)) continue;
+        // (the host's: the new content, before the texture's objects end and are made again over it) DEVIATION(texture-host-events)
+        OnTextureRebind(data, *request.pDescription);
         detail::Unregister(data.texture, false);
         data.Clear(TextureDataUnit::Flag::Registered);
         TakeDescription(data, *request.pDescription);
-        // (the host's: the new content, before the texture's objects are made over it) DEVIATION(texture-host-events)
-        OnTextureRebind(data, *request.pDescription);
         detail::Rebind(data, request.pTexels, *request.pDescription, request.pool);
         replaceRequests.erase(&request);
         replacing.pushBack(&request);

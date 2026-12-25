@@ -560,6 +560,10 @@ bool assets_of(const nvn_tex* t, AssetRef& a) {
 
 void assets_released(const nvn_tex* t) {
     if (!t || !t->serial) return;
+    {   // (an object made at that address later is another texture; one whose next initialization is announced keeps its link)
+        std::lock_guard lk(links_mu);
+        if (auto it = links.find(t); it != links.end() && !it->second.armed) links.erase(it);
+    }
     std::unique_lock lk(serial_mu);
     by_serial.erase(t->serial);
 }
