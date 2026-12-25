@@ -1,7 +1,7 @@
 /* Pool roles (libs/include/vk/nvn_pool_role.h, docs/graphics/memory.md): the role of the code that makes each memory pool,
    declared at OoT's nvnMemoryPoolInitialize sites (22 in the binary) or at the function around them. A pool's class, and
    with it what nvnMemoryPoolMap returns, is fixed when it is made, from its NVN flags and this role; a pool made outside
-   every role is fatal. The outermost scope names the role, so a caller's role holds over a generic wrapper's default
+   every role is fatal (NDVE's, the movie upscaler's, which no movie is given: docs/graphics/seam/nvn-cuts.tsv). The outermost scope names the role, so a caller's role holds over a generic wrapper's default
    (nn::gfx's gfx_memory_pool_init, agl_memory_pool_create), except for the gsys GPU heap's pools, which take their class
    from their flags alone (NVN_POOL_ROLE_HEAP).
 
@@ -47,9 +47,6 @@ PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, po
    f_83ad8450's */
 PATCH_AT(0x83ad8528, word(0x9732ea42), before, none, pools_texfile_b) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_83ad8450 texture file"); }
 PATCH_AT(0x83ad8528, word(0x9732ea42), after, none, pools_texfile_b_end) { nvn_pool_role_end(); }
-/* NDVE (the movie upscaler): its network's textures (0x21, ndve_network_build 0x82105590) */
-PATCH_AT(0x82105598, word(0xd63f0100), before, none, pools_ndve_textures) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "ndve_network_build"); }
-PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { nvn_pool_role_end(); }
 
 /* ---- read by the host only: shader code, command memory, event words, descriptors, CPU tables ---- */
 /* the shader archives' code (0x62): libs' (agl::ResBinaryShaderArchive::SetUp) declares its role, Host */
@@ -57,9 +54,6 @@ PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { n
    their role, Host */
 /* nn::gfx Shader::Initialize's own pool of a compiled program's code: libs' (nn::gfx::InitializeShader) declares its
    role, Host */
-/* NDVE's programs' pool (0x64, ndve_programs_init_b 0x82105ec8) */
-PATCH_AT(0x82105ed4, word(0xd63f0100), before, none, pools_ndve_programs) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "ndve_programs_init_b"); }
-PATCH_AT(0x82105ed4, word(0xd63f0100), after, none, pools_ndve_programs_end) { nvn_pool_role_end(); }
 /* sead_device_queue_pools' pools (the counter buffers: Host; the shader scratch memory: Shared) are
    libs' (agl::PrimaryQueue::Create): it declares their roles */
 /* the texture and sampler descriptor pools' memory (0x22): libs' (agl::GraphicsDevice::CreateDescriptorPools) declares
@@ -82,6 +76,3 @@ PATCH_FUNC(0x8087b9b0, word(0xd503237f), body(0xd9c91fdd5e60c7e2), aapcs, x0, po
    f_81236160, and vfx_resource_load+0x1204's 0x24 pool, which f_812a9700 writes right after it is made): Vfx3's */
 PATCH_AT(0x812bc7ac, word(0x97d359a1), before, none, pools_vfx_helper) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_812bc750 Vfx3 pool"); }
 PATCH_AT(0x812bc7ac, word(0x97d359a1), after, none, pools_vfx_helper_end) { nvn_pool_role_end(); }
-/* NDVE's pool of the flags its caller gives (f_8210aae0, 0x8210aba4): the movie upscaler's buffers */
-PATCH_AT(0x8210abac, word(0xd63f0100), before, none, pools_ndve) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_8210aae0 NDVE pool"); }
-PATCH_AT(0x8210abac, word(0xd63f0100), after, none, pools_ndve_end) { nvn_pool_role_end(); }

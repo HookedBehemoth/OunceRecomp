@@ -61,19 +61,15 @@ u32 MemoryPoolFlagsOf(u32 attributes);
 /// An NVN memory pool and its CPU mapping.
 class MemoryPool {
 public:
-    /// The flags word's own bit above the NVN flags (which are its low 28 bits)
+    /// The flags word's own bits above the NVN flags (which are its low 28 bits)
     enum class Flag : u32 {
+        Mirror = 0x40000000u,   // of memory mapped elsewhere, with no NVN pool (InitializeMapped: the unit tests')
         Initialized = 0x80000000u,
     };
 
     NvnMemoryPoolObject* GetNvnMemoryPool() { return &m_NvnMemoryPool; }
     /// Whether the NVN pool object was made (a mirror of a pool has none)
-    bool HasNvnMemoryPool() const {
-        for (const u8 byte : m_NvnMemoryPool.reserved) {
-            if (byte != 0) return true;
-        }
-        return false;
-    }
+    bool HasNvnMemoryPool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
     void* GetCpuAddress() const { return m_pCpuAddress; }
     /// nn::gfx::MemoryPoolProperty the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
@@ -109,7 +105,7 @@ public:
     /// mapping, the NVN flags with Flag::Initialized, no heap. (The NVN pool object itself is not made.)
     void InitializeMapped(void* pCpuAddress, u32 nvnFlags) {
         m_pCpuAddress = pCpuAddress;
-        m_Flags = nvnFlags | nn::util::ToUnderlying(Flag::Initialized);
+        m_Flags = nvnFlags | nn::util::ToUnderlying(Flag::Initialized) | nn::util::ToUnderlying(Flag::Mirror);
         m_pHeap = nullptr;
     }
 
