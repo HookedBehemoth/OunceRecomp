@@ -17,17 +17,34 @@ GUEST_REPLACE_SDK()
 u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority, int idealCore);
 GUEST_REPLACE_SDK() void StartThread(ThreadType* pThread);
 GUEST_REPLACE_SDK() void WaitThread(ThreadType* pThread);
+/// Whether it has ended
+GUEST_REPLACE_SDK() bool TryWaitThread(ThreadType* pThread);
 GUEST_REPLACE_SDK() void DestroyThread(ThreadType* pThread);
 GUEST_REPLACE_SDK() void SetThreadName(ThreadType* pThread, const char* pName);
+/// The host keeps a copy, and gives that out; null: the name it was made with
+GUEST_REPLACE_SDK() void SetThreadNamePointer(ThreadType* pThread, const char* pName);
+GUEST_REPLACE_SDK() const char* GetThreadNamePointer(const ThreadType* pThread);
 GUEST_REPLACE_SDK() ThreadType* GetCurrentThread();
 GUEST_REPLACE_SDK() u64 GetThreadId(const ThreadType* pThread);
 /// Lower is better
 GUEST_REPLACE_SDK() int GetThreadPriority(const ThreadType* pThread);
+/// The kernel's, which nothing raises here
+GUEST_REPLACE_SDK() int GetThreadCurrentPriority(const ThreadType* pThread);
 /// The one it had
 GUEST_REPLACE_SDK() int ChangeThreadPriority(ThreadType* pThread, int priority);
 /// An ideal core of -1 and a mask of 0 keep what was
 GUEST_REPLACE_SDK() void SetThreadCoreMask(ThreadType* pThread, int idealCore, u64 affinityMask);
+/// Either may be null
+GUEST_REPLACE_SDK() void GetThreadCoreMask(int* pOutIdealCore, u64* pOutAffinityMask, const ThreadType* pThread);
 GUEST_REPLACE_SDK() void GetCurrentStackInfo(u64* pOutAddress, u64* pOutSize);
+GUEST_REPLACE_SDK() void GetThreadStackInfo(u64* pOutAddress, u64* pOutSize, const ThreadType* pThread);
+
+// Nothing in the game calls these, and a thread of the PC's cannot be held from outside: the program ends, and says so
+struct ThreadContextInfoAarch64;
+GUEST_REPLACE_SDK() s32 SuspendThread(ThreadType* pThread);
+GUEST_REPLACE_SDK() s32 ResumeThread(ThreadType* pThread);
+GUEST_REPLACE_SDK() bool GetThreadContext(ThreadContextInfoAarch64* pOutContext, const ThreadType* pThread);
+GUEST_ANSWER_SDK(0, "nothing suspends a thread") s32 GetThreadSuspendCount(const ThreadType* pThread);
 
 // ---- the calling thread ----
 

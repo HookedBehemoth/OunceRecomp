@@ -22,7 +22,10 @@
 #include "guest_ThreadStart.h"
 #include "host/host_Clock.h"
 #include "host/host_Settings.h"
+#include "nn/os/os_Event.h"
 #include "nn/os/os_MultiWait.h"
+#include "nn/os/os_Mutex.h"
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/os/os_Thread.h"
 #include "ounce/ounce_Settings.h"
 #include "test_harness.h"
@@ -517,6 +520,49 @@ void TestGameThreadEnd() {
     FreeTlsSlot(s_Slot);
 }
 
+/// What the SDK tells of a thread, and of the thread that holds a lock
+void TestThreadQueries() {
+    using namespace nn::os;
+    static MutexType s_Mutex;
+    static ReaderWriterLockType s_Lock;
+    static EventType s_IsHeld, s_IsAsked;
+    InitializeMutex(&s_Mutex, false, 0);
+    InitializeReaderWriterLock(&s_Lock);
+    InitializeEvent(&s_IsHeld, false, EventClearMode_ManualClear);
+    InitializeEvent(&s_IsAsked, false, EventClearMode_ManualClear);
+    const Code entry = [](Context*) {
+        LockMutex(&s_Mutex), AcquireWriteLock(&s_Lock);
+        SignalEvent(&s_IsHeld), WaitEvent(&s_IsAsked);
+        ReleaseWriteLock(&s_Lock), UnlockMutex(&s_Mutex);
+    };
+    auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
+    void* pStack = reinterpret_cast<void*>(GetMemory().AllocateSystem(kStackSize, 0x1000));
+    CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 30, 2);
+    char firstName[64];
+    std::snprintf(firstName, sizeof(firstName), "%s", GetThreadNamePointer(pType));
+    SetThreadNamePointer(pType, "holder");
+    NN_TEST_CHECK(std::strcmp(GetThreadNamePointer(pType), "holder") == 0 && GetThreadCurrentPriority(pType) == 30);
+    SetThreadNamePointer(pType, nullptr);
+    NN_TEST_CHECK(std::strcmp(GetThreadNamePointer(pType), firstName) == 0);
+    u64 address = 0, size = 0, mask = 0;
+    int core = -1;
+    GetThreadStackInfo(&address, &size, pType);
+    SetThreadCoreMask(pType, 2, 0x4);
+    GetThreadCoreMask(&core, &mask, pType);
+    GetThreadCoreMask(nullptr, nullptr, pType);
+    NN_TEST_CHECK(address == reinterpret_cast<u64>(pStack) && size == kStackSize && core == 2 && mask == 0x4);
+
+    StartThread(pType);
+    WaitEvent(&s_IsHeld);
+    ThreadType *pMutexOwner = nullptr, *pLockOwner = nullptr;
+    NN_TEST_CHECK(!TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) == 0 && GetReaderWriterLockOwnerThread(&pLockOwner, &s_Lock) == 0);
+    NN_TEST_CHECK(pMutexOwner == pType && pLockOwner == pType);
+    SignalEvent(&s_IsAsked);
+    WaitThread(pType);
+    NN_TEST_CHECK(TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) != 0);
+    DestroyThread(pType);
+}
+
 /// A thousand threads that call the guest and have a TLS destructor, one after another: none leaves memory behind
 void TestThreadsLeaveNothing() {
     using namespace nn::os;
@@ -793,6 +839,7 @@ int main() {
     TestThreadEnd();
     TestGameThreadEnd();
     TestThreadsLeaveNothing();
+    TestThreadQueries();
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
     TestCalls();

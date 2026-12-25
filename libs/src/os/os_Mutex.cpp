@@ -113,4 +113,8 @@ bool IsMutexLockedByCurrentThread(const MutexType* pMutex) {
     return AsFutex(pMutex)->owner.load(std::memory_order_relaxed) == detail::SelfTid();
 }
 
+u32 GetMutexOwnerThread(ThreadType** ppOutThread, const MutexType* pMutex) {
+    return detail::FindOwner(ppOutThread, AsFutex(pMutex)->owner.load(std::memory_order_acquire));
+}
+
 }  // namespace nn::os

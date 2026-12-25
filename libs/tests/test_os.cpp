@@ -11,6 +11,7 @@
 #include "nn/os/os_MultiWait.h"
 #include "nn/os/os_Random.h"
 #include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_Semaphore.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
 #include "src/os/os_ObjectState.h"
@@ -378,6 +379,74 @@ void TestClearedSignals() {
     NN_TEST_CHECK(back == kThreads);
 }
 
+template <typename T>
+void TestSemaphore(void (*initialize)(T*, s32, s32), void (*release)(T*), bool (*tryAcquire)(T*), bool (*timedAcquire)(T*, s64), s32 (*getCount)(const T*)) {
+    T semaphore;
+    initialize(&semaphore, 1, 2);
+    NN_TEST_CHECK(getCount(&semaphore) == 1 && timedAcquire(&semaphore, 0) && getCount(&semaphore) == 0);
+    NN_TEST_CHECK(!tryAcquire(&semaphore) && !timedAcquire(&semaphore, 0) && !timedAcquire(&semaphore, -5) && !timedAcquire(&semaphore, kMillisecond));
+    std::thread other([&] { NN_TEST_CHECK(timedAcquire(&semaphore, std::numeric_limits<s64>::max())); });
+    SleepThread(kMillisecond);
+    release(&semaphore);
+    other.join();
+    NN_TEST_CHECK(getCount(&semaphore) == 0);
+}
+void TestSemaphores() {
+    TestSemaphore<SemaphoreType>(InitializeSemaphore, ReleaseSemaphore, TryAcquireSemaphore, TimedAcquireSemaphore, GetCurrentSemaphoreCount);
+    TestSemaphore<LightSemaphoreType>(InitializeLightSemaphore, ReleaseLightSemaphore, TryAcquireLightSemaphore, TimedAcquireLightSemaphore,
+                                      GetCurrentLightSemaphoreCount);
+}
+
+/// The two queues' functions under one name
+#define QUEUE_NAMES(kind)                                                                                                                     \
+    bool TimedSend(kind##Type* pQueue, u64 data, s64 timeout) { return TimedSend##kind(pQueue, data, timeout); }                              \
+    bool TimedJam(kind##Type* pQueue, u64 data, s64 timeout) { return TimedJam##kind(pQueue, data, timeout); }                                \
+    bool TimedReceive(u64* pOut, kind##Type* pQueue, s64 timeout) { return TimedReceive##kind(pOut, pQueue, timeout); }                       \
+    bool TimedPeek(u64* pOut, const kind##Type* pQueue, s64 timeout) { return TimedPeek##kind(pOut, pQueue, timeout); }                       \
+    void Peek(u64* pOut, const kind##Type* pQueue) { Peek##kind(pOut, pQueue); }
+QUEUE_NAMES(MessageQueue)
+QUEUE_NAMES(LightMessageQueue)
+#undef QUEUE_NAMES
+template <typename T>
+void TestTimedQueue(T* pQueue) {
+    u64 value = 0;
+    NN_TEST_CHECK(!TimedReceive(&value, pQueue, kMillisecond) && !TimedPeek(&value, pQueue, 0));
+    NN_TEST_CHECK(TimedSend(pQueue, 1, 0) && TimedJam(pQueue, 2, kMillisecond));
+    NN_TEST_CHECK(!TimedSend(pQueue, 3, kMillisecond) && !TimedJam(pQueue, 3, -1));   // (full)
+    Peek(&value, pQueue);
+    NN_TEST_CHECK(value == 2 && TimedPeek(&value, pQueue, kLong) && value == 2);
+    std::thread other([&] { NN_TEST_CHECK(TimedSend(pQueue, 4, std::numeric_limits<s64>::max())); });
+    for (const u64 expected : {2, 1, 4}) NN_TEST_CHECK(TimedReceive(&value, pQueue, kLong) && value == expected);
+    other.join();
+}
+void TestTimedQueues() {
+    MessageQueueType queue;
+    InitializeMessageQueue(&queue, nullptr, 2);
+    TestTimedQueue(&queue);
+    FinalizeMessageQueue(&queue);
+    LightMessageQueueType light;
+    InitializeLightMessageQueue(&light, nullptr, 2);
+    TestTimedQueue(&light);
+    FinalizeLightMessageQueue(&light);
+}
+
+void TestReadLockHeld() {
+    ReaderWriterLockType lock;
+    InitializeReaderWriterLock(&lock);
+    NN_TEST_CHECK(!IsReadLockHeld(&lock));
+    AcquireReadLock(&lock);
+    std::thread([&] { NN_TEST_CHECK(IsReadLockHeld(&lock) && !IsReaderWriterLockOwnerThread(&lock)); }).join();
+    ReleaseReadLock(&lock);
+    AcquireWriteLock(&lock);
+    NN_TEST_CHECK(!IsReadLockHeld(&lock) && IsReaderWriterLockOwnerThread(&lock));
+    AcquireReadLock(&lock);   // (the writer may)
+    NN_TEST_CHECK(IsReadLockHeld(&lock));
+    ReleaseReadLock(&lock);
+    ReleaseWriteLock(&lock);
+    ThreadType* pOwner = nullptr;
+    NN_TEST_CHECK(!IsReadLockHeld(&lock) && GetReaderWriterLockOwnerThread(&pOwner, &lock) == detail::kResultNotOwned);
+}
+
 /// Signals from many threads against one that waits: none is lost
 void TestManySignals() {
     constexpr int kThreads = 4, kEach = 5000;
@@ -584,6 +653,9 @@ int main() {
     TestLayouts();
     TestLongestTimeouts();
     TestClearedSignals();
+    TestSemaphores();
+    TestTimedQueues();
+    TestReadLockHeld();
     TestManySignals();
     TestMutex();
     TestTimers();

@@ -12,6 +12,7 @@
 namespace nn::os {
 
 struct ThreadType;
+struct InterruptEventType;
 struct MultiWaitHolderType;
 
 /// The objects a thread waits on together, in the game's memory: of the SDK's object only the first words are used
@@ -57,6 +58,8 @@ GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder,
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, SemaphoreType* pSemaphore);
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, MessageQueueType* pQueue, MessageQueueWaitType waitType);
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, u32 handle);
+/// No interrupt comes: never ready
+GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, InterruptEventType* pEvent);
 /// Unlinked before; its object may be gone already
 GUEST_REPLACE_SDK() void FinalizeMultiWaitHolder(MultiWaitHolderType* pHolder);
 GUEST_REPLACE_SDK() void SetMultiWaitHolderUserData(MultiWaitHolderType* pHolder, u64 userData);

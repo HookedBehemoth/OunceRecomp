@@ -148,6 +148,7 @@ void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, MessageQueueType* p
     host::Fatal("nn::os::InitializeMultiWaitHolder: no wait type %d of a message queue", static_cast<int>(waitType));
 }
 void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, u32) { Initialize(pHolder, Kind::NativeHandle, static_cast<EventType*>(nullptr)); }
+void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, InterruptEventType*) { InitializeMultiWaitHolder(pHolder, 0u); }
 void FinalizeMultiWaitHolder(MultiWaitHolderType* pHolder) { *pHolder = {}; }
 void SetMultiWaitHolderUserData(MultiWaitHolderType* pHolder, u64 userData) { pHolder->userData = userData; }
 u64 GetMultiWaitHolderUserData(const MultiWaitHolderType* pHolder) { return pHolder->userData; }
