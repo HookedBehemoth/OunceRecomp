@@ -203,7 +203,7 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
     InstanceArena arena;
     arena.pBase = static_cast<u8*>(pHeap->TryAlloc(static_cast<usize>(size), InstanceAlignment));
 
-    // (the engine's block: its memory is the game's ubo_object_pool_alloc's, which calls the block's own virtual functions)
+    // (the engine's block: UniformBlock::AllocateMemory calls the block's own virtual functions)
     auto* pUniformBlock = static_cast<agl::UniformBlock*>(arena.Alloc(sizeof(agl::UniformBlock), InstanceAlignment));
     if (pUniformBlock != nullptr) pUniformBlock->ConstructOfGame();
     if (count < 1) {
@@ -234,7 +234,7 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
             nn::os::AtomicRef<u32>(GetPipelineManager().instanceSerial).fetch_add(1, nn::os::MemoryOrder_Relaxed);
         if (i == 0) {
             pUniformBlock->InitLayout(shape.GetLayout(), shape.GetSize());
-            pUniformBlock->AllocateMemoryOfGame(pCtx->pGpuHeap, 1, static_cast<s32>(params.copyCount) * count);
+            pUniformBlock->AllocateMemory(pCtx->pGpuHeap, 1, static_cast<s32>(params.copyCount) * count);
         }
         instance.pUniformBlock = pUniformBlock;
         instance.ring = static_cast<u16>((instance.ring & ~nn::g3d::RingState::CountMask) |

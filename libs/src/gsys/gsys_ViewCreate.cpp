@@ -33,30 +33,25 @@ nn::gfx::DescriptorSlot SlotOf(const agl::TextureSamplerData& texture) {
     return nn::gfx::DescriptorSlot(static_cast<u64>(static_cast<s64>(texture.textureId)));
 }
 
-// The members' types, by the engine's numbers (agl::GetMemberTypeStride)
-constexpr u8 kTypeUint = 1;
-constexpr u8 kTypeInt = 2;
-constexpr u8 kTypeFloat = 3;
-constexpr u8 kTypeVec3 = 7;
-constexpr u8 kTypeVec4 = 8;
+using MemberType = agl::UniformBlockMemberType;
 
 struct ShapeMember {
-    u8 type;
+    MemberType type;
     u8 count;
 };
 /// gsys_shape's, in nn::g3d::ShapeMemberTable's order
 constexpr ShapeMember kShapeMembers[nn::g3d::ShapeMemberTable::MemberCount] = {
-    {kTypeVec4, 3},  {kTypeUint, 1},  {kTypeFloat, 1}, {kTypeUint, 1},  {kTypeInt, 1},
-    {kTypeVec3, 1},  {kTypeInt, 1},   {kTypeVec3, 1},  {kTypeInt, 1},   {kTypeFloat, 1},
-    {kTypeFloat, 1}, {kTypeFloat, 1}, {kTypeFloat, 1}, {kTypeVec4, 1},  {kTypeVec4, 8},
+    {MemberType::Vec4, 3},  {MemberType::Uint, 1},  {MemberType::Float, 1}, {MemberType::Uint, 1},  {MemberType::Int, 1},
+    {MemberType::Vec3, 1},  {MemberType::Int, 1},   {MemberType::Vec3, 1},  {MemberType::Int, 1},   {MemberType::Float, 1},
+    {MemberType::Float, 1}, {MemberType::Float, 1}, {MemberType::Float, 1}, {MemberType::Vec4, 1},  {MemberType::Vec4, 8},
 };
 constexpr u32 kShapeMemberCapacity = 22;   // (what the engine makes room for; it has 15)
 
 }  // namespace
 
 void SceneViewLayout::Initialize(const SetupAllocContext& context) {
-    shapeBlock.DeclareOfGame(kShapeMemberCapacity, context.pAllocator);
-    for (const ShapeMember& member : kShapeMembers) shapeBlock.AddMemberOfGame(member.type, member.count, 0, 1);
+    shapeBlock.Declare(kShapeMemberCapacity, context.pAllocator);
+    for (const ShapeMember& member : kShapeMembers) shapeBlock.AddMember(member.type, member.count);
     InitializeViewBlockLayout(viewBlock, context.pAllocator);
     textureIds.InitializeForSystem(context.pAllocator);
 }

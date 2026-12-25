@@ -43,7 +43,7 @@ void FillFreePlaces(LightProbeFreePlaces& free, s32 capacity, u32 first, u32 str
 /// The block over `offset` of the memory, with one member
 void CreateBlock(agl::ShaderStorageBlock& block, u32 count, u32 words, const agl::GPUMemAddress& memory, u64 offset,
                  s32 copies, sead::Heap* pHeap) {
-    block.DeclareOfGame(1, pHeap);
+    block.Declare(1, pHeap);
     block.AddMember(count, words, kTypeWords, kMemberAlignment);
     agl::GPUMemAddress address = memory;
     address.offset += offset;

@@ -306,10 +306,15 @@ public:
     void PlaceInRing(const GPUMemAddress& address, u32 size);
     /// The NVN buffer over the block's memory, the one it had finalized, and its GPU address (agl_UniformBlockAlloc.cpp)
     void MakeBuffer();
-    /// Starts the block's layout (its members follow)
-    void Declare(u32 memberCapacity, sead::Heap* pHeap);
+    /// Starts the block's layout: room for that many members, from the heap (they follow; none is cleared)
+    GUEST_REPLACE(ubo_object_init) void Declare(s32 memberCapacity, sead::Heap* pHeap);
     /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up
     void AddMember(u32 count, u32 elementWords, u8 type, u32 alignment);
+    /// The next member of the type: an element's words and alignment are the type's, or a raw array's (Raw) in bytes
+    GUEST_REPLACE(ubo_object_add_member) void AddMember(UniformBlockMemberType type, u32 count, u64 rawElementSize, u64 rawAlignment);
+    void AddMember(UniformBlockMemberType type, u32 count) { AddMember(type, count, 0, 1); }
+    /// The copies' memory, from the heap's GPU memory: the size, alignment, kind and name are the block's own
+    GUEST_REPLACE(ubo_object_pool_alloc) void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
     /// Takes another block's layout and size
     void ShareLayout(const UniformBlock& block) {
         m_pLayout = block.m_pLayout;
@@ -323,16 +328,6 @@ public:
     /// The engine's block made in place, as its inlined constructor makes it: the game's table of virtual functions
     /// and its fields (the NVN buffer +0x50 left as it was), for a block of the game's that libs makes
     void ConstructOfGame();
-    /// The engine's own: the layout's table for that many members, from the heap (the members are not cleared)
-    GUEST_CALL(ubo_object_init) void DeclareOfGame(u32 memberCapacity, sead::Heap* pHeap);
-    /// The engine's own: the layout's next member of the type, the count of elements; a raw array's (type 0x14) element
-    /// size and alignment in bytes, the other types' from the type's table
-    GUEST_CALL(ubo_object_add_member) void AddMemberOfGame(u8 type, u32 count, u64 rawElementSize, u64 rawAlignment);
-    /// The same of a type with a size of its own
-    void AddMemberOfGame(UniformBlockMemberType type, u32 count) { AddMemberOfGame(nn::util::ToUnderlying(type), count, 0, 1); }
-    /// The engine's own: the copies' memory from the heap's GPU memory (its alignment, kind and name by the block's own
-    /// virtual functions), every block's, libs' and the game's
-    GUEST_CALL(ubo_object_pool_alloc) void AllocateMemoryOfGame(sead::Heap* pHeap, s32 copies, s32 elements);
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
@@ -366,6 +361,9 @@ public:
     }
     /// GetAlignment, for a block the game made too
     u32 AskAlignment() const;
+    /// What an engine block says of itself, by its class's table: its type's name, the kind of memory it asks for
+    GUEST_VIRTUAL(0x18) const char* AskTypeName() const;
+    GUEST_VIRTUAL(0x38) u32 AskMemoryKind() const;
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
     /// An engine block's class, by the functions in its slots (the classes libs knows: AskAlignment, BindBlockStage;
     /// ShaderStorageBlock's own)

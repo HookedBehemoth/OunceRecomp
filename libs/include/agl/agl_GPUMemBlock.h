@@ -467,6 +467,8 @@ static_assert(NN_OFFSETOF(ResourceHeapMemory, flags) == 0x290);
 /// A block as the engine makes it in place (Construct with engine::pGpuMemBlockVirtuals, vt_gpu_mem_block's table); its
 /// destructor is GPUMemBlockBase::Destruct
 struct GUEST_CLASS(vt_gpu_mem_block) GameGPUMemBlock : GPUMemBlockBase {
+    /// One made in the heap (null: the thread's), without memory
+    static GameGPUMemBlock* New(void* pHeap);
     /// The deleting destructor (gpu_mem_block_delete): GPUMemBlockBase's end (its table stored), the pool it owns deleted
     /// without the block's fields cleared, then the object's 0x40 bytes freed
     GUEST_REPLACE(gpu_mem_block_delete) void Delete();
@@ -491,8 +493,8 @@ namespace detail {
 void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 }  // namespace detail
 
-/// GPUMemBlockBase::Allocate, then the block takes the request's kind (ubo_object_block_alloc_b)
-GUEST_CALL(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
+/// GPUMemBlockBase::Allocate, then the block takes the request's kind, memory or none (ubo_object_block_alloc_b)
+GUEST_REPLACE(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);
 
 /// A place in GPU memory: the pool with the offset in it, and the block it was taken as. Copied member by member, as
@@ -504,6 +506,8 @@ struct GPUMemAddress {
     const GPUMemBlockBase* pBlock = nullptr;     // +0x18: the range's owner
 
     GPUMemAddress() = default;
+    /// The block's place (without a pool: offset 0, serial 0)
+    explicit GPUMemAddress(const GPUMemBlockBase& block);
     GPUMemAddress(u64 newOffset, u32 newPoolSerial, detail::MemoryPool* pNewPool, const GPUMemBlockBase* pNewBlock)
         : offset(newOffset), poolSerial(newPoolSerial), pPool(pNewPool), pBlock(pNewBlock) {}
     GPUMemAddress(const GPUMemAddress& other)
@@ -524,33 +528,11 @@ struct GPUMemAddress {
 static_assert(sizeof(GPUMemAddress) == 0x20);
 static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
 
-/// gpu_mem_block_new's result as it writes it (the memory x8 names): a GPUMemAddress's members, the word after the
-/// serial left as it was
-struct NewGPUMemBlockResult {
-    u64 offset;
-    u32 poolSerial;
-    u32 reserved0c;
-    detail::MemoryPool* pPool;
-    const GPUMemBlockBase* pBlock;
-};
-static_assert(sizeof(NewGPUMemBlockResult) == sizeof(GPUMemAddress));
-/// A new block (gpu_mem_block_new): a block object (0x40 bytes, agl's block class, on the request's heap or the
-/// thread's, or heap_aligned_alloc before sead's heap manager is made) given memory for one copy (Allocate) and the
-/// request's kind; its pool, offset and serial, and the block
-GUEST_CALL(gpu_mem_block_new) NewGPUMemBlockResult NewGPUMemBlockOfGame(const GPUMemBlockDesc& desc);
-/// The new block's place (gpu_mem_block_new's, copied member by member as a GPUMemAddress is)
-inline GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc) {
-    const NewGPUMemBlockResult result = NewGPUMemBlockOfGame(desc);
-    return GPUMemAddress(result.offset, result.poolSerial, result.pPool, result.pBlock);
-}
-
-/// A new block of a texture's memory and its place, cleared when there was no memory, the block then given back
-/// (texdata_block_alloc)
-GUEST_CALL(texdata_block_alloc) NewGPUMemBlockResult NewTextureBlockOfGame(const GPUMemBlockDesc& desc);
-inline GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc) {
-    const NewGPUMemBlockResult result = NewTextureBlockOfGame(desc);
-    return GPUMemAddress(result.offset, result.poolSerial, result.pPool, result.pBlock);
-}
+/// A new block object of the request's heap (null: the thread's) with memory for one copy, and its place. Without
+/// memory the block stays, of the request's kind, its place without a pool
+GUEST_REPLACE(gpu_mem_block_new) GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc);
+/// The same for a texture's storage: without memory the block goes again, and so does the place's
+GUEST_REPLACE(texdata_block_alloc) GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc);
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;

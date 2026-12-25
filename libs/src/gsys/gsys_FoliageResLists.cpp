@@ -549,7 +549,7 @@ void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u
     RequestFile(lowTreeBranchInfo, "Foliage/ImpostorInfo/LowTreeShootBranch.flnt", arg);
 
     // The blocks
-    nodeTree.DeclareOfGame(14, pHeap);
+    nodeTree.Declare(14, pHeap);
     nodeTree.AddMember(0x100, NodeTreeRecordSize / 4, RawType, 4);   // the shoot leaves' node trees
     nodeTree.AddMember(0x80, NodeTreeRecordSize / 4, RawType, 4);    // the shoot branches'
     for (u32 kind = 0; kind < 3; kind++) {                           // the impostors' info: Ornament, LowTree's two
@@ -559,58 +559,58 @@ void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u
         nodeTree.AddMember(1, 0x680, RawType, 4);
         nodeTree.AddMember(1, 0x2080, RawType, 4);
     }
-    nodeTree.AllocateMemoryOfGame(pHeap, 1, 1);
+    nodeTree.AllocateMemory(pHeap, 1, 1);
 
-    shootBranchParam.DeclareOfGame(1, pHeap);
+    shootBranchParam.Declare(1, pHeap);
     shootBranchParam.AddMember(0x80, 0xc, RawType, 0x10);
-    shootBranchParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    shootLeafParam.DeclareOfGame(2, pHeap);
+    shootBranchParam.AllocateMemory(pHeap, 2, 1);
+    shootLeafParam.Declare(2, pHeap);
     {
         const u32 words = ArrayWords(shootLeafParam);
         shootLeafParam.AddMember(8, words, ArrayType, words * 4);
     }
     shootLeafParam.AddMember(0x120, 0x10, RawType, 0x10);
-    shootLeafParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    shootLeafDrawParam.DeclareOfGame(2, pHeap);
+    shootLeafParam.AllocateMemory(pHeap, 2, 1);
+    shootLeafDrawParam.Declare(2, pHeap);
     {
         const u32 words = ArrayWords(shootLeafDrawParam);
         shootLeafDrawParam.AddMember(8, words, ArrayType, words * 4);
     }
     shootLeafDrawParam.AddMember(0x120, 0x24, RawType, 0x10);
-    shootLeafDrawParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    shootTexParam.DeclareOfGame(1, pHeap);
+    shootLeafDrawParam.AllocateMemory(pHeap, 2, 1);
+    shootTexParam.Declare(1, pHeap);
     shootTexParam.AddMember(0x80, 0x20, RawType, 0x10);
-    shootTexParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    flowerParam.DeclareOfGame(2, pHeap);
+    shootTexParam.AllocateMemory(pHeap, 2, 1);
+    flowerParam.Declare(2, pHeap);
     flowerParam.AddMember(0x80, 0x10, RawType, 0x10);
     flowerParam.AddMember(0x80, 0x20, RawType, 0x10);
-    flowerParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    stoneParam.DeclareOfGame(1, pHeap);
+    flowerParam.AllocateMemory(pHeap, 2, 1);
+    stoneParam.Declare(1, pHeap);
     stoneParam.AddMember(0x40, 0x10, RawType, 0x10);
-    stoneParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    mossParam.DeclareOfGame(2, pHeap);
+    stoneParam.AllocateMemory(pHeap, 2, 1);
+    mossParam.Declare(2, pHeap);
     mossParam.AddMember(0x40, 8, RawType, 0x10);
     mossParam.AddMember(0x80, 0x20, RawType, 0x10);
-    mossParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    turfParam.DeclareOfGame(1, pHeap);
+    mossParam.AllocateMemory(pHeap, 2, 1);
+    turfParam.Declare(1, pHeap);
     turfParam.AddMember(0x40, 0x14, RawType, 0x10);
-    turfParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    texSetParam.DeclareOfGame(2, pHeap);
+    turfParam.AllocateMemory(pHeap, 2, 1);
+    texSetParam.Declare(2, pHeap);
     texSetParam.AddMember(0x40, 0x14, RawType, 0x10);
     texSetParam.AddMember(0x80, 0x20, RawType, 0x10);
-    texSetParam.AllocateMemoryOfGame(pHeap, 2, 1);
-    behaviourOrnament.DeclareOfGame(1, pHeap);
+    texSetParam.AllocateMemory(pHeap, 2, 1);
+    behaviourOrnament.Declare(1, pHeap);
     {
         const u32 words = ArrayWords(behaviourOrnament);
         behaviourOrnament.AddMember(0x120, words, ArrayType, words * 4);
     }
-    behaviourOrnament.AllocateMemoryOfGame(pHeap, 2, 1);
-    behaviourLowTree.DeclareOfGame(1, pHeap);
+    behaviourOrnament.AllocateMemory(pHeap, 2, 1);
+    behaviourLowTree.Declare(1, pHeap);
     {
         const u32 words = ArrayWords(behaviourLowTree);
         behaviourLowTree.AddMember(0x80, words, ArrayType, words * 4);
     }
-    behaviourLowTree.AllocateMemoryOfGame(pHeap, 2, 1);
+    behaviourLowTree.AllocateMemory(pHeap, 2, 1);
 
     // The node trees and the impostors' info into the node tree block
     CopyNodeTrees(nodeTree, leafFiles, leafNodeTrees.ids, NodeTreeLeafMember);

@@ -9,7 +9,7 @@ libs/include/agl/agl_DrawHolder.h	4	1	18
 libs/include/agl/agl_DrawRecord.h	0	6	3
 libs/include/agl/agl_DynamicTextureAllocator.h	6	0	14
 libs/include/agl/agl_FilterAA.h	0	0	1
-libs/include/agl/agl_GPUMemBlock.h	0	16	0
+libs/include/agl/agl_GPUMemBlock.h	0	17	0
 libs/include/agl/agl_GameLayer.h	3	28	0
 libs/include/agl/agl_GpuEvent.h	0	0	2
 libs/include/agl/agl_GraphicsSettings.h	0	0	3
@@ -84,7 +84,7 @@ libs/include/gsys/gsys_GameLayer3D.h	1	40	0
 libs/include/gsys/gsys_GameScene.h	1	27	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	19	0	0
-libs/include/gsys/gsys_LensFlare.h	32	0	6
+libs/include/gsys/gsys_LensFlare.h	26	0	5
 libs/include/gsys/gsys_LightProbePoints.h	1	0	1
 libs/include/gsys/gsys_LightProbeStorage.h	14	0	0
 libs/include/gsys/gsys_LocalShadow.h	6	2	0
@@ -257,7 +257,7 @@ libs/src/agl/agl_TextureSampling.cpp	0	1	0
 libs/src/agl/agl_TextureSerializer.cpp	0	1	0
 libs/src/agl/agl_TextureTexels.cpp	0	5	0
 libs/src/agl/agl_UniformBlock.cpp	2	0	0
-libs/src/agl/agl_UniformBlockAlloc.cpp	0	3	0
+libs/src/agl/agl_UniformBlockAlloc.cpp	0	4	0
 libs/src/agl/agl_UniformRing.cpp	0	2	0
 libs/src/agl/agl_WindowBlit.cpp	2	0	0
 libs/src/engine/engine_JobThread.cpp	1	0	0
@@ -339,7 +339,7 @@ libs/src/gsys/gsys_HeightMap.cpp	5	0	0
 libs/src/gsys/gsys_JobRecord.cpp	37	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	4	0	56
-libs/src/gsys/gsys_LensFlare.cpp	29	0	4
+libs/src/gsys/gsys_LensFlare.cpp	33	0	6
 libs/src/gsys/gsys_LightElements.cpp	2	0	0
 libs/src/gsys/gsys_LightExposure.cpp	1	1	0
 libs/src/gsys/gsys_LightPrepass.cpp	1	0	0
