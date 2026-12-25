@@ -1150,9 +1150,9 @@ GUEST_REPLACE(foliage_stage_param_parent) const ResFoliageScene* GetStageParentO
 // The stage object the culling context holds while a stage is loaded: the engine's referenced parameter resource
 // (laid out as GameBancParamResource, released the same way), whose object is the stage's foliage parameters
 struct FoliageStage {
-    u8 unk000[0x150] = {};
+    u8 reserved000[0x150] = {};
     const ResFoliageScene* pParam = nullptr;   // +0x150
-    u8 unk158[0x164 - 0x158] = {};
+    u8 reserved158[0x164 - 0x158] = {};
     u32 refCount = 0;                            // +0x164
 
     GameBancParamResource* AsParamResource() { return reinterpret_cast<GameBancParamResource*>(this); }
