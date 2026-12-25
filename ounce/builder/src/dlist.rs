@@ -1793,28 +1793,6 @@ fn word_pairs(a: &[u8], b: &[u8], base: usize) -> Vec<Word> {
     (0..a.len().max(b.len()).div_ceil(4)).filter(|&i| word(a, i) != word(b, i)).map(|i| Word { off: base + 4 * i, a: word(a, i), b: word(b, i) }).collect()
 }
 
-/// The ignore rules (docs/dlist.md, "Ignore rules"): why a word may differ between two frames of one frozen world
-/// that the game draws alike. Each is named; the diff counts the words each explained.
-pub const RULES: &[(&str, &str)] = &[
-    (
-        "frames",
-        "a frame counter (a word of FRAMES, below 2^24) larger in B by one amount at every command of the frame pair: the \
-         game advances it each frame whatever the world's step, from a start that follows the load's length",
-    ),
-    (
-        "address",
-        "an 8-byte word that holds, in both frames, an address in one range of the guest memory's host mapping at one \
-         offset in it (the frame file's mem line): the system maps the ranges elsewhere each run",
-    ),
-    (
-        "turf-stack",
-        "the foliage turf block's (5120 bytes) 8-byte words at +0x40 and +0x48 when, in A, the first is an address in a \
-         range of the guest memory's host mapping and, in B, both are 0: vegetation_turf_params uploads its first record's colours past its \
-         texture count from its stack without writing them (a heap address, then what the stack held); libs' \
-         UpdateTurfParams writes 0 there, and no program reads a colour past the count",
-    ),
-];
-
 /// Rule `turf-stack`'s words: the turf block's size, the 8-byte words' offsets
 const TURF_STACK: (usize, [usize; 2]) = (5120, [0x40, 0x48]);
 
