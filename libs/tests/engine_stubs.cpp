@@ -56,7 +56,7 @@ void Fatal(const char* pMessage) {
 void CountVfx(VfxCount, s64, const char*) {}
 void DeviationRan(const char*) {}
 sead::Random* const s_pRandom = nullptr;
-void BeginPoolRole(PoolRole, const char*) {}
+void BeginPoolRole(const nn::gfx::PoolMaker&) {}
 void EndPoolRole() {}
 
 }  // namespace engine

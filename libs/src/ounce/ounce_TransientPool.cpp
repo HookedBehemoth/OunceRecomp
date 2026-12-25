@@ -61,11 +61,13 @@ void TargetGiven(const void* pNvnTexture, u64 address) {
     if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) gpu_target_given(t);
 }
 
-void BeginPoolRole(u32 role, const char* pMaker) {
-    constexpr int kRoles[] = {NVN_POOL_ROLE_SHARED, NVN_POOL_ROLE_HEAP, NVN_POOL_ROLE_HOST, NVN_POOL_ROLE_IMAGES,
-                              NVN_POOL_ROLE_GPU_INPUT};   // engine::PoolRole's
-    nvn_pool_role_begin(kRoles[role], pMaker);
-}
+static_assert(static_cast<int>(nn::gfx::PoolRole::Heap) == NVN_POOL_ROLE_HEAP && static_cast<int>(nn::gfx::PoolRole::Host) == NVN_POOL_ROLE_HOST &&
+              static_cast<int>(nn::gfx::PoolRole::Images) == NVN_POOL_ROLE_IMAGES &&
+              static_cast<int>(nn::gfx::PoolRole::GpuInput) == NVN_POOL_ROLE_GPU_INPUT &&
+              static_cast<int>(nn::gfx::PoolRole::Shared) == NVN_POOL_ROLE_SHARED &&
+              static_cast<int>(nn::gfx::PoolRole::Dynamic) == NVN_POOL_ROLE_DYNAMIC);
+
+void BeginPoolRole(const nn::gfx::PoolMaker& maker) { nvn_pool_role_begin(static_cast<int>(maker.role), maker.pName); }
 
 void EndPoolRole() { nvn_pool_role_end(); }
 

@@ -1121,7 +1121,7 @@ void System::Finalize() {
         if (m_pCoreRingBuffers != nullptr) {
             for (s32 i = 0; i < m_CoreRingBufferCount; ++i) {
                 if (m_pCoreRingBuffers[i].buffer.IsValid()) m_pCoreRingBuffers[i].buffer.Finalize();
-                if (m_pCoreRingBuffers[i].pool.GetHandle() != nullptr) m_pCoreRingBuffers[i].pool.Finalize();
+                if (m_pCoreRingBuffers[i].memory.pool.GetHandle() != nullptr) m_pCoreRingBuffers[i].memory.pool.Finalize();
             }
             pHeap->Free(m_pCoreRingBuffers);
         }

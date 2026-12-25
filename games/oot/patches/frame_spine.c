@@ -8,7 +8,6 @@
 #include "image_symbols.h"
 #include "os.h"
 #include "patches.h"
-#include "nvn_pool_role.h"
 #include "renderer.h"
 #include "ounce/ounce_Settings.h"
 #include "ounce/ounce_TexturePlaces.h"
@@ -436,11 +435,8 @@ void frame_spine_init(void) {
 extern uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn);
 PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vfx_system_entry_resource, as(x0, system), as(x1, data),
            as(w2, id), as(x3, name), as(x4, name_len), as(x5, user_data)) {
-    nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "vfx_system_entry_resource");
-    uint32_t r = (uint32_t)hr_host_spine_vfx_system_entry_resource(GP(system), GP(data), id, name ? GP(name) : NULL, name_len,
+    return (uint32_t)hr_host_spine_vfx_system_entry_resource(GP(system), GP(data), id, name ? GP(name) : NULL, name_len,
                                                              user_data);
-    nvn_pool_role_end();
-    return r;
 }
 
 /* ---- the node's parts 9, 0xa and 0xf of job_scheduler, in its order, with nothing between them: their bits are taken out of the node's

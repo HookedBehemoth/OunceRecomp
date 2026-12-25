@@ -104,7 +104,7 @@ void* AllocateObject(u64 size, sead::Heap*, s32 alignment) { return Allocate(siz
 void TextureUser::Notify(TexData&, void*) {}
 void ReplaceOwner::OnReplaceDone(const u32&, TexData&, bool finished) { ++g_Notified[finished ? 1 : 0]; }
 void ConstructPoolContext(TexturePoolContext&) {}
-void InitializePoolContext(TexturePoolContext&, u64, void*) {}
+void InitializePoolContext(TexturePoolContext&, u64, void*, const nn::gfx::PoolMaker&) {}
 void FinalizePoolContext(TexturePoolContext&) {}
 void DestroyPoolContext(TexturePoolContext&) {}
 void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
@@ -311,7 +311,7 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
                                nn::gfx::NvnMemoryPoolFlags) override {}
     void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, nn::gfx::NvnMemoryPoolFlags, void*, u64) override {}
     void* MemoryPoolMap(NvnMemoryPoolObject*) override { return nullptr; }
-    bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*) override { return true; }
+    bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*, const nn::gfx::PoolMaker&) override { return true; }
     void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, NvnMemoryPoolObject*, s64, u64) override {}
     bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
     void TextureViewSetDefaults(NvnTextureViewObject*) override {}

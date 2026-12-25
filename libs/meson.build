@@ -259,6 +259,7 @@ nn_sources = files(
     'src/gsys/gsys_EnvObjectName.cpp',
     'src/gsys/gsys_EnvObjects.cpp',
     'src/gsys/gsys_BakeEntry.cpp',
+    'src/gsys/gsys_BakeFile.cpp',
     'src/gsys/gsys_BakeFileList.cpp',
     'src/gsys/gsys_BakeMaterials.cpp',
     'src/gsys/gsys_EnvCameras.cpp',

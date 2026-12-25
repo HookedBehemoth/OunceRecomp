@@ -268,7 +268,6 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     constexpr u64 kPage = 0x1000;
     constexpr usize kBuilderSize = 0x80;     // an NVNtextureBuilder
 
-    engine::BeginPoolRole(engine::PoolRole::Images, "display_buffers_pool_init");
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     GraphicsDevice& device = GetGraphicsDevice();
     const u32 textureWidth = static_cast<u32>(width);
@@ -310,7 +309,7 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     gfx.MemoryPoolBuilderSetDevice(&builder.object, device.pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(&builder.object, kPoolFlags);
     gfx.MemoryPoolBuilderSetStorage(&builder.object, storage.pMemory, storage.size);
-    gfx.MemoryPoolInitialize(pMemoryPool, &builder.object);
+    gfx.MemoryPoolInitialize(pMemoryPool, &builder.object, {nn::gfx::PoolRole::Images, "display_buffers_pool_init"});
 
     u64 offset = 0;
     for (u32 i = 0; i < builderCount; ++i) {
@@ -329,7 +328,6 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     y0 = 0;
     x1 = static_cast<s32>(textureWidth);
     y1 = static_cast<s32>(textureHeight);
-    engine::EndPoolRole();
 }
 
 void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit) {
@@ -410,9 +408,7 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
     gfx.MemoryPoolBuilderSetDevice(&poolBuilder.object, pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(&poolBuilder.object, kPoolFlags);
     gfx.MemoryPoolBuilderSetStorage(&poolBuilder.object, storage.pMemory, storage.size);
-    engine::BeginPoolRole(engine::PoolRole::Images, "window_frame_buffer_create");
-    gfx.MemoryPoolInitialize(pPool, &poolBuilder.object);
-    engine::EndPoolRole();
+    gfx.MemoryPoolInitialize(pPool, &poolBuilder.object, {nn::gfx::PoolRole::Images, "window_frame_buffer_create"});
 
     auto registerTexture = [&](const NvnTextureObject* pTexture) {
         GraphicsDevice& device = GetGraphicsDevice();

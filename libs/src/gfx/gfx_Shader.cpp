@@ -147,16 +147,7 @@ ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
 }
 
 // gfx_shader_binary_pool_init
-void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset,
-                                    std::size_t size) {
-    // (the host reads the code: its pool is the host's)
-    engine::BeginPoolRole(engine::PoolRole::Host, "gfx_shader_binary_pool_init");
-    InitializeInRole(pDevice, pMemoryPool, offset, size);
-    engine::EndPoolRole();
-}
-
-void ResShaderContainer::InitializeInRole(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset,
-                                          std::size_t) {
+void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset, std::size_t) {
     ResourceBackend& backend = GetResourceBackend();
     ResShaderMemoryPoolData* pData = pMemoryPoolData;
     struct {
@@ -169,7 +160,7 @@ void ResShaderContainer::InitializeInRole(const Device* pDevice, MemoryPool* pMe
     u64 poolAddress;
     if (pMemoryPool == nullptr) {
         MemoryPool* pOwnPool = pData->pMemoryPool;
-        pOwnPool->Init(pDevice, local.info);
+        pOwnPool->Init(pDevice, local.info, {PoolRole::Host, "gfx_shader_binary_pool_init"});   // (the host reads the code)
         pData->pCurrentMemoryPool = pOwnPool;
         poolAddress = backend.MemoryPoolGetBufferAddress(pOwnPool->GetHandle());
     } else {
@@ -498,10 +489,8 @@ struct ShaderBuilder {
         backend.MemoryPoolBuilderSetDefaults(&builder);
         backend.MemoryPoolBuilderSetFlags(&builder, static_cast<nvn::MemoryPoolFlags>(ShaderCodePoolFlags));
         backend.MemoryPoolBuilderSetStorage(&builder, pCompiled->pAlignedMemory, size);
-        // (the host reads the code: its pool is the host's)
-        engine::BeginPoolRole(engine::PoolRole::Host, "gfx_shader_initialize");
-        backend.MemoryPoolInitialize(&pCompiled->nvnMemoryPool, &builder);
-        engine::EndPoolRole();
+        // (the host reads the code)
+        backend.MemoryPoolInitialize(&pCompiled->nvnMemoryPool, &builder, {PoolRole::Host, "gfx_shader_initialize"});
         const u64 address = backend.MemoryPoolGetBufferAddress(&pCompiled->nvnMemoryPool);
         u64 offset = 0;
         for (s64 i = 0; i < pCompiled->stageCount; ++i) {

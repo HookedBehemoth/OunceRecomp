@@ -259,7 +259,7 @@ libs/src/agl/agl_DrawState.cpp	1	0	0
 libs/src/agl/agl_DynamicTextureAllocator.cpp	5	0	1
 libs/src/agl/agl_DynamicTexturePlaces.cpp	2	0	0
 libs/src/agl/agl_FilterAA.cpp	2	0	7
-libs/src/agl/agl_GPUMemBlock.cpp	0	7	0
+libs/src/agl/agl_GPUMemBlock.cpp	0	5	0
 libs/src/agl/agl_HeapCompaction.cpp	4	0	0
 libs/src/agl/agl_JobWork.cpp	0	7	0
 libs/src/agl/agl_Layer.cpp	6	1	0

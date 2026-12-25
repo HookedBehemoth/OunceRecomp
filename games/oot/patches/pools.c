@@ -1,7 +1,7 @@
 /* Pool roles (libs/include/vk/nvn_pool_role.h, docs/graphics/memory.md): the role of the code that makes each memory pool,
    declared at OoT's nvnMemoryPoolInitialize sites (22 in the binary) or at the function around them. A pool's class, and
    with it what nvnMemoryPoolMap returns, is fixed when it is made, from its NVN flags and this role; a pool made outside
-   every role is fatal. The outermost scope names the role, so a caller's role holds over a generic wrapper's default
+   every role is fatal (NDVE's, the movie upscaler's, which no movie is given: docs/graphics/seam/nvn-cuts.tsv). The outermost scope names the role, so a caller's role holds over a generic wrapper's default
    (nn::gfx's gfx_memory_pool_init, agl_memory_pool_create), except for the gsys GPU heap's pools, which take their class
    from their flags alone (NVN_POOL_ROLE_HEAP).
 
@@ -11,12 +11,6 @@
 #include "hos.h"
 #include "patches.h"
 #include "nvn_pool_role.h"
-
-#define ROLE(fn, role)                        \
-    nvn_pool_role_begin(role, fn);            \
-    const uint64_t r = guest_orig(orig);      \
-    nvn_pool_role_end();                      \
-    return r
 
 /* ---- the gsys GPU heap (gpu_pool_create's three nvnMemoryPoolInitialize sites, and ubo_heap_block_alloc's pool of a
    block's own by agl_memory_pool_init: 0x12, 0x22, 0x24, 0xa1, and the 0x18c physical pool agl's DynamicTextureAllocator
@@ -34,22 +28,14 @@ PATCH_AT(0x80f6a894, word(0x97e0a167), after, none, pools_agl_alloc_heap_end) { 
    declared there; its callers but f_83bada70 declare their own */
 
 /* ---- render targets and texture storage: no GPU buffer ---- */
-/* agl::utl::DynamicTextureAllocator's pool record: one physical pool (0x18c, the heap's) and one virtual pool of its size */
-PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, pools_dta_record, orig) {
-    ROLE("dta_pool_record_create", NVN_POOL_ROLE_IMAGES);
-}
+/* agl::utl::DynamicTextureAllocator's pool record (dta_pool_record_create) makes one physical pool (0x18c, the heap's) and one
+   virtual pool of its size, both by libs' makers */
 /* dta_virtual_pool_create's virtual pool is libs' (agl::GPUMemBlockBase::CreateVirtualPool): it declares its role, Images */
 /* the display's buffers at boot (0x21, 95.6 MB: window textures) are libs' (agl::BlitWindow::InitBuffers): it declares
    their role, Images */
 /* sead_framework_graphics_init's window frame buffer (window_frame_buffer_create, 0xa1) is libs'
    (agl::CreateWindowFrameBuffer): it declares its role, Images */
-/* texture files used in place are libs' (nn::gfx::ResTextureFile::Initialize declares their role, Images), but for
-   f_83ad8450's */
-PATCH_AT(0x83ad8528, word(0x9732ea42), before, none, pools_texfile_b) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_83ad8450 texture file"); }
-PATCH_AT(0x83ad8528, word(0x9732ea42), after, none, pools_texfile_b_end) { nvn_pool_role_end(); }
-/* NDVE (the movie upscaler): its network's textures (0x21, ndve_network_build 0x82105590) */
-PATCH_AT(0x82105598, word(0xd63f0100), before, none, pools_ndve_textures) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "ndve_network_build"); }
-PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { nvn_pool_role_end(); }
+/* texture files used in place are libs' (nn::gfx::ResTextureFile::Initialize declares their role, Images) */
 
 /* ---- read by the host only: shader code, command memory, event words, descriptors, CPU tables ---- */
 /* the shader archives' code (0x62): libs' (agl::ResBinaryShaderArchive::SetUp) declares its role, Host */
@@ -57,9 +43,6 @@ PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { n
    their role, Host */
 /* nn::gfx Shader::Initialize's own pool of a compiled program's code: libs' (nn::gfx::InitializeShader) declares its
    role, Host */
-/* NDVE's programs' pool (0x64, ndve_programs_init_b 0x82105ec8) */
-PATCH_AT(0x82105ed4, word(0xd63f0100), before, none, pools_ndve_programs) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "ndve_programs_init_b"); }
-PATCH_AT(0x82105ed4, word(0xd63f0100), after, none, pools_ndve_programs_end) { nvn_pool_role_end(); }
 /* sead_device_queue_pools' pools (the counter buffers: Host; the shader scratch memory: Shared) are
    libs' (agl::PrimaryQueue::Create): it declares their roles */
 /* the texture and sampler descriptor pools' memory (0x22): libs' (agl::GraphicsDevice::CreateDescriptorPools) declares
@@ -72,16 +55,5 @@ PATCH_AT(0x809e3684, word(0x94162633), after, none, pools_terrain_tiles_end) { n
 
 /* ---- memory the CPU and the GPU both write or read ---- */
 /* (NDSR's networks' pool: libs' gsys::SmaaNetwork::Setup, ndsr_network_setup, makes it shared) */
-/* gsys_vfx_mgr_init: NintendoWare Vfx3's pools (through gfx_memory_pool_init): six dynamic buffers (0x24), the resource pool
-   (0x22, 88 MB) whose GPU emitters' particle records the CPU's setters write and the compute programs update in place,
-   0xa4 and 0x0a pools */
-PATCH_FUNC(0x8087b9b0, word(0xd503237f), body(0xd9c91fdd5e60c7e2), aapcs, x0, pools_vfx, orig) {
-    ROLE("gsys_vfx_mgr_init", NVN_POOL_ROLE_SHARED);
-}
-/* f_812bc750, Vfx3's pool helper over gfx_memory_pool_init (vfx3_pool_heap_init, vfx_curl_noise_staging, f_8087b8b0,
-   f_81236160, and vfx_resource_load+0x1204's 0x24 pool, which f_812a9700 writes right after it is made): Vfx3's */
-PATCH_AT(0x812bc7ac, word(0x97d359a1), before, none, pools_vfx_helper) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_812bc750 Vfx3 pool"); }
-PATCH_AT(0x812bc7ac, word(0x97d359a1), after, none, pools_vfx_helper_end) { nvn_pool_role_end(); }
-/* NDVE's pool of the flags its caller gives (f_8210aae0, 0x8210aba4): the movie upscaler's buffers */
-PATCH_AT(0x8210abac, word(0xd63f0100), before, none, pools_ndve) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_8210aae0 NDVE pool"); }
-PATCH_AT(0x8210abac, word(0xd63f0100), after, none, pools_ndve_end) { nvn_pool_role_end(); }
+/* NintendoWare Vfx3's pools (six dynamic buffers, 0x24; the resource pool, 0x22, 88 MB; 0xa4 ones) are libs'
+   (nn::vfx::CoreMemoryPool, DefaultMemoryPoolHeap): they declare their role, Shared */

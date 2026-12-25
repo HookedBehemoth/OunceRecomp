@@ -77,9 +77,7 @@ struct StagingBuffer {
         nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
         NvnBuilder builder;
         gfx.MemoryPoolBuilderFill(&builder.pool, pNvnDevice, pMemory, poolSize, kStagingPoolFlags);
-        engine::BeginPoolRole(engine::PoolRole::Shared, pMaker);
-        manager.InitializePool(&pool, &builder.pool);
-        engine::EndPoolRole();
+        gfx.MemoryPoolInitialize(&pool, &builder.pool, {nn::gfx::PoolRole::Shared, pMaker});   // (agl_rm_pool_initialize: not counted)
         gfx.BufferBuilderFill(&builder.buffer, pNvnDevice, &pool, 0, poolSize);
         manager.InitializeBuffer(&buffer, &builder.buffer, RenderManager::ObjectKind_CopyBuffer);
     }

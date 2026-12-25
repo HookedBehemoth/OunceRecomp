@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_PoolRole.h"
 #include "nn/types.h"
 
 namespace gsys {
@@ -30,15 +31,8 @@ GUEST_CALL(std_cxx_atomic_notify_all) void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
-// The role of the memory pools made until EndPoolRole (the renderer's nvn_pool_role.h: what it backs a pool with)
-enum class PoolRole : u32 {
-    Shared,   // the CPU and the GPU both write or read it
-    Heap,     // the gsys GPU heap's: the pool's class from its NVN flags alone
-    Host,     // read by the host only: descriptors, shader code
-    Images,   // texture or render-target storage: the host's images, never a GPU buffer
-    GpuInput, // data the CPU writes and the GPU only reads: in-place files' vertex and index data
-};
-void BeginPoolRole(PoolRole role, const char* pMaker);
+// The role of the memory pools made until EndPoolRole, unless a game patch around the maker has begun one (nvn_pool_role.h)
+void BeginPoolRole(const nn::gfx::PoolMaker& maker);
 void EndPoolRole();
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 ParkFrames();   // the settings of the transient textures' places
