@@ -30,7 +30,7 @@ NativeSyncHandle VideoFences::Give() {
     const host::ScopedLock lock(m_Mutex);
     if (m_OpenCount == kMostOpen) host::Fatal("video: %d fences are waited for", m_OpenCount);
     m_Open[m_OpenCount++] = ++m_Given & kFenceMask;
-    return {kFenceTag | (m_Given & kFenceMask)};
+    return {kFenceTag | (m_Given & kFenceMask), 0};
 }
 
 void VideoFences::Reach(NativeSyncHandle sync) {

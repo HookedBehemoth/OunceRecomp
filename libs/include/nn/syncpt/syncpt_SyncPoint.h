@@ -43,13 +43,15 @@ GUEST_REPLACE_SDK() void CancelSyncPointEvent(SyncPointEventType* pEvent);
 GUEST_REPLACE_SDK() bool TryWaitSyncPointEvent(const SyncPointEventType* pEvent);
 GUEST_REPLACE_SDK() void InitializeMultiWaitHolder(os::MultiWaitHolderType* pHolder, SyncPointEventType* pEvent);
 
-// ---- conversions: a handle holds nothing to convert ----
+// ---- conversions ----
 
 GUEST_REPLACE_SDK(_ZN2nn6syncpt3sdk32MakeNvRmFenceFromSyncPointHandleEPjS2_RKNS1_15SyncPointHandleE)
 void MakeNvRmFenceFromSyncPointHandle(u32* pOutId, u32* pOutValue, const SyncPointHandle& sync);
-GUEST_ANSWER_SDK(0, "a handle that is reached") u64 MakeSyncPointHandleFromNvRmFence(u32 id, u32 value);
-GUEST_ANSWER_SDK(0, "a sync that is reached", _ZN2nn6syncpt3sdk39MakeNativeSyncHandleFromSyncPointHandleERKNS1_15SyncPointHandleE)
-u64 MakeNativeSyncHandleFromSyncPointHandle(const SyncPointHandle& sync);
+/// One that is reached
+GUEST_REPLACE_SDK() SyncPointHandle MakeSyncPointHandleFromNvRmFence(u32 id, u32 value);
+/// The same words
+GUEST_REPLACE_SDK(_ZN2nn6syncpt3sdk39MakeNativeSyncHandleFromSyncPointHandleERKNS1_15SyncPointHandleE)
+gs::NativeSyncHandle MakeNativeSyncHandleFromSyncPointHandle(const SyncPointHandle& sync);
 
 }  // namespace sdk
 
