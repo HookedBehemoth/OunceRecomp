@@ -1,6 +1,6 @@
 /* The process around the guest: the 64-bit guest window's commit (a range check: the window is mapped
    whole), crash reports with the guest's state, the guest backtrace, stats_after, the Switch 2's counter
-   (CNTPCT_EL0), and functions that do nothing here (memory checkpoints, GPU submissions, a frame-step input filter). */
+   (CNTPCT_EL0), and functions that do nothing here (memory checkpoints, a frame-step input filter). */
 #include "hos.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,18 +137,6 @@ void hos_commit_init(void) {
 /* ---- stand-ins --------------------------------------------------------------------------------------------- */
 void hos_mem_checkpoint(const char *what) { (void)what; }        /* (a profiler's memory timeline) */
 uint64_t hos_frame_step_buttons(uint64_t buttons) { return buttons; }   /* (nn_vi.c) */
-
-/* nvdrv.c's GPU: there is none (the NVN calls go to nvn_native.c), so a submission is only counted. */
-int hos_gpu_async(void) { return 0; }
-void hos_gpu_submit(int channel_fd, const uint64_t *entries, uint32_t n) {
-    static volatile int32_t seen;
-    if (os_atomic_inc(&seen) <= 4) hos_log("gpu: submit of %u entries on channel %d (no GPU yet)", n, channel_fd);
-    (void)entries;
-}
-void hos_gpu_queue_submit(int channel_fd, const uint64_t *entries, uint32_t n, int incr_id) {
-    (void)incr_id;
-    hos_gpu_submit(channel_fd, entries, n);
-}
 
 /* CNTPCT_EL0 at the Switch 2's 31.25 MHz (a64_rt.c's default counts the Switch 1's 19.2 MHz). The SDK checks
    nn::os::GetSystemTickFrequency against 31250000 at init and aborts otherwise. */

@@ -55,7 +55,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.
 6. **Not converted, because it goes:** `nvn_native.c`, `texwatch.c`, `tex_cpu.c`, `texdata.c`, `pools.c` (stages 3 to 6 of the
-   Vulkan plan) and `nvdrv.c`, if nothing reaches the console's driver any more. What is left of them at the end is converted.
+   Vulkan plan). What is left of them at the end is converted.
 7. Assembly stays assembly (`hos_setjmp.c`'s, context switches), in a file of its own.
 
 ## Order

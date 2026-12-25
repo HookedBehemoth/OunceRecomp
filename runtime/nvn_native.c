@@ -25,7 +25,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-void hos_gpu_track(uint64_t gpu, uint64_t cpu, uint64_t size, int on);              /* nvdrv.c */
 void hos_backtrace(void);
 
 /* ---- calling convention: arguments from the guest registers ---- */
@@ -660,7 +659,6 @@ NV(nvnMemoryPoolInitialize,
             die("pool %#llx: its storage %#llx (%#llx bytes) could not be sealed", (unsigned long long)o->gpu,
                 (unsigned long long)o->mem, (unsigned long long)o->size);
     }
-    hos_gpu_track(o->gpu, nvn_pool_class_one_copy(cls) ? o->cpu : o->mem, o->size, 1);
     if (setting_bool(SET_NVN_LOG_POOLS)) {   /* (debugging) who makes each pool */
         char ch[400];
         guest_chain(c, ch, sizeof ch);
@@ -691,7 +689,6 @@ NV(nvnMemoryPoolFinalize) {
             die("pool %#llx: its storage %#llx could not be unsealed", (unsigned long long)o->gpu, (unsigned long long)o->mem);
         rx_nvn_pool_destroy(o->gpu, o->size);   /* (a host-cached pool's bytes back into its storage) */
         game_pool_finalized(o->gpu, o->size);
-        hos_gpu_track(o->gpu, 0, o->size, 0);
         gpu_address_release(o->gpu, o->size);
     }
     o->magic = 0;
@@ -1569,7 +1566,6 @@ NV(nvnNativeImageInitialize) {
     o->size = (uint64_t)o->width * o->height * 4;
     const uint64_t cpu = hos_region_alloc(o->size, 0x10000);
     o->storage = cpu ? gpu_address_reserve(cpu, o->size) : 0;
-    if (o->storage) hos_gpu_track(o->storage, cpu, o->size, 1);
     hos_log("nvn: native image %dx%d format %#x (handle %#llx) at GPU %#llx (CPU %#llx)", o->width, o->height, o->format,
             (unsigned long long)b->handle, (unsigned long long)o->storage, (unsigned long long)cpu);
     RET(o->storage != 0);
@@ -1577,8 +1573,6 @@ NV(nvnNativeImageInitialize) {
 NV(nvnNativeImageFinalize) {
     nvn_native_image *o = (nvn_native_image *)P(0);
     if (o->magic == NVN_MAGIC('N', 'I', 'M', 'G') && o->storage) {
-        const uint64_t cpu = nvn_gpu_guest(o->storage);
-        hos_gpu_track(o->storage, cpu, o->size, 0);
         gpu_address_release(o->storage, o->size);
     }
     o->magic = 0;
@@ -1959,8 +1953,6 @@ static A64Fn native_fn(const char *name) {
     return fn;
 }
 uint64_t nvn_native_proc(const char *name) { return (uint64_t)(uintptr_t)native_fn(name); }
-/* NVN is always this layer (nvdrv.c asks) */
-int nvn_native_on(void) { return 1; }
 
 /* An NVN function the SDK exports, called directly (the lift hooks every one, so the console driver in the SDK
    never runs): the same function the proc table hands out */

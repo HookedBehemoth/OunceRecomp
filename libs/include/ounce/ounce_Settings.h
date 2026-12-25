@@ -125,8 +125,6 @@ extern "C" {
     S(MUTEX_WATCH, "mutex.watch", DEV, "", "<hex>: that mutex's locks and unlocks")                                           \
     S(WAIT_WHO, "wait.who", DEV, "", "a thread name: who wakes its waits")                                                    \
     S(WAIT_WHO_LR, "wait.who_lr", DEV, "", "<hex>: only waits from that caller")                                              \
-    B(LOG_SYNC, "log.sync", DEV, 0, "fences and sync point waits (nvdrv)")                                                    \
-    B(LOG_MAPS, "log.maps", DEV, 0, "every GPU mapping change (nvdrv)")                                                       \
     B(HOSTCALL_STATS, "hostcall.stats", DEV, 0, "at exit, how often each host call ran")                                      \
     B(HOSTCALL_SLOW, "hostcall.slow", DEV, 0, "host calls that take long")                                                    \
     B(KEEP_FREED_PAGES, "mem.keep_freed", DEV, 0, "freed guest pages are kept, not released")                                 \

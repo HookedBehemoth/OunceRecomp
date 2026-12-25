@@ -30,5 +30,4 @@ nn_os_sync.c
 nn_syncpt.c
 nn_vi.c
 nn_video.c
-nvdrv.c
 nvn_native.c
