@@ -17,7 +17,7 @@
 #include "../../../libs/include/nvn/nvn_ProcList.h"
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
-uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
+uint64_t hos_tls_value(uint32_t slot);        /* libs/src/os/os_Thread.cpp */
 
 /* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
    between */

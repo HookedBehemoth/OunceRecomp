@@ -12,7 +12,6 @@
 
 extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
-int hos_mem_ranges(uint64_t (*out)[3], int cap);   // (libs/src/guest/hos_mem.c)
 int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap);   // (runtime/nvn_native.c: the pools mapped from Vulkan)
 extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
 extern volatile int hos_code_game;   // (runtime/scenario.c: this frame runs the game's bodies of debug.orig's functions)

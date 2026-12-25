@@ -2257,8 +2257,8 @@
 8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
 8156ca60 font_plot_caller_a               # docs/direct/terrain-texels.md: reaches the glyph writer
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md
-81681670 sys_setjmp_wrapper               # libs/src/guest/hos_setjmp.c: returns setjmp's result
-81681690 ui_text_box_texture_thread       # libs/src/guest/hos_setjmp.c: UpdateTextBoxTextureThread (setjmp)
+81681670 sys_setjmp_wrapper               # libs/src/guest/guest_Jump.cpp: returns setjmp's result
+81681690 ui_text_box_texture_thread       # libs/src/guest/guest_Jump.cpp: UpdateTextBoxTextureThread (setjmp)
 8170a4e0 phys_vertices_aabb_b             # docs/direct/havok.md: the same loop shape as phys_vertices_aabb (role)
 81730760 phys_hknp_np_convex_kernel       # docs/direct/havok.md: the largest narrowphase kernel under phys_hknp_collide_body_pairs (role)
 81738700 phys_gsk_driver                  # docs/direct/havok.md: Common/Base geometry: calls the GSK steps under phys_hknp_np_convex_kernel (role)
@@ -3339,8 +3339,6 @@
 83c62b10 sys_vi_set_layer_hdr_gamut        # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrContentGamutMetadata's import stub, which frame_present_submit calls
 83c62b20 sys_vi_set_layer_hdr_tone_mapping # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrToSdrToneMappingMetadata's import stub, which frame_present_submit calls
 83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetDisplay120HzRefreshRateCapability's import stub, which sead_framework_graphics_init calls
-83c62e10 sys_os_get_thread_id              # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::GetThreadId's import stub, which thread_sead_entry calls
-83c62e40 sys_os_set_thread_core_mask      # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::SetThreadCoreMask's import stub, which sead_framework_graphics_init calls
 83c62f30 sys_image_jpeg_decoder_ctor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::JpegDecoder's import stub, which texdata_init_jpg calls
 83c62f40 sys_image_jpeg_set_image_data    # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetImageData's import stub, which texdata_init_jpg calls
 83c62f50 sys_image_jpeg_set_resolution_denominator # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetResolutionDenominator's import stub, which texdata_init_jpg calls

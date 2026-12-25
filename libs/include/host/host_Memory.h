@@ -22,6 +22,8 @@ size_t GetPageSize();
 Error ProtectMemory(void* pAddress, size_t size, Protection protection);
 /// Which pages of the page-aligned range are in memory: bit 0 of a byte a page
 Error GetResidentPages(const void* pAddress, size_t size, uint8_t* pOut);
+/// How many bytes of the page-aligned range are in memory; 0 when nothing is mapped there
+uint64_t GetResidentSize(const void* pAddress, size_t size);
 
 /// The process's memory in use, in bytes; 0 when not known
 struct MemoryUse {
@@ -63,8 +65,10 @@ public:
     ~Mapping();
 
     Parts Detach() { return std::exchange(m_Parts, Parts{}); }
+    void* GetData() const { return m_Parts.pData; }
+    size_t GetSize() const { return m_Parts.size; }
     Error Commit(size_t offset, size_t size);
-    uint64_t GetResidentSize() const;
+    uint64_t GetResidentSize() const { return host::GetResidentSize(m_Parts.pData, m_Parts.size); }
 
 private:
     explicit Mapping(const Parts& parts) : m_Parts(parts) {}

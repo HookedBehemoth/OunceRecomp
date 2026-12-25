@@ -14,10 +14,10 @@
 #include <type_traits>
 #include <utility>
 
-#include "guest/hos_guest.h"
 #include "guest/guest_CallCounts.h"
+#include "guest/hos_guest.h"
 
-namespace hrhost {
+namespace guest {
 
 /// a type the boundary copies as bytes (by value: in registers, on the stack, or a copy the caller makes)
 template <typename T>
@@ -113,7 +113,7 @@ public:
         }
     }
 
-    /// runs the function; each call is counted (hr_host_spine_frame)
+    /// runs the function; each call is counted (guest_CallCounts.h)
     void Run(void (*pCode)(GuestContext*)) {
         CountCall(CallKind::Function, m_pLabel, 0);
         hos_guest_call(m_pLabel, reinterpret_cast<uint64_t>(pCode), &m_Args, StackSize ? m_Stack : nullptr, StackSize, &m_Ret);
@@ -180,7 +180,7 @@ private:
 /// arguments read from the call's context (and the guest's stack at its SP) and its result written there, where AAPCS64
 /// puts them. Nothing else of the
 /// context is written: the caller sees the registers PATCH_FUNC's adapter leaves (runtime/patch.h). The context's layout:
-/// hos_guest.h HOS_CTX_X and HOS_CTX_V, which the runtime checks against its own
+/// hos_guest.h HOS_CTX_X and HOS_CTX_V, which guest_Call.cpp checks against a64.h
 class PatchEntry {
 public:
     explicit PatchEntry(GuestContext* pContext) : m_pBytes(reinterpret_cast<unsigned char*>(pContext)) {}
@@ -300,4 +300,4 @@ private:
     uint64_t* m_pMore;
 };
 
-}  // namespace hrhost
+}  // namespace guest

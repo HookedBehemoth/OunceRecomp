@@ -51,12 +51,12 @@ void SetS(int reg, f32 f) { std::memcpy(g_Ret.v[reg], &f, sizeof f); }
 void SetD(int reg, f64 d) { std::memcpy(g_Ret.v[reg], &d, sizeof d); }
 }  // namespace
 
-namespace hrhost {
+namespace guest {
 void CountCall(CallKind, const char*, uint64_t) {}
-}  // namespace hrhost
+}  // namespace guest
 
 extern "C" {
-// (debug.dlist's issuers, libs/src/guest/hos_hostcall.c: the generated patch entries' hrhost::Issued; never armed here)
+// (debug.dlist's issuers, libs/src/guest/guest_Call.cpp: the generated patch entries' guest::Issued; never armed here)
 volatile int32_t hos_issuer_armed;
 int hos_issuer_push(const char*) { return 0; }
 void hos_issuer_pop(int) {}

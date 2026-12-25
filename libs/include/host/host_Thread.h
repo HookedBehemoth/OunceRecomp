@@ -79,6 +79,13 @@ public:
     /// A new thread that runs entry(pArgument), its stack of `stackSize` bytes (0: 8 MB); empty when it could not be made
     static ThreadRef Start(Thread::Entry entry, void* pArgument, size_t stackSize, const char* pName);
 
+    /// The calling thread, also one not started here
+    static ThreadRef Current() {
+        Thread& self = Thread::Current();
+        self.Retain();
+        return ThreadRef(&self);
+    }
+
     ThreadRef() = default;
     ThreadRef(ThreadRef&& other) noexcept : m_pThread(std::exchange(other.m_pThread, nullptr)) {}
     ThreadRef& operator=(ThreadRef&& other) noexcept {
@@ -92,6 +99,7 @@ public:
 
     explicit operator bool() const { return m_pThread != nullptr; }
     Thread* operator->() const { return m_pThread; }
+    Thread& operator*() const { return *m_pThread; }
     /// The reference is the caller's to Release
     Thread* Detach() { return std::exchange(m_pThread, nullptr); }
 

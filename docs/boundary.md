@@ -96,7 +96,7 @@ struct Module {
   header in it: a header that gains an annotation must compile beside the others.
 
 The generator writes each patch's entry into the same files as the calls' bodies: `hos_replace_<label>`,
-`hos_hook_<label>` or `hos_wrap_<label>`, a C function of the call's context (`hrhost::PatchEntry`, `libs/include/guest/guest_BoundaryCode.h`; the context's
+`hos_hook_<label>` or `hos_wrap_<label>`, a C function of the call's context (`guest::PatchEntry`, `libs/include/guest/guest_BoundaryCode.h`; the context's
 layout is `HOS_CTX_X` and `HOS_CTX_V` of `libs/include/guest/hos_guest.h`, which the runtime asserts). The inventory lists it as a
 `replace`, `hook` or `wrap` row. The lift reads the row as a `PATCH_FUNC` without `word(...)` and `body(...)` (the game's
 build, `game.toml`'s `[identity]`, pins what a label names): the lifted `f_<label>` tail-calls the entry, a hook's and a
@@ -154,7 +154,8 @@ GUEST_SVC(0x0C) nn::Result GetThreadPriority(engine::SvcOut<s32>& priority, Hand
   floats, no class above 8 bytes.
 - A class that `libs` declares and the SDK's symbol names must be a class of that name (`struct` and `class` are the same).
   `u64` and `s64` are the console's `unsigned long` and `long`; the generator puts that right on Windows.
-- A `PATCH_FUNC_SYM(symbol)` is a function in the image that has a body: give it a label and use `GUEST_REPLACE(label)`.
+- A `PATCH_FUNC_SYM(symbol)` is a function in the image that has a body: give it a label and use `GUEST_REPLACE(label)`, or
+  `GUEST_REPLACE_SDK(symbol)`, whose operands the lift does not check against the body.
 - **Who calls** ([guest_Context.h](../libs/include/guest/guest_Context.h)): a patch whose last parameter is a
   `guest::ReturnAddress` gets the guest address its call returns to (`x30`; also a `GUEST_REPLACE`'s, a `GUEST_HOOK`'s and a
   `GUEST_WRAP`'s, before the result or the original). A `GUEST_REPLACE_SDK` may take `guest::CallFrames` instead: with it the
@@ -255,7 +256,7 @@ and may only fall.
 ### Banned
 
 The untyped calls these forms replaced (`CallVirtual<`, `CallCode<`, `GetVirtual(`, the slot constants) are gone.
-`RunCode(` is `hrhost::GuestCall`'s own (`libs/include/guest/guest_BoundaryCode.h`, which the generated bodies call) and banned elsewhere in
+`RunCode(` is `guest::GuestCall`'s own (`libs/include/guest/guest_BoundaryCode.h`, which the generated bodies call) and banned elsewhere in
 `libs/` and `hrhost/`: `ounce lint` reports each use as an error,
 `[banned] <mechanism> in <file>:<line>`, whatever `counts.tsv` says. Declare the call instead: `GUEST_VIRTUAL` on the
 class's member, `GUEST_CODE` for a code pointer.
@@ -319,7 +320,7 @@ writes stops the test with the function's name. The stubs are weak, so a test fa
 ## The calling convention
 
 The bodies put each argument where AAPCS64 puts it, run the lifted function on the guest's context
-(`libs/include/guest/guest_BoundaryCode.h`, `hos_guest_call` in `libs/src/guest/hos_hostcall.c`), and read the result where AAPCS64 returns it.
+(`libs/include/guest/guest_BoundaryCode.h`, `hos_guest_call` in `libs/src/guest/guest_Call.cpp`), and read the result where AAPCS64 returns it.
 
 - Whole numbers, enums, `bool`, pointers and references go in `x0`-`x7`. A type of 4 bytes or less is zero-extended
   from 32 bits, as the inventory's `w` registers say. A `bool` result is its lowest bit.

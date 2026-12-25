@@ -66,6 +66,8 @@ const LIBCXX_ARCHIVES: [&str; 2] = ["lib/libc++.a", "lib/libc++abi.a"];
 pub const RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
 /// The PC below the runtime, the renderer and libs (libs/src/host/meson.build): on every system
 pub const HOST_TARGET: &str = "libs/src/host/libhost.a";
+/// What runs the game's program on it (libs/src/guest/meson.build)
+pub const GUEST_TARGET: &str = "libs/src/guest/libguest.a";
 /// The translated frame's archive (hrhost/), which the executable of a game with `spine` in its game.toml links; not
 /// built on Windows yet
 pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
@@ -127,7 +129,7 @@ pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>
     } else if let Some(sr) = sysroot {
         let cache = config().cache_dir();
         #[cfg(not(windows))]
-        // (an older commit's Meson build may not know the option: has_host)
+        // (an older commit's Meson build may not know the option)
         if std::fs::read_to_string(layout.root.join("meson.options")).is_ok_and(|t| t.contains("'sdl_headers'")) {
             options.push(format!("-Dsdl_headers={}", crate::sdl::find(&layout.root, &cache, jobs, sr).display()));
         }
@@ -212,9 +214,8 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let dir = layout.renderer_build();
     let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
     let mut archives = link_archives(layout.kind, spine);
-    if !has_host(&layout.root) {
-        archives.retain(|a| *a != HOST_TARGET);
-    }
+    // (an older commit's reference build (ounce check, statecmp) has not every one)
+    archives.retain(|a| ![HOST_TARGET, GUEST_TARGET].contains(a) || layout.root.join(a).with_file_name("meson.build").is_file());
     let mut ninja_targets = archives.clone();
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
@@ -249,13 +250,8 @@ pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
     if spine {
         archives.push(module);
     }
-    archives.extend(["libs/libounce.a", nn, HOST_TARGET]);
+    archives.extend(["libs/libounce.a", nn, GUEST_TARGET, HOST_TARGET]);
     archives
-}
-
-/// The tree has libs' host. One from before it, an older commit's reference build (ounce check, statecmp), has no such archive
-fn has_host(root: &Path) -> bool {
-    root.join("libs/src/host/meson.build").is_file()
 }
 
 /// What the link takes of the build folder `dir` (or a release's), then the C++ library's archives

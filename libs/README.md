@@ -25,6 +25,7 @@ Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn
 | `game` | `game` | the game's own code the renderer depends on: placements, culling lists, the movie renderer | |
 | `fs` | `fs` | file priorities | |
 | `host` | `host` | the PC: threads, locks, clocks, memory, faults, files, modules; an archive of its own (`libhost.a`) that knows nothing of the game or the runtime. `os.h` is its C interface | |
+| `guest` | `guest` | the game's program as the lifter translated it: its memory, threads, fibers and contexts, the calls into it, the supervisor calls; an archive of its own (`libguest.a`) that calls only `host`. `hos_guest.h` is its C interface | |
 | `ounce` | `ounce` | our side: logging, diagnostics, the NVN handle and texel layer the renderer reads | |
 
 Where a function goes: in the class whose object it works on (its first argument), in the file of that class or of

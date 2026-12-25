@@ -3,7 +3,7 @@
 
 # a function that calls one of these is a setjmp owner (discover)
 setjmp_names = ["__setjmp", "setjmp", "_setjmp"]
-# longjmp: its BR to the setjmp return address is lifted as the host's hos_longjmp (libs/src/guest/hos_setjmp.c)
+# longjmp: its BR to the setjmp return address is lifted as the host's hos_longjmp (libs/src/guest/guest_Jump.cpp)
 longjmp_names = ["longjmp", "_longjmp"]
 
 # functions that do not return whatever their code says: seeds of the noreturn fixed point (summary), by symbol name

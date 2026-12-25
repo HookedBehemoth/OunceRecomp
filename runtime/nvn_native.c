@@ -1555,7 +1555,7 @@ NV(nvnNativeImageBuilderGetNativeImageHandle) { RET(((const nvn_native_image_bui
 NV(nvnNativeImageInitialize) {
     const nvn_native_image_builder *b = (const nvn_native_image_builder *)P(1);
     nvn_native_image *o = (nvn_native_image *)P(0);
-    uint64_t hos_region_alloc(uint64_t size, uint64_t align);   /* hos_mem.c */
+    uint64_t hos_region_alloc(uint64_t size, uint64_t align);   /* guest/hos_guest.h */
     memset(o, 0, sizeof *o);
     o->magic = NVN_MAGIC('N', 'I', 'M', 'G');
     o->format = b->format, o->width = NVN_WINDOW_W, o->height = NVN_WINDOW_H;

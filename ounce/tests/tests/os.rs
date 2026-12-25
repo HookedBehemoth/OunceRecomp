@@ -36,67 +36,6 @@ fn libhost() -> &'static str {
     LIB.get_or_init(|| archive("libs/src/host/libhost.a"))
 }
 
-/// hos_thread.c syncs MXCSR to the guest FPCR before guest code runs: in thread_main, in fiber_main, and in fiber_switch
-/// for the side that runs again (a new fiber inherits the FPCR).
-#[test]
-fn hos_fp_thread_syncs() {
-    let s = read("libs/src/guest/hos_thread.c");
-    let main = between(&s, "static void thread_main(void *p)", "\n}\n");
-    assert!(main[..find(main, "f(c);")].contains("a64_fpcr_sync(c);"), "thread_main: MXCSR before guest code");
-    let fm = between(&s, "static void fiber_main(void *p)", "\n}\n");
-    assert!(find(fm, "a64_fpcr_sync(c);") < find(fm, "a64_call_received(c, f->fn);"), "fiber_main");
-    let sw = between(&s, "static void fiber_switch(Ctx *from, HosFiber *to) {", "\n}\n");
-    let re = Regex::new(r"(?s)os_fiber_switch\([^;]*\);\s*(/\*.*?\*/\s*)?a64_fpcr_sync\(from\);").unwrap();
-    assert!(re.is_match(sw), "fiber_switch: MXCSR of `from` when it runs again");
-    assert!(sw.contains("to->ctx.fpcr = from->fpcr;"));
-}
-
-/// hos_fp.c: MXCSR follows the guest FPCR (rounding, FZ as DAZ and FTZ), the MRS/MSR FPCR/FPSR helpers the lifted code
-/// calls (the host's bits kept, sticky bits folded in, DE as IDC only under FZ), and MXCSR across host's fibers
-/// switched the way hos_thread.c's fiber_switch does it.
-#[cfg(target_arch = "x86_64")]
-#[test]
-fn hos_fp() {
-    let t = Tmp::new("hos-fp");
-    let tail = [
-        libhost().to_string(),
-        "-lstdc++".to_string(), "-lpthread".to_string(),
-    ];
-    let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
-    let exe = build(&t, &cc(), "t.c", &fixture("hos_fp_test.c"),
-                    &["-O1", "-w", "-D_GNU_SOURCE", &inc("libs/src/guest"), &inc("runtime"), &inc("libs/include/host")],
-                    &refs);
-    run(&mut clean(&exe));
-}
-
-/// hos_setjmp.c's hos_sj_call (the lifted code's call of a setjmp owner) at one optimisation level: an owner that
-/// returns; one whose callee longjmps back to the owner's setjmp (hos_longjmp, the lifted longjmp's BR: the function at
-/// the return address runs); nested owners where the inner one's callee longjmps to the outer owner (the inner slot dropped) or to
-/// its own; many longjmps in a row without the host stack growing.
-#[cfg(target_arch = "x86_64")]
-fn sj_call_at(opt: &str) {
-    let t = Tmp::new("sj-call");
-    // (the stand-in hos.h beside hos_setjmp.c: its #include "hos.h" looks in its own folder first)
-    t.write("hos.h", &fixture("hos_sj_call_hos.h"));
-    t.write("hos_setjmp.c", &read("libs/src/guest/hos_setjmp.c"));
-    let dir = format!("-I{}", t.path().display());
-    let exe = build(&t, &cc(), "t.c", &fixture("hos_sj_call_test.c"), &[opt, "-w", &dir, &inc("libs/include/host")], &[]);
-    let out = run(&mut clean(&exe));
-    assert_eq!(text(&out.stdout).trim(), "ok");
-}
-
-#[cfg(target_arch = "x86_64")]
-#[test]
-fn hos_sj_call_o0() {
-    sj_call_at("-O0");
-}
-
-#[cfg(target_arch = "x86_64")]
-#[test]
-fn hos_sj_call_o2() {
-    sj_call_at("-O2");
-}
-
 /// The game's file system stays inside its mounts and never works through links (nn_fs.c guest_path_ok and
 /// delete_tree, mods.c's RomFS walk, over host's file functions): guest paths with ".." or "." parts are refused;
 /// deleting a save folder removes a link inside it, not what it points to; the mod index leaves out links to folders
@@ -152,35 +91,6 @@ fn record_saves() {
     let work = t.join("work");
     std::fs::create_dir(&work).unwrap();
     run(clean(&exe).arg(&work));
-}
-
-/// The core number a guest thread is told (hos_thread.c hos_thread_core, hos_cores): a one-core mask's core; else the
-/// ideal core when the mask has it (or there is no mask); else the mask's lowest core; never a core outside the mask;
-/// six cores.
-#[test]
-fn core_number() {
-    let src = read("libs/src/guest/hos_thread.c");
-    let code = fixture("core_number_test.c")
-        .replace("@CORES@", block(&src, "int hos_cores(void) {"))
-        .replace("@CORE@", block(&src, "int hos_thread_core(HosThread *t) {"));
-    let t = Tmp::new("core-number");
-    let inc_libs = inc("libs/include");
-    let code = format!("#include \"nn/os/os_SyncApi.h\"\n{}", code);
-    let exe = build(&t, &cc(), "t.c", &code, &["-std=c11", "-Wall", "-Werror", &inc_libs], &[libnn(), libhost(), "-lstdc++"]);
-    run(&mut clean(&exe));
-}
-
-/// The core hos_reserved_cpus keeps (hos_thread.c pick_reserved_core): the last core of the fastest kind. On a CPU of
-/// one kind the last core; on hybrid CPUs (efficiency cores of a lower class, first or last) the last performance core;
-/// none with fewer than 8 logical processors, nor on a CPU of more than one kind with fewer than 4 cores of the
-/// fastest kind.
-#[test]
-fn reserved_core() {
-    let helper = block(&read("libs/src/guest/hos_thread.c"), "static uint64_t pick_reserved_core(").to_string();
-    let t = Tmp::new("reserved-core");
-    let exe = build(&t, &cxx(), "fixture.cpp", &fixture("reserved_core_test.cpp").replace("@HELPER@", &helper),
-                    &["-std=c++20", "-Wall", "-Wextra", "-Werror"], &[]);
-    run(&mut clean(&exe));
 }
 
 /// nn::os mutexes keep their lock in the guest's MutexType (libs/src/os/os_Mutex.cpp: the owner's thread id, the

@@ -14,6 +14,6 @@
 namespace hrhost {
 
 /// Calls a function of the host program itself (the game's patches, hr_host.h; the runtime's, hos.h), counted
-#define CALL_HOST(function, ...) (hrhost::CountCall(hrhost::CallKind::System, #function, 0), function(__VA_ARGS__))
+#define CALL_HOST(function, ...) (::guest::CountCall(::guest::CallKind::System, #function, 0), function(__VA_ARGS__))
 
 }  // namespace hrhost

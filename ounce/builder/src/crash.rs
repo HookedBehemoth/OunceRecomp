@@ -1,5 +1,5 @@
 //! crash.txt: a run's crash report made readable. The runtime writes CRASH: lines into log.txt when a fault, an abort()
-//! or hos_fatal ends the game (libs/src/guest/hos_process.c: what and where, the host stack as module+offset, the thread,
+//! or hos_fatal ends the game (libs/src/host/host_Crash.cpp and libs/src/guest/guest_Crash.cpp: what and where, the host stack as module+offset, the thread,
 //! its guest registers and x29 chain), one report at a time. After the run ounce writes them into the run folder's
 //! crash.txt:
 //! - host frames through llvm-symbolizer: function, then file:line (paths from the checkout's root: libs/, runtime/,

@@ -10,11 +10,11 @@
 //! `ounce tool boundary` reads every such declaration with clang's libraries in this process
 //! (src/boundary_shim.cpp), with the flags the build compiles hrhost with, and writes
 //! - the bodies (--cpp): each sets the registers and stack words AAPCS64 gives its arguments, calls the game's function
-//!   f_<label> through hrhost::GuestCall (libs/include/guest/guest_BoundaryCode.h), and reads the result where AAPCS64 returns it;
+//!   f_<label> through ::guest::GuestCall (libs/include/guest/guest_BoundaryCode.h), and reads the result where AAPCS64 returns it;
 //! - the entries of the patches (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP, the same files): hos_replace_<label>,
 //!   hos_hook_<label> and hos_wrap_<label>, which the lifted f_<label> tail-calls with the call's context: each reads the
 //!   arguments where AAPCS64 puts them, calls the libs function and writes its result where AAPCS64 returns it
-//!   (hrhost::PatchEntry); a hook runs the game's function after it, hos_orig_<label>, unless it replaced it; a wrap gets
+//!   (::guest::PatchEntry); a hook runs the game's function after it, hos_orig_<label>, unless it replaced it; a wrap gets
 //!   an engine::Original that calls hos_orig_<label> as a body calls a function (hos_original_<label>);
 //! - the entries of the SDK's functions (GUEST_REPLACE_SDK, imp_<symbol>, which the lifted code calls for the image's import)
 //!   and of the supervisor calls (GUEST_SVC, hos_svc_<number>); an answered SDK function's body (GUEST_ANSWER_SDK);
@@ -968,7 +968,7 @@ fn svc_entry(d: &Decl) -> String {
         "extern \"C\" unsigned __int128 {}(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7, uint64_t address, uint64_t* pMore) {{",
         d.entry()
     );
-    let _ = writeln!(s, "    hrhost::SvcEntry entry({{x0, x1, x2, x3, x4, x5, x6, x7}}, pMore);");
+    let _ = writeln!(s, "    ::guest::SvcEntry entry({{x0, x1, x2, x3, x4, x5, x6, x7}}, pMore);");
     for (k, o) in svc.outs.iter().enumerate() {
         let _ = writeln!(s, "    engine::SvcOut<{}> out{};", o.1, k + 1);
     }
@@ -1010,7 +1010,7 @@ pub fn body(d: &Decl) -> String {
         let l = &v.default.as_ref().unwrap().0;
         let classes: Vec<&str> = v.classes.iter().map(|c| c.0.as_str()).collect();
         return format!(
-            "// whether slot {:#x} holds {l} (a vtable of {}) ({})\nauto {}() const{} -> bool {{\n    return hrhost::VirtualCode(this, {:#x}) == reinterpret_cast<uint64_t>(&f_{l});\n}}\n",
+            "// whether slot {:#x} holds {l} (a vtable of {}) ({})\nauto {}() const{} -> bool {{\n    return ::guest::VirtualCode(this, {:#x}) == reinterpret_cast<uint64_t>(&f_{l});\n}}\n",
             v.slot,
             classes.join(", "),
             d.at,
@@ -1042,16 +1042,16 @@ pub fn body(d: &Decl) -> String {
     let _ = writeln!(s, "{}", head(d));
     if let Some(v) = &d.virt {
         // (the code the object's own vtable holds in the slot; the game's devirtualized default runs libs' port of it)
-        let _ = writeln!(s, "    const uint64_t code = hrhost::VirtualCode(this, {:#x});", v.slot);
+        let _ = writeln!(s, "    const uint64_t code = ::guest::VirtualCode(this, {:#x});", v.slot);
         if let Some((l, _, port)) = &v.default {
             let args: Vec<String> = (0..d.params.len()).map(|i| format!("a{i}")).collect();
             let _ = writeln!(s, "    if (code == reinterpret_cast<uint64_t>(&f_{l})) return this->{port}({});", args.join(", "));
         }
-        let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
+        let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
     } else if d.code.is_some() {
-        let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
+        let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
     } else {
-        let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.label);
+        let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.label);
     }
     if d.method != Method::None {
         let _ = writeln!(s, "    call.Whole(0, this);");
@@ -1080,7 +1080,7 @@ fn arguments(d: &Decl) -> String {
         if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
             let _ = writeln!(
                 s,
-                "    static_assert(sizeof(a{i}) == {} && alignof({t}) == {} && hrhost::IsPlain<{t}>, \"{}: parameter {} is not what the boundary was made for\");",
+                "    static_assert(sizeof(a{i}) == {} && alignof({t}) == {} && ::guest::IsPlain<{t}>, \"{}: parameter {} is not what the boundary was made for\");",
                 sh.size,
                 sh.align,
                 d.label,
@@ -1109,10 +1109,10 @@ fn run_and_return(d: &Decl, run: &str) -> String {
         }
         Some((r, sh)) => {
             if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
-                let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && hrhost::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
+                let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && ::guest::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
             }
             if d.indirect {
-                let _ = writeln!(s, "    hrhost::ResultMemory<{r}> result;\n    call.Whole(8, result.Get());\n    {run}\n    return result.Take();");
+                let _ = writeln!(s, "    ::guest::ResultMemory<{r}> result;\n    call.Whole(8, result.Get());\n    {run}\n    return result.Take();");
             } else {
                 let read = match sh.kind {
                     Kind::Int => format!("ResultWhole<{r}>()"),
@@ -1137,7 +1137,7 @@ fn original(d: &Decl) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "// {}: the game's body, as the wrap calls it ({})", d.label, d.at);
     let _ = writeln!(s, "static auto hos_original_{}({}) -> {} {{", d.label, ps.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())));
-    let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.label);
+    let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.label);
     if d.method != Method::None {
         let _ = writeln!(s, "    call.Whole(0, self);");
     }
@@ -1188,7 +1188,7 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             _ => "",
         }
     );
-    // (the body: a twin's port; else hos_body_<label>, inlined into the entry, which runs it through hrhost::Issued
+    // (the body: a twin's port; else hos_body_<label>, inlined into the entry, which runs it through ::guest::Issued
     // while debug.dlist records: the label on the thread's issuer stack, docs/dlist.md. Off, the entry tests one global
     // before the body, which keeps its own code: no frame or cleanup of its own for the label)
     if d.kind == "sdk" {
@@ -1199,13 +1199,13 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     } else {
         let _ = writeln!(s, "[[gnu::always_inline]] static inline void hos_body_{}(GuestContext* pContext) {{", d.label);
     }
-    let _ = writeln!(s, "    hrhost::PatchEntry entry(pContext);");
+    let _ = writeln!(s, "    ::guest::PatchEntry entry(pContext);");
     let mut args: Vec<String> = Vec::new();
     for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
         if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
             let _ = writeln!(
                 s,
-                "    static_assert(sizeof({}) == {} && alignof({}) == {} && hrhost::IsPlain<std::remove_cvref_t<{t}>>, \"{}: parameter {} is not what the boundary was made for\");",
+                "    static_assert(sizeof({}) == {} && alignof({}) == {} && ::guest::IsPlain<std::remove_cvref_t<{t}>>, \"{}: parameter {} is not what the boundary was made for\");",
                 ti(t), sh.size, ti(t), sh.align, d.label, i + 1
             );
         }
@@ -1300,7 +1300,7 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     }
     if !twin {
         let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
-        let _ = writeln!(s, "    if (__builtin_expect(hos_issuer_armed != 0, 0)) return hrhost::Issued(\"{0}\", hos_body_{0}, pContext);", d.label);
+        let _ = writeln!(s, "    if (__builtin_expect(hos_issuer_armed != 0, 0)) return ::guest::Issued(\"{0}\", hos_body_{0}, pContext);", d.label);
         let _ = writeln!(s, "    hos_body_{}(pContext);\n}}", d.label);
     }
     if twin {
@@ -1886,7 +1886,7 @@ mod tests {
         resolve(&mut d, None, Some(&vt)).unwrap();
         let b = body(&d[0]);
         assert!(b.starts_with("// slot 0x100 of vt_owner, vt_other: x0, w1 -> x0"), "{b}");
-        assert!(b.contains("const uint64_t code = hrhost::VirtualCode(this, 0x100);\n    hrhost::GuestCall<0> call(\"gsys::Owner::GetModel\");"), "{b}");
+        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);\n    ::guest::GuestCall<0> call(\"gsys::Owner::GetModel\");"), "{b}");
         assert!(b.contains("call.RunCode(code);\n    return call.ResultWhole<const gsys::Model *>();"), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("virtual\tvt_owner+0x100\t0x84c81020\tx0\tx0,w1\t0\tgsys::Owner::GetModel\tconst gsys::Model *(int) const\tlibs/include/a.h:7"), "{inv}");
@@ -1915,7 +1915,7 @@ mod tests {
         resolve(&mut d, None, Some(&vt)).unwrap();
         let b = body(&d[0]);
         assert!(b.starts_with("// slot 0x100 of a class of no known vtable (GUEST_CLASS(), unchecked): x0, w1 -> x0"), "{b}");
-        assert!(b.contains("const uint64_t code = hrhost::VirtualCode(this, 0x100);") && b.contains("call.RunCode(code);"), "{b}");
+        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);") && b.contains("call.RunCode(code);"), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("virtual\t-+0x100\t0x00000000\tx0\tx0,w1\t0\tgsys::Owner::GetModel\t"), "{inv}");
         assert_eq!(inv.matches("\nvirtual\t").count(), 1, "{inv}");
@@ -1924,7 +1924,7 @@ mod tests {
         let is = "decl\thookshot.guest_virtual_is:0x18:owner_lock\tgsys::Owner::HasOwnLock\t/r/libs/include/a.h\t9\tconst\t0\t0\t0\nclass\tvt_owner\nresult\tbool\tint\t1\t1\t0\t0\n";
         let mut d = parse_scan(is, root).unwrap();
         resolve(&mut d, Some(&read_labels("80713fc0 owner_lock\n")), Some(&vt)).unwrap();
-        assert!(body(&d[0]).contains("auto gsys::Owner::HasOwnLock() const -> bool {\n    return hrhost::VirtualCode(this, 0x18) == reinterpret_cast<uint64_t>(&f_owner_lock);"), "{}", body(&d[0]));
+        assert!(body(&d[0]).contains("auto gsys::Owner::HasOwnLock() const -> bool {\n    return ::guest::VirtualCode(this, 0x18) == reinterpret_cast<uint64_t>(&f_owner_lock);"), "{}", body(&d[0]));
         let inv = inventory(&d);
         assert!(inv.contains("virtual_is\tvt_owner+0x18=owner_lock\t0x84c81020\t") && inv.contains("name\towner_lock\t0x80713fc0\t"), "{inv}");
         assert!(err(&is.replace("result\tbool", "param\tint\tint\t4\t4\t0\t0\nresult\tbool")).contains("bool Name() const"));
@@ -1950,14 +1950,14 @@ mod tests {
         let d = parse_scan(text, root).unwrap();
         assert_eq!((d[0].registers(), d[0].result_regs.as_str(), d[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_replace_t_draw".to_string()));
         let e = patch_entry(&d[0], false);
-        assert!(e.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    if (__builtin_expect(hos_issuer_armed != 0, 0)) return hrhost::Issued(\"t_draw\", hos_body_t_draw, pContext);\n    hos_body_t_draw(pContext);\n}"), "{e}");
-        assert!(e.contains("static inline void hos_body_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{e}");
+        assert!(e.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    if (__builtin_expect(hos_issuer_armed != 0, 0)) return ::guest::Issued(\"t_draw\", hos_body_t_draw, pContext);\n    hos_body_t_draw(pContext);\n}"), "{e}");
+        assert!(e.contains("static inline void hos_body_t_draw(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Layer*>(0)->gsys::Layer::Draw(entry.Whole<std::type_identity_t<agl::DrawHolder &>>(1), entry.Fraction<std::type_identity_t<float>>(0)));"), "{e}");
         assert!(inventory(&d).contains("replace\tt_draw\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Layer::Draw\tbool(agl::DrawHolder &, float)\thrhost/p.h:3"));
         // (a twin build's (docs/twin.md): the port under another name, the entry runs it with the game's body; the
         // result's bytes: a bool's one in x0)
         let t = patch_entry(&d[0], true);
-        assert!(t.contains("static void hos_port_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{t}");
+        assert!(t.contains("static void hos_port_t_draw(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);"), "{t}");
         assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static ounce::TwinSite s_Site{\"t_draw\", {'x', 1}, 0};\n    ounce::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
         let tc = cpp(&d, false, true);
         assert!(tc.contains("#include \"ounce/ounce_Twin.h\"") && tc.contains("extern \"C\" void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
@@ -2028,7 +2028,7 @@ mod tests {
         // (no label file has it: the lift finds the symbol)
         resolve(&mut d, Some(&read_labels("")), None).unwrap();
         let e = cpp(&d, false, true);
-        assert!(e.contains("extern \"C\" void imp__ZN2nn2oe7SetNameEPKcm(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);\n"), "{e}");
+        assert!(e.contains("extern \"C\" void imp__ZN2nn2oe7SetNameEPKcm(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);\n"), "{e}");
         assert!(e.contains("entry.SetWords<std::type_identity_t<nn::Result>>(nn::oe::SetName(entry.Whole<std::type_identity_t<const char *>>(0), entry.Whole<std::type_identity_t<unsigned long>>(1)));\n}\n"), "{e}");
         assert!(!e.contains("hos_orig_") && !e.contains("Issued") && !e.contains("TwinSite"), "{e}");
         assert!(inventory(&d).contains("sdk\t_ZN2nn2oe7SetNameEPKcm\t0x00000000\tx0\tx0,x1\t0\tnn::oe::SetName\tnn::Result(const char *, unsigned long)\tlibs/include/nn/oe.h:3"), "{}", inventory(&d));
@@ -2088,7 +2088,7 @@ mod tests {
         let w = parse_scan(wrap, root).unwrap();
         assert_eq!((w[0].registers(), w[0].result_regs.as_str(), w[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_wrap_t_play".to_string()));
         let e = patch_entry(&w[0], false);
-        assert!(e.contains("static auto hos_original_t_play(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    hrhost::GuestCall<0> call(\"t_play\");\n    call.Whole(0, self);\n    call.Whole(1, a0);\n    call.Fraction(0, a1);\n    call.Run(hos_orig_t_play);\n    return call.ResultWhole<bool>();\n}"), "{e}");
+        assert!(e.contains("static auto hos_original_t_play(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    ::guest::GuestCall<0> call(\"t_play\");\n    call.Whole(0, self);\n    call.Whole(1, a0);\n    call.Fraction(0, a1);\n    call.Run(hos_orig_t_play);\n    return call.ResultWhole<bool>();\n}"), "{e}");
         assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Movie*>(0)->gsys::Movie::Play(entry.Whole<std::type_identity_t<const char *>>(1), entry.Fraction<std::type_identity_t<float>>(0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_t_play)));"), "{e}");
         assert!(inventory(&w).contains("wrap\tt_play\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\thrhost/p.h:5"));

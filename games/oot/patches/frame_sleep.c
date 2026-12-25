@@ -1,12 +1,12 @@
 /* The game's frame loop and the clock: its present's event poll and its calc jobs' waits slept the host's way, and its
-   frame-end clock read, which names the graphics module (libs/src/guest/hos_thread.c's sleeps and ticks). */
+   frame-end clock read, which names the graphics module (libs/src/guest/guest_Clock.cpp: its sleeps and ticks). */
 #include "hos.h"
 #include "os.h"
 #include <stdlib.h>
 #include <string.h>
 
-void hos_sleep_logged(int64_t ns, uint64_t lr);   /* (hos_thread.c) */
-uint64_t hos_tick_read(uint64_t lr);             /* (hos_thread.c) */
+void hos_sleep_logged(int64_t ns, uint64_t lr);   /* (guest/hos_guest.h) */
+uint64_t hos_tick_read(uint64_t lr);             /* (guest/hos_guest.h) */
 extern volatile uint64_t hos_gfx_module;         /* (frame_rate.c) */
 
 /* The calc jobs' runner f_800998a0 (label job_calc_runner: main and ModuleSystemWorker1-5 in calc stage C,

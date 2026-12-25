@@ -58,7 +58,7 @@ static void poke_multiwait_key(uint64_t key) {
 
 /* how long a wait spins before it sleeps, in ns: threads.spin_us (default 5 us; 0: no spin). The default was 20 us; one
    market bench per setting at ea6b61d8 gave CPU over 600 frames 16.02 s at 20 us, 14.75 s at 5, 14.77 s at 0, frame
-   mean and median unchanged, p99 10.06 / 10.07 / 10.46 ms. Also the arbitration mutex's spin (hos_svc.c) */
+   mean and median unchanged, p99 10.06 / 10.07 / 10.46 ms. Also the arbitration mutex's spin (libs/src/guest/guest_Kernel.cpp) */
 int64_t hos_spin_ns(void) {
     static int64_t ns = -1;
     if (ns < 0) {
@@ -560,7 +560,7 @@ static uint64_t wait_any(uint64_t multiwait, int64_t timeout_ns) {
         const int64_t now = hos_now_ns();
         if (timeout_ns == 0 || (timeout_ns > 0 && now >= deadline)) break;
         const int64_t left = wake - now;
-        hos_cv_sleep(&mw_cv, &mw_lock, wake == INT64_MAX ? OS_FOREVER : left < 1000 ? 1000 : left);
+        os_cond_wait(&mw_cv, &mw_lock, wake == INT64_MAX ? OS_FOREVER : left < 1000 ? 1000 : left);
     }
     os_atomic_dec(&mw_waiting);
     os_mutex_unlock(&mw_lock);

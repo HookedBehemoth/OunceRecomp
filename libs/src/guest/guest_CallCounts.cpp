@@ -1,80 +1,94 @@
-// How many calls the translated frame still makes back into the game, by function, per frame: logged once a run
-// (docs/graphics/seam/frame-spine.md). What it lists is what is left to translate
-#include "hos.h"
-#include "hr_host.h"
-
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cstdio>
-#include <type_traits>
-#include <vector>
-
-#include "engine/engine_Calls.h"
 #include "guest/guest_CallCounts.h"
 
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <vector>
+
+#include "host/host_Log.h"
+
+namespace guest {
+
 namespace {
-constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)
 
-using Kind = hrhost::CallKind;
+constexpr int64_t kFirstPresent = 600, kLastPresent = 800, kEvery = 600;
+constexpr double kFrames = static_cast<double>(kLastPresent - kFirstPresent);
 
-// One count per function, and for a virtual call per code pointer it led to
+/// A function's count, and for a virtual call one per code pointer it led to
 struct Entry {
-    std::atomic<uint64_t> key{0};
-    std::atomic<uint32_t> count{0};
-    std::atomic<const char*> name{nullptr};
-    std::atomic<uint64_t> code{0};
-    std::atomic<Kind> kind{};
+    std::atomic<uint64_t> key;   ///< 0: free
+    std::atomic<uint32_t> count;
+    std::atomic<const char*> pName;
+    std::atomic<uint64_t> code;
+    std::atomic<CallKind> kind;
 };
-std::array<Entry, 4096> g_entries;
-std::atomic<uint32_t> g_not_kept{0};
-std::atomic<bool> g_counting{false};
+constexpr size_t kEntries = 4096;
+constinit Entry s_Entries[kEntries]{};
+constinit std::atomic<uint32_t> s_NotKept{0};
+constinit std::atomic<bool> s_IsCounting{false};
+
+void Report(int64_t present) {
+    struct Row {
+        CallKind kind;
+        const char* pName;
+        uint64_t code;
+        uint32_t count;
+    };
+    std::vector<Row> rows;
+    double totals[3] = {};
+    for (const Entry& entry : s_Entries) {
+        const Row row{entry.kind, entry.pName, entry.code, entry.count};
+        if (!row.pName || row.count == 0) continue;
+        rows.push_back(row);
+        totals[static_cast<int>(row.kind)] += row.count;
+    }
+    std::ranges::sort(rows, std::greater{}, &Row::count);
+    host::Log("frame spine: calls back into the game, presents %lld to %lld, a frame: %.1f functions, %.1f virtual ones; %.1f of the system (%u not kept)",
+              static_cast<long long>(present - (kLastPresent - kFirstPresent)), static_cast<long long>(present), totals[0] / kFrames, totals[1] / kFrames,
+              totals[2] / kFrames, s_NotKept.load());
+    for (const Row& row : rows) {
+        static constexpr const char* kKinds[] = {"function", "virtual", "system"};
+        char code[24] = "";
+        if (row.code != 0) std::snprintf(code, sizeof(code), " %#llx", static_cast<unsigned long long>(row.code));
+        host::Log("frame spine: call back: %9.2f %-8s %s%s", row.count / kFrames, kKinds[static_cast<int>(row.kind)], row.pName, code);
+    }
+}
 
 }  // namespace
 
-void hrhost::CountCall(CallKind kind, const char* name, uint64_t code) {
-    if (!g_counting.load(std::memory_order_relaxed)) return;
-    const uint64_t key = code * 0x9e3779b97f4a7c15ull ^ reinterpret_cast<uint64_t>(name);
-    uint64_t at = (key ^ (key >> 13) ^ (key >> 41)) * 0x9e3779b97f4a7c15ull >> 52;
-    for (size_t tries = 0; tries < g_entries.size(); tries++, at = (at + 1) % g_entries.size()) {
-        Entry& e = g_entries[at];
-        uint64_t found = e.key.load(std::memory_order_relaxed);
-        if (found == 0 && e.key.compare_exchange_strong(found, key)) {
+void CountCall(CallKind kind, const char* pName, uint64_t code) {
+    if (!s_IsCounting.load(std::memory_order_relaxed)) return;
+    constexpr uint64_t kSpread = 0x9e3779b97f4a7c15;
+    const uint64_t key = code * kSpread ^ reinterpret_cast<uint64_t>(pName);
+    size_t at = (key ^ (key >> 13) ^ (key >> 41)) * kSpread >> 52;
+    static_assert(kEntries == 1 << 12);
+    for (size_t tries = 0; tries < kEntries; ++tries, at = (at + 1) % kEntries) {
+        Entry& entry = s_Entries[at];
+        uint64_t found = entry.key.load(std::memory_order_relaxed);
+        if (found == 0 && entry.key.compare_exchange_strong(found, key)) {
             found = key;
-            e.name = name, e.code = code, e.kind = kind;
+            entry.pName = pName;
+            entry.code = code;
+            entry.kind = kind;
         }
-        if (found == key) { e.count.fetch_add(1, std::memory_order_relaxed); return; }
+        if (found != key) continue;
+        entry.count.fetch_add(1, std::memory_order_relaxed);
+        return;
     }
-    g_not_kept++;
+    ++s_NotKept;
 }
 
-void hr_host_spine_frame(int64_t present) {
-    if (present >= k_first_present && (present - k_first_present) % k_every == 0) {
-        for (Entry& e : g_entries) e.count = 0;
-        g_counting = true;
+void CountCallsAtPresent(int64_t present) {
+    if (present >= kFirstPresent && (present - kFirstPresent) % kEvery == 0) {
+        for (Entry& entry : s_Entries) entry.count = 0;
+        s_IsCounting = true;
     }
-    if (present < k_last_present || (present - k_last_present) % k_every != 0 || !g_counting) return;
-    g_counting = false;
-    const double frames = double(k_last_present - k_first_present);
-    struct Row { Kind kind; const char* name; uint64_t code; uint32_t count; };
-    std::vector<Row> rows;
-    double totals[3] = {};
-    for (const Entry& e : g_entries) {
-        const char* name = e.name.load();
-        if (!name || !e.count.load()) continue;
-        rows.push_back({e.kind.load(), name, e.code.load(), e.count.load()});
-        totals[int(e.kind.load())] += e.count.load();
-    }
-    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.count > b.count; });
-    char line[256];
-    const auto put = [&] { hos_log("%s", line); };
-    std::snprintf(line, sizeof line, "frame spine: calls back into the game, presents %lld to %lld, a frame: %.1f functions, %.1f virtual ones; %.1f of the system (%u not kept)",
-                  (long long)(present - (k_last_present - k_first_present)), (long long)present, totals[0] / frames, totals[1] / frames, totals[2] / frames, g_not_kept.load());
-    put();
-    for (const Row& r : rows) {
-        const char* kinds[] = {"function", "virtual", "system"};
-        std::snprintf(line, sizeof line, "frame spine: call back: %9.2f %-8s %s", r.count / frames, kinds[int(r.kind)], r.name);
-        if (r.code) std::snprintf(line, sizeof line, "frame spine: call back: %9.2f %-8s %s %#llx", r.count / frames, kinds[int(r.kind)], r.name, (unsigned long long)r.code);
-        put();
-    }
+    if (present < kLastPresent || (present - kLastPresent) % kEvery != 0 || !s_IsCounting) return;
+    s_IsCounting = false;
+    Report(present);
 }
+
+}  // namespace guest
+
+/// (games/oot/patches/hooks.c, by hrhost/hr_host.h)
+extern "C" void hr_host_spine_frame(int64_t present) { guest::CountCallsAtPresent(present); }

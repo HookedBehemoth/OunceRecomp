@@ -385,7 +385,7 @@ static uint64_t pool_growth(void) { return pool_size() - 0x13100000ULL; }
 
 /* (game_hooks.h) the pool's whole growth over the shipped one comes on top of the console's memory: nninitStartup sizes the
    heap as total - used - 2802 MB (sys_nninit_startup), so the heap, which holds the grown Graphics heap, grows by as much,
-   and the virtual-address heap's free figure (total - used, used counting the heap: libs/src/guest/hos_mem.c) stays the console's.
+   and the virtual-address heap's free figure (total - used, used counting the heap: libs/src/guest/guest_Memory.cpp) stays the console's.
    (Before, only the part a 3D scale above 1.0 and the shadow resolutions add came on top, and the output's part came out
    of the heap's room: a 3D scale of 2.0 at a 2560 x 1440 frame did not fit) */
 uint64_t game_memory_extra(void) { return pool_growth(); }

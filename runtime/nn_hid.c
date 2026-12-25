@@ -974,8 +974,6 @@ static void npad_states(Ctx *c) {
         read_input(&buttons, stick);
         input_record_replay(&buttons, stick);
     }
-    uint64_t hos_frame_step_buttons(uint64_t buttons);   /* nn_vi.c: the frame step of the wheel and quick menus */
-    if (connected) buttons = hos_frame_step_buttons(buttons);
     int64_t s = ++sampling;
     for (int i = 0; i < count; i++) {
         uint64_t e = out + (uint64_t)i * STATE_SIZE;

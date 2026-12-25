@@ -254,7 +254,7 @@ impl NvnRawNumbers {
 /// libs' `host` and `guest`: the PC's own code and what runs the game on it, with no function of the game's behind them
 /// (docs/libs-cpp-plan.md), so the rules
 /// that ask for one (an empty body's citation, a deviation's tag, a label beside a symbol) pass it by, and so do those
-/// that send to a header of nn:: (util_BitUtil.h, os_Atomic.h), as they include nothing above them
+/// that send to a header of nn:: (util_BitUtil.h, os_Atomic.h, NN_OFFSETOF), as they include nothing above them
 pub(crate) fn is_below_nn(rel: &str) -> bool {
     let rel = rel.strip_prefix("libs/").unwrap_or(rel);
     ["include/host/", "src/host/", "include/guest/", "src/guest/"].iter().any(|d| rel.starts_with(d))
@@ -318,7 +318,7 @@ fn lint_sources(root: &Path) -> Vec<String> {
                     }
                 }
                 let code = line.split("//").next().unwrap_or("");
-                if !OFFSETOF_ALLOWED.contains(&rel.as_str()) && offsetof.is_match(code) {
+                if !OFFSETOF_ALLOWED.contains(&rel.as_str()) && !is_below_nn(&rel) && offsetof.is_match(code) {
                     errors.push(format!("{rel}:{lineno}: [nn-offsetof] NN_OFFSETOF (nn/types.h), not offsetof or __builtin_offsetof"));
                 }
                 if !MEMBER_OFFSET_ALLOWED.contains(&rel.as_str()) && member_offset.is_match(code) {
