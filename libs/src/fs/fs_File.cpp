@@ -174,7 +174,7 @@ u32 DeleteFile(const char* pPath) {
 u32 RenameFile(const char* pPath, const char* pNewPath) {
     Resolved from, to;
     if (!ResolveWritable(GuestPath(pPath), &from) || !ResolveWritable(GuestPath(pNewPath), &to)) return kResultPathNotFound;
-    return ToResult(host::Rename(from.path.text, to.path.text, host::Replace::Yes), from.path);
+    return ToResult(host::Rename(from.path.text, to.path.text, host::Replace::No), from.path);
 }
 
 }  // namespace nn::fs

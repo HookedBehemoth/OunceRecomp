@@ -100,6 +100,9 @@ void TestFiles() {
 
     NN_TEST_CHECK(RenameFile("save:/slot/progress.sav", "save:/slot/old.sav") == 0 && !Exists("save:/slot/progress.sav") && Exists("save:/slot/old.sav"));
     NN_TEST_CHECK(RenameFile("save:/slot/none", "save:/slot/x") == kNotFound);
+    NN_TEST_CHECK(CreateFile("save:/slot/other.sav", 3) == 0 && RenameFile("save:/slot/old.sav", "save:/slot/other.sav") == kAlreadyExists);
+    NN_TEST_CHECK(Open(&file, "save:/slot/other.sav") == 0 && GetFileSize(&size, file) == 0 && size == 3 && Exists("save:/slot/old.sav"));
+    CloseFile(file);
     NN_TEST_CHECK(DeleteFile("save:/slot/old.sav") == 0 && DeleteFile("save:/slot/old.sav") == kNotFound);
 }
 

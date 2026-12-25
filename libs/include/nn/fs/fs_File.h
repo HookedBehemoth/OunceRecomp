@@ -32,6 +32,7 @@ GUEST_REPLACE_SDK() u32 SetFileSize(FileHandle handle, s64 size);
 
 GUEST_REPLACE_SDK() u32 CreateFile(const char* pPath, s64 size);
 GUEST_REPLACE_SDK() u32 DeleteFile(const char* pPath);
+/// An error when the new name exists
 GUEST_REPLACE_SDK() u32 RenameFile(const char* pPath, const char* pNewPath);
 
 }  // namespace nn::fs
