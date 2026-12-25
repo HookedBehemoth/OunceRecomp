@@ -2852,7 +2852,7 @@ struct GUEST_CLASS(vt_game_banc_param) GameBancParam : agl::utl::InheritedParame
     const void* pHeightMapParam = nullptr;                    // +0x168: the HeightMapParam
     u8 reserved170[0x90] = {};
     ParamObjGroup<WaterFogParam> waterFogs;                   // +0x200
-    u8 reserved220[0x20] = {};
+    u8 reserved228[0x18] = {};
     const SceneShadowSetting* pSceneShadowSetting = nullptr;  // +0x240
     u8 reserved248[0x20] = {};
     ShadowBoxParamGroup shadowBoxGroups;                      // +0x268

@@ -1,29 +1,25 @@
-"""The game's settings classes, read out of its image, and their layout table for libs (libs/settings/layout.tsv).
+"""The game's settings classes, read out of its image, and libs' descriptions of them (libs/settings) against it.
 
-Every settings class (game::gfx::WaterFogParam, 1915 in oot) has a virtual table with functions that give its name and
+Every settings class (game::gfx::WaterFogParam, 1914 in oot) has a virtual table with functions that give its name and
 size, and that hand each of its values to a callback. Run in Unicorn (emu.py) on an empty object, they tell each value's
 name, type, offset and own byte. Cached in work/re/<game>/settings.json.
 
     re settings list [<text>]    the classes whose name has the text
-    re settings show <class>...  a class as the .settings file libs would have of it, without the comments
-    re settings table            writes the layout table: the classes that libs/settings/*.settings describe
-    re settings check            whether the table still is what `table` would write (ounce lint)
+    re settings show <class>...  a class as the .settings file libs would have of it, without the comments, and the line
+                                 of games/<game>/patches/image_symbols.h it needs
+    re settings check            whether libs/settings/*.settings have the game's names, types and order, and the places
+                                 ounce works out from them are the game's (ounce lint)
 """
 import collections
 import glob
 import json
 import os
-import re
 import struct
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FOLDER = os.path.join(os.path.dirname(os.path.dirname(HERE)), "libs", "settings")
-TABLE = os.path.join(FOLDER, "layout.tsv")
-HEAD = """\
-# The settings classes in the game's memory, read out of its image by `re --game oot settings table`: do not edit.
-# A class: its name, its size, its type object. Its values: name, type, offset, own byte (bit 0: the object sets it)
-"""
+ROOT = os.path.dirname(os.path.dirname(HERE))
 # a virtual function every settings class shares: a class's table is found by a pointer to it. The others by their slot:
 SHARED = "settings_text_visit"
 NAME, SIZE, GROUPS, REFERENCES, VALUES = 3, 5, 7, 8, 9
@@ -33,7 +29,7 @@ TYPES = {(4, "%f"): "f32", (4, "%d"): "s32", (4, ""): "s32", (4, "%u"): "u32", (
 
 
 def extract(g):
-    """{class: {size, type, values: [[name, type, offset, own byte]]}}"""
+    """{class: {size, types, values: [[name, type, offset, own byte]]}}, the values in the class's order"""
     import emu
     e = emu.Emu(g)
     shared = g.by_label.get(SHARED) or sys.exit("re: settings: games/%s/labels.txt has no %s" % (g.game, SHARED))
@@ -81,7 +77,7 @@ def extract(g):
 
         def value(w, ctype, at):
             owners.add(w[1])
-            values.append((w[2] - obj, [text(w[0]), ctype, at - obj, w[2] - obj]))
+            values.append(((w[1], w[3] & 0xffffffff), [text(w[0]), ctype, at - obj, w[2] - obj]))
 
         for w, accessor in run(slot[VALUES]):
             ints[accessor[0]] += type_of(accessor[0]) == "s32"
@@ -90,7 +86,6 @@ def extract(g):
         for w, _ in run(slot[GROUPS]):
             name, at = references.get(w[2], ("[]", w[5]))
             value(w, name.replace("__", "::"), at)
-        # (the own bytes are in the order of the class's values)
         out[text(e.call(slot[NAME]).x0).replace("__", "::")] = {
             "size": e.call(slot[SIZE]).x0, "types": sorted(owners), "values": [v for _, v in sorted(values)]}
     # (an enum prints as a number, too, but each has an accessor of its own: the one most values share is s32's)
@@ -122,27 +117,68 @@ def find(found, name):
     return found.get(name) or sys.exit("re: settings: the game has no settings class %s (re settings list)" % name)
 
 
-def table(found):
-    """the layout table's text: the classes of libs/settings/*.settings"""
-    names = set()
-    for path in glob.glob(os.path.join(FOLDER, "*.settings")):
-        names |= set(re.findall(r"^class\s+([\w:]+)", open(path, encoding="utf-8").read(), re.M))
-    out = [HEAD]
-    for name in sorted(names):
-        c = find(found, name)
-        if len(c["types"]) != 1:
-            sys.exit("re: settings: %s has values of a class it extends: the table has no way to say so yet" % name)
-        out.append("%s\t%#x\t%#x\n" % (name, c["size"], c["types"][0]))
-        out += ["\t%s\t%s\t%#x\t%#x\n" % tuple(v) for v in c["values"]]
-    return "".join(out)
+def alias(name, c):
+    return "IMAGE_ALIAS(%#x, %s::s_pType);" % (c["types"][-1], name)
 
 
 def show(name, c):
     """the class as a .settings file"""
+    if len(c["types"]) != 1:
+        return "// %s has values of a class it extends: no .settings file can say so yet" % name
     space = name.rpartition("::")[0] + "::"
     rows = [(v[0], "Unknown[]" if v[1] == "[]" else v[1].removeprefix(space)) for v in c["values"]]
     width = max((len(n) for n, _ in rows), default=0)
-    return "class %s {\n%s}" % (name, "".join("    %-*s  %s\n" % (width, n, t) for n, t in rows))
+    return "class %s {\n%s}\n// image_symbols.h: %s" % (name, "".join("    %-*s  %s\n" % (width, n, t) for n, t in rows), alias(name, c))
+
+
+def compare(g, found):
+    """what of libs/settings is not as the game has it: a line `<file>:<line>: [settings] ...` each"""
+    ounce = os.path.join(ROOT, "ounce", "target", "release", "ounce")
+    files = [os.path.relpath(p, ROOT) for p in sorted(glob.glob(os.path.join(ROOT, "libs", "settings", "*.settings")))]
+    run = subprocess.run([ounce, "tool", "settings", "--layout"] + files, cwd=ROOT, capture_output=True, text=True)
+    if run.returncode:
+        return run.stderr.splitlines()
+    described = []
+    for row in (l.split("\t") for l in run.stdout.splitlines()):
+        if len(row) == 3:
+            described.append((row, []))
+        else:
+            described[-1][1].append((row[0], [row[1], row[2], int(row[3], 16), int(row[4], 16)]))
+    names = open(os.path.join(g.dir, "patches", "image_symbols.h"), encoding="utf-8").read()
+    wrong = []
+
+    def say(at, what, *of):
+        wrong.append("%s: [settings] %s" % (at, what % of))
+
+    for (at, name, size), have in described:
+        c = found.get(name)
+        if not c or len(c["types"]) != 1:
+            say(at, "the game has no settings class %s with values of its own alone", name)
+            continue
+        if alias(name, c) not in names:
+            say(at, "games/%s/patches/image_symbols.h has no %s", g.game, alias(name, c))
+        want, here = {v[0]: v for v in c["values"]}, {v[0] for _, v in have}
+        before = len(wrong)
+        for line, v in have:
+            if v[0] not in want:
+                say(line, "%s has no value %s", name, v[0])
+            elif v[1] != want[v[0]][1]:
+                say(line, "%s is %s in the game, not %s", v[0], want[v[0]][1], v[1])
+        missing = [n for n in want if n not in here]
+        if missing:
+            say(at, "%s also has %s", name, ", ".join(missing))
+        if len(wrong) != before:
+            continue    # (the places follow from the rest)
+        for (line, v), w in zip(have, c["values"]):
+            if v[0] != w[0]:
+                say(line, "the game has %s here, not %s: the order is the game's", w[0], v[0])
+                break
+            if v != w:
+                say(line, "%s is at %#x (own byte %#x) in the game, not %#x (%#x)", v[0], w[2], w[3], v[2], v[3])
+        else:
+            if int(size, 16) != c["size"]:
+                say(at, "%s has %#x bytes in the game, not %s", name, c["size"], size)
+    return wrong
 
 
 def command(g, args):
@@ -151,15 +187,9 @@ def command(g, args):
         print("\n".join(n for n in classes(g) if not args or args[0].lower() in n.lower()))
     elif what == "show" and args:
         print("\n\n".join(show(n, find(classes(g), n)) for n in args))
-    elif what == "table":
-        with open(TABLE, "w", encoding="utf-8", newline="\n") as f:
-            f.write(table(classes(g)))
     elif what == "check":
-        have, want = open(TABLE, encoding="utf-8").read().split("\n"), table(classes(g)).split("\n")
-        wrong = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
-        if have != want:
-            line = lambda lines: (lines[wrong:wrong + 1] or ["nothing"])[0].strip().replace("\t", " ") or "nothing"  # noqa: E731
-            sys.exit("libs/settings/layout.tsv:%d: [settings] is `%s`, the game's image gives `%s` (re --game oot settings table)" % (
-                wrong + 1, line(have), line(want)))
+        wrong = compare(g, classes(g))
+        if wrong:
+            sys.exit("\n".join(wrong))
     else:
         sys.exit(__doc__)

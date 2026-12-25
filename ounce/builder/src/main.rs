@@ -227,9 +227,11 @@ const TOOL_HELP: &str = "ounce tool <command> ...
   tables <game>                        the tables made from libs' declarations brought up to date in work/<game>/
                                        (the boundary's inventory, the ports map; tables.rs): their paths, a line each
                                        (boundary<TAB>path, ports<TAB>path); tools/re reads them so
-  settings <file.settings> --layout <layout.tsv> --image-names <image_symbols.h> --out <file.h>
+  settings <file.settings> --out <file.h>
                                        a settings class's C++ from its description (libs/README.md: the game's
-                                       settings; libs/meson.build runs it)
+                                       settings; libs/settings/meson.build runs it)
+  settings --layout <file.settings>... where the classes' values are, a row each (`re settings check` compares them
+                                       with the game's image)
   merge-table <base> <ours> <theirs> <path>
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
                                        merge=ounce-table, docs/agents.md): rows, counts or cells merged

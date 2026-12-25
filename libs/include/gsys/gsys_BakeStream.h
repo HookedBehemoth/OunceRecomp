@@ -70,9 +70,7 @@ InheritedValues(const BakeNamedEntry*) { return {}; }
 struct BakeSceneLayerConfig : agl::utl::InheritedParameterObj<BakeSceneLayerConfig> {
     u8 reserved28[0x10] = {};
     ParamObjGroup<BakeNamedEntry> named;   // +0x38
-    u8 reserved58[8] = {};
     ParamObjGroup<BakeGridEntry> grid;     // +0x60
-    u8 reserved80[8] = {};
     u8 ownGrid = 0;                        // +0x88
     u8 ownNamed = 0;                       // +0x89
 };

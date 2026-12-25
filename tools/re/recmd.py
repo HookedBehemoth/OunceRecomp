@@ -21,8 +21,8 @@ budget (cut with a note). Run through tools/re/re (work/venv's python -I).
                                       every byte it writes. An argument: an int, f:<float>, or memory made for it,
                                       buf:<size> (zeroes), hex:<bytes>, str:<text>, f32:, u32:, u8:...:<a>,<b>,...
                                       --stub: a callee that only returns (x0, or f:<float>), such as an allocation
-    settings list|show|table|check    the game's settings classes as they describe themselves, and their layout table
-                                      for libs (settings.py)
+    settings list|show|check          the game's settings classes as they describe themselves, and libs' descriptions
+                                      of them against the image (settings.py)
     export                            refresh the lifter's view (work/re/<game>/export, ounce-lift re-export)
 
 fn, tree, callers, callees and field take several functions (or offsets) in one call.

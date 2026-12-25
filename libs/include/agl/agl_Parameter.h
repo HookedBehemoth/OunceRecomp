@@ -217,8 +217,9 @@ struct ParamObjGroup {
     u8 pad0c[4] = {};
     const T* const* ppObjs = nullptr;       // +0x10
     const ParamObjGroup* pNext = nullptr;   // +0x18
+    u8 reserved20[8] = {};
 };
-static_assert(sizeof(ParamObjGroup<u8>) == 0x20);
+static_assert(sizeof(ParamObjGroup<u8>) == 0x28);
 
 struct BymlIter {
     const u8* pFile = nullptr;

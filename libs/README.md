@@ -114,15 +114,17 @@ class game::gfx::WaterFogParam {
 }
 ```
 
-- A line is a name, a type and maybe a comment. The names are the game's: its loader finds the values of a file by them.
+- A line is a name, a type and maybe a comment: every value of the class, in the game's order. The names are the game's:
+  its loader finds the values of a file by them.
 - The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba), another
   class (an object of it) and `<class>[]` (a list of them).
 - Read a value with `#include "settings/WaterFogParam.h"` and `fog.FarDensity()`. The build makes the header
   (`ounce tool settings`), in `<build folder>/libs/settings/`.
-- Where the values are in the game's memory is in `settings/layout.tsv`, which nobody writes: `re settings` reads it out
-  of the game's image. A name or a type the game does not have is an error at its line.
+- Where a value is in the game's memory follows from the names, the types and the order (`place` in
+  `ounce/builder/src/settings.rs`), so a value left out moves others. `ounce lint` compares all of it with the game's
+  image where there is one; without the image nothing notices, so run it before you commit a change here.
 - **Add a class:** `tools/re/re --game oot settings show game::gfx::PolygonOffset` prints it (`settings list <text>` finds
-  its name). Put it in its file and in `settings/meson.build`, then `tools/re/re --game oot settings table`.
+  its name). Put it in its file and in `settings/meson.build`, and the line below it in `image_symbols.h`.
 
 ## Build and test
 
