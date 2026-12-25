@@ -88,10 +88,50 @@ the device's procs alone.
 | 7 | The key goes. Each case of "the same storage and shape has the same content" gets an owner: transient targets made again each frame, terrain normal maps, tiles made again over storage nobody writes | none | `vk_image`, `ounce_TransientPool`, `tera_TileUpload` | 6 |
 | 8 | A render target's slot owns its images; SMAA's edge data, a texture read as a buffer, gets a buffer | none | `agl::DynamicTextureAllocator`, `gsys_Smaa` | 7 |
 
+#### Step 7: the image goes with its last holder
+
+The key does two jobs today. It finds the image of a texture that a list kept, and it gives a texture made again over the
+same storage the image with the old content. Each gets a holder with counts.
+
+- **A list holds the images it names**, as it holds its memory regions (`List::mem_refs`) and programs: one count an image,
+  taken when a command names it (targets, copies, clears), for a packet as for a list with command buffers. A packet that is
+  copied into its caller gives the caller counts of its own. The kept copy of the texture (`kept()`) then lies in the list,
+  not in a table for the session.
+- **It gives them back when the list is freed** (`list_unref`): after its last holder, its last caller and its last
+  submission. A submission lets go of its lists when their work is sent, not when it is done. So the image still waits
+  for the timeline value of the work sent until then, as now (`dead_value`).
+- **A list that is never submitted** is freed by its last holder on the same path, so nothing else is needed. One that is
+  kept (a bank of a recorder that is not used again, a model's lists) keeps its images: the log's line counts the images
+  that only a list holds.
+- **A sampled texture is not named by a list.** Draws read it by its id from the descriptor pool, and the handle may be read
+  as late as the submission. Only the 8 presents after the last texture's end keep such an image until those lists are
+  sent. They stay, for every image; a count in the pool's entry would keep the image of each id that is not used again.
+- **Content that outlives its texture** has these holders: the transient pool, for a slot's images (until step 8); the
+  tile, for a terrain tile and its normal map, from its load until its memory is given to another; the texture store's
+  record, for a prepared texture, by its content as now. A move of a tile's memory then hands the image on, and
+  `vk::MoveStorage` copies nothing.
+
+First a count, before anything goes: with `debug.image_refs`, every texture that finds an image which was there before,
+by these kinds and "another". "Another" has to be 0, or to get a holder, in hyrule_field, trail_warps and a load of a save.
+
+Step 7 must not break:
+
+- a transient target made again each frame, under another serial, that keeps its image;
+- a normal map that is drawn once, whose texture is made again after a save loads;
+- textures of one storage in two formats of the same size a texel, which share an image;
+- a tile that moves while a list not yet sent reads the old place;
+- a texture ended between a list's recording and its submission.
+
+**Test.** `gpu_cmd_api_test` with counted images: a list records a copy from a texture; the texture ends; another is made
+over its storage; the presents pass. The first image has to be there, and the list's command has to name it, until the list
+is freed. Then it goes, once. The same with a list that is never submitted, with a packet called twice, and with a sampled
+texture, which goes by its presents alone. In the game: trail_warps with `debug.validation=1`, where an image destroyed in
+use is an error (`VUID-vkDestroyImage-image-01000`).
+
 Rules that come from the game's code:
 
 - The room and the fields after it stay: `agl::TextureObject` has its reference count right after the texture (+0x80), and
-  the game changes such counts inline. A reference to an image must replace fields, there is no spare byte.
+  the game changes such counts inline. A reference to an image lies in the texture's own reserved bytes (+0x30).
 - The game copies `agl::TextureData` (0xc0 bytes: the place, the shape, a registered id), not the texture object. That no
   code copies the object itself is likely, not proven: copies of a fixed size were not searched. A copy must not count.
 - A compaction moves a texture's storage and never its image: end and making at the new place keep the serial.
