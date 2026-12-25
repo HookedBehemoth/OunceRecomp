@@ -14,7 +14,6 @@ public:
 
     /// At rest, without a buffer
     void Reset(SampleFormat format, int channelCount, const AdpcmParameter* pParameter);
-    /// Released at once when too many wait
     void Append(const WaveBuffer* pOwner, const WaveBuffer& buffer);
     /// All that waits is released, and what follows begins without a past
     void Stop();
@@ -32,7 +31,6 @@ public:
     s64 GetPlayedCount() const { return m_PlayedCount; }
 
 private:
-    static constexpr int kMostReleased = 128;
     struct Waiting {
         const WaveBuffer* pOwner;   ///< its name for the game, which fills one again and again
         WaveBuffer buffer;
@@ -52,7 +50,7 @@ private:
     s64 m_At = 0;             ///< the sample in it
     s64 m_PlayedCount = 0;
     s32 m_History[2] = {};    ///< (Adpcm) the last two samples
-    const WaveBuffer* m_Released[kMostReleased] = {};
+    const WaveBuffer* m_Released[kMostWaiting] = {};
     int m_ReleasedCount = 0, m_PublishedCount = 0;
 };
 

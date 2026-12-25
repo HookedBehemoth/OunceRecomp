@@ -201,7 +201,7 @@ bool Bench::WriteTable() const {
 }
 
 void Bench::Finish() {
-    if (!WriteTable()) host::Log("bench: could not write bench.csv");
+    if (!WriteTable()) host::Fatal("bench: bench.csv cannot be written");
     std::vector<double> ms, steps;
     int64_t draws = 0;
     for (const Frame& frame : m_Frames) {

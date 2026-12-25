@@ -210,7 +210,7 @@ private:
         uint64_t address, size, depth;
         std::string path;
     };
-    static constexpr size_t kObjectsMost = 1024, kCodeMost = 4096;
+    static constexpr size_t kObjectsMost = 1024;
     static constexpr uint64_t kBytesMost = uint64_t{8} << 20;
 
     static bool IsMapped(uint64_t address, uint64_t size) { return guest::GetMemory().Contains(address, size); }
@@ -229,7 +229,8 @@ private:
     /// As much of it as its range has, unless one of the call's starts there already
     void Add(uint64_t address, uint64_t size, uint64_t depth, std::string path) {
         const Ranges::Range* pRange = m_Ranges.Find(address, 1);
-        if (!pRange || m_Objects.size() >= kObjectsMost || m_Bytes >= kBytesMost) return;
+        if (!pRange) return;
+        if (m_Objects.size() >= kObjectsMost || m_Bytes >= kBytesMost) host::Fatal("statecmp: a call leaves more than %zu objects or %llu bytes: follow less", kObjectsMost, static_cast<Hex>(kBytesMost));
         if (std::ranges::any_of(m_Objects, [&](const Object& object) { return object.address == address; })) return;
         size = std::min(size, pRange->size - (address - pRange->base));
         if (!pRange->IsPool() && !IsMapped(address, size)) return;
@@ -251,7 +252,7 @@ private:
     }
     void NoteCode(uint64_t word) {
         constexpr uint64_t kLowest = 0x10000;
-        if (word < kLowest || m_Code.size() >= kCodeMost) return;
+        if (word < kLowest) return;
         if (const uint64_t address = a64_guest_of(word); address != word) m_Code.emplace(word, address);
     }
 
@@ -305,7 +306,7 @@ void hos_statecmp_enter(Ctx* A64_NOESC c, uint64_t entry) {
     Compare* pCompare = GetCompare();
     if (!pCompare) return;
     const int depth = t_Open.count++;
-    if (depth >= OpenCalls::kMost) return;
+    if (depth >= OpenCalls::kMost) host::Fatal("statecmp: more than %d calls in each other", OpenCalls::kMost);
     Call& call = t_Open.calls[depth];
     call = {.entry = entry, .number = pCompare->calls.fetch_add(1, std::memory_order_relaxed) + 1, .arguments = {}, .caller = c->x[30]};
     std::copy_n(c->x, kArguments, call.arguments);
@@ -314,11 +315,10 @@ void hos_statecmp_enter(Ctx* A64_NOESC c, uint64_t entry) {
 void hos_statecmp_leave(Ctx* A64_NOESC c, uint64_t entry) {
     using namespace ounce;
     Compare* pCompare = GetCompare();
-    if (!pCompare || t_Open.count == 0) return;
-    const int depth = --t_Open.count;
-    if (depth >= OpenCalls::kMost) return;
-    const Call& call = t_Open.calls[depth];
-    if (call.entry != entry || (pCompare->spec.calls != 0 && call.number > pCompare->spec.calls)) return;
+    if (!pCompare) return;
+    if (t_Open.count == 0 || t_Open.calls[t_Open.count - 1].entry != entry) host::Fatal("statecmp: %#llx returns, which was not the thread's last call", static_cast<Hex>(entry));
+    const Call& call = t_Open.calls[--t_Open.count];
+    if (pCompare->spec.calls != 0 && call.number > pCompare->spec.calls) return;
     const host::ScopedLock lock(pCompare->mutex);
     pCompare->ranges.Take();
     Dump dump(pCompare->spec, pCompare->ranges);

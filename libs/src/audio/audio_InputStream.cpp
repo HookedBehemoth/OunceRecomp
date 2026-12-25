@@ -111,7 +111,8 @@ private:
         case SampleFormat::PcmInt8: return 0x8008;
         case SampleFormat::PcmInt32: return 0x8020;
         case SampleFormat::PcmFloat: return 0x8120;
-        default: return 0x8010;
+        case SampleFormat::PcmInt16: return 0x8010;
+        default: host::Fatal("nn::audio: an input stream of format %d, which the host does not record", static_cast<int>(format.sample));
         }
     }
 
@@ -195,69 +196,62 @@ public:
     }
     void Close(InputStreamType* pStream) {
         const host::ScopedLock lock(m_Mutex);
-        Stream* pFound = Find(pStream);
-        if (!pFound) return;
-        Stop(*pFound);
-        *pFound = {};
+        Stream& stream = Get(pStream);
+        Stop(stream);
+        stream = {};
         pStream->handle = {};
     }
     u32 Start(const InputStreamType* pStream) {
         const host::ScopedLock lock(m_Mutex);
-        Stream* pFound = Find(pStream);
-        if (!pFound) return kFailed;
-        if (pFound->isStarted) return 0;
-        pFound->isStarted = true;
-        pFound->ring.Clear();
-        Source* pSource = FindSource(pFound->format);
+        Stream& stream = Get(pStream);
+        if (stream.isStarted) return 0;
+        stream.isStarted = true;
+        stream.ring.Clear();
+        Source* pSource = FindSource(stream.format);
         if (pSource) {
             ++pSource->userCount;
             return 0;
         }
         pSource = std::ranges::find(m_Sources, 0, &Source::userCount);   // (as many as streams: one is free)
-        pSource->userCount = 1, pSource->format = pFound->format;
+        pSource->userCount = 1, pSource->format = stream.format;
         pSource->Open();
         return 0;
     }
     void Stop(const InputStreamType* pStream) {
         const host::ScopedLock lock(m_Mutex);
-        if (Stream* pFound = Find(pStream)) Stop(*pFound);
+        Stop(Get(pStream));
     }
     void Purge(const InputStreamType* pStream) {
         const host::ScopedLock lock(m_Mutex);
-        Stream* pFound = Find(pStream);
-        if (!pFound) return;
         Pump();   // (what the source has for it goes too)
-        pFound->ring.Clear();
+        Get(pStream).ring.Clear();
     }
     bool IsStarted(const InputStreamType* pStream) {
         const host::ScopedLock lock(m_Mutex);
-        const Stream* pFound = Find(pStream);
-        return pFound && pFound->isStarted;
+        return Get(pStream).isStarted;
     }
     s32 GetFilledCount(const InputStreamType* pStream) {
         const host::ScopedLock lock(m_Mutex);
-        Stream* pFound = Find(pStream);
-        return pFound ? static_cast<s32>(GetFilled(*pFound)) : 0;
+        return static_cast<s32>(GetFilled(Get(pStream)));
     }
     s32 Read(const InputStreamType* pStream, u8* pOut, s32 frameCount) {
         const host::ScopedLock lock(m_Mutex);
-        Stream* pFound = Find(pStream);
-        if (!pFound || !pOut || frameCount <= 0) return 0;
-        const size_t count = std::min(static_cast<size_t>(frameCount), GetFilled(*pFound));
-        const std::span<u8> out(pOut, count * pFound->format.GetFrameSize());
-        pFound->ring.Read(out);
-        pFound->readCount += static_cast<s64>(count);
-        if (host::GetSettings().Get(ounce::setting::LOG_MIC)) LogLevel(*pFound, out);
+        Stream& stream = Get(pStream);
+        const size_t count = std::min(static_cast<size_t>(frameCount), GetFilled(stream));
+        const std::span<u8> out(pOut, count * stream.format.GetFrameSize());
+        stream.ring.Read(out);
+        stream.readCount += static_cast<s64>(count);
+        if (host::GetSettings().Get(ounce::setting::LOG_MIC)) LogLevel(stream, out);
         return static_cast<s32>(count);
     }
 
 private:
     static constexpr int kStreams = 4;
 
-    Stream* Find(const InputStreamType* pStream) {
-        if (!pStream || pStream->handle.tag != static_cast<u32>(detail::ObjectTag::InputStream) || pStream->handle.index >= kStreams) return nullptr;
-        Stream& stream = m_Streams[pStream->handle.index];
-        return stream.isOpen ? &stream : nullptr;
+    Stream& Get(const InputStreamType* pStream) {
+        const detail::ObjectHandle& handle = pStream->handle;
+        if (handle.tag != static_cast<u32>(detail::ObjectTag::InputStream) || !m_Streams[handle.index].isOpen) host::Fatal("nn::audio: an input stream that is not open: number %u, kind %#x", handle.index, handle.tag);
+        return m_Streams[handle.index];
     }
     Source* FindSource(const Format& format) {
         Source* pFound = std::ranges::find_if(m_Sources, [&](const Source& source) { return source.userCount != 0 && source.format == format; });
@@ -324,13 +318,7 @@ u32 GetTrueRawAudioInputDevice(AudioDeviceName* pOut) {
 }
 
 u32 OpenInputStream(InputStreamType* pStream, u8*, u64, const AudioDeviceName&, const StreamFormat& format, s32 frameCount) {
-    constexpr s32 kMostSeconds = 10;
-    Format used;
-    if (format.format == SampleFormat::PcmInt8 || format.format == SampleFormat::PcmInt32 || format.format == SampleFormat::PcmFloat) used.sample = format.format;
-    if (format.channelCount >= 1 && format.channelCount <= 8) used.channelCount = format.channelCount;
-    if (format.sampleRate >= 8000 && format.sampleRate <= 192000) used.sampleRate = format.sampleRate;
-    const s32 capacity = frameCount > 0 ? std::min(frameCount, used.sampleRate * kMostSeconds) : used.sampleRate / 10;
-    return s_Inputs.Open(pStream, used, static_cast<size_t>(capacity));
+    return s_Inputs.Open(pStream, {format.format, format.channelCount, format.sampleRate}, static_cast<size_t>(frameCount));
 }
 void CloseInputStream(InputStreamType* pStream) { s_Inputs.Close(pStream); }
 u32 StartInputStream(InputStreamType* pStream) { return s_Inputs.Start(pStream); }

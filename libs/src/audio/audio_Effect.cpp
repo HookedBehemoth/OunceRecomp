@@ -48,7 +48,7 @@ void SetLimiter(T Limiter::Parameters::*pMember, T value) {
 template <typename Effect>
 Effect& GetEffect(const detail::ObjectHandle& handle) {
     Effect* pFound = GetMixer().FindEffect<Effect>(handle);
-    if (!pFound) host::Fatal("nn::audio: an effect that was not added: number %u, kind %#x, where %#x is meant", handle.index, handle.tag, static_cast<u32>(Effect::kTag));
+    if (!pFound) Mixer::StopUnknown(handle);
     return *pFound;
 }
 /// ask(effect) at once, for the game to read back: it returns the change(effect) that comes with the next update
@@ -71,8 +71,7 @@ u32 AddEffect(Object* pObject, const MixObject* pMix, F make) {
     int mix, bufferCount;
     {
         const host::ScopedLock lock(mixer.mutex);
-        mix = mixer.Find(pMix);
-        if (mix < 0) host::Fatal("nn::audio: an effect for a mix that was not acquired");
+        mix = mixer.GetIndex(pMix);
         bufferCount = static_cast<int>(mixer.GetMix(mix).buffers.size());
     }
     std::unique_ptr<MixEffect> pEffect = make(mix, bufferCount);

@@ -2,6 +2,7 @@
 
 #include <atomic>
 
+#include "host/host_Log.h"
 #include "host/host_Thread.h"
 
 namespace ounce {
@@ -18,7 +19,7 @@ constinit std::atomic<u32> s_ThreadCount{0};
 constinit std::atomic<bool> s_IsMeasured{false};
 
 struct Open {
-    ThreadTime* pTime = nullptr;   ///< null: none yet, or more threads than are kept
+    ThreadTime* pTime = nullptr;   ///< null: none yet
     int depth = 0;
     s64 startNs = 0;
 };
@@ -35,8 +36,8 @@ void BeginDrawTime() {
 void EndDrawTime() {
     if (t_Open.depth == 0 || --t_Open.depth != 0) return;   // (0: begun before it was measured)
     if (!t_Open.pTime) {
-        const u32 i = s_ThreadCount.load(std::memory_order_relaxed) < kThreadsMost ? s_ThreadCount.fetch_add(1, std::memory_order_relaxed) : kThreadsMost;
-        if (i >= kThreadsMost) return;
+        const u32 i = s_ThreadCount.fetch_add(1, std::memory_order_relaxed);
+        if (i >= kThreadsMost) host::Fatal("bench: more than %u threads draw", kThreadsMost);
         t_Open.pTime = &s_Threads[i];
         t_Open.pTime->id.store(host::CurrentThreadId(), std::memory_order_relaxed);
     }

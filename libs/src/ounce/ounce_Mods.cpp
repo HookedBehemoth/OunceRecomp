@@ -17,6 +17,12 @@ namespace {
 
 bool IsThere(const std::string& path) { return static_cast<bool>(host::GetPathKind(path.c_str())); }
 
+host::Result<host::Folder> OpenFolder(const std::string& path) {
+    host::Result<host::Folder> folder = host::Folder::Open(path.c_str());
+    if (!folder && folder.GetError() != host::Error::NotFound) host::Log("mods: %s cannot be read (%s): left out", path.c_str(), host::GetErrorText(folder.GetError()));
+    return folder;
+}
+
 struct Mod {
     std::string folder;
     std::string name;   ///< the folders under the mods' folder that lead to it
@@ -29,7 +35,7 @@ void FindMods(const std::string& folder, const std::string& name, int depth, std
         return;
     }
     if (depth == kDeepest) return;
-    host::Result<host::Folder> entries = host::Folder::Open(folder.c_str());
+    host::Result<host::Folder> entries = OpenFolder(folder);
     for (host::FolderEntry entry; entries && entries->Next(&entry);) {
         if (entry.kind.type != host::PathKind::Type::Folder || entry.name[0] == '.') continue;
         const std::string path = folder + "/" + entry.name;
@@ -60,13 +66,13 @@ Mods& GetMods() {
 /// and one to / is the whole disk; links to files count (mod managers place files so)
 int Mods::Index(const std::string& hostFolder, const std::string& folder, int depth) {
     constexpr int kDeepest = 32;   // (no RomFS is)
-    if (depth > kDeepest) return 0;
+    if (depth > kDeepest) host::Fatal("mods: %s is deeper than %d folders", hostFolder.c_str(), kDeepest);
     if (depth == 0 && host::GetPathKind(hostFolder.c_str()).isLink) {   // (below, the entry says it)
         host::Log("mods: %s is a link to a folder: left out", hostFolder.c_str());
         return 0;
     }
     int files = 0;
-    host::Result<host::Folder> entries = host::Folder::Open(hostFolder.c_str());
+    host::Result<host::Folder> entries = OpenFolder(hostFolder);
     for (host::FolderEntry found; entries && entries->Next(&found);) {
         const std::string hostPath = hostFolder + "/" + found.name, path = folder.empty() ? found.name : folder + "/" + found.name;
         const bool isFolder = found.kind.type == host::PathKind::Type::Folder;
@@ -101,7 +107,8 @@ bool Mods::FindFile(std::string_view path, char* pOut, size_t capacity) {
     const auto found = m_Entries.find(ToLower(path));
     if (found == m_Entries.end()) return false;
     Entry& entry = found->second;
-    if (entry.isFolder || entry.hostPath.size() >= capacity) return false;
+    if (entry.isFolder) return false;
+    if (entry.hostPath.size() >= capacity) host::Fatal("mods: a path is too long: %s", entry.hostPath.c_str());
     entry.hostPath.copy(pOut, capacity);
     pOut[entry.hostPath.size()] = 0;
     constexpr int kLogged = 200;

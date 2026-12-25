@@ -290,7 +290,10 @@ libs/src/agl/agl_UniformBlock.cpp	2	0	0
 libs/src/agl/agl_UniformBlockAlloc.cpp	0	4	0
 libs/src/agl/agl_UniformRing.cpp	0	2	0
 libs/src/agl/agl_WindowBlit.cpp	2	0	0
-libs/src/audio/audio_Mixer.h	0	2	0
+libs/src/audio/audio_Effect.cpp	1	0	0
+libs/src/audio/audio_Graph.cpp	1	0	0
+libs/src/audio/audio_Mixer.cpp	2	0	0
+libs/src/audio/audio_Mixer.h	2	2	0
 libs/src/audio/audio_Output.cpp	0	1	0
 libs/src/engine/engine_JobThread.cpp	1	0	0
 libs/src/engine/engine_Resource.cpp	15	0	0

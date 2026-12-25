@@ -62,7 +62,7 @@ int Scene::FindGroup(const char* pName) {
     for (int i = 0; i < count; ++i) {
         if (std::strcmp(m_Groups[i].name, name) == 0) return i;
     }
-    if (count == kGroupsMost) return count;
+    if (count == kGroupsMost) host::Fatal("scene: more than %d groups of threads take messages", kGroupsMost);
     std::memcpy(m_Groups[count].name, name, sizeof(name));
     m_GroupCount.store(count + 1, std::memory_order_release);
     return count;
@@ -74,7 +74,7 @@ void Scene::OnMessage() {
         const guest::Thread* pSelf = guest::Thread::Current();
         t_Group = FindGroup(pSelf ? pSelf->GetName() : "host");
     }
-    if (t_Group < kGroupsMost) m_Groups[t_Group].count.fetch_add(1, std::memory_order_relaxed);
+    m_Groups[t_Group].count.fetch_add(1, std::memory_order_relaxed);
 }
 
 /// The resource system's work in a frame: the messages its loading threads took since the last present. In play they are quiet, but

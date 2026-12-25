@@ -3,17 +3,24 @@
 #include <algorithm>
 #include <iterator>
 
+#include "host/host_Log.h"
+#include "nn/audio/audio_Device.h"
+
 namespace nn::audio::detail {
 
 namespace {
 
-/// The samples of all channels at `at` (null: past the buffer's end)
+/// The samples of all channels at `at`
 template <typename T>
-const T* Find(const WaveBuffer& buffer, s64 at, int channelCount) {
-    const u64 size = static_cast<u64>(channelCount) * sizeof(T);
-    if (at < 0 || !buffer.pBuffer || static_cast<u64>(at) >= buffer.size / size) return nullptr;
-    return reinterpret_cast<const T*>(buffer.pBuffer + static_cast<u64>(at) * size);
+const T* Get(const WaveBuffer& buffer, s64 at, int channelCount) {
+    return reinterpret_cast<const T*>(buffer.pBuffer) + at * channelCount;
 }
+/// 8 bytes for 14 samples: the coefficients' index and the scale's exponent, then a sample a nibble, the high one first
+struct AdpcmBlock {
+    static constexpr int kSamples = 14;
+    u8 header;
+    u8 samples[7];
+};
 
 }  // namespace
 
@@ -24,18 +31,17 @@ void VoiceSource::Reset(SampleFormat format, int channelCount, const AdpcmParame
 }
 
 void VoiceSource::Append(const WaveBuffer* pOwner, const WaveBuffer& buffer) {
-    if (m_WaitingCount == kMostWaiting) return Release(pOwner);
+    const bool isAdpcm = m_Format == SampleFormat::Adpcm;
+    const u64 size = isAdpcm ? static_cast<u64>((buffer.end + AdpcmBlock::kSamples - 1) / AdpcmBlock::kSamples) + static_cast<u64>(buffer.end + 1) / 2
+                             : static_cast<u64>(buffer.end) * static_cast<u64>(m_ChannelCount) * GetSampleByteSize(m_Format);
+    if (buffer.start < 0 || buffer.end < buffer.start || size > buffer.size || (buffer.isLooped && buffer.end == buffer.start)) {
+        host::Fatal("nn::audio: a wave buffer of %llu bytes, format %d, %d channels, with the samples %d to %d%s", static_cast<unsigned long long>(buffer.size),
+                    static_cast<int>(m_Format), m_ChannelCount, buffer.start, buffer.end, buffer.isLooped ? ", looped" : "");
+    }
     m_Waiting[m_WaitingCount++] = {pOwner, buffer};
 }
 
-void VoiceSource::Release(const WaveBuffer* pOwner) {
-    if (m_ReleasedCount == kMostReleased) {   // (the game does not ask: the oldest is forgotten)
-        std::move(m_Released + 1, std::end(m_Released), m_Released);
-        --m_ReleasedCount;
-        m_PublishedCount = std::max(m_PublishedCount - 1, 0);
-    }
-    m_Released[m_ReleasedCount++] = pOwner;
-}
+void VoiceSource::Release(const WaveBuffer* pOwner) { m_Released[m_ReleasedCount++] = pOwner; }
 
 const WaveBuffer* VoiceSource::TakeReleased() {
     if (m_PublishedCount == 0) return nullptr;
@@ -53,14 +59,8 @@ void VoiceSource::Stop() {
 }
 
 s16 VoiceSource::ReadAdpcm(const WaveBuffer& buffer, s64 at) {
-    // 8 bytes for 14 samples: the coefficients' index and the scale's exponent, then a sample a nibble, the high one first
-    struct Block {
-        u8 header;
-        u8 samples[7];
-    };
-    const Block* pBlock = Find<Block>(buffer, at / 14, 1);
-    if (!pBlock) return 0;
-    const u8 pair = pBlock->samples[at % 14 / 2];
+    const AdpcmBlock* pBlock = Get<AdpcmBlock>(buffer, at / AdpcmBlock::kSamples, 1);
+    const u8 pair = pBlock->samples[at % AdpcmBlock::kSamples / 2];
     int value = (at & 1) != 0 ? pair & 0xF : pair >> 4;
     if (value >= 8) value -= 16;
     const s16* pCoefficients = &m_Coefficients[(pBlock->header >> 4 & 7) * 2];
@@ -72,16 +72,16 @@ s16 VoiceSource::ReadAdpcm(const WaveBuffer& buffer, s64 at) {
 void VoiceSource::ReadSample(const WaveBuffer& buffer, s64 at, f32 (&out)[kMostChannels]) {
     std::fill(std::begin(out), std::end(out), 0.0f);
     const auto read = [&]<typename T>(const T* pSamples, f32 scale) {
-        for (int channel = 0; pSamples && channel < m_ChannelCount; ++channel) out[channel] = static_cast<f32>(pSamples[channel]) * scale;
+        for (int channel = 0; channel < m_ChannelCount; ++channel) out[channel] = static_cast<f32>(pSamples[channel]) * scale;
     };
     switch (m_Format) {
-    case SampleFormat::PcmInt8: read(Find<s8>(buffer, at, m_ChannelCount), 1.0f / 128.0f); break;
-    case SampleFormat::PcmInt16: read(Find<s16>(buffer, at, m_ChannelCount), 1.0f / 32768.0f); break;
-    case SampleFormat::PcmFloat: read(Find<f32>(buffer, at, m_ChannelCount), 1.0f); break;
+    case SampleFormat::PcmInt8: read(Get<s8>(buffer, at, m_ChannelCount), 1.0f / 128.0f); break;
+    case SampleFormat::PcmInt16: read(Get<s16>(buffer, at, m_ChannelCount), 1.0f / 32768.0f); break;
+    case SampleFormat::PcmFloat: read(Get<f32>(buffer, at, m_ChannelCount), 1.0f); break;
     case SampleFormat::Adpcm: out[0] = static_cast<f32>(ReadAdpcm(buffer, at)) * (1.0f / 32768.0f); break;
     case SampleFormat::PcmInt24:
     case SampleFormat::PcmInt32:
-    case SampleFormat::Invalid: break;
+    case SampleFormat::Invalid: host::Fatal("nn::audio: a voice of format %d, which the host does not play", static_cast<int>(m_Format));
     }
 }
 
@@ -93,7 +93,7 @@ bool VoiceSource::Read(f32 (*pOut)[kMostChannels]) {
             m_At = buffer.start;
             if (m_Format == SampleFormat::Adpcm) {
                 if (buffer.pContext) m_History[0] = buffer.pContext->history[0], m_History[1] = buffer.pContext->history[1];
-                for (s64 at = buffer.start / 14 * 14; at < buffer.start; ++at) ReadAdpcm(buffer, at);   // (it starts within a block)
+                for (s64 at = buffer.start / AdpcmBlock::kSamples * AdpcmBlock::kSamples; at < buffer.start; ++at) ReadAdpcm(buffer, at);   // (it starts within a block)
             }
         }
         if (m_At < buffer.end) {
@@ -102,10 +102,7 @@ bool VoiceSource::Read(f32 (*pOut)[kMostChannels]) {
             return true;
         }
         m_IsBegun = false;
-        if (buffer.isLooped) {
-            if (buffer.end <= buffer.start) break;
-            continue;
-        }
+        if (buffer.isLooped) continue;
         Release(m_Waiting[0].pOwner);
         std::move(m_Waiting + 1, m_Waiting + m_WaitingCount, m_Waiting);
         --m_WaitingCount;

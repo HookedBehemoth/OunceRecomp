@@ -1,7 +1,6 @@
 #include "audio_BiquadFilter.h"
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 
 namespace nn::audio::detail {
@@ -18,10 +17,6 @@ void BiquadFilter::Process(int channel, const Frame& in, Frame& out) {   // (tra
         first = numerator[1] * sample + denominator[0] * value + second;
         second = numerator[2] * sample + denominator[1] * value;
         out.samples[i] = value;
-    }
-    if (!std::isfinite(first) || !std::isfinite(second)) {   // (blown up: silence and anew, rather than a burst at full scale)
-        first = second = 0;
-        out = {};
     }
     state[channel][0] = first, state[channel][1] = second;
 }

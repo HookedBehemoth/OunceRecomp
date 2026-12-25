@@ -117,6 +117,14 @@ public:
     int Find(const SubMixType* pMix) const { return FindIn(m_Mixes, pMix, ObjectTag::Mix); }
     int Find(const FinalMixType* pMix) const { return FindIn(m_Mixes, pMix, ObjectTag::Mix); }
     int Find(const SplitterType* pSplitter) const { return FindIn(m_Splitters, pSplitter, ObjectTag::Splitter); }
+    /// The one that has to be there: fatal
+    template <typename Object>
+    int GetIndex(const Object* pObject) const {
+        const int index = Find(pObject);
+        if (index < 0) StopUnknown(pObject->handle);
+        return index;
+    }
+    [[noreturn]] static void StopUnknown(const ObjectHandle& handle);
 
     /// Behind those that its mix has already, with the next update; false: there are too many
     bool AddEffect(ObjectHandle* pOut, std::unique_ptr<MixEffect> pEffect);
@@ -179,7 +187,7 @@ private:
     }
     template <typename T, typename Object>
     static int FindIn(const std::vector<T>& slots, const Object* pObject, ObjectTag tag) {
-        if (!pObject || pObject->handle.tag != static_cast<u32>(tag) || pObject->handle.index >= slots.size()) return -1;
+        if (pObject->handle.tag != static_cast<u32>(tag) || pObject->handle.index >= slots.size()) return -1;
         const T& slot = slots[pObject->handle.index];
         return slot.isUsed && !slot.isReleased ? static_cast<int>(pObject->handle.index) : -1;
     }

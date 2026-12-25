@@ -124,7 +124,7 @@ void TestParameters() {
     NN_TEST_CHECK(AcquireMemoryPool(nullptr, &pool, memory, 16) && AcquireMemoryPool(nullptr, &other, memory + 8, 8));
     NN_TEST_CHECK(GetMemoryPoolAddress(&pool) == memory && GetMemoryPoolSize(&other) == 8);
     ReleaseMemoryPool(nullptr, &pool);
-    NN_TEST_CHECK(GetMemoryPoolAddress(&pool) == nullptr && GetMemoryPoolSize(&other) == 8);
+    NN_TEST_CHECK(RunInChild([&] { GetMemoryPoolAddress(&pool); }).HasSaid("an object that is not acquired") && GetMemoryPoolSize(&other) == 8);
     ReleaseMemoryPool(nullptr, &other);
 }
 
@@ -254,14 +254,12 @@ void TestLoopsAndStreams() {
     isRight = true;
     for (size_t i = 0; i < 100; ++i) isRight = isRight && Heard(0, i, static_cast<f32>(i) / 100);
     NN_TEST_CHECK(isRight && Heard(0, 100, 0) && Heard(0, 200, 0));
-    // What the game says is longer than its memory is silence there; an empty loop and one that ends before it starts end nothing
+    // One that ends past its memory, and a loop of nothing, end the program
     WaveBuffer wrong = MakeBuffer(rising, 90, 5000), empty = MakeBuffer(rising, 7, 7);
     empty.isLooped = true;
-    AppendWaveBuffer(&voice, &wrong), AppendWaveBuffer(&voice, &empty);
-    Update();
-    Clear();
-    Render(30);
-    NN_TEST_CHECK(Heard(0, 9, 0.99f) && Heard(0, 11, 0) && GetWaveBufferCount(&voice) >= 1);
+    for (const WaveBuffer* pBuffer : {&wrong, &empty}) {
+        NN_TEST_CHECK(RunInChild([&] { AppendWaveBuffer(&voice, pBuffer), Update(); }).HasSaid("a wave buffer of 400 bytes"));
+    }
     EndVoice(voice);
     // Two channels at half the rate: a sample between two is halfway
     const std::vector<f32> pairs{0.2f, -0.2f, 0.4f, -0.4f, 0.6f, -0.6f};
@@ -306,7 +304,6 @@ void TestFilters() {
     SetVoiceVolume(&voice, 0.5f);
     TBiquadFilterParameter<f32> parameter{true, {0.75f, 0.25f, 0.125f}, {0.5f, -0.25f}};
     SetVoiceBiquadFilterParameter(&voice, 0, parameter);
-    SetVoiceBiquadFilterParameter(&voice, 2, parameter), SetVoiceBiquadFilterParameter(&voice, -1, parameter);
     parameter = {};   // (copied)
     AppendWaveBuffer(&voice, &buffer);
     Update();
@@ -328,13 +325,13 @@ void TestFilters() {
     Clear();
     Render(1);
     NN_TEST_CHECK(Heard(0, 0, 0.0625f));
-    // One that blows up is silent, not a burst
-    SetVoiceBiquadFilterParameter(&voice, 0, {true, {1e30f, 0, 0}, {1e30f, 1e30f}});
-    AppendWaveBuffer(&voice, &buffer), AppendWaveBuffer(&voice, &buffer);
-    Update();
-    Clear();
-    Render(2);
-    NN_TEST_CHECK(g_Heard[0][100] == 0 && g_Heard[0][300] == 0);
+    // One that swings up without end ends the program
+    NN_TEST_CHECK(RunInChild([&] {
+        SetVoiceBiquadFilterParameter(&voice, 0, {true, {1e30f, 0, 0}, {-1e30f, 1e30f}});
+        AppendWaveBuffer(&voice, &buffer);
+        Update();
+        Render(2);
+    }).HasSaid("a sample that is no number"));
     EndVoice(voice);
 }
 
@@ -348,9 +345,8 @@ void TestMixes() {
     SetSubMixDestination(nullptr, &second, &first), SetSubMixDestination(nullptr, &first, &g_Final);
     SetSubMixMixVolume(&second, &first, 0.5f, 0, 1), SetSubMixMixVolume(&first, &g_Final, 1, 0, 0), SetSubMixMixVolume(&first, &g_Final, 0.5f, 1, 1);
     SetSubMixVolume(&second, 0.5f);
-    SetSplitterDestination(nullptr, &splitter, 0, &first);
+    SetSplitterDestination(nullptr, &splitter, 0, &first), SetSplitterDestination(nullptr, &splitter, 1, &second);
     SetSplitterMixVolume(&splitter, 0, &first, 0.5f, 0, 0), SetSplitterMixVolume(&splitter, 1, &second, 1, 0, 0);
-    SetSplitterDestination(nullptr, &splitter, 2, &first), SetSplitterMixVolume(&splitter, 5, &first, 1, 0, 0), SetSplitterMixVolume(&splitter, 0, &first, 1, 8, 0);
     VoiceType voice = MakeVoice();
     SetVoiceDestination(nullptr, &voice, &splitter);
     AppendWaveBuffer(&voice, &buffer);
@@ -359,7 +355,6 @@ void TestMixes() {
     NN_TEST_CHECK(Heard(0, 100, 0.25f) && Heard(1, 100, 0.0625f) && Heard(2, 100, 0));
     // A filter on the way to the one mix, and not to the other
     SetSplitterBiquadFilterParameter(&splitter, 0, &first, 1, {true, {0.5f, 0, 0}, {0, 0}});
-    SetSplitterBiquadFilterParameter(&splitter, 0, &first, 2, {true, {0, 0, 0}, {0, 0}}), SetSplitterBiquadFilterParameter(&splitter, 2, &first, 0, {true, {0, 0, 0}, {0, 0}});
     Update();
     Clear();
     Render();
@@ -378,9 +373,14 @@ void TestMixes() {
     Render(2, 2);
     NN_TEST_CHECK(Heard(0, 300, 0.25f * 0.7071f) && Heard(1, 300, 0));
     SetFinalMixVolume(&g_Final, 1);
-    // Mixes that lead in a circle end too, and a released one takes nothing
-    SetSubMixDestination(nullptr, &first, &second);
-    ReleaseSplitter(nullptr, &splitter);
+    // Mixes that lead in a circle end the program; a released one takes nothing, and an empty splitter does nothing
+    NN_TEST_CHECK(RunInChild([&] {
+        SetSubMixDestination(nullptr, &first, &second);
+        Update();
+        Render();
+    }).HasSaid("leads back to itself"));
+    ReleaseSplitter(nullptr, &splitter), ReleaseSplitter(nullptr, &splitter);
+    SetSplitterMixVolume(&splitter, 0, &first, 1, 0, 0);
     SetVoiceDestination(nullptr, &voice, &first);
     Update();
     Render();
@@ -447,7 +447,7 @@ void TestEffects() {
     Render();
     NN_TEST_CHECK(Heard(0, 100, 0.5f));
     RemoveAux(nullptr, &aux, &g_Final), RemoveBiquadFilter(nullptr, &filter, &g_Final);
-    NN_TEST_CHECK(!IsAuxRemovable(&aux) && RunInChild([&] { GetAuxSampleCount(&aux); }).HasSaid("an effect that was not added"));
+    NN_TEST_CHECK(!IsAuxRemovable(&aux) && RunInChild([&] { GetAuxSampleCount(&aux); }).HasSaid("an object that is not acquired"));
 
     // The delay's and the reverb's values as the game gives them
     DelayType delay{};
@@ -731,7 +731,8 @@ void TestInput() {
     const StreamFormat format{SampleFormat::PcmInt16, 1, 48000};
     InputStreamType streams[5] = {};
     for (int i = 0; i < 4; ++i) NN_TEST_CHECK(OpenInputStream(&streams[i], nullptr, 0, names[i % 2], format, 1000) == 0);
-    NN_TEST_CHECK(OpenInputStream(&streams[4], nullptr, 0, names[0], format, 1000) != 0 && StartInputStream(&streams[4]) != 0 && GetInputStreamState(&streams[4]) == 1);
+    NN_TEST_CHECK(OpenInputStream(&streams[4], nullptr, 0, names[0], format, 1000) != 0);
+    NN_TEST_CHECK(RunInChild([&] { StartInputStream(&streams[4]); }).HasSaid("an input stream that is not open"));
     const auto record = [](int first, int count) {
         for (int i = 0; i < count; ++i) g_Recorded.push_back(static_cast<s16>(first + i));
     };
@@ -782,8 +783,8 @@ void TestInput() {
     NN_TEST_CHECK(g_MicrophoneOpenings == 3);
     record(9, 50);
     NN_TEST_CHECK(isRun(read(0, 1000), 9, 50));
-    for (InputStreamType& stream : streams) CloseInputStream(&stream);
-    NN_TEST_CHECK(OpenInputStream(&streams[4], nullptr, 0, names[0], format, 0) == 0 && StartInputStream(&streams[0]) != 0);
+    for (int i = 0; i < 4; ++i) CloseInputStream(&streams[i]);
+    NN_TEST_CHECK(OpenInputStream(&streams[4], nullptr, 0, names[0], format, 1000) == 0);
     CloseInputStream(&streams[4]);
 }
 

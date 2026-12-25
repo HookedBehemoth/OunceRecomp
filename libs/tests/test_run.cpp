@@ -82,7 +82,7 @@ void TestMods() {
     char path[host::kPathMax];
     NN_TEST_CHECK(loaded.FindFile("UI/a.bin", path, sizeof(path)) && mods + "/contents/0100/Second/romfs/ui/a.bin" == path);   // (the last one's)
     NN_TEST_CHECK(loaded.FindFile("ui/deep/C.BIN", path, sizeof(path)) && !loaded.FindFile("UI/Deep", path, sizeof(path)) && !loaded.FindFile("UI/off.bin", path, sizeof(path)));
-    NN_TEST_CHECK(!loaded.FindFile("UI/a.bin", path, 10));
+    NN_TEST_CHECK(RunInChild([&] { loaded.FindFile("UI/a.bin", path, 10); }).HasSaid("a path is too long"));
     const auto list = [&](const char* pFolder) {
         std::string names;
         const bool hasAny = loaded.VisitFolder(
@@ -386,7 +386,6 @@ void TestStateCompare() {
         context.x[0] = reinterpret_cast<uint64_t>(hos_image_mem);
         hos_statecmp_leave(&context, 0x80000200);
         hos_statecmp_enter(&context, 0x80000200), hos_statecmp_leave(&context, 0x80000200);   // (past the two)
-        hos_statecmp_leave(&context, 0x80000200);
     });
     std::ifstream in(file);
     const std::string text{std::istreambuf_iterator<char>(in), {}};
@@ -400,6 +399,10 @@ void TestStateCompare() {
     NN_TEST_CHECK(has("obj x0,0x10 " + hex(address + 0x40) + " 0x18 ab00000000000000") && has("obj x0,0x10+0x8-> " + hex(address + 0x80) + " 0x10 "));
     NN_TEST_CHECK(has("obj x0,0x10+0x8->+0x0-> " + hex(reinterpret_cast<uint64_t>(g_Pool + 1)) + " 0x10 02000000000000000300000000000000\n") && has("obj ret "));
     NN_TEST_CHECK(has("code 0x123456789 0x80000500\n") && text.find("obj x7") == text.npos && text.find("->+0x8->") == text.npos);   // (each object once)
+    NN_TEST_CHECK(run("obj x0 8", [] {
+        guest::Context context{};
+        hos_statecmp_enter(&context, 1), hos_statecmp_leave(&context, 2);
+    }).HasSaid("which was not the thread's last call"));
     for (const char* pBad : {"calls", "calls x", "obj x8 8", "obj y 8", "obj x0", "obj x0,", "follow 1", "obj x0 8 8", "all"}) {
         const ChildEnd stopped = run(pBad, [&] {
             guest::Context context{};

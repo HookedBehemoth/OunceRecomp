@@ -59,7 +59,7 @@ void Voice::SetState(VoiceType::PlayState newState) {
 }
 
 void Voice::Render(std::span<Frame> out) {
-    const f64 step = static_cast<f64>(sampleRate) * (pitch > 0 ? static_cast<f64>(pitch) : 1.0) / kSampleRate;
+    const f64 step = static_cast<f64>(sampleRate) * static_cast<f64>(pitch) / kSampleRate;
     const f32 volumeStep = (volume - reachedVolume) / kFrameSamples;
     for (int i = 0; i < kFrameSamples; ++i) {
         position += step;
@@ -130,13 +130,15 @@ bool Mixer::AddEffect(ObjectHandle* pOut, std::unique_ptr<MixEffect> pEffect) {
 }
 
 void Mixer::RemoveEffect(ObjectHandle* pHandle) {
-    if (!FindEffect(*pHandle, static_cast<ObjectTag>(pHandle->tag))) host::Fatal("nn::audio: an effect is removed that was not added: number %u, kind %#x", pHandle->index, pHandle->tag);
+    if (!FindEffect(*pHandle, static_cast<ObjectTag>(pHandle->tag))) StopUnknown(*pHandle);
     Submit([index = pHandle->index](Mixer& later) {
         std::erase(later.m_EffectOrder, later.m_pEffects[index].get());
         later.m_pEffects[index].reset();
     });
     *pHandle = {};
 }
+
+void Mixer::StopUnknown(const ObjectHandle& handle) { host::Fatal("nn::audio: an object that is not acquired, or was released: number %u, kind %#x", handle.index, handle.tag); }
 
 MixEffect* Mixer::FindEffect(const ObjectHandle& handle, ObjectTag tag) const {
     if (handle.tag != static_cast<u32>(tag) || handle.index >= kEffects) return nullptr;
@@ -187,10 +189,9 @@ void Mixer::RenderEffects(int mix) {
 
 int Mixer::GetDepth(int mix) const {
     int depth = 0;
-    for (; depth <= kMixes; ++depth) {   // (they may lead back to themselves)
-        const Mix& at = m_Mixes[static_cast<size_t>(mix)];
-        if (at.isFinal || at.destination.kind != Destination::Kind::Mix) break;
-        mix = at.destination.index;
+    for (int at = mix; !m_Mixes[static_cast<size_t>(at)].isFinal && m_Mixes[static_cast<size_t>(at)].destination.kind == Destination::Kind::Mix; ++depth) {
+        if (depth > kMixes) host::Fatal("nn::audio: mix %d leads back to itself", mix);
+        at = m_Mixes[static_cast<size_t>(at)].destination.index;
     }
     return depth;
 }
@@ -269,7 +270,8 @@ void Mixer::Render(std::span<s16> out, int channelCount) {
     for (size_t i = 0; i < kFrameSamples; ++i) {
         for (size_t channel = 0; channel < used.size(); ++channel) {
             const f32 sample = used[channel].samples[i] * 32767.0f;
-            out[i * used.size() + channel] = std::isnan(sample) ? s16{0} : static_cast<s16>(std::clamp(sample, -32768.0f, 32767.0f));
+            if (std::isnan(sample)) host::Fatal("nn::audio: the final mix has a sample that is no number (speaker %zu)", channel);
+            out[i * used.size() + channel] = static_cast<s16>(std::clamp(sample, -32768.0f, 32767.0f));
         }
     }
 }
