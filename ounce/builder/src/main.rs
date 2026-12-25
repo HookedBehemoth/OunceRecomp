@@ -14,6 +14,7 @@ mod commands;
 mod compile;
 mod affected;
 mod coverage;
+mod current;
 mod crash;
 mod debug;
 mod dlist;

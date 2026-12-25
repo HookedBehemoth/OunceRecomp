@@ -358,6 +358,9 @@ pub fn build(args: &[String]) {
         let addrs = crate::statecmp::entries(&game.dir, w).unwrap_or_else(|e| fail(format!("build --statecmp: {e}")));
         pass.extend(["--wrap".into(), addrs.iter().map(|a| format!("{a:#x}")).collect::<Vec<_>>().join(",")]);
     }
+    // (the checkout's own plain build says what it is of, current.rs)
+    let plain = layout.kind == Kind::Normal && out.is_none() && pass.is_empty();
+    let sources = if plain { crate::current::sources(&layout.root) } else { None };
     // (a missing dump stops the build before anything runs)
     let exefs = if dump.is_none() { Some(config.dump(&game.name).unwrap_or_else(|e| fail(e)).join("exefs")) } else { None };
     std::fs::create_dir_all(layout.work()).unwrap_or_else(|e| fail(format!("{}: {e}", layout.work().display())));
@@ -407,6 +410,9 @@ pub fn build(args: &[String]) {
     logged(c, "the build", &log);
     #[cfg(not(windows))]
     weak_check(&layout, &static_libs, &layout.obj_dir(), &out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).join(&game.exe), &log);
+    if out.is_none() {
+        crate::current::mark(&layout, &game, sources.as_deref());
+    }
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
 }
 

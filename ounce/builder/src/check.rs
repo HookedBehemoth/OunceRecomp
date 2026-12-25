@@ -103,6 +103,13 @@ fn secs(t: Instant) -> String {
     format!("{:.0} s", t.elapsed().as_secs_f64())
 }
 
+/// A phase's time, and how much of it its ounce waited for the machine's lock, as its log says (exclusive.rs)
+fn with_wait(time: &str, log: &Path) -> String {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let waited = text.lines().filter(|l| l.starts_with("ounce: got ")).filter_map(|l| l.rsplit_once(" after ")).map(|(_, t)| t).collect::<Vec<_>>();
+    if waited.is_empty() { time.to_string() } else { format!("{time} ({} of it waiting for the PC)", waited.join(" and ")) }
+}
+
 pub fn command(args: &[String]) {
     let (layout, game, rest) = crate::commands::game_args("check", args);
     let config = crate::config();
@@ -136,9 +143,14 @@ pub fn command(args: &[String]) {
 
     // (this checkout's build)
     let t = Instant::now();
-    println!("check: this checkout's build");
-    child(&layout.root, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &[], &out.join("build.log")).unwrap_or_else(|e| fail(format!("check: the build failed: {e}")));
-    phases.push(("build".into(), secs(t)));
+    if crate::current::is_current(&layout, &game) {
+        println!("check: this checkout's build is current");
+        phases.push(("build".into(), "current".into()));
+    } else {
+        println!("check: this checkout's build");
+        child(&layout.root, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &[], &out.join("build.log")).unwrap_or_else(|e| fail(format!("check: the build failed: {e}")));
+        phases.push(("build".into(), with_wait(&secs(t), &out.join("build.log"))));
+    }
 
     let mut failed = false;
     let mut report = String::new();
@@ -234,7 +246,7 @@ pub fn command(args: &[String]) {
         if let Some(why) = scenario_failure(&mine) {
             fail(format!("check: {scene}: the run is not in the check's state: {why} (the log is {})", mine.join("log.txt").display()));
         }
-        phases.push((format!("{scene}: run"), secs(t2)));
+        phases.push((format!("{scene}: run"), with_wait(&secs(t2), &out.join(format!("{scene}-run.log")))));
 
         // (each frame against the reference's: the verdicts)
         let t3 = Instant::now();
