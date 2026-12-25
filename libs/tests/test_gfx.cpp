@@ -206,6 +206,9 @@ void TestCommandBuffer() {
     shader.SetProgram(&program, nn::gfx::Shader::StageBits_ShaderData, false);   // (three words, no program)
     cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Vertex);
     NN_TEST_CHECK(Last("BindProgram").args[0] == 0 && Last("BindProgram").args[1] == nn::gfx::Shader::StageBits_ShaderData);
+    shader.SetProgram(&program, nn::gfx::Shader::StageBits_ShaderData, true);   // (for the caller's stages: none all the same)
+    cmd.SetShader(&shader, nn::gfx::ShaderStageBit_Vertex);
+    NN_TEST_CHECK(Last("BindProgram").args[0] == 0 && Last("BindProgram").args[1] == 1);
     program.Destroy();
     program.Destroy();
     NN_TEST_CHECK(nn::test::gpu::GetProgramCount() == 0 && program.Get() == nullptr);
@@ -345,6 +348,31 @@ void TestResourceBackendAndQueue() {
 
 // A texture file's relocation (ResTextureFile::ResCast): the table's two sections, the first based on the file, the
 // second on its own pointer; null offsets and padding stay; a second cast changes nothing
+// A stage-8 code's shader data lies where a program would: no finalize takes it for one, and a new set-up makes one there
+void TestShaderData() {
+    MockResourceBackend res;
+    nn::gfx::SetResourceBackend(&res);
+    nn::gfx::Shader shader;
+    nn::gfx::ResShaderCode code;
+    code.codeAddress = 0x12345600;
+    nn::gfx::ResShaderProgram data;
+    data.pCodes[nn::gfx::ShaderStage_Stage8] = &code;
+    const s32 programs = nn::test::gpu::GetProgramCount();
+    NN_TEST_CHECK(nn::gfx::InitializeShader(&shader, nullptr, &data) == 0 && shader.IsInitialized());
+    NN_TEST_CHECK(shader.GetProgram() == nullptr && shader.GetStageBits() == nn::gfx::Shader::StageBits_ShaderData);
+    nn::gfx::FinalizeShader(&shader, nullptr);
+    nn::gfx::FinalizeShader(&shader, nullptr);
+    NN_TEST_CHECK(nn::test::gpu::GetProgramCount() == programs && !shader.IsInitialized());
+
+    nn::gfx::ResShaderProgram graphics;
+    graphics.pCodes[nn::gfx::ShaderStage_Vertex] = &code;
+    NN_TEST_CHECK(nn::gfx::InitializeShader(&shader, nullptr, &graphics) == 0 && nn::test::gpu::GetProgramCount() == programs + 1);
+    nn::gfx::FinalizeShader(&shader, nullptr);
+    nn::gfx::FinalizeShader(&shader, nullptr);
+    NN_TEST_CHECK(nn::test::gpu::GetProgramCount() == programs);
+    nn::gfx::SetResourceBackend(nullptr);
+}
+
 void TestResTextureFileRelocation() {
     alignas(8) static u8 file[0x200] = {};
     alignas(8) static u8 other[0x40] = {};
@@ -403,6 +431,7 @@ int main() {
     TestCommandBuffer();
     TestCommandListRef();
     TestResourceBackendAndQueue();
+    TestShaderData();
     TestResTextureFileRelocation();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }
