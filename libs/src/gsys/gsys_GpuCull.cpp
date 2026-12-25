@@ -12,10 +12,8 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -33,19 +31,6 @@ struct ListEntry {
 static_assert(sizeof(ListEntry) == 0x10);
 
 agl::ShaderStorageBlock& GetStorage(agl::ShaderStorageBlock& block) { return block; }
-
-/// The CPU cache's lines of the current copy are written back, and dropped
-void FlushList(const agl::UniformBlock& block) {
-    constexpr u64 kCacheLine = 0x40;
-    agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-    if (pPool == nullptr) return;
-    const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
-    const u64 first = nn::util::AlignDown(offset, kCacheLine);
-    const u64 end = nn::util::AlignUp(offset + block.GetSize(), kCacheLine);
-    const auto isCached = [&] { return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached); };
-    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
-    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
-}
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
@@ -94,7 +79,6 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     if (isOn != 1) return;
     const u32 count = WriteList();
     if (count == 0) return;
-    FlushList(GetStorage(list));
     const RmScene* pScene = s_pEnvPlayer->pScene;
     if (pScene == nullptr || !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::Lights)) return;
 

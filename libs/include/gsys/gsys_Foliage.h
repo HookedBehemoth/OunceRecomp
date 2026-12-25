@@ -337,11 +337,9 @@ static_assert(NN_OFFSETOF(VegetationManager, texSets) == 0xbb0);
 static_assert(NN_OFFSETOF(VegetationManager, pShootKinds) == 0xbf8);
 static_assert(NN_OFFSETOF(VegetationManager, branchSlots) == 0xc10);
 
-// The stride of a block member's elements in words, the member in the current copy, the flush of the current copy to
-// the GPU (when its pool is CPU cached)
+// The stride of a block member's elements in words, the member in the current copy
 u32 GetMemberStride(const agl::UniformBlock& block, s32 member);
 u8* GetMemberData(const agl::UniformBlock& block, s32 member);
-void FlushCurrentCopy(const agl::UniformBlock& block);
 
 // FoliageSystem::flags (read as a byte, a halfword or a doubleword; only these bits are tested)
 enum class FoliageSystemFlag : u64 {

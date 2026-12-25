@@ -64,7 +64,6 @@ void ResetBladeList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
         WriteWord(block, member + 1, 0);
     }
     WriteWord(block, 6, max);
-    block.FlushCurrentCopy();
 }
 
 void ResetLeafList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
@@ -81,7 +80,6 @@ void ResetLeafList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
     }
     WriteWord(block, 10, max);
     WriteWord(block, 11, 0);
-    block.FlushCurrentCopy();
 }
 
 // (the list's old block is read, its new one written)
@@ -89,14 +87,12 @@ void ResetLeafTemp(StorageBlockList& list) {
     list.GetCurrentBlock().AskCpuRead(kArgumentSize);
     list.SwapBuffer();
     WriteDispatchArguments(list.GetCurrentBlock());
-    list.GetCurrentBlock().FlushCurrentCopy();
 }
 
 }  // namespace
 
 void FoliageMeshPlacement::ReadBack() {
     block.FlipCopy();
-    block.InvalidateCurrentCopy();
     block.AskCpuRead(kArgumentSize);
     unk98 = ReadWord(block, 0, 3);
     unk9c = ReadWord(block, 0, 0);
@@ -114,7 +110,6 @@ void FoliageMeshPlacement::ReadBack() {
     for (u32 i = 0; i < ArgumentCount; i++) {
         nn::util::CopyMemory(block.GetMemberAddress(1) + i * kArgumentSize, &arguments, sizeof(arguments));
     }
-    block.FlushCurrentCopy();
 }
 
 void FoliageCountedList::Reset() {
@@ -123,7 +118,6 @@ void FoliageCountedList::Reset() {
     const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
     ClearDraw(block, 0);
     WriteWord(block, 1, 0);
-    block.FlushCurrentCopy();
 }
 
 void FoliageMeshObjects::ResetLists() {
@@ -133,7 +127,6 @@ void FoliageMeshObjects::ResetLists() {
     flower.count = ReadWord(flowers, 1);
     ClearDraw(flowers, 0);
     WriteWord(flowers, 1, 0);
-    flowers.FlushCurrentCopy();
 
     meshPlacement1.Reset();
     meshPlacement4.Reset();
@@ -153,7 +146,6 @@ void FoliageMeshObjects::ResetLists() {
     const agl::ShaderStorageBlock& turf = turfTemp.GetCurrentBlock();
     turf.AskCpuRead(kArgumentSize);
     WriteDispatchArguments(turf);
-    turf.FlushCurrentCopy();
 }
 
 }  // namespace gsys

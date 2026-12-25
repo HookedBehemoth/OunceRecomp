@@ -31,7 +31,7 @@ void UnlockSpin(u32& lock) { nn::os::AtomicRef<u32>(lock).store(0u, nn::os::Memo
 
 // f_8069f910
 void Event::Construct(bool clearsByHand) {
-    ConstructDisposer(reinterpret_cast<IDisposer*>(disposer), nullptr, 0);
+    ConstructDisposer(reinterpret_cast<IDisposer*>(disposer), nullptr, DisposerNullHeap::HoldingHeap);
     *reinterpret_cast<const void**>(disposer) = s_EventVirtuals;
     nn::os::InitializeLightEvent(&event, false, clearsByHand ? nn::os::EventClearMode_ManualClear : nn::os::EventClearMode_AutoClear);
 }

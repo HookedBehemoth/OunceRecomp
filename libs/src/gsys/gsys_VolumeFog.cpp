@@ -250,7 +250,6 @@ void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const En
 
     fog.contextBlock.FlipCopy();
     nn::util::CopyMemory(fog.contextBlock.GetMemberAddress(0), &context, sizeof(context));
-    fog.contextBlock.FlushCurrentCopy();
     fog.drewVolumes = 0;
 }
 

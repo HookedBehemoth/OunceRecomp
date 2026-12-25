@@ -9,7 +9,6 @@
 #include "engine/engine_System.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -101,16 +100,9 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
         offset += static_cast<u64>(static_cast<const u8*>(manager.useMemory.GetMemory()) -
                                    static_cast<const u8*>(pHeap->GetStorage()));
     }
-    constexpr u64 kCacheLine = 0x40;
-    constexpr u64 kUsedSize = 0x10;
-    const u64 begin = nn::util::AlignDown(offset, kCacheLine);
-    const u64 end = nn::util::AlignUp(offset + kUsedSize, kCacheLine);
-    const auto isCached = [&] { return NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pool.GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached); };
-    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pool.GetNativePool(), static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
     record.value = 1;
     record.timestamp = 0;
-    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pool.GetNativePool(), static_cast<s64>(begin), end - begin);
 }
 
 /// A texture object made over the memory, and its id; -1: none is left
@@ -215,16 +207,8 @@ u8* TextureData::GetCpuAddress() const {
     return pBase != nullptr ? pBase + memory.offset : nullptr;
 }
 
-// (the second memory through a copy of its place, as the game passes it)
-void TextureData::InvalidateCpuCache(u64 offset, u64 size) const {
-    detail::InvalidateCpuCache(memory.pPool, memory.offset + offset, size);
-    if (secondMemory.pPool != nullptr) secondMemory.InvalidateCpuCache(shape.secondSize);
-}
-
-void TextureData::FlushCpuCache(u64 offset, u64 size) const {
-    detail::FlushCpuCache(memory.pPool, memory.offset + offset, size);
-    if (secondMemory.pPool != nullptr) secondMemory.FlushCpuCache(shape.secondSize);
-}
+void TextureData::InvalidateCpuCache(u64, u64) const {}   // (f_8353c2d0 drops the CPU's cache; the CPU and the GPU have one copy)
+void TextureData::FlushCpuCache(u64, u64) const {}        // (f_8093d130 flushes it: the same)
 
 void TextureData::AddReference() {
     if (textureId == NoTexture) return;

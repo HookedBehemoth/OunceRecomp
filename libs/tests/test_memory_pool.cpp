@@ -39,10 +39,12 @@ constexpr u64 kSize = 0x4000;
 struct Range {
     u64 gpu, size;
 };
-std::vector<Range> s_Uploads, s_Invalidations;
+std::vector<Range> s_Uploads;
 s32 s_Live = 0;
 u8* s_pMapping = nullptr;   // the one mapped pool's
 u8* s_pMappedStorage = nullptr;
+void (*s_pWhileMade)() = nullptr;   // called once the renderer has a new pool
+u64 s_WhileMadeAddress = 0;
 
 u8* AllocatePages(u64 size) {
     void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -57,6 +59,7 @@ namespace hsd {
 uint8_t* memory_pool_create(uint64_t, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker, PoolClass& cls) {
     ++s_Live;
     cls = vk::ClassifyPool(flags, maker.role).poolClass;
+    if (s_pWhileMade != nullptr) s_pWhileMade();
     if (cls == PoolClass::Vram) return nullptr;
     if (!vk::IsOneCopy(cls)) return storage;
     s_pMapping = AllocatePages(size);
@@ -72,7 +75,6 @@ void memory_pool_destroy(uint64_t, uint64_t size) {
     s_pMapping = nullptr;
 }
 void memory_upload(uint64_t gpu, uint64_t size) { s_Uploads.push_back({gpu, size}); }
-void memory_invalidate(uint64_t gpu, uint64_t size) { s_Invalidations.push_back({gpu, size}); }
 
 }  // namespace hsd
 
@@ -165,10 +167,6 @@ void TestOneCopy() {
     NN_TEST_CHECK(vk::GetCpuPointer(pool.GetGpuAddress() + 5) == pCpu + 5 && vk::GetGpuAddress(reinterpret_cast<u64>(pCpu)) == pool.GetGpuAddress());
     NN_TEST_CHECK(EndsProcess([&] { static_cast<void>(*static_cast<volatile u8*>(pStorage)); }));
     pCpu[6] = 9;
-    pool.Flush(0, 0x100);
-    NN_TEST_CHECK(s_Uploads.empty());
-    pool.Invalidate(0x10, 0x20);
-    NN_TEST_CHECK(s_Invalidations.size() == 1 && s_Invalidations[0].gpu == pool.GetGpuAddress() + 0x10 && s_Invalidations[0].size == 0x20);
     const u64 gpu = pool.GetGpuAddress();
     pool.Finalize();
     NN_TEST_CHECK(pool.GetGpuAddress() == 0 && pool.GetCpuAddress() == nullptr && pool.GetFlags() == NvnMemoryPoolFlags::None);
@@ -177,7 +175,7 @@ void TestOneCopy() {
     NN_TEST_CHECK(s_Live == 0);
 }
 
-/// An uploaded pool: the CPU reads its storage and cannot write it but by a file read, whose range is uploaded, as a flushed one
+/// An uploaded pool: the CPU reads its storage and cannot write it but by a file read, whose range is uploaded
 void TestUploaded() {
     s_Uploads.clear();
     u8* const pStorage = AllocatePages(2 * kSize);
@@ -197,11 +195,6 @@ void TestUploaded() {
     NN_TEST_CHECK(!EndsProcess([&] { pStorage[1] = 1; }) && EndsProcess([&] { pStorage[kSize] = 1; }));
     vk::EndFileRead(address, 0x100);
     NN_TEST_CHECK(EndsProcess([&] { pStorage[1] = 1; }));
-
-    s_Uploads.clear();
-    pools[1].Flush(0x40, 0x80);
-    pools[1].Flush(-1, 0x80);
-    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pools[1].GetGpuAddress() + 0x40 && s_Uploads[0].size == 0x80);
 
     pools[0].Finalize();
     pStorage[1] = 1;
@@ -250,9 +243,33 @@ void TestFileReadsAndNestedPools() {
     NN_TEST_CHECK(s_Uploads.size() == 2);
     inner.Finalize();
     NN_TEST_CHECK(EndsProcess([&] { pStorage[0x1000] = 1; }));
+
+    // (a one-copy pool inside: its bytes are the outer one's at its end, whose pages are read-only again)
+    inner.Initialize(pStorage + 0x1000, 0x1000, kCached, {PoolRole::Heap, "test"});
+    inner.GetCpuAddress()[4] = 8;
+    s_Uploads.clear();
+    inner.Finalize();
+    NN_TEST_CHECK(pStorage[0x1004] == 8 && EndsProcess([&] { pStorage[0x1000] = 1; }));
+    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() + 0x1000 && s_Uploads[0].size == 0x1000);
     pool.Finalize();
     pStorage[0x1000] = 1;
     NN_TEST_CHECK(s_Live == 0);
+
+    // (a read that ends while the renderer takes the pool: its bytes are named to it)
+    s_Uploads.clear();
+    vk::BeginFileRead(address, 0x800);
+    s_pWhileMade = [] { vk::EndFileRead(s_WhileMadeAddress, 0x800); };
+    s_WhileMadeAddress = address;
+    pool.Initialize(pStorage, kSize, kCached, {PoolRole::GpuInput, "test"});
+    s_pWhileMade = nullptr;
+    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() && s_Uploads[0].size == 0x800);
+    pool.Finalize();
+
+    // (a one-copy pool over a range that a file is read into: the bytes would go to its sealed storage)
+    vk::BeginFileRead(address + 0x1000, 0x10);
+    NN_TEST_CHECK(EndsProcess([&] { pool.Initialize(pStorage, kSize, kCached, {PoolRole::Heap, "test"}); }));
+    NN_TEST_CHECK(!EndsProcess([&] { pool.Initialize(pStorage + 0x2000, 0x1000, kCached, {PoolRole::Heap, "test"}); }));
+    vk::EndFileRead(address + 0x1000, 0x10);
 }
 
 /// Pools with no memory for the GPU to reach by the CPU's address: the host's own, the GPU's own, a virtual one
@@ -262,7 +279,6 @@ void TestOthers() {
     vk::MemoryPool pool;
     pool.Initialize(pStorage, kSize, kCached, {PoolRole::Host, "test"});
     pStorage[1] = 1;
-    pool.Flush(0, 0x100);
     NN_TEST_CHECK(pool.GetCpuAddress() == pStorage && s_Uploads.empty());
     pool.Finalize();
     pool.Initialize(pStorage, kSize, NvnMemoryPoolFlags::CpuNoAccess | NvnMemoryPoolFlags::GpuCached, {PoolRole::Heap, "test"});
@@ -280,16 +296,12 @@ void TestOthers() {
 
 /// A buffer reads and writes its pool's memory at its offset; without a pool it has room for its size, which stays valid
 void TestBuffer() {
-    s_Uploads.clear(), s_Invalidations.clear();
     vk::MemoryPool pool;
     pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::Heap, "test"});
     vk::Buffer buffer;
     std::memset(&buffer, 0xcc, sizeof buffer);
     buffer.Initialize(&pool, 0x100, 0x40);
     NN_TEST_CHECK(buffer.GetGpuAddress() == pool.GetGpuAddress() + 0x100 && buffer.GetCpuAddress() == pool.GetCpuAddress() + 0x100 && buffer.GetSize() == 0x40);
-    buffer.Invalidate(8, 4);
-    buffer.Flush(8, 4);
-    NN_TEST_CHECK(s_Uploads.empty() && s_Invalidations.size() == 1 && s_Invalidations[0].gpu == pool.GetGpuAddress() + 0x108);
     buffer.Initialize(&pool, kSize - 0x40, 0x40);
     NN_TEST_CHECK(EndsProcess([&] { buffer.Initialize(&pool, kSize - 0x3f, 0x40); }) && EndsProcess([&] { buffer.Initialize(&pool, -1, 1); }));
     buffer.Finalize();
@@ -300,8 +312,7 @@ void TestBuffer() {
     pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::Heap, "test"});
     buffer.Initialize(&pool, 0x100, 0x40);
     const auto isUnusable = [&] {
-        return EndsProcess([&] { static_cast<void>(buffer.GetGpuAddress()); }) && EndsProcess([&] { static_cast<void>(buffer.GetCpuAddress()); }) &&
-               EndsProcess([&] { buffer.Flush(0, 4); }) && EndsProcess([&] { buffer.Invalidate(0, 4); });
+        return EndsProcess([&] { static_cast<void>(buffer.GetGpuAddress()); }) && EndsProcess([&] { static_cast<void>(buffer.GetCpuAddress()); });
     };
     NN_TEST_CHECK(!isUnusable());
     pool.Finalize();
@@ -313,20 +324,18 @@ void TestBuffer() {
 
     pool.Initialize(AllocatePages(kSize), kSize, kCached, {PoolRole::GpuInput, "test"});
     buffer.Initialize(&pool, 0x100, 0x40);
-    buffer.Flush(0x10, 0x20);
-    NN_TEST_CHECK(s_Uploads.size() == 1 && s_Uploads[0].gpu == pool.GetGpuAddress() + 0x110 && s_Uploads[0].size == 0x20);
+    NN_TEST_CHECK(buffer.GetGpuAddress() == pool.GetGpuAddress() + 0x100);
     pool.Finalize();
     pool.Initialize(AllocatePages(kSize), kSize, NvnMemoryPoolFlags::CpuNoAccess | NvnMemoryPoolFlags::GpuCached, {PoolRole::Heap, "test"});
     buffer.Initialize(&pool, 0x100, 0x40);
     NN_TEST_CHECK(buffer.GetCpuAddress() == nullptr && buffer.GetGpuAddress() == pool.GetGpuAddress() + 0x100);
     pool.Finalize();
 
-    buffer.Initialize(&pool, 0, 0x3d0);   // (the pool has ended)
+    NN_TEST_CHECK(EndsProcess([&] { buffer.Initialize(&pool, 0, 0x3d0); }));   // (the pool has ended)
+    buffer.Initialize(nullptr, 0, 0x3d0);
     u8* const pSmall = buffer.GetCpuAddress();
     NN_TEST_CHECK(pSmall != nullptr && buffer.GetGpuAddress() == 0 && pSmall[0x3cf] == 0);
     pSmall[0x3cf] = 5;
-    buffer.Flush(0, 0x3d0);
-    buffer.Invalidate(0, 0x3d0);
     vk::Buffer large;
     large.Initialize(nullptr, 0, 0x20001);
     u8* const pLarge = large.GetCpuAddress();
@@ -334,14 +343,13 @@ void TestBuffer() {
     NN_TEST_CHECK(pSmall[0x3cf] == 5 && large.GetCpuAddress() == pLarge);
 }
 
-/// Refused by who is asked before: nothing is made, ended or copied
+/// Refused by who is asked before: nothing is made or ended
 void TestRefused() {
     s_Uploads.clear();
     u8* const pStorage = AllocatePages(kSize);
     vk::MemoryPool pool;
     pool.Initialize(pStorage, kSize, kCached, {PoolRole::GpuInput, "test"});
-    vk::g_pBeforePoolWork = [](vk::PoolWork) { return false; };
-    pool.Flush(0, 0x100);
+    vk::g_pBeforePoolWork = [] { return false; };
     pool.Finalize();
     NN_TEST_CHECK(s_Uploads.empty() && pool.IsInitialized() && s_Live == 1);
     vk::g_pBeforePoolWork = nullptr;

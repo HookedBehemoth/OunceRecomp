@@ -125,8 +125,6 @@ void MemoryPool::Finalize() {
     Keep("PoolFinalize", this);
     *this = {};
 }
-void MemoryPool::Flush(s64 offset, u64 size) const { Keep("PoolFlush", this, offset, size); }
-void MemoryPool::Invalidate(s64 offset, u64 size) const { Keep("PoolInvalidate", this, offset, size); }
 
 void SignalEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("SignalEvent", pList, pEvent, value); }
 void WaitEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("WaitEvent", pList, pEvent, value); }

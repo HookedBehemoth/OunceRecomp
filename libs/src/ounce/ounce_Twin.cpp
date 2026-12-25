@@ -139,9 +139,9 @@ int RefuseProc(HosProc* p, GuestContext* c) {
 void ChildStart() {
     hos_proc_hook = RefuseProc;
     nn::gfx::g_pBeforeCommand = [] { twin::RefuseGpu("it records a command"); };
-    vk::g_pBeforePoolWork = [](vk::PoolWork work) {
-        if (work == vk::PoolWork::Make || work == vk::PoolWork::End) twin::RefuseGpu("it makes or ends a memory pool");
-        return false;   // (a flush leaves nothing a twin compares)
+    vk::g_pBeforePoolWork = [] {
+        twin::RefuseGpu("it makes or ends a memory pool");
+        return false;
     };
     nn::gfx::g_pBeforeSubmission = [] { twin::RefuseGpu("it submits, waits, signals or presents"); };
 }

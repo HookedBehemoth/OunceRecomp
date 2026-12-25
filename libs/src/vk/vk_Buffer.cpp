@@ -31,7 +31,11 @@ u8* GetScratch(u64 size) {
 void Buffer::Initialize(const MemoryPool* pPool, s64 offset, u64 size) {
     *this = {};
     m_Size = size;
-    if (pPool == nullptr || !pPool->IsInitialized()) return;
+    if (pPool == nullptr) return;
+    if (!pPool->IsInitialized()) {
+        host::Fatal("a buffer of %#llx bytes at %#llx is made in memory pool %p, which has ended", static_cast<unsigned long long>(size),
+                    static_cast<unsigned long long>(offset), static_cast<const void*>(pPool));
+    }
     if (offset < 0 || static_cast<u64>(offset) > pPool->GetSize() || size > pPool->GetSize() - static_cast<u64>(offset)) {
         host::Fatal("a buffer of %#llx bytes at %#llx of pool %#llx, which has %#llx", static_cast<unsigned long long>(size), static_cast<unsigned long long>(offset),
                     static_cast<unsigned long long>(pPool->GetGpuAddress()), static_cast<unsigned long long>(pPool->GetSize()));
@@ -51,14 +55,6 @@ u8* Buffer::GetCpuAddress() const {
     if (!HasPool()) return GetScratch(m_Size);
     u8* const pCpu = m_pPool->GetCpuAddress();
     return pCpu != nullptr ? pCpu + m_Offset : nullptr;
-}
-
-void Buffer::Flush(s64 offset, u64 size) const {
-    if (HasPool()) m_pPool->Flush(m_Offset + offset, size);
-}
-
-void Buffer::Invalidate(s64 offset, u64 size) const {
-    if (HasPool()) m_pPool->Invalidate(m_Offset + offset, size);
 }
 
 }  // namespace vk

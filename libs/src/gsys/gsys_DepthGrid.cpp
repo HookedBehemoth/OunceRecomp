@@ -43,7 +43,6 @@ void DepthBufferEx::WriteDepthGrid(const gsys::DepthGridStaging& staging) {
     block.AskCpuRead(sizeof(OcclusionDepthData));
     pData += block.GetLayout()->pMembers[0].offset + NN_OFFSETOF(OcclusionDepthData, occluderGrid);
     nn::util::CopyMemory(pData, &staging, sizeof(staging));
-    block.FlushCurrentCopy();
 }
 
 }  // namespace agl

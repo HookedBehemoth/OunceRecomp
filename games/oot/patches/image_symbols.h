@@ -355,6 +355,7 @@ IMAGE_ALIAS(0x84c1aa90, engine::pGPUMemBlockVirtuals);   /* agl::GPUMemBlockBase
 IMAGE_ALIAS(0x84c1ab20, engine::pPoolHeapVirtuals);        /* vt_gpu_pool_heap, which gpu_pool_create stores */
 IMAGE_ALIAS(0x84c1abe8, engine::pPoolHeapFixedVirtuals);   /* vt_gpu_pool_heap_fixed */
 IMAGE_ALIAS(0x84c1ac50, engine::pPoolHeapRangedVirtuals);  /* vt_gpu_pool_heap_ranged */
+IMAGE_ALIAS(0x84c1ab88, engine::pPoolHeapGroupVirtuals);   /* gpu_pool_group_lock stores it: +0 gpu_pool_group_destruct, +8 the deleting one */
 IMAGE_ALIAS(0x83d471ad, engine::pPoolRangeHeapName);       /* "gpu": the range heap's name gpu_pool_create gives */
 IMAGE_ALIAS(0x83e26a1c, engine::pUnknownName);             /* "Unknown": the pool name of texture_sampler_create_rgba16f's block */
 IMAGE_ALIAS(0x83e3e954, engine::pTextureJpgInitializerName);   /* "agl::utl::TextureDataInitializerJPG": texdata_init_jpg's blocks' name */
@@ -403,6 +404,7 @@ IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);
 IMAGE_ALIAS(0x84e9f6c0, agl::s_GraphicsDepthMode);
 IMAGE_ALIAS(0x84e9f7ac, gsys::s_CoreIndexSlot);
+IMAGE_ALIAS(0x84eb7e50, agl::s_RequestLogSlot);   /* texres_note_requested_path reads it, f_80e4e6e0 allocates it */
 IMAGE_ALIAS(0x84eb7648, gsys::s_pVolumeFogHistorySource);
 IMAGE_ALIAS(0x84c2b9f0, engine::pLayer3DVirtuals);
 IMAGE_ALIAS(0x84c17078, engine::pWindowBufferVirtuals);

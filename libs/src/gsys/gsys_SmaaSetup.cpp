@@ -209,7 +209,6 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
         }
     }
     InitializeLayers(network, source.pNvnDevice, parts, static_cast<u64>(layerCount) * SmaaNetworkLayer::PartCount);
-    network.pool.Flush(0, network.pool.GetSize());
     network.kind = kind;
     network.pDescriptors = source.pDescriptors;
     network.pDevice = source.pNvnDevice;

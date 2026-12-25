@@ -13,8 +13,8 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 - [gsys_RenderQueue.h](../include/gsys/gsys_RenderQueue.h): a list of shapes to draw in one kind of pass.
 - [gsys_RenderPassKey.h](../include/gsys/gsys_RenderPassKey.h): what a pass draws, where, and its name.
   `RenderPipeline::InitPass` fills the key of each pass. The pass names and numbers are there.
-- [gsys_JobRecord.h](../include/gsys/gsys_JobRecord.h): one render job: which shapes, which loop, and the blend and
-  depth state of each draw (`BindStateClassPlain` in the source file).
+- [gsys_JobRecord.h](../include/gsys/gsys_JobRecord.h): what a render job draws with (`JobContext`), and its setup. The
+  record loops are in `gsys_RenderJob.cpp`.
 - [gsys_PassKeyDraw.h](../include/gsys/gsys_PassKeyDraw.h): draws a pass right now, without jobs.
 - [gsys_View.h](../include/gsys/gsys_View.h): the camera block of a view, the clocks, the shadow focus.
 - [gsys_ViewCreate.h](../include/gsys/gsys_ViewCreate.h), [gsys_NamedCamera.h](../include/gsys/gsys_NamedCamera.h): how

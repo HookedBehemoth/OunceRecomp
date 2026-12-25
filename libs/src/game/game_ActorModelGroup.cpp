@@ -74,7 +74,6 @@ void MakeBoneBlock(ActorModelGroupOwner& owner, s32 boneCount) {
     for (s32 i = 0; i < boneCount; ++i) {
         std::memcpy(pData + static_cast<u32>(i) * block.GetMemberStride(0) * sizeof(u32), &one, sizeof(one));
     }
-    block.FlushCurrentCopy();
     gsys::ModelGroup& group = *owner.pGroup;
     const u32 nodes = group.nodeCount < group.nodeLimit ? group.nodeCount : group.nodeLimit;
     for (u32 i = 0; i < nodes; ++i) BindModelUnitBlock(group.pNodes[i].pUnit, BoneBlockKind, &block, 0);

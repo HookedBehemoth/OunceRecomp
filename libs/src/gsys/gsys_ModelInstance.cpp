@@ -24,7 +24,6 @@ constexpr nn::util::Float3 ZeroVector = {0, 0, 0};
 /// A member's floats into the instance's copy
 void WriteRingMember(ModelInstance& instance, const ShapeMemberTable& tab, s32 member, const f32* pSrc, u32 count, u32 copy) {
     std::memcpy(instance.MapElement(copy) + tab.offset[member], pSrc, count * sizeof(f32));
-    FlushElement(*instance.pUniformBlock, instance.GetElement(copy));
     instance.MarkOtherCopies(member, copy);
 }
 
@@ -173,17 +172,12 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
 void WriteRingMatrix(const InstanceRingRef& ref, u32 member, const nn::util::MatrixRowMajor4x3f& value, u32 copy) {
     const s32 element = static_cast<s32>(static_cast<u32>(ref.element) + copy);
     std::memmove(RingMemberAddress(ref, member, kRingMatrixBytes, element), &value, kRingMatrixBytes);
-    ref.pBlock->FlushElement(element);
     MarkRingMember(*ref.pOutdated, member, copy);
 }
 
 void WriteRingVector(const InstanceRingRef& ref, u32 member, const nn::util::Float3& value, u32 copy) {
-    const agl::UniformBlock& block = *ref.pBlock;
     const s32 element = static_cast<s32>(static_cast<u32>(ref.element) + copy);
     std::memcpy(RingMemberAddress(ref, member, kRingVectorBytes, element), &value, kRingVectorBytes);
-    const agl::GPUMemAddress place(block.GetElementOffset(block.GetCurrentCopy(), element), block.GetPoolSerial(),
-                                   block.GetMemoryPool(), block.GetMemBlock());
-    place.FlushCpuCache(block.GetSize());
     MarkRingMember(*ref.pOutdated, member, copy);
 }
 
@@ -235,7 +229,6 @@ void RefreshRingCopies(ModelInstance& inst, const ShapeMemberTable& tab) {
     // the other copies, newest first
     for (u32 back = 1; back < count; ++back) {
         const u32 other = (current + count - back) % count;
-        bool written = false;
         for (s32 member = 0; member < ShapeMemberTable::MemberBitsPerCopy; ++member) {
             const u64 currentBit = MemberDirtyBit(member, static_cast<s32>(current));
             if (!(inst.outdated & currentBit) || (inst.outdated & MemberDirtyBit(member, static_cast<s32>(other)))) continue;
@@ -252,9 +245,7 @@ void RefreshRingCopies(ModelInstance& inst, const ShapeMemberTable& tab) {
             u8* pDst = inst.MapElement(current);
             nn::util::CopyMemory(pDst + offset, pSrc + offset, size);
             inst.outdated &= ~currentBit;
-            written = true;
         }
-        if (written) FlushElement(*inst.pUniformBlock, inst.GetElement(current));
         if (!(inst.outdated & copyMembers)) return;
     }
 }

@@ -9,7 +9,6 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace agl {
@@ -47,16 +46,12 @@ ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSi
 
 /// f_83537920: the request's description over its resource, its texels in its pool
 void FillRequest(ReplaceRequest& request, const TexFileData& description) {
-    const u32 size = description.imageSize;
     const nn::gfx::DescriptorSlot slot = request.description.slot;
     detail::CopyDescription(request.description, description, request.GetResource());
     if (description.info.mipCount != 0) detail::PlaceMips(request.description, description.ppMips, description.info.mipCount, request.pTexels);
     request.description.pContainer->pTextureData = reinterpret_cast<nn::util::BinaryBlockHeader*>(request.pTexels);
     void* pTo = reinterpret_cast<void*>(request.pTexels + TextureMemory::HeaderSize);
-    std::memcpy(pTo, description.ppMips[0], size);
-    if (vk::MemoryPool* pNativePool = request.pool.GetNativePool()) {
-        if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) nn::gfx::MemoryPool::FlushMappedRange(pNativePool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
-    }
+    std::memcpy(pTo, description.ppMips[0], description.imageSize);
     request.description.slot = slot;
 }
 

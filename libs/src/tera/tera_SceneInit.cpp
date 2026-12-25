@@ -67,9 +67,7 @@ void DeclareViewBlock(agl::UniformBlock& block, sead::Heap* pHeap, u64 extraSize
 /// Each copy made the current one in turn and flushed; the second stays the current one
 void FlushViewBlockCopies(agl::UniformBlock& block) {
     block.SetCurrentCopy(0);
-    block.FlushCurrentCopy();
     block.SetCurrentCopy(1);
-    block.FlushCurrentCopy();
 }
 
 }  // namespace

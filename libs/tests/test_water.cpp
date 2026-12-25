@@ -168,7 +168,6 @@ void TestWaterVolumeViewList() {
     NN_TEST_CHECK(list.hasModelVolume == 1);
     NN_TEST_CHECK(listed[0] == &visible);
     NN_TEST_CHECK(listed[1] == &modelVisible);
-    NN_TEST_CHECK(nn::test::gpu::Count("PoolFlush") == 3);  // the two blocks and the table
 
     // The actor's surface: half the volume's height (2) above its centre (3)
     gsys::WaterVolumeBlock out;

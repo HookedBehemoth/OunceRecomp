@@ -512,12 +512,6 @@ void CopyTablePart(const agl::TextureData& texture, const void* pPart, u64 size)
     std::memcpy(texture.GetCpuAddress(), pPart, size);
 }
 
-/// The CPU's cache of the texture's storage written back, where its pool is CPU-cached, and of its second memory
-void FlushTable(const agl::TextureData& texture) {
-    agl::detail::FlushCpuCache(texture.memory.pPool, texture.memory.offset, texture.shape.size);
-    if (texture.secondMemory.pPool != nullptr) texture.secondMemory.FlushCpuCache(texture.shape.secondSize);
-}
-
 }  // namespace
 
 bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const void* pPart330, u64 size330,
@@ -527,9 +521,6 @@ bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const vo
     CopyTablePart(sky.texture238, pPart238, size238);
     CopyTablePart(sky.texture330, pPart330, size330);
     CopyTablePart(sky.texture428, pPart428, size428);
-    FlushTable(sky.texture238);
-    FlushTable(sky.texture330);
-    FlushTable(sky.texture428);
     WriteSkyDimsBlock(sky);
     sky.flags = sky.flags & ~(RmSkyGroundFlag::TablesKept | RmSkyGroundFlag::WriteDims);
     return true;

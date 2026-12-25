@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 /// pool would pass the allocation limit and lengthen every submission) and gives a wholly free block back; watches
 /// nothing (a submission copies only an uploaded pool's first copy and the ranges named to memory_upload, and takes no
 /// lock when none is due); needs resizable BAR (fatal without, with a message); stops the game on a GPU write of an
-/// uploaded pool, on a GPU use no pool holds or of a host-only pool, and on an invalidate of memory the GPU must not write;
+/// uploaded pool and on a GPU use no pool holds or of a host-only pool;
 /// returns a Vulkan mapping for the mapped classes and copies it back at the finalize; releases a region only once its pool is gone and no list holds it, at the timeline
 /// value sent by then.
 #[test]
@@ -45,8 +45,6 @@ fn memory_regions() {
     for why in ["a GPU write of an uploaded pool", "a GPU use of memory no pool holds", "a GPU use of a host-only pool"] {
         assert!(resolve.contains(why), "resolve_use: {why}");
     }
-    let inv = block(&c, "void memory_invalidate(");
-    assert!(inv.contains("IsOneCopy(p->cls)) return") && inv.contains("fatal_mem("));
     let create = block(&c, "uint8_t* memory_pool_create(");
     assert!(create.contains("ClassifyPool(") && create.contains("PoolClass::Invalid"));
     assert!(create.contains("return r->map + r->gpu_off"), "a host-cached pool's mapping is what the game gets");

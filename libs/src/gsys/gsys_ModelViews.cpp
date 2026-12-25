@@ -826,13 +826,13 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots) {
 bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot) {
     const u32 index = static_cast<u32>(row) * block.slotsPerRow + static_cast<u32>(slot);
     const u64 at = block.reportOffset + (static_cast<u64>(index) << 5);
-    if (block.pMemory && IsCpuCached(*block.pMemory)) {
-        const u64 lo = nn::util::AlignDown(at, 0x40);
-        InvalidateMappedRange(*block.pMemory, lo, nn::util::AlignUp(at + 0x20, 0x40) - lo);
-    }
     const u8* pReports = nullptr;
     if (block.pReportMemory && block.pReportMemory->GetMemoryPool()) {
         pReports = static_cast<const u8*>(block.pReportMemory->GetMemoryPool()->GetCpuAddress());
+    }
+    if (pReports == nullptr) {   // (no memory for the reports: everything is seen, as their first value says)
+        result = 1;
+        return true;
     }
     std::memcpy(&result, pReports + at, 8);
     return result != 0;
@@ -845,7 +845,6 @@ void FlushInstanceLod(ModelInstance& inst) {
     const u32 element = inst.GetElement(copy);
     std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + GetSceneViewLayout().shapeBlock.GetLayout()->pMembers[nn::g3d::ShapeMemberTable::Member_Unk8].offset,
                 &inst.lodNibbles, 4);
-    FlushElement(b, element);
 
     // the copies of the instance's uniform block to update
     u64 state = inst.outdated;

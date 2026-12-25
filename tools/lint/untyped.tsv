@@ -9,7 +9,7 @@ libs/include/agl/agl_DrawHolder.h	4	1	18
 libs/include/agl/agl_DrawRecord.h	0	6	3
 libs/include/agl/agl_DynamicTextureAllocator.h	6	0	14
 libs/include/agl/agl_FilterAA.h	0	0	1
-libs/include/agl/agl_GPUMemBlock.h	0	17	0
+libs/include/agl/agl_GPUMemBlock.h	0	16	0
 libs/include/agl/agl_GameLayer.h	3	27	0
 libs/include/agl/agl_GpuEvent.h	0	0	2
 libs/include/agl/agl_GraphicsSettings.h	0	0	3
@@ -27,7 +27,7 @@ libs/include/agl/agl_RecordTexture.h	0	3	0
 libs/include/agl/agl_RenderTarget.h	1	2	5
 libs/include/agl/agl_ShaderProgramArchive.h	0	1	2
 libs/include/agl/agl_TexResMgr.h	0	2	5
-libs/include/agl/agl_TextureData.h	5	12	0
+libs/include/agl/agl_TextureData.h	3	12	0
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
 libs/include/agl/agl_TextureDraw.h	2	1	1
 libs/include/agl/agl_TextureFileResource.h	0	1	0
@@ -272,7 +272,7 @@ libs/src/agl/agl_RecordTexture.cpp	0	1	0
 libs/src/agl/agl_RenderTarget.cpp	0	0	1
 libs/src/agl/agl_ShaderProgramArchive.cpp	2	1	0
 libs/src/agl/agl_TexResInit.cpp	0	1	0
-libs/src/agl/agl_TextureData.cpp	11	5	0
+libs/src/agl/agl_TextureData.cpp	9	5	0
 libs/src/agl/agl_TextureDataInitializer.cpp	1	1	0
 libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
 libs/src/agl/agl_TextureDraw.cpp	0	2	3

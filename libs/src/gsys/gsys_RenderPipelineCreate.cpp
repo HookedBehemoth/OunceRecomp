@@ -46,7 +46,6 @@ void RenderPipeline::CreateEnvObjectBlocks(sead::Heap* pHeap) {
             pHeader->count = 0;
             pHeader->unk04 = 0;
             pHeader->capacity = capacity;
-            pEnvObjectBlock->FlushCurrentCopy();
         }
 
         pEnvObjectDataBlock = NewStorageBlock(1, pHeap);

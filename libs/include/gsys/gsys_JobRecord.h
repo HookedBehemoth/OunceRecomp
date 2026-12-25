@@ -1,6 +1,5 @@
 #pragma once
 
-#include "sead/sead_Delegate1.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_Arena.h"
@@ -161,7 +160,7 @@ struct JobContextInputs {
     u32 sizeCoreIndex = 0;   // the engine's second read of the core index: the slot the scratch size is taken from
 };
 
-// ---- Draw path & record loop types ------------------------------------------
+// ---- Draw path types --------------------------------------------------------
 
 namespace JobMask {
 constexpr u32 kFunction = 0x01;
@@ -172,7 +171,6 @@ constexpr u32 kQueue = 0x10;
 constexpr u32 kSel20 = 0x20;
 constexpr u32 kSel40 = 0x40;
 constexpr u32 kSel80 = 0x80;
-constexpr u32 kInlineLoop = kSel40;
 }  // namespace JobMask
 
 namespace RecordState {
@@ -192,12 +190,6 @@ namespace QueueFlag {
 constexpr u8 kMaskQueue = 1u << 0;
 }  // namespace QueueFlag
 
-namespace PassFlag {
-constexpr s32 kNoDrawFlagsBit = 5;
-constexpr s32 kMaskSelectBit = 6;
-constexpr s32 kMaskSelect80Bit = 7;
-}  // namespace PassFlag
-
 namespace PassQueueFlag {
 constexpr u8 kForceMaskQueue = 1u << 0;
 }  // namespace PassQueueFlag
@@ -212,69 +204,10 @@ enum class JobMeshKind : u8 {
     kMeshTaskGroups = 2,
 };
 
-struct JobShapeItem;
-
-struct JobQueueRecord {
-    u64 sortKey = 0;
-    u32 passMask = 0;
-    u16 reserved0c = 0;
-    u16 state = 0;
-    const JobShapeItem* pItem = nullptr;
-};
-
-struct JobDrawQueue {
-    u8 flags = 0;
-    const JobQueueRecord* const* ppRecords = nullptr;
-    s32 recordCount = 0;
-};
-
 struct JobQueueRange {
     s32 start = 0;
     s32 count = 0;
     static constexpr s32 kToEnd = -1;
-};
-
-struct JobPassViewDesc {
-    const GridOccluder* pOccluder = nullptr;
-    s32 occluderIndexThreshold = 0;
-    const sead::CameraVolume* pCullVolume = nullptr;
-    u8 flags = 0;
-};
-
-struct JobDrawContext;
-struct ModelInstanceSet;
-struct ViewCamera;
-using PassViewCamera = ViewCamera;
-
-struct JobOcclusionQuery {
-    virtual ~JobOcclusionQuery() = default;
-    virtual u32 BeginGate(agl::JobHolder* pJob, u8 viewSlot) const { return 0; }
-    virtual void EndGate(agl::JobHolder* pJob, u8 viewSlot) const {}
-    virtual void OnGatedDraw(const JobShapeItem* pItem, const JobDrawContext* pCtx) const {}
-    virtual u32 BeginInstanceGate(agl::JobHolder* pJob, u8 viewSlot, u32 index) const { return 0; }
-    virtual void DrawIndirect(agl::JobHolder* pJob, u8 viewSlot, u32 index) const {}
-    virtual void SetPrimitiveRestart(agl::JobHolder* pJob, u32 enable) const {}
-};
-
-struct JobRenderPass {
-    virtual ~JobRenderPass() = default;
-    u8 viewSlot = 0;
-    u8 reserved09 = 0;
-    u8 queueFlags = 0;
-    s8 mainViewIndex = 0;
-    u16 flags = 0;
-    s8 firstView = -1;
-    u32 viewCount = 0;
-    JobPassViewDesc* pViews = nullptr;
-    f32 lineWidth = 0.0f;   // the job's state: the command buffer's line width and point size
-    f32 pointSize = 0.0f;
-    static constexpr u8 kNoFirstView = 0xff;
-
-    virtual void BindStateGroup(JobDrawContext& ctx, const JobQueueRecord& rec, u32 group) const {}
-    virtual void BindStateClass(JobDrawContext& ctx, const JobQueueRecord& rec, u32 stateClass) const {}
-    virtual void RunSpecialisedLoop(u32 mask, const JobQueueRecord* const* ppRecords, s32 count, JobDrawContext* pCtx,
-                                    u32 itemMask, u32 unk0c, u32 drawFlags) const {}
-    virtual const PassViewCamera* GetPassViewCamera(u32 viewIndex) const { return nullptr; }
 };
 
 struct JobLodDrawList {
@@ -282,8 +215,6 @@ struct JobLodDrawList {
     agl::lyr::CommandListFlag flags = agl::lyr::CommandListFlag::None;
     s32 triangleCount = 0;
 };
-
-using JobShapeFshp = nn::g3d::ResShape;
 
 /// A shape's draw state in one of the pass slots (0x40 bytes)
 struct JobShapeSlot {
@@ -320,110 +251,6 @@ static_assert(NN_OFFSETOF(JobShapeResource, geometryMode) == 0x69e);
 static_assert(NN_OFFSETOF(JobShapeResource, meshKind) == 0x69f);
 static_assert(NN_OFFSETOF(JobShapeResource, meshTaskCount) == 0x6a4);
 
-struct JobViewBlockList {
-    virtual ~JobViewBlockList() = default;
-    u16 slotsPerRow = 0;
-    u8 row = 0;
-    u32 dirtyCount = 0;
-    u8* pDirty = nullptr;
-    u32 slotTotal = 0;   // (as QueryBlock's +0x28)
-    u64 buffer = 0;
-    static constexpr u8 kDirty = 1;
-
-    virtual u64 GetBufferAddress() const { return buffer; }
-};
-
-struct JobDrawModel {
-    virtual ~JobDrawModel() = default;
-    JobViewBlockList* const* ppViewBlockLists = nullptr;
-    u64 unk48 = 0;
-    const ModelInstanceSet* pInstanceSet = nullptr;
-    u16 blocksPerView = 0;
-    u32 reservedC8 = 0;
-    const u32* pViewBlockBases = nullptr;
-    const nn::g3d::ShapeObj* pShapeEntries = nullptr;
-
-    virtual u32 GetBlocksPerView() const { return blocksPerView; }
-};
-
-using JobViewSubmeshList = ItemSubmeshRuns;
-
-struct JobProgramEntry {
-    u64 program = 0;
-    u64 programObject = 0;
-};
-
-/// What a shape's draw delegate is called with
-struct ShapeDrawRecord {
-    JobDrawContext* pContext = nullptr;
-    const JobShapeItem* pItem = nullptr;
-    const JobShapeSlot* pSlot = nullptr;   // the shape's slot of the pass
-    u32 lod = 0;
-    u32 drawFlags = 0;
-};
-using ShapeDrawFunction = sead::IDelegate1<const ShapeDrawRecord&>;
-
-struct JobShapeItem {
-    virtual ~JobShapeItem() = default;
-    const JobDrawModel* pModel = nullptr;
-    u16 shapeIndex = 0;
-    u16 lodLimitBits = 0;
-    u8 passSlot[15] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
-    s8 slotEntry[23] = {};
-    u32 pathFlags = 0;
-    u16 instanceCount = 0;
-    u8 entryStride = 0;
-    const u8* pEntries = nullptr;
-    const JobShapeResource* pShape = nullptr;
-    const void* pBindingQueryArg = nullptr;
-    const JobViewSubmeshList* pViewLists = nullptr;
-    const JobOcclusionQuery* pOcclusionQuery = nullptr;
-    ShapeDrawFunction* pDrawFunction = nullptr;   // the terrain's and foliage's shapes: what draws them
-    static constexpr s32 kLodLimitShift = 4;
-    static constexpr u32 kLodLimitMask = 0xf;
-    static constexpr s64 kNoEntry = -1;
-
-    /// The item's draw of a record: by default DrawOcclusionHelper (the material, then the path the draw flags choose)
-    virtual void Draw(JobDrawContext& ctx, u32 lod, u32 drawFlags) const;
-    virtual u32 BindMaterial(JobDrawContext* pCtx) const { return 1; }
-};
-
-struct JobDrawContext {
-    PassWord passWord = PassWord::None;
-    const JobRenderPass* pPass = nullptr;
-    agl::JobHolder* pJob = nullptr;
-    u8 viewSlot = 0;
-    u8 passByte = 0;
-    u8 geometryMode = 0;
-    s32 triangleCount = 0;
-    s32 occluderIndexThreshold = 0;
-    u8 stateClass = 0xff;
-    s8 stateGroup = -1;
-    JobContextFlag flags = JobContextFlag::None;
-    u8 keyBlendTargets = 0;
-    u8 slotOverride = 0xff;
-    u8 viewIndex = 0xff;
-    u32 stateClassMask = 0;
-    const GridOccluder* pOccluder = nullptr;
-    u8* pScratch = nullptr;
-    u32 scratchSize = 0;
-    // Extended fields for helper / gated / instanced clones
-    u32 instanceMask = 0;
-    u32 slotTotal = 0;   // (+0x4c) into the query blocks' slotTotal
-    const void* pConditionalBlock = nullptr;
-    s32 conditionalIndex = -1;
-    const void* pBoundProgram = nullptr;
-    static constexpr u32 kNoSlot = 0xff;
-    static constexpr s32 kNoConditionalIndex = -1;
-};
-
-struct JobMaskResult {
-    u32 mask = 0;
-    u32 drawFlags = 0;
-};
-
-// ---- Plain clone state bind & observer types --------------------------------
-
 struct JobObserverEvent {
     const void* pHolder = nullptr;
     s32 kind = 0;
@@ -434,120 +261,8 @@ struct JobObserverEvent {
     const void* pPass2 = nullptr;
 };
 
-/// The observer's listener (the engine's delegate: an object and its member function)
-struct JobObserverListener {
-    virtual ~JobObserverListener() = default;
-    virtual void Invoke(const JobObserverEvent& event) const = 0;
-};
-
-/// The pass's observer of its state class binds: whether it observes, and the event's delivery (by default to its
-/// listener)
-struct JobPassObserver {
-    virtual ~JobPassObserver() = default;
-    const JobObserverListener* pListener = nullptr;
-
-    virtual bool IsEnabled() const { return true; }
-    virtual void Notify(const JobObserverEvent& event) const {
-        if (pListener != nullptr) pListener->Invoke(event);
-    }
-};
-
-struct JobPolygonOffset {
-    f32 units = 0.0f;
-    f32 factor = 0.0f;
-};
-
-struct JobPassBindState {
-    const JobPolygonOffset* pPolygonOffsets = nullptr;
-    const JobPassObserver* pObserver = nullptr;   // (the pass's observer, E+0x568)
-};
-
-struct JobBlendTarget {
-    u8 srcColor = 0;
-    u8 srcAlpha = 0;
-    u8 dstColor = 0;
-    u8 dstAlpha = 0;
-    u8 colorEq = 0;
-    u8 alphaEq = 0;
-};
-
-struct JobStateBindContext {
-    u8 unk3a = 0;
-    u8 polygonOffsetMode = 8;
-    u8 groupBits = 0;
-    u8 unk60 = 0xff;
-    s8 cascade = 0;
-    u32 channelMask = 0;
-    u64 unk78[2] = {};
-    u64 unk88[2] = {};
-    s32 unk98 = -1;
-    s32 passKind = 0;
-    f32 blendColorSource[4] = {};
-    u16 unkB2 = 0;
-    u64 renderDisabled = 0;
-    s32 unkC8 = -1;
-    u64 unkD0 = 0;
-    u64 unkD8 = 0;
-    u8 depthTest = 0;
-    u8 depthWrite = 0;
-    u8 reservedF2 = 0;
-    u8 stencilTest = 0;
-    u32 blendTargets = 0;
-    f32 blendColor[4] = {};
-    u32 boundChannelMask = 0;
-    u32 stencilRef = 0;
-    u32 stencilValueMask = 0;
-    JobBlendTarget blend[8] = {};
-    f32 offsetFactor = 0.0f;
-    f32 offsetUnits = 0.0f;
-    f32 offsetClamp = 0.0f;
-    u8 depthFunc = 4;
-    u8 cullFace = 0;
-    u8 reserved156 = 0;
-    u8 stencilFail = 0;
-    u8 stencilDepthFail = 0;
-    u8 stencilDepthPass = 0;
-    u8 stencilFunc = 0;
-    u8 polygonMode = 2;
-    u8 polygonModeLast = 2;
-    u8 polygonOffsetEnables = 0;
-    u8 depthClamp = 0;
-};
-
 // ---- Functions --------------------------------------------------------------
 
 PassWord SetupJobContext(JobContext& ctx, const JobPass& pass, const RenderPassKey& key, const JobContextInputs& in);
-void CopyDrawContextValues(JobDrawContext& out, const JobContext& ctx);
-
-/// The job mask (the record loop clone) and the draw flags; sets the pass's line width and point size and its first
-/// view. The mask's bit 0: the key's per-shape draw is bound.
-JobMaskResult ComputeJobMask(JobDrawContext& ctx, JobRenderPass& pass, const RenderPassKey& key, const JobDrawQueue& queue);
-
-void DispatchJobRecords(JobDrawContext& ctx, const RenderPassKey& key, const JobDrawQueue& queue,
-                        const JobQueueRange& range, const JobMaskResult& mask);
-
-void RunInlineRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s64 first, s64 end,
-                         u32 itemMask, u32 drawFlags);
-
-void RunPlainRecordLoop(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
-                        const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask, u32 drawFlags);
-
-void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
-                         u32 drawFlags);
-
-void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRecords, s32 count, u32 itemMask,
-                        u32 drawFlags);
-
-/// The draw of a shape that another system draws: the geometry mode, the material bind, then the item's delegate
-void DrawShapeByItem(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags);
-void DrawOcclusionHelper(const JobShapeItem& item, JobDrawContext& ctx, u32 lod, u32 drawFlags);
-
-inline void JobShapeItem::Draw(JobDrawContext& ctx, u32 lod, u32 drawFlags) const {
-    DrawOcclusionHelper(*this, ctx, lod, drawFlags);
-}
-
-bool DrawPathChoose(const JobDrawContext& ctx, const JobShapeItem& item, u32 lod, u32 drawFlags, s32* pTriangles);
-
-const JobProgramEntry* SelectMaterialBindEntry(const JobDrawContext& ctx, const JobShapeItem& item);
 
 }  // namespace gsys

@@ -91,7 +91,6 @@ void GraphicsConfig::WriteFrameBlocks(const CascadeSystem* pCascades, const gsys
         WriteFloat(block, CascadeMember::Unk7, values.unk_100);
         WriteFloat(block, CascadeMember::Time, static_cast<f32>(system.unk_920));
         WriteWord(block, CascadeMember::Seconds, static_cast<u32>(static_cast<s32>(system.unk_920)));
-        block.FlushCurrentCopy();
     }
 
     WriteFrameBlock(system);
@@ -133,7 +132,6 @@ void GraphicsConfig::WriteFrameBlock(const System& system) {
         WriteWord(block, FrameMember::Switch7, (pOverride->mode >> 7) & 1);
         WriteWord(block, FrameMember::Switch4, (pOverride->mode >> 4) & 1);
     }
-    block.FlushElement(0);
     flags = flags & ~GraphicsConfigFlag::WriteFrameBlock;
 }
 

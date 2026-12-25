@@ -163,7 +163,6 @@ void RenderTargetFormat::WriteMergeBlock(const MergeViewParams& view) {
     for (u32& word : data.unk64) word = 0;
     data.view = view;
     nn::util::CopyMemory(mergeBlock.GetMemberData(0), &data, sizeof(data));
-    mergeBlock.FlushCurrentCopy();
 
     mergeView = view;
 }

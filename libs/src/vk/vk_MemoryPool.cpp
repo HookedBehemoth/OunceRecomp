@@ -19,16 +19,16 @@ constexpr u64 kVirtualPage = 0x10000;
 
 using Hex = unsigned long long;
 
-bool IsAllowed(PoolWork work) { return g_pBeforePoolWork == nullptr || g_pBeforePoolWork(work); }
+bool IsAllowed() { return g_pBeforePoolWork == nullptr || g_pBeforePoolWork(); }
 
 const char* GetName(const nn::gfx::PoolMaker& maker) { return maker.pName != nullptr ? maker.pName : "?"; }
 
 }  // namespace
 
-bool (*g_pBeforePoolWork)(PoolWork work) = nullptr;
+bool (*g_pBeforePoolWork)() = nullptr;
 
 void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
-    if (!IsAllowed(PoolWork::Make)) return;
+    if (!IsAllowed()) return;
     const char* pName = GetName(maker);
     const u32 flagBits = nn::util::ToUnderlying(flags);
     if (maker.role == PoolRole::None) {
@@ -41,8 +41,14 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     m_pStorage = pStorage;
     m_Size = size;
     m_GpuAddress = ReserveAddresses(reinterpret_cast<u64>(pStorage), size);
+    const PoolClass poolClass = ClassifyPool(flags, maker.role).poolClass;
+    // (before the renderer has the pool: the bytes of a file read that ends from here on are in its first copy or named to it)
+    if (poolClass == PoolClass::Uploaded) GuardStorage({pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName});
+    if (IsOneCopy(poolClass) && IsFileReadInto(pStorage, size)) {
+        host::Fatal("a %s pool of %#llx bytes at %p, made by %s, while a file is read into it: the bytes would miss the pool's memory",
+                    GetPoolClassName(poolClass), static_cast<Hex>(size), static_cast<void*>(pStorage), pName);
+    }
     m_pCpuAddress = hsd::memory_pool_create(m_GpuAddress, pStorage, size, flags, maker, m_Class);
-    if (m_Class == PoolClass::Uploaded) GuardStorage({pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName});
     if (IsOneCopy(m_Class)) {
         // (the mapping has the storage's bytes: every reader by GPU address goes to it, then the storage goes)
         RetargetAddresses(m_GpuAddress, reinterpret_cast<u64>(m_pCpuAddress));
@@ -58,7 +64,7 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
 }
 
 void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
-    if (!IsAllowed(PoolWork::Make)) return;
+    if (!IsAllowed()) return;
     if (maker.role != PoolRole::Images) host::Fatal("a virtual pool (size %#llx) of %s, not made as images' storage", static_cast<Hex>(size), GetName(maker));
     if (size == 0 || size % kVirtualPage != 0 || size >= kVirtualBase) host::Fatal("a virtual pool of %#llx bytes, made by %s", static_cast<Hex>(size), GetName(maker));
     *this = {};
@@ -70,7 +76,7 @@ void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn:
 }
 
 void MemoryPool::Finalize() {
-    if (!IsAllowed(PoolWork::End)) return;
+    if (!IsAllowed()) return;
     if (IsInitialized() && !IsVirtual()) {   // (a virtual pool's addresses are not given again)
         if (m_Class == PoolClass::Uploaded) ReleaseStorage(m_GpuAddress);
         if (IsOneCopy(m_Class) && host::ProtectPages(m_pStorage, m_Size, host::Protection::ReadWrite) != host::Error::None) {
@@ -79,20 +85,11 @@ void MemoryPool::Finalize() {
         // (the CPU's memory is another pool's as soon as it is given back, the GPU addresses only after the renderer's record)
         ForgetCpuMemory(m_GpuAddress);
         hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
+        if (IsOneCopy(m_Class)) EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)
         ReleaseAddresses(m_GpuAddress);
         if (setting_bool(SET_NVN_LOG_POOLS)) host::Log("nvn: pool %#llx ended", static_cast<Hex>(m_GpuAddress));
     }
     *this = {};
-}
-
-void MemoryPool::Flush(s64 offset, u64 size) const {
-    if (m_Class != PoolClass::Uploaded || offset < 0 || !IsAllowed(PoolWork::Flush)) return;
-    hsd::memory_upload(m_GpuAddress + static_cast<u64>(offset), size);
-}
-
-void MemoryPool::Invalidate(s64 offset, u64 size) const {
-    if (offset < 0 || !IsAllowed(PoolWork::Invalidate)) return;
-    hsd::memory_invalidate(m_GpuAddress + static_cast<u64>(offset), size);
 }
 
 }  // namespace vk

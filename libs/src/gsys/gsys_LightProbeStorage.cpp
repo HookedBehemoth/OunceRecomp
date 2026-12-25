@@ -170,10 +170,6 @@ void LightProbeStorage::WriteBlocks() {
     const u32 nodeCount = GetNodeCount();
     for (u32 i = 0; i < nodeCount; ++i) pNodes[i] = LightProbeNodeData{};
     nn::util::FillMemory(probeBlock.GetCpuAddress(), 0, GetProbeCount() * sizeof(LightProbeData));
-
-    for (const agl::ShaderStorageBlock* pBlock : {&sizeBlock, &headerBlock, &cellBlock, &nodeBlock, &probeBlock}) {
-        pBlock->FlushCurrentCopy();
-    }
 }
 
 bool LightProbeStorage::CreateAll(const LightProbeStorageSetup& setup, sead::Heap* pHeap) {
@@ -233,7 +229,6 @@ void LightProbeStorage::Update() {
     nn::util::CopyMemory(cellBlock.GetMemberData(0), cells.data(),
                          static_cast<usize>(static_cast<s64>(cells.size())) * sizeof(LightProbeCellData));
     nn::os::UnlockMutex(&cellMutex);
-    cellBlock.FlushCurrentCopy();
 }
 
 void LightProbeStorage::WriteCell(const LightProbeFile*, const LightProbeCellData& cell, const LightProbeFile& file) {
@@ -243,7 +238,6 @@ void LightProbeStorage::WriteCell(const LightProbeFile*, const LightProbeCellDat
         nn::util::CopyMemory(pProbes + u64{static_cast<u32>(i)} * sizeof(LightProbeData), &file.pProbes[i],
                              sizeof(LightProbeData));
     }
-    probeBlock.FlushCurrentCopy();
 
     u8* pNodes = nodeBlock.GetCpuAddress() + u64{static_cast<u32>(cell.firstNode)} * sizeof(LightProbeNodeData);
     for (s32 i = 0; i != file.nodeCount; ++i) {
@@ -254,7 +248,6 @@ void LightProbeStorage::WriteCell(const LightProbeFile*, const LightProbeCellDat
         pNode->unk10 = source.unk20;
         pNode->unk1c = source.unk2c;
     }
-    nodeBlock.FlushCurrentCopy();
 }
 
 }  // namespace gsys

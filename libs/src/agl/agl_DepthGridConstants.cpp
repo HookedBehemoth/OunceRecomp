@@ -110,7 +110,6 @@ void DepthBufferDraw::WriteConstants() {
     }
 
     nn::util::CopyMemory(buffer.viewBlock.GetMemberData(0), &constants, sizeof(constants));
-    buffer.viewBlock.FlushCurrentCopy();
     buffer.frame += 1;
 }
 
