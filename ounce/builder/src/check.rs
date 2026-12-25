@@ -272,6 +272,9 @@ pub fn command(args: &[String]) {
                 }
             }
         }
+        if texts.iter().any(|t| t.lines().any(|l| l.starts_with("rules:") && l.contains(" order "))) {
+            let _ = writeln!(report, "{scene}: rule order: draws that only traded places, and commute (docs/dlist.md): the picture tests say whether two at one depth show it");
+        }
         phases.push((format!("{scene}: compare"), secs(t3)));
         let known_text: Vec<String> = by.iter().map(|(n, c)| format!("{n} {c}")).collect();
         let _ = writeln!(report, "{scene}: {new} new difference(s); known: {}", if known_text.is_empty() { "none".into() } else { known_text.join(", ") });

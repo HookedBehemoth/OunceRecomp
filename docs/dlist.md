@@ -340,10 +340,10 @@ without changing a command: a caller whose last call became a tail call has no f
 as many commands only in one frame as in the other, and none changed; `--no-issuers` aligns commands whoever issued them.
 
 **A change of what is allocated.** The engine draws its opaque material groups in an order that follows where things lie in
-memory. A change that only makes or drops an allocation at the start moves whole groups, which rule `swap` does not pair
-(it takes commands already aligned). The check then reports 2 to 7 changed draws a frame whose arguments are each other's,
-and `bindless` words that no run of one build has. `ounce dlist diff --pairs 4 --rules --loose` on the two captures says
-`same`. Seen with 31fb6e11c itself: with two allocations added and nothing else, it failed the check in one run of two.
+memory, so a change that only makes or drops an allocation at the start moves whole groups. Rule `order` (below) accepts
+that, and the report counts it (`order 7 draws`). Seen with 31fb6e11c itself: with two allocations added and nothing else,
+its groups came in another order. The rule cannot see two opaque draws at one depth on one pixel, which show their order.
+The picture tests cover that: run them (`ounce test`) beside a check that names the rule.
 
 The known exceptions (kokiri):
 
@@ -435,6 +435,7 @@ that breaks it (two of A's Serials drawn as one of B's, or a port that writes 0 
 | `volume` (a renaming) | the water volume block's index (128 bytes, +0x60: `gsys::WaterVolumeBlock`'s index, a float, the volume's slot, +0x40 for a model's), at whatever slot its programs bind it (0 to 3), compared as `serial` is | the slot each water volume takes as its actor or model registers it, in the order the loading threads register them: two kokiri runs had 35 against 41 and 47 against 51 in 7 to 11 commands a pair, and the volume draws (`DrawStep`) of two volumes with other culling swapped places in the canonical order; with the rule both went (5 pairs: 30 to 41 changed before, 22 to 31 after) |
 | `bindless` (a renaming) | every word of the foliage's UboBindless (slot 1, 384 bytes: `gsys::FoliageBindlessData`, the GPU addresses of the scene's placement blocks and draw lists), compared as `serial` is | where those storage blocks were allocated, in the order the loading threads made them (two kokiri runs: 12 words a pair, 0x40 to 0x20000 apart); the commands' own bindings of the blocks are compared without their addresses already |
 | `swap` (commands) | aligned pairs of one key in one segment that differ, whose commands match crosswise (each pair alike as the comparison finds it, the rules applied) while each frame's commands of the run commute as `--loose` lets them: counted in commands re-paired | the job workers take the items in another order (two InstanceLoop::Draw of one program and target, Wood_Kokiri_CrossBeam and Plant_KokiriLampPlantSupport, in 2 of 3 pairs); the canonical order keeps opaque depth-tested draws in their recorded order, since draws at one depth on one pixel decide it by order, which the rule assumes they do not |
+| `order` (draws) | draws that differ from the draw they aligned with, or aligned with none, and have one that is alike, of the same key, in the segment theirs matches: they only traded places. Each must commute, as `--loose` lets it, with every command it changed places with, in both frames, or none of its segment's is taken. Counted in draws. A changed word, a draw in one frame only and a dispatch stay differences | the material groups' order follows the addresses of what the engine allocated, so it changes with a build that allocates less (4 to 7 draws of 665 commands a frame when the queues' memory went). It assumes, as `swap`, that no two opaque draws share a depth on a pixel: the picture tests cover it |
 | `serial` (a renaming) | the shape block's Serial (slot 1, 256 bytes, +0x4c: nn::g3d's shape member 6), compared up to one renaming of its values over the whole frame: each of A's values stands for one of B's and no other, at every command of the pair | each model unit and instance is numbered as it is made (`gsys::SceneList::instanceSerial`), in the order the loading threads make them, which differs from run to run (two of three kokiri pairs); ordering their making would order the loads |
 
 What the frozen world no longer varies in, by its holds (`deviations.tsv` world-freeze, `oot_probes.c`): the foliage's

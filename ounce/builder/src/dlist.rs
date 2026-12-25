@@ -1369,7 +1369,9 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
     // (a command the canonical order put elsewhere in its segment, its bytes differing: compared with its like)
     let moved: HashMap<usize, usize> = if canonical {
         let (sa, sb): (Vec<usize>, Vec<usize>) = (va.iter().map(|a| a.seg).collect(), vb.iter().map(|a| a.seg).collect());
-        moved_pairs(&ka, &kb, &sa, &sb, &pairs).into_iter().collect()
+        let mut moved = moved_pairs(&ka, &kb, &sa, &sb, &pairs);
+        order_pairs(fa, &va, fb, &vb, &ka, &kb, &mut pairs, &mut moved, ignore);
+        moved.into_iter().collect()
     } else {
         HashMap::new()
     };
@@ -1475,6 +1477,100 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
     }
 }
 
+/// A pair alike as compare finds it, the rules' state left as it was
+fn alike(fa: &Frame, a: &Action, fb: &Frame, b: &Action, ignore: &[String]) -> bool {
+    let saved = (RENAMED.with(|m| m.borrow().clone()), FRAME_SHIFTS.with(|m| m.borrow().clone()), EXPLAINED.with(|e| e.borrow().clone()));
+    let same = compare(fa, a, fb, b, ignore).iter().all(|(_, w)| w.is_none());
+    RENAMED.with(|m| *m.borrow_mut() = saved.0);
+    FRAME_SHIFTS.with(|m| *m.borrow_mut() = saved.1);
+    EXPLAINED.with(|e| *e.borrow_mut() = saved.2);
+    same
+}
+
+/// What a command touches as `--loose` has it (opaque draws tested against depth commute)
+fn loose_accesses(f: &Frame, a: &Action) -> Vec<Access> {
+    LOOSE.with(|l| {
+        let was = l.replace(true);
+        let out = f.accesses(a);
+        l.set(was);
+        out
+    })
+}
+
+/// Rule `order`: draws that only traded places. A draw whose partner differs, or that has none, takes the draw of the
+/// other frame that is alike, of its key and in the segment its own matches. It must commute, as `--loose` has it, with
+/// every command it changed places with, in both frames; when one of a segment's does not, that segment's stay as they
+/// were. Two opaque draws at one depth on one pixel would show their order all the same: the rule cannot see it, the picture
+/// tests (ounce test) do. What is left over keeps being a difference: of one key, in order, compared with each other, else in one frame
+/// only. `moved`: the pairs moved_pairs made
+#[allow(clippy::too_many_arguments)]
+fn order_pairs(fa: &Frame, va: &[&Action], fb: &Frame, vb: &[&Action], ka: &[u64], kb: &[u64], pairs: &mut Vec<(usize, usize)>, moved: &mut Vec<(usize, usize)>, ignore: &[String]) {
+    if !RULES_ON.with(|r| r.get()) {
+        return;
+    }
+    let mut to: BTreeMap<usize, usize> = pairs.iter().chain(moved.iter()).copied().collect();
+    let mut segs: HashMap<usize, usize> = HashMap::new();
+    for &(x, y) in pairs.iter() {
+        segs.entry(va[x].seg).or_insert(vb[y].seg);
+    }
+    let is_draw = |a: &Action| DRAWS.contains(&a.op.as_str());
+    // (the draws of each segment of A that differ or have no partner, and of the segment of B it matches)
+    let mut open: BTreeMap<usize, (Vec<usize>, Vec<usize>)> = BTreeMap::new();
+    let same: HashSet<usize> = to.iter().filter(|&(&x, &y)| alike(fa, va[x], fb, vb[y], ignore)).map(|(&x, _)| x).collect();
+    let same_b: HashSet<usize> = same.iter().map(|x| to[x]).collect();
+    for x in (0..va.len()).filter(|x| is_draw(va[*x]) && !same.contains(x)) {
+        open.entry(va[x].seg).or_default().0.push(x);
+    }
+    for (sa, (_, ys)) in open.iter_mut() {
+        if let Some(sb) = segs.get(sa) {
+            ys.extend((0..vb.len()).filter(|y| vb[*y].seg == *sb && is_draw(vb[*y]) && !same_b.contains(y)));
+        }
+    }
+    let mut count = 0;
+    for (xs, mut ys) in open.into_values() {
+        let mut found = Vec::new();
+        let mut rest = Vec::new();
+        for &x in &xs {
+            match ys.iter().position(|&y| ka[x] == kb[y] && alike(fa, va[x], fb, vb[y], ignore)) {
+                Some(i) => found.push((x, ys.remove(i))),
+                None => rest.push(x),
+            }
+        }
+        if found.is_empty() {
+            continue;
+        }
+        let mut then = to.clone();
+        // (a partner outside the segments goes free with the draws that lose theirs)
+        for x in &xs {
+            then.remove(x);
+        }
+        let taken: HashSet<usize> = found.iter().map(|p| p.1).collect();
+        then.retain(|_, y| !taken.contains(y));
+        then.extend(found.iter().copied());
+        let used: HashSet<usize> = then.values().copied().collect();
+        ys.retain(|y| !used.contains(y));
+        for x in rest {
+            if let Some(i) = ys.iter().position(|&y| ka[x] == kb[y]) {
+                then.insert(x, ys.remove(i));
+            }
+        }
+        let commutes = found.iter().all(|&(x, y)| {
+            let (ax, by) = (loose_accesses(fa, va[x]), loose_accesses(fb, vb[y]));
+            then.iter().filter(|&(&i, &j)| (i < x) != (j < y) && i != x).all(|(&i, &j)| !conflict(&ax, &loose_accesses(fa, va[i])) && !conflict(&by, &loose_accesses(fb, vb[j])))
+        });
+        if commutes {
+            count += found.len();
+            to = then;
+        }
+    }
+    if count == 0 {
+        return;
+    }
+    EXPLAINED.with(|e| *e.borrow_mut().entry("order").or_default() += count);
+    pairs.retain_mut(|p| to.remove(&p.0).map(|y| p.1 = y).is_some());
+    *moved = to.into_iter().collect();
+}
+
 /// Rule `swap`: aligned pairs that differ, in a run of one key in one segment, whose commands match crosswise: each
 /// frame's commands of the run commute as `--loose` lets them (opaque draws tested against depth, no two at one depth on
 /// a pixel), so the job workers' order of them leaves the picture alike. The pairs are taken crosswise, matched by
@@ -1483,22 +1579,10 @@ fn swap_pairs(fa: &Frame, va: &[&Action], fb: &Frame, vb: &[&Action], ka: &[u64]
     if !RULES_ON.with(|r| r.get()) {
         return 0;
     }
-    // (a pair alike as compare finds it, the rules' state left as it was)
-    let alike = |a: &Action, b: &Action| {
-        let saved = (RENAMED.with(|m| m.borrow().clone()), FRAME_SHIFTS.with(|m| m.borrow().clone()), EXPLAINED.with(|e| e.borrow().clone()));
-        let same = compare(fa, a, fb, b, ignore).iter().all(|(_, w)| w.is_none());
-        RENAMED.with(|m| *m.borrow_mut() = saved.0);
-        FRAME_SHIFTS.with(|m| *m.borrow_mut() = saved.1);
-        EXPLAINED.with(|e| *e.borrow_mut() = saved.2);
-        same
-    };
+    let alike = |a: &Action, b: &Action| alike(fa, a, fb, b, ignore);
     let commute = |f: &Frame, run: &[&Action]| {
-        LOOSE.with(|l| {
-            let was = l.replace(true);
-            let acc: Vec<Vec<Access>> = run.iter().map(|a| f.accesses(a)).collect();
-            l.set(was);
-            (0..acc.len()).all(|j| (0..j).all(|i| !conflict(&acc[i], &acc[j])))
-        })
+        let acc: Vec<Vec<Access>> = run.iter().map(|a| loose_accesses(f, a)).collect();
+        (0..acc.len()).all(|j| (0..j).all(|i| !conflict(&acc[i], &acc[j])))
     };
     let mut swapped = 0;
     let mut lo = 0;
@@ -1565,7 +1649,8 @@ fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Op
         let (va, vb): (Vec<&Action>, Vec<&Action>) = (oa.iter().map(|&i| &fa.actions[i]).collect(), ob.iter().map(|&i| &fb.actions[i]).collect());
         swap_pairs(fa, &va, fb, &vb, &ka, &mut pairs, ignore);
         let (sa, sb): (Vec<usize>, Vec<usize>) = (oa.iter().map(|&i| fa.actions[i].seg).collect(), ob.iter().map(|&i| fb.actions[i].seg).collect());
-        let moved = moved_pairs(&ka, &kb, &sa, &sb, &pairs);
+        let mut moved = moved_pairs(&ka, &kb, &sa, &sb, &pairs);
+        order_pairs(fa, &va, fb, &vb, &ka, &kb, &mut pairs, &mut moved, ignore);
         pairs.extend(moved);
     }
     let changed = pairs
@@ -1915,7 +2000,7 @@ thread_local! {
 /// "rules: frames 412 words, ..." (the words each rule explained since the last call), or nothing
 fn rules_report() -> Option<String> {
     let e = EXPLAINED.with(|e| std::mem::take(&mut *e.borrow_mut()));
-    RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} {}", if *r == "swap" { "commands" } else { "words" })).collect::<Vec<_>>().join(", ") }))
+    RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} {}", match *r { "swap" => "commands", "order" => "draws", _ => "words" })).collect::<Vec<_>>().join(", ") }))
 }
 
 // ---- the canonical order: within a segment, commands that commute sorted by content (docs/dlist.md "Order") ----
@@ -2322,6 +2407,44 @@ mod tests {
         let (ka, kb) = ([7, 1, 2, 9], [1, 2, 7]);
         let (sa, sb) = ([0, 0, 0, 1], [0, 0, 0]);
         assert_eq!(moved_pairs(&ka, &kb, &sa, &sb, &[(1, 0), (2, 1)]), vec![(0, 2)]);
+    }
+
+    /// Draws of program 9 around one of program 8, each with its count and its block's hash, under the depth state `ds`
+    fn ordered_frame(first: (u32, u32), last: (u32, u32), ds: &str) -> Frame {
+        let draw = |p: u32, (n, h): (u32, u32)| format!("prog {p} 1\nubo 0 0 1000+4#{h:x}\ndraw tris 0 {n} i1 b0\n");
+        let text = format!(
+            "dlist 1 present 1\ns 0 q1\nl 1 job key=0\nrt 1 c0=x42:0.0 d=x43:0.0\nds {ds} s0 8,8 1,1,1 1,1,1\n{}{}{}e\np 8 0:aa\np 9 0:bb\n\
+             pu 8 0 tex=- smp=- img=- imgw=- ubo=0:4 ssbo=- ssbow=- pc=0 va=-\npu 9 0 tex=- smp=- img=- imgw=- ubo=0:4 ssbo=- ssbow=- pc=0 va=-\n",
+            draw(9, first),
+            draw(8, (5, 5)),
+            draw(9, last)
+        );
+        Frame::parse(Path::new("f"), &text, None)
+    }
+
+    /// Rule order: two draws that traded places round a third are no difference and are counted; a changed word in one of
+    /// them, or a draw whose place decides the picture, is still one, and so is any trade without --rules
+    #[test]
+    fn order_takes_only_draws_that_trade_places_and_commute() {
+        const DEPTH: &str = "t1 w1 f2";
+        const NO_DEPTH: &str = "t0 w0 f8";
+        let (p, q, changed) = ((3, 1), (6, 2), (3, 7));
+        let count = |a: &Frame, b: &Frame| {
+            rules_report();
+            let d = diff_counts(a, b, &[], true).unwrap();
+            (d, EXPLAINED.with(|e| e.borrow().get("order").copied().unwrap_or(0)))
+        };
+        let a = ordered_frame(p, q, DEPTH);
+        assert_eq!(count(&a, &ordered_frame(q, p, DEPTH)), ((0, 0, 2), 0));
+        RULES_ON.with(|r| r.set(true));
+        let traded = count(&a, &ordered_frame(q, p, DEPTH));
+        let word = count(&a, &ordered_frame(q, changed, DEPTH));
+        let decides = count(&ordered_frame(p, q, NO_DEPTH), &ordered_frame(q, p, NO_DEPTH));
+        rules_report();
+        RULES_ON.with(|r| r.set(false));
+        assert_eq!(traded, ((0, 0, 0), 2));
+        assert_eq!(word, ((0, 0, 1), 1));
+        assert_eq!(decides, ((0, 0, 2), 0));
     }
 
     #[test]
