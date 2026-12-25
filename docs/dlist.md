@@ -356,6 +356,14 @@ frame of each 0 only in one and 0 changed (665 or 666 commands; the rules rename
 0 or 197 serial and 9 or 18 volume words, and re-paired 0 to 6 swapped commands; the end view's point did not come).
 Each run 22 s, the comparison of its 4 frames 18 s; the reference's build 77 s and run 25 s, once.
 
+**Not every check passes.** Later, b34603c60 against its own capture, 6 checks in a row: 5
+passed with 0, one failed with 52. Its 4 frames each had 12 draws more, `gsys::{anon}::InstanceLoop::Draw` (9: three each of
+36, 60 and 117 indices) and `gsys::DrawShapeItem` (two of 54, one of 48), and `gsys::GpuCull::Dispatch`'s block changed
+(256 +0x0). A branch whose lifted code and objects are b34603c60's gave 0, 0 and the same 52 in
+4 checks, and once 400: the camera block's +0x140 (its clocks, as under load, below) wherever it is bound, and
+`tera::GridMesh::Draw`, 15 changed and 54 more of its draws in frame 0. The cause of neither is known, so neither is a known exception: a
+check that fails so runs again, and a difference that comes back in most runs is the change's.
+
 **Under load.** `--stress N` gives the run N threads of its own that spin from its start (`debug.stress`), a load like
 another game run's in the other run slot (a build takes the whole PC, so never runs beside a check). Kokiri at
 `--stress 8` (93ace1058's capture): the load takes 50 to 160 presents more, so what counts frames from it reached the

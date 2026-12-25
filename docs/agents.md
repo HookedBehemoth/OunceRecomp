@@ -184,9 +184,10 @@ The run slots are shared by every agent, so test as little as still catches a mi
   once, about 2 more). It freezes kokiri early, lets the world stand still for 600 frames, captures 4 frames and
   compares them with a stored capture of a reference build: by default the branch's base (`git merge-base HEAD
   renderer-rewrite`), so the whole branch is checked; `--ref <commit>` another (`HEAD`: what is not committed). Two
-  runs of one build give the same frames: kokiri against its own commit's stored capture, 5 checks of 5 with not one
-  command changed in their 4 frames (every command's arguments and state, its uniform blocks and push constants; not
-  the contents of storage buffers or textures). So a difference is the change's: the check gives each one a verdict,
+  runs of one build mostly give the same frames: kokiri against its own commit's stored capture, 5 checks of 6 with not
+  one command changed in their 4 frames (every command's arguments and state, its uniform blocks and push constants; not
+  the contents of storage buffers or textures), one with 52 differences ([dlist.md](dlist.md#ounce-check)). So run a check
+  that fails twice more; a difference that comes back is the change's: the check gives each one a verdict,
   `known <name>` (a source two runs of one build still differ by, named in its report: today only
   `DrawEndViewImages`' point, the game's own) or `NEW`, and ends with `CHECK: PASS` or `CHECK: FAIL` and the report
   `work/oot/check/check.txt`; a `NEW` line names the command, the issuer and the block's offsets to chase
