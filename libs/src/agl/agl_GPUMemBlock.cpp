@@ -74,6 +74,15 @@ void MemoryPool::MakeVirtual(u64 size, u32 flags) {
     m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
 }
 
+vk::MemoryPool* GetNativePool(MemoryPool* pPool, u32 poolSerial) {
+    if (pPool == nullptr) return nullptr;
+    if (pPool->GetSerial() != poolSerial) {
+        host::Fatal("agl: a place in memory pool %p of serial %u, which has ended; the object's serial is %u now", static_cast<void*>(pPool), poolSerial,
+                    pPool->GetSerial());
+    }
+    return pPool->GetNativePool();
+}
+
 void MemoryPool::Finalize() {
     m_NativePool.Finalize();
     m_Serial = 0;
@@ -367,7 +376,10 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     if (!detail::s_pMemoryPoolHeapMgr->AllocBlock(*this, pHeap, desc.size * static_cast<u64>(copies),
                                                   static_cast<s32>(desc.alignment), desc.kind,
                                                   desc.minPoolSize, desc.pName, poolFlags)) {
-        // (the callers go on without: what comes of it shows up far from here)
+        // (the callers go on without: what comes of it shows up far from here. A full heap may fail every frame)
+        constexpr u32 kLogged = 4;
+        static u32 s_Count = 0;
+        if (nn::os::AtomicRef<u32>(s_Count).fetch_add(1, nn::os::MemoryOrder_Relaxed) >= kLogged) return false;
         host::Log("agl: no GPU memory for %s: %llu bytes, the heap %p has %llu free of %llu", desc.pName != nullptr ? desc.pName : "?",
                   static_cast<unsigned long long>(desc.size * static_cast<u64>(copies)), static_cast<void*>(pHeap),
                   static_cast<unsigned long long>(pHeap->GetFreeSize()), static_cast<unsigned long long>(pHeap->GetSize()));

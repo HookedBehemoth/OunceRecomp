@@ -834,6 +834,10 @@ bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot) {
     if (block.pReportMemory && block.pReportMemory->GetMemoryPool()) {
         pReports = static_cast<const u8*>(block.pReportMemory->GetMemoryPool()->GetCpuAddress());
     }
+    if (pReports == nullptr) {   // (no memory for the reports: everything is seen, as their first value says)
+        result = 1;
+        return true;
+    }
     std::memcpy(&result, pReports + at, 8);
     return result != 0;
 }

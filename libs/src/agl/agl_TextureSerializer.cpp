@@ -23,7 +23,7 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     GraphicsDevice& device = GetGraphicsDevice();
     const DynamicTextureShape& shape = texture.shape;
     vk::Buffer buffer = {};
-    buffer.Initialize(memory.pPool->GetNativePool(), static_cast<s64>(memory.offset), shape.size);
+    buffer.Initialize(detail::GetNativePool(memory.pPool, memory.poolSerial), static_cast<s64>(memory.offset), shape.size);
     nn::os::AtomicRef<s32>(rm.copyBufferCount).fetch_add(1);
     buffer.Flush(0, shape.size);
 

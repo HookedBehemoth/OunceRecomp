@@ -507,6 +507,12 @@ namespace detail {
 void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 }  // namespace detail
 
+namespace detail {
+/// The native pool of a place kept with its pool's serial; null without a pool. Fatal when the pool has ended since, also when
+/// its object holds another one now: the offset would be in the wrong memory
+vk::MemoryPool* GetNativePool(MemoryPool* pPool, u32 poolSerial);
+}  // namespace detail
+
 /// GPUMemBlockBase::Allocate, then the block takes the request's kind, memory or none (ubo_object_block_alloc_b)
 GUEST_REPLACE(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);

@@ -97,7 +97,7 @@ void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCo
     const u64 wholeVertices = hasStride ? byteCount / newStride : 0;
     vertexCount = hasStride ? static_cast<u32>(wholeVertices) : 1;
     size = static_cast<s32>(hasStride ? wholeVertices * newStride : byteCount);
-    GetRenderManager().InitializeBuffer(&buffer, memory.pPool->GetNativePool(), static_cast<s64>(memory.offset), static_cast<u32>(size), RenderManager::ObjectKind_VertexBuffer);
+    GetRenderManager().InitializeBuffer(&buffer, detail::GetNativePool(memory.pPool, memory.poolSerial), static_cast<s64>(memory.offset), static_cast<u32>(size), RenderManager::ObjectKind_VertexBuffer);
     if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, static_cast<u32>(size));
 }
 
@@ -221,7 +221,7 @@ void IndexStream::SetUp(const GPUMemAddress& address, nn::gfx::IndexType newInde
     indexType = newIndexType;
     const u32 type = nn::util::ToUnderlying(newIndexType);
     if (type < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[type];
-    GetRenderManager().InitializeBuffer(&buffer, memory.pPool->GetNativePool(), static_cast<s64>(memory.offset), indexCount * indexSize, RenderManager::ObjectKind_IndexBuffer);
+    GetRenderManager().InitializeBuffer(&buffer, detail::GetNativePool(memory.pPool, memory.poolSerial), static_cast<s64>(memory.offset), indexCount * indexSize, RenderManager::ObjectKind_IndexBuffer);
     if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, indexSize * count);
 }
 
