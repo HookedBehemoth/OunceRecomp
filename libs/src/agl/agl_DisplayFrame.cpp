@@ -95,9 +95,6 @@ void PrimaryQueue::BeginPrimaryGate() {
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     nn::gfx::CommandBuffer cmd(pImmediateCommands);
 
-    const u64 cmdOffset = static_cast<u64>(recordIndex) * primaryCommandSize;
-    cmd.AddCommandMemory(pPrimaryCommandPool, cmdOffset, primaryCommandSize);
-    cmd.AddControlMemory(pPrimaryControlMemory, primaryControlSize);
     cmd.BeginRecording({.kind = nn::gfx::CommandListKind::Gate});
 
     NvnEventObject& event = GetRecordEvent();
@@ -109,10 +106,6 @@ void PrimaryQueue::BeginPrimaryGate() {
 
     if ((submitPreviousGate & 1u) != 0) {
         const nn::gfx::CommandListRef begin = cmd.EndRecording();
-        const u64 cmdUsed = cmd.GetCommandMemoryUsed();
-        const u64 ctrlUsed = cmd.GetControlMemoryUsed();
-        cmd.AddCommandMemory(pPrimaryCommandPool, cmdOffset + cmdUsed, primaryCommandSize - cmdUsed);
-        cmd.AddControlMemory(static_cast<u8*>(pPrimaryControlMemory) + ctrlUsed, primaryControlSize - ctrlUsed);
         nn::gfx::Queue::SubmitCommands(pQueue, begin);
         cmd.ContinueRecording();
     }
@@ -327,8 +320,6 @@ void DisplayFrame::ProcDraw() {
         nn::gfx::CommandBuffer cmd(device.pImmediateCommands);
         cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::Timestamp), counterAddr + 0x10);
         device.lastCommands = cmd.EndRecording();
-        device.maxCommandUsed = nn::util::Max(device.maxCommandUsed, cmd.GetCommandMemoryUsed());
-        device.maxControlUsed = nn::util::Max(device.maxControlUsed, cmd.GetControlMemoryUsed());
         device.isRecording = 0;
 
         if ((waitsGpuEvent & 1) == 0) SubmitFrame();

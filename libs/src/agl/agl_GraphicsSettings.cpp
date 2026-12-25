@@ -30,7 +30,6 @@ void GraphicsSettings::SetUpForTextureAllocator() {
     constexpr u32 kCpuUncachedAttributes = 0x8f3;
     constexpr u32 kGpuUncachedAttributes = 0xa51;
     RegisterColor(TextureFormat::R16_G16_B16_A16_Float, kBlack);
-    flags |= Flag_MemoryCallback;
     cpuUncachedAttributes = kCpuUncachedAttributes;
     gpuUncachedAttributes = kGpuUncachedAttributes;
 }
@@ -56,10 +55,7 @@ void QueueMemorySettings::SetDefaults() {
     }
     constexpr u8 kMade[QueueCount] = {0, 1, 0, 1, 1, 1};
     for (s32 i = 0; i < QueueCount; ++i) makesQueue[i] = kMade[i];
-    dlBuffer.commandSize = 0x20000;
-    dlBuffer.controlSize = 0x10000;
     dlBuffer.listCount = 0x18;
-    dlBuffer.entryCount = 0xc;
 }
 
 }  // namespace agl

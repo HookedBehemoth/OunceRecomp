@@ -247,8 +247,6 @@
     ENGINE_ADDRESS(pPresentThreadMethod) /* the Presentation Thread's member function (its delegate's) */ \
     ENGINE_ADDRESS(pNvnDebugCallback) /* NVN's debug layer's callback */ \
     ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
-    ENGINE_ADDRESS(pPrimaryMemoryCallback) /* the primary command buffer's memory callback (code that returns) */ \
-    ENGINE_ADDRESS(pLayerListMemoryCallback) /* the layer lists' command buffers' memory callback (code that returns) */ \
     ENGINE_ADDRESS(pFrameSubmit) /* submit_waiting_and_handle: the frame's submit delegate's function (the same) */
 
 // Addresses in the game's image that its global offset table holds, one a line

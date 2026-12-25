@@ -123,26 +123,16 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
     ringCount = arg.ringCount;
     if (ringCount == 1) waitIndex = recordIndex;
 
-    // the primary command buffer: the ring's commands, then each frame's counter buffer, in one pool
+    // the primary command buffer, and each frame's counter buffer in a pool
     if (arg.primaryCommandSize != 0) {
-        static const u64 s_CommandPoolSize =
-            nn::util::AlignUp(static_cast<u64>((arg.primaryCommandSize + kCounterSize) * ringCount), kPage);
         pImmediateCommands = AllocStorage<NvnCommandBufferObject>(pHeap, kCommandBufferRoom);
-        nn::gfx::CommandBuffer cmd(pImmediateCommands);
-        cmd.InitializeNative(pDevice);
-        pPrimaryCommandPool = MakePool(gfx, pDevice, kHostPoolFlags, s_CommandPoolSize, pHeap, engine::PoolRole::Host,
-                                       "sead_device_queue_pools commands");
-        const s32 controlAlignment = getInteger(nn::gfx::DeviceInfo::CommandBufferControlAlignment);
-        pPrimaryControlMemory = pHeap->TryAlloc(arg.primaryControlSize, controlAlignment);
-        cmd.SetMemoryCallback(engine::addresses.pPrimaryMemoryCallback);
-        cmd.SetMemoryCallbackData(pImmediateCommands);
-        primaryCommandSize = arg.primaryCommandSize;
-        primaryControlSize = arg.primaryControlSize;
+        nn::gfx::CommandBuffer(pImmediateCommands).InitializeNative();
+        pCounterPool = MakePool(gfx, pDevice, kHostPoolFlags, nn::util::AlignUp<u64>(kCounterSize * ringCount, kPage), pHeap,
+                                engine::PoolRole::Host, "sead_device_queue_pools counters");
         for (u32 i = 0; i < ringCount; ++i) {
             const u32 slot = i < RingCount ? i : 0;   // (the game's: past the ring's two, the first's again)
             NvnBufferBuilderObject bufferBuilder = {};
-            gfx.BufferBuilderFill(&bufferBuilder, pDevice, pPrimaryCommandPool,
-                                  ringCount * arg.primaryCommandSize + kCounterSize * i, kCounterSize);
+            gfx.BufferBuilderFill(&bufferBuilder, pDevice, pCounterPool, kCounterSize * i, kCounterSize);
             pCounterBuffers[slot] = AllocStorage<NvnBufferObject>(pHeap);
             gfx.BufferInitialize(pCounterBuffers[slot], &bufferBuilder);
             pCounterData[slot] = static_cast<u8*>(gfx.BufferMap(pCounterBuffers[slot]));
@@ -282,9 +272,7 @@ void DrawHolder::SetRecordingMode(u8 mode) {
     recordingMode = mode;
 }
 
-void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) {
-    constexpr u64 kCacheLine = 0x40;
-
+void DrawHolder::EndImmediate(u64*, u64*, bool) {
     lyr::CommandList& list = *pList;
     DrawHolder& listHolder = *list.pHolder;
     const u8 saved = listHolder.savedFlags;
@@ -293,34 +281,15 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
         listHolder.stateFlags = static_cast<u8>((listHolder.stateFlags & ~StateFlag_Saved) | ((saved & SavedFlag_Label) << 1));
     }
 
-    nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
+    const nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
     list.recorded = cmd.EndRecording();
-    list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
-    const u64 commandUsed = cmd.GetCommandMemoryUsed();
-    list.commandUsed = static_cast<u32>(commandUsed);
-    if (commandUsed != 0 || list.controlUsed != 0) {
-        list.flags = list.flags | lyr::CommandListFlag::HasCommands;
-    } else {
-        list.flags = list.flags & ~lyr::CommandListFlag::HasCommands;
-    }
+    list.flags = list.flags | lyr::CommandListFlag::HasCommands;
     cmd.FinalizeNative();
     RenderManager& rm = GetRenderManager();
     __atomic_fetch_sub(&rm.openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    if (list.pCommandPool != nullptr &&
-        NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()),
-                       nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
-        const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
-        const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
-        nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
-    }
-
     list.flags = (list.flags & ~lyr::CommandListFlag::Recording) | lyr::CommandListFlag::Ended;
-    if (pCommandUsed != nullptr) *pCommandUsed = list.commandUsed;
-    if (pControlUsed != nullptr) *pControlUsed = list.controlUsed;
-    if (waits) engine::gfx_immediate_wait(&list);
     if ((flags187 & Flag187_Finish) != 0) {
         flags187 &= ~Flag187_Finish;
-        rm.maxImmediateCommandUsed = nn::util::Max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
         nn::os::UnlockMutex(&rm.immediateMutex);
     }
 }

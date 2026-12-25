@@ -3,7 +3,6 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
-#include "vk_list_api.h"
 
 namespace nn::gfx {
 namespace {
@@ -456,41 +455,6 @@ ResourceBackend& GetNvnResourceBackend() { return g_NvnResourceBackend; }
 ResourceBackend& GetResourceBackend() { return *g_pResourceBackend; }
 void SetResourceBackend(ResourceBackend* pBackend) {
     g_pResourceBackend = pBackend ? pBackend : &g_NvnResourceBackend;
-}
-
-// The command buffer's life and memory, and its lists: the runtime's (runtime/nvn_native.c), whose handle of a list is the
-// renderer's list
-bool CommandBuffer::InitializeNative(NvnDeviceObject* pNvnDevice) const {
-    return nvn::CommandBufferInitialize(m_pNativeCommandBuffer, pNvnDevice) != 0;
-}
-void CommandBuffer::FinalizeNative() const { nvn::CommandBufferFinalize(m_pNativeCommandBuffer); }
-void CommandBuffer::AddControlMemory(void* pMemory, u64 size) const {
-    nvn::CommandBufferAddControlMemory(m_pNativeCommandBuffer, pMemory, size);
-}
-void CommandBuffer::AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size) const {
-    nvn::CommandBufferAddCommandMemory(m_pNativeCommandBuffer, pPool, offset, size);
-}
-void CommandBuffer::BeginRecording(const CommandListInfo& info) const {
-    const gpu_list_info list = {
-        .kind = nn::util::ToUnderlying(info.kind),
-        .load_kind = nn::util::ToUnderlying(info.loadKind),
-        .lr = 0,
-        .pass_key = reinterpret_cast<u64>(info.pPassKey),
-    };
-    nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer, &list);
-}
-void CommandBuffer::ContinueRecording() const { nvn::CommandBufferBeginRecording(m_pNativeCommandBuffer, nullptr); }
-CommandListRef CommandBuffer::EndRecording() const {
-    return CommandListRef(reinterpret_cast<NativeCommandList*>(nvn::CommandBufferEndRecording(m_pNativeCommandBuffer)));
-}
-u64 CommandBuffer::GetControlMemoryUsed() const { return nvn::CommandBufferGetControlMemoryUsed(m_pNativeCommandBuffer); }
-u64 CommandBuffer::GetCommandMemoryUsed() const { return nvn::CommandBufferGetCommandMemoryUsed(m_pNativeCommandBuffer); }
-void CommandBuffer::SetMemoryCallback(const void* pCallback) const {
-    nvn::CommandBufferSetMemoryCallback(m_pNativeCommandBuffer, pCallback);
-}
-void CommandBuffer::SetMemoryCallbackData(void* pData) const { nvn::CommandBufferSetMemoryCallbackData(m_pNativeCommandBuffer, pData); }
-void CommandBuffer::SetCommandMemoryCallbackEnabled(bool enable) const {
-    nvn::CommandBufferSetCommandMemoryCallbackEnabled(m_pNativeCommandBuffer, enable ? 1u : 0u);
 }
 
 }  // namespace nn::gfx

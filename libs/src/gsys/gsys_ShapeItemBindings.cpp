@@ -13,8 +13,6 @@ namespace gsys {
 namespace {
 
 constexpr s32 EntryAlignment = 8;
-constexpr u32 EntryBlockAlignment = 4;
-constexpr u16 EntryBlockKind = 3;
 constexpr u8 MaterialBlendMode = 7u;
 constexpr u8 MaterialBlendMode2 = 2;
 constexpr u8 ItemStateBit = 1u << 3;
@@ -47,26 +45,16 @@ void MakeEntry(u8* pPlace, s32 cacheCount) {
     for (s32 i = 1; i < cacheCount; ++i) new (pEntry->GetCaches() + i) ShapeBindingCache;
 }
 
-/// The resource's entries, one per program slot that shares no other slot's, behind their GPU memory block
+/// The resource's entries, one per program slot that shares no other slot's, behind a GPU memory block that has no memory
+/// (on the console its lists')
 /// (shape_binding_entries_alloc)
 ShapeBindingEntries AllocShapeBindingEntries(const ShapeResource& resource, SetupAllocContext* pCtx) {
     ShapeBindingEntries entries;
     if (resource.entryCount == 0) return entries;
     entries.stride = static_cast<s32>(sizeof(ShapeBindingEntry) + sizeof(ShapeBindingCache) * resource.cacheCount);
-    const s32 dataSize = resource.cacheDataSize * resource.cacheCount;
-    const u64 size = sizeof(agl::GPUMemBlockBase) + static_cast<u64>((entries.stride + dataSize) * resource.entryCount);
+    const u64 size = sizeof(agl::GPUMemBlockBase) + static_cast<u64>(entries.stride) * resource.entryCount;
     auto* pBlock = static_cast<agl::GPUMemBlockBase*>(agl::detail::AllocHeapMemory(pCtx->pAllocator, size, EntryAlignment));
     pBlock->Construct(engine::pGpuMemBlockVirtuals, nullptr);
-    if (resource.entryBlockSize != 0) {
-        agl::GPUMemBlockDesc desc;
-        desc.size = resource.entryBlockSize;
-        desc.pHeap = pCtx->pGpuHeap;
-        desc.alignment = EntryBlockAlignment;
-        desc.kind = EntryBlockKind;
-        desc.pName = "gsys::ShapeDL";
-        pBlock->Allocate(desc, 1);
-        pBlock->SetKind(EntryBlockKind);
-    }
     entries.pEntries = reinterpret_cast<u8*>(pBlock + 1);
     for (s32 i = 0; i < ShapeProgramSlots; ++i) {
         const ShapeProgramSlot& slot = resource.slots[i];
@@ -153,7 +141,7 @@ void SetupShapeItem::Destruct() {
     if ((bindingFlags & ItemBindingFlag::HasEntries) != 0) {
         if ((bindingFlags & ItemBindingFlag::FixedEntries) == 0 && entryCount != 0 && pEntries != nullptr) {
             for (s32 i = 0; i < entryCount; ++i) ClearCaches(*this, GetEntry(i));
-            // (their GPU memory block lies right before them)
+            // (the block they were allocated with lies right before them)
             static_cast<agl::GameGPUMemBlock*>(reinterpret_cast<agl::GPUMemBlockBase*>(pEntries) - 1)->Delete();
             pEntries = nullptr;
         }

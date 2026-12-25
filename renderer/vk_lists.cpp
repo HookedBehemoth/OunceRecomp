@@ -75,8 +75,7 @@ std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, 
 std::mutex jobs_mu;
 std::vector<List*> jobs_new, jobs_old;   // (job lists with draws, ended since the last present and the one before: lists_present)
 
-const char* const kLoadKindNames[GPU_LOAD_LIST_KINDS] = {"", " (vertex list)", " (draw list)", " (binding cache)", " (binding cache measured)",
-                                                         " (vertex list measured)", " (draw list measured)", " (?)"};
+const char* const kLoadKindNames[GPU_LOAD_LIST_KINDS] = {"", " (vertex list)", " (draw list)", " (binding cache)", " (?)"};
 
 /// The lists by kind and load kind, since the start
 struct Site {

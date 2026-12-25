@@ -105,7 +105,8 @@ void TestEmitterBuffersAndMesh() {
     using nn::test::gpu::Count;
     using nn::test::gpu::Last;
     nn::test::gpu::Reset();
-    nn::gfx::CommandBuffer cmd;
+    NvnCommandBufferObject nvnCommandBuffer{};
+    nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
 
     alignas(8) u8 emBufStorage[sizeof(nn::vfx::EmitterBuffer)] = {};
     u64 stride = 0x80;

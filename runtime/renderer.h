@@ -10,8 +10,6 @@
 extern "C" {
 #endif
 
-/* nvn_native.c: the back end's open list of a guest command buffer */
-void *cmd_list(uint64_t cmd);
 /* texwatch.c */
 int texwatch_on(void);
 void texwatch_created(const void *nvn_texture, uint64_t init_lr);

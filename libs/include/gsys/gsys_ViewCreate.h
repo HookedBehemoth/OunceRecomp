@@ -16,27 +16,39 @@ struct ViewBlocksSetup {
 };
 static_assert(sizeof(ViewBlocksSetup) == 0x18);
 
+/// The texture ids a texture table holds
+struct TextureIdLists {
+    /// The system textures' (s_SystemTextureIds), each once
+    GUEST_CALL(system_texture_id_lists_init) void InitializeForSystem(sead::Heap* pHeap);
+
+    sead::Buffer<s32> ids{};                 // +0x00: a texture handle each
+    s32 unk10 = 0;                           // +0x10: two words each
+    u8 reserved14[0xc] = {};
+    s32 unk20 = 0;                           // +0x20: two words each
+    u8 reserved24[4] = {};
+};
+static_assert(NN_OFFSETOF(TextureIdLists, unk20) == 0x20);
+
+/// The gsys_context block's layout: its 26 members
+GUEST_CALL(ubo_context_layout_init) void InitializeViewBlockLayout(agl::UniformBlock& block, sead::Heap* pHeap);
+
 /// The scene views' shared layout: the camera blocks' members and what a texture table holds
 struct SceneViewLayout {
+    /// Its blocks' layouts and the system textures' ids, on the context's heap (ubo_view_block_templates_init, without the
+    /// list the engine records to measure with)
+    void Initialize(const SetupAllocContext& context);
+
     u8 reserved000[8] = {};
     agl::UniformBlock viewBlock;             // +0x008: a layout without memory
     /// +0x090: the instances' and shapes' block (gsys_shape), a layout without memory: its members by
     /// nn::g3d::ShapeMemberTable's numbers (the LOD nibbles, ModelInstance::lodNibbles, are member 8's)
     agl::UniformBlock shapeBlock;
-    u8 reserved118[0x168 - 0x118] = {};
-    nn::gfx::CommandListRef standInList;     // +0x168: what a binding cache's measure calls in place of the vertex list
-                                             // (ShapeResource::CalcBindingCacheSize)
-    u8 reserved170[0x380 - 0x170] = {};
-    sead::Buffer<s32> textureIds{};          // +0x380: a texture handle each
-    s32 unk390 = 0;                          // two words each
-    u8 reserved394[0xc] = {};
-    s32 unk3a0 = 0;                          // two words each
+    u8 reserved118[0x380 - 0x118] = {};       // (the engine's list to measure with)
+    TextureIdLists textureIds;               // +0x380: the system textures'
 };
 static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, shapeBlock) == 0x90);
-static_assert(NN_OFFSETOF(SceneViewLayout, standInList) == 0x168);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
-static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 
 /// The engine's globals: the shared layout, the ids of the system textures, the default block
 __attribute__((weak)) extern const SceneViewLayout* const s_pSceneViewLayout;

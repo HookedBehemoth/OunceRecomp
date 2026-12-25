@@ -21,9 +21,6 @@ enum class LoadListKind : u32 {
     VertexList,          // a shape slot's vertex list (gsys::ShapeResource::BuildVertexLists)
     DrawList,            // a shape LOD's draw (BuildDrawLists)
     BindingCache,        // a shape item's binds (gsys::SetupShapeItem::RecordBindingCaches)
-    BindingCacheMeasure, // a slot's binding cache measured (CalcBindingCacheSize)
-    VertexListMeasure,   // a vertex list measured (agl::lyr::CommandList::BeginInMemory)
-    DrawListMeasure,     // a LOD's draw measured (CalcDrawListSize)
 };
 
 /// What a recording is, given where it begins

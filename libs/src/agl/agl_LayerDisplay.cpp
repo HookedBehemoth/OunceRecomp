@@ -112,9 +112,6 @@ void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
         CallEachList(holder, split);
     }
     if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::FinishLists)) WaitForHolder(&holder);
-    commandBytes = 0;
-    for (s32 i = 0; i < calledCount; ++i) commandBytes += ppCalled[i]->commandUsed;
-    if (commandBytes > maxCommandBytes) maxCommandBytes = commandBytes;
 }
 
 void TargetBegin::Begin() {

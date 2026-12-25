@@ -36,9 +36,6 @@ constexpr u32 kStorageClassListCapacity = 0x100;
 constexpr s16 kNoStorageClass = -1;
 
 // The lists' command memory: its kind (the attribute's meaning not found) and alignment; the copy list's size
-constexpr u32 kListMemoryKind = 1u << 0;
-constexpr u32 kListMemoryAlignment = 4;
-constexpr u64 kCopyListSize = 0x80000;
 // The uses' records: two halves of 0x10 bytes each a handle
 constexpr u32 kUseMemoryKind = 1u << 5;
 constexpr u32 kUseMemoryAlignment = 0x10;
@@ -226,21 +223,9 @@ void RenderManager::Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, s
         unusedObjects.Add(&object);
     }
 
-    // the immediate list's command memory, and the copy list with its own
-    GPUMemBlockDesc listDesc;
-    listDesc.size = static_cast<u64>(static_cast<s64>(static_cast<s32>(arg.temporaryListSize)));
-    listDesc.pHeap = pHeap;
-    listDesc.alignment = kListMemoryAlignment;
-    listDesc.kind = kListMemoryKind;
-    listDesc.pName = "agl::driver::GraphicsDriverMgr(TemporayDL)";
-    GetImmediateList().TakeMemory(NewGPUMemBlock(listDesc), static_cast<u32>(arg.temporaryListSize));
-    listDesc.size = kCopyListSize;
-    listDesc.pName = "agl::driver::GraphiceDriverMgr(CopyDL)";
-    const GPUMemAddress copyMemory = NewGPUMemBlock(listDesc);
     pCopyList = new (detail::AllocHeapMemory(pHeap, sizeof(lyr::CopyList), 8)) lyr::CopyList();
     pCopyList->pName = "CopyDisplayList";
     pCopyList->flags = pCopyList->flags | lyr::CommandListFlag::Kind;
-    pCopyList->TakeMemory(copyMemory, kCopyListSize);
 
     // the uses' records, zero, and the buffer over them
     GPUMemBlockDesc useDesc;

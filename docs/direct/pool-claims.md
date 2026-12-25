@@ -6,8 +6,8 @@ The claims system was deleted. Each pool now gets its class when it is made: see
 ## OoT: what the GPU writes and the CPU reads
 
 - **Event words** are written by the host in submission order, not by the GPU.
-- **Reports and queries** live in the gsys heap's general pools (flags 0x22) between other blocks. DKB also has 32-byte
-  buffers at the end of sead's command memory.
+- **Reports and queries** live in the gsys heap's general pools (flags 0x22) between other blocks. The frame's
+  32-byte counter buffers have a pool of their own (`PrimaryQueue::pCounterPool`).
 - **GPU results the CPU reads:** the exposure light sums, the light visibility counters, `dynres_timing_block_create`,
   `gpu_result_block_b_create`, the gather lists (`f_80c576b0`), the grass-cut ring, the depth grid's slots, and the save
   picture. The game's reader zeroes most sums after reading them.

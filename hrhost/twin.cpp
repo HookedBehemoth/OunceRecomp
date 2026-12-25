@@ -6,6 +6,7 @@
 
 #include "../renderer/api/settings.h"
 #include "hos_guest.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
@@ -19,7 +20,6 @@ struct HosProc {
     volatile int32_t calls, listed;
 };
 extern int (*hos_proc_hook)(HosProc* p, GuestContext* c);   // (1: the call is not made)
-extern void (*nvn_cmd_hook)();   // (runtime/nvn_native.c: before a command libs records)
 }
 
 namespace hrhost {
@@ -76,7 +76,7 @@ int RefuseProc(HosProc* p, GuestContext*) {
 
 void ChildStart() {
     hos_proc_hook = RefuseProc;
-    nvn_cmd_hook = [] { twin::RefuseGpu("it records a command"); };
+    nn::gfx::g_pBeforeCommand = [] { twin::RefuseGpu("it records a command"); };
 }
 
 /// debug.twin: the labels (a trailing * a prefix) and the samples per function

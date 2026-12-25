@@ -14,12 +14,6 @@ namespace {
 constexpr s32 kNoTexture = -1;
 constexpr u16 kNoSampler = 0xffff;
 
-/// (the word the engine sets before it binds a uniform buffer, see gsys_RenderJob.cpp)
-NvnCommandBufferObject* Marked(NvnCommandBufferObject* pNvnCommands) {
-    pNvnCommands->reserved[0x10] = 1;
-    return pNvnCommands;
-}
-
 }  // namespace
 
 u64 GetBlockAddress(const UniformBlock& block, s32 element) {
@@ -37,10 +31,9 @@ u64 GetBlockCopyAddress(const UniformBlock& block, s32 copy) {
 bool BindBlockAt(NvnCommandBufferObject* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size) {
     if (location == LocationWord::kNone) return false;
     nn::gfx::CommandBuffer cmd(pNvnCommands);
-    nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
         if (block.HasUniformBind()) {
-            markedCmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
+            cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
             cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else {
@@ -52,9 +45,9 @@ bool BindBlockAt(NvnCommandBufferObject* pNvnCommands, const UniformBlock& block
 
 void BindUniformRange(NvnCommandBufferObject* pNvnCommands, u32 location, u64 address, u64 size) {
     if (size == 0) return;
-    nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-        markedCmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
+        cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
     });
 }
 
@@ -93,7 +86,7 @@ void BindUniformBuffer(DrawHolder& holder, u32 location, const nn::gfx::Buffer& 
     // (the game binds the size's low word)
     const u32 boundSize = static_cast<u32>(size);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-        nn::gfx::CommandBuffer(Marked(holder.pCommands))
+        nn::gfx::CommandBuffer(holder.pCommands)
             .SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), boundSize);
     });
 }

@@ -239,8 +239,8 @@ public:
     /// The copies lie in the range; the first is the current one. The block's NVN buffer is made over the range
     /// (made again when it had one)
     GUEST_REPLACE(ubo_object_set_buffer) void SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements);
-    /// The game's bind of a range of the block to a stage's slot (the command buffer an NVN one, the stage NVN's): the
-    /// buffer marked as one that binds uniform buffers, the range bound (its table's +0x50)
+    /// The game's bind of a range of the block to a stage's slot (the command buffer an NVN one, the stage NVN's; its
+    /// table's +0x50)
     GUEST_REPLACE(uniform_block_bind) void BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
                                                            u64 size) const;
     /// Without memory yet

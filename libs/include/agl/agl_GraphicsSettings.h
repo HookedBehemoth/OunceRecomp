@@ -7,14 +7,13 @@
 
 namespace agl {
 
-/// The graphics settings (s_pGraphicsSettings): the tiled cache, the colour reduction, the lists' memory callback and which
-/// GPU memory block attributes take an uncached pool
+/// The graphics settings (s_pGraphicsSettings): the tiled cache, the colour reduction and which GPU memory
+/// block attributes take an uncached pool
 struct GraphicsSettings {
     /// Bits 0..1: the passes do not turn the tiled cache on themselves (bit 0: the frame's 3D is drawn with it on)
     static constexpr u32 Flags_TiledCacheOff = 3;
     static constexpr u32 Flag_TileSize = 1u << 2;          // the tile size below, else the drawer's own
     static constexpr u32 Flag_ColorReduction = 1u << 3;
-    static constexpr u32 Flag_MemoryCallback = 1u << 5;    // the lists' memory callback
 
     u8 reserved00[8] = {};
     u32 flags = 0;                       // +0x08
@@ -25,8 +24,7 @@ struct GraphicsSettings {
 
     /// A fast clear colour registered with the NVN device for the format: whether it was
     GUEST_REPLACE(gfx_fast_clear_color_register) bool RegisterFastClearColor(TextureFormat format, const f32* pColor) const;
-    /// The texture allocator's (dta_create): black a fast clear colour of RGBA16F, the memory callback on, and the
-    /// attributes the pools cache
+    /// The texture allocator's (dta_create): black a fast clear colour of RGBA16F, and the attributes the pools cache
     GUEST_REPLACE(gfx_settings_allocator_setup) void SetUpForTextureAllocator();
 };
 static_assert(NN_OFFSETOF(GraphicsSettings, flags) == 0x08);
@@ -45,13 +43,12 @@ struct QueueMemorySizes {
 };
 static_assert(sizeof(QueueMemorySizes) == 0x18);
 
-/// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument, lyr::ListRecorder's): the compute lists' command memory
+/// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument, lyr::ListRecorder's)
 struct RenderDLBufferArg {
-    s64 commandSize = 0;   // +0x00: a list's command memory (rounded up to 4)
-    s64 controlSize = 0;   // +0x08: its control memory (rounded up to 8)
+    s64 reserved00[2] = {};   // (the lists' memory on the console)
     s32 listCount = 0;     // +0x10: the count of the device's arrays of lists (gfx_device_queues_events_init's)
-    u32 copyCount = 0;     // +0x14: its low byte: the copies of each list
-    u32 entryCount = 0;    // +0x18: the buffer's entries (f_811207f0's), times which the memory is taken
+    u32 copyCount = 0;     // +0x14: its low byte: the banks of lists
+    u32 reserved18 = 0;
 };
 static_assert(sizeof(RenderDLBufferArg) == 0x20);
 
@@ -86,13 +83,12 @@ static_assert(NN_OFFSETOF(QueueMemorySettings, dlBuffer) == 0xa0);
 static_assert(sizeof(QueueMemorySettings) == 0xc0);
 
 /// The render manager's init parameters (the texture allocator's at +0x1a8, agl_driver_mgr_dl's): the queues' memory
-/// settings, the immediate list's command memory, and the textures for each handle
+/// settings, and the textures for each handle
 struct RenderManagerArg : QueueMemorySettings {
-    s64 temporaryListSize = 0;   // +0xc0: the immediate list's command memory (its low word read)
+    s64 reserved0c0 = 0;         // (the immediate list's memory on the console)
     u32 texturesPerHandle = 0;   // +0xc8: the handles are the textures' count over it (none for 0)
     u8 reservedcc[4] = {};
 };
-static_assert(NN_OFFSETOF(RenderManagerArg, temporaryListSize) == 0xc0);
 static_assert(NN_OFFSETOF(RenderManagerArg, texturesPerHandle) == 0xc8);
 
 }  // namespace agl

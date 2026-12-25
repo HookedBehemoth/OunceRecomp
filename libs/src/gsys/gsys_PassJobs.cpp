@@ -34,9 +34,6 @@ void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, P
     engine::Invoke(&view.observer, &event);
 }
 
-/// The word the engine sets in the NVN command buffer before it calls lists (meaning unknown; inlined NVN code)
-void MarkCallsLists(NvnCommandBufferObject* pCmd) { pCmd->reserved[0x10] = 1; }
-
 void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewPass) {
     PassKeyJob** ppJobs = record.ppJobs;
     const s32 jobCount = record.jobCount;
@@ -50,7 +47,6 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
     }
     if (count == 0) return;
     NvnCommandBufferObject* pCmd = holder.GetCommands();
-    MarkCallsLists(pCmd);
     if (isViewPass) agl::JobWork::Place(&record, holder);
     nn::gfx::CommandBuffer(pCmd).CallCommands(count, commandLists);
 }

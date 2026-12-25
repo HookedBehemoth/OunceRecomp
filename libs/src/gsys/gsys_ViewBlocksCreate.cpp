@@ -187,15 +187,15 @@ void CreateTextureTables(RmViewRecord& view, s32 count, s32 copies, sead::Heap* 
         }
         table.written = 0;
         for (u64*& pWords : table.copies) {
-            const s32 words = layout.textureIds.size() + (layout.unk3a0 + layout.unk390) * 2;
+            const s32 words = layout.textureIds.ids.size() + (layout.textureIds.unk20 + layout.textureIds.unk10) * 2;
             pWords = TakeTableWords(view.pTextureTableWords, static_cast<u64>(static_cast<s64>(words)));
         }
     }
 }
 
 u8 FindTableIndex(const SceneViewLayout& layout, s32 textureId) {
-    for (s32 i = 0; i < layout.textureIds.size(); ++i) {
-        if (layout.textureIds.mBuffer[i] == textureId) return static_cast<u8>(i);
+    for (s32 i = 0; i < layout.textureIds.ids.size(); ++i) {
+        if (layout.textureIds.ids.mBuffer[i] == textureId) return static_cast<u8>(i);
     }
     return RmViewTextureState::NotInTable;
 }

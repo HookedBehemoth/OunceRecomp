@@ -19,8 +19,9 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 
 ## Facts
 
-- Each command counts the bytes the console's driver would write for it (`Record` in `gfx_CommandBuffer.cpp`), because agl
-  sizes and splits its command memory by `GetCommandMemoryUsed`. The plain draw and the instanced one count differently.
+- A command buffer is the open list and what it is (`Recording` in `gfx_CommandBuffer.cpp`), in the 0xa0 bytes the engine's
+  classes have for an NVN command buffer: many callers make a `CommandBuffer` from the pointer to them. What a recording
+  leaves is a `CommandListRef` ([who holds one](../../docs/graphics/list-lifetimes.md)).
 - A format is the channel layout in the high byte and the number type in the low byte (`gfx_Enum.h`).
 - NVN values: depth function 2 LESS, 4 LEQUAL, 5 GREATER, 6 NOTEQUAL, 7 GEQUAL, 8 ALWAYS. Swizzle: 2 R, 3 G, 4 B, 5 A.
 - The engine's pass flags pick the functions (`BindStateClassPlain`, [frame](gsys-frame.md)).

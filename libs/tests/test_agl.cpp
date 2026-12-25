@@ -266,19 +266,14 @@ void TestDisplayFrameAndWindow() {
     agl::GraphicsDevice device{};
     agl::s_pGraphicsDevice = &device;
 
-    u8 ctrlMem = 0, nvnDev = 0;
+    u8 nvnDev = 0;
     NvnCommandBufferObject cmdMem{};
-    NvnMemoryPoolObject poolMem{};
     NvnQueueObject queueMem{};
     NvnBufferObject counterBuf{};
     u8 counterData[0x20] = {};
     NvnDeviceObject* pNvnDev = reinterpret_cast<NvnDeviceObject*>(&nvnDev);
     NvnDeviceObject* pGfxDev = pNvnDev;
-    device.pPrimaryCommandPool = &poolMem;
-    device.pPrimaryControlMemory = &ctrlMem;
     device.pImmediateCommands = &cmdMem;
-    device.primaryCommandSize = 0x1000;
-    device.primaryControlSize = 0x400;
     device.pQueue = &queueMem;
     device.pNvnDevice = pNvnDev;
     device.pGfxDevice = nn::gfx::AsDevice(&pGfxDev);

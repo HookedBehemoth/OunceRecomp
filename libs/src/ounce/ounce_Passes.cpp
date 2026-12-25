@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "hos.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "renderer.h"
 #include "settings.h"
@@ -117,7 +118,7 @@ void InlinePass(int site, int nk, const uint64_t* ks, uint64_t drawctx) {
     const uint64_t cmd = hos_guest_range(drawctx + 216, 8)
                              ? *reinterpret_cast<const uint64_t*>(static_cast<uintptr_t>(drawctx + 216))
                              : 0;
-    void* list = cmd_list(cmd);
+    void* list = nn::gfx::CommandBuffer(reinterpret_cast<NvnCommandBufferObject*>(cmd)).GetOpenList();
     if (!list) g_stats.inlNoList.fetch_add(1, std::memory_order_relaxed);
     for (int i = 0; i < nk; ++i) gpu_pass_inline(list, ks[i]);
     g_stats.inl[site].fetch_add(1, std::memory_order_relaxed);

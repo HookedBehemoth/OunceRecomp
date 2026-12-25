@@ -73,39 +73,30 @@ class of the wind list's elements, and what [A+0x460] and [A+0x1b0] are.
 **Texture matrices.** The sine table is 256 entries of the game's data, and not exact: 228 can be computed, the others
 must be copied.
 
-**The shapes' vertex lists.** A shape resource's program slot +0x18 is an `agl::lyr::LayerList`: the slot's vertex
-input recorded ahead (`shape_vertex_list_record`), by `ShapeResource::BuildVertexLists` into the resource's memory at
-+0x648 (a `GPUMemAddress`, its size +0x668), only for a slot that owns its list (slot +0x2e is its own index). An item
-takes `ItemBindingFlag::VertexListEnded` from the list's `Flag_Ended` and calls what the list recorded (+0x50)
-when it has commands. `ShapeResource::BuildDrawLists` (`shape_list_build_draw`) records each LOD's whole draw
-(`draw_shape_lod`, one instance) into the LOD's record at +0x638 first and gives the vertex lists the rest of its
-memory. A record is 0x270 bytes: an `agl::lyr::OwnControlList` (a command list with its own 0x200 bytes of control
-memory, named "untitled", vtable 0x84c1ae60; `shape_resource_init_from_fshp` makes them) and the LOD's triangles at
-+0x268. `ShapeResource::CalcDrawListSize` (`shape_list_build_scratch`) measures the same draws on such a list on the
-stack, recorded into the render manager's immediate memory (its list +0x500's, under its lock +0x4e0), and adds the
-vertex lists' size. `ShapeResource::SetupVertexLists` (`shape_list_vertex_scratch_driver`) picks each slot's vertex
-list owner: a later slot shares an earlier one's list when both programs bind the object block and the mesh indices at
-the same locations (slot 10 and a resource with `ListFlag_NoLodLists` share none, and slot 10 records none). Each owner
-without a list gets an `OwnControlList` on the set-up's heap, named after the shape. The lists are measured the same
-way: the first call sets +0x668, a later one records them when they still fit, else clears their `Flag_HasCommands` and
-`Flag_Ended` so no item calls them. +0x678 counts the owners.
+**The shapes' vertex lists.** A shape resource's program slot +0x18 is an `agl::lyr::OwnControlList`: the slot's vertex
+input recorded ahead (`shape_vertex_list_record`), by `ShapeResource::BuildVertexLists`, only for a slot that owns its
+list (slot +0x2e is its own index). An item takes `ItemBindingFlag::VertexListEnded` from the list's `Flag_Ended` and
+calls what the list recorded (+0x50) when it has commands. `ShapeResource::BuildDrawLists` (`shape_list_build_draw`)
+records each LOD's whole draw (`draw_shape_lod`, one instance) into the LOD's record at +0x638, then the vertex lists. A
+record is 0x270 bytes: an `agl::lyr::OwnControlList` (named "untitled", vtable 0x84c1ae60; `shape_resource_init_from_fshp`
+makes them) and the LOD's triangles at +0x268. `ShapeResource::SetupVertexLists` (`shape_list_vertex_scratch_driver`)
+picks each slot's vertex list owner: a later slot shares an earlier one's list when both programs bind the object block
+and the mesh indices at the same locations (slot 10 and a resource with `ListFlag_NoLodLists` share none, and slot 10
+records none). Each owner without a list gets an `OwnControlList` on the set-up's heap, named after the shape. The first
+call counts the lists to record (+0x668), a later one records them, or clears their `Flag_HasCommands` and `Flag_Ended`
+when no slot records one, so no item calls them. +0x678 counts the owners.
 
 **The binding caches.** An item's entry (one per program slot that owns it, `ShapeBindingEntry`) keeps a cache per copy
 of the blocks: what the slot binds of the item, recorded ahead (`SetupShapeItem::RecordBindingCaches`,
 `shape_list_build_instance`, from `cull_cpu_shapes` and `f_835b8550`). `BindMaterial` calls a valid cache instead of
 binding (`ContextBits::EntryCaches`). A cache's list is an `OwnControlList` on the stack, named after the item (its
-virtual function +0x18), recorded into the entry block's GPU memory (the `GPUMemBlockBase` right before the entries: its
-pool offset + the slot's `cacheListOffset` (+0x34) + copy x `cacheListSize` (+0x30); a slot of size 0 records none)
-with the control memory behind the entries (each entry's copies of `cacheDataSize` one after another, the cursor
-moving on by `cacheCount` x `cacheDataSize` per slot recorded). It holds the slot's vertex list's call and
-`BindItemResources` of view 0 (the uncached path's binds without the vertex input's fallback or the system textures).
-The cache takes the handle and `Flag_HasCommands` | `Flag_Valid` when the list has commands, else it is zeroed.
-A slot's `cacheListSize` and the shape's `cacheDataSize` come from `ShapeResource::CalcBindingCacheSize`
-(`shape_list_build_material`, from `shape_material_list_driver`): the same binds measured once with stand-ins in the
-render manager's immediate memory, as `CalcDrawListSize` measures. The scene layout's `standInList` is called in
-place of the vertex list, the primitive White2D is bound at every texture location, the render manager's slot block at
-every uniform location and its default block at the storage locations, so a cache's size depends on the program's
-locations only. It returns two sizes, x0 and x1 (a `GUEST_REPLACE`'s 16-byte result).
+virtual function +0x18). It holds the slot's vertex list's call and `BindItemResources` of view 0 (the uncached path's
+binds without the vertex input's fallback or the system textures). The cache takes what the list recorded.
+
+**Sizes that the game still asks for.** The console measured each of these lists first, to give it memory. The renderer's
+lists need none, but the game's code (`shape_list_draw_driver`, `shape_material_list_driver`) records no list for a size
+of 0. So `ShapeResource::CalcDrawListSize` returns the count of its lists and `CalcBindingCacheSize` 1 (kept as the slot's
+`cacheListSize`), both 0 where nothing is recorded. The model resource allocates that many bytes, which nothing uses.
 
 **The instances' memory** (`InitModelInstances`, `instance_array_init`). One allocation of the set-up context's heap
 (`SetupAllocContext` +0x08; null: the thread's current heap) holds the instances' `agl::UniformBlock`, then their

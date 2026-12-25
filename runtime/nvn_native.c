@@ -2,10 +2,9 @@
    renderer/api/rx_nvn.h for the design.
 
    - Objects with semantics (device, memory pools, buffers, textures, samplers, descriptor pools, queue, window, sync,
-     events, command buffer memory) are implemented as NVN defines them, in place in the game's object memory.
-   - Commands are not here: libs records them itself (libs/src/gfx/gfx_CommandBuffer.cpp, the renderer's gpu_*), into
-     the open list this layer keeps behind the command buffer (nvn_cmd_record). A command proc the game calls by
-     pointer is one not implemented.
+     events) are implemented as NVN defines them, in place in the game's object memory.
+   - Command buffers are not here: libs records the renderer's lists itself (libs/src/gfx/gfx_CommandBuffer.cpp), and
+     gives them to nvnQueueSubmitCommands. A command buffer's proc the game calls by pointer is one not implemented.
    - A function no game has been seen calling stops the game with its name when called (no silent wrong result).
 
    Calls come from lifted code: arguments are in the guest registers (x0-x7, floats in v0-v7), pointers are guest
@@ -1535,90 +1534,6 @@ NV(nvnQueueFinish) {
 }
 NV(nvnQueueSetDebugLabel) {}
 
-/* ---- command buffers ---- */
-#define CB(p) ((nvn_cmd *)(p))
-
-/* a command buffer of the game's: NULL, or no command buffer's bytes, none */
-static nvn_cmd *cmd_at(uint64_t cmd) {
-    nvn_cmd *o = cmd ? (nvn_cmd *)g2h(cmd) : NULL;
-    return o && o->magic == NVN_MAGIC('C', 'M', 'D', 'B') ? o : NULL;
-}
-/* (for the game patches) the back end's open list of the guest command buffer at cmd */
-void *cmd_list(uint64_t cmd) {
-    const nvn_cmd *o = cmd_at(cmd);
-    return o ? o->open : NULL;
-}
-NV(nvnCommandBufferInitialize) {   /* (over any bytes: a holder on the stack) */
-    nvn_cmd *o = CB(P(0));
-    memset(o, 0, sizeof *o);
-    o->magic = NVN_MAGIC('C', 'M', 'D', 'B');
-    o->inline_cur = ~0ull;
-    o->inline_end = 0;
-    RET(1);
-}
-NV(nvnCommandBufferFinalize) {
-    nvn_cmd *o = CB(P(0));
-    if (o->open) gpu_list_released(o->open);   /* (begun and not ended) */
-    o->open = NULL;
-    o->magic = 0;
-}
-NV(nvnCommandBufferSetMemoryCallback) { CB(P(0))->cb = U64(1); }
-NV(nvnCommandBufferSetMemoryCallbackData) { CB(P(0))->cb_data = U64(1); }
-NV(nvnCommandBufferSetCommandMemoryCallbackEnabled) {}
-
-/* A command libs records (libs/src/gfx/gfx_CommandBuffer.cpp): the bytes it takes in the console's command memory
-   counted (agl sizes and splits its command memory by GetCommandMemoryUsed); the command buffer's open renderer List*,
-   NULL: none. nvn_cmd_hook: called before each command (a twin's child refuses them: hrhost/twin.cpp); NULL: none */
-void (*nvn_cmd_hook)(void);
-void *nvn_cmd_record(nvn_cmd *o, uint64_t hw_bytes) {
-    if (__builtin_expect(nvn_cmd_hook != NULL, 0)) nvn_cmd_hook();
-    o->hw_used += hw_bytes;
-    return o->open;
-}
-
-NV(nvnCommandBufferAddCommandMemory) {
-    nvn_cmd *o = CB(P(0));
-    o->game_size = U64(3);
-    o->cmd_used = o->hw_used = 0;
-}
-
-NV(nvnCommandBufferAddControlMemory) {
-    nvn_cmd *o = CB(P(0));
-    o->ctl_size = U64(2);
-    o->ctl_used = 0;
-}
-NV(nvnCommandBufferGetControlMemoryUsed) { const nvn_cmd *o = CB(P(0)); RET(o->ctl_used < o->ctl_size ? o->ctl_used : o->ctl_size); }
-NV(nvnCommandBufferGetCommandMemoryUsed) { const nvn_cmd *o = CB(P(0)); RET(o->hw_used < o->game_size ? o->hw_used : o->game_size); }
-
-/* (libs' second argument: what the list is, a gpu_list_info; NULL: as the last one of this command buffer) */
-NV(nvnCommandBufferBeginRecording) {
-    nvn_cmd *o = CB(P(0));
-    if (hos_bench_on()) hos_bench_recording(1);
-    if (o->open) {
-        hos_log("nvn: BeginRecording while recording");
-        gpu_list_released(o->open);
-    }
-    if (c->x[1]) memcpy(&o->list, P(1), sizeof o->list);
-    o->open = gpu_list_begin(&o->list);
-}
-/* the handle: the renderer's list, which the caller holds from here (gpu_list_released) */
-NV(nvnCommandBufferEndRecording) {
-    nvn_cmd *o = CB(P(0));
-    void *list = o->open;
-    o->open = NULL;
-    if (list) gpu_list_end(list);
-    if (hos_bench_on()) hos_bench_recording(0);
-    o->ctl_used += 64;
-    RET(h2g(list));
-}
-/* the n lists called by the open list */
-void nvn_cmd_call(nvn_cmd *o, int n, void *const *lists) {
-    if (__builtin_expect(nvn_cmd_hook != NULL, 0)) nvn_cmd_hook();
-    for (int i = 0; i < n; i++)
-        if (!lists[i]) die("a call of no list");
-    if (o->open && n > 0) gpu_list_call(o->open, lists, (uint32_t)n);
-}
-
 NV(nvnQueueWaitSync) {
     const nvn_sync *s = (const nvn_sync *)P(1);
     static volatile int32_t n;
@@ -2198,17 +2113,6 @@ static const nvn_impl impls[] = {
     NVE(nvnQueueFlush),
     NVE(nvnQueueFinish),
     NVE(nvnQueueSetDebugLabel),
-    NVE(nvnCommandBufferInitialize),
-    NVE(nvnCommandBufferFinalize),
-    NVE(nvnCommandBufferSetMemoryCallback),
-    NVE(nvnCommandBufferSetMemoryCallbackData),
-    NVE(nvnCommandBufferSetCommandMemoryCallbackEnabled),
-    NVE(nvnCommandBufferAddCommandMemory),
-    NVE(nvnCommandBufferAddControlMemory),
-    NVE(nvnCommandBufferGetControlMemoryUsed),
-    NVE(nvnCommandBufferGetCommandMemoryUsed),
-    NVE(nvnCommandBufferBeginRecording),
-    NVE(nvnCommandBufferEndRecording),
     NVE(nvnQueueWaitSync),
     NVE(nvnBlendStateSetDefaults),
     NVE(nvnBlendStateSetBlendTarget),

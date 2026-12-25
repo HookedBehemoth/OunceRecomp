@@ -41,8 +41,6 @@ void BindBlockStage(const UniformBlock& block, NvnCommandBufferObject* pCmd, agl
     nn::gfx::CommandBuffer cmd(pCmd);
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
     if (block.HasUniformBind()) {
-        // (uniform_block_bind marks the command buffer first, as UniformBlock::BindStageOfGame does)
-        pCmd->reserved[0x10] = 1;
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
         cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);

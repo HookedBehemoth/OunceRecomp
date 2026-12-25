@@ -171,7 +171,7 @@ void SystemTask::Prepare() {
         for (Arenas::Arena& arena : arenas.arenas) arena.limit = size;
         arenas.Reset(false);
         detail::CreateSceneViewLayout(pSceneHeap);
-        detail::InitializeSceneViewLayout(const_cast<SceneViewLayout*>(s_pSceneViewLayout), &context);
+        const_cast<SceneViewLayout*>(s_pSceneViewLayout)->Initialize(context);
         const detail::PictureSettingsArg pictureArg = {&context, 0};
         detail::CreatePictureSettings(pSceneHeap);
         detail::InitializePictureSettings(s_pPictureSettings, &pictureArg);

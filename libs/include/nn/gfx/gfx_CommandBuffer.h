@@ -10,9 +10,11 @@
 
 namespace nn::gfx {
 
-/// Records into an NVN command buffer: each command is a call of the renderer's (renderer/api/gpu_cmd_api.h), which
-/// records it in Vulkan as it comes. The command buffer's life and memory, the lists' begin and end, are still NVN's
-/// (gfx_NvnBackend.cpp)
+/// Called before each command recorded and each list called (a twin's child refuses them: hrhost/twin.cpp); null: nothing
+extern void (*g_pBeforeCommand)();
+
+/// Records the renderer's lists: each command is a call of the renderer's (renderer/api/gpu_cmd_api.h), which records it in
+/// Vulkan as it comes. What it is lies in the room the engine's classes have for an NVN command buffer
 class CommandBuffer {
 public:
     CommandBuffer() = default;
@@ -166,22 +168,17 @@ public:
     void SetConservativeRasterMode(u32 mode, u32 bits) const;
     void ReportValue(u32 value, u64 address) const;
 
-    // The command buffer's life and memory, and its lists (gfx_NvnBackend.cpp)
-    bool InitializeNative(NvnDeviceObject* pNvnDevice) const;
+    /// Made in its native object, over any bytes; its end lets go of a list begun and not ended
+    void InitializeNative() const;
     void FinalizeNative() const;
-    void AddControlMemory(void* pMemory, u64 size) const;
-    void AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size) const;
     /// Begins a list of the kind
     void BeginRecording(const CommandListInfo& info) const;
     /// Begins a list of the last one's kind: what follows a part submitted on its own
     void ContinueRecording() const;
     /// Ends the list: the caller's from here
     CommandListRef EndRecording() const;
-    u64 GetControlMemoryUsed() const;
-    u64 GetCommandMemoryUsed() const;
-    void SetMemoryCallback(const void* pCallback) const;
-    void SetMemoryCallbackData(void* pData) const;
-    void SetCommandMemoryCallbackEnabled(bool enable) const;
+    /// The renderer's list being recorded, or null
+    void* GetOpenList() const;
 
     void SetNativeCommandBuffer(NvnCommandBufferObject* pNative) { m_pNativeCommandBuffer = pNative; }
     NvnCommandBufferObject* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }

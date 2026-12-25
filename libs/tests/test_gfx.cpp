@@ -118,22 +118,25 @@ void TestEnumConversions() {
     NN_TEST_CHECK(nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_Vertex | nn::gfx::ShaderStageBit_Pixel) == 0x3u);
 }
 
-using nn::test::gpu::CommandBytes;
 using nn::test::gpu::Count;
 using nn::test::gpu::Last;
 
 // Each command is one call of the renderer's, on the open list of the command buffer, with its arguments converted
 void TestCommandBuffer() {
     nn::test::gpu::Reset();
-    NvnCommandBufferObject nvnCommandBuffer{};
+    NvnCommandBufferObject nvnCommandBuffer;
     const nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
+    cmd.InitializeNative();
+    NN_TEST_CHECK(cmd.GetOpenList() == nullptr);
+    cmd.BeginRecording({.loadKind = nn::gfx::LoadListKind::DrawList});
+    NN_TEST_CHECK(cmd.GetOpenList() != nullptr && Last("list_begin").args[0] == 1 && Last("list_begin").args[1] == 2);
 
     nn::gfx::BlendTargetState targets[2] = {{1}, {2}};
     nn::gfx::BlendState blend;
     blend.SetTargets(targets, 2);
     cmd.SetBlendState(&blend);
     NN_TEST_CHECK(Count("bind_blend_state") == 2 && Count("bind_channel_mask_state") == 1 && Count("bind_color_state") == 1);
-    NN_TEST_CHECK(Last("bind_blend_state").pCommands == &nvnCommandBuffer);
+    NN_TEST_CHECK(Last("bind_blend_state").pList == cmd.GetOpenList());
 
     nn::gfx::DepthStencilState depth;
     cmd.SetDepthStencilState(&depth);
@@ -204,7 +207,7 @@ void TestCommandBuffer() {
     nn::gfx::NativeCommandList* const lists[2] = {reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[0]),
                                                   reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[1])};
     cmd.CallCommands(2, lists);
-    NN_TEST_CHECK(Count("call_commands") == 1 && Last("call_commands").args[0] == 2);
+    NN_TEST_CHECK(Count("list_call") == 1 && Last("list_call").args[0] == 2);
 
     cmd.BeginQuery(nn::gfx::QueryTarget::SamplesPassed);
     NN_TEST_CHECK(Last("reset_counter").args[0] == 1);
@@ -218,6 +221,13 @@ void TestCommandBuffer() {
     NN_TEST_CHECK(Count("report_counter") == 1);
     cmd.WriteTimestamp(nn::gfx::GpuAddress(0x3010u));
     NN_TEST_CHECK(Last("report_counter").args[0] == 0 && Last("report_counter").args[1] == 0x3010u);
+
+    void* const pList = cmd.GetOpenList();
+    nn::gfx::CommandListRef recorded = cmd.EndRecording();
+    NN_TEST_CHECK(static_cast<void*>(recorded.Get()) == pList && cmd.GetOpenList() == nullptr && Last("list_end").pList == pList);
+    cmd.ContinueRecording();   // (what follows is of the same kind)
+    NN_TEST_CHECK(Count("list_begin") == 2 && Last("list_begin").args[1] == 2);
+    cmd.FinalizeNative();
 }
 
 // A recorded list is let go of once by each that holds it
@@ -236,30 +246,6 @@ void TestCommandListRef() {
         NN_TEST_CHECK(holders[1] == 0);
     }
     NN_TEST_CHECK(holders[0] == 0);
-}
-
-// The bytes the console's driver writes for a command, which agl sizes its command memory by
-void TestCommandBytes() {
-    NvnCommandBufferObject nvnCommandBuffer{};
-    const nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
-    const auto bytesOf = [&](auto&& record) {
-        nn::test::gpu::Reset();
-        record();
-        return CommandBytes();
-    };
-    const u8 data[0x40] = {};
-    const u64 handles[4] = {};
-    const f32 rects[8] = {};
-    NN_TEST_CHECK(bytesOf([&] { cmd.DrawElements(4, 2, 0, 3); }) == 48);
-    NN_TEST_CHECK(bytesOf([&] { cmd.DrawElements(4, 2, 0, 3, 1, 0, 0); }) == 44);
-    NN_TEST_CHECK(bytesOf([&] { cmd.DrawArrays(4u, 0, 3); }) == 32);
-    NN_TEST_CHECK(bytesOf([&] { cmd.BindUniformBuffer(0, 0, 0, 0x100); }) == 20);
-    NN_TEST_CHECK(bytesOf([&] { cmd.BindTextures(0, 0, 4, handles); }) == 32);
-    NN_TEST_CHECK(bytesOf([&] { cmd.BindImage(5u, 0, 0); }) == 24);
-    NN_TEST_CHECK(bytesOf([&] { cmd.SetViewports(0, 2, rects); }) == 48);
-    NN_TEST_CHECK(bytesOf([&] { cmd.UpdateUniformBuffer(0, 0x100, 0, 0x14, data); }) == 48);
-    NN_TEST_CHECK(bytesOf([&] { cmd.PushComputeConstants(0, 0x12, data); }) == 40);
-    NN_TEST_CHECK(bytesOf([&] { cmd.SetPointSize(1.0f); cmd.EndRendering(); }) == 0);
 }
 
 void TestResourceBackendAndQueue() {
@@ -345,7 +331,6 @@ int main() {
     TestEnumConversions();
     TestCommandBuffer();
     TestCommandListRef();
-    TestCommandBytes();
     TestResourceBackendAndQueue();
     TestResTextureFileRelocation();
     return nn::test::g_Failures == 0 ? 0 : 1;

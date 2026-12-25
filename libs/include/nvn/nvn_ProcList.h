@@ -5,22 +5,10 @@
 #include "nvn/nvn_Object.h"
 
 // The NVN entry points the translated code calls (objects, memory, submission: a command goes to the renderer,
-// nn/gfx/gfx_CommandBuffer.h), one line each: NVN_PROC(result, name after "nvn", parameters, arguments).
 // The game's executable makes a function for each line (games/oot/patches/frame_spine.c) that calls the renderer's function
 // of that name. Read as C and as C++
 
 #define NVN_PROC_LIST(NVN_PROC) \
-    NVN_PROC(uint32_t, CommandBufferInitialize, (NvnCommandBufferObject* pCmd, NvnDeviceObject* pDevice), pCmd, pDevice) \
-    NVN_PROC(void, CommandBufferFinalize, (NvnCommandBufferObject* pCmd), pCmd) \
-    NVN_PROC(void, CommandBufferAddControlMemory, (NvnCommandBufferObject* pCmd, void* pMemory, uint64_t size), pCmd, pMemory, size) \
-    NVN_PROC(void, CommandBufferAddCommandMemory, (NvnCommandBufferObject* pCmd, NvnMemoryPoolObject* pPool, uint64_t offset, uint64_t size), pCmd, pPool, offset, size) \
-    NVN_PROC(void, CommandBufferBeginRecording, (NvnCommandBufferObject* pCmd, const struct gpu_list_info* pListInfo), pCmd, pListInfo) \
-    NVN_PROC(uint64_t, CommandBufferEndRecording, (NvnCommandBufferObject* pCmd), pCmd) \
-    NVN_PROC(uint64_t, CommandBufferGetControlMemoryUsed, (NvnCommandBufferObject* pCmd), pCmd) \
-    NVN_PROC(uint64_t, CommandBufferGetCommandMemoryUsed, (NvnCommandBufferObject* pCmd), pCmd) \
-    NVN_PROC(void, CommandBufferSetMemoryCallback, (NvnCommandBufferObject* pCmd, const void* pCallback), pCmd, pCallback) \
-    NVN_PROC(void, CommandBufferSetMemoryCallbackData, (NvnCommandBufferObject* pCmd, void* pData), pCmd, pData) \
-    NVN_PROC(void, CommandBufferSetCommandMemoryCallbackEnabled, (NvnCommandBufferObject* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(uint64_t, DeviceGetTextureHandle, (const NvnDeviceObject* pDevice, int32_t texture, int32_t sampler), pDevice, texture, sampler) \
     NVN_PROC(void*, BufferMap, (const NvnBufferObject* pBuffer), pBuffer) \
     NVN_PROC(void, BufferFlushMappedRange, (const NvnBufferObject* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \

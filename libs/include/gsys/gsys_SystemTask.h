@@ -176,10 +176,8 @@ GUEST_CALL(gsys_singleton_28_create) void CreateSingleton28(sead::Heap* pHeap);
 GUEST_CALL(gsys_singleton_38_create) void CreateSingleton38(sead::Heap* pHeap);
 /// The arenas (s_pArenaSlots)
 GUEST_CALL(gsys_arenas_create) void CreateArenas(sead::Heap* pHeap);
-/// The scene views' shared layout (s_pSceneViewLayout) and its blocks' layouts
+/// The scene views' shared layout (s_pSceneViewLayout), empty
 GUEST_CALL(gsys_scene_view_layout_create) void CreateSceneViewLayout(sead::Heap* pHeap);
-GUEST_CALL(ubo_view_block_templates_init) void InitializeSceneViewLayout(SceneViewLayout* pLayout,
-                                                                        const SetupAllocContext* pContext);
 /// The picture settings (s_pPictureSettings)
 GUEST_CALL(gsys_picture_settings_create) void CreatePictureSettings(sead::Heap* pHeap);
 GUEST_CALL(gsys_picture_settings_init) void InitializePictureSettings(PictureSettings* pSettings,

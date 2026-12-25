@@ -38,33 +38,28 @@ Each stage lands by itself, with the game playable. None keeps a switch between 
 ### 1. Commands (done)
 
 `CommandBuffer`'s methods call the `gpu_*` functions; the backend interface between them is gone, and the unit tests link
-a recorder of those functions (`libs/tests/gpu_recorder.h`). What stays on NVN procs, for stage 2: a command buffer's
-`Initialize` and `Finalize`, its memory and callbacks, `BeginRecording`, `EndRecording`. Of what the layer did on the way:
+a recorder of those functions (`libs/tests/gpu_recorder.h`). Of what the layer did on the way:
 
-- **The console's command bytes** are counted by the same call that gives the open list. agl sizes and splits its command
-  memory by them (`agl_DrawHolder.cpp`, `agl_LayerList.cpp`, `agl_DisplayFrame.cpp`); the count goes with that memory.
 - **The checks of the arguments** and the copies of texture objects that a list keeps are the renderer's
   (`renderer/vk_cmd_api.cpp`).
 - **Asked per bind or write, still through the stub:** `GetTextureHandle`, `GetImageHandle`, `BufferGetAddress` and the
   flushes of mapped ranges.
-- **The list's kind** is still worked out from the caller's return address and frame (`gpu_classify`), in `BeginRecording`.
 
 ### 2. Lists, submission, sync, present
 
-A command handle becomes the list itself, not a number looked up in a table (`runtime/nvn_handles.h`). Queues, syncs,
-events and the window become libs' classes over the renderer's timeline. Command and control memory go.
+**Lists (done).** A command buffer begins, fills and ends the renderer's list itself. Who begins a list says its kind
+(`nn::gfx::CommandListInfo`), and who keeps one holds a `CommandListRef`: [list-lifetimes.md](graphics/list-lifetimes.md).
+Command and control memory, their callbacks, the byte counts and the recordings that only measured are gone.
 
-What stage 1 found out for it:
+**Queues, syncs, events and the window** become libs' classes over the renderer's timeline. What the lists' half found
+out for it:
 
-- `gpu_classify` reads the zeroed registers for libs' lists; their kind comes from the name given just before
-  (`gpu_name_next_list`), which `BeginRecording` can take as its argument.
-- Many callers build a temporary `CommandBuffer` from the native pointer, so the open list has to be reachable from the
-  native object.
-- The console's bytes differ by the form of the call (a plain indexed draw is 48, an instanced one 44).
-- libs reads an event's GPU address straight out of `nvn_event`.
-
-Risk: threads and list lifetimes. A handle today lives as long as the control memory it was recorded in, so every list
-kept across frames needs an owner first.
+- `nvnQueueSubmitCommands` takes the renderer's lists where NVN takes handles (`NvnBackend::QueueSubmitCommands`).
+- The frame's list goes through a delegate of the game (`agl::FrameSubmitter`) to
+  `DriverQueues::SubmitWaitingAndFrame`, as a pointer to `PrimaryQueue::lastCommands`.
+- libs reads an event's GPU address straight out of `nvn_event` (`AddressOf` in `gfx_CommandBuffer.cpp`).
+- The queue builders still get compute, command and control memory sizes, and each queue its memory from the heap
+  (`agl_DriverQueues.cpp`, `agl_DrawHolder.cpp`). The renderer uses none of it.
 
 ### 3. Programs, samplers, descriptors, fixed state
 

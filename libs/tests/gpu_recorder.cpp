@@ -3,6 +3,7 @@
 #include <type_traits>
 
 #include "gpu_cmd_api.h"
+#include "vk_list_api.h"
 
 namespace nn::test::gpu {
 namespace {
@@ -10,7 +11,6 @@ namespace {
 constexpr s32 kMaxCalls = 256;
 Call s_Calls[kMaxCalls];
 s32 s_CallCount = 0;
-u64 s_CommandBytes = 0;
 constexpr Call s_None = {};
 
 template <typename T>
@@ -27,16 +27,15 @@ u64 ToArg(T value) {
 }
 
 template <typename... Args>
-void Keep(const char* pName, const void* pCommands, Args... args) {
+void Keep(const char* pName, const void* pList, Args... args) {
     static_assert(sizeof...(Args) <= Call::MaxArgs);
-    if (s_CallCount < kMaxCalls) s_Calls[s_CallCount++] = {pName, pCommands, {ToArg(args)...}};
+    if (s_CallCount < kMaxCalls) s_Calls[s_CallCount++] = {pName, pList, {ToArg(args)...}};
 }
 
 }  // namespace
 
 void Reset() {
     s_CallCount = 0;
-    s_CommandBytes = 0;
 }
 
 s32 Count(const char* pName) {
@@ -52,8 +51,6 @@ const Call& Last(const char* pName) {
     return s_None;
 }
 
-u64 CommandBytes() { return s_CommandBytes; }
-
 }  // namespace nn::test::gpu
 
 using nn::test::gpu::Keep;
@@ -63,14 +60,17 @@ extern "C" {
 // (runtime/hos.h: what a command says once; weak, for the tests that link libs/src/ounce/ounce_Log.cpp)
 __attribute__((weak)) void hos_log(const char*, ...) {}
 
-// (the open list stands for its command buffer)
-void* nvn_cmd_record(nvn_cmd* pCmd, uint64_t bytes) {
-    nn::test::gpu::s_CommandBytes += bytes;
-    return pCmd;
-}
-void nvn_cmd_call(nvn_cmd* pCmd, int count, void* const* ppLists) { Keep("call_commands", pCmd, count, ppLists); }
+__attribute__((weak)) void hos_bench_recording(int) {}
 
-// (a list's holders, counted in its first word: a test's list is an int)
+// (a list is an int, its holders' count; the one begun last is the open one)
+static int s_OpenList;
+void* gpu_list_begin(const gpu_list_info* info) {
+    Keep("list_begin", nullptr, info->kind, info->load_kind, info->pass_key);
+    s_OpenList = 1;
+    return &s_OpenList;
+}
+void gpu_list_end(void* list) { Keep("list_end", list); }
+void gpu_list_call(void* list, void* const* ppLists, uint32_t count) { Keep("list_call", list, count, ppLists); }
 void gpu_list_hold(void* list) { ++*static_cast<int*>(list); }
 void gpu_list_released(void* list) { --*static_cast<int*>(list); }
 

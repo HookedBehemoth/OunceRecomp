@@ -156,9 +156,7 @@ private:
         const u64* pHandle = std::bit_cast<const u64*>(m_Camera.texture) +
                              static_cast<s8>(pass.textureStates[texture.texture].tableIndex);
         agl::ForEachLocationStage(AtSlot(LocationMode::kAllStages, static_cast<u32>(texture.slot)), [&](agl::ShaderStage stage, s32 slot) {
-            NvnCommandBufferObject* pCommands = Commands();
-            pCommands->reserved[0x10] = 1;
-            nn::gfx::CommandBuffer(pCommands).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
+            nn::gfx::CommandBuffer(Commands()).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
         });
     }
 

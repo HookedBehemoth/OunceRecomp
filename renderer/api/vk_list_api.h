@@ -14,7 +14,7 @@ extern "C" {
 
 enum { GPU_LIST_PACKET, GPU_LIST_LOAD, GPU_LIST_JOB, GPU_LIST_LAYER, GPU_LIST_GATE, GPU_LIST_COMPUTE, GPU_LIST_HEAD,
        GPU_LIST_IMMEDIATE, GPU_LIST_KINDS };   /* IMMEDIATE: a one-shot list the game submits itself and waits for */
-enum { GPU_LOAD_LIST_KINDS = 8 };              /* (load_kind is less) */
+enum { GPU_LOAD_LIST_KINDS = 5 };              /* (load_kind is less) */
 typedef struct gpu_list_info {
     uint32_t kind;        /* GPU_LIST_* (nn::gfx::CommandListKind); PACKET = not classified (counted, logged once) */
     uint32_t load_kind;   /* GPU_LIST_LOAD: what it holds (nn::gfx::LoadListKind) */

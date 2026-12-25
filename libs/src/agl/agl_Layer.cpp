@@ -143,7 +143,6 @@ void LayerItemCall::InvokeGpuTimesItem(LayerStep& step) {
 
 void LayerDisplay::AddList(LayerList& list, Layer& layer) {
     if (!NN_UTIL_HAS_ANY(list.flags, agl::lyr::CommandListFlag::HasCommands)) return;
-    if (list.commandUsed > layer.largestList) layer.largestList = list.commandUsed;
     list.pLayer = &layer;
     if (NN_UTIL_HAS_ANY(layer.state, LayerState::Sorted)) AddSorted(list);
 }

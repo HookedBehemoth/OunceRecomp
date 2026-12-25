@@ -100,7 +100,6 @@ void UniformBlock::MakeBuffer() {
 }
 
 void UniformBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
-    pNvnCommands->reserved[0x10] = 1;
     // (the game writes the command itself where g_84ca2dd8 is set, and the start check stops a game that sets it)
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     cmd.BindUniformBuffer(nvnStage, slot, address, size);

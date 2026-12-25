@@ -23,8 +23,6 @@ beside its flags). On the console a list ended with the control memory it was re
 | `ShapeResource::pLodDrawLists[]` | `BuildDrawLists` (resource loading) | the shape draws (job workers) | until the model resource is unloaded | the shape resource: in its destructor (`ShapeResource::Destruct`) |
 | `ShapeProgramSlot::pVertexList` | `BuildVertexLists` (resource loading; again when a material's programs change) | `BindMaterial`, `RecordBindingCaches` (job workers) | the same | the slot that owns it (`vertexListOwner`); other slots point to it |
 | `ShapeBindingCache::recorded` (behind each entry of a shape item) | `RecordBindingCaches` (cull workers) | `BindMaterial` (job workers) | until the item's blocks change or the model goes | the item: when recorded again, `InitBindings`, and in its destructor (`SetupShapeItem::Destruct`) |
-| `SceneViewLayout::standInList` (of the list at `+0x118`) | `ubo_view_block_templates_init` (once) | `CalcBindingCacheSize` | for good | the layout, never destroyed |
-| lists on the stack that measure a draw (`CalcDrawListSize`, `CalcBindingCacheSize`, `SetupVertexLists`) | the function | their size only | the call | the function |
 | `RenderManager::pOwnList`, the texture allocator's 7 lists, the terrain manager's 2 | nobody | nobody | - | never recorded |
 
 A list on the GPU needs none of these: a submission, and a list that calls a job, take references
@@ -32,8 +30,8 @@ A list on the GPU needs none of these: a submission, and a list that calls a job
 
 ## The game's own code
 
-- **Constructs lists:** the shape resource's set-up (`shape_resource_init_from_fshp`), the scene layout, the render
-  manager, a display's `pCalled` (`f_80c536d0`). All of them write 0 to the field, which is an empty `CommandListRef`.
+- **Constructs lists:** the shape resource's set-up (`shape_resource_init_from_fshp`), the scene layout (one that is never
+  recorded), the render manager, a display's `pCalled` (`f_80c536d0`). All of them write 0 to the field, which is an empty `CommandListRef`.
 - **Tests a list's flags, not what it recorded:** `f_8044db80` clears a replaced shape's "recorded" flags.
 - **Empties a cache:** `draw_binding_entries_init`, for an item whose blocks change: libs' (`SetupShapeItem::InitBindings`).
 - **Destroys lists:** a shape resource's and a shape item's destructors, which are libs' for that reason, and the list
@@ -41,7 +39,8 @@ A list on the GPU needs none of these: a submission, and a list that calls a job
   nothing of the renderer's list.
 - **Sizes command and control memory:** the model resource's set-up takes the sum of `CalcDrawListSize` and records no
   draw list when it is 0; `shape_material_list_driver` takes `CalcBindingCacheSize` (a slot of size 0 records no cache);
-  the layer renderer makes its recorder when its command size is not 0. No other code of the game reads a command count.
+  the layer renderer makes its recorder when its command size is not 0. The lists have no such memory now, so the first two
+  return a count, and the third size stays as the game gives it. No other code of the game reads a command count.
 
 ## What does not follow the frame
 

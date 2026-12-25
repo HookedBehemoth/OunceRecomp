@@ -57,19 +57,12 @@ void CallShapeDraw(const PerShapeDraw& shapeDraw, const PassShapeDraw& event) {
 
 // ---- NVN ----------------------------------------------------------------------
 
-/// The word the engine's inlined NVN code sets in a command buffer before a counter, a list or a conditional draw
-/// (meaning unknown)
-NvnCommandBufferObject* Marked(NvnCommandBufferObject* pCmd) {
-    pCmd->reserved[0x10] = 1;
-    return pCmd;
-}
-
 NvnCommandBufferObject* CommandBufferOf(const JobContext& ctx) {
     return ctx.job->pCommands;
 }
 
 void SetRenderEnable(const JobContext& ctx) {
-    nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnable(true);
+    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnable(true);
 }
 
 nn::gfx::CommandBuffer MakeDrawCommandBuffer(NvnCommandBufferObject* pNvnCommands) {
@@ -229,7 +222,7 @@ void BeginConditionalRender(JobContext& ctx, const QueryBlock* pBlock, s32 slot)
     s32 index = -1;
     if (pBlock != nullptr) {
         const u64 address = GetReportAddress(*pBlock, static_cast<u32>(slot));
-        nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnableConditional(kRenderEnableNotEqual, address);
+        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(kRenderEnableNotEqual, address);
         index = slot;
     }
     ctx.pConditionalBlock = pBlock;
@@ -243,7 +236,7 @@ void BeginUnitConditionalRender(JobContext& ctx, const QueryBlock* pBlock) {
     s32 index = -1;
     if (pBlock != nullptr) {
         if (((pBlock->nearViews >> ctx.viewSlot) & 1u) == 0) return;
-        nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnableConditional(
+        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetRenderEnableConditional(
             kRenderEnableNotEqual, GetReportAddress(*pBlock, 0));
         index = 0;
     }
@@ -256,11 +249,11 @@ void ReportSamples(const JobContext& ctx, QueryBlock& block, u32 slot) {
     if (index >= block.flagCount) index = 0;
     block.pSlotFlags[static_cast<s32>(index)] |= kQuerySlotIssued;
     NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
-    nn::gfx::CommandBuffer(Marked(pCmd)).ReportCounter(kCounterSamplesPassed, GetReportAddress(block, slot));
+    nn::gfx::CommandBuffer(pCmd).ReportCounter(kCounterSamplesPassed, GetReportAddress(block, slot));
 }
 
 void ResetSamples(const JobContext& ctx) {
-    nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).ResetCounter(kCounterSamplesPassed);
+    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).ResetCounter(kCounterSamplesPassed);
 }
 
 /// The item's own draw
@@ -493,7 +486,7 @@ s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const
     const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
     if (item.instanceCount < 2 && NN_UTIL_HAS_ANY(commands.flags, agl::lyr::CommandListFlag::HasCommands) &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
-        nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(commands.recorded);
+        nn::gfx::CommandBuffer(pCmd).CallCommands(commands.recorded);
     } else {
         DrawShapeLod(shape, *ctx.job, static_cast<s32>(lod), instances);
     }
@@ -1115,7 +1108,7 @@ private:
 
         const ShapeLodCommands& commands = shape.pLodDrawLists[entry.lod];
         if (m_Drawing.lodList) {
-            nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(commands.recorded);
+            nn::gfx::CommandBuffer(m_pCmd).CallCommands(commands.recorded);
         } else {
             DrawShapeLod(shape, *m_Ctx.job, entry.lod, 1);
         }

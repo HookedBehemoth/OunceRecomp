@@ -80,7 +80,6 @@ IMAGE_ALIAS(0x84e41668, gsys::s_pWaterHeightSource);
 IMAGE_ALIAS(0x84e9f6c8, agl::s_pGraphicsDevice);
 IMAGE_ALIAS(0x84e9fca8, agl::s_pRenderManager);
 IMAGE_ALIAS(0x84e9fcb8, agl::s_pGraphicsSettings);
-IMAGE_FN(0x83539790, f_layer_list_memory_callback);   /* engine::addresses.pLayerListMemoryCallback */
 IMAGE_DATA(0x85ff20a8, uint8_t[], hr_pInlineCommands);
 IMAGE_ALIAS(0x84c1aa38, engine::pHolderVtable);
 IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU heap's pools' owner* (GOT slot 0x84cb4f90): the pools' serial at +0x48 */
@@ -88,7 +87,6 @@ IMAGE_ALIAS(0x84c17248, engine::pHolderBaseVtable);
 IMAGE_ALIAS(0x84c17108, engine::pGraphicsDeviceVtable);
 IMAGE_ALIAS(0x84c171f8, engine::pGraphicsDelegateVtable);
 IMAGE_FN(0x834905e0, f_gfx_device_delegate_nothing);   /* engine::addresses.pGraphicsDeviceNoOp */
-IMAGE_FN(0x834907f0, f_primary_memory_callback);   /* engine::addresses.pPrimaryMemoryCallback */
 IMAGE_ALIAS(0x84e9f380, agl::s_pFrameworkName);   /* the framework's name sead_device_queue_pools keeps */
 IMAGE_ALIAS(0x84c17068, engine::pWindowFrameBufferVtable);
 IMAGE_ALIAS(0x84d66f00, engine::pNvnProcSlots);   /* pfn_nvnDeviceBuilderSetDefaults, the first of 735 */

@@ -39,18 +39,15 @@ static_assert(sizeof(DelegateOfGame) == 0x20);
 
 /// The graphics device's fields the recording and submits read
 /// The device's part from +0x30, an object of the game's own: its gate functions take it (frame_gate_primary,
-/// f_83490800). The queue, the primary command buffer's memory, the frame ring's counters, fences and events, the
+/// f_83490800). The queue, the primary command buffer, the frame ring's counters, fences and events, the
 /// pools and their locks. (The offsets in the comments are the device's: this one's are 0x30 less.)
 struct PrimaryQueue {
     static constexpr u32 RingCount = 2;
 
-    NvnMemoryPoolObject* pPrimaryCommandPool = nullptr;   // +0x030
-    void* pPrimaryControlMemory = nullptr;  // +0x038
+    NvnMemoryPoolObject* pCounterPool = nullptr;   // +0x030: the counter buffers' (the engine's primary commands lay in it too)
+    u8 reserved038[8] = {};
     NvnCommandBufferObject* pImmediateCommands = nullptr;   // +0x040: the NVN command buffer of a holder that records no list
-    u32 primaryCommandSize = 0;             // +0x048
-    u32 primaryControlSize = 0;             // +0x04c
-    u64 maxCommandUsed = 0;                 // +0x050
-    u64 maxControlUsed = 0;                 // +0x058
+    u8 reserved048[0x60 - 0x48] = {};
     nn::gfx::CommandListRef lastCommands;   // +0x060: the last recorded frame's
     NvnQueueObject* pQueue = nullptr;       // +0x068: the main NVN queue
     NvnTexturePoolObject* pPrimaryTexturePool = nullptr;   // +0x070
@@ -107,7 +104,7 @@ struct PrimaryQueue {
     NvnSyncObject* GetWaitFence() const { return pFences[waitIndex < RingCount ? waitIndex : 0u]; }
     NvnEventObject& GetRecordEvent() { return events[recordIndex]; }
 };
-static_assert(NN_OFFSETOF(PrimaryQueue, pPrimaryCommandPool) == 0x30 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pCounterPool) == 0x30 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pImmediateCommands) == 0x40 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pQueue) == 0x68 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pCounterBuffers) == 0x88 - 0x30);
@@ -171,7 +168,7 @@ struct PrimaryQueueArg {
     s32 commandMemorySize = 0;     // +0x04
     s32 controlMemorySize = 0;     // +0x08
     u8 reserved0c[4] = {};
-    u32 primaryCommandSize = 0;    // +0x10: the primary command buffer's commands, each of the ring (0: none)
+    u32 primaryCommandSize = 0;    // +0x10: of the console's primary command buffer (0: none is made)
     u32 primaryControlSize = 0;    // +0x14
     u32 scratchMemoryScale = 0;    // +0x18: the shader scratch memory, times the NVN device's recommended factor
     u32 ringCount = 0;             // +0x1c
@@ -361,10 +358,7 @@ struct RenderManager {
     void* pDevice = nullptr;      // +0x4b8: the nn::gfx::Device
     nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
     nn::os::MutexType immediateMutex;   // +0x4e0: for the immediate command buffer
-    u8 reserved500[0x52c - 0x500] = {};
-    u32 immediateCommandUsed = 0;       // +0x52c
-    u8 reserved530[0x968 - 0x530] = {};
-    u64 maxImmediateCommandUsed = 0;    // +0x968
+    u8 reserved500[0x970 - 0x500] = {};
     nn::os::MutexType copyListMutex;    // +0x970: for the copy list
     lyr::CopyList* pCopyList = nullptr;    // +0x990: a second immediate list, which texel copies may take (none: they take
                                            // the immediate one)
@@ -495,8 +489,6 @@ static_assert(NN_OFFSETOF(RenderManager, immediateMutex) == 0x4e0);
 
 /// agl's render manager (the graphics system's texture views are its too)
 __attribute__((weak)) extern RenderManager* const s_pRenderManager;
-static_assert(NN_OFFSETOF(RenderManager, immediateCommandUsed) == 0x52c);
-static_assert(NN_OFFSETOF(RenderManager, maxImmediateCommandUsed) == 0x968);
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
 static_assert(NN_OFFSETOF(RenderManager, pOwnList) == 0x4b0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassListCount) == 0x9c8);
@@ -537,6 +529,8 @@ struct DrawHolder {
     /// Records into the list (none: no list), which it takes from the one it had
     void SetList(lyr::CommandList* pNewList);
     GUEST_REPLACE(cull_pass_mark) void SetRecordingMode(u8 mode);
+    /// Ends the immediate list, and lets the render manager's go. The operands are the engine's, not used: where the
+    /// memory the list took is written, and a wait; every caller gives none
     GUEST_REPLACE(gfx_immediate_end) void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);
 
     void* pVtable = nullptr;              // +0x000

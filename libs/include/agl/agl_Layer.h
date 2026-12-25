@@ -231,8 +231,7 @@ struct LayerDisplay {
     f32 clearDepth = 0.0f;               // +0x80c
     u32 clearStencil = 0;                // +0x810
     u8 reserved814[4] = {};
-    u64 commandBytes = 0;                // +0x818: of the lists called
-    u64 maxCommandBytes = 0;             // +0x820
+    u8 reserved818[0x10] = {};
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
     LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with LayerState::Sorted
@@ -270,7 +269,6 @@ private:
 static_assert(NN_OFFSETOF(LayerDisplay, viewport) == 0x7a8);
 static_assert(NN_OFFSETOF(LayerDisplay, clearFlags) == 0x7f8);
 static_assert(NN_OFFSETOF(LayerDisplay, clearStencil) == 0x810);
-static_assert(NN_OFFSETOF(LayerDisplay, commandBytes) == 0x818);
 static_assert(NN_OFFSETOF(LayerDisplay, pCalled) == 0x840);
 static_assert(NN_OFFSETOF(LayerDisplay, ppCalled) == 0x850);
 static_assert(NN_OFFSETOF(LayerDisplay, pBeginItem) == 0x858);
@@ -446,7 +444,7 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     u32 stepCount = 0;                               // +0x0b0: an index at or past it takes step 0
     u8 reserved0b4[4] = {};
     LayerStepItems* pSteps = nullptr;                // +0x0b8
-    u32 largestList = 0;                             // +0x0c0: bytes of command memory
+    u32 reserved0c0 = 0;
     u8 reserved0c4[0xe0 - 0xc4] = {};
     char* pName = nullptr;                           // +0x0e0
     s32 nameSize = 0;                                // +0x0e8
@@ -531,7 +529,6 @@ static_assert(NN_OFFSETOF(Layer, clearFlags) == 0x92);
 static_assert(NN_OFFSETOF(Layer, priority) == 0x94);
 static_assert(NN_OFFSETOF(Layer, clearColor) == 0x9c);
 static_assert(NN_OFFSETOF(Layer, stepCount) == 0xb0);
-static_assert(NN_OFFSETOF(Layer, largestList) == 0xc0);
 static_assert(NN_OFFSETOF(Layer, pAttachment) == 0x1f0);
 static_assert(NN_OFFSETOF(Layer, hasOwnTarget) == 0x1fa);
 static_assert(NN_OFFSETOF(Layer, pCapture) == 0x208);

@@ -23,11 +23,6 @@ namespace {
 agl::DrawHolder& HolderOf(const JobContext& ctx) {
     return *ctx.job;
 }
-NvnCommandBufferObject* Marked(NvnCommandBufferObject* pCmd) {
-    pCmd->reserved[0x10] = 1;
-    return pCmd;
-}
-
 namespace ContextBits {
 constexpr u32 BlendClass = 1u << 0;
 constexpr u32 DefaultDepthWrite = 1u << 1;
@@ -233,7 +228,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
             continue;
         }
         const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureStates[i].tableIndex;
-        nn::gfx::CommandBuffer cmd(Marked(pCmd));
+        nn::gfx::CommandBuffer cmd(pCmd);
         agl::ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
             cmd.BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
         });
@@ -506,7 +501,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const ShapeBindingCache& cache = const_cast<ShapeBindingEntry&>(entry).GetCaches()[copy];
     if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.flags & ShapeBindingCache::Flag_Valid) != 0) {
         if ((cache.flags & ShapeBindingCache::Flag_HasCommands) != 0) {
-            nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(cache.recorded);
+            nn::gfx::CommandBuffer(pCmd).CallCommands(cache.recorded);
         }
         if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::PerViewShapeBlocks) != 0) {
             BindViewShapeBlocks(item, pCmd, program, ctx.viewSlot, copy);
@@ -516,7 +511,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
         if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pVertexList != nullptr &&
             (item.bindingFlags & ItemBindingFlag::VertexListEnded) != 0) {
             if (NN_UTIL_HAS_ANY(programSlot.pVertexList->flags, agl::lyr::CommandListFlag::HasCommands)) {
-                nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(programSlot.pVertexList->recorded);
+                nn::gfx::CommandBuffer(pCmd).CallCommands(programSlot.pVertexList->recorded);
             }
         } else {
             BindShapeInputs(*item.pShape, pCmd, slot);

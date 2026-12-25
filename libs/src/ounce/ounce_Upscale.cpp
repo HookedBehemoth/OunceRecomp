@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "hos.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "renderer.h"
 #include "settings.h"
 
@@ -59,7 +60,7 @@ void hos_upscale_record(const hos_upscale* u) {
         hos_log("upscale: %s, %ux%u (texture %u) to %ux%u (image %u), the game's parameter %.3f",
                 kNames[k], u->src_w, u->src_h, u->src_id, u->dst_w, u->dst_h, u->dst_id, u->sharpness);
     }
-    gpu_upscale(cmd_list(u->cmd), &a);
+    gpu_upscale(nn::gfx::CommandBuffer(reinterpret_cast<NvnCommandBufferObject*>(u->cmd)).GetOpenList(), &a);
 }
 
 }  // extern "C"

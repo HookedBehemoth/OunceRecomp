@@ -87,7 +87,7 @@ blocks_bind call 1: failed: the game's body reaches the GPU (nvnCommandBufferBin
 
 In the child (`hrhost/twin.cpp`):
 
-- `nvn_cmd_hook` (`runtime/nvn_native.c`) refuses each command that libs records or list that it calls.
+- `nn::gfx::g_pBeforeCommand` (`libs/src/gfx/gfx_CommandBuffer.cpp`) refuses each command that libs records or list that it calls.
 - `hos_proc_hook` (`runtime/patch.h`: with `debug.twin` set, the proc table hands out each proc's counted entry, which
   asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
   submitting, uploading, creating.

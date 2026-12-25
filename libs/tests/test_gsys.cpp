@@ -408,7 +408,8 @@ void TestInstanceDrawHelpers() {
     ubo.SetElementCount(4);
     ubo.SetCopies(0x01u);
     ubo.SetBaseAddress(0x10000u);
-    nn::gfx::CommandBuffer cmd{};
+    NvnCommandBufferObject nvnCommandBuffer{};
+    nn::gfx::CommandBuffer cmd(&nvnCommandBuffer);
     nn::test::gpu::Reset();
     ubo.Bind(&cmd, 0xffffff05u, 2);
     NN_TEST_CHECK(nn::test::gpu::Count("bind_uniform_buffer") == 1);

@@ -1136,10 +1136,9 @@ struct ShapeProgramSlot {
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
     u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
     u8 reserved2f = 0;                        // +0x2f
-    u16 cacheListSize = 0;                    // +0x30: the bytes of one copy's binds recorded ahead (0: none), in the
-                                              // item's entry block (SetupShapeItem::RecordBindingCaches)
+    u16 cacheListSize = 0;                    // +0x30: not 0: its binds are recorded ahead (SetupShapeItem::RecordBindingCaches)
     u8 reserved32[2] = {};                    // +0x32
-    u32 cacheListOffset = 0;                  // +0x34: where the slot's copies begin there
+    u32 reserved34 = 0;                       // +0x34
     u8 vertexInput = 0;                       // +0x38: among ShapeResource::ppVertexInputs
     u8 reserved39[7] = {};                    // +0x39
 };
@@ -1149,7 +1148,6 @@ static_assert(NN_OFFSETOF(ShapeProgramSlot, flags) == 0x2c);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, vertexListOwner) == 0x2e);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, cacheListSize) == 0x30);
-static_assert(NN_OFFSETOF(ShapeProgramSlot, cacheListOffset) == 0x34);
 
 constexpr s32 ShapeProgramSlots = 23;
 
@@ -1218,11 +1216,11 @@ struct ShapeResource {
     u8 reserved5f8[0x638 - 0x5f8] = {};       // +0x5f8
     ShapeLodCommands* pLodDrawLists = nullptr;   // +0x638: one for each LOD (lodLimit)
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
-    agl::GPUMemAddress vertexListMemory{};    // +0x648: where the slots' vertex lists are recorded, one after another
-    u32 vertexListSize = 0;                   // +0x668: the bytes there (0: none recorded)
+    u8 reserved648[0x20] = {};                // +0x648
+    u32 recordedVertexLists = 0;              // +0x668: the slots' vertex lists that are recorded (the engine's: their bytes)
     u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)
-    u32 entryBlockSize = 0;                   // +0x670: the entries' GPU memory, 0 for none
-    u16 cacheDataSize = 0;                    // +0x674: the bytes of a cache behind the entries
+    u32 reserved670 = 0;                      // +0x670
+    u16 reserved674 = 0;                      // +0x674
     u8 entryCount = 0;                        // +0x676
     u8 cacheCount = 0;                        // +0x677: the caches of an entry
     u8 vertexListCount = 0;                   // +0x678: the slots that own a vertex list (SetupVertexLists)
@@ -1243,33 +1241,26 @@ struct ShapeResource {
     /// given back, each slot's textures and the vertex lists of the slots that own one deleted, the file's pointer to it
     /// cleared
     GUEST_REPLACE(shape_resource_destruct) void Destruct();
-    /// The vertex lists of the slots that record their own (a program, a list, and the slot its own vertex list
-    /// owner), one after another in the resource's memory, each from a 4-aligned start: on a holder of its own, the
-    /// list begun, the slot's vertex input recorded, the list ended
+    /// The vertex lists of the slots that record their own (a program, a list, and the slot its own vertex list owner):
+    /// each on a holder of its own, the list begun, the slot's vertex input recorded, the list ended
     GUEST_REPLACE(shape_list_vertex_driver) void BuildVertexLists();
-    /// The LODs' whole draws recorded ahead into the memory from its start (size: the bytes there), each list from the
-    /// 4-aligned cursor on a holder of its own, then the slots' vertex lists in the rest when it has them; returns the
-    /// bytes used
+    /// The LODs' whole draws recorded ahead, each list on a holder of its own, then the slots' vertex lists. The
+    /// memory the game gives for them (the operands) is not used: the bytes taken of it, returned, are 0
     GUEST_REPLACE(shape_list_build_draw) u64 BuildDrawLists(const agl::GPUMemAddress& memory, u64 size);
-    /// The bytes BuildDrawLists needs: each LOD's draw recorded once into the render manager's immediate memory to
-    /// measure it, 4-aligned, and the vertex lists' size
+    /// The bytes the game is to give BuildDrawLists: it records none when they are 0 for every shape of the file, so this is
+    /// the count of its lists
     GUEST_REPLACE(shape_list_build_scratch) u64 CalcDrawListSize() const;
     /// Each slot's vertex list owner (its own, or an earlier slot's whose program binds the object block and the mesh
-    /// indices at the same locations, whose list it shares), each owner's list made on the heap when it has none, and
-    /// what they record measured in the render manager's immediate memory: the first time their size, later the lists
-    /// recorded when they fit, else marked not recorded
+    /// indices at the same locations, whose list it shares) and each owner's list, made on the heap when it has none; the
+    /// first time they are only counted (BuildDrawLists records them), later recorded, or marked not recorded when no slot
+    /// has one
     GUEST_REPLACE(shape_list_vertex_scratch_driver) void SetupVertexLists(const ShapeSetupArg& arg);
-    /// The bytes of a slot's binding cache (SetupShapeItem::RecordBindingCaches): its commands', 4-aligned (the slot's
-    /// cacheListSize), and its control memory's, 0x80-aligned (the largest of a shape's slots is cacheDataSize)
+    /// The bytes of a slot's binding cache (SetupShapeItem::RecordBindingCaches) as the game keeps them: the first the slot's
+    /// cacheListSize, 1 when it records one (not without a program, for NoVertexListSlot or with ListFlag_NoLodLists)
     struct BindingCacheSize {
         u64 commandSize;
         u64 controlSize;
     };
-    /// A slot's binding cache measured (none without a program, for NoVertexListSlot or with ListFlag_NoLodLists): what
-    /// RecordBindingCaches records, with stand-ins, recorded once into the render manager's immediate memory under its
-    /// lock. The scene layout's stand-in list is called in place of the vertex list, the primitive White2D bound at the
-    /// program's texture locations, the render manager's slot block at its uniform locations and its default block at
-    /// its storage locations, then each linked shape's draw and blocks
     GUEST_REPLACE(shape_list_build_material) BindingCacheSize CalcBindingCacheSize(s32 slot) const;
     static constexpr s32 NoVertexListSlot = 10;   // a slot that records no vertex list (meaning unknown)
     static constexpr u8 ListFlag_NoLodLists = 1u << 0;   // no LOD draw is recorded ahead
@@ -1282,8 +1273,7 @@ static_assert(NN_OFFSETOF(ShapeResource, ppVertexInputs) == 0x5f0);
 static_assert(NN_OFFSETOF(ShapeResource, pOwnedByte) == 0x690);
 static_assert(NN_OFFSETOF(ShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
-static_assert(NN_OFFSETOF(ShapeResource, vertexListMemory) == 0x648);
-static_assert(NN_OFFSETOF(ShapeResource, vertexListSize) == 0x668);
+static_assert(NN_OFFSETOF(ShapeResource, recordedVertexLists) == 0x668);
 static_assert(NN_OFFSETOF(ShapeResource, unk66c) == 0x66c);
 static_assert(NN_OFFSETOF(ShapeResource, vertexListCount) == 0x678);
 static_assert(NN_OFFSETOF(ShapeResource, pName) == 0x680);
@@ -1477,10 +1467,9 @@ struct SetupShapeItem {
     /// (but fixed ones), the view lists, the occlusion query
     GUEST_REPLACE(shape_item_destruct) void Destruct();
 
-    /// What each program slot binds of the item's copy recorded ahead into its entry's cache of the copy, for a slot
-    /// that owns its entry and has a program and room in the entry block: a list (named after the item) of the slot's
-    /// vertex list and the item's textures and blocks (BindItemResources), in the entry block's GPU memory and the
-    /// caches' control memory. Nothing with FixedEntries or without entries
+    /// What each program slot binds of the item's copy recorded ahead into its entry's cache of the copy, for a slot that
+    /// owns its entry and has a program and a cacheListSize: a list (named after the item) of the slot's vertex list and the
+    /// item's textures and blocks (BindItemResources). Nothing with FixedEntries or without entries
     GUEST_REPLACE(shape_list_build_instance) void RecordBindingCaches(s32 copy);
 
     SetupUnit* pModel = nullptr;              // +0x08

@@ -72,11 +72,9 @@ void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
         const agl::UniformBlock& block = *manager.pSlotBlock;
         const u64 address = agl::GetBlockAddress(block, 0);
         const u32 size = block.GetSize();
-        NvnCommandBufferObject* pCmd = holder.pCommands;
-        nn::gfx::CommandBuffer cmd(pCmd);
+        nn::gfx::CommandBuffer cmd(holder.pCommands);
         for (u32 stage : kSlotStages) {
             if (block.HasUniformBind()) {
-                pCmd->reserved[0x10] = 1;   // (the word the engine sets before it binds a uniform buffer)
                 cmd.BindUniformBuffer(stage, slot, address, size);
             } else if (static_cast<const agl::ShaderStorageBlock&>(block).HasStorageBind()) {
                 cmd.BindStorageBuffer(stage, slot, address, size);
