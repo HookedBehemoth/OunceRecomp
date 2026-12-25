@@ -23,13 +23,21 @@ u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument,
     return CreateThread(pThread, pFunction, pArgument, pStack, stackSize, priority, kNoIdealCore);
 }
 u32 CreateThread(ThreadType* pThread, void (*pFunction)(void*), void* pArgument, void* pStack, u64 stackSize, int priority, int idealCore) {
+    guest::TraceCall("CreateThread", pThread, pFunction, pArgument, pStack);
     guest::Thread::Create({pThread, reinterpret_cast<u64>(pFunction), reinterpret_cast<u64>(pArgument), reinterpret_cast<u64>(pStack), stackSize, priority,
                            idealCore});
     return 0;
 }
-void StartThread(ThreadType* pThread) { Of(pThread).Run(); }
-void WaitThread(ThreadType* pThread) { Of(pThread).Join(); }
+void StartThread(ThreadType* pThread) {
+    guest::TraceCall("StartThread", pThread);
+    Of(pThread).Run();
+}
+void WaitThread(ThreadType* pThread) {
+    guest::TraceCall("WaitThread", pThread);
+    Of(pThread).Join();
+}
 void DestroyThread(ThreadType* pThread) {
+    guest::TraceCall("DestroyThread", pThread);
     guest::Thread& thread = Of(pThread);
     thread.Join();
     guest::Thread::Destroy(&thread);

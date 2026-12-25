@@ -92,15 +92,6 @@ bool nn_os_queue_get(nn_os_MessageQueueType* queue, uint64_t* out_data, bool tak
 bool nn_os_queue_is_empty(const nn_os_MessageQueueType* queue);
 bool nn_os_queue_is_full(const nn_os_MessageQueueType* queue);
 
-bool nn_os_tls_alloc(uint32_t* out_slot);
-void nn_os_tls_free(uint32_t slot);
-uint64_t nn_os_tls_get(uint32_t slot);
-void nn_os_tls_set(uint32_t slot, uint64_t value);
-
-int nn_os_thread_cores(void);
-int nn_os_thread_core_of(int ideal_core, uint64_t core_mask);
-void nn_os_thread_set_current_core(int ideal_core, uint64_t core_mask);
-
 #ifdef __cplusplus
 }
 #endif
