@@ -108,7 +108,7 @@ Scenario& GetScenario() { return s_Scenario; }
 void Scenario::Start(ScenarioScript script, VfxCounts& counts) {
     m_Script = std::move(script);
     m_pCounts = &counts;
-    m_State.store(State::Loaded, std::memory_order_release);
+    m_State.store(m_Script.steps.empty() ? State::None : State::Loaded, std::memory_order_release);   // (without a command the devices are the player's)
 }
 /// input.scenario's file, once; with the mutex held
 void Scenario::Load() {

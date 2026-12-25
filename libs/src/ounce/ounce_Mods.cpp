@@ -61,7 +61,7 @@ Mods& GetMods() {
 int Mods::Index(const std::string& hostFolder, const std::string& folder, int depth) {
     constexpr int kDeepest = 32;   // (no RomFS is)
     if (depth > kDeepest) return 0;
-    if (host::GetPathKind(hostFolder.c_str()).isLink) {
+    if (depth == 0 && host::GetPathKind(hostFolder.c_str()).isLink) {   // (below, the entry says it)
         host::Log("mods: %s is a link to a folder: left out", hostFolder.c_str());
         return 0;
     }

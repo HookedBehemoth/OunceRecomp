@@ -117,6 +117,43 @@ void TestSaves() {
     NN_TEST_CHECK(CopySaves(g_Folder + "/bare", g_Folder + "/bare_copy") && Has(g_Folder + "/bare_copy/save") && !Has(g_Folder + "/bare_copy/temp"));
     NN_TEST_CHECK(!CopySaves(data, g_Folder + "/outside.txt/x"));
 
+    // A copy onto the saves, into them or over a folder that has them: refused, and all is as it was
+    const std::string live = g_Folder + "/live/user", progress = live + "/save/0100/progress.sav";
+    Put(progress, "mine"), Put(live + "/other.txt", "");
+    stdfs::create_directory_symlink(live, g_Folder + "/alias");
+    stdfs::create_directory_symlink(g_Folder + "/live", g_Folder + "/live_alias");
+    for (const std::string& to : {live, live + "/save", live + "/save/0100/user", live + "/save/new", g_Folder + "/live", g_Folder + "/live/./user", g_Folder + "/live_alias/user", g_Folder + "/alias/save/x"}) {
+        NN_TEST_CHECK(!CopySaves(live, to) && stdfs::file_size(progress) == 4 && Has(live + "/other.txt") && !Has(live + "/save/new") && !Has(live + "/save/save"));
+        NN_TEST_CHECK(!CopySaves(g_Folder + "/alias", to) && stdfs::file_size(progress) == 4 && !Has(live + "/save/x"));
+    }
+    // The saves elsewhere, behind a link in the user folder
+    stdfs::create_directories(g_Folder + "/linked");
+    stdfs::create_directory_symlink(live + "/save", g_Folder + "/linked/save");
+    NN_TEST_CHECK(!CopySaves(g_Folder + "/linked", live) && stdfs::file_size(progress) == 4);
+    NN_TEST_CHECK(CopySaves(g_Folder + "/linked", g_Folder + "/linked_copy") && stdfs::file_size(g_Folder + "/linked_copy/save/0100/progress.sav") == 4);
+    // As input.record names it: the game folder itself
+    const std::string recorded = g_Folder + "/live";
+    ounce_test::g_Values[SET_INPUT_RECORD].pText = recorded.c_str();
+    RecordSaves(live);
+    NN_TEST_CHECK(stdfs::file_size(progress) == 4);
+    ounce_test::g_Values[SET_INPUT_RECORD].pText = "";
+    // Two links that lead back up are left out, and it is said that not all is there; a folder that cannot be read is not all either
+    const std::string round = g_Folder + "/round";
+    Put(round + "/save/0100/a.sav", "a");
+    stdfs::create_directory_symlink("..", round + "/save/0100/up1"), stdfs::create_directory_symlink("../..", round + "/save/0100/up2");
+    NN_TEST_CHECK(!CopySaves(round, g_Folder + "/round_copy") && Has(g_Folder + "/round_copy/save/0100/a.sav") && !Has(g_Folder + "/round_copy/save/0100/up1"));
+    stdfs::remove(round + "/save/0100/up1"), stdfs::remove(round + "/save/0100/up2");
+    NN_TEST_CHECK(CopySaves(round, g_Folder + "/round_copy") && !CopySaves(g_Folder + "/nowhere", g_Folder + "/nowhere_copy"));
+    if (geteuid() != 0) {
+        stdfs::permissions(round + "/save/0100", stdfs::perms::none);
+        NN_TEST_CHECK(!CopySaves(round, g_Folder + "/round_copy"));
+        stdfs::permissions(round + "/save/0100", stdfs::perms::owner_all);
+        // A copy from before that cannot be removed: no copy over it
+        stdfs::permissions(g_Folder + "/round_copy/save", stdfs::perms::owner_read | stdfs::perms::owner_exec);
+        NN_TEST_CHECK(!CopySaves(round, g_Folder + "/round_copy") && !Has(g_Folder + "/round_copy/save/0100/a.sav"));
+        stdfs::permissions(g_Folder + "/round_copy/save", stdfs::perms::owner_all);
+    }
+
     char program[] = "game", image[] = "image.bin", rom[] = "--romfs", romFolder[] = "r", user[] = "--user";
     const std::string userFolder = g_Folder + "/user";
     std::string userValue = userFolder;
@@ -228,6 +265,12 @@ void TestScript() {
 }
 
 void TestScenario() {
+    {   // Without a command the devices are the player's
+        PadState state{.buttons = 4};
+        Scenario empty;
+        empty.Start({}, GetVfxCounts());
+        NN_TEST_CHECK(!empty.Read(&state) && state.buttons == 4);
+    }
     constexpr uint64_t kA = 1, kB = 2;
     {   // Buttons and sticks, by presents
         Play play("press A 2\nhold B\nstick L 1 -1 2\nstick R 0 0.5\nwait 1\nrelease all");

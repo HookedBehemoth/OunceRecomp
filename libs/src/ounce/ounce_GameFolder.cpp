@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "host/host_File.h"
 #include "host/host_Log.h"
@@ -23,10 +24,24 @@ bool MakeFolders(const std::string& path) {
     return MakeFolder(path);
 }
 
+/// False: not all of it could be read
 template <typename F>
-void ForEachIn(const std::string& folder, F&& visit) {
+bool ForEachIn(const std::string& folder, F&& visit) {
     host::Result<host::Folder> entries = host::Folder::Open(folder.c_str());
-    for (host::FolderEntry entry; entries && entries->Next(&entry);) visit(std::string("/") + entry.name);
+    if (!entries) return false;
+    for (host::FolderEntry entry; entries->Next(&entry);) visit(std::string("/") + entry.name);
+    return entries->GetError() == host::Error::None;
+}
+
+/// Without links; empty: it is not there
+std::string GetRealPath(const std::string& path) {
+    char real[host::kPathMax];
+    return host::GetRealPath(path.c_str(), real, sizeof(real)) == host::Error::None ? real : "";
+}
+/// It is that folder, or in it. Real paths
+bool IsWithin(const std::string& path, const std::string& folder) {
+    if (path.empty() || folder.empty() || !path.starts_with(folder)) return false;
+    return path.size() == folder.size() || folder.back() == '/' || path[folder.size()] == '/';
 }
 
 bool CopyFile(const std::string& from, const std::string& to) {
@@ -42,22 +57,47 @@ bool CopyFile(const std::string& from, const std::string& to) {
     }
     return count == 0;
 }
-bool CopyTree(const std::string& from, const std::string& to) {
+/// above: the real paths of the folders that it is in, and of the copy. A link that leads back to one of them, or above it, has no
+/// end: it is left out
+bool CopyTree(const std::string& from, const std::string& to, std::vector<std::string>& above) {
     if (!IsFolder(from)) return CopyFile(from, to);
+    const std::string real = GetRealPath(from);
+    if (real.empty()) return false;
+    for (const std::string& folder : above) {
+        if (!IsWithin(folder, real)) continue;
+        host::Log("saves: %s leads back to a folder that it is in: left out", from.c_str());
+        return false;
+    }
     if (!MakeFolder(to)) return false;
+    above.push_back(real);
     bool isWhole = true;
-    ForEachIn(from, [&](const std::string& name) { isWhole = CopyTree(from + name, to + name) && isWhole; });
+    if (!ForEachIn(from, [&](const std::string& name) { isWhole = CopyTree(from + name, to + name, above) && isWhole; })) isWhole = false;
+    above.pop_back();
     return isWhole;
 }
-/// A link goes, what it leads to stays
-void DeleteTree(const std::string& path) {
-    const host::PathKind kind = host::GetPathKind(path.c_str());
-    if (kind.isLink || kind.type != host::PathKind::Type::Folder) {
-        host::RemoveFile(path.c_str());
-        return;
+/// A link goes, what it leads to stays. False: something is still there
+bool DeleteTree(const std::string& path) {
+    using host::Error;
+    Error looked = Error::None;
+    const host::PathKind kind = host::GetPathKind(path.c_str(), &looked);
+    if (!kind && !kind.isLink) return looked == Error::NotFound;
+    if (kind.isLink) return host::RemoveFile(path.c_str()) == Error::None || host::RemoveFolder(path.c_str()) == Error::None;   // (Windows: a link to a folder is a folder)
+    if (kind.type != host::PathKind::Type::Folder) return host::RemoveFile(path.c_str()) == Error::None;
+    bool isGone = true;
+    if (!ForEachIn(path, [&](const std::string& name) { isGone = DeleteTree(path + name) && isGone; })) isGone = false;
+    return host::RemoveFolder(path.c_str()) == Error::None && isGone;
+}
+
+constexpr const char* kSaveParts[] = {"/save", "/temp", "/cache"};
+
+/// The copy would delete the saves, or go into them. to: where it will be
+bool IsTooClose(const std::string& from, const std::string& to) {
+    if (IsWithin(GetRealPath(from), to)) return true;
+    for (const char* pPart : kSaveParts) {
+        const std::string part = GetRealPath(from + pPart);
+        if (IsWithin(part, to) || IsWithin(to, part)) return true;
     }
-    ForEachIn(path, [&](const std::string& name) { DeleteTree(path + name); });
-    host::RemoveFolder(path.c_str());
+    return false;
 }
 
 /// The user/ folder of the game folder when it has one (the builder makes it), so that the folder holds the whole game; else the
@@ -102,11 +142,27 @@ bool GameFiles::Find(int argumentCount, char** ppArguments) {
 }
 
 bool CopySaves(const std::string& from, const std::string& to) {
-    DeleteTree(to);
+    // (a link at `to` is only removed: the place is its folder's)
+    const size_t slash = to.rfind('/');
+    const std::string folder = GetRealPath(slash == to.npos ? "." : slash == 0 ? "/" : to.substr(0, slash));
+    if (folder.empty() || GetRealPath(from).empty()) return false;
+    const std::string there = host::GetPathKind(to.c_str()).isLink ? "" : GetRealPath(to);
+    const std::string place = !there.empty() ? there : (folder == "/" ? "" : folder) + "/" + to.substr(slash == to.npos ? 0 : slash + 1);
+    if (IsTooClose(from, place)) {
+        host::Log("saves: %s is where the saves of %s are: not copied", to.c_str(), from.c_str());
+        return false;
+    }
+    if (!DeleteTree(to)) {
+        host::Log("saves: %s cannot be removed: not copied", to.c_str());
+        return false;
+    }
     if (!MakeFolder(to)) return false;
     bool isWhole = true;
-    for (const char* pPart : {"/save", "/temp", "/cache"}) {
-        if (IsFolder(from + pPart)) isWhole = CopyTree(from + pPart, to + pPart) && isWhole;
+    std::vector<std::string> above = {GetRealPath(to)};
+    for (const char* pPart : kSaveParts) {
+        host::Error looked = host::Error::None;
+        if (host::GetPathKind((from + pPart).c_str(), &looked)) isWhole = CopyTree(from + pPart, to + pPart, above) && isWhole;
+        else if (looked != host::Error::NotFound) isWhole = false;
     }
     return isWhole;
 }

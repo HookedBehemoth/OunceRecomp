@@ -16,7 +16,8 @@ struct GameFiles {
 };
 
 /// input.record's copy of the saves: save/, temp/ and cache/ of a user folder, afresh. No more than these: a player's user folder is
-/// the data folder, which holds the recordings too. False: not all of them were copied
+/// the data folder, which holds the recordings too. False: not all of them were copied. What is at `to` is deleted first; a `to` that
+/// has the saves in it, or lies in them, is refused, and nothing is touched
 bool CopySaves(const std::string& from, const std::string& to);
 /// input.record=<dir>: the save folder as the game starts with it, to <dir>/user, which a replay starts from
 void RecordSaves(const std::string& userFolder);

@@ -126,20 +126,30 @@ std::span<const std::byte> File::MapForever() {
     return {static_cast<const std::byte*>(pBytes), static_cast<size_t>(size)};
 }
 
+/// A symbolic link or a junction. Other reparse points are the files and folders themselves (OneDrive's, compressed ones)
+static bool IsLinkTag(DWORD tag) { return tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT; }
+static bool IsLink(const wchar_t* pPath) {
+    const ScopedHandle self(CreateFileW(pPath, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    FILE_ATTRIBUTE_TAG_INFO info;
+    // (one that cannot be asked counts as a link: a link's target is never deleted for a folder)
+    return !self || !GetFileInformationByHandleEx(self.Get(), FileAttributeTagInfo, &info, sizeof(info)) || IsLinkTag(info.ReparseTag);
+}
+
 PathKind GetPathKind(const char* pPath, Error* pError) {
     const WidePath path(pPath);
     const DWORD attributes = path.isValid ? GetFileAttributesW(path.text) : INVALID_FILE_ATTRIBUTES;
     if (pError) *pError = attributes != INVALID_FILE_ATTRIBUTES ? Error::None : path.isValid ? GetLastSystemError() : Error::NotFound;
     if (attributes == INVALID_FILE_ATTRIBUTES) return {};
     if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) return {ToType(attributes), false};
+    const bool isLink = IsLink(path.text);
     // (followed: a link to nothing is nothing, as stat's answer on Linux)
     const ScopedHandle target(CreateFileW(path.text, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
     if (!target) {
         if (pError) *pError = GetLastSystemError();
-        return {PathKind::Type::None, true};
+        return {PathKind::Type::None, isLink};
     }
     BY_HANDLE_FILE_INFORMATION info;
-    return {ToType(GetFileInformationByHandle(target.Get(), &info) ? info.dwFileAttributes : attributes), true};
+    return {ToType(GetFileInformationByHandle(target.Get(), &info) ? info.dwFileAttributes : attributes), isLink};
 }
 
 Error MakeFolder(const char* pPath) {
@@ -231,8 +241,7 @@ bool Folder::Next(FolderEntry* pOut) {
         ToNarrow(found.cFileName, pOut->name, sizeof(pOut->name));
         pOut->kind.type = ToType(found.dwFileAttributes);
         if (pOut->kind.type == PathKind::Type::File) pOut->size = static_cast<uint64_t>(found.nFileSizeHigh) << 32 | found.nFileSizeLow;
-        pOut->kind.isLink = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
-                            (found.dwReserved0 == IO_REPARSE_TAG_SYMLINK || found.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
+        pOut->kind.isLink = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 && IsLinkTag(found.dwReserved0);
         return true;
     }
     const DWORD error = GetLastError();
