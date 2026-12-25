@@ -3,11 +3,13 @@
 #include <xmmintrin.h>
 
 #include <atomic>
+#include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <vector>
 
+#include "child_process.h"
 #include "guest/guest_Call.h"
 #include "guest/guest_Crash.h"
 #include "guest/guest_CodePointers.h"
@@ -505,6 +507,19 @@ void TestThreadsThatNameThemselves() {
     NN_TEST_CHECK(named == 3);
 }
 
+/// More at once than the host can list end the program, with a report
+void TestTooManyThreads() {
+    const ChildEnd end = RunInChild([] {
+        Memory& memory = GetMemory();
+        const Code entry = [](Context*) {};
+        const uint64_t stack = memory.AllocateSystem(kStackSize, 0x1000);
+        for (int i = 0; i < 1100; ++i) {
+            Thread::Create({reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10)), reinterpret_cast<uint64_t>(entry), 0, stack, kStackSize, 44, 1});
+        }
+    });
+    NN_TEST_CHECK(!end.HasExited(0) && end.HasSaid("more than 1024 at once") && !(WIFSIGNALED(end.status) && WTERMSIG(end.status) == SIGALRM));
+}
+
 /// A thread's end is told on the thread, after its function
 void TestThreadEnd() {
     static std::atomic<int> s_Step;
@@ -927,6 +942,7 @@ int main() {
     Thread::BecomeMain(kStackSize);
     TestThreads();
     TestThreadsThatNameThemselves();
+    TestTooManyThreads();
     TestThreadEnd();
     TestGameThreadEnd();
     TestThreadsLeaveNothing();

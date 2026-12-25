@@ -56,9 +56,7 @@ constexpr int kMainPriority = 44;
 class ThreadList {
 public:
     void Add(Thread* pThread) {
-        const host::ScopedWriteLock lock(m_Lock);
-        if (m_Count == kCapacity) host::Fatal("threads: more than %d at once", kCapacity);
-        m_pThreads[m_Count++] = pThread;
+        if (!TryAdd(pThread)) host::Fatal("threads: more than %d at once", kCapacity);   // (its report looks at the list)
     }
     void Remove(const Thread* pThread) {
         const host::ScopedWriteLock lock(m_Lock);
@@ -88,6 +86,13 @@ public:
 
 private:
     static constexpr int kCapacity = 1024;
+
+    bool TryAdd(Thread* pThread) {
+        const host::ScopedWriteLock lock(m_Lock);
+        if (m_Count == kCapacity) return false;
+        m_pThreads[m_Count++] = pThread;
+        return true;
+    }
 
     host::ReaderWriterLock m_Lock;
     Thread* m_pThreads[kCapacity] = {};
