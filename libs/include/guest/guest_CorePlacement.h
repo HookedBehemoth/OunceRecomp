@@ -29,7 +29,7 @@ public:
     explicit constexpr CorePlacement(int idealCore) { Set(idealCore, idealCore >= 0 ? uint64_t{1} << idealCore : 0); }
 
     /// svcSetThreadCoreMask, its checks in the kernel's order. Nothing changes when it is refused: a core that the program may
-    /// not use, no core at all, or an ideal core outside the mask
+    /// not use, no core at all, or an ideal core outside the mask (for kSameIdealCore also when there is none)
     constexpr KernelResult Set(int idealCore, uint64_t mask) {
         if (idealCore == kDefaultIdealCore) {
             idealCore = kDefaultCore, mask = uint64_t{1} << kDefaultCore;   // (whatever mask was given)
@@ -37,8 +37,9 @@ public:
             if ((mask & ~kCoreMask) != 0) return KernelResult::InvalidCoreId;
             if (mask == 0) return KernelResult::InvalidCombination;
             if (idealCore < kSameIdealCore || idealCore >= 64) return KernelResult::InvalidCoreId;
+            const bool isNone = idealCore == kNoIdealCore;
             if (idealCore == kSameIdealCore) idealCore = m_IdealCore;
-            if (idealCore >= 0 && !Has(mask, idealCore)) return KernelResult::InvalidCombination;
+            if (!isNone && (idealCore < 0 || !Has(mask, idealCore))) return KernelResult::InvalidCombination;
         }
         m_IdealCore = static_cast<int8_t>(idealCore), m_Mask = static_cast<uint8_t>(mask);
         // (the kernel's scheduler moves a thread of several cores about: this one is told one core until it is placed anew)

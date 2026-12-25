@@ -346,7 +346,7 @@ void TestPlacement() {
         NN_TEST_CHECK(placement.GetIdealCore() == row.expectedIdeal && placement.GetMask() == row.expectedMask && placement.GetCore() == row.core);
     }
     CorePlacement none(2);   // (no ideal core to keep)
-    NN_TEST_CHECK(none.Set(-1, 0x3f) == Success && none.Set(-3, 0x6) == Success && none.GetIdealCore() == -1 && none.GetMask() == 0x6);
+    NN_TEST_CHECK(none.Set(-1, 0x3f) == Success && none.Set(-3, 0x6) == InvalidCombination && none.GetIdealCore() == -1 && none.GetMask() == 0x3f);
 }
 
 /// A thread of the guest that runs a function of the test's
