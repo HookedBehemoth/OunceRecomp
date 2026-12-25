@@ -492,6 +492,15 @@ void TestShapeCullHelpers() {
     NN_TEST_CHECK(si.GetPassWordOwn(2) == 0x12345678u);
 }
 
+void TestDegree() {
+    using agl::utl::Degree;
+    static_assert(!__is_convertible_to(f32, Degree));
+    const f32 radians = Degree(1.0f);
+    NN_TEST_CHECK(__builtin_bit_cast(u32, radians) == 0x3c8efa36u);   // the game's factor
+    NN_TEST_CHECK(Degree(-37.5f).GetDegrees() == -37.5f);
+    NN_TEST_CHECK(f32(Degree{}) == 0.0f);
+}
+
 /// A WaterFogParam as the game's loader leaves it: its values and own bytes written at their places
 struct FogBytes {
     alignas(8) u8 bytes[sizeof(game::gfx::WaterFogParam)] = {};
@@ -543,6 +552,7 @@ void TestSettingsParents() {
 }  // namespace
 
 int main() {
+    TestDegree();
     TestSettingsParents();
     TestRunListAndParamSize();
     TestSmoothViewFocus();

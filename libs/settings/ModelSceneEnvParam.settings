@@ -55,7 +55,7 @@ class game::gfx::ModelSceneEnvParam {
     MinValidWetRatioNormal           f32
     StarDataPath                     string
     StarColor                        Color
-    StarYRotation                    f32
+    StarYRotation                    Degree
     WaterFogFadeBeginLuminance       f32
     WaterFogFadeEndLuminance         f32
     ShadowOffsetLightV               f32

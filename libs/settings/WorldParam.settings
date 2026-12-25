@@ -13,22 +13,22 @@ class game::wm::WorldParam {
     MaxWindSpeed                  f32
     MinWindSpeed                  f32
     IsFixedWindDir                bool
-    FixedWindDirAzimuth           f32
-    FixedWindDirElevation         f32
+    FixedWindDirAzimuth           Degree
+    FixedWindDirElevation         Degree
     WindDirLerpRatio              f32
     WindStateResetTimingHour      s32
     DefaultEnvPalette             string
     DofParam                      string
     IsSolarMotion                 bool
-    SunRiseAzimuth                f32
-    SunElevation                  f32
-    MoonElevation                 f32
-    MainLightMinElevation         f32
-    SkyScatterLightMinElevation   f32
+    SunRiseAzimuth                Degree
+    SunElevation                  Degree
+    MoonElevation                 Degree
+    MainLightMinElevation         Degree
+    SkyScatterLightMinElevation   Degree
     SunMotionModify               f32
     MoonMotionModify              f32
-    MainLightAzimuth              f32
-    MainLightElevation            f32
+    MainLightAzimuth              Degree
+    MainLightElevation            Degree
     SunriseHoure                  s32
     SunriseMin                    s32
     SunsetHoure                   s32

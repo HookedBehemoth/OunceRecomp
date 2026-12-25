@@ -116,8 +116,9 @@ class game::gfx::WaterFogParam {
 
 - A line is a name, a type and maybe a comment: every value of the class, in the game's order. The names are the game's:
   its loader finds the values of a file by them.
-- The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba), `Int2`,
-  `Int3`, `Curve`, or another class (an object of it). `<type>[]` is a list of any of them, `<type>[name]` values by name,
+- The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba),
+  `Int2`, `Int3`, `Curve`, `Degree` (an `f32` in degrees that the game turns into radians; read as a number it is in
+  radians), or another class (an object of it). `<type>[]` is a list of any of them, `<type>[name]` values by name,
   `enum[0x82]` a number for each value of an enum. `Unknown[]`: a list of objects whose class nobody has looked up.
 - `class game::sound::DirectivityWithBackLobeParam : DirectivityParam` extends a class, which is in the file of its name.
 - `SubStep s32 = 6`: what the game's constructor sets, written where an object of libs' own needs it (0 without it).

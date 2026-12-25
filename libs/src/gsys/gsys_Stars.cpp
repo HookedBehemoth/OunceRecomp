@@ -214,7 +214,6 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
 }
 
 void Stars::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
-    constexpr f32 kHalfDegree = 0.00872664712369442f;   // in radians
     constexpr f32 kGroundHeight = 10000001024.0f;
     constexpr f32 kDistance = 100000000.0f;
     if (isOn != 1) return;
@@ -226,7 +225,7 @@ void Stars::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     context.ground[3] = kDistance;
     context.width = static_cast<s32>(target.GetWidth());
     context.height = static_cast<s32>(target.GetHeight());
-    const f32 half = angle * kHalfDegree;
+    const f32 half = angle * 0.5f;
     context.rotation[1] = nn::util::math::sin(half);
     context.rotation[3] = nn::util::math::cos(half);
     if (field.isOn == 1) DrawField(holder, context);

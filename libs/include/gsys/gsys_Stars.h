@@ -2,6 +2,7 @@
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_Parameter.h"
 #include "gsys/gsys_Env.h"
 #include "nn/util/util_EnumFlags.h"
 
@@ -107,8 +108,7 @@ struct Stars {
     u8 reserved7c0[8] = {};
     s32 starDataCount = 0;                // +0x7c8
     u8 reserved7cc[0x10] = {};
-    f32 angle = 0.0f;                     // +0x7dc: in degrees
-
+    agl::utl::Degree angle{};             // +0x7dc
 
     /// (pass_stars)
     void Draw(agl::DrawHolder& holder, RmViewRecord& view);

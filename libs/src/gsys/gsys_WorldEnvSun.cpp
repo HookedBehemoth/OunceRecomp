@@ -226,8 +226,8 @@ WorldEnv::LightMotion WorldEnv::UpdateFixedDirection() {
     LightMotion motion{true, state.isReset != 0};
     Float3 direction = state.frame.direction;
     if (values.GetFlag(Palette::HasSunAngles, 0)) {
-        const f32 yaw = values.Get(Palette::SunAzimuth, 0) * DegreesToRadians;
-        const f32 pitch = values.Get(Palette::SunElevation, 0) * DegreesToRadians;
+        const f32 yaw = agl::utl::Degree(values.Get(Palette::SunAzimuth, 0));
+        const f32 pitch = agl::utl::Degree(values.Get(Palette::SunElevation, 0));
         direction = FromAngles(pitch, yaw);
         motion.jumps = values.jumps != 0 || state.isReset != 0;
     }
@@ -293,8 +293,8 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
         if (!isSunTime) flags = flags | EnvWorldParamsFlag::ShowsMoon;
         return motion;
     }
-    const f32 pitch = values.Get(Palette::SunElevation, 0) * DegreesToRadians;
-    const f32 yaw = values.Get(Palette::SunAzimuth, 0) * DegreesToRadians;
+    const f32 pitch = agl::utl::Degree(values.Get(Palette::SunElevation, 0));
+    const f32 yaw = agl::utl::Degree(values.Get(Palette::SunAzimuth, 0));
     sunVisibleDirection = FromAngles(pitch, yaw);
     Float3 direction = sunVisibleDirection;
     direction.y = nn::util::Max(direction.y, nn::util::math::sin(state.frame.sunMotion.minLightElevation));
@@ -316,17 +316,17 @@ void WorldEnv::SetOverrideDirection() {
     f32 pitch = nn::util::math::atan2(sunDirection.y,
                            nn::util::math::sqrt(sunDirection.x * sunDirection.x + sunDirection.z * sunDirection.z));
     if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth)) yaw = overrideValues.Get(Settings::DirectSunAzimuth, 0);
-    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightYaw)) yaw = ownLightYaw * DegreesToRadians;
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightYaw)) yaw = ownLightYaw;
     if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::TurnsLight)) {
-        f32 turn = ownLightTurn + ownLightYawStep * state.frame.frames;
+        f32 turn = ownLightTurn.GetDegrees() + ownLightYawStep * state.frame.frames;
         if (turn > 360.0f) turn -= 360.0f;
         if (turn < 360.0f) turn += 360.0f;
-        yaw = turn * DegreesToRadians;
-        ownLightTurn = turn;
+        ownLightTurn = agl::utl::Degree(turn);
+        yaw = ownLightTurn;
     }
     if (overrideValues.HasFlag(Settings::IsDirectSunElevation))
         pitch = overrideValues.Get(Settings::DirectSunElevation, 0);
-    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightPitch)) pitch = ownLightPitch * DegreesToRadians;
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightPitch)) pitch = ownLightPitch;
     sunDirection = FromAngles(pitch, yaw);
     lightDirection = Negate(sunDirection);
     SetOverrideSkyDirections();

@@ -202,7 +202,7 @@ struct EnvStars {
     u8 isOn = 0;                                // +0x700
     u8 reserved701[0xcb] = {};
     nn::util::Float4 color{};                   // +0x7cc: the scene's parameter's (without EnvStarsFlag::Own)
-    f32 yRotation = 0.0f;                       // +0x7dc: the same (StarYRotation)
+    agl::utl::Degree yRotation{};               // +0x7dc: the same (StarYRotation)
     f32 appliedBrightness = 0.0f;               // +0x7e0: what the world wrote last
     f32 ownBrightness = 0.0f;                   // +0x7e4
     EnvStarsFlag flags = EnvStarsFlag::None;    // +0x7e8
@@ -648,10 +648,10 @@ struct WorldEnv : EnvWorldParams {
     nn::util::Float2 ownCloudTranslation{};    // +0xd10: WorldEnvFlag::OwnCloudTranslation
     u32 ownCloudSeed = 0;                      // +0xd18: WorldEnvFlag::RestartsClouds
     nn::util::Float2 ownCloudPosition{};       // +0xd1c
-    f32 ownLightYaw = 0.0f;                    // +0xd24: in degrees
-    f32 ownLightPitch = 0.0f;                  // +0xd28
-    f32 ownLightYawStep = 0.0f;                // +0xd2c: a frame, with WorldEnvFlag::TurnsLight
-    f32 ownLightTurn = 0.0f;                   // +0xd30
+    agl::utl::Degree ownLightYaw{};            // +0xd24
+    agl::utl::Degree ownLightPitch{};          // +0xd28
+    f32 ownLightYawStep = 0.0f;                // +0xd2c: degrees a frame, with WorldEnvFlag::TurnsLight
+    agl::utl::Degree ownLightTurn{};           // +0xd30
     f32 ownDiffuseAmbient = 0.0f;              // +0xd34
 
     /// A frame of the weather and the time, under the mutex (scene_env_wm_update)

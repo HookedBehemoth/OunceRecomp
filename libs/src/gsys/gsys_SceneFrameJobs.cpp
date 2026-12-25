@@ -166,7 +166,7 @@ void UpdateProbes(RmScene& scene, RenderPipeline& pipeline) {
 
 void UpdateStars(RmScene& scene, const RenderPipeline& pipeline, f32 frameStep) {
     const ModelSceneEnvParam* pParam = scene.pEnvParamResource->pParam;
-    const f32& yRotation = pParam->StarYRotation();
+    const agl::utl::Degree& yRotation = pParam->StarYRotation();
     const nn::util::Float4& color = pParam->StarColor();
     EnvStars& stars = *scene.pStars;
     if (!NN_UTIL_HAS_ANY(stars.flags, EnvStarsFlag::Own)) {
