@@ -1920,13 +1920,13 @@ public:
     u32 cullViewCount = 0;                        // +0x3208 (zeroed each frame): the queue sets given out
     u8 reserved320c[0x3240 - 0x320c] = {};
     s32 singleGroupCount = 0;                     // +0x3240: the groups of one head, culled where they are updated
-    u8 reserved3244[4] = {};
+    s32 singleGroupCapacity = 0;                  // +0x3244 (a group that finds a list full is left out, but counted)
     ModelGroup** ppSingleGroups = nullptr;        // +0x3248
     s32 groupCount = 0;                           // +0x3250: the groups whose visible heads are listed first
-    u8 reserved3254[4] = {};
+    s32 groupCapacity = 0;                        // +0x3254
     ModelGroup** ppGroups = nullptr;              // +0x3258: the most heads first when they are sorted
     s32 sharedGroupCount = 0;                     // +0x3260: the groups of CullGroups
-    u8 reserved3264[4] = {};
+    s32 sharedGroupCapacity = 0;                  // +0x3264
     ModelGroup** ppSharedGroups = nullptr;        // +0x3268
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
     u32 queueSetCount = 0;                        // +0x3278: a set index at or past it uses set 0
@@ -2270,11 +2270,17 @@ struct ModelTextureUser : agl::TextureUser {
 };
 static_assert(sizeof(ModelTextureUser) == 0x20);
 
+/// What a model group is recorded as for the debug menu (agl's; one of the game's objects)
+class GUEST_CLASS() ModelGroupRecord {
+public:
+    GUEST_VIRTUAL(0x8) void Delete();
+
+    const void* pVtable;
+};
+
 /// The render pipelines' manager: the draw queue build every scheduler thread runs first, claiming work with the
 /// pipelines' counters
 struct RenderPipelineManager {
-    /// What a model group is recorded as for the debug menu (agl's, deleted with the group)
-    struct GroupRecord;
     /// An object to delete some frames later (f_80671760)
     struct Deletion {
         s32 kind = 0;            // +0x00: 0: a model group (f_80809730), 1: by its table's slot 1
@@ -2306,7 +2312,7 @@ struct RenderPipelineManager {
     sead::OffsetList<ModelGroup> endingGroups{};  // +0x110: those that follow a frame later
     sead::OffsetList<ModelGroup>* pEndList = nullptr;   // +0x128: the list a group goes to now (f_835b3130)
     const void* pGroupRecordsVirtuals = nullptr;  // +0x130: the image's, of the records' array
-    sead::PtrArray<GroupRecord> groupRecords{};   // +0x138: (none without a debug heap)
+    sead::PtrArray<ModelGroupRecord> groupRecords{};   // +0x138: (none without a debug heap)
     nn::os::MutexType deletionsMutex;             // +0x148
     sead::Buffer<Deletion> deletions{};           // +0x168
     sead::PtrArray<Deletion> freeDeletions{};     // +0x178
@@ -2346,6 +2352,9 @@ struct RenderPipelineManager {
 
     /// Made in its memory: no pipelines, no groups
     void Construct();
+    /// A group that ends (its destructor's first step): the listener told, the group out of the manager's lists and out of
+    /// its pipeline's lists of the frame
+    GUEST_REPLACE(render_pipeline_manager_group_end) void OnGroupEnd(ModelGroup* pGroup);
 
     /// One thread's run of the calc: the pipelines' frame and view starts, then the model groups and the cull. coreSlot:
     /// the core index's TLS slot.
