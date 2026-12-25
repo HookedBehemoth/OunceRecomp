@@ -114,8 +114,7 @@ PathKind GetPathKind(const char* pPath, Error* pError) {
     struct stat status;
     const Error error = Check(stat(pPath, &status));
     if (pError) *pError = error;
-    if (error != Error::None) return {};
-    return {ToType(status.st_mode), IsLink(pPath)};
+    return {error != Error::None ? PathKind::Type::None : ToType(status.st_mode), IsLink(pPath)};
 }
 
 Error MakeFolder(const char* pPath) { return Check(mkdir(pPath, 0755)); }

@@ -134,7 +134,10 @@ PathKind GetPathKind(const char* pPath, Error* pError) {
     if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) return {ToType(attributes), false};
     // (followed: a link to nothing is nothing, as stat's answer on Linux)
     const ScopedHandle target(CreateFileW(path.text, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
-    if (!target) return {};
+    if (!target) {
+        if (pError) *pError = GetLastSystemError();
+        return {PathKind::Type::None, true};
+    }
     BY_HANDLE_FILE_INFORMATION info;
     return {ToType(GetFileInformationByHandle(target.Get(), &info) ? info.dwFileAttributes : attributes), true};
 }

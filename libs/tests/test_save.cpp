@@ -640,6 +640,48 @@ void TestUnreadable() {
     NN_TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0 && reads > 3);
 }
 
+/// A slot's folder, and a save file, are links to a disk that is away: not "no save", and nothing is put in their place
+void TestLostLinks() {
+    const std::string away = g_Folder + "/away";
+    for (const char* pLink : {"/slot", "/progress.sav"}) {
+        Reset(kOld);
+        stdfs::remove_all(g_Save + pLink);
+        stdfs::create_symlink(away, g_Save + pLink);
+        const bool isFile = std::strcmp(pLink, "/progress.sav") == 0;
+        const ChildEnd read = RunInChild([&] {
+            Mount();
+            Read(isFile ? "save:/progress.sav" : "save:/slot/a");
+        });
+        NN_TEST_CHECK(!read.HasExited(0) && read.HasSaid("cannot be read (a link leads to nothing: is its disk there?). The program ends"));
+        // (it was there when the game began: the save waits)
+        const ChildEnd write = RunInChild([&] {
+            Mount();
+            if (Write("save:/caption.sav", "new") != 0 || Commit("save") != 0) _exit(1);
+            stdfs::remove(g_Save + pLink);
+            WriteFolder(isFile ? g_Folder + "/away-f" : away, {{isFile ? "x" : "a", "there"}});
+            stdfs::create_symlink(isFile ? g_Folder + "/away-f/x" : away, g_Save + pLink);
+            const char* pPath = isFile ? "save:/progress.sav" : "save:/slot/a";
+            if (Write(pPath, "newer") != 0) _exit(2);
+            const std::string disk = isFile ? g_Folder + "/away-f" : away;
+            stdfs::rename(disk, g_Folder + "/gone");
+            if (Commit("save") == 0 || Commit("save") == 0) _exit(3);
+            stdfs::rename(g_Folder + "/gone", disk);
+            _exit(Commit("save") == 0 && Read(pPath) == "newer" && Get(disk + (isFile ? "/x" : "/a")) == "newer" ? 0 : 4);
+        });
+        NN_TEST_CHECK(write.HasExited(0) && stdfs::is_symlink(g_Save + pLink));
+        stdfs::remove_all(away), stdfs::remove_all(g_Folder + "/away-f"), stdfs::remove_all(g_Folder + "/gone");
+    }
+    // A save that is not finished, and the disk of a part of it is away
+    CutAfterMarker();
+    stdfs::rename(g_Save + "/slot", away);
+    stdfs::create_symlink(away + "2", g_Save + "/slot");
+    const ChildEnd end = RunInChild(Mount);
+    NN_TEST_CHECK(!end.HasExited(0) && end.HasSaid("cannot be finished: a link leads to nothing") && stdfs::exists(g_Save + ".staging/1/commit"));
+    stdfs::remove(g_Save + "/slot");
+    stdfs::rename(away, g_Save + "/slot");
+    NN_TEST_CHECK(Load() == kNew);
+}
+
 /// The folders that a save needs: the end of the program says which one is missing
 void TestFolders() {
     if (geteuid() == 0) return;
@@ -818,6 +860,7 @@ int main() {
     TestCommit();
     TestOtherDisk();
     TestUnreadable();
+    TestLostLinks();
     TestFolders();
     TestNoLocks();
     TestTwoMarkers();

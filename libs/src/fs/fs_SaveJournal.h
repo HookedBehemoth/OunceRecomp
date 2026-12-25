@@ -117,7 +117,9 @@ private:
         bool Parse(const std::string& text);
     };
 
-    static host::Error ReadDigest(const std::string& path, Digest* pOut);
+    /// What is at a path of the PC's in the save folder. An error besides NotFound: it cannot be told now
+    host::PathKind Look(const std::string& own, host::Error* pError) const;
+    host::Error ReadDigest(const std::string& path, Digest* pOut) const;
 
     // With the lock of the moves held
     host::Error FinishOthers();

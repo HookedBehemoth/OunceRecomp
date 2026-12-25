@@ -51,7 +51,8 @@ C* ToHandle(host::Result<T> result, int* pError) {
 
 static_assert(OS_EFAIL == ToC(host::Error::Failed) && OS_ENOENT == ToC(host::Error::NotFound) && OS_EEXIST == ToC(host::Error::Exists) &&
               OS_EACCES == ToC(host::Error::Access) && OS_ENOMEM == ToC(host::Error::NoMemory) && OS_ETIMEDOUT == ToC(host::Error::TimedOut) &&
-              OS_ENOTEMPTY == ToC(host::Error::NotEmpty) && OS_EINVAL == ToC(host::Error::Invalid));
+              OS_ENOTEMPTY == ToC(host::Error::NotEmpty) && OS_EINVAL == ToC(host::Error::Invalid) && OS_ENOSPC == ToC(host::Error::NoSpace) &&
+              OS_ELOSTLINK == ToC(host::Error::LostLink));
 static_assert(OS_FOREVER == host::kForever && OS_PATH_MAX == host::kPathMax);
 static_assert(OS_READ == static_cast<int>(host::OpenMode::Read) && OS_WRITE == static_cast<int>(host::OpenMode::Write) &&
               OS_CREATE == static_cast<int>(host::OpenMode::Create) && OS_EXCL == static_cast<int>(host::OpenMode::Exclusive) &&

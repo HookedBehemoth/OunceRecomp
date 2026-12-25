@@ -193,10 +193,26 @@ bool SaveJournal::Marker::Parse(const std::string& text) {
     return true;
 }
 
-Error SaveJournal::ReadDigest(const std::string& path, Digest* pOut) {
+PathKind SaveJournal::Look(const std::string& own, Error* pError) const {
+    const PathKind kind = host::GetPathKind(own.c_str(), pError);
+    if (kind.type != Type::None || *pError != Error::NotFound) return kind;
+    // (a disk or a share that is gone is not an empty save)
+    if (host::GetPathKind(m_Folder.c_str()).type != Type::Folder) *pError = Error::Failed;
+    if (!own.starts_with(m_Folder + "/")) return kind;
+    for (size_t end = m_Folder.size() + 1; end != own.npos;) {
+        end = own.find('/', end + 1);
+        const PathKind part = host::GetPathKind(own.substr(0, end).c_str());
+        if (part.type != Type::None) continue;
+        if (part.isLink) *pError = Error::LostLink;
+        break;
+    }
+    return kind;
+}
+
+Error SaveJournal::ReadDigest(const std::string& path, Digest* pOut) const {
     *pOut = {};
     Error error;
-    const PathKind kind = host::GetPathKind(path.c_str(), &error);
+    const PathKind kind = Look(path, &error);
     if (kind.type == Type::None) return IgnoreMissing(error);
     if (kind.type == Type::Folder) {
         pOut->kind = kind.isLink ? Digest::Kind::Link : Digest::Kind::Folder;
@@ -472,10 +488,7 @@ Type SaveJournal::FindLocked(std::string_view path, std::string* pOut, Error* pE
         return Type::File;
     }
     if (IsHidden(path)) return Type::None;
-    const Type type = host::GetPathKind(pOut->c_str(), pError).type;
-    // (a disk or a share that is gone is not an empty save)
-    if (type == Type::None && *pError == Error::NotFound && host::GetPathKind(m_Folder.c_str()).type != Type::Folder) *pError = Error::Failed;
-    return type;
+    return Look(*pOut, pError).type;
 }
 Type SaveJournal::Find(std::string_view path, std::string* pOut, Error* pError) {
     const host::ScopedLock lock(m_Mutex);
@@ -698,7 +711,7 @@ Error SaveJournal::AddRemovals(const std::string& path, Marker* pOut) {
                              : change->second.kind == Kind::Folder                              ? Digest::Kind::Folder
                                                                                                 : Digest::Kind::File;
     if (before.kind == after) return Error::None;
-    if (before.kind == Digest::Kind::None && !host::GetPathKind(own.c_str()).isLink) return Error::None;
+    if (before.kind == Digest::Kind::None) return Error::None;
     pOut->removals.push_back(path);
     pOut->entries.insert({path, {path, before, {}}});
     return Error::None;

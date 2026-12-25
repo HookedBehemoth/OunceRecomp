@@ -13,6 +13,7 @@ const char* GetErrorText(Error error) {
     case Error::NotEmpty: return "not empty";
     case Error::Invalid: return "not a valid name or value";
     case Error::NoSpace: return "the disk is full";
+    case Error::LostLink: return "a link leads to nothing: is its disk there?";
     case Error::Failed: break;
     }
     return "the PC's file system failed";

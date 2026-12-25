@@ -60,7 +60,7 @@ struct PathKind {
     enum class Type : uint8_t { None, File, Folder };
 
     Type type = Type::None;
-    bool isLink = false;   ///< the path itself is a link
+    bool isLink = false;   ///< the path itself is a link; of type None, one to nothing
 
     explicit operator bool() const { return type != Type::None; }
 };

@@ -30,6 +30,7 @@ enum {
     OS_ENOTEMPTY = -7,   /* a folder still holding something */
     OS_EINVAL = -8,
     OS_ENOSPC = -9,
+    OS_ELOSTLINK = -10,  /* a link on the way leads to nothing */
 };
 
 /* ---- atomics: GCC/Clang builtins, sequentially consistent, on any integer or pointer width ---------------------- */
