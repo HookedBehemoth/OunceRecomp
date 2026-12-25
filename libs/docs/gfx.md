@@ -31,8 +31,8 @@ plan](../../docs/libs-vulkan-plan.md)). The unit tests link a recorder in the re
 - Descriptors: `RegisterTexture` and `RegisterSampler` say what an id means, and a handle is the ids in one number
   (`GetTextureHandle`); there is no pool to bind. Ids start at the device's reserved counts (device info 0x11, 0x12;
   `nextTextureId`, `nextSamplerId` at the graphics device's +0x214 and +0x210), and the first sampler id is the default
-  sampler's (`agl::GraphicsDevice::CreateDescriptorPools`, `desc_pools_create`, which makes the 0x3018-byte
-  `nn::gfx::Device` too).
+  sampler's. `agl::GraphicsDevice::CreateDescriptorPools` (`desc_pools_create`; the name is from the game's pools) sets
+  these up, and allocates the `nn::gfx::Device` (0x3018 bytes) over the NVN device that is there by then.
 - A sampler is a value (`SamplerState`, [gfx_SamplerState.h](../include/nn/gfx/gfx_SamplerState.h)). `SamplerImpl` (state
   byte, flag byte, pointer to the sampler it holds at +0x10) makes it of a `SamplerInfo` through the game's tables
   (`engine::pGfxAddressModes`, `pGfxComparisonFunctions`, `pGfxBorderColors`, `pGfxReductionFilters`).
