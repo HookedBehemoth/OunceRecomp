@@ -101,7 +101,12 @@ void MemoryPool::Init(const Device*, const MemoryPoolInfoData& info, const PoolM
 }
 
 // gfx_memory_pool_map
-void* MemoryPool::Map() const { return IsThere(m_pHandle, "the CPU's address") ? m_pHandle->GetCpuAddress() : nullptr; }
+void* MemoryPool::Map() const {
+    if (!IsThere(m_pHandle, "the CPU's address")) return nullptr;
+    if (!m_pHandle->IsInitialized()) host::Fatal("gfx: the CPU's address of memory pool %p, which has ended", static_cast<const void*>(m_pHandle));
+    if (m_pHandle->IsVirtual()) host::Fatal("gfx: the CPU's address of memory pool %p, which is virtual", static_cast<const void*>(m_pHandle));
+    return m_pHandle->GetCpuAddress();
+}
 
 void MemoryPool::Finalize() {
     Finalize(m_pHandle);

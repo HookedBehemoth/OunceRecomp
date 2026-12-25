@@ -99,5 +99,9 @@ void MemoryPool::Invalidate(s64 offset, u64 size) const {
 
 // ---- for runtime/nvn_native.c's textures, and runtime/nn_fs.c ----
 
-uint64_t nvn_pool_gpu(const nvn_pool* p) { return reinterpret_cast<const vk::MemoryPool*>(p)->GetGpuAddress(); }
+uint64_t nvn_pool_gpu(const nvn_pool* p) {
+    const auto* pPool = reinterpret_cast<const vk::MemoryPool*>(p);
+    if (!pPool->IsInitialized()) host::Fatal("a texture is made in memory pool %p, which has ended", static_cast<const void*>(p));
+    return pPool->GetGpuAddress();
+}
 void nvn_pool_file_read(uint64_t address, uint64_t size, int done) { done ? vk::EndFileRead(address, size) : vk::BeginFileRead(address, size); }

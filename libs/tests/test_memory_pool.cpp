@@ -2,8 +2,6 @@
 // memory behind them (vk_memory.cpp): what the CPU can reach while a pool lives, and what is copied when. Linux: the writes
 // that must fault are made in a process of their own.
 #include <sys/mman.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <cstdarg>
 #include <cstdio>
@@ -14,6 +12,7 @@
 #include "ounce/ounce_Settings.h"
 #include "rx_nvn.h"
 #include "test_harness.h"
+#include "test_process.h"
 #include "vk_Buffer.h"
 #include "vk_MemoryPool.h"
 #include "vk_address_map.h"
@@ -21,6 +20,7 @@
 
 using nn::gfx::NvnMemoryPoolFlags;
 using nn::gfx::PoolRole;
+using nn::test::EndsProcess;
 using vk::PoolClass;
 
 extern "C" void hos_fatal(struct GuestContext*, const char* fmt, ...) {
@@ -48,21 +48,6 @@ u8* AllocatePages(u64 size) {
     void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED) std::abort();
     return static_cast<u8*>(p);
-}
-
-/// Whether the access ends a process
-template <typename F>
-bool EndsProcess(F access) {
-    std::fflush(nullptr);
-    const pid_t child = fork();
-    if (child == 0) {
-        std::fclose(stderr);
-        access();
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    return !WIFEXITED(status) || WEXITSTATUS(status) != 0;
 }
 
 }  // namespace
