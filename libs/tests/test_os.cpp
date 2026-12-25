@@ -333,6 +333,40 @@ void TestLongestTimeouts() {
     FinalizeLightMessageQueue(&queue);
 }
 
+/// A signal that is cleared at once ends the waits that were there, on an event that keeps its signal
+void TestClearedSignals() {
+    constexpr int kThreads = 3, kRounds = 300;
+    EventType event;
+    InitializeEvent(&event, false, EventClearMode_ManualClear);
+    for (int round = 0; round < kRounds; ++round) {
+        std::atomic<int> back{0};
+        std::thread waiters[kThreads];
+        for (int i = 0; i < kThreads; ++i) {
+            waiters[i] = std::thread([&, i] {
+                if (i == 0) NN_TEST_CHECK(TimedWaitEvent(&event, kLong));
+                else WaitEvent(&event);
+                ++back;
+            });
+        }
+        // (they may not wait yet: a signal before a wait is not for it)
+        while (back != kThreads) {
+            SignalEvent(&event), ClearEvent(&event);
+            SleepThread(kMillisecond / 20);
+        }
+        for (std::thread& waiter : waiters) waiter.join();
+        NN_TEST_CHECK(!TryWaitEvent(&event));
+    }
+
+    // One signal for three that sleep
+    std::atomic<int> back{0};
+    std::thread waiters[kThreads];
+    for (std::thread& waiter : waiters) waiter = std::thread([&] { NN_TEST_CHECK(TimedWaitEvent(&event, 2000 * kMillisecond)), ++back; });
+    while (detail::GetSleeperCount(event) != kThreads) YieldThread();
+    SignalEvent(&event), ClearEvent(&event);
+    for (std::thread& waiter : waiters) waiter.join();
+    NN_TEST_CHECK(back == kThreads);
+}
+
 /// Signals from many threads against one that waits: none is lost
 void TestManySignals() {
     constexpr int kThreads = 4, kEach = 5000;
@@ -538,6 +572,7 @@ int main() {
     TestThreadLocal();
     TestLayouts();
     TestLongestTimeouts();
+    TestClearedSignals();
     TestManySignals();
     TestMutex();
     TestTimers();

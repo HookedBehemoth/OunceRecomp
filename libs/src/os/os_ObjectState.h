@@ -25,6 +25,8 @@ void InvokeTlsDestructors(void (*call)(void (*pDestructor)(u64), u64 value));
 /// Whether it is signalled, once it is if it is due
 bool IsReady(TimerEventType& timer);
 bool IsSignaled(const EventType& event);
+/// The threads that sleep in a wait on it, or are about to
+u32 GetSleeperCount(const EventType& event);
 /// 0: stopped
 s64 GetDueNs(TimerEventType& timer);
 bool IsAvailable(const SemaphoreType& semaphore);

@@ -12,11 +12,12 @@ namespace nn::os {
 namespace {
 
 struct FutexEvent {
-    std::atomic<u32> state;   // 0: unsignaled, 1: unsignaled with waiters, 2: signaled
-    u8 autoclear;             // 1: AutoClear, 0: ManualClear
-    u8 reserved[3];
+    std::atomic<u32> signalCount;   // the futex: a wait on an event that keeps its signal ends too when it has changed
+    std::atomic<u32> waiters;
+    std::atomic<bool> isSignaled;
+    bool isAutoClear;
 };
-static_assert(sizeof(FutexEvent) == 8);
+static_assert(sizeof(FutexEvent) == 0xc);
 static_assert(sizeof(FutexEvent) <= sizeof(EventType));
 static_assert(alignof(FutexEvent) <= alignof(EventType));
 static_assert(sizeof(FutexEvent) <= sizeof(SystemEventType));
@@ -29,42 +30,41 @@ FutexEvent* AsFutex(SystemEventType* pEvent) { return reinterpret_cast<FutexEven
 FutexEvent* AsFutex(LightEventType* pEvent) { return reinterpret_cast<FutexEvent*>(pEvent->storage); }
 
 void InitImpl(FutexEvent* e, bool initiallySignaled, EventClearMode clearMode) {
-    e->autoclear = clearMode == EventClearMode_AutoClear ? 1u : 0u;
-    std::memset(e->reserved, 0, sizeof(e->reserved));
-    e->state.store(initiallySignaled ? 2u : 0u, std::memory_order_release);
+    e->signalCount.store(0, std::memory_order_relaxed);
+    e->waiters.store(0, std::memory_order_relaxed);
+    e->isAutoClear = clearMode == EventClearMode_AutoClear;
+    e->isSignaled.store(initiallySignaled, std::memory_order_release);
 }
 
 void SignalImpl(FutexEvent* e) {
-    if (e->state.exchange(2u, std::memory_order_seq_cst) == 1u) {
-        detail::FutexWakeAll(&e->state);
+    if (!e->isSignaled.exchange(true)) {
+        e->signalCount.fetch_add(1u);
+        if (e->waiters.load() != 0) detail::FutexWakeAll(&e->signalCount);
     }
     detail::NotifyHolders(reinterpret_cast<u64>(e), MultiWaitHolderType::Kind::Event);
 }
 
-void ClearImpl(FutexEvent* e) {
-    u32 expected = 2u;
-    e->state.compare_exchange_strong(expected, 0u, std::memory_order_seq_cst);
-}
+void ClearImpl(FutexEvent* e) { e->isSignaled.store(false); }
 
 bool TryWaitImpl(FutexEvent* e) {
-    if (e->autoclear != 0) {
-        u32 expected = 2u;
-        return e->state.compare_exchange_strong(expected, 0u, std::memory_order_acquire, std::memory_order_relaxed);
-    }
-    return e->state.load(std::memory_order_acquire) == 2u;
+    if (!e->isAutoClear) return e->isSignaled.load(std::memory_order_acquire);
+    return e->isSignaled.load(std::memory_order_relaxed) && e->isSignaled.exchange(false, std::memory_order_acquire);
 }
 
-/// A negative timeout: for ever; 0: only looks
+/// A negative timeout: for ever; 0: only looks. A signal ends every wait on an event that keeps it, also when it is cleared
+/// before the waiting thread runs
 bool WaitImpl(FutexEvent* e, s64 timeoutNs) {
-    if (timeoutNs == 0) return TryWaitImpl(e);
+    if (TryWaitImpl(e)) return true;
+    if (timeoutNs == 0) return false;
+    const u32 before = e->signalCount.load();
     const s64 deadline = detail::GetDeadline(timeoutNs);
     for (;;) {
-        if (TryWaitImpl(e)) return true;
-        u32 s = e->state.load(std::memory_order_seq_cst);
-        if (s == 2u) continue;
-        if (s == 0u && !e->state.compare_exchange_strong(s, 1u, std::memory_order_seq_cst)) continue;
-        if (detail::NowNs() >= deadline) return TryWaitImpl(e);
-        detail::FutexSleep(&e->state, 1u, deadline);
+        const u32 now = e->signalCount.load();
+        if (TryWaitImpl(e) || (!e->isAutoClear && now != before)) return true;
+        if (detail::NowNs() >= deadline) return false;
+        e->waiters.fetch_add(1u);
+        detail::FutexSleep(&e->signalCount, now, deadline);
+        e->waiters.fetch_sub(1u);
     }
 }
 
@@ -89,8 +89,10 @@ bool WaitLogged(FutexEvent* e, s64 timeoutNs, const char* pKind) {
 }  // namespace
 
 bool detail::IsSignaled(const EventType& event) {
-    return reinterpret_cast<const FutexEvent*>(event.storage)->state.load(std::memory_order_acquire) == 2u;
+    return reinterpret_cast<const FutexEvent*>(event.storage)->isSignaled.load(std::memory_order_acquire);
 }
+
+u32 detail::GetSleeperCount(const EventType& event) { return reinterpret_cast<const FutexEvent*>(event.storage)->waiters.load(); }
 
 void InitializeEvent(EventType* pEvent, bool initiallySignaled, EventClearMode clearMode) {
     InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);
