@@ -45,9 +45,6 @@
 /* agl pools never bound: agl_res_memory_pool_create's (0x24, 202 MB: libs' agl::ResourceHeapMemory::CreatePool declares
    its role, Host) and the terrain tile cache's (agl_memory_pool_create_b in terrain_tera_mgr_init), which
    terrain_tile_load fills and reads */
-PATCH_AT(0x809e3684, word(0x94162633), before, none, pools_terrain_tiles) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "terrain_tera_mgr_init tiles"); }
-PATCH_AT(0x809e3684, word(0x94162633), after, none, pools_terrain_tiles_end) { nvn_pool_role_end(); }
-
 /* ---- memory the CPU and the GPU both write or read ---- */
 /* (NDSR's networks' pool: libs' gsys::SmaaNetwork::Setup, ndsr_network_setup, makes it shared) */
 /* NintendoWare Vfx3's pools (six dynamic buffers, 0x24; the resource pool, 0x22, 88 MB; 0xa4 ones) are libs'

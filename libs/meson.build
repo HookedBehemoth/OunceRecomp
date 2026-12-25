@@ -480,6 +480,7 @@ nn_sources = files(
     'src/tera/tera_StreamHeaps.cpp',
   'src/tera/tera_View.cpp',
     'src/tera/tera_SceneInit.cpp',
+    'src/tera/tera_StreamInit.cpp',
   'src/tera/tera_ViewRanges.cpp',
     'src/tera/tera_Height.cpp',
     'src/tera/tera_HeightJob.cpp',

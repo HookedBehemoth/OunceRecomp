@@ -1888,7 +1888,7 @@
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
 80f6c9d0 agl_memory_pool_create           # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::CreateOwnPool): agl's generic pool wrapper, five callers: (block, size, memory, place, attributes) the block's own pool given back, the block cleared, and with a size a pool at the place (next multiple of 8) over the memory, its flags from the attributes and the settings at [0x84e9fcb8]; flags 9; the pool role Shared unless a caller's (docs/direct/texture-streaming.md)
 80f6cbb0 gpu_mem_block_own_pool_free      # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::FreeOwnPool): a block's own pool (+0x3a bit 1) finalized when made (+0x108 bit 31; serial and the bit cleared) and given back (0x118 bytes); +0x10 cleared with the bit
-80f6cf50 agl_memory_pool_create_b         # docs/direct/texture-streaming.md: pool wrapper used by the tera manager
+80f6cf50 stream_manager_init              # libs/src/tera/tera_StreamInit.cpp tera::StreamManager::Initialize (GUEST_REPLACE): (manager, &arg) "tera::FileResourceMgr": its heap, jobs, names, thread, movers and their pool
 80f6dcf0 texheap_compactible_create       # docs/direct/texture-streaming.md: aglTextureDataMgr::CompactibleHeap
 80f6ecf0 thread_navmesh_worker_a          # work/assets/native/engine-layers.md: NavMeshCAStepDepWorker / NavMeshDepWorker
 80f700d0 zstd_decompress_wrapper          # work/assets/zstd.md: (src, size, dst, cap, workspace, DDict)

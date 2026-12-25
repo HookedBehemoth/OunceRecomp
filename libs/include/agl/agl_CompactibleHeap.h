@@ -199,7 +199,7 @@ struct HeapMover {
     u32 reserved54;
     sead::PtrArray<void> sortBuffer;    // +0x58
     HeapMoveComparator* pComparator;    // +0x68: with one, the moves are placed in its order (the tera manager's movers
-                                        //  have one, agl_memory_pool_create_b; the texture heap's has none)
+                                        //  have one, stream_manager_init; the texture heap's has none)
     sead::PtrArray<HeapMoveRecord> records;   // +0x70
     HeapMoveRecord* pFreeRecords;       // +0x80
     HeapMoveRecord* pRecordStorage;     // +0x88
