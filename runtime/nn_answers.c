@@ -362,13 +362,13 @@ PATCH_ANSWER(_ZN2nn3hid29IsOunceVibrationDeviceMountedERKNS0_21VibrationDeviceHa
 /* ---- nn::movie */
 /* nn::movie::Finalize() */
 PATCH_ANSWER(_ZN2nn5movie8FinalizeEv, 0,
-             "0: the SDK's movie library is not used (runtime/nn_video.c)");
+             "0: the SDK's movie library is not used (libs/src/codec/codec_VideoDecoder.cpp)");
 /* nn::movie::Initialize() */
 PATCH_ANSWER(_ZN2nn5movie10InitializeEv, 0,
-             "0 (success): the SDK's movie library is not used (runtime/nn_video.c plays the movies)");
+             "0 (success): the SDK's movie library is not used (libs/src/codec/codec_VideoDecoder.cpp plays the movies)");
 /* nn::movie::IsInitialized() */
 PATCH_ANSWER(_ZN2nn5movie13IsInitializedEv, 0,
-             "0 (false): the SDK's movie library is not used (runtime/nn_video.c)");
+             "0 (false): the SDK's movie library is not used (libs/src/codec/codec_VideoDecoder.cpp)");
 
 /* ---- nn::nfp */
 /* nn::nfp::AttachAvailabilityChangeEvent(nn::os::SystemEventType*) */
@@ -442,23 +442,3 @@ PATCH_ANSWER(_ZN2nn5swkbd27GetRequiredStringBufferSizeEv, 0x7D4,
 /* nn::swkbd::GetRequiredTextCheckWorkBufferSize() */
 PATCH_ANSWER(_ZN2nn5swkbd34GetRequiredTextCheckWorkBufferSizeEv, 0x7D4,
              "the SDK's text check buffer size: an allocation size only");
-
-/* ---- nn::vi */
-/* nn::vi::QueryDisplayCurrentRefreshRate(nn::vi::RefreshRate*, bool*, nn::vi::Display const*) */
-PATCH_ANSWER(_ZN2nn2vi30QueryDisplayCurrentRefreshRateEPNS0_11RefreshRateEPbPKNS0_7DisplayE, 0,
-             "0 (success), the outputs left as they were: the host paces presents (runtime/nn_vi.c)", sdk(22));
-/* nn::vi::SetLayerNextHdrContentGamutMetadata(nn::vi::Layer*, nn::vi::HdrContentGamut) */
-PATCH_ANSWER(_ZN2nn2vi35SetLayerNextHdrContentGamutMetadataEPNS0_5LayerENS0_15HdrContentGamutE, 0,
-             "0 (success): the host presents SDR; HDR metadata has no consumer");
-/* nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata(nn::vi::Layer*, unsigned short, unsigned short) */
-PATCH_ANSWER(_ZN2nn2vi52SetLayerNextHdrExtendedContentLuminanceRangeMetadataEPNS0_5LayerEtt, 0,
-             "0 (success): the host presents SDR; HDR metadata has no consumer");
-/* nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata(nn::vi::Layer*, unsigned short, unsigned short) */
-PATCH_ANSWER(_ZN2nn2vi52SetLayerNextHdrStandardContentLuminanceRangeMetadataEPNS0_5LayerEtt, 0,
-             "0 (success): the host presents SDR; HDR metadata has no consumer");
-/* nn::vi::SetLayerNextHdrToSdrToneMappingMetadata(nn::vi::Layer*, nn::vi::HdrToneMapping) */
-PATCH_ANSWER(_ZN2nn2vi39SetLayerNextHdrToSdrToneMappingMetadataEPNS0_5LayerENS0_14HdrToneMappingE, 0,
-             "0 (success): the host presents SDR; HDR metadata has no consumer");
-/* nn::vi::SetDisplay120HzRefreshRateCapability(nn::vi::Display*, bool) */
-PATCH_ANSWER(_ZN2nn2vi36SetDisplay120HzRefreshRateCapabilityEPNS0_7DisplayEb, 0,
-             "0 (success): the host paces presents itself (runtime/nn_vi.c)");

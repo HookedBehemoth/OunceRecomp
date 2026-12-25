@@ -18,6 +18,8 @@ subdir('settings')
 nn_inc = include_directories('include', '.')
 # (the renderer's C headers: libs/src/gfx/gfx_CommandBuffer.cpp calls it)
 renderer_api_inc = include_directories('../libs/include/vk', is_system: true)
+# (libopus, which the builder compiles into the executable: libs/src/codec)
+opus_inc = include_directories('../third_party/opus/include', is_system: true)
 
 nn_sources = files(
     'src/util/util_Arithmetic.cpp',
@@ -32,12 +34,21 @@ nn_sources = files(
     'src/os/os_GameThread.cpp',
     'src/os/os_Memory.cpp',
     'src/os/os_MessageQueue.cpp',
+    'src/os/os_MultiWait.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_ReaderWriterLock.cpp',
+    'src/os/os_Random.cpp',
     'src/os/os_Semaphore.cpp',
+    'src/os/os_SyncApi.cpp',
     'src/os/os_Tick.cpp',
     'src/os/os_Thread.cpp',
     'src/os/os_TimerEvent.cpp',
+    'src/os/os_WaitLog.cpp',
+    'src/codec/codec_HardwareOpusDecoder.cpp',
+    'src/diag/diag_Log.cpp',
+    'src/gs/gs_NativeSync.cpp',
+    'src/gs/gs_VideoFences.cpp',
+    'src/syncpt/syncpt_SyncPoint.cpp',
     'src/fs/fs_Priority.cpp',
     'src/nv/nv_Graphics.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
@@ -506,9 +517,15 @@ nn_sources = files(
     'src/tera/tera_TileUpload.cpp',
   ) + settings_headers
 
+codec_inc = [opus_inc]
+if get_option('ffmpeg_headers') != ''
+  codec_inc += include_directories(get_option('ffmpeg_headers') / 'include', is_system: true)
+  nn_sources += files('src/codec/codec_ImagePool.cpp', 'src/codec/codec_VideoDecoder.cpp', 'src/codec/codec_VideoDecoderApi.cpp')
+endif
+
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
-  include_directories: [nn_inc, renderer_api_inc],
+  include_directories: [nn_inc, renderer_api_inc] + codec_inc,
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -521,7 +538,7 @@ coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-cove
                  '-mllvm', '-enable-value-profiling=false']
 nn_cov_lib = static_library('nn_cov', nn_sources,
   cpp_args: nn_cpp_args + coverage_args,
-  include_directories: [nn_inc, renderer_api_inc],
+  include_directories: [nn_inc, renderer_api_inc] + codec_inc,
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -535,6 +552,8 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_CallStatistics.cpp',
     'src/ounce/ounce_DebugCrash.cpp',
     'src/ounce/ounce_Diagnostics.cpp',
+    'src/ounce/ounce_FramePacer.cpp',
+    'src/ounce/ounce_FrameReport.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
@@ -544,6 +563,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_NvnTexels.cpp',
     'src/ounce/ounce_Passes.cpp',
     'src/ounce/ounce_Picture.cpp',
+    'src/ounce/ounce_Presents.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_Settings.cpp',
     'src/ounce/ounce_TextureEvents.cpp',
@@ -582,7 +602,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
@@ -609,6 +629,16 @@ foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 
   endforeach
 endforeach
 
+# (a crash report whose locks are taken: the loader's by a library whose constructor does not return)
+crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
+  cpp_args: host_cpp_args,
+  link_args: cxx_link_args + ['-Wl,--gc-sections'],
+  dependencies: host_dep,
+  include_directories: include_directories('tests'),
+  implicit_include_directories: false,
+  build_by_default: false)
+blocking_library = shared_module('libs_test_blocking', 'tests/blocking_library.c', build_by_default: false)
+test('test_crash', crash_test, args: [blocking_library], timeout: 60, suite: 'libs')
 # (sources of the renderer's that need neither Vulkan nor a game)
 test('test_address_map',
   executable('libs_test_address_map', ['tests/test_address_map.cpp', 'src/vk/vk_address_map.cpp'],
@@ -638,6 +668,7 @@ foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
       c_args: target_args + ['-w'],
       link_args: cxx_link_args + ['-Wl,--gc-sections', '-latomic'],
       dependencies: guest_dep,
+      link_with: nn_lib,   # (nn::os: a game thread's end)
       include_directories: [include_directories('tests', '.', 'src/guest'), guest_inc],
       implicit_include_directories: false,
       build_by_default: false),

@@ -2,17 +2,22 @@
 
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "guest/guest_FloatingPoint.h"
 #include "guest/guest_Memory.h"
 #include "guest/guest_Trace.h"
+#include "guest_CallStacks.h"
 #include "guest_Image.h"
 #include "guest_Lifted.h"
 #include "guest_ThreadPins.h"
+#include "guest_ThreadStart.h"
 #include "host/host_Log.h"
 #include "ounce/ounce_SettingKeys.h"
 
 namespace guest {
+
+constinit void (*detail::g_pOnHostThreadMade)() = nullptr;
 
 namespace {
 
@@ -119,6 +124,10 @@ Thread* Thread::Find(ThreadHandle handle) {
     return s_Threads.Find([&](const Thread& thread) { return thread.m_Handle == handle; });
 }
 
+Thread* Thread::FindHostThread(uint32_t id) {
+    return s_Threads.Find([&](const Thread& thread) { return thread.m_HostThreadId.load(std::memory_order_relaxed) == id; });
+}
+
 void Thread::SetUp() {
     Memory& memory = GetMemory();
     m_pOwnContext = new Context{};
@@ -146,8 +155,10 @@ Thread* Thread::Create(const Start& start) {
     pThread->m_StackBase = start.stackBase;
     pThread->m_StackSize = start.stackSize;
     pThread->m_Priority = start.priority;
-    pThread->m_Placement.idealCore = start.idealCore;
-    std::snprintf(pThread->m_Name, sizeof(pThread->m_Name), "Thread_%llx", static_cast<Hex>(start.entry));
+    if (start.idealCore != kDefaultIdealCore && (start.idealCore < 0 || start.idealCore >= kCoreCount)) host::Fatal("a thread on core %d", start.idealCore);
+    pThread->m_Placement = CorePlacement(start.idealCore);
+    pThread->m_pOnEnd = start.pOnEnd;
+    pThread->ResetName();
     pThread->SetUp();   // (FPCR 0, as the kernel starts a thread; the game sets FZ itself)
     pThread->Track();
     return pThread;
@@ -161,7 +172,6 @@ Thread* Thread::BecomeMain(uint64_t stackSize) {
     pThread->m_StackSize = stackSize;
     pThread->m_StackBase = memory.AllocateSystem(stackSize, 0x1000);
     pThread->m_Priority = kMainPriority;
-    pThread->m_Placement.idealCore = 0;
     pThread->m_IsStarted = true;
     std::snprintf(pThread->m_Name, sizeof(pThread->m_Name), "MainThread");
     pThread->m_HostThread = host::ThreadRef::Current();
@@ -170,6 +180,7 @@ Thread* Thread::BecomeMain(uint64_t stackSize) {
     pThread->SetUp();
     pThread->m_pOwnContext->x[31] = pThread->GetStackTop();
     t_pCurrent = pThread;
+    pThread->m_HostThreadId = host::CurrentThreadId();
     t_CorePlacement = pThread->m_Placement;
     pThread->Track();
     return pThread;
@@ -187,7 +198,9 @@ void Thread::CallHook(uint64_t hookAddress) {
 
 void Thread::Main(void* pThread) {
     Thread& self = *static_cast<Thread*>(pThread);
+    self.m_IsPlaced.Wait();   // (what it runs may name the thread, or have another join it)
     t_pCurrent = &self;
+    self.m_HostThreadId = host::CurrentThreadId();
     t_CorePlacement = self.m_Placement;
     Context* pContext = self.m_pOwnContext;
     pContext->x[31] = self.GetStackTop();
@@ -200,23 +213,29 @@ void Thread::Main(void* pThread) {
     if (hos_thread_start_hook != 0 && region.threadPointer != 0) pContext->tpidr_el0 = region.threadPointer;
     if (IsTracing() || GetSettings().Get(setting::LOG_TLS)) {
         Log("thread %s: TLS hook gave TP %#llx, DTV %#llx; ideal core %d mask %#llx priority %d", self.m_Name,
-            static_cast<Hex>(pContext->tpidr_el0), static_cast<Hex>(At<uint64_t>(pContext->tpidr_el0 + 8)), self.m_Placement.idealCore,
-            static_cast<Hex>(self.m_Placement.mask), self.m_Priority);
+            static_cast<Hex>(pContext->tpidr_el0), static_cast<Hex>(At<uint64_t>(pContext->tpidr_el0 + 8)), self.m_Placement.GetIdealCore(),
+            static_cast<Hex>(self.m_Placement.GetMask()), self.m_Priority);
     }
     pContext->x[31] = self.GetStackTop();
     pContext->x[0] = self.m_Argument;
     pContext->x[30] = 0;
     entry(pContext);
+    if (self.m_pOnEnd) self.m_pOnEnd(self);
     self.CallHook(hos_thread_exit_hook);
+    detail::FreeCallStacks();
+    self.m_HostThreadId = 0;   // (the PC gives the number to another)
     if (IsTracing()) Log("thread exit");
 }
 
 void Thread::Run() {
     if (m_IsStarted) return;
     m_IsStarted = true;
-    m_HostThread = host::ThreadRef::Start(Main, this, kHostStackSize, m_Name);
+    host::ThreadRef hostThread = host::ThreadRef::Start(Main, this, kHostStackSize, m_Name);
+    if (detail::g_pOnHostThreadMade) detail::g_pOnHostThreadMade();
+    m_HostThread = std::move(hostThread);
     if (!m_HostThread) host::Fatal("thread start failed for %s", m_Name);
     PinThread(*m_HostThread, m_Name);
+    m_IsPlaced.Set();
 }
 
 void Thread::Join() {
@@ -245,6 +264,12 @@ void Thread::AdoptType() {
 
 uint8_t* Thread::GetLocalRegion() const { return reinterpret_cast<uint8_t*>(m_LocalRegion); }
 
+void Thread::ResetName() {
+    char name[sizeof(m_Name)] = "MainThread";
+    if (m_Entry != 0) std::snprintf(name, sizeof(name), "Thread_%llx", static_cast<Hex>(m_Entry));
+    SetName(name);
+}
+
 void Thread::SetName(const char* pName) {
     std::snprintf(m_Name, sizeof(m_Name), "%s", pName);
     if (!m_HostThread) return;
@@ -257,14 +282,14 @@ int Thread::SetPriority(int priority) {
     return std::exchange(m_Priority, priority);
 }
 
-void Thread::SetPlacement(int idealCore, uint64_t mask) {
+bool Thread::SetPlacement(int idealCore, uint64_t mask) {
     if (IsTracing()) {
-        Log("SetThreadCoreMask %s: ideal %d mask %#llx (was %d, %#llx)", m_Name, idealCore, static_cast<Hex>(mask), m_Placement.idealCore,
-            static_cast<Hex>(m_Placement.mask));
+        Log("SetThreadCoreMask %s: ideal %d mask %#llx (was %d, %#llx)", m_Name, idealCore, static_cast<Hex>(mask), m_Placement.GetIdealCore(),
+            static_cast<Hex>(m_Placement.GetMask()));
     }
-    if (idealCore >= 0) m_Placement.idealCore = idealCore;
-    if (mask != 0) m_Placement.mask = mask;
+    if (!m_Placement.Set(idealCore, mask)) return false;
     if (this == t_pCurrent) t_CorePlacement = m_Placement;
+    return true;
 }
 
 int Thread::AskCurrentCore(ReturnAddress caller) {
@@ -279,7 +304,7 @@ int Thread::AskCurrentCore(ReturnAddress caller) {
 
 void Thread::LogPlacement() const {
     Log("thread %s: priority %d, ideal %d, mask %#llx, core %d; asked its core %lld times (first lr %#llx, last %#llx)", m_Name, m_Priority,
-        m_Placement.idealCore, static_cast<Hex>(m_Placement.mask), m_Placement.GetCore(), static_cast<long long>(m_CoreAsks.count),
+        m_Placement.GetIdealCore(), static_cast<Hex>(m_Placement.GetMask()), m_Placement.GetCore(), static_cast<long long>(m_CoreAsks.count),
         static_cast<Hex>(m_CoreAsks.first), static_cast<Hex>(m_CoreAsks.last));
 }
 

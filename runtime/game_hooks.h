@@ -22,8 +22,8 @@ const void *game_texture_moving(void);
 
 /* ---- the frame and the window ---- */
 void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */
-void game_frame(void);                                        /* each present (nn_vi.c) */
-/* each present (nn_vi.c), now the present's time in ns: the patches' frame timing (time step, limiter) */
+void game_frame(void);                                        /* each present (ounce_Presents.cpp) */
+/* each present (ounce_Presents.cpp), now the present's time in ns: the patches' frame timing (time step, limiter) */
 void game_frame_timing(int64_t now);
 /* the game's clock in 1/60 s of game time (a benchmark's game step, a speed check); 0 when not known */
 double game_clock(void);

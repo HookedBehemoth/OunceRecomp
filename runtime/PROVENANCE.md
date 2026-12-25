@@ -9,7 +9,7 @@ Nintendo SDK at the `nn::` boundary: an `HLE(<mangled name>)` function stands in
 calls it. The rest of the SDK runs as lifted code.
 
 Taken from a64-kit, changed since: `hos.h`, `hos_main.c`, `libs/src/guest` (C++ now),
-`nn_os_sync.c`, `nn_fs.c`, `nn_hid.c`, `nn_libc.c`, `nn_diag.c`, `nn_applet.c`, `nn_audio.c`.
+`nn::os` and `nn::diag` (C++ now, in libs), `nn_fs.c`, `nn_hid.c`, `nn_libc.c`, `nn_applet.c`, `nn_audio.c`.
 
 mkw-recomp's changes, kept here:
 
@@ -20,7 +20,7 @@ mkw-recomp's changes, kept here:
   from it.
 - `guest_Memory.cpp` gives the game a Switch 2 application's 9809 MB by default.
 - `nvn_native.c` is TOTKPort's native NVN layer extended to NVN2: the Switch 2 driver's device limits, GPU addresses
-  over the 64-bit window, program builders, native images and sparse tile layouts. `nn_vi.c` is mkw-recomp's own.
+  over the 64-bit window, program builders, native images and sparse tile layouts.
 
 OunceRecomp's changes since: the direct back end is the only renderer (`rx_backend.c` loads it); every guest thread runs
 on its own host thread with no scheduler; patches are declarations (`patch.h`); a call of an import or NVN proc the

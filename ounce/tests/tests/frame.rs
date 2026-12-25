@@ -1,4 +1,4 @@
-//! The frame's time: runtime/nn_vi.c's frame-rate cap and present tracing, games/oot/patches/frame_rate.c's real-time clock, runtime/bench.h,
+//! The frame's time: games/oot/patches/frame_rate.c's real-time clock, runtime/bench.h,
 //! hos_main.c's widescreen sizes and memory notice, dlss_math.h, and the game's patches that step by the frame's time
 //! (games/oot/patches: frame_whole.h, oot_probes.c's At rows as the lifter scans them), compiled from the source as it
 //! is around authored clocks and registers.
@@ -33,7 +33,7 @@ fn bench_ready_and_summary() {
 /// present interval is the game's, and the window's acquire waits for nothing.
 #[test]
 fn bench_fixed_step_and_unpaced() {
-    let vi = read("runtime/nn_vi.c");
+    let presents = read("libs/src/ounce/ounce_Presents.cpp");
     let oot = read("games/oot/patches/frame_rate.c");
     let step = body(&oot, "void game_frame_timing(int64_t now) {");
     // (a benchmark's fixed rate is 60; an input recording's, input.fixed_step, the cap's: 1/rate s through the nominal
@@ -44,9 +44,9 @@ fn bench_fixed_step_and_unpaced() {
     assert!(branch.contains("uint32_t bits = 0;") && branch.contains("if (fixed > 60) {"), "no frame seconds up to 60");
     assert!(branch.contains("__atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);"), "the frame seconds");
     assert!(branch.contains("*slot = fixed > 60 ? 60 : fixed;"), "the nominal rate: a whole 1/60 s step");
-    assert!(body(&vi, "void hos_window_acquire(int active) {").contains("pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);"));
-    assert!(body(&vi, "static void window_presented(void) {").contains("if (hos_bench_on()) hos_bench_present(now);"));
-    assert!(body(&vi, "void hos_window_interval(int requested) {").contains("present_interval = hos_bench_on() ? clamped : 1;"));
+    assert!(body(&presents, "bool IsPaced() {").contains("if (hos_bench_on()) return false;"));
+    assert!(body(&presents, "void OnPresented() {").contains("if (hos_bench_on()) hos_bench_present(now);"));
+    assert!(presents.contains("s_Interval.store(hos_bench_on() ? std::clamp(requested, 1, 4) : 1,"));
 }
 
 /// Frame-time jitter does not make the real-time game clock run fast (realtime_rate: the debt kept and bounded, high
@@ -59,46 +59,6 @@ fn realtime_rate() {
     let exe = build(&t, "fixture.c", &fixture("realtime_rate.c").replace("@RATE@", block(&oot, "static int realtime_rate(")),
                     &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]);
     run(&mut clean(&exe));
-}
-
-/// present_trace: the returned frames written, an 8 s stall kept; unset or empty writes nothing; pacing, counters
-/// and clock reads are the same either way.
-#[test]
-fn present_trace() {
-    let vi = read("runtime/nn_vi.c");
-    let src = fixture("present_trace.cpp")
-        .replace("@HELPER@", block_top(&vi, "static void present_trace("))
-        .replace("@PRESENTED@", block_top(&vi, "static void window_presented("));
-    let t = Tmp::new("present-trace");
-    let exe = build(&t, "fixture.cpp", &src, &["-std=c++17", "-Wall", "-Wextra", "-Werror"]);
-    let times: [i64; 5] = [1000000000, 1016666667, 1066666667, 9066666667, 9083333334];
-    let mut states = Vec::new();
-    for mode in ["enabled", "disabled", "empty"] {
-        let csv = t.join(&format!("{mode}.csv"));
-        let mut c = clean(&exe);
-        c.args([mode, csv.to_str().unwrap()]).current_dir(t.path());
-        match mode {
-            "enabled" => c.env("FIXTURE_SET", format!("present_trace={}", csv.display())),
-            "empty" => c.env("FIXTURE_SET", "present_trace="),
-            _ => &mut c,
-        };
-        states.push(text(&run(&mut c).stdout));
-        if mode == "enabled" {
-            let file = std::fs::read_to_string(&csv).unwrap();
-            let mut lines = file.lines();
-            let head: Vec<&str> = lines.next().unwrap().split(',').collect();
-            let col = |name: &str| head.iter().position(|h| *h == name).unwrap_or_else(|| panic!("no column {name}"));
-            let rows: Vec<Vec<i64>> = lines.map(|l| l.split(',').map(|v| v.trim().parse().unwrap()).collect()).collect();
-            let of = |name: &str| rows.iter().map(|r| r[col(name)]).collect::<Vec<i64>>();
-            assert_eq!(of("frame"), [1, 2, 3, 4, 5]);
-            assert_eq!(of("return_ns"), times);
-            assert_eq!(of("interval_ns"), [0, 16666667, 50000000, 8000000000, 16666667]);
-            assert_eq!(of("interval_ns").iter().sum::<i64>(), times[4] - times[0]);
-        } else {
-            assert!(!csv.exists(), "disabled trace created a file");
-        }
-    }
-    assert!(states[0] == states[1] && states[1] == states[2], "tracing changed pacing/counters/clock calls");
 }
 
 /// Counters that add the frame step, or the step times a whole number, cut to whole frames keep counting above 60 fps
@@ -181,7 +141,7 @@ fn dlss_math() {
 
 /// A frame-rate cap above 60 steps the game by the frames' own time: the engine's two step divides (oot_probes.c: the
 /// At probe hos_oot_frame_step_probe, as the lifter scans it, and oot_frame_step, which libs' agl::DisplayFrame::RunFrame
-/// asks for in place of frame_global_step's) take the time nn_vi.c realtime_step publishes while the
+/// asks for in place of frame_global_step's) take the time frame_rate.c publishes while the
 /// cap is above 60; at 60 the bits stay 0 (the lifted code as shipped, a long unpaced stretch repaying bounded debt); at 30
 /// the engine's rate follows the frames down to 30. Above 60 the rate the game asks of its limiter and the layer
 /// (frame_rate.c oot_vrr_rate) is the cap, whatever its controller's; at 60 and 30 the controller's own.
@@ -213,11 +173,8 @@ fn frame_rate_cap_step() {
                                   "PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, hos_oot_frame_step_probe,"]
         .map(definition)
         .join("\n");
-    let vi = read("runtime/nn_vi.c");
     let frame = read("games/oot/patches/frame_rate.c");
-    let host = [block_top(&vi, "static int fps_max(void) {"), "int hos_fps_max(void) { return fps_max(); }",
-                block_top(&vi, "static int pace_rate(void) {"), "int hos_pace_rate(void) { return pace_rate(); }",
-                block_top(&frame, "PATCH_AT(0x804fc110, word(0x2a0203f5), instead, w21, oot_vrr_rate,"),
+    let host = [block_top(&frame, "PATCH_AT(0x804fc110, word(0x2a0203f5), instead, w21, oot_vrr_rate,"),
                 { let s = find(&frame, "static float text_scale("); &frame[s..s + find(&frame[s..], "\n")] }, block_top(&frame, "static int realtime_rate("),
                 block_top(&frame, "void game_frame_timing(")]
         .join("\n");
@@ -235,7 +192,7 @@ fn frame_rate_cap_step() {
 }
 
 /// Above a 60 cap a movie's frame count grows by the frames' time, so a cutscene's cues stay with its movie: the At
-/// probe after the player update's add (oot_probes.c hos_oot_movie_count) makes the step nn_vi.c hos_movie_frames,
+/// probe after the player update's add (oot_probes.c hos_oot_movie_count) makes the step frame_rate.c hos_movie_frames,
 /// 1 with no frame time (a cap of 60) and the frames' time in 60ths otherwise, each player its own
 /// carry, any number of players. The game's own step fails the same checks (they prove something).
 #[test]

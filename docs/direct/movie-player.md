@@ -2,7 +2,7 @@
 
 This page explains how the game plays its movies (the title and the intro): how the file reaches the decoder, how frames
 are chosen, and how they are drawn. Read it when a movie stutters, jumps or shows wrong colors, or before you change
-`runtime/nn_video.c` or `hrhost/game_movie.h` (`hrhost::PlayMovie`, a `GUEST_WRAP`). The player's functions carry the prefixes `movie_` and `ndve_` in
+`libs/src/codec/codec_VideoDecoder.cpp` or `hrhost/game_movie.h` (`hrhost::PlayMovie`, a `GUEST_WRAP`). The player's functions carry the prefixes `movie_` and `ndve_` in
 `games/oot/labels.txt`.
 
 The movie files are AV1 in WebM, video only. Their sound is a separate stream file that the sound system plays. The
@@ -17,7 +17,7 @@ host code.
 2. The movie's input thread reads samples and submits them to the video decoder. A full decoder answers "busy"; the
    thread keeps the sample and waits for the decoder's input-ready event.
 
-The pace of reading is therefore the decoder's. The host's decoder (`runtime/nn_video.c`) refuses input while it holds as
+The pace of reading is therefore the decoder's. The host's decoder (`libs/src/codec/codec_VideoDecoder.cpp`) refuses input while it holds as
 many submissions as the hardware's queue would, and signals the event when it has room again. If it took everything
 at once, the reader would drain the cache between two refills and the movie's first seconds would jump.
 

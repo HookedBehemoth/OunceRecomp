@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "guest/guest_Call.h"
+#include "guest/guest_Crash.h"
 #include "guest/guest_CodePointers.h"
 #include "guest/guest_CorePlacement.h"
 #include "guest/guest_Fiber.h"
@@ -19,12 +20,28 @@
 #include "guest/guest_Thread.h"
 #include "guest_FixedAddresses.h"
 #include "guest_Lifted.h"
+#include "guest_ThreadStart.h"
 #include "host/host_Clock.h"
 #include "host/host_Settings.h"
+#include "nn/os/os_Event.h"
+#include "nn/os/os_MultiWait.h"
+#include "nn/os/os_Mutex.h"
+#include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_Thread.h"
 #include "ounce/ounce_Settings.h"
 #include "test_harness.h"
 
 using namespace guest;
+
+#if defined(__GLIBC__)
+// ---- the calling thread's allocations, counted ----
+constinit thread_local int t_AllocationCount = 0;
+extern "C" void* __libc_malloc(size_t size);
+extern "C" void* malloc(size_t size) {
+    ++t_AllocationCount;
+    return __libc_malloc(size);
+}
+#endif
 
 extern "C" {
 [[noreturn]] void hos_longjmp(GuestContext* pContext, uint64_t target, uint64_t pc);
@@ -296,13 +313,21 @@ void TestFixedAddressesFull() {
 
 void TestPlacement() {
     constexpr struct {
-        int idealCore;
+        int made, idealCore;
         uint64_t mask;
+        int expectedIdeal;
+        uint64_t expectedMask;
         int core;
-    } kRows[] = {{-2, 0x2, 1}, {3, 0x2, 1},           // (one core: that one)
-                 {1, 0x6, 1},  {0, 0x6, 1},           // (the ideal one when the mask has it, else the mask's lowest)
-                 {-2, 0x3f, 0}, {-2, 0x38, 3}, {-2, 0, 0}, {2, 0, 2}, {-2, 0x80, 1}};
-    for (const auto& row : kRows) NN_TEST_CHECK((CorePlacement{row.idealCore, row.mask}.GetCore()) == row.core);
+    } kRows[] = {{-2, -1, 0x2, -1, 0x2, 1},  {-2, 1, 0x6, 1, 0x6, 1},  {-2, -1, 0x3f, -1, 0x3f, 0}, {-2, -1, 0x38, -1, 0x38, 3},
+                 {2, -1, 0x3f, -1, 0x3f, 2}, {2, -3, 0x6, 2, 0x6, 2},  {4, -2, 0x30, 0, 0x1, 0},
+                 // (refused: what it was made with)
+                 {2, -1, 0, 2, 0x4, 2},      {2, 3, 0x2, 2, 0x4, 2},   {-2, -1, 0x80, 0, 0x1, 0},   {-2, -4, 0x1, 0, 0x1, 0}};
+    for (const auto& row : kRows) {
+        CorePlacement placement(row.made);
+        NN_TEST_CHECK(placement.GetMask() == uint64_t{1} << placement.GetIdealCore() && placement.GetIdealCore() == (row.made < 0 ? 0 : row.made));
+        placement.Set(row.idealCore, row.mask);
+        NN_TEST_CHECK(placement.GetIdealCore() == row.expectedIdeal && placement.GetMask() == row.expectedMask && placement.GetCore() == row.core);
+    }
 }
 
 /// A thread of the guest that runs a function of the test's
@@ -441,6 +466,181 @@ void TestFibers() {
     NN_TEST_CHECK((g_Steps == std::vector{1, 3, 4}) && g_FiberMxcsr[1] == 0x7F80 && (_mm_getcsr() & ~kMxcsrFlags) == 0x5F80);
     pFirst->Finalize();
     a64_fpcr_write(&context, 0);
+}
+
+/// A thread that names itself at once, while its starter has not got the PC's thread yet: it is named too
+void TestThreadsThatNameThemselves() {
+    int named = 0;
+    auto run = [&named] {
+        Thread::Current()->SetName("Renamed");
+        char name[16];
+        host::Thread::Current().CopyName(name, sizeof(name));
+        named += std::strcmp(name, "Renamed") == 0;
+    };
+    detail::g_pOnHostThreadMade = [] { host::SleepNs(20000000); };
+    for (int i = 0; i < 3; ++i) {
+        GuestThread thread(&run, 30);
+        thread->Join();
+    }
+    detail::g_pOnHostThreadMade = nullptr;
+    NN_TEST_CHECK(named == 3);
+}
+
+/// A thread's end is told on the thread, after its function
+void TestThreadEnd() {
+    static std::atomic<int> s_Step;
+    s_Step = 0;
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    const Code entry = [](Context*) { NN_TEST_CHECK(s_Step == 0 && !Thread::Current()->HasEnded() && (s_Step = 1) == 1); };
+    const auto onEnd = [](Thread& thread) {
+        NN_TEST_CHECK(s_Step == 1 && &thread == Thread::Current());
+        thread.SetEnded();
+        s_Step = 2;
+    };
+    Thread* pThread = Thread::Create({pType, reinterpret_cast<uint64_t>(entry), 0, memory.AllocateSystem(kStackSize, 0x1000), kStackSize, 44, 1, onEnd});
+    pThread->Run();
+    pThread->Join();
+    NN_TEST_CHECK(s_Step == 2 && pThread->HasEnded());
+    Thread::Destroy(pThread);
+}
+
+/// A thread of the game's through nn::os: at its end its TLS destructors run on it, then a WaitAny on it comes back
+void TestGameThreadEnd() {
+    using namespace nn::os;
+    static TlsSlot s_Slot;
+    static Thread* s_pDestroyedOn;
+    static uint64_t s_Destroyed;
+    static std::atomic<bool> s_MayEnd;
+    s_MayEnd = false;
+    const Code destructor = [](Context* pContext) { s_Destroyed = pContext->x[0], s_pDestroyedOn = Thread::Current(); };
+    NN_TEST_CHECK(AllocateTlsSlot(&s_Slot, reinterpret_cast<void (*)(u64)>(reinterpret_cast<uint64_t>(destructor))) == 0);
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    const Code entry = [](Context* pContext) {
+        SetTlsValue(s_Slot, pContext->x[0]);
+        while (!s_MayEnd) host::Yield();
+    };
+    NN_TEST_CHECK(CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), reinterpret_cast<void*>(0x77),
+                               reinterpret_cast<void*>(memory.AllocateSystem(kStackSize, 0x1000)), kStackSize, 44) == 0);
+    MultiWaitType multiWait;
+    MultiWaitHolderType holder;
+    InitializeMultiWait(&multiWait);
+    InitializeMultiWaitHolder(&holder, pType);
+    LinkMultiWaitHolder(&multiWait, &holder);
+    StartThread(pType);
+    NN_TEST_CHECK(TryWaitAny(&multiWait) == nullptr);
+    s_MayEnd = true;
+    NN_TEST_CHECK(WaitAny(&multiWait) == &holder && s_Destroyed == 0x77 && s_pDestroyedOn == Thread::Find(pType));
+    NN_TEST_CHECK(TryWaitAny(&multiWait) == &holder);   // (from then on)
+    UnlinkMultiWaitHolder(&holder);
+    FinalizeMultiWait(&multiWait);
+    DestroyThread(pType);
+    FreeTlsSlot(s_Slot);
+}
+
+/// What the SDK tells of a thread, and of the thread that holds a lock
+void TestThreadQueries() {
+    using namespace nn::os;
+    static MutexType s_Mutex;
+    static ReaderWriterLockType s_Lock;
+    static EventType s_IsHeld, s_IsAsked;
+    InitializeMutex(&s_Mutex, false, 0);
+    InitializeReaderWriterLock(&s_Lock);
+    InitializeEvent(&s_IsHeld, false, EventClearMode_ManualClear);
+    InitializeEvent(&s_IsAsked, false, EventClearMode_ManualClear);
+    const Code entry = [](Context*) {
+        LockMutex(&s_Mutex), AcquireWriteLock(&s_Lock);
+        SignalEvent(&s_IsHeld), WaitEvent(&s_IsAsked);
+        ReleaseWriteLock(&s_Lock), UnlockMutex(&s_Mutex);
+    };
+    auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
+    void* pStack = reinterpret_cast<void*>(GetMemory().AllocateSystem(kStackSize, 0x1000));
+    CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 30, 2);
+    char firstName[64];
+    std::snprintf(firstName, sizeof(firstName), "%s", GetThreadNamePointer(pType));
+    SetThreadNamePointer(pType, "holder");
+    NN_TEST_CHECK(std::strcmp(GetThreadNamePointer(pType), "holder") == 0 && GetThreadCurrentPriority(pType) == 30);
+    SetThreadNamePointer(pType, nullptr);
+    NN_TEST_CHECK(std::strcmp(GetThreadNamePointer(pType), firstName) == 0);
+    u64 address = 0, size = 0, mask = 0;
+    int core = -1;
+    GetThreadStackInfo(&address, &size, pType);
+    GetThreadCoreMask(&core, &mask, pType);   // (made with core 2)
+    NN_TEST_CHECK(core == 2 && mask == 0x4);
+    engine::SvcOut<int32_t> kernelCore;
+    engine::SvcOut<uint64_t> kernelMask;
+    NN_TEST_CHECK(svc::GetThreadCoreMask(kernelCore, kernelMask, Thread::Find(pType)->GetHandle()) == svc::Result::Success && kernelCore.value == 2 &&
+                  kernelMask.value == 0x4);
+    SetThreadCoreMask(pType, 3, 0xC);
+    GetThreadCoreMask(&core, &mask, pType);
+    GetThreadCoreMask(nullptr, nullptr, pType);
+    NN_TEST_CHECK(address == reinterpret_cast<u64>(pStack) && size == kStackSize && core == 3 && mask == 0xC);
+
+    StartThread(pType);
+    WaitEvent(&s_IsHeld);
+    ThreadType *pMutexOwner = nullptr, *pLockOwner = nullptr;
+    NN_TEST_CHECK(!TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) == 0 && GetReaderWriterLockOwnerThread(&pLockOwner, &s_Lock) == 0);
+    NN_TEST_CHECK(pMutexOwner == pType && pLockOwner == pType);
+    SignalEvent(&s_IsAsked);
+    WaitThread(pType);
+    NN_TEST_CHECK(TryWaitThread(pType) && GetMutexOwnerThread(&pMutexOwner, &s_Mutex) != 0);
+    DestroyThread(pType);
+}
+
+#if defined(__GLIBC__)
+/// The guest's part of a crash report: the crashed thread may hold the allocator's lock
+void TestCrashReportAllocatesNothing() {
+    using namespace nn::os;
+    static int s_Count;
+    s_Count = -1;
+    const Code entry = [](Context* pContext) {
+        pContext->x[1] = pContext->x[31] - 0x400;   // (memory to show)
+        pContext->x[2] = reinterpret_cast<uint64_t>(&Echo);
+        const int before = t_AllocationCount;
+        ExplainCrashAddress(0x81000000);
+        LogCrashedThread();
+        s_Count = t_AllocationCount - before;
+    };
+    auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
+    void* pStack = reinterpret_cast<void*>(GetMemory().AllocateSystem(kStackSize, 0x1000));
+    CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 44);
+    StartThread(pType);
+    DestroyThread(pType);
+    NN_TEST_CHECK(s_Count == 0);
+}
+#endif
+
+/// A thousand threads that call the guest and have a TLS destructor, one after another: none leaves memory behind
+void TestThreadsLeaveNothing() {
+    using namespace nn::os;
+    static TlsSlot s_Slot;
+    static int s_Destroyed;
+    static bool s_IsOnStack;
+    s_Destroyed = 0, s_IsOnStack = true;
+    const Code destructor = [](Context* pContext) {
+        const Thread& self = *Thread::Current();
+        s_IsOnStack &= pContext->x[31] == self.GetStackBase() + self.GetStackSize();
+        ++s_Destroyed;
+    };
+    NN_TEST_CHECK(AllocateTlsSlot(&s_Slot, reinterpret_cast<void (*)(u64)>(reinterpret_cast<uint64_t>(destructor))) == 0);
+    const Code entry = [](Context*) {
+        CallArguments arguments{};
+        CallResults results;
+        Call("echo", reinterpret_cast<uint64_t>(&Echo), arguments, nullptr, 0, &results);
+        SetTlsValue(s_Slot, 1);
+    };
+    Memory& memory = GetMemory();
+    auto* pType = reinterpret_cast<ThreadType*>(memory.AllocateSystem(0x400, 0x10));
+    void* pStack = reinterpret_cast<void*>(memory.AllocateSystem(kStackSize, 0x1000));
+    const uint64_t before = memory.GetFigures().handedOut;
+    for (int i = 0; i < 1000; ++i) {
+        CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 44);
+        StartThread(pType);
+        DestroyThread(pType);
+    }
+    NN_TEST_CHECK(s_Destroyed == 1000 && s_IsOnStack && memory.GetFigures().handedOut == before);
+    FreeTlsSlot(s_Slot);
 }
 
 /// Two threads of one name, the second made when the first is gone and its memory free again: each has windows of its own
@@ -683,6 +883,14 @@ int main() {
     TestMemory();
     Thread::BecomeMain(kStackSize);
     TestThreads();
+    TestThreadsThatNameThemselves();
+    TestThreadEnd();
+    TestGameThreadEnd();
+    TestThreadsLeaveNothing();
+    TestThreadQueries();
+#if defined(__GLIBC__)
+    TestCrashReportAllocatesNothing();
+#endif
     TestRegionsOfRemadeThreads();
     TestRegionsPastTheRows();
     TestCalls();

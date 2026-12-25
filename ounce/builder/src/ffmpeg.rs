@@ -1,5 +1,5 @@
 //! `ounce tool ffmpeg [<dir>] [-j N]`: the FFmpeg the game links statically, for the movies' decoders
-//! (runtime/nn_video.c): libavcodec with FFmpeg's VP9 decoder (DKB's and MKW's movies) and dav1d for AV1 (OoT's; FFmpeg's
+//! (libs/src/codec/codec_VideoDecoder.cpp): libavcodec with FFmpeg's VP9 decoder (DKB's and MKW's movies) and dav1d for AV1 (OoT's; FFmpeg's
 //! own AV1 decoder needs a hardware decoder), libswscale for the RGBA reads and libavutil. The games demux their WebM
 //! movies themselves and their sound is a separate stream, so there is no libavformat, no parser beyond VP9's and no
 //! audio. Both sources are pinned release tarballs, fetched once and checked by SHA-256; they are built unmodified with

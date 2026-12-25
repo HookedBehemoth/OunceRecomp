@@ -45,7 +45,7 @@ A **section**: an object or class with its memory, update, upload, recording and
 | T | 2d | layouts, text, HUD, the nn::gfx wrappers the pane draws call | [ui2d](../../../libs/docs/ui2d.md) |
 | U | leftover draws | draws of no other section (cube filter, lines, colour copies, noise, stars, debug and sead primitives) and shared helpers; most go with their last caller | labels' notes |
 | V | upscaler | the NDSR network objects and their pools; `patches/ndsr.c` replaces the network run | [gsys-post](../../../libs/docs/gsys-post.md) |
-| W | movie | the movie's renderers; the decoder is the runtime's (`runtime/nn_video.c`) | `game_MovieRenderer.cpp` |
+| W | movie | the movie's renderers; the decoder is libs' (`libs/src/codec/codec_VideoDecoder.cpp`) | `game_MovieRenderer.cpp` |
 | X | captures | the save picture and the serializers' texture copies | [agl](../../../libs/docs/agl.md) |
 | Y | boot | the device, queues, events, the proc table; last, once no game function holds an NVN object | [gfx](../../../libs/docs/gfx.md) |
 
