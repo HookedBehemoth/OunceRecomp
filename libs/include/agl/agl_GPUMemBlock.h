@@ -63,14 +63,11 @@ class MemoryPool {
 public:
     /// The flags word's own bits above the NVN flags (which are its low 28 bits)
     enum class Flag : u32 {
-        Mirror = 0x40000000u,   // of memory mapped elsewhere, with no NVN pool (InitializeMapped: the unit tests')
         Initialized = 0x80000000u,
     };
 
     vk::MemoryPool* GetNativePool() { return &m_NativePool; }
     const vk::MemoryPool* GetNativePool() const { return &m_NativePool; }
-    /// Whether the NVN pool object was made (a mirror of a pool has none)
-    bool HasNativePool() const { return IsInitialized() && (m_Flags & nn::util::ToUnderlying(Flag::Mirror)) == 0; }
     void* GetCpuAddress() const { return m_pCpuAddress; }
     /// nn::gfx::MemoryPoolProperty the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
@@ -105,7 +102,7 @@ public:
     /// mapping, the NVN flags with Flag::Initialized, no heap. (The NVN pool object itself is not made.)
     void InitializeMapped(void* pCpuAddress, u32 nvnFlags) {
         m_pCpuAddress = pCpuAddress;
-        m_Flags = nvnFlags | nn::util::ToUnderlying(Flag::Initialized) | nn::util::ToUnderlying(Flag::Mirror);
+        m_Flags = nvnFlags | nn::util::ToUnderlying(Flag::Initialized);
         m_pHeap = nullptr;
     }
 
@@ -215,16 +212,6 @@ static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, minPoolSize) == 0x38);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, flags) == 0x40);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, poolSerial) == 0x48);
 __attribute__((weak)) extern MemoryPoolHeapMgr* s_pMemoryPoolHeapMgr;
-
-/// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
-void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size);
-/// The CPU's cache of the pool's range written back, to whole cache lines, where the pool is CPU-cached (its NVN flags
-/// asked), as agl's blocks and textures flush a range they wrote
-void FlushCpuCache(MemoryPool* pPool, u64 offset, u64 size);
-/// The same made stale: what the CPU reads next comes from the memory
-void InvalidateCpuCache(MemoryPool* pPool, u64 offset, u64 size);
-/// nvnMemoryPoolInvalidateMappedRange (a no-op as well)
-void InvalidateMappedRange(MemoryPool* pPool, s64 offset, s64 size);
 
 /// A heap pool's flags
 enum class MemoryPoolHeapFlag : u32 {
@@ -540,9 +527,8 @@ struct GPUMemAddress {
         return *this;
     }
 
-    /// The CPU's cache of the size bytes from the place written back, where its pool is CPU-cached
+    // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
     GUEST_REPLACE(agl_span_flush) void FlushCpuCache(u64 size) const;
-    /// The same made stale: what the CPU reads next comes from the memory
     GUEST_REPLACE(agl_span_invalidate) void InvalidateCpuCache(u64 size) const;
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);

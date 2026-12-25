@@ -91,7 +91,6 @@ void WriteRectangles(Part::View& view, const agl::record::ShownTexture& depth) {
     }
     view.drawnCount = view.rectangleCount;
     view.rectangleCount = 0;
-    block.FlushCurrentCopy();
 }
 
 void ApplyState(agl::DrawHolder& holder) {

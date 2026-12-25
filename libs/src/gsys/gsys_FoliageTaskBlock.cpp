@@ -153,7 +153,6 @@ void InitTaskBlock(const agl::ShaderStorageBlock& block, u32 n, s32 sWords, s32 
                       i);
         }
     }
-    block.FlushCurrentCopy();
 }
 
 }  // namespace
@@ -230,7 +229,6 @@ void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s
         const agl::ShaderStorageBlock& current = pHeaders[i < headerCount ? i : 0u];
         const u64 address = pLists[i < listCount ? i : 0u].GetCurrentBlock().GetBaseAddress();
         nn::util::CopyMemory(current.GetCpuAddress(), &address, sizeof(address));
-        current.FlushCurrentCopy();
         if (IsDynamic()) currentIndex = 1 - currentIndex;
     }
 }
@@ -276,7 +274,6 @@ void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap) {
             }
             if (bBytes != 0) CopyWords(block, TaskMember::ExtraBytes, pSrc, ((bBytes - 1u) >> 2) + 1u, bBytes < 5);
         }
-        list.GetCurrentBlock().FlushCurrentCopy();
         flags |= 1u;
     }
     handle.Unload();
@@ -286,7 +283,6 @@ void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap) {
     CreateTaskBlocks(pHeap, 1, 1, 1);
     const StorageBlockList& list = GetCurrentList();
     WriteWord(list.GetCurrentBlock().GetMemberData(TaskMember::Count), 0);
-    list.GetCurrentBlock().FlushElement(0);
 }
 
 void FoliageGridRecord::Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap* pHeap) {
@@ -326,7 +322,6 @@ void FoliageGridRecord::Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap
                         } else if (words > 0) {
                             CopyWords(block, 0, pFile, static_cast<u32>(words), false);
                         }
-                        cells.GetCurrentBlock().FlushCurrentCopy();
                         full = 0;
                         loaded = 1;
                     }
@@ -340,7 +335,6 @@ void FoliageGridRecord::Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap
         // No file: a block of no cells
         CreateBlocks(pHeap, 0, 0);
         WriteWord(cells.GetCurrentBlock().GetMemberData(0), 0);
-        cells.GetCurrentBlock().FlushCurrentCopy();
     }
     drawList.InitArguments();
 }
@@ -364,7 +358,6 @@ s32 FoliageGridRecord::CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraC
     unitPlacement.AllocateMemory(pHeap, 1, 1);
     const u64 address = cells.GetCurrentBlock().GetBaseAddress();
     nn::util::CopyMemory(unitPlacement.GetCpuAddress(), &address, sizeof(address));
-    unitPlacement.FlushCurrentCopy();
     return words;
 }
 
@@ -373,7 +366,6 @@ void FoliageCounterList::InitArguments() {
     const auto write = [size](const agl::ShaderStorageBlock& block) {
         const u32 arguments[ArgumentCount][4] = {{0, size, size, 0}, {0, size, size, 0}, {0, size, size, 0}};
         nn::util::CopyMemory(block.GetMemberData(0), arguments, sizeof(arguments));
-        block.FlushCurrentCopy();
     };
     write(blocks.GetCurrentBlock());
     if (blocks.bufferCount > 1) {
@@ -398,7 +390,6 @@ void FoliageMeshPlacement::Create(u32 kindValue, u32 index, sead::Heap* pHeap) {
         const u8 zeros[0x30] = {};
         nn::util::CopyMemory(block.GetMemberData(0), zeros, 0x10);
         nn::util::CopyMemory(block.GetMemberData(1), zeros, 0x30);
-        block.FlushCurrentCopy();
     };
     clear();
     block.SetCurrentCopy(1 - block.GetCurrentCopy());
@@ -408,7 +399,6 @@ void FoliageMeshPlacement::Create(u32 kindValue, u32 index, sead::Heap* pHeap) {
 void InitGatherCounters(StorageBlockList* pBlocks) {
     const agl::ShaderStorageBlock& block = pBlocks->GetCurrentBlock();
     for (const u32 member : kGatherCounterMembers) WriteWord(block.GetMemberData(static_cast<s32>(member)), 0);
-    pBlocks->GetCurrentBlock().FlushCurrentCopy();
 }
 
 namespace {
@@ -470,11 +460,9 @@ void CreateStateList(const FoliageScene& scene, StorageBlockList& list, u32 coun
     if (arg.pStage != nullptr) ReleaseStageResource(arg.pStage->AsParamResource(), s_pReleaseQueue);
 
     FillStates(list, count, isTrans);
-    list.GetCurrentBlock().FlushCurrentCopy();
     if (list.bufferCount > 1) {
         list.SwapBuffer();
         FillStates(list, count, isTrans);
-        list.GetCurrentBlock().FlushElement(0);
     }
 }
 

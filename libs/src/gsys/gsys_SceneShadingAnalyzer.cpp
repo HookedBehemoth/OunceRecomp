@@ -16,7 +16,6 @@ constexpr f32 SumScale = 1.0f / 256.0f;
 /// The block's current copy, ready for the CPU to read
 template <typename T>
 T& BeginRead(const agl::ShaderStorageBlock& block) {
-    block.InvalidateCurrentCopy();
     block.AskCpuRead(sizeof(T));
     return *reinterpret_cast<T*>(block.GetMemberAddress(0));
 }
@@ -65,7 +64,6 @@ void SceneShadingAnalyzer::UpdateA(bool restarts) {
         auto& sums = BeginRead<LightSumBlock>(sumsA);
         value = isFixed ? fixedA : nn::util::math::fma(scaleA * SumScale, sums.sum - 256.0f, 1.0f);
         sums.sum = 0.0f;
-        sumsA.FlushCurrentCopy();
     }
     if (restarts && !isFixed) return;
 
@@ -93,7 +91,6 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
     sums.unk04 = 0.0f;
     sums.unk08 = 0.0f;
     sums.unk0c = 0.0f;
-    sumsB.FlushCurrentCopy();
 }
 
 void SceneShadingAnalyzer::UpdateTint(const RmScene& scene) {
@@ -102,8 +99,6 @@ void SceneShadingAnalyzer::UpdateTint(const RmScene& scene) {
     const Float4 color{tintColor.x * scale, tintColor.y * scale, tintColor.z * scale, tintColor.w * scale};
     block = {};
     for (Float4& blockTint : block.tints) blockTint = color;
-    tint.FlushCurrentCopy();
-    tint.InvalidateCurrentCopy();
 }
 
 void SceneShadingAnalyzer::UpdateC() {
@@ -111,7 +106,6 @@ void SceneShadingAnalyzer::UpdateC() {
     const f32 value = NN_UTIL_HAS_ANY(fixedFlags, SceneShadingFixedFlag::C) ? fixedC : sums.sum * SumScale;
     fixedFlags = fixedFlags & ~SceneShadingFixedFlag::C;
     sums.sum = 0.0f;
-    sumsC.FlushCurrentCopy();
     averageC.Add(value,
                  pParamResource->pParam->InnerMaskRatioSmoothingFrameNum());
 }
@@ -131,7 +125,6 @@ void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {
 
     light.FlipCopy();
     *reinterpret_cast<SceneLightBlock*>(light.GetMemberAddress(0)) = block;
-    light.FlushCurrentCopy();
 }
 
 void SceneShadingAnalyzer::Update(u32 flags) {

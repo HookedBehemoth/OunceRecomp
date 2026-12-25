@@ -49,16 +49,12 @@ public:
     void ClearInitialized() { m_IsInitialized = 0; }
     vk::MemoryPool* GetHandle() const { return m_pHandle; }
     nvn::MemoryPoolFlags GetFlags() const { return GetFlags(m_pHandle); }
-    void FlushMappedRange(s64 offset, u64 size) const { FlushMappedRange(m_pHandle, offset, size); }
-    void InvalidateMappedRange(s64 offset, u64 size) const { InvalidateMappedRange(m_pHandle, offset, size); }
 
     // Of a pool made elsewhere. The game asks some of no pool: thread OptimizeChangeBanc passes null while the banc changes
     // (Kakariko's day and night). Nothing is done then, and the answer is 0; the first times are logged
     static void Finalize(vk::MemoryPool* pPool);
     static nvn::MemoryPoolFlags GetFlags(const vk::MemoryPool* pPool);
     static u64 GetGpuAddress(const vk::MemoryPool* pPool);
-    static void FlushMappedRange(const vk::MemoryPool* pPool, s64 offset, u64 size);
-    static void InvalidateMappedRange(const vk::MemoryPool* pPool, s64 offset, u64 size);
 
     /// f_80f6a910 / f_80f6a920: what a pool's size is a multiple of, and its memory's alignment (on NVN both a page)
     static u64 GetPoolMemorySizeGranularity(const Device*, u32 /*flags*/) { return NVN_MEMORY_POOL_PAGE_SIZE; }

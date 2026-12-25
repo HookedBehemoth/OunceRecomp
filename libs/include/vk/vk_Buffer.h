@@ -23,10 +23,6 @@ public:
     /// reads, as large as the buffer: the game writes there
     u8* GetCpuAddress() const;
 
-    /// As MemoryPool's, the offset the buffer's own
-    void Flush(s64 offset, u64 size) const;
-    void Invalidate(s64 offset, u64 size) const;
-
 private:
     friend struct BufferLayoutAssert;
     /// Whether it has a pool, which lives

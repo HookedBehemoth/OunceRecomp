@@ -98,7 +98,6 @@ void DepthPicks::Create(sead::Heap* pHeap, s32 viewCount, s32 capacity) {
             u8* pData = block.GetCpuAddress();
             const u32 alignedSize = block.GetAlignedSize();
             if (size >= 4) nn::util::FillMemory(pData + static_cast<u64>(element) * alignedSize, 0, size & ~3u);
-            block.FlushElement(element);
         }
     }
 }
@@ -107,7 +106,6 @@ void DepthPicks::ReadItem(DepthPickItem& item, u32 view, u32 copy) {
     DepthPickView& record = views.get(static_cast<s32>(view));
     const u32 slot = item.slots[static_cast<s32>(copy)];
     agl::ShaderStorageBlock& block = record.results;
-    block.InvalidateElement(slot);
     u8* pElement = block.GetCpuAddress() + static_cast<u64>(slot) * block.GetAlignedSize();
     block.AskCpuRead(sizeof(DepthPickRecord));
     const auto& result = *reinterpret_cast<const DepthPickRecord*>(pElement + block.GetLayout()->pMembers[0].offset);

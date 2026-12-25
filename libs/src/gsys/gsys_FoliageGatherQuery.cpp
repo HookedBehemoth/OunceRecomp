@@ -50,7 +50,6 @@ void FoliageGatherQuery::Reset() {
         const s32 max = MaxResults;
         nn::util::CopyMemory(pCounters, &count, sizeof(count));
         nn::util::CopyMemory(pCounters + kMaxElement * stride, &max, sizeof(max));
-        block.FlushCurrentCopy();
     };
     resetBlock();
     if (bufferCount >= 2) {

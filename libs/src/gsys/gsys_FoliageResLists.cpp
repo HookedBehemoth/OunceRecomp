@@ -410,7 +410,6 @@ void CopyNodeTrees(agl::ShaderStorageBlock& nodeTree, FoliageFileList& files, co
         }
         file.handle.Unload();
     }
-    nodeTree.FlushCurrentCopy();
 }
 
 // An array of the std430 layout's elements: one word each, else a vec4

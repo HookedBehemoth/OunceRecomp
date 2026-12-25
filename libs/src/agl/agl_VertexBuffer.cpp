@@ -3,7 +3,6 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -13,18 +12,8 @@ namespace agl {
 
 namespace {
 
-constexpr u64 CacheLine = 0x40;
-
 /// The bytes of an index of each type (the engine's table)
 constexpr u32 IndexSizes[] = {1, 2, 4};
-
-/// The cache lines of a pool's bytes [offset, offset + size) flushed when the pool is CPU-cached
-void FlushPoolRange(detail::MemoryPool* pPool, u64 offset, u64 size) {
-    if (!NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()), nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
-    const u64 begin = nn::util::AlignDown(offset, CacheLine);
-    const u64 end = nn::util::AlignUp(size + offset, CacheLine);
-    nn::gfx::MemoryPool::FlushMappedRange(pPool->GetNativePool(), static_cast<s64>(begin), end - begin);
-}
 
 }  // namespace
 
@@ -98,14 +87,9 @@ void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCo
     vertexCount = hasStride ? static_cast<u32>(wholeVertices) : 1;
     size = static_cast<s32>(hasStride ? wholeVertices * newStride : byteCount);
     GetRenderManager().InitializeBuffer(&buffer, detail::GetNativePool(memory.pPool, memory.poolSerial), static_cast<s64>(memory.offset), static_cast<u32>(size), RenderManager::ObjectKind_VertexBuffer);
-    if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, static_cast<u32>(size));
 }
 
-// agl_vertex_buffer_flush_range
-void VertexBuffer::FlushRange(u64 offset, u64 byteCount) const {
-    if (memory.pPool == nullptr) return;
-    FlushPoolRange(memory.pPool, memory.offset + offset, byteCount);
-}
+void VertexBuffer::FlushRange(u64, u64) const {}   // (f_80904f10 flushes the CPU's cache; the CPU and the GPU have one copy)
 
 // agl_vertex_array_setup_states
 void VertexArray::SetUpStates() {
@@ -222,14 +206,9 @@ void IndexStream::SetUp(const GPUMemAddress& address, nn::gfx::IndexType newInde
     const u32 type = nn::util::ToUnderlying(newIndexType);
     if (type < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[type];
     GetRenderManager().InitializeBuffer(&buffer, detail::GetNativePool(memory.pPool, memory.poolSerial), static_cast<s64>(memory.offset), indexCount * indexSize, RenderManager::ObjectKind_IndexBuffer);
-    if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, indexSize * count);
 }
 
-// agl_index_stream_flush_range
-void IndexStream::FlushRange(u32 first, u32 count) const {
-    if (memory.pPool == nullptr) return;
-    FlushPoolRange(memory.pPool, memory.offset + indexSize * first, indexSize * count);
-}
+void IndexStream::FlushRange(u32, u32) const {}   // (f_80904fa0: as the vertex buffer's)
 
 void VertexBufferSet::Destruct() {
     memory.Destruct();

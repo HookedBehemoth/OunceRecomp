@@ -171,7 +171,6 @@ void StripeARenderer::AddSegments(Vertex* pVertices, s32 last, s32 divisionCount
 }
 
 void StripeARenderer::OnCopy(s32 copy) {
-    vertices.GetBuffer().InvalidateMappedRange(0, vertices.GetTotalSize());
     auto* pVertices = reinterpret_cast<Vertex*>(vertices.Map(copy));
     std::copy_n(pSourcePoints, sourcePointCount, pPoints);
     std::sort(pPoints, pPoints + usedPointCount,
@@ -193,7 +192,6 @@ void StripeARenderer::OnCopy(s32 copy) {
         }
         AddVertex(pVertices, end.position, end.width, tangent);
     }
-    vertices.Flush();
 }
 
 template <typename Point>
@@ -227,7 +225,6 @@ void ParticleStripeList<Point>::WriteVertices(StripeVertex* pOut, const Particle
 
 template <typename Point>
 void ParticleStripeList<Point>::Write(const TemporaryBuffer& vertices, s32 copy) const {
-    vertices.GetBuffer().InvalidateMappedRange(0, vertices.GetTotalSize());
     u8* pMapped = vertices.Map(copy);
     for (u32 i = 0; i < stripeCount; ++i) {
         const u32 index = (firstStripe + i) % stripeCount;
@@ -245,7 +242,6 @@ void ParticleStripeList<Point>::Write(const TemporaryBuffer& vertices, s32 copy)
         pHeader->isDying = stripe.isDying;
         pHeader->birthTime = stripe.birthTime;
     }
-    vertices.Flush();
 }
 
 template <typename Point>
@@ -464,11 +460,9 @@ bool StripeARenderer::OnStart(RendererStartInfo& info) {
     drawBlocks.Init(pDevice, pPool, poolType, info.gpuOffset + (pBlockMemory - info.pGpuMemory), 0x10,
                     info.pSystem->GetBufferCount(), kUsage);
     if (!drawBlocks.IsValid()) return false;
-    drawBlocks.GetBuffer().InvalidateMappedRange(0, drawBlocks.GetTotalSize());
     *reinterpret_cast<u32*>(drawBlocks.Map(0)) = 0;
     *reinterpret_cast<u32*>(drawBlocks.Map(1)) = 1;
     drawBlocks.Release();
-    drawBlocks.Flush();
     if (!vertices.IsValid() || vertices.Map(0) == nullptr) return false;
     vertices.Release();
 

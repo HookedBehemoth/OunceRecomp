@@ -15,7 +15,5 @@ uint8_t* memory_pool_create(uint64_t gpu, uint8_t* storage, uint64_t size, nn::g
 void memory_pool_destroy(uint64_t gpu, uint64_t size);
 /// A range of an uploaded pool is copied from its storage before the next submission's work; ignored for the other classes
 void memory_upload(uint64_t gpu, uint64_t size);
-/// The CPU is about to read the range: nothing for memory it shares with the GPU, fatal for a pool the GPU must not write
-void memory_invalidate(uint64_t gpu, uint64_t size);
 
 }  // namespace hsd

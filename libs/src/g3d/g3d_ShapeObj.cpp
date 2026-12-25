@@ -212,7 +212,6 @@ void WriteUnitRow(ShapeUnit& unit, const ShapeMemberTable& table, s32 row, const
                         if (void* pBlock = pSlot->Map()) {
                             nn::util::CopyMemory(GetRowAddress(pBlock, table, row), &value, sizeof(value));
                         }
-                        pSlot->FlushMappedRange(0, ShapeObj::WorldBlockFlushSize);
                     }
                 }
             }
@@ -402,7 +401,6 @@ void ShapeObj::SetupShapeBlocks(const nn::gfx::Device* pDevice, nn::gfx::MemoryP
             pBlock->vertexSkinCount = m_pRes->vertexSkinCount;
             std::copy(std::begin(IdentityRows), std::end(IdentityRows), pBlock->worldMtx);
             pBlock->seed = m_pRes->reserved5e;
-            pBuffer->FlushMappedRange(0, ShapeBlock::Size);
         }
     }
     m_Flags |= Flag_HasSlots;
@@ -429,7 +427,6 @@ void ShapeObj::SetupBlendBuffers(const nn::gfx::Device* pDevice, nn::gfx::Memory
             const u32 size = vertex.pVertexBufferInfoArray[i].size;
             const nn::gfx::Buffer& source = *vertex.ppVertexBufferArray[i];
             std::memcpy(pBlend[copy].Map(), source.Map(), size);
-            pBlend[copy].FlushMappedRange(0, size);
         }
     }
 }
@@ -479,7 +476,6 @@ void ShapeObj::CalculateShape(u32 viewIndex, const nn::util::MatrixColumnMajor4x
     if (auto* pBlock = static_cast<ShapeBlock*>(buffer.Map())) {
         WriteShapeBlock(pBlock, worldMtx);
     }
-    buffer.FlushMappedRange(0, sizeof(ShapeBlock));
 }
 
 void ShapeObj::CalculateBlendShape(u32 bufferIndex) const {
@@ -487,7 +483,6 @@ void ShapeObj::CalculateBlendShape(u32 bufferIndex) const {
 
     const ResVertex& vertex = *m_pRes->pVertex;
     const ResKeyShape* pKeyShapes = m_pRes->pKeyShapeArray;
-    bool touched[256] = {};
 
     for (s32 slot = 0; slot < ResKeyShape::TargetAttribCount; ++slot) {
         const u8 baseIndex = pKeyShapes[0].targetAttribIndices[slot];
@@ -500,11 +495,6 @@ void ShapeObj::CalculateBlendShape(u32 bufferIndex) const {
 
         const nn::gfx::Buffer& outBuffer = pCopies[static_cast<s32>(bufferIndex)];
         void* pOut = outBuffer.Map();
-        if (!touched[bufferSlot]) {
-            outBuffer.InvalidateMappedRange(0, vertex.pVertexBufferInfoArray[bufferSlot].size);
-            touched[bufferSlot] = true;
-        }
-
         const VertexStream out = {pOut, attr.offset, vertex.pVertexBufferStateInfoArray[bufferSlot].stride};
         bool first = true;
         for (s32 k = 0; k < m_pRes->keyShapeCount; ++k) {
@@ -521,12 +511,6 @@ void ShapeObj::CalculateBlendShape(u32 bufferIndex) const {
             BlendAttribute(attr.format, out, key, vertex.vertexCount, weight, !first);
             first = false;
         }
-    }
-
-    for (s32 i = 0; i < vertex.vertexBufferCount; ++i) {
-        if (!touched[i]) continue;
-        const nn::gfx::Buffer& outBuffer = m_ppBlendShapeBufferArray[i][static_cast<s32>(bufferIndex)];
-        outBuffer.FlushMappedRange(0, vertex.pVertexBufferInfoArray[i].size);
     }
 }
 
@@ -552,7 +536,6 @@ void WriteShapeUnitSeed(f32 seed,
                             nn::util::CopyMemory(GetMemberAddress(pBlock, table, ShapeMemberTable::Member_Seed), &seed,
                                                  sizeof(seed));
                         }
-                        pSlot->FlushMappedRange(0, ShapeObj::WorldBlockFlushSize);
                     }
                 }
             }

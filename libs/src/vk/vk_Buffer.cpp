@@ -57,12 +57,4 @@ u8* Buffer::GetCpuAddress() const {
     return pCpu != nullptr ? pCpu + m_Offset : nullptr;
 }
 
-void Buffer::Flush(s64 offset, u64 size) const {
-    if (HasPool()) m_pPool->Flush(m_Offset + offset, size);
-}
-
-void Buffer::Invalidate(s64 offset, u64 size) const {
-    if (HasPool()) m_pPool->Invalidate(m_Offset + offset, size);
-}
-
 }  // namespace vk

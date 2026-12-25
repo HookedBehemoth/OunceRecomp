@@ -59,7 +59,6 @@ void Ssao::UpdateBlur() {
     for (u32 i = 0; i < SsaoBlurUniform::WeightCount; i++) written.weights[i].x = uniform.weights[i].x;
     written.count = uniform.count;
     written.depthThreshold = uniform.depthThreshold;
-    blurBlock.FlushCurrentCopy();
 }
 
 void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
@@ -88,7 +87,6 @@ void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
     block.FlipCopy();
     u8* pData = block.GetMemberData(Member_Detect);
     *reinterpret_cast<SsaoDetectUniform*>(pData) = uniform;
-    block.FlushCurrentCopy();
 }
 
 }  // namespace gsys

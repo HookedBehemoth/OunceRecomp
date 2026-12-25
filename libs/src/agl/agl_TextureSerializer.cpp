@@ -25,7 +25,6 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     vk::Buffer buffer = {};
     buffer.Initialize(detail::GetNativePool(memory.pPool, memory.poolSerial), static_cast<s64>(memory.offset), shape.size);
     nn::os::AtomicRef<s32>(rm.copyBufferCount).fetch_add(1);
-    buffer.Flush(0, shape.size);
 
     nn::gfx::CopyRegion region;
     region.width = nn::util::Max<s32>(shape.width, 1);
@@ -41,7 +40,6 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     GetDriverQueues().Submit(holder, false, true);
     holder.EndImmediate(nullptr, nullptr, false);
 
-    buffer.Invalidate(0, shape.size);
     buffer.Finalize();
     nn::os::AtomicRef<s32>(rm.copyBufferCount).fetch_sub(1);
 }

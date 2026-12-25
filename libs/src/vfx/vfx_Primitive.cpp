@@ -92,7 +92,6 @@ bool InitBuffer(CoreRingBuffer* pRing, CorePoolMemory* pPoolMemory, const nn::gf
     *pPoolMemory = {pMemory, poolSize};
     pRing->Init(pDevice, PoolProperty, pMemory, poolSize, size, 1, gpuAccess, name);
     std::memcpy(pRing->buffer.Map(0), pData, size);
-    pRing->buffer.Flush();
     return true;
 }
 

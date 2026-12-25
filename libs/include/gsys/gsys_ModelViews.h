@@ -147,17 +147,6 @@ NN_UTIL_ENUM_FLAGS(RecordCameraBits)
 
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
-/// A pool's creation flags, and its flush and invalidate (gsys_MappedRange.cpp)
-nn::gfx::NvnMemoryPoolFlags GetMemoryPoolFlags(const agl::detail::MemoryPool& pool);
-void FlushMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
-void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
-
-inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
-    return NN_UTIL_HAS_ANY(GetMemoryPoolFlags(pool), nn::gfx::NvnMemoryPoolFlags::CpuCached);
-}
-
-/// Flushes an element of the block's current copy when its memory pool is CPU-cached
-inline void FlushElement(const agl::UniformBlock& block, u32 element) { block.FlushElement(static_cast<s32>(element)); }
 
 struct QueryBlockHead {
     u8 reserved00[0x08] = {};                       // +0x00: the query's vtable

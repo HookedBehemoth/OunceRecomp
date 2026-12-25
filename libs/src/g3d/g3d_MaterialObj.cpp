@@ -202,7 +202,6 @@ void MaterialObj::CalculateMaterial(s32 bufferIndex) {
     for (s32 word = 0; word < m_Dirty.wordCount; ++word) {
         pCopyMask[word] = 0;
     }
-    buffer.FlushMappedRange(0, m_BlockSize);
 }
 
 }  // namespace nn::g3d

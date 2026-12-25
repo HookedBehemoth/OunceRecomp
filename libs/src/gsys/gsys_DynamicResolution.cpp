@@ -14,7 +14,6 @@
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
@@ -143,24 +142,10 @@ u64 GpuTimestampReport::GetCpuBase() const {
     return reinterpret_cast<u64>(pBlock->GetMemoryPool()->GetCpuAddress());
 }
 
-void GpuTimestampReport::Invalidate() const {
-    constexpr u64 kCacheLine = 0x40;
-    agl::detail::MemoryPool* pPool = memory.pPool;
-    if (pPool == nullptr || !NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pPool->GetNativePool()),
-                                            nn::gfx::NvnMemoryPoolFlags::CpuCached)) return;
-    const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
-    const u64 end = nn::util::AlignUp(memory.offset + 0x10, kCacheLine);
-    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNativePool(), static_cast<s64>(first), end - first);
-}
-
 u64 GpuTimestampReport::ReadNanoseconds() const {
-    Invalidate();
     const u64 base = GetCpuBase();
     const void* pData = base != 0 ? reinterpret_cast<const void*>(memory.offset + base) : nullptr;
-    const u64 nanoseconds =
-        nn::gfx::GetResourceBackend().DeviceGetTimestampInNanoseconds(agl::GetGraphicsDevice().pGfxDevice, pData);
-    Invalidate();
-    return nanoseconds;
+    return nn::gfx::GetResourceBackend().DeviceGetTimestampInNanoseconds(agl::GetGraphicsDevice().pGfxDevice, pData);
 }
 
 void GpuTimestampReport::Clear() const {

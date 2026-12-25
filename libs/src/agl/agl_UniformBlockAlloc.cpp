@@ -37,6 +37,9 @@ GameGPUMemBlock* GameGPUMemBlock::New(void* pHeap) {
     return pBlock;
 }
 
+void GPUMemAddress::FlushCpuCache(u64) const {}        // (f_80c4e1d0 flushes the CPU's cache; the CPU and the GPU have one copy)
+void GPUMemAddress::InvalidateCpuCache(u64) const {}   // (f_80c4df00 drops it: the same)
+
 GPUMemAddress::GPUMemAddress(const GPUMemBlockBase& block) : pPool(block.GetMemoryPool()), pBlock(&block) {
     if (pPool == nullptr) return;
     offset = block.GetMemoryPoolOffset();

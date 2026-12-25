@@ -54,16 +54,8 @@ void UniformBlock::AddMember(u32 count, u32 elementWords, u8 type, u32 alignment
     if (layout.memberCount == layout.memberCapacity) m_Size = nn::util::AlignUp<u32>(m_Size, kSizeAlignment);
 }
 
-// (the element's offset before the pool is looked at, as the game asks the alignment first)
-void UniformBlock::FlushElement(s32 element) const {
-    const u64 offset = GetElementOffset(GetCurrentCopy(), element);
-    detail::FlushCpuCache(m_pMemoryPool, offset, m_Size);
-}
-
-void UniformBlock::InvalidateElement(s32 element) const {
-    const u64 offset = GetElementOffset(GetCurrentCopy(), element);
-    detail::InvalidateCpuCache(m_pMemoryPool, offset, m_Size);
-}
+void UniformBlock::FlushElement(s32) const {}        // (f_80c583d0 flushes the CPU's cache; the CPU and the GPU have one copy)
+void UniformBlock::InvalidateElement(s32) const {}   // (f_8351cef0 drops it: the same)
 
 void UniformBlock::ConstructOfGame() {
     *reinterpret_cast<const void**>(this) = engine::pUniformBlockVirtuals;

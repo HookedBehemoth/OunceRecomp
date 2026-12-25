@@ -6,7 +6,6 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Buffer.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_BitUtil.h"
@@ -96,8 +95,6 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
     }
     m_Copies &= 0xf;
     m_pCpuAddress = GetElementAddress(0, 0);
-
-    detail::FlushCpuCache(pPool, m_MemoryPoolOffset, m_Size);
 }
 
 void DynamicUniformBlock::Init(sead::Heap* pHeap) {

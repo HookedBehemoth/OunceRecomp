@@ -123,7 +123,6 @@ void LensFlareOcclusion::View::MakeShownTexture(Result& result, sead::Heap* pHea
     std::memset(result.pShown->GetCpuAddress(), 0, result.pShown->shape.size);
     ounce::HandOverWrittenStorage(*result.pShown);   // DEVIATION(texture-storage-handed-over)
     OUNCE_DEVIATION(texture-storage-handed-over);
-    result.pShown->FlushCpuCache(0, result.pShown->shape.size);
 }
 
 void LensFlareOcclusion::View::Initialize(const agl::UniformBlock* pFirstBlock, sead::Heap* pHeap) {
@@ -262,7 +261,6 @@ void LensFlareOcclusion::WriteBlock(u32 viewIndex) {
     WriteMemberValue(block, View::Member_Unk148, view.unk148);
     WriteMemberValue(block, View::Member_Unk14c, view.unk14c);
     WriteMemberValue(block, View::Member_Unk150, view.unk150);
-    block.FlushCurrentCopy();
 }
 
 void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderTarget& depthTarget) {

@@ -732,17 +732,6 @@ void SwapCurrentCopy(agl::UniformBlock& block) {
 
 }  // namespace
 
-void FlushCurrentCopy(const agl::UniformBlock& block) {
-    const u32 alignedSize = GetAlignedSize(block);
-    const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-    if (pPool == nullptr || !IsCpuCached(*pPool)) return;
-    const u32 element = static_cast<u32>(block.GetElementCount()) *
-                        static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift);
-    const u64 start = block.GetMemoryPoolOffset() + static_cast<u64>(alignedSize) * element;
-    const u64 alignedStart = nn::util::AlignDown(start, 0x40);
-    FlushMappedRange(*pPool, alignedStart, nn::util::AlignUp(block.GetSize() + start, 0x40) - alignedStart);
-}
-
 namespace {
 
 // The named flag tables' entries of a hash: the slots probed from hash % count to the key, an empty slot or the start
@@ -1357,7 +1346,6 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             sum += subgroups[i];
             nn::util::CopyMemory(pSums + sumStride * static_cast<usize>(i), &sum, 4u);
         }
-        FlushCurrentCopy(block);
     }
 
     // UboBindless: the GPU addresses of the scene's placement blocks
@@ -1379,7 +1367,6 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         bindless.gridHeaders[grid].address = record.unitPlacement.GetCurrentGpuAddress();
         bindless.gridDrawLists[grid].address = record.drawList.blocks.GetCurrentBlock().GetCurrentGpuAddress();
     }
-    FlushCurrentCopy(bindlessBlock);
 }
 
 // ---- The engine's (weak defaults: the integration defines them) ----

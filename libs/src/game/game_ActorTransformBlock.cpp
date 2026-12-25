@@ -46,7 +46,6 @@ void WriteTransform(ActorTransformBlock& owner, const MatrixRowMajor4x3f& matrix
     u8* pDst = block.GetMemberAddress(0);
     std::memcpy(pDst, &out, sizeof(out));
     std::memcpy(pDst + sizeof(out), tail, sizeof(tail));
-    block.FlushCurrentCopy();
 }
 
 }  // namespace

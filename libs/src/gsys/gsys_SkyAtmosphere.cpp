@@ -60,7 +60,6 @@ void WriteSkyDimsBlock(RmSkyGround& sky) {
     block.atmosphereRadius = sky.atmosphereRadius;
     agl::UniformBlock& uniformBlock = sky.GetDimsBlock();
     nn::util::CopyMemory(uniformBlock.GetMemberAddress(0), &block, sizeof(block));
-    uniformBlock.FlushCurrentCopy();
 }
 
 void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ) {
@@ -111,7 +110,6 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     block.effectiveBelowHorizon = view.effectiveBelowHorizon;
     block.modifySunColor = sky.modifySunColor;
     for (s32 i = 0; i < 7; ++i) block.colorKeys[i] = sky.colorKeys[i].color;
-    uniformBlock.FlushCurrentCopy();
 }
 
 void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,

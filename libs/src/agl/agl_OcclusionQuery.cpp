@@ -205,7 +205,6 @@ void OcclusionQuerySet::UpdateObjects() {
         OcclusionQuery& query = *queries[i];
         query.WriteElement(objectsBlock, static_cast<u32>(i));
         query.AdvanceRow();
-        objectsBlock.FlushElement(static_cast<u32>(i));
     }
 }
 

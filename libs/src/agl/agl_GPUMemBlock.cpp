@@ -297,10 +297,6 @@ void GPUMemBlockBase::SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemory
     m_pMemoryPool = pMemoryPool;
     if (pMemoryPool == nullptr) return;
     m_Flags = m_Flags | Flag::HasPool;
-    const detail::MemoryPoolHeap* pOwner = pMemoryPool->GetHeap();
-    const s64 offset = pOwner != nullptr ? static_cast<u8*>(pMemory) - static_cast<const u8*>(pOwner->GetStorage()) : 0;
-    pMemoryPool->GetNativePool()->Flush(offset, size);
-    // (the heap read again from the block's pool, as the game reads it)
     detail::MemoryPoolHeap* pHeap = m_pMemoryPool->GetHeap();
     if (pHeap != nullptr) pHeap->LinkBlock(*this);
 }

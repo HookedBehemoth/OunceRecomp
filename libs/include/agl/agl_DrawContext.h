@@ -381,13 +381,9 @@ public:
         u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
         return pBase != nullptr ? pBase + GetElementOffset(copy, element) : nullptr;
     }
-    /// Flushes an element of the current copy when its memory pool is CPU-cached
+    // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
     GUEST_REPLACE(ubo_object_flush) void FlushElement(s32 element) const;
-    /// Drops the CPU cache's lines of an element of the current copy when its memory pool is CPU-cached
     GUEST_REPLACE(ubo_object_invalidate) void InvalidateElement(s32 element) const;
-    /// The same for the current copy's first element
-    void FlushCurrentCopy() const { FlushElement(0); }
-    void InvalidateCurrentCopy() const { InvalidateElement(0); }
     /// The copy after the current one, round the ring
     u32 GetNextCopy() const {
         const u32 next = GetCurrentCopy() + 1;

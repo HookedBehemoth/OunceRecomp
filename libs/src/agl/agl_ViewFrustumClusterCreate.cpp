@@ -37,7 +37,6 @@ void ViewFrustumCluster::CreateBlocks(sead::Heap* pHeap) {
     tempBlock.AddMember(1, 1, kTypeUint, 4);
     tempBlock.AllocateMemory(pHeap, 1, 1);
     *reinterpret_cast<u32*>(tempBlock.GetMemberAddress(0)) = 0;
-    tempBlock.FlushCurrentCopy();
 }
 
 void ViewFrustumCluster::Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap) {

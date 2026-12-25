@@ -364,7 +364,6 @@ void BlocksPlacementWrite(const ModelUnit& m, const nn::g3d::ShapeObj& item, Sha
         nn::gfx::Buffer* pSlot = BlocksSlotAt(item, cur, k);
         u8* pBlk = pSlot ? static_cast<u8*>(pSlot->Map()) : nullptr;
         if (pBlk != nullptr) std::memcpy(pBlk + off, pWords, 4u * nWords);
-        if (pSlot) pSlot->FlushMappedRange(0, nn::g3d::ShapeObj::WorldBlockFlushSize);
     }
     rec.dirty = BlocksMarkOtherCopies(rec.dirty, member, cur);
 }
@@ -457,7 +456,6 @@ void BlocksShapeRefresh(const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, u32
                         d = rec.dirty;
                         if (left == 0) rec.dirty = d = d & ~cb[b];
                     }
-                    if (pDstSlot) pDstSlot->FlushMappedRange(0, nn::g3d::ShapeObj::WorldBlockFlushSize);
                     --left;
                     if (left == -1) break;
                 }

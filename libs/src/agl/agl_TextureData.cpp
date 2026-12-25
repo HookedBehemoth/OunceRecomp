@@ -10,7 +10,6 @@
 #include "engine/engine_Deviation.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_Device.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
@@ -196,15 +195,7 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
     const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;   // DEVIATION(texture-texels-host-store)
     if (pTexels != nullptr) {
         u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize;
-        const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
-        const u32 size = data.texture.imageSize;
-        std::memcpy(pTo, pTexels, size);
-        if (vk::MemoryPool* pNativePool = pool.GetNativePool()) {
-            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
-                const u64 first = nn::util::AlignDown(offset, 0x40);
-                nn::gfx::MemoryPool::FlushMappedRange(pNativePool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
-            }
-        }
+        std::memcpy(pTo, pTexels, data.texture.imageSize);
     }
     InitializeObjects(data.texture);
     SetRegistered(data);
@@ -1044,17 +1035,6 @@ bool TextureDataMgr::ApplyMoves() {
 }
 
 void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
-    if (data.shareLink.prev == nullptr) {
-        if (vk::MemoryPool* pNativePool = pool.GetNativePool()) {
-            const u64 texels = data.memory.GetAddress() + TextureMemory::HeaderSize;
-            const u64 offset = texels - pool.base;
-            const u32 size = data.texture.imageSize;
-            if (NN_UTIL_HAS_ANY(nn::gfx::MemoryPool::GetFlags(pNativePool), nn::gfx::NvnMemoryPoolFlags::CpuCached)) {
-                const u64 first = nn::util::AlignDown(offset, 0x40);
-                nn::gfx::MemoryPool::FlushMappedRange(pNativePool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
-            }
-        }
-    }
     Rebind(data, data.memory.GetAddress(), data.texture, pool);
 }
 
