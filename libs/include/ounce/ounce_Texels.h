@@ -17,14 +17,19 @@ bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels,
 void HandOverWrittenStorage(const agl::TextureData& texture);
 
 enum class TileEvent {
-    Loaded,   // its file's texels were written into its memory
-    Moved,    // its memory was moved, and a new texture made over it
+    Loaded,   // its file's texels were written into its memory since the last texture over it
+    Kept,     // a new texture over memory that was there before: the tile was moved, or taken back after its release
 };
-/// A terrain tile's texture over its memory, which holds its file's texels: they go into its image; of a moved one only
-/// when nothing else is in the image yet (what the GPU drew is not in the memory)
+/// A file's texels were written into a tile's memory (pTile: what the tile is known by): until the tile's next texture is
+/// made, which takes the mark
+void MarkTileWritten(const void* pTile);
+/// Whether they were since the tile's last texture; the mark goes
+bool TakeTileWritten(const void* pTile);
+/// A terrain tile's texture over its memory. Of a loaded one the memory's bytes go into its image, whatever that held; of a
+/// kept one only when nothing is in the image yet: what the GPU drew into a tile is in its image and never in its memory
 void HandOverTile(const agl::TextureData& tile, TileEvent event);
 struct TileCounts {
-    s64 loaded, moved, bytes, refused;
+    s64 loaded, kept, bytes, refused;
     f64 milliseconds;
 };
 TileCounts GetTileCounts();

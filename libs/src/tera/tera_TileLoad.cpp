@@ -4,6 +4,7 @@
 #include "agl/agl_TextureFormat.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
+#include "ounce/ounce_Texels.h"
 #include "sead/sead_Decompressor.h"
 #include "tera/tera_System.h"
 #include "nn/util/util_BitUtil.h"
@@ -130,6 +131,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const char* const& /*path*/, cons
             if (content->layout_version[0] == layout_version[0] && content->layout_version[1] == layout_version[1]) {
                 // (the tile's own memory keeps them: each texture made over it takes them from there, ResourceData)
                 std::memcpy(GetCpuAddress(*load.gpu_memory), content->gpu_texels.Get(), content->gpu_texels.size);
+                ounce::MarkTileWritten(&data);
                 data.load_flags = data.load_flags | ResourceLoadFlag::GpuTexels;
                 needsUpload = false;
             } else {

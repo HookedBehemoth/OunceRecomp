@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <unordered_set>
 
 extern "C" {
 
@@ -118,13 +120,25 @@ bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels,
 }
 
 namespace {
-bl_stats s_LoadedTiles, s_MovedTiles;
+bl_stats s_LoadedTiles, s_KeptTiles;
 std::atomic<s64> s_RefusedTiles;
+std::mutex s_WrittenMutex;
+std::unordered_set<const void*> s_WrittenTiles;   // (under s_WrittenMutex)
 }  // namespace
 
+void MarkTileWritten(const void* pTile) {
+    const std::lock_guard lock(s_WrittenMutex);
+    s_WrittenTiles.insert(pTile);
+}
+
+bool TakeTileWritten(const void* pTile) {
+    const std::lock_guard lock(s_WrittenMutex);
+    return s_WrittenTiles.erase(pTile) != 0;
+}
+
 TileCounts GetTileCounts() {
-    return {s_LoadedTiles.uploads, s_MovedTiles.uploads, s_LoadedTiles.bytes + s_MovedTiles.bytes, s_RefusedTiles,
-            static_cast<f64>(s_LoadedTiles.ns + s_MovedTiles.ns) / 1e6};
+    return {s_LoadedTiles.uploads, s_KeptTiles.uploads, s_LoadedTiles.bytes + s_KeptTiles.bytes, s_RefusedTiles,
+            static_cast<f64>(s_LoadedTiles.ns + s_KeptTiles.ns) / 1e6};
 }
 
 void HandOverTile(const agl::TextureData& tile, TileEvent event) {
@@ -134,7 +148,7 @@ void HandOverTile(const agl::TextureData& tile, TileEvent event) {
     const auto* pTexels = tile.GetCpuAddress();
     if (pNvnTexture != nullptr && pTexels != nullptr &&
         nvn_texels_storage(isLoaded ? GPU_TEXELS_TERRAIN : GPU_TEXELS_TERRAIN_KEPT, pNvnTexture, pTexels, tile.shape.size,
-                           isLoaded ? &s_LoadedTiles : &s_MovedTiles)) {
+                           isLoaded ? &s_LoadedTiles : &s_KeptTiles)) {
         return;
     }
     ++s_RefusedTiles;

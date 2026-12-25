@@ -15,7 +15,10 @@ manager. Each file holds the tile's GPU texels in the console's block-linear lay
 1. `tera::StreamManager::LoadTile` (terrain_tile_load) unpacks the file and copies those texels into the tile's memory, as
    the game does.
 2. `tera::ResourceData::Construct` makes the tile's texture over that memory. `ounce::HandOverTile` then makes level 0 of
-   the memory linear, in the texture's layout, and uploads it into the texture's image.
+   the memory linear, in the texture's layout, and uploads it into the texture's image. A tile taken back after its release
+   gets a new texture over the memory it still has, with no load: its image takes the memory's bytes only when it holds
+   nothing, because a normal map the GPU drew is in the image alone (its memory is zero, and zeros over it turn the ground
+   black).
 3. When the stream's heap is compacted, the memory moves with its texels, and `tera::OnTextureMoved` makes a new texture
    over the new place. Its image takes the texels again, unless the image already holds something else.
 

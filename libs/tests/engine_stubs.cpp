@@ -112,6 +112,8 @@ namespace ounce {
 __attribute__((weak)) bool HandOverStorageTexels(const agl::TextureData&, const void*, u64) { return true; }
 __attribute__((weak)) void HandOverWrittenStorage(const agl::TextureData&) {}
 __attribute__((weak)) void HandOverTile(const agl::TextureData&, TileEvent) {}
+__attribute__((weak)) void MarkTileWritten(const void*) {}
+__attribute__((weak)) bool TakeTileWritten(const void*) { return false; }
 }  // namespace ounce
 
 namespace sead {

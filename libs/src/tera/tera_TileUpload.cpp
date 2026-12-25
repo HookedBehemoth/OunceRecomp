@@ -47,9 +47,8 @@ agl::TextureData Describe(const Descriptor& desc) {
     return texture;
 }
 
-/// Whether the texture's memory holds its file's texels (a polish sets GpuTexels too: its texture holds nothing else then,
-/// or it was moved, and nothing has its texels)
-bool HasFileTexels(const ResourceData& data) {
+/// Whether the texture's memory may hold its file's texels (a polish sets GpuTexels too, and its memory holds nothing)
+bool MayHoldFileTexels(const ResourceData& data) {
     return NN_UTIL_HAS_ANY(data.load_flags, ResourceLoadFlag::GpuTexels) && !NN_UTIL_HAS_ANY(data.load_flags, ResourceLoadFlag::Uploaded);
 }
 
@@ -116,8 +115,9 @@ ResourceData* ResourceData::Construct(void* memory, const Descriptor& desc, cons
     data.load_flags = flags;
     data.Setup(desc, gpu_memory, texels, extra);
     // DEVIATION(texture-storage-handed-over)
-    if (gpu_memory.pPool != nullptr && HasFileTexels(data)) {
-        ounce::HandOverTile(data.sampler, ounce::TileEvent::Loaded);
+    const bool isWritten = ounce::TakeTileWritten(memory);
+    if (gpu_memory.pPool != nullptr && MayHoldFileTexels(data)) {
+        ounce::HandOverTile(data.sampler, isWritten ? ounce::TileEvent::Loaded : ounce::TileEvent::Kept);
         OUNCE_DEVIATION(texture-storage-handed-over);
     }
     return &data;
@@ -161,8 +161,8 @@ void OnTextureMoved(void* /*owner*/, const StreamNotice& notice) {
     ResourceData& data = *key.node->FindResource(desc.slot)->data;
     data.Setup(desc, *notice.gpu_memory, texels, extra);
     // DEVIATION(texture-storage-handed-over)
-    if (notice.gpu_memory->pPool != nullptr && HasFileTexels(data)) {
-        ounce::HandOverTile(data.sampler, ounce::TileEvent::Moved);
+    if (notice.gpu_memory->pPool != nullptr && MayHoldFileTexels(data)) {
+        ounce::HandOverTile(data.sampler, ounce::TileEvent::Kept);
         OUNCE_DEVIATION(texture-storage-handed-over);
     }
 }
