@@ -154,6 +154,7 @@ MemoryFigures Memory::GetFigures() {
     {
         const host::ScopedLock lock(m_Mutex);
         figures.pages = m_MappedPages;
+        figures.usedSystem = m_SystemUsed;
         regions.reserve(m_Regions.size());
         for (const Region& region : m_Regions) regions.push_back({GetBase(region.mapping), region.mapping.GetSize(), MemoryKind::Region});
     }

@@ -31,6 +31,7 @@ struct MemoryRange {
 struct MemoryFigures {
     uint64_t handedOut;   ///< the program, the system's part, the heap and the regions, whole
     uint64_t pages;       ///< mapped by the game outside the heap
+    uint64_t usedSystem;  ///< of the system's part (AllocateSystem)
     uint64_t residentProgram, residentSystem, residentVirtualHeap, residentHeap, residentRegions;
 };
 

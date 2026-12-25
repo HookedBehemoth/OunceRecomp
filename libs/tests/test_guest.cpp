@@ -479,7 +479,15 @@ void TestRegionsPastTheRows() {
         GetMemory().FreeRegion(region);
     };
     { GuestThread(&many, 44, "ManySizes"); }
-    { GuestThread(&one, 44, "AfterIt"); }
+    const ThreadCounts before = Thread::GetCounts();
+    const uint64_t systemUsed = GetMemory().GetFigures().usedSystem;
+    {
+        GuestThread thread(&one, 44, "AfterIt");
+        const ThreadCounts counts = Thread::GetCounts();
+        NN_TEST_CHECK(counts.made == before.made + 1 && counts.alive == before.alive + 1);
+    }
+    NN_TEST_CHECK(Thread::GetCounts().made == before.made + 1 && Thread::GetCounts().alive == before.alive);
+    NN_TEST_CHECK(GetMemory().GetFigures().usedSystem >= systemUsed + kStackSize);
     NN_TEST_CHECK(s_IsWritable && !s_IsLastFixed && s_IsFirstFixed);
 }
 

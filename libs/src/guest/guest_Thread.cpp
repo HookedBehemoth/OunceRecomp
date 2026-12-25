@@ -62,6 +62,10 @@ public:
             return;
         }
     }
+    int GetCount() {
+        const host::ScopedReadLock lock(m_Lock);
+        return m_Count;
+    }
     template <typename F>
     void ForEach(F&& visit) {
         const host::ScopedReadLock lock(m_Lock);
@@ -87,7 +91,8 @@ constinit ThreadList s_Threads;
 
 constinit thread_local Thread* t_pCurrent = nullptr;
 constinit std::atomic<uint32_t> s_NextHandle{0x10001};
-constinit std::atomic<uint64_t> s_NextId{0x51};
+constexpr uint64_t kFirstId = 0x51;
+constinit std::atomic<uint64_t> s_NextId{kFirstId};
 
 uint32_t& HandleOf(nn::os::ThreadType* pType) { return reinterpret_cast<ThreadTypeFields*>(pType)->handle; }
 
@@ -228,6 +233,8 @@ void Thread::Destroy(Thread* pThread) {
     delete pThread->m_pOwnContext;
     delete pThread;
 }
+
+ThreadCounts Thread::GetCounts() { return {s_NextId.load(std::memory_order_relaxed) - kFirstId, s_Threads.GetCount()}; }
 
 void Thread::AdoptType() {
     nn::os::ThreadType* pType = At<LocalRegion>(m_LocalRegion).pType;

@@ -24,6 +24,11 @@ enum class ThreadHandle : uint32_t {
     Current = 0xFFFF8000,   ///< the calling thread, whichever it is
 };
 
+struct ThreadCounts {
+    uint64_t made;   ///< since the start
+    int alive;       ///< not yet destroyed
+};
+
 /// A thread of the guest: a thread of the PC's, with a context and the thread-local memory the SDK expects. A thread lives
 /// from Create to Destroy
 class Thread {
@@ -56,6 +61,7 @@ public:
     void Join();
     /// It has ended, or was never run
     static void Destroy(Thread* pThread);
+    static ThreadCounts GetCounts();
 
     uint64_t GetId() const { return m_Id; }
     ThreadHandle GetHandle() const { return m_Handle; }
