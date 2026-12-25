@@ -45,8 +45,9 @@ uint64_t GetImageBase() { return reinterpret_cast<uint64_t>(hos_image_mem); }
 Memory& GetMemory() { return s_Memory; }
 
 host::Mapping Memory::Reserve(uint64_t fixedAddress, size_t size, size_t alignment, const char* pWhat) {
-    host::Result<host::Mapping> result = m_pFixed ? host::Mapping::ReserveAt(fixedAddress, size) : host::Mapping::Reserve(size, alignment);
-    if (!result && m_pFixed) {
+    const bool isFixed = m_pFixed && fixedAddress != 0;
+    host::Result<host::Mapping> result = isFixed ? host::Mapping::ReserveAt(fixedAddress, size) : host::Mapping::Reserve(size, alignment);
+    if (!result && isFixed) {
         host::Fatal("mem: the fixed address %#llx (%#zx bytes) is taken (mem.fixed=0 lets the system choose)",
                     static_cast<unsigned long long>(fixedAddress), size);
     }
@@ -212,7 +213,7 @@ uint64_t Memory::AllocateSystem(uint64_t size, uint64_t alignment) {
 uint64_t Memory::AllocateRegion(uint64_t size, uint64_t alignment) {
     alignment = std::max(alignment, kPageSize);
     size = (size + kPageSize - 1) & ~(kPageSize - 1);
-    uint64_t fixedAddress = 0;
+    uint64_t fixedAddress = 0;   // (0: the system chooses)
     if (m_pFixed) {
         const Thread* pSelf = Thread::Current();
         const host::ScopedLock lock(m_Mutex);
@@ -227,6 +228,12 @@ uint64_t Memory::AllocateRegion(uint64_t size, uint64_t alignment) {
     const host::ScopedLock lock(m_Mutex);
     m_Regions.push_back({std::move(mapping), nullptr});
     return base;
+}
+
+void Memory::ForgetThread(uint64_t id) {
+    if (!m_pFixed) return;
+    const host::ScopedLock lock(m_Mutex);
+    m_pFixed->Forget(id);
 }
 
 void Memory::FreeRegion(uint64_t base) {

@@ -224,6 +224,7 @@ void Thread::Join() {
 
 void Thread::Destroy(Thread* pThread) {
     s_Threads.Remove(pThread);
+    GetMemory().ForgetThread(pThread->m_Id);
     delete pThread->m_pOwnContext;
     delete pThread;
 }

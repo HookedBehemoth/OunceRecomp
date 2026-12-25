@@ -256,6 +256,42 @@ void TestFixedAddresses() {
     NN_TEST_CHECK(take(2, "Resource Memory", 300 << 20, 0x10000) == 0x1b9820000000 && take(2, "Resource Memory", 300 << 20, 0x10000) == 0x1b9840000000);
 }
 
+/// Threads of one name that end give their rows back, and no window: each thread's addresses are what they are when none ends
+void TestFixedAddressesOfManyThreads() {
+    static FixedAddresses s_Ending, s_Staying;
+    constexpr uint64_t kThreads = 3000;
+    bool isSame = true;
+    for (uint64_t owner = 1; owner <= kThreads; ++owner) {
+        const uint64_t address = s_Ending.Take(owner, "Remade", 0x10000, 0x10000);
+        s_Ending.Forget(owner);
+        isSame = isSame && address != 0 && address == s_Staying.Take(owner, "Remade", 0x10000, 0x10000);
+    }
+    NN_TEST_CHECK(isSame && s_Ending.GetKeyCount() == 0 && s_Staying.GetKeyCount() == static_cast<int>(kThreads));
+    bool isFixed = true;   // (more threads than there are rows)
+    for (uint64_t owner = kThreads + 1; owner <= 5 * kThreads; ++owner) {
+        isFixed = isFixed && s_Ending.Take(owner, "Remade", 0x10000, 0x10000) >= FixedAddresses::kRegions;
+        s_Ending.Forget(owner);
+    }
+    NN_TEST_CHECK(isFixed && s_Ending.GetKeyCount() == 0);
+}
+
+void TestFixedAddressesFull() {
+    static FixedAddresses s_Rows, s_Windows;
+    uint64_t rows = 0;
+    while (rows < 10000 && s_Rows.Take(rows + 1, "Many", 0x10000, 0x10000) != 0) ++rows;
+    NN_TEST_CHECK(rows == 4096 && s_Rows.Take(1, "Many", 0x20000, 0x10000) == 0);
+    NN_TEST_CHECK(s_Rows.Take(1, "Many", 0x10000, 0x10000) != 0);   // (the threads that have their rows go on)
+    s_Rows.Forget(7);
+    NN_TEST_CHECK(s_Rows.GetKeyCount() == 4095 && s_Rows.Take(20000, "Many", 0x10000, 0x10000) != 0);
+
+    constexpr uint64_t kWindowSize = uint64_t{1} << 29, kAll = uint64_t{1} << 17;
+    NN_TEST_CHECK(s_Windows.Take(1, "Large", kAll * kWindowSize, 0x10000) == 0);   // (more than there is beside its first window)
+    uint64_t windows = 0;
+    while (windows <= kAll && s_Windows.Take(2, "Large", kWindowSize - 0x10000, 0x10000) != 0) ++windows;
+    NN_TEST_CHECK(windows == kAll - 1 && s_Windows.Take(3, "Large", 0x10000, 0x10000) == 0);
+    NN_TEST_CHECK(s_Windows.Take(4, "Large", 2 * kWindowSize, 0x10000) == 0);
+}
+
 // ---- threads, calls, fibers ----
 
 void TestPlacement() {
@@ -421,6 +457,30 @@ void TestRegionsOfRemadeThreads() {
     for (const auto& regions : s_Regions) {
         for (const uint64_t region : regions) GetMemory().FreeRegion(region);
     }
+}
+
+/// A thread that asks for more sizes than there are rows gets memory all the same, and its end gives the rows back
+void TestRegionsPastTheRows() {
+    static bool s_IsWritable, s_IsLastFixed, s_IsFirstFixed;
+    const auto isFixed = [](uint64_t region) { return region >= FixedAddresses::kRegions && region < FixedAddresses::kRegions + (uint64_t{1} << 46); };
+    auto many = [isFixed] {
+        s_IsWritable = true;
+        for (uint64_t i = 1; i <= 4200; ++i) {
+            const uint64_t region = GetMemory().AllocateRegion(i * 0x1000, 0x10000);
+            uint8_t& last = *reinterpret_cast<uint8_t*>(region + i * 0x1000 - 1);
+            s_IsWritable = s_IsWritable && region % 0x10000 == 0 && last == 0 && (last = 1) == 1;
+            s_IsLastFixed = isFixed(region);
+            GetMemory().FreeRegion(region);
+        }
+    };
+    auto one = [isFixed] {
+        const uint64_t region = GetMemory().AllocateRegion(0x1000, 0x10000);
+        s_IsFirstFixed = isFixed(region);
+        GetMemory().FreeRegion(region);
+    };
+    { GuestThread(&many, 44, "ManySizes"); }
+    { GuestThread(&one, 44, "AfterIt"); }
+    NN_TEST_CHECK(s_IsWritable && !s_IsLastFixed && s_IsFirstFixed);
 }
 
 // ---- the kernel's waits ----
@@ -608,12 +668,15 @@ int main() {
     TestJumps();
     TestPlacement();
     TestFixedAddresses();
+    TestFixedAddressesOfManyThreads();
+    TestFixedAddressesFull();
     GetMemory().Initialize(hos_image_end);
     TestImage();
     TestMemory();
     Thread::BecomeMain(kStackSize);
     TestThreads();
     TestRegionsOfRemadeThreads();
+    TestRegionsPastTheRows();
     TestCalls();
     TestFibers();
     TestArbitration();

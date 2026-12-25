@@ -20,9 +20,13 @@ public:
     static constexpr uint64_t kRegions = 0x040000000000;   // (to 0x440000000000)
 
     /// The next region's address for the thread of that name whose id is `owner` (0: a thread of the PC's). Not its Thread*, whose
-    /// memory the next thread of the name may get: it would go on in the ended one's windows, or not, as the heap has it. The
-    /// caller holds the memory's lock
+    /// memory the next thread of the name may get: it would go on in the ended one's windows, or not, as the heap has it. 0
+    /// (logged once): no row or no window is free. The caller holds the memory's lock
     uint64_t Take(uint64_t owner, const char* pName, uint64_t size, uint64_t alignment);
+    /// The thread has ended: its rows are free for others. Its windows stay taken: which window a later thread gets would else
+    /// follow whether this one had ended yet. The caller holds the memory's lock
+    void Forget(uint64_t owner);
+    int GetKeyCount() const { return m_KeyCount; }
 
 private:
     static constexpr int kWindowBits = 29;   // (512 MiB each)
@@ -32,28 +36,30 @@ private:
     struct Key {
         uint64_t owner;
         uint64_t name, size;
+        int nameIndex;   ///< the owner's among those of its name
         uint32_t window;
         uint64_t next;
     };
     struct Name {
-        uint64_t owner;
         uint64_t name;
-        int index;   ///< among the owners of its name
+        int ownerCount;   ///< the threads of the name so far, the ended ones too
     };
 
     static constexpr uint64_t GetWindowBase(uint64_t window) { return kRegions + (window << kWindowBits); }
     bool IsTaken(uint32_t window) const { return ((m_Taken[window / 32] >> (window % 32)) & 1) != 0; }
     void SetTaken(uint32_t window) { m_Taken[window / 32] |= 1u << (window % 32); }
 
-    Key& FindKey(uint64_t owner, const char* pName, uint64_t size);
-    int FindNameIndex(uint64_t owner, uint64_t name);
-    uint32_t ClaimWindow(uint64_t hash, const char* pName, uint64_t size);
-    void MoveOn(Key& key, uint64_t size, uint64_t alignment);
+    Key* FindKey(uint64_t owner, const char* pName, uint64_t size);   ///< null: no row or no window is free
+    int GetNameIndex(uint64_t owner, uint64_t name);
+    uint32_t ClaimWindow(uint64_t hash, const char* pName, uint64_t size);   ///< kWindows: none is free
+    bool MoveOn(Key& key, uint64_t size, uint64_t alignment);                ///< false: there are not that many in a row
 
     uint32_t m_Taken[kWindows / 32] = {};
     Key m_Keys[kKeys] = {};
     Name m_Names[kNames] = {};
     int m_KeyCount = 0, m_NameCount = 0;
+    int m_LoggedProbes = 0;
+    bool m_IsFullLogged = false;
 };
 
 }  // namespace guest

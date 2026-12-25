@@ -63,6 +63,8 @@ public:
     /// A mapping of its own, zeroed; ends the process when there is none
     uint64_t AllocateRegion(uint64_t size, uint64_t alignment);
     void FreeRegion(uint64_t base);
+    /// The thread of that id asks for no more regions. Those it has stay
+    void ForgetThread(uint64_t id);
     /// False: more than the heap can hold. What it loses reads as zero if it grows again
     bool ResizeHeap(uint64_t size);
     /// The next `size` bytes of the heap; 0 when it has none left
