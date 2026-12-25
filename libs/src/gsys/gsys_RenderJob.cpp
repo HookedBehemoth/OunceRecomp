@@ -406,7 +406,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
     ctx.flags = (ctx.flags & ~JobContextFlag::MaskSelects) | selected;
 
     if (NN_UTIL_HAS_ANY(word, PassWord::JobMaskQueue)) {
-        if ((pass.queueFlags & PassQueueFlag::kForceMaskQueue) != 0 || (queue.flags & QueueFlag::kMaskQueue) != 0) {
+        if ((pass.queueFlags & PassQueueFlag::kForceMaskQueue) != 0 || (static_cast<u8>(queue.flags) & QueueFlag::kMaskQueue) != 0) {
             draw.mask |= JobMask::kQueue;
         }
     }
