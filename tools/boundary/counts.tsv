@@ -58,9 +58,9 @@ image_fn	image_symbols	48
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	2
-patch_at	patches	139
-patch_at_site	patches	64
-patch_func	patches	25
+patch_at	patches	140
+patch_at_site	patches	67
+patch_func	patches	26
 replace	agl	346
 replace	engine	105
 replace	g3d	5

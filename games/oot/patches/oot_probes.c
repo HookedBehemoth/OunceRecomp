@@ -306,6 +306,48 @@ PATCH_AT(0x8036c8b0, word(0x1e202008), before, s0, hos_oot_freeze_preactor_timer
     return frozen || clocks_held ? *(const float *)GP(g + 0xd0) : timer;
 }
 
+/* While frozen, the physics is held as the game's own pauses hold it. module_calc merges what each pause holds
+   (GamePause, LoadingPause, ...) into one set (the module's +0x480: 128 bits, a bit for each group, then a table from the
+   hash of a group's name to its bit) and hands it to the physics with the frame's step (f_83b89870), then to the frame's
+   jobs. A held physics keeps its last step, and its worlds take in added and removed bodies and do not step
+   (f_806a4140, f_806a4570). A step of 0 is no pause to Havok: the worlds went on stepping by it with 1/step = inf, and
+   the first moving step after the freeze crashed in the contact solver (f_8177b2a0, a wild read). The set is made anew
+   after it was handed over, so the bit is set where it is made and where it is used (DEVIATION(world-freeze)) */
+typedef struct __attribute__((may_alias)) {
+    uint32_t bits[4];
+    uint64_t names;   /* (HoldNames) */
+} HoldSet;
+typedef struct __attribute__((may_alias)) {
+    uint64_t names, bits;   /* (uint32_t[size], by the hash modulo the size, then the next; 0 is free; uint8_t[size]) */
+    uint32_t count, size;
+} HoldNames;
+enum { HOLD_PHYSICS = 0x51897502 };
+PATCH_AT(0x80706de0, word(0x91120261), before, none, hos_oot_freeze_physics, as(x19, module)) {   /* add x1, x19, #0x480 */
+    HoldSet *set = GUEST(HoldSet, module + 0x480);
+    if (!frozen || !set->names) return;
+    const HoldNames *names = GUEST(HoldNames, set->names);
+    if (!names->names || !names->bits) return;
+    for (uint32_t n = 0; n < names->size; ++n) {
+        const uint32_t at = (HOLD_PHYSICS % names->size + n) % names->size;
+        const uint32_t name = ((const uint32_t *)GP(names->names))[at];
+        if (!name) return;
+        if (name != HOLD_PHYSICS) continue;
+        const uint8_t bit = ((const uint8_t *)GP(names->bits))[at];
+        set->bits[bit >> 5] |= 1u << (bit & 31);
+        return;
+    }
+}
+PATCH_AT_SITE(0x80707100, word(0x91120261), before, none, hos_oot_freeze_physics, as(x19, module));   /* add x1, x19, #0x480 */
+PATCH_AT_SITE(0x807070c4, word(0xb9048e6b), after, none, hos_oot_freeze_physics, as(x19, module));    /* str w11, [x19, #0x48c] */
+PATCH_AT_SITE(0x80707350, word(0xb9048e6b), after, none, hos_oot_freeze_physics, as(x19, module));    /* str w11, [x19, #0x48c] */
+
+/* The player camera's update by a step of 0 (its input's +8: each frozen frame, and the first frame after a freeze) is
+   left out. It divides by the step: the speeds it keeps became NaN (0 * inf), and the main view, which takes over no
+   NaN (f_8072b580), stood still for the rest of the run after a freeze (DEVIATION(world-freeze)) */
+PATCH_FUNC(0x80644c80, word(0xd503237f), body(0x7c1faf359af54b78), aapcs, none, hos_oot_freeze_camera, orig, as(x0, camera), as(x1, input)) {
+    if (*(const float *)GP(input + 8) != 0.0f) guest_orig(orig, camera, input);
+}
+
 /* While the system task's clocks are held for an early freeze to come, the vfx groups' steps (vfx_step_write: group 1
    the frame ratio, groups 0 and 2 and the system's last group the core record's step) are 0, so that every emitter made
    before the freeze's last frames has run the same frames at it (DEVIATION(world-freeze)) */
