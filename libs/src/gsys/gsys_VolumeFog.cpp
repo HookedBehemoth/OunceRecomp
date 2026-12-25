@@ -208,7 +208,7 @@ void UpdateExposure(EnvVolumeFog& fog, const RmScene& scene, f32 intensity) {
 u32 GetUsesHistory(const EnvVolumeFog& fog, u32 wasEnabled, bool jumped, bool modeChanged) {
     const bool noHistory = (s_pVolumeFogHistorySource->flags & VolumeFogHistorySource::Flag_NoHistory) != 0;
     const bool restarts = fog.framesWithoutHistory > 0 || jumped || modeChanged || noHistory;
-    return restarts ? 0 : wasEnabled & fog.flags >> 1;
+    return restarts ? 0 : wasEnabled & static_cast<u32>(fog.flags) >> 1;
 }
 
 }  // namespace

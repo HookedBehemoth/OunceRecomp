@@ -62,7 +62,7 @@ void MovingAverage::Add(f32 value, s32 frameCount) {
 }
 
 void SceneShadingAnalyzer::UpdateA(bool restarts) {
-    const bool isFixed = (fixedFlags & Fixed_A) != 0;
+    const bool isFixed = NN_UTIL_HAS_ANY(fixedFlags, SceneShadingFixedFlag::A);
     f32 value = mode == Mode::One ? 1.0f : 0.0f;
     if (mode == Mode::Read) {
         auto& sums = BeginRead<LightSumBlock>(sumsA);
@@ -73,12 +73,12 @@ void SceneShadingAnalyzer::UpdateA(bool restarts) {
     if (restarts && !isFixed) return;
 
     averageA.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::shadowRatioSmoothingFrameNum>());
-    fixedFlags &= static_cast<u8>(~Fixed_A);
+    fixedFlags = fixedFlags & ~SceneShadingFixedFlag::A;
 }
 
 void SceneShadingAnalyzer::UpdateB(bool skips) {
     auto& sums = BeginRead<LightSumBlock>(sumsB);
-    const bool isFixed = (fixedFlags & Fixed_B) != 0;
+    const bool isFixed = NN_UTIL_HAS_ANY(fixedFlags, SceneShadingFixedFlag::B);
     f32 value = fixedB;
     if (!isFixed) {
         value = 0.0f;
@@ -90,7 +90,7 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
     if (isFixed || !skips) {
         averageB.Add(1.0f - value,
                      pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::probeRatioSmoothingFrameNum>());
-        fixedFlags &= static_cast<u8>(~Fixed_B);
+        fixedFlags = fixedFlags & ~SceneShadingFixedFlag::B;
     }
     sums.sum = 0.0f;
     sums.unk04 = 0.0f;
@@ -111,8 +111,8 @@ void SceneShadingAnalyzer::UpdateTint(const RmScene& scene) {
 
 void SceneShadingAnalyzer::UpdateC() {
     auto& sums = BeginRead<LightSumBlock>(sumsC);
-    const f32 value = (fixedFlags & Fixed_C) != 0 ? fixedC : sums.sum * SumScale;
-    fixedFlags &= static_cast<u8>(~Fixed_C);
+    const f32 value = NN_UTIL_HAS_ANY(fixedFlags, SceneShadingFixedFlag::C) ? fixedC : sums.sum * SumScale;
+    fixedFlags = fixedFlags & ~SceneShadingFixedFlag::C;
     sums.sum = 0.0f;
     sumsC.FlushCurrentCopy();
     averageC.Add(value,

@@ -73,13 +73,13 @@ void SceneEnvValues::Update(const EnvPaletteRequest& request) {
 }
 
 void WorldEnv::SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvOverride& override) {
-    const u64 asked = override.flags;
+    const WorldEnvOverrideFlag asked = override.flags;
     const EnvPaletteName& ofEvent = state.pEvent->palette;
     const EnvPaletteName& ofManager = s_pWorldManager->palette;
     if (ofEvent.IsSet() || ofManager.IsSet()) {
         pRequest->palette = ofEvent.IsSet() ? ofEvent : ofManager;
         pRequest->jumps = 1;
-        flagsCf8 |= Flag_EventPalette;
+        flagsCf8 = flagsCf8 | WorldEnvFlag::EventPalette;
     } else if (override.actorPalette.IsSet()) {
         pRequest->palette = override.actorPalette;
         pRequest->speed = override.paletteSpeed;
@@ -90,13 +90,13 @@ void WorldEnv::SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvOverride
             pRequest->weight = override.regionWeight;
         }
         pRequest->speed = override.paletteSpeed;
-    } else if (asked & (WorldEnvOverride::Flag_Palette | WorldEnvOverride::Flag_WeightedPalette)) {
+    } else if (NN_UTIL_HAS_ANY(asked, WorldEnvOverrideFlag::Palette | WorldEnvOverrideFlag::WeightedPalette)) {
         const WorldEnvOverride::Palette& palette =
-            asked & WorldEnvOverride::Flag_Palette ? override.palette : override.weightedPalette;
+            NN_UTIL_HAS_ANY(asked, WorldEnvOverrideFlag::Palette) ? override.palette : override.weightedPalette;
         pRequest->palette = palette.name;
         pRequest->weight = palette.weight;
         pRequest->holdsLayers = 1;
-    } else if (asked & WorldEnvOverride::Flag_AreaPalette) {
+    } else if (NN_UTIL_HAS_ANY(asked, WorldEnvOverrideFlag::AreaPalette)) {
         if (override.areaPalette.IsSet()) {
             pRequest->palette = override.areaPalette;
         } else if (override.areaPalette2.IsSet()) {
@@ -115,8 +115,8 @@ void WorldEnv::SelectAreaLayer(EnvPaletteRequest* pRequest, const WorldEnvOverri
     if (state.pEvent->areaLayer.IsSet()) {
         layer.name = state.pEvent->areaLayer;
         pRequest->jumps = 1;
-        flagsCf8 |= Flag_EventAreaLayer;
-    } else if (override.flags & WorldEnvOverride::Flag_AreaLayer) {
+        flagsCf8 = flagsCf8 | WorldEnvFlag::EventAreaLayer;
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::AreaLayer)) {
         layer = override.areaLayer;
         pRequest->holdsLayers = 1;
     } else {
@@ -125,7 +125,7 @@ void WorldEnv::SelectAreaLayer(EnvPaletteRequest* pRequest, const WorldEnvOverri
 }
 
 void WorldEnv::SelectFirstLayer(EnvPaletteRequest* pRequest, const WorldEnvOverride& override) const {
-    if ((override.flags & WorldEnvOverride::Flag_FirstLayer) == 0) return;
+    if (!NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::FirstLayer)) return;
     pRequest->firstLayer = override.firstLayer;
     pRequest->holdsLayers = 1;
 }
@@ -135,8 +135,8 @@ void WorldEnv::SelectEventLayer(EnvPaletteRequest* pRequest, const WorldEnvOverr
     if (state.pEvent->eventLayer.IsSet()) {
         layer.name = state.pEvent->eventLayer;
         pRequest->jumpsEventLayer = 1;
-        flagsCf8 |= Flag_EventLayer;
-    } else if (override.flags & WorldEnvOverride::Flag_EventLayer) {
+        flagsCf8 = flagsCf8 | WorldEnvFlag::EventLayer;
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::EventLayer)) {
         layer = override.eventLayer;
         pRequest->holdsLayers = 1;
     } else if (s_pJobPalettePath != nullptr && s_pJobPalettePath[0] != '\0') {
@@ -153,13 +153,13 @@ void WorldEnv::SelectLocalLayer(EnvPaletteRequest* pRequest, const WorldEnvOverr
     if (state.pEvent->localLayer.IsSet()) {
         layer.name = state.pEvent->localLayer;
         pRequest->jumpsLocalLayer = 1;
-        flagsCf8 |= Flag_EventLocalLayer;
-    } else if (override.flags & WorldEnvOverride::Flag_ActorLayer) {
+        flagsCf8 = flagsCf8 | WorldEnvFlag::EventLocalLayer;
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::ActorLayer)) {
         layer.name = override.actorLayer;
         layer.speed = override.actorLayerSpeed;
-    } else if (override.flags & WorldEnvOverride::Flag_NoLocalLayer) {
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::NoLocalLayer)) {
         layer.speed = override.actorLayerSpeed;
-    } else if (override.flags & WorldEnvOverride::Flag_LocalLayer) {
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::LocalLayer)) {
         layer = override.localLayer;
         pRequest->holdsLayers = 1;
     } else {
@@ -169,7 +169,9 @@ void WorldEnv::SelectLocalLayer(EnvPaletteRequest* pRequest, const WorldEnvOverr
 }
 
 void WorldEnv::SelectPalettes(const WorldEnvOverride& override) {
-    constexpr u32 EventFlags = Flag_EventPalette | Flag_EventAreaLayer | Flag_EventLocalLayer | Flag_EventLayer;
+    constexpr WorldEnvFlag EventFlags =
+        WorldEnvFlag::EventPalette | WorldEnvFlag::EventAreaLayer | WorldEnvFlag::EventLocalLayer |
+        WorldEnvFlag::EventLayer;
     EnvPaletteRequest request;
     request.timeOfDay = state.timeOfDay;
     request.frames = state.frame.frames;
@@ -178,11 +180,11 @@ void WorldEnv::SelectPalettes(const WorldEnvOverride& override) {
     request.unk71e = state.unk03;
     request.jumpsEventLayer = state.isReset;
     request.jumpsLocalLayer = state.isReset;
-    request.jumps = (state.isReset & 1) || (override.flags & WorldEnvOverride::Flag_JumpsPalette) != 0;
-    if (flagsCf8 & EventFlags) {
+    request.jumps = (state.isReset & 1) || NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::JumpsPalette);
+    if (NN_UTIL_HAS_ANY(flagsCf8, EventFlags)) {
         // (the frame after an event's)
         request.jumps = 1;
-        flagsCf8 &= ~EventFlags;
+        flagsCf8 = flagsCf8 & ~EventFlags;
     }
 
     SelectPalette(&request, override);
@@ -201,7 +203,7 @@ void WorldEnv::SelectPalettes(const WorldEnvOverride& override) {
     if (request.areaLayer.speed == EnvPaletteSpeed::Now) request.jumpsWithArea = 1;
     if (request.localLayer.speed == EnvPaletteSpeed::Now) request.jumpsLocalLayer = 1;
     if (request.eventLayer.speed == EnvPaletteSpeed::Now) request.jumpsEventLayer = 1;
-    request.jumpsLocalLayers = (override.flags & WorldEnvOverride::Flag_JumpsLocalLayers) != 0;
+    request.jumpsLocalLayers = NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::JumpsLocalLayers);
     values.Update(request);
 }
 

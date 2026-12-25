@@ -34,7 +34,7 @@ void VfxViewQueues::Clear(u16 kind) {
             }
         }
     }
-    flags |= Flag_Changed;
+    flags = flags | VfxViewQueuesFlag::Changed;
 }
 
 void VfxQueueSet::ClearUnused(const VfxDrawView& view) {

@@ -130,7 +130,7 @@ void RmViewRecord::WriteSceneView(s32 copy) {
     pViewport528 = nullptr;
     for (s32 i = 0; i < TextureCount; ++i) {
         pTextures[i] = GetPrimitiveTexture(kDefaultTextures[i]);
-        textureStates[i].flags |= RmViewTextureState::Flag_Stale;
+        textureStates[i].flags = textureStates[i].flags | RmViewTextureStateFlag::Stale;
         textureStates[i].pSaved = nullptr;
     }
     if (pInlineArg != nullptr) nn::util::FillMemory(pInlineArg, 0, sizeof(*pInlineArg));

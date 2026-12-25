@@ -4,6 +4,7 @@
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace sead {
 class Heap;
@@ -36,15 +37,21 @@ struct VfxQueueTable {
     u8 reserved0a[6] = {};
 };
 
+/// VfxViewQueues::flags
+enum class VfxViewQueuesFlag : u8 {
+    None = 0,
+    Changed = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(VfxViewQueuesFlag)
+
 /// A view's vfx queues (0x78 bytes)
 struct VfxViewQueues {
     static constexpr s32 TableCount = 6;
-    static constexpr u8 Flag_Changed = 1u << 0;
 
     u8 reserved00[8] = {};
     VfxQueueTable tables[TableCount];    // +0x08
     u8 reserved68[0xc] = {};
-    u8 flags = 0;                        // +0x74
+    VfxViewQueuesFlag flags = VfxViewQueuesFlag::None;  // +0x74
     u8 reserved75[3] = {};
 
     /// The first record of the kind in each table is emptied.

@@ -23,6 +23,7 @@
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_PtrArray.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl {
 struct JobHolder;
@@ -330,37 +331,58 @@ struct GameBancParamResource;
 // and the view record's light set and split distances, 2 frame and view record flags, 3 and 4 engine calls. A word
 // whose meaning is unknown is unkXX, by its offset.
 
-namespace EnvRenderFlag {   // RmScene::renderFlags
-constexpr u64 Lights = 1ull << 1;              // the effects can make lights (f_82bea580), and the GPU culling runs
-constexpr u64 SkipD60Update = 1ull << 13;      // the D60 records' sampled view is not synced
-constexpr s32 C10Unk2cBit = 23;                // EnvC10::unk2c unless EnvFlag::C10FromEnv
-constexpr u64 FrameFlagUnk0 = 1ull << 26;      // with the view state: EnvFrameFlag::Unk0
-constexpr u64 Item21c = 1ull << 40;            // EnvProcedural::unk21c = 1
-constexpr u64 Item218 = 1ull << 41;            // EnvProcedural::unk218 = 1
-}  // namespace EnvRenderFlag
+enum class EnvRenderFlag : u64 {   // RmScene::renderFlags
+    None = 0,
+    ApplyRenderingMode = 1ull << 1,   // the scene's updates run
+    Lights = ApplyRenderingMode,   // the effects can make lights (f_82bea580), and the GPU culling runs
+    ThreeQuarters = 1ull << 3,   // the picture's size is fixed at three quarters of the base size
+    Half = 1ull << 4,   // at half of it
+    SizeChanged = 1ull << 6,   // the base size is set again
+    ModeChanged = 1ull << 10,   // the resolution's choice starts again
+    DynamicResolution = 1ull << 11,
+    UseExposureScale = 1ull << 12,   // baseExposureScale is exposureScale
+    SkipD60Update = 1ull << 13,   // the D60 records' sampled view is not synced
+    NoOccluderThreshold = 1ull << 17,
+    ProbeAtScene = 1ull << 18,
+    Unk20 = 1ull << 20,   // rendering modes Viewer, 4 and 5; alone: the cube probe's copy always moves
+    Unk21 = 1ull << 21,   // with Unk20: not that; its writer is not known
+    PictureChanged = 1ull << 25,
+    FrameFlagUnk0 = 1ull << 26,   // with the view state: EnvFrameFlag::Unk0
+    Item21c = 1ull << 40,   // RmItem::unk21c = 1
+    Item218 = 1ull << 41,   // RmItem::unk218 = 1
+};
+NN_UTIL_ENUM_FLAGS(EnvRenderFlag)
+constexpr s32 EnvRenderFlagBit_C10Unk2c = 23;   // EnvC10::unk2c unless EnvFlag::C10FromEnv
 
-namespace EnvLodFlag {      // RmScene::lodFlags
-constexpr u32 LocalShadowA = 1u << 0;          // with LocalShadowB: the local shadow's last two words 0, 0.001
-constexpr u32 LocalShadowB = 1u << 1;
-constexpr u32 LocalShadowKeep = 1u << 2;       // ... unless this
-}  // namespace EnvLodFlag
+enum class EnvLodFlag : u32 {   // RmScene::lodFlags
+    None = 0,
+    StaticDepthShadow = 1u << 0,   // SceneShadowSetting::isEnableStaticDepthShadow
+    Unk1 = 1u << 1,   // as StaticDepthShadow for the local shadow's fade; its writer is not known
+    StaticLocalDepthShadow = 1u << 2,   // SceneShadowSetting::isEnableStaticLocalDepthShadow
+    HoldsResolution = 1u << 5,   // the resolution's level is held
+};
+NN_UTIL_ENUM_FLAGS(EnvLodFlag)
 
-namespace EnvFlag {         // RmScene::envFlags
-constexpr u32 C10FromEnv = 1u << 5;            // EnvC10::unk2c is bit C10ValueBit
-constexpr s32 C10ValueBit = 6;
-constexpr u32 OverrideCharaLightSpecular = 1u << 9;   // the next two in place of the scene's values
-constexpr u32 CharaLightSpecularOn = 1u << 10;
-constexpr u32 CharaLightSubSpecularOn = 1u << 11;
-constexpr u32 ClearUnk80 = 1u << 12;           // EnvProcedural::unk80 = 0
-constexpr u32 NoStaticShadow = 3u << 13;       // the static depth shadow is off
-constexpr u32 KeepsNoseShadowDeformRatio = 1u << 18;   // the world leaves the scene's value
-constexpr u32 SkyFogOff = 1u << 17;   // the item's skyFogOn is 0
-}  // namespace EnvFlag
+enum class EnvFlag : u32 {   // RmScene::envFlags
+    None = 0,
+    C10FromEnv = 1u << 5,   // EnvC10::unk2c is bit EnvFlagBit_C10Value
+    OverrideCharaLightSpecular = 1u << 9,   // the next two in place of the scene's values
+    CharaLightSpecularOn = 1u << 10,
+    CharaLightSubSpecularOn = 1u << 11,
+    ClearUnk80 = 1u << 12,   // EnvProcedural::unk80 = 0
+    NoStaticShadow = 3u << 13,   // the static depth shadow is off
+    KeepsNoseShadowDeformRatio = 1u << 18,   // the world leaves the scene's value
+    SkyFogOff = 1u << 17,   // the item's skyFogOn is 0
+};
+NN_UTIL_ENUM_FLAGS(EnvFlag)
+constexpr s32 EnvFlagBit_C10Value = 6;
 
-namespace EnvFrameFlag {    // RmModelScene::flags2ee2
-constexpr u8 Unk0 = 1u << 0;
-constexpr u8 Unk1 = 1u << 1;
-}  // namespace EnvFrameFlag
+enum class EnvFrameFlag : u8 {   // RmModelScene::flags2ee2
+    None = 0,
+    Unk0 = 1u << 0,
+    Unk1 = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(EnvFrameFlag)
 
 /// The stage mode (RmScene::stageMode, GameBancParam::mode); FromParam takes the stage's (Mode3 when the flag table
 /// or the game state says so).
@@ -406,11 +428,16 @@ static_assert(NN_OFFSETOF(EnvViewState, countA) == 0x2c);
 static_assert(NN_OFFSETOF(EnvViewState, flagsB) == 0x114);
 static_assert(NN_OFFSETOF(EnvViewState, countB) == 0x12c);
 
+/// EnvView::setupFlags
+enum class EnvViewSetupFlag : u32 {
+    None = 0,
+    ClearedByPhase1 = 1u << 4,
+    SetByPhase1 = (1u << 7) | (1u << 8),
+};
+NN_UTIL_ENUM_FLAGS(EnvViewSetupFlag)
+
 /// A view of the model scene (the update's a1[8]).
 struct EnvView {
-    static constexpr u32 SetupFlag_ClearedByPhase1 = 1u << 4;
-    static constexpr u32 SetupFlag_SetByPhase1 = (1u << 7) | (1u << 8);
-
     u8 reserved00[8] = {};
     u8 index = 0;                                  // +0x8
     u8 reserved09[0xf] = {};
@@ -419,7 +446,7 @@ struct EnvView {
     f32 unk4e8 = 0.0f;                             // +0x4e8
     f32 unk4ec = 0.0f;                             // +0x4ec
     u8 reserved4f0[0xe0] = {};
-    u32 setupFlags = 0;                            // +0x5d0
+    EnvViewSetupFlag setupFlags = EnvViewSetupFlag::None;  // +0x5d0
     u8 reserved5d4[0x2c] = {};
     const EnvViewState* pState = nullptr;          // +0x600
     u8 reserved608[0x4ed7] = {};
@@ -520,33 +547,39 @@ struct FluidAreaSampler {
 };
 static_assert(sizeof(FluidAreaSampler) == 0x100);
 
+/// EnvFluid::flags
+enum class EnvFluidFlag : u32 {
+    None = 0,
+    Highest = 1u << 0,                 // the area's quality is taken
+    Stopped = 1u << 1,                 // no step
+    Run = 1u << 3,                     // the simulation runs this frame
+    DrawsFog = 1u << 6,
+    DrawsDepth = 1u << 7,   // the volume's depth, for the fog
+    HasHeightMap = 1u << 9,
+    FogEnabled = 1u << 10,
+    DrawsVolume = 1u << 12,   // (meaning U: needed for the two above)
+    OcarinaEvent = 1u << 13,   // the "Dm_SY_Ocarina" event runs
+    Resting = 1u << 14,   // the grid is left where it is
+    NoStep = 1u << 15,
+    StopOnce = 1u << 18,   // Stopped for one update
+    Heatmap = 1u << 20,   // the simulation's cIsEnableHeatmap
+    Unk21 = 1u << 21,   // (meaning U: a last step of the simulation)
+    SineTime = 1u << 22,
+    LargeGrid = 1u << 23,
+    Reset = 1u << 25,                                    // another area
+    LayerChanged = 1u << 26,                             // another layer of the height map
+    Rebased = 1u << 27,                                  // the grid moved
+};
+NN_UTIL_ENUM_FLAGS(EnvFluidFlag)
+
 /// The fluid ([scene+0xb68], docs/graphics/fluid.md).
 struct EnvFluid {
     static constexpr u32 AreaCount = 4;
     static constexpr u32 ForceCount = 5;
     static constexpr u32 DrawnTextureCount = 3;          // of an area
-    static constexpr u32 Flag_Highest = 1u << 0;         // the area's quality is taken
-    static constexpr u32 Flag_Stopped = 1u << 1;         // no step
-    static constexpr u32 Flag_Run = 1u << 3;             // the simulation runs this frame
-    static constexpr u32 Flag_DrawsFog = 1u << 6;
-    static constexpr u32 Flag_DrawsDepth = 1u << 7;      // the volume's depth, for the fog
-    static constexpr u32 Flag_HasHeightMap = 1u << 9;
-    static constexpr u32 Flag_FogEnabled = 1u << 10;
-    static constexpr u32 Flag_DrawsVolume = 1u << 12;    // (meaning U: needed for the two above)
-    static constexpr u32 Flag_OcarinaEvent = 1u << 13;   // the "Dm_SY_Ocarina" event runs
-    static constexpr u32 Flag_Resting = 1u << 14;        // the grid is left where it is
-    static constexpr u32 Flag_NoStep = 1u << 15;
-    static constexpr u32 Flag_StopOnce = 1u << 18;       // Flag_Stopped for one update
-    static constexpr u32 Flag_Heatmap = 1u << 20;        // the simulation's cIsEnableHeatmap
-    static constexpr u32 Flag_Unk21 = 1u << 21;          // (meaning U: a last step of the simulation)
-    static constexpr u32 Flag_SineTime = 1u << 22;
-    static constexpr u32 Flag_LargeGrid = 1u << 23;
-    static constexpr u32 Flag_Reset = 1u << 25;          // another area
-    static constexpr u32 Flag_LayerChanged = 1u << 26;   // another layer of the height map
-    static constexpr u32 Flag_Rebased = 1u << 27;        // the grid moved
 
     u8 reserved00[8] = {};
-    u32 flags = 0;                   // +0x8
+    EnvFluidFlag flags = EnvFluidFlag::None;  // +0x8
     u8 reserved0c[0x24] = {};
     u8 enabled = 0;                  // +0x30
     u8 reserved31[7] = {};
@@ -621,15 +654,20 @@ struct EnvB90 {
 };
 static_assert(NN_OFFSETOF(EnvB90, unk28) == 0x28);
 
+/// EnvC10::flags
+enum class EnvC10Flag : u8 {
+    None = 0,
+    KeepOcarinaEvent = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(EnvC10Flag)
+
 /// [scene+0xc10]: phase 4's tail call object; the stage section and phase 1 write it.
 struct EnvC10 {
-    static constexpr u8 Flag_KeepOcarinaEvent = 1u << 0;
-
     u8 reserved00[0x20] = {};
     u8 modeNot1 = 0;                 // +0x20
     u8 reserved21[2] = {};
     u8 entryIndex = 0;               // +0x23
-    u8 flags = 0;                    // +0x24
+    EnvC10Flag flags = EnvC10Flag::None;  // +0x24
     u8 modeIs2 = 0;                  // +0x25
     u8 modeNot3 = 0;                 // +0x26
     u8 ocarinaEvent = 0;             // +0x27
@@ -653,6 +691,15 @@ struct EnvBe8;
 struct LocalShadowLight;
 struct LocalShadowManager;
 
+/// EnvBa0::flags
+enum class EnvBa0Flag : u32 {
+    None = 0,
+    NewActors = 1u << 0,                                     // the actors' attachments are looked after
+    NewModels = 1u << 1,                                     // the models get their environment objects
+    FreeAttachments = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(EnvBa0Flag)
+
 /// [scene+0xba0]: phase 4's object (its blocks at +0x1c830 / +0x1c8c0 go to the view blocks' update)
 struct EnvBa0 {
     /// A view's camera words
@@ -672,15 +719,12 @@ struct EnvBa0 {
         u8 pad84[4] = {};
     };
 
-    static constexpr u32 Flag_NewActors = 1u << 0;       // the actors' attachments are looked after
-    static constexpr u32 Flag_NewModels = 1u << 1;       // the models get their environment objects
-    static constexpr u32 Flag_FreeAttachments = 1u << 2;
     static constexpr s32 MaxRules = 0x180;
 
     u8 reserved00[8] = {};
     nn::os::MutexType mutex;                     // +0x8
     const RmModelScene* pModelScene = nullptr;   // +0x28
-    u32 flags = 0;                               // +0x30: Flag_*
+    EnvBa0Flag flags = EnvBa0Flag::None;         // +0x30
     u8 reserved34[0x24] = {};
     void* pLightPools[5] = {};                   // +0x58: the pools the effects' lights come from (f_82bea580)
     u8 reserved80[0xa0] = {};
@@ -832,13 +876,19 @@ enum class VolumeFogComposite : u32 {
     Quarter = 2,         // the main pipeline's quarter target (after a barrier)
 };
 
+/// EnvVolumeFog::flags
+enum class EnvVolumeFogFlag : u32 {
+    None = 0,
+    Off = 1u << 0,
+    History = 1u << 1,
+    AreaStorages = 1u << 2,  // the view's two storage blocks are read, when the scene lets it
+    OcclusionData = 1u << 3,  // the occlusion depth is read, when it was drawn
+};
+NN_UTIL_ENUM_FLAGS(EnvVolumeFogFlag)
+
 /// The volume fog ([scene+0xc50], volume_fog_update).
 struct EnvVolumeFog {
     static constexpr s32 AreaCountMax = 32;
-    static constexpr u32 Flag_Off = 1u << 0;
-    static constexpr u32 Flag_History = 1u << 1;
-    static constexpr u32 Flag_AreaStorages = 1u << 2;   // the view's two storage blocks are read, when the scene lets it
-    static constexpr u32 Flag_OcclusionData = 1u << 3;  // the occlusion depth is read, when it was drawn
     static constexpr s32 ImageCount = 2;                // of a volume: the frame's and the last one's
 
     u8 reserved0000[8] = {};
@@ -852,7 +902,7 @@ struct EnvVolumeFog {
     u8 drewVolumes = 0;                        // +0x21: 1: the volumes were drawn since the last update (it counts a
                                                // frame without history down)
     u8 reserved0022[2] = {};
-    u32 flags = 0;                             // +0x24
+    EnvVolumeFogFlag flags = EnvVolumeFogFlag::None;  // +0x24
     s32 imageIndex = 0;                        // +0x28: 0 and 1 in turn
     u8 reserved002c[4] = {};
     agl::TextureData volumesA[ImageCount];   // +0x30
@@ -1116,13 +1166,18 @@ struct EnvB28 {
     u8 unk2b0 = 0;                   // +0x2b0
 };
 
+/// EnvFrameViewRecord::flags
+enum class EnvFrameViewRecordFlag : u32 {
+    None = 0,
+    SetByPhase2 = (1u << 1) | (1u << 2) | (1u << 4),
+    ClearedByPhase2 = 1u << 9,
+};
+NN_UTIL_ENUM_FLAGS(EnvFrameViewRecordFlag)
+
 /// A record of [model scene+0x1b70]'s list (0x53d8 bytes).
 struct EnvFrameViewRecord {
-    static constexpr u32 Flag_SetByPhase2 = (1u << 1) | (1u << 2) | (1u << 4);
-    static constexpr u32 Flag_ClearedByPhase2 = 1u << 9;
-
     u8 reserved00[4] = {};
-    u32 flags = 0;                   // +0x4
+    EnvFrameViewRecordFlag flags = EnvFrameViewRecordFlag::None;  // +0x4
     u8 reserved08[0x53d0] = {};
 };
 static_assert(sizeof(EnvFrameViewRecord) == 0x53d8);
@@ -1491,13 +1546,19 @@ struct PassDrawObserver {
     void Notify(const PassDrawEvent& event);
 };
 
+/// RmViewTextureState::flags
+enum class RmViewTextureStateFlag : u8 {
+    None = 0,
+    Stale = 1u << 0,                // cleared when the slot is written (meaning U)
+};
+NN_UTIL_ENUM_FLAGS(RmViewTextureStateFlag)
+
 /// A view's texture table slot's state (0x10 bytes)
 struct RmViewTextureState {
     static constexpr u8 NotInTable = 0xff;
-    static constexpr u8 Flag_Stale = 1u << 0;   // cleared when the slot is written (meaning U)
 
     const void* pSaved = nullptr;   // +0x00: the texture the slot had before a pass set its own (null: none)
-    u8 flags = 0;               // +0x08
+    RmViewTextureStateFlag flags = RmViewTextureStateFlag::None;  // +0x08
     u8 tableIndex = NotInTable;       // +0x09: the texture's place in the texture tables, 0xff: none
     u8 reserved0a[6] = {};
 };
@@ -1778,7 +1839,7 @@ struct RmViewRecord {
     void SetTexture(s32 slot, const void* pTexture) {
         if ((viewFlags & ViewFlag_KeepTextures) != 0) return;
         pTextures[slot] = pTexture;
-        textureStates[slot].flags &= ~RmViewTextureState::Flag_Stale;
+        textureStates[slot].flags = textureStates[slot].flags & ~RmViewTextureStateFlag::Stale;
     }
     /// Table slot `slot` given back the texture it had before a pass set its own
     void RestoreTexture(s32 slot) {
@@ -1796,7 +1857,8 @@ struct RmViewRecord {
         for (s32 i = 0; i < kSystemTextureCount; i++) {
             const RmViewTextureState& slot = textureStates[i];
             if (static_cast<s8>(slot.tableIndex) < 0) continue;
-            if (isWritten[static_cast<s8>(slot.tableIndex)] && (slot.flags & RmViewTextureState::Flag_Stale) != 0) continue;
+            if (isWritten[static_cast<s8>(slot.tableIndex)] &&
+                NN_UTIL_HAS_ANY(slot.flags, RmViewTextureStateFlag::Stale)) continue;
             auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pTextures[i]));
             sampler.Refresh();
             if (sampler.HasIds()) pHandles[static_cast<s8>(slot.tableIndex)] = sampler.GetHandle();
@@ -1884,7 +1946,7 @@ struct RmModelScene {
     u8 reserved1b78[0x1360] = {};
     RmL2ed8* pObj2ed8 = nullptr;              // +0x2ed8
     u8 reserved2ee0[2] = {};
-    u8 flags2ee2 = 0;                         // +0x2ee2 (EnvFrameFlag)
+    EnvFrameFlag flags2ee2 = EnvFrameFlag::None;  // +0x2ee2 (EnvFrameFlag)
     u8 reserved2ee3[0x20d] = {};
     RmCubeCull* pCubeCull = nullptr;          // +0x30f0
     u8 reserved30f8[0x180] = {};
@@ -1997,8 +2059,14 @@ static_assert(NN_OFFSETOF(RmShadowQuality, farMargin) == 0xc0);
 static_assert(NN_OFFSETOF(RmShadowQuality, midSplit) == 0xdc);
 static_assert(sizeof(RmShadowQuality) == 0x100);
 
+/// RmCascadeRecord::flags7338
+enum class RmCascadeRecordFlag7338 : u16 {
+    None = 0,
+    Unk3 = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(RmCascadeRecordFlag7338)
+
 struct RmCascadeRecord {
-    static constexpr u16 Flag7338_Unk3 = 1u << 3;
     static constexpr s32 FogWordCount = 27;
 
     struct FogWord {
@@ -2011,7 +2079,7 @@ struct RmCascadeRecord {
     u8 reserved7104[0x728c - 0x7104] = {};
     f32 focus = 0.0f;       // +0x728c: the shadows' focus distance
     u8 reserved7290[0x7338 - 0x7290] = {};
-    u16 flags7338 = 0;      // +0x7338: Flag7338_*
+    RmCascadeRecordFlag7338 flags7338 = RmCascadeRecordFlag7338::None;  // +0x7338
     u8 reserved733a[0x1e] = {};
     f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
     u8 reserved735c[8] = {};
@@ -2135,17 +2203,26 @@ static_assert(NN_OFFSETOF(RmShadowBoxList, width) == 0x68);
 static_assert(NN_OFFSETOF(RmShadowBoxList, pKeys) == 0x80);
 static_assert(NN_OFFSETOF(RmShadowBoxList, fadeTime) == 0xe8);
 
+/// RmSkyGround::flags
+enum class RmSkyGroundFlag : u32 {
+    None = 0,
+    Copy = 1u << 2,                        // the source is copied into the per-frame sky
+    WriteDims = 1u << 17,      // the dimensions block is to be written (cleared once it is)
+    Unk5 = 1u << 5,   // with Copy (as Fog): the fog settings' texture is the views' slot kUser0
+    TablesKept = 1u << 16,   // the views' tables are not drawn
+    MoreTables = 1u << 19,   // a view has three tables
+    TableOption1 = 1u << 20,   // the first table's program: its options (meaning U)
+    TableOption2 = 1u << 24,
+    FillTables = 1u << 25,                                // the tables are one colour
+    SkyOption4 = 1u << 4,                                 // the sky's program: its options (meaning U)
+    SkyOption7 = 1u << 7,
+    Fog = 1u << 6,                                        // with Copy and the fog settings on: the item's sky fog words
+};
+NN_UTIL_ENUM_FLAGS(RmSkyGroundFlag)
+
 // A sky (env::Sky; [scene+0xc98] the source, [scene+0xca0] the per-frame copy the update makes). Most of its words are
 // unknown; they come in 0x20-byte strides.
 struct RmSkyGround {
-    static constexpr u32 Flag_Copy = 1u << 2;   // the source is copied into the per-frame sky
-    static constexpr u32 Flag_WriteDims = 1u << 17;   // the dimensions block is to be written (cleared once it is)
-    static constexpr u32 Flag_Unk5 = 1u << 5;   // with Flag_Copy (as Flag_Fog): the fog settings' texture is the views' slot kUser0
-    static constexpr u32 Flag_TablesKept = 1u << 16;   // the views' tables are not drawn
-    static constexpr u32 Flag_MoreTables = 1u << 19;   // a view has three tables
-    static constexpr u32 Flag_TableOption1 = 1u << 20;   // the first table's program: its options (meaning U)
-    static constexpr u32 Flag_TableOption2 = 1u << 24;
-    static constexpr u32 Flag_FillTables = 1u << 25;   // the tables are one colour
     static constexpr s32 Program_BakeTransmittance = 0;   // the bake's (BakeSky; Bruneton's precomputed scattering, the
     static constexpr s32 Program_BakeIrradiance = 1;      // names from its textures' and guesses)
     static constexpr s32 Program_BakeScattering = 2;
@@ -2156,9 +2233,6 @@ struct RmSkyGround {
     static constexpr s32 Program_TableB = 7;
     static constexpr s32 Program_TableC = 8;
     static constexpr s32 Program_Sky = 9;       // draws the sky
-    static constexpr u32 Flag_SkyOption4 = 1u << 4;    // the sky's program: its options (meaning U)
-    static constexpr u32 Flag_SkyOption7 = 1u << 7;
-    static constexpr u32 Flag_Fog = 1u << 6;    // with Flag_Copy and the fog settings on: the item's sky fog words
 
     struct ColorKey {                           // (0x28 bytes)
         nn::util::Float4 color{};               // +0x0
@@ -2262,7 +2336,7 @@ struct RmSkyGround {
     u8 reservedAf4[0x24] = {};
     agl::UniformBlock dimsBlock;         // +0xb18: (GetDimsBlock)
     u8 reservedBa0[0x20] = {};
-    u32 flags = 0;                       // +0xbc0
+    RmSkyGroundFlag flags = RmSkyGroundFlag::None;  // +0xbc0
     u8 reservedBc4[0x3c] = {};
 
     agl::TextureSamplerData& GetTexture238() { return texture238; }
@@ -2499,16 +2573,18 @@ struct RmSecondItem {
 };
 static_assert(sizeof(RmSecondItem) == 0x648);
 
+/// RmScene::flags1178
+enum class RmSceneFlag1178 : u8 {
+    None = 0,
+    OwnDepthShadow = 3u << 2,                          // the world leaves the depth shadow words
+    ShAmbient = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(RmSceneFlag1178)
+
 /// The model scene's environment (the update's a0; game logic: scene_env_wm_apply and wm_mgr_update
 /// write most of its words). The camera words at +0xf08.. are copies of the view camera's (ViewCamera +0x8..
 /// +0x26a), made by the update.
 struct RmScene {
-    static constexpr u64 RenderFlag_ApplyRenderingMode = 1u << 1;
-    static constexpr u64 RenderFlag_UseExposureScale = 1u << 12;
-    static constexpr u64 RenderFlag_Bit20 = 1ull << 20;
-    static constexpr u64 RenderFlag_Bits20And21 = 3ull << 20;
-    static constexpr u8 Flag1178_OwnDepthShadow = 3u << 2;   // the world leaves the depth shadow words
-    static constexpr u8 Flag1178_ShAmbient = 1u << 5;
 
     u8 reserved00[0x968] = {};
     RmGate968* pGate968 = nullptr;           // +0x968
@@ -2612,7 +2688,7 @@ struct RmScene {
     f32 lightDarkness = 0.0f;
     f32 ev = 0.0f;                           // +0xda8
     f32 exposureScale = 0.0f;                // +0xdac: 2^-EV'
-    f32 baseExposureScale = 0.0f;            // +0xdb0: 2^-EV, or 2^-EV' with RenderFlag_UseExposureScale
+    f32 baseExposureScale = 0.0f;            // +0xdb0: 2^-EV, or 2^-EV' with EnvRenderFlag::UseExposureScale
     // +0xdb4: 1 in rendering mode MainField, or the world's override (its reader is not known)
     f32 unkDb4 = 0.0f;
     u8 reservedDb8[4] = {};
@@ -2631,11 +2707,11 @@ struct RmScene {
     nn::util::Float3 windDirection{};        // +0xdec
     f32 windSpeed = 0.0f;                    // +0xdf8
     u8 reservedDfc[0x24] = {};
-    u64 renderFlags = 0;                     // +0xe20 (EnvRenderFlag)
+    EnvRenderFlag renderFlags = EnvRenderFlag::None;  // +0xe20 (EnvRenderFlag)
     u8 reservedE28[4] = {};
     u32 flagsE2c = 0;                        // +0xe2c
-    u32 lodFlags = 0;                        // +0xe30 (EnvLodFlag)
-    u32 envFlags = 0;                        // +0xe34 (EnvFlag)
+    EnvLodFlag lodFlags = EnvLodFlag::None;  // +0xe30 (EnvLodFlag)
+    EnvFlag envFlags = EnvFlag::None;        // +0xe34 (EnvFlag)
     u8 reservedE38[8] = {};
     u8 restartsView = 0;                     // +0xe40: 1: the probe and the light actors start over
     u8 restartsViewAlways = 0;               // +0xe41: bit 0: though the view is the same
@@ -2692,7 +2768,7 @@ struct RmScene {
     sead::CameraWorldBounds cameraWorldBounds{};   // +0x10f0
     u8 cameraReserved268[2] = {};            // +0x1168: the copy's last two bytes
     u8 reserved116a[0xe] = {};
-    u8 flags1178 = 0;                        // +0x1178
+    RmSceneFlag1178 flags1178 = RmSceneFlag1178::None;  // +0x1178
     u8 reserved1179[7] = {};
     u32 lightActorCount = 0;                 // +0x1180
     u8 reserved1184[4] = {};

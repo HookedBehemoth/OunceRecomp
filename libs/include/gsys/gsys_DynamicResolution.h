@@ -4,6 +4,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl::lyr {
 struct LayerStep;
@@ -149,14 +150,19 @@ struct GpuTimestampFrame {
 static_assert(NN_OFFSETOF(GpuTimestampFrame, reported) == 0xc0);
 static_assert(sizeof(GpuTimestampFrame) == 0xc8);
 
+/// GpuTimes::flags
+enum class GpuTimesFlag : u32 {
+    None = 0,
+    On = 1u << 0,
+    HasTime = 1u << 1,   // the last update read the frame's reports
+};
+NN_UTIL_ENUM_FLAGS(GpuTimesFlag)
+
 /// The GPU's times, by the frames that take turns (the engine's singleton)
 struct GpuTimes {
-    static constexpr u32 Flag_On = 1u << 0;
-    static constexpr u32 Flag_HasTime = 1u << 1;   // the last update read the frame's reports
-
     u8 reserved00[8] = {};
     GpuTime times[2];    // +0x08
-    u32 flags = 0;       // +0x48: Flag_*
+    GpuTimesFlag flags = GpuTimesFlag::None;  // +0x48
     u32 frameCount = 0;  // +0x4c
     u32 currentFrame = 0;   // +0x50
     u8 reserved54[4] = {};
@@ -257,12 +263,18 @@ static_assert(NN_OFFSETOF(DynamicResolutionFrame, history) == 0x7c);
 static_assert(NN_OFFSETOF(DynamicResolutionFrame, recordIndex) == 0x580);
 static_assert(sizeof(DynamicResolutionFrame) == 0x588);
 
+/// DynamicResolution::flags1d
+enum class DynamicResolutionFlag1d : u8 {
+    None = 0,
+    LastTime = 1u << 2,   // the last sample counts, not the average
+    DeadZone = 1u << 3,   // a small difference does not move the resolution
+};
+NN_UTIL_ENUM_FLAGS(DynamicResolutionFlag1d)
+
 /// Keeps the GPU's time inside a budget
 class DynamicResolution {
 public:
     static constexpr u8 Flag_On = 1u << 0;
-    static constexpr u8 Flag1d_LastTime = 1u << 2;      // the last sample counts, not the average
-    static constexpr u8 Flag1d_DeadZone = 1u << 3;      // a small difference does not move the resolution
     static constexpr u32 Action_Value = 1u << 1;
     static constexpr u32 Action_Feature = 1u << 2;
 
@@ -272,7 +284,7 @@ public:
     DynamicResolutionFrame* pFrames = nullptr;   // +0x10
     u32 currentFrame = 0;           // +0x18
     u8 flags = 0;                   // +0x1c: Flag_*
-    u8 flags1d = 0;                 // +0x1d: Flag1d_*
+    DynamicResolutionFlag1d flags1d = DynamicResolutionFlag1d::None;  // +0x1d
     u8 reserved1e[2] = {};
     u32 actionMask = 0;             // +0x20: by action: it is used
     f32 budget = 0.0f;              // +0x24

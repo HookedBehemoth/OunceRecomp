@@ -19,6 +19,7 @@
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_Random.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace sead {
 class Heap;
@@ -327,44 +328,49 @@ u8* GetMemberData(const agl::UniformBlock& block, s32 member);
 void FlushCurrentCopy(const agl::UniformBlock& block);
 
 // FoliageSystem::flags (read as a byte, a halfword or a doubleword; only these bits are tested)
-namespace FoliageSystemFlag {
-constexpr u64 MeshDrawsOff = 1u << 1;            // the mesh drawers draw nothing
-constexpr u64 GatherOff = 1u << 0;               // the gathered actors and points are not taken
-constexpr u64 DrawListsOff = 1u << 2;            // the dispatches return at once
-constexpr u64 ProjShadowCulling = 1u << 3;       // ORed into UPDATE_PROJ_SHADOW_CULLING
-constexpr u64 LowTreeImpostorOff = 1u << 4;
-constexpr u64 OrnamentOff = 1u << 5;             // no Ornament impostor, no Ornament leaf mesh
-constexpr u64 Undergrowth4LeafOff = 1u << 6;
-constexpr u64 Undergrowth8LeafOff = 1u << 7;
-constexpr u64 TurfOff = 1u << 8;                 // also no gather draws
-constexpr u64 MossOff = 1u << 9;                 // also no frost
-constexpr u64 StoneOff = 1u << 10;
-constexpr u64 ForestOff = 1u << 11;
-constexpr u64 GridLeafOff = 1u << 12;
-constexpr u64 OrnamentLeafOff = 1u << 13;
-constexpr u64 SystemWaitFlushOff = 7u << 14;     // any of them: a system wait drawer flushes nothing
-constexpr u64 LowTreeLeafOff = (1u << 4) | (1u << 13);
-constexpr u64 GatherDrawAnyPass = 1u << 14;      // the gather draw's flush-for-read skipped
-constexpr u64 GatherDrawFlush = 1u << 15;        // the gather draw flushes its list in every pass
-constexpr u64 GatherDrawFlushByKind = 1u << 16;  // the gather draw flushes by its kind and the pass
-}  // namespace FoliageSystemFlag
+enum class FoliageSystemFlag : u64 {
+    None = 0,
+    MeshDrawsOff = 1u << 1,   // the mesh drawers draw nothing
+    GatherOff = 1u << 0,   // the gathered actors and points are not taken
+    DrawListsOff = 1u << 2,   // the dispatches return at once
+    ProjShadowCulling = 1u << 3,   // ORed into UPDATE_PROJ_SHADOW_CULLING
+    LowTreeImpostorOff = 1u << 4,
+    OrnamentOff = 1u << 5,   // no Ornament impostor, no Ornament leaf mesh
+    Undergrowth4LeafOff = 1u << 6,
+    Undergrowth8LeafOff = 1u << 7,
+    TurfOff = 1u << 8,   // also no gather draws
+    MossOff = 1u << 9,   // also no frost
+    StoneOff = 1u << 10,
+    ForestOff = 1u << 11,
+    GridLeafOff = 1u << 12,
+    OrnamentLeafOff = 1u << 13,
+    SystemWaitFlushOff = 7u << 14,   // any of them: a system wait drawer flushes nothing
+    LowTreeLeafOff = (1u << 4) | (1u << 13),
+    GatherDrawAnyPass = 1u << 14,   // the gather draw's flush-for-read skipped
+    GatherDrawFlush = 1u << 15,   // the gather draw flushes its list in every pass
+    GatherDrawFlushByKind = 1u << 16,   // the gather draw flushes by its kind and the pass
+    LodSetting = 1u << 18,   // the stage's LodSetting (else LodSetting_hh)
+};
+NN_UTIL_ENUM_FLAGS(FoliageSystemFlag)
 
-namespace FoliageSystemLodFlag {
-constexpr u64 OrnamentOn = 1u << 22;          // with the argument's override: the Ornament distance far
-constexpr u64 OrnamentFar = 1u << 23;         // (off: the Ornament distance 0)
-constexpr u64 LowTreeOn = 1u << 24;
-constexpr u64 LowTreeNear = 1u << 25;
-constexpr u64 LowTreeFar = 1u << 26;
-}  // namespace FoliageSystemLodFlag
+enum class FoliageSystemLodFlag : u64 {
+    None = 0,
+    OrnamentOn = 1u << 22,   // with the argument's override: the Ornament distance far
+    OrnamentFar = 1u << 23,   // (off: the Ornament distance 0)
+    LowTreeOn = 1u << 24,
+    LowTreeNear = 1u << 25,
+    LowTreeFar = 1u << 26,
+};
+NN_UTIL_ENUM_FLAGS(FoliageSystemLodFlag)
 
-constexpr u64 FoliageSystemFlag_LodSetting = 1u << 18;   // FoliageSystem::flags: the stage's LodSetting (else LodSetting_hh)
-
-namespace FoliageSystemFlag31 {
-constexpr u8 FrostDraw = 1u << 0;
-constexpr u8 GatherDraw = 1u << 1;
-constexpr u8 StoneDraw = 1u << 2;
-constexpr u8 ForestDraw = 1u << 3;
-}  // namespace FoliageSystemFlag31
+enum class FoliageSystemFlag31 : u8 {
+    None = 0,
+    FrostDraw = 1u << 0,
+    GatherDraw = 1u << 1,
+    StoneDraw = 1u << 2,
+    ForestDraw = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(FoliageSystemFlag31)
 
 // The update's argument (0x32 bytes): words holding FoliageCtxArgUnset are not set
 constexpr u32 FoliageCtxArgUnset = 0x7fc00000u;
@@ -403,14 +409,20 @@ struct ModelView;
 enum class FoliageGatherSubmit : u32;
 struct FoliageGatherQuery;
 
+/// FoliageSystem::flags30
+enum class FoliageSystemFlag30 : u8 {
+    None = 0,
+    NoShaderTable = 1u << 0,
+    Running = 1u << 3,
+    MossDraw = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(FoliageSystemFlag30)
+
 struct FoliageSystem {
     u8 unk000[0x30] = {};
-    static constexpr u8 Flag30_NoShaderTable = 1u << 0;
-    static constexpr u8 Flag30_Running = 1u << 3;
-    static constexpr u8 Flag30_MossDraw = 1u << 7;
 
-    u8 flags30 = 0;                              // +0x030: Flag30_*
-    u8 flags31 = 0;                              // +0x031: FoliageSystemFlag31
+    FoliageSystemFlag30 flags30 = FoliageSystemFlag30::None;  // +0x030
+    FoliageSystemFlag31 flags31 = FoliageSystemFlag31::None;  // +0x031
     u8 unk032[0xb8 - 0x32] = {};
     sead::OffsetList<FoliageCullContext> contexts;      // +0x0b8
     nn::os::MutexType contextMutex;              // +0x0d0: for the contexts
@@ -423,8 +435,8 @@ struct FoliageSystem {
     u8 unk174[0x178 - 0x174] = {};
     engine::res::Handle pack;                    // +0x178: the foliage's pack (its parameter files)
     u8 unk1a0[0x2b0 - 0x1a0] = {};
-    u64 flags = 0;                               // +0x2b0: FoliageSystemFlag
-    u64 lodFlags = 0;                            // +0x2b8: FoliageSystemLodFlag
+    FoliageSystemFlag flags = FoliageSystemFlag::None;  // +0x2b0
+    FoliageSystemLodFlag lodFlags = FoliageSystemLodFlag::None;  // +0x2b8
 
     static FoliageSystem* s_pInstance;
 
@@ -462,34 +474,46 @@ struct FoliageTaskRecord {
 static_assert(NN_OFFSETOF(FoliageTaskRecord, kind) == 0x30);
 static_assert(sizeof(FoliageTaskRecord) == 0x40);
 
+/// FoliageCutRecord::flags
+enum class FoliageCutRecordFlag : u32 {
+    None = 0,
+    Task = 1u << 0,                              // of a unit the game placed,
+    LowTree = 1u << 1,                           // of the LowTree kind (else the Ornament)
+};
+NN_UTIL_ENUM_FLAGS(FoliageCutRecordFlag)
+
 // A unit the GPU cut (SsboGrassCut)
 struct FoliageCutRecord {
-    static constexpr u32 Flag_Task = 1u << 0;        // of a unit the game placed,
-    static constexpr u32 Flag_LowTree = 1u << 1;     // of the LowTree kind (else the Ornament)
-
     nn::util::Float3 position{};                 // +0x00
     u32 kind = 0;                                // +0x0c
-    u32 flags = 0;                               // +0x10
+    FoliageCutRecordFlag flags = FoliageCutRecordFlag::None;  // +0x10
     u32 unk14 = 0;
     u32 unk18 = 0;
     u32 unk1c = 0;
 };
 static_assert(sizeof(FoliageCutRecord) == 0x20);
 
+/// FoliageGrassCutQuery::flags
+enum class FoliageGrassCutQueryFlag : u8 {
+    None = 0,
+    Swept = 1u << 0,                             // along sweep with a scale,
+    SweptByRadius = 1u << 1,                     // with both: along radiusSweep, by the radius
+    Unk2 = 1u << 2,                              // the GPU's flag 2
+};
+NN_UTIL_ENUM_FLAGS(FoliageGrassCutQueryFlag)
+
 // A cut to test the grass with: a sphere, or one swept both ways along a vector
 struct FoliageGrassCutQuery {
-    static constexpr u8 Flag_Swept = 1u << 0;        // along sweep with a scale,
-    static constexpr u8 Flag_SweptByRadius = 1u << 1;    // with both: along radiusSweep, by the radius
-    static constexpr u8 Flag_Unk2 = 1u << 2;         // the GPU's flag 2
-
     nn::util::Float3 position{};                 // +0x00
     f32 radius = 0.0f;                           // +0x0c
     f32 unk10 = 0.0f;
-    u8 flags = 0;                                // +0x14
+    FoliageGrassCutQueryFlag flags = FoliageGrassCutQueryFlag::None;  // +0x14
     u8 unk15[0x24 - 0x15] = {};
     // The swept cut's directions, from the middle both ways (none when the x is the default not-a-number)
-    nn::util::Float3 sweep{};                    // +0x24: Flag_Swept's, scaled by 0.35 (Flag_SweptByRadius too) or 0.75
-    nn::util::Float3 radiusSweep{};              // +0x30: Flag_Swept with Flag_SweptByRadius: scaled by the radius
+    // +0x24: FoliageGrassCutQueryFlag::Swept's, scaled by 0.35 (FoliageGrassCutQueryFlag::SweptByRadius too) or 0.75
+    nn::util::Float3 sweep{};
+    // +0x30: FoliageGrassCutQueryFlag::Swept with FoliageGrassCutQueryFlag::SweptByRadius: scaled by the radius
+    nn::util::Float3 radiusSweep{};
 };
 static_assert(NN_OFFSETOF(FoliageGrassCutQuery, flags) == 0x14);
 static_assert(NN_OFFSETOF(FoliageGrassCutQuery, sweep) == 0x24);
@@ -548,12 +572,17 @@ struct FoliageCutReceiver {
 static_assert(NN_OFFSETOF(FoliageCutReceiver, cuts) == 0x80);
 static_assert(NN_OFFSETOF(FoliageCutReceiver, hasCutItems) == 0x1b8);
 
+/// FoliageTask::flags
+enum class FoliageTaskFlag : u32 {
+    None = 0,
+    Cut = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(FoliageTaskFlag)
+
 // A unit the game placed
 struct FoliageTask {
-    static constexpr u32 Flag_Cut = 1u << 0;
-
     u8 unk00[0xc] = {};
-    u32 flags = 0;                               // +0x0c
+    FoliageTaskFlag flags = FoliageTaskFlag::None;  // +0x0c
     FoliageTaskRecord record;                    // +0x10
     u8 unk50[0x60 - 0x50] = {};
     void* pOwner = nullptr;                      // +0x60: told of the cut
@@ -711,13 +740,18 @@ static_assert(NN_OFFSETOF(FoliageCutItem, scale) == 0x18);
 static_assert(NN_OFFSETOF(FoliageCutItem, normal) == 0x38);
 static_assert(sizeof(FoliageCutItem) == 0x44);
 
+/// FoliageActorRecord::flags
+enum class FoliageActorRecordFlag : u32 {
+    None = 0,
+    Bit31 = 1u << 0,                 // (the bits of the GPU's flags)
+    Bit30 = 1u << 1,
+    Bit29 = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(FoliageActorRecordFlag)
+
 // What the GPU found near a moving thing: where it is and how it moved since the last frame
 struct FoliageActorRecord {
-    static constexpr u32 Flag_Bit31 = 1u << 0;   // (the bits of the GPU's flags)
-    static constexpr u32 Flag_Bit30 = 1u << 1;
-    static constexpr u32 Flag_Bit29 = 1u << 2;
-
-    u32 flags = 0;                   // +0x00
+    FoliageActorRecordFlag flags = FoliageActorRecordFlag::None;  // +0x00
     u32 kind = 0;                    // +0x04
     u32 key = 0;                     // +0x08: names the thing over the frames
     u32 unk0c = 0;
@@ -1751,18 +1785,20 @@ __attribute__((weak)) extern const FoliageLodBands s_FoliageLodBands;
 __attribute__((weak)) extern const FoliageWindManager* const s_pFoliageWindManager;
 __attribute__((weak)) extern const FoliageEnvValues* const s_pFoliageEnvValues;
 
-namespace FoliageCullFlag {
-constexpr u32 OcclusionOffNext = 1u << 10, OcclusionOffNow = 1u << 11, OcclusionOffLast = 1u << 12;   // (a frame each)
-constexpr u32 Occlusion = 1u << 2;
-constexpr u32 ComputeMode = 1u << 7;   // its dispatches are recorded in compute mode
-constexpr u32 UnifiedDrawList = 1u << 8;
-constexpr u32 OcclusionOff = (1u << 11) | (1u << 12);
-constexpr u32 GridInVegetationPass = 1u << 13;
-constexpr u32 DrawListVfcMask = 0x180cu, DrawListVfcOn = 0xcu;
-constexpr u32 LeafVfocMask = 0x1814u, LeafVfocOn = 0x14u;
-constexpr u32 TurfVfocMask = 0x1844u, TurfVfocOn = 0x44u;
-constexpr u32 ImpostorVfc = (1u << 2) | (1u << 5);
-}  // namespace FoliageCullFlag
+enum class FoliageCullFlag : u32 {
+    None = 0,
+    OcclusionOffNext = 1u << 10, OcclusionOffNow = 1u << 11, OcclusionOffLast = 1u << 12,   // (a frame each)
+    Occlusion = 1u << 2,
+    ComputeMode = 1u << 7,   // its dispatches are recorded in compute mode
+    UnifiedDrawList = 1u << 8,
+    OcclusionOff = (1u << 11) | (1u << 12),
+    GridInVegetationPass = 1u << 13,
+    DrawListVfcMask = 0x180cu, DrawListVfcOn = 0xcu,
+    LeafVfocMask = 0x1814u, LeafVfocOn = 0x14u,
+    TurfVfocMask = 0x1844u, TurfVfocOn = 0x44u,
+    ImpostorVfc = (1u << 2) | (1u << 5),
+};
+NN_UTIL_ENUM_FLAGS(FoliageCullFlag)
 
 // The foliage culling context C
 // What a view slot draws of the foliage
@@ -1779,7 +1815,7 @@ struct FoliageCullContext {
     u32 ctxFlags = 0;                            // +0x0118: the UboCtx flags word's base (bit 0 replaced)
     f32 unk011c = 0.0f;                          // +0x011c
     u8 unk0120[0x138 - 0x120] = {};
-    u32 flags = 0;                               // +0x0138: FoliageCullFlag
+    FoliageCullFlag flags = FoliageCullFlag::None;  // +0x0138
     u8 unk013c[0x278 - 0x13c] = {};
     u32 objectCount = 0;                         // +0x0278
     u32 unk027c = 0;
@@ -1893,12 +1929,17 @@ struct MeshDrawProgram {
 };
 static_assert(NN_OFFSETOF(MeshDrawProgram, pLocations) == 0x08);
 
+/// FoliageMeshDrawSettings::flags
+enum class FoliageMeshDrawSettingsFlag : u8 {
+    None = 0,
+    Indirect = 1u << 0,                               // the indirect mesh tasks
+};
+NN_UTIL_ENUM_FLAGS(FoliageMeshDrawSettingsFlag)
+
 // The draw's mesh settings (the drawer's +0x20)
 struct FoliageMeshDrawSettings {
-    static constexpr u8 Flag_Indirect = 1u << 0;   // the indirect mesh tasks
-
     u8 unk00[8] = {};
-    u8 flags = 0;                                // +0x08: Flag_*
+    FoliageMeshDrawSettingsFlag flags = FoliageMeshDrawSettingsFlag::None;  // +0x08
     u8 unk09[0x50 - 9] = {};
     const JobShapeResource* pShape = nullptr;    // +0x50: the shape the drawer draws
 };

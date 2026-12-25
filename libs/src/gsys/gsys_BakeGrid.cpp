@@ -152,7 +152,8 @@ struct FineWindow {
 
 /// The entry's file, when the position asks for it; null: it does not
 template <typename T>
-Candidate* AddFine(CandidateList& list, const T& entry, u8 flags, const StageBox& box, const FineWindow& window,
+Candidate* AddFine(CandidateList& list, const T& entry, BakeFileKeyFlag flags, const StageBox& box,
+                   const FineWindow& window,
                    const Ground& position, bool isAlways) {
     const s32 x = entry.template Inherited<&T::x>();
     const s32 z = entry.template Inherited<&T::z>();
@@ -211,14 +212,14 @@ void KeepSlots(BakeStream& stream, Candidate* const* ppWanted, s32 wantedCount) 
 }
 
 bool RequestFile(BakeStream& stream, BakeFileSlot& file, Candidate& wanted) {
-    if ((wanted.key.flags & BakeFileKey::Flag_Extra) != 0) {
+    if (NN_UTIL_HAS_ANY(wanted.key.flags, BakeFileKeyFlag::Extra)) {
         stream.extraPath.terminate();
         return file.state == BakeFileSlot::State_Free && file.request.Request(stream.extraPath);
     }
     sead::FixedSafeString<256> path;
     stream.path.terminate();
     const char* pName = wanted.key.level < std::size(LevelNames) ? LevelNames[wanted.key.level] : "";
-    if ((wanted.key.flags & BakeFileKey::Flag_Named) != 0) {
+    if (NN_UTIL_HAS_ANY(wanted.key.flags, BakeFileKeyFlag::Named)) {
         wanted.name.terminate();
         pName = wanted.name.cstr();
     }
@@ -278,20 +279,20 @@ void BakeStream::UpdateGrid(const nn::util::Float3& position) {
     CandidateList list;
     if (pLayers != nullptr) {
         ForEachEntry(pLayers->Inherited<&BakeSceneLayerConfig::grid>(), [&](const BakeGridEntry& entry) {
-            AddFine(list, entry, 0, box, window, snapped, false);
+            AddFine(list, entry, BakeFileKeyFlag::None, box, window, snapped, false);
             return true;
         });
     }
     if ((hasCoarse & 1) != 0) AddCoarse(list, box, coarseX, coarseZ, count, snapped);
     if (pLayers != nullptr) {
         ForEachEntry(pLayers->Inherited<&BakeSceneLayerConfig::named>(), [&](const BakeNamedEntry& entry) {
-            if (Candidate* pAdded = AddFine(list, entry, BakeFileKey::Flag_Named, box, window, snapped, true)) {
+            if (Candidate* pAdded = AddFine(list, entry, BakeFileKeyFlag::Named, box, window, snapped, true)) {
                 pAdded->name.copy(entry.Inherited<&BakeNamedEntry::pName>());
             }
             return true;
         });
     }
-    if (loadsExtra != 0) list.Add({0, 0, 0, BakeFileKey::Flag_Extra}, ExtraPriority, ExtraPriority);
+    if (loadsExtra != 0) list.Add({0, 0, 0, BakeFileKeyFlag::Extra}, ExtraPriority, ExtraPriority);
 
     nn::util::Sort(list.orders, list.orders + list.count, IsBefore);
     const s32 wantedCount = nn::util::Min(list.count, WantedCountMax);

@@ -198,8 +198,8 @@ bool LightProbeStorage::CreateAll(const LightProbeStorageSetup& setup, sead::Hea
 }
 
 bool LightProbeStorage::Create(const LightProbeStorageSetup& setup, sead::Heap* pHeap) {
-    if ((flags & Flag_Created) != 0) return false;
-    flags = Flag_Created;
+    if (NN_UTIL_HAS_ANY(flags, LightProbeStorageFlag::Created)) return false;
+    flags = LightProbeStorageFlag::Created;
     if (!CreateAll(setup, pHeap)) return false;
     referenceCount = 0;
     return true;

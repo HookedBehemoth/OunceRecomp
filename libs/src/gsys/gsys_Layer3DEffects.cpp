@@ -485,10 +485,10 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     input.pTextureB = &entry.depthBuffer.textureB[0];
     input.pBuffer = pBuffer;
     input.pViewport = pViewport;
-    if ((settings.flags & SmaaSettings::Flag_History) != 0) input.pHistory = record.pHistory;
-    if ((settings.flags & SmaaSettings::Flag_SecondHistory) != 0) input.pSecondHistory = record.pSecondHistory;
+    if (NN_UTIL_HAS_ANY(settings.flags, SmaaSettingsFlag::History)) input.pHistory = record.pHistory;
+    if (NN_UTIL_HAS_ANY(settings.flags, SmaaSettingsFlag::SecondHistory)) input.pSecondHistory = record.pSecondHistory;
     input.pUnk120 = record.pUnk120;
-    input.isUnk2 = (settings.flags & SmaaSettings::Flag_Unk2) != 0 ? 1 : 0;
+    input.isUnk2 = NN_UTIL_HAS_ANY(settings.flags, SmaaSettingsFlag::Unk2) ? 1 : 0;
     output.Draw(holder, input);
 }
 

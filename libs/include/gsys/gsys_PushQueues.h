@@ -9,6 +9,7 @@
 #include "gsys/gsys_PointerRing.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_MathTypes.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -46,13 +47,19 @@ static_assert(NN_OFFSETOF(WaterPushQueue, ring) == 0x90);
 static_assert(NN_OFFSETOF(WaterPushQueue, unused) == 0xb8);
 static_assert(sizeof(WaterPushQueue) == 0xc8);
 
+/// WaterPushes::flags
+enum class WaterPushesFlag : u32 {
+    None = 0,
+    Pushed = 1u << 7,              // something pushes it this frame
+};
+NN_UTIL_ENUM_FLAGS(WaterPushesFlag)
+
 /// The water surface, its queues
 struct WaterPushes {
     static constexpr s32 QueueCount = 2;
-    static constexpr u32 Flag_Pushed = 1u << 7;   // something pushes it this frame
 
     u8 reserved00[8] = {};
-    u32 flags = 0;                                         // +0x008: EnvWaterSurface's
+    WaterPushesFlag flags = WaterPushesFlag::None;         // +0x008: EnvWaterSurface's
     u8 isOn = 0;                                           // +0x00c: 1 when set up
     u8 reserved0d[0x1b] = {};
     const WaterSurfaceRecord* pRecords = nullptr;          // +0x028

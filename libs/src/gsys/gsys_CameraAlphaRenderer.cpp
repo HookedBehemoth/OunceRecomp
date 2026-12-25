@@ -168,7 +168,7 @@ void CameraAlphaRenderer::Draw(agl::DrawHolder& holder, u32 viewIndex) {
     BindView(holder, *this, view, computeProgram);
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
 
-    if ((flags & Flag_Draw) == 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, CameraAlphaFlag::Draw)) return;
     if (depthItems.size() == 0) return;
     if (colorItems.size() == 0) return;
 

@@ -19,7 +19,7 @@ void LocalShadowLight::ReadVisibility() {
 }
 
 void LocalShadowManager::ReadLightVisibility() {
-    if ((flags & LocalManagerFlag::kNoVisibility) != 0) return;
+    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kNoVisibility)) return;
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < activeLightCount; i++) {
         LocalShadowLight& light = *ppActiveLights[i]->pLight;

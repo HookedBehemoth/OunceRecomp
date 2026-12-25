@@ -99,7 +99,7 @@ public:
         {
             agl::record::Sampler source(false);
             GetData(source).Show(GetShown(m_pFull));
-            const u32 first = HasFlag(SkinShading::Flag_OneTexture) && HasFlag(SkinShading::Flag_Quarter) ? 1 : 0;
+            const u32 first = HasFlag(SkinShadingFlag::OneTexture) && HasFlag(SkinShadingFlag::Quarter) ? 1 : 0;
             for (u32 level = first; level < m_LevelCount; level++) {
                 DrawLevel(source, level, m_Pass.levels[level - first]);
                 m_Reduction = 1;
@@ -117,7 +117,7 @@ private:
     static const ShownTexture& GetShown(const void* pTexture) {
         return agl::record::GetShown(*static_cast<const agl::DynamicTexture*>(pTexture));
     }
-    bool HasFlag(u32 flag) const { return (m_Pass.flags & flag) != 0; }
+    bool HasFlag(SkinShadingFlag flag) const { return NN_UTIL_HAS_ANY(m_Pass.flags, flag); }
     ShownTexture& GetViewDepth() const {
         auto& depths = reinterpret_cast<agl::DepthBufferDraw&>(m_Entry.depthBuffer);
         return agl::record::GetShown(depths.levels[0].GetDepthTarget());
@@ -125,7 +125,7 @@ private:
 
     void ChooseDepth() {
         m_pDepth = &GetViewDepth();
-        if (!HasFlag(SkinShading::Flag_DepthCopy)) return;
+        if (!HasFlag(SkinShadingFlag::DepthCopy)) return;
         WaitForDepthCopy(m_Holder, m_Entry);
         if (m_Entry.pDepthCopy != nullptr) m_pDepth = &GetShown(m_Entry.pDepthCopy);
     }
@@ -133,7 +133,7 @@ private:
     void* AllocateTexture(const char* pName, TexturePlace place, u32 width, u32 height, u32 levels, u32 option) {
         agl::DynamicTextureDesc desc;
         desc.pName = pName;
-        const bool isOther = HasFlag(SkinShading::Flag_OtherFormat) && !HasFlag(SkinShading::Flag_OtherFormatOff);
+        const bool isOther = HasFlag(SkinShadingFlag::OtherFormat) && !HasFlag(SkinShadingFlag::OtherFormatOff);
         desc.format = isOther ? agl::TextureFormat::R16_G16_B16_A16_Float : agl::TextureFormat::R11_G11_B10_Float;
         desc.width = width;
         desc.height = height;
@@ -147,9 +147,9 @@ private:
         const agl::DynamicTextureShape& shape = m_pDepth->shape;
         const u32 width = nn::util::Max<u32>(shape.width, 1);
         const u32 height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
-        const bool isOneTexture = HasFlag(SkinShading::Flag_OneTexture);
-        const bool isQuarter = HasFlag(SkinShading::Flag_Quarter);
-        if (HasFlag(SkinShading::Flag_Levels | SkinShading::Flag_LevelsB)) {
+        const bool isOneTexture = HasFlag(SkinShadingFlag::OneTexture);
+        const bool isQuarter = HasFlag(SkinShadingFlag::Quarter);
+        if (HasFlag(SkinShadingFlag::Levels | SkinShadingFlag::LevelsB)) {
             m_LevelCount = 2;
         } else {
             m_LevelCount = isOneTexture && isQuarter ? 2 : 1;
@@ -218,8 +218,9 @@ private:
         buffer.buffer.SetRenderTargetDepth(&depth.Get());
         agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
         SetUp(buffer);
-        const bool hasSoftEdge = HasFlag(SkinShading::Flag_SoftEdge);
-        const u32 items = kItem_Skin | (hasSoftEdge ? 0 : kItem_SkinSoftEdge) | (HasFlag(SkinShading::Flag_Item26) ? kItem_Skin26 : 0);
+        const bool hasSoftEdge = HasFlag(SkinShadingFlag::SoftEdge);
+        const u32 items = kItem_Skin | (hasSoftEdge ? 0 : kItem_SkinSoftEdge) | (HasFlag(SkinShadingFlag::Item26)
+                                                                                 ? kItem_Skin26 : 0);
         DrawKey("Model(SkinShadingRenderer)", items);
         if (hasSoftEdge) {
             agl::record::LocalDepthTarget ownDepth;
@@ -237,7 +238,7 @@ private:
 
     /// A blurred level from the one before
     void DrawLevel(agl::record::Sampler& source, u32 level, const SkinShading::Level& settings) {
-        const void* pTarget = HasFlag(SkinShading::Flag_OneTexture) ? m_pFull : m_pBlur0;
+        const void* pTarget = HasFlag(SkinShadingFlag::OneTexture) ? m_pFull : m_pBlur0;
         if (settings.blurCount != 0) pTarget = m_pReduced;
         agl::record::LocalColorTarget target;
         agl::record::LocalBuffer buffer;
@@ -249,7 +250,7 @@ private:
         WaitForTexture(m_Holder, GetData(source).memory);
         SetUp(buffer);
         {
-            const bool readsLevel = HasFlag(SkinShading::Flag_OneTexture) && !HasFlag(SkinShading::Flag_Quarter);
+            const bool readsLevel = HasFlag(SkinShadingFlag::OneTexture) && !HasFlag(SkinShadingFlag::Quarter);
             const u32 sourceLevel = readsLevel ? level : 0;
             agl::record::Sampler sampler(GetData(source));
             SetLevel(sampler, sourceLevel);
@@ -258,7 +259,7 @@ private:
         }
         End(target);
         if (settings.blurCount != 0) DrawBlur(buffer, target, level, settings);
-        if (HasFlag(SkinShading::Flag_Border)) DrawBorder(buffer, level);
+        if (HasFlag(SkinShadingFlag::Border)) DrawBorder(buffer, level);
     }
 
     void End(agl::record::LocalColorTarget& target) {
@@ -273,7 +274,7 @@ private:
         GetData(samplerY).Show(GetShown(m_pBlur1));
         SetLevel(samplerY, level);
         ApplyPlainState(m_Holder);
-        const u32 option = HasFlag(SkinShading::Flag_KernelOption) ? 1 : 0;
+        const u32 option = HasFlag(SkinShadingFlag::KernelOption) ? 1 : 0;
         const s32 count = settings.blurCount;
         for (s32 i = 0; i < count; i++) {
             if (i == 1) {
@@ -285,7 +286,7 @@ private:
             DrawKernel(m_Holder, MakeDraw(samplerX, buffer.viewport, level), settings.kernel, option, true);
             End(target);
 
-            if (HasFlag(SkinShading::Flag_OneTexture) && i == count - 1) {
+            if (HasFlag(SkinShadingFlag::OneTexture) && i == count - 1) {
                 agl::record::SetTargetTexture(target.Get(), GetShown(m_pFull));
                 target.Get().SetMipLevel(level + 1);
                 const agl::record::Size size = agl::record::GetSize(target.Get());
@@ -306,7 +307,7 @@ private:
         constexpr s32 kStencil = 0xff;
         agl::record::BeginTargets(buffer.buffer, m_Holder, 0);
         const f32* pColor = level == 0 ? engine::pFirstLevelBorder : kLaterLevel;
-        if (HasFlag(SkinShading::Flag_TransparentBorder)) pColor = kTransparent;
+        if (HasFlag(SkinShadingFlag::TransparentBorder)) pColor = kTransparent;
         agl::Viewport viewport = buffer.viewport;
         viewport.bounds = agl::CalcViewportBounds(buffer.buffer.GetVirtualWidth(), buffer.buffer.GetVirtualHeight(), agl::s_ViewportMode);
         agl::record::ClearTarget(buffer.buffer, m_Holder, 0, agl::record::ClearFlag::Color, pColor, kStencil, viewport, 1.0f);
@@ -332,7 +333,7 @@ private:
 
 void SkinShading::Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config) {
     View& result = GetView(view.viewSlot);
-    if ((flags & Flag_On) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, SkinShadingFlag::On)) {
         result.sampler.Show(*agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2D));
         return;
     }

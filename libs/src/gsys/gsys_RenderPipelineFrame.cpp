@@ -18,9 +18,9 @@ void RenderPipeline::BeginFrame() {
 
     if ((flags3b18 & Flag3b18_TwoCopies) != 0) {
         blockCopy = static_cast<u8>(1 - blockCopy);
-        envObjects.state &= ~EnvObjectSet::State_KeepCount;
+        envObjects.state = envObjects.state & ~EnvObjectSetState::KeepCount;
     } else {
-        envObjects.state |= EnvObjectSet::State_KeepCount;
+        envObjects.state = envObjects.state | EnvObjectSetState::KeepCount;
     }
     if (pEnvObjectBlock != nullptr) pEnvObjectBlock->SetCurrentCopy(blockCopy);
     if (pEnvObjectDataBlock != nullptr) pEnvObjectDataBlock->SetCurrentCopy(blockCopy);

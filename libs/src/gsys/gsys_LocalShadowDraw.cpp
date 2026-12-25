@@ -60,7 +60,7 @@ void CountVisibility(LocalShadowLight& light, agl::DrawHolder& holder, const agl
 
 void LocalShadowManager::CountLightVisibility(agl::DrawHolder& holder, const LocalShadowVisibilityInput& input) {
     constexpr u32 kSeen = LocalLightFlag::kDrawDepth | LocalLightFlag::kBox15;
-    if ((flags & LocalManagerFlag::kNoVisibility) != 0) return;
+    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kNoVisibility)) return;
     const agl::ShaderProgramVariations& variations = *pVisibilityProgram->pVariations;
     const u32 variation = input.pProjection != nullptr ? variations.pOptions[0].stride : 0u;
     const agl::ShaderProgram& program = *variations.GetVariation(variation);

@@ -261,7 +261,7 @@ void LocalShadowManager::MarkCastersDrawn(u32 viewSlot, bool onlyUpdatable) {
 }
 
 void LocalShadowManager::DrawUpdatableMaps(agl::DrawHolder& holder, u32 viewSlot) {
-    if ((flags & LocalManagerFlag::kPostPass) == 0 || modeC != 1 || (modeD & 1) != 0) return;
+    if (!NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kPostPass) || modeC != 1 || (modeD & 1) != 0) return;
     if (pCasterQueue->recordCount <= 0) return;
     constexpr const char* kName = "LocalDepthShadow::drawUpdatableStaticDepth";
     DrawCasters(holder, depthMap, kName, false);
@@ -270,7 +270,7 @@ void LocalShadowManager::DrawUpdatableMaps(agl::DrawHolder& holder, u32 viewSlot
 }
 
 void LocalShadowManager::DrawStaticMaps(agl::DrawHolder& holder, u32 viewSlot) {
-    constexpr u32 kNeeded = LocalManagerFlag::kPostPass | LocalManagerFlag::kCasterCameraSet;
+    constexpr LocalManagerFlag kNeeded = LocalManagerFlag::kPostPass | LocalManagerFlag::kCasterCameraSet;
     if ((flags & kNeeded) != kNeeded) return;
     WritePassSystemTextureTable(pCasterView, 0);
     constexpr const char* kName = "LocalDepthShadow::drawStaticDepth";
@@ -303,9 +303,9 @@ void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw& draw) {
 void LocalShadowManager::DrawStaticBiasPerShape(const PassShapeDraw& draw) {
     if (draw.phase != PassShapeDraw::Phase::BeforeItem) return;
     const bool isThin = (GetParams(draw).flags & ModelShadowFlag::kOtherStaticBias) != 0;
-    const u32 overwriteFlag =
+    const LocalManagerFlag overwriteFlag =
         isThin ? LocalManagerFlag::kOverwriteTerrainPolygonOffset : LocalManagerFlag::kOverwritePolygonOffset;
-    const bool isSet = (flags & overwriteFlag) != 0;
+    const bool isSet = NN_UTIL_HAS_ANY(flags, overwriteFlag);
     const nn::util::Float4& bias = isSet ? overwritePolygonOffset : staticBias;
     if (isThin) ApplyPolygonOffset(*draw.pContext, bias.z, bias.w);
     else ApplyPolygonOffset(*draw.pContext, bias.x, bias.y);

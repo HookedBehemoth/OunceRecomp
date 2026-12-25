@@ -112,9 +112,9 @@ void DepthPicks::ReadItem(DepthPickItem& item, u32 view, u32 copy) {
     block.AskCpuRead(sizeof(DepthPickRecord));
     const auto& result = *reinterpret_cast<const DepthPickRecord*>(pElement + block.GetLayout()->pMembers[0].offset);
 
-    if ((item.flags & DepthPickItem::Flag_Word) != 0) item.SetWord(result.word);
-    if ((item.flags & DepthPickItem::Flag_Record) != 0) item.SetRecord(result);
-    if ((item.flags & DepthPickItem::Flag_Position) == 0) return;
+    if (NN_UTIL_HAS_ANY(item.flags, DepthPickItemFlag::Word)) item.SetWord(result.word);
+    if (NN_UTIL_HAS_ANY(item.flags, DepthPickItemFlag::Record)) item.SetRecord(result);
+    if (!NN_UTIL_HAS_ANY(item.flags, DepthPickItemFlag::Position)) return;
 
     const DepthPickCamera& camera = record.cameras[copy < 2 ? copy : 0];
     const f32 nearZ = camera.nearZ;

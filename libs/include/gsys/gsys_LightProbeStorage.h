@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_Buffer.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace sead {
 class Heap;
@@ -180,14 +181,19 @@ struct LightProbeSizes {
     u32 unk0c;                        // not set by Create
 };
 
+/// LightProbeStorage::flags
+enum class LightProbeStorageFlag : u8 {
+    None = 0,
+    Created = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(LightProbeStorageFlag)
+
 /// The light probes' memory for the GPU: one block of memory, split into five storage blocks. The shaders reach them
 /// through stored addresses.
 struct LightProbeStorage {
-    static constexpr u8 Flag_Created = 1u << 0;
-
     u8 reserved000[8];
     s32 referenceCount;                          // +0x008: the holders (ProbeManager's); 0 once made
-    u8 flags;                                    // +0x00c
+    LightProbeStorageFlag flags = LightProbeStorageFlag::None;  // +0x00c
     u8 reserved00d[3];
     LightProbeSizes sizes;                       // +0x010
     LightProbeHeader header;                     // +0x020

@@ -157,7 +157,7 @@ void BakeStream::SetUpStage() {
         probeFolder.format("Bake/Probe/Scene/%s", name.cstr());
     }
     const BakeManager& manager = *s_pBakeManager;
-    if ((manager.flags & BakeManager::Flag_Unk3) == 0 && manager.pSwitchList != nullptr) {
+    if (!NN_UTIL_HAS_ANY(manager.flags, BakeManagerFlag::Unk3) && manager.pSwitchList != nullptr) {
         manager.pSwitchList->SetSceneFile(mode == Mode_SceneFile);
     }
     SetUpConfig(name.cstr());

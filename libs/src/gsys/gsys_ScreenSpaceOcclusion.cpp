@@ -671,7 +671,7 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     occlusion.Draw(holder, arg);
     if (occlusion.isOn.ref() != kIsShown || (view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
     view.pTextures[kSlot] = &record.sampler;
-    view.textureStates[kSlot].flags &= static_cast<u8>(~RmViewTextureState::Flag_Stale);
+    view.textureStates[kSlot].flags = view.textureStates[kSlot].flags & ~RmViewTextureStateFlag::Stale;
 }
 
 }  // namespace gsys

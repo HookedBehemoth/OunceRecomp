@@ -83,22 +83,28 @@ bool HasAnythingToDraw(const FoliageDrawer& drawer) {
         case FoliageDrawerKind::Blade:
             return !IsStageSwitchSet<&FoliageStageParam::disableBlade>(drawer);
         case FoliageDrawerKind::Moss:
-            return (system.flags30 & FoliageSystem::Flag30_MossDraw) != 0 && (system.flags & FoliageSystemFlag::MossOff) == 0 &&
+            return NN_UTIL_HAS_ANY(system.flags30, FoliageSystemFlag30::MossDraw) &&
+                !NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::MossOff) &&
                    IsGridLoaded(scene, kFrostGrid);
         case FoliageDrawerKind::Frost:
-            return (system.flags31 & FoliageSystemFlag31::FrostDraw) != 0 && (system.flags & FoliageSystemFlag::MossOff) == 0 &&
+            return NN_UTIL_HAS_ANY(system.flags31, FoliageSystemFlag31::FrostDraw) &&
+                !NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::MossOff) &&
                    IsGridLoaded(scene, kFrostGrid);
         case FoliageDrawerKind::Turf:
         case FoliageDrawerKind::Turf1:
-            return (system.flags31 & FoliageSystemFlag31::GatherDraw) != 0 && (system.flags & FoliageSystemFlag::TurfOff) == 0 &&
+            return NN_UTIL_HAS_ANY(system.flags31, FoliageSystemFlag31::GatherDraw) &&
+                !NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::TurfOff) &&
                    IsGridLoaded(scene, kTurfGrid);
         case FoliageDrawerKind::Forest:
-            return (system.flags31 & FoliageSystemFlag31::ForestDraw) != 0 && (system.ctxArg.forestOff & 1u) == 0 &&
-                   (system.flags & FoliageSystemFlag::ForestOff) == 0 && IsGridLoaded(scene, kForestGrid);
+            return NN_UTIL_HAS_ANY(system.flags31, FoliageSystemFlag31::ForestDraw) &&
+                (system.ctxArg.forestOff & 1u) == 0 &&
+                   !NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::ForestOff) && IsGridLoaded(scene, kForestGrid);
         case FoliageDrawerKind::Stone:
-            if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return false;
+            if (!NN_UTIL_HAS_ANY(system.flags31, FoliageSystemFlag31::StoneDraw) ||
+                NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::StoneOff)) return false;
             if (!IsGridLoaded(scene, kStoneGrid)) return false;
-            if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pConsoleMode->mode != ConsoleKind::Handheld) return true;
+            if (NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::LodSetting) ||
+                s_pConsoleMode->mode != ConsoleKind::Handheld) return true;
             return !IsStageSwitchSet<&FoliageStageParam::handheldAggressive>(drawer);
         default:
             return true;
@@ -225,7 +231,7 @@ public:
     void WaitForLists(agl::ListEvent& event) {
         if (m_Ctx.passByte != PassByte::DepthOnly) return;
         event.Wait(m_Holder);
-        if ((s_pFoliageSystem->flags & FoliageSystemFlag::SystemWaitFlushOff) != 0) return;
+        if (NN_UTIL_HAS_ANY(s_pFoliageSystem->flags, FoliageSystemFlag::SystemWaitFlushOff)) return;
         const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
         if (block.IsGpuWritten()) {
             const s32 bits = agl::ShaderStorageBlock::GetBarrierBits({0, agl::ShaderStorageBlock::BarrierFlag_Indirect});
@@ -278,10 +284,11 @@ private:
 
     /// The meshes' block as the shader reads it, after the compute work that fills it
     void Flush(const agl::ShaderStorageBlock& block) {
-        const u64 flags = s_pFoliageSystem->flags;
-        const bool flushes = (flags & FoliageSystemFlag::GatherDrawFlush) != 0 ||
-                             ((flags & FoliageSystemFlag::GatherDrawFlushByKind) != 0 && FlushesInPass());
-        if (flushes && (flags & FoliageSystemFlag::GatherDrawAnyPass) == 0) agl::record::FlushForRead(m_Holder, block);
+        const FoliageSystemFlag flags = s_pFoliageSystem->flags;
+        const bool flushes = NN_UTIL_HAS_ANY(flags, FoliageSystemFlag::GatherDrawFlush) ||
+                             (NN_UTIL_HAS_ANY(flags, FoliageSystemFlag::GatherDrawFlushByKind) && FlushesInPass());
+        if (flushes && !NN_UTIL_HAS_ANY(flags, FoliageSystemFlag::GatherDrawAnyPass))
+            agl::record::FlushForRead(m_Holder, block);
     }
     void BindPlacement(const StorageBlockList& list) {
         Flush(list.GetCurrentBlock());
@@ -290,7 +297,7 @@ private:
 
     /// The meshes, as many as the block's indirect arguments say
     void DrawMeshes(const agl::ShaderStorageBlock& block, u32 arguments) {
-        if ((m_Drawer.pSettings->flags & FoliageMeshDrawSettings::Flag_Indirect) == 0) return;
+        if (!NN_UTIL_HAS_ANY(m_Drawer.pSettings->flags, FoliageMeshDrawSettingsFlag::Indirect)) return;
         nn::gfx::CommandBuffer(m_Holder.pCommands).DrawMeshTasksIndirect(block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
     }
 
@@ -316,7 +323,7 @@ void FoliageDrawer::DrawShape(const FoliageShapeDraw& record) const {
     if (!HasAnythingToDraw(*this)) return;
 
     const FoliageSystem& system = *s_pFoliageSystem;
-    if ((system.ctxArg.dispatchOff & 1u) != 0 || (system.flags & FoliageSystemFlag::MeshDrawsOff) != 0) return;
+    if ((system.ctxArg.dispatchOff & 1u) != 0 || NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::MeshDrawsOff)) return;
     const FoliageScene& scene = *system.pCullContext->pScene;
     if ((__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready) == 0) return;
 
@@ -380,7 +387,8 @@ void FoliageDrawer::DrawLowTree(const FoliageShapeDraw& record, u32 viewIndex) c
 
 void FoliageDrawer::DrawMoss(const FoliageShapeDraw& record, u32 viewIndex) const {
     const FoliageSystem& system = *s_pFoliageSystem;
-    if ((system.flags30 & FoliageSystem::Flag30_MossDraw) == 0 || (system.flags & FoliageSystemFlag::MossOff) != 0) return;
+    if (!NN_UTIL_HAS_ANY(system.flags30, FoliageSystemFlag30::MossDraw) ||
+        NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::MossOff)) return;
     KindDraw draw(*this, record, viewIndex);
     draw.DrawGrid(kFrostGrid, draw.GetManager().mossParam, kMossTriangles, false);
 }
@@ -396,15 +404,16 @@ void FoliageDrawer::DrawFlower(const FoliageShapeDraw& record, u32 viewIndex) co
 
 void FoliageDrawer::DrawStone(const FoliageShapeDraw& record, u32 viewIndex) const {
     const FoliageSystem& system = *s_pFoliageSystem;
-    if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return;
+    if (!NN_UTIL_HAS_ANY(system.flags31, FoliageSystemFlag31::StoneDraw) ||
+        NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::StoneOff)) return;
     KindDraw draw(*this, record, viewIndex);
     draw.DrawGrid(kStoneGrid, draw.GetManager().stoneParam, kStoneTriangles, true);
 }
 
 void FoliageDrawer::DrawForest(const FoliageShapeDraw& record, u32 viewIndex) const {
     const FoliageSystem& system = *s_pFoliageSystem;
-    if ((system.flags31 & FoliageSystemFlag31::ForestDraw) == 0 || (system.ctxArg.forestOff & 1u) != 0 ||
-        (system.flags & FoliageSystemFlag::ForestOff) != 0) {
+    if (!NN_UTIL_HAS_ANY(system.flags31, FoliageSystemFlag31::ForestDraw) || (system.ctxArg.forestOff & 1u) != 0 ||
+        NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::ForestOff)) {
         return;
     }
     KindDraw draw(*this, record, viewIndex);
@@ -420,7 +429,7 @@ void FoliageDrawer::WaitForPlacement(const FoliageShapeDraw& record, u32 viewInd
 }
 
 void FoliageTurfDrawer::DrawTurf(const FoliageShapeDraw& record, u32 viewIndex) const {
-    if ((s_pFoliageSystem->flags31 & FoliageSystemFlag31::GatherDraw) == 0) return;
+    if (!NN_UTIL_HAS_ANY(s_pFoliageSystem->flags31, FoliageSystemFlag31::GatherDraw)) return;
     KindDraw draw(*this, record, viewIndex);
     const FoliageMeshObjects& meshes = draw.GetMeshes();
     const bool isShadow = record.pContext->passByte == PassByte::Shadow || record.pContext->passByte == PassByte::DepthShadow;
@@ -428,7 +437,7 @@ void FoliageTurfDrawer::DrawTurf(const FoliageShapeDraw& record, u32 viewIndex) 
 }
 
 void FoliageTurfDrawer::DrawTurf1(const FoliageShapeDraw& record, u32 viewIndex) const {
-    if ((s_pFoliageSystem->flags31 & FoliageSystemFlag31::GatherDraw) == 0) return;
+    if (!NN_UTIL_HAS_ANY(s_pFoliageSystem->flags31, FoliageSystemFlag31::GatherDraw)) return;
     KindDraw draw(*this, record, viewIndex);
     draw.DrawTurf(draw.GetMeshes().meshPlacement1.list, draw.GetMeshes().meshPlacement1.count, true);
 }
@@ -461,7 +470,7 @@ void BindMeshTextures(agl::DrawHolder& holder, const FoliageShapeDraw& record) {
 void DrawMeshTasks(agl::DrawHolder& holder, const FoliageMeshDrawSettings& settings, const StorageBlockList& list,
                    u32 arguments) {
     const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
-    if ((settings.flags & FoliageMeshDrawSettings::Flag_Indirect) == 0) return;
+    if (!NN_UTIL_HAS_ANY(settings.flags, FoliageMeshDrawSettingsFlag::Indirect)) return;
     nn::gfx::CommandBuffer(holder.pCommands).DrawMeshTasksIndirect(block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
 }
 

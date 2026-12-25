@@ -800,12 +800,12 @@ struct FoliageShootLeafRecord {
     u8 impostorShadowOfs = 0;         // +0x18
     u8 impostorWindDetail = 0;        // +0x19
     u8 grassCutEffectEmitRate = 0;    // +0x1a: the shaders' fallen_leaf_rate
-    u8 unk1b = 0;                     // +0x1b: a default leaf's, as the next four: FoliageResDefaultLeaf unk44 (the
-                                      // shaders' reflection calls the five _073, _080, _081, _082, _083)
-    u8 unk1c = 0;                     // +0x1c: unk40
-    u8 unk1d = 0;                     // +0x1d: unk48
-    u8 unk1e = 0;                     // +0x1e: unk50
-    u8 unk1f = 0;                     // +0x1f: unk4c
+    u8 defaultLeafNumFlower = 0;      // +0x1b: a default leaf's (FoliageResDefaultLeaf), as the next four (the shaders'
+                                      // reflection calls the five _073, _080, _081, _082, _083)
+    u8 defaultLeafNumBone = 0;        // +0x1c
+    u8 defaultLeafNumLeaf = 0;        // +0x1d
+    u8 defaultLeafScaleMin = 0;       // +0x1e: of 2
+    u8 defaultLeafScaleMax = 0;       // +0x1f: of 2
     nn::util::Float3 leafRootOffset;  // +0x20
     f32 flowerWind = 0.0f;            // +0x2c
     f32 boundingRadius = 0.0f;        // +0x30

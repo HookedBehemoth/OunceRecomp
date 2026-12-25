@@ -91,7 +91,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         image.Get().Show(AsTexture(source), image.Get().level, image.Get().layer);
     };
 
-    if ((flags & Flag_Clear) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, WaterSimFlag::Clear)) {
         const agl::ShaderProgram& program = *variations.pDefault;
         agl::record::BindProgram(program, holder);
         show(writeHeight, view.height.GetCurrent());
@@ -101,7 +101,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         Dispatch(holder);
         WaitForWrite(holder, writeHeight.Get());
         WaitForWrite(holder, writeVelocity.Get());
-        flags &= ~Flag_Clear;
+        flags = flags & ~WaterSimFlag::Clear;
     }
 
     const auto& timer = *gsys::s_pFrameTimer;
@@ -112,7 +112,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
     const s32 steps = static_cast<s32>(engine::WholeFrames(this, static_cast<f32>(subStep) * dt));
     for (s32 i = 0; i < steps; i++) {
         u32 variation = i == 0 ? kVariation_FirstStep : kVariation_Step;
-        if ((flags & Flag_SecondSet) != 0) variation += kVariation_SecondSet;
+        if (NN_UTIL_HAS_ANY(flags, WaterSimFlag::SecondSet)) variation += kVariation_SecondSet;
         const agl::ShaderProgram& program = *variations.GetVariation(variation);
         agl::record::BindProgram(program, holder);
         BindBlock(holder, program, view.block, 0);
@@ -152,13 +152,13 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
 
 void WaterSim::Update(agl::DrawHolder& holder, RmViewRecord& view) {
     constexpr f32 kSecondsAfterChange = 3.0f;
-    if (isOn != 1 || (flags & Flag_Pending) == 0) return;
-    const bool isChanged = (flags & Flag_Changed) != 0;
-    flags &= ~Flag_Pending;
+    if (isOn != 1 || !NN_UTIL_HAS_ANY(flags, WaterSimFlag::Pending)) return;
+    const bool isChanged = NN_UTIL_HAS_ANY(flags, WaterSimFlag::Changed);
+    flags = flags & ~WaterSimFlag::Pending;
     if (isChanged) {
         secondsLeft = kSecondsAfterChange;
     } else if (secondsLeft < 0.0f) {
-        flags |= Flag_Clear;
+        flags = flags | WaterSimFlag::Clear;
         return;
     } else {
         const auto& timer = *gsys::s_pFrameTimer;

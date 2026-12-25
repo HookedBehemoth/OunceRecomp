@@ -8,6 +8,7 @@
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 #include "sead/sead_SafeString.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The environment's objects (lights, projectors, ...) and their set. Offsets are the engine's; spans nobody reads are
 // reserved.
@@ -56,6 +57,13 @@ struct EnvObjectElementBlock {
 };
 static_assert(NN_OFFSETOF(EnvObjectElementBlock, elements) == 0x10);
 
+/// EnvObject::flagsFc
+enum class EnvObjectFlagFc : u8 {
+    None = 0,
+    Unk5 = 1u << 5,                    // cleared at the update
+};
+NN_UTIL_ENUM_FLAGS(EnvObjectFlagFc)
+
 /// An environment object (an engine class; its classes' tables not named)
 struct GUEST_CLASS() EnvObject {
     /// The object as a class, its name (its virtual function) and the classes' type indices in an object set (the
@@ -91,9 +99,8 @@ struct GUEST_CLASS() EnvObject {
     u8 reserved48[0x18] = {};
     u8 isEnabled = 0;                                      // +0x60: 1 (bit 0 when it is set)
     u8 reserved61[0x9b] = {};
-    u8 flagsFc = 0;                                        // +0xfc: FlagFc_*
+    EnvObjectFlagFc flagsFc = EnvObjectFlagFc::None;       // +0xfc
 
-    static constexpr u8 FlagFc_Unk5 = 1u << 5;             // cleared at the update
 };
 static_assert(NN_OFFSETOF(EnvObject, flagsFc) == 0xfc);
 static_assert(NN_OFFSETOF(EnvObject, pSet) == 0x40);
@@ -132,6 +139,30 @@ static_assert(NN_OFFSETOF(EnvObjectNameRef, name) == 0x18);
 static_assert(NN_OFFSETOF(EnvObjectNameRef, index) == 0x48);
 static_assert(NN_OFFSETOF(EnvObjectNameRef, pListener) == 0x60);
 
+/// EnvObjectSet::state
+enum class EnvObjectSetState : u32 {
+    None = 0,
+    ListChanged = 1u << 0,
+    Requested = 1u << 5,   // a request of the frame before
+    OneThread = 1u << 8,   // only the first thread updates
+    KeepCount = 1u << 10,
+};
+NN_UTIL_ENUM_FLAGS(EnvObjectSetState)
+
+/// EnvObjectSet::requests
+enum class EnvObjectSetRequest : u8 {
+    None = 0,
+    Frame = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(EnvObjectSetRequest)
+
+/// EnvObjectSet::nameFlags
+enum class EnvObjectSetNameFlag : u16 {
+    None = 0,
+    Waiting = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(EnvObjectSetNameFlag)
+
 /// A set of environment objects, grouped by type (engine layout over the fields read)
 struct EnvObjectSet {
     static constexpr s32 MaxViews = 32;
@@ -147,12 +178,6 @@ struct EnvObjectSet {
         u16 first = 0;
         u16 count = 0;
     };
-    static constexpr u32 State_ListChanged = 1u << 0;
-    static constexpr u32 State_Requested = 1u << 5;        // a request of the frame before
-    static constexpr u32 State_OneThread = 1u << 8;        // only the first thread updates
-    static constexpr u32 State_KeepCount = 1u << 10;
-    static constexpr u8 Request_Frame = 1u << 0;
-    static constexpr u16 Names_Waiting = 1u << 0;
 
     u8 reserved000[0x18] = {};
     u32 typeCount = 0;                                     // +0x018
@@ -165,10 +190,10 @@ struct EnvObjectSet {
     sead::OffsetList<EnvObjectNameRef> names{};           // +0x070: the names waiting to be looked up
     nn::os::MutexType nameMutex;                           // +0x088
     u8 reserved0a8[4] = {};
-    u16 nameFlags = 0;                                     // +0x0ac: Names_*
+    EnvObjectSetNameFlag nameFlags = EnvObjectSetNameFlag::None;  // +0x0ac
     u8 reserved0ae[0x1c2] = {};
-    u32 state = 0;                                         // +0x270: State_*
-    u8 requests = 0;                                       // +0x274: Request_*
+    EnvObjectSetState state = EnvObjectSetState::None;     // +0x270
+    EnvObjectSetRequest requests = EnvObjectSetRequest::None;  // +0x274
     u8 reserved275[3] = {};
     u32 viewMask = 0;                                      // +0x278: the views in use
     u8 reserved27c[4] = {};

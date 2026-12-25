@@ -223,7 +223,8 @@ void FoliageGatherList::ReadActors() {
         if (pool.count >= pool.capacity) continue;
 
         FoliageActorRecord* pActor = pool.Alloc();
-        pActor->flags = (gpu.flags >> 31) | ((gpu.flags >> 30 & 1u) << 1) | ((gpu.flags >> 29 & 1u) << 2);
+        pActor->flags = static_cast<FoliageActorRecordFlag>(gpu.flags >> 31 | (gpu.flags >> 30 & 1u) << 1 |
+                                                            (gpu.flags >> 29 & 1u) << 2);
         pActor->kind = gpu.flags & 0xffu;
         pActor->key = MakeActorKey(gpu);
         pActor->unk0c = gpu.unk08;
@@ -267,7 +268,7 @@ void FoliageGatherList::ReadPoints() {
 }
 
 void FoliageGatherList::ReadBack(const FoliageSystem& system, sead::Random& random) {
-    const bool isOff = (system.flags & FoliageSystemFlag::GatherOff) != 0;
+    const bool isOff = NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::GatherOff);
     SwapBuffer();
     ReadCounters();
     if (kind == 1) ReadCutItems(*system.pManager, random);

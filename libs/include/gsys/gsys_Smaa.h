@@ -4,6 +4,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The compute version of the anti-aliasing (SMAA): edges, blend weights, blending
 
@@ -300,12 +301,17 @@ struct SmaaLayer {
 };
 static_assert(NN_OFFSETOF(SmaaLayer, pRenderer) == 0x2f8);
 
+/// SmaaSettings::flags
+enum class SmaaSettingsFlag : u32 {
+    None = 0,
+    History = 1u << 0,
+    SecondHistory = 1u << 1,
+    Unk2 = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(SmaaSettingsFlag)
+
 /// The anti-aliasing's settings and its textures, by view
 struct SmaaSettings {
-    static constexpr u32 Flag_History = 1u << 0;
-    static constexpr u32 Flag_SecondHistory = 1u << 1;
-    static constexpr u32 Flag_Unk2 = 1u << 2;
-
     struct View {
         u8 reserved000[0x100] = {};
         void* pSecondHistory = nullptr;   // +0x100
@@ -321,7 +327,7 @@ struct SmaaSettings {
     u8 reserved1c4[4] = {};
     View* pViews = nullptr; // +0x1c8
     u8 reserved1d0[0x278 - 0x1d0] = {};
-    u32 flags = 0;          // +0x278
+    SmaaSettingsFlag flags = SmaaSettingsFlag::None;  // +0x278
 
     /// The anti-aliased colour into the buffer (smaa_draw)
     GUEST_CALL(smaa_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& buffer, const agl::Viewport& viewport,

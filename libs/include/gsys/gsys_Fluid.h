@@ -156,7 +156,7 @@ struct FluidBlock {
     u32 debugOverwriteAngle = 0;                // +0x294
     u32 heightMapRenderType = 0;                // +0x298
     u32 unk29c = 0;
-    u32 isEnableHeatmap = 0;                    // +0x2a0: EnvFluid::Flag_Heatmap
+    u32 isEnableHeatmap = 0;                    // +0x2a0: EnvFluidFlag::Heatmap
     f32 debugMaxValue = 0.0f;                   // +0x2a4: 1
     f32 heightMapYOffset = 0.0f;                // +0x2a8: 0.04
     u32 heightMapIndex = 0;                     // +0x2ac

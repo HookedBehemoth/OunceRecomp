@@ -229,7 +229,7 @@ u32 ModelManagerLink::SubmitShadowListsOwn(ModelUnit& model) {
         (pInfo->flags & ModelShadowFlag::kSecondShadow) != 0 ? scene.pSecondLocalShadow : scene.pLocalShadow;
 
     u32 result = 0;
-    if (pShadow != nullptr && (pShadow->flags & LocalManagerFlag::kEnabled) != 0) {
+    if (pShadow != nullptr && NN_UTIL_HAS_ANY(pShadow->flags, LocalManagerFlag::kEnabled)) {
         LocalShadowManager& shadow = *pShadow;
         if ((passFlags & ShadowListPassFlag::kLightCaster) != 0 && (shadow.modeA & 1u) == 0 && (shadow.modeB & 1u) == 0)
             result = shadow.AddLightCasters(model, *pInfo);

@@ -170,7 +170,7 @@ void TestWaterVolumeViewList() {
     object.pViewLists = &list;
     object.itemCount = 3;
     object.ppItems = items;
-    object.flags = gsys::WaterVolumeObject::Flag_Enabled;
+    object.flags = gsys::WaterVolumeObjectFlag::Enabled;
 
     gsys::BuildWaterVolumeViewList(object, 0, frustum);
 
@@ -203,7 +203,7 @@ void TestViewSystemSlotsEnv() {
     static gsys::EnvSkyFogSettings skyTexture;
     static gsys::RmSkyGround sky;
     sky.pFogSettings = &skyTexture;
-    sky.flags = gsys::RmSkyGround::Flag_Copy | gsys::RmSkyGround::Flag_Unk5;
+    sky.flags = gsys::RmSkyGroundFlag::Copy | gsys::RmSkyGroundFlag::Unk5;
     static gsys::SlotBd0Texture bd0Texture;
     static gsys::SlotBd0Entry bd0Entries[2];
     bd0Entries[0].pTexture = &bd0Texture;
@@ -226,7 +226,7 @@ void TestViewSystemSlotsEnv() {
     scene.pCubeProbe = &bf0;
     scene.pSkySource = &sky;
     gsys::SlotSource source;
-    source.flags = gsys::SlotSource::Flag_OwnTexture;
+    source.flags = gsys::WaterSlotSourceFlag::OwnTexture;
     agl::PrimitiveTextures system;
     system.pTextures[static_cast<s32>(agl::PrimitiveTexture::Black2D)] = &simDefault;
     system.pTextures[static_cast<s32>(agl::PrimitiveTexture::White2D)] = &default16;

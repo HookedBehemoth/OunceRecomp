@@ -6,7 +6,7 @@ namespace gsys {
 void EnvObject::Enable() {
     if ((isEnabled & 1) != 0) return;
     isEnabled = 1;
-    pSet->state |= EnvObjectSet::State_ListChanged;
+    pSet->state = pSet->state | EnvObjectSetState::ListChanged;
 }
 
 void EnvObjectSet::ListActiveObjects() {
@@ -22,27 +22,27 @@ void EnvObjectSet::ListActiveObjects() {
 void EnvObjectSet::ResolveNames() {
     nn::os::LockMutex(&nameMutex);
     for (EnvObjectNameRef* pRef : names) pRef->Resolve();
-    nameFlags &= static_cast<u16>(~Names_Waiting);
+    nameFlags = nameFlags & ~EnvObjectSetNameFlag::Waiting;
     nn::os::UnlockMutex(&nameMutex);
 }
 
 void EnvObjectSet::BeginFrame() {
-    if ((requests & Request_Frame) != 0) {
-        requests &= static_cast<u8>(~Request_Frame);
-        state |= State_Requested;
+    if (NN_UTIL_HAS_ANY(requests, EnvObjectSetRequest::Frame)) {
+        requests = requests & ~EnvObjectSetRequest::Frame;
+        state = state | EnvObjectSetState::Requested;
     } else {
-        state &= ~State_Requested;
+        state = state & ~EnvObjectSetState::Requested;
     }
-    if ((state & State_ListChanged) != 0) {
+    if (NN_UTIL_HAS_ANY(state, EnvObjectSetState::ListChanged)) {
         ListActiveObjects();
-        state &= ~State_ListChanged;
+        state = state & ~EnvObjectSetState::ListChanged;
     }
     updatesDone = 0;
     updateClaims = 0;
     updateCalls = 0;
     elementCount = 0;
-    if (pElements != nullptr && (state & State_KeepCount) == 0) pElements->count = 0;
-    if ((nameFlags & Names_Waiting) != 0) ResolveNames();
+    if (pElements != nullptr && !NN_UTIL_HAS_ANY(state, EnvObjectSetState::KeepCount)) pElements->count = 0;
+    if (NN_UTIL_HAS_ANY(nameFlags, EnvObjectSetNameFlag::Waiting)) ResolveNames();
 }
 
 }  // namespace gsys

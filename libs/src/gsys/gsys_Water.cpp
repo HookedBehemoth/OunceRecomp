@@ -102,7 +102,7 @@ nn::util::MatrixRowMajor4x3f WaterVolumeModel::AskWorldMatrix() const {
 }
 
 void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum) {
-    if ((object.flags & WaterVolumeObject::Flag_Enabled) == 0) return;
+    if (!NN_UTIL_HAS_ANY(object.flags, WaterVolumeObjectFlag::Enabled)) return;
 
     WaterVolumeViewList& list = object.pViewLists[view < object.viewCount ? view : 0];
     list.count = 0;
@@ -179,7 +179,8 @@ const agl::TextureSamplerData* GetSlot22Texture(const RmScene& scene, const agl:
 void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
                              RmViewRecord& view, const EnvWaterSurface& surface, const agl::PrimitiveTextures& systemTextures) {
     const RmSkyGround& sky = *scene.pSkySource;
-    if ((sky.flags & RmSkyGround::Flag_Copy) != 0 && (sky.flags & (RmSkyGround::Flag_Unk5 | RmSkyGround::Flag_Fog)) != 0) {
+    if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::Copy) &&
+        NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::Unk5 | RmSkyGroundFlag::Fog)) {
         view.SetTexture(SystemTextureSlot::kUser0, &sky.pFogSettings->texture);
     }
 
@@ -194,7 +195,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
     if (!simStopped || pSimTexture != nullptr) view.SetTexture(SystemTextureSlot::kGbufferShadow, pSimTexture);
     if (const agl::TextureSamplerData* pWhite = systemTextures.Get(agl::PrimitiveTexture::White2D)) view.SetTexture(SystemTextureSlot::kUnk16, pWhite);
 
-    if ((source.flags & SlotSource::Flag_NoSlot22) == 0) {
+    if (!NN_UTIL_HAS_ANY(source.flags, WaterSlotSourceFlag::NoSlot22)) {
         const agl::TextureSamplerData* pTexture = GetSlot22Texture(scene, pProbes, systemTextures);
         if (pTexture != nullptr) view.SetTexture(SystemTextureSlot::kUnk22, pTexture);
     }
@@ -202,7 +203,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
     const SlotObjectBd8& bd8 = *scene.pBd8;
     view.SetTexture(SystemTextureSlot::kUnk14, &bd8.pEntries[viewIndex < bd8.count ? viewIndex : 0].pTexture->view);
 
-    const bool ownTexture = (source.flags & SlotSource::Flag_OwnTexture) != 0;
+    const bool ownTexture = NN_UTIL_HAS_ANY(source.flags, WaterSlotSourceFlag::OwnTexture);
     const agl::TextureSamplerData* pSlot26 = ownTexture ? &source.texture : systemTextures.Get(agl::PrimitiveTexture::Black2DArray);
     if (pSlot26 != nullptr) view.SetTexture(SystemTextureSlot::kUnk26, pSlot26);
 }

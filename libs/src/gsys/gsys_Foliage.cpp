@@ -281,7 +281,7 @@ const agl::TextureSampler& GetFluidTexture(bool valid) {
 void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool includeGrids) {
     const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
-    if (system.flags & FoliageSystemFlag::DrawListsOff) return;
+    if (NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::DrawListsOff)) return;
     VegetationManager& manager = *system.pManager;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
@@ -291,9 +291,10 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool i
 
     const FoliageShaderTable& table = *system.pShaderTable;
     const agl::ShaderProgramVariations& variations = *table.GetProgram(FoliageProgram::DrawListUnified).pVariations;
-    const u32 vfcBits = flags & FoliageCullFlag::DrawListVfcMask;
+    const FoliageCullFlag vfcBits = flags & FoliageCullFlag::DrawListVfcMask;
     const u32 projShadowCulling =
-        pViews->projShadowCulling | static_cast<u32>((system.flags & FoliageSystemFlag::ProjShadowCulling) >> 3);
+        pViews->projShadowCulling |
+        static_cast<u32>(static_cast<u64>(system.flags & FoliageSystemFlag::ProjShadowCulling) >> 3);
     u32 index = vfcBits == FoliageCullFlag::DrawListVfcOn ? variations.GetOptionStride(0) : 0u;   // VFC_TYPE
     index += scene.grassCutOff == 0 ? variations.GetOptionStride(1) : 0u;                        // ENABLE_GRASS_CUT
     index += (projShadowCulling & 1u) ? variations.GetOptionStride(2) : 0u;   // UPDATE_PROJ_SHADOW_CULLING
@@ -347,7 +348,7 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool i
 void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
     const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
-    if (system.flags & FoliageSystemFlag::DrawListsOff) return;
+    if (NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::DrawListsOff)) return;
     VegetationManager& manager = *system.pManager;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
@@ -357,7 +358,8 @@ void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
 
     const SceneDepthResources& depth = GetDepthResources();
     const agl::ShaderProgram* pProgram =
-        (system.flags30 & 1u) ? nullptr : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
+        NN_UTIL_HAS_ANY(system.flags30, FoliageSystemFlag30::NoShaderTable) ? nullptr
+            : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
 
     for (u32 set = 0; set < 2; set++) {
         const bool isDynamic = set == 0;
@@ -367,7 +369,8 @@ void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
 
             const bool vfc = (flags & FoliageCullFlag::DrawListVfcMask) == FoliageCullFlag::DrawListVfcOn;
             const u32 projShadowCulling =
-                pViews->projShadowCulling | static_cast<u32>((system.flags & FoliageSystemFlag::ProjShadowCulling) >> 3);
+                pViews->projShadowCulling |
+                static_cast<u32>(static_cast<u64>(system.flags & FoliageSystemFlag::ProjShadowCulling) >> 3);
             const bool grassCut = scene.grassCutOff == 0;
             const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
             u32 index = kind == 0 ? variations.GetOptionStride(0) : 0u;                // FOLIAGE_TYPE
@@ -414,13 +417,14 @@ void FoliageCullContext::DispatchGridDrawLists(agl::DrawHolder& holder) const {
     static constexpr u32 FoliageTypes[6] = {2, 2, 3, 4, 5, 6};   // the placement types 4..9's FOLIAGE_TYPE
     const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
-    if (system.flags & FoliageSystemFlag::DrawListsOff) return;
+    if (NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::DrawListsOff)) return;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
     const SceneDepthResources& depth = GetDepthResources();
     const agl::ShaderProgram* pProgram =
-        (system.flags30 & 1u) ? nullptr : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
+        NN_UTIL_HAS_ANY(system.flags30, FoliageSystemFlag30::NoShaderTable) ? nullptr
+            : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
 
     for (u32 grid = 0; grid < 6; grid++) {
         const FoliageGridRecord& record = scene.grids[grid];
@@ -460,8 +464,8 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
     const FoliageMeshPlacementSet& placements = objects.placements[shadow];
 
     for (u32 kind = 0; kind < 2; kind++) {
-        if (kind == 0 && (system.flags & FoliageSystemFlag::LowTreeImpostorOff)) continue;
-        if (kind == 1 && (system.flags & FoliageSystemFlag::OrnamentOff)) continue;
+        if (kind == 0 && NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::LowTreeImpostorOff)) continue;
+        if (kind == 1 && NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::OrnamentOff)) continue;
         const FoliageScene& scene = *pScene;
         const StorageBlockList& drawList = kind == 0 ? scene.drawListLowTree.blocks : scene.drawListOrnament.blocks;
         agl::record::FlushForRead(holder, drawList.GetCurrentBlock());
@@ -494,9 +498,9 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             if (pStage != nullptr && pStage->pParam != nullptr) {
                 vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, engine::pFoliageStageType).disableVfocImpostor ^ 1u;
             }
-            if ((FoliageCullFlag::ImpostorVfc & ~flags) != 0) vfoc = 0;
+            if (NN_UTIL_HAS_ANY(FoliageCullFlag::ImpostorVfc, ~flags)) vfoc = 0;
             else vfoc &= isDepthShadow ^ 1u;
-            const u32 occlusion = static_cast<u32>((flags & FoliageCullFlag::OcclusionOff) == 0) & vfoc;
+            const u32 occlusion = static_cast<u32>(!NN_UTIL_HAS_ANY(flags, FoliageCullFlag::OcclusionOff)) & vfoc;
             u32 index = variations.GetOptionStride(0);                                 // FOLIAGE_TYPE 1
             index += occlusion != 0 ? variations.GetOptionStride(1) : 0u;              // VFC_TYPE
             index += shadow ? variations.GetOptionStride(2) : 0u;                      // IS_DEPTH_SHADOW
@@ -541,7 +545,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
 void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRecord& view) const {
     const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
-    if (system.flags & FoliageSystemFlag::DrawListsOff) return;
+    if (NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::DrawListsOff)) return;
     if (!(__atomic_load_n(&pScene->state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
     const bool special = IsSpecialMode(ctxArg.specialMode);
@@ -554,10 +558,10 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
 
     for (u32 step = 0; step < 2; step++) {
         // The turf (grid record 3)
-        if (!(system.flags & FoliageSystemFlag::TurfOff) && pScene->grids[3].loaded == 1) {
+        if (!NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::TurfOff) && pScene->grids[3].loaded == 1) {
             const agl::ShaderProgramVariations& variations =
                 *system.pShaderTable->GetProgram(FoliageProgram::MeshTurf).pVariations;
-            const u32 vfocBits = flags & FoliageCullFlag::TurfVfocMask;
+            const FoliageCullFlag vfocBits = flags & FoliageCullFlag::TurfVfocMask;
             u32 index = step * variations.GetOptionStride(0);                                       // STEP
             index += vfocBits == FoliageCullFlag::TurfVfocOn ? variations.GetOptionStride(2) : 0u;  // ENABLE_VFOC
             index += special ? variations.GetOptionStride(3) : 0u;                                  // SPECIAL_MODE
@@ -589,26 +593,26 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
 
         // The leaf meshes: Undergrowth4 and 8 (grid records 0 and 1), Ornament (the second step only), LowTree
         for (u32 group = 0; group < 4; group++) {
-            const u64 systemFlags = system.flags;
+            const FoliageSystemFlag systemFlags = system.flags;
             const FoliageScene& scene = *pScene;
             if (group == 0 || group == 1) {
-                const u64 leafOff =
+                const FoliageSystemFlag leafOff =
                     group == 0 ? FoliageSystemFlag::Undergrowth4LeafOff : FoliageSystemFlag::Undergrowth8LeafOff;
-                if (systemFlags & leafOff) continue;
-                if (systemFlags & FoliageSystemFlag::GridLeafOff) continue;
+                if (NN_UTIL_HAS_ANY(systemFlags, leafOff)) continue;
+                if (NN_UTIL_HAS_ANY(systemFlags, FoliageSystemFlag::GridLeafOff)) continue;
                 if (scene.grids[group].loaded != 1) continue;
             } else if (group == 2) {
-                if (systemFlags & FoliageSystemFlag::OrnamentOff) continue;
-                if (step == 0 || (systemFlags & FoliageSystemFlag::OrnamentLeafOff)) continue;
+                if (NN_UTIL_HAS_ANY(systemFlags, FoliageSystemFlag::OrnamentOff)) continue;
+                if (step == 0 || NN_UTIL_HAS_ANY(systemFlags, FoliageSystemFlag::OrnamentLeafOff)) continue;
                 if (!scene.HasUnits(1)) continue;
             } else {
-                if (systemFlags & FoliageSystemFlag::LowTreeLeafOff) continue;
+                if (NN_UTIL_HAS_ANY(systemFlags, FoliageSystemFlag::LowTreeLeafOff)) continue;
                 if (!scene.HasUnits(0)) continue;
             }
             const u32 foliageType = group;
             const agl::ShaderProgramVariations& variations =
                 *system.pShaderTable->GetProgram(FoliageProgram::MeshLeaf).pVariations;
-            const u32 vfocBits = flags & FoliageCullFlag::LeafVfocMask;
+            const FoliageCullFlag vfocBits = flags & FoliageCullFlag::LeafVfocMask;
             const bool vfoc = vfocBits == FoliageCullFlag::LeafVfocOn;
             u32 index = step * variations.GetOptionStride(0) + foliageType * variations.GetOptionStride(1);   // STEP, FOLIAGE_TYPE
             index += vfoc ? variations.GetOptionStride(2) : 0u;      // ENABLE_VFOC
@@ -931,7 +935,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     // the stage's parameters and LOD setting (the default one without a stage)
     const FoliageSystem& system = *s_pFoliageSystem;
     const bool useLodSetting =
-        (system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pConsoleMode->mode != ConsoleKind::Handheld;
+        NN_UTIL_HAS_ANY(system.flags, FoliageSystemFlag::LodSetting) || s_pConsoleMode->mode != ConsoleKind::Handheld;
     FoliageLodSetting defaultLodSetting;
     const FoliageStageParam* pParam = pStage != nullptr ? pStage->pParam : nullptr;
     const FoliageLodSetting* pLod = &defaultLodSetting;
@@ -955,7 +959,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     if (debugValue == FoliageCtxArgUnset) debugValue = 0;
     if (arg.clearFlags != 0) flags &= 0xfffffff5u;
     flags |= static_cast<u32>(arg.flags31) << 5;
-    if ((this->flags & FoliageCullFlag::OcclusionOff) != 0) flags = (flags & 0xffffefffu) | 0x10000u;
+    if (NN_UTIL_HAS_ANY(this->flags, FoliageCullFlag::OcclusionOff)) flags = (flags & 0xffffefffu) | 0x10000u;
     if (!useLodSetting) flags |= 0x100u;
     const NamedFlagTable& flagTable = *s_pNamedFlags;
     bool clearFlag17 = false;
@@ -1237,30 +1241,30 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             distShootLeaf = arg.distLowTreeShootLeaf;
             distLowTree = arg.distLowTree;
         }
-        const u64 lodFlags = system.lodFlags;
-        const bool ornamentOn = (lodFlags & FoliageSystemLodFlag::OrnamentOn) != 0 || arg.forceFarBands != 0;
+        const FoliageSystemLodFlag lodFlags = system.lodFlags;
+        const bool ornamentOn = NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::OrnamentOn) || arg.forceFarBands != 0;
         if (ornamentOn) {
-            if ((lodFlags & FoliageSystemLodFlag::OrnamentFar) == 0) distOrnament = 10000.0f;
-        } else if ((lodFlags & FoliageSystemLodFlag::OrnamentFar) != 0) {
+            if (!NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::OrnamentFar)) distOrnament = 10000.0f;
+        } else if (NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::OrnamentFar)) {
             distOrnament = 0.0f;
         }
-        const bool lowTreeOn = (lodFlags & FoliageSystemLodFlag::LowTreeOn) != 0 || arg.forceFarBands != 0;
+        const bool lowTreeOn = NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::LowTreeOn) || arg.forceFarBands != 0;
         if (lowTreeOn) {
-            if ((lodFlags & (FoliageSystemLodFlag::LowTreeNear | FoliageSystemLodFlag::LowTreeFar)) == 0) {
+            if (!NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::LowTreeNear | FoliageSystemLodFlag::LowTreeFar)) {
                 distShootLeaf = 10000.0f;
-            } else if ((lodFlags & FoliageSystemLodFlag::LowTreeNear) == 0) {
+            } else if (!NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::LowTreeNear)) {
                 distShootLeaf = distLowTree;
             } else {
                 distShadow = 10000.0f;
                 distLowTree = 10000.0f;
             }
-        } else if ((lodFlags & FoliageSystemLodFlag::LowTreeNear) != 0) {
+        } else if (NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::LowTreeNear)) {
             distShootLeaf = 0.0f;
-            if ((lodFlags & FoliageSystemLodFlag::LowTreeFar) == 0) {
+            if (!NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::LowTreeFar)) {
                 distShadow = 10000.0f;
                 distLowTree = 10000.0f;
             }
-        } else if ((lodFlags & FoliageSystemLodFlag::LowTreeFar) != 0) {
+        } else if (NN_UTIL_HAS_ANY(lodFlags, FoliageSystemLodFlag::LowTreeFar)) {
             distShadow = 0.0f;
             distLowTree = 0.0f;
             distShootLeaf = 0.0f;

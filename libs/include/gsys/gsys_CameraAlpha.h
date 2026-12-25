@@ -11,6 +11,7 @@
 #include "sead/sead_PtrArray.h"
 #include "nn/types.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl::record {
 struct LocalBuffer;
@@ -55,12 +56,17 @@ struct CameraAlphaItem {
 };
 static_assert(sizeof(CameraAlphaItem) == 0xb0);
 
+/// CameraAlphaRenderer::flags
+enum class CameraAlphaFlag : u32 {
+    None = 0,
+    Draw = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(CameraAlphaFlag)
+
 // The renderer (0x128 bytes)
 struct CameraAlphaRenderer {
-    static constexpr u32 Flag_Draw = 1u << 1;
-
     u8 unk00[0x28] = {};
-    u32 flags = 0;                                         // +0x28
+    CameraAlphaFlag flags = CameraAlphaFlag::None;         // +0x28
     u32 unk2c = 0;
     sead::Buffer<CameraAlphaView> views{};                 // +0x30
     sead::OffsetList<CameraAlphaItem> entries{};           // +0x40: this frame's, sorted into the lists below

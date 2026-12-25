@@ -14,6 +14,7 @@
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl {
 struct DrawHolder;
@@ -87,18 +88,23 @@ struct GUEST_CLASS(vt_phys_shape_sphere, vt_phys_shape_capsule, vt_phys_shape_k2
     void CalcBox(sead::BoundBox3f* pBox) const;
 };
 
-struct PhysicsBody {
-    static constexpr u64 Flag_Unk10 = 1u << 10;
-    static constexpr u64 Flag_Unk15 = 1u << 15;   // clear: the Atk ripple tracker skips the body
-    static constexpr u64 Flag_NoHandle = 1u << 24;
-    static constexpr u64 Flag_Unk26 = 1u << 26;
+/// PhysicsBody::flags
+enum class PhysicsBodyFlag : u64 {
+    None = 0,
+    Unk10 = 1u << 10,
+    Unk15 = 1u << 15,                            // clear: the Atk ripple tracker skips the body
+    NoHandle = 1u << 24,
+    Unk26 = 1u << 26,
+};
+NN_UTIL_ENUM_FLAGS(PhysicsBodyFlag)
 
+struct PhysicsBody {
     u8 reserved000[0x28] = {};
     const PhysicsShape* pShape = nullptr;        // +0x028
     u8 reserved030[8] = {};
     nn::os::MutexType mutex;                     // +0x038
     u8 reserved058[0x18] = {};
-    u64 flags = 0;                               // +0x070: Flag_*
+    PhysicsBodyFlag flags = PhysicsBodyFlag::None;  // +0x070
     u8 reserved078[8] = {};
     nn::util::MatrixRowMajor4x3f matrix{};       // +0x080
     u8 reserved0b0[0x30] = {};
@@ -112,12 +118,17 @@ static_assert(NN_OFFSETOF(PhysicsBody, matrix) == 0x80);
 static_assert(NN_OFFSETOF(PhysicsBody, velocity) == 0xe0);
 static_assert(NN_OFFSETOF(PhysicsBody, handle) == 0x160);
 
-struct PhysicsBodySlot {
-    static constexpr u8 Flag_Empty = 1u << 0;
+/// PhysicsBodySlot::flags
+enum class PhysicsBodySlotFlag : u8 {
+    None = 0,
+    Empty = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(PhysicsBodySlotFlag)
 
+struct PhysicsBodySlot {
     u8 reserved00[8] = {};
     nn::os::MutexType mutex;      // +0x08
-    u8 flags = 0;                 // +0x28: Flag_*
+    PhysicsBodySlotFlag flags = PhysicsBodySlotFlag::None;  // +0x28
     u8 reserved29[0x27] = {};
     s32 handle = 0;               // +0x50
     u8 pad54[4] = {};
@@ -241,11 +252,16 @@ static_assert(NN_OFFSETOF(WaterVolumeViewList, table) == 0x30);
 static_assert(NN_OFFSETOF(WaterVolumeViewList, hasActorVolume) == 0xc0);
 static_assert(sizeof(WaterVolumeViewList) == 0xc8);
 
+/// WaterVolumeObject::flags
+enum class WaterVolumeObjectFlag : u32 {
+    None = 0,
+    Enabled = 1u << 0,
+    Drawn = 1u << 4,                                                 // this frame
+};
+NN_UTIL_ENUM_FLAGS(WaterVolumeObjectFlag)
+
 /// The water volumes ([scene+0xc60])
 struct WaterVolumeObject {
-    static constexpr u32 Flag_Enabled = 1u << 0;
-    static constexpr u32 Flag_Drawn = 1u << 4;   // this frame
-
     struct Program {
         u8 reserved00[8] = {};
         const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
@@ -275,7 +291,7 @@ struct WaterVolumeObject {
     void* pTexture = nullptr;                    // +0x0d0: the frame's picture, a dynamic texture
     agl::TextureData noTexture;        // +0x0d8: the texture data that is shown without one
     agl::TextureSamplerData texture;             // +0x198: a texture sampler: the picture
-    u32 flags = 0;                               // +0x290: Flag_*
+    WaterVolumeObjectFlag flags = WaterVolumeObjectFlag::None;  // +0x290
     u8 reserved294[4] = {};
     f32 rayStart = 0.0f;                         // +0x298: above a volume's actor
     f32 unk29c = 0.0f;                           // +0x29c (env 0x4f0): the main volume's surface
@@ -343,13 +359,18 @@ constexpr s32 kUser1 = 25;
 constexpr s32 kUnk26 = 26;
 }  // namespace SystemTextureSlot
 
+/// SlotSource::flags
+enum class WaterSlotSourceFlag : u16 {
+    None = 0,
+    OwnTexture = 1u << 0,         // slot 26 is this object's texture
+    NoSlot22 = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(WaterSlotSourceFlag)
+
 /// [scene+0xbe0]
 struct SlotSource {
-    static constexpr u16 Flag_OwnTexture = 1u << 0;   // slot 26 is this object's texture
-    static constexpr u16 Flag_NoSlot22 = 1u << 1;
-
     u8 reserved00[0xa] = {};
-    u16 flags = 0;                // +0x0a: Flag_*
+    WaterSlotSourceFlag flags = WaterSlotSourceFlag::None;  // +0x0a
     u8 reserved0c[4] = {};
     SlotTextureView texture;      // +0x10
 };

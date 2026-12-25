@@ -9,6 +9,7 @@
 #include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The placed actors as the scene's parts see them, and the environment objects (lights, effects) hung on their models
 
@@ -174,11 +175,17 @@ static_assert(NN_OFFSETOF(ActorAttachmentRule, pSource) == 0x58);
 
 // ---- The fades of environment objects --------------------------------------------------------------------------------
 
+/// EnvFadeLight::flags450
+enum class EnvFadeLightFlag450 : u8 {
+    None = 0,
+    Unk1 = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(EnvFadeLightFlag450)
+
 /// A light as the fades write it
 struct EnvFadeLight : EnvObject {
     static constexpr s32 Kind_OffAtOne = 4;       // off at intensity 1; kinds 0 and 1 at 0, the others never
     static constexpr s32 Kind_LastOffAtZero = 1;
-    static constexpr u8 Flag450_Unk1 = 1u << 1;
 
     u8 reservedFd[0x1b3] = {};
     s32 kind = 0;                                 // +0x2b0
@@ -187,7 +194,7 @@ struct EnvFadeLight : EnvObject {
     u8 reserved2e0[0x18] = {};
     f32 intensity = 0.0f;                         // +0x2f8
     u8 reserved2fc[0x154] = {};
-    u8 flags450 = 0;                              // +0x450: Flag450_*
+    EnvFadeLightFlag450 flags450 = EnvFadeLightFlag450::None;  // +0x450
 };
 static_assert(NN_OFFSETOF(EnvFadeLight, kind) == 0x2b0);
 static_assert(NN_OFFSETOF(EnvFadeLight, color) == 0x2d0);
@@ -362,12 +369,17 @@ static_assert(NN_OFFSETOF(SceneModelManager, buckets) == 0xc8);
 static_assert(NN_OFFSETOF(SceneModelManager, made) == 0xf8);
 static_assert(NN_OFFSETOF(SceneModelManager, madeMutex) == 0x128);
 
+/// ModelUnitGroup::flags241
+enum class ModelUnitGroupFlag241 : u8 {
+    None = 0,
+    HasObjects = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ModelUnitGroupFlag241)
+
 /// The models' units as the environment objects are hung on them (engine functions; not ported)
 struct ModelUnitGroup {
-    static constexpr u8 Flag241_HasObjects = 1u << 1;
-
     u8 reserved000[0x241] = {};
-    u8 flags241 = 0;   // +0x241: Flag241_*
+    ModelUnitGroupFlag241 flags241 = ModelUnitGroupFlag241::None;  // +0x241
 };
 static_assert(NN_OFFSETOF(ModelUnitGroup, flags241) == 0x241);
 struct ModelUnitRegistry {

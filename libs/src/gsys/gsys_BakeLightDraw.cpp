@@ -159,10 +159,12 @@ private:
     }
 
     f32 GetFade(f32 distance) const {
-        if ((m_Object.flags & BakeLightDraw::Flag_Fades) == 0) return 1.0f;
+        if (!NN_UTIL_HAS_ANY(m_Object.flags, BakeLightDrawFlag::Fades)) return 1.0f;
         f32 fade = 1.0f;
-        if ((m_Object.flags & BakeLightDraw::Flag_FadesNear) != 0) fade = Clamp01((distance - m_Object.nearBegin) * m_NearScale);
-        if ((m_Object.flags & BakeLightDraw::Flag_FadesFar) != 0) fade = (1.0f - Clamp01((distance - m_Object.farBegin) * m_FarScale)) * fade;
+        if (NN_UTIL_HAS_ANY(m_Object.flags, BakeLightDrawFlag::FadesNear))
+            fade = Clamp01((distance - m_Object.nearBegin) * m_NearScale);
+        if (NN_UTIL_HAS_ANY(m_Object.flags, BakeLightDrawFlag::FadesFar))
+            fade = (1.0f - Clamp01((distance - m_Object.farBegin) * m_FarScale)) * fade;
         return fade;
     }
 

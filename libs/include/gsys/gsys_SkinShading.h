@@ -2,27 +2,34 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureSampling.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
 struct RenderPassConfig;
 struct RmViewRecord;
 
+/// SkinShading::flags
+enum class SkinShadingFlag : u32 {
+    None = 0,
+    On = 1u << 0,
+    Item26 = 1u << 1,   // which shapes: RenderPassKey::itemMask's bit 26
+    OtherFormat = 1u << 2,
+    OtherFormatOff = 1u << 3,
+    OneTexture = 1u << 5,   // the blurred levels are the mip levels of the full texture
+    LevelsB = 1u << 6,   // with Levels: two blurred levels
+    Quarter = 1u << 7,   // the first level is a quarter of the size, not half
+    KernelOption = 1u << 8,
+    TransparentBorder = 1u << 11,
+    Border = 3u << 11,   // a border is drawn around each level
+    Levels = 1u << 12,
+    DepthCopy = 1u << 15,   // the depth's copy is the depth target
+    SoftEdge = 1u << 17,    // the shapes with soft edges are drawn afterwards, with the view's own depth
+};
+NN_UTIL_ENUM_FLAGS(SkinShadingFlag)
+
 /// Draws what the skin's light is made from into a texture of its own, and blurs it (pass_skin_shading)
 struct SkinShading {
-    static constexpr u32 Flag_On = 1u << 0;
-    static constexpr u32 Flag_Item26 = 1u << 1;            // which shapes: RenderPassKey::itemMask's bit 26
-    static constexpr u32 Flag_OtherFormat = 1u << 2;
-    static constexpr u32 Flag_OtherFormatOff = 1u << 3;
-    static constexpr u32 Flag_OneTexture = 1u << 5;        // the blurred levels are the mip levels of the full texture
-    static constexpr u32 Flag_LevelsB = 1u << 6;           // with Flag_Levels: two blurred levels
-    static constexpr u32 Flag_Quarter = 1u << 7;           // the first level is a quarter of the size, not half
-    static constexpr u32 Flag_KernelOption = 1u << 8;
-    static constexpr u32 Flag_TransparentBorder = 1u << 11;
-    static constexpr u32 Flag_Border = 3u << 11;           // a border is drawn around each level
-    static constexpr u32 Flag_Levels = 1u << 12;
-    static constexpr u32 Flag_DepthCopy = 1u << 15;        // the depth's copy is the depth target
-    static constexpr u32 Flag_SoftEdge = 1u << 17;       // the shapes with soft edges are drawn afterwards, with the view's own depth
     static constexpr s32 LevelCount = 2;
 
     struct Level {
@@ -45,7 +52,7 @@ struct SkinShading {
     View& GetView(u32 viewSlot) { return pViews[viewSlot < viewCount ? viewSlot : 0]; }
 
     u8 unk00[0x10] = {};
-    u32 flags = 0;              // +0x10: Flag_*
+    SkinShadingFlag flags = SkinShadingFlag::None;  // +0x10
     u32 unk14 = 0;
     u32 viewCount = 0;          // +0x18
     u32 unk1c = 0;

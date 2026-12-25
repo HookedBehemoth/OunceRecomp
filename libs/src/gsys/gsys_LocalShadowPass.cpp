@@ -53,7 +53,8 @@ PassCallKey MakeCastersKey(LocalShadowManager& manager, RenderQueue* pQueue, u32
 
 bool LocalShadowManager::KeepsMap(const LocalShadowLight& light) const {
     return mode == LocalManagerMode::kSkipDepth && light.type == LocalLightType::kSkipDepth &&
-           (light.flags & LocalLightFlag::kDepthSkip21) != 0 && (light.state & LocalLightState::kDepthPending) == 0;
+           (light.flags & LocalLightFlag::kDepthSkip21) != 0 &&
+               !NN_UTIL_HAS_ANY(light.state, LocalLightState::kDepthPending);
 }
 
 /// The casters' bias pair: the wind's, the light's own, or the manager's
@@ -83,12 +84,12 @@ void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHol
         const PassCallKey key = MakeCastersKey(*this, entry.pQueue, viewSlot, in.passKey);
         DrawPassByKey(*entry.pView, *pHolder, key);
         PopLocalShadowMapTarget(&light.depthTarget, pHolder);
-        light.state &= ~LocalLightState::kDepthPending;
+        light.state = light.state & ~LocalLightState::kDepthPending;
         if (light.pTextureHandle != nullptr) PublishLocalShadowMapHandle(&light);
     }
     light.pDrawMarks[light.drawMarkCount - 1] = 0;
 
-    if ((flags & LocalManagerFlag::kResolve) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kResolve)) {
         const ResolveTargetSize size = BeginLocalShadowResolve(pTargets, pHolder);
         agl::DrawState state;
         if (MakeLocalShadowBlendState(&state, light)) {
@@ -127,7 +128,8 @@ const LocalShadowResolveProgram* SelectLocalShadowResolveProgram(const LocalShad
     const auto stride = [&set](u32 option) -> s32 {
         return set.pOptions[option < set.optionCount ? option : 0u].stride;
     };
-    const bool jitter = (manager.flags & LocalManagerFlag::kJitter) != 0 && light.type != LocalLightType::kNoJitter;
+    const bool jitter = NN_UTIL_HAS_ANY(manager.flags, LocalManagerFlag::kJitter) &&
+        light.type != LocalLightType::kNoJitter;
     s32 variation = light.pcfType * stride(0);
     if (light.glass != 0.0f) variation += stride(1);
     if (jitter) variation += stride(2);

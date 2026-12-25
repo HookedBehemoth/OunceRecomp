@@ -34,8 +34,8 @@ enum ProgramType : u32 {
 FluidView& GetView(const EnvFluid& fluid, u32 viewSlot) { return fluid.pViews[viewSlot < fluid.viewCount ? viewSlot : 0u]; }
 
 bool IsDrawn(const EnvFluid& fluid) {
-    constexpr u32 kNeeded = EnvFluid::Flag_HasHeightMap | EnvFluid::Flag_FogEnabled | EnvFluid::Flag_DrawsVolume;
-    return (fluid.flags & kNeeded) == kNeeded && fluid.registeredAreaCount != 0;
+    constexpr EnvFluidFlag kNeeded = EnvFluidFlag::HasHeightMap | EnvFluidFlag::FogEnabled | EnvFluidFlag::DrawsVolume;
+    return NN_UTIL_HAS_ALL(fluid.flags, kNeeded) && fluid.registeredAreaCount != 0;
 }
 
 const agl::ShaderProgram& GetProgram(const EnvFluid& fluid, const FluidArea& area, u32 type) {
@@ -69,7 +69,7 @@ void SetMeshMode(agl::DrawHolder& holder, bool isMesh) {
 void DrawVolume(agl::DrawHolder& holder, const EnvFluid& fluid) {
     constexpr u32 kTaskCount = 0x10;
     constexpr u32 kTaskCountLarge = 0x40;
-    const bool isLarge = (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
+    const bool isLarge = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::LargeGrid);
     nn::gfx::CommandBuffer(holder.pCommands).DrawMeshTasks(0, isLarge ? kTaskCountLarge : kTaskCount);
 }
 
@@ -79,7 +79,8 @@ void DrawFluidDepth(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord
     constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTarget_Depth = 1u << 8;
     const FluidArea& area = fluid.GetActiveArea();
-    if ((fluid.flags & EnvFluid::Flag_DrawsDepth) == 0 || !IsDrawn(fluid) || (area.enableVolumeRender & 1) == 0) return;
+    if (!NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::DrawsDepth) || !IsDrawn(fluid) ||
+        (area.enableVolumeRender & 1) == 0) return;
 
     FluidView& fluidView = GetView(fluid, view.viewSlot);
     agl::DynamicTextureDesc desc;
@@ -146,7 +147,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     const auto& pass = reinterpret_cast<const ColorCopyPass&>(*pScene);
     if (pass.pTexturePart == nullptr) return;
     const FluidArea& area = fluid.GetActiveArea();
-    if ((fluid.flags & EnvFluid::Flag_DrawsFog) == 0 || area.enableVolumeRender != 1) return;
+    if (!NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::DrawsFog) || area.enableVolumeRender != 1) return;
     const u32 viewSlot = view.viewSlot;
     const agl::UniformBlock* pSceneStorage = &s_pProbeManager->block;
 
@@ -159,7 +160,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     state.blend[1].srcAlpha = kBlend_Zero;
     agl::record::Apply(state, holder);
     SetMeshMode(holder, true);
-    const bool isThin = (area.drawModeThin & 1) != 0 || (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
+    const bool isThin = (area.drawModeThin & 1) != 0 || NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::LargeGrid);
     const u32 type = area.innerRoomFix != 0  ? ProgramType_FogInnerRoom
                      : area.highQuality != 0 ? ProgramType_FogHighQuality
                      : isThin                ? ProgramType_FogThin
@@ -183,7 +184,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     BindTexture(holder, program, kSlot_DepthZ, view.pTextures[kTexture_DepthZ]);
     const auto& parts = *pass.pTexturePart;
     BindTexture(holder, program, kSlot_Part, &parts.pViews[viewSlot < parts.viewCount ? viewSlot : 0u].inputB);
-    const bool hasDepth = (fluid.flags & EnvFluid::Flag_DrawsDepth) != 0;
+    const bool hasDepth = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::DrawsDepth);
     BindTexture(holder, program, kSlot_FluidDepth, hasDepth ? static_cast<const void*>(&fluidView.depthSampler) : system.Get(agl::PrimitiveTexture::White2D));
     BindTexture(holder, program, kSlot_LightDirection, view.pTextures[scene::kTexture_LightDirection]);
     BindTexture(holder, program, kSlot_FogA, view.pTextures[scene::kTexture_FogA]);

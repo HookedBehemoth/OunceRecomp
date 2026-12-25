@@ -118,13 +118,13 @@ void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, co
                       FluidTexturePair<0x80> FluidView::*pPair, u32 method) {
     const FluidView& fluidView = fluid.pViews[viewSlot < fluid.viewCount ? viewSlot : 0u];
     const FluidTexturePair<0x80>& pair = fluidView.*pPair;
-    const bool isResting = (fluid.flags & EnvFluid::Flag_Resting) != 0;
+    const bool isResting = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::Resting);
     const f32 pixels = static_cast<f32>(static_cast<s32>(fluid.resolution));
     DrawInto(holder, isResting ? pair.GetCurrent() : pair.GetOther(), pixels, pair.GetCurrent(), [&] {
         if (!HasEmitters(method)) return;
         constexpr f32 kHalfSize = 16.0f;
         constexpr f32 kLargeHalfSize = 32.0f;
-        const bool isLarge = (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
+        const bool isLarge = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::LargeGrid);
         DrawEmitters(holder, viewSlot, view,
                      {fluidView.previousCell.x, fluidView.previousCell.z, isLarge ? kLargeHalfSize : kHalfSize, pixels, method});
     });
@@ -136,15 +136,15 @@ void WaterSim::DrawEffects(agl::DrawHolder& holder, u32 viewSlot, const RmViewRe
     constexpr u32 kMethod = 0x10;
     constexpr f32 kPixels = 256.0f;
     constexpr f32 kHalfSize = 8.0f;
-    if ((flags & Flag_SkipEffects) != 0) {
-        flags &= ~Flag_SkipEffects;
+    if (NN_UTIL_HAS_ANY(flags, WaterSimFlag::SkipEffects)) {
+        flags = flags & ~WaterSimFlag::SkipEffects;
         return;
     }
     if (!HasEmitters(kMethod)) {
-        flags &= ~Flag_HasEffects;
+        flags = flags & ~WaterSimFlag::HasEffects;
         return;
     }
-    flags |= Flag_HasEffects;
+    flags = flags | WaterSimFlag::HasEffects;
     const View& simView = GetView(viewSlot);
     const ShadowViewSource& target = simView.height.GetCurrent();
     DrawInto(holder, target, kPixels, target,
@@ -163,8 +163,8 @@ void DrawFluidVelocityEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 view
 
 void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord& view) {
     if (fluid.enabled != 1) return;
-    if ((fluid.flags & EnvFluid::Flag_NoStep) != 0) {
-        fluid.flags &= ~EnvFluid::Flag_NoStep;
+    if (NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::NoStep)) {
+        fluid.flags = fluid.flags & ~EnvFluidFlag::NoStep;
         return;
     }
     auto& noise = *reinterpret_cast<GradientNoiseTexture*>(const_cast<u8*>(fluid.pNoise));

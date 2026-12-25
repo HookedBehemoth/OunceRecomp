@@ -161,7 +161,7 @@ public:
     }
 
     void Draw(bool hasPostPass) {
-        const bool hasResolve = (m_Shadows.flags & LocalManagerFlag::kResolve) != 0;
+        const bool hasResolve = NN_UTIL_HAS_ANY(m_Shadows.flags, LocalManagerFlag::kResolve);
         for (s32 i = 0; i < m_Shadows.activeLightCount; i++) {
             const LocalShadowLightSlot& slot = *m_Shadows.ppActiveLights[i];
             LocalShadowLight& light = *slot.pLight;
@@ -175,7 +175,7 @@ public:
         BeginMask();
         if (HasEffects()) DrawEffects();
         agl::record::PopTarget(m_Holder);
-        if (hasPostPass && (m_Shadows.flags & LocalManagerFlag::kPostPass) != 0) DrawStoredMap();
+        if (hasPostPass && NN_UTIL_HAS_ANY(m_Shadows.flags, LocalManagerFlag::kPostPass)) DrawStoredMap();
         scene::Barrier(m_Holder, kBarrier_End);
     }
 
@@ -349,7 +349,7 @@ private:
         state.colorMask = (state.colorMask & ~kAllChannels) | kAlpha;
         agl::record::Apply(state, m_Holder);
         const agl::ShaderProgramVariations& variations = *m_Shadows.pStoredMapProgram->pVariations;
-        const bool hasOption = (m_Shadows.flags & LocalManagerFlag::kStoredMapOption) != 0;
+        const bool hasOption = NN_UTIL_HAS_ANY(m_Shadows.flags, LocalManagerFlag::kStoredMapOption);
         const s32 variation = static_cast<s32>((hasOption ? variations.GetOptionStride(1) : 0u) + m_Shadows.storedMapKind * variations.GetOptionStride(0));
         const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(nn::util::Max(variation, 0)));
         agl::record::BindProgram(program, m_Holder);
@@ -424,7 +424,7 @@ private:
 void LocalShadowManager::Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPipeline& pipeline, const LocalShadowViewCamera& camera,
                               bool hasPostPass) {
     const LightDirectionReceiver* pReceiver = pipeline.shadowModule.pLightReceiver;
-    if (pReceiver == nullptr || pReceiver->flags != 1 || (flags & LocalManagerFlag::kOff) != 0) return;
+    if (pReceiver == nullptr || pReceiver->flags != 1 || NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kOff)) return;
     for (u32 i = 0; i < passListCount; i++) {
         RmViewRecord* pView = pPassList[i].pView;
         scene::SetTexture(*pView, kTexture_Shared, view.pTextures[kTexture_Shared]);

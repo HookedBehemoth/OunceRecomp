@@ -177,7 +177,7 @@ void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const
 }
 
 void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) const {
-    const bool hasData = hasStarData == 1 && (flags & Flag_NoStarData) == 0;
+    const bool hasData = hasStarData == 1 && !NN_UTIL_HAS_ANY(flags, StarsFlag::NoStarData);
     const agl::ShaderProgram& program = GetProgram(agl::SystemShaderProgram::StarRender, hasData);
     agl::record::BindProgram(program, holder);
     ApplyState(holder);

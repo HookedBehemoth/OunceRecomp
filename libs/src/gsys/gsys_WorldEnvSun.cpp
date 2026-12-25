@@ -238,9 +238,12 @@ WorldEnv::LightMotion WorldEnv::UpdateFixedDirection() {
     sunMoonSwitchRest = 1.0f;
     twilight = 0.0f;
 
-    flags &= ~(Flag_SunIsUp | Flag_MoonIsUp | Flag_ShowsSun | Flag_ShowsMoon);
-    if (state.fixedBody == WorldEnvInput::FixedBody_Sun) flags |= Flag_SunIsUp | Flag_ShowsSun;
-    if (state.fixedBody == WorldEnvInput::FixedBody_Moon) flags |= Flag_MoonIsUp | Flag_ShowsMoon;
+    flags = flags & ~(EnvWorldParamsFlag::SunIsUp | EnvWorldParamsFlag::MoonIsUp | EnvWorldParamsFlag::ShowsSun |
+                      EnvWorldParamsFlag::ShowsMoon);
+    if (state.fixedBody == WorldEnvInput::FixedBody_Sun)
+        flags = flags | (EnvWorldParamsFlag::SunIsUp | EnvWorldParamsFlag::ShowsSun);
+    if (state.fixedBody == WorldEnvInput::FixedBody_Moon)
+        flags = flags | (EnvWorldParamsFlag::MoonIsUp | EnvWorldParamsFlag::ShowsMoon);
     sunVisibleDirection = state.fixedBody != WorldEnvInput::FixedBody_Sun ? Negate(direction) : direction;
     moonVisibleDirection = Negate(sunVisibleDirection);
     skyObjectTarget = sunVisibleDirection;
@@ -278,17 +281,17 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
     moonVisibleDirection = CalcMoonDirection(true);
     const bool isMoonTime = moonTime.Contains(state.timeOfDay);
     const bool isSunTime = sunTime.Contains(state.timeOfDay);
-    flags &= ~(Flag_SunIsUp | Flag_MoonIsUp);
-    if (!isMoonTime) flags |= Flag_SunIsUp;
-    if (!isSunTime) flags |= Flag_MoonIsUp;
+    flags = flags & ~(EnvWorldParamsFlag::SunIsUp | EnvWorldParamsFlag::MoonIsUp);
+    if (!isMoonTime) flags = flags | EnvWorldParamsFlag::SunIsUp;
+    if (!isSunTime) flags = flags | EnvWorldParamsFlag::MoonIsUp;
     lightDirection = CalcLightDirection();
     sunDirection = isMoonTime ? moonVisibleDirection : sunVisibleDirection;
     UpdateTwilight();
 
-    flags &= ~(Flag_ShowsSun | Flag_ShowsMoon);
+    flags = flags & ~(EnvWorldParamsFlag::ShowsSun | EnvWorldParamsFlag::ShowsMoon);
     if (!values.GetFlag(Palette::HasSunAngles, 0)) {
-        if (!isMoonTime) flags |= Flag_ShowsSun;
-        if (!isSunTime) flags |= Flag_ShowsMoon;
+        if (!isMoonTime) flags = flags | EnvWorldParamsFlag::ShowsSun;
+        if (!isSunTime) flags = flags | EnvWorldParamsFlag::ShowsMoon;
         return motion;
     }
     const f32 pitch = values.Get(Palette::SunElevation, 0) * DegreesToRadians;
@@ -303,7 +306,7 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
     sunMoonSwitch = 0.0f;
     sunMoonSwitchRest = 1.0f;
     twilight = 0.0f;
-    flags |= Flag_ShowsSun;
+    flags = flags | EnvWorldParamsFlag::ShowsSun;
     motion.isFixed = true;
     return motion;
 }
@@ -314,8 +317,8 @@ void WorldEnv::SetOverrideDirection() {
     f32 pitch = nn::util::math::atan2(sunDirection.y,
                            nn::util::math::sqrt(sunDirection.x * sunDirection.x + sunDirection.z * sunDirection.z));
     if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth)) yaw = overrideValues.Get(Settings::DirectSunAzimuth, 0);
-    if (flagsCf8 & Flag_OwnLightYaw) yaw = ownLightYaw * DegreesToRadians;
-    if (flagsCf8 & Flag_TurnsLight) {
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightYaw)) yaw = ownLightYaw * DegreesToRadians;
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::TurnsLight)) {
         f32 turn = ownLightTurn + ownLightYawStep * state.frame.frames;
         if (turn > 360.0f) turn -= 360.0f;
         if (turn < 360.0f) turn += 360.0f;
@@ -324,7 +327,7 @@ void WorldEnv::SetOverrideDirection() {
     }
     if (overrideValues.HasFlag(Settings::IsDirectSunElevation))
         pitch = overrideValues.Get(Settings::DirectSunElevation, 0);
-    if (flagsCf8 & Flag_OwnLightPitch) pitch = ownLightPitch * DegreesToRadians;
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightPitch)) pitch = ownLightPitch * DegreesToRadians;
     sunDirection = FromAngles(pitch, yaw);
     lightDirection = Negate(sunDirection);
     SetOverrideSkyDirections();
@@ -359,13 +362,13 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
         if (shadowFade >= 1.0f && limit - lightningTime >= least) motion.jumps = true;
     }
 
-    const bool wasOverridden = (flags & Flag_LightOverridden) != 0;
-    flags &= ~Flag_LightOverridden;
+    const bool wasOverridden = NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::LightOverridden);
+    flags = flags & ~EnvWorldParamsFlag::LightOverridden;
     if (overrideValues.HasFlag(Settings::IsDirectSunAzimuth) ||
         overrideValues.HasFlag(Settings::IsDirectSunElevation) ||
-        (flagsCf8 & (Flag_OwnLightYaw | Flag_OwnLightPitch | Flag_TurnsLight)) != 0) {
+        NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnLightYaw | WorldEnvFlag::OwnLightPitch | WorldEnvFlag::TurnsLight)) {
         SetOverrideDirection();
-        flags |= Flag_LightOverridden;
+        flags = flags | EnvWorldParamsFlag::LightOverridden;
         motion.isFixed = true;
         motion.jumps = true;
     }
@@ -392,10 +395,10 @@ void WorldEnv::UpdateSkyObject(const WorldEnvOverride& override) {
     const s32 begin = sunTime.begin + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::skyObjectStartMinutes>() * 60;
     const s32 end = sunTime.begin + sunTime.length +
                     WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::skyObjectFadeEndMinutes>() * 60;
-    flags &= ~Flag_ShowsSkyObject;
-    if ((override.flags & WorldEnvOverride::Flag_HidesSkyObject) == 0 &&
+    flags = flags & ~EnvWorldParamsFlag::ShowsSkyObject;
+    if (!NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::HidesSkyObject) &&
         DayWindow::Between(begin, end).Contains(state.timeOfDay))
-        flags |= Flag_ShowsSkyObject;
+        flags = flags | EnvWorldParamsFlag::ShowsSkyObject;
 }
 
 }  // namespace gsys

@@ -50,7 +50,7 @@ void WorldEnv::UpdateExposure(RmScene& scene) {
     appliedExposure = nn::util::math::isnan(adjusted) ? 0.0f : adjusted;
     adjustedExposure = adjusted;
     exposureScale = CalcExposureScale(adjusted);
-    if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode)
+    if (NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ApplyRenderingMode))
         unk6b8 = adjusted >= -1.0f ? nn::util::Min(adjusted, 0.0f) + 1.0f : 0.0f;
 }
 
@@ -74,7 +74,8 @@ bool WorldEnv::UpdateSettings(const EnvSettingsRequest& request) {
     } else if (overrideValues.next.IsSet() && overrideValues.next.name.isEqual(request.name)) {
         weight = nn::util::Clamp(state.frame.frames / request.frames + overrideValues.blend, 0.0f, 1.0f);
     }
-    overrideValues.Set(request.previousName, request.name, weight, (flagsCf8 & Flag_SettingsFromFile) != 0);
+    overrideValues.Set(request.previousName, request.name, weight,
+                       NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::SettingsFromFile));
     return true;
 }
 
@@ -109,20 +110,20 @@ void WorldEnv::UpdateClouds(const WorldEnvInput& input, const WorldEnvOverride& 
     wind.frames = state.frame.frames;
     wind.direction = input.weather.windDirection;
     wind.speed = input.weather.windSpeed;
-    if (flagsCf8 & Flag_OwnCloudTranslation) {
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnCloudTranslation)) {
         wind.isTranslationSet = 1;
         wind.translation = ownCloudTranslation;
-        flagsCf8 &= ~Flag_OwnCloudTranslation;
-    } else if (override.flags & WorldEnvOverride::Flag_CloudTranslation) {
+        flagsCf8 = flagsCf8 & ~WorldEnvFlag::OwnCloudTranslation;
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::CloudTranslation)) {
         wind.isTranslationSet = 1;
         wind.translation = override.cloudTranslation;
     }
     clouds.Update(wind);
 
-    if (flagsCf8 & Flag_RestartsClouds) {
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::RestartsClouds)) {
         clouds.Restart(ownCloudSeed, ownCloudPosition);
-        flagsCf8 &= ~Flag_RestartsClouds;
-    } else if (override.flags & WorldEnvOverride::Flag_RestartsClouds) {
+        flagsCf8 = flagsCf8 & ~WorldEnvFlag::RestartsClouds;
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::RestartsClouds)) {
         clouds.Restart(override.cloudSeed, override.cloudPosition);
     }
 }
@@ -132,17 +133,20 @@ void WorldEnv::UpdateSunAndMoonFlags(const WorldEnvOverride& override) {
     const bool hasShadow = pParamResource->pParam->Inherited<&WorldParam::hasCloudShadow>() != 0;
     const f32 shadow = values.Get(Palette::CloudShadowRate, 0);
     const bool isOff =
-        (flagsCf8 & Flag_NoCloudShadow) != 0 || (override.flags & WorldEnvOverride::Flag_NoCloudShadow) != 0;
+        NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::NoCloudShadow) ||
+            NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::NoCloudShadow);
     cloudShadowRate = isOff || !hasShadow ? 0.0f : shadow;
 
-    constexpr u32 Shown = Flag_ShowsSun | Flag_ShowsMoon;
-    constexpr u32 InClouds = Flag_SunInClouds | Flag_MoonInClouds;
-    constexpr u32 WasInClouds = Flag_WasSunInClouds | Flag_WasMoonInClouds;
-    if (flagsCf8 & Flag_HidesSunAndMoon) flags &= ~Shown;
-    if (state.hidesSunAndMoon != 0) flags &= ~(Flag_SunIsUp | Flag_MoonIsUp | Shown);
-    const u32 wasInClouds = (flags & InClouds) << 2;
-    const bool isKept = (override.flags & WorldEnvOverride::Flag_KeepsCloudFlags) != 0;
-    const u32 inClouds = isKept ? 0 : (flags & Shown) << 3;
+    constexpr EnvWorldParamsFlag Shown = EnvWorldParamsFlag::ShowsSun | EnvWorldParamsFlag::ShowsMoon;
+    constexpr EnvWorldParamsFlag InClouds = EnvWorldParamsFlag::SunInClouds | EnvWorldParamsFlag::MoonInClouds;
+    constexpr EnvWorldParamsFlag WasInClouds = EnvWorldParamsFlag::WasSunInClouds | EnvWorldParamsFlag::WasMoonInClouds;
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::HidesSunAndMoon)) flags &= ~Shown;
+    if (state.hidesSunAndMoon != 0)
+        flags = flags & ~(EnvWorldParamsFlag::SunIsUp | EnvWorldParamsFlag::MoonIsUp | Shown);
+    const auto wasInClouds = static_cast<EnvWorldParamsFlag>(static_cast<u32>(flags & InClouds) << 2);
+    const bool isKept = NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::KeepsCloudFlags);
+    const auto inClouds =
+        static_cast<EnvWorldParamsFlag>(isKept ? 0 : static_cast<u32>(flags & Shown) << 3);
     flags = (flags & ~(InClouds | WasInClouds)) | inClouds | wasInClouds;
 }
 
@@ -184,7 +188,7 @@ void WorldEnv::UpdateDayParts() {
 }
 
 void WorldEnv::UpdateSkyFogLimit(const WorldEnvOverride& override) {
-    const bool isLimited = (override.flags & WorldEnvOverride::Flag_SkyFogLimit) != 0;
+    const bool isLimited = NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::SkyFogLimit);
     if (isLimited) {
         skyFogLimitSpeed = override.skyFogLimitSpeed;
         skyFogMaxDensity = override.skyFogMaxDensity;
@@ -201,7 +205,7 @@ void WorldEnv::Update(const WorldEnvInput& input,
     SetInput(input);
     UpdateDay();
     UpdateSunMotion();
-    if (flags & Flag_Active) {
+    if (NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::Active)) {
         SelectPalettes(override);
         UpdateExposure(*s_pEnvPlayer->pScene);
         UpdateShade();

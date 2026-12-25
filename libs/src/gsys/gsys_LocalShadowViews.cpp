@@ -37,14 +37,14 @@ void LocalShadowManager::UpdateCasterView(RmViewRecord& mainView, bool isFirstVi
                                           const nn::util::Float3& sunDirection) {
     constexpr u32 kSetupFlag4 = 1u << 4;
     constexpr u32 kSetupFlags78 = 3u << 7;
-    flags &= ~LocalManagerFlag::kOff;
+    flags = flags & ~LocalManagerFlag::kOff;
     if (isFirstView && ((modeA & 1) != 0 || (modeB & 1) != 0)) {
         CollectCasterBox(mainView);
         modeA = 0;
-        depthMap.cameraBox = (flags & LocalManagerFlag::kOwnCasterBox) != 0 ? casterBox : fixedCasterBox;
+        depthMap.cameraBox = NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kOwnCasterBox) ? casterBox : fixedCasterBox;
         depthMap.direction = sunDirection;
         depthMap.UpdateCamera();
-        flags |= LocalManagerFlag::kCasterCameraSet;
+        flags = flags | LocalManagerFlag::kCasterCameraSet;
     }
     RmViewRecord& view = *pCasterView;
     SetCameraView(view, 0, depthMap.camera.view, depthMap.projection, depthMap.camera.view, &kNoUserData);

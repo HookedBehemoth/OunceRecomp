@@ -33,7 +33,7 @@ bool EnvLightFade::Update(f32 step) {
     time += step;
     const f32 ratio = duration > 0.0f ? time / duration : 1.0f;
     EnvFadeLight& light = *pLight;
-    light.flags450 &= static_cast<u8>(~EnvFadeLight::Flag450_Unk1);
+    light.flags450 = light.flags450 & ~EnvFadeLightFlag450::Unk1;
     light.intensity = Lerp(intensityStart, intensityEnd, ratio);
     light.color = Lerp(colorStart, colorEnd, Clamp01(ratio));
     const bool isOffAtOne = light.kind == EnvFadeLight::Kind_OffAtOne;
@@ -41,7 +41,7 @@ bool EnvLightFade::Update(f32 step) {
         const bool isOn = light.intensity != (isOffAtOne ? 1.0f : 0.0f);
         if (isOn != (light.isEnabled != 0)) {
             light.isEnabled = isOn ? 1 : 0;
-            light.pSet->state |= EnvObjectSet::State_ListChanged;
+            light.pSet->state = light.pSet->state | EnvObjectSetState::ListChanged;
         }
     }
     return time < duration;

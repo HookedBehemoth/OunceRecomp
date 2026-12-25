@@ -182,18 +182,18 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
 
     auto& shown = texture;
     shown.Show(noTexture);
-    if ((flags & Flag_Enabled) == 0) {
-        flags &= ~(Flag_Enabled | Flag_Drawn);
+    if (!NN_UTIL_HAS_ANY(flags, WaterVolumeObjectFlag::Enabled)) {
+        flags = flags & ~(WaterVolumeObjectFlag::Enabled | WaterVolumeObjectFlag::Drawn);
         return;
     }
     const WaterVolumeViewList& list = GetViewList(viewSlot);
     const RenderQueue* pQueue = view.pQueues;
     const bool hasItems = pQueue != nullptr && (pQueue->presentMask & kQueueItems) != 0 && pQueue->recordCount > 0;
     if (!hasItems && list.count == 0) {
-        flags &= ~Flag_Drawn;
+        flags = flags & ~WaterVolumeObjectFlag::Drawn;
         return;
     }
-    flags |= Flag_Drawn;
+    flags = flags | WaterVolumeObjectFlag::Drawn;
 
     const f32* pArea = config.GetEntry(viewSlot).targetBuffer.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]) / kDivisor;

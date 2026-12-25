@@ -55,13 +55,16 @@ void EndViewPoints::Draw(agl::DrawHolder& holder, const Inputs& inputs, u32 view
     agl::record::Apply(state, holder);
 
     u32 options = 0;
-    const bool drawsTexture0 = inputs.pTexture0 != nullptr && (view.flags & EndViewPointView::Flag_Texture0) != 0;
+    const bool drawsTexture0 = inputs.pTexture0 != nullptr &&
+        NN_UTIL_HAS_ANY(view.flags, EndViewPointViewFlag::Texture0);
     if (drawsTexture0) {
         const u16 type = inputs.pTexture0->shape.type;
         options = type == kTextureType2 ? kOption_Texture0Type2 : type == kTextureType4 ? kOption_Texture0Type4 : kOption_Texture0;
     }
-    const bool drawsTexture1 = inputs.pTexture1 != nullptr && (view.flags & EndViewPointView::Flag_Texture1) != 0;
-    const bool drawsTexture2 = inputs.pTexture2 != nullptr && (view.flags & EndViewPointView::Flag_Texture2) != 0;
+    const bool drawsTexture1 = inputs.pTexture1 != nullptr &&
+        NN_UTIL_HAS_ANY(view.flags, EndViewPointViewFlag::Texture1);
+    const bool drawsTexture2 = inputs.pTexture2 != nullptr &&
+        NN_UTIL_HAS_ANY(view.flags, EndViewPointViewFlag::Texture2);
     options |= (drawsTexture1 ? kOption_Texture1 : 0u) | (drawsTexture2 ? kOption_Texture2 : 0u);
     const agl::ShaderProgram& program = *pPrograms->pVariations->GetVariation(options);
     agl::record::BindProgram(program, holder);

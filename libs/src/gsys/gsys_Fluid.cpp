@@ -97,7 +97,8 @@ void UpdateEvent(EnvFluid& fluid) {
         fluid.eventTime += GetFrameStep();
         return;
     }
-    if (fluid.heightMapLayer[1] == 1 && (fluid.heightMapLayer[0] & 1) == 0) fluid.flags |= EnvFluid::Flag_Reset;
+    if (fluid.heightMapLayer[1] == 1 && (fluid.heightMapLayer[0] & 1) == 0)
+        fluid.flags = fluid.flags | EnvFluidFlag::Reset;
     fluid.heightMapLayer[1] = 0;
     if (fluid.usesEventArea == 1) fluid.usesEventArea = 0;
     if (!inEvent) fluid.eventTime = 0.0f;
@@ -111,7 +112,7 @@ void PickArea(EnvFluid& fluid) {
     fluid.topPriority = top;
     const s32 last = fluid.activeArea;
     fluid.activeArea = nn::util::Max(top, 0);
-    if (top >= 0 && top != last) fluid.flags |= EnvFluid::Flag_Reset;
+    if (top >= 0 && top != last) fluid.flags = fluid.flags | EnvFluidFlag::Reset;
 }
 
 // The grid
@@ -120,8 +121,8 @@ void PickArea(EnvFluid& fluid) {
 bool IsRebased(EnvFluid& fluid, const GridMove& move, f32 stepRate, bool isEventPlaying) {
     const bool isNear = move.distanceSquared < stepRate * stepRate;
     const bool isResting = isNear || (!isEventPlaying && fluid.wasEventPlaying == 0);
-    fluid.flags &= ~EnvFluid::Flag_Resting;
-    if (isResting) fluid.flags |= EnvFluid::Flag_Resting;
+    fluid.flags = fluid.flags & ~EnvFluidFlag::Resting;
+    if (isResting) fluid.flags = fluid.flags | EnvFluidFlag::Resting;
     return !isNear && (isEventPlaying || (fluid.wasEventPlaying & 1) != 0);
 }
 
@@ -137,13 +138,14 @@ void FlipTextures(FluidView& fluidView, bool isRebased) {
 }
 
 f32 UpdateStepRate(EnvFluid& fluid, const RmModelScene& modelScene, f32 stepRate) {
-    if (nn::util::math::fabs(modelScene.waterTimeStep) <= 1e-4f || (fluid.flags & EnvFluid::Flag_StopOnce) != 0) {
-        fluid.flags |= EnvFluid::Flag_Stopped;
+    if (nn::util::math::fabs(modelScene.waterTimeStep) <= 1e-4f ||
+        NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::StopOnce)) {
+        fluid.flags = fluid.flags | EnvFluidFlag::Stopped;
     } else {
-        fluid.flags &= ~(EnvFluid::Flag_StopOnce | EnvFluid::Flag_Stopped);
+        fluid.flags = fluid.flags & ~(EnvFluidFlag::StopOnce | EnvFluidFlag::Stopped);
     }
-    if ((fluid.flags & EnvFluid::Flag_Stopped) != 0) stepRate = 0.0f;
-    if (stepRate == 0.0f) fluid.flags |= EnvFluid::Flag_NoStep;
+    if (NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::Stopped)) stepRate = 0.0f;
+    if (stepRate == 0.0f) fluid.flags = fluid.flags | EnvFluidFlag::NoStep;
     return stepRate;
 }
 
@@ -156,9 +158,9 @@ void SetHeightMap(EnvFluid& fluid, FluidBlock& block, const GameBancParam& stage
     const s32 layer =
         CalcHeightMapWords(height, block.heightMapParam0, block.heightMapParam1, param, layerArgument);
     fluid.layerBottom = block.heightMapParam0.z;
-    fluid.flags &= ~(EnvFluid::Flag_HasHeightMap | EnvFluid::Flag_LayerChanged);
-    if (layer != -1) fluid.flags |= EnvFluid::Flag_HasHeightMap;
-    if (layer != fluid.layer) fluid.flags |= EnvFluid::Flag_LayerChanged;
+    fluid.flags = fluid.flags & ~(EnvFluidFlag::HasHeightMap | EnvFluidFlag::LayerChanged);
+    if (layer != -1) fluid.flags = fluid.flags | EnvFluidFlag::HasHeightMap;
+    if (layer != fluid.layer) fluid.flags = fluid.flags | EnvFluidFlag::LayerChanged;
     fluid.layer = layer;
 
     fluid.layerHeight = -1.0f;
@@ -251,7 +253,7 @@ void SetWind(FluidBlock& block, const EnvFluid& fluid, const VfxGsysState& vfx, 
 
 void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom) {
     if (fluid.enabled != 1) return;
-    const bool isLarge = (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
+    const bool isLarge = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::LargeGrid);
     const s32 gridSize = isLarge ? 64 : 32;
     fluid.resolution = isLarge ? 1024 : 512;
 
@@ -299,9 +301,9 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
         ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
     }
 
-    const bool isReset = (fluid.flags & EnvFluid::Flag_Reset) != 0 && area.enableResetOnSwitch == 1;
-    if ((fluid.flags & EnvFluid::Flag_Highest) != 0 || isReset) block.highQuality = area.highQuality;
-    block.isEnableHeatmap = (fluid.flags & EnvFluid::Flag_Heatmap) != 0 ? 1 : 0;
+    const bool isReset = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::Reset) && area.enableResetOnSwitch == 1;
+    if (NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::Highest) || isReset) block.highQuality = area.highQuality;
+    block.isEnableHeatmap = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::Heatmap) ? 1 : 0;
     block.debugMaxValue = 1.0f;
     block.heightMapYOffset = 0.04f;
     block.unk3c = fluid.unk68;
@@ -316,12 +318,12 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
 
     const RmScene& scene = *s_pEnvPlayer->pScene;
     if (scene.pVolumeFog != nullptr) {
-        fluid.flags &= ~EnvFluid::Flag_FogEnabled;
-        if ((scene.pVolumeFog->enabled & 1) != 0) fluid.flags |= EnvFluid::Flag_FogEnabled;
+        fluid.flags = fluid.flags & ~EnvFluidFlag::FogEnabled;
+        if ((scene.pVolumeFog->enabled & 1) != 0) fluid.flags = fluid.flags | EnvFluidFlag::FogEnabled;
     }
     SetMainLight(block, *scene.lights.pMain, area.mainLightIntensity);
     block.debugOverwriteSpeed = timeStep * CellsPerUnit;
-    if ((fluid.flags & EnvFluid::Flag_SineTime) != 0) {
+    if (NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::SineTime)) {
         fluidView.sineTime += timeStep;
         block.debugOverwriteSpeed *= nn::util::math::sin(fluidView.sineTime * Pi2) * 0.5f + 0.5f;
     }
@@ -341,8 +343,8 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     fluid.gridWords[5] = 0.0f;
     fluid.gridWords[6] = 0.0f;
     fluid.gridWords[7] = 0.0f;
-    fluid.flags &= ~EnvFluid::Flag_Rebased;
-    fluid.flags |= EnvFluid::Flag_Run | (isRebased ? EnvFluid::Flag_Rebased : 0);
+    fluid.flags = fluid.flags & ~EnvFluidFlag::Rebased;
+    fluid.flags = fluid.flags | (EnvFluidFlag::Run | (isRebased ? EnvFluidFlag::Rebased : EnvFluidFlag::None));
 }
 
 }  // namespace gsys

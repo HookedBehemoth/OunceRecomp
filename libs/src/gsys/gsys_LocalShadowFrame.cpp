@@ -68,7 +68,7 @@ void LocalShadowManager::ChooseBias() {
         pSceneEnv->pLightShadow->Inherited<&LightShadowConfig::biases>().Get(isDungeon ? kBiasDungeon : kBiasOutside);
     sceneBiasX = bias.Inherited<&LocalShadowSceneBiasParam::biasX>();
     sceneBiasY = bias.Inherited<&LocalShadowSceneBiasParam::biasY>();
-    if ((flags & LocalManagerFlag::kUnkB7c) != 0) sceneBiasY = unkB7c;
+    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kUnkB7c)) sceneBiasY = unkB7c;
 }
 
 void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun) {
@@ -88,7 +88,7 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightStat
         entry.pView->WriteSceneView(blockCopy);
         pipeline.ListQueue(*entry.pQueue);
     }
-    if ((flags & LocalManagerFlag::kKeepCasterQueue) == 0) pCasterQueue->Clear();
+    if (!NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kKeepCasterQueue)) pCasterQueue->Clear();
     pCasterView->WriteSceneView(blockCopy);
     pipeline.ListQueue(*pCasterQueue);
     recordsTaken = 0;
@@ -101,7 +101,7 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightStat
 
     mode = static_cast<s32>(unkC04);
     if (mode == LocalManagerMode::kOutside && pSun != nullptr &&
-        (flags & LocalManagerFlag::kDgnLocalDepthAoWithIntensity) != 0 && pSun->intensity < kMinSunIntensity) {
+        NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kDgnLocalDepthAoWithIntensity) && pSun->intensity < kMinSunIntensity) {
         mode = LocalManagerMode::kDungeon;
     }
     pSunState = pSun;

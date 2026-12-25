@@ -604,7 +604,8 @@ bool LightRenderer::OnStart(nn::vfx::RendererStartInfo& info) {
 bool LightRenderer::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx::ParticleInitInfo& info) {
     Renderer::OnParticleInit(particle, info);   // f_80c973b0
     RmScene* pScene = GetScene();
-    if (pScene == nullptr || (pScene->renderFlags & EnvRenderFlag::Lights) == 0 || pScene->pBa0 == nullptr) return false;
+    if (pScene == nullptr || !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::Lights) || pScene->pBa0 == nullptr)
+        return false;
     const s32 type = Int(LightValue_LightType);
     auto* pPool = static_cast<VfxLightPool*>(pScene->pBa0->pLightPools[GetLightPool(type)]);
     VfxLight* pLight = pPool->Create();

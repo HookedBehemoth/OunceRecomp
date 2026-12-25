@@ -26,7 +26,7 @@ constexpr f32 DefaultKelvin = 6500.0f;
 /// The scene when the world may write to it
 RmScene* GetActiveScene(const EnvPlayer& player) {
     RmScene* pScene = player.pScene;
-    if (pScene == nullptr || (pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return nullptr;
+    if (pScene == nullptr || !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::ApplyRenderingMode)) return nullptr;
     return pScene;
 }
 
@@ -151,7 +151,8 @@ void WorldEnv::ApplyLightColor(RmScene& scene) {
 void WorldEnv::ApplyAmbient(RmScene& scene) {
     const f32 exposureRatio = exposureScale / baseExposureScale;
     const f32 diffuse =
-        (flagsCf8 & Flag_OwnDiffuseAmbient ? ownDiffuseAmbient : values.Get(Palette::AmbientIntensity, 0)) *
+        (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnDiffuseAmbient) ? ownDiffuseAmbient
+         : values.Get(Palette::AmbientIntensity, 0)) *
         exposureRatio;
     if (UpdateApplied(appliedDiffuseAmbient, diffuse)) SetDiffuseAmbientIntensity(scene, diffuse);
     const f32 specular = values.Get(Palette::SpecularIntensity, 0) * exposureRatio;
@@ -231,7 +232,7 @@ void WorldEnv::ApplySkyFog() {
     }
     f32 density = limit(color.w, nn::util::Min(color.w, skyFogMaxDensity));
     if (overrideValues.HasFlag(Settings::IsFog)) density = overrideValues.Get(Settings::FogDensity, 0);
-    if (flagsCf8 & Flag_NoFog) density = 0.0f;
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::NoFog)) density = 0.0f;
     fog.color = {color.x, color.y, color.z, density};
 
     f32 start = values.Get(Palette::FogStart, 0);
@@ -293,9 +294,10 @@ void WorldEnv::ApplyVolumeFog() {
     if (pScene == nullptr) return;
     EnvVolumeFog& fog = *pScene->pVolumeFog;
 
-    const bool isOn = values.GetFlag(Palette::VolumeFogIsEnabled, 0) && (flagsCf8 & Flag_NoVolumeFog) == 0;
+    const bool isOn = values.GetFlag(Palette::VolumeFogIsEnabled, 0) &&
+        !NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::NoVolumeFog);
     if (isOn) {
-        fog.flags &= ~EnvVolumeFog::Flag_Off;
+        fog.flags = fog.flags & ~EnvVolumeFogFlag::Off;
         fog.clearsScatterFog = values.GetFlag(Palette::VolumeFogDisableScatterFog, 0);
         fog.startDistance = pParamResource->pParam->Inherited<&WorldParam::volumeFogStartDistance>();
         fog.endDistance = pParamResource->pParam->Inherited<&WorldParam::volumeFogEndDistance>();
@@ -319,7 +321,7 @@ void WorldEnv::ApplyVolumeFog() {
         SetVolumeFogNoise(fog.sceneRecord);
         SetVolumeFogSets(fog.sceneRecord);
     } else {
-        fog.flags |= EnvVolumeFog::Flag_Off;
+        fog.flags = fog.flags | EnvVolumeFogFlag::Off;
         fog.clearsScatterFog = 0;
         fog.startDistance = 1.0f;
         fog.endDistance = 200.0f;
@@ -356,7 +358,7 @@ void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
 void WorldEnv::ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog) {
     sky.scatterFogNear = values.Get(Palette::ScatterFogNear, 0);
     sky.scatterFogFar = values.Get(Palette::ScatterFogFar, 0);
-    sky.scatterFogDensity = flagsCf8 & Flag_NoFog ? 0.0f
+    sky.scatterFogDensity = NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::NoFog) ? 0.0f
         : nn::util::Max(values.Get(Palette::ScatterFogDensity, 0), 0.0f);
     sky.scatterFogAttenuation = nn::util::Max(values.Get(Palette::ScatterFogAttenuation, 0), 0.0f);
     sky.scatterFogHorizontal = nn::util::Max(values.Get(Palette::ScatterFogHorizontal, 0), 0.0f);
@@ -494,7 +496,8 @@ void WorldEnv::ApplySkyObject() {
     SkyObject* pSkyObject = pObject != nullptr ? CastToSkyObject(pObject) : nullptr;
     if (pSkyObject == nullptr) return;
 
-    const bool isShown = (flags & Flag_ShowsSkyObject) && !nn::util::math::isnan(state.frame.skyObjectOrigin.x);
+    const bool isShown = NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::ShowsSkyObject) &&
+        !nn::util::math::isnan(state.frame.skyObjectOrigin.x);
     pSkyObject->SetVisible(isShown);
     if (!isShown) return;
     const NamedCamera* pCamera = FindNamedCamera(*s_pCameraManager, "Main");
@@ -543,10 +546,10 @@ void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override
         }
     }
 
-    if (flagsCf8 & Flag_NoDepthShadow) {
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::NoDepthShadow)) {
         off = 0.0f;
         scale = 0.0f;
-    } else if (override.flags & WorldEnvOverride::Flag_FullDepthShadow) {
+    } else if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::FullDepthShadow)) {
         off = 1.0f;
         scale = 1.0f;
     } else {
@@ -558,7 +561,7 @@ void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override
     }
     const bool isNewOff = UpdateApplied(appliedDepthShadowOff, off);
     const bool isNewScale = UpdateApplied(appliedDepthShadowScale, scale);
-    if ((isNewOff || isNewScale) && (scene.flags1178 & RmScene::Flag1178_OwnDepthShadow) == 0) {
+    if ((isNewOff || isNewScale) && !NN_UTIL_HAS_ANY(scene.flags1178, RmSceneFlag1178::OwnDepthShadow)) {
         SetDepthShadowWords(scene, off, scale);
     }
     UpdateApplied(appliedSoftShadowRate, value);
@@ -592,9 +595,8 @@ void WorldEnv::ApplyLocalShadowOverrides(LocalShadowManager& shadow) const {
 }
 
 void WorldEnv::ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow) {
-    constexpr u32 Flag_Palette = 1u << 5;
-    shadow.flags = values.GetFlag(Palette::LocalDepthShadowOverwrite, 0) ? shadow.flags | Flag_Palette
-                                                                         : shadow.flags & ~Flag_Palette;
+    shadow.flags = values.GetFlag(Palette::LocalDepthShadowOverwrite, 0) ? shadow.flags | LocalManagerFlag::kUnkB7c
+                                                                         : shadow.flags & ~LocalManagerFlag::kUnkB7c;
     shadow.unkB7c = values.Get(Palette::LocalDepthShadowBlurWidth, 0);
     shadow.intensityBlend = values.Get(Palette::LocalDepthShadowDgnAoRatio, 0);
     shadow.unkC38 = values.Get(Palette::LocalDepthShadowPlayerAoScale, 0);
@@ -611,18 +613,18 @@ void WorldEnv::ApplyLeavesProjector(RmScene& scene) {
     const bool isOverridden = pObject != nullptr && overrideValues.HasFlag(Settings::IsDemoLeavesShadowOverWrite);
     const bool isReplaced = isOverridden || (pObject != nullptr && values.GetFlag(Palette::LeavesShadowOverwrite, 0));
     if (!isReplaced) {
-        if (flags & Flag_LeavesProjectorReplaced) {
+        if (NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::LeavesProjectorReplaced)) {
             pObject->viewPos = savedLeavesViewPos;
             pObject->viewAt = savedLeavesViewAt;
         }
-        flags &= ~Flag_LeavesProjectorReplaced;
+        flags = flags & ~EnvWorldParamsFlag::LeavesProjectorReplaced;
         return;
     }
-    if ((flags & Flag_LeavesProjectorReplaced) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::LeavesProjectorReplaced)) {
         savedLeavesViewPos = pObject->viewPos;
         savedLeavesViewAt = pObject->viewAt;
     }
-    flags |= Flag_LeavesProjectorReplaced;
+    flags = flags | EnvWorldParamsFlag::LeavesProjectorReplaced;
     pObject->viewPos = isOverridden ? overrideValues.GetVector(Settings::DemoLeavesShadowViewPos)
                                     : values.GetVector(Palette::LeavesShadowViewPos, 0);
     pObject->viewAt = isOverridden ? overrideValues.GetVector(Settings::DemoLeavesShadowViewAt)
@@ -644,7 +646,7 @@ void WorldEnv::ApplyShadows(const WorldEnvOverride& override) {
         ApplyLocalShadow(*pScene, *pScene->pLocalShadow);
     }
     const f32 value = HasOverrides() ? overrideValues.Get(Settings::NoseShadowDeformRatio, 0) : 0.0f;
-    if ((pScene->envFlags & EnvFlag::KeepsNoseShadowDeformRatio) == 0) pScene->noseShadowDeformRatio = value;
+    if (!NN_UTIL_HAS_ANY(pScene->envFlags, EnvFlag::KeepsNoseShadowDeformRatio)) pScene->noseShadowDeformRatio = value;
     ApplyLeavesProjector(*pScene);
 
     pScene->staticDepthShadowGaussianNum =
@@ -848,7 +850,7 @@ void WorldEnv::ApplyWeather() {
 
 void WorldEnv::Apply(const WorldEnvOverride& override) {
     nn::os::LockMutex(&mutex);
-    if (flags & Flag_Active) {
+    if (NN_UTIL_HAS_ANY(flags, EnvWorldParamsFlag::Active)) {
         ApplyExposure();
         ApplyLights();
         ApplySkyFog();

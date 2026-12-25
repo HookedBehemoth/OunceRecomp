@@ -39,11 +39,11 @@ void EnvSmallViewBlock::UpdateCamera() {
     const nn::util::Float2 size = source.GetSize();
     sead::PerspectiveProjection perspective(source.nearZ, source.farZ, source.fovy, size.x / size.y);
 
-    if (!(source.flags & SmallViewSource::Flag_MainCamera)) {
+    if (!NN_UTIL_HAS_ANY(source.flags, SmallViewSourceFlag::MainCamera)) {
         camera.setByMatrix(source.view);
     } else if (const NamedCamera* pMain = FindNamedCamera(*s_pCameraManager, "Main")) {
         const nn::util::MatrixRowMajor4x3f& view = pMain->pCamera->getViewMatrix();
-        if (source.flags & SmallViewSource::Flag_Mirrored) {
+        if (NN_UTIL_HAS_ANY(source.flags, SmallViewSourceFlag::Mirrored)) {
             nn::util::Float3 point{};
             if (source.pPlane != nullptr) source.pPlane->GetPoint(&point);
             camera.setByMatrix(CalcMirroredView(view, point.y));

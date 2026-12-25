@@ -412,7 +412,7 @@ constexpr s32 kPassViewTexture = 25;
 
 void LocalShadowManager::DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in) {
     if (!in.rendererPresent || in.rendererState != 1) return;
-    if ((flags & LocalManagerFlag::kOff) != 0) return;
+    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kOff)) return;
 
     // The casters' views take the pass view's word and their system texture tables
     for (u32 i = 0; i < passListCount; i++) {
@@ -437,7 +437,7 @@ void LocalShadowManager::DrawShadows(agl::JobHolder* pHolder, const LocalShadowE
     SetLocalShadowRenderTargets(&targets, pHolder);
     if (IsLocalShadowVfxPending()) DrawLocalShadowVfx(&targets, pHolder, in, rect);
     PopLocalShadowFrameBuffer(&targets, pHolder);
-    if ((in.callFlags & 1) != 0 && (flags & LocalManagerFlag::kPostPass) != 0) {
+    if ((in.callFlags & 1) != 0 && NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kPostPass)) {
         DrawLocalShadowPostPass(*this, pHolder, &targets, in);
     }
     const u32 bits = (GetGraphicsSystemFlags() & 2) != 0 ? kPassBarrierBitsExtended : kPassBarrierBits;

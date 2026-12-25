@@ -96,7 +96,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     if (count == 0) return;
     FlushList(GetStorage(list));
     const RmScene* pScene = s_pEnvPlayer->pScene;
-    if (pScene == nullptr || (pScene->renderFlags & EnvRenderFlag::Lights) == 0) return;
+    if (pScene == nullptr || !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::Lights)) return;
 
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
     u32 index = 0;

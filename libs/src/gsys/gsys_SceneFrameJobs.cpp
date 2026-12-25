@@ -116,8 +116,6 @@ enum SecondBeginJob : s32 {
 constexpr s32 kLightsJob = 1;
 constexpr s32 kSecondReadbackJob = 0;
 
-constexpr u64 kRenderFlagProbeAtScene = 1ull << 18;
-
 template <typename T>
 T& GetRecord(T* pRecords, u32 count, u32 index) {
     return pRecords[index < count ? index : 0];
@@ -128,7 +126,8 @@ void UpdateViewValues(RmScene& scene, RenderPipeline& pipeline) {
         const u32 index = static_cast<u32>(view);
         const RmCascadeRecord& cascades = GetRecord(scene.pCascades->pRecords, scene.pCascades->count, index);
         u8& flags = GetRecord(scene.pBd8->pEntries, scene.pBd8->count, index).pTexture->flags;
-        flags = static_cast<u8>((flags & ~1u) | ((cascades.flags7338 & RmCascadeRecord::Flag7338_Unk3) != 0 ? 1u : 0u));
+        flags = static_cast<u8>((flags & ~1u) | (NN_UTIL_HAS_ANY(cascades.flags7338, RmCascadeRecordFlag7338::Unk3)
+                                                 ? 1u : 0u));
         const f32 base = GetRecord(scene.pB78->pViews, scene.pB78->viewCount, index).focus;
         GetRecord(pipeline.pViews, static_cast<u32>(pipeline.viewCount), index).occluder.depthFloor = scene.depthFloorOffset + base;
     }
@@ -157,7 +156,7 @@ void UpdateProbes(RmScene& scene, RenderPipeline& pipeline) {
     constexpr nn::util::Float3 kDefaultPosition = {0.0f, 1.7f, 0.0f};
     const agl::lyr::Layer* pHolder = scene.pItems->pCameraHolder;
     if (pHolder != nullptr && NN_UTIL_HAS_ALL(pHolder->state, kHolderFlags)) {
-        const bool isAtScene = (scene.renderFlags & kRenderFlagProbeAtScene) != 0;
+        const bool isAtScene = NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ProbeAtScene);
         const nn::util::Float3 position = isAtScene ? scene.pB78->pViews->directPoint : kDefaultPosition;
         scene.pCubeProbe->Update({position.x, position.y, position.z});
     }
@@ -171,7 +170,7 @@ void UpdateStars(RmScene& scene, const RenderPipeline& pipeline, f32 frameStep) 
     const f32& yRotation = pParam->Inherited<&ModelSceneEnvParam::starYRotation>();
     const nn::util::Float4& color = pParam->Inherited<&ModelSceneEnvParam::starColor>();
     EnvStars& stars = *scene.pStars;
-    if ((stars.flags & EnvStars::Flag_Own) == 0) {
+    if (!NN_UTIL_HAS_ANY(stars.flags, EnvStarsFlag::Own)) {
         stars.yRotation = yRotation;
         stars.color = color;
     }

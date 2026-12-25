@@ -176,7 +176,7 @@ public:
     void Draw() {
         const bool hasVolumes = m_Result.volumeCount > 0;
         const bool hasEffects = HasEffects();
-        const bool isOn = (hasEffects || hasVolumes) && (m_Pass.flags & WetMask::Flag_On) != 0;
+        const bool isOn = (hasEffects || hasVolumes) && NN_UTIL_HAS_ANY(m_Pass.flags, WetMaskFlag::On);
         if (!isOn && m_Input.hasSecondDraw == 0) return;
         DrawMask(hasVolumes, hasEffects);
         if (m_Input.hasSecondDraw != 0) DrawSecond();

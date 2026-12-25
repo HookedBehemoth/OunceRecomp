@@ -34,7 +34,7 @@ nn::util::Float4 Lerp(const nn::util::Float4& from, const nn::util::Float4& to, 
 void WorldEnv::KeepDof(const DofSettings& settings, const WorldEnvOverride& override) {
     const DofSettings::View& view = settings.pViews[0];
     const u32 slot = nn::util::Max<u32>(view.focusSlot, LensSlot);
-    if (override.flags & WorldEnvOverride::Flag_FocusReturns) {
+    if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::FocusReturns)) {
         const DofFocus& focus = view.focuses[slot < DofSettings::SlotCount ? slot : 0];
         if (focus.type == DofFocus::Type_Lens) {
             dofKeptLens = focus.lens;
@@ -42,7 +42,7 @@ void WorldEnv::KeepDof(const DofSettings& settings, const WorldEnvOverride& over
             dofLensStep = CalcStep(override.focusFrames);
         }
     }
-    if ((override.flags & WorldEnvOverride::Flag_VignettingReturns) && (hasDofVignetting & 1)) {
+    if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::VignettingReturns) && (hasDofVignetting & 1)) {
         dofKeptVignetting = view.settings[slot < DofSettings::SlotCount ? slot : 0];
         dofVignettingBlend = 0.0f;
         dofVignettingStep = CalcStep(override.vignettingFrames);
@@ -66,11 +66,11 @@ void WorldEnv::SetDofFocus(const WorldEnvOverride::Focus& focus) {
 }
 
 bool WorldEnv::UpdateDofFocus(const WorldManager& manager, const WorldEnvOverride& override) {
-    if (override.flags & WorldEnvOverride::Flag_ActorFocus) {
+    if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::ActorFocus)) {
         SetDofFocus(override.actorFocus);
         return true;
     }
-    if (override.flags & WorldEnvOverride::Flag_Focus) {
+    if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::Focus)) {
         SetDofFocus(override.focus);
         return true;
     }
@@ -92,8 +92,8 @@ bool WorldEnv::UpdateDofFocus(const WorldManager& manager, const WorldEnvOverrid
 }
 
 void WorldEnv::UpdateDofVignetting(const DofSettings* pSettings, const WorldEnvOverride& override) {
-    const bool isActors = (override.flags & WorldEnvOverride::Flag_ActorVignetting) != 0;
-    if (isActors || (override.flags & WorldEnvOverride::Flag_Vignetting)) {
+    const bool isActors = NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::ActorVignetting);
+    if (isActors || NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::Vignetting)) {
         dofVignetting = isActors ? override.actorVignetting : override.vignetting;
         hasDofVignetting = 1;
         dofVignettingBlend = 1.0f;
@@ -132,7 +132,7 @@ void WorldEnv::UpdateDof(const WorldEnvOverride& override) {
     dofVignettingBlend = StepTowards(dofVignettingBlend, 1.0f, frames * dofVignettingStep);
     if (!UpdateDofFocus(*s_pWorldManager, override)) return;
     UpdateDofVignetting(pSettings, override);
-    if (flagsCf8 & Flag_OwnFocus) SetOwnDofFocus();
+    if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnFocus)) SetOwnDofFocus();
 }
 
 }  // namespace gsys

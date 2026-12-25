@@ -60,8 +60,9 @@ void ColorCopyPass::PrepareMiddle(const ColorCopyEvent& event) {
 void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view) {
     auto& foliage = *s_pFoliageSystem;
     agl::DrawHolder compute;
-    if (UsesCompute(ListOption_Foliage)) {
-        agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
+    if (UsesCompute(ColorCopyListOption::Foliage)) {
+        agl::BeginComputeList(compute, &holder, static_cast<u32>(listOptions & ColorCopyListOption::Compute), 0,
+                              kAnySortKey);
         foliage.DispatchCulling(compute, view);
         foliageCullingEvent.Signal(compute);
         foliage.DispatchMeshPlacement(compute, view);
@@ -71,7 +72,8 @@ void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view)
         foliage.DispatchCulling(holder, view);
         foliage.DispatchMeshPlacement(holder, view);
         foliage.DispatchShadowImpostors(holder, view);
-        agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
+        agl::BeginComputeList(compute, &holder, static_cast<u32>(listOptions & ColorCopyListOption::Compute), 0,
+                              kAnySortKey);
         foliageCullingEvent.Signal(compute);
         foliagePlacementEvent.Signal(compute);
     }
@@ -100,11 +102,11 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
         BakeSkyOnDemand(sky, holder, viewSlot);
         DrawSkyTables(sky, holder, viewSlot);
     };
-    if (!isSuspended && (pSky->flags & Sky::Flag_Copy) != 0) {
+    if (!isSuspended && NN_UTIL_HAS_ANY(pSky->flags, RmSkyGroundFlag::Copy)) {
         drawSky(*pSky);
         drawSky(*pFrameSky);
     }
-    if ((pSky->flags & Sky::Flag_Copy) != 0) SetTexture(view, kTexture_Sky, &pSky->pFogSettings->table);
+    if (NN_UTIL_HAS_ANY(pSky->flags, RmSkyGroundFlag::Copy)) SetTexture(view, kTexture_Sky, &pSky->pFogSettings->table);
 
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
         constexpr u8 kStartFrames = 5;

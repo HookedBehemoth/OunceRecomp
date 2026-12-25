@@ -139,9 +139,10 @@ void Restart(MovingAverage& average) {
 
 /// What other parts of the game asked to start over
 void DoRestarts(RmScene& scene) {
-    constexpr u16 kMainViewChanged = 1u << 1;
+    constexpr RmCascadeRecordFlag7338 kMainViewChanged = static_cast<RmCascadeRecordFlag7338>(1u << 1);
     if (scene.restartsView == 1) {
-        if ((scene.pCascades->pRecords[0].flags7338 & kMainViewChanged) != 0 || (scene.restartsViewAlways & 1) != 0) {
+        if (NN_UTIL_HAS_ANY(scene.pCascades->pRecords[0].flags7338, kMainViewChanged) ||
+            (scene.restartsViewAlways & 1) != 0) {
             scene.pCubeProbe->flags |= agl::env::CubeCopyFlag::kRestart;
             scene.pCubeProbe->burstFrames = -1;
             scene.pQuality->pViews[0].flags |= 1;
@@ -249,28 +250,24 @@ void UpdateSecondSceneCameras(RmScene& scene, const PipelineList& pipelines) {
 
 /// The base size and the choice's start, when the mode or the player's settings changed
 void UpdateBaseResolution(RmScene& scene, ConsoleKind consoleMode) {
-    constexpr u64 kSizeChanged = 1u << 6;
-    constexpr u64 kModeChanged = 1u << 10;
-    constexpr u64 kDynamic = 1u << 11;
-    if ((scene.renderFlags & (kSizeChanged | kModeChanged)) == 0) return;
+    if (!NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::SizeChanged | EnvRenderFlag::ModeChanged)) return;
     ResolutionControl& control = *scene.pResolution;
     nn::os::AtomicRef<u32> flags(control.flags);
-    if ((scene.renderFlags & kDynamic) == 0) flags.fetch_and(~ResolutionControl::Flag_Dynamic, nn::os::MemoryOrder_Relaxed);
+    if (!NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::DynamicResolution))
+        flags.fetch_and(~ResolutionControl::Flag_Dynamic, nn::os::MemoryOrder_Relaxed);
     else flags.fetch_or(ResolutionControl::Flag_Dynamic, nn::os::MemoryOrder_Relaxed);
 
     s32 mode = (control.flags & ResolutionControl::Flag_Dynamic) != 0 ? 0 : 2;
     if (consoleMode == ConsoleKind::Handheld) mode = 1;
-    if ((scene.renderFlags & kSizeChanged) != 0 || mode != scene.baseMode) {
+    if (NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::SizeChanged) || mode != scene.baseMode) {
         scene.baseMode = mode;
         SetBaseResolution(scene, mode);
-        scene.renderFlags &= ~kSizeChanged;
+        scene.renderFlags = scene.renderFlags & ~EnvRenderFlag::SizeChanged;
     }
     RestartResolution(scene);
-    scene.renderFlags &= ~kModeChanged;
+    scene.renderFlags = scene.renderFlags & ~EnvRenderFlag::ModeChanged;
 }
 
-constexpr u64 kThreeQuarters = 1u << 3;
-constexpr u64 kHalf = 1u << 4;
 constexpr u32 kScaleChanged = 1u << 3;   // RmScene::flagsE2c
 constexpr u32 kRestartsChoice = 1u << 0;
 
@@ -278,7 +275,6 @@ s32 GetSizeStep(const RmScene& scene) { return scene.usesAnySize != 0 ? 1 : kSiz
 
 /// The frame's choice of the 3D's scale
 void ChooseScale(RmScene& scene, const DisplaySettings& settings, ConsoleKind consoleMode) {
-    constexpr u32 kHoldsLevel = 1u << 5;
     constexpr u32 kCubeFlags = 3u << 6;
     constexpr u32 kCubeDraws = 1u << 6;
     const f32 playersScale = engine::FixedRenderScale();
@@ -297,7 +293,8 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, ConsoleKind co
     frame.outputSize = scene.outputSize;
     frame.leastScale = 0.4525f;
     frame.flag5B = (scene.pCubeProbe->flags & kCubeFlags) == kCubeDraws;
-    frame.isHeld = (scene.lodFlags & kHoldsLevel) != 0 || (scene.holdsResolution & 1) != 0 || scene.resolutionHoldFrames != 0;
+    frame.isHeld = NN_UTIL_HAS_ANY(scene.lodFlags, EnvLodFlag::HoldsResolution) || (scene.holdsResolution & 1) != 0 ||
+        scene.resolutionHoldFrames != 0;
     frame.model = consoleMode != ConsoleKind::Handheld;
     scene.resolutionHoldFrames = static_cast<s8>(nn::util::Max<s32>(scene.resolutionHoldFrames, 1) - 1);
 
@@ -313,9 +310,10 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, ConsoleKind co
         if (difference > kSame || difference < -kSame) scene.flagsE2c |= kScaleChanged;
     }
 
-    const u64 fixedSteps = playersScale > 0.0f ? 0 : scene.renderFlags & (kThreeQuarters | kHalf);
+    constexpr EnvRenderFlag kFixedSteps = EnvRenderFlag::ThreeQuarters | EnvRenderFlag::Half;
+    const u64 fixedSteps = playersScale > 0.0f ? 0 : static_cast<u64>(scene.renderFlags) & static_cast<u64>(kFixedSteps);
     if (fixedSteps != 0) {
-        scene.resolutionScale = calcScale((fixedSteps & kHalf) != 0 ? 0.5f : 0.75f);
+        scene.resolutionScale = calcScale((fixedSteps & static_cast<u64>(EnvRenderFlag::Half)) != 0 ? 0.5f : 0.75f);
     } else if ((scene.flagsE2c & kScaleChanged) != 0) {
         scene.resolutionScale = calcScale(choice.scale);
     }
@@ -324,7 +322,7 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, ConsoleKind co
 /// The views' scale from the 3D's
 void ApplyScale(RmScene& scene, RenderPipeline& pipeline, const DisplaySettings& settings, s32 viewCount) {
     constexpr f32 kRoundUp = 1e-6f;
-    const bool isFixedStep = (scene.renderFlags & (kThreeQuarters | kHalf)) != 0;
+    const bool isFixedStep = NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ThreeQuarters | EnvRenderFlag::Half);
     if (!isFixedStep && (scene.flagsE2c & kScaleChanged) == 0) return;
 
     const DisplaySettings::Scale& displayScale = (settings.flags & DisplaySettings::Select_SecondScale) != 0 ? settings.secondScale : settings.firstScale;
@@ -360,7 +358,7 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
 }  // namespace
 
 void UpdateScene(RmScene& scene, bool isPaused) {
-    if ((scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return;
+    if (!NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ApplyRenderingMode)) return;
     const auto& pipelines = *static_cast<const PipelineList*>(hr_pPipelineList);
     const PipelineSlot& slot = pipelines.pSlots[0];
     RenderPipeline& pipeline = *slot.pPipeline;
@@ -370,7 +368,8 @@ void UpdateScene(RmScene& scene, bool isPaused) {
         const SlotSource& source = *scene.pSlotSource;
         const StaticShadowDraw& staticShadow = pipeline.shadowModule.staticShadowDraw;
         pProbes->SetSystemTexture(4, &staticShadow.sampler);
-        pProbes->SetSystemTexture(26, (source.flags & SlotSource::Flag_OwnTexture) != 0 ? &source.texture : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2DArray));
+        pProbes->SetSystemTexture(26, NN_UTIL_HAS_ANY(source.flags, WaterSlotSourceFlag::OwnTexture) ? &source.texture
+                                  : agl::s_pPrimitiveTextures->Get(agl::PrimitiveTexture::Black2DArray));
     }
     SortGridObjects(*scene.pAf8);
     DoRestarts(scene);
@@ -393,10 +392,9 @@ void UpdateScene(RmScene& scene, bool isPaused) {
         RestartResolution(scene);
         scene.flagsE2c &= ~kRestartsChoice;
     }
-    constexpr u64 kPictureChanged = 1u << 25;
-    if ((scene.renderFlags & kPictureChanged) != 0) {
+    if (NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::PictureChanged)) {
         constexpr u16 kAntiAliasingChanged = 1u << 6;
-        scene.renderFlags &= ~kPictureChanged;
+        scene.renderFlags = scene.renderFlags & ~EnvRenderFlag::PictureChanged;
         PictureSettings& picture = *s_pPictureSettings;
         if (scene.antiAliasing != picture.antiAliasing) {
             picture.antiAliasing = static_cast<u8>(scene.antiAliasing);
@@ -405,8 +403,9 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     }
     ApplyScale(scene, pipeline, settings, viewCount);
     UpdateBakeLights(*scene.pBakeLights);
-    u32& localFlags = scene.pLocalShadow->flags;
-    localFlags = (localFlags & ~LocalManagerFlag::kNoVisibility) | (isPaused ? LocalManagerFlag::kNoVisibility : 0);
+    LocalManagerFlag& localFlags = scene.pLocalShadow->flags;
+    localFlags = (localFlags & ~LocalManagerFlag::kNoVisibility) | (isPaused ? LocalManagerFlag::kNoVisibility
+                                                                    : LocalManagerFlag::None);
 }
 
 }  // namespace gsys

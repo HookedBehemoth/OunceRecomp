@@ -5,17 +5,24 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
+
+/// DecalAoItem::flags
+enum class DecalAoItemFlag : u32 {
+    None = 0,
+    Draw = 1u << 1,   // to be drawn at the next chance
+};
+NN_UTIL_ENUM_FLAGS(DecalAoItemFlag)
 
 /// An object whose shape becomes a layer of the decals' texture; its first part (its class is not known, no vtable of the
 /// image is named, so nothing checks the slots)
 struct GUEST_CLASS() DecalAoItem {
-    static constexpr u32 Flags_Pending = 3;
-    static constexpr u32 Flag_Draw = 1u << 1;   // to be drawn at the next chance
+    static constexpr DecalAoItemFlag Flags_Pending = static_cast<DecalAoItemFlag>(3);
 
     const void* pVirtuals = nullptr;
-    u32 flags = 0;                   // +0x08: Flag_*
+    DecalAoItemFlag flags = DecalAoItemFlag::None;  // +0x08
     u8 reserved0c[0x4c] = {};
     u32 layer = 0;                   // +0x58
     u8 reserved5c[4] = {};

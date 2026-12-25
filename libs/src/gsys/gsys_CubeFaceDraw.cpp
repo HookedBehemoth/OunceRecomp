@@ -105,10 +105,10 @@ bool ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
         *capture.pFlags = 0;
         drawModel(pCubeSkyModel);
     } else if (capture.phase == Phase_End) {
-        if ((pBakeLights->flags & BakeLightDraw::Flag_InCubes) == 0) return true;
+        if (!NN_UTIL_HAS_ANY(pBakeLights->flags, BakeLightDrawFlag::InCubes)) return true;
         pBakeLights->Draw(holder, reinterpret_cast<const BakeLightDraw::Views&>(*capture.pViews), capture.index, cubeBakeLightScale, false);
     } else if (capture.phase == Phase_AfterKeys) {
-        if ((pSky->flags & Sky::Flags_Drawn) == Sky::Flags_Drawn) {
+        if (NN_UTIL_HAS_ALL(pSky->flags, Sky::Flags_Drawn)) {
             SkyCamera skyCamera;
             skyCamera.nearDistance = camera.frustum.nearZ;
             skyCamera.farDistance = camera.frustum.farZ;

@@ -19,7 +19,7 @@ public:
 
 private:
     void Set(u32 mode) {
-        if ((m_Context.flags & FoliageCullFlag::ComputeMode) == 0) return;
+        if (!NN_UTIL_HAS_ANY(m_Context.flags, FoliageCullFlag::ComputeMode)) return;
         nn::gfx::CommandBuffer(m_Holder.GetCommands()).SetRecordingMode(mode);
         m_Holder.recordingMode = static_cast<u8>(mode);
     }
@@ -32,8 +32,8 @@ private:
 
 template <typename F>
 void FoliageSystem::ForEachContext(F dispatch) {
-    constexpr u8 kState = Flag30_NoShaderTable | Flag30_Running;
-    if ((flags30 & kState) != Flag30_Running) return;
+    constexpr FoliageSystemFlag30 kState = FoliageSystemFlag30::NoShaderTable | FoliageSystemFlag30::Running;
+    if ((flags30 & kState) != FoliageSystemFlag30::Running) return;
     nn::os::LockMutex(&contextMutex);
     for (FoliageCullContext* pContext : contexts) dispatch(*pContext);
     nn::os::UnlockMutex(&contextMutex);
@@ -50,9 +50,9 @@ void FoliageCullContext::CheckObjects() const {
 
 void FoliageCullContext::DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view) {
     CheckObjects();
-    const bool hasGridsLater = (flags & FoliageCullFlag::GridInVegetationPass) != 0;
+    const bool hasGridsLater = NN_UTIL_HAS_ANY(flags, FoliageCullFlag::GridInVegetationPass);
     const RecordingMode mode(holder, *this);
-    if ((flags & FoliageCullFlag::UnifiedDrawList) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, FoliageCullFlag::UnifiedDrawList)) {
         DispatchUnifiedDrawList(holder, !hasGridsLater);
     } else {
         DispatchDrawLists(holder);
@@ -68,7 +68,8 @@ void FoliageSystem::DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view)
 void FoliageSystem::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRecord& view) {
     ForEachContext([&](FoliageCullContext& context) {
         const RecordingMode mode(holder, context);
-        if ((context.flags & FoliageCullFlag::GridInVegetationPass) != 0) context.DispatchGridDrawLists(holder);
+        if (NN_UTIL_HAS_ANY(context.flags, FoliageCullFlag::GridInVegetationPass))
+            context.DispatchGridDrawLists(holder);
         context.DispatchMeshPlacement(holder, view);
     });
 }

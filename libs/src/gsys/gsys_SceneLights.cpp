@@ -124,9 +124,10 @@ void ColorCopyPass::DrawVolumeFog(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     agl::DrawHolder compute;
-    agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
+    agl::BeginComputeList(compute, &holder, static_cast<u32>(listOptions & ColorCopyListOption::Compute), 0,
+                          kAnySortKey);
     lightEvent.Wait(compute);
-    agl::DrawHolder& fogHolder = (listOptions & ListOption_Fog) != 0 ? compute : holder;
+    agl::DrawHolder& fogHolder = NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::Fog) ? compute : holder;
     const u32 index = view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u;
     DrawVolumeFogVolumes(*pVolumeFog, fogHolder, {event.pPipeline, &view, &pTexturePart->pViews[index].inputB});
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
@@ -143,7 +144,8 @@ void ColorCopyPass::DrawVolumeFog(const ColorCopyEvent& event) {
 void ColorCopyPass::DrawExposure(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     agl::DrawHolder compute;
-    const u32 kind = (listOptions & ListOption_Compute) == 0 ? 0 : (listOptions & ListOption_OtherQueue) != 0 ? 2u : 1u;
+    const u32 kind = !NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::Compute) ? 0
+        : NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::OtherQueue) ? 2u : 1u;
     agl::BeginComputeList(compute, &holder, kind, 0, kAnySortKey);
     shadowEvent.Wait(compute);
     DrawExposureSums(event, compute);
@@ -165,16 +167,16 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
         const auto shown = [](const void* pTexture) { return static_cast<const agl::TextureData*>(pTexture); };
         const SceneShadingAnalyzer::InputC input = {{&depth.quarterLinearDepth, shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
         SceneShadingAnalyzer& sum = *s_pEnvPlayer->pScene->pShadingAnalyzer;
-        sum.SumC(UsesCompute(ListOption_SumC) ? compute : holder, input);
+        sum.SumC(UsesCompute(ColorCopyListOption::SumC) ? compute : holder, input);
     }
     {
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
         const SceneShadingAnalyzer::InputB input = {&depth.textureB[1], &viewBlock, &GetEnvBlock(view)};
-        pExposure->SumB(UsesCompute(ListOption_SumB) ? compute : holder, input);
+        pExposure->SumB(UsesCompute(ColorCopyListOption::SumB) ? compute : holder, input);
     }
     lightEvent.Wait(compute);
 
-    agl::DrawHolder& lightHolder = UsesCompute(ListOption_SumA) ? compute : holder;
+    agl::DrawHolder& lightHolder = UsesCompute(ColorCopyListOption::SumA) ? compute : holder;
     const void* pLight = GetLightTexture(pipeline);
     {
         constexpr u32 kOwnLight = 1u << 0;
@@ -263,7 +265,7 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
     /// A view's camera (its first part)
     const agl::ViewCamera& camera = *view.pCameras;
     BeginView(holder, view);
-    if ((pSky->flags & Sky::Flags_Drawn) == Sky::Flags_Drawn) {
+    if (NN_UTIL_HAS_ALL(pSky->flags, Sky::Flags_Drawn)) {
         SkyCamera skyCamera;
         skyCamera.nearDistance = camera.frustum.nearZ;
         skyCamera.farDistance = camera.frustum.farZ;
@@ -324,7 +326,8 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     input.pStorage1 = static_cast<const agl::UniformBlock*>(view.pBlocks538[1]);
     input.pColor = &AsShown(static_cast<u8*>(GetDirectionTexture(*pipeline.shadowModule.pLightReceiver, viewSlot)));
     const bool isBlurred = (pLocalShadows->flags & LocalShadows::Flag_Blur) != 0;
-    pLighting->flags = (pLighting->flags & ~DeferredLighting::Flag_Blur) | (isBlurred ? DeferredLighting::Flag_Blur : 0u);
+    pLighting->flags = (pLighting->flags & ~DeferredLightingFlag::Blur) | (isBlurred ? DeferredLightingFlag::Blur
+                                                                           : DeferredLightingFlag::None);
     pLighting->Draw(holder, input);
 
     if (pSsao != nullptr) {
@@ -397,7 +400,7 @@ void ColorCopyPass::DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolde
     constexpr u32 kMode_Graphics = 0;
     constexpr u32 kMode_Compute = 1;
     agl::DrawHolder& holder = *event.pHolder;
-    agl::DrawHolder& target = (listOptions & ListOption_CubeExposure) != 0 ? compute : holder;
+    agl::DrawHolder& target = NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::CubeExposure) ? compute : holder;
     const auto setMode = [&](u32 mode) {
         if (target.jobKind != 0) return;
         nn::gfx::CommandBuffer(holder.GetCommands()).SetRecordingMode(mode);

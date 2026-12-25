@@ -46,8 +46,6 @@ enum class SecondViewJob : u32 {
     LocalShadowLights = 1,
 };
 
-constexpr u64 kRenderFlagNoOccluderThreshold = 1ull << 17;
-
 RmItem& GetItem(RmScene& scene, u32 viewIndex) { return scene.pItems[viewIndex < scene.itemCount ? viewIndex : 0]; }
 
 /// How much larger a 1920 x 1080 picture is than the view's target, in the direction where it is more
@@ -121,7 +119,8 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         scene.pAf8->UpdateView(viewIndex, camera.frustum);
         break;
     case ViewJob::OccluderThreshold: {
-        const s32 threshold = (scene.renderFlags & kRenderFlagNoOccluderThreshold) != 0 ? 0 : scene.occluderThreshold * 3;
+        const s32 threshold = NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::NoOccluderThreshold) ? 0
+            : scene.occluderThreshold * 3;
         for (u32 i = 0; i < 3; ++i) view.GetCamera(i).occluderIndexThreshold = threshold;
         break;
     }

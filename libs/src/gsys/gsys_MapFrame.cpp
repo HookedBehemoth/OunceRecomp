@@ -62,7 +62,7 @@ void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
 
     CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(shown), holder, reinterpret_cast<const agl::DynamicTexture&>(texture));
     shown.Show(texture);
-    slot.flags |= SlotSource::Flag_OwnTexture;
+    slot.flags = slot.flags | WaterSlotSourceFlag::OwnTexture;
 }
 
 void MapFrame::Fill(agl::DrawHolder& holder, u32 variation, const Values& values) {

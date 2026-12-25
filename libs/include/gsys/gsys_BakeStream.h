@@ -14,6 +14,7 @@
 #include "sead/sead_PtrArray.h"
 #include "sead/sead_SafeString.h"
 #include "sead/sead_Thread.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -85,15 +86,20 @@ constexpr agl::utl::InheritTable<&BakeSceneLayerConfigTypeId,
                                  agl::utl::Inherit<&BakeSceneLayerConfig::named, &BakeSceneLayerConfig::ownNamed>>
 InheritedValues(const BakeSceneLayerConfig*) { return {}; }
 
+/// BakeFileKey::flags
+enum class BakeFileKeyFlag : u8 {
+    None = 0,
+    Named = 1u << 0,
+    Extra = 1u << 1,  // BakeStream::extraPath
+};
+NN_UTIL_ENUM_FLAGS(BakeFileKeyFlag)
+
 /// The file of a cell
 struct BakeFileKey {
-    static constexpr u8 Flag_Named = 1u << 0;
-    static constexpr u8 Flag_Extra = 1u << 1;   // BakeStream::extraPath
-
     s32 x = 0;
     s32 z = 0;
     u32 level = 0;   // 0: fine, 1: coarse
-    u8 flags = 0;
+    BakeFileKeyFlag flags = BakeFileKeyFlag::None;
     u8 pad[3] = {};
 
     bool operator==(const BakeFileKey&) const = default;
@@ -424,12 +430,17 @@ struct BakeSwitchList {
 };
 static_assert(NN_OFFSETOF(BakeSwitchList, isSceneFile) == 0x4c);
 
+/// BakeManager::flags
+enum class BakeManagerFlag : u8 {
+    None = 0,
+    Unk3 = 1u << 3,                            // the list is left alone
+};
+NN_UTIL_ENUM_FLAGS(BakeManagerFlag)
+
 /// *[g_84ca75f0]
 struct BakeManager {
-    static constexpr u8 Flag_Unk3 = 1u << 3;   // the list is left alone
-
     u8 reserved000[0x118] = {};
-    u8 flags = 0;                             // +0x118
+    BakeManagerFlag flags = BakeManagerFlag::None;  // +0x118
     u8 reserved119[0xd7] = {};
     BakeSwitchList* pSwitchList = nullptr;    // +0x1f0
 };

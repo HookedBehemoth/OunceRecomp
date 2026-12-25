@@ -4,15 +4,21 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "nn/gfx/gfx_Buffer.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
+/// ModelShaderBuffers::flags
+enum class ModelShaderBuffersFlag : u8 {
+    None = 0,
+    Made = 1u << 0,                        // the buffers are made
+};
+NN_UTIL_ENUM_FLAGS(ModelShaderBuffersFlag)
+
 /// The set's buffers (at +0x08 of the set; f_81545ae0 and f_8155f4d0 end such buffers too)
 struct ModelShaderBuffers {
-    static constexpr u8 Flag_Made = 1u << 0;   // the buffers are made
-
     void* pShadingModel = nullptr;         // +0x00: the shading-model object
-    u8 flags = 0;                          // +0x08: Flag_*
+    ModelShaderBuffersFlag flags = ModelShaderBuffersFlag::None;  // +0x08
     u8 unk09[0x30 - 0x09] = {};
     void* pUnk30 = nullptr;                // +0x30
     void* pUnk38 = nullptr;                // +0x38

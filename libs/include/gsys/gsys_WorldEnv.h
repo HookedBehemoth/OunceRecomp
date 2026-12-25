@@ -13,6 +13,7 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Random.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -320,10 +321,15 @@ struct DayWindow {
     bool Contains(s32 seconds) const { return GetSecondsBetween(begin, Wrap(seconds)) < length; }
 };
 
+/// EnvStars::flags
+enum class EnvStarsFlag : u8 {
+    None = 0,
+    Own = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(EnvStarsFlag)
+
 /// The scene's stars (+0xc38)
 struct EnvStars {
-    static constexpr u8 Flag_Own = 1u << 0;
-
     u8 reserved000[0x2b0] = {};
     f32 brightness = 0.0f;                      // +0x2b0: the stars' own times the world's
     u8 reserved2b4[0xfc] = {};
@@ -333,11 +339,11 @@ struct EnvStars {
     u8 reserved544[0x1bc] = {};
     u8 isOn = 0;                                // +0x700
     u8 reserved701[0xcb] = {};
-    nn::util::Float4 color{};                   // +0x7cc: the scene's parameter's (without Flag_Own)
+    nn::util::Float4 color{};                   // +0x7cc: the scene's parameter's (without EnvStarsFlag::Own)
     f32 yRotation = 0.0f;                       // +0x7dc: the same (StarYRotation)
     f32 appliedBrightness = 0.0f;               // +0x7e0: what the world wrote last
     f32 ownBrightness = 0.0f;                   // +0x7e4
-    u8 flags = 0;                               // +0x7e8: Flag_*
+    EnvStarsFlag flags = EnvStarsFlag::None;    // +0x7e8
 
     /// The frame's step (f_831f9f40)
     void Update(const RenderPipeline& pipeline, f32 frameStep);
@@ -432,33 +438,38 @@ struct EnvSettingsRequest {
 };
 static_assert(NN_OFFSETOF(EnvSettingsRequest, weight) == 0x228);
 
+/// WorldEnvOverride::flags
+enum class WorldEnvOverrideFlag : u64 {
+    None = 0,
+    RestartsClouds = 1ull << 0,
+    CloudTranslation = 1ull << 1,
+    FullDepthShadow = 1ull << 2,                 // nothing is taken off the depth shadow words
+    Focus = 1ull << 4,
+    Vignetting = 1ull << 5,
+    VignettingReturns = 1ull << 6,
+    Palette = 1ull << 8,
+    AreaPalette = 1ull << 9,
+    WeightedPalette = 1ull << 10,
+    AreaLayer = 1ull << 12,
+    FirstLayer = 1ull << 13,
+    EventLayer = 1ull << 14,
+    LocalLayer = 1ull << 15,
+    SkyFogLimit = 1ull << 17,
+    KeepsCloudFlags = 1ull << 18 | 1ull << 27,   // each of the two
+    JumpsPalette = 1ull << 21 | 1ull << 25,   // each of the two
+    NoCloudShadow = 1ull << 22,
+    ActorLayer = 1ull << 28,
+    NoLocalLayer = 1ull << 29,
+    HidesSkyObject = 1ull << 36,
+    ActorFocus = 1ull << 39,
+    ActorVignetting = 1ull << 40,
+    FocusReturns = 1ull << 41,
+    JumpsLocalLayers = 1ull << 42,
+};
+NN_UTIL_ENUM_FLAGS(WorldEnvOverrideFlag)
+
 /// What the game asks for a frame, in place of the world's own values (NaN: none)
 struct WorldEnvOverride {
-    static constexpr u64 Flag_RestartsClouds = 1ull << 0;
-    static constexpr u64 Flag_CloudTranslation = 1ull << 1;
-    static constexpr u64 Flag_FullDepthShadow = 1ull << 2;   // nothing is taken off the depth shadow words
-    static constexpr u64 Flag_Focus = 1ull << 4;
-    static constexpr u64 Flag_Vignetting = 1ull << 5;
-    static constexpr u64 Flag_VignettingReturns = 1ull << 6;
-    static constexpr u64 Flag_Palette = 1ull << 8;
-    static constexpr u64 Flag_AreaPalette = 1ull << 9;
-    static constexpr u64 Flag_WeightedPalette = 1ull << 10;
-    static constexpr u64 Flag_AreaLayer = 1ull << 12;
-    static constexpr u64 Flag_FirstLayer = 1ull << 13;
-    static constexpr u64 Flag_EventLayer = 1ull << 14;
-    static constexpr u64 Flag_LocalLayer = 1ull << 15;
-    static constexpr u64 Flag_SkyFogLimit = 1ull << 17;
-    static constexpr u64 Flag_KeepsCloudFlags = 1ull << 18 | 1ull << 27;   // each of the two
-    static constexpr u64 Flag_JumpsPalette = 1ull << 21 | 1ull << 25;      // each of the two
-    static constexpr u64 Flag_NoCloudShadow = 1ull << 22;
-    static constexpr u64 Flag_ActorLayer = 1ull << 28;
-    static constexpr u64 Flag_NoLocalLayer = 1ull << 29;
-    static constexpr u64 Flag_HidesSkyObject = 1ull << 36;
-    static constexpr u64 Flag_ActorFocus = 1ull << 39;
-    static constexpr u64 Flag_ActorVignetting = 1ull << 40;
-    static constexpr u64 Flag_FocusReturns = 1ull << 41;
-    static constexpr u64 Flag_JumpsLocalLayers = 1ull << 42;
-
     /// A focus for the lens
     struct Focus {
         DofFocus::Lens lens{};          // +0x00
@@ -474,14 +485,14 @@ struct WorldEnvOverride {
     };
     static_assert(sizeof(Palette) == 0x130);
 
-    u64 flags = 0;                      // +0x0: Flag_*
+    WorldEnvOverrideFlag flags = WorldEnvOverrideFlag::None;  // +0x0
     u8 reserved0008[4] = {};
     u32 cloudSeed = 0;                  // +0x000c
     nn::util::Float2 cloudPosition{};   // +0x0010
     nn::util::Float2 cloudTranslation{};   // +0x0018
     Focus focus;                        // +0x0020
     DofVignetting vignetting;           // +0x0044
-    s32 vignettingFrames = 0;           // +0x007c: Flag_VignettingReturns
+    s32 vignettingFrames = 0;           // +0x007c: WorldEnvOverrideFlag::VignettingReturns
     Palette palette;                    // +0x0080
     Palette weightedPalette;            // +0x01b0
     EnvPaletteLayer areaLayer;          // +0x02e0
@@ -520,7 +531,7 @@ struct WorldEnvOverride {
     Focus actorFocus;                   // +0x113c
     DofVignetting actorVignetting;      // +0x1160
     u8 reserved1198[4] = {};
-    s32 focusFrames = 0;                // +0x119c: Flag_FocusReturns
+    s32 focusFrames = 0;                // +0x119c: WorldEnvOverrideFlag::FocusReturns
 };
 static_assert(NN_OFFSETOF(WorldEnvOverride, focus) == 0x20);
 static_assert(NN_OFFSETOF(WorldEnvOverride, vignetting) == 0x44);
@@ -672,29 +683,35 @@ private:
 static_assert(NN_OFFSETOF(MainLightState, darkness) == 0x2c);
 static_assert(sizeof(MainLightState) == 0x38);
 
+/// WorldEnv::flagsCf8
+enum class WorldEnvFlag : u32 {
+    None = 0,
+    NoFog = 1u << 0,
+    NoCloudShadow = 1u << 1,
+    HidesSunAndMoon = 1u << 2,
+    NoDepthShadow = 1u << 3,
+    NoVolumeFog = 1u << 4,
+    SettingsFromFile = 1u << 5,
+    OwnDiffuseAmbient = 1u << 6,
+    OwnCloudTranslation = 1u << 9,
+    RestartsClouds = 1u << 10,
+    OwnLightYaw = 1u << 11,
+    OwnLightPitch = 1u << 12,
+    TurnsLight = 1u << 13,
+    OwnFocus = 1u << 14,
+    EventPalette = 1u << 16,  // an event had it: the palettes after it come at once
+    EventAreaLayer = 1u << 17,
+    EventLocalLayer = 1u << 18,
+    EventLayer = 1u << 19,
+};
+NN_UTIL_ENUM_FLAGS(WorldEnvFlag)
+
 struct WorldEnv : EnvWorldParams {
     enum class LightMode : u32 {
         Override = 0,   // the override settings decide
         Off = 1,
         On = 2,
     };
-    static constexpr u32 Flag_NoFog = 1u << 0;
-    static constexpr u32 Flag_NoCloudShadow = 1u << 1;
-    static constexpr u32 Flag_HidesSunAndMoon = 1u << 2;
-    static constexpr u32 Flag_NoDepthShadow = 1u << 3;
-    static constexpr u32 Flag_NoVolumeFog = 1u << 4;
-    static constexpr u32 Flag_SettingsFromFile = 1u << 5;
-    static constexpr u32 Flag_OwnDiffuseAmbient = 1u << 6;
-    static constexpr u32 Flag_OwnCloudTranslation = 1u << 9;
-    static constexpr u32 Flag_RestartsClouds = 1u << 10;
-    static constexpr u32 Flag_OwnLightYaw = 1u << 11;
-    static constexpr u32 Flag_OwnLightPitch = 1u << 12;
-    static constexpr u32 Flag_TurnsLight = 1u << 13;
-    static constexpr u32 Flag_OwnFocus = 1u << 14;
-    static constexpr u32 Flag_EventPalette = 1u << 16;       // an event had it: the palettes after it come at once
-    static constexpr u32 Flag_EventAreaLayer = 1u << 17;
-    static constexpr u32 Flag_EventLocalLayer = 1u << 18;
-    static constexpr u32 Flag_EventLayer = 1u << 19;
 
     /// Indices in paletteSpeeds
     enum PaletteSpeedIndex : s32 {
@@ -732,7 +749,7 @@ struct WorldEnv : EnvWorldParams {
     nn::util::Float3 moonVisibleDirection{};   // +0xb20
     nn::util::Float3 sunDirection{};           // +0xb2c: to the one of the two that is up
     nn::util::Float3 lightDirection{};         // +0xb38: the main light's
-    nn::util::Float3 savedLeavesViewPos{};     // +0xb44: while EnvWorldParams::Flag_LeavesProjectorReplaced is set
+    nn::util::Float3 savedLeavesViewPos{};     // +0xb44: while EnvWorldParamsFlag::LeavesProjectorReplaced is set
     nn::util::Float3 savedLeavesViewAt{};      // +0xb50
     // +0xb5c: 0 to 1 and back to 0 around the moment the light goes from the sun to the moon, or back
     f32 sunMoonSwitch = 0.0f;
@@ -782,18 +799,18 @@ struct WorldEnv : EnvWorldParams {
     DayWindow moonTime;                        // +0xcd8
     u8 reservedCe0[0x10] = {};
     const void* pSelf = nullptr;               // +0xcf0
-    u32 flagsCf8 = 0;                          // +0xcf8
+    WorldEnvFlag flagsCf8 = WorldEnvFlag::None;  // +0xcf8
     u8 reservedCfc[4] = {};
     LightMode characterLightMode{};            // +0xd00
-    f32 ownFocusDistance = 0.0f;               // +0xd04: Flag_OwnFocus
+    f32 ownFocusDistance = 0.0f;               // +0xd04: WorldEnvFlag::OwnFocus
     f32 ownFocusFNumber = 0.0f;                // +0xd08
     f32 ownFocusLevel = 0.0f;                  // +0xd0c
-    nn::util::Float2 ownCloudTranslation{};    // +0xd10: Flag_OwnCloudTranslation
-    u32 ownCloudSeed = 0;                      // +0xd18: Flag_RestartsClouds
+    nn::util::Float2 ownCloudTranslation{};    // +0xd10: WorldEnvFlag::OwnCloudTranslation
+    u32 ownCloudSeed = 0;                      // +0xd18: WorldEnvFlag::RestartsClouds
     nn::util::Float2 ownCloudPosition{};       // +0xd1c
     f32 ownLightYaw = 0.0f;                    // +0xd24: in degrees
     f32 ownLightPitch = 0.0f;                  // +0xd28
-    f32 ownLightYawStep = 0.0f;                // +0xd2c: a frame, with Flag_TurnsLight
+    f32 ownLightYawStep = 0.0f;                // +0xd2c: a frame, with WorldEnvFlag::TurnsLight
     f32 ownLightTurn = 0.0f;                   // +0xd30
     f32 ownDiffuseAmbient = 0.0f;              // +0xd34
 

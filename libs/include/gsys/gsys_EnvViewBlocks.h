@@ -5,6 +5,7 @@
 #include "gsys/gsys_Env.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -15,10 +16,16 @@ struct SmallViewPlane {
     virtual void GetPoint(nn::util::Float3* pOut) const = 0;
 };
 
+/// SmallViewSource::flags
+enum class SmallViewSourceFlag : u16 {
+    None = 0,
+    MainCamera = 1u << 7,                         // it looks through the main camera
+    Mirrored = 1u << 8,                           // ... mirrored at the plane's height
+};
+NN_UTIL_ENUM_FLAGS(SmallViewSourceFlag)
+
 /// What a small view shows, and the size of its texture.
 struct SmallViewSource {
-    static constexpr u16 Flag_MainCamera = 1u << 7;   // it looks through the main camera
-    static constexpr u16 Flag_Mirrored = 1u << 8;     // ... mirrored at the plane's height
     static constexpr u16 Dimension3D = 3;
 
     u8 reserved000[0x48] = {};
@@ -33,7 +40,7 @@ struct SmallViewSource {
     u8 reserved1ac[0x1c] = {};
     nn::util::MatrixRowMajor4x3f view{};          // +0x1c8
     u8 reserved1f8[0x58] = {};
-    u16 flags = 0;                                // +0x250
+    SmallViewSourceFlag flags = SmallViewSourceFlag::None;  // +0x250
     u8 reserved252[0xa6] = {};
     const SmallViewPlane* pPlane = nullptr;       // +0x2f8: null: the height is 0
 

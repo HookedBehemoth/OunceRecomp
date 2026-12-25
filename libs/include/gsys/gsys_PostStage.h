@@ -9,6 +9,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The gates of a view's depth of field and bloom: whether the stage runs, which version of it, and what it is given.
 // The stages themselves draw and are not ported. Offsets are the engine's; spans nobody reads are reserved.
@@ -501,20 +502,32 @@ struct BloomContext {
     f32 lightShaft = 0.0f;   // +0x5b0: how strong
 };
 
+/// Bloom::sizeFlags
+enum class BloomSizeFlag : u16 {
+    None = 0,
+    Reduce = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(BloomSizeFlag)
+
+/// Bloom::flags
+enum class BloomFlag : u16 {
+    None = 0,
+    NotDrawn = 1u << 0,
+    NoDepth = 1u << 1,
+    NotAdded = 1u << 2,
+    NoBlur = 1u << 3,
+    NotCombined = 1u << 4,
+    NotLast = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(BloomFlag)
+
 /// The bloom's object
 struct Bloom {
     static constexpr u32 AllViews = 0xffffffff;
     static constexpr u32 LevelCount = 5;
     static constexpr s32 LevelMode_Own = 0;      // each level's own color
     static constexpr s32 LevelMode_Spread = 1;   // weights by the spread
-    static constexpr u16 Flag_NotDrawn = 1u << 0;
-    static constexpr u16 Flag_NoDepth = 1u << 1;
-    static constexpr u16 Flag_NotAdded = 1u << 2;
-    static constexpr u16 Flag_NoBlur = 1u << 3;
-    static constexpr u16 Flag_NotCombined = 1u << 4;
-    static constexpr u16 Flag_NotLast = 1u << 5;
-    static constexpr u16 Flags_Debug = 7u << 4;
-    static constexpr u16 SizeFlag_Reduce = 1u << 0;
+    static constexpr BloomFlag Flags_Debug = static_cast<BloomFlag>(7u << 4);
 
     /// A chain of textures, each half the size of the one before
     struct Set {
@@ -580,8 +593,8 @@ struct Bloom {
     u8 reserved620[0x1e8] = {};
     u8 enabled = 0;   // +0x808: 1
     u8 reserved809[0x7] = {};
-    u16 flags = 0;   // +0x810: Flag_*
-    u16 sizeFlags = 0;   // +0x812: SizeFlag_*
+    BloomFlag flags = BloomFlag::None;  // +0x810
+    BloomSizeFlag sizeFlags = BloomSizeFlag::None;  // +0x812
     u32 format = 0;   // +0x814: of its textures
 
 private:
@@ -664,11 +677,16 @@ struct PostStageOptions {
 static_assert(NN_OFFSETOF(PostStageOptions, enableLightShaft) == 0x920);
 static_assert(NN_OFFSETOF(PostStageOptions, enableBloomDetect) == 0x940);
 
+/// BloomStage::flags
+enum class BloomStageFlag : u32 {
+    None = 0,
+    NoDetect = 1u << 0,
+    ForceDetect = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(BloomStageFlag)
+
 /// The bloom's gate (the pipeline's object at +0x19e8, over the fields the gate reads)
 struct BloomStage {
-    static constexpr u32 Flag_NoDetect = 1u << 0;
-    static constexpr u32 Flag_ForceDetect = 1u << 1;
-
     static bool IsWanted();   // the player's setting
 
     u8 reserved00[8] = {};
@@ -676,7 +694,7 @@ struct BloomStage {
     u8 reserved10[0x40] = {};
     u8 detectReady = 0;                  // +0x50: bit 0
     u8 reserved51[7] = {};
-    u32 flags = 0;                       // +0x58: Flag_*
+    BloomStageFlag flags = BloomStageFlag::None;  // +0x58
     u8 reserved5c[4] = {};
     Bloom* pBloom = nullptr;             // +0x60
     u8 reserved68[0x10] = {};

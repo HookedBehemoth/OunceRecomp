@@ -31,7 +31,7 @@ constexpr OverrideIndices LightOverrideIndices[CharaLightUpdater::LightCount] = 
 
 EnvLight* FindLight(const EnvPlayer& player, u32 lightIndex) {
     const RmScene* pScene = player.pScene;
-    if (pScene == nullptr || (pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return nullptr;
+    if (pScene == nullptr || !NN_UTIL_HAS_ANY(pScene->renderFlags, EnvRenderFlag::ApplyRenderingMode)) return nullptr;
     const EnvLight* const lights[] = {pScene->lights.pChara, pScene->lights.pCharaSub, pScene->lights.pCharaFieldObj};
     if (lightIndex >= CharaLightUpdater::LightCount) return nullptr;
     return const_cast<EnvLight*>(lights[lightIndex]);

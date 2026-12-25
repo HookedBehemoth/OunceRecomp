@@ -74,8 +74,9 @@ private:
     static constexpr s32 kGroupSize = 8;
     static constexpr s32 kPressureGroupSize = 32;
 
-    bool HasFlag(u32 flag) const { return (m_Fluid.flags & flag) != 0; }
-    bool IsCleared() const { return HasFlag(EnvFluid::Flag_Highest) || (HasFlag(EnvFluid::Flag_Reset) && m_Area.enableResetOnSwitch == 1); }
+    bool HasFlag(EnvFluidFlag flag) const { return NN_UTIL_HAS_ANY(m_Fluid.flags, flag); }
+    bool IsCleared() const { return HasFlag(EnvFluidFlag::Highest) ||
+                            (HasFlag(EnvFluidFlag::Reset) && m_Area.enableResetOnSwitch == 1); }
     const ShadowViewSource& SelectTextures();
 
     const agl::ShaderProgram& Bind(u32 index);
@@ -111,8 +112,8 @@ private:
 };
 
 const ShadowViewSource& Simulation::SelectTextures() {
-    const bool isReset = HasFlag(EnvFluid::Flag_Highest) || HasFlag(EnvFluid::Flag_LayerChanged) ||
-                         (HasFlag(EnvFluid::Flag_Reset) && (m_Area.enableResetOnSwitch & 1) != 0);
+    const bool isReset = HasFlag(EnvFluidFlag::Highest) || HasFlag(EnvFluidFlag::LayerChanged) ||
+                         (HasFlag(EnvFluidFlag::Reset) && (m_Area.enableResetOnSwitch & 1) != 0);
     m_pStartVelocity = isReset ? &m_View.velocity.GetOther() : &m_View.velocity.GetCurrent();
     return isReset ? m_View.startFogState : m_View.fogState.GetCurrent();
 }
@@ -170,7 +171,7 @@ void Simulation::Start() {
         const agl::ShaderProgram& program = Bind(Program_Clear);
         BindImage(program, Image_Out1, velocity);
         BindImage(program, Image_Out2, fogState);
-    } else if (HasFlag(EnvFluid::Flag_LayerChanged)) {
+    } else if (HasFlag(EnvFluidFlag::LayerChanged)) {
         const agl::ShaderProgram& program = Bind(Program_ChangeLayer);
         BindBlocks(program, false);
         BindTexture(program, Texture_Height, m_pHeightMap);
@@ -189,7 +190,7 @@ void Simulation::Start() {
 }
 
 void Simulation::Precalculate() {
-    const bool isSwitched = !HasFlag(EnvFluid::Flag_Highest) && HasFlag(EnvFluid::Flag_Reset);
+    const bool isSwitched = !HasFlag(EnvFluidFlag::Highest) && HasFlag(EnvFluidFlag::Reset);
     if (!isSwitched || m_Area.enableResetOnSwitch != 1 || m_Area.preCalc != 1) return;
     const agl::ShaderProgram& program = Bind(Program_Precalculate);
     BindBlocks(program, false);
@@ -206,7 +207,8 @@ void Simulation::Precalculate() {
 
 void Simulation::MoveVelocity() {
     const agl::ShaderProgramVariations& variations = *m_Fluid.pSimulationProgram->pVariations;
-    const agl::ShaderProgram& program = *variations.GetVariation(HasFlag(EnvFluid::Flag_OcarinaEvent) ? 0 : Program_Velocity + 1);
+    const agl::ShaderProgram& program = *variations.GetVariation(HasFlag(EnvFluidFlag::OcarinaEvent) ? 0
+                                                                 : Program_Velocity + 1);
     agl::record::BindProgram(program, m_Holder);
     BindBlocks(program, true);
     BindSources(program);
@@ -223,7 +225,7 @@ void Simulation::MoveVelocity() {
 }
 
 void Simulation::MakeDivergence() {
-    const bool isEvent = HasFlag(EnvFluid::Flag_OcarinaEvent);
+    const bool isEvent = HasFlag(EnvFluidFlag::OcarinaEvent);
     const agl::ShaderProgram& program = Bind(isEvent ? Program_EventFirst : Program_Divergence);
     agl::record::Image velocity(AsTexture(m_View.movedVelocity));
     BindImage(program, Image_Velocity, velocity);
@@ -258,7 +260,7 @@ void Simulation::StepPressureB(u32 first) {
     agl::record::Image last(AsTexture(m_View.pressure.GetCurrent()));
     BindImage(program, Image_Velocity, last);
     agl::record::Image divergence(AsTexture(m_View.divergence));
-    if (HasFlag(EnvFluid::Flag_OcarinaEvent)) BindImage(program, Image_Pressure, divergence);
+    if (HasFlag(EnvFluidFlag::OcarinaEvent)) BindImage(program, Image_Pressure, divergence);
     agl::record::Image pressure(AsTexture(m_View.pressure.GetOther()));
     BindImage(program, Image_Out1, pressure);
     Dispatch(m_PressureGroups);
@@ -283,7 +285,7 @@ void Simulation::Project(u32 first) {
 }
 
 void Simulation::MoveDensity() {
-    if (HasFlag(EnvFluid::Flag_OcarinaEvent) || m_Area.enableVolumeRender != 1) return;
+    if (HasFlag(EnvFluidFlag::OcarinaEvent) || m_Area.enableVolumeRender != 1) return;
     const ShadowViewSource& predictor = m_View.predictor.GetCurrent();
     {
         const agl::ShaderProgram& program = Bind(Program_Predict);
@@ -315,7 +317,7 @@ void Simulation::MoveDensity() {
 }
 
 void Simulation::DrawDebug() {
-    if (!HasFlag(EnvFluid::Flag_Unk21)) return;
+    if (!HasFlag(EnvFluidFlag::Unk21)) return;
     const agl::ShaderProgram& program = Bind(Program_Debug);
     BindTexture(program, Texture_Height, m_pHeightMap);
     agl::record::Image velocity(AsTexture(m_View.velocity.GetCurrent()));
@@ -330,7 +332,7 @@ void Simulation::Run() {
     Start();
     Precalculate();
     MoveVelocity();
-    const u32 first = HasFlag(EnvFluid::Flag_OcarinaEvent) ? Program_EventFirst : 0;
+    const u32 first = HasFlag(EnvFluidFlag::OcarinaEvent) ? Program_EventFirst : 0;
     for (s32 i = 0; i < static_cast<s32>(m_Fluid.projectionLoopCount); ++i) {
         MakeDivergence();
         StepPressureA(first);
@@ -340,7 +342,7 @@ void Simulation::Run() {
     Show(m_View.unkF68, m_View.velocity.GetOther());
     MoveDensity();
     DrawDebug();
-    m_Fluid.flags &= ~(EnvFluid::Flag_Highest | EnvFluid::Flag_Reset);
+    m_Fluid.flags = m_Fluid.flags & ~(EnvFluidFlag::Highest | EnvFluidFlag::Reset);
 }
 
 }  // namespace

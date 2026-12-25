@@ -33,11 +33,12 @@ GrassCutSweep CalcSweep(const FoliageGrassCutQuery& query) {
     constexpr f32 kShortSweep = 0.35f;
     constexpr f32 kLongSweep = 0.75f;
     const nn::util::Float3& position = query.position;
-    const bool isShort = (query.flags & FoliageGrassCutQuery::Flag_Swept) != 0;
-    const bool byRadius = isShort && (query.flags & FoliageGrassCutQuery::Flag_SweptByRadius) != 0;
+    const bool isShort = NN_UTIL_HAS_ANY(query.flags, FoliageGrassCutQueryFlag::Swept);
+    const bool byRadius = isShort && NN_UTIL_HAS_ANY(query.flags, FoliageGrassCutQueryFlag::SweptByRadius);
 
     GrassCutSweep sweep{position, position, query.radius, false};
-    if ((query.flags & (FoliageGrassCutQuery::Flag_Swept | FoliageGrassCutQuery::Flag_SweptByRadius)) == 0) return sweep;
+    if (!NN_UTIL_HAS_ANY(query.flags, FoliageGrassCutQueryFlag::Swept | FoliageGrassCutQueryFlag::SweptByRadius))
+        return sweep;
     const nn::util::Float3& vector = byRadius ? query.radiusSweep : query.sweep;
     if (std::bit_cast<u32>(vector.x) == std::bit_cast<u32>(std::numeric_limits<f32>::quiet_NaN())) return sweep;
 
@@ -99,8 +100,8 @@ void TakeCuts(FoliageScene& scene) {
             reinterpret_cast<const FoliageCutRecord*>(block.GetMemberAddress(FoliageGrassCutMember::Records));
         block.AskCpuRead(sizeof(FoliageCutRecord));
         const FoliageCutRecord& cut = pRecords[i];
-        if ((cut.flags & FoliageCutRecord::Flag_Task) != 0) {
-            const u32 kind = (cut.flags & FoliageCutRecord::Flag_LowTree) != 0 ? 0u : 1u;
+        if (NN_UTIL_HAS_ANY(cut.flags, FoliageCutRecordFlag::Task)) {
+            const u32 kind = NN_UTIL_HAS_ANY(cut.flags, FoliageCutRecordFlag::LowTree) ? 0u : 1u;
             if (!scene.tasks[kind].NotifyCut(cut)) continue;
         }
         if (scene.pCutReceiver == nullptr) continue;
@@ -118,7 +119,7 @@ void WriteGrassCut(const StorageBlockList& grassCut, const FoliageGrassCutQuery&
     nn::util::Float3 direction = {sweep.end.x - sweep.start.x, sweep.end.y - sweep.start.y, sweep.end.z - sweep.start.z};
     const f32 length = Normalize(&direction);
     const u32 flags = (sweep.isSwept ? kFlag_Swept : 0u) |
-                      ((query.flags & FoliageGrassCutQuery::Flag_Unk2) != 0 ? kFlag_Unk1 : 0u);
+                      (NN_UTIL_HAS_ANY(query.flags, FoliageGrassCutQueryFlag::Unk2) ? kFlag_Unk1 : 0u);
 
     const agl::ShaderStorageBlock& block = grassCut.GetCurrentBlock();
     WriteMember(block, FoliageGrassCutMember::Start, sweep.start);
@@ -150,7 +151,7 @@ void ReadCounters(FoliageCounterList& list) {
 }  // namespace
 
 void FoliageTask::NotifyCut() {
-    flags |= Flag_Cut;
+    flags = flags | FoliageTaskFlag::Cut;
     if (pOwner != nullptr) NotifyOwner(pOwner);
 }
 
@@ -164,7 +165,7 @@ bool FoliageTaskList::NotifyCut(const FoliageCutRecord& cut) {
             record.position.z != cut.position.z || record.kind != cut.kind) {
             continue;
         }
-        if ((task.flags & FoliageTask::Flag_Cut) == 0) isNew = true;
+        if (!NN_UTIL_HAS_ANY(task.flags, FoliageTaskFlag::Cut)) isNew = true;
         task.NotifyCut();
     }
     nn::os::UnlockMutex(&mutex);
@@ -218,12 +219,12 @@ void FoliageCullContext::BeginFrame(const FoliageSystem& system, const FrameTime
                                     const ModelView* pCullViews, s32 cullViewCount) {
     nn::util::CopyMemory(&ctxArg, &system.ctxArg, FoliageCtxArgSize);
 
-    const bool wasOff = (flags & FoliageCullFlag::OcclusionOffNow) != 0;
-    flags &= ~(FoliageCullFlag::OcclusionOffNow | FoliageCullFlag::OcclusionOffLast);
-    if (wasOff) flags |= FoliageCullFlag::OcclusionOffLast;
-    if ((flags & FoliageCullFlag::OcclusionOffNext) != 0) {
-        flags &= ~FoliageCullFlag::OcclusionOffNext;
-        flags |= FoliageCullFlag::OcclusionOffNow;
+    const bool wasOff = NN_UTIL_HAS_ANY(flags, FoliageCullFlag::OcclusionOffNow);
+    flags = flags & ~(FoliageCullFlag::OcclusionOffNow | FoliageCullFlag::OcclusionOffLast);
+    if (wasOff) flags = flags | FoliageCullFlag::OcclusionOffLast;
+    if (NN_UTIL_HAS_ANY(flags, FoliageCullFlag::OcclusionOffNext)) {
+        flags = flags & ~FoliageCullFlag::OcclusionOffNext;
+        flags = flags | FoliageCullFlag::OcclusionOffNow;
     }
     stepRate = timer.stepRatio;
     frameCount++;

@@ -8,6 +8,7 @@
 #include "sead/sead_SafeString.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -893,6 +894,24 @@ static_assert(NN_OFFSETOF(EnvSettings, defaultColor) == 0x120);
 static_assert(NN_OFFSETOF(EnvOverrideValues, previous) == 0x130);
 static_assert(NN_OFFSETOF(EnvOverrideValues, blend) == 0x260);
 
+/// EnvWorldParams::flags
+enum class EnvWorldParamsFlag : u32 {
+    None = 0,
+    Active = 1u << 1,
+    SunIsUp = 1u << 2,
+    MoonIsUp = 1u << 3,
+    ShowsSun = 1u << 4,
+    ShowsMoon = 1u << 5,
+    LeavesProjectorReplaced = 1u << 6,
+    SunInClouds = 1u << 7,   // the same two for what the clouds hide
+    MoonInClouds = 1u << 8,
+    WasSunInClouds = 1u << 9,   // the frame before
+    WasMoonInClouds = 1u << 10,
+    ShowsSkyObject = 1u << 11,
+    LightOverridden = 1u << 12,   // the override settings gave the main light's direction
+};
+NN_UTIL_ENUM_FLAGS(EnvWorldParamsFlag)
+
 /// The scene's world parameters.
 struct EnvWorldParams {
     /// The adjusted values' indices
@@ -905,22 +924,10 @@ struct EnvWorldParams {
         Adjusted_CloudyRatio = 0x13,
     };
 
-    static constexpr u32 Flag_Active = 1u << 1;
-    static constexpr u32 Flag_SunIsUp = 1u << 2;
-    static constexpr u32 Flag_MoonIsUp = 1u << 3;
-    static constexpr u32 Flag_ShowsSun = 1u << 4;
-    static constexpr u32 Flag_ShowsMoon = 1u << 5;
-    static constexpr u32 Flag_LeavesProjectorReplaced = 1u << 6;
-    static constexpr u32 Flag_SunInClouds = 1u << 7;         // the same two for what the clouds hide
-    static constexpr u32 Flag_MoonInClouds = 1u << 8;
-    static constexpr u32 Flag_WasSunInClouds = 1u << 9;      // the frame before
-    static constexpr u32 Flag_WasMoonInClouds = 1u << 10;
-    static constexpr u32 Flag_ShowsSkyObject = 1u << 11;
-    static constexpr u32 Flag_LightOverridden = 1u << 12;    // the override settings gave the main light's direction
 
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;      // +0x8
-    u32 flags = 0;                // +0x28
+    EnvWorldParamsFlag flags = EnvWorldParamsFlag::None;  // +0x28
     u8 pad02c[4] = {};
     const ParamResource<WorldParam>* pParamResource = nullptr;   // +0x30
     nn::util::Float3 sunAxis{};   // +0x38: the sun turns about it

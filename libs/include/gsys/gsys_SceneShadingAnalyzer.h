@@ -8,6 +8,7 @@
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_Env.h"
 #include "nn/util/util_MathTypes.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -152,13 +153,19 @@ struct SceneLightBlock {
 static_assert(NN_OFFSETOF(SceneLightBlock, adhocFogAttenuationGround) == 0x20);
 static_assert(sizeof(SceneLightBlock) == 0x40);
 
-struct SceneShadingAnalyzer {
+/// SceneShadingAnalyzer::fixedFlags
+enum class SceneShadingFixedFlag : u8 {
+    None = 0,
     /// values: which of the sums comes from its fixed value (the next update clears the bit)
-    static constexpr u8 Fixed_UseAverages = 1u << 1;   // the exposure takes the averages
-    static constexpr u8 Fixed_Ev = 1u << 2;            // it is fixedEv
-    static constexpr u8 Fixed_A = 1u << 3;
-    static constexpr u8 Fixed_C = 1u << 4;
-    static constexpr u8 Fixed_B = 1u << 5;
+    UseAverages = 1u << 1,           // the exposure takes the averages
+    Ev = 1u << 2,                                      // it is fixedEv
+    A = 1u << 3,
+    C = 1u << 4,
+    B = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(SceneShadingFixedFlag)
+
+struct SceneShadingAnalyzer {
     /// stateFlags
     static constexpr u32 State_Restart = 1u << 0;      // the next update adds nothing to A and B
     static constexpr u32 State_Restarted = 1u << 1;    // the last one did: nothing to B again
@@ -196,7 +203,7 @@ struct SceneShadingAnalyzer {
     const ParamResource<SceneShadingAnalyzerParam>* pParamResource = nullptr;   // +0x390
     Mode mode = Mode::Read;            // +0x398: One: sum A is not made
     s32 variationB = 0;                // +0x39c: SumB's program's variation
-    u8 fixedFlags = 0;                 // +0x3a0: Fixed_*
+    SceneShadingFixedFlag fixedFlags = SceneShadingFixedFlag::None;  // +0x3a0
     u8 reserved3a1[3] = {};
     u32 stateFlags = 0;                // +0x3a4: State_*, other threads set them
     nn::util::Float4 tintColor{};      // +0x3a8

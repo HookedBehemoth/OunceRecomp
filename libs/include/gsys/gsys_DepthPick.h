@@ -7,6 +7,7 @@
 #include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace sead {
 class Heap;
@@ -26,14 +27,19 @@ struct DepthPickRecord {
 };
 static_assert(sizeof(DepthPickRecord) == 0x20);
 
+/// DepthPickItem::flags
+enum class DepthPickItemFlag : u8 {
+    None = 0,
+    Record = 1u << 0,                // the record is handed over (+0x48)
+    Word = 1u << 1,                  // the record's word (+0x18)
+    Position = 1u << 2,              // the linear depth (+0x28), then the world position (+0x38)
+};
+NN_UTIL_ENUM_FLAGS(DepthPickItemFlag)
+
 /// A registered depth pick (its classes are not known, no vtable of the image is named, so nothing checks the slots)
 struct GUEST_CLASS() DepthPickItem {
-    static constexpr u8 Flag_Record = 1u << 0;     // the record is handed over (+0x48)
-    static constexpr u8 Flag_Word = 1u << 1;       // the record's word (+0x18)
-    static constexpr u8 Flag_Position = 1u << 2;   // the linear depth (+0x28), then the world position (+0x38)
-
     const void* pVirtuals = nullptr;
-    u8 flags = 0;                    // +0x08: Flag_*
+    DepthPickItemFlag flags = DepthPickItemFlag::None;  // +0x08
     u8 reserved09[3] = {};
     f32 screenX = 0.0f;              // +0x0c: 0..1
     f32 screenY = 0.0f;              // +0x10: 0..1, down

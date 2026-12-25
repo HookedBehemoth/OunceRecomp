@@ -8,7 +8,7 @@ namespace gsys {
 
 void ModelShaderBuffers::Finalize(const void* /*pDevice*/) {
     for (u32 i = 0; i < bufferCount; i++) pBuffers[i].Finalize();
-    flags = 0;
+    flags = ModelShaderBuffersFlag::None;
     pUnk30 = nullptr;
     pUnk38 = nullptr;
 }
@@ -18,7 +18,7 @@ void ModelShaderSet::Destruct() {
     // The memory of +0x88 and +0xb8 is deleted with the size 1, as the game deletes it
     constexpr u64 kDeleteSize = 1;
     pVirtuals = engine::pModelShaderSetVirtuals;
-    if (pUnk088 != nullptr && (buffers.flags & ModelShaderBuffers::Flag_Made) != 0) {
+    if (pUnk088 != nullptr && NN_UTIL_HAS_ANY(buffers.flags, ModelShaderBuffersFlag::Made)) {
         buffers.Finalize(agl::GetRenderManager().pDevice);
     }
     if (pUnk088 != nullptr) agl::DeleteObject(pUnk088, kDeleteSize);

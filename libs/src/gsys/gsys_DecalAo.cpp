@@ -100,8 +100,8 @@ void DecalAo::Draw(agl::DrawHolder& holder) {
     if ((flags & 1) == 0 || drawCount++ != 0) return;
     for (s32 i = 0; i < itemCount; ++i) {
         DecalAoItem& item = *ppItems[i];
-        if ((item.flags & DecalAoItem::Flags_Pending) != DecalAoItem::Flags_Pending) continue;
-        item.flags &= ~DecalAoItem::Flag_Draw;
+        if (!NN_UTIL_HAS_ALL(item.flags, DecalAoItem::Flags_Pending)) continue;
+        item.flags = item.flags & ~DecalAoItemFlag::Draw;
         void* pDepth = DrawDepth(holder, item);
         DrawLayer(holder, item, pDepth);
         agl::record::FreeTexture(pDepth);

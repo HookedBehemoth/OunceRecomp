@@ -255,10 +255,10 @@ bool EnvBa0::UpdateActors(const EnvBe8& actors) {
     bool hasActors = true;
     nn::os::LockMutex(&mutex);
     nn::os::LockMutex(&attachmentMutex);
-    if ((flags & Flag_NewActors) != 0) hasActors = s_pSceneActors != nullptr;
-    if ((flags & Flag_NewActors) != 0 && hasActors) {
-        if ((flags & Flag_FreeAttachments) != 0) {
-            flags &= ~Flag_FreeAttachments;
+    if (NN_UTIL_HAS_ANY(flags, EnvBa0Flag::NewActors)) hasActors = s_pSceneActors != nullptr;
+    if (NN_UTIL_HAS_ANY(flags, EnvBa0Flag::NewActors) && hasActors) {
+        if (NN_UTIL_HAS_ANY(flags, EnvBa0Flag::FreeAttachments)) {
+            flags = flags & ~EnvBa0Flag::FreeAttachments;
             FreeAllAttachments(*s_pSceneModels);
         }
         UpdateAttachments(actors, pModelScene->objects.lodScale);
@@ -272,16 +272,16 @@ void EnvBa0::AddModelUnits(ModelUnitRegistry& registry) {
     nn::os::LockMutex(&registry.mutex);
     for (auto it = registry.groups.begin(); it != registry.groups.end(); ++it) {
         ModelUnitGroup& group = **it;
-        if ((group.flags241 & ModelUnitGroup::Flag241_HasObjects) == 0) continue;
+        if (!NN_UTIL_HAS_ANY(group.flags241, ModelUnitGroupFlag241::HasObjects)) continue;
         RemoveModelObjects(group);
         AddModelObjects(group);
     }
     nn::os::UnlockMutex(&registry.mutex);
-    flags &= ~Flag_NewModels;
+    flags = flags & ~EnvBa0Flag::NewModels;
 }
 
 void EnvBa0::UpdateFrame(const EnvBe8& actors, s32 time) {
-    if ((flags & Flag_NewModels) != 0) AddModelUnits(*s_pModelUnitRegistry);
+    if (NN_UTIL_HAS_ANY(flags, EnvBa0Flag::NewModels)) AddModelUnits(*s_pModelUnitRegistry);
     if (actorPauseCount == 0 && !UpdateActors(actors)) return;
     if (pLightTimeResource != nullptr && pLightTimeResource->pParam != nullptr) UpdateLightTimeTables(time);
     UpdateLightFades(pModelScene->deltaTime);

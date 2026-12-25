@@ -200,8 +200,8 @@ private:
         m_State.depthTest = 0;
         m_State.depthWrite = 0;
         m_State.flags = 0;
-        u32 channels = m_Pass.flags >> DeferredLighting::BlurMaskShift & 0xe;
-        constexpr u32 kRed = DeferredLighting::Flag_BlurRed | DeferredLighting::Flag_Texture6;
+        u32 channels = static_cast<u32>(m_Pass.flags) >> DeferredLighting::BlurMaskShift & 0xe;
+        constexpr DeferredLightingFlag kRed = DeferredLightingFlag::BlurRed | DeferredLightingFlag::Texture6;
         if ((m_Pass.flags & kRed) == kRed && m_Input.pTexture6 != nullptr) channels |= 1;
         m_State.colorMask = (m_State.colorMask & ~kChannelMask) | channels;
         agl::record::Apply(m_State, m_Holder);
@@ -210,7 +210,7 @@ private:
     }
 
     void ApplyBlending() {
-        if ((m_Pass.flags & DeferredLighting::Flag_BlurBlends) != 0) agl::record::Apply(m_State, m_Holder);
+        if (NN_UTIL_HAS_ANY(m_Pass.flags, DeferredLightingFlag::BlurBlends)) agl::record::Apply(m_State, m_Holder);
     }
 
     void SetUp(agl::record::LocalBuffer& buffer, bool isCleared) {
@@ -341,21 +341,24 @@ private:
 }  // namespace
 
 void DeferredLighting::Draw(agl::DrawHolder& holder, const Input& input) const {
-    const bool hasLight = (flags & Flag_Light) != 0 && input.pLight != nullptr;
-    const bool hasReflection = (flags & Flag_Reflection) != 0 && input.pReflection != nullptr && input.pReflectionB != nullptr;
-    const bool hasTexture5 = (flags & Flag_Texture5) != 0 && input.pTexture5 != nullptr;
-    const bool hasTexture6 = (flags & Flag_Texture6) != 0 && input.pTexture6 != nullptr;
-    const bool hasBase = (flags & Flag_Base) != 0;
+    const bool hasLight = NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Light) && input.pLight != nullptr;
+    const bool hasReflection = NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Reflection) &&
+        input.pReflection != nullptr && input.pReflectionB != nullptr;
+    const bool hasTexture5 = NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Texture5) && input.pTexture5 != nullptr;
+    const bool hasTexture6 = NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Texture6) && input.pTexture6 != nullptr;
+    const bool hasBase = NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Base);
     if (!hasBase && !hasLight && !hasReflection && !hasTexture5 && !hasTexture6) return;
 
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
     u32 index = hasTexture5 ? variations.GetOptionStride(0) : 0;
     u32 texture6Kind = hasTexture6 ? 1 : 0;
-    if (hasTexture6 && (flags & Flag_Texture6B) != 0) texture6Kind = input.pTexture7 != nullptr ? 3 : 2;
+    if (hasTexture6 && NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Texture6B))
+        texture6Kind = input.pTexture7 != nullptr ? 3 : 2;
     index += texture6Kind * variations.GetOptionStride(1);
-    if (hasLight) index += ((flags & Flag_LightB) != 0 ? 2u : 1u) * variations.GetOptionStride(2);
+    if (hasLight)
+        index += (NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::LightB) ? 2u : 1u) * variations.GetOptionStride(2);
     if (hasReflection) index += variations.GetOptionStride(3);
-    const bool hasBoth = hasBase && (flags & Flag_BaseB) != 0;
+    const bool hasBoth = hasBase && NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::BaseB);
     index += (hasBoth ? 2u : hasBase ? 1u : 0u) * variations.GetOptionStride(4);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
     agl::record::BindProgram(program, holder);
@@ -416,7 +419,7 @@ void DeferredLighting::Draw(agl::DrawHolder& holder, const Input& input) const {
     DrawTriangle(holder);
     agl::record::PopTarget(holder);
 
-    if ((flags & Flag_Blur) != 0) Blur(*this, holder, input).Draw();
+    if (NN_UTIL_HAS_ANY(flags, DeferredLightingFlag::Blur)) Blur(*this, holder, input).Draw();
 }
 
 }  // namespace gsys

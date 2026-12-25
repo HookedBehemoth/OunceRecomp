@@ -6,6 +6,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MathTypes.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -17,12 +18,17 @@ struct EndViewPoint {
     u8 elements[1] = {};            // +0x35: the storage block's element, by the view's elementIndex
 };
 
+/// EndViewPointView::flags
+enum class EndViewPointViewFlag : u8 {
+    None = 0,
+    Texture0 = 1u << 0,             // the inputs' first texture is drawn from
+    Texture1 = 1u << 1,
+    Texture2 = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(EndViewPointViewFlag)
+
 /// A view's points (0x158 bytes)
 struct EndViewPointView {
-    static constexpr u8 Flag_Texture0 = 1u << 0;   // the inputs' first texture is drawn from
-    static constexpr u8 Flag_Texture1 = 1u << 1;
-    static constexpr u8 Flag_Texture2 = 1u << 2;
-
     u8 unk000[0x80] = {};
     agl::UniformBlock storage;          // +0x080: bound at the program's first storage slot
     u8 unk108[0x138 - 0x108] = {};
@@ -30,7 +36,7 @@ struct EndViewPointView {
     u8 unk13c[4] = {};
     EndViewPoint* const* ppPoints = nullptr;   // +0x140
     u8 unk148[0x154 - 0x148] = {};
-    u8 flags = 0;                       // +0x154: Flag_*
+    EndViewPointViewFlag flags = EndViewPointViewFlag::None;  // +0x154
     u8 elementIndex = 0;                // +0x155
     u8 unk156[2] = {};
 };

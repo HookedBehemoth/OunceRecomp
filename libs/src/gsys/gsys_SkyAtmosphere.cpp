@@ -119,9 +119,9 @@ void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::Matrix
     // (the engine leaves the height unset for a matrix without an inverse)
     nn::util::MatrixRowMajor4x3f cameraMatrix;
     const f32 cameraHeight = nn::util::MatrixInverse(&cameraMatrix, viewMatrix) ? cameraMatrix.m[1][3] : 0.0f;
-    if (sky.flags & RmSkyGround::Flag_WriteDims) {
+    if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::WriteDims)) {
         WriteSkyDimsBlock(sky);
-        sky.flags &= ~RmSkyGround::Flag_WriteDims;
+        sky.flags = sky.flags & ~RmSkyGroundFlag::WriteDims;
     }
     WriteSkyAtmosphereBlock(sky, viewIndex, cameraHeight, nearZ, farZ);
 }

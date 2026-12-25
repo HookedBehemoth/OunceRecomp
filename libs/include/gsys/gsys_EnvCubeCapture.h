@@ -4,6 +4,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 // The env cube capture's gate (pass_env_cube_capture_gate) and what it reads; the capture is gsys_EnvCubeDraw.cpp's
 namespace gsys {
@@ -39,14 +40,19 @@ static_assert(NN_OFFSETOF(EnvCubeSceneView, pQuery) == 0x78);
 static_assert(NN_OFFSETOF(EnvCubeSceneView, flags) == 0x8a);
 static_assert(NN_OFFSETOF(EnvCubeSceneView, pQueryHolder) == 0x1f0);
 
+/// EnvCubeView::flags
+enum class EnvCubeViewFlag : u16 {
+    None = 0,
+    EnvCubeCapture = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(EnvCubeViewFlag)
+
 // The view the gate runs for
 struct EnvCubeView {
-    static constexpr u16 Flag_EnvCubeCapture = 1u << 2;
-
     u8 unk0000[0x5f0] = {};
     EnvCubeSceneView* pSceneView = nullptr;          // +0x5f0
     u8 unk05f8[0x54dc - 0x5f8] = {};
-    u16 flags = 0;                                   // +0x54dc
+    EnvCubeViewFlag flags = EnvCubeViewFlag::None;   // +0x54dc
 };
 static_assert(NN_OFFSETOF(EnvCubeView, pSceneView) == 0x5f0);
 static_assert(NN_OFFSETOF(EnvCubeView, flags) == 0x54dc);

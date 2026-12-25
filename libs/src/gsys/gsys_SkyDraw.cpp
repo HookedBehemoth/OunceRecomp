@@ -174,10 +174,11 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
 const agl::ShaderProgram& GetSkyProgram(const RmSkyGround& sky, const EnvSkyFogSettings& view) {
     const agl::ShaderProgram& base = sky.pOwnProgram != nullptr ? *sky.pOwnProgram : sky.GetProgram(RmSkyGround::Program_Sky);
     const agl::ShaderProgramVariations& variations = *base.pVariations;
-    const bool options[] = {(sky.flags & RmSkyGround::Flag_TableOption1) != 0, sky.adhocFogAttenuationSky > 0.0f &&
+    const bool options[] =
+        {NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::TableOption1), sky.adhocFogAttenuationSky > 0.0f &&
                             sky.adhocFogColor.w > 0.0f,
-                            (sky.flags & RmSkyGround::Flag_SkyOption7) != 0, view.pTexture9 != nullptr,
-                            (sky.flags & RmSkyGround::Flag_SkyOption4) != 0};
+                            NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::SkyOption7), view.pTexture9 != nullptr,
+                            NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::SkyOption4)};
     u32 index = 0;
     for (u32 i = 0; i < sizeof options; i++) index += options[i] ? variations.GetOptionStride(i) : 0u;
     return *variations.GetVariation(index);
@@ -186,10 +187,10 @@ const agl::ShaderProgram& GetSkyProgram(const RmSkyGround& sky, const EnvSkyFogS
 }  // namespace
 
 void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyCamera& camera, f32 scale, bool testsDepth) {
-    constexpr u32 kOn = 7;
-    if ((sky.flags & (kOn | RmSkyGround::Flag_TablesKept)) != kOn) return;
+    constexpr RmSkyGroundFlag kOn = static_cast<RmSkyGroundFlag>(7);
+    if ((sky.flags & (kOn | RmSkyGroundFlag::TablesKept)) != kOn) return;
     EnvSkyFogSettings& view = sky.pFogSettings[viewSlot < sky.viewCount ? viewSlot : 0];
-    if (view.enabledA != 1 || (sky.flags & RmSkyGround::Flag_Unk5) == 0 || view.isDrawn != 1) return;
+    if (view.enabledA != 1 || !NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::Unk5) || view.isDrawn != 1) return;
 
     agl::DrawState state;
     agl::record::Initialize(state);

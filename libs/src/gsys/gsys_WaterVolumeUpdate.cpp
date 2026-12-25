@@ -31,7 +31,8 @@ nn::util::Float3 GetPosition(const SceneActor& actor, const SceneModelManager& m
 bool Moves(const PhysicsBody& body) {
     const nn::util::Float3& v = body.velocity;
     const f32 speed = nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.y, v.y, v.x * v.x));
-    return speed > 0.0f || (body.flags & PhysicsBody::Flag_Unk26) != 0 || (body.flags & PhysicsBody::Flag_Unk10) == 0;
+    return speed > 0.0f || NN_UTIL_HAS_ANY(body.flags, PhysicsBodyFlag::Unk26) ||
+        !NN_UTIL_HAS_ANY(body.flags, PhysicsBodyFlag::Unk10);
 }
 
 RmShadowBox MakeFallBox(const WaterVolumeItem& item, u32 state) {
@@ -57,7 +58,7 @@ PhysicsBody* PhysicsBodyPool::Find(s32 handle) {
     if (handle == NoHandle || index >= slotCount || pSlots == nullptr) return nullptr;
     PhysicsBodySlot& slot = pSlots[index];
     nn::os::LockMutex(&slot.mutex);
-    const bool isHere = (slot.flags & PhysicsBodySlot::Flag_Empty) == 0 && slot.handle == handle;
+    const bool isHere = !NN_UTIL_HAS_ANY(slot.flags, PhysicsBodySlotFlag::Empty) && slot.handle == handle;
     PhysicsBody* pBody = isHere ? slot.pBody : nullptr;
     nn::os::UnlockMutex(&slot.mutex);
     return pBody;
@@ -85,7 +86,7 @@ void WaterVolumeItem::FindBody(const nn::util::Float3& position, f32 startHeight
         return;
     }
     nn::os::LockMutex(&pBody->mutex);
-    if ((pBody->flags & PhysicsBody::Flag_NoHandle) != 0) {
+    if (NN_UTIL_HAS_ANY(pBody->flags, PhysicsBodyFlag::NoHandle)) {
         handle = PhysicsBodyPool::NoHandle;
     } else {
         if (pBody->handle == PhysicsBodyPool::NoHandle) pBody->handle = physics.pBodies->MakeHandle(*pBody);

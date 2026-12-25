@@ -3,6 +3,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_Env.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
@@ -83,6 +84,13 @@ static_assert(sizeof(StarFieldSettings) == 0x168);
 
 struct StarContext;   // what both draws need of the view (gsys_Stars.cpp)
 
+/// Stars::flags
+enum class StarsFlag : u8 {
+    None = 0,
+    NoStarData = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(StarsFlag)
+
 /// The stars of the night sky (the first part)
 struct Stars {
     u8 reserved000[0x220] = {};
@@ -91,7 +99,7 @@ struct Stars {
     f32 time = 0.0f;                      // +0x540: for the twinkling
     u8 reserved544[0x700 - 0x544] = {};
     u8 isOn = 0;                          // +0x700: 1
-    u8 flags = 0;                         // +0x701: bit 0: no star data
+    StarsFlag flags = StarsFlag::None;    // +0x701: bit 0: no star data
     u8 reserved702[0x730 - 0x702] = {};
     u8 hasStarData = 0;                   // +0x730: 1
     u8 reserved731[7] = {};
@@ -101,7 +109,6 @@ struct Stars {
     u8 reserved7cc[0x10] = {};
     f32 angle = 0.0f;                     // +0x7dc: in degrees
 
-    static constexpr u8 Flag_NoStarData = 1u << 0;
 
     /// (pass_stars)
     void Draw(agl::DrawHolder& holder, RmViewRecord& view);

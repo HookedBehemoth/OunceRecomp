@@ -2,16 +2,22 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureSampling.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
 class RenderPipeline;
 struct RmViewRecord;
 
+/// WetMask::flags
+enum class WetMaskFlag : u32 {
+    None = 0,
+    On = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(WetMaskFlag)
+
 /// Draws what is wet, or kept dry, into a mask: from volumes, from effects and from a texture (pass_wet_mask)
 struct WetMask {
-    static constexpr u32 Flag_On = 1u << 2;
-
     /// A box in the scene. The names of its numbers are guesses
     struct Volume {
         static constexpr u32 Kind_None = 2;
@@ -62,7 +68,7 @@ struct WetMask {
     u8 unk18[8] = {};
     const agl::ShaderProgram* pVolumeProgram = nullptr;   // +0x20
     const agl::ShaderProgram* pSecondProgram = nullptr;   // +0x28
-    u8 flags = 0;                                         // +0x30: Flag_*
+    WetMaskFlag flags = WetMaskFlag::None;                // +0x30
 };
 static_assert(NN_OFFSETOF(WetMask, pViews) == 0x10);
 static_assert(NN_OFFSETOF(WetMask, pVolumeProgram) == 0x20);

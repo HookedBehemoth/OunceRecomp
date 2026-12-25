@@ -140,7 +140,7 @@ void AtkRippleTracker::Update() {
     for (s32 i = 0; i < count; ++i) {
         gsys::PhysicsBody& body = *pGroup->pEntries[i].pBody;
         AtkRippleSegment& segment = segments[i];
-        if ((body.flags & gsys::PhysicsBody::Flag_Unk15) == 0) {
+        if (!NN_UTIL_HAS_ANY(body.flags, gsys::PhysicsBodyFlag::Unk15)) {
             segment.needsReset = 1;
             continue;
         }

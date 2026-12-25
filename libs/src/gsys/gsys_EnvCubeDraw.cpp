@@ -380,7 +380,7 @@ void Capture(CubeManager& manager, agl::DrawHolder& holder, const EnvCubeQueryRe
 void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, const RmViewRecord& record) {
     constexpr u8 kMode_Capture = 1;
     const auto& view = reinterpret_cast<const EnvCubeView&>(record);
-    if ((view.flags & EnvCubeView::Flag_EnvCubeCapture) == 0) return;
+    if (!NN_UTIL_HAS_ANY(view.flags, EnvCubeViewFlag::EnvCubeCapture)) return;
     if (scene.pCubeManager == nullptr || scene.pState->captureMode != kMode_Capture) return;
 
     EnvCubeSceneView& sceneView = *view.pSceneView;

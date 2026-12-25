@@ -93,30 +93,34 @@ constexpr u32 kForceDistanceFade = 1u << 30; // IsForceEnableDistanceFade: the f
 }  // namespace LocalLightFlag
 
 /// LocalShadowLight::state (+0x5f0)
-namespace LocalLightState {
-constexpr u8 kHandleKept = 1u << 0;    // the element's texture handle is not written again
-constexpr u8 kDepthPending = 1u << 1;  // cleared after the depth draw
-}  // namespace LocalLightState
+enum class LocalLightState : u8 {
+    None = 0,
+    kHandleKept = 1u << 0,   // the element's texture handle is not written again
+    kDepthPending = 1u << 1,   // cleared after the depth draw
+};
+NN_UTIL_ENUM_FLAGS(LocalLightState)
 
 /// LocalShadowManager::flags (+0xc0c, a 32-bit word)
-namespace LocalManagerFlag {
-constexpr u32 kEnabled = 1u << 0;     // the shadow takes casters
-constexpr u32 kResolve = 1u << 2;     // the resolve draw follows each light's depth draw
-constexpr u32 kNoVisibility = 1u << 1;   // the lights' visibility is not read back
-constexpr u32 kKeepCasterQueue = 1u << 18;   // the frame's start leaves the casters' queue
-constexpr u32 kUnkB7c = 1u << 5;      // unkB7c in place of the scene's bias
-constexpr u32 kJitter = 1u << 14;     // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
-constexpr u32 kStoredMapOption = 1u << 10;   // an option of the stored map's program
-constexpr u32 kPostPass = 1u << 15;   // with the call's bit 0: the post pass after the lights
-constexpr u32 kOwnCasterBox = 1u << 13;   // the casters' camera is set on their own box
-constexpr u32 kCasterCameraSet = 1u << 16;   // the casters' camera was set
-constexpr u32 kOff = 1u << 17;        // the pass returns
-// Written with 14 from the stage's SceneShadowSetting (IsDgnLocalDepthAoWithIntensity, IsOverwriteTerrainPolygonOffset,
-// IsOverwritePolygonOffset)
-constexpr u32 kDgnLocalDepthAoWithIntensity = 1u << 19;
-constexpr u32 kOverwriteTerrainPolygonOffset = 1u << 20;
-constexpr u32 kOverwritePolygonOffset = 1u << 21;
-}  // namespace LocalManagerFlag
+enum class LocalManagerFlag : u32 {
+    None = 0,
+    kEnabled = 1u << 0,   // the shadow takes casters
+    kResolve = 1u << 2,   // the resolve draw follows each light's depth draw
+    kNoVisibility = 1u << 1,   // the lights' visibility is not read back
+    kKeepCasterQueue = 1u << 18,   // the frame's start leaves the casters' queue
+    kUnkB7c = 1u << 5,   // unkB7c in place of the scene's bias
+    kJitter = 1u << 14,   // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
+    kStoredMapOption = 1u << 10,   // an option of the stored map's program
+    kPostPass = 1u << 15,   // with the call's bit 0: the post pass after the lights
+    kOwnCasterBox = 1u << 13,   // the casters' camera is set on their own box
+    kCasterCameraSet = 1u << 16,   // the casters' camera was set
+    kOff = 1u << 17,   // the pass returns
+    // Written with 14 from the stage's SceneShadowSetting (IsDgnLocalDepthAoWithIntensity,
+    // IsOverwriteTerrainPolygonOffset, IsOverwritePolygonOffset)
+    kDgnLocalDepthAoWithIntensity = 1u << 19,
+    kOverwriteTerrainPolygonOffset = 1u << 20,
+    kOverwritePolygonOffset = 1u << 21,
+};
+NN_UTIL_ENUM_FLAGS(LocalManagerFlag)
 
 /// LocalShadowManager::mode (+0xc08)
 namespace LocalManagerMode {
@@ -197,7 +201,7 @@ struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     u64* pTextureHandle = nullptr;               // +0x5e0: where the depth map's texture handle is published (or null)
     s32 mapSize = 0;                             // +0x5e8
     u8 reserved5ec[4] = {};
-    u8 state = 0;                                // +0x5f0: LocalLightState
+    LocalLightState state = LocalLightState::None;  // +0x5f0
     u8 reserved5f1[7] = {};
     u32 flags = 0;                               // +0x5f8: LocalLightFlag
     nn::util::Float3 actorRotation[3] = {};      // +0x5fc: the actor's 3x3 rotation, row-major (actor+0x328..); column 1
@@ -578,7 +582,7 @@ struct LocalShadowManager {
     u8 reserved0c01[3] = {};
     u32 unkC04 = 0;                                   // +0xc04: 1 for mode 1, 2 for mode 6, else 0 (rendering-mode setup)
     s32 mode = 0;                                     // +0xc08: LocalManagerMode
-    u32 flags = 0;                                    // +0xc0c: LocalManagerFlag
+    LocalManagerFlag flags = LocalManagerFlag::None;  // +0xc0c
     u8 reserved0c10[8] = {};
     const LocalShadowSceneEnv* pSceneEnv = nullptr;   // +0xc18
     f32 staticShadowEnd = 0.0f;                       // +0xc20: written by the update

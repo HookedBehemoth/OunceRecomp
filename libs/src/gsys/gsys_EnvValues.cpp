@@ -85,7 +85,7 @@ f32 SceneEnvValues::Get(s32 index, u32 kind) {
 
 f32 EnvWorldParams::GetExposure(RmScene& scene) {
     f32 value = exposure;
-    if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) {
+    if (NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ApplyRenderingMode)) {
         SceneShadingAnalyzer& light = *scene.pShadingAnalyzer;
         light.baseEv = exposure;
         light.weightA = values.Get(Palette::ExposureShadowCorrect, 0);
@@ -94,9 +94,9 @@ f32 EnvWorldParams::GetExposure(RmScene& scene) {
         const f32 highB = values.Get(Palette::ExposureBakeLightMaxLuminance, 0);
         light.lowB = lowB;
         light.highB = highB;
-        if (light.fixedFlags & SceneShadingAnalyzer::Fixed_Ev) {
+        if (NN_UTIL_HAS_ANY(light.fixedFlags, SceneShadingFixedFlag::Ev)) {
             value = light.fixedEv;
-        } else if (light.fixedFlags & SceneShadingAnalyzer::Fixed_UseAverages) {
+        } else if (NN_UTIL_HAS_ANY(light.fixedFlags, SceneShadingFixedFlag::UseAverages)) {
             value = light.baseEv + light.averageA.mean * light.weightA + light.averageB.mean * light.weightB;
         } else {
             value = light.baseEv;

@@ -3,23 +3,30 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
+
+/// DeferredLighting::flags
+enum class DeferredLightingFlag : u32 {
+    None = 0,
+    Light = 1u << 0,
+    LightB = 1u << 1,
+    Reflection = 1u << 2,
+    Base = 1u << 3,
+    BaseB = 1u << 4,
+    Texture5 = 1u << 5,
+    Texture6 = 1u << 6,
+    Texture6B = 1u << 7,
+    Blur = 1u << 8,
+    BlurBlends = 1u << 9,
+    BlurRed = 1u << 10,
+};
+NN_UTIL_ENUM_FLAGS(DeferredLightingFlag)
 
 /// Lights the scene's color from its buffers, and may blur the result (pass_deferred_lighting). The names of what the
 /// programs read are guesses
 struct DeferredLighting {
-    static constexpr u32 Flag_Light = 1u << 0;
-    static constexpr u32 Flag_LightB = 1u << 1;
-    static constexpr u32 Flag_Reflection = 1u << 2;
-    static constexpr u32 Flag_Base = 1u << 3;
-    static constexpr u32 Flag_BaseB = 1u << 4;
-    static constexpr u32 Flag_Texture5 = 1u << 5;
-    static constexpr u32 Flag_Texture6 = 1u << 6;
-    static constexpr u32 Flag_Texture6B = 1u << 7;
-    static constexpr u32 Flag_Blur = 1u << 8;
-    static constexpr u32 Flag_BlurBlends = 1u << 9;
-    static constexpr u32 Flag_BlurRed = 1u << 10;
     static constexpr u32 BlurMaskShift = 10;   // the blur's other channels, three bits from bit 11 on
 
     enum class BlurKind : u8 { Kernel, Gauss };
@@ -48,7 +55,7 @@ struct DeferredLighting {
     u8 unk00[8] = {};
     const agl::ShaderProgram* pProgram = nullptr;       // +0x08
     const agl::ShaderProgram* pBlurProgram = nullptr;   // +0x10
-    u32 flags = 0;                                      // +0x18: Flag_*
+    DeferredLightingFlag flags = DeferredLightingFlag::None;  // +0x18
     u8 unk1c = 0;
     BlurKind blurKind = BlurKind::Kernel;               // +0x1d
     u8 blurReduction = 0;                               // +0x1e: 1, 2: the blur is in half, quarter the size

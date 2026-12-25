@@ -96,7 +96,7 @@ bool WaterPushes::Write(WaterPushQueue& queue) {
 void WaterPushes::Write() {
     bool isPushed = false;
     for (WaterPushQueue& queue : queues) isPushed |= Write(queue);
-    flags = (flags & ~Flag_Pushed) | (isPushed ? Flag_Pushed : 0);
+    flags = (flags & ~WaterPushesFlag::Pushed) | (isPushed ? WaterPushesFlag::Pushed : WaterPushesFlag::None);
 }
 
 void WaterPushes::PushWeapon(const nn::util::Float3& start, const nn::util::Float3& end,
@@ -175,7 +175,7 @@ void WriteFluidPushes(EnvFluid& fluid, f32 frameStep) {
         queue.turn ^= 1;
         PointerRing<FluidPush>& ring = queue.rings[queue.turn != 0 ? 0 : 1];
         s32 count = 0;
-        while ((fluid.flags & EnvFluid::Flag_NoStep) == 0) {
+        while (!NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::NoStep)) {
             FluidPush* pPush = ring.TakeOldest();
             if (pPush == nullptr) break;
             FluidPush& push = *pPush;

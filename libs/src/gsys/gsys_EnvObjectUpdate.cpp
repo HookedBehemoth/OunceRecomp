@@ -49,10 +49,10 @@ void EnvObjectSet::AddElement(EnvObject& object) {
 
 bool EnvObjectSet::UpdateActive() {
     const bool isFirst = updateCalls++ == 0;
-    if (!isFirst && (state & State_OneThread) != 0) return false;
+    if (!isFirst && NN_UTIL_HAS_ANY(state, EnvObjectSetState::OneThread)) return false;
 
     const UsedViews used(views, viewMask);
-    const bool hasElements = pElements != nullptr && (state & State_KeepCount) == 0;
+    const bool hasElements = pElements != nullptr && !NN_UTIL_HAS_ANY(state, EnvObjectSetState::KeepCount);
 
     s32 claim = updateClaims++;
     const s32 total = activeCount;
@@ -61,7 +61,7 @@ bool EnvObjectSet::UpdateActive() {
         do {
             EnvObject& object = *ppActive[claim];
             object.Update();
-            object.flagsFc &= static_cast<u8>(~EnvObject::FlagFc_Unk5);
+            object.flagsFc = object.flagsFc & ~EnvObjectFlagFc::Unk5;
             if (hasElements && object.isEnabled == 1) AddElement(object);
             for (s32 i = 0; i < used.count; ++i) object.UpdateView(used.views[i], used.indices[i]);
             mine += 1;
@@ -75,7 +75,7 @@ bool EnvObjectSet::UpdateActive() {
     }
 
     // The last thread
-    requests |= Request_Frame;
+    requests = requests | EnvObjectSetRequest::Frame;
     if (hasElements) pElements->count = static_cast<u32>(elementCount);
     return true;
 }

@@ -63,7 +63,8 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
     fluidEvent.Signal(holder);
     {
         agl::DrawHolder compute;
-        agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
+        agl::BeginComputeList(compute, &holder, static_cast<u32>(listOptions & ColorCopyListOption::Compute), 0,
+                              kAnySortKey);
         depthProbesEvent.Wait(compute);
         DrawStartCompute(event, compute);
     }
@@ -88,7 +89,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
         SetFluidTexture(view);
         return;
     }
-    agl::DrawHolder& vfxHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
+    agl::DrawHolder& vfxHolder = UsesCompute(ColorCopyListOption::Vfx) ? compute : holder;
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
     s_pVfxManager->DispatchCompute(vfxHolder, view, config, kVfxFirst);
     vfxEvent.Signal(compute);
@@ -99,7 +100,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     Cull(holder, compute, view);
     DrawFluid(holder, compute, view);
     SetFluidTexture(view);
-    agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
+    agl::DrawHolder& lastHolder = UsesCompute(ColorCopyListOption::Vfx) ? compute : holder;
     s_pVfxManager->DispatchCompute(lastHolder, view, config, kVfxSecond);
 }
 
@@ -109,7 +110,7 @@ void ColorCopyPass::Cull(agl::DrawHolder& holder, agl::DrawHolder& compute, RmVi
     input.pTextureA = &textures.input;
     input.pTextureB = &textures.inputB;
     input.pView = &view;
-    pCull->Dispatch((listOptions & ListOption_Cull) != 0 ? compute : holder, input);
+    pCull->Dispatch(NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::Cull) ? compute : holder, input);
 }
 
 void ColorCopyPass::SetFluidTexture(RmViewRecord& view) const {
@@ -129,7 +130,7 @@ void ColorCopyPass::DrawFluid(agl::DrawHolder& holder, agl::DrawHolder& compute,
         SimulateFluid(reinterpret_cast<EnvFluid&>(fluid), holder, view);
         return;
     }
-    agl::DrawHolder& target = (listOptions & ListOption_Fluid) != 0 ? compute : holder;
+    agl::DrawHolder& target = NN_UTIL_HAS_ANY(listOptions, ColorCopyListOption::Fluid) ? compute : holder;
     fluidEvent.Wait(target);
     if (fluid.isOn != 1 || !isPending) return;
     fluid.flags &= ~Fluid::Flag_Pending;
@@ -154,8 +155,8 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     const u32 viewSlot = event.pView->viewSlot;
     agl::DepthBufferEx& depth = event.pPipeline->pPassConfig->GetEntry(viewSlot).depthBuffer;
-    const bool shadowInCompute = UsesCompute(ListOption_ScreenSpaceShadow);
-    const bool ssaoInCompute = UsesCompute(ListOption_Ssao);
+    const bool shadowInCompute = UsesCompute(ColorCopyListOption::ScreenSpaceShadow);
+    const bool ssaoInCompute = UsesCompute(ColorCopyListOption::Ssao);
 
     agl::DrawHolder compute;
     agl::BeginComputeList(compute, &holder, shadowInCompute || ssaoInCompute ? 1u : 0u, 0, kAnySortKey);

@@ -242,7 +242,7 @@ void GpuTime::AddSample() {
 }
 
 void GpuTimes::Update() {
-    if ((flags & Flag_On) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, GpuTimesFlag::On)) {
         times[0].micros = times[0].time = 0.0f;
         times[1].micros = times[1].time = 0.0f;
         return;
@@ -252,7 +252,7 @@ void GpuTimes::Update() {
     GpuTime& time = Get(next);
     GpuTimestampFrame& frame = *pRead;
     GpuTimestampSet& set = frame.set;
-    u32 newFlags;
+    GpuTimesFlag newFlags;
     if (nn::util::HasAll(frame.reported, TimestampsReported::Start | TimestampsReported::End)) {
         const u64 endNs = set.end.pReports[0].ReadNanoseconds();
         const u64 startNs = set.start.pReports[0].ReadNanoseconds();
@@ -263,11 +263,11 @@ void GpuTimes::Update() {
         set.start.pReports[0].Clear();
         set.end.pReports[0].Clear();
         frame.reported = TimestampsReported::None;
-        newFlags = flags | Flag_HasTime;
+        newFlags = flags | GpuTimesFlag::HasTime;
     } else {
         set.Clear(0);
         frame.reported = TimestampsReported::None;
-        newFlags = flags & ~Flag_HasTime;
+        newFlags = flags & ~GpuTimesFlag::HasTime;
     }
     flags = newFlags;
     GpuTimestampFrame* const pWasRead = pRead;
@@ -286,7 +286,7 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     if (step.step == 1) {
         if (!isMeasured) return;
         GpuTimes& times = GetGpuTimes();
-        if ((times.flags & GpuTimes::Flag_On) != 0) {
+        if (NN_UTIL_HAS_ANY(times.flags, GpuTimesFlag::On)) {
             GpuTimestampFrame& frame = *times.pRecord;
             nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, frame.set.end.pReports[0].gpuAddress);
             frame.reported |= TimestampsReported::End;
@@ -311,7 +311,7 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     BindSlotTextures(manager, holder);
     BindSlotBlocks(manager, holder);
     GpuTimes& times = GetGpuTimes();
-    if ((times.flags & GpuTimes::Flag_On) != 0) {
+    if (NN_UTIL_HAS_ANY(times.flags, GpuTimesFlag::On)) {
         GpuTimestampFrame& frame = *times.pRecord;
         nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampTop, frame.set.top.pReports[0].gpuAddress);
         nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, frame.set.start.pReports[0].gpuAddress);
@@ -347,7 +347,7 @@ void DynamicResolution::UpdateState(DynamicResolutionFrame& frame, u32 index) {
         frame.time = gpuTime.time;
         frame.lastTime = gpuTime.GetLastTime();
     }
-    const f32 time = (flags1d & Flag1d_LastTime) != 0 ? frame.lastTime : frame.time;
+    const f32 time = NN_UTIL_HAS_ANY(flags1d, DynamicResolutionFlag1d::LastTime) ? frame.lastTime : frame.time;
     const f32 timeLeft = budget - time;
     const f32 difference = timeLeft < 0.0f ? -timeLeft : timeLeft;
     const bool canTryFeature = (actionMask & Action_Feature) != 0;
@@ -435,7 +435,8 @@ void DynamicResolution::UpdateState(DynamicResolutionFrame& frame, u32 index) {
                 }
                 break;
             case Frame::State_Resolution:
-                if (!isActive || ((flags1d & Flag1d_DeadZone) != 0 && difference < deadZone)) break;
+                if (!isActive ||
+                    (NN_UTIL_HAS_ANY(flags1d, DynamicResolutionFlag1d::DeadZone) && difference < deadZone)) break;
                 frame.resolution.Adjust(timeLeft);
                 if (frame.resolution.ratio == 1.0f) frame.nextState = Frame::State_Steady;
                 next = frame.nextState;

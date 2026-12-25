@@ -100,8 +100,8 @@ const agl::ShaderProgram& GetSkyProgram(const RmSkyGround& sky) {
     constexpr u32 kOption_Second = 1;
     const agl::ShaderProgramVariations& variations = *sky.GetProgram(RmSkyGround::Program_Table).pVariations;
     u32 index = 0;
-    if ((sky.flags & RmSkyGround::Flag_TableOption1) != 0) index += variations.GetOptionStride(kOption_Second);
-    if ((sky.flags & RmSkyGround::Flag_TableOption2) != 0) index += variations.GetOptionStride(kOption_Stars);
+    if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::TableOption1)) index += variations.GetOptionStride(kOption_Second);
+    if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::TableOption2)) index += variations.GetOptionStride(kOption_Stars);
     return *variations.GetVariation(index);
 }
 
@@ -127,11 +127,12 @@ void FillTable(agl::DrawHolder& holder, EnvSkyFogSettings& view, agl::TextureSam
 }  // namespace
 
 void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
-    constexpr u32 kOn = 7;
-    constexpr u32 kAnyUse = RmSkyGround::Flag_Unk5 | RmSkyGround::Flag_Fog;
-    if ((sky.flags & kOn) != kOn) return;
+    constexpr RmSkyGroundFlag kOn = static_cast<RmSkyGroundFlag>(7);
+    constexpr RmSkyGroundFlag kAnyUse = RmSkyGroundFlag::Unk5 | RmSkyGroundFlag::Fog;
+    if (!NN_UTIL_HAS_ALL(sky.flags, kOn)) return;
     EnvSkyFogSettings& view = sky.pFogSettings[viewSlot < sky.viewCount ? viewSlot : 0];
-    if (view.enabledA != 1 || (sky.flags & RmSkyGround::Flag_TablesKept) != 0 || (sky.flags & kAnyUse) == 0) return;
+    if (view.enabledA != 1 || NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::TablesKept) ||
+        !NN_UTIL_HAS_ANY(sky.flags, kAnyUse)) return;
 
     ApplyState(holder, kColorMaskAll);
     {
@@ -142,7 +143,7 @@ void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
         agl::record::BindTexture(program, holder, kTexture_Transmittance, AsSampler(sky.GetTexture330()));
         DrawScreenQuad(holder);
     }
-    if ((sky.flags & RmSkyGround::Flag_MoreTables) != 0) {
+    if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::MoreTables)) {
         {
             const TableTarget target(holder, view, view.GetTableB());
             const agl::ShaderProgram& program = *sky.GetProgram(RmSkyGround::Program_TableB).pVariations->pDefault;
@@ -159,10 +160,10 @@ void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
         agl::record::BindTexture(program, holder, kTexture_Unk238, AsSampler(sky.GetTexture238()));
         DrawScreenQuad(holder);
     }
-    if ((sky.flags & RmSkyGround::Flag_FillTables) == 0) return;
+    if (!NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::FillTables)) return;
     ApplyState(holder, kColorMaskRgb);
     FillTable(holder, view, view.table);
-    if ((sky.flags & RmSkyGround::Flag_MoreTables) == 0) return;
+    if (!NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::MoreTables)) return;
     FillTable(holder, view, view.GetTableB());
     FillTable(holder, view, view.GetTableC());
 }
@@ -475,7 +476,7 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
         }
     }
 
-    if ((sky.flags & RmSkyGround::Flag_FillTables) != 0) {
+    if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::FillTables)) {
         state.flags = 0;
         state.colorMask = (state.colorMask & ~kColorMaskAll) | kColorMaskRgb;
         agl::record::Apply(state, holder);
@@ -539,7 +540,7 @@ bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const vo
     FlushTable(sky.texture330);
     FlushTable(sky.texture428);
     WriteSkyDimsBlock(sky);
-    sky.flags &= ~(RmSkyGround::Flag_TablesKept | RmSkyGround::Flag_WriteDims);
+    sky.flags = sky.flags & ~(RmSkyGroundFlag::TablesKept | RmSkyGroundFlag::WriteDims);
     return true;
 }
 

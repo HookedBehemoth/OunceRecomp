@@ -45,7 +45,8 @@ void FreeDrawnLights(LocalShadowManager& shadows) {
     for (s32 i = 0; i < shadows.activeLightCount; ++i) {
         LocalShadowLight& light = *shadows.ppActiveLights[i]->pLight;
         if ((light.flags & LocalLightFlag::kDrawn) == 0) continue;
-        if ((light.state & 1) != 0) agl::record::FreeTexture(light.depthTarget.pTexture);
+        if (NN_UTIL_HAS_ANY(light.state, LocalLightState::kHandleKept))
+            agl::record::FreeTexture(light.depthTarget.pTexture);
         nn::os::AtomicRef<u32>(light.flags).fetch_and(~LocalLightFlag::kDrawn);
     }
     nn::os::UnlockMutex(&shadows.mutex);
@@ -195,7 +196,8 @@ void ColorCopyPass::DrawEndStart(const ColorCopyEvent& event) {
     const u32 viewSlot = view.viewSlot;
     {
         agl::DrawHolder compute;
-        agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
+        agl::BeginComputeList(compute, &holder, static_cast<u32>(listOptions & ColorCopyListOption::Compute), 0,
+                              kAnySortKey);
         agl::GpuEventManager& manager = agl::GpuEventManager::Get();
         const u32 value = static_cast<u32>(agl::GpuEventManager::TakeValue());
         const u16 number = static_cast<u16>(manager.TakeEvent());
@@ -203,7 +205,7 @@ void ColorCopyPass::DrawEndStart(const ColorCopyEvent& event) {
         manager.Wait(compute, number, value);
         agl::DepthBufferDraw& depth = agl::DepthBufferDraw::Get(config.GetEntry(viewSlot).depthBuffer);
         depth.flags |= agl::DepthBufferDraw::Flag_EndGrid;
-        depth.DispatchEnd(UsesCompute(ListOption_DepthEnd) ? compute : holder, true);
+        depth.DispatchEnd(UsesCompute(ColorCopyListOption::DepthEnd) ? compute : holder, true);
     }
     BeginView(holder, view);
     DrawVfxSceneMethod(view, holder, config, kVfxMethod_Start);

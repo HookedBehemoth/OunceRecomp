@@ -33,7 +33,8 @@ constexpr nn::vfx::AttributeType kTypeFloat4 = nn::vfx::AttributeType::Float4;
 
 // The cut leaves of the frame before ([[foliage system]+0xf0]+0x338's gather list: the buffer not being filled)
 const FoliageGatherList* FindCutLeaves() {
-    if (s_pFoliageSystem == nullptr || (s_pFoliageSystem->flags30 & FoliageSystem::Flag30_NoShaderTable) != 0) return nullptr;
+    if (s_pFoliageSystem == nullptr || NN_UTIL_HAS_ANY(s_pFoliageSystem->flags30, FoliageSystemFlag30::NoShaderTable))
+        return nullptr;
     const FoliageCullContext* pContext = s_pFoliageSystem->pCullContext;
     if (pContext == nullptr || pContext->pScene == nullptr) return nullptr;
     return &pContext->pScene->gather;

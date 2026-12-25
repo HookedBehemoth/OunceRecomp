@@ -264,7 +264,7 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
         cameraAlpha.DrawColorItems(holder, viewSlot, nullptr, true);
     }
     if (pLast->count != 0) pLast->DrawFrustums(holder, view);
-    if ((pBakeLights->flags & BakeLightDraw::Flag_InScene) != 0) {
+    if (NN_UTIL_HAS_ANY(pBakeLights->flags, BakeLightDrawFlag::InScene)) {
         pBakeLights->Draw(holder, reinterpret_cast<const BakeLightDraw::Views&>(view), viewSlot, 1.0f, true);
     }
     gsys::EndView(event);

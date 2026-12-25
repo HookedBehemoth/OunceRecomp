@@ -12,6 +12,7 @@
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_Stars.h"
 #include "gsys/gsys_ViewSteps.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl {
 struct OcclusionQueryContext;
@@ -48,6 +49,26 @@ struct SnapshotPass;   // gsys_Snapshot.h
 
 /// The queries of what the scene's occluders hide
 agl::OcclusionQueryContext& GetOcclusionQueries();
+
+/// ColorCopyPass::listOptions
+enum class ColorCopyListOption : u32 {
+    None = 0,
+    Compute = 1u << 0,
+    Foliage = 1u << 1,
+    Fog = 1u << 2,
+    SumB = 1u << 4,
+    DepthEnd = 1u << 11,
+    CubeExposure = 1u << 9,
+    SumA = 1u << 10,
+    SumC = 1u << 12,
+    OtherQueue = 1u << 15,   // the exposure's list is of the second kind
+    Cull = 1u << 3,
+    Fluid = 1u << 5,
+    Ssao = 1u << 7,
+    ScreenSpaceShadow = 1u << 8,
+    Vfx = 1u << 14,
+};
+NN_UTIL_ENUM_FLAGS(ColorCopyListOption)
 
 /// The listener: the passes of the scene drawn at the pipeline's points (its first part). What most of the parts draw is
 /// not known; they are named by the place in which they are called
@@ -505,7 +526,7 @@ struct ColorCopyPass {
     };
     static_assert(NN_OFFSETOF(ClosestSurfaces, flags) == 0x290);
     struct Sky : RmSkyGround {
-        static constexpr u32 Flags_Drawn = Flag_Copy | Flag_Unk5;
+        static constexpr RmSkyGroundFlag Flags_Drawn = RmSkyGroundFlag::Copy | RmSkyGroundFlag::Unk5;
     };
     /// Settings that take what they do not have themselves from another
     struct SettingsNode {
@@ -649,7 +670,7 @@ struct ColorCopyPass {
     f32 wetness = 0.0f;                                // +0x0dcc: above 0: the wet mask is drawn
     u8 reserved0dd0[0x50] = {};
     u64 switches = 0;                                  // +0x0e20
-    u32 listOptions = 0;                               // +0x0e28: ListOption_*
+    ColorCopyListOption listOptions = ColorCopyListOption::None;  // +0x0e28
     u8 reserved0e2c[4] = {};
     u32 captureFlags = 0;                              // +0x0e30: the debug capture's
     u32 debugFlags = 0;                                // +0x0e34
@@ -708,20 +729,6 @@ struct ColorCopyPass {
     static constexpr s32 Phase_EndFog = 2;
     static constexpr s32 Phase_EndFree = 3;
 
-    static constexpr u32 ListOption_Compute = 1u << 0;
-    static constexpr u32 ListOption_Foliage = 1u << 1;
-    static constexpr u32 ListOption_Fog = 1u << 2;
-    static constexpr u32 ListOption_SumB = 1u << 4;
-    static constexpr u32 ListOption_DepthEnd = 1u << 11;
-    static constexpr u32 ListOption_CubeExposure = 1u << 9;
-    static constexpr u32 ListOption_SumA = 1u << 10;
-    static constexpr u32 ListOption_SumC = 1u << 12;
-    static constexpr u32 ListOption_OtherQueue = 1u << 15;   // the exposure's list is of the second kind
-    static constexpr u32 ListOption_Cull = 1u << 3;
-    static constexpr u32 ListOption_Fluid = 1u << 5;
-    static constexpr u32 ListOption_Ssao = 1u << 7;
-    static constexpr u32 ListOption_ScreenSpaceShadow = 1u << 8;
-    static constexpr u32 ListOption_Vfx = 1u << 14;
 
     /// The passes of a phase, by the event's kind; true (pass_scene_pipeline_entry)
     GUEST_REPLACE(pass_scene_pipeline_entry) bool DrawScenePhase(const ColorCopyEvent& event);
@@ -750,7 +757,10 @@ private:
     void CopyTarget(Copy& copy, const ColorCopyEvent& event, u32 viewSlot);
     void MakeResult(const ColorCopyEvent& event);
     bool GetSwitch(u32 switchBit, u32 debugBit) const;
-    bool UsesCompute(u32 option) const { return (listOptions & (ListOption_Compute | option)) == (ListOption_Compute | option); }
+    bool UsesCompute(ColorCopyListOption option) const {
+        const ColorCopyListOption both = ColorCopyListOption::Compute | option;
+        return (listOptions & both) == both;
+    }
     void DrawStart(const ColorCopyEvent& event);
     void DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolder& compute);
     void DrawFluid(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view);

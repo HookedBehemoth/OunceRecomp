@@ -8,21 +8,27 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvObject.h"
 #include "sead/sead_PtrArray.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
+/// SceneLight::flags
+enum class SceneLightFlag : u8 {
+    None = 0,
+    On = 1u << 0,
+    AllClusters = 1u << 7,          // added to every cluster, else to the main one
+};
+NN_UTIL_ENUM_FLAGS(SceneLightFlag)
+
 /// A light of the scene (an engine class)
 struct GUEST_CLASS(vt_scene_light, vt_scene_light_a) SceneLight {
-    static constexpr u8 Flag_On = 1u << 0;
-    static constexpr u8 Flag_AllClusters = 1u << 7;   // added to every cluster, else to the main one
-
     u8 reserved000[0xf0] = {};
     const void* pUnkF0 = nullptr;   // +0x0f0: null: the light is off
     u8 reserved0f8[0x10] = {};
     u32 group = 0;                  // +0x108
     u8 reserved10c[0x25] = {};
     u8 viewsOn = 0;                 // +0x131: a bit per view
-    u8 flags = 0;                   // +0x132
+    SceneLightFlag flags = SceneLightFlag::None;  // +0x132
     u8 reserved133[0x15] = {};
     u8 viewsSeen = 0;               // +0x148: a bit per view
 
@@ -47,7 +53,7 @@ struct GUEST_CLASS(vt_scene_light, vt_scene_light_a) SceneLight {
     /// Its data for the storage blocks
     GUEST_VIRTUAL(0x60) s32 GetBlockData(EnvObjectBlockData& data);
 
-    bool IsOn() const { return pUnkF0 != nullptr && (flags & Flag_On) != 0; }
+    bool IsOn() const { return pUnkF0 != nullptr && NN_UTIL_HAS_ANY(flags, SceneLightFlag::On); }
 
 private:
     bool IsSeen(u32 viewSlot) const {
@@ -114,14 +120,21 @@ struct EnvDebugLights;
 /// Its debug draw (env_debug_lights_draw)
 GUEST_CALL(env_debug_lights_draw) void DrawEnvDebugLights(EnvDebugLights* pLights, agl::DrawHolder& holder, const RmViewRecord& view);
 
+/// EnvLightScene::flags
+enum class EnvLightSceneFlag : u32 {
+    None = 0,
+    NoGather = 1u << 17,
+    GroupSixDebug = 1u << 20,                        // group 6's lights' debug draws
+};
+NN_UTIL_ENUM_FLAGS(EnvLightSceneFlag)
+
 /// The lights' part of EnvBa0
 struct EnvLightScene {
     static constexpr s32 ListCount = 5;
-    static constexpr u32 Flag_NoGather = 1u << 17;
 
     u8 reserved00000[0x28] = {};
     const RmModelScene* pModelScene = nullptr;       // +0x00028
-    u32 flags = 0;                                   // +0x00030
+    EnvLightSceneFlag flags = EnvLightSceneFlag::None;  // +0x00030
     EnvLightDebugFlag debugFlags = EnvLightDebugFlag::None;   // +0x00034
     u8 reserved00038[4] = {};
     u32 updatedLists = 0;                            // +0x0003c: a bit per list

@@ -268,11 +268,11 @@ void UpdateDefaultLeaves(VegetationManager& manager, u32 flags, u32 first, const
             const ResourceRef<Leaf> leaf(pLeaf);
             FoliageResHandle<FoliageResShapeParamEx>* pShape = nullptr;
             manager.RegisterShootLeaf(flags & 1, &record, &drawRecord, &pLeaf, &pShape);
-            record.unk1c = PackLeafCount(values.Inherited<&Default::numBone>(), max);
-            record.unk1d = PackLeafCount(values.Inherited<&Default::numLeaf>(), max);
-            record.unk1b = PackLeafCount(values.Inherited<&Default::numFlower>(), max);
-            record.unk1e = PackUnit(values.Inherited<&Default::scaleMin>() * 0.5f);
-            record.unk1f = PackUnit(values.Inherited<&Default::scaleMax>() * 0.5f);
+            record.defaultLeafNumBone = PackLeafCount(values.Inherited<&Default::numBone>(), max);
+            record.defaultLeafNumLeaf = PackLeafCount(values.Inherited<&Default::numLeaf>(), max);
+            record.defaultLeafNumFlower = PackLeafCount(values.Inherited<&Default::numFlower>(), max);
+            record.defaultLeafScaleMin = PackUnit(values.Inherited<&Default::scaleMin>() * 0.5f);
+            record.defaultLeafScaleMax = PackUnit(values.Inherited<&Default::scaleMax>() * 0.5f);
         }
         GetMemberArray<FoliageShootLeafRecord>(manager.shootLeafParam, 1)[slot] = record;
         GetMemberArray<FoliageShootLeafDrawRecord>(manager.shootLeafDrawParam, 1)[slot] = drawRecord;

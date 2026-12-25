@@ -6,18 +6,24 @@
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_Water.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace gsys {
 
+/// WaterSim::flags
+enum class WaterSimFlag : u32 {
+    None = 0,
+    Clear = 1u << 0,   // the textures are cleared first
+    SecondSet = 1u << 2,   // other variations of the program (meaning U)
+    Pending = 1u << 3,   // to be done at the next chance
+    Changed = 7u << 6,   // one of three: the surface was touched
+    SkipEffects = 1u << 4,               // for one frame
+    HasEffects = 1u << 8,
+};
+NN_UTIL_ENUM_FLAGS(WaterSimFlag)
+
 /// The water surface's simulation
 struct WaterSim {
-    static constexpr u32 Flag_Clear = 1u << 0;         // the textures are cleared first
-    static constexpr u32 Flag_SecondSet = 1u << 2;     // other variations of the program (meaning U)
-    static constexpr u32 Flag_Pending = 1u << 3;       // to be done at the next chance
-    static constexpr u32 Flag_Changed = 7u << 6;       // one of three: the surface was touched
-    static constexpr u32 Flag_SkipEffects = 1u << 4;   // for one frame
-    static constexpr u32 Flag_HasEffects = 1u << 8;
-
     /// One view's
     struct View {
         u8 reserved000[8] = {};
@@ -39,7 +45,7 @@ struct WaterSim {
     static_assert(sizeof(View) == 0x8b8);
 
     u8 reserved00[8] = {};
-    u32 flags = 0;             // +0x08: Flag_*
+    WaterSimFlag flags = WaterSimFlag::None;  // +0x08
     u8 isOn = 0;               // +0x0c: 1
     u8 reserved0d[3] = {};
     const agl::ShaderProgram* pProgram = nullptr;   // +0x10

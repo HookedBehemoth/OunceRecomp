@@ -713,7 +713,8 @@ void OpaqueXluStep::FreeSsOcclusion() {
     ScreenSpaceOcclusion& occlusion = *shadow.pSsOcclusion;
     agl::record::FreeTexture(GetRecord(occlusion.pRecords, occlusion.recordCount, view.viewSlot).pTexture);
     view.pTextures[kSlot_SsOcclusion] = GetDefaultSsOcclusion();
-    view.textureStates[kSlot_SsOcclusion].flags |= RmViewTextureState::Flag_Stale;
+    view.textureStates[kSlot_SsOcclusion].flags =
+        view.textureStates[kSlot_SsOcclusion].flags | RmViewTextureStateFlag::Stale;
 }
 
 void OpaqueXluStep::Run() {

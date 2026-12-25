@@ -110,9 +110,10 @@ public:
     void ShowVolumes();
 
 private:
-    bool HasFlag(u32 flag) const { return (m_Fog.flags & flag) != 0; }
+    bool HasFlag(EnvVolumeFogFlag flag) const { return NN_UTIL_HAS_ANY(m_Fog.flags, flag); }
     bool HasOcclusionData() const {
-        return HasFlag(EnvVolumeFog::Flag_OcclusionData) && NN_UTIL_HAS_ANY(m_Depth.flags08, agl::DepthBufferExFlag::ReadDepthGrid);
+        return HasFlag(EnvVolumeFogFlag::OcclusionData) &&
+            NN_UTIL_HAS_ANY(m_Depth.flags08, agl::DepthBufferExFlag::ReadDepthGrid);
     }
     const agl::TextureData& GetCurrent(const agl::TextureData* pVolumes) const {
         const u32 index = static_cast<u32>(m_Fog.imageIndex);
@@ -160,7 +161,7 @@ const agl::ShaderProgram& VolumeDraw::Bind(Step step, u32 areaStorages, bool occ
     const agl::ShaderProgramVariations& variations = *m_Fog.pProgram->pVariations;
     u32 index = step * variations.GetOptionStride(Option_Step) + areaStorages * variations.GetOptionStride(Option_AreaStorages);
     if (occlusionData) index += variations.GetOptionStride(Option_OcclusionData);
-    if (HasFlag(EnvVolumeFog::Flag_Off)) index += variations.GetOptionStride(Option_Off);
+    if (HasFlag(EnvVolumeFogFlag::Off)) index += variations.GetOptionStride(Option_Off);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
     agl::record::BindProgram(program, m_Holder);
     return program;
@@ -179,7 +180,7 @@ void VolumeDraw::BindInputs(const agl::ShaderProgram& program) {
     EnvUniformBlock& env = m_View.envBlocks[0];
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_View.WriteEnvBlock(0);
     BindUniforms(program, Uniform_Environment, env.block);
-    if (HasFlag(EnvVolumeFog::Flag_AreaStorages) && m_Scene.volumeFogAreaStorages == 1) {
+    if (HasFlag(EnvVolumeFogFlag::AreaStorages) && m_Scene.volumeFogAreaStorages == 1) {
         BindStorage(program, Storage_538, *m_View.pBlocks538[0]);
         BindStorage(program, Storage_540, *m_View.pBlocks538[1]);
     }
@@ -236,7 +237,7 @@ void VolumeDraw::Light() {
     agl::record::Image volumeA(GetCurrent(m_Fog.volumesA));
     agl::record::Image volumeB(GetCurrent(m_Fog.volumesB));
     agl::record::Image volumeC(GetCurrent(m_Fog.volumesC));
-    const u32 areaStorages = HasFlag(EnvVolumeFog::Flag_AreaStorages) ? m_Scene.volumeFogAreaStorages : 0u;
+    const u32 areaStorages = HasFlag(EnvVolumeFogFlag::AreaStorages) ? m_Scene.volumeFogAreaStorages : 0u;
     const agl::ShaderProgram& program = Bind(Step_Light, areaStorages, HasOcclusionData());
     BindInputs(program);
     lastA.Bind(m_Holder, program, Texture_LastA);

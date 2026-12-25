@@ -2,6 +2,7 @@
 
 #include "agl/agl_ViewCamera.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace agl {
 struct DrawHolder;
@@ -88,16 +89,22 @@ static_assert(NN_OFFSETOF(BakeLightParam, strength) == 0x3c);
 static_assert(NN_OFFSETOF(BakeLightParam, leastRadius) == 0x44);
 static_assert(NN_OFFSETOF(BakeLightParam, mostRadiusFlags) == 0x4a);
 
+/// BakeLightDraw::flags
+enum class BakeLightDrawFlag : u8 {
+    None = 0,
+    InScene = 1u << 0,
+    InCubes = 1u << 1,
+    Fades = 1u << 2,   // with the distance
+    FadesNear = 1u << 3,
+    FadesFar = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(BakeLightDrawFlag)
+
 /// Draws the lights of the loaded bake light file as shapes
 struct BakeLightDraw {
     static constexpr u8 Kind_Points = 1u << 0;
     static constexpr u8 Kind_Spots = 1u << 1;
     static constexpr u8 Kind_Areas = 1u << 2;
-    static constexpr u8 Flag_InScene = 1u << 0;
-    static constexpr u8 Flag_InCubes = 1u << 1;
-    static constexpr u8 Flag_Fades = 1u << 2;        // with the distance
-    static constexpr u8 Flag_FadesNear = 1u << 3;
-    static constexpr u8 Flag_FadesFar = 1u << 4;
     struct Views {
         u8 reserved00[0x10] = {};
         u32 count = 0;
@@ -113,7 +120,7 @@ struct BakeLightDraw {
     u8 reserved00[8] = {};
     const agl::ShaderProgram* pProgram = nullptr;   // +0x08
     u8 kinds = 0;                                   // +0x10: Kind_*
-    u8 flags = 0;                                   // +0x11: Flag_*
+    BakeLightDrawFlag flags = BakeLightDrawFlag::None;  // +0x11
     u8 reserved12[2] = {};
     f32 nearBegin = 0.0f;                           // +0x14
     f32 nearEnd = 0.0f;

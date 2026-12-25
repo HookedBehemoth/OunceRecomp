@@ -147,7 +147,7 @@ const BloomContext& Bloom::GetContext(u32 view) const {
 
 const agl::ShaderProgram& Bloom::GetDetectProgram(const BloomContext& context, const View& view, bool isOtherFormat) const {
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::BloomMask);
-    constexpr u16 kSizeBits = 3;
+    constexpr BloomSizeFlag kSizeBits = static_cast<BloomSizeFlag>(3);
     const bool options[] = {
         context.unk490 == 1,
         context.hasNear == 1 && context.nearAmount > 0.0f,
@@ -157,7 +157,7 @@ const agl::ShaderProgram& Bloom::GetDetectProgram(const BloomContext& context, c
         context.hasThird == 1,
         option6 == 1,
         option7 == 1,
-        (sizeFlags & kSizeBits) == 2 && view.scale < 0.5f,
+        (sizeFlags & kSizeBits) == static_cast<BloomSizeFlag>(2) && view.scale < 0.5f,
     };
     u32 index = 0;
     for (u32 i = 0; i < std::size(options); ++i) {
@@ -217,7 +217,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
 
     BindQuad(holder);
     agl::DynamicTexture* pReduced = nullptr;
-    if ((sizeFlags & SizeFlag_Reduce) != 0 && arg.pPicture == nullptr) {
+    if (NN_UTIL_HAS_ANY(sizeFlags, BloomSizeFlag::Reduce) && arg.pPicture == nullptr) {
         pReduced = &Allocate(holder, "reduce", format, width * 2, height * 2, TexturePlace::BloomReduce);
         Set& set = view.sets[0];
         view.SetSize(width * 2, height * 2);
@@ -253,7 +253,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
 
     agl::record::Sampler depth(true);
     bool isOtherFormat = arg.isOtherFormat != 0;
-    if (arg.pTexture == nullptr || (flags & Flag_NoDepth) != 0) {
+    if (arg.pTexture == nullptr || NN_UTIL_HAS_ANY(flags, BloomFlag::NoDepth)) {
         isOtherFormat = false;
         agl::RenderTarget* pDepth = arg.pBuffer->GetRenderTargetDepth();
         if (pDepth != nullptr) AsData(depth).Show(agl::record::GetShown(*pDepth));
@@ -369,7 +369,7 @@ void Bloom::Combine(agl::DrawHolder& holder, View& view, const BloomContext& con
         BeginBuffer(holder, view.buffer, 0);
         const f32 (&before)[4] = colors[level - 1];
         if (level == 1) {
-            if ((flags & Flag_NotLast) == 0) {
+            if (!NN_UTIL_HAS_ANY(flags, BloomFlag::NotLast)) {
                 f32 last[4];
                 for (s32 c = 0; c < 4; ++c) last[c] = before[c] * context.color[c];
                 const bool hasShaft = context.useLightShaft == 1 && arg.pLightShaft != nullptr;
@@ -487,7 +487,7 @@ void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& 
     SetPlain(state);
     constexpr u32 kAlpha = 8;
     state.colorMask &= ~kAlpha;
-    if ((flags & Flag_NotAdded) == 0 && context.isAdded == 1) SetAdded(state);
+    if (!NN_UTIL_HAS_ANY(flags, BloomFlag::NotAdded) && context.isAdded == 1) SetAdded(state);
     agl::record::Apply(state, holder);
     agl::record::BindProgram(program, holder);
     agl::record::BindTexture(program, holder, 0, AsSampler(view.sampler));
@@ -522,10 +522,10 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     }
 
     Detect(holder, viewIndex, arg, width, height);
-    if ((flags & Flag_NoBlur) == 0) {
+    if (!NN_UTIL_HAS_ANY(flags, BloomFlag::NoBlur)) {
         for (u32 level = 0; level + 1 < LevelCount; ++level) Blur(holder, view, level);
     }
-    if ((flags & Flag_NotCombined) == 0) Combine(holder, view, context, arg);
+    if (!NN_UTIL_HAS_ANY(flags, BloomFlag::NotCombined)) Combine(holder, view, context, arg);
     for (Set& set : view.sets) {
         AsData(set.sampler).Show(*set.levels[0]);
         agl::record::SetTargetTexture(set.target, *set.levels[0]);
@@ -536,9 +536,10 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     if (view.pExtra != nullptr) AddExtra(holder, view);
     WaitForTexture(holder, AsData(view.sampler));
     const bool isDropped = (isKept & 1) == 0;
-    if (isDropped && (flags & Flag_NotDrawn) == 0) DrawResult(holder, view, context, arg);
+    if (isDropped && !NN_UTIL_HAS_ANY(flags, BloomFlag::NotDrawn)) DrawResult(holder, view, context, arg);
     // (a picture of its steps: nothing in the game turns it on)
-    if ((flags & Flags_Debug) != 0) engine::Fatal("the bloom's debug picture is on, which libs does not draw");   // DEVIATION(bloom-debug-picture)
+    // DEVIATION(bloom-debug-picture)
+    if (NN_UTIL_HAS_ANY(flags, Flags_Debug)) engine::Fatal("the bloom's debug picture is on, which libs does not draw");
     if (!isDropped) return;
     for (Set& set : view.sets) {
         for (agl::DynamicTexture*& pTexture : set.levels) Free(pTexture);
@@ -555,8 +556,9 @@ const void* BloomStage::GetLightShaftTarget(u32 view) const {
 }
 
 bool BloomStage::IsDetectUsed() const {
-    const bool allowed = pOptions->enableBloomDetect == 1 && pDetect != nullptr && (flags & Flag_NoDetect) == 0;
-    return (allowed && (detectReady & 1) != 0) || (flags & Flag_ForceDetect) != 0;
+    const bool allowed = pOptions->enableBloomDetect == 1 && pDetect != nullptr &&
+        !NN_UTIL_HAS_ANY(flags, BloomStageFlag::NoDetect);
+    return (allowed && (detectReady & 1) != 0) || NN_UTIL_HAS_ANY(flags, BloomStageFlag::ForceDetect);
 }
 
 void BloomStage::Draw(agl::DrawHolder& holder, const BloomView& view, const PostTexture* pTexture) {
