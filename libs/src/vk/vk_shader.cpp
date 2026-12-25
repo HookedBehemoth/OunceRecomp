@@ -1105,9 +1105,9 @@ std::vector<uint32_t> emit_stage(VkShaderStageFlagBits stage, const Shader::Runt
 /// The generics a fragment stage reads linear in the screen (Shader::RuntimeInfo::screen_linear_generics)
 std::bitset<32> screen_linear_generics(const Shader::Info& fs) {
     std::bitset<32> generics;
-    if (fs.loads_indexed_attributes) return generics;   // (read by a computed index: not over w, so left to the hardware)
     for (size_t i = 0; i < Shader::IR::NUM_GENERICS; i++)
         if (fs.loads.Generic(i) && fs.interpolation[i] == Shader::Interpolation::NoPerspective) generics.set(i);
+    if (generics.any() && fs.loads_indexed_attributes) throw Shader::NotImplementedException("screen-linear inputs read by a computed index");
     return generics;
 }
 
