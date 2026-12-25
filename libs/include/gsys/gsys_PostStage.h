@@ -566,21 +566,22 @@ struct Bloom {
     u8 reserved00c[0xc] = {};
     u32 contextMask = 0;   // +0x018
     u8 reserved01c[0x3fc] = {};
-    s32 levelMode = 0;   // +0x418: LevelMode_*
+    s32 editType = 0;   // +0x418: edit_type: LevelMode_*
     u8 reserved41c[0xc4] = {};
-    u8 option6 = 0;   // +0x4e0: the detection program's options 6 and 7
+    // +0x4e0: enable_luminance_offset (the names from here to composePower are the object's own)
+    u8 enableLuminanceOffset = 0;
     u8 reserved4e1[0x1f] = {};
-    u8 option7 = 0;   // +0x500
+    u8 enableClampedLuminance = 0;  // +0x500: enable_clamped_luminance
     u8 reserved501[0x1f] = {};
-    u8 drawsLevelColors = 0;   // +0x520
+    u8 enableOldCalc = 0;  // +0x520: enable_old_calc
     u8 reserved521[0x1f] = {};
-    f32 unk540 = 0.0f;   // +0x540
+    f32 luminanceIntensity = 0.0f;  // +0x540: luminance_intensity
     u8 reserved544[0x1c] = {};
-    f32 unk560 = 0.0f;   // +0x560
+    f32 clampedLuminance = 0.0f;  // +0x560: clamped_luminance
     u8 reserved564[0x1c] = {};
-    u8 drawsOption1 = 0;   // +0x580: the last program's second option
+    u8 composePowerEnable = 0;  // +0x580: compose_power_enable: the last program's second option
     u8 reserved581[0x1f] = {};
-    f32 strength = 0.0f;   // +0x5a0
+    f32 composePower = 0.0f;  // +0x5a0: compose_power
     u8 reserved5a4[0x4c] = {};
     f32 weights[3] = {};   // +0x5f0: of red, green and blue
     u8 reserved5fc[0x4] = {};
@@ -626,8 +627,8 @@ static_assert(NN_OFFSETOF(BloomContext, unk490) == 0x490);
 static_assert(NN_OFFSETOF(BloomContext, useLightShaft) == 0x590);
 static_assert(NN_OFFSETOF(BloomContext, lightShaft) == 0x5b0);
 static_assert(NN_OFFSETOF(Bloom, contextMask) == 0x18);
-static_assert(NN_OFFSETOF(Bloom, levelMode) == 0x418);
-static_assert(NN_OFFSETOF(Bloom, drawsLevelColors) == 0x520);
+static_assert(NN_OFFSETOF(Bloom, editType) == 0x418);
+static_assert(NN_OFFSETOF(Bloom, enableOldCalc) == 0x520);
 static_assert(NN_OFFSETOF(Bloom, weights) == 0x5f0);
 static_assert(NN_OFFSETOF(Bloom, pViews) == 0x608);
 static_assert(NN_OFFSETOF(Bloom, ppContexts) == 0x618);

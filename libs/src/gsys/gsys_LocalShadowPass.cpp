@@ -57,9 +57,10 @@ bool LocalShadowManager::KeepsMap(const LocalShadowLight& light) const {
                !NN_UTIL_HAS_ANY(light.state, LocalLightState::kDepthPending);
 }
 
-/// The casters' bias pair: the wind's, the light's own, or the manager's
+/// The casters' bias pair: the override settings', the light's own, or the manager's
 const nn::util::Float2& LocalShadowManager::GetCasterBias(const LocalShadowLight& light) const {
-    if (windMode == LocalWindMode::kOn && (windOn & 1) != 0 && (light.flags & LocalLightFlag::kWindBias) != 0) return windBias;
+    if (overridesOn == 1 && (overridesPolygonOffset & 1) != 0 && (light.flags & LocalLightFlag::kTakesOverrides) != 0)
+        return overridePolygonOffset;
     return (light.flags & LocalLightFlag::kOwnBias) != 0 ? light.ownBias : defaultBias;
 }
 

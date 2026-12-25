@@ -61,9 +61,9 @@ struct SsOcclusionCamera {
     f32 CalcDepth(f32 distance, bool isReversed) const;
 };
 
-/// The screen space occlusion's object. How the methods differ is not known
+/// The screen space occlusion's object ("aglssao"). The parameters have the names it gives them
 struct ScreenSpaceOcclusion : agl::utl::ParameterList {
-    enum Method : s32 { Method_Volume = 0, Method_Search = 1, Method_SearchLevels = 2 };   // (the names are guesses)
+    enum Method : s32 { Method_Volume = 0, Method_Alchemy = 1, Method_Scalable = 2 };  // (by the parameters they take)
     static constexpr s32 BlurKind_Bell = 1;   // with the search methods; else the blur repeats
 
     /// What a view's draw is given
@@ -106,31 +106,31 @@ struct ScreenSpaceOcclusion : agl::utl::ParameterList {
     u8 reserved450[0x20] = {};
     agl::utl::IParameterObj params;                              // +0x470: "ssao_parameter"
     u8 reserved4A8[0x28] = {};
-    agl::utl::Parameter<u8> isOn;                                // +0x4d0: 0: nothing; 1: the view shows the result too
-    agl::utl::Parameter<s32> method;                             // +0x4f0: Method_*
-    agl::utl::Parameter<f32> maxDistance;                        // +0x510: nothing behind it (with a depth target)
-    agl::utl::Parameter<f32> unk530;                             // +0x530
-    agl::utl::Parameter<f32> unk550;                             // +0x550
-    agl::utl::Parameter<f32> blurUnk570;                         // +0x570
-    agl::utl::Parameter<f32> unk590;                             // +0x590
-    agl::utl::Parameter<f32> blurUnk5B0;                         // +0x5b0
-    agl::utl::Parameter<s32> volumeSampleCount;                  // +0x5d0
-    agl::utl::Parameter<f32> radius;                             // +0x5f0
-    agl::utl::Parameter<f32> unk610;                             // +0x610
-    agl::utl::Parameter<f32> unk630;                             // +0x630
-    agl::utl::Parameter<f32> unk650;                             // +0x650
-    agl::utl::Parameter<f32> unk670;                             // +0x670
-    agl::utl::Parameter<s32> sampleCount;                        // +0x690
-    agl::utl::Parameter<s32> blurKind;                           // +0x6b0
-    agl::utl::Parameter<f32> bellUnk6D0;                         // +0x6d0
-    agl::utl::Parameter<s32> bellSize;                           // +0x6f0: the weights are two more
-    agl::utl::Parameter<u8> hasDepthLevels;                      // +0x710: the depth's lower levels are made and read
-    agl::utl::Parameter<s32> depthLevels;                        // +0x730
-    agl::utl::Parameter<u32> unk750;                             // +0x750
-    agl::utl::Parameter<u8> unk770;                              // +0x770: an option of the search's program
-    agl::utl::Parameter<f32> unk790;                             // +0x790
-    agl::utl::Parameter<s32> repeatCount;                        // +0x7b0: of the blur that repeats
-    agl::utl::Parameter<s32> halfRepeatCount;                    // +0x7d0: the same at half the size, into a second level
+    agl::utl::Parameter<u8> isEnable;                            // +0x4d0: is_enable (1: the view shows it)
+    agl::utl::Parameter<s32> ssaoType;                           // +0x4f0: ssao_type: Method_*
+    agl::utl::Parameter<f32> aoFar;                              // +0x510: ao_far: none behind it
+    agl::utl::Parameter<f32> radius;                             // +0x530: radius
+    agl::utl::Parameter<f32> distAttn;                           // +0x550: dist_attn
+    agl::utl::Parameter<f32> density;                            // +0x570: density
+    agl::utl::Parameter<f32> variableDistMin;                    // +0x590: variable_dist_min
+    agl::utl::Parameter<f32> depthOffset;                        // +0x5b0: depth_offset
+    agl::utl::Parameter<s32> samplePairNum;                      // +0x5d0: sample_pair_num
+    agl::utl::Parameter<f32> alchemyRadius;                      // +0x5f0: alchemy_radius
+    agl::utl::Parameter<f32> alchemyMaxRadius;                   // +0x610: alchemy_max_radius
+    agl::utl::Parameter<f32> alchemyBias;                        // +0x630: alchemy_bias
+    agl::utl::Parameter<f32> alchemyDetectionIntensity;          // +0x650: alchemy_detection_intensity
+    agl::utl::Parameter<f32> alchemyDensity;                     // +0x670: alchemy_density
+    agl::utl::Parameter<s32> alchemySamplePairNum;               // +0x690: alchemy_sample_pair_num
+    agl::utl::Parameter<s32> alchemyBlurType;                    // +0x6b0: alchemy_blur_type: BlurKind_*
+    agl::utl::Parameter<f32> alchemyBilateralDepthThreshold;     // +0x6d0: alchemy_bilateral_depth_threshold
+    agl::utl::Parameter<s32> alchemyBilateralBlurKernel;         // +0x6f0: alchemy_bilateral_blur_kernel
+    agl::utl::Parameter<u8> scalableUseMipDepth;                 // +0x710: scalable_use_mip_depth
+    agl::utl::Parameter<s32> scalableNumMipDepth;                // +0x730: scalable_num_mip_depth
+    agl::utl::Parameter<u32> scalableMipBias;                    // +0x750: scalable_mip_bias
+    agl::utl::Parameter<u8> scalableUseFalloff;                  // +0x770: scalable_use_falloff
+    agl::utl::Parameter<f32> scalablePowerExponent;              // +0x790: scalable_power_exponent
+    agl::utl::Parameter<s32> blurNum;                            // +0x7b0: blur_num
+    agl::utl::Parameter<s32> mipBlurNum;                         // +0x7d0: mip_blur_num: at half the size
 
 private:
     class Recorder;
@@ -142,9 +142,9 @@ static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, sampleSizes) == 0x264);
 static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, hasMask) == 0x294);
 static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, unk358) == 0x358);
 static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, params) == 0x470);
-static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, isOn) == 0x4d0);
-static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, sampleCount) == 0x690);
-static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, halfRepeatCount) == 0x7d0);
+static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, isEnable) == 0x4d0);
+static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, alchemySamplePairNum) == 0x690);
+static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, mipBlurNum) == 0x7d0);
 
 /// The occlusion of a view, when the scene has one; the view shows it (pass_ao_bilateral)
 void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config, SunShadowModule& shadow);

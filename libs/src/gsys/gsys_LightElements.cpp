@@ -17,21 +17,21 @@ bool LocalShadowLight::UpdateResolve(const LocalShadowManager& manager) {
     const bool isOtherMode = manager.mode == LocalManagerMode::kDungeon || manager.mode == LocalManagerMode::kSkipDepth;
     if ((flags & LocalLightFlag::kDrawDepth) == 0) return false;
     if (isOtherMode && (flags & LocalLightFlag::kConfig16) == 0) return false;
-    const bool isLowBlend = isOutside && manager.intensityBlend < kLowBlend &&
+    const bool isLowBlend = isOutside && manager.dungeonAoRatio < kLowBlend &&
                             static_cast<u32>(type) <= static_cast<u32>(LocalLightType::kPlainAoLast);
-    const bool isFullBox = isOutside && manager.intensityBlend == 0.0f && type == LocalLightType::kNoJitter;
-    const bool isWindLight = (flags & LocalLightFlag::kWindBias) != 0;
-    const bool isOverridden = manager.windMode == LocalWindMode::kOn && isWindLight && (manager.windIntensityPath & 1) != 0 &&
-                              ((manager.downwardLight & 1) != 0 || manager.directionBlendUp != 0.0f);
+    const bool isFullBox = isOutside && manager.dungeonAoRatio == 0.0f && type == LocalLightType::kNoJitter;
+    const bool takesOverrides = (flags & LocalLightFlag::kTakesOverrides) != 0;
+    const bool isOverridden = manager.overridesOn == 1 && takesOverrides && (manager.overridesAo & 1) != 0 &&
+                              ((manager.downwardLight & 1) != 0 || manager.overrideAoModeRate != 0.0f);
 
     AoType ao = AoType_None;
     const bool wantsAo = isOtherMode || isLowBlend || isFullBox ||
-                         (!(manager.intensityBlend <= 0.0f) && type != LocalLightType::kNoAo);
+                         (!(manager.dungeonAoRatio <= 0.0f) && type != LocalLightType::kNoAo);
     const bool hasAo = wantsAo && !(aoStrength <= 0.0f);
     if (hasAo) ao = isFullBox || isOverridden ? AoType_Full : isLowBlend ? AoType_LowBlend : AoType_Normal;
 
     f32 strength = distanceFade * intensity * alphaScale;
-    if (manager.windMode != 0 && isWindLight) strength = manager.unkAc0 * strength;
+    if (manager.overridesOn != 0 && takesOverrides) strength = manager.overrideDensity * strength;
     const f32 shadow = isOutside && (manager.isSunOn & 1) != 0 ? strength : 0.0f;
     if (!hasAo && shadow <= 0.0f) return false;
 

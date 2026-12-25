@@ -212,7 +212,7 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
                                      m[0][2] * m[0][3] + m[1][2] * m[1][3] + m[2][2] * m[2][3]};
     const f32 centerX = (casterBounds.max.x + casterBounds.min.x) * 0.5f;
     const f32 centerZ = (casterBounds.max.z + casterBounds.min.z) * 0.5f;
-    const bool windOn = manager.windMode == LocalWindMode::kOn;
+    const bool isOverridden = manager.overridesOn == 1;
 
     // The distance fade
     distanceFade = 1.0f;
@@ -228,7 +228,7 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
             end = (200.0f - frame.npcFadeEnd) * scale + frame.npcFadeEnd;
         }
         if ((flags & LocalLightFlag::kForceDistanceFade) != 0) start = distanceFadeStart, end = distanceFadeEnd;
-        if (((manager.windMode & manager.fadeRangeOverride) & 1) != 0) {
+        if (((manager.overridesOn & manager.overridesFadeDistance) & 1) != 0) {
             start = manager.overrideFadeStart, end = manager.overrideFadeEnd;
         }
         ApplyFadeRange(&distanceFade, DistanceXZ(frame.focusPosition, centerX, centerZ), start, end);
@@ -250,7 +250,7 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
         nn::util::VectorNormalize(&dir, down);
         localY = true;
     } else {
-        localY = frame.modeAtStart == LocalManagerMode::kOutside && manager.intensityBlend > 0.0f;
+        localY = frame.modeAtStart == LocalManagerMode::kOutside && manager.dungeonAoRatio > 0.0f;
     }
     if (localY && (flags & LocalLightFlag::kDirLocalY) != 0) {
         nn::util::Float3 up;
@@ -258,18 +258,18 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
         dir = {-up.x, -up.y, -up.z};
     }
 
-    // The blend intensity, and D blended with it (the wind's toward +y, the blend's toward -y)
-    const f32 blend = manager.intensityBlend;
+    // The blend intensity, and D blended with it (the override's toward +y, the dungeons' toward -y)
+    const f32 blend = manager.dungeonAoRatio;
     if (frame.modeAtStart != LocalManagerMode::kOutside || ((flags & LocalLightFlag::kBox14) == 0 && !(blend > 0.0f))) {
         blendIntensity = 1.0f;
     } else {
         nn::util::Float3 blended = dir;
-        if (windOn && (manager.windIntensityPath & 1) != 0 && (flags & LocalLightFlag::kWindBias) != 0) {
+        if (isOverridden && (manager.overridesAo & 1) != 0 && (flags & LocalLightFlag::kTakesOverrides) != 0) {
             if (manager.downwardLight == 1) {
                 blendIntensity = 1.0f;
                 blended = {-0.0f, -1.0f, -0.0f};
             } else {
-                const f32 a = manager.directionBlendUp;
+                const f32 a = manager.overrideAoModeRate;
                 const f32 b = 1.0f - a;
                 blendIntensity = a;
                 nn::util::VectorNormalize(&blended, {b * dir.x + a * 0.0f, b * dir.y + a, b * dir.z + a * 0.0f});
@@ -302,7 +302,7 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
     }
 
     // The overrides
-    if (windOn && (manager.dirOverrideEnabled & 1) != 0 && (flags & LocalLightFlag::kWindBias) != 0) {
+    if (isOverridden && (manager.overridesDirection & 1) != 0 && (flags & LocalLightFlag::kTakesOverrides) != 0) {
         dir = manager.overrideDirection;
     }
     if ((flags & LocalLightFlag::kDirSet) != 0) dir = directionSet;

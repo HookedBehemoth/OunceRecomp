@@ -66,18 +66,18 @@ void LocalShadowManager::ChooseBias() {
     const bool isDungeon = mode == LocalManagerMode::kDungeon || mode == LocalManagerMode::kSkipDepth;
     const LocalShadowSceneBiasParam& bias =
         pSceneEnv->pLightShadow->Inherited<&LightShadowConfig::biases>().Get(isDungeon ? kBiasDungeon : kBiasOutside);
-    sceneBiasX = bias.Inherited<&LocalShadowSceneBiasParam::biasX>();
-    sceneBiasY = bias.Inherited<&LocalShadowSceneBiasParam::biasY>();
-    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kUnkB7c)) sceneBiasY = unkB7c;
+    pcfType = bias.Inherited<&LocalShadowSceneBiasParam::pcfType>();
+    blurWidth = bias.Inherited<&LocalShadowSceneBiasParam::blurWidth>();
+    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kOverwriteBlurWidth)) blurWidth = paletteBlurWidth;
 }
 
 void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun) {
     blockCopy = 1 - blockCopy;
     casterLightCount = 0;
-    if (unkC00 == 1) {
+    if (remakesDepthMemory == 1) {
         RemakeMemory(depthMap, depthMemory, kDepthMemorySize);
         RemakeMemory(smallDepthMap, smallDepthMemory, kSmallDepthMemorySize);
-        unkC00 = 0;
+        remakesDepthMemory = 0;
         depthMemory.used = 0;
         tree.Clear();
     }
@@ -99,7 +99,7 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightStat
     }
     nn::os::UnlockMutex(&mutex);
 
-    mode = static_cast<s32>(unkC04);
+    mode = static_cast<s32>(stageMode);
     if (mode == LocalManagerMode::kOutside && pSun != nullptr &&
         NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kDgnLocalDepthAoWithIntensity) && pSun->intensity < kMinSunIntensity) {
         mode = LocalManagerMode::kDungeon;

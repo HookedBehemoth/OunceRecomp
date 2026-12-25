@@ -10,24 +10,24 @@ namespace gsys {
 extern const agl::utl::ParameterTypeId LocalShadowSceneBiasParamTypeId;
 extern const agl::utl::ParameterTypeId LightShadowConfigTypeId;
 
-/// A bias pair of the scene
+/// How the shadows are filtered (ResolustionMaginify at +0x40 is not used here)
 struct LocalShadowSceneBiasParam : agl::utl::InheritedParameterObj<LocalShadowSceneBiasParam> {
     u8 reserved28[0x10] = {};
-    f32 biasY = 0.0f;                            // +0x38
-    f32 biasX = 0.0f;                            // +0x3c
+    f32 blurWidth = 0.0f;                        // +0x38
+    f32 pcfType = 0.0f;                          // +0x3c: PcfType (an s32's bits)
     u8 reserved40[5] = {};
-    u8 ownBiasX = 0;                             // +0x45
-    u8 ownBiasY = 0;                             // +0x46
+    u8 ownPcfType = 0;                           // +0x45
+    u8 ownBlurWidth = 0;                         // +0x46
 };
-static_assert(NN_OFFSETOF(LocalShadowSceneBiasParam, biasX) == 0x3c);
-static_assert(NN_OFFSETOF(LocalShadowSceneBiasParam, ownBiasY) == 0x46);
+static_assert(NN_OFFSETOF(LocalShadowSceneBiasParam, pcfType) == 0x3c);
+static_assert(NN_OFFSETOF(LocalShadowSceneBiasParam, ownBlurWidth) == 0x46);
 /// LocalShadowSceneBiasParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
 /// comment: the engine's getter of the value)
 constexpr agl::utl::InheritTable<&LocalShadowSceneBiasParamTypeId,
-                                 agl::utl::Inherit<&LocalShadowSceneBiasParam::biasX,
-                                                   &LocalShadowSceneBiasParam::ownBiasX>,
-                                 agl::utl::Inherit<&LocalShadowSceneBiasParam::biasY,
-                                                   &LocalShadowSceneBiasParam::ownBiasY>>
+                                 agl::utl::Inherit<&LocalShadowSceneBiasParam::pcfType,
+                                                   &LocalShadowSceneBiasParam::ownPcfType>,
+                                 agl::utl::Inherit<&LocalShadowSceneBiasParam::blurWidth,
+                                                   &LocalShadowSceneBiasParam::ownBlurWidth>>
 InheritedValues(const LocalShadowSceneBiasParam*) { return {}; }
 
 /// The scene's bias pairs: the parent's come first

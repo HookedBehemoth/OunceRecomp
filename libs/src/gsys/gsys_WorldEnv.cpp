@@ -568,42 +568,44 @@ void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override
 }
 
 void WorldEnv::ApplyLocalShadowOverrides(LocalShadowManager& shadow) const {
-    shadow.unkAb8 = GetEnvInt(overrideValues, Settings::LocalDepthShadowQuality);
-    shadow.unkAbc = overrideValues.Get(Settings::LocalDepthShadowBlurWidth, 0);
-    shadow.unkAc0 = overrideValues.Get(Settings::LocalDepthShadowDensity, 0);
+    shadow.overrideQuality = GetEnvInt(overrideValues, Settings::LocalDepthShadowQuality);
+    shadow.overrideBlurWidth = overrideValues.Get(Settings::LocalDepthShadowBlurWidth, 0);
+    shadow.overrideDensity = overrideValues.Get(Settings::LocalDepthShadowDensity, 0);
 
-    shadow.dirOverrideEnabled = overrideValues.HasFlag(Settings::IsLocalDepthShadowDir);
+    shadow.overridesDirection = overrideValues.HasFlag(Settings::IsLocalDepthShadowDir);
     shadow.overrideDirection = {-0.0f, -1.0f, -0.0f};
-    if (shadow.dirOverrideEnabled)
+    if (shadow.overridesDirection)
         shadow.overrideDirection = CalcDirection(overrideValues.GetVector(Settings::LocalDepthShadowDir));
 
-    shadow.windOn = overrideValues.HasFlag(Settings::IsOverLDShadowPolygonOffset);
-    shadow.windBias = {0.0f, 0.0f};
-    if (shadow.windOn)
-        shadow.windBias = {overrideValues.Get(Settings::LDShadowPolyOffsetScale, 0),
+    shadow.overridesPolygonOffset = overrideValues.HasFlag(Settings::IsOverLDShadowPolygonOffset);
+    shadow.overridePolygonOffset = {0.0f, 0.0f};
+    if (shadow.overridesPolygonOffset)
+        shadow.overridePolygonOffset = {overrideValues.Get(Settings::LDShadowPolyOffsetScale, 0),
                            overrideValues.Get(Settings::LDShadowPolyOffsetOffset, 0)};
 
-    shadow.windIntensityPath = overrideValues.HasFlag(Settings::IsOverwriteLocalDepthShadowAO);
+    shadow.overridesAo = overrideValues.HasFlag(Settings::IsOverwriteLocalDepthShadowAO);
     shadow.downwardLight = 0;
-    shadow.directionBlendUp =
-        shadow.windIntensityPath ? overrideValues.Get(Settings::LocalDepthShadowAoModeRate, 0) : 0.0f;
+    shadow.overrideAoModeRate =
+        shadow.overridesAo ? overrideValues.Get(Settings::LocalDepthShadowAoModeRate, 0) : 0.0f;
 
-    shadow.fadeRangeOverride = overrideValues.HasFlag(Settings::IsOverLDShadowFadeDist);
+    shadow.overridesFadeDistance = overrideValues.HasFlag(Settings::IsOverLDShadowFadeDist);
     shadow.overrideFadeStart =
-        shadow.fadeRangeOverride ? overrideValues.Get(Settings::LDShadowFadeStartDist, 0) : 50.0f;
-    shadow.overrideFadeEnd = shadow.fadeRangeOverride ? overrideValues.Get(Settings::LDShadowFadeEndDist, 0) : 80.0f;
+        shadow.overridesFadeDistance ? overrideValues.Get(Settings::LDShadowFadeStartDist, 0) : 50.0f;
+    shadow.overrideFadeEnd =
+        shadow.overridesFadeDistance ? overrideValues.Get(Settings::LDShadowFadeEndDist, 0) : 80.0f;
 }
 
 void WorldEnv::ApplyLocalShadow(RmScene& scene, LocalShadowManager& shadow) {
-    shadow.flags = values.GetFlag(Palette::LocalDepthShadowOverwrite, 0) ? shadow.flags | LocalManagerFlag::kUnkB7c
-                                                                         : shadow.flags & ~LocalManagerFlag::kUnkB7c;
-    shadow.unkB7c = values.Get(Palette::LocalDepthShadowBlurWidth, 0);
-    shadow.intensityBlend = values.Get(Palette::LocalDepthShadowDgnAoRatio, 0);
-    shadow.unkC38 = values.Get(Palette::LocalDepthShadowPlayerAoScale, 0);
+    shadow.flags = values.GetFlag(Palette::LocalDepthShadowOverwrite, 0)
+                       ? shadow.flags | LocalManagerFlag::kOverwriteBlurWidth
+                       : shadow.flags & ~LocalManagerFlag::kOverwriteBlurWidth;
+    shadow.paletteBlurWidth = values.Get(Palette::LocalDepthShadowBlurWidth, 0);
+    shadow.dungeonAoRatio = values.Get(Palette::LocalDepthShadowDgnAoRatio, 0);
+    shadow.playerAoScale = values.Get(Palette::LocalDepthShadowPlayerAoScale, 0);
 
     const bool isOverridden = overrideValues.HasFlag(Settings::IsLocalDepthShadow);
     if (isOverridden) ApplyLocalShadowOverrides(shadow);
-    shadow.windMode = isOverridden;
+    shadow.overridesOn = isOverridden;
     scene.localShadowAoRatioToSubChara = isOverridden
         ? overrideValues.Get(Settings::LDShadowAOAffectRatioToSubChara, 0) : 0.0f;
 }

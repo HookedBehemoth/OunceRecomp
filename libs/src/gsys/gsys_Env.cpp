@@ -440,8 +440,8 @@ void ApplySceneRenderingMode(RmScene* pScene) {
         SetDepthShadowParams(pScene, 1.0f, 0.0f);
 
     pMain->pObj1a70->unk1d0 = mode == RenderingMode::Unnamed5 ? 0 : 6;
-    pScene->pLocalShadow->unkC04 = mode == RenderingMode::Dungeon ? 1 : (mode == RenderingMode::Unnamed6 ? 2 : 0);
-    pScene->pLocalShadow->unkC00 = 1;
+    pScene->pLocalShadow->stageMode = mode == RenderingMode::Dungeon ? 1 : (mode == RenderingMode::Unnamed6 ? 2 : 0);
+    pScene->pLocalShadow->remakesDepthMemory = 1;
     s_pRmGsys->isDungeonMode = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
     ResetShadingAnalyzer(*pScene->pShadingAnalyzer);
 
@@ -1103,12 +1103,12 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pScene->pLocalShadow->staticShadowEnd = end;
 
     const LocalShadowManager* pLocal = pScene->pLocalShadow;
-    pItem->localShadow[3] = pLocal->unkBa8;
+    pItem->localShadow[3] = pLocal->storedMapRampHigh;
     pItem->localShadow[4] = pLocal->staticShadowEnd;
-    pItem->localShadow[5] = pLocal->unkC24 + pLocal->staticShadowEnd;
-    pItem->localShadow[0] = pLocal->unkB88 * (1.0f / 12288.0f);
-    pItem->localShadow[1] = pLocal->unkB88 * (1.0f / 12288.0f);
-    pItem->localShadow[2] = pLocal->unkBa4;
+    pItem->localShadow[5] = pLocal->staticShadowFadeLength + pLocal->staticShadowEnd;
+    pItem->localShadow[0] = pLocal->storedMapFilterSize * (1.0f / 12288.0f);
+    pItem->localShadow[1] = pLocal->storedMapFilterSize * (1.0f / 12288.0f);
+    pItem->localShadow[2] = pLocal->storedMapRampLow;
     if (!NN_UTIL_HAS_ANY(pScene->lodFlags, EnvLodFlag::StaticLocalDepthShadow) &&
         NN_UTIL_HAS_ANY(pScene->lodFlags, EnvLodFlag::StaticDepthShadow | EnvLodFlag::Unk1)) {
         pItem->localShadow[4] = 0.0f;

@@ -202,10 +202,10 @@ public:
 private:
     const ShownTexture& GetTexture(const void* pTexture) const { return *static_cast<const agl::DynamicTexture*>(pTexture); }
     bool IsBellBlur() const {
-        const bool searches = occlusion.method.ref() == Method_Search || occlusion.method.ref() == Method_SearchLevels;
-        return searches && occlusion.blurKind.ref() == BlurKind_Bell;
+        const bool searches = occlusion.ssaoType.ref() == Method_Alchemy || occlusion.ssaoType.ref() == Method_Scalable;
+        return searches && occlusion.alchemyBlurType.ref() == BlurKind_Bell;
     }
-    s32 GetLevelCount() const { return occlusion.halfRepeatCount.ref() != 0 ? 2 : 1; }
+    s32 GetLevelCount() const { return occlusion.mipBlurNum.ref() != 0 ? 2 : 1; }
 
     void Allocate(void*& pTexture, const agl::DynamicTextureDesc& desc, TexturePlace place) {
         agl::record::FreeTexture(pTexture);
@@ -287,15 +287,15 @@ void ScreenSpaceOcclusion::Recorder::ShowDepth() {
 
 void ScreenSpaceOcclusion::Recorder::MakeOwnDepthLevels() {
     constexpr s32 kReduce_Lowest = 2;   // (meaning a guess)
-    if ((occlusion.hasDepthLevels.ref() & 1) == 0) return ShowDepth();
+    if ((occlusion.scalableUseMipDepth.ref() & 1) == 0) return ShowDepth();
     const ShownTexture& depth = *arg.pDepth;
     agl::DynamicTextureDesc desc = MakeDesc("ssao_reduced_depth", depth.format, GetShownWidth(depth), GetShownHeight(depth));
-    desc.mipLevels = static_cast<u32>(occlusion.depthLevels.ref());
+    desc.mipLevels = static_cast<u32>(occlusion.scalableNumMipDepth.ref());
     desc.unk30 = kTextureOption;
     Allocate(view.pReducedDepth, desc, TexturePlace::SsOcclusionDepth);
     view.reducedSampler.Show(GetTexture(view.pReducedDepth));
     SetFilter(view.reducedSampler, kLinear, kMip_Linear);
-    SetLods(view.reducedSampler, {0.0f, static_cast<f32>(occlusion.depthLevels.ref() - 1)});
+    SetLods(view.reducedSampler, {0.0f, static_cast<f32>(occlusion.scalableNumMipDepth.ref() - 1)});
     const auto& copy = *static_cast<const agl::DynamicTexture*>(view.pReducedDepth);
     CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(depth), copy, 0, 0);
     agl::record::MakeTextureLevels(holder, copy, kReduce_Lowest);
@@ -384,7 +384,7 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     agl::record::BeginTargets(view.buffer, holder, kUsedTarget0);
     const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::ClearQuad);
     agl::record::BindProgram(program, holder);
-    const f32 depth = arg.camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
+    const f32 depth = arg.camera.CalcDepth(occlusion.aoFar.ref(), view.isDepthReversed != 0);
     agl::record::SetConstant(holder, program, agl::TextureConstant::QuadTriangleZ, depth);
     Set(program, agl::TextureConstant::Color, {1.0f, 1.0f, 1.0f, 1.0f});
     DrawQuad();
@@ -395,41 +395,43 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
 void ScreenSpaceOcclusion::Recorder::SetSearchConstants(const agl::ShaderProgram& program) {
     const SsOcclusionCamera& camera = arg.camera;
     f32 depth = view.isDepthReversed == 0 ? 1.0f : 0.0f;
-    if (hasDepthTarget) depth = camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
+    if (hasDepthTarget) depth = camera.CalcDepth(occlusion.aoFar.ref(), view.isDepthReversed != 0);
     const f32 range = camera.farDistance - camera.nearDistance;
     const f32 scaleY = camera.isPerspective ? camera.farDistance * camera.tangent : camera.tangent;
     const f32 scaleX = camera.aspect * scaleY;
-    const f32 radius = occlusion.radius.ref();
+    const f32 radius = occlusion.alchemyRadius.ref();
     Set(program, agl::ScalableAoBufferConstant::CameraParam, {camera.nearDistance, camera.farDistance, range, camera.aspect});
     Set(program, agl::ScalableAoBufferConstant::FrustumCorner, {scaleX, scaleY, camera.nearDistance / camera.farDistance, range / camera.farDistance});
     Set(program, agl::ScalableAoBufferConstant::FrustumCorner2, {scaleX + scaleX, scaleY + scaleY, depth, 0.0f});
     Set(program, agl::ScalableAoBufferConstant::TextureSize, {width, height, 1.0f / width, 1.0f / height});
-    Set(program, agl::ScalableAoBufferConstant::Param0, {radius, radius * radius, occlusion.unk630.ref(), occlusion.unk670.ref()});
-    const bool hasLevels = occlusion.method.ref() == Method_SearchLevels;
-    Set(program, agl::ScalableAoBufferConstant::Param1, {occlusion.unk610.ref(), occlusion.unk650.ref(), 1.0f / (radius * radius),
-                     hasLevels ? static_cast<f32>(occlusion.unk750.ref()) : 0.0f});
+    Set(program, agl::ScalableAoBufferConstant::Param0,
+        {radius, radius * radius, occlusion.alchemyBias.ref(), occlusion.alchemyDensity.ref()});
+    const bool hasLevels = occlusion.ssaoType.ref() == Method_Scalable;
+    Set(program, agl::ScalableAoBufferConstant::Param1,
+        {occlusion.alchemyMaxRadius.ref(), occlusion.alchemyDetectionIntensity.ref(), 1.0f / (radius * radius),
+                     hasLevels ? static_cast<f32>(occlusion.scalableMipBias.ref()) : 0.0f});
 }
 
 void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ScalableAoBuffer);
-    const u32 variation = occlusion.hasDepthLevels.ref() * variations.GetOptionStride(0) +
-                          occlusion.unk770.ref() * variations.GetOptionStride(1) +
+    const u32 variation = occlusion.scalableUseMipDepth.ref() * variations.GetOptionStride(0) +
+                          occlusion.scalableUseFalloff.ref() * variations.GetOptionStride(1) +
                           (arg.camera.isPerspective ? variations.GetOptionStride(2) : 0u);
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
     agl::record::BindProgram(program, holder);
     BindTexture(program, 0, view.reducedSampler);
     SetSearchConstants(program);
-    const s32 count = occlusion.sampleCount.ref();
+    const s32 count = occlusion.alchemySamplePairNum.ref();
     Set(program, agl::ScalableAoBufferConstant::Param2, {static_cast<f32>(count), 1.0f / static_cast<f32>(count), GetSpiralAngle(count),
-                     static_cast<f32>(static_cast<u32>(occlusion.depthLevels.ref() - 1))});
-    Set(program, agl::ScalableAoBufferConstant::Param3, {occlusion.unk790.ref(), 0.0f, 0.0f, 0.0f});
+                     static_cast<f32>(static_cast<u32>(occlusion.scalableNumMipDepth.ref() - 1))});
+    Set(program, agl::ScalableAoBufferConstant::Param3, {occlusion.scalablePowerExponent.ref(), 0.0f, 0.0f, 0.0f});
     DrawQuad();
 }
 
 void ScreenSpaceOcclusion::Recorder::Search() {
     constexpr s32 kMaxCount = 16;
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::AlchemyAoBuffer);
-    const s32 count = nn::util::Clamp(occlusion.sampleCount.ref(), 1, kMaxCount);
+    const s32 count = nn::util::Clamp(occlusion.alchemySamplePairNum.ref(), 1, kMaxCount);
     const u32 variation = (arg.camera.isPerspective ? variations.GetOptionStride(1) : 0u) +
                           static_cast<u32>(count - 1) * variations.GetOptionStride(0);
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
@@ -442,7 +444,8 @@ void ScreenSpaceOcclusion::Recorder::Search() {
 void ScreenSpaceOcclusion::Recorder::DrawVolume() {
     constexpr s32 kPerCount = 4;
     const SsOcclusionCamera& camera = arg.camera;
-    const s32 options = (occlusion.hasMask << 1 | occlusion.volumeSampleCount.ref() << 2 | (camera.isPerspective ? 1 : 0)) - kPerCount;
+    const s32 options = (occlusion.hasMask << 1 | occlusion.samplePairNum.ref() << 2 | (camera.isPerspective ? 1 : 0))
+        - kPerCount;
     const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoAoBuffer).GetVariation(static_cast<u32>(nn::util::Max(options, 0)));
     agl::record::BindProgram(program, holder);
     BindTexture(program, 2, view.reducedSampler);
@@ -450,14 +453,16 @@ void ScreenSpaceOcclusion::Recorder::DrawVolume() {
     BindTexture(program, 1, occlusion.unk358);
     if (occlusion.hasMask == 1) BindTexture(program, 3, view.maskSampler);
 
-    const s32 count = nn::util::Clamp(occlusion.volumeSampleCount.ref(), 1, MaxSamples);
+    const s32 count = nn::util::Clamp(occlusion.samplePairNum.ref(), 1, MaxSamples);
     for (s32 i = 0; i < count; ++i) occlusion.samples[i].scale = 1.0f / (occlusion.sampleSizes[i] * 0.5f);
     f32 depth = view.isDepthReversed == 0 ? 1.0f : 0.0f;
-    if (hasDepthTarget) depth = camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
+    if (hasDepthTarget) depth = camera.CalcDepth(occlusion.aoFar.ref(), view.isDepthReversed != 0);
     const f32 range = camera.farDistance - camera.nearDistance;
-    const f32 twice = occlusion.blurUnk570.ref() + occlusion.blurUnk570.ref();
-    Set(program, agl::SsaoConstant::AOParam0, {occlusion.unk530.ref(), occlusion.unk590.ref(), range / occlusion.unk550.ref(), occlusion.unk1D0 * 0.5f});
-    Set(program, agl::SsaoConstant::AOParam1, {0.0f, twice, 1.0f - occlusion.blurUnk5B0.ref(), 1.0f / camera.tangent});
+    const f32 twice = occlusion.density.ref() + occlusion.density.ref();
+    Set(program, agl::SsaoConstant::AOParam0,
+        {occlusion.radius.ref(), occlusion.variableDistMin.ref(), range / occlusion.distAttn.ref(),
+         occlusion.unk1D0 * 0.5f});
+    Set(program, agl::SsaoConstant::AOParam1, {0.0f, twice, 1.0f - occlusion.depthOffset.ref(), 1.0f / camera.tangent});
     Set(program, agl::SsaoConstant::AOParam2, {depth, 1.0f / static_cast<f32>(GetShownHeight(view.sampler)), height, 0.0f});
     Set(program, agl::SsaoConstant::NearFar, {camera.nearDistance, camera.farDistance, range, camera.farDistance});
     Set(program, agl::SsaoConstant::InvTexSize, {1.0f / width, 1.0f / height, height / width, 0.25f});
@@ -469,9 +474,9 @@ void ScreenSpaceOcclusion::Recorder::DrawVolume() {
 void ScreenSpaceOcclusion::Recorder::BlurBell() {
     SetFilter(view.sampler, kNearest, kMip_Nearest);
     BellBlurValues values;
-    values.count = occlusion.bellSize.ref() + 2;
+    values.count = occlusion.alchemyBilateralBlurKernel.ref() + 2;
     values.SetWeights(static_cast<u32>(values.count));
-    values.elements[0].unk04 = occlusion.bellUnk6D0.ref();
+    values.elements[0].unk04 = occlusion.alchemyBilateralDepthThreshold.ref();
     values.elements[0].invSize[0] = 1.0f / width;
     values.elements[0].invSize[1] = 1.0f / height;
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&values, sizeof values);
@@ -509,7 +514,7 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
     if (view.pGuide != nullptr) view.guideSampler.Show(*view.pGuide);
     InitializeState(state);
     agl::record::Apply(state, holder);
-    const s32 count = occlusion.repeatCount.ref() + occlusion.halfRepeatCount.ref();
+    const s32 count = occlusion.blurNum.ref() + occlusion.mipBlurNum.ref();
     if (count < 1) return CopySearched();
 
     agl::DynamicTextureDesc desc = MakeDesc("ssao_blur_temp", GetTexture(view.pTexture).format, arg.width, arg.height);
@@ -522,7 +527,7 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
     const Lods lods = GetLods(view.sampler);
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoBlur);
     for (s32 i = 0; i < count; ++i) {
-        if (i == occlusion.repeatCount.ref()) BeginHalfSize();
+        if (i == occlusion.blurNum.ref()) BeginHalfSize();
         const u32 guide = view.pGuide != nullptr ? variations.GetOptionStride(1) : 0u;
 
         ShowInTarget(pTemporary);
@@ -537,7 +542,7 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
         BlurOnce(*variations.GetVariation(guide + variations.GetOptionStride(0)));
         view.sampler.Show(GetTexture(view.pTexture));
     }
-    if (occlusion.halfRepeatCount.ref() != 0) {
+    if (occlusion.mipBlurNum.ref() != 0) {
         EndHalfSize();
         SetLods(view.sampler, lods);
         SetFilter(view.sampler, kLinear, kMip_Linear);
@@ -547,8 +552,8 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
 
 void ScreenSpaceOcclusion::Recorder::BlurOnce(const agl::ShaderProgram& program) {
     agl::record::BindProgram(program, holder);
-    const f32 twice = occlusion.blurUnk570.ref() + occlusion.blurUnk570.ref();
-    Set(program, agl::SsaoConstant::AOParam1, {0.0f, twice, 1.0f - occlusion.blurUnk5B0.ref(), 0.0f});
+    const f32 twice = occlusion.density.ref() + occlusion.density.ref();
+    Set(program, agl::SsaoConstant::AOParam1, {0.0f, twice, 1.0f - occlusion.depthOffset.ref(), 0.0f});
     Set(program, agl::SsaoConstant::AOParam2, {0.0f, 0.0f, 0.0f, 0.0f});
     Set(program, agl::SsaoConstant::InvTexSize, blurSize);
     BindTexture(program, 0, view.sampler);
@@ -579,7 +584,7 @@ void ScreenSpaceOcclusion::Recorder::BeginHalfSize() {
     SetLods(view.sampler, {1.0f, 1.0f});
     EndAndWait();
     BindQuad();
-    if (occlusion.repeatCount.ref() == 0) view.sampler.Show(result);
+    if (occlusion.blurNum.ref() == 0) view.sampler.Show(result);
 }
 
 void ScreenSpaceOcclusion::Recorder::EndHalfSize() {
@@ -614,16 +619,16 @@ void ScreenSpaceOcclusion::Recorder::Run() {
     BindQuad();
     view.sampler.Show(*arg.pDepth);
     SetFilter(view.sampler, kNearest, kMip_None);
-    const s32 method = occlusion.method.ref();
-    if (method == Method_SearchLevels) {
+    const s32 method = occlusion.ssaoType.ref();
+    if (method == Method_Scalable) {
         MakeOwnDepthLevels();
     } else {
         ReduceDepth();
     }
     BeginSearch();
     switch (method) {
-        case Method_SearchLevels: SearchWithLevels(); break;
-        case Method_Search: Search(); break;
+        case Method_Scalable: SearchWithLevels(); break;
+        case Method_Alchemy: Search(); break;
         case Method_Volume: DrawVolume(); break;
         default: break;
     }
@@ -660,7 +665,7 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     record.pGivenBuffer = nullptr;
     const bool hasGuide = (entry.flags8 & RenderPassConfigEntry::Flag8_OcclusionGuide) != 0;
     record.pGuide = hasGuide ? &depthBuffer.unk1f68 : nullptr;
-    if (occlusion.isOn.ref() == 0) return;
+    if (occlusion.isEnable.ref() == 0) return;
 
     ScreenSpaceOcclusion::DrawArg arg;
     arg.camera.Set(camera);
@@ -669,7 +674,7 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     arg.height = nn::util::Max<u32>(depth.shape.height, 1);
     arg.pDepth = &depth;
     occlusion.Draw(holder, arg);
-    if (occlusion.isOn.ref() != kIsShown || (view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
+    if (occlusion.isEnable.ref() != kIsShown || (view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
     view.pTextures[kSlot] = &record.sampler;
     view.textureStates[kSlot].flags = view.textureStates[kSlot].flags & ~RmViewTextureStateFlag::Stale;
 }

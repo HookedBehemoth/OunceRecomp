@@ -387,12 +387,12 @@ private:
             }
         }
         const f32 size = nn::util::math::fma(m_Shadows.filterSizes[1] - m_Shadows.filterSizes[0], __builtin_bit_cast(f32, m_Shadows.shadowSoftnessRatio), m_Shadows.filterSizes[0]);
-        m_Shadows.unkB88 = size;
+        m_Shadows.storedMapFilterSize = size;
         m_StoredMapValues.filterSize[0] = m_StoredMapValues.filterSize[1] = size * (1.0f / 12288.0f);
-        m_StoredMapValues.unk48[0] = m_Shadows.unkBa4;
-        m_StoredMapValues.unk48[1] = m_Shadows.unkBa8;
+        m_StoredMapValues.unk48[0] = m_Shadows.storedMapRampLow;
+        m_StoredMapValues.unk48[1] = m_Shadows.storedMapRampHigh;
         m_StoredMapValues.fadeStart = m_Shadows.staticShadowEnd;
-        m_StoredMapValues.fadeEnd = m_Shadows.unkC24 + m_Shadows.staticShadowEnd;
+        m_StoredMapValues.fadeEnd = m_Shadows.staticShadowFadeLength + m_Shadows.staticShadowEnd;
         return m_StoredMapValues;
     }
 

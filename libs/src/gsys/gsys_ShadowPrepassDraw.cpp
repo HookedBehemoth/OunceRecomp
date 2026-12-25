@@ -132,7 +132,7 @@ void PrepassDraw::SetSsOcclusion(const SunShadowModule& shadow) {
     constexpr u32 kSsOcclusion = 1;
     const DepthShadowParam& param = *shadow.pParam;
     const bool isOn = param.createSsOcclusion == 1 && param.freeSsOcclusion == 1 && shadow.pSsOcclusion != nullptr &&
-                      shadow.pSsOcclusion->isOn.ref() == 1;
+                      shadow.pSsOcclusion->isEnable.ref() == 1;
     if (isOn) {
         m_Receiver.prepassFlags |= kSsOcclusion;
         m_Record.pSsOcclusion = &shadow.pSsOcclusion->GetView(m_View.viewSlot).sampler;

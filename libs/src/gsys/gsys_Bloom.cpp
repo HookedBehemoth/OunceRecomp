@@ -155,8 +155,8 @@ const agl::ShaderProgram& Bloom::GetDetectProgram(const BloomContext& context, c
         isOtherFormat,
         context.streak != 0,
         context.hasThird == 1,
-        option6 == 1,
-        option7 == 1,
+        enableLuminanceOffset == 1,
+        enableClampedLuminance == 1,
         (sizeFlags & kSizeBits) == static_cast<BloomSizeFlag>(2) && view.scale < 0.5f,
     };
     u32 index = 0;
@@ -171,7 +171,7 @@ void Bloom::SetDetectConstants(agl::DrawHolder& holder, const agl::ShaderProgram
     constexpr f32 kLast = 10000.0f;
     const auto inverse = [](f32 range) { return range > 0.0f ? 1.0f / range : 0.0f; };
     const f32 first = inverse(view.exposure * context.range);
-    const f32 limit[4] = {first * unk560, 0.0f, context.limit, kLast};
+    const f32 limit[4] = {first * clampedLuminance, 0.0f, context.limit, kLast};
     const f32 scaled[4] = {first * weights[0], first * weights[1], first * weights[2], -(view.exposure * context.start) * first};
     agl::record::SetConstant(holder, program, agl::BloomConstant::ThresholdParam, limit);
     agl::record::SetConstant(holder, program, agl::BloomConstant::LuminanceWeight, scaled);
@@ -274,7 +274,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         if (arg.pBufferInfo != nullptr) {
             AsData(info).Show(*static_cast<const agl::TextureData*>(arg.pBufferInfo));
             info.Bind(holder, program, 2);
-            const f32 values[4] = {unk540 + unk540, 0.0f, 0.0f, 0.0f};
+            const f32 values[4] = {luminanceIntensity + luminanceIntensity, 0.0f, 0.0f, 0.0f};
             agl::record::SetConstant(holder, program, agl::BloomConstant::LuminanceParam, values);
         }
         depth.Bind(holder, program, 1);
@@ -341,12 +341,12 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
 void Bloom::Combine(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const {
     constexpr f32 kThird = 0.3333333432674408f;
     f32 colors[4][4] = {{0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
-    if (levelMode == LevelMode_Own) {
+    if (editType == LevelMode_Own) {
         std::copy(std::begin(context.levelColor0), std::end(context.levelColor0), colors[0]);
         std::copy(std::begin(context.levelColor1), std::end(context.levelColor1), colors[1]);
         std::copy(std::begin(context.levelColor2), std::end(context.levelColor2), colors[2]);
         std::copy(std::begin(context.levelColor3), std::end(context.levelColor3), colors[3]);
-    } else if (levelMode == LevelMode_Spread) {
+    } else if (editType == LevelMode_Spread) {
         const bool isWide = context.spread >= kThird;
         const f32 second = isWide ? 1.0f : context.spread * 3.0f;
         const f32 third = isWide ? context.spread * 3.0f + -1.0f : 0.0f;
@@ -375,7 +375,7 @@ void Bloom::Combine(agl::DrawHolder& holder, View& view, const BloomContext& con
                 const bool hasShaft = context.useLightShaft == 1 && arg.pLightShaft != nullptr;
                 DrawColored(holder, hasShaft ? context.lightShaft : 1.0f, set.sampler, context.color, last, hasShaft ? arg.pLightShaft : nullptr);
             }
-        } else if (drawsLevelColors == 1 || level == 3) {
+        } else if (enableOldCalc == 1 || level == 3) {
             DrawColored(holder, 1.0f, set.sampler, colors[level], before, nullptr);
         } else {
             DrawColored(holder, 1.0f, set.sampler, kWhite, before, nullptr);
@@ -479,9 +479,9 @@ void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& 
     agl::record::BeginTargets(buffer, holder, 0);
     agl::record::SetViewport(*arg.pViewport, holder, buffer);
     const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::BloomCompose);
-    const u32 index = variations.GetOptionStride(0) + (drawsOption1 == 1 ? variations.GetOptionStride(1) : 0u);
+    const u32 index = variations.GetOptionStride(0) + (composePowerEnable == 1 ? variations.GetOptionStride(1) : 0u);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    const f32 values[4] = {strength, 0.0f, 0.0f, 0.0f};
+    const f32 values[4] = {composePower, 0.0f, 0.0f, 0.0f};
     agl::record::SetConstant(holder, program, agl::BloomConstant::Param6, values);
     agl::DrawState state;
     SetPlain(state);

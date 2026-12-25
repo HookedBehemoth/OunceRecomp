@@ -82,7 +82,7 @@ constexpr u32 kLengthInDungeon = 1u << 13;   // IsSetLengthInDungeon: with manag
 constexpr u32 kBox14 = 1u << 14;             // bit 15 is cleared and set again after the box (meaning U)
 constexpr u32 kBox15 = 1u << 15;
 constexpr u32 kConfig16 = 1u << 16;          // needed in the manager's modes 1 and 2
-constexpr u32 kWindBias = 1u << 17;          // with the manager's wind state: the casters' bias pair is the wind bias
+constexpr u32 kTakesOverrides = 1u << 17;   // the world's override settings apply to it (overridesOn)
 constexpr u32 kEnableUpperDmap = 1u << 18;       // the parameters' EnableUpperDmap
 constexpr u32 kEnableUpperDmapForce = 1u << 19;  // EnableUpperDmapForce
 constexpr u32 kOverwriteUpperDamp = 1u << 20;    // EnableOverwriteUpperDampParam
@@ -107,7 +107,7 @@ enum class LocalManagerFlag : u32 {
     kResolve = 1u << 2,   // the resolve draw follows each light's depth draw
     kNoVisibility = 1u << 1,   // the lights' visibility is not read back
     kKeepCasterQueue = 1u << 18,   // the frame's start leaves the casters' queue
-    kUnkB7c = 1u << 5,   // unkB7c in place of the scene's bias
+    kOverwriteBlurWidth = 1u << 5,  // paletteBlurWidth in place of the scene's
     kJitter = 1u << 14,   // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
     kStoredMapOption = 1u << 10,   // an option of the stored map's program
     kPostPass = 1u << 15,   // with the call's bit 0: the post pass after the lights
@@ -128,11 +128,6 @@ constexpr s32 kOutside = 0;
 constexpr s32 kDungeon = 1;      // the min depth is lengthInDungeon (with kLengthInDungeon)
 constexpr s32 kSkipDepth = 2;    // with light type kSkipDepth and kDepthSkip21: the depth draw may be skipped
 }  // namespace LocalManagerMode
-
-/// LocalShadowManager::windMode (+0xbc8)
-namespace LocalWindMode {
-constexpr u8 kOn = 1;            // enables the wind and override words (windOn, dirOverrideEnabled, ...)
-}  // namespace LocalWindMode
 
 // ---- the light camera and projection ----------------------------------------------------------------------------
 
@@ -522,20 +517,20 @@ struct LocalShadowManager {
     s32 activeLightCount = 0;                         // +0xaa8
     s32 activeLightCapacity = 0;                      // +0xaac
     LocalShadowLightSlot** ppActiveLights = nullptr;  // +0xab0: the pass's light list, in draw order
-    s32 unkAb8 = 0;                                   // +0xab8: the world's override settings' values
-    f32 unkAbc = 0.0f;                                // +0xabc
-    f32 unkAc0 = 0.0f;                                // +0xac0
-    u8 dirOverrideEnabled = 0;                        // +0xac4: bit 0 (with windMode kOn and kWindBias): D = overrideDirection
+    s32 overrideQuality = 0;                          // +0xab8: LocalDepthShadowQuality; not read by libs
+    f32 overrideBlurWidth = 0.0f;                     // +0xabc: LocalDepthShadowBlurWidth; not read by libs
+    f32 overrideDensity = 0.0f;                       // +0xac0: LocalDepthShadowDensity: times the shadow's strength
+    u8 overridesDirection = 0;  // +0xac4: bit 0: D = overrideDirection (a light with kTakesOverrides, as the next ones)
     u8 reserved0ac5[3] = {};
     nn::util::Float3 overrideDirection = {};          // +0xac8: an override D
-    u8 windOn = 0;                                    // +0xad4: bit 0, with windMode kOn: the wind bias
+    u8 overridesPolygonOffset = 0;                    // +0xad4: bit 0: overridePolygonOffset is the casters' bias pair
     u8 reserved0ad5[3] = {};
-    nn::util::Float2 windBias = {};                   // +0xad8
-    u8 windIntensityPath = 0;                         // +0xae0: bit 0 (with windMode kOn and kWindBias): the wind intensity path
+    nn::util::Float2 overridePolygonOffset = {};      // +0xad8: LDShadowPolyOffsetScale, Offset
+    u8 overridesAo = 0;                               // +0xae0: bit 0: overrideAoModeRate
     u8 downwardLight = 0;                             // +0xae1: == 1: intensity 1, D (-0, -1, -0)
     u8 reserved0ae2[2] = {};
-    f32 directionBlendUp = 0.0f;                      // +0xae4: the blend of D toward +y
-    u8 fadeRangeOverride = 0;                         // +0xae8: bit 0 (with windMode bit 0): the fade range is the next two
+    f32 overrideAoModeRate = 0.0f;                    // +0xae4: LocalDepthShadowAoModeRate: how far D goes up
+    u8 overridesFadeDistance = 0;                     // +0xae8: bit 0: the fade range is the next two
     u8 reserved0ae9[3] = {};
     f32 overrideFadeStart = 0.0f;                     // +0xaec
     f32 overrideFadeEnd = 0.0f;                       // +0xaf0
@@ -554,23 +549,23 @@ struct LocalShadowManager {
     s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
     nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
     nn::util::Float2 otherBias = {};                  // +0xb54: with ModelInfoRecord::OtherShadowBias
-    f32 sceneBiasX = 0.0f;                            // +0xb5c: the scene's, by the mode
-    f32 sceneBiasY = 0.0f;                            // +0xb60
+    f32 pcfType = 0.0f;                               // +0xb5c: the scene's PcfType by the mode (an s32's bits)
+    f32 blurWidth = 0.0f;                             // +0xb60: BlurWidth by the mode, or paletteBlurWidth
     u8 reserved0b64[0xb7c - 0xb64] = {};
-    f32 unkB7c = 0.0f;                                // +0xb7c: the world's palette value
+    f32 paletteBlurWidth = 0.0f;            // +0xb7c: the palette's LocalDepthShadowBlurWidth, with kOverwriteBlurWidth
     u8 reserved0b80[4] = {};
     s32 storedMapKind = 0;                            // +0xb84: an option of the stored map's program
-    f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
+    f32 storedMapFilterSize = 0.0f;                   // +0xb88: in texels of 12288; ctor: 1.5
     f32 filterSizes[2] = {};                          // +0xb8c: the stored map's, blended by shadowSoftnessRatio
     nn::util::Float4 staticBias = {};                 // +0xb94: the stored maps' bias pair, and kOtherStaticBias' pair
-    f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
-    f32 unkBa8 = 0.0f;                                // +0xba8: ctor: 0.5
+    f32 storedMapRampLow = 0.0f;                      // +0xba4: ctor: 0
+    f32 storedMapRampHigh = 0.0f;                     // +0xba8: ctor: 0.5
     nn::util::Float4 overwritePolygonOffset = {};     // +0xbac: in staticBias' place: PolygonOffsetScale / Offset with
                                                       // kOverwritePolygonOffset, TerrainPolygonOffsetScale / Offset with
                                                       // kOverwriteTerrainPolygonOffset
     u8 reserved0bbc[0xbc4 - 0xbbc] = {};
     s32 blockCopy = 0;                                // +0xbc4: the copy of the casters' views' blocks, 0 or 1
-    u8 windMode = 0;                                  // +0xbc8: LocalWindMode
+    u8 overridesOn = 0;          // +0xbc8: 1: the world's override settings have the local shadows (IsLocalDepthShadow)
     u8 reserved0bc9[3] = {};
     sead::BoundBox3f casterBox = {};                  // +0xbcc: the casters' boxes together
     sead::BoundBox3f fixedCasterBox = {};             // +0xbe4: in its place without kOwnCasterBox
@@ -578,20 +573,21 @@ struct LocalShadowManager {
     u8 modeB = 0;                                     // +0xbfd
     u8 modeC = 0;                                     // +0xbfe: == 1 and modeD bit 0 clear gate the casters' list B
     u8 modeD = 0;                                     // +0xbff
-    u8 unkC00 = 0;                                    // +0xc00: 1: the depth memory is made again (the rendering mode)
+    u8 remakesDepthMemory = 0;                 // +0xc00: 1: the depth memory is made again (the rendering mode was set)
     u8 reserved0c01[3] = {};
-    u32 unkC04 = 0;                                   // +0xc04: 1 for mode 1, 2 for mode 6, else 0 (rendering-mode setup)
+    u32 stageMode = 0;             // +0xc04: LocalManagerMode by the rendering mode; mode takes it at the frame's start
     s32 mode = 0;                                     // +0xc08: LocalManagerMode
     LocalManagerFlag flags = LocalManagerFlag::None;  // +0xc0c
     u8 reserved0c10[8] = {};
     const LocalShadowSceneEnv* pSceneEnv = nullptr;   // +0xc18
     f32 staticShadowEnd = 0.0f;                       // +0xc20: written by the update
-    f32 unkC24 = 0.0f;                                // +0xc24: ctor: 5
+    f32 staticShadowFadeLength = 0.0f;            // +0xc24: the stored map fades this far past staticShadowEnd; ctor: 5
     f32 unkC28 = 0.0f;                                // +0xc28
     u32 shadowSoftnessRatio = 0;                      // +0xc2c: ShadowSoftnessRatio (an f32's bits)
     u8 reserved0c30[4] = {};
-    f32 intensityBlend = 0.0f;                        // +0xc34: a 0..1 blend (> 0: the intensity path; meaning U)
-    f32 unkC38 = 0.0f;                                // +0xc38: the world's palette value
+    // +0xc34: the palette's LocalDepthShadowDgnAoRatio: above 0 outside, the occlusion of the dungeons
+    f32 dungeonAoRatio = 0.0f;
+    f32 playerAoScale = 0.0f;                         // +0xc38: the palette's LocalDepthShadowPlayerAoScale
     u8 isSunOn = 0;                                   // +0xc3c
     u8 reserved0c3d[3] = {};
     s32 casterLightCount = 0;                         // +0xc40: the casters' light list
@@ -1001,14 +997,14 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, pSlots) == 0xa90);
     static_assert(NN_OFFSETOF(LocalShadowManager, activeLightCount) == 0xaa8);
     static_assert(NN_OFFSETOF(LocalShadowManager, ppActiveLights) == 0xab0);
-    static_assert(NN_OFFSETOF(LocalShadowManager, dirOverrideEnabled) == 0xac4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overridesDirection) == 0xac4);
     static_assert(NN_OFFSETOF(LocalShadowManager, overrideDirection) == 0xac8);
-    static_assert(NN_OFFSETOF(LocalShadowManager, windOn) == 0xad4);
-    static_assert(NN_OFFSETOF(LocalShadowManager, windBias) == 0xad8);
-    static_assert(NN_OFFSETOF(LocalShadowManager, windIntensityPath) == 0xae0);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overridesPolygonOffset) == 0xad4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overridePolygonOffset) == 0xad8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overridesAo) == 0xae0);
     static_assert(NN_OFFSETOF(LocalShadowManager, downwardLight) == 0xae1);
-    static_assert(NN_OFFSETOF(LocalShadowManager, directionBlendUp) == 0xae4);
-    static_assert(NN_OFFSETOF(LocalShadowManager, fadeRangeOverride) == 0xae8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overrideAoModeRate) == 0xae4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overridesFadeDistance) == 0xae8);
     static_assert(NN_OFFSETOF(LocalShadowManager, overrideFadeStart) == 0xaec);
     static_assert(NN_OFFSETOF(LocalShadowManager, overrideFadeEnd) == 0xaf0);
     static_assert(NN_OFFSETOF(LocalShadowManager, pCullCamera) == 0xb00);
@@ -1022,22 +1018,22 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, pRecordPool) == 0xb40);
     static_assert(NN_OFFSETOF(LocalShadowManager, recordsTaken) == 0xb48);
     static_assert(NN_OFFSETOF(LocalShadowManager, defaultBias) == 0xb4c);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkB88) == 0xb88);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkBa4) == 0xba4);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkBa8) == 0xba8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, storedMapFilterSize) == 0xb88);
+    static_assert(NN_OFFSETOF(LocalShadowManager, storedMapRampLow) == 0xba4);
+    static_assert(NN_OFFSETOF(LocalShadowManager, storedMapRampHigh) == 0xba8);
     static_assert(NN_OFFSETOF(LocalShadowManager, overwritePolygonOffset) == 0xbac);
-    static_assert(NN_OFFSETOF(LocalShadowManager, windMode) == 0xbc8);
+    static_assert(NN_OFFSETOF(LocalShadowManager, overridesOn) == 0xbc8);
     static_assert(NN_OFFSETOF(LocalShadowManager, modeA) == 0xbfc);
     static_assert(NN_OFFSETOF(LocalShadowManager, modeD) == 0xbff);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkC00) == 0xc00);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkC04) == 0xc04);
+    static_assert(NN_OFFSETOF(LocalShadowManager, remakesDepthMemory) == 0xc00);
+    static_assert(NN_OFFSETOF(LocalShadowManager, stageMode) == 0xc04);
     static_assert(NN_OFFSETOF(LocalShadowManager, mode) == 0xc08);
     static_assert(NN_OFFSETOF(LocalShadowManager, flags) == 0xc0c);
     static_assert(NN_OFFSETOF(LocalShadowManager, pSceneEnv) == 0xc18);
     static_assert(NN_OFFSETOF(LocalShadowManager, staticShadowEnd) == 0xc20);
-    static_assert(NN_OFFSETOF(LocalShadowManager, unkC24) == 0xc24);
+    static_assert(NN_OFFSETOF(LocalShadowManager, staticShadowFadeLength) == 0xc24);
     static_assert(NN_OFFSETOF(LocalShadowManager, shadowSoftnessRatio) == 0xc2c);
-    static_assert(NN_OFFSETOF(LocalShadowManager, intensityBlend) == 0xc34);
+    static_assert(NN_OFFSETOF(LocalShadowManager, dungeonAoRatio) == 0xc34);
     static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCount) == 0xc40);
     static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCapacity) == 0xc44);
     static_assert(NN_OFFSETOF(LocalShadowManager, ppCasterLights) == 0xc48);
@@ -1048,7 +1044,7 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, smallDepthMap) == 0x500);
     static_assert(NN_OFFSETOF(LocalShadowManager, depthMemory) == 0x9f8);
     static_assert(NN_OFFSETOF(LocalShadowManager, pCasterView) == 0xb20);
-    static_assert(NN_OFFSETOF(LocalShadowManager, sceneBiasX) == 0xb5c);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pcfType) == 0xb5c);
     static_assert(NN_OFFSETOF(LocalShadowManager, blockCopy) == 0xbc4);
     static_assert(NN_OFFSETOF(LocalShadowManager, isSunOn) == 0xc3c);
     static_assert(NN_OFFSETOF(LocalShadowManager, tree) == 0xc68);
