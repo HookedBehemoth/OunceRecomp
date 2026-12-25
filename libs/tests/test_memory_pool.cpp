@@ -270,6 +270,12 @@ void TestFileReadsAndNestedPools() {
     NN_TEST_CHECK(EndsProcess([&] { pool.Initialize(pStorage, kSize, kCached, {PoolRole::Heap, "test"}); }));
     NN_TEST_CHECK(!EndsProcess([&] { pool.Initialize(pStorage + 0x2000, 0x1000, kCached, {PoolRole::Heap, "test"}); }));
     vk::EndFileRead(address + 0x1000, 0x10);
+    // nor may a read begin before the pool's end
+    pool.Initialize(pStorage, 0x1000, kCached, {PoolRole::Heap, "test"});
+    NN_TEST_CHECK(EndsProcess([&] { vk::BeginFileRead(address + 0x800, 0x1000); }));
+    NN_TEST_CHECK(!EndsProcess([&] { vk::BeginFileRead(address + 0x1000, 0x1000); }));
+    pool.Finalize();
+    NN_TEST_CHECK(!EndsProcess([&] { vk::BeginFileRead(address + 0x800, 0x1000); }));
 }
 
 /// Pools with no memory for the GPU to reach by the CPU's address: the host's own, the GPU's own, a virtual one

@@ -162,6 +162,18 @@ struct Handed {
 };
 std::deque<Handed>& handed = *new std::deque<Handed>;
 
+/// Barriers recorded once, for the graphics and the async-compute queue
+struct BarrierBuffers {
+    struct Queues {
+        VkCommandBuffer graphics = VK_NULL_HANDLE;
+        VkCommandBuffer compute = VK_NULL_HANDLE;
+
+        VkCommandBuffer get(bool on_compute) const { return on_compute ? compute : graphics; }
+    };
+    Queues wait;   // (an event wait's: work after it sees the work before it)
+    Queues host;   // (a chunk's last: the CPU, once its value is reached, reads what the GPU wrote)
+};
+const BarrierBuffers& barrier_buffers();
 /// One handed-over batch as one vkQueueSubmit2 (graphics: queue_mu held; compute: compute_queue_mu taken here)
 void submit_handed(Handed& h) {
     if (!h.on_compute && !h.chunks.empty()) {
@@ -172,6 +184,17 @@ void submit_handed(Handed& h) {
             for (size_t i = 1; i < h.chunks.size(); i++) h.chunks[i].first++;
         }
     }
+    // (each chunk's value may be waited for by the CPU. A signal makes the writes before it available to the device alone)
+    const VkCommandBuffer host_barrier = barrier_buffers().host.get(h.on_compute);
+    std::vector<VkCommandBuffer> cbs;
+    cbs.reserve(h.cbs.size() + h.chunks.size());
+    for (Chunk& c : h.chunks) {
+        const size_t first = cbs.size();
+        cbs.insert(cbs.end(), h.cbs.begin() + (long)c.first, h.cbs.begin() + (long)(c.first + c.n));
+        if (c.n) cbs.push_back(host_barrier);
+        c.first = first, c.n = cbs.size() - first;
+    }
+    h.cbs = std::move(cbs);
     const size_t k = h.chunks.size();
     const VkSemaphore sig_sem = h.on_compute ? cmp_timeline : timeline;
     constexpr VkPipelineStageFlags2 sig_stage = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -354,13 +377,8 @@ void gputime_poll() {
         }
     }
 }
-/// Pre-recorded command buffers with the event wait's barrier, for the graphics and the async-compute queue
-VkCommandBuffer wait_barrier_buffer(bool on_compute) {
-    struct WaitCBs {
-        VkCommandBuffer graphics = VK_NULL_HANDLE;
-        VkCommandBuffer compute = VK_NULL_HANDLE;
-    };
-    static const WaitCBs cbs = [] {
+const BarrierBuffers& barrier_buffers() {
+    static const BarrierBuffers cbs = [] {
         auto make_pool_cbs = [](uint32_t fam, uint32_t n, VkCommandBuffer* out) {
             VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
             pi.queueFamilyIndex = fam;
@@ -377,8 +395,12 @@ VkCommandBuffer wait_barrier_buffer(bool on_compute) {
             record_dep(c, d);
             vkEndCommandBuffer(c);
         };
-        VkCommandBuffer gfx = VK_NULL_HANDLE;
-        make_pool_cbs(dev.queue_family, 1, &gfx);
+        VkCommandBuffer gfx[2]{}, cmp[2]{};   // (wait, host)
+        make_pool_cbs(dev.queue_family, 2, gfx);
+        constexpr VkPipelineStageFlags2 kHost = VK_PIPELINE_STAGE_2_HOST_BIT;
+        constexpr VkAccessFlags2 kHostAccess = VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_HOST_WRITE_BIT;
+        constexpr VkAccessFlags2 kWrites = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+                                           VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
         constexpr VkPipelineStageFlags2 kAllWork =
             VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         constexpr VkAccessFlags2 kDataReadWrite =
@@ -388,24 +410,23 @@ VkCommandBuffer wait_barrier_buffer(bool on_compute) {
             VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
             VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT |
             VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
-        record(gfx, Dep{kAllWork, kAllWork,
-                        VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
-                            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                        kDataReadWrite, 0});
-        VkCommandBuffer cmp = VK_NULL_HANDLE;
+        record(gfx[0], Dep{kAllWork, kAllWork, kWrites, kDataReadWrite, 0});
+        record(gfx[1], Dep{kAllWork, kHost, kWrites, kHostAccess, 0});
         if (dev.has_async_compute) {
-            make_pool_cbs(dev.compute_family, 1, &cmp);
+            make_pool_cbs(dev.compute_family, 2, cmp);
             constexpr VkPipelineStageFlags2 kCmpStages =
                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
             constexpr VkAccessFlags2 kCmpAccess =
                 VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_UNIFORM_READ_BIT |
                 VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-            record(cmp, Dep{kCmpStages, kCmpStages, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCmpAccess, 0});
+            constexpr VkAccessFlags2 kCmpWrites = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            record(cmp[0], Dep{kCmpStages, kCmpStages, kCmpWrites, kCmpAccess, 0});
+            record(cmp[1], Dep{VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, kHost, kCmpWrites, kHostAccess, 0});
         }
-        object_made(dev.has_async_compute ? 2 : 1, "the event wait's barrier command buffers");
-        return WaitCBs{gfx, cmp};
+        object_made(dev.has_async_compute ? 4 : 2, "the submissions' barrier command buffers");
+        return BarrierBuffers{{gfx[0], cmp[0]}, {gfx[1], cmp[1]}};
     }();
-    return on_compute ? cbs.compute : cbs.graphics;
+    return cbs;
 }
 void batch_flush();
 /// A chunk into the batch: with the chunk before it in one submit info (its value theirs), unless it waits for a value
@@ -422,7 +443,7 @@ uint64_t batch_add(bool on_compute, uint64_t wait_gfx, uint64_t wait_cmp, bool b
     }
     Chunk& c = batch.chunks.back();
     if (barrier && !batch.ends_in_barrier) {
-        batch.cbs.push_back(wait_barrier_buffer(on_compute)), c.n++;
+        batch.cbs.push_back(barrier_buffers().wait.get(on_compute)), c.n++;
         batch.ends_in_barrier = true;
     }
     if (n) {

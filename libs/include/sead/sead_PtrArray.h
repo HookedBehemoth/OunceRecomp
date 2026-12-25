@@ -38,6 +38,12 @@ struct PtrArray {
         return true;
     }
 
+    /// The pointer at a place taken out, those after it moved up
+    void erase(s32 index) {
+        --mPtrNum;
+        for (s32 i = index; i < mPtrNum; ++i) mPtrs[i] = mPtrs[i + 1];
+    }
+
     T*& operator[](s32 index) { return mPtrs[index]; }
     T* operator[](s32 index) const { return mPtrs[index]; }
 

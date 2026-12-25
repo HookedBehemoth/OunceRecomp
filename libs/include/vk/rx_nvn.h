@@ -89,9 +89,6 @@ size_t nvn_gpu_maps_list(nvn_address_range *out, size_t cap);
 size_t nvn_gpu_mapped_list(nvn_address_range *out, size_t cap);
 
 /* ---- the API layer's services the replay uses (runtime/nvn_native.c) ---- */
-/* the texture currently living at a storage address (the game re-initialises transient targets every frame at the
-   same memory without registering them again): 1 and *out when there is one */
-int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
 

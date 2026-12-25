@@ -42,6 +42,43 @@ s32 GetHeadDepth(const ModelGroup& group, const ModelGroupNode& head) {
     return depth;
 }
 
+/// What stands for an ended group in a pipeline's lists of the frame: off, so the walks pass over it, and the next frame's
+/// start takes it out of a list that is kept (scene_group_lists_prune)
+ModelGroup& GetEndedGroup() {
+    static ModelGroup s_Group = [] {
+        ModelGroup group;
+        group.flags |= ModelGroupFlag::Off;
+        return group;
+    }();
+    return s_Group;
+}
+
+/// The group out of its pipeline's lists. The game leaves it there: the lists are emptied each frame before a group listed
+/// in the last one ends, but not while the scene is held (PipelineFlag3b14::StopClocks, the first frames of the pause menu),
+/// where actors may still end and the next frame would walk a freed group. An entry is replaced, not taken out: the walks
+/// and the adds share the lists by their counters alone, without a lock
+void LeaveFrameLists(const RenderPipeline& pipeline, const ModelGroup& group) {
+    struct List {
+        ModelGroup** ppGroups;
+        s32 count;
+        s32 capacity;
+    };
+    for (const List& list : {List{pipeline.ppSingleGroups, pipeline.singleGroupCount, pipeline.singleGroupCapacity},
+                             List{pipeline.ppGroups, pipeline.groupCount, pipeline.groupCapacity},
+                             List{pipeline.ppSharedGroups, pipeline.sharedGroupCount, pipeline.sharedGroupCapacity}}) {
+        for (s32 i = 0; i < nn::util::Min(list.count, list.capacity); ++i) {
+            if (list.ppGroups[i] == &group) list.ppGroups[i] = &GetEndedGroup();
+        }
+    }
+}
+
+bool Holds(const sead::OffsetList<ModelGroup>& list, const ModelGroup* pGroup) {
+    for (const ModelGroup* pOther : list) {
+        if (pOther == pGroup) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg, const SetupAllocContext* pContext) {
@@ -93,6 +130,27 @@ ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateAr
     if (ModelInstanceListener* pListener = manager.pInstanceListener) pListener->OnGroupCreated(&group, pContext);
     nn::os::UnlockMutex(&manager.groupsMutex);
     return &group;
+}
+
+void RenderPipelineManager::OnGroupEnd(ModelGroup* pGroup) {
+    if (pInstanceListener != nullptr) pInstanceListener->OnGroupEnd(pGroup);
+    if (pGroup->pPipeline != nullptr) LeaveFrameLists(*pGroup->pPipeline, *pGroup);
+
+    nn::os::LockMutex(&groupsMutex);
+    if (pGroup->managerNode.isLinked()) groups.erase(pGroup);
+    if (pGroup->sublistNode.isLinked()) {
+        if (Holds(endedGroups, pGroup)) {
+            endedGroups.erase(pGroup);
+        } else if (Holds(endingGroups, pGroup)) {
+            endingGroups.erase(pGroup);
+        }
+    }
+    // (the first record, whichever group ends, as the game)
+    if (groupRecords.size() != 0) {
+        groupRecords[0]->Delete();
+        groupRecords.erase(0);
+    }
+    nn::os::UnlockMutex(&groupsMutex);
 }
 
 ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource, const ResourceNameArg* pName,

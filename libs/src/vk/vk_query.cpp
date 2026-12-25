@@ -26,6 +26,7 @@ struct Rec {   // (report_resolve.comp's)
     uint32_t occ[kSegs];
 };
 static_assert(sizeof(Rec) == 32);
+constexpr uint32_t kInRegion = 0x80000000u;   // (of kind: the resolve program writes the report at its address too)
 struct QSlot {
     VkQueryPool occ = VK_NULL_HANDLE, ts = VK_NULL_HANDLE;
     VkBuffer buf = VK_NULL_HANDLE;
@@ -232,7 +233,7 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
     if (!q || q->recs == kRecs) return count(Q_NO_ROOM);
     const uint32_t ri = q->recs++;
     Rec& r = q->rec()[ri];
-    r.addr = addr, r.kind = type | (memory_holds(addr, 16) ? 0x80000000u : 0), r.n = 0;   // (bit 31: also into its region)
+    r.addr = addr, r.kind = type | (memory_holds(addr, 16) ? kInRegion : 0), r.n = 0;
     Pend p{q, ri, 0, {}};
     if (type == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
         stretch_end(x, cb, true);   // (the counter goes on: the next draw opens the next stretch)
@@ -526,7 +527,13 @@ void query_list_free(List* l) {
 void query_readbacks(const List* l, std::vector<ReadbackItem>& out) {
     if (l->qctx) {
         const bool cmp = l->slot ? l->slot->on_compute : l->on_compute;
-        for (const auto& [q, ri] : l->qctx->written) out.push_back({q->map + QSlot::kOutAt + 16 * ri, q->mem, q->rec()[ri].addr, 16, cmp});
+        for (const auto& [q, ri] : l->qctx->written) {
+            const Rec& r = q->rec()[ri];
+            // (the resolve program has written it to the CPU's own memory: a copy here comes later, over what the game or a newer
+            // report has put there since)
+            if ((r.kind & kInRegion) != 0 && vk::IsMapped(r.addr)) continue;
+            out.push_back({q->map + QSlot::kOutAt + 16 * ri, q->mem, r.addr, 16, cmp});
+        }
     }
     for (const Seg& s : l->segs)
         if (s.callee) query_readbacks(s.callee, out);
