@@ -249,7 +249,7 @@ void SystemSettings::Construct() {
         slot.isRecording = kNoJob.isRecording;
     };
     pVirtuals = s_SystemSettingsVirtuals;
-    flags = SystemSettingsFlag::TellsPhases | SystemSettingsFlag::Bit2;
+    flags = SystemSettingsFlag::TellsPhases | SystemSettingsFlag::ListsOwnJobs;
     pWorkers = nullptr;
     pPhaseListener = nullptr;
     for (auto& phase : threadJobs) {

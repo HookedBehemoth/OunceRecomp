@@ -34,7 +34,8 @@ __attribute__((weak)) extern f32 s_UnitScale;
 /// The system settings' flags (+0x8)
 enum class SystemSettingsFlag : u32 {
     TellsPhases = 1u << 0 | 1u << 1,   // the phases run on pWorkers and tell pPhaseListener (f_836d2380), with both there
-    Bit2 = 1u << 2,                    // set when made; no reader
+    ListsOwnJobs = 1u << 2,            // the layers' own jobs are listed beside the GPU calc's (layer_jobs_build), with
+    ListsJobs = 1u << 3,               // this, set by module_system_prepare
     Bit6 = 1u << 6,                    // cleared at the system task's prepare; f_80672260 reads it (meaning unknown)
 };
 NN_UTIL_ENUM_FLAGS(SystemSettingsFlag)
